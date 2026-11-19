@@ -1288,6 +1288,12 @@ fn :: ensure ir runtime object String => ()
 -- `opt` and `llc` together; each object is kept in a cache named by the hash
 -- of its part, the optimization level and the LLVM version, so a part that did
 -- not change is not compiled again; `ld` links the objects with the runtime.
+-- Every part also gets a copy (`available_externally`) of the functions marked
+-- to be put in line that are short (300 lines of IR at most), the ones it calls:
+-- longer ones add build time for no gain. A call from one part to a small
+-- function of another is then as fast as in a module that is not split. Without
+-- it a program just over the limit ran its byte reads and its small functions
+-- as calls (Vonkeep, 2026-11-19: `aead seal` 320 us against 57 us).
 -- A small module (under 3 MB) takes the plain path, where splitting costs more
 -- than it saves. RIDGUN_JOBS sets the number of parts (the number of cores by
 -- default; 1 means no split). Measured on the compiler itself: opt and llc
@@ -1306,8 +1312,8 @@ fn :: ir build script text => String
         l9 = "mkdir -p \"$cache\" \"$base.d\" || exit 1\n"
         l10 = "find \"$cache\" -name '*.o' -mtime +7 -delete 2> /dev/null\n"
         l11 = "export RG_LLVM=$(/usr/bin/llc --version | md5sum | cut -c1-12)\n"
-        l12 = "( cd \"$base.d\" && cp \"$ll\" in.ll && /usr/bin/llvm-split -j \"$jobs\" -o part in.ll && rm in.ll ) || exit 1\n"
-        l13 = "ls \"$base.d\"/part* | xargs -P \"$jobs\" -I X sh -c 'k=$(md5sum < X | cut -c1-32)-$RG_LLVM; if [ -s /tmp/__rg_objcache/$k.o ]; then cp /tmp/__rg_objcache/$k.o X.o; else /usr/bin/opt -O2 X -o X.bc && /usr/bin/llc -O2 -filetype=obj X.bc -o X.o && cp X.o /tmp/__rg_objcache/$k.o.tmp$$ && mv /tmp/__rg_objcache/$k.o.tmp$$ /tmp/__rg_objcache/$k.o; fi' || { rm -rf \"$base.d\"; exit 1; }\n"
+        l12 = "( cd \"$base.d\" && cp \"$ll\" in.ll && awk '/^define .*(inlinehint|alwaysinline).*\\{$/{" + " n=0; f=$0; sub(/^define [^@]*@/,\"\",f); sub(/\\(.*/,\"\",f); on=1; next } on&&/^}/{" + " if(n<=300) print \"--func=\" f; on=0 } on{" + " n++ }' in.ll > inl.rsp && /usr/bin/llvm-extract @inl.rsp -S in.ll -o inl.ll && sed -i 's/^define \\(internal \\|private \\|hidden \\|dso_local \\|weak_odr \\|linkonce_odr \\)*/define available_externally /' inl.ll && /usr/bin/llvm-as inl.ll -o inl.bc && /usr/bin/llvm-split -j \"$jobs\" -o part in.ll && rm in.ll inl.rsp inl.ll ) || exit 1\n"
+        l13 = "ls \"$base.d\"/part* | xargs -P \"$jobs\" -I X sh -c '/usr/bin/llvm-link X \"$(dirname X)/inl.bc\" --only-needed -o X.l || exit 1; k=$(md5sum < X.l | cut -c1-32)-$RG_LLVM; if [ -s /tmp/__rg_objcache/$k.o ]; then cp /tmp/__rg_objcache/$k.o X.o; else /usr/bin/opt -O2 X.l -o X.bc && /usr/bin/llc -O2 -filetype=obj X.bc -o X.o && cp X.o /tmp/__rg_objcache/$k.o.tmp$$ && mv /tmp/__rg_objcache/$k.o.tmp$$ /tmp/__rg_objcache/$k.o; fi' || { rm -rf \"$base.d\"; exit 1; }\n"
         l14 = "/usr/bin/ld -n --no-warn-rwx-segments -T \"$lds\" \"$base.d\"/part*.o \"$rt\" -o \"$out\"\n"
         l15 = "rc=$?\n"
         l16 = "rm -rf \"$base.d\"\n"
