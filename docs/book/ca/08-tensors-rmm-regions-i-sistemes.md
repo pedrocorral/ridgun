@@ -99,6 +99,31 @@ Fixa't en tres detalls espectaculars:
      m
    ```
 
+4. **Les expressions element a element són un sol bucle (`((a_i + b_i) xor d_i) rotl 16`)**:
+   Una expressió sobre tensors escrita amb subíndexs es calcula element a element en un únic bucle sobre paraules de màquina. El compilador genera aquest bucle tres vegades (x86-64 bàsic, AVX2 i AVX-512) i el programa executa el més ample que tingui el processador. No es crea cap tensor temporal per cada operador.
+   ```ridgun
+   fn :: quarter Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n]
+         quarter a b d =  ((a_i + b_i) xor d_i) rotl 16
+
+   fn :: low nibble Tensor[U8 * n] => Tensor[U8 * n]
+         low nibble a =  (a_i shr 4) and 0x0F
+
+   fn :: sbox Tensor[U8 * n] Tensor[U8 * m] => Tensor[U8 * m]
+         sbox table x =  table_(x_i)
+
+   fn :: seal Tensor[U8 * n] Tensor[U32 * n] => Tensor[U8 * n]
+         seal msg key =  msg_i xor (key_i as U8)
+
+   fn :: dot Tensor[Real * n] Tensor[Real * n] => Real
+         dot a b =  tensor sum (a_i * b_i)
+   ```
+   - **Operadors**: `+ - * / %`, `and or xor`, `shl shr rotl rotr`, i `mulhi`, `clmul`, `clmulhi` per a la meitat alta d'un producte i per a productes sense ròssec. Un nombre pot ser operand (`a_i + 1`, `a_i and 0xFF`).
+   - **Amplades**: `Tensor[U8]`, `Tensor[U16]`, `Tensor[U32]` i `Tensor[U64]` es desen empaquetats i fan la volta a la seva amplada: `0xFFFFFFFF + 2` en un `Tensor[U32]` és `1`.
+   - **Per índex**: `table_(x_i)` llegeix l'element que anomena cada `x_i` (una taula de consulta, una permutació), i `q_(p_i) = v_i` escriu en aquestes posicions.
+   - **Canvi d'amplada**: `e as U8` (també `U16`, `U32`, `U64`) dins de l'expressió.
+   - **Totals**: `tensor sum`, `tensor min` i `tensor max` d'una expressió corren en el mateix bucle.
+   - **Sentències**: les sentències seguides sobre tensors de la mateixa forma s'uneixen en un sol bucle.
+
 ---
 
 ## 8.4. Accés a Maquinari (`hardware ::`) i Primitives POSIX de Sistemes
@@ -130,14 +155,15 @@ I per treballar amb el sistema operatiu:
 
 ## 8.5. L'Ecosistema de Llibreries Estàndard (`ridgun-libs`)
 
-A més de les primitives del compilador, l'ecosistema oficial de Ridgun inclou **32 llibreries pures (`.ridgunlib`)** escrites íntegrament en Ridgun que pots importar amb `import <nom>` en qualsevol projecte:
+A més de les primitives del compilador, l'ecosistema oficial de Ridgun inclou **38 llibreries pures (`.ridgunlib`)** escrites íntegrament en Ridgun que pots importar amb `import <nom>` en qualsevol projecte:
 
-| Categoria | Llibreries disponibles | Què aporten |
-|---|---|---|
-| **Col·leccions, Text i Dades** | `collections`, `set`, `string`, `regex`, `utf8`, `fmt`, `csv`, `json`, `toml`, `yaml`, `xml`, `html`, `markdown`, `base64`, `hex`, `compress`, `sql` | Mapes, conjunts, expressions regulars, parsers/serialitzadors estructurats, codificació i motors de consultes. |
-| **Matemàtiques, Temps i Aleatorietat** | `math`, `random`, `datetime`, `uuid`, `log`, `cli`, `bench`, `test` | Funcions matemàtiques, PRNG determinista i de sistema, dates ISO-8601, UUIDs, marcs de tests i benchmarks amb `clock_gettime`. |
-| **Sistemes, Xarxa i Web** | `fs`, `path`, `process`, `env`, `net`, `http`, `uri` | Sistema de fitxers d'alt nivell, manipulació de rutes, sub-processos, sockets TCP/UDP i client/servidor HTTP. |
-| **Criptografia i Seguretat (`crypto`)** | `crypto` (`sha256`, `hmac`, `hkdf`, `pbkdf2`, `argon2id`, `chacha20`, `aes`, `x25519`, `ed25519`, `csprng`) | Suite criptogràfica verificada amb vectors oficials RFC/NIST, implementada sobre `U64`, `Tensor[U64 * ...]` i `sha256 raw` amb optimització d'inlining de tuples sense reserves al heap. |
+| Família | Llibreries (`import ...`) |
+|---|---|
+| **1. Text, formats i plantilles** | `str`, `fmt`, `regex`, `diff`, `template`, `json`, `csv`, `ini`, `codec`, `locale` |
+| **2. Col·leccions, matemàtiques i àlgebra tensorial** | `list`, `btree`, `hashmap`, `math`, `tensor`, `linalg` |
+| **3. Sistema operatiu, fitxers i CLI** | `posix`, `io`, `path`, `glob`, `cli`, `time`, `log`, `uuid`, `test` |
+| **4. Criptografia i seguretat** | `crypto`, `argon2id`, `jwt`, `hash`, `tls` |
+| **5. Xarxes, protocols i agents** | `socket`, `http`, `ws`, `mail`, `agent`, `pool`, `net_agent`, `ai` |
 
 ---
 
@@ -207,7 +233,7 @@ Atura't un segon a mirar aquestes ~40 línies de codi:
 4. **Fes servir `|.` i `||.` només quan tanquis un bloc imbricat per tornar a un nivell superior:** mantén els arbres de decisió profunds compactes i sense ambigüitat.
 5. **Immutable per defecte (`x = ...`), mutable explícit (`mut x = ...`):** fes servir `mut` únicament quan un acumulador local ho demani de debò.
 6. **Fes servir operadors booleans clars en minúscules (`and`, `or`, `xor`, `not`) i tanca sempre les teves guardes amb `| otherwise =`.**
-7. **Modela el teu domini amb ADTs (`type`):** fes servir registres amb `with camp: valor` i tipus suma (`Option`, `Result`) en lloc de `null`.
+7. **Modela el teu domini amb ADTs (`type`):** fes servir registres amb `with camp = valor` i tipus suma (`Option`, `Result`) en lloc de `null`.
 8. **Paral·lelitza declarant dependències amb `|| expr -> var` i `||map` / `||filter`:** deixa que el compilador verifiqui que no hi ha cicles i reparteixi la feina entre els nuclis.
 9. **Posa dimensions simbòliques als teus Tensors (`Tensor[N, K]`) i subíndexs a les teves contraccions (`a_ik @ b_kj`).**
 10. **Confia en `RMM` (`RMM1`/`RMM2`), afita entrades externes amb `with region` i verifica sempre amb `stable check` i `stable test`.**

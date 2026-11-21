@@ -99,6 +99,31 @@ Fíxate en dous detalles espectaculares:
      m
    ```
 
+4. **As expresións elemento a elemento son un só bucle (`((a_i + b_i) xor d_i) rotl 16`)**:
+   Unha expresión sobre tensores escrita con subíndices calcúlase elemento a elemento nun único bucle sobre palabras de máquina. O compilador xera ese bucle tres veces (x86-64 básico, AVX2 e AVX-512) e o programa executa o máis ancho que teña o procesador. Non se crea un tensor temporal por cada operador.
+   ```ridgun
+   fn :: quarter Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n]
+         quarter a b d =  ((a_i + b_i) xor d_i) rotl 16
+
+   fn :: low nibble Tensor[U8 * n] => Tensor[U8 * n]
+         low nibble a =  (a_i shr 4) and 0x0F
+
+   fn :: sbox Tensor[U8 * n] Tensor[U8 * m] => Tensor[U8 * m]
+         sbox table x =  table_(x_i)
+
+   fn :: seal Tensor[U8 * n] Tensor[U32 * n] => Tensor[U8 * n]
+         seal msg key =  msg_i xor (key_i as U8)
+
+   fn :: dot Tensor[Real * n] Tensor[Real * n] => Real
+         dot a b =  tensor sum (a_i * b_i)
+   ```
+   - **Operadores**: `+ - * / %`, `and or xor`, `shl shr rotl rotr`, e `mulhi`, `clmul`, `clmulhi` para a metade alta dun produto e para produtos sen acarreo. Un número pode ser operando (`a_i + 1`, `a_i and 0xFF`).
+   - **Anchos**: `Tensor[U8]`, `Tensor[U16]`, `Tensor[U32]` e `Tensor[U64]` gárdanse empaquetados e dan a volta no seu ancho: `0xFFFFFFFF + 2` nun `Tensor[U32]` é `1`.
+   - **Por índice**: `table_(x_i)` le o elemento que nomea cada `x_i` (unha táboa de consulta, unha permutación), e `q_(p_i) = v_i` escribe nesas posicións.
+   - **Cambio de ancho**: `e as U8` (tamén `U16`, `U32`, `U64`) dentro da expresión.
+   - **Totais**: `tensor sum`, `tensor min` e `tensor max` dunha expresión corren no mesmo bucle.
+   - **Sentenzas**: as sentenzas seguidas sobre tensores da mesma forma únense nun só bucle.
+
 ---
 
 ## 8.4. Acceso a Hardware (`hardware ::`) e Primitivas POSIX de Sistemas
@@ -130,14 +155,15 @@ E para traballar co sistema operativo:
 
 ## 8.5. O Ecosistema de Bibliotecas Estándar (`ridgun-libs`)
 
-Ademais das primitivas do compilador, o ecosistema oficial de Ridgun inclúe **32 bibliotecas puras (`.ridgunlib`)** escritas integramente en Ridgun que podes importar con `import <nome>` en calquera proxecto:
+Ademais das primitivas do compilador, o ecosistema oficial de Ridgun inclúe **38 bibliotecas puras (`.ridgunlib`)** escritas integramente en Ridgun que podes importar con `import <nome>` en calquera proxecto:
 
-| Categoría | Bibliotecas dispoñibles | Que achegan |
-|---|---|---|
-| **Coleccións, Texto e Datos** | `collections`, `set`, `string`, `regex`, `utf8`, `fmt`, `csv`, `json`, `toml`, `yaml`, `xml`, `html`, `markdown`, `base64`, `hex`, `compress`, `sql` | Mapas, conxuntos, expresións regulares, parsers/serializadores estruturados, codificación e motores de consultas. |
-| **Matemáticas, Tempo e Aleatoriedade** | `math`, `random`, `datetime`, `uuid`, `log`, `cli`, `bench`, `test` | Funcións matemáticas, PRNG determinista e de sistema, datas ISO-8601, UUIDs, marcos de probas e benchmarks con `clock_gettime`. |
-| **Sistemas, Rede e Web** | `fs`, `path`, `process`, `env`, `net`, `http`, `uri` | Sistema de ficheiros de alto nivel, manipulación de rutas, sub-procesos, sockets TCP/UDP e cliente/servidor HTTP. |
-| **Criptografía e Seguridade (`crypto`)** | `crypto` (`sha256`, `hmac`, `hkdf`, `pbkdf2`, `argon2id`, `chacha20`, `aes`, `x25519`, `ed25519`, `csprng`) | Suite criptográfica verificada con vectores oficiais RFC/NIST, implementada sobre `U64`, `Tensor[U64 * ...]` e `sha256 raw` con optimización de inlining de tuplas sen reservas no heap. |
+| Familia | Bibliotecas (`import ...`) |
+|---|---|
+| **1. Texto, formatos e modelos** | `str`, `fmt`, `regex`, `diff`, `template`, `json`, `csv`, `ini`, `codec`, `locale` |
+| **2. Coleccións, matemáticas e álxebra tensorial** | `list`, `btree`, `hashmap`, `math`, `tensor`, `linalg` |
+| **3. Sistema operativo, ficheiros e CLI** | `posix`, `io`, `path`, `glob`, `cli`, `time`, `log`, `uuid`, `test` |
+| **4. Criptografía e seguridade** | `crypto`, `argon2id`, `jwt`, `hash`, `tls` |
+| **5. Redes, protocolos e axentes** | `socket`, `http`, `ws`, `mail`, `agent`, `pool`, `net_agent`, `ai` |
 
 ---
 
@@ -207,7 +233,7 @@ Párate un segundo a mirar esas ~40 liñas de código:
 4. **Usa `|.` e `||.` só cando peches un bloque aniñado para volver a un nivel superior:** mantén as árbores de decisión profundas compactas e sen ambigüidade.
 5. **Inmutable por defecto (`x = ...`), mutable explícito (`mut x = ...`):** usa `mut` unicamente cando un acumulador local o pida de verdade.
 6. **Usa operadores booleanos claros en minúsculas (`and`, `or`, `xor`, `not`) e pecha sempre as túas gardas con `| otherwise =`.**
-7. **Modela o teu dominio con ADTs (`type`):** usa rexistros con `with campo: valor` e tipos suma (`Option`, `Result`) en lugar de `null`.
+7. **Modela o teu dominio con ADTs (`type`):** usa rexistros con `with campo = valor` e tipos suma (`Option`, `Result`) en lugar de `null`.
 8. **Paraleliza declarando dependencias con `|| expr -> var` e `||map` / `||filter`:** deixa que o compilador verifique que non hai ciclos e reparta o traballo entre os núcleos.
 9. **Ponlle dimensións simbólicas aos teus Tensores (`Tensor[N, K]`) e subíndices ás túas contraccións (`a_ik @ b_kj`).**
 10. **Confía en `RMM` (`RMM1`/`RMM2`), acouta entradas externas con `with region` e verifica sempre con `stable check` e `stable test`.**

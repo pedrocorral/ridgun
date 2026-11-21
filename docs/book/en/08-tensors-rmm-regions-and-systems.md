@@ -109,6 +109,31 @@ Notice three standout details:
            z_ij xor r_ij
    ```
 
+4. **Element-wise expressions are one loop (`((a_i + b_i) xor d_i) rotl 16`)**:
+   An expression over tensors written with subscripts is computed element by element in a single loop over machine words. The compiler builds that loop three times (plain x86-64, AVX2 and AVX-512) and the program runs the widest one the processor has. No temporary tensor is made for each operator.
+   ```ridgun
+   fn :: quarter Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n]
+         quarter a b d =  ((a_i + b_i) xor d_i) rotl 16
+
+   fn :: low nibble Tensor[U8 * n] => Tensor[U8 * n]
+         low nibble a =  (a_i shr 4) and 0x0F
+
+   fn :: sbox Tensor[U8 * n] Tensor[U8 * m] => Tensor[U8 * m]
+         sbox table x =  table_(x_i)
+
+   fn :: seal Tensor[U8 * n] Tensor[U32 * n] => Tensor[U8 * n]
+         seal msg key =  msg_i xor (key_i as U8)
+
+   fn :: dot Tensor[Real * n] Tensor[Real * n] => Real
+         dot a b =  tensor sum (a_i * b_i)
+   ```
+   - **Operators**: `+ - * / %`, `and or xor`, `shl shr rotl rotr`, and `mulhi`, `clmul`, `clmulhi` for the high half of a product and for carry-less products. A number can be an operand (`a_i + 1`, `a_i and 0xFF`).
+   - **Widths**: `Tensor[U8]`, `Tensor[U16]`, `Tensor[U32]` and `Tensor[U64]` are stored packed and wrap at their width: `0xFFFFFFFF + 2` in a `Tensor[U32]` is `1`.
+   - **By index**: `table_(x_i)` reads the element that each `x_i` names (a lookup table, a permutation), and `q_(p_i) = v_i` writes to those places.
+   - **Changing width**: `e as U8` (also `U16`, `U32`, `U64`) inside the expression.
+   - **Totals**: `tensor sum`, `tensor min` and `tensor max` of an expression run in the same loop.
+   - **Statements**: consecutive statements over tensors of one shape are joined into one loop.
+
 ---
 
 ## 8.4. Hardware Access (`hardware ::`) and POSIX Systems Primitives
@@ -205,7 +230,7 @@ Pause for a second and look at those ~40 lines of code:
 4. **Use `|.` and `||.` only when closing a nested block to return to an outer level:** keep deep decision trees compact and unambiguous.
 5. **Immutable by default (`x = ...`), explicitly mutable (`mut x = ...`):** reach for `mut` only when a local accumulator genuinely calls for it.
 6. **Use clear lowercase boolean operators (`and`, `or`, `xor`, `not`) and always close your guards with `| otherwise =`.**
-7. **Model your domain with ADTs (`type`):** use records with `with field: value` and sum types (`Option`, `Result`) instead of `null`.
+7. **Model your domain with ADTs (`type`):** use records with `with field = value` and sum types (`Option`, `Result`) instead of `null`.
 8. **Parallelize by declaring dependencies with `|| expr -> var` and `||map` / `||filter`:** let the compiler verify acyclicity and distribute work across cores.
 9. **Give your Tensors symbolic dimensions (`Tensor[N, K]`) and your contractions explicit indices (`a_ik @ b_kj`).**
 10. **Trust `RMM` (`RMM1`/`RMM2`), bound untrusted inputs with `with region`, and always verify with `stable check` and `stable test`.**

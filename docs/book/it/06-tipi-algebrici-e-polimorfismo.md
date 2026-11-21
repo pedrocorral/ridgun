@@ -34,12 +34,12 @@ fn :: url connessione Server => String
       url connessione srv    =  "Connettere a " + (host srv) + " sulla porta {porta srv}"
 ```
 
-### 3. Aggiornamento funzionale dei record (`with campo: valore`)
+### 3. Aggiornamento funzionale dei record (`with campo = valore`)
 Immagina un record di configurazione con 12 o 15 campi (come le opzioni di un comando `ls` o di un server web) e vuoi cambiare solo uno o due campi senza toccare il resto. Invece di ricostruire il record passando i 15 campi a mano, usi **`with`** e i due punti **`:`** (esattamente come nella definizione del `type`):
 
 ```ridgun
 fn :: attiva modalita dev Server => Server
-      attiva modalita dev srv    =  srv with porta: 8080, tls_attivo: False
+      attiva modalita dev srv    =  srv with porta = 8080, tls_attivo = False
 ```
 
 Il meglio dei due mondi:
@@ -213,7 +213,7 @@ fn :: descrivi qualcosa Something => String
 ```
 
 ### 5. Tipi generici personalizzati (`type Result T E`, `type Page T`) e namespace di modulo (`import ... as`, `mod.Tipo`)
-Oltre alle funzioni polimorfiche, puoi dichiarare **i tuoi tipi somma e record generici** con parametri di tipo (`A`..`Z`), nonché organizzare tipi, costruttori, campi e funzioni con lo stesso nome in moduli diversi senza collisioni (`module ::`, `import db as d`, `http.Config`, `d.Config`). Ogni modulo ha **visibilità stretta per importazione su 3 livelli**: risolve i nomi senza prefisso cercando prima nelle **(1) proprie dichiarazioni** (inclusi più file che condividano `module :: nome`), poi nei **(2) suoi `import` diretti** e solo in ultimo luogo nei **(3) suoi `import` transitivi**, in modo che altri moduli fratelli o l'applicazione principale non contaminino mai una libreria importata:
+Oltre alle funzioni polimorfiche, puoi dichiarare **i tuoi tipi somma e record generici** con parametri di tipo (`A`..`Z`), nonché organizzare tipi, costruttori, campi e funzioni con lo stesso nome in moduli diversi senza collisioni (`module ::`, `import db as d`, `http.Config`, `d.Config`). Ogni modulo ha **visibilità stretta per importazione su 3 livelli**: risolve i nomi senza prefisso cercando prima nelle **(1) proprie dichiarazioni** (inclusi più file che condividano `module :: nome`), poi nei **(2) suoi `import` diretti** e infine in **(3) ciò che quei moduli offrono con `export`**. Ciò che un modulo importa per uso proprio non è visibile dai moduli che lo importano: una libreria che vuole offrire uno dei suoi moduli scrive `export geometria` sotto `import geometria` (con una cartella, `export web/router`). Se due dei moduli che importi hanno lo stesso nome, la compilazione si ferma e ti chiede di scrivere prima il modulo, come in `abstract.TableDef`. I moduli fratelli e l'applicazione principale non contaminano mai una libreria importata:
 
 ```ridgun
 type Risultato T E = Successo T | Fallimento E

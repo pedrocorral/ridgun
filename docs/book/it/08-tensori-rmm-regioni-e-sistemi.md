@@ -109,6 +109,31 @@ Nota due dettagli spettacolari:
            z_ij xor r_ij
    ```
 
+4. **Le espressioni elemento per elemento sono un solo ciclo (`((a_i + b_i) xor d_i) rotl 16`)**:
+   Un'espressione su tensori scritta con indici viene calcolata elemento per elemento in un unico ciclo su parole di macchina. Il compilatore genera quel ciclo tre volte (x86-64 di base, AVX2 e AVX-512) e il programma esegue il più largo che il processore possiede. Non viene creato un tensore temporaneo per ogni operatore.
+   ```ridgun
+   fn :: quarter Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n]
+         quarter a b d =  ((a_i + b_i) xor d_i) rotl 16
+
+   fn :: low nibble Tensor[U8 * n] => Tensor[U8 * n]
+         low nibble a =  (a_i shr 4) and 0x0F
+
+   fn :: sbox Tensor[U8 * n] Tensor[U8 * m] => Tensor[U8 * m]
+         sbox table x =  table_(x_i)
+
+   fn :: seal Tensor[U8 * n] Tensor[U32 * n] => Tensor[U8 * n]
+         seal msg key =  msg_i xor (key_i as U8)
+
+   fn :: dot Tensor[Real * n] Tensor[Real * n] => Real
+         dot a b =  tensor sum (a_i * b_i)
+   ```
+   - **Operatori**: `+ - * / %`, `and or xor`, `shl shr rotl rotr`, e `mulhi`, `clmul`, `clmulhi` per la metà alta di un prodotto e per i prodotti senza riporto. Un numero può essere un operando (`a_i + 1`, `a_i and 0xFF`).
+   - **Larghezze**: `Tensor[U8]`, `Tensor[U16]`, `Tensor[U32]` e `Tensor[U64]` sono memorizzati compatti e fanno il giro alla loro larghezza: `0xFFFFFFFF + 2` in un `Tensor[U32]` è `1`.
+   - **Per indice**: `table_(x_i)` legge l'elemento che ogni `x_i` nomina (una tabella di ricerca, una permutazione), e `q_(p_i) = v_i` scrive in quelle posizioni.
+   - **Cambio di larghezza**: `e as U8` (anche `U16`, `U32`, `U64`) dentro l'espressione.
+   - **Totali**: `tensor sum`, `tensor min` e `tensor max` di un'espressione girano nello stesso ciclo.
+   - **Istruzioni**: le istruzioni consecutive su tensori della stessa forma vengono unite in un solo ciclo.
+
 ---
 
 ## 8.4. Accesso all'Hardware (`hardware ::`) e Primitive POSIX di Sistema
@@ -206,7 +231,7 @@ Fermati un secondo a guardare quelle ~40 righe di codice:
 4. **Usa `|.` e `||.` solo quando chiudi un blocco annidato per tornare a un livello superiore:** mantieni gli alberi decisionali profondi compatti e senza ambiguità.
 5. **Immutabile per impostazione predefinita (`x = ...`), mutabile esplicito (`mut x = ...`):** usa `mut` unicamente quando un accumulatore locale lo richiede davvero.
 6. **Usa operatori booleani chiari in minuscolo (`and`, `or`, `xor`, `not`) e chiudi sempre le tue guardie con `| otherwise =`.**
-7. **Modella il tuo dominio con ADT (`type`):** usa record con `with campo: valore` e tipi somma (`Option`, `Result`) invece di `null`.
+7. **Modella il tuo dominio con ADT (`type`):** usa record con `with campo = valore` e tipi somma (`Option`, `Result`) invece di `null`.
 8. **Parallelizza dichiarando le dipendenze con `|| expr -> var` e `||map` / `||filter`:** lascia che il compilatore verifichi l'assenza di cicli e distribuisca il lavoro tra i core.
 9. **Dai dimensioni simboliche ai tuoi Tensori (`Tensor[N, K]`) e pedici alle tue contrazioni (`a_ik @ b_kj`).**
 10. **Affidati a `RMM` (`RMM1`/`RMM2`), delimita gli input esterni con `with region` e verifica sempre con `stable check` e `stable test`.**

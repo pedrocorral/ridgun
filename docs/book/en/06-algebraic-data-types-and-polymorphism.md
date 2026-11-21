@@ -34,12 +34,12 @@ connection url Server => String
 connection url srv    =  "Connect to " + (host srv) + " on port {port srv}"
 ```
 
-### 3. Functional record update (`with field: value`)
+### 3. Functional record update (`with field = value`)
 Imagine a configuration record with 12 or 15 fields (like the flags of an `ls` command or a web server) and you want to change just one or two fields without touching the rest. Instead of rebuilding the entire record by passing all 15 fields by hand, you use **`with`** and colons **`:`** (matching the exact syntax of the `type` definition):
 
 ```ridgun
 enable dev mode Server => Server
-enable dev mode srv    =  srv with port: 8080, tls_enabled: False
+enable dev mode srv    =  srv with port = 8080, tls_enabled = False
 ```
 
 The best of both worlds:
@@ -213,7 +213,7 @@ fn :: describe something Something => String
 ```
 
 ### 5. User-Defined Generic Types (`type Result T E`, `type Page T`) and Module Namespaces (`import ... as`, `mod.Type`)
-Beyond polymorphic functions, you can declare **your own generic sum types and generic product records** with uppercase type parameters (`A`..`Z`), and scope identically named types, constructors, fields, and functions across modules without collision (`module ::`, `import db as d`, `http.Config`, `d.Config`). Every module has **strict 3-tier per-module import visibility**: it resolves unqualified names first in **(1) its own declarations** (including multi-file modules sharing `module :: name`), next in **(2) its direct `import` modules**, and only last in **(3) its transitive imports**, ensuring sibling modules or the main application never leak into imported libraries:
+Beyond polymorphic functions, you can declare **your own generic sum types and generic product records** with uppercase type parameters (`A`..`Z`), and scope identically named types, constructors, fields, and functions across modules without collision (`module ::`, `import db as d`, `http.Config`, `d.Config`). Every module has **strict 3-tier per-module import visibility**: it resolves unqualified names first in **(1) its own declarations** (including multi-file modules sharing `module :: name`), next in **(2) its direct `import` modules**, and last in **(3) what those modules offer with `export`**. What a module imports for its own use is not seen by the modules that import it: a library that wants to offer one of its modules writes `export geometry` under `import geometry` (with a folder, `export web/router`). When two of the modules you import have the same name, the build stops and asks you to write the module first, as in `abstract.TableDef`. Sibling modules and the main application never leak into an imported library:
 
 ```ridgun
 type Result T E = Ok T | Err E

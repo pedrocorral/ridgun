@@ -99,6 +99,31 @@ Lägg märke till två spektakulära detaljer:
      m
    ```
 
+4. **Elementvisa uttryck är en enda loop (`((a_i + b_i) xor d_i) rotl 16`)**:
+   Ett uttryck över tensorer skrivet med index beräknas element för element i en enda loop över maskinord. Kompilatorn bygger den loopen tre gånger (vanlig x86-64, AVX2 och AVX-512) och programmet kör den bredaste som processorn har. Ingen tillfällig tensor skapas för varje operator.
+   ```ridgun
+   fn :: quarter Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n]
+         quarter a b d =  ((a_i + b_i) xor d_i) rotl 16
+
+   fn :: low nibble Tensor[U8 * n] => Tensor[U8 * n]
+         low nibble a =  (a_i shr 4) and 0x0F
+
+   fn :: sbox Tensor[U8 * n] Tensor[U8 * m] => Tensor[U8 * m]
+         sbox table x =  table_(x_i)
+
+   fn :: seal Tensor[U8 * n] Tensor[U32 * n] => Tensor[U8 * n]
+         seal msg key =  msg_i xor (key_i as U8)
+
+   fn :: dot Tensor[Real * n] Tensor[Real * n] => Real
+         dot a b =  tensor sum (a_i * b_i)
+   ```
+   - **Operatorer**: `+ - * / %`, `and or xor`, `shl shr rotl rotr`, samt `mulhi`, `clmul`, `clmulhi` för den höga halvan av en produkt och för produkter utan minnessiffra. Ett tal kan vara operand (`a_i + 1`, `a_i and 0xFF`).
+   - **Bredder**: `Tensor[U8]`, `Tensor[U16]`, `Tensor[U32]` och `Tensor[U64]` lagras packade och slår runt vid sin bredd: `0xFFFFFFFF + 2` i en `Tensor[U32]` är `1`.
+   - **Via index**: `table_(x_i)` läser det element som varje `x_i` pekar ut (en uppslagstabell, en permutation), och `q_(p_i) = v_i` skriver till de platserna.
+   - **Byta bredd**: `e as U8` (även `U16`, `U32`, `U64`) inne i uttrycket.
+   - **Summor**: `tensor sum`, `tensor min` och `tensor max` av ett uttryck körs i samma loop.
+   - **Satser**: satser i följd över tensorer med samma form slås ihop till en enda loop.
+
 ---
 
 ## 8.4. Hårdvaruåtkomst (`hardware ::`) och POSIX-systemprimitiver
@@ -130,14 +155,15 @@ Och för att arbeta med operativsystemet:
 
 ## 8.5. Ekosystemet av standardbibliotek (`ridgun-libs`)
 
-Utöver kompilatorns primitiver innehåller Ridguns officiella ekosystem **32 rena bibliotek (`.ridgunlib`)** skrivna helt i Ridgun som du kan importera med `import <namn>` i vilket projekt som helst:
+Utöver kompilatorns primitiver innehåller Ridguns officiella ekosystem **38 rena bibliotek (`.ridgunlib`)** skrivna helt i Ridgun som du kan importera med `import <namn>` i vilket projekt som helst:
 
-| Kategori | Tillgängliga bibliotek | Vad de tillhandahåller |
-|---|---|---|
-| **Samlingar, text och data** | `collections`, `set`, `string`, `regex`, `utf8`, `fmt`, `csv`, `json`, `toml`, `yaml`, `xml`, `html`, `markdown`, `base64`, `hex`, `compress`, `sql` | Avbildningar, mängder, reguljära uttryck, strukturerade tolkar/serialiserare, kodning och frågemotorer. |
-| **Matematik, tid och slumptal** | `math`, `random`, `datetime`, `uuid`, `log`, `cli`, `bench`, `test` | Matematiska funktioner, deterministisk och systembaserad PRNG, ISO-8601-datum, UUID, testramverk och prestandamätningar med `clock_gettime`. |
-| **System, nätverk och webb** | `fs`, `path`, `process`, `env`, `net`, `http`, `uri` | Högnivåfilsystem, sökvägshantering, underprocesser, TCP/UDP-uttag samt HTTP-klient och -server. |
-| **Kryptografi och säkerhet (`crypto`)** | `crypto` (`sha256`, `hmac`, `hkdf`, `pbkdf2`, `argon2id`, `chacha20`, `aes`, `x25519`, `ed25519`, `csprng`) | Kryptografisk svit verifierad mot officiella RFC/NIST-vektorer, implementerad över `U64`, `Tensor[U64 * ...]` och `sha256 raw` med tupel-inlining utan heap-allokeringar. |
+| Familj | Bibliotek (`import ...`) |
+|---|---|
+| **1. Text, format och mallar** | `str`, `fmt`, `regex`, `diff`, `template`, `json`, `csv`, `ini`, `codec`, `locale` |
+| **2. Samlingar, matematik och tensoralgebra** | `list`, `btree`, `hashmap`, `math`, `tensor`, `linalg` |
+| **3. Operativsystem, filer och CLI** | `posix`, `io`, `path`, `glob`, `cli`, `time`, `log`, `uuid`, `test` |
+| **4. Kryptografi och säkerhet** | `crypto`, `argon2id`, `jwt`, `hash`, `tls` |
+| **5. Nätverk, protokoll och agenter** | `socket`, `http`, `ws`, `mail`, `agent`, `pool`, `net_agent`, `ai` |
 
 ---
 
@@ -207,7 +233,7 @@ Stanna upp en sekund och titta på dessa ~40 rader kod:
 4. **Använd `|.` och `||.` endast när du stänger ett nästlat block för att återvända till en högre nivå:** håll djupa beslutsträd kompakta och entydiga.
 5. **Oföränderligt som standard (`x = ...`), uttryckligt föränderligt (`mut x = ...`):** använd `mut` endast när en lokal ackumulator verkligen kräver det.
 6. **Använd tydliga booleska operatorer i gemener (`and`, `or`, `xor`, `not`) och avsluta alltid dina vakter med `| otherwise =`.**
-7. **Modellera din domän med ADT (`type`):** använd poster med `with falt: varde` och summatyper (`Option`, `Result`) i stället för `null`.
+7. **Modellera din domän med ADT (`type`):** använd poster med `with falt = varde` och summatyper (`Option`, `Result`) i stället för `null`.
 8. **Parallellisera genom att deklarera beroenden med `|| expr -> var` samt `||map` / `||filter`:** låt kompilatorn verifiera att det inte finns några cykler och fördela arbetet mellan kärnorna.
 9. **Sätt symboliska dimensioner på dina tensorer (`Tensor[N, K]`) och index på dina kontraktioner (`a_ik @ b_kj`).**
 10. **Lita på `RMM` (`RMM1`/`RMM2`), avgränsa extern indata med `with region` och verifiera alltid med `stable check` och `stable test`.**

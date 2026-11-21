@@ -34,12 +34,12 @@ konexio urla Zerbitzaria => String
 konexio urla zrb         =  "Konektatu hona: " + (ostalaria zrb) + " {ataka zrb} atakan"
 ```
 
-### 3. Erregistroen eguneratze funtzionala (`with eremua: balioa`)
+### 3. Erregistroen eguneratze funtzionala (`with eremua = balioa`)
 Imajinatu 12 edo 15 eremuko konfigurazio-erregistro bat (`ls` komando baten edo web-zerbitzari baten aukerak bezala) eta eremu bat edo bi bakarrik aldatu nahi dituzula gainerakoak ukitu gabe. Erregistroa 15 eremuak eskuz pasatuz berreraiki beharrean, **`with`** eta bi puntu **`:`** erabiltzen dituzu (`type`-aren definizioan bezalaxe):
 
 ```ridgun
 aktibatu garapen modua Zerbitzaria => Zerbitzaria
-aktibatu garapen modua zrb         =  zrb with ataka: 8080, tls_aktibo: False
+aktibatu garapen modua zrb         =  zrb with ataka = 8080, tls_aktibo = False
 ```
 
 Bi munduetako onena:
@@ -213,7 +213,7 @@ fn :: deskribatu zerbait Something => String
 ```
 
 ### 5. Mota generiko propioak (`type Result T E`, `type Page T`) eta moduluen izen-espazioak (`import ... as`, `mod.Mota`)
-Funtzio polimorfikoez gain, **zure batura-mota eta erregistro generiko propioak** deklara ditzakezu mota-parametroekin (`A`..`Z`), baita izen bereko motak, eraikitzaileak, eremuak eta funtzioak modulu ezberdinetan talkarik gabe antolatu ere (`module ::`, `import db as d`, `http.Config`, `d.Config`). Modulu bakoitzak **3 mailako inportazio-ikusgarritasun zorrotza** du: aurrizkirik gabeko izenak lehenik **(1) bere deklarazioetan** bilatzen ditu (`module :: izena` partekatzen duten fitxategi guztiak barne), ondoren **(2) bere `import` zuzenen artean** eta azkenik **(3) inportazio iragankorretan**, inportatu gabeko moduluek edo aplikazio nagusiak liburutegi bat inoiz kutsa ez dezaten:
+Funtzio polimorfikoez gain, **zure batura-mota eta erregistro generiko propioak** deklara ditzakezu mota-parametroekin (`A`..`Z`), baita izen bereko motak, eraikitzaileak, eremuak eta funtzioak modulu ezberdinetan talkarik gabe antolatu ere (`module ::`, `import db as d`, `http.Config`, `d.Config`). Modulu bakoitzak **3 mailako inportazio-ikusgarritasun zorrotza** du: aurrizkirik gabeko izenak lehenik **(1) bere deklarazioetan** bilatzen ditu (`module :: izena` partekatzen duten fitxategi guztiak barne), ondoren **(2) bere `import` zuzenen artean** eta azkenik **(3) modulu horiek `export` bidez eskaintzen dutenean**. Modulu batek bere erabilerarako inportatzen duena ez da ikusten hura inportatzen duten moduluetatik: bere moduluetako bat eskaini nahi duen liburutegiak `export geometria` idazten du `import geometria` lerroaren azpian (karpetarekin, `export web/router`). Inportatzen dituzun bi moduluk izen bera badute, konpilazioa gelditu egiten da eta modulua aurretik idazteko eskatzen dizu, `abstract.TableDef` bezala. Modulu anaiek eta aplikazio nagusiak ez dute inoiz inportatutako liburutegi bat kutsatzen:
 
 ```ridgun
 type Emaitza T E = Arrakasta T | Hutsegitea E

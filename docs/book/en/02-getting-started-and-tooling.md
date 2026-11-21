@@ -181,7 +181,7 @@ Without horrific relative paths like `../../../lib/stuff.ridgun`. If you have a 
 import geometry
 ```
 
-All functions, operators, and types from `geometry` become available immediately, and Ridgun's canonical loader guarantees each library is included **only once** even across diamond imports.
+All functions, operators, and types from `geometry` become available immediately, and Ridgun's canonical loader guarantees each library is included **only once** even across diamond imports. A library offers its own names; what it imports for its own use stays inside it unless it says `export` (see Chapter 06).
 
 ### 3. Extending `stable` with Custom Tasks (`fn :: task`) and Plugins (`plugins/*.ridgun`)
 - **In `build.ridgun`**: declare any `fn :: task <words...> => String` (e.g., `fn :: task serve web => String`) and run it via `stable serve web`.
@@ -196,14 +196,14 @@ By default, neither `ridgunc` nor new projects scaffolded with `stable new` or `
 
 ## 2.6. The Standard and Cryptographic Library Ecosystem (`ridgun-libs`)
 
-Ridgun ships with an official suite of **32 pure-Ridgun libraries** (`ridgun-libs`), compiled as `.ridgunlib` bundles and ELF64 `.so` shared libraries ready to import via `import <name>`:
+Ridgun ships with an official suite of **38 pure-Ridgun libraries** (`ridgun-libs`), compiled as `.ridgunlib` bundles and ELF64 `.so` shared libraries ready to import via `import <name>`:
 
 | Family | Libraries (`import ...`) | What They Provide |
 |---|---|---|
-| **1. Text, Formats & Templates** | `str`, `fmt`, `regex`, `diff`, `template`, `json`, `csv`, `ini`, `codec` | String processing, tabular formatting, Thompson NFA regular expressions (`regex`), Myers diff (`diff`), logic-less templates (`template`), `json`/`csv`/`ini` parsers and serializers, and hex/Base64 encoding (`codec`). |
-| **2. Collections, Math & Tensor Algebra** | `list`, `btree`, `math`, `tensor`, `linalg` | Functional list algorithms, ordered in-memory B-trees (`btree`), numerical routines (`math`), typed tensor views/builders (`tensor`), and linear algebra decompositions (`linalg`). |
+| **1. Text, Formats & Templates** | `str`, `fmt`, `regex`, `diff`, `template`, `json`, `csv`, `ini`, `codec`, `locale` | String processing, tabular formatting, Thompson NFA regular expressions (`regex`), Myers diff (`diff`), logic-less templates (`template`), `json`/`csv`/`ini` parsers and serializers, and hex/Base64 encoding (`codec`). |
+| **2. Collections, Math & Tensor Algebra** | `list`, `btree`, `math`, `tensor`, `linalg`, `hashmap` | Functional list algorithms, ordered in-memory B-trees (`btree`), numerical routines (`math`), typed tensor views/builders (`tensor`), and linear algebra decompositions (`linalg`). |
 | **3. OS, Filesystem & CLI** | `posix`, `io`, `path`, `glob`, `cli`, `time`, `log`, `uuid`, `test` | POSIX descriptors and signals (`posix`), deadline-aware I/O (`io`), path/glob matching (`path`, `glob`), typed CLI flags (`cli`), monotonic clocks (`time`), structured logging (`log`), RFC 4122 `uuid`, and test assertions (`test`). |
-| **4. Cryptography & Security** | `crypto`, `argon2id`, `jwt` | Raw 32-byte binary SHA-256 (`sha256 raw` / `sha256 bytes`), HMAC-SHA-256, PBKDF2-HMAC-SHA-256, HKDF, ChaCha20-Poly1305 AEAD (`crypto`), RFC 9106 `argon2id` password hashing over `Tensor[U64 * 8 * 16]` with zero-allocation BlaMka permutations (`argon2id`), and signed tokens (`jwt`). |
-| **5. Networking, Protocols & Agents** | `socket`, `http`, `ws`, `agent`, `pool`, `net_agent` | POSIX TCP/UDP sockets (`socket`), HTTP/1.1 client/server (`http`), RFC 6455 WebSockets (`ws`), agent supervisors (`agent`), worker pools (`pool`), and reactive agent-driven network servers (`net_agent`). |
+| **4. Cryptography & Security** | `crypto`, `argon2id`, `jwt`, `hash`, `tls` | Raw 32-byte binary SHA-256 (`sha256 raw` / `sha256 bytes`), HMAC-SHA-256, PBKDF2-HMAC-SHA-256, HKDF, ChaCha20-Poly1305 AEAD (`crypto`), RFC 9106 `argon2id` password hashing over `Tensor[U64 * 8 * 16]` with zero-allocation BlaMka permutations (`argon2id`), and signed tokens (`jwt`). |
+| **5. Networking, Protocols & Agents** | `socket`, `http`, `ws`, `agent`, `pool`, `net_agent`, `mail`, `ai` | POSIX TCP/UDP sockets (`socket`), HTTP/1.1 client/server (`http`), RFC 6455 WebSockets (`ws`), agent supervisors (`agent`), worker pools (`pool`), and reactive agent-driven network servers (`net_agent`). |
 
 Now that you have the toolbox and libraries under control, let's move on to **Chapter 03** to master functions, types, blocks, and string tricks.

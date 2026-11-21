@@ -99,6 +99,31 @@ Erreparatu bi xehetasun ikusgarri hauei:
      m
    ```
 
+4. **Elementuz elementuko adierazpenak begizta bakarra dira (`((a_i + b_i) xor d_i) rotl 16`)**:
+   Azpiindizeekin idatzitako tentsoreen gaineko adierazpen bat elementuz elementu kalkulatzen da, makina-hitzen gaineko begizta bakar batean. Konpiladoreak begizta hori hiru aldiz sortzen du (x86-64 arrunta, AVX2 eta AVX-512) eta programak prozesadoreak duen zabalena exekutatzen du. Ez da eragile bakoitzeko aldi baterako tentsorerik sortzen.
+   ```ridgun
+   fn :: quarter Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n]
+         quarter a b d =  ((a_i + b_i) xor d_i) rotl 16
+
+   fn :: low nibble Tensor[U8 * n] => Tensor[U8 * n]
+         low nibble a =  (a_i shr 4) and 0x0F
+
+   fn :: sbox Tensor[U8 * n] Tensor[U8 * m] => Tensor[U8 * m]
+         sbox table x =  table_(x_i)
+
+   fn :: seal Tensor[U8 * n] Tensor[U32 * n] => Tensor[U8 * n]
+         seal msg key =  msg_i xor (key_i as U8)
+
+   fn :: dot Tensor[Real * n] Tensor[Real * n] => Real
+         dot a b =  tensor sum (a_i * b_i)
+   ```
+   - **Eragileak**: `+ - * / %`, `and or xor`, `shl shr rotl rotr`, eta `mulhi`, `clmul`, `clmulhi` biderkadura baten goiko erdirako eta bururakorik gabeko biderkaduretarako. Zenbaki bat eragigai izan daiteke (`a_i + 1`, `a_i and 0xFF`).
+   - **Zabalerak**: `Tensor[U8]`, `Tensor[U16]`, `Tensor[U32]` eta `Tensor[U64]` paketatuta gordetzen dira eta beren zabaleran itzulia ematen dute: `0xFFFFFFFF + 2` `Tensor[U32]` batean `1` da.
+   - **Indizez**: `table_(x_i)` adierazpenak `x_i` bakoitzak izendatzen duen elementua irakurtzen du (kontsulta-taula bat, permutazio bat), eta `q_(p_i) = v_i` adierazpenak posizio horietan idazten du.
+   - **Zabalera aldatzea**: `e as U8` (baita `U16`, `U32`, `U64` ere) adierazpenaren barruan.
+   - **Guztizkoak**: adierazpen baten `tensor sum`, `tensor min` eta `tensor max` begizta berean exekutatzen dira.
+   - **Sententziak**: forma bereko tentsoreen gaineko segidako sententziak begizta bakar batean elkartzen dira.
+
 ---
 
 ## 8.4. Hardwarerako Sarbidea (`hardware ::`) eta Sistemen POSIX Primitibak
@@ -130,14 +155,15 @@ Eta sistema eragilearekin lan egiteko:
 
 ## 8.5. Liburutegi Estandarren Ekosistema (`ridgun-libs`)
 
-Konpiladorearen primitibez gain, Ridgunen ekosistema ofizialak Ridgunen bertan osorik idatzitako **32 liburutegi puru (`.ridgunlib`)** biltzen ditu, edozein proiektutan `import <izena>` bidez inporta ditzakezunak:
+Konpiladorearen primitibez gain, Ridgunen ekosistema ofizialak Ridgunen bertan osorik idatzitako **38 liburutegi puru (`.ridgunlib`)** biltzen ditu, edozein proiektutan `import <izena>` bidez inporta ditzakezunak:
 
-| Kategoria | Eskuragarri dauden liburutegiak | Zer eskaintzen duten |
-|---|---|---|
-| **Bildumak, Testua eta Datuak** | `collections`, `set`, `string`, `regex`, `utf8`, `fmt`, `csv`, `json`, `toml`, `yaml`, `xml`, `html`, `markdown`, `base64`, `hex`, `compress`, `sql` | Mapak, multzoak, adierazpen erregularrak, egituratutako analizatzaile/serializatzaileak, kodetzea eta kontsulta-motorrak. |
-| **Matematika, Denbora eta Ausazkotasuna** | `math`, `random`, `datetime`, `uuid`, `log`, `cli`, `bench`, `test` | Funtzio matematikoak, PRNG determinista eta sistemakoa, ISO-8601 datak, UUIDak, test-markoak eta `clock_gettime` bidezko erreferentzia-probak. |
-| **Sistemak, Sarea eta Weba** | `fs`, `path`, `process`, `env`, `net`, `http`, `uri` | Goi-mailako fitxategi-sistema, bideen manipulazioa, azpiprozesuak, TCP/UDP socketak eta HTTP bezero/zerbitzaria. |
-| **Kriptografia eta Segurtasuna (`crypto`)** | `crypto` (`sha256`, `hmac`, `hkdf`, `pbkdf2`, `argon2id`, `chacha20`, `aes`, `x25519`, `ed25519`, `csprng`) | RFC/NIST bektore ofizialekin egiaztatutako suite kriptografikoa, `U64`, `Tensor[U64 * ...]` eta `sha256 raw` gainean inplementatua, heap-ean erreserbarik egiten ez duen tuplen inlining optimizazioarekin. |
+| Familia | Liburutegiak (`import ...`) |
+|---|---|
+| **1. Testua, formatuak eta txantiloiak** | `str`, `fmt`, `regex`, `diff`, `template`, `json`, `csv`, `ini`, `codec`, `locale` |
+| **2. Bildumak, matematika eta tentsore-aljebra** | `list`, `btree`, `hashmap`, `math`, `tensor`, `linalg` |
+| **3. Sistema eragilea, fitxategiak eta CLI** | `posix`, `io`, `path`, `glob`, `cli`, `time`, `log`, `uuid`, `test` |
+| **4. Kriptografia eta segurtasuna** | `crypto`, `argon2id`, `jwt`, `hash`, `tls` |
+| **5. Sareak, protokoloak eta agenteak** | `socket`, `http`, `ws`, `mail`, `agent`, `pool`, `net_agent`, `ai` |
 
 ---
 
@@ -207,7 +233,7 @@ Gelditu segundo batez ~40 kode-lerro horiei begiratzeko:
 4. **Erabili `|.` eta `||.` habiaratutako bloke bat goiko maila batera itzultzeko ixten duzunean soilik:** mantendu erabaki-zuhaitz sakonak trinko eta anbiguotasunik gabe.
 5. **Aldaezina lehenespenez (`x = ...`), aldakor esplizitua (`mut x = ...`):** erabili `mut` metatzaile lokal batek benetan eskatzen duenean soilik.
 6. **Erabili eragile boolear argiak letra xehez (`and`, `or`, `xor`, `not`) eta itxi beti zure zainak `| otherwise =`-rekin.**
-7. **Modelatu zure domeinua ADTekin (`type`):** erabili erregistroak `with eremua: balioa`-rekin eta batuketa-motak (`Option`, `Result`) `null`-en ordez.
+7. **Modelatu zure domeinua ADTekin (`type`):** erabili erregistroak `with eremua = balioa`-rekin eta batuketa-motak (`Option`, `Result`) `null`-en ordez.
 8. **Paralelizatu mendekotasunak `|| adier -> ald` eta `||map` / `||filter`-ekin deklaratuz:** utzi konpiladoreari ziklorik ez dagoela egiaztatzen eta lana nukleoen artean banatzen.
 9. **Jarri dimentsio sinbolikoak zure Tentsoreei (`Tensor[N, K]`) eta azpiindizeak zure uzkurdurei (`a_ik @ b_kj`).**
 10. **Fido izan `RMM`-z (`RMM1`/`RMM2`), mugatu kanpoko sarrerak `with region`-ekin eta egiaztatu beti `stable check` eta `stable test`-ekin.**

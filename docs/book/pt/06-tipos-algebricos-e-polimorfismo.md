@@ -34,12 +34,12 @@ url ligacao Servidor => String
 url ligacao srv      =  "Ligar a " + (host srv) + " na porta {porta srv}"
 ```
 
-### 3. Atualização funcional de registos (`with campo: valor`)
+### 3. Atualização funcional de registos (`with campo = valor`)
 Imagine um registo de configuração com 12 ou 15 campos (como as opções de um comando `ls` ou de um servidor web) e quer mudar apenas um ou dois campos sem tocar no resto. Em vez de reconstruir o registo passando os 15 campos à mão, usa **`with`** e dois pontos **`:`** (exatamente igual à definição do `type`):
 
 ```ridgun
 ativar modo dev Servidor => Servidor
-ativar modo dev srv      =  srv with porta: 8080, tls_ativo: False
+ativar modo dev srv      =  srv with porta = 8080, tls_ativo = False
 ```
 
 O melhor dos dois mundos:
@@ -213,7 +213,7 @@ fn :: descrever algo Something => String
 ```
 
 ### 5. Tipos genéricos próprios (`type Result T E`, `type Page T`) e espaços de nomes de módulo (`import ... as`, `mod.Tipo`)
-Além de funções polimórficas, pode declarar **os seus próprios tipos soma e registos genéricos** com parâmetros de tipo (`A`..`Z`), bem como organizar tipos, construtores, campos e funções com o mesmo nome em diferentes módulos sem colisão (`module ::`, `import db as d`, `http.Config`, `d.Config`). Cada módulo possui **visibilidade estrita por importação em 3 níveis**: resolve os nomes sem prefixo procurando primeiro em **(1) as suas próprias declarações** (incluindo múltiplos ficheiros que partilham `module :: nome`), depois em **(2) os seus `import` diretos** e apenas em último lugar em **(3) os seus `import` transitivos**, garantindo que módulos irmãos ou a aplicação principal nunca contaminam uma biblioteca importada:
+Além de funções polimórficas, pode declarar **os seus próprios tipos soma e registos genéricos** com parâmetros de tipo (`A`..`Z`), bem como organizar tipos, construtores, campos e funções com o mesmo nome em diferentes módulos sem colisão (`module ::`, `import db as d`, `http.Config`, `d.Config`). Cada módulo possui **visibilidade estrita por importação em 3 níveis**: resolve os nomes sem prefixo procurando primeiro em **(1) as suas próprias declarações** (incluindo múltiplos ficheiros que partilham `module :: nome`), depois em **(2) os seus `import` diretos** e por fim em **(3) o que esses módulos oferecem com `export`**. O que um módulo importa para uso próprio não é visível a partir dos módulos que o importam: uma biblioteca que quer oferecer um dos seus módulos escreve `export geometria` por baixo de `import geometria` (com pasta, `export web/router`). Se dois dos módulos que importa tiverem o mesmo nome, a compilação para e pede que escreva o módulo à frente, como em `abstract.TableDef`. Os módulos irmãos e a aplicação principal nunca contaminam uma biblioteca importada:
 
 ```ridgun
 type Resultado T E = Sucesso T | Falha E

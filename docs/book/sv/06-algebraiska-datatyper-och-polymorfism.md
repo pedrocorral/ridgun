@@ -34,12 +34,12 @@ anslutnings url Server => String
 anslutnings url srv    =  "Anslut till " + (host srv) + " på port {port srv}"
 ```
 
-### 3. Funktionell uppdatering av poster (`with falt: varde`)
+### 3. Funktionell uppdatering av poster (`with falt = varde`)
 Föreställ dig en konfigurationspost med 12 eller 15 fält (som flaggorna till ett `ls`-kommando eller en webbserver) där du bara vill ändra ett eller två fält utan att röra resten. I stället för att bygga om posten genom att skicka in alla 15 fält för hand använder du **`with`** och kolon **`:`** (exakt som i `type`-definitionen):
 
 ```ridgun
 aktivera dev lage Server => Server
-aktivera dev lage srv    =  srv with port: 8080, tls_aktiv: False
+aktivera dev lage srv    =  srv with port = 8080, tls_aktiv = False
 ```
 
 Det bästa av två världar:
@@ -213,7 +213,7 @@ fn :: beskriv nagot Something => String
 ```
 
 ### 5. Egna generiska typer (`type Result T E`, `type Page T`) och modulnamnrymder (`import ... as`, `mod.Typ`)
-Utöver polymorfa funktioner kan du deklarera **egna generiska summatyper och posttyper** med typparametrar (`A`..`Z`), samt organisera typer, konstruktorer, fält och funktioner med samma namn i olika moduler utan namnkrockar (`module ::`, `import db as d`, `http.Config`, `d.Config`). Varje modul har **strikt importsynlighet i 3 nivåer**: okvalificerade namn slås upp först i **(1) modulens egna deklarationer** (inklusive flera filer som delar `module :: namn`), därefter i **(2) dess direkta `import`-moduler** och sist i **(3) dess transitiva importer**, så att syskonmoduler eller huvudapplikationen aldrig läcker in i importerade bibliotek:
+Utöver polymorfa funktioner kan du deklarera **egna generiska summatyper och posttyper** med typparametrar (`A`..`Z`), samt organisera typer, konstruktorer, fält och funktioner med samma namn i olika moduler utan namnkrockar (`module ::`, `import db as d`, `http.Config`, `d.Config`). Varje modul har **strikt importsynlighet i 3 nivåer**: okvalificerade namn slås upp först i **(1) modulens egna deklarationer** (inklusive flera filer som delar `module :: namn`), därefter i **(2) dess direkta `import`-moduler** och sist i **(3) det som de modulerna erbjuder med `export`**. Det en modul importerar för eget bruk syns inte från modulerna som importerar den: ett bibliotek som vill erbjuda en av sina moduler skriver `export geometri` under `import geometri` (med mapp, `export web/router`). Om två av modulerna du importerar har samma namn stannar bygget och ber dig skriva modulen först, som i `abstract.TableDef`. Syskonmoduler och huvudapplikationen läcker aldrig in i ett importerat bibliotek:
 
 ```ridgun
 type Result T E = Ok T | Err E

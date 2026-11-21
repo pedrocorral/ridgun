@@ -34,12 +34,12 @@ url connexio Servidor => String
 url connexio srv      =  "Connectar a " + (host srv) + " al port {port srv}"
 ```
 
-### 3. Actualització funcional de registres (`with camp: valor`)
+### 3. Actualització funcional de registres (`with camp = valor`)
 Imagina un registre de configuració amb 12 o 15 camps (com les opcions d'una ordre `ls` o d'un servidor web) i vols canviar només un o dos camps sense tocar la resta. En lloc de reconstruir el registre passant els 15 camps a mà, fas servir **`with`** i dos punts **`:`** (exactament igual que en la definició del `type`):
 
 ```ridgun
 activar mode dev Servidor => Servidor
-activar mode dev srv      =  srv with port: 8080, tls_actiu: False
+activar mode dev srv      =  srv with port = 8080, tls_actiu = False
 ```
 
 El millor dels dos mons:
@@ -213,7 +213,7 @@ fn :: descriure algo Something => String
 ```
 
 ### 5. Tipus genèrics propis (`type Result T E`, `type Page T`) i espais de noms de mòdul (`import ... as`, `mod.Tipus`)
-A més de funcions polimòrfiques, pots declarar **els teus propis tipus suma i registres genèrics** amb paràmetres de tipus (`A`..`Z`), així com organitzar tipus, constructors, camps i funcions amb el mateix nom en diferents mòduls sense col·lisió (`module ::`, `import db as d`, `http.Config`, `d.Config`). Cada mòdul té **visibilitat estricta per importació en 3 nivells**: resol els noms sense prefix cercant primer en **(1) les seves pròpies declaracions** (incloent múltiples fitxers amb el mateix `module :: nom`), després en **(2) els seus `import` directes** i només en últim lloc en **(3) els seus `import` transitius**, de manera que altres mòduls germans o l'aplicació principal mai contaminen una llibreria importada:
+A més de funcions polimòrfiques, pots declarar **els teus propis tipus suma i registres genèrics** amb paràmetres de tipus (`A`..`Z`), així com organitzar tipus, constructors, camps i funcions amb el mateix nom en diferents mòduls sense col·lisió (`module ::`, `import db as d`, `http.Config`, `d.Config`). Cada mòdul té **visibilitat estricta per importació en 3 nivells**: resol els noms sense prefix cercant primer en **(1) les seves pròpies declaracions** (incloent múltiples fitxers amb el mateix `module :: nom`), després en **(2) els seus `import` directes** i finalment en **(3) el que aquests mòduls ofereixen amb `export`**. El que un mòdul importa per al seu propi ús no es veu des dels mòduls que l'importen: una llibreria que vol oferir un dels seus mòduls escriu `export geometria` sota `import geometria` (amb carpeta, `export web/router`). Si dos dels mòduls que importes tenen el mateix nom, la compilació s'atura i et demana escriure el mòdul al davant, com a `abstract.TableDef`. Els mòduls germans i l'aplicació principal mai contaminen una llibreria importada:
 
 ```ridgun
 type Resultat T E = Exit T | Fallada E
