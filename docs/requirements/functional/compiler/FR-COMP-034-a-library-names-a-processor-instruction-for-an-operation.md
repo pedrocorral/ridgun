@@ -15,11 +15,11 @@ verified_by: []
 # FR-COMP-034 — A library names a processor instruction for an operation on tensors
 
 ## Statement
-The declaration is `arch ::` (a function with variants for a processor architecture). It was `cpu op ::` up to 1.0.51.
+The declaration is `arch ::` (a function with variants for a processor architecture). It was `cpu op ::` up to 1.0.51. From 1.0.53 nothing is written in quotes: `on x64`, `cpu aesenc`.
 1. **A processor operation.** A library declares an operation on small tensors of a fixed shape (a *group*: `Tensor[U32 * 4]`, `Tensor[U8 * 16]`, `Tensor[U64 * 2]`) with:
    - a **portable definition**, written in Ridgun, that every target runs;
-   - zero or more **variants**, each for one processor and the features it needs (`x86-64` with `sha`, `arm64` with `sha2`), written with the instructions of that processor.
-2. **The compiler knows no algorithm.** A variant names an instruction by the name the code generator has for it and gives the shape of its operands. The compiler checks the shapes and passes the call on. It has no table of hashes or ciphers; nothing of SHA-256 or AES is in the compiler or the runtime.
+   - zero or more **variants**, each for one architecture (`on x64`, `on arm64`), written with the instructions of that processor. The features a variant needs are not written: they are those of its instructions.
+2. **The compiler knows no algorithm.** A variant names an instruction by the name its maker gives it (`cpu aesenc`). The compiler has a table of the instructions there are, with the name the code generator has for each and the feature it needs; it checks the shapes of the operands and passes the call on. The table says that an instruction exists, not what it is for: nothing of SHA-256 or AES is in the compiler or the runtime.
 3. **A variant is a short piece of code, not one instruction.** The processors do not split the work the same way (see the two cases), so a variant may call several instructions, reorder the elements of a group and use the element-wise operators.
 4. **Chosen when the program starts.** For each operation the program takes the first variant whose features the processor has, and the portable definition when there is none. `RIDGUN_CPU=2` makes every operation take the portable definition.
 5. **Over many groups.** In an element-wise expression, an operation applies to each group of a tensor whose last dimension is the group (`Tensor[U8 * n * 16]`: each of the `n` blocks). It is part of the fused loop of FR-COMP-031, with the other operators.
@@ -32,8 +32,8 @@ The declaration is `arch ::` (a function with variants for a processor architect
 ```ridgun
 arch :: aes round Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
         aes round state key =  (mix columns (shift rows (sub bytes state)))_i xor key_i
-        aes round state key on x86-64 "aes" =  cpu "aesni.aesenc" state key
-        aes round state key on arm64 "aes"  =  (cpu "crypto.aesmc" (cpu "crypto.aese" state (state_i xor state_i)))_i xor key_i
+        aes round state key on x64 =  cpu aesenc state key
+        aes round state key on arm64  =  (cpu aesmc (cpu aese state (state_i xor state_i)))_i xor key_i
 ```
 
 ## The two cases this is designed against
@@ -79,7 +79,7 @@ arch :: aes round Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
 ## Design
 ADR-0017: the words of the declaration, group code, the two lowerings, profiles chosen at start, and the order in which it is built; its last section says what was built and what differs.
 
-## State (ridgunc 1.0.52)
+## State (ridgunc 1.0.53)
 | Criterion | State |
 |---|---|
 | AC-1 SHA-256 in a library | The compiler side is done: `tests/cases/tensors/arch_sha256_matches_fips_180_4.ridgun` gives the three digests on both paths. The library is the libs team's work |

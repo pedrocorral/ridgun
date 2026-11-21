@@ -8268,11 +8268,11 @@ fn :: parse tokens [RToken] => RProgram
 -- `cpu op ::` up to 1.0.51) with its clauses becomes, before anything is parsed:
 --   - `fn :: name Types => Types` with the clauses of the portable definition: an ordinary
 --     function, so every back end runs it;
---   - for the k-th variant (`name pats on <processor> "<features>" [by n] = body`), a function
+--   - for the k-th variant (`name pats on <architecture> [by n] = body`), a function
 --     `name cpuvariant v<k>` of the same types whose body starts with the statement
---     `__cpuvar__ "<processor>" "<features>" n`;
+--     `__cpuvar__ "<architecture>" "" n`;
 --   - `name cpuvariant v0 => Int`, the number of variants: it marks `name` as a processor operation.
--- In a variant, `cpu "<instruction>"` is the call `__cpu__<instruction>` (a dot written `__D__`).
+-- In a variant, `cpu <instruction>` is the call `__cpu__<instruction>`.
 fn :: is cpu op start [RToken] => Bool
       is cpu op start ((TokIdent "arch"):TokColonColon:_) = True
       is cpu op start _ = False
@@ -8375,13 +8375,11 @@ fn :: emit cpu variants [[RToken]] [RToken] [RToken] Int [RToken] => [RToken]
           acc2 = emit cpu variant body (cpu variant target (list drop c ((cpu clause on at c 0) + 1)) "") acc1
           emit cpu variants cs name_toks type_toks (k + 1) acc2
 
--- After `on`: the processor (every token up to the text), the features, `by n`, `=` and the body.
+-- After `on`: the architecture (one word: `x64`, `arm64`), `by n`, `=` and the body. The features
+-- are not written: they come from the instructions the body names (compiler.ridgun).
 fn :: cpu variant target [RToken] String => String String Int [RToken]
-      cpu variant target ((TokStr f):(TokIdent "by"):(TokInt n):TokEquals:body) proc =  (proc, f, n, body)
-      cpu variant target ((TokStr f):TokEquals:body) proc =  (proc, f, 1, body)
-      cpu variant target ((TokIdent w):rest) proc =  cpu variant target rest (proc + w)
-      cpu variant target (TokMinus:rest) proc =  cpu variant target rest (proc + "-")
-      cpu variant target ((TokInt n):rest) proc =  cpu variant target rest (proc + (int to str n))
+      cpu variant target ((TokIdent arch):(TokIdent "by"):(TokInt n):TokEquals:body) _ =  (arch, "", n, body)
+      cpu variant target ((TokIdent arch):TokEquals:body) _ =  (arch, "", 1, body)
       cpu variant target ts proc =  (proc, "", 0, ts)
 
 fn :: emit cpu variant body (String, String, Int, [RToken]) [RToken] => [RToken]
@@ -8390,18 +8388,12 @@ fn :: emit cpu variant body (String, String, Int, [RToken]) [RToken] => [RToken]
       emit cpu variant body (proc, feats, n, body) acc =
         rev onto acc ([TokIdent "__cpuvar__", TokStr proc, TokStr feats, TokInt n, TokNewline] :: (cpu body calls (skip newlines body) "") :: [TokNewline])
 
--- `cpu "<instruction>"` as one name; in a portable definition (`bad` not empty) it is `bad`.
+-- `cpu <instruction>` as one name; in a portable definition (`bad` not empty) it is `bad`.
 fn :: cpu body calls [RToken] String => [RToken]
       cpu body calls [] _ =  []
-      cpu body calls ((TokIdent "cpu"):(TokStr s):rest) "" =  [TokIdent ("__cpu__" + (cpu instr ident s 0 (str len s) ""))] :: (cpu body calls rest "")
-      cpu body calls ((TokIdent "cpu"):(TokStr s):rest) bad =  [TokIdent bad, TokStr s] :: (cpu body calls rest bad)
+      cpu body calls ((TokIdent "cpu"):(TokIdent s):rest) "" =  [TokIdent ("__cpu__" + s)] :: (cpu body calls rest "")
+      cpu body calls ((TokIdent "cpu"):(TokIdent s):rest) bad =  [TokIdent bad, TokStr s] :: (cpu body calls rest bad)
       cpu body calls (t:rest) bad =  [t] :: (cpu body calls rest bad)
-
-fn :: cpu instr ident String Int Int String => String
-      cpu instr ident s pos len acc
-        | pos >= len = acc
-        | (str char at s pos) == 46 = cpu instr ident s (pos + 1) len (acc + "__D__")
-        | otherwise = cpu instr ident s (pos + 1) len (acc + (str slice s pos (pos + 1)))
 
 fn :: soften name keywords [RToken] => [RToken]
       soften name keywords toks =  soften with names (keyword names in toks toks []) toks

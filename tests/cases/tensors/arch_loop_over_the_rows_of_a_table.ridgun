@@ -17,20 +17,20 @@ arch :: aes round Tensor[U8 * 16] Tensor[U8 * 16] Tensor[U8 * 256] => Tensor[U8 
           x1 = (a1_i shl 1) xor ((a1_i shr 7) * 27)
           m = ((x0_i xor x1_i) xor a1_i) xor (a2_i xor a3_i)
           m_i xor k_i
-        aes round s k box on x86-64 "vaes,avx512f" by 4 =
-          group as u8 (cpu "aesni.aesenc.512" (group as u64 s) (group as u64 k))
-        aes round s k box on x86-64 "aes" =
-          group as u8 (cpu "aesni.aesenc" (group as u64 s) (group as u64 k))
+        aes round s k box on x64 by 4 =
+          group as u8 (cpu aesenc (group as u64 s) (group as u64 k))
+        aes round s k box on x64 =
+          group as u8 (cpu aesenc (group as u64 s) (group as u64 k))
 
 arch :: aes last round Tensor[U8 * 16] Tensor[U8 * 16] Tensor[U8 * 256] => Tensor[U8 * 16]
         aes last round s k box =
           t = box_(s_i)
           r = group pick t [0, 5, 10, 15, 4, 9, 14, 3, 8, 13, 2, 7, 12, 1, 6, 11]
           r_i xor k_i
-        aes last round s k box on x86-64 "vaes,avx512f" by 4 =
-          group as u8 (cpu "aesni.aesenclast.512" (group as u64 s) (group as u64 k))
-        aes last round s k box on x86-64 "aes" =
-          group as u8 (cpu "aesni.aesenclast" (group as u64 s) (group as u64 k))
+        aes last round s k box on x64 by 4 =
+          group as u8 (cpu aesenclast (group as u64 s) (group as u64 k))
+        aes last round s k box on x64 =
+          group as u8 (cpu aesenclast (group as u64 s) (group as u64 k))
 
 arch :: aes encrypt block Tensor[U8 * 16] Tensor[U8 * 11 * 16] Tensor[U8 * 256] => Tensor[U8 * 16]
         aes encrypt block p keys box =

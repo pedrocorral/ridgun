@@ -5947,10 +5947,132 @@ fn :: cpu variant by [RFnDef] String Int => Int
 -- A variant this back end can use at width `w`: for x86-64, made for one group or for `w`.
 fn :: cpu variant usable [RFnDef] String Int Int => Bool
       cpu variant usable fns name k w =
-        (cpu head proc (cpu variant head (cpu find fn fns (cpu variant name name k)))) == "x86-64" and ((cpu variant by fns name k) == 1 or (cpu variant by fns name k) == w)
+        (cpu head proc (cpu variant head (cpu find fn fns (cpu variant name name k)))) == "x64" and ((cpu variant by fns name k) == 1 or (cpu variant by fns name k) == w)
 
+-- The features a variant needs are those of the instructions its body names, at its width
+-- (`by n`); they are not written in the source.
 fn :: cpu variant feats [RFnDef] String Int => String
-      cpu variant feats fns name k =  cpu head feats (cpu variant head (cpu find fn fns (cpu variant name name k)))
+      cpu variant feats fns name k =
+        str join (cpu instr feats (cpu body instrs (cpu fn body (cpu find fn fns (cpu variant name name k))) []) (cpu variant by fns name k) []) ","
+
+fn :: cpu body instrs RExpr [String] => [String]
+      cpu body instrs (ECall name args) acc
+        | str starts with name "__cpu__" = cpu body instrs list args (cpu add unique acc (str slice name 7 (str len name)))
+        | otherwise = cpu body instrs list args acc
+      cpu body instrs (EBlock stmts) acc =  cpu body instrs stmts stmts acc
+      cpu body instrs e acc =  cpu body instrs list (expr kids e) acc
+
+fn :: cpu body instrs list [RExpr] [String] => [String]
+      cpu body instrs list [] acc =  acc
+      cpu body instrs list (e:es) acc =  cpu body instrs list es (cpu body instrs e acc)
+
+fn :: cpu body instrs stmts [RStmt] [String] => [String]
+      cpu body instrs stmts [] acc =  acc
+      cpu body instrs stmts ((StmtLet _ e):ss) acc =  cpu body instrs stmts ss (cpu body instrs e acc)
+      cpu body instrs stmts ((StmtMut _ e):ss) acc =  cpu body instrs stmts ss (cpu body instrs e acc)
+      cpu body instrs stmts ((StmtExpr e):ss) acc =  cpu body instrs stmts ss (cpu body instrs e acc)
+      cpu body instrs stmts (_:ss) acc =  cpu body instrs stmts ss acc
+
+fn :: cpu instr feats [String] Int [String] => [String]
+      cpu instr feats [] _ acc =  acc
+      cpu instr feats (i:is) by acc =  cpu instr feats is by (cpu feat words (cpu x64 feats i by) 0 0 acc)
+
+-- The words of "a,b", each once.
+fn :: cpu feat words String Int Int [String] => [String]
+      cpu feat words s from pos acc
+        | pos >= (str len s) and from >= pos = acc
+        | pos >= (str len s) = cpu add unique acc (str slice s from pos)
+        | (str char at s pos) == 44 = cpu feat words s (pos + 1) (pos + 1) (cpu add unique acc (str slice s from pos))
+        | otherwise = cpu feat words s from (pos + 1) acc
+
+-- ── The instructions a variant may name (ADR-0017, "As built") ──
+-- A library writes the name the maker of the processor gives an instruction (`cpu aesenc`). This
+-- table says, for each one, the name the code generator has for it and the feature the processor
+-- must have. It holds no algorithm: only that the instruction exists. An instruction that is
+-- not here is added here.
+--
+-- x64, on one group of 128 bits: the name of the code generator ("" for a name that is not known).
+fn :: cpu x64 base String => String
+      cpu x64 base "aesenc" =  "aesni.aesenc"
+      cpu x64 base "aesenclast" =  "aesni.aesenclast"
+      cpu x64 base "aesdec" =  "aesni.aesdec"
+      cpu x64 base "aesdeclast" =  "aesni.aesdeclast"
+      cpu x64 base "aesimc" =  "aesni.aesimc"
+      cpu x64 base "sha256rnds2" =  "sha256rnds2"
+      cpu x64 base "sha256msg1" =  "sha256msg1"
+      cpu x64 base "sha256msg2" =  "sha256msg2"
+      cpu x64 base "pclmulqdq" =  "pclmulqdq"
+      cpu x64 base _ =  ""
+
+-- The feature of the 128-bit instruction.
+fn :: cpu x64 feat String => String
+      cpu x64 feat "pclmulqdq" =  "pclmul"
+      cpu x64 feat name
+        | str starts with name "aes" = "aes"
+        | str starts with name "sha256" = "sha"
+        | otherwise = ""
+
+-- The feature of its forms on 256 and 512 bits (two and four groups at once); "" when it has none.
+fn :: cpu x64 wide feat String => String
+      cpu x64 wide feat "aesimc" =  ""
+      cpu x64 wide feat "pclmulqdq" =  "vpclmulqdq"
+      cpu x64 wide feat name
+        | str starts with name "aes" = "vaes"
+        | otherwise = ""
+
+-- The name of the code generator for an operand of `bits` bits; "" when there is no such form.
+fn :: cpu x64 name String Int => String
+      cpu x64 name name 128 =  cpu x64 base name
+      cpu x64 name name 256
+        | (cpu x64 wide feat name) != "" = (cpu x64 base name) + ".256"
+      cpu x64 name name 512
+        | (cpu x64 wide feat name) != "" = (cpu x64 base name) + ".512"
+      cpu x64 name _ _ =  ""
+
+-- The features a variant made for `by` groups needs for this instruction.
+fn :: cpu x64 feats String Int => String
+      cpu x64 feats name 1 =  cpu x64 feat name
+      cpu x64 feats name 2
+        | (cpu x64 wide feat name) != "" = (cpu x64 wide feat name) + ",avx2"
+      cpu x64 feats name 4
+        | (cpu x64 wide feat name) != "" = (cpu x64 wide feat name) + ",avx512f"
+      cpu x64 feats _ _ =  ""
+
+-- arm64: the names are declared so that a library may write its variants; this back end does
+-- not run them yet.
+fn :: cpu arm64 base String => String
+      cpu arm64 base "aese" =  "crypto.aese"
+      cpu arm64 base "aesd" =  "crypto.aesd"
+      cpu arm64 base "aesmc" =  "crypto.aesmc"
+      cpu arm64 base "aesimc" =  "crypto.aesimc"
+      cpu arm64 base "sha256h" =  "crypto.sha256h"
+      cpu arm64 base "sha256h2" =  "crypto.sha256h2"
+      cpu arm64 base "sha256su0" =  "crypto.sha256su0"
+      cpu arm64 base "sha256su1" =  "crypto.sha256su1"
+      cpu arm64 base "pmull" =  "neon.pmull64"
+      cpu arm64 base _ =  ""
+
+-- Every variant names an architecture there is and instructions the table has for it, at its width.
+fn :: cpu variant errors [RFnDef] [String] [String] => [String]
+      cpu variant errors _ [] acc =  acc
+      cpu variant errors fns (n:ns) acc =  cpu variant errors fns ns (cpu variant errors of fns n 1 acc)
+
+fn :: cpu variant errors of [RFnDef] String Int [String] => [String]
+      cpu variant errors of fns name k acc
+        | k > (cpu variant total fns name 0) = acc
+        | otherwise = cpu variant errors of fns name (k + 1) (cpu variant check name (cpu head proc (cpu variant head (cpu find fn fns (cpu variant name name k)))) (cpu variant by fns name k) (cpu body instrs (cpu fn body (cpu find fn fns (cpu variant name name k))) []) acc)
+
+fn :: cpu variant check String String Int [String] [String] => [String]
+      cpu variant check _ _ _ [] acc =  acc
+      cpu variant check name "x64" by (i:is) acc
+        | (cpu x64 base i) == "" = cpu variant check name "x64" by is (acc :: ["processor operation '" + name + "': '" + i + "' is not an instruction the compiler has for x64 (it has: aesenc, aesenclast, aesdec, aesdeclast, aesimc, sha256rnds2, sha256msg1, sha256msg2, pclmulqdq)"])
+        | (cpu x64 feats i by) == "" = cpu variant check name "x64" by is (acc :: ["processor operation '" + name + "': the instruction '" + i + "' has no form for " + (int to str by) + " groups at once (by 1, 2 or 4)"])
+        | otherwise = cpu variant check name "x64" by is acc
+      cpu variant check name "arm64" by (i:is) acc
+        | (cpu arm64 base i) == "" = cpu variant check name "arm64" by is (acc :: ["processor operation '" + name + "': '" + i + "' is not an instruction the compiler has for arm64 (it has: aese, aesd, aesmc, aesimc, sha256h, sha256h2, sha256su0, sha256su1, pmull)"])
+        | otherwise = cpu variant check name "arm64" by is acc
+      cpu variant check name arch _ _ acc =  acc :: ["processor operation '" + name + "': a variant is for x64 or arm64, not for '" + arch + "'"]
+
 
 -- ── Types ────────────────────────────────────────────────────
 
@@ -6415,13 +6537,6 @@ fn :: cpu instr tys [CpuVal] => [String]
       cpu instr tys [] =  []
       cpu instr tys (v:vs) =  [cpu instr ty v] :: (cpu instr tys vs)
 
--- `__cpu__aesni__D__aesenc` is `@llvm.x86.aesni.aesenc`.
-fn :: cpu instr name String Int String => String
-      cpu instr name s pos acc
-        | pos >= (str len s) = acc
-        | (pos + 5) <= (str len s) and (str slice s pos (pos + 5)) == "__D__" = cpu instr name s (pos + 5) (acc + ".")
-        | otherwise = cpu instr name s (pos + 1) (acc + (str slice s pos (pos + 1)))
-
 -- The result of an instruction has the shape of its first operand.
 fn :: cpu instruction String Int Int ([CpuVal], CpuGen) => CpuVal CpuGen
       cpu instruction name g by (((CvGrp lg n a):more), st)
@@ -6430,12 +6545,15 @@ fn :: cpu instruction String Int Int ([CpuVal], CpuGen) => CpuVal CpuGen
       cpu instruction _ _ _ (_, st) =  cpu bad st "the first operand of an instruction is a group"
 
 fn :: cpu instruction call String [CpuVal] CpuGen => CpuVal CpuGen
-      cpu instruction call name ((CvGrp lg n a):more) st =
-        fname = "@llvm.x86." + (cpu instr name name 7 "")
-        ty = cpu vec ty lg n
-        st1 = cg decl st ("declare " + ty + " " + fname + "(" + (str join (cpu instr tys ([CvGrp lg n a] :: more)) ", ") + ")")
-        st2 = cg def st1 ("call " + ty + " " + fname + "(" + (str join (cpu instr args ([CvGrp lg n a] :: more)) ", ") + ")")
-        (CvGrp lg n (cg last st2), st2)
+      cpu instruction call name ((CvGrp lg n a):more) st
+        | (cpu x64 name (str slice name 7 (str len name)) (n * (8 shl lg))) == "" =
+          cpu bad st ("the instruction '" + (str slice name 7 (str len name)) + "' does not take a group of " + (int to str (n * (8 shl lg))) + " bits")
+        | otherwise =
+          fname = "@llvm.x86." + (cpu x64 name (str slice name 7 (str len name)) (n * (8 shl lg)))
+          ty = cpu vec ty lg n
+          st1 = cg decl st ("declare " + ty + " " + fname + "(" + (str join (cpu instr tys ([CvGrp lg n a] :: more)) ", ") + ")")
+          st2 = cg def st1 ("call " + ty + " " + fname + "(" + (str join (cpu instr args ([CvGrp lg n a] :: more)) ", ") + ")")
+          (CvGrp lg n (cg last st2), st2)
       cpu instruction call _ _ st =  cpu bad st "the first operand of an instruction is a group"
 
 -- An instruction for one group, on a value of g groups: each group apart, the results side by side.
@@ -7056,7 +7174,7 @@ fn :: cpu largest by [RFnDef] [String] Int => Int
 fn :: cpu largest by of [RFnDef] String Int Int => Int
       cpu largest by of fns name k best
         | k > (cpu variant total fns name 0) = best
-        | (cpu head proc (cpu variant head (cpu find fn fns (cpu variant name name k)))) == "x86-64" and (cpu variant by fns name k) > best = cpu largest by of fns name (k + 1) (cpu variant by fns name k)
+        | (cpu head proc (cpu variant head (cpu find fn fns (cpu variant name name k)))) == "x64" and (cpu variant by fns name k) > best = cpu largest by of fns name (k + 1) (cpu variant by fns name k)
         | otherwise = cpu largest by of fns name (k + 1) best
 
 -- The rows a loop takes a turn: the largest `by n` of its operations, 4 when none says, 1 when
@@ -7220,4 +7338,4 @@ fn :: cpu units text CpuGen => String
 fn :: cpu units errors [RFnDef] => [String]
       cpu units errors fns
         | (list len (cpu operation names fns fns [])) == 0 = []
-        | otherwise = cg_errs (cpu program gen fns)
+        | otherwise = (cpu variant errors fns (cpu operation names fns fns []) []) :: (cg_errs (cpu program gen fns))

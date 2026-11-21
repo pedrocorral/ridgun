@@ -31,8 +31,8 @@ Option 2.
    ```ridgun
    arch :: aes round Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
            aes round s k                             =  (mix columns (shift rows (sub bytes s)))_i xor k_i
-           aes round s k on x86-64 "aes"             =  cpu "aesni.aesenc" s k
-           aes round s k on x86-64 "vaes,avx512f" by 4 =  cpu "aesni.aesenc.512" s k
+           aes round s k on x64             =  cpu aesenc s k
+           aes round s k on x64 by 4 =  cpu aesenc s k
    ```
 2. **Group code.** In the body of an `arch ::` function every value is a group. The body may use:
    - the element-wise operators of FR-COMP-031 with subscripts (`a_i xor b_i`), numbers, and a table read `t_(g_i)`;
@@ -43,7 +43,7 @@ Option 2.
    - `cpu "<instruction>" args` in a variant only.
    Nothing else: no lists, no text, no call to an ordinary function. This is what lets a body be one piece of register code.
 3. **Two lowerings of the same body.**
-   - LLVM back end: a function on vector values (`<4 x i32>`, `<16 x i8>`), put in line in its callers. `group pick` is a shuffle, `group as` a bit cast, a table read a gather, `cpu "x"` a call to the code generator's instruction.
+   - LLVM back end: a function on vector values (`<4 x i32>`, `<16 x i8>`), put in line in its callers. `group pick` is a shuffle, `group as` a bit cast, a table read a gather, `cpu x` a call to the code generator's instruction.
    - The pure encoder and WebAssembly: the portable definition as an ordinary function on tensors, with `group pick` and `group as` as runtime builtins. Correct, not fast.
 4. **Three places an operation is used.**
    - In an element-wise expression over a tensor whose last dimension is the group: one fused loop over the groups; with a `by n` variant the loop takes `n` groups a turn and the narrower code does the rest.
@@ -66,7 +66,7 @@ Option 2.
 - **Cost accepted:** two lowerings of group code to keep equal; a loop is compiled once for each profile, which adds build time for the programs that use these operations.
 - **Not decided here:** arm64 variants are written by the libraries and run only when a machine is there to test them; Windows has no feature list until its PAL gives one.
 
-## As built (1.0.47 to 1.0.52)
+## As built (1.0.47 to 1.0.53)
 What differs from the decision above, and what is left:
 - **Words.** `group pick two a b [..]` for two groups; `group as u8`, `group as u16`, `group as u32` in lower case, and `group as u64` in a variant only. A group has elements of U8, U16 or U32 and 64 elements at most; a table read is a table of 256 elements or more read with a group of bytes.
 - **Many groups (point 4).** There is one form, not two: a function that repeats itself with a count over the rows of a table (`t_(at,)` read, `out_(at,) = g` written) is one loop. An operation is not written inside an element-wise expression over a whole tensor.
@@ -75,4 +75,6 @@ What differs from the decision above, and what is left:
 - **Processors.** Only `x86-64` variants are used. An `arm64` variant is parsed and left out.
 - **Where the code is.** In `compiler.ridgun` ("Processor operations as LLVM vector code"), not in a file of its own: a new compiler module must be in the list of core modules, which the installed compiler does not have yet.
 - **`stable test` (point 7).** An operation with a variant that no test file names stops `stable test`; each suite runs a second time with `RIDGUN_CPU=2`.
-- **The word of the declaration, from 1.0.52.** `arch ::`, decided by the owner on 2026-11-21: the word before ` :: ` says what is asked of the function (it depends on the architecture), it has an even number of letters so the clauses stay on an even column, and it does not need `fn` or `op` after it. The instruction stays a text, `cpu "aesni.aesenc"`, with the name the code generator has for it: a table of instructions in the compiler was considered and left out, because it adds code and makes a new instruction wait for a compiler version.
+- **The word of the declaration, from 1.0.52.** `arch ::`, decided by the owner on 2026-11-21: the word before ` :: ` says what is asked of the function (it depends on the architecture), it has an even number of letters so the clauses stay on an even column, and it does not need `fn` or `op` after it.
+- **No text in quotes, from 1.0.53.** A variant is `name args on x64 [by n] = body` and an instruction is `cpu aesenc operands`: the architecture is one word (`x64`, `arm64`) and the instruction has the name its maker gives it, not the name of the code generator. So the libraries do not depend on LLVM. The compiler has a table of instructions (`cpu x64 base`, `cpu x64 feat`, `cpu x64 wide feat`, `cpu arm64 base` in `compiler.ridgun`): for each name, the name the code generator has for it at 128, 256 and 512 bits and the feature the processor must have. The features of a variant are those of the instructions its body names, at its width; they are not written. The table holds no algorithm. An instruction that is not in it stops the build, and is added to it: today AES (`aesenc`, `aesenclast`, `aesdec`, `aesdeclast`, `aesimc`), SHA-256 (`sha256rnds2`, `sha256msg1`, `sha256msg2`) and the carry-less product (`pclmulqdq`) for x64, and their arm64 names, declared and not run.
+- **Left out:** the portable definition is built for the plain x86-64 instructions only; building it also for AVX2 and AVX-512, as the fused loops are, was proposed and is not done. A variant whose body names no instruction has no features and is taken on every x64 processor.

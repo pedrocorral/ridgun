@@ -32,11 +32,11 @@ arch :: sha rounds Tensor[U32 * 4] Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32
           a3, e3 = sha round a2 a1 a b e2 e1 e f (group pick wk [2])
           a4, e4 = sha round a3 a2 a1 a e3 e2 e1 e (group pick wk [3])
           (group pick two (group pick two a4 a3 [0, 1]) (group pick two a2 a1 [0, 1]) [0, 1, 2, 3], group pick two (group pick two e4 e3 [0, 1]) (group pick two e2 e1 [0, 1]) [0, 1, 2, 3])
-        sha rounds abcd efgh wk on x86-64 "sha" =
+        sha rounds abcd efgh wk on x64 =
           s0 = group pick two abcd efgh [5, 4, 1, 0]
           s1 = group pick two abcd efgh [7, 6, 3, 2]
-          t1 = cpu "sha256rnds2" s1 s0 wk
-          t0 = cpu "sha256rnds2" s0 t1 (group pick wk [2, 3, 2, 3])
+          t1 = cpu sha256rnds2 s1 s0 wk
+          t0 = cpu sha256rnds2 s0 t1 (group pick wk [2, 3, 2, 3])
           (group pick two t0 t1 [3, 2, 7, 6], group pick two t0 t1 [1, 0, 5, 4])
 
 -- The next four words of the message schedule from the last sixteen.
@@ -51,10 +51,10 @@ arch :: sha schedule Tensor[U32 * 4] Tensor[U32 * 4] Tensor[U32 * 4] Tensor[U32 
           ph = group pick p [2, 3]
           hi = ph_i + (((lo_i rotr 17) xor (lo_i rotr 19)) xor (lo_i shr 10))
           group pick two lo hi [0, 1, 2, 3]
-        sha schedule w0 w1 w2 w3 on x86-64 "sha" =
-          m1 = cpu "sha256msg1" w0 w1
+        sha schedule w0 w1 w2 w3 on x64 =
+          m1 = cpu sha256msg1 w0 w1
           y = group pick two w2 w3 [1, 2, 3, 4]
-          cpu "sha256msg2" (m1_i + y_i) w3
+          cpu sha256msg2 (m1_i + y_i) w3
 
 -- One block of 64 bytes: `k` holds the 64 constants, four in a row.
 arch :: sha block Tensor[U32 * 4] Tensor[U32 * 4] Tensor[U8 * 64] Tensor[U32 * 16 * 4] => Tensor[U32 * 4] Tensor[U32 * 4]

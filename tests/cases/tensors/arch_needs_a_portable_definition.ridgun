@@ -4,7 +4,7 @@
 -- expect-build-error: a processor operation needs a portable definition
 
 arch :: mix Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
-        mix a b on x86-64 "sha"             =  cpu "sha256msg1" a b
+        mix a b on x64             =  cpu sha256msg1 a b
 
 fn :: main => ()
       main =  echo 1

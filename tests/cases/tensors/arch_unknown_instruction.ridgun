@@ -1,0 +1,11 @@
+-- @tests TS-COMP-034
+-- case: a variant that names an instruction the compiler does not have stops the build, and the message says the instruction and those there are
+-- source: FR-COMP-034 point 9 (AC-8); ADR-0017 "As built" (the table of instructions)
+-- expect-build-error: 'aesnc' is not an instruction the compiler has for x64
+
+arch :: mix Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+        mix a b        =  a_i xor b_i
+        mix a b on x64 =  group as u8 (cpu aesnc (group as u64 a) (group as u64 b))
+
+fn :: main => ()
+      main =  echo (mix (Tensor[U8 * 16] with 3) (Tensor[U8 * 16] with 5))

@@ -32,8 +32,8 @@ fn :: fill Tensor[U8] Int Int Int => Tensor[U8]
 
 arch :: mix Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
         mix a b                             =  (a_i + b_i) rotl 7
-        mix a b on x86-64 "avx2"            =  (b_i + a_i) rotl 7
-        mix a b on x86-64 "avx512f" by 4    =
+        mix a b on x64            =  (b_i + a_i) rotl 7
+        mix a b on x64 by 4    =
           c = a_i xor b_i
           c_i rotl 7
 
