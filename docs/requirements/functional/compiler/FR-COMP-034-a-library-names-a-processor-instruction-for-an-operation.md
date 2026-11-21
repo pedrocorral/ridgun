@@ -1,0 +1,80 @@
+---
+id: FR-COMP-034
+title: A library names a processor instruction for an operation on tensors
+status: draft
+priority: should
+created: 2026-11-21
+updated: 2026-11-21
+depends_on:
+  - FR-COMP-031
+related:
+  - FR-COMP-033
+verified_by: []
+---
+# FR-COMP-034 — A library names a processor instruction for an operation on tensors
+
+## Statement
+1. **A processor operation.** A library declares an operation on small tensors of a fixed shape (a *group*: `Tensor[U32 * 4]`, `Tensor[U8 * 16]`, `Tensor[U64 * 2]`) with:
+   - a **portable definition**, written in Ridgun, that every target runs;
+   - zero or more **variants**, each for one processor and the features it needs (`x86-64` with `sha`, `arm64` with `sha2`), written with the instructions of that processor.
+2. **The compiler knows no algorithm.** A variant names an instruction by the name the code generator has for it and gives the shape of its operands. The compiler checks the shapes and passes the call on. It has no table of hashes or ciphers; nothing of SHA-256 or AES is in the compiler or the runtime.
+3. **A variant is a short piece of code, not one instruction.** The processors do not split the work the same way (see the two cases), so a variant may call several instructions, reorder the elements of a group and use the element-wise operators.
+4. **Chosen when the program starts.** For each operation the program takes the first variant whose features the processor has, and the portable definition when there is none. `RIDGUN_CPU=2` makes every operation take the portable definition.
+5. **Over many groups.** In an element-wise expression, an operation applies to each group of a tensor whose last dimension is the group (`Tensor[U8 * n * 16]`: each of the `n` blocks). It is part of the fused loop of FR-COMP-031, with the other operators.
+6. **Wider variants.** A variant may take several groups at once (four AES blocks in one 512-bit instruction). The loop uses it for the groups it has and the narrower one for the rest.
+7. **Same result everywhere.** A variant and the portable definition give the same bits for every input. The suite of the library runs each operation twice, with and without `RIDGUN_CPU=2`; an operation with a variant and no test that compares the two does not pass `stable test`.
+8. **Other targets.** WebAssembly, and any processor with no variant, run the portable definition. A program builds for every target.
+9. **Errors at build time.** An instruction the code generator does not have, operands of another shape, or a variant without a portable definition, do not build, and the message names the operation and the variant.
+
+### The form in a library (the words are fixed by the ADR of this requirement)
+```ridgun
+cpu op :: aes round Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+          aes round state key =  (mix columns (shift rows (sub bytes state)))_i xor key_i
+          on x86-64 "aes"     =  cpu "aesni.aesenc" state key
+          on arm64 "aes"      =  (cpu "crypto.aesmc" (cpu "crypto.aese" state zero block))_i xor key_i
+```
+
+## The two cases this is designed against
+1. **SHA-256, four rounds.** The operation takes the state (two groups of four 32-bit words) and four message words already added to their constants, and gives the new state.
+   - x86-64 with `sha`: two calls of `sha256rnds2` (two rounds each), with the halves of the group swapped between them. The message schedule is two more operations, on `sha256msg1` and `sha256msg2`.
+   - arm64 with `sha2`: `sha256h` and `sha256h2` (four rounds each half of the state); the schedule is `sha256su0` and `sha256su1`.
+   - The two processors keep the eight words of the state in a different order. That is why the operation is "four rounds" and each variant is code (point 3).
+   - A single message is a chain: each block needs the one before. The operation makes each block fast. Several messages at once are a tensor of states (point 5).
+2. **AES, one round.** The operation takes a block and a round key.
+   - x86-64 with `aes`: `aesenc` does the whole round and adds the key at the end.
+   - arm64 with `aes`: `aese` adds a key first and `aesmc` mixes the columns, so the variant adds a zero key and then the round key.
+   - x86-64 with `vaes` and `avx512f`: one instruction does four blocks (point 6).
+   - Counter mode is a tensor of blocks, so the fused loop does all the blocks of a page in one pass (point 5).
+
+## Rationale
+- The libraries are written in Ridgun and the compiler has no code for one cipher or one hash (decision of the owner, 2026-11-21). Fused tensor loops (FR-COMP-031) gave ChaCha20 the speed of hand-written code with no such code.
+- Some algorithms were given their own instructions by the processor makers. No general optimisation produces them: the compiler would have to recognise the algorithm. OpenSSL reaches them with assembly written by hand for each processor and a choice at start.
+- This requirement is the same thing inside the language: the library says which instruction does a step, and gives the step in Ridgun for the processors that lack it.
+- A precedent is in the compiler: `clmul` runs on the carry-less multiply instruction when the processor has it and on portable code otherwise. It was written by hand in the runtime for that one operator.
+
+## Facts checked (2026-11-21, this machine, LLVM 19)
+- The code generator assembles `sha256rnds2`, `sha256msg1`, `sha256msg2`, `aesenc`, `aesenclast` and the 512-bit `aesenc` for x86-64, and `sha256h`, `aese`, `aesmc` for arm64, from calls with operands of 4 × 32 bits, 2 × 64 bits and 16 × 8 bits.
+- The processor here has `sha_ni`, `aes`, `vaes`, `pclmulqdq`, `avx2` and `avx512f`.
+- SHA-256 of the runtime (portable code): 12 µs for 4000 bytes.
+- Not checked: the speed of OpenSSL on this machine; arm64 at run time (no such machine here).
+
+## Acceptance Criteria
+1. **AC-1 (SHA-256 in a library)**: a SHA-256 written in a library with the operations of case 1 gives the digests of FIPS 180-4 for `""`, `"abc"` and the 896-bit message, with and without `RIDGUN_CPU=2`.
+2. **AC-2 (speed of SHA-256)**: on a processor with the instructions, that SHA-256 hashes 4000 bytes in at most twice the time of OpenSSL's on the same machine.
+3. **AC-3 (AES in a library)**: AES-128 and AES-256 written with the operation of case 2 give the vectors of FIPS 197 Appendix C, with and without `RIDGUN_CPU=2`.
+4. **AC-4 (many blocks)**: AES-256 in counter mode over a page of 4096 bytes is one fused loop, and takes at most twice the time of OpenSSL's on the same machine.
+5. **AC-5 (no algorithm in the compiler)**: the strings `sha256` and `aes` appear in the compiler and the runtime only where a program may name an instruction; the SHA-256 of the runtime (builtins 20, 21, 36, 89, 117, 118) moves to the library with the same results.
+6. **AC-6 (portable everywhere)**: the programs of AC-1 and AC-3 build for WebAssembly and give the same output.
+7. **AC-7 (same bits)**: for each operation, a test with 1000 random inputs compares the variant and the portable definition; `stable test` fails for an operation with a variant and no such test.
+8. **AC-8 (errors)**: an unknown instruction name, an operand of another shape, and a variant without a portable definition each stop the build with a message that names the operation.
+
+## Not in scope
+- Instructions that need the operating system or a privilege.
+- Choosing a variant by measuring at run time.
+- Constant-time behaviour of the portable definition: it is the library's duty (an AES S-box read from a table is not constant-time).
+- arm64 variants are written and built, and run only when a machine is there to test them.
+
+## Open points for the ADR
+- The words of the declaration (`cpu op`, `on`, `cpu "..."`).
+- How a variant reorders the elements of a group (a fixed permutation, as `t_(p_i)` with a constant `p`).
+- How the features of a processor are read on each system (today the runtime reads three levels from `/proc/cpuinfo`).
