@@ -167,4 +167,20 @@ Four golden rules make blocks in Ridgun clean and uniform:
    - **`||`**: a parallel computation graph with `->`.
 4. **The last expression is always the return value**: `base + taxes + handling_fee` is what `compute invoice` returns. No `return` keyword needed.
 
+### The word before `::` says what you ask of the function (`fn`, `op`, `idem`, `arch`)
+A declaration starts with one word that states what is asked of the function. `fn ::` is an ordinary function and `op ::` an operator. `idem ::` asks that the body run **once for each different arguments**: every other call gives the result that run had. `arch ::` is a function with variants for a processor architecture (Chapter 08).
+
+```ridgun
+idem :: binomial Int Int => Int
+        binomial n k
+          | k == 0 = 1
+          | k == n = 1
+          | otherwise = (binomial (n - 1) (k - 1)) + (binomial (n - 1) k)
+
+idem :: squares => [Int]
+        squares =  [1, 4, 9, 16]
+```
+
+`binomial 60 30` ends at once, because each pair is computed one time. `squares` takes no arguments, so its body runs once in the whole program: this is how you write a table made once, a configuration read once, or the one agent everybody sends to (Chapter 07). Arguments are compared by value (numbers, texts, lists, tuples, values of a type); a function or an agent as a parameter does not build. The results are kept until the program ends, so use `idem ::` for arguments of a small, known range.
+
 In **Chapter 04** we will see how to make complex decisions—including multi-level decision trees with `|.`—without ever writing an `if/else` or a `while` loop: welcome to the world of **boolean guards** and **zero-cost tail recursion**.

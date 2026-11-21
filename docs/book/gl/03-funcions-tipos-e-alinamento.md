@@ -156,4 +156,20 @@ Catro regras de ouro que fan que os bloques en Ridgun sexan limpos e uniformes:
    - **`||`**: un grafo de cálculos en paralelo con `->`.
 4. **A última expresión é sempre o resultado**: `base + impostos + gastos_xestion` é o que devolve `calcular factura`. Sen `return`.
 
+### A palabra antes de `::` di que lle pides á función (`fn`, `op`, `idem`, `arch`)
+Unha declaración comeza cunha palabra que di que se lle pide á función. `fn ::` é unha función corrente e `op ::` un operador. `idem ::` pide que o corpo se execute **unha vez por cada argumentos distintos**: as demais chamadas dan o resultado que tivo esa execución. `arch ::` é unha función con variantes para unha arquitectura de procesador (Capítulo 08).
+
+```ridgun
+idem :: binomial Int Int => Int
+        binomial n k
+          | k == 0 = 1
+          | k == n = 1
+          | otherwise = (binomial (n - 1) (k - 1)) + (binomial (n - 1) k)
+
+idem :: squares => [Int]
+        squares =  [1, 4, 9, 16]
+```
+
+`binomial 60 30` remata ao instante, porque cada par se calcula unha soa vez. `squares` non ten argumentos, así que o seu corpo se executa unha vez en todo o programa: así se escribe unha táboa que se constrúe unha vez, unha configuración que se le unha vez ou o axente único ao que todos envían (Capítulo 07). Os argumentos compáranse por valor (números, textos, listas, tuplas, valores dun tipo); unha función ou un axente como parámetro non compila. Os resultados gárdanse ata que o programa remata, así que usa `idem ::` con argumentos dun rango pequeno e coñecido.
+
 No **Capítulo 04** imos ver como tomar decisións complexas —incluíndo árbores de decisión de varios niveis con `|.`— sen escribir xamais un `if/else` nin un bucle `while`: benvido ao mundo das **gardas booleanas** e a **recursión de cola de custo cero**.

@@ -156,4 +156,20 @@ Quatro regras de ouro que tornam os blocos em Ridgun limpos e uniformes:
    - **`||`**: um grafo de cálculos em paralelo com `->`.
 4. **A última expressão é sempre o resultado**: `base + impostos + despesas_gestao` é o que devolve `calcular fatura`. Sem `return`.
 
+### A palavra antes de `::` diz o que pede à função (`fn`, `op`, `idem`, `arch`)
+Uma declaração começa com uma palavra que diz o que se pede à função. `fn ::` é uma função comum e `op ::` um operador. `idem ::` pede que o corpo seja executado **uma vez por cada argumentos diferentes**: as outras chamadas dão o resultado que essa execução teve. `arch ::` é uma função com variantes para uma arquitetura de processador (Capítulo 08).
+
+```ridgun
+idem :: binomial Int Int => Int
+        binomial n k
+          | k == 0 = 1
+          | k == n = 1
+          | otherwise = (binomial (n - 1) (k - 1)) + (binomial (n - 1) k)
+
+idem :: squares => [Int]
+        squares =  [1, 4, 9, 16]
+```
+
+`binomial 60 30` termina de imediato, porque cada par é calculado uma só vez. `squares` não tem argumentos, por isso o seu corpo é executado uma vez em todo o programa: é assim que se escreve uma tabela construída uma vez, uma configuração lida uma vez ou o agente único para o qual todos enviam (Capítulo 07). Os argumentos são comparados por valor (números, textos, listas, tuplos, valores de um tipo); uma função ou um agente como parâmetro não compila. Os resultados ficam guardados até o programa terminar, por isso use `idem ::` com argumentos de um intervalo pequeno e conhecido.
+
 No **Capítulo 04** vamos ver como tomar decisões complexas — incluindo árvores de decisão de vários níveis com `|.` — sem escrever jamais um `if/else` nem um ciclo `while`: bem-vindo ao mundo das **guardas booleanas** e da **recursão de cauda de custo zero**.

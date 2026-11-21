@@ -126,6 +126,21 @@ Fíxate en dous detalles espectaculares:
 
 ---
 
+### Instrucións do procesador sen saír de Ridgun (`arch ::`)
+Algúns algoritmos teñen instrucións propias no procesador (AES, SHA-256). Unha función `arch ::` traballa con *grupos* (tensores pequenos de `U8`, `U16` ou `U32`) e ten unha definición portable, escrita en Ridgun, máis variantes que nomean as instrucións dunha arquitectura:
+
+```ridgun
+arch :: aes last round Tensor[U8 * 16] Tensor[U8 * 16] Tensor[U8 * 256] => Tensor[U8 * 16]
+        aes last round s k box =
+          t = box_(s_i)
+          r = group pick t [0, 5, 10, 15, 4, 9, 14, 3, 8, 13, 2, 7, 12, 1, 6, 11]
+          r_i xor k_i
+        aes last round s k box on x64 =
+          group as u8 (cpu aesenclast (group as u64 s) (group as u64 k))
+```
+
+A primeira cláusula funciona en todas partes, tamén en WebAssembly. A cláusula `on x64` escóllese ao arrincar o programa nun procesador que ten `aesenclast`; non se escribe que capacidade precisa, o compilador coñécea pola instrución. As dúas deben dar os mesmos bits: `stable test` executa cada suite unha segunda vez con `RIDGUN_CPU=2`, que forza as definicións portables. `on x64 by 4` declara unha variante que toma catro grupos á vez.
+
 ## 8.4. Primitivas POSIX de Sistemas
 
 O propio compilador `ridgunc`, o xestor `stable` e utilidades de sistemas Unix están escritos en Ridgun. Para iso, a linguaxe inclúe primitivas POSIX directas:

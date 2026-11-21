@@ -156,4 +156,20 @@ Fyra gyllene regler som gör blocken i Ridgun rena och enhetliga:
    - **`||`**: en graf av parallella beräkningar med `->`.
 4. **Det sista uttrycket är alltid resultatet**: `bas + skatt + expeditionsavgift` är vad `berakna faktura` returnerar. Utan `return`.
 
+### Ordet före `::` säger vad du begär av funktionen (`fn`, `op`, `idem`, `arch`)
+En deklaration börjar med ett ord som säger vad som begärs av funktionen. `fn ::` är en vanlig funktion och `op ::` en operator. `idem ::` begär att kroppen körs **en gång för varje olika argument**: alla andra anrop ger resultatet från den körningen. `arch ::` är en funktion med varianter för en processorarkitektur (Kapitel 08).
+
+```ridgun
+idem :: binomial Int Int => Int
+        binomial n k
+          | k == 0 = 1
+          | k == n = 1
+          | otherwise = (binomial (n - 1) (k - 1)) + (binomial (n - 1) k)
+
+idem :: squares => [Int]
+        squares =  [1, 4, 9, 16]
+```
+
+`binomial 60 30` blir klar direkt, eftersom varje par beräknas en enda gång. `squares` har inga argument, så dess kropp körs en gång i hela programmet: så skriver du en tabell som byggs en gång, en konfiguration som läses en gång eller den enda agent som alla skickar till (Kapitel 07). Argument jämförs efter värde (tal, texter, listor, tupler, värden av en typ); en funktion eller en agent som parameter går inte att bygga. Resultaten sparas tills programmet slutar, så använd `idem ::` för argument i ett litet, känt intervall.
+
 I **Kapitel 04** ska vi se hur man fattar komplexa beslut — inklusive beslutsträd i flera nivåer med `|.` — utan att någonsin skriva ett `if/else` eller en `while`-loop: välkommen till världen av **booleska vakter** och **svansrekursion utan extra kostnad**.

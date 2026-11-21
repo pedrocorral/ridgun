@@ -156,4 +156,20 @@ Ridguneko blokeak garbiak eta uniformeak bihurtzen dituzten urrezko lau arau:
    - **`||`**: kalkulu paraleloen grafo bat `->` geziekin.
 4. **Azken adierazpena da beti emaitza**: `oinarria + zergak + kudeaketa_gastuak` da `kalkulatu faktura`-k itzultzen duena. `return` gabe.
 
+### `::` aurreko hitzak esaten du zer eskatzen diozun funtzioari (`fn`, `op`, `idem`, `arch`)
+Deklarazio bat hitz batekin hasten da, eta hitz horrek esaten du zer eskatzen zaion funtzioari. `fn ::` funtzio arrunta da eta `op ::` eragile bat. `idem ::` hitzak eskatzen du gorputza **behin exekutatzea argumentu desberdin bakoitzeko**: gainerako deiek exekuzio horren emaitza ematen dute. `arch ::` prozesadore-arkitektura baterako aldaerak dituen funtzioa da (08. kapitulua).
+
+```ridgun
+idem :: binomial Int Int => Int
+        binomial n k
+          | k == 0 = 1
+          | k == n = 1
+          | otherwise = (binomial (n - 1) (k - 1)) + (binomial (n - 1) k)
+
+idem :: squares => [Int]
+        squares =  [1, 4, 9, 16]
+```
+
+`binomial 60 30` berehala amaitzen da, bikote bakoitza behin bakarrik kalkulatzen delako. `squares` funtzioak ez du argumenturik, beraz bere gorputza behin exekutatzen da programa osoan: horrela idazten da behin eraikitzen den taula bat, behin irakurtzen den konfigurazio bat edo denek mezuak bidaltzen dizkioten agente bakarra (07. kapitulua). Argumentuak balioaren arabera konparatzen dira (zenbakiak, testuak, zerrendak, tuplak, mota baten balioak); funtzio bat edo agente bat parametro gisa ez da konpilatzen. Emaitzak programa amaitu arte gordetzen dira, beraz erabili `idem ::` tarte txiki eta ezaguneko argumentuekin.
+
 **04. kapituluan** ikusiko dugu nola hartu erabaki konplexuak —`|.` bidezko maila anitzeko erabaki-zuhaitzak barne— inoiz `if/else` bat edo `while` begizta bat idatzi gabe: ongi etorri **zain boolearren** eta **zero kostuko isats-errekurtsioaren** mundura.
