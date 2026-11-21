@@ -1774,6 +1774,46 @@ define i64 @rg_cpu_tuple(ptr %slots, i64 %n) {
   ret i64 %t
 }
 
+@rg_msg_cpu_rows = private constant [106 x i8] c"a loop over the rows of a table: the table needs two dimensions and rows of the size the function declares"
+@rg_msg_cpu_row = private constant [58 x i8] c"a loop over the rows of a table: a row is out of the table"
+
+; cpu_rows (t, k, lg): the number of rows of the packed table t, whose rows have
+; k elements of 2^lg bytes.
+define i64 @rg_cpu_rows(i64 %t, i64 %k, i64 %lg) {
+entry:
+  %ist = call i1 @rg_has_tag(i64 %t, i64 5)
+  br i1 %ist, label %shape, label %bad
+shape:
+  %rank = call i64 @rg_u8_rank(i64 %t)
+  %lgt = call i64 @rg_u8_lg(i64 %t)
+  %d = call i64 @rg_t_data(i64 %t)
+  %cols = call i64 @rg_word_at(i64 %d, i64 2)
+  %s1 = icmp eq i64 %rank, 2
+  %s2 = icmp eq i64 %lgt, %lg
+  %s3 = icmp eq i64 %cols, %k
+  %s12 = and i1 %s1, %s2
+  %ok = and i1 %s12, %s3
+  br i1 %ok, label %yes, label %bad
+bad:
+  call void @rg_fatal(ptr @rg_msg_cpu_rows, i64 106)
+  unreachable
+yes:
+  %rows = call i64 @rg_word_at(i64 %d, i64 1)
+  ret i64 %rows
+}
+
+; cpu_check (r, rows): stops the program when r is not a row.
+define void @rg_cpu_check(i64 %r, i64 %rows) {
+entry:
+  %in = icmp ult i64 %r, %rows
+  br i1 %in, label %ok, label %bad
+bad:
+  call void @rg_fatal(ptr @rg_msg_cpu_row, i64 58)
+  unreachable
+ok:
+  ret void
+}
+
 ; ── Dispatch ─────────────────────────────────────────────────
 
 define i64 @rg_builtin_bytes(i64 %id, i64 %slots, i64 %n) {
