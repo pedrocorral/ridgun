@@ -285,4 +285,4 @@ Cuando necesitas auditoría asíncrona, métricas, trazas o *rate limiting* tran
 - `agent dropped ag`, `agent flush ag`, `agent state ag` y `with agent audit_log = espia do ...`: permiten observar mensajes descartados por contrapresión (`drop`), drenar el buzón, inspeccionar el estado y redirigir temporalmente un buzón global a un agente espía aislado en los tests.
 - Además, los descriptores de `Channel`, `Agent` y `SinkAgent` pueden compartirse libremente entre múltiples trabajadores (`send ch 1 to w1`, `send ch 2 to w2`), mientras que los datos enviados por el canal mantienen su propiedad afín (`ErrUseAfterSend`).
 
-Y ahora, abróchate el cinturón para el **Capítulo 08**, el gran final: **tensores con dimensiones verificadas en compilación, variables de ámbito (`context`/`shared`), regiones de memoria deterministas, acceso directo a hardware MMIO y programación de sistemas UNIX/POSIX**.
+Y ahora, abróchate el cinturón para el **Capítulo 08**, el gran final: **tensores con dimensiones verificadas en compilación, regiones de memoria deterministas y programación de sistemas UNIX/POSIX**.

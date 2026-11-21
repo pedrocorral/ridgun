@@ -106,7 +106,7 @@ Além disso, o compilador realiza uma **escolha inteligente em tempo de compila�
 As linguagens funcionais clássicas (Haskell, OCaml, Erlang, Clojure) são maravilhosas para raciocinar sobre o código, mas quase todas dependem de um **Coletor de Lixo (*Garbage Collector*)** em tempo de execução. Isso descarta-as quando precisa de:
 - Latências previsíveis ao microssegundo.
 - Controlar exatamente quanta memória RAM uma operação pode consumir antes de a abortar de forma limpa.
-- Escrever utilitários do sistema operativo (`ls`, `find`, `sh`, `doas`, `make`) ou tocar em registos de hardware (`MMIO`).
+- Escrever utilitários do sistema operativo (`ls`, `find`, `sh`, `doas`, `make`).
 
 O Ridgun dá-lhe **toda a elegância do mundo funcional puro, mas com Gestão de Memória do Ridgun (`RMM`: `RMM1` estática e `RMM2` por contagem de atribuições em cascata) mais regiões léxicas com quota exata (`with region`)**:
 

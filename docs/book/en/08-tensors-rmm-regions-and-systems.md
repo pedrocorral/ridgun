@@ -136,17 +136,9 @@ Notice three standout details:
 
 ---
 
-## 8.4. Hardware Access (`hardware ::`) and POSIX Systems Primitives
+## 8.4. POSIX Systems Primitives
 
-The `ridgunc` compiler itself, the `stable` build manager, and Unix systems utilities are written in Ridgun. To make that possible, the language includes memory-mapped register blocks (`hardware ::`) and direct POSIX primitives:
-
-```ridgun
-hardware :: UART0 @ 0x1000_0000
-  tx_data : Int @ 0x00
-  status  : Int @ 0x04
-```
-
-And for interacting with the operating system:
+The `ridgunc` compiler itself, the `stable` build manager, and Unix systems utilities are written in Ridgun. To make that possible, the language includes direct POSIX primitives:
 
 | Primitive | Signature | What It Does |
 |---|---|---|

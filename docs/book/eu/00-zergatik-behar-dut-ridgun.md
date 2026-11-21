@@ -106,7 +106,7 @@ Gainera, konpiladoreak **aukeraketa adimenduna egiten du konpilazio-garaian**: `
 Lengoaia funtzional klasikoak (Haskell, OCaml, Erlang, Clojure) zoragarriak dira kodeari buruz arrazoitzeko, baina ia guztiak exekuzio-garaiko **Zabor-Biltzaile (*Garbage Collector*)** baten menpe daude. Horrek baztertu egiten ditu honako hauek behar dituzunean:
 - Mikrosegundora aurreikus daitezkeen latentziak.
 - Eragiketa batek zenbat RAM memoria kontsumitu dezakeen zehatz-mehatz kontrolatzea, garbi abortatu aurretik.
-- Sistema eragilearen tresnak (`ls`, `find`, `sh`, `doas`, `make`) idaztea edo hardware-erregistroak (`MMIO`) ukitzea.
+- Sistema eragilearen tresnak (`ls`, `find`, `sh`, `doas`, `make`) idaztea.
 
 Ridgunek **mundu funtzional puruaren dotorezia guztia ematen dizu, baina Ridgunen Memoria Kudeaketarekin (`RMM`: `RMM1` estatikoa eta `RMM2` esleipen-kontaketa kaskadakoarekin) gehi kuota zehatzeko eskualde lexikoekin (`with region`)**:
 

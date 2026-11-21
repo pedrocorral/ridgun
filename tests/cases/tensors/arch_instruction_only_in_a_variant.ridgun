@@ -1,10 +1,10 @@
 -- @tests TS-COMP-034
--- case: `cpu "<instruction>"` in the portable definition of a `cpu op` does not build
+-- case: `cpu "<instruction>"` in the portable definition of an `arch ::` function does not build
 -- source: FR-COMP-034 point 9 (AC-8)
 -- expect-build-error: a processor instruction (cpu "...") is written in a variant
 
-cpu op :: mix Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
-          mix a b                             =  cpu "sha256msg1" a b
+arch :: mix Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
+        mix a b                             =  cpu "sha256msg1" a b
 
 fn :: main => ()
       main =  echo (mix (Tensor[U32 * 4] with 3) (Tensor[U32 * 4] with 5))

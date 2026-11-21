@@ -260,4 +260,4 @@ When you need asynchronous audit logs, metrics, tracing, or cross-cutting rate l
 - `agent dropped ag`, `agent flush ag`, `agent state ag`, and `with agent audit_log = spy do ...`: let you inspect backpressure drops, flush pending messages, inspect state snapshots, and redirect a global mailbox to an isolated spy agent in tests.
 - In addition, `Channel`, `Agent`, and `SinkAgent` descriptors can be shared across multiple workers (`send ch 1 to w1`, `send ch 2 to w2`), while regular heap payloads sent through channels remain affine (`ErrUseAfterSend`).
 
-And now, fasten your seatbelt for **Chapter 08**, the grand finale: **tensors with compile-time verified dimensions, scoped variables (`context`/`shared`), deterministic memory regions, direct MMIO hardware access, and UNIX/POSIX systems programming**.
+And now, fasten your seatbelt for **Chapter 08**, the grand finale: **tensors with compile-time verified dimensions, deterministic memory regions, and UNIX/POSIX systems programming**.

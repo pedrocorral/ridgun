@@ -1,16 +1,16 @@
 #!/bin/sh
-# A processor operation (FR-COMP-034) has a portable definition and variants on
+# An `arch ::` function (FR-COMP-034) has a portable definition and variants on
 # the instructions of a processor. The case suite runs the variant this machine
 # has. This builds the cases and runs each twice: as it is, and with
 # RIDGUN_CPU=2, which makes every operation take its portable definition. Both
 # must print what the case promises.
-# Run from the repository root: sh tests/runtime/run-cpu-ops.sh
+# Run from the repository root: sh tests/runtime/run-arch-functions.sh
 set -eu
 ridgunc=${RIDGUNC:-bin/ridgunc}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 failed=0
-for src in tests/cases/tensors/cpu_op_*.ridgun; do
+for src in tests/cases/tensors/arch_*.ridgun; do
   case=$(basename "$src" .ridgun)
   grep -q '^-- expect-output:' "$src" || continue
   sed -n '/^-- expect-output:/,/^$/p' "$src" | sed -e '1d' -e '/^$/d' -e 's/^--   //' > "$tmp/want"
@@ -26,5 +26,5 @@ for src in tests/cases/tensors/cpu_op_*.ridgun; do
     fi
   done
 done
-[ "$failed" -eq 0 ] && echo "every processor operation gives the promised output on both paths"
+[ "$failed" -eq 0 ] && echo "every arch function gives the promised output on both paths"
 exit "$failed"

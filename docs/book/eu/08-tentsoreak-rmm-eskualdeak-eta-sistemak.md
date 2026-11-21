@@ -126,17 +126,9 @@ Erreparatu bi xehetasun ikusgarri hauei:
 
 ---
 
-## 8.4. Hardwarerako Sarbidea (`hardware ::`) eta Sistemen POSIX Primitibak
+## 8.4. Sistemen POSIX Primitibak
 
-`ridgunc` konpiladorea bera, `stable` kudeatzailea eta Unix sistemetako tresnak Ridgunen idatzita daude. Horretarako, lengoaiak memorian mapatutako erregistro-blokeak (`hardware ::`) eta POSIX primitiba zuzenak barne hartzen ditu:
-
-```ridgun
-hardware :: UART0 @ 0x1000_0000
-  tx_data : Int @ 0x00
-  status  : Int @ 0x04
-```
-
-Eta sistema eragilearekin lan egiteko:
+`ridgunc` konpiladorea bera, `stable` kudeatzailea eta Unix sistemetako tresnak Ridgunen idatzita daude. Horretarako, lengoaiak POSIX primitibo zuzenak ditu:
 
 | Primitiba | Sinadura | Zer egiten duen |
 |---|---|---|

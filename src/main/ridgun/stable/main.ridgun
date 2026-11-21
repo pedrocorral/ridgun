@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/stable/main.ridgun
--- `stable` v1.0.51 — The Interactive Build Tool for Ridgun (100% Ridgun)
+-- `stable` v1.0.52 — The Interactive Build Tool for Ridgun (100% Ridgun)
 -- Written in Ridgun's natural-language mixfix operator style (`op :: ...`).
 -- Decoupled from `ridgunc` internals per ADR-0001: delegates `check`,
 -- `build`, `build lib`, and test/plugin compilation to the
@@ -780,11 +780,11 @@ op :: exec binary if built Int  path String  args [String]   => Int
 -- ── Task 5: `test` (Discover, Check, Build & Run Tests) ─────
 
 -- ── Processor operations in the tests (FR-COMP-034 point 7, ADR-0017 point 7) ──
--- A `cpu op` with a variant runs other code on a processor that has the instruction. So the suite
+-- An `arch ::` function with a variant runs other code on a processor that has the instruction. So the suite
 -- of a project that has one is run twice: as it is, and with RIDGUN_CPU=2, which takes the portable
 -- definitions. And an operation with a variant that no test names stops `stable test`.
 
--- The names of the `cpu op`s of the source files that have a variant (`name args on ... "..." =`).
+-- The names of the `arch ::` functions of the source files that have a variant (`name args on ... "..." =`).
 fn :: cpu ops of files [String] [String] => [String]
       cpu ops of files [] acc =  acc
       cpu ops of files (f:fs) acc
@@ -795,7 +795,7 @@ fn :: cpu ops of files [String] [String] => [String]
 fn :: cpu ops of lines [String] String [String] => [String]
       cpu ops of lines [] _ acc =  acc
       cpu ops of lines (l:ls) cur acc
-        | str starts with l "cpu op ::" = cpu ops of lines ls (cpu op decl name (str split (str trim (str slice l 9 (str len l))) " ") "") acc
+        | str starts with l "arch ::" = cpu ops of lines ls (cpu op decl name (str split (str trim (str slice l 7 (str len l))) " ") "") acc
         | cur != "" and (str starts with (str trim l) (cur + " ")) and (str contains l " on ") and (str contains l "\"") = cpu ops of lines ls cur (cpu op add acc cur)
         | (str len l) > 0 and (str char at l 0) != 32 and not (str starts with l "--") = cpu ops of lines ls "" acc
         | otherwise = cpu ops of lines ls cur acc
@@ -1741,7 +1741,7 @@ op :: dispatch command StableCommand on StableConfig => Bool StableConfig Int
       dispatch command CmdExit on cfg = (False, cfg, 0)
       dispatch command CmdHelp on cfg = (True, cfg, run task help)
       dispatch command CmdVersion on cfg =
-        echo "stable 1.0.51 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
+        echo "stable 1.0.52 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
         (True, cfg, 0)
       dispatch command CmdInfo on cfg = (True, cfg, run task info on cfg)
       dispatch command CmdReload on _ =
@@ -1823,12 +1823,12 @@ op :: report reload config StableConfig name String => Bool StableConfig Int
 
 op :: start interactive shell for StableConfig => ()
       start interactive shell for (ProjectConfig "" ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.51 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.52 (Ridgun Build Tool — 100% Ridgun)"
         log info "No build.ridgun found in current directory. Run 'init' or 'new <name>' to create a project."
         log info "Commands: 'new', 'init', 'help', 'exit'"
         repl loop for (ProjectConfig "" ver main_ep sdir tdir out_dir)
       start interactive shell for (ProjectConfig name_str ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.51 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.52 (Ridgun Build Tool — 100% Ridgun)"
         log info "Loading project definition from build.ridgun ..."
         log info "Set current project to '{name_str}' v{ver} (main: {main_ep})"
         log info "Commands: 'built' (or 'build'), 'run', 'test', 'check', 'clean', 'info', 'exit'"

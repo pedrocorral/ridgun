@@ -34,7 +34,8 @@ Each step is installed and committed when it works (one patch version each).
 - 2026-11-21: 1.0.49 steps 4 and 5 (a function that repeats over the rows of a table is one loop). SHA-256 gives the FIPS 180-4 digests; 2.09 us for 4032 bytes against 1.84 us of OpenSSL.
 - 2026-11-21: 1.0.50 step 6 (`stable test`: a test for each operation with a variant; every suite again with RIDGUN_CPU=2).
 - 2026-11-21: 1.0.51 `by n` variants: a loop without group state takes n rows a turn. AES-128 of 4096 bytes 0.36 us (512-bit variant), 0.41 us (128-bit), OpenSSL 0.28.
-- 2026-11-21: note for libs written: /tmp/ridgun-compiler/2026-11-21/cpu-op-para-libs.md. Step 7 waits for their SHA-256 and AES.
+- 2026-11-21: 1.0.52 the declaration is `arch ::` (owner's decision); `hardware ::` removed from the language.
+- 2026-11-21: note for libs written: /tmp/ridgun-compiler/2026-11-21/arch-para-libs.md. Step 7 waits for their SHA-256 and AES.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

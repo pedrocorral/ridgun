@@ -106,7 +106,7 @@ Dessutom gör kompilatorn ett **smart val vid kompilering**: den analyserar stat
 Klassiska funktionella språk (Haskell, OCaml, Erlang, Clojure) är underbara för att resonera kring kod, men nästan alla är beroende av en **skräpsamlare (*Garbage Collector*)** vid körning. Det utesluter dem när du behöver:
 - Förutsägbara svarstider på mikrosekundnivå.
 - Exakt kontroll över hur mycket RAM-minne en operation får förbruka innan den avbryts snyggt.
-- Skriva operativsystemverktyg (`ls`, `find`, `sh`, `doas`, `make`) eller arbeta direkt mot hårdvaruregister (`MMIO`).
+- Skriva operativsystemverktyg (`ls`, `find`, `sh`, `doas`, `make`).
 
 Ridgun ger dig **hela elegansen från den rent funktionella världen, men med Ridguns minneshantering (`RMM`: statisk `RMM1` och kaskadräknad `RMM2`) plus lexikala regioner med exakt kvot (`with region`)**:
 

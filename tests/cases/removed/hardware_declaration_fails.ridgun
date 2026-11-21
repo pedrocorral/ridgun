@@ -1,0 +1,10 @@
+-- case: `hardware ::` was removed in 1.0.52 and must not compile; the message says to write the addresses as functions
+-- source: decision of the owner, 2026-11-21: it only gave names to numbers
+-- expect-build-error: 'hardware ::' was removed in 1.0.52
+
+hardware :: UART0 @ 0x1000_0000
+  tx_data : Int @ 0x00
+  status  : Int @ 0x04
+
+fn :: main => ()
+      main =  echo status

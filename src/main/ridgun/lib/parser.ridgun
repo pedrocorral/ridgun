@@ -2982,35 +2982,14 @@ fn :: finish op decl String [String] [String] [Bool] (String, [RToken]) => RFnDe
 
 -- ── Hardware MMIO Blocks (`hardware :: Name @ 0x...`) ───────
 
-fn :: parse hw registers Int       [RToken] => [RFnDef] [RToken]
-      parse hw registers base_addr ts       =
-        clean = skip newlines ts
-        parse hw reg step base_addr ts clean
-
-fn :: parse hw reg step Int [RToken] [RToken] => [RFnDef] [RToken]
-      parse hw reg step base_addr _ ((TokIdent reg_name):TokColon:rest) =
-        ty_res = parse type tok rest
-        parse hw reg offset base_addr reg_name ty_res
-      parse hw reg step _ orig_ts _ = ([], orig_ts)
-
-fn :: parse hw reg offset Int String (String, [RToken]) => [RFnDef] [RToken]
-      parse hw reg offset base_addr reg_name (_, (TokAt:(TokInt offset):rest)) =
-        reg_fn = FnDef reg_name [] "Int" [FnCase [] [] (EInt (base_addr + offset))]
-        more = parse hw registers base_addr rest
-        prepend fndef reg_fn more
-      parse hw reg offset base_addr _ (_, rest) =
-        parse hw registers base_addr (skip to newline rest)
-
 fn :: prepend fndef RFnDef ([RFnDef], [RToken]) => [RFnDef] [RToken]
       prepend fndef f      (fs, rest)           =  ([f] :: fs, rest)
 
+-- `hardware ::` was removed in 1.0.52: it only gave names to numbers (a base address and its
+-- offsets), which functions that give a number do. The word stays known so that the build says so.
 fn :: parse hardware decl [RToken] => [RFnDef] [RToken]
-      parse hardware decl (TokHardware:TokColonColon:(TokIdent hw_name):TokAt:(TokInt base_addr):rest) =
-        hw_fn = FnDef hw_name [] "Int" [FnCase [] [] (EInt base_addr)]
-        regs_res = parse hw registers base_addr rest
-        prepend fndef hw_fn regs_res
-      parse hardware decl (_:rest) =  ([], skip to newline rest)
-      parse hardware decl []       =  ([], [])
+      parse hardware decl _ =
+        ([FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr "'hardware ::' was removed in 1.0.52: write each address as a function that gives a number, as in 'fn :: uart0 => Int'"])]], [])
 
 -- ── Type Declarations (Sum Variants & Product Record Fields) ─
 
@@ -8285,7 +8264,8 @@ fn :: parse tokens [RToken] => RProgram
 -- name that holds one of these words, that word becomes a plain identifier; the call then resolves like any
 -- other multi-word name. Elsewhere `not` and `with` keep their meaning.
 -- ── Processor operations (FR-COMP-034, ADR-0017) ────────────
--- `cpu op :: name Types => Types` with its clauses becomes, before anything is parsed:
+-- `arch :: name Types => Types` (a function with variants for a processor architecture; it was
+-- `cpu op ::` up to 1.0.51) with its clauses becomes, before anything is parsed:
 --   - `fn :: name Types => Types` with the clauses of the portable definition: an ordinary
 --     function, so every back end runs it;
 --   - for the k-th variant (`name pats on <processor> "<features>" [by n] = body`), a function
@@ -8294,12 +8274,12 @@ fn :: parse tokens [RToken] => RProgram
 --   - `name cpuvariant v0 => Int`, the number of variants: it marks `name` as a processor operation.
 -- In a variant, `cpu "<instruction>"` is the call `__cpu__<instruction>` (a dot written `__D__`).
 fn :: is cpu op start [RToken] => Bool
-      is cpu op start ((TokIdent "cpu"):TokOp:TokColonColon:_) = True
+      is cpu op start ((TokIdent "arch"):TokColonColon:_) = True
       is cpu op start _ = False
 
 fn :: expand cpu ops [RToken] [RToken] Bool => [RToken]
       expand cpu ops [] acc _ =  list reverse acc
-      expand cpu ops ((TokIdent "cpu"):TokOp:TokColonColon:rest) acc True =
+      expand cpu ops ((TokIdent "arch"):TokColonColon:rest) acc True =
         expand cpu op decl (cpu op chunk rest []) acc
       expand cpu ops (TokNewline:rest) acc _ =  expand cpu ops rest ([TokNewline] :: acc) True
       expand cpu ops (t:rest) acc _ =  expand cpu ops rest ([t] :: acc) False

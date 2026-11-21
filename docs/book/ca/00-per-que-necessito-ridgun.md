@@ -106,7 +106,7 @@ A més, el compilador realitza una **elecció intel·ligent en temps de compilac
 Els llenguatges funcionals clàssics (Haskell, OCaml, Erlang, Clojure) són meravellosos per raonar sobre el codi, però gairebé tots depenen d'un **Recol·lector de Brossa (*Garbage Collector*)** en temps d'execució. Això els descarta quan necessites:
 - Latències predicibles al microsegon.
 - Controlar exactament quanta memòria RAM pot consumir una operació abans d'avortar-la netament.
-- Escriure utilitats del sistema operatiu (`ls`, `find`, `sh`, `doas`, `make`) o tocar registres de maquinari (`MMIO`).
+- Escriure utilitats del sistema operatiu (`ls`, `find`, `sh`, `doas`, `make`).
 
 Ridgun et dóna **tota l'elegància del món funcional pur, però amb Gestió de Memòria de Ridgun (`RMM`: `RMM1` estàtica i `RMM2` per recompte d'assignacions en cascada) més regions lèxiques amb quota exacta (`with region`)**:
 

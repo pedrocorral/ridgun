@@ -126,17 +126,9 @@ Fíxate en dous detalles espectaculares:
 
 ---
 
-## 8.4. Acceso a Hardware (`hardware ::`) e Primitivas POSIX de Sistemas
+## 8.4. Primitivas POSIX de Sistemas
 
-O propio compilador `ridgunc`, o xestor `stable` e utilidades de sistemas Unix están escritos en Ridgun. Para iso, a linguaxe inclúe bloques de rexistros mapeados en memoria (`hardware ::`) e primitivas POSIX directas:
-
-```ridgun
-hardware :: UART0 @ 0x1000_0000
-  tx_data : Int @ 0x00
-  status  : Int @ 0x04
-```
-
-E para traballar co sistema operativo:
+O propio compilador `ridgunc`, o xestor `stable` e utilidades de sistemas Unix están escritos en Ridgun. Para iso, a linguaxe inclúe primitivas POSIX directas:
 
 | Primitiva | Sinatura | Que fai |
 |---|---|---|

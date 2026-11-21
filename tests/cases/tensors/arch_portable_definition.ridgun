@@ -1,5 +1,5 @@
 -- @tests TS-COMP-034
--- case: a `cpu op` with only a portable definition is an ordinary function on every back end; `group pick`, `group pick two`, `group as u32`, a row of a table as a group, a table read, and a row write
+-- case: an `arch ::` function with only a portable definition is an ordinary function on every back end; `group pick`, `group pick two`, `group as u32`, a row of a table as a group, a table read, and a row write
 -- source: FR-COMP-034 points 1, 8; ADR-0017 points 1, 2, 3
 -- expect-output:
 --   Tensor(shape=[4], data=[12, 13, 10, 11]) Tensor(shape=[4], data=[10, 11, 7, 7])
@@ -8,20 +8,20 @@
 --   1024 1024
 --   Tensor(shape=[2, 4], data=[0, 0, 0, 0, 12, 13, 10, 11])
 
-cpu op :: swap halves Tensor[U32 * 4] => Tensor[U32 * 4]
-          swap halves a               =  group pick a [2, 3, 0, 1]
+arch :: swap halves Tensor[U32 * 4] => Tensor[U32 * 4]
+        swap halves a               =  group pick a [2, 3, 0, 1]
 
-cpu op :: low high Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
-          low high a b                             =  group pick two a b [0, 1, 6, 7]
+arch :: low high Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
+        low high a b                             =  group pick two a b [0, 1, 6, 7]
 
-cpu op :: add key Tensor[U8 * 16] Tensor[U8 * 4 * 16] Tensor[U8 * 256] => Tensor[U8 * 16]
-          add key s keys box                       =
-            t = box_(s_i)
-            k = keys_(2,)
-            t_i xor k_i
+arch :: add key Tensor[U8 * 16] Tensor[U8 * 4 * 16] Tensor[U8 * 256] => Tensor[U8 * 16]
+        add key s keys box                       =
+          t = box_(s_i)
+          k = keys_(2,)
+          t_i xor k_i
 
-cpu op :: words of Tensor[U8 * 16] => Tensor[U32 * 4]
-          words of b               =  group as u32 (group pick b [3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12])
+arch :: words of Tensor[U8 * 16] => Tensor[U32 * 4]
+        words of b               =  group as u32 (group pick b [3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12])
 
 fn :: fill Tensor[U8] Int Int Int => Tensor[U8]
       fill t i n k
@@ -30,12 +30,12 @@ fn :: fill Tensor[U8] Int Int Int => Tensor[U8]
           t_(i) = (i * k) % 256
           fill t (i + 1) n k
 
-cpu op :: mix Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
-          mix a b                             =  (a_i + b_i) rotl 7
-          mix a b on x86-64 "avx2"            =  (b_i + a_i) rotl 7
-          mix a b on x86-64 "avx512f" by 4    =
-            c = a_i xor b_i
-            c_i rotl 7
+arch :: mix Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
+        mix a b                             =  (a_i + b_i) rotl 7
+        mix a b on x86-64 "avx2"            =  (b_i + a_i) rotl 7
+        mix a b on x86-64 "avx512f" by 4    =
+          c = a_i xor b_i
+          c_i rotl 7
 
 fn :: main => ()
       main =

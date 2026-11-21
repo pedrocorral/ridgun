@@ -1,45 +1,45 @@
 -- @tests TS-COMP-034
--- case: AES-128 written with processor operations (a round, the last round, a block) gives the cipher text of FIPS 197 Appendix B, on the AES instruction of the processor and on the portable definition (RIDGUN_CPU=2: tests/runtime/run-cpu-ops.sh)
+-- case: AES-128 written with processor operations (a round, the last round, a block) gives the cipher text of FIPS 197 Appendix B, on the AES instruction of the processor and on the portable definition (RIDGUN_CPU=2: tests/runtime/run-arch-functions.sh)
 -- source: FR-COMP-034 points 1 to 4, 7 (AC-3); ADR-0017
 -- expect-output:
 --   3925841d02dc09fbdc118597196a0b32
 
-cpu op :: aes round Tensor[U8 * 16] Tensor[U8 * 16] Tensor[U8 * 256] => Tensor[U8 * 16]
-          aes round s k box =
-            t = box_(s_i)
-            r = group pick t [0, 5, 10, 15, 4, 9, 14, 3, 8, 13, 2, 7, 12, 1, 6, 11]
-            a1 = group pick r [1, 2, 3, 0, 5, 6, 7, 4, 9, 10, 11, 8, 13, 14, 15, 12]
-            a2 = group pick r [2, 3, 0, 1, 6, 7, 4, 5, 10, 11, 8, 9, 14, 15, 12, 13]
-            a3 = group pick r [3, 0, 1, 2, 7, 4, 5, 6, 11, 8, 9, 10, 15, 12, 13, 14]
-            x0 = (r_i shl 1) xor ((r_i shr 7) * 27)
-            x1 = (a1_i shl 1) xor ((a1_i shr 7) * 27)
-            m = ((x0_i xor x1_i) xor a1_i) xor (a2_i xor a3_i)
-            m_i xor k_i
-          aes round s k box on x86-64 "aes" =
-            group as u8 (cpu "aesni.aesenc" (group as u64 s) (group as u64 k))
+arch :: aes round Tensor[U8 * 16] Tensor[U8 * 16] Tensor[U8 * 256] => Tensor[U8 * 16]
+        aes round s k box =
+          t = box_(s_i)
+          r = group pick t [0, 5, 10, 15, 4, 9, 14, 3, 8, 13, 2, 7, 12, 1, 6, 11]
+          a1 = group pick r [1, 2, 3, 0, 5, 6, 7, 4, 9, 10, 11, 8, 13, 14, 15, 12]
+          a2 = group pick r [2, 3, 0, 1, 6, 7, 4, 5, 10, 11, 8, 9, 14, 15, 12, 13]
+          a3 = group pick r [3, 0, 1, 2, 7, 4, 5, 6, 11, 8, 9, 10, 15, 12, 13, 14]
+          x0 = (r_i shl 1) xor ((r_i shr 7) * 27)
+          x1 = (a1_i shl 1) xor ((a1_i shr 7) * 27)
+          m = ((x0_i xor x1_i) xor a1_i) xor (a2_i xor a3_i)
+          m_i xor k_i
+        aes round s k box on x86-64 "aes" =
+          group as u8 (cpu "aesni.aesenc" (group as u64 s) (group as u64 k))
 
-cpu op :: aes last round Tensor[U8 * 16] Tensor[U8 * 16] Tensor[U8 * 256] => Tensor[U8 * 16]
-          aes last round s k box =
-            t = box_(s_i)
-            r = group pick t [0, 5, 10, 15, 4, 9, 14, 3, 8, 13, 2, 7, 12, 1, 6, 11]
-            r_i xor k_i
-          aes last round s k box on x86-64 "aes" =
-            group as u8 (cpu "aesni.aesenclast" (group as u64 s) (group as u64 k))
+arch :: aes last round Tensor[U8 * 16] Tensor[U8 * 16] Tensor[U8 * 256] => Tensor[U8 * 16]
+        aes last round s k box =
+          t = box_(s_i)
+          r = group pick t [0, 5, 10, 15, 4, 9, 14, 3, 8, 13, 2, 7, 12, 1, 6, 11]
+          r_i xor k_i
+        aes last round s k box on x86-64 "aes" =
+          group as u8 (cpu "aesni.aesenclast" (group as u64 s) (group as u64 k))
 
-cpu op :: aes encrypt block Tensor[U8 * 16] Tensor[U8 * 11 * 16] Tensor[U8 * 256] => Tensor[U8 * 16]
-          aes encrypt block p keys box =
-            k0 = keys_(0,)
-            s0 = p_i xor k0_i
-            s1 = aes round s0 keys_(1,) box
-            s2 = aes round s1 keys_(2,) box
-            s3 = aes round s2 keys_(3,) box
-            s4 = aes round s3 keys_(4,) box
-            s5 = aes round s4 keys_(5,) box
-            s6 = aes round s5 keys_(6,) box
-            s7 = aes round s6 keys_(7,) box
-            s8 = aes round s7 keys_(8,) box
-            s9 = aes round s8 keys_(9,) box
-            aes last round s9 keys_(10,) box
+arch :: aes encrypt block Tensor[U8 * 16] Tensor[U8 * 11 * 16] Tensor[U8 * 256] => Tensor[U8 * 16]
+        aes encrypt block p keys box =
+          k0 = keys_(0,)
+          s0 = p_i xor k0_i
+          s1 = aes round s0 keys_(1,) box
+          s2 = aes round s1 keys_(2,) box
+          s3 = aes round s2 keys_(3,) box
+          s4 = aes round s3 keys_(4,) box
+          s5 = aes round s4 keys_(5,) box
+          s6 = aes round s5 keys_(6,) box
+          s7 = aes round s6 keys_(7,) box
+          s8 = aes round s7 keys_(8,) box
+          s9 = aes round s8 keys_(9,) box
+          aes last round s9 keys_(10,) box
 
 -- The S-box of AES, computed (FIPS 197 §5.1.1): no table of 256 numbers to type.
 fn :: rotl8 Int Int => Int

@@ -106,7 +106,7 @@ Even better, the compiler performs **smart compile-time strategy selection**: it
 Classic functional languages (Haskell, OCaml, Erlang, Clojure) are wonderful for reasoning about code, but almost all of them rely on a runtime **Garbage Collector**. That rules them out when you need:
 - Microsecond-predictable latency.
 - Exact control over how much RAM an operation is allowed to consume before cleanly aborting it.
-- To write operating system utilities (`ls`, `find`, `sh`, `doas`, `make`) or touch hardware registers (`MMIO`).
+- To write operating system utilities (`ls`, `find`, `sh`, `doas`, `make`).
 
 Ridgun gives you **all the elegance of pure functional programming, backed by Ridgun Memory Management (`RMM`: static `RMM1` and cascading assignment-counted `RMM2`) plus lexical quota-bounded regions (`with region`)**:
 

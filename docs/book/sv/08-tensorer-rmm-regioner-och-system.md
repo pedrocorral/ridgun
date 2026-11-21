@@ -126,17 +126,9 @@ Lägg märke till två spektakulära detaljer:
 
 ---
 
-## 8.4. Hårdvaruåtkomst (`hardware ::`) och POSIX-systemprimitiver
+## 8.4. POSIX-systemprimitiver
 
-Själva kompilatorn `ridgunc`, bygghanteraren `stable` och Unix-systemverktyg är skrivna i Ridgun. För detta innehåller språket minnesmappade registerblock (`hardware ::`) och direkta POSIX-primitiver:
-
-```ridgun
-hardware :: UART0 @ 0x1000_0000
-  tx_data : Int @ 0x00
-  status  : Int @ 0x04
-```
-
-Och för att arbeta med operativsystemet:
+Själva kompilatorn `ridgunc`, bygghanteraren `stable` och Unix-systemverktyg är skrivna i Ridgun. För detta innehåller språket direkta POSIX-primitiver:
 
 | Primitiv | Signatur | Vad den gör |
 |---|---|---|

@@ -126,17 +126,9 @@ Repare em dois detalhes espetaculares:
 
 ---
 
-## 8.4. Acesso a Hardware (`hardware ::`) e Primitivas POSIX de Sistemas
+## 8.4. Primitivas POSIX de Sistemas
 
-O próprio compilador `ridgunc`, o gestor `stable` e utilitários de sistemas Unix estão escritos em Ridgun. Para tal, a linguagem inclui blocos de registos mapeados em memória (`hardware ::`) e primitivas POSIX diretas:
-
-```ridgun
-hardware :: UART0 @ 0x1000_0000
-  tx_data : Int @ 0x00
-  status  : Int @ 0x04
-```
-
-E para trabalhar com o sistema operativo:
+O próprio compilador `ridgunc`, o gestor `stable` e utilitários de sistemas Unix estão escritos em Ridgun. Para tal, a linguagem inclui primitivas POSIX diretas:
 
 | Primitiva | Assinatura | O que faz |
 |---|---|---|

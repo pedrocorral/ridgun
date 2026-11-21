@@ -11,4 +11,4 @@
 | `05-listas-tuplas-e-sequencias.md` | Capítulo 05: Listas, tuplas, funções variádicas e máscaras de sequências | Trabalhar com coleções e condutas de dados |
 | `06-tipos-algebricos-e-polimorfismo.md` | Capítulo 06: ADTs (registos e tipos soma), polimorfismo (`A`..`Z`) e operadores `op ::` | Modelar domínios de dados e funções genéricas |
 | `07-ordem-superior-e-paralelismo-dag.md` | Capítulo 07: `map`/`||map`/`filter`/`||filter`/`fold`, DAGs paralelos `||`, agentes (`agent`, `send ... to`, `receive from`) e canais | Programação funcional de ordem superior e concorrência |
-| `08-tensores-rmm-regioes-e-sistemas.md` | Capítulo 08: Tensores simbólicos, memória compilada `RMM1`/`RMM2`, regiões, MMIO e POSIX | Cálculo numérico, gestão de memória determinística e sistemas UNIX |
+| `08-tensores-rmm-regioes-e-sistemas.md` | Capítulo 08: Tensores simbólicos, memória compilada `RMM1`/`RMM2`, regiões e POSIX | Cálculo numérico, gestão de memória determinística e sistemas UNIX |
