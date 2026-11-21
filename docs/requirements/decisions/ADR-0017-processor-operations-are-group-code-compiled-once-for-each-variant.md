@@ -66,11 +66,11 @@ Option 2.
 - **Cost accepted:** two lowerings of group code to keep equal; a loop is compiled once for each profile, which adds build time for the programs that use these operations.
 - **Not decided here:** arm64 variants are written by the libraries and run only when a machine is there to test them; Windows has no feature list until its PAL gives one.
 
-## As built (1.0.47 to 1.0.50)
+## As built (1.0.47 to 1.0.51)
 What differs from the decision above, and what is left:
 - **Words.** `group pick two a b [..]` for two groups; `group as u8`, `group as u16`, `group as u32` in lower case, and `group as u64` in a variant only. A group has elements of U8, U16 or U32 and 64 elements at most; a table read is a table of 256 elements or more read with a group of bytes.
 - **Many groups (point 4).** There is one form, not two: a function that repeats itself with a count over the rows of a table (`t_(at,)` read, `out_(at,) = g` written) is one loop. An operation is not written inside an element-wise expression over a whole tensor.
-- **`by n` variants (points 1, 4, 5).** They are parsed and checked, and not used: a loop takes one row a turn.
+- **`by n` variants (points 1, 4, 5), from 1.0.51.** A loop whose state is only numbers that stay or go up by 1 (no group goes round) takes `n` rows a turn while `n` or more are left, then one at a time. `n` is the largest `by` of its operations (2, 4 or 8), or 4 when none says. The operations are written a second time at that width: a `by n` variant runs on the `n` groups at once; a variant for one group runs on each of them; a profile where every operation is portable has no wide turns. A loop with a group as state (a hash) stays one row a turn.
 - **Features (point 6).** The map from the code generator's names to the words of `/proc/cpuinfo` is in the compiler (`cpu flag word`), not in the PAL; the runtime looks a word up (`rg_cpu_has`).
 - **Processors.** Only `x86-64` variants are used. An `arm64` variant is parsed and left out.
 - **Where the code is.** In `compiler.ridgun` ("Processor operations as LLVM vector code"), not in a file of its own: a new compiler module must be in the list of core modules, which the installed compiler does not have yet.

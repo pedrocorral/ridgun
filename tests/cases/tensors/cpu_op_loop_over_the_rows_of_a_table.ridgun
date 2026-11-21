@@ -1,9 +1,10 @@
 -- @tests TS-COMP-034
--- case: a function that repeats a processor operation over the rows of a table and writes a row each time (AES-128 over 256 blocks) is one loop and gives the cipher text of FIPS 197 in every row, on the instruction and on the portable definition
--- source: FR-COMP-034 point 5 (AC-4); ADR-0017 point 4
+-- case: a function that repeats a processor operation over the rows of a table and writes a row each time (AES-128 over 253 blocks) is one loop that takes four rows a turn and then one at a time; with a `by 4` variant the four are one 512-bit instruction; every row is the cipher text of FIPS 197, on the instructions and on the portable definition
+-- source: FR-COMP-034 points 5, 6 (AC-4); ADR-0017 point 4
 -- expect-output:
 --   3925841d02dc09fbdc118597196a0b32
---   3925841d02dc09fbdc118597196a0b32 3925841d02dc09fbdc118597196a0b32
+--   3925841d02dc09fbdc118597196a0b32 3925841d02dc09fbdc118597196a0b32 3925841d02dc09fbdc118597196a0b32 3925841d02dc09fbdc118597196a0b32
+--   3925841d02dc09fbdc118597196a0b32
 
 cpu op :: aes round Tensor[U8 * 16] Tensor[U8 * 16] Tensor[U8 * 256] => Tensor[U8 * 16]
           aes round s k box =
@@ -16,6 +17,8 @@ cpu op :: aes round Tensor[U8 * 16] Tensor[U8 * 16] Tensor[U8 * 256] => Tensor[U
             x1 = (a1_i shl 1) xor ((a1_i shr 7) * 27)
             m = ((x0_i xor x1_i) xor a1_i) xor (a2_i xor a3_i)
             m_i xor k_i
+          aes round s k box on x86-64 "vaes,avx512f" by 4 =
+            group as u8 (cpu "aesni.aesenc.512" (group as u64 s) (group as u64 k))
           aes round s k box on x86-64 "aes" =
             group as u8 (cpu "aesni.aesenc" (group as u64 s) (group as u64 k))
 
@@ -24,6 +27,8 @@ cpu op :: aes last round Tensor[U8 * 16] Tensor[U8 * 16] Tensor[U8 * 256] => Ten
             t = box_(s_i)
             r = group pick t [0, 5, 10, 15, 4, 9, 14, 3, 8, 13, 2, 7, 12, 1, 6, 11]
             r_i xor k_i
+          aes last round s k box on x86-64 "vaes,avx512f" by 4 =
+            group as u8 (cpu "aesni.aesenclast.512" (group as u64 s) (group as u64 k))
           aes last round s k box on x86-64 "aes" =
             group as u8 (cpu "aesni.aesenclast" (group as u64 s) (group as u64 k))
 
@@ -129,6 +134,8 @@ fn :: main => ()
         keys = expand (set first (Tensor[U8 * 11 * 16]) key 0) box 4 1
         p = from hex (Tensor[U8 * 16]) "3243f6a8885a308d313198a2e0370734" 0 16
         echo (to hex (aes encrypt block p keys box) 0 16 "")
-        blocks = fill rows (Tensor[U8 * 256 * 16]) p 0 256
-        out = encrypt rows (Tensor[U8 * 256 * 16]) blocks keys box 0 256
-        echo (to hex out_(0,) 0 16 "") (to hex out_(255,) 0 16 "")
+        blocks = fill rows (Tensor[U8 * 253 * 16]) p 0 253
+        out = encrypt rows (Tensor[U8 * 253 * 16]) blocks keys box 0 253
+        echo (to hex out_(0,) 0 16 "") (to hex out_(3,) 0 16 "") (to hex out_(251,) 0 16 "") (to hex out_(252,) 0 16 "")
+        few = encrypt rows (Tensor[U8 * 3 * 16]) blocks keys box 0 3
+        echo (to hex few_(2,) 0 16 "")

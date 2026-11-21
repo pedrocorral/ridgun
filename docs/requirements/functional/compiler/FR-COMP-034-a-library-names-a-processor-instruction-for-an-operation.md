@@ -78,13 +78,13 @@ cpu op :: aes round Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
 ## Design
 ADR-0017: the words of the declaration, group code, the two lowerings, profiles chosen at start, and the order in which it is built; its last section says what was built and what differs.
 
-## State (ridgunc 1.0.50)
+## State (ridgunc 1.0.51)
 | Criterion | State |
 |---|---|
 | AC-1 SHA-256 in a library | The compiler side is done: `tests/cases/tensors/cpu_op_sha256_matches_fips_180_4.ridgun` gives the three digests on both paths. The library is the libs team's work |
 | AC-2 speed of SHA-256 | 2.09 us for 4032 bytes; OpenSSL 3.5 on the same machine 1.84 us for 4096 |
 | AC-3 AES in a library | AES-128 only, in `cpu_op_aes_block_matches_fips_197.ridgun`. AES-256 and the library: libs |
-| AC-4 many blocks | One loop (`cpu_op_loop_over_the_rows_of_a_table.ridgun`), 0.67 us for 4096 bytes; OpenSSL ECB 0.28 us: not within twice. It needs `by n` or several rows a turn |
+| AC-4 many blocks | One loop, four rows a turn (`cpu_op_loop_over_the_rows_of_a_table.ridgun`): AES-128 of 4096 bytes in 0.36 us with the 512-bit variant (`by 4`) and 0.41 us with the 128-bit one; OpenSSL ECB 0.28 us. AES-256 and counter mode: libs |
 | AC-5 no algorithm in the compiler | Open: the SHA-256 builtins stay in the runtime until the library has its own |
 | AC-6 portable everywhere | The AES case builds and runs on WebAssembly |
 | AC-7 same bits | `stable test` runs every suite twice and asks for a test that names each operation with a variant. The 1000 random inputs are for the library's tests |

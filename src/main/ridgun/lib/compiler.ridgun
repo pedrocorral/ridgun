@@ -5865,7 +5865,8 @@ fn :: add msg copy refs RFnRefsMap [String] => RFnRefsMap
 
 -- A value of group code: a group (element size as a power of two, number of elements, IR name),
 -- a table (element size, elements of a row, IR name of its address), a number, several values.
-type CpuVal = CvGrp Int Int String | CvTbl Int Int String | CvInt String | CvTup [CpuVal] | CvBad
+-- `CvStep`: a number that is one more in each of the groups a wide loop takes in a turn (a row).
+type CpuVal = CvGrp Int Int String | CvTbl Int Int String | CvInt String | CvStep String | CvTup [CpuVal] | CvBad
 
 type CpuBind = CpuBind String CpuVal
 
@@ -5876,7 +5877,9 @@ type CpuGen = cg_code: String, cg_n: Int, cg_errs: [String], cg_decls: [String]
 
 -- What is fixed while one profile is written: the functions of the program, the operations, the
 -- variant chosen for each (0: the portable definition) and the prefix of the names.
-type CpuCtx = cx_fns: [RFnDef], cx_ops: [String], cx_sel: [Int], cx_tag: String
+-- cx_g: how many groups a value holds side by side (1, or the width of a wide loop); cx_by: how
+-- many the body being written was made for (`by n` of its variant; 1 for the others).
+type CpuCtx = cx_fns: [RFnDef], cx_ops: [String], cx_sel: [Int], cx_tag: String, cx_g: Int, cx_by: Int
 
 -- ── The operations of a program ──────────────────────────────
 
@@ -5938,9 +5941,13 @@ fn :: cpu head by (String, String, Int) => Int
       cpu head by (_, _, n) =  n
 
 -- A variant this back end can use in a wrapper: for x86-64, one group at a time.
-fn :: cpu variant usable [RFnDef] String Int => Bool
-      cpu variant usable fns name k =
-        (cpu head proc (cpu variant head (cpu find fn fns (cpu variant name name k)))) == "x86-64" and (cpu head by (cpu variant head (cpu find fn fns (cpu variant name name k)))) == 1
+fn :: cpu variant by [RFnDef] String Int => Int
+      cpu variant by fns name k =  cpu head by (cpu variant head (cpu find fn fns (cpu variant name name k)))
+
+-- A variant this back end can use at width `w`: for x86-64, made for one group or for `w`.
+fn :: cpu variant usable [RFnDef] String Int Int => Bool
+      cpu variant usable fns name k w =
+        (cpu head proc (cpu variant head (cpu find fn fns (cpu variant name name k)))) == "x86-64" and ((cpu variant by fns name k) == 1 or (cpu variant by fns name k) == w)
 
 fn :: cpu variant feats [RFnDef] String Int => String
       cpu variant feats fns name k =  cpu head feats (cpu variant head (cpu find fn fns (cpu variant name name k)))
@@ -6083,15 +6090,15 @@ fn :: cpu expr CpuCtx [CpuBind] RExpr CpuGen => CpuVal CpuGen
       cpu expr _ env (EIndex (EVar t) ((EInt i):[])) st =  cpu component (cpu lookup env t) i st
       cpu expr ctx env (EBlock stmts) st =  cpu stmts ctx env stmts st
       cpu expr ctx env (ECall ":fuse:" ((EStr code):leaves)) st =  cpu fuse ctx env (fuse toks code) leaves [] [] [] st
-      cpu expr ctx env (ECall "group_pick" (g:(EList idxs):[])) st =  cpu pick (cpu expr ctx env g st) (cpu int list idxs []) (list len idxs)
+      cpu expr ctx env (ECall "group_pick" (g:(EList idxs):[])) st =  cpu pick (cpu expr ctx env g st) (cpu int list idxs []) (list len idxs) (cx_g ctx)
       cpu expr ctx env (ECall "group_pick_two" (a:b:(EList idxs):[])) st =  cpu pick two a b ctx env (cpu int list idxs []) (list len idxs) st
       cpu expr ctx env (ECall "group_as_u8" (g:[])) st =  cpu cast (cpu expr ctx env g st) 0
       cpu expr ctx env (ECall "group_as_u16" (g:[])) st =  cpu cast (cpu expr ctx env g st) 1
       cpu expr ctx env (ECall "group_as_u32" (g:[])) st =  cpu cast (cpu expr ctx env g st) 2
       cpu expr ctx env (ECall "group_as_u64" (g:[])) st =  cpu cast (cpu expr ctx env g st) 3
-      cpu expr ctx env (ECall ":tensor-row-slice:" ((EVar t):r:[])) st =  cpu row (cpu lookup env t) (cpu expr ctx env r st)
+      cpu expr ctx env (ECall ":tensor-row-slice:" ((EVar t):r:[])) st =  cpu row (cpu lookup env t) (cx_g ctx) (cpu expr ctx env r st)
       cpu expr ctx env (ECall name args) st
-        | str starts with name "__cpu__" = cpu instruction name (cpu args ctx env args [] st)
+        | str starts with name "__cpu__" = cpu instruction name (cx_g ctx) (cx_by ctx) (cpu args ctx env args [] st)
         | (cpu index of (cx_ops ctx) name 0) >= 0 = cpu call ctx name (cpu args ctx env args [] st)
         | otherwise = cpu bad st ("'" + name + "' is called in group code: only processor operations, 'group pick', 'group as' and the element-wise operators are")
       cpu expr _ _ _ st =  cpu bad st "an expression that is not group code"
@@ -6276,24 +6283,36 @@ fn :: cpu index list [Int] Int Int [String] => [String]
         | i < lo or i >= hi = []
         | otherwise = cpu index list is lo hi (acc :: ["i32 " + (int to str i)])
 
-fn :: cpu pick (CpuVal, CpuGen) [Int] Int => CpuVal CpuGen
-      cpu pick ((CvGrp lg n a), st) idxs m
-        | m < 1 or (list len (cpu index list idxs 0 n [])) != m = cpu bad st "group pick: an index is out of the group"
-        | otherwise = (CvGrp lg m (cg top st), cg def st ("shufflevector " + (cpu vec ty lg n) + " " + a + ", " + (cpu vec ty lg n) + " poison, <" + (int to str m) + " x i32> <" + (str join (cpu index list idxs 0 n []) ", ") + ">"))
-      cpu pick (_, st) _ _ =  cpu bad st "group pick needs a group"
+-- The indices of a pick for g groups side by side, each of `nb` elements: group j reads its own
+-- elements. With two sources (`second` > 0, the size of the first vector) an index from `nb` on
+-- names the second one. [] when an index is out of range.
+fn :: cpu wide indices [Int] [Int] Int Int Int Int Int [String] => [String]
+      cpu wide indices all [] nb g j second limit acc
+        | (j + 1) >= g = acc
+        | otherwise = cpu wide indices all all nb g (j + 1) second limit acc
+      cpu wide indices all (i:is) nb g j second limit acc
+        | i < 0 or i >= limit = []
+        | i < nb = cpu wide indices all is nb g j second limit (acc :: ["i32 " + (int to str ((j * nb) + i))])
+        | otherwise = cpu wide indices all is nb g j second limit (acc :: ["i32 " + (int to str (second + (j * nb) + (i - nb)))])
+
+fn :: cpu pick (CpuVal, CpuGen) [Int] Int Int => CpuVal CpuGen
+      cpu pick ((CvGrp lg n a), st) idxs m g
+        | m < 1 or (n % g) != 0 or (list len (cpu wide indices idxs idxs (n / g) g 0 0 (n / g) [])) != (m * g) = cpu bad st "group pick: an index is out of the group"
+        | otherwise = (CvGrp lg (m * g) (cg top st), cg def st ("shufflevector " + (cpu vec ty lg n) + " " + a + ", " + (cpu vec ty lg n) + " poison, <" + (int to str (m * g)) + " x i32> <" + (str join (cpu wide indices idxs idxs (n / g) g 0 0 (n / g) []) ", ") + ">"))
+      cpu pick (_, st) _ _ _ =  cpu bad st "group pick needs a group"
 
 fn :: cpu pick two RExpr RExpr CpuCtx [CpuBind] [Int] Int CpuGen => CpuVal CpuGen
       cpu pick two a b ctx env idxs m st =  cpu pick two left b ctx env idxs m (cpu expr ctx env a st)
 
 fn :: cpu pick two left RExpr CpuCtx [CpuBind] [Int] Int (CpuVal, CpuGen) => CpuVal CpuGen
-      cpu pick two left b ctx env idxs m (av, st) =  cpu pick two both av idxs m (cpu expr ctx env b st)
+      cpu pick two left b ctx env idxs m (av, st) =  cpu pick two both av idxs m (cx_g ctx) (cpu expr ctx env b st)
 
-fn :: cpu pick two both CpuVal [Int] Int (CpuVal, CpuGen) => CpuVal CpuGen
-      cpu pick two both (CvGrp lg n a) idxs m ((CvGrp lg2 n2 b), st)
-        | lg != lg2 or n != n2 = cpu bad st "group pick two needs two groups of the same elements and size"
-        | m < 1 or (list len (cpu index list idxs 0 (n + n) [])) != m = cpu bad st "group pick two: an index is out of the two groups"
-        | otherwise = (CvGrp lg m (cg top st), cg def st ("shufflevector " + (cpu vec ty lg n) + " " + a + ", " + (cpu vec ty lg n) + " " + b + ", <" + (int to str m) + " x i32> <" + (str join (cpu index list idxs 0 (n + n) []) ", ") + ">"))
-      cpu pick two both _ _ _ (_, st) =  cpu bad st "group pick two needs two groups"
+fn :: cpu pick two both CpuVal [Int] Int Int (CpuVal, CpuGen) => CpuVal CpuGen
+      cpu pick two both (CvGrp lg n a) idxs m g ((CvGrp lg2 n2 b), st)
+        | lg != lg2 or n != n2 or (n % g) != 0 = cpu bad st "group pick two needs two groups of the same elements and size"
+        | m < 1 or (list len (cpu wide indices idxs idxs (n / g) g 0 n ((n / g) * 2) [])) != (m * g) = cpu bad st "group pick two: an index is out of the two groups"
+        | otherwise = (CvGrp lg (m * g) (cg top st), cg def st ("shufflevector " + (cpu vec ty lg n) + " " + a + ", " + (cpu vec ty lg n) + " " + b + ", <" + (int to str (m * g)) + " x i32> <" + (str join (cpu wide indices idxs idxs (n / g) g 0 n ((n / g) * 2) []) ", ") + ">"))
+      cpu pick two both _ _ _ _ (_, st) =  cpu bad st "group pick two needs two groups"
 
 fn :: cpu cast (CpuVal, CpuGen) Int => CpuVal CpuGen
       cpu cast ((CvGrp lg n a), st) to
@@ -6303,16 +6322,44 @@ fn :: cpu cast (CpuVal, CpuGen) Int => CpuVal CpuGen
       cpu cast (_, st) _ =  cpu bad st "group as needs a group"
 
 -- A row of a table as a group.
-fn :: cpu row CpuVal (CpuVal, CpuGen) => CpuVal CpuGen
-      cpu row (CvTbl lg k t) ((CvInt r), st0)
+fn :: cpu row CpuVal Int (CpuVal, CpuGen) => CpuVal CpuGen
+      cpu row (CvTbl lg k t) _ ((CvInt r), st0)
         | k > 64 = cpu bad st0 "a row is read from a table of two dimensions (this one has one: it is read with a group of bytes)"
-      cpu row (CvTbl lg k t) ((CvInt r), st0) =
+      cpu row (CvTbl lg k t) g ((CvInt r), st0) =
         st = cpu row check t r st0
         st1 = cg def st ("mul i64 " + r + ", " + (int to str k))
         st2 = cg def st1 ("getelementptr inbounds i" + (cpu bits lg) + ", ptr " + t + ", i64 " + (cg last st1))
         st3 = cg def st2 ("load " + (cpu vec ty lg k) + ", ptr " + (cg last st2) + ", align 1")
-        (CvGrp lg k (cg last st3), st3)
-      cpu row _ (_, st) =  cpu bad st "a row is read from a table parameter, with a number"
+        cpu row spread lg k g st3
+      -- the row of each of the g groups of a wide loop: they are one after another in the table
+      cpu row (CvTbl lg k t) g ((CvStep r), st0)
+        | k <= 64 =
+          st = cpu rows check t r g st0
+          st1 = cg def st ("mul i64 " + r + ", " + (int to str k))
+          st2 = cg def st1 ("getelementptr inbounds i" + (cpu bits lg) + ", ptr " + t + ", i64 " + (cg last st1))
+          st3 = cg def st2 ("load " + (cpu vec ty lg (k * g)) + ", ptr " + (cg last st2) + ", align 1")
+          (CvGrp lg (k * g) (cg last st3), st3)
+      cpu row _ _ (_, st) =  cpu bad st "a row is read from a table parameter, with a number"
+
+-- One row for every group of a wide value: the same row g times. The row is `cg last`.
+fn :: cpu row spread Int Int Int CpuGen => CpuVal CpuGen
+      cpu row spread lg k g st
+        | g <= 1 = (CvGrp lg k (cg last st), st)
+        | otherwise = (CvGrp lg (k * g) (cg top st), cg def st ("shufflevector " + (cpu vec ty lg k) + " " + (cg last st) + ", " + (cpu vec ty lg k) + " poison, <" + (int to str (k * g)) + " x i32> <" + (str join (cpu repeat indices k g 0 0 []) ", ") + ">"))
+
+fn :: cpu repeat indices Int Int Int Int [String] => [String]
+      cpu repeat indices k g j i acc
+        | j >= g = acc
+        | i >= k = cpu repeat indices k g (j + 1) 0 acc
+        | otherwise = cpu repeat indices k g j (i + 1) (acc :: ["i32 " + (int to str i)])
+
+-- The g rows from r on are in the table.
+fn :: cpu rows check String String Int CpuGen => CpuGen
+      cpu rows check t r g st
+        | str starts with t "%tb" =
+          st1 = cg def (cg line st ("  call void @rg_cpu_check(i64 " + r + ", i64 %rows" + (str slice t 3 (str len t)) + ")")) ("add i64 " + r + ", " + (int to str (g - 1)))
+          cg line st1 ("  call void @rg_cpu_check(i64 " + (cg last st1) + ", i64 %rows" + (str slice t 3 (str len t)) + ")")
+        | otherwise = st
 
 -- In a loop over rows the tables are parameters `%tb<i>` and their rows `%rows<i>`: a row that is
 -- not a number written in the source is checked each time.
@@ -6376,21 +6423,68 @@ fn :: cpu instr name String Int String => String
         | otherwise = cpu instr name s (pos + 1) (acc + (str slice s pos (pos + 1)))
 
 -- The result of an instruction has the shape of its first operand.
-fn :: cpu instruction String ([CpuVal], CpuGen) => CpuVal CpuGen
-      cpu instruction name (((CvGrp lg n a):more), st) =
+fn :: cpu instruction String Int Int ([CpuVal], CpuGen) => CpuVal CpuGen
+      cpu instruction name g by (((CvGrp lg n a):more), st)
+        | g > 1 and by != g and (n % g) == 0 = cpu instruction lanes name lg n g 0 ([CvGrp lg n a] :: more) [] st
+      cpu instruction name _ _ (((CvGrp lg n a):more), st) =  cpu instruction call name ([CvGrp lg n a] :: more) st
+      cpu instruction _ _ _ (_, st) =  cpu bad st "the first operand of an instruction is a group"
+
+fn :: cpu instruction call String [CpuVal] CpuGen => CpuVal CpuGen
+      cpu instruction call name ((CvGrp lg n a):more) st =
         fname = "@llvm.x86." + (cpu instr name name 7 "")
         ty = cpu vec ty lg n
         st1 = cg decl st ("declare " + ty + " " + fname + "(" + (str join (cpu instr tys ([CvGrp lg n a] :: more)) ", ") + ")")
         st2 = cg def st1 ("call " + ty + " " + fname + "(" + (str join (cpu instr args ([CvGrp lg n a] :: more)) ", ") + ")")
         (CvGrp lg n (cg last st2), st2)
-      cpu instruction _ (_, st) =  cpu bad st "the first operand of an instruction is a group"
+      cpu instruction call _ _ st =  cpu bad st "the first operand of an instruction is a group"
+
+-- An instruction for one group, on a value of g groups: each group apart, the results side by side.
+fn :: cpu instruction lanes String Int Int Int Int [CpuVal] [CpuVal] CpuGen => CpuVal CpuGen
+      cpu instruction lanes name lg n g j args done st
+        | j >= g = cpu join lanes done st
+        | otherwise = cpu one lane name lg n g j args done (cpu lane args args g j [] st)
+
+fn :: cpu one lane String Int Int Int Int [CpuVal] [CpuVal] ([CpuVal], CpuGen) => CpuVal CpuGen
+      cpu one lane name lg n g j args done (lane, st) =  cpu lane result name lg n g j args done (cpu instruction call name lane st)
+
+fn :: cpu lane result String Int Int Int Int [CpuVal] [CpuVal] (CpuVal, CpuGen) => CpuVal CpuGen
+      cpu lane result name lg n g j args done (r, st) =  cpu instruction lanes name lg n g (j + 1) args (done :: [r]) st
+
+-- Group j of each operand; a number goes as it is.
+fn :: cpu lane args [CpuVal] Int Int [CpuVal] CpuGen => [CpuVal] CpuGen
+      cpu lane args [] _ _ acc st =  (acc, st)
+      cpu lane args ((CvGrp lg n a):more) g j acc st =
+        st1 = cg def st ("shufflevector " + (cpu vec ty lg n) + " " + a + ", " + (cpu vec ty lg n) + " poison, <" + (int to str (n / g)) + " x i32> <" + (str join (cpu range indices (j * (n / g)) (n / g) []) ", ") + ">")
+        cpu lane args more g j (acc :: [CvGrp lg (n / g) (cg last st1)]) st1
+      cpu lane args (v:more) g j acc st =  cpu lane args more g j (acc :: [v]) st
+
+fn :: cpu range indices Int Int [String] => [String]
+      cpu range indices from count acc
+        | count <= 0 = acc
+        | otherwise = cpu range indices (from + 1) (count - 1) (acc :: ["i32 " + (int to str from)])
+
+-- Values of the same shape side by side, two by two until one is left.
+fn :: cpu join lanes [CpuVal] CpuGen => CpuVal CpuGen
+      cpu join lanes (one:[]) st =  (one, st)
+      cpu join lanes [] st =  cpu bad st "an instruction without a result"
+      cpu join lanes vals st =  cpu join pairs vals [] st
+
+fn :: cpu join pairs [CpuVal] [CpuVal] CpuGen => CpuVal CpuGen
+      cpu join pairs [] acc st =  cpu join lanes acc st
+      cpu join pairs ((CvGrp lg n a):(CvGrp lg2 n2 b):more) acc st
+        | lg == lg2 and n == n2 =
+          st1 = cg def st ("shufflevector " + (cpu vec ty lg n) + " " + a + ", " + (cpu vec ty lg n) + " " + b + ", <" + (int to str (n + n)) + " x i32> <" + (str join (cpu range indices 0 (n + n) []) ", ") + ">")
+          cpu join pairs more (acc :: [CvGrp lg (n + n) (cg last st1)]) st1
+      cpu join pairs _ _ st =  cpu bad st "a wide loop takes 2, 4 or 8 groups a turn"
 
 fn :: cpu fn name CpuCtx String => String
-      cpu fn name ctx name =  "@" + (cx_tag ctx) + "_o" + (int to str (cpu index of (cx_ops ctx) name 0))
+      cpu fn name ctx name
+        | (cx_g ctx) > 1 = "@" + (cx_tag ctx) + "_o" + (int to str (cpu index of (cx_ops ctx) name 0)) + "_g"
+        | otherwise = "@" + (cx_tag ctx) + "_o" + (int to str (cpu index of (cx_ops ctx) name 0))
 
 fn :: cpu call CpuCtx String ([CpuVal], CpuGen) => CpuVal CpuGen
       cpu call ctx name (args, st) =
-        rtys = cpu result types (cpu fn ret (cpu find fn (cx_fns ctx) name))
+        rtys = cpu wide types (cpu result types (cpu fn ret (cpu find fn (cx_fns ctx) name))) (cx_g ctx)
         st1 = cg def st ("call " + (cpu ret ty rtys) + " " + (cpu fn name ctx name) + "(" + (str join (cpu arg texts args) ", ") + ")")
         cpu call results rtys (cg last st1) st1
 
@@ -6455,10 +6549,22 @@ fn :: cpu attrs String => String
 fn :: cpu operation fn CpuCtx String String CpuGen => CpuGen
       cpu operation fn ctx name feats st =
         body_fn = cpu body fn ctx name
-        ptys = cpu types of (cpu fn params (cpu find fn (cx_fns ctx) name))
-        rtys = cpu result types (cpu fn ret (cpu find fn (cx_fns ctx) name))
+        ptys = cpu wide types (cpu types of (cpu fn params (cpu find fn (cx_fns ctx) name))) (cx_g ctx)
+        rtys = cpu wide types (cpu result types (cpu fn ret (cpu find fn (cx_fns ctx) name))) (cx_g ctx)
         names = cpu param names body_fn
-        cpu operation checked ctx name feats ptys rtys names (cpu fn body body_fn) st
+        cpu operation checked (CpuCtx (cx_fns ctx) (cx_ops ctx) (cx_sel ctx) (cx_tag ctx) (cx_g ctx) (cpu body by ctx name)) name feats ptys rtys names (cpu fn body body_fn) st
+
+-- At width g a group type holds g groups.
+fn :: cpu wide types [CpuTy] Int => [CpuTy]
+      cpu wide types [] _ =  []
+      cpu wide types ((CtGrp lg n):ts) g =  [CtGrp lg (n * g)] :: (cpu wide types ts g)
+      cpu wide types (t:ts) g =  [t] :: (cpu wide types ts g)
+
+-- How many groups the body chosen for an operation was made for.
+fn :: cpu body by CpuCtx String => Int
+      cpu body by ctx name
+        | (cpu sel of (cx_sel ctx) (cpu index of (cx_ops ctx) name 0)) == 0 = 1
+        | otherwise = cpu variant by (cx_fns ctx) name (cpu sel of (cx_sel ctx) (cpu index of (cx_ops ctx) name 0))
 
 fn :: cpu operation checked CpuCtx String String [CpuTy] [CpuTy] [String] RExpr CpuGen => CpuGen
       cpu operation checked ctx name feats ptys rtys names body st
@@ -6527,32 +6633,37 @@ fn :: cpu reach [RFnDef] [String] [String] [String] => [String]
 -- ── Profiles ─────────────────────────────────────────────────
 
 -- The feature texts of the usable variants of the operations, each once.
-fn :: cpu feature sets [RFnDef] [String] [String] => [String]
-      cpu feature sets _ [] acc =  acc
-      cpu feature sets fns (n:ns) acc =  cpu feature sets fns ns (cpu feature sets of fns n 1 acc)
+fn :: cpu feature sets [RFnDef] [String] Int [String] => [String]
+      cpu feature sets _ [] _ acc =  acc
+      cpu feature sets fns (n:ns) w acc =  cpu feature sets fns ns w (cpu feature sets of fns n w 1 acc)
 
-fn :: cpu feature sets of [RFnDef] String Int [String] => [String]
-      cpu feature sets of fns name k acc
+fn :: cpu feature sets of [RFnDef] String Int Int [String] => [String]
+      cpu feature sets of fns name w k acc
         | k > (cpu variant total fns name 0) = acc
-        | cpu variant usable fns name k = cpu feature sets of fns name (k + 1) (cpu add unique acc (cpu variant feats fns name k))
-        | otherwise = cpu feature sets of fns name (k + 1) acc
+        | cpu variant usable fns name k w = cpu feature sets of fns name w (k + 1) (cpu add unique acc (cpu variant feats fns name k))
+        | otherwise = cpu feature sets of fns name w (k + 1) acc
 
 fn :: cpu mask has Int Int => Bool
       cpu mask has mask i =  ((mask shr i) and 1) == 1
 
 -- The first usable variant of an operation whose features the mask has; 0 for none.
-fn :: cpu choose [RFnDef] String [String] Int Int => Int
-      cpu choose fns name sets mask k
+fn :: cpu choose [RFnDef] String [String] Int Int Int => Int
+      cpu choose fns name sets mask w k
         | k > (cpu variant total fns name 0) = 0
-        | (cpu variant usable fns name k) and (cpu mask has mask (cpu index of sets (cpu variant feats fns name k) 0)) = k
-        | otherwise = cpu choose fns name sets mask (k + 1)
+        | (cpu variant usable fns name k w) and (cpu mask has mask (cpu index of sets (cpu variant feats fns name k) 0)) = k
+        | otherwise = cpu choose fns name sets mask w (k + 1)
 
 -- The variant of each operation of the program for a mask (0 for those the unit does not reach).
-fn :: cpu selection [RFnDef] [String] [String] [String] Int [Int] => [Int]
-      cpu selection _ [] _ _ _ acc =  acc
-      cpu selection fns (n:ns) reach sets mask acc
-        | list contains reach n = cpu selection fns ns reach sets mask (acc :: [cpu choose fns n sets mask 1])
-        | otherwise = cpu selection fns ns reach sets mask (acc :: [0])
+fn :: cpu selection [RFnDef] [String] [String] [String] Int Int [Int] => [Int]
+      cpu selection _ [] _ _ _ _ acc =  acc
+      cpu selection fns (n:ns) reach sets mask w acc
+        | list contains reach n = cpu selection fns ns reach sets mask w (acc :: [cpu choose fns n sets mask w 1])
+        | otherwise = cpu selection fns ns reach sets mask w (acc :: [0])
+
+-- A profile is the choice for one group at a time and, in a wide loop, the choice at its width.
+fn :: cpu profile key [RFnDef] [String] [String] [String] Int Int => String
+      cpu profile key fns ops reach sets mask w =
+        (cpu sel key (cpu selection fns ops reach sets mask 1 []) "") + "|" + (cpu sel key (cpu selection fns ops reach sets mask w []) "")
 
 fn :: cpu sel key [Int] String => String
       cpu sel key [] acc =  acc
@@ -6581,54 +6692,67 @@ fn :: cpu unit ir [RFnDef] [String] Int CpuGen => CpuGen
         | idx < (list len ops) =
           name = list nth or ops idx ""
           reach = cpu reach fns ops [name] []
-          cpu unit sized fns ops idx name reach (cpu feature sets fns reach []) st
+          cpu unit sized fns ops idx name reach (cpu feature sets fns reach 1 []) 1 st
         | otherwise =
           name = list nth or (cpu unit names fns) idx ""
           f = cpu find fn fns name
           reach = cpu reach fns ops (cpu loop calls (cpu loop stmts (cpu loop step f) []) (cpu loop next name (cpu loop step f)) ops) []
-          cpu unit sized fns ops idx name reach (cpu feature sets fns reach []) st
+          cpu unit sized fns ops idx name reach (cpu feature sets fns reach (cpu loop width fns f reach) []) (cpu loop width fns f reach) st
 
-fn :: cpu unit sized [RFnDef] [String] Int String [String] [String] CpuGen => CpuGen
-      cpu unit sized fns ops idx name reach sets st
+fn :: cpu unit sized [RFnDef] [String] Int String [String] [String] Int CpuGen => CpuGen
+      cpu unit sized fns ops idx name reach sets w st
         | (list len sets) > 3 = cg err st ("processor operation '" + name + "': its variants name more than 3 sets of features")
         | otherwise =
-          st1 = cpu unit profiles fns ops idx name reach sets 0 [] st
-          cpu unit choice idx name sets (cpu profile keys fns ops reach sets 0 []) (cpu profile of masks fns ops reach sets 0 [] []) st1
+          st1 = cpu unit profiles fns ops idx name reach sets w 0 [] st
+          cpu unit choice idx name sets (cpu profile keys fns ops reach sets w 0 []) (cpu profile of masks fns ops reach sets w 0 [] []) st1
 
 -- The distinct selections, in the order of the masks that give them.
-fn :: cpu profile keys [RFnDef] [String] [String] [String] Int [String] => [String]
-      cpu profile keys fns ops reach sets mask acc
+fn :: cpu profile keys [RFnDef] [String] [String] [String] Int Int [String] => [String]
+      cpu profile keys fns ops reach sets w mask acc
         | mask >= (1 shl (list len sets)) = acc
-        | otherwise = cpu profile keys fns ops reach sets (mask + 1) (cpu add unique acc (cpu sel key (cpu selection fns ops reach sets mask []) ""))
+        | otherwise = cpu profile keys fns ops reach sets w (mask + 1) (cpu add unique acc (cpu profile key fns ops reach sets mask w))
 
 -- For each mask, the number of its profile.
-fn :: cpu profile of masks [RFnDef] [String] [String] [String] Int [String] [Int] => [Int]
-      cpu profile of masks fns ops reach sets mask keys acc
+fn :: cpu profile of masks [RFnDef] [String] [String] [String] Int Int [String] [Int] => [Int]
+      cpu profile of masks fns ops reach sets w mask keys acc
         | mask >= (1 shl (list len sets)) = acc
         | otherwise =
-          key = cpu sel key (cpu selection fns ops reach sets mask []) ""
+          key = cpu profile key fns ops reach sets mask w
           keys1 = cpu add unique keys key
-          cpu profile of masks fns ops reach sets (mask + 1) keys1 (acc :: [cpu index of keys1 key 0])
+          cpu profile of masks fns ops reach sets w (mask + 1) keys1 (acc :: [cpu index of keys1 key 0])
 
 -- The functions and the wrapper of each profile.
-fn :: cpu unit profiles [RFnDef] [String] Int String [String] [String] Int [String] CpuGen => CpuGen
-      cpu unit profiles fns ops idx name reach sets mask keys st
+fn :: cpu unit profiles [RFnDef] [String] Int String [String] [String] Int Int [String] CpuGen => CpuGen
+      cpu unit profiles fns ops idx name reach sets w mask keys st
         | mask >= (1 shl (list len sets)) = st
-        | list contains keys (cpu sel key (cpu selection fns ops reach sets mask []) "") = cpu unit profiles fns ops idx name reach sets (mask + 1) keys st
+        | list contains keys (cpu profile key fns ops reach sets mask w) = cpu unit profiles fns ops idx name reach sets w (mask + 1) keys st
         | otherwise =
-          sel = cpu selection fns ops reach sets mask []
+          sel = cpu selection fns ops reach sets mask 1 []
+          wsel = cpu selection fns ops reach sets mask w []
           pid = list len keys
           tag = "__rg_cpu_u" + (int to str idx) + "_p" + (int to str pid)
-          ctx = CpuCtx fns ops sel tag
-          feats = str join (cpu sel feats fns ops sel []) ","
-          st1 = cpu operation fns ctx reach feats st
-          st2 = cpu unit wrapper ctx name feats st1
-          cpu unit profiles fns ops idx name reach sets (mask + 1) (keys :: [cpu sel key sel ""]) st2
+          ctx = CpuCtx fns ops sel tag 1 1
+          wctx = CpuCtx fns ops wsel tag (cpu profile width wsel w) 1
+          feats = str join (cpu sel feats fns ops wsel (cpu sel feats fns ops sel [])) ","
+          st1 = cpu wide operation fns wctx reach feats (cpu operation fns ctx reach feats st)
+          st2 = cpu unit wrapper ctx wctx name feats st1
+          cpu unit profiles fns ops idx name reach sets w (mask + 1) (keys :: [cpu profile key fns ops reach sets mask w]) st2
 
-fn :: cpu unit wrapper CpuCtx String String CpuGen => CpuGen
-      cpu unit wrapper ctx name feats st
+-- A profile where every operation runs its portable definition gains nothing from wide turns.
+fn :: cpu profile width [Int] Int => Int
+      cpu profile width [] _ =  1
+      cpu profile width (0:ss) w =  cpu profile width ss w
+      cpu profile width (_:_) w =  w
+
+fn :: cpu wide operation fns CpuCtx [String] String CpuGen => CpuGen
+      cpu wide operation fns wctx reach feats st
+        | (cx_g wctx) > 1 = cpu operation fns wctx reach feats st
+        | otherwise = st
+
+fn :: cpu unit wrapper CpuCtx CpuCtx String String CpuGen => CpuGen
+      cpu unit wrapper ctx wctx name feats st
         | (cpu index of (cx_ops ctx) name 0) >= 0 = cpu wrapper ctx name feats st
-        | otherwise = cpu loop wrapper ctx name feats st
+        | otherwise = cpu loop wrapper ctx wctx name feats st
 
 fn :: cpu operation fns CpuCtx [String] String CpuGen => CpuGen
       cpu operation fns _ [] _ st =  st
@@ -6882,19 +7006,128 @@ fn :: cpu step write CpuCtx [CpuBind] [RStmt] [RExpr] CpuVal ([CpuVal], CpuGen) 
           st1 = cg def st ("mul i64 " + r + ", " + (int to str k))
           st2 = cg def st1 ("getelementptr inbounds i" + (cpu bits lg) + ", ptr " + t + ", i64 " + (cg last st1))
           cpu step stmts ctx env ss next (cg line st2 ("  store " + (cpu vec ty lg n) + " " + g + ", ptr " + (cg last st2) + ", align 1"))
+      cpu step write ctx env ss next (CvTbl lg k t) (((CvStep r):(CvGrp lg2 n g):[]), st0)
+        | lg == lg2 and n == (k * (cx_g ctx)) =
+          st = cpu rows check t r (cx_g ctx) st0
+          st1 = cg def st ("mul i64 " + r + ", " + (int to str k))
+          st2 = cg def st1 ("getelementptr inbounds i" + (cpu bits lg) + ", ptr " + t + ", i64 " + (cg last st1))
+          cpu step stmts ctx env ss next (cg line st2 ("  store " + (cpu vec ty lg n) + " " + g + ", ptr " + (cg last st2) + ", align 1"))
       cpu step write _ _ _ _ _ (_, st) =  cpu bad st "a row write in a loop over rows: a table parameter, a number, and a group of the size of a row"
 
+-- ── Several rows a turn (`by n`, ADR-0017 point 4) ───────────
+-- A loop whose state is only numbers (no group goes round) and whose numbers stay or go up by 1
+-- takes g rows a turn while g or more are left, and then one at a time. Its operations are
+-- written at width g: a `by g` variant runs on the g groups at once; the others run on each.
+
+-- How a parameter moves at each turn: 0 stays, 1 one more, -1 the count, 99 anything else.
+fn :: cpu loop moves [String] [RExpr] Int Int [Int] => [Int]
+      cpu loop moves [] _ _ _ acc =  acc
+      cpu loop moves _ [] _ _ acc =  acc
+      cpu loop moves (p:ps) (e:es) i last acc =  cpu loop moves ps es (i + 1) last (acc :: [cpu loop move p e (i == last)])
+
+fn :: cpu loop move String RExpr Bool => Int
+      cpu loop move p (EVar v) False
+        | v == p = 0
+      cpu loop move p (EBin OpAdd (EVar v) (EInt 1)) False
+        | v == p = 1
+      cpu loop move p (EBin OpSub (EVar v) (EInt 1)) True
+        | v == p = 0 - 1
+      cpu loop move _ _ _ =  99
+
+fn :: cpu no groups [CpuTy] => Bool
+      cpu no groups [] =  True
+      cpu no groups ((CtGrp _ _):_) =  False
+      cpu no groups (_:ts) =  cpu no groups ts
+
+fn :: cpu moves fit [Int] => Bool
+      cpu moves fit [] =  True
+      cpu moves fit (99:_) =  False
+      cpu moves fit (_:ms) =  cpu moves fit ms
+
+fn :: cpu loop can widen RFnDef => Bool
+      cpu loop can widen (FnDef name ps ret cases) =
+        (cpu no groups (cpu types of ps)) and (cpu moves fit (cpu loop moves (cpu loop pats (FnDef name ps ret cases)) (cpu loop next name (cpu loop step (FnDef name ps ret cases))) 0 ((list len ps) - 1) []))
+
+-- The largest `by n` among the x86-64 variants of the operations.
+fn :: cpu largest by [RFnDef] [String] Int => Int
+      cpu largest by _ [] best =  best
+      cpu largest by fns (n:ns) best =  cpu largest by fns ns (cpu largest by of fns n 1 best)
+
+fn :: cpu largest by of [RFnDef] String Int Int => Int
+      cpu largest by of fns name k best
+        | k > (cpu variant total fns name 0) = best
+        | (cpu head proc (cpu variant head (cpu find fn fns (cpu variant name name k)))) == "x86-64" and (cpu variant by fns name k) > best = cpu largest by of fns name (k + 1) (cpu variant by fns name k)
+        | otherwise = cpu largest by of fns name (k + 1) best
+
+-- The rows a loop takes a turn: the largest `by n` of its operations, 4 when none says, 1 when
+-- the loop cannot be widened. 2, 4 and 8 are the widths there are.
+fn :: cpu loop width [RFnDef] RFnDef [String] => Int
+      cpu loop width fns f reach
+        | not (cpu loop can widen f) = 1
+        | (cpu largest by fns reach 1) == 2 or (cpu largest by fns reach 1) == 4 or (cpu largest by fns reach 1) == 8 = cpu largest by fns reach 1
+        | otherwise = 4
+
 -- The wrapper of a loop for one profile.
-fn :: cpu loop wrapper CpuCtx String String CpuGen => CpuGen
-      cpu loop wrapper ctx name feats st =
+fn :: cpu loop wrapper CpuCtx CpuCtx String String CpuGen => CpuGen
+      cpu loop wrapper ctx wctx name feats st =
         f = cpu find fn (cx_fns ctx) name
         ptys = cpu types of (cpu fn params f)
         pats = cpu loop pats f
         st1 = cg line st ("define internal i64 @" + (cx_tag ctx) + "_w(ptr %slots) noinline nounwind" + (cpu attrs feats) + " {{\nentry:\n  %addr = alloca i64, align 8")
-        st2 = cg line (cpu loop args ptys 0 st1) "  br label %head\nhead:"
+        st2 = cpu loop wide part wctx name f ptys pats (cpu loop args ptys 0 st1)
+        st3 = cg line st2 "head:"
         env = cpu loop binds pats ptys 0 []
-        step = cpu step stmts ctx env (cpu loop stmts (cpu loop step f) []) (cpu loop next name (cpu loop step f)) (CpuGen "" (cg_n st2) (cg_errs st2) (cg_decls st2))
-        cpu loop joined ctx name f ptys pats env st2 step
+        step = cpu step stmts ctx env (cpu loop stmts (cpu loop step f) []) (cpu loop next name (cpu loop step f)) (CpuGen "" (cg_n st3) (cg_errs st3) (cg_decls st3))
+        cpu loop joined ctx name f ptys pats env (cx_g wctx) st3 step
+
+-- The wide turns, before the loop of one row at a time: its values start where these end
+-- (`%wph<i>`, from the block `wdone`). Without a wide part they start at the arguments.
+fn :: cpu loop wide part CpuCtx String RFnDef [CpuTy] [String] CpuGen => CpuGen
+      cpu loop wide part wctx name f ptys pats st
+        | (cx_g wctx) <= 1 = cg line st "  br label %head"
+        | otherwise =
+          moves = cpu loop moves pats (cpu loop next name (cpu loop step f)) 0 ((list len ptys) - 1) []
+          body = cpu step stmts wctx (cpu wide binds pats ptys moves 0 []) (cpu loop stmts (cpu loop step f) []) [] (CpuGen "" (cg_n st) [] (cg_decls st))
+          cpu loop wide joined wctx ptys moves st body
+
+fn :: cpu wide binds [String] [CpuTy] [Int] Int [CpuBind] => [CpuBind]
+      cpu wide binds [] _ _ _ acc =  acc
+      cpu wide binds _ [] _ _ acc =  acc
+      cpu wide binds _ _ [] _ acc =  acc
+      cpu wide binds (p:ps) ((CtTbl lg k):ts) (_:ms) i acc =  cpu wide binds ps ts ms (i + 1) (cpu bind acc p (CvTbl lg k ("%tb" + (int to str i))))
+      cpu wide binds (p:ps) (_:ts) (0:ms) i acc =  cpu wide binds ps ts ms (i + 1) (cpu bind acc p (CvInt ("%wph" + (int to str i))))
+      cpu wide binds (p:ps) (_:ts) (1:ms) i acc =  cpu wide binds ps ts ms (i + 1) (cpu bind acc p (CvStep ("%wph" + (int to str i))))
+      cpu wide binds (_:ps) (_:ts) (_:ms) i acc =  cpu wide binds ps ts ms (i + 1) acc
+
+-- A step that group code cannot write wide (its errors are in `body`) leaves the loop narrow: the
+-- wide part is then only the start of the values.
+fn :: cpu loop wide joined CpuCtx [CpuTy] [Int] CpuGen (CpuVal, CpuGen) => CpuGen
+      cpu loop wide joined wctx ptys moves st (_, body)
+        | (list len (cg_errs body)) > 0 =
+          cg line (cpu wide starts ptys 0 (cg line st "  br label %wdone\nwdone:")) "  br label %head"
+        | otherwise =
+          g = cx_g wctx
+          last = (list len ptys) - 1
+          st1 = cpu wide phis ptys 0 (cg line (CpuGen (cg_code st) (cg_n body) (cg_errs st) (cg_decls body)) "  br label %whead\nwhead:")
+          st2 = cg line st1 ("  %wgo = icmp sge i64 %wph" + (int to str last) + ", " + (int to str g) + "\n  br i1 %wgo, label %wbody, label %wdone\nwbody:\n" + (cg_code body))
+          cg line (cpu wide nexts ptys moves g 0 st2) "  br label %whead\nwdone:\n  br label %head"
+
+-- Without wide turns the values of the narrow loop still come from `wdone`: they are the arguments.
+fn :: cpu wide starts [CpuTy] Int CpuGen => CpuGen
+      cpu wide starts [] _ st =  st
+      cpu wide starts (CtInt:ts) i st =  cpu wide starts ts (i + 1) (cg line st ("  %wph" + (int to str i) + " = add i64 %in" + (int to str i) + ", 0"))
+      cpu wide starts (_:ts) i st =  cpu wide starts ts (i + 1) st
+
+fn :: cpu wide phis [CpuTy] Int CpuGen => CpuGen
+      cpu wide phis [] _ st =  st
+      cpu wide phis (CtInt:ts) i st =  cpu wide phis ts (i + 1) (cg line st ("  %wph" + (int to str i) + " = phi i64 [ %in" + (int to str i) + ", %entry ], [ %wn" + (int to str i) + ", %wbody ]"))
+      cpu wide phis (_:ts) i st =  cpu wide phis ts (i + 1) st
+
+fn :: cpu wide nexts [CpuTy] [Int] Int Int CpuGen => CpuGen
+      cpu wide nexts [] _ _ _ st =  st
+      cpu wide nexts _ [] _ _ st =  st
+      cpu wide nexts (CtInt:ts) (m:ms) g i st =  cpu wide nexts ts ms g (i + 1) (cg line st ("  %wn" + (int to str i) + " = add i64 %wph" + (int to str i) + ", " + (int to str (m * g))))
+      cpu wide nexts (_:ts) (_:ms) g i st =  cpu wide nexts ts ms g (i + 1) st
 
 fn :: cpu loop args [CpuTy] Int CpuGen => CpuGen
       cpu loop args [] _ st =  st
@@ -6921,25 +7154,27 @@ fn :: cpu loop binds [String] [CpuTy] Int [CpuBind] => [CpuBind]
       cpu loop binds (p:ps) (_:ts) i acc =  cpu loop binds ps ts (i + 1) (cpu bind acc p (CvInt ("%ph" + (int to str i))))
 
 -- The head (the values that go round), the step, and the end.
-fn :: cpu loop joined CpuCtx String RFnDef [CpuTy] [String] [CpuBind] CpuGen (CpuVal, CpuGen) => CpuGen
-      cpu loop joined ctx name f ptys pats env st ((CvTup nexts), body)
+fn :: cpu loop joined CpuCtx String RFnDef [CpuTy] [String] [CpuBind] Int CpuGen (CpuVal, CpuGen) => CpuGen
+      cpu loop joined ctx name f ptys pats env g st ((CvTup nexts), body)
         | (list len nexts) == (list len ptys) =
-          st1 = cpu loop phis ptys nexts 0 (CpuGen (cg_code st) (cg_n body) (cg_errs body) (cg_decls body))
+          st1 = cpu loop phis ptys nexts (g > 1) 0 (CpuGen (cg_code st) (cg_n body) (cg_errs body) (cg_decls body))
           st2 = cg line st1 ("  %stop = icmp sle i64 %ph" + (int to str ((list len ptys) - 1)) + ", 0\n  br i1 %stop, label %exit, label %body\nbody:\n" + (cg_code body) + "  br label %head\nexit:")
           cpu loop end (cpu loop result types (cpu fn ret f)) (list len ptys) (cpu expr ctx env (cpu loop base f) st2)
-      cpu loop joined _ name _ _ _ _ st (_, body) =
+      cpu loop joined _ name _ _ _ _ _ st (_, body) =
         cg line (cg err (CpuGen (cg_code st) (cg_n body) (cg_errs body) (cg_decls body)) ("loop over rows '" + name + "': the call that repeats gives one value for each parameter")) "  unreachable\n}}\n"
 
-fn :: cpu loop phis [CpuTy] [CpuVal] Int CpuGen => CpuGen
-      cpu loop phis [] _ _ st =  st
-      cpu loop phis _ [] _ st =  st
-      cpu loop phis ((CtGrp lg k):ts) ((CvGrp lg2 k2 v):vs) i st
-        | lg == lg2 and k == k2 = cpu loop phis ts vs (i + 1) (cg line st ("  %ph" + (int to str i) + " = phi " + (cpu vec ty lg k) + " [ %in" + (int to str i) + ", %entry ], [ " + v + ", %body ]"))
-      cpu loop phis ((CtTbl _ _):ts) ((CvTbl _ _ v):vs) i st
-        | v == ("%tb" + (int to str i)) = cpu loop phis ts vs (i + 1) st
-      cpu loop phis (CtInt:ts) ((CvInt v):vs) i st =  cpu loop phis ts vs (i + 1) (cg line st ("  %ph" + (int to str i) + " = phi i64 [ %in" + (int to str i) + ", %entry ], [ " + v + ", %body ]"))
-      cpu loop phis (_:ts) (_:vs) i st =
-        cpu loop phis ts vs (i + 1) (cg err st ("a loop over rows gives each parameter a next value of its own kind: a group of the same size for a group, the same table for a table, a number for a number (parameter " + (int to str (i + 1)) + ")"))
+-- `wide`: the loop has a wide part before, and a number starts at `%wph<i>` from `wdone`.
+fn :: cpu loop phis [CpuTy] [CpuVal] Bool Int CpuGen => CpuGen
+      cpu loop phis [] _ _ _ st =  st
+      cpu loop phis _ [] _ _ st =  st
+      cpu loop phis ((CtGrp lg k):ts) ((CvGrp lg2 k2 v):vs) wide i st
+        | lg == lg2 and k == k2 = cpu loop phis ts vs wide (i + 1) (cg line st ("  %ph" + (int to str i) + " = phi " + (cpu vec ty lg k) + " [ %in" + (int to str i) + ", %entry ], [ " + v + ", %body ]"))
+      cpu loop phis ((CtTbl _ _):ts) ((CvTbl _ _ v):vs) wide i st
+        | v == ("%tb" + (int to str i)) = cpu loop phis ts vs wide (i + 1) st
+      cpu loop phis (CtInt:ts) ((CvInt v):vs) True i st =  cpu loop phis ts vs True (i + 1) (cg line st ("  %ph" + (int to str i) + " = phi i64 [ %wph" + (int to str i) + ", %wdone ], [ " + v + ", %body ]"))
+      cpu loop phis (CtInt:ts) ((CvInt v):vs) False i st =  cpu loop phis ts vs False (i + 1) (cg line st ("  %ph" + (int to str i) + " = phi i64 [ %in" + (int to str i) + ", %entry ], [ " + v + ", %body ]"))
+      cpu loop phis (_:ts) (_:vs) wide i st =
+        cpu loop phis ts vs wide (i + 1) (cg err st ("a loop over rows gives each parameter a next value of its own kind: a group of the same size for a group, the same table for a table, a number for a number (parameter " + (int to str (i + 1)) + ")"))
 
 -- The result: a group is a new tensor; a table is the tensor that came in.
 fn :: cpu loop end [CpuTy] Int (CpuVal, CpuGen) => CpuGen

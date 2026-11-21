@@ -33,6 +33,7 @@ Each step is installed and committed when it works (one patch version each).
 - 2026-11-21: 1.0.48 step 3 (vector functions, wrappers, profiles chosen at start). AES-128 gives the FIPS 197 vector on the instruction, on the portable vector code and on WebAssembly.
 - 2026-11-21: 1.0.49 steps 4 and 5 (a function that repeats over the rows of a table is one loop). SHA-256 gives the FIPS 180-4 digests; 2.09 us for 4032 bytes against 1.84 us of OpenSSL.
 - 2026-11-21: 1.0.50 step 6 (`stable test`: a test for each operation with a variant; every suite again with RIDGUN_CPU=2).
+- 2026-11-21: 1.0.51 `by n` variants: a loop without group state takes n rows a turn. AES-128 of 4096 bytes 0.36 us (512-bit variant), 0.41 us (128-bit), OpenSSL 0.28.
 - 2026-11-21: note for libs written: /tmp/ridgun-compiler/2026-11-21/cpu-op-para-libs.md. Step 7 waits for their SHA-256 and AES.
 ## Files changed (keep current)
 -
@@ -40,7 +41,6 @@ Each step is installed and committed when it works (one patch version each).
 - 2026-11-21: `llc` 19 assembles `sha256rnds2`, `sha256msg1`, `sha256msg2`, `aesenc`, `aesenclast`, 512-bit `aesenc` (x86-64) and `sha256h`, `aese`, `aesmc` (arm64) from vector calls → ok. This processor has `sha_ni`, `aes`, `vaes`, `avx512f`.
 ## Exact next actions
 1. Wait for libs: SHA-256 and AES on `cpu op`. Then take the SHA-256 builtins (20, 21, 36, 89, 117, 118) out of the runtime (AC-5).
-2. `by n` variants, or several rows a turn in a loop without state: AES is at 0.67 us for 4096 bytes and OpenSSL at 0.28 (AC-4).
 3. A check of a literal row against the declared size of a table inside an operation.
 ## Decisions / open questions
 - Step 7 is in the libs repository: this team writes the note with the two operations; libs writes the code.
