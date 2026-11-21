@@ -20,21 +20,28 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 A library writes SHA-256 and AES with `cpu op` (FR-COMP-034, ADR-0017) and they run on the processor's instructions where it has them, with nothing of either algorithm in the compiler.
 ## Plan
 Each step is installed and committed when it works (one patch version each).
-- [ ] 1. Parser and type checker: `cpu op ::`, variants (`on <processor> "<features>"`, `by <n>`), the group code rules, the build errors (AC-8).
-- [ ] 2. Portable lowering on every back end: the body as an ordinary function; `group pick` and `group as` in the runtime. A library can write and test operations (AC-6).
-- [ ] 3. LLVM lowering of bodies to vector functions; wrappers; profiles and the choice at start; the feature list in the PAL (ADR-0017 points 3, 5, 6).
-- [ ] 4. Group loops in fused expressions, and `by n` variants (AC-4).
-- [ ] 5. The repeat over rows with groups as state (a hash over the blocks of a message).
-- [ ] 6. The check of `stable test` for an operation with a variant (AC-7).
+- [x] 1. Parser and type checker: `cpu op ::`, variants (`on <processor> "<features>"`, `by <n>`), the group code rules, the build errors (AC-8).
+- [x] 2. Portable lowering on every back end: the body as an ordinary function; `group pick` and `group as` in the runtime. A library can write and test operations (AC-6).
+- [x] 3. LLVM lowering of bodies to vector functions; wrappers; profiles and the choice at start; the feature list in the PAL (ADR-0017 points 3, 5, 6).
+- [x] 4. Group loops in fused expressions, and `by n` variants (AC-4).
+- [x] 5. The repeat over rows with groups as state (a hash over the blocks of a message).
+- [x] 6. The check of `stable test` for an operation with a variant (AC-7).
 - [ ] 7. With libs: SHA-256 and AES on these operations (AC-1 to AC-4); then the SHA-256 builtins leave the runtime (AC-5).
 ## Progress log (append-only, newest last)
 - 2026-11-21: requirement approved by the owner; ADR-0017 accepted; task created. Nothing built.
+- 2026-11-21: 1.0.47 steps 1 and 2 (declaration, portable definition, `group pick`, `group as`, rows of packed tables).
+- 2026-11-21: 1.0.48 step 3 (vector functions, wrappers, profiles chosen at start). AES-128 gives the FIPS 197 vector on the instruction, on the portable vector code and on WebAssembly.
+- 2026-11-21: 1.0.49 steps 4 and 5 (a function that repeats over the rows of a table is one loop). SHA-256 gives the FIPS 180-4 digests; 2.09 us for 4032 bytes against 1.84 us of OpenSSL.
+- 2026-11-21: 1.0.50 step 6 (`stable test`: a test for each operation with a variant; every suite again with RIDGUN_CPU=2).
+- 2026-11-21: note for libs written: /tmp/ridgun-compiler/2026-11-21/cpu-op-para-libs.md. Step 7 waits for their SHA-256 and AES.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)
 - 2026-11-21: `llc` 19 assembles `sha256rnds2`, `sha256msg1`, `sha256msg2`, `aesenc`, `aesenclast`, 512-bit `aesenc` (x86-64) and `sha256h`, `aese`, `aesmc` (arm64) from vector calls → ok. This processor has `sha_ni`, `aes`, `vaes`, `avx512f`.
 ## Exact next actions
-1. Step 1: read how `op ::` and `hardware ::` are parsed (`scan op header`, `parse chunk hw` in parser.ridgun) and add `cpu op`.
+1. Wait for libs: SHA-256 and AES on `cpu op`. Then take the SHA-256 builtins (20, 21, 36, 89, 117, 118) out of the runtime (AC-5).
+2. `by n` variants, or several rows a turn in a loop without state: AES is at 0.67 us for 4096 bytes and OpenSSL at 0.28 (AC-4).
+3. A check of a literal row against the declared size of a table inside an operation.
 ## Decisions / open questions
 - Step 7 is in the libs repository: this team writes the note with the two operations; libs writes the code.
 - arm64 variants cannot be run here.

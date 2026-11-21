@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/stable/main.ridgun
--- `stable` v1.0.49 — The Interactive Build Tool for Ridgun (100% Ridgun)
+-- `stable` v1.0.50 — The Interactive Build Tool for Ridgun (100% Ridgun)
 -- Written in Ridgun's natural-language mixfix operator style (`op :: ...`).
 -- Decoupled from `ridgunc` internals per ADR-0001: delegates `check`,
 -- `build`, `build lib`, and test/plugin compilation to the
@@ -779,22 +779,91 @@ op :: exec binary if built Int  path String  args [String]   => Int
 
 -- ── Task 5: `test` (Discover, Check, Build & Run Tests) ─────
 
-fn :: run single test suite String => Int Int
-      run single test suite tpath  =
+-- ── Processor operations in the tests (FR-COMP-034 point 7, ADR-0017 point 7) ──
+-- A `cpu op` with a variant runs other code on a processor that has the instruction. So the suite
+-- of a project that has one is run twice: as it is, and with RIDGUN_CPU=2, which takes the portable
+-- definitions. And an operation with a variant that no test names stops `stable test`.
+
+-- The names of the `cpu op`s of the source files that have a variant (`name args on ... "..." =`).
+fn :: cpu ops of files [String] [String] => [String]
+      cpu ops of files [] acc =  acc
+      cpu ops of files (f:fs) acc
+        | is source file f = cpu ops of files fs (cpu ops of lines (str split (read file f) "\n") "" acc)
+        | otherwise = cpu ops of files fs acc
+
+-- cur: the operation whose clauses are being read ("" outside one).
+fn :: cpu ops of lines [String] String [String] => [String]
+      cpu ops of lines [] _ acc =  acc
+      cpu ops of lines (l:ls) cur acc
+        | str starts with l "cpu op ::" = cpu ops of lines ls (cpu op decl name (str split (str trim (str slice l 9 (str len l))) " ") "") acc
+        | cur != "" and (str starts with (str trim l) (cur + " ")) and (str contains l " on ") and (str contains l "\"") = cpu ops of lines ls cur (cpu op add acc cur)
+        | (str len l) > 0 and (str char at l 0) != 32 and not (str starts with l "--") = cpu ops of lines ls "" acc
+        | otherwise = cpu ops of lines ls cur acc
+
+fn :: cpu op add [String] String => [String]
+      cpu op add acc name
+        | cpu op listed acc name = acc
+        | otherwise = acc :: [name]
+
+fn :: cpu op listed [String] String => Bool
+      cpu op listed [] _ =  False
+      cpu op listed (n:ns) name
+        | n == name = True
+        | otherwise = cpu op listed ns name
+
+-- The words of the name: up to the first type.
+fn :: cpu op decl name [String] String => String
+      cpu op decl name [] acc =  acc
+      cpu op decl name (w:ws) acc
+        | (str len w) == 0 = cpu op decl name ws acc
+        | (str char at w 0) < 97 or (str char at w 0) > 122 = acc
+        | acc == "" = cpu op decl name ws w
+        | otherwise = cpu op decl name ws (acc + " " + w)
+
+fn :: read all files [String] String => String
+      read all files [] acc =  acc
+      read all files (f:fs) acc =  read all files fs (acc + (read file f) + "\n")
+
+fn :: cpu ops without a test [String] String [String] => [String]
+      cpu ops without a test [] _ acc =  acc
+      cpu ops without a test (n:ns) tests acc
+        | str contains tests n = cpu ops without a test ns tests acc
+        | otherwise = cpu ops without a test ns tests (acc :: [n])
+
+fn :: report untested cpu ops [String] => Int
+      report untested cpu ops [] =  1
+      report untested cpu ops (n:ns) =
+        log error "processor operation '{n}' has a variant and no test names it: a test must call it, so that the variant and the portable definition are compared"
+        report untested cpu ops ns
+
+fn :: run single test suite String Bool => Int Int
+      run single test suite tpath twice =
         log info "Compiling & running test suite: {tpath}"
         bname = base filename of tpath at 0 len (str len tpath) slash (0 - 1)
         bin_path = "target/.stable_test_" + bname + "_bin" + host exe ext
         st_code = invoke ridgunc build tpath into bin_path
-        run built test binary st_code suite tpath binary bin_path
+        run built test binary st_code suite tpath binary bin_path twice
 
-op :: run built test binary Int suite String binary String   => Int Int
-      run built test binary 0   suite tpath  binary bin_path =
+op :: run built test binary Int suite String binary String Bool => Int Int
+      run built test binary 0   suite tpath  binary bin_path twice =
         run_st = sys exec bin_path [] []
+        portable_st = run portable again run_st bin_path twice
         discard file bin_path
-        record single test outcome run_st suite tpath
-      run built test binary _   suite tpath  binary _        =
+        record single test outcome (run_st + portable_st) suite tpath
+      run built test binary _   suite tpath  binary _ _      =
         log fail "{tpath} (compilation/typecheck failed)"
         (0, 1)
+
+-- The second run, with the portable definitions of the processor operations.
+fn :: run portable again Int String Bool => Int
+      run portable again 0 bin_path True =  portable run status (shell exec ("RIDGUN_CPU=2 \"./" + bin_path + "\""))
+      run portable again _ _ _ =  0
+
+fn :: portable run status Int => Int
+      portable run status 0 =  0
+      portable run status _ =
+        log error "the suite fails with RIDGUN_CPU=2: a processor operation and its portable definition do not agree"
+        1
 
 op :: record single test outcome Int suite String => Int Int
       record single test outcome 0   suite tpath  =
@@ -804,18 +873,33 @@ op :: record single test outcome Int suite String => Int Int
         log fail "{tpath} (non-zero exit status)"
         (0, 1)
 
-op :: execute test suites [String] passed Int    failed Int    => Int Int
-      execute test suites suites   passed pass_c failed fail_c =
+op :: execute test suites [String] twice Bool passed Int    failed Int    => Int Int
+      execute test suites suites   twice both passed pass_c failed fail_c =
         ensure folder "target"
-        suites map (run single test suite) -> sum check results ok pass_c err fail_c
+        suites map (t => run single test suite t both) -> sum check results ok pass_c err fail_c
 
 op :: run task test on StableConfig => Int
       run task test on (ProjectConfig "" _ _ _ _ _) =
         no project loaded error
-      run task test on (ProjectConfig name_str _ _ _ tdir _) =
+      run task test on (ProjectConfig name_str _ _ sdir tdir _) =
         suites = list test files in tdir
+        cpu_ops = cpu ops of files (stamp files in sdir top False) []
+        run checked tests name_str tdir suites cpu_ops (cpu ops without a test cpu_ops (read all files suites "") [])
+
+fn :: run checked tests String String [String] [String] [String] => Int
+      run checked tests name_str tdir suites cpu_ops [] =
         log info "Running test suites for '{name_str}' in {tdir}/ ..."
-        finish task test with (execute test suites suites passed 0 failed 0)
+        announce portable run cpu_ops
+        finish task test with (execute test suites suites twice (has cpu ops cpu_ops) passed 0 failed 0)
+      run checked tests _ _ _ _ untested =  report untested cpu ops untested
+
+fn :: has cpu ops [String] => Bool
+      has cpu ops [] =  False
+      has cpu ops _ =  True
+
+fn :: announce portable run [String] => ()
+      announce portable run [] =  ()
+      announce portable run _ =  log info "The project has processor operations with variants: each suite runs twice, the second time with RIDGUN_CPU=2"
 
 op :: finish task test with (Int, Int)       => Int
       finish task test with (pass_c, 0)      =
@@ -1657,7 +1741,7 @@ op :: dispatch command StableCommand on StableConfig => Bool StableConfig Int
       dispatch command CmdExit on cfg = (False, cfg, 0)
       dispatch command CmdHelp on cfg = (True, cfg, run task help)
       dispatch command CmdVersion on cfg =
-        echo "stable 1.0.49 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
+        echo "stable 1.0.50 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
         (True, cfg, 0)
       dispatch command CmdInfo on cfg = (True, cfg, run task info on cfg)
       dispatch command CmdReload on _ =
@@ -1739,12 +1823,12 @@ op :: report reload config StableConfig name String => Bool StableConfig Int
 
 op :: start interactive shell for StableConfig => ()
       start interactive shell for (ProjectConfig "" ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.49 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.50 (Ridgun Build Tool — 100% Ridgun)"
         log info "No build.ridgun found in current directory. Run 'init' or 'new <name>' to create a project."
         log info "Commands: 'new', 'init', 'help', 'exit'"
         repl loop for (ProjectConfig "" ver main_ep sdir tdir out_dir)
       start interactive shell for (ProjectConfig name_str ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.49 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.50 (Ridgun Build Tool — 100% Ridgun)"
         log info "Loading project definition from build.ridgun ..."
         log info "Set current project to '{name_str}' v{ver} (main: {main_ep})"
         log info "Commands: 'built' (or 'build'), 'run', 'test', 'check', 'clean', 'info', 'exit'"
