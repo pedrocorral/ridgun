@@ -1,7 +1,7 @@
 ---
 id: FR-COMP-034
 title: A library names a processor instruction for an operation on tensors
-status: draft
+status: approved
 priority: should
 created: 2026-11-21
 updated: 2026-11-21
@@ -9,6 +9,7 @@ depends_on:
   - FR-COMP-031
 related:
   - FR-COMP-033
+  - ADR-0017
 verified_by: []
 ---
 # FR-COMP-034 — A library names a processor instruction for an operation on tensors
@@ -26,12 +27,12 @@ verified_by: []
 8. **Other targets.** WebAssembly, and any processor with no variant, run the portable definition. A program builds for every target.
 9. **Errors at build time.** An instruction the code generator does not have, operands of another shape, or a variant without a portable definition, do not build, and the message names the operation and the variant.
 
-### The form in a library (the words are fixed by the ADR of this requirement)
+### The form in a library (ADR-0017)
 ```ridgun
 cpu op :: aes round Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
           aes round state key =  (mix columns (shift rows (sub bytes state)))_i xor key_i
-          on x86-64 "aes"     =  cpu "aesni.aesenc" state key
-          on arm64 "aes"      =  (cpu "crypto.aesmc" (cpu "crypto.aese" state zero block))_i xor key_i
+          aes round state key on x86-64 "aes" =  cpu "aesni.aesenc" state key
+          aes round state key on arm64 "aes"  =  (cpu "crypto.aesmc" (cpu "crypto.aese" state (state_i xor state_i)))_i xor key_i
 ```
 
 ## The two cases this is designed against
@@ -74,7 +75,5 @@ cpu op :: aes round Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
 - Constant-time behaviour of the portable definition: it is the library's duty (an AES S-box read from a table is not constant-time).
 - arm64 variants are written and built, and run only when a machine is there to test them.
 
-## Open points for the ADR
-- The words of the declaration (`cpu op`, `on`, `cpu "..."`).
-- How a variant reorders the elements of a group (a fixed permutation, as `t_(p_i)` with a constant `p`).
-- How the features of a processor are read on each system (today the runtime reads three levels from `/proc/cpuinfo`).
+## Design
+ADR-0017: the words of the declaration, group code, the two lowerings, profiles chosen at start, and the order in which it is built.

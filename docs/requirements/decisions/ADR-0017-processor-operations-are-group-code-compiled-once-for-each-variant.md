@@ -1,0 +1,67 @@
+---
+id: ADR-0017
+title: Processor operations are group code, compiled once for each variant and chosen at start
+status: accepted
+date: 2026-11-21
+supersedes: []
+affects:
+  - FR-COMP-034
+  - FR-COMP-031
+  - src/main/ridgun/lib/parser.ridgun
+  - src/main/ridgun/lib/typecheck.ridgun
+  - src/main/ridgun/lib/compiler.ridgun
+  - src/main/ridgun/lib/llvm.ridgun
+  - src/main/runtime/core/fuse.ll
+  - src/main/runtime/core/bytes.ll
+---
+# ADR-0017 — Processor operations are group code, compiled once for each variant and chosen at start
+
+## Context
+FR-COMP-034 lets a library give an operation on small tensors a portable definition and variants on processor instructions. Three points were open: the words of the declaration, how a variant reorders the elements of a group, and how the program knows what the processor has. Writing the two cases brought a fourth: a hash of one message calls the operation thousands of times in a chain, and a call that goes through heap tensors each time would cost more than the instruction saves.
+
+## Options considered
+1. **The body of an operation is ordinary Ridgun; only the leaf is an instruction.** Simple to add. Each call builds tensors on the heap: about 2500 calls for a 4000-byte hash, slower than today.
+2. **The body is group code: values are groups that live in vector registers.** An operation may call other operations, all are put in line, and a chain over the blocks of a message is one loop. More to build in the code generator.
+3. **The library writes LLVM IR.** No new language. The library is then not Ridgun and not portable.
+
+## Decision
+Option 2.
+
+1. **Declaration.** `cpu op ::` with the types of an `op`. The first clauses are the portable definition. A variant is a clause with `on <processor> "<features>"` before `=`, and `by <n>` when it takes `n` groups at once.
+   ```ridgun
+   cpu op :: aes round Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+             aes round s k                             =  (mix columns (shift rows (sub bytes s)))_i xor k_i
+             aes round s k on x86-64 "aes"             =  cpu "aesni.aesenc" s k
+             aes round s k on x86-64 "vaes,avx512f" by 4 =  cpu "aesni.aesenc.512" s k
+   ```
+2. **Group code.** In the body of a `cpu op` every value is a group. The body may use:
+   - the element-wise operators of FR-COMP-031 with subscripts (`a_i xor b_i`), numbers, and a table read `t_(g_i)`;
+   - `group pick g [3, 0, 1, 2]` and `group pick a b [...]`: a fixed reordering of the elements of one group or of two (the list is written in the source; an index out of range does not build);
+   - `group as U8 g`, `group as U32 g`, `group as U64 g`: the same bits read with another width, little-endian;
+   - a row of a table parameter as a group (`k_(r,)`);
+   - statements that name a value, several results, and calls to other `cpu op`s;
+   - `cpu "<instruction>" args` in a variant only.
+   Nothing else: no lists, no text, no call to an ordinary function. This is what lets a body be one piece of register code.
+3. **Two lowerings of the same body.**
+   - LLVM back end: a function on vector values (`<4 x i32>`, `<16 x i8>`), put in line in its callers. `group pick` is a shuffle, `group as` a bit cast, a table read a gather, `cpu "x"` a call to the code generator's instruction.
+   - The pure encoder and WebAssembly: the portable definition as an ordinary function on tensors, with `group pick` and `group as` as runtime builtins. Correct, not fast.
+4. **Three places an operation is used.**
+   - In an element-wise expression over a tensor whose last dimension is the group: one fused loop over the groups; with a `by n` variant the loop takes `n` groups a turn and the narrower code does the rest.
+   - In a function that repeats itself over the rows of a tensor carrying groups as its state (a hash over the blocks of a message): the repeat form of FR-COMP-031, one loop, the state in registers.
+   - On tensor values anywhere else: a wrapper loads the groups, calls, and stores the results.
+5. **Profiles, chosen at start.** A profile is one variant for each operation a loop or wrapper uses. The compiler builds the loop for each profile, with the features of its variants, and for the portable definitions. At start the program takes the first profile, in the order the library wrote the variants, whose features the processor has. More than 8 profiles for one loop does not build. `RIDGUN_CPU=2` takes the portable one.
+6. **Features of the processor.** The PAL gives the list of feature words of the processor. Linux reads them from `/proc/cpuinfo` (`flags` on x86-64, `Features` on arm64); a table in the PAL maps the code generator's names to those words (`sha` to `sha_ni`, `sha2` to `sha2`). A system whose PAL has no list runs the portable definitions. The three levels of FR-COMP-031 are read from the same list.
+7. **The test of FR-COMP-034 point 7** is a check of `stable test`: for each `cpu op` with a variant in the project it looks for a test function that names the operation, and the suite is run a second time with `RIDGUN_CPU=2`.
+
+## Consequences
+- **Requirements to update:** FR-COMP-034 becomes `approved`; its "Open points" section is replaced by a reference to this ADR. FR-COMP-031 gains the group loop and the repeat over rows when they are built.
+- **Tests to add:** cases for the declaration and its build errors; for `group pick` and `group as` on both lowerings; the vectors of FIPS 180-4 and FIPS 197 with and without `RIDGUN_CPU=2`; a run on WebAssembly.
+- **Code to update, in the order it is built:**
+  1. Parser and type checker: `cpu op`, variants, the group code rules, the errors.
+  2. Portable lowering on every back end: the body as an ordinary function, `group pick` and `group as` in the runtime. From here a library can write and test operations, slowly.
+  3. LLVM lowering of bodies to vector functions, the wrappers, the profiles and the choice at start; the feature list in the PAL.
+  4. Group loops in fused expressions, and `by n` variants.
+  5. The repeat over rows with groups as state.
+  6. In the libraries: SHA-256 and AES on these operations; then the SHA-256 builtins leave the runtime (AC-5).
+- **Cost accepted:** two lowerings of group code to keep equal; a loop is compiled once for each profile, which adds build time for the programs that use these operations.
+- **Not decided here:** arm64 variants are written by the libraries and run only when a machine is there to test them; Windows has no feature list until its PAL gives one.
