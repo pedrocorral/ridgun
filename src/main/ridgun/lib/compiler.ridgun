@@ -1966,8 +1966,6 @@ fn :: lower bitwise hadamard RNativeEnv RBinOp RExpr RExpr [String] Int RNativeC
 fn :: is agent call name String             => Bool
       is agent call name "agent"            =  True
       is agent call name "agent_sink"       =  True
-      is agent call name "__gagent_get__"   =  True
-      is agent call name "__with_agent__"   =  True
       is agent call name "send_to"          =  True
       is agent call name "ask_to"           =  True
       is agent call name "receive_from"     =  True
@@ -2106,11 +2104,6 @@ fn :: emit sink flush or state Bool Int Int => [RNativeInstr]
         ins_save = [NLabel save_lbl] :: (emit sink state copy want_state sp) :: [NMakeTuple (sp + 6) 4, NStoreSlot (sp + 5), NMakeTuple (sp + 4) 2, NStoreSlot (sp + 3), NJump restore_lbl, NLabel st2_lbl] :: (stateful mode check (sp + 4) restore_lbl (base_lbl + 10)) :: [NTupleGet (sp + 5) 0, NStoreSlot (sp + 6)] :: (emit sink state copy want_state sp) :: [NLabel restore_lbl, NMoveSlot (sp + 3), NStoreSlot (sp + 4), NCloneSlot (sp + 2), NStoreSlot (sp + 5), NCallBuiltin 50 (sp + 4) 2, NDropVal, NClearLocals sp (sp + 10), NClearLocals (sp + 11) (sp + 18), NMoveSlot (sp + 10)]
         ins_open :: ins_unpack :: ins_loop :: ins_save
 
-fn :: extract gagent name RExpr => String
-      extract gagent name (EVar name) = name
-      extract gagent name (ECall name _) = name
-      extract gagent name _ = ""
-
 fn :: lower agent call RNativeEnv String [RExpr] [String] Int RNativeCode => RNativeCode
       lower agent call env "agent" (fn_e:[]) bound_locals sp st =
         ag_mode = agent fn mode env fn_e bound_locals
@@ -2133,27 +2126,6 @@ fn :: lower agent call RNativeEnv String [RExpr] [String] Int RNativeCode => RNa
         st1 = lower expr list to slots env [fn_e, msg copy expr env init_e, cap_e, drain_e] bound_locals sp 0 st
         ins = [NMoveSlot (sp + 1), NStoreSlot (sp + 5), NMakeList (sp + 6) 0, NStoreSlot (sp + 6), NMoveSlot (sp + 2), NStoreSlot (sp + 7), NLoadImmInt 0, NStoreSlot (sp + 8), NMakeTuple (sp + 5) 4, NStoreSlot (sp + 4), NMoveSlot (sp + 3), NStoreSlot (sp + 2), NLoadImmInt 6, NStoreSlot (sp + 3), NMakeTuple (sp + 3) 2, NStoreSlot (sp + 3), NCallBuiltin 1 (sp + 1) 0, NStoreSlot (sp + 1), NCloneSlot (sp + 1), NStoreSlot (sp + 4), NCallBuiltin 50 (sp + 3) 2, NDropVal, NClearLocals (sp + 3) (sp + 9), NMakeTuple sp 3]
         nc emit list st1 ins (sp + 9)
-      lower agent call env "__gagent_get__" (_:sink_e:[]) bound_locals sp st =
-        ag_name = env fn name env
-        k = env field idx env (":gagent:" + ag_name)
-        have_lbl = nc lbl st
-        st1 = nc set lbl st (have_lbl + 1)
-        st2 = nc emit list st1 [NLoadImmInt k, NStoreSlot sp, NCallBuiltin 32 sp 0, NStoreSlot sp, NMatchInt sp 0, NJumpIfZero have_lbl] (sp + 1)
-        st3 = lower expr env sink_e bound_locals sp st2
-        ins_post = [NStoreSlot sp, NLabel have_lbl, NCloneSlot sp, NStoreSlot (sp + 1), NLoadImmInt k, NStoreSlot (sp + 2), NCallBuiltin 50 (sp + 1) 2, NDropVal, NClearLocals (sp + 1) (sp + 3), NMoveSlot sp]
-        nc emit list st3 ins_post (sp + 3)
-      lower agent call env "__with_agent__" (ag_e:rep_e:body_e:[]) bound_locals sp st =
-        ag_name = extract gagent name ag_e
-        k = env field idx env (":gagent:" + ag_name)
-        fid = env fn id env ag_name
-        st1 = nc emit list st [NCallFn fid sp 0, NDropVal, NLoadImmInt k, NStoreSlot sp, NCallBuiltin 32 sp 1, NStoreSlot sp] (sp + 1)
-        st2 = lower expr env rep_e bound_locals (sp + 1) st1
-        st3 = nc emit list st2 [NStoreSlot (sp + 1), NCloneSlot (sp + 1), NStoreSlot (sp + 2), NLoadImmInt k, NStoreSlot (sp + 3), NCallBuiltin 50 (sp + 2) 2, NDropVal] (sp + 4)
-        st4 = lower expr env body_e bound_locals (sp + 2) st3
-        flush_lbl = nc lbl st4
-        st5 = nc set lbl st4 (flush_lbl + 11)
-        ins_exit = [NStoreSlot (sp + 2), NLoadImmInt k, NStoreSlot (sp + 3), NCallBuiltin 32 (sp + 3) 1, NStoreSlot (sp + 3)] :: (emit sink flush or state False (sp + 3) flush_lbl) :: [NDropVal, NMoveSlot sp, NStoreSlot (sp + 3), NLoadImmInt k, NStoreSlot (sp + 4), NCallBuiltin 50 (sp + 3) 2, NDropVal, NClearLocals sp (sp + 2), NClearLocals (sp + 3) (sp + 21), NMoveSlot (sp + 2)]
-        nc emit list st5 ins_exit (sp + 21)
       lower agent call env "send_to" (msg_e:ag_e:[]) bound_locals sp st =
         st1 = lower expr env (msg copy expr env msg_e) bound_locals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
@@ -4630,45 +4602,11 @@ fn :: build builtin wrapper fndefs [String] RStrSet => [RFnDef]
         | str set has existing_set b = build builtin wrapper fndefs bs existing_set
         | otherwise = [make builtin wrapper fndef b (std builtin arity b)] :: (build builtin wrapper fndefs bs existing_set)
 
-fn :: collect gagent names [RFnDef] => [String]
-      collect gagent names [] = []
-      collect gagent names ((FnDef name _ "__sink_agent__" _):fs) =
-        [name] :: (collect gagent names fs)
-      collect gagent names (_:fs) = collect gagent names fs
-
-fn :: insert gagent ids [String] Int RStrIntMap => RStrIntMap
-      insert gagent ids [] _ mp = mp
-      insert gagent ids (name:rest) idx mp =
-        mp1 = str int map insert mp (":gagent:" + name) idx
-        mp2 = str int map insert mp1 (":gagent:" + (ident base name name)) idx
-        insert gagent ids rest (idx + 1) mp2
-
-fn :: build gagent chan instrs [String] => [RNativeInstr]
-      build gagent chan instrs [] = []
-      build gagent chan instrs (_:rest) =
-        [NCallBuiltin 1 1 0, NStoreSlot 1, NLoadImmInt 0, NStoreSlot 0, NCallBuiltin 50 0 2, NDropVal] :: (build gagent chan instrs rest)
-
-fn :: build gagent call instrs [String] RStrIntMap => [RNativeInstr]
-      build gagent call instrs [] _ = []
-      build gagent call instrs (name:rest) fn_id_map =
+fn :: build sink drain instrs [String] RStrIntMap Int => [RNativeInstr]
+      build sink drain instrs [] _ _ = []
+      build sink drain instrs (name:rest) fn_id_map lbl_base =
         fid = lookup fn id map fn_id_map name
-        [NCallFn fid 0 0, NDropVal] :: (build gagent call instrs rest fn_id_map)
-
-fn :: build gagent drain instrs [String] RStrIntMap Int => [RNativeInstr]
-      build gagent drain instrs [] _ _ = []
-      build gagent drain instrs (name:rest) fn_id_map lbl_base =
-        fid = lookup fn id map fn_id_map name
-        [NCallFn fid 1 0, NStoreSlot 1] :: (emit sink flush or state False 1 lbl_base) :: [NDropVal] :: (build gagent drain instrs rest fn_id_map (lbl_base + 10))
-
-fn :: build main wrapper fndef Int [String] RStrIntMap => RNativeFn
-      build main wrapper fndef entry_fid [] _ =
-        NativeFn 1 "__rg_entry_main" 0 2 [NCallFn entry_fid 0 (0 - 1), NReturn]
-      build main wrapper fndef entry_fid gagent_names fn_id_map =
-        chan_ins = build gagent chan instrs gagent_names
-        call_ins = build gagent call instrs gagent_names fn_id_map
-        drain_ins = build gagent drain instrs (rev str list gagent_names []) fn_id_map 1
-        main_ins = chan_ins :: call_ins :: [NCallFn entry_fid 0 (0 - 1), NStoreSlot 0] :: drain_ins :: [NMoveSlot 0, NReturn]
-        NativeFn 1 "__rg_entry_main" 0 20 main_ins
+        [NCallFn fid 1 0, NStoreSlot 1] :: (emit sink flush or state False 1 lbl_base) :: [NDropVal] :: (build sink drain instrs rest fn_id_map (lbl_base + 10))
 
 -- An `idem ::` function without arguments that gives a sink agent is the agent of the whole
 -- program (FR-COMP-035 point 2): when `main` ends, its messages are handled before the program
@@ -4683,7 +4621,7 @@ fn :: build main wrapper with drains Int [String] RStrIntMap => RNativeFn
       build main wrapper with drains entry_fid [] _ =
         NativeFn 1 "__rg_entry_main" 0 2 [NCallFn entry_fid 0 (0 - 1), NReturn]
       build main wrapper with drains entry_fid names fn_id_map =
-        NativeFn 1 "__rg_entry_main" 0 20 ([NCallFn entry_fid 0 (0 - 1), NStoreSlot 0] :: (build gagent drain instrs names fn_id_map 1) :: [NMoveSlot 0, NReturn])
+        NativeFn 1 "__rg_entry_main" 0 20 ([NCallFn entry_fid 0 (0 - 1), NStoreSlot 0] :: (build sink drain instrs names fn_id_map 1) :: [NMoveSlot 0, NReturn])
 
 -- ── 64-bit `str_to_int` (RG-113) ────────────────────────────
 -- The runtime builtin (id 13) parses correctly but tags its result without
@@ -4925,10 +4863,9 @@ fn :: lower plain program to native RProgram [String] => RNativeProg
         user_fns = shadow builtins user_fns0
         raw_fns = with gt helpers (with s2i helper user_fns)
         entry_name = find entry fn name raw_fns "main"
-        gagent_roots = collect gagent names raw_fns
         refs_map0 = add gt refs (add s2i ref (build fn refs map raw_fns FnRefsEmpty))
         show_roots = tensor show roots infos
-        reach_set0 = expand reachable worklist ([entry_name] :: gagent_roots :: show_roots) refs_map0 StrSetEmpty
+        reach_set0 = expand reachable worklist ([entry_name] :: show_roots) refs_map0 StrSetEmpty
         reach_raw = filter reachable fndefs raw_fns reach_set0 []
         field_tbl = collect typedef fields tys []
         raw_fn_names = collect fn names reach_raw
@@ -4938,9 +4875,8 @@ fn :: lower plain program to native RProgram [String] => RNativeProg
         sigs = (build cg sigs reach_raw) :: (build field cg sigs field_tbl raw_fn_set)
         all_fns = (opt fndef list (prep fndef list reach_raw sigs)) :: b_wrappers
         refs_map = add gt refs (add s2i ref (build fn refs map all_fns FnRefsEmpty))
-        reachable_set = expand reachable worklist ([entry_name] :: gagent_roots :: show_roots) refs_map StrSetEmpty
+        reachable_set = expand reachable worklist ([entry_name] :: show_roots) refs_map StrSetEmpty
         fns = filter reachable fndefs all_fns reachable_set []
-        gagent_names = collect gagent names fns
         fn_names = collect fn names fns
         fn_name_set = str list to set fn_names StrSetEmpty
         field_names = collect field names field_tbl
@@ -4953,10 +4889,10 @@ fn :: lower plain program to native RProgram [String] => RNativeProg
         fn_id_map = build fn id map fn_tbl StrIntEmpty
         fn_arity_map = build fn arity map fn_tbl StrIntEmpty
         heavy_set = compute heavy fn set fns
-        field_map = add big field marks tys (add field alts field_alts str_map (insert gagent ids gagent_names 0 (build field idx map field_tbl StrIntEmpty)))
+        field_map = add big field marks tys (add field alts field_alts str_map (build field idx map field_tbl StrIntEmpty))
         disp_set0 = str list to set field_names (str list to set b_val_names StrSetEmpty)
         disp_set = collect disp fndefs fns fn_arity_map disp_set0
-        borrow_excl = str list to set ([entry_name] :: gagent_names :: show_roots :: (borrow tail fns fns [])) disp_set
+        borrow_excl = str list to set ([entry_name] :: show_roots :: (borrow tail fns fns [])) disp_set
         fn_arity_map_b = add step form marks fns (add unit marks fns (add getter marks field_tbl fn_name_set (borrow masks fns borrow_excl fn_arity_map fn_arity_map)))
         entry_fid = lookup fn id map fn_id_map entry_name
         main_wrapper = build main wrapper with drains entry_fid (idem sink names fns fns []) fn_id_map
@@ -5008,7 +4944,6 @@ fn :: lower library to native RProgram [String] => RNativeProg
         b_wrappers = build builtin wrapper fndefs b_val_names raw_fn_set
         sigs = (build cg sigs raw_fns) :: (build field cg sigs field_tbl raw_fn_set)
         fns = (opt fndef list (prep fndef list raw_fns sigs)) :: b_wrappers
-        gagent_names = collect gagent names fns
         fn_names = collect fn names fns
         fn_name_set = str list to set fn_names StrSetEmpty
         field_names = collect field names field_tbl
@@ -5021,7 +4956,7 @@ fn :: lower library to native RProgram [String] => RNativeProg
         fn_id_map = build fn id map fn_tbl StrIntEmpty
         fn_arity_map = build fn arity map fn_tbl StrIntEmpty
         heavy_set = compute heavy fn set fns
-        field_map = add big field marks tys (add field alts field_alts str_map (insert gagent ids gagent_names 0 (build field idx map field_tbl StrIntEmpty)))
+        field_map = add big field marks tys (add field alts field_alts str_map (build field idx map field_tbl StrIntEmpty))
         disp_set = str list to set field_names fn_name_set
         entry_fid = lookup fn id map fn_id_map "main"
         main_wrapper = build lib entry wrapper entry_fid

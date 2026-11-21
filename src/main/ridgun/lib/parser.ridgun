@@ -813,21 +813,6 @@ fn :: parse with timeout after (RExpr, [RToken]) => RExpr [RToken]
       parse with timeout after d_res             =
         parse with ctx body "__rg_timeout_ms__" d_res
 
-fn :: parse with agent body String (RExpr, [RToken]) => RExpr [RToken]
-      parse with agent body ag_name (val_e, rest) =
-        clean = skip opt dtok (skip newlines rest)
-        b_res = parse case body clean
-        wrap with agent ag_name val_e b_res
-
-fn :: wrap with agent String RExpr (RExpr, [RToken]) => RExpr [RToken]
-      wrap with agent ag_name val_e (body, rest) =
-        dot_res = strip optional pipe dot rest
-        finish with agent ag_name val_e body dot_res
-
-fn :: finish with agent String RExpr RExpr (Bool, [RToken]) => RExpr [RToken]
-      finish with agent ag_name val_e body (_, after_dot) =
-        (ECall "__with_agent__" [EVar ag_name, val_e, body], after_dot)
-
 fn :: parse with expr [RToken] => RExpr [RToken]
       parse with expr (TokWith:(TokIdent r_kw):(TokIdent l_kw):(TokInt quota):rest)
         | r_kw == "region" and l_kw == "limit" = parse with region after quota rest
@@ -3472,8 +3457,6 @@ fn :: is std builtin String             => Bool
       is std builtin "agent_dropped"    =  True
       is std builtin "agent_flush"      =  True
       is std builtin "agent_state"      =  True
-      is std builtin "__gagent_get__"   =  True
-      is std builtin "__with_agent__"   =  True
       is std builtin "__record_update__" = True
       is std builtin ":tensor-zeros:"   =  True
       is std builtin ":typed-tensor:"   =  True
@@ -3999,8 +3982,6 @@ fn :: norm call String  [RExpr] [RArityEntry] => RExpr
       norm call fn_name args    arities
         | fn_name == "__lambda__" = ECall "__lambda__" args
         | fn_name == "__pipe__" = norm pipe args args arities
-        | fn_name == "__gagent_get__" = ECall "__gagent_get__" (norm expr list args arities)
-        | fn_name == "__with_agent__" = ECall "__with_agent__" (norm expr list args arities)
         | fn_name == "agent" and (is sink arg start args) = norm agent sink (collapse fn ref args (drop first expr args) arities) arities
         | fn_name == "agent" and (not (has longer arity prefix arities "agent" args)) = ECall "agent" (norm expr list (collapse fn ref args args arities) arities)
         | fn_name == "send" = finish send to norm fn_name args arities (split send to args args [])
@@ -7310,18 +7291,6 @@ fn :: collect scoped type field names [RScopedType] RStrSet => RStrSet
       collect scoped type field names ((ScopedType _ _ (TypeDef _ _ fs)):ts) acc =
         collect scoped type field names ts (collect field base names fs acc)
 
-fn :: collect gagent base names [RFnDef] RStrSet => RStrSet
-      collect gagent base names [] acc = acc
-      collect gagent base names ((FnDef fname _ "__sink_agent__" _):fs) acc =
-        collect gagent base names fs (str set add acc (ident base name fname))
-      collect gagent base names (_:fs) acc = collect gagent base names fs acc
-
-fn :: collect scoped gagent base names [RScopedFn] RStrSet => RStrSet
-      collect scoped gagent base names [] acc = acc
-      collect scoped gagent base names ((ScopedFn _ _ (FnDef fname _ "__sink_agent__" _)):fs) acc =
-        collect scoped gagent base names fs (str set add acc (ident base name fname))
-      collect scoped gagent base names (_:fs) acc = collect scoped gagent base names fs acc
-
 fn :: collect fndef base names [RFnDef] RStrSet => RStrSet
       collect fndef base names [] acc = acc
       collect fndef base names ((FnDef fname _ _ _):fs) acc =
@@ -7470,7 +7439,7 @@ fn :: encode fn cases underscores [RFnCase] RStrSet RStrSet Bool => [RFnCase]
 
 fn :: encode fndef list underscores [RFnDef] [RTypeDef] Bool => [RFnDef]
       encode fndef list underscores fns tys encode_builtins =
-        field_names = collect gagent base names fns (collect typedef field names tys StrSetEmpty)
+        field_names = collect typedef field names tys StrSetEmpty
         fn_names = collect fndef base names fns StrSetEmpty
         encode fndef list underscores loop fns field_names fn_names encode_builtins
 
@@ -7486,7 +7455,7 @@ fn :: encode scoped fn list [RScopedFn] RStrSet RStrSet Bool => [RScopedFn]
 
 fn :: encode all scoped fns [RScopedFn] [RScopedType] => [RScopedFn]
       encode all scoped fns raw_s_fns s_tys =
-        field_names = collect scoped gagent base names raw_s_fns (collect scoped type field names s_tys StrSetEmpty)
+        field_names = collect scoped type field names s_tys StrSetEmpty
         fn_names = collect scoped fn base names raw_s_fns StrSetEmpty
         encode scoped fn list raw_s_fns field_names fn_names False
 
@@ -7815,17 +7784,6 @@ fn :: parse chunk bare ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias
       parse chunk bare (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
         parse items after fn mod (parse bare decl chunk) after_chunk s_fns s_tys aliases mod_stack in_lib
 
-fn :: finish agent decl String (RExpr, [RToken]) => RFnDef [RToken]
-      finish agent decl ag_name (sink_call_e, rem_toks) =
-        (FnDef ag_name [] "__sink_agent__" [FnCase [] [] (ECall "__gagent_get__" [EStr ag_name, sink_call_e])], rem_toks)
-
-fn :: parse agent decl [RToken] => RFnDef [RToken]
-      parse agent decl ((TokIdent "agent"):TokColonColon:(TokIdent raw_name):TokEquals:rest) =
-        clean_rhs = skip newlines rest
-        finish agent decl raw_name (parse expr ([TokIdent "agent"] :: clean_rhs))
-      parse agent decl (_:rest) = (FnDef "unknown" [] "()" [], skip to newline rest)
-      parse agent decl [] = (FnDef "unknown" [] "()" [], [])
-
 -- `agent :: name = ...` was removed in 1.0.54: an `idem ::` function without arguments gives the
 -- same agent every time it is called (FR-COMP-035).
 fn :: parse chunk agent ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
@@ -8103,7 +8061,7 @@ fn :: filter non lib scoped fns [RScopedFn] => [RFnDef]
 
 fn :: finish strict user fns ([RScopedFn], [RScopedType], [RModAlias]) => [RFnDef]
       finish strict user fns (raw_s_fns, s_tys, _) =
-        field_names = collect scoped gagent base names raw_s_fns (collect scoped type field names s_tys StrSetEmpty)
+        field_names = collect scoped type field names s_tys StrSetEmpty
         fn_names = collect scoped fn base names raw_s_fns StrSetEmpty
         enc_s_fns = encode scoped fn list raw_s_fns field_names fn_names True
         filter non lib scoped fns enc_s_fns

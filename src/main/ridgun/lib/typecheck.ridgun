@@ -381,30 +381,6 @@ fn :: rev type binds [RTypeBind] [RTypeBind] => [RTypeBind]
       rev type binds [] acc = acc
       rev type binds (x:xs) acc = rev type binds xs ([x] :: acc)
 
-fn :: infer gagent ret from step Bool (Bool, RType) => RType
-      infer gagent ret from step True (True, (TyFun (s_ty:msg_params) _)) =
-        TyTuple [TyVar "SinkAgent", pack agent msg ty msg_params, s_ty]
-      infer gagent ret from step False (True, (TyFun msg_params _)) =
-        TyTuple [TyVar "SinkAgent", pack agent msg ty msg_params, TyUnit]
-      infer gagent ret from step _ _ =
-        TyTuple [TyVar "SinkAgent", TyVar "_any", TyVar "_any"]
-
-fn :: infer gagent ret [RFnCase] [RTypeBind] => RType
-      infer gagent ret ((FnCase _ _ (ECall "__gagent_get__" (_:(ECall "agent_sink" ((EVar step_fn):_:(EInt _):(EInt _):[])):[]))):_) fns =
-        infer gagent ret from step True (lookup type bind fns step_fn)
-      infer gagent ret ((FnCase _ _ (ECall "__gagent_get__" (_:(ECall "agent_sink" ((EVar step_fn):(EInt _):(EInt _):[])):[]))):_) fns =
-        infer gagent ret from step False (lookup type bind fns step_fn)
-      infer gagent ret _ _ =
-        TyTuple [TyVar "SinkAgent", TyVar "_any", TyVar "_any"]
-
-fn :: resolve gagent sigs [RFnDef] [RTypeBind] [RTypeBind] => [RTypeBind]
-      resolve gagent sigs [] _ fns = fns
-      resolve gagent sigs ((FnDef name [] "__sink_agent__" cases):fs) all_fns fns =
-        ret_ty = infer gagent ret cases all_fns
-        resolve gagent sigs fs all_fns ([TypeBind name (TyFun [] ret_ty)] :: fns)
-      resolve gagent sigs (_:fs) all_fns fns =
-        resolve gagent sigs fs all_fns fns
-
 fn :: register fndef sigs acc [String] [RFnDef] [RTypeBind] => [RTypeBind]
       register fndef sigs acc _ [] acc = acc
       register fndef sigs acc tnames ((FnDef name param_strs ret_str _):fs) acc =
@@ -414,8 +390,7 @@ fn :: register fndef sigs acc [String] [RFnDef] [RTypeBind] => [RTypeBind]
 
 fn :: register fndef sigs [String] [RFnDef] [RTypeBind] => [RTypeBind]
       register fndef sigs tnames fdefs fns0 =
-        fns1 = rev type binds (register fndef sigs acc tnames fdefs []) fns0
-        resolve gagent sigs fdefs fns1 fns1
+        rev type binds (register fndef sigs acc tnames fdefs []) fns0
 
 -- ── Pattern Variable Binding ────────────────────────────────
 
@@ -1830,17 +1805,6 @@ fn :: check agent sink create [RType] [RTypeError] String => RType [RTypeError]
       check agent sink create _ arg_errs fn_name =
         (TyVar "SinkAgent", arg_errs :: [TypeError fn_name "agent sink expects a step function and optional initial state"])
 
-fn :: check gagent get [RType] [RTypeError] => RType [RTypeError]
-      check gagent get (_:sink_ty:[]) arg_errs = (sink_ty, arg_errs)
-      check gagent get _ arg_errs = (TyVar "SinkAgent", arg_errs)
-
-fn :: check with agent call [RType] [RTypeError] String => RType [RTypeError]
-      check with agent call (ag_ty:rep_ty:body_ty:[]) arg_errs fn_name
-        | types compatible ag_ty rep_ty = (body_ty, arg_errs)
-        | otherwise =
-          (body_ty, arg_errs :: [TypeError fn_name ("with agent replacement has type " + (rtype to str rep_ty) + ", expected " + (rtype to str ag_ty))])
-      check with agent call _ arg_errs _ = (TyUnit, arg_errs)
-
 fn :: check agent send [RType] [RTypeError] String => RType [RTypeError]
       check agent send (msg_ty:(TyTuple ((TyVar "Agent"):in_ty:_)):[]) arg_errs fn_name
         | types compatible msg_ty in_ty = (TyUnit, arg_errs)
@@ -1887,8 +1851,6 @@ fn :: is sink agent arg [RType] => Bool
 fn :: finish call check String ([RType], [RTypeError]) String [RTypeBind] [RTypeBind] => RType [RTypeError]
       finish call check "agent" (arg_tys, arg_errs) fn_name _ _ = check agent create arg_tys arg_errs fn_name
       finish call check "agent_sink" (arg_tys, arg_errs) fn_name _ _ = check agent sink create arg_tys arg_errs fn_name
-      finish call check "__gagent_get__" (arg_tys, arg_errs) _ _ _ = check gagent get arg_tys arg_errs
-      finish call check "__with_agent__" (arg_tys, arg_errs) fn_name _ _ = check with agent call arg_tys arg_errs fn_name
       finish call check "send_to" (arg_tys, arg_errs) fn_name _ _ = check agent send arg_tys arg_errs fn_name
       finish call check "ask_to" (arg_tys, arg_errs) fn_name _ _ = check agent ask arg_tys arg_errs fn_name
       finish call check "receive_from" (arg_tys, arg_errs) fn_name locals fns
@@ -2248,7 +2210,6 @@ fn :: collect fns for refs [String] RTypeBindMap [RTypeBind] => [RTypeBind]
         | otherwise = collect fns for refs ks fmap ((tbind map get fmap k) :: acc)
 
 fn :: resolve fn ret ty [String] String => RType
-      resolve fn ret ty _ "__sink_agent__" = TyVar "SinkAgent"
       resolve fn ret ty tnames ret_str = qualify declared adt tnames (parse type str ret_str)
 
 fn :: check all functions acc [String] [RFnDef] RTypeBindMap RTypeBindMap [RTypeError] => [RTypeError]
