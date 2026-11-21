@@ -1464,6 +1464,11 @@ fn :: builtin call id String             => Int
       builtin call id "sys_wall_time_ms" =  101
       builtin call id "crc32_range"      =  103
       builtin call id "siphash13_range"  =  148
+      builtin call id "group_pick" =  150
+      builtin call id "group_pick_two" =  151
+      builtin call id "group_as_u8" =  152
+      builtin call id "group_as_u16" =  153
+      builtin call id "group_as_u32" =  154
       builtin call id "siphash13_range_low" =  149
       builtin call id "tensor_from_str"  =  108
       builtin call id "tensor_u8_from_list"  =  119
@@ -1807,6 +1812,16 @@ fn :: lower tensor helper RNativeEnv String [RExpr] [String] Int RNativeCode => 
         lower shape tensor env args boundLocals sp st
       lower tensor helper env ":tensor-clone:" (baseE:_) boundLocals sp st =
         lower tensor clone env baseE boundLocals sp st
+      lower tensor helper env ":tensor-row-slice:" (baseE:rowE:_) boundLocals sp st
+        | is packed raw kind (expr tensor raw kind env baseE) =
+          -- builtin 155 (table, row): a row of a packed table as a group (FR-COMP-034)
+          st1 = lower expr list to slots env [baseE, rowE] boundLocals sp 0 st
+          nc emit st1 (NCallBuiltin 155 sp 2) (sp + 3)
+      lower tensor helper env ":tensor-set-row:" ((EVar t):rowE:vecE:_) boundLocals sp st
+        | is packed raw kind (env tensor raw kind env t) =
+          -- builtin 156 (row, group, table): the table is borrowed and written in place
+          st1 = lower expr list to slots env [rowE, vecE] boundLocals sp 0 st
+          nc emit list st1 [NPeekSlot (env var slot env t), NStoreSlot (sp + 2), NCallBuiltin 156 sp 3] (sp + 4)
       lower tensor helper env ":tensor-row-slice:" (baseE:rowE:_) boundLocals sp st =
         st1 = lower expr env baseE boundLocals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
@@ -2609,6 +2624,10 @@ fn :: add borrow forgets [RNativeInstr] [RNativeInstr] [RNativeInstr] => [RNativ
         add borrow forgets rest forgets ([ins] :: rev_acc)
 
 fn :: lower call expr RNativeEnv String [RExpr] [String] Int RNativeCode => RNativeCode
+      lower call expr env "__cpuvar__" _ bound_locals sp st =
+        lower expr env EUnit bound_locals sp st
+      lower call expr env fname (first_e:_) bound_locals sp st
+        | str starts with fname "__cpu__" = lower expr env first_e bound_locals sp st
       lower call expr env "__chain__" (fn_e:call_args) bound_locals sp st =
         st1 = lower expr env fn_e bound_locals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
@@ -5158,6 +5177,9 @@ fn :: word builtin mode String => Int
       word builtin mode _ =  0
 
 -- The size of an element of a kind as a power of two (3: a 64-bit word).
+fn :: is packed raw kind String => Bool
+      is packed raw kind k =  k == "B" or k == "H" or k == "W"
+
 fn :: fuse kind lg String => Int
       fuse kind lg "B" =  0
       fuse kind lg "H" =  1
@@ -5277,6 +5299,14 @@ fn :: expr tensor raw kind RNativeEnv RExpr => String
       expr tensor raw kind _ (ECall ":typed-tensor:" ((EStr ty):_))
         | is u8 elem name ty = "B"
       expr tensor raw kind env (ECall ":tensor-clone:" (b:_)) =  expr tensor raw kind env b
+      expr tensor raw kind env (ECall ":tensor-row-slice:" (g:_)) =  expr tensor raw kind env g
+      expr tensor raw kind env (ECall "group_pick" (g:_)) =  expr tensor raw kind env g
+      expr tensor raw kind env (ECall "group_pick_two" (g:_)) =  expr tensor raw kind env g
+      expr tensor raw kind _ (ECall "group_as_u8" _) =  "B"
+      expr tensor raw kind _ (ECall "group_as_u16" _) =  "H"
+      expr tensor raw kind _ (ECall "group_as_u32" _) =  "W"
+      expr tensor raw kind env (ECall f (g:_))
+        | str starts with f "__cpu__" = expr tensor raw kind env g
       expr tensor raw kind env (ECall f _)
         | not (str starts with f ":") = env tensor raw kind env ("()" + f)
       expr tensor raw kind _ _ =  "U"

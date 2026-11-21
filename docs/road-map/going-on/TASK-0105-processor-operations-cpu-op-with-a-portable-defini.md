@@ -1,7 +1,7 @@
 ---
 id: TASK-0105
 title: Processor operations: cpu op with a portable definition and variants on instructions
-status: pending             # pending | going-on | blocked | completed
+status: going-on
 created: 2026-11-21
 completed:
 requirements: [FR-COMP-034]  # FR-*/NFR-* this task delivers or touches
@@ -9,9 +9,9 @@ tests: []                   # TS-* to automate
 security: []                # VUL-* to address
 context_files: [docs/requirements/functional/compiler/FR-COMP-034-a-library-names-a-processor-instruction-for-an-operation.md, docs/requirements/decisions/ADR-0017-processor-operations-are-group-code-compiled-once-for-each-variant.md, docs/etc/fused_elementwise.md]  # THE ONLY files an agent must read to work on this task
 scope: [src/main/ridgun/lib/parser.ridgun, src/main/ridgun/lib/typecheck.ridgun, src/main/ridgun/lib/compiler.ridgun, src/main/ridgun/lib/llvm.ridgun, src/main/runtime/core/fuse.ll, src/main/runtime/core/bytes.ll, src/main/runtime/pal]  # paths/globs this task will change (aix task start warns when two going-on tasks overlap)
-owner:                      # the seat that holds it (agent-001 ...), signed by aix task start
-claimed:
-claimed_by:                 # tool user@host behind the seat at that moment (stays after the seat is released)
+owner: agent-001
+claimed: 2026-11-21T14:43:30Z
+claimed_by: claude claude@solarfall
 policy:                     # a cycle for this task only (hotfix, release, ...); empty = the project's (aix policy)
 ---
 # TASK-0105 — Processor operations: `cpu op` with a portable definition and variants on instructions

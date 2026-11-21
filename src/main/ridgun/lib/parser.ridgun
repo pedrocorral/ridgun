@@ -3279,7 +3279,7 @@ fn :: arity matches Int Int    => Bool
 
 fn :: builtin arity entries => [RArityEntry]
       builtin arity entries =
-        [ArityEntry "tensor_from_list" 1, ArityEntry "sort_by_ints" 2, ArityEntry "sort_by_texts" 2, ArityEntry "tensor_to_list" 1, ArityEntry "tensor_sum" 1, ArityEntry "tensor_bytes" 1, ArityEntry "tensor_put_le16" 4, ArityEntry "tensor_put_le32" 4, ArityEntry "tensor_put_le64" 4, ArityEntry "tensor_put_be16" 4, ArityEntry "tensor_put_be32" 4, ArityEntry "tensor_put_be64" 4, ArityEntry "tensor_get_le16" 4, ArityEntry "tensor_get_le32" 4, ArityEntry "tensor_get_le64" 4, ArityEntry "tensor_get_be16" 4, ArityEntry "tensor_get_be32" 4, ArityEntry "tensor_get_be64" 4, ArityEntry "tensor_u16_from_bytes" 1, ArityEntry "tensor_u32_from_bytes" 1, ArityEntry "tensor_interleave" 1, ArityEntry "tensor_min" 1, ArityEntry "tensor_max" 1, ArityEntry "assert_equals" 2, ArityEntry "assert_true" 1, ArityEntry "send_to" 2, ArityEntry "ask_to" 2, ArityEntry "send_through" 2, ArityEntry "receive_from" 1, ArityEntry "try_receive_from" 1, ArityEntry "receive_from_timeout" 2, ArityEntry "stop" 1, ArityEntry "agent_alive" 1, ArityEntry "agent_dropped" 1, ArityEntry "agent_flush" 1, ArityEntry "agent_state" 1, ArityEntry "new_mailbox" 0, ArityEntry "new_channel" 0, ArityEntry "new_bounded_channel" 1, ArityEntry "chan_send" 2, ArityEntry "chan_recv" 1, ArityEntry "chan_try_recv" 1, ArityEntry "str_len" 1, ArityEntry "str_char_at" 2, ArityEntry "str_slice" 3, ArityEntry "str_contains" 2, ArityEntry "str_starts_with" 2, ArityEntry "str_concat" 2, ArityEntry "int_to_str" 1, ArityEntry "str_to_int" 1, ArityEntry "int_to_real" 1, ArityEntry "real_to_int" 1, ArityEntry "real_round" 1, ArityEntry "real_floor" 1, ArityEntry "real_ceil" 1, ArityEntry "char_from_code" 1, ArityEntry "trim_str" 1, ArityEntry "read_file" 1, ArityEntry "load_rg_source" 1, ArityEntry "read_bytes" 1, ArityEntry "write_bytes" 2, ArityEntry "write_file" 2, ArityEntry "shell_exec" 1, ArityEntry "list_str_len" 1, ArityEntry "list_dir" 1, ArityEntry "file_lstat" 1, ArityEntry "sha256_file" 1, ArityEntry "sha256_str" 1, ArityEntry "sha256_raw" 1, ArityEntry "sha256_bytes" 1, ArityEntry "sys_os" 0, ArityEntry "sys_arch" 0, ArityEntry "sys_mkdir" 2, ArityEntry "sys_chmod" 2, ArityEntry "sys_exec" 3, ArityEntry "sys_chdir" 1, ArityEntry "sys_getcwd" 0, ArityEntry "sys_getenv" 1, ArityEntry "sys_setenv" 2, ArityEntry "sys_exit" 1, ArityEntry "sys_getuid" 0, ArityEntry "sys_getgid" 0, ArityEntry "sys_getpid" 0, ArityEntry "sys_time_ms" 0, ArityEntry "sys_time_ns" 0, ArityEntry "sys_wall_time_ms" 0, ArityEntry "crc32_range" 4, ArityEntry "siphash13_range" 4, ArityEntry "siphash13_range_low" 4, ArityEntry "tensor_from_str" 1, ArityEntry "tensor_u8_from_list" 1, ArityEntry "tensor_to_str" 1, ArityEntry "sha256_digest" 1, ArityEntry "sys_read_into" 4, ArityEntry "sys_write_from" 4, ArityEntry "sys_deadline_ms" 0, ArityEntry "sys_remaining_ms" 0, ArityEntry "sys_sleep_ms" 1, ArityEntry "sys_open_mode" 2, ArityEntry "sys_open" 3, ArityEntry "sys_close" 1, ArityEntry "sys_read_fd" 2, ArityEntry "sys_write_fd" 2, ArityEntry "sys_poll" 3, ArityEntry "sys_terminate" 2, ArityEntry "sys_kill" 2, ArityEntry "sys_call" 7, ArityEntry "sys_pipe" 0, ArityEntry "sys_waitpid" 2, ArityEntry "sys_username" 1, ArityEntry "sys_user_groups" 1, ArityEntry "sys_lookup_uid_gid" 1, ArityEntry "sys_setresgid" 1, ArityEntry "sys_setgroups" 1, ArityEntry "sys_setresuid" 1, ArityEntry "sys_execve" 3, ArityEntry "remove_file" 1, ArityEntry "remove_dir" 1, ArityEntry "rename_path" 2, ArityEntry "net_connect" 3, ArityEntry "net_listen" 3, ArityEntry "net_accept" 2, ArityEntry "net_send" 3, ArityEntry "net_recv_into" 5, ArityEntry "net_recv" 3, ArityEntry "net_shutdown" 2, ArityEntry "net_option" 3, ArityEntry "net_local_port" 1, ArityEntry "net_peer_ip" 1, ArityEntry "net_resolve" 1, ArityEntry "sys_read_pass" 1, ArityEntry "cli_args" 0, ArityEntry "cmm_live_blocks" 0, ArityEntry "cmm_cond_spared" 0, ArityEntry "cmm_cond_freed" 0, ArityEntry "cmm_same_ptr" 2, ArityEntry "seq_map" 2, ArityEntry "par_map" 2, ArityEntry "seq_filter" 2, ArityEntry "par_filter" 2]
+        [ArityEntry "tensor_from_list" 1, ArityEntry "sort_by_ints" 2, ArityEntry "sort_by_texts" 2, ArityEntry "tensor_to_list" 1, ArityEntry "tensor_sum" 1, ArityEntry "tensor_bytes" 1, ArityEntry "tensor_put_le16" 4, ArityEntry "tensor_put_le32" 4, ArityEntry "tensor_put_le64" 4, ArityEntry "tensor_put_be16" 4, ArityEntry "tensor_put_be32" 4, ArityEntry "tensor_put_be64" 4, ArityEntry "tensor_get_le16" 4, ArityEntry "tensor_get_le32" 4, ArityEntry "tensor_get_le64" 4, ArityEntry "tensor_get_be16" 4, ArityEntry "tensor_get_be32" 4, ArityEntry "tensor_get_be64" 4, ArityEntry "tensor_u16_from_bytes" 1, ArityEntry "tensor_u32_from_bytes" 1, ArityEntry "tensor_interleave" 1, ArityEntry "tensor_min" 1, ArityEntry "tensor_max" 1, ArityEntry "assert_equals" 2, ArityEntry "assert_true" 1, ArityEntry "send_to" 2, ArityEntry "ask_to" 2, ArityEntry "send_through" 2, ArityEntry "receive_from" 1, ArityEntry "try_receive_from" 1, ArityEntry "receive_from_timeout" 2, ArityEntry "stop" 1, ArityEntry "agent_alive" 1, ArityEntry "agent_dropped" 1, ArityEntry "agent_flush" 1, ArityEntry "agent_state" 1, ArityEntry "new_mailbox" 0, ArityEntry "new_channel" 0, ArityEntry "new_bounded_channel" 1, ArityEntry "chan_send" 2, ArityEntry "chan_recv" 1, ArityEntry "chan_try_recv" 1, ArityEntry "str_len" 1, ArityEntry "str_char_at" 2, ArityEntry "str_slice" 3, ArityEntry "str_contains" 2, ArityEntry "str_starts_with" 2, ArityEntry "str_concat" 2, ArityEntry "int_to_str" 1, ArityEntry "str_to_int" 1, ArityEntry "int_to_real" 1, ArityEntry "real_to_int" 1, ArityEntry "real_round" 1, ArityEntry "real_floor" 1, ArityEntry "real_ceil" 1, ArityEntry "char_from_code" 1, ArityEntry "trim_str" 1, ArityEntry "read_file" 1, ArityEntry "load_rg_source" 1, ArityEntry "read_bytes" 1, ArityEntry "write_bytes" 2, ArityEntry "write_file" 2, ArityEntry "shell_exec" 1, ArityEntry "list_str_len" 1, ArityEntry "list_dir" 1, ArityEntry "file_lstat" 1, ArityEntry "sha256_file" 1, ArityEntry "sha256_str" 1, ArityEntry "sha256_raw" 1, ArityEntry "sha256_bytes" 1, ArityEntry "sys_os" 0, ArityEntry "sys_arch" 0, ArityEntry "sys_mkdir" 2, ArityEntry "sys_chmod" 2, ArityEntry "sys_exec" 3, ArityEntry "sys_chdir" 1, ArityEntry "sys_getcwd" 0, ArityEntry "sys_getenv" 1, ArityEntry "sys_setenv" 2, ArityEntry "sys_exit" 1, ArityEntry "sys_getuid" 0, ArityEntry "sys_getgid" 0, ArityEntry "sys_getpid" 0, ArityEntry "sys_time_ms" 0, ArityEntry "sys_time_ns" 0, ArityEntry "sys_wall_time_ms" 0, ArityEntry "crc32_range" 4, ArityEntry "siphash13_range" 4, ArityEntry "group_pick" 2, ArityEntry "group_pick_two" 3, ArityEntry "group_as_u8" 1, ArityEntry "group_as_u16" 1, ArityEntry "group_as_u32" 1, ArityEntry "siphash13_range_low" 4, ArityEntry "tensor_from_str" 1, ArityEntry "tensor_u8_from_list" 1, ArityEntry "tensor_to_str" 1, ArityEntry "sha256_digest" 1, ArityEntry "sys_read_into" 4, ArityEntry "sys_write_from" 4, ArityEntry "sys_deadline_ms" 0, ArityEntry "sys_remaining_ms" 0, ArityEntry "sys_sleep_ms" 1, ArityEntry "sys_open_mode" 2, ArityEntry "sys_open" 3, ArityEntry "sys_close" 1, ArityEntry "sys_read_fd" 2, ArityEntry "sys_write_fd" 2, ArityEntry "sys_poll" 3, ArityEntry "sys_terminate" 2, ArityEntry "sys_kill" 2, ArityEntry "sys_call" 7, ArityEntry "sys_pipe" 0, ArityEntry "sys_waitpid" 2, ArityEntry "sys_username" 1, ArityEntry "sys_user_groups" 1, ArityEntry "sys_lookup_uid_gid" 1, ArityEntry "sys_setresgid" 1, ArityEntry "sys_setgroups" 1, ArityEntry "sys_setresuid" 1, ArityEntry "sys_execve" 3, ArityEntry "remove_file" 1, ArityEntry "remove_dir" 1, ArityEntry "rename_path" 2, ArityEntry "net_connect" 3, ArityEntry "net_listen" 3, ArityEntry "net_accept" 2, ArityEntry "net_send" 3, ArityEntry "net_recv_into" 5, ArityEntry "net_recv" 3, ArityEntry "net_shutdown" 2, ArityEntry "net_option" 3, ArityEntry "net_local_port" 1, ArityEntry "net_peer_ip" 1, ArityEntry "net_resolve" 1, ArityEntry "sys_read_pass" 1, ArityEntry "cli_args" 0, ArityEntry "cmm_live_blocks" 0, ArityEntry "cmm_cond_spared" 0, ArityEntry "cmm_cond_freed" 0, ArityEntry "cmm_same_ptr" 2, ArityEntry "seq_map" 2, ArityEntry "par_map" 2, ArityEntry "seq_filter" 2, ArityEntry "par_filter" 2]
 
 fn :: collect fn arities [RFnDef] => [RArityEntry]
       collect fn arities [] = builtin arity entries
@@ -3447,6 +3447,11 @@ fn :: is std builtin String             => Bool
       is std builtin "sys_write_from"   =  True
       is std builtin "crc32_range"      =  True
       is std builtin "siphash13_range"  =  True
+      is std builtin "group_pick" =  True
+      is std builtin "group_pick_two" =  True
+      is std builtin "group_as_u8" =  True
+      is std builtin "group_as_u16" =  True
+      is std builtin "group_as_u32" =  True
       is std builtin "siphash13_range_low" =  True
       is std builtin "sys_deadline_ms"  =  True
       is std builtin "sys_remaining_ms" =  True
@@ -3530,6 +3535,11 @@ fn :: std builtin arity String     => Int
       std builtin arity "sys_write_from" = 4
       std builtin arity "crc32_range" = 4
       std builtin arity "siphash13_range" = 4
+      std builtin arity "group_pick" = 2
+      std builtin arity "group_pick_two" = 3
+      std builtin arity "group_as_u8" = 1
+      std builtin arity "group_as_u16" = 1
+      std builtin arity "group_as_u32" = 1
       std builtin arity "siphash13_range_low" = 4
       std builtin arity "str_contains" = 2
       std builtin arity "str_starts_with" = 2
@@ -8265,13 +8275,152 @@ fn :: merge type def [RTypeDef] RTypeDef => [RTypeDef]
         | otherwise = tys :: [TypeDef name vs fs]
 
 fn :: parse tokens [RToken] => RProgram
-      parse tokens toks     =  add int lit errors (normalize program (parse items (soften name keywords toks) [] [])) (int lit errors toks TokNewline "" [])
+      parse tokens toks     =  add int lit errors (normalize program (parse items (soften name keywords (expand cpu ops toks [] True)) [] [])) (int lit errors toks TokNewline "" [])
 
 -- ── `not` and `with` inside function names ──────────────────
 -- `fn :: loaded or not ...` and `fn :: with record ...` are valid names, but the lexer makes `not` and `with`
 -- keywords, so a call read `not` as negation and `with` as a record update. Wherever the tokens spell a declared
 -- name that holds one of these words, that word becomes a plain identifier; the call then resolves like any
 -- other multi-word name. Elsewhere `not` and `with` keep their meaning.
+-- ── Processor operations (FR-COMP-034, ADR-0017) ────────────
+-- `cpu op :: name Types => Types` with its clauses becomes, before anything is parsed:
+--   - `fn :: name Types => Types` with the clauses of the portable definition: an ordinary
+--     function, so every back end runs it;
+--   - for the k-th variant (`name pats on <processor> "<features>" [by n] = body`), a function
+--     `name cpuvariant v<k>` of the same types whose body starts with the statement
+--     `__cpuvar__ "<processor>" "<features>" n`;
+--   - `name cpuvariant v0 => Int`, the number of variants: it marks `name` as a processor operation.
+-- In a variant, `cpu "<instruction>"` is the call `__cpu__<instruction>` (a dot written `__D__`).
+fn :: is cpu op start [RToken] => Bool
+      is cpu op start ((TokIdent "cpu"):TokOp:TokColonColon:_) = True
+      is cpu op start _ = False
+
+fn :: expand cpu ops [RToken] [RToken] Bool => [RToken]
+      expand cpu ops [] acc _ =  list reverse acc
+      expand cpu ops ((TokIdent "cpu"):TokOp:TokColonColon:rest) acc True =
+        expand cpu op decl (cpu op chunk rest []) acc
+      expand cpu ops (TokNewline:rest) acc _ =  expand cpu ops rest ([TokNewline] :: acc) True
+      expand cpu ops (t:rest) acc _ =  expand cpu ops rest ([t] :: acc) False
+
+fn :: cpu op chunk ends [RToken] => Bool
+      cpu op chunk ends ts =
+        (is top chunk boundary ts) or (is cpu op start ts) or ((not (line has colon colon ts)) and (line has fat arrow ts))
+
+fn :: cpu op chunk [RToken] [RToken] => [RToken] [RToken]
+      cpu op chunk [] acc =  (list reverse acc, [])
+      cpu op chunk (TokEof:rest) acc =  (list reverse acc, [TokEof] :: rest)
+      cpu op chunk (TokNewline:rest) acc
+        | cpu op chunk ends (skip newlines rest) = (list reverse acc, [TokNewline] :: rest)
+        | otherwise = cpu op chunk rest ([TokNewline] :: acc)
+      cpu op chunk (t:rest) acc =  cpu op chunk rest ([t] :: acc)
+
+fn :: toks to newline [RToken] [RToken] => [RToken] [RToken]
+      toks to newline [] acc =  (list reverse acc, [])
+      toks to newline (TokNewline:rest) acc =  (list reverse acc, rest)
+      toks to newline (t:rest) acc =  toks to newline rest ([t] :: acc)
+
+fn :: expand cpu op decl ([RToken], [RToken]) [RToken] => [RToken]
+      expand cpu op decl (chunk, rest) acc =
+        expand cpu op lines (toks to newline chunk []) rest acc
+
+fn :: expand cpu op lines ([RToken], [RToken]) [RToken] [RToken] => [RToken]
+      expand cpu op lines (header, body) rest acc =
+        words = decl name words header []
+        name_toks = list take header (list len words)
+        type_toks = list drop header (list len words)
+        clauses = split cpu clauses (skip newlines body) words [] []
+        portable = cpu portable clauses clauses []
+        acc1 = emit cpu portable name_toks type_toks portable acc
+        acc2 = emit cpu variants clauses name_toks type_toks 1 acc1
+        acc3 = emit cpu marker name_toks (cpu variant count clauses 0) (has any tok portable) acc2
+        expand cpu ops rest acc3 True
+
+fn :: has any tok [RToken] => Bool
+      has any tok [] =  False
+      has any tok (_:_) =  True
+
+-- The clauses of the declaration: a clause starts at a line that begins with the words of the name.
+fn :: split cpu clauses [RToken] [String] [RToken] [[RToken]] => [[RToken]]
+      split cpu clauses [] _ cur done =  add cpu clause cur done
+      split cpu clauses (TokNewline:rest) words cur done
+        | tokens spell words (skip newlines rest) = split cpu clauses (skip newlines rest) words [] (add cpu clause cur done)
+        | otherwise = split cpu clauses rest words ([TokNewline] :: cur) done
+      split cpu clauses (t:rest) words cur done =  split cpu clauses rest words ([t] :: cur) done
+
+fn :: add cpu clause [RToken] [[RToken]] => [[RToken]]
+      add cpu clause [] done =  done
+      add cpu clause cur done =  done :: [list reverse cur]
+
+-- Where `on` is in the head of a clause (before its `=`), or -1: a clause with it is a variant.
+fn :: cpu clause on at [RToken] Int => Int
+      cpu clause on at [] _ =  0 - 1
+      cpu clause on at (TokEquals:_) _ =  0 - 1
+      cpu clause on at (TokNewline:_) _ =  0 - 1
+      cpu clause on at ((TokIdent "on"):_) i =  i
+      cpu clause on at (_:rest) i =  cpu clause on at rest (i + 1)
+
+fn :: cpu portable clauses [[RToken]] [RToken] => [RToken]
+      cpu portable clauses [] acc =  acc
+      cpu portable clauses (c:cs) acc
+        | (cpu clause on at c 0) < 0 = cpu portable clauses cs (acc :: (cpu body calls c "__cpu_in_portable__") :: [TokNewline])
+        | otherwise = cpu portable clauses cs acc
+
+fn :: cpu variant count [[RToken]] Int => Int
+      cpu variant count [] n =  n
+      cpu variant count (c:cs) n
+        | (cpu clause on at c 0) < 0 = cpu variant count cs n
+        | otherwise = cpu variant count cs (n + 1)
+
+fn :: emit cpu portable [RToken] [RToken] [RToken] [RToken] => [RToken]
+      emit cpu portable _ _ [] acc =  acc
+      emit cpu portable name_toks type_toks portable acc =
+        rev onto acc ([TokFn, TokColonColon] :: name_toks :: type_toks :: [TokNewline] :: portable)
+
+fn :: emit cpu marker [RToken] Int Bool [RToken] => [RToken]
+      emit cpu marker name_toks n True acc =
+        rev onto acc ([TokFn, TokColonColon] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokFatArrow, TokIdent "Int", TokNewline] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokEquals, TokInt n, TokNewline])
+      emit cpu marker name_toks n False acc =
+        rev onto acc ([TokFn, TokColonColon] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokFatArrow, TokIdent "Int", TokNewline] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokEquals, TokIdent "__cpu_no_portable__", TokInt n, TokNewline])
+
+fn :: emit cpu variants [[RToken]] [RToken] [RToken] Int [RToken] => [RToken]
+      emit cpu variants [] _ _ _ acc =  acc
+      emit cpu variants (c:cs) name_toks type_toks k acc
+        | (cpu clause on at c 0) < 0 = emit cpu variants cs name_toks type_toks k acc
+        | otherwise =
+          tag = [TokIdent "cpuvariant", TokIdent ("v" + (int to str k))]
+          head = list drop (list take c (cpu clause on at c 0)) (list len name_toks)
+          acc1 = rev onto acc ([TokFn, TokColonColon] :: name_toks :: tag :: type_toks :: [TokNewline] :: name_toks :: tag :: head :: [TokEquals, TokNewline])
+          acc2 = emit cpu variant body (cpu variant target (list drop c ((cpu clause on at c 0) + 1)) "") acc1
+          emit cpu variants cs name_toks type_toks (k + 1) acc2
+
+-- After `on`: the processor (every token up to the text), the features, `by n`, `=` and the body.
+fn :: cpu variant target [RToken] String => String String Int [RToken]
+      cpu variant target ((TokStr f):(TokIdent "by"):(TokInt n):TokEquals:body) proc =  (proc, f, n, body)
+      cpu variant target ((TokStr f):TokEquals:body) proc =  (proc, f, 1, body)
+      cpu variant target ((TokIdent w):rest) proc =  cpu variant target rest (proc + w)
+      cpu variant target (TokMinus:rest) proc =  cpu variant target rest (proc + "-")
+      cpu variant target ((TokInt n):rest) proc =  cpu variant target rest (proc + (int to str n))
+      cpu variant target ts proc =  (proc, "", 0, ts)
+
+fn :: emit cpu variant body (String, String, Int, [RToken]) [RToken] => [RToken]
+      emit cpu variant body (_, _, 0, body) acc =
+        rev onto acc ([TokIdent "__cpu_bad_variant__", TokInt 0, TokNewline] :: (cpu body calls (skip newlines body) "") :: [TokNewline])
+      emit cpu variant body (proc, feats, n, body) acc =
+        rev onto acc ([TokIdent "__cpuvar__", TokStr proc, TokStr feats, TokInt n, TokNewline] :: (cpu body calls (skip newlines body) "") :: [TokNewline])
+
+-- `cpu "<instruction>"` as one name; in a portable definition (`bad` not empty) it is `bad`.
+fn :: cpu body calls [RToken] String => [RToken]
+      cpu body calls [] _ =  []
+      cpu body calls ((TokIdent "cpu"):(TokStr s):rest) "" =  [TokIdent ("__cpu__" + (cpu instr ident s 0 (str len s) ""))] :: (cpu body calls rest "")
+      cpu body calls ((TokIdent "cpu"):(TokStr s):rest) bad =  [TokIdent bad, TokStr s] :: (cpu body calls rest bad)
+      cpu body calls (t:rest) bad =  [t] :: (cpu body calls rest bad)
+
+fn :: cpu instr ident String Int Int String => String
+      cpu instr ident s pos len acc
+        | pos >= len = acc
+        | (str char at s pos) == 46 = cpu instr ident s (pos + 1) len (acc + "__D__")
+        | otherwise = cpu instr ident s (pos + 1) len (acc + (str slice s pos (pos + 1)))
+
 fn :: soften name keywords [RToken] => [RToken]
       soften name keywords toks =  soften with names (keyword names in toks toks []) toks
 

@@ -1249,6 +1249,15 @@ fn :: check call target String [RType] [RTypeError] (Bool, RType) String => RTyp
         prepend type errs arg_errs sig_res
       check call target callee _ arg_errs (True, _) fn_name =
         (TyInt, arg_errs :: [TypeError fn_name ("'" + callee + "' is not a function")])
+      check call target "__cpuvar__" _ arg_errs (False, _) _ =  (TyUnit, arg_errs)
+      check call target "__cpu_in_portable__" _ arg_errs (False, _) fn_name =
+        (TyInt, arg_errs :: [TypeError fn_name "a processor instruction (cpu \"...\") is written in a variant ('on <processor> \"<features>\"'), not in the portable definition"])
+      check call target "__cpu_no_portable__" _ arg_errs (False, _) fn_name =
+        (TyInt, arg_errs :: [TypeError fn_name "a processor operation needs a portable definition: a clause without 'on'"])
+      check call target "__cpu_bad_variant__" _ arg_errs (False, _) fn_name =
+        (TyUnit, arg_errs :: [TypeError fn_name "a variant is written 'name args on <processor> \"<features>\" [by <n>] = body'"])
+      check call target callee (first_ty:_) arg_errs (False, _) _
+        | str starts with callee "__cpu__" = (first_ty, arg_errs)
       check call target callee _ arg_errs (False, _) fn_name
         | str starts with callee "__ambiguous__." = (TyInt, arg_errs :: [TypeError fn_name ("'" + (str slice callee 14 (str len callee)) + "' is in more than one of the modules this one uses; write the module first, as in 'module." + (str slice callee 14 (str len callee)) + "'")])
         | str starts with callee "__unimported__." = (TyInt, arg_errs :: [TypeError fn_name ("'" + (str slice callee 15 (str len callee)) + "' is in a module this one does not import: import that module, or the module you import must offer it with 'export'")])
@@ -1386,6 +1395,16 @@ fn :: check expr RExpr String [RTypeBind] [RTypeBind] => RType [RTypeError]
         tensor from list result (check expr xs fn_name locals fns) fn_name
       check expr (ECall name (a:b:c:d:[])) fn_name locals fns
         | (word builtin bits name) > 0 = with u8 call fact fn_name name (word builtin result name (word builtin bits name) (check expr list [a, b, c, d] fn_name locals fns) fn_name)
+      check expr (ECall "group_pick" (g:l:[])) fn_name locals fns =
+        group pick result "group pick" (check expr g fn_name locals fns) (check expr list [l] fn_name locals fns) fn_name
+      check expr (ECall "group_pick_two" (g:h:l:[])) fn_name locals fns =
+        group pick result "group pick two" (check expr g fn_name locals fns) (check expr list [h, l] fn_name locals fns) fn_name
+      check expr (ECall "group_as_u8" (g:[])) fn_name locals fns =
+        group as result "U8" (check expr g fn_name locals fns) fn_name
+      check expr (ECall "group_as_u16" (g:[])) fn_name locals fns =
+        group as result "U16" (check expr g fn_name locals fns) fn_name
+      check expr (ECall "group_as_u32" (g:[])) fn_name locals fns =
+        group as result "U32" (check expr g fn_name locals fns) fn_name
       check expr (ECall "tensor_bytes" (t:[])) fn_name locals fns =
         t_res = check expr t fn_name locals fns
         with u8 use errs fn_name t (fst ty t_res) (with u8 call fact fn_name "tensor_bytes" (tensor bytes result t_res fn_name))
@@ -2474,7 +2493,7 @@ fn :: numeric tensor errs String RType RType String => [RTypeError]
 fn :: numeric tensor arg errs String [RType] String => [RTypeError]
       numeric tensor arg errs _ [] _ =  []
       numeric tensor arg errs what (t:ts) fn_name
-        | is packed tensor t and what == "a tensor copy (t_)" = numeric tensor arg errs what ts fn_name
+        | is packed tensor t and (what == "a tensor copy (t_)" or what == "a row slice" or what == "a row write") = numeric tensor arg errs what ts fn_name
         | is packed tensor t = [TypeError fn_name (what + " is not available on " + (packed tensor name t))]
         | gen tensor ty t = [TypeError fn_name (what + " needs a tensor of numbers, got a tensor of " + (gen tensor elem str t))]
         | otherwise = numeric tensor arg errs what ts fn_name
@@ -2720,6 +2739,20 @@ fn :: tensor bytes result (RType, [RTypeError]) String => RType [RTypeError]
       tensor bytes result (t, errs) fn_name
         | is packed tensor t = (u8 tensor ty, errs)
         | otherwise = (u8 tensor ty, errs :: [TypeError fn_name ("tensor bytes expects a Tensor[U8], Tensor[U16] or Tensor[U32], got " + (rtype to str t))])
+
+-- Groups (FR-COMP-034): a group is a tensor of U8, U16 or U32. `group pick` gives a group of
+-- the same elements; `group as u32` the same bytes read with that width.
+fn :: group pick result String (RType, [RTypeError]) ([RType], [RTypeError]) String => RType [RTypeError]
+      group pick result what ((TyTensor e _), errs) (_, more) fn_name
+        | is packed elem e = (TyTensor e [], errs :: more)
+        | otherwise = (TyTensor e [], errs :: more :: [TypeError fn_name (what + " needs a group of U8, U16 or U32, got a tensor of " + (rtype to str e))])
+      group pick result what (t, errs) (_, more) fn_name =
+        (t, errs :: more :: [TypeError fn_name (what + " needs a group of U8, U16 or U32, got " + (rtype to str t))])
+
+fn :: group as result String (RType, [RTypeError]) String => RType [RTypeError]
+      group as result e (t, errs) fn_name
+        | is packed tensor t = (TyTensor (TyVar e) [], errs)
+        | otherwise = (TyTensor (TyVar e) [], errs :: [TypeError fn_name ("group as needs a group of U8, U16 or U32, got " + (rtype to str t))])
 
 fn :: tensor words result String (RType, [RTypeError]) String => RType [RTypeError]
       tensor words result e (t, errs) fn_name

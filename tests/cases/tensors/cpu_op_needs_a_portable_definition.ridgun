@@ -1,0 +1,10 @@
+-- @tests TS-COMP-034
+-- case: a `cpu op` with variants and no portable definition does not build
+-- source: FR-COMP-034 point 9 (AC-8)
+-- expect-build-error: a processor operation needs a portable definition
+
+cpu op :: mix Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
+          mix a b on x86-64 "sha"             =  cpu "sha256msg1" a b
+
+fn :: main => ()
+      main =  echo 1

@@ -1552,6 +1552,161 @@ full:
   ret i64 %fr
 }
 
+; ── Groups (FR-COMP-034, ADR-0017): the portable definitions ──
+@rg_msg_grp_idx = private constant [40 x i8] c"group pick: an index is out of the group"
+@rg_msg_grp_kind = private constant [50 x i8] c"group pick two: the groups have different elements"
+@rg_msg_grp_as = private constant [58 x i8] c"group as: the bytes are not a whole number of the elements"
+
+; 150 (g, list) and 151 (a, b, list): a group of the elements the list names,
+; in its order; with two groups an index from the size of a on names b.
+define i64 @rg_grp_pick(i64 %a, i64 %b, i64 %xs, i64 %two) {
+entry:
+  %lg = call i64 @rg_u8_lg(i64 %a)
+  %lgb = call i64 @rg_u8_lg(i64 %b)
+  %samek = icmp eq i64 %lg, %lgb
+  br i1 %samek, label %go, label %kind
+kind:
+  call void @rg_fatal(ptr @rg_msg_grp_kind, i64 50)
+  unreachable
+go:
+  %na = call i64 @rg_u8_count(i64 %a)
+  %nb0 = call i64 @rg_u8_count(i64 %b)
+  %is2 = icmp ne i64 %two, 0
+  %nb = select i1 %is2, i64 %nb0, i64 0
+  %tot = add i64 %na, %nb
+  %n = call i64 @rg_list_len(i64 %xs)
+  %dims = alloca i64, align 8
+  store i64 %n, ptr %dims, align 8
+  %dp = ptrtoint ptr %dims to i64
+  %r = call i64 @rg_pk_new(i64 1, i64 %dp, i64 0, i64 %lg)
+  %dst = call i64 @rg_u8_bytes(i64 %r)
+  %sa = call i64 @rg_u8_bytes(i64 %a)
+  %sb = call i64 @rg_u8_bytes(i64 %b)
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %go ], [ %i1, %put ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %done
+body:
+  %xa = call i64 @rg_list_at(i64 %xs, i64 %i)
+  %xv = call i64 @rg_ld(i64 %xa)
+  %idx = call i64 @rg_int_arg(i64 %xv)
+  %neg = icmp slt i64 %idx, 0
+  %past = icmp sge i64 %idx, %tot
+  %bad = or i1 %neg, %past
+  br i1 %bad, label %oob, label %put
+oob:
+  call void @rg_fatal(ptr @rg_msg_grp_idx, i64 40)
+  unreachable
+put:
+  %ina = icmp slt i64 %idx, %na
+  %src = select i1 %ina, i64 %sa, i64 %sb
+  %jb = sub i64 %idx, %na
+  %j = select i1 %ina, i64 %idx, i64 %jb
+  %v = call i64 @rg_fuse_get(i64 %src, i64 %j, i64 %lg)
+  call void @rg_fuse_put(i64 %dst, i64 %i, i64 %lg, i64 %v)
+  %i1 = add i64 %i, 1
+  br label %loop
+done:
+  ret i64 %r
+}
+
+; 152, 153, 154 (g): the same bytes as a group of elements of 2^lgd bytes.
+define i64 @rg_grp_as(i64 %g, i64 %lgd) {
+entry:
+  %lg = call i64 @rg_u8_lg(i64 %g)
+  %n = call i64 @rg_u8_count(i64 %g)
+  %nb = shl i64 %n, %lg
+  %size = shl i64 1, %lgd
+  %mask = sub i64 %size, 1
+  %rest = and i64 %nb, %mask
+  %whole = icmp eq i64 %rest, 0
+  br i1 %whole, label %make, label %bad
+bad:
+  call void @rg_fatal(ptr @rg_msg_grp_as, i64 58)
+  unreachable
+make:
+  %m = lshr i64 %nb, %lgd
+  %dims = alloca i64, align 8
+  store i64 %m, ptr %dims, align 8
+  %dp = ptrtoint ptr %dims to i64
+  %r = call i64 @rg_pk_new(i64 1, i64 %dp, i64 0, i64 %lgd)
+  %dst = call i64 @rg_u8_bytes(i64 %r)
+  %src = call i64 @rg_u8_bytes(i64 %g)
+  call void @rg_copy(i64 %dst, i64 %src, i64 %nb)
+  ret i64 %r
+}
+
+@rg_msg_grp_row = private constant [84 x i8] c"a row of a table of groups: the table needs two dimensions and the row must be in it"
+@rg_msg_grp_put = private constant [78 x i8] c"a row write of a group: the group must have the size and the elements of a row"
+
+; The address of row r of the packed table t of two dimensions, and the bytes
+; of a row in *nbp; stops when t has another rank or r is not a row.
+define i64 @rg_grp_row_at(i64 %t, i64 %r, ptr %nbp) {
+entry:
+  %k = call i64 @rg_u8_rank(i64 %t)
+  %is2 = icmp eq i64 %k, 2
+  br i1 %is2, label %dims, label %bad
+dims:
+  %d = call i64 @rg_t_data(i64 %t)
+  %rows = call i64 @rg_word_at(i64 %d, i64 1)
+  %cols = call i64 @rg_word_at(i64 %d, i64 2)
+  %neg = icmp slt i64 %r, 0
+  %past = icmp sge i64 %r, %rows
+  %out = or i1 %neg, %past
+  br i1 %out, label %bad, label %ok
+bad:
+  call void @rg_fatal(ptr @rg_msg_grp_row, i64 84)
+  unreachable
+ok:
+  %lg = call i64 @rg_u8_lg(i64 %t)
+  %nb = shl i64 %cols, %lg
+  store i64 %nb, ptr %nbp, align 8
+  %base = call i64 @rg_u8_bytes(i64 %t)
+  %off = mul i64 %r, %nb
+  %a = add i64 %base, %off
+  ret i64 %a
+}
+
+; 155 (t, r): row r of a packed table as a group (a copy).
+define i64 @rg_grp_row(i64 %t, i64 %r) {
+  %nbp = alloca i64, align 8
+  %src = call i64 @rg_grp_row_at(i64 %t, i64 %r, ptr %nbp)
+  %nb = load i64, ptr %nbp, align 8
+  %lg = call i64 @rg_u8_lg(i64 %t)
+  %n = lshr i64 %nb, %lg
+  %dims = alloca i64, align 8
+  store i64 %n, ptr %dims, align 8
+  %dp = ptrtoint ptr %dims to i64
+  %g = call i64 @rg_pk_new(i64 1, i64 %dp, i64 0, i64 %lg)
+  %dst = call i64 @rg_u8_bytes(i64 %g)
+  call void @rg_copy(i64 %dst, i64 %src, i64 %nb)
+  ret i64 %g
+}
+
+; 156 (r, g, t): the group g becomes row r of the packed table t (t is borrowed).
+define void @rg_grp_row_put(i64 %t, i64 %r, i64 %g) {
+entry:
+  %nbp = alloca i64, align 8
+  %dst = call i64 @rg_grp_row_at(i64 %t, i64 %r, ptr %nbp)
+  %nb = load i64, ptr %nbp, align 8
+  %lgt = call i64 @rg_u8_lg(i64 %t)
+  %lgg = call i64 @rg_u8_lg(i64 %g)
+  %ng = call i64 @rg_u8_count(i64 %g)
+  %gb = shl i64 %ng, %lgg
+  %s1 = icmp eq i64 %lgt, %lgg
+  %s2 = icmp eq i64 %gb, %nb
+  %same = and i1 %s1, %s2
+  br i1 %same, label %copy, label %bad
+bad:
+  call void @rg_fatal(ptr @rg_msg_grp_put, i64 78)
+  unreachable
+copy:
+  %src = call i64 @rg_u8_bytes(i64 %g)
+  call void @rg_copy(i64 %dst, i64 %src, i64 %nb)
+  ret void
+}
+
 ; ── Dispatch ─────────────────────────────────────────────────
 
 define i64 @rg_builtin_bytes(i64 %id, i64 %slots, i64 %n) {
@@ -1584,7 +1739,60 @@ entry:
                                 i64 146, label %putw
                                 i64 147, label %getw
                                 i64 148, label %sip
-                                i64 149, label %siplow ]
+                                i64 149, label %siplow
+                                i64 150, label %gpick
+                                i64 151, label %gpick2
+                                i64 152, label %gas0
+                                i64 153, label %gas1
+                                i64 154, label %gas2
+                                i64 155, label %grow
+                                i64 156, label %gput ]
+grow:
+  %t155 = call i64 @rg_slot_at(i64 %slots, i64 0)
+  %rv155 = call i64 @rg_slot_at(i64 %slots, i64 1)
+  %ri155 = call i64 @rg_int_arg(i64 %rv155)
+  %r155 = call i64 @rg_grp_row(i64 %t155, i64 %ri155)
+  call void @rg_drop_slots(i64 %slots, i64 %n)
+  ret i64 %r155
+gput:
+  %rv156 = call i64 @rg_slot_at(i64 %slots, i64 0)
+  %ri156 = call i64 @rg_int_arg(i64 %rv156)
+  %g156 = call i64 @rg_slot_at(i64 %slots, i64 1)
+  %t156 = call i64 @rg_slot_at(i64 %slots, i64 2)
+  call void @rg_grp_row_put(i64 %t156, i64 %ri156, i64 %g156)
+  %ta156 = add i64 %slots, 16
+  call void @rg_st(i64 %ta156, i64 0)
+  call void @rg_drop_slots(i64 %slots, i64 %n)
+  %u156 = call i64 @rg_int(i64 0)
+  ret i64 %u156
+gpick:
+  %g150 = call i64 @rg_slot_at(i64 %slots, i64 0)
+  %x150 = call i64 @rg_slot_at(i64 %slots, i64 1)
+  %r150 = call i64 @rg_grp_pick(i64 %g150, i64 %g150, i64 %x150, i64 0)
+  call void @rg_drop_slots(i64 %slots, i64 %n)
+  ret i64 %r150
+gpick2:
+  %a151 = call i64 @rg_slot_at(i64 %slots, i64 0)
+  %b151 = call i64 @rg_slot_at(i64 %slots, i64 1)
+  %x151 = call i64 @rg_slot_at(i64 %slots, i64 2)
+  %r151 = call i64 @rg_grp_pick(i64 %a151, i64 %b151, i64 %x151, i64 1)
+  call void @rg_drop_slots(i64 %slots, i64 %n)
+  ret i64 %r151
+gas0:
+  %g152 = call i64 @rg_slot_at(i64 %slots, i64 0)
+  %r152 = call i64 @rg_grp_as(i64 %g152, i64 0)
+  call void @rg_drop_slots(i64 %slots, i64 %n)
+  ret i64 %r152
+gas1:
+  %g153 = call i64 @rg_slot_at(i64 %slots, i64 0)
+  %r153 = call i64 @rg_grp_as(i64 %g153, i64 1)
+  call void @rg_drop_slots(i64 %slots, i64 %n)
+  ret i64 %r153
+gas2:
+  %g154 = call i64 @rg_slot_at(i64 %slots, i64 0)
+  %r154 = call i64 @rg_grp_as(i64 %g154, i64 2)
+  call void @rg_drop_slots(i64 %slots, i64 %n)
+  ret i64 %r154
 sip:
   %r148 = call i64 @rg_sip_b(i64 %slots, i64 0)
   call void @rg_drop_slots(i64 %slots, i64 %n)
