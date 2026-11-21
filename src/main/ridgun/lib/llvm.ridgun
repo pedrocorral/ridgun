@@ -366,6 +366,11 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %p_{step} = getelementptr inbounds [{rodata_len} x i8], ptr @__rg_rodata, i64 0, i64 {spec_off}\n  %r_{step} = call i64 @__rg_fast_einsum(ptr %s_{step}, i64 {count}, ptr %p_{step}, i64 {spec_len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NEinsumReal start_slot count spec_off spec_len) step _ rodata_len =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %p_{step} = getelementptr inbounds [{rodata_len} x i8], ptr @__rg_rodata, i64 0, i64 {spec_off}\n  %r_{step} = call i64 @__rg_fast_einsum_real(ptr %s_{step}, i64 {count}, ptr %p_{step}, i64 {spec_len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+      emit llvm instr (NHadamard op_id lhs_slot _ _) step _ _
+        | op_id < 0 =
+          -- a processor operation (FR-COMP-034): the code cpuop.ridgun wrote for it
+          unit = 0 - 1 - op_id
+          "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {lhs_slot}\n  %r_{step} = call i64 @__rg_cpu_unit_{unit}(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NHadamard op_id lhs_slot subs_off _) step _ _
         | op_id >= 1000 =
           kinds = op_id - 1000
@@ -1217,15 +1222,15 @@ fn :: llvm fuse def list [RNativeInstr] String [String] => [String]
         llvm fuse def list ps rodata (acc :: [llvm fuse fn off len (opk - 1000) (str slice rodata off (off + len))])
       llvm fuse def list _ _ acc =  acc
 
-fn :: emit llvm ir RNativeProg => String
-      emit llvm ir (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) =
+fn :: emit llvm ir RNativeProg String => String
+      emit llvm ir (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) cpu_ir =
         fns = x86 mark ir fns False fns0 []
         rlen = llvm rodata len rodata_str
         resc = llvm escape rodata rodata_str
         mod_hdr = "target datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\ntarget triple = \"x86_64-unknown-linux-gnu\"\n\n@__rg_page0 = global {{ ptr, ptr, ptr, ptr, [3936 x i8] }} {{ ptr @__rg_fn_{main_fid}, ptr @__rg_fn_{spawn_fid}, ptr @__rg_fn_{call2_fid}, ptr @__rg_fn_{binop_fid}, [3936 x i8] zeroinitializer }}, section \".rg_page0\", align 8\n@__rg_rodata = private unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"
         fn_chunks = emit llvm fn list fns rlen []
         fuse_chunks = llvm fuse defs (llvm fuse progs fns [] []) rodata_str
-        join str tree ([mod_hdr, join str tree (llvm inline helper lines), "\n", join str tree (llvm helper declaration lines), "\n"] :: fuse_chunks :: fn_chunks :: ["!0 = !{{}}\n"])
+        join str tree ([mod_hdr, join str tree (llvm inline helper lines), "\n", join str tree (llvm helper declaration lines), "\n"] :: fuse_chunks :: [cpu_ir, "\n"] :: fn_chunks :: ["!0 = !{{}}\n"])
 
 -- ── Linker Script & llc + ld Execution Driver ───────────────
 
@@ -1336,8 +1341,8 @@ fn :: keep llvm ir String String => ()
       keep llvm ir "" _ =  ()
       keep llvm ir path ir_text =  write file path ir_text -> ()
 
-fn :: build llvm ir runtime executable RNativeProg String => Int
-      build llvm ir runtime executable nprog output_bin =
+fn :: build llvm ir runtime executable RNativeProg String String => Int
+      build llvm ir runtime executable nprog cpu_ir output_bin =
         pid_s = int to str (sys getpid)
         tmp_base = "/tmp/__rg_llvm_" + pid_s
         ll_path = tmp_base + ".ll"
@@ -1347,7 +1352,7 @@ fn :: build llvm ir runtime executable RNativeProg String => Int
         ensure ir runtime object rt_obj
         ensure ir build script file script
         t0 = timing now
-        ir_text = emit llvm ir nprog
+        ir_text = emit llvm ir nprog cpu_ir
         write file ll_path ir_text -> ()
         keep llvm ir (sys getenv "RIDGUN_KEEP_IR") ir_text
         ir runtime linker script -> write file lds_path _
@@ -1358,11 +1363,11 @@ fn :: build llvm ir runtime executable RNativeProg String => Int
         timing report "LLVM: split, opt, llc, link" t1 timing now
         finish llvm link status output_bin tmp_base
 
-fn :: build llvm x8664 executable RNativeProg String     => Int
-      build llvm x8664 executable nprog       output_bin
+fn :: build llvm x8664 executable RNativeProg String String => Int
+      build llvm x8664 executable nprog       cpu_ir output_bin
         | not (has host llvm toolchain) =
           nprog -> emit x8664 elf -> write elf64 executable output_bin _
-        | otherwise = build llvm ir runtime executable nprog output_bin
+        | otherwise = build llvm ir runtime executable nprog cpu_ir output_bin
 
 -- ── Real tensor element reads (FR-COMP-020 §2) ───────────────
 -- A tensor element is a raw 64-bit word, and `NIndex` returns it as an

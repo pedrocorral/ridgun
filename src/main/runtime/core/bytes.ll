@@ -52,6 +52,7 @@ declare void @rg_fatal(ptr, i64) noreturn
 declare void @rg_oob() noreturn
 declare void @rg_no_builtin(i64) noreturn
 declare void @rg_drop_slots(i64, i64)
+declare i64 @__rg_rt_make_tuple(i64, i64)
 declare i64 @rg_t_new(i64, i64)
 declare i64 @rg_t_data(i64)
 declare i64 @rg_t_len(i64)
@@ -1707,6 +1708,72 @@ copy:
   ret void
 }
 
+@rg_msg_cpu_arg = private constant [90 x i8] c"a processor operation: an argument is not a group of the size and the elements it declares"
+@rg_msg_cpu_only = private constant [56 x i8] c"group as u64 is for the variant of a processor operation"
+
+; The entry points the code of a processor operation calls (the LLVM back end
+; writes that code; these have their own names so that it declares them once).
+; cpu_open (t, k, lg): the address of the k elements of 2^lg bytes of group t.
+define i64 @rg_cpu_open(i64 %t, i64 %k, i64 %lg) {
+entry:
+  %ist = call i1 @rg_has_tag(i64 %t, i64 5)
+  br i1 %ist, label %shape, label %bad
+shape:
+  %lgt = call i64 @rg_u8_lg(i64 %t)
+  %n = call i64 @rg_u8_count(i64 %t)
+  %s1 = icmp eq i64 %lgt, %lg
+  %s2 = icmp eq i64 %n, %k
+  %ok = and i1 %s1, %s2
+  br i1 %ok, label %yes, label %bad
+bad:
+  call void @rg_fatal(ptr @rg_msg_cpu_arg, i64 90)
+  unreachable
+yes:
+  %a = call i64 @rg_u8_bytes(i64 %t)
+  ret i64 %a
+}
+
+; cpu_table (t): the address of the bytes of a packed table.
+define i64 @rg_cpu_table(i64 %t) {
+entry:
+  %ist = call i1 @rg_has_tag(i64 %t, i64 5)
+  br i1 %ist, label %yes, label %bad
+bad:
+  call void @rg_fatal(ptr @rg_msg_cpu_arg, i64 90)
+  unreachable
+yes:
+  %a = call i64 @rg_u8_bytes(i64 %t)
+  ret i64 %a
+}
+
+; cpu_new (k, lg, addr): a new group of k elements of 2^lg bytes; its bytes are at *addr.
+define i64 @rg_cpu_new(i64 %k, i64 %lg, ptr %addr) {
+  %dims = alloca i64, align 8
+  store i64 %k, ptr %dims, align 8
+  %dp = ptrtoint ptr %dims to i64
+  %g = call i64 @rg_pk_new(i64 1, i64 %dp, i64 0, i64 %lg)
+  %a = call i64 @rg_u8_bytes(i64 %g)
+  store i64 %a, ptr %addr, align 8
+  ret i64 %g
+}
+
+define i64 @rg_cpu_int(i64 %v) {
+  %n = call i64 @rg_int_arg(i64 %v)
+  ret i64 %n
+}
+
+define void @rg_cpu_drop(ptr %slots, i64 %n) {
+  %s = ptrtoint ptr %slots to i64
+  call void @rg_drop_slots(i64 %s, i64 %n)
+  ret void
+}
+
+define i64 @rg_cpu_tuple(ptr %slots, i64 %n) {
+  %s = ptrtoint ptr %slots to i64
+  %t = call i64 @__rg_rt_make_tuple(i64 %s, i64 %n)
+  ret i64 %t
+}
+
 ; ── Dispatch ─────────────────────────────────────────────────
 
 define i64 @rg_builtin_bytes(i64 %id, i64 %slots, i64 %n) {
@@ -1746,7 +1813,11 @@ entry:
                                 i64 153, label %gas1
                                 i64 154, label %gas2
                                 i64 155, label %grow
-                                i64 156, label %gput ]
+                                i64 156, label %gput
+                                i64 157, label %gas3 ]
+gas3:
+  call void @rg_fatal(ptr @rg_msg_cpu_only, i64 56)
+  unreachable
 grow:
   %t155 = call i64 @rg_slot_at(i64 %slots, i64 0)
   %rv155 = call i64 @rg_slot_at(i64 %slots, i64 1)

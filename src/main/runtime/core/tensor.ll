@@ -2053,7 +2053,15 @@ pre:
   ; op 1000 and up: a fused element-wise program (fuse.ll); its leaves start
   ; at the slot, and op - 1000 holds the element kinds of its tensors
   %isfuse = icmp sge i64 %op, 1000
-  br i1 %isfuse, label %fuse, label %entry
+  br i1 %isfuse, label %fuse, label %notfuse
+notfuse:
+  ; a negative op: the code of a processor operation (FR-COMP-034), which only the
+  ; LLVM back end writes; here the answer is "none" and the caller runs the
+  ; portable definition
+  %iscpu = icmp slt i64 %op, 0
+  br i1 %iscpu, label %nocpu, label %entry
+nocpu:
+  ret i64 0
 fuse:
   %fkinds = sub i64 %op, 1000
   %fused = call i64 @rg_fuse(i64 %lslot, i64 %subs, i64 %len, i64 %fkinds)

@@ -1432,3 +1432,32 @@ wide:
 plain:
   ret i64 2
 }
+
+; ── Processor operations (FR-COMP-034, ADR-0017) ─────────────
+; cpu_has (pat, m): 1 when the feature word at pat (written " word ", m bytes)
+; is among the flags of /proc/cpuinfo; 0 where the file cannot be read and
+; under RIDGUN_CPU=2 (every operation then runs its portable definition).
+define i64 @rg_cpu_has(i64 %pat, i64 %m) {
+entry:
+  %lim = call i64 @rg_cpu_limit()
+  %low = icmp ule i64 %lim, 2
+  br i1 %low, label %no, label %detect
+detect:
+  %bufp = alloca [8192 x i8], align 8
+  %buf = ptrtoint ptr %bufp to i64
+  %path = ptrtoint ptr @rg_cpuinfo to i64
+  %fd = call i64 @__rg_pal_open(i64 %path, i64 13, i64 0, i64 0)
+  %bad = icmp slt i64 %fd, 0
+  br i1 %bad, label %no, label %read
+read:
+  %n = call i64 @__rg_pal_read(i64 %fd, i64 %buf, i64 8192)
+  %x = call i64 @__rg_pal_close(i64 %fd)
+  %none = icmp sle i64 %n, 0
+  br i1 %none, label %no, label %look
+look:
+  %pp = inttoptr i64 %pat to ptr
+  %r = call i64 @rg_has_bytes(i64 %buf, i64 %n, ptr %pp, i64 %m)
+  ret i64 %r
+no:
+  ret i64 0
+}
