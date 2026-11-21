@@ -1,0 +1,36 @@
+-- @tests TS-COMP-008
+-- case: the parameters of `type W S J R = ...` count wherever they are: inside a function type, a list or another type; `(W S J R)` in a signature is the type, not a tuple of four
+-- source: FR-COMP-008; libs report 2026-11-21
+-- expect-output:
+--   7
+--   3
+--   2
+
+type W1 S J R =
+  w1_n: Int
+  w1_fn: (S J => (S, R))
+
+type Box T =
+  b_items: [T]
+
+type Holder S J R =
+  h_n: Int
+  h_slots: [(Box S)]
+
+fn :: n1 (W1 S J R) => Int
+      n1 p =  w1_n p
+
+fn :: count (Box T) => Int
+      count b =  list len (b_items b)
+
+fn :: slots (Holder S J R) => Int
+      slots h =  list len (h_slots h)
+
+fn :: step Int Int => Int Int
+      step s j =  (s + j, j)
+
+fn :: main => ()
+      main =
+        echo (n1 (W1 7 step))
+        echo (count (Box [1, 2, 3]))
+        echo (slots (Holder 1 [Box [1], Box [2]]))

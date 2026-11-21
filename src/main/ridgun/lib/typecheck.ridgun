@@ -2326,10 +2326,38 @@ fn :: has top comma before nl [RToken] Int => Bool
 
 fn :: is bad strict return [RToken]         => Bool
       is bad strict return (TokLParen:TokRParen:rest) = has top comma before nl rest 0
+      -- `(Int, Int)` is the tuple with a comma; `(T3 A B C) Int` is a type with its arguments and
+      -- then another type, which is the form asked for
       is bad strict return (TokLParen:rest)
-        | not (has arrow before rparen rest 0) = True
+        | has arrow before rparen rest 0 = has top comma before nl rest 1
+        | paren group has comma rest 0 = True
+        | paren group ends the line rest 0 = True
         | otherwise = has top comma before nl rest 1
       is bad strict return rest             =  has top comma before nl rest 0
+
+fn :: paren group has comma [RToken] Int => Bool
+      paren group has comma [] _ = False
+      paren group has comma (TokNewline:_) _ = False
+      paren group has comma (TokEof:_) _ = False
+      paren group has comma (TokComma:_) 0 = True
+      paren group has comma (TokRParen:_) 0 = False
+      paren group has comma (TokRParen:rest) d = paren group has comma rest (d - 1)
+      paren group has comma (TokLParen:rest) d = paren group has comma rest (d + 1)
+      paren group has comma (TokLBracket:rest) d = paren group has comma rest (d + 1)
+      paren group has comma (TokRBracket:rest) d = paren group has comma rest (d - 1)
+      paren group has comma (_:rest) d = paren group has comma rest d
+
+fn :: paren group ends the line [RToken] Int => Bool
+      paren group ends the line [] _ = True
+      paren group ends the line (TokNewline:_) _ = True
+      paren group ends the line (TokEof:_) _ = True
+      paren group ends the line (TokRParen:TokNewline:_) 0 = True
+      paren group ends the line (TokRParen:TokEof:_) 0 = True
+      paren group ends the line (TokRParen:[]) 0 = True
+      paren group ends the line (TokRParen:_) 0 = False
+      paren group ends the line (TokRParen:rest) d = paren group ends the line rest (d - 1)
+      paren group ends the line (TokLParen:rest) d = paren group ends the line rest (d + 1)
+      paren group ends the line (_:rest) d = paren group ends the line rest d
 
 fn :: strict ret errors [RToken]    String    => [RTypeError]
       strict ret errors after_arrow full_name

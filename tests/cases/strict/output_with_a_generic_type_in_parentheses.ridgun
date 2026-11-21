@@ -1,0 +1,19 @@
+-- @tests TS-COMP-008
+-- case: in strict mode `=> (T3 A B C) Int` is two types separated by a space, the form asked for; only a tuple written with a comma is refused
+-- source: FR-COMP-008; libs report 2026-11-21
+-- expect-output:
+--   1 a
+
+type T3 A B C =
+  t3a: A
+  t3b: B
+  t3c: C
+
+fn :: f (T3 A B C) => (T3 A B C) Int
+      f t =  (t, 1)
+
+fn :: show ((T3 Int String Bool), Int) => ()
+      show (t, n) =  echo n (t3b t)
+
+fn :: main => ()
+      main =  show (f (T3 1 "a" True))

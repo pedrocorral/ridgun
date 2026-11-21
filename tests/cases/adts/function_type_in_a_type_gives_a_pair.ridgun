@@ -1,0 +1,26 @@
+-- @tests TS-COMP-008
+-- case: inside a `type`, the function type `(S J => S R)` is read as in a signature: two parameters and the pair as result; `(S J => (S, R))` is the same type
+-- source: FR-COMP-008; libs report 2026-11-21
+-- expect-output:
+--   6 10
+--   6 10
+
+type PoolMsg S J R = PoolMsg (S J => S R) Int Int J
+type PoolMsgB S J R = PoolMsgB (S J => (S, R)) Int Int J
+
+fn :: my worker Int Int => Int Int
+      my worker n job =  (n + 1, job * 2)
+
+fn :: show pair (Int, Int) => ()
+      show pair (a, b) =  echo a b
+
+fn :: run (PoolMsg Int Int Int) => ()
+      run (PoolMsg f s _ j) =  show pair (f s j)
+
+fn :: run b (PoolMsgB Int Int Int) => ()
+      run b (PoolMsgB f s _ j) =  show pair (f s j)
+
+fn :: main => ()
+      main =
+        run (PoolMsg my worker 5 1 5)
+        run b (PoolMsgB my worker 5 1 5)

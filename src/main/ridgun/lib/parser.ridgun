@@ -387,12 +387,12 @@ fn :: parse type tuple rest (String, [RToken]) => String [RToken]
       parse type tuple rest (acc, (TokComma:rest)) =
         p2 = parse type tok rest
         merge type tuple acc p2
+      -- the result of a function type is read as the result of a signature: `(S J => S R)` gives
+      -- the pair, as `fn :: f S J => S R` does (FR-COMP-008)
       parse type tuple rest (acc, (TokFatArrow:rest)) =
-        p_ret = parse type tok rest
-        merge type fn acc p_ret
+        merge type fn acc (parse return types rest)
       parse type tuple rest (acc, (TokArrow:rest)) =
-        p_ret = parse type tok rest
-        merge type fn acc p_ret
+        merge type fn acc (parse return types rest)
       parse type tuple rest (acc, ((TokIdent s):rest))
         | is upper ident s = merge type tuple acc (parse type tok ([TokIdent s] :: rest))
       parse type tuple rest (acc, (TokLBracket:rest)) =
@@ -4753,10 +4753,27 @@ fn :: strip ty brackets String => String
         | (str len s) >= 2 and (str starts with s "[") = strip ty brackets (str slice s 1 ((str len s) - 1))
         | otherwise = s
 
+-- The type variables of a type text: each word of one capital letter, wherever it is (inside a
+-- list, a tuple, a function type or the arguments of another type).
 fn :: collect poly vars in str String [String] => [String]
-      collect poly vars in str s acc =
-        b = strip ty brackets s
-        collect poly var base b acc
+      collect poly vars in str s acc =  collect poly vars scan s 0 (str len s) acc
+
+fn :: collect poly vars scan String Int Int [String] => [String]
+      collect poly vars scan s pos len acc
+        | pos >= len = acc
+        | (is type word char (str char at s pos)) =
+          word_end = type word end s pos len
+          collect poly vars scan s word_end len (collect poly var base (str slice s pos word_end) acc)
+        | otherwise = collect poly vars scan s (pos + 1) len acc
+
+fn :: is type word char Int => Bool
+      is type word char c =  (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or (c >= 48 and c <= 57) or c == 95 or c == 46 or c == 58
+
+fn :: type word end String Int Int => Int
+      type word end s pos len
+        | pos >= len = len
+        | is type word char (str char at s pos) = type word end s (pos + 1) len
+        | otherwise = pos
 
 fn :: collect poly var base String [String] => [String]
       collect poly var base b acc
