@@ -472,7 +472,6 @@ t = tensor from str "hello"                 -- Tensor[U8 * 5]
 png = tensor u8 from list [137, 80, 78, 71] -- fixed bytes; a value outside 0..255 is a runtime error
 crc = crc32 range t 0 5 0                   -- CRC-32 (IEEE, as zlib), 0..4294967295
 crc2 = crc32 range s 2 4 (crc32 range s 0 2 0)  -- chained: same as crc32 range s 0 4 0
-d = sha256 digest t                         -- Tensor[U8 * 32]
 ```
 
 ```ridgun
@@ -1193,9 +1192,9 @@ Ridgun provides standard sequential collection combinators (`map`, `filter`, `fo
    - `siphash13 range : key data Int Int => Int` (`key` and `data` a `String` or a `Tensor[U8]`, then `from`, `to`): the SipHash-1-3 of the bytes `from .. to - 1` with a key of 16 bytes, 64 bits. `siphash13 range low` gives its low 32 bits. A key that is not 16 bytes, or a range outside the data, gives 0.
    - **Idem functions** (`idem ::`, FR-COMP-035): declared as `fn ::`; the body runs once for each different arguments (compared by value: numbers, texts, lists, tuples, values of a type) and every other call gives the result that run had. Without arguments it is one value, or one agent, for the whole program. Calls from several threads run the body once. A parameter that is a function, an agent or a channel stops the build. The results are kept until the program ends.
    - **Processor operations** (`arch ::`, FR-COMP-034, ADR-0017): a library declares a function on groups (tensors of `U8`, `U16` or `U32`, 64 elements at most) with a portable definition and variants written with the instructions of a processor: `name args on x64 [by n] = body`, where `cpu <instruction> operands` names an instruction (`cpu aesenc s k`) with the name its maker gives it. The compiler has the list of instructions (AES, SHA-256 and the carry-less product for x64); a name that is not in it stops the build. The body is group code: element-wise operators with subscripts, `group pick g [..]`, `group pick two a b [..]`, `group as u8|u16|u32 g`, a row of a table `t_(r,)`, a table read `box_(g_i)`, names for values and calls to other `arch ::` functions. The program takes, when it starts, the first variant whose instructions the processor has; `RIDGUN_CPU=2` takes the portable definitions. A function that repeats itself with a count over the rows of a table, with a step of group code, is one loop, and takes `n` rows a turn when it carries no group. Every other back end runs the portable definition.
-   - `sha256 raw` takes a `String` or a `Tensor[U8]` and returns the 32-byte digest as a `String`; `sha256 digest` returns it as a `Tensor[U8 * 32]`.
+   - SHA-256 is not in the compiler from 1.0.56: `sha256 str`, `sha256 raw`, `sha256 bytes`, `sha256 file` and `sha256 digest` are functions of the crypto library (`import crypto`), written on `arch ::` functions (FR-COMP-034 AC-5).
 2. **POSIX Filesystem, Process & Security Built-ins (`FR-VM-002`)**:
-   - **Filesystem**: `list dir`, `file lstat`, `sha256 file`, `sys mkdir`, `sys chmod`.
+   - **Filesystem**: `list dir`, `file lstat`, `sys mkdir`, `sys chmod`.
    - **Process & Environment**: `sys exec`, `sys chdir`, `sys getcwd`, `sys getenv`, `sys setenv`, `sys exit`.
    - **Security & Privilege Separation**: `sys getuid`, `sys getgid`, `sys username`, `sys user groups`, `sys lookup uid gid`, `sys setresgid`, `sys setgroups`, `sys setresuid`, `sys execve`, `sys read pass`.
 3. **Cross-Platform PAL I/O, Polling, Process Primitives, Target ADTs & Declarative `with timeout` Quotas (`FR-COMP-007`)**:

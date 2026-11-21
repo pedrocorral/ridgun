@@ -12,7 +12,7 @@ related: [ADR-0008]
 # FR-VM-002 — Native POSIX Filesystem, Process, and Security Built-ins
 
 ## Statement
-The `ridgunc` runtime SHALL provide direct OS/POSIX built-in functions for filesystem inspection (`list_dir`, `file_lstat`, `sha256_file`, `sys_mkdir`, `sys_chmod`), process and environment management (`sys_exec`, `sys_chdir`, `sys_getcwd`, `sys_getenv`, `sys_setenv`, `sys_exit`), and privilege separation (`sys_getuid`, `sys_getgid`, `sys_username`, `sys_user_groups`, `sys_lookup_uid_gid`, `sys_setresgid`, `sys_setgroups`, `sys_setresuid`, `sys_execve`, `sys_read_pass`) without invoking `/bin/sh`.
+The `ridgunc` runtime SHALL provide direct OS/POSIX built-in functions for filesystem inspection (`list_dir`, `file_lstat`, `sys_mkdir`, `sys_chmod`), process and environment management (`sys_exec`, `sys_chdir`, `sys_getcwd`, `sys_getenv`, `sys_setenv`, `sys_exit`), and privilege separation (`sys_getuid`, `sys_getgid`, `sys_username`, `sys_user_groups`, `sys_lookup_uid_gid`, `sys_setresgid`, `sys_setgroups`, `sys_setresuid`, `sys_execve`, `sys_read_pass`) without invoking `/bin/sh`.
 
 ## Functional Specification
 
@@ -20,7 +20,7 @@ The `ridgunc` runtime SHALL provide direct OS/POSIX built-in functions for files
 - **`list_dir : String => [String]`**: Returns sorted entry names in directory `path` (excluding `.` and `..`, or raw entries via `std::fs::read_dir`).
 - **`file_lstat : String => (Bool, String, Int, Int, Int, String, String, Int, String)`**:
   - Inspects `path` via `lstat(2)` (not following symlinks) and returns `(exists, kind, mode, nlink, size, owner, group, mtime, symlink_target)` where `kind` is `"file"`, `"dir"`, `"link"`, `"fifo"`, `"sock"`, `"block"`, or `"char"`, and `mode` is the octal permission bits (`0o7777`).
-- **`sha256_file : String => String`**: Computes the 64-character lowercase hex SHA-256 digest of `path`.
+- **`sha256_file`**: removed in 1.0.56; `sha256 file` is a function of the crypto library (FR-COMP-034 AC-5).
 - **`sys_mkdir : String Int => Int`**: Creates directory `path` with mode `mode`, returning `0` on success.
 - **`sys_chmod : String Int => Int`**: Sets permissions on `path` to `mode`, returning `0` on success.
 - **`remove_file : String => Int`**: Removes the file (or link) `path`, returning `0` or `-errno` (`unlinkat(2)`). It does not remove a folder.

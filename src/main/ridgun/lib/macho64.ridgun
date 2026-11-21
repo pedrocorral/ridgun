@@ -110,6 +110,15 @@ fn :: repeat hash slots Int [Int] [Int] => [Int]
         | count <= 0 = acc
         | otherwise  = repeat hash slots (count - 1) h (acc :: h)
 
+fn :: macho64 adhoc page digest => [Int]
+      macho64 adhoc page digest =  map (b => macho64 signed byte b) [179, 71, 202, 211, 198, 79, 44, 113, 220, 37, 204, 226, 123, 14, 48, 163, 108, 184, 213, 178, 142, 217, 176, 15, 96, 104, 200, 252, 5, 93, 233, 97]
+
+-- A byte as `str char at` gives it: 128 to 255 are negative.
+fn :: macho64 signed byte Int => Int
+      macho64 signed byte b
+        | b >= 128 = b - 256
+        | otherwise = b
+
 fn :: build macho64 adhoc codesig Int             => [Int]
       build macho64 adhoc codesig text_seg_filesz =
         -- CSMAGIC_EMBEDDED_SIGNATURE = 0xFADE0CC0 (4208856256), CSMAGIC_CODEDIRECTORY = 0xFADE0C02 (4208856066)
@@ -119,7 +128,8 @@ fn :: build macho64 adhoc codesig Int             => [Int]
         hash_off = cd_hdr_len + 8
         cd_len = hash_off + (n_pages * 32)
         super_len = 20 + cd_len
-        page_digest = str to bytes (sha256 raw "ridgun-macho64-adhoc-code-directory")
+        -- SHA-256 of "ridgun-macho64-adhoc-code-directory", written out: the compiler has no SHA-256 (FR-COMP-034 AC-5)
+        page_digest = macho64 adhoc page digest
         hashes = repeat hash slots n_pages page_digest []
         super_hdr = (u32 be 4208856256) :: (u32 be super_len) :: (u32 be 1) :: (u32 be 0) :: (u32 be 20)
         -- version = 0x20400 (132096), flags = 0x20002 (131074 adhoc | linker-signed), hashOffset, identOffset = 88

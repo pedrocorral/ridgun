@@ -151,7 +151,6 @@ O propio compilador `ridgunc`, o xestor `stable` e utilidades de sistemas Unix e
 | `read file` / `write file` | `String => String` / `String String => ()` | Lectura e escritura íntegra de ficheiros en disco. |
 | `read bytes` / `write bytes` | `String => Tensor[U8]` / `String Tensor[U8] => ()` | Lectura e escritura binaria exacta byte a byte (`0..255`). |
 | `list dir` / `file lstat` | `String => [String]` / `String => ...` | Listaxe de directorios e inspección de metadatos POSIX (`lstat`). |
-| `sha256 file` / `sha256 str` / `sha256 raw` | `String => String` | Hash criptográfico SHA-256 nativo (en hexadecimal de 64 caracteres ou resumo binario cru de 32 bytes con `sha256 raw` / `sha256 bytes`). |
 | `sys exec` / `shell exec` | `... => Int` | Execución de procesos do sistema operativo. |
 | `sys getcwd` / `sys chdir` | `=> String` / `String => Int` | Consultar ou mudar o directorio de traballo. |
 | `sys getenv` / `sys setenv` | `String => String` / `String String => Int` | Variables de contorno do proceso. |

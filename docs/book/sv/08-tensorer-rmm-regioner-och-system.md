@@ -151,7 +151,6 @@ Själva kompilatorn `ridgunc`, bygghanteraren `stable` och Unix-systemverktyg ä
 | `read file` / `write file` | `String => String` / `String String => ()` | Läsning och skrivning av hela filer på disk. |
 | `read bytes` / `write bytes` | `String => Tensor[U8]` / `String Tensor[U8] => ()` | Exakt binär läsning och skrivning byte för byte (`0..255`). |
 | `list dir` / `file lstat` | `String => [String]` / `String => ...` | Listning av kataloger och inspektion av POSIX-metadata (`lstat`). |
-| `sha256 file` / `sha256 str` / `sha256 raw` | `String => String` | Inbyggd kryptografisk SHA-256-hash (64 tecken hexadecimalt eller rått 32-bytes binärt sammandrag med `sha256 raw` / `sha256 bytes`). |
 | `sys exec` / `shell exec` | `... => Int` | Körning av operativsystemprocesser. |
 | `sys getcwd` / `sys chdir` | `=> String` / `String => Int` | Fråga efter eller byt aktuell arbetskatalog. |
 | `sys getenv` / `sys setenv` | `String => String` / `String String => Int` | Processens miljövariabler. |

@@ -151,7 +151,6 @@ Lehen klausulak leku guztietan funtzionatzen du, baita WebAssemblyn ere. `on x64
 | `read file` / `write file` | `String => String` / `String String => ()` | Diskoko fitxategien irakurketa eta idazketa osoa. |
 | `read bytes` / `write bytes` | `String => Tensor[U8]` / `String Tensor[U8] => ()` | Bytez byteko (`0..255`) irakurketa eta idazketa bitar zehatza. |
 | `list dir` / `file lstat` | `String => [String]` / `String => ...` | Direktorioen zerrendatzea eta POSIX metadatuen ikuskapena (`lstat`). |
-| `sha256 file` / `sha256 str` / `sha256 raw` | `String => String` | SHA-256 hash kriptografiko natiboa (64 karaktereko hamaseitarrean edo 32 byteko laburpen bitar gordinean `sha256 raw` / `sha256 bytes`-ekin). |
 | `sys exec` / `shell exec` | `... => Int` | Sistema eragileko prozesuen exekuzioa. |
 | `sys getcwd` / `sys chdir` | `=> String` / `String => Int` | Laneko direktorioa kontsultatu edo aldatu. |
 | `sys getenv` / `sys setenv` | `String => String` / `String String => Int` | Prozesuaren ingurune-aldagaiak. |

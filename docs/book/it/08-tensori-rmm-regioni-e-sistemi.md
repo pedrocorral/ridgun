@@ -161,8 +161,6 @@ Lo stesso compilatore `ridgunc`, il gestore `stable` e utilità di sistema Unix 
 | `read file` / `write file` | `String => String` / `String String => ()` | Lettura e scrittura integrale di file su disco. |
 | `read bytes` / `write bytes` | `String => Tensor[U8]` / `String Tensor[U8] => ()` | Lettura e scrittura binaria esatta byte per byte (`0..255`). |
 | `list dir` / `file lstat` | `String => [String]` / `String => ...` | Elenco di directory e ispezione dei metadati POSIX (`lstat`). |
-| `sha256 file` / `sha256 str` | `String => String` | Hash crittografico SHA-256 nativo in esadecimale (64 caratteri). |
-| `sha256 raw` / `sha256 bytes` | `String => String` | Digest SHA-256 binario grezzo da 32 byte (con supporto completo per byte `0x00` intermedi e zero conversioni hex). |
 | `sys exec` / `shell exec` | `... => Int` | Esecuzione di processi del sistema operativo. |
 | `sys getcwd` / `sys chdir` | `=> String` / `String => Int` | Consultare o cambiare la directory di lavoro. |
 | `sys getenv` / `sys setenv` | `String => String` / `String String => Int` | Variabili d'ambiente del processo. |

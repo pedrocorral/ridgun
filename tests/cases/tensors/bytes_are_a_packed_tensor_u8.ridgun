@@ -1,5 +1,5 @@
 -- @tests TS-COMP-022
--- case: a Tensor[U8] stores bytes: reads give 0..255, writes are in place, shape patterns, echo, tensor to list, equality, conversions with String, files, sha256 digest, crc32 range and sys call with a buffer
+-- case: a Tensor[U8] stores bytes: reads give 0..255, writes are in place, shape patterns, echo, tensor to list, equality, conversions with String, files, crc32 range and sys call with a buffer
 -- source: FR-COMP-022 §1-8
 -- expect-output:
 --   3421780262
@@ -17,9 +17,6 @@
 --   False
 --   [22, 5, 0, 255]
 --   [1, 2, 3]
---   186
---   32
---   True
 --   0
 --   abc
 --   4
@@ -68,10 +65,6 @@ fn :: main => ()
         echo (tensor to list r)
         write bytes "/tmp/rg_case_bytes_list.bin" [1, 2, 3]
         echo (tensor to list (read bytes "/tmp/rg_case_bytes_list.bin"))
-        d = sha256 digest "abc"
-        echo d_(0)
-        echo (str len (sha256 raw t))
-        echo ((sha256 raw (tensor from str "abc")) == (sha256 raw "abc"))
         ts = Tensor[U8 * 16]
         echo (sys call 228 1 ts 0)
         n = sys write from 1 (tensor from str "abc\n") 0 4

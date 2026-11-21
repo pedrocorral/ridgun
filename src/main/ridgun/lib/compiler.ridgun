@@ -1394,10 +1394,6 @@ fn :: builtin call id String             => Int
       builtin call id "shell_exec"       =  17
       builtin call id "list_dir"         =  18
       builtin call id "file_lstat"       =  19
-      builtin call id "sha256_file"      =  20
-      builtin call id "sha256_str"       =  21
-      builtin call id "sha256_raw"       =  36
-      builtin call id "sha256_bytes"     =  36
       builtin call id "sys_chdir"        =  22
       builtin call id "sys_getenv"       =  23
       builtin call id "sys_exit"         =  24
@@ -1492,7 +1488,6 @@ fn :: builtin call id String             => Int
       builtin call id "tensor_to_str"    =  109
       builtin call id "sys_read_into"    =  114
       builtin call id "sys_write_from"   =  115
-      builtin call id "sha256_digest"    =  118
       builtin call id "sys_deadline_ms"  =  72
       builtin call id "sys_remaining_ms" =  73
       builtin call id "sys_sleep_ms"     =  74
@@ -2638,14 +2633,6 @@ fn :: lower call expr RNativeEnv String [RExpr] [String] Int RNativeCode => RNat
           lower filter or closure filter env fname args bound_locals sp st
         | fname == "fold" =
           lower fold or closure fold env args bound_locals sp st
-      lower call expr env "sha256_raw" (d:[]) bound_locals sp st
-        | (lookup local bound_locals "sha256_raw") < 0 and (expr tensor kind env d) == "B" =
-          st1 = lower expr list to slots env [d] bound_locals sp 0 st
-          nc emit st1 (NCallBuiltin 117 sp 1) (sp + 2)
-      lower call expr env "sha256_raw" ((EBin OpAdd a b):[]) bound_locals sp st
-        | (lookup local bound_locals "sha256_raw") < 0 =
-          st1 = lower expr list to slots env [a, b] bound_locals sp 0 st
-          nc emit st1 (NCallBuiltin 89 sp 2) (sp + 3)
       lower call expr env "str_char_at" ((EVar s_var):idx_e:[]) bound_locals sp st
         | (lookup local bound_locals "str_char_at") < 0 and (lookup local bound_locals s_var) >= 0 =
           s_slot = env var slot env s_var

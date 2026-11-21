@@ -71,7 +71,7 @@ Los tipos escalares de Ridgun son directos y sin sorpresas:
 | `U64` | Entero de 64 bits sin signo (`u64`) para criptografía y sistemas | `0xdeadbeefcafe0001`, `a xor b`, `x rotr 24` |
 | `Byte` | Octeto sin signo (`0..255`) en tensores y buffers binarios | `Tensor[Byte * 64]` |
 | `Real` / `Float` | Decimal de doble precisión (`f64`) | `3.14159`, `0.001`, `-2.5` |
-| `String` | Cadena de texto o buffer binario inmutable con longitud explícita | `"Hola"`, `'ruta\cruda'`, `sha256 raw "abc"` |
+| `String` | Cadena de texto o buffer binario inmutable con longitud explícita | `"Hola"`, `'ruta\cruda'` |
 | `Char` | Código de carácter | Devuelto por `str char at` |
 | `Bool` | Booleano de toda la vida | `True`, `False` |
 | `()` | Vacío (*Unit*, cuando solo imprimes o haces I/O) | `()` |

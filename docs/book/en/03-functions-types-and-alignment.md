@@ -68,7 +68,7 @@ Ridgun's scalar types are direct and surprise-free:
 | `U64` | Unsigned 64-bit integer (`u64`) for cryptography and systems | `0xdeadbeefcafe0001`, `a xor b`, `x rotr 24` |
 | `Byte` | Unsigned octet (`0..255`) in tensors and binary buffers | `Tensor[Byte * 64]` |
 | `Real` / `Float` | Double-precision float (`f64`) | `3.14159`, `0.001`, `-2.5` |
-| `String` | Immutable text or length-delimited binary buffer | `"Hello"`, `'raw\path'`, `sha256 raw "abc"` |
+| `String` | Immutable text or length-delimited binary buffer | `"Hello"`, `'raw\path'` |
 | `Char` | Character code point | Returned by `str char at` |
 | `Bool` | Classic boolean | `True`, `False` |
 | `()` | Empty (*Unit*, when you only print or perform I/O) | `()` |

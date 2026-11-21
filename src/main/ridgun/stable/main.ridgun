@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/stable/main.ridgun
--- `stable` v1.0.55 — The Interactive Build Tool for Ridgun (100% Ridgun)
+-- `stable` v1.0.56 — The Interactive Build Tool for Ridgun (100% Ridgun)
 -- Written in Ridgun's natural-language mixfix operator style (`op :: ...`).
 -- Decoupled from `ridgunc` internals per ADR-0001: delegates `check`,
 -- `build`, `build lib`, and test/plugin compilation to the
@@ -729,13 +729,18 @@ op :: ensure target built Bool from String into String version String => Int
 -- the same second as the last build is still seen.
 op :: source stamp => String
       source stamp =
-        lines = stamp files in "." top True -> map (f => (sha256 file f) + "  " + f + "\n")
+        lines = stamp files in "." top True -> map (f => (stamp of (read file f)) + "  " + f + "\n")
         rg_bin = resolve ridgunc binary
-        sha256 str ((str join lines "") + (compiler stamp of rg_bin))
+        stamp of ((str join lines "") + (compiler stamp of rg_bin))
+
+-- The stamp says whether something changed; it keeps nothing secret. SipHash-1-3 (FR-COMP-033)
+-- with a fixed key, as a number in text. It was SHA-256 of the runtime up to 1.0.55.
+fn :: stamp of String => String
+      stamp of data =  int to str (siphash13 range "ridgun-stable-st" data 0 (str len data))
 
 op :: compiler stamp of String => String
       compiler stamp of rg_bin
-        | file rg_bin exists = sha256 file rg_bin
+        | file rg_bin exists = stamp of (read file rg_bin)
         | otherwise = rg_bin
 
 -- The sources a build reads, folder by folder in name order; ./target and ./.git are left out.
@@ -1741,7 +1746,7 @@ op :: dispatch command StableCommand on StableConfig => Bool StableConfig Int
       dispatch command CmdExit on cfg = (False, cfg, 0)
       dispatch command CmdHelp on cfg = (True, cfg, run task help)
       dispatch command CmdVersion on cfg =
-        echo "stable 1.0.55 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
+        echo "stable 1.0.56 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
         (True, cfg, 0)
       dispatch command CmdInfo on cfg = (True, cfg, run task info on cfg)
       dispatch command CmdReload on _ =
@@ -1823,12 +1828,12 @@ op :: report reload config StableConfig name String => Bool StableConfig Int
 
 op :: start interactive shell for StableConfig => ()
       start interactive shell for (ProjectConfig "" ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.55 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.56 (Ridgun Build Tool — 100% Ridgun)"
         log info "No build.ridgun found in current directory. Run 'init' or 'new <name>' to create a project."
         log info "Commands: 'new', 'init', 'help', 'exit'"
         repl loop for (ProjectConfig "" ver main_ep sdir tdir out_dir)
       start interactive shell for (ProjectConfig name_str ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.55 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.56 (Ridgun Build Tool — 100% Ridgun)"
         log info "Loading project definition from build.ridgun ..."
         log info "Set current project to '{name_str}' v{ver} (main: {main_ep})"
         log info "Commands: 'built' (or 'build'), 'run', 'test', 'check', 'clean', 'info', 'exit'"
