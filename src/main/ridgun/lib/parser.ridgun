@@ -8320,7 +8320,18 @@ fn :: soften scan (RBst [[String]]) [RToken] [RToken] => [RToken]
 
 fn :: soften at (RBst [[String]]) Int [RToken] [RToken] => [RToken]
       soften at names 0 (t:rest) acc =  soften scan names rest ([t] :: acc)
+      soften at names 2 (t:rest) acc
+        | field update not name ([t] :: rest) acc = soften scan names rest ([t] :: acc)
       soften at names k toks acc =  soften scan names (list drop toks k) (rev onto acc (soften window (list take toks k)))
+
+-- `st with entries = x` after an expression changes the field `entries`, also when a function
+-- `with entries` is declared: `with`, one word and `=` in the middle of a line is the record form.
+-- At the start of a line it is a clause of that function.
+fn :: field update not name [RToken] [RToken] => Bool
+      field update not name (TokWith:(TokIdent _):TokEquals:_) (TokNewline:_) =  False
+      field update not name (TokWith:(TokIdent _):TokEquals:_) [] =  False
+      field update not name (TokWith:(TokIdent _):TokEquals:_) _ =  True
+      field update not name _ _ =  False
 
 fn :: rev onto [RToken] [RToken] => [RToken]
       rev onto acc [] =  acc

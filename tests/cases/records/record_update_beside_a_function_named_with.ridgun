@@ -1,0 +1,21 @@
+-- @tests TS-COMP-032
+-- case: `st with entries = x` changes the field `entries` also when a function `with entries` is declared, in the body of that function and elsewhere; the function is still called by its name
+-- source: report of libs 2026-11-19 (wildcat)
+-- expect-output:
+--   2 0
+--   1 5
+--   3 0
+
+type St = entries: [Int], count: Int
+
+fn :: with entries St [Int] => St
+      with entries st es =  st with entries = es
+
+fn :: main => ()
+      main =
+        s = with entries (St [] 0) [1, 2]
+        echo (list len (entries s)) (count s)
+        t = s with entries = [9], count = 5
+        echo (list len (entries t)) (count t)
+        u = with entries t [1, 2, 3] with count = 0
+        echo (list len (entries u)) (count u)

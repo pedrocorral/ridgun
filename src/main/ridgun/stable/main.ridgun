@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/stable/main.ridgun
--- `stable` v1.0.45 — The Interactive Build Tool for Ridgun (100% Ridgun)
+-- `stable` v1.0.46 — The Interactive Build Tool for Ridgun (100% Ridgun)
 -- Written in Ridgun's natural-language mixfix operator style (`op :: ...`).
 -- Decoupled from `ridgunc` internals per ADR-0001: delegates `check`,
 -- `build`, `build lib`, and test/plugin compilation to the
@@ -1126,13 +1126,18 @@ op :: copy bundles String named String => ()
 op :: copy bundle list [String] from String named String => ()
       copy bundle list []     from _   named _     =  ()
       copy bundle list (f:fs) from dir named bname
+        | (str ends with f ".rglib") and (is file (dir + "/" + (rglib base of f) + ".ridgunlib")) = copy bundle list fs from dir named bname
         | (rglib base of f) == bname or (not (is dir (".stable/deps/" + (rglib base of f)))) =
           copy file (dir + "/" + f) to (".stable/deps/" + f)
           copy bundle list fs from dir named bname
         | otherwise = copy bundle list fs from dir named bname
 
+-- The name of a bundle file without its extension. A `.rglib` beside a `.ridgunlib` of the same
+-- name is a build from before 1.0.10 that was left in `target`: it is not copied.
 op :: rglib base of String => String
-      rglib base of f =  str slice f 0 ((str len f) - 6)
+      rglib base of f
+        | str ends with f ".ridgunlib" = str slice f 0 ((str len f) - 10)
+        | otherwise = str slice f 0 ((str len f) - 6)
 
 -- A dependency stays under .stable/deps: ridgunc reads .stable/deps/<name>/src/main/ridgun/lib/<module>.ridgun,
 -- so nothing is copied into the project's own sources (FR-TOOL-002 AC7).
@@ -1652,7 +1657,7 @@ op :: dispatch command StableCommand on StableConfig => Bool StableConfig Int
       dispatch command CmdExit on cfg = (False, cfg, 0)
       dispatch command CmdHelp on cfg = (True, cfg, run task help)
       dispatch command CmdVersion on cfg =
-        echo "stable 1.0.45 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
+        echo "stable 1.0.46 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
         (True, cfg, 0)
       dispatch command CmdInfo on cfg = (True, cfg, run task info on cfg)
       dispatch command CmdReload on _ =
@@ -1734,12 +1739,12 @@ op :: report reload config StableConfig name String => Bool StableConfig Int
 
 op :: start interactive shell for StableConfig => ()
       start interactive shell for (ProjectConfig "" ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.45 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.46 (Ridgun Build Tool — 100% Ridgun)"
         log info "No build.ridgun found in current directory. Run 'init' or 'new <name>' to create a project."
         log info "Commands: 'new', 'init', 'help', 'exit'"
         repl loop for (ProjectConfig "" ver main_ep sdir tdir out_dir)
       start interactive shell for (ProjectConfig name_str ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.45 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.46 (Ridgun Build Tool — 100% Ridgun)"
         log info "Loading project definition from build.ridgun ..."
         log info "Set current project to '{name_str}' v{ver} (main: {main_ep})"
         log info "Commands: 'built' (or 'build'), 'run', 'test', 'check', 'clean', 'info', 'exit'"

@@ -1,0 +1,20 @@
+-- @tests TS-VM-002
+-- case: `sys mkdir "a/b/c" mode` makes `a`, `a/b` and `a/b/c` when they are missing, gives 0, and gives 0 again when the folder is there
+-- source: FR-VM-002; report of libs 2026-11-19 (parents were made up to 1.0.17)
+-- expect-output:
+--   0 0
+--   here
+--   0 0 0
+
+fn :: main => ()
+      main =
+        first = sys mkdir "smk_a/b/c" 493
+        again = sys mkdir "smk_a/b/c" 493
+        echo first again
+        write file "smk_a/b/c/f.txt" "here"
+        echo (read file "smk_a/b/c/f.txt")
+        r0 = remove file "smk_a/b/c/f.txt"
+        r1 = remove dir "smk_a/b/c"
+        r2 = remove dir "smk_a/b"
+        r3 = remove dir "smk_a"
+        echo (r0 + r1) r2 r3

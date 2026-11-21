@@ -7,7 +7,7 @@
 ; argument slots. Results observed on the Linux build where no document
 ; states them: a missing file reads as "", `write file` gives (), a folder
 ; that cannot be listed gives [], `sys mkdir` gives 0 when the folder is
-; already there, `sys deadline ms` gives 0 outside `with timeout`.
+; already there and makes the missing parent folders, `sys deadline ms` gives 0 outside `with timeout`.
 ; ============================================================
 
 declare i64 @rg_ld(i64)
@@ -720,6 +720,36 @@ none:
 ; Builtins of this file; any other id goes on to the agents.
 declare i64 @__rg_pal_poll(i64, i64, i64)
 
+; mkdir of the n bytes at p; when a parent folder is missing (-2) the parents
+; are made first, from the left, and the folder again (as `mkdir -p`).
+define internal i64 @rg_mkdir_all(i64 %p, i64 %n, i64 %mode) {
+entry:
+  %r0 = call i64 @__rg_pal_mkdir(i64 %p, i64 %n, i64 %mode)
+  %noent = icmp eq i64 %r0, -2
+  br i1 %noent, label %loop, label %done
+loop:
+  %i = phi i64 [ 1, %entry ], [ %i1, %next ]
+  %in = icmp slt i64 %i, %n
+  br i1 %in, label %look, label %last
+look:
+  %a = add i64 %p, %i
+  %c = call i64 @rg_ldb(i64 %a)
+  %slash = icmp eq i64 %c, 47
+  br i1 %slash, label %make, label %next
+make:
+  %x = call i64 @__rg_pal_mkdir(i64 %p, i64 %i, i64 %mode)
+  br label %next
+next:
+  %i1 = add i64 %i, 1
+  br label %loop
+last:
+  %r1 = call i64 @__rg_pal_mkdir(i64 %p, i64 %n, i64 %mode)
+  br label %done
+done:
+  %r = phi i64 [ %r0, %entry ], [ %r1, %last ]
+  ret i64 %r
+}
+
 define i64 @rg_builtin_sys(i64 %id, i64 %slots, i64 %n) {
 entry:
   switch i64 %id, label %next [ i64 0, label %cli
@@ -822,7 +852,7 @@ mkdir:
   %m46 = call i64 @rg_int_of(i64 %m46v)
   %pd46 = call i64 @rg_str_data(i64 %p46)
   %pl46 = call i64 @rg_str_len(i64 %p46)
-  %c46 = call i64 @__rg_pal_mkdir(i64 %pd46, i64 %pl46, i64 %m46)
+  %c46 = call i64 @rg_mkdir_all(i64 %pd46, i64 %pl46, i64 %m46)
   %d46 = call i64 @__rg_rt_drop_val(i64 %p46)
   %ex46 = icmp eq i64 %c46, -17
   %v46 = select i1 %ex46, i64 0, i64 %c46

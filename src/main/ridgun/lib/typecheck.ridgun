@@ -1288,8 +1288,10 @@ fn :: check one record field RType String (RType, [RTypeError]) String (Bool, RT
         | not (types compatible base_ty rec_ty) = val_errs :: [TypeError fn_name ("record field '" + fname + "' belongs to " + (rtype to str rec_ty) + ", not " + (rtype to str base_ty))]
         | not (types compatible val_ty fty) = val_errs :: [TypeError fn_name ("record field '" + fname + "' has type " + (rtype to str val_ty) + ", expected " + (rtype to str fty))]
         | otherwise = val_errs
-      check one record field _ fname (_, val_errs) fn_name _ =
-        val_errs :: [TypeError fn_name ("unknown record field '" + fname + "'")]
+      check one record field _ fname (_, val_errs) fn_name _
+        | str starts with fname "__unimported__." =
+          val_errs :: [TypeError fn_name ("'" + (str slice fname 15 (str len fname)) + "' is in a module this one does not import: import that module, or the module you import must offer it with 'export'")]
+        | otherwise = val_errs :: [TypeError fn_name ("unknown record field '" + fname + "'")]
 
 fn :: check expr list [RExpr] String [RTypeBind] [RTypeBind] => [RType] [RTypeError]
       check expr list [] _ _ _ = ([], [])
