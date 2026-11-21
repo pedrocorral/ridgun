@@ -1,0 +1,10 @@
+-- @tests TS-COMP-035
+-- case: a parameter of an `idem ::` function that cannot be compared by value (a function, an agent) stops the build
+-- source: FR-COMP-035 point 3; AC-6
+-- expect-build-error: cannot be compared by value
+
+idem :: apply (Int => Int) Int => Int
+        apply f n =  f n
+
+fn :: main => ()
+      main =  echo (apply (x => x + 1) 2)

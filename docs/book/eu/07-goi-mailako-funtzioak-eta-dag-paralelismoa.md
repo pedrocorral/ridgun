@@ -253,7 +253,7 @@ fn :: main => ()
         echo lehena "|" bigarrena
 ```
 
-### 4. Hustubide-agenteak (*fire-and-forget* `agent sink`), postontzi globalak (`agent ::`) eta proba deterministak (`with agent`)
-Ikuskaritza asinkronoa, metrikak edo trazabilitate zeharkakoa behar dituzunean sinadura guztiak zikindu gabe eta irakurri gabeko erantzunak irteera-ilaran pilatu gabe, Ridgunek **hustubide-agenteak (`agent sink`)** eta **goi-mailako postontzi globalak (`agent ::`)** eskaintzen ditu (`agent dropped`, `agent flush`, `agent state` eta `with agent audit_log = espioia do ...`), baita langile anitzen artean parteka daitezkeen `Channel` eta `Agent` deskribatzaileak ere.
+### 4. Hustubide-agenteak (*fire-and-forget* `agent sink`), eta programa baten agente bakarra (`idem ::`)
+Ikuskaritza asinkronoa, metrikak edo trazabilitate zeharkakoa behar dituzunean sinadura guztiak zikindu gabe eta irakurri gabeko erantzunak irteera-ilaran pilatu gabe, Ridgunek **hustubide-agenteak (`agent sink`)** eta **`idem ::` funtzioak** eskaintzen ditu (`agent dropped`, `agent flush`, `agent state`), baita langile anitzen artean parteka daitezkeen `Channel` eta `Agent` deskribatzaileak ere. `idem ::` funtzio batek bere gorputza behin exekutatzen du argumentu desberdin bakoitzeko: argumenturik gabe (`idem :: audit log => SinkAgent Int [Int]`) agente bera ematen dio deitzen dion orori, eta haren mezuak `main` amaitzean prozesatzen dira; argumentuekin (`idem :: binomial Int Int => Int`) dei bakoitzaren emaitza gordetzen du.
 
 Eta orain, lotu gerrikoa **08. kapitulurako**, amaiera handirako: **konpilazio-garaian egiaztatutako dimentsioak dituzten tentsoreak, memoria-eskualde deterministak eta UNIX/POSIX sistemen programazioa**.

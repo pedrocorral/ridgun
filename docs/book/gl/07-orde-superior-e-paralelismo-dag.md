@@ -253,7 +253,7 @@ fn :: main => ()
         echo primeiro "|" segundo
 ```
 
-### 4. Axentes sumidoiro (*fire-and-forget* `agent sink`), caixas de correo globais (`agent ::`) e probas deterministas (`with agent`)
-Cando precisas auditoría asíncrona, métricas ou trazabilidade transversal sen ensuciar todas as sinaturas nin acumular respostas sen ler nunha cola de saída, Ridgun ofrece **axentes sumidoiro (`agent sink`)** e **caixas de correo globais de nivel superior (`agent ::`)** (`agent dropped`, `agent flush`, `agent state` e `with agent audit_log = espia do ...`), ademais de descritores `Channel` e `Agent` compartibles entre múltiples traballadores.
+### 4. Axentes sumidoiro (*fire-and-forget* `agent sink`), e o axente único dun programa (`idem ::`)
+Cando precisas auditoría asíncrona, métricas ou trazabilidade transversal sen ensuciar todas as sinaturas nin acumular respostas sen ler nunha cola de saída, Ridgun ofrece **axentes sumidoiro (`agent sink`)** e **funcións `idem ::`** (`agent dropped`, `agent flush`, `agent state`), ademais de descritores `Channel` e `Agent` compartibles entre múltiples traballadores. Unha función `idem ::` executa o seu corpo unha vez por cada argumentos distintos: sen argumentos (`idem :: audit log => SinkAgent Int [Int]`) dá o mesmo axente a todo o que a chama, e as súas mensaxes aténdense cando `main` remata; con argumentos (`idem :: binomial Int Int => Int`) garda o resultado de cada chamada.
 
 E agora, abrocha o cinto para o **Capítulo 08**, o gran final: **tensores con dimensións verificadas en compilación, rexións de memoria deterministas e programación de sistemas UNIX/POSIX**.

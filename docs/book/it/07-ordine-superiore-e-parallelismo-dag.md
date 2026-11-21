@@ -278,11 +278,11 @@ fn :: main => ()
         echo primo "|" secondo
 ```
 
-### 4. Agenti pozzo (*fire-and-forget* `agent sink`), caselle globali (`agent ::`) e test deterministici (`with agent`)
-Quando hai bisogno di audit asincrono, metriche, tracce o *rate limiting* trasversale senza sporcare tutte le firme con un parametro extra né accumulare risposte non lette in una coda di uscita, Ridgun offre **agenti pozzo (`agent sink`)** e **caselle globali di livello superiore (`agent ::`)**:
+### 4. Agenti pozzo (*fire-and-forget* `agent sink`), e l'agente unico di un programma (`idem ::`)
+Quando hai bisogno di audit asincrono, metriche, tracce o *rate limiting* trasversale senza sporcare tutte le firme con un parametro extra né accumulare risposte non lette in una coda di uscita, Ridgun offre **agenti pozzo (`agent sink`)** e **funzioni `idem ::`**, il cui corpo viene eseguito una sola volta:
 - `rec = agent sink (passo) [stato_iniziale], mailbox N drop|block, drain 2_s`: elabora ogni messaggio in ordine FIFO (`S M => S` o `M => ()`), libera lo stato precedente con `RMM1`/`RMM2` e **non accumula coda di uscita** (`receive from`, `try receive from` e `ask` su un `SinkAgent` sono errori di compilazione).
-- `agent :: audit_log = sink (passo) [], mailbox 10_000 drop, drain 2_s`: dichiara un agente pozzo globale inizializzato prima di `main` e svuotato ordinatamente all'uscita del programma.
-- `agent dropped ag`, `agent flush ag`, `agent state ag` e `with agent audit_log = spia do ...`: permettono di osservare i messaggi scartati per contropressione (`drop`), svuotare la casella, ispezionare lo stato e reindirizzare temporaneamente una casella globale a un agente spia isolato nei test.
+- `idem :: audit log => SinkAgent Int [Int]` con il corpo `agent sink (passo) [], mailbox 10_000 drop`: una funzione `idem ::` esegue il suo corpo una volta per ogni argomenti diversi, quindi una senza argomenti dà lo stesso agente a chiunque la chiami. L'agente viene creato alla prima chiamata e i suoi messaggi vengono gestiti quando `main` termina. Con argomenti, `idem ::` conserva il risultato di ogni chiamata: `idem :: binomial Int Int => Int` calcola ogni coppia una sola volta.
+- `agent dropped ag`, `agent flush ag`, e `agent state ag`: permettono di osservare i messaggi scartati per contropressione (`drop`), svuotare la casella e ispezionare lo stato. Un test che vuole un agente spia lo passa alla funzione che verifica.
 - Inoltre, i descrittori di `Channel`, `Agent` e `SinkAgent` possono essere condivisi liberamente tra più worker (`send ch 1 to w1`, `send ch 2 to w2`), mentre i dati inviati attraverso il canale mantengono la loro proprietà affine (`ErrUseAfterSend`).
 
 E ora, allaccia le cinture per il **Capitolo 08**, il gran finale: **tensori con dimensioni verificate in compilazione, regioni di memoria deterministiche e programmazione di sistema UNIX/POSIX**.

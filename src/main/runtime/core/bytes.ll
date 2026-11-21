@@ -53,6 +53,9 @@ declare void @rg_oob() noreturn
 declare void @rg_no_builtin(i64) noreturn
 declare void @rg_drop_slots(i64, i64)
 declare i64 @__rg_rt_make_tuple(i64, i64)
+declare i64 @rg_idem_get(i64, i64, i64)
+declare i64 @rg_idem_put(i64)
+declare i64 @rg_idem_take()
 declare i64 @rg_t_new(i64, i64)
 declare i64 @rg_t_data(i64)
 declare i64 @rg_t_len(i64)
@@ -1854,7 +1857,30 @@ entry:
                                 i64 154, label %gas2
                                 i64 155, label %grow
                                 i64 156, label %gput
-                                i64 157, label %gas3 ]
+                                i64 157, label %gas3
+                                i64 158, label %idget
+                                i64 159, label %idput
+                                i64 160, label %idtake ]
+idget:
+  ; (arguments.., function): the last slot is the number of the idem function
+  %na158 = sub i64 %n, 1
+  %io158 = shl i64 %na158, 3
+  %ia158 = add i64 %slots, %io158
+  %iv158 = call i64 @rg_ld(i64 %ia158)
+  call void @rg_st(i64 %ia158, i64 0)
+  %id158 = call i64 @rg_int_arg(i64 %iv158)
+  %r158 = call i64 @rg_idem_get(i64 %slots, i64 %na158, i64 %id158)
+  ret i64 %r158
+idput:
+  ; (result, function): the result is taken from its slot
+  %v159 = call i64 @rg_ld(i64 %slots)
+  call void @rg_st(i64 %slots, i64 0)
+  %r159 = call i64 @rg_idem_put(i64 %v159)
+  call void @rg_drop_slots(i64 %slots, i64 %n)
+  ret i64 %r159
+idtake:
+  %r160 = call i64 @rg_idem_take()
+  ret i64 %r160
 gas3:
   call void @rg_fatal(ptr @rg_msg_cpu_only, i64 56)
   unreachable

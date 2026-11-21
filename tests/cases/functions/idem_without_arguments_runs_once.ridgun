@@ -1,0 +1,30 @@
+-- @tests TS-COMP-035
+-- case: an `idem ::` function without arguments runs its body once; every later call gives the same result, and the same agent
+-- source: FR-COMP-035 points 1, 2; AC-1
+-- expect-output:
+--   making the table
+--   4 4
+--   [100, 200, 300]
+
+fn :: log step [Int] Int => [Int]
+      log step acc msg =  acc :: [msg]
+
+idem :: squares => [Int]
+        squares =
+          echo "making the table"
+          [1, 4, 9, 16]
+
+idem :: audit => SinkAgent Int [Int]
+        audit =  agent sink (log step) [], mailbox 128 drop
+
+fn :: record Int => ()
+      record n =  send n to audit
+
+fn :: main => ()
+      main =
+        echo (list len squares) (list len squares)
+        record 100
+        record 200
+        send 300 to audit
+        agent flush audit
+        echo (agent state audit)

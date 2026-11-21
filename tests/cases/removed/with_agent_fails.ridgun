@@ -1,0 +1,13 @@
+-- case: `with agent x = y do` was removed in 1.0.54 with `agent ::` and must not compile
+-- source: decision of the owner, 2026-11-21; FR-COMP-035 point 6
+-- expect-build-error: 'with agent x = y do' was removed in 1.0.54
+
+fn :: step [Int] Int => [Int]
+      step acc m =  acc :: [m]
+
+fn :: main => ()
+      main =
+        a = agent sink step []
+        b = agent sink step []
+        with agent a = b do
+          send 1 to a |.

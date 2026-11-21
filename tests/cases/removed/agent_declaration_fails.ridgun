@@ -1,0 +1,11 @@
+-- case: `agent ::` was removed in 1.0.54 and must not compile; the message names `idem ::`
+-- source: decision of the owner, 2026-11-21; FR-COMP-035 point 6
+-- expect-build-error: 'agent ::' was removed in 1.0.54
+
+fn :: step [Int] Int => [Int]
+      step acc m =  acc :: [m]
+
+agent :: audit = sink step []
+
+fn :: main => ()
+      main =  send 1 to audit

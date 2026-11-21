@@ -1249,6 +1249,8 @@ fn :: check call target String [RType] [RTypeError] (Bool, RType) String => RTyp
         prepend type errs arg_errs sig_res
       check call target callee _ arg_errs (True, _) fn_name =
         (TyInt, arg_errs :: [TypeError fn_name ("'" + callee + "' is not a function")])
+      check call target "__with_agent_removed__" _ arg_errs (False, _) fn_name =
+        (TyUnit, arg_errs :: [TypeError fn_name "'with agent x = y do' was removed in 1.0.54 with 'agent ::': give the agent to the function that sends to it"])
       check call target "__cpuvar__" _ arg_errs (False, _) _ =  (TyUnit, arg_errs)
       check call target "__cpu_in_portable__" _ arg_errs (False, _) fn_name =
         (TyInt, arg_errs :: [TypeError fn_name "a processor instruction ('cpu <name>') is written in a variant ('on x64'), not in the portable definition"])

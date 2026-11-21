@@ -998,7 +998,7 @@ For streaming data and producer-consumer topologies across green threads, Ridgun
 | `receive from` | `Channel => T` | Receive the next value from a channel |
 | `try receive from` | `Channel => Option` | Non-blocking poll returning `Some v` or `None` |
 
-### Native Agent Model (`agent`, `agent sink`, `agent ::` — `FR-COMP-009`)
+### Native Agent Model (`agent`, `agent sink` — `FR-COMP-009`)
 
 Ridgun provides typed actor-style agents (`Agent In Out` and fire-and-forget `SinkAgent In State`) that process messages sequentially in isolated state while running concurrently on background worker threads:
 
@@ -1007,7 +1007,7 @@ Ridgun provides typed actor-style agents (`Agent In Out` and fire-and-forget `Si
 | `agent <fn>` | `(In => Out) => Agent In Out` | Spawn a stateless FIFO agent |
 | `agent <fn> <init_state>` | `(S In => S Out) S => Agent In Out` | Spawn a stateful agent whose step returns `(new_state, reply)` |
 | `agent sink <fn> <init_state> [bounded N drop\|block] [drain D]` | `(S In => S) S => SinkAgent In S` | Spawn a fire-and-forget sink agent with no output queue |
-| `agent :: <name> = agent sink ...` | Top-level declaration | Declare a named global sink agent accessible across threads |
+| `idem :: <name> => SinkAgent In S` | Top-level function without arguments (FR-COMP-035) | The one sink agent of the program: the body runs at the first call, every caller gets the same agent, and its messages are handled when `main` ends. `agent ::` and `with agent` were removed in 1.0.54 |
 | `send <msg> to <ag>` | `In (Agent In Out) => ()` | Enqueue a message asynchronously |
 | `ask <msg> to <ag>` | `In (Agent In Out) => Out` | Send a message and wait for this caller's reply |
 | `receive from <ag>` | `(Agent In Out) => Out` | Wait for and return the next reply for the calling thread |
@@ -1191,6 +1191,7 @@ Ridgun provides standard sequential collection combinators (`map`, `filter`, `fo
    - `tensor u8 from list : [Int] => Tensor[U8]` makes a byte tensor from a list of values `0..255` in one allocation; a value outside `0..255` stops the program with `runtime error: U8 element out of 0..255`. (`tensor from list` of `[Int]` gives a `Tensor[Int]`.)
    - `crc32 range : data Int Int Int => Int` (`data` a `String` or a `Tensor[U8]`, then `from`, `to`, `crc`): the CRC-32 of the bytes `from .. to - 1`, chained through `crc` (`0` to start). A range outside the data stops the program with `runtime error: crc32 range: range out of bounds`.
    - `siphash13 range : key data Int Int => Int` (`key` and `data` a `String` or a `Tensor[U8]`, then `from`, `to`): the SipHash-1-3 of the bytes `from .. to - 1` with a key of 16 bytes, 64 bits. `siphash13 range low` gives its low 32 bits. A key that is not 16 bytes, or a range outside the data, gives 0.
+   - **Idem functions** (`idem ::`, FR-COMP-035): declared as `fn ::`; the body runs once for each different arguments (compared by value: numbers, texts, lists, tuples, values of a type) and every other call gives the result that run had. Without arguments it is one value, or one agent, for the whole program. Calls from several threads run the body once. A parameter that is a function, an agent or a channel stops the build. The results are kept until the program ends.
    - **Processor operations** (`arch ::`, FR-COMP-034, ADR-0017): a library declares a function on groups (tensors of `U8`, `U16` or `U32`, 64 elements at most) with a portable definition and variants written with the instructions of a processor: `name args on x64 [by n] = body`, where `cpu <instruction> operands` names an instruction (`cpu aesenc s k`) with the name its maker gives it. The compiler has the list of instructions (AES, SHA-256 and the carry-less product for x64); a name that is not in it stops the build. The body is group code: element-wise operators with subscripts, `group pick g [..]`, `group pick two a b [..]`, `group as u8|u16|u32 g`, a row of a table `t_(r,)`, a table read `box_(g_i)`, names for values and calls to other `arch ::` functions. The program takes, when it starts, the first variant whose instructions the processor has; `RIDGUN_CPU=2` takes the portable definitions. A function that repeats itself with a count over the rows of a table, with a step of group code, is one loop, and takes `n` rows a turn when it carries no group. Every other back end runs the portable definition.
    - `sha256 raw` takes a `String` or a `Tensor[U8]` and returns the 32-byte digest as a `String`; `sha256 digest` returns it as a `Tensor[U8 * 32]`.
 2. **POSIX Filesystem, Process & Security Built-ins (`FR-VM-002`)**:

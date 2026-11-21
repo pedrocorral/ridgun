@@ -1,0 +1,9 @@
+-- case: `cpu op ::` (1.0.47 to 1.0.51) does not compile; the message names `arch ::`
+-- source: ADR-0017, "As built"
+-- expect-build-error: 'cpu op ::' is 'arch ::' from 1.0.52
+
+cpu op :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
+          twice a =  a_i + a_i
+
+fn :: main => ()
+      main =  echo 1

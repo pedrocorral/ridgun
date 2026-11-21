@@ -253,7 +253,7 @@ fn :: main => ()
         echo forsta "|" andra
 ```
 
-### 4. Sänkagenter (*fire-and-forget* `agent sink`), globala brevlådor (`agent ::`) och deterministiska tester (`with agent`)
-När du behöver asynkron granskning, mätvärden eller spårning utan att skräpa ner alla funktionssignaturer eller samla olästa svar i en utkö erbjuder Ridgun **sänkagenter (`agent sink`)** och **globala brevlådor på toppnivå (`agent ::`)** (`agent dropped`, `agent flush`, `agent state` och `with agent audit_log = spion do ...`), samt `Channel`- och `Agent`-deskriptorer som kan delas fritt mellan flera arbetare.
+### 4. Sänkagenter (*fire-and-forget* `agent sink`), och ett programs enda agent (`idem ::`)
+När du behöver asynkron granskning, mätvärden eller spårning utan att skräpa ner alla funktionssignaturer eller samla olästa svar i en utkö erbjuder Ridgun **sänkagenter (`agent sink`)** och **`idem ::`-funktioner** (`agent dropped`, `agent flush`, `agent state`), samt `Channel`- och `Agent`-deskriptorer som kan delas fritt mellan flera arbetare. En `idem ::`-funktion kör sin kropp en gång för varje olika argument: utan argument (`idem :: audit log => SinkAgent Int [Int]`) ger den samma agent till alla som anropar den, och agentens meddelanden behandlas när `main` slutar; med argument (`idem :: binomial Int Int => Int`) sparar den resultatet av varje anrop.
 
 Och spänn nu fast säkerhetsbältet inför **Kapitel 08**, den stora finalen: **tensorer med kompileringstidsverifierade dimensioner, deterministiska minnesregioner och UNIX/POSIX-systemprogrammering**.

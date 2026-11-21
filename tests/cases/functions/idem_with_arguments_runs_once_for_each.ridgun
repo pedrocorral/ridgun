@@ -1,0 +1,45 @@
+-- @tests TS-COMP-035
+-- case: an `idem ::` function with arguments runs its body once for each different arguments, compared by value (numbers, texts, lists, tuples, records); a function that calls itself keeps every step, so `binomial 60 30` ends
+-- source: FR-COMP-035 points 1, 3; AC-2, AC-3
+-- expect-output:
+--   118264581564861424
+--   greeting ana
+--   hello ana
+--   hello ana
+--   greeting luis
+--   hello luis
+--   norm
+--   34
+--   34
+--   norm
+--   34
+
+type Point =
+  x: Int
+  y: Int
+
+idem :: binomial Int Int => Int
+        binomial n k
+          | k == 0 = 1
+          | k == n = 1
+          | otherwise = (binomial (n - 1) (k - 1)) + (binomial (n - 1) k)
+
+idem :: greeting String => String
+        greeting name =
+          echo "greeting {name}"
+          "hello " + name
+
+idem :: norm Point [Int] (Int, String) => Int
+        norm p xs (k, s) =
+          echo "norm"
+          (x p) * (x p) + (y p) * (y p) + (list len xs) + k + (str len s)
+
+fn :: main => ()
+      main =
+        echo (binomial 60 30)
+        echo (greeting "ana")
+        echo (greeting "ana")
+        echo (greeting "luis")
+        echo (norm (Point 3 4) [1, 2] (5, "ab"))
+        echo (norm (Point 3 4) [1, 2] (5, "ab"))
+        echo (norm (Point 3 4) [1, 3] (5, "ab"))

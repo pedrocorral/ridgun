@@ -1,0 +1,12 @@
+-- @tests TS-COMP-035
+-- case: an `idem ::` function that calls itself with the arguments it is computing stops the program with a message
+-- source: FR-COMP-035 point 5; AC-5
+-- expect-output:
+--   runtime error: an idem function calls itself with the same arguments: it never ends
+-- expect-exit: 1
+
+idem :: loop Int => Int
+        loop n =  1 + (loop n)
+
+fn :: main => ()
+      main =  echo (loop 3)

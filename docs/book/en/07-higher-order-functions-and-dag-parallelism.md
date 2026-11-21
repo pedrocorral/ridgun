@@ -253,11 +253,11 @@ fn :: main => ()
         echo first "|" second
 ```
 
-### 4. Fire-and-forget sink agents (`agent sink`), global mailboxes (`agent ::`), and deterministic testing (`with agent`)
-When you need asynchronous audit logs, metrics, tracing, or cross-cutting rate limiting without threading an extra handle through every function signature or accumulating unread replies in an output queue, Ridgun provides **sink agents (`agent sink`)** and **top-level global mailboxes (`agent ::`)**:
+### 4. Fire-and-forget sink agents (`agent sink`), and the one agent of a program (`idem ::`)
+When you need asynchronous audit logs, metrics, tracing, or cross-cutting rate limiting without threading an extra handle through every function signature or accumulating unread replies in an output queue, Ridgun provides **sink agents (`agent sink`)** and **`idem ::` functions**, whose body runs once:
 - `rec = agent sink (step fn) [init_state], mailbox N drop|block, drain 2_s`: processes messages in FIFO order (`S M => S` or `M => ()`), releases old states via `RMM1`/`RMM2`, and has **no output queue** (`receive from`, `try receive from`, and `ask` on a `SinkAgent` are compile-time errors).
-- `agent :: audit_log = sink (step fn) [], mailbox 10_000 drop, drain 2_s`: declares a module-level sink agent initialized before `main` and drained in reverse declaration order at program exit.
-- `agent dropped ag`, `agent flush ag`, `agent state ag`, and `with agent audit_log = spy do ...`: let you inspect backpressure drops, flush pending messages, inspect state snapshots, and redirect a global mailbox to an isolated spy agent in tests.
+- `idem :: audit log => SinkAgent Int [Int]` with the body `agent sink (step fn) [], mailbox 10_000 drop`: an `idem ::` function runs its body once for each different arguments, so one without arguments gives the same agent to every caller. The agent is made at the first call and its messages are handled when `main` ends. With arguments, `idem ::` keeps the result of each call: `idem :: binomial Int Int => Int` computes each pair once.
+- `agent dropped ag`, `agent flush ag`, and `agent state ag`: let you inspect backpressure drops, flush pending messages and inspect state snapshots. A test that wants a spy agent gives it to the function it tests.
 - In addition, `Channel`, `Agent`, and `SinkAgent` descriptors can be shared across multiple workers (`send ch 1 to w1`, `send ch 2 to w2`), while regular heap payloads sent through channels remain affine (`ErrUseAfterSend`).
 
 And now, fasten your seatbelt for **Chapter 08**, the grand finale: **tensors with compile-time verified dimensions, deterministic memory regions, and UNIX/POSIX systems programming**.

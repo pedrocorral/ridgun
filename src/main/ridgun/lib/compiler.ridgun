@@ -2833,6 +2833,15 @@ fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
         -- builtin 144 (list, lg): the element size comes from the type the checker found
         st1 = lower expr env l bound_locals sp st
         nc emit list st1 [NStoreSlot sp, NLoadImmInt (fuse kind lg (interleave kind env l)), NStoreSlot (sp + 1), NCallBuiltin 144 sp 2] (sp + 3)
+      lower expr env (ECall ":idem:" ((EInt idx):body_ref:args)) bound_locals sp st =
+        -- the result these arguments had, or the body and its result kept (see `with idem units`)
+        body = idem body name body_ref
+        count = list len args
+        compute_lbl = nc lbl st
+        done_lbl = compute_lbl + 1
+        st0 = nc set lbl st (compute_lbl + 2)
+        st1 = lower expr list to slots env args bound_locals sp 0 st0
+        nc emit list st1 [NLoadImmInt idx, NStoreSlot (sp + count), NCallBuiltin 158 sp (count + 1), NJumpIfZero compute_lbl, NCallBuiltin 160 sp 0, NJump done_lbl, NLabel compute_lbl, NCallFn (env fn id env body) sp count, NStoreSlot sp, NLoadImmInt idx, NStoreSlot (sp + 1), NCallBuiltin 159 sp 2, NLabel done_lbl] (sp + count + 2)
       lower expr env (ECall ":cpu:" ((EInt idx):(EVar portable):args)) bound_locals sp st =
         -- the vector code of a processor operation, or its portable function (see `with cpu units`)
         count = list len args
@@ -4661,6 +4670,21 @@ fn :: build main wrapper fndef Int [String] RStrIntMap => RNativeFn
         main_ins = chan_ins :: call_ins :: [NCallFn entry_fid 0 (0 - 1), NStoreSlot 0] :: drain_ins :: [NMoveSlot 0, NReturn]
         NativeFn 1 "__rg_entry_main" 0 20 main_ins
 
+-- An `idem ::` function without arguments that gives a sink agent is the agent of the whole
+-- program (FR-COMP-035 point 2): when `main` ends, its messages are handled before the program
+-- ends, the last one declared first.
+fn :: idem sink names [RFnDef] [RFnDef] [String] => [String]
+      idem sink names [] _ acc =  acc
+      idem sink names ((FnDef name [] ret _):fs) all acc
+        | (str starts with ret "SinkAgent") and (cpu has fn all (name + "_idembody")) = idem sink names fs all ([name] :: acc)
+      idem sink names (_:fs) all acc =  idem sink names fs all acc
+
+fn :: build main wrapper with drains Int [String] RStrIntMap => RNativeFn
+      build main wrapper with drains entry_fid [] _ =
+        NativeFn 1 "__rg_entry_main" 0 2 [NCallFn entry_fid 0 (0 - 1), NReturn]
+      build main wrapper with drains entry_fid names fn_id_map =
+        NativeFn 1 "__rg_entry_main" 0 20 ([NCallFn entry_fid 0 (0 - 1), NStoreSlot 0] :: (build gagent drain instrs names fn_id_map 1) :: [NMoveSlot 0, NReturn])
+
 -- ── 64-bit `str_to_int` (RG-113) ────────────────────────────
 -- The runtime builtin (id 13) parses correctly but tags its result without
 -- heap-boxing, so values with |n| >= 2^62 lose bit 62. Calls to `str_to_int`
@@ -4834,10 +4858,67 @@ fn :: cpu info copies String [String] [String] => [String]
         | str starts with i (n + "|") = [n + "_cpuportable" + (str slice i (str len n) (str len i))] :: acc
         | otherwise = cpu info copies i ns acc
 
+-- ── Idem functions (FR-COMP-035) ────────────────────────────
+-- `idem :: f` (parser.ridgun) is the function `f` and the marker `f_idemmark_v0`. Here `f` becomes:
+--   - `f_idembody`: the function as it was written (a call of `f` inside it is still a call of `f`,
+--     so what it computes on the way is kept too);
+--   - `f`: `:idem:` with the number of the function, the body function and the parameters.
+-- `:idem:` is lowered to: the arguments in slots; builtin 158 (is the result of these arguments
+-- there?); when it is, builtin 160 gives it; when not, the body runs and builtin 159 keeps its
+-- result (src/main/runtime/core/idem.ll).
+fn :: idem names [RFnDef] [RFnDef] [String] => [String]
+      idem names [] _ acc =  acc
+      idem names ((FnDef name _ _ _):fs) all acc
+        | cpu has fn all (name + "_idemmark_v0") = idem names fs all (acc :: [name])
+        | otherwise = idem names fs all acc
+
+-- The body function as `:idem:` names it: a name, or a call without arguments when the function
+-- takes none (`prep var`).
+fn :: idem body name RExpr => String
+      idem body name (EVar n)     =  n
+      idem body name (ECall n _)  =  n
+      idem body name _            =  ""
+
+fn :: with idem units [RFnDef] [String] => [RFnDef]
+      with idem units [] _ =  []
+      with idem units ((FnDef name ps ret cases):fs) names
+        | (cpu index of names name 0) >= 0 =
+          [FnDef (name + "_idembody") ps ret cases, FnDef name ps ret [FnCase (cpu unit pats ps 0) [] (ECall ":idem:" ([EInt (cpu index of names name 0), EVar (name + "_idembody")] :: (cpu unit vars ps 0)))]] :: (with idem units fs names)
+        | otherwise = [FnDef name ps ret cases] :: (with idem units fs names)
+
+-- The facts of the type checker about `f` are those of `f_idembody` too.
+fn :: with idem infos [String] [String] [String] => [String]
+      with idem infos [] _ acc =  acc
+      with idem infos (i:is) names acc =  with idem infos is names (idem info copies i names ([i] :: acc))
+
+fn :: idem info copies String [String] [String] => [String]
+      idem info copies _ [] acc =  acc
+      idem info copies i (n:ns) acc
+        | str starts with i (n + "|") = [n + "_idembody" + (str slice i (str len n) (str len i))] :: acc
+        | otherwise = idem info copies i ns acc
+
+-- An argument of an idem function is compared by value: an agent or a function is not.
+fn :: idem errors [RFnDef] [String] [String] => [String]
+      idem errors _ [] acc =  acc
+      idem errors fns (n:ns) acc =  idem errors fns ns (idem param errors n (cpu fn params (cpu find fn fns n)) acc)
+
+fn :: idem param errors String [String] [String] => [String]
+      idem param errors _ [] acc =  acc
+      idem param errors name (p:ps) acc
+        | (str contains p "Agent") or (str contains p "=>") or (str contains p "Channel") = idem param errors name ps (acc :: ["idem function '" + name + "': a parameter of type " + p + " cannot be compared by value; an idem function takes numbers, texts, lists, tuples and values of a type"])
+        | otherwise = idem param errors name ps acc
+
+-- The processor operations first (their numbers are those of the program as written), then
+-- the idem functions.
 fn :: lower program to native RProgram [String] => RNativeProg
       lower program to native (Program fns tys) infos
-        | (list len (cpu operation names fns fns [])) == 0 = lower plain program to native (Program fns tys) infos
-        | otherwise = lower plain program to native (Program (with cpu units fns (cpu unit names fns)) tys) (with cpu infos infos (cpu unit names fns) [])
+        | (list len (cpu operation names fns fns [])) == 0 = lower idem program to native (Program fns tys) infos
+        | otherwise = lower idem program to native (Program (with cpu units fns (cpu unit names fns)) tys) (with cpu infos infos (cpu unit names fns) [])
+
+fn :: lower idem program to native RProgram [String] => RNativeProg
+      lower idem program to native (Program fns tys) infos
+        | (list len (idem names fns fns [])) == 0 = lower plain program to native (Program fns tys) infos
+        | otherwise = lower plain program to native (Program (with idem units fns (idem names fns fns [])) tys) (with idem infos infos (idem names fns fns []) [])
 
 fn :: lower plain program to native RProgram [String] => RNativeProg
       lower plain program to native (Program user_fns0 tys) infos =
@@ -4878,7 +4959,7 @@ fn :: lower plain program to native RProgram [String] => RNativeProg
         borrow_excl = str list to set ([entry_name] :: gagent_names :: show_roots :: (borrow tail fns fns [])) disp_set
         fn_arity_map_b = add step form marks fns (add unit marks fns (add getter marks field_tbl fn_name_set (borrow masks fns borrow_excl fn_arity_map fn_arity_map)))
         entry_fid = lookup fn id map fn_id_map entry_name
-        main_wrapper = build main wrapper fndef entry_fid gagent_names fn_id_map
+        main_wrapper = build main wrapper with drains entry_fid (idem sink names fns fns []) fn_id_map
         spawn_disp = NativeFn 2 "__rg_dispatch_spawn" 2 6 (build spawn dispatch entry fn_tbl str_map disp_set)
         call2_slots = max int 7 (4 + (highest entry arity fn_tbl))
         call2_disp = NativeFn 3 "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set 1 [])
@@ -5106,7 +5187,7 @@ fn :: build native target after check RProgram String String [RTypeError] [Strin
           t0 = timing now
           nprog = lower program to native prog infos
           timing report "lower to native code" t0 timing now
-          build native target with cpu nprog (cpu units errors (program fn defs prog)) (cpu units ir (program fn defs prog)) output_bin target_arch
+          build native target with cpu nprog ((cpu units errors (program fn defs prog)) :: (idem errors (program fn defs prog) (idem names (program fn defs prog) (program fn defs prog) []) [])) (cpu units ir (program fn defs prog)) output_bin target_arch
       build native target after check _ _ _ errs _ =
         echo (format type errors errs)
         1

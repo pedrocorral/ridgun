@@ -253,7 +253,7 @@ fn :: main => ()
         echo primer "|" segon
 ```
 
-### 4. Agents embornal (*fire-and-forget* `agent sink`), bústies globals (`agent ::`) i proves deterministes (`with agent`)
-Quan necessites auditoria asíncrona, mètriques o traçabilitat transversal sense embrutar totes les signatures ni acumular respostes sense llegir en una cua de sortida, Ridgun ofereix **agents embornal (`agent sink`)** i **bústies globals de nivell superior (`agent ::`)** (`agent dropped`, `agent flush`, `agent state`, i `with agent audit_log = espia do ...`), a més de descriptors `Channel` i `Agent` compartibles entre múltiples treballadors.
+### 4. Agents embornal (*fire-and-forget* `agent sink`), i l'agent únic d'un programa (`idem ::`)
+Quan necessites auditoria asíncrona, mètriques o traçabilitat transversal sense embrutar totes les signatures ni acumular respostes sense llegir en una cua de sortida, Ridgun ofereix **agents embornal (`agent sink`)** i **funcions `idem ::`** (`agent dropped`, `agent flush`, `agent state`), a més de descriptors `Channel` i `Agent` compartibles entre múltiples treballadors. Una funció `idem ::` executa el seu cos una vegada per cada arguments diferents: sense arguments (`idem :: audit log => SinkAgent Int [Int]`) dona el mateix agent a tothom qui la crida, i els seus missatges s'atenen quan `main` acaba; amb arguments (`idem :: binomial Int Int => Int`) desa el resultat de cada crida.
 
 I ara, corda't el cinturó per al **Capítol 08**, el gran final: **tensors amb dimensions verificades en compilació, regions de memòria deterministes i programació de sistemes UNIX/POSIX**.

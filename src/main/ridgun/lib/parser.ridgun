@@ -836,7 +836,7 @@ fn :: parse with expr [RToken] => RExpr [RToken]
       parse with expr (TokWith:(TokIdent t_kw):rest)
         | t_kw == "timeout" = parse with timeout after (parse logic expr rest)
       parse with expr (TokWith:(TokIdent a_kw):(TokIdent ag_name):TokEquals:rest)
-        | a_kw == "agent" = parse with agent body ag_name (parse logic expr rest)
+        | a_kw == "agent" = (ECall "__with_agent_removed__" [EVar ag_name], skip to newline rest)
       parse with expr (_:rest) =  parse logic expr rest
       parse with expr []       =  (EUnit, [])
 
@@ -7798,6 +7798,11 @@ fn :: parse chunk op ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] 
       parse chunk op (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
         parse items after fn mod (parse op decl chunk) after_chunk s_fns s_tys aliases mod_stack in_lib
 
+-- `cpu op ::` was the declaration of 1.0.47 to 1.0.51.
+fn :: parse chunk cpu op ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
+      parse chunk cpu op (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
+        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr "'cpu op ::' is 'arch ::' from 1.0.52, and from 1.0.53 a variant is written 'on x64' and an instruction 'cpu aesenc', without quotes"])], []) after_chunk s_fns s_tys aliases mod_stack in_lib
+
 fn :: parse chunk hw ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse chunk hw (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
         parse items after fndefs mod (parse hardware decl chunk) after_chunk s_fns s_tys aliases mod_stack in_lib
@@ -7821,9 +7826,11 @@ fn :: parse agent decl [RToken] => RFnDef [RToken]
       parse agent decl (_:rest) = (FnDef "unknown" [] "()" [], skip to newline rest)
       parse agent decl [] = (FnDef "unknown" [] "()" [], [])
 
+-- `agent :: name = ...` was removed in 1.0.54: an `idem ::` function without arguments gives the
+-- same agent every time it is called (FR-COMP-035).
 fn :: parse chunk agent ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse chunk agent (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (parse agent decl chunk) after_chunk s_fns s_tys aliases mod_stack in_lib
+        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr "'agent ::' was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', as in 'idem :: audit => SinkAgent Int [Int]'"])], []) after_chunk s_fns s_tys aliases mod_stack in_lib
 
 fn :: tok to err str RToken => String
       tok to err str (TokIdent s) = s
@@ -8051,6 +8058,8 @@ fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] B
         parse chunk op (split top decl chunk rest [TokOp]) s_fns s_tys aliases mod_stack in_lib
       parse items loop (TokHardware:rest) s_fns s_tys aliases mod_stack in_lib =
         parse chunk hw (split top decl chunk rest [TokHardware]) s_fns s_tys aliases mod_stack in_lib
+      parse items loop ((TokIdent "cpu"):TokOp:TokColonColon:rest) s_fns s_tys aliases mod_stack in_lib =
+        parse chunk cpu op (split top decl chunk rest [TokColonColon]) s_fns s_tys aliases mod_stack in_lib
       parse items loop ((TokIdent "agent"):TokColonColon:(TokIdent name):rest) s_fns s_tys aliases mod_stack in_lib =
         parse chunk agent (split top decl chunk rest [TokIdent name, TokColonColon, TokIdent "agent"]) s_fns s_tys aliases mod_stack in_lib
       parse items loop (TokType:(TokIdent name):rest) s_fns s_tys aliases mod_stack in_lib
@@ -8275,14 +8284,28 @@ fn :: parse tokens [RToken] => RProgram
 -- In a variant, `cpu <instruction>` is the call `__cpu__<instruction>`.
 fn :: is cpu op start [RToken] => Bool
       is cpu op start ((TokIdent "arch"):TokColonColon:_) = True
+      is cpu op start ((TokIdent "idem"):TokColonColon:_) = True
       is cpu op start _ = False
 
 fn :: expand cpu ops [RToken] [RToken] Bool => [RToken]
       expand cpu ops [] acc _ =  list reverse acc
       expand cpu ops ((TokIdent "arch"):TokColonColon:rest) acc True =
         expand cpu op decl (cpu op chunk rest []) acc
+      expand cpu ops ((TokIdent "idem"):TokColonColon:rest) acc True =
+        expand idem decl (cpu op chunk rest []) acc
       expand cpu ops (TokNewline:rest) acc _ =  expand cpu ops rest ([TokNewline] :: acc) True
       expand cpu ops (t:rest) acc _ =  expand cpu ops rest ([t] :: acc) False
+
+-- `idem :: name Types => Type` (FR-COMP-035) is the function `name`, as written, and
+-- `name idemmark v0 => Int`, which marks it: its body runs once for each different arguments
+-- (compiler.ridgun, "Idem functions").
+fn :: expand idem decl ([RToken], [RToken]) [RToken] => [RToken]
+      expand idem decl (chunk, rest) acc =
+        expand idem marked chunk (list take chunk (list len (decl name words chunk []))) rest acc
+
+fn :: expand idem marked [RToken] [RToken] [RToken] [RToken] => [RToken]
+      expand idem marked chunk name_toks rest acc =
+        expand cpu ops rest (rev onto acc ([TokFn, TokColonColon] :: chunk :: [TokNewline, TokFn, TokColonColon] :: name_toks :: [TokIdent "idemmark", TokIdent "v0", TokFatArrow, TokIdent "Int", TokNewline] :: name_toks :: [TokIdent "idemmark", TokIdent "v0", TokEquals, TokInt 0, TokNewline])) True
 
 fn :: cpu op chunk ends [RToken] => Bool
       cpu op chunk ends ts =

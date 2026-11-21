@@ -1,0 +1,28 @@
+-- @tests TS-COMP-035
+-- case: calls of an `idem ::` function with the same arguments from several threads run the body once; the others wait for the result
+-- source: FR-COMP-035 point 4; AC-4
+-- expect-output:
+--   2
+--   [49, 49, 49, 64, 49, 64]
+
+idem :: slow square Int => Int
+        slow square n =
+          send n to runs
+          sys sleep ms 30
+          n * n
+
+fn :: count step Int Int => Int
+      count step acc _ =  acc + 1
+
+idem :: runs => SinkAgent Int Int
+        runs =  agent sink (count step) 0
+
+fn :: worker Int => Int
+      worker n =  slow square n
+
+fn :: main => ()
+      main =
+        out = ||map worker [7, 7, 7, 8, 7, 8]
+        agent flush runs
+        echo (agent state runs)
+        echo out
