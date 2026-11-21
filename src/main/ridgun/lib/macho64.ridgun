@@ -111,13 +111,7 @@ fn :: repeat hash slots Int [Int] [Int] => [Int]
         | otherwise  = repeat hash slots (count - 1) h (acc :: h)
 
 fn :: macho64 adhoc page digest => [Int]
-      macho64 adhoc page digest =  map (b => macho64 signed byte b) [179, 71, 202, 211, 198, 79, 44, 113, 220, 37, 204, 226, 123, 14, 48, 163, 108, 184, 213, 178, 142, 217, 176, 15, 96, 104, 200, 252, 5, 93, 233, 97]
-
--- A byte as `str char at` gives it: 128 to 255 are negative.
-fn :: macho64 signed byte Int => Int
-      macho64 signed byte b
-        | b >= 128 = b - 256
-        | otherwise = b
+      macho64 adhoc page digest =  [179, 71, 202, 211, 198, 79, 44, 113, 220, 37, 204, 226, 123, 14, 48, 163, 108, 184, 213, 178, 142, 217, 176, 15, 96, 104, 200, 252, 5, 93, 233, 97]
 
 fn :: build macho64 adhoc codesig Int             => [Int]
       build macho64 adhoc codesig text_seg_filesz =
