@@ -22,6 +22,7 @@ declare i64 @rg_obj(i64, i64, i64)
 declare i64 @rg_vec(i64, i64, i64)
 declare i64 @rg_vcap(i64)
 declare i64 @rg_vdata(i64)
+declare void @rg_vretain(i64)
 declare i64 @rg_vlen(i64)
 declare i64 @rg_vrc(i64)
 declare void @rg_vset_len(i64, i64)
@@ -737,9 +738,49 @@ done:
   ret void
 }
 
+; 1 when a has 1 to 4 items and they are equal, one by one, to the items of the vector of b
+; that sit just before the start of b: a clause took those items off a list (`(x:rest)` gives
+; `rest` on the same vector, one step further) and a function puts them back (`[x] :: rest`).
+; The items before the start of a List are values the vector holds, as the others are: they
+; were left by list_tail. Nothing writes to a vector with more than one holder.
+define i1 @rg_is_put_back(i64 %a, i64 %b, i64 %la) {
+entry:
+  %some = icmp sge i64 %la, 1
+  %few = icmp sle i64 %la, 4
+  %s = call i64 @rg_w2(i64 %b)
+  %room = icmp sge i64 %s, %la
+  %c0 = and i1 %some, %few
+  %c1 = and i1 %c0, %room
+  br i1 %c1, label %loop, label %no
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %next ]
+  %more = icmp slt i64 %i, %la
+  br i1 %more, label %body, label %yes
+body:
+  %ea = call i64 @rg_list_at(i64 %a, i64 %i)
+  %e = call i64 @rg_ld(i64 %ea)
+  %h = call i64 @rg_w1(i64 %b)
+  %d = call i64 @rg_vdata(i64 %h)
+  %k0 = sub i64 %s, %la
+  %k = add i64 %k0, %i
+  %off = shl i64 %k, 3
+  %sa = add i64 %d, %off
+  %v = call i64 @rg_ld(i64 %sa)
+  %eq = call i1 @rg_equal(i64 %e, i64 %v)
+  br i1 %eq, label %next, label %no
+next:
+  %i1 = add i64 %i, 1
+  br label %loop
+yes:
+  ret i1 true
+no:
+  ret i1 false
+}
+
 ; List a :: b (both taken). Appending to a List held only here with room
 ; after its end writes in place; so does prepending to a List held only
-; here with room before its start. Otherwise a new List with twice the
+; here with room before its start. A List held by others whose vector has the items of a just
+; before its start is that vector one step back (rg_is_put_back). Otherwise a new List with twice the
 ; room: the room goes after the items when a is the longer side (an
 ; append), before them when b is (a prepend), so either accumulator
 ; (`acc :: [x]` or `[x] :: acc`) runs in amortised constant time.
@@ -761,7 +802,21 @@ inplace:
   ret i64 %a
 tryfront:
   %front = call i1 @rg_can_prepend(i64 %b, i64 %la)
-  br i1 %front, label %prepend, label %fresh
+  br i1 %front, label %prepend, label %tryback
+tryback:
+  ; b is held by others too. When the la items of a are the items that sit just before the
+  ; start of b in its vector, a :: b is that vector one step back: nothing is copied.
+  %putback = call i1 @rg_is_put_back(i64 %a, i64 %b, i64 %la)
+  br i1 %putback, label %share, label %fresh
+share:
+  %sh = call i64 @rg_w1(i64 %b)
+  call void @rg_vretain(i64 %sh)
+  %ss = call i64 @rg_w2(i64 %b)
+  %ss1 = sub i64 %ss, %la
+  %so = call i64 @rg_obj(i64 2, i64 %sh, i64 %ss1)
+  %sx = call i64 @__rg_rt_drop_val(i64 %a)
+  %sy = call i64 @__rg_rt_drop_val(i64 %b)
+  ret i64 %so
 prepend:
   %bh = call i64 @rg_w1(i64 %b)
   %bd = call i64 @rg_vdata(i64 %bh)

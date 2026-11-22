@@ -3,6 +3,7 @@
 | Path | What | Read when |
 |---|---|---|
 | `agents.md` | Agent preferences and execution rules | Every session |
+| `compiler/INDEX.md` | What each of the 3 653 functions of the compiler and of `stable` does, one file for each source file; `FINDINGS.md`, the defects found while reading | Before changing or debugging a function of the compiler; looking for known defects |
 | `requirements/INDEX.md` | Approved functional requirements (`FR-*`) and domain glossary | Implementing or verifying features |
 | `lang/INDEX.md` | Language specification, samples, and tutorials | Working on syntax, types, parser, or compiler |
 | `book/INDEX.md` | El Libro de Ridgun (interactive HTML book & Spanish chapters) | Learning Ridgun from scratch or updating user-facing guides |

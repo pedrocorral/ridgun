@@ -1,0 +1,61 @@
+-- @tests TS-COMP-024
+-- aspect: result, speed, memory
+-- case: an item that one function took off a long list and another function puts back (`[Word name] :: rest`) is not a copy: the runtime sees that the item sits just before `rest` in its vector and gives that vector one step back; an item that differs makes a new list and the first list stays as it was; nothing is left alive at the end
+-- source: FR-COMP-024; docs/etc/lists_and_concatenation.md; rg_is_put_back in core/binop.ll (1.0.64). Up to 1.0.63 this took 4 s.
+-- max-ms: 1500
+-- max-rss-mb: 300
+-- expect-output:
+--   2400 244800
+--   wxyz wxyz
+--   Wxyz wxyz
+--   True
+
+type Tok = Hdr | Word String | Num Int
+
+fn :: make Int [Tok] => [Tok]
+      make n acc
+        | n <= 0 = acc
+        | (n % 100) == 0 = make (n - 1) ([Hdr, Word "name", Num 7] :: acc)
+        | otherwise = make (n - 1) ([Word "w"] :: acc)
+
+-- the caller takes the token off; this function, another one, puts it back
+fn :: stmt of String [Tok] => Int [Tok]
+      stmt of name rest =  read stmt ([Word name] :: rest) 0
+
+fn :: read stmt [Tok] Int => Int [Tok]
+      read stmt ((Word _):rest) n =  read stmt rest (n + 1)
+      read stmt rest n =  (n, rest)
+
+fn :: walk [Tok] Int => Int
+      walk [] n =  n
+      walk (Hdr:(Word s):rest) n =  walk step (stmt of s rest) n
+      walk (_:rest) n =  walk rest n
+
+fn :: walk step (Int, [Tok]) Int => Int
+      walk step (k, rest) n =  walk rest (n + k)
+
+fn :: letters [Tok] => String
+      letters [] =  ""
+      letters ((Word s):rest) =  s + (letters rest)
+      letters (_:rest) =  "?" + (letters rest)
+
+fn :: after first [Tok] => [Tok]
+      after first (_:rest) =  rest
+      after first [] =  []
+
+-- the same item in front: the list that was; another item: a new list, the first one unchanged
+fn :: small lists Int => ()
+      small lists _ =
+        whole = [Word "w", Word "x", Word "y", Word "z"]
+        same = [Word "w"] :: (after first whole)
+        echo (letters same) (letters whole)
+        other = [Word "W"] :: (after first whole)
+        echo (letters other) (letters whole)
+
+fn :: main => ()
+      main =
+        live0 = cmm live blocks
+        toks = make 240000 []
+        echo (walk toks 0) (list len toks)
+        small lists 0
+        echo ((cmm live blocks) <= live0 + 2)

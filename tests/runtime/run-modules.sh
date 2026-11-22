@@ -346,6 +346,48 @@ else
   failed=1
 fi
 
+# ── A library function puts back an item the program took off ─
+# The list is the program's, the function that puts the item back is the library's: the
+# runtime gives the list back without a copy (rg_is_put_back, 1.0.64) and the result is the
+# list that was. 60 000 items, 600 put-backs: a copy at each would take seconds.
+
+new bundle_function_puts_an_item_back_on_the_list_of_the_program
+mkdir -p .stable/deps
+cat > .stable/deps/walker.ridgunlib <<'EOF'
+module :: walker
+
+fn :: with first Int [Int] => [Int]
+      with first x rest =  [x] :: rest
+
+fn :: total [Int] Int => Int
+      total [] n =  n
+      total (x:rest) n =  total rest (n + x)
+EOF
+cat > main.ridgun <<'EOF'
+import walker
+
+fn :: make Int [Int] => [Int]
+      make n acc
+        | n <= 0 = acc
+        | otherwise = make (n - 1) ([n] :: acc)
+
+fn :: walk [Int] Int Int => Int
+      walk [] _ n =  n
+      walk (x:rest) k n
+        | (k % 100) == 0 = walk (after first (with first x rest)) (k + 1) (n + x)
+        | otherwise = walk rest (k + 1) n
+
+fn :: after first [Int] => [Int]
+      after first (_:rest) =  rest
+      after first [] =  []
+
+fn :: main => ()
+      main =
+        xs = make 60000 []
+        echo (walk xs 0 0) (total xs 0) (total (with first 7 xs) 0)
+EOF
+runs "17970600 1800030000 1800030007"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

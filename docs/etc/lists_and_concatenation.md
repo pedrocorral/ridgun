@@ -18,6 +18,7 @@ Several List objects can hold the same vector with different start indexes.
 | `(x:rest)` in a pattern | `__rg_rt_list_tail` (`value.ll`): `rest` is a new List object on **the same vector**, start index + 1 | constant; nothing is copied |
 | `acc :: [x]` | `rg_list_concat` (`binop.ll`): when `acc` and its vector have one holder and the vector has room after its end, `x` is written there | constant, amortised |
 | `[x] :: acc` | `rg_list_concat`: when `acc` and its vector have one holder and there is room **before** its start index, `x` is written there (`rg_can_prepend`) | constant, amortised |
+| `[x] :: rest` when `rest` has other holders and `x` is the item that sits just before `rest` in its vector (1 to 4 items) | `rg_is_put_back` (`binop.ll`, from 1.0.64): a new List object on **the same vector**, one step back | constant; nothing is copied |
 | `a :: b`, any other case | a **new vector** with all the items of `a` and of `b`, with twice the room | the length of `a` plus the length of `b` |
 
 "One holder" is the whole rule. `rg_can_grow` and `rg_can_prepend` ask two counts: the List object (`rg_rc <= 1`) and the vector (`rg_vrc <= 1`). If either is higher, `::` copies.
@@ -44,7 +45,15 @@ Measured (a list of 120 000 items, the put-back done 1 200 times): 3.9 s; the sa
 
 This is what made `--strict` take 1.5 GB and 2.5 s more on a suite of libs up to 1.0.61: the header scan of the parser (`scan op header`, `parser.ridgun`) puts a token back at the end of each header and at each of its types, and the strict pass called it on the list of all the tokens of the program.
 
-## 5. What the compiler does about it
+## 5. What the runtime and the compiler do about it
+
+**The runtime (from 1.0.64), for every function.** `rg_list_concat` asks `rg_is_put_back` before it makes a new vector: when `a` has 1 to 4 items and each is equal (`rg_equal`) to the item of the vector of `b` that sits just before the start of `b`, the result is that vector with the start index moved back. This is the put-back, whoever does it: the function that took the item off, or another one that got the item and the rest as two arguments (the parser does this at every statement that starts with a name). Measured: 2 400 put-backs by another function on 245 000 items, 4.0 s before, 0.05 s now.
+
+It is sound because the items before the start of a List are values the vector still holds (`__rg_rt_list_tail` leaves them; the pattern gets a new reference), and nothing writes to a vector that has more than one holder (`rg_can_grow` and `rg_can_prepend` ask for one). The list that comes back has the same items as a new one would.
+
+It does not help when the item put in front is not the one that was there: that is a new list, and a copy.
+
+**The compiler, for the clause that took the item off.**
 
 `compiler.ridgun`, "A rebuilt cons pattern is the matched list" (FR-COMP-024), functions `share cons cases`, `cons node names`, `rebuild names`, `share cons expr`:
 
