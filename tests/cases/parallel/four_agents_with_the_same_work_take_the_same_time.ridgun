@@ -1,0 +1,45 @@
+-- aspect: speed, neighbours
+-- case: four agents that do the same long work at once (numbers, small texts and lists, no system call) end in about the same time: the slowest takes at most twice the fastest (in Vonkeep two of four sometimes took 2.5 times longer with idle cores)
+-- source: FR-COMP-009; Vonkeep request 4, 2026-11-16
+-- expect-output:
+--   four agents: even
+-- max-ms: 30000
+
+fn :: work Int Int Int => Int
+      work 0 acc _ =  acc
+      work n acc k =  work (n - 1) (acc + (str len (int to str (n * k))) + (list len [n, k, acc % 7])) k
+
+fn :: timed work Int => Int
+      timed work k =
+        t0 = sys time ms
+        r = work 3000000 0 k
+        (sys time ms) - t0 + (r - r)
+
+fn :: slowest [Int] Int => Int
+      slowest [] m =  m
+      slowest (t:ts) m
+        | t > m = slowest ts t
+        | otherwise = slowest ts m
+
+fn :: fastest [Int] Int => Int
+      fastest [] m =  m
+      fastest (t:ts) m
+        | t < m = fastest ts t
+        | otherwise = fastest ts m
+
+fn :: verdict [Int] => String
+      verdict ts
+        | (slowest ts 0) <= (fastest ts 1000000) * 2 + 50 = "four agents: even"
+        | otherwise = "four agents: uneven, ms: " + (str join (map (t => int to str t) ts) " ")
+
+fn :: main => ()
+      main =
+        a = agent timed work
+        b = agent timed work
+        c = agent timed work
+        d = agent timed work
+        send 3 to a
+        send 5 to b
+        send 7 to c
+        send 9 to d
+        echo (verdict [receive from a, receive from b, receive from c, receive from d])

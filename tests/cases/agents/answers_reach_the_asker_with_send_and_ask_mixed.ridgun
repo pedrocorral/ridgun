@@ -1,0 +1,90 @@
+-- aspect: neighbours, result
+-- case: one stateful agent takes `send` from the main thread, which reads its answers with `try receive from`, while 8 client agents on other threads use `ask` on it: every answer reaches the thread that asked (the shape of the server of Vonkeep, where answers were seen shifted by one under load)
+-- source: FR-COMP-009 (a reply goes to the calling thread); Vonkeep request 3, 2026-11-16
+-- @tests TS-COMP-009
+-- expect-output:
+--   wrong answers of the clients: 0
+--   wrong answers of the main thread: 0
+--   answers of the main thread: 300
+-- max-ms: 20000
+
+type St = last: Int, switches: Int
+type Req = rconn: (Agent Int Int), rid: Int
+
+fn :: conn step St Int => St Int
+      conn step s x =  conn reply s x (x / 100000)
+
+fn :: conn reply St Int Int => St Int
+      conn reply s x who
+        | x == 0 - 1      = (s, switches s)
+        | who == (last s) = (s, x)
+        | otherwise       = (St who ((switches s) + 1), x)
+
+fn :: client Req => Int
+      client r =  ask many (rconn r) (rid r) 300 0
+
+fn :: ask many (Agent Int Int) Int Int Int => Int
+      ask many _    _  0 bad =  bad
+      ask many conn id n bad =
+        r = ask (id * 100000 + n) to conn
+        ask many conn id (n - 1) (bad + (wrong r id n) + (busy 50000 0))
+
+fn :: busy Int Int => Int
+      busy 0 acc =  acc * 0
+      busy n acc =  busy (n - 1) (acc + n % 7)
+
+fn :: wrong Int Int Int => Int
+      wrong r id n
+        | r == id * 100000 + n = 0
+        | otherwise            = 1
+
+fn :: new client Int => Agent Req Int
+      new client _ =  agent client
+
+fn :: send all [Agent Req Int] (Int => (Agent Int Int)) Int => ()
+      send all []     _ _ =  ()
+      send all (c:cs) f i =
+        send (Req (f i) (i + 0)) to c
+        send all cs f (i + 1)
+
+fn :: sum all [Agent Req Int] => Int
+      sum all []     =  0
+      sum all (c:cs) =  (receive from c) + (sum all cs)
+
+-- the main thread: 300 messages with `send`, then it reads until it has 300 answers
+fn :: send mine (Agent Int Int) Int => ()
+      send mine _ 0 =  ()
+      send mine conn n =
+        send (9 * 100000 + n) to conn
+        send mine conn (n - 1)
+
+fn :: read mine (Agent Int Int) Int Int => Int Int
+      read mine conn got bad
+        | got >= 300 = (got, bad)
+        | otherwise = read one conn got bad (try receive from conn)
+
+fn :: read one (Agent Int Int) Int Int (Option Int) => Int Int
+      read one conn got bad (Some r) =  read mine conn (got + 1) (bad + (not mine r))
+      read one conn got bad None =
+        sys sleep ms 1
+        read mine conn got bad
+
+fn :: not mine Int => Int
+      not mine r
+        | (r / 100000) == 9 = 0
+        | otherwise = 1
+
+fn :: report (Int, Int) Int => ()
+      report (got, bad) clients =
+        echo ("wrong answers of the clients: " + (int to str clients))
+        echo ("wrong answers of the main thread: " + (int to str bad))
+        echo ("answers of the main thread: " + (int to str got))
+
+fn :: main => ()
+      main =
+        shared = agent conn step (St 0 0)
+        cs = map new client [1, 2, 3, 4, 5, 6, 7, 8]
+        send all cs (_ => shared) 1
+        send mine shared 300
+        mine = read mine shared 0 0
+        report mine (sum all cs)
