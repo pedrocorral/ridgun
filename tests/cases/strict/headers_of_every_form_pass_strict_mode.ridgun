@@ -1,0 +1,53 @@
+-- aspect: result
+-- case: --strict accepts the headers of every form: several results, a function type, a list, a tensor, a generic type in parentheses, an operator, no parameters
+-- source: FR-COMP-008; the header pass reads each header from its line since 1.0.62
+-- expect-output:
+--   3 4
+--   7
+--   2
+--   6
+--   1 a
+--   9
+--   5
+
+type Box A B =
+  ba: A
+  bb: B
+
+fn :: pair up Int => Int Int
+      pair up n =  (n, n + 1)
+
+fn :: apply (Int => Int) Int => Int
+      apply f n =  f n
+
+fn :: count [Int] => Int
+      count xs =  list len xs
+
+fn :: total Tensor[U8 * 3] => Int
+      total t =  t_(0) + t_(1) + t_(2)
+
+fn :: open (Box A B) => (Box A B) Int
+      open b =  (b, 1)
+
+op :: Int twice plus Int => Int
+      a twice plus b =  a + a + b
+
+fn :: five => Int
+      five =  5
+
+fn :: show pair (Int, Int) => ()
+      show pair (a, b) =  echo a b
+
+fn :: show box ((Box Int String), Int) => ()
+      show box (b, n) =  echo n (bb b)
+
+fn :: main => ()
+      main =
+        show pair (pair up 3)
+        echo (apply (x => x + 4) 3)
+        echo (count [1, 2])
+        t = Tensor[U8 * 3] with 2
+        echo (total t)
+        show box (open (Box 1 "a"))
+        echo (4 twice plus 1)
+        echo five

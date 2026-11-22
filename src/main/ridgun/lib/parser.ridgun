@@ -2805,10 +2805,14 @@ fn :: join words underscore [String] => String
       join words underscore (w:ws)   =  w + "_" + (join words underscore ws)
 
 fn :: scan op header [RToken] [String] [String] [Bool] => [String] [String] [Bool] [RToken]
+      -- the header ends at the end of the line: the tokens are given back as they came, with the
+      -- newline first. Up to 1.0.61 the newline was taken off and put back (`[TokNewline] :: rest`),
+      -- which makes a copy of all the tokens that are left; the strict pass does it once for each
+      -- header of the program (1.3 GB when the copies were kept, 2.5 s when they were not).
+      scan op header ts words params tmpl
+        | (tok head ts) == TokNewline or (tok head ts) == TokEof = (words, params, tmpl, ts)
       scan op header (TokFatArrow:rest) words params tmpl = (words, params, tmpl, rest)
       scan op header (TokArrow:rest) words params tmpl = (words, params, tmpl, rest)
-      scan op header (TokNewline:rest) words params tmpl = (words, params, tmpl, [TokNewline] :: rest)
-      scan op header (TokEof:rest) words params tmpl = (words, params, tmpl, [TokEof] :: rest)
       scan op header [] words params tmpl = (words, params, tmpl, [])
       scan op header ((TokIdent s):rest) words params tmpl
         | is upper ident s = scan op type slot words params tmpl (parse type tok ([TokIdent s] :: rest))

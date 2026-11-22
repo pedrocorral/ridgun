@@ -2369,10 +2369,17 @@ fn :: check strict hdr ([String], [String], [Bool], [RToken]) => [RTypeError] [R
         full_name = join words underscore words
         ((strict words errors words full_name) :: (strict ret errors rest full_name), rest)
 
--- One pass over the tokens with the errors carried along: every call is the last thing its
--- clause does, so the pass needs no stack. Up to 1.0.60 the errors were joined after the call
--- came back, and the pass held one frame for each token it had read: 1.3 GB for the 460 000
--- tokens of a program on the crypto library (libs, 2026-11-22).
+-- One pass over the tokens with the errors carried along; each header is read from its own
+-- line, taken out as a short list.
+-- Why it is written this way (measured on 2026-11-22, libs' `test mail`, 121 000 tokens, 1 400
+-- headers):
+--   - `[tok] :: rest`, with `rest` a tail of a list the function does not own, makes a copy of
+--     all of `rest`. The header scan of the parser puts a token back in front of what is left
+--     at the end of a header and at each of its types, so reading one header from the list of
+--     all the tokens copied all the tokens after it: 2.5 s for the pass.
+--   - up to 1.0.60 the errors were joined after the call came back (`errs :: (pass rest)`), so
+--     every copy was kept until the last header: 1.3 GB.
+-- On a line of twenty tokens the copies cost nothing, and no call waits for another.
 fn :: check strict hdr tokens [RToken]   => [RTypeError]
       check strict hdr tokens toks       =  strict hdr loop toks []
 
@@ -2380,14 +2387,18 @@ fn :: strict hdr loop [RToken] [RTypeError] => [RTypeError]
       strict hdr loop []         acc =  acc
       strict hdr loop (TokEof:_) acc =  acc
       strict hdr loop (TokFn:TokColonColon:rest) acc =
-        strict hdr step (check strict hdr (scan op header rest [] [] [])) acc
+        strict hdr line (toks to newline rest []) acc
       strict hdr loop (TokOp:TokColonColon:rest) acc =
-        strict hdr step (check strict hdr (scan op header rest [] [] [])) acc
+        strict hdr line (toks to newline rest []) acc
       strict hdr loop (_:rest)   acc =
         strict hdr loop rest acc
 
-fn :: strict hdr step ([RTypeError], [RToken]) [RTypeError] => [RTypeError]
-      strict hdr step (errs, rest) acc =  strict hdr loop rest (acc :: errs)
+fn :: strict hdr line ([RToken], [RToken]) [RTypeError] => [RTypeError]
+      strict hdr line (line, after) acc =
+        strict hdr loop after (acc :: (strict hdr line errors (check strict hdr (scan op header line [] [] []))))
+
+fn :: strict hdr line errors ([RTypeError], [RToken]) => [RTypeError]
+      strict hdr line errors (errs, _) =  errs
 
 fn :: strict ident call err String String => [RTypeError]
       strict ident call err fn_name ident

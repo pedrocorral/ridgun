@@ -133,6 +133,26 @@ else
   echo "FAIL  dependents: the build with --strict takes $((strict / 1024)) MB, over 1.5 times the $((plain / 1024)) MB of the plain build"
   failed=1
 fi
+# Time of the strict check: `check --strict` takes about the time of `check`. Up to 1.0.61 the
+# strict pass copied all the tokens that were left at every header (the parser's header scan
+# puts a token back in front of the rest): 2.5 s more for a suite of libs. Bound: 1.6 times.
+ms_of() {
+  t0=$(date +%s%N)
+  "$ridgunc" "$@" > time.log 2>&1 || { echo 0; return; }
+  echo $(( ($(date +%s%N) - t0) / 1000000 ))
+}
+plain_ms=$(ms_of check src/test/ridgun/main.ridgun)
+strict_ms=$(ms_of check --strict src/test/ridgun/main.ridgun)
+if [ "$plain_ms" -eq 0 ] || [ "$strict_ms" -eq 0 ]; then
+  echo "FAIL  dependents: check failed (plain $plain_ms ms, strict $strict_ms ms)"
+  head -c 300 time.log; echo
+  failed=1
+elif [ "$strict_ms" -le $((plain_ms * 16 / 10 + 200)) ]; then
+  echo "ok    dependents: check --strict takes $strict_ms ms, check $plain_ms ms"
+else
+  echo "FAIL  dependents: check --strict takes $strict_ms ms, over 1.6 times the $plain_ms ms of check"
+  failed=1
+fi
 cd /
 [ "$failed" -eq 0 ] && echo "a program with crypto as a dependency runs its processor operations inside the bounds"
 exit "$failed"

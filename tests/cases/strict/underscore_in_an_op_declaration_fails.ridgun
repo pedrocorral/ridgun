@@ -1,0 +1,13 @@
+-- aspect: errors
+-- case: --strict refuses an underscore in the name of an `op ::` declaration; the header is read from its own line
+-- source: book 02:193-197; the header pass reads each header from its line since 1.0.62
+-- expect-build-error: strict mode: '_' is forbidden in fn/op declaration
+
+fn :: one Int => Int
+      one n =  n + 1
+
+op :: Int plus_one => Int
+      n plus_one =  n + 1
+
+fn :: main => ()
+      main =  echo (one 3)
