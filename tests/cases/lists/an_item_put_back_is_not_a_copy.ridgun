@@ -1,0 +1,57 @@
+-- @tests TS-COMP-024
+-- aspect: result, speed, memory
+-- case: a function that takes the first item of a long list and puts it back (`(Hdr:rest)` then `[Hdr] :: rest`, a constructor on a variable, a number) gives the list back as it came, without a copy: 2 400 times on 250 000 items inside the time and the memory of one walk; an item that is not the one taken makes a new list and leaves the first as it was
+-- source: FR-COMP-024; docs/etc/lists_and_concatenation.md; up to 1.0.62 only variable heads counted and this took 4.6 s
+-- max-ms: 1500
+-- max-rss-mb: 300
+-- expect-output:
+--   21600 249600
+--   1a5 Ha5
+--   0 Ha5 Ha5
+
+type Tok = Hdr | Word String | Num Int
+
+fn :: make Int Int [Tok] => [Tok]
+      make n every acc
+        | n <= 0 = acc
+        | (n % every) == 0 = make (n - 1) every ([Hdr, Hdr, Word "w", Num 7, Hdr] :: acc)
+        | otherwise = make (n - 1) every ([Word "w"] :: acc)
+
+-- puts back a constructor without arguments, one with a variable, a number inside one
+fn :: put back [Tok] Int => Int [Tok]
+      put back (Hdr:rest) n =  (n, [Hdr] :: rest)
+      put back ((Word s):rest) n
+        | n >= 1 = (n, [Word s] :: rest)
+        | otherwise = put back rest (n + 1)
+      put back ((Num k):rest) n =  (n + k, [Num k] :: rest)
+      put back rest n =  (n, rest)
+
+fn :: walk [Tok] Int => Int
+      walk [] n =  n
+      walk (Hdr:Hdr:rest) n =  walk step (put back rest 0) n
+      walk (_:rest) n =  walk rest n
+
+fn :: walk step (Int, [Tok]) Int => Int
+      walk step (k, rest) n =  walk rest (n + 1 + k)
+
+-- the item put back is not the one taken: a new list, as before
+fn :: swap first [Tok] => [Tok]
+      swap first (Hdr:rest) =  [Num 1] :: rest
+      swap first rest =  rest
+
+fn :: show [Tok] => String
+      show [] =  ""
+      show (Hdr:rest) =  "H" + (show rest)
+      show ((Word s):rest) =  s + (show rest)
+      show ((Num k):rest) =  (int to str k) + (show rest)
+
+fn :: show both (Int, [Tok]) [Tok] => ()
+      show both (k, given) small =  echo k (show given) (show small)
+
+fn :: main => ()
+      main =
+        toks = make 240000 100 []
+        echo (walk toks 0) (list len toks)
+        small = [Hdr, Word "a", Num 5]
+        echo (show (swap first small)) (show small)
+        show both (put back small 0) small

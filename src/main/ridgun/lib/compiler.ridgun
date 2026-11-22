@@ -3869,11 +3869,72 @@ fn :: share cons apply [RPattern] [RGuard] RExpr [String] => RFnCase
         used = cmm expr vars (EGuard guards2) (cmm expr vars body2 [])
         FnCase (share cons pat list pats used) guards2 body2
 
--- The names of an all-variable cons node, heads first, then the tail.
+-- The heads of a cons node, in order, then the name of the tail; [] when a head is of a form
+-- this pass does not know. A head is a variable (its name), or a value the pattern fixes:
+-- a constructor without arguments (`#C`), a constructor on variables (`#C(a,b)`), a number
+-- (`#i5`). `f (TokNewline:rest) = ... [TokNewline] :: rest` gives the list back as it came, as
+-- `f (t:rest) = ... [t] :: rest` did: up to 1.0.62 only heads that were variables counted, and
+-- the parser, which puts a token back in front of the rest in many places, copied all the
+-- tokens that were left each time.
 fn :: cons node names RPattern [String] => [String]
-      cons node names (PatCons (PatVar h) (PatVar r)) acc =  acc :: [h, r]
-      cons node names (PatCons (PatVar h) t) acc =  cons node names t (acc :: [h])
+      cons node names (PatCons h (PatVar r)) acc
+        | (cons head code h) != "" = acc :: [cons head code h, r]
+      cons node names (PatCons h t) acc
+        | (cons head code h) != "" = cons node names t (acc :: [cons head code h])
       cons node names _ _ =  []
+
+fn :: cons head code RPattern => String
+      cons head code (PatVar h) =  h
+      cons head code (PatInt n) =  "#i" + (int to str n)
+      cons head code (PatCtor ":as:" _) =  ""
+      cons head code (PatCtor c []) =  "#" + c
+      cons head code (PatCtor c args) =  cons ctor code c (pat var names args []) (list len args)
+      cons head code _ =  ""
+
+fn :: pat var names [RPattern] [String] => [String]
+      pat var names [] acc =  acc
+      pat var names ((PatVar v):ps) acc =  pat var names ps (acc :: [v])
+      pat var names _ _ =  []
+
+fn :: cons ctor code String [String] Int => String
+      cons ctor code c names count
+        | (list len names) == count and count > 0 = "#" + c + "(" + (str join names ",") + ")"
+        | otherwise = ""
+
+-- The same code from an element of a rebuild `[e1, ..., ek] :: r`.
+fn :: cons elem code RExpr => String
+      cons elem code (EVar h)
+        | is upper ident h = "#" + h
+        | otherwise = h
+      cons elem code (EInt n) =  "#i" + (int to str n)
+      cons elem code (ECall c [])
+        | is upper ident c = "#" + c
+      cons elem code (ECall c args)
+        | is upper ident c = cons ctor code c (expr var names args []) (list len args)
+      cons elem code _ =  ""
+
+fn :: expr var names [RExpr] [String] => [String]
+      expr var names [] acc =  acc
+      expr var names ((EVar v):es) acc
+        | is upper ident v = []
+        | otherwise = expr var names es (acc :: [v])
+      expr var names _ _ =  []
+
+-- The variables a head code names: `h` -> [h], `#C(a,b)` -> [a, b], `#C` and `#i5` -> [].
+fn :: cons code vars String => [String]
+      cons code vars code
+        | not (str starts with code "#") = [code]
+        | otherwise = cons code arg names code 0 (str len code) (0 - 1) []
+
+-- The names between `(` and `)` of a head code, split at the commas; `start` is where the name
+-- being read begins, -1 before the `(`.
+fn :: cons code arg names String Int Int Int [String] => [String]
+      cons code arg names code pos len start acc
+        | pos >= len = acc
+        | (str char at code pos) == 40 = cons code arg names code (pos + 1) len (pos + 1) acc
+        | start < 0 = cons code arg names code (pos + 1) len start acc
+        | (str char at code pos) == 44 or (str char at code pos) == 41 = cons code arg names code (pos + 1) len (pos + 1) (acc :: [str slice code start pos])
+        | otherwise = cons code arg names code (pos + 1) len start acc
 
 fn :: share cons key [String] => String
       share cons key names =  ":as:" + (share cons join names)
@@ -3907,13 +3968,20 @@ fn :: share cons keys [[String]] [String] [String] => [String]
 fn :: cons names rebound [String] [String] => Bool
       cons names rebound [] _ =  False
       cons names rebound (n:ns) bound
-        | list contains bound n = True
+        | any name bound (cons code vars n) bound = True
         | otherwise = cons names rebound ns bound
 
--- The names of a rebuild `[h1, ..., hk] :: r` (variables only), or [].
+fn :: any name bound [String] [String] => Bool
+      any name bound [] _ =  False
+      any name bound (v:vs) bound
+        | list contains bound v = True
+        | otherwise = any name bound vs bound
+
+-- The head codes of a rebuild `[e1, ..., ek] :: r`, then `r`; [] when an element has no code.
 fn :: rebuild names [RExpr] String [String] => [String]
       rebuild names [] r acc =  acc :: [r]
-      rebuild names ((EVar h):es) r acc =  rebuild names es r (acc :: [h])
+      rebuild names (e:es) r acc
+        | (cons elem code e) != "" = rebuild names es r (acc :: [cons elem code e])
       rebuild names _ _ _ =  []
 
 fn :: rebuild key [RExpr] String => String

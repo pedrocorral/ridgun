@@ -1,0 +1,75 @@
+-- aspect: result, errors
+-- Unit tests of the pass "A rebuilt cons pattern is the matched list" (compiler.ridgun,
+-- FR-COMP-024): a clause that takes a list apart and builds the same list again uses the
+-- matched list, and `::` does not run. docs/etc/lists_and_concatenation.md says why it matters.
+import ast
+import parser
+import compiler
+
+fn :: assert true Bool String => Int
+      assert true True _ = 0
+      assert true False msg =
+        echo "[FAIL] {msg}"
+        1
+
+fn :: rebuilt [RPattern] RExpr => RFnCase
+      rebuilt pats body =  first case (share cons cases [FnCase pats [] body])
+
+fn :: first case [RFnCase] => RFnCase
+      first case (c:_) =  c
+      first case [] =  FnCase [] [] EUnit
+
+-- the body of the clause is the matched list (a name the pass gave to the pattern)
+fn :: is shared RFnCase => Bool
+      is shared (FnCase ((PatCtor ":as:" _):_) _ (EVar v)) =  str starts with v ":as:"
+      is shared _ =  False
+
+-- the body still builds the list with `::`
+fn :: is built RFnCase => Bool
+      is built (FnCase _ _ (EBin OpConcat _ _)) =  True
+      is built _ =  False
+
+fn :: put back [RExpr] String => RExpr
+      put back elems rest =  EBin OpConcat (EList elems) (EVar rest)
+
+fn :: test shared rebuilds => Int
+      test shared rebuilds =
+        e1 = assert true (is shared (rebuilt [PatCons (PatVar "a") (PatVar "r")] (put back [EVar "a"] "r"))) "a variable head put back is the matched list"
+        e2 = assert true (is shared (rebuilt [PatCons (PatCtor "TokNewline" []) (PatVar "r")] (put back [EVar "TokNewline"] "r"))) "a constructor without arguments put back is the matched list"
+        e3 = assert true (is shared (rebuilt [PatCons (PatCtor "TokIdent" [PatVar "s"]) (PatVar "r")] (put back [ECall "TokIdent" [EVar "s"]] "r"))) "a constructor on a variable put back is the matched list"
+        e4 = assert true (is shared (rebuilt [PatCons (PatInt 5) (PatVar "r")] (put back [EInt 5] "r"))) "a number put back is the matched list"
+        e5 = assert true (is shared (rebuilt [PatCons (PatCtor "A" []) (PatCons (PatCtor "W" [PatVar "s"]) (PatVar "r"))] (put back [EVar "A", ECall "W" [EVar "s"]] "r"))) "two heads put back are the matched list"
+        e6 = assert true (is shared (rebuilt [PatCons (PatCtor "Pair" [PatVar "x", PatVar "y"]) (PatVar "r")] (put back [ECall "Pair" [EVar "x", EVar "y"]] "r"))) "a constructor on two variables put back is the matched list"
+        e1 + e2 + e3 + e4 + e5 + e6
+
+fn :: test rebuilds that stay => Int
+      test rebuilds that stay =
+        e1 = assert true (is built (rebuilt [PatCons (PatCtor "TokNewline" []) (PatVar "r")] (put back [EVar "TokEof"] "r"))) "another constructor in front is a new list"
+        e2 = assert true (is built (rebuilt [PatCons (PatCtor "TokIdent" [PatVar "s"]) (PatVar "r")] (put back [ECall "TokIdent" [EVar "t"]] "r"))) "the constructor on another variable is a new list"
+        e3 = assert true (is built (rebuilt [PatCons (PatCtor "Pair" [PatVar "x", PatVar "y"]) (PatVar "r")] (put back [ECall "Pair" [EVar "y", EVar "x"]] "r"))) "the arguments in another order are a new list"
+        e4 = assert true (is built (rebuilt [PatCons (PatInt 5) (PatVar "r")] (put back [EInt 6] "r"))) "another number in front is a new list"
+        e5 = assert true (is built (rebuilt [PatCons (PatCtor "A" []) (PatVar "r")] (put back [EVar "A"] "q"))) "another tail is a new list"
+        e6 = assert true (is built (rebuilt [PatCons (PatCtor "W" [PatInt 1]) (PatVar "r")] (put back [ECall "W" [EInt 1]] "r"))) "a constructor on something that is not a variable is left as it was"
+        e7 = assert true (is built (rebuilt [PatCons PatWild (PatVar "r")] (put back [EVar "A"] "r"))) "a head the pattern does not name is a new list"
+        e1 + e2 + e3 + e4 + e5 + e6 + e7
+
+-- a name of the pattern that the body binds again: the rebuild may hold another value
+fn :: test rebound names => Int
+      test rebound names =
+        body = EBlock [StmtLet "s" (EStr "other"), StmtExpr (put back [ECall "TokIdent" [EVar "s"]] "r")]
+        c = rebuilt [PatCons (PatCtor "TokIdent" [PatVar "s"]) (PatVar "r")] body
+        assert true (not (has as pat c)) "a name bound again in the body keeps the concatenation"
+
+fn :: has as pat RFnCase => Bool
+      has as pat (FnCase ((PatCtor ":as:" _):_) _ _) =  True
+      has as pat _ =  False
+
+fn :: finish test suite Int => ()
+      finish test suite 0 =
+        echo "[PASS] test list rebuild"
+      finish test suite errs =
+        echo "[FAIL] test list rebuild ({errs} error(s))"
+        sys exit 1
+
+fn :: main => ()
+      main =  finish test suite ((test shared rebuilds) + (test rebuilds that stay) + (test rebound names))

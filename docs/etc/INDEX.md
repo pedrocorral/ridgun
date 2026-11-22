@@ -2,6 +2,7 @@
 
 | Path | What | Read when |
 |---|---|---|
+| `lists_and_concatenation.md` | What a list is (a vector and a start index), what `::` costs, when it copies, the put-back trap, what the compiler shares, how to write a walk over a long list | Writing or reviewing code that walks a long list; a list that is slow or large |
 | `compiler_optimizations.md` | Compiler Optimization Catalog (`OPT-001`..`OPT-006`) for AST, RMM1/RMM2, `Tensor`, and SHA-256 codegen (`FR-COMP-011`) | Implementing, reviewing, or documenting compiler optimization passes in `compiler.ridgun` and `x86_64.ridgun` |
 | `cmm_architecture.md` | Compiled Memory Management (CMM) & Conditional CMM (`ptr(a) != ptr(c)`) (`FR-COMP-002`) | Working on compile-time memory management, liveness, or alias-guarded drops |
 | `gentensor.md` | GenTensor internals: representation, lowering kinds, native instructions and the x86-64 assembly of the list conversions (`FR-COMP-020`) | Changing tensors of non-numeric elements, `tensor from list`, `tensor to list` or their x86-64 encodings |
