@@ -11,7 +11,7 @@ State: `open` (not looked at again), `confirmed` (a test shows it), `fixed in <v
 | A1 | `compiler.ridgun` `env str off`, `lookup fn id map`, field and local lookups (lines 938, 1060, 1318, 1331) | A string that is not in the pool gives offset 0, an unknown function id 0, an unknown field position 0, an unknown local slot 0. All silent. An unknown lower-case name in `lower var expr` (1607) becomes a text with its own name. | open |
 | A2 | `compiler.ridgun` `compute heavy fn set` (1195) | The fixpoint stops after 8 rounds and gives the set as it is: a long chain of callers can stay unmarked. | open |
 | A3 | `compiler.ridgun` `find entry fn name` (4467) | Without `main`, the last function without parameters is the entry; `demo_all` wins over `main` when it comes first. | open |
-| A4 | `compiler.ridgun` `build native target ...` (5090) | An unknown target name gives an x86-64 ELF, not an error. | open |
+| A4 | `compiler.ridgun` `build native target ...` (5090) | An unknown target name gives an x86-64 ELF, not an error. | fixed in 1.0.65 |
 | A5 | `compiler.ridgun` loop units (7293-7296) | When the wide step of an `arch ::` loop has errors they are dropped and the loop runs one row at a time, with no message. | open |
 | A6 | `compiler.ridgun` `cpu loop width` (7256) against `cpu x64 feats` (6104, 6140) | `by 8` is accepted in one place and has no form in the other; the message says "by 1, 2 or 4". | open |
 | A7 | `compiler.ridgun` `cpu variant check` (6137) | A variant whose body names no instruction passes whatever its processor name. | open |
@@ -34,14 +34,14 @@ State: `open` (not looked at again), `confirmed` (a test shows it), `fixed in <v
 | A24 | `elf64.ridgun` `lookup label offset` (73) | Gives 0 for a missing label, with no error. | open |
 | A25 | `llvm.ridgun` (1257, 1371) | `has host llvm toolchain` tests only `/usr/bin/llc`; the script needs six more tools. The fallback ignores `cpu_ir`. | open |
 | A26 | `llvm.ridgun` (1214, 1017) | `llvm.fshr` is declared for i8 and i16 only; `fz rot op` can emit the i32 and i64 forms. May be declared in `llvminl.ridgun`: to check. | open |
-| A27 | `stable/main.ridgun` (832-836) | The check "every `arch ::` variant has a test" is a substring test on the text of the suites: a name in a comment, or inside a longer name, passes. | open |
-| A28 | `stable/main.ridgun` (644-680, 724) | `stable build` never writes `<binary>.stamp`; the first `stable run` after it builds again. | open |
-| A29 | `stable/main.ridgun` (109-114) | `list rg files in` reads two folder levels: `stable check` and `stable format` miss deeper sources. | open |
+| A27 | `stable/main.ridgun` (832-836) | The check "every `arch ::` variant has a test" is a substring test on the text of the suites: a name in a comment, or inside a longer name, passes. | open. The strict form was written and taken out on 2026-11-22: with it `stable test` of libs stops (`sha256 rounds`, `sha256 schedule`, `aes round`, `aes last round` are named in comments only). It goes in when libs has those tests |
+| A28 | `stable/main.ridgun` (644-680, 724) | `stable build` never writes `<binary>.stamp`; the first `stable run` after it builds again. | fixed in 1.0.65 |
+| A29 | `stable/main.ridgun` (109-114) | `list rg files in` reads two folder levels: `stable check` and `stable format` miss deeper sources. | not a fault. Two levels is the unit `stable check` can check alone: the files below are parts of a module. Tried at every depth on 2026-11-22: Solstice went from 1 module and 0 errors to 44 and 4, Vonkeep from 3 and 0 to 6 and 38 |
 | A30 | `stable/main.ridgun` (393-395) | The reader of `build.ridgun` does not know `idem ::` or `arch ::` headers. | open |
 | A31 | `stable/main.ridgun` (848, 883, 1651) | Test and plugin binaries always go to `target/`, not the `target dir` of `build.ridgun`. | open |
 | A32 | `stable/main.ridgun` (864) | The second test run (`RIDGUN_CPU=2`) goes through the shell; Windows has no `sh`. | open |
-| A33 | `ridgunc/main.ridgun` (292) | `--timings` is not removed from the arguments: `ridgunc build --timings file` takes it as the file. | open |
-| A34 | `ridgunc/main.ridgun` (286, 235-238) | An unknown command prints the help and ends with status 0; `host triple` always says `x86_64`. | open |
+| A33 | `ridgunc/main.ridgun` (292) | `--timings` is not removed from the arguments: `ridgunc build --timings file` takes it as the file. | fixed in 1.0.65 |
+| A34 | `ridgunc/main.ridgun` (286, 235-238) | An unknown command prints the help and ends with status 0; `host triple` always says `x86_64`. | fixed in 1.0.65 (the status of an unknown command); `host triple` open |
 | A35 | `formatter.ridgun` (352-353, 425, 616) | The "inside a where part" flag is never set: the `where` alignment code cannot run. `arch ::` and `idem ::` headers fall to the bare-signature rule (223-228). | open |
 | A36 | `wasm32.ridgun` (433) | `wasm global skip` reads the constant with the unsigned reader. | open |
 
@@ -92,5 +92,5 @@ State: `open` (not looked at again), `confirmed` (a test shows it), `fixed in <v
 | D4 | `x86_64.ridgun` (857-925) | The names and comments of the blob routines for slots 40-52 do not match their callers. | open |
 | D5 | `llvm.ridgun` (1242-1248, 1289-1290) | Comments on how the cached runtime and the cache key are named do not match the code. | open |
 | D6 | `parser.ridgun` (4859, 252) | "newest first" for the extension lists, and the tensor type text, do not match the code. Three hand-kept lists of built-ins differ (3253, 3347, 3488). | open |
-| D7 | `stable/main.ridgun` (1662-1685), `ridgunc/main.ridgun` (240-253) | The help omits commands and flags the code accepts (`version`, `fmt`, `q`, `build --target`, `build all-targets`; `--strict`, `--timings`). | open |
+| D7 | `stable/main.ridgun` (1662-1685), `ridgunc/main.ridgun` (240-253) | The help omits commands and flags the code accepts (`version`, `fmt`, `q`, `build --target`, `build all-targets`; `--strict`, `--timings`). | fixed in 1.0.65 for `ridgunc` (`--strict`, `--timings`); `stable` open |
 | D8 | `pe64.ridgun` (191), `wasm32.ridgun` (130, 347) | "three DLLs" where there are four; a pair type written without a comma; a comment that promises a value the function does not give. | open |

@@ -5127,8 +5127,19 @@ fn :: build native target for arch RNativeProg String String String => Int
         build llvm x8664 executable nprog cpu_ir output_bin
       build native target for arch nprog cpu_ir output_bin "linux" =
         build llvm x8664 executable nprog cpu_ir output_bin
-      build native target for arch nprog _ output_bin target_arch =
-        emit elf for target nprog target_arch -> write elf64 executable output_bin _
+      build native target for arch nprog _ output_bin target_arch
+        | is other target target_arch = emit elf for target nprog target_arch -> write elf64 executable output_bin _
+        | otherwise = unknown target error target_arch
+
+-- The names `emit elf for target` knows, and the two of the pure x86-64 encoder. Up to 1.0.64
+-- any other word after `--target` gave an x86-64 ELF without a word.
+fn :: is other target String => Bool
+      is other target t =  list contains ["x86_64-elf", "x86_64-linux-pure", "arm64", "arm64-linux", "aarch64", "aarch64-linux", "x86_64-macos", "macos-x86_64", "macos", "darwin", "arm64-macos", "macos-arm64", "aarch64-macos", "apple-silicon", "x86_64-windows", "windows-x86_64", "windows", "win64", "pe64", "arm64-windows", "windows-arm64", "aarch64-windows", "wasm32", "wasm"] t
+
+fn :: unknown target error String => Int
+      unknown target error t =
+        echo ("[ridgunc build] Error: unknown target '" + t + "'. Targets: x86_64-linux, x86_64-elf, arm64-linux, x86_64-macos, arm64-macos, x86_64-windows, arm64-windows, wasm32")
+        1
 
 -- Only the Mach-O and PE targets still emit a shared library here. A Linux
 -- shared object was removed (ADR-0016): the ELF file had no dynamic section and

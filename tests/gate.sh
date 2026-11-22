@@ -9,7 +9,9 @@
 #   4. a program with the crypto library as a dependency keeps its processor operations and
 #      its speed (tests/runtime/run-dependents.sh);
 #   5. every acceptance case prints the same when all but `main` is a library in .stable/deps
-#      (tests/runtime/run-cases-as-dependency.sh).
+#      (tests/runtime/run-cases-as-dependency.sh);
+#   6. the command line of ridgunc (tests/runtime/run-cli.sh) and the build tool on a new
+#      project (tests/runtime/run-stable.sh).
 # It writes one line for each in <work folder>/gate.txt and ends with GATE-PASS or GATE-FAIL.
 # Exit status 0 only with GATE-PASS. k2 and stable of that folder are then copied to bin/.
 # Every process has a bound of memory; RIDGUN_JOBS (default 8) bounds the parallel parts.
@@ -37,6 +39,10 @@ RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-dependents.sh > "$V/dependents.tx
 rc=$?; echo "dependents rc $rc : $(tail -1 "$V/dependents.txt")" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 LOGS=$V/asdep-logs timeout 1500 sh tests/runtime/run-cases-as-dependency.sh > "$V/asdep.txt" 2>&1
 rc=$?; echo "cases as a dependency rc $rc : $(tail -1 "$V/asdep.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-cli.sh > "$V/cli.txt" 2>&1
+rc=$?; echo "command line rc $rc : $(tail -1 "$V/cli.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+RIDGUNC=$V/k2 STABLE=$V/stable timeout 1500 sh tests/runtime/run-stable.sh > "$V/stabletool.txt" 2>&1
+rc=$?; echo "build tool rc $rc : $(tail -1 "$V/stabletool.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 changed=$(src_stamp "$V/start.mark")
 if [ -n "$changed" ]; then echo "sources changed while the gate ran: $changed" >> "$ST"; ok=0; fi
 rm -f "$V/k1" "$V/k3"

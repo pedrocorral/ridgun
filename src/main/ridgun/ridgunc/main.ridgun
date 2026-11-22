@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/ridgunc/main.ridgun
--- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.0.64)
+-- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.0.65)
 -- Shared Library (`src/main/ridgun/lib/`): ast, lexer, parser,
 -- analyzer, typecheck, compiler, elf64, x86_64, arm64, llvm,
 -- macho64, pe64 (each a `.ridgun` file)
@@ -230,7 +230,7 @@ fn :: exec built run Int String [String] => ()
 
 fn :: run cli version => ()
       run cli version =
-        echo "ridgunc 1.0.64 (self-hosted Ridgun compiler, {host triple (host os)})"
+        echo "ridgunc 1.0.65 (self-hosted Ridgun compiler, {host triple (host os)})"
 
 fn :: host triple SysOs => String
       host triple Windows = "x86_64-pc-windows"
@@ -246,6 +246,8 @@ fn :: run cli help => ()
         echo "  check   <file.ridgun>                              Typecheck and analyze static strategies"
         echo "  build   <file.ridgun> [-o binary] [--target arch]  Build standalone native executable (ELF64, Mach-O 64, PE32+)"
         echo "          [--quiet]                                  No line for a successful build"
+        echo "          [--strict]                                 Strict mode: spaces in names, results without a comma"
+        echo "          [--timings]                                Print the time of each phase"
         echo "  build   --lib <file.ridgun> [-o out.ridgunlib]     Build reusable Ridgun library (.ridgunlib)"
         echo "  build   --so  <file.ridgun> [-o out.so]            Build native shared library (.so, .dylib, .dll)"
         echo "  prelude                                            Print the prelude: helpers every program calls without import"
@@ -283,11 +285,18 @@ fn :: dispatch cli Bool        [String]        => ()
       dispatch cli strict_mode ("build":input_path:"--target":target_arch:_) = run cli build target strict_mode input_path "a.out" target_arch
       dispatch cli strict_mode ("build":input_path:"-o":output_bin:_) = run cli build strict_mode input_path output_bin
       dispatch cli strict_mode ("build":input_path:_) = run cli build strict_mode input_path "a.out"
-      dispatch cli _           _               =  run cli help
+      dispatch cli _           (word:_)        =
+        -- a word that is no command: say so and end with status 2 (it printed the help and ended
+        -- with status 0 up to 1.0.64, so a script could not tell)
+        echo ("ridgunc: unknown command '" + word + "'")
+        run cli help
+        sys exit 2
 
 fn :: main => ()
       main =
         args = strip runner args cli args
         strict_mode = has strict flag args
-        clean_args = strip strict flag args -> filter (a => a != "--quiet")
+        -- --quiet and --timings are read where they are used (`quiet mode`, lib/timing.ridgun);
+        -- here they leave the words, so they can stand anywhere on the line
+        clean_args = strip strict flag args -> filter (a => a != "--quiet" and a != "--timings")
         dispatch cli strict_mode clean_args
