@@ -7255,10 +7255,22 @@ fn :: has any lib fn [RScopedFn] => Bool
       has any lib fn ((ScopedFn _ True _):_) = True
       has any lib fn (_:sfs) = has any lib fn sfs
 
+-- An `arch ::` function `f` of a library has its variants in `f_cpuvariant_v<k>` and its marker
+-- in `f_cpuvariant_v0`; an `idem ::` function has `f_idemmark_v0` (`expand cpu ops`). No body names
+-- those words, so they are in the set from the start: the variants and the marker stay when `f`
+-- does. Without them a library's `arch ::` function was built as its portable definition only,
+-- and its `idem ::` function as an ordinary one (report of Vonkeep, 2026-11-22).
+fn :: marker words set => RStrSet
+      marker words set =  str list to word set ["cpuvariant", "idemmark", "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", "v16"] StrSetEmpty
+
+fn :: str list to word set [String] RStrSet => RStrSet
+      str list to word set [] acc =  acc
+      str list to word set (w:ws) acc =  str list to word set ws (str set add acc w)
+
 fn :: prune unreachable lib fns [RScopedFn] => [RScopedFn]
       prune unreachable lib fns s_fns
         | (has any user fn s_fns) and (has any lib fn s_fns) =
-          init_wset = collect root words set s_fns StrSetEmpty
+          init_wset = collect root words set s_fns (marker words set)
           reached = expand reachable words set fix s_fns (init_wset, True, StrSetEmpty)
           filter reachable scoped fns s_fns reached
         | otherwise = s_fns

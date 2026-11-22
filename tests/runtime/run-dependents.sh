@@ -1,0 +1,100 @@
+#!/bin/sh
+# A program takes the libraries the way every project but libs takes them: as bundles in
+# .stable/deps. This builds such a program with the crypto library of ../libs and checks:
+#   1. the processor units of its `arch ::` functions are in the IR;
+#   2. SHA-256 and HMAC run inside a time bound (ten times the time measured when right).
+# Why: up to 1.0.58 the variants of an `arch ::` function of a bundle were dropped and the
+# program ran the portable definition: SHA-256 120 to 400 times slower in every dependent
+# project, and no test saw it (Vonkeep, 2026-11-22).
+# Run from the repository root:  sh tests/runtime/run-dependents.sh
+#   RIDGUNC=/path/to/ridgunc   LIBS=/path/to/libs (default ../libs)
+# Every process here has a bound of memory and of time. The work folder is in the cache
+# folder of the user, not in /tmp (memory on many systems), and is removed at the end.
+set -u
+ulimit -v 6000000
+ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
+case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
+libs=${LIBS:-$PWD/../libs}
+if [ ! -f "$libs/src/main/ridgun/lib/crypto.ridgun" ]; then
+  echo "FAIL  dependents: no crypto library at $libs (set LIBS)"
+  exit 1
+fi
+base=${XDG_CACHE_HOME:-$HOME/.cache}/ridgun-tests
+mkdir -p "$base" || exit 1
+tmp=$(mktemp -d "$base/dependents.XXXXXX") || exit 1
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/.stable/deps"
+for f in "$libs"/src/main/ridgun/lib/*.ridgun; do
+  cp "$f" "$tmp/.stable/deps/$(basename "$f" .ridgun).ridgunlib"
+done
+cd "$tmp" || exit 1
+cat > main.ridgun <<'EOF'
+import str
+import crypto
+
+fn :: rep (Int => Int) Int Int => Int
+      rep f acc n
+        | n <= 0    = acc
+        | otherwise = rep f (acc + (f n)) (n - 1)
+
+fn :: ns each (Int => Int) Int => Int
+      ns each f n =
+        t = sys time ns
+        r = rep f 0 n
+        ((sys time ns) - t + r - r) / n
+
+fn :: main => ()
+      main =
+        m40 = str repeat "s" 40
+        m4096 = str repeat "s" 4096
+        k = sha256 bytes "key"
+        echo (sha256 hex "abc")
+        echo (ns each (i => str len (sha256 raw m40)) 2000)
+        echo (ns each (i => str len (sha256 raw m4096)) 200)
+        echo (ns each (i => str len (hmac sha256 k m40)) 1000)
+EOF
+failed=0
+if ! RIDGUN_KEEP_IR="$tmp/prog.ll" timeout 300 "$ridgunc" build main.ridgun -o prog --quiet > build.log 2>&1; then
+  echo "FAIL  dependents: the program with crypto as a dependency does not build"
+  cat build.log
+  exit 1
+fi
+units=$(grep -c '^define .*@__rg_cpu_unit_' prog.ll)
+if [ "$units" -gt 0 ]; then
+  echo "ok    dependents: $units processor units in the IR"
+else
+  echo "FAIL  dependents: no processor unit in the IR: the arch functions of the bundle lost their variants"
+  failed=1
+fi
+timeout 60 ./prog > out.txt 2>&1
+rc=$?
+if [ "$rc" -ne 0 ]; then
+  echo "FAIL  dependents: the program ended with status $rc"
+  cat out.txt
+  exit 1
+fi
+digest=$(sed -n 1p out.txt)
+if [ "$digest" = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" ]; then
+  echo "ok    dependents: sha256 of \"abc\""
+else
+  echo "FAIL  dependents: sha256 of \"abc\" is '$digest'"
+  failed=1
+fi
+# check <line> <name> <bound in ns>
+check() {
+  got=$(sed -n "$1p" out.txt)
+  case $got in ''|*[!0-9]*) echo "FAIL  dependents: $2: no time read ('$got')"; failed=1; return ;; esac
+  if [ "$got" -le "$3" ]; then
+    echo "ok    dependents: $2 takes $got ns (bound $3)"
+  else
+    echo "FAIL  dependents: $2 takes $got ns, over the bound of $3 ns"
+    failed=1
+  fi
+}
+# Measured right on a Ryzen 7 8845HS: 400, 8500 and 800 ns. Wrong (1.0.58): 60000, 3650000, 220000.
+check 2 "sha256 raw of 40 bytes" 6000
+check 3 "sha256 raw of 4096 bytes" 100000
+check 4 "hmac sha256 of 40 bytes" 12000
+cd /
+[ "$failed" -eq 0 ] && echo "a program with crypto as a dependency runs its processor operations inside the bounds"
+exit "$failed"

@@ -1,0 +1,42 @@
+#!/bin/sh
+# The check before a compiler is installed. Nothing goes into bin/ without it.
+#   sh tests/gate.sh <work folder>
+# It builds the compiler three times from the sources as they are (the installed one builds
+# k1, k1 builds k2, k2 builds k3), and asks:
+#   1. fixed point: k2 and k3 are the same file;
+#   2. `stable` builds with k2;
+#   3. the module cases hold (tests/runtime/run-modules.sh), with the bundle cases;
+#   4. a program with the crypto library as a dependency keeps its processor operations and
+#      its speed (tests/runtime/run-dependents.sh).
+# It writes one line for each in <work folder>/gate.txt and ends with GATE-PASS or GATE-FAIL.
+# Exit status 0 only with GATE-PASS. tests/install.sh installs k2 and stable from a folder
+# whose gate.txt ends with GATE-PASS and whose sources have not changed since.
+# Every process has a bound of memory; RIDGUN_JOBS (default 8) bounds the parallel parts.
+# Do not edit the compiler sources while it runs.
+set -u
+ulimit -v 6000000
+RIDGUN_JOBS=${RIDGUN_JOBS:-8}; export RIDGUN_JOBS
+cd "$(dirname "$0")/.." || exit 1
+if [ $# -ne 1 ]; then echo "usage: sh tests/gate.sh <work folder>"; exit 2; fi
+V=$1; mkdir -p "$V" || exit 1
+case $V in /*) ;; *) V=$PWD/$V ;; esac
+ST=$V/gate.txt; : > "$ST"
+ok=1
+src_stamp() { find src/main build.ridgun -type f \( -name '*.ridgun' -o -name '*.ll' \) -newer "$1" 2> /dev/null | head -1; }
+: > "$V/start.mark"
+timeout 900 bin/ridgunc build src/main/ridgun/ridgunc/main.ridgun -o "$V/k1" --quiet > "$V/k1.log" 2>&1
+timeout 900 "$V/k1" build src/main/ridgun/ridgunc/main.ridgun -o "$V/k2" --quiet > "$V/k2.log" 2>&1
+timeout 900 "$V/k2" build src/main/ridgun/ridgunc/main.ridgun -o "$V/k3" --quiet > "$V/k3.log" 2>&1
+if [ -s "$V/k2" ] && cmp -s "$V/k2" "$V/k3"; then echo "fixed point OK" >> "$ST"; else echo "fixed point FAIL" >> "$ST"; ok=0; fi
+timeout 900 "$V/k2" build src/main/ridgun/stable/main.ridgun -o "$V/stable" --quiet > "$V/stable.log" 2>&1
+rc=$?; echo "stable build rc $rc" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-modules.sh > "$V/modules.txt" 2>&1
+rc=$?; echo "modules rc $rc : $(tail -1 "$V/modules.txt")" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-dependents.sh > "$V/dependents.txt" 2>&1
+rc=$?; echo "dependents rc $rc : $(tail -1 "$V/dependents.txt")" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+changed=$(src_stamp "$V/start.mark")
+if [ -n "$changed" ]; then echo "sources changed while the gate ran: $changed" >> "$ST"; ok=0; fi
+rm -f "$V/k1" "$V/k3"
+if [ "$ok" -eq 1 ]; then echo GATE-PASS >> "$ST"; exit 0; fi
+echo GATE-FAIL >> "$ST"
+exit 1

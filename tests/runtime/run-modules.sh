@@ -302,6 +302,49 @@ fn :: main => ()
 EOF
 runs "30"
 
+# ── `arch ::` and `idem ::` functions of a library bundle ────
+# The functions of a bundle that the program does not reach are dropped. The variants of an
+# `arch ::` function and the marker of an `idem ::` function are functions no body names: they
+# were dropped too, and the program ran the portable definition only (Vonkeep, 2026-11-22:
+# SHA-256 of the crypto library 120 to 400 times slower in every project that had it as a
+# dependency). The program must print the same and its IR must hold the processor unit.
+
+new bundle_with_arch_and_idem_functions_keeps_their_variants
+mkdir -p .stable/deps
+cat > .stable/deps/groups.ridgunlib <<'EOF'
+module :: groups
+
+arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
+        twice a        =  a_i + a_i
+        twice a on x64 =  a_i shl 1
+
+idem :: squares => [Int]
+        squares =
+          echo "making the table"
+          [1, 4, 9, 16]
+
+fn :: never used Int => Int
+      never used n =  n + 1
+EOF
+cat > main.ridgun <<'EOF'
+import groups
+
+fn :: main => ()
+      main =
+        t = Tensor[U32 * 4] with 21
+        echo (twice t)
+        echo (list len squares) (list len squares)
+EOF
+runs "Tensor(shape=[4], data=[42, 42, 42, 42])
+making the table
+4 4"
+if RIDGUN_KEEP_IR="$PWD/prog.ll" "$ridgunc" build main.ridgun -o prog --quiet > build.log 2>&1 && grep -q '@__rg_cpu_unit_' prog.ll; then
+  echo "ok    $name: the processor unit is in the IR"
+else
+  echo "FAIL  $name: no processor unit in the IR of a program whose arch function comes from a bundle"
+  failed=1
+fi
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"
