@@ -8083,11 +8083,19 @@ fn :: filter non lib scoped fns [RScopedFn] => [RFnDef]
       filter non lib scoped fns ((ScopedFn _ True _):fs) = filter non lib scoped fns fs
       filter non lib scoped fns ((ScopedFn _ False fdef):fs) = [fdef] :: (filter non lib scoped fns fs)
 
+fn :: keep non lib scoped fns [RScopedFn] => [RScopedFn]
+      keep non lib scoped fns [] = []
+      keep non lib scoped fns ((ScopedFn _ True _):fs) = keep non lib scoped fns fs
+      keep non lib scoped fns (sf:fs) = [sf] :: (keep non lib scoped fns fs)
+
 fn :: finish strict user fns ([RScopedFn], [RScopedType], [RModAlias]) => [RFnDef]
       finish strict user fns (raw_s_fns, s_tys, _) =
         field_names = collect scoped type field names s_tys StrSetEmpty
         fn_names = collect scoped fn base names raw_s_fns StrSetEmpty
-        enc_s_fns = encode scoped fn list raw_s_fns field_names fn_names True
+        -- only the functions of the program are encoded and checked: the names come from every
+        -- module, the bodies of the libraries are not read again (up to 1.0.60 they were, all of
+        -- them, before the unreached ones were dropped: 1.2 GB more for a program on five libraries)
+        enc_s_fns = encode scoped fn list (keep non lib scoped fns raw_s_fns) field_names fn_names True
         filter non lib scoped fns enc_s_fns
 
 fn :: parse strict user fns [RToken] => [RFnDef]

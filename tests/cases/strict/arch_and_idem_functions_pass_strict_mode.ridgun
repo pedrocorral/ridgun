@@ -1,0 +1,22 @@
+-- aspect: result, neighbours
+-- case: --strict reads `arch ::` and `idem ::` declarations as the build does: a program with both builds in strict mode and prints the same
+-- source: FR-COMP-034, FR-COMP-035; the strict pass read them raw up to 1.0.60
+-- expect-output:
+--   Tensor(shape=[4], data=[42, 42, 42, 42])
+--   making the table
+--   4 4
+
+arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
+        twice a        =  a_i + a_i
+        twice a on x64 =  a_i shl 1
+
+idem :: squares => [Int]
+        squares =
+          echo "making the table"
+          [1, 4, 9, 16]
+
+fn :: main => ()
+      main =
+        t = Tensor[U32 * 4] with 21
+        echo (twice t)
+        echo (list len squares) (list len squares)

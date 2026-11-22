@@ -1,5 +1,5 @@
 #!/bin/sh
-# aspect: context, speed
+# aspect: context, speed, memory
 # A program takes the libraries the way every project but libs takes them: as bundles in
 # .stable/deps. This builds such a program with the crypto library of ../libs and checks:
 #   1. the processor units of its `arch ::` functions are in the IR;
@@ -96,6 +96,43 @@ check() {
 check 2 "sha256 raw of 40 bytes" 6000
 check 3 "sha256 raw of 4096 bytes" 100000
 check 4 "hmac sha256 of 40 bytes" 12000
+# Memory of the compiler: the same program built with --strict takes about the memory it
+# takes without. Up to 1.0.60 the strict pass over the headers kept memory for each token it
+# read: a program on the crypto library took four times the memory to build with --strict
+# (1.5 GB against 384 MB for a suite of libs) and did not build under a limit of 4 GB of
+# address space (libs, 2026-11-22). The bound: strict at most 1.5 times the plain build.
+# peak_kb <args of ridgunc...>: the highest resident memory of the compiler process, in KB
+peak_kb() {
+  "$ridgunc" "$@" > mem.log 2>&1 &
+  pid=$!
+  top=0
+  while kill -0 "$pid" 2> /dev/null; do
+    v=$(awk '/VmHWM/{print $2}' "/proc/$pid/status" 2> /dev/null)
+    case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
+    sleep 0.05
+  done
+  wait "$pid" || top=0
+  echo "$top"
+}
+# The layout where it showed: the libraries as files of the project itself (as in libs, whose
+# suites import ../../main/ridgun/lib), so the strict pass reads the headers of all of them.
+mkdir -p "$tmp/own/src/main/ridgun/lib" "$tmp/own/src/test/ridgun"
+cp "$libs"/src/main/ridgun/lib/*.ridgun "$tmp/own/src/main/ridgun/lib/"
+cp "$libs/build.ridgun" "$tmp/own/"
+{ echo "import tls"; echo "import mail"; cat main.ridgun; } > "$tmp/own/src/test/ridgun/main.ridgun"
+cd "$tmp/own" || exit 1
+plain=$(peak_kb build src/test/ridgun/main.ridgun -o prog3 --quiet)
+strict=$(peak_kb build --strict src/test/ridgun/main.ridgun -o prog4 --quiet)
+if [ "$plain" -eq 0 ] || [ "$strict" -eq 0 ]; then
+  echo "FAIL  dependents: the memory of the build was not read (plain $plain KB, strict $strict KB)"
+  cat mem.log
+  failed=1
+elif [ "$strict" -le $((plain * 3 / 2)) ]; then
+  echo "ok    dependents: the build with --strict takes $((strict / 1024)) MB, the plain build $((plain / 1024)) MB"
+else
+  echo "FAIL  dependents: the build with --strict takes $((strict / 1024)) MB, over 1.5 times the $((plain / 1024)) MB of the plain build"
+  failed=1
+fi
 cd /
 [ "$failed" -eq 0 ] && echo "a program with crypto as a dependency runs its processor operations inside the bounds"
 exit "$failed"

@@ -1,0 +1,19 @@
+-- aspect: errors
+-- case: --strict reads the header of every function of the program: an error in the last one, after others that are right, is reported
+-- source: book 02:193-197; FR-COMP-008; the header pass was rewritten in 1.0.61
+-- expect-build-error: strict mode: tuple output in 'last_pair'
+
+fn :: one Int => Int
+      one n =  n + 1
+
+fn :: two Int => Int
+      two n =  n + 2
+
+op :: Int plus one => Int
+      n plus one =  n + 1
+
+fn :: last pair Int => (Int, Int)
+      last pair n =  (n, n)
+
+fn :: main => ()
+      main =  echo (one (two 3))

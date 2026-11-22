@@ -2369,19 +2369,25 @@ fn :: check strict hdr ([String], [String], [Bool], [RToken]) => [RTypeError] [R
         full_name = join words underscore words
         ((strict words errors words full_name) :: (strict ret errors rest full_name), rest)
 
-fn :: check strict hdr tokens cont ([RTypeError], [RToken]) => [RTypeError]
-      check strict hdr tokens cont (errs, rest)             =
-        errs :: (check strict hdr tokens rest)
-
+-- One pass over the tokens with the errors carried along: every call is the last thing its
+-- clause does, so the pass needs no stack. Up to 1.0.60 the errors were joined after the call
+-- came back, and the pass held one frame for each token it had read: 1.3 GB for the 460 000
+-- tokens of a program on the crypto library (libs, 2026-11-22).
 fn :: check strict hdr tokens [RToken]   => [RTypeError]
-      check strict hdr tokens []         =  []
-      check strict hdr tokens (TokEof:_) =  []
-      check strict hdr tokens (TokFn:TokColonColon:rest) =
-        check strict hdr tokens cont (check strict hdr (scan op header rest [] [] []))
-      check strict hdr tokens (TokOp:TokColonColon:rest) =
-        check strict hdr tokens cont (check strict hdr (scan op header rest [] [] []))
-      check strict hdr tokens (_:rest)   =
-        check strict hdr tokens rest
+      check strict hdr tokens toks       =  strict hdr loop toks []
+
+fn :: strict hdr loop [RToken] [RTypeError] => [RTypeError]
+      strict hdr loop []         acc =  acc
+      strict hdr loop (TokEof:_) acc =  acc
+      strict hdr loop (TokFn:TokColonColon:rest) acc =
+        strict hdr step (check strict hdr (scan op header rest [] [] [])) acc
+      strict hdr loop (TokOp:TokColonColon:rest) acc =
+        strict hdr step (check strict hdr (scan op header rest [] [] [])) acc
+      strict hdr loop (_:rest)   acc =
+        strict hdr loop rest acc
+
+fn :: strict hdr step ([RTypeError], [RToken]) [RTypeError] => [RTypeError]
+      strict hdr step (errs, rest) acc =  strict hdr loop rest (acc :: errs)
 
 fn :: strict ident call err String String => [RTypeError]
       strict ident call err fn_name ident
@@ -2430,7 +2436,12 @@ fn :: strict fndef list errors [RFnDef] [RTypeError] => [RTypeError]
         (strict bare decl err fname hdr_errs) :: (strict case list errors cases fname) :: (strict fndef list errors fs hdr_errs)
 
 fn :: check strict tokens [RToken] => [RTypeError]
-      check strict tokens toks =
+      check strict tokens raw_toks =
+        -- the tokens as the build reads them (`parse tokens`): `arch ::` and `idem ::` already
+        -- written as functions. Up to 1.0.60 this pass read them raw; each `arch ::` function of a
+        -- library was then parsed as something it is not, and a program on the crypto library took
+        -- 1.2 GB more to check than to build (libs, 2026-11-22).
+        toks = soften name keywords (expand cpu ops raw_toks [] True)
         hdr_errs = check strict hdr tokens (user src tokens toks)
         hdr_errs :: (strict fndef list errors (parse strict user fns toks) hdr_errs)
 
