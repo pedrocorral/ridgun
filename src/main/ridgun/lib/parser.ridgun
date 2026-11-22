@@ -2954,7 +2954,12 @@ fn :: dispatch bare decl [RToken] ([String], [String], [Bool], [RToken]) => RFnD
       dispatch bare decl _ hdr =
         finish op header hdr
 
+-- A declaration without a name (`fn ::` alone, `fn :: => Int`, `fn :: 5`) has no words: the
+-- clauses of a function without words matched nothing and the parser read them without end,
+-- until the memory was full (found on 2026-11-22 with a text that was not a program).
 fn :: finish op header ([String], [String], [Bool], [RToken]) => RFnDef [RToken]
+      finish op header ([], _, _, rest)                        =
+        (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr "a declaration needs a name after '::', as in 'fn :: double Int => Int'"])], skip to newline rest)
       finish op header (words, params, tmpl, rest)            =
         mangled = join words underscore words
         rt_res = parse return types rest

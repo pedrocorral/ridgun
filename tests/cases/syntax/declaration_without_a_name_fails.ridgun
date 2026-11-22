@@ -1,0 +1,11 @@
+-- case: a declaration without a name (`fn ::` alone) stops the build with a message; up to 1.0.59 the parser read it without end until the memory was full
+-- source: fault found on 2026-11-22 with a text that was not a program
+-- expect-build-error: a declaration needs a name after '::'
+
+fn :: double Int => Int
+      double n =  n * 2
+
+fn ::
+
+fn :: main => ()
+      main =  echo (double 21)

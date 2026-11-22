@@ -1,5 +1,5 @@
 #!/bin/sh
-# The check before a compiler is installed. Nothing goes into bin/ without it.
+# The check before a compiler is installed.
 #   sh tests/gate.sh <work folder>
 # It builds the compiler three times from the sources as they are (the installed one builds
 # k1, k1 builds k2, k2 builds k3), and asks:
@@ -9,8 +9,7 @@
 #   4. a program with the crypto library as a dependency keeps its processor operations and
 #      its speed (tests/runtime/run-dependents.sh).
 # It writes one line for each in <work folder>/gate.txt and ends with GATE-PASS or GATE-FAIL.
-# Exit status 0 only with GATE-PASS. tests/install.sh installs k2 and stable from a folder
-# whose gate.txt ends with GATE-PASS and whose sources have not changed since.
+# Exit status 0 only with GATE-PASS. k2 and stable of that folder are then copied to bin/.
 # Every process has a bound of memory; RIDGUN_JOBS (default 8) bounds the parallel parts.
 # Do not edit the compiler sources while it runs.
 set -u
