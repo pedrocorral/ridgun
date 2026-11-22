@@ -1,4 +1,5 @@
 #!/bin/sh
+# aspect: context
 # Programs of several files: what a module sees of the others (FR-COMP-032).
 # The case suite builds one file at a time, so these projects are written here,
 # each in its own folder, and built with the compiler under test. A case says
