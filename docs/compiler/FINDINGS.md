@@ -8,19 +8,19 @@ State: `open` (not looked at again), `confirmed` (a test shows it), `fixed in <v
 
 | # | Where | What | State |
 |---|---|---|---|
-| A1 | `compiler.ridgun` `env str off`, `lookup fn id map`, field and local lookups (lines 938, 1060, 1318, 1331) | A string that is not in the pool gives offset 0, an unknown function id 0, an unknown field position 0, an unknown local slot 0. All silent. An unknown lower-case name in `lower var expr` (1607) becomes a text with its own name. | open |
+| A1 | `compiler.ridgun` `env str off`, `lookup fn id map`, field and local lookups (lines 938, 1060, 1318, 1331) | A string that is not in the pool gives offset 0, an unknown function id 0, an unknown field position 0, an unknown local slot 0. All silent. An unknown lower-case name in `lower var expr` (1607) becomes a text with its own name. | fixed in 1.0.66 for the function number (`known fn id`: the build stops and names it). The string offset, the field position and the local slot still give 0: open |
 | A2 | `compiler.ridgun` `compute heavy fn set` (1195) | The fixpoint stops after 8 rounds and gives the set as it is: a long chain of callers can stay unmarked. | open |
-| A3 | `compiler.ridgun` `find entry fn name` (4467) | Without `main`, the last function without parameters is the entry; `demo_all` wins over `main` when it comes first. | open |
+| A3 | `compiler.ridgun` `find entry fn name` (4467) | Without `main`, the last function without parameters is the entry; `demo_all` wins over `main` when it comes first. | not a fault as written: a program with `demo_all` before `main` starts at `main` (run on 1.0.65). The rule without `main` was not looked at |
 | A4 | `compiler.ridgun` `build native target ...` (5090) | An unknown target name gives an x86-64 ELF, not an error. | fixed in 1.0.65 |
-| A5 | `compiler.ridgun` loop units (7293-7296) | When the wide step of an `arch ::` loop has errors they are dropped and the loop runs one row at a time, with no message. | open |
-| A6 | `compiler.ridgun` `cpu loop width` (7256) against `cpu x64 feats` (6104, 6140) | `by 8` is accepted in one place and has no form in the other; the message says "by 1, 2 or 4". | open |
-| A7 | `compiler.ridgun` `cpu variant check` (6137) | A variant whose body names no instruction passes whatever its processor name. | open |
+| A5 | `compiler.ridgun` loop units (7293-7296) | When the wide step of an `arch ::` loop has errors they are dropped and the loop runs one row at a time, with no message. | not a fault: the loop is right, only narrow. A note at build time when a `by n` variant is not used would help: open as an improvement |
+| A6 | `compiler.ridgun` `cpu loop width` (7256) against `cpu x64 feats` (6104, 6140) | `by 8` is accepted in one place and has no form in the other; the message says "by 1, 2 or 4". | fixed in 1.0.66: `by` is 1, 2 or 4, checked for every variant |
+| A7 | `compiler.ridgun` `cpu variant check` (6137) | A variant whose body names no instruction passes whatever its processor name. | fixed in 1.0.66: the processor name is checked for every variant |
 | A8 | `compiler.ridgun` (6760, 6772, 6995) | The type check of an `arch ::` result passes a table or an Int with a message that says "a result is a group"; the wrapper would end without `rg_cpu_drop` in that case. | open |
 | A9 | `compiler.ridgun` `cpu call` (6674) | Calls between `arch ::` functions do not check the arguments against the parameters. | open |
 | A10 | `compiler.ridgun` (5198) | The `.so` path checks neither `cpu units errors` nor `idem errors`. | open |
 | A11 | `compiler.ridgun` `shadow expr` (4786-4800) | Renames every `EVar` with a shadowed name; patterns are left: a parameter named like a shadowed function would be read under the `__user__` name. Read, not tested. | open |
 | A12 | `compiler.ridgun` dispatch (4529-4595) | The spawn dispatch has no arm for functions of more than 3 parameters (falls to unit); call2 has none for 0 or 1. | open |
-| A13 | `typecheck.ridgun` `check case guards or body` (2075, 2063) | A case with guards never has its body expression checked; a pattern-constructor error skips the check of the body. | open |
+| A13 | `typecheck.ridgun` `check case guards or body` (2075, 2063) | A case with guards never has its body expression checked; a pattern-constructor error skips the check of the body. | not a fault: the bodies of the guards are checked. `f x | x > 0 = "a" + 1` gives the type error, and an undefined name in a guard body is reported (run on 1.0.65) |
 | A14 | `analyzer.ridgun` (514) against `typecheck.ridgun` (305, 2547) | The analyzer takes the second argument of `chan_send` as the message; the checker puts the message first. | open |
 | A15 | `analyzer.ridgun` `check guards safety branch` (617) | Drops the moved names of each branch: a send inside a guard branch is not seen as a move afterwards. | open |
 | A16 | `lexer.ridgun` (269) | A character no clause knows becomes `TokNewline`. | open |

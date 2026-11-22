@@ -1,0 +1,21 @@
+-- @tests TS-COMP-034
+-- aspect: result, targets
+-- case: a variant that names no instruction (other operators for the same result) is taken on x64 and gives what the portable definition gives; the two paths are compared by tests/runtime/run-arch-functions.sh
+-- source: FR-COMP-034 points 3, 7; ADR-0017 "As built"
+-- expect-output:
+--   Tensor(shape=[4], data=[42, 42, 42, 42])
+--   Tensor(shape=[4], data=[2, 4, 6, 4294967294])
+
+arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
+        twice a        =  a_i + a_i
+        twice a on x64 =  a_i shl 1
+
+fn :: main => ()
+      main =
+        echo (twice (Tensor[U32 * 4] with 21))
+        t = Tensor[U32 * 4]
+        t_(0) = 1
+        t_(1) = 2
+        t_(2) = 3
+        t_(3) = 4294967295
+        echo (twice t)

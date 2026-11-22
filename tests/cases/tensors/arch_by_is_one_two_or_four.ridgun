@@ -1,0 +1,12 @@
+-- @tests TS-COMP-034
+-- aspect: errors
+-- case: a variant takes 1, 2 or 4 groups at once; `by 8` stops the build, also when the body names no instruction
+-- source: FR-COMP-034 point 6; docs/compiler/FINDINGS.md A6 (accepted in one place and without a form in another up to 1.0.65)
+-- expect-build-error: a variant takes 1, 2 or 4 groups at once, not 8
+
+arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
+        twice a             =  a_i + a_i
+        twice a on x64 by 8 =  a_i shl 1
+
+fn :: main => ()
+      main =  echo (twice (Tensor[U32 * 4] with 21))

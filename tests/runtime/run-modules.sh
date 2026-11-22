@@ -388,6 +388,27 @@ fn :: main => ()
 EOF
 runs "17970600 1800030000 1800030007"
 
+# ── The checks of a variant hold for a library too ────────────
+# A variant of an `arch ::` function of a bundle, for a processor that is not one, stops the
+# build of the program that takes the bundle, with the name of the operation (1.0.66).
+
+new bundle_with_a_variant_for_another_processor_stops_the_build
+mkdir -p .stable/deps
+cat > .stable/deps/groups.ridgunlib <<'EOF'
+module :: groups
+
+arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
+        twice a         =  a_i + a_i
+        twice a on mips =  a_i shl 1
+EOF
+cat > main.ridgun <<'EOF'
+import groups
+
+fn :: main => ()
+      main =  echo (twice (Tensor[U32 * 4] with 21))
+EOF
+refuses "processor operation 'twice': a variant is for x64 or arm64, not for 'mips'"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

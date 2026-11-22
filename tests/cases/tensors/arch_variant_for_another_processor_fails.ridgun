@@ -1,0 +1,12 @@
+-- @tests TS-COMP-034
+-- aspect: errors
+-- case: a variant names its processor, x64 or arm64; another word stops the build, also when the body names no instruction
+-- source: FR-COMP-034 point 9; docs/compiler/FINDINGS.md A7 (it passed up to 1.0.65)
+-- expect-build-error: a variant is for x64 or arm64, not for 'mips'
+
+arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
+        twice a         =  a_i + a_i
+        twice a on mips =  a_i shl 1
+
+fn :: main => ()
+      main =  echo (twice (Tensor[U32 * 4] with 21))

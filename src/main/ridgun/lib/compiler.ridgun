@@ -1305,8 +1305,20 @@ fn :: env arity RNativeEnv => Int
 fn :: env str off RNativeEnv String => Int
       env str off (NativeEnv _ _ _ str_map _ _ _ _ _) s = lookup str off str_map s
 
+-- The number of a function. A name that is not in the program is a fault of the compiler (a
+-- pass named a function it did not make): the build stops and says which. Up to 1.0.65 the
+-- answer was 0, and the program called function 0: `use of undefined value '@__rg_fn_0'` from
+-- LLVM, or a wrong call in the pure encoder (docs/compiler/FINDINGS.md, A1).
 fn :: env fn id RNativeEnv String => Int
-      env fn id (NativeEnv _ _ _ _ fn_id_map _ _ _ _) fname = lookup fn id map fn_id_map fname
+      env fn id (NativeEnv _ _ _ _ fn_id_map _ _ _ _) fname =  known fn id (str int map lookup fn_id_map fname) fname
+
+fn :: known fn id Int String => Int
+      known fn id id fname
+        | id >= 0 = id
+        | otherwise =
+          echo ("[ridgunc] internal error: the compiler names the function '" + fname + "', which is not in the program. Please report it with the source that gave it.")
+          sys exit 70
+          0
 
 fn :: env fn arity RNativeEnv String => Int
       env fn arity (NativeEnv _ _ _ _ _ fn_arity_map _ _ _) fname = str int map lookup fn_arity_map fname
@@ -6145,6 +6157,12 @@ fn :: cpu variant errors of [RFnDef] String Int [String] => [String]
         | otherwise = cpu variant errors of fns name (k + 1) (cpu variant check name (cpu head proc (cpu variant head (cpu find fn fns (cpu variant name name k)))) (cpu variant by fns name k) (cpu body instrs (cpu fn body (cpu find fn fns (cpu variant name name k))) []) acc)
 
 fn :: cpu variant check String String Int [String] [String] => [String]
+      -- the processor and the number of groups are checked first, whatever the body names: up to
+      -- 1.0.65 a variant without instructions passed with any processor name and any `by`
+      -- (docs/compiler/FINDINGS.md, A6 and A7)
+      cpu variant check name arch by _ acc
+        | arch != "x64" and arch != "arm64" = acc :: ["processor operation '" + name + "': a variant is for x64 or arm64, not for '" + arch + "'"]
+        | by != 1 and by != 2 and by != 4 = acc :: ["processor operation '" + name + "': a variant takes 1, 2 or 4 groups at once, not " + (int to str by) + " ('by " + (int to str by) + "')"]
       cpu variant check _ _ _ [] acc =  acc
       cpu variant check name "x64" by (i:is) acc
         | (cpu x64 base i) == "" = cpu variant check name "x64" by is (acc :: ["processor operation '" + name + "': '" + i + "' is not an instruction the compiler has for x64 (it has: aesenc, aesenclast, aesdec, aesdeclast, aesimc, sha256rnds2, sha256msg1, sha256msg2, pclmulqdq)"])
@@ -7264,7 +7282,7 @@ fn :: cpu largest by of [RFnDef] String Int Int => Int
 fn :: cpu loop width [RFnDef] RFnDef [String] => Int
       cpu loop width fns f reach
         | not (cpu loop can widen f) = 1
-        | (cpu largest by fns reach 1) == 2 or (cpu largest by fns reach 1) == 4 or (cpu largest by fns reach 1) == 8 = cpu largest by fns reach 1
+        | (cpu largest by fns reach 1) == 2 or (cpu largest by fns reach 1) == 4 = cpu largest by fns reach 1
         | otherwise = 4
 
 -- The wrapper of a loop for one profile.
