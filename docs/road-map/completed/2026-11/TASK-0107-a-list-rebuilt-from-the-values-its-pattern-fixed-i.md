@@ -1,9 +1,9 @@
 ---
 id: TASK-0107
 title: a list rebuilt from the values its pattern fixed is the matched list; documentation of how lists compile
-status: going-on
+status: completed
 created: 2026-11-22
-completed:
+completed: 2026-11-23
 requirements: []            # FR-*/NFR-* this task delivers or touches
 tests: []                   # TS-* to automate
 security: []                # VUL-* to address
