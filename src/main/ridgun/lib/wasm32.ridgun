@@ -15,9 +15,6 @@ fn :: wasm i32 => Int
 fn :: wasm i64 => Int
       wasm i64 =  126
 
-fn :: wasm f64 => Int
-      wasm f64 =  124
-
 -- Export kinds.
 fn :: wasm export func => Int
       wasm export func =  0
@@ -127,7 +124,7 @@ fn :: wasm code item WasmFunc => [Int]
         body = (wasm vec (map (r => wasm local run r) (wasm runs locals))) :: (code :: [11])
         (wasm uleb (list len body)) :: body
 
-fn :: wasm local run (Int Int) => [Int]
+fn :: wasm local run (Int, Int) => [Int]
       wasm local run (n, t) =  (wasm uleb n) :: [t]
 
 -- Consecutive equal types as (count, type) pairs.
@@ -186,9 +183,6 @@ fn :: w end => [Int]
 fn :: w br Int => [Int]
       w br d =  [12] :: (wasm uleb d)
 
-fn :: w br if Int => [Int]
-      w br if d =  [13] :: (wasm uleb d)
-
 -- `br_table`: the label depth for each value of the operand, then the default depth.
 fn :: w br table [Int] Int => [Int]
       w br table targets default =  [14] :: ((wasm vec (map (t => wasm uleb t) targets)) :: (wasm uleb default))
@@ -205,9 +199,6 @@ fn :: w return call Int => [Int]
 
 fn :: w drop => [Int]
       w drop =  [26]
-
-fn :: w select => [Int]
-      w select =  [27]
 
 fn :: w local get Int => [Int]
       w local get i =  [32] :: (wasm uleb i)
@@ -240,29 +231,8 @@ fn :: w i64 const Int => [Int]
 fn :: w i32 eqz => [Int]
       w i32 eqz =  [69]
 
-fn :: w i32 lt u => [Int]
-      w i32 lt u =  [73]
-
 fn :: w i64 eqz => [Int]
       w i64 eqz =  [80]
-
-fn :: w i64 eq => [Int]
-      w i64 eq =  [81]
-
-fn :: w i64 ne => [Int]
-      w i64 ne =  [82]
-
-fn :: w i64 lt s => [Int]
-      w i64 lt s =  [83]
-
-fn :: w i64 gt s => [Int]
-      w i64 gt s =  [85]
-
-fn :: w i64 le s => [Int]
-      w i64 le s =  [87]
-
-fn :: w i64 ge s => [Int]
-      w i64 ge s =  [89]
 
 fn :: w i32 add => [Int]
       w i32 add =  [106]
@@ -270,41 +240,11 @@ fn :: w i32 add => [Int]
 fn :: w i32 sub => [Int]
       w i32 sub =  [107]
 
-fn :: w i32 band => [Int]
-      w i32 band =  [113]
-
-fn :: w i32 bor => [Int]
-      w i32 bor =  [114]
-
-fn :: w i64 add => [Int]
-      w i64 add =  [124]
-
-fn :: w i64 sub => [Int]
-      w i64 sub =  [125]
-
-fn :: w i64 mul => [Int]
-      w i64 mul =  [126]
-
-fn :: w i64 div s => [Int]
-      w i64 div s =  [127]
-
-fn :: w i64 rem s => [Int]
-      w i64 rem s =  [129]
-
 fn :: w i64 band => [Int]
       w i64 band =  [131]
 
-fn :: w i64 bor => [Int]
-      w i64 bor =  [132]
-
 fn :: w i64 bxor => [Int]
       w i64 bxor =  [133]
-
-fn :: w i64 shift left => [Int]
-      w i64 shift left =  [134]
-
-fn :: w i64 shift right s => [Int]
-      w i64 shift right s =  [135]
 
 fn :: w i32 wrap => [Int]
       w i32 wrap =  [167]
@@ -344,7 +284,8 @@ fn :: wasm hex range String Int Int => [Int]
 fn :: wasm hex bytes [String] => [Int]
       wasm hex bytes lines =  wasm concat (map (l => wasm hex range l 0 (str len l)) lines)
 
--- The unsigned LEB128 at `pos`, and the number of bytes it takes.
+-- The value of the unsigned LEB128 at `pos`. `wasm uleb len` gives the
+-- number of bytes it takes.
 fn :: wasm uleb at [Int] Int => Int
       wasm uleb at bs pos =  wasm uleb step bs pos 0 1 bs_(pos)
 
@@ -353,10 +294,22 @@ fn :: wasm uleb step [Int] Int Int Int Int => Int
         | b < 128 = acc + (b * mul)
         | otherwise = wasm uleb step bs (pos + 1) (acc + ((b - 128) * mul)) (mul * 128) bs_(pos + 1)
 
+-- The number of bytes of the LEB128 at `pos`, signed or unsigned.
 fn :: wasm uleb len [Int] Int => Int
       wasm uleb len bs pos
         | bs_(pos) < 128 = 1
         | otherwise = 1 + (wasm uleb len bs (pos + 1))
+
+-- The value of the signed LEB128 at `pos`: bit 6 of the last byte is the
+-- sign. The unsigned reader gives the same value only when it is not negative.
+fn :: wasm sleb at [Int] Int => Int
+      wasm sleb at bs pos =  wasm sleb read bs pos 0 1 bs_(pos)
+
+fn :: wasm sleb read [Int] Int Int Int Int => Int
+      wasm sleb read bs pos acc mul b
+        | b >= 128 = wasm sleb read bs (pos + 1) (acc + ((b - 128) * mul)) (mul * 128) bs_(pos + 1)
+        | b >= 64 = acc + ((b - 128) * mul)
+        | otherwise = acc + (b * mul)
 
 -- The sections of a module, from the byte after the header.
 fn :: wasm sections [Int] Int [WasmSection] => [WasmSection]
@@ -430,7 +383,7 @@ fn :: wasm global init [WasmSection] Int => Int
 
 fn :: wasm global skip [Int] Int Int => Int
       wasm global skip c pos g
-        | g == 0 = wasm uleb at c (pos + 3)
+        | g == 0 = wasm sleb at c (pos + 3)
         | otherwise = wasm global skip c (pos + 3 + (wasm uleb len c (pos + 3)) + 1) (g - 1)
 
 -- The minimum size of the module's first table (0 when it has none).

@@ -26,7 +26,7 @@ Small helpers on the token list, the tests that say where a top-level declaratio
 | `ident mod prefix` | 110 | Gives the part of an identifier before its last dot, or `""`. | Walks the string. |
 | `ident first prefix` | 115 | Gives the part of an identifier before its first dot, or `""`. | |
 | `ident after first dot` | 120 | Gives the part of an identifier after its first dot; the whole string when it has no dot. | |
-| `encode literal underscores loop` | 125 | Copies the string character by character into `acc`; each `_` (code 95) becomes `__U__`. | Tail call. One string join (`acc + ...`) for each character. |
+| `encode literal underscores loop` | 125 | Copies the string into `acc`; each `_` (code 95) becomes `__U__`. `run` is where the characters not yet copied start. | Tail call. One string join for each `_` and one at the end: the characters between are copied in one piece. |
 | `encode literal underscores` | 131 | Gives the string unchanged when it has no `_`, or starts with `__` or `:`; otherwise replaces each `_` with `__U__`. | Called for each identifier compared with a function name (`parse fn cases check`, `scan op header`, `match op keyword`). |
 | `decode literal underscores loop` | 137 | Copies the string into `acc`; each `__U__` becomes `_`. | Tail call. One string join for each character. |
 | `decode literal underscores` | 143 | Gives the string unchanged when it has no `__U__`; otherwise the decoded string. | |
@@ -127,7 +127,7 @@ Turns the text of a string literal into `EStr`, or into `EStrInterp` when it hol
 |---|---|---|---|
 | `find matching rbrace` | 674 | Gives the index of the next `}` from `pos`; -1 when a newline, `;` or `"` comes first, or at the end. | Walks the string. |
 | `has interp brace` | 681 | True when the string has a `{` that is not doubled and a `}` at least two positions later. | Walks the string; calls `find matching rbrace` at each single `{`. |
-| `unescape double braces` | 689 | Copies the string into `acc` with `{{` as `{` and `}}` as `}`. | Tail call. One string join for each character of the literal. |
+| `unescape double braces` | 689 | Copies the string into `acc` with `{{` as `{` and `}}` as `}`. `run` is where the characters not yet copied start. | Tail call. One string join for each doubled brace and one at the end. |
 | `flush lit part` | 696 | Adds `EStr lit` at the end of the parts when `lit` is not empty. | Append: `parts :: [EStr lit]`. |
 | `parse interp code` | 700 | Tokenizes the text between braces (`tokenize src`, from the lexer) and parses it as one expression; the tokens that are left are dropped. | A full tokenize and parse for each `{...}`. |
 | `extract expr fst` | 705 | Gives the expression of an (expression, tokens) pair. | |
@@ -525,7 +525,8 @@ Reads an `op ::` declaration, and a declaration without a keyword: the header (w
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `prepend fndef` | 2979 | Takes a `FnDef` and a pair (list of `FnDef`, tokens). Puts the `FnDef` in front of the list. | Put-back: `[f] :: fs` (a list of declarations from a parameter). |
-| `parse hardware decl` | 2984 | Ignores its tokens. Gives one `FnDef "__syntax_error__"` with the message "'hardware ::' was removed in 1.0.52 ..." and an empty token list. | The rest it gives is `[]`: every token after the declaration is dropped. |
+| `parse hardware decl` | 2984 | Gives one `FnDef "__syntax_error__"` with the message "'hardware ::' was removed in 1.0.52 ..." and, as the rest, the tokens after the header line and after the lines `name : Type @ offset` that follow it (`skip hardware fields`). | It gets the tokens of one chunk. A line of that chunk that is no declaration is in the rest, so `parse items loop` reports it. |
+| `skip hardware fields` | 2984 | Skips newlines and the lines that start with a name and `:`; gives the tokens from the first other line. | Tail call. |
 
 ## Type Declarations (Sum Variants & Product Record Fields) (lines 2988-3165)
 Reads `type Name Params = ...`: a sum type (variants separated by `|`) or a record (fields with types). Long names of type parameters are replaced by letters.
@@ -690,16 +691,21 @@ Rewrites the parsed program. It joins words into function names with the list of
 | `str map set` | 4281 | Puts a key and a string; an existing key gets the new value. | Waits: the node is built after the recursive call. |
 | `split ident words list` | 4288 | Cuts a name at each `_`; empty parts are dropped. | Prepends to an accumulator (`[word] :: acc`): the words come out in reverse order. Tail call. |
 | `ident words list` | 4299 | The words of a name ("" gives []), through `split ident words list`. | Reverse order (see above). |
-| `words all in set` | 4303 | True when every word of the list is in the set. An empty list gives False. | |
-| `first ident word loop` | 4312 | Gives the first part of a name that is not empty, up to the next `_`. A name made only of `_` gives the name. | |
-| `first ident word` | 4320 | The first word of a name; "" gives "". | |
-| `prep arity map add` | 4324 | Adds a prepared entry to the bucket of a key in the tree `RPrepArityMap`. | Put-back: `[pa] :: npas` (the bucket). Waits: the node is built after the recursive call. `cmp str bst` runs twice at each node. |
-| `prep arity map get` | 4332 | Gives the bucket of a key, [] when the key is not there. | `cmp str bst` runs twice at each node. |
-| `build prep arity map` | 4339 | For each arity entry: takes the base name, its first word as the key and its list of words, and adds it to the map. | Tail call with an accumulator. Walk of the whole arity list, once for a program. |
+| `prep trie add` | 4303 | Puts a prepared entry (`PrepArity entry place`) at the end of the path of the words of its name in the tree of words `RPrepKids` (`PrepKidsNode word ends kids left right`). A name without words is left out. | Waits: the node is built after the recursive call; depth = height of the trees along the path. `cmp str bst` runs once at each node that is not the word. |
+| `prep trie add here` | 4303 | At the node of a word: adds the entry to `ends` when no word is left, else goes down into `kids`. | |
+| `build prep trie` | 4303 | For each arity entry, with its place in the list: the words of its base name in order, added to the tree. | Tail call with an accumulator. Walk of the whole arity list, once for a program. |
+| `prep place` | 4303 | The place of a prepared entry in the arity list of the program. | |
+| `merge prep by place` | 4303 | Two lists that each have the entry of the highest place first, as one such list. | Waits: `[a] :: (rec)`. The lists are the entries one function matches under one first word: short. |
+| `str set size` | 4303 | The number of words of a set. | Waits on the left branch. |
+| `prep kids fit` | 4303 | What is left of a number after one is taken for each word at one depth of the tree; -1 when there are more words. | Stops when the number is used up: never more steps than the number. |
+| `prep trie matches` | 4303 | Adds to the accumulator every entry below a depth of the tree whose following words the function all has. Few words at that depth (at most twice the words of the function): `prep trie walk`. More: `prep trie pick`. | The cost is bound by the words of the function, not by the names of the program. |
+| `prep trie walk` | 4303 | Tries each word of one depth against the word set of the function; for a word the function has, takes its `ends` and goes down. | Waits on both branches; depth = height of the tree of that depth. |
+| `prep trie pick` | 4303 | Looks each word of the function up at one depth (`prep trie at`). | Waits on both branches; depth = height of the set tree. |
+| `prep trie at` | 4303 | At the node of one word of a depth: its `ends` and the matches below it; nothing when the word is not there. | `cmp str bst` runs once at each node that is not the word. |
 | `filter zero arities` | 4347 | Keeps the entries with arity 0. | Waits: `[entry] :: (rec)`. Runs on the whole arity list in `normalize program`. |
 | `filter nonzero arities` | 4352 | Keeps the entries with an arity that is not 0. | Waits: `[e] :: (rec)`. Depth = number of entries kept (nearly the whole arity list in `normalize program`). |
-| `filter bucket for wset` | 4357 | Adds to the accumulator the entries of a bucket whose words are all in the word set. | Tail call. Prepends to an accumulator: `[ae] :: acc`. |
-| `collect arities from wset` | 4363 | Walks the word set in order. For each word, takes from its bucket the entries whose words are all in the set. | Waits on the left branch (the call for `l` must return first); depth = height of the set tree. |
+| `prepend prep entries` | 4357 | Puts the entries of a list in front of the accumulator; the list has the highest place first, so the lowest ends in front. | Tail call. Prepends to an accumulator: `[ae] :: acc`. |
+| `collect arities from wset` | 4363 | Walks the word set in order. For each word, takes from the tree of words (`prep trie at`) the entries whose name starts with it and has only words of the set, in the order of the program. | Waits on the left branch (the call for `l` must return first); depth = height of the set tree. The list is the same, item by item, as the one made up to 1.0.67 by trying every entry of the first word. |
 | `arities for wset` | 4370 | Gives the arity entries a function can use: those whose words all occur in the function. The entries with arity 0 come first. | Two filter passes over the result. Runs once for each function. |
 | `norm case list` | 4375 | For each clause: the variables of its patterns become local, then its guards and its body are normalised. | Waits: `[clause] :: (rec)`. Depth = number of clauses. Gives the same `fn_arities` to every clause. |
 | `norm fndef list acc` | 4381 | For each function: the set of the words of its clauses (`collect cases words set`), the arities for that set, and the normalised clauses. | Tail call. Prepends to an accumulator (`[FnDef] :: rev_acc`), then `list reverse` at the end. Walk of all the functions. |
@@ -788,7 +794,7 @@ Rewrites the parsed program. It joins words into function names with the list of
 | `collapse poly param step` | 4828 | The type has `k > 0` type variables and `k` texts follow: joins them (`str join`, `list take`, `list drop`). Else keeps the text. Then goes on with the rest. | Waits: `[text] :: (collapse poly param list ...)`. Depth = number of parameters. |
 | `first case pat arity` | 4836 | Number of patterns of the first clause; 0 without clauses. | |
 | `collapse fndef poly params` | 4840 | Applies `collapse poly param list` to the parameters of every function. | Tail call. Prepends to an accumulator (`[FnDef] :: rev_acc`), then `list reverse`. |
-| `normalize program` | 4847 | The entry of the pass. In order: the arities of polymorphic types; `collapse fndef poly params`; `lift fndef list lambdas`; the arity list (functions, types, field markers), entries with arity 0 first; the prepared map (`build prep arity map`); `norm fndef list`; `fuse late fns`. Gives the new `Program`. | Several full walks of the functions and of the arity list. The arity list is filtered twice (`filter zero arities`, `filter nonzero arities`), both waiting recursions over the whole list. |
+| `normalize program` | 4847 | The entry of the pass. In order: the arities of polymorphic types; `collapse fndef poly params`; `lift fndef list lambdas`; the arity list (functions, types, field markers), entries with arity 0 first; the tree of words of their names (`build prep trie`); `norm fndef list`; `fuse late fns`. Gives the new `Program`. | Several full walks of the functions and of the arity list. The arity list is filtered twice (`filter zero arities`, `filter nonzero arities`), both waiting recursions over the whole list. |
 
 ## Library & Module Import Resolution (`.ridgunlib` / `.ridgun`) (lines 4857-5063)
 Finds the file of an import: file extensions, candidate paths for a local module and for a module of an installed package. The comment at line 4859 says the extension lists are "newest first" and that `.ridgun` and `.ridgunlib` are the names before 1.0.10 (ADR-0010), still read after the new names; the lists in the code put `.ridgun` and `.ridgunlib` first. Comment and code do not agree on the order.
@@ -840,11 +846,11 @@ A build is in a project when the current folder has a `build.ridgun`. In a proje
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `project build file` | 5070 | Gives `read file "build.ridgun"` (the current folder). | A file read at each call. The code shows no stored value; unclear whether a function without parameters is computed once. |
+| `project build file` | 5070 | Gives `read file "build.ridgun"` (the current folder). | `idem ::`: the file is read at the first call, once for the build. |
 | `in project` | 5073 | True when `build.ridgun` has a text. | Calls `project build file`. Used by many functions of this section. |
 | `find sub` | 5076 | Index of the first place at or after `pos` where `sub` is in `s`; -1 when there is none or `pos < 0`. | One `str slice` and one comparison for each position. |
 | `declared packages` | 5086 | The names of the declared packages. An entry of `dependencies` is a name (`"libs"`, `"libs@0.3"`) or a path to a package folder or to one module file; the name is the last part of the path. | Reads and scans `build.ridgun` at each call. |
-| `declared entries` | 5089 | The entries of `dependencies` of `build.ridgun`. | Reads and scans `build.ridgun` at each call. |
+| `declared entries` | 5089 | The entries of `dependencies` of `build.ridgun`. | `idem ::`: the file is looked through at the first call, once for the build. |
 | `entry package name` | 5092 | The part of an entry after its last `/`. | |
 | `entry folder` | 5095 | The part of an entry before its last `/`. | |
 | `entry folder at` | 5098 | "." when the index of the slash is `<= 0`; else the text before it. | |
@@ -1184,7 +1190,14 @@ The heading's comment covers the first four functions: `abstract.TableDef`, when
 | `rewrite and merge types step` | 7083 | Rewrites one type and merges it into the accumulator with `merge type def`. With the Bool True the type name is resolved as a type word; with False it gets its final name from the collided list. | Mutual tail recursion with `rewrite and merge types cached`. |
 | `rewrite and merge types cached` | 7095 | Walks the scoped types. Skips single variant aliases. Reuses the `ModCtx` of the previous type when the module is the same; else gets it from the cache. Gives the merged type definitions and the cache. | `is single variant alias` walks all types for each type. |
 | `merge fn def scoped fast` | 7107 | Adds a function definition to a reversed list. A new name: added. A name seen, with constructor cases and an extensible definition: the definition is updated. A name seen, from a library (not the two error names): dropped. Else added. | `[FnDef ...] :: rev_acc` in front of a parameter list. `has extensible fn def` and `update fn def` take the whole list. |
-| `rewrite and merge fn step` | 7118 | Rewrites one function (final name, parameter types, return type, clauses), merges it, adds the opaque-type errors of its clauses, and goes on. | Mutual tail recursion with `rewrite and merge fns cached`. |
+| `RRewriteEnv` | 7118 | `RewriteEnv base_ctx collided_fns aliases ctor_map fn_map field_map opq`: what the walk of the functions needs and never changes, as one value. | It keeps the functions of the walk at eight parameters or fewer (see `rewrite and merge fn step`). |
+| `rewrite scoped fn` | 7118 | Rewrites one function: final name, parameter types, return type, clauses. | Called once for each function; it is not part of the chain of last calls. |
+| `opaque errors of fn` | 7118 | The opaque-type errors of the clauses of a rewritten function (`opaque violations`). | |
+| `rewrite env mod ctx` | 7118 | `get or compute mod ctx` with the aliases and the base context of the `RRewriteEnv`. | |
+| `scoped fn mod` | 7118 | The module of a scoped function. | |
+| `rewrite and merge fn step` | 7118 | Rewrites one function (`rewrite scoped fn`), merges it, adds the opaque-type errors of its clauses, and goes on with `rewrite and merge fns next`. | Its last act is a call, and every function of the walk has at most eight parameters, so no call waits for the next (a call to a function of more than eight parameters is not replaced by its callee: up to 1.0.67 the walk had one waiting level for each function of the program, each holding the list of the functions so far, and the list was copied at each function). `rev_acc` is a parameter of its own: a pair matched in the parameters holds its list while the body runs. |
+| `rewrite and merge fn step pair` | 7118 | `rewrite and merge fn step` with the `ModCtx` and the cache given as the pair `get or compute mod ctx` gives. | Its only act is that call. |
+| `rewrite and merge fns next` | 7118 | Takes the pair (functions so far, their names) apart and goes on with `rewrite and merge fns cached`. | Its only act is that call: the pair is gone before the list is used again. |
 | `rewrite and merge fns cached` | 7128 | Walks the scoped functions. Reuses the `ModCtx` of the previous function when the module is the same; else gets it from the cache. Gives the merged definitions in source order. | `list reverse` once at the end. |
 | `add split ident words set` | 7137 | Splits an identifier at each `_` and adds each word to a set. | |
 | `add ident words set` | 7149 | Adds the words of the base name of an identifier to a set. The empty name adds nothing. | |
@@ -1206,7 +1219,8 @@ The heading's comment covers the first four functions: `abstract.TableDef`, when
 | `str list to word set` | 7275 | Adds each string of a list to a set. | |
 | `prune unreachable lib fns` | 7279 | When the list has both program and library functions, removes the library functions the program does not reach by the words of its names. Else gives the list as it came. | |
 | `merge plain scoped types` | 7287 | Merges the type definition of each scoped type into the accumulator with `merge type def`. | |
-| `merge plain scoped fns fast` | 7292 | Merges each scoped function with `merge fn def scoped fast`; gives the definitions in source order. | `list reverse` once at the end. |
+| `merge plain scoped fns fast` | 7292 | Merges each scoped function with `merge fn def scoped fast`; gives the definitions in source order. | `list reverse` once at the end. The list and the set of names are two parameters. |
+| `merge plain scoped fns next` | 7292 | Takes the pair `merge fn def scoped fast` gives apart and goes on with `merge plain scoped fns fast`. | Its only act is that call. |
 | `merge plain scoped fns` | 7297 | Calls the fast version with an empty list and an empty set. | The second parameter is not used. |
 | `is compiler builtin ident` | 7301 | False for `assert_equals` and `assert_true`. Else True for a standard built-in or a name with a built-in arity. | |
 | `collect field base names` | 7307 | Adds the base name of each field to a set. | |
@@ -1323,6 +1337,8 @@ The loop reads the token list one top-level item at a time. It follows the `@` m
 | `format syntax err loc` | 7977 | Gives the message `at <place>: unknown or invalid top-level declaration near '<tokens>'`, with `in module` and `after '<function>'` when they are known, and the hint to check for an unmatched `)` or `]`. | |
 | `finish parse items mod` | 7987 | Reverses the lists of functions and of types; the aliases stay. | `list reverse` on each list. |
 | `parse items mod` | 7991 | Runs `parse items loop` and gives the scoped functions and types in source order, and the aliases. | |
+| `skip export dirs` | 7991 | Skips the pairs `name /` at the start of the tokens (the directories of `export dir/sub/name`). | Tail call. No put-back. |
+| `parse export after dirs` | 7991 | After the directories of an `export` line: a text or a name is the module exported, and `parse items loop` goes on at the next line. Anything else: the line is read by `parse items loop` as `export` and what follows. | The put-back of `export` (not the token that sat there, so a copy of the tokens left) is now only in that last case, a line that is an error. Up to 1.0.67 it ran for each directory of each `export` line. |
 | `parse items loop` | 7995 | Reads the top-level items of the token list. Markers: `__rg_user_src__` empties the module stack and clears the library flag; `__rg_file__` sets the file; `__rg_mod_enter__` pushes a module; `__rg_mod_exit__` pops it and records the file's module and the import; `__rg_mod_import__` and `__rg_mod_alias__` add an import or an alias; any other `@` line and `RGC1` are skipped. `module :: name`, `export`, `import` change the aliases. `fn`, `op`, `hardware`, `type`, `expand type`, `opaque type` (adds a marker): the declaration is cut out with `split top decl chunk` and parsed. `cpu op ::` and `agent ::` give an error. A line without `::` and with `=>` is a bare declaration. Anything else: a `__syntax_error__` function with the place, and the line is skipped. Gives the reversed lists of functions and types and the aliases. | Runs over the whole token list of the program. Put-back on the rest of the whole token list at line 8033: `[TokIdent "export"] :: rest` after the pattern took `export`, a word and `/` (the item put back is not the list the pattern matched). `[...] :: mod_stack`, `[marker] :: s_tys` and `[ScopedFn ...] :: s_fns` are in front of parameter lists. The `__rg_mod_import__` clause with a path walks the alias list (`lookup str map`). |
 | `skip to user src marker` | 8074 | Gives the tokens after the line of `@ __rg_user_src__`; `[]` when there is no marker. | Walks the token list up to the marker. |
 | `user src tokens` | 8080 | Gives the tokens of the program (after the marker) when there is a marker, else all the tokens. | Two walks up to the marker. |

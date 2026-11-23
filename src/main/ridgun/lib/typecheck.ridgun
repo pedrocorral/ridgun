@@ -1,5 +1,5 @@
 -- ============================================================
--- src/main/ridgun/typecheck.ridgun
+-- src/main/ridgun/lib/typecheck.ridgun
 -- Self-Hosted Ridgun v0.9.0 Type Checker
 -- Validates:
 -- - Function & Operator Signatures, Arities, and Return Types
@@ -870,6 +870,8 @@ fn :: fuse op symbol Int => String
       fuse op symbol 23 =  "clmulhi"
       fuse op symbol _ =  "?"
 
+-- ── Plain binary operators: arithmetic, matrix product, `::`, comparison ──
+
 fn :: check arith binop RBinOp RType RType [RTypeBind] String => RType [RTypeError]
       check arith binop bop (TyTensor e1 d1) (TyTensor e2 d2) _ fn_name = (TyTensor e1 d1, (numeric tensor errs ("arithmetic operator " + (binop symbol bop)) (TyTensor e1 d1) (TyTensor e2 d2) fn_name) :: [TypeError fn_name ("operator " + (binop symbol bop) + " between two tensors needs subscripts, as in a_ij " + (binop symbol bop) + " b_ij")])
       check arith binop bop l_ty r_ty fns fn_name
@@ -942,7 +944,7 @@ fn :: check binop RBinOp RType RType [RTypeBind] String => RType [RTypeError]
         | otherwise = check overloaded arith OpXor l r fns fn_name
       check binop _ l r _ fn_name
         | (types compatible l TyInt and types compatible r TyInt) or (types compatible l TyReal and types compatible r TyReal) or (types compatible l TyChar and types compatible r TyChar) or (types compatible l TyString and types compatible r TyString) = (TyBool, [])
-        | otherwise = (TyBool, [TypeError fn_name ("comparison operator requires numeric operands, got " + (rtype to str l) + " and " + (rtype to str r))])
+        | otherwise = (TyBool, [TypeError fn_name ("comparison operator requires two Int, two Real, or two texts (Char or String), got " + (rtype to str l) + " and " + (rtype to str r))])
 
 -- ── Expression & Call Type Checking ─────────────────────────
 
@@ -1535,10 +1537,6 @@ fn :: u8 elem ty => RType
 fn :: u8 tensor ty => RType
       u8 tensor ty =  TyTensor u8 elem ty []
 
-fn :: is u8 elem RType => Bool
-      is u8 elem (TyVar "U8") =  True
-      is u8 elem _            =  False
-
 -- `U16` and `U32` in element position are packed in the same way (FR-COMP-031): two and four bytes
 -- per element, each its own type. The byte interfaces (strings, files, hashes) take `Tensor[U8]` only.
 fn :: packed elem name RType => String
@@ -1585,6 +1583,8 @@ fn :: tensor elem write errs String RType String (Bool, RType) => [RTypeError]
         | types compatible e val_ty = []
         | otherwise = [TypeError fn_name ("cannot store " + (rtype to str val_ty) + " in an element of tensor '" + tname + "' of " + (rtype to str e))]
       tensor elem write errs _ _ _ _ =  []
+
+-- ── Steps of `check expr`: not, `with`, einsum, element-wise and binary operators ──
 
 fn :: snd errs (RType, [RTypeError]) => [RTypeError]
       snd errs (_, errs)             =  errs
@@ -1644,6 +1644,8 @@ fn :: finish binop check RBinOp (RType, [RTypeError]) (RType, [RTypeError]) [RTy
         b_res = check binop bop l_ty r_ty fns fn_name
         prepend type errs (l_errs :: r_errs) b_res
 
+-- ── The signature a call means, from its argument types ─────
+
 fn :: args match params [RType] [RType] => Bool
       args match params []      []      =  True
       args match params (a:as)  (p:ps)
@@ -1691,6 +1693,8 @@ fn :: resolve callee bind String [RTypeBind] [RTypeBind] => Bool RType
 fn :: resolve callee fallback String [RTypeBind] (Bool, RType) => Bool RType
       resolve callee fallback _ _ (True, ty) = (True, ty)
       resolve callee fallback callee locals (False, _) = lookup type bind locals callee
+
+-- ── Agents (create, send, ask), lambda result types, and the result of a call ──
 
 fn :: pack agent msg ty [RType]     => RType
       pack agent msg ty []          =  TyUnit
@@ -1756,10 +1760,14 @@ fn :: agent step mark String String String => RTypeError
 
 -- The type of a lambda's body, with its parameters as type variables, under
 -- ":lamret:<name>". The lambda's own signature keeps its type variables.
-fn :: lambda ret binds [String] [RFnDef] RTypeBindMap RTypeBindMap [RTypeBind] => [RTypeBind]
+-- The binds are added to the tree of the functions (`acc`), in the order of
+-- the lambdas. This gives the tree that a build from the list of functions
+-- with these binds in front would give, without a second build. Each body
+-- is read with `fmap`, the tree before any of these binds.
+fn :: lambda ret binds [String] [RFnDef] RTypeBindMap RTypeBindMap RTypeBindMap => RTypeBindMap
       lambda ret binds _ [] _ _ acc = acc
       lambda ret binds tnames ((FnDef name param_strs _ cases):fs) lmap fmap acc
-        | str starts with name "__rg_lambda_" = lambda ret binds tnames fs lmap fmap ((lambda ret bind tnames name param_strs cases lmap fmap) :: acc)
+        | str starts with name "__rg_lambda_" = lambda ret binds tnames fs lmap fmap (tbind map add list acc (lambda ret bind tnames name param_strs cases lmap fmap))
         | otherwise = lambda ret binds tnames fs lmap fmap acc
 
 fn :: lambda ret bind [String] String [String] [RFnCase] RTypeBindMap RTypeBindMap => [RTypeBind]
@@ -1885,6 +1893,8 @@ fn :: finish call check String ([RType], [RTypeError]) String [RTypeBind] [RType
       finish call check callee (arg_tys, arg_errs) fn_name locals fns =
         base_res = check call target callee arg_tys arg_errs (resolve callee for args callee arg_tys locals fns) fn_name
         specialize hof return callee arg_tys base_res
+
+-- ── Where-blocks, guard expressions and blocks ──────────────
 
 fn :: check where binds [RWhereBind] String [RTypeBind] [RTypeBind] => [RTypeBind] [RTypeError]
       check where binds [] _ locals _ = (locals, [])
@@ -2097,6 +2107,9 @@ fn :: check sig syntax errs [String] String String => [RTypeError]
           [TypeError fn_name "function type in signature must use uppercase type names (e.g. '(Conn => Conn)'), not lowercase lambda parameters"] :: (check sig syntax errs ps ret_str fn_name)
         | otherwise = check sig syntax errs ps ret_str fn_name
 
+-- ── The pass over all functions: bind trees, the names a function refers to,
+--    the analyzer's errors, the entry points and the text of the errors ──
+
 fn :: rev type errs [RTypeError] [RTypeError] => [RTypeError]
       rev type errs [] acc = acc
       rev type errs (x:xs) acc = rev type errs xs ([x] :: acc)
@@ -2126,6 +2139,10 @@ fn :: build tbind map rev [RTypeBind] RTypeBindMap => RTypeBindMap
 fn :: build tbind map [RTypeBind] => RTypeBindMap
       build tbind map fns =
         build tbind map rev (rev type binds fns []) TypeBindEmpty
+
+-- Adds binds to a tree that is already built: the first of the list first.
+fn :: tbind map add list RTypeBindMap [RTypeBind] => RTypeBindMap
+      tbind map add list m binds =  build tbind map rev binds m
 
 fn :: tc fst set (RStrSet, [String]) => RStrSet
       tc fst set (s, _) = s
@@ -2222,12 +2239,6 @@ fn :: check all functions acc [String] [RFnDef] RTypeBindMap RTypeBindMap [RType
         fn_errs = sig_errs :: (check fn cases cases name param_tys ret_ty 0 loc_binds fn_binds)
         check all functions acc tnames fs lmap fmap (rev type errs fn_errs acc)
 
-fn :: check all functions [String] [RFnDef] [RTypeBind] [RTypeBind] => [RTypeError]
-      check all functions tnames fdefs locals fns =
-        lmap = build tbind map locals
-        fmap = build tbind map fns
-        check all functions acc tnames fdefs lmap fmap []
-
 fn :: convert analysis errors [RAnalysisError] => [RTypeError]
       convert analysis errors []               =  []
       convert analysis errors ((ErrWhereCycle fn_name var):es) =
@@ -2273,8 +2284,12 @@ fn :: typecheck with typedef env [String] RProgram [RFnDef] ([RTypeBind], [RType
       typecheck with typedef env tnames prog fdefs (locals, fns0) =
         dup_errs = check duplicate fndefs fdefs
         fns1 = register fndef sigs tnames fdefs fns0
-        fns = lambda ret binds tnames fdefs (build tbind map locals) (build tbind map fns1) fns1
-        ty_errs = check all functions tnames fdefs locals fns
+        -- each tree is built once: the pass over the lambdas and the check of
+        -- every function read the same tree of the locals
+        lmap = build tbind map locals
+        fmap1 = build tbind map fns1
+        fmap = lambda ret binds tnames fdefs lmap fmap1 fmap1
+        ty_errs = check all functions acc tnames fdefs lmap fmap []
         an_errs = convert analysis errors (analyze program errors prog)
         dup_errs :: ty_errs :: an_errs
 
@@ -2294,6 +2309,8 @@ fn :: format type errors [RTypeError] => [String]
         [format one syntax err (decode literal underscores msg)] :: (format type errors es)
       format type errors ((TypeError fn_name msg):es) =
         ["type error in function '" + (decode literal underscores fn_name) + "': " + (decode literal underscores msg)] :: (format type errors es)
+
+-- ── Strict mode (`--strict`): no `_` in names, no tuple written as a result ──
 
 fn :: strict words errors [String] String    => [RTypeError]
       strict words errors []       _         =  []
@@ -2406,28 +2423,32 @@ fn :: strict ident call err String String => [RTypeError]
           [TypeError fn_name ("strict mode: '_' is forbidden in function call '" + (decode literal underscores ident) + "'; use spaces instead")]
         | otherwise = []
 
-fn :: strict expr errors RExpr String => [RTypeError]
-      strict expr errors (EVar v) fn_name
+-- The four walks below carry the errors along (`acc`), as `strict hdr loop` does. They run over
+-- every function of the program: joined after each call came back, the errors of one function
+-- were copied once for each function before it, and every call waited for the next one.
+-- The order of the errors is the order of the source.
+fn :: strict expr errors RExpr String [RTypeError] => [RTypeError]
+      strict expr errors (EVar v) fn_name acc
         -- `a_i`: a tensor read with one subscript (FR-COMP-031); a name that is not one is undefined
-        | (one letter sub v) > 0 = []
-        | otherwise = strict ident call err fn_name v
-      strict expr errors (ECall "__lambda__" args) fn_name =
-        strict expr list errors args fn_name
-      strict expr errors (ECall "__record_update__" (base_e:rest)) fn_name =
-        (strict expr errors base_e fn_name) :: (strict expr list errors rest fn_name)
-      strict expr errors (ECall callee args) fn_name =
-        (strict ident call err fn_name callee) :: (strict expr list errors args fn_name)
-      strict expr errors e fn_name =  strict expr list errors (expr kids e) fn_name
+        | (one letter sub v) > 0 = acc
+        | otherwise = acc :: (strict ident call err fn_name v)
+      strict expr errors (ECall "__lambda__" args) fn_name acc =
+        strict expr list errors args fn_name acc
+      strict expr errors (ECall "__record_update__" (base_e:rest)) fn_name acc =
+        strict expr list errors rest fn_name (strict expr errors base_e fn_name acc)
+      strict expr errors (ECall callee args) fn_name acc =
+        strict expr list errors args fn_name (acc :: (strict ident call err fn_name callee))
+      strict expr errors e fn_name acc =  strict expr list errors (expr kids e) fn_name acc
 
-fn :: strict expr list errors [RExpr] String => [RTypeError]
-      strict expr list errors [] _ = []
-      strict expr list errors (e:es) fn_name =
-        (strict expr errors e fn_name) :: (strict expr list errors es fn_name)
+fn :: strict expr list errors [RExpr] String [RTypeError] => [RTypeError]
+      strict expr list errors [] _ acc = acc
+      strict expr list errors (e:es) fn_name acc =
+        strict expr list errors es fn_name (strict expr errors e fn_name acc)
 
-fn :: strict case list errors [RFnCase] String => [RTypeError]
-      strict case list errors [] _ = []
-      strict case list errors ((FnCase _ gs body):cs) fn_name =
-        (strict expr list errors (guard kids gs []) fn_name) :: (strict expr errors body fn_name) :: (strict case list errors cs fn_name)
+fn :: strict case list errors [RFnCase] String [RTypeError] => [RTypeError]
+      strict case list errors [] _ acc = acc
+      strict case list errors ((FnCase _ gs body):cs) fn_name acc =
+        strict case list errors cs fn_name (strict expr errors body fn_name (strict expr list errors (guard kids gs []) fn_name acc))
 
 fn :: has strict err for fn [RTypeError] String => Bool
       has strict err for fn [] _ = False
@@ -2441,10 +2462,10 @@ fn :: strict bare decl err String [RTypeError] => [RTypeError]
           [TypeError fname ("strict mode: '_' is forbidden in fn/op declaration '" + (decode literal underscores fname) + "'; use spaces instead")]
         | otherwise = []
 
-fn :: strict fndef list errors [RFnDef] [RTypeError] => [RTypeError]
-      strict fndef list errors [] _ = []
-      strict fndef list errors ((FnDef fname _ _ cases):fs) hdr_errs =
-        (strict bare decl err fname hdr_errs) :: (strict case list errors cases fname) :: (strict fndef list errors fs hdr_errs)
+fn :: strict fndef list errors [RFnDef] [RTypeError] [RTypeError] => [RTypeError]
+      strict fndef list errors [] _ acc = acc
+      strict fndef list errors ((FnDef fname _ _ cases):fs) hdr_errs acc =
+        strict fndef list errors fs hdr_errs (strict case list errors cases fname (acc :: (strict bare decl err fname hdr_errs)))
 
 fn :: check strict tokens [RToken] => [RTypeError]
       check strict tokens raw_toks =
@@ -2454,14 +2475,16 @@ fn :: check strict tokens [RToken] => [RTypeError]
         -- 1.2 GB more to check than to build (libs, 2026-11-22).
         toks = soften name keywords (expand cpu ops raw_toks [] True)
         hdr_errs = check strict hdr tokens (user src tokens toks)
-        hdr_errs :: (strict fndef list errors (parse strict user fns toks) hdr_errs)
+        hdr_errs :: (strict fndef list errors (parse strict user fns toks) hdr_errs [])
 
 -- ── Tensor element facts for lowering (FR-COMP-020) ──────────
 -- Lowering is untyped, so the type checker reports the element kind of
 -- every tensor variable it binds, as a `TypeError ":tensor-elem:"` whose
--- message is `fn|var|K`: K is `N` (Int), `R` (Real), `G` (any other
--- type: stored as a GenTensor) or `U` (unknown or a type variable).
--- `typecheck program` drops these entries; `tensor infos of` keeps them.
+-- message is `fn|var|K`: K is `N` (Int), `R` (Real), `B` (U8), `H` (U16),
+-- `W` (U32), `L` (a list: stored as a GenTensor), `G` (any other type:
+-- stored as a GenTensor) or `U` (unknown or a type variable).
+-- `typecheck program all` gives these entries with the errors; `typecheck
+-- program` drops them; `tensor infos of` takes their messages out of a list.
 
 fn :: tensor elem kind RType => String
       tensor elem kind (TyVar "U8")  =  "B"
@@ -2609,6 +2632,7 @@ fn :: adt has tensor [RTypeBind] String [RTypeBind] [String] => Bool
         | otherwise = adt has tensor rest n fns seen
       adt has tensor (_:rest) n fns seen =  adt has tensor rest n fns seen
 
+-- ── Facts for shown tensors, packed tensors and parameters ──
 -- `echo` and string interpolation show a numeric tensor with its element
 -- type (FR-COMP-020 §10). Each shown tensor gets a `:show` fact (so the
 -- show helpers are kept) and, for a call, the `()f` fact of its result.
@@ -2683,6 +2707,7 @@ fn :: tensor infos of [RTypeError] [String] => [String]
       tensor infos of ((TypeError ":tensor-elem:" msg):es) acc =  tensor infos of es ([msg] :: acc)
       tensor infos of (_:es) acc =  tensor infos of es acc
 
+-- ── Typed tensors, words, groups and tensor literals ────────
 -- Allocation with a value: `Tensor[T * dims] with v`, or the default value
 -- of `T` (FR-COMP-020 §6).
 fn :: typed tensor with check String RExpr RExpr String [RTypeBind] [RTypeBind] => RType [RTypeError]

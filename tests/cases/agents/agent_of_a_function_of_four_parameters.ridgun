@@ -1,0 +1,21 @@
+-- aspect: result, neighbours
+-- case: an agent of a function of four parameters takes a tuple of four as its message and answers with the result, as an agent of a function of three does; up to 1.0.67 the answer was ()
+-- source: docs/compiler/FINDINGS.md A12
+-- expect-output:
+--   6
+--   10
+
+fn :: add four Int Int Int Int => Int
+      add four a b c d =  a + b + c + d
+
+fn :: add three Int Int Int => Int
+      add three a b c =  a + b + c
+
+fn :: main => ()
+      main =
+        ag3 = agent (add three)
+        send (1, 2, 3) to ag3
+        echo (int to str (receive from ag3))
+        ag = agent (add four)
+        send (1, 2, 3, 4) to ag
+        echo (int to str (receive from ag))

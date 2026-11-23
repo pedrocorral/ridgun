@@ -1,0 +1,20 @@
+-- @tests TS-COMP-011
+-- aspect: memory, result, targets
+-- case: two functions of ten parameters that call each other in tail position run 3 000 000 rounds in the memory of one frame, on every back end (the LLVM back end kept the frame of each call for a function of more than 8 parameters up to 1.0.67: 1 GB here)
+-- source: FR-COMP-004 (TCO); docs/compiler/FINDINGS.md B23
+-- expect-output:
+--   3000000
+-- max-rss-mb: 64
+
+fn :: ping Int Int Int Int Int Int Int Int Int Int => Int
+      ping n a b c d e f g h i
+        | n <= 0 = a + b + c + d + e + f + g + h + i
+        | otherwise = pong (n - 1) (a + 1) b c d e f g h i
+
+fn :: pong Int Int Int Int Int Int Int Int Int Int => Int
+      pong n a b c d e f g h i
+        | n <= 0 = a + b + c + d + e + f + g + h + i
+        | otherwise = ping (n - 1) a (b + 1) c d e f g h i
+
+fn :: main => ()
+      main =  echo (ping 3000000 0 0 0 0 0 0 0 0 0)

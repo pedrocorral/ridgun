@@ -1,0 +1,15 @@
+-- aspect: errors
+-- case: a processor operation called from another with a group of another size (two elements from `group pick` where four are declared) stops the build with a message that names the operation called; up to 1.0.67 the build passed and the call was made with the wrong type
+-- source: docs/compiler/FINDINGS.md A9
+-- expect-build-error: processor operation 'twice' is called with arguments that are not its parameters
+
+arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
+        twice a =  a_i + a_i
+
+arch :: wrong Tensor[U32 * 4] => Tensor[U32 * 4]
+        wrong b =  twice (group pick b [0, 1])
+
+fn :: main => ()
+      main =
+        t = Tensor[U32 * 4] with 3
+        echo (wrong t)

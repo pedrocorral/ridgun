@@ -122,17 +122,20 @@ fn :: ident after first dot String => String
         d = first dot idx s 0 (str len s)
         ident base slice s d
 
-fn :: encode literal underscores loop String Int Int String => String
-      encode literal underscores loop s pos len acc
-        | pos >= len = acc
-        | (str char at s pos) == 95 = encode literal underscores loop s (pos + 1) len (acc + "__U__")
-        | otherwise = encode literal underscores loop s (pos + 1) len (acc + (str slice s pos (pos + 1)))
+-- `run` is where the characters not yet copied start: they are copied in one piece at each `_`
+-- and at the end. Up to 1.0.67 each character was cut out and joined on its own, for every name
+-- with a `_` in the program.
+fn :: encode literal underscores loop String Int Int Int String => String
+      encode literal underscores loop s pos len run acc
+        | pos >= len = acc + (str slice s run len)
+        | (str char at s pos) == 95 = encode literal underscores loop s (pos + 1) len (pos + 1) (acc + (str slice s run pos) + "__U__")
+        | otherwise = encode literal underscores loop s (pos + 1) len run acc
 
 fn :: encode literal underscores String => String
       encode literal underscores s
         | not (str contains s "_") = s
         | (str starts with s "__") or (str starts with s ":") = s
-        | otherwise = encode literal underscores loop s 0 (str len s) ""
+        | otherwise = encode literal underscores loop s 0 (str len s) 0 ""
 
 fn :: decode literal underscores loop String Int Int String => String
       decode literal underscores loop s pos len acc
@@ -249,9 +252,9 @@ fn :: finish tensor type (String, [RToken]) => String [RToken]
       finish tensor type ("", rest)         =  ("Tensor", rest)
       finish tensor type (dims, rest)       =  ("Tensor(" + dims + ")", rest)
 
--- `Tensor[E * d1 * d2]` keeps its element type as `Tensor:E(d1,d2)`, and
--- `Tensor[E]` as `Tensor:E` (FR-COMP-020 §2). A bare `Tensor` has no
--- element type.
+-- The text of a tensor type (`finish tensor type`, `finish typed tensor type`): `Tensor` alone;
+-- `Tensor(d1,d2)` with sizes and no element type; `Tensor:E` with an element type;
+-- `Tensor:E@d1,d2` with both (FR-COMP-020 §2).
 
 -- The element type may be any type (FR-COMP-020 §1): `Tensor[String * n]`,
 -- `Tensor[[Int] * n]`, `Tensor[(Int, String) * n]`. `tensor elem prefix`
@@ -686,12 +689,15 @@ fn :: has interp brace String Int Int => Bool
         | (str char at s pos) == 123 and (find matching rbrace s (pos + 1) len) > (pos + 1) = True
         | otherwise = has interp brace s (pos + 1) len
 
-fn :: unescape double braces String Int Int String => String
-      unescape double braces s pos len acc
-        | pos >= len = acc
-        | (str char at s pos) == 123 and (str char at s (pos + 1)) == 123 = unescape double braces s (pos + 2) len (acc + (char from code 123))
-        | (str char at s pos) == 125 and (str char at s (pos + 1)) == 125 = unescape double braces s (pos + 2) len (acc + (char from code 125))
-        | otherwise = unescape double braces s (pos + 1) len (acc + (str slice s pos (pos + 1)))
+-- `run` is where the characters not yet copied start. At a doubled brace the piece up to and
+-- with its first brace is copied, and the second brace is skipped: one join for each doubled
+-- brace, not one for each character.
+fn :: unescape double braces String Int Int Int String => String
+      unescape double braces s pos len run acc
+        | pos >= len = acc + (str slice s run len)
+        | (str char at s pos) == 123 and (str char at s (pos + 1)) == 123 = unescape double braces s (pos + 2) len (pos + 2) (acc + (str slice s run (pos + 1)))
+        | (str char at s pos) == 125 and (str char at s (pos + 1)) == 125 = unescape double braces s (pos + 2) len (pos + 2) (acc + (str slice s run (pos + 1)))
+        | otherwise = unescape double braces s (pos + 1) len run acc
 
 fn :: flush lit part String [RExpr] => [RExpr]
       flush lit part ""     parts   =  parts
@@ -722,7 +728,7 @@ fn :: build str expr String => RExpr
       build str expr s
         | not ((str contains s (char from code 123)) or (str contains s (char from code 125))) = EStr s
         | has interp brace s 0 (str len s) = EStrInterp (split interp loop s 0 (str len s) "" [])
-        | otherwise = EStr (unescape double braces s 0 (str len s) "")
+        | otherwise = EStr (unescape double braces s 0 (str len s) 0 "")
 
 -- ── Expression Parsing (Precedence Climbing) ────────────────
 
@@ -2981,9 +2987,17 @@ fn :: prepend fndef RFnDef ([RFnDef], [RToken]) => [RFnDef] [RToken]
 
 -- `hardware ::` was removed in 1.0.52: it only gave names to numbers (a base address and its
 -- offsets), which functions that give a number do. The word stays known so that the build says so.
+-- The rest it gives is what follows the header line and the lines `name : Type @ offset` of the
+-- old declaration: those lines are read by `parse items loop` like any other, so a line that is
+-- no declaration is still reported. Up to 1.0.67 the rest was `[]` and such a line was dropped.
 fn :: parse hardware decl [RToken] => [RFnDef] [RToken]
-      parse hardware decl _ =
-        ([FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr "'hardware ::' was removed in 1.0.52: write each address as a function that gives a number, as in 'fn :: uart0 => Int'"])]], [])
+      parse hardware decl ts =
+        ([FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr "'hardware ::' was removed in 1.0.52: write each address as a function that gives a number, as in 'fn :: uart0 => Int'"])]], skip hardware fields (skip to newline ts))
+
+fn :: skip hardware fields [RToken] => [RToken]
+      skip hardware fields (TokNewline:rest) =  skip hardware fields rest
+      skip hardware fields ((TokIdent _):TokColon:rest) =  skip hardware fields (skip to newline rest)
+      skip hardware fields ts =  ts
 
 -- ── Type Declarations (Sum Variants & Product Record Fields) ─
 
@@ -4177,7 +4191,8 @@ fn :: norm case body RExpr [RArityEntry] => RExpr
 type RStrSet = StrSetEmpty | StrSetNode String RStrSet RStrSet
 type RStrMap = StrMapEmpty | StrMapNode String String RStrMap RStrMap
 type RStrIntMap = StrIntEmpty | StrIntNode String Int RStrIntMap RStrIntMap
-type RPrepArity = PrepArity RArityEntry [String]
+-- An entry of the arity list of the program with its place in that list (0 for the first).
+type RPrepArity = PrepArity RArityEntry Int
 
 fn :: rev str list [String] [String] => [String]
       rev str list [] acc = acc
@@ -4190,28 +4205,29 @@ fn :: cmp str chars String String Int Int => Int
         | (str char at a i) > (str char at b i) = 1
         | otherwise = cmp str chars a b (i + 1) len
 
--- The place of a name in the search trees of the compiler (sets and maps of names): a hash of
--- the whole name, so names that look alike (`step1`, `step2`, ...; `sha256 round`, `sha256
--- rounds`) go to different sides and the trees stay shallow. Up to 1.0.66 it was a number made
--- of four characters and the length: such names fell in a few classes, were then ordered by
--- their text, and a tree filled in that order became a list (3 000 functions named `step<n>`:
--- 2.1 s to lower, 0.76 s now).
-fn :: str bst prio String => Int
-      str bst prio s =  siphash13 range low "ridgun-bst-order" s 0 (str len s)
-
-fn :: cmp str bst prio String String Int Int => Int
-      cmp str bst prio _ _ pa pb
-        | pa < pb = -1
-        | pa > pb = 1
-      cmp str bst prio a b _ _
-        | (str len a) < (str len b) = -1
-        | (str len a) > (str len b) = 1
-        | otherwise = cmp str chars a b 0 (str len a)
-
+-- The order of names in the search trees of the compiler (sets and maps of names): the names
+-- are compared from their last character backwards. Names that look alike differ at the end
+-- more often than at the start (`step1`, `step2`; `sha256 round`, `sha256 rounds`), and the
+-- functions of a program do not come sorted by their endings, so the trees stay shallow.
+--   - up to 1.0.66: a number made of four characters and the length, then the text from the
+--     start. Names that look alike fell in a few classes and a tree became a list (3 000
+--     functions named `step<n>`: 2.1 s to lower).
+--   - 1.0.67: SipHash of the whole name. Shallow trees, but two hashes at every node of every
+--     search: about a third of the instructions of a type check.
+-- This order costs a few character reads at a node.
 fn :: cmp str bst String String => Int
       cmp str bst a b
         | a == b = 0
-        | otherwise = cmp str bst prio a b (str bst prio a) (str bst prio b)
+        | otherwise = cmp str from end a b ((str len a) - 1) ((str len b) - 1)
+
+fn :: cmp str from end String String Int Int => Int
+      cmp str from end a b ia ib
+        | ia < 0 and ib < 0 = 0
+        | ia < 0 = -1
+        | ib < 0 = 1
+        | (str char at a ia) < (str char at b ib) = -1
+        | (str char at a ia) > (str char at b ib) = 1
+        | otherwise = cmp str from end a b (ia - 1) (ib - 1)
 
 -- A map from a String to a value of any type, with the same order of keys as RStrSet.
 -- The maps below that differ only in the type of the value are this one.
@@ -4299,49 +4315,93 @@ fn :: ident words list String => [String]
       ident words list "" = []
       ident words list s = split ident words list s 0 0 (str len s) []
 
-fn :: words all in set [String] RStrSet => Bool
-      words all in set [] _ = False
-      words all in set (w:[]) wset = str set has wset w
-      words all in set (w:ws) wset
-        | str set has wset w = words all in set ws wset
-        | otherwise = False
+-- The arities of the program, by the words of their names (a tree of words: `parse`, below it
+-- `expr`, below that `list`, ...). `PrepKidsNode word ends kids left right`: `ends` holds the
+-- entries whose name ends at this word, the last of the program first; `kids` holds the words
+-- that follow it in a longer name; `left` and `right` hold the other words at this depth.
+-- Why: a function needs only the entries whose words it all has (`arities for wset`). Up to
+-- 1.0.67 the entries were kept by their first word only, and each function tried every entry
+-- that began with one of its words: in a program where many names begin alike (`parse ...`,
+-- `is ...`), that is the number of functions times the number of names. Here a function goes
+-- down only the words it has, so the work does not grow with the program.
+type RPrepKids = PrepKidsEmpty | PrepKidsNode String [RPrepArity] RPrepKids RPrepKids RPrepKids
 
-type RPrepArityMap = PrepArityEmpty | PrepArityNode String [RPrepArity] RPrepArityMap RPrepArityMap
+-- Puts an entry at the end of the path of its words. A name without words matches no function
+-- and is left out.
+fn :: prep trie add RPrepKids [String] RPrepArity => RPrepKids
+      prep trie add t [] _ = t
+      prep trie add PrepKidsEmpty (w:ws) pa =
+        prep trie add here w [] PrepKidsEmpty PrepKidsEmpty PrepKidsEmpty ws pa
+      prep trie add (PrepKidsNode k ends kids l r) (w:ws) pa
+        | w == k = prep trie add here k ends kids l r ws pa
+        | (cmp str bst w k) < 0 = PrepKidsNode k ends kids (prep trie add l ([w] :: ws) pa) r
+        | otherwise = PrepKidsNode k ends kids l (prep trie add r ([w] :: ws) pa)
 
-fn :: first ident word loop String Int Int Int => String
-      first ident word loop s start pos len
-        | pos >= len and start >= len = s
-        | pos >= len = str slice s start len
-        | (str char at s pos) == 95 and pos > start = str slice s start pos
-        | (str char at s pos) == 95 = first ident word loop s (pos + 1) (pos + 1) len
-        | otherwise = first ident word loop s start (pos + 1) len
+fn :: prep trie add here String [RPrepArity] RPrepKids RPrepKids RPrepKids [String] RPrepArity => RPrepKids
+      prep trie add here k ends kids l r [] pa = PrepKidsNode k ([pa] :: ends) kids l r
+      prep trie add here k ends kids l r ws pa = PrepKidsNode k ends (prep trie add kids ws pa) l r
 
-fn :: first ident word String => String
-      first ident word "" = ""
-      first ident word s = first ident word loop s 0 0 (str len s)
+-- `ident words list` gives the words of a name last word first: they are put in order here.
+fn :: build prep trie [RArityEntry] Int RPrepKids => RPrepKids
+      build prep trie [] _ t = t
+      build prep trie ((ArityEntry k v):rest) n t =
+        ws = rev str list (ident words list (ident base name k)) []
+        build prep trie rest (n + 1) (prep trie add t ws (PrepArity (ArityEntry k v) n))
 
-fn :: prep arity map add RPrepArityMap String RPrepArity => RPrepArityMap
-      prep arity map add PrepArityEmpty k pa =
-        PrepArityNode k [pa] PrepArityEmpty PrepArityEmpty
-      prep arity map add (PrepArityNode nk npas l r) k pa
-        | (cmp str bst k nk) == 0 = PrepArityNode nk ([pa] :: npas) l r
-        | (cmp str bst k nk) < 0 = PrepArityNode nk npas (prep arity map add l k pa) r
-        | otherwise = PrepArityNode nk npas l (prep arity map add r k pa)
+fn :: prep place RPrepArity => Int
+      prep place (PrepArity _ n) = n
 
-fn :: prep arity map get RPrepArityMap String => [RPrepArity]
-      prep arity map get PrepArityEmpty _ = []
-      prep arity map get (PrepArityNode nk npas l r) k
-        | (cmp str bst k nk) == 0 = npas
-        | (cmp str bst k nk) < 0 = prep arity map get l k
-        | otherwise = prep arity map get r k
+-- Two lists that each have the last entry of the program first, as one such list.
+fn :: merge prep by place [RPrepArity] [RPrepArity] => [RPrepArity]
+      merge prep by place [] bs = bs
+      merge prep by place as [] = as
+      merge prep by place (a:as) (b:bs)
+        | (prep place a) > (prep place b) = [a] :: (merge prep by place as ([b] :: bs))
+        | otherwise = [b] :: (merge prep by place ([a] :: as) bs)
 
-fn :: build prep arity map [RArityEntry] RPrepArityMap => RPrepArityMap
-      build prep arity map [] m = m
-      build prep arity map ((ArityEntry k v):rest) m =
-        b = ident base name k
-        fw = first ident word b
-        pa = PrepArity (ArityEntry k v) (ident words list b)
-        build prep arity map rest (prep arity map add m fw pa)
+fn :: str set size RStrSet Int => Int
+      str set size StrSetEmpty n = n
+      str set size (StrSetNode _ l r) n = str set size r (str set size l (n + 1))
+
+-- What is left of `left` after one is taken for each word at this depth; -1 when there are
+-- more words than `left`. It stops there, so it never costs more than `left` steps.
+fn :: prep kids fit RPrepKids Int => Int
+      prep kids fit PrepKidsEmpty left = left
+      prep kids fit (PrepKidsNode _ _ _ l r) left
+        | left <= 0 = 0 - 1
+        | otherwise = prep kids fit r (prep kids fit l (left - 1))
+
+-- Adds to `acc` every entry below these words whose following words the function all has
+-- (`wset`, of `wn` words). Few words at this depth: each is tried against the function. Many
+-- (a family of names that differ in this word): each word of the function is looked up here.
+-- Either way the cost is bound by the words of the function, not by the names of the program.
+fn :: prep trie matches RPrepKids RStrSet Int [RPrepArity] => [RPrepArity]
+      prep trie matches PrepKidsEmpty _ _ acc = acc
+      prep trie matches kids wset wn acc
+        | (prep kids fit kids (2 * wn)) >= 0 = prep trie walk kids wset wn acc
+        | otherwise = prep trie pick kids wset wset wn acc
+
+fn :: prep trie walk RPrepKids RStrSet Int [RPrepArity] => [RPrepArity]
+      prep trie walk PrepKidsEmpty _ _ acc = acc
+      prep trie walk (PrepKidsNode w ends kids l r) wset wn acc
+        | str set has wset w =
+          found = prep trie matches kids wset wn (merge prep by place ends acc)
+          prep trie walk r wset wn (prep trie walk l wset wn found)
+        | otherwise = prep trie walk r wset wn (prep trie walk l wset wn acc)
+
+fn :: prep trie pick RPrepKids RStrSet RStrSet Int [RPrepArity] => [RPrepArity]
+      prep trie pick _ StrSetEmpty _ _ acc = acc
+      prep trie pick kids (StrSetNode w l r) wset wn acc =
+        found = prep trie at kids w wset wn acc
+        prep trie pick kids r wset wn (prep trie pick kids l wset wn found)
+
+-- The entries that end at the word `w` of this depth, and the matching ones below it.
+fn :: prep trie at RPrepKids String RStrSet Int [RPrepArity] => [RPrepArity]
+      prep trie at PrepKidsEmpty _ _ _ acc = acc
+      prep trie at (PrepKidsNode k ends kids l r) w wset wn acc
+        | w == k = prep trie matches kids wset wn (merge prep by place ends acc)
+        | (cmp str bst w k) < 0 = prep trie at l w wset wn acc
+        | otherwise = prep trie at r w wset wn acc
 
 fn :: filter zero arities [RArityEntry] => [RArityEntry]
       filter zero arities [] = []
@@ -4353,22 +4413,25 @@ fn :: filter nonzero arities [RArityEntry] => [RArityEntry]
       filter nonzero arities ((ArityEntry _ 0):rest) = filter nonzero arities rest
       filter nonzero arities (e:rest) = [e] :: (filter nonzero arities rest)
 
-fn :: filter bucket for wset [RPrepArity] RStrSet [RArityEntry] => [RArityEntry]
-      filter bucket for wset [] _ acc = acc
-      filter bucket for wset ((PrepArity ae words):rest) wset acc
-        | words all in set words wset = filter bucket for wset rest wset ([ae] :: acc)
-        | otherwise = filter bucket for wset rest wset acc
+-- Puts the entries in front of `acc`; they come with the last of the program first, so the
+-- first of the program ends in front.
+fn :: prepend prep entries [RPrepArity] [RArityEntry] => [RArityEntry]
+      prepend prep entries [] acc = acc
+      prepend prep entries ((PrepArity ae _):rest) acc = prepend prep entries rest ([ae] :: acc)
 
-fn :: collect arities from wset RStrSet RStrSet RPrepArityMap [RArityEntry] => [RArityEntry]
-      collect arities from wset StrSetEmpty _ _ acc = acc
-      collect arities from wset (StrSetNode kw l r) full_wset pmap acc =
-        acc1 = collect arities from wset l full_wset pmap acc
-        acc2 = filter bucket for wset (prep arity map get pmap kw) full_wset acc1
-        collect arities from wset r full_wset pmap acc2
+-- For each word of the function, in the order of its set: the entries whose name starts with
+-- that word and has only words of the function, in the order of the program. The list is the
+-- same, item by item, as the one made up to 1.0.67 by trying every entry of the first word.
+fn :: collect arities from wset RStrSet RStrSet Int RPrepKids [RArityEntry] => [RArityEntry]
+      collect arities from wset StrSetEmpty _ _ _ acc = acc
+      collect arities from wset (StrSetNode kw l r) full_wset wn trie acc =
+        acc1 = collect arities from wset l full_wset wn trie acc
+        acc2 = prepend prep entries (prep trie at trie kw full_wset wn []) acc1
+        collect arities from wset r full_wset wn trie acc2
 
-fn :: arities for wset RStrSet RPrepArityMap => [RArityEntry]
-      arities for wset wset pmap =
-        raw = collect arities from wset wset wset pmap []
+fn :: arities for wset RStrSet RPrepKids => [RArityEntry]
+      arities for wset wset trie =
+        raw = collect arities from wset wset wset (str set size wset 0) trie []
         (filter zero arities raw) :: (filter nonzero arities raw)
 
 fn :: norm case list [RFnCase] [RArityEntry] => [RFnCase]
@@ -4377,14 +4440,14 @@ fn :: norm case list [RFnCase] [RArityEntry] => [RFnCase]
         case_arities = bind pat list local arities pats fn_arities
         [FnCase pats (norm guard list guards case_arities) (norm case body body case_arities)] :: (norm case list cs fn_arities)
 
-fn :: norm fndef list acc [RFnDef] RPrepArityMap [RFnDef] => [RFnDef]
+fn :: norm fndef list acc [RFnDef] RPrepKids [RFnDef] => [RFnDef]
       norm fndef list acc [] _ rev_acc = list reverse rev_acc
       norm fndef list acc ((FnDef name params ret_ty cases):fs) pmap rev_acc =
         wset = collect cases words set cases StrSetEmpty
         fn_arities = arities for wset wset pmap
         norm fndef list acc fs pmap ([FnDef name params ret_ty (norm case list cases fn_arities)] :: rev_acc)
 
-fn :: norm fndef list [RFnDef] RPrepArityMap => [RFnDef]
+fn :: norm fndef list [RFnDef] RPrepKids => [RFnDef]
       norm fndef list fns pmap =
         norm fndef list acc fns pmap []
 
@@ -4850,12 +4913,12 @@ fn :: normalize program RProgram          => RProgram
         fns1 = lift fndef list lambdas fns0 0 [] []
         raw_arities = (collect fn arities fns1) :: (collect type arities tys) :: (field marker arities tys (fn base name set fns1 StrSetEmpty))
         arities = (filter zero arities raw_arities) :: (filter nonzero arities raw_arities)
-        pmap = build prep arity map arities PrepArityEmpty
+        pmap = build prep trie arities 0 PrepKidsEmpty
         Program (fuse late fns (norm fndef list fns1 pmap)) tys
 
 -- ── Library & Module Import Resolution (`.ridgunlib` / `.ridgun`) ────
 
--- Source and library file extensions, newest first. `.ridgun` and `.ridgunlib` are
+-- Source and library file extensions, newest first. `.rg` and `.rglib` are
 -- the names before 1.0.10 (ADR-0010): they are still read, after the new
 -- names, so projects that have not renamed their files keep building.
 fn :: source exts => [String]
@@ -5066,8 +5129,11 @@ fn :: resolve parser home dir => String
 -- the project's `.stable/deps` (where `stable deps` puts them), as with the
 -- `build-depends` of Cabal. Outside a project every installed package is
 -- visible, as with plain `ghc`.
-fn :: project build file => String
-      project build file =  read file "build.ridgun"
+-- `idem ::`: the file is read once for the whole build, and its list of dependencies is found
+-- once (`declared entries`). Up to 1.0.67 each question about the project (`in project`,
+-- `declared packages`), several for each import, read the file and looked through it again.
+idem :: project build file => String
+        project build file =  read file "build.ridgun"
 
 fn :: in project => Bool
       in project =  (project build file) != ""
@@ -5085,8 +5151,8 @@ fn :: find sub String String Int => Int
 fn :: declared packages => [String]
       declared packages =  map (e => entry package name e) declared entries
 
-fn :: declared entries => [String]
-      declared entries =  declared entries in (project build file)
+idem :: declared entries => [String]
+        declared entries =  declared entries in (project build file)
 
 fn :: entry package name String => String
       entry package name e =  str slice e ((last slash idx e 0 (str len e) (0 - 1)) + 1) (str len e)
@@ -7114,24 +7180,63 @@ fn :: merge fn def scoped fast [RFnDef] RStrSet RFnDef Bool => [RFnDef] RStrSet
         | otherwise =
           ([FnDef name ps ret cs] :: rev_acc, seen_fns)
 
-fn :: rewrite and merge fn step [RScopedFn] String Bool String [String] String [RFnCase] (RModCtx, [RModCtxEntry]) RModCtx [String] [String] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName] ([RFnDef], RStrSet) => [RFnDef]
-      rewrite and merge fn step fs m in_lib fname ps ret cs (sp1, cache1) base_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq (rev_acc, seen_fns) =
+-- ── The walk that rewrites every function of the program ────
+-- `rewrite and merge fns cached`, `rewrite and merge fn step`, `rewrite and merge fn step pair`
+-- and `rewrite and merge fns next` call each other once for each function. Each has at most
+-- eight parameters, and the list of the functions so far (`rev_acc`) is a parameter of its own.
+-- Why, both measured:
+--   - A call that is the last act of a function takes the place of its caller only when the
+--     function called has at most eight parameters. Up to 1.0.67 these functions had 14 and 18:
+--     each call waited for the next, one level for each function of the program, and each level
+--     held the list, so the list was copied at every function (16 000 functions: 2.3 s here).
+--   - A pair matched in the parameters still holds its list while the body runs: putting an
+--     item in front of that list copies it. `rewrite and merge fns next` takes the pair that
+--     `merge fn def scoped fast` gives apart in a call that is its last act.
+-- What the walk needs and never changes is one value: the base context, the function names that
+-- collide, the aliases, the maps of constructors, functions and fields, the opaque names.
+type RRewriteEnv = RewriteEnv RModCtx [String] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName]
+
+fn :: rewrite scoped fn String String [String] String [RFnCase] RModCtx RRewriteEnv => RFnDef
+      rewrite scoped fn m fname ps ret cs sp1 (RewriteEnv _ collided_fns aliases ctor_map fn_map field_map _) =
         canon_fn = canon scoped name m fname collided_fns
         ps1 = rewrite type str list ctx ps m sp1 aliases
         ret1 = rewrite type str ctx ret m sp1 aliases
         cs1 = rewrite fn cases cs m sp1 aliases ctor_map fn_map field_map
-        acc_pair0 = merge fn def scoped fast rev_acc seen_fns (FnDef canon_fn ps1 ret1 cs1) in_lib
-        acc_pair = add opaque errors (opaque violations m fname cs1 opq) acc_pair0
-        rewrite and merge fns cached fs m sp1 cache1 base_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq acc_pair
+        FnDef canon_fn ps1 ret1 cs1
 
-fn :: rewrite and merge fns cached [RScopedFn] String RModCtx [RModCtxEntry] RModCtx [String] [String] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName] ([RFnDef], RStrSet) => [RFnDef]
-      rewrite and merge fns cached [] _ _ _ _ _ _ _ _ _ _ _ _ (rev_acc, _) = list reverse rev_acc
-      rewrite and merge fns cached ((ScopedFn m in_lib (FnDef fname ps ret cs)):fs) cached_m cached_sp cache base_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq acc_state
-        | m == cached_m =
-          rewrite and merge fn step fs m in_lib fname ps ret cs (cached_sp, cache) base_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq acc_state
+fn :: opaque errors of fn String String RFnDef RRewriteEnv => [String]
+      opaque errors of fn m fname (FnDef _ _ _ cs1) (RewriteEnv _ _ _ _ _ _ opq) =
+        opaque violations m fname cs1 opq
+
+fn :: rewrite env mod ctx String RRewriteEnv [RModCtxEntry] => RModCtx [RModCtxEntry]
+      rewrite env mod ctx m (RewriteEnv base_ctx _ aliases _ _ _ _) cache =
+        get or compute mod ctx m aliases base_ctx cache
+
+fn :: scoped fn mod RScopedFn => String
+      scoped fn mod (ScopedFn m _ _) =  m
+
+fn :: rewrite and merge fn step [RScopedFn] RScopedFn RModCtx [RModCtxEntry] RRewriteEnv [RFnDef] RStrSet => [RFnDef]
+      rewrite and merge fn step fs (ScopedFn m in_lib (FnDef fname ps ret cs)) sp1 cache1 env rev_acc seen_fns =
+        fdef1 = rewrite scoped fn m fname ps ret cs sp1 env
+        acc_pair0 = merge fn def scoped fast rev_acc seen_fns fdef1 in_lib
+        acc_pair = add opaque errors (opaque errors of fn m fname fdef1 env) acc_pair0
+        rewrite and merge fns next fs m sp1 cache1 env acc_pair
+
+fn :: rewrite and merge fn step pair [RScopedFn] RScopedFn (RModCtx, [RModCtxEntry]) RRewriteEnv [RFnDef] RStrSet => [RFnDef]
+      rewrite and merge fn step pair fs sf (sp1, cache1) env rev_acc seen_fns =
+        rewrite and merge fn step fs sf sp1 cache1 env rev_acc seen_fns
+
+fn :: rewrite and merge fns next [RScopedFn] String RModCtx [RModCtxEntry] RRewriteEnv ([RFnDef], RStrSet) => [RFnDef]
+      rewrite and merge fns next fs cached_m cached_sp cache env (rev_acc, seen_fns) =
+        rewrite and merge fns cached fs cached_m cached_sp cache env rev_acc seen_fns
+
+fn :: rewrite and merge fns cached [RScopedFn] String RModCtx [RModCtxEntry] RRewriteEnv [RFnDef] RStrSet => [RFnDef]
+      rewrite and merge fns cached [] _ _ _ _ rev_acc _ = list reverse rev_acc
+      rewrite and merge fns cached (sf:fs) cached_m cached_sp cache env rev_acc seen_fns
+        | (scoped fn mod sf) == cached_m =
+          rewrite and merge fn step fs sf cached_sp cache env rev_acc seen_fns
         | otherwise =
-          c_pair = get or compute mod ctx m aliases base_ctx cache
-          rewrite and merge fn step fs m in_lib fname ps ret cs c_pair base_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq acc_state
+          rewrite and merge fn step pair fs sf (rewrite env mod ctx (scoped fn mod sf) env cache) env rev_acc seen_fns
 
 fn :: add split ident words set String Int Int Int RStrSet => RStrSet
       add split ident words set s start pos len acc
@@ -7288,14 +7393,22 @@ fn :: merge plain scoped types [RScopedType] [RTypeDef] => [RTypeDef]
       merge plain scoped types ((ScopedType _ _ tdef):ts) acc =
         merge plain scoped types ts (merge type def acc tdef)
 
-fn :: merge plain scoped fns fast [RScopedFn] ([RFnDef], RStrSet) => [RFnDef]
-      merge plain scoped fns fast [] (rev_acc, _) = list reverse rev_acc
-      merge plain scoped fns fast ((ScopedFn _ in_lib fdef):fs) (rev_acc, seen_fns) =
-        merge plain scoped fns fast fs (merge fn def scoped fast rev_acc seen_fns fdef in_lib)
+-- The list and the set are two parameters, and `merge plain scoped fns next` takes the pair of
+-- the result apart in its last act: a pair matched in the parameters held the list while the
+-- new function was put in front of it, and the list was copied for each function (see
+-- `rewrite and merge fn step`).
+fn :: merge plain scoped fns fast [RScopedFn] [RFnDef] RStrSet => [RFnDef]
+      merge plain scoped fns fast [] rev_acc _ = list reverse rev_acc
+      merge plain scoped fns fast ((ScopedFn _ in_lib fdef):fs) rev_acc seen_fns =
+        merge plain scoped fns next fs (merge fn def scoped fast rev_acc seen_fns fdef in_lib)
+
+fn :: merge plain scoped fns next [RScopedFn] ([RFnDef], RStrSet) => [RFnDef]
+      merge plain scoped fns next fs (rev_acc, seen_fns) =
+        merge plain scoped fns fast fs rev_acc seen_fns
 
 fn :: merge plain scoped fns [RScopedFn] [RFnDef] => [RFnDef]
       merge plain scoped fns s_fns _ =
-        merge plain scoped fns fast s_fns ([], StrSetEmpty)
+        merge plain scoped fns fast s_fns [] StrSetEmpty
 
 fn :: is compiler builtin ident String => Bool
       is compiler builtin ident "assert_equals" = False
@@ -7678,7 +7791,7 @@ fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] [RModAlia
 
 fn :: resolve scoped state finish ([RTypeDef], [RModCtxEntry]) [RScopedFn] RModCtx [String] [String] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName] [RFnDef] => RProgram
       resolve scoped state finish (tys_out, cache1) s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs =
-        fns_out = rewrite and merge fns cached s_fns "__none__" init_ctx cache1 init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq ([], StrSetEmpty)
+        fns_out = rewrite and merge fns cached s_fns "__none__" init_ctx cache1 (RewriteEnv init_ctx collided_fns aliases ctor_map fn_map field_map opq) [] StrSetEmpty
         Program (exp_errs :: fns_out) tys_out
 
 fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAlias] => RProgram
@@ -7991,6 +8104,22 @@ fn :: parse items mod [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bo
       parse items mod toks s_fns s_tys aliases mod_stack in_lib =
         finish parse items mod (parse items loop toks s_fns s_tys aliases mod_stack in_lib)
 
+-- `export dir/sub/name`: the directories are skipped and the name is read here. Up to 1.0.67
+-- `parse items loop` put the word `export` back in front of what was left for each directory:
+-- that word is not the token that sat there, so all the tokens left of the program were copied.
+fn :: skip export dirs [RToken] => [RToken]
+      skip export dirs ((TokIdent _):TokSlash:rest) =  skip export dirs rest
+      skip export dirs ts =  ts
+
+fn :: parse export after dirs [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
+      parse export after dirs ((TokStr spec):rest) s_fns s_tys aliases mod_stack in_lib =
+        parse items loop (skip to newline rest) s_fns s_tys (add mod export (cur mod of stack mod_stack) (mod name of spec spec) aliases) mod_stack in_lib
+      parse export after dirs ((TokIdent target):rest) s_fns s_tys aliases mod_stack in_lib =
+        parse items loop (skip to newline rest) s_fns s_tys (add mod export (cur mod of stack mod_stack) target aliases) mod_stack in_lib
+      -- no name after the directories: the line is read as before, as `export` and what follows
+      parse export after dirs ts s_fns s_tys aliases mod_stack in_lib =
+        parse items loop ([TokIdent "export"] :: ts) s_fns s_tys aliases mod_stack in_lib
+
 fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse items loop []                 s_fns s_tys aliases _         _      =  (s_fns, s_tys, aliases)
       parse items loop (TokEof:_)         s_fns s_tys aliases _         _      =  (s_fns, s_tys, aliases)
@@ -8029,7 +8158,7 @@ fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] B
         aliases1 = record enter rename mod_stack new_mod aliases
         parse items loop (skip to newline rest) s_fns s_tys aliases1 new_stack in_lib
       parse items loop ((TokIdent "export"):(TokIdent _):TokSlash:rest) s_fns s_tys aliases mod_stack in_lib =
-        parse items loop ([TokIdent "export"] :: rest) s_fns s_tys aliases mod_stack in_lib
+        parse export after dirs (skip export dirs rest) s_fns s_tys aliases mod_stack in_lib
       parse items loop ((TokIdent "export"):(TokStr spec):rest) s_fns s_tys aliases mod_stack in_lib =
         parse items loop (skip to newline rest) s_fns s_tys (add mod export (cur mod of stack mod_stack) (mod name of spec spec) aliases) mod_stack in_lib
       parse items loop ((TokIdent "export"):(TokIdent target):rest) s_fns s_tys aliases mod_stack in_lib =
@@ -8258,7 +8387,7 @@ fn :: merge type def [RTypeDef] RTypeDef => [RTypeDef]
         | otherwise = tys :: [TypeDef name vs fs]
 
 fn :: parse tokens [RToken] => RProgram
-      parse tokens toks     =  add int lit errors (normalize program (parse items (soften name keywords (expand cpu ops toks [] True)) [] [])) (int lit errors toks TokNewline "" [])
+      parse tokens toks     =  add int lit errors (normalize program (parse items (soften name keywords (expand cpu ops toks [] True)) [] [])) ((int lit errors toks TokNewline "" []) :: (one letter type errors toks True False []))
 
 -- ── `not` and `with` inside function names ──────────────────
 -- `fn :: loaded or not ...` and `fn :: with record ...` are valid names, but the lexer makes `not` and `with`
@@ -8534,6 +8663,58 @@ fn :: sig fn name [RToken] String => String
         | is lower ident w = sig fn name rest (acc + " " + w)
         | otherwise = acc
       sig fn name _ acc =  acc
+
+-- A name of one capital letter is a type variable (`type Box T = ...`, `[A] => Int`); a pattern
+-- does not read it as a constructor either. So:
+--   - a constructor cannot have such a name (a pattern would bind a variable, not match it);
+--   - a type with such a name cannot be named inside a type declaration (`type M = Leaf |
+--     Node String M`): there it is read as a variable. Up to 1.0.67 this built, and a list
+--     read back from the value came out empty.
+-- A record type named `R` that no other type names is right, and stays.
+-- `at_start`: the token is the first of its line. `in_type`: inside a `type` declaration.
+-- `names`: the types of the program whose name is one capital letter.
+fn :: one letter type errors [RToken] Bool Bool [RFnDef] => [RFnDef]
+      one letter type errors toks at_start in_type acc =
+        one letter errors loop toks at_start in_type (one letter type names toks True []) acc
+
+fn :: one letter type names [RToken] Bool [String] => [String]
+      one letter type names [] _ acc =  acc
+      one letter type names (TokNewline:rest) _ acc =  one letter type names rest True acc
+      one letter type names (TokType:(TokIdent n):rest) True acc
+        | (is one capital n) and (not (list contains acc n)) = one letter type names rest False (acc :: [n])
+      one letter type names (_:rest) _ acc =  one letter type names rest False acc
+
+fn :: one letter errors loop [RToken] Bool Bool [String] [RFnDef] => [RFnDef]
+      one letter errors loop [] _ _ _ acc =  acc
+      one letter errors loop (TokNewline:rest) _ in_type names acc =  one letter errors loop rest True in_type names acc
+      -- the name that is declared, and its parameters up to `=`, are not uses
+      one letter errors loop (TokType:(TokIdent n):rest) True _ names acc =  one letter errors loop (skip to type body rest) False True names acc
+      one letter errors loop (TokColonColon:rest) _ _ names acc =  one letter errors loop rest False False names acc
+      one letter errors loop (TokEquals:(TokIdent c):rest) _ True names acc
+        | is one capital c = one letter errors loop rest False True names (acc :: [one letter name error fndef "constructor" c])
+      one letter errors loop (TokPipe:(TokIdent c):rest) _ True names acc
+        | is one capital c = one letter errors loop rest False True names (acc :: [one letter name error fndef "constructor" c])
+      one letter errors loop ((TokIdent c):rest) _ True names acc
+        | (is one capital c) and (list contains names c) = one letter errors loop rest False True names (acc :: [one letter name error fndef "type" c])
+      one letter errors loop (_:rest) _ in_type names acc =  one letter errors loop rest False in_type names acc
+
+-- The tokens from the `=` of a type declaration on (the parameters before it are variables).
+fn :: skip to type body [RToken] => [RToken]
+      skip to type body [] =  []
+      skip to type body (TokEquals:rest) =  [TokEquals] :: rest
+      skip to type body (TokNewline:rest) =  [TokNewline] :: rest
+      skip to type body (_:rest) =  skip to type body rest
+
+fn :: is one capital String => Bool
+      is one capital s =  (str len s) == 1 and (is upper ident s)
+
+fn :: one letter name error fndef String String => RFnDef
+      one letter name error fndef kind name =
+        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (one letter message kind name)])]
+
+fn :: one letter message String String => String
+      one letter message "type" name =  "the type '" + name + "' is named inside a type declaration, where a name of one capital letter is read as a type variable: give the type a longer name"
+      one letter message kind name =  "the " + kind + " '" + name + "' has a name of one capital letter, which a pattern reads as a variable: give it a longer name"
 
 fn :: int lit errors [RToken] RToken String [RFnDef] => [RFnDef]
       int lit errors [] _ _ acc =  acc

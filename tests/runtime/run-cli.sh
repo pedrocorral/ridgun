@@ -34,6 +34,11 @@ if [ "$rc" -eq 2 ] && grep -q "unknown command 'bild'" out.txt; then ok "an unkn
 timeout 120 "$ridgunc" > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && grep -q "^Usage:" out.txt; then ok "no command prints the help"; else bad "no command: status $rc"; fi
 
+# result: the version names the processor ridgunc runs on (it said x86_64 on every machine)
+case $(uname -m) in aarch64|arm64) cpu=aarch64 ;; *) cpu=x86_64 ;; esac
+timeout 120 "$ridgunc" version > out.txt 2>&1
+if grep -q ", $cpu-" out.txt; then ok "the version names the processor of this machine ($cpu)"; else bad "the version does not name $cpu: $(head -c 200 out.txt)"; fi
+
 # result: the flags anywhere
 for form in "build --timings main.ridgun -o t1" "build main.ridgun --timings -o t1" "build main.ridgun -o t1 --timings"; do
   rm -f t1

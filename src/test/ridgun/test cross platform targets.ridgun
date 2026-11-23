@@ -16,6 +16,7 @@ import pe64
 import x86_64
 import llvm
 import arm64
+import wasm32
 
 fn :: byte at idx [Int]  Int => Int
       byte at idx []     _   =  0 - 1
@@ -142,7 +143,8 @@ fn :: win sample instrs => [RNativeInstr]
 fn :: check win sites [RNativeInstr] => ()
       check win sites []         =  ()
       check win sites (ins:rest) =
-        bytes = x8664 encode instr ins 4300000 4300000 16 4400000 [] []
+        -- builtin 57 reads the address of function 2: a missing label stops the build
+        bytes = x8664 encode instr ins 4300000 4300000 16 4400000 [] [LabelEntry 2 4300000]
         sites = win sys sites ins
         assert equals (list len bytes) (x8664 instr size ins)
         assert equals (count syscall pairs bytes 0) (list len sites)
@@ -189,6 +191,65 @@ fn :: test x86 channel lock gap => ()
         assert equals (x86 rodata vaddr 4096) 4112
         assert equals (x86 chan lock (x86 rodata vaddr 4096)) 4096
 
+fn :: arm64 sample instrs => [RNativeInstr]
+      arm64 sample instrs =  [NReturn, NTailCallFn 2 1 1 0, NTailCall 1 1, NCallFn 2 1 1, NJump 1, NJumpIfZero 1, NLoadImmInt 7, NLoadStrLit 5 5, NLoadAdt0 (0 - 1) 0, NLoadAdt0 (0 - 2) 0, NClearLocals 1 3, NMatchInt 1 7, NMatchStr 1 5 5, NMatchAdt 1 0 0 (0 - 1), NMatchAdt 1 0 0 (0 - 2), NMatchAdt 1 0 0 (0 - 3), NMatchAdt 1 0 0 (0 - 4), NMatchAdt 1 0 0 (0 - 5), NMatchAdt 1 5 5 1, NBinOp 0 1, NAdtSet 1 0, NMakeAdt 5 5 1 1, NIndex 1 2 1, NIndexSet 1 2 1, NSeqSelect 5 3, NEinsum 1 2 5 3, NHadamard 0 1 5 3, NExitRegion 0, NCallBuiltin 1 1 0, NCallIndirect1 1 2]
+
+-- The size table of pass 1 against the bytes pass 2 writes: a difference
+-- moves every label after the instruction.
+fn :: check arm64 sizes [RNativeInstr] => ()
+      check arm64 sizes []         =  ()
+      check arm64 sizes (ins:rest) =
+        bytes = arm64 encode instr ins 4300000 4299000 16 4400000 [LabelEntry 1 4300100] [LabelEntry 2 4299500]
+        assert equals (list len bytes) (arm64 instr size ins)
+        check arm64 sizes rest
+
+fn :: test arm64 sizes and runtime branches => ()
+      test arm64 sizes and runtime branches =
+        echo "--- 8. Testing ARM64: instruction sizes, jump table slots 53 and 54, heap tag 5 ---"
+        check arm64 sizes (arm64 sample instrs)
+        assert equals (arm64 instr size NReturn) 56
+        assert equals (arm64 instr size (NTailCallFn 2 1 1 0)) 64
+        assert equals (arm64 instr size (NMatchAdt 1 0 0 (0 - 5))) 32
+        -- CMP X1, #5 = 0xF100143F is the seventh word of the heap tag 5 test
+        assert equals (byte at idx (arm64 encode instr (NMatchAdt 1 0 0 (0 - 5)) 0 0 16 0 [] []) 25) 20
+        -- the two routines are the last of the kernel; each slot branches to the first word of its own
+        k_len = list len (build arm64 rt kernel)
+        r54 = 4198400 + k_len - (list len (arm64 rt slot54 call indirect2))
+        r53 = r54 - (list len (arm64 rt slot53 call indirect1))
+        assert equals r53 4199192
+        assert equals r54 4199216
+        assert equals (arm64 rt slot 53) ((arm64 b r53 4198824) :: arm64 nop)
+        assert equals (arm64 rt slot 54) ((arm64 b r54 4198832) :: arm64 nop)
+
+-- A CodeDirectory of version 0x20400 has a header of 88 bytes; it follows the
+-- SuperBlob header and its one index entry (20 bytes). Fields are big-endian.
+fn :: test macho64 code signature layout => ()
+      test macho64 code signature layout =
+        echo "--- 9. Testing Mach-O code signature: header of 88 bytes, identifier at 88, hashes at 96 ---"
+        cs = build macho64 adhoc codesig 8192
+        assert equals (list len cs) (20 + 96 + (2 * 32))
+        -- hashOffset (16) = 96, identOffset (20) = 88
+        assert equals (byte at idx cs (20 + 19)) 96
+        assert equals (byte at idx cs (20 + 23)) 88
+        -- execSegBase (64) = 0x400000, execSegLimit (72) = 0x2000, execSegFlags (80) = 0
+        assert equals (byte at idx cs (20 + 69)) 64
+        assert equals (byte at idx cs (20 + 78)) 32
+        assert equals (byte at idx cs (20 + 87)) 0
+        -- the identifier "ridgun" at 88, the first hash at 96
+        assert equals (byte at idx cs (20 + 88)) 114
+        assert equals (byte at idx cs (20 + 96)) 179
+
+fn :: test label lookup and leb readers => ()
+      test label lookup and leb readers =
+        echo "--- 10. Testing label lookup, signed LEB128 reader, LLVM tool list ---"
+        assert equals (lookup label offset [LabelEntry 3 30, LabelEntry 7 40] 7) 40
+        assert equals (wasm sleb at [127] 0) (0 - 1)
+        assert equals (wasm sleb at [128, 127] 0) (0 - 128)
+        assert equals (wasm sleb at [192, 0] 0) 64
+        assert equals (wasm sleb at [0, 144, 136, 4] 1) 66576
+        assert equals (wasm uleb at [192, 0] 0) 64
+        assert equals (list len (host llvm tools)) 7
+
 fn :: main => ()
       main =
         echo "=== Ridgun Cross-Platform Target Codegen Test Suite (FR-COMP-015) ==="
@@ -199,4 +260,7 @@ fn :: main => ()
         test windows syscall sites
         test sys os specialization
         test x86 channel lock gap
+        test arm64 sizes and runtime branches
+        test macho64 code signature layout
+        test label lookup and leb readers
         echo "=== All Cross-Platform Target Codegen Tests Passed! ==="

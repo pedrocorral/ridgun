@@ -1,0 +1,20 @@
+-- aspect: result, neighbours
+-- case: a record type with a name of one capital letter that no other type names builds and works, beside a type with a parameter of one letter
+-- source: docs/compiler/FINDINGS.md A37 (the first form of the check refused it)
+-- expect-output:
+--   7
+--   3
+
+type R =
+  n: Int
+
+type Box T = Full T | Empty
+
+fn :: size (Box T) => Int
+      size (Full _) =  3
+      size Empty    =  0
+
+fn :: main => ()
+      main =
+        echo (n (R 7))
+        echo (size (Full "a"))

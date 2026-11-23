@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/stable/main.ridgun
--- `stable` v1.0.67 — The Interactive Build Tool for Ridgun (100% Ridgun)
+-- `stable` v1.0.68 — The Interactive Build Tool for Ridgun (100% Ridgun)
 -- Written in Ridgun's natural-language mixfix operator style (`op :: ...`).
 -- Decoupled from `ridgunc` internals per ADR-0001: delegates `check`,
 -- `build`, `build lib`, and test/plugin compilation to the
@@ -393,9 +393,10 @@ op :: extract quoted strings String at Int len Int in quote Bool cur String into
 op :: quoted strings in String => [String]
       quoted strings in s      =  extract quoted strings s at 0 len (str len s) in quote False cur "" into []
 
+-- `idem ::` and `arch ::` are headers like `fn ::`: build.ridgun may declare a value with them.
 op :: is declaration header line String => Bool
       is declaration header line l      =
-        (str starts with l "--") or (str starts with l "fn ") or (str starts with l "fn::") or (str starts with l "op ") or (str starts with l "op::") or (str starts with l "type ") or (str starts with l "expand ") or (str starts with l "opaque ") or (str starts with l "import ") or (str starts with l "|")
+        (str starts with l "--") or (str starts with l "fn ") or (str starts with l "fn::") or (str starts with l "op ") or (str starts with l "op::") or (str starts with l "idem ::") or (str starts with l "idem::") or (str starts with l "arch ::") or (str starts with l "arch::") or (str starts with l "type ") or (str starts with l "expand ") or (str starts with l "opaque ") or (str starts with l "import ") or (str starts with l "|")
 
 op :: parse clause key and rhs String => String String
       parse clause key and rhs line
@@ -471,6 +472,9 @@ op :: parse build config source String => StableConfig
 
 op :: project name of StableConfig => String
       project name of (ProjectConfig name_str _ _ _ _ _) = name_str
+
+op :: target dir of StableConfig => String
+      target dir of (ProjectConfig _ _ _ _ _ out_dir) = out_dir
 
 op :: no project loaded error => Int
       no project loaded error =
@@ -656,6 +660,10 @@ op :: run task build on StableConfig args [String]       => Int
         run task build lib on cfg args rest
       run task build on cfg          args ("all-targets":_) =
         build for target list ["x86_64-linux", "arm64-linux", "x86_64-macos", "arm64-macos", "x86_64-windows", "arm64-windows"] on cfg errors 0
+      -- `--target` as the last word: say so. It was read as the name of an executable
+      -- ("Entry point not found: .../--target/main.ridgun"), or dropped after a name.
+      run task build on _            args ("--target":[]) =  missing build target error
+      run task build on _            args (_:"--target":[]) =  missing build target error
       run task build on (ProjectConfig name_str ver main_ep sdir _ out_dir) args ("--target":target_arch:[]) =
         ensure folder out_dir
         entries = list exec entries in sdir
@@ -684,6 +692,11 @@ op :: run task build on StableConfig args [String]       => Int
         cand_entry = source path of (sdir + "/" + tname + "/main")
         out_bin = out_dir + "/" + tname + host exe ext
         build target from cand_entry into out_bin version ver
+
+op :: missing build target error => Int
+      missing build target error =
+        log error "The target is missing after --target. Usage: stable build --target <arch> [name], for example: stable build --target arm64-linux"
+        1
 
 op :: build discovered entries [String] name String version String entry String into String => Int
       build discovered entries [] name name_str version ver entry main_ep into out_dir =
@@ -749,6 +762,11 @@ op :: compiler stamp of String => String
         | otherwise = rg_bin
 
 -- The sources a build reads, folder by folder in name order; ./target and ./.git are left out.
+-- ./.stable/deps is read on purpose (docs/compiler/FINDINGS.md, B21): the libraries a build
+-- reads are there, and tests and scripts write them without `stable deps`, also twice in one
+-- second. A stamp `stable deps` would keep, or the size and time of each file, would miss such
+-- a change and `stable run` would start an old program. The cost is small: 162 files and
+-- 3.8 MB in Vonkeep add 70 ms to a `stable run`.
 op :: stamp files in String top Bool => [String]
       stamp files in dir top at_top =  stamp entries (list str sort (list dir dir)) in dir top at_top
 
@@ -850,11 +868,13 @@ fn :: report untested cpu ops [String] => Int
         log error "processor operation '{n}' has a variant and no test names it: a test must call it, so that the variant and the portable definition are compared"
         report untested cpu ops ns
 
-fn :: run single test suite String Bool => Int Int
-      run single test suite tpath twice =
+-- The test binary goes to the `target dir` of build.ridgun, like every other thing stable
+-- builds (it went to `target/` whatever build.ridgun said); `stable clean` removes it from there.
+fn :: run single test suite String String Bool => Int Int
+      run single test suite out_dir tpath twice =
         log info "Compiling & running test suite: {tpath}"
         bname = base filename of tpath at 0 len (str len tpath) slash (0 - 1)
-        bin_path = "target/.stable_test_" + bname + "_bin" + host exe ext
+        bin_path = out_dir + "/.stable_test_" + bname + "_bin" + host exe ext
         st_code = invoke ridgunc build tpath into bin_path
         run built test binary st_code suite tpath binary bin_path twice
 
@@ -868,9 +888,11 @@ op :: run built test binary Int suite String binary String Bool => Int Int
         log fail "{tpath} (compilation/typecheck failed)"
         (0, 1)
 
--- The second run, with the portable definitions of the processor operations.
+-- The second run, with the portable definitions of the processor operations. The third
+-- argument of `sys exec` adds variables to the environment the program gets, so no shell is
+-- needed (Windows has no `sh`).
 fn :: run portable again Int String Bool => Int
-      run portable again 0 bin_path True =  portable run status (shell exec ("RIDGUN_CPU=2 \"./" + bin_path + "\""))
+      run portable again 0 bin_path True =  portable run status (sys exec bin_path [] ["RIDGUN_CPU=2"])
       run portable again _ _ _ =  0
 
 fn :: portable run status Int => Int
@@ -887,25 +909,25 @@ op :: record single test outcome Int suite String => Int Int
         log fail "{tpath} (non-zero exit status)"
         (0, 1)
 
-op :: execute test suites [String] twice Bool passed Int    failed Int    => Int Int
-      execute test suites suites   twice both passed pass_c failed fail_c =
-        ensure folder "target"
-        suites map (t => run single test suite t both) -> sum check results ok pass_c err fail_c
+op :: execute test suites [String] in String twice Bool passed Int    failed Int    => Int Int
+      execute test suites suites   in out_dir twice both passed pass_c failed fail_c =
+        ensure folder out_dir
+        suites map (t => run single test suite out_dir t both) -> sum check results ok pass_c err fail_c
 
 op :: run task test on StableConfig => Int
       run task test on (ProjectConfig "" _ _ _ _ _) =
         no project loaded error
-      run task test on (ProjectConfig name_str _ _ sdir tdir _) =
+      run task test on (ProjectConfig name_str _ _ sdir tdir out_dir) =
         suites = list test files in tdir
         cpu_ops = cpu ops of files (stamp files in sdir top False) []
-        run checked tests name_str tdir suites cpu_ops (cpu ops without a test cpu_ops (read all files suites "") [])
+        run checked tests name_str tdir out_dir suites cpu_ops (cpu ops without a test cpu_ops (read all files suites "") [])
 
-fn :: run checked tests String String [String] [String] [String] => Int
-      run checked tests name_str tdir suites cpu_ops [] =
+fn :: run checked tests String String String [String] [String] [String] => Int
+      run checked tests name_str tdir out_dir suites cpu_ops [] =
         log info "Running test suites for '{name_str}' in {tdir}/ ..."
         announce portable run cpu_ops
-        finish task test with (execute test suites suites twice (has cpu ops cpu_ops) passed 0 failed 0)
-      run checked tests _ _ _ _ untested =  report untested cpu ops untested
+        finish task test with (execute test suites suites in out_dir twice (has cpu ops cpu_ops) passed 0 failed 0)
+      run checked tests _ _ _ _ _ untested =  report untested cpu ops untested
 
 fn :: has cpu ops [String] => Bool
       has cpu ops [] =  False
@@ -1411,18 +1433,40 @@ op :: format dep items [String] => String
       format dep items (d:[])   =  '"' + d + '"'
       format dep items (d:ds)   =  '"' + d + '", ' + (format dep items ds)
 
+-- The clause of `dependencies`, found the way the reader finds it (`parse clause key and rhs`),
+-- so `stable add` changes the line `stable deps` reads, whatever the header is (`fn ::`, `op ::`,
+-- `idem ::`). Up to 1.0.67 the header had to be the text "fn :: dependencies": under another
+-- header a second declaration was added at the end of the file.
+op :: is dependencies clause String => Bool
+      is dependencies clause l =
+        pair = parse clause key and rhs (str trim l)
+        clause key is dependencies pair
+
+op :: clause key is dependencies (String, String) => Bool
+      clause key is dependencies (k, _) =  k == "dependencies"
+
+op :: any dependencies clause [String] => Bool
+      any dependencies clause []     =  False
+      any dependencies clause (l:ls) =  (is dependencies clause l) or (any dependencies clause ls)
+
+-- The new clause keeps the indentation of the one it replaces.
 op :: replace dep line [String] with String => [String]
-      replace dep line []     with _    =  []
-      replace dep line (l:ls) with line
-        | str starts with (str trim l) "dependencies =" = [line] :: (replace dep line ls with line)
-        | otherwise = [l] :: (replace dep line ls with line)
+      replace dep line []     with _     =  []
+      replace dep line (l:ls) with items
+        | is dependencies clause l = [(str slice l 0 (fmt leading indent l)) + "dependencies =  [" + items + "]"] :: (replace dep line ls with items)
+        | otherwise = [l] :: (replace dep line ls with items)
+
+-- The declaration for a build.ridgun that has none. The line ends are written in a text in
+-- double quotes: in single quotes `\n` stays two characters, and up to 1.0.67 the file got them.
+op :: dependencies declaration [String] => String
+      dependencies declaration deps =  "fn :: dependencies => [String]\n      dependencies =  [" + (format dep items deps) + "]\n"
 
 op :: write dependencies [String] => ()
       write dependencies deps
-        | not (file (build file) exists) = write file (build file) ('fn :: dependencies => [String]\n      dependencies =  [' + (format dep items deps) + ']\n') -> ()
-        | str contains (read file (build file)) "fn :: dependencies" =
-          write file (build file) (str join (replace dep line (str split (read file (build file)) "\n") with ('      dependencies =  [' + (format dep items deps) + ']')) "\n") -> ()
-        | otherwise = write file (build file) ((read file (build file)) + '\nfn :: dependencies => [String]\n      dependencies =  [' + (format dep items deps) + ']\n') -> ()
+        | not (file (build file) exists) = write file (build file) (dependencies declaration deps) -> ()
+        | any dependencies clause (str split (read file (build file)) "\n") =
+          write file (build file) (str join (replace dep line (str split (read file (build file)) "\n") with (format dep items deps)) "\n") -> ()
+        | otherwise = write file (build file) ((read file (build file)) + "\n" + (dependencies declaration deps)) -> ()
 
 op :: add dep unique [String] String => [String]
       add dep unique deps new_dep
@@ -1653,11 +1697,12 @@ op :: run custom shell task String command String extra [String]   => Int
         echo "{ctag} {full_cmd}"
         shell exec full_cmd
 
-op :: run executable plugin String args [String]   => Int
-      run executable plugin ppath  args extra_args =
-        ensure folder "target"
+-- The plugin binary goes to the `target dir` of build.ridgun, like the test binaries.
+op :: run executable plugin String into String  args [String]   => Int
+      run executable plugin ppath  into out_dir args extra_args =
+        ensure folder out_dir
         bname = base filename of ppath at 0 len (str len ppath) slash (0 - 1)
-        bin_path = "target/.stable_plugin_" + bname + "_bin" + host exe ext
+        bin_path = out_dir + "/.stable_plugin_" + bname + "_bin" + host exe ext
         st = invoke ridgunc build ppath into bin_path
         exec plugin binary st path bin_path args extra_args
 
@@ -1671,26 +1716,30 @@ op :: exec plugin binary Int path String   args [String]   => Int
 op :: run task help => Int
       run task help =
         echo "Available `stable` commands:"
-        echo "  new [--lib] <name>          Create a new Ridgun project (or library with --lib)"
-        echo "  init [--lib]                Initialize build.ridgun and src/ in the current directory"
+        echo "  new [--lib | -l] <name>     Create a new Ridgun project (or library with --lib)"
+        echo "  init [--lib | -l]           Initialize build.ridgun and src/ in the current directory"
         echo "  deps                        Synchronize the omni-installed packages build.ridgun lists into .stable/deps/"
         echo "  add <package>               Add a package installed by omni to build.ridgun and sync .stable/deps/"
         echo "  dev link <package> <folder> For developers: build <package> from a local checkout on this machine (~/.stable/dev-links)"
         echo "  dev unlink <package>        Remove a developer link; dev links lists them"
         echo "  install [target]            Build and install native ELF64 executable(s) into ~/.local/bin/ and bin/"
         echo "  build | built [target]      Compile all executables (or [target]) into target/<target>"
-        echo "  build lib | built lib       Compile reusable library (.ridgunlib) into target/"
+        echo "  build --target <arch> [target]"
+        echo "                              Compile for another system: x86_64-linux, arm64-linux, x86_64-macos, arm64-macos, x86_64-windows, arm64-windows"
+        echo "  build all-targets           Compile for each of those six systems into target/dist/<arch>/"
+        echo "  build lib | built lib       Compile reusable library (.ridgunlib) into target/ (also: build --lib)"
         echo "  run [target] [args...]      Build (if needed) and run executable (default: main_entry)"
         echo "  test                        Discover, typecheck, compile, and execute all test suites in src/test/ridgun/"
         echo "  check                       Typecheck and run static analysis across all modules in src/main/ridgun/"
-        echo "  format [file...]            Apply canonical aesthetic column-alignment formatting to .ridgun files"
+        echo "  format | fmt [file...]      Apply canonical aesthetic column-alignment formatting to .ridgun files"
         echo "  clean                       Remove compiled .ridgunlib artifacts from target/"
         echo "  tasks                       List built-in commands and custom tasks from build.ridgun & plugins"
         echo "  plugins                     List discovered and configured stable plugins"
         echo "  info | status               Display project configuration from build.ridgun"
         echo "  reload                      Reload project configuration from build.ridgun"
-        echo "  help                        Show this help summary"
-        echo "  exit | quit                 Exit the interactive stable shell"
+        echo "  version | -v | --version    Show the version of stable"
+        echo "  help | -h | --help          Show this help summary"
+        echo "  exit | quit | q             Exit the interactive stable shell"
         0
 
 -- ── Command Parser & Extensible `StableCommand` Dispatcher ───
@@ -1755,7 +1804,7 @@ op :: dispatch command StableCommand on StableConfig => Bool StableConfig Int
       dispatch command CmdExit on cfg = (False, cfg, 0)
       dispatch command CmdHelp on cfg = (True, cfg, run task help)
       dispatch command CmdVersion on cfg =
-        echo "stable 1.0.67 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
+        echo "stable 1.0.68 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
         (True, cfg, 0)
       dispatch command CmdInfo on cfg = (True, cfg, run task info on cfg)
       dispatch command CmdReload on _ =
@@ -1786,7 +1835,7 @@ op :: dispatch command StableCommand on StableConfig => Bool StableConfig Int
       dispatch command (CmdCustomTask disp cmd extra) on cfg =
         (True, cfg, run custom shell task disp command cmd extra extra)
       dispatch command (CmdPluginExec ppath extra) on cfg =
-        (True, cfg, run executable plugin ppath args extra)
+        (True, cfg, run executable plugin ppath into (target dir of cfg) args extra)
 
 op :: execute command [String] on StableConfig => Bool StableConfig Int
       execute command words    on cfg          =
@@ -1837,12 +1886,12 @@ op :: report reload config StableConfig name String => Bool StableConfig Int
 
 op :: start interactive shell for StableConfig => ()
       start interactive shell for (ProjectConfig "" ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.67 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.68 (Ridgun Build Tool — 100% Ridgun)"
         log info "No build.ridgun found in current directory. Run 'init' or 'new <name>' to create a project."
         log info "Commands: 'new', 'init', 'help', 'exit'"
         repl loop for (ProjectConfig "" ver main_ep sdir tdir out_dir)
       start interactive shell for (ProjectConfig name_str ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.67 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.68 (Ridgun Build Tool — 100% Ridgun)"
         log info "Loading project definition from build.ridgun ..."
         log info "Set current project to '{name_str}' v{ver} (main: {main_ep})"
         log info "Commands: 'built' (or 'build'), 'run', 'test', 'check', 'clean', 'info', 'exit'"

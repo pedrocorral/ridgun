@@ -409,6 +409,40 @@ fn :: main => ()
 EOF
 refuses "processor operation 'twice': a variant is for x64 or arm64, not for 'mips'"
 
+# ── Fixes of 1.0.68, taken from a library ─────────────────────
+# A function of one parameter that gives a function, called with two arguments; two functions
+# of ten parameters that call each other in tail position; a record type with a name of one
+# letter: each in a bundle, used by the program.
+
+new bundle_functions_keep_the_fixes_of_1_0_68
+mkdir -p .stable/deps
+cat > .stable/deps/kit.ridgunlib <<'EOF'
+module :: kit
+
+type R =
+  n: Int
+
+fn :: adder Int => (Int => Int)
+      adder a =  (b => a + b)
+
+fn :: ping Int Int Int Int Int Int Int Int Int Int => Int
+      ping k a b c d e f g h i
+        | k <= 0 = a + b + c + d + e + f + g + h + i
+        | otherwise = pong (k - 1) (a + 1) b c d e f g h i
+
+fn :: pong Int Int Int Int Int Int Int Int Int Int => Int
+      pong k a b c d e f g h i
+        | k <= 0 = a + b + c + d + e + f + g + h + i
+        | otherwise = ping (k - 1) a (b + 1) c d e f g h i
+EOF
+cat > main.ridgun <<'EOF'
+import kit
+
+fn :: main => ()
+      main =  echo (adder 5 10) (ping 1000000 0 0 0 0 0 0 0 0 0) (n (R 7))
+EOF
+runs "15 1000000 7"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

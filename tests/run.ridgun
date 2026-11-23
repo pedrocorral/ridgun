@@ -663,6 +663,12 @@ fn :: select backends Bool Bool Bool => [String]
 
 fn :: run case on backends String [String] String String String String [CaseResult] => [CaseResult]
       run case on backends _ [] _ _ _ _ acc = acc
+      -- `-- needs-threads`: the case promises something about two threads at once (a `send` that
+      -- comes back while the agent still works). A WebAssembly program has one thread, so the
+      -- case is not run there.
+      run case on backends c (t:ts) repo ridgunc libs_dir work_root acc
+        | t == "wasm32" and (str contains (read file (repo + "/tests/cases/" + c)) "-- needs-threads") =
+          run case on backends c ts repo ridgunc libs_dir work_root acc
       run case on backends c (t:ts) repo ridgunc libs_dir work_root acc =
         res = execute single case repo ridgunc libs_dir work_root t c
         print case result res

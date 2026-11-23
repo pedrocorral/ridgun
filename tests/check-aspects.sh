@@ -74,7 +74,7 @@ else need=7
 fi
 
 echo "aspects: $lines lines of the compiler changed since $base; $ntests test files added or edited; aspects measured ($count):${found:- none}; asked: $need"
-for f in $unmarked; do echo "  no 'aspect:' line: $f"; done
+[ -n "$unmarked" ] && echo "  test files without an aspect line:$unmarked"
 if [ "$count" -ge "$need" ]; then
   echo "ok    aspects"
   exit 0

@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/ridgunc/main.ridgun
--- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.0.67)
+-- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.0.68)
 -- Shared Library (`src/main/ridgun/lib/`): ast, lexer, parser,
 -- analyzer, typecheck, compiler, elf64, x86_64, arm64, llvm,
 -- macho64, pe64 (each a `.ridgun` file)
@@ -114,25 +114,6 @@ fn :: is shared lib suffix String => Bool
       is shared lib suffix path   =
         (str ends with suffix path ".so") or (str ends with suffix path ".dylib") or (str ends with suffix path ".dll")
 
-fn :: shared ext for target String           => String
-      shared ext for target "x86_64-macos"   =  ".dylib"
-      shared ext for target "macos-x86_64"   =  ".dylib"
-      shared ext for target "macos"          =  ".dylib"
-      shared ext for target "darwin"         =  ".dylib"
-      shared ext for target "arm64-macos"    =  ".dylib"
-      shared ext for target "macos-arm64"    =  ".dylib"
-      shared ext for target "aarch64-macos"  =  ".dylib"
-      shared ext for target "apple-silicon"  =  ".dylib"
-      shared ext for target "x86_64-windows" =  ".dll"
-      shared ext for target "windows-x86_64" =  ".dll"
-      shared ext for target "windows"        =  ".dll"
-      shared ext for target "win64"          =  ".dll"
-      shared ext for target "pe64"           =  ".dll"
-      shared ext for target "arm64-windows"  =  ".dll"
-      shared ext for target "windows-arm64"  =  ".dll"
-      shared ext for target "aarch64-windows" = ".dll"
-      shared ext for target _                =  ".so"
-
 fn :: run cli build lib Bool String String String => ()
       run cli build lib strict_mode input_path output_out target_arch
         | is shared lib suffix output_out =
@@ -230,12 +211,18 @@ fn :: exec built run Int String [String] => ()
 
 fn :: run cli version => ()
       run cli version =
-        echo "ridgunc 1.0.67 (self-hosted Ridgun compiler, {host triple (host os)})"
+        echo "ridgunc 1.0.68 (self-hosted Ridgun compiler, {host triple (host os)})"
 
 fn :: host triple SysOs => String
-      host triple Windows = "x86_64-pc-windows"
-      host triple MacOS = "x86_64-apple-darwin"
-      host triple _ = "x86_64-unknown-linux-gnu"
+      host triple Windows = (host cpu (sys arch)) + "-pc-windows"
+      host triple MacOS = (host cpu (sys arch)) + "-apple-darwin"
+      host triple _ = (host cpu (sys arch)) + "-unknown-linux-gnu"
+
+-- The processor ridgunc runs on, as a triple names it. It was always "x86_64", also in a
+-- ridgunc built for ARM64.
+fn :: host cpu SysArch => String
+      host cpu Arm64 = "aarch64"
+      host cpu _     = "x86_64"
 
 fn :: run cli help => ()
       run cli help =

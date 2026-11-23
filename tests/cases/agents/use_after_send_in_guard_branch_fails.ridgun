@@ -1,0 +1,17 @@
+-- aspect: errors
+-- case: a mutable variable sent in one branch of a guard and used after the guard is refused: that branch may be the one that ran
+-- source: docs/compiler/FINDINGS.md A15
+-- expect-build-error: UseAfterChannelSendError on 'v'
+
+fn :: main => ()
+      main =
+        ch = new channel
+        mut v = 42
+        n = 3
+        r =
+          | n > 2 =
+            send v through ch
+            1
+          | otherwise = 0
+        echo (int to str v)
+        echo (int to str r)

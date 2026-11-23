@@ -70,8 +70,13 @@ fn :: align up rem Int Int Int => Int
 
 -- ── Fast Label Lookup Table ──────────────────────────────────
 
+-- A label that is not in the table stops the build: address 0 would give a
+-- jump or a call to a place that is not code, in a binary that looks right.
 fn :: lookup label offset [RLabelEntry] Int       => Int
-      lookup label offset []            _         =  0
+      lookup label offset []            target_id =
+        echo "[ridgunc] internal error: the code generator names the label or function {target_id}, which is not in the table. Please report it with the source that gave it."
+        sys exit 70
+        0
       lookup label offset ((LabelEntry id off):rest) target_id
         | id == target_id = off
         | otherwise = lookup label offset rest target_id

@@ -1,0 +1,24 @@
+-- aspect: result, neighbours
+-- case: a parameter and a local named like a function of the program that takes the name of a builtin (`stop`) are read as the parameter and the local; up to 1.0.67 the read was renamed with the function and gave ()
+-- source: docs/compiler/FINDINGS.md A11
+-- expect-output:
+--   101
+--   6
+--   11
+
+fn :: stop Int => Int
+      stop n =  n + 100
+
+fn :: add one Int => Int
+      add one stop =  stop + 1
+
+fn :: local use Int => Int
+      local use n =
+        stop = n * 2
+        stop + 1
+
+fn :: main => ()
+      main =
+        echo (int to str (stop 1))
+        echo (int to str (add one 5))
+        echo (int to str (local use 5))

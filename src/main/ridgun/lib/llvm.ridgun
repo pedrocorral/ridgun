@@ -101,16 +101,6 @@ fn :: llvm unroll clear locals Int Int Int [String] => String
           line = "  %clp_{step}_{cur} = getelementptr inbounds i64, ptr %frame, i64 {cur}\n  %clv_{step}_{cur} = load i64, ptr %clp_{step}_{cur}, align 8\n  store i64 0, ptr %clp_{step}_{cur}, align 8\n  %cld_{step}_{cur} = call i64 @__rg_fast_drop_val(i64 %clv_{step}_{cur})\n"
           llvm unroll clear locals (cur + 1) end_slot step (acc :: [line])
 
-fn :: llvm unroll init frame Int Int Int [String] => String
-      llvm unroll init frame cur arity num_slots acc
-        | cur >= num_slots = join str tree acc
-        | cur < arity =
-          line = "  %ap_{cur} = getelementptr inbounds i64, ptr %args, i64 {cur}\n  %av_{cur} = load i64, ptr %ap_{cur}, align 8\n  store i64 0, ptr %ap_{cur}, align 8\n  %fp_{cur} = getelementptr inbounds i64, ptr %frame, i64 {cur}\n  store i64 %av_{cur}, ptr %fp_{cur}, align 8\n"
-          llvm unroll init frame (cur + 1) arity num_slots (acc :: [line])
-        | otherwise =
-          line = "  %fp_{cur} = getelementptr inbounds i64, ptr %frame, i64 {cur}\n  store i64 0, ptr %fp_{cur}, align 8\n"
-          llvm unroll init frame (cur + 1) arity num_slots (acc :: [line])
-
 fn :: llvm unroll init frame reg Int Int Int [String] => String
       llvm unroll init frame reg cur arity num_slots acc
         | cur >= num_slots = join str tree acc
@@ -382,7 +372,7 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
       emit llvm instr (NExitRegion quota) step _ _ =
         "  %a_{step} = load i64, ptr %acc, align 8\n  %r_{step} = call i64 @__rg_rt_exit_region(i64 {quota}, i64 %a_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NCallFn fid start_slot count) step _ _
-        | fid >= 5 and count >= 0 and count <= 8 =
+        | fid >= 5 and count >= 0 and count <= 16 =
           load_ir = llvm load call args start_slot 0 count step []
           arg_list = llvm call arg list 0 count step []
           load_ir + "  %r_{step} = call tailcc i64 @__rg_fn_{fid}_reg(" + arg_list + ")\n  store i64 %r_{step}, ptr %acc, align 8\n"
@@ -436,7 +426,7 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
         | otherwise =
         "  call void @__rg_rt_tco_copy(ptr %frame, i64 {start_slot}, i64 {arity}, i64 {num_slots})\n  br label %tco_entry\ndead_{step}:\n"
       emit llvm instr (NTailCallFn fid start_slot count _) step num_slots rodata_len
-        | fid >= 5 and count >= 0 and count <= 8 =
+        | fid >= 5 and count >= 0 and count <= 16 =
           load_ir = llvm load call args start_slot 0 count step []
           arg_list = llvm call arg list 0 count step []
           load_ir + (llvm tail teardown num_slots step) + "  %r_{step} = tail call tailcc i64 @__rg_fn_{fid}_reg(" + arg_list + ")\n  ret i64 %r_{step}\ndead_{step}:\n"
@@ -478,7 +468,7 @@ fn :: emit llvm fn RNativeFn Int => String
 -- the function inlinable but stops that deduction.
 fn :: emit llvm fn linked RNativeFn Int String => String
       emit llvm fn linked (NativeFn fid _ arity num_slots instrs) rodata_len lk
-        | fid >= 5 and arity >= 0 and arity <= 8 and num_slots <= 24 and (not (llvm fn has tco instrs)) =
+        | fid >= 5 and arity >= 0 and arity <= 16 and num_slots <= 24 and (not (llvm fn has tco instrs)) =
           aslots = llvm alloc slots num_slots
           rparams = llvm reg param list 0 arity []
           init_ir = llvm unroll init frame reg 0 arity num_slots []
@@ -488,7 +478,7 @@ fn :: emit llvm fn linked RNativeFn Int String => String
           ftr = "  br label %epilogue_exit\nepilogue_exit:\n  %a_end = load i64, ptr %acc, align 8\n" + epi_ir + "  ret i64 %a_end\n}}\n\n"
           wrap = emit llvm reg wrapper fid arity
           join str tree ([hdr] :: body_chunks :: [ftr, wrap])
-        | fid >= 5 and arity >= 0 and arity <= 8 and num_slots <= 24 =
+        | fid >= 5 and arity >= 0 and arity <= 16 and num_slots <= 24 =
           aslots = llvm alloc slots num_slots
           rparams = llvm reg param list 0 arity []
           init_ir = llvm unroll init frame reg 0 arity num_slots []
@@ -498,7 +488,7 @@ fn :: emit llvm fn linked RNativeFn Int String => String
           ftr = "  br label %epilogue_exit\nepilogue_exit:\n  %a_end = load i64, ptr %acc, align 8\n" + epi_ir + "  ret i64 %a_end\n}}\n\n"
           wrap = emit llvm reg wrapper fid arity
           join str tree ([hdr] :: body_chunks :: [ftr, wrap])
-        | fid >= 5 and arity >= 0 and arity <= 8 =
+        | fid >= 5 and arity >= 0 and arity <= 16 =
           aslots = llvm alloc slots num_slots
           fbytes = aslots * 8
           rparams = llvm reg param list 0 arity []
@@ -548,7 +538,7 @@ fn :: llvm tail targets [RNativeFn] [Int] => [Int]
 fn :: llvm tail targets in [RNativeInstr] [Int] => [Int]
       llvm tail targets in [] acc = acc
       llvm tail targets in ((NTailCallFn f _ c _):rest) acc
-        | f >= 5 and c >= 0 and c <= 8 = llvm tail targets in rest ([f] :: acc)
+        | f >= 5 and c >= 0 and c <= 16 = llvm tail targets in rest ([f] :: acc)
       llvm tail targets in (_:rest) acc = llvm tail targets in rest acc
 
 fn :: llvm target triple String           => String
@@ -1239,10 +1229,13 @@ fn :: finish llvm link Int String String => Int
         echo "[ridgunc llvm] Error: llc/ld native compilation failed"
         1
 
--- The cached runtime and linker script are named by a fingerprint of their
--- content, so a compiler with a different runtime never links a stale copy
--- (a version-only name did: a builtin missing from the old copy crashed or
--- did nothing in LLVM builds while x86-64 builds worked).
+-- A fingerprint of some bytes. Only the build script is named by it
+-- (`ir build script location`), so a compiler with a different script never
+-- runs a stale copy. The cached runtime object is named by the id that
+-- `x86rt.ridgun` carries (`ir runtime object path`), for the same reason: a
+-- version-only name linked a stale runtime, and a builtin missing from the
+-- old copy crashed or did nothing in LLVM builds while x86-64 builds worked.
+-- The linker script is not cached: each build writes its own.
 fn :: rt fingerprint [Int] Int => Int
       rt fingerprint [] h =  h
       rt fingerprint (b:bs) h =  rt fingerprint bs (((h * 257) + b + 1) % 2147483629)
@@ -1254,8 +1247,23 @@ fn :: check host llc fd Int => Bool
           True
         | otherwise = False
 
+-- Every program of LLVM and binutils that `ir build script text` runs by
+-- its full path. A change of the script changes this list.
+fn :: host llvm tools => [String]
+      host llvm tools =  ["/usr/bin/opt", "/usr/bin/llc", "/usr/bin/ld", "/usr/bin/llvm-extract", "/usr/bin/llvm-as", "/usr/bin/llvm-split", "/usr/bin/llvm-link"]
+
+-- The tools of the list that cannot be opened.
+fn :: missing host llvm tools [String] [String] => [String]
+      missing host llvm tools []     acc =  acc
+      missing host llvm tools (t:ts) acc
+        | check host llc fd (sys open t 0 0) = missing host llvm tools ts acc
+        | otherwise = missing host llvm tools ts (acc :: [t])
+
+-- True when every tool is there. With `llc` alone, as this tested before,
+-- a large program failed in the middle of the script on the first tool that
+-- was not installed.
 fn :: has host llvm toolchain => Bool
-      has host llvm toolchain =  check host llc fd (sys open "/usr/bin/llc" 0 0)
+      has host llvm toolchain =  (list len (missing host llvm tools (host llvm tools) [])) == 0
 
 -- ── The IR runtime (ADR-0013) ────────────────────────────────
 -- An executable for Linux on x86-64 links the IR runtime in place of the old
@@ -1287,8 +1295,10 @@ fn :: ensure ir runtime object String => ()
 -- A large module is split by `llvm-split` into one part per core (it keeps
 -- the symbols the parts share, such as the channel lock); the parts go through
 -- `opt` and `llc` together; each object is kept in a cache named by the hash
--- of its part, the optimization level and the LLVM version, so a part that did
--- not change is not compiled again; `ld` links the objects with the runtime.
+-- of its part (with the copies described below linked in) and a hash of the
+-- text of `llc --version`, so a part that did not change is not compiled
+-- again; the optimization level is always -O2 and is not in the name; `ld`
+-- links the objects with the runtime.
 -- Every part also gets a copy (`available_externally`) of the functions marked
 -- to be put in line that are short (300 lines of IR at most), the ones it calls:
 -- longer ones add build time for no gain. A call from one part to a small
@@ -1367,9 +1377,21 @@ fn :: build llvm ir runtime executable RNativeProg String String => Int
 
 fn :: build llvm x8664 executable RNativeProg String String => Int
       build llvm x8664 executable nprog       cpu_ir output_bin
-        | not (has host llvm toolchain) =
-          nprog -> emit x8664 elf -> write elf64 executable output_bin _
-        | otherwise = build llvm ir runtime executable nprog cpu_ir output_bin
+        | has host llvm toolchain = build llvm ir runtime executable nprog cpu_ir output_bin
+        | otherwise = build x8664 without llvm (missing host llvm tools (host llvm tools) []) nprog cpu_ir output_bin
+
+-- The build when a tool of LLVM is missing: the x86-64 encoder of the
+-- compiler writes the program, and the message names the tools. The encoder
+-- cannot build the processor operations (`cpu_ir`, FR-COMP-034): it would
+-- pass their calls to the element-wise routine of the runtime, which gives
+-- wrong values. A program that has them stops the build.
+fn :: build x8664 without llvm [String] RNativeProg String String => Int
+      build x8664 without llvm missing nprog "" output_bin =
+        echo ("[ridgunc llvm] Note: not found: " + (str join missing ", ") + ". The program is built with the x86-64 encoder of the compiler, without LLVM.")
+        nprog -> emit x8664 elf -> write elf64 executable output_bin _
+      build x8664 without llvm missing _ _ _ =
+        echo ("[ridgunc llvm] Error: not found: " + (str join missing ", ") + ". The program has processor operations (`arch ::`), which need LLVM.")
+        1
 
 -- ── Real tensor element reads (FR-COMP-020 §2) ───────────────
 -- A tensor element is a raw 64-bit word, and `NIndex` returns it as an

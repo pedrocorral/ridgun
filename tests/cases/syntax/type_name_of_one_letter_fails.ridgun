@@ -1,0 +1,9 @@
+-- aspect: errors, result
+-- case: a type with a name of one capital letter that is named inside a type declaration stops the build: there the name is read as a type variable (up to 1.0.67 it built and a value of the type lost what it held)
+-- source: docs/compiler/FINDINGS.md A37
+-- expect-build-error: the type 'M' is named inside a type declaration
+
+type M = Leaf | Node String M
+
+fn :: main => ()
+      main =  echo "x"

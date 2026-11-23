@@ -1,5 +1,5 @@
 -- ============================================================
--- src/main/ridgun/ast.ridgun
+-- src/main/ridgun/lib/ast.ridgun
 -- Token, AST, Type System, Analyzer, and Bytecode ADTs
 -- for the Self-Hosted Ridgun Compiler (100% v0.9.0 Spec)
 -- ============================================================
@@ -329,11 +329,6 @@ fn :: fuse reduces [RFuseTok] => Bool
       fuse reduces [] =  False
       fuse reduces ((FtReduce _):_) =  True
       fuse reduces (_:ts) =  fuse reduces ts
-
-fn :: fuse has gather [RFuseTok] => Bool
-      fuse has gather [] =  False
-      fuse has gather (FtGather:_) =  True
-      fuse has gather (_:ts) =  fuse has gather ts
 
 -- The number of results of a program (0: one tensor, not a tuple).
 fn :: fuse outs [RFuseTok] Int => Int

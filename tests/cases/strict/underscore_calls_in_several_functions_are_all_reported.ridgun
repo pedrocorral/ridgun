@@ -1,0 +1,22 @@
+-- aspect: errors
+-- case: --strict reports a call written with "_" in a function that comes after other functions with the same fault: the errors of every function are kept
+-- source: docs/compiler/FINDINGS.md B17
+-- expect-build-error: in function 'second_step': strict mode: '_' is forbidden in function call 'sub_one'
+
+fn :: first step Int => Int
+      first step n
+        | (add_one n) > 2 = sub_one n
+        | otherwise = n
+
+fn :: add one Int => Int
+      add one n =  n + 1
+
+fn :: sub one Int => Int
+      sub one n =  n - 1
+
+fn :: second step Int => Int
+      second step n =  add_one (sub_one n)
+
+fn :: main => ()
+      main =
+        echo (first step (second step 4))

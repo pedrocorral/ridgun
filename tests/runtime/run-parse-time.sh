@@ -1,0 +1,137 @@
+#!/bin/sh
+# aspect: speed, result
+# The time of the phase "parse" grows with the size of the program, not with its square.
+# Two programs are built at a size N and at 2N; the phase "parse" of the second takes at most
+# 3 times the first plus 300 ms (twice the work, with room for noise), and each program prints
+# the right number.
+#   1. A family of functions whose names start with the same word (`calc s1`, `calc s2`, ...),
+#      each with three clauses and `let` statements that call the one before: 2000 and 4000.
+#   2. A program that imports N modules of 20 functions each: 200 and 400 import lines.
+# Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
+#   - The arities of the program were kept by the first word of their names, and each function
+#     tried every entry that started with one of its words: 4000 functions of one family spent
+#     11.9 s there, 0.9 s now.
+#   - The walk that rewrites every function called itself through functions of more than eight
+#     parameters, so each call waited for the next and held the list of the functions so far:
+#     the list was copied for each function (16 000 functions: 2.3 GB and 3.2 s in that walk,
+#     0.2 GB and 1.2 s now).
+# Run from the repository root:  sh tests/runtime/run-parse-time.sh
+set -u
+ulimit -v 6000000
+ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
+case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
+RIDGUN_JOBS=${RIDGUN_JOBS:-4}; export RIDGUN_JOBS
+base=${XDG_CACHE_HOME:-$HOME/.cache}/ridgun-tests
+mkdir -p "$base" || exit 1
+tmp=$(mktemp -d "$base/parsetime.XXXXXX") || exit 1
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp" || exit 1
+
+# gen_family <n> <file>: calc s0 .. calc sn; each calls the one before in two of its three
+# clauses, through `let` statements. `calc sn 2 0` gives n - 1.
+gen_family() {
+  awk -v n="$1" 'BEGIN {
+    print "fn :: calc s0 Int Int => Int"
+    print "      calc s0 _ y =  y"
+    for (i = 1; i <= n; i++) {
+      p = i - 1
+      print ""
+      print "fn :: calc s" i " Int Int => Int"
+      print "      calc s" i " 0 y =  y"
+      print "      calc s" i " 1 y ="
+      print "        a = calc s" p " 0 y"
+      print "        b = a + 1"
+      print "        b"
+      print "      calc s" i " x y ="
+      print "        a = calc s" p " x y"
+      print "        b = calc s" p " 0 a"
+      print "        c = (calc s" p " 1 b) - a"
+      print "        a + c"
+    }
+    print ""
+    print "fn :: main => ()"
+    print "      main ="
+    print "        echo (calc s" n " 2 0)"
+  }' > "$2"
+}
+
+# gen_modules <n> <dir>: modules m1 .. mn of 20 functions each, and a main.ridgun that imports
+# them all and prints (m1 f1 1) + (mn f20 1) = 2 + 21.
+gen_modules() {
+  mkdir -p "$2"
+  awk -v n="$1" -v d="$2" 'BEGIN {
+    for (i = 1; i <= n; i++) {
+      f = d "/m" i ".ridgun"
+      for (j = 1; j <= 20; j++) {
+        print "fn :: m" i " f" j " Int => Int" > f
+        print "      m" i " f" j " x =  x + " j > f
+        print "" > f
+      }
+      close(f)
+    }
+    f = d "/main.ridgun"
+    for (i = 1; i <= n; i++) print "import m" i > f
+    print "" > f
+    print "fn :: main => ()" > f
+    print "      main =  echo ((m1 f1 1) + (m" n " f20 1))" > f
+  }'
+}
+
+# parse_ms <dir> <file> <out>: the best of two builds run in <dir>, in ms; 0 when the build
+# fails or prints no time. The whole output of the last build stays in <dir>/<out>.log.
+parse_ms() {
+  best=0
+  for try in 1 2; do
+    (cd "$1" && timeout 600 "$ridgunc" build "$2" -o "$3" --quiet --timings > "$3.log" 2>&1) || { echo 0; return; }
+    t=$(sed -n 's/.*\[ridgunc timings\] parse: \([0-9]*\) ms.*/\1/p' "$1/$3.log" | head -1)
+    case $t in ''|*[!0-9]*) echo 0; return ;; esac
+    if [ "$best" -eq 0 ] || [ "$t" -lt "$best" ]; then best=$t; fi
+  done
+  echo "$best"
+}
+
+failed=0
+
+# check <what> <small n> <large n> <small ms> <large ms> <log of the small build> <log of the large build>
+check() {
+  if [ "$4" -eq 0 ] || [ "$5" -eq 0 ]; then
+    echo "FAIL  parse time, $1: a build failed or printed no time ($2: $4 ms, $3: $5 ms)"
+    cat "$6" "$7"
+    failed=1
+  elif [ "$5" -le $(($4 * 3 + 300)) ]; then
+    echo "ok    parse time, $1: $3 take $5 ms, $2 take $4 ms"
+  else
+    echo "FAIL  parse time, $1: $3 take $5 ms, over 3 times the $4 ms of $2 plus 300 ms"
+    failed=1
+  fi
+}
+
+# prints <what> <program> <expected output>
+prints() {
+  out=$(timeout 60 "$2" 2>&1)
+  if [ "$out" = "$3" ]; then
+    echo "ok    parse time, $1: the program prints $3"
+  else
+    echo "FAIL  parse time, $1: the program printed '$out', not $3"
+    failed=1
+  fi
+}
+
+mkdir family
+gen_family 2000 family/small.ridgun
+gen_family 4000 family/large.ridgun
+ts=$(parse_ms family small.ridgun small)
+tl=$(parse_ms family large.ridgun large)
+check "functions of one family" 2000 4000 "$ts" "$tl" family/small.log family/large.log
+prints "functions of one family" family/large 3999
+
+gen_modules 200 mods200
+gen_modules 400 mods400
+ts=$(parse_ms mods200 main.ridgun prog)
+tl=$(parse_ms mods400 main.ridgun prog)
+check "import lines" 200 400 "$ts" "$tl" mods200/prog.log mods400/prog.log
+prints "import lines" mods400/prog 23
+
+cd /
+[ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"
+exit "$failed"

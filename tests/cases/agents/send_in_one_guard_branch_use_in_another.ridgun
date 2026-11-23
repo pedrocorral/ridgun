@@ -1,0 +1,22 @@
+-- aspect: result, neighbours
+-- case: a mutable variable sent in one branch of a guard may be used in another branch: a send does not reach the next branch
+-- source: docs/compiler/FINDINGS.md A15
+-- expect-output:
+--   42
+--   43
+
+fn :: pick Int => Int
+      pick n =
+        ch = new channel
+        mut v = 42
+        r =
+          | n > 2 =
+            send v through ch
+            receive from ch
+          | otherwise = v + 1
+        r
+
+fn :: main => ()
+      main =
+        echo (pick 3)
+        echo (pick 1)

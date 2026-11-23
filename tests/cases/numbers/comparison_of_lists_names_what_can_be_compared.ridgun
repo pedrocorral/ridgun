@@ -1,0 +1,10 @@
+-- aspect: errors
+-- case: `<` on two lists is refused, and the message names what can be compared (two Int, two Real, two texts), not "numeric operands"
+-- source: docs/compiler/FINDINGS.md D3
+-- expect-build-error: comparison operator requires two Int, two Real, or two texts (Char or String), got [Int] and [Int]
+
+fn :: main => ()
+      main =
+        echo ("a" < "b")
+        echo ('a' < 'b')
+        echo ([1] < [2])

@@ -222,7 +222,9 @@ fn :: fmt parse sig line String => FmtSig
 
 fn :: fmt parse sig tokens Int String String [FmtToken] => FmtSig
       fmt parse sig tokens _ clean cmt ((FmtTok kind _):(FmtTok "::" _):rest)
-        | kind == "fn" or kind == "op" = fmt finish sig parse clean cmt kind (fmt split sig arrow rest [])
+        -- `arch ::` and `idem ::` are headers too. They fell to the rule of a signature without
+        -- a keyword below, and their clauses went to column 0.
+        | kind == "fn" or kind == "op" or kind == "arch" or kind == "idem" = fmt finish sig parse clean cmt kind (fmt split sig arrow rest [])
       fmt parse sig tokens 0 clean cmt ((FmtTok w col):rest)
         | w == "type" or w == "expand" or w == "opaque" or w == "import" or w == "hardware" or (str starts with w "@") or (str starts with w "--") or (str starts with w "|") = NoSig
         | otherwise = fmt finish bare sig parse clean cmt (fmt split sig arrow ([FmtTok w col] :: rest) [])
@@ -267,7 +269,11 @@ fn :: fmt is top decl toks Int String [FmtToken] => Bool
       fmt is top decl toks _ tr _
         | str starts with tr "@" = True
       fmt is top decl toks ind _ ((FmtTok w col):rest)
-        | w == "fn" or w == "op" or w == "type" or w == "expand" or w == "opaque" or w == "import" or w == "hardware" = True
+        -- a line that starts in column 1 with one of these words is a declaration. Up to 1.0.67
+        -- the column was not asked: a clause of a function whose name starts with `type`,
+        -- `expand`, `import`, ... (`expand cpu ops toks ...`, `type err count ...`) was taken for a
+        -- declaration and moved to column 1, which changes what the file means.
+        | ind == 0 and (w == "fn" or w == "op" or w == "type" or w == "expand" or w == "opaque" or w == "import" or w == "hardware") = True
         | ind == 0 and (not (str starts with w "--")) and (not (str starts with w "|")) = fmt has fat arrow ([FmtTok w col] :: rest)
         | otherwise = False
       fmt is top decl toks _ _ [] = False
@@ -283,10 +289,21 @@ fn :: fmt op tokens match [String] [String] => Bool
 fn :: fmt is bare kind String => Bool
       fmt is bare kind kind   =  kind == "bare_fn" or kind == "bare_op"
 
+fn :: fmt is long kind String => Bool
+      fmt is long kind kind   =  kind == "arch" or kind == "idem"
+
+-- The column of the name: under the name of the header (`fn :: ` is 6 wide, `arch :: ` is 8).
 fn :: fmt sig base col String => Int
       fmt sig base col kind
         | fmt is bare kind kind = 0
+        | fmt is long kind kind = 8
         | otherwise = 6
+
+-- The least column of a body line: two more than the name of a `fn ::` or an `arch ::`.
+fn :: fmt body floor FmtSig => Int
+      fmt body floor (SigInfo "arch" _ _ _ _ _ _) = 10
+      fmt body floor (SigInfo "idem" _ _ _ _ _ _) = 10
+      fmt body floor _ = 8
 
 fn :: fmt sig base col from FmtSig => Int
       fmt sig base col from (SigInfo kind _ _ _ _ _ _) = fmt sig base col kind
@@ -302,7 +319,18 @@ fn :: fmt clause matches sig String [String] [String] => Bool
         (list str len clause_lhs) == (list str len sig_lhs) and (fmt op tokens match sig_lhs clause_lhs)
       fmt clause matches sig "bare_op" sig_lhs clause_lhs =
         (list str len clause_lhs) == (list str len sig_lhs) and (fmt op tokens match sig_lhs clause_lhs)
+      fmt clause matches sig "arch" sig_lhs clause_lhs =
+        fmt clause matches sig "fn" sig_lhs (fmt variant head clause_lhs (list str len sig_lhs))
+      fmt clause matches sig "idem" sig_lhs clause_lhs =
+        fmt clause matches sig "fn" sig_lhs clause_lhs
       fmt clause matches sig _ _ _ = False
+
+-- The words of a clause without the mark of a variant (`on x64`, `on x64 by 4`): the first n
+-- words when the word after them is `on`, else all of them.
+fn :: fmt variant head [String] Int => [String]
+      fmt variant head ("on":_) 0 = []
+      fmt variant head [] _ = []
+      fmt variant head (t:ts) n = [t] :: (fmt variant head ts (n - 1))
 
 fn :: fmt split clause eq [FmtToken] [String] => [String] Bool Int
       fmt split clause eq [] lhs_acc = (lhs_acc, False, 0)
@@ -349,6 +377,9 @@ fn :: fmt find where arrow [FmtToken] => Int
       fmt find where arrow ((FmtTok "->" col):_) = col
       fmt find where arrow (_:rest)   =  fmt find where arrow rest
 
+-- The flag is False in every call, on purpose (docs/compiler/FINDINGS.md, A35): the language
+-- has no `where` part any more, and `->` is the pipe now. With the flag set, every body line
+-- with a pipe (`xs -> map f`) would be written as a binding, with its `->` on the column of `=>`.
 fn :: fmt parse where line String Bool => FmtWhereBind
       fmt parse where line _ False = NoWhereBind
       fmt parse where line line True =
@@ -449,7 +480,8 @@ fn :: fmt finish group geometry String [String] String String ([Int], Int) => Fm
 
 fn :: fmt select group geometry String [String] String String [Int] Int Int Int Int => FmtSig
       fmt select group geometry kind lhs_strs arrow_s ret_s sig_cols arrow_col ret_col num_params total_sig_len
-        | num_params > 4 or total_sig_len > 80 = SigInfo kind lhs_strs arrow_s ret_s [] 0 0
+        -- no columns for `arch ::` and `idem ::`: see `fmt clause text`
+        | num_params > 4 or total_sig_len > 80 or (fmt is long kind kind) = SigInfo kind lhs_strs arrow_s ret_s [] 0 0
         | otherwise = SigInfo kind lhs_strs arrow_s ret_s sig_cols arrow_col ret_col
 
 -- ── Line Formatting Functions ────────────────────────────────
@@ -481,8 +513,13 @@ fn :: fmt format clause line FmtSig [String] Bool String => String
         lhs_out = fmt pad lhs tokens rest_toks sig_cols 1 (base_pad + first_tok)
         fmt finish clause rhs lhs_out has_eq rhs arrow_col ret_col
 
-fn :: fmt format clause line fallback [String] => String
-      fmt format clause line fallback _ = ""
+-- A clause of `arch ::` or `idem ::` keeps its text and goes under the name. The project
+-- aligns the `=` of these clauses in two ways (on the `=>` of the header, or on the `=` of the
+-- variants), so the columns are left as they are written.
+fn :: fmt clause text FmtSig String [String] Bool String => String
+      fmt clause text (SigInfo "arch" _ _ _ _ _ _) tr _ _ _ = (fmt spaces 8) + tr
+      fmt clause text (SigInfo "idem" _ _ _ _ _ _) tr _ _ _ = (fmt spaces 8) + tr
+      fmt clause text geom _ c_lhs has_eq rhs = fmt format clause line geom c_lhs has_eq rhs
 
 fn :: fmt finish clause rhs String Bool String Int Int => String
       fmt finish clause rhs lhs_out False _ _ _ = lhs_out
@@ -556,8 +593,8 @@ fn :: fmt format group line FmtSig String String String Int [String] Int String 
         [""] :: (fmt format group body geom rest prev_indent prev_text in_where)
       fmt format group line geom _ tr _ 0 rest prev_indent prev_text in_where _ _
         | str starts with tr "--" = [tr] :: (fmt format group body geom rest prev_indent prev_text in_where)
-      fmt format group line geom _ _ _ _ rest _ _ _ (ClauseInfo c_lhs has_eq rhs) _ =
-        f_line = fmt format clause line geom c_lhs has_eq rhs
+      fmt format group line geom _ tr _ _ rest _ _ _ (ClauseInfo c_lhs has_eq rhs) _ =
+        f_line = fmt clause text geom tr c_lhs has_eq rhs
         [f_line] :: (fmt format group body geom rest (fmt sig base col from geom) f_line False)
       fmt format group line geom _ _ _ _ rest _ _ in_where NoClause (WhereBindInfo w_lhs w_rhs) =
         f_line = fmt format where line geom w_lhs w_rhs
@@ -567,24 +604,25 @@ fn :: fmt format group line FmtSig String String String Int [String] Int String 
         | str starts with tr_clean "|" =
           g_ind = fmt guard indent ((fmt sig base col from geom) + 2) orig_indent prev_indent prev_text
           [(fmt spaces g_ind) + tr] :: (fmt format group body geom rest g_ind tr False)
-        | str starts with tr "--" = [fmt indent body line prev_indent prev_text tr] :: (fmt format group body geom rest prev_indent prev_text in_where)
-        | otherwise = [fmt indent body line prev_indent prev_text tr] :: (fmt format group body geom rest (fmt next body indent prev_indent prev_text) tr in_where)
+        | str starts with tr "--" = [fmt indent body line (fmt body floor geom) prev_indent prev_text tr] :: (fmt format group body geom rest prev_indent prev_text in_where)
+        | otherwise = [fmt indent body line (fmt body floor geom) prev_indent prev_text tr] :: (fmt format group body geom rest (fmt next body indent (fmt body floor geom) prev_indent prev_text) tr in_where)
 
-fn :: fmt next body indent Int String => Int
-      fmt next body indent prev_indent prev_text =
+-- low_col: the least column a line goes back to after a guard or the end of a block.
+fn :: fmt next body indent Int Int String => Int
+      fmt next body indent low_col prev_indent prev_text =
         prev_clean = fmt trim (fmt strip comment prev_text)
-        fmt next body indent clean prev_indent prev_text prev_clean
+        fmt next body indent clean low_col prev_indent prev_text prev_clean
 
-fn :: fmt next body indent clean Int String String => Int
-      fmt next body indent clean prev_indent prev_text prev_clean
+fn :: fmt next body indent clean Int Int String String => Int
+      fmt next body indent clean low_col prev_indent prev_text prev_clean
         | fmt line opens block prev_text = prev_indent + 2
-        | fmt line closes block prev_text = fmt max 8 (prev_indent - 2)
-        | (str starts with prev_clean "|") and (not (str starts with prev_clean "||")) = fmt max 8 (prev_indent - 2)
+        | fmt line closes block prev_text = fmt max low_col (prev_indent - 2)
+        | (str starts with prev_clean "|") and (not (str starts with prev_clean "||")) = fmt max low_col (prev_indent - 2)
         | otherwise = prev_indent
 
-fn :: fmt indent body line Int String String => String
-      fmt indent body line prev_indent prev_text tr =
-        ind = fmt next body indent prev_indent prev_text
+fn :: fmt indent body line Int Int String String => String
+      fmt indent body line low_col prev_indent prev_text tr =
+        ind = fmt next body indent low_col prev_indent prev_text
         (fmt spaces ind) + tr
 
 -- ── Top-Level File Partitioning into Groups ──────────────────
@@ -623,7 +661,7 @@ fn :: fmt format non sig top String [String] Int String => [String]
         | fmt is top decl line tr = [tr] :: (fmt format top lines rest 0 tr)
       fmt format non sig top tr rest prev_indent prev_text
         | str starts with tr "--" = [tr] :: (fmt format top lines rest prev_indent prev_text)
-        | otherwise = [fmt indent body line prev_indent prev_text tr] :: (fmt format top lines rest (fmt next body indent prev_indent prev_text) tr)
+        | otherwise = [fmt indent body line 8 prev_indent prev_text tr] :: (fmt format top lines rest (fmt next body indent 8 prev_indent prev_text) tr)
 
 -- ── Public Entry Point (`format ridgun source`) ──────────────
 

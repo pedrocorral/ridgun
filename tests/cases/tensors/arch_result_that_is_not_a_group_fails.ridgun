@@ -1,0 +1,12 @@
+-- aspect: errors
+-- case: an `arch ::` function that declares an Int as its result stops the build with the message that says a result is a group; up to 1.0.67 the message said the value of the body was not the group it declares
+-- source: docs/compiler/FINDINGS.md A8
+-- expect-build-error: processor operation 'count': a parameter is a group (a tensor of U8, U16 or U32 of 64 elements at most), a table of them or an Int; a result is a group
+
+arch :: count Tensor[U32 * 4] Int => Int
+        count a n =  n + 1
+
+fn :: main => ()
+      main =
+        t = Tensor[U32 * 4] with 21
+        echo (int to str (count t 3))

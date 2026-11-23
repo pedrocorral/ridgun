@@ -1,0 +1,12 @@
+-- aspect: errors, neighbours
+-- case: a line that is no declaration, written right after a removed `hardware ::` block, is still reported
+-- source: docs/compiler/FINDINGS.md A17
+-- expect-build-error: unknown or invalid top-level declaration near 'global :: counter Int'
+
+hardware :: UART0 @ 0x1000_0000
+  tx_data : Int @ 0x00
+  status  : Int @ 0x04
+global :: counter Int = 0
+
+fn :: main => ()
+      main =  echo "built"

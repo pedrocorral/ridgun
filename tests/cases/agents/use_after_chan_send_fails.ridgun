@@ -1,0 +1,11 @@
+-- aspect: errors
+-- case: a mutable variable used after `chan send v ch` is refused like one used after `send v through ch`: the message is the first argument
+-- source: docs/compiler/FINDINGS.md A14
+-- expect-build-error: UseAfterChannelSendError on 'v'
+
+fn :: main => ()
+      main =
+        ch = new channel
+        mut v = 42
+        chan send v ch
+        echo (int to str v)

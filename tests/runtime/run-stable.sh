@@ -4,7 +4,15 @@
 #   - `stable run` after `stable build` runs what was built: `stable build` writes the stamp
 #     of the sources (up to 1.0.64 only `stable run` did, and the first run built again);
 #   - `stable check` reports a source with a type error;
-#   - `stable test` asks for a test of each `arch ::` function with a variant.
+#   - `stable test` asks for a test of each `arch ::` function with a variant;
+#   - the second run of the suites gets RIDGUN_CPU=2 (it is started without a shell);
+#   - the test binaries go to the `target dir` of build.ridgun (up to 1.0.67 always to target/);
+#   - a build.ridgun with `idem ::` headers is read, and `stable add` changes its one
+#     `dependencies` (it added a second one); without a declaration it writes one, with real
+#     line ends (it wrote the two characters `\n`);
+#   - the help lists every command and flag; `--target` with nothing after it says so;
+#   - `stable format` leaves `arch ::` and `idem ::` declarations as the project writes them and
+#     puts their clauses back under the name (it moved them to column 0).
 # Run from the repository root:  sh tests/runtime/run-stable.sh
 #   RIDGUNC=/path/to/ridgunc  STABLE=/path/to/stable
 set -u
@@ -68,6 +76,106 @@ if asks t1.txt; then ok "an arch function with a variant and no test stops stabl
 printf 'import groups\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 21\n        echo (twice t)\n' > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t3.txt
 if ! asks t3.txt; then ok "a call of the operation in a test file is its test"; else bad "a real call was not taken as a test"; tail -5 t3.txt; fi
+
+# result: the project has a variant, so each suite runs twice; the second run sees RIDGUN_CPU=2
+printf 'fn :: main => ()\n      main =  echo ("cpu variable: " + (sys getenv "RIDGUN_CPU"))\n' > "src/test/ridgun/test cpu.ridgun"
+timeout 300 stable test 2>&1 | plain > t4.txt
+if grep -q "^cpu variable: 2$" t4.txt; then ok "the second run of a suite gets RIDGUN_CPU=2"; else bad "the second run did not get RIDGUN_CPU=2"; tail -8 t4.txt; fi
+
+# errors: the help lists what the code accepts; `--target` alone says what is missing
+timeout 120 stable help 2>&1 | plain > help.txt
+miss=""
+for w in "new [--lib | -l]" "build --target <arch>" "build all-targets" "format | fmt" "version | -v | --version" "help | -h | --help" "exit | quit | q"; do
+  grep -qF -- "$w" help.txt || miss="$miss [$w]"
+done
+if [ -z "$miss" ]; then ok "the help lists every command and flag"; else bad "the help does not list:$miss"; fi
+timeout 120 stable build --target > bt1.txt 2>&1; rc1=$?
+timeout 120 stable build demo --target > bt2.txt 2>&1; rc2=$?
+if [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ] && grep -q "target is missing after --target" bt1.txt && grep -q "target is missing after --target" bt2.txt; then
+  ok "stable build --target with nothing after it says that the target is missing"
+else
+  bad "stable build --target alone: status $rc1 and $rc2"; plain < bt1.txt | tail -2; plain < bt2.txt | tail -2
+fi
+
+# neighbours: a project with another `target dir` and `idem ::` headers in build.ridgun
+cd "$tmp" || exit 1
+timeout 120 stable new other > new2.txt 2>&1 || { echo "FAIL  stable: 'stable new other' failed"; cat new2.txt; exit 1; }
+cd other || exit 1
+cat > build.ridgun <<'EOF'
+idem :: project name => String
+        project name =  "other"
+
+fn :: main entry => String
+      main entry =  "src/main/ridgun/other/main.ridgun"
+
+idem :: target dir => String
+        target dir =  "out"
+
+idem :: dependencies => [String]
+        dependencies =  []
+EOF
+rm -rf target
+timeout 300 stable test 2>&1 | plain > t.txt
+if grep -q "Passed 1/1" t.txt && [ -d out ] && [ ! -e target ]; then ok "the test binaries go to the target dir of build.ridgun"; else bad "stable test did not use the target dir of build.ridgun"; tail -4 t.txt; ls -a; fi
+timeout 120 stable info 2>&1 | plain > info.txt
+if grep -q "Project Name : other" info.txt && grep -q "Target Dir   : out/" info.txt; then ok "a build.ridgun with idem headers is read"; else bad "a build.ridgun with idem headers was not read"; cat info.txt; fi
+# `stable add` takes a package of omni.lock: a library file here
+echo "-- a library" > "$tmp/gadget.ridgunlib"
+printf 'fn :: locked packages => [String]\n      locked packages =  ["gadget|p|gadget|1.0.0|d|%s"]\n' "$tmp/gadget.ridgunlib" > omni.lock
+timeout 120 stable add gadget 2>&1 | plain > add.txt
+if [ "$(grep -c '^ *dependencies =  ' build.ridgun)" -eq 1 ] && grep -q '^        dependencies =  \["gadget"\]$' build.ridgun && ! grep -qF '\n' build.ridgun; then
+  ok "stable add changes the dependencies of an idem header"
+else
+  bad "stable add did not change the one dependencies clause"; cat add.txt; tail -4 build.ridgun
+fi
+grep -v "dependencies" build.ridgun > b.txt && mv b.txt build.ridgun
+timeout 120 stable add gadget 2>&1 | plain > add2.txt
+timeout 120 stable deps 2>&1 | plain > deps.txt
+if grep -q '^fn :: dependencies => \[String\]$' build.ridgun && grep -q '^      dependencies =  \["gadget"\]$' build.ridgun && ! grep -qF '\n' build.ridgun && grep -q "gadget -> " deps.txt; then
+  ok "stable add writes the declaration a build.ridgun lacks, and stable deps reads it"
+else
+  bad "stable add did not write a dependencies declaration that can be read"; cat add2.txt; tail -4 build.ridgun; cat deps.txt
+fi
+
+# result: the formatter and `arch ::` / `idem ::`; a pipe in a body is not a `where` binding
+cat > fmt.want <<'EOF'
+arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
+        twice a        =  a_i + a_i
+        twice a on x64 =  a_i shl 1
+
+arch :: mix Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
+        mix a b =
+          t = a_i + b_i
+          t_i rotl 7
+        mix a b on x64 by 4 =
+          cpu sha256msg1 a b
+        mix a b on x64 =
+          cpu sha256msg1 a b
+
+idem :: binomial Int Int => Int
+        binomial n k
+          | k == 0 = 1
+          | k == n = 1
+          | otherwise = (binomial (n - 1) (k - 1)) + (binomial (n - 1) k)
+
+idem :: greeting String => String
+        greeting name =
+          echo "greeting {name}"
+          "hello " + name
+
+fn :: total [Int] => Int
+      total xs    =
+        xs -> map (x => x * 2) -> sum
+EOF
+cp fmt.want fmt.ridgun
+timeout 120 stable format fmt.ridgun > fmt1.txt 2>&1
+if cmp -s fmt.ridgun fmt.want; then ok "stable format leaves arch and idem declarations as they are written"; else bad "stable format changed arch and idem declarations"; diff fmt.want fmt.ridgun | head -8; fi
+# every line of the declarations flush left, or three columns too far right
+sed 's/^        //' fmt.want > fmt.ridgun
+timeout 120 stable format fmt.ridgun > fmt2.txt 2>&1
+sed 's/^        /           /' fmt.want > fmt3.ridgun
+timeout 120 stable format fmt3.ridgun > fmt3.txt 2>&1
+if cmp -s fmt.ridgun fmt.want && cmp -s fmt3.ridgun fmt.want; then ok "stable format puts the clauses of arch and idem under the name"; else bad "stable format did not put the clauses of arch and idem back"; diff fmt.want fmt.ridgun | head -8; diff fmt.want fmt3.ridgun | head -8; fi
 
 cd /
 [ "$failed" -eq 0 ] && echo "the build tool holds"

@@ -1,0 +1,9 @@
+-- aspect: errors
+-- case: a constructor with a name of one capital letter stops the build: a pattern reads it as a variable
+-- source: docs/compiler/FINDINGS.md A37
+-- expect-build-error: the constructor 'E' has a name of one capital letter
+
+type Tree = E | Node String Tree
+
+fn :: main => ()
+      main =  echo "x"

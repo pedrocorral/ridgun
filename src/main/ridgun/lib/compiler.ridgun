@@ -1,10 +1,12 @@
 -- ============================================================
--- src/main/ridgun/compiler.ridgun
--- Self-Hosted Ridgun AST-to-Bytecode & Native AOT Compiler
--- Full Ridgun v0.9.0 Spec: Sum & Record ADTs, Operator Overloading,
+-- src/main/ridgun/lib/compiler.ridgun
+-- Self-Hosted Ridgun Native AOT Compiler: from the AST to the native
+-- instructions the back ends read (docs/compiler/compiler.md says what
+-- each function does). It covers: Sum & Record ADTs, Operator Overloading,
 -- Variadics, Sequences/Masks/FlatJoin, Tensors/Einsum/Hadamard,
--- Where-DAGs, ParPipes, Channels/Spawn/Join, Scoped Globals/Context/
--- Shared Atomics, and Bare-Metal Hardware MMIO & Region Quotas.
+-- Where-DAGs, ParPipes, Channels, Agents, Scoped Context, Region Quotas,
+-- `arch ::` processor operations and `idem ::` functions.
+-- The lowering to bytecode that was here was removed: nothing called it.
 -- @implements FR-COMP-001
 -- @implements FR-COMP-006
 -- @implements FR-COMP-007
@@ -47,318 +49,6 @@ fn :: find local idx [String] String Int => Int
 
 fn :: lookup local [String] String => Int
       lookup local locals   name   =  find local idx locals name 0
-
-fn :: ensure local [String] String => [String] Int
-      ensure local locals   name   =
-        existing = lookup local locals name
-        ensure local branch locals name existing
-
-fn :: ensure local branch [String] String Int => [String] Int
-      ensure local branch locals name existing
-        | existing >= 0 = (locals, existing)
-        | otherwise = (locals :: [name], list str len locals)
-
--- ── Pattern Binding & Match Emission (Bytecode) ─────────────
-
-fn :: bind pat vars [RPattern] Int [String] => [String]
-      bind pat vars [] _ locals = locals
-      bind pat vars ((PatVar v):ps) idx locals =
-        bind pat vars ps (idx + 1) (locals :: [v])
-      bind pat vars ((PatSeqBind v):ps) idx locals =
-        bind pat vars ps (idx + 1) (locals :: [v])
-      bind pat vars (_:ps) idx locals =
-        bind pat vars ps (idx + 1) (locals :: ['_arg_' + (int to str idx)])
-
-fn :: emit pat checks [RPattern] Int Int => [RInstr]
-      emit pat checks [] _ _ = []
-      emit pat checks ((PatInt n):ps) slot fail_ip =
-        [BLoadLocal slot, BPushInt n, BJumpIfNeq fail_ip] :: (emit pat checks ps (slot + 1) fail_ip)
-      emit pat checks ((PatReal r):ps) slot fail_ip =
-        [BLoadLocal slot, BPushReal r, BJumpIfNeq fail_ip] :: (emit pat checks ps (slot + 1) fail_ip)
-      emit pat checks ((PatStr s):ps) slot fail_ip =
-        [BLoadLocal slot, BPushStr s, BJumpIfNeq fail_ip] :: (emit pat checks ps (slot + 1) fail_ip)
-      emit pat checks ((PatBool b):ps) slot fail_ip =
-        [BLoadLocal slot, BPushBool b, BJumpIfNeq fail_ip] :: (emit pat checks ps (slot + 1) fail_ip)
-      emit pat checks (PatEmpty:ps) slot fail_ip =
-        [BLoadLocal slot, BJumpIfNotEmpty fail_ip] :: (emit pat checks ps (slot + 1) fail_ip)
-      emit pat checks (_:ps) slot fail_ip =
-        emit pat checks ps (slot + 1) fail_ip
-
--- ── Expression Lowering to [RInstr] ─────────────────────────
-
-fn :: compile binop RBinOp     => RInstr
-      compile binop OpAdd      =  BAdd
-      compile binop OpSub      =  BSub
-      compile binop OpMul      =  BMul
-      compile binop OpDiv      =  BDiv
-      compile binop OpMod      =  BMod
-      compile binop OpEq       =  BCmpEq
-      compile binop OpNeq      =  BCmpNeq
-      compile binop OpGt       =  BCmpGt
-      compile binop OpLt       =  BCmpLt
-      compile binop OpGtEq     =  BCmpGtEq
-      compile binop OpLtEq     =  BCmpLtEq
-      compile binop OpAnd      =  BAnd
-      compile binop OpOr       =  BOr
-      compile binop OpXor      =  BXor
-      compile binop OpConcat   =  BListConcat 2
-      compile binop OpFlatJoin =  BSeqFlatJoin
-      compile binop OpMatMul   =  BMul
-      compile binop OpShl      =  BMul
-      compile binop OpShr      =  BDiv
-      compile binop OpRotr     =  BXor
-      compile binop OpMulHi    =  BMul
-      compile binop OpClmul    =  BMul
-      compile binop OpClmulHi  =  BMul
-      compile binop OpRotl     =  BXor
-
-fn :: compile rexpr RExpr              [String] => [RInstr] [String]
-      compile rexpr (EInt n)           locals   =  ([BPushInt n], locals)
-      compile rexpr (EReal r)          locals   =  ([BPushReal r], locals)
-      compile rexpr (EStr s)           locals   =  ([BPushStr s], locals)
-      compile rexpr (EStrInterp parts) locals   =
-        p_res = compile rexpr list parts locals
-        append instr (BStrInterp (list len parts)) p_res
-      compile rexpr (EBool b)          locals   =  ([BPushBool b], locals)
-      compile rexpr EUnit              locals   =  ([BPushUnit], locals)
-      compile rexpr (EVar name)        locals   =
-        idx = lookup local locals name
-        compile var lookup name idx locals
-      compile rexpr (ENot inner)       locals   =
-        r1 = compile rexpr inner locals
-        append instr BNot r1
-      compile rexpr (EOut inner)       locals   =
-        r1 = compile rexpr inner locals
-        append instr BOut r1
-      compile rexpr (EBin bop l r)     locals   =
-        r1 = compile rexpr l locals
-        compile bin rhs bop r r1
-      compile rexpr (ECall fname args) locals   =
-        args_res = compile rexpr list args locals
-        append instr (BCall fname (list len args)) args_res
-      compile rexpr (EEcho args)       locals   =
-        args_res = compile rexpr list args locals
-        append instr (BEcho (list len args)) args_res
-      compile rexpr (EList elems)      locals   =
-        elems_res = compile rexpr list elems locals
-        append instr (BListConcat (list len elems)) elems_res
-      compile rexpr (ETuple elems)     locals   =
-        elems_res = compile rexpr list elems locals
-        append instr (BMakeTuple (list len elems)) elems_res
-      compile rexpr (ETensor elems)    locals   =
-        elems_res = compile rexpr list elems locals
-        append instr (BMakeTensor (list len elems)) elems_res
-      compile rexpr (EEinsum es subs)  locals   =
-        es_res = compile rexpr list es locals
-        append instr (BTensorEinsum subs) es_res
-      compile rexpr (EHadamard bop l s1 r s2) locals =
-        r1 = compile rexpr l locals
-        r2 = compile rexpr after r r1
-        append instr (BTensorHadamard bop s1 s2) r2
-      compile rexpr (EIndex base idxs) locals   =
-        b_res = compile rexpr base locals
-        i_res = compile rexpr list after idxs b_res
-        append instr (BTensorGet (list len idxs)) i_res
-      compile rexpr (EIndexAssign target idxs val_e) locals =
-        slot_res = ensure local locals target
-        compile index assign bc slot_res idxs val_e
-      compile rexpr (ESeqSelect base mask) locals =
-        b_res = compile rexpr base locals
-        append instr (BSeqSelectMask mask) b_res
-      compile rexpr (EBlock stmts)     locals   =
-        compile rblock stmts locals
-      compile rexpr (EGuard guards)    locals   =
-        compile rguard expr guards locals
-      compile rexpr (EWhere body binds) locals  =
-        w_res = compile where list binds locals
-        compile where body body w_res
-      compile rexpr (EParPipe branches) locals  =
-        b_res = compile rexpr list branches locals
-        append instr (BMakeTuple (list len branches)) b_res
-      compile rexpr (EWithCtx ctx_name val_e body) locals =
-        v_res = compile rexpr val_e locals
-        v_push = append instr (BPushCtx ctx_name) v_res
-        b_res = compile rexpr after body v_push
-        append instr (BPopCtx ctx_name) b_res
-      compile rexpr (EWithRegion quota body) locals =
-        b_res = compile rexpr body locals
-        wrap region bc quota b_res
-
-fn :: compile rexpr after RExpr ([RInstr], [String]) => [RInstr] [String]
-      compile rexpr after e     (c1, locals1)        =
-        r2 = compile rexpr e locals1
-        merge code pair c1 r2
-
-fn :: compile rexpr list after [RExpr] ([RInstr], [String]) => [RInstr] [String]
-      compile rexpr list after es (c1, locals1) =
-        r2 = compile rexpr list es locals1
-        merge code pair c1 r2
-
-fn :: compile index assign bc ([String], Int) [RExpr] RExpr => [RInstr] [String]
-      compile index assign bc (locals1, slot) idxs val_e =
-        i_res = compile rexpr list idxs locals1
-        v_res = compile rexpr after val_e i_res
-        finish index assign bc slot (list len idxs) v_res
-
-fn :: finish index assign bc Int Int ([RInstr], [String]) => [RInstr] [String]
-      finish index assign bc slot ndim (code, locals2) =
-        ([BLoadLocal slot] :: code :: [BTensorSet ndim, BStoreLocal slot, BPushUnit], locals2)
-
-fn :: wrap region bc Int   ([RInstr], [String]) => [RInstr] [String]
-      wrap region bc quota (b_code, locals1)    =
-        ([BEnterRegion quota] :: b_code :: [BExitRegion], locals1)
-
-fn :: compile var lookup String Int [String] => [RInstr] [String]
-      compile var lookup name idx locals
-        | idx >= 0 = ([BLoadLocal idx], locals)
-        | otherwise = ([BCall name 0], locals)
-
-fn :: append instr RInstr ([RInstr], [String]) => [RInstr] [String]
-      append instr ins    (code, locals)       =  (code :: [ins], locals)
-
-fn :: compile bin rhs RBinOp RExpr ([RInstr], [String]) => [RInstr] [String]
-      compile bin rhs bop r (l_code, locals1) =
-        r_res = compile rexpr r locals1
-        merge bin code (compile binop bop) l_code r_res
-
-fn :: merge bin code RInstr [RInstr] ([RInstr], [String]) => [RInstr] [String]
-      merge bin code ins l_code (r_code, locals2) =
-        (l_code :: r_code :: [ins], locals2)
-
-fn :: compile rexpr list [RExpr] [String] => [RInstr] [String]
-      compile rexpr list []      locals   =  ([], locals)
-      compile rexpr list (e:es)  locals   =
-        r1 = compile rexpr e locals
-        compile rexpr list cont es r1
-
-fn :: compile rexpr list cont [RExpr] ([RInstr], [String]) => [RInstr] [String]
-      compile rexpr list cont es (c1, locals1) =
-        r2 = compile rexpr list es locals1
-        merge code pair c1 r2
-
-fn :: merge code pair [RInstr] ([RInstr], [String]) => [RInstr] [String]
-      merge code pair c1       (c2, locals2)        =  (c1 :: c2, locals2)
-
-fn :: compile rguard expr [RGuard] [String] => [RInstr] [String]
-      compile rguard expr []       locals   =  ([BPushUnit], locals)
-      compile rguard expr ((GuardBranch _ body):[]) locals =
-        compile rexpr body locals
-      compile rguard expr ((GuardBranch _ body):_) locals =
-        compile rexpr body locals
-
-fn :: compile rblock [RStmt]           [String] => [RInstr] [String]
-      compile rblock []                locals   =  ([BPushUnit], locals)
-      compile rblock ((StmtExpr e):[]) locals   =  compile rexpr e locals
-      compile rblock ((StmtLet v e):rest) locals =
-        e_res = compile rexpr e locals
-        compile rblock after let v rest e_res
-      compile rblock ((StmtMut v e):rest) locals =
-        e_res = compile rexpr e locals
-        compile rblock after let v rest e_res
-      compile rblock ((StmtIndexAssign t idxs e):rest) locals =
-        e_res = compile rexpr (EIndexAssign t idxs e) locals
-        compile rblock after expr rest e_res
-      compile rblock ((StmtExpr e):rest) locals =
-        e_res = compile rexpr e locals
-        compile rblock after expr rest e_res
-
-fn :: compile rblock after let String [RStmt] ([RInstr], [String]) => [RInstr] [String]
-      compile rblock after let v rest (e_code, locals1) =
-        slot_res = ensure local locals1 v
-        compile rblock store let rest e_code slot_res
-
-fn :: compile rblock store let [RStmt] [RInstr] ([String], Int) => [RInstr] [String]
-      compile rblock store let [] e_code (locals2, slot) =
-        (e_code :: [BStoreLocal slot, BLoadLocal slot], locals2)
-      compile rblock store let rest e_code (locals2, slot) =
-        r_more = compile rblock rest locals2
-        merge code pair (e_code :: [BStoreLocal slot]) r_more
-
-fn :: compile rblock after expr [RStmt] ([RInstr], [String]) => [RInstr] [String]
-      compile rblock after expr [] (e_code, locals1) = (e_code, locals1)
-      compile rblock after expr rest (e_code, locals1) =
-        r_more = compile rblock rest locals1
-        merge code pair (e_code :: [BPop]) r_more
-
-fn :: compile where list [RWhereBind] [String] => [RInstr] [String]
-      compile where list []           locals   =  ([], locals)
-      compile where list ((WhereBind e v _):wbs) locals =
-        e_res = compile rexpr e locals
-        compile where list step v wbs e_res
-
-fn :: compile where list step String [RWhereBind] ([RInstr], [String]) => [RInstr] [String]
-      compile where list step v wbs (e_code, locals1) =
-        slot_res = ensure local locals1 v
-        compile where store wbs e_code slot_res
-
-fn :: compile where store [RWhereBind] [RInstr] ([String], Int) => [RInstr] [String]
-      compile where store wbs e_code (locals2, slot) =
-        more = compile where list wbs locals2
-        merge code pair (e_code :: [BStoreLocal slot]) more
-
-fn :: compile where body RExpr ([RInstr], [String]) => [RInstr] [String]
-      compile where body body  (w_code, locals1)    =
-        b_res = compile rexpr body locals1
-        merge code pair w_code b_res
-
--- ── Function & Case Lowering (Bytecode) ─────────────────────
-
-fn :: compile guards [RGuard] [String] Int     => [RInstr]
-      compile guards []       _        _       =  []
-      compile guards ((GuardBranch cond body):gs) locals base_ip =
-        c_res = compile rexpr cond locals
-        b_res = compile rexpr body locals
-        emit guard branch gs locals base_ip c_res b_res
-
-fn :: emit guard branch [RGuard] [String] Int ([RInstr], [String]) ([RInstr], [String]) => [RInstr]
-      emit guard branch gs locals base_ip (c_code, _) (b_code, _) =
-        next_guard_ip = base_ip + (list len c_code) + 1 + (list len b_code) + 1
-        this_guard = c_code :: [BJumpIfFalse next_guard_ip] :: b_code :: [BReturn]
-        this_guard :: (compile guards gs locals next_guard_ip)
-
-fn :: compile single case RFnCase Int     => [RInstr]
-      compile single case (FnCase pats guards body) base_ip =
-        locals = bind pat vars pats 0 []
-        compile case inner pats guards body locals base_ip
-
-fn :: compile case inner [RPattern] [RGuard] RExpr [String] Int => [RInstr]
-      compile case inner pats [] body locals base_ip =
-        b_res = compile rexpr body locals
-        finish case with body pats base_ip b_res
-      compile case inner pats guards _ locals base_ip =
-        p_pre = emit pat checks pats 0 0
-        g_code = compile guards guards locals (base_ip + (list len p_pre))
-        fail_ip = base_ip + (list len p_pre) + (list len g_code)
-        p_checks = emit pat checks pats 0 fail_ip
-        p_checks :: g_code
-
-fn :: finish case with body [RPattern] Int ([RInstr], [String]) => [RInstr]
-      finish case with body pats base_ip (b_code, _) =
-        p_pre = emit pat checks pats 0 0
-        fail_ip = base_ip + (list len p_pre) + (list len b_code) + 1
-        p_checks = emit pat checks pats 0 fail_ip
-        p_checks :: b_code :: [BReturn]
-
-fn :: compile cases seq [RFnCase] Int     => [RInstr]
-      compile cases seq []        _       =  []
-      compile cases seq (c:cs)    base_ip =
-        c_code = compile single case c base_ip
-        next_ip = base_ip + (list len c_code)
-        c_code :: (compile cases seq cs next_ip)
-
-fn :: compile rfndef RFnDef => RCompiledFn
-      compile rfndef (FnDef name params _ cases) =
-        arity = list str len params
-        code = compile cases seq cases 0
-        CompiledFn name arity code
-
-fn :: compile rfndef list [RFnDef] => [RCompiledFn]
-      compile rfndef list []       =  []
-      compile rfndef list (f:fs)   =  [compile rfndef f] :: (compile rfndef list fs)
-
-fn :: compile rprogram RProgram        => RCompiledProg
-      compile rprogram (Program fns _) =
-        CompiledProg (compile rfndef list fns)
 
 -- ── Pre-Codegen Normalization (Variadic Packing & Tuple-Chain Unpacking) ──
 
@@ -935,33 +625,50 @@ fn :: non neg int Int => Int
         | v >= 0 = v
         | otherwise = 0
 
+-- A place the compiler recorded before the lowering: the offset of a text in the pool, the
+-- position of a field, the slot of a local. A name that was not recorded is a fault of the
+-- compiler (a pass made a name after the tables were built): the build stops and says which.
+-- The answer used to be 0, and the program read the first text of the pool, the first field
+-- or the first parameter without a word (docs/compiler/FINDINGS.md, A1).
+fn :: known place Int String String => Int
+      known place v what name
+        | v >= 0 = v
+        | otherwise =
+          echo ("[ridgunc] internal error: the compiler asks for the " + what + " '" + name + "', which it did not record. Please report it with the source that gave it.")
+          sys exit 70
+          0
+
 fn :: lookup str off RStrIntMap String => Int
-      lookup str off mp target = non neg int (str int map lookup mp target)
+      lookup str off mp target = known place (str int map lookup mp target) "text" target
 
 -- ── Function & Record Field Tables ───────────────────────────
 
-fn :: has field entry [RFieldEntry] String => Bool
-      has field entry []            _      =  False
-      has field entry ((FieldEntry k _):rest) target
-        | k == target = True
-        | otherwise = has field entry rest target
+fn :: field entry names [RFieldEntry] RStrSet => RStrSet
+      field entry names [] seen =  seen
+      field entry names ((FieldEntry k _):rest) seen =  field entry names rest (str set add seen k)
 
-fn :: add base field entry String Int [RFieldEntry] => [RFieldEntry]
-      add base field entry fname idx acc
-        | (str contains fname ".") and (not (has field entry acc (ident base name fname))) =
-          acc :: [FieldEntry (ident base name fname) idx]
-        | otherwise = acc
+-- The table of the fields of every record: each name once, with the position of its first
+-- record; a qualified name (`m.f`) also gives its base name (`f`), once.
+-- One walk over the fields of all the types, with the names already in the table in a set
+-- (`seen`). Why: the table was searched from its start for every field, which is the square of
+-- the number of fields of the program. The table and its order are the same.
+-- `fs` and `idx`: the fields of the type being read that are left, and the position of the
+-- first of them; `ts`: the types that come after it.
+fn :: collect fields walk [RField] Int [RTypeDef] RStrSet [RFieldEntry] => [RFieldEntry]
+      collect fields walk [] _ [] _ acc =  acc
+      collect fields walk [] _ ((TypeDef _ _ fields):ts) seen acc =  collect fields walk fields 0 ts seen acc
+      collect fields walk ((TypeField fname _):fs) idx ts seen acc
+        | str set has seen fname = collect fields base fname fs idx ts seen acc
+        | otherwise = collect fields base fname fs idx ts (str set add seen fname) (acc :: [FieldEntry fname idx])
 
-fn :: collect fields from list [RField] Int [RFieldEntry] => [RFieldEntry]
-      collect fields from list [] _ acc = acc
-      collect fields from list ((TypeField fname _):fs) idx acc
-        | has field entry acc fname = collect fields from list fs (idx + 1) (add base field entry fname idx acc)
-        | otherwise = collect fields from list fs (idx + 1) (add base field entry fname idx (acc :: [FieldEntry fname idx]))
+fn :: collect fields base String [RField] Int [RTypeDef] RStrSet [RFieldEntry] => [RFieldEntry]
+      collect fields base fname fs idx ts seen acc
+        | (str contains fname ".") and (not (str set has seen (ident base name fname))) =
+          collect fields walk fs (idx + 1) ts (str set add seen (ident base name fname)) (acc :: [FieldEntry (ident base name fname) idx])
+        | otherwise = collect fields walk fs (idx + 1) ts seen acc
 
 fn :: collect typedef fields [RTypeDef] [RFieldEntry] => [RFieldEntry]
-      collect typedef fields []         acc           =  acc
-      collect typedef fields ((TypeDef _ _ fields):ts) acc =
-        collect typedef fields ts (collect fields from list fields 0 acc)
+      collect typedef fields tys acc =  collect fields walk [] 0 tys (field entry names acc StrSetEmpty) acc
 
 fn :: build field idx map [RFieldEntry] RStrIntMap => RStrIntMap
       build field idx map [] mp = mp
@@ -991,18 +698,30 @@ fn :: field alt base String String Int Int [RFieldAlt] => [RFieldAlt]
         | str contains fname "." = acc :: [FieldAlt (ident base name fname) tag arity idx]
         | otherwise = acc
 
--- The fields with more than one position, each with its records.
-fn :: ambiguous field alts [RFieldAlt] [RFieldAlt] => [RFieldAlt]
-      ambiguous field alts [] _ =  []
-      ambiguous field alts ((FieldAlt f t a i):rest) all
-        | field has other pos all f i = [FieldAlt f t a i] :: (ambiguous field alts rest all)
-        | otherwise = ambiguous field alts rest all
+-- The fields with more than one position, each with its records, in the order they came.
+-- Two walks: the names that have two different positions, then the entries of those names.
+-- Why: each entry was compared with every entry, the square of the number of fields. A name
+-- has another position than `i` exactly when it has two different positions.
+fn :: ambiguous field alts [RFieldAlt] => [RFieldAlt]
+      ambiguous field alts alts =  keep field alts of alts (field multi pos names alts StrIntEmpty StrSetEmpty) []
 
-fn :: field has other pos [RFieldAlt] String Int => Bool
-      field has other pos [] _ _ =  False
-      field has other pos ((FieldAlt f _ _ i):rest) fname idx
-        | f == fname and i != idx = True
-        | otherwise = field has other pos rest fname idx
+-- `pos_of`: the first position seen of each name; `multi`: the names seen at another one.
+fn :: field multi pos names [RFieldAlt] RStrIntMap RStrSet => RStrSet
+      field multi pos names [] _ multi =  multi
+      field multi pos names ((FieldAlt f _ _ i):rest) pos_of multi =
+        field multi pos step rest f i (str int map lookup pos_of f) pos_of multi
+
+fn :: field multi pos step [RFieldAlt] String Int Int RStrIntMap RStrSet => RStrSet
+      field multi pos step rest f i seen_pos pos_of multi
+        | seen_pos < 0 = field multi pos names rest (str int map insert pos_of f i) multi
+        | seen_pos != i = field multi pos names rest pos_of (str set add multi f)
+        | otherwise = field multi pos names rest pos_of multi
+
+fn :: keep field alts of [RFieldAlt] RStrSet [RFieldAlt] => [RFieldAlt]
+      keep field alts of [] _ acc =  acc
+      keep field alts of ((FieldAlt f t a i):rest) multi acc
+        | str set has multi f = keep field alts of rest multi (acc :: [FieldAlt f t a i])
+        | otherwise = keep field alts of rest multi acc
 
 fn :: field alt strs [RFieldAlt] => [String]
       field alt strs [] =  []
@@ -1192,7 +911,11 @@ fn :: compute heavy fn set [RFnDef] => RStrSet
         direct_heavy = collect direct heavy fns fns
         direct_set = str list to set direct_heavy StrSetEmpty
         ref_pairs = build non heavy ref pairs fns direct_set
-        expand heavy fixpoint ref_pairs direct_set 8
+        -- A round that changes something marks at least one function, so the count of the
+        -- pairs is enough rounds for any program. The limit was 8: in a chain of callers
+        -- written in an order where each round marks one, the ninth and later callers stayed
+        -- unmarked, and an agent of such a function ran in the sender (FINDINGS.md, A2).
+        expand heavy fixpoint ref_pairs direct_set (1 + (list len ref_pairs))
 
 -- ── Local Variable Collection & RMM2 Liveness Helpers ────────
 
@@ -1276,6 +999,44 @@ fn :: cmm where vars [RWhereBind] RExpr [String] => [String]
       cmm where vars ((WhereBind e v _):wbs) body acc =
         cmm where vars wbs body (cmm expr vars e (add unique str v acc))
 
+-- The last use of each name in a block: name -> the number of the last statement that mentions
+-- it (statements are numbered from 0). A name is used after statement `i` when its number is
+-- over `i`; a name the block never mentions has none (-1). Built in one walk, before the block is
+-- lowered. Why: the lowering asked `cmm stmts vars rest []` at every statement, which walks all
+-- the statements that are left: the square of the block length. The answers are the same.
+fn :: cmm last use stmts [RStmt] Int RStrIntMap => RStrIntMap
+      cmm last use stmts [] _ m = m
+      cmm last use stmts (s:ss) i m =
+        cmm last use stmts ss (i + 1) (cmm last use names (cmm stmts vars [s] []) i m)
+
+fn :: cmm last use names [String] Int RStrIntMap => RStrIntMap
+      cmm last use names [] _ m = m
+      cmm last use names (x:xs) i m = cmm last use names xs i (str int map insert m x i)
+
+-- The same for the bindings of a `where`: binding `i` has number `i`, the body has the number
+-- after the last binding. A binding names what `cmm where vars` adds for it.
+fn :: cmm last use wheres [RWhereBind] RExpr Int RStrIntMap => RStrIntMap
+      cmm last use wheres [] body i m = cmm last use names (cmm expr vars body []) i m
+      cmm last use wheres ((WhereBind e _ []):wbs) body i m =
+        cmm last use wheres wbs body (i + 1) (cmm last use names (cmm expr vars e []) i m)
+      cmm last use wheres ((WhereBind e v _):wbs) body i m =
+        cmm last use wheres wbs body (i + 1) (cmm last use names (cmm expr vars e [v]) i m)
+
+-- The names of `xs` that nothing after statement `i` uses, in the order of `xs`.
+-- It is `cmm filter not in list xs (cmm stmts vars rest [])` without the walk over `rest`.
+fn :: cmm filter dead after [String] RStrIntMap Int => [String]
+      cmm filter dead after [] _ _ = []
+      cmm filter dead after (x:xs) last_use i
+        | x != "_" and (str int map lookup last_use x) <= i = [x] :: (cmm filter dead after xs last_use i)
+        | otherwise = cmm filter dead after xs last_use i
+
+-- `[v]` when something after statement `i` uses `v`, else nothing: the list `lower unused let
+-- drop` asks.
+fn :: cmm live after String RStrIntMap Int => [String]
+      cmm live after v last_use i
+        | (str int map lookup last_use v) > i = [v]
+        | otherwise = []
+
 fn :: cmm filter in list [String] [String] => [String]
       cmm filter in list [] _ = []
       cmm filter in list (x:xs) allowed
@@ -1329,7 +1090,7 @@ fn :: env fn is heavy RNativeEnv String => Bool
 
 fn :: env field idx RNativeEnv String => Int
       env field idx (NativeEnv _ _ _ _ _ _ _ field_map _) fname =
-        non neg int (str int map lookup field_map fname)
+        known place (str int map lookup field_map fname) "field" fname
 
 fn :: env has field RNativeEnv String => Bool
       env has field (NativeEnv _ _ _ _ _ _ _ field_map _) fname =
@@ -1337,13 +1098,7 @@ fn :: env has field RNativeEnv String => Bool
 
 fn :: env var slot RNativeEnv String => Int
       env var slot (NativeEnv _ arity all_locals _ _ _ _ _ _) name =
-        idx = lookup local all_locals name
-        env var slot idx arity idx
-
-fn :: env var slot idx Int Int => Int
-      env var slot idx arity idx
-        | idx >= 0 = arity + idx
-        | otherwise = 0
+        arity + (known place (lookup local all_locals name) "local" name)
 
 fn :: binop op tag RBinOp => String
       binop op tag OpAdd  =  "+"
@@ -1577,6 +1332,8 @@ fn :: lower int list to slots [Int] Int Int RNativeCode => RNativeCode
         st1 = nc emit (lower int lit n cur_slot st) (NStoreSlot cur_slot) (cur_slot + 1)
         lower int list to slots ns sp (idx + 1) st1
 
+-- ── A name, and the fields of a record: read, set, update ───
+
 fn :: lower field call fn RNativeEnv String Int RNativeCode => RNativeCode
       lower field call fn env fname sp st
         | env field is alt env fname =
@@ -1620,10 +1377,6 @@ fn :: lower var expr RNativeEnv String [String] Int RNativeCode => RNativeCode
           off = env str off env name
           nc emit st (NLoadStrLit off (str len name)) sp
 
--- A record field read (`field r`) reads the field straight from the record:
--- no call to the accessor. A local record is borrowed from its slot (no
--- clone of the record); any other record expression is evaluated into a
--- scratch slot and dropped after the read.
 -- True when `fname` is a generated field accessor. A program function with
 -- the same name as a field replaces the accessor (`build fn table fields`
 -- skips it), and then `fname x` must call that function.
@@ -1636,6 +1389,10 @@ fn :: add getter marks [RFieldEntry] RStrSet RStrIntMap => RStrIntMap
         | str set has fn_name_set fname = add getter marks rest fn_name_set m
         | otherwise = add getter marks rest fn_name_set (str int map insert m ("#g " + fname) 1)
 
+-- A record field read (`field r`) reads the field straight from the record:
+-- no call to the accessor. A local record is borrowed from its slot (no
+-- clone of the record); any other record expression is evaluated into a
+-- scratch slot and dropped after the read.
 fn :: lower named field read RNativeEnv String RExpr [String] Int RNativeCode => RNativeCode
       lower named field read env fname (EVar v) bound_locals sp st
         | (env field is alt env fname) and (lookup local bound_locals v) >= 0 =
@@ -1711,6 +1468,8 @@ fn :: prim type tag id String       => Int
       prim type tag id "Tensor_GPU" =  5
       prim type tag id _            =  0
 
+-- ── Tensor helpers (the names the earlier passes write for tensor code) ──
+
 fn :: is gt pseudo name String => Bool
       is gt pseudo name n =  list contains ["__rg_gt_is_gen", "__rg_gt_is_list", "__rg_gt_len", "__rg_gt_tlen", "__rg_gt_real_bits", "__rg_gt_list_copy", "__rg_gt_list_tensor", "__rg_gt_tensor_ints", "__rg_gt_tensor_reals", "__rg_gt_repeat", ":gt-new:", ":tensor-with:", ":msg-copy:", "tensor_from_list", "tensor_to_list", "sort_by_ints", "sort_by_texts"] n
 
@@ -1729,20 +1488,6 @@ fn :: is tensor helper name String             => Bool
       is tensor helper name ":tensor-map-elems:" = True
       is tensor helper name ":tensor-map-elems-in:" = True
       is tensor helper name _                  =  False
-
-fn :: lower make repeated list RNativeEnv RExpr RExpr [String] Int RNativeCode => RNativeCode
-      lower make repeated list env lenE fillE boundLocals sp st =
-        st1 = lower expr env lenE boundLocals sp st
-        st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
-        st3 = lower expr env fillE boundLocals (sp + 1) st2
-        st4 = nc emit st3 (NStoreSlot (sp + 1)) (sp + 2)
-        loopLbl = nc lbl st4
-        doneLbl = loopLbl + 1
-        st5 = nc set lbl st4 (loopLbl + 2)
-        insInit = [NMakeList (sp + 2) 0, NStoreSlot (sp + 2), NLoadImmInt 0, NStoreSlot (sp + 3)]
-        insLoop = [NLabel loopLbl, NCloneSlot (sp + 3), NStoreSlot (sp + 4), NCloneSlot sp, NBinOp 8 (sp + 4), NAsBool, NJumpIfZero doneLbl, NMoveSlot (sp + 2), NStoreSlot (sp + 4), NCloneSlot (sp + 1), NStoreSlot (sp + 5), NMakeList (sp + 5) 1, NBinOp 14 (sp + 4), NStoreSlot (sp + 2), NMoveSlot (sp + 3), NStoreSlot (sp + 4), NLoadImmInt 1, NBinOp 0 (sp + 4), NStoreSlot (sp + 3), NJump loopLbl]
-        insDone = [NLabel doneLbl, NMoveSlot (sp + 2), NStoreSlot (sp + 4), NClearLocals sp (sp + 4), NMoveSlot (sp + 4)]
-        nc emit list st5 (insInit :: insLoop :: insDone) (sp + 6)
 
 fn :: lower make one dim tensor RNativeEnv RExpr RExpr [String] Int RNativeCode => RNativeCode
       lower make one dim tensor env lenE fillE boundLocals sp st =
@@ -1932,6 +1677,8 @@ fn :: lower tensor helper RNativeEnv String [RExpr] [String] Int RNativeCode => 
         nc emit list st7 insDone (sp + 9)
       lower tensor helper _ _ _ _ _ st = st
 
+-- ── Element-wise operators on two tensors (Hadamard) ────────
+
 -- The element-wise operations of two tensors of the same shape that builtin 90 does word by word
 -- (vectorised by the LLVM backend, OPT-012): the bit operations for any subscripts, the arithmetic
 -- ones when both tensors have the same subscripts.
@@ -1969,6 +1716,8 @@ fn :: lower bitwise hadamard RNativeEnv RBinOp RExpr RExpr [String] Int RNativeC
         opCode = hadamard op code env bop leftE rightE
         ins = [NLoadImmInt opCode, NStoreSlot (sp + 2), NCallBuiltin 90 sp 3]
         nc emit list st4 ins (sp + 4)
+
+-- ── Agents (FR-COMP-009) ────────────────────────────────────
 
 fn :: is agent call name String             => Bool
       is agent call name "agent"            =  True
@@ -2266,6 +2015,8 @@ fn :: lower agent call RNativeEnv String [RExpr] [String] Int RNativeCode => RNa
         ins = [NStoreSlot sp] :: (emit sink flush or state True sp base_lbl)
         nc emit list st2 ins (sp + 18)
       lower agent call _ _ _ _ _ st = st
+
+-- ── Calls of a function value; map, filter, fold; partial calls ──
 
 fn :: select par collection builtin RNativeEnv String [RExpr] [String] => Int
       select par collection builtin env fname ((EVar callee_fn):_:[]) bound_locals
@@ -2603,6 +2354,8 @@ fn :: add borrow forgets [RNativeInstr] [RNativeInstr] [RNativeInstr] => [RNativ
       add borrow forgets (ins:rest) forgets rev_acc =
         add borrow forgets rest forgets ([ins] :: rev_acc)
 
+-- ── Calls and expressions (`lower call expr`, `lower expr`) ──
+
 fn :: lower call expr RNativeEnv String [RExpr] [String] Int RNativeCode => RNativeCode
       lower call expr env "__cpuvar__" _ bound_locals sp st =
         lower expr env EUnit bound_locals sp st
@@ -2632,6 +2385,12 @@ fn :: lower call expr RNativeEnv String [RExpr] [String] Int RNativeCode => RNat
           lower indirect call slots env sp call_args bound_locals (sp + 1) st2
         | (env has field env fname) and (env is getter env fname) and (list len call_args) == 0 =
           lower named field read env fname rec_e bound_locals sp st
+        -- `adder 5 10`, with `adder` a function of one parameter that gives a function: the
+        -- type checker reads it as `(adder 5) 10` (`check call sig`), and so does this. Up to
+        -- 1.0.67 the call was lowered with two arguments for a function of one, and the program
+        -- printed the closure instead of 15 (docs/compiler/FINDINGS.md, A12).
+        | (not (env has field env fname)) and (env fn arity env fname) == 1 and (list len call_args) >= 1 and (not (is upper ident fname)) =
+          lower call expr env "__chain__" ([ECall fname [rec_e]] :: call_args) bound_locals sp st
       lower call expr env fname args bound_locals sp st
         | is upper ident fname =
           count = list len args
@@ -2934,25 +2693,31 @@ fn :: lower final block expr RNativeEnv RExpr [String] [String] Int RNativeCode 
         st3 = lower cmm drops env dead_vars (sp + 1) st2
         nc emit st3 (NMoveSlot sp) (sp + 1)
 
-fn :: lower let binding stmt RNativeEnv String RExpr [String] [String] [RStmt] Int RNativeCode => RNativeCode
-      lower let binding stmt env v e bound_locals scope_vars rest sp st =
+-- ── Statements, blocks and `where`, with the drops of RMM2 ──
+
+-- `last_use` and `idx`, here and in the block walks below: the last use of each name in the
+-- block (`cmm last use stmts`) and the number of the statement being lowered.
+fn :: lower let binding stmt RNativeEnv String RExpr [String] [String] [RStmt] RStrIntMap Int Int RNativeCode => RNativeCode
+      lower let binding stmt env v e bound_locals scope_vars rest last_use idx sp st =
         used_in_e = cmm filter in list (cmm expr vars e []) scope_vars
-        live_after = cmm stmts vars rest []
-        live_with_v = add unique str v live_after
-        dead_inputs = cmm filter not in list (cmm remove str v used_in_e) live_with_v
+        dead_inputs = cmm filter dead after (cmm remove str v used_in_e) last_use idx
         st1 = lower expr env (fuse with moves e (fuse dead leaves v used_in_e dead_inputs)) bound_locals sp st
         st2 = lower let var store env v bound_locals sp st1
         st3 = lower cmm drops env dead_inputs sp st2
-        st4 = lower unused let drop env v live_after sp st3
-        lower stmts cmm env rest (add unique str v bound_locals) (add unique str v scope_vars) sp st4
+        st4 = lower unused let drop env v (cmm live after v last_use idx) sp st3
+        lower stmts cmm at env rest last_use (idx + 1) (add unique str v bound_locals) (add unique str v scope_vars) sp st4
 
 fn :: lower stmts cmm RNativeEnv [RStmt] [String] [String] Int RNativeCode => RNativeCode
-      lower stmts cmm _ [] _ _ sp st =
+      lower stmts cmm env stmts bound_locals scope_vars sp st =
+        lower stmts cmm at env stmts (cmm last use stmts stmts 0 StrIntEmpty) 0 bound_locals scope_vars sp st
+
+fn :: lower stmts cmm at RNativeEnv [RStmt] RStrIntMap Int [String] [String] Int RNativeCode => RNativeCode
+      lower stmts cmm at _ [] _ _ _ _ sp st =
         nc emit st (NLoadImmRaw 0) sp
-      lower stmts cmm env ((StmtExpr e):[]) bound_locals scope_vars sp st =
+      lower stmts cmm at env ((StmtExpr e):[]) _ _ bound_locals scope_vars sp st =
         used = cmm filter in list (cmm expr vars e []) scope_vars
         lower final block expr env e bound_locals used sp st
-      lower stmts cmm env ((StmtIndexAssign t idxs e):[]) bound_locals scope_vars sp st =
+      lower stmts cmm at env ((StmtIndexAssign t idxs e):[]) _ _ bound_locals scope_vars sp st =
         count = list len idxs
         tslot = env var slot env t
         st1 = lower expr list to slots env idxs bound_locals sp 0 st
@@ -2960,7 +2725,7 @@ fn :: lower stmts cmm RNativeEnv [RStmt] [String] [String] Int RNativeCode => RN
         st3 = emit tensor store env t tslot sp count st2
         st4 = lower cmm drops env (cmm remove str t scope_vars) (sp + count + 1) st3
         nc emit st4 (NCloneSlot tslot) (sp + count + 1)
-      lower stmts cmm env ((StmtLet v e):[]) bound_locals scope_vars sp st
+      lower stmts cmm at env ((StmtLet v e):[]) _ _ bound_locals scope_vars sp st
         | v == "_" =
           used = cmm filter in list (cmm expr vars e []) scope_vars
           st1 = lower expr env e bound_locals sp st
@@ -2973,40 +2738,39 @@ fn :: lower stmts cmm RNativeEnv [RStmt] [String] [String] Int RNativeCode => RN
           st2 = lower let var store env v bound_locals sp st1
           st3 = lower cmm drops env used sp st2
           nc emit st3 (NMoveSlot (env var slot env v)) sp
-      lower stmts cmm env ((StmtMut v e):[]) bound_locals scope_vars sp st =
-        lower stmts cmm env [StmtLet v e] bound_locals scope_vars sp st
-      lower stmts cmm env ((StmtLet v e):rest) bound_locals scope_vars sp st
+      lower stmts cmm at env ((StmtMut v e):[]) last_use idx bound_locals scope_vars sp st =
+        lower stmts cmm at env [StmtLet v e] last_use idx bound_locals scope_vars sp st
+      lower stmts cmm at env ((StmtLet v e):rest) last_use idx bound_locals scope_vars sp st
         | v == "_" =
           used_in_e = cmm filter in list (cmm expr vars e []) scope_vars
-          live_after = cmm stmts vars rest []
-          dead_now = cmm filter not in list used_in_e live_after
+          dead_now = cmm filter dead after used_in_e last_use idx
           st1 = lower expr env e bound_locals sp st
           st2 = nc emit st1 NDropVal sp
           st3 = lower cmm drops env dead_now sp st2
-          lower stmts cmm env rest bound_locals scope_vars sp st3
+          lower stmts cmm at env rest last_use (idx + 1) bound_locals scope_vars sp st3
         | otherwise =
-          lower let binding stmt env v e bound_locals scope_vars rest sp st
-      lower stmts cmm env ((StmtMut v e):rest) bound_locals scope_vars sp st =
-        lower let binding stmt env v e bound_locals scope_vars rest sp st
-      lower stmts cmm env ((StmtIndexAssign t idxs e):rest) bound_locals scope_vars sp st =
+          lower let binding stmt env v e bound_locals scope_vars rest last_use idx sp st
+      lower stmts cmm at env ((StmtMut v e):rest) last_use idx bound_locals scope_vars sp st =
+        lower let binding stmt env v e bound_locals scope_vars rest last_use idx sp st
+      lower stmts cmm at env ((StmtIndexAssign t idxs e):rest) last_use idx bound_locals scope_vars sp st =
         used_in_e = cmm filter in list (cmm expr vars e (cmm expr list vars idxs [])) scope_vars
-        live_after = add unique str t (cmm stmts vars rest [])
-        dead_now = cmm filter not in list used_in_e live_after
+        dead_now = cmm remove str t (cmm filter dead after used_in_e last_use idx)
         count = list len idxs
         tslot = env var slot env t
         st1 = lower expr list to slots env idxs bound_locals sp 0 st
         st2 = lower expr env e bound_locals (sp + count) st1
         st3 = emit tensor store env t tslot sp count st2
         st4 = lower cmm drops env dead_now (sp + count + 1) st3
-        lower stmts cmm env rest bound_locals scope_vars sp st4
-      lower stmts cmm env ((StmtExpr e):rest) bound_locals scope_vars sp st =
+        lower stmts cmm at env rest last_use (idx + 1) bound_locals scope_vars sp st4
+      lower stmts cmm at env ((StmtExpr e):rest) last_use idx bound_locals scope_vars sp st =
         used_in_e = cmm filter in list (cmm expr vars e []) scope_vars
-        live_after = cmm stmts vars rest []
-        dead_now = cmm filter not in list used_in_e live_after
+        dead_now = cmm filter dead after used_in_e last_use idx
         st1 = lower expr env e bound_locals sp st
         st2 = nc emit st1 NDropVal sp
         st3 = lower cmm drops env dead_now sp st2
-        lower stmts cmm env rest bound_locals scope_vars sp st3
+        lower stmts cmm at env rest last_use (idx + 1) bound_locals scope_vars sp st3
+
+-- ── Independent calls evaluated in parallel (`||`, `where` pairs) ──
 
 fn :: can par eval expr RNativeEnv RExpr [String] => Bool
       can par eval expr env (ECall fname args) bound_locals =
@@ -3058,12 +2822,11 @@ fn :: can par where pair RNativeEnv RExpr String RExpr String [String] => Bool
       can par where pair env e1 v1 e2 v2 bound_locals =
         v1 != "_" and v2 != "_" and v1 != v2 and (can par eval expr env e1 bound_locals) and (can par eval expr env e2 bound_locals) and (not (list contains (cmm expr vars e2 []) v1))
 
-fn :: emit par where pair RNativeEnv RExpr String RExpr String [RWhereBind] RExpr [String] [String] Int RNativeCode => RNativeCode
-      emit par where pair env e1 v1 e2 v2 wbs body bound_locals scope_vars sp st =
+-- `idx` is the number of the second binding of the pair: what comes after it is what is left.
+fn :: emit par where pair RNativeEnv RExpr String RExpr String RStrIntMap Int [String] [String] Int RNativeCode => RNativeCode
+      emit par where pair env e1 v1 e2 v2 last_use idx bound_locals scope_vars sp st =
         used_in_pair = cmm filter in list (cmm expr vars e2 (cmm expr vars e1 [])) scope_vars
-        live_after = cmm where vars wbs body []
-        live_with_vs = add unique str v1 (add unique str v2 live_after)
-        dead_inputs = cmm filter not in list (cmm remove str v1 (cmm remove str v2 used_in_pair)) live_with_vs
+        dead_inputs = cmm filter dead after (cmm remove str v1 (cmm remove str v2 used_in_pair)) last_use idx
         par_off = env str off env "__rg_par_eval__"
         st1 = lower par eval list env [e1, e2] bound_locals sp 0 st
         st2 = nc emit list st1 [NMakeList sp 2, NStoreSlot (sp + 1), NLoadStrLit par_off 15, NStoreSlot sp, NCallBuiltin 54 sp 2, NStoreSlot sp, NListHead sp] (sp + 4)
@@ -3073,36 +2836,40 @@ fn :: emit par where pair RNativeEnv RExpr String RExpr String [RWhereBind] RExp
         st5 = lower let var store env v2 locals1 (sp + 4) st4
         st6 = nc emit st5 (NClearLocals sp (sp + 1)) (sp + 4)
         st7 = lower cmm drops env dead_inputs sp st6
-        st8 = lower unused let drop env v1 (add unique str v2 live_after) sp st7
-        lower unused let drop env v2 live_after sp st8
+        st8 = lower unused let drop env v1 (cmm live after v1 last_use idx) sp st7
+        lower unused let drop env v2 (cmm live after v2 last_use idx) sp st8
 
 fn :: lower where cmm RNativeEnv [RWhereBind] RExpr [String] [String] Int RNativeCode => RNativeCode
-      lower where cmm env [] body bound_locals scope_vars sp st =
+      lower where cmm env binds body bound_locals scope_vars sp st =
+        lower where cmm at env binds body (cmm last use wheres binds body 0 StrIntEmpty) 0 bound_locals scope_vars sp st
+
+-- `last_use` and `idx`: the last use of each name in the bindings and the body (`cmm last use
+-- wheres`) and the number of the first binding of the list.
+fn :: lower where cmm at RNativeEnv [RWhereBind] RExpr RStrIntMap Int [String] [String] Int RNativeCode => RNativeCode
+      lower where cmm at env [] body _ _ bound_locals scope_vars sp st =
         used = cmm filter in list (cmm expr vars body []) scope_vars
         lower final block expr env body bound_locals used sp st
-      lower where cmm env ((WhereBind e1 v1 []):(WhereBind e2 v2 []):wbs) body bound_locals scope_vars sp st
+      lower where cmm at env ((WhereBind e1 v1 []):(WhereBind e2 v2 []):wbs) body last_use idx bound_locals scope_vars sp st
         | can par where pair env e1 v1 e2 v2 bound_locals =
-          st1 = emit par where pair env e1 v1 e2 v2 wbs body bound_locals scope_vars sp st
+          st1 = emit par where pair env e1 v1 e2 v2 last_use (idx + 1) bound_locals scope_vars sp st
           locals2 = add unique str v2 (add unique str v1 bound_locals)
           scope2 = add unique str v2 (add unique str v1 scope_vars)
-          lower where cmm env wbs body locals2 scope2 sp st1
-      lower where cmm env ((WhereBind e v []):wbs) body bound_locals scope_vars sp st =
+          lower where cmm at env wbs body last_use (idx + 2) locals2 scope2 sp st1
+      lower where cmm at env ((WhereBind e v []):wbs) body last_use idx bound_locals scope_vars sp st =
         used_in_e = cmm filter in list (cmm expr vars e []) scope_vars
-        live_after = cmm where vars wbs body []
-        live_with_v = add unique str v live_after
-        dead_inputs = cmm filter not in list (cmm remove str v used_in_e) live_with_v
+        dead_inputs = cmm filter dead after (cmm remove str v used_in_e) last_use idx
         st1 = lower expr env e bound_locals sp st
         st2 = lower let var store env v bound_locals sp st1
         st3 = lower cmm drops env dead_inputs sp st2
-        st4 = lower unused let drop env v live_after sp st3
-        lower where cmm env wbs body (add unique str v bound_locals) (add unique str v scope_vars) sp st4
-      lower where cmm env ((WhereBind e v idxs):wbs) body bound_locals scope_vars sp st =
+        st4 = lower unused let drop env v (cmm live after v last_use idx) sp st3
+        lower where cmm at env wbs body last_use (idx + 1) (add unique str v bound_locals) (add unique str v scope_vars) sp st4
+      lower where cmm at env ((WhereBind e v idxs):wbs) body last_use idx bound_locals scope_vars sp st =
         count = list len idxs
         tslot = env var slot env v
         st1 = lower int list to slots idxs sp 0 st
         st2 = lower expr env e bound_locals (sp + count) st1
         st3 = emit tensor store env v tslot sp count st2
-        lower where cmm env wbs body bound_locals scope_vars sp st3
+        lower where cmm at env wbs body last_use (idx + 1) bound_locals scope_vars sp st3
 
 -- ── Tail-Call Optimization (TCO) & Tail Return Lowering ─────
 
@@ -3351,37 +3118,38 @@ fn :: lower tail guards cmm RNativeEnv [RGuard] [String] [String] Int RNativeCod
         st5 = nc emit st4 (NLabel next_lbl) sp
         lower tail guards cmm env gs bound_locals scope_vars sp st5
 
-fn :: lower tail let stmt RNativeEnv String RExpr [String] [String] [RStmt] Int RNativeCode => RNativeCode
-      lower tail let stmt env v e bound_locals scope_vars rest sp st =
+fn :: lower tail let stmt RNativeEnv String RExpr [String] [String] [RStmt] RStrIntMap Int Int RNativeCode => RNativeCode
+      lower tail let stmt env v e bound_locals scope_vars rest last_use idx sp st =
         used_in_e = cmm filter in list (cmm expr vars e []) scope_vars
-        live_after = cmm stmts vars rest []
-        live_with_v = add unique str v live_after
-        dead_inputs = cmm filter not in list (cmm remove str v used_in_e) live_with_v
+        dead_inputs = cmm filter dead after (cmm remove str v used_in_e) last_use idx
         st1 = lower expr env e bound_locals sp st
         st2 = lower let var store env v bound_locals sp st1
         st3 = lower cmm drops env dead_inputs sp st2
-        st4 = lower unused let drop env v live_after sp st3
-        lower tail stmts cmm env rest (add unique str v bound_locals) (add unique str v scope_vars) sp st4
+        st4 = lower unused let drop env v (cmm live after v last_use idx) sp st3
+        lower tail stmts cmm at env rest last_use (idx + 1) (add unique str v bound_locals) (add unique str v scope_vars) sp st4
 
 fn :: lower tail stmts cmm RNativeEnv [RStmt] [String] [String] Int RNativeCode => RNativeCode
-      lower tail stmts cmm _ [] _ _ sp st =
+      lower tail stmts cmm env stmts bound_locals scope_vars sp st =
+        lower tail stmts cmm at env stmts (cmm last use stmts stmts 0 StrIntEmpty) 0 bound_locals scope_vars sp st
+
+fn :: lower tail stmts cmm at RNativeEnv [RStmt] RStrIntMap Int [String] [String] Int RNativeCode => RNativeCode
+      lower tail stmts cmm at _ [] _ _ _ _ sp st =
         nc emit list st [NLoadImmRaw 0, NReturn] sp
-      lower tail stmts cmm env ((StmtExpr e):[]) bound_locals scope_vars sp st =
+      lower tail stmts cmm at env ((StmtExpr e):[]) _ _ bound_locals scope_vars sp st =
         lower tail return cmm env e bound_locals scope_vars sp st
-      lower tail stmts cmm env ((StmtLet v e):rest) bound_locals scope_vars sp st
+      lower tail stmts cmm at env ((StmtLet v e):rest) last_use idx bound_locals scope_vars sp st
         | v == "_" =
           used_in_e = cmm filter in list (cmm expr vars e []) scope_vars
-          live_after = cmm stmts vars rest []
-          dead_now = cmm filter not in list used_in_e live_after
+          dead_now = cmm filter dead after used_in_e last_use idx
           st1 = lower expr env e bound_locals sp st
           st2 = nc emit st1 NDropVal sp
           st3 = lower cmm drops env dead_now sp st2
-          lower tail stmts cmm env rest bound_locals scope_vars sp st3
+          lower tail stmts cmm at env rest last_use (idx + 1) bound_locals scope_vars sp st3
         | otherwise =
-          lower tail let stmt env v e bound_locals scope_vars rest sp st
-      lower tail stmts cmm env ((StmtMut v e):rest) bound_locals scope_vars sp st =
-        lower tail let stmt env v e bound_locals scope_vars rest sp st
-      lower tail stmts cmm env ((StmtIndexAssign t idxs e):[]) bound_locals scope_vars sp st =
+          lower tail let stmt env v e bound_locals scope_vars rest last_use idx sp st
+      lower tail stmts cmm at env ((StmtMut v e):rest) last_use idx bound_locals scope_vars sp st =
+        lower tail let stmt env v e bound_locals scope_vars rest last_use idx sp st
+      lower tail stmts cmm at env ((StmtIndexAssign t idxs e):[]) _ _ bound_locals scope_vars sp st =
         count = list len idxs
         tslot = env var slot env t
         st1 = lower expr list to slots env idxs bound_locals sp 0 st
@@ -3389,52 +3157,52 @@ fn :: lower tail stmts cmm RNativeEnv [RStmt] [String] [String] Int RNativeCode 
         st3 = emit tensor store env t tslot sp count st2
         st4 = lower cmm drops env (cmm remove str t scope_vars) (sp + count + 1) st3
         nc emit list st4 [NMoveSlot tslot, NReturn] (sp + count + 1)
-      lower tail stmts cmm env ((StmtIndexAssign t idxs e):rest) bound_locals scope_vars sp st =
+      lower tail stmts cmm at env ((StmtIndexAssign t idxs e):rest) last_use idx bound_locals scope_vars sp st =
         used_in_e = cmm filter in list (cmm expr vars e (cmm expr list vars idxs [])) scope_vars
-        live_after = add unique str t (cmm stmts vars rest [])
-        dead_now = cmm filter not in list used_in_e live_after
+        dead_now = cmm remove str t (cmm filter dead after used_in_e last_use idx)
         count = list len idxs
         tslot = env var slot env t
         st1 = lower expr list to slots env idxs bound_locals sp 0 st
         st2 = lower expr env e bound_locals (sp + count) st1
         st3 = emit tensor store env t tslot sp count st2
         st4 = lower cmm drops env dead_now (sp + count + 1) st3
-        lower tail stmts cmm env rest bound_locals scope_vars sp st4
-      lower tail stmts cmm env ((StmtExpr e):rest) bound_locals scope_vars sp st =
+        lower tail stmts cmm at env rest last_use (idx + 1) bound_locals scope_vars sp st4
+      lower tail stmts cmm at env ((StmtExpr e):rest) last_use idx bound_locals scope_vars sp st =
         used_in_e = cmm filter in list (cmm expr vars e []) scope_vars
-        live_after = cmm stmts vars rest []
-        dead_now = cmm filter not in list used_in_e live_after
+        dead_now = cmm filter dead after used_in_e last_use idx
         st1 = lower expr env e bound_locals sp st
         st2 = nc emit st1 NDropVal sp
         st3 = lower cmm drops env dead_now sp st2
-        lower tail stmts cmm env rest bound_locals scope_vars sp st3
+        lower tail stmts cmm at env rest last_use (idx + 1) bound_locals scope_vars sp st3
 
 fn :: lower tail where cmm RNativeEnv [RWhereBind] RExpr [String] [String] Int RNativeCode => RNativeCode
-      lower tail where cmm env [] body bound_locals scope_vars sp st =
+      lower tail where cmm env binds body bound_locals scope_vars sp st =
+        lower tail where cmm at env binds body (cmm last use wheres binds body 0 StrIntEmpty) 0 bound_locals scope_vars sp st
+
+fn :: lower tail where cmm at RNativeEnv [RWhereBind] RExpr RStrIntMap Int [String] [String] Int RNativeCode => RNativeCode
+      lower tail where cmm at env [] body _ _ bound_locals scope_vars sp st =
         lower tail return cmm env body bound_locals scope_vars sp st
-      lower tail where cmm env ((WhereBind e1 v1 []):(WhereBind e2 v2 []):wbs) body bound_locals scope_vars sp st
+      lower tail where cmm at env ((WhereBind e1 v1 []):(WhereBind e2 v2 []):wbs) body last_use idx bound_locals scope_vars sp st
         | can par where pair env e1 v1 e2 v2 bound_locals =
-          st1 = emit par where pair env e1 v1 e2 v2 wbs body bound_locals scope_vars sp st
+          st1 = emit par where pair env e1 v1 e2 v2 last_use (idx + 1) bound_locals scope_vars sp st
           locals2 = add unique str v2 (add unique str v1 bound_locals)
           scope2 = add unique str v2 (add unique str v1 scope_vars)
-          lower tail where cmm env wbs body locals2 scope2 sp st1
-      lower tail where cmm env ((WhereBind e v []):wbs) body bound_locals scope_vars sp st =
+          lower tail where cmm at env wbs body last_use (idx + 2) locals2 scope2 sp st1
+      lower tail where cmm at env ((WhereBind e v []):wbs) body last_use idx bound_locals scope_vars sp st =
         used_in_e = cmm filter in list (cmm expr vars e []) scope_vars
-        live_after = cmm where vars wbs body []
-        live_with_v = add unique str v live_after
-        dead_inputs = cmm filter not in list (cmm remove str v used_in_e) live_with_v
+        dead_inputs = cmm filter dead after (cmm remove str v used_in_e) last_use idx
         st1 = lower expr env e bound_locals sp st
         st2 = lower let var store env v bound_locals sp st1
         st3 = lower cmm drops env dead_inputs sp st2
-        st4 = lower unused let drop env v live_after sp st3
-        lower tail where cmm env wbs body (add unique str v bound_locals) (add unique str v scope_vars) sp st4
-      lower tail where cmm env ((WhereBind e v idxs):wbs) body bound_locals scope_vars sp st =
+        st4 = lower unused let drop env v (cmm live after v last_use idx) sp st3
+        lower tail where cmm at env wbs body last_use (idx + 1) (add unique str v bound_locals) (add unique str v scope_vars) sp st4
+      lower tail where cmm at env ((WhereBind e v idxs):wbs) body last_use idx bound_locals scope_vars sp st =
         count = list len idxs
         tslot = env var slot env v
         st1 = lower int list to slots idxs sp 0 st
         st2 = lower expr env e bound_locals (sp + count) st1
         st3 = emit tensor store env v tslot sp count st2
-        lower tail where cmm env wbs body bound_locals scope_vars sp st3
+        lower tail where cmm at env wbs body last_use (idx + 1) bound_locals scope_vars sp st3
 
 -- ── Pattern Matching & Binding Lowering ──────────────────────
 
@@ -3636,6 +3404,8 @@ fn :: lower tensor dims cond list RNativeEnv [RPattern] Int Int Int Int RNativeC
         st1 = lower tensor dim cond env p slot ((0 - 10) - idx) fail_lbl sp st
         lower tensor dims cond list env ps slot (idx + 1) fail_lbl sp st1
 
+-- ── Patterns inside patterns (cons, tuple, constructor) and bindings ──
+
 fn :: lower pat cons sub RNativeEnv RPattern Int Bool Int Int RNativeCode => RNativeCode
       lower pat cons sub env sub_p slot is_head fail_lbl sp st
         | not (pat needs check sub_p) = st
@@ -3688,9 +3458,16 @@ fn :: lower pat binds RNativeEnv RPattern Int Bool Int RNativeCode => RNativeCod
         lower pat cons bind env t slot False sp st1
       lower pat binds env (PatTuple ps) slot _ sp st =
         lower tuple pat binds env ps slot 0 sp st
-      lower pat binds env (PatCtor ":as:" ((PatVar v):p:[])) slot move_ok sp st =
+      -- The name of the matched list (FR-COMP-024) takes the value out of the slot when the
+      -- clause may empty it, as a plain variable does; the pattern inside then reads the
+      -- list from the name. Why: with a clone the list had two holders (the slot and the
+      -- name) for the whole clause, so a `::` on the name copied it.
+      lower pat binds env (PatCtor ":as:" ((PatVar v):p:[])) slot True sp st =
+        st1 = nc emit list st [NMoveSlot slot, NStoreSlot (env var slot env v)] sp
+        lower pat binds env p (env var slot env v) False sp st1
+      lower pat binds env (PatCtor ":as:" ((PatVar v):p:[])) slot False sp st =
         st1 = nc emit list st [NCloneSlot slot, NStoreSlot (env var slot env v)] sp
-        lower pat binds env p slot move_ok sp st1
+        lower pat binds env p slot False sp st1
       lower pat binds env (PatCtor ":tensor-pat:" (t_pat:rank_pat:dim_pats)) slot move_ok sp st =
         lower tensor pat binds env (tensor pat mode env t_pat) t_pat rank_pat dim_pats slot move_ok sp st
       lower pat binds env (PatCtor c (sub_p:[])) slot move_ok sp st
@@ -3753,9 +3530,16 @@ fn :: lower pat list binds RNativeEnv [RPattern] Int Int Bool Int RNativeCode =>
       lower pat list binds env ((PatVar v):ps) idx arity True sp st =
         st1 = nc emit list st [NMoveSlot idx, NStoreSlot (env var slot env v)] sp
         lower pat list binds env ps (idx + 1) arity True sp st1
+      -- a parameter matched as a rebuilt list gives its value to the name of the list, when
+      -- the clause may empty the parameters (the same condition as for a plain variable)
+      lower pat list binds env ((PatCtor ":as:" as_args):ps) idx arity True sp st =
+        st1 = lower pat binds env (PatCtor ":as:" as_args) idx True sp st
+        lower pat list binds env ps (idx + 1) arity True sp st1
       lower pat list binds env (p:ps) idx arity move_args sp st =
         st1 = lower pat binds env p idx False sp st
         lower pat list binds env ps (idx + 1) arity move_args sp st1
+
+-- ── Clauses: guards, one clause, the clauses of a function ──
 
 fn :: guards have otherwise [RGuard] => Bool
       guards have otherwise []       =  False
@@ -3802,6 +3586,8 @@ fn :: lower cases list RNativeEnv [RFnCase] Int RNativeCode => RNativeCode
       lower cases list env (c:cs) sp st =
         st1 = lower single case env c False sp st
         lower cases list env cs sp st1
+
+-- ── A function that gives () drops the value of its last line ──
 
 fn :: wrap unit return stmts String RStrIntMap [RStmt] => [RStmt]
       wrap unit return stmts _ _ [] = [StmtExpr EUnit]
@@ -3857,7 +3643,8 @@ fn :: maybe wrap unit cases String String RStrIntMap [RFnCase] => [RFnCase]
 -- `f (a:b:rest) = ... (b:rest)`: the clause rebuilds a list its pattern
 -- took apart. The parser makes `(b:rest)` the concatenation `[b] :: rest`,
 -- a new list built from `rest`. This pass names the list matched by every
--- cons node `(h1: ... :hk:r)` (all of them variables) whose rebuild
+-- cons node `(h1: ... :hk:r)` (each head a variable or a value the pattern
+-- fixes: a constructor, a number; see `cons node names`) whose rebuild
 -- `[h1, ..., hk] :: r` occurs in the clause: the node becomes the pattern
 -- `:as:` (the name, then the node), and each rebuild becomes the name. The
 -- rebuild costs nothing and copies nothing. A clause that binds one of
@@ -4026,9 +3813,6 @@ fn :: share cons expr RExpr [String] => RExpr
       share cons expr (EBin bop l r) keys =  EBin bop (share cons expr l keys) (share cons expr r keys)
       share cons expr e keys =  expr map kids e (x => share cons expr x keys)
 
-fn :: share cons exprs [RExpr] [String] => [RExpr]
-      share cons exprs es keys =  map (e => share cons expr e keys) es
-
 -- ── OPT-022: a record field read at the last use of the record moves out ──
 -- `in_record i n acc = ... Acc ([i] :: (a_list acc)) ...` read the list with a
 -- field read, which clones it: the list was held twice (by the record and by
@@ -4054,7 +3838,6 @@ fn :: add big field marks of [RField] RStrIntMap => RStrIntMap
 fn :: is big field type String => Bool
       is big field type ftype =  ftype == "String" or ((str len ftype) >= 2 and (str slice ftype 0 1) == "[")
 
--- A getter whose field can be taken: a plain accessor of a large field with one position.
 -- ── OPT-023: the only use of a name moves instead of cloning ──────────────
 -- `st1 = f st x` clones `st` into the argument, so the callee sees two owners and an in-place
 -- update inside it (`ins :: [one]`) copies. A chain of such states made every step cost the size of
@@ -4221,6 +4004,7 @@ fn :: move callee ok String Int RStrIntMap => Bool
         | is upper ident f = True
         | otherwise = (str int map lookup fam f) == n
 
+-- A getter whose field can be taken: a plain accessor of a large field with one position.
 fn :: take field ok String RStrIntMap RStrIntMap => Bool
       take field ok g fam fm =  (str int map lookup fam ("#g " + g)) == 1 and (str int map lookup fm ("#fb " + g)) == 1 and (non neg int (str int map lookup fm ("#fa " + g))) == 0
 
@@ -4558,8 +4342,27 @@ fn :: build spawn dispatch instrs [RFnEntry] RStrIntMap RStrSet Int [RNativeInst
           lbl2 = lbl + 1
           arm = [NMatchStr 0 off (str len name), NJumpIfZero lbl2, NMatchTuple 1 2, NJumpIfZero lbl, NTupleGet 1 0, NStoreSlot 2, NTupleGet 1 1, NStoreSlot 5, NTupleGet 5 0, NStoreSlot 3, NTupleGet 5 1, NStoreSlot 4, NCallFn fid 2 3, NReturn, NLabel lbl, NTupleGet 1 0, NStoreSlot 2, NTupleGet 1 1, NStoreSlot 3, NTupleGet 1 2, NStoreSlot 4, NCallFn fid 2 3, NReturn, NLabel lbl2]
           build spawn dispatch instrs rest str_map disp_set (lbl + 2) (rev native instrs arm rev_acc)
+        | arity >= 4 =
+          -- The argument is a tuple with one item for each parameter (the message of an agent
+          -- of this function). There was no arm above three parameters: the call gave ()
+          -- without a word (docs/compiler/FINDINGS.md, A12). The frame has `spawn dispatch slots`.
+          off = lookup str off str_map name
+          arm = [NMatchStr 0 off (str len name), NJumpIfZero lbl, NMatchTuple 1 arity, NJumpIfZero lbl] :: (build spawn unpack tuple 0 arity) :: [NCallFn fid 2 arity, NReturn, NLabel lbl]
+          build spawn dispatch instrs rest str_map disp_set (lbl + 1) (rev native instrs arm rev_acc)
         | otherwise =
           build spawn dispatch instrs rest str_map disp_set lbl rev_acc
+
+-- Item `idx` of the tuple in slot 1 goes to slot 2 + idx: the arguments of the call.
+fn :: build spawn unpack tuple Int Int => [RNativeInstr]
+      build spawn unpack tuple idx count
+        | idx >= count = []
+        | otherwise =
+          [NTupleGet 1 idx, NStoreSlot (2 + idx)] :: (build spawn unpack tuple (idx + 1) count)
+
+-- The slots of `__rg_dispatch_spawn`: six for the arms up to three parameters, and room for
+-- the arguments of the widest function from slot 2 on.
+fn :: spawn dispatch slots [RFnEntry] => Int
+      spawn dispatch slots fn_tbl =  max int 6 (3 + (highest entry arity fn_tbl))
 
 fn :: highest entry arity [RFnEntry] => Int
       highest entry arity []         =  0
@@ -4790,26 +4593,33 @@ fn :: shadowed builtin names [RFnDef] => [String]
         | is shadowable builtin name name = [name] :: (shadowed builtin names fs)
         | otherwise                       = shadowed builtin names fs
 
-fn :: shadow name String RStrSet => String
-      shadow name n names
-        | str set has names n = "__user__" + n
+-- `locals` are the names a clause binds (parameters, `x = ...`, `where`). Such a name is the
+-- local in that clause, not the function, and it keeps its name: the patterns and the bindings
+-- are not renamed, so a renamed read found no local and gave the function instead
+-- (docs/compiler/FINDINGS.md, A11).
+fn :: shadow name String RStrSet [String] => String
+      shadow name n names locals
+        | (str set has names n) and (not (list contains locals n)) = "__user__" + n
         | otherwise           = n
 
-fn :: shadow expr RExpr RStrSet => RExpr
-      shadow expr (EVar v) names                    =  EVar (shadow name v names)
-      shadow expr (ECall f args) names              =  ECall (shadow name f names) (shadow exprs args names)
-      shadow expr e names                              =  expr map kids e (x => shadow expr x names)
+fn :: shadow expr RExpr RStrSet [String] => RExpr
+      shadow expr (EVar v) names locals             =  EVar (shadow name v names locals)
+      shadow expr (ECall f args) names locals       =  ECall (shadow name f names locals) (shadow exprs args names locals)
+      shadow expr e names locals                    =  expr map kids e (x => shadow expr x names locals)
 
-fn :: shadow exprs [RExpr] RStrSet => [RExpr]
-      shadow exprs es names =  map (e => shadow expr e names) es
+fn :: shadow exprs [RExpr] RStrSet [String] => [RExpr]
+      shadow exprs es names locals =  map (e => shadow expr e names locals) es
 
 fn :: shadow cases [RFnCase] RStrSet => [RFnCase]
       shadow cases []                       _     =  []
-      shadow cases ((FnCase ps gs b):cs)    names =  [FnCase ps (guards map exprs gs (x => shadow expr x names)) (shadow expr b names)] :: (shadow cases cs names)
+      shadow cases ((FnCase ps gs b):cs)    names =  [shadow case ps gs b names (collect cases all locals [FnCase ps gs b] [])] :: (shadow cases cs names)
+
+fn :: shadow case [RPattern] [RGuard] RExpr RStrSet [String] => RFnCase
+      shadow case ps gs b names locals =  FnCase ps (guards map exprs gs (x => shadow expr x names locals)) (shadow expr b names locals)
 
 fn :: shadow fndefs [RFnDef] RStrSet => [RFnDef]
       shadow fndefs []                         _     =  []
-      shadow fndefs ((FnDef n tps r cs):fs)    names =  [FnDef (shadow name n names) tps r (shadow cases cs names)] :: (shadow fndefs fs names)
+      shadow fndefs ((FnDef n tps r cs):fs)    names =  [FnDef (shadow name n names []) tps r (shadow cases cs names)] :: (shadow fndefs fs names)
 
 fn :: shadow builtins [RFnDef] => [RFnDef]
       shadow builtins fns =  shadow builtins with fns (shadowed builtin names fns)
@@ -4922,15 +4732,26 @@ fn :: idem param errors String [String] [String] => [String]
 
 -- The processor operations first (their numbers are those of the program as written), then
 -- the idem functions.
+-- The names of the operations, of the units and of the idem functions are each found once
+-- here and passed on: each is a walk over all the functions of the program.
 fn :: lower program to native RProgram [String] => RNativeProg
-      lower program to native (Program fns tys) infos
-        | (list len (cpu operation names fns fns [])) == 0 = lower idem program to native (Program fns tys) infos
-        | otherwise = lower idem program to native (Program (with cpu units fns (cpu unit names fns)) tys) (with cpu infos infos (cpu unit names fns) [])
+      lower program to native (Program fns tys) infos =
+        lower cpu program to native (Program fns tys) infos (cpu operation names fns fns [])
+
+fn :: lower cpu program to native RProgram [String] [String] => RNativeProg
+      lower cpu program to native prog infos [] =  lower idem program to native prog infos
+      lower cpu program to native (Program fns tys) infos ops =
+        units = cpu unit names fns ops
+        lower idem program to native (Program (with cpu units fns units) tys) (with cpu infos infos units [])
 
 fn :: lower idem program to native RProgram [String] => RNativeProg
-      lower idem program to native (Program fns tys) infos
-        | (list len (idem names fns fns [])) == 0 = lower plain program to native (Program fns tys) infos
-        | otherwise = lower plain program to native (Program (with idem units fns (idem names fns fns [])) tys) (with idem infos infos (idem names fns fns []) [])
+      lower idem program to native (Program fns tys) infos =
+        lower idem program with (Program fns tys) infos (idem names fns fns [])
+
+fn :: lower idem program with RProgram [String] [String] => RNativeProg
+      lower idem program with prog infos [] =  lower plain program to native prog infos
+      lower idem program with (Program fns tys) infos names =
+        lower plain program to native (Program (with idem units fns names) tys) (with idem infos infos names [])
 
 fn :: lower plain program to native RProgram [String] => RNativeProg
       lower plain program to native (Program user_fns0 tys) infos =
@@ -4954,7 +4775,7 @@ fn :: lower plain program to native RProgram [String] => RNativeProg
         fn_names = collect fn names fns
         fn_name_set = str list to set fn_names StrSetEmpty
         field_names = collect field names field_tbl
-        field_alts = ambiguous field alts (collect field alts tys []) (collect field alts tys [])
+        field_alts = ambiguous field alts (collect field alts tys [])
         str_pool = build str pool fns (field_names :: (field alt strs field_alts) :: (no match msgs fns) :: [gen tensor oob msg])
         rodata_str = pool rodata str_pool
         str_map = pool str map str_pool
@@ -4970,7 +4791,7 @@ fn :: lower plain program to native RProgram [String] => RNativeProg
         fn_arity_map_b = add step form marks fns (add unit marks fns (add getter marks field_tbl fn_name_set (borrow masks fns borrow_excl fn_arity_map fn_arity_map)))
         entry_fid = lookup fn id map fn_id_map entry_name
         main_wrapper = build main wrapper with drains entry_fid (idem sink names fns fns []) fn_id_map
-        spawn_disp = NativeFn 2 "__rg_dispatch_spawn" 2 6 (build spawn dispatch entry fn_tbl str_map disp_set)
+        spawn_disp = NativeFn 2 "__rg_dispatch_spawn" 2 (spawn dispatch slots fn_tbl) (build spawn dispatch entry fn_tbl str_map disp_set)
         call2_slots = max int 7 (4 + (highest entry arity fn_tbl))
         call2_disp = NativeFn 3 "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set 1 [])
         binop_disp = NativeFn 4 "__rg_dispatch_binop" 3 6 (build binop dispatch instrs fn_tbl str_map 1 [])
@@ -5021,7 +4842,7 @@ fn :: lower library to native RProgram [String] => RNativeProg
         fn_names = collect fn names fns
         fn_name_set = str list to set fn_names StrSetEmpty
         field_names = collect field names field_tbl
-        field_alts = ambiguous field alts (collect field alts tys []) (collect field alts tys [])
+        field_alts = ambiguous field alts (collect field alts tys [])
         str_pool = build str pool fns (field_names :: (field alt strs field_alts) :: (no match msgs fns) :: [gen tensor oob msg])
         rodata_str = pool rodata str_pool
         str_map = pool str map str_pool
@@ -5034,7 +4855,7 @@ fn :: lower library to native RProgram [String] => RNativeProg
         disp_set = str list to set field_names fn_name_set
         entry_fid = lookup fn id map fn_id_map "main"
         main_wrapper = build lib entry wrapper entry_fid
-        spawn_disp = NativeFn 2 "__rg_dispatch_spawn" 2 6 (build spawn dispatch entry fn_tbl str_map disp_set)
+        spawn_disp = NativeFn 2 "__rg_dispatch_spawn" 2 (spawn dispatch slots fn_tbl) (build spawn dispatch entry fn_tbl str_map disp_set)
         call2_slots = max int 7 (4 + (highest entry arity fn_tbl))
         call2_disp = NativeFn 3 "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set 1 [])
         binop_disp = NativeFn 4 "__rg_dispatch_binop" 3 6 (build binop dispatch instrs fn_tbl str_map 1 [])
@@ -5054,7 +4875,7 @@ fn :: emit rglib payload RProgram String  => String
         prog -> count fn defs -> fn_count
         prog -> count type defs -> ty_count
         prog -> analyze rprogram -> join summaries -> summaries
-        "-- RIDGUNLIB1\n-- SELF_HOSTED_COMPILER: ridgunc v0.9.8\n-- FUNCTIONS: {fn_count}\n-- TYPES: {ty_count}\n{summaries}{raw_src}"
+        "-- RIDGUNLIB1\n-- SELF_HOSTED_COMPILER: ridgunc\n-- FUNCTIONS: {fn_count}\n-- TYPES: {ty_count}\n{summaries}{raw_src}"
 
 fn :: emit rglib file String     String      => Int
       emit rglib file input_path output_path =
@@ -5207,7 +5028,12 @@ fn :: build native target after check RProgram String String [RTypeError] [Strin
           t0 = timing now
           nprog = lower program to native prog infos
           timing report "lower to native code" t0 timing now
-          build native target with cpu nprog ((cpu units errors (program fn defs prog)) :: (idem errors (program fn defs prog) (idem names (program fn defs prog) (program fn defs prog) []) [])) (cpu units ir (program fn defs prog)) output_bin target_arch
+          -- The code of the processor operations is written once: its errors and its text come
+          -- from the same run (it was written twice, once for each).
+          fns = program fn defs prog
+          ops = cpu operation names fns fns []
+          gen = cpu program gen fns ops
+          build native target with cpu nprog ((cpu units errors fns ops gen) :: (idem errors fns (idem names fns fns []) [])) (cpu gen ir ops gen) output_bin target_arch
       build native target after check _ _ _ errs _ =
         echo (format type errors errs)
         1
@@ -5231,14 +5057,22 @@ fn :: build native so after check RProgram String String [RTypeError] [String] =
           echo "[ridgunc build --so] Error: no functions or types found in source"
           1
         | otherwise =
-          build native so for arch (lower library to native prog infos) output_so target_arch
+          fns = program fn defs prog
+          ops = cpu operation names fns fns []
+          build native so checked prog output_so target_arch infos ((cpu units errors fns ops (cpu program gen fns ops)) :: (idem errors fns (idem names fns fns []) []))
       build native so after check _ _ _ errs _ =
         echo (format type errors errs)
         1
 
-fn :: build native so library String String => Int
-      build native so library input_path output_so =
-        build native target so library input_path output_so "x86_64-linux"
+-- The errors of the `arch ::` and `idem ::` declarations stop a shared library as they stop an
+-- executable. This path did not ask for them: a declaration that `build` refuses made a
+-- library (docs/compiler/FINDINGS.md, A10).
+fn :: build native so checked RProgram String String [String] [String] => Int
+      build native so checked prog output_so target_arch infos [] =
+        build native so for arch (lower library to native prog infos) output_so target_arch
+      build native so checked _ _ _ _ errs =
+        echo ("[" + (str join errs ", ") + "]")
+        1
 
 fn :: build native executable String     String     => Int
       build native executable input_path output_bin =
@@ -5347,10 +5181,11 @@ fn :: word builtin mode String => Int
       word builtin mode "tensor_get_be64" =  19
       word builtin mode _ =  0
 
--- The size of an element of a kind as a power of two (3: a 64-bit word).
+-- True for the kinds whose elements are packed: bytes, 16-bit and 32-bit words.
 fn :: is packed raw kind String => Bool
       is packed raw kind k =  k == "B" or k == "H" or k == "W"
 
+-- The size of an element of a kind as a power of two (3: a 64-bit word).
 fn :: fuse kind lg String => Int
       fuse kind lg "B" =  0
       fuse kind lg "H" =  1
@@ -6036,13 +5871,10 @@ fn :: cpu variant head RFnDef => String String Int
 fn :: cpu head proc (String, String, Int) => String
       cpu head proc (p, _, _) =  p
 
-fn :: cpu head feats (String, String, Int) => String
-      cpu head feats (_, f, _) =  f
-
 fn :: cpu head by (String, String, Int) => Int
       cpu head by (_, _, n) =  n
 
--- A variant this back end can use in a wrapper: for x86-64, one group at a time.
+-- How many groups variant k of an operation takes at a time (its `by n`).
 fn :: cpu variant by [RFnDef] String Int => Int
       cpu variant by fns name k =  cpu head by (cpu variant head (cpu find fn fns (cpu variant name name k)))
 
@@ -6232,7 +6064,8 @@ fn :: cpu types of [String] => [CpuTy]
       cpu types of [] =  []
       cpu types of (s:ss) =  [cpu type of s] :: (cpu types of ss)
 
--- The result types: "Tensor:U8@16" or "(Tensor:U8@16, Tensor:U32@4)".
+-- The result types: "Tensor:U8@16" or "(Tensor:U8@16, Tensor:U32@4)". A loop over rows reads
+-- its result with this too: it may give a table (the one it was given and wrote).
 fn :: cpu result types String => [CpuTy]
       cpu result types s
         | str starts with s "(" = cpu types of (cpu split list (str slice s 1 ((str len s) - 1)) 0 0 [])
@@ -6270,10 +6103,26 @@ fn :: cpu any bad [CpuTy] => Bool
       cpu any bad (CtBad:_) =  True
       cpu any bad (_:ts) =  cpu any bad ts
 
+-- The result of an operation is a group or several groups. A table or an Int is a type the
+-- reader knows, so `cpu any bad` let it pass, and the build stopped later with a message that
+-- blamed the value of the body (docs/compiler/FINDINGS.md, A8).
+fn :: cpu all groups [CpuTy] => Bool
+      cpu all groups [] =  True
+      cpu all groups ((CtGrp _ _):ts) =  cpu all groups ts
+      cpu all groups _ =  False
+
 -- ── The text being written ───────────────────────────────────
 
 fn :: cpu gen new => CpuGen
       cpu gen new =  CpuGen "" 0 [] []
+
+-- The state with an empty text: the start of a piece that is written apart.
+fn :: cg fresh CpuGen => CpuGen
+      cg fresh st =  CpuGen "" (cg_n st) (cg_errs st) (cg_decls st)
+
+-- The text of `st`, then the text of the piece written apart; the counters of the piece.
+fn :: cg after CpuGen CpuGen => CpuGen
+      cg after st piece =  CpuGen ((cg_code st) + (cg_code piece)) (cg_n piece) (cg_errs piece) (cg_decls piece)
 
 fn :: cg line CpuGen String => CpuGen
       cg line st l =  CpuGen ((cg_code st) + l + "\n") (cg_n st) (cg_errs st) (cg_decls st)
@@ -6507,12 +6356,6 @@ fn :: cpu widen CpuVal Int CpuGen => CpuVal CpuGen
 
 -- ── Groups ───────────────────────────────────────────────────
 
-fn :: cpu index list [Int] Int Int [String] => [String]
-      cpu index list [] _ _ acc =  acc
-      cpu index list (i:is) lo hi acc
-        | i < lo or i >= hi = []
-        | otherwise = cpu index list is lo hi (acc :: ["i32 " + (int to str i)])
-
 -- The indices of a pick for g groups side by side, each of `nb` elements: group j reads its own
 -- elements. With two sources (`second` > 0, the size of the first vector) an index from `nb` on
 -- names the second one. [] when an index is out of range.
@@ -6708,11 +6551,28 @@ fn :: cpu fn name CpuCtx String => String
         | (cx_g ctx) > 1 = "@" + (cx_tag ctx) + "_o" + (int to str (cpu index of (cx_ops ctx) name 0)) + "_g"
         | otherwise = "@" + (cx_tag ctx) + "_o" + (int to str (cpu index of (cx_ops ctx) name 0))
 
+-- The arguments are checked against the parameters here. The type check does not know the size
+-- of the group that `group pick` or `group as` gives, and LLVM takes a call whose argument
+-- types are not those of the function: the program ran with a wrong value and no message
+-- (docs/compiler/FINDINGS.md, A9).
 fn :: cpu call CpuCtx String ([CpuVal], CpuGen) => CpuVal CpuGen
-      cpu call ctx name (args, st) =
-        rtys = cpu wide types (cpu result types (cpu fn ret (cpu find fn (cx_fns ctx) name))) (cx_g ctx)
-        st1 = cg def st ("call " + (cpu ret ty rtys) + " " + (cpu fn name ctx name) + "(" + (str join (cpu arg texts args) ", ") + ")")
-        cpu call results rtys (cg last st1) st1
+      cpu call ctx name (args, st)
+        | not (cpu args fit (cpu wide types (cpu types of (cpu fn params (cpu find fn (cx_fns ctx) name))) (cx_g ctx)) args) =
+          cpu bad st ("processor operation '" + name + "' is called with arguments that are not its parameters: each is a group of the same elements and size, the same kind of table, or a number, and there are as many")
+        | otherwise =
+          rtys = cpu wide types (cpu result types (cpu fn ret (cpu find fn (cx_fns ctx) name))) (cx_g ctx)
+          st1 = cg def st ("call " + (cpu ret ty rtys) + " " + (cpu fn name ctx name) + "(" + (str join (cpu arg texts args) ", ") + ")")
+          cpu call results rtys (cg last st1) st1
+
+-- True when each argument is what its parameter declares. An argument that is already an error
+-- passes: its message is written.
+fn :: cpu args fit [CpuTy] [CpuVal] => Bool
+      cpu args fit [] [] =  True
+      cpu args fit (_:ts) (CvBad:vs) =  cpu args fit ts vs
+      cpu args fit ((CtGrp lg n):ts) ((CvGrp lg2 n2 _):vs) =  lg == lg2 and n == n2 and (cpu args fit ts vs)
+      cpu args fit ((CtTbl lg k):ts) ((CvTbl lg2 k2 _):vs) =  lg == lg2 and k == k2 and (cpu args fit ts vs)
+      cpu args fit (CtInt:ts) ((CvInt _):vs) =  cpu args fit ts vs
+      cpu args fit _ _ =  False
 
 fn :: cpu call results [CpuTy] String CpuGen => CpuVal CpuGen
       cpu call results ((CtGrp lg n):[]) r st =  (CvGrp lg n r, st)
@@ -6794,7 +6654,7 @@ fn :: cpu body by CpuCtx String => Int
 
 fn :: cpu operation checked CpuCtx String String [CpuTy] [CpuTy] [String] RExpr CpuGen => CpuGen
       cpu operation checked ctx name feats ptys rtys names body st
-        | (cpu any bad ptys) or (cpu any bad rtys) = cg err st ("processor operation '" + name + "': a parameter is a group (a tensor of U8, U16 or U32 of 64 elements at most), a table of them or an Int; a result is a group")
+        | (cpu any bad ptys) or (not (cpu all groups rtys)) = cg err st ("processor operation '" + name + "': a parameter is a group (a tensor of U8, U16 or U32 of 64 elements at most), a table of them or an Int; a result is a group")
         | (list len names) != (list len ptys) or (list contains names "") = cg err st ("processor operation '" + name + "': the portable definition and each variant are one clause with a name for each parameter")
         | otherwise =
           st1 = cg line st ("define internal " + (cpu ret ty rtys) + " " + (cpu fn name ctx name) + "(" + (str join (cpu param texts ptys 0 []) ", ") + ") alwaysinline nounwind" + (cpu attrs feats) + " {{")
@@ -6913,14 +6773,15 @@ fn :: cpu plus words String Int Int [String] => [String]
 
 -- ── The unit of an operation: wrappers and the choice ────────
 
-fn :: cpu unit ir [RFnDef] [String] Int CpuGen => CpuGen
-      cpu unit ir fns ops idx st
+-- `units`: the names of all the units (`cpu unit names`), found once for the program.
+fn :: cpu unit ir [RFnDef] [String] [String] Int CpuGen => CpuGen
+      cpu unit ir fns ops units idx st
         | idx < (list len ops) =
           name = list nth or ops idx ""
           reach = cpu reach fns ops [name] []
           cpu unit sized fns ops idx name reach (cpu feature sets fns reach 1 []) 1 st
         | otherwise =
-          name = list nth or (cpu unit names fns) idx ""
+          name = list nth or units idx ""
           f = cpu find fn fns name
           reach = cpu reach fns ops (cpu loop calls (cpu loop stmts (cpu loop step f) []) (cpu loop next name (cpu loop step f)) ops) []
           cpu unit sized fns ops idx name reach (cpu feature sets fns reach (cpu loop width fns f reach) []) (cpu loop width fns f reach) st
@@ -6960,9 +6821,11 @@ fn :: cpu unit profiles [RFnDef] [String] Int String [String] [String] Int Int [
           ctx = CpuCtx fns ops sel tag 1 1
           wctx = CpuCtx fns ops wsel tag (cpu profile width wsel w) 1
           feats = str join (cpu sel feats fns ops wsel (cpu sel feats fns ops sel [])) ","
-          st1 = cpu wide operation fns wctx reach feats (cpu operation fns ctx reach feats st)
-          st2 = cpu unit wrapper ctx wctx name feats st1
-          cpu unit profiles fns ops idx name reach sets w (mask + 1) (keys :: [cpu profile key fns ops reach sets mask w]) st2
+          -- the profile is written in a text of its own and put after the unit so far once
+          -- (see `cpu all units`)
+          p1 = cpu wide operation fns wctx reach feats (cpu operation fns ctx reach feats (cg fresh st))
+          p2 = cpu unit wrapper ctx wctx name feats p1
+          cpu unit profiles fns ops idx name reach sets w (mask + 1) (keys :: [cpu profile key fns ops reach sets mask w]) (cg after st p2)
 
 -- A profile where every operation runs its portable definition gains nothing from wide turns.
 fn :: cpu profile width [Int] Int => Int
@@ -7195,13 +7058,7 @@ fn :: cpu is loop [RFnDef] [String] RFnDef => Bool
 
 fn :: cpu loop shape [String] RFnDef String [String] => Bool
       cpu loop shape ops (FnDef name ps ret cases) k pats =
-        (list len pats) == (list len ps) and (not (list contains pats "")) and (cpu last str pats) == k and (cpu last str ps) == "Int" and (not (cpu any bad (cpu types of ps))) and (not (cpu any bad (cpu loop result types ret))) and (list len (cpu loop next name (cpu loop step (FnDef name ps ret cases)))) == (list len ps) and (cpu counts down (cpu last expr (cpu loop next name (cpu loop step (FnDef name ps ret cases)))) k) and (list len (cpu loop calls (cpu loop stmts (cpu loop step (FnDef name ps ret cases)) []) (cpu loop next name (cpu loop step (FnDef name ps ret cases))) ops)) > 0
-
--- A loop may give a table (the one it was given and wrote), so its result types are as parameters.
-fn :: cpu loop result types String => [CpuTy]
-      cpu loop result types s
-        | str starts with s "(" = cpu types of (cpu split list (str slice s 1 ((str len s) - 1)) 0 0 [])
-        | otherwise = [cpu type of s]
+        (list len pats) == (list len ps) and (not (list contains pats "")) and (cpu last str pats) == k and (cpu last str ps) == "Int" and (not (cpu any bad (cpu types of ps))) and (not (cpu any bad (cpu result types ret))) and (list len (cpu loop next name (cpu loop step (FnDef name ps ret cases)))) == (list len ps) and (cpu counts down (cpu last expr (cpu loop next name (cpu loop step (FnDef name ps ret cases)))) k) and (list len (cpu loop calls (cpu loop stmts (cpu loop step (FnDef name ps ret cases)) []) (cpu loop next name (cpu loop step (FnDef name ps ret cases))) ops)) > 0
 
 fn :: cpu loop names [RFnDef] [RFnDef] [String] [String] => [String]
       cpu loop names [] _ _ acc =  acc
@@ -7210,8 +7067,9 @@ fn :: cpu loop names [RFnDef] [RFnDef] [String] [String] => [String]
         | otherwise = cpu loop names fs all ops acc
 
 -- Every unit of the program: the operations, then the loops.
-fn :: cpu unit names [RFnDef] => [String]
-      cpu unit names fns =  (cpu operation names fns fns []) :: (cpu loop names fns fns (cpu operation names fns fns []) [])
+-- `ops`: the operations (`cpu operation names`), which the caller has already.
+fn :: cpu unit names [RFnDef] [String] => [String]
+      cpu unit names fns ops =  ops :: (cpu loop names fns fns ops [])
 
 -- The statements of a step. A row write stores the group in the table; the names go to `env`.
 fn :: cpu step stmts CpuCtx [CpuBind] [RStmt] [RExpr] CpuGen => CpuVal CpuGen
@@ -7385,7 +7243,7 @@ fn :: cpu loop joined CpuCtx String RFnDef [CpuTy] [String] [CpuBind] Int CpuGen
         | (list len nexts) == (list len ptys) =
           st1 = cpu loop phis ptys nexts (g > 1) 0 (CpuGen (cg_code st) (cg_n body) (cg_errs body) (cg_decls body))
           st2 = cg line st1 ("  %stop = icmp sle i64 %ph" + (int to str ((list len ptys) - 1)) + ", 0\n  br i1 %stop, label %exit, label %body\nbody:\n" + (cg_code body) + "  br label %head\nexit:")
-          cpu loop end (cpu loop result types (cpu fn ret f)) (list len ptys) (cpu expr ctx env (cpu loop base f) st2)
+          cpu loop end (cpu result types (cpu fn ret f)) (list len ptys) (cpu expr ctx env (cpu loop base f) st2)
       cpu loop joined _ name _ _ _ _ _ st (_, body) =
         cg line (cg err (CpuGen (cg_code st) (cg_n body) (cg_errs body) (cg_decls body)) ("loop over rows '" + name + "': the call that repeats gives one value for each parameter")) "  unreachable\n}}\n"
 
@@ -7424,26 +7282,42 @@ fn :: cpu loop results [CpuTy] [CpuVal] [String] Int CpuGen => CpuGen
 
 -- ── The whole program ────────────────────────────────────────
 
-fn :: cpu all units [RFnDef] [String] Int Int CpuGen => CpuGen
-      cpu all units fns ops total idx st
-        | idx >= total = st
-        | otherwise = cpu all units fns ops total (idx + 1) (cpu unit ir fns ops idx st)
+-- Each unit is written in a text of its own (`st` comes in with an empty text and the
+-- counters of the units before); `parts` keeps the texts of the units already written, and
+-- they are joined once at the end. Why: a line added to a text that has two holders copies
+-- the text (`cg line`, `cg def` after a `cg last` of the same state), so one text for the
+-- whole program cost the square of its length.
+fn :: cpu all units [RFnDef] [String] [String] Int Int [String] CpuGen => CpuGen
+      cpu all units fns ops units total idx parts st
+        | idx >= total = CpuGen (str join parts "") (cg_n st) (cg_errs st) (cg_decls st)
+        | otherwise = cpu all units next fns ops units total idx parts (cpu unit ir fns ops units idx st)
 
-fn :: cpu program gen [RFnDef] => CpuGen
-      cpu program gen fns =  cpu all units fns (cpu operation names fns fns []) (list len (cpu unit names fns)) 0 cpu gen new
+fn :: cpu all units next [RFnDef] [String] [String] Int Int [String] CpuGen => CpuGen
+      cpu all units next fns ops units total idx parts st =
+        cpu all units fns ops units total (idx + 1) (parts :: [cg_code st]) (cg fresh st)
+
+-- The code of every unit of the program. `ops`: the operations; without one there is no unit
+-- (a loop over rows is a unit only when it calls an operation).
+fn :: cpu program gen [RFnDef] [String] => CpuGen
+      cpu program gen _ [] =  cpu gen new
+      cpu program gen fns ops =  cpu program gen units fns ops (cpu unit names fns ops)
+
+fn :: cpu program gen units [RFnDef] [String] [String] => CpuGen
+      cpu program gen units fns ops units =  cpu all units fns ops units (list len units) 0 [] cpu gen new
 
 -- The LLVM IR of the processor operations of a program; "" when it has none.
-fn :: cpu units ir [RFnDef] => String
-      cpu units ir fns
-        | (list len (cpu operation names fns fns [])) == 0 = ""
-        | otherwise = cpu units text (cpu program gen fns)
+-- `gen`: what `cpu program gen` gave for the program.
+fn :: cpu gen ir [String] CpuGen => String
+      cpu gen ir [] _ =  ""
+      cpu gen ir _ gen =  cpu units text gen
 
 fn :: cpu units text CpuGen => String
       cpu units text st =
         "declare i64 @rg_cpu_has(i64, i64)\ndeclare i64 @rg_cpu_rows(i64, i64, i64)\ndeclare void @rg_cpu_check(i64, i64)\ndeclare i64 @rg_cpu_open(i64, i64, i64)\ndeclare i64 @rg_cpu_table(i64)\ndeclare i64 @rg_cpu_new(i64, i64, ptr)\ndeclare i64 @rg_cpu_int(i64)\ndeclare void @rg_cpu_drop(ptr, i64)\ndeclare i64 @rg_cpu_tuple(ptr, i64)\n" + (str join (cg_decls st) "\n") + "\n\n" + (cg_code st)
 
 -- What stops the build: one text for each error.
-fn :: cpu units errors [RFnDef] => [String]
-      cpu units errors fns
-        | (list len (cpu operation names fns fns [])) == 0 = []
-        | otherwise = (cpu variant errors fns (cpu operation names fns fns []) []) :: (cg_errs (cpu program gen fns))
+-- `ops` and `gen`: the operations and what `cpu program gen` gave for them; the caller runs it
+-- once and takes the errors here and the text from `cpu gen ir`.
+fn :: cpu units errors [RFnDef] [String] CpuGen => [String]
+      cpu units errors _ [] _ =  []
+      cpu units errors fns ops gen =  (cpu variant errors fns ops []) :: (cg_errs gen)

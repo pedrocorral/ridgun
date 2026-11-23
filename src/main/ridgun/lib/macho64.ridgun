@@ -20,6 +20,10 @@ fn :: u32 be Int => [Int]
         u = normalize u32 v
         [(u / 16777216) % 256, (u / 65536) % 256, (u / 256) % 256, u % 256]
 
+-- For a value from 0 to 2^63 - 1 (sizes and file offsets).
+fn :: u64 be Int => [Int]
+      u64 be v   =  (u32 be (v / 4294967296)) :: (u32 be (v % 4294967296))
+
 fn :: pad str bytes String Int       => [Int]
       pad str bytes s      total_len =
         bs = str to bytes s
@@ -122,14 +126,21 @@ fn :: build macho64 adhoc codesig Int             => [Int]
         hash_off = cd_hdr_len + 8
         cd_len = hash_off + (n_pages * 32)
         super_len = 20 + cd_len
+        -- The pages are not hashed: every slot holds the same digest, the
         -- SHA-256 of "ridgun-macho64-adhoc-code-directory", written out: the compiler has no SHA-256 (FR-COMP-034 AC-5)
         page_digest = macho64 adhoc page digest
         hashes = repeat hash slots n_pages page_digest []
         super_hdr = (u32 be 4208856256) :: (u32 be super_len) :: (u32 be 1) :: (u32 be 0) :: (u32 be 20)
         -- version = 0x20400 (132096), flags = 0x20002 (131074 adhoc | linker-signed), hashOffset, identOffset = 88
         cd_part1 = (u32 be 4208856066) :: (u32 be cd_len) :: (u32 be 132096) :: (u32 be 131074) :: (u32 be hash_off) :: (u32 be 88) :: (u32 be 0) :: (u32 be n_pages) :: (u32 be text_seg_filesz)
-        -- hashSize = 32, hashType = 2 (SHA-256), platform = 0, pageSize = 12 (4096B)
-        cd_part2 = [32, 2, 0, 12] :: (u32 be 0) :: (u32 be 0) :: (u32 be 0) :: (u64 le 0) :: (u64 le 4194304) :: (u64 le text_seg_filesz) :: (u64 le 0) :: (u64 le 0)
+        -- The 36 bytes above end at codeLimit. The 52 below make the header 88,
+        -- the size of a CodeDirectory of version 0x20400, so the identifier
+        -- starts at identOffset and the hashes at hashOffset. Every field of a
+        -- code signature is big-endian.
+        -- hashSize = 32, hashType = 2 (SHA-256), platform = 0, pageSize = 12 (4096B),
+        -- spare2, scatterOffset, teamOffset, spare3 (4 bytes each, 0),
+        -- codeLimit64 = 0, execSegBase, execSegLimit, execSegFlags = 0 (8 bytes each)
+        cd_part2 = [32, 2, 0, 12] :: (u32 be 0) :: (u32 be 0) :: (u32 be 0) :: (u32 be 0) :: (u64 be 0) :: (u64 be 4194304) :: (u64 be text_seg_filesz) :: (u64 be 0)
         super_hdr :: cd_part1 :: cd_part2 :: ident_bytes :: hashes
 
 fn :: build macho64 page0 Int Int Int Int Int Int Int Int Int => [Int]

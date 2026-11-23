@@ -1,0 +1,90 @@
+-- aspect: result, neighbours
+-- case: a function is run as a job by its agent when it reaches a blocking call through a chain of 13 callers written in an order that marks one caller for each round; `send` comes back before the work ends; up to 1.0.67 the search stopped after 8 rounds and the agent ran the function inside `send`
+-- source: docs/compiler/FINDINGS.md A2
+-- needs-threads
+-- expect-output:
+--   none yet
+--   15
+
+type OptionInt = Some Int | None
+
+fn :: link n2 Int => Int
+      link n2 n
+        | n < 0 = 0 - 1
+        | otherwise = (link one n) + 1
+
+fn :: link one Int => Int
+      link one n =
+        sys sleep ms 300
+        n + 1
+
+fn :: link n4 Int => Int
+      link n4 n
+        | n < 0 = 0 - 1
+        | otherwise = (link n3 n) + 1
+
+fn :: link n3 Int => Int
+      link n3 n
+        | n < 0 = 0 - 1
+        | otherwise = (link n2 n) + 1
+
+fn :: link n6 Int => Int
+      link n6 n
+        | n < 0 = 0 - 1
+        | otherwise = (link n5 n) + 1
+
+fn :: link n5 Int => Int
+      link n5 n
+        | n < 0 = 0 - 1
+        | otherwise = (link n4 n) + 1
+
+fn :: link n8 Int => Int
+      link n8 n
+        | n < 0 = 0 - 1
+        | otherwise = (link n7 n) + 1
+
+fn :: link n7 Int => Int
+      link n7 n
+        | n < 0 = 0 - 1
+        | otherwise = (link n6 n) + 1
+
+fn :: link n10 Int => Int
+      link n10 n
+        | n < 0 = 0 - 1
+        | otherwise = (link n9 n) + 1
+
+fn :: link n9 Int => Int
+      link n9 n
+        | n < 0 = 0 - 1
+        | otherwise = (link n8 n) + 1
+
+fn :: link n12 Int => Int
+      link n12 n
+        | n < 0 = 0 - 1
+        | otherwise = (link n11 n) + 1
+
+fn :: link n11 Int => Int
+      link n11 n
+        | n < 0 = 0 - 1
+        | otherwise = (link n10 n) + 1
+
+fn :: link n14 Int => Int
+      link n14 n
+        | n < 0 = 0 - 1
+        | otherwise = (link n13 n) + 1
+
+fn :: link n13 Int => Int
+      link n13 n
+        | n < 0 = 0 - 1
+        | otherwise = (link n12 n) + 1
+
+fn :: describe OptionInt => String
+      describe (Some v) =  "already there " + (int to str v)
+      describe None     =  "none yet"
+
+fn :: main => ()
+      main =
+        ag = agent (link n14)
+        send 1 to ag
+        echo (describe (try receive from ag))
+        echo (int to str (receive from ag))

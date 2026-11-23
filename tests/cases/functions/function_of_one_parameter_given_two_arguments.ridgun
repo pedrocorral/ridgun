@@ -1,0 +1,17 @@
+-- aspect: result, neighbours
+-- case: `adder 5 10`, with `adder` a function of one parameter that gives a function, is `(adder 5) 10`: the three ways to write it give 15 (the first printed the closure up to 1.0.67)
+-- source: docs/compiler/FINDINGS.md A12
+-- expect-output:
+--   15
+--   15
+--   15
+
+fn :: adder Int => (Int => Int)
+      adder a =  (b => a + b)
+
+fn :: main => ()
+      main =
+        echo (adder 5 10)
+        echo ((adder 5) 10)
+        f = adder 5
+        echo (f 10)

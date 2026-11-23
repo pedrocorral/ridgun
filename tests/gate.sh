@@ -43,6 +43,12 @@ RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-cli.sh > "$V/cli.txt" 2>&1
 rc=$?; echo "command line rc $rc : $(tail -1 "$V/cli.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-build-time.sh > "$V/buildtime.txt" 2>&1
 rc=$?; echo "build time rc $rc : $(tail -1 "$V/buildtime.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-lowering-size.sh > "$V/loweringsize.txt" 2>&1
+rc=$?; echo "lowering size rc $rc : $(tail -1 "$V/loweringsize.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-parse-time.sh > "$V/parsetime.txt" 2>&1
+rc=$?; echo "parse time rc $rc : $(tail -1 "$V/parsetime.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+mkdir -p "$V/so"; bash tests/toolchain/so_refuses_arch_and_idem_errors.sh "$V/k2" "$V/so" > "$V/so.txt" 2>&1
+if [ "$(tr '\n' ' ' < "$V/so.txt")" = "IDEM_OK ARCH_OK PLAIN_OK " ]; then echo "shared library checks rc 0" >> "$ST"; else echo "shared library checks rc 1 : $(tr '\n' ' ' < "$V/so.txt" | cut -c1-80)" >> "$ST"; ok=0; fi
 RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-internal-errors.sh > "$V/internal.txt" 2>&1
 rc=$?; echo "internal errors rc $rc : $(tail -1 "$V/internal.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 STABLE=$V/stable timeout 1500 sh tests/runtime/run-stable.sh > "$V/stabletool.txt" 2>&1

@@ -117,6 +117,7 @@ fn :: arm64 instr size RNativeInstr       => Int
       arm64 instr size (NMatchAdt _ _ _ -2) = 16
       arm64 instr size (NMatchAdt _ _ _ -3) = 32
       arm64 instr size (NMatchAdt _ _ _ -4) = 32
+      arm64 instr size (NMatchAdt _ _ _ -5) = 32
       arm64 instr size (NMatchAdt _ _ _ _) = 56
       arm64 instr size (NListHead _)      =  8
       arm64 instr size (NListTail _)      =  8
@@ -155,8 +156,11 @@ fn :: arm64 instr size RNativeInstr       => Int
       arm64 instr size (NCallIndirect1 _ _) = 12
       arm64 instr size (NCallIndirect2 _ _) = 12
       arm64 instr size (NTailCall _ _)    =  60
-      arm64 instr size (NTailCallFn _ _ _ _) = 60
-      arm64 instr size NReturn            =  52
+      -- NTailCallFn is NCallFn (8) followed by NReturn (56).
+      arm64 instr size (NTailCallFn _ _ _ _) = 64
+      -- NReturn is 14 words: mov, mov, 4 for the slot count, bl, 4 for the
+      -- frame size, add sp, ldp, ret.
+      arm64 instr size NReturn            =  56
 
 fn :: arm64 scan instrs [RNativeInstr] Int [RLabelEntry] => RScanResult
       arm64 scan instrs [] cur_off labels = ScanResult cur_off labels
@@ -248,6 +252,11 @@ fn :: arm64 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         (arm64 ldr slot 1 slot) :: (u32 le (arm64 movz 0 0 0)) :: (u32 le 3019899009) :: (u32 le 4064283711) :: (u32 le 1409286241) :: (u32 le 4181721121) :: (u32 le 4043310111) :: (u32 le 2594117600)
       arm64 encode instr (NMatchAdt slot _ _ -4) _ _ _ _ _ _ =
         (arm64 ldr slot 1 slot) :: (u32 le (arm64 movz 0 0 0)) :: (u32 le 3019899009) :: (u32 le 4064283711) :: (u32 le 1409286241) :: (u32 le 4181721121) :: (u32 le 4043309087) :: (u32 le 2594117600)
+      -- Heap tag 5, as on x86-64 and LLVM: the same words as -3 and -4 with
+      -- CMP X1, #5. Without this clause the marker fell to the general case,
+      -- which compares the value with a rodata address.
+      arm64 encode instr (NMatchAdt slot _ _ -5) _ _ _ _ _ _ =
+        (arm64 ldr slot 1 slot) :: (u32 le (arm64 movz 0 0 0)) :: (u32 le 3019899009) :: (u32 le 4064283711) :: (u32 le 1409286241) :: (u32 le 4181721121) :: (u32 le 4043314207) :: (u32 le 2594117600)
       arm64 encode instr (NMatchAdt slot off len arity) cur_vaddr _ _ rodata_vaddr _ _ =
         (arm64 ldr slot 0 slot) :: (arm64 mov imm64 1 (rodata_vaddr + off)) :: (arm64 mov imm64 2 len) :: (arm64 mov imm64 3 arity) :: (arm64 bl rt 31 (cur_vaddr + 52))
       arm64 encode instr (NListHead slot) cur_vaddr _ _ _ _ _ =
@@ -502,8 +511,9 @@ fn :: arm64 rt slot Int => [Int]
       arm64 rt slot 52  =  (arm64 mov reg 0 2) :: arm64 ret
       -- rt_53 (rg_call_indirect1): branch to 0x401318
       arm64 rt slot 53  =  (arm64 b 4199192 4198824) :: arm64 nop
-      -- rt_54 (rg_call_indirect2): branch to 0x40132C
-      arm64 rt slot 54  =  (arm64 b 4199212 4198832) :: arm64 nop
+      -- rt_54 (rg_call_indirect2): branch to 0x401330. The slot 53 routine is
+      -- 6 words (0x401318..0x401330), so this one starts 24 bytes after it.
+      arm64 rt slot 54  =  (arm64 b 4199216 4198832) :: arm64 nop
       -- rt_55 (rg_call_builtin / PAL dispatch): branch to 0x401270 (+46 words from slot 55)
       arm64 rt slot 55  =  (arm64 b 4199024 4198840) :: arm64 nop
       -- Default slot: RET ; NOP
@@ -582,12 +592,12 @@ fn :: arm64 rt slot39 index set => [Int]
       arm64 rt slot39 index set =
         (arm64 ldr base 9 0) :: (arm64 ldr base 10 1) :: (arm64 asr1 10 10) :: (u32 le 4163574595) :: arm64 ret
 
--- 0x401318 (Slot 53: rg_call_indirect1, 5 words = 20 bytes): MOV X9, #0x400088 ; LDR X10, [X9] ; BR X10
+-- 0x401318 (Slot 53: rg_call_indirect1, 6 words = 24 bytes): MOV X9, #0x400088 (4 words) ; LDR X10, [X9] ; BR X10
 fn :: arm64 rt slot53 call indirect1 => [Int]
       arm64 rt slot53 call indirect1 =
         (arm64 mov imm64 9 4194440) :: (arm64 ldr base 10 9) :: (u32 le (3592355840 + (10 * 32)))
 
--- 0x40132C (Slot 54: rg_call_indirect2, 5 words = 20 bytes): MOV X9, #0x400090 ; LDR X10, [X9] ; BR X10
+-- 0x401330 (Slot 54: rg_call_indirect2, 6 words = 24 bytes): MOV X9, #0x400090 (4 words) ; LDR X10, [X9] ; BR X10
 fn :: arm64 rt slot54 call indirect2 => [Int]
       arm64 rt slot54 call indirect2 =
         (arm64 mov imm64 9 4194448) :: (arm64 ldr base 10 9) :: (u32 le (3592355840 + (10 * 32)))

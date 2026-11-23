@@ -188,7 +188,7 @@ fn :: win hint names [String] [Int] => [Int]
       win hint names []     acc =  acc
       win hint names (s:ss) acc =  win hint names ss (acc :: (u16 le 0) :: (pad pe str s ((win hn size s) - 2)))
 
--- The lookup tables of the three DLLs; also the initial import address table.
+-- The lookup tables of the four DLLs; also the initial import address table.
 fn :: win thunk tables Int => [Int]
       win thunk tables idata_rva =
         n = (list len (win kernel32 imports)) + (list len (win synch imports)) + (list len (win advapi imports)) + (list len (win ws2 imports))
@@ -265,18 +265,25 @@ fn :: win sys sites RNativeInstr => [Int]
       win sys sites _                      =  []
 
 -- Turn the `syscall` (15, 5) at each offset, ascending, into `ud2` (15, 11).
--- A site that does not hold 15, 5 stops the patching (the unit test checks
--- that no site is missed).
+-- A site that does not hold 15, 5, or that is past the end of the bytes or
+-- out of order, stops the build: a `syscall` left in a Windows image is a
+-- fault at run time, far from its cause.
 fn :: patch ud2 [Int] [Int] => [Int]
       patch ud2 bytes []     =  bytes
       patch ud2 bytes (s:ss) =  patch ud2 walk bytes 0 s ss []
 
 fn :: patch ud2 walk [Int] Int Int [Int] [Int] => [Int]
-      patch ud2 walk []     _ _ _  acc =  acc
+      patch ud2 walk []     _ s _  acc =  patch ud2 fail s acc
       patch ud2 walk (b:bs) i s ss acc
         | i < s = patch ud2 walk bs (i + 1) s ss (acc :: [b])
         | i == s and b == 15 and (list nth or bs 0 0) == 5 = patch ud2 next (list drop bs 1) (i + 2) ss (acc :: [15, 11])
-        | otherwise = acc :: [b] :: bs
+        | otherwise = patch ud2 fail s (acc :: [b] :: bs)
+
+fn :: patch ud2 fail Int [Int] => [Int]
+      patch ud2 fail s bytes =
+        echo "[ridgunc] internal error: the Windows image has no `syscall` (15, 5) at offset {s} of the bytes to patch; the list of sites does not match the code. Please report it."
+        sys exit 70
+        bytes
 
 fn :: patch ud2 next [Int] Int [Int] [Int] => [Int]
       patch ud2 next bytes _ []     acc =  acc :: bytes
