@@ -1,0 +1,7 @@
+-- aspect: errors
+-- case: a character that is not of the language (`$`), outside a text in quotes or a comment, stops the build with a message that names it; up to 1.0.66 it was read as the end of the line and the message spoke of what came after
+-- source: docs/compiler/FINDINGS.md A16
+-- expect-build-error: unknown character '$' (code 36)
+
+fn :: main => ()
+      main =  echo "a" $ "b"

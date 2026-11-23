@@ -4190,15 +4190,14 @@ fn :: cmp str chars String String Int Int => Int
         | (str char at a i) > (str char at b i) = 1
         | otherwise = cmp str chars a b (i + 1) len
 
+-- The place of a name in the search trees of the compiler (sets and maps of names): a hash of
+-- the whole name, so names that look alike (`step1`, `step2`, ...; `sha256 round`, `sha256
+-- rounds`) go to different sides and the trees stay shallow. Up to 1.0.66 it was a number made
+-- of four characters and the length: such names fell in a few classes, were then ordered by
+-- their text, and a tree filled in that order became a list (3 000 functions named `step<n>`:
+-- 2.1 s to lower, 0.76 s now).
 fn :: str bst prio String => Int
-      str bst prio "" = 0
-      str bst prio s =
-        n = str len s
-        c0 = str char at s 0
-        c1 = str char at s (n - 1)
-        c2 = str char at s ((n - 1) / 2)
-        c3 = str char at s ((n - 1) / 3)
-        ((c1 * 40503) + (c0 * 25163) + (c2 * 15401) + (c3 * 9521) + (n * 5881)) % 65521
+      str bst prio s =  siphash13 range low "ridgun-bst-order" s 0 (str len s)
 
 fn :: cmp str bst prio String String Int Int => Int
       cmp str bst prio _ _ pa pb
@@ -8510,6 +8509,21 @@ fn :: int lit fn range msg String String => String
       int lit fn range msg "" text =  int lit range msg text
       int lit fn range msg fn_name text =  (int lit range msg text) + " in function '" + fn_name + "'"
 
+-- A character the lexer does not know (`TokBadInt "char <code>"`): the message shows it when
+-- it can be printed, and always gives its code.
+fn :: unknown char error fndef String Int => RFnDef
+      unknown char error fndef fn_name code =
+        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr ("unknown character " + (shown char code) + "(code " + (int to str code) + ")" + (in fn text fn_name) + ": it is not part of the language outside a text in quotes or a comment")])]
+
+fn :: shown char Int => String
+      shown char code
+        | code > 32 and code < 127 = "'" + (char from code code) + "' "
+        | otherwise = ""
+
+fn :: in fn text String => String
+      in fn text "" =  ""
+      in fn text fn_name =  " in function '" + fn_name + "'"
+
 fn :: int lit error fndef String String => RFnDef
       int lit error fndef fn_name text =
         FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (int lit fn range msg fn_name text)])]
@@ -8525,8 +8539,9 @@ fn :: int lit errors [RToken] RToken String [RFnDef] => [RFnDef]
       int lit errors [] _ _ acc =  acc
       int lit errors (TokFn:TokColonColon:rest) _ _ acc =
         int lit errors rest TokColonColon (sig fn name rest "") acc
-      int lit errors ((TokBadInt s):rest) _ cur acc =
-        int lit errors rest (TokBadInt s) cur (acc :: [int lit error fndef cur s])
+      int lit errors ((TokBadInt s):rest) _ cur acc
+        | str starts with s "char " = int lit errors rest (TokBadInt s) cur (acc :: [unknown char error fndef cur (str to int (str slice s 5 (str len s)))])
+        | otherwise = int lit errors rest (TokBadInt s) cur (acc :: [int lit error fndef cur s])
       int lit errors ((TokIntMin s):rest) TokMinus cur acc =
         int lit errors rest (TokIntMin s) cur acc
       int lit errors ((TokIntMin s):rest) _ cur acc =

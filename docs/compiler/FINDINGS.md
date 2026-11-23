@@ -23,7 +23,7 @@ State: `open` (not looked at again), `confirmed` (a test shows it), `fixed in <v
 | A13 | `typecheck.ridgun` `check case guards or body` (2075, 2063) | A case with guards never has its body expression checked; a pattern-constructor error skips the check of the body. | not a fault: the bodies of the guards are checked. `f x | x > 0 = "a" + 1` gives the type error, and an undefined name in a guard body is reported (run on 1.0.65) |
 | A14 | `analyzer.ridgun` (514) against `typecheck.ridgun` (305, 2547) | The analyzer takes the second argument of `chan_send` as the message; the checker puts the message first. | open |
 | A15 | `analyzer.ridgun` `check guards safety branch` (617) | Drops the moved names of each branch: a send inside a guard branch is not seen as a move afterwards. | open |
-| A16 | `lexer.ridgun` (269) | A character no clause knows becomes `TokNewline`. | open |
+| A16 | `lexer.ridgun` (269) | A character no clause knows becomes `TokNewline`. | fixed in 1.0.67: a syntax error that names the character |
 | A17 | `parser.ridgun` `parse hardware decl` (2984) | Gives `[]` as the rest: every token after a `hardware ::` declaration is dropped. | open |
 | A18 | `arm64.ridgun` (159 against 336; 158) | The size table says `NReturn` is 52 bytes, the encoder writes 56; `NTailCallFn` has the same gap of 4. Labels after a return would be off by 4. | open |
 | A19 | `arm64.ridgun` (506 against 586-593) | Jump table slot 54 branches to the last word of the slot 53 routine. | open |
@@ -58,7 +58,7 @@ State: `open` (not looked at again), `confirmed` (a test shows it), `fixed in <v
 | B7 | `parser.ridgun` waiting recursion over all the functions or types (6223, 7248, 7474, 7479, 8217, 8235, 8250, 8256, 3257) | Depth is the number of functions of the program and its libraries; `merge type def` is the square of the number of types. | open |
 | B8 | `parser.ridgun` strings (689, 708, 125) | One join for each character of a string literal and of an identifier with `_`. | open |
 | B9 | `compiler.ridgun` blocks (2928, 2969, 2992, 3345, 3362, 3393, 3052, 3079, 3411) | `cmm stmts vars rest []` is computed again at every statement of a block: the square of the block length. | open |
-| B10 | `compiler.ridgun` (4908-4914, 5970, 7177, 7396-7412, 5180) | `idem names`, `cpu operation names` and `cpu unit names` are computed several times, each quadratic in the number of functions; the whole `arch ::` IR is generated twice for each build. | open |
+| B10 | `compiler.ridgun` (4908-4914, 5970, 7177, 7396-7412, 5180) | `idem names`, `cpu operation names` and `cpu unit names` are computed several times, each quadratic in the number of functions; the whole `arch ::` IR is generated twice for each build. | fixed in 1.0.67 for `idem names` and `cpu operation names` (one walk over the markers; a test program of Vonkeep: 11.3 s to 2.5 s in the lowering phase). The `arch ::` IR is still generated twice: open |
 | B11 | `compiler.ridgun` `lower library to native` (4991-5025) | Computes no borrow masks: the functions of a library never borrow their parameters. | open |
 | B12 | `compiler.ridgun` `collect disp expr` (4485) | Adds every string literal and variable name of the program to the dispatch set, which is also the borrow exclusion: a function named like any of them never borrows. | open |
 | B13 | `compiler.ridgun` (6241, 6257) | `cg line` and `cg def` build the IR text again with `+` for each line. | open |
@@ -70,6 +70,7 @@ State: `open` (not looked at again), `confirmed` (a test shows it), `fixed in <v
 | B19 | `typecheck.ridgun` (2204, 296) | `xs :: acc` and `[bind] :: env` on lists other holders keep: possible copies. To measure. | open |
 | B20 | `analyzer.ridgun` (409, 430) | `collect bind accesses` builds the summary tree from the whole list at every call. | open |
 | B21 | `stable/main.ridgun` (759) | The stamp walk skips only `target` and `.git`: `.stable/deps` is read and hashed at each `stable run`. | open |
+| B22 | `parser.ridgun` `str bst prio` | The search trees of the compiler were ordered by a number made of four characters and the length: with names that look alike a tree became a list. Found on 2026-11-23 with tests/runtime/run-build-time.sh. | fixed in 1.0.67: a hash of the whole name |
 
 ## C. Code nobody calls
 

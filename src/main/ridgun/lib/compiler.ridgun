@@ -4873,9 +4873,16 @@ fn :: cpu info copies String [String] [String] => [String]
 -- result (src/main/runtime/core/idem.ll).
 fn :: idem names [RFnDef] [RFnDef] [String] => [String]
       idem names [] _ acc =  acc
+      -- one walk: a marker `f_idemmark_v0` stands right after `f` (`expand idem decl`), so the
+      -- markers give the names in the order of the program. Up to 1.0.66 each function asked
+      -- the whole list for its marker: the square of the number of functions, three times a build.
       idem names ((FnDef name _ _ _):fs) all acc
-        | cpu has fn all (name + "_idemmark_v0") = idem names fs all (acc :: [name])
+        | name has suffix name "_idemmark_v0" = idem names fs all (acc :: [str slice name 0 ((str len name) - 12)])
         | otherwise = idem names fs all acc
+
+fn :: name has suffix String String => Bool
+      name has suffix name suffix =
+        (str len name) > (str len suffix) and (str slice name ((str len name) - (str len suffix)) (str len name)) == suffix
 
 -- The body function as `:idem:` names it: a name, or a call without arguments when the function
 -- takes none (`prep var`).
@@ -5992,8 +5999,9 @@ fn :: cpu has fn [RFnDef] String => Bool
 -- The names of the processor operations, in the order the program has them.
 fn :: cpu operation names [RFnDef] [RFnDef] [String] => [String]
       cpu operation names [] _ acc =  acc
+      -- one walk over the markers `f_cpuvariant_v0`, as `idem names`
       cpu operation names ((FnDef name _ _ _):fs) all acc
-        | cpu has fn all (cpu marker name name) = cpu operation names fs all (acc :: [name])
+        | name has suffix name "_cpuvariant_v0" = cpu operation names fs all (acc :: [str slice name 0 ((str len name) - 14)])
         | otherwise = cpu operation names fs all acc
 
 fn :: cpu index of [String] String Int => Int

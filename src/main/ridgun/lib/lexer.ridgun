@@ -266,7 +266,10 @@ fn :: lex one tok String Int Int Int Int => RToken Int
         | c == 39 = tok squote src pos len
         | is digit c = tok number src pos len
         | is alpha c = tok ident src pos len
-        | otherwise = (TokNewline, pos + 1)
+        -- a character that is not of the language. It was read as the end of the line up to
+        -- 1.0.66, and the message then spoke of what came after it. `parse tokens` turns this
+        -- token into a syntax error that names the character (docs/compiler/FINDINGS.md, A16).
+        | otherwise = (TokBadInt ("char " + (int to str c)), pos + 1)
 
 fn :: lex step (RToken, Int) String Int [RToken] => [RToken]
       lex step (tok, next_p) src len rev_acc =
