@@ -1270,3 +1270,86 @@ get:
 none:
   ret i64 0
 }
+
+; The questions a list pattern asks, answered here for a List (a block whose
+; tag is 2: the vector header at 8, the place of its first element at 16; the
+; header has its data at 8 and its length at 16). Any other value goes to the
+; runtime. Why: each was a call of the runtime, and a function that takes the
+; first element of a list cost 7 ns more than one that only counts (Vonkeep,
+; item 14, 2026-11-24): every walk over a list pays them at each step.
+; The length of a List, or -1 when the value is not one.
+define i64 @__rg_list_len_peek(i64 %v) alwaysinline nounwind {
+entry:
+  %z = icmp eq i64 %v, 0
+  %low = and i64 %v, 7
+  %imm = icmp ne i64 %low, 0
+  %bad = or i1 %z, %imm
+  br i1 %bad, label %no, label %chk
+chk:
+  %p = inttoptr i64 %v to ptr
+  %tag = load i32, ptr %p, align 4
+  %is = icmp eq i32 %tag, 2
+  br i1 %is, label %len, label %no
+len:
+  %hp = getelementptr inbounds i8, ptr %p, i64 8
+  %h = load ptr, ptr %hp, align 8
+  %np = getelementptr inbounds i8, ptr %h, i64 16
+  %n = load i64, ptr %np, align 8
+  %sp = getelementptr inbounds i8, ptr %p, i64 16
+  %s = load i64, ptr %sp, align 8
+  %l = sub i64 %n, %s
+  ret i64 %l
+no:
+  ret i64 -1
+}
+
+define i64 @__rg_match_empty_fast(i64 %v) alwaysinline nounwind {
+entry:
+  %l = call i64 @__rg_list_len_peek(i64 %v)
+  %islist = icmp sge i64 %l, 0
+  br i1 %islist, label %fast, label %slow
+fast:
+  %e = icmp eq i64 %l, 0
+  %r = zext i1 %e to i64
+  ret i64 %r
+slow:
+  %rs = call i64 @__rg_rt_match_empty(i64 %v)
+  ret i64 %rs
+}
+
+define i64 @__rg_match_nonempty_fast(i64 %v) alwaysinline nounwind {
+entry:
+  %l = call i64 @__rg_list_len_peek(i64 %v)
+  %islist = icmp sge i64 %l, 0
+  br i1 %islist, label %fast, label %slow
+fast:
+  %e = icmp sgt i64 %l, 0
+  %r = zext i1 %e to i64
+  ret i64 %r
+slow:
+  %rs = call i64 @__rg_rt_match_nonempty(i64 %v)
+  ret i64 %rs
+}
+
+; The first element of a List that has one, with a new hold.
+define i64 @__rg_list_head_fast(i64 %v) alwaysinline nounwind {
+entry:
+  %l = call i64 @__rg_list_len_peek(i64 %v)
+  %has = icmp sgt i64 %l, 0
+  br i1 %has, label %fast, label %slow
+fast:
+  %p = inttoptr i64 %v to ptr
+  %hp = getelementptr inbounds i8, ptr %p, i64 8
+  %h = load ptr, ptr %hp, align 8
+  %dp = getelementptr inbounds i8, ptr %h, i64 8
+  %d = load ptr, ptr %dp, align 8
+  %sp = getelementptr inbounds i8, ptr %p, i64 16
+  %s = load i64, ptr %sp, align 8
+  %ep = getelementptr inbounds i64, ptr %d, i64 %s
+  %e = load i64, ptr %ep, align 8
+  %c = call i64 @__rg_fast_clone_slot(i64 %e)
+  ret i64 %c
+slow:
+  %rs = call i64 @__rg_rt_list_head(i64 %v)
+  ret i64 %rs
+}

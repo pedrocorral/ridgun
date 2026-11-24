@@ -534,6 +534,39 @@ else
   failed=1
 fi
 
+# ── The additions of 1.0.75 through a bundle (Vonkeep items 7 and 14) ──
+# A function of a bundle that reads a list with a pattern, called by the program with a local
+# list and with a field of a record of the bundle; the exact text and the bits of a Real, made
+# in the bundle and read back in the program.
+
+new bundle_functions_read_lists_and_write_reals
+mkdir -p .stable/deps
+cat > .stable/deps/kit.ridgunlib <<'EOF'
+module :: kit
+
+type Box = b_name: String, b_items: [Int]
+
+fn :: first of [Int] => Int
+      first of [] =  0
+      first of (x:_) =  x
+
+fn :: tenth text => String
+      tenth text =  real to str (0.1 + 0.2)
+
+fn :: tenth bits => Int
+      tenth bits =  real to bits 0.1
+EOF
+cat > main.ridgun <<'EOF'
+import kit
+
+fn :: main => ()
+      main =
+        xs = [4, 5]
+        b = Box "k" [7, 8]
+        echo (first of xs) xs (first of (b_items b)) (b_items b) (tenth text) ((str to real (tenth text)) == (0.1 + 0.2)) ((real from bits (tenth bits)) == 0.1)
+EOF
+runs "4 [4, 5] 7 [7, 8] 0.30000000000000004 True True"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

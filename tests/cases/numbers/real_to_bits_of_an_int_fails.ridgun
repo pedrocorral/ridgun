@@ -1,0 +1,9 @@
+-- @tests TS-COMP-011
+-- aspect: errors
+-- case: `real to bits` takes a Real and `real from bits` an Int: the other one stops the build with the types
+-- source: Vonkeep item 7
+-- expect-build-error: real_to_bits
+
+fn :: main => ()
+      main =
+        echo (real to bits 5)

@@ -1,0 +1,60 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours, memory
+-- case: a function that takes a list apart with a pattern and is not called at the end of another reads the list of its caller: the caller has its list whole after the call, whether the list is a local, a field of a record, the result of a call, or a list of texts or of lists; the head and the rest the function gives are values of their own (the caller can make them longer); a million calls in a loop keep the memory of one
+-- source: Vonkeep, /tmp/ridgunc-requests.md item 14: since 1.0.75 such a function borrows its list (no clone and no drop), and a field handed to it goes as it is in the record
+-- expect-output:
+--   1 [1, 2, 3]
+--   0 []
+--   2 [1, 2, 3] [2, 3, 9] [1, 2, 3]
+--   a [a, b] [1, 2] [[1, 2], [3]]
+--   7 [7, 8] k 2
+--   4 [4, 5]
+--   9000000
+-- max-rss-mb: 64
+
+type Rec = r_name: String, r_size: Int, r_items: [Int]
+
+fn :: first of [Int] => Int
+      first of [] =  0
+      first of (x:_) =  x
+
+fn :: second of [Int] => Int
+      second of (_:y:_) =  y
+      second of _ =  0
+
+fn :: rest of [Int] => [Int]
+      rest of [] =  []
+      rest of (_:rest) =  rest
+
+fn :: first text [String] => String
+      first text [] =  ""
+      first text (s:_) =  s
+
+fn :: first list [[Int]] => [Int]
+      first list [] =  []
+      first list (xs:_) =  xs
+
+fn :: make Int => [Int]
+      make n =  [n, n + 1]
+
+fn :: many Rec [Int] Int Int => Int
+      many r xs n acc
+        | n <= 0 = acc
+        | otherwise = many r xs (n - 1) (acc + (first of xs) + (first of (r_items r)))
+
+fn :: main => ()
+      main =
+        xs = [1, 2, 3]
+        echo (first of xs) xs
+        empty = rest of [5]
+        echo (first of empty) empty
+        tail = rest of xs
+        longer = tail :: [9]
+        echo (second of xs) xs longer xs
+        ts = ["a", "b"]
+        ls = [[1, 2], [3]]
+        echo (first text ts) ts (first list ls) ls
+        r = Rec "k" 2 [7, 8]
+        echo (first of (r_items r)) (r_items r) (r_name r) (r_size r)
+        echo (first of (make 4)) (make 4)
+        echo (many r [2, 3] 1000000 0)

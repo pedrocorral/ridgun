@@ -257,9 +257,9 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
         btag = llvm bool tag b_int
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %c_{step} = icmp eq i64 %v_{step}, {btag}\n  %r_{step} = zext i1 %c_{step} to i64\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NMatchEmpty slot) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_rt_match_empty(i64 %v_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_match_empty_fast(i64 %v_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NMatchNonEmpty slot) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_rt_match_nonempty(i64 %v_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_match_nonempty_fast(i64 %v_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NMatchTuple slot arity) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_rt_match_tuple(i64 %v_{step}, i64 {arity})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NMatchAdt slot _ _ -1) step _ _ =
@@ -275,7 +275,7 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
       emit llvm instr (NMatchAdt slot off len arity) step _ rodata_len =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %p_{step} = getelementptr inbounds [{rodata_len} x i8], ptr @__rg_rodata, i64 0, i64 {off}\n  %r_{step} = call i64 @__rg_match_adt_fast(i64 %v_{step}, ptr %p_{step}, i64 {len}, i64 {arity})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NListHead slot) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_rt_list_head(i64 %v_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_list_head_fast(i64 %v_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NListTail slot) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_rt_list_tail(i64 %v_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NTupleGet slot idx) step _ _ =
@@ -454,6 +454,16 @@ fn :: emit llvm instr list [RNativeInstr] Int Int Int [String] => [String]
         | t == t2 and (bop == 5 or bop == 6) =
           slow = (emit llvm instr (NCloneSlot a) step num_slots rodata_len) + (emit llvm instr (NStoreSlot t) (step + 1) num_slots rodata_len) + (emit llvm instr (NCloneSlot b) (step + 2) num_slots rodata_len) + (emit llvm instr (NBinOp bop t) (step + 3) num_slots rodata_len)
           emit llvm instr list rest (step + 4) num_slots rodata_len ([llvm text eq peek a b bop step slow] :: acc)
+      -- A field of a local record handed to a function that borrows its argument (the six
+      -- steps of `borrow fixup ins`: field, store, move, park, peek, store): the field goes
+      -- as it is in the record, which the caller keeps; no clone, and the parked copy that
+      -- was dropped after the call is not made. A value that is not a plain record, or a
+      -- field that holds nothing, takes the six steps (`hd (field r)`: 10.4 ns to the cost
+      -- of the same call on a local list; Vonkeep, item 14).
+      emit llvm instr list ((NAdtField r idx):(NStoreSlot a):(NMoveSlot a2):(NStoreSlot scr):(NPeekSlot scr2):(NStoreSlot a3):rest) step num_slots rodata_len acc
+        | a == a2 and a == a3 and scr == scr2 and idx >= 0 and r != a and r != scr =
+          slow = (emit llvm instr (NAdtField r idx) step num_slots rodata_len) + (emit llvm instr (NStoreSlot a) (step + 1) num_slots rodata_len) + (emit llvm instr (NMoveSlot a) (step + 2) num_slots rodata_len) + (emit llvm instr (NStoreSlot scr) (step + 3) num_slots rodata_len) + (emit llvm instr (NPeekSlot scr) (step + 4) num_slots rodata_len) + (emit llvm instr (NStoreSlot a) (step + 5) num_slots rodata_len)
+          emit llvm instr list rest (step + 6) num_slots rodata_len ([llvm field lend r idx a scr step slow] :: acc)
       -- `str_len (field r)` of a local record (field, store, builtin 10): the field is read
       -- without a new hold and its length where it is; a field that is not a plain text goes
       -- to the builtin through `%pk_tmp` (17 ns to the cost of a number field).
@@ -482,6 +492,10 @@ fn :: llvm eq answer Int Bool => Int
       llvm eq answer 5 False =  2
       llvm eq answer _ True =  2
       llvm eq answer _ False =  6
+
+fn :: llvm field lend Int Int Int Int Int String => String
+      llvm field lend r idx a scr step slow =
+        "  %ld_s_{step} = getelementptr inbounds i64, ptr %frame, i64 {r}\n  %ld_v_{step} = load i64, ptr %ld_s_{step}, align 8\n  %ld_f_{step} = call i64 @__rg_adt_field_peek(i64 %ld_v_{step}, i64 {idx})\n  %ld_has_{step} = icmp ne i64 %ld_f_{step}, 0\n  br i1 %ld_has_{step}, label %ld_fast_{step}, label %ld_slow_{step}\nld_fast_{step}:\n  %ld_a_{step} = getelementptr inbounds i64, ptr %frame, i64 {a}\n  %ld_x_{step} = call i64 @__rg_fast_store_slot(ptr %ld_a_{step}, i64 %ld_f_{step})\n  %ld_p_{step} = getelementptr inbounds i64, ptr %frame, i64 {scr}\n  %ld_y_{step} = call i64 @__rg_fast_cmm_drop_slot(ptr %ld_p_{step})\n  store i64 %ld_f_{step}, ptr %acc, align 8\n  br label %ld_done_{step}\nld_slow_{step}:\n" + slow + "  br label %ld_done_{step}\nld_done_{step}:\n"
 
 fn :: llvm field len peek Int Int Int => String
       llvm field len peek r idx step =

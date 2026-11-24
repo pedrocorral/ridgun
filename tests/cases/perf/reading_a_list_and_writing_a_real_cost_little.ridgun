@@ -1,0 +1,47 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory
+-- case: a loop that takes the first element of a local list through a function costs at most 5 times a loop that only counts, plus 40 ms (it cost more than 4 times before the function borrowed its list and the questions of the pattern were answered without a call of the runtime; the bound holds the gain on every back end); 20 000 Reals written as text and read back give the same Reals inside the time and the memory
+-- source: Vonkeep, /tmp/ridgunc-requests.md items 14 and 7
+-- expect-output:
+--   4000000 4000000
+--   the first of a list: ok
+--   20000
+-- max-ms: 8000
+-- max-rss-mb: 64
+
+fn :: first of [Int] => Int
+      first of [] =  0
+      first of (x:_) =  x
+
+fn :: count [Int] Int Int => Int
+      count xs n acc
+        | n <= 0 = acc
+        | otherwise = count xs (n - 1) (acc + 1)
+
+fn :: firsts [Int] Int Int => Int
+      firsts xs n acc
+        | n <= 0 = acc
+        | otherwise = firsts xs (n - 1) (acc + (first of xs))
+
+fn :: round trips Int Real Int => Int
+      round trips n x same
+        | n <= 0 = same
+        | (str to real (real to str x)) == x = round trips (n - 1) (x * 1.0000001 + 0.001) (same + 1)
+        | otherwise = round trips (n - 1) (x * 1.0000001 + 0.001) same
+
+fn :: verdict Int Int => ()
+      verdict base took
+        | took <= (5 * base) + 40000000 = echo "the first of a list: ok"
+        | otherwise = echo ("the first of a list: " + (int to str (took / 1000000)) + " ms against " + (int to str (base / 1000000)) + " ms for the count")
+
+fn :: main => ()
+      main =
+        xs = [1, 2, 3]
+        t0 = sys time ns
+        a = count xs 4000000 0
+        t1 = sys time ns
+        b = firsts xs 4000000 0
+        t2 = sys time ns
+        echo a b
+        verdict (t1 - t0) (t2 - t1)
+        echo (round trips 20000 0.1 0)

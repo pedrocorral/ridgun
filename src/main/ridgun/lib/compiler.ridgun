@@ -2260,10 +2260,25 @@ fn :: borrow pat ok RPattern => Bool
       borrow pat ok (PatCtor ":as:" _) = False
       borrow pat ok (PatCtor c _) = (prim type tag id c) <= 0
       borrow pat ok (PatTuple _) = True
+      -- A list pattern only reads the list: the head and the rest get their own holds. So a
+      -- function that takes a list apart and is not called at the end of another (`first of
+      -- xs`, `is empty xs`) reads the list of its caller, with no clone and no drop.
+      borrow pat ok (PatCons h t) = (borrow sub pat ok h) and (borrow sub pat ok t)
       borrow pat ok PatWild = True
       borrow pat ok PatEmpty = True
       borrow pat ok (PatStr _) = True
       borrow pat ok _ = False
+
+-- Inside a list pattern: no rebuilt-list name and no tensor pattern, at any depth.
+fn :: borrow sub pat ok RPattern => Bool
+      borrow sub pat ok (PatCtor c args) =  (not (str starts with c ":")) and (borrow sub pats ok args)
+      borrow sub pat ok (PatCons h t) =  (borrow sub pat ok h) and (borrow sub pat ok t)
+      borrow sub pat ok (PatTuple ps) =  borrow sub pats ok ps
+      borrow sub pat ok _ =  True
+
+fn :: borrow sub pats ok [RPattern] => Bool
+      borrow sub pats ok [] =  True
+      borrow sub pats ok (p:ps) =  (borrow sub pat ok p) and (borrow sub pats ok ps)
 
 fn :: borrow nth pat [RPattern] Int => RPattern
       borrow nth pat [] _ = PatVar ""
@@ -2640,6 +2655,17 @@ fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
         st1 = lower expr env e bound_locals sp st
         nc emit st1 NRealFromBits sp
       lower expr env (ECall ":msg-copy:" (e:_)) bound_locals sp st =  lower msg copy env e bound_locals sp st
+      -- `real to bits x`: the 64 bits of a Real as an Int, and `real from bits n` the other
+      -- way, so a program can keep a Real in 8 bytes of a file (Vonkeep, item 7). The two
+      -- instructions were there for tensors of Real; no name of the language gave them.
+      lower expr env (ECall "real_to_bits" (e:[])) bound_locals sp st
+        | (lookup local bound_locals "real_to_bits") < 0 and (env fn arity env "real_to_bits") < 0 =
+          st1 = lower expr env e bound_locals sp st
+          nc emit st1 NRealToBits sp
+      lower expr env (ECall "real_from_bits" (e:[])) bound_locals sp st
+        | (lookup local bound_locals "real_from_bits") < 0 and (env fn arity env "real_from_bits") < 0 =
+          st1 = lower expr env e bound_locals sp st
+          nc emit st1 NRealFromBits sp
       lower expr env (ECall ":real-bits:" (e:_)) bound_locals sp st =
         st1 = lower expr env e bound_locals sp st
         nc emit st1 NRealToBits sp

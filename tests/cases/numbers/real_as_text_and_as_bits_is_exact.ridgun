@@ -1,0 +1,37 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours, targets
+-- case: `real to str` gives the shortest decimal that reads back to the same Real, and `str to real` the Real nearest to the decimal of a text, a tie to the even one: 0.1, 0.1 + 0.2, a third, the largest and the smallest Real, a number below 2^-1022, a tie at 2^53, a text of 36 digits, spaces around, an exponent, a text that is not a number; `real to bits` and `real from bits` give and take the 64 bits; the usual `echo` of a Real keeps its six digits
+-- source: Vonkeep, /tmp/ridgunc-requests.md item 7 (2026-11-17): the 64 bits of a Real and its exact text, in both directions
+-- expect-output:
+--   0.1 0.30000000000000004 0.3333333333333333 1.5 -2.0
+--   123456789.125 100.0 4.35 0.00001 1.0e-6
+--   1.0e21 1.0e23 6.02214076e23 1.0e23
+--   1.7976931348623157e308 2.2250738585072014e-308 2.225073858507201e-308 5.0e-324 1.0e-323
+--   9007199254740992.0 9007199254740996.0 72057594037927940.0
+--   inf 0.0 5.0e-324 0.0 5.0e-324 nan -inf
+--   3.141592653589793 0.1 0.10000000000000002 1.0 123.456 -0.5 0.0
+--   4591870180066957722 4607182418800017408 4609434218613702656 0 -4611686018427387904
+--   1.5 True True
+--   0.3 0.333333
+
+fn :: third => Real
+      third =  1.0 / 3.0
+
+fn :: back String => String
+      back s =  real to str (str to real s)
+
+fn :: bits of String => Int
+      bits of s =  real to bits (str to real s)
+
+fn :: main => ()
+      main =
+        echo (real to str 0.1) (real to str (0.1 + 0.2)) (real to str third) (real to str 1.5) (real to str (0.0 - 2.0))
+        echo (real to str 123456789.125) (real to str 100.0) (real to str 4.35) (back "0.00001") (back "0.000001")
+        echo (back "1e21") (back "1e23") (back "6.02214076E+23") (back "9.999999999999999e22")
+        echo (real to str (real from bits 9218868437227405311)) (real to str (real from bits 4503599627370496)) (real to str (real from bits 4503599627370495)) (real to str (real from bits 1)) (real to str (real from bits 2))
+        echo (back "9007199254740993") (back "9007199254740995") (back "72057594037927936")
+        echo (back "1e400") (back "1e-400") (back "4.9406564584124654e-324") (back "2.4703282292062327e-324") (back "2.4703282292062328e-324") (back "nan") (back "-inf")
+        echo (back "3.14159265358979323846264338327950288") (back "0.1000000000000000055511151231257827") (back "0.10000000000000002") (back "0.99999999999999999") (back "  123.456  ") (back "-.5e0") (back "abc")
+        echo (bits of "0.1") (bits of "1") (real to bits 1.5) (real to bits 0.0) (real to bits (0.0 - 2.0))
+        echo (real from bits 4609434218613702656) ((real from bits (real to bits 0.1)) == 0.1) ((str to real (real to str third)) == third)
+        echo (0.1 + 0.2) third

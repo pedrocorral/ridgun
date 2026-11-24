@@ -3266,7 +3266,7 @@ fn :: arity matches Int Int    => Bool
 
 fn :: builtin arity entries => [RArityEntry]
       builtin arity entries =
-        [ArityEntry "tensor_from_list" 1, ArityEntry "sort_by_ints" 2, ArityEntry "sort_by_texts" 2, ArityEntry "tensor_to_list" 1, ArityEntry "tensor_sum" 1, ArityEntry "tensor_bytes" 1, ArityEntry "tensor_put_le16" 4, ArityEntry "tensor_put_le32" 4, ArityEntry "tensor_put_le64" 4, ArityEntry "tensor_put_be16" 4, ArityEntry "tensor_put_be32" 4, ArityEntry "tensor_put_be64" 4, ArityEntry "tensor_get_le16" 4, ArityEntry "tensor_get_le32" 4, ArityEntry "tensor_get_le64" 4, ArityEntry "tensor_get_be16" 4, ArityEntry "tensor_get_be32" 4, ArityEntry "tensor_get_be64" 4, ArityEntry "tensor_u16_from_bytes" 1, ArityEntry "tensor_u32_from_bytes" 1, ArityEntry "tensor_interleave" 1, ArityEntry "tensor_min" 1, ArityEntry "tensor_max" 1, ArityEntry "assert_equals" 2, ArityEntry "assert_true" 1, ArityEntry "send_to" 2, ArityEntry "ask_to" 2, ArityEntry "send_through" 2, ArityEntry "receive_from" 1, ArityEntry "try_receive_from" 1, ArityEntry "receive_from_timeout" 2, ArityEntry "stop" 1, ArityEntry "agent_alive" 1, ArityEntry "agent_dropped" 1, ArityEntry "agent_flush" 1, ArityEntry "agent_state" 1, ArityEntry "new_mailbox" 0, ArityEntry "new_channel" 0, ArityEntry "new_bounded_channel" 1, ArityEntry "chan_send" 2, ArityEntry "chan_recv" 1, ArityEntry "chan_try_recv" 1, ArityEntry "str_len" 1, ArityEntry "str_char_at" 2, ArityEntry "str_slice" 3, ArityEntry "str_contains" 2, ArityEntry "str_starts_with" 2, ArityEntry "str_concat" 2, ArityEntry "int_to_str" 1, ArityEntry "str_to_int" 1, ArityEntry "int_to_real" 1, ArityEntry "real_to_int" 1, ArityEntry "real_round" 1, ArityEntry "real_floor" 1, ArityEntry "real_ceil" 1, ArityEntry "char_from_code" 1, ArityEntry "trim_str" 1, ArityEntry "read_file" 1, ArityEntry "load_rg_source" 1, ArityEntry "read_bytes" 1, ArityEntry "write_bytes" 2, ArityEntry "write_file" 2, ArityEntry "shell_exec" 1, ArityEntry "list_str_len" 1, ArityEntry "list_dir" 1, ArityEntry "file_lstat" 1, ArityEntry "sys_os" 0, ArityEntry "sys_arch" 0, ArityEntry "sys_mkdir" 2, ArityEntry "sys_chmod" 2, ArityEntry "sys_exec" 3, ArityEntry "sys_chdir" 1, ArityEntry "sys_getcwd" 0, ArityEntry "sys_getenv" 1, ArityEntry "sys_setenv" 2, ArityEntry "sys_exit" 1, ArityEntry "sys_getuid" 0, ArityEntry "sys_getgid" 0, ArityEntry "sys_getpid" 0, ArityEntry "sys_time_ms" 0, ArityEntry "sys_time_ns" 0, ArityEntry "sys_wall_time_ms" 0, ArityEntry "crc32_range" 4, ArityEntry "siphash13_range" 4, ArityEntry "group_pick" 2, ArityEntry "group_pick_two" 3, ArityEntry "group_as_u8" 1, ArityEntry "group_as_u16" 1, ArityEntry "group_as_u32" 1, ArityEntry "group_as_u64" 1, ArityEntry "siphash13_range_low" 4, ArityEntry "tensor_from_str" 1, ArityEntry "tensor_u8_from_list" 1, ArityEntry "tensor_to_str" 1, ArityEntry "sys_read_into" 4, ArityEntry "sys_write_from" 4, ArityEntry "sys_deadline_ms" 0, ArityEntry "sys_remaining_ms" 0, ArityEntry "sys_sleep_ms" 1, ArityEntry "sys_open_mode" 2, ArityEntry "sys_open" 3, ArityEntry "sys_close" 1, ArityEntry "sys_read_fd" 2, ArityEntry "sys_write_fd" 2, ArityEntry "sys_poll" 3, ArityEntry "sys_terminate" 2, ArityEntry "sys_kill" 2, ArityEntry "sys_call" 7, ArityEntry "sys_pipe" 0, ArityEntry "sys_waitpid" 2, ArityEntry "sys_username" 1, ArityEntry "sys_user_groups" 1, ArityEntry "sys_lookup_uid_gid" 1, ArityEntry "sys_setresgid" 1, ArityEntry "sys_setgroups" 1, ArityEntry "sys_setresuid" 1, ArityEntry "sys_execve" 3, ArityEntry "remove_file" 1, ArityEntry "remove_dir" 1, ArityEntry "rename_path" 2, ArityEntry "net_connect" 3, ArityEntry "net_listen" 3, ArityEntry "net_accept" 2, ArityEntry "net_send" 3, ArityEntry "net_recv_into" 5, ArityEntry "net_recv" 3, ArityEntry "net_shutdown" 2, ArityEntry "net_option" 3, ArityEntry "net_local_port" 1, ArityEntry "net_peer_ip" 1, ArityEntry "net_resolve" 1, ArityEntry "sys_read_pass" 1, ArityEntry "cli_args" 0, ArityEntry "cmm_live_blocks" 0, ArityEntry "cmm_cond_spared" 0, ArityEntry "cmm_cond_freed" 0, ArityEntry "cmm_same_ptr" 2, ArityEntry "seq_map" 2, ArityEntry "par_map" 2, ArityEntry "seq_filter" 2, ArityEntry "par_filter" 2]
+        [ArityEntry "tensor_from_list" 1, ArityEntry "sort_by_ints" 2, ArityEntry "sort_by_texts" 2, ArityEntry "tensor_to_list" 1, ArityEntry "tensor_sum" 1, ArityEntry "tensor_bytes" 1, ArityEntry "tensor_put_le16" 4, ArityEntry "tensor_put_le32" 4, ArityEntry "tensor_put_le64" 4, ArityEntry "tensor_put_be16" 4, ArityEntry "tensor_put_be32" 4, ArityEntry "tensor_put_be64" 4, ArityEntry "tensor_get_le16" 4, ArityEntry "tensor_get_le32" 4, ArityEntry "tensor_get_le64" 4, ArityEntry "tensor_get_be16" 4, ArityEntry "tensor_get_be32" 4, ArityEntry "tensor_get_be64" 4, ArityEntry "tensor_u16_from_bytes" 1, ArityEntry "tensor_u32_from_bytes" 1, ArityEntry "tensor_interleave" 1, ArityEntry "tensor_min" 1, ArityEntry "tensor_max" 1, ArityEntry "assert_equals" 2, ArityEntry "assert_true" 1, ArityEntry "send_to" 2, ArityEntry "ask_to" 2, ArityEntry "send_through" 2, ArityEntry "receive_from" 1, ArityEntry "try_receive_from" 1, ArityEntry "receive_from_timeout" 2, ArityEntry "stop" 1, ArityEntry "agent_alive" 1, ArityEntry "agent_dropped" 1, ArityEntry "agent_flush" 1, ArityEntry "agent_state" 1, ArityEntry "new_mailbox" 0, ArityEntry "new_channel" 0, ArityEntry "new_bounded_channel" 1, ArityEntry "chan_send" 2, ArityEntry "chan_recv" 1, ArityEntry "chan_try_recv" 1, ArityEntry "str_len" 1, ArityEntry "str_char_at" 2, ArityEntry "str_slice" 3, ArityEntry "str_contains" 2, ArityEntry "str_starts_with" 2, ArityEntry "str_concat" 2, ArityEntry "int_to_str" 1, ArityEntry "str_to_int" 1, ArityEntry "int_to_real" 1, ArityEntry "real_to_bits" 1, ArityEntry "real_from_bits" 1, ArityEntry "real_to_int" 1, ArityEntry "real_round" 1, ArityEntry "real_floor" 1, ArityEntry "real_ceil" 1, ArityEntry "char_from_code" 1, ArityEntry "trim_str" 1, ArityEntry "read_file" 1, ArityEntry "load_rg_source" 1, ArityEntry "read_bytes" 1, ArityEntry "write_bytes" 2, ArityEntry "write_file" 2, ArityEntry "shell_exec" 1, ArityEntry "list_str_len" 1, ArityEntry "list_dir" 1, ArityEntry "file_lstat" 1, ArityEntry "sys_os" 0, ArityEntry "sys_arch" 0, ArityEntry "sys_mkdir" 2, ArityEntry "sys_chmod" 2, ArityEntry "sys_exec" 3, ArityEntry "sys_chdir" 1, ArityEntry "sys_getcwd" 0, ArityEntry "sys_getenv" 1, ArityEntry "sys_setenv" 2, ArityEntry "sys_exit" 1, ArityEntry "sys_getuid" 0, ArityEntry "sys_getgid" 0, ArityEntry "sys_getpid" 0, ArityEntry "sys_time_ms" 0, ArityEntry "sys_time_ns" 0, ArityEntry "sys_wall_time_ms" 0, ArityEntry "crc32_range" 4, ArityEntry "siphash13_range" 4, ArityEntry "group_pick" 2, ArityEntry "group_pick_two" 3, ArityEntry "group_as_u8" 1, ArityEntry "group_as_u16" 1, ArityEntry "group_as_u32" 1, ArityEntry "group_as_u64" 1, ArityEntry "siphash13_range_low" 4, ArityEntry "tensor_from_str" 1, ArityEntry "tensor_u8_from_list" 1, ArityEntry "tensor_to_str" 1, ArityEntry "sys_read_into" 4, ArityEntry "sys_write_from" 4, ArityEntry "sys_deadline_ms" 0, ArityEntry "sys_remaining_ms" 0, ArityEntry "sys_sleep_ms" 1, ArityEntry "sys_open_mode" 2, ArityEntry "sys_open" 3, ArityEntry "sys_close" 1, ArityEntry "sys_read_fd" 2, ArityEntry "sys_write_fd" 2, ArityEntry "sys_poll" 3, ArityEntry "sys_terminate" 2, ArityEntry "sys_kill" 2, ArityEntry "sys_call" 7, ArityEntry "sys_pipe" 0, ArityEntry "sys_waitpid" 2, ArityEntry "sys_username" 1, ArityEntry "sys_user_groups" 1, ArityEntry "sys_lookup_uid_gid" 1, ArityEntry "sys_setresgid" 1, ArityEntry "sys_setgroups" 1, ArityEntry "sys_setresuid" 1, ArityEntry "sys_execve" 3, ArityEntry "remove_file" 1, ArityEntry "remove_dir" 1, ArityEntry "rename_path" 2, ArityEntry "net_connect" 3, ArityEntry "net_listen" 3, ArityEntry "net_accept" 2, ArityEntry "net_send" 3, ArityEntry "net_recv_into" 5, ArityEntry "net_recv" 3, ArityEntry "net_shutdown" 2, ArityEntry "net_option" 3, ArityEntry "net_local_port" 1, ArityEntry "net_peer_ip" 1, ArityEntry "net_resolve" 1, ArityEntry "sys_read_pass" 1, ArityEntry "cli_args" 0, ArityEntry "cmm_live_blocks" 0, ArityEntry "cmm_cond_spared" 0, ArityEntry "cmm_cond_freed" 0, ArityEntry "cmm_same_ptr" 2, ArityEntry "seq_map" 2, ArityEntry "par_map" 2, ArityEntry "seq_filter" 2, ArityEntry "par_filter" 2]
 
 fn :: collect fn arities [RFnDef] => [RArityEntry]
       collect fn arities [] = builtin arity entries
@@ -3367,6 +3367,8 @@ fn :: is std builtin String             => Bool
       is std builtin "int_to_str"       =  True
       is std builtin "str_to_int"       =  True
       is std builtin "int_to_real"      =  True
+      is std builtin "real_to_bits"     =  True
+      is std builtin "real_from_bits"   =  True
       is std builtin "real_to_int"      =  True
       is std builtin "real_round"      =  True
       is std builtin "real_floor"      =  True
@@ -3528,6 +3530,8 @@ fn :: std builtin arity String     => Int
       std builtin arity "int_to_str" = 1
       std builtin arity "str_to_int" = 1
       std builtin arity "int_to_real" = 1
+      std builtin arity "real_to_bits" = 1
+      std builtin arity "real_from_bits" = 1
       std builtin arity "real_to_int" = 1
       std builtin arity "real_round" = 1
       std builtin arity "real_floor" = 1
@@ -5707,6 +5711,367 @@ fn :: str join [String] String => String
 fn :: prelude join onto [String] String String => String
       prelude join onto []     _   acc =  acc
       prelude join onto (s:ss) sep acc =  prelude join onto ss sep (acc + sep + s)
+
+-- ── Real and text, exact (FR-COMP-024; asked by Vonkeep, 2026-11-17) ──
+-- `real to str x` is the shortest decimal that reads back to the same Real; `str to real s`
+-- is the Real nearest to the decimal of the text (a tie goes to the even one). Both work on
+-- big numbers, so no digit is lost: a big number is a list of limbs in base 1 000 000 000,
+-- the lowest first, with no zero limb at its high end ([] is zero). `prb` are the functions
+-- of big numbers, `prr` the reading of a text, `prt` the writing of one.
+
+fn :: prb mul [Int] Int Int => [Int]
+      prb mul [] _ 0 =  []
+      prb mul [] k carry =  [carry % 1000000000] :: (prb mul [] k (carry / 1000000000))
+      prb mul (x:xs) k carry =  prb mul step xs k ((x * k) + carry)
+
+fn :: prb mul step [Int] Int Int => [Int]
+      prb mul step xs k v =  [v % 1000000000] :: (prb mul xs k (v / 1000000000))
+
+fn :: prb from int Int => [Int]
+      prb from int n
+        | n <= 0 = []
+        | otherwise = [n % 1000000000] :: (prb from int (n / 1000000000))
+
+-- a compared with b: -1, 0 or 1. `last` is the answer of the limbs read so far.
+fn :: prb cmp [Int] [Int] Int => Int
+      prb cmp [] [] last =  last
+      prb cmp [] _ _ =  0 - 1
+      prb cmp _ [] _ =  1
+      prb cmp (x:xs) (y:ys) last
+        | x > y = prb cmp xs ys 1
+        | x < y = prb cmp xs ys (0 - 1)
+        | otherwise = prb cmp xs ys last
+
+-- a - b, for a >= b.
+fn :: prb sub [Int] [Int] => [Int]
+      prb sub a b =  prb trim (list reverse (prb sub loop a b 0 []))
+
+fn :: prb sub loop [Int] [Int] Int [Int] => [Int]
+      prb sub loop [] _ _ acc =  list reverse acc
+      prb sub loop (x:xs) [] borrow acc =  prb sub step xs [] (x - borrow) acc
+      prb sub loop (x:xs) (y:ys) borrow acc =  prb sub step xs ys ((x - y) - borrow) acc
+
+fn :: prb sub step [Int] [Int] Int [Int] => [Int]
+      prb sub step xs ys v acc
+        | v < 0 = prb sub loop xs ys 1 ([v + 1000000000] :: acc)
+        | otherwise = prb sub loop xs ys 0 ([v] :: acc)
+
+-- The limbs from the highest, without the zeros at the high end, back in order.
+fn :: prb trim [Int] => [Int]
+      prb trim (0:rest) =  prb trim rest
+      prb trim rest =  list reverse rest
+
+fn :: prb pow2 Int => Int
+      prb pow2 k
+        | k <= 0 = 1
+        | otherwise = 2 * (prb pow2 (k - 1))
+
+fn :: prb pow10 Int => Int
+      prb pow10 k
+        | k <= 0 = 1
+        | otherwise = 10 * (prb pow10 (k - 1))
+
+fn :: prb times pow2 [Int] Int => [Int]
+      prb times pow2 a k
+        | k <= 0 = a
+        | k >= 30 = prb times pow2 (prb mul a 1073741824 0) (k - 30)
+        | otherwise = prb mul a (prb pow2 k) 0
+
+fn :: prb times pow10 [Int] Int => [Int]
+      prb times pow10 a k
+        | k <= 0 = a
+        | k >= 9 = prb times pow10 (prb mul a 1000000000 0) (k - 9)
+        | otherwise = prb mul a (prb pow10 k) 0
+
+-- floor (n * num / den) for den > 0 and any n.
+fn :: prb floor ratio Int Int Int => Int
+      prb floor ratio n num den
+        | n >= 0 = (n * num) / den
+        | otherwise = 0 - ((((0 - n) * num) + den - 1) / den)
+
+fn :: prb digits of Int Int => Int
+      prb digits of n acc
+        | n <= 0 = acc
+        | otherwise = prb digits of (n / 10) (acc + 1)
+
+fn :: prb bits of Int Int => Int
+      prb bits of n acc
+        | n <= 0 = acc
+        | otherwise = prb bits of (n / 2) (acc + 1)
+
+-- The decimal digits of a big number (0 for zero).
+fn :: prb dec len [Int] Int => Int
+      prb dec len [] _ =  0
+      prb dec len (x:[]) acc =  acc + (prb digits of x 0)
+      prb dec len (_:xs) acc =  prb dec len xs (acc + 9)
+
+-- ── Text to Real ─────────────────────────────────────────────
+-- The Real nearest to num / den * 10^0, for num > 0 (a tie goes to the even one): its 64 bits.
+fn :: prr bits of ratio [Int] [Int] Int => Int
+      prr bits of ratio num den est =  prr scaled (prr scale up num den est) est
+
+-- (num, den) with num / den multiplied by 2^(-est).
+fn :: prr scale up [Int] [Int] Int => [Int] [Int]
+      prr scale up num den est
+        | est >= 0 = (num, prb times pow2 den est)
+        | otherwise = (prb times pow2 num (0 - est), den)
+
+fn :: prr scaled ([Int], [Int]) Int => Int
+      prr scaled (num, den) e =  prr settle num den e
+
+-- Until 1 <= num / den < 2; e is the power of two taken out.
+fn :: prr settle [Int] [Int] Int => Int
+      prr settle num den e
+        | (prb cmp num (prb mul den 2 0) 0) >= 0 = prr settle num (prb mul den 2 0) (e + 1)
+        | (prb cmp num den 0) < 0 = prr settle (prb mul num 2 0) den (e - 1)
+        | e > 1023 = 9218868437227405312
+        | otherwise = prr take bits num den e (53 - (prr lost bits e)) 0
+
+-- A number below 2^-1022 has fewer bits than 53.
+fn :: prr lost bits Int => Int
+      prr lost bits e
+        | e >= (0 - 1022) = 0
+        | otherwise = (0 - 1022) - e
+
+fn :: prr take bits [Int] [Int] Int Int Int => Int
+      prr take bits num den e left m
+        | left < 0 = 0
+        | left == 0 = prr round num den e m
+        | (prb cmp num den 0) >= 0 = prr take bits (prb mul (prb sub num den) 2 0) den e (left - 1) ((2 * m) + 1)
+        | otherwise = prr take bits (prb mul num 2 0) den e (left - 1) (2 * m)
+
+fn :: prr round [Int] [Int] Int Int => Int
+      prr round num den e m =  prr pack e (m + (prr round up (prb cmp num den 0) m))
+
+fn :: prr round up Int Int => Int
+      prr round up 1 _ =  1
+      prr round up 0 m =  m % 2
+      prr round up _ _ =  0
+
+fn :: prr pack Int Int => Int
+      prr pack e m
+        | e >= (0 - 1022) = prr cap (((e + 1022) * 4503599627370496) + m)
+        | otherwise = m
+
+fn :: prr cap Int => Int
+      prr cap bits
+        | bits >= 9218868437227405312 = 9218868437227405312
+        | otherwise = bits
+
+-- The bits of digits * 10^e10, for a big number of digits.
+fn :: prr bits of decimal [Int] Int => Int
+      prr bits of decimal [] _ =  0
+      prr bits of decimal d e10
+        | e10 >= 0 = prr bits of ratio (prb times pow10 d e10) [1] (prr est d e10)
+        | otherwise = prr bits of ratio d (prb times pow10 [1] (0 - e10)) (prr est d e10)
+
+-- About log2 of digits * 10^e10.
+fn :: prr est [Int] Int => Int
+      prr est d e10 =  prb floor ratio (((prb dec len d 0) - 1) + e10) 3321928 1000000
+
+fn :: prr is digit Int => Bool
+      prr is digit c =  c >= 48 and c <= 57
+
+-- The digits of the text from `pos` as a big number; gives (number, how many digits, next place).
+fn :: prr read digits String Int Int [Int] Int => [Int] Int Int
+      prr read digits s pos len acc count
+        | pos < len and (prr is digit (str char at s pos)) = prr read digits s (pos + 1) len (prr add digit acc ((str char at s pos) - 48)) (count + 1)
+        | otherwise = (acc, count, pos)
+
+fn :: prr add digit [Int] Int => [Int]
+      prr add digit acc d =  prb mul acc 10 d
+
+fn :: prr read int String Int Int Int => Int
+      prr read int s pos len acc
+        | pos < len and (prr is digit (str char at s pos)) and acc < 100000 = prr read int s (pos + 1) len ((acc * 10) + ((str char at s pos) - 48))
+        | otherwise = acc
+
+fn :: str to real String => Real
+      str to real s =  prr parse (str slice s (prr first mark s 0 (str len s)) (prr last mark s (str len s)))
+
+-- The place of the first character that is not a space, and the place after the last one.
+fn :: prr first mark String Int Int => Int
+      prr first mark s pos len
+        | pos < len and (str char at s pos) <= 32 = prr first mark s (pos + 1) len
+        | otherwise = pos
+
+fn :: prr last mark String Int => Int
+      prr last mark s end
+        | end > 0 and (str char at s (end - 1)) <= 32 = prr last mark s (end - 1)
+        | otherwise = end
+
+fn :: prr parse String => Real
+      prr parse "" =  0.0
+      prr parse "nan" =  real from bits 9221120237041090560
+      prr parse "inf" =  real from bits 9218868437227405312
+      prr parse "-inf" =  0.0 - (real from bits 9218868437227405312)
+      prr parse s
+        | (str char at s 0) == 45 = 0.0 - (prr parse unsigned s 1 (str len s))
+        | (str char at s 0) == 43 = prr parse unsigned s 1 (str len s)
+        | otherwise = prr parse unsigned s 0 (str len s)
+
+fn :: prr parse unsigned String Int Int => Real
+      prr parse unsigned s pos len =  prr parse frac s len (prr read digits s pos len [] 0)
+
+fn :: prr parse frac String Int ([Int], Int, Int) => Real
+      prr parse frac s len (whole, _, pos)
+        | pos < len and (str char at s pos) == 46 = prr parse exp s len (prr read digits s (pos + 1) len whole 0)
+        | otherwise = prr parse exp s len (whole, 0, pos)
+
+fn :: prr parse exp String Int ([Int], Int, Int) => Real
+      prr parse exp s len (digits, frac_count, pos)
+        | pos < len and ((str char at s pos) == 101 or (str char at s pos) == 69) = prr finish digits ((prr exp value s (pos + 1) len) - frac_count)
+        | otherwise = prr finish digits (0 - frac_count)
+
+fn :: prr exp value String Int Int => Int
+      prr exp value s pos len
+        | pos < len and (str char at s pos) == 45 = 0 - (prr read int s (pos + 1) len 0)
+        | pos < len and (str char at s pos) == 43 = prr read int s (pos + 1) len 0
+        | otherwise = prr read int s pos len 0
+
+fn :: prr finish [Int] Int => Real
+      prr finish [] _ =  0.0
+      prr finish digits e10
+        | e10 > 400 = real from bits 9218868437227405312
+        | e10 < (0 - 400) - (prb dec len digits 0) = 0.0
+        | otherwise = real from bits (prr bits of decimal digits e10)
+
+-- ── Real to text ─────────────────────────────────────────────
+-- The shortest decimal that reads back to the same Real.
+fn :: real to str Real => String
+      real to str x
+        | x != x = "nan"
+        | x == 0.0 = "0.0"
+        | x < 0.0 = "-" + (prt positive (0.0 - x))
+        | otherwise = prt positive x
+
+fn :: prt positive Real => String
+      prt positive x =  prt of bits (real to bits x)
+
+fn :: prt of bits Int => String
+      prt of bits bits
+        | bits >= 9218868437227405312 = "inf"
+        | (bits / 4503599627370496) == 0 = prt of parts bits (bits % 4503599627370496) (0 - 1074)
+        | otherwise = prt of parts bits ((bits % 4503599627370496) + 4503599627370496) ((bits / 4503599627370496) - 1075)
+
+-- The number is m * 2^e2.
+fn :: prt of parts Int Int Int => String
+      prt of parts bits m e2 =  prt with est bits m e2 (prb floor ratio (e2 + ((prb bits of m 0) - 1)) 30103 100000)
+
+fn :: prt with est Int Int Int Int => String
+      prt with est bits m e2 d =  prt settle bits (prt num m e2 d) (prt den e2 d) d
+
+fn :: prt num Int Int Int => [Int]
+      prt num m e2 d =  prb times pow10 (prb times pow2 (prb from int m) e2) (0 - d)
+
+fn :: prt den Int Int => [Int]
+      prt den e2 d =  prb times pow10 (prb times pow2 [1] (0 - e2)) d
+
+-- Until 1 <= num / den < 10; d is the power of ten of the first digit.
+fn :: prt settle Int [Int] [Int] Int => String
+      prt settle bits num den d
+        | (prb cmp num (prb mul den 10 0) 0) >= 0 = prt settle bits num (prb mul den 10 0) (d + 1)
+        | (prb cmp num den 0) < 0 = prt settle bits (prb mul num 10 0) den (d - 1)
+        | otherwise = prt try bits (prt digits num den 18 []) d (prt first try bits)
+
+-- `count` digits of num / den, the first one first; a last item 1 when something is left.
+fn :: prt digits [Int] [Int] Int [Int] => [Int]
+      prt digits [] _ 0 acc =  list reverse ([0] :: acc)
+      prt digits _ _ 0 acc =  list reverse ([1] :: acc)
+      prt digits num den count acc =  prt digit num den count acc 0
+
+fn :: prt digit [Int] [Int] Int [Int] Int => [Int]
+      prt digit num den count acc q
+        | (prb cmp num den 0) >= 0 = prt digit (prb sub num den) den count acc (q + 1)
+        | otherwise = prt digits (prb mul num 10 0) den (count - 1) ([q] :: acc)
+
+-- A Real of full precision that has a decimal of 15 digits or fewer gets it back from its
+-- rounding to 15 digits, so the search starts there. A number below 2^-1022 has fewer bits,
+-- and its shortest decimal can have any number of digits: the search starts at 1.
+fn :: prt first try Int => Int
+      prt first try bits
+        | bits < 4503599627370496 = 1
+        | otherwise = 15
+
+-- The first number of digits whose rounding reads back to the same bits (17 always does).
+fn :: prt try Int [Int] Int Int => String
+      prt try bits digits d p
+        | p >= 17 = prt show (prt rounded digits p) d
+        | (prt reads back bits (prt rounded digits p) d) = prt show (prt rounded digits p) d
+        | otherwise = prt try bits digits d (p + 1)
+
+fn :: prt reads back Int ([Int], Int) Int => Bool
+      prt reads back bits (ds, carry) d =  (prr bits of decimal (prb from int (prt digits value ds 0)) ((d + carry) - ((list len ds) - 1))) == bits
+
+fn :: prt digits value [Int] Int => Int
+      prt digits value [] acc =  acc
+      prt digits value (x:xs) acc =  prt digits value xs ((acc * 10) + x)
+
+-- The first p digits rounded (a tie to the even digit) with what follows them; gives the
+-- digits and 1 when the rounding made one more digit at the front (9.99 to 10.0).
+fn :: prt rounded [Int] Int => [Int] Int
+      prt rounded digits p =  prt round at (list take digits p) (list drop digits p)
+
+fn :: prt round at [Int] [Int] => [Int] Int
+      prt round at kept rest
+        | prt goes up kept rest = prt carry (list reverse kept) []
+        | otherwise = (kept, 0)
+
+fn :: prt goes up [Int] [Int] => Bool
+      prt goes up _ [] =  False
+      prt goes up kept (next:after)
+        | next > 5 = True
+        | next < 5 = False
+        | prt any nonzero after = True
+        | otherwise = ((list last or kept 0) % 2) == 1
+
+fn :: prt any nonzero [Int] => Bool
+      prt any nonzero [] =  False
+      prt any nonzero (0:rest) =  prt any nonzero rest
+      prt any nonzero _ =  True
+
+-- One more on the last digit (the digits come last first).
+fn :: prt carry [Int] [Int] => [Int] Int
+      prt carry [] acc =  ([1] :: (list take acc ((list len acc) - 1)), 1)
+      prt carry (9:rest) acc =  prt carry rest ([0] :: acc)
+      prt carry (x:rest) acc =  ((list reverse rest) :: ([x + 1] :: acc), 0)
+
+fn :: prt show ([Int], Int) Int => String
+      prt show (ds, carry) d =  prt layout (prt strip (list reverse ds)) (d + carry)
+
+-- The digits without the zeros at their end (at least one digit), first one first.
+fn :: prt strip [Int] => [Int]
+      prt strip (0:x:rest) =  prt strip ([x] :: rest)
+      prt strip rest =  list reverse rest
+
+fn :: prt layout [Int] Int => String
+      prt layout ds d
+        | d >= 0 and d < 17 = prt plain ds (d + 1) ""
+        | d < 0 and d >= (0 - 5) = "0." + (prt zeros ((0 - d) - 1) "") + (prt join ds "")
+        | otherwise = prt science ds d
+
+-- `whole` digits before the point.
+fn :: prt plain [Int] Int String => String
+      prt plain [] whole acc
+        | whole > 0 = prt plain [] (whole - 1) (acc + "0")
+        | otherwise = acc + ".0"
+      prt plain (x:xs) whole acc
+        | whole > 0 = prt plain xs (whole - 1) (acc + (int to str x))
+        | otherwise = acc + "." + (prt join ([x] :: xs) "")
+
+fn :: prt join [Int] String => String
+      prt join [] acc =  acc
+      prt join (x:xs) acc =  prt join xs (acc + (int to str x))
+
+fn :: prt zeros Int String => String
+      prt zeros n acc
+        | n <= 0 = acc
+        | otherwise = prt zeros (n - 1) (acc + "0")
+
+fn :: prt science [Int] Int => String
+      prt science (x:[]) d =  (int to str x) + ".0e" + (int to str d)
+      prt science (x:xs) d =  (int to str x) + "." + (prt join xs "") + "e" + (int to str d)
+      prt science [] d =  "0.0"
 '
 
 -- ── Scoped Module Namespace Resolution ──────────────────────
