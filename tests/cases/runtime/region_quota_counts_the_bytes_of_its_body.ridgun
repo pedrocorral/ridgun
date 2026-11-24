@@ -1,0 +1,53 @@
+-- @tests TS-COMP-011
+-- aspect: errors, neighbours
+-- case: `with region` still counts the bytes its body asks for: a body that makes a list of 20 000 texts inside a region of 64 KB gives QuotaExceeded, the same body with no limit and a small body inside 64 KB give their values, and a region inside a region counts for both
+-- source: FR-COMP-002; the count of bytes of a slot is not changed by the allocator of 1.0.74
+-- expect-output:
+--   over the quota
+--   108894
+--   50
+--   over the quota
+
+type Result = Ok Int | QuotaExceeded
+
+fn :: texts Int [String] => [String]
+      texts n acc
+        | n <= 0 = acc
+        | otherwise = texts (n - 1) (["t" + (int to str n)] :: acc)
+
+fn :: lengths [String] Int => Int
+      lengths [] acc =  acc
+      lengths (s:rest) acc =  lengths rest (acc + (str len s))
+
+fn :: said Result => ()
+      said (Ok n) =  echo n
+      said QuotaExceeded =  echo "over the quota"
+
+fn :: big limited => Result
+      big limited =
+        with region 64_KB do
+          lengths (texts 20000 []) 0
+
+fn :: big free => Result
+      big free =
+        with region 0 do
+          lengths (texts 20000 []) 0
+
+fn :: little => Result
+      little =
+        with region 64_KB do
+          xs = [10, 20, 30]
+          xs[1] + xs[2]
+
+fn :: nested => Result
+      nested =
+        with region 64_KB do
+          inner = big free
+          1
+
+fn :: main => ()
+      main =
+        said (big limited)
+        said (big free)
+        said (little)
+        said (nested)

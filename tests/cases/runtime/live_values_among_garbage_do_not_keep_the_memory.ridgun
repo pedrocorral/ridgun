@@ -1,0 +1,46 @@
+-- @tests TS-COMP-011
+-- aspect: memory, result, neighbours
+-- case: a program that makes 10 000 small records in each of 300 rounds and keeps 50 of each round, spread among the others, ends with the 15 000 it kept and inside 150 MB. The records it drops are 3 million in all: the memory of a round is used again although each part of it still holds a few records that live (the runs of 1 MiB that keep live blocks give their free blocks to the lists once they hold back more than they use)
+-- source: Vonkeep item 15: the allocator of 1.0.74 gives a whole run again when it is empty; this case is the program for which no run is ever empty
+-- expect-output:
+--   15000 152970000 15000
+-- max-rss-mb: 150
+
+type Row = r_id: Int, r_name: String, r_vals: [Int]
+
+fn :: round Int Int [Row] [Row] => [Row]
+      round i n made kept
+        | i >= n = keep some made 0 kept
+        | otherwise = round (i + 1) n ([Row i ("row " + (int to str i)) [i, i + 1, i + 2]] :: made) kept
+
+fn :: keep some [Row] Int [Row] => [Row]
+      keep some [] _ kept =  kept
+      keep some (r:rest) i kept
+        | (i % 200) == 0 = keep some rest (i + 1) ([r] :: kept)
+        | otherwise = keep some rest (i + 1) kept
+
+fn :: rounds Int [Row] => [Row]
+      rounds k kept
+        | k <= 0 = kept
+        | otherwise = rounds (k - 1) (round 0 10000 [] kept)
+
+fn :: sum ids [Row] Int Int => Int Int
+      sum ids [] ids names =  (ids, names)
+      sum ids (r:rest) ids names =  sum ids rest (ids + (r_id r) + (first of (r_vals r))) (names + (name mark (r_name r)))
+
+fn :: first of [Int] => Int
+      first of (x:_) =  x
+      first of [] =  0
+
+fn :: name mark String => Int
+      name mark s
+        | (str len s) >= 5 = 1
+        | otherwise = 0
+
+fn :: show totals Int (Int, Int) => ()
+      show totals count (ids, names) =  echo count ids names
+
+fn :: main => ()
+      main =
+        kept = rounds 300 []
+        show totals (list len kept) (sum ids kept 0 0)

@@ -1,0 +1,43 @@
+-- @tests TS-COMP-009
+-- aspect: context, memory
+-- needs-threads
+-- case: four agents answer 150 questions each with a list of 400 texts; the caller adds their lengths and drops the lists. The texts are made in the thread of an agent and freed in the thread of the caller, 240 000 in all: the sum is right and the program stays inside 200 MB (a run of memory whose blocks another thread frees is given again by the thread that owns it)
+-- source: Vonkeep item 15, the allocator of 1.0.74 with several threads
+-- expect-output:
+--   1855200
+-- max-rss-mb: 200
+-- max-ms: 20000
+
+fn :: texts Int => [String]
+      texts n =  texts from n []
+
+fn :: texts from Int [String] => [String]
+      texts from n acc
+        | n <= 0 = acc
+        | otherwise = texts from (n - 1) (["text " + (int to str n)] :: acc)
+
+fn :: lengths [String] Int => Int
+      lengths [] acc =  acc
+      lengths (s:rest) acc =  lengths rest (acc + (str len s))
+
+fn :: ask all (Agent Int [String]) (Agent Int [String]) (Agent Int [String]) (Agent Int [String]) Int Int => Int
+      ask all a b c d k acc
+        | k <= 0 = acc
+        | otherwise =
+          ra = ask 400 to a
+          rb = ask 400 to b
+          rc = ask 400 to c
+          rd = ask 400 to d
+          ask all a b c d (k - 1) (acc + (lengths ra 0) + (lengths rb 0) + (lengths rc 0) + (lengths rd 0))
+
+fn :: main => ()
+      main =
+        a = agent texts
+        b = agent texts
+        c = agent texts
+        d = agent texts
+        echo (ask all a b c d 150 0)
+        stop a
+        stop b
+        stop c
+        stop d

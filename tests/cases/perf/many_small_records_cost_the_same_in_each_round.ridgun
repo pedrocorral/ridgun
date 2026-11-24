@@ -1,0 +1,62 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result, targets
+-- case: making, turning over, copying twice and adding up a list of small records takes about the same time for a record when the list has 20 000 records, round after round, as when it has 1 000 (it is allowed 3 times that time plus 60 ms; it took 7 times up to 1.0.73: a block freed was given again in the order it was freed, and after a few rounds a new list was spread over all the memory the program had used)
+-- source: Vonkeep, /tmp/ridgunc-requests.md item 15 (2026-11-24)
+-- expect-output:
+--   270384000 4830384000
+--   20 000 records: ok
+-- max-rss-mb: 250
+
+type Vv = VN | VI Int | VT String
+
+type Row = r_id: Int, r_flag: Bool, r_vals: [Vv]
+
+fn :: build Int [Row] => [Row]
+      build n acc
+        | n <= 0 = acc
+        | otherwise = build (n - 1) ([Row n False [VI n, VT ("o" + (int to str (n % 50))), VT "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"]] :: acc)
+
+fn :: rev [Row] [Row] => [Row]
+      rev [] acc =  acc
+      rev (r:rest) acc =  rev rest ([r] :: acc)
+
+fn :: vsum [Vv] Int => Int
+      vsum [] acc =  acc
+      vsum ((VI k):r) acc =  vsum r (acc + k)
+      vsum ((VT s):r) acc =  vsum r (acc + (str len s))
+      vsum (VN:r) acc =  vsum r acc
+
+fn :: total [Row] Int => Int
+      total [] acc =  acc
+      total (r:rest) acc =  total rest (vsum (r_vals r) acc)
+
+fn :: stage [Row] [Row] => [Row]
+      stage [] acc =  acc
+      stage (r:rest) acc =  stage rest ([Row (r_id r) (r_flag r) (vcopy (r_vals r) [])] :: acc)
+
+fn :: vcopy [Vv] [Vv] => [Vv]
+      vcopy [] acc =  acc
+      vcopy (v:rest) acc =  vcopy rest ([v] :: acc)
+
+fn :: once Int => Int
+      once n =  total (stage (stage (rev (build n []) []) []) []) 0
+
+fn :: reps Int Int Int => Int
+      reps n k acc
+        | k <= 0 = acc
+        | otherwise = reps n (k - 1) (acc + (once n))
+
+fn :: main => ()
+      main =
+        t0 = sys time ns
+        small = reps 1000 480 0
+        t1 = sys time ns
+        large = reps 20000 24 0
+        t2 = sys time ns
+        echo small large
+        verdict (t1 - t0) (t2 - t1)
+
+fn :: verdict Int Int => ()
+      verdict base took
+        | took <= (3 * base) + 60000000 = echo "20 000 records: ok"
+        | otherwise = echo ("20 000 records: " + (int to str (took / 1000000)) + " ms against " + (int to str (base / 1000000)) + " ms for the same number of records in lists of 1 000")
