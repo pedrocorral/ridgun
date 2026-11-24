@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/stable/main.ridgun
--- `stable` v1.0.70 — The Interactive Build Tool for Ridgun (100% Ridgun)
+-- `stable` v1.0.71 — The Interactive Build Tool for Ridgun (100% Ridgun)
 -- Written in Ridgun's natural-language mixfix operator style (`op :: ...`).
 -- Decoupled from `ridgunc` internals per ADR-0001: delegates `check`,
 -- `build`, `build lib`, and test/plugin compilation to the
@@ -854,7 +854,7 @@ fn :: read all files [String] String => String
 
 -- An operation has a test when the code of a test file calls it: the name as whole words,
 -- outside comments and texts, and not as a part of the longer name of another function
--- (`aes round` inside `aes round keys`). Up to 1.0.70 it was a search of the name in the text
+-- (`aes round` inside `aes round keys`). Up to 1.0.71 it was a search of the name in the text
 -- of the test files, so a name in a comment passed (docs/compiler/FINDINGS.md, A27).
 -- `tests`: the text of the test files. `names`: the names declared in the sources and the tests.
 fn :: cpu ops without a test [String] String [String] [String] => [String]
@@ -903,7 +903,8 @@ fn :: starts free String => Bool
         | (str len s) == 0 = True
         | otherwise = not (is name char (str char at s 0))
 
--- The code of the lines: a comment is left out and a text is a space.
+-- The code of the lines: a comment is left out and a text is a space. What a text has between
+-- `{` and `}` is code (the text shows its value) and stays; `{{` is a brace of the text.
 fn :: code of lines [String] String => String
       code of lines [] acc =  acc
       code of lines (l:ls) acc =  code of lines ls (acc + (code of line l) + "\n")
@@ -912,22 +913,29 @@ fn :: code of line String => String
       code of line l
         | str starts with (str trim l) "--" = ""
         | (not (str contains l "\"")) and (not (str contains l "--")) = l
-        | otherwise = code scan l 0 (str len l) False ""
+        | otherwise = code scan l 0 (str len l) 0 ""
 
-fn :: code scan String Int Int Bool String => String
-      code scan l i n in_text acc
+-- `where`: 0 in the code, 1 in a text, 2 in the code a text shows.
+fn :: code scan String Int Int Int String => String
+      code scan l i n where acc
         | i >= n = acc
-        | otherwise = code scan step l i n in_text acc (str char at l i)
+        | otherwise = code scan step l i n where acc (str char at l i)
 
--- 34 is `"`, 92 the backslash before a character of a text, 45 the `-` of a comment.
-fn :: code scan step String Int Int Bool String Int => String
-      code scan step l i n True acc 92 =  code scan l (i + 2) n True acc
-      code scan step l i n True acc 34 =  code scan l (i + 1) n False (acc + " ")
-      code scan step l i n True acc _ =  code scan l (i + 1) n True acc
-      code scan step l i n False acc 34 =  code scan l (i + 1) n True acc
-      code scan step l i n False acc 45
+-- 34 is `"`, 92 the backslash before a character of a text, 45 the `-` of a comment, 123 and
+-- 125 the braces.
+fn :: code scan step String Int Int Int String Int => String
+      code scan step l i n 1 acc 92 =  code scan l (i + 2) n 1 acc
+      code scan step l i n 1 acc 34 =  code scan l (i + 1) n 0 (acc + " ")
+      code scan step l i n 1 acc 123
+        | (i + 1) < n and (str char at l (i + 1)) == 123 = code scan l (i + 2) n 1 acc
+        | otherwise = code scan l (i + 1) n 2 (acc + " ")
+      code scan step l i n 1 acc _ =  code scan l (i + 1) n 1 acc
+      code scan step l i n 2 acc 125 =  code scan l (i + 1) n 1 (acc + " ")
+      code scan step l i n 2 acc _ =  code scan l (i + 1) n 2 (acc + (str slice l i (i + 1)))
+      code scan step l i n 0 acc 34 =  code scan l (i + 1) n 1 acc
+      code scan step l i n 0 acc 45
         | (i + 1) < n and (str char at l (i + 1)) == 45 = acc
-      code scan step l i n False acc _ =  code scan l (i + 1) n False (acc + (str slice l i (i + 1)))
+      code scan step l i n where acc _ =  code scan l (i + 1) n where (acc + (str slice l i (i + 1)))
 
 -- The names the files declare (`fn ::`, `arch ::`, `idem ::`): the words up to the first type.
 fn :: declared names of files [String] [String] => [String]
@@ -1886,7 +1894,7 @@ op :: dispatch command StableCommand on StableConfig => Bool StableConfig Int
       dispatch command CmdExit on cfg = (False, cfg, 0)
       dispatch command CmdHelp on cfg = (True, cfg, run task help)
       dispatch command CmdVersion on cfg =
-        echo "stable 1.0.70 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
+        echo "stable 1.0.71 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
         (True, cfg, 0)
       dispatch command CmdInfo on cfg = (True, cfg, run task info on cfg)
       dispatch command CmdReload on _ =
@@ -1968,12 +1976,12 @@ op :: report reload config StableConfig name String => Bool StableConfig Int
 
 op :: start interactive shell for StableConfig => ()
       start interactive shell for (ProjectConfig "" ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.70 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.71 (Ridgun Build Tool — 100% Ridgun)"
         log info "No build.ridgun found in current directory. Run 'init' or 'new <name>' to create a project."
         log info "Commands: 'new', 'init', 'help', 'exit'"
         repl loop for (ProjectConfig "" ver main_ep sdir tdir out_dir)
       start interactive shell for (ProjectConfig name_str ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.70 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.71 (Ridgun Build Tool — 100% Ridgun)"
         log info "Loading project definition from build.ridgun ..."
         log info "Set current project to '{name_str}' v{ver} (main: {main_ep})"
         log info "Commands: 'built' (or 'build'), 'run', 'test', 'check', 'clean', 'info', 'exit'"

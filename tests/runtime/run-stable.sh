@@ -85,6 +85,13 @@ if asks t2b.txt; then ok "the name of the operation in a text is not its test"; 
 printf 'fn :: twice more Int => Int\n      twice more n =  n + n + n\n\nfn :: main => ()\n      main =  echo (twice more 2) (untwice 3)\n\nfn :: untwice Int => Int\n      untwice n =  n\n' > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t2c.txt
 if asks t2c.txt; then ok "the name inside the longer name of another function is not its test"; else bad "a longer name was taken as a test"; tail -5 t2c.txt; fi
+# result: a call inside the braces of a text is a call; `{{twice}}` is the text "{twice}", not one
+printf 'import groups\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 21\n        echo "the double is {twice t}"\n' > "src/test/ridgun/test groups.ridgun"
+timeout 300 stable test 2>&1 | plain > t2e.txt
+if ! asks t2e.txt; then ok "a call inside the braces of a text is its test"; else bad "a call inside the braces of a text was not taken as a test"; tail -5 t2e.txt; fi
+printf 'fn :: main => ()\n      main =  echo "write {{twice t}} to call it"\n' > "src/test/ridgun/test groups.ridgun"
+timeout 300 stable test 2>&1 | plain > t2f.txt
+if asks t2f.txt; then ok "the name between doubled braces of a text is not its test"; else bad "a name between doubled braces was taken as a test"; tail -5 t2f.txt; fi
 # speed: the test files are read once, whatever their size: 40 000 lines with texts and comments
 # and no call are refused in less than 5 s (the code of each such line is read character by character)
 awk 'BEGIN { print "fn :: main => ()"; print "      main ="; for (i = 0; i < 20000; i++) { print "        echo \"line " i " of the suite, twice as long\" -- twice"; print "        -- a comment about twice, line " i } }' > "src/test/ridgun/test groups.ridgun"
