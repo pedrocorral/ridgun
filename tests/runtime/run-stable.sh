@@ -1,10 +1,11 @@
 #!/bin/sh
-# aspect: result, errors, neighbours
+# aspect: result, errors, neighbours, speed
 # The build tool on a project made with `stable new`:
 #   - `stable run` after `stable build` runs what was built: `stable build` writes the stamp
 #     of the sources (up to 1.0.64 only `stable run` did, and the first run built again);
 #   - `stable check` reports a source with a type error;
-#   - `stable test` asks for a test of each `arch ::` function with a variant;
+#   - `stable test` asks for a test of each `arch ::` function with a variant: a call in the
+#     code of a test file, not a name in a comment, in a text or inside a longer name;
 #   - the second run of the suites gets RIDGUN_CPU=2 (it is started without a shell);
 #   - the test binaries go to the `target dir` of build.ridgun (up to 1.0.67 always to target/);
 #   - a build.ridgun with `idem ::` headers is read, and `stable add` changes its one
@@ -63,16 +64,34 @@ timeout 300 stable check 2>&1 | plain > check.txt
 if grep -q "a/near.ridgun: error" check.txt; then ok "stable check reports a source with a type error"; else bad "stable check did not report a/near.ridgun"; cat check.txt; fi
 rm -rf src/main/ridgun/a
 
-# neighbours: an arch function with a variant needs a test file that names it
+# neighbours: an arch function with a variant needs a test file that calls it
 mkdir -p src/main/ridgun/lib
 cat > src/main/ridgun/lib/groups.ridgun <<'EOF'
 arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
         twice a        =  a_i + a_i
         twice a on x64 =  a_i shl 1
 EOF
-asks() { grep -q "processor operation 'twice' has a variant and no test names it" "$1"; }
+asks() { grep -q "processor operation 'twice' has a variant and no test calls it" "$1"; }
 timeout 300 stable test 2>&1 | plain > t1.txt
 if asks t1.txt; then ok "an arch function with a variant and no test stops stable test"; else bad "no test was asked for the arch function"; tail -5 t1.txt; fi
+# errors: the name in a comment, in a text, or inside the longer name of another function is
+# not a call (docs/compiler/FINDINGS.md A27: each of the three passed up to 1.0.69)
+printf -- '-- twice is tested below\nfn :: main => ()\n      main =  echo 1 -- twice t\n' > "src/test/ridgun/test groups.ridgun"
+timeout 300 stable test 2>&1 | plain > t2a.txt
+if asks t2a.txt; then ok "the name of the operation in a comment is not its test"; else bad "a name in a comment was taken as a test"; tail -5 t2a.txt; fi
+printf 'fn :: main => ()\n      main =  echo "twice gives the double"\n' > "src/test/ridgun/test groups.ridgun"
+timeout 300 stable test 2>&1 | plain > t2b.txt
+if asks t2b.txt; then ok "the name of the operation in a text is not its test"; else bad "a name in a text was taken as a test"; tail -5 t2b.txt; fi
+printf 'fn :: twice more Int => Int\n      twice more n =  n + n + n\n\nfn :: main => ()\n      main =  echo (twice more 2) (untwice 3)\n\nfn :: untwice Int => Int\n      untwice n =  n\n' > "src/test/ridgun/test groups.ridgun"
+timeout 300 stable test 2>&1 | plain > t2c.txt
+if asks t2c.txt; then ok "the name inside the longer name of another function is not its test"; else bad "a longer name was taken as a test"; tail -5 t2c.txt; fi
+# speed: the test files are read once, whatever their size: 40 000 lines with texts and comments
+# and no call are refused in less than 5 s (the code of each such line is read character by character)
+awk 'BEGIN { print "fn :: main => ()"; print "      main ="; for (i = 0; i < 20000; i++) { print "        echo \"line " i " of the suite, twice as long\" -- twice"; print "        -- a comment about twice, line " i } }' > "src/test/ridgun/test groups.ridgun"
+t0=$(date +%s%N)
+timeout 60 stable test 2>&1 | plain > t2d.txt
+ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+if asks t2d.txt && [ "$ms" -lt 5000 ]; then ok "test files of 40 000 lines are read in time ($ms ms)"; else bad "40 000 lines of tests took $ms ms, or the missing test was not asked for"; tail -3 t2d.txt; fi
 printf 'import groups\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 21\n        echo (twice t)\n' > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t3.txt
 if ! asks t3.txt; then ok "a call of the operation in a test file is its test"; else bad "a real call was not taken as a test"; tail -5 t3.txt; fi

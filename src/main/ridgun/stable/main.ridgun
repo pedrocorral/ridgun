@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/stable/main.ridgun
--- `stable` v1.0.69 — The Interactive Build Tool for Ridgun (100% Ridgun)
+-- `stable` v1.0.70 — The Interactive Build Tool for Ridgun (100% Ridgun)
 -- Written in Ridgun's natural-language mixfix operator style (`op :: ...`).
 -- Decoupled from `ridgunc` internals per ADR-0001: delegates `check`,
 -- `build`, `build lib`, and test/plugin compilation to the
@@ -852,20 +852,101 @@ fn :: read all files [String] String => String
       read all files [] acc =  acc
       read all files (f:fs) acc =  read all files fs (acc + (read file f) + "\n")
 
--- Known weakness (docs/compiler/FINDINGS.md, A27): this is a search of the name in the text of
--- the test files, so a name in a comment passes. The strict form (the name as whole words in
--- the code) was written and taken out on 2026-11-22: the suites of libs name four operations
--- in comments only and would stop. It goes in when libs has those tests.
-fn :: cpu ops without a test [String] String [String] => [String]
-      cpu ops without a test [] _ acc =  acc
-      cpu ops without a test (n:ns) tests acc
-        | str contains tests n = cpu ops without a test ns tests acc
-        | otherwise = cpu ops without a test ns tests (acc :: [n])
+-- An operation has a test when the code of a test file calls it: the name as whole words,
+-- outside comments and texts, and not as a part of the longer name of another function
+-- (`aes round` inside `aes round keys`). Up to 1.0.70 it was a search of the name in the text
+-- of the test files, so a name in a comment passed (docs/compiler/FINDINGS.md, A27).
+-- `tests`: the text of the test files. `names`: the names declared in the sources and the tests.
+fn :: cpu ops without a test [String] String [String] [String] => [String]
+      cpu ops without a test ops tests names acc =  cpu ops not called ops (code of lines (str split tests "\n") "") names acc
+
+fn :: cpu ops not called [String] String [String] [String] => [String]
+      cpu ops not called [] _ _ acc =  acc
+      cpu ops not called (n:ns) code names acc
+        | op call in pieces (str split code n) (longer names of n names []) = cpu ops not called ns code names acc
+        | otherwise = cpu ops not called ns code names (acc :: [n])
+
+-- The text between two mentions of the name: the mention is a call when it stands alone.
+fn :: op call in pieces [String] [(String, String)] => Bool
+      op call in pieces (before:after:rest) longer
+        | (ends free before) and (starts free after) and (not (inside longer name before after longer)) = True
+        | otherwise = op call in pieces ([after] :: rest) longer
+      op call in pieces _ _ =  False
+
+-- The names that have `n` inside, each as what stands before and after `n` in it.
+fn :: longer names of String [String] [(String, String)] => [(String, String)]
+      longer names of _ [] acc =  acc
+      longer names of n (m:ms) acc
+        | m != n and (str contains m n) = longer names of n ms (acc :: [around first (str split m n)])
+        | otherwise = longer names of n ms acc
+
+fn :: around first [String] => String String
+      around first (pre:post:_) =  (pre, post)
+      around first _ =  ("", "")
+
+fn :: inside longer name String String [(String, String)] => Bool
+      inside longer name _ _ [] =  False
+      inside longer name before after ((pre, post):ls)
+        | (str ends with before pre) and (str starts with after post) and (starts free (str slice after (str len post) (str len after))) and (ends free (str slice before 0 ((str len before) - (str len pre)))) = True
+        | otherwise = inside longer name before after ls
+
+fn :: is name char Int => Bool
+      is name char c =  (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or (c >= 48 and c <= 57) or c == 95
+
+fn :: ends free String => Bool
+      ends free s
+        | (str len s) == 0 = True
+        | otherwise = not (is name char (str char at s ((str len s) - 1)))
+
+fn :: starts free String => Bool
+      starts free s
+        | (str len s) == 0 = True
+        | otherwise = not (is name char (str char at s 0))
+
+-- The code of the lines: a comment is left out and a text is a space.
+fn :: code of lines [String] String => String
+      code of lines [] acc =  acc
+      code of lines (l:ls) acc =  code of lines ls (acc + (code of line l) + "\n")
+
+fn :: code of line String => String
+      code of line l
+        | str starts with (str trim l) "--" = ""
+        | (not (str contains l "\"")) and (not (str contains l "--")) = l
+        | otherwise = code scan l 0 (str len l) False ""
+
+fn :: code scan String Int Int Bool String => String
+      code scan l i n in_text acc
+        | i >= n = acc
+        | otherwise = code scan step l i n in_text acc (str char at l i)
+
+-- 34 is `"`, 92 the backslash before a character of a text, 45 the `-` of a comment.
+fn :: code scan step String Int Int Bool String Int => String
+      code scan step l i n True acc 92 =  code scan l (i + 2) n True acc
+      code scan step l i n True acc 34 =  code scan l (i + 1) n False (acc + " ")
+      code scan step l i n True acc _ =  code scan l (i + 1) n True acc
+      code scan step l i n False acc 34 =  code scan l (i + 1) n True acc
+      code scan step l i n False acc 45
+        | (i + 1) < n and (str char at l (i + 1)) == 45 = acc
+      code scan step l i n False acc _ =  code scan l (i + 1) n False (acc + (str slice l i (i + 1)))
+
+-- The names the files declare (`fn ::`, `arch ::`, `idem ::`): the words up to the first type.
+fn :: declared names of files [String] [String] => [String]
+      declared names of files [] acc =  acc
+      declared names of files (f:fs) acc
+        | is source file f = declared names of files fs (declared names of lines (str split (read file f) "\n") acc)
+        | otherwise = declared names of files fs acc
+
+fn :: declared names of lines [String] [String] => [String]
+      declared names of lines [] acc =  acc
+      declared names of lines (l:ls) acc
+        | str starts with l "fn ::" = declared names of lines ls (acc :: [cpu op decl name (str split (str trim (str slice l 5 (str len l))) " ") ""])
+        | (str starts with l "arch ::") or (str starts with l "idem ::") = declared names of lines ls (acc :: [cpu op decl name (str split (str trim (str slice l 7 (str len l))) " ") ""])
+        | otherwise = declared names of lines ls acc
 
 fn :: report untested cpu ops [String] => Int
       report untested cpu ops [] =  1
       report untested cpu ops (n:ns) =
-        log error "processor operation '{n}' has a variant and no test names it: a test must call it, so that the variant and the portable definition are compared"
+        log error "processor operation '{n}' has a variant and no test calls it (a name in a comment or in a text does not count): a test must call it, so that the variant and the portable definition are compared"
         report untested cpu ops ns
 
 -- The test binary goes to the `target dir` of build.ridgun, like every other thing stable
@@ -920,7 +1001,8 @@ op :: run task test on StableConfig => Int
       run task test on (ProjectConfig name_str _ _ sdir tdir out_dir) =
         suites = list test files in tdir
         cpu_ops = cpu ops of files (stamp files in sdir top False) []
-        run checked tests name_str tdir out_dir suites cpu_ops (cpu ops without a test cpu_ops (read all files suites "") [])
+        names = declared names of files ((stamp files in sdir top False) :: suites) []
+        run checked tests name_str tdir out_dir suites cpu_ops (cpu ops without a test cpu_ops (read all files suites "") names [])
 
 fn :: run checked tests String String String [String] [String] [String] => Int
       run checked tests name_str tdir out_dir suites cpu_ops [] =
@@ -1804,7 +1886,7 @@ op :: dispatch command StableCommand on StableConfig => Bool StableConfig Int
       dispatch command CmdExit on cfg = (False, cfg, 0)
       dispatch command CmdHelp on cfg = (True, cfg, run task help)
       dispatch command CmdVersion on cfg =
-        echo "stable 1.0.69 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
+        echo "stable 1.0.70 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
         (True, cfg, 0)
       dispatch command CmdInfo on cfg = (True, cfg, run task info on cfg)
       dispatch command CmdReload on _ =
@@ -1886,12 +1968,12 @@ op :: report reload config StableConfig name String => Bool StableConfig Int
 
 op :: start interactive shell for StableConfig => ()
       start interactive shell for (ProjectConfig "" ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.69 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.70 (Ridgun Build Tool — 100% Ridgun)"
         log info "No build.ridgun found in current directory. Run 'init' or 'new <name>' to create a project."
         log info "Commands: 'new', 'init', 'help', 'exit'"
         repl loop for (ProjectConfig "" ver main_ep sdir tdir out_dir)
       start interactive shell for (ProjectConfig name_str ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.69 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.70 (Ridgun Build Tool — 100% Ridgun)"
         log info "Loading project definition from build.ridgun ..."
         log info "Set current project to '{name_str}' v{ver} (main: {main_ep})"
         log info "Commands: 'built' (or 'build'), 'run', 'test', 'check', 'clean', 'info', 'exit'"
