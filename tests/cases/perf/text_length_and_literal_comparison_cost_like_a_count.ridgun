@@ -1,0 +1,46 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory
+-- case: a loop that asks the length of a text, and one that compares a text with a literal, take about the time of a loop that only counts (each is allowed 3 times that time plus 30 ms), and keep the memory of one turn. Up to 1.0.71 the length cloned the text and dropped it (4 times a count), and the comparison made a new text from the literal at each turn (9 times)
+-- source: Vonkeep, /tmp/ridgunc-requests.md item 14 (2026-11-24)
+-- expect-output:
+--   4000000 0 4000000
+--   the length of a text: ok
+--   a text and a literal: ok
+-- max-rss-mb: 64
+
+fn :: count String Int Int => Int
+      count t n acc
+        | n <= 0 = acc
+        | otherwise = count t (n - 1) (acc + 1)
+
+fn :: empties String Int Int => Int
+      empties t n acc
+        | n <= 0 = acc
+        | (str len t) == 0 = empties t (n - 1) (acc + 1)
+        | otherwise = empties t (n - 1) acc
+
+fn :: integers String Int Int => Int
+      integers t n acc
+        | n <= 0 = acc
+        | t == "INTEGER" = integers t (n - 1) (acc + 1)
+        | otherwise = integers t (n - 1) acc
+
+fn :: verdict String Int Int => ()
+      verdict name base took
+        | took <= (3 * base) + 30000000 = echo (name + ": ok")
+        | otherwise = echo (name + ": " + (int to str (took / 1000000)) + " ms against " + (int to str (base / 1000000)) + " ms for the count")
+
+fn :: main => ()
+      main =
+        n = 4000000
+        u = "INTE" + "GER"
+        t0 = sys time ns
+        a = count u n 0
+        t1 = sys time ns
+        b = empties u n 0
+        t2 = sys time ns
+        c = integers u n 0
+        t3 = sys time ns
+        echo a b c
+        verdict "the length of a text" (t1 - t0) (t2 - t1)
+        verdict "a text and a literal" (t1 - t0) (t3 - t2)

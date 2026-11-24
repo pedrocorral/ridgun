@@ -1,0 +1,35 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours
+-- case: a local compared with a text literal gives the same answers as two texts compared: `==` and `!=`, the literal on either side, an empty literal, a literal with a line break and with letters of more than one byte, a text that only starts like the literal, a parameter, a `let` name and a name of a pattern; the text is whole after the comparisons, and its length in bytes is right for an empty text, a text made at run time and a text with a letter of two bytes
+-- source: Vonkeep, /tmp/ridgunc-requests.md item 14 (the comparison reads the local where it is since 1.0.72)
+-- expect-output:
+--   True False False True
+--   True True False
+--   True False
+--   True True
+--   False True False
+--   yes no INTEGER
+--   0 7 5 9 4
+
+type Col = Col String Int
+
+fn :: kind of Col => String
+      kind of (Col name _)
+        | name == "INTEGER" = "yes"
+        | otherwise = "no"
+
+fn :: same as line String => Bool
+      same as line t =  t == "a\nb"
+
+fn :: main => ()
+      main =
+        u = "INTE" + "GER"
+        echo (u == "INTEGER") (u != "INTEGER") (u == "INTEGE") ("INTEGER" == u)
+        e = "" + ""
+        echo (e == "") ("" == e) (e != "")
+        echo (same as line ("a" + "\n" + "b")) (same as line "a b")
+        w = "añ" + "o"
+        echo (w == "año") ("año" == w)
+        echo (u == "INTEGERS") (u != "INTEGERS") (u == "")
+        echo (kind of (Col u 1)) (kind of (Col "TEXT" 2)) u
+        echo (str len e) (str len u) (str len ("ab" + "cde")) (str len ("x" + (int to str 12345678))) (str len w)

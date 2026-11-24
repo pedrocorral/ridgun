@@ -1,0 +1,73 @@
+-- @tests TS-COMP-011
+-- aspect: speed, result
+-- case: a function that calls itself at its end, and two that call each other, take about the same time for a turn with 8, 12 and 16 parameters as with 7 (each is allowed 4 times the time of 7 plus 30 ms; with 8 it took 12 to 19 times up to 1.0.71: a frame of more than 24 slots was kept in memory, and a function of 8 parameters has 25)
+-- source: Vonkeep, /tmp/ridgunc-requests.md item 13 (2026-11-24)
+-- expect-output:
+--   3000000 3000000 3000000 3000000 3000000 3000000
+--   8 parameters: ok
+--   12 parameters: ok
+--   16 parameters: ok
+--   two of 8 parameters: ok
+
+fn :: l7 Int Int Int Int Int Int Int => Int
+      l7 a b c d e n acc
+        | n <= 0 = acc
+        | otherwise = l7 a b c d e (n - 1) (acc + 1)
+
+fn :: l8 Int Int Int Int Int Int Int Int => Int
+      l8 a b c d e f n acc
+        | n <= 0 = acc
+        | otherwise = l8 a b c d e f (n - 1) (acc + 1)
+
+fn :: l12 Int Int Int Int Int Int Int Int Int Int Int Int => Int
+      l12 a b c d e f g h i j n acc
+        | n <= 0 = acc
+        | otherwise = l12 a b c d e f g h i j (n - 1) (acc + 1)
+
+fn :: l16 Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int => Int
+      l16 a b c d e f g h i j k l m o n acc
+        | n <= 0 = acc
+        | otherwise = l16 a b c d e f g h i j k l m o (n - 1) (acc + 1)
+
+fn :: m7 Int Int Int Int Int Int Int => Int
+      m7 a b c d e n acc
+        | n <= 0 = acc
+        | otherwise = w7 a b c d e (n - 1) (acc + 1)
+
+fn :: w7 Int Int Int Int Int Int Int => Int
+      w7 a b c d e n acc =  m7 a b c d e n acc
+
+fn :: m8 Int Int Int Int Int Int Int Int => Int
+      m8 a b c d e f n acc
+        | n <= 0 = acc
+        | otherwise = w8 a b c d e f (n - 1) (acc + 1)
+
+fn :: w8 Int Int Int Int Int Int Int Int => Int
+      w8 a b c d e f n acc =  m8 a b c d e f n acc
+
+fn :: verdict String Int Int => ()
+      verdict name base took
+        | took <= (4 * base) + 30000000 = echo (name + ": ok")
+        | otherwise = echo (name + ": " + (int to str (took / 1000000)) + " ms against " + (int to str (base / 1000000)) + " ms with 7")
+
+fn :: main => ()
+      main =
+        n = 3000000
+        t0 = sys time ns
+        r7 = l7 1 2 3 4 5 n 0
+        t1 = sys time ns
+        r8 = l8 1 2 3 4 5 6 n 0
+        t2 = sys time ns
+        r12 = l12 1 2 3 4 5 6 7 8 9 10 n 0
+        t3 = sys time ns
+        r16 = l16 1 2 3 4 5 6 7 8 9 10 11 12 13 14 n 0
+        t4 = sys time ns
+        p7 = m7 1 2 3 4 5 n 0
+        t5 = sys time ns
+        p8 = m8 1 2 3 4 5 6 n 0
+        t6 = sys time ns
+        echo r7 r8 r12 r16 p7 p8
+        verdict "8 parameters" (t1 - t0) (t2 - t1)
+        verdict "12 parameters" (t1 - t0) (t3 - t2)
+        verdict "16 parameters" (t1 - t0) (t4 - t3)
+        verdict "two of 8 parameters" (t5 - t4) (t6 - t5)

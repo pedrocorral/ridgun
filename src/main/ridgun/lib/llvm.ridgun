@@ -188,7 +188,7 @@ fn :: llvm tco put args Int Int Int [String] => String
 -- frame (the arguments were already moved out), as the epilogue would.
 fn :: llvm tail teardown Int Int => String
       llvm tail teardown num_slots step
-        | num_slots <= 24 = llvm tco drop slots 0 num_slots step []
+        | num_slots <= 64 = llvm tco drop slots 0 num_slots step []
         | otherwise = "  %te_{step} = call i64 @__rg_rt_epilogue(ptr %frame, i64 {num_slots}, i64 0)\n"
 
 fn :: llvm instr is tco RNativeInstr => Bool
@@ -243,7 +243,7 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
         "  %a_{step} = load i64, ptr %acc, align 8\n  %r_{step} = call i64 @__rg_fast_drop_val(i64 %a_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NClearLocals start_slot end_slot) step _ _
         | end_slot <= start_slot = ""
-        | (end_slot - start_slot) <= 24 = llvm unroll clear locals start_slot end_slot step []
+        | (end_slot - start_slot) <= 64 = llvm unroll clear locals start_slot end_slot step []
         | otherwise =
           "  call void @__rg_rt_clear_locals(ptr %frame, i64 {start_slot}, i64 {end_slot})\n"
       emit llvm instr (NMatchInt slot n) step _ _ =
@@ -421,7 +421,7 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
       emit llvm instr (NCallIndirect2 fn_slot start_slot) step _ _ =
         "  %fs_{step} = getelementptr inbounds i64, ptr %frame, i64 {fn_slot}\n  %fv_{step} = load i64, ptr %fs_{step}, align 8\n  %as_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_rt_call_indirect2(i64 %fv_{step}, ptr %as_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NTailCall start_slot arity) step num_slots _
-        | num_slots <= 24 and arity <= num_slots =
+        | num_slots <= 64 and arity <= num_slots =
           llvm unroll tco copy start_slot arity num_slots step + "  br label %tco_entry\ndead_{step}:\n"
         | otherwise =
         "  call void @__rg_rt_tco_copy(ptr %frame, i64 {start_slot}, i64 {arity}, i64 {num_slots})\n  br label %tco_entry\ndead_{step}:\n"
@@ -437,9 +437,24 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
 
 fn :: emit llvm instr list [RNativeInstr] Int Int Int [String] => [String]
       emit llvm instr list [] _ _ _ acc = list reverse acc
+      -- `str_len v` of a local (clone, store, builtin 10): the length is read from the local
+      -- where it is. A value that is not a plain text goes to the builtin through `%pk_tmp`,
+      -- a slot of its own: a pointer into `%frame` given to a call keeps the whole frame in
+      -- memory. Why:
+      -- the clone and the drop inside the builtin were two calls of the runtime, 10 ns for a
+      -- question that reads one number (Vonkeep, item 14, 2026-11-24).
+      emit llvm instr list ((NCloneSlot v):(NStoreSlot t):(NCallBuiltin 10 t2 n):rest) step num_slots rodata_len acc
+        | t == t2 =
+          emit llvm instr list rest (step + 3) num_slots rodata_len ([llvm str len peek v step] :: acc)
       emit llvm instr list (ins:rest) step num_slots rodata_len acc =
         line = emit llvm instr ins step num_slots rodata_len
         emit llvm instr list rest (step + 1) num_slots rodata_len ([line] :: acc)
+
+-- A text is a pointer (not 0, low three bits 0) to a block whose tag is 1; its length is the
+-- number at 16 of the header the block points to at 8 (the same reads as `__rg_builtin_str_len`).
+fn :: llvm str len peek Int Int => String
+      llvm str len peek v step =
+        "  %pk_s_{step} = getelementptr inbounds i64, ptr %frame, i64 {v}\n  %pk_v_{step} = load i64, ptr %pk_s_{step}, align 8\n  %pk_nn_{step} = icmp ne i64 %pk_v_{step}, 0\n  %pk_l3_{step} = and i64 %pk_v_{step}, 7\n  %pk_z_{step} = icmp eq i64 %pk_l3_{step}, 0\n  %pk_ok_{step} = and i1 %pk_nn_{step}, %pk_z_{step}\n  br i1 %pk_ok_{step}, label %pk_chk_{step}, label %pk_slow_{step}\npk_chk_{step}:\n  %pk_p_{step} = inttoptr i64 %pk_v_{step} to ptr\n  %pk_tag_{step} = load i32, ptr %pk_p_{step}, align 4\n  %pk_is_{step} = icmp eq i32 %pk_tag_{step}, 1\n  br i1 %pk_is_{step}, label %pk_fast_{step}, label %pk_slow_{step}\npk_fast_{step}:\n  %pk_hp_{step} = getelementptr inbounds i8, ptr %pk_p_{step}, i64 8\n  %pk_hdr_{step} = load ptr, ptr %pk_hp_{step}, align 8\n  %pk_lp_{step} = getelementptr inbounds i8, ptr %pk_hdr_{step}, i64 16\n  %pk_len_{step} = load i64, ptr %pk_lp_{step}, align 8\n  %pk_sh_{step} = shl i64 %pk_len_{step}, 1\n  %pk_r_{step} = or i64 %pk_sh_{step}, 1\n  store i64 %pk_r_{step}, ptr %acc, align 8\n  br label %pk_done_{step}\npk_slow_{step}:\n  %pk_c_{step} = call i64 @__rg_fast_clone_slot(i64 %pk_v_{step})\n  store i64 %pk_c_{step}, ptr %pk_tmp, align 8\n  %pk_sr_{step} = call i64 @__rg_builtin_str_len(ptr %pk_tmp)\n  store i64 %pk_sr_{step}, ptr %acc, align 8\n  br label %pk_done_{step}\npk_done_{step}:\n"
 
 fn :: llvm alloc slots Int => Int
       llvm alloc slots n
@@ -468,22 +483,22 @@ fn :: emit llvm fn RNativeFn Int => String
 -- the function inlinable but stops that deduction.
 fn :: emit llvm fn linked RNativeFn Int String => String
       emit llvm fn linked (NativeFn fid _ arity num_slots instrs) rodata_len lk
-        | fid >= 5 and arity >= 0 and arity <= 16 and num_slots <= 24 and (not (llvm fn has tco instrs)) =
+        | fid >= 5 and arity >= 0 and arity <= 16 and num_slots <= 64 and (not (llvm fn has tco instrs)) =
           aslots = llvm alloc slots num_slots
           rparams = llvm reg param list 0 arity []
           init_ir = llvm unroll init frame reg 0 arity num_slots []
           epi_ir = llvm unroll epilogue 0 num_slots []
-          hdr = "define " + lk + "tailcc i64 @__rg_fn_{fid}_reg(" + rparams + ") inlinehint nounwind {{\nentry:\n  %acc = alloca i64, align 8\n  %frame = alloca [{aslots} x i64], align 8\n  store i64 0, ptr %acc, align 8\n" + init_ir + "  br label %tco_entry\ntco_entry:\n"
+          hdr = "define " + lk + "tailcc i64 @__rg_fn_{fid}_reg(" + rparams + ") inlinehint nounwind {{\nentry:\n  %acc = alloca i64, align 8\n  %pk_tmp = alloca i64, align 8\n  %frame = alloca [{aslots} x i64], align 8\n  store i64 0, ptr %acc, align 8\n" + init_ir + "  br label %tco_entry\ntco_entry:\n"
           body_chunks = emit llvm instr list instrs 0 num_slots rodata_len []
           ftr = "  br label %epilogue_exit\nepilogue_exit:\n  %a_end = load i64, ptr %acc, align 8\n" + epi_ir + "  ret i64 %a_end\n}}\n\n"
           wrap = emit llvm reg wrapper fid arity
           join str tree ([hdr] :: body_chunks :: [ftr, wrap])
-        | fid >= 5 and arity >= 0 and arity <= 16 and num_slots <= 24 =
+        | fid >= 5 and arity >= 0 and arity <= 16 and num_slots <= 64 =
           aslots = llvm alloc slots num_slots
           rparams = llvm reg param list 0 arity []
           init_ir = llvm unroll init frame reg 0 arity num_slots []
           epi_ir = llvm unroll epilogue 0 num_slots []
-          hdr = "define " + lk + "tailcc i64 @__rg_fn_{fid}_reg(" + rparams + ") nounwind {{\nentry:\n  %acc = alloca i64, align 8\n  %frame = alloca [{aslots} x i64], align 8\n  store i64 0, ptr %acc, align 8\n" + init_ir + "  br label %tco_entry\ntco_entry:\n"
+          hdr = "define " + lk + "tailcc i64 @__rg_fn_{fid}_reg(" + rparams + ") nounwind {{\nentry:\n  %acc = alloca i64, align 8\n  %pk_tmp = alloca i64, align 8\n  %frame = alloca [{aslots} x i64], align 8\n  store i64 0, ptr %acc, align 8\n" + init_ir + "  br label %tco_entry\ntco_entry:\n"
           body_chunks = emit llvm instr list instrs 0 num_slots rodata_len []
           ftr = "  br label %epilogue_exit\nepilogue_exit:\n  %a_end = load i64, ptr %acc, align 8\n" + epi_ir + "  ret i64 %a_end\n}}\n\n"
           wrap = emit llvm reg wrapper fid arity
@@ -493,7 +508,7 @@ fn :: emit llvm fn linked RNativeFn Int String => String
           fbytes = aslots * 8
           rparams = llvm reg param list 0 arity []
           init_ir = llvm store reg args 0 arity []
-          hdr = "define " + lk + "tailcc i64 @__rg_fn_{fid}_reg(" + rparams + ") nounwind {{\nentry:\n  %acc = alloca i64, align 8\n  %frame = alloca [{aslots} x i64], align 8\n  store i64 0, ptr %acc, align 8\n  call void @llvm.memset.p0.i64(ptr align 8 %frame, i8 0, i64 {fbytes}, i1 false)\n" + init_ir + "  br label %tco_entry\ntco_entry:\n"
+          hdr = "define " + lk + "tailcc i64 @__rg_fn_{fid}_reg(" + rparams + ") nounwind {{\nentry:\n  %acc = alloca i64, align 8\n  %pk_tmp = alloca i64, align 8\n  %frame = alloca [{aslots} x i64], align 8\n  store i64 0, ptr %acc, align 8\n  call void @llvm.memset.p0.i64(ptr align 8 %frame, i8 0, i64 {fbytes}, i1 false)\n" + init_ir + "  br label %tco_entry\ntco_entry:\n"
           body_chunks = emit llvm instr list instrs 0 num_slots rodata_len []
           ftr = "  br label %epilogue_exit\nepilogue_exit:\n  %a_end = load i64, ptr %acc, align 8\n  %r_end = call i64 @__rg_rt_epilogue(ptr %frame, i64 {num_slots}, i64 %a_end)\n  ret i64 %r_end\n}}\n\n"
           wrap = emit llvm reg wrapper fid arity
@@ -501,7 +516,7 @@ fn :: emit llvm fn linked RNativeFn Int String => String
         | otherwise =
           aslots = llvm alloc slots num_slots
           fattrs = llvm fn attrs fid
-          hdr = "define i64 @__rg_fn_{fid}(ptr %args) {fattrs} {{\nentry:\n  %acc = alloca i64, align 8\n  %frame = alloca [{aslots} x i64], align 8\n  store i64 0, ptr %acc, align 8\n  call void @__rg_rt_init_frame(ptr %frame, ptr %args, i64 {arity}, i64 {num_slots})\n  br label %tco_entry\ntco_entry:\n"
+          hdr = "define i64 @__rg_fn_{fid}(ptr %args) {fattrs} {{\nentry:\n  %acc = alloca i64, align 8\n  %pk_tmp = alloca i64, align 8\n  %frame = alloca [{aslots} x i64], align 8\n  store i64 0, ptr %acc, align 8\n  call void @__rg_rt_init_frame(ptr %frame, ptr %args, i64 {arity}, i64 {num_slots})\n  br label %tco_entry\ntco_entry:\n"
           body_chunks = emit llvm instr list instrs 0 num_slots rodata_len []
           ftr = "  br label %epilogue_exit\nepilogue_exit:\n  %a_end = load i64, ptr %acc, align 8\n  %r_end = call i64 @__rg_rt_epilogue(ptr %frame, i64 {num_slots}, i64 %a_end)\n  ret i64 %r_end\n}}\n\n"
           join str tree ([hdr] :: body_chunks :: [ftr])

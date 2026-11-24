@@ -2539,6 +2539,13 @@ fn :: lower adt ctor call RNativeEnv [RExpr] [String] Int Int Int Int RNativeCod
         st1 = lower expr list to slots env args bound_locals sp 0 st
         nc emit st1 (NMakeAdt off slen sp count) (sp + count + 1)
 
+-- `same` and `other`: the raw values of True (6) and False (2), in the order of the answer.
+fn :: lower str lit eq RNativeEnv String String Int Int Int RNativeCode => RNativeCode
+      lower str lit eq env v s same other sp st =
+        lbl = nc lbl st
+        st0 = nc set lbl st (lbl + 2)
+        nc emit list st0 [NMatchStr (env var slot env v) (env str off env s) (str len s), NJumpIfZero lbl, NLoadImmRaw same, NJump (lbl + 1), NLabel lbl, NLoadImmRaw other, NLabel (lbl + 1)] sp
+
 fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
       lower expr env (ECall fname ((EVar tr):[])) bound_locals sp st
         | str starts with fname "#take " = lower take field env (str slice fname 6 (str len fname)) tr sp st
@@ -2587,6 +2594,18 @@ fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
         st2 = nc emit list st1 [NStoreSlot sp, NMatchBool sp 1, NJumpIfNonZero sc_lbl] (sp + 1)
         st3 = lower expr env r bound_locals (sp + 1) st2
         nc emit list st3 [NBinOp 12 sp, NJump done_lbl, NLabel sc_lbl, NClearLocals sp (sp + 1), NLoadImmRaw 6, NLabel done_lbl] (sp + 2)
+      -- A local compared with a text literal reads the local where it is and the literal in
+      -- the pool (`NMatchStr`, as a text pattern does). Why: the usual `==` cloned the local,
+      -- made a new text from the literal and dropped both at each comparison: 27 ns against
+      -- 3 ns for a turn of a loop (Vonkeep, item 14 of /tmp/ridgunc-requests.md, 2026-11-24).
+      lower expr env (EBin OpEq (EVar v) (EStr s)) bound_locals sp st
+        | (lookup local bound_locals v) >= 0 = lower str lit eq env v s 6 2 sp st
+      lower expr env (EBin OpEq (EStr s) (EVar v)) bound_locals sp st
+        | (lookup local bound_locals v) >= 0 = lower str lit eq env v s 6 2 sp st
+      lower expr env (EBin OpNeq (EVar v) (EStr s)) bound_locals sp st
+        | (lookup local bound_locals v) >= 0 = lower str lit eq env v s 2 6 sp st
+      lower expr env (EBin OpNeq (EStr s) (EVar v)) bound_locals sp st
+        | (lookup local bound_locals v) >= 0 = lower str lit eq env v s 2 6 sp st
       lower expr env (EBin bop l r) bound_locals sp st =
         st1 = lower expr env l bound_locals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
