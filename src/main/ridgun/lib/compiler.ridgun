@@ -2539,6 +2539,13 @@ fn :: lower adt ctor call RNativeEnv [RExpr] [String] Int Int Int Int RNativeCod
         st1 = lower expr list to slots env args bound_locals sp 0 st
         nc emit st1 (NMakeAdt off slen sp count) (sp + count + 1)
 
+fn :: lower value lit eq RNativeEnv RExpr String Int Int [String] Int RNativeCode => RNativeCode
+      lower value lit eq env e s same other bound_locals sp st =
+        st1 = lower expr env e bound_locals sp st
+        lbl = nc lbl st1
+        st2 = nc set lbl st1 (lbl + 2)
+        nc emit list st2 [NStoreSlot sp, NMatchStr sp (env str off env s) (str len s), NJumpIfZero lbl, NClearLocals sp (sp + 1), NLoadImmRaw same, NJump (lbl + 1), NLabel lbl, NClearLocals sp (sp + 1), NLoadImmRaw other, NLabel (lbl + 1)] (sp + 1)
+
 -- `same` and `other`: the raw values of True (6) and False (2), in the order of the answer.
 fn :: lower str lit eq RNativeEnv String String Int Int Int RNativeCode => RNativeCode
       lower str lit eq env v s same other sp st =
@@ -2606,6 +2613,13 @@ fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
         | (lookup local bound_locals v) >= 0 = lower str lit eq env v s 2 6 sp st
       lower expr env (EBin OpNeq (EStr s) (EVar v)) bound_locals sp st
         | (lookup local bound_locals v) >= 0 = lower str lit eq env v s 2 6 sp st
+      -- Any other value compared with a text literal (a field of a record, the result of a
+      -- call): the value goes to a slot, the literal is read in the pool, the slot is let go.
+      -- The usual `==` made a new text from the literal each time.
+      lower expr env (EBin OpEq l (EStr s)) bound_locals sp st =  lower value lit eq env l s 6 2 bound_locals sp st
+      lower expr env (EBin OpEq (EStr s) r) bound_locals sp st =  lower value lit eq env r s 6 2 bound_locals sp st
+      lower expr env (EBin OpNeq l (EStr s)) bound_locals sp st =  lower value lit eq env l s 2 6 bound_locals sp st
+      lower expr env (EBin OpNeq (EStr s) r) bound_locals sp st =  lower value lit eq env r s 2 6 bound_locals sp st
       lower expr env (EBin bop l r) bound_locals sp st =
         st1 = lower expr env l bound_locals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)

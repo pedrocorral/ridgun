@@ -1204,3 +1204,69 @@ do_set:
 done:
   ret void
 }
+
+; Reads without a new hold, for the questions that only look at a value
+; (Vonkeep, item 14, 2026-11-24). `rg_equal` leaves both values alone.
+declare i1 @rg_equal(i64, i64)
+
+; True when the value is a plain text: a pointer to a block whose tag is 1.
+define i1 @__rg_peek_is_text(i64 %v) alwaysinline nounwind {
+entry:
+  %z = icmp eq i64 %v, 0
+  %low = and i64 %v, 7
+  %imm = icmp ne i64 %low, 0
+  %bad = or i1 %z, %imm
+  br i1 %bad, label %no, label %chk
+chk:
+  %p = inttoptr i64 %v to ptr
+  %tag = load i32, ptr %p, align 4
+  %is = icmp eq i32 %tag, 1
+  ret i1 %is
+no:
+  ret i1 false
+}
+
+; The length of a plain text, as a boxed Int (the reads of __rg_builtin_str_len).
+define i64 @__rg_peek_text_len(i64 %v) alwaysinline nounwind {
+entry:
+  %p = inttoptr i64 %v to ptr
+  %hp = getelementptr inbounds i8, ptr %p, i64 8
+  %hdr = load ptr, ptr %hp, align 8
+  %lp = getelementptr inbounds i8, ptr %hdr, i64 16
+  %dlen = load i64, ptr %lp, align 8
+  %shl = shl i64 %dlen, 1
+  %res = or i64 %shl, 1
+  ret i64 %res
+}
+
+; Field `idx` of a constructor value as it is, with no new hold; 0 when the
+; value is not a plain constructor value or has no such field (the reads of
+; __rg_adt_field_fast, without its clone).
+define i64 @__rg_adt_field_peek(i64 %val, i64 %idx) alwaysinline nounwind {
+entry:
+  %z = icmp eq i64 %val, 0
+  %low = and i64 %val, 7
+  %imm = icmp ne i64 %low, 0
+  %bad = or i1 %z, %imm
+  br i1 %bad, label %none, label %chk
+chk:
+  %p = inttoptr i64 %val to ptr
+  %tag = load i32, ptr %p, align 8
+  %is_adt = icmp eq i32 %tag, 4
+  br i1 %is_adt, label %rd, label %none
+rd:
+  %hp = getelementptr inbounds i8, ptr %p, i64 16
+  %h = load ptr, ptr %hp, align 8
+  %lp = getelementptr inbounds i8, ptr %h, i64 16
+  %len = load i64, ptr %lp, align 8
+  %ok = icmp ult i64 %idx, %len
+  br i1 %ok, label %get, label %none
+get:
+  %dp = getelementptr inbounds i8, ptr %h, i64 8
+  %d = load ptr, ptr %dp, align 8
+  %fp = getelementptr inbounds i64, ptr %d, i64 %idx
+  %f = load i64, ptr %fp, align 8
+  ret i64 %f
+none:
+  ret i64 0
+}

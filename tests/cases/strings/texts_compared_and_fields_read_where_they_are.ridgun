@@ -1,0 +1,64 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours
+-- case: two locals compared give the same answers whether they are texts, numbers, flags, lists or records, with `==` and `!=`; a text field of a record compared with a literal and with another text, its length, and the same through a function that gives the record; the result of a call compared with a literal on either side; a field that holds a number or a list keeps the usual answers; the values are whole after the questions
+-- source: Vonkeep, /tmp/ridgunc-requests.md item 14 (two texts are compared where they are, a text field gives its length without a new hold, and a literal is read in the pool for any value, since 1.0.73)
+-- expect-output:
+--   True False True False
+--   True False True False True
+--   True False False True
+--   yes no yes
+--   7 0 4
+--   True False True
+--   True True False
+--   3 [1, 2, 3] INTEGER TEXT
+
+type Col = c_kind: String, c_size: Int, c_parts: [Int]
+
+fn :: same texts String String => Bool
+      same texts a b =  a == b
+
+fn :: other texts String String => Bool
+      other texts a b =  a != b
+
+fn :: same numbers Int Int => Bool
+      same numbers a b =  a == b
+
+fn :: same flags Bool Bool => Bool
+      same flags a b =  a == b
+
+fn :: same lists [Int] [Int] => Bool
+      same lists a b =  a == b
+
+fn :: same cols Col Col => Bool
+      same cols a b =  a == b
+
+fn :: is integer Col => String
+      is integer c
+        | (c_kind c) == "INTEGER" = "yes"
+        | otherwise = "no"
+
+fn :: kind length Col => Int
+      kind length c =  str len (c_kind c)
+
+fn :: make col String => Col
+      make col k =  Col k 3 [1, 2, 3]
+
+fn :: upper kind Int => String
+      upper kind 0 =  "INTEGER"
+      upper kind _ =  "TEXT"
+
+fn :: main => ()
+      main =
+        u = "INTE" + "GER"
+        v = "INTEGE" + "R"
+        w = "TEXT" + ""
+        echo (same texts u v) (same texts u w) (other texts u w) (other texts u v)
+        echo (same numbers 5 5) (same numbers 5 6) (same flags True True) (same lists [1, 2] [1, 3]) (same lists [1, 2] [1, 2])
+        a = make col u
+        b = make col w
+        echo (same cols a (make col v)) (same cols a b) ((c_kind a) != "INTEGER") ((c_kind b) != "INTEGER")
+        echo (is integer a) (is integer b) (is integer (make col v))
+        echo (kind length a) (kind length (make col "")) (str len (c_kind b))
+        echo ((upper kind 0) == "INTEGER") ((upper kind 1) == "INTEGER") ("TEXT" == (upper kind 1))
+        echo ((c_kind a) == u) ((c_size a) == 3) ((c_parts a) == [1, 2])
+        echo (c_size a) (c_parts a) (c_kind a) (c_kind b)
