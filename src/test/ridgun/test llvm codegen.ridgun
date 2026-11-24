@@ -37,8 +37,8 @@ fn :: test llvm instr emission => Int
         ir_tfill = emit llvm instr (NCallBuiltin 88 1 3) 11 4 16
         e12 = assert true (str contains ir_tfill "call i64 @__rg_builtin_tensor_fill(") "NCallBuiltin 88 calls @__rg_builtin_tensor_fill"
         ir_tco = emit llvm instr (NTailCall 2 2) 12 4 16
-        ir_tco_big = emit llvm instr (NTailCall 2 2) 12 30 16
-        e13 = assert true ((str contains ir_tco "%tcv_12_1 = load i64") and (str contains ir_tco "br label %tco_entry") and (str contains ir_tco_big "call void @__rg_rt_tco_copy(") and (str contains ir_tco_big "br label %tco_entry")) "NTailCall copies args (inline up to 24 slots, OPT-015) and branches to %tco_entry"
+        ir_tco_big = emit llvm instr (NTailCall 2 2) 12 70 16
+        e13 = assert true ((str contains ir_tco "%tcv_12_1 = load i64") and (str contains ir_tco "br label %tco_entry") and (str contains ir_tco_big "call void @__rg_rt_tco_copy(") and (str contains ir_tco_big "br label %tco_entry")) "NTailCall copies args (inline up to 64 slots, OPT-015) and branches to %tco_entry"
         ir_bin = emit llvm instr (NBinOp 0 1) 13 4 16
         e14 = assert true (str contains ir_bin "call i64 @__rg_fast_bin_op(i64 0,") "NBinOp emits @__rg_fast_bin_op"
         ir_cslot = emit llvm instr (NCloneSlot 2) 14 4 16
