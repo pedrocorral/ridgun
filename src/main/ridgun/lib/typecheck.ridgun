@@ -263,13 +263,30 @@ fn :: collect typedef names [RTypeDef] => [String]
       collect typedef names ((TypeDef name vars fields):ts) =
         [(name + (collect embedded tags vars) + (poly tag for tdef vars fields))] :: (collect typedef names ts)
 
-fn :: lookup declared adt entry [String] String => String
-      lookup declared adt entry [] _ = ""
-      lookup declared adt entry (e:es) target
-        | e == target or (str starts with e (target + "|")) = e
-        | otherwise = lookup declared adt entry es target
+-- The entry of a declared type: its name, with its marks after a `|`. The entries are kept
+-- by the name in a tree. They were a list read from its start for every type named in a
+-- signature, a constructor or a field: 39% of the check of a program of 2000 types
+-- (docs/compiler/FINDINGS.md, B25).
+fn :: lookup declared adt entry RStrMap String => String
+      lookup declared adt entry tnames target =  str map get tnames target
 
-fn :: qualify declared adt [String] RType              => RType
+fn :: typedef name map [String] RStrMap => RStrMap
+      typedef name map [] acc = acc
+      typedef name map (e:es) acc = typedef name map es (str map put acc (typedef entry name e (first bar idx e 0 (str len e))) e)
+
+-- The place of the first `|` (124) of a text, or -1.
+fn :: first bar idx String Int Int => Int
+      first bar idx s pos len
+        | pos >= len = 0 - 1
+        | (str char at s pos) == 124 = pos
+        | otherwise = first bar idx s (pos + 1) len
+
+fn :: typedef entry name String Int => String
+      typedef entry name e bar
+        | bar < 0 = e
+        | otherwise = str slice e 0 bar
+
+fn :: qualify declared adt RStrMap RType              => RType
       qualify declared adt tnames   (TyVar s)
         | str starts with s "Option " = make option type (qualify declared adt tnames (parse type str (str slice s 7 (str len s))))
         | (lookup declared adt entry tnames s) != "" = TyVar ("adt:" + (lookup declared adt entry tnames s))
@@ -283,7 +300,7 @@ fn :: qualify declared adt [String] RType              => RType
       qualify declared adt tnames   (TyFun params ret) =  TyFun (qualify declared adt list tnames params) (qualify declared adt tnames ret)
       qualify declared adt _        other              =  other
 
-fn :: qualify declared adt list [String] [RType] => [RType]
+fn :: qualify declared adt list RStrMap [RType] => [RType]
       qualify declared adt list _ [] = []
       qualify declared adt list tnames (t:ts) = [qualify declared adt tnames t] :: (qualify declared adt list tnames ts)
 
@@ -310,10 +327,19 @@ fn :: join adt ret ty RType RType => RType
         | otherwise = TyVar a
       join adt ret ty a _ = a
 
-fn :: put ctor local bind [RTypeBind] String RType => [RTypeBind]
-      put ctor local bind locals ctor adt_ty =
-        prev = lookup type bind locals ctor
-        put ctor local step locals ctor adt_ty prev
+-- `seen` has the names bound in `locals`: a constructor that is not there yet is added
+-- without reading the list. Each constructor without arguments read the whole list to learn
+-- whether another type has one of the same name (docs/compiler/FINDINGS.md, B25).
+fn :: put ctor local bind [RTypeBind] String RType RStrSet => [RTypeBind]
+      put ctor local bind locals ctor adt_ty seen
+        | str set has seen ctor =
+          prev = lookup type bind locals ctor
+          put ctor local step locals ctor adt_ty prev
+        | otherwise = put type bind locals ctor adt_ty
+
+fn :: type bind names [RTypeBind] RStrSet => RStrSet
+      type bind names [] acc = acc
+      type bind names ((TypeBind k _):rest) acc = type bind names rest (str set add acc k)
 
 fn :: put ctor local step [RTypeBind] String RType (Bool, RType) => [RTypeBind]
       put ctor local step locals ctor adt_ty (True, prev_ty) =
@@ -321,24 +347,26 @@ fn :: put ctor local step [RTypeBind] String RType (Bool, RType) => [RTypeBind]
       put ctor local step locals ctor adt_ty (False, _) =
         put type bind locals ctor adt_ty
 
-fn :: register variants [String] String [RVariant] RType [RTypeBind] [RTypeBind] => [RTypeBind] [RTypeBind]
-      register variants _ _ [] _ locals fns = (locals, fns)
-      register variants tnames tdef_name ((TypeVariant ctor []):vs) adt_ty locals fns =
-        locals1 = put ctor local bind locals ctor adt_ty
-        locals2 = put ctor local bind locals1 (tdef_name + "." + ctor) adt_ty
-        register variants tnames tdef_name vs adt_ty locals2 fns
-      register variants tnames tdef_name ((TypeVariant ctor arg_strs):vs) adt_ty locals fns =
+fn :: register variants RStrMap String [RVariant] RType [RTypeBind] [RTypeBind] RStrSet => [RTypeBind] [RTypeBind] RStrSet
+      register variants _ _ [] _ locals fns seen = (locals, fns, seen)
+      register variants tnames tdef_name ((TypeVariant ctor []):vs) adt_ty locals fns seen =
+        full = tdef_name + "." + ctor
+        locals1 = put ctor local bind locals ctor adt_ty seen
+        seen1 = str set add seen ctor
+        locals2 = put ctor local bind locals1 full adt_ty seen1
+        register variants tnames tdef_name vs adt_ty locals2 fns (str set add seen1 full)
+      register variants tnames tdef_name ((TypeVariant ctor arg_strs):vs) adt_ty locals fns seen =
         arg_tys = qualify declared adt list tnames (parse type list strs arg_strs)
         fns1 = put type bind fns ctor (TyFun arg_tys adt_ty)
         fns2 = put type bind fns1 (tdef_name + "." + ctor) (TyFun arg_tys adt_ty)
-        register variants tnames tdef_name vs adt_ty locals fns2
+        register variants tnames tdef_name vs adt_ty locals fns2 seen
 
-fn :: collect field types [String] [RField] => [RType]
+fn :: collect field types RStrMap [RField] => [RType]
       collect field types _        []       =  []
       collect field types tnames   ((TypeField _ fty_str):fs) =
         [qualify declared adt tnames (parse type str fty_str)] :: (collect field types tnames fs)
 
-fn :: register field accessors [String] [RField] RType [RTypeBind] => [RTypeBind]
+fn :: register field accessors RStrMap [RField] RType [RTypeBind] => [RTypeBind]
       register field accessors _ [] _ fns = fns
       register field accessors tnames ((TypeField fname fty_str):fs) adt_ty fns =
         fty = qualify declared adt tnames (parse type str fty_str)
@@ -351,44 +379,44 @@ fn :: put base field bind String RType RType [RTypeBind] => [RTypeBind]
         | str contains fname "." = put type bind fns (ident base name fname) (TyFun [adt_ty] fty)
         | otherwise = fns
 
-fn :: register typedef [String] RTypeDef [RTypeBind] [RTypeBind] => [RTypeBind] [RTypeBind]
-      register typedef tnames (TypeDef name vars []) locals fns =
+fn :: register typedef RStrMap RTypeDef [RTypeBind] [RTypeBind] RStrSet => [RTypeBind] [RTypeBind] RStrSet
+      register typedef tnames (TypeDef name vars []) locals fns seen =
         adt_ty = qualify declared adt tnames (parse type str name)
-        register variants tnames name vars adt_ty locals fns
-      register typedef tnames (TypeDef name vars fields) locals fns =
+        register variants tnames name vars adt_ty locals fns seen
+      register typedef tnames (TypeDef name vars fields) locals fns seen =
         adt_ty = qualify declared adt tnames (parse type str name)
-        v_res = register variants tnames name vars adt_ty locals fns
+        v_res = register variants tnames name vars adt_ty locals fns seen
         register record helpers tnames name adt_ty fields v_res
 
-fn :: register record helpers [String] String RType [RField] ([RTypeBind], [RTypeBind]) => [RTypeBind] [RTypeBind]
-      register record helpers tnames name adt_ty fields (locals, fns) =
+fn :: register record helpers RStrMap String RType [RField] ([RTypeBind], [RTypeBind], RStrSet) => [RTypeBind] [RTypeBind] RStrSet
+      register record helpers tnames name adt_ty fields (locals, fns, seen) =
         ctor_arg_tys = collect field types tnames fields
         fns1 = put type bind fns name (TyFun ctor_arg_tys adt_ty)
         fns2 = register field accessors tnames fields adt_ty fns1
-        (locals, fns2)
+        (locals, fns2, seen)
 
-fn :: register typedef list [String] [RTypeDef] [RTypeBind] [RTypeBind] => [RTypeBind] [RTypeBind]
-      register typedef list _ [] locals fns = (locals, fns)
-      register typedef list tnames (t:ts) locals fns =
-        r1 = register typedef tnames t locals fns
+fn :: register typedef list RStrMap [RTypeDef] [RTypeBind] [RTypeBind] RStrSet => [RTypeBind] [RTypeBind]
+      register typedef list _ [] locals fns _ = (locals, fns)
+      register typedef list tnames (t:ts) locals fns seen =
+        r1 = register typedef tnames t locals fns seen
         register typedef list cont tnames ts r1
 
-fn :: register typedef list cont [String] [RTypeDef] ([RTypeBind], [RTypeBind]) => [RTypeBind] [RTypeBind]
-      register typedef list cont tnames ts (locals1, fns1) =
-        register typedef list tnames ts locals1 fns1
+fn :: register typedef list cont RStrMap [RTypeDef] ([RTypeBind], [RTypeBind], RStrSet) => [RTypeBind] [RTypeBind]
+      register typedef list cont tnames ts (locals1, fns1, seen1) =
+        register typedef list tnames ts locals1 fns1 seen1
 
 fn :: rev type binds [RTypeBind] [RTypeBind] => [RTypeBind]
       rev type binds [] acc = acc
       rev type binds (x:xs) acc = rev type binds xs ([x] :: acc)
 
-fn :: register fndef sigs acc [String] [RFnDef] [RTypeBind] => [RTypeBind]
+fn :: register fndef sigs acc RStrMap [RFnDef] [RTypeBind] => [RTypeBind]
       register fndef sigs acc _ [] acc = acc
       register fndef sigs acc tnames ((FnDef name param_strs ret_str _):fs) acc =
         param_tys = qualify declared adt list tnames (parse type list strs param_strs)
         ret_ty = qualify declared adt tnames (parse type str ret_str)
         register fndef sigs acc tnames fs ([TypeBind name (TyFun param_tys ret_ty)] :: acc)
 
-fn :: register fndef sigs [String] [RFnDef] [RTypeBind] => [RTypeBind]
+fn :: register fndef sigs RStrMap [RFnDef] [RTypeBind] => [RTypeBind]
       register fndef sigs tnames fdefs fns0 =
         rev type binds (register fndef sigs acc tnames fdefs []) fns0
 
@@ -1764,13 +1792,13 @@ fn :: agent step mark String String String => RTypeError
 -- the lambdas. This gives the tree that a build from the list of functions
 -- with these binds in front would give, without a second build. Each body
 -- is read with `fmap`, the tree before any of these binds.
-fn :: lambda ret binds [String] [RFnDef] RTypeBindMap RTypeBindMap RTypeBindMap => RTypeBindMap
+fn :: lambda ret binds RStrMap [RFnDef] RTypeBindMap RTypeBindMap RTypeBindMap => RTypeBindMap
       lambda ret binds _ [] _ _ acc = acc
       lambda ret binds tnames ((FnDef name param_strs _ cases):fs) lmap fmap acc
         | str starts with name "__rg_lambda_" = lambda ret binds tnames fs lmap fmap (tbind map add list acc (lambda ret bind tnames name param_strs cases lmap fmap))
         | otherwise = lambda ret binds tnames fs lmap fmap acc
 
-fn :: lambda ret bind [String] String [String] [RFnCase] RTypeBindMap RTypeBindMap => [RTypeBind]
+fn :: lambda ret bind RStrMap String [String] [RFnCase] RTypeBindMap RTypeBindMap => [RTypeBind]
       lambda ret bind tnames name param_strs ((FnCase pats [] body):[]) lmap fmap =
         param_tys = qualify declared adt list tnames (parse type list strs param_strs)
         refs = tc snd list (tc refs cases [FnCase pats [] body] StrSetEmpty [])
@@ -2224,10 +2252,10 @@ fn :: collect fns for refs [String] RTypeBindMap [RTypeBind] => [RTypeBind]
         | str starts with k "__rg_lambda_" = collect fns for refs ks fmap ((tbind map get fmap k) :: (tbind map get fmap (":lamret:" + k)) :: acc)
         | otherwise = collect fns for refs ks fmap ((tbind map get fmap k) :: acc)
 
-fn :: resolve fn ret ty [String] String => RType
+fn :: resolve fn ret ty RStrMap String => RType
       resolve fn ret ty tnames ret_str = qualify declared adt tnames (parse type str ret_str)
 
-fn :: check all functions acc [String] [RFnDef] RTypeBindMap RTypeBindMap [RTypeError] => [RTypeError]
+fn :: check all functions acc RStrMap [RFnDef] RTypeBindMap RTypeBindMap [RTypeError] => [RTypeError]
       check all functions acc _ [] _ _ acc = rev type errs acc []
       check all functions acc tnames ((FnDef name param_strs ret_str cases):fs) lmap fmap acc =
         sig_errs = check sig syntax errs param_strs ret_str name
@@ -2260,8 +2288,8 @@ fn :: typecheck program RProgram => [RTypeError]
 fn :: typecheck program all RProgram => [RTypeError]
       typecheck program all (Program fdefs tdefs) =
         all_tdefs = (builtin typedefs) :: tdefs
-        tnames = collect typedef names all_tdefs
-        env_pair = register typedef list tnames all_tdefs (builtin local types) (builtin fn types)
+        tnames = typedef name map (collect typedef names all_tdefs) StrMapEmpty
+        env_pair = register typedef list tnames all_tdefs (builtin local types) (builtin fn types) (type bind names (builtin local types) StrSetEmpty)
         typecheck with typedef env tnames (Program fdefs tdefs) fdefs env_pair
 
 fn :: check duplicate fndefs acc [RFnDef] RStrSet [RTypeError] => [RTypeError]
@@ -2280,7 +2308,7 @@ fn :: check duplicate fndefs [RFnDef] => [RTypeError]
       check duplicate fndefs fdefs =
         check duplicate fndefs acc fdefs StrSetEmpty []
 
-fn :: typecheck with typedef env [String] RProgram [RFnDef] ([RTypeBind], [RTypeBind]) => [RTypeError]
+fn :: typecheck with typedef env RStrMap RProgram [RFnDef] ([RTypeBind], [RTypeBind]) => [RTypeError]
       typecheck with typedef env tnames prog fdefs (locals, fns0) =
         dup_errs = check duplicate fndefs fdefs
         fns1 = register fndef sigs tnames fdefs fns0

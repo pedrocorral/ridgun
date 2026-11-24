@@ -1,0 +1,13 @@
+-- @tests TS-COMP-011
+-- aspect: errors
+-- case: a function of two parameters held in a variable and called with three arguments stops the build with the number it takes (only a function of one parameter gives its result the arguments left)
+-- source: docs/compiler/FINDINGS.md A12
+-- expect-build-error: called with 3 argument(s), expected 2
+
+fn :: two then one Int Int => (Int => Int)
+      two then one a b =  (c => a + b + c)
+
+fn :: main => ()
+      main =
+        t = two then one
+        echo (t 1 2 3)

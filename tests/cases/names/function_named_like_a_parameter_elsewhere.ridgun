@@ -1,0 +1,31 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours
+-- case: a function whose name is also the name of a parameter of other functions is called as usual; where the parameter holds a function, the call goes to the parameter; where the name is used as a value outside those functions, it is the function; a text with its name starts it as an agent
+-- source: docs/compiler/FINDINGS.md B12 (a parameter of a clause is not a mention of the function of the same name)
+-- expect-output:
+--   3
+--   12
+--   20
+--   3
+--   7
+
+fn :: weight (Int, Int) => Int
+      weight (a, b) =  a + b
+
+fn :: scale Int Int => Int
+      scale weight x =  weight * x
+
+fn :: use ((Int, Int) => Int) (Int, Int) => Int
+      use weight p =  weight p
+
+fn :: double (Int, Int) => Int
+      double (a, b) =  2 * (a + b)
+
+fn :: main => ()
+      main =
+        echo (weight (1, 2))
+        echo (scale 3 4)
+        echo (use double (4, 6))
+        f = weight
+        echo (f (1, 2))
+        echo (use weight (3, 4))

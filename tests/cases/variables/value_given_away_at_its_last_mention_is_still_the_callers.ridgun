@@ -1,0 +1,58 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours
+-- case: a callee that takes a list out of its parameters and makes it longer does not change the value the caller still holds: a list, a pair and a constructor are printed after the call as they were before it. A name mentioned in a condition and once in the branch that runs, a name mentioned once in each of two branches, and a clause whose guards all fail and leave the parameters to the next clause give the right values
+-- source: docs/compiler/FINDINGS.md B26 (the value moves at its last mention only when the name is the one holder)
+-- expect-output:
+--   [1, 2] [1, 2, 9]
+--   (1, [2]) (2, [5, 2])
+--   3 [7, 8] 4 [0, 7, 8]
+--   [1, 2, 3, 4, 1]
+--   [5, 6, 1]
+--   [0, 5, 6]
+--   [3, 4, 20]
+--   [2, 3, 4]
+
+type Box = Box Int [Int]
+
+fn :: grow [Int] => [Int]
+      grow items =  items :: [9]
+
+fn :: step (Int, [Int]) Int => Int [Int]
+      step (count, items) x =  (count + 1, [x] :: items)
+
+fn :: push Box => Box
+      push (Box count items) =  Box (count + 1) ([0] :: items)
+
+fn :: show box Box => ()
+      show box (Box count items) =  echo count items
+
+fn :: show both Box Box => ()
+      show both (Box c1 i1) (Box c2 i2) =  echo c1 i1 c2 i2
+
+fn :: pick [Int] [Int] Bool => [Int]
+      pick xs ys flag
+        | (list len xs) > 3 = xs :: [1]
+        | flag = ys :: [1]
+        | otherwise = [0] :: ys
+
+fn :: fall (Int, [Int]) => [Int]
+      fall (a, xs)
+        | a > 10 = xs :: [a]
+      fall (a, xs) =  [a] :: xs
+
+fn :: main => ()
+      main =
+        a = [1, 2]
+        b = grow a
+        echo a b
+        p = (1, [2])
+        q = step p 5
+        echo p q
+        x = Box 3 [7, 8]
+        y = push x
+        show both x y
+        echo (pick [1, 2, 3, 4] [5, 6] True)
+        echo (pick [1] [5, 6] True)
+        echo (pick [1] [5, 6] False)
+        echo (fall (20, [3, 4]))
+        echo (fall (2, [3, 4]))

@@ -88,9 +88,10 @@ shape() {
 }
 
 shape "statements of a block" gen_block 1000 2000
-# 3000 and 6000 fields: twenty times a large project. Above 12 000 the time still grows faster
-# than the number of fields (12 000: 1.6 s, 24 000: 6.2 s; docs/compiler/FINDINGS.md B26).
-shape "record fields" gen_fields 3000 3
+# 12 000 and 24 000 fields. Up to 1.0.68 the second took 6.2 s against 1.6 s: the string pool
+# and the binds of the type checker copied their list for each name (docs/compiler/FINDINGS.md
+# B26).
+shape "record fields" gen_fields 12000 3
 
 cd /
 [ "$failed" -eq 0 ] && echo "the lowering time grows with the size of the block and with the number of fields"

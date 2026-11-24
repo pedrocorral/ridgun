@@ -518,7 +518,10 @@ fn :: emit llvm fn list linked [RNativeFn] Int [Int] [String] => [String]
       emit llvm fn list linked ((NativeFn fid nm ar ns ins):fs) rodata_len targets acc =
         rest_t = llvm drop targets below targets fid
         fn_ir = emit llvm fn linked (NativeFn fid nm ar ns ins) rodata_len (llvm target linkage rest_t fid)
-        emit llvm fn list linked fs rodata_len rest_t ([fn_ir] :: acc)
+        -- A comment with the name before each function: the IR kept with RIDGUN_KEEP_IR, and
+        -- a profile by `__rg_fn_<id>_reg`, can be read. Two items put in front one at a time:
+        -- a list of two in front of `acc` copies `acc` for each function.
+        emit llvm fn list linked fs rodata_len rest_t ([fn_ir] :: (["; fn {fid}: " + nm + "\n"] :: acc))
 
 fn :: llvm drop targets below [Int] Int => [Int]
       llvm drop targets below [] _ = []

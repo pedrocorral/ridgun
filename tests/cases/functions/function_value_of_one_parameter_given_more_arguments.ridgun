@@ -1,0 +1,55 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours, targets
+-- case: a function of one parameter held in a variable and called with more arguments takes the first, and the function it gives takes the rest: `k = adder` and `k 5 10` is `(adder 5) 10` (it printed `()` up to 1.0.68); the same with three arguments, with a function that gives a named function, a field that holds such a function read through a variable, and beside the usual calls of function values of three parameters and of closures
+-- source: docs/compiler/FINDINGS.md A12
+-- expect-output:
+--   15
+--   15
+--   6
+--   42
+--   6
+--   13
+--   15 6
+--   3
+
+type Holder = label: String, handler: (Int => (Int => Int))
+
+fn :: adder Int => (Int => Int)
+      adder a =  (b => a + b)
+
+fn :: adder3 Int => (Int => (Int => Int))
+      adder3 a =  (b => (c => a + b + c))
+
+fn :: plus one Int => Int
+      plus one a =  a + 1
+
+fn :: pick Int => (Int => Int)
+      pick _ =  plus one
+
+fn :: sum3 Int Int Int => Int
+      sum3 a b c =  a + b + c
+
+fn :: twice (Int => (Int => Int)) (Int => (Int => (Int => Int))) => Int Int
+      twice f g =  (f 5 10, g 1 2 3)
+
+fn :: show pair (Int, Int) => ()
+      show pair (a, b) =  echo a b
+
+fn :: main => ()
+      main =
+        k = adder
+        echo (k 5 10)
+        echo ((k 5) 10)
+        k3 = adder3
+        echo (k3 1 2 3)
+        p = pick
+        echo (p 0 41)
+        s = sum3
+        echo (s 1 2 3)
+        n = 7
+        c = (x y z => x + y + z + n)
+        echo (c 1 2 3)
+        show pair (twice adder adder3)
+        h = Holder "x" adder
+        g = handler
+        echo (g h 1 2)

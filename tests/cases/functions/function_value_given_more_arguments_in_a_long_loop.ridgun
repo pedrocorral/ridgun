@@ -1,0 +1,25 @@
+-- @tests TS-COMP-011
+-- aspect: memory, speed
+-- case: 300 000 calls of a function of one parameter through a variable with two and with three arguments keep the memory of one call and end in time (each call makes a closure and lets it go)
+-- source: docs/compiler/FINDINGS.md A12
+-- expect-output:
+--   2700000
+-- max-rss-mb: 64
+-- max-ms: 3000
+
+fn :: adder Int => (Int => Int)
+      adder a =  (b => a + b)
+
+fn :: adder3 Int => (Int => (Int => Int))
+      adder3 a =  (b => (c => a + b + c))
+
+fn :: run Int Int (Int => (Int => Int)) (Int => (Int => (Int => Int))) => Int
+      run n acc k k3
+        | n <= 0 = acc
+        | otherwise = run (n - 1) (acc + (k 1 2) + (k3 1 2 3)) k k3
+
+fn :: main => ()
+      main =
+        k = adder
+        k3 = adder3
+        echo (run 300000 0 k k3)

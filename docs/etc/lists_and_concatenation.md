@@ -62,6 +62,16 @@ It does not help when the item put in front is not the one that was there: that 
 - From 1.0.63 a head may also be a value the pattern fixes: a constructor without arguments (`(TokNewline:rest)` with `[TokNewline] :: rest`), a constructor on variables (`((TokIdent s):rest)` with `[TokIdent s] :: rest`), a number.
 - It does not hold when the body gives one of those names a new value before the rebuild, when the item put back is not the one the pattern took (`[TokEof] :: rest` after `(TokNewline:rest)`), or when the list is built in another function.
 
+**The compiler, for a list that travels inside a pair or a constructor (from 1.0.69).**
+
+A state `Acc count items` or `(count, items)` that a function takes apart in its parameters and builds again with a longer list is the usual way to carry a list. Up to 1.0.68 each step copied the list: the parameter kept the pair until the function returned, the pair kept the list, and the name `items` was a third hold. Three rules of `compiler.ridgun` leave one holder:
+
+- **The parameter lets go.** `lower pat list binds`, `pat takes apart`: when a tuple or constructor pattern has given names to the parts, and the clause cannot fall to the next one (no guards, guards with `otherwise`, or the last clause), the parameter slot is emptied. The function must own the parameter.
+- **A name gives its value at its one mention.** `move expr`, `move own`, `move branch pick`: a name bound once and mentioned once gives its value away where the mention is an operand of `::`, a part of a constructor or of a tuple, or an argument a callee owns, at any depth through those forms. With guards the mentions are counted in the branch that runs: the conditions are over before it starts.
+- **A function that gives a part away does not borrow the whole.** `borrow settle`, `borrow expr gives`: a parameter matched by a constructor or a tuple is borrowed (the caller keeps it) only when no clause puts one of its parts in a `::` or hands it to a function that owns it.
+
+It does not help when the caller mentions the state again after the call (two holders, by the program's own text), or when the list is read through an accessor while the record lives (see section 3).
+
 ## 6. How to write a walk over a long list
 
 1. **Do not take an item off to put it back.** Look at the first item with a guard on the whole list and give the list back as it came:

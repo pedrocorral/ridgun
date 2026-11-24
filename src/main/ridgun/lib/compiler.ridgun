@@ -594,10 +594,15 @@ fn :: build str map loop [String] Int RStrIntMap => RStrIntMap
 -- fixed: the backends read "Linux" at 5, and `rest tag off` is the offset
 -- of the closure-rest constructor `__rg_rest__`.
 fn :: base pool strs => [String]
-      base pool strs =  ["", "+", "-", "*", "/", "%", "Linux", "MacOS", "Windows", "X86_64", "Arm64", "Ok", "Some", "None", "__rg_par_eval__", "ki,k", "i,j", "i,i", "ij,ij", "__rg_rest__"]
+      base pool strs =  ["", "+", "-", "*", "/", "%", "Linux", "MacOS", "Windows", "X86_64", "Arm64", "Ok", "Some", "None", "__rg_par_eval__", "ki,k", "i,j", "i,i", "ij,ij", "__rg_rest__", "__rg_more__"]
 
 fn :: rest tag off => Int
       rest tag off =  base pool off (base pool strs) "__rg_rest__" 0
+
+-- The constructor around the arguments after the first one, as a list, when a function value
+-- that is not a closure is called with three arguments or more (docs/compiler/FINDINGS.md, A12).
+fn :: more tag off => Int
+      more tag off =  base pool off (base pool strs) "__rg_more__" 0
 
 fn :: base pool off [String] String Int => Int
       base pool off [] _ acc =  acc
@@ -2039,7 +2044,7 @@ fn :: lower plain indirect call RNativeEnv Int [RExpr] [String] Int RNativeCode 
         st1 = lower expr env a1 bound_locals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
         st3 = lower expr list to slots env rest bound_locals (sp + 1) 0 st2
-        st4 = nc emit list st3 [NMakeTuple (sp + 1) rem_count, NStoreSlot (sp + 1)] (sp + rem_count + 2)
+        st4 = nc emit list st3 [NMakeList (sp + 1) rem_count, NStoreSlot (sp + 1), NMakeAdt (more tag off) 11 (sp + 1) 1, NStoreSlot (sp + 1)] (sp + rem_count + 2)
         nc emit st4 (NCallIndirect2 fn_slot sp) (sp + rem_count + 2)
 
 fn :: lower indirect call slots RNativeEnv Int [RExpr] [String] Int RNativeCode => RNativeCode
@@ -2333,10 +2338,95 @@ fn :: borrow tail fns [RFnDef] [String] => [String]
 -- Functions in `excluded` can be called with owned arguments (function
 -- values, partial application, dispatch by name, agents, entry points) or
 -- are called in tail position, so they never borrow.
+-- A parameter is not borrowed either when a clause gives a part of it away: the part is an
+-- operand of `::`, or an argument of a function that owns that argument. Why: the caller of a
+-- borrowing function keeps the value, so the part has two holders and a `::` on it copies the
+-- list each time (`add new (Acc count items) x = Acc (count + 1) ([x] :: items)` in a loop:
+-- the square of the length; docs/compiler/FINDINGS.md, B26). Taking a borrow away changes who
+-- owns the arguments of the callers' callers, so the masks are worked out again until none
+-- changes; they only lose bits.
 fn :: borrow masks [RFnDef] RStrSet RStrIntMap RStrIntMap => RStrIntMap
-      borrow masks [] _ _ m = m
-      borrow masks ((FnDef name _ _ cases):fs) excluded ar_map m =
-        borrow masks fs excluded ar_map (put borrow mask m name (fn borrow mask name cases excluded ar_map))
+      borrow masks fns excluded ar_map m =
+        borrow put masks fns (borrow settle fns (borrow first masks fns excluded ar_map StrIntEmpty)) m
+
+fn :: borrow first masks [RFnDef] RStrSet RStrIntMap RStrIntMap => RStrIntMap
+      borrow first masks [] _ _ masks = masks
+      borrow first masks ((FnDef name _ _ cases):fs) excluded ar_map masks =
+        borrow first masks fs excluded ar_map (borrow keep mask masks name (fn borrow mask name cases excluded ar_map))
+
+fn :: borrow keep mask RStrIntMap String Int => RStrIntMap
+      borrow keep mask masks name mask
+        | mask > 0 = str int map insert masks name mask
+        | otherwise = masks
+
+fn :: borrow put masks [RFnDef] RStrIntMap RStrIntMap => RStrIntMap
+      borrow put masks [] _ m = m
+      borrow put masks ((FnDef name _ _ _):fs) masks m =
+        borrow put masks fs masks (put borrow mask m name (non neg int (str int map lookup masks name)))
+
+fn :: borrow settle [RFnDef] RStrIntMap => RStrIntMap
+      borrow settle fns masks =  borrow settle next fns masks (borrow settle pass fns masks masks 0)
+
+fn :: borrow settle next [RFnDef] RStrIntMap (RStrIntMap, Int) => RStrIntMap
+      borrow settle next _ _ (masks, 0) =  masks
+      borrow settle next fns _ (masks, _) =  borrow settle fns masks
+
+-- One pass: `old` is read, `acc` takes the masks that lost a bit; `changed` counts them.
+fn :: borrow settle pass [RFnDef] RStrIntMap RStrIntMap Int => RStrIntMap Int
+      borrow settle pass [] _ acc changed =  (acc, changed)
+      borrow settle pass ((FnDef name _ _ cases):fs) old acc changed
+        | (str int map lookup old name) < 1 = borrow settle pass fs old acc changed
+        | otherwise =
+          mask = str int map lookup old name
+          kept = borrow kept bits cases old mask 0 0
+          borrow settle step fs old acc changed name mask kept
+
+fn :: borrow settle step [RFnDef] RStrIntMap RStrIntMap Int String Int Int => RStrIntMap Int
+      borrow settle step fs old acc changed name mask kept
+        | kept == mask = borrow settle pass fs old acc changed
+        | otherwise = borrow settle pass fs old (str int map insert acc name kept) (changed + 1)
+
+fn :: borrow kept bits [RFnCase] RStrIntMap Int Int Int => Int
+      borrow kept bits cases masks mask i acc
+        | (borrow pow i) > mask = acc
+        | (borrow bit mask i) and (not (borrow cases give part cases masks i)) = borrow kept bits cases masks mask (i + 1) (acc + (borrow pow i))
+        | otherwise = borrow kept bits cases masks mask (i + 1) acc
+
+fn :: borrow cases give part [RFnCase] RStrIntMap Int => Bool
+      borrow cases give part [] _ _ =  False
+      borrow cases give part ((FnCase pats guards body):cs) masks i =
+        (borrow exprs give ((guard kids guards []) :: [body]) (move part pat names (borrow nth pat pats i) []) masks) or (borrow cases give part cs masks i)
+
+fn :: borrow exprs give [RExpr] [String] RStrIntMap => Bool
+      borrow exprs give _ [] _ =  False
+      borrow exprs give [] _ _ =  False
+      borrow exprs give (e:es) parts masks =  (borrow expr gives e parts masks) or (borrow exprs give es parts masks)
+
+fn :: borrow expr gives RExpr [String] RStrIntMap => Bool
+      borrow expr gives (EBin OpConcat l r) parts masks =
+        (borrow is part l parts) or (borrow is part r parts) or (borrow exprs give [l, r] parts masks)
+      borrow expr gives (ECall f args) parts masks =
+        (borrow args give args (non neg int (str int map lookup masks f)) 0 parts (borrow callee owns f)) or (borrow exprs give args parts masks)
+      borrow expr gives e parts masks =  borrow exprs give (expr kids e) parts masks
+
+-- A call that can keep its arguments: a function of the program. A constructor only stores
+-- them, a builtin only reads them.
+fn :: borrow callee owns String => Bool
+      borrow callee owns f
+        | (str len f) == 0 = False
+        | (str starts with f "#") or (str starts with f "__") or (str starts with f ":") = False
+        | is upper ident f = False
+        | otherwise = (builtin call id f) < 0
+
+fn :: borrow args give [RExpr] Int Int [String] Bool => Bool
+      borrow args give _ _ _ _ False =  False
+      borrow args give [] _ _ _ _ =  False
+      borrow args give (a:as) mask i parts True =
+        ((borrow is part a parts) and (not (borrow bit mask i))) or (borrow args give as mask (i + 1) parts True)
+
+fn :: borrow is part RExpr [String] => Bool
+      borrow is part (EVar v) parts =  list contains parts v
+      borrow is part _ _ =  False
 
 -- Callee side: empty borrowed argument slots before every return.
 fn :: borrow forget ins Int Int Int [RNativeInstr] => [RNativeInstr]
@@ -3535,9 +3625,28 @@ fn :: lower pat list binds RNativeEnv [RPattern] Int Int Bool Int RNativeCode =>
       lower pat list binds env ((PatCtor ":as:" as_args):ps) idx arity True sp st =
         st1 = lower pat binds env (PatCtor ":as:" as_args) idx True sp st
         lower pat list binds env ps (idx + 1) arity True sp st1
+      -- A parameter taken apart by a tuple or a constructor pattern is let go once its parts
+      -- have their names, when the clause may empty the parameters and the function owns
+      -- it. Why: the parameter kept the tuple until the function returned, the tuple kept
+      -- its parts, and each part had two holders; a `::` on a list taken out of a pair
+      -- copied the list every time (the string pool, the binds of the type checker: the
+      -- square of the size of the program; docs/compiler/FINDINGS.md, B26).
+      lower pat list binds env (p:ps) idx arity True sp st
+        | (pat takes apart p) and (not (borrow bit (env borrow mask env (env fn name env)) idx)) =
+          st1 = lower pat binds env p idx False sp st
+          st2 = nc emit st1 (NClearLocals idx (idx + 1)) sp
+          lower pat list binds env ps (idx + 1) arity True sp st2
       lower pat list binds env (p:ps) idx arity move_args sp st =
         st1 = lower pat binds env p idx False sp st
         lower pat list binds env ps (idx + 1) arity move_args sp st1
+
+-- A tuple or constructor pattern that gives a name to a part of the value.
+fn :: pat takes apart RPattern => Bool
+      pat takes apart (PatCtor ":as:" _) =  False
+      pat takes apart (PatCtor ":tensor-pat:" _) =  False
+      pat takes apart (PatCtor c args) =  (pat list has vars args) and (prim type tag id c) <= 0
+      pat takes apart (PatTuple ps) =  pat list has vars ps
+      pat takes apart _ =  False
 
 -- ── Clauses: guards, one clause, the clauses of a function ──
 
@@ -3858,16 +3967,71 @@ fn :: move once case RFnCase String RStrIntMap => RFnCase
         uses = move count uses everything StrIntEmpty
         binders = move count binders everything (move count pat names (collect pat list vars pats []) StrIntEmpty)
         owned = move owned params pats 0 mask []
-        cands = (move let names everything []) :: owned
+        cands = (move let names everything []) :: owned :: (move part names pats [])
         once = move pick once cands uses binders StrSetEmpty
-        FnCase pats (map (g => move fuse branch g cands binders once fam) guards) (move body body (move fuse once body cands binders once) fam)
+        outside = move count uses [body] StrIntEmpty
+        FnCase pats (map (g => move fuse branch g cands binders outside once fam) guards) (move body body (move fuse once body cands binders once) fam)
+
+-- The names a tuple, constructor or list pattern gives to the parts of a parameter. Each has
+-- its own hold on the part (`lower pat binds`), so it can give it away like a `let` name.
+fn :: move part names [RPattern] [String] => [String]
+      move part names [] acc =  acc
+      move part names ((PatVar _):ps) acc =  move part names ps acc
+      move part names (p:ps) acc =  move part names ps (move part pat names p acc)
+
+fn :: move part pat names RPattern [String] => [String]
+      move part pat names (PatVar v) acc =  acc :: [v]
+      move part pat names (PatCons h t) acc =  move part pat names t (move part pat names h acc)
+      move part pat names (PatTuple ps) acc =  move part pat list names ps acc
+      move part pat names (PatCtor c args) acc
+        | (str starts with c ":") or (prim type tag id c) > 0 = acc
+        | otherwise = move part pat list names args acc
+      move part pat names _ acc =  acc
+
+fn :: move part pat list names [RPattern] [String] => [String]
+      move part pat list names [] acc =  acc
+      move part pat list names (p:ps) acc =  move part pat list names ps (move part pat names p acc)
 
 -- A tensor a fused expression reads may move when it is mentioned once in the branch that runs
 -- (FR-COMP-031): the branches of a clause exclude each other, and a condition is over before its
 -- branch starts. Such names are in the set as `#fz name`; only the leaves of a fused expression
 -- look at them. With one owner the tensor takes the result in place (`rg_fuse_take`, fuse.ll).
-fn :: move fuse branch RGuard [String] RStrIntMap RStrSet RStrIntMap => RGuard
-      move fuse branch (GuardBranch c b) cands binders once fam =  GuardBranch c (move body b (move fuse once b cands binders once) fam)
+-- A name mentioned once in the branch that runs, and nowhere outside the guards, also gives
+-- its value away at that mention (`#br name` in the set): the conditions are over before the
+-- branch starts and the other branches do not run.
+fn :: move fuse branch RGuard [String] RStrIntMap RStrIntMap RStrSet RStrIntMap => RGuard
+      move fuse branch (GuardBranch c b) cands binders outside once fam =
+        in_b = move count uses [b] StrIntEmpty
+        GuardBranch c (move body b (move branch pick cands in_b binders outside (move fuse once b cands binders once)) fam)
+
+fn :: move branch pick [String] RStrIntMap RStrIntMap RStrIntMap RStrSet => RStrSet
+      move branch pick [] _ _ _ acc =  acc
+      move branch pick (n:ns) in_b binders outside acc
+        | (str int map lookup in_b n) == 1 and (str int map lookup binders n) == 1 and (str int map lookup outside n) < 1 = move branch pick ns in_b binders outside (str set add acc ("#br " + n))
+        | otherwise = move branch pick ns in_b binders outside acc
+
+-- True when the name gives its value away at its one mention.
+fn :: move gives String RStrSet => Bool
+      move gives u once =  (str set has once u) or (str set has once ("#br " + u))
+
+-- The mentions that take the value: an argument a callee owns, a part of a constructor or of
+-- a tuple, an operand of `::`, at any depth through those forms. Up to 1.0.68 only the
+-- arguments of `v = f x` moved: a list named once inside the result of a clause
+-- (`Acc (add seen s) ([s] :: list)`, `[b] :: env`) was cloned, had two holders and the `::`
+-- copied it: the square of the length (docs/compiler/FINDINGS.md, B26).
+fn :: move expr RExpr RStrSet RStrIntMap => RExpr
+      move expr (ECall ":fuse:" (code:leaves)) once _ =  ECall ":fuse:" ([code] :: (move fuse leaves leaves once []))
+      move expr (ECall f args) once fam
+        | move callee ok f (list len args) fam = ECall f (move args args (non neg int (str int map lookup fam ("#b " + f))) 0 once fam [])
+        | otherwise = ECall f args
+      move expr (EBin OpConcat l r) once fam =  EBin OpConcat (move own l once fam) (move own r once fam)
+      move expr (ETuple elems) once fam =  ETuple (map (e => move own e once fam) elems)
+      move expr e _ _ =  e
+
+fn :: move own RExpr RStrSet RStrIntMap => RExpr
+      move own (EVar u) once _
+        | move gives u once = ECall "#move" [EVar u]
+      move own e once fam =  move expr e once fam
 
 fn :: move fuse once RExpr [String] RStrIntMap RStrSet => RStrSet
       move fuse once b cands binders once =  move fuse pick cands (move count uses [b] StrIntEmpty) binders once
@@ -3962,8 +4126,7 @@ fn :: move body RExpr RStrSet RStrIntMap => RExpr
       move body (EBlock stmts) once fam =  EBlock (move stmts stmts [] once fam)
       move body (EGuard gs) once fam =  EGuard (move branches gs once fam)
       move body (EWhere b binds) once fam =  EWhere (move body b once fam) binds
-      move body (ECall ":fuse:" (code:leaves)) once _ =  ECall ":fuse:" ([code] :: (move fuse leaves leaves once []))
-      move body e _ _ =  e
+      move body e once fam =  move expr e once fam
 
 fn :: move stmts [RStmt] [RStmt] RStrSet RStrIntMap => [RStmt]
       move stmts [] acc _ _ =  acc
@@ -3971,31 +4134,20 @@ fn :: move stmts [RStmt] [RStmt] RStrSet RStrIntMap => [RStmt]
       move stmts (s:ss) acc once fam =  move stmts ss (acc :: [move stmt s once fam]) once fam
 
 fn :: move stmt RStmt RStrSet RStrIntMap => RStmt
-      move stmt (StmtLet v (ECall ":fuse:" (code:leaves))) once _ =  StmtLet v (ECall ":fuse:" ([code] :: (move fuse leaves leaves once [])))
       move stmt (StmtMut v (ECall ":fuse:" (code:leaves))) once _ =  StmtMut v (ECall ":fuse:" ([code] :: (move fuse leaves leaves once [])))
-      move stmt (StmtLet v (ECall f args)) once fam =  StmtLet v (move call f args once fam)
+      move stmt (StmtLet v e) once fam =  StmtLet v (move expr e once fam)
       move stmt s _ _ =  s
 
 fn :: move last stmt RStmt RStrSet RStrIntMap => RStmt
       move last stmt (StmtExpr e) once fam =  StmtExpr (move body e once fam)
       move last stmt s once fam =  move stmt s once fam
 
-fn :: move call String [RExpr] RStrSet RStrIntMap => RExpr
-      move call f args once fam
-        | move callee ok f (list len args) fam = ECall f (move args args (non neg int (str int map lookup fam ("#b " + f))) 0 once [])
-        | otherwise = ECall f args
-
 -- Only the arguments in the positions the callee owns: a borrowed position takes a plain variable as it is.
-fn :: move args [RExpr] Int Int RStrSet [RExpr] => [RExpr]
-      move args [] _ _ _ acc =  acc
-      move args (a:as) mask i once acc
-        | borrow bit mask i = move args as mask (i + 1) once (acc :: [a])
-        | otherwise = move args as mask (i + 1) once (acc :: [move arg a once])
-
-fn :: move arg RExpr RStrSet => RExpr
-      move arg (EVar u) once
-        | str set has once u = ECall "#move" [EVar u]
-      move arg e _ =  e
+fn :: move args [RExpr] Int Int RStrSet RStrIntMap [RExpr] => [RExpr]
+      move args [] _ _ _ _ acc =  acc
+      move args ((EVar u):as) mask i once fam acc
+        | borrow bit mask i = move args as mask (i + 1) once fam (acc :: [EVar u])
+      move args (a:as) mask i once fam acc =  move args as mask (i + 1) once fam (acc :: [move own a once fam])
 
 fn :: move callee ok String Int RStrIntMap => Bool
       move callee ok f n fam
@@ -4270,41 +4422,59 @@ fn :: find entry fn name [RFnDef] String => String
 
 -- ── Dynamic Dispatch Target Collection ──────────────────────
 
-fn :: collect disp par items [RExpr] RStrIntMap RStrSet => RStrSet
-      collect disp par items [] _ acc = acc
-      collect disp par items ((ECall fname args):es) ar_map acc =
-        collect disp par items es ar_map (collect disp expr list args ar_map (str set add acc fname))
-      collect disp par items (e:es) ar_map acc =
-        collect disp par items es ar_map (collect disp expr e ar_map acc)
+-- The set holds the functions that can be called by their name at run time: a name used as
+-- a value, a text with the name of a function, a call with fewer arguments than parameters.
+-- It is also the set of functions that do not borrow (`borrow_excl`). Two rules keep it
+-- exact (docs/compiler/FINDINGS.md, B12):
+--   only a name of a function goes in (`ar_map` has it): every question asked to the set
+--   is about a function;
+--   a name that is a parameter of the clause is the parameter, not the function: `lower var
+--   expr` reads the local first. Up to 1.0.68 a function named like a parameter or a
+--   variable anywhere in the program never borrowed.
+-- A name bound inside the body (a `let`, a parameter of a lambda) still goes in: it is a
+-- function before its binding and a local after, and this walk does not follow the order.
+fn :: disp add name String RStrIntMap [String] RStrSet => RStrSet
+      disp add name name ar_map params acc
+        | (str int map lookup ar_map name) < 0 = acc
+        | list contains params name = acc
+        | otherwise = str set add acc name
 
-fn :: collect disp expr RExpr RStrIntMap RStrSet => RStrSet
-      collect disp expr (EStr s) _ acc = str set add acc s
-      collect disp expr (EVar v) _ acc = str set add acc v
-      collect disp expr (ECall "__unpack2__" ((EVar fn_target):args)) ar_map acc =
-        collect disp expr list args ar_map (str set add acc fn_target)
-      collect disp expr (ECall fname args) ar_map acc
+fn :: collect disp par items [RExpr] RStrIntMap [String] RStrSet => RStrSet
+      collect disp par items [] _ _ acc = acc
+      collect disp par items ((ECall fname args):es) ar_map params acc =
+        collect disp par items es ar_map params (collect disp expr list args ar_map params (disp add name fname ar_map [] acc))
+      collect disp par items (e:es) ar_map params acc =
+        collect disp par items es ar_map params (collect disp expr e ar_map params acc)
+
+fn :: collect disp expr RExpr RStrIntMap [String] RStrSet => RStrSet
+      collect disp expr (EStr s) ar_map _ acc = disp add name s ar_map [] acc
+      collect disp expr (EVar v) ar_map params acc = disp add name v ar_map params acc
+      collect disp expr (ECall "__unpack2__" ((EVar fn_target):args)) ar_map params acc =
+        collect disp expr list args ar_map params (disp add name fn_target ar_map [] acc)
+      collect disp expr (ECall fname args) ar_map params acc
         | (list len args) > 0 and (str int map lookup ar_map fname) > (list len args) =
-          collect disp expr list args ar_map (str set add acc fname)
-        | otherwise = collect disp expr list args ar_map acc
-      collect disp expr (EWhere body binds) ar_map acc = collect disp where binds ar_map (collect disp expr body ar_map acc)
-      collect disp expr (EParPipe branches) ar_map acc = collect disp par items branches ar_map acc
-      collect disp expr e ar_map acc = collect disp expr list (expr kids e) ar_map acc
+          collect disp expr list args ar_map params (str set add acc fname)
+        | otherwise = collect disp expr list args ar_map params acc
+      collect disp expr (EWhere body binds) ar_map params acc = collect disp where binds ar_map params (collect disp expr body ar_map params acc)
+      collect disp expr (EParPipe branches) ar_map params acc = collect disp par items branches ar_map params acc
+      collect disp expr e ar_map params acc = collect disp expr list (expr kids e) ar_map params acc
 
-fn :: collect disp expr list [RExpr] RStrIntMap RStrSet => RStrSet
-      collect disp expr list [] _ acc = acc
-      collect disp expr list (e:es) ar_map acc = collect disp expr list es ar_map (collect disp expr e ar_map acc)
+fn :: collect disp expr list [RExpr] RStrIntMap [String] RStrSet => RStrSet
+      collect disp expr list [] _ _ acc = acc
+      collect disp expr list (e:es) ar_map params acc = collect disp expr list es ar_map params (collect disp expr e ar_map params acc)
 
-fn :: collect disp where [RWhereBind] RStrIntMap RStrSet => RStrSet
-      collect disp where [] _ acc = acc
-      collect disp where ((WhereBind (ECall fname args) _ _):wbs) ar_map acc =
-        collect disp where wbs ar_map (collect disp expr list args ar_map (str set add acc fname))
-      collect disp where ((WhereBind e _ _):wbs) ar_map acc =
-        collect disp where wbs ar_map (collect disp expr e ar_map acc)
+fn :: collect disp where [RWhereBind] RStrIntMap [String] RStrSet => RStrSet
+      collect disp where [] _ _ acc = acc
+      collect disp where ((WhereBind (ECall fname args) _ _):wbs) ar_map params acc =
+        collect disp where wbs ar_map params (collect disp expr list args ar_map params (disp add name fname ar_map [] acc))
+      collect disp where ((WhereBind e _ _):wbs) ar_map params acc =
+        collect disp where wbs ar_map params (collect disp expr e ar_map params acc)
 
 fn :: collect disp cases [RFnCase] RStrIntMap RStrSet => RStrSet
       collect disp cases [] _ acc = acc
-      collect disp cases ((FnCase _ gs b):cs) ar_map acc =
-        collect disp cases cs ar_map (collect disp expr b ar_map (collect disp expr list (guard kids gs []) ar_map acc))
+      collect disp cases ((FnCase pats gs b):cs) ar_map acc =
+        params = collect pat list vars pats []
+        collect disp cases cs ar_map (collect disp expr b ar_map params (collect disp expr list (guard kids gs []) ar_map params acc))
 
 fn :: collect disp fndefs [RFnDef] RStrIntMap RStrSet => RStrSet
       collect disp fndefs [] _ acc = acc
@@ -4381,33 +4551,79 @@ fn :: build call2 unpack list Int Int => [RNativeInstr]
         | otherwise =
           [NListHead 2, NStoreSlot (4 + idx), NListTail 2, NStoreSlot 2] :: (build call2 unpack list (idx + 1) count)
 
--- `__rg_dispatch_call2` gets (name, first argument, rest). A closure call
--- passes the rest as a list inside the reserved constructor `__rg_rest__`;
--- any other call passes the second argument itself (arity 2) or a tuple of
--- the others (arity 3+). A list argument stays whole: it is never taken for
--- a closure's rest (RG-115). Not a 1-tuple: a 1-element list matches one.
-fn :: build call2 dispatch instrs [RFnEntry] RStrIntMap RStrSet Int [RNativeInstr] => [RNativeInstr]
-      build call2 dispatch instrs [] _ _ _ rev_acc =
+-- `__rg_dispatch_call2` gets (name, first argument, rest). The rest is one of:
+--   `__rg_rest__ list`  a closure call: the other arguments of the function, in a list;
+--   `__rg_more__ list`  a call of a function value with three arguments or more: the others;
+--   anything else       the second argument itself (a call with two arguments), or a tuple of
+--                       the others (a call the runtime makes).
+-- A list argument stays whole: it is never taken for a closure's rest (RG-115). Not a
+-- 1-tuple: a 1-element list matches one.
+-- A function of one parameter called with more arguments takes the first and the value it
+-- gives is called with the ones left (with two parameters or more the type checker refuses
+-- the call): `k = adder` and `k 5 10`, with `adder` of one
+-- parameter, is `(adder 5) 10`, as the type checker reads it. Up to 1.0.68 there was no arm
+-- for a function of one parameter and the call gave `()` (docs/compiler/FINDINGS.md, A12).
+-- The arm of a function of one parameter is long, and only a function that can give a
+-- function needs it (`chain_set`): a program of 24 000 record fields had 24 000 such arms for
+-- its accessors and the compiler ran out of memory writing them.
+fn :: build call2 dispatch instrs [RFnEntry] RStrIntMap RStrSet RStrSet Int [RNativeInstr] => [RNativeInstr]
+      build call2 dispatch instrs [] _ _ _ _ rev_acc =
         rev native instrs (rev native instrs [NLoadImmRaw 0, NReturn] rev_acc) []
-      build call2 dispatch instrs ((FnEntry name fid arity):rest) str_map disp_set lbl rev_acc
+      build call2 dispatch instrs ((FnEntry name fid arity):rest) str_map disp_set chain_set lbl rev_acc
         | not (str set has disp_set name) =
-          build call2 dispatch instrs rest str_map disp_set lbl rev_acc
+          build call2 dispatch instrs rest str_map disp_set chain_set lbl rev_acc
+        | arity == 1 and (str set has chain_set name) =
+          off = lookup str off str_map name
+          lbl_list = lbl
+          lbl_one = lbl + 1
+          lbl_next = lbl + 2
+          arm = [NMatchStr 0 off (str len name), NJumpIfZero lbl_next, NMoveSlot 1, NStoreSlot 3, NCallFn fid 3 1, NStoreSlot 3, NMatchAdt 2 (rest tag off) 11 1, NJumpIfNonZero lbl_list, NMatchAdt 2 (more tag off) 11 1, NJumpIfZero lbl_one, NLabel lbl_list, NAdtField 2 0, NStoreSlot 2] :: (call2 apply rest (lbl + 3)) :: [NLabel lbl_one, NMoveSlot 2, NStoreSlot 4] :: (emit indirect1 call 3 4 5 (lbl + 7)) :: [NReturn, NLabel lbl_next]
+          build call2 dispatch instrs rest str_map disp_set chain_set (lbl + 9) (rev native instrs arm rev_acc)
         | arity == 2 =
           off = lookup str off str_map name
           lbl_plain = lbl + 1
           lbl_next = lbl + 2
           arm = [NMatchStr 0 off (str len name), NJumpIfZero lbl_next, NMoveSlot 1, NStoreSlot 3, NMatchAdt 2 (rest tag off) 11 1, NJumpIfZero lbl_plain, NAdtField 2 0, NStoreSlot 2, NListHead 2, NStoreSlot 4, NJump lbl, NLabel lbl_plain, NMoveSlot 2, NStoreSlot 4, NLabel lbl, NCallFn fid 3 2, NReturn, NLabel lbl_next]
-          build call2 dispatch instrs rest str_map disp_set (lbl + 3) (rev native instrs arm rev_acc)
+          build call2 dispatch instrs rest str_map disp_set chain_set (lbl + 3) (rev native instrs arm rev_acc)
         | arity >= 3 =
           off = lookup str off str_map name
           lbl_tuple = lbl + 1
           lbl_next = lbl + 2
+          lbl_list = lbl + 3
           unpack_list = build call2 unpack list 0 (arity - 1)
           unpack_tup = build call2 unpack tuple 0 (arity - 1)
-          arm = [NMatchStr 0 off (str len name), NJumpIfZero lbl_next, NMoveSlot 1, NStoreSlot 3, NMatchAdt 2 (rest tag off) 11 1, NJumpIfZero lbl_tuple, NAdtField 2 0, NStoreSlot 2] :: unpack_list :: [NJump lbl, NLabel lbl_tuple] :: unpack_tup :: [NLabel lbl, NCallFn fid 3 arity, NReturn, NLabel lbl_next]
-          build call2 dispatch instrs rest str_map disp_set (lbl + 3) (rev native instrs arm rev_acc)
+          arm = [NMatchStr 0 off (str len name), NJumpIfZero lbl_next, NMoveSlot 1, NStoreSlot 3, NMatchAdt 2 (rest tag off) 11 1, NJumpIfNonZero lbl_list, NMatchAdt 2 (more tag off) 11 1, NJumpIfZero lbl_tuple, NLabel lbl_list, NAdtField 2 0, NStoreSlot 2] :: unpack_list :: [NJump lbl, NLabel lbl_tuple] :: unpack_tup :: [NLabel lbl, NCallFn fid 3 arity, NReturn, NLabel lbl_next]
+          build call2 dispatch instrs rest str_map disp_set chain_set (lbl + 4) (rev native instrs arm rev_acc)
         | otherwise =
-          build call2 dispatch instrs rest str_map disp_set lbl rev_acc
+          build call2 dispatch instrs rest str_map disp_set chain_set lbl rev_acc
+
+-- The functions of one parameter whose result can be a function: the declared result is a
+-- function type, a type variable, or not declared (a lambda). And the fields that hold one.
+fn :: fns giving functions [RFnDef] RStrSet => RStrSet
+      fns giving functions [] acc =  acc
+      fns giving functions ((FnDef name _ ret _):fs) acc
+        | type can be function ret = fns giving functions fs (str set add acc name)
+        | otherwise = fns giving functions fs acc
+
+fn :: fields giving functions [RTypeDef] RStrSet => RStrSet
+      fields giving functions [] acc =  acc
+      fields giving functions ((TypeDef _ _ fields):ts) acc =  fields giving functions ts (field list giving functions fields acc)
+
+fn :: field list giving functions [RField] RStrSet => RStrSet
+      field list giving functions [] acc =  acc
+      field list giving functions ((TypeField fname fty):fs) acc
+        | type can be function fty = field list giving functions fs (str set add (str set add acc fname) (ident base name fname))
+        | otherwise = field list giving functions fs acc
+
+fn :: type can be function String => Bool
+      type can be function ty =  (str len ty) < 2 or (str contains ty "=>")
+
+-- The value in slot 3 is called with each item of the list in slot 2, one at a time, and
+-- the last value is the answer. With an empty list the answer is the value itself: the
+-- usual call, where the function took every argument. Slots 4 to 8 and four labels.
+fn :: call2 apply rest Int => [RNativeInstr]
+      call2 apply rest lbl =
+        [NLabel lbl, NMatchNonEmpty 2, NJumpIfZero (lbl + 1), NListHead 2, NStoreSlot 4, NListTail 2, NStoreSlot 2] :: (emit indirect1 call 3 4 5 (lbl + 2)) :: [NStoreSlot 3, NJump lbl, NLabel (lbl + 1), NMoveSlot 3, NReturn]
 
 fn :: is overloadable binop name String => Bool
       is overloadable binop name "+"    =  True
@@ -4792,8 +5008,8 @@ fn :: lower plain program to native RProgram [String] => RNativeProg
         entry_fid = lookup fn id map fn_id_map entry_name
         main_wrapper = build main wrapper with drains entry_fid (idem sink names fns fns []) fn_id_map
         spawn_disp = NativeFn 2 "__rg_dispatch_spawn" 2 (spawn dispatch slots fn_tbl) (build spawn dispatch entry fn_tbl str_map disp_set)
-        call2_slots = max int 7 (4 + (highest entry arity fn_tbl))
-        call2_disp = NativeFn 3 "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set 1 [])
+        call2_slots = max int 9 (4 + (highest entry arity fn_tbl))
+        call2_disp = NativeFn 3 "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set (fns giving functions fns (fields giving functions tys StrSetEmpty)) 1 [])
         binop_disp = NativeFn 4 "__rg_dispatch_binop" 3 6 (build binop dispatch instrs fn_tbl str_map 1 [])
         user_native_fns = lower fndef list acc fns str_map fn_id_map fn_arity_map_b heavy_set field_map infos []
         field_native_fns = lower field getter fns field_tbl fn_name_set fn_id_map str_map field_map []
@@ -4856,8 +5072,8 @@ fn :: lower library to native RProgram [String] => RNativeProg
         entry_fid = lookup fn id map fn_id_map "main"
         main_wrapper = build lib entry wrapper entry_fid
         spawn_disp = NativeFn 2 "__rg_dispatch_spawn" 2 (spawn dispatch slots fn_tbl) (build spawn dispatch entry fn_tbl str_map disp_set)
-        call2_slots = max int 7 (4 + (highest entry arity fn_tbl))
-        call2_disp = NativeFn 3 "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set 1 [])
+        call2_slots = max int 9 (4 + (highest entry arity fn_tbl))
+        call2_disp = NativeFn 3 "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set (fns giving functions fns (fields giving functions tys StrSetEmpty)) 1 [])
         binop_disp = NativeFn 4 "__rg_dispatch_binop" 3 6 (build binop dispatch instrs fn_tbl str_map 1 [])
         user_native_fns = lower fndef list acc fns str_map fn_id_map (add unit marks fns (add getter marks field_tbl fn_name_set fn_arity_map)) heavy_set field_map infos []
         field_native_fns = lower field getter fns field_tbl fn_name_set fn_id_map str_map field_map []

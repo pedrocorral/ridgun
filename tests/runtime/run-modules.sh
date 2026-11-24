@@ -443,6 +443,97 @@ fn :: main => ()
 EOF
 runs "15 1000000 7"
 
+# ── Names that two modules declare (docs/compiler/FINDINGS.md B25) ──
+# A type, its constructors and its fields declared with the same names in two modules: each
+# module works with its own (the fields are in another order in the second one). The names
+# that collide are found with a tree since 1.0.69; this case holds what they must give.
+
+new types_constructors_and_fields_of_one_name_in_two_modules_keep_their_own
+cat > left.ridgun <<'EOF'
+type Shape = Round Int | Flat
+
+type Pair = first: Int, second: Int
+
+type Count = Int
+
+fn :: left size Shape => Int
+      left size (Round r) =  r * 2
+      left size Flat =  0
+
+fn :: left area Count => Int
+      left area n =  left size (Round n)
+
+fn :: left sum Int Int => Int
+      left sum a b =  (first (Pair a b)) + (second (Pair a b))
+EOF
+cat > right.ridgun <<'EOF'
+type Shape = Round String | Flat
+
+type Pair = second: Int, first: Int
+
+fn :: right text Shape => String
+      right text (Round s) =  s + "!"
+      right text Flat =  ""
+
+fn :: right name String => String
+      right name s =  right text (Round s)
+
+fn :: right diff Int Int => Int
+      right diff a b =  (first (Pair a b)) - (second (Pair a b))
+EOF
+cat > main.ridgun <<'EOF'
+import left
+import right
+
+fn :: main => ()
+      main =  echo (left area 3) (right name "x") (left sum 1 2) (right diff 1 5)
+EOF
+runs "6 x! 3 4"
+
+# ── The fixes of 1.0.69 through a bundle (docs/compiler/FINDINGS.md A12, B26) ──
+# A function of one parameter of a bundle, held in a variable of the program and called with
+# two arguments; a function of a bundle that takes a list out of a constructor and puts it
+# back longer, in a loop of the program of 100 000 steps (each step copied the list).
+
+new bundle_functions_keep_the_fixes_of_1_0_69
+mkdir -p .stable/deps
+cat > .stable/deps/kit.ridgunlib <<'EOF'
+module :: kit
+
+type Acc = Acc Int [Int]
+
+fn :: adder Int => (Int => Int)
+      adder a =  (b => a + b)
+
+fn :: add new Acc Int => Acc
+      add new (Acc count items) x
+        | x < 0 = Acc count items
+        | otherwise = Acc (count + 1) ([x] :: items)
+
+fn :: acc count Acc => Int
+      acc count (Acc count _) =  count
+EOF
+cat > main.ridgun <<'EOF'
+import kit
+
+fn :: fill Int Int Acc => Acc
+      fill i n acc
+        | i >= n = acc
+        | otherwise = fill (i + 1) n (add new acc i)
+
+fn :: main => ()
+      main =
+        k = adder
+        echo (k 5 10) (acc count (fill 0 100000 (Acc 0 [])))
+EOF
+if timeout 20 "$ridgunc" build main.ridgun -o prog --quiet > build.log 2>&1 && [ "$(timeout 3 ./prog 2>&1)" = "15 100000" ]; then
+  echo "ok    $name"
+else
+  echo "FAIL  $name: the build failed, or the program did not print '15 100000' in 3 s"
+  cat build.log
+  failed=1
+fi
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

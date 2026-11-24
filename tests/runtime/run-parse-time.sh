@@ -7,6 +7,7 @@
 #   1. A family of functions whose names start with the same word (`calc s1`, `calc s2`, ...),
 #      each with three clauses and `let` statements that call the one before: 2000 and 4000.
 #   2. A program that imports N modules of 20 functions each: 200 and 400 import lines.
+#   3. N types in 20 modules (constructors, records, other names for Int): 2000 and 4000.
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -15,6 +16,8 @@
 #     parameters, so each call waited for the next and held the list of the functions so far:
 #     the list was copied for each function (16 000 functions: 2.3 GB and 3.2 s in that walk,
 #     0.2 GB and 1.2 s now).
+#   - Each type, field and constructor read the whole list of the types to learn whether
+#     another module declares the same name (B25): 2000 types spent 2.1 s there.
 # Run from the repository root:  sh tests/runtime/run-parse-time.sh
 set -u
 ulimit -v 6000000
@@ -77,6 +80,42 @@ gen_modules() {
   }'
 }
 
+# gen_types <n> <dir>: 20 modules with n types in all, and a main.ridgun that imports them.
+# Of every four types, two have three constructors, one is a record of two fields and one is
+# another name for Int. The program prints (size of a value of the last module) + a field = 7.
+gen_types() {
+  mkdir -p "$2"
+  awk -v n="$1" -v d="$2" 'BEGIN {
+    per = n / 20
+    for (i = 1; i <= 20; i++) {
+      f = d "/t" i ".ridgun"
+      for (j = 1; j <= per; j += 4) {
+        k = i "x" j
+        print "type Shape" k " = Round" k " Int | Flat" k " Int Int | Blank" k > f
+        print "" > f
+        print "type Tone" k " = Dark" k " | Pale" k " Int | Mixed" k " Int Int" > f
+        print "" > f
+        print "type Pair" k " =" > f
+        print "  left" k ": Int" > f
+        print "  right" k ": Int" > f
+        print "" > f
+        print "type Count" k " = Int" > f
+        print "" > f
+      }
+      print "fn :: t" i " size Shape" i "x1 => Int" > f
+      print "      t" i " size (Round" i "x1 r) =  r" > f
+      print "      t" i " size (Flat" i "x1 a b) =  a + b" > f
+      print "      t" i " size Blank" i "x1 =  0" > f
+      close(f)
+    }
+    f = d "/main.ridgun"
+    for (i = 1; i <= 20; i++) print "import t" i > f
+    print "" > f
+    print "fn :: main => ()" > f
+    print "      main =  echo ((t20 size (Flat20x1 1 2)) + (right1x1 (Pair1x1 3 4)))" > f
+  }'
+}
+
 # parse_ms <dir> <file> <out>: the best of two builds run in <dir>, in ms; 0 when the build
 # fails or prints no time. The whole output of the last build stays in <dir>/<out>.log.
 parse_ms() {
@@ -131,6 +170,13 @@ ts=$(parse_ms mods200 main.ridgun prog)
 tl=$(parse_ms mods400 main.ridgun prog)
 check "import lines" 200 400 "$ts" "$tl" mods200/prog.log mods400/prog.log
 prints "import lines" mods400/prog 23
+
+gen_types 2000 types2000
+gen_types 4000 types4000
+ts=$(parse_ms types2000 main.ridgun prog)
+tl=$(parse_ms types4000 main.ridgun prog)
+check "types in modules" 2000 4000 "$ts" "$tl" types2000/prog.log types4000/prog.log
+prints "types in modules" types4000/prog 7
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"

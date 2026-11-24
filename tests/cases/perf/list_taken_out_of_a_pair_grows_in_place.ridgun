@@ -1,0 +1,71 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result
+-- case: a list taken out of a constructor or of a tuple in the parameters and put back longer grows in place: 200 000 steps of each form end in time (each step copied the list up to 1.0.68, the square of the length: the parameter kept the pair, the pair kept the list, and the name of the list was cloned at its last mention). The forms: a constructor rebuilt in a guard branch, a tuple rebuilt through a helper that puts the item in front, a `let` that names the longer list, a tuple returned by a helper and taken apart by the next step
+-- source: docs/compiler/FINDINGS.md B26
+-- expect-output:
+--   200000 199999
+--   200000 199999
+--   200000 0
+--   200000 199999
+-- max-ms: 3000
+-- max-rss-mb: 200
+
+type Acc = Acc Int [Int]
+
+fn :: add new Acc Int => Acc
+      add new (Acc count items) x
+        | x < 0 = Acc count items
+        | otherwise = Acc (count + 1) ([x] :: items)
+
+fn :: fill Int Int Acc => Acc
+      fill i n acc
+        | i >= n = acc
+        | otherwise = fill (i + 1) n (add new acc i)
+
+fn :: show acc Acc => ()
+      show acc (Acc count (first:_)) =  echo count first
+      show acc (Acc count []) =  echo count "empty"
+
+fn :: put front [Int] Int => [Int]
+      put front env x =  [x] :: env
+
+fn :: step (Int, [Int]) Int => Int [Int]
+      step (count, items) x =
+        longer = put front items x
+        (count + 1, longer)
+
+fn :: fill pair Int Int (Int, [Int]) => Int [Int]
+      fill pair i n acc
+        | i >= n = acc
+        | otherwise = fill pair (i + 1) n (step acc i)
+
+fn :: show pair (Int, [Int]) => ()
+      show pair (count, (first:_)) =  echo count first
+      show pair (count, []) =  echo count "empty"
+
+fn :: grow [Int] Int Int => [Int]
+      grow items i n
+        | i >= n = items
+        | otherwise =
+          longer = items :: [i]
+          grow longer (i + 1) n
+
+fn :: first of [Int] => Int
+      first of (x:_) =  x
+      first of [] =  0 - 1
+
+fn :: next pair (Int, [Int]) Int => Int [Int]
+      next pair (count, items) x =  (count + 1, [x] :: items)
+
+fn :: chain Int Int (Int, [Int]) => Int [Int]
+      chain i n (count, items)
+        | i >= n = (count, items)
+        | otherwise = chain (i + 1) n (next pair (count, items) i)
+
+fn :: main => ()
+      main =
+        show acc (fill 0 200000 (Acc 0 []))
+        show pair (fill pair 0 200000 (0, []))
+        g = grow [] 0 200000
+        echo (list len g) (first of g)
+        show pair (chain 0 200000 (0, []))

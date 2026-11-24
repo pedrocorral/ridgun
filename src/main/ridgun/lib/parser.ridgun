@@ -5887,10 +5887,24 @@ fn :: expand mod alias step String String String => String
       expand mod alias step s "" _ = s
       expand mod alias step _ target rest = target + "." + rest
 
-fn :: is single variant alias RTypeDef [RScopedType] => Bool
-      is single variant alias (TypeDef _ ((TypeVariant vname []):[]) []) s_tys =
-        (str contains vname ".") or (scoped types have name s_tys vname)
+-- `type Name = Other`, with `Other` a type of the program or a qualified name, is another
+-- name for that type. The names of the types come in a set: with the list of the types every
+-- such declaration read the whole list (docs/compiler/FINDINGS.md, B25).
+fn :: is single variant alias RTypeDef RStrSet => Bool
+      is single variant alias (TypeDef _ ((TypeVariant vname []):[]) []) tnames =
+        (str contains vname ".") or (str set has tnames vname)
       is single variant alias _ _ = False
+
+fn :: scoped type names [RScopedType] RStrSet => RStrSet
+      scoped type names [] acc = acc
+      scoped type names ((ScopedType _ _ (TypeDef tname _ _)):ts) acc =
+        scoped type names ts (str set add acc tname)
+
+-- The same question against the types after this one only: `has any scoped mod` asks it so.
+fn :: is single variant alias after RTypeDef [RScopedType] => Bool
+      is single variant alias after (TypeDef _ ((TypeVariant vname []):[]) []) s_tys =
+        (str contains vname ".") or (scoped types have name s_tys vname)
+      is single variant alias after _ _ = False
 
 fn :: scoped types have name [RScopedType] String => Bool
       scoped types have name [] _ = False
@@ -5904,7 +5918,7 @@ fn :: has any scoped mod [RScopedFn] [RScopedType] [RModAlias] => Bool
         | m != "" = True
         | otherwise = has any scoped mod fs tys aliases
       has any scoped mod [] ((ScopedType m _ tdef):ts) aliases
-        | m != "" or (is single variant alias tdef ts) = True
+        | m != "" or (is single variant alias after tdef ts) = True
         | otherwise = has any scoped mod [] ts aliases
       has any scoped mod [] [] [] = False
 
@@ -6037,47 +6051,39 @@ fn :: map has base ident [RModAlias] String => Bool
         | key has base ident k base = True
         | otherwise = map has base ident rest base
 
-fn :: other scoped type has name [RScopedType] String String => Bool
-      other scoped type has name [] _ _ = False
-      other scoped type has name ((ScopedType m2 False (TypeDef tname2 _ _)):ts) m1 target
-        | tname2 == target and m2 != m1 = True
-        | otherwise = other scoped type has name ts m1 target
-      other scoped type has name (_:ts) m1 target =
-        other scoped type has name ts m1 target
+-- For each name the module that declares it, as `:<module>`, or `__multi__` when two modules
+-- do. A name collides when another module declares it too. Built in one walk: up to 1.0.68
+-- each type, field and constructor read the whole list of types to ask it, and the time
+-- grew with the square of their number (docs/compiler/FINDINGS.md, B25).
+fn :: type mod map [RScopedType] RStrMap => RStrMap
+      type mod map [] acc = acc
+      type mod map ((ScopedType _ True _):ts) acc = type mod map ts acc
+      type mod map ((ScopedType m False (TypeDef tname _ _)):ts) acc =
+        type mod map ts (fn mod map step (":" + m) tname (str map get acc tname) acc)
 
-fn :: collect collided types [RScopedType] [RScopedType] [String] => [String]
+fn :: collect collided types [RScopedType] RStrMap [String] => [String]
       collect collided types [] _ acc = acc
-      collect collided types ((ScopedType m True _):ts) all_ts acc =
-        collect collided types ts all_ts acc
-      collect collided types ((ScopedType m False (TypeDef tname _ _)):ts) all_ts acc
-        | other scoped type has name all_ts m tname =
-          collect collided types ts all_ts (add unique seen tname acc)
-        | otherwise = collect collided types ts all_ts acc
+      collect collided types ((ScopedType m True _):ts) tmap acc =
+        collect collided types ts tmap acc
+      collect collided types ((ScopedType m False (TypeDef tname _ _)):ts) tmap acc
+        | field fn clash (str map get tmap tname) (":" + m) =
+          collect collided types ts tmap (add unique seen tname acc)
+        | otherwise = collect collided types ts tmap acc
 
-fn :: fields have name [RField] String => Bool
-      fields have name [] _ = False
-      fields have name ((TypeField fname _):fs) target
-        | fname == target = True
-        | otherwise = fields have name fs target
+fn :: field mod map [RScopedType] RStrMap => RStrMap
+      field mod map [] acc = acc
+      field mod map ((ScopedType m _ (TypeDef _ _ fs)):ts) acc =
+        field mod map ts (field mod map fields fs (":" + m) acc)
 
-fn :: other mod has field [RScopedType] String String => Bool
-      other mod has field [] _ _ = False
-      other mod has field ((ScopedType m2 _ (TypeDef _ _ fs)):ts) m1 target
-        | m2 != m1 and (fields have name fs target) = True
-        | otherwise = other mod has field ts m1 target
+fn :: field mod map fields [RField] String RStrMap => RStrMap
+      field mod map fields [] _ acc = acc
+      field mod map fields ((TypeField fname _):fs) mk acc =
+        field mod map fields fs mk (fn mod map step mk fname (str map get acc fname) acc)
 
-fn :: collect fields collided from list [RField] String [RScopedType] [String] => [String]
-      collect fields collided from list [] _ _ acc = acc
-      collect fields collided from list ((TypeField fname _):fs) m all_ts acc
-        | other mod has field all_ts m fname =
-          collect fields collided from list fs m all_ts (add unique seen fname acc)
-        | otherwise = collect fields collided from list fs m all_ts acc
-
-fn :: collect collided fields [RScopedType] [RScopedType] [String] => [String]
-      collect collided fields [] _ acc = acc
-      collect collided fields ((ScopedType m _ (TypeDef _ _ fs)):ts) all_ts acc =
-        acc1 = collect fields collided from list fs m all_ts acc
-        collect collided fields ts all_ts acc1
+-- A field that a type of another module has too.
+fn :: collect collided fields [RScopedType] [String] => [String]
+      collect collided fields s_tys acc =
+        collect field fn collided s_tys (field mod map s_tys StrMapEmpty) acc
 
 -- A field of a type in module m clashes with a function of the same name
 -- in another module (the root program included): the field is then
@@ -6165,33 +6171,50 @@ fn :: variants have ctor [RVariant] String => Bool
         | c == target = True
         | otherwise = variants have ctor vs target
 
-fn :: other mod has ctor [RScopedType] String String => Bool
-      other mod has ctor [] _ _ = False
-      other mod has ctor ((ScopedType _ True _):ts) m1 target = other mod has ctor ts m1 target
-      other mod has ctor ((ScopedType m2 False (TypeDef _ vs _)):ts) m1 target
-        | m2 != m1 and (variants have ctor vs target) = True
-        | otherwise = other mod has ctor ts m1 target
+fn :: ctor mod map [RScopedType] RStrMap => RStrMap
+      ctor mod map [] acc = acc
+      ctor mod map ((ScopedType _ True _):ts) acc = ctor mod map ts acc
+      ctor mod map ((ScopedType m False (TypeDef _ vs _)):ts) acc =
+        ctor mod map ts (ctor mod map vars vs (":" + m) acc)
 
-fn :: count ctor in mod [RScopedType] String String => Int
-      count ctor in mod [] _ _ = 0
-      count ctor in mod ((ScopedType _ True _):ts) m target = count ctor in mod ts m target
-      count ctor in mod ((ScopedType m2 False (TypeDef _ vs _)):ts) m target
-        | m2 == m and (variants have ctor vs target) = 1 + (count ctor in mod ts m target)
-        | otherwise = count ctor in mod ts m target
+fn :: ctor mod map vars [RVariant] String RStrMap => RStrMap
+      ctor mod map vars [] _ acc = acc
+      ctor mod map vars ((TypeVariant c _):vs) mk acc =
+        ctor mod map vars vs mk (fn mod map step mk c (str map get acc c) acc)
 
-fn :: collect ctors collided from vars String [RVariant] [RScopedType] [String] => [String]
+-- How many types of one module have a constructor: the key is the constructor, a line
+-- break and the module.
+fn :: ctor count map [RScopedType] RStrIntMap => RStrIntMap
+      ctor count map [] acc = acc
+      ctor count map ((ScopedType _ True _):ts) acc = ctor count map ts acc
+      ctor count map ((ScopedType m False (TypeDef _ vs _)):ts) acc =
+        ctor count map ts (ctor count vars vs [] m acc)
+
+fn :: ctor count vars [RVariant] [String] String RStrIntMap => RStrIntMap
+      ctor count vars [] _ _ acc = acc
+      ctor count vars ((TypeVariant c _):vs) seen m acc
+        | list contains seen c = ctor count vars vs seen m acc
+        | otherwise =
+          key = c + "\n" + m
+          ctor count vars vs ([c] :: seen) m (str int map insert acc key (1 + (max int 0 (str int map lookup acc key))))
+
+fn :: count ctor in mod RStrIntMap String String => Int
+      count ctor in mod counts m target =
+        max int 0 (str int map lookup counts (target + "\n" + m))
+
+fn :: collect ctors collided from vars String [RVariant] RStrMap [String] => [String]
       collect ctors collided from vars _ [] _ acc = acc
-      collect ctors collided from vars m ((TypeVariant c _):vs) all_ts acc
-        | other mod has ctor all_ts m c =
-          collect ctors collided from vars m vs all_ts (add unique seen c acc)
-        | otherwise = collect ctors collided from vars m vs all_ts acc
+      collect ctors collided from vars m ((TypeVariant c _):vs) cmap acc
+        | field fn clash (str map get cmap c) (":" + m) =
+          collect ctors collided from vars m vs cmap (add unique seen c acc)
+        | otherwise = collect ctors collided from vars m vs cmap acc
 
-fn :: collect collided ctors [RScopedType] [RScopedType] [String] => [String]
+fn :: collect collided ctors [RScopedType] RStrMap [String] => [String]
       collect collided ctors [] _ acc = acc
-      collect collided ctors ((ScopedType _ True _):ts) all_ts acc = collect collided ctors ts all_ts acc
-      collect collided ctors ((ScopedType m False (TypeDef _ vs _)):ts) all_ts acc =
-        acc1 = collect ctors collided from vars m vs all_ts acc
-        collect collided ctors ts all_ts acc1
+      collect collided ctors ((ScopedType _ True _):ts) cmap acc = collect collided ctors ts cmap acc
+      collect collided ctors ((ScopedType m False (TypeDef _ vs _)):ts) cmap acc =
+        acc1 = collect ctors collided from vars m vs cmap acc
+        collect collided ctors ts cmap acc1
 
 fn :: canon scoped name String String [String] => String
       canon scoped name "" "main" _ = "main"
@@ -6202,7 +6225,7 @@ fn :: canon scoped name String String [String] => String
         | list contains collided name = (mod key of m) + "." + name
         | otherwise = name
 
-fn :: build base type map [RScopedType] [RScopedType] [String] => [RModAlias]
+fn :: build base type map [RScopedType] RStrSet [String] => [RModAlias]
       build base type map [] _ _ = []
       build base type map ((ScopedType m _ tdef):ts) all_ts collided_types
         | is single variant alias tdef all_ts = build base type map ts all_ts collided_types
@@ -6229,7 +6252,7 @@ fn :: default if empty String String => String
       default if empty "" fallback = fallback
       default if empty val _ = val
 
-fn :: build alias type map [RScopedType] [RScopedType] [String] [RModAlias] [RModAlias] => [RModAlias]
+fn :: build alias type map [RScopedType] RStrSet [String] [RModAlias] [RModAlias] => [RModAlias]
       build alias type map [] _ _ _ acc = acc
       build alias type map ((ScopedType m _ (TypeDef tname ((TypeVariant raw_target []):[]) [])):ts) all_ts collided_types aliases acc
         | is single variant alias (TypeDef tname [TypeVariant raw_target []] []) all_ts =
@@ -6240,7 +6263,7 @@ fn :: build alias type map [RScopedType] [RScopedType] [String] [RModAlias] [RMo
       build alias type map (_:ts) all_ts collided_types aliases acc =
         build alias type map ts all_ts collided_types aliases acc
 
-fn :: build variant ctor entries String String String [RVariant] [RScopedType] [String] => [RModAlias]
+fn :: build variant ctor entries String String String [RVariant] RStrIntMap [String] => [RModAlias]
       build variant ctor entries _ _ _ [] _ _ = []
       build variant ctor entries m tname canon_t ((TypeVariant c _):vs) all_ts collided_ctors =
         rest = build variant ctor entries m tname canon_t vs all_ts collided_ctors
@@ -6264,14 +6287,14 @@ fn :: build variant mod step String String String String String Int [RModAlias] 
       build variant mod step mk tname canon_t c _ _ acc =
         [ModAlias (mk + "." + tname + "." + c) (canon_t + "." + c), ModAlias (mk + "." + c) c] :: acc
 
-fn :: build ctor map [RScopedType] [RScopedType] [String] [String] [RModAlias] => [RModAlias]
-      build ctor map [] _ _ _ type_map = type_map
-      build ctor map ((ScopedType _ _ tdef):ts) all_ts collided_types collided_ctors type_map
-        | is single variant alias tdef all_ts = build ctor map ts all_ts collided_types collided_ctors type_map
-      build ctor map ((ScopedType m _ (TypeDef tname vs _)):ts) all_ts collided_types collided_ctors type_map =
+fn :: build ctor map [RScopedType] RStrSet RStrIntMap [String] [String] [RModAlias] => [RModAlias]
+      build ctor map [] _ _ _ _ type_map = type_map
+      build ctor map ((ScopedType _ _ tdef):ts) all_ts counts collided_types collided_ctors type_map
+        | is single variant alias tdef all_ts = build ctor map ts all_ts counts collided_types collided_ctors type_map
+      build ctor map ((ScopedType m _ (TypeDef tname vs _)):ts) all_ts counts collided_types collided_ctors type_map =
         canon_t = canon scoped name m tname collided_types
-        v_entries = build variant ctor entries m tname canon_t vs all_ts collided_ctors
-        v_entries :: (build ctor map ts all_ts collided_types collided_ctors type_map)
+        v_entries = build variant ctor entries m tname canon_t vs counts collided_ctors
+        v_entries :: (build ctor map ts all_ts counts collided_types collided_ctors type_map)
 
 fn :: build field entries for mod String [RField] [String] => [RModAlias]
       build field entries for mod _ [] _ = []
@@ -6464,7 +6487,7 @@ fn :: add ctor single variants String Bool [RVariant] [String] RStrMap => RStrMa
         | otherwise =
           add ctor single variants mk False vs collided_ctors (add single mod entry mk c c acc)
 
-fn :: build ctor single map [RScopedType] [RScopedType] [String] RStrMap => RStrMap
+fn :: build ctor single map [RScopedType] RStrSet [String] RStrMap => RStrMap
       build ctor single map [] _ _ acc = acc
       build ctor single map ((ScopedType _ _ tdef):ts) all_ts collided_ctors acc
         | is single variant alias tdef all_ts =
@@ -7145,29 +7168,29 @@ fn :: rewrite fields ctx [RField] String RModCtx [String] [RModAlias] => [RField
         canon_f = canon scoped name cur_mod fname collided_fields
         [TypeField canon_f (rewrite type str ctx fty cur_mod ctx aliases)] :: (rewrite fields ctx fs cur_mod ctx collided_fields aliases)
 
-fn :: rewrite and merge types step [RScopedType] [RScopedType] Bool String String [RVariant] [RField] (RModCtx, [RModCtxEntry]) RModCtx [String] [String] [RModAlias] [RTypeDef] => [RTypeDef] [RModCtxEntry]
-      rewrite and merge types step ts all_ts True m tname vs fs (ctx, cache1) base_ctx collided_types collided_fields aliases acc =
+fn :: rewrite and merge types step [RScopedType] RStrSet Bool String String [RVariant] [RField] (RModCtx, [RModCtxEntry]) RModCtx [String] [String] [RModAlias] [RTypeDef] RStrSet => [RTypeDef] [RModCtxEntry]
+      rewrite and merge types step ts all_ts True m tname vs fs (ctx, cache1) base_ctx collided_types collided_fields aliases acc seen =
         canon_t = resolve one type ident ctx tname m ctx aliases
         vs1 = rewrite variants ctx vs m ctx aliases
         fs1 = rewrite fields ctx fs m ctx collided_fields aliases
-        rewrite and merge types cached ts all_ts m ctx cache1 base_ctx collided_types collided_fields aliases (merge type def acc (TypeDef canon_t vs1 fs1))
-      rewrite and merge types step ts all_ts False m tname vs fs (ctx, cache1) base_ctx collided_types collided_fields aliases acc =
+        rewrite and merge types cached ts all_ts m ctx cache1 base_ctx collided_types collided_fields aliases (merge type def seen acc seen (TypeDef canon_t vs1 fs1)) (str set add seen canon_t)
+      rewrite and merge types step ts all_ts False m tname vs fs (ctx, cache1) base_ctx collided_types collided_fields aliases acc seen =
         canon_t = canon scoped name m tname collided_types
         vs1 = rewrite variants ctx vs m ctx aliases
         fs1 = rewrite fields ctx fs m ctx collided_fields aliases
-        rewrite and merge types cached ts all_ts m ctx cache1 base_ctx collided_types collided_fields aliases (merge type def acc (TypeDef canon_t vs1 fs1))
+        rewrite and merge types cached ts all_ts m ctx cache1 base_ctx collided_types collided_fields aliases (merge type def seen acc seen (TypeDef canon_t vs1 fs1)) (str set add seen canon_t)
 
-fn :: rewrite and merge types cached [RScopedType] [RScopedType] String RModCtx [RModCtxEntry] RModCtx [String] [String] [RModAlias] [RTypeDef] => [RTypeDef] [RModCtxEntry]
-      rewrite and merge types cached [] _ _ _ cache _ _ _ _ acc = (acc, cache)
-      rewrite and merge types cached ((ScopedType _ _ tdef):ts) all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases acc
+fn :: rewrite and merge types cached [RScopedType] RStrSet String RModCtx [RModCtxEntry] RModCtx [String] [String] [RModAlias] [RTypeDef] RStrSet => [RTypeDef] [RModCtxEntry]
+      rewrite and merge types cached [] _ _ _ cache _ _ _ _ acc _ = (acc, cache)
+      rewrite and merge types cached ((ScopedType _ _ tdef):ts) all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases acc seen
         | is single variant alias tdef all_ts =
-          rewrite and merge types cached ts all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases acc
-      rewrite and merge types cached ((ScopedType m is_exp (TypeDef tname vs fs)):ts) all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases acc
+          rewrite and merge types cached ts all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases acc seen
+      rewrite and merge types cached ((ScopedType m is_exp (TypeDef tname vs fs)):ts) all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases acc seen
         | m == cached_m =
-          rewrite and merge types step ts all_ts is_exp m tname vs fs (cached_ctx, cache) base_ctx collided_types collided_fields aliases acc
+          rewrite and merge types step ts all_ts is_exp m tname vs fs (cached_ctx, cache) base_ctx collided_types collided_fields aliases acc seen
         | otherwise =
           c_pair = get or compute mod ctx m aliases base_ctx cache
-          rewrite and merge types step ts all_ts is_exp m tname vs fs c_pair base_ctx collided_types collided_fields aliases acc
+          rewrite and merge types step ts all_ts is_exp m tname vs fs c_pair base_ctx collided_types collided_fields aliases acc seen
 
 fn :: merge fn def scoped fast [RFnDef] RStrSet RFnDef Bool => [RFnDef] RStrSet
       merge fn def scoped fast rev_acc seen_fns (FnDef name ps ret cs) in_lib
@@ -7388,10 +7411,10 @@ fn :: prune unreachable lib fns [RScopedFn] => [RScopedFn]
           filter reachable scoped fns s_fns reached
         | otherwise = s_fns
 
-fn :: merge plain scoped types [RScopedType] [RTypeDef] => [RTypeDef]
-      merge plain scoped types [] acc = acc
-      merge plain scoped types ((ScopedType _ _ tdef):ts) acc =
-        merge plain scoped types ts (merge type def acc tdef)
+fn :: merge plain scoped types [RScopedType] [RTypeDef] RStrSet => [RTypeDef]
+      merge plain scoped types [] acc _ = acc
+      merge plain scoped types ((ScopedType _ _ (TypeDef name vs fs)):ts) acc seen =
+        merge plain scoped types ts (merge type def seen acc seen (TypeDef name vs fs)) (str set add seen name)
 
 -- The list and the set are two parameters, and `merge plain scoped fns next` takes the pair of
 -- the result apart in its last act: a pair matched in the parameters held the list while the
@@ -7783,7 +7806,7 @@ fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] [RModAlia
       resolve scoped state split raw_s_fns s_tys opq_decls aliases
         | not (has any scoped mod raw_s_fns s_tys aliases) =
           enc_s_fns = encode all scoped fns raw_s_fns s_tys
-          Program (merge plain scoped fns enc_s_fns []) (merge plain scoped types s_tys [])
+          Program (merge plain scoped fns enc_s_fns []) (merge plain scoped types s_tys [] StrSetEmpty)
         | otherwise =
           enc_s_fns = encode all scoped fns raw_s_fns s_tys
           s_fns = prune unreachable lib fns enc_s_fns
@@ -7796,19 +7819,20 @@ fn :: resolve scoped state finish ([RTypeDef], [RModCtxEntry]) [RScopedFn] RModC
 
 fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAlias] => RProgram
       resolve scoped state encoded s_fns s_tys opq_decls aliases =
-        collided_types = collect collided types s_tys s_tys []
-        collided_fields = collect field fn collided s_tys (fn mod map s_fns StrMapEmpty) (collect collided fields s_tys s_tys [])
+        tnames = scoped type names s_tys StrSetEmpty
+        collided_types = collect collided types s_tys (type mod map s_tys StrMapEmpty) []
+        collided_fields = collect field fn collided s_tys (fn mod map s_fns StrMapEmpty) (collect collided fields s_tys [])
         collided_fns = collect collided fns s_fns s_fns []
-        collided_ctors = collect collided ctors s_tys s_tys []
-        base_tmap = build base type map s_tys s_tys collided_types
-        type_map = build alias type map s_tys s_tys collided_types aliases base_tmap
-        ctor_map = build ctor map s_tys s_tys collided_types collided_ctors type_map
+        collided_ctors = collect collided ctors s_tys (ctor mod map s_tys StrMapEmpty) []
+        base_tmap = build base type map s_tys tnames collided_types
+        type_map = build alias type map s_tys tnames collided_types aliases base_tmap
+        ctor_map = build ctor map s_tys tnames (ctor count map s_tys StrIntEmpty) collided_types collided_ctors type_map
         field_map = build field map s_tys collided_fields
         fn_map = build fn map s_fns collided_fns
         tb = aliases to str map type_map StrMapEmpty
         ts = mark collided multi collided_types (build single mod map type_map StrMapEmpty)
         cb = aliases to str map ctor_map StrMapEmpty
-        cs = build ctor single map s_tys s_tys collided_ctors ts
+        cs = build ctor single map s_tys tnames collided_ctors ts
         fb = aliases to str map fn_map StrMapEmpty
         flb = aliases to str map field_map StrMapEmpty
         fls = mark collided multi collided_fields (build single mod map field_map StrMapEmpty)
@@ -7817,7 +7841,7 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAl
         wm0 = build builtin word mod map (builtin arity entries) StrMapEmpty
         wm = build fn word mod map s_fns wm0
         init_ctx = ModCtx [] [] [] StrSetEmpty tb ts cb cs fb flb fls ffs wm
-        ty_res = rewrite and merge types cached s_tys s_tys "__none__" init_ctx [] init_ctx collided_types collided_fields aliases []
+        ty_res = rewrite and merge types cached s_tys tnames "__none__" init_ctx [] init_ctx collided_types collided_fields aliases [] StrSetEmpty
         opq = opaque names opq_decls s_tys collided_types collided_ctors collided_fields
         exp_errs = opaque expand errors s_tys opq aliases init_ctx
         resolve scoped state finish ty_res s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs
@@ -8384,6 +8408,13 @@ fn :: update type def [RTypeDef] RTypeDef => [RTypeDef]
 fn :: merge type def [RTypeDef] RTypeDef => [RTypeDef]
       merge type def tys        (TypeDef name vs fs)
         | has type def tys name = update type def tys (TypeDef name vs fs)
+        | otherwise = tys :: [TypeDef name vs fs]
+
+-- The same with the names of `tys` in a set: a type that is not there yet is added without
+-- reading the list (2000 types read it 2000 times; docs/compiler/FINDINGS.md, B25).
+fn :: merge type def seen [RTypeDef] RStrSet RTypeDef => [RTypeDef]
+      merge type def seen tys seen (TypeDef name vs fs)
+        | str set has seen name = update type def tys (TypeDef name vs fs)
         | otherwise = tys :: [TypeDef name vs fs]
 
 fn :: parse tokens [RToken] => RProgram
