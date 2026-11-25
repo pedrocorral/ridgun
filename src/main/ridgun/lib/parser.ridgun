@@ -6561,11 +6561,18 @@ fn :: ctor count vars [RVariant] [String] String RStrIntMap => RStrIntMap
         | list contains seen c = ctor count vars vs seen m acc
         | otherwise =
           key = c + "\n" + m
-          ctor count vars vs ([c] :: seen) m (str int map insert acc key (1 + (max int 0 (str int map lookup acc key))))
+          ctor count vars vs ([c] :: seen) m (str int map insert acc key (1 + (count or zero (str int map lookup acc key))))
 
 fn :: count ctor in mod RStrIntMap String String => Int
       count ctor in mod counts m target =
-        max int 0 (str int map lookup counts (target + "\n" + m))
+        count or zero (str int map lookup counts (target + "\n" + m))
+
+-- A lookup that found nothing (-1) is a count of 0. (`max int` is of the analyzer, which the
+-- parser does not import: a program that imports the parser alone did not build.)
+fn :: count or zero Int => Int
+      count or zero n
+        | n < 0 = 0
+        | otherwise = n
 
 fn :: collect ctors collided from vars String [RVariant] RStrMap [String] => [String]
       collect ctors collided from vars _ [] _ acc = acc

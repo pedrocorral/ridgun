@@ -17,6 +17,7 @@ import x86_64
 import x86rt
 import llvminl
 import timing
+import parser
 
 -- ── Tree-Based O(N log N) String Concatenation ──────────────
 
@@ -216,15 +217,15 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
       emit llvm instr (NLoadImmRaw raw) _ _ _ =
         "  store i64 {raw}, ptr %acc, align 8\n"
       emit llvm instr (NLoadRealLit off len) step _ rodata_len =
-        "  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 {off}\n  %r_{step} = call i64 @__rg_rt_load_real_lit(ptr %p_{step}, i64 {len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        "  %p_{step} = getelementptr inbounds i8, " + (llvm text ref off len) + "\n  %r_{step} = call i64 @__rg_rt_load_real_lit(ptr %p_{step}, i64 {len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NLoadStrLit off len) step _ rodata_len =
-        "  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 {off}\n  %r_{step} = call i64 @__rg_rt_load_str_lit(ptr %p_{step}, i64 {len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        "  %p_{step} = getelementptr inbounds i8, " + (llvm text ref off len) + "\n  %r_{step} = call i64 @__rg_rt_load_str_lit(ptr %p_{step}, i64 {len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NLoadAdt0 -2 0) step _ rodata_len =
         "  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 5\n  %r_{step} = call i64 @__rg_rt_load_adt0(ptr %p_{step}, i64 5)\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NLoadAdt0 -1 0) step _ rodata_len =
         "  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 22\n  %r_{step} = call i64 @__rg_rt_load_adt0(ptr %p_{step}, i64 6)\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NLoadAdt0 off len) step _ rodata_len =
-        "  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 {off}\n  %r_{step} = call i64 @__rg_rt_load_adt0(ptr %p_{step}, i64 {len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        "  %p_{step} = getelementptr inbounds i8, " + (llvm text ref off len) + "\n  %r_{step} = call i64 @__rg_rt_load_adt0(ptr %p_{step}, i64 {len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NCloneSlot slot) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_fast_clone_slot(i64 %v_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NPeekSlot slot) step _ _ =
@@ -250,9 +251,9 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
         tagged = (n * 2) + 1
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %c_{step} = icmp eq i64 %v_{step}, {tagged}\n  %r_{step} = zext i1 %c_{step} to i64\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NMatchReal slot off len) step _ rodata_len =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 {off}\n  %r_{step} = call i64 @__rg_rt_match_real(i64 %v_{step}, ptr %p_{step}, i64 {len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %p_{step} = getelementptr inbounds i8, " + (llvm text ref off len) + "\n  %r_{step} = call i64 @__rg_rt_match_real(i64 %v_{step}, ptr %p_{step}, i64 {len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NMatchStr slot off len) step _ rodata_len =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 {off}\n  %r_{step} = call i64 @__rg_rt_match_str(i64 %v_{step}, ptr %p_{step}, i64 {len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %p_{step} = getelementptr inbounds i8, " + (llvm text ref off len) + "\n  %r_{step} = call i64 @__rg_rt_match_str(i64 %v_{step}, ptr %p_{step}, i64 {len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NMatchBool slot b_int) step _ _ =
         btag = llvm bool tag b_int
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %c_{step} = icmp eq i64 %v_{step}, {btag}\n  %r_{step} = zext i1 %c_{step} to i64\n  store i64 %r_{step}, ptr %acc, align 8\n"
@@ -273,7 +274,7 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
       emit llvm instr (NMatchAdt slot _ _ -5) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_match_heap_tag(i64 %v_{step}, i32 5)\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NMatchAdt slot off len arity) step _ rodata_len =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 {off}\n  %r_{step} = call i64 @__rg_match_adt_fast(i64 %v_{step}, ptr %p_{step}, i64 {len}, i64 {arity})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %p_{step} = getelementptr inbounds i8, " + (llvm text ref off len) + "\n  %r_{step} = call i64 @__rg_match_adt_fast(i64 %v_{step}, ptr %p_{step}, i64 {len}, i64 {arity})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NListHead slot) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_list_head_fast(i64 %v_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NListTail slot) step _ _ =
@@ -333,7 +334,7 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
       emit llvm instr (NMakeTensor start_slot count) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_rt_make_tensor(ptr %s_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NMakeAdt off len start_slot count) step _ rodata_len =
-        "  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 {off}\n  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_rt_make_adt(ptr %p_{step}, i64 {len}, ptr %s_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        "  %p_{step} = getelementptr inbounds i8, " + (llvm text ref off len) + "\n  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_rt_make_adt(ptr %p_{step}, i64 {len}, ptr %s_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NEcho start_slot count) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_rt_echo(ptr %s_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NStrInterp start_slot count) step _ _ =
@@ -351,11 +352,11 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
       emit llvm instr (NIndexSet base_slot idx_start count) step _ _ =
         "  %bs_{step} = getelementptr inbounds i64, ptr %frame, i64 {base_slot}\n  %is_{step} = getelementptr inbounds i64, ptr %frame, i64 {idx_start}\n  %a_{step} = load i64, ptr %acc, align 8\n  %ab_{step} = call i64 @__rg_real_to_int_bits(i64 %a_{step})\n  %bv_{step} = load i64, ptr %bs_{step}, align 8\n  %bc_{step} = call i64 @__rg_tensor_bounds(i64 %bv_{step}, ptr %is_{step}, i64 {count})\n  %r_{step} = call i64 @__rg_rt_index_set(ptr %bs_{step}, ptr %is_{step}, i64 {count}, i64 %ab_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NSeqSelect mask_off mask_len) step _ rodata_len =
-        "  %a_{step} = load i64, ptr %acc, align 8\n  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 {mask_off}\n  %r_{step} = call i64 @__rg_rt_seq_select(i64 %a_{step}, ptr %p_{step}, i64 {mask_len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        "  %a_{step} = load i64, ptr %acc, align 8\n  %p_{step} = getelementptr inbounds i8, " + (llvm text ref mask_off mask_len) + "\n  %r_{step} = call i64 @__rg_rt_seq_select(i64 %a_{step}, ptr %p_{step}, i64 {mask_len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NEinsum start_slot count spec_off spec_len) step _ rodata_len =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 {spec_off}\n  %r_{step} = call i64 @__rg_fast_einsum(ptr %s_{step}, i64 {count}, ptr %p_{step}, i64 {spec_len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %p_{step} = getelementptr inbounds i8, " + (llvm text ref spec_off spec_len) + "\n  %r_{step} = call i64 @__rg_fast_einsum(ptr %s_{step}, i64 {count}, ptr %p_{step}, i64 {spec_len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NEinsumReal start_slot count spec_off spec_len) step _ rodata_len =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 {spec_off}\n  %r_{step} = call i64 @__rg_fast_einsum_real(ptr %s_{step}, i64 {count}, ptr %p_{step}, i64 {spec_len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %p_{step} = getelementptr inbounds i8, " + (llvm text ref spec_off spec_len) + "\n  %r_{step} = call i64 @__rg_fast_einsum_real(ptr %s_{step}, i64 {count}, ptr %p_{step}, i64 {spec_len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NHadamard op_id lhs_slot _ _) step _ _
         | op_id < 0 =
           -- a processor operation (FR-COMP-034): the code cpuop.ridgun wrote for it
@@ -1283,16 +1284,146 @@ fn :: llvm fuse def list [RNativeInstr] String [String] => [String]
 -- llvm-split at every build: 5 s for the 51 MB of a test of Vonkeep when no object had to
 -- be made again. And the parts were as many as the jobs (4), so a change in one function
 -- built a quarter of the program again.
-type RLlFn = LlFn Int String String Int
+type RLlFn = LlFn Int String String Int [String]
 
--- One record for each function: its number, its name, its IR, and the length of the wrapper
--- at the end of its IR when its register form may be inlined (`inlinehint`), else 0.
-fn :: emit llvm fn records [RNativeFn] Int [Int] [RLlFn] => [RLlFn]
-      emit llvm fn records [] _ _ acc =  list reverse acc
-      emit llvm fn records ((NativeFn fid nm ar ns ins):fs) rodata_len targets acc =
+-- One record for each function: its number, its name, its IR, the length of the wrapper at
+-- the end of its IR when its register form may be inlined (`inlinehint`), else 0, and the
+-- texts it mentions (a key and a definition for each).
+-- `ids`: the number each function has in the IR (`llvm stable ids`). The linkage of a
+-- function is worked out with the numbers of the program, which are in order.
+fn :: emit llvm fn records [RNativeFn] Int String Int RStrIntMap [Int] [RLlFn] => [RLlFn]
+      emit llvm fn records [] _ _ _ _ _ acc =  list reverse acc
+      emit llvm fn records ((NativeFn fid nm ar ns ins):fs) rodata_len rodata base ids targets acc =
         rest_t = llvm drop targets below targets fid
-        fn_ir = emit llvm fn linked (NativeFn fid nm ar ns ins) rodata_len (llvm target linkage rest_t fid)
-        emit llvm fn records fs rodata_len rest_t ([LlFn fid nm fn_ir (llvm fn wrap len fid ar (llvm fn hinted fid ar ns ins))] :: acc)
+        emit llvm fn record fs rodata_len rodata base ids rest_t acc (llvm stable id ids fid) nm ar ns (llvm name texts ins rodata base ids [] []) (llvm target linkage rest_t fid)
+
+fn :: emit llvm fn record [RNativeFn] Int String Int RStrIntMap [Int] [RLlFn] Int String Int Int ([RNativeInstr], [String]) String => [RLlFn]
+      emit llvm fn record fs rodata_len rodata base ids rest_t acc fid nm ar ns (ins, defs) lk =
+        fn_ir = emit llvm fn linked (NativeFn fid nm ar ns ins) rodata_len lk
+        emit llvm fn records fs rodata_len rodata base ids rest_t ([LlFn fid nm fn_ir (llvm fn wrap len fid ar (llvm fn hinted fid ar ns ins)) defs] :: acc)
+
+-- ── A function has a number made of its name ──
+-- The symbols of a function are `__rg_fn_<number>` and `__rg_fn_<number>_reg`. With the
+-- numbers of the program (5, 6, 7, ... in the order of the functions) a function added or
+-- taken out moved the numbers of the ones after it, and with them the text of every part
+-- that mentions one. So in the IR a function of the program has a number made of its name
+-- (2^40 and up; the next free one when two names give the same). The four functions the
+-- runtime enters by their place (1 to 4) keep their numbers.
+fn :: llvm stable ids [RNativeFn] RStrIntMap RStrSet => RStrIntMap
+      llvm stable ids [] ids _ =  ids
+      llvm stable ids ((NativeFn fid nm _ _ _):fs) ids used
+        | fid < 5 = llvm stable ids fs (str int map insert ids (int to str fid) fid) used
+        | otherwise = llvm stable ids put fs ids used fid (llvm free id (1099511627776 + (llvm low bits (siphash13 range "ridgun fn names." nm 0 (str len nm)))) used)
+
+fn :: llvm stable ids put [RNativeFn] RStrIntMap RStrSet Int Int => RStrIntMap
+      llvm stable ids put fs ids used fid id =
+        llvm stable ids fs (str int map insert ids (int to str fid) id) (str set add used (int to str id))
+
+fn :: llvm free id Int RStrSet => Int
+      llvm free id id used
+        | str set has used (int to str id) = llvm free id (id + 1) used
+        | otherwise = id
+
+-- The number of a function in the IR; its own number when the map does not have it (a
+-- builtin the runtime owns).
+fn :: llvm stable id RStrIntMap Int => Int
+      llvm stable id ids fid =  llvm stable or (str int map lookup ids (int to str fid)) fid
+
+fn :: llvm stable or Int Int => Int
+      llvm stable or found fid
+        | found < 0 = fid
+        | otherwise = found
+
+-- ── A text of the program has a name made of its content ──
+-- An instruction names a text by its place in the read-only data. In the IR of a large
+-- program that place would be in the text of the function, and a text made longer anywhere
+-- would move the places after it: every part would change and be built again. So before a
+-- function is written, the place of each text after the first 256 bytes of the table (the
+-- texts every program has are there, and two instructions read them by a fixed place) becomes a
+-- number made of the content of the text (2^40 and up), and `llvm text ref` writes it as
+-- the symbol `@__rg_t.<number>.<length>`. The part with the data of the program defines
+-- each symbol as another name for its place in the table (an alias), so the bytes are in
+-- the program once; the other parts only declare the symbols they mention. The fused
+-- loops (`NHadamard`) keep their places.
+fn :: llvm text id String Int Int => Int
+      llvm text id rodata off len =  1099511627776 + (llvm low bits (siphash13 range "ridgun text name" rodata off (off + len)))
+
+fn :: llvm low bits Int => Int
+      llvm low bits h
+        | h < 0 = llvm low bits (0 - (h + 1))
+        | otherwise = h % 1152921504606846976
+
+fn :: llvm text ref Int Int => String
+      llvm text ref off len
+        | off >= 1099511627776 = "ptr @__rg_t.{off}.{len}, i64 0"
+        | otherwise = "ptr @__rg_rodata, i64 {off}"
+
+fn :: llvm text def String Int Int Int => String
+      llvm text def rodata off len id =
+        "@__rg_t.{id}.{len} = unnamed_addr alias i8, ptr getelementptr inbounds (i8, ptr @__rg_rodata, i64 {off})\n"
+
+-- The instructions with the names of their texts, and for each text its key and its definition.
+fn :: llvm name texts [RNativeInstr] String Int RStrIntMap [RNativeInstr] [String] => [RNativeInstr] [String]
+      llvm name texts [] _ _ _ acc defs =  (list reverse acc, defs)
+      llvm name texts ((NCallFn fid start count):rest) ro base ids acc defs =
+        llvm name texts rest ro base ids ([NCallFn (llvm stable id ids fid) start count] :: acc) defs
+      llvm name texts ((NTailCallFn fid start count kind):rest) ro base ids acc defs =
+        llvm name texts rest ro base ids ([NTailCallFn (llvm stable id ids fid) start count kind] :: acc) defs
+      llvm name texts ((NLoadRealLit off len):rest) ro base ids acc defs
+        | off >= base = llvm name texts rest ro base ids ([NLoadRealLit (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
+      llvm name texts ((NLoadStrLit off len):rest) ro base ids acc defs
+        | off >= base = llvm name texts rest ro base ids ([NLoadStrLit (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
+      llvm name texts ((NLoadAdt0 off len):rest) ro base ids acc defs
+        | off >= base = llvm name texts rest ro base ids ([NLoadAdt0 (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
+      llvm name texts ((NMatchReal slot off len):rest) ro base ids acc defs
+        | off >= base = llvm name texts rest ro base ids ([NMatchReal slot (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
+      llvm name texts ((NMatchStr slot off len):rest) ro base ids acc defs
+        | off >= base = llvm name texts rest ro base ids ([NMatchStr slot (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
+      llvm name texts ((NMatchAdt slot off len arity):rest) ro base ids acc defs
+        | off >= base = llvm name texts rest ro base ids ([NMatchAdt slot (llvm text id ro off len) len arity] :: acc) (llvm text note ro off len defs)
+      llvm name texts ((NMakeAdt off len start count):rest) ro base ids acc defs
+        | off >= base = llvm name texts rest ro base ids ([NMakeAdt (llvm text id ro off len) len start count] :: acc) (llvm text note ro off len defs)
+      llvm name texts ((NSeqSelect off len):rest) ro base ids acc defs
+        | off >= base = llvm name texts rest ro base ids ([NSeqSelect (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
+      llvm name texts ((NEinsum start count off len):rest) ro base ids acc defs
+        | off >= base = llvm name texts rest ro base ids ([NEinsum start count (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
+      llvm name texts ((NEinsumReal start count off len):rest) ro base ids acc defs
+        | off >= base = llvm name texts rest ro base ids ([NEinsumReal start count (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
+      llvm name texts (ins:rest) ro base ids acc defs =  llvm name texts rest ro base ids ([ins] :: acc) defs
+
+fn :: llvm text note String Int Int [String] => [String]
+      llvm text note ro off len defs =  llvm text note id ro off len (llvm text id ro off len) defs
+
+fn :: llvm text note id String Int Int Int [String] => [String]
+      llvm text note id ro off len id defs =  ["{id}.{len}"] :: ([llvm text def ro off len id] :: defs)
+
+-- The declarations of the texts of some functions, each once.
+fn :: llvm text decls [RLlFn] RStrSet [String] => [String]
+      llvm text decls [] _ acc =  acc
+      llvm text decls ((LlFn _ _ _ _ defs):rs) seen acc =  llvm text decls next rs (llvm text decls of defs seen acc)
+
+fn :: llvm text decls next [RLlFn] (RStrSet, [String]) => [String]
+      llvm text decls next rs (seen, acc) =  llvm text decls rs seen acc
+
+fn :: llvm text decls of [String] RStrSet [String] => RStrSet [String]
+      llvm text decls of (key:_:rest) seen acc
+        | str set has seen key = llvm text decls of rest seen acc
+        | otherwise = llvm text decls of rest (str set add seen key) (["@__rg_t." + key + " = external constant [0 x i8]\n"] :: acc)
+      llvm text decls of _ seen acc =  (seen, acc)
+
+-- The definitions of the texts of some functions, each once.
+fn :: llvm text defs [RLlFn] RStrSet [String] => [String]
+      llvm text defs [] _ acc =  acc
+      llvm text defs ((LlFn _ _ _ _ defs):rs) seen acc =  llvm text defs next rs (llvm text defs of defs seen acc)
+
+fn :: llvm text defs next [RLlFn] (RStrSet, [String]) => [String]
+      llvm text defs next rs (seen, acc) =  llvm text defs rs seen acc
+
+fn :: llvm text defs of [String] RStrSet [String] => RStrSet [String]
+      llvm text defs of (key:line:rest) seen acc
+        | str set has seen key = llvm text defs of rest seen acc
+        | otherwise = llvm text defs of rest (str set add seen key) ([line] :: acc)
+      llvm text defs of _ seen acc =  (seen, acc)
 
 fn :: llvm fn wrap len Int Int Bool => Int
       llvm fn wrap len fid arity True =  str len (emit llvm reg wrapper fid arity)
@@ -1422,7 +1553,17 @@ fn :: llvm scan refs String Int Int RStrIntMap RStrMap RStrSet [String] => RStrS
         | (str char at text pos) != 64 = llvm scan refs text (pos + 1) last fn_decls misc seen acc
         | (str char at text (pos + 1)) != 95 or (str char at text (pos + 2)) != 95 or (str char at text (pos + 3)) != 114 or (str char at text (pos + 4)) != 103 or (str char at text (pos + 5)) != 95 = llvm scan refs text (pos + 1) last fn_decls misc seen acc
         | (str char at text (pos + 6)) == 102 and (str char at text (pos + 7)) == 110 and (str char at text (pos + 8)) == 95 = llvm scan fn ref text (pos + 9) (llvm digits end text (pos + 9) (str len text)) last fn_decls misc seen acc
-        | otherwise = llvm scan name ref text (pos + 1) (llvm name end text (pos + 1) (str len text)) last fn_decls misc seen acc
+        | (llvm scan is misc (str char at text (pos + 6)) (str char at text (pos + 7))) = llvm scan name ref text (pos + 1) (llvm name end text (pos + 1) (str len text)) last fn_decls misc seen acc
+        | otherwise = llvm scan refs text (pos + 6) last fn_decls misc seen acc
+
+-- `@__rg_fu...` (a fused loop) or `@__rg_cp...` (a processor operation): the only other
+-- names a part can need a declaration for. Every other `@__rg_` name is a helper that all
+-- parts have; asking the set and the map for each of them took most of the time of writing
+-- the IR (64% of the instructions of a build of 3000 functions).
+fn :: llvm scan is misc Int Int => Bool
+      llvm scan is misc 102 117 =  True
+      llvm scan is misc 99 112 =  True
+      llvm scan is misc _ _ =  False
 
 fn :: llvm scan fn ref String Int Int Int RStrIntMap RStrMap RStrSet [String] => RStrSet [String]
       llvm scan fn ref text from to last fn_decls misc seen acc =
@@ -1453,17 +1594,17 @@ fn :: llvm digits end String Int Int => Int
         | pos < len and (str char at s pos) >= 48 and (str char at s pos) <= 57 = llvm digits end s (pos + 1) len
         | otherwise = pos
 
--- The number of parameters of every function plus 100, by its number as a text (a lookup
--- gives -1 for a number the program does not have).
-fn :: llvm fn arity map [RNativeFn] RStrIntMap => RStrIntMap
-      llvm fn arity map [] acc =  acc
-      llvm fn arity map ((NativeFn fid _ ar _ _):fs) acc =  llvm fn arity map fs (str int map insert acc (int to str fid) (ar + 100))
+-- The number of parameters of every function plus 100, by its number in the IR as a text (a
+-- lookup gives -1 for a number the program does not have).
+fn :: llvm fn arity map [RNativeFn] RStrIntMap RStrIntMap => RStrIntMap
+      llvm fn arity map [] _ acc =  acc
+      llvm fn arity map ((NativeFn fid _ ar _ _):fs) ids acc =  llvm fn arity map fs ids (str int map insert acc (int to str (llvm stable id ids fid)) (ar + 100))
 
 -- The records of part k, in their order.
 fn :: llvm part fns [RLlFn] Int Int [RLlFn] => [RLlFn]
       llvm part fns [] _ _ acc =  list reverse acc
-      llvm part fns ((LlFn fid nm ir hint):rs) k parts acc
-        | (llvm part of nm parts) == k = llvm part fns rs k parts ([LlFn fid nm ir hint] :: acc)
+      llvm part fns ((LlFn fid nm ir hint defs):rs) k parts acc
+        | (llvm part of nm parts) == k = llvm part fns rs k parts ([LlFn fid nm ir hint defs] :: acc)
         | otherwise = llvm part fns rs k parts acc
 
 -- The text of a part: `head` (what every part has, then what this part has before its
@@ -1474,25 +1615,25 @@ fn :: llvm part text String String [RLlFn] RStrIntMap RStrMap RStrSet => String
 
 fn :: llvm own seen [RLlFn] RStrSet => RStrSet
       llvm own seen [] seen =  seen
-      llvm own seen ((LlFn fid _ _ _):rs) seen =  llvm own seen rs (str set add seen (int to str fid))
+      llvm own seen ((LlFn fid _ _ _ _):rs) seen =  llvm own seen rs (str set add seen (int to str fid))
 
 fn :: llvm part needs [RLlFn] RStrIntMap RStrMap (RStrSet, [String]) => [String]
       llvm part needs [] _ _ (_, acc) =  acc
-      llvm part needs ((LlFn _ _ ir _):rs) fn_decls misc (seen, acc) =
+      llvm part needs ((LlFn _ _ ir _ _):rs) fn_decls misc (seen, acc) =
         llvm part needs rs fn_decls misc (llvm needed decls ir fn_decls misc seen acc)
 
 fn :: llvm part join String String [RLlFn] [String] => String
       llvm part join head own fns decls =
-        join str tree ([head] :: decls :: ["\n", own] :: (llvm fn texts fns []) :: ["!0 = !{{}}\n"])
+        join str tree ([head] :: decls :: (llvm text decls fns StrSetEmpty []) :: ["\n", own] :: (llvm fn texts fns []) :: ["!0 = !{{}}\n"])
 
 fn :: llvm fn texts [RLlFn] [String] => [String]
       llvm fn texts [] acc =  list reverse acc
-      llvm fn texts ((LlFn fid nm ir _):rs) acc =  llvm fn texts rs ([ir] :: (["; fn {fid}: " + nm + "\n"] :: acc))
+      llvm fn texts ((LlFn fid nm ir _ _):rs) acc =  llvm fn texts rs ([ir] :: (["; fn {fid}: " + nm + "\n"] :: acc))
 
 -- The register form of a function that may be inlined, as `available_externally`: its IR
 -- without the wrapper at its end, when it has 300 lines or fewer. "" for the others.
 fn :: llvm inl body RLlFn => String
-      llvm inl body (LlFn _ _ ir wrap)
+      llvm inl body (LlFn _ _ ir wrap _)
         | wrap > 0 = llvm inl short (str slice ir 0 ((str len ir) - wrap))
         | otherwise = ""
 
@@ -1511,17 +1652,17 @@ fn :: llvm count lines String Int Int Int => Int
 
 fn :: llvm inl fns [RLlFn] [RLlFn] => [RLlFn]
       llvm inl fns [] acc =  list reverse acc
-      llvm inl fns ((LlFn fid nm ir hint):rs) acc =  llvm inl keep rs acc fid nm (llvm inl body (LlFn fid nm ir hint))
+      llvm inl fns ((LlFn fid nm ir hint defs):rs) acc =  llvm inl keep rs acc fid nm defs (llvm inl body (LlFn fid nm ir hint defs))
 
-fn :: llvm inl keep [RLlFn] [RLlFn] Int String String => [RLlFn]
-      llvm inl keep rs acc _ _ "" =  llvm inl fns rs acc
-      llvm inl keep rs acc fid nm body =  llvm inl fns rs ([LlFn fid nm body 1] :: acc)
+fn :: llvm inl keep [RLlFn] [RLlFn] Int String [String] String => [RLlFn]
+      llvm inl keep rs acc _ _ _ "" =  llvm inl fns rs acc
+      llvm inl keep rs acc fid nm defs body =  llvm inl fns rs ([LlFn fid nm body 1 defs] :: acc)
 
 -- The inline file declares the wrapper of each of its functions (a body can mention
 -- `@__rg_fn_<n>` of a function whose register form is here).
 fn :: llvm inl wrapper decls [RLlFn] [String] => [String]
       llvm inl wrapper decls [] acc =  acc
-      llvm inl wrapper decls ((LlFn fid _ _ _):rs) acc =  llvm inl wrapper decls rs (["declare i64 @__rg_fn_{fid}(ptr)\n"] :: acc)
+      llvm inl wrapper decls ((LlFn fid _ _ _ _):rs) acc =  llvm inl wrapper decls rs (["declare i64 @__rg_fn_{fid}(ptr)\n"] :: acc)
 
 -- Writes the IR of the program. A small program is one file, `ll_path`, and the answer is 0.
 -- A large one is the parts and `inl.ll` in the folder `dir`, and the answer is their number.
@@ -1531,20 +1672,21 @@ fn :: write llvm ir files RNativeProg String String String => Int
         rlen = llvm rodata len rodata_str
         resc = llvm escape rodata rodata_str
         targets = llvm tail targets fns []
-        recs = emit llvm fn records fns rlen (sort by ints targets targets) []
+        ids = llvm stable ids fns StrIntEmpty StrSetEmpty
+        recs = emit llvm fn records fns rlen rodata_str 256 ids (sort by ints targets targets) []
         fuse_chunks = llvm fuse defs (llvm fuse progs fns [] []) rodata_str
         triple = "target datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\ntarget triple = \"x86_64-unknown-linux-gnu\"\n\n"
         page0 = "@__rg_page0 = global {{ ptr, ptr, ptr, ptr, [3936 x i8] }} {{ ptr @__rg_fn_{main_fid}, ptr @__rg_fn_{spawn_fid}, ptr @__rg_fn_{call2_fid}, ptr @__rg_fn_{binop_fid}, [3936 x i8] zeroinitializer }}, section \".rg_page0\", align 8\n"
-        write llvm ir sized recs fns fuse_chunks cpu_ir triple page0 rlen resc ll_path dir (llvm records size recs 0)
+        write llvm ir sized recs (llvm fn arity map fns ids StrIntEmpty) fuse_chunks cpu_ir triple page0 rlen resc ll_path dir (llvm records size recs 0)
 
 fn :: llvm records size [RLlFn] Int => Int
       llvm records size [] acc =  acc
-      llvm records size ((LlFn _ _ ir _):rs) acc =  llvm records size rs (acc + (str len ir))
+      llvm records size ((LlFn _ _ ir _ _):rs) acc =  llvm records size rs (acc + (str len ir))
 
-fn :: write llvm ir sized [RLlFn] [RNativeFn] [String] String String String Int String String String Int => Int
-      write llvm ir sized recs fns fuse_chunks cpu_ir triple page0 rlen resc ll_path dir size
+fn :: write llvm ir sized [RLlFn] RStrIntMap [String] String String String Int String String String Int => Int
+      write llvm ir sized recs fn_decls fuse_chunks cpu_ir triple page0 rlen resc ll_path dir size
         | size < 3000000 or (sys getenv "RIDGUN_KEEP_IR") != "" or (sys getenv "RIDGUN_ONE_FILE") != "" =
-          ir_text = join str tree ([triple, page0, "@__rg_rodata = private unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n", join str tree (llvm inline helper lines), "\n", join str tree (llvm helper declaration lines), "\n"] :: fuse_chunks :: [cpu_ir, "\n"] :: (llvm fn texts recs []) :: ["!0 = !{{}}\n"])
+          ir_text = join str tree ([triple, page0, "@__rg_rodata = private unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"] :: (llvm text defs recs StrSetEmpty []) :: ["\n", join str tree (llvm inline helper lines), "\n", join str tree (llvm helper declaration lines), "\n"] :: fuse_chunks :: [cpu_ir, "\n"] :: (llvm fn texts recs []) :: ["!0 = !{{}}\n"])
           write file ll_path ir_text -> ()
           keep llvm ir (sys getenv "RIDGUN_KEEP_IR") ir_text
           0
@@ -1553,10 +1695,12 @@ fn :: write llvm ir sized [RLlFn] [RNativeFn] [String] String String String Int 
           common = join str tree ([triple] :: (llvm shared helper lines (llvm inline helper lines) []) :: ["\n"] :: (llvm helper declaration lines) :: ["\n", llvm fuse declares fuse_chunks])
           misc_lines = llvm open defines (llvm split at (join str tree ((list drop fuse_chunks 1) :: [cpu_ir, "\n"])) 10) []
           misc = llvm misc decls misc_lines StrMapEmpty
-          fn_decls = llvm fn arity map fns StrIntEmpty
           shell exec ("mkdir -p \"" + dir + "\"") -> ()
-          own0 = page0 + "@__rg_rodata = unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n" + (str join misc_lines "\n") + "\n"
-          write file (dir + "/part0") (llvm part text common own0 (llvm part fns recs 0 parts []) fn_decls misc (llvm misc seen misc_lines StrSetEmpty)) -> ()
+          -- The data of the program is a part of its own: it changes with any text of the
+          -- program, and it is small.
+          write file (dir + "/partdata") (llvm part text common (join str tree ([page0, "@__rg_rodata = unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"] :: (llvm text defs recs StrSetEmpty []))) [] fn_decls misc StrSetEmpty) -> ()
+          own0 = (str join misc_lines "\n") + "\n"
+          write file (dir + "/part0") (llvm part text (common + "@__rg_rodata = external constant [0 x i8]\n") own0 (llvm part fns recs 0 parts []) fn_decls misc (llvm misc seen misc_lines StrSetEmpty)) -> ()
           write llvm parts recs 1 parts (common + "@__rg_rodata = external constant [0 x i8]\n") fn_decls misc dir
           inl = llvm inl fns recs []
           write file (dir + "/inl.ll") (llvm part text (common + "@__rg_rodata = external constant [0 x i8]\n") (join str tree (llvm inl wrapper decls inl [])) inl fn_decls misc StrSetEmpty) -> ()

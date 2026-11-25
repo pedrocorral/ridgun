@@ -85,12 +85,16 @@ fi
 # speed, result, context. A program of 6000 functions that main reaches through 120 others has
 # more than 3 MB of IR: ridgunc writes
 # it in parts, a function always in the same part, and the object of a part is kept by its
-# hash. The objects of this test are in a folder of their own.
+# hash. A text and a function have names made of their content and of their name, so a new
+# text or a new function does not change the IR of the others (1.0.78). The objects of this
+# test are in a folder of their own.
 XDG_CACHE_HOME=$tmp/cache; export XDG_CACHE_HOME
 gen2() {
-  awk -v n="$1" -v k="$2" 'BEGIN {
+  awk -v n="$1" -v k="$2" -v extra="${4:-}" 'BEGIN {
     print "fn :: base Int [Int] => Int"
     print "      base x xs =  x + (list len xs)"
+    if (extra == "text") { print ""; print "fn :: note Int => String"; print "      note x =  \"a text that was not in the program before\"" }
+    if (extra == "fn") { print ""; print "fn :: added Int => Int"; print "      added x =  x + 100" }
     for (i = 1; i <= n; i++) {
       print ""
       print "fn :: step" i " Int [Int] => Int"
@@ -111,7 +115,9 @@ gen2() {
     print "      main ="
     print "        t0 = 0"
     for (g = 0; g < n / 50; g++) print "        t" (g + 1) " = group" g " 0 t" g
-    print "        echo t" (n / 50)
+    if (extra == "text") print "        echo (t" (n / 50) " + (str len (note 1)))"
+    else if (extra == "fn") print "        echo (added t" (n / 50) ")"
+    else print "        echo t" (n / 50)
   }' > "$3"
 }
 llvm_ms() { sed -n 's/.*LLVM: split, opt, llc, link: \([0-9]*\) ms.*/\1/p' "$1" | head -1; }
@@ -123,7 +129,15 @@ timeout 900 "$ridgunc" build parts.ridgun -o parts2 --quiet --timings > b2.log 2
 gen2 6000 5 parts.ridgun
 timeout 900 "$ridgunc" build parts.ridgun -o parts3 --quiet --timings > b3.log 2>&1; one=$(llvm_ms b3.log)
 r1=$(timeout 30 ./parts1 2>&1); r3=$(timeout 30 ./parts3 2>&1)
-case "$cold$same$one" in ''|*[!0-9]*) cold=0; same=0; one=0 ;; esac
+gen2 6000 5 parts.ridgun text
+timeout 900 "$ridgunc" build parts.ridgun -o parts5 --quiet --timings > b5.log 2>&1; text=$(llvm_ms b5.log)
+r5=$(timeout 30 ./parts5 2>&1)
+gen2 6000 5 parts.ridgun fn
+timeout 900 "$ridgunc" build parts.ridgun -o parts6 --quiet --timings > b6.log 2>&1; added=$(llvm_ms b6.log)
+r6=$(timeout 30 ./parts6 2>&1)
+gen2 6000 5 parts.ridgun
+case "$cold$same$one$text$added" in ''|*[!0-9]*) cold=0; same=0; one=0; text=0; added=0 ;; esac
+if [ "$r5" = "$((want1 + 4 + 41))" ] && [ "$r6" = "$((want1 + 4 + 100))" ] && [ "$cold" -gt 0 ] && [ $((text * 2)) -lt "$cold" ] && [ $((added * 2)) -lt "$cold" ]; then echo "ok    build in parts: a new text and a new function build few parts again ($text ms and $added ms of LLVM) and give $r5 and $r6"; else echo "FAIL  build in parts: with a new text LLVM took $text ms and the program gave '$r5'; with a new function $added ms and '$r6' (the first build: $cold ms)"; failed=1; fi
 if [ "$r1" = "$want1" ] && [ "$r3" = "$((want1 + 4))" ] && cmp -s parts1 parts2; then echo "ok    build in parts: the program of 6000 functions gives $r1, and $r3 after the change of one function"; else echo "FAIL  build in parts: the programs gave '$r1' and '$r3' ($want1 and $((want1 + 4))), or two builds of the same text differ"; failed=1; fi
 if [ "$cold" -gt 0 ] && [ $((same * 3)) -lt "$cold" ] && [ $((one * 2)) -lt "$cold" ]; then echo "ok    build in parts: LLVM takes $cold ms the first time, $same ms with nothing changed, $one ms after a change in one function"; else echo "FAIL  build in parts: LLVM took $cold ms the first time, $same ms with nothing changed, $one ms after a change in one function"; failed=1; fi
 
