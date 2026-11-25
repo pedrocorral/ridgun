@@ -47,7 +47,7 @@ A clause with exactly two guards; the first is exactly `k <= 0`; the counter is 
 ## Verification performed (command → result, newest last)
 -
 ## Exact next actions
-1. Read the documents of the plan; write the requirement and the ADR.
+1. docs/etc/repeated_steps.md is the map of what is left, in order: telling why a step is not taken; effects; holders; more stops; then the new requirement for stops that read the state.
 ## Decisions / open questions
 ## Definition of done checklist
 - [ ] requirements referenced are `implemented`  - [ ] tests automated & green
