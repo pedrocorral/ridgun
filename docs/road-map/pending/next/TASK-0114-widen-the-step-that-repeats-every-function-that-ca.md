@@ -40,6 +40,7 @@ A clause with exactly two guards; the first is exactly `k <= 0`; the counter is 
 ## Progress log (append-only, newest last)
 - 2026-11-25: opened by the owner's word while TASK-0113 added the form in place to the rule.
 - 2026-11-25: FR-COMP-036 and ADR-0021 written first. 1.0.88 installed: the rule by what the function is (parser.ridgun `fuse rep ...`). Eleven ways of writing taken, seven not, same values as written on LLVM and pure x86-64; WebAssembly with its 2 known failures; levels 54 ok. Left for the next steps (FR-COMP-036 "Not in scope"): two stops that count, a step with its own condition, a number that moves by a fixed parameter, statements before the loop, the reading shared with the loops over rows.
+- 2026-11-25: a reading of the code of 1.0.88 against the proof found two programs with other values than as written (a clause before with a branch that may be false; a stop that reads a tensor held under two names). Closed in 1.0.89: stops are read only when plain, a step in place reads no tensor apart from its elements, only an `Int` moves. ADR-0021 "As built (1.0.89)".
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

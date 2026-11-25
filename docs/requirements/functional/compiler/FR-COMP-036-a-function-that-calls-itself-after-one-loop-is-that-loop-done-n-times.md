@@ -15,11 +15,63 @@ verified_by: [TS-COMP-036]
 ---
 # FR-COMP-036 — A function that calls itself after one loop on tensors is that loop done n times
 
+## Statement
+Ridgun has no loop statement: a program does a thing several times with a function that calls itself. When what the function does each time is one loop over the elements of tensors (FR-COMP-031 points 5 and 6), the compiler runs that loop the number of times inside one loop, with no call, no tuple and no opening of the tensors in between. This requirement states which functions are taken, by what they are and not by how they are written.
+
+It replaces the second half of FR-COMP-031 point 6 (the form recognised up to 1.0.87), which stays as the first case of this rule.
+
+1. **The step.** A branch of a function is a *step* when it is one loop on tensors (one element-wise statement, or consecutive ones that run as one loop) followed, in last place, by a call of the function itself, and nothing else.
+2. **What each parameter is, from what the call gives in its place.**
+   - *state*: a tensor that gets a result of the loop (a new name bound by the loop), or a tensor the loop writes in place and that the call gives as it is;
+   - *fixed*: a parameter the call gives as it is and the loop does not write;
+   - *moving*: a whole number (`Int`) that gets itself with a constant added or taken away (`at + 4`, `k - 1`).
+   A parameter that is none of these (two tensors that change places, a number multiplied, a tensor that gets a tensor the loop did not make) means the branch is not a step.
+3. **How many times.** The branches before the step say when the function stops. Exactly one of them counts: a stop that compares a moving number with something fixed (`k <= 0`, `k == 0`, `i >= n`, `0 < left`, a literal in the place of a parameter in an earlier clause) gives a number of times that is known before the first time. A stop that reads only fixed things never becomes true once the step runs, so it does not count. Any other stop (one that reads the state, a moving number not compared with something fixed) means the branch is not taken.
+   - A stop is read only when it is plain: names, whole numbers and operators. A stop with a call or a read of a tensor may read what is no parameter (a clock, a message), or a tensor that another name writes: the branch is not taken.
+   - An earlier clause is a stop only when it stops for every value its literal takes: it has no branches, or its branches end in `otherwise`. Any other clause before the step means the function is not taken.
+4. **What the compiler does.** For a step with a known number of times `n >= 1`: it runs the loop `n` times, then goes on with the function as written, called once with the values every parameter has after `n` times. The function as written then stops by its own branches and gives what it gives. So the first branches may give back anything: a tuple of the state, one tensor, a number made from the state, `()`.
+5. **What the loop may read.**
+   - the state, element by element;
+   - a fixed tensor, element by element or by index; a fixed number;
+   - a number made of moving and fixed numbers by `+`, `-` and `*` by a constant (`ctr + at`, `k * 4 + 1`): it moves by a constant each time. The counter is a moving number like any other.
+   A step that writes in place reads no tensor by index or inside a number, whatever its name: two parameters may hold one tensor, and a write is seen under both names (ADR-0020).
+   Not: the state by index or inside a number (each element is done all its times before the next piece of elements, so another place of the state is not at the same time); a number that does not move by a constant (`at * at`).
+6. **Meaning.** A function that is taken gives the same values, writes the same tensors and stops in the same cases as the function run as written. A function that never stops as written (a counter that moves away from its bound, `k == 0` reached from below) is not taken for those values: it runs as written.
+7. **Where it is written does not matter.** The counter may be any parameter. The stop may be a branch (`| k <= 0 = ...`) or an earlier clause with a literal (`rounds a b 0 = (a, b)`). The function may have branches after the stops and before the step that read only fixed things.
+8. **Telling.** `tests/runtime/run-repeated-steps.sh` builds each form of this requirement and fails when a step that must be taken is not, or when one that must not is.
+
+## Rationale
+Every iteration of a Ridgun program is a function that calls itself, so every function this rule takes stops paying, each time, the opening of its tensors, the making and taking apart of a tuple of results and a call. Measured on 2026-11-25 (1.0.87, one double round of ChaCha20 on sixteen tensors of one element): about 950 ns a round outside the rule, about 110 ns a round with new names inside it, about 36 ns in place inside it. Up to 1.0.87 the rule took one way of writing (the counter last, the first branch exactly `k <= 0`, the step counting down by one, the first branch giving back the state in the order of the parameters or `()`), and a function written in any other way ran one loop for each call with no message. Owner, 2026-11-25: "ampliar/ensanchar todo lo humanamente posible. Dada la naturaleza de Ridgun, esta podría ser una gran inversión". The design and the options that lost: ADR-0021.
+
+## Acceptance Criteria
+1. **AC-1 (the first case holds)**: the functions of FR-COMP-031 AC-17, AC-20 and AC-32 are taken and give their values.
+2. **AC-2 (any place of the counter)**: a step whose counter is the first or a middle parameter is taken and gives the values of the function run as written, for 0, 1, 2 and 9 times.
+3. **AC-3 (other stops)**: `k == 0`, `k < 1`, `0 >= k`, a counter that goes up (`i >= n`, `i == n`, `n <= i`) with `n` a fixed parameter, and a step of 2 or 3 with a bound that is not a multiple, are taken and give the values of the function as written, for bounds that are reached and bounds that are passed.
+4. **AC-4 (a stop in an earlier clause)**: `rounds a b 0 = (a, b)` followed by the clause of the step is taken.
+5. **AC-5 (any first branch)**: a function whose stop gives one tensor of the state, a number made from the state (`tensor sum a`), the state in another order, or the state with a fixed parameter, is taken and gives what the function as written gives.
+6. **AC-6 (numbers that move)**: a loop that reads its counter, a sum of a moving and a fixed number (`ctr + at`), and a moving number times a constant, is taken; each time reads the value of that time.
+7. **AC-7 (stops that do not count)**: a plain branch before the step that reads only fixed parameters does not stop the function from being taken.
+8. **AC-8 (not taken, and right)**: a function with a clause before that stops for some values only (`run a 1 k | k <= 2 = a`), one with a stop that reads a tensor which the call gives twice (`grow t t 100` with a stop on `tensor sum b`), one whose tensors change places in the call, one that reads its state by index, one whose number is multiplied by itself, one whose stop reads the state, one with two stops that count, one whose step is two loops, and one whose number moves away from its bound, run as written and give their values.
+9. **AC-9 (a function that does not stop is not made to stop)**: a stop `==` is taken only when the number moves by one, and only while the bound is ahead (`k == 0` with `k >= 1`); with a step of 2, or two stops that count, the function runs as written and gives its values; a counter of 0 or below given to a taken function gives what the first branch gives.
+10. **AC-10 (both forms)**: AC-2 to AC-7 hold for a step with new names and for a step written with writes in place.
+11. **AC-11 (told)**: `tests/runtime/run-repeated-steps.sh` counts, in the IR of the LLVM back end, the loops that run several times: some for each function of AC-2 to AC-7, none for AC-8.
+12. **AC-12 (every back end)**: the cases print the same with the LLVM back end at levels 2, 3 and 4, with the pure x86-64 encoder and with WebAssembly.
+13. **AC-13 (cost)**: a step taken in a way of writing that 1.0.87 did not take (the counter first, `k == 0`) takes no more than 1.3 times the time of the same step written in the way 1.0.87 took.
+
+## Not in scope
+- A step that is more than one loop (statements that do not join: more than 150, two element types, a write and a read apart). There each time is several loops; what costs is the fixed cost of each loop, which is another work (docs/etc/fused_elementwise.md, "Not done").
+- A number that moves by a fixed parameter and not by a constant (`at + stride`): the runners take the amount from the text of the program. Next step of this requirement, with its own criteria.
+- Statements of the step before the loop, and a stop that calls a function (`i >= list len xs`). Both are right only for a call with no effect that reads only fixed things, which the compiler has no way to know. Next step, with the rule for what has no effect.
+- Two stops that count (`| k <= 0 = ... | lim <= 0 = ...`): the number of times is the smaller of two numbers. Next step.
+- A step whose own branch has a condition (`| k > 0 = step`, with no `otherwise`): the stop is that condition turned. Next step.
+- Functions that call each other, and a function that calls itself twice (a tree).
+- The loops over rows of `arch ::` operations (FR-COMP-034 point 6) decide by their own reading of the function which parameters stay and which go up. The two readings answer the same question; making them one is noted in ADR-0021 and not done here.
+
 ## State
 | Criterion | State |
 |---|---|
 | AC-1 | Done in 1.0.87 and before. |
-| AC-2 to AC-8, AC-10 to AC-13 | Done in 1.0.88: `tests/cases/tensors/steps_that_repeat_by_what_they_are.ridgun`, `tests/runtime/run-repeated-steps.sh`, `tests/cases/perf/a_step_written_another_way_costs_the_same.ridgun`. What each does not cover: TS-COMP-036, "Trace". |
-| AC-9 | Done in 1.0.88 for what is not taken. A taken `==` below its bound is not tested (the function as written does not stop). |
+| AC-2 to AC-8, AC-10 to AC-13 | Done in 1.0.88, with the two functions of AC-8 that 1.0.88 took wrongly closed in 1.0.89 (`x8`, `x9`; ADR-0021 "As built (1.0.89)"): `tests/cases/tensors/steps_that_repeat_by_what_they_are.ridgun`, `tests/runtime/run-repeated-steps.sh`, `tests/cases/perf/a_step_written_another_way_costs_the_same.ridgun`. What each does not cover: TS-COMP-036, "Trace". |
+| AC-9 | Done for what is not taken. A taken `==` below its bound is not tested (the function as written does not stop). |
 
 Measured on 2026-11-25 (ten times a step of two statements on two tensors of 16 words): written as 1.0.87 took it 128 ns; with the counter first and `k == 0`, 143 ns on 1.0.88 and 747 ns on 1.0.87.
