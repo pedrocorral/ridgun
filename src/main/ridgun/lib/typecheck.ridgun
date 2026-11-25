@@ -2142,22 +2142,31 @@ fn :: rev type errs [RTypeError] [RTypeError] => [RTypeError]
       rev type errs [] acc = acc
       rev type errs (x:xs) acc = rev type errs xs ([x] :: acc)
 
-type RTypeBindMap = TypeBindEmpty | TypeBindNode String [RTypeBind] RTypeBindMap RTypeBindMap
+type RTypeBindMap = TypeBindEmpty | TypeBindNode Int String [RTypeBind] RTypeBindMap RTypeBindMap
 
+-- Ordered by `name hash` of the name, like the trees of the parser.
 fn :: tbind map add RTypeBindMap String RTypeBind => RTypeBindMap
-      tbind map add TypeBindEmpty k b =
-        TypeBindNode k [b] TypeBindEmpty TypeBindEmpty
-      tbind map add (TypeBindNode nk nb l r) k b
-        | (cmp str bst k nk) == 0 = TypeBindNode nk ([b] :: nb) l r
-        | (cmp str bst k nk) < 0 = TypeBindNode nk nb (tbind map add l k b) r
-        | otherwise = TypeBindNode nk nb l (tbind map add r k b)
+      tbind map add t k b =  tbind map add at t k (name hash k) b
+
+fn :: tbind map add at RTypeBindMap String Int RTypeBind => RTypeBindMap
+      tbind map add at TypeBindEmpty k h b =
+        TypeBindNode h k [b] TypeBindEmpty TypeBindEmpty
+      tbind map add at (TypeBindNode nh nk nb l r) k h b
+        | h < nh = TypeBindNode nh nk nb (tbind map add at l k h b) r
+        | h > nh = TypeBindNode nh nk nb l (tbind map add at r k h b)
+        | k == nk = TypeBindNode nh nk ([b] :: nb) l r
+        | otherwise = TypeBindNode nh nk nb l (tbind map add at r k h b)
 
 fn :: tbind map get RTypeBindMap String => [RTypeBind]
-      tbind map get TypeBindEmpty _ = []
-      tbind map get (TypeBindNode nk nb l r) k
-        | (cmp str bst k nk) == 0 = nb
-        | (cmp str bst k nk) < 0 = tbind map get l k
-        | otherwise = tbind map get r k
+      tbind map get t k =  tbind map get at t k (name hash k)
+
+fn :: tbind map get at RTypeBindMap String Int => [RTypeBind]
+      tbind map get at TypeBindEmpty _ _ = []
+      tbind map get at (TypeBindNode nh nk nb l r) k h
+        | h < nh = tbind map get at l k h
+        | h > nh = tbind map get at r k h
+        | k == nk = nb
+        | otherwise = tbind map get at r k h
 
 fn :: build tbind map rev [RTypeBind] RTypeBindMap => RTypeBindMap
       build tbind map rev [] m = m

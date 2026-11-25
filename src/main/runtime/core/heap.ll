@@ -377,23 +377,17 @@ out:
   ret void
 }
 
-; alloc (n): the address of n usable bytes, 8-aligned; not zeroed.
-define i64 @rg_alloc(i64 %n) {
+; The fast paths of alloc and free make no call, so they keep no register: the
+; paths that ask for memory are functions of their own, entered by a jump.
+; (With them inside, rg_alloc saved and restored seven registers at every
+; call: 70 instructions for a block, 96 blocks for a record of the measure of
+; item 15; the list of 100 records was 12% slower than before the runs.)
+
+; A small block of class c for slot s: from the ring, from the list of the
+; class, or cut from the run.
+define internal i64 @rg_small_take(i64 %s, i64 %c) alwaysinline {
 entry:
-  %c = call i64 @rg_class(i64 %n)
-  %s = call i64 @rg_slot()
   %sl = shl i64 %s, 3
-  %abp = getelementptr inbounds [72 x i64], ptr @rg_alloc_bytes, i64 0, i64 %sl
-  %abv = load i64, ptr %abp, align 8
-  %abn = add i64 %abv, %n
-  store i64 %abn, ptr %abp, align 8
-  %so = mul i64 %s, 48
-  %li = add i64 %so, %c
-  %lp = getelementptr inbounds [432 x i64], ptr @rg_free_lists, i64 0, i64 %li
-  %size = shl i64 1, %c
-  %is_small = icmp ule i64 %c, 12
-  br i1 %is_small, label %small, label %large
-small:
   %htp = getelementptr inbounds [72 x i64], ptr @rg_hot, i64 0, i64 %sl
   %ht = load i64, ptr %htp, align 8
   %hnotbl = icmp eq i64 %ht, 0
@@ -420,6 +414,9 @@ hpop:
   %hu = add i64 %hblk, 8
   ret i64 %hu
 slist:
+  %so = mul i64 %s, 48
+  %li = add i64 %so, %c
+  %lp = getelementptr inbounds [432 x i64], ptr @rg_free_lists, i64 0, i64 %li
   %shead = load i64, ptr %lp, align 8
   %snone = icmp eq i64 %shead, 0
   br i1 %snone, label %scut, label %spop
@@ -431,6 +428,7 @@ spop:
   %su = add i64 %shead, 8
   ret i64 %su
 scut:
+  %size = shl i64 1, %c
   %sbp = getelementptr inbounds [72 x i64], ptr @rg_sbump, i64 0, i64 %sl
   %sep = getelementptr inbounds [72 x i64], ptr @rg_sbump_end, i64 0, i64 %sl
   %sb = load i64, ptr %sbp, align 8
@@ -439,8 +437,8 @@ scut:
   %sfits = icmp ule i64 %snb, %se
   br i1 %sfits, label %stake, label %smore
 smore:
-  call void @rg_small_next_run(i64 %s, i64 %c)
-  br label %small
+  %slow = tail call i64 @rg_small_slow(i64 %s, i64 %c)
+  ret i64 %slow
 stake:
   store i64 %snb, ptr %sbp, align 8
   %sblk = inttoptr i64 %sb to ptr
@@ -453,7 +451,23 @@ stake:
   store i64 %scut1, ptr %scp, align 8
   %sr = add i64 %sb, 8
   ret i64 %sr
-large:
+}
+
+; The run of the slot is full: a run to cut from, or blocks in the list.
+define internal i64 @rg_small_slow(i64 %s, i64 %c) noinline {
+  call void @rg_small_next_run(i64 %s, i64 %c)
+  %r = call i64 @rg_small_take(i64 %s, i64 %c)
+  ret i64 %r
+}
+
+; A large block of class c (size bytes) for slot s: from the list of the class,
+; or cut from the chunk.
+define internal i64 @rg_large_take(i64 %s, i64 %c, i64 %size) alwaysinline {
+entry:
+  %sl = shl i64 %s, 3
+  %so = mul i64 %s, 48
+  %li = add i64 %so, %c
+  %lp = getelementptr inbounds [432 x i64], ptr @rg_free_lists, i64 0, i64 %li
   %head = load i64, ptr %lp, align 8
   %empty = icmp eq i64 %head, 0
   br i1 %empty, label %fresh, label %reuse
@@ -473,6 +487,25 @@ fresh:
   %fits = icmp ule i64 %nb, %e
   br i1 %fits, label %cut, label %grow
 grow:
+  %slow = tail call i64 @rg_large_slow(i64 %s, i64 %c, i64 %size)
+  ret i64 %slow
+cut:
+  store i64 %nb, ptr %bpp, align 8
+  %bp = inttoptr i64 %b to ptr
+  store i64 %c, ptr %bp, align 8
+  %r = add i64 %b, 8
+  ret i64 %r
+}
+
+; The chunk of the slot has no room: a new chunk from the PAL, joined to the
+; old one when it is next to it.
+define internal i64 @rg_large_slow(i64 %s, i64 %c, i64 %size) noinline {
+entry:
+  %sl = shl i64 %s, 3
+  %bpp = getelementptr inbounds [72 x i64], ptr @rg_bump, i64 0, i64 %sl
+  %epp = getelementptr inbounds [72 x i64], ptr @rg_bump_end, i64 0, i64 %sl
+  %b = load i64, ptr %bpp, align 8
+  %e = load i64, ptr %epp, align 8
   %big = icmp ugt i64 %size, 1048576
   %want = select i1 %big, i64 %size, i64 1048576
   %chunk = call i64 @__rg_pal_alloc_chunk(i64 %want)
@@ -487,13 +520,36 @@ got:
   %nstart = select i1 %contig, i64 %b, i64 %chunk
   store i64 %nstart, ptr %bpp, align 8
   store i64 %chunk_end, ptr %epp, align 8
-  br label %fresh
-cut:
-  store i64 %nb, ptr %bpp, align 8
-  %bp = inttoptr i64 %b to ptr
-  store i64 %c, ptr %bp, align 8
-  %r = add i64 %b, 8
+  %r = call i64 @rg_large_take(i64 %s, i64 %c, i64 %size)
   ret i64 %r
+}
+
+; alloc (n): the address of n usable bytes, 8-aligned; not zeroed.
+define i64 @rg_alloc(i64 %n) {
+entry:
+  %c = call i64 @rg_class(i64 %n)
+  %s = call i64 @rg_slot()
+  %sl = shl i64 %s, 3
+  %abp = getelementptr inbounds [72 x i64], ptr @rg_alloc_bytes, i64 0, i64 %sl
+  %abv = load i64, ptr %abp, align 8
+  %abn = add i64 %abv, %n
+  store i64 %abn, ptr %abp, align 8
+  %is_small = icmp ule i64 %c, 12
+  br i1 %is_small, label %small, label %large
+small:
+  %rs = tail call i64 @rg_small_take(i64 %s, i64 %c)
+  ret i64 %rs
+large:
+  %size = shl i64 1, %c
+  %rl = tail call i64 @rg_large_take(i64 %s, i64 %c, i64 %size)
+  ret i64 %rl
+}
+
+; The first small block a slot frees: its rings are made, then the block is freed.
+define internal void @rg_free_first(i64 %p, i64 %s) noinline {
+  %t = call i64 @rg_hot_table(i64 %s)
+  call void @rg_free(i64 %p)
+  ret void
 }
 
 ; free (address from alloc). A large block goes to the list of its class. A
@@ -513,14 +569,13 @@ entry:
 small:
   %sl = shl i64 %s, 3
   %htp = getelementptr inbounds [72 x i64], ptr @rg_hot, i64 0, i64 %sl
-  %ht0 = load i64, ptr %htp, align 8
-  %hnotbl = icmp eq i64 %ht0, 0
+  %ht = load i64, ptr %htp, align 8
+  %hnotbl = icmp eq i64 %ht, 0
   br i1 %hnotbl, label %mktbl, label %ring
 mktbl:
-  %ht1 = call i64 @rg_hot_table(i64 %s)
-  br label %ring
+  tail call void @rg_free_first(i64 %p, i64 %s)
+  ret void
 ring:
-  %ht = phi i64 [ %ht0, %small ], [ %ht1, %mktbl ]
   %c4 = sub i64 %c, 4
   %hoff = mul i64 %c4, 576
   %hbase = add i64 %ht, %hoff

@@ -1,0 +1,52 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result
+-- case: a list of 100 small records made, read and dropped, 20 000 times over, takes for a record no more than a list of 2 000 records does (it is allowed that time plus a half and 60 ms; in 1.0.74 to 1.0.78 the small list paid 12 % more than before: every block asked and every value dropped saved seven registers for a path it did not take); a value with two holders stays whole when one of them drops it; the memory of the program does not grow with the rounds
+-- source: Vonkeep, /tmp/ridgunc-requests.md item 15 (2026-11-25): the first rows of every table
+-- expect-output:
+--   2001000000 101000000
+--   kept: 5050 5050
+--   100 records: ok
+-- max-rss-mb: 60
+
+type Cell = CN | CI Int | CT String
+
+type Row = r_id: Int, r_vals: [Cell]
+
+fn :: build Int [Row] => [Row]
+      build n acc
+        | n <= 0 = acc
+        | otherwise = build (n - 1) ([Row n [CI n, CT "name", CN]] :: acc)
+
+fn :: csum [Cell] Int => Int
+      csum [] acc =  acc
+      csum ((CI k):r) acc =  csum r (acc + k)
+      csum (_:r) acc =  csum r acc
+
+fn :: total [Row] Int => Int
+      total [] acc =  acc
+      total (r:rest) acc =  total rest (csum (r_vals r) acc)
+
+fn :: reps Int Int Int => Int
+      reps n k acc
+        | k <= 0 = acc
+        | otherwise = reps n (k - 1) (acc + (total (build n []) 0))
+
+fn :: main => ()
+      main =
+        t0 = sys time ns
+        large = reps 2000 1000 0
+        t1 = sys time ns
+        small = reps 100 20000 0
+        t2 = sys time ns
+        echo large small
+        rows = build 100 []
+        kept = rows
+        a = total rows 0
+        b = total kept 0
+        echo "kept:" a b
+        verdict (t1 - t0) (t2 - t1)
+
+fn :: verdict Int Int => ()
+      verdict base took
+        | took <= base + (base / 2) + 60000000 = echo "100 records: ok"
+        | otherwise = echo ("100 records: " + (int to str (took / 1000000)) + " ms against " + (int to str (base / 1000000)) + " ms for the same number of records in lists of 2 000")

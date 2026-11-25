@@ -1,0 +1,13 @@
+-- @tests TS-COMP-011
+-- aspect: errors
+-- case: a call of a long name that is not declared stops the build, also when it differs from a declared name only in the middle (the first 24 and the last 24 characters are those of a function of the program)
+-- source: 1.0.79: the search trees of the compiler compare a number made of the name before the text of the name; a name close to another is not that name
+-- no-strict
+-- expect-build-error: undefined function 'the_total_of_the_rows_of_table_six_after_the_last_change_of_the_day'
+
+fn :: the_total_of_the_rows_of_table_one_after_the_last_change_of_the_day Int => Int
+      the_total_of_the_rows_of_table_one_after_the_last_change_of_the_day x =  x + 1
+
+fn :: main => ()
+      main =
+        echo (the_total_of_the_rows_of_table_six_after_the_last_change_of_the_day 0)

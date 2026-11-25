@@ -3195,6 +3195,18 @@ fn :: lookup arity [RArityEntry] String => Int
         | v >= 0 and k == target = v
         | otherwise = lookup arity rest target
 
+-- What `lookup arity (builtin arity entries) name` gives, in a tree made once. Why: the two
+-- questions "is this name a builtin" read the list of about 300 entries from its start, and
+-- the list was made again for each question: 9% of a check of a test of Vonkeep.
+idem :: builtin arity map => RStrIntMap
+        builtin arity map =  builtin arity map of (builtin arity entries) StrIntEmpty
+
+fn :: builtin arity map of [RArityEntry] RStrIntMap => RStrIntMap
+      builtin arity map of [] acc =  acc
+      builtin arity map of ((ArityEntry k v):rest) acc
+        | (v >= 0 or v == (0 - 2)) and (str int map lookup acc k) == (0 - 1) = builtin arity map of rest (str int map insert acc k v)
+        | otherwise = builtin arity map of rest acc
+
 fn :: has arity prefix shadowed [RArityEntry] String Int => Bool
       has arity prefix shadowed [] _ _ = False
       has arity prefix shadowed ((ArityEntry k v):rest) pref plen
@@ -4192,9 +4204,9 @@ fn :: norm case body RExpr [RArityEntry] => RExpr
         EWhere (norm expr body ar1) (wheres map exprs binds (x => norm expr x ar1))
       norm case body body arities = norm expr body arities
 
-type RStrSet = StrSetEmpty | StrSetNode String RStrSet RStrSet
-type RStrMap = StrMapEmpty | StrMapNode String String RStrMap RStrMap
-type RStrIntMap = StrIntEmpty | StrIntNode String Int RStrIntMap RStrIntMap
+type RStrSet = StrSetEmpty | StrSetNode Int String RStrSet RStrSet
+type RStrMap = StrMapEmpty | StrMapNode Int String String RStrMap RStrMap
+type RStrIntMap = StrIntEmpty | StrIntNode Int String Int RStrIntMap RStrIntMap
 -- An entry of the arity list of the program with its place in that list (0 for the first).
 type RPrepArity = PrepArity RArityEntry Int
 
@@ -4233,76 +4245,135 @@ fn :: cmp str from end String String Int Int => Int
         | (str char at a ia) > (str char at b ib) = 1
         | otherwise = cmp str from end a b (ia - 1) (ib - 1)
 
+-- ── The search trees: ordered by a number made of the name ──
+-- A node holds a number made of its name (`name hash`), and a search compares numbers; two
+-- names are compared only when their numbers are equal. The name looked for gives its
+-- number once, before the walk.
+-- Why: up to 1.0.78 every node of a walk compared the two names (`cmp str bst`, from their
+-- last character), and each comparison cloned and dropped both: 20% of the instructions of
+-- a check of a test of Vonkeep, 54 million clones and drops (profile of 2026-11-25).
+-- Two names with the same number go to the right of each other.
+fn :: name hash String => Int
+      name hash s =  name hash from s (str len s)
+
+-- Every character of the name. Why not a part of it: names of one family (`test case 0001
+-- gives ...`, `step1`, `step2`, a long name with a word in the middle) can differ anywhere,
+-- and names with the same number hang in a row, each one a comparison of texts (4 000 long
+-- names that differ in the middle: 15 s of parse with the first 24 and the last 24).
+fn :: name hash from String Int => Int
+      name hash from s len =  name hash mix (name hash loop s 0 len (5381 + len))
+
+-- The sum of the loop grows with the last characters: `calc s1`, `calc s2`, ... would come
+-- in order and the tree would be a row (4 000 of them: 7.6 s of parse). The low half times
+-- 2^40 / 1.618 spreads names that come in order evenly over the 40 bits.
+fn :: name hash mix Int => Int
+      name hash mix h =  (((h and 1048575) * 679536729087) + ((h / 1048576) * 2654435761)) and 1099511627775
+
+fn :: name hash loop String Int Int Int => Int
+      name hash loop s pos len h
+        | pos >= len = h
+        | otherwise = name hash loop s (pos + 1) len (((h * 65599) + (str char at s pos)) and 1099511627775)
+
 -- A map from a String to a value of any type, with the same order of keys as RStrSet.
 -- The maps below that differ only in the type of the value are this one.
-type RBst V = BstEmpty | BstNode String V (RBst V) (RBst V)
+type RBst V = BstEmpty | BstNode Int String V (RBst V) (RBst V)
 
 fn :: bst get (RBst V) String V => V
-      bst get BstEmpty _ dflt = dflt
-      bst get (BstNode k v l r) s dflt
+      bst get t s dflt =  bst get at t s (name hash s) dflt
+
+fn :: bst get at (RBst V) String Int V => V
+      bst get at BstEmpty _ _ dflt = dflt
+      bst get at (BstNode nh k v l r) s h dflt
+        | h < nh = bst get at l s h dflt
+        | h > nh = bst get at r s h dflt
         | s == k = v
-        | (cmp str bst s k) < 0 = bst get l s dflt
-        | otherwise = bst get r s dflt
+        | otherwise = bst get at r s h dflt
 
 fn :: bst put (RBst V) String V => RBst V
-      bst put BstEmpty k v = BstNode k v BstEmpty BstEmpty
-      bst put (BstNode k0 v0 l r) k v
-        | k == k0 = BstNode k0 v l r
-        | (cmp str bst k k0) < 0 = BstNode k0 v0 (bst put l k v) r
-        | otherwise = BstNode k0 v0 l (bst put r k v)
+      bst put t k v =  bst put at t k (name hash k) v
+
+fn :: bst put at (RBst V) String Int V => RBst V
+      bst put at BstEmpty k h v = BstNode h k v BstEmpty BstEmpty
+      bst put at (BstNode nh k0 v0 l r) k h v
+        | h < nh = BstNode nh k0 v0 (bst put at l k h v) r
+        | h > nh = BstNode nh k0 v0 l (bst put at r k h v)
+        | k == k0 = BstNode nh k0 v l r
+        | otherwise = BstNode nh k0 v0 l (bst put at r k h v)
 
 fn :: str set has RStrSet String => Bool
-      str set has StrSetEmpty _ = False
-      str set has (StrSetNode k l r) s
+      str set has t s =  str set has at t s (name hash s)
+
+fn :: str set has at RStrSet String Int => Bool
+      str set has at StrSetEmpty _ _ = False
+      str set has at (StrSetNode nh k l r) s h
+        | h < nh = str set has at l s h
+        | h > nh = str set has at r s h
         | s == k = True
-        | (cmp str bst s k) < 0 = str set has l s
-        | otherwise = str set has r s
+        | otherwise = str set has at r s h
 
 fn :: str set add RStrSet String => RStrSet
-      str set add StrSetEmpty s = StrSetNode s StrSetEmpty StrSetEmpty
-      str set add (StrSetNode k l r) s
-        | s == k = StrSetNode k l r
-        | (cmp str bst s k) < 0 = StrSetNode k (str set add l s) r
-        | otherwise = StrSetNode k l (str set add r s)
+      str set add t s =  str set add at t s (name hash s)
+
+fn :: str set add at RStrSet String Int => RStrSet
+      str set add at StrSetEmpty s h = StrSetNode h s StrSetEmpty StrSetEmpty
+      str set add at (StrSetNode nh k l r) s h
+        | h < nh = StrSetNode nh k (str set add at l s h) r
+        | h > nh = StrSetNode nh k l (str set add at r s h)
+        | s == k = StrSetNode nh k l r
+        | otherwise = StrSetNode nh k l (str set add at r s h)
 
 fn :: str list to set [String] RStrSet => RStrSet
       str list to set [] acc = acc
       str list to set (x:xs) acc = str list to set xs (str set add acc x)
 
 fn :: str int map lookup RStrIntMap String => Int
-      str int map lookup StrIntEmpty _ = 0 - 1
-      str int map lookup (StrIntNode k v l r) s
+      str int map lookup t s =  str int map lookup at t s (name hash s)
+
+fn :: str int map lookup at RStrIntMap String Int => Int
+      str int map lookup at StrIntEmpty _ _ = 0 - 1
+      str int map lookup at (StrIntNode nh k v l r) s h
+        | h < nh = str int map lookup at l s h
+        | h > nh = str int map lookup at r s h
         | s == k = v
-        | (cmp str bst s k) < 0 = str int map lookup l s
-        | otherwise = str int map lookup r s
+        | otherwise = str int map lookup at r s h
 
 fn :: str int map insert RStrIntMap String Int => RStrIntMap
-      str int map insert StrIntEmpty k v = StrIntNode k v StrIntEmpty StrIntEmpty
-      str int map insert (StrIntNode nk nv l r) k v
-        | k == nk = StrIntNode nk v l r
-        | (cmp str bst k nk) < 0 = StrIntNode nk nv (str int map insert l k v) r
-        | otherwise = StrIntNode nk nv l (str int map insert r k v)
+      str int map insert t k v =  str int map insert at t k (name hash k) v
+
+fn :: str int map insert at RStrIntMap String Int Int => RStrIntMap
+      str int map insert at StrIntEmpty k h v = StrIntNode h k v StrIntEmpty StrIntEmpty
+      str int map insert at (StrIntNode nh nk nv l r) k h v
+        | h < nh = StrIntNode nh nk nv (str int map insert at l k h v) r
+        | h > nh = StrIntNode nh nk nv l (str int map insert at r k h v)
+        | k == nk = StrIntNode nh nk v l r
+        | otherwise = StrIntNode nh nk nv l (str int map insert at r k h v)
 
 fn :: str map get RStrMap String => String
-      str map get StrMapEmpty _ = ""
-      str map get (StrMapNode k v l r) s
-        | s == k = v
-        | (cmp str bst s k) < 0 = str map get l s
-        | otherwise = str map get r s
+      str map get t s =  str map get at t s (name hash s)
 
+fn :: str map get at RStrMap String Int => String
+      str map get at StrMapEmpty _ _ = ""
+      str map get at (StrMapNode nh k v l r) s h
+        | h < nh = str map get at l s h
+        | h > nh = str map get at r s h
+        | s == k = v
+        | otherwise = str map get at r s h
+
+-- `put` keeps the value a name already has; `set` gives it the new one.
 fn :: str map put RStrMap String String => RStrMap
-      str map put StrMapEmpty k v = StrMapNode k v StrMapEmpty StrMapEmpty
-      str map put (StrMapNode nk nv l r) k v
-        | k == nk = StrMapNode nk nv l r
-        | (cmp str bst k nk) < 0 = StrMapNode nk nv (str map put l k v) r
-        | otherwise = StrMapNode nk nv l (str map put r k v)
+      str map put t k v =  str map put at t k (name hash k) v False
 
 fn :: str map set RStrMap String String => RStrMap
-      str map set StrMapEmpty k v = StrMapNode k v StrMapEmpty StrMapEmpty
-      str map set (StrMapNode nk nv l r) k v
-        | k == nk = StrMapNode nk v l r
-        | (cmp str bst k nk) < 0 = StrMapNode nk nv (str map set l k v) r
-        | otherwise = StrMapNode nk nv l (str map set r k v)
+      str map set t k v =  str map put at t k (name hash k) v True
+
+fn :: str map put at RStrMap String Int String Bool => RStrMap
+      str map put at StrMapEmpty k h v _ = StrMapNode h k v StrMapEmpty StrMapEmpty
+      str map put at (StrMapNode nh nk nv l r) k h v over
+        | h < nh = StrMapNode nh nk nv (str map put at l k h v over) r
+        | h > nh = StrMapNode nh nk nv l (str map put at r k h v over)
+        | k == nk and over = StrMapNode nh nk v l r
+        | k == nk = StrMapNode nh nk nv l r
+        | otherwise = StrMapNode nh nk nv l (str map put at r k h v over)
 
 fn :: split ident words list String Int Int Int [String] => [String]
       split ident words list s start pos len acc
@@ -4365,7 +4436,7 @@ fn :: merge prep by place [RPrepArity] [RPrepArity] => [RPrepArity]
 
 fn :: str set size RStrSet Int => Int
       str set size StrSetEmpty n = n
-      str set size (StrSetNode _ l r) n = str set size r (str set size l (n + 1))
+      str set size (StrSetNode _ _ l r) n = str set size r (str set size l (n + 1))
 
 -- What is left of `left` after one is taken for each word at this depth; -1 when there are
 -- more words than `left`. It stops there, so it never costs more than `left` steps.
@@ -4395,7 +4466,7 @@ fn :: prep trie walk RPrepKids RStrSet Int [RPrepArity] => [RPrepArity]
 
 fn :: prep trie pick RPrepKids RStrSet RStrSet Int [RPrepArity] => [RPrepArity]
       prep trie pick _ StrSetEmpty _ _ acc = acc
-      prep trie pick kids (StrSetNode w l r) wset wn acc =
+      prep trie pick kids (StrSetNode _ w l r) wset wn acc =
         found = prep trie at kids w wset wn acc
         prep trie pick kids r wset wn (prep trie pick kids l wset wn found)
 
@@ -4428,7 +4499,7 @@ fn :: prepend prep entries [RPrepArity] [RArityEntry] => [RArityEntry]
 -- same, item by item, as the one made up to 1.0.67 by trying every entry of the first word.
 fn :: collect arities from wset RStrSet RStrSet Int RPrepKids [RArityEntry] => [RArityEntry]
       collect arities from wset StrSetEmpty _ _ _ acc = acc
-      collect arities from wset (StrSetNode kw l r) full_wset wn trie acc =
+      collect arities from wset (StrSetNode _ kw l r) full_wset wn trie acc =
         acc1 = collect arities from wset l full_wset wn trie acc
         acc2 = prepend prep entries (prep trie at trie kw full_wset wn []) acc1
         collect arities from wset r full_wset wn trie acc2
@@ -7130,7 +7201,7 @@ fn :: lookup scoped ff ctx t2 String RModCtx String => String
 
 fn :: lookup scoped ff t3 String String => String
       lookup scoped ff t3 base ""
-        | (is std builtin base) or ((lookup arity (builtin arity entries) base) >= 0) = base
+        | (is std builtin base) or ((str int map lookup (builtin arity map) base) >= 0) = base
         | otherwise = ""
       lookup scoped ff t3 _ hit = hit
 
@@ -7809,7 +7880,7 @@ fn :: is compiler builtin ident String => Bool
       is compiler builtin ident "assert_equals" = False
       is compiler builtin ident "assert_true"   = False
       is compiler builtin ident s =
-        (is std builtin s) or ((lookup arity (builtin arity entries) s) >= 0)
+        (is std builtin s) or ((str int map lookup (builtin arity map) s) >= 0)
 
 fn :: collect field base names [RField] RStrSet => RStrSet
       collect field base names [] acc = acc

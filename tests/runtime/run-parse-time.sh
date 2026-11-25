@@ -8,6 +8,10 @@
 #      each with three clauses and `let` statements that call the one before: 2000 and 4000.
 #   2. A program that imports N modules of 20 functions each: 200 and 400 import lines.
 #   3. N types in 20 modules (constructors, records, other names for Int): 2000 and 4000.
+#   4. A family of functions with long names that differ only in the middle (the first 24 and
+#      the last 24 characters are the same in all): 2000 and 4000. The search trees of the
+#      compiler compare a number made of a name before its text (1.0.79); a number made of a
+#      part of the name gave these the same number, and they hung in a row (15 s for 4000).
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -55,6 +59,26 @@ gen_family() {
     print "fn :: main => ()"
     print "      main ="
     print "        echo (calc s" n " 2 0)"
+  }' > "$2"
+}
+
+# gen_middle <n> <file>: n functions `the total of the rows of table <w> after the last change
+# of the day`, <w> a word of five letters made of the number of the function (a number would
+# be an argument), each one calling the one before. The last gives n.
+gen_middle() {
+  awk -v n="$1" 'function w(i,   s, k) { s = ""; for (k = 0; k < 5; k++) { s = substr("abcdefghij", i % 10 + 1, 1) s; i = int(i / 10) } return s }
+  BEGIN {
+    a = "the total of the rows of table "; z = " after the last change of the day"
+    print "fn :: " a w(0) z " Int => Int"
+    print "      " a w(0) z " y =  y"
+    for (i = 1; i <= n; i++) {
+      print ""
+      print "fn :: " a w(i) z " Int => Int"
+      print "      " a w(i) z " y =  (" a w(i - 1) z " y) + 1"
+    }
+    print ""
+    print "fn :: main => ()"
+    print "      main =  echo (" a w(n) z " 0)"
   }' > "$2"
 }
 
@@ -177,6 +201,14 @@ ts=$(parse_ms types2000 main.ridgun prog)
 tl=$(parse_ms types4000 main.ridgun prog)
 check "types in modules" 2000 4000 "$ts" "$tl" types2000/prog.log types4000/prog.log
 prints "types in modules" types4000/prog 7
+
+mkdir middle
+gen_middle 2000 middle/small.ridgun
+gen_middle 4000 middle/large.ridgun
+ts=$(parse_ms middle small.ridgun small)
+tl=$(parse_ms middle large.ridgun large)
+check "long names that differ in the middle" 2000 4000 "$ts" "$tl" middle/small.log middle/large.log
+prints "long names that differ in the middle" middle/large 4000
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"

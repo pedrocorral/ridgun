@@ -1,0 +1,69 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours, targets, context
+-- case: names of one family are each their own, wherever they differ: long names of the same length that differ only in the middle (their first 24 and last 24 characters are the same), short names that differ in one character, and the same for types, constructors, fields and variables; a function of the program named like a builtin, with another number of parameters, is the one called
+-- source: 1.0.79: the search trees of the compiler compare a number made of the name before the text of the name; the number must not make two names one
+-- expect-output:
+--   1 2 3 4
+--   11 12 21
+--   5 7 9
+--   30 31
+--   6 60
+--   abc!
+
+fn :: the total of the rows of table one after the last change of the day Int => Int
+      the total of the rows of table one after the last change of the day x =  x + 1
+
+fn :: the total of the rows of table two after the last change of the day Int => Int
+      the total of the rows of table two after the last change of the day x =  x + 2
+
+fn :: the total of the rows of table six after the last change of the day Int => Int
+      the total of the rows of table six after the last change of the day x =  x + 3
+
+fn :: the total of the rows of table ten after the last change of the day Int => Int
+      the total of the rows of table ten after the last change of the day x =  x + 4
+
+fn :: step1 Int => Int
+      step1 x =  x + 1
+
+fn :: step2 Int => Int
+      step2 x =  x + 2
+
+fn :: stepa step2 Int => Int
+      stepa step2 x =  x + 11
+
+type ShapeOfTheFirstKindOfThingsThatWeKeepInTheStoreForLater = RoundOfTheFirstKindOfThingsThatWeKeepInTheStoreForLater Int | FlatOfTheFirstKindOfThingsThatWeKeepInTheStoreForLater Int
+
+type ShapeOfTheOtherKindOfThingsThatWeKeepInTheStoreForLater = RoundOfTheOtherKindOfThingsThatWeKeepInTheStoreForLater Int | FlatOfTheOtherKindOfThingsThatWeKeepInTheStoreForLater Int
+
+fn :: first size ShapeOfTheFirstKindOfThingsThatWeKeepInTheStoreForLater => Int
+      first size (RoundOfTheFirstKindOfThingsThatWeKeepInTheStoreForLater r) =  r
+      first size (FlatOfTheFirstKindOfThingsThatWeKeepInTheStoreForLater a) =  a + 2
+
+fn :: other size ShapeOfTheOtherKindOfThingsThatWeKeepInTheStoreForLater => Int
+      other size (RoundOfTheOtherKindOfThingsThatWeKeepInTheStoreForLater r) =  r + 4
+      other size (FlatOfTheOtherKindOfThingsThatWeKeepInTheStoreForLater a) =  a + 8
+
+type Wide =
+  the_field_that_keeps_the_count_of_rows_one_for_the_report: Int
+  the_field_that_keeps_the_count_of_rows_two_for_the_report: Int
+
+fn :: sum of the locals Int => Int
+      sum of the locals x =
+        the_value_we_keep_for_the_left_side_of_the_sum_in_this_test = x
+        the_value_we_keep_for_the_rite_side_of_the_sum_in_this_test = x * 10
+        echo the_value_we_keep_for_the_left_side_of_the_sum_in_this_test the_value_we_keep_for_the_rite_side_of_the_sum_in_this_test
+        the_value_we_keep_for_the_left_side_of_the_sum_in_this_test + the_value_we_keep_for_the_rite_side_of_the_sum_in_this_test
+
+-- `str upper` of the language takes one text; this one takes two
+fn :: str upper String String => String
+      str upper a b =  a + b
+
+fn :: main => ()
+      main =
+        echo (the total of the rows of table one after the last change of the day 0) (the total of the rows of table two after the last change of the day 0) (the total of the rows of table six after the last change of the day 0) (the total of the rows of table ten after the last change of the day 0)
+        echo (step1 10) (step2 10) (stepa step2 10)
+        echo (first size (RoundOfTheFirstKindOfThingsThatWeKeepInTheStoreForLater 5)) (first size (FlatOfTheFirstKindOfThingsThatWeKeepInTheStoreForLater 5)) (other size (RoundOfTheOtherKindOfThingsThatWeKeepInTheStoreForLater 5))
+        w = Wide 30 31
+        echo (the_field_that_keeps_the_count_of_rows_one_for_the_report w) (the_field_that_keeps_the_count_of_rows_two_for_the_report w)
+        t = sum of the locals 6
+        echo (str upper "abc" "!")

@@ -50,23 +50,32 @@ fn :: strategy to str RExecStrategy => String
 
 -- ── Summary Table Lookup & Update ───────────────────────────
 
-type RSummaryMap = SummaryEmpty | SummaryNode String RFnSummary RSummaryMap RSummaryMap
+type RSummaryMap = SummaryEmpty | SummaryNode Int String RFnSummary RSummaryMap RSummaryMap
 
+-- Ordered by `name hash` of the name, like the trees of the parser.
 fn :: summary map get RSummaryMap String => Bool RFnSummary
-      summary map get SummaryEmpty name =
+      summary map get t name =  summary map get at t name (name hash name)
+
+fn :: summary map get at RSummaryMap String Int => Bool RFnSummary
+      summary map get at SummaryEmpty name _ =
         (False, FnSummary name [] False TierTrivial StratInlineSequential)
-      summary map get (SummaryNode k v l r) name
-        | (cmp str bst name k) == 0 = (True, v)
-        | (cmp str bst name k) < 0 = summary map get l name
-        | otherwise = summary map get r name
+      summary map get at (SummaryNode nh k v l r) name h
+        | h < nh = summary map get at l name h
+        | h > nh = summary map get at r name h
+        | name == k = (True, v)
+        | otherwise = summary map get at r name h
 
 fn :: summary map put RSummaryMap String RFnSummary => RSummaryMap
-      summary map put SummaryEmpty k v =
-        SummaryNode k v SummaryEmpty SummaryEmpty
-      summary map put (SummaryNode nk nv l r) k v
-        | (cmp str bst k nk) == 0 = SummaryNode nk v l r
-        | (cmp str bst k nk) < 0 = SummaryNode nk nv (summary map put l k v) r
-        | otherwise = SummaryNode nk nv l (summary map put r k v)
+      summary map put t k v =  summary map put at t k (name hash k) v
+
+fn :: summary map put at RSummaryMap String Int RFnSummary => RSummaryMap
+      summary map put at SummaryEmpty k h v =
+        SummaryNode h k v SummaryEmpty SummaryEmpty
+      summary map put at (SummaryNode nh nk nv l r) k h v
+        | h < nh = SummaryNode nh nk nv (summary map put at l k h v) r
+        | h > nh = SummaryNode nh nk nv l (summary map put at r k h v)
+        | k == nk = SummaryNode nh nk v l r
+        | otherwise = SummaryNode nh nk nv l (summary map put at r k h v)
 
 fn :: build summary map [RFnSummary] RSummaryMap => RSummaryMap
       build summary map [] m = m

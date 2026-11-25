@@ -273,6 +273,10 @@ done:
 
 ; drop_val (value): one reference less; at zero the children are dropped and
 ; the object is freed. Gives 0.
+; The path for a value that keeps another holder makes no call, so it saves no
+; register; the last holder goes to rg_drop_last by a jump. (With the two in
+; one function every drop paid the registers of the freeing path: 21% of the
+; instructions of a check of a test of Vonkeep were this function.)
 define i64 @__rg_rt_drop_val(i64 %v) {
 entry:
   %h = call i1 @rg_is_heap(i64 %v)
@@ -283,6 +287,16 @@ dec:
   %last = icmp sle i64 %rc1, 0
   br i1 %last, label %kids, label %done
 kids:
+  %r = tail call i64 @rg_drop_last(i64 %v)
+  ret i64 %r
+done:
+  ret i64 0
+}
+
+; The last holder of a value let it go: what it holds is dropped, and it is freed.
+define internal i64 @rg_drop_last(i64 %v) noinline {
+entry:
+  %a = sub i64 %v, 8
   %t = call i64 @rg_tag(i64 %v)
   %w1 = call i64 @rg_w1(i64 %v)
   %w2 = call i64 @rg_w2(i64 %v)
@@ -313,8 +327,6 @@ job:
 free:
   call void @rg_free(i64 %a)
   call void @rg_live_add(i64 -1)
-  br label %done
-done:
   ret i64 0
 }
 
