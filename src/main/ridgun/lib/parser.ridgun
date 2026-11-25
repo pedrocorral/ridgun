@@ -1431,7 +1431,7 @@ fn :: fuse blocks case [String] RFnCase => RFnCase
         FnCase pats (guards map exprs guards (x => fuse blocks expr kinds x)) (fuse blocks expr kinds body)
 
 fn :: fuse blocks fn RFnDef => RFnDef
-      fuse blocks fn (FnDef name tys ret cs) =  FnDef name tys ret (fuse rep cases name (map (c => fuse repeat case name (fuse blocks case tys c)) cs) [])
+      fuse blocks fn (FnDef name tys ret cs) =  FnDef name tys ret (fuse rep cases name tys (map (c => fuse repeat case name (fuse blocks case tys c)) cs) [])
 
 -- ── Writing every element: `a_i = e` (FR-COMP-031 point 16, ADR-0020) ──
 -- A left side with an index writes the content of a tensor. `a_i = e`, with a variable `a` in
@@ -1911,9 +1911,17 @@ fn :: fuse feed text Int => String
 --     Any other stop: the clause is left as written.
 --   - A clause is looked at only when every clause before it is a stop by a literal in the
 --     place of one parameter (`rounds a b 0 = ...`): that literal is a stop `k == 0`.
-fn :: fuse rep cases String [RFnCase] [RFnCase] => [RFnCase]
-      fuse rep cases _ [] done =  done
-      fuse rep cases name (c:cs) done =  fuse rep cases name cs (done :: [fuse rep case name c (fuse rep literal stops done (fuse rep case params c) [])])
+fn :: fuse rep cases String [String] [RFnCase] [RFnCase] => [RFnCase]
+      fuse rep cases _ _ [] done =  done
+      fuse rep cases name tys (c:cs) done =  fuse rep cases name tys cs (done :: [fuse rep case name tys c (fuse rep literal stops done (fuse rep case params c) [])])
+
+-- The parameters that are whole numbers (`Int`): only such a number may move. The number of
+-- times is made with whole division.
+fn :: fuse rep ints [String] [String] [String] => [String]
+      fuse rep ints (ty:tys) (v:vs) acc
+        | ty == "Int" = fuse rep ints tys vs (acc :: [v])
+        | otherwise = fuse rep ints tys vs acc
+      fuse rep ints _ _ acc =  acc
 
 fn :: fuse rep case params RFnCase => [String]
       fuse rep case params (FnCase pats _ _) =  fuse repeat params pats []
@@ -1922,7 +1930,16 @@ fn :: fuse rep case params RFnCase => [String]
 -- before is not such a stop.
 fn :: fuse rep literal stops [RFnCase] [String] [RExpr] => [RExpr] Bool
       fuse rep literal stops [] _ acc =  (acc, True)
-      fuse rep literal stops ((FnCase pats _ _):cs) params acc =  fuse rep literal next cs params acc (fuse rep literal of pats params (EUnit, 0))
+      fuse rep literal stops ((FnCase pats guards _):cs) params acc
+        -- a clause whose branches may all be false goes on to the next clause: it stops
+        -- for some values only, which its literal does not say
+        | (list len guards) == 0 or (fuse rep ends in otherwise guards) = fuse rep literal next cs params acc (fuse rep literal of pats params (EUnit, 0))
+        | otherwise = (acc, False)
+
+fn :: fuse rep ends in otherwise [RGuard] => Bool
+      fuse rep ends in otherwise ((GuardBranch (EBool True) _):[]) =  True
+      fuse rep ends in otherwise (_:gs) =  fuse rep ends in otherwise gs
+      fuse rep ends in otherwise [] =  False
 
 fn :: fuse rep literal next [RFnCase] [String] [RExpr] (RExpr, Int) => [RExpr] Bool
       fuse rep literal next cs params acc (cond, 1) =  fuse rep literal stops cs params (acc :: [cond])
@@ -1937,23 +1954,23 @@ fn :: fuse rep literal of [RPattern] [String] (RExpr, Int) => RExpr Int
       fuse rep literal of (PatWild:ps) (_:vs) acc =  fuse rep literal of ps vs acc
       fuse rep literal of _ _ (cond, _) =  (cond, 2)
 
-fn :: fuse rep case String RFnCase ([RExpr], Bool) => RFnCase
-      fuse rep case _ c (_, False) =  c
-      fuse rep case name (FnCase pats [] (EBlock stmts)) (stops, True) =
-        fuse rep clause name pats [] stops stmts (FnCase pats [] (EBlock stmts))
-      fuse rep case name (FnCase pats guards body) (stops, True)
-        | (list len guards) >= 1 = fuse rep guarded name pats guards stops (fuse rep last guard guards) (FnCase pats guards body)
-      fuse rep case _ c _ =  c
+fn :: fuse rep case String [String] RFnCase ([RExpr], Bool) => RFnCase
+      fuse rep case _ _ c (_, False) =  c
+      fuse rep case name tys (FnCase pats [] (EBlock stmts)) (stops, True) =
+        fuse rep clause name tys pats [] stops stmts (FnCase pats [] (EBlock stmts))
+      fuse rep case name tys (FnCase pats guards body) (stops, True)
+        | (list len guards) >= 1 = fuse rep guarded name tys pats guards stops (fuse rep last guard guards) (FnCase pats guards body)
+      fuse rep case _ _ c _ =  c
 
 fn :: fuse rep last guard [RGuard] => RGuard
       fuse rep last guard (g:[]) =  g
       fuse rep last guard (_:gs) =  fuse rep last guard gs
       fuse rep last guard [] =  GuardBranch (EBool False) EUnit
 
-fn :: fuse rep guarded String [RPattern] [RGuard] [RExpr] RGuard RFnCase => RFnCase
-      fuse rep guarded name pats guards stops (GuardBranch (EBool True) (EBlock stmts)) c =
-        fuse rep clause name pats (fuse rep front guards []) (stops :: (fuse rep conds (fuse rep front guards []) [])) stmts c
-      fuse rep guarded _ _ _ _ _ c =  c
+fn :: fuse rep guarded String [String] [RPattern] [RGuard] [RExpr] RGuard RFnCase => RFnCase
+      fuse rep guarded name tys pats guards stops (GuardBranch (EBool True) (EBlock stmts)) c =
+        fuse rep clause name tys pats (fuse rep front guards []) (stops :: (fuse rep conds (fuse rep front guards []) [])) stmts c
+      fuse rep guarded _ _ _ _ _ _ c =  c
 
 -- The guards but the last.
 fn :: fuse rep front [RGuard] [RGuard] => [RGuard]
@@ -1966,9 +1983,9 @@ fn :: fuse rep conds [RGuard] [RExpr] => [RExpr]
       fuse rep conds ((GuardBranch cond _):gs) acc =  fuse rep conds gs (acc :: [cond])
 
 -- `front`: the branches before the step, kept as they are. `c`: the clause as written.
-fn :: fuse rep clause String [RPattern] [RGuard] [RExpr] [RStmt] RFnCase => RFnCase
-      fuse rep clause name pats front stops stmts c =
-        fuse rep with step name pats front stops stmts c (fuse repeat params pats []) (fuse rep step name stmts)
+fn :: fuse rep clause String [String] [RPattern] [RGuard] [RExpr] [RStmt] RFnCase => RFnCase
+      fuse rep clause name tys pats front stops stmts c =
+        fuse rep with step name (fuse rep ints tys (fuse repeat params pats []) []) pats front stops stmts c (fuse repeat params pats []) (fuse rep step name stmts)
 
 -- The loop of a step, with its results at the end as ` l<value> o` (and ` d<leaf>` for a
 -- write); the names of the results that are not writes; the arguments of the call.
@@ -2036,12 +2053,13 @@ fn :: fuse rep roles [String] [RExpr] [String] [String] [(String, Int)] => [(Str
 
 fn :: fuse rep role String RExpr [String] Bool => String Int
       fuse rep role "" _ _ _ =  ("", 0)
-      fuse rep role param (EVar v) _ True
-        | v == param = ("place", 0)
+      fuse rep role param (EVar v) names True
+        | v == param and not (list contains names v) = ("place", 0)
       fuse rep role _ _ _ True =  ("", 0)
+      -- a result of the loop first: it may have the name of a parameter
       fuse rep role param (EVar v) names False
-        | v == param = ("same", 0)
         | list contains names v = ("state", 0)
+        | v == param = ("same", 0)
       fuse rep role param (EBin OpAdd (EVar v) (EInt c)) _ False
         | v == param and c != 0 = ("step", c)
       fuse rep role param (EBin OpSub (EVar v) (EInt c)) _ False
@@ -2089,7 +2107,29 @@ fn :: fuse rep leaves ok [RFuseTok] [RExpr] [(String, Int)] [String] => Bool
       fuse rep leaves ok [] _ _ _ =  True
       fuse rep leaves ok (FtGather:ts) (leaf:ls) moving state =  (not (fuse expr mentions any leaf state)) and (not (fuse expr mentions any leaf (fuse rep moving names moving []))) and (fuse rep leaves ok ts ls moving state)
       fuse rep leaves ok (FtScalar:ts) (leaf:ls) moving state =  (fuse rep amount ok (fuse rep amount leaf moving state)) and (fuse rep leaves ok ts ls moving state)
+      fuse rep leaves ok ((FtTensor _):ts) (leaf:ls) moving state =  (not (fuse expr mentions any leaf (fuse rep moving names moving []))) and (fuse rep leaves ok ts ls moving state)
       fuse rep leaves ok (t:ts) ls moving state =  fuse rep leaves ok ts (fuse leaves after t ls) moving state
+
+-- An expression made of names, whole numbers, and operators on them: it reads nothing but
+-- the parameters it names and does nothing.
+fn :: fuse rep plain RExpr => Bool
+      fuse rep plain (EInt _) =  True
+      fuse rep plain (EBool _) =  True
+      fuse rep plain (EVar _) =  True
+      fuse rep plain (ENot e) =  fuse rep plain e
+      fuse rep plain (EBin _ a b) =  (fuse rep plain a) and (fuse rep plain b)
+      fuse rep plain _ =  False
+
+-- Two parameters may hold one tensor, and a write in place changes it for both names
+-- (ADR-0020). So a step that writes in place reads no tensor apart from its elements: not by
+-- index, and not inside a number. (Element by element the two names read the same place at
+-- the same time, as in the function as written.)
+fn :: fuse rep alone [RFuseTok] [RExpr] Bool => Bool
+      fuse rep alone _ _ False =  True
+      fuse rep alone [] _ True =  True
+      fuse rep alone (FtGather:_) _ True =  False
+      fuse rep alone (FtScalar:ts) (leaf:ls) True =  (fuse rep plain leaf) and (fuse rep alone ts ls True)
+      fuse rep alone (t:ts) ls True =  fuse rep alone ts (fuse leaves after t ls) True
 
 -- The first `left` tokens of the program, each number that moves as `v<amount>`.
 fn :: fuse rep body [RFuseTok] [RExpr] Int [(String, Int)] [String] String => String
@@ -2114,6 +2154,11 @@ fn :: fuse rep tok RFuseTok [RExpr] [(String, Int)] [String] => String
 -- Each is at least 1 where the stop is false. A number that moves away from its bound never
 -- stops, or stops at once: 2.
 fn :: fuse rep stop RExpr [(String, Int)] [String] => Int RExpr RExpr
+-- A stop is read only when it is plain (`fuse rep plain`): a call may read something that is
+-- no parameter (a clock, a message), or a tensor that another name writes, and would be asked
+-- once where the function as written asks it each time.
+      fuse rep stop cond _ _
+        | not (fuse rep plain cond) = (2, EUnit, EUnit)
       fuse rep stop (EBin rel (EVar m) b) moving changing
         | (fuse rep step of moving m) != 0 and not (fuse expr mentions any b changing) = fuse rep times rel (EVar m) b (fuse rep step of moving m)
       fuse rep stop (EBin rel b (EVar m)) moving changing
@@ -2167,19 +2212,19 @@ fn :: fuse rep state args [RExpr] [(String, Int)] [String] => [String]
       fuse rep state args (_:args) (_:rs) acc =  fuse rep state args args rs acc
       fuse rep state args _ _ acc =  acc
 
-fn :: fuse rep with step String [RPattern] [RGuard] [RExpr] [RStmt] RFnCase [String] (String, [RExpr], [String], [RExpr], Bool) => RFnCase
-      fuse rep with step _ _ _ _ _ c _ (_, _, _, _, False) =  c
-      fuse rep with step name pats front stops stmts c params (code, leaves, names, args, True) =
+fn :: fuse rep with step String [String] [RPattern] [RGuard] [RExpr] [RStmt] RFnCase [String] (String, [RExpr], [String], [RExpr], Bool) => RFnCase
+      fuse rep with step _ _ _ _ _ _ c _ (_, _, _, _, False) =  c
+      fuse rep with step name ints pats front stops stmts c params (code, leaves, names, args, True) =
         toks = fuse toks code
         dests = fuse dest names toks leaves []
         roles = fuse rep roles params args names dests []
         moving = fuse rep moving params roles []
         state = (fuse rep params of role params roles "state" []) :: dests
-        fuse rep checked name pats front stmts c params toks leaves names args roles moving state (fuse rep fits params args toks leaves names dests roles moving state) (fuse rep stops stops moving (state :: (fuse rep moving names moving [])) (0, EUnit, EUnit))
+        fuse rep checked name pats front stmts c params toks leaves names args roles moving state (fuse rep fits params args toks leaves names dests roles moving state ints) (fuse rep stops stops moving (state :: (fuse rep moving names moving [])) (0, EUnit, EUnit))
 
-fn :: fuse rep fits [String] [RExpr] [RFuseTok] [RExpr] [String] [String] [(String, Int)] [(String, Int)] [String] => Bool
-      fuse rep fits params args toks leaves names dests roles moving state =
-        (list len args) == (list len params) and (fuse roles all known roles) and (list len state) >= 1 and not (list contains dests "") and (fuse all in dests (fuse rep params of role params roles "place" [])) and (fuse all distinct (fuse rep state args args roles [])) and (fuse repeat writes plain toks) and (fuse rep results at toks 0) >= 0 and (fuse rep leaves ok toks leaves moving state)
+fn :: fuse rep fits [String] [RExpr] [RFuseTok] [RExpr] [String] [String] [(String, Int)] [(String, Int)] [String] [String] => Bool
+      fuse rep fits params args toks leaves names dests roles moving state ints =
+        (fuse all in (fuse rep moving names moving []) ints) and (fuse rep alone toks leaves ((list len dests) >= 1)) and (list len args) == (list len params) and (fuse roles all known roles) and (list len state) >= 1 and not (list contains dests "") and (fuse all in dests (fuse rep params of role params roles "place" [])) and (fuse all distinct (fuse rep state args args roles [])) and (fuse repeat writes plain toks) and (fuse rep results at toks 0) >= 0 and (fuse rep leaves ok toks leaves moving state)
 
 fn :: fuse rep checked String [RPattern] [RGuard] [RStmt] RFnCase [String] [RFuseTok] [RExpr] [String] [RExpr] [(String, Int)] [(String, Int)] [String] Bool (Int, RExpr, RExpr) => RFnCase
       fuse rep checked name pats front stmts c params toks leaves names args roles moving state True (1, times, holds) =

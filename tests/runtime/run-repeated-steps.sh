@@ -112,7 +112,7 @@ if [ "$n4" -eq 0 ]; then echo "ok    repeated steps: a step that gives its tenso
 
 # FR-COMP-036: each way of writing a step, alone in a program. The functions are those of
 # tests/cases/tensors/steps_that_repeat_by_what_they_are.ridgun (one text for the values and
-# for this check): `n1` to `n7` and `p1` to `p4` must be taken, `x1` to `x7` must not.
+# for this check): `n1` to `n7` and `p1` to `p4` must be taken, `x1` to `x9` must not.
 case_file=$OLDPWD/tests/cases/tensors/steps_that_repeat_by_what_they_are.ridgun
 form() { # form <function> <taken: 1 or 0> <statement that calls it>
   awk -v f="$1" 'BEGIN { RS = ""; ORS = "\n\n" } $0 ~ ("fn :: " f " ") { print }' "$case_file" > "f_$1.ridgun"
@@ -144,6 +144,8 @@ form x4 0 "x = x4 (mk 3) (mk 5) 3"
 form x5 0 "x = x5 (mk 3) (mk 5) 3 3"
 form x6 0 "x6 (mk 3) (mk 5) p 3"
 form x7 0 "x = x7 (mk 3) (mk 5) 3"
+form x8 0 "x = x8 (mk 3) 1 5"
+form x9 0 "x9 p p 9"
 [ -z "$taken" ] || echo "ok    repeated steps: taken, each way of writing alone:$taken"
 [ -z "$left" ] || echo "ok    repeated steps: not taken, as it must be:$left"
 

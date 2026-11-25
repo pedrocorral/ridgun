@@ -48,6 +48,19 @@ Option 3.
 - The step is the last branch and its condition is `otherwise`.
 - Found while it was built, and closed: `(tensor sum a) + k` was one program with the `+ k` after the total (FR-COMP-031 AC-35).
 
+## As built (1.0.89): what 1.0.88 took and must not
+A reading of the code of 1.0.88 against the proof found that "a parameter the call gives as it is does not change" and "a stop that reads only fixed things stays false" were decided by names, and names do not say all that changes. Two programs gave other values than the function as written (1.0.88 was installed for one evening, not pushed).
+
+- **A clause before that stops for some values only.** `run a 1 k | k <= 2 = a` followed by the clause of the step: the literal `1` is on a fixed parameter, so the clause was read as a stop that stays false; but its branch reads `k`, and when it is false the function goes on to the next clause. Now a clause before counts as a stop only when it has no branches or its branches end in `otherwise`; any other clause before means the function is not taken.
+- **Something that is no parameter.** A stop `(clock ms) > deadline`, or `(tensor sum b) > 10` where `b` holds the tensor the step writes under another name (ADR-0020: a write is seen by every holder). Both mention no name that changes, and both change. Now a stop is read only when it is plain: names, whole numbers and operators. A stop with a call or a read of a tensor means the function is not taken. The same for the bound of the stop that counts.
+- **A step that writes in place reads no tensor apart from its elements**: not by index and not inside a number, whatever its name, for the same reason (the name may hold the written tensor). Element by element two names of one tensor read the same place at the same time, as in the function as written. A step with new names writes no tensor that has another holder (a result takes a tensor only when nothing else holds it), so there the limit is on the state only, as before.
+- **Only a whole number moves** (`Int` in the header of the function): the number of times is made with whole division.
+- **A result of the loop that has the name of a parameter** is the state, not a fixed parameter (the name of the result is looked at first).
+
+Not closed, only of theory: with a bound at the end of the whole numbers (`i >= 9223372036854775807` from a negative `i`) the difference overflows; as written the function would need 2^63 times.
+
+What it costs in reach: a stop like `i >= list len xs` or `at >= tensor len a` is not taken. A call with no effect that reads only fixed things would be right; the compiler does not know which calls those are. It is the same missing knowledge as for statements before the loop (FR-COMP-036, "Not in scope").
+
 ## What stays a limit, and why
 - **The step is one loop.** The thing that repeats inside one loop is one program of the runners. Two loops in a step would need the runners to go from one to the other for each piece of elements: another runner, not this rule.
 - **The state is read element by element only.** The loop does each piece of 256 elements all its times before the next piece (that is what keeps them in the first cache). Element i at time t then exists together with element j at another time; a read of the state at another place would read the wrong time.
