@@ -701,9 +701,14 @@ fn :: fuse into errs [RFuseTok] [RType] [RType] [String] [(Int, String)] String 
       fuse into errs ((FtGet k):ts) all tys stack vals last fn_name errs =  fuse into errs ts all tys ([fuse class val vals k] :: stack) vals last fn_name errs
       fuse into errs (FtOut:ts) all tys (top:stack) vals _ fn_name errs =  fuse into errs ts all tys stack vals top fn_name errs
       fuse into errs ((FtInto k):ts) all tys stack vals last fn_name errs
-        | last == "" or (fuse leaf class (list nth or all k TyInt)) == last = fuse into errs ts all tys stack vals last fn_name errs
+        | last == "" or (fuse leaf class (list nth or all k TyInt)) == last or (not (fuse is tensor ty (list nth or all k TyInt))) = fuse into errs ts all tys stack vals last fn_name errs
         | otherwise = fuse into errs ts all tys stack vals last fn_name (errs :: [TypeError fn_name ("a write of the elements of a tensor of " + (fuse into elem said (list nth or all k TyInt)) + " takes an element-wise expression of that element type, got one of " + (fuse class said last) + " ('as U8', 'as U16', 'as U32' and 'as U64' change the width of an integer)")])
       fuse into errs (_:ts) all tys stack vals last fn_name errs =  fuse into errs ts all tys stack vals last fn_name errs
+
+-- A destination that is no tensor has its own message (`subscripts need a tensor`, `fuse walk`).
+fn :: fuse is tensor ty RType => Bool
+      fuse is tensor ty (TyTensor _ _) =  True
+      fuse is tensor ty _ =  False
 
 fn :: fuse leaf class RType => String
       fuse leaf class (TyTensor e _) =  fuse elem class e
@@ -2034,7 +2039,7 @@ fn :: check block stmts [RStmt] RType String [RTypeBind] [RTypeBind] => RType [R
 fn :: check block stmts scoped [RStmt] RType String [RTypeBind] [RTypeBind] [String] [String] => RType [RTypeError]
       check block stmts scoped [] last_ty _ _ _ _ _ = (last_ty, [])
       check block stmts scoped ((StmtMut name val_e):ss) _ fn_name locals fns immuts muts =
-        v_res = check expr val_e fn_name locals fns
+        v_res = with tensor name errs name fn_name locals (check expr val_e fn_name locals fns)
         check block after mut name ss fn_name locals fns immuts muts v_res
       check block stmts scoped ((StmtLet name val_e):ss) _ fn_name locals fns immuts muts =
         v_res = with tensor name errs name fn_name locals (check expr val_e fn_name locals fns)
@@ -2050,7 +2055,7 @@ fn :: check block stmts scoped [RStmt] RType String [RTypeBind] [RTypeBind] [Str
 
 -- `a_i = e` with a tensor `a` in scope writes the elements of `a` (FR-COMP-031 point 16,
 -- ADR-0020). The parser takes the statement as that write when `e` is an element-wise
--- expression. With any other right side (`a_i = 5`, `a_i = f x`) it would bind a new name
+-- expression. With any other right side (`a_i = 5`, `a_i = f x`, also after `mut`) it would bind a new name
 -- `a_i` and leave `a` as it was, with no message: it is an error instead.
 fn :: with tensor name errs String String [RTypeBind] (RType, [RTypeError]) => RType [RTypeError]
       with tensor name errs name fn_name locals (ty, errs)

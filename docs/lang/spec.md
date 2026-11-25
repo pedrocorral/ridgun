@@ -589,6 +589,20 @@ m = (a_ij shr 4) and 0xFF
 
 **Writing by index (`FR-COMP-031`):** `t_(index) = value` with an element-wise index writes each value at its index, in the order of the elements: `q_(p_i) = v_i + 1`.
 
+**Writing every element (`FR-COMP-031`, from 1.0.85):** `a_i = e` writes element i of the element-wise expression `e` into element i of the tensor `a`, in place:
+
+```ridgun
+a_i = a_i + b_i              -- every element of a
+m_ij = m_ij * 2              -- two dimensions
+s12_i = (s12_i xor s0_i) rotl 16
+```
+
+- The rule is one: **a left side with an index writes the content of a tensor; a left side without one gives a name to a value.** `c = a_i + b_i` is a new tensor named `c`. `mut a` with `a = a_i + b_i` binds the name `a` again; whoever else holds the old tensor does not see it.
+- After `a_i = e` the tensor is the same one with new elements: every holder reads them, also the caller that gave it as an argument. It needs no `mut`, and it reserves no tensor.
+- `e` is the value it has before the write, also when it reads `a` at other places (`q_i = q_(p_i)`).
+- `a` and `e` have the same shape (another shape stops the program) and the same element type (another one does not build; `as U32` changes a width).
+- It is a write when `a` is a name in scope and no name `a_i` exists; with no `a` in scope, `r_ij = x_ij xor y_ij` names a new tensor `r_ij`, as before. With a tensor `a` in scope, `a_i = 5` does not build: 5 is not an element-wise expression. (Up to 1.0.84 `a_i = e` named a new value `a_i` and left `a` as it was.)
+
 **Wide and carry-less products:** `a mulhi b` is the high half of the product of two integers taken as unsigned (`*` gives the low half); `a clmul b` and `a clmulhi b` are the low and the high half of the product without carries. They work on `Int`s (64 bits) and element-wise at the width of the element type.
 
 **GPU variant:** `Tensor_GPU` places the tensor on GPU memory for accelerated computation.

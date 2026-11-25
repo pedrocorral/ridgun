@@ -1469,19 +1469,21 @@ fn :: expr reads elements RExpr => Bool
 fn :: into prepare stmts [RStmt] [RStmt] => [RStmt]
       into prepare stmts [] acc =  acc
       into prepare stmts ((StmtLet v e):ss) acc
-        | is into name v = into prepare stmts ss (acc :: (into prepared v e))
+        | is into name v = into prepare stmts ss (acc :: (into prepared v e (":intoval:" + (int to str (list len acc)) + ":" + (into target v))))
       into prepare stmts (stmt:ss) acc =  into prepare stmts ss (acc :: [stmt])
 
-fn :: into prepared String RExpr => [RStmt]
-      into prepared v (ECall ":fuse:" ((EStr code):leaves))
+-- `tmp` is the name of the value made first when the right side reads the destination at
+-- other places: one name for each statement of the block (its place in the block is in it).
+fn :: into prepared String RExpr String => [RStmt]
+      into prepared v (ECall ":fuse:" ((EStr code):leaves)) tmp
         | not ((into plain value (fuse toks code)) and (fuse out subs (fuse toks code) "") == (into subs v)) = [into error stmt v]
-        | into reads by index (fuse toks code) leaves (into target v) = [StmtLet (":intoval:" + (into target v)) (ECall ":fuse:" ([EStr code] :: leaves)), StmtLet v (ECall ":fuse:" [EStr ("t" + (into subs v)), EVar (":intoval:" + (into target v))])]
+        | into reads by index (fuse toks code) leaves (into target v) = [StmtLet tmp (ECall ":fuse:" ([EStr code] :: leaves)), StmtLet v (ECall ":fuse:" [EStr ("t" + (into subs v)), EVar tmp])]
         | otherwise = [StmtLet v (ECall ":fuse:" ([EStr code] :: leaves))]
       -- `a_i = b_i`: one read is not yet a loop
-      into prepared v (EVar r)
+      into prepared v (EVar r) _
         | (one letter sub r) > 0 and (str slice r ((str len r) - 1) (str len r)) == (into subs v) = [StmtLet v (ECall ":fuse:" [EStr ("t" + (into subs v)), EVar (str slice r 0 (one letter sub r))])]
         | (is subscript ident r) and (into second (split subscript r)) == (into subs v) = [StmtLet v (ECall ":fuse:" [EStr ("t" + (into subs v)), EVar (into first (split subscript r))])]
-      into prepared v _ =  [into error stmt v]
+      into prepared v _ _ =  [into error stmt v]
 
 fn :: into first (String, String) => String
       into first (a, _) =  a

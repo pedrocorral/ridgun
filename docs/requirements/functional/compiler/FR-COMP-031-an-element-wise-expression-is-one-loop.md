@@ -94,7 +94,7 @@ The cryptography of the libraries used tensors as arrays and did every step elem
 25. **AC-25**: after `a_i = a_i + b_i` on two `Tensor[U32 * 16]` of 1 and 2, every element of `a` is 3 and `b` is unchanged; a second name of the same tensor (`kept = a` before the statement) reads 3 too; in a function that takes `a` as a parameter, the caller reads 3 after the call.
 26. **AC-26**: the statement reserves no tensor: the number of live blocks is the same before and after it, for a tensor with one holder, with two holders, and for a parameter.
 27. **AC-27**: the four statements of a ChaCha20 quarter round written `s0_i = s0_i + s4_i`, `s12_i = (s12_i xor s0_i) rotl 16`, ... give in the four tensors the values of AC-7, and reserve no tensor.
-28. **AC-28**: `a_i = b_i` with tensors of 3 and 4 elements stops the program with a message that names the shapes; `a_i = r_i` with `a` a `Tensor[U32]` and `r` a `Tensor[Real]` does not build; `n_i = b_i` with `n` an `Int` in scope does not build.
+28. **AC-28**: `a_i = b_i + 1` with tensors of 3 and 4 elements stops the program with the message of point 15 for shapes that differ; `a_i = r_i` with `a` a `Tensor[U32]` and `r` a `Tensor[Real]` does not build; `n_i = b_i` with `n` an `Int` in scope does not build; `a_i = 5` with a tensor `a` in scope does not build, and neither does `mut a_i = 5`; the message says what the statement means.
 29. **AC-29**: `r_ij = x_ij xor y_ij` with no `r` in scope binds a new tensor named `r_ij`, as before; `q_i = q_(p_i)` with `p = 1 2 3 3` on `1 2 3 4` leaves `2 3 4 4` (the value is made before it is written; compare AC-23, where the write by index goes in order).
 30. **AC-30**: the cases of AC-25 to AC-29 print the same with the LLVM back end at levels 2, 3 and 4, with the pure x86-64 encoder and with WebAssembly.
 
@@ -107,3 +107,10 @@ The cryptography of the libraries used tensors as arrays and did every step elem
 - `tensor bytes` of a tensor of 64-bit elements (`tensor put le64` does it).
 - Statements joined across function calls: a loop is made of statements written one after the other in one block.
 - ARM64, Windows and macOS: their runtime is not the IR runtime yet (TASK-0096).
+
+## State of point 16 (ridgunc 1.0.85)
+| Criterion | State |
+|---|---|
+| AC-25, AC-26, AC-27, AC-29 | Done: `tests/cases/tensors/write_every_element_of_a_tensor_in_place.ridgun`; `tests/cases/perf/element_writes_in_place_cost_no_more_than_new_names.ridgun` (time and memory) |
+| AC-28 | Done: `write_every_element_of_another_shape_fails`, `..._of_another_element_type_fails`, `write_every_element_of_a_number_fails`, `tensor_name_with_a_subscript_bound_to_a_plain_value_fails`, `tensor_name_with_a_subscript_bound_with_mut_fails` (1.0.86) |
+| AC-30 | The cases run with LLVM, the pure x86-64 encoder and WebAssembly. The levels 2, 3 and 4 of the LLVM back end: `tests/runtime/run-fuse-levels.sh` has to take the first case in |

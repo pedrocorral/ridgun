@@ -6,6 +6,7 @@ covers: [FR-COMP-031]
 status: automated
 automated_in:
   - src/test/ridgun/test operator matrix.ridgun
+  - tests/cases/perf/element_writes_in_place_cost_no_more_than_new_names.ridgun
   - tests/cases/tensors/bytes_as_words_and_tensors_side_by_side.ridgun
   - tests/cases/tensors/elementwise_index_of_reals_fails.ridgun
   - tests/cases/tensors/elementwise_index_out_of_range_exits.ridgun
@@ -24,12 +25,19 @@ automated_in:
   - tests/cases/tensors/mulhi_and_clmul_on_numbers_and_tensors.ridgun
   - tests/cases/tensors/packed_u16_and_u32_tensors_wrap_at_their_width.ridgun
   - tests/cases/tensors/tensor_bytes_of_a_word_tensor_fails.ridgun
+  - tests/cases/tensors/tensor_name_with_a_subscript_bound_to_a_plain_value_fails.ridgun
+  - tests/cases/tensors/tensor_name_with_a_subscript_bound_with_mut_fails.ridgun
   - tests/cases/tensors/tensor_sum_min_and_max_run_in_the_loop.ridgun
   - tests/cases/tensors/u32_element_out_of_range_exits.ridgun
   - tests/cases/tensors/words_from_bytes_of_a_wrong_length_exits.ridgun
   - tests/cases/tensors/words_in_bytes_at_any_place_and_byte_order.ridgun
   - tests/cases/tensors/words_of_the_wrong_width_fails.ridgun
   - tests/cases/tensors/words_out_of_the_bytes_exits.ridgun
+  - tests/cases/tensors/write_every_element_by_each_holder.ridgun
+  - tests/cases/tensors/write_every_element_of_a_number_fails.ridgun
+  - tests/cases/tensors/write_every_element_of_a_tensor_in_place.ridgun
+  - tests/cases/tensors/write_every_element_of_another_element_type_fails.ridgun
+  - tests/cases/tensors/write_every_element_of_another_shape_fails.ridgun
   - tests/runtime/run-fuse-levels.sh
 ---
 # TS-COMP-031 — Element-wise expressions on tensors
@@ -38,7 +46,7 @@ automated_in:
 - The compiler under test: `bin/ridgunc` (or `RIDGUNC=<path>`).
 - Run the cases with `sh tests/run-groups.sh tensors`. Each case is built and run with the LLVM back end and with the pure x86-64 encoder.
 - `FLAGS=--wasm sh tests/run-groups.sh tensors` runs the same cases on WebAssembly.
-- With the LLVM back end the program runs the widest version of the loop the machine has (plain x86-64, AVX2 or AVX-512). `sh tests/runtime/run-fuse-levels.sh` runs ten of the cases at each level (`RIDGUN_CPU=2`, `3`, `4`); that script carries the marker of this TS.
+- With the LLVM back end the program runs the widest version of the loop the machine has (plain x86-64, AVX2 or AVX-512). `sh tests/runtime/run-fuse-levels.sh` runs eleven of the cases at each level (`RIDGUN_CPU=2`, `3`, `4`); that script carries the marker of this TS.
 - The cases check results and errors. No case of this TS checks that the expression is one loop, or its speed.
 
 ## Steps / inputs
@@ -92,6 +100,18 @@ All paths are under `tests/cases/tensors/`.
 | `words_from_bytes_of_a_wrong_length_exits.ridgun` | `tensor u32 from bytes` of 5 bytes stops the program. |
 | `words_out_of_the_bytes_exits.ridgun` | `tensor get le32` of a word that does not fit in the bytes stops the program. |
 
+### Writing every element in place (`a_i = e`, point 16)
+| Test file | What it checks |
+|---|---|
+| `write_every_element_of_a_tensor_in_place.ridgun` | `a_i = a_i + b_i` in a function that takes `a` and `b` (two `Tensor[U32 * 16]` of 1 and 2): the caller reads 3 in the first and the last element, a second name `kept = a` reads 3, `b` is 2, and the count of live blocks is the same before and after. Two writes on a tensor with one holder (`c_i = c_i * 3`, `c_i = c_i + 1`): 16, and no new block. The four writes of a quarter round give the same sum of first elements as the four new names, and no new block. `m_ij = m_ij * 2` on two dimensions. A tensor the expression does not read (`d_i = b_i`, `e_i = a_i + b_i`). `q_i = q_(p_i)` with `p = 1 2 3 3` on `1 2 3 4` leaves `2 3 4 4`. A `Real` tensor. `g_i = h_i as U32` from a `Tensor[U8]`. `z_ij = r1_ij xor r2_ij` with no `z` in scope makes a new name `z_ij` and leaves `r1`. |
+| `write_every_element_of_another_shape_fails.ridgun` | `a_i = b_i + 1` with tensors of 3 and 4 elements stops the program: `runtime error: element-wise expression: the shapes differ`, exit status 1. |
+| `write_every_element_of_another_element_type_fails.ridgun` | `a_i = r_i` with a `Tensor[U32]` and a `Tensor[Real]` does not build: `a write of the elements of a tensor of U32 takes an element-wise expression of that element type, got one of Real`. |
+| `tensor_name_with_a_subscript_bound_to_a_plain_value_fails.ridgun` | `a_i = 5` with a tensor `a` in scope does not build: `'a_i = ...' writes the elements of the tensor 'a'`. |
+| `tensor_name_with_a_subscript_bound_with_mut_fails.ridgun` | `mut a_i = 5` with a tensor `a` in scope does not build, with the same message. |
+| `write_every_element_by_each_holder.ridgun` | `a_i = a_i + b_i` on tensors of four different elements, every element read: with one holder; with two holders (both names read `11 22 33 44`); through a parameter (the caller reads `21 42 63 84`, `b` keeps `10 20 30 40`). The eight writes of the quarter round of RFC 8439 2.1.1 on tensors of two elements give the values of the standard in both elements of `a`, `b`, `c`, `d`. Two writes in one block that each read their destination at other places (`x_i = x_(p_i)` twice, on two tensors). |
+| `write_every_element_of_a_number_fails.ridgun` | `n_i = b_i` with `n = 4` in scope does not build: `subscripts 'i' need a tensor, got Int`. |
+| `tests/cases/perf/element_writes_in_place_cost_no_more_than_new_names.ridgun` | The quarter round as four writes in place, 200 000 times, takes no more than the same round with four new names plus 40 ms, gives the same words, and the program stays inside 40 MB. |
+
 ## Expected results (map to acceptance criteria)
 - FR-COMP-031 AC-1 → `fused_elementwise_expressions.ridgun`.
 - FR-COMP-031 AC-2 → `fused_elementwise_expressions.ridgun` (the line `one dimension`).
@@ -103,7 +123,7 @@ All paths are under `tests/cases/tensors/`.
 - FR-COMP-031 AC-8 → `fused_statements_share_one_loop.ridgun`.
 - FR-COMP-031 AC-9 → `elementwise_real_tensor_with_int_fails.ridgun`, `elementwise_tensors_of_two_types_fails.ridgun`.
 - FR-COMP-031 AC-10 → `elementwise_shapes_differ_exits.ridgun`.
-- FR-COMP-031 AC-11 → partly: the cases of this TS run with the LLVM back end at the widest level of the machine, with the pure x86-64 encoder, and with WebAssembly under `FLAGS=--wasm`. Levels 2, 3 and 4 are proven by `tests/runtime/run-fuse-levels.sh` for ten of the 24 cases; the other cases are not run at each level.
+- FR-COMP-031 AC-11 → partly: the cases of this TS run with the LLVM back end at the widest level of the machine, with the pure x86-64 encoder, and with WebAssembly under `FLAGS=--wasm`. Levels 2, 3 and 4 are proven by `tests/runtime/run-fuse-levels.sh` for eleven of the cases of this TS; the other cases are not run at each level.
 - FR-COMP-031 AC-12 → `elementwise_selection_by_index.ridgun`, `elementwise_index_out_of_range_exits.ridgun`, `elementwise_index_of_reals_fails.ridgun`.
 - FR-COMP-031 AC-13 → `tensor_sum_min_and_max_run_in_the_loop.ridgun`.
 - FR-COMP-031 AC-14 → `mulhi_and_clmul_on_numbers_and_tensors.ridgun`.
@@ -117,6 +137,13 @@ All paths are under `tests/cases/tensors/`.
 - FR-COMP-031 AC-22 → `elementwise_width_conversion.ridgun`.
 - FR-COMP-031 AC-23 → `elementwise_write_by_index.ridgun`, `elementwise_write_by_index_out_of_range_exits.ridgun`.
 - FR-COMP-031 AC-24 → partly: `fused_loop_with_many_tensors_of_two_types.ridgun` proves the twelve statements. "One expression with more than 20 tensors of several types does not build" is not proven by an automated test of this TS.
+- FR-COMP-031 AC-25 → `write_every_element_by_each_holder.ridgun` (every one of the four elements is read, for one holder, two holders and a parameter, each on its own line) and `write_every_element_of_a_tensor_in_place.ridgun` (first line, `3 3 3 2 0`, on 16 elements).
+- FR-COMP-031 AC-26 → `write_every_element_of_a_tensor_in_place.ridgun`: the difference of live blocks is 0 for a parameter that also has a second holder, for a tensor with one holder (`c`) and for the four parameters of `quarter`. The three situations of holders are separate lines of `write_every_element_by_each_holder.ridgun` (values, not blocks). `element_writes_in_place_cost_no_more_than_new_names.ridgun` holds a bound of 40 MB over 200 000 rounds.
+- FR-COMP-031 AC-27 → `write_every_element_by_each_holder.ridgun`: the eight writes of the quarter round give the values of RFC 8439 2.1.1 in every element (the same vector and the same expected numbers as the case of AC-7, `fused_statements_share_one_loop.ridgun`). `write_every_element_of_a_tensor_in_place.ridgun` and `element_writes_in_place_cost_no_more_than_new_names.ridgun` prove that the writes reserve no block.
+- FR-COMP-031 AC-28 → `write_every_element_of_another_shape_fails.ridgun` (`a_i = b_i + 1` with 3 and 4 elements: `runtime error: element-wise expression: the shapes differ`, the message of point 15, and exit status 1; the message does not say the two shapes, and the criterion does not ask it), `write_every_element_of_another_element_type_fails.ridgun` (`Tensor[U32]` and `Tensor[Real]`: a build error), `write_every_element_of_a_number_fails.ridgun` (`n_i = b_i` with `n` an `Int`: `subscripts 'i' need a tensor, got Int`), `tensor_name_with_a_subscript_bound_to_a_plain_value_fails.ridgun` (`a_i = 5`: `'a_i = ...' writes the elements of the tensor 'a'`; the case checks this start of the message).
+- FR-COMP-031 AC-29 → `write_every_element_of_a_tensor_in_place.ridgun` (the line `5 6`: `z_ij` is a new tensor and `r1` keeps 6; the line `2 3 4 4`). The names of the case are `z`, `r1`, `r2`, not `r`, `x`, `y`.
+- FR-COMP-031 AC-30 → partly: the runner (`tests/run.ridgun`) builds each of the eight cases with the LLVM back end and with the pure x86-64 encoder, and with WebAssembly only when it is started with `--wasm` (`FLAGS=--wasm sh tests/run-groups.sh tensors perf`). With LLVM a case runs by itself at the widest level of the machine only. Levels 2, 3 and 4: `tests/runtime/run-fuse-levels.sh` takes `write_every_element_of_a_tensor_in_place.ridgun` (the case of AC-25, AC-26, AC-27 and AC-29) and `write_every_element_by_each_holder.ridgun` since 2026-11-25. The five cases of AC-28 and the `perf` case are not run at each level; the script takes only cases that promise an output and compares it without the exit status. The time bound of the `perf` case is checked on LLVM only.
+- beyond the criteria → `write_every_element_of_a_tensor_in_place.ridgun` also proves point 16 for a write on two dimensions (`m_ij = m_ij * 2`), on a `Real` tensor, with `as U32` from a `Tensor[U8]`, and into a tensor the expression does not read. `element_writes_in_place_cost_no_more_than_new_names.ridgun` proves that the writes in place cost no more time than new names (ADR-0020); no criterion states a time.
 
 Not proven by an automated test of this TS (points of the Statement that no criterion and no case checks):
 - Point 5 (one pass, no call and no allocation per operator) and point 8 (three versions of the loop in the program): the cases compare results only.

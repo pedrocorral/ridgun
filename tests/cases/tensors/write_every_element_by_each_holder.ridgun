@@ -1,0 +1,82 @@
+-- @tests TS-COMP-031
+-- aspect: result, context, neighbours
+-- case: `a_i = e` writes every element, read one by one: with one holder of the tensor; with two holders (both names read the new elements); through a parameter (the caller reads them); the eight writes of the quarter round of RFC 8439 2.1.1 give the values of the standard in every element; two writes in one block that each read their destination at other places
+-- source: FR-COMP-031 point 16, AC-25, AC-26, AC-27; ADR-0020
+-- expect-output:
+--   one holder: 11 22 33 44
+--   two holders: 11 22 33 44 | 11 22 33 44
+--   parameter: 21 42 63 84 | 10 20 30 40
+--   a 3928658676 957979861
+--   b 3407673550 4071174186
+--   c 1166100270 4050489954
+--   d 1484899515 3194185088
+--   at other places: 4 3 2 1 | 1 2 3 4
+
+fn :: quarter Tensor[U32 * 2] Tensor[U32 * 2] Tensor[U32 * 2] Tensor[U32 * 2] => ()
+      quarter a b c d =
+        a_i = a_i + b_i
+        d_i = (d_i xor a_i) rotl 16
+        c_i = c_i + d_i
+        b_i = (b_i xor c_i) rotl 12
+        a_i = a_i + b_i
+        d_i = (d_i xor a_i) rotl 8
+        c_i = c_i + d_i
+        b_i = (b_i xor c_i) rotl 7
+
+fn :: add into Tensor[U32 * 4] Tensor[U32 * 4] => ()
+      add into a b =
+        a_i = a_i + b_i
+
+fn :: four Int => Tensor[U32 * 4]
+      four k =
+        t = Tensor[U32 * 4]
+        t_(0) = k
+        t_(1) = 2 * k
+        t_(2) = 3 * k
+        t_(3) = 4 * k
+        t
+
+fn :: show4 Tensor[U32 * 4] => String
+      show4 t =  "{t_(0)} {t_(1)} {t_(2)} {t_(3)}"
+
+fn :: show2 Tensor[U32 * 2] => String
+      show2 t =  "{t_(0)} {t_(1)}"
+
+fn :: main => ()
+      main =
+        a = four 1
+        b = four 10
+        a_i = a_i + b_i
+        echo ("one holder: " + (show4 a))
+        c = four 1
+        kept = c
+        c_i = c_i + b_i
+        echo ("two holders: " + (show4 c) + " | " + (show4 kept))
+        add into a b
+        echo ("parameter: " + (show4 a) + " | " + (show4 b))
+        qa = Tensor[U32 * 2] with 0x11111111
+        qb = Tensor[U32 * 2] with 0x01020304
+        qc = Tensor[U32 * 2] with 0x9b8d6f43
+        qd = Tensor[U32 * 2] with 0x01234567
+        qa_(1) = 0x61707865
+        qb_(1) = 0x3320646e
+        qc_(1) = 0x79622d32
+        qd_(1) = 0x6b206574
+        quarter qa qb qc qd
+        echo ("a " + (show2 qa))
+        echo ("b " + (show2 qb))
+        echo ("c " + (show2 qc))
+        echo ("d " + (show2 qd))
+        p = Tensor[U32 * 4]
+        p_(0) = 3
+        p_(1) = 2
+        p_(2) = 1
+        p_(3) = 0
+        x = four 1
+        x_i = x_(p_i)
+        y = four 1
+        x_i = x_(p_i)
+        x_i = x_(p_i)
+        y_i = y_(p_i)
+        y_i = y_(p_i)
+        echo ("at other places: " + (show4 x) + " | " + (show4 y))

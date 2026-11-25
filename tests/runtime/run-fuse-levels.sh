@@ -5,18 +5,25 @@
 # runs the widest one this machine has. This builds the fused cases and runs
 # them at each level the machine has (RIDGUN_CPU=2 and RIDGUN_CPU=3 keep the
 # level down): the output must be the one the case promises.
+# What a case promises: the lines `--   <text>` after `-- expect-output:` (another header
+# after them is not output). Every process has a bound of memory and of time; the work
+# folder is in the cache folder of the user and is removed at the end.
 # Run from the repository root: sh tests/runtime/run-fuse-levels.sh
+# aspect: targets, result
 set -eu
+ulimit -v 6000000
 ridgunc=${RIDGUNC:-bin/ridgunc}
-tmp=$(mktemp -d)
+base=${XDG_CACHE_HOME:-$HOME/.cache}/ridgun-tests
+mkdir -p "$base"
+tmp=$(mktemp -d "$base/fuselevels.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 failed=0
-for case in fused_elementwise_expressions packed_u16_and_u32_tensors_wrap_at_their_width fused_statements_share_one_loop elementwise_selection_by_index tensor_sum_min_and_max_run_in_the_loop mulhi_and_clmul_on_numbers_and_tensors fused_step_repeated_by_its_own_call fused_step_repeated_with_fixed_tensors_and_a_moving_number elementwise_width_conversion elementwise_write_by_index; do
+for case in fused_elementwise_expressions packed_u16_and_u32_tensors_wrap_at_their_width fused_statements_share_one_loop elementwise_selection_by_index tensor_sum_min_and_max_run_in_the_loop mulhi_and_clmul_on_numbers_and_tensors fused_step_repeated_by_its_own_call fused_step_repeated_with_fixed_tensors_and_a_moving_number elementwise_width_conversion elementwise_write_by_index write_every_element_of_a_tensor_in_place write_every_element_by_each_holder; do
   src=tests/cases/tensors/$case.ridgun
-  sed -n '/^-- expect-output:/,/^$/p' "$src" | sed -e '1d' -e '/^$/d' -e 's/^--   //' > "$tmp/want"
-  "$ridgunc" build "$src" -o "$tmp/prog" --quiet
+  awk '/^-- expect-output:/ { on = 1; next } on && /^--   / { print substr($0, 6); next } { on = 0 }' "$src" > "$tmp/want"
+  timeout 600 "$ridgunc" build "$src" -o "$tmp/prog" --quiet
   for level in 2 3 4; do
-    RIDGUN_CPU=$level "$tmp/prog" > "$tmp/got" 2>&1 || true
+    RIDGUN_CPU=$level timeout 120 "$tmp/prog" > "$tmp/got" 2>&1 || true
     if cmp -s "$tmp/want" "$tmp/got"; then
       echo "ok    $case at level $level"
     else

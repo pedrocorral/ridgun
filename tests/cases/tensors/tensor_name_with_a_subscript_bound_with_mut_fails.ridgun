@@ -1,0 +1,11 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: `mut a_i = 5`, with a tensor `a` in scope, does not build, as `a_i = 5` does not: a left side with an index writes the content of a tensor
+-- source: FR-COMP-031 point 16, AC-28; ADR-0020
+-- expect-build-error: 'a_i = ...' writes the elements of the tensor 'a'
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 3] with 1
+        mut a_i = 5
+        echo a_(0)

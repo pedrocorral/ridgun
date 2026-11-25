@@ -1,0 +1,12 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: `n_i = b_i` with `n` a number in scope does not build: the left side writes the elements of `n`, which is no tensor
+-- source: FR-COMP-031 point 16, AC-28
+-- expect-build-error: subscripts 'i' need a tensor, got Int
+
+fn :: main => ()
+      main =
+        n = 4
+        b = Tensor[U32 * 3] with 2
+        n_i = b_i
+        echo n
