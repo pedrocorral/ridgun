@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# @tests TS-TOOL-002
 # Toolchain check for FR-TOOL-002 (stable run): `stable run` builds when the sources changed since the last
 # build, also when they change in the same second, and does not build when nothing changed.
 # Usage: stable_run_rebuilds.sh <stable binary> <work dir>

@@ -1,4 +1,7 @@
 #!/bin/sh
+# @tests TS-COMP-032
+# @tests TS-COMP-012
+# @tests TS-COMP-028
 # aspect: context
 # Programs of several files: what a module sees of the others (FR-COMP-032).
 # The case suite builds one file at a time, so these projects are written here,

@@ -1,3 +1,4 @@
+-- @tests TS-COMP-005
 -- aspect: result, neighbours
 -- case: a parameter and a local named like a function of the program that takes the name of a builtin (`stop`) are read as the parameter and the local; up to 1.0.67 the read was renamed with the function and gave ()
 -- source: docs/compiler/FINDINGS.md A11

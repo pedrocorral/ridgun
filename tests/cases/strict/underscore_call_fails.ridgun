@@ -1,3 +1,4 @@
+-- @tests TS-COMP-005
 -- case: --strict refuses "_" in a function call even when the function was declared with spaces
 -- source: FR-COMP-005 §5 (--strict forbids "_" in function declarations and calls; " " != "_")
 -- expect-build-error: strict mode

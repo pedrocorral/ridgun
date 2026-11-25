@@ -1,3 +1,5 @@
+-- @tests TS-COMP-008
+-- @tests TS-COMP-003
 -- case: a named || DAG feeding the header expression, and anonymous || branches returning a tuple in declaration order
 -- source: FR-COMP-003 §4 (parallel_dag_calc, both_metrics; tuple written "=> Int Int" for --strict, FR-COMP-008); spec.md:723-746;
 --   the tuple is taken apart by a tuple pattern in a parameter (tutorials.md:81-96, FR-COMP-008: (A B) ≡ (A, B))

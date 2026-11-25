@@ -1,3 +1,4 @@
+-- @tests TS-COMP-030
 -- aspect: errors
 -- case: `<` on two lists is refused, and the message names what can be compared (two Int, two Real, two texts), not "numeric operands"
 -- source: docs/compiler/FINDINGS.md D3

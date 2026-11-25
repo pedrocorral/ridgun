@@ -1,4 +1,5 @@
 -- @tests TS-COMP-030
+-- @tests TS-COMP-010
 -- case: element-wise shl, shr, rotl, rotr, / and % on integer tensors and + - * / on Real tensors give the value of the scalar operator on each element
 -- source: FR-COMP-030 AC-4, AC-5
 -- expect-output:

@@ -1,3 +1,4 @@
+-- @tests TS-COMP-009
 -- case: try receive returns Some r also when the agent's response is a record
 -- source: FR-COMP-009 §3 (try receive from returns Some r when a response is ready, for any response type R);
 --   Solstice register RG-063 (records couldn't come back through try receive), fixed by the compiler team's TASK-0024

@@ -1,4 +1,5 @@
 #!/bin/sh
+# @tests TS-COMP-013
 # aspect: speed, result
 # The time of the phase "parse" grows with the size of the program, not with its square.
 # Two programs are built at a size N and at 2N; the phase "parse" of the second takes at most

@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-024]
 status: automated
 automated_in:
+  - src/test/ridgun/test list rebuild.ridgun
   - tests/cases/lists/an_item_put_back_by_another_function_is_not_a_copy.ridgun
   - tests/cases/lists/an_item_put_back_is_not_a_copy.ridgun
   - tests/cases/lists/prelude_helpers_without_import.ridgun
@@ -32,7 +33,7 @@ automated_in:
 ## Expected results (map to acceptance criteria)
 FR-COMP-024 has no section "Acceptance criteria". The bullets below use the numbered points of its section "Requirements".
 - FR-COMP-024 point 1 (always there) → `prelude_helpers_without_import.ridgun`, `prelude_names_lose_to_local_definitions.ridgun` (the line `import prelude`).
-- FR-COMP-024 point 2 (lowest priority) → partly: `prelude_names_lose_to_local_definitions.ridgun` proves it for a definition in the current module. A definition in an imported module is not proven by an automated test of this TS; `tests/runtime/run-modules.sh` (no marker) proves it for a library bundle that defines `list len` (FR-COMP-032 AC-9).
+- FR-COMP-024 point 2 (lowest priority) → partly: `prelude_names_lose_to_local_definitions.ridgun` proves it for a definition in the current module. A definition in an imported module is not proven by an automated test of this TS; `tests/runtime/run-modules.sh` (TS-COMP-032) proves it for a library bundle that defines `list len` (FR-COMP-032 AC-9).
 - FR-COMP-024 point 3 (generic) → `prelude_helpers_without_import.ridgun` (`Int`, `String`, tuples, ADTs). Partly for records: no case uses a record as the element type.
 - FR-COMP-024 point 4 (cost) → partly: `prelude_helpers_are_linear.ridgun` proves linear time and constant stack for `list reverse` and `str join`. `list len` on a long list is called there but has no bound of its own. "A program that calls none of them is no larger than before" is not proven by an automated test of this TS.
 - FR-COMP-024 point 5 (`ridgunc prelude` prints the source) → not proven by an automated test of this TS.
@@ -44,5 +45,7 @@ FR-COMP-024 has no section "Acceptance criteria". The bullets below use the numb
 - A library that defines a prelude name is FR-COMP-032 AC-9 (`tests/runtime/run-modules.sh`).
 - Helpers that take a function, maps and sets are out of the scope of FR-COMP-024.
 
-## Tests without a marker that belong here
+## Tests that got the marker on 2026-11-25
+These files proved a criterion of this TS, or a point of its requirement, and carried no marker. They carry `@tests TS-COMP-024` now and are in `automated_in`. What each one proves, as it was written when the list was made:
+
 - `src/test/ridgun/test list rebuild.ridgun` → beyond the criteria: unit tests of the compiler pass "a rebuilt cons pattern is the matched list" (the compile-time side of the two `an_item_put_back` cases). Its header names FR-COMP-024.

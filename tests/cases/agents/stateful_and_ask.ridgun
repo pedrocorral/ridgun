@@ -1,3 +1,4 @@
+-- @tests TS-COMP-009
 -- case: a stateful agent (S M => S and S M => S R) keeps its state across messages; ask answers synchronously
 -- source: FR-COMP-009 §1-§2 and AC-2 (ask in both styles)
 -- expect-output:

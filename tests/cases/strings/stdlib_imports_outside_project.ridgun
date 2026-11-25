@@ -1,3 +1,4 @@
+-- @tests TS-COMP-006
 -- case: standard library modules (str, io, posix, crypto) resolve outside project directories
 -- source: FR-COMP-006; implement-code-ridgun §6
 -- uses-libs

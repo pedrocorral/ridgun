@@ -1,4 +1,6 @@
 -- ============================================================
+-- @tests TS-COMP-010
+-- @tests TS-COMP-011
 -- src/test/ridgun/test llvm codegen.ridgun
 -- Low-Level Unit Tests for LLVM IR (.ll) Codegen & Fast-Path Helpers
 -- aspect: result, neighbours

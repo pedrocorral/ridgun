@@ -1,4 +1,6 @@
 -- ============================================================
+-- @tests TS-COMP-010
+-- @tests TS-COMP-011
 -- src/test/ridgun/test parallel and tensors.ridgun
 -- Ridgun Test Suite: Parallel where-DAG, Tensors & Regions
 -- @implements FR-COMP-010

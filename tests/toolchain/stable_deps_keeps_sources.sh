@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# @tests TS-TOOL-002
 # Toolchain check for FR-TOOL-002 AC7: `stable deps` keeps a package under .stable/deps and writes nothing into
 # the project's own sources; a program that imports the package's module still builds and runs.
 # Usage: stable_deps_keeps_sources.sh <stable binary> <work dir>

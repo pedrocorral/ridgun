@@ -1,3 +1,4 @@
+-- @tests TS-COMP-001
 -- case: map, filter and fold give the values FR-COMP-001's acceptance criteria state, in order
 -- source: FR-COMP-001 AC1-AC3 (docs/requirements/functional/compiler/FR-COMP-001-*.md:40-42)
 -- expect-output:

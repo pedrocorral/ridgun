@@ -1,3 +1,4 @@
+-- @tests TS-COMP-034
 -- aspect: errors
 -- case: an `arch ::` function that declares an Int as its result stops the build with the message that says a result is a group; up to 1.0.67 the message said the value of the body was not the group it declares
 -- source: docs/compiler/FINDINGS.md A8

@@ -1,3 +1,4 @@
+-- @tests TS-VM-002
 -- case: `sys call` accepts 1..7 arguments by zero-padding omitted syscall registers and never emits undefined `@__rg_fn_0` in live or DCE-eliminated agent workers (TASK-0045)
 -- source: FR-COMP-007 (system call lowering) and FR-COMP-009 (agents)
 -- expect-output:

@@ -1,3 +1,4 @@
+-- @tests TS-COMP-034
 -- case: the SHA-256 builtins left the compiler in 1.0.56 (`sha256 str`, `sha256 raw`, `sha256 bytes`, `sha256 file`, `sha256 digest`); a program that does not import the crypto library does not build, and the message names the library
 -- source: FR-COMP-034 AC-5 (no algorithm in the compiler)
 -- expect-build-error: SHA-256 left the compiler in 1.0.56 and is in the crypto library

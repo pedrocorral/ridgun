@@ -1,3 +1,4 @@
+-- @tests TS-COMP-009
 -- aspect: errors
 -- case: a mutable variable used after `chan send v ch` is refused like one used after `send v through ch`: the message is the first argument
 -- source: docs/compiler/FINDINGS.md A14

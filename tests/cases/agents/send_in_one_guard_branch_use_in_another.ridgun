@@ -1,3 +1,4 @@
+-- @tests TS-COMP-009
 -- aspect: result, neighbours
 -- case: a mutable variable sent in one branch of a guard may be used in another branch: a send does not reach the next branch
 -- source: docs/compiler/FINDINGS.md A15

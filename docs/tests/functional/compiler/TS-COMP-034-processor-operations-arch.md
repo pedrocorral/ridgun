@@ -5,8 +5,13 @@ level: functional
 covers: [FR-COMP-034]
 status: automated
 automated_in:
+  - tests/cases/removed/cpu_op_declaration_fails.ridgun
+  - tests/cases/removed/sha256_builtins_fail.ridgun
+  - tests/cases/strict/arch_and_idem_functions_pass_strict_mode.ridgun
   - tests/cases/tensors/arch_aes_block_matches_fips_197.ridgun
   - tests/cases/tensors/arch_by_is_one_two_or_four.ridgun
+  - tests/cases/tensors/arch_call_with_a_group_of_another_size_fails.ridgun
+  - tests/cases/tensors/arch_counter_loop_with_a_group_that_stays.ridgun
   - tests/cases/tensors/arch_groups_of_64_bit_elements.ridgun
   - tests/cases/tensors/arch_instruction_only_in_a_variant.ridgun
   - tests/cases/tensors/arch_loop_over_a_flat_tensor_by_rows.ridgun
@@ -14,12 +19,19 @@ automated_in:
   - tests/cases/tensors/arch_loop_over_the_rows_of_a_table.ridgun
   - tests/cases/tensors/arch_needs_a_portable_definition.ridgun
   - tests/cases/tensors/arch_portable_definition.ridgun
+  - tests/cases/tensors/arch_result_that_is_not_a_group_fails.ridgun
   - tests/cases/tensors/arch_sha256_matches_fips_180_4.ridgun
   - tests/cases/tensors/arch_unknown_instruction.ridgun
   - tests/cases/tensors/arch_variant_for_another_processor_fails.ridgun
   - tests/cases/tensors/arch_variant_without_instruction_gives_the_same.ridgun
   - tests/cases/tensors/group_written_with_a_name_in_it_fails.ridgun
   - tests/cases/tensors/group_written_with_its_numbers.ridgun
+  - tests/runtime/run-arch-functions.sh
+  - tests/runtime/run-arch-wide-turns.sh
+  - tests/runtime/run-cli.sh
+  - tests/runtime/run-dependents.sh
+  - tests/runtime/run-stable.sh
+  - tests/toolchain/so_refuses_arch_and_idem_errors.sh
 ---
 # TS-COMP-034 — Processor operations (`arch ::`)
 
@@ -28,7 +40,8 @@ automated_in:
 - Run the cases with `sh tests/run-groups.sh tensors`. Each case is built and run with the LLVM back end and with the pure x86-64 encoder.
 - `FLAGS=--wasm sh tests/run-groups.sh tensors` runs the same cases on WebAssembly, where every operation takes its portable definition.
 - The variants on instructions run only on an x86-64 processor that has them (`sha_ni`, `aes`, `vaes`, `avx512f`) and with the LLVM back end. On another machine the cases run the portable definition and the variants are not exercised.
-- `sh tests/runtime/run-arch-functions.sh` builds every `arch_*.ridgun` case that expects an output and runs it twice: as it is, and with `RIDGUN_CPU=2` (the portable definition). That script carries no marker.
+- `sh tests/runtime/run-arch-functions.sh` builds every `arch_*.ridgun` case that expects an output and runs it twice: as it is, and with `RIDGUN_CPU=2` (the portable definition). That script carries the marker of this TS.
+- `sh tests/runtime/run-arch-wide-turns.sh` and `sh tests/runtime/run-dependents.sh` run from the repository root (`RIDGUNC=<path>`). `run-dependents.sh` needs the libs repository (`LIBS=<path>`, default `../libs`) and has bounds of time measured on one machine.
 - `arch_loop_over_a_flat_tensor_by_rows.ridgun` has a bound of memory (`max-rss-mb: 60`) and compares two times inside the program. The other cases check results or errors. The level of the TS is `functional`.
 
 ## Steps / inputs
@@ -65,28 +78,39 @@ All paths are under `tests/cases/tensors/`.
 | `arch_by_is_one_two_or_four.ridgun` | A variant `by 8` does not build, also when its body names no instruction. |
 | `group_written_with_a_name_in_it_fails.ridgun` | A name in the list of a group written with its numbers does not build. |
 
+### Added on 2026-11-25
+| Test file | What it checks |
+|---|---|
+| `arch_counter_loop_with_a_group_that_stays.ridgun` | A loop over rows with a group that stays (the first 12 bytes of the counter block) and a number that goes up with the row (the counter) gives AES-128 in counter mode, the values of OpenSSL: rows 0 and 3 of a turn of four, row 4, and the rows 253 and 254 taken one at a time; with the variant of four blocks, with the variant of one block and with the portable definition. |
+| `tests/runtime/run-arch-wide-turns.sh` | An operation whose portable definition, `on x64 by 4` variant and `on x64` variant give three different results on purpose. In a loop of ten rows with a group that stays and a number that goes up with the row, rows 0 to 7 have the result of the `by 4` variant and rows 8 and 9 the result of the variant of one row, each with its own row and number. With `RIDGUN_CPU=2` every row has the portable result. A loop whose group goes round (each row needs the one before) takes one row at a time. |
+| `tests/runtime/run-dependents.sh` | A program that takes the crypto library of the libs repository as a bundle in `.stable/deps`: the processor units of its `arch ::` functions are in the IR, SHA-256 of `abc` is right, SHA-256 and HMAC run inside their bounds of time, and a build and a check with `--strict` stay near the memory and the time of the plain ones. |
+
 ## Expected results (map to acceptance criteria)
-- FR-COMP-034 AC-1 → partly: `arch_sha256_matches_fips_180_4.ridgun` gives three digests of FIPS 180-4, in a case and not in a library. Its third message is the one of 448 bits (`abcdbcde...nopq`), not the 896-bit message the criterion names. "With and without `RIDGUN_CPU=2`" is proven by `tests/runtime/run-arch-functions.sh` (no marker).
+- FR-COMP-034 AC-1 → partly: `arch_sha256_matches_fips_180_4.ridgun` gives three digests of FIPS 180-4, in a case and not in a library. Its third message is the one of 448 bits (`abcdbcde...nopq`), not the 896-bit message the criterion names. "With and without `RIDGUN_CPU=2`" is proven by `tests/runtime/run-arch-functions.sh`.
 - FR-COMP-034 AC-2 → not proven by an automated test of this TS. The requirement gives measured times in its section "State"; no test compares with OpenSSL.
-- FR-COMP-034 AC-3 → partly: `arch_aes_block_matches_fips_197.ridgun` proves one block of AES-128 with the vector of Appendix B. AES-256 and the vectors of Appendix C are not proven. Both paths: `tests/runtime/run-arch-functions.sh` (no marker).
+- FR-COMP-034 AC-3 → partly: `arch_aes_block_matches_fips_197.ridgun` proves one block of AES-128 with the vector of Appendix B. AES-256 and the vectors of Appendix C are not proven. Both paths: `tests/runtime/run-arch-functions.sh`.
 - FR-COMP-034 AC-4 → partly: `arch_loop_over_the_rows_of_a_table.ridgun` proves the result of a loop of AES-128 over the rows of a table, with and without a `by 4` variant. AES-256, counter mode, "one fused loop" and the time against OpenSSL are not proven.
-- FR-COMP-034 AC-5 → not proven by an automated test of this TS; `tests/cases/removed/sha256_builtins_fail.ridgun` (no marker) proves that the SHA-256 builtins are gone. No test searches the compiler for the strings `sha256` and `aes`.
+- FR-COMP-034 AC-5 → partly: `tests/cases/removed/sha256_builtins_fail.ridgun` proves that the SHA-256 builtins are gone and that the message names the library. No test searches the compiler for the strings `sha256` and `aes`.
 - FR-COMP-034 AC-6 → partly: `arch_sha256_matches_fips_180_4.ridgun` and `arch_aes_block_matches_fips_197.ridgun`, run with `FLAGS=--wasm`. The limits of AC-1 and AC-3 hold here too.
-- FR-COMP-034 AC-7 → partly: `arch_variant_without_instruction_gives_the_same.ridgun` and the two-path run of `tests/runtime/run-arch-functions.sh` compare the variant and the portable definition on the fixed inputs of the cases. A test with 1000 random inputs is not here (the requirement leaves it to the library). The rule of `stable test` is proven by `tests/runtime/run-stable.sh` (no marker).
-- FR-COMP-034 AC-8 → partly: `arch_unknown_instruction.ridgun` (unknown instruction) and `arch_needs_a_portable_definition.ridgun` (no portable definition). An operand of another shape is proven by `arch_call_with_a_group_of_another_size_fails.ridgun` (no marker). "`ridgunc check` stops with the same message" is proven by `tests/runtime/run-cli.sh` (no marker) for one of the errors. The expected texts of the two marked cases do not show the name of the operation.
+- FR-COMP-034 AC-7 → partly: `arch_variant_without_instruction_gives_the_same.ridgun` and the two-path run of `tests/runtime/run-arch-functions.sh` compare the variant and the portable definition on the fixed inputs of the cases. A test with 1000 random inputs is not here (the requirement leaves it to the library). The rule of `stable test` is proven by `tests/runtime/run-stable.sh`.
+- FR-COMP-034 AC-8 → partly: `arch_unknown_instruction.ridgun` (unknown instruction) and `arch_needs_a_portable_definition.ridgun` (no portable definition). An operand of another shape is proven by `arch_call_with_a_group_of_another_size_fails.ridgun`, whose message names the operation. "`ridgunc check` stops with the same message" is proven by `tests/runtime/run-cli.sh` for one of the errors. The expected texts of the first two cases do not show the name of the operation.
 - FR-COMP-034 AC-9 → `arch_groups_of_64_bit_elements.ridgun`, on the three targets (vector code with LLVM; WebAssembly with `FLAGS=--wasm`).
 - FR-COMP-034 AC-10 → `group_written_with_its_numbers.ridgun`, `group_written_with_a_name_in_it_fails.ridgun`.
 - FR-COMP-034 AC-11 → `arch_loop_over_a_flat_tensor_by_rows.ridgun` (the same bytes, the time bound, the memory bound), `arch_loop_over_a_flat_tensor_that_is_not_whole_rows_fails.ridgun`. The time bound is checked with the LLVM back end; the other targets check the result.
 - beyond the criteria → `arch_portable_definition.ridgun` proves points 1, 8 and 11 of the Statement (an operation with no variant; group code in ordinary use). `arch_instruction_only_in_a_variant.ridgun`, `arch_variant_for_another_processor_fails.ridgun` and `arch_by_is_one_two_or_four.ridgun` prove build errors of points 6 and 9 that AC-8 does not list.
+- beyond the criteria → `arch_counter_loop_with_a_group_that_stays.ridgun` and `tests/runtime/run-arch-wide-turns.sh`: a loop over rows with a group that stays and a number that goes up with the row takes several rows a turn and runs the `by n` variant (FR-COMP-034 point 6).
+- beyond the criteria → `tests/runtime/run-dependents.sh`: the variants of an `arch ::` function are kept when the function comes from a library bundle in `.stable/deps`, and the program is as fast as the variant makes it (up to 1.0.58 the variants of a bundle were dropped). No criterion of FR-COMP-034 states it; its criteria AC-1 to AC-4 speak of the library, which is tested in the libs repository. The checks of the script on `--strict` (memory and time of a build and a check) belong to no requirement.
 
 ## Not covered here (to avoid duplication)
 - see TS-COMP-031 for element-wise expressions outside an operation, `mulhi`, `clmul`, and bytes read as words.
 - see TS-COMP-033 for `siphash13 range`.
 - see TS-COMP-035 for `idem ::`.
-- The crypto library of the libs repository (SHA-256, AES-256, counter mode, Poly1305, GHASH) is tested in that repository. `tests/runtime/run-dependents.sh` (no marker) builds a program with it through `.stable/deps`.
+- The crypto library of the libs repository (SHA-256, AES-256, counter mode, Poly1305, GHASH) is tested in that repository. `tests/runtime/run-dependents.sh` builds a program with it through `.stable/deps` and checks one digest and bounds of time.
 - arm64 variants are built and not run (FR-COMP-034, "Not in scope").
 
-## Tests without a marker that belong here
+## Tests that got the marker on 2026-11-25
+These files proved a criterion of this TS, or a point of its requirement, and carried no marker. They carry `@tests TS-COMP-034` now and are in `automated_in`. What each one proves, as it was written when the list was made:
+
 - `tests/runtime/run-arch-functions.sh` → FR-COMP-034 AC-1, AC-3 and AC-7 (each case on the processor and with `RIDGUN_CPU=2`).
 - `tests/cases/tensors/arch_call_with_a_group_of_another_size_fails.ridgun` → FR-COMP-034 AC-8 (an operand of another shape; the message names the operation).
 - `tests/cases/tensors/arch_result_that_is_not_a_group_fails.ridgun` → FR-COMP-034 AC-8, partly (a result that is not a group stops the build; the message names the operation). Point 9 of the Statement.
@@ -96,3 +120,5 @@ All paths are under `tests/cases/tensors/`.
 - `tests/runtime/run-cli.sh` → FR-COMP-034 AC-8, the part "`ridgunc check` stops with the same message". The script also checks things of other requirements.
 - `tests/runtime/run-stable.sh` → FR-COMP-034 AC-7, the part "`stable test` fails for an operation with a variant and no test". The script also checks things of FR-TOOL requirements.
 - `tests/toolchain/so_refuses_arch_and_idem_errors.sh` → FR-COMP-034 AC-8, partly (`ridgunc build --so` stops on the same errors). Also FR-COMP-035.
+- `tests/runtime/run-dependents.sh` → beyond the criteria (an `arch ::` function of a bundle keeps its variants). Its header names no requirement.
+- `tests/cases/tensors/arch_counter_loop_with_a_group_that_stays.ridgun` and `tests/runtime/run-arch-wide-turns.sh` were written on 2026-11-25 with their marker (FR-COMP-034 point 6).

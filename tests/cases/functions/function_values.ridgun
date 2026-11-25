@@ -1,3 +1,4 @@
+-- @tests TS-COMP-001
 -- case: a top-level function name in argument position is a function value; a (A => B) parameter can be called
 -- source: FR-COMP-001 §1 (first-class function values); book 07:72-76 (function types (A => B))
 -- expect-output:

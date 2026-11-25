@@ -1,4 +1,5 @@
 #!/bin/sh
+# @tests TS-COMP-013
 # aspect: speed, result, neighbours, context, targets, memory, errors
 # The time of a build grows with the size of the program, not with its square.
 # A program of N small functions, with one `idem ::` and one `arch ::` function among them,

@@ -1,3 +1,4 @@
+-- @tests TS-COMP-008
 -- aspect: result
 -- case: --strict accepts the headers of every form: several results, a function type, a list, a tensor, a generic type in parentheses, an operator, no parameters
 -- source: FR-COMP-008; the header pass reads each header from its line since 1.0.62

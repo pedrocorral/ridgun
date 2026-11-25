@@ -1,3 +1,4 @@
+-- @tests TS-COMP-009
 -- aspect: result, neighbours
 -- case: a function is run as a job by its agent when it reaches a blocking call through a chain of 13 callers written in an order that marks one caller for each round; `send` comes back before the work ends; up to 1.0.67 the search stopped after 8 rounds and the agent ran the function inside `send`
 -- source: docs/compiler/FINDINGS.md A2

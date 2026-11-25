@@ -1,3 +1,4 @@
+-- @tests TS-COMP-003
 -- case: a guarded mixfix operator clause (= before |), as in FR-COMP-003 Case 1
 -- source: FR-COMP-003 §1 (docs/requirements/functional/compiler/FR-COMP-003-*.md, Case 1)
 -- expect-output:

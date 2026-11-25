@@ -1,3 +1,4 @@
+-- @tests TS-COMP-009
 -- case: try receive gives None when nothing is queued and Some r once ready; stop ends the agent (agent alive: True → False)
 -- source: FR-COMP-009 §3-§4 and AC-3
 -- expect-output:

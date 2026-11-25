@@ -1,3 +1,4 @@
+-- @tests TS-COMP-003
 -- case: a || block closed with ||. and a guarded binding closed with |., then a final expression (FR-COMP-003 Case 3)
 -- source: FR-COMP-003 §3 (charge_order)
 -- expect-output:

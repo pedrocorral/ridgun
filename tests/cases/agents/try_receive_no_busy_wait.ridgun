@@ -1,3 +1,4 @@
+-- @tests TS-COMP-009
 -- case: polling an agent with try receive while it sleeps 400 ms costs almost no CPU
 -- source: FR-COMP-009 §6 (try receive polls without blocking; the handler runs in the background); Solstice register
 --   RG-072 (each try receive spun about 2 ms of CPU), fixed by the compiler team's TASK-0024 (no pause spin loop)

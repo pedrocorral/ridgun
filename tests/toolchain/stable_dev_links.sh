@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# @tests TS-TOOL-002
 # Toolchain check for FR-TOOL-002 AC5 / ADR-0005: stable developer links.
 # Usage: stable_dev_links.sh <stable binary> <work dir>
 # Prints LINK_OK, REFUSE_OK and UNLINK_OK; exits non-zero on the first broken rule.

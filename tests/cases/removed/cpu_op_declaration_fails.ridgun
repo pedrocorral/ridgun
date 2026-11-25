@@ -1,3 +1,4 @@
+-- @tests TS-COMP-034
 -- case: `cpu op ::` (1.0.47 to 1.0.51) does not compile; the message names `arch ::`
 -- source: ADR-0017, "As built"
 -- expect-build-error: 'cpu op ::' is 'arch ::' from 1.0.52

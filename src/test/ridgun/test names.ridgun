@@ -1,3 +1,4 @@
+-- @tests TS-COMP-013
 -- aspect: result, memory, neighbours
 -- Unit tests of the map from a name to a value (names.ridgun): what it gives back, that it
 -- stays level for names that come in order, backwards, or alike, that a map kept before an

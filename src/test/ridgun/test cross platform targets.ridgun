@@ -1,4 +1,5 @@
 -- ============================================================
+-- @tests TS-COMP-015
 -- src/test/ridgun/test cross platform targets.ridgun
 -- Automated Verification for macOS Mach-O 64 & Windows PE32+
 -- Cross-Platform Native Binary Emission (`FR-COMP-015`)

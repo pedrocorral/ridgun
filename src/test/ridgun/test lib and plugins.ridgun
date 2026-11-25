@@ -3,11 +3,16 @@
 -- Automated Verification of Library Compilation (.ridgunlib)
 -- and Comprehensive `stable` Build System, Scaffolding, Deps,
 -- Formatting, Compile, Clean, Custom Tasks & Plugins
--- @tests FR-COMP-006
--- @tests FR-COMP-007
--- @tests FR-TOOL-001
--- @tests FR-TOOL-002
--- @tests FR-TOOL-003
+-- @tests TS-COMP-006
+-- @tests TS-COMP-005
+-- @tests TS-TOOL-001
+-- @tests TS-TOOL-002
+-- @tests TS-TOOL-003
+-- @tests TS-COMP-003
+-- @tests TS-COMP-012
+-- @tests TS-COMP-013
+-- @tests TS-COMP-028
+-- @tests TS-COMP-029
 -- ============================================================
 import test
 import str

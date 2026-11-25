@@ -1,4 +1,6 @@
 -- ============================================================
+-- @tests TS-COMP-030
+-- @tests TS-COMP-031
 -- src/test/ridgun/test operator matrix.ridgun
 -- Every operator against every pair of types (FR-COMP-030): a combination
 -- either gives the result written here or does not compile. None may fail,
@@ -11,7 +13,6 @@
 --      the output is the two elements.
 -- Each row is built and run with both backends (LLVM and the pure x86-64 encoder).
 -- A new operator or type gets its rows here.
--- @tests FR-COMP-030
 -- ============================================================
 import str
 import "io.ridgunlib"

@@ -1,3 +1,4 @@
+-- @tests TS-COMP-009
 -- case: `spawn` / `join` were removed and must not compile
 -- source: FR-COMP-009 §5 and AC-4
 -- expect-build-error:

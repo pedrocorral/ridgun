@@ -1,3 +1,4 @@
+-- @tests TS-COMP-003
 -- case: reassigning a variable that wasn't declared mut is a compile error
 -- source: FR-COMP-003 §4 ("SHALL be rejected at compile time") and AC3; spec.md:679
 -- expect-build-error:

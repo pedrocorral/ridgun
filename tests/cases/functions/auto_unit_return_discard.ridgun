@@ -1,3 +1,4 @@
+-- @tests TS-UNIT-001
 -- case: functions declared with => () automatically discard a non-() final expression value without requiring -> ()
 -- source: FR-COMP-014 §4 (automatic unit return discarding on => () functions)
 -- expect-output:

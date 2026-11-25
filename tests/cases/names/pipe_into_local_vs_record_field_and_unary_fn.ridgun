@@ -1,3 +1,4 @@
+-- @tests TS-UNIT-001
 -- case: Non-terminal `expr -> name` binds a local variable when `name` is referenced later in the block, even if a record field or unary function shares `name`; terminal `expr -> name` invokes the getter/function (TASK-0045)
 -- source: FR-COMP-014 §1 (pipeline local binding vs unary function/getter call)
 -- expect-output:

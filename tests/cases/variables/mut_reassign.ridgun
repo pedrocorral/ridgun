@@ -1,3 +1,4 @@
+-- @tests TS-COMP-003
 -- case: mut x = …, then x = … in the same scope, updates x
 -- source: FR-COMP-003 §4 and AC3; spec.md:674-695
 -- expect-output:

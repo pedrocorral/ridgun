@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-031]
 status: automated
 automated_in:
+  - src/test/ridgun/test operator matrix.ridgun
   - tests/cases/tensors/bytes_as_words_and_tensors_side_by_side.ridgun
   - tests/cases/tensors/elementwise_index_of_reals_fails.ridgun
   - tests/cases/tensors/elementwise_index_out_of_range_exits.ridgun
@@ -29,6 +30,7 @@ automated_in:
   - tests/cases/tensors/words_in_bytes_at_any_place_and_byte_order.ridgun
   - tests/cases/tensors/words_of_the_wrong_width_fails.ridgun
   - tests/cases/tensors/words_out_of_the_bytes_exits.ridgun
+  - tests/runtime/run-fuse-levels.sh
 ---
 # TS-COMP-031 — Element-wise expressions on tensors
 
@@ -36,7 +38,7 @@ automated_in:
 - The compiler under test: `bin/ridgunc` (or `RIDGUNC=<path>`).
 - Run the cases with `sh tests/run-groups.sh tensors`. Each case is built and run with the LLVM back end and with the pure x86-64 encoder.
 - `FLAGS=--wasm sh tests/run-groups.sh tensors` runs the same cases on WebAssembly.
-- With the LLVM back end the program runs the widest version of the loop the machine has (plain x86-64, AVX2 or AVX-512). `sh tests/runtime/run-fuse-levels.sh` runs ten of the cases at each level (`RIDGUN_CPU=2`, `3`, `4`); that script carries no marker.
+- With the LLVM back end the program runs the widest version of the loop the machine has (plain x86-64, AVX2 or AVX-512). `sh tests/runtime/run-fuse-levels.sh` runs ten of the cases at each level (`RIDGUN_CPU=2`, `3`, `4`); that script carries the marker of this TS.
 - The cases check results and errors. No case of this TS checks that the expression is one loop, or its speed.
 
 ## Steps / inputs
@@ -101,12 +103,12 @@ All paths are under `tests/cases/tensors/`.
 - FR-COMP-031 AC-8 → `fused_statements_share_one_loop.ridgun`.
 - FR-COMP-031 AC-9 → `elementwise_real_tensor_with_int_fails.ridgun`, `elementwise_tensors_of_two_types_fails.ridgun`.
 - FR-COMP-031 AC-10 → `elementwise_shapes_differ_exits.ridgun`.
-- FR-COMP-031 AC-11 → partly: the cases of this TS run with the LLVM back end at the widest level of the machine, with the pure x86-64 encoder, and with WebAssembly under `FLAGS=--wasm`. Levels 2, 3 and 4 are proven by `tests/runtime/run-fuse-levels.sh`, which carries no marker and runs ten of the 24 cases.
+- FR-COMP-031 AC-11 → partly: the cases of this TS run with the LLVM back end at the widest level of the machine, with the pure x86-64 encoder, and with WebAssembly under `FLAGS=--wasm`. Levels 2, 3 and 4 are proven by `tests/runtime/run-fuse-levels.sh` for ten of the 24 cases; the other cases are not run at each level.
 - FR-COMP-031 AC-12 → `elementwise_selection_by_index.ridgun`, `elementwise_index_out_of_range_exits.ridgun`, `elementwise_index_of_reals_fails.ridgun`.
 - FR-COMP-031 AC-13 → `tensor_sum_min_and_max_run_in_the_loop.ridgun`.
 - FR-COMP-031 AC-14 → `mulhi_and_clmul_on_numbers_and_tensors.ridgun`.
 - FR-COMP-031 AC-15 → partly: `mulhi_and_clmul_on_numbers_and_tensors.ridgun` proves the values. "With and without the instruction of the processor" needs the run at level 2 of `tests/runtime/run-fuse-levels.sh` and the pure x86-64 encoder; Whether level 2 turns the instruction off was not checked for this document.
-- FR-COMP-031 AC-16 → not proven by an automated test of this TS; `src/test/ridgun/test operator matrix.ridgun` (rows `E`, no marker) is the table of the criterion.
+- FR-COMP-031 AC-16 → `src/test/ridgun/test operator matrix.ridgun` (rows `E`): each integer operator between two `U64`, `U8`, `U16` or `U32` tensors builds with the LLVM back end and with the pure x86-64 encoder and prints the two expected elements, or does not build where the row says `err`.
 - FR-COMP-031 AC-17 → `fused_step_repeated_by_its_own_call.ridgun`.
 - FR-COMP-031 AC-18 → `bytes_as_words_and_tensors_side_by_side.ridgun`, `words_from_bytes_of_a_wrong_length_exits.ridgun`, `tensor_bytes_of_a_word_tensor_fails.ridgun`.
 - FR-COMP-031 AC-19 → not proven by an automated test of this TS. No test file in `tests/` or `src/test/` runs ChaCha20 on a page of 4096 bytes.
@@ -126,6 +128,8 @@ Not proven by an automated test of this TS (points of the Statement that no crit
 - see TS-COMP-011 for bounds of time and memory of tensor code.
 - Signed packed types, comparisons inside an expression and ARM64 are out of the scope of FR-COMP-031.
 
-## Tests without a marker that belong here
+## Tests that got the marker on 2026-11-25
+These files proved a criterion of this TS, or a point of its requirement, and carried no marker. They carry `@tests TS-COMP-031` now and are in `automated_in`. What each one proves, as it was written when the list was made:
+
 - `tests/runtime/run-fuse-levels.sh` → FR-COMP-031 AC-11 (the same output at levels 2, 3 and 4 of the LLVM back end).
 - `src/test/ridgun/test operator matrix.ridgun` → FR-COMP-031 AC-16 (rows `E`). The same file proves FR-COMP-030 AC-6 and is also named in TS-COMP-030; it can carry both markers.

@@ -1,3 +1,4 @@
+-- @tests TS-COMP-005
 -- aspect: errors
 -- case: --strict refuses an underscore in the name of an `op ::` declaration; the header is read from its own line
 -- source: book 02:193-197; the header pass reads each header from its line since 1.0.62

@@ -1,3 +1,4 @@
+-- @tests TS-COMP-003
 -- case: and, or, xor, not on Bool give the classic truth tables
 -- source: spec.md:313-329; FR-COMP-003 §4 (lowercase word operators)
 -- expect-output:

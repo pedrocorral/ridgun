@@ -1,3 +1,4 @@
+-- @tests TS-COMP-016
 -- case: Int literal forms: negative, hexadecimal, digit separators and the _KB/_MB/_GB suffixes
 -- source: book 03:67 (-100, 0xFF00, 1_000_000), book 03:87-98 (64_KB = 65536, 16_MB = 16777216, 0xFF_00)
 -- expect-output:

@@ -1,3 +1,5 @@
+-- @tests TS-COMP-009
+-- @tests TS-COMP-013
 -- case: 50 000 send/receive round trips on one stateless agent keep memory flat
 -- source: FR-COMP-002 (RMM: "leak-free", deterministic release, FR-COMP-002:24) and FR-COMP-009 §4 (agents release their values);
 --   Solstice register RG-069 measured 0.56 KB kept per message (RSS 4.2 MB → 32.9 MB for 50 000)

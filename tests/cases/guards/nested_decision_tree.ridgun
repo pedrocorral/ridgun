@@ -1,3 +1,4 @@
+-- @tests TS-COMP-003
 -- case: FR-COMP-003 Case 3's four-level decision tree with |. closers, every leaf reached once
 -- source: FR-COMP-003 §3 (evaluate_payment, verbatim body; names spaced for --strict)
 -- expect-output:

@@ -1,3 +1,4 @@
+-- @tests TS-COMP-008
 -- aspect: errors
 -- case: --strict reads the header of every function of the program: an error in the last one, after others that are right, is reported
 -- source: book 02:193-197; FR-COMP-008; the header pass was rewritten in 1.0.61

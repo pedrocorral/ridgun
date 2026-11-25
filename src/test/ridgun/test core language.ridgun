@@ -1,12 +1,12 @@
 -- ============================================================
 -- src/test/ridgun/test core language.ridgun
 -- Ridgun Test Suite: ADTs, Custom Operators & Variadics
--- @tests FR-COMP-001
--- @tests FR-COMP-002
--- @tests FR-COMP-003
--- @tests FR-COMP-005
--- @tests FR-COMP-012
--- @tests FR-COMP-013
+-- @tests TS-COMP-001
+-- @tests TS-COMP-002
+-- @tests TS-COMP-003
+-- @tests TS-COMP-005
+-- @tests TS-COMP-012
+-- @tests TS-COMP-013
 -- ============================================================
 
 import test
@@ -76,7 +76,7 @@ fn :: elegir Bool [Int] [Int] => [Int]
         | cond = a
         | otherwise = b
 
--- @tests FR-COMP-002
+-- @tests TS-COMP-002
 fn :: cmm trace elegir Bool => Int Int Int Int Int Int
       cmm trace elegir cond =
         base_live = cmm live blocks
@@ -132,7 +132,7 @@ fn :: rmm2 trace nested => Int Int Int
         vivos_final = (cmm live blocks) - base
         (vivos_inicial, vivos_tras_xs, vivos_final)
 
--- @tests FR-COMP-003
+-- @tests TS-COMP-003
 -- 1. Unified `=` before `|` and 4-level nested decision tree with inline `|.` closers
 fn :: route request Int Int Bool Bool Int Int => Int
       route request method role is_signed is_admin payload_kb rate_limited =
@@ -408,7 +408,7 @@ fn :: with session check String (String => String) => String
 fn :: run lazy thunk (=> Int) => Int
       run lazy thunk thunk = thunk ()
 
--- @tests FR-COMP-014
+-- @tests TS-UNIT-001
 op :: [Int] compact limit Int => [Int]
       [] compact limit _ = []
       (x:xs) compact limit lim
@@ -460,7 +460,7 @@ op :: status tag Int on String => String
 fn :: lstat mode (Bool String Int Int Int String String Int String) => Int
       lstat mode (_, _, m, _, _, _, _, _, _) = m
 
--- @tests FR-COMP-009
+-- @tests TS-COMP-009
 fn :: sink accum step Int Int => Int
       sink accum step acc msg = acc + msg
 

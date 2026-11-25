@@ -6,8 +6,12 @@ covers: [FR-COMP-008]
 status: automated
 automated_in:
   - tests/cases/adts/function_type_in_a_type_gives_a_pair.ridgun
+  - tests/cases/parallel/dag_values.ridgun
   - tests/cases/records/generic_record_with_parameters_inside_other_types.ridgun
+  - tests/cases/strict/header_error_after_many_functions_is_reported.ridgun
+  - tests/cases/strict/headers_of_every_form_pass_strict_mode.ridgun
   - tests/cases/strict/output_with_a_generic_type_in_parentheses.ridgun
+  - tests/cases/strict/tuple_return_fails.ridgun
 ---
 # TS-COMP-008 — Space-separated types inside types and in strict headers
 
@@ -39,7 +43,9 @@ automated_in:
 - Sequence masks on tuples belong to FR-COMP-014; no TS of this folder has them yet.
 - This TS has no case that expects a build error.
 
-## Tests without a marker that belong here
+## Tests that got the marker on 2026-11-25
+These files proved a criterion of this TS, or a point of its requirement, and carried no marker. They carry `@tests TS-COMP-008` now and are in `automated_in`. What each one proves, as it was written when the list was made:
+
 - `tests/cases/strict/headers_of_every_form_pass_strict_mode.ridgun` → FR-COMP-008 AC-1 and AC-3, partly (several results, a function type, a list, a generic type in parentheses under `--strict`).
 - `tests/cases/parallel/dag_values.ridgun` → FR-COMP-008 AC-1, partly (a tuple result written `=> Int Int`). Its first source is FR-COMP-003.
 - `tests/cases/strict/tuple_return_fails.ridgun` → FR-COMP-008 statement point 1 under `--strict` (a comma tuple as result is refused); no criterion states it.

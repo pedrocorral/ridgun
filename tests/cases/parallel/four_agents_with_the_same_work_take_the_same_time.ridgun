@@ -1,3 +1,4 @@
+-- @tests TS-COMP-009
 -- aspect: speed, neighbours
 -- case: four agents that do the same long work at once (numbers, small texts and lists, no system call) end in about the same time: the slowest takes at most twice the fastest (in Vonkeep two of four sometimes took 2.5 times longer with idle cores)
 -- source: FR-COMP-009; Vonkeep request 4, 2026-11-16

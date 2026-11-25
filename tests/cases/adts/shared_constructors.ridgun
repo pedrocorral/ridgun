@@ -1,3 +1,4 @@
+-- @tests TS-COMP-005
 -- case: two types share constructor names (Error); calls and patterns resolve by the expected type
 -- source: FR-COMP-005 §1 and AC-1
 -- expect-output:

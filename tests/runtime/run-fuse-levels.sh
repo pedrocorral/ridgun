@@ -1,4 +1,5 @@
 #!/bin/sh
+# @tests TS-COMP-031
 # A fused element-wise loop is in the program three times: for the plain
 # x86-64 instructions, for AVX2 and for AVX-512 (FR-COMP-031). The case suite
 # runs the widest one this machine has. This builds the fused cases and runs

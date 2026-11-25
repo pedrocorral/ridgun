@@ -61,7 +61,7 @@ Eleven tests are functional. `bytes_crc32_and_conversions.ridgun` is a performan
 - FR-COMP-022 §4 (files) → `bytes_are_a_packed_tensor_u8.ridgun` (`write bytes` and `read bytes` with a tensor, `write bytes` with a list of `Int`), `bytes_read_from_a_pipe.ridgun` (a pipe and a procfs file). A terminal is not tested.
 - FR-COMP-022 §5 (file descriptors) → partly: `bytes_are_a_packed_tensor_u8.ridgun` calls `sys write from`. No test in `tests/` or `src/test/` calls `sys read into`.
 - FR-COMP-022 §6 (system calls with buffers) → `sys_call_numbers_buffers_and_errors.ridgun`, `bytes_are_a_packed_tensor_u8.ridgun`
-- FR-COMP-022 §7 (hashes, removed in 1.0.56) → not proven by an automated test of this TS. The removal belongs to FR-COMP-034 AC-5. `tests/cases/removed/sha256_builtins_fail.ridgun` (no marker) checks it.
+- FR-COMP-022 §7 (hashes, removed in 1.0.56) → not proven by an automated test of this TS. The removal belongs to FR-COMP-034 AC-5. `tests/cases/removed/sha256_builtins_fail.ridgun` (TS-COMP-034) checks it.
 - FR-COMP-022 §8 (CRC-32) → `bytes_are_a_packed_tensor_u8.ridgun` (the value `3421780262` for `"123456789"`, the same value in two parts, a tensor as data), `bytes_crc32_range_out_of_bounds_fails.ridgun`
 - FR-COMP-022 §9 (speed) → partly: `bytes_crc32_and_conversions.ridgun`. The limit of the case is 1 500 ms for the whole program, which also does 10 000 000 byte reads. The requirement gives 0.5 s for the CRC and 1 s for the conversions. The case does not time each part alone.
 - FR-COMP-022 §10 (backends) → partly: the runner builds every case for LLVM and for the pure x86-64 encoder. No test proves that the two use one runtime routine, and no test runs on ARM64.
@@ -70,8 +70,8 @@ Eleven tests are functional. `bytes_crc32_and_conversions.ridgun` is a performan
 ## Not covered here (to avoid duplication)
 - Tensors of the other element types, shape patterns in general and bounds errors: see TS-COMP-020.
 - The numeric element types and `Tensor_GPU`: see TS-COMP-018.
-- The system builtins of FR-COMP-007 other than `sys call`: not here. No TS id has the number of that requirement for them (TS-COMP-007 is about names).
-- SHA-256 as a processor operation: see TS-COMP-034. The removal of the SHA-256 builtins is checked by `tests/cases/removed/sha256_builtins_fail.ridgun`, which has no marker and names FR-COMP-034 AC-5.
+- The system builtins of FR-COMP-007 other than `sys call`: not here. They are in TS-COMP-005 (the unit suite `test lib and plugins.ridgun`); TS-COMP-007 is about names.
+- SHA-256 as a processor operation: see TS-COMP-034. The removal of the SHA-256 builtins is checked by `tests/cases/removed/sha256_builtins_fail.ridgun`, which carries the marker of TS-COMP-034 and names FR-COMP-034 AC-5.
 - Packed `U16` and `U32` tensors and words read from bytes: see TS-COMP-031.
 - The clocks: see TS-COMP-023.
 - The other compile errors of the section "Typing" (element-wise and bitwise operators, row and column slices, maps over a `Tensor[U8]`, an expression that must first be bound to a variable): no test of this TS.

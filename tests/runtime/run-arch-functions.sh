@@ -1,4 +1,5 @@
 #!/bin/sh
+# @tests TS-COMP-034
 # An `arch ::` function (FR-COMP-034) has a portable definition and variants on
 # the instructions of a processor. The case suite runs the variant this machine
 # has. This builds the cases and runs each twice: as it is, and with

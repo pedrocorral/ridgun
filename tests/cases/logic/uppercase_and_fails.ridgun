@@ -1,3 +1,4 @@
+-- @tests TS-COMP-003
 -- case: uppercase AND is rejected; logical operators must be lowercase (and, or, xor, not)
 -- source: FR-COMP-003 §4 (word-based logical operators SHALL be lowercase)
 -- expect-build-error: undefined

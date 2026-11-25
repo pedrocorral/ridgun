@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# @tests TS-COMP-034
+# @tests TS-COMP-035
 # Toolchain check for docs/compiler/FINDINGS.md A10: `ridgunc build --so` stops on the errors of
 # `arch ::` and `idem ::` declarations that `ridgunc build` stops on, and still makes a library
 # from a source without them.

@@ -1,3 +1,4 @@
+-- @tests TS-COMP-005
 -- case: --strict refuses "_" in a fn declaration's name
 -- source: book 02:193-197 (--strict: "_" in fn/op names is a compile error)
 -- expect-build-error: strict mode

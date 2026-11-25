@@ -1,4 +1,5 @@
 #!/bin/sh
+# @tests TS-COMP-006
 # aspect: context
 # Every acceptance case, taken the way a project takes a library: everything but `main` goes
 # into a bundle in .stable/deps (`module :: caselib`), and `main` imports it. The program must

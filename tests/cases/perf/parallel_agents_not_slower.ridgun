@@ -1,3 +1,4 @@
+-- @tests TS-COMP-009
 -- case: 8 agents doing 8 equal CPU-bound jobs at once take no longer than one thread doing them one after another
 -- source: no promise in the docs (proposal): FR-COMP-009 §6 leaves parallel execution to the analyser. Solstice
 --   register RG-079 measured 8 agents at once 8× slower in total; the compiler team's TASK-0024 reports 101 ms in

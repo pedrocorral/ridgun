@@ -4,7 +4,7 @@
 -- ADR-0013). Needs wabt 1.0.36 (wasm-validate, wasm2c) and cc: the program
 -- runs through tests/wasm/run-wasm.sh. The expected outputs are those of
 -- the x86-64 build of the same programs.
--- @tests FR-COMP-026
+-- @tests TS-COMP-026
 -- ============================================================
 import test
 import ast

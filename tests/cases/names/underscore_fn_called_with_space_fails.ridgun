@@ -1,3 +1,4 @@
+-- @tests TS-COMP-005
 -- case: calling "report build status" when fn :: report_build_status is declared fails (" " != "_")
 -- source: FR-COMP-005 §5 (" " and "_" are distinct in function names in all compilation modes)
 -- no-strict

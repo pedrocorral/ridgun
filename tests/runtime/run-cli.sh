@@ -1,4 +1,5 @@
 #!/bin/sh
+# @tests TS-COMP-034
 # aspect: errors, result, targets, neighbours, speed, context
 # The command line of ridgunc: what it does with a word it does not know, and where its flags
 # may stand.

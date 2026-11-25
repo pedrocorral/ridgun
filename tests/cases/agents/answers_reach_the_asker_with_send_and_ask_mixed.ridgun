@@ -2,6 +2,7 @@
 -- case: one stateful agent takes `send` from the main thread, which reads its answers with `try receive from`, while 8 client agents on other threads use `ask` on it: every answer reaches the thread that asked (the shape of the server of Vonkeep, where answers were seen shifted by one under load)
 -- source: FR-COMP-009 (a reply goes to the calling thread); Vonkeep request 3, 2026-11-16
 -- @tests TS-COMP-009
+-- @tests TS-COMP-013
 -- expect-output:
 --   wrong answers of the clients: 0
 --   wrong answers of the main thread: 0

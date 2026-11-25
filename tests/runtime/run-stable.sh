@@ -1,4 +1,7 @@
 #!/bin/sh
+# @tests TS-COMP-034
+# @tests TS-TOOL-001
+# @tests TS-TOOL-002
 # aspect: result, errors, neighbours, speed
 # The build tool on a project made with `stable new`:
 #   - `stable run` after `stable build` runs what was built: `stable build` writes the stamp

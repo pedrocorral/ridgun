@@ -1,3 +1,4 @@
+-- @tests TS-COMP-009
 -- case: an agent whose step is a lambda or a function value answers like one whose step is a named function: a list state that grows to 2 elements, a list reply, a tuple state with a step that returns only the state (Solstice report rg115-paso-lambda, 2026-11-12)
 -- source: FR-COMP-009 §1-§2 (S M => S R and S M => S); the form of a lambda or a function value is read from its type when the agent is made
 -- no-strict: a step over a tuple state needs a nested tuple return type, which --strict rejects

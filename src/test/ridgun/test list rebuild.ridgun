@@ -1,3 +1,4 @@
+-- @tests TS-COMP-024
 -- aspect: result, errors
 -- Unit tests of the pass "A rebuilt cons pattern is the matched list" (compiler.ridgun,
 -- FR-COMP-024): a clause that takes a list apart and builds the same list again uses the

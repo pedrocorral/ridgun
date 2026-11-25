@@ -1,3 +1,4 @@
+-- @tests TS-COMP-001
 -- case: a function value called with a list as its second argument gets the whole list, with 1 element or more, directly and as a stateful agent's step; closures keep working (Solstice report rg115-paso-lambda, 2026-11-12)
 -- source: FR-COMP-001 §1 (first-class function values); FR-COMP-009 §1-§2 (a step gets the whole message)
 -- expect-output:

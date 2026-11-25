@@ -1,4 +1,5 @@
 #!/bin/sh
+# @tests TS-COMP-013
 # aspect: speed, result
 # The time to lower a program grows with its size, not with its square, for two shapes that
 # tests/runtime/run-build-time.sh does not have:

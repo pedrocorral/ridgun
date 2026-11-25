@@ -5,8 +5,13 @@ level: functional
 covers: [FR-COMP-001]
 status: automated
 automated_in:
+  - src/test/ridgun/test core language.ridgun
   - tests/cases/functions/builtin_passed_to_map.ridgun
+  - tests/cases/functions/function_value_with_list_argument.ridgun
+  - tests/cases/functions/function_values.ridgun
+  - tests/cases/lists/map_filter_fold.ridgun
   - tests/cases/lists/parallel_map_and_filter_match_the_sequential_ones.ridgun
+  - tests/cases/lists/parallel_map_filter.ridgun
 ---
 # TS-COMP-001 — map, filter and fold, and their parallel forms
 
@@ -22,11 +27,12 @@ automated_in:
 |---|---|
 | `tests/cases/functions/builtin_passed_to_map.ridgun` | A builtin function given by name to `map` and to `fold` runs: `int to str` and `str len` through `map`, `str concat` through `fold`. |
 | `tests/cases/lists/parallel_map_and_filter_match_the_sequential_ones.ridgun` | `\|\|map` and `\|\|filter` give the same lists as `map` and `filter`, in the same order. The lists are empty, short, of exactly 8 elements, of odd length and of 1 000 elements. The functions are named functions, closures and a function that gives texts. A `\|\|map` runs inside a `\|\|map`. A list is used again after a `\|\|map`. |
+| `src/test/ridgun/test core language.ridgun` | Unit suite (run by `bin/stable test`): `map`, `\|\|map`, `filter`, `\|\|filter` with functions given by name give the same lists (`[2, 4, 6, 8, 10]`, `[2, 4, 6]`), and `fold add pair 0 [1, 2, 3, 4, 5]` gives `15`. |
 
 ## Expected results (map to acceptance criteria)
-- FR-COMP-001 AC1 → partly: `parallel_map_and_filter_match_the_sequential_ones.ridgun` proves that `||map f xs` equals `map f xs` for a named function of `Int`. It does not print the values `[1, 4, 9, 16]` of the criterion. The unmarked case `tests/cases/lists/map_filter_fold.ridgun` prints them.
-- FR-COMP-001 AC2 → partly: `parallel_map_and_filter_match_the_sequential_ones.ridgun` proves that `||filter p xs` equals `filter p xs`, and it prints `[2, 4, 6, 8, 10, 12]` for the even numbers of 1 to 12. It does not use the list `[1, 2, 3, 4]` of the criterion. The unmarked case `tests/cases/lists/map_filter_fold.ridgun` does.
-- FR-COMP-001 AC3 → partly: `builtin_passed_to_map.ridgun` proves a left `fold` with the builtin `str concat` (`abc`). No test of this TS runs `fold add 0 [1, 2, 3, 4]`. The unmarked case `tests/cases/lists/map_filter_fold.ridgun` does.
+- FR-COMP-001 AC1 → `map_filter_fold.ridgun` prints `[1, 4, 9, 16]` for `map square [1, 2, 3, 4]`; `parallel_map_filter.ridgun` prints the same for the parallel form and proves that `||map` equals `map` on 2 000 elements. `parallel_map_and_filter_match_the_sequential_ones.ridgun` proves that `||map f xs` equals `map f xs` for other lists and functions. `test core language.ridgun` asserts `map` and `||map` of a doubling function on `[1, 2, 3, 4, 5]`.
+- FR-COMP-001 AC2 → `map_filter_fold.ridgun` prints `[2, 4]` for `filter is even [1, 2, 3, 4]`; `parallel_map_filter.ridgun` prints the same for the parallel form and proves that `||filter` equals `filter` on 2 000 elements. `parallel_map_and_filter_match_the_sequential_ones.ridgun` prints `[2, 4, 6, 8, 10, 12]` for the even numbers of 1 to 12. `test core language.ridgun` asserts `filter` and `||filter` on `[1, 2, 3, 4, 5, 6]`.
+- FR-COMP-001 AC3 → `map_filter_fold.ridgun` prints `10` for `fold add 0 [1, 2, 3, 4]`. `builtin_passed_to_map.ridgun` proves a left `fold` with the builtin `str concat` (`abc`). `test core language.ridgun` asserts `fold add pair 0 [1, 2, 3, 4, 5]` is `15`.
 - beyond the criteria → `builtin_passed_to_map.ridgun` proves that a builtin is a function value like a function of the program (statement, point 1). `parallel_map_and_filter_match_the_sequential_ones.ridgun` proves the order of the result for empty lists, closures that capture a local, nested `||map`, and a list that has two uses.
 
 ## Not covered here (to avoid duplication)
@@ -36,9 +42,11 @@ automated_in:
 - see TS-COMP-009 for agents. FR-COMP-009 AC-5 names the worker pool that `||map` and `||filter` use.
 - This TS does not measure that `||map` uses more than one thread.
 
-## Tests without a marker that belong here
+## Tests that got the marker on 2026-11-25
+These files proved a criterion of this TS, or a point of its requirement, and carried no marker. They carry `@tests TS-COMP-001` now and are in `automated_in`. What each one proves, as it was written when the list was made:
+
 - `tests/cases/lists/map_filter_fold.ridgun` → FR-COMP-001 AC1, AC2, AC3 (the exact values of the criteria).
 - `tests/cases/lists/parallel_map_filter.ridgun` → FR-COMP-001 AC1, AC2 (order kept on 2 000 elements).
 - `tests/cases/functions/function_values.ridgun` → FR-COMP-001 statement point 1 (a function name is a value); no criterion states it.
 - `tests/cases/functions/function_value_with_list_argument.ridgun` → FR-COMP-001 statement point 1; no criterion states it. It also names FR-COMP-009.
-- `src/test/ridgun/test core language.ridgun` → it carries `@tests FR-COMP-001`, a requirement id in the place of a TS id. This TS did not check which criterion it proves.
+- `src/test/ridgun/test core language.ridgun` → FR-COMP-001 AC1, AC2, AC3 with other lists than those of the criteria (`[2, 4, 6, 8, 10]`, `[2, 4, 6]`, `15`). It carried `@tests FR-COMP-001`, a requirement id in the place of a TS id; the line is `@tests TS-COMP-001` now.

@@ -1,3 +1,5 @@
+-- @tests TS-COMP-034
+-- @tests TS-COMP-035
 -- aspect: result, neighbours
 -- case: --strict reads `arch ::` and `idem ::` declarations as the build does: a program with both builds in strict mode and prints the same
 -- source: FR-COMP-034, FR-COMP-035; the strict pass read them raw up to 1.0.60

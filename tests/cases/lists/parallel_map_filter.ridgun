@@ -1,3 +1,4 @@
+-- @tests TS-COMP-001
 -- case: ||map and ||filter give exactly what map and filter give, in the original order, on 2 000 elements
 -- source: FR-COMP-001 §3 (order preserved) and AC1-AC2
 -- expect-output:

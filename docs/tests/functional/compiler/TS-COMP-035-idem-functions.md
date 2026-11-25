@@ -10,6 +10,10 @@ automated_in:
   - tests/cases/functions/idem_with_arguments_runs_once_for_each.ridgun
   - tests/cases/functions/idem_without_arguments_runs_once.ridgun
   - tests/cases/parallel/idem_runs_once_across_threads.ridgun
+  - tests/cases/removed/agent_declaration_fails.ridgun
+  - tests/cases/removed/with_agent_fails.ridgun
+  - tests/cases/strict/arch_and_idem_functions_pass_strict_mode.ridgun
+  - tests/toolchain/so_refuses_arch_and_idem_errors.sh
 ---
 # TS-COMP-035 — `idem ::` functions
 
@@ -34,16 +38,18 @@ automated_in:
 - FR-COMP-035 AC-3 → `idem_with_arguments_runs_once_for_each.ridgun` (the first line of the output).
 - FR-COMP-035 AC-4 → `idem_runs_once_across_threads.ridgun`.
 - FR-COMP-035 AC-5 → `idem_that_calls_itself_with_the_same_arguments_stops.ridgun`.
-- FR-COMP-035 AC-6 → partly: `idem_does_not_take_a_function.ridgun` proves the parameter of a function type. `agent ::` and `with agent` are proven by `tests/cases/removed/agent_declaration_fails.ridgun` and `tests/cases/removed/with_agent_fails.ridgun`, which carry no marker.
+- FR-COMP-035 AC-6 → `idem_does_not_take_a_function.ridgun` (a parameter of a function type), `tests/cases/removed/agent_declaration_fails.ridgun` (`'agent ::' was removed in 1.0.54`) and `tests/cases/removed/with_agent_fails.ridgun` (`'with agent x = y do' was removed in 1.0.54`).
 - beyond the criteria → point 7 of the Statement (every target gives the same results) has no criterion; the five cases prove it when the two groups are run on the three targets.
 
 ## Not covered here (to avoid duplication)
 - see TS-COMP-009 for agents, sink agents and messages (FR-COMP-009).
 - see TS-COMP-034 for `arch ::`, the other declaration word added with `idem ::`.
-- `ridgunc check` and `ridgunc build --so` stop on the same `idem ::` errors as the build: `tests/runtime/run-cli.sh` and `tests/toolchain/so_refuses_arch_and_idem_errors.sh` (no marker; `docs/compiler/FINDINGS.md` A10).
+- `ridgunc check` and `ridgunc build --so` stop on the same `idem ::` errors as the build (`docs/compiler/FINDINGS.md` A10): `tests/toolchain/so_refuses_arch_and_idem_errors.sh`, which carries the marker of this TS, and `tests/runtime/run-cli.sh`, which carries the marker of TS-COMP-034 only.
 - The limits of FR-COMP-035 (no bound on the number of results, tensors as arguments, results not copied) are not tested.
 
-## Tests without a marker that belong here
+## Tests that got the marker on 2026-11-25
+These files proved a criterion of this TS, or a point of its requirement, and carried no marker. They carry `@tests TS-COMP-035` now and are in `automated_in`. What each one proves, as it was written when the list was made:
+
 - `tests/cases/removed/agent_declaration_fails.ridgun` → FR-COMP-035 AC-6 (`agent ::` stops the build; the message names `idem ::`).
 - `tests/cases/removed/with_agent_fails.ridgun` → FR-COMP-035 AC-6 (`with agent x = y do` stops the build).
 - `tests/cases/strict/arch_and_idem_functions_pass_strict_mode.ridgun` → beyond the criteria: `--strict` reads an `idem ::` declaration as the build does. The same file names FR-COMP-034 and is also listed in TS-COMP-034.

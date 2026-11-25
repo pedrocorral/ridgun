@@ -1,3 +1,4 @@
+-- @tests TS-COMP-005
 -- case: calling report_build_status when fn :: report build status is declared fails even without --strict (" " != "_")
 -- source: FR-COMP-005 §5 (" " and "_" are distinct in function names in all compilation modes)
 -- no-strict

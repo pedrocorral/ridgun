@@ -1,3 +1,4 @@
+-- @tests TS-COMP-009
 -- case: using a mutable variable v after piping it into an agent (v -> send to ag) is rejected with UseAfterChannelSendError
 -- source: FR-COMP-002 and FR-COMP-009 (affine ownership transfer on agent/channel send)
 -- expect-build-error: UseAfterChannelSendError on 'v'

@@ -1,3 +1,4 @@
+-- @tests TS-COMP-009
 -- case: a stateful agent answers every message with what its step returns, whatever its state looks like: a list that reaches 2 elements, a tuple state with a (state, reply) step, a tuple state with a step that returns only the state (Solstice report respuesta-de-agente-perdida, 2026-11-11)
 -- source: FR-COMP-009 §1-§2 (S M => S R and S M => S); the form is read from the step's signature
 -- no-strict: a (state, reply) step over a tuple state needs a nested tuple return type, which --strict rejects

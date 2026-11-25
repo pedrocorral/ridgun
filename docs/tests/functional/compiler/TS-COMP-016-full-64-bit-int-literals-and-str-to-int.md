@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-016]
 status: automated
 automated_in:
+  - tests/cases/literals/numbers.ridgun
   - tests/cases/literals/rg113_decimal_literal_out_of_range_fails.ridgun
   - tests/cases/literals/rg113_hex_literal_over_64_bits_fails.ridgun
   - tests/cases/literals/rg113_int64_literals.ridgun
@@ -40,5 +41,7 @@ automated_in:
 - The memory behaviour of values that do not fit an immediate `Int` (FR-COMP-011): see TS-COMP-011.
 - The `_ms`, `_s` and `_min` suffixes: no test of this TS uses them.
 
-## Tests without a marker that belong here
+## Tests that got the marker on 2026-11-25
+These files proved a criterion of this TS, or a point of its requirement, and carried no marker. They carry `@tests TS-COMP-016` now and are in `automated_in`. What each one proves, as it was written when the list was made:
+
 - `tests/cases/literals/numbers.ridgun` → FR-COMP-016 Statement §1 (digit separators and unit suffixes keep their meaning). No acceptance criterion states this, and the file names no requirement. It is a candidate only.

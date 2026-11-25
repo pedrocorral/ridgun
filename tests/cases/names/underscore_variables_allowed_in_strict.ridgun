@@ -1,3 +1,4 @@
+-- @tests TS-COMP-005
 -- case: parameters, local variables, pipe bindings, and record fields may always contain "_" even in --strict mode
 -- source: FR-COMP-005 §5 (variables and record fields are single-token data bindings and always allow "_")
 -- expect-output:

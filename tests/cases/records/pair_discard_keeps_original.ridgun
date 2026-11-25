@@ -1,3 +1,4 @@
+-- @tests TS-COMP-011
 -- case: discarding one part of a returned pair with `_` releases only that part; the record it was copied from keeps its lists, before and after a kept copy (compiler defect report 2026-11-11, item 1)
 -- source: RMM1/RMM2 (a value is released once, by its last owner); FR-COMP-011
 -- expect-output:

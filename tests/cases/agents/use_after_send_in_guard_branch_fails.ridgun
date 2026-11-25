@@ -1,3 +1,4 @@
+-- @tests TS-COMP-009
 -- aspect: errors
 -- case: a mutable variable sent in one branch of a guard and used after the guard is refused: that branch may be the one that ran
 -- source: docs/compiler/FINDINGS.md A15

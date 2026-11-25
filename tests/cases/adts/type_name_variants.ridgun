@@ -1,3 +1,4 @@
+-- @tests TS-COMP-005
 -- case: a sum type with bare type-name variants accepts bare values and Type values, and matches literal and typed patterns
 -- source: FR-COMP-005 §4 and AC-4 (type Something = String | Int | MyStruct Real Int, expand type Something = Bool)
 -- expect-output:

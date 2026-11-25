@@ -1,4 +1,5 @@
 #!/bin/sh
+# @tests TS-COMP-034
 # aspect: context, speed, memory
 # A program takes the libraries the way every project but libs takes them: as bundles in
 # .stable/deps. This builds such a program with the crypto library of ../libs and checks:

@@ -5,12 +5,16 @@ level: functional
 covers: [FR-COMP-011, FR-COMP-004]
 status: automated
 automated_in:
+  - src/test/ridgun/test llvm codegen.ridgun
+  - src/test/ridgun/test parallel and tensors.ridgun
   - tests/cases/functions/borrowed_pattern_parameters.ridgun
+  - tests/cases/functions/function_of_one_parameter_given_two_arguments.ridgun
   - tests/cases/functions/function_value_given_more_arguments_in_a_long_loop.ridgun
   - tests/cases/functions/function_value_of_one_parameter_given_more_arguments.ridgun
   - tests/cases/functions/function_value_of_two_parameters_given_three_arguments_fails.ridgun
   - tests/cases/functions/mutual_tail_calls_3m.ridgun
   - tests/cases/functions/mutual_tail_calls_with_ten_parameters.ridgun
+  - tests/cases/functions/tail_call_100m.ridgun
   - tests/cases/functions/tail_call_to_pattern_parameter_function.ridgun
   - tests/cases/lists/function_that_reads_a_list_leaves_it_to_its_caller.ridgun
   - tests/cases/lists/record_fields_stay_intact_when_a_field_is_taken.ridgun
@@ -22,6 +26,7 @@ automated_in:
   - tests/cases/perf/append_through_borrowing_callee.ridgun
   - tests/cases/perf/calls_with_eight_or_more_parameters_cost_like_seven.ridgun
   - tests/cases/perf/field_reads_and_small_calls.ridgun
+  - tests/cases/perf/list_append_and_prepend.ridgun
   - tests/cases/perf/list_in_a_rebuilt_record_is_not_copied.ridgun
   - tests/cases/perf/list_taken_out_of_a_pair_grows_in_place.ridgun
   - tests/cases/perf/many_small_records_cost_the_same_in_each_round.ridgun
@@ -33,6 +38,7 @@ automated_in:
   - tests/cases/perf/text_length_and_literal_comparison_cost_like_a_count.ridgun
   - tests/cases/perf/two_texts_compared_and_a_text_field_cost_like_a_count.ridgun
   - tests/cases/records/field_name_also_a_function.ridgun
+  - tests/cases/records/pair_discard_keeps_original.ridgun
   - tests/cases/runtime/live_values_among_garbage_do_not_keep_the_memory.ridgun
   - tests/cases/runtime/region_quota_counts_the_bytes_of_its_body.ridgun
   - tests/cases/strings/text_compared_with_a_literal.ridgun
@@ -115,10 +121,17 @@ The allocator:
 | `tests/cases/runtime/live_values_among_garbage_do_not_keep_the_memory.ridgun` | A program that makes 10 000 records in each of 300 rounds and keeps 50 of each round ends with its 15 000 records inside 150 MB. |
 | `tests/cases/runtime/region_quota_counts_the_bytes_of_its_body.ridgun` | `with region` counts the bytes its body asks for: a body too large gives `QuotaExceeded`, a small body gives its value, and a region inside a region counts for both. |
 
+The unit suites (run by `bin/stable test`):
+
+| Test file | What it checks |
+|---|---|
+| `src/test/ridgun/test parallel and tensors.ridgun` | Section "FR-COMP-011": `Tensor[U64 * 160000 * 16]` is made in less than 200 ms and keeps a write to its first and to its last element; a function that returns `Int` and writes an element of its tensor parameter changes the tensor of the caller, also through `map f in z_(i,)`. Section "Speed & Zero-Leak Benchmarks": 2 000 rounds of `blamka p16` on one row take less than 500 ms and leave no live block. |
+| `src/test/ridgun/test llvm codegen.ridgun` | The LLVM IR of single instructions has the fast paths (`__rg_fast_bin_op`, the slot routines, `__rg_str_char_at_fast`, the row and column routines of the builtins 92 to 95, `__rg_fast_einsum`), the register calling convention of OPT-013 (`@__rg_fn_7_reg`, `tailcc`), and the tail calls of OPT-019. `llc` accepts a whole module. A function that returns `()` and writes its tensor parameter changes the tensor of the caller. A self tail call of 50 000 rounds; `map`, `filter` and `fold` with a named function and with a lambda give the same (OPT-014). The list of LLVM tools the build asks for is the list its script runs. |
+
 ## Expected results (map to acceptance criteria)
 - FR-COMP-011 AC-1 → not proven by an automated test of this TS. It is a criterion about a document (`docs/etc/compiler_optimizations.md`).
-- FR-COMP-011 AC-2 → not proven by an automated test of this TS. The unmarked suite `src/test/ridgun/test parallel and tensors.ridgun` allocates the tensor of 160000 by 16 `U64` and prints the time; this TS did not check that it asserts the 50 ms.
-- FR-COMP-011 AC-3 → not proven by an automated test of this TS. No test with 600 000 rounds of `sha256 raw` was found in `tests/cases/`, `tests/runtime/` or `src/test/`.
+- FR-COMP-011 AC-2 → partly: `test parallel and tensors.ridgun` allocates `Tensor[U64 * 160000 * 16]` and asserts less than 200 ms (the criterion says 50 ms); a function that returns `Int` keeps its write in the caller. `test llvm codegen.ridgun` proves the same for a function that returns `()`. The time of the change inside the function is not measured.
+- FR-COMP-011 AC-3 → partly: `test parallel and tensors.ridgun` asserts 2 000 rounds of the BlaMka permutation in less than 500 ms. No test has 600 000 rounds of `sha256 raw` (that builtin left the compiler in 1.0.56). The Argon2id run under 1 100 ms is in `test lib and plugins.ridgun` (section 9), which does not carry the marker of this TS.
 - FR-COMP-011 AC-4 → `field_reads_and_small_calls.ridgun` (`max-ms: 400`, on LLVM) and `borrowed_pattern_parameters.ridgun` (same results, no leaked blocks).
 - FR-COMP-011 AC-5 → `rebuilt_cons_pattern_is_the_matched_list.ridgun` (`max-ms: 1000`, `max-rss-mb: 256`). Partly for "on every backend": the runner checks the time on LLVM only; it checks the output and the memory on the x86-64 encoder too.
 - FR-COMP-011 AC-6 → `list_in_a_rebuilt_record_is_not_copied.ridgun` (`max-ms: 1500`, `max-rss-mb: 256`) and `record_fields_stay_intact_when_a_field_is_taken.ridgun`. Partly for "on every backend", for the same reason as AC-5.
@@ -145,13 +158,15 @@ The allocator:
 - see TS-COMP-021 for the time of `sort by`, and TS-COMP-024 for the prelude helpers that are linear and for an item put back that is not a copy.
 - see TS-COMP-027 for conversions between `Int` and `Real`, and TS-COMP-016 for `str to int`.
 - see TS-COMP-005 and TS-COMP-007 for the other rules of names.
-- see TS-COMP-001 for `map`, `filter` and `fold` (OPT-014 has no test of its own here).
+- see TS-COMP-001 for `map`, `filter` and `fold` (OPT-014 is asserted once in `test llvm codegen.ridgun`).
 - The tensor points of FR-COMP-011 (statement points 2 to 6, OPT-004 to OPT-014) are not in this TS.
 
-## Tests without a marker that belong here
+## Tests that got the marker on 2026-11-25
+These files proved a criterion of this TS, or a point of its requirement, and carried no marker. They carry `@tests TS-COMP-011` now and are in `automated_in`. What each one proves, as it was written when the list was made:
+
 - `tests/cases/records/pair_discard_keeps_original.ridgun` → it names FR-COMP-011; it proves that a value is released once (a part of a pair discarded with `_`); no criterion states it.
 - `tests/cases/functions/tail_call_100m.ridgun` → FR-COMP-004 statement point 3 (a self tail call in constant memory); AC-5 states only calls between functions.
-- `src/test/ridgun/test parallel and tensors.ridgun` → FR-COMP-011 AC-2, partly (it allocates the 20 MiB tensor). It carries `@implements FR-COMP-011` and no `@tests` line.
-- `src/test/ridgun/test llvm codegen.ridgun` → it carries `@implements FR-COMP-004`; this TS did not check which criterion it proves.
+- `src/test/ridgun/test parallel and tensors.ridgun` → FR-COMP-011 AC-2 and AC-3, partly. It carries `@implements FR-COMP-011`; the line `@tests TS-COMP-011` was added on 2026-11-25.
+- `src/test/ridgun/test llvm codegen.ridgun` → FR-COMP-011 AC-2, partly, and beyond the criteria: points of the Statement of FR-COMP-011 (OPT-008, OPT-011, OPT-013, OPT-014) and OPT-019. It carries `@implements FR-COMP-004`, `FR-COMP-010` and `FR-COMP-011`; the line `@tests TS-COMP-011` was added on 2026-11-25.
 - `tests/cases/perf/list_append_and_prepend.ridgun` → a list built at either end is linear; a proposal, and its `source:` line names no requirement.
 - `tests/cases/functions/function_of_one_parameter_given_two_arguments.ridgun` → the same rule as the `function_value_...` cases of this TS (`adder 5 10`); it names no requirement.

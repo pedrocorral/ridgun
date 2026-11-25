@@ -1,3 +1,4 @@
+-- @tests TS-COMP-005
 -- case: expand type adds fields to a record, with accessors and with updates
 -- source: FR-COMP-005 §2 and AC-2 (ServerConfig example); record update form `r with f = v` (current syntax)
 -- expect-output:

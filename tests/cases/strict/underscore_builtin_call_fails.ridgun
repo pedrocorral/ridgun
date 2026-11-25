@@ -1,3 +1,4 @@
+-- @tests TS-COMP-005
 -- case: --strict refuses "_" in a built-in function call (e.g. str_len instead of str len)
 -- source: FR-COMP-005 §5 (--strict forbids "_" in all function and built-in calls)
 -- expect-build-error: strict mode

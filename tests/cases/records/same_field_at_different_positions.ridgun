@@ -1,3 +1,4 @@
+-- @tests TS-COMP-012
 -- case: two records of one module with a field of the same name at different positions: reading it, setting it with `with`, calling it and passing its accessor as a value use the position of the value's own record; a record of an imported module keeps its own position too (libs report campo-compartido, 2026-11-12)
 -- source: FR-COMP-001 (records: field accessors and `with`)
 -- expect-output:

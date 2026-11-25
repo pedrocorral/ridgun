@@ -1,3 +1,4 @@
+-- @tests TS-COMP-034
 -- aspect: errors
 -- case: a processor operation called from another with a group of another size (two elements from `group pick` where four are declared) stops the build with a message that names the operation called; up to 1.0.67 the build passed and the call was made with the wrong type
 -- source: docs/compiler/FINDINGS.md A9

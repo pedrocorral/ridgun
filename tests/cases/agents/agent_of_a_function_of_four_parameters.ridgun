@@ -1,3 +1,4 @@
+-- @tests TS-COMP-009
 -- aspect: result, neighbours
 -- case: an agent of a function of four parameters takes a tuple of four as its message and answers with the result, as an agent of a function of three does; up to 1.0.67 the answer was ()
 -- source: docs/compiler/FINDINGS.md A12
