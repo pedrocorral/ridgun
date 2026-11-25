@@ -249,7 +249,7 @@ fn :: test label lookup and leb readers => ()
         assert equals (wasm sleb at [192, 0] 0) 64
         assert equals (wasm sleb at [0, 144, 136, 4] 1) 66576
         assert equals (wasm uleb at [192, 0] 0) 64
-        assert equals (list len (host llvm tools)) 7
+        assert equals (list len (host llvm tools)) 5
 
 fn :: main => ()
       main =

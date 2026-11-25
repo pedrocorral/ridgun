@@ -222,9 +222,12 @@ fn :: resolve work root from home String => String
       resolve work root from home "" = "/tmp/ridgun-compiler-tests-work"
       resolve work root from home home = home + "/.cache/ridgun-compiler-tests/work"
 
+-- The runner empties its work folder when it starts: two runners at one time need two
+-- folders (`RIDGUN_TESTS_WORK`), or the second deletes the builds of the first and its
+-- cases fail with "does not build:" and no text (seen on 2026-11-25).
 fn :: resolve work root => String
       resolve work root =
-        resolve work root from home (sys getenv "HOME")
+        pick non empty (sys getenv "RIDGUN_TESTS_WORK") (resolve work root from home (sys getenv "HOME"))
 
 fn :: run sh capture String String Int => Int String Int Int
       run sh capture cmd cwd timeout_s =
