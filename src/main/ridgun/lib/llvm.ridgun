@@ -18,6 +18,7 @@ import x86rt
 import llvminl
 import timing
 import parser
+import names
 
 -- ── Tree-Based O(N log N) String Concatenation ──────────────
 
@@ -1291,13 +1292,13 @@ type RLlFn = LlFn Int String String Int [String]
 -- texts it mentions (a key and a definition for each).
 -- `ids`: the number each function has in the IR (`llvm stable ids`). The linkage of a
 -- function is worked out with the numbers of the program, which are in order.
-fn :: emit llvm fn records [RNativeFn] Int String Int RStrIntMap [Int] [RLlFn] => [RLlFn]
+fn :: emit llvm fn records [RNativeFn] Int String Int (RNameMap Int) [Int] [RLlFn] => [RLlFn]
       emit llvm fn records [] _ _ _ _ _ acc =  list reverse acc
       emit llvm fn records ((NativeFn fid nm ar ns ins):fs) rodata_len rodata base ids targets acc =
         rest_t = llvm drop targets below targets fid
         emit llvm fn record fs rodata_len rodata base ids rest_t acc (llvm stable id ids fid) nm ar ns (llvm name texts ins rodata base ids [] []) (llvm target linkage rest_t fid)
 
-fn :: emit llvm fn record [RNativeFn] Int String Int RStrIntMap [Int] [RLlFn] Int String Int Int ([RNativeInstr], [String]) String => [RLlFn]
+fn :: emit llvm fn record [RNativeFn] Int String Int (RNameMap Int) [Int] [RLlFn] Int String Int Int ([RNativeInstr], [String]) String => [RLlFn]
       emit llvm fn record fs rodata_len rodata base ids rest_t acc fid nm ar ns (ins, defs) lk =
         fn_ir = emit llvm fn linked (NativeFn fid nm ar ns ins) rodata_len lk
         emit llvm fn records fs rodata_len rodata base ids rest_t ([LlFn fid nm fn_ir (llvm fn wrap len fid ar (llvm fn hinted fid ar ns ins)) defs] :: acc)
@@ -1309,24 +1310,24 @@ fn :: emit llvm fn record [RNativeFn] Int String Int RStrIntMap [Int] [RLlFn] In
 -- that mentions one. So in the IR a function of the program has a number made of its name
 -- (2^40 and up; the next free one when two names give the same). The four functions the
 -- runtime enters by their place (1 to 4) keep their numbers.
-fn :: llvm stable ids [RNativeFn] RStrIntMap RStrSet => RStrIntMap
+fn :: llvm stable ids [RNativeFn] (RNameMap Int) (RNameMap Bool) => RNameMap Int
       llvm stable ids [] ids _ =  ids
       llvm stable ids ((NativeFn fid nm _ _ _):fs) ids used
         | fid < 5 = llvm stable ids fs (str int map insert ids (int to str fid) fid) used
         | otherwise = llvm stable ids put fs ids used fid (llvm free id (1099511627776 + (llvm low bits (siphash13 range "ridgun fn names." nm 0 (str len nm)))) used)
 
-fn :: llvm stable ids put [RNativeFn] RStrIntMap RStrSet Int Int => RStrIntMap
+fn :: llvm stable ids put [RNativeFn] (RNameMap Int) (RNameMap Bool) Int Int => RNameMap Int
       llvm stable ids put fs ids used fid id =
         llvm stable ids fs (str int map insert ids (int to str fid) id) (str set add used (int to str id))
 
-fn :: llvm free id Int RStrSet => Int
+fn :: llvm free id Int (RNameMap Bool) => Int
       llvm free id id used
         | str set has used (int to str id) = llvm free id (id + 1) used
         | otherwise = id
 
 -- The number of a function in the IR; its own number when the map does not have it (a
 -- builtin the runtime owns).
-fn :: llvm stable id RStrIntMap Int => Int
+fn :: llvm stable id (RNameMap Int) Int => Int
       llvm stable id ids fid =  llvm stable or (str int map lookup ids (int to str fid)) fid
 
 fn :: llvm stable or Int Int => Int
@@ -1363,7 +1364,7 @@ fn :: llvm text def String Int Int Int => String
         "@__rg_t.{id}.{len} = unnamed_addr alias i8, ptr getelementptr inbounds (i8, ptr @__rg_rodata, i64 {off})\n"
 
 -- The instructions with the names of their texts, and for each text its key and its definition.
-fn :: llvm name texts [RNativeInstr] String Int RStrIntMap [RNativeInstr] [String] => [RNativeInstr] [String]
+fn :: llvm name texts [RNativeInstr] String Int (RNameMap Int) [RNativeInstr] [String] => [RNativeInstr] [String]
       llvm name texts [] _ _ _ acc defs =  (list reverse acc, defs)
       llvm name texts ((NCallFn fid start count):rest) ro base ids acc defs =
         llvm name texts rest ro base ids ([NCallFn (llvm stable id ids fid) start count] :: acc) defs
@@ -1398,28 +1399,28 @@ fn :: llvm text note id String Int Int Int [String] => [String]
       llvm text note id ro off len id defs =  ["{id}.{len}"] :: ([llvm text def ro off len id] :: defs)
 
 -- The declarations of the texts of some functions, each once.
-fn :: llvm text decls [RLlFn] RStrSet [String] => [String]
+fn :: llvm text decls [RLlFn] (RNameMap Bool) [String] => [String]
       llvm text decls [] _ acc =  acc
       llvm text decls ((LlFn _ _ _ _ defs):rs) seen acc =  llvm text decls next rs (llvm text decls of defs seen acc)
 
-fn :: llvm text decls next [RLlFn] (RStrSet, [String]) => [String]
+fn :: llvm text decls next [RLlFn] ((RNameMap Bool), [String]) => [String]
       llvm text decls next rs (seen, acc) =  llvm text decls rs seen acc
 
-fn :: llvm text decls of [String] RStrSet [String] => RStrSet [String]
+fn :: llvm text decls of [String] (RNameMap Bool) [String] => (RNameMap Bool) [String]
       llvm text decls of (key:_:rest) seen acc
         | str set has seen key = llvm text decls of rest seen acc
         | otherwise = llvm text decls of rest (str set add seen key) (["@__rg_t." + key + " = external constant [0 x i8]\n"] :: acc)
       llvm text decls of _ seen acc =  (seen, acc)
 
 -- The definitions of the texts of some functions, each once.
-fn :: llvm text defs [RLlFn] RStrSet [String] => [String]
+fn :: llvm text defs [RLlFn] (RNameMap Bool) [String] => [String]
       llvm text defs [] _ acc =  acc
       llvm text defs ((LlFn _ _ _ _ defs):rs) seen acc =  llvm text defs next rs (llvm text defs of defs seen acc)
 
-fn :: llvm text defs next [RLlFn] (RStrSet, [String]) => [String]
+fn :: llvm text defs next [RLlFn] ((RNameMap Bool), [String]) => [String]
       llvm text defs next rs (seen, acc) =  llvm text defs rs seen acc
 
-fn :: llvm text defs of [String] RStrSet [String] => RStrSet [String]
+fn :: llvm text defs of [String] (RNameMap Bool) [String] => (RNameMap Bool) [String]
       llvm text defs of (key:line:rest) seen acc
         | str set has seen key = llvm text defs of rest seen acc
         | otherwise = llvm text defs of rest (str set add seen key) ([line] :: acc)
@@ -1515,7 +1516,7 @@ fn :: llvm decl arg type [String] String => String
         | otherwise = llvm decl arg type ws (acc + " " + w)
 
 -- name -> declaration, for every `define` of the lines; `names` gets the names.
-fn :: llvm misc decls [String] RStrMap => RStrMap
+fn :: llvm misc decls [String] (RNameMap String) => RNameMap String
       llvm misc decls [] acc =  acc
       llvm misc decls (l:ls) acc
         | str starts with l "define " = llvm misc decls ls (str map put acc (llvm define name l) (llvm decl of define l))
@@ -1543,11 +1544,11 @@ fn :: llvm is name char Int => Bool
 -- The declarations a text needs: one for each function `@__rg_fn_<n>` it mentions that
 -- `seen` does not have, and one for each name of `misc` (`@__rg_fuse_...`, `@__rg_cpu_...`).
 -- One walk over the characters of the text; `seen` grows.
-fn :: llvm needed decls String RStrIntMap RStrMap RStrSet [String] => RStrSet [String]
+fn :: llvm needed decls String (RNameMap Int) (RNameMap String) (RNameMap Bool) [String] => (RNameMap Bool) [String]
       llvm needed decls text fn_decls misc seen acc =  llvm scan refs text 0 ((str len text) - 9) fn_decls misc seen acc
 
 -- 64 is `@`, 95 `_`, 114 `r`, 103 `g`, 102 `f`, 110 `n`.
-fn :: llvm scan refs String Int Int RStrIntMap RStrMap RStrSet [String] => RStrSet [String]
+fn :: llvm scan refs String Int Int (RNameMap Int) (RNameMap String) (RNameMap Bool) [String] => (RNameMap Bool) [String]
       llvm scan refs text pos last fn_decls misc seen acc
         | pos >= last = (seen, acc)
         | (str char at text pos) != 64 = llvm scan refs text (pos + 1) last fn_decls misc seen acc
@@ -1565,11 +1566,11 @@ fn :: llvm scan is misc Int Int => Bool
       llvm scan is misc 99 112 =  True
       llvm scan is misc _ _ =  False
 
-fn :: llvm scan fn ref String Int Int Int RStrIntMap RStrMap RStrSet [String] => RStrSet [String]
+fn :: llvm scan fn ref String Int Int Int (RNameMap Int) (RNameMap String) (RNameMap Bool) [String] => (RNameMap Bool) [String]
       llvm scan fn ref text from to last fn_decls misc seen acc =
         llvm scan fn key text to last fn_decls misc seen acc (str slice text from to)
 
-fn :: llvm scan fn key String Int Int RStrIntMap RStrMap RStrSet [String] String => RStrSet [String]
+fn :: llvm scan fn key String Int Int (RNameMap Int) (RNameMap String) (RNameMap Bool) [String] String => (RNameMap Bool) [String]
       llvm scan fn key text to last fn_decls misc seen acc key
         | (str len key) == 0 or (str set has seen key) = llvm scan refs text to last fn_decls misc seen acc
         | otherwise = llvm scan refs text to last fn_decls misc (str set add seen key) ([llvm decl of fn key (str int map lookup fn_decls key)] :: acc)
@@ -1580,11 +1581,11 @@ fn :: llvm decl of fn String Int => String
         | arity < 0 = ""
         | otherwise = llvm fn decls (str to int key) (arity - 100)
 
-fn :: llvm scan name ref String Int Int Int RStrIntMap RStrMap RStrSet [String] => RStrSet [String]
+fn :: llvm scan name ref String Int Int Int (RNameMap Int) (RNameMap String) (RNameMap Bool) [String] => (RNameMap Bool) [String]
       llvm scan name ref text from to last fn_decls misc seen acc =
         llvm scan name key text to last fn_decls misc seen acc (str slice text from to)
 
-fn :: llvm scan name key String Int Int RStrIntMap RStrMap RStrSet [String] String => RStrSet [String]
+fn :: llvm scan name key String Int Int (RNameMap Int) (RNameMap String) (RNameMap Bool) [String] String => (RNameMap Bool) [String]
       llvm scan name key text to last fn_decls misc seen acc name
         | (str set has seen name) or (str map get misc name) == "" = llvm scan refs text to last fn_decls misc seen acc
         | otherwise = llvm scan refs text to last fn_decls misc (str set add seen name) ([str map get misc name] :: acc)
@@ -1596,7 +1597,7 @@ fn :: llvm digits end String Int Int => Int
 
 -- The number of parameters of every function plus 100, by its number in the IR as a text (a
 -- lookup gives -1 for a number the program does not have).
-fn :: llvm fn arity map [RNativeFn] RStrIntMap RStrIntMap => RStrIntMap
+fn :: llvm fn arity map [RNativeFn] (RNameMap Int) (RNameMap Int) => RNameMap Int
       llvm fn arity map [] _ acc =  acc
       llvm fn arity map ((NativeFn fid _ ar _ _):fs) ids acc =  llvm fn arity map fs ids (str int map insert acc (int to str (llvm stable id ids fid)) (ar + 100))
 
@@ -1609,22 +1610,22 @@ fn :: llvm part fns [RLlFn] Int Int [RLlFn] => [RLlFn]
 
 -- The text of a part: `head` (what every part has, then what this part has before its
 -- functions), the declarations its functions need, the functions.
-fn :: llvm part text String String [RLlFn] RStrIntMap RStrMap RStrSet => String
+fn :: llvm part text String String [RLlFn] (RNameMap Int) (RNameMap String) (RNameMap Bool) => String
       llvm part text head own fns fn_decls misc seen0 =
         llvm part join head own fns (llvm part needs fns fn_decls misc (llvm needed decls own fn_decls misc (llvm own seen fns seen0) []))
 
-fn :: llvm own seen [RLlFn] RStrSet => RStrSet
+fn :: llvm own seen [RLlFn] (RNameMap Bool) => RNameMap Bool
       llvm own seen [] seen =  seen
       llvm own seen ((LlFn fid _ _ _ _):rs) seen =  llvm own seen rs (str set add seen (int to str fid))
 
-fn :: llvm part needs [RLlFn] RStrIntMap RStrMap (RStrSet, [String]) => [String]
+fn :: llvm part needs [RLlFn] (RNameMap Int) (RNameMap String) ((RNameMap Bool), [String]) => [String]
       llvm part needs [] _ _ (_, acc) =  acc
       llvm part needs ((LlFn _ _ ir _ _):rs) fn_decls misc (seen, acc) =
         llvm part needs rs fn_decls misc (llvm needed decls ir fn_decls misc seen acc)
 
 fn :: llvm part join String String [RLlFn] [String] => String
       llvm part join head own fns decls =
-        join str tree ([head] :: decls :: (llvm text decls fns StrSetEmpty []) :: ["\n", own] :: (llvm fn texts fns []) :: ["!0 = !{{}}\n"])
+        join str tree ([head] :: decls :: (llvm text decls fns NameMapEmpty []) :: ["\n", own] :: (llvm fn texts fns []) :: ["!0 = !{{}}\n"])
 
 fn :: llvm fn texts [RLlFn] [String] => [String]
       llvm fn texts [] acc =  list reverse acc
@@ -1672,21 +1673,21 @@ fn :: write llvm ir files RNativeProg String String String => Int
         rlen = llvm rodata len rodata_str
         resc = llvm escape rodata rodata_str
         targets = llvm tail targets fns []
-        ids = llvm stable ids fns StrIntEmpty StrSetEmpty
+        ids = llvm stable ids fns NameMapEmpty NameMapEmpty
         recs = emit llvm fn records fns rlen rodata_str 256 ids (sort by ints targets targets) []
         fuse_chunks = llvm fuse defs (llvm fuse progs fns [] []) rodata_str
         triple = "target datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\ntarget triple = \"x86_64-unknown-linux-gnu\"\n\n"
         page0 = "@__rg_page0 = global {{ ptr, ptr, ptr, ptr, [3936 x i8] }} {{ ptr @__rg_fn_{main_fid}, ptr @__rg_fn_{spawn_fid}, ptr @__rg_fn_{call2_fid}, ptr @__rg_fn_{binop_fid}, [3936 x i8] zeroinitializer }}, section \".rg_page0\", align 8\n"
-        write llvm ir sized recs (llvm fn arity map fns ids StrIntEmpty) fuse_chunks cpu_ir triple page0 rlen resc ll_path dir (llvm records size recs 0)
+        write llvm ir sized recs (llvm fn arity map fns ids NameMapEmpty) fuse_chunks cpu_ir triple page0 rlen resc ll_path dir (llvm records size recs 0)
 
 fn :: llvm records size [RLlFn] Int => Int
       llvm records size [] acc =  acc
       llvm records size ((LlFn _ _ ir _ _):rs) acc =  llvm records size rs (acc + (str len ir))
 
-fn :: write llvm ir sized [RLlFn] RStrIntMap [String] String String String Int String String String Int => Int
+fn :: write llvm ir sized [RLlFn] (RNameMap Int) [String] String String String Int String String String Int => Int
       write llvm ir sized recs fn_decls fuse_chunks cpu_ir triple page0 rlen resc ll_path dir size
         | size < 3000000 or (sys getenv "RIDGUN_KEEP_IR") != "" or (sys getenv "RIDGUN_ONE_FILE") != "" =
-          ir_text = join str tree ([triple, page0, "@__rg_rodata = private unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"] :: (llvm text defs recs StrSetEmpty []) :: ["\n", join str tree (llvm inline helper lines), "\n", join str tree (llvm helper declaration lines), "\n"] :: fuse_chunks :: [cpu_ir, "\n"] :: (llvm fn texts recs []) :: ["!0 = !{{}}\n"])
+          ir_text = join str tree ([triple, page0, "@__rg_rodata = private unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"] :: (llvm text defs recs NameMapEmpty []) :: ["\n", join str tree (llvm inline helper lines), "\n", join str tree (llvm helper declaration lines), "\n"] :: fuse_chunks :: [cpu_ir, "\n"] :: (llvm fn texts recs []) :: ["!0 = !{{}}\n"])
           write file ll_path ir_text -> ()
           keep llvm ir (sys getenv "RIDGUN_KEEP_IR") ir_text
           0
@@ -1694,16 +1695,16 @@ fn :: write llvm ir sized [RLlFn] RStrIntMap [String] String String String Int S
           parts = llvm part count (list len recs) 8
           common = join str tree ([triple] :: (llvm shared helper lines (llvm inline helper lines) []) :: ["\n"] :: (llvm helper declaration lines) :: ["\n", llvm fuse declares fuse_chunks])
           misc_lines = llvm open defines (llvm split at (join str tree ((list drop fuse_chunks 1) :: [cpu_ir, "\n"])) 10) []
-          misc = llvm misc decls misc_lines StrMapEmpty
+          misc = llvm misc decls misc_lines NameMapEmpty
           shell exec ("mkdir -p \"" + dir + "\"") -> ()
           -- The data of the program is a part of its own: it changes with any text of the
           -- program, and it is small.
-          write file (dir + "/partdata") (llvm part text common (join str tree ([page0, "@__rg_rodata = unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"] :: (llvm text defs recs StrSetEmpty []))) [] fn_decls misc StrSetEmpty) -> ()
+          write file (dir + "/partdata") (llvm part text common (join str tree ([page0, "@__rg_rodata = unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"] :: (llvm text defs recs NameMapEmpty []))) [] fn_decls misc NameMapEmpty) -> ()
           own0 = (str join misc_lines "\n") + "\n"
-          write file (dir + "/part0") (llvm part text (common + "@__rg_rodata = external constant [0 x i8]\n") own0 (llvm part fns recs 0 parts []) fn_decls misc (llvm misc seen misc_lines StrSetEmpty)) -> ()
+          write file (dir + "/part0") (llvm part text (common + "@__rg_rodata = external constant [0 x i8]\n") own0 (llvm part fns recs 0 parts []) fn_decls misc (llvm misc seen misc_lines NameMapEmpty)) -> ()
           write llvm parts recs 1 parts (common + "@__rg_rodata = external constant [0 x i8]\n") fn_decls misc dir
           inl = llvm inl fns recs []
-          write file (dir + "/inl.ll") (llvm part text (common + "@__rg_rodata = external constant [0 x i8]\n") (join str tree (llvm inl wrapper decls inl [])) inl fn_decls misc StrSetEmpty) -> ()
+          write file (dir + "/inl.ll") (llvm part text (common + "@__rg_rodata = external constant [0 x i8]\n") (join str tree (llvm inl wrapper decls inl [])) inl fn_decls misc NameMapEmpty) -> ()
           parts
 
 -- The declarations of the runtime the fused loops call: the first chunk, when there is one.
@@ -1712,17 +1713,17 @@ fn :: llvm fuse declares [String] => String
       llvm fuse declares (d:_) =  d
 
 -- The names the lines define are not declared in part 0.
-fn :: llvm misc seen [String] RStrSet => RStrSet
+fn :: llvm misc seen [String] (RNameMap Bool) => RNameMap Bool
       llvm misc seen [] seen =  seen
       llvm misc seen (l:ls) seen
         | str starts with l "define " = llvm misc seen ls (str set add seen (llvm define name l))
         | otherwise = llvm misc seen ls seen
 
-fn :: write llvm parts [RLlFn] Int Int String RStrIntMap RStrMap String => ()
+fn :: write llvm parts [RLlFn] Int Int String (RNameMap Int) (RNameMap String) String => ()
       write llvm parts recs k parts head fn_decls misc dir
         | k >= parts = ()
         | otherwise =
-          write file (dir + "/part" + (int to str k)) (llvm part text head "" (llvm part fns recs k parts []) fn_decls misc StrSetEmpty) -> ()
+          write file (dir + "/part" + (int to str k)) (llvm part text head "" (llvm part fns recs k parts []) fn_decls misc NameMapEmpty) -> ()
           write llvm parts recs (k + 1) parts head fn_decls misc dir
 
 fn :: emit llvm ir RNativeProg String => String

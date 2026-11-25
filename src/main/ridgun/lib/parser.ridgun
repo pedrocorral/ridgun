@@ -20,6 +20,7 @@
 -- ============================================================
 import ast
 import lexer
+import names
 
 -- ── Token Stream Helpers ────────────────────────────────────
 
@@ -3198,10 +3199,10 @@ fn :: lookup arity [RArityEntry] String => Int
 -- What `lookup arity (builtin arity entries) name` gives, in a tree made once. Why: the two
 -- questions "is this name a builtin" read the list of about 300 entries from its start, and
 -- the list was made again for each question: 9% of a check of a test of Vonkeep.
-idem :: builtin arity map => RStrIntMap
-        builtin arity map =  builtin arity map of (builtin arity entries) StrIntEmpty
+idem :: builtin arity map => RNameMap Int
+        builtin arity map =  builtin arity map of (builtin arity entries) NameMapEmpty
 
-fn :: builtin arity map of [RArityEntry] RStrIntMap => RStrIntMap
+fn :: builtin arity map of [RArityEntry] (RNameMap Int) => RNameMap Int
       builtin arity map of [] acc =  acc
       builtin arity map of ((ArityEntry k v):rest) acc
         | (v >= 0 or v == (0 - 2)) and (str int map lookup acc k) == (0 - 1) = builtin arity map of rest (str int map insert acc k v)
@@ -3238,19 +3239,19 @@ fn :: drop arity key [RArityEntry] String => [RArityEntry]
         | k == target and v >= 0 = drop arity key rest target
         | otherwise = [ArityEntry k v] :: (drop arity key rest target)
 
-fn :: field marker arities [RTypeDef] RStrSet => [RArityEntry]
+fn :: field marker arities [RTypeDef] (RNameMap Bool) => [RArityEntry]
       field marker arities [] _ = []
       field marker arities ((TypeDef _ _ fields):ts) fn_names =
         (field markers of fields fn_names) :: (field marker arities ts fn_names)
 
-fn :: field markers of [RField] RStrSet => [RArityEntry]
+fn :: field markers of [RField] (RNameMap Bool) => [RArityEntry]
       field markers of [] _ = []
       field markers of ((TypeField fname _):fs) fn_names
         | (str contains (ident base name fname) "_") and (not (str set has fn_names (ident base name fname))) =
           [ArityEntry ("." + (ident base name fname)) 1] :: (field markers of fs fn_names)
         | otherwise = field markers of fs fn_names
 
-fn :: fn base name set [RFnDef] RStrSet => RStrSet
+fn :: fn base name set [RFnDef] (RNameMap Bool) => RNameMap Bool
       fn base name set [] acc = acc
       fn base name set ((FnDef name _ _ _):fs) acc =  fn base name set fs (str set add acc (ident base name name))
 
@@ -4204,9 +4205,6 @@ fn :: norm case body RExpr [RArityEntry] => RExpr
         EWhere (norm expr body ar1) (wheres map exprs binds (x => norm expr x ar1))
       norm case body body arities = norm expr body arities
 
-type RStrSet = StrSetEmpty | StrSetNode Int String RStrSet RStrSet
-type RStrMap = StrMapEmpty | StrMapNode Int String String RStrMap RStrMap
-type RStrIntMap = StrIntEmpty | StrIntNode Int String Int RStrIntMap RStrIntMap
 -- An entry of the arity list of the program with its place in that list (0 for the first).
 type RPrepArity = PrepArity RArityEntry Int
 
@@ -4214,166 +4212,38 @@ fn :: rev str list [String] [String] => [String]
       rev str list [] acc = acc
       rev str list (x:xs) acc = rev str list xs ([x] :: acc)
 
-fn :: cmp str chars String String Int Int => Int
-      cmp str chars a b i len
-        | i >= len = 0
-        | (str char at a i) < (str char at b i) = -1
-        | (str char at a i) > (str char at b i) = 1
-        | otherwise = cmp str chars a b (i + 1) len
+-- ── Sets and maps of names ──
+-- All of them are the map of `names.ridgun`; here are the words for the three uses that
+-- give it a fixed value for a name it does not have.
+--   a set of names:        RNameMap Bool    (the value is True)
+--   a name -> a text:      RNameMap String  ("" for a name it does not have)
+--   a name -> a number:    RNameMap Int     (-1 for a name it does not have)
 
--- The order of names in the search trees of the compiler (sets and maps of names): the names
--- are compared from their last character backwards. Names that look alike differ at the end
--- more often than at the start (`step1`, `step2`; `sha256 round`, `sha256 rounds`), and the
--- functions of a program do not come sorted by their endings, so the trees stay shallow.
---   - up to 1.0.66: a number made of four characters and the length, then the text from the
---     start. Names that look alike fell in a few classes and a tree became a list (3 000
---     functions named `step<n>`: 2.1 s to lower).
---   - 1.0.67: SipHash of the whole name. Shallow trees, but two hashes at every node of every
---     search: about a third of the instructions of a type check.
--- This order costs a few character reads at a node.
-fn :: cmp str bst String String => Int
-      cmp str bst a b
-        | a == b = 0
-        | otherwise = cmp str from end a b ((str len a) - 1) ((str len b) - 1)
+fn :: str set has (RNameMap Bool) String => Bool
+      str set has t s =  name map has t s
 
-fn :: cmp str from end String String Int Int => Int
-      cmp str from end a b ia ib
-        | ia < 0 and ib < 0 = 0
-        | ia < 0 = -1
-        | ib < 0 = 1
-        | (str char at a ia) < (str char at b ib) = -1
-        | (str char at a ia) > (str char at b ib) = 1
-        | otherwise = cmp str from end a b (ia - 1) (ib - 1)
+fn :: str set add (RNameMap Bool) String => RNameMap Bool
+      str set add t s =  name map put first t s True
 
--- ── The search trees: ordered by a number made of the name ──
--- A node holds a number made of its name (`name hash`), and a search compares numbers; two
--- names are compared only when their numbers are equal. The name looked for gives its
--- number once, before the walk.
--- Why: up to 1.0.78 every node of a walk compared the two names (`cmp str bst`, from their
--- last character), and each comparison cloned and dropped both: 20% of the instructions of
--- a check of a test of Vonkeep, 54 million clones and drops (profile of 2026-11-25).
--- Two names with the same number go to the right of each other.
-fn :: name hash String => Int
-      name hash s =  name hash from s (str len s)
-
--- Every character of the name. Why not a part of it: names of one family (`test case 0001
--- gives ...`, `step1`, `step2`, a long name with a word in the middle) can differ anywhere,
--- and names with the same number hang in a row, each one a comparison of texts (4 000 long
--- names that differ in the middle: 15 s of parse with the first 24 and the last 24).
-fn :: name hash from String Int => Int
-      name hash from s len =  name hash mix (name hash loop s 0 len (5381 + len))
-
--- The sum of the loop grows with the last characters: `calc s1`, `calc s2`, ... would come
--- in order and the tree would be a row (4 000 of them: 7.6 s of parse). The low half times
--- 2^40 / 1.618 spreads names that come in order evenly over the 40 bits.
-fn :: name hash mix Int => Int
-      name hash mix h =  (((h and 1048575) * 679536729087) + ((h / 1048576) * 2654435761)) and 1099511627775
-
-fn :: name hash loop String Int Int Int => Int
-      name hash loop s pos len h
-        | pos >= len = h
-        | otherwise = name hash loop s (pos + 1) len (((h * 65599) + (str char at s pos)) and 1099511627775)
-
--- A map from a String to a value of any type, with the same order of keys as RStrSet.
--- The maps below that differ only in the type of the value are this one.
-type RBst V = BstEmpty | BstNode Int String V (RBst V) (RBst V)
-
-fn :: bst get (RBst V) String V => V
-      bst get t s dflt =  bst get at t s (name hash s) dflt
-
-fn :: bst get at (RBst V) String Int V => V
-      bst get at BstEmpty _ _ dflt = dflt
-      bst get at (BstNode nh k v l r) s h dflt
-        | h < nh = bst get at l s h dflt
-        | h > nh = bst get at r s h dflt
-        | s == k = v
-        | otherwise = bst get at r s h dflt
-
-fn :: bst put (RBst V) String V => RBst V
-      bst put t k v =  bst put at t k (name hash k) v
-
-fn :: bst put at (RBst V) String Int V => RBst V
-      bst put at BstEmpty k h v = BstNode h k v BstEmpty BstEmpty
-      bst put at (BstNode nh k0 v0 l r) k h v
-        | h < nh = BstNode nh k0 v0 (bst put at l k h v) r
-        | h > nh = BstNode nh k0 v0 l (bst put at r k h v)
-        | k == k0 = BstNode nh k0 v l r
-        | otherwise = BstNode nh k0 v0 l (bst put at r k h v)
-
-fn :: str set has RStrSet String => Bool
-      str set has t s =  str set has at t s (name hash s)
-
-fn :: str set has at RStrSet String Int => Bool
-      str set has at StrSetEmpty _ _ = False
-      str set has at (StrSetNode nh k l r) s h
-        | h < nh = str set has at l s h
-        | h > nh = str set has at r s h
-        | s == k = True
-        | otherwise = str set has at r s h
-
-fn :: str set add RStrSet String => RStrSet
-      str set add t s =  str set add at t s (name hash s)
-
-fn :: str set add at RStrSet String Int => RStrSet
-      str set add at StrSetEmpty s h = StrSetNode h s StrSetEmpty StrSetEmpty
-      str set add at (StrSetNode nh k l r) s h
-        | h < nh = StrSetNode nh k (str set add at l s h) r
-        | h > nh = StrSetNode nh k l (str set add at r s h)
-        | s == k = StrSetNode nh k l r
-        | otherwise = StrSetNode nh k l (str set add at r s h)
-
-fn :: str list to set [String] RStrSet => RStrSet
+fn :: str list to set [String] (RNameMap Bool) => RNameMap Bool
       str list to set [] acc = acc
       str list to set (x:xs) acc = str list to set xs (str set add acc x)
 
-fn :: str int map lookup RStrIntMap String => Int
-      str int map lookup t s =  str int map lookup at t s (name hash s)
+fn :: str int map lookup (RNameMap Int) String => Int
+      str int map lookup t s =  name map get t s (0 - 1)
 
-fn :: str int map lookup at RStrIntMap String Int => Int
-      str int map lookup at StrIntEmpty _ _ = 0 - 1
-      str int map lookup at (StrIntNode nh k v l r) s h
-        | h < nh = str int map lookup at l s h
-        | h > nh = str int map lookup at r s h
-        | s == k = v
-        | otherwise = str int map lookup at r s h
+fn :: str int map insert (RNameMap Int) String Int => RNameMap Int
+      str int map insert t k v =  name map put t k v
 
-fn :: str int map insert RStrIntMap String Int => RStrIntMap
-      str int map insert t k v =  str int map insert at t k (name hash k) v
-
-fn :: str int map insert at RStrIntMap String Int Int => RStrIntMap
-      str int map insert at StrIntEmpty k h v = StrIntNode h k v StrIntEmpty StrIntEmpty
-      str int map insert at (StrIntNode nh nk nv l r) k h v
-        | h < nh = StrIntNode nh nk nv (str int map insert at l k h v) r
-        | h > nh = StrIntNode nh nk nv l (str int map insert at r k h v)
-        | k == nk = StrIntNode nh nk v l r
-        | otherwise = StrIntNode nh nk nv l (str int map insert at r k h v)
-
-fn :: str map get RStrMap String => String
-      str map get t s =  str map get at t s (name hash s)
-
-fn :: str map get at RStrMap String Int => String
-      str map get at StrMapEmpty _ _ = ""
-      str map get at (StrMapNode nh k v l r) s h
-        | h < nh = str map get at l s h
-        | h > nh = str map get at r s h
-        | s == k = v
-        | otherwise = str map get at r s h
+fn :: str map get (RNameMap String) String => String
+      str map get t s =  name map get t s ""
 
 -- `put` keeps the value a name already has; `set` gives it the new one.
-fn :: str map put RStrMap String String => RStrMap
-      str map put t k v =  str map put at t k (name hash k) v False
+fn :: str map put (RNameMap String) String String => RNameMap String
+      str map put t k v =  name map put first t k v
 
-fn :: str map set RStrMap String String => RStrMap
-      str map set t k v =  str map put at t k (name hash k) v True
-
-fn :: str map put at RStrMap String Int String Bool => RStrMap
-      str map put at StrMapEmpty k h v _ = StrMapNode h k v StrMapEmpty StrMapEmpty
-      str map put at (StrMapNode nh nk nv l r) k h v over
-        | h < nh = StrMapNode nh nk nv (str map put at l k h v over) r
-        | h > nh = StrMapNode nh nk nv l (str map put at r k h v over)
-        | k == nk and over = StrMapNode nh nk v l r
-        | k == nk = StrMapNode nh nk nv l r
-        | otherwise = StrMapNode nh nk nv l (str map put at r k h v over)
+fn :: str map set (RNameMap String) String String => RNameMap String
+      str map set t k v =  name map put t k v
 
 fn :: split ident words list String Int Int Int [String] => [String]
       split ident words list s start pos len acc
@@ -4391,33 +4261,29 @@ fn :: ident words list String => [String]
       ident words list s = split ident words list s 0 0 (str len s) []
 
 -- The arities of the program, by the words of their names (a tree of words: `parse`, below it
--- `expr`, below that `list`, ...). `PrepKidsNode word ends kids left right`: `ends` holds the
--- entries whose name ends at this word, the last of the program first; `kids` holds the words
--- that follow it in a longer name; `left` and `right` hold the other words at this depth.
+-- `expr`, below that `list`, ...). At each depth, a map from a word to `PrepWord ends kids`:
+-- `ends` holds the entries whose name ends at this word, the last of the program first;
+-- `kids` holds the words that follow it in a longer name.
 -- Why: a function needs only the entries whose words it all has (`arities for wset`). Up to
 -- 1.0.67 the entries were kept by their first word only, and each function tried every entry
 -- that began with one of its words: in a program where many names begin alike (`parse ...`,
 -- `is ...`), that is the number of functions times the number of names. Here a function goes
 -- down only the words it has, so the work does not grow with the program.
-type RPrepKids = PrepKidsEmpty | PrepKidsNode String [RPrepArity] RPrepKids RPrepKids RPrepKids
+type RPrepWord = PrepWord [RPrepArity] (RNameMap RPrepWord)
 
 -- Puts an entry at the end of the path of its words. A name without words matches no function
 -- and is left out.
-fn :: prep trie add RPrepKids [String] RPrepArity => RPrepKids
+fn :: prep trie add (RNameMap RPrepWord) [String] RPrepArity => RNameMap RPrepWord
       prep trie add t [] _ = t
-      prep trie add PrepKidsEmpty (w:ws) pa =
-        prep trie add here w [] PrepKidsEmpty PrepKidsEmpty PrepKidsEmpty ws pa
-      prep trie add (PrepKidsNode k ends kids l r) (w:ws) pa
-        | w == k = prep trie add here k ends kids l r ws pa
-        | (cmp str bst w k) < 0 = PrepKidsNode k ends kids (prep trie add l ([w] :: ws) pa) r
-        | otherwise = PrepKidsNode k ends kids l (prep trie add r ([w] :: ws) pa)
+      prep trie add t (w:ws) pa =
+        name map put t w (prep word add (name map get t w (PrepWord [] NameMapEmpty)) ws pa)
 
-fn :: prep trie add here String [RPrepArity] RPrepKids RPrepKids RPrepKids [String] RPrepArity => RPrepKids
-      prep trie add here k ends kids l r [] pa = PrepKidsNode k ([pa] :: ends) kids l r
-      prep trie add here k ends kids l r ws pa = PrepKidsNode k ends (prep trie add kids ws pa) l r
+fn :: prep word add RPrepWord [String] RPrepArity => RPrepWord
+      prep word add (PrepWord ends kids) [] pa = PrepWord ([pa] :: ends) kids
+      prep word add (PrepWord ends kids) ws pa = PrepWord ends (prep trie add kids ws pa)
 
 -- `ident words list` gives the words of a name last word first: they are put in order here.
-fn :: build prep trie [RArityEntry] Int RPrepKids => RPrepKids
+fn :: build prep trie [RArityEntry] Int (RNameMap RPrepWord) => RNameMap RPrepWord
       build prep trie [] _ t = t
       build prep trie ((ArityEntry k v):rest) n t =
         ws = rev str list (ident words list (ident base name k)) []
@@ -4434,15 +4300,12 @@ fn :: merge prep by place [RPrepArity] [RPrepArity] => [RPrepArity]
         | (prep place a) > (prep place b) = [a] :: (merge prep by place as ([b] :: bs))
         | otherwise = [b] :: (merge prep by place ([a] :: as) bs)
 
-fn :: str set size RStrSet Int => Int
-      str set size StrSetEmpty n = n
-      str set size (StrSetNode _ _ l r) n = str set size r (str set size l (n + 1))
 
 -- What is left of `left` after one is taken for each word at this depth; -1 when there are
 -- more words than `left`. It stops there, so it never costs more than `left` steps.
-fn :: prep kids fit RPrepKids Int => Int
-      prep kids fit PrepKidsEmpty left = left
-      prep kids fit (PrepKidsNode _ _ _ l r) left
+fn :: prep kids fit (RNameMap RPrepWord) Int => Int
+      prep kids fit NameMapEmpty left = left
+      prep kids fit (NameMapNode _ _ _ l r) left
         | left <= 0 = 0 - 1
         | otherwise = prep kids fit r (prep kids fit l (left - 1))
 
@@ -4450,33 +4313,32 @@ fn :: prep kids fit RPrepKids Int => Int
 -- (`wset`, of `wn` words). Few words at this depth: each is tried against the function. Many
 -- (a family of names that differ in this word): each word of the function is looked up here.
 -- Either way the cost is bound by the words of the function, not by the names of the program.
-fn :: prep trie matches RPrepKids RStrSet Int [RPrepArity] => [RPrepArity]
-      prep trie matches PrepKidsEmpty _ _ acc = acc
+fn :: prep trie matches (RNameMap RPrepWord) (RNameMap Bool) Int [RPrepArity] => [RPrepArity]
+      prep trie matches NameMapEmpty _ _ acc = acc
       prep trie matches kids wset wn acc
         | (prep kids fit kids (2 * wn)) >= 0 = prep trie walk kids wset wn acc
         | otherwise = prep trie pick kids wset wset wn acc
 
-fn :: prep trie walk RPrepKids RStrSet Int [RPrepArity] => [RPrepArity]
-      prep trie walk PrepKidsEmpty _ _ acc = acc
-      prep trie walk (PrepKidsNode w ends kids l r) wset wn acc
+fn :: prep trie walk (RNameMap RPrepWord) (RNameMap Bool) Int [RPrepArity] => [RPrepArity]
+      prep trie walk NameMapEmpty _ _ acc = acc
+      prep trie walk (NameMapNode _ w (PrepWord ends kids) l r) wset wn acc
         | str set has wset w =
           found = prep trie matches kids wset wn (merge prep by place ends acc)
           prep trie walk r wset wn (prep trie walk l wset wn found)
         | otherwise = prep trie walk r wset wn (prep trie walk l wset wn acc)
 
-fn :: prep trie pick RPrepKids RStrSet RStrSet Int [RPrepArity] => [RPrepArity]
-      prep trie pick _ StrSetEmpty _ _ acc = acc
-      prep trie pick kids (StrSetNode _ w l r) wset wn acc =
+fn :: prep trie pick (RNameMap RPrepWord) (RNameMap Bool) (RNameMap Bool) Int [RPrepArity] => [RPrepArity]
+      prep trie pick _ NameMapEmpty _ _ acc = acc
+      prep trie pick kids (NameMapNode _ w _ l r) wset wn acc =
         found = prep trie at kids w wset wn acc
         prep trie pick kids r wset wn (prep trie pick kids l wset wn found)
 
 -- The entries that end at the word `w` of this depth, and the matching ones below it.
-fn :: prep trie at RPrepKids String RStrSet Int [RPrepArity] => [RPrepArity]
-      prep trie at PrepKidsEmpty _ _ _ acc = acc
-      prep trie at (PrepKidsNode k ends kids l r) w wset wn acc
-        | w == k = prep trie matches kids wset wn (merge prep by place ends acc)
-        | (cmp str bst w k) < 0 = prep trie at l w wset wn acc
-        | otherwise = prep trie at r w wset wn acc
+fn :: prep trie at (RNameMap RPrepWord) String (RNameMap Bool) Int [RPrepArity] => [RPrepArity]
+      prep trie at t w wset wn acc =  prep trie under (name map get t w (PrepWord [] NameMapEmpty)) wset wn acc
+
+fn :: prep trie under RPrepWord (RNameMap Bool) Int [RPrepArity] => [RPrepArity]
+      prep trie under (PrepWord ends kids) wset wn acc =  prep trie matches kids wset wn (merge prep by place ends acc)
 
 fn :: filter zero arities [RArityEntry] => [RArityEntry]
       filter zero arities [] = []
@@ -4497,16 +4359,16 @@ fn :: prepend prep entries [RPrepArity] [RArityEntry] => [RArityEntry]
 -- For each word of the function, in the order of its set: the entries whose name starts with
 -- that word and has only words of the function, in the order of the program. The list is the
 -- same, item by item, as the one made up to 1.0.67 by trying every entry of the first word.
-fn :: collect arities from wset RStrSet RStrSet Int RPrepKids [RArityEntry] => [RArityEntry]
-      collect arities from wset StrSetEmpty _ _ _ acc = acc
-      collect arities from wset (StrSetNode _ kw l r) full_wset wn trie acc =
+fn :: collect arities from wset (RNameMap Bool) (RNameMap Bool) Int (RNameMap RPrepWord) [RArityEntry] => [RArityEntry]
+      collect arities from wset NameMapEmpty _ _ _ acc = acc
+      collect arities from wset (NameMapNode _ kw _ l r) full_wset wn trie acc =
         acc1 = collect arities from wset l full_wset wn trie acc
         acc2 = prepend prep entries (prep trie at trie kw full_wset wn []) acc1
         collect arities from wset r full_wset wn trie acc2
 
-fn :: arities for wset RStrSet RPrepKids => [RArityEntry]
+fn :: arities for wset (RNameMap Bool) (RNameMap RPrepWord) => [RArityEntry]
       arities for wset wset trie =
-        raw = collect arities from wset wset wset (str set size wset 0) trie []
+        raw = collect arities from wset wset wset (name map size wset 0) trie []
         (filter zero arities raw) :: (filter nonzero arities raw)
 
 fn :: norm case list [RFnCase] [RArityEntry] => [RFnCase]
@@ -4515,14 +4377,14 @@ fn :: norm case list [RFnCase] [RArityEntry] => [RFnCase]
         case_arities = bind pat list local arities pats fn_arities
         [FnCase pats (norm guard list guards case_arities) (norm case body body case_arities)] :: (norm case list cs fn_arities)
 
-fn :: norm fndef list acc [RFnDef] RPrepKids [RFnDef] => [RFnDef]
+fn :: norm fndef list acc [RFnDef] (RNameMap RPrepWord) [RFnDef] => [RFnDef]
       norm fndef list acc [] _ rev_acc = list reverse rev_acc
       norm fndef list acc ((FnDef name params ret_ty cases):fs) pmap rev_acc =
-        wset = collect cases words set cases StrSetEmpty
+        wset = collect cases words set cases NameMapEmpty
         fn_arities = arities for wset wset pmap
         norm fndef list acc fs pmap ([FnDef name params ret_ty (norm case list cases fn_arities)] :: rev_acc)
 
-fn :: norm fndef list [RFnDef] RPrepKids => [RFnDef]
+fn :: norm fndef list [RFnDef] (RNameMap RPrepWord) => [RFnDef]
       norm fndef list fns pmap =
         norm fndef list acc fns pmap []
 
@@ -4986,9 +4848,9 @@ fn :: normalize program RProgram          => RProgram
         poly_arities = collect poly type arities tys
         fns0 = collapse fndef poly params fns poly_arities []
         fns1 = lift fndef list lambdas fns0 0 [] []
-        raw_arities = (collect fn arities fns1) :: (collect type arities tys) :: (field marker arities tys (fn base name set fns1 StrSetEmpty))
+        raw_arities = (collect fn arities fns1) :: (collect type arities tys) :: (field marker arities tys (fn base name set fns1 NameMapEmpty))
         arities = (filter zero arities raw_arities) :: (filter nonzero arities raw_arities)
-        pmap = build prep trie arities 0 PrepKidsEmpty
+        pmap = build prep trie arities 0 NameMapEmpty
         Program (fuse late fns (norm fndef list fns1 pmap)) tys
 
 -- ── Library & Module Import Resolution (`.ridgunlib` / `.ridgun`) ────
@@ -6326,12 +6188,12 @@ fn :: expand mod alias step String String String => String
 -- `type Name = Other`, with `Other` a type of the program or a qualified name, is another
 -- name for that type. The names of the types come in a set: with the list of the types every
 -- such declaration read the whole list (docs/compiler/FINDINGS.md, B25).
-fn :: is single variant alias RTypeDef RStrSet => Bool
+fn :: is single variant alias RTypeDef (RNameMap Bool) => Bool
       is single variant alias (TypeDef _ ((TypeVariant vname []):[]) []) tnames =
         (str contains vname ".") or (str set has tnames vname)
       is single variant alias _ _ = False
 
-fn :: scoped type names [RScopedType] RStrSet => RStrSet
+fn :: scoped type names [RScopedType] (RNameMap Bool) => RNameMap Bool
       scoped type names [] acc = acc
       scoped type names ((ScopedType _ _ (TypeDef tname _ _)):ts) acc =
         scoped type names ts (str set add acc tname)
@@ -6491,13 +6353,13 @@ fn :: map has base ident [RModAlias] String => Bool
 -- do. A name collides when another module declares it too. Built in one walk: up to 1.0.68
 -- each type, field and constructor read the whole list of types to ask it, and the time
 -- grew with the square of their number (docs/compiler/FINDINGS.md, B25).
-fn :: type mod map [RScopedType] RStrMap => RStrMap
+fn :: type mod map [RScopedType] (RNameMap String) => RNameMap String
       type mod map [] acc = acc
       type mod map ((ScopedType _ True _):ts) acc = type mod map ts acc
       type mod map ((ScopedType m False (TypeDef tname _ _)):ts) acc =
         type mod map ts (fn mod map step (":" + m) tname (str map get acc tname) acc)
 
-fn :: collect collided types [RScopedType] RStrMap [String] => [String]
+fn :: collect collided types [RScopedType] (RNameMap String) [String] => [String]
       collect collided types [] _ acc = acc
       collect collided types ((ScopedType m True _):ts) tmap acc =
         collect collided types ts tmap acc
@@ -6506,12 +6368,12 @@ fn :: collect collided types [RScopedType] RStrMap [String] => [String]
           collect collided types ts tmap (add unique seen tname acc)
         | otherwise = collect collided types ts tmap acc
 
-fn :: field mod map [RScopedType] RStrMap => RStrMap
+fn :: field mod map [RScopedType] (RNameMap String) => RNameMap String
       field mod map [] acc = acc
       field mod map ((ScopedType m _ (TypeDef _ _ fs)):ts) acc =
         field mod map ts (field mod map fields fs (":" + m) acc)
 
-fn :: field mod map fields [RField] String RStrMap => RStrMap
+fn :: field mod map fields [RField] String (RNameMap String) => RNameMap String
       field mod map fields [] _ acc = acc
       field mod map fields ((TypeField fname _):fs) mk acc =
         field mod map fields fs mk (fn mod map step mk fname (str map get acc fname) acc)
@@ -6519,18 +6381,18 @@ fn :: field mod map fields [RField] String RStrMap => RStrMap
 -- A field that a type of another module has too.
 fn :: collect collided fields [RScopedType] [String] => [String]
       collect collided fields s_tys acc =
-        collect field fn collided s_tys (field mod map s_tys StrMapEmpty) acc
+        collect field fn collided s_tys (field mod map s_tys NameMapEmpty) acc
 
 -- A field of a type in module m clashes with a function of the same name
 -- in another module (the root program included): the field is then
 -- qualified like two fields of the same name (libs report 2026-11-08: a
 -- program `fn :: items` replaced the accessor `items` inside a lib).
-fn :: fn mod map [RScopedFn] RStrMap => RStrMap
+fn :: fn mod map [RScopedFn] (RNameMap String) => RNameMap String
       fn mod map [] acc = acc
       fn mod map ((ScopedFn m _ (FnDef fname _ _ _)):fs) acc =
         fn mod map fs (fn mod map step (":" + m) fname (str map get acc fname) acc)
 
-fn :: fn mod map step String String String RStrMap => RStrMap
+fn :: fn mod map step String String String (RNameMap String) => RNameMap String
       fn mod map step mk fname "" acc = str map set acc fname mk
       fn mod map step mk fname prev acc
         | prev == mk = acc
@@ -6540,13 +6402,13 @@ fn :: field fn clash String String => Bool
       field fn clash "" _ = False
       field fn clash found mk = found != mk
 
-fn :: field fn collided from list [RField] String RStrMap [String] => [String]
+fn :: field fn collided from list [RField] String (RNameMap String) [String] => [String]
       field fn collided from list [] _ _ acc = acc
       field fn collided from list ((TypeField fname _):fs) mk fmap acc
         | field fn clash (str map get fmap fname) mk = field fn collided from list fs mk fmap (add unique seen fname acc)
         | otherwise = field fn collided from list fs mk fmap acc
 
-fn :: collect field fn collided [RScopedType] RStrMap [String] => [String]
+fn :: collect field fn collided [RScopedType] (RNameMap String) [String] => [String]
       collect field fn collided [] _ acc = acc
       collect field fn collided ((ScopedType m _ (TypeDef _ _ fs)):ts) fmap acc =
         collect field fn collided ts fmap (field fn collided from list fs (":" + m) fmap acc)
@@ -6563,7 +6425,7 @@ fn :: is special top fn String => Bool
       is special top fn "__unresolved_import__" = True
       is special top fn _ = False
 
-fn :: collect collided fns fast [RScopedFn] RStrMap RStrSet [String] => [String]
+fn :: collect collided fns fast [RScopedFn] (RNameMap String) (RNameMap Bool) [String] => [String]
       collect collided fns fast [] _ _ acc = acc
       collect collided fns fast ((ScopedFn m _ (FnDef fname _ _ _)):fs) seen_map col_set acc
         | is special top fn fname = collect collided fns fast fs seen_map col_set acc
@@ -6573,7 +6435,7 @@ fn :: collect collided fns fast [RScopedFn] RStrMap RStrSet [String] => [String]
           mk = ":" + m
           collect collided fns step fs fname mk prev seen_map col_set acc
 
-fn :: collect collided fns step [RScopedFn] String String String RStrMap RStrSet [String] => [String]
+fn :: collect collided fns step [RScopedFn] String String String (RNameMap String) (RNameMap Bool) [String] => [String]
       collect collided fns step fs fname mk "" seen_map col_set acc =
         collect collided fns fast fs (str map put seen_map fname mk) col_set acc
       collect collided fns step fs fname mk prev seen_map col_set acc
@@ -6586,16 +6448,16 @@ fn :: collect collided fns step [RScopedFn] String String String RStrMap RStrSet
 -- prelude's is renamed `prelude.<name>` (marked `prelude:<name>` here) and found only in the last tier.
 fn :: collect collided fns [RScopedFn] [RScopedFn] [String] => [String]
       collect collided fns fs _ acc =
-        base = collect collided fns fast fs StrMapEmpty StrSetEmpty acc
-        prelude shadowed fns fs (non prelude fn names fs StrSetEmpty) base
+        base = collect collided fns fast fs NameMapEmpty NameMapEmpty acc
+        prelude shadowed fns fs (non prelude fn names fs NameMapEmpty) base
 
-fn :: non prelude fn names [RScopedFn] RStrSet => RStrSet
+fn :: non prelude fn names [RScopedFn] (RNameMap Bool) => RNameMap Bool
       non prelude fn names [] acc = acc
       non prelude fn names ((ScopedFn m _ (FnDef fname _ _ _)):fs) acc
         | (mod key of m) == "prelude" = non prelude fn names fs acc
         | otherwise = non prelude fn names fs (str set add acc fname)
 
-fn :: prelude shadowed fns [RScopedFn] RStrSet [String] => [String]
+fn :: prelude shadowed fns [RScopedFn] (RNameMap Bool) [String] => [String]
       prelude shadowed fns [] _ acc = acc
       prelude shadowed fns ((ScopedFn m _ (FnDef fname _ _ _)):fs) names acc
         | ((mod key of m) == "prelude") and (str set has names fname) = prelude shadowed fns fs names (["prelude:" + fname] :: acc)
@@ -6607,26 +6469,26 @@ fn :: variants have ctor [RVariant] String => Bool
         | c == target = True
         | otherwise = variants have ctor vs target
 
-fn :: ctor mod map [RScopedType] RStrMap => RStrMap
+fn :: ctor mod map [RScopedType] (RNameMap String) => RNameMap String
       ctor mod map [] acc = acc
       ctor mod map ((ScopedType _ True _):ts) acc = ctor mod map ts acc
       ctor mod map ((ScopedType m False (TypeDef _ vs _)):ts) acc =
         ctor mod map ts (ctor mod map vars vs (":" + m) acc)
 
-fn :: ctor mod map vars [RVariant] String RStrMap => RStrMap
+fn :: ctor mod map vars [RVariant] String (RNameMap String) => RNameMap String
       ctor mod map vars [] _ acc = acc
       ctor mod map vars ((TypeVariant c _):vs) mk acc =
         ctor mod map vars vs mk (fn mod map step mk c (str map get acc c) acc)
 
 -- How many types of one module have a constructor: the key is the constructor, a line
 -- break and the module.
-fn :: ctor count map [RScopedType] RStrIntMap => RStrIntMap
+fn :: ctor count map [RScopedType] (RNameMap Int) => RNameMap Int
       ctor count map [] acc = acc
       ctor count map ((ScopedType _ True _):ts) acc = ctor count map ts acc
       ctor count map ((ScopedType m False (TypeDef _ vs _)):ts) acc =
         ctor count map ts (ctor count vars vs [] m acc)
 
-fn :: ctor count vars [RVariant] [String] String RStrIntMap => RStrIntMap
+fn :: ctor count vars [RVariant] [String] String (RNameMap Int) => RNameMap Int
       ctor count vars [] _ _ acc = acc
       ctor count vars ((TypeVariant c _):vs) seen m acc
         | list contains seen c = ctor count vars vs seen m acc
@@ -6634,7 +6496,7 @@ fn :: ctor count vars [RVariant] [String] String RStrIntMap => RStrIntMap
           key = c + "\n" + m
           ctor count vars vs ([c] :: seen) m (str int map insert acc key (1 + (count or zero (str int map lookup acc key))))
 
-fn :: count ctor in mod RStrIntMap String String => Int
+fn :: count ctor in mod (RNameMap Int) String String => Int
       count ctor in mod counts m target =
         count or zero (str int map lookup counts (target + "\n" + m))
 
@@ -6645,14 +6507,14 @@ fn :: count or zero Int => Int
         | n < 0 = 0
         | otherwise = n
 
-fn :: collect ctors collided from vars String [RVariant] RStrMap [String] => [String]
+fn :: collect ctors collided from vars String [RVariant] (RNameMap String) [String] => [String]
       collect ctors collided from vars _ [] _ acc = acc
       collect ctors collided from vars m ((TypeVariant c _):vs) cmap acc
         | field fn clash (str map get cmap c) (":" + m) =
           collect ctors collided from vars m vs cmap (add unique seen c acc)
         | otherwise = collect ctors collided from vars m vs cmap acc
 
-fn :: collect collided ctors [RScopedType] RStrMap [String] => [String]
+fn :: collect collided ctors [RScopedType] (RNameMap String) [String] => [String]
       collect collided ctors [] _ acc = acc
       collect collided ctors ((ScopedType _ True _):ts) cmap acc = collect collided ctors ts cmap acc
       collect collided ctors ((ScopedType m False (TypeDef _ vs _)):ts) cmap acc =
@@ -6668,7 +6530,7 @@ fn :: canon scoped name String String [String] => String
         | list contains collided name = (mod key of m) + "." + name
         | otherwise = name
 
-fn :: build base type map [RScopedType] RStrSet [String] => [RModAlias]
+fn :: build base type map [RScopedType] (RNameMap Bool) [String] => [RModAlias]
       build base type map [] _ _ = []
       build base type map ((ScopedType m _ tdef):ts) all_ts collided_types
         | is single variant alias tdef all_ts = build base type map ts all_ts collided_types
@@ -6695,7 +6557,7 @@ fn :: default if empty String String => String
       default if empty "" fallback = fallback
       default if empty val _ = val
 
-fn :: build alias type map [RScopedType] RStrSet [String] [RModAlias] [RModAlias] => [RModAlias]
+fn :: build alias type map [RScopedType] (RNameMap Bool) [String] [RModAlias] [RModAlias] => [RModAlias]
       build alias type map [] _ _ _ acc = acc
       build alias type map ((ScopedType m _ (TypeDef tname ((TypeVariant raw_target []):[]) [])):ts) all_ts collided_types aliases acc
         | is single variant alias (TypeDef tname [TypeVariant raw_target []] []) all_ts =
@@ -6706,7 +6568,7 @@ fn :: build alias type map [RScopedType] RStrSet [String] [RModAlias] [RModAlias
       build alias type map (_:ts) all_ts collided_types aliases acc =
         build alias type map ts all_ts collided_types aliases acc
 
-fn :: build variant ctor entries String String String [RVariant] RStrIntMap [String] => [RModAlias]
+fn :: build variant ctor entries String String String [RVariant] (RNameMap Int) [String] => [RModAlias]
       build variant ctor entries _ _ _ [] _ _ = []
       build variant ctor entries m tname canon_t ((TypeVariant c _):vs) all_ts collided_ctors =
         rest = build variant ctor entries m tname canon_t vs all_ts collided_ctors
@@ -6730,7 +6592,7 @@ fn :: build variant mod step String String String String String Int [RModAlias] 
       build variant mod step mk tname canon_t c _ _ acc =
         [ModAlias (mk + "." + tname + "." + c) (canon_t + "." + c), ModAlias (mk + "." + c) c] :: acc
 
-fn :: build ctor map [RScopedType] RStrSet RStrIntMap [String] [String] [RModAlias] => [RModAlias]
+fn :: build ctor map [RScopedType] (RNameMap Bool) (RNameMap Int) [String] [String] [RModAlias] => [RModAlias]
       build ctor map [] _ _ _ _ type_map = type_map
       build ctor map ((ScopedType _ _ tdef):ts) all_ts counts collided_types collided_ctors type_map
         | is single variant alias tdef all_ts = build ctor map ts all_ts counts collided_types collided_ctors type_map
@@ -6885,28 +6747,28 @@ fn :: collect where bound vars [RWhereBind] [String] => [String]
         | v != "" = collect where bound vars wbs ([v] :: acc)
         | otherwise = collect where bound vars wbs acc
 
-type RModCtx = ModCtx [String] [String] [String] RStrSet RStrMap RStrMap RStrMap RStrMap RStrMap RStrMap RStrMap RStrMap RStrMap
+type RModCtx = ModCtx [String] [String] [String] (RNameMap Bool) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String)
 type RModCtxEntry = ModCtxEntry String RModCtx
 
-fn :: aliases to str map [RModAlias] RStrMap => RStrMap
+fn :: aliases to str map [RModAlias] (RNameMap String) => RNameMap String
       aliases to str map [] acc = acc
       aliases to str map ((ModAlias k v):rest) acc =
         aliases to str map rest (str map put acc k v)
 
-fn :: add single mod step String String String RStrMap => RStrMap
+fn :: add single mod step String String String (RNameMap String) => RNameMap String
       add single mod step m base "" acc = str map set acc base m
       add single mod step m base prev acc
         | prev == m = acc
         | otherwise = str map set acc base "__multi__"
 
-fn :: add single mod entry String String String RStrMap => RStrMap
+fn :: add single mod entry String String String (RNameMap String) => RNameMap String
       add single mod entry m base canon acc
         | canon != base = str map set acc base "__multi__"
         | otherwise =
           prev = str map get acc base
           add single mod step m base prev acc
 
-fn :: build single mod map [RModAlias] RStrMap => RStrMap
+fn :: build single mod map [RModAlias] (RNameMap String) => RNameMap String
       build single mod map [] acc = acc
       build single mod map ((ModAlias k v):rest) acc
         | str contains k "." =
@@ -6915,12 +6777,12 @@ fn :: build single mod map [RModAlias] RStrMap => RStrMap
           build single mod map rest (add single mod entry m base v acc)
         | otherwise = build single mod map rest acc
 
-fn :: mark collided multi [String] RStrMap => RStrMap
+fn :: mark collided multi [String] (RNameMap String) => RNameMap String
       mark collided multi [] acc = acc
       mark collided multi (c:cs) acc =
         mark collided multi cs (str map set acc c "__multi__")
 
-fn :: add ctor single variants String Bool [RVariant] [String] RStrMap => RStrMap
+fn :: add ctor single variants String Bool [RVariant] [String] (RNameMap String) => RNameMap String
       add ctor single variants _ _ [] _ acc = acc
       add ctor single variants mk True ((TypeVariant c _):vs) collided_ctors acc =
         add ctor single variants mk True vs collided_ctors (str map set acc c "__multi__")
@@ -6930,7 +6792,7 @@ fn :: add ctor single variants String Bool [RVariant] [String] RStrMap => RStrMa
         | otherwise =
           add ctor single variants mk False vs collided_ctors (add single mod entry mk c c acc)
 
-fn :: build ctor single map [RScopedType] RStrSet [String] RStrMap => RStrMap
+fn :: build ctor single map [RScopedType] (RNameMap Bool) [String] (RNameMap String) => RNameMap String
       build ctor single map [] _ _ acc = acc
       build ctor single map ((ScopedType _ _ tdef):ts) all_ts collided_ctors acc
         | is single variant alias tdef all_ts =
@@ -6940,21 +6802,21 @@ fn :: build ctor single map [RScopedType] RStrSet [String] RStrMap => RStrMap
         acc1 = add ctor single variants mk is_exp vs collided_ctors acc
         build ctor single map ts all_ts collided_ctors acc1
 
-fn :: add word mod step String String String RStrMap => RStrMap
+fn :: add word mod step String String String (RNameMap String) => RNameMap String
       add word mod step w mk "" acc = str map set (str map set acc (mk + "." + w) "1") w mk
       add word mod step _ _ "__builtin__" acc = acc
       add word mod step _ mk prev acc
         | prev == mk = acc
       add word mod step w mk _ acc = str map set (str map set acc (mk + "." + w) "1") w "__multi__"
 
-fn :: add word mod one String String RStrMap => RStrMap
+fn :: add word mod one String String (RNameMap String) => RNameMap String
       add word mod one "" _ acc = acc
       add word mod one w "__builtin__" acc = str map set acc w "__builtin__"
       add word mod one w mk acc =
         prev = str map get acc w
         add word mod step w mk prev acc
 
-fn :: add split ident word mod String Int Int Int String RStrMap => RStrMap
+fn :: add split ident word mod String Int Int Int String (RNameMap String) => RNameMap String
       add split ident word mod s start pos len mk acc
         | pos >= len and start >= len = acc
         | pos >= len = add word mod one (str slice s start len) mk acc
@@ -6966,13 +6828,13 @@ fn :: add split ident word mod String Int Int Int String RStrMap => RStrMap
         | otherwise =
           add split ident word mod s start (pos + 1) len mk acc
 
-fn :: build builtin word mod map [RArityEntry] RStrMap => RStrMap
+fn :: build builtin word mod map [RArityEntry] (RNameMap String) => RNameMap String
       build builtin word mod map [] acc = acc
       build builtin word mod map ((ArityEntry k _):rest) acc =
         acc1 = add split ident word mod k 0 0 (str len k) "__builtin__" acc
         build builtin word mod map rest acc1
 
-fn :: build fn word mod map [RScopedFn] RStrMap => RStrMap
+fn :: build fn word mod map [RScopedFn] (RNameMap String) => RNameMap String
       build fn word mod map [] acc = acc
       build fn word mod map ((ScopedFn m _ (FnDef fname _ _ _)):fs) acc =
         mk = mod key of m
@@ -6989,60 +6851,60 @@ fn :: ctx direct RModCtx => [String]
 fn :: ctx trans RModCtx => [String]
       ctx trans (ModCtx _ _ t _ _ _ _ _ _ _ _ _ _) = t
 
-fn :: ctx vis set RModCtx => RStrSet
+fn :: ctx vis set RModCtx => RNameMap Bool
       ctx vis set (ModCtx _ _ _ vs _ _ _ _ _ _ _ _ _) = vs
 
-fn :: ctx type bst RModCtx => RStrMap
+fn :: ctx type bst RModCtx => RNameMap String
       ctx type bst (ModCtx _ _ _ _ tb _ _ _ _ _ _ _ _) = tb
 
-fn :: ctx type single RModCtx => RStrMap
+fn :: ctx type single RModCtx => RNameMap String
       ctx type single (ModCtx _ _ _ _ _ ts _ _ _ _ _ _ _) = ts
 
-fn :: ctx ctor bst RModCtx => RStrMap
+fn :: ctx ctor bst RModCtx => RNameMap String
       ctx ctor bst (ModCtx _ _ _ _ _ _ cb _ _ _ _ _ _) = cb
 
-fn :: ctx ctor single RModCtx => RStrMap
+fn :: ctx ctor single RModCtx => RNameMap String
       ctx ctor single (ModCtx _ _ _ _ _ _ _ cs _ _ _ _ _) = cs
 
-fn :: ctx fn bst RModCtx => RStrMap
+fn :: ctx fn bst RModCtx => RNameMap String
       ctx fn bst (ModCtx _ _ _ _ _ _ _ _ fb _ _ _ _) = fb
 
-fn :: ctx field bst RModCtx => RStrMap
+fn :: ctx field bst RModCtx => RNameMap String
       ctx field bst (ModCtx _ _ _ _ _ _ _ _ _ flb _ _ _) = flb
 
-fn :: ctx field single RModCtx => RStrMap
+fn :: ctx field single RModCtx => RNameMap String
       ctx field single (ModCtx _ _ _ _ _ _ _ _ _ _ fls _ _) = fls
 
-fn :: ctx ff single RModCtx => RStrMap
+fn :: ctx ff single RModCtx => RNameMap String
       ctx ff single (ModCtx _ _ _ _ _ _ _ _ _ _ _ ffs _) = ffs
 
-fn :: ctx word mod RModCtx => RStrMap
+fn :: ctx word mod RModCtx => RNameMap String
       ctx word mod (ModCtx _ _ _ _ _ _ _ _ _ _ _ _ wm) = wm
 
-fn :: lookup all mod keys bst [String] String RStrMap [String] => [String]
+fn :: lookup all mod keys bst [String] String (RNameMap String) [String] => [String]
       lookup all mod keys bst [] _ _ acc = acc
       lookup all mod keys bst (m:ms) ident map_bst acc =
         found = str map get map_bst (m + "." + ident)
         lookup all mod keys bst step ms ident map_bst acc found
 
-fn :: lookup all mod keys bst step [String] String RStrMap [String] String => [String]
+fn :: lookup all mod keys bst step [String] String (RNameMap String) [String] String => [String]
       lookup all mod keys bst step ms ident map_bst acc "" =
         lookup all mod keys bst ms ident map_bst acc
       lookup all mod keys bst step ms ident map_bst acc found =
         lookup all mod keys bst ms ident map_bst (add unique seen end found acc)
 
-fn :: lookup in ctx scope RModCtx String RStrMap => String
+fn :: lookup in ctx scope RModCtx String (RNameMap String) => String
       lookup in ctx scope ctx ident map_bst =
         own_hits = lookup all mod keys bst (ctx own ctx) ident map_bst []
         lookup in ctx scope tier1 ctx ident map_bst own_hits
 
-fn :: lookup in ctx scope tier1 RModCtx String RStrMap [String] => String
+fn :: lookup in ctx scope tier1 RModCtx String (RNameMap String) [String] => String
       lookup in ctx scope tier1 _ _ _ (h:_) = h
       lookup in ctx scope tier1 ctx ident map_bst [] =
         direct_hits = lookup all mod keys bst (ctx direct ctx) ident map_bst []
         lookup in ctx scope tier2 ctx ident map_bst (select tier hits direct_hits ident)
 
-fn :: lookup in ctx scope tier2 RModCtx String RStrMap String => String
+fn :: lookup in ctx scope tier2 RModCtx String (RNameMap String) String => String
       lookup in ctx scope tier2 ctx ident map_bst "" =
         trans_hits = lookup all mod keys bst (ctx trans ctx) ident map_bst []
         prelude tier (select tier hits trans_hits ident) (str map get map_bst ("prelude." + ident))
@@ -7061,21 +6923,21 @@ fn :: resolve one type single dispatch String String RModCtx => String
 -- `abstract.TableDef` when `abstract` does not define `TableDef` but offers it (`export`): the
 -- name is the one of the nearest module it exports that has it. Two at the same step: ambiguous.
 -- So a program names the library it imports, not the file inside it where the name is written.
-fn :: name through module String [RModAlias] RStrMap => String
+fn :: name through module String [RModAlias] (RNameMap String) => String
       name through module qualified aliases map =
         through hops [ident first prefix qualified] (ident after first dot qualified) aliases map 3
 
-fn :: through hops [String] String [RModAlias] RStrMap Int => String
+fn :: through hops [String] String [RModAlias] (RNameMap String) Int => String
       through hops mods ident aliases map left
         | left <= 0 or (str contains ident ".") = ""
         | otherwise = through hop next (filter out mods (expand renames list (collect exps for mods mods aliases []) aliases []) mods) ident aliases map left
 
-fn :: through hop next [String] String [RModAlias] RStrMap Int => String
+fn :: through hop next [String] String [RModAlias] (RNameMap String) Int => String
       through hop next [] _ _ _ _ =  ""
       through hop next next_mods ident aliases map left =
         through pick (select tier hits (lookup all mod keys bst next_mods ident map []) ident) next_mods ident aliases map left
 
-fn :: through pick String [String] String [RModAlias] RStrMap Int => String
+fn :: through pick String [String] String [RModAlias] (RNameMap String) Int => String
       through pick "" next_mods ident aliases map left =  through hops next_mods ident aliases map (left - 1)
       through pick hit _ _ _ _ _ =  hit
 
@@ -7209,13 +7071,13 @@ fn :: ident has word part String String => Bool
       ident has word part full_name word =
         (full_name == word) or (str starts with full_name (word + "_")) or (str contains full_name ("_" + word + "_")) or ((str len full_name) > (str len word) and (str slice full_name ((str len full_name) - (str len word) - 1) (str len full_name)) == ("_" + word))
 
-fn :: fn map has vis word part RStrSet String [RModAlias] => Bool
+fn :: fn map has vis word part (RNameMap Bool) String [RModAlias] => Bool
       fn map has vis word part _ _ [] = False
       fn map has vis word part vis_set word ((ModAlias k _):rest)
         | (str contains k word) and (str set has vis_set (ident mod prefix k)) and (ident has word part (ident base name k) word) = True
         | otherwise = fn map has vis word part vis_set word rest
 
-fn :: mod list has word part [String] String RStrMap => Bool
+fn :: mod list has word part [String] String (RNameMap String) => Bool
       mod list has word part [] _ _ = False
       mod list has word part (m:ms) word wm_map
         | (str map get wm_map (m + "." + word)) != "" = True
@@ -7262,12 +7124,12 @@ fn :: compute mod ctx String [RModAlias] RModCtx => RModCtx
         own = own mods of cur_mod aliases
         direct_imps = direct imports of cur_mod aliases
         trans_imps = trans imports of cur_mod direct_imps aliases
-        vis_set = str list to set (own :: direct_imps :: trans_imps :: ["prelude"]) StrSetEmpty
+        vis_set = str list to set (own :: direct_imps :: trans_imps :: ["prelude"]) NameMapEmpty
         ModCtx own direct_imps trans_imps vis_set tb ts cb cs fb flb fls ffs wm
 
 fn :: lookup mod ctx cache String [RModCtxEntry] => Bool RModCtx
       lookup mod ctx cache _ [] =
-        (False, ModCtx [] [] [] StrSetEmpty StrMapEmpty StrMapEmpty StrMapEmpty StrMapEmpty StrMapEmpty StrMapEmpty StrMapEmpty StrMapEmpty StrMapEmpty)
+        (False, ModCtx [] [] [] NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty)
       lookup mod ctx cache target ((ModCtxEntry m ctx):rest)
         | m == target = (True, ctx)
         | otherwise = lookup mod ctx cache target rest
@@ -7611,7 +7473,7 @@ fn :: rewrite fields ctx [RField] String RModCtx [String] [RModAlias] => [RField
         canon_f = canon scoped name cur_mod fname collided_fields
         [TypeField canon_f (rewrite type str ctx fty cur_mod ctx aliases)] :: (rewrite fields ctx fs cur_mod ctx collided_fields aliases)
 
-fn :: rewrite and merge types step [RScopedType] RStrSet Bool String String [RVariant] [RField] (RModCtx, [RModCtxEntry]) RModCtx [String] [String] [RModAlias] [RTypeDef] RStrSet => [RTypeDef] [RModCtxEntry]
+fn :: rewrite and merge types step [RScopedType] (RNameMap Bool) Bool String String [RVariant] [RField] (RModCtx, [RModCtxEntry]) RModCtx [String] [String] [RModAlias] [RTypeDef] (RNameMap Bool) => [RTypeDef] [RModCtxEntry]
       rewrite and merge types step ts all_ts True m tname vs fs (ctx, cache1) base_ctx collided_types collided_fields aliases acc seen =
         canon_t = resolve one type ident ctx tname m ctx aliases
         vs1 = rewrite variants ctx vs m ctx aliases
@@ -7623,7 +7485,7 @@ fn :: rewrite and merge types step [RScopedType] RStrSet Bool String String [RVa
         fs1 = rewrite fields ctx fs m ctx collided_fields aliases
         rewrite and merge types cached ts all_ts m ctx cache1 base_ctx collided_types collided_fields aliases (merge type def seen acc seen (TypeDef canon_t vs1 fs1)) (str set add seen canon_t)
 
-fn :: rewrite and merge types cached [RScopedType] RStrSet String RModCtx [RModCtxEntry] RModCtx [String] [String] [RModAlias] [RTypeDef] RStrSet => [RTypeDef] [RModCtxEntry]
+fn :: rewrite and merge types cached [RScopedType] (RNameMap Bool) String RModCtx [RModCtxEntry] RModCtx [String] [String] [RModAlias] [RTypeDef] (RNameMap Bool) => [RTypeDef] [RModCtxEntry]
       rewrite and merge types cached [] _ _ _ cache _ _ _ _ acc _ = (acc, cache)
       rewrite and merge types cached ((ScopedType _ _ tdef):ts) all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases acc seen
         | is single variant alias tdef all_ts =
@@ -7635,7 +7497,7 @@ fn :: rewrite and merge types cached [RScopedType] RStrSet String RModCtx [RModC
           c_pair = get or compute mod ctx m aliases base_ctx cache
           rewrite and merge types step ts all_ts is_exp m tname vs fs c_pair base_ctx collided_types collided_fields aliases acc seen
 
-fn :: merge fn def scoped fast [RFnDef] RStrSet RFnDef Bool => [RFnDef] RStrSet
+fn :: merge fn def scoped fast [RFnDef] (RNameMap Bool) RFnDef Bool => [RFnDef] (RNameMap Bool)
       merge fn def scoped fast rev_acc seen_fns (FnDef name ps ret cs) in_lib
         | not (str set has seen_fns name) =
           ([FnDef name ps ret cs] :: rev_acc, str set add seen_fns name)
@@ -7681,22 +7543,22 @@ fn :: rewrite env mod ctx String RRewriteEnv [RModCtxEntry] => RModCtx [RModCtxE
 fn :: scoped fn mod RScopedFn => String
       scoped fn mod (ScopedFn m _ _) =  m
 
-fn :: rewrite and merge fn step [RScopedFn] RScopedFn RModCtx [RModCtxEntry] RRewriteEnv [RFnDef] RStrSet => [RFnDef]
+fn :: rewrite and merge fn step [RScopedFn] RScopedFn RModCtx [RModCtxEntry] RRewriteEnv [RFnDef] (RNameMap Bool) => [RFnDef]
       rewrite and merge fn step fs (ScopedFn m in_lib (FnDef fname ps ret cs)) sp1 cache1 env rev_acc seen_fns =
         fdef1 = rewrite scoped fn m fname ps ret cs sp1 env
         acc_pair0 = merge fn def scoped fast rev_acc seen_fns fdef1 in_lib
         acc_pair = add opaque errors (opaque errors of fn m fname fdef1 env) acc_pair0
         rewrite and merge fns next fs m sp1 cache1 env acc_pair
 
-fn :: rewrite and merge fn step pair [RScopedFn] RScopedFn (RModCtx, [RModCtxEntry]) RRewriteEnv [RFnDef] RStrSet => [RFnDef]
+fn :: rewrite and merge fn step pair [RScopedFn] RScopedFn (RModCtx, [RModCtxEntry]) RRewriteEnv [RFnDef] (RNameMap Bool) => [RFnDef]
       rewrite and merge fn step pair fs sf (sp1, cache1) env rev_acc seen_fns =
         rewrite and merge fn step fs sf sp1 cache1 env rev_acc seen_fns
 
-fn :: rewrite and merge fns next [RScopedFn] String RModCtx [RModCtxEntry] RRewriteEnv ([RFnDef], RStrSet) => [RFnDef]
+fn :: rewrite and merge fns next [RScopedFn] String RModCtx [RModCtxEntry] RRewriteEnv ([RFnDef], (RNameMap Bool)) => [RFnDef]
       rewrite and merge fns next fs cached_m cached_sp cache env (rev_acc, seen_fns) =
         rewrite and merge fns cached fs cached_m cached_sp cache env rev_acc seen_fns
 
-fn :: rewrite and merge fns cached [RScopedFn] String RModCtx [RModCtxEntry] RRewriteEnv [RFnDef] RStrSet => [RFnDef]
+fn :: rewrite and merge fns cached [RScopedFn] String RModCtx [RModCtxEntry] RRewriteEnv [RFnDef] (RNameMap Bool) => [RFnDef]
       rewrite and merge fns cached [] _ _ _ _ rev_acc _ = list reverse rev_acc
       rewrite and merge fns cached (sf:fs) cached_m cached_sp cache env rev_acc seen_fns
         | (scoped fn mod sf) == cached_m =
@@ -7704,7 +7566,7 @@ fn :: rewrite and merge fns cached [RScopedFn] String RModCtx [RModCtxEntry] RRe
         | otherwise =
           rewrite and merge fn step pair fs sf (rewrite env mod ctx (scoped fn mod sf) env cache) env rev_acc seen_fns
 
-fn :: add split ident words set String Int Int Int RStrSet => RStrSet
+fn :: add split ident words set String Int Int Int (RNameMap Bool) => RNameMap Bool
       add split ident words set s start pos len acc
         | pos >= len and start >= len = acc
         | pos >= len = str set add acc (str slice s start len)
@@ -7716,13 +7578,13 @@ fn :: add split ident words set String Int Int Int RStrSet => RStrSet
         | otherwise =
           add split ident words set s start (pos + 1) len acc
 
-fn :: add ident words set String RStrSet => RStrSet
+fn :: add ident words set String (RNameMap Bool) => RNameMap Bool
       add ident words set "" acc = acc
       add ident words set raw_s acc =
         s = ident base name raw_s
         add split ident words set s 0 0 (str len s) acc
 
-fn :: ident words all in set loop String Int Int Int RStrSet => Bool
+fn :: ident words all in set loop String Int Int Int (RNameMap Bool) => Bool
       ident words all in set loop s start pos len wset
         | pos >= len and start >= len = True
         | pos >= len = str set has wset (str slice s start len)
@@ -7733,12 +7595,12 @@ fn :: ident words all in set loop String Int Int Int RStrSet => Bool
         | otherwise =
           ident words all in set loop s start (pos + 1) len wset
 
-fn :: ident words all in set String RStrSet => Bool
+fn :: ident words all in set String (RNameMap Bool) => Bool
       ident words all in set "" _ = False
       ident words all in set fname wset =
         ident words all in set loop fname 0 0 (str len fname) wset
 
-fn :: collect expr ident words set RExpr RStrSet => RStrSet
+fn :: collect expr ident words set RExpr (RNameMap Bool) => RNameMap Bool
       collect expr ident words set (EVar v) acc = add ident words set v acc
       collect expr ident words set (ENot inner) acc = collect expr ident words set inner (str set add acc "not")
       collect expr ident words set (EOut inner) acc = collect expr ident words set inner (str set add acc "out")
@@ -7764,18 +7626,18 @@ fn :: collect expr ident words set RExpr RStrSet => RStrSet
       collect expr ident words set (EBlock stmts) acc = collect stmt list ident words set stmts acc
       collect expr ident words set e acc = collect expr list ident words set (expr kids e) acc
 
-fn :: collect expr list ident words set [RExpr] RStrSet => RStrSet
+fn :: collect expr list ident words set [RExpr] (RNameMap Bool) => RNameMap Bool
       collect expr list ident words set [] acc = acc
       collect expr list ident words set (e:es) acc = collect expr list ident words set es (collect expr ident words set e acc)
 
-fn :: collect stmt list ident words set [RStmt] RStrSet => RStrSet
+fn :: collect stmt list ident words set [RStmt] (RNameMap Bool) => RNameMap Bool
       collect stmt list ident words set [] acc = acc
       collect stmt list ident words set ((StmtLet _ e):ss) acc = collect stmt list ident words set ss (collect expr ident words set e acc)
       collect stmt list ident words set ((StmtMut _ e):ss) acc = collect stmt list ident words set ss (collect expr ident words set e acc)
       collect stmt list ident words set ((StmtExpr e):ss) acc = collect stmt list ident words set ss (collect expr ident words set e acc)
       collect stmt list ident words set ((StmtIndexAssign t idxs e):ss) acc = collect stmt list ident words set ss (collect expr ident words set (EIndexAssign t idxs e) acc)
 
-fn :: collect cases words set [RFnCase] RStrSet => RStrSet
+fn :: collect cases words set [RFnCase] (RNameMap Bool) => RNameMap Bool
       collect cases words set [] acc = acc
       collect cases words set ((FnCase _ gs body):cs) acc =
         acc1 = collect expr ident words set body (collect expr list ident words set (guard kids gs []) acc)
@@ -7786,20 +7648,20 @@ fn :: is root scoped fn RScopedFn => Bool
       is root scoped fn (ScopedFn _ True (FnDef fname _ _ _)) =
         is special top fn fname
 
-fn :: collect root words set [RScopedFn] RStrSet => RStrSet
+fn :: collect root words set [RScopedFn] (RNameMap Bool) => RNameMap Bool
       collect root words set [] acc = acc
       collect root words set (sf:sfs) acc
         | is root scoped fn sf =
           collect root words set step sf sfs acc
         | otherwise = collect root words set sfs acc
 
-fn :: collect root words set step RScopedFn [RScopedFn] RStrSet => RStrSet
+fn :: collect root words set step RScopedFn [RScopedFn] (RNameMap Bool) => RNameMap Bool
       collect root words set step (ScopedFn _ _ (FnDef _ _ _ cs)) sfs acc =
         collect root words set sfs (collect cases words set cs acc)
 
 -- `reached` holds module and name: two modules may each have a function of one name (a library's
 -- `list len` and the prelude's), and the calls of both are followed.
-fn :: expand reachable words set pass [RScopedFn] RStrSet Bool RStrSet => RStrSet Bool RStrSet
+fn :: expand reachable words set pass [RScopedFn] (RNameMap Bool) Bool (RNameMap Bool) => (RNameMap Bool) Bool (RNameMap Bool)
       expand reachable words set pass [] wset changed reached = (wset, changed, reached)
       expand reachable words set pass ((ScopedFn m True (FnDef fname _ _ cs)):sfs) wset changed reached
         | (not (str set has reached (m + ":" + fname))) and (ident words all in set fname wset) =
@@ -7810,12 +7672,12 @@ fn :: expand reachable words set pass [RScopedFn] RStrSet Bool RStrSet => RStrSe
       expand reachable words set pass (_:sfs) wset changed reached =
         expand reachable words set pass sfs wset changed reached
 
-fn :: expand reachable words set fix [RScopedFn] (RStrSet, Bool, RStrSet) => RStrSet
+fn :: expand reachable words set fix [RScopedFn] ((RNameMap Bool), Bool, (RNameMap Bool)) => RNameMap Bool
       expand reachable words set fix _ (_, False, reached) = reached
       expand reachable words set fix sfs (wset, True, reached) =
         expand reachable words set fix sfs (expand reachable words set pass sfs wset False reached)
 
-fn :: filter reachable scoped fns [RScopedFn] RStrSet => [RScopedFn]
+fn :: filter reachable scoped fns [RScopedFn] (RNameMap Bool) => [RScopedFn]
       filter reachable scoped fns [] _ = []
       filter reachable scoped fns (sf:sfs) reached
         | is root scoped fn sf = [sf] :: (filter reachable scoped fns sfs reached)
@@ -7839,10 +7701,10 @@ fn :: has any lib fn [RScopedFn] => Bool
 -- those words, so they are in the set from the start: the variants and the marker stay when `f`
 -- does. Without them a library's `arch ::` function was built as its portable definition only,
 -- and its `idem ::` function as an ordinary one (report of Vonkeep, 2026-11-22).
-fn :: marker words set => RStrSet
-      marker words set =  str list to word set ["cpuvariant", "idemmark", "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", "v16"] StrSetEmpty
+fn :: marker words set => RNameMap Bool
+      marker words set =  str list to word set ["cpuvariant", "idemmark", "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", "v16"] NameMapEmpty
 
-fn :: str list to word set [String] RStrSet => RStrSet
+fn :: str list to word set [String] (RNameMap Bool) => RNameMap Bool
       str list to word set [] acc =  acc
       str list to word set (w:ws) acc =  str list to word set ws (str set add acc w)
 
@@ -7850,11 +7712,11 @@ fn :: prune unreachable lib fns [RScopedFn] => [RScopedFn]
       prune unreachable lib fns s_fns
         | (has any user fn s_fns) and (has any lib fn s_fns) =
           init_wset = collect root words set s_fns (marker words set)
-          reached = expand reachable words set fix s_fns (init_wset, True, StrSetEmpty)
+          reached = expand reachable words set fix s_fns (init_wset, True, NameMapEmpty)
           filter reachable scoped fns s_fns reached
         | otherwise = s_fns
 
-fn :: merge plain scoped types [RScopedType] [RTypeDef] RStrSet => [RTypeDef]
+fn :: merge plain scoped types [RScopedType] [RTypeDef] (RNameMap Bool) => [RTypeDef]
       merge plain scoped types [] acc _ = acc
       merge plain scoped types ((ScopedType _ _ (TypeDef name vs fs)):ts) acc seen =
         merge plain scoped types ts (merge type def seen acc seen (TypeDef name vs fs)) (str set add seen name)
@@ -7863,18 +7725,18 @@ fn :: merge plain scoped types [RScopedType] [RTypeDef] RStrSet => [RTypeDef]
 -- the result apart in its last act: a pair matched in the parameters held the list while the
 -- new function was put in front of it, and the list was copied for each function (see
 -- `rewrite and merge fn step`).
-fn :: merge plain scoped fns fast [RScopedFn] [RFnDef] RStrSet => [RFnDef]
+fn :: merge plain scoped fns fast [RScopedFn] [RFnDef] (RNameMap Bool) => [RFnDef]
       merge plain scoped fns fast [] rev_acc _ = list reverse rev_acc
       merge plain scoped fns fast ((ScopedFn _ in_lib fdef):fs) rev_acc seen_fns =
         merge plain scoped fns next fs (merge fn def scoped fast rev_acc seen_fns fdef in_lib)
 
-fn :: merge plain scoped fns next [RScopedFn] ([RFnDef], RStrSet) => [RFnDef]
+fn :: merge plain scoped fns next [RScopedFn] ([RFnDef], (RNameMap Bool)) => [RFnDef]
       merge plain scoped fns next fs (rev_acc, seen_fns) =
         merge plain scoped fns fast fs rev_acc seen_fns
 
 fn :: merge plain scoped fns [RScopedFn] [RFnDef] => [RFnDef]
       merge plain scoped fns s_fns _ =
-        merge plain scoped fns fast s_fns [] StrSetEmpty
+        merge plain scoped fns fast s_fns [] NameMapEmpty
 
 fn :: is compiler builtin ident String => Bool
       is compiler builtin ident "assert_equals" = False
@@ -7882,27 +7744,27 @@ fn :: is compiler builtin ident String => Bool
       is compiler builtin ident s =
         (is std builtin s) or ((str int map lookup (builtin arity map) s) >= 0)
 
-fn :: collect field base names [RField] RStrSet => RStrSet
+fn :: collect field base names [RField] (RNameMap Bool) => RNameMap Bool
       collect field base names [] acc = acc
       collect field base names ((TypeField fname _):fs) acc =
         collect field base names fs (str set add acc (ident base name fname))
 
-fn :: collect typedef field names [RTypeDef] RStrSet => RStrSet
+fn :: collect typedef field names [RTypeDef] (RNameMap Bool) => RNameMap Bool
       collect typedef field names [] acc = acc
       collect typedef field names ((TypeDef _ _ fs):ts) acc =
         collect typedef field names ts (collect field base names fs acc)
 
-fn :: collect scoped type field names [RScopedType] RStrSet => RStrSet
+fn :: collect scoped type field names [RScopedType] (RNameMap Bool) => RNameMap Bool
       collect scoped type field names [] acc = acc
       collect scoped type field names ((ScopedType _ _ (TypeDef _ _ fs)):ts) acc =
         collect scoped type field names ts (collect field base names fs acc)
 
-fn :: collect fndef base names [RFnDef] RStrSet => RStrSet
+fn :: collect fndef base names [RFnDef] (RNameMap Bool) => RNameMap Bool
       collect fndef base names [] acc = acc
       collect fndef base names ((FnDef fname _ _ _):fs) acc =
         collect fndef base names fs (str set add acc (ident base name fname))
 
-fn :: collect scoped fn base names [RScopedFn] RStrSet => RStrSet
+fn :: collect scoped fn base names [RScopedFn] (RNameMap Bool) => RNameMap Bool
       collect scoped fn base names [] acc = acc
       collect scoped fn base names ((ScopedFn _ _ (FnDef fname _ _ _)):fs) acc =
         collect scoped fn base names fs (str set add acc (ident base name fname))
@@ -7936,7 +7798,7 @@ fn :: stmt list mentions var [RStmt] String => Bool
       stmt list mentions var ((StmtIndexAssign t idxs e):ss) target =
         t == target or (expr list mentions var idxs target) or (expr mentions var e target) or (stmt list mentions var ss target)
 
-fn :: should encode base underscores String String [String] RStrSet Bool => Bool
+fn :: should encode base underscores String String [String] (RNameMap Bool) Bool => Bool
       should encode base underscores v base locals field_names encode_builtins
         | not (str contains base "_") = False
         | (str starts with base "__") or (str starts with base ":") = False
@@ -7946,7 +7808,7 @@ fn :: should encode base underscores String String [String] RStrSet Bool => Bool
         | (not encode_builtins) and (is compiler builtin ident base) = False
         | otherwise = True
 
-fn :: should encode ident underscores String [String] RStrSet Bool => Bool
+fn :: should encode ident underscores String [String] (RNameMap Bool) Bool => Bool
       should encode ident underscores v locals field_names encode_builtins
         | v == "_" or v == "__" or v == "___" = False
         | is upper ident v = False
@@ -7955,21 +7817,21 @@ fn :: should encode ident underscores String [String] RStrSet Bool => Bool
           base = ident base name v
           should encode base underscores v base locals field_names encode_builtins
 
-fn :: encode ident underscores String [String] RStrSet Bool => String
+fn :: encode ident underscores String [String] (RNameMap Bool) Bool => String
       encode ident underscores v locals field_names encode_builtins
         | not (should encode ident underscores v locals field_names encode_builtins) = v
         | str contains v "." =
           (ident mod prefix v) + "." + (encode literal underscores (ident base name v))
         | otherwise = encode literal underscores v
 
-fn :: encode lambda args underscores [RExpr] [String] RStrSet RStrSet Bool => [RExpr]
+fn :: encode lambda args underscores [RExpr] [String] (RNameMap Bool) (RNameMap Bool) Bool => [RExpr]
       encode lambda args underscores [] _ _ _ _ = []
       encode lambda args underscores (body_e:[]) locals field_names fn_names encode_builtins =
         [encode expr underscores body_e locals field_names fn_names encode_builtins]
       encode lambda args underscores (p:rest) locals field_names fn_names encode_builtins =
         [p] :: (encode lambda args underscores rest locals field_names fn_names encode_builtins)
 
-fn :: encode rec update args underscores [RExpr] [String] RStrSet RStrSet Bool => [RExpr]
+fn :: encode rec update args underscores [RExpr] [String] (RNameMap Bool) (RNameMap Bool) Bool => [RExpr]
       encode rec update args underscores [] _ _ _ _ = []
       encode rec update args underscores ((EStr fname):val_e:rest) locals field_names fn_names encode_builtins =
         val1 = encode expr underscores val_e locals field_names fn_names encode_builtins
@@ -7977,7 +7839,7 @@ fn :: encode rec update args underscores [RExpr] [String] RStrSet RStrSet Bool =
       encode rec update args underscores (e:rest) locals field_names fn_names encode_builtins =
         [encode expr underscores e locals field_names fn_names encode_builtins] :: (encode rec update args underscores rest locals field_names fn_names encode_builtins)
 
-fn :: is encode pipe var target String [RStmt] [String] RStrSet RStrSet => Bool
+fn :: is encode pipe var target String [RStmt] [String] (RNameMap Bool) (RNameMap Bool) => Bool
       is encode pipe var target v ss locals field_names fn_names
         | (v == "echo") or (is upper ident v) or (str contains v ".") or (is compiler builtin ident v) = False
         | list contains locals v = True
@@ -7985,7 +7847,7 @@ fn :: is encode pipe var target String [RStmt] [String] RStrSet RStrSet => Bool
         | (not (str set has field_names v)) and (not (str set has fn_names (encode literal underscores v))) = True
         | otherwise = stmt list mentions var ss v
 
-fn :: encode expr underscores RExpr [String] RStrSet RStrSet Bool => RExpr
+fn :: encode expr underscores RExpr [String] (RNameMap Bool) (RNameMap Bool) Bool => RExpr
       encode expr underscores (EVar v) locals field_names _ encode_builtins =
         EVar (encode ident underscores v locals field_names encode_builtins)
       encode expr underscores (ECall "__lambda__" args) locals field_names fn_names encode_builtins =
@@ -8004,11 +7866,11 @@ fn :: encode expr underscores RExpr [String] RStrSet RStrSet Bool => RExpr
       encode expr underscores e locals field_names fn_names encode_builtins =
         expr map kids e (x => encode expr underscores x locals field_names fn_names encode_builtins)
 
-fn :: encode expr list underscores [RExpr] [String] RStrSet RStrSet Bool => [RExpr]
+fn :: encode expr list underscores [RExpr] [String] (RNameMap Bool) (RNameMap Bool) Bool => [RExpr]
       encode expr list underscores es locals field_names fn_names encode_builtins =
         map (e => encode expr underscores e locals field_names fn_names encode_builtins) es
 
-fn :: encode stmt list underscores [RStmt] [String] RStrSet RStrSet Bool => [RStmt]
+fn :: encode stmt list underscores [RStmt] [String] (RNameMap Bool) (RNameMap Bool) Bool => [RStmt]
       encode stmt list underscores [] _ _ _ _ = []
       encode stmt list underscores ((StmtLet v e):ss) locals field_names fn_names encode_builtins =
         e1 = encode expr underscores e locals field_names fn_names encode_builtins
@@ -8025,17 +7887,17 @@ fn :: encode stmt list underscores [RStmt] [String] RStrSet RStrSet Bool => [RSt
       encode stmt list underscores ((StmtIndexAssign t idxs e):ss) locals field_names fn_names encode_builtins =
         [StmtIndexAssign t (encode expr list underscores idxs locals field_names fn_names encode_builtins) (encode expr underscores e locals field_names fn_names encode_builtins)] :: (encode stmt list underscores ss locals field_names fn_names encode_builtins)
 
-fn :: encode guard list underscores [RGuard] [String] RStrSet RStrSet Bool => [RGuard]
+fn :: encode guard list underscores [RGuard] [String] (RNameMap Bool) (RNameMap Bool) Bool => [RGuard]
       encode guard list underscores [] _ _ _ _ = []
       encode guard list underscores ((GuardBranch c b):gs) locals field_names fn_names encode_builtins =
         [GuardBranch (encode expr underscores c locals field_names fn_names encode_builtins) (encode expr underscores b locals field_names fn_names encode_builtins)] :: (encode guard list underscores gs locals field_names fn_names encode_builtins)
 
-fn :: encode where list underscores [RWhereBind] [String] RStrSet RStrSet Bool => [RWhereBind]
+fn :: encode where list underscores [RWhereBind] [String] (RNameMap Bool) (RNameMap Bool) Bool => [RWhereBind]
       encode where list underscores [] _ _ _ _ = []
       encode where list underscores ((WhereBind e v idxs):wbs) locals field_names fn_names encode_builtins =
         [WhereBind (encode expr underscores e locals field_names fn_names encode_builtins) v idxs] :: (encode where list underscores wbs locals field_names fn_names encode_builtins)
 
-fn :: encode fn cases underscores [RFnCase] RStrSet RStrSet Bool => [RFnCase]
+fn :: encode fn cases underscores [RFnCase] (RNameMap Bool) (RNameMap Bool) Bool => [RFnCase]
       encode fn cases underscores [] _ _ _ = []
       encode fn cases underscores ((FnCase pats guards body):cs) field_names fn_names encode_builtins =
         locals = collect pat list bound vars pats []
@@ -8045,24 +7907,24 @@ fn :: encode fn cases underscores [RFnCase] RStrSet RStrSet Bool => [RFnCase]
 
 fn :: encode fndef list underscores [RFnDef] [RTypeDef] Bool => [RFnDef]
       encode fndef list underscores fns tys encode_builtins =
-        field_names = collect typedef field names tys StrSetEmpty
-        fn_names = collect fndef base names fns StrSetEmpty
+        field_names = collect typedef field names tys NameMapEmpty
+        fn_names = collect fndef base names fns NameMapEmpty
         encode fndef list underscores loop fns field_names fn_names encode_builtins
 
-fn :: encode fndef list underscores loop [RFnDef] RStrSet RStrSet Bool => [RFnDef]
+fn :: encode fndef list underscores loop [RFnDef] (RNameMap Bool) (RNameMap Bool) Bool => [RFnDef]
       encode fndef list underscores loop [] _ _ _ = []
       encode fndef list underscores loop ((FnDef fname ps ret cs):fs) field_names fn_names encode_builtins =
         [FnDef fname ps ret (encode fn cases underscores cs field_names fn_names encode_builtins)] :: (encode fndef list underscores loop fs field_names fn_names encode_builtins)
 
-fn :: encode scoped fn list [RScopedFn] RStrSet RStrSet Bool => [RScopedFn]
+fn :: encode scoped fn list [RScopedFn] (RNameMap Bool) (RNameMap Bool) Bool => [RScopedFn]
       encode scoped fn list [] _ _ _ = []
       encode scoped fn list ((ScopedFn m in_lib (FnDef fname ps ret cs)):fs) field_names fn_names encode_builtins =
         [ScopedFn m in_lib (FnDef fname ps ret (encode fn cases underscores cs field_names fn_names encode_builtins))] :: (encode scoped fn list fs field_names fn_names encode_builtins)
 
 fn :: encode all scoped fns [RScopedFn] [RScopedType] => [RScopedFn]
       encode all scoped fns raw_s_fns s_tys =
-        field_names = collect scoped type field names s_tys StrSetEmpty
-        fn_names = collect scoped fn base names raw_s_fns StrSetEmpty
+        field_names = collect scoped type field names s_tys NameMapEmpty
+        fn_names = collect scoped fn base names raw_s_fns NameMapEmpty
         encode scoped fn list raw_s_fns field_names fn_names False
 
 -- ── Opaque Types (FR-COMP-025, ADR-0006) ─────────────────────
@@ -8134,7 +7996,7 @@ fn :: shown mod String => String
 fn :: opaque error fn String => RFnDef
       opaque error fn msg =  FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr ("visibility: " + msg)])]
 
-fn :: add opaque errors [String] ([RFnDef], RStrSet) => [RFnDef] RStrSet
+fn :: add opaque errors [String] ([RFnDef], (RNameMap Bool)) => [RFnDef] (RNameMap Bool)
       add opaque errors [] acc_pair = acc_pair
       add opaque errors (msg:ms) (rev_acc, seen) =
         add opaque errors ms ([opaque error fn msg] :: rev_acc, seen)
@@ -8249,7 +8111,7 @@ fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] [RModAlia
       resolve scoped state split raw_s_fns s_tys opq_decls aliases
         | not (has any scoped mod raw_s_fns s_tys aliases) =
           enc_s_fns = encode all scoped fns raw_s_fns s_tys
-          Program (merge plain scoped fns enc_s_fns []) (merge plain scoped types s_tys [] StrSetEmpty)
+          Program (merge plain scoped fns enc_s_fns []) (merge plain scoped types s_tys [] NameMapEmpty)
         | otherwise =
           enc_s_fns = encode all scoped fns raw_s_fns s_tys
           s_fns = prune unreachable lib fns enc_s_fns
@@ -8257,34 +8119,34 @@ fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] [RModAlia
 
 fn :: resolve scoped state finish ([RTypeDef], [RModCtxEntry]) [RScopedFn] RModCtx [String] [String] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName] [RFnDef] => RProgram
       resolve scoped state finish (tys_out, cache1) s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs =
-        fns_out = rewrite and merge fns cached s_fns "__none__" init_ctx cache1 (RewriteEnv init_ctx collided_fns aliases ctor_map fn_map field_map opq) [] StrSetEmpty
+        fns_out = rewrite and merge fns cached s_fns "__none__" init_ctx cache1 (RewriteEnv init_ctx collided_fns aliases ctor_map fn_map field_map opq) [] NameMapEmpty
         Program (exp_errs :: fns_out) tys_out
 
 fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAlias] => RProgram
       resolve scoped state encoded s_fns s_tys opq_decls aliases =
-        tnames = scoped type names s_tys StrSetEmpty
-        collided_types = collect collided types s_tys (type mod map s_tys StrMapEmpty) []
-        collided_fields = collect field fn collided s_tys (fn mod map s_fns StrMapEmpty) (collect collided fields s_tys [])
+        tnames = scoped type names s_tys NameMapEmpty
+        collided_types = collect collided types s_tys (type mod map s_tys NameMapEmpty) []
+        collided_fields = collect field fn collided s_tys (fn mod map s_fns NameMapEmpty) (collect collided fields s_tys [])
         collided_fns = collect collided fns s_fns s_fns []
-        collided_ctors = collect collided ctors s_tys (ctor mod map s_tys StrMapEmpty) []
+        collided_ctors = collect collided ctors s_tys (ctor mod map s_tys NameMapEmpty) []
         base_tmap = build base type map s_tys tnames collided_types
         type_map = build alias type map s_tys tnames collided_types aliases base_tmap
-        ctor_map = build ctor map s_tys tnames (ctor count map s_tys StrIntEmpty) collided_types collided_ctors type_map
+        ctor_map = build ctor map s_tys tnames (ctor count map s_tys NameMapEmpty) collided_types collided_ctors type_map
         field_map = build field map s_tys collided_fields
         fn_map = build fn map s_fns collided_fns
-        tb = aliases to str map type_map StrMapEmpty
-        ts = mark collided multi collided_types (build single mod map type_map StrMapEmpty)
-        cb = aliases to str map ctor_map StrMapEmpty
+        tb = aliases to str map type_map NameMapEmpty
+        ts = mark collided multi collided_types (build single mod map type_map NameMapEmpty)
+        cb = aliases to str map ctor_map NameMapEmpty
         cs = build ctor single map s_tys tnames collided_ctors ts
-        fb = aliases to str map fn_map StrMapEmpty
-        flb = aliases to str map field_map StrMapEmpty
-        fls = mark collided multi collided_fields (build single mod map field_map StrMapEmpty)
-        ffs0 = build single mod map field_map (build single mod map fn_map StrMapEmpty)
+        fb = aliases to str map fn_map NameMapEmpty
+        flb = aliases to str map field_map NameMapEmpty
+        fls = mark collided multi collided_fields (build single mod map field_map NameMapEmpty)
+        ffs0 = build single mod map field_map (build single mod map fn_map NameMapEmpty)
         ffs = mark collided multi collided_fields (mark collided multi collided_fns ffs0)
-        wm0 = build builtin word mod map (builtin arity entries) StrMapEmpty
+        wm0 = build builtin word mod map (builtin arity entries) NameMapEmpty
         wm = build fn word mod map s_fns wm0
-        init_ctx = ModCtx [] [] [] StrSetEmpty tb ts cb cs fb flb fls ffs wm
-        ty_res = rewrite and merge types cached s_tys tnames "__none__" init_ctx [] init_ctx collided_types collided_fields aliases [] StrSetEmpty
+        init_ctx = ModCtx [] [] [] NameMapEmpty tb ts cb cs fb flb fls ffs wm
+        ty_res = rewrite and merge types cached s_tys tnames "__none__" init_ctx [] init_ctx collided_types collided_fields aliases [] NameMapEmpty
         opq = opaque names opq_decls s_tys collided_types collided_ctors collided_fields
         exp_errs = opaque expand errors s_tys opq aliases init_ctx
         resolve scoped state finish ty_res s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs
@@ -8689,8 +8551,8 @@ fn :: keep non lib scoped fns [RScopedFn] => [RScopedFn]
 
 fn :: finish strict user fns ([RScopedFn], [RScopedType], [RModAlias]) => [RFnDef]
       finish strict user fns (raw_s_fns, s_tys, _) =
-        field_names = collect scoped type field names s_tys StrSetEmpty
-        fn_names = collect scoped fn base names raw_s_fns StrSetEmpty
+        field_names = collect scoped type field names s_tys NameMapEmpty
+        fn_names = collect scoped fn base names raw_s_fns NameMapEmpty
         -- only the functions of the program are encoded and checked: the names come from every
         -- module, the bodies of the libraries are not read again (up to 1.0.60 they were, all of
         -- them, before the unreached ones were dropped: 1.2 GB more for a program on five libraries)
@@ -8855,7 +8717,7 @@ fn :: merge type def [RTypeDef] RTypeDef => [RTypeDef]
 
 -- The same with the names of `tys` in a set: a type that is not there yet is added without
 -- reading the list (2000 types read it 2000 times; docs/compiler/FINDINGS.md, B25).
-fn :: merge type def seen [RTypeDef] RStrSet RTypeDef => [RTypeDef]
+fn :: merge type def seen [RTypeDef] (RNameMap Bool) RTypeDef => [RTypeDef]
       merge type def seen tys seen (TypeDef name vs fs)
         | str set has seen name = update type def tys (TypeDef name vs fs)
         | otherwise = tys :: [TypeDef name vs fs]
@@ -9019,12 +8881,12 @@ fn :: soften name keywords [RToken] => [RToken]
 
 fn :: soften with names [[String]] [RToken] => [RToken]
       soften with names []    toks =  toks
-      soften with names names toks =  soften scan (names by first word names BstEmpty) toks []
+      soften with names names toks =  soften scan (names by first word names NameMapEmpty) toks []
 
 -- The declared names, grouped by their first word, each group in the order of the names.
-fn :: names by first word [[String]] (RBst [[String]]) => RBst [[String]]
+fn :: names by first word [[String]] (RNameMap [[String]]) => RNameMap [[String]]
       names by first word [] acc =  acc
-      names by first word ((w:ws):ns) acc =  names by first word ns (bst put acc w ((bst get acc w []) :: [[w] :: ws]))
+      names by first word ((w:ws):ns) acc =  names by first word ns (name map put acc w ((name map get acc w []) :: [[w] :: ws]))
       names by first word (_:ns) acc =  names by first word ns acc
 
 fn :: keyword names in toks [RToken] [[String]] => [[String]]
@@ -9056,11 +8918,11 @@ fn :: token word RToken => String
       token word TokType =  "type"
       token word _ =  ""
 
-fn :: soften scan (RBst [[String]]) [RToken] [RToken] => [RToken]
+fn :: soften scan (RNameMap [[String]]) [RToken] [RToken] => [RToken]
       soften scan _     [] acc =  list reverse acc
-      soften scan names (t:rest) acc =  soften at names (longest name match (bst get names (token word t) []) ([t] :: rest) 0) ([t] :: rest) acc
+      soften scan names (t:rest) acc =  soften at names (longest name match (name map get names (token word t) []) ([t] :: rest) 0) ([t] :: rest) acc
 
-fn :: soften at (RBst [[String]]) Int [RToken] [RToken] => [RToken]
+fn :: soften at (RNameMap [[String]]) Int [RToken] [RToken] => [RToken]
       soften at names 0 (t:rest) acc =  soften scan names rest ([t] :: acc)
       soften at names 2 (t:rest) acc
         | field update not name ([t] :: rest) acc = soften scan names rest ([t] :: acc)

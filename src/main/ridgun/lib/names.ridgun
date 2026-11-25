@@ -1,0 +1,118 @@
+-- ════════════════════════════════════════════════════════════════════
+-- names.ridgun — the one map from a name to a value
+-- ════════════════════════════════════════════════════════════════════
+--
+-- Every table of the compiler that is kept by name is this map: a tree in the order of the
+-- texts of the names, that keeps its two sides level (an AVL tree: the heights of the two
+-- sides of a node differ by one at most).
+--
+--   - A search or an addition takes a number of steps that grows with the logarithm of the
+--     size, for any names in any order of arrival.
+--   - An addition gives a new map and the map before it stays as it was: a map can be kept
+--     for one scope and grown for another.
+--   - A walk gives the names in the order of their texts: the same for the same names,
+--     whatever the order they were put in.
+--
+-- What this replaces, and why each failed. All were trees that were not kept level, so each
+-- needed an order of names that spreads them, and each such order failed for some names:
+--   - up to 1.0.66: a number made of four characters and the length. Names that look alike
+--     had the same number and a tree became a list (3 000 functions `step<n>`: 2.1 s).
+--   - 1.0.67: SipHash computed again at every node of every search: a third of a type check.
+--   - 1.0.68: the texts compared from their last character by a function of the compiler;
+--     every comparison held and gave back both texts: a fifth of the instructions of a check.
+--   - 1.0.79: a number of the name kept in the node: a number made of a part of the name,
+--     or one that grows with the name, made a list again.
+-- They were nine trees with nine copies of the search, one for each type of value.
+-- A level tree asks nothing of the order but that it is an order, so it takes the plain one.
+-- Checked on 2026-11-25: with a number of the name in front of the text in the order, the
+-- compiler was not faster than with the text alone, for any number, also one number for all.
+
+type RNameMap V = NameMapEmpty | NameMapNode Int String V (RNameMap V) (RNameMap V)
+--                                           height name value left right
+
+-- ── Reading ─────────────────────────────────────────────────────────
+
+fn :: name map has (RNameMap V) String => Bool
+      name map has NameMapEmpty _ =  False
+      name map has (NameMapNode _ k _ l r) s
+        | s == k = True
+        | s < k = name map has l s
+        | otherwise = name map has r s
+
+-- The value of the name, or `none` when the map does not have the name.
+fn :: name map get (RNameMap V) String V => V
+      name map get NameMapEmpty _ none =  none
+      name map get (NameMapNode _ k v l r) s none
+        | s == k = v
+        | s < k = name map get l s none
+        | otherwise = name map get r s none
+
+-- Whether the map has the name, and its value (`none` when it does not): one search.
+fn :: name map find (RNameMap V) String V => Bool V
+      name map find NameMapEmpty _ none =  (False, none)
+      name map find (NameMapNode _ k v l r) s none
+        | s == k = (True, v)
+        | s < k = name map find l s none
+        | otherwise = name map find r s none
+
+fn :: name map size (RNameMap V) Int => Int
+      name map size NameMapEmpty n =  n
+      name map size (NameMapNode _ _ _ l r) n =  name map size r (name map size l (n + 1))
+
+-- ── Writing ─────────────────────────────────────────────────────────
+
+-- `put` gives the name the new value.
+fn :: name map put (RNameMap V) String V => RNameMap V
+      name map put NameMapEmpty k v =  NameMapNode 1 k v NameMapEmpty NameMapEmpty
+      name map put (NameMapNode ht nk nv l r) k v
+        | k == nk = NameMapNode ht nk v l r
+        | k < nk = name map level nk nv (name map put l k v) r
+        | otherwise = name map level nk nv l (name map put r k v)
+
+-- `put first` keeps the value a name already has. Such a name costs a search and nothing
+-- else: the map is given back as it is, with no new node. (The set of the words of a
+-- function gets the same word many times.)
+fn :: name map put first (RNameMap V) String V => RNameMap V
+      name map put first t k v
+        | name map has t k = t
+        | otherwise = name map put t k v
+
+-- ── Keeping the tree level ──────────────────────────────────────────
+
+fn :: name map height (RNameMap V) => Int
+      name map height NameMapEmpty =  0
+      name map height (NameMapNode ht _ _ _ _) =  ht
+
+-- A node over two sides that are level with each other.
+fn :: name map node String V (RNameMap V) (RNameMap V) => RNameMap V
+      name map node k v l r =  NameMapNode (1 + (name map taller (name map height l) (name map height r))) k v l r
+
+fn :: name map taller Int Int => Int
+      name map taller a b
+        | a > b = a
+        | otherwise = b
+
+-- A node over two sides of which one grew by one: when it is now two higher than the other,
+-- the node turns towards the lower side.
+fn :: name map level String V (RNameMap V) (RNameMap V) => RNameMap V
+      name map level k v l r =  name map level by ((name map height l) - (name map height r)) k v l r
+
+fn :: name map level by Int String V (RNameMap V) (RNameMap V) => RNameMap V
+      name map level by d k v l r
+        | d > 1 = name map turn right k v l r
+        | d < 0 - 1 = name map turn left k v l r
+        | otherwise = name map node k v l r
+
+-- The left side is two higher. When its inner side is the higher one, that inner node
+-- becomes the top; otherwise the left node does.
+fn :: name map turn right String V (RNameMap V) (RNameMap V) => RNameMap V
+      name map turn right k v (NameMapNode _ lk lv ll (NameMapNode mt mk mv ml mr)) r
+        | mt > (name map height ll) = name map node mk mv (name map node lk lv ll ml) (name map node k v mr r)
+      name map turn right k v (NameMapNode _ lk lv ll lr) r =  name map node lk lv ll (name map node k v lr r)
+      name map turn right k v l r =  name map node k v l r
+
+fn :: name map turn left String V (RNameMap V) (RNameMap V) => RNameMap V
+      name map turn left k v l (NameMapNode _ rk rv (NameMapNode mt mk mv ml mr) rr)
+        | mt > (name map height rr) = name map node mk mv (name map node k v l ml) (name map node rk rv mr rr)
+      name map turn left k v l (NameMapNode _ rk rv rl rr) =  name map node rk rv (name map node k v l rl) rr
+      name map turn left k v l r =  name map node k v l r

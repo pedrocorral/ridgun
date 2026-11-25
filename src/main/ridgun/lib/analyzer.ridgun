@@ -12,6 +12,7 @@
 import ast
 import lexer
 import parser
+import names
 
 -- ── Basic List & Set Helpers ────────────────────────────────
 
@@ -50,34 +51,14 @@ fn :: strategy to str RExecStrategy => String
 
 -- ── Summary Table Lookup & Update ───────────────────────────
 
-type RSummaryMap = SummaryEmpty | SummaryNode Int String RFnSummary RSummaryMap RSummaryMap
+-- The summaries by the name of the function: the map of `names.ridgun`.
+fn :: summary map get (RNameMap RFnSummary) String => Bool RFnSummary
+      summary map get t name =  name map find t name (FnSummary name [] False TierTrivial StratInlineSequential)
 
--- Ordered by `name hash` of the name, like the trees of the parser.
-fn :: summary map get RSummaryMap String => Bool RFnSummary
-      summary map get t name =  summary map get at t name (name hash name)
+fn :: summary map put (RNameMap RFnSummary) String RFnSummary => RNameMap RFnSummary
+      summary map put t k v =  name map put t k v
 
-fn :: summary map get at RSummaryMap String Int => Bool RFnSummary
-      summary map get at SummaryEmpty name _ =
-        (False, FnSummary name [] False TierTrivial StratInlineSequential)
-      summary map get at (SummaryNode nh k v l r) name h
-        | h < nh = summary map get at l name h
-        | h > nh = summary map get at r name h
-        | name == k = (True, v)
-        | otherwise = summary map get at r name h
-
-fn :: summary map put RSummaryMap String RFnSummary => RSummaryMap
-      summary map put t k v =  summary map put at t k (name hash k) v
-
-fn :: summary map put at RSummaryMap String Int RFnSummary => RSummaryMap
-      summary map put at SummaryEmpty k h v =
-        SummaryNode h k v SummaryEmpty SummaryEmpty
-      summary map put at (SummaryNode nh nk nv l r) k h v
-        | h < nh = SummaryNode nh nk nv (summary map put at l k h v) r
-        | h > nh = SummaryNode nh nk nv l (summary map put at r k h v)
-        | k == nk = SummaryNode nh nk v l r
-        | otherwise = SummaryNode nh nk nv l (summary map put at r k h v)
-
-fn :: build summary map [RFnSummary] RSummaryMap => RSummaryMap
+fn :: build summary map [RFnSummary] (RNameMap RFnSummary) => RNameMap RFnSummary
       build summary map [] m = m
       build summary map ((FnSummary sname effs yld cost strat):rest) m =
         build summary map rest (summary map put m sname (FnSummary sname effs yld cost strat))
@@ -123,7 +104,7 @@ fn :: max int Int Int => Int
         | a >= b = a
         | otherwise = b
 
-fn :: collect expr effects RExpr String RSummaryMap [String] Bool RCostTier => [String] Bool RCostTier
+fn :: collect expr effects RExpr String (RNameMap RFnSummary) [String] Bool RCostTier => [String] Bool RCostTier
       collect expr effects (ECall ":fuse:" (_:leaves)) cur_fn summaries muts yld cost =
         collect expr list effects leaves cur_fn summaries muts yld (max cost tier cost TierHeavyCPU)
       collect expr effects (ECall callee args) cur_fn summaries muts yld cost =
@@ -150,21 +131,21 @@ fn :: collect expr effects RExpr String RSummaryMap [String] Bool RCostTier => [
       collect expr effects e cur_fn summaries muts yld cost =
         collect expr list effects (expr kids e) cur_fn summaries muts yld cost
 
-fn :: collect expr effects tuple RExpr String RSummaryMap ([String], Bool, RCostTier) => [String] Bool RCostTier
+fn :: collect expr effects tuple RExpr String (RNameMap RFnSummary) ([String], Bool, RCostTier) => [String] Bool RCostTier
       collect expr effects tuple e cur_fn summaries (muts, yld, cost) =
         collect expr effects e cur_fn summaries muts yld cost
 
-fn :: collect expr list effects [RExpr] String RSummaryMap [String] Bool RCostTier => [String] Bool RCostTier
+fn :: collect expr list effects [RExpr] String (RNameMap RFnSummary) [String] Bool RCostTier => [String] Bool RCostTier
       collect expr list effects [] _ _ muts yld cost = (muts, yld, cost)
       collect expr list effects (e:es) cur_fn summaries muts yld cost =
         r1 = collect expr effects e cur_fn summaries muts yld cost
         collect expr list effects tuple es cur_fn summaries r1
 
-fn :: collect expr list effects tuple [RExpr] String RSummaryMap ([String], Bool, RCostTier) => [String] Bool RCostTier
+fn :: collect expr list effects tuple [RExpr] String (RNameMap RFnSummary) ([String], Bool, RCostTier) => [String] Bool RCostTier
       collect expr list effects tuple es cur_fn summaries (muts, yld, cost) =
         collect expr list effects es cur_fn summaries muts yld cost
 
-fn :: collect stmt list effects [RStmt] String RSummaryMap [String] Bool RCostTier => [String] Bool RCostTier
+fn :: collect stmt list effects [RStmt] String (RNameMap RFnSummary) [String] Bool RCostTier => [String] Bool RCostTier
       collect stmt list effects [] _ _ muts yld cost = (muts, yld, cost)
       collect stmt list effects ((StmtLet _ e):ss) cur_fn summaries muts yld cost =
         r1 = collect expr effects e cur_fn summaries muts yld cost
@@ -181,17 +162,17 @@ fn :: collect stmt list effects [RStmt] String RSummaryMap [String] Bool RCostTi
         r_val = collect expr effects tuple e cur_fn summaries r_idxs
         collect stmt list effects tuple ss cur_fn summaries r_val
 
-fn :: collect stmt list effects tuple [RStmt] String RSummaryMap ([String], Bool, RCostTier) => [String] Bool RCostTier
+fn :: collect stmt list effects tuple [RStmt] String (RNameMap RFnSummary) ([String], Bool, RCostTier) => [String] Bool RCostTier
       collect stmt list effects tuple ss cur_fn summaries (muts, yld, cost) =
         collect stmt list effects ss cur_fn summaries muts yld cost
 
-fn :: collect where effects [RWhereBind] String RSummaryMap [String] Bool RCostTier => [String] Bool RCostTier
+fn :: collect where effects [RWhereBind] String (RNameMap RFnSummary) [String] Bool RCostTier => [String] Bool RCostTier
       collect where effects [] _ _ muts yld cost = (muts, yld, cost)
       collect where effects ((WhereBind e target idxs):wbs) cur_fn summaries muts yld cost
         | (list len idxs) > 0 = collect where effects tuple wbs cur_fn summaries (collect expr effects e cur_fn summaries (add unique str target muts) yld cost)
         | otherwise = collect where effects tuple wbs cur_fn summaries (collect expr effects e cur_fn summaries muts yld cost)
 
-fn :: collect where effects tuple [RWhereBind] String RSummaryMap ([String], Bool, RCostTier) => [String] Bool RCostTier
+fn :: collect where effects tuple [RWhereBind] String (RNameMap RFnSummary) ([String], Bool, RCostTier) => [String] Bool RCostTier
       collect where effects tuple wbs cur_fn summaries (muts, yld, cost) =
         collect where effects wbs cur_fn summaries muts yld cost
 
@@ -223,25 +204,25 @@ fn :: update param effects [RPattern] [RParamEffect] [String] => [RParamEffect]
       update param effects (_:ps) (e:es) muts =
         [e] :: (update param effects ps es muts)
 
-fn :: collect guards effects [RGuard] String RSummaryMap [String] Bool RCostTier => [String] Bool RCostTier
+fn :: collect guards effects [RGuard] String (RNameMap RFnSummary) [String] Bool RCostTier => [String] Bool RCostTier
       collect guards effects [] _ _ muts yld cost = (muts, yld, cost)
       collect guards effects ((GuardBranch c b):gs) fn_name summaries muts yld cost =
         r1 = collect expr effects c fn_name summaries muts yld cost
         r2 = collect expr effects tuple b fn_name summaries r1
         collect guards effects tuple gs fn_name summaries r2
 
-fn :: collect guards effects tuple [RGuard] String RSummaryMap ([String], Bool, RCostTier) => [String] Bool RCostTier
+fn :: collect guards effects tuple [RGuard] String (RNameMap RFnSummary) ([String], Bool, RCostTier) => [String] Bool RCostTier
       collect guards effects tuple gs fn_name summaries (muts, yld, cost) =
         collect guards effects gs fn_name summaries muts yld cost
 
-fn :: collect cases summary [RFnCase] String RSummaryMap [RParamEffect] Bool RCostTier => [RParamEffect] Bool RCostTier
+fn :: collect cases summary [RFnCase] String (RNameMap RFnSummary) [RParamEffect] Bool RCostTier => [RParamEffect] Bool RCostTier
       collect cases summary [] _ _ effs yld cost = (effs, yld, cost)
       collect cases summary ((FnCase pats guards body):cs) fn_name summaries effs yld cost =
         r_body = collect expr effects body fn_name summaries [] yld cost
         r_all = collect guards effects tuple guards fn_name summaries r_body
         collect cases step pats cs fn_name summaries effs r_all
 
-fn :: collect cases step [RPattern] [RFnCase] String RSummaryMap [RParamEffect] ([String], Bool, RCostTier) => [RParamEffect] Bool RCostTier
+fn :: collect cases step [RPattern] [RFnCase] String (RNameMap RFnSummary) [RParamEffect] ([String], Bool, RCostTier) => [RParamEffect] Bool RCostTier
       collect cases step pats cs fn_name summaries effs (case_muts, yld1, cost1) =
         effs1 = update param effects pats effs case_muts
         collect cases summary cs fn_name summaries effs1 yld1 cost1
@@ -252,7 +233,7 @@ fn :: adjust recursive cost Int        RCostTier => RCostTier
         | self_calls > 1 = TierDynamicRecursive
         | otherwise = cost
 
-fn :: compute one fn summary RFnDef RSummaryMap => RFnSummary
+fn :: compute one fn summary RFnDef (RNameMap RFnSummary) => RFnSummary
       compute one fn summary (FnDef name params _ cases) summaries =
         init_effs = init readonly effects params
         self_calls = count case calls name cases
@@ -274,7 +255,7 @@ fn :: is nontrivial summary RFnSummary                             => Bool
       is nontrivial summary (FnSummary _ effs False TierTrivial _) =  has mut effect effs
       is nontrivial summary _                                      =  True
 
-fn :: add nontrivial summary map RFnSummary RSummaryMap => RSummaryMap
+fn :: add nontrivial summary map RFnSummary (RNameMap RFnSummary) => RNameMap RFnSummary
       add nontrivial summary map (FnSummary sname effs yld cost strat) smap
         | is nontrivial summary (FnSummary sname effs yld cost strat) =
           summary map put smap sname (FnSummary sname effs yld cost strat)
@@ -290,7 +271,7 @@ fn :: filter nontrivial summaries acc [RFnSummary] [RFnSummary] => [RFnSummary]
 fn :: filter nontrivial summaries [RFnSummary] => [RFnSummary]
       filter nontrivial summaries ss           =  filter nontrivial summaries acc ss []
 
-fn :: compute summaries pass acc [RFnDef] RSummaryMap [RFnSummary] => [RFnSummary]
+fn :: compute summaries pass acc [RFnDef] (RNameMap RFnSummary) [RFnSummary] => [RFnSummary]
       compute summaries pass acc []       _    acc = list reverse acc
       compute summaries pass acc (f:fs)   smap acc =
         s = compute one fn summary f smap
@@ -298,7 +279,7 @@ fn :: compute summaries pass acc [RFnDef] RSummaryMap [RFnSummary] => [RFnSummar
 
 fn :: compute summaries pass [RFnDef] [RFnSummary]  => [RFnSummary]
       compute summaries pass fns      cur_summaries =
-        smap = build summary map cur_summaries SummaryEmpty
+        smap = build summary map cur_summaries NameMapEmpty
         compute summaries pass acc fns smap []
 
 fn :: infer all summaries RProgram        => [RFnSummary]
@@ -400,7 +381,7 @@ fn :: are disjoint slices String RWhereBind RWhereBind => Bool
 
 -- `summaries` is the tree of the summaries: `check all fns safety` builds it
 -- once for the program and every safety check passes it down to here.
-fn :: collect bind accesses RWhereBind RSummaryMap => [String] [String]
+fn :: collect bind accesses RWhereBind (RNameMap RFnSummary) => [String] [String]
       collect bind accesses (WhereBind expr target idxs) summaries =
         reads = collect free vars expr []
         init_muts = init target mut target idxs
@@ -420,7 +401,7 @@ fn :: check vars conflict [String] String RWhereBind RWhereBind [String] [String
         | ((list contains r1 v) or (list contains m1 v)) and ((list contains r2 v) or (list contains m2 v)) and (not (are disjoint slices v b1 b2)) = [ErrParallelMutation fn_name v] :: (check vars conflict vs fn_name b1 b2 r1 m1 r2 m2)
         | otherwise = check vars conflict vs fn_name b1 b2 r1 m1 r2 m2
 
-fn :: check pair conflict String RWhereBind RWhereBind RSummaryMap => [RAnalysisError]
+fn :: check pair conflict String RWhereBind RWhereBind (RNameMap RFnSummary) => [RAnalysisError]
       check pair conflict fn_name b1 b2 summaries =
         acc1 = collect bind accesses b1 summaries
         acc2 = collect bind accesses b2 summaries
@@ -436,47 +417,47 @@ fn :: where bind at [RWhereBind] Int => RWhereBind
       where bind at (_:bs)       idx =  where bind at bs (idx - 1)
       where bind at []           _   =  WhereBind EUnit "" []
 
-fn :: check where pairs j String [RWhereBind] Int Int Int [RDagEdge] RSummaryMap => [RAnalysisError]
+fn :: check where pairs j String [RWhereBind] Int Int Int [RDagEdge] (RNameMap RFnSummary) => [RAnalysisError]
       check where pairs j fn_name binds i j n edges summaries
         | j >= n = []
         | are where nodes concurrent i j edges = (check pair conflict fn_name (where bind at binds i) (where bind at binds j) summaries) :: (check where pairs j fn_name binds i (j + 1) n edges summaries)
         | otherwise = check where pairs j fn_name binds i (j + 1) n edges summaries
 
-fn :: check where pairs i String [RWhereBind] Int Int [RDagEdge] RSummaryMap => [RAnalysisError]
+fn :: check where pairs i String [RWhereBind] Int Int [RDagEdge] (RNameMap RFnSummary) => [RAnalysisError]
       check where pairs i fn_name binds i n edges summaries
         | i >= n = []
         | otherwise = (check where pairs j fn_name binds i (i + 1) n edges summaries) :: (check where pairs i fn_name binds (i + 1) n edges summaries)
 
-fn :: check where block safety String RExpr [RWhereBind] [String] RSummaryMap [String] => [String] [RAnalysisError]
+fn :: check where block safety String RExpr [RWhereBind] [String] (RNameMap RFnSummary) [String] => [String] [RAnalysisError]
       check where block safety fn_name body binds mut_vars summaries moved =
         n = list len binds
         prod_res = collect producers binds 0 [] fn_name
         check where dag step fn_name body binds n mut_vars summaries moved prod_res
 
-fn :: check where dag step String RExpr [RWhereBind] Int [String] RSummaryMap [String] ([RProducerEntry], [RAnalysisError]) => [String] [RAnalysisError]
+fn :: check where dag step String RExpr [RWhereBind] Int [String] (RNameMap RFnSummary) [String] ([RProducerEntry], [RAnalysisError]) => [String] [RAnalysisError]
       check where dag step _ _ _ _ _ _ moved (_, (err:errs)) = (moved, [err] :: errs)
       check where dag step fn_name body binds n mut_vars summaries moved (prods, []) =
         edge_res = build where edges binds 0 prods fn_name
         check where edges step fn_name body binds n mut_vars summaries moved edge_res
 
-fn :: check where edges step String RExpr [RWhereBind] Int [String] RSummaryMap [String] ([RDagEdge], [RAnalysisError]) => [String] [RAnalysisError]
+fn :: check where edges step String RExpr [RWhereBind] Int [String] (RNameMap RFnSummary) [String] ([RDagEdge], [RAnalysisError]) => [String] [RAnalysisError]
       check where edges step _ _ _ _ _ _ moved (_, (err:errs)) = (moved, [err] :: errs)
       check where edges step fn_name body binds n mut_vars summaries moved (edges, [])
         | has dag cycle 0 n edges = (moved, [ErrWhereCycle fn_name "cycle"])
         | otherwise = finish where safety body fn_name mut_vars summaries (check where pairs i fn_name binds 0 n edges summaries) (check where binds exprs binds fn_name mut_vars summaries moved)
 
-fn :: check where binds exprs [RWhereBind] String [String] RSummaryMap [String] => [String] [RAnalysisError]
+fn :: check where binds exprs [RWhereBind] String [String] (RNameMap RFnSummary) [String] => [String] [RAnalysisError]
       check where binds exprs [] _ _ _ moved = (moved, [])
       check where binds exprs ((WhereBind e _ _):wbs) fn_name mut_vars summaries moved =
         r1 = check expr safety e fn_name mut_vars summaries moved
         check where binds cont wbs fn_name mut_vars summaries r1
 
-fn :: check where binds cont [RWhereBind] String [String] RSummaryMap ([String], [RAnalysisError]) => [String] [RAnalysisError]
+fn :: check where binds cont [RWhereBind] String [String] (RNameMap RFnSummary) ([String], [RAnalysisError]) => [String] [RAnalysisError]
       check where binds cont wbs fn_name mut_vars summaries (moved1, errs1) =
         r2 = check where binds exprs wbs fn_name mut_vars summaries moved1
         merge moved errs errs1 r2
 
-fn :: finish where safety RExpr String [String] RSummaryMap [RAnalysisError] ([String], [RAnalysisError]) => [String] [RAnalysisError]
+fn :: finish where safety RExpr String [String] (RNameMap RFnSummary) [RAnalysisError] ([String], [RAnalysisError]) => [String] [RAnalysisError]
       finish where safety body fn_name mut_vars summaries pair_errs (moved1, bind_errs) =
         r_body = check expr safety body fn_name mut_vars summaries moved1
         merge moved errs (pair_errs :: bind_errs) r_body
@@ -511,7 +492,7 @@ fn :: mark channel sent String [RExpr] [String] [String] => [String]
         | is channel send call callee = mark sent expr vars msg_e mut_vars moved
       mark channel sent _ _ _ moved = moved
 
-fn :: check expr safety RExpr String [String] RSummaryMap [String] => [String] [RAnalysisError]
+fn :: check expr safety RExpr String [String] (RNameMap RFnSummary) [String] => [String] [RAnalysisError]
       check expr safety (EVar name) fn_name _ _ moved
         | list contains moved name = (moved, [ErrUseAfterSend fn_name name])
         | otherwise = (moved, [])
@@ -568,17 +549,17 @@ fn :: finish call safety String [RExpr] [String] ([String], [RAnalysisError]) =>
       finish call safety callee args mut_vars (moved1, errs) =
         (mark channel sent callee args mut_vars moved1, errs)
 
-fn :: check expr safety tuple RExpr String [String] RSummaryMap ([String], [RAnalysisError]) => [String] [RAnalysisError]
+fn :: check expr safety tuple RExpr String [String] (RNameMap RFnSummary) ([String], [RAnalysisError]) => [String] [RAnalysisError]
       check expr safety tuple e fn_name mut_vars summaries (moved, errs) =
         merge moved errs errs (check expr safety e fn_name mut_vars summaries moved)
 
-fn :: check expr list safety [RExpr] String [String] RSummaryMap [String] => [String] [RAnalysisError]
+fn :: check expr list safety [RExpr] String [String] (RNameMap RFnSummary) [String] => [String] [RAnalysisError]
       check expr list safety [] _ _ _ moved = (moved, [])
       check expr list safety (e:es) fn_name mut_vars summaries moved =
         r1 = check expr safety e fn_name mut_vars summaries moved
         check expr list safety tuple es fn_name mut_vars summaries r1
 
-fn :: check expr list safety tuple [RExpr] String [String] RSummaryMap ([String], [RAnalysisError]) => [String] [RAnalysisError]
+fn :: check expr list safety tuple [RExpr] String [String] (RNameMap RFnSummary) ([String], [RAnalysisError]) => [String] [RAnalysisError]
       check expr list safety tuple es fn_name mut_vars summaries (moved, errs) =
         merge moved errs errs (check expr list safety es fn_name mut_vars summaries moved)
 
@@ -601,14 +582,14 @@ fn :: is channel or agent expr RExpr [String] => Bool
       is channel or agent expr (EVar v) mut_vars = list contains mut_vars ("chan:" + v)
       is channel or agent expr _ _ = False
 
-fn :: check guards safety [RGuard] String [String] RSummaryMap [String] => [String] [RAnalysisError]
+fn :: check guards safety [RGuard] String [String] (RNameMap RFnSummary) [String] => [String] [RAnalysisError]
       check guards safety [] _ _ _ moved = (moved, [])
       check guards safety ((GuardBranch c b):gs) fn_name mut_vars summaries moved =
         r1 = check expr safety c fn_name mut_vars summaries moved
         r2 = check expr safety tuple b fn_name mut_vars summaries r1
         check guards safety branch gs fn_name mut_vars summaries moved r2
 
-fn :: check guards safety branch [RGuard] String [String] RSummaryMap [String] ([String], [RAnalysisError]) => [String] [RAnalysisError]
+fn :: check guards safety branch [RGuard] String [String] (RNameMap RFnSummary) [String] ([String], [RAnalysisError]) => [String] [RAnalysisError]
       check guards safety branch gs fn_name mut_vars summaries orig_moved (moved_b, errs1) =
         join branch moves moved_b errs1 (check guards safety gs fn_name mut_vars summaries orig_moved)
 
@@ -618,7 +599,7 @@ fn :: check guards safety branch [RGuard] String [String] RSummaryMap [String] (
 fn :: join branch moves [String] [RAnalysisError] ([String], [RAnalysisError]) => [String] [RAnalysisError]
       join branch moves moved_b errs1 (moved_rest, errs2) = (union strs moved_b moved_rest, errs1 :: errs2)
 
-fn :: check stmt list safety [RStmt] String [String] RSummaryMap [String] => [String] [RAnalysisError]
+fn :: check stmt list safety [RStmt] String [String] (RNameMap RFnSummary) [String] => [String] [RAnalysisError]
       check stmt list safety [] _ _ _ moved = (moved, [])
       check stmt list safety ((StmtLet v val_e):ss) fn_name mut_vars summaries moved
         | is tensor expr val_e = check stmt list safety tuple ss fn_name (add unique str v mut_vars) summaries (check expr safety val_e fn_name (add unique str v mut_vars) summaries moved)
@@ -636,7 +617,7 @@ fn :: check stmt list safety [RStmt] String [String] RSummaryMap [String] => [St
         r2 = check expr safety tuple e fn_name mut_vars summaries r1
         check stmt list safety tuple ss fn_name mut_vars summaries r2
 
-fn :: check stmt list safety tuple [RStmt] String [String] RSummaryMap ([String], [RAnalysisError]) => [String] [RAnalysisError]
+fn :: check stmt list safety tuple [RStmt] String [String] (RNameMap RFnSummary) ([String], [RAnalysisError]) => [String] [RAnalysisError]
       check stmt list safety tuple ss fn_name mut_vars summaries (moved, errs) =
         merge moved errs errs (check stmt list safety ss fn_name mut_vars summaries moved)
 
@@ -656,7 +637,7 @@ fn :: collect mutable params [String]   [RPattern]        => [String]
         | otherwise = collect mutable params ptys pats
       collect mutable params (_:ptys)   (_:pats)          =  collect mutable params ptys pats
 
-fn :: check cases safety [RFnCase] String [String] RSummaryMap => [RAnalysisError]
+fn :: check cases safety [RFnCase] String [String] (RNameMap RFnSummary) => [RAnalysisError]
       check cases safety [] _ _ _ = []
       check cases safety ((FnCase pats guards body):cs) fn_name param_types summaries =
         mut_params = collect mutable params param_types pats
@@ -671,14 +652,14 @@ fn :: rev analysis errs [RAnalysisError] [RAnalysisError] => [RAnalysisError]
       rev analysis errs [] acc = acc
       rev analysis errs (x:xs) acc = rev analysis errs xs ([x] :: acc)
 
-fn :: check all fns safety acc [RFnDef] RSummaryMap [RAnalysisError] => [RAnalysisError]
+fn :: check all fns safety acc [RFnDef] (RNameMap RFnSummary) [RAnalysisError] => [RAnalysisError]
       check all fns safety acc [] _ acc = rev analysis errs acc []
       check all fns safety acc ((FnDef name param_types _ cases):fs) summaries acc =
         check all fns safety acc fs summaries (rev analysis errs (check cases safety cases name param_types summaries) acc)
 
 fn :: check all fns safety [RFnDef] [RFnSummary] => [RAnalysisError]
       check all fns safety fns summaries =
-        check all fns safety acc fns (build summary map summaries SummaryEmpty) []
+        check all fns safety acc fns (build summary map summaries NameMapEmpty) []
 
 fn :: analyze program errors RProgram => [RAnalysisError]
       analyze program errors prog     =

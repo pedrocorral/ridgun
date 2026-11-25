@@ -1,0 +1,80 @@
+-- aspect: result, memory, neighbours
+-- Unit tests of the map from a name to a value (names.ridgun): what it gives back, that it
+-- stays level for names that come in order, backwards, or alike, that a map kept before an
+-- addition is not changed by it, and that a name it already has makes no new node.
+import names
+
+fn :: assert true Bool String => Int
+      assert true True _ = 0
+      assert true False msg =
+        echo "[FAIL] {msg}"
+        1
+
+-- names `step<n>` for n from `from` to `to`, going by `by` (1 or -1)
+fn :: fill Int Int Int (RNameMap Int) => RNameMap Int
+      fill from to by t
+        | from == to = name map put t ("step" + (int to str from)) from
+        | otherwise = fill (from + by) to by (name map put t ("step" + (int to str from)) from)
+
+fn :: missing Int (RNameMap Int) Int => Int
+      missing n t acc
+        | n <= 0 = acc
+        | (name map get t ("step" + (int to str n)) 0) == n = missing (n - 1) t acc
+        | otherwise = missing (n - 1) t (acc + 1)
+
+-- every node says its height and its two sides differ by one at most
+fn :: is level (RNameMap Int) => Bool
+      is level NameMapEmpty =  True
+      is level (NameMapNode ht _ _ l r)
+        | ht != 1 + (name map taller (name map height l) (name map height r)) = False
+        | ((name map height l) - (name map height r)) > 1 = False
+        | ((name map height r) - (name map height l)) > 1 = False
+        | otherwise = (is level l) and (is level r)
+
+-- the names from left to right, the last one first
+fn :: walk (RNameMap Int) [String] => [String]
+      walk NameMapEmpty acc =  acc
+      walk (NameMapNode _ k _ l r) acc =  walk r ([k] :: (walk l acc))
+
+fn :: goes down [String] => Bool
+      goes down (a:b:rest)
+        | a > b = goes down ([b] :: rest)
+        | otherwise = False
+      goes down _ =  True
+
+fn :: found of (Bool, Int) => Bool
+      found of (f, _) =  f
+
+fn :: value of (Bool, Int) => Int
+      value of (_, v) =  v
+
+fn :: main => ()
+      main =
+        up = fill 1 100000 1 NameMapEmpty
+        down = fill 100000 1 (0 - 1) NameMapEmpty
+        e1 = assert true ((name map size up 0) == 100000) "100 000 names in order: the size"
+        e2 = assert true ((missing 100000 up 0) == 0) "100 000 names in order: each has its value"
+        e3 = assert true (is level up) "names in order: the tree is level"
+        e4 = assert true (is level down) "names backwards: the tree is level"
+        e5 = assert true ((name map height up) <= 24) "names in order: the height is that of a level tree (17 to 24 for 100 000)"
+        e6 = assert true ((name map height down) <= 24) "names backwards: the height is that of a level tree"
+        e7 = assert true (goes down (walk up [])) "a walk gives the names in the order of their texts"
+        e8 = assert true ((walk up []) == (walk down [])) "the same names give the same walk, whatever the order they were put in"
+        small = fill 1 50 1 NameMapEmpty
+        more = name map put small "step7" 700
+        kept = name map put first small "step7" 700
+        new = name map put first small "another" 1
+        e9 = assert true ((name map get more "step7" 0) == 700) "put gives the name the new value"
+        e10 = assert true ((name map get small "step7" 0) == 7) "the map kept before a put still has the old value"
+        e11 = assert true ((name map get kept "step7" 0) == 7) "put first keeps the value the name has"
+        e12 = assert true (cmm same ptr kept small) "put first of a name the map has gives the same map, no new node"
+        e13 = assert true ((name map get new "another" 0) == 1 and not (name map has small "another")) "put first of a new name adds it, and the map before does not have it"
+        e14 = assert true ((name map get small "step" 9) == 9 and (name map get small "step77" 9) == 9 and (name map get small "" 9) == 9) "a name the map does not have gives the value asked for that case"
+        e15 = assert true (name map has small "step50" and not (name map has small "step51") and not (name map has NameMapEmpty "x")) "has"
+        e16 = assert true ((found of (name map find small "step9" 0)) and (value of (name map find small "step9" 0)) == 9 and not (found of (name map find small "step99" 0)) and (value of (name map find small "step99" 5)) == 5) "find says whether the name is there and gives its value"
+        errs = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16
+        report errs
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test names"
+      report n =  echo "[FAIL] test names ({n} error(s))"

@@ -1,7 +1,7 @@
 -- @tests TS-COMP-011
 -- aspect: errors
 -- case: a call of a long name that is not declared stops the build, also when it differs from a declared name only in the middle (the first 24 and the last 24 characters are those of a function of the program)
--- source: 1.0.79: the search trees of the compiler compare a number made of the name before the text of the name; a name close to another is not that name
+-- source: 1.0.80: every table of names of the compiler is one map (names.ridgun); a name close to another is not that name
 -- no-strict
 -- expect-build-error: undefined function 'the_total_of_the_rows_of_table_six_after_the_last_change_of_the_day'
 

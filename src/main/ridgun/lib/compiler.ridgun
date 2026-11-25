@@ -25,6 +25,7 @@ import lexer
 import parser
 import analyzer
 import typecheck
+import names
 import elf64
 import x86_64
 import arm64
@@ -54,36 +55,23 @@ fn :: lookup local [String] String => Int
 
 type RCgSig = CgSig String Int Bool
 
-type RCgSigMap = CgSigMapEmpty | CgSigMapNode String Int Bool RCgSigMap RCgSigMap
+-- The signatures by name: the map of `names.ridgun`. The first signature of a name stays.
+fn :: cg sig map put (RNameMap RCgSig) String Int Bool => RNameMap RCgSig
+      cg sig map put t key arity is_var =  name map put t key (CgSig key arity is_var)
 
-fn :: cg sig map put RCgSigMap String Int Bool => RCgSigMap
-      cg sig map put CgSigMapEmpty key arity is_var =
-        CgSigMapNode key arity is_var CgSigMapEmpty CgSigMapEmpty
-      cg sig map put (CgSigMapNode k a v left right) key arity is_var
-        | key == k = CgSigMapNode k arity is_var left right
-        | (cmp str bst key k) < 0 = CgSigMapNode k a v (cg sig map put left key arity is_var) right
-        | otherwise = CgSigMapNode k a v left (cg sig map put right key arity is_var)
-
-fn :: cg sig map put first RCgSigMap String Int Bool => RCgSigMap
-      cg sig map put first CgSigMapEmpty key arity is_var =
-        CgSigMapNode key arity is_var CgSigMapEmpty CgSigMapEmpty
-      cg sig map put first (CgSigMapNode k a v left right) key arity is_var
-        | key == k = CgSigMapNode k a v left right
-        | (cmp str bst key k) < 0 = CgSigMapNode k a v (cg sig map put first left key arity is_var) right
-        | otherwise = CgSigMapNode k a v left (cg sig map put first right key arity is_var)
-
-fn :: build cg sig map [RCgSig] RCgSigMap => RCgSigMap
+fn :: build cg sig map [RCgSig] (RNameMap RCgSig) => RNameMap RCgSig
       build cg sig map [] tree = tree
       build cg sig map ((CgSig name arity is_var):rest) tree =
-        build cg sig map rest (cg sig map put first tree name arity is_var)
+        build cg sig map rest (name map put first tree name (CgSig name arity is_var))
 
-fn :: lookup cg sig map RCgSigMap String => Bool Int Bool
-      lookup cg sig map CgSigMapEmpty _ = (False, 0, False)
-      lookup cg sig map (CgSigMapNode k arity is_var left right) target
-        | target == k and arity < 0 = (False, 0, False)
-        | target == k = (True, arity, is_var)
-        | (cmp str bst target k) < 0 = lookup cg sig map left target
-        | otherwise = lookup cg sig map right target
+-- A name that the map does not have, or has with an arity below 0, is not found.
+fn :: lookup cg sig map (RNameMap RCgSig) String => Bool Int Bool
+      lookup cg sig map t target =  cg sig found (name map get t target (CgSig target (0 - 1) False))
+
+fn :: cg sig found RCgSig => Bool Int Bool
+      cg sig found (CgSig _ arity is_var)
+        | arity < 0 = (False, 0, False)
+        | otherwise = (True, arity, is_var)
 
 fn :: str ends with dots String => Bool
       str ends with dots s      =
@@ -108,7 +96,7 @@ fn :: build cg sigs acc [RFnDef] [RCgSig] => [RCgSig]
 fn :: build cg sigs [RFnDef] => [RCgSig]
       build cg sigs fns      =  build cg sigs acc fns []
 
-fn :: bind pat cg sigs RPattern RCgSigMap => RCgSigMap
+fn :: bind pat cg sigs RPattern (RNameMap RCgSig) => RNameMap RCgSig
       bind pat cg sigs (PatVar v) sigs = cg sig map put sigs v (0 - 2) False
       bind pat cg sigs (PatSeqBind v) sigs = cg sig map put sigs v (0 - 2) False
       bind pat cg sigs (PatCons h t) sigs = bind pat cg sigs t (bind pat cg sigs h sigs)
@@ -116,17 +104,17 @@ fn :: bind pat cg sigs RPattern RCgSigMap => RCgSigMap
       bind pat cg sigs (PatCtor _ ps) sigs = bind pat list cg sigs ps sigs
       bind pat cg sigs _ sigs = sigs
 
-fn :: bind pat list cg sigs [RPattern] RCgSigMap => RCgSigMap
+fn :: bind pat list cg sigs [RPattern] (RNameMap RCgSig) => RNameMap RCgSig
       bind pat list cg sigs [] sigs = sigs
       bind pat list cg sigs (p:ps) sigs = bind pat list cg sigs ps (bind pat cg sigs p sigs)
 
-fn :: bind where cg sigs [RWhereBind] RCgSigMap => RCgSigMap
+fn :: bind where cg sigs [RWhereBind] (RNameMap RCgSig) => RNameMap RCgSig
       bind where cg sigs [] sigs = sigs
       bind where cg sigs ((WhereBind _ v _):wbs) sigs
         | v != "" = bind where cg sigs wbs (cg sig map put sigs v (0 - 2) False)
         | otherwise = bind where cg sigs wbs sigs
 
-fn :: prep expr RExpr              RCgSigMap => RExpr
+fn :: prep expr RExpr              (RNameMap RCgSig) => RExpr
       prep expr (ECall fname args) sigs     =
         p_args = prep expr list args sigs
         prep call fname p_args (lookup cg sig map sigs fname)
@@ -170,10 +158,10 @@ fn :: prep call String [RExpr]         (Bool, Int, Bool) => RExpr
           ECall "__unpack2__" [EVar fname, single_arg]
       prep call fname  args            _                 =  ECall fname args
 
-fn :: prep expr list [RExpr] RCgSigMap => [RExpr]
+fn :: prep expr list [RExpr] (RNameMap RCgSig) => [RExpr]
       prep expr list es sigs =  map (e => prep expr e sigs) es
 
-fn :: prep stmt list [RStmt]            RCgSigMap => [RStmt]
+fn :: prep stmt list [RStmt]            (RNameMap RCgSig) => [RStmt]
       prep stmt list []                 _        =  []
       prep stmt list ((StmtLet v e):ss) sigs     =
         [StmtLet v (prep expr e sigs)] :: (prep stmt list ss (cg sig map put sigs v (0 - 2) False))
@@ -182,24 +170,24 @@ fn :: prep stmt list [RStmt]            RCgSigMap => [RStmt]
       prep stmt list ((StmtExpr e):ss)  sigs     =  [StmtExpr (prep expr e sigs)] :: (prep stmt list ss sigs)
       prep stmt list ((StmtIndexAssign t idxs e):ss) sigs = [StmtIndexAssign t (prep expr list idxs sigs) (prep expr e sigs)] :: (prep stmt list ss sigs)
 
-fn :: prep where list [RWhereBind] RCgSigMap => [RWhereBind]
+fn :: prep where list [RWhereBind] (RNameMap RCgSig) => [RWhereBind]
       prep where list []           _        =  []
       prep where list ((WhereBind e v idxs):wbs) sigs = [WhereBind (prep expr e sigs) v idxs] :: (prep where list wbs sigs)
 
-fn :: prep case list [RFnCase] RCgSigMap => [RFnCase]
+fn :: prep case list [RFnCase] (RNameMap RCgSig) => [RFnCase]
       prep case list []        _        =  []
       prep case list ((FnCase pats guards body):cs) sigs =
         case_sigs = bind pat list cg sigs pats sigs
         [FnCase pats (guards map exprs guards (x => prep expr x case_sigs)) (prep expr body case_sigs)] :: (prep case list cs sigs)
 
-fn :: prep fndef list acc [RFnDef] RCgSigMap [RFnDef] => [RFnDef]
+fn :: prep fndef list acc [RFnDef] (RNameMap RCgSig) [RFnDef] => [RFnDef]
       prep fndef list acc []       _        acc      =  list reverse acc
       prep fndef list acc ((FnDef name params ret_ty cases):fs) sigs acc =
         prep fndef list acc fs sigs ([FnDef name params ret_ty (prep case list cases sigs)] :: acc)
 
 fn :: prep fndef list [RFnDef] [RCgSig] => [RFnDef]
       prep fndef list fns      sigs     =
-        sig_map = build cg sig map sigs CgSigMapEmpty
+        sig_map = build cg sig map sigs NameMapEmpty
         prep fndef list acc fns sig_map []
 
 -- ── Pure-Ridgun AST Inlining & Tuple Escape Elimination ──────
@@ -483,15 +471,15 @@ fn :: opt fndef list [RFnDef] => [RFnDef]
 
 type RStrEntry = StrEntry String Int Int
 
-type RStrPool = StrPool String RStrIntMap
+type RStrPool = StrPool String (RNameMap Int)
 
-type RStrPoolAcc = StrPoolAcc RStrSet [String]
+type RStrPoolAcc = StrPoolAcc (RNameMap Bool) [String]
 
 type RFnEntry = FnEntry String Int Int
 
 type RFieldEntry = FieldEntry String Int
 
-type RNativeEnv = NativeEnv String Int [String] RStrIntMap RStrIntMap RStrIntMap RStrSet RStrIntMap [String]
+type RNativeEnv = NativeEnv String Int [String] (RNameMap Int) (RNameMap Int) (RNameMap Int) (RNameMap Bool) (RNameMap Int) [String]
 
 -- The code of one function while it is lowered: the instructions emitted so far (in order), the next
 -- label and the highest slot used. A record, because the instruction list is the one thing that grows
@@ -584,7 +572,7 @@ fn :: collect fndef list strs [RFnDef] RStrPoolAcc => RStrPoolAcc
 fn :: pool acc to list RStrPoolAcc => [String]
       pool acc to list (StrPoolAcc _ rev_list) = rev str list rev_list []
 
-fn :: build str map loop [String] Int RStrIntMap => RStrIntMap
+fn :: build str map loop [String] Int (RNameMap Int) => RNameMap Int
       build str map loop [] _ mp = mp
       build str map loop (s:ss) cur_off mp =
         slen = str len s
@@ -613,16 +601,16 @@ fn :: base pool off [String] String Int => Int
 fn :: build str pool [RFnDef] [String]   => RStrPool
       build str pool fns      extra_strs =
         base_strs = base pool strs :: extra_strs
-        acc0 = pool add str list base_strs (StrPoolAcc StrSetEmpty [])
+        acc0 = pool add str list base_strs (StrPoolAcc NameMapEmpty [])
         all_strs = pool acc to list (collect fndef list strs fns acc0)
         rodata = join str tree all_strs
-        str_map = build str map loop all_strs 0 StrIntEmpty
+        str_map = build str map loop all_strs 0 NameMapEmpty
         StrPool rodata str_map
 
 fn :: pool rodata RStrPool      => String
       pool rodata (StrPool s _) =  s
 
-fn :: pool str map RStrPool        => RStrIntMap
+fn :: pool str map RStrPool        => RNameMap Int
       pool str map (StrPool _ mp) =  mp
 
 fn :: non neg int Int => Int
@@ -643,12 +631,12 @@ fn :: known place Int String String => Int
           sys exit 70
           0
 
-fn :: lookup str off RStrIntMap String => Int
+fn :: lookup str off (RNameMap Int) String => Int
       lookup str off mp target = known place (str int map lookup mp target) "text" target
 
 -- ── Function & Record Field Tables ───────────────────────────
 
-fn :: field entry names [RFieldEntry] RStrSet => RStrSet
+fn :: field entry names [RFieldEntry] (RNameMap Bool) => RNameMap Bool
       field entry names [] seen =  seen
       field entry names ((FieldEntry k _):rest) seen =  field entry names rest (str set add seen k)
 
@@ -659,23 +647,23 @@ fn :: field entry names [RFieldEntry] RStrSet => RStrSet
 -- the number of fields of the program. The table and its order are the same.
 -- `fs` and `idx`: the fields of the type being read that are left, and the position of the
 -- first of them; `ts`: the types that come after it.
-fn :: collect fields walk [RField] Int [RTypeDef] RStrSet [RFieldEntry] => [RFieldEntry]
+fn :: collect fields walk [RField] Int [RTypeDef] (RNameMap Bool) [RFieldEntry] => [RFieldEntry]
       collect fields walk [] _ [] _ acc =  acc
       collect fields walk [] _ ((TypeDef _ _ fields):ts) seen acc =  collect fields walk fields 0 ts seen acc
       collect fields walk ((TypeField fname _):fs) idx ts seen acc
         | str set has seen fname = collect fields base fname fs idx ts seen acc
         | otherwise = collect fields base fname fs idx ts (str set add seen fname) (acc :: [FieldEntry fname idx])
 
-fn :: collect fields base String [RField] Int [RTypeDef] RStrSet [RFieldEntry] => [RFieldEntry]
+fn :: collect fields base String [RField] Int [RTypeDef] (RNameMap Bool) [RFieldEntry] => [RFieldEntry]
       collect fields base fname fs idx ts seen acc
         | (str contains fname ".") and (not (str set has seen (ident base name fname))) =
           collect fields walk fs (idx + 1) ts (str set add seen (ident base name fname)) (acc :: [FieldEntry (ident base name fname) idx])
         | otherwise = collect fields walk fs (idx + 1) ts seen acc
 
 fn :: collect typedef fields [RTypeDef] [RFieldEntry] => [RFieldEntry]
-      collect typedef fields tys acc =  collect fields walk [] 0 tys (field entry names acc StrSetEmpty) acc
+      collect typedef fields tys acc =  collect fields walk [] 0 tys (field entry names acc NameMapEmpty) acc
 
-fn :: build field idx map [RFieldEntry] RStrIntMap => RStrIntMap
+fn :: build field idx map [RFieldEntry] (RNameMap Int) => RNameMap Int
       build field idx map [] mp = mp
       build field idx map ((FieldEntry k idx):rest) mp =
         build field idx map rest (str int map insert mp k idx)
@@ -708,21 +696,21 @@ fn :: field alt base String String Int Int [RFieldAlt] => [RFieldAlt]
 -- Why: each entry was compared with every entry, the square of the number of fields. A name
 -- has another position than `i` exactly when it has two different positions.
 fn :: ambiguous field alts [RFieldAlt] => [RFieldAlt]
-      ambiguous field alts alts =  keep field alts of alts (field multi pos names alts StrIntEmpty StrSetEmpty) []
+      ambiguous field alts alts =  keep field alts of alts (field multi pos names alts NameMapEmpty NameMapEmpty) []
 
 -- `pos_of`: the first position seen of each name; `multi`: the names seen at another one.
-fn :: field multi pos names [RFieldAlt] RStrIntMap RStrSet => RStrSet
+fn :: field multi pos names [RFieldAlt] (RNameMap Int) (RNameMap Bool) => RNameMap Bool
       field multi pos names [] _ multi =  multi
       field multi pos names ((FieldAlt f _ _ i):rest) pos_of multi =
         field multi pos step rest f i (str int map lookup pos_of f) pos_of multi
 
-fn :: field multi pos step [RFieldAlt] String Int Int RStrIntMap RStrSet => RStrSet
+fn :: field multi pos step [RFieldAlt] String Int Int (RNameMap Int) (RNameMap Bool) => RNameMap Bool
       field multi pos step rest f i seen_pos pos_of multi
         | seen_pos < 0 = field multi pos names rest (str int map insert pos_of f i) multi
         | seen_pos != i = field multi pos names rest pos_of (str set add multi f)
         | otherwise = field multi pos names rest pos_of multi
 
-fn :: keep field alts of [RFieldAlt] RStrSet [RFieldAlt] => [RFieldAlt]
+fn :: keep field alts of [RFieldAlt] (RNameMap Bool) [RFieldAlt] => [RFieldAlt]
       keep field alts of [] _ acc =  acc
       keep field alts of ((FieldAlt f t a i):rest) multi acc
         | str set has multi f = keep field alts of rest multi (acc :: [FieldAlt f t a i])
@@ -738,7 +726,7 @@ fn :: field alt msg String => String
 -- Keys in `field_map`: "#fa f" the number of arms; for arm k, "#fa f k" the
 -- position, "#fo f k" / "#fl f k" the constructor name (offset, length) and
 -- "#fn f k" its field count.
-fn :: add field alts [RFieldAlt] RStrIntMap RStrIntMap => RStrIntMap
+fn :: add field alts [RFieldAlt] (RNameMap Int) (RNameMap Int) => RNameMap Int
       add field alts [] _ mp =  mp
       add field alts ((FieldAlt f t a i):rest) str_map mp =
         k = non neg int (str int map lookup mp ("#fa " + f))
@@ -753,7 +741,7 @@ fn :: collect field names [RFieldEntry] => [String]
       collect field names []            =  []
       collect field names ((FieldEntry k _):rest) = [k] :: (collect field names rest)
 
-fn :: build field cg sigs [RFieldEntry] RStrSet => [RCgSig]
+fn :: build field cg sigs [RFieldEntry] (RNameMap Bool) => [RCgSig]
       build field cg sigs [] _ = []
       build field cg sigs ((FieldEntry fname _):rest) fn_name_set
         | str set has fn_name_set fname = build field cg sigs rest fn_name_set
@@ -765,23 +753,23 @@ fn :: build fn table fndefs [RFnDef] Int [RFnEntry] => [RFnEntry]
         arity = infer fndef arity params cases
         build fn table fndefs fs (next_fid + 1) ([FnEntry name next_fid arity] :: acc)
 
-fn :: build fn table fields [RFieldEntry] RStrSet Int [RFnEntry] => [RFnEntry]
+fn :: build fn table fields [RFieldEntry] (RNameMap Bool) Int [RFnEntry] => [RFnEntry]
       build fn table fields [] _ _ acc = list reverse acc
       build fn table fields ((FieldEntry fname _):rest) fn_name_set next_fid acc
         | str set has fn_name_set fname = build fn table fields rest fn_name_set next_fid acc
         | otherwise = build fn table fields rest fn_name_set (next_fid + 1) ([FnEntry fname next_fid 1] :: acc)
 
-fn :: build fn id map [RFnEntry] RStrIntMap => RStrIntMap
+fn :: build fn id map [RFnEntry] (RNameMap Int) => RNameMap Int
       build fn id map [] mp = mp
       build fn id map ((FnEntry k fid _):rest) mp =
         build fn id map rest (str int map insert mp k fid)
 
-fn :: build fn arity map [RFnEntry] RStrIntMap => RStrIntMap
+fn :: build fn arity map [RFnEntry] (RNameMap Int) => RNameMap Int
       build fn arity map [] mp = mp
       build fn arity map ((FnEntry k _ arity):rest) mp =
         build fn arity map rest (str int map insert mp k arity)
 
-fn :: lookup fn id map RStrIntMap String => Int
+fn :: lookup fn id map (RNameMap Int) String => Int
       lookup fn id map mp target = non neg int (str int map lookup mp target)
 
 fn :: is heavy call name String               => Bool
@@ -873,7 +861,7 @@ fn :: cases have heavy ops [RFnCase] => Bool
         | (guard list has heavy ops gs) or (expr has heavy ops b) = True
         | otherwise = cases have heavy ops cs
 
-fn :: any str in set [String] RStrSet => Bool
+fn :: any str in set [String] (RNameMap Bool) => Bool
       any str in set [] _ = False
       any str in set (x:xs) target_set
         | str set has target_set x = True
@@ -886,13 +874,13 @@ fn :: collect direct heavy fns [RFnDef] => [String]
           [name] :: (collect direct heavy fns fs)
         | otherwise = collect direct heavy fns fs
 
-fn :: build non heavy ref pairs [RFnDef] RStrSet => [(String, [String])]
+fn :: build non heavy ref pairs [RFnDef] (RNameMap Bool) => [(String, [String])]
       build non heavy ref pairs [] _ = []
       build non heavy ref pairs ((FnDef name _ _ cases):fs) direct_heavy_set
         | str set has direct_heavy_set name = build non heavy ref pairs fs direct_heavy_set
         | otherwise = [(name, collect refs cases cases [])] :: (build non heavy ref pairs fs direct_heavy_set)
 
-fn :: expand heavy pass [(String, [String])] RStrSet [(String, [String])] Bool => RStrSet [(String, [String])] Bool
+fn :: expand heavy pass [(String, [String])] (RNameMap Bool) [(String, [String])] Bool => (RNameMap Bool) [(String, [String])] Bool
       expand heavy pass [] heavy_set rem changed = (heavy_set, rem, changed)
       expand heavy pass ((name, refs):rest) heavy_set rem changed
         | any str in set refs heavy_set =
@@ -900,21 +888,21 @@ fn :: expand heavy pass [(String, [String])] RStrSet [(String, [String])] Bool =
         | otherwise =
           expand heavy pass rest heavy_set ([(name, refs)] :: rem) changed
 
-fn :: expand heavy fixpoint [(String, [String])] RStrSet Int => RStrSet
+fn :: expand heavy fixpoint [(String, [String])] (RNameMap Bool) Int => RNameMap Bool
       expand heavy fixpoint _ heavy_set 0 = heavy_set
       expand heavy fixpoint [] heavy_set _ = heavy_set
       expand heavy fixpoint pairs heavy_set rounds =
         expand heavy step (expand heavy pass pairs heavy_set [] False) rounds
 
-fn :: expand heavy step (RStrSet, [(String, [String])], Bool) Int => RStrSet
+fn :: expand heavy step ((RNameMap Bool), [(String, [String])], Bool) Int => RNameMap Bool
       expand heavy step (heavy1, _, False) _ = heavy1
       expand heavy step (heavy1, rem1, True) rounds =
         expand heavy fixpoint rem1 heavy1 (rounds - 1)
 
-fn :: compute heavy fn set [RFnDef] => RStrSet
+fn :: compute heavy fn set [RFnDef] => RNameMap Bool
       compute heavy fn set fns =
         direct_heavy = collect direct heavy fns fns
-        direct_set = str list to set direct_heavy StrSetEmpty
+        direct_set = str list to set direct_heavy NameMapEmpty
         ref_pairs = build non heavy ref pairs fns direct_set
         -- A round that changes something marks at least one function, so the count of the
         -- pairs is enough rounds for any program. The limit was 8: in a chain of callers
@@ -1009,18 +997,18 @@ fn :: cmm where vars [RWhereBind] RExpr [String] => [String]
 -- over `i`; a name the block never mentions has none (-1). Built in one walk, before the block is
 -- lowered. Why: the lowering asked `cmm stmts vars rest []` at every statement, which walks all
 -- the statements that are left: the square of the block length. The answers are the same.
-fn :: cmm last use stmts [RStmt] Int RStrIntMap => RStrIntMap
+fn :: cmm last use stmts [RStmt] Int (RNameMap Int) => RNameMap Int
       cmm last use stmts [] _ m = m
       cmm last use stmts (s:ss) i m =
         cmm last use stmts ss (i + 1) (cmm last use names (cmm stmts vars [s] []) i m)
 
-fn :: cmm last use names [String] Int RStrIntMap => RStrIntMap
+fn :: cmm last use names [String] Int (RNameMap Int) => RNameMap Int
       cmm last use names [] _ m = m
       cmm last use names (x:xs) i m = cmm last use names xs i (str int map insert m x i)
 
 -- The same for the bindings of a `where`: binding `i` has number `i`, the body has the number
 -- after the last binding. A binding names what `cmm where vars` adds for it.
-fn :: cmm last use wheres [RWhereBind] RExpr Int RStrIntMap => RStrIntMap
+fn :: cmm last use wheres [RWhereBind] RExpr Int (RNameMap Int) => RNameMap Int
       cmm last use wheres [] body i m = cmm last use names (cmm expr vars body []) i m
       cmm last use wheres ((WhereBind e _ []):wbs) body i m =
         cmm last use wheres wbs body (i + 1) (cmm last use names (cmm expr vars e []) i m)
@@ -1029,7 +1017,7 @@ fn :: cmm last use wheres [RWhereBind] RExpr Int RStrIntMap => RStrIntMap
 
 -- The names of `xs` that nothing after statement `i` uses, in the order of `xs`.
 -- It is `cmm filter not in list xs (cmm stmts vars rest [])` without the walk over `rest`.
-fn :: cmm filter dead after [String] RStrIntMap Int => [String]
+fn :: cmm filter dead after [String] (RNameMap Int) Int => [String]
       cmm filter dead after [] _ _ = []
       cmm filter dead after (x:xs) last_use i
         | x != "_" and (str int map lookup last_use x) <= i = [x] :: (cmm filter dead after xs last_use i)
@@ -1037,7 +1025,7 @@ fn :: cmm filter dead after [String] RStrIntMap Int => [String]
 
 -- `[v]` when something after statement `i` uses `v`, else nothing: the list `lower unused let
 -- drop` asks.
-fn :: cmm live after String RStrIntMap Int => [String]
+fn :: cmm live after String (RNameMap Int) Int => [String]
       cmm live after v last_use i
         | (str int map lookup last_use v) > i = [v]
         | otherwise = []
@@ -1388,7 +1376,7 @@ fn :: lower var expr RNativeEnv String [String] Int RNativeCode => RNativeCode
 fn :: env is getter RNativeEnv String => Bool
       env is getter env fname = (env fn arity env ("#g " + fname)) == 1
 
-fn :: add getter marks [RFieldEntry] RStrSet RStrIntMap => RStrIntMap
+fn :: add getter marks [RFieldEntry] (RNameMap Bool) (RNameMap Int) => RNameMap Int
       add getter marks [] _ m = m
       add getter marks ((FieldEntry fname _):rest) fn_name_set m
         | str set has fn_name_set fname = add getter marks rest fn_name_set m
@@ -1780,11 +1768,11 @@ fn :: known step mode Int => Int
 
 -- Marks ":stform:<k>:<name>" for every function that can be a stateful step once k arguments are applied:
 -- the state is parameter k and at least one message parameter follows.
-fn :: add step form marks [RFnDef] RStrIntMap => RStrIntMap
+fn :: add step form marks [RFnDef] (RNameMap Int) => RNameMap Int
       add step form marks [] m = m
       add step form marks ((FnDef name params ret _):fs) m =  add step form marks fs (add step form marks for name params ret 0 m)
 
-fn :: add step form marks for String [String] String Int RStrIntMap => RStrIntMap
+fn :: add step form marks for String [String] String Int (RNameMap Int) => RNameMap Int
       add step form marks for _    []        _   _ m =  m
       add step form marks for _    (_:[])    _   _ m =  m
       add step form marks for name (p:ps) ret k m =
@@ -2305,7 +2293,7 @@ fn :: borrow mask of [RFnCase] Int Int Int => Int
         | borrow param ok cases i = borrow mask of cases (i + 1) arity (acc + (borrow pow i))
         | otherwise = borrow mask of cases (i + 1) arity acc
 
-fn :: fn borrow mask String [RFnCase] RStrSet RStrIntMap => Int
+fn :: fn borrow mask String [RFnCase] (RNameMap Bool) (RNameMap Int) => Int
       fn borrow mask name cases excluded ar_map
         | (str len name) >= 2 and (str slice name 0 2) == "__" = 0
         | str set has excluded name = 0
@@ -2315,7 +2303,7 @@ fn :: fn borrow mask String [RFnCase] RStrSet RStrIntMap => Int
         | list contains (collect refs cases cases []) name = 0
         | otherwise = borrow mask of cases 0 (str int map lookup ar_map name) 0
 
-fn :: put borrow mask RStrIntMap String Int => RStrIntMap
+fn :: put borrow mask (RNameMap Int) String Int => RNameMap Int
       put borrow mask m name mask
         | mask > 0 = str int map insert m ("#b " + name) mask
         | otherwise = m
@@ -2360,34 +2348,34 @@ fn :: borrow tail fns [RFnDef] [String] => [String]
 -- the square of the length; docs/compiler/FINDINGS.md, B26). Taking a borrow away changes who
 -- owns the arguments of the callers' callers, so the masks are worked out again until none
 -- changes; they only lose bits.
-fn :: borrow masks [RFnDef] RStrSet RStrIntMap RStrIntMap => RStrIntMap
+fn :: borrow masks [RFnDef] (RNameMap Bool) (RNameMap Int) (RNameMap Int) => RNameMap Int
       borrow masks fns excluded ar_map m =
-        borrow put masks fns (borrow settle fns (borrow first masks fns excluded ar_map StrIntEmpty)) m
+        borrow put masks fns (borrow settle fns (borrow first masks fns excluded ar_map NameMapEmpty)) m
 
-fn :: borrow first masks [RFnDef] RStrSet RStrIntMap RStrIntMap => RStrIntMap
+fn :: borrow first masks [RFnDef] (RNameMap Bool) (RNameMap Int) (RNameMap Int) => RNameMap Int
       borrow first masks [] _ _ masks = masks
       borrow first masks ((FnDef name _ _ cases):fs) excluded ar_map masks =
         borrow first masks fs excluded ar_map (borrow keep mask masks name (fn borrow mask name cases excluded ar_map))
 
-fn :: borrow keep mask RStrIntMap String Int => RStrIntMap
+fn :: borrow keep mask (RNameMap Int) String Int => RNameMap Int
       borrow keep mask masks name mask
         | mask > 0 = str int map insert masks name mask
         | otherwise = masks
 
-fn :: borrow put masks [RFnDef] RStrIntMap RStrIntMap => RStrIntMap
+fn :: borrow put masks [RFnDef] (RNameMap Int) (RNameMap Int) => RNameMap Int
       borrow put masks [] _ m = m
       borrow put masks ((FnDef name _ _ _):fs) masks m =
         borrow put masks fs masks (put borrow mask m name (non neg int (str int map lookup masks name)))
 
-fn :: borrow settle [RFnDef] RStrIntMap => RStrIntMap
+fn :: borrow settle [RFnDef] (RNameMap Int) => RNameMap Int
       borrow settle fns masks =  borrow settle next fns masks (borrow settle pass fns masks masks 0)
 
-fn :: borrow settle next [RFnDef] RStrIntMap (RStrIntMap, Int) => RStrIntMap
+fn :: borrow settle next [RFnDef] (RNameMap Int) ((RNameMap Int), Int) => RNameMap Int
       borrow settle next _ _ (masks, 0) =  masks
       borrow settle next fns _ (masks, _) =  borrow settle fns masks
 
 -- One pass: `old` is read, `acc` takes the masks that lost a bit; `changed` counts them.
-fn :: borrow settle pass [RFnDef] RStrIntMap RStrIntMap Int => RStrIntMap Int
+fn :: borrow settle pass [RFnDef] (RNameMap Int) (RNameMap Int) Int => (RNameMap Int) Int
       borrow settle pass [] _ acc changed =  (acc, changed)
       borrow settle pass ((FnDef name _ _ cases):fs) old acc changed
         | (str int map lookup old name) < 1 = borrow settle pass fs old acc changed
@@ -2396,28 +2384,28 @@ fn :: borrow settle pass [RFnDef] RStrIntMap RStrIntMap Int => RStrIntMap Int
           kept = borrow kept bits cases old mask 0 0
           borrow settle step fs old acc changed name mask kept
 
-fn :: borrow settle step [RFnDef] RStrIntMap RStrIntMap Int String Int Int => RStrIntMap Int
+fn :: borrow settle step [RFnDef] (RNameMap Int) (RNameMap Int) Int String Int Int => (RNameMap Int) Int
       borrow settle step fs old acc changed name mask kept
         | kept == mask = borrow settle pass fs old acc changed
         | otherwise = borrow settle pass fs old (str int map insert acc name kept) (changed + 1)
 
-fn :: borrow kept bits [RFnCase] RStrIntMap Int Int Int => Int
+fn :: borrow kept bits [RFnCase] (RNameMap Int) Int Int Int => Int
       borrow kept bits cases masks mask i acc
         | (borrow pow i) > mask = acc
         | (borrow bit mask i) and (not (borrow cases give part cases masks i)) = borrow kept bits cases masks mask (i + 1) (acc + (borrow pow i))
         | otherwise = borrow kept bits cases masks mask (i + 1) acc
 
-fn :: borrow cases give part [RFnCase] RStrIntMap Int => Bool
+fn :: borrow cases give part [RFnCase] (RNameMap Int) Int => Bool
       borrow cases give part [] _ _ =  False
       borrow cases give part ((FnCase pats guards body):cs) masks i =
         (borrow exprs give ((guard kids guards []) :: [body]) (move part pat names (borrow nth pat pats i) []) masks) or (borrow cases give part cs masks i)
 
-fn :: borrow exprs give [RExpr] [String] RStrIntMap => Bool
+fn :: borrow exprs give [RExpr] [String] (RNameMap Int) => Bool
       borrow exprs give _ [] _ =  False
       borrow exprs give [] _ _ =  False
       borrow exprs give (e:es) parts masks =  (borrow expr gives e parts masks) or (borrow exprs give es parts masks)
 
-fn :: borrow expr gives RExpr [String] RStrIntMap => Bool
+fn :: borrow expr gives RExpr [String] (RNameMap Int) => Bool
       borrow expr gives (EBin OpConcat l r) parts masks =
         (borrow is part l parts) or (borrow is part r parts) or (borrow exprs give [l, r] parts masks)
       borrow expr gives (ECall f args) parts masks =
@@ -2846,7 +2834,7 @@ fn :: lower final block expr RNativeEnv RExpr [String] [String] Int RNativeCode 
 
 -- `last_use` and `idx`, here and in the block walks below: the last use of each name in the
 -- block (`cmm last use stmts`) and the number of the statement being lowered.
-fn :: lower let binding stmt RNativeEnv String RExpr [String] [String] [RStmt] RStrIntMap Int Int RNativeCode => RNativeCode
+fn :: lower let binding stmt RNativeEnv String RExpr [String] [String] [RStmt] (RNameMap Int) Int Int RNativeCode => RNativeCode
       lower let binding stmt env v e bound_locals scope_vars rest last_use idx sp st =
         used_in_e = cmm filter in list (cmm expr vars e []) scope_vars
         dead_inputs = cmm filter dead after (cmm remove str v used_in_e) last_use idx
@@ -2858,9 +2846,9 @@ fn :: lower let binding stmt RNativeEnv String RExpr [String] [String] [RStmt] R
 
 fn :: lower stmts cmm RNativeEnv [RStmt] [String] [String] Int RNativeCode => RNativeCode
       lower stmts cmm env stmts bound_locals scope_vars sp st =
-        lower stmts cmm at env stmts (cmm last use stmts stmts 0 StrIntEmpty) 0 bound_locals scope_vars sp st
+        lower stmts cmm at env stmts (cmm last use stmts stmts 0 NameMapEmpty) 0 bound_locals scope_vars sp st
 
-fn :: lower stmts cmm at RNativeEnv [RStmt] RStrIntMap Int [String] [String] Int RNativeCode => RNativeCode
+fn :: lower stmts cmm at RNativeEnv [RStmt] (RNameMap Int) Int [String] [String] Int RNativeCode => RNativeCode
       lower stmts cmm at _ [] _ _ _ _ sp st =
         nc emit st (NLoadImmRaw 0) sp
       lower stmts cmm at env ((StmtExpr e):[]) _ _ bound_locals scope_vars sp st =
@@ -2972,7 +2960,7 @@ fn :: can par where pair RNativeEnv RExpr String RExpr String [String] => Bool
         v1 != "_" and v2 != "_" and v1 != v2 and (can par eval expr env e1 bound_locals) and (can par eval expr env e2 bound_locals) and (not (list contains (cmm expr vars e2 []) v1))
 
 -- `idx` is the number of the second binding of the pair: what comes after it is what is left.
-fn :: emit par where pair RNativeEnv RExpr String RExpr String RStrIntMap Int [String] [String] Int RNativeCode => RNativeCode
+fn :: emit par where pair RNativeEnv RExpr String RExpr String (RNameMap Int) Int [String] [String] Int RNativeCode => RNativeCode
       emit par where pair env e1 v1 e2 v2 last_use idx bound_locals scope_vars sp st =
         used_in_pair = cmm filter in list (cmm expr vars e2 (cmm expr vars e1 [])) scope_vars
         dead_inputs = cmm filter dead after (cmm remove str v1 (cmm remove str v2 used_in_pair)) last_use idx
@@ -2990,11 +2978,11 @@ fn :: emit par where pair RNativeEnv RExpr String RExpr String RStrIntMap Int [S
 
 fn :: lower where cmm RNativeEnv [RWhereBind] RExpr [String] [String] Int RNativeCode => RNativeCode
       lower where cmm env binds body bound_locals scope_vars sp st =
-        lower where cmm at env binds body (cmm last use wheres binds body 0 StrIntEmpty) 0 bound_locals scope_vars sp st
+        lower where cmm at env binds body (cmm last use wheres binds body 0 NameMapEmpty) 0 bound_locals scope_vars sp st
 
 -- `last_use` and `idx`: the last use of each name in the bindings and the body (`cmm last use
 -- wheres`) and the number of the first binding of the list.
-fn :: lower where cmm at RNativeEnv [RWhereBind] RExpr RStrIntMap Int [String] [String] Int RNativeCode => RNativeCode
+fn :: lower where cmm at RNativeEnv [RWhereBind] RExpr (RNameMap Int) Int [String] [String] Int RNativeCode => RNativeCode
       lower where cmm at env [] body _ _ bound_locals scope_vars sp st =
         used = cmm filter in list (cmm expr vars body []) scope_vars
         lower final block expr env body bound_locals used sp st
@@ -3267,7 +3255,7 @@ fn :: lower tail guards cmm RNativeEnv [RGuard] [String] [String] Int RNativeCod
         st5 = nc emit st4 (NLabel next_lbl) sp
         lower tail guards cmm env gs bound_locals scope_vars sp st5
 
-fn :: lower tail let stmt RNativeEnv String RExpr [String] [String] [RStmt] RStrIntMap Int Int RNativeCode => RNativeCode
+fn :: lower tail let stmt RNativeEnv String RExpr [String] [String] [RStmt] (RNameMap Int) Int Int RNativeCode => RNativeCode
       lower tail let stmt env v e bound_locals scope_vars rest last_use idx sp st =
         used_in_e = cmm filter in list (cmm expr vars e []) scope_vars
         dead_inputs = cmm filter dead after (cmm remove str v used_in_e) last_use idx
@@ -3279,9 +3267,9 @@ fn :: lower tail let stmt RNativeEnv String RExpr [String] [String] [RStmt] RStr
 
 fn :: lower tail stmts cmm RNativeEnv [RStmt] [String] [String] Int RNativeCode => RNativeCode
       lower tail stmts cmm env stmts bound_locals scope_vars sp st =
-        lower tail stmts cmm at env stmts (cmm last use stmts stmts 0 StrIntEmpty) 0 bound_locals scope_vars sp st
+        lower tail stmts cmm at env stmts (cmm last use stmts stmts 0 NameMapEmpty) 0 bound_locals scope_vars sp st
 
-fn :: lower tail stmts cmm at RNativeEnv [RStmt] RStrIntMap Int [String] [String] Int RNativeCode => RNativeCode
+fn :: lower tail stmts cmm at RNativeEnv [RStmt] (RNameMap Int) Int [String] [String] Int RNativeCode => RNativeCode
       lower tail stmts cmm at _ [] _ _ _ _ sp st =
         nc emit list st [NLoadImmRaw 0, NReturn] sp
       lower tail stmts cmm at env ((StmtExpr e):[]) _ _ bound_locals scope_vars sp st =
@@ -3326,9 +3314,9 @@ fn :: lower tail stmts cmm at RNativeEnv [RStmt] RStrIntMap Int [String] [String
 
 fn :: lower tail where cmm RNativeEnv [RWhereBind] RExpr [String] [String] Int RNativeCode => RNativeCode
       lower tail where cmm env binds body bound_locals scope_vars sp st =
-        lower tail where cmm at env binds body (cmm last use wheres binds body 0 StrIntEmpty) 0 bound_locals scope_vars sp st
+        lower tail where cmm at env binds body (cmm last use wheres binds body 0 NameMapEmpty) 0 bound_locals scope_vars sp st
 
-fn :: lower tail where cmm at RNativeEnv [RWhereBind] RExpr RStrIntMap Int [String] [String] Int RNativeCode => RNativeCode
+fn :: lower tail where cmm at RNativeEnv [RWhereBind] RExpr (RNameMap Int) Int [String] [String] Int RNativeCode => RNativeCode
       lower tail where cmm at env [] body _ _ bound_locals scope_vars sp st =
         lower tail return cmm env body bound_locals scope_vars sp st
       lower tail where cmm at env ((WhereBind e1 v1 []):(WhereBind e2 v2 []):wbs) body last_use idx bound_locals scope_vars sp st
@@ -3757,7 +3745,7 @@ fn :: lower cases list RNativeEnv [RFnCase] Int RNativeCode => RNativeCode
 
 -- ── A function that gives () drops the value of its last line ──
 
-fn :: wrap unit return stmts String RStrIntMap [RStmt] => [RStmt]
+fn :: wrap unit return stmts String (RNameMap Int) [RStmt] => [RStmt]
       wrap unit return stmts _ _ [] = [StmtExpr EUnit]
       wrap unit return stmts _ _ ((StmtExpr EUnit):[]) = [StmtExpr EUnit]
       wrap unit return stmts name units ((StmtExpr e):[])
@@ -3766,7 +3754,7 @@ fn :: wrap unit return stmts String RStrIntMap [RStmt] => [RStmt]
       wrap unit return stmts _ _ (last_s:[]) = [last_s, StmtExpr EUnit]
       wrap unit return stmts name units (s:rest) = [s] :: (wrap unit return stmts name units rest)
 
-fn :: wrap unit return guards String RStrIntMap [RGuard] => [RGuard]
+fn :: wrap unit return guards String (RNameMap Int) [RGuard] => [RGuard]
       wrap unit return guards _ _ [] = []
       wrap unit return guards name units ((GuardBranch c b):gs) =
         [GuardBranch c (wrap unit return expr name units b)] :: (wrap unit return guards name units gs)
@@ -3774,13 +3762,13 @@ fn :: wrap unit return guards String RStrIntMap [RGuard] => [RGuard]
 -- A unit function keeps a call in tail position as it is (no `()` after it)
 -- when it calls itself, or (OPT-019) another unit function with all its
 -- arguments: that call already returns `()`, and stays a tail call.
-fn :: unit tail call ok String RStrIntMap RExpr => Bool
+fn :: unit tail call ok String (RNameMap Int) RExpr => Bool
       unit tail call ok name units (ECall fname args)
         | fname == name = True
         | otherwise = (str int map lookup units ("#u " + fname)) == 1 and (str int map lookup units fname) == (list len args) and (not (is agent call name fname))
       unit tail call ok name _ e = expr has self tail call name e
 
-fn :: wrap unit return expr String RStrIntMap RExpr => RExpr
+fn :: wrap unit return expr String (RNameMap Int) RExpr => RExpr
       wrap unit return expr _ _ EUnit = EUnit
       wrap unit return expr name units (EBlock stmts) =
         EBlock (wrap unit return stmts name units stmts)
@@ -3792,7 +3780,7 @@ fn :: wrap unit return expr String RStrIntMap RExpr => RExpr
         | unit tail call ok name units e = e
         | otherwise = EBlock [StmtExpr e, StmtExpr EUnit]
 
-fn :: wrap unit return cases String RStrIntMap [RFnCase] => [RFnCase]
+fn :: wrap unit return cases String (RNameMap Int) [RFnCase] => [RFnCase]
       wrap unit return cases _ _ [] = []
       wrap unit return cases name units ((FnCase pats [] body):cs) =
         [FnCase pats [] (wrap unit return expr name units body)] :: (wrap unit return cases name units cs)
@@ -3802,7 +3790,7 @@ fn :: wrap unit return cases String RStrIntMap [RFnCase] => [RFnCase]
 fn :: is unit ret String => Bool
       is unit ret ret =  ret == "()" or ret == "Unit"
 
-fn :: maybe wrap unit cases String String RStrIntMap [RFnCase] => [RFnCase]
+fn :: maybe wrap unit cases String String (RNameMap Int) [RFnCase] => [RFnCase]
       maybe wrap unit cases name ret units cases
         | is unit ret ret = wrap unit return cases name units cases
         | otherwise = cases
@@ -3992,12 +3980,12 @@ fn :: share cons expr RExpr [String] => RExpr
 -- copied by the runtime, so a caller never sees the change.
 
 -- Marks "#fb f" in the field map for a field whose type is a list or a String.
-fn :: add big field marks [RTypeDef] RStrIntMap => RStrIntMap
+fn :: add big field marks [RTypeDef] (RNameMap Int) => RNameMap Int
       add big field marks [] mp =  mp
       add big field marks ((TypeDef _ _ fields):ts) mp =
         add big field marks ts (add big field marks of fields mp)
 
-fn :: add big field marks of [RField] RStrIntMap => RStrIntMap
+fn :: add big field marks of [RField] (RNameMap Int) => RNameMap Int
       add big field marks of [] mp =  mp
       add big field marks of ((TypeField fname ftype):fs) mp
         | is big field type ftype = add big field marks of fs (str int map insert mp ("#fb " + fname) 1)
@@ -4016,19 +4004,19 @@ fn :: is big field type String => Bool
 -- user functions with all their arguments (the arguments of the positions the callee owns), and
 -- constructors. Not rewritten: conditions of guards (a failed guard goes on to the next clause, which
 -- would read the name again), the right sides of `where`, and anything below a call.
-fn :: move once cases [RFnCase] String RStrIntMap => [RFnCase]
+fn :: move once cases [RFnCase] String (RNameMap Int) => [RFnCase]
       move once cases cs name fam =  map (c => move once case c name fam) cs
 
-fn :: move once case RFnCase String RStrIntMap => RFnCase
+fn :: move once case RFnCase String (RNameMap Int) => RFnCase
       move once case (FnCase pats guards body) name fam =
         mask = non neg int (str int map lookup fam ("#b " + name))
         everything = (guard kids guards []) :: [body]
-        uses = move count uses everything StrIntEmpty
-        binders = move count binders everything (move count pat names (collect pat list vars pats []) StrIntEmpty)
+        uses = move count uses everything NameMapEmpty
+        binders = move count binders everything (move count pat names (collect pat list vars pats []) NameMapEmpty)
         owned = move owned params pats 0 mask []
         cands = (move let names everything []) :: owned :: (move part names pats [])
-        once = move pick once cands uses binders StrSetEmpty
-        outside = move count uses [body] StrIntEmpty
+        once = move pick once cands uses binders NameMapEmpty
+        outside = move count uses [body] NameMapEmpty
         FnCase pats (map (g => move fuse branch g cands binders outside once fam) guards) (move body body (move fuse once body cands binders once) fam)
 
 -- The names a tuple, constructor or list pattern gives to the parts of a parameter. Each has
@@ -4058,19 +4046,19 @@ fn :: move part pat list names [RPattern] [String] => [String]
 -- A name mentioned once in the branch that runs, and nowhere outside the guards, also gives
 -- its value away at that mention (`#br name` in the set): the conditions are over before the
 -- branch starts and the other branches do not run.
-fn :: move fuse branch RGuard [String] RStrIntMap RStrIntMap RStrSet RStrIntMap => RGuard
+fn :: move fuse branch RGuard [String] (RNameMap Int) (RNameMap Int) (RNameMap Bool) (RNameMap Int) => RGuard
       move fuse branch (GuardBranch c b) cands binders outside once fam =
-        in_b = move count uses [b] StrIntEmpty
+        in_b = move count uses [b] NameMapEmpty
         GuardBranch c (move body b (move branch pick cands in_b binders outside (move fuse once b cands binders once)) fam)
 
-fn :: move branch pick [String] RStrIntMap RStrIntMap RStrIntMap RStrSet => RStrSet
+fn :: move branch pick [String] (RNameMap Int) (RNameMap Int) (RNameMap Int) (RNameMap Bool) => RNameMap Bool
       move branch pick [] _ _ _ acc =  acc
       move branch pick (n:ns) in_b binders outside acc
         | (str int map lookup in_b n) == 1 and (str int map lookup binders n) == 1 and (str int map lookup outside n) < 1 = move branch pick ns in_b binders outside (str set add acc ("#br " + n))
         | otherwise = move branch pick ns in_b binders outside acc
 
 -- True when the name gives its value away at its one mention.
-fn :: move gives String RStrSet => Bool
+fn :: move gives String (RNameMap Bool) => Bool
       move gives u once =  (str set has once u) or (str set has once ("#br " + u))
 
 -- The mentions that take the value: an argument a callee owns, a part of a constructor or of
@@ -4078,7 +4066,7 @@ fn :: move gives String RStrSet => Bool
 -- arguments of `v = f x` moved: a list named once inside the result of a clause
 -- (`Acc (add seen s) ([s] :: list)`, `[b] :: env`) was cloned, had two holders and the `::`
 -- copied it: the square of the length (docs/compiler/FINDINGS.md, B26).
-fn :: move expr RExpr RStrSet RStrIntMap => RExpr
+fn :: move expr RExpr (RNameMap Bool) (RNameMap Int) => RExpr
       move expr (ECall ":fuse:" (code:leaves)) once _ =  ECall ":fuse:" ([code] :: (move fuse leaves leaves once []))
       move expr (ECall f args) once fam
         | move callee ok f (list len args) fam = ECall f (move args args (non neg int (str int map lookup fam ("#b " + f))) 0 once fam [])
@@ -4087,21 +4075,21 @@ fn :: move expr RExpr RStrSet RStrIntMap => RExpr
       move expr (ETuple elems) once fam =  ETuple (map (e => move own e once fam) elems)
       move expr e _ _ =  e
 
-fn :: move own RExpr RStrSet RStrIntMap => RExpr
+fn :: move own RExpr (RNameMap Bool) (RNameMap Int) => RExpr
       move own (EVar u) once _
         | move gives u once = ECall "#move" [EVar u]
       move own e once fam =  move expr e once fam
 
-fn :: move fuse once RExpr [String] RStrIntMap RStrSet => RStrSet
-      move fuse once b cands binders once =  move fuse pick cands (move count uses [b] StrIntEmpty) binders once
+fn :: move fuse once RExpr [String] (RNameMap Int) (RNameMap Bool) => RNameMap Bool
+      move fuse once b cands binders once =  move fuse pick cands (move count uses [b] NameMapEmpty) binders once
 
-fn :: move fuse pick [String] RStrIntMap RStrIntMap RStrSet => RStrSet
+fn :: move fuse pick [String] (RNameMap Int) (RNameMap Int) (RNameMap Bool) => RNameMap Bool
       move fuse pick [] _ _ acc =  acc
       move fuse pick (n:ns) uses binders acc
         | (str int map lookup uses n) == 1 and (str int map lookup binders n) == 1 = move fuse pick ns uses binders (str set add acc ("#fz " + n))
         | otherwise = move fuse pick ns uses binders acc
 
-fn :: move fuse leaves [RExpr] RStrSet [RExpr] => [RExpr]
+fn :: move fuse leaves [RExpr] (RNameMap Bool) [RExpr] => [RExpr]
       move fuse leaves [] _ acc =  acc
       move fuse leaves ((EVar u):ls) once acc
         | (str set has once u) or (str set has once ("#fz " + u)) = move fuse leaves ls once (acc :: [ECall "#move" [EVar u]])
@@ -4130,85 +4118,85 @@ fn :: move let stmt names [RStmt] [String] => [String]
       move let stmt names (_:ss) acc =  move let stmt names ss acc
 
 -- How many times each name is mentioned (as a variable, or called) in the expressions.
-fn :: move count uses [RExpr] RStrIntMap => RStrIntMap
+fn :: move count uses [RExpr] (RNameMap Int) => RNameMap Int
       move count uses [] m =  m
       move count uses (e:es) m =  move count uses es (move count use e m)
 
-fn :: move count use RExpr RStrIntMap => RStrIntMap
+fn :: move count use RExpr (RNameMap Int) => RNameMap Int
       move count use (EVar n) m =  move bump m n
       move count use (ECall f args) m =  move count uses args (move bump m f)
       move count use e m =  move count uses (expr kids e) m
 
-fn :: move bump RStrIntMap String => RStrIntMap
+fn :: move bump (RNameMap Int) String => RNameMap Int
       move bump m n =  str int map insert m n (1 + (non neg int (str int map lookup m n)))
 
 -- How many places bind each name: the parameters' patterns, `let`, `let mut`, index assignment,
 -- the targets of `where`.
-fn :: move count binders [RExpr] RStrIntMap => RStrIntMap
+fn :: move count binders [RExpr] (RNameMap Int) => RNameMap Int
       move count binders [] m =  m
       move count binders (e:es) m =  move count binders es (move count binders one e m)
 
-fn :: move count binders one RExpr RStrIntMap => RStrIntMap
+fn :: move count binders one RExpr (RNameMap Int) => RNameMap Int
       move count binders one (EBlock stmts) m =  move count binders (stmt kids stmts []) (move count binder stmts stmts m)
       move count binders one (EWhere b binds) m =  move count binders (expr kids (EWhere b binds)) (move count where binds m)
       move count binders one e m =  move count binders (expr kids e) m
 
-fn :: move count binder stmts [RStmt] RStrIntMap => RStrIntMap
+fn :: move count binder stmts [RStmt] (RNameMap Int) => RNameMap Int
       move count binder stmts [] m =  m
       move count binder stmts ((StmtLet v _):ss) m =  move count binder stmts ss (move bump m v)
       move count binder stmts ((StmtMut v _):ss) m =  move count binder stmts ss (move bump m v)
       move count binder stmts ((StmtIndexAssign t _ _):ss) m =  move count binder stmts ss (move bump m t)
       move count binder stmts (_:ss) m =  move count binder stmts ss m
 
-fn :: move count where [RWhereBind] RStrIntMap => RStrIntMap
+fn :: move count where [RWhereBind] (RNameMap Int) => RNameMap Int
       move count where [] m =  m
       move count where ((WhereBind _ t _):ws) m =  move count where ws (move bump m t)
 
-fn :: move count pat names [String] RStrIntMap => RStrIntMap
+fn :: move count pat names [String] (RNameMap Int) => RNameMap Int
       move count pat names [] m =  m
       move count pat names (n:ns) m =  move count pat names ns (move bump m n)
 
 -- The names bound once and mentioned once.
-fn :: move pick once [String] RStrIntMap RStrIntMap RStrSet => RStrSet
+fn :: move pick once [String] (RNameMap Int) (RNameMap Int) (RNameMap Bool) => RNameMap Bool
       move pick once [] _ _ acc =  acc
       move pick once (n:ns) uses binders acc
         | (str int map lookup uses n) == 1 and (str int map lookup binders n) == 1 = move pick once ns uses binders (str set add acc n)
         | otherwise = move pick once ns uses binders acc
 
-fn :: move branches [RGuard] RStrSet RStrIntMap => [RGuard]
+fn :: move branches [RGuard] (RNameMap Bool) (RNameMap Int) => [RGuard]
       move branches gs once fam =  map (g => move branch g once fam) gs
 
-fn :: move branch RGuard RStrSet RStrIntMap => RGuard
+fn :: move branch RGuard (RNameMap Bool) (RNameMap Int) => RGuard
       move branch (GuardBranch c b) once fam =  GuardBranch c (move body b once fam)
 
-fn :: move body RExpr RStrSet RStrIntMap => RExpr
+fn :: move body RExpr (RNameMap Bool) (RNameMap Int) => RExpr
       move body (EBlock stmts) once fam =  EBlock (move stmts stmts [] once fam)
       move body (EGuard gs) once fam =  EGuard (move branches gs once fam)
       move body (EWhere b binds) once fam =  EWhere (move body b once fam) binds
       move body e once fam =  move expr e once fam
 
-fn :: move stmts [RStmt] [RStmt] RStrSet RStrIntMap => [RStmt]
+fn :: move stmts [RStmt] [RStmt] (RNameMap Bool) (RNameMap Int) => [RStmt]
       move stmts [] acc _ _ =  acc
       move stmts (s:[]) acc once fam =  acc :: [move last stmt s once fam]
       move stmts (s:ss) acc once fam =  move stmts ss (acc :: [move stmt s once fam]) once fam
 
-fn :: move stmt RStmt RStrSet RStrIntMap => RStmt
+fn :: move stmt RStmt (RNameMap Bool) (RNameMap Int) => RStmt
       move stmt (StmtMut v (ECall ":fuse:" (code:leaves))) once _ =  StmtMut v (ECall ":fuse:" ([code] :: (move fuse leaves leaves once [])))
       move stmt (StmtLet v e) once fam =  StmtLet v (move expr e once fam)
       move stmt s _ _ =  s
 
-fn :: move last stmt RStmt RStrSet RStrIntMap => RStmt
+fn :: move last stmt RStmt (RNameMap Bool) (RNameMap Int) => RStmt
       move last stmt (StmtExpr e) once fam =  StmtExpr (move body e once fam)
       move last stmt s once fam =  move stmt s once fam
 
 -- Only the arguments in the positions the callee owns: a borrowed position takes a plain variable as it is.
-fn :: move args [RExpr] Int Int RStrSet RStrIntMap [RExpr] => [RExpr]
+fn :: move args [RExpr] Int Int (RNameMap Bool) (RNameMap Int) [RExpr] => [RExpr]
       move args [] _ _ _ _ acc =  acc
       move args ((EVar u):as) mask i once fam acc
         | borrow bit mask i = move args as mask (i + 1) once fam (acc :: [EVar u])
       move args (a:as) mask i once fam acc =  move args as mask (i + 1) once fam (acc :: [move own a once fam])
 
-fn :: move callee ok String Int RStrIntMap => Bool
+fn :: move callee ok String Int (RNameMap Int) => Bool
       move callee ok f n fam
         | (str len f) == 0 = False
         | (str starts with f "#") or (str starts with f "__") = False
@@ -4216,20 +4204,20 @@ fn :: move callee ok String Int RStrIntMap => Bool
         | otherwise = (str int map lookup fam f) == n
 
 -- A getter whose field can be taken: a plain accessor of a large field with one position.
-fn :: take field ok String RStrIntMap RStrIntMap => Bool
+fn :: take field ok String (RNameMap Int) (RNameMap Int) => Bool
       take field ok g fam fm =  (str int map lookup fam ("#g " + g)) == 1 and (str int map lookup fm ("#fb " + g)) == 1 and (non neg int (str int map lookup fm ("#fa " + g))) == 0
 
-fn :: take field cases [RFnCase] String RStrIntMap RStrIntMap => [RFnCase]
+fn :: take field cases [RFnCase] String (RNameMap Int) (RNameMap Int) => [RFnCase]
       take field cases [] _ _ _ =  []
       take field cases (c:cs) name fam fm =  [take field case c name fam fm] :: (take field cases cs name fam fm)
 
-fn :: take field case RFnCase String RStrIntMap RStrIntMap => RFnCase
+fn :: take field case RFnCase String (RNameMap Int) (RNameMap Int) => RFnCase
       take field case (FnCase pats guards body) name fam fm =
         rebound = collect expr list bound vars (guard kids guards []) (collect expr bound vars body [])
         mask = non neg int (str int map lookup fam ("#b " + name))
         take field params (FnCase pats guards body) pats 0 mask rebound fam fm
 
-fn :: take field params RFnCase [RPattern] Int Int [String] RStrIntMap RStrIntMap => RFnCase
+fn :: take field params RFnCase [RPattern] Int Int [String] (RNameMap Int) (RNameMap Int) => RFnCase
       take field params c [] _ _ _ _ _ =  c
       take field params c ((PatVar r):ps) i mask rebound fam fm
         | (borrow bit mask i) or (list contains rebound r) = take field params c ps (i + 1) mask rebound fam fm
@@ -4239,19 +4227,19 @@ fn :: take field params RFnCase [RPattern] Int Int [String] RStrIntMap RStrIntMa
 -- Each branch body of a clause, and the clause body, is looked at on its own:
 -- only one of them runs, so a branch that returns the record whole (`| done = acc`)
 -- does not stop the branch that rebuilds it. The conditions are not rewritten.
-fn :: take field var RFnCase String RStrIntMap RStrIntMap => RFnCase
+fn :: take field var RFnCase String (RNameMap Int) (RNameMap Int) => RFnCase
       take field var (FnCase pats guards body) r fam fm =
         FnCase pats (take branches guards r fam fm) (take body one body r fam fm)
 
-fn :: take branches [RGuard] String RStrIntMap RStrIntMap => [RGuard]
+fn :: take branches [RGuard] String (RNameMap Int) (RNameMap Int) => [RGuard]
       take branches [] _ _ _ =  []
       take branches ((GuardBranch c b):gs) r fam fm =
         [GuardBranch c (take body one b r fam fm)] :: (take branches gs r fam fm)
 
-fn :: take body one RExpr String RStrIntMap RStrIntMap => RExpr
+fn :: take body one RExpr String (RNameMap Int) (RNameMap Int) => RExpr
       take body one e r fam fm =  take body pick e (take reads expr e r fam fm []) r fam fm
 
-fn :: take body pick RExpr [String] String RStrIntMap RStrIntMap => RExpr
+fn :: take body pick RExpr [String] String (RNameMap Int) (RNameMap Int) => RExpr
       take body pick e reads r fam fm
         | (take reads ok reads []) and (take reads some reads) = take expr e r fam fm
         | otherwise = e
@@ -4265,7 +4253,7 @@ fn :: take reads some [String] => Bool
 -- The reads of the variable r in an expression: the name of each takeable
 -- getter applied to r, "#get" for any other getter, and "#other" for every
 -- other mention of r (passed whole, matched, updated).
-fn :: take reads expr RExpr String RStrIntMap RStrIntMap [String] => [String]
+fn :: take reads expr RExpr String (RNameMap Int) (RNameMap Int) [String] => [String]
       take reads expr (ECall g ((EVar r2):[])) r fam fm acc
         | r2 == r and (take field ok g fam fm) = acc :: [g]
         | r2 == r and (str int map lookup fam ("#g " + g)) == 1 = acc :: ["#get"]
@@ -4279,11 +4267,11 @@ fn :: take reads expr RExpr String RStrIntMap RStrIntMap [String] => [String]
       take reads expr (EBlock stmts) r fam fm acc =  take reads stmts stmts r fam fm acc
       take reads expr e r fam fm acc =  take reads exprs (expr kids e) r fam fm acc
 
-fn :: take reads exprs [RExpr] String RStrIntMap RStrIntMap [String] => [String]
+fn :: take reads exprs [RExpr] String (RNameMap Int) (RNameMap Int) [String] => [String]
       take reads exprs [] _ _ _ acc =  acc
       take reads exprs (e:es) r fam fm acc =  take reads exprs es r fam fm (take reads expr e r fam fm acc)
 
-fn :: take reads stmts [RStmt] String RStrIntMap RStrIntMap [String] => [String]
+fn :: take reads stmts [RStmt] String (RNameMap Int) (RNameMap Int) [String] => [String]
       take reads stmts [] _ _ _ acc =  acc
       take reads stmts ((StmtLet _ e):ss) r fam fm acc =  take reads stmts ss r fam fm (take reads expr e r fam fm acc)
       take reads stmts ((StmtMut v e):ss) r fam fm acc
@@ -4304,13 +4292,13 @@ fn :: take reads ok [String] [String] => Bool
         | otherwise = take reads ok xs ([x] :: seen)
 
 -- The rewrite: `g r` for a takeable getter becomes `#take g` applied to r.
-fn :: take expr RExpr String RStrIntMap RStrIntMap => RExpr
+fn :: take expr RExpr String (RNameMap Int) (RNameMap Int) => RExpr
       take expr (ECall g ((EVar r2):[])) r fam fm
         | r2 == r and (take field ok g fam fm) = ECall ("#take " + g) [EVar r]
       take expr (ECall f args) r fam fm =  ECall f (take exprs args r fam fm)
       take expr e r fam fm =  expr map kids e (x => take expr x r fam fm)
 
-fn :: take exprs [RExpr] String RStrIntMap RStrIntMap => [RExpr]
+fn :: take exprs [RExpr] String (RNameMap Int) (RNameMap Int) => [RExpr]
       take exprs es r fam fm =  map (e => take expr e r fam fm) es
 
 -- Lowering of the marker: read the field, put zero in its place, give the value.
@@ -4321,13 +4309,13 @@ fn :: lower take field RNativeEnv String String Int RNativeCode => RNativeCode
         nc emit list st [NAdtField slot idx, NStoreSlot sp, NLoadImmRaw 0, NAdtSet slot idx, NStoreSlot slot, NMoveSlot sp] (sp + 1)
 
 -- Marks unit functions in the arity map ("#u " + name), read by `unit tail call ok`.
-fn :: add unit marks [RFnDef] RStrIntMap => RStrIntMap
+fn :: add unit marks [RFnDef] (RNameMap Int) => RNameMap Int
       add unit marks [] m = m
       add unit marks ((FnDef name _ ret _):fs) m
         | is unit ret ret = add unit marks fs (str int map insert m ("#u " + name) 1)
         | otherwise = add unit marks fs m
 
-fn :: lower fndef RFnDef RStrIntMap RStrIntMap RStrIntMap RStrSet RStrIntMap [String] => RNativeFn
+fn :: lower fndef RFnDef (RNameMap Int) (RNameMap Int) (RNameMap Int) (RNameMap Bool) (RNameMap Int) [String] => RNativeFn
       lower fndef (FnDef name params ret raw_cases) str_map fn_id_map fn_arity_map heavy_set field_map infos =
         cases1 = share cons cases (maybe wrap unit cases name ret fn_arity_map raw_cases)
         cases2 = take field cases cases1 name fn_arity_map field_map
@@ -4390,19 +4378,19 @@ fn :: lower no match tail RNativeEnv String [RFnCase] Int RNativeCode => RNative
           nc emit list st3 [NLoadImmRaw 0, NReturn] (sp + 1)
         | otherwise = nc emit list st [NLoadImmRaw 0, NReturn] (sp + 1)
 
-fn :: lower fndef list acc [RFnDef] RStrIntMap RStrIntMap RStrIntMap RStrSet RStrIntMap [String] [RNativeFn] => [RNativeFn]
+fn :: lower fndef list acc [RFnDef] (RNameMap Int) (RNameMap Int) (RNameMap Int) (RNameMap Bool) (RNameMap Int) [String] [RNativeFn] => [RNativeFn]
       lower fndef list acc [] _ _ _ _ _ _ acc = list reverse acc
       lower fndef list acc (f:fs) str_map fn_id_map fn_arity_map heavy_set field_map real_fns acc =
         nf = lower fndef f str_map fn_id_map fn_arity_map heavy_set field_map real_fns
         lower fndef list acc fs str_map fn_id_map fn_arity_map heavy_set field_map real_fns ([nf] :: acc)
 
-fn :: lower field getter fns [RFieldEntry] RStrSet RStrIntMap RStrIntMap RStrIntMap [RNativeFn] => [RNativeFn]
+fn :: lower field getter fns [RFieldEntry] (RNameMap Bool) (RNameMap Int) (RNameMap Int) (RNameMap Int) [RNativeFn] => [RNativeFn]
       lower field getter fns [] _ _ _ _ acc = list reverse acc
       lower field getter fns ((FieldEntry fname idx):rest) fn_name_set fn_id_map str_map field_map acc
         | str set has fn_name_set fname = lower field getter fns rest fn_name_set fn_id_map str_map field_map acc
         | otherwise =
           fid = lookup fn id map fn_id_map fname
-          nf = field getter fn fid fname idx (NativeEnv fname 1 [] str_map fn_id_map StrIntEmpty StrSetEmpty field_map [])
+          nf = field getter fn fid fname idx (NativeEnv fname 1 [] str_map fn_id_map NameMapEmpty NameMapEmpty field_map [])
           lower field getter fns rest fn_name_set fn_id_map str_map field_map ([nf] :: acc)
 
 fn :: field getter fn Int String Int RNativeEnv => RNativeFn
@@ -4432,28 +4420,19 @@ fn :: collect refs cases [RFnCase] [String] => [String]
       collect refs cases ((FnCase _ guards body):cs) acc =
         acc -> collect refs expr list (guard kids guards []) _ -> collect refs expr body _ -> collect refs cases cs _
 
-type RFnRefsMap = FnRefsEmpty | FnRefsNode String [String] RFnRefsMap RFnRefsMap
+-- The names a function refers to, by the name of the function: the map of `names.ridgun`.
+fn :: fn refs map lookup (RNameMap [String]) String => [String]
+      fn refs map lookup t key =  name map get t key []
 
-fn :: fn refs map lookup RFnRefsMap String => [String]
-      fn refs map lookup FnRefsEmpty _ = []
-      fn refs map lookup (FnRefsNode k v l r) key
-        | key == k = v
-        | (cmp str bst key k) < 0 = fn refs map lookup l key
-        | otherwise = fn refs map lookup r key
+fn :: fn refs map insert (RNameMap [String]) String [String] => RNameMap [String]
+      fn refs map insert t key val =  name map put t key val
 
-fn :: fn refs map insert RFnRefsMap String [String] => RFnRefsMap
-      fn refs map insert FnRefsEmpty key val = FnRefsNode key val FnRefsEmpty FnRefsEmpty
-      fn refs map insert (FnRefsNode k v l r) key val
-        | key == k = FnRefsNode k val l r
-        | (cmp str bst key k) < 0 = FnRefsNode k v (fn refs map insert l key val) r
-        | otherwise = FnRefsNode k v l (fn refs map insert r key val)
-
-fn :: build fn refs map [RFnDef] RFnRefsMap => RFnRefsMap
+fn :: build fn refs map [RFnDef] (RNameMap [String]) => RNameMap [String]
       build fn refs map [] mp = mp
       build fn refs map ((FnDef name _ _ cases):fs) mp =
         build fn refs map fs (fn refs map insert mp name (collect refs cases cases []))
 
-fn :: expand reachable worklist [String] RFnRefsMap RStrSet => RStrSet
+fn :: expand reachable worklist [String] (RNameMap [String]) (RNameMap Bool) => RNameMap Bool
       expand reachable worklist [] _ visited = visited
       expand reachable worklist (w:ws) refs_map visited
         | str set has visited w = expand reachable worklist ws refs_map visited
@@ -4461,7 +4440,7 @@ fn :: expand reachable worklist [String] RFnRefsMap RStrSet => RStrSet
           refs = fn refs map lookup refs_map w
           expand reachable worklist (rev str list refs ws) refs_map (str set add visited w)
 
-fn :: filter reachable fndefs [RFnDef] RStrSet [RFnDef] => [RFnDef]
+fn :: filter reachable fndefs [RFnDef] (RNameMap Bool) [RFnDef] => [RFnDef]
       filter reachable fndefs [] _ acc = list reverse acc
       filter reachable fndefs ((FnDef name params ret cases):fs) reachable acc
         | str set has reachable name = filter reachable fndefs fs reachable ([FnDef name params ret cases] :: acc)
@@ -4492,20 +4471,20 @@ fn :: find entry fn name [RFnDef] String => String
 --   variable anywhere in the program never borrowed.
 -- A name bound inside the body (a `let`, a parameter of a lambda) still goes in: it is a
 -- function before its binding and a local after, and this walk does not follow the order.
-fn :: disp add name String RStrIntMap [String] RStrSet => RStrSet
+fn :: disp add name String (RNameMap Int) [String] (RNameMap Bool) => RNameMap Bool
       disp add name name ar_map params acc
         | (str int map lookup ar_map name) < 0 = acc
         | list contains params name = acc
         | otherwise = str set add acc name
 
-fn :: collect disp par items [RExpr] RStrIntMap [String] RStrSet => RStrSet
+fn :: collect disp par items [RExpr] (RNameMap Int) [String] (RNameMap Bool) => RNameMap Bool
       collect disp par items [] _ _ acc = acc
       collect disp par items ((ECall fname args):es) ar_map params acc =
         collect disp par items es ar_map params (collect disp expr list args ar_map params (disp add name fname ar_map [] acc))
       collect disp par items (e:es) ar_map params acc =
         collect disp par items es ar_map params (collect disp expr e ar_map params acc)
 
-fn :: collect disp expr RExpr RStrIntMap [String] RStrSet => RStrSet
+fn :: collect disp expr RExpr (RNameMap Int) [String] (RNameMap Bool) => RNameMap Bool
       collect disp expr (EStr s) ar_map _ acc = disp add name s ar_map [] acc
       collect disp expr (EVar v) ar_map params acc = disp add name v ar_map params acc
       collect disp expr (ECall "__unpack2__" ((EVar fn_target):args)) ar_map params acc =
@@ -4518,29 +4497,29 @@ fn :: collect disp expr RExpr RStrIntMap [String] RStrSet => RStrSet
       collect disp expr (EParPipe branches) ar_map params acc = collect disp par items branches ar_map params acc
       collect disp expr e ar_map params acc = collect disp expr list (expr kids e) ar_map params acc
 
-fn :: collect disp expr list [RExpr] RStrIntMap [String] RStrSet => RStrSet
+fn :: collect disp expr list [RExpr] (RNameMap Int) [String] (RNameMap Bool) => RNameMap Bool
       collect disp expr list [] _ _ acc = acc
       collect disp expr list (e:es) ar_map params acc = collect disp expr list es ar_map params (collect disp expr e ar_map params acc)
 
-fn :: collect disp where [RWhereBind] RStrIntMap [String] RStrSet => RStrSet
+fn :: collect disp where [RWhereBind] (RNameMap Int) [String] (RNameMap Bool) => RNameMap Bool
       collect disp where [] _ _ acc = acc
       collect disp where ((WhereBind (ECall fname args) _ _):wbs) ar_map params acc =
         collect disp where wbs ar_map params (collect disp expr list args ar_map params (disp add name fname ar_map [] acc))
       collect disp where ((WhereBind e _ _):wbs) ar_map params acc =
         collect disp where wbs ar_map params (collect disp expr e ar_map params acc)
 
-fn :: collect disp cases [RFnCase] RStrIntMap RStrSet => RStrSet
+fn :: collect disp cases [RFnCase] (RNameMap Int) (RNameMap Bool) => RNameMap Bool
       collect disp cases [] _ acc = acc
       collect disp cases ((FnCase pats gs b):cs) ar_map acc =
         params = collect pat list vars pats []
         collect disp cases cs ar_map (collect disp expr b ar_map params (collect disp expr list (guard kids gs []) ar_map params acc))
 
-fn :: collect disp fndefs [RFnDef] RStrIntMap RStrSet => RStrSet
+fn :: collect disp fndefs [RFnDef] (RNameMap Int) (RNameMap Bool) => RNameMap Bool
       collect disp fndefs [] _ acc = acc
       collect disp fndefs ((FnDef _ _ _ cases):fs) ar_map acc =
         collect disp fndefs fs ar_map (collect disp cases cases ar_map acc)
 
-fn :: build spawn dispatch entry [RFnEntry] RStrIntMap RStrSet => [RNativeInstr]
+fn :: build spawn dispatch entry [RFnEntry] (RNameMap Int) (RNameMap Bool) => [RNativeInstr]
       build spawn dispatch entry fn_tbl str_map disp_set =
         par_off = lookup str off str_map "__rg_par_eval__"
         par_hdr = [NMatchStr 0 par_off 15, NJumpIfZero 1, NTupleGet 1 0, NStoreSlot 2, NTupleGet 1 1, NStoreSlot 1, NMoveSlot 2, NStoreSlot 0, NLabel 1]
@@ -4548,7 +4527,7 @@ fn :: build spawn dispatch entry [RFnEntry] RStrIntMap RStrSet => [RNativeInstr]
         init_rev = rev native instrs (par_hdr :: clos_hdr) []
         build spawn dispatch instrs fn_tbl str_map disp_set 3 init_rev
 
-fn :: build spawn dispatch instrs [RFnEntry] RStrIntMap RStrSet Int [RNativeInstr] => [RNativeInstr]
+fn :: build spawn dispatch instrs [RFnEntry] (RNameMap Int) (RNameMap Bool) Int [RNativeInstr] => [RNativeInstr]
       build spawn dispatch instrs [] _ _ _ rev_acc =
         rev native instrs (rev native instrs [NLoadImmRaw 0, NReturn] rev_acc) []
       build spawn dispatch instrs ((FnEntry name fid arity):rest) str_map disp_set lbl rev_acc
@@ -4625,7 +4604,7 @@ fn :: build call2 unpack list Int Int => [RNativeInstr]
 -- The arm of a function of one parameter is long, and only a function that can give a
 -- function needs it (`chain_set`): a program of 24 000 record fields had 24 000 such arms for
 -- its accessors and the compiler ran out of memory writing them.
-fn :: build call2 dispatch instrs [RFnEntry] RStrIntMap RStrSet RStrSet Int [RNativeInstr] => [RNativeInstr]
+fn :: build call2 dispatch instrs [RFnEntry] (RNameMap Int) (RNameMap Bool) (RNameMap Bool) Int [RNativeInstr] => [RNativeInstr]
       build call2 dispatch instrs [] _ _ _ _ rev_acc =
         rev native instrs (rev native instrs [NLoadImmRaw 0, NReturn] rev_acc) []
       build call2 dispatch instrs ((FnEntry name fid arity):rest) str_map disp_set chain_set lbl rev_acc
@@ -4658,17 +4637,17 @@ fn :: build call2 dispatch instrs [RFnEntry] RStrIntMap RStrSet RStrSet Int [RNa
 
 -- The functions of one parameter whose result can be a function: the declared result is a
 -- function type, a type variable, or not declared (a lambda). And the fields that hold one.
-fn :: fns giving functions [RFnDef] RStrSet => RStrSet
+fn :: fns giving functions [RFnDef] (RNameMap Bool) => RNameMap Bool
       fns giving functions [] acc =  acc
       fns giving functions ((FnDef name _ ret _):fs) acc
         | type can be function ret = fns giving functions fs (str set add acc name)
         | otherwise = fns giving functions fs acc
 
-fn :: fields giving functions [RTypeDef] RStrSet => RStrSet
+fn :: fields giving functions [RTypeDef] (RNameMap Bool) => RNameMap Bool
       fields giving functions [] acc =  acc
       fields giving functions ((TypeDef _ _ fields):ts) acc =  fields giving functions ts (field list giving functions fields acc)
 
-fn :: field list giving functions [RField] RStrSet => RStrSet
+fn :: field list giving functions [RField] (RNameMap Bool) => RNameMap Bool
       field list giving functions [] acc =  acc
       field list giving functions ((TypeField fname fty):fs) acc
         | type can be function fty = field list giving functions fs (str set add (str set add acc fname) (ident base name fname))
@@ -4692,7 +4671,7 @@ fn :: is overloadable binop name String => Bool
       is overloadable binop name "%"    =  True
       is overloadable binop name _      =  False
 
-fn :: build binop dispatch instrs [RFnEntry] RStrIntMap Int [RNativeInstr] => [RNativeInstr]
+fn :: build binop dispatch instrs [RFnEntry] (RNameMap Int) Int [RNativeInstr] => [RNativeInstr]
       build binop dispatch instrs [] _ _ rev_acc =
         rev native instrs (rev native instrs [NLoadImmRaw 0, NReturn] rev_acc) []
       build binop dispatch instrs ((FnEntry name fid arity):rest) str_map lbl rev_acc
@@ -4741,13 +4720,13 @@ fn :: collect builtin val fndefs [RFnDef] [String] => [String]
       collect builtin val fndefs ((FnDef _ _ _ cases):fs) acc =
         collect builtin val fndefs fs (collect builtin val cases cases acc)
 
-fn :: build builtin wrapper fndefs [String] RStrSet => [RFnDef]
+fn :: build builtin wrapper fndefs [String] (RNameMap Bool) => [RFnDef]
       build builtin wrapper fndefs [] _ = []
       build builtin wrapper fndefs (b:bs) existing_set
         | str set has existing_set b = build builtin wrapper fndefs bs existing_set
         | otherwise = [make builtin wrapper fndef b (std builtin arity b)] :: (build builtin wrapper fndefs bs existing_set)
 
-fn :: build sink drain instrs [String] RStrIntMap Int => [RNativeInstr]
+fn :: build sink drain instrs [String] (RNameMap Int) Int => [RNativeInstr]
       build sink drain instrs [] _ _ = []
       build sink drain instrs (name:rest) fn_id_map lbl_base =
         fid = lookup fn id map fn_id_map name
@@ -4762,7 +4741,7 @@ fn :: idem sink names [RFnDef] [RFnDef] [String] => [String]
         | (str starts with ret "SinkAgent") and (cpu has fn all (name + "_idembody")) = idem sink names fs all ([name] :: acc)
       idem sink names (_:fs) all acc =  idem sink names fs all acc
 
-fn :: build main wrapper with drains Int [String] RStrIntMap => RNativeFn
+fn :: build main wrapper with drains Int [String] (RNameMap Int) => RNativeFn
       build main wrapper with drains entry_fid [] _ =
         NativeFn 1 "__rg_entry_main" 0 2 [NCallFn entry_fid 0 (0 - 1), NReturn]
       build main wrapper with drains entry_fid names fn_id_map =
@@ -4842,7 +4821,7 @@ fn :: with s2i helper [RFnDef] => [RFnDef]
         | has fndef named fns (s2i helper name) = fns
         | otherwise = fns :: (s2i helper fndefs)
 
-fn :: add s2i ref RFnRefsMap => RFnRefsMap
+fn :: add s2i ref (RNameMap [String]) => RNameMap [String]
       add s2i ref mp =  fn refs map insert mp "str_to_int" [(s2i helper name)]
 
 fn :: fndefs call s2i [RFnDef] => Bool
@@ -4872,27 +4851,27 @@ fn :: shadowed builtin names [RFnDef] => [String]
 -- local in that clause, not the function, and it keeps its name: the patterns and the bindings
 -- are not renamed, so a renamed read found no local and gave the function instead
 -- (docs/compiler/FINDINGS.md, A11).
-fn :: shadow name String RStrSet [String] => String
+fn :: shadow name String (RNameMap Bool) [String] => String
       shadow name n names locals
         | (str set has names n) and (not (list contains locals n)) = "__user__" + n
         | otherwise           = n
 
-fn :: shadow expr RExpr RStrSet [String] => RExpr
+fn :: shadow expr RExpr (RNameMap Bool) [String] => RExpr
       shadow expr (EVar v) names locals             =  EVar (shadow name v names locals)
       shadow expr (ECall f args) names locals       =  ECall (shadow name f names locals) (shadow exprs args names locals)
       shadow expr e names locals                    =  expr map kids e (x => shadow expr x names locals)
 
-fn :: shadow exprs [RExpr] RStrSet [String] => [RExpr]
+fn :: shadow exprs [RExpr] (RNameMap Bool) [String] => [RExpr]
       shadow exprs es names locals =  map (e => shadow expr e names locals) es
 
-fn :: shadow cases [RFnCase] RStrSet => [RFnCase]
+fn :: shadow cases [RFnCase] (RNameMap Bool) => [RFnCase]
       shadow cases []                       _     =  []
       shadow cases ((FnCase ps gs b):cs)    names =  [shadow case ps gs b names (collect cases all locals [FnCase ps gs b] [])] :: (shadow cases cs names)
 
-fn :: shadow case [RPattern] [RGuard] RExpr RStrSet [String] => RFnCase
+fn :: shadow case [RPattern] [RGuard] RExpr (RNameMap Bool) [String] => RFnCase
       shadow case ps gs b names locals =  FnCase ps (guards map exprs gs (x => shadow expr x names locals)) (shadow expr b names locals)
 
-fn :: shadow fndefs [RFnDef] RStrSet => [RFnDef]
+fn :: shadow fndefs [RFnDef] (RNameMap Bool) => [RFnDef]
       shadow fndefs []                         _     =  []
       shadow fndefs ((FnDef n tps r cs):fs)    names =  [FnDef (shadow name n names []) tps r (shadow cases cs names)] :: (shadow fndefs fs names)
 
@@ -4901,7 +4880,7 @@ fn :: shadow builtins [RFnDef] => [RFnDef]
 
 fn :: shadow builtins with [RFnDef] [String] => [RFnDef]
       shadow builtins with fns []    =  fns
-      shadow builtins with fns names =  shadow fndefs fns (str list to set names StrSetEmpty)
+      shadow builtins with fns names =  shadow fndefs fns (str list to set names NameMapEmpty)
 
 -- ── Processor operations (FR-COMP-034, ADR-0017) ────────────
 -- A processor operation `f` (parser.ridgun) becomes two functions:
@@ -5033,22 +5012,22 @@ fn :: lower plain program to native RProgram [String] => RNativeProg
         user_fns = shadow builtins user_fns0
         raw_fns = with gt helpers (with s2i helper user_fns)
         entry_name = find entry fn name raw_fns "main"
-        refs_map0 = add gt refs (add s2i ref (build fn refs map raw_fns FnRefsEmpty))
+        refs_map0 = add gt refs (add s2i ref (build fn refs map raw_fns NameMapEmpty))
         show_roots = tensor show roots infos
-        reach_set0 = expand reachable worklist ([entry_name] :: show_roots) refs_map0 StrSetEmpty
+        reach_set0 = expand reachable worklist ([entry_name] :: show_roots) refs_map0 NameMapEmpty
         reach_raw = filter reachable fndefs raw_fns reach_set0 []
         field_tbl = collect typedef fields tys []
         raw_fn_names = collect fn names reach_raw
-        raw_fn_set = str list to set raw_fn_names StrSetEmpty
+        raw_fn_set = str list to set raw_fn_names NameMapEmpty
         b_val_names = collect builtin val fndefs reach_raw []
         b_wrappers = build builtin wrapper fndefs b_val_names raw_fn_set
         sigs = (build cg sigs reach_raw) :: (build field cg sigs field_tbl raw_fn_set)
         all_fns = (opt fndef list (prep fndef list reach_raw sigs)) :: b_wrappers
-        refs_map = add gt refs (add s2i ref (build fn refs map all_fns FnRefsEmpty))
-        reachable_set = expand reachable worklist ([entry_name] :: show_roots) refs_map StrSetEmpty
+        refs_map = add gt refs (add s2i ref (build fn refs map all_fns NameMapEmpty))
+        reachable_set = expand reachable worklist ([entry_name] :: show_roots) refs_map NameMapEmpty
         fns = filter reachable fndefs all_fns reachable_set []
         fn_names = collect fn names fns
-        fn_name_set = str list to set fn_names StrSetEmpty
+        fn_name_set = str list to set fn_names NameMapEmpty
         field_names = collect field names field_tbl
         field_alts = ambiguous field alts (collect field alts tys [])
         str_pool = build str pool fns (field_names :: (field alt strs field_alts) :: (no match msgs fns) :: [gen tensor oob msg])
@@ -5056,11 +5035,11 @@ fn :: lower plain program to native RProgram [String] => RNativeProg
         str_map = pool str map str_pool
         fn_tbl1 = build fn table fndefs fns 5 []
         fn_tbl = build fn table fields field_tbl fn_name_set (5 + (list str len fn_names)) (list reverse fn_tbl1)
-        fn_id_map = build fn id map fn_tbl StrIntEmpty
-        fn_arity_map = build fn arity map fn_tbl StrIntEmpty
+        fn_id_map = build fn id map fn_tbl NameMapEmpty
+        fn_arity_map = build fn arity map fn_tbl NameMapEmpty
         heavy_set = compute heavy fn set fns
-        field_map = add big field marks tys (add field alts field_alts str_map (build field idx map field_tbl StrIntEmpty))
-        disp_set0 = str list to set field_names (str list to set b_val_names StrSetEmpty)
+        field_map = add big field marks tys (add field alts field_alts str_map (build field idx map field_tbl NameMapEmpty))
+        disp_set0 = str list to set field_names (str list to set b_val_names NameMapEmpty)
         disp_set = collect disp fndefs fns fn_arity_map disp_set0
         borrow_excl = str list to set ([entry_name] :: show_roots :: (borrow tail fns fns [])) disp_set
         fn_arity_map_b = add step form marks fns (add unit marks fns (add getter marks field_tbl fn_name_set (borrow masks fns borrow_excl fn_arity_map fn_arity_map)))
@@ -5068,17 +5047,17 @@ fn :: lower plain program to native RProgram [String] => RNativeProg
         main_wrapper = build main wrapper with drains entry_fid (idem sink names fns fns []) fn_id_map
         spawn_disp = NativeFn 2 "__rg_dispatch_spawn" 2 (spawn dispatch slots fn_tbl) (build spawn dispatch entry fn_tbl str_map disp_set)
         call2_slots = max int 9 (4 + (highest entry arity fn_tbl))
-        call2_disp = NativeFn 3 "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set (fns giving functions fns (fields giving functions tys StrSetEmpty)) 1 [])
+        call2_disp = NativeFn 3 "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set (fns giving functions fns (fields giving functions tys NameMapEmpty)) 1 [])
         binop_disp = NativeFn 4 "__rg_dispatch_binop" 3 6 (build binop dispatch instrs fn_tbl str_map 1 [])
         user_native_fns = lower fndef list acc fns str_map fn_id_map fn_arity_map_b heavy_set field_map infos []
         field_native_fns = lower field getter fns field_tbl fn_name_set fn_id_map str_map field_map []
         all_native_fns = [main_wrapper, spawn_disp, call2_disp, binop_disp] :: user_native_fns :: field_native_fns
-        NativeProg 1 2 3 4 (fill tail call fns all_native_fns (tail callee slots all_native_fns StrIntEmpty) []) rodata_str
+        NativeProg 1 2 3 4 (fill tail call fns all_native_fns (tail callee slots all_native_fns NameMapEmpty) []) rodata_str
 
 -- OPT-019: `NTailCallFn fid start count slots` carries the callee's frame
 -- size, which the x86-64 encoder needs to resize the frame before the jump.
 -- Callees are lowered after their callers, so it is filled in here.
-fn :: tail callee slots [RNativeFn] RStrIntMap => RStrIntMap
+fn :: tail callee slots [RNativeFn] (RNameMap Int) => RNameMap Int
       tail callee slots [] m = m
       tail callee slots ((NativeFn fid _ _ ns _):fs) m = tail callee slots fs (str int map insert m (int to str fid) ns)
 
@@ -5087,13 +5066,13 @@ fn :: instrs have tail call fn [RNativeInstr] => Bool
       instrs have tail call fn ((NTailCallFn _ _ _ _):_) = True
       instrs have tail call fn (_:rest) = instrs have tail call fn rest
 
-fn :: fill tail call instrs [RNativeInstr] RStrIntMap [RNativeInstr] => [RNativeInstr]
+fn :: fill tail call instrs [RNativeInstr] (RNameMap Int) [RNativeInstr] => [RNativeInstr]
       fill tail call instrs [] _ acc = rev native instrs acc []
       fill tail call instrs ((NTailCallFn f a c _):rest) m acc =
         fill tail call instrs rest m ([NTailCallFn f a c (str int map lookup m (int to str f))] :: acc)
       fill tail call instrs (i:rest) m acc = fill tail call instrs rest m ([i] :: acc)
 
-fn :: fill tail call fns [RNativeFn] RStrIntMap [RNativeFn] => [RNativeFn]
+fn :: fill tail call fns [RNativeFn] (RNameMap Int) [RNativeFn] => [RNativeFn]
       fill tail call fns [] _ acc = list reverse acc
       fill tail call fns ((NativeFn fid nm ar ns ins):fs) m acc
         | instrs have tail call fn ins = fill tail call fns fs m ([NativeFn fid nm ar ns (fill tail call instrs ins m [])] :: acc)
@@ -5109,13 +5088,13 @@ fn :: lower library to native RProgram [String] => RNativeProg
         raw_fns = lib with gt helpers (lib with s2i helper user_fns)
         field_tbl = collect typedef fields tys []
         raw_fn_names = collect fn names raw_fns
-        raw_fn_set = str list to set raw_fn_names StrSetEmpty
+        raw_fn_set = str list to set raw_fn_names NameMapEmpty
         b_val_names = collect builtin val fndefs raw_fns []
         b_wrappers = build builtin wrapper fndefs b_val_names raw_fn_set
         sigs = (build cg sigs raw_fns) :: (build field cg sigs field_tbl raw_fn_set)
         fns = (opt fndef list (prep fndef list raw_fns sigs)) :: b_wrappers
         fn_names = collect fn names fns
-        fn_name_set = str list to set fn_names StrSetEmpty
+        fn_name_set = str list to set fn_names NameMapEmpty
         field_names = collect field names field_tbl
         field_alts = ambiguous field alts (collect field alts tys [])
         str_pool = build str pool fns (field_names :: (field alt strs field_alts) :: (no match msgs fns) :: [gen tensor oob msg])
@@ -5123,21 +5102,21 @@ fn :: lower library to native RProgram [String] => RNativeProg
         str_map = pool str map str_pool
         fn_tbl1 = build fn table fndefs fns 5 []
         fn_tbl = build fn table fields field_tbl fn_name_set (5 + (list str len fn_names)) (list reverse fn_tbl1)
-        fn_id_map = build fn id map fn_tbl StrIntEmpty
-        fn_arity_map = build fn arity map fn_tbl StrIntEmpty
+        fn_id_map = build fn id map fn_tbl NameMapEmpty
+        fn_arity_map = build fn arity map fn_tbl NameMapEmpty
         heavy_set = compute heavy fn set fns
-        field_map = add big field marks tys (add field alts field_alts str_map (build field idx map field_tbl StrIntEmpty))
+        field_map = add big field marks tys (add field alts field_alts str_map (build field idx map field_tbl NameMapEmpty))
         disp_set = str list to set field_names fn_name_set
         entry_fid = lookup fn id map fn_id_map "main"
         main_wrapper = build lib entry wrapper entry_fid
         spawn_disp = NativeFn 2 "__rg_dispatch_spawn" 2 (spawn dispatch slots fn_tbl) (build spawn dispatch entry fn_tbl str_map disp_set)
         call2_slots = max int 9 (4 + (highest entry arity fn_tbl))
-        call2_disp = NativeFn 3 "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set (fns giving functions fns (fields giving functions tys StrSetEmpty)) 1 [])
+        call2_disp = NativeFn 3 "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set (fns giving functions fns (fields giving functions tys NameMapEmpty)) 1 [])
         binop_disp = NativeFn 4 "__rg_dispatch_binop" 3 6 (build binop dispatch instrs fn_tbl str_map 1 [])
         user_native_fns = lower fndef list acc fns str_map fn_id_map (add unit marks fns (add getter marks field_tbl fn_name_set fn_arity_map)) heavy_set field_map infos []
         field_native_fns = lower field getter fns field_tbl fn_name_set fn_id_map str_map field_map []
         all_native_fns = [main_wrapper, spawn_disp, call2_disp, binop_disp] :: user_native_fns :: field_native_fns
-        NativeProg 1 2 3 4 (fill tail call fns all_native_fns (tail callee slots all_native_fns StrIntEmpty) []) rodata_str
+        NativeProg 1 2 3 4 (fill tail call fns all_native_fns (tail callee slots all_native_fns NameMapEmpty) []) rodata_str
 
 -- ── Library (.ridgunlib / .so) & ELF64 Emission ─
 
@@ -6101,7 +6080,7 @@ fn :: any str in list [String] [String] => Bool
       any str in list [] _ =  False
       any str in list (x:xs) ys =  (list contains ys x) or (any str in list xs ys)
 
-fn :: add gt refs RFnRefsMap => RFnRefsMap
+fn :: add gt refs (RNameMap [String]) => RNameMap [String]
       add gt refs mp =
         m1 = fn refs map insert mp ":gt-new:" ["__rg_gt_new1", "__rg_gt_new2", "__rg_gt_shape"]
         m2 = m1
@@ -6113,7 +6092,7 @@ fn :: add gt refs RFnRefsMap => RFnRefsMap
 fn :: msg send names => [String]
       msg send names =  ["send_to", "ask_to", "send_through", "chan_send", "agent", "agent_sink"]
 
-fn :: add msg copy refs RFnRefsMap [String] => RFnRefsMap
+fn :: add msg copy refs (RNameMap [String]) [String] => RNameMap [String]
       add msg copy refs mp [] =  mp
       add msg copy refs mp (n:ns) =  add msg copy refs (fn refs map insert mp n ["__rg_gt_copy_any"]) ns
 

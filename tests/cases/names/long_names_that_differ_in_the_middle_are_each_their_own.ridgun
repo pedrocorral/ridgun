@@ -1,7 +1,7 @@
 -- @tests TS-COMP-011
 -- aspect: result, neighbours, targets, context
 -- case: names of one family are each their own, wherever they differ: long names of the same length that differ only in the middle (their first 24 and last 24 characters are the same), short names that differ in one character, and the same for types, constructors, fields and variables; a function of the program named like a builtin, with another number of parameters, is the one called
--- source: 1.0.79: the search trees of the compiler compare a number made of the name before the text of the name; the number must not make two names one
+-- source: 1.0.80: every table of names of the compiler is one map (names.ridgun); names that are alike, short or long, are each their own in it
 -- expect-output:
 --   1 2 3 4
 --   11 12 21

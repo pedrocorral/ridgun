@@ -9,9 +9,11 @@
 #   2. A program that imports N modules of 20 functions each: 200 and 400 import lines.
 #   3. N types in 20 modules (constructors, records, other names for Int): 2000 and 4000.
 #   4. A family of functions with long names that differ only in the middle (the first 24 and
-#      the last 24 characters are the same in all): 2000 and 4000. The search trees of the
-#      compiler compare a number made of a name before its text (1.0.79); a number made of a
-#      part of the name gave these the same number, and they hung in a row (15 s for 4000).
+#      the last 24 characters are the same in all), declared in the order of their texts:
+#      2000 and 4000. Names that come in order made a list of a tree that was not kept
+#      level, and names alike made one of a tree ordered by a number made of a part of the
+#      name (15 s for 4000). The map of names is a level tree in the order of the texts
+#      (names.ridgun, 1.0.80): its depth does not depend on the names.
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
