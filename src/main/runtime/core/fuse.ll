@@ -1437,6 +1437,18 @@ plain:
 ; cpu_has (pat, m): 1 when the feature word at pat (written " word ", m bytes)
 ; is among the flags of /proc/cpuinfo; 0 where the file cannot be read and
 ; under RIDGUN_CPU=2 (every operation then runs its portable definition).
+; cpu_variants (): 1 when a variant that needs no feature of the processor may
+; be taken; 0 under RIDGUN_CPU=2. Such a variant asked nothing up to 1.0.83 and
+; was taken under RIDGUN_CPU=2 too, against FR-COMP-034 point 4 (every
+; operation then runs its portable definition): the two could not be compared.
+define i64 @rg_cpu_variants() {
+entry:
+  %lim = call i64 @rg_cpu_limit()
+  %low = icmp ule i64 %lim, 2
+  %r = select i1 %low, i64 0, i64 1
+  ret i64 %r
+}
+
 define i64 @rg_cpu_has(i64 %pat, i64 %m) {
 entry:
   %lim = call i64 @rg_cpu_limit()

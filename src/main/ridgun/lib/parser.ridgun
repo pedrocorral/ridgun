@@ -2154,6 +2154,7 @@ fn :: finish tuple lit RExpr ([RExpr], [RToken]) => RExpr [RToken]
       finish tuple lit e1    (es, rest)          =  (ETuple ([e1] :: es), rest)
 
 -- ── Guards, ParPipes, Blocks & Where Clauses ────────────────
+-- @implements FR-COMP-003
 
 fn :: strip optional pipe dot [RToken]          => Bool [RToken]
       strip optional pipe dot (TokPipeDot:rest) =  (True, rest)

@@ -14,7 +14,8 @@
 #      project (tests/runtime/run-stable.sh).
 #   7. every `arch ::` case gives its output with the variant of this machine and with the
 #      portable definition (tests/runtime/run-arch-functions.sh). It was only in the long
-#      suites up to 1.0.81, and a failure there was seen after the install.
+#      suites up to 1.0.81, and a failure there was seen after the install. And a wide turn
+#      of a loop over rows runs the `by n` variant (tests/runtime/run-arch-wide-turns.sh).
 # It writes one line for each in <work folder>/gate.txt and ends with GATE-PASS or GATE-FAIL.
 # Exit status 0 only with GATE-PASS. k2 and stable of that folder are then copied to bin/.
 # Every process has a bound of memory; RIDGUN_JOBS (default 8) bounds the parallel parts.
@@ -54,6 +55,8 @@ RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-parse-time.sh > "$V/parsetime.tx
 rc=$?; echo "parse time rc $rc : $(tail -1 "$V/parsetime.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-arch-functions.sh > "$V/archfn.txt" 2>&1
 rc=$?; echo "arch functions rc $rc : $(tail -1 "$V/archfn.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-arch-wide-turns.sh > "$V/archwide.txt" 2>&1
+rc=$?; echo "arch wide turns rc $rc : $(tail -1 "$V/archwide.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 mkdir -p "$V/so"; bash tests/toolchain/so_refuses_arch_and_idem_errors.sh "$V/k2" "$V/so" > "$V/so.txt" 2>&1
 if [ "$(tr '\n' ' ' < "$V/so.txt")" = "IDEM_OK ARCH_OK PLAIN_OK " ]; then echo "shared library checks rc 0" >> "$ST"; else echo "shared library checks rc 1 : $(tr '\n' ' ' < "$V/so.txt" | cut -c1-80)" >> "$ST"; ok=0; fi
 RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-internal-errors.sh > "$V/internal.txt" 2>&1

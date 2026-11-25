@@ -23,7 +23,7 @@ The declaration is `arch ::` (a function with variants for a processor architect
 3. **A variant is a short piece of code, not one instruction.** The processors do not split the work the same way (see the two cases), so a variant may call several instructions, reorder the elements of a group and use the element-wise operators.
 4. **Chosen when the program starts.** For each operation the program takes the first variant whose features the processor has, and the portable definition when there is none. `RIDGUN_CPU=2` makes every operation take the portable definition.
 5. **Over many groups.** In an element-wise expression, an operation applies to each group of a tensor whose last dimension is the group (`Tensor[U8 * n * 16]`: each of the `n` blocks). It is part of the fused loop of FR-COMP-031, with the other operators.
-6. **Wider variants.** A variant may take several groups at once (four AES blocks in one 512-bit instruction). The loop uses it for the groups it has and the narrower one for the rest.
+6. **Wider variants.** A variant may take several groups at once (four AES blocks in one 512-bit instruction). The loop uses it for the groups it has and the narrower one for the rest. A loop takes several rows a turn when no group goes round in it and each of its numbers stays or goes up by one. A group that stays (the first bytes of a counter block) and a number that goes up with the row and is given to an operation (`ctr + at`) are both allowed: a counter mode takes the `by n` variant (from 1.0.84; up to 1.0.83 any group parameter kept the loop at one row a turn).
 7. **Same result everywhere.** A variant and the portable definition give the same bits for every input. The suite of the library runs each operation twice, with and without `RIDGUN_CPU=2`; an operation with a variant and no test that compares the two does not pass `stable test`.
 8. **Other targets.** WebAssembly, and any processor with no variant, run the portable definition. A program builds for every target.
 9. **Errors at build time.** An instruction the code generator does not have, operands of another shape, or a variant without a portable definition, do not build, and the message names the operation and the variant. `ridgunc check` stops on the same errors with the same messages: it does not pass a program the build refuses.
@@ -76,6 +76,7 @@ arch :: aes round Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
 9. **AC-9 (64-bit groups)**: an operation on `Tensor[U64 * n]` gives, for each operator of point 11, what the operator gives on single numbers, as vector code and on WebAssembly.
 10. **AC-10 (a group written with its numbers)**: an operation without parameters gives the start state of SHA-256 from two such groups; the same expression in ordinary code gives a tensor with the same elements; a name in the list stops the build.
 11. **AC-11 (rows of a flat tensor)**: a loop over rows reads and writes a tensor of one dimension with the same result as a table of two, in no more time, on every target; a tensor that is not whole rows stops the program.
+12. **AC-12 (a wide turn runs its variant)**: in a loop over ten rows with a group that stays and a number that goes up with the row, rows 0 to 7 run the `by 4` variant and rows 8 and 9 the variant of one row, each with the elements and the number of its own row; a loop whose group goes round runs one row at a time; with `RIDGUN_CPU=2` every row is the portable definition, also when a variant names no instruction. AES-128 in counter mode written that way gives the blocks of OpenSSL.
 
 ## Not in scope
 - Instructions that need the operating system or a privilege.
@@ -86,7 +87,7 @@ arch :: aes round Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
 ## Design
 ADR-0017: the words of the declaration, group code, the two lowerings, profiles chosen at start, and the order in which it is built; its last section says what was built and what differs.
 
-## State (ridgunc 1.0.81 for AC-8 to AC-11; 1.0.56 for the others)
+## State (ridgunc 1.0.84 for AC-12; 1.0.81 for AC-8 to AC-11; 1.0.56 for the others)
 | Criterion | State |
 |---|---|
 | AC-1 SHA-256 in a library | The compiler side is done: `tests/cases/tensors/arch_sha256_matches_fips_180_4.ridgun` gives the three digests on both paths. The library is the libs team's work |
@@ -100,7 +101,9 @@ ADR-0017: the words of the declaration, group code, the two lowerings, profiles 
 | AC-9 64-bit groups | Done in 1.0.81: `tests/cases/tensors/arch_groups_of_64_bit_elements.ridgun`, with LLVM, pure x86-64 and WebAssembly. Poly1305 and GHASH on them are the libs team's work and are not measured here |
 | AC-10 a group written with its numbers | Done in 1.0.81: `group_written_with_its_numbers.ridgun`, `group_written_with_a_name_in_it_fails.ridgun` |
 | AC-11 rows of a flat tensor | Done in 1.0.81: `arch_loop_over_a_flat_tensor_by_rows.ridgun` (the same bytes, the time bound, the memory bound), `arch_loop_over_a_flat_tensor_that_is_not_whole_rows_fails.ridgun`; the three targets |
+| AC-12 a wide turn runs its variant | Done in 1.0.84: `tests/runtime/run-arch-wide-turns.sh` (it fails with 1.0.83), `tests/cases/tensors/arch_counter_loop_with_a_group_that_stays.ridgun` (the blocks of `openssl enc -aes-128-ecb`), with LLVM, pure x86-64 and WebAssembly |
 
 ## Facts checked (2026-11-25, this machine, ridgunc 1.0.81)
-- A loop of AES-128 in counter mode over 4 096 bytes, one core: 665 ns with the `by 4` variant, 698 ns with the one-block variant only. (The libs team measured `by 4` slower with 1.0.51: 1 320 against 850 ns.)
+- **Withdrawn the same day.** This section said: "a loop of AES-128 in counter mode over 4 096 bytes: 665 ns with the `by 4` variant, 698 ns with the one-block variant only". The two programs ran the same code: in that loop the `by 4` variant does not run. The libs team showed it by writing a wrong instruction in the `by 4` variant (their suite passed all the same), and the same check here gave the same answer. The loop has a group parameter (`iv`), and a loop takes several rows a turn only when none of its parameters is a group (`cpu loop can widen`, ADR-0017). In the loop with no group parameter (`arch_loop_over_the_rows_of_a_table.ridgun`) the wrong instruction changes the result: there the variant runs.
+- What it teaches: a time that does not move is not proof that a variant runs. A test must fail when the variant is not taken.
 - Not checked: the time of Poly1305, GHASH and SHA-256 of the libs with points 10 to 13.

@@ -4,13 +4,14 @@ title: An element-wise expression on tensors is one loop over machine words
 status: implemented
 priority: must
 created: 2026-11-19
-updated: 2026-11-19
+updated: 2026-11-25
 depends_on:
   - FR-COMP-020
   - FR-COMP-022
   - FR-COMP-030
 related:
   - ADR-0013
+  - ADR-0020
 verified_by: [TS-COMP-031]
 ---
 # FR-COMP-031 — An element-wise expression on tensors is one loop over machine words
@@ -53,6 +54,12 @@ verified_by: [TS-COMP-031]
    - `tensor get le32 b off step n` (and `be32`, `le16`, `be16`, `le64`, `be64`): a tensor of one dimension with the `n` words read from the bytes of `b` at `off`, `off + step`, ..., in that byte order. `tensor put le32 b off step w` (and the others) writes the words of `w` there. Words of 16 and 32 bits are `Tensor[U16]` and `Tensor[U32]`; of 64 bits, a tensor of 64-bit elements. A word outside the bytes stops the program (`runtime error: byte range out of bounds`).
 13. **Width.** `e as U8`, `e as U16`, `e as U32` and `e as U64` give an integer at another width: cut to it, or widened with zeros. Inside an element-wise expression it lets tensors of two element types meet (`msg_i xor (w_i as U8)`); on a plain `Int` it keeps the low bits.
 14. **Writing by index.** `t_(index) = value`, with an element-wise index, writes each value at its index of `t`: `q_(p_i) = v_i + 1`. The elements go in their order: when two name one place the last wins, and an element that reads `t` reads what the ones before it wrote. An index outside `t` stops the program.
+16. **Writing every element.** `a_i = e`, where `a` is a tensor in scope and `e` an element-wise expression with the subscripts of the left side, writes element i of `e` into element i of `a`: `a_i = a_i + b_i`, `m_ij = m_ij * 2`. It is the same rule as every other write of a tensor (`t_(3) = v`, `t_(r,) = g`, point 14): **a left side with an index writes the content of the tensor; a left side without one gives a name to a value** (`c = a_i + b_i`).
+    - The tensor is the same one after the statement: every holder of it sees the new elements, also the caller that gave it as an argument. The name `a` is not bound again, so it needs no `mut`.
+    - The right side has the meaning it has in `c = e`: it is the value of `e` before any element of `a` changes. Nothing is reserved when each element of `e` needs only the elements of that place (the usual case, point 7: "element i of every operand is read before element i of a result is written"); when `e` reads `a` at other places (`a_(p_i)`), the value is made first and then written.
+    - `a` and `e` have the same shape and the same element type. Another shape stops the program; another element type does not build.
+    - Consecutive statements of this form and of the binding form, over tensors of one element type and with the same subscripts, are one loop (point 6). A later statement of the run reads the new elements of `a`.
+    - A name with the letters of a subscript after its last `_` (`r_ij`) is still a name of its own when no tensor `r` is in scope, or when a variable `r_ij` exists already (as for a read, point 1): `r_ij = x_ij xor y_ij` with no `r` binds `r_ij`.
 15. **Errors.** At compile time: tensors of different element types, a tensor of a type that is not a number, a `Real` tensor with an `Int` number or with an operator other than `+ - * /`, subscripts that do not fit. At run time: tensors whose numbers of elements differ stop the program with `runtime error: element-wise expression: the shapes differ`.
 
 ## Rationale
@@ -83,6 +90,13 @@ The cryptography of the libraries used tensors as arrays and did every step elem
 23. **AC-23**: `q_(p_i) = v_i + 1` with `p = 7 0 3 3` and `v = 10 20 30 40` leaves `41` at place 3; `q_(p_i) = q_i` with `p = 1 2 3 3` on `1 2 3 4` leaves `1 1 1 1`; an index of 4 into 4 elements stops the program.
 24. **AC-24**: twelve statements in a row that each read a `Tensor[U8]` and a `Tensor[U64]` by index give the values of the statements done one by one (a loop with tensors of several element types takes at most 20 tensors; the statements after them make another loop). One expression with more than 20 tensors of several types does not build.
 16. **AC-16**: every integer operator on `U8`, `U16`, `U32` and `U64` tensors gives the value of its definition (`src/test/ridgun/test operator matrix.ridgun`, rows `E`).
+
+25. **AC-25**: after `a_i = a_i + b_i` on two `Tensor[U32 * 16]` of 1 and 2, every element of `a` is 3 and `b` is unchanged; a second name of the same tensor (`kept = a` before the statement) reads 3 too; in a function that takes `a` as a parameter, the caller reads 3 after the call.
+26. **AC-26**: the statement reserves no tensor: the number of live blocks is the same before and after it, for a tensor with one holder, with two holders, and for a parameter.
+27. **AC-27**: the four statements of a ChaCha20 quarter round written `s0_i = s0_i + s4_i`, `s12_i = (s12_i xor s0_i) rotl 16`, ... give in the four tensors the values of AC-7, and reserve no tensor.
+28. **AC-28**: `a_i = b_i` with tensors of 3 and 4 elements stops the program with a message that names the shapes; `a_i = r_i` with `a` a `Tensor[U32]` and `r` a `Tensor[Real]` does not build; `n_i = b_i` with `n` an `Int` in scope does not build.
+29. **AC-29**: `r_ij = x_ij xor y_ij` with no `r` in scope binds a new tensor named `r_ij`, as before; `q_i = q_(p_i)` with `p = 1 2 3 3` on `1 2 3 4` leaves `2 3 4 4` (the value is made before it is written; compare AC-23, where the write by index goes in order).
+30. **AC-30**: the cases of AC-25 to AC-29 print the same with the LLVM back end at levels 2, 3 and 4, with the pure x86-64 encoder and with WebAssembly.
 
 ## Not in scope
 - Signed packed types (`I8`, `I16`, `I32`): they keep 64 bits per element.

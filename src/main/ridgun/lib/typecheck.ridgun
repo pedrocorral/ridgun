@@ -637,6 +637,7 @@ fn :: check overload lookup String RType RType (Bool, RType) String => RType [RT
 
 -- Which operators mean something for which numbers (FR-COMP-030). Each combination either gives the
 -- right result or is an error here: none is left to fail, or to give nonsense, when the program runs.
+-- @implements FR-COMP-030
 fn :: is int only op RBinOp => Bool
       is int only op OpShl  =  True
       is int only op OpShr  =  True
@@ -1485,6 +1486,7 @@ fn :: infer index expr ty RType [RExpr] => RType
 -- `TyTensor e dims`: `e` is the element type, or `TyVar "_any"` when the
 -- source gives none (a bare `Tensor`, a literal, a slice). Reading an
 -- element of unknown type gives `Int`, as before element types existed.
+-- @implements FR-COMP-020
 
 fn :: tensor elem any => RType
       tensor elem any =  TyVar "_any"
