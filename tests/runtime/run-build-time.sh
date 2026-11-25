@@ -1,5 +1,5 @@
 #!/bin/sh
-# aspect: speed, result, neighbours
+# aspect: speed, result, neighbours, context, targets, memory, errors
 # The time of a build grows with the size of the program, not with its square.
 # A program of N small functions, with one `idem ::` and one `arch ::` function among them,
 # is built for N = 1500 and N = 3000. The phase "lower to native code" of the second takes at
@@ -81,6 +81,67 @@ else
   echo "FAIL  build time: the program printed '$out'"
   failed=1
 fi
+# ── A change in one function builds one part again (Vonkeep, item 5; 1.0.77) ──
+# speed, result, context. A program of 6000 functions that main reaches through 120 others has
+# more than 3 MB of IR: ridgunc writes
+# it in parts, a function always in the same part, and the object of a part is kept by its
+# hash. The objects of this test are in a folder of their own.
+XDG_CACHE_HOME=$tmp/cache; export XDG_CACHE_HOME
+gen2() {
+  awk -v n="$1" -v k="$2" 'BEGIN {
+    print "fn :: base Int [Int] => Int"
+    print "      base x xs =  x + (list len xs)"
+    for (i = 1; i <= n; i++) {
+      print ""
+      print "fn :: step" i " Int [Int] => Int"
+      print "      step" i " x xs"
+      print "        | x > " i " = (base x xs) + " (i == 3000 ? k : 1)
+      print "        | otherwise = (base (x + " (i % 7) ") ([x] :: xs)) + " (i == 3000 ? k : 1)
+    }
+    for (g = 0; g < n / 50; g++) {
+      print ""
+      print "fn :: group" g " Int Int => Int"
+      print "      group" g " x acc ="
+      line = "        acc"
+      for (j = 1; j <= 50; j++) line = line " + (step" (g * 50 + j) " x [1, 2])"
+      print line
+    }
+    print ""
+    print "fn :: main => ()"
+    print "      main ="
+    print "        t0 = 0"
+    for (g = 0; g < n / 50; g++) print "        t" (g + 1) " = group" g " 0 t" g
+    print "        echo t" (n / 50)
+  }' > "$3"
+}
+llvm_ms() { sed -n 's/.*LLVM: split, opt, llc, link: \([0-9]*\) ms.*/\1/p' "$1" | head -1; }
+# step i 0 [1, 2] is (i % 7) + 3 + 1, and the sum of i % 7 for 1 .. 6000 is 17998: 41998 in all
+want1=41998
+gen2 6000 1 parts.ridgun
+timeout 900 "$ridgunc" build parts.ridgun -o parts1 --quiet --timings > b1.log 2>&1; cold=$(llvm_ms b1.log)
+timeout 900 "$ridgunc" build parts.ridgun -o parts2 --quiet --timings > b2.log 2>&1; same=$(llvm_ms b2.log)
+gen2 6000 5 parts.ridgun
+timeout 900 "$ridgunc" build parts.ridgun -o parts3 --quiet --timings > b3.log 2>&1; one=$(llvm_ms b3.log)
+r1=$(timeout 30 ./parts1 2>&1); r3=$(timeout 30 ./parts3 2>&1)
+case "$cold$same$one" in ''|*[!0-9]*) cold=0; same=0; one=0 ;; esac
+if [ "$r1" = "$want1" ] && [ "$r3" = "$((want1 + 4))" ] && cmp -s parts1 parts2; then echo "ok    build in parts: the program of 6000 functions gives $r1, and $r3 after the change of one function"; else echo "FAIL  build in parts: the programs gave '$r1' and '$r3' ($want1 and $((want1 + 4))), or two builds of the same text differ"; failed=1; fi
+if [ "$cold" -gt 0 ] && [ $((same * 3)) -lt "$cold" ] && [ $((one * 2)) -lt "$cold" ]; then echo "ok    build in parts: LLVM takes $cold ms the first time, $same ms with nothing changed, $one ms after a change in one function"; else echo "FAIL  build in parts: LLVM took $cold ms the first time, $same ms with nothing changed, $one ms after a change in one function"; failed=1; fi
+
+# targets: the pure x86-64 encoder and WebAssembly write one file; the same program gives the same number
+timeout 600 "$ridgunc" build parts.ridgun -o parts_x --quiet --target x86_64-elf > bx.log 2>&1
+rx=$(timeout 30 ./parts_x 2>&1)
+timeout 600 "$ridgunc" build parts.ridgun -o parts.wasm --quiet --target wasm32 > bw.log 2>&1
+if [ "$rx" = "$r3" ] && [ "$(head -c 4 parts.wasm | od -An -c | tr -d ' ')" = '\0asm' ]; then echo "ok    build in parts: the pure x86-64 build gives $rx too, and the wasm32 build is a module"; else echo "FAIL  build in parts: the x86-64 build gave '$rx' ($r3), or the wasm32 build is not a module"; failed=1; fi
+# memory: the build of the program in parts stays inside 5 GB of address space (it takes 4.3 GB,
+# and 1.6 GB of real memory, as the build in one file did)
+( ulimit -v 5000000; timeout 900 "$ridgunc" build parts.ridgun -o parts4 --quiet --timings > b4.log 2>&1 ); rc4=$?
+if [ "$rc4" -eq 0 ] && cmp -s parts3 parts4; then echo "ok    build in parts: the build runs inside 5 GB of address space and gives the same file"; else echo "FAIL  build in parts: with 5 GB the build ended with status $rc4, or its file differs"; tail -3 b4.log; failed=1; fi
+# errors: a type error in one of the 6000 functions stops the build with the name of the function
+sed 's/^        | x > 3000 = (base x xs) + 5$/        | x > 3000 = (base x xs) + "five"/' parts.ridgun > bad.ridgun
+rm -f bad
+timeout 600 "$ridgunc" build bad.ridgun -o bad --quiet > be.log 2>&1; rce=$?
+if [ "$rce" -ne 0 ] && grep -q "step3000" be.log && [ ! -e bad ]; then echo "ok    build in parts: a type error in one function stops the build and names it"; else echo "FAIL  build in parts: the build with a type error ended with status $rce: $(head -c 200 be.log)"; failed=1; fi
+
 cd /
 [ "$failed" -eq 0 ] && echo "the build time grows with the size of the program"
 exit "$failed"
