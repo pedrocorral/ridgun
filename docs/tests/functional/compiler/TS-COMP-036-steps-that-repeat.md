@@ -6,6 +6,7 @@ covers: [FR-COMP-036]
 status: automated
 automated_in:
   - tests/cases/tensors/steps_that_repeat_by_what_they_are.ridgun
+  - tests/cases/tensors/steps_with_stops_written_other_ways.ridgun
   - tests/cases/tensors/step_after_clauses_that_stop_for_some_values.ridgun
   - tests/cases/tensors/step_of_one_statement_that_reads_its_state_twice.ridgun
   - tests/cases/tensors/step_that_reads_a_function_with_no_parameters.ridgun
@@ -30,7 +31,7 @@ The five `step_...` cases are the programs of the third reading (2026-11-26), on
 ## Trace
 - FR-COMP-036 AC-1 → the cases of TS-COMP-031 (AC-17, AC-20, AC-32), unchanged, and the first checks of `run-repeated-steps.sh`.
 - AC-2 → `n1`, `p1`. Only the first place of the counter; a middle place is in `n3` and `n6` (the counter is not last).
-- AC-3 → `n2`, `n3`, `n4`, `p2`, `p3`. Not covered: `k < 1`, `0 >= k`, `i == n`, `n <= i` by name (`p3` has the turned form `top < i`).
+- AC-3 → `n2`, `n3`, `n4`, `p2`, `p3`. `k < 1`, `0 >= k`, `i == top`, `top <= i`: `steps_with_stops_written_other_ways.ridgun` (the values for 0, 1 and 5 times; that the four are taken was checked by hand on 1.0.93, 6 loops that run several times in its IR, and is not held by a script).
 - AC-4 → `n5`, `p4`.
 - AC-5 → `n3` (one tensor), `n4` (a number), `n5` (another order). Not covered: the state with a fixed parameter.
 - AC-6 → `n6`, `p2`.

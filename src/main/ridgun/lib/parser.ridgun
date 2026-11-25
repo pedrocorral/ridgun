@@ -1597,7 +1597,6 @@ fn :: into single code String Int => String
 -- (`fuse repeat case`, since 1.0.39): it took one way of writing and looked at one clause alone.
 -- It is deleted since 1.0.92; what it took, the one rule takes (ADR-0021, "As built (1.0.91)").
 
-
 -- The names of the tensors the loop writes, "" for a destination that is not a name.
 fn :: fuse dest names [RFuseTok] [RExpr] [String] => [String]
       fuse dest names [] _ acc =  acc
@@ -1607,11 +1606,6 @@ fn :: fuse dest names [RFuseTok] [RExpr] [String] => [String]
 fn :: fuse leaf name RExpr => String
       fuse leaf name (EVar v) =  v
       fuse leaf name _ =  ""
-
-fn :: fuse tok count outs [RFuseTok] Int => Int
-      fuse tok count outs [] n =  n
-      fuse tok count outs (FtOut:ts) n =  fuse tok count outs ts (n + 1)
-      fuse tok count outs (_:ts) n =  fuse tok count outs ts n
 
 fn :: fuse all in [String] [String] => Bool
       fuse all in [] _ =  True
@@ -1655,10 +1649,6 @@ fn :: fuse unpack names [RStmt] String [String] => [String]
 fn :: fuse roles all known [(String, Int)] => Bool
       fuse roles all known [] =  True
       fuse roles all known ((role, _):rs) =  role != "" and (fuse roles all known rs)
-
-fn :: fuse repeat last arg String RExpr => Bool
-      fuse repeat last arg k (EBin OpSub (EVar v) (EInt 1)) =  v == k
-      fuse repeat last arg _ _ =  False
 
 fn :: fuse all distinct [String] => Bool
       fuse all distinct [] =  True
@@ -4860,7 +4850,6 @@ fn :: merge prep by place [RPrepArity] [RPrepArity] => [RPrepArity]
       merge prep by place (a:as) (b:bs)
         | (prep place a) > (prep place b) = [a] :: (merge prep by place as ([b] :: bs))
         | otherwise = [b] :: (merge prep by place ([a] :: as) bs)
-
 
 -- What is left of `left` after one is taken for each word at this depth; -1 when there are
 -- more words than `left`. It stops there, so it never costs more than `left` steps.

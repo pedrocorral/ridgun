@@ -1,0 +1,53 @@
+-- @tests TS-COMP-036
+-- aspect: result, neighbours, context, targets
+-- case: a step that repeats with its stop written `k < 1`, `0 >= k`, `i == top` and `top <= i` gives, for 0, 1 and 5 times, one more 2 in every element for each time (1, 3, 11), with new names and with a write in place, the same with the LLVM back end and the pure x86-64 encoder; the four functions are taken (`tests/runtime/run-repeated-steps.sh` holds the count for the other stops; these four were named in FR-COMP-036 AC-3 and had no case)
+-- source: FR-COMP-036 AC-3; TS-COMP-036 "Trace" (a gap named there)
+-- expect-output:
+--   0 : 1 1 1 1
+--   1 : 3 3 3 3
+--   5 : 11 11 11 11
+
+fn :: s1 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
+      s1 a b k
+        | k < 1 = a
+        | otherwise =
+          a1 = a_i + b_i
+          s1 a1 b (k - 1)
+
+fn :: s2 Tensor[U32 * n] Tensor[U32 * n] Int => ()
+      s2 a b k
+        | 0 >= k = ()
+        | otherwise =
+          a_i = a_i + b_i
+          s2 a b (k - 1)
+
+fn :: s3 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n]
+      s3 a b i top
+        | i == top = a
+        | otherwise =
+          a1 = a_i + b_i
+          s3 a1 b (i + 1) top
+
+fn :: s4 Tensor[U32 * n] Tensor[U32 * n] Int Int => ()
+      s4 a b i top
+        | top <= i = ()
+        | otherwise =
+          a_i = a_i + b_i
+          s4 a b (i + 1) top
+
+fn :: times Int => ()
+      times k =
+        b = Tensor[U32 * 3] with 2
+        x1 = s1 (Tensor[U32 * 3] with 1) b k
+        a2 = Tensor[U32 * 3] with 1
+        s2 a2 b k
+        x3 = s3 (Tensor[U32 * 3] with 1) b 0 k
+        a4 = Tensor[U32 * 3] with 1
+        s4 a4 b 0 k
+        echo k ":" x1_(0) a2_(1) x3_(2) a4_(0)
+
+fn :: main => ()
+      main =
+        times 0
+        times 1
+        times 5
