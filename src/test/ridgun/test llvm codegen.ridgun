@@ -1,6 +1,7 @@
 -- ============================================================
 -- src/test/ridgun/test llvm codegen.ridgun
 -- Low-Level Unit Tests for LLVM IR (.ll) Codegen & Fast-Path Helpers
+-- aspect: result, neighbours
 -- @implements FR-COMP-004
 -- @implements FR-COMP-010
 -- @implements FR-COMP-011
@@ -183,6 +184,41 @@ fn :: test tco loop => Int
         e2 = assert true ((s_named == 36) and (s_lam == 36)) "OPT-014 direct-call map/filter/fold specialization"
         e1 + e2
 
+-- The tools the build asks for are the tools its script runs (docs/compiler/FINDINGS.md, A41:
+-- the list asked for two programs the script had stopped running).
+fn :: tools missing in script [String] String Int => Int
+      tools missing in script [] _ n =  n
+      tools missing in script (t:ts) script n
+        | str contains script t = tools missing in script ts script n
+        | otherwise = tools missing in script ts script (n + 1)
+
+-- How many programs the script names by `/usr/bin/<name>` and the list does not have.
+fn :: script tools not listed String [String] Int Int Int => Int
+      script tools not listed script tools pos len n
+        | (pos + 9) > len = n
+        | (str slice script pos (pos + 9)) == "/usr/bin/" = script tool check script tools pos (tool name end script (pos + 9) len) len n
+        | otherwise = script tools not listed script tools (pos + 1) len n
+
+fn :: script tool check String [String] Int Int Int Int => Int
+      script tool check script tools pos stop len n
+        | list contains tools (str slice script pos stop) = script tools not listed script tools stop len n
+        | otherwise = script tools not listed script tools stop len (n + 1)
+
+-- The end of a program name: letters, digits and `-`.
+fn :: tool name end String Int Int => Int
+      tool name end s pos len
+        | pos >= len = pos
+        | ((str char at s pos) >= 97 and (str char at s pos) <= 122) or ((str char at s pos) >= 48 and (str char at s pos) <= 57) or (str char at s pos) == 45 = tool name end s (pos + 1) len
+        | otherwise = pos
+
+fn :: test host tools are those of the script => Int
+      test host tools are those of the script =
+        script = ir build script text
+        e1 = assert true ((list len host llvm tools) > 0 and (tools missing in script host llvm tools script 0) == 0) "every tool the build asks for is run by the build script"
+        e2 = assert true ((script tools not listed script host llvm tools 0 (str len script) 0) == 0) "every tool the build script runs is in the list the build asks for"
+        e3 = assert true (not (list contains host llvm tools "/usr/bin/llvm-split") and not (list contains host llvm tools "/usr/bin/llvm-extract")) "llvm-split and llvm-extract are not asked for: the script does not run them"
+        e1 + e2 + e3
+
 fn :: finish test suite Int => ()
       finish test suite 0 =
         echo "[PASS] test llvm codegen"
@@ -192,5 +228,5 @@ fn :: finish test suite Int => ()
 
 fn :: main => ()
       main =
-        errs = (test llvm instr emission) + (test llvm module llc validation) + (test tensor primitives) + (test str char at fastpath) + (test tco loop)
+        errs = (test llvm instr emission) + (test llvm module llc validation) + (test tensor primitives) + (test str char at fastpath) + (test tco loop) + (test host tools are those of the script)
         finish test suite errs

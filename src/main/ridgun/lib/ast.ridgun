@@ -81,7 +81,7 @@ type RCompiledProg = CompiledProg [RCompiledFn]
 -- introduces), or that must not descend into some constructor, keeps its own
 -- clauses for those.
 -- EXCEPTIONS (passes that keep a clause for every constructor, on purpose):
---   `lower expr`, `compile rexpr` (compiler), `check expr` (typecheck),
+--   `lower expr` (compiler), `check expr` (typecheck),
 --   `check expr safety` (analyzer): each constructor has work of its own.
 --   `lift expr lambdas` (parser): it threads the list of lifted functions.
 --   `expr has heavy ops` (compiler): it stops at some constructors by design

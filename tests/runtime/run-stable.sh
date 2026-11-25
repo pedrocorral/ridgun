@@ -92,6 +92,18 @@ if ! asks t2e.txt; then ok "a call inside the braces of a text is its test"; els
 printf 'fn :: main => ()\n      main =  echo "write {{twice t}} to call it"\n' > "src/test/ridgun/test groups.ridgun"
 timeout 300 stable test 2>&1 | plain > t2f.txt
 if asks t2f.txt; then ok "the name between doubled braces of a text is not its test"; else bad "a name between doubled braces was taken as a test"; tail -5 t2f.txt; fi
+# errors: a text in single quotes is a text, and the name of an `op ::` is a longer name
+# (docs/compiler/FINDINGS.md A42: both passed as a call up to 1.0.82)
+printf "fn :: main => ()\n      main =  echo 'call twice t here, or {twice t}'\n" > "src/test/ridgun/test groups.ridgun"
+timeout 300 stable test 2>&1 | plain > t2g.txt
+if asks t2g.txt; then ok "the name of the operation in a text in single quotes is not its test"; else bad "a name in a text in single quotes was taken as a test"; tail -5 t2g.txt; fi
+printf 'op :: do Int twice over Int => Int\n      do a twice over b =  a + b\n\nfn :: main => ()\n      main =  echo (do 1 twice over 2)\n' > "src/test/ridgun/test groups.ridgun"
+timeout 300 stable test 2>&1 | plain > t2h.txt
+if asks t2h.txt; then ok "the name inside the name of an op function is not its test"; else bad "the name of an op function was taken as a test"; tail -5 t2h.txt; fi
+# result: after a text in single quotes on the same line, a call is still a call
+printf "import groups\n\nfn :: main => ()\n      main =\n        t = Tensor[U32 * 4] with 21\n        echo 'the double:' (twice t)\n" > "src/test/ridgun/test groups.ridgun"
+timeout 300 stable test 2>&1 | plain > t2i.txt
+if ! asks t2i.txt; then ok "a call after a text in single quotes is its test"; else bad "a call after a text in single quotes was not taken as a test"; tail -5 t2i.txt; fi
 # speed: the test files are read once, whatever their size: 40 000 lines with texts and comments
 # and no call are refused in less than 5 s (the code of each such line is read character by character)
 awk 'BEGIN { print "fn :: main => ()"; print "      main ="; for (i = 0; i < 20000; i++) { print "        echo \"line " i " of the suite, twice as long\" -- twice"; print "        -- a comment about twice, line " i } }' > "src/test/ridgun/test groups.ridgun"

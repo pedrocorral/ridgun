@@ -530,7 +530,7 @@ fn :: emit llvm fn RNativeFn Int => String
 -- the function inlinable but stops that deduction.
 fn :: emit llvm fn linked RNativeFn Int String => String
       emit llvm fn linked (NativeFn fid _ arity num_slots instrs) rodata_len lk
-        | fid >= 5 and arity >= 0 and arity <= 16 and num_slots <= 64 and (not (llvm fn has tco instrs)) =
+        | llvm fn hinted fid arity num_slots instrs =
           aslots = llvm alloc slots num_slots
           rparams = llvm reg param list 0 arity []
           init_ir = llvm unroll init frame reg 0 arity num_slots []
@@ -1359,8 +1359,8 @@ fn :: llvm text ref Int Int => String
         | off >= 1099511627776 = "ptr @__rg_t.{off}.{len}, i64 0"
         | otherwise = "ptr @__rg_rodata, i64 {off}"
 
-fn :: llvm text def String Int Int Int => String
-      llvm text def rodata off len id =
+fn :: llvm text def Int Int Int => String
+      llvm text def off len id =
         "@__rg_t.{id}.{len} = unnamed_addr alias i8, ptr getelementptr inbounds (i8, ptr @__rg_rodata, i64 {off})\n"
 
 -- The instructions with the names of their texts, and for each text its key and its definition.
@@ -1396,7 +1396,7 @@ fn :: llvm text note String Int Int [String] => [String]
       llvm text note ro off len defs =  llvm text note id ro off len (llvm text id ro off len) defs
 
 fn :: llvm text note id String Int Int Int [String] => [String]
-      llvm text note id ro off len id defs =  ["{id}.{len}"] :: ([llvm text def ro off len id] :: defs)
+      llvm text note id ro off len id defs =  ["{id}.{len}"] :: ([llvm text def off len id] :: defs)
 
 -- The declarations of the texts of some functions, each once.
 fn :: llvm text decls [RLlFn] (RNameMap Bool) [String] => [String]
@@ -1430,7 +1430,10 @@ fn :: llvm fn wrap len Int Int Bool => Int
       llvm fn wrap len fid arity True =  str len (emit llvm reg wrapper fid arity)
       llvm fn wrap len _ _ False =  0
 
--- The first branch of `emit llvm fn linked`.
+-- A function that gets the register form (`@__rg_fn_<n>_reg`, with its wrapper after it):
+-- the first branch of `emit llvm fn linked` asks here, and so does `llvm fn wrap len`, which
+-- cuts the wrapper from the end of the IR. One condition: written twice (up to 1.0.82), a
+-- change of one copy alone cut the body at the wrong place with no message (FINDINGS A39).
 fn :: llvm fn hinted Int Int Int [RNativeInstr] => Bool
       llvm fn hinted fid arity num_slots instrs =
         fid >= 5 and arity >= 0 and arity <= 16 and num_slots <= 64 and (not (llvm fn has tco instrs))
@@ -1632,22 +1635,27 @@ fn :: llvm fn texts [RLlFn] [String] => [String]
       llvm fn texts ((LlFn fid nm ir _ _):rs) acc =  llvm fn texts rs ([ir] :: (["; fn {fid}: " + nm + "\n"] :: acc))
 
 -- The register form of a function that may be inlined, as `available_externally`: its IR
--- without the wrapper at its end, when it has 300 lines or fewer. "" for the others.
+-- without the wrapper at its end, when it has `llvm inl limit` lines or fewer. "" for the others.
 fn :: llvm inl body RLlFn => String
       llvm inl body (LlFn _ _ ir wrap _)
         | wrap > 0 = llvm inl short (str slice ir 0 ((str len ir) - wrap))
         | otherwise = ""
 
+-- The lines of IR of a function that is copied into the parts that call it: the header of
+-- the function counts (the comments said 300 and the code 303 up to 1.0.82: FINDINGS D9).
+fn :: llvm inl limit => Int
+      llvm inl limit =  303
+
 fn :: llvm inl short String => String
       llvm inl short body
-        | (llvm count lines body 0 (str len body) 0) > 303 = ""
+        | (llvm count lines body 0 (str len body) 0) > llvm inl limit = ""
         | str starts with body "define weak_odr tailcc" = "define available_externally tailcc" + (str slice body 22 (str len body))
         | str starts with body "define tailcc" = "define available_externally tailcc" + (str slice body 13 (str len body))
         | otherwise = ""
 
 fn :: llvm count lines String Int Int Int => Int
       llvm count lines s pos len n
-        | pos >= len or n > 303 = n
+        | pos >= len or n > llvm inl limit = n
         | (str char at s pos) == 10 = llvm count lines s (pos + 1) len (n + 1)
         | otherwise = llvm count lines s (pos + 1) len n
 
@@ -1766,9 +1774,12 @@ fn :: check host llc fd Int => Bool
         | otherwise = False
 
 -- Every program of LLVM and binutils that `ir build script text` runs by
--- its full path. A change of the script changes this list.
+-- its full path. A change of the script changes this list: a unit test compares the two
+-- (`test llvm codegen`). From 1.0.77 to 1.0.82 the list still had `llvm-extract` and
+-- `llvm-split`, which the script had stopped running: a system without one of them lost the
+-- LLVM build for a tool the build did not use (docs/compiler/FINDINGS.md, A41).
 fn :: host llvm tools => [String]
-      host llvm tools =  ["/usr/bin/opt", "/usr/bin/llc", "/usr/bin/ld", "/usr/bin/llvm-extract", "/usr/bin/llvm-as", "/usr/bin/llvm-split", "/usr/bin/llvm-link"]
+      host llvm tools =  ["/usr/bin/opt", "/usr/bin/llc", "/usr/bin/ld", "/usr/bin/llvm-as", "/usr/bin/llvm-link"]
 
 -- The tools of the list that cannot be opened.
 fn :: missing host llvm tools [String] [String] => [String]
@@ -1810,23 +1821,24 @@ fn :: ensure ir runtime object String => ()
           rename path tmp path -> ()
 
 -- ── Parallel and memoized LLVM (ADR-0015) ────────────────────
--- A large module is split by `llvm-split` into one part per core (it keeps
--- the symbols the parts share, such as the channel lock); the parts go through
--- `opt` and `llc` together; each object is kept in a cache named by the hash
--- of its part (with the copies described below linked in) and a hash of the
--- text of `llc --version`, so a part that did not change is not compiled
--- again; the optimization level is always -O2 and is not in the name; `ld`
--- links the objects with the runtime.
--- Every part also gets a copy (`available_externally`) of the functions marked
--- to be put in line that are short (300 lines of IR at most), the ones it calls:
--- longer ones add build time for no gain. A call from one part to a small
--- function of another is then as fast as in a module that is not split. Without
--- it a program just over the limit ran its byte reads and its small functions
--- as calls (Vonkeep, 2026-11-19: `aead seal` 320 us against 57 us).
--- A small module (under 3 MB) takes the plain path, where splitting costs more
--- than it saves. RIDGUN_JOBS sets the number of parts (the number of cores by
--- default; 1 means no split). Measured on the compiler itself: opt and llc
--- from 151 s to 24 s on 16 cores.
+-- A large module (3 MB of function IR or more) is written by ridgunc itself as parts
+-- (`write llvm ir files`: 8 to 128 parts by the number of functions, a function always in
+-- the same part, so a change in one function changes one part). The script only runs them:
+-- the parts go through `opt` and `llc`, RIDGUN_JOBS at a time (the number of cores by
+-- default); each object is kept in a cache named by the hash of its part and a hash of the
+-- text of `llc --version`, so a part that did not change is not compiled again; the
+-- optimization level is always -O2 and is not in the name; `ld` links the objects with the
+-- runtime. Up to 1.0.76 the script split the module with `llvm-split`, one part per core:
+-- the parts then depended on the machine and on every function of the program.
+-- Every part also gets a copy (`available_externally`) of the functions marked to be put in
+-- line that are short (`llvm inl limit` lines of IR at most), the ones it calls: longer ones
+-- add build time for no gain. A call from one part to a small function of another is then as
+-- fast as in a module that is not split. Without it a program just over the limit ran its
+-- byte reads and its small functions as calls (Vonkeep, 2026-11-19: `aead seal` 320 us
+-- against 57 us).
+-- A small module takes the plain path: one file, where parts cost more than they save.
+-- Measured on the compiler itself with the split of 1.0.58: opt and llc from 151 s to 24 s
+-- on 16 cores.
 -- The cache of part objects is in the cache folder of the user ($XDG_CACHE_HOME or ~/.cache, under
 -- ridgun/objcache), not in /tmp, which is memory on many systems. It has two bounds: an object not
 -- used for two days goes, and over 2 GB every object not used in the last two hours goes. Up to
@@ -1888,7 +1900,7 @@ fn :: build llvm ir runtime executable RNativeProg String String => Int
         t1 = timing now
         cmd = "sh \"" + script + "\" \"" + ll_path + "\" \"" + output_bin + "\" \"" + lds_path + "\" \"" + rt_obj + "\" \"" + tmp_base + "\""
         status = shell exec cmd
-        timing report "LLVM: split, opt, llc, link" t1 timing now
+        timing report "LLVM: opt, llc, link" t1 timing now
         finish llvm link status output_bin tmp_base
 
 fn :: build llvm x8664 executable RNativeProg String String => Int

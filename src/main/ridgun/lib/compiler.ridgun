@@ -1226,6 +1226,9 @@ fn :: builtin call id String             => Int
       builtin call id "group_as_u8" =  152
       builtin call id "group_as_u16" =  153
       builtin call id "group_as_u32" =  154
+      -- 157 is what makes `group as u64` a builtin for the passes that ask (`builtin call id` >= 0).
+      -- `lower expr` lowers its calls to builtin 161, which also takes the kind of the group; the
+      -- runtime keeps 157 for a packed group (docs/compiler/FINDINGS.md, C8).
       builtin call id "group_as_u64" =  157
       builtin call id "siphash13_range_low" =  149
       builtin call id "tensor_from_str"  =  108

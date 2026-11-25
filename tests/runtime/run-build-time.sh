@@ -120,7 +120,7 @@ gen2() {
     else print "        echo t" (n / 50)
   }' > "$3"
 }
-llvm_ms() { sed -n 's/.*LLVM: split, opt, llc, link: \([0-9]*\) ms.*/\1/p' "$1" | head -1; }
+llvm_ms() { sed -n 's/.*LLVM: opt, llc, link: \([0-9]*\) ms.*/\1/p' "$1" | head -1; }
 # step i 0 [1, 2] is (i % 7) + 3 + 1, and the sum of i % 7 for 1 .. 6000 is 17998: 41998 in all
 want1=41998
 gen2 6000 1 parts.ridgun

@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/stable/main.ridgun
--- `stable` v1.0.82 — The Interactive Build Tool for Ridgun (100% Ridgun)
+-- `stable` v1.0.83 — The Interactive Build Tool for Ridgun (100% Ridgun)
 -- Written in Ridgun's natural-language mixfix operator style (`op :: ...`).
 -- Decoupled from `ridgunc` internals per ADR-0001: delegates `check`,
 -- `build`, `build lib`, and test/plugin compilation to the
@@ -912,17 +912,19 @@ fn :: code of lines [String] String => String
 fn :: code of line String => String
       code of line l
         | str starts with (str trim l) "--" = ""
-        | (not (str contains l "\"")) and (not (str contains l "--")) = l
+        | (not (str contains l "\"")) and (not (str contains l "--")) and (not (str contains l "'")) = l
         | otherwise = code scan l 0 (str len l) 0 ""
 
--- `where`: 0 in the code, 1 in a text, 2 in the code a text shows.
+-- `where`: 0 in the code, 1 in a text, 2 in the code a text shows, 3 in a text in single
+-- quotes (it shows no value: what it has between braces is text too).
 fn :: code scan String Int Int Int String => String
       code scan l i n where acc
         | i >= n = acc
         | otherwise = code scan step l i n where acc (str char at l i)
 
--- 34 is `"`, 92 the backslash before a character of a text, 45 the `-` of a comment, 123 and
--- 125 the braces.
+-- 34 is `"`, 39 is `'`, 92 the backslash before a character of a text, 45 the `-` of a
+-- comment, 123 and 125 the braces. Up to 1.0.82 a text in single quotes was read as code, so
+-- the name of an operation inside it counted as a call (docs/compiler/FINDINGS.md, A42).
 fn :: code scan step String Int Int Int String Int => String
       code scan step l i n 1 acc 92 =  code scan l (i + 2) n 1 acc
       code scan step l i n 1 acc 34 =  code scan l (i + 1) n 0 (acc + " ")
@@ -932,12 +934,19 @@ fn :: code scan step String Int Int Int String Int => String
       code scan step l i n 1 acc _ =  code scan l (i + 1) n 1 acc
       code scan step l i n 2 acc 125 =  code scan l (i + 1) n 1 (acc + " ")
       code scan step l i n 2 acc _ =  code scan l (i + 1) n 2 (acc + (str slice l i (i + 1)))
+      code scan step l i n 3 acc 39 =  code scan l (i + 1) n 0 (acc + " ")
+      code scan step l i n 3 acc _ =  code scan l (i + 1) n 3 acc
       code scan step l i n 0 acc 34 =  code scan l (i + 1) n 1 acc
+      code scan step l i n 0 acc 39 =  code scan l (i + 1) n 3 acc
       code scan step l i n 0 acc 45
         | (i + 1) < n and (str char at l (i + 1)) == 45 = acc
       code scan step l i n where acc _ =  code scan l (i + 1) n where (acc + (str slice l i (i + 1)))
 
--- The names the files declare (`fn ::`, `arch ::`, `idem ::`): the words up to the first type.
+-- The names the files declare. `fn ::`, `arch ::`, `idem ::`: the words up to the first type.
+-- `op ::`: its name has its parameters between its words (`op :: seal Page with aes round`),
+-- so each run of words between two parameters is a name: a call has each run whole
+-- (`seal p with aes round`). Up to 1.0.82 an `op ::` gave no name, and an operation whose
+-- name is a part of one counted as called where the `op` was called (FINDINGS A42).
 fn :: declared names of files [String] [String] => [String]
       declared names of files [] acc =  acc
       declared names of files (f:fs) acc
@@ -949,7 +958,23 @@ fn :: declared names of lines [String] [String] => [String]
       declared names of lines (l:ls) acc
         | str starts with l "fn ::" = declared names of lines ls (acc :: [cpu op decl name (str split (str trim (str slice l 5 (str len l))) " ") ""])
         | (str starts with l "arch ::") or (str starts with l "idem ::") = declared names of lines ls (acc :: [cpu op decl name (str split (str trim (str slice l 7 (str len l))) " ") ""])
+        | str starts with l "op ::" = declared names of lines ls (op decl runs (str split (str trim (str slice l 5 (str len l))) " ") "" acc)
         | otherwise = declared names of lines ls acc
+
+-- The runs of words of the header of an `op ::`, up to `=>`: a word starts with a small
+-- letter; a type, a placeholder `_` or a bracket ends the run.
+fn :: op decl runs [String] String [String] => [String]
+      op decl runs [] run acc =  op decl run end run acc
+      op decl runs (w:ws) run acc
+        | w == "=>" = op decl run end run acc
+        | (str len w) == 0 = op decl runs ws run acc
+        | (str char at w 0) < 97 or (str char at w 0) > 122 = op decl runs ws "" (op decl run end run acc)
+        | run == "" = op decl runs ws w acc
+        | otherwise = op decl runs ws (run + " " + w) acc
+
+fn :: op decl run end String [String] => [String]
+      op decl run end "" acc =  acc
+      op decl run end run acc =  acc :: [run]
 
 fn :: report untested cpu ops [String] => Int
       report untested cpu ops [] =  1
@@ -1894,7 +1919,7 @@ op :: dispatch command StableCommand on StableConfig => Bool StableConfig Int
       dispatch command CmdExit on cfg = (False, cfg, 0)
       dispatch command CmdHelp on cfg = (True, cfg, run task help)
       dispatch command CmdVersion on cfg =
-        echo "stable 1.0.82 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
+        echo "stable 1.0.83 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
         (True, cfg, 0)
       dispatch command CmdInfo on cfg = (True, cfg, run task info on cfg)
       dispatch command CmdReload on _ =
@@ -1976,12 +2001,12 @@ op :: report reload config StableConfig name String => Bool StableConfig Int
 
 op :: start interactive shell for StableConfig => ()
       start interactive shell for (ProjectConfig "" ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.82 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.83 (Ridgun Build Tool — 100% Ridgun)"
         log info "No build.ridgun found in current directory. Run 'init' or 'new <name>' to create a project."
         log info "Commands: 'new', 'init', 'help', 'exit'"
         repl loop for (ProjectConfig "" ver main_ep sdir tdir out_dir)
       start interactive shell for (ProjectConfig name_str ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.82 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.83 (Ridgun Build Tool — 100% Ridgun)"
         log info "Loading project definition from build.ridgun ..."
         log info "Set current project to '{name_str}' v{ver} (main: {main_ep})"
         log info "Commands: 'built' (or 'build'), 'run', 'test', 'check', 'clean', 'info', 'exit'"

@@ -5852,9 +5852,47 @@ fn :: prr parse String => Real
       prr parse "inf" =  real from bits 9218868437227405312
       prr parse "-inf" =  0.0 - (real from bits 9218868437227405312)
       prr parse s
+        | not (prr is number s) = 0.0
         | (str char at s 0) == 45 = 0.0 - (prr parse unsigned s 1 (str len s))
         | (str char at s 0) == 43 = prr parse unsigned s 1 (str len s)
         | otherwise = prr parse unsigned s 0 (str len s)
+
+-- The whole text is a number: a sign or none, digits with a point or without (one digit at
+-- least), and an exponent or none (`e` or `E`, a sign or none, one digit at least). A text
+-- that is not gives 0.0, as `str to int` gives 0 (FR-COMP-027, FR-COMP-016): up to 1.0.82 a
+-- number followed by anything was read as the number (`12abc` gave 12.0).
+fn :: prr is number String => Bool
+      prr is number s =  prr number whole s (prr after sign s 0 (str len s)) (str len s)
+
+fn :: prr after sign String Int Int => Int
+      prr after sign s pos len
+        | pos < len and ((str char at s pos) == 45 or (str char at s pos) == 43) = pos + 1
+        | otherwise = pos
+
+fn :: prr after digits String Int Int => Int
+      prr after digits s pos len
+        | pos < len and (prr is digit (str char at s pos)) = prr after digits s (pos + 1) len
+        | otherwise = pos
+
+fn :: prr number whole String Int Int => Bool
+      prr number whole s start len =  prr number frac s start (prr after digits s start len) len
+
+-- `pos`: after the digits before the point. The digits so far are `pos - start`.
+fn :: prr number frac String Int Int Int => Bool
+      prr number frac s start pos len
+        | pos < len and (str char at s pos) == 46 = prr number exp s ((pos - start) + ((prr after digits s (pos + 1) len) - (pos + 1))) (prr after digits s (pos + 1) len) len
+        | otherwise = prr number exp s (pos - start) pos len
+
+-- `count`: the digits of the number before its exponent.
+fn :: prr number exp String Int Int Int => Bool
+      prr number exp s count pos len
+        | count < 1 = False
+        | pos >= len = True
+        | (str char at s pos) == 101 or (str char at s pos) == 69 = prr number exp digits s (prr after sign s (pos + 1) len) len
+        | otherwise = False
+
+fn :: prr number exp digits String Int Int => Bool
+      prr number exp digits s pos len =  (prr after digits s pos len) > pos and (prr after digits s pos len) == len
 
 fn :: prr parse unsigned String Int Int => Real
       prr parse unsigned s pos len =  prr parse frac s len (prr read digits s pos len [] 0)
