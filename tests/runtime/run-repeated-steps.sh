@@ -112,7 +112,7 @@ if [ "$n4" -eq 0 ]; then echo "ok    repeated steps: a step that gives its tenso
 
 # FR-COMP-036: each way of writing a step, alone in a program. The functions are those of
 # tests/cases/tensors/steps_that_repeat_by_what_they_are.ridgun (one text for the values and
-# for this check): `n1` to `n7` and `p1` to `p4` must be taken, `x1` to `x9` must not.
+# for this check): `n1` to `n7` and `p1` to `p4` must be taken, `x1` to `x11` must not.
 case_file=$OLDPWD/tests/cases/tensors/steps_that_repeat_by_what_they_are.ridgun
 form() { # form <function> <taken: 1 or 0> <statement that calls it>
   awk -v f="$1" 'BEGIN { RS = ""; ORS = "\n\n" } $0 ~ ("fn :: " f " ") { print }' "$case_file" > "f_$1.ridgun"
@@ -146,6 +146,13 @@ form x6 0 "x6 (mk 3) (mk 5) p 3"
 form x7 0 "x = x7 (mk 3) (mk 5) 3"
 form x8 0 "x = x8 (mk 3) 1 5"
 form x9 0 "x9 p p 9"
+form x10 0 "x10 p p (mk 3) 9"
+form x11 0 "x = x11 (mk 3) 3"
+# the first way of writing (the counter last, `k <= 0`) with a call as a number of the loop:
+# taken up to 1.0.89, where the call ran once for all the times
+printf 'fn :: stamp Tensor[U32 * n] Int => Tensor[U32 * n]\n      stamp a k\n        | k <= 0 = a\n        | otherwise =\n          b = a_i + (sys time ns)\n          stamp b (k - 1)\n\nfn :: main => ()\n      main =\n        x = stamp (Tensor[U32 * 5] with 1) 3\n        echo "done"\n' > stamp.ridgun
+ns=$(blocks stamp)
+if [ "$ns" -eq 0 ]; then echo "ok    repeated steps: a step that reads a clock as a number of its loop is not taken"; else echo "FAIL  repeated steps: a step that reads a clock as a number of its loop has $ns blocks, expected 0"; fail=1; fi
 [ -z "$taken" ] || echo "ok    repeated steps: taken, each way of writing alone:$taken"
 [ -z "$left" ] || echo "ok    repeated steps: not taken, as it must be:$left"
 

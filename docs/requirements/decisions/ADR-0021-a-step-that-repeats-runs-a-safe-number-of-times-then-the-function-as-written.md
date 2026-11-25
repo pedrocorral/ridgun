@@ -61,6 +61,14 @@ Not closed, only of theory: with a bound at the end of the whole numbers (`i >= 
 
 What it costs in reach: a stop like `i >= list len xs` or `at >= tensor len a` is not taken. A call with no effect that reads only fixed things would be right; the compiler does not know which calls those are. It is the same missing knowledge as for statements before the loop (FR-COMP-036, "Not in scope").
 
+## As built (1.0.90): two more of the same kind
+A second reading, against the rule of 1.0.89, found two more places where a name was taken to say what does not change.
+
+- **A plain stop on tensors.** `| b == c = ()` before a step that writes `a` in place, called with the written tensor as `b`: `==` reads every element of two tensors (1.0.89: 100 steps for 3). A stop, and the bound of the stop that counts, now name only parameters that are whole numbers (`Int`), besides literals and operators. A whole number has no other holder.
+- **A number of the loop that is a call.** `b = a_i + (sys time ns)`: the loop reads a number once for all its times, the function as written reads it each time. This one is as old as the rule (1.0.39): the first way of writing took it too. A number of the loop is now plain in every form: names, whole numbers and operators. Not taken any more, and right before: a number such as `key_(0)` or `(le32 at key 0)` in a step. To take it again the compiler must know that the call has no effect and reads only what does not change: the same missing knowledge as above.
+
+The rule that came out of the three readings, in one sentence: **what the compiler moves out of the times (a stop it asks once, a number it reads once) must be made only of whole-number parameters, literals and operators.** Everything else is asked each time by the function as written, so the function is not taken.
+
 ## What stays a limit, and why
 - **The step is one loop.** The thing that repeats inside one loop is one program of the runners. Two loops in a step would need the runners to go from one to the other for each piece of elements: another runner, not this rule.
 - **The state is read element by element only.** The loop does each piece of 256 elements all its times before the next piece (that is what keeps them in the first cache). Element i at time t then exists together with element j at another time; a read of the state at another place would read the wrong time.
