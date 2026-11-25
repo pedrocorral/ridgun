@@ -1,0 +1,52 @@
+-- @tests TS-COMP-031
+-- aspect: speed, memory, context, result
+-- case: the tensor of a function with no parameters read where it is called (`a_i + seed_i`), 200 000 times in a function that calls itself, and in two statements joined in one loop, gives what the same tensor gives through a name, leaves no block, and takes no more than 1.3 times the time (and 20 ms) of the form through a name
+-- source: FR-COMP-031 AC-36; docs/compiler/FINDINGS.md A48, A49
+-- expect-output:
+--   in a run: 4
+--   same: True blocks: 0 1
+--   read where it is called: ok
+-- max-rss-mb: 40
+
+fn :: seed => Tensor[U32 * 16]
+      seed =  Tensor[U32 * 16] with 2
+
+fn :: by name Tensor[U32 * 16] Int Int => Int
+      by name a m acc
+        | m <= 0 = acc
+        | otherwise =
+          s = seed
+          b = a_i + s_i
+          by name a (m - 1) (acc + b_(3))
+
+fn :: by call Tensor[U32 * 16] Int Int => Int
+      by call a m acc
+        | m <= 0 = acc
+        | otherwise =
+          b = a_i + seed_i
+          by call a (m - 1) (acc + b_(3))
+
+fn :: in a run Tensor[U32 * 16] => Int
+      in a run a =
+        b = a_i + seed_i
+        c = b_i xor seed_i
+        b_(0) + c_(15)
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 16] with 1
+        echo "in a run:" (in a run a)
+        n0 = cmm live blocks
+        t0 = sys time ns
+        v = by name a 200000 0
+        t1 = sys time ns
+        w = by call a 200000 0
+        t2 = sys time ns
+        n1 = cmm live blocks
+        echo "same:" (v == w) "blocks:" (n1 - n0) a_(0)
+        verdict (t1 - t0) (t2 - t1)
+
+fn :: verdict Int Int => ()
+      verdict name call
+        | call * 10 <= (name * 13) + 20000000 = echo "read where it is called: ok"
+        | otherwise = echo ("read where it is called: " + (int to str (call / 1000000)) + " ms against " + (int to str (name / 1000000)) + " ms through a name")
