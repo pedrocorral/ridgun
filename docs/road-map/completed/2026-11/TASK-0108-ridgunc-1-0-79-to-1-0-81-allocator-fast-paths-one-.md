@@ -1,9 +1,9 @@
 ---
 id: TASK-0108
 title: ridgunc 1.0.79 to 1.0.81: allocator fast paths, one map of names, arch 64-bit groups, flat rows, group literals, and their documents
-status: going-on
+status: completed
 created: 2026-11-25
-completed:
+completed: 2026-11-25
 requirements: [FR-COMP-034]  # FR-*/NFR-* this task delivers or touches
 tests: []                   # TS-* to automate
 security: []                # VUL-* to address
@@ -32,14 +32,18 @@ The changes of 1.0.79, 1.0.80 and 1.0.81 are in the requirements, the decisions 
 - [x] FR-COMP-034: points 10 to 13, AC-9 to AC-11, state
 - [x] ADR-0017: "As built (1.0.81)"
 - [x] ADR-0018: the map of names, the options and why each lost
-- [ ] `docs/compiler/`: `names.md`, and the rows of every function added, changed or removed (INDEX.md: "When you change a function, change its row")
-- [ ] the gate and the suites on 1.0.81, once
-- [ ] commit of the documents
+- [x] `docs/compiler/`: a row for each of the 3 894 functions of 1.0.82 and no row without its function (commit 0ce89ff)
+- [x] the gate and the suites on 1.0.81, once: gate pass; suites green but for run-arch-functions.sh, a fault of the script (fixed in 1.0.82, now a step of the gate)
+- [x] commit of the documents (ee43a61, 0ce89ff)
+- [x] 1.0.82 (commit ee43a61): one place for the errors of `arch ::` and `idem ::`; ADR-0019 and the step `docs` required
+- [x] `aix check --task TASK-0108`: every required check passed, `docs` among them (1.0.82)
 
 ## Progress log (append-only, newest last)
 - 2026-11-25: 1.0.79 and 1.0.80 validated together (gate pass; suites green; WebAssembly with its 11 POSIX cases).
 - 2026-11-25: 1.0.81 installed after its own tests (group `tensors` 170 of 170 with LLVM and pure x86-64; WebAssembly but for 2 POSIX cases; 35 cases as a dependency). Gate and suites running.
 - 2026-11-25: answer to the libs team in /tmp/ridgun-compiler/2026-11-25/respuesta-a-libs-arch-1.0.81.md.
+- 2026-11-25: the owner made the step `docs` required (ADR-0019). `aix docs validate` went from 16 errors to 0.
+- 2026-11-25: the reading of the sources for `docs/compiler/` opened nine findings in FINDINGS.md (A39 to A42, C7, C8, D9 to D11): they are TASK-0109.
 
 ## Files changed (keep current)
 - src/main/ridgun/lib/{names,parser,typecheck,analyzer,compiler,llvm}.ridgun, ridgunc/main.ridgun, stable/main.ridgun
@@ -49,12 +53,13 @@ The changes of 1.0.79, 1.0.80 and 1.0.81 are in the requirements, the decisions 
 
 ## Verification performed (command → result, newest last)
 - `sh tests/gate.sh` on 1.0.80 → GATE-PASS; suites → all green, WebAssembly 11 POSIX failures
+- `aix check --task TASK-0108` on 1.0.82 → cycle complete: aspects, modules, dependents, as-dependency, command-line, build-tool, internal-errors, build-time, lowering-size, parse-time, arch-functions, docs all pass
 - `sh tests/run-groups.sh tensors` on 1.0.81 → 170 of 170; with `FLAGS=--wasm` → 83 of 85 (2 POSIX)
 
 ## Exact next actions
-1. Read the result of the gate and the suites on 1.0.81.
-2. Review the rows written in `docs/compiler/` against the sources; commit the documents.
-3. `aix check`, then `aix task done TASK-0108`.
+1. Read the result of `aix check --task TASK-0108` (running).
+2. `aix task done TASK-0108`.
+3. TASK-0109: the nine findings.
 
 ## Decisions / open questions
 - The policy `compiler` (.aix/custom/policies/compiler.yaml) has the step `docs` as advised, not required: nothing stops a change without its documents. Whether to make it required is the owner's decision.
