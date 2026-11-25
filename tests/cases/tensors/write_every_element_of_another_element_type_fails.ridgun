@@ -1,0 +1,12 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: `a_i = e` with an expression of another element type does not build
+-- source: FR-COMP-031 point 16, AC-28
+-- expect-build-error: a write of the elements of a tensor of U32 takes an element-wise expression of that element type, got one of Real
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 3] with 1
+        r = Tensor[Real * 3] with 2.0
+        a_i = r_i
+        echo a_(0)

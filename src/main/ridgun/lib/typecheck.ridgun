@@ -681,7 +681,52 @@ fn :: hadamard op errs RBinOp (RType, [RTypeError]) RType RType String => RType 
 fn :: fuse check [RFuseTok] ([RType], [RTypeError]) String => RType [RTypeError]
       fuse check toks (tys, errs) fn_name =
         out = fuse out subs toks ""
-        fuse check done toks out (fuse result dims toks tys out) (fuse walk toks tys [] [] (TyVar "?") fn_name []) (errs :: (fuse many kinds errs (fuse leaf classes toks tys []) fn_name)) fn_name
+        fuse check done toks out (fuse result dims toks tys out) (fuse walk toks tys [] [] (TyVar "?") fn_name []) (errs :: (fuse many kinds errs (fuse leaf classes toks tys []) fn_name) :: (fuse into errs toks tys tys [] [] "" fn_name [])) fn_name
+
+-- A result written into a tensor (`d<leaf>` after `o`: the statement `a_i = e`, FR-COMP-031
+-- point 16): the tensor has the element type of the value. The walk keeps only the class of
+-- each value ("" for a number, which takes the class of what it meets).
+-- `all`: every leaf type; `tys`: those not read yet; `last`: the class of the last result.
+fn :: fuse into errs [RFuseTok] [RType] [RType] [String] [(Int, String)] String String [RTypeError] => [RTypeError]
+      fuse into errs [] _ _ _ _ _ _ errs =  errs
+      fuse into errs ((FtTensor _):ts) all (ty:tys) stack vals last fn_name errs =  fuse into errs ts all tys ([fuse leaf class ty] :: stack) vals last fn_name errs
+      fuse into errs (FtScalar:ts) all (_:tys) stack vals last fn_name errs =  fuse into errs ts all tys ([""] :: stack) vals last fn_name errs
+      fuse into errs ((FtStep _):ts) all (_:tys) stack vals last fn_name errs =  fuse into errs ts all tys ([""] :: stack) vals last fn_name errs
+      fuse into errs (FtCount:ts) all (_:tys) stack vals last fn_name errs =  fuse into errs ts all tys stack vals last fn_name errs
+      fuse into errs ((FtConst _):ts) all tys stack vals last fn_name errs =  fuse into errs ts all tys ([""] :: stack) vals last fn_name errs
+      fuse into errs ((FtOp _):ts) all tys (b:a:stack) vals last fn_name errs =  fuse into errs ts all tys ([fuse class of two a b] :: stack) vals last fn_name errs
+      fuse into errs (FtGather:ts) all (ty:tys) (_:stack) vals last fn_name errs =  fuse into errs ts all tys ([fuse leaf class ty] :: stack) vals last fn_name errs
+      fuse into errs ((FtKind d):ts) all tys (_:stack) vals last fn_name errs =  fuse into errs ts all tys ([fuse elem class (fuse kind elem d)] :: stack) vals last fn_name errs
+      fuse into errs ((FtSet k):ts) all tys (top:stack) vals last fn_name errs =  fuse into errs ts all tys stack ([(k, top)] :: vals) last fn_name errs
+      fuse into errs ((FtGet k):ts) all tys stack vals last fn_name errs =  fuse into errs ts all tys ([fuse class val vals k] :: stack) vals last fn_name errs
+      fuse into errs (FtOut:ts) all tys (top:stack) vals _ fn_name errs =  fuse into errs ts all tys stack vals top fn_name errs
+      fuse into errs ((FtInto k):ts) all tys stack vals last fn_name errs
+        | last == "" or (fuse leaf class (list nth or all k TyInt)) == last = fuse into errs ts all tys stack vals last fn_name errs
+        | otherwise = fuse into errs ts all tys stack vals last fn_name (errs :: [TypeError fn_name ("a write of the elements of a tensor of " + (fuse into elem said (list nth or all k TyInt)) + " takes an element-wise expression of that element type, got one of " + (fuse class said last) + " ('as U8', 'as U16', 'as U32' and 'as U64' change the width of an integer)")])
+      fuse into errs (_:ts) all tys stack vals last fn_name errs =  fuse into errs ts all tys stack vals last fn_name errs
+
+fn :: fuse leaf class RType => String
+      fuse leaf class (TyTensor e _) =  fuse elem class e
+      fuse leaf class _ =  ""
+
+fn :: fuse into elem said RType => String
+      fuse into elem said (TyTensor e _) =  rtype to str e
+      fuse into elem said t =  rtype to str t
+
+fn :: fuse class said String => String
+      fuse class said "R" =  "Real"
+      fuse class said "N" =  "Int"
+      fuse class said c =  c
+
+fn :: fuse class of two String String => String
+      fuse class of two "" b =  b
+      fuse class of two a _ =  a
+
+fn :: fuse class val [(Int, String)] Int => String
+      fuse class val [] _ =  ""
+      fuse class val ((k, c):vs) want
+        | k == want = c
+        | otherwise = fuse class val vs want
 
 fn :: fuse check done [RFuseTok] String [String] (RType, [RTypeError]) [RTypeError] String => RType [RTypeError]
       fuse check done toks out dims (elem, walk_errs) errs fn_name =
@@ -1364,6 +1409,10 @@ fn :: check expr RExpr String [RTypeBind] [RTypeBind] => RType [RTypeError]
       check expr (EEinsum es subs) fn_name locals fns =
         e_res = check einsum terms es subs fn_name locals fns []
         finish einsum check (einsum elem es fn_name locals fns) e_res
+      -- `a_i = e` with a tensor `a` in scope writes the elements of `a` (FR-COMP-031 point 16); the
+      -- parser gives this when the right side is not one element-wise value of those subscripts
+      check expr (ECall ":into-error:" ((EStr base):(EStr subs):[])) fn_name _ _ =
+        (TyUnit, [TypeError fn_name (into error text base subs)])
       check expr (ECall ":tbl:" (e:[])) fn_name locals fns =
         check expr e fn_name locals fns
       check expr (ECall ":fuse:" ((EStr code):leaves)) fn_name locals fns =
@@ -1988,7 +2037,7 @@ fn :: check block stmts scoped [RStmt] RType String [RTypeBind] [RTypeBind] [Str
         v_res = check expr val_e fn_name locals fns
         check block after mut name ss fn_name locals fns immuts muts v_res
       check block stmts scoped ((StmtLet name val_e):ss) _ fn_name locals fns immuts muts =
-        v_res = check expr val_e fn_name locals fns
+        v_res = with tensor name errs name fn_name locals (check expr val_e fn_name locals fns)
         check block after let name ss fn_name locals fns immuts muts v_res
       check block stmts scoped ((StmtExpr e):ss) _ fn_name locals fns immuts muts =
         e_res = check expr e fn_name locals fns
@@ -1998,6 +2047,27 @@ fn :: check block stmts scoped [RStmt] RType String [RTypeBind] [RTypeBind] [Str
         v_res = check expr val_e fn_name locals fns
         w_errs = check tensor elem write tname (fst ty v_res) fn_name locals
         check block after expr ss fn_name locals fns immuts muts (TyUnit, (snd list errs i_res) :: (snd errs v_res) :: w_errs)
+
+-- `a_i = e` with a tensor `a` in scope writes the elements of `a` (FR-COMP-031 point 16,
+-- ADR-0020). The parser takes the statement as that write when `e` is an element-wise
+-- expression. With any other right side (`a_i = 5`, `a_i = f x`) it would bind a new name
+-- `a_i` and leave `a` as it was, with no message: it is an error instead.
+fn :: with tensor name errs String String [RTypeBind] (RType, [RTypeError]) => RType [RTypeError]
+      with tensor name errs name fn_name locals (ty, errs)
+        | (into split at name) > 0 and (is tensor found (lookup type bind locals (str slice name 0 (into split at name)))) and (not (is any found (lookup type bind locals name))) =
+          (ty, errs :: [TypeError fn_name (into error text (str slice name 0 (into split at name)) (str slice name ((into split at name) + 1) (str len name)))])
+        | otherwise = (ty, errs)
+
+fn :: is tensor found (Bool, RType) => Bool
+      is tensor found (True, (TyTensor _ _)) =  True
+      is tensor found _ =  False
+
+fn :: is any found (Bool, RType) => Bool
+      is any found (f, _) =  f
+
+fn :: into error text String String => String
+      into error text base subs =
+        "'" + base + "_" + subs + " = ...' writes the elements of the tensor '" + base + "' (a left side with an index writes the content of a tensor): the right side must be an element-wise expression with the subscripts '" + subs + "', such as '" + base + "_" + subs + " + 1'. To name a new value, use a name that is not '" + base + "' followed by subscript letters"
 
 fn :: check block after mut String [RStmt] String [RTypeBind] [RTypeBind] [String] [String] (RType, [RTypeError]) => RType [RTypeError]
       check block after mut name ss fn_name locals fns immuts muts (v_ty, v_errs) =

@@ -636,7 +636,7 @@ fn :: llvm target triple String           => String
 -- with no call inside, so `opt` can keep the values in registers and use vector instructions. The
 -- runtime keeps the general routine (`rg_fuse`) for the other back ends; both must give the same
 -- result.
-type RFz = FzT Int Int | FzS Int | FzC Int | FzX Int | FzW Int | FzL Int | FzO Int | FzG Int | FzR Int | FzN Int | FzF Int Int | FzV Int Int | FzK Int | FzY Int
+type RFz = FzT Int Int | FzS Int | FzC Int | FzX Int | FzW Int | FzL Int | FzO Int | FzG Int | FzR Int | FzN Int | FzF Int Int | FzV Int Int | FzK Int | FzY Int | FzD Int Int
 
 fn :: fz scan String Int Int Int [RFz] => [RFz]
       fz scan s pos len nl acc
@@ -659,6 +659,8 @@ fn :: fz tok String Int Int Int [RFz] Int => [RFz]
       fz tok s pos len nl acc 118 =  fz scan s (fz num end s (pos + 1) len) len (nl + 1) (acc :: [FzV nl (fz num s (pos + 1) (fz num end s (pos + 1) len))])
       fz tok s pos len nl acc 110 =  fz scan s (pos + 1) len (nl + 1) (acc :: [FzN nl])
       fz tok s pos len nl acc 102 =  fz scan s (fz num end s (pos + 1) len) len nl (acc :: [FzF ((fz outs acc 0) - 1) (fz num s (pos + 1) (fz num end s (pos + 1) len))])
+      -- `d<leaf>` after `o`: result `out` is written into the tensor of that leaf slot (`a_i = e`)
+      fz tok s pos len nl acc 100 =  fz scan s (fz num end s (pos + 1) len) len nl (acc :: [FzD ((fz outs acc 0) - 1) (fz num s (pos + 1) (fz num end s (pos + 1) len))])
       fz tok s pos len nl acc 114 =  fz scan s (fz num end s (pos + 1) len) len nl (acc :: [FzR (fz num s (pos + 1) (fz num end s (pos + 1) len))])
       fz tok s pos len nl acc _ =  fz scan s (pos + 1) len nl acc
 
@@ -1097,13 +1099,29 @@ fn :: fz st flags RFzSt => [String]
 fn :: fz st code RFzSt => [String]
       fz st code (FzSt _ _ _ _ _ code) =  code
 
--- The result tensors: %rp<j> are their elements.
-fn :: fz results [String] Int Int Int Int String => String
-      fz results [] _ _ _ _ acc =  acc
-      fz results (k:ks) m lgm nl j acc =
+-- The result tensors: %rp<j> are their elements. A result with a destination (`d<leaf>`: the
+-- statement `a_i = e`, FR-COMP-031 point 16) is the tensor of that leaf, whoever holds it
+-- (`rg_fuse_into`); the others are a leaf that nothing else holds, or a new tensor
+-- (`rg_fuse_take`). The loop is the same for both: it reads element i of every leaf before it
+-- writes element i of a result.
+fn :: fz results [RFz] [String] Int Int Int Int String => String
+      fz results _ [] _ _ _ _ acc =  acc
+      fz results toks (k:ks) m lgm nl j acc =
         kn = fz kind num k
         lg = fz lg k
-        fz results ks m lgm nl (j + 1) (acc + "  %res{j} = call i64 @rg_fuse_take(i64 %si, i64 {nl}, i64 %lki, i64 {kn}, i64 %t{m}, i64 {lgm}, ptr %from)\n  %rd{j} = call i64 @rg_fuse_data(i64 %res{j}, i64 {lg})\n  %rp{j} = inttoptr i64 %rd{j} to ptr\n")
+        fz results toks ks m lgm nl (j + 1) (acc + (fz result line (fz dest leaf toks j) j kn nl m lgm) + "  %rd{j} = call i64 @rg_fuse_data(i64 %res{j}, i64 {lg})\n  %rp{j} = inttoptr i64 %rd{j} to ptr\n")
+
+fn :: fz result line Int Int Int Int Int Int => String
+      fz result line dest j kn nl m lgm
+        | dest >= 0 = "  %res{j} = call i64 @rg_fuse_into(i64 %si, i64 {dest}, i64 {kn}, i64 %t{m}, i64 {lgm})\n"
+        | otherwise = "  %res{j} = call i64 @rg_fuse_take(i64 %si, i64 {nl}, i64 %lki, i64 {kn}, i64 %t{m}, i64 {lgm}, ptr %from)\n"
+
+-- The leaf slot result `j` is written into; -1 when it has none.
+fn :: fz dest leaf [RFz] Int => Int
+      fz dest leaf [] _ =  0 - 1
+      fz dest leaf ((FzD out leaf):ts) j
+        | out == j = leaf
+      fz dest leaf (_:ts) j =  fz dest leaf ts j
 
 fn :: fz give Int Int => String
       fz give 0 _ =  "  ret i64 %res0\n"
@@ -1209,7 +1227,7 @@ fn :: llvm fuse fn of Int Int [RFz] [String] Int Bool => String
         gat = fz gathers toks
         head = "  %lk = alloca [{nla} x i64], align 8\n  %lki = ptrtoint ptr %lk to i64\n  %from = alloca i64, align 8\n  store i64 0, ptr %from, align 8\n"
         shape = "  %si = ptrtoint ptr %slots to i64\n  %total = add i64 %n{m}, 0\n  %empty = icmp eq i64 %total, 0\n" + (fz row shape nested m lgm)
-        good = "  br i1 " + (fz chk name chk) + ", label %good, label %differ\ndiffer:\n  call void @rg_fuse_shapes()\n  unreachable\ngood:\n" + (fz results (fz tensor outs (fz st outs st)) m lgm nl 0 "") + (join str tree (fz chk code tabs)) + "  %full = xor i1 %empty, true\n  %gbad = and i1 " + (fz chk name tabs) + ", %full\n  br i1 %gbad, label %oob, label %start\noob:\n  call void @rg_oob()\n  unreachable\nstart:\n"
+        good = "  br i1 " + (fz chk name chk) + ", label %good, label %differ\ndiffer:\n  call void @rg_fuse_shapes()\n  unreachable\ngood:\n" + (fz results toks (fz tensor outs (fz st outs st)) m lgm nl 0 "") + (join str tree (fz chk code tabs)) + "  %full = xor i1 %empty, true\n  %gbad = and i1 " + (fz chk name tabs) + ", %full\n  br i1 %gbad, label %oob, label %start\noob:\n  call void @rg_oob()\n  unreachable\nstart:\n"
         done = "done:\n" + (fz done check nested (cl >= 0)) + "  call void @rg_drop_slots(i64 %si, i64 {nl})\n" + (fz give or number (fz st outs st) nout) + "}}\n\n"
         rest = join str tree ([head] :: loads :: [shape] :: (fz chk code chk) :: [good] :: (llvm fuse loops pick cl nested toks lkinds (fz st code st) "start" (fz bad lines (fz st flags st) "%bad" 0 "") (fz acc phi (fz st outs st) (fz reduce id toks))) :: [done])
         (llvm fuse dispatch off kinds) + (llvm fuse head off kinds "b" "") + rest + (llvm fuse head off kinds "x" " \"target-features\"=\"+avx,+avx2\"") + rest + (llvm fuse head off kinds "z" " \"target-features\"=\"+avx,+avx2,+avx512f,+avx512bw,+avx512dq,+avx512vl\" \"prefer-vector-width\"=\"512\"") + rest
@@ -1266,7 +1284,7 @@ fn :: llvm fuse progs in [RNativeInstr] [String] [RNativeInstr] => [String] [RNa
 fn :: llvm fuse defs [RNativeInstr] String => [String]
       llvm fuse defs [] _ =  []
       llvm fuse defs progs rodata =
-        ["declare i64 @rg_cpu_level()\ndeclare i64 @rg_fuse_open(i64, i64, ptr)\ndeclare i64 @rg_fuse_data(i64, i64)\ndeclare i64 @rg_fuse_last(i64, i64)\ndeclare i64 @rg_fuse_take(i64, i64, i64, i64, i64, i64, ptr)\ndeclare void @rg_fuse_shapes() noreturn\ndeclare void @rg_oob() noreturn\ndeclare i64 @rg_real(double)\ndeclare i64 @rg_raw_word(i64)\ndeclare void @rg_drop_slots(i64, i64)\ndeclare i8 @llvm.fshl.i8(i8, i8, i8)\ndeclare i8 @llvm.fshr.i8(i8, i8, i8)\ndeclare i16 @llvm.fshl.i16(i16, i16, i16)\ndeclare i16 @llvm.fshr.i16(i16, i16, i16)\ndeclare i32 @llvm.fshl.i32(i32, i32, i32)\n!7001 = distinct !{{}}\n!7002 = distinct !{{!7002, !{{!\"llvm.loop.parallel_accesses\", !7001}}}}\n\n"] :: (llvm fuse def list progs rodata [])
+        ["declare i64 @rg_cpu_level()\ndeclare i64 @rg_fuse_open(i64, i64, ptr)\ndeclare i64 @rg_fuse_data(i64, i64)\ndeclare i64 @rg_fuse_last(i64, i64)\ndeclare i64 @rg_fuse_take(i64, i64, i64, i64, i64, i64, ptr)\ndeclare i64 @rg_fuse_into(i64, i64, i64, i64, i64)\ndeclare void @rg_fuse_shapes() noreturn\ndeclare void @rg_oob() noreturn\ndeclare i64 @rg_real(double)\ndeclare i64 @rg_raw_word(i64)\ndeclare void @rg_drop_slots(i64, i64)\ndeclare i8 @llvm.fshl.i8(i8, i8, i8)\ndeclare i8 @llvm.fshr.i8(i8, i8, i8)\ndeclare i16 @llvm.fshl.i16(i16, i16, i16)\ndeclare i16 @llvm.fshr.i16(i16, i16, i16)\ndeclare i32 @llvm.fshl.i32(i32, i32, i32)\n!7001 = distinct !{{}}\n!7002 = distinct !{{!7002, !{{!\"llvm.loop.parallel_accesses\", !7001}}}}\n\n"] :: (llvm fuse def list progs rodata [])
 
 fn :: llvm fuse def list [RNativeInstr] String [String] => [String]
       llvm fuse def list ((NHadamard opk _ off len):ps) rodata acc =

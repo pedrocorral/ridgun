@@ -1,0 +1,60 @@
+-- @tests TS-COMP-031
+-- aspect: speed, memory, result
+-- case: a ChaCha20 quarter round written as four writes in place (`s0_i = s0_i + s4_i`, ...) on four tensors of 16 words, 200 000 times, takes no more time than the same round written with four new names (it is allowed that time and 40 ms), gives the same words, and the memory of the program does not grow with the rounds
+-- source: FR-COMP-031 point 16 and AC-26, AC-27; ADR-0020. The form with new names reserves a tensor for each result when the tensors are parameters
+-- expect-output:
+--   same words: True
+--   in place: ok
+-- max-rss-mb: 40
+
+fn :: quarter Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] => ()
+      quarter s0 s4 s8 s12 =
+        s0_i = s0_i + s4_i
+        s12_i = (s12_i xor s0_i) rotl 16
+        s8_i = s8_i + s12_i
+        s4_i = (s4_i xor s8_i) rotl 12
+
+fn :: quarter values Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] => Int
+      quarter values s0 s4 s8 s12 =
+        s0v1 = s0_i + s4_i
+        s12v1 = (s12_i xor s0v1_i) rotl 16
+        s8v1 = s8_i + s12v1_i
+        s4v1 = (s4_i xor s8v1_i) rotl 12
+        s0v1_(0) + s4v1_(0) + s8v1_(0) + s12v1_(0)
+
+fn :: rounds in place Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Int => Int
+      rounds in place s0 s4 s8 s12 n
+        | n <= 0 = s0_(0)
+        | otherwise =
+          quarter s0 s4 s8 s12
+          rounds in place s0 s4 s8 s12 (n - 1)
+
+fn :: rounds of values Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Int Int => Int
+      rounds of values s0 s4 s8 s12 n acc
+        | n <= 0 = acc
+        | otherwise = rounds of values s0 s4 s8 s12 (n - 1) (quarter values s0 s4 s8 s12)
+
+fn :: main => ()
+      main =
+        a0 = Tensor[U32 * 16] with 0x61707865
+        a4 = Tensor[U32 * 16] with 0x03020100
+        a8 = Tensor[U32 * 16] with 0x13121110
+        a12 = Tensor[U32 * 16] with 7
+        want = quarter values a0 a4 a8 a12
+        b0 = Tensor[U32 * 16] with 0x61707865
+        b4 = Tensor[U32 * 16] with 0x03020100
+        b8 = Tensor[U32 * 16] with 0x13121110
+        b12 = Tensor[U32 * 16] with 7
+        quarter b0 b4 b8 b12
+        echo "same words:" ((b0_(0) + b4_(0) + b8_(0) + b12_(0)) == want)
+        t0 = sys time ns
+        v = rounds of values a0 a4 a8 a12 200000 0
+        t1 = sys time ns
+        w = rounds in place b0 b4 b8 b12 200000
+        t2 = sys time ns
+        verdict (t1 - t0) (t2 - t1) (v + w)
+
+fn :: verdict Int Int Int => ()
+      verdict values place _
+        | place <= values + 40000000 = echo "in place: ok"
+        | otherwise = echo ("in place: " + (int to str (place / 1000000)) + " ms against " + (int to str (values / 1000000)) + " ms with new names")

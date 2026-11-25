@@ -1,0 +1,90 @@
+-- @tests TS-COMP-031
+-- aspect: result, memory, neighbours, targets, context
+-- case: `a_i = e` writes element i of the element-wise expression `e` into element i of the tensor `a`: every holder of the tensor reads the new elements (a second name, the caller of a function that takes it as a parameter); no tensor is reserved (the live blocks are the same before and after); the four writes of a ChaCha20 quarter round give what the four new names give; two dimensions; a tensor that the expression does not read; a tensor read at other places (`q_(p_i)`: the value is made first); a `Real` tensor; another width through `as U32`; and a name with subscript letters after a name that is no tensor in scope is still a new name
+-- source: libs, 2026-11-25 (`a_i = a_i + b_i` built and left `a` as it was); FR-COMP-031 point 16, AC-25 to AC-27 and AC-29; ADR-0020
+-- expect-output:
+--   3 3 3 2 0
+--   16 16 0
+--   True 0
+--   8 8
+--   2 5 3
+--   2 3 4 4
+--   3.0 3.0
+--   4 4
+--   5 6
+
+fn :: add into Tensor[U32 * 16] Tensor[U32 * 16] => ()
+      add into a b =
+        a_i = a_i + b_i
+
+fn :: quarter Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] => ()
+      quarter s0 s4 s8 s12 =
+        s0_i = s0_i + s4_i
+        s12_i = (s12_i xor s0_i) rotl 16
+        s8_i = s8_i + s12_i
+        s4_i = (s4_i xor s8_i) rotl 12
+
+fn :: quarter values Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] => Int
+      quarter values s0 s4 s8 s12 =
+        s0v1 = s0_i + s4_i
+        s12v1 = (s12_i xor s0v1_i) rotl 16
+        s8v1 = s8_i + s12v1_i
+        s4v1 = (s4_i xor s8v1_i) rotl 12
+        s0v1_(0) + s4v1_(0) + s8v1_(0) + s12v1_(0)
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 16] with 1
+        b = Tensor[U32 * 16] with 2
+        kept = a
+        n0 = cmm live blocks
+        add into a b
+        n1 = cmm live blocks
+        echo a_(0) a_(15) kept_(0) b_(0) (n1 - n0)
+        c = Tensor[U32 * 16] with 5
+        n2 = cmm live blocks
+        c_i = c_i * 3
+        c_i = c_i + 1
+        n3 = cmm live blocks
+        echo c_(0) c_(15) (n3 - n2)
+        w0 = Tensor[U32 * 16] with 0x61707865
+        w4 = Tensor[U32 * 16] with 0x03020100
+        w8 = Tensor[U32 * 16] with 0x13121110
+        w12 = Tensor[U32 * 16] with 7
+        want = quarter values w0 w4 w8 w12
+        n4 = cmm live blocks
+        quarter w0 w4 w8 w12
+        n5 = cmm live blocks
+        echo ((w0_(0) + w4_(0) + w8_(0) + w12_(0)) == want) (n5 - n4)
+        m = Tensor[U32 * 2 * 3] with 4
+        m_ij = m_ij * 2
+        echo m_(0, 0) m_(1, 2)
+        d = Tensor[U32 * 16] with 9
+        d_i = b_i
+        e = Tensor[U32 * 16] with 9
+        e_i = a_i + b_i
+        echo d_(3) e_(3) a_(3)
+        q = Tensor[U8 * 4]
+        q_(0) = 1
+        q_(1) = 2
+        q_(2) = 3
+        q_(3) = 4
+        p = Tensor[U8 * 4]
+        p_(0) = 1
+        p_(1) = 2
+        p_(2) = 3
+        p_(3) = 3
+        q_i = q_(p_i)
+        echo q_(0) q_(1) q_(2) q_(3)
+        x = Tensor[Real * 3] with 1.5
+        x_i = x_i * 2.0
+        echo x_(0) x_(2)
+        g = Tensor[U32 * 3] with 1
+        h = Tensor[U8 * 3] with 2
+        g_i = h_i as U32
+        g_i = g_i + (h_i as U32)
+        echo g_(0) g_(2)
+        r1 = Tensor[U32 * 2 * 2] with 6
+        r2 = Tensor[U32 * 2 * 2] with 3
+        z_ij = r1_ij xor r2_ij
+        echo z_ij_(0, 0) r1_(0, 0)

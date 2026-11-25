@@ -342,6 +342,56 @@ fresh:
   ret i64 %r
 }
 
+; The tensor for a result that the program writes into one of its leaves
+; (`d<leaf>` after `o`: the statement `a_i = e`, FR-COMP-031 point 16): the
+; tensor in that leaf slot, whoever else holds it. It is taken from the slot
+; (the result has that reference now) and written in place. It must have the
+; shape of the result; the type checker has made sure of its elements.
+; Not the saving of rg_fuse_take, which takes a leaf only when nothing else
+; holds it: here the program asks for the write.
+define i64 @rg_fuse_into(i64 %slots, i64 %leaf, i64 %kr, i64 %model, i64 %lgm) {
+entry:
+  %off = shl i64 %leaf, 3
+  %a = add i64 %slots, %off
+  %v = call i64 @rg_ld(i64 %a)
+  %ist = call i1 @rg_has_tag(i64 %v, i64 5)
+  br i1 %ist, label %shape, label %no
+shape:
+  ; the rank and each dimension are those of the model; the two may have
+  ; elements of different sizes (`a_i = b_i as U32`), so the dimensions are
+  ; read with the size of each
+  %lg = call i64 @rg_fuse_klg(i64 %kr)
+  %rv = call i64 @rg_fuse_rank(i64 %v, i64 %lg)
+  %rm = call i64 @rg_fuse_rank(i64 %model, i64 %lgm)
+  %req = icmp eq i64 %rv, %rm
+  br i1 %req, label %dims, label %differ
+dims:
+  %dv = call i64 @rg_fuse_dims(i64 %v, i64 %lg)
+  %dm = call i64 @rg_fuse_dims(i64 %model, i64 %lgm)
+  br label %dloop
+dloop:
+  %i = phi i64 [ 0, %dims ], [ %i1, %dsame ]
+  %more = icmp ult i64 %i, %rv
+  br i1 %more, label %done1, label %take
+done1:
+  %xv = call i64 @rg_word_at(i64 %dv, i64 %i)
+  %yv = call i64 @rg_word_at(i64 %dm, i64 %i)
+  %eq = icmp eq i64 %xv, %yv
+  br i1 %eq, label %dsame, label %differ
+dsame:
+  %i1 = add i64 %i, 1
+  br label %dloop
+take:
+  call void @rg_st(i64 %a, i64 0)
+  ret i64 %v
+differ:
+  call void @rg_fuse_shapes()
+  unreachable
+no:
+  call void @rg_fatal(ptr @rg_msg_fuse_t, i64 37)
+  unreachable
+}
+
 ; The tensor in a leaf slot, checked; stops when the value is not a tensor.
 define i64 @rg_fuse_leaf(i64 %v) {
 entry:
@@ -656,10 +706,14 @@ entry:
   store i64 0, ptr %fromp, align 8
   %leaftoks = alloca [2048 x i64], align 8
   %feeds = alloca [96 x i64], align 8
+  %dests = alloca [96 x i64], align 8
   %repsp = alloca i64, align 8
   store i64 1, ptr %repsp, align 8
   %ltk = ptrtoint ptr %leaftoks to i64
   %fd = ptrtoint ptr %feeds to i64
+  %dd = ptrtoint ptr %dests to i64
+  ; a program without `o` has one result, the value left: it has no destination
+  call void @rg_st(i64 %dd, i64 -1)
   %redp = alloca i64, align 8
   %redkp = alloca i64, align 8
   %accp = alloca i64, align 8
@@ -728,6 +782,7 @@ tok1:
                                i64 114, label %tr
                                i64 110, label %tn
                                i64 102, label %tf
+                               i64 100, label %tdst
                                i64 118, label %tvs
                                i64 107, label %tk_
                                i64 121, label %ty_ ]
@@ -796,6 +851,21 @@ tf1:
   %fjo = shl i64 %fj, 3
   %fja = add i64 %fd, %fjo
   call void @rg_st(i64 %fja, i64 %fv)
+  call void @rg_st(i64 %tp, i64 10)
+  br label %next
+tdst:
+  ; d<leaf>, after `o`: that result is written into the tensor of that leaf slot
+  %zdv = call i64 @rg_fuse_num(i64 %p1, i64 %end, ptr %endp)
+  %zpd = load i64, ptr %endp, align 8
+  %zdhas = icmp uge i64 %no, 1
+  %zdok = icmp ult i64 %zdv, 2048
+  %zdboth = and i1 %zdhas, %zdok
+  br i1 %zdboth, label %tdst1, label %bad
+tdst1:
+  %zdj = sub i64 %no, 1
+  %zdjo = shl i64 %zdj, 3
+  %zdja = add i64 %dd, %zdjo
+  call void @rg_st(i64 %zdja, i64 %zdv)
   call void @rg_st(i64 %tp, i64 10)
   br label %next
 tr:
@@ -938,19 +1008,21 @@ to1:
   call void @rg_st(i64 %oka, i64 %okk)
   %fia = add i64 %fd, %oko
   call void @rg_st(i64 %fia, i64 -1)
+  %dia = add i64 %dd, %oko
+  call void @rg_st(i64 %dia, i64 -1)
   call void @rg_st(i64 %tp, i64 7)
   call void @rg_st(i64 %ap, i64 %no)
   %no1 = add i64 %no, 1
   %kspo = sub i64 %ksp, 1
   br label %next
 next:
-  %pa = phi i64 [ %p1, %tens ], [ %p1, %ts ], [ %pc, %tc ], [ %px, %tx1 ], [ %pw, %tw1 ], [ %pl, %tl1 ], [ %p1, %to1 ], [ %pr, %tr1 ], [ %p1, %tn ], [ %pf, %tf1 ], [ %pvv, %tvs ], [ %pk, %tk1 ], [ %p1, %ty1 ]
-  %nln = phi i64 [ %nl1, %tens ], [ %nl2, %ts ], [ %nl, %tc ], [ %nl, %tx1 ], [ %nl, %tw1 ], [ %nl, %tl1 ], [ %nl, %to1 ], [ %nl, %tr1 ], [ %nl3, %tn ], [ %nl, %tf1 ], [ %nl4, %tvs ], [ %nl, %tk1 ], [ %nl5, %ty1 ]
-  %ntnn = phi i64 [ %ntn1, %tens ], [ %ntn, %ts ], [ %ntn, %tc ], [ %ntn, %tx1 ], [ %ntn, %tw1 ], [ %ntn, %tl1 ], [ %ntn, %to1 ], [ %ntn, %tr1 ], [ %ntn, %tn ], [ %ntn, %tf1 ], [ %ntn, %tvs ], [ %ntn, %tk1 ], [ %ntn5, %ty1 ]
-  %non = phi i64 [ %no, %tens ], [ %no, %ts ], [ %no, %tc ], [ %no, %tx1 ], [ %no, %tw1 ], [ %no, %tl1 ], [ %no1, %to1 ], [ %no, %tr1 ], [ %no, %tn ], [ %no, %tf1 ], [ %no, %tvs ], [ %no, %tk1 ], [ %no, %ty1 ]
-  %kspn = phi i64 [ %kspt, %tens ], [ %ksps, %ts ], [ %kspc, %tc ], [ %kspx, %tx1 ], [ %kspw, %tw1 ], [ %kspl, %tl1 ], [ %kspo, %to1 ], [ %kspr, %tr1 ], [ %ksp, %tn ], [ %ksp, %tf1 ], [ %kspv, %tvs ], [ %ksp, %tk1 ], [ %kspy, %ty1 ]
-  %modeln = phi i64 [ %model1, %tens ], [ %model, %ts ], [ %model, %tc ], [ %model, %tx1 ], [ %model, %tw1 ], [ %model, %tl1 ], [ %model, %to1 ], [ %model, %tr1 ], [ %model, %tn ], [ %model, %tf1 ], [ %model, %tvs ], [ %model, %tk1 ], [ %model, %ty1 ]
-  %mlgn = phi i64 [ %mlg1, %tens ], [ %mlg, %ts ], [ %mlg, %tc ], [ %mlg, %tx1 ], [ %mlg, %tw1 ], [ %mlg, %tl1 ], [ %mlg, %to1 ], [ %mlg, %tr1 ], [ %mlg, %tn ], [ %mlg, %tf1 ], [ %mlg, %tvs ], [ %mlg, %tk1 ], [ %mlg, %ty1 ]
+  %pa = phi i64 [ %p1, %tens ], [ %p1, %ts ], [ %pc, %tc ], [ %px, %tx1 ], [ %pw, %tw1 ], [ %pl, %tl1 ], [ %p1, %to1 ], [ %pr, %tr1 ], [ %p1, %tn ], [ %pf, %tf1 ], [ %zpd, %tdst1 ], [ %pvv, %tvs ], [ %pk, %tk1 ], [ %p1, %ty1 ]
+  %nln = phi i64 [ %nl1, %tens ], [ %nl2, %ts ], [ %nl, %tc ], [ %nl, %tx1 ], [ %nl, %tw1 ], [ %nl, %tl1 ], [ %nl, %to1 ], [ %nl, %tr1 ], [ %nl3, %tn ], [ %nl, %tf1 ], [ %nl, %tdst1 ], [ %nl4, %tvs ], [ %nl, %tk1 ], [ %nl5, %ty1 ]
+  %ntnn = phi i64 [ %ntn1, %tens ], [ %ntn, %ts ], [ %ntn, %tc ], [ %ntn, %tx1 ], [ %ntn, %tw1 ], [ %ntn, %tl1 ], [ %ntn, %to1 ], [ %ntn, %tr1 ], [ %ntn, %tn ], [ %ntn, %tf1 ], [ %ntn, %tdst1 ], [ %ntn, %tvs ], [ %ntn, %tk1 ], [ %ntn5, %ty1 ]
+  %non = phi i64 [ %no, %tens ], [ %no, %ts ], [ %no, %tc ], [ %no, %tx1 ], [ %no, %tw1 ], [ %no, %tl1 ], [ %no1, %to1 ], [ %no, %tr1 ], [ %no, %tn ], [ %no, %tf1 ], [ %no, %tdst1 ], [ %no, %tvs ], [ %no, %tk1 ], [ %no, %ty1 ]
+  %kspn = phi i64 [ %kspt, %tens ], [ %ksps, %ts ], [ %kspc, %tc ], [ %kspx, %tx1 ], [ %kspw, %tw1 ], [ %kspl, %tl1 ], [ %kspo, %to1 ], [ %kspr, %tr1 ], [ %ksp, %tn ], [ %ksp, %tf1 ], [ %ksp, %tdst1 ], [ %kspv, %tvs ], [ %ksp, %tk1 ], [ %kspy, %ty1 ]
+  %modeln = phi i64 [ %model1, %tens ], [ %model, %ts ], [ %model, %tc ], [ %model, %tx1 ], [ %model, %tw1 ], [ %model, %tl1 ], [ %model, %to1 ], [ %model, %tr1 ], [ %model, %tn ], [ %model, %tf1 ], [ %model, %tdst1 ], [ %model, %tvs ], [ %model, %tk1 ], [ %model, %ty1 ]
+  %mlgn = phi i64 [ %mlg1, %tens ], [ %mlg, %ts ], [ %mlg, %tc ], [ %mlg, %tx1 ], [ %mlg, %tw1 ], [ %mlg, %tl1 ], [ %mlg, %to1 ], [ %mlg, %tr1 ], [ %mlg, %tn ], [ %mlg, %tf1 ], [ %mlg, %tdst1 ], [ %mlg, %tvs ], [ %mlg, %tk1 ], [ %mlg, %ty1 ]
   %nt1 = add i64 %nt, 1
   ; skip the space after the token
   %pn = add i64 %pa, 1
@@ -1049,7 +1121,7 @@ elnext:
   %eli1 = add i64 %eli, 1
   br label %el
 mk:
-  %mi = phi i64 [ 0, %elig ], [ 0, %el ], [ %mi1, %mkone ]
+  %mi = phi i64 [ 0, %elig ], [ 0, %el ], [ %mi1, %mkgot ]
   %mm = icmp ult i64 %mi, %nres
   br i1 %mm, label %mkone, label %elem
 mkone:
@@ -1057,7 +1129,18 @@ mkone:
   %mka = add i64 %ok, %mo
   %mkk = call i64 @rg_ld(i64 %mka)
   %mklg = call i64 @rg_fuse_klg(i64 %mkk)
-  %mr = call i64 @rg_fuse_take(i64 %slots, i64 %nl, i64 %lfk, i64 %mkk, i64 %model, i64 %mlg, ptr %fromp)
+  %mdsa = add i64 %dd, %mo
+  %mds = call i64 @rg_ld(i64 %mdsa)
+  %mhasd = icmp sge i64 %mds, 0
+  br i1 %mhasd, label %mkinto, label %mktake
+mkinto:
+  %mri = call i64 @rg_fuse_into(i64 %slots, i64 %mds, i64 %mkk, i64 %model, i64 %mlg)
+  br label %mkgot
+mktake:
+  %mrt = call i64 @rg_fuse_take(i64 %slots, i64 %nl, i64 %lfk, i64 %mkk, i64 %model, i64 %mlg, ptr %fromp)
+  br label %mkgot
+mkgot:
+  %mr = phi i64 [ %mri, %mkinto ], [ %mrt, %mktake ]
   %md = call i64 @rg_fuse_data(i64 %mr, i64 %mklg)
   %mta = add i64 %ot, %mo
   %mda = add i64 %od, %mo

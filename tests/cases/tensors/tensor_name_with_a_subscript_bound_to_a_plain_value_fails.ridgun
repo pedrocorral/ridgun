@@ -1,0 +1,11 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: `a_i = 5`, with a tensor `a` in scope, does not build: a left side with an index writes the content of a tensor, and 5 is not an element-wise expression (up to 1.0.84 it bound a new name `a_i` and left `a` as it was, with no message)
+-- source: FR-COMP-031 point 16, AC-28; ADR-0020
+-- expect-build-error: 'a_i = ...' writes the elements of the tensor 'a'
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 3] with 1
+        a_i = 5
+        echo a_(0)

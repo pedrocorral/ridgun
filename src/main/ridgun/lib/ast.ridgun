@@ -198,7 +198,7 @@ fn :: where map exprs one RWhereBind (RExpr => RExpr) => RWhereBind
 -- A program with `o` gives a tuple of tensors, one for each `o`.
 -- Leaves are taken in the order of their tokens. The parser builds the node, the type checker types
 -- it, lowering finds the element kind of each tensor and every back end reads the same text.
-type RFuseTok = FtTensor String | FtScalar | FtConst Int | FtOp Int | FtSet Int | FtGet Int | FtOut | FtIdx | FtGather | FtReduce Int | FtFeed Int | FtCount | FtStep Int | FtKind Int | FtScatter
+type RFuseTok = FtTensor String | FtScalar | FtConst Int | FtOp Int | FtSet Int | FtGet Int | FtOut | FtIdx | FtGather | FtReduce Int | FtFeed Int | FtInto Int | FtCount | FtStep Int | FtKind Int | FtScatter
 
 fn :: fuse toks String => [RFuseTok]
       fuse toks code =  fuse toks loop code 0 0 (str len code) []
@@ -222,6 +222,7 @@ fn :: fuse tok String => RFuseTok
         | (str char at s 0) == 103 = FtGather
         | (str char at s 0) == 114 = FtReduce (fuse int s 1)
         | (str char at s 0) == 102 = FtFeed (fuse int s 1)
+        | (str char at s 0) == 100 = FtInto (fuse int s 1)
         | (str char at s 0) == 110 = FtCount
         | (str char at s 0) == 118 = FtStep (fuse int s 1)
         | (str char at s 0) == 107 = FtKind (fuse int s 1)
@@ -315,6 +316,7 @@ fn :: fuse rt tok RFuseTok String => String
       fuse rt tok FtGather _ =  "g"
       fuse rt tok (FtReduce id) _ =  "r" + (int to str id)
       fuse rt tok (FtFeed k) _ =  "f" + (int to str k)
+      fuse rt tok (FtInto k) _ =  "d" + (int to str k)
       fuse rt tok FtCount _ =  "n"
       fuse rt tok (FtStep c) _ =  "v" + (int to str c)
       fuse rt tok (FtKind d) _ =  "k" + (int to str d)
