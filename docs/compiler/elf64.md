@@ -38,7 +38,7 @@ Every encoder gives the low bytes of the two's complement of v, each in 0..255, 
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `lookup label offset` | 73 | Takes a list of label entries and an id; gives the address of the first entry with that id, or 0 when there is none. | A linear walk of the list for each lookup. A missing id gives 0 without an error. |
+| `lookup label offset` | 75 | Takes a list of label entries and an id; gives the address of the first entry with that id. An id that is not in the list: prints "[ridgunc] internal error: the code generator names the label or function <id>, which is not in the table. ..." and ends the program with status 70. | A linear walk of the list for each lookup. |
 
 ## Raw String Byte Converters (lines 79-112)
 Turn a string into its list of bytes, and make lists of zero bytes.

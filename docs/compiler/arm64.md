@@ -38,7 +38,7 @@ The size in bytes of the code of each instruction, and the first pass that gives
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `arm64 instr size` | 90 | Takes a native instruction and gives the number of bytes `arm64 encode instr` writes for it. `NLabel` is 0. `NMatchAdt` is 8, 16, 32 or 56 by its last argument (-1, -2, -3 and -4, other). `NCallBuiltin` is always 40. | Must agree, clause by clause, with `arm64 encode instr`. `NReturn` is 52 in the table; the encoder (line 336) writes 14 words, 56 bytes. `NTailCallFn` is 60 in the table; the encoder writes the code of `NCallFn` (8) and of `NReturn`. There is no clause for `NMatchAdt ... -5` (x86-64 and LLVM have one): it takes the general size 56. |
+| `arm64 instr size` | 90 | Takes a native instruction and gives the number of bytes `arm64 encode instr` writes for it. `NLabel` is 0. `NMatchAdt` is 8, 16, 32 or 56 by its last argument (-1, -2, -3 to -5, other). `NCallBuiltin` is always 40. | Must agree, clause by clause, with `arm64 encode instr`. `NReturn` is 56 and `NTailCallFn` is 64 (the code of `NCallFn`, 8, and of `NReturn`). |
 | `arm64 scan instrs` | 161 | Walks the instructions of a function from an address; records each label with its address; gives the end address and the labels. | |
 | `arm64 scan fns` | 169 | Walks the functions from an address; records each fid with the address of its function; gives the end address and the table. | Each function starts with a 72-byte prologue (must agree with `arm64 prologue`). |
 
@@ -49,7 +49,7 @@ Writes the bytes of each function: the prologue, then each instruction.
 |---|---|---|---|
 | `arm64 frame size` | 178 | Gives the frame size in bytes: the number of slots rounded up to an even number, times 8. | |
 | `arm64 prologue` | 181 | Gives the 72 bytes that open a function: two fixed words (save `x29`, `x30` and set the frame pointer), `x9` = frame size, one fixed word (`sp` minus `x9`), `x1` = `x0` (the caller's argument pointer), `x0` = `sp`, `x2` = arity, `x3` = number of slots, `BL` rt 1 (init frame). | 72 is used by `arm64 scan fns`, `arm64 encode fns` and `NTailCall`. The meaning of the fixed words is read from their place, not from a comment. |
-| `arm64 encode instr` | 186 | Encodes one native instruction as ARM64 words. Takes the instruction, its address, the address of its function, the number of slots, the rodata address, the label table and the function table. See the table below. | 71 clauses (lines 187-336). |
+| `arm64 encode instr` | 190 | Encodes one native instruction as ARM64 words. Takes the instruction, its address, the address of its function, the number of slots, the rodata address, the label table and the function table. See the table below. | 72 clauses. |
 | `arm64 encode instrs` | 338 | Encodes a list of instructions; the address grows by `arm64 instr size` of each one. | The address comes from the size table, not from the bytes written. |
 | `arm64 encode fns` | 345 | Encodes every function: looks up its address, scans its labels again, writes the prologue and the instructions. | |
 
@@ -75,7 +75,7 @@ Writes the bytes of each function: the prologue, then each instruction.
 | `NMatchEmpty` / `NMatchNonEmpty` | 8 | `x0` = slot value, `BL` rt 25 / 26. |
 | `NMatchAdt slot _ _ -1` | 8 | In line: load the slot and one fixed word. |
 | `NMatchAdt slot _ _ -2` | 16 | In line: load the slot and three fixed words. |
-| `NMatchAdt slot _ _ -3` / `-4` | 32 | In line: load the slot into `x1`, `x0` = 0, six fixed words (the two forms differ in one word). |
+| `NMatchAdt slot _ _ -3` / `-4` / `-5` | 32 | In line: load the slot into `x1`, `x0` = 0, six fixed words (the forms differ in one word). |
 | `NMatchAdt slot off len arity` | 56 | `x0` = slot value, `x1` = name address, `x2` = length, `x3` = arity, `BL` rt 31. |
 | `NListHead` / `NListTail` | 8 | `x0` = slot value, `BL` rt 27 / 28. |
 | `NTupleGet` / `NAdtField` | 24 | `x0` = slot value, `x1` = index, `BL` rt 30 / rt 32. |
@@ -102,7 +102,7 @@ Writes the bytes of each function: the prologue, then each instruction.
 | `NCallIndirect1` / `NCallIndirect2` | 12 | `x0` = function value, `x1` = argument slots address, `BL` rt 53 / rt 54. |
 | `NTailCall start arity` | 60 | `x0` = `sp`, `x1` = start, `x2` = arity, `x3` = number of slots, `BL` rt 3, `B` to the function's body (after the 72-byte prologue). |
 | `NTailCallFn fid start count _` | 8 + `NReturn` | OPT-019 is not implemented on ARM64: the code of `NCallFn` followed by the code of `NReturn` (the stack grows by one frame per round). |
-| `NReturn` | 56 written | `x2` = `x0`, `x0` = `sp`, `x1` = number of slots, `BL` rt 2, `x9` = frame size, two fixed words (restore `sp`, `x29`, `x30`), `RET`. The size table says 52. |
+| `NReturn` | 56 written | `x2` = `x0`, `x0` = `sp`, `x1` = number of slots, `BL` rt 2, `x9` = frame size, two fixed words (restore `sp`, `x29`, `x30`), `RET`. |
 
 ## Freestanding Linux ARM64 (AArch64) Syscall Runtime Kernel (Region 1) (lines 355-599)
 The ARM64 runtime: a jump table of 56 slots at 0x401000 (two instructions each) and a few routines from 0x4011C0. Short primitives of two instructions run inside their slot; longer routines are reached with a `B`. Most slots are stubs that do less than the x86-64 runtime (for example `rg_clone` and `rg_drop` are `NOP ; RET`).
@@ -121,7 +121,7 @@ The ARM64 runtime: a jump table of 56 slots at 0x401000 (two instructions each) 
 | `arm64 cmp reg` | 387 | Gives the bytes of `CMP Xrn, Xrm`. | |
 | `arm64 cset eq` | 390 | Gives the bytes of `CSET Xrd, EQ`. | |
 | `arm64 cset ne` | 393 | Gives the bytes of `CSET Xrd, NE`. | |
-| `arm64 rt slot` | 396 | Gives the 8 bytes of jump table slot 0..55 (any other number: `RET ; NOP`). Slots 0, 1, 3, 21-26, 31, 37-39, 53-55 branch to a routine from 0x4011C0; the others run in the slot. See the table below. | The branch targets are fixed addresses and must agree with the order and sizes of the routines in `build arm64 rt kernel`. Slot 54 branches to 0x40132C; counted from the code, the routine of slot 54 starts at 0x401330 (the routine of slot 53 is 6 words, its comment says 5). |
+| `arm64 rt slot` | 405 | Gives the 8 bytes of jump table slot 0..55 (any other number: `RET ; NOP`). Slots 0, 1, 3, 21-26, 31, 37-39, 53-55 branch to a routine from 0x4011C0; the others run in the slot. See the table below. | The branch targets are fixed addresses and must agree with the order and sizes of the routines in `build arm64 rt kernel`. Slot 54 branches to 0x401330. |
 | `arm64 rt stub table` | 512 | Gives the 448 bytes of the jump table: slots 0..55. | |
 | `arm64 rt start code` | 523 | Gives the 40 bytes of `_start` at 0x4011C0: load the address of main from 0x400080, `x0` = `sp`, `BLR x10`, then `exit_group(0)` (`x8` = 94, `SVC #0`). | Fixed address 0x400080 (page 0 table, `elf64.ridgun`). |
 | `arm64 rt slot1 init frame` | 529 | Gives the 28 bytes of `rg_init_frame` at 0x4011E8: copies `x2` arguments from `[x1]` into `[x0]`. | 7 words; the comment describes the copy only. |
