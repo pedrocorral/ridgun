@@ -1,17 +1,17 @@
 ---
 id: TASK-0111
 title: A wide loop takes a group that does not change and a number that goes up with the row, so that a by-n variant runs in a counter loop (libs, 2026-11-25)
-status: pending             # pending | going-on | blocked | completed
+status: completed
 created: 2026-11-25
-completed:
+completed: 2026-11-25
 requirements: [FR-COMP-034]  # FR-*/NFR-* this task delivers or touches
 tests: [TS-COMP-034]         # TS-* to automate
 security: []                # VUL-* to address
 context_files: []           # THE ONLY files an agent must read to work on this task
 scope: []                   # paths/globs this task will change (aix task start warns when two going-on tasks overlap)
-owner:                      # the seat that holds it (agent-001 ...), signed by aix task start
-claimed:
-claimed_by:                 # tool user@host behind the seat at that moment (stays after the seat is released)
+owner: agent-001
+claimed: 2026-11-25T18:55:36Z
+claimed_by: claude claude@solarfall
 policy:                     # a cycle for this task only (hotfix, release, ...); empty = the project's (aix policy)
 ---
 # TASK-0111 — A wide loop takes a group that stays and a number that goes up with the row

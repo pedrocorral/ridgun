@@ -37,6 +37,7 @@ verified_by: [TS-COMP-031]
              b1 = (b_i xor a1_i) rotl 7
              rounds a1 b1 (k - 1)
    ```
+   Which functions are taken is FR-COMP-036 since 1.0.88 (any place of the counter, any stop that compares a number that moves with something fixed, any first branch). The first way of writing, taken since 1.0.39:
    The form that is recognised: the counter is the last parameter; the first branch is `k <= 0` and gives back some of the parameters, in their order (the state); the second is the statements of one loop followed by the call, with one new name for each tensor of the state and `k - 1`. Every other parameter goes to the call as it is (a tensor that does not change, a table read by index), or, when it is a number, with a constant added or taken away (`at + 4`): the loop then reads a number that moves by that much each time. The loop does not read the state by index.
    The same step written with writes in place (point 16) is taken too: the first branch is `k <= 0` and gives `()`; the second is one loop whose results are all writes into parameters, followed by the call with every parameter as it is (a number that is not written may move by a constant) and `k - 1`. Each time reads what the time before wrote, so nothing goes from a result to a tensor. Not taken, and run as written: a step that reads its counter, a step that reads a written tensor by index or inside a number, a call that gives the tensors in other places.
    ```ridgun
@@ -111,6 +112,7 @@ The cryptography of the libraries used tensors as arrays and did every step elem
 32. **AC-32**: a function that writes its tensors in place and calls itself with them and `k - 1` gives, for 0, 1, 2 and 50 times, what the step done that many times gives; a number that moves is read anew each time; a second holder reads the written elements; nothing is reserved; a function that reads its counter, and one that gives its tensors in other places, give the values of the function as written.
 33. **AC-33**: a statement that writes a tensor in place and a statement that reads that tensor by index (`a_(p_i)`) or inside a number (`a_(0)`) are two loops, in either order: the reader sees the tensor as it was before a later write and as it is after an earlier one.
 34. **AC-34**: a step that repeats and reads a tensor after a number that moves (`a1 = a_i + at`, `b1 = b_i + a1_i`) builds and gives the values of the step done that many times.
+35. **AC-35**: `tensor sum e`, `tensor min e` and `tensor max e` give a number, and what is done with it is done after the loop: `(tensor sum a) + k` is the total plus `k`; `a_i + (tensor sum b)` adds the total of `b` to every element of `a`.
 
 ## Not in scope
 - Signed packed types (`I8`, `I16`, `I32`): they keep 64 bits per element.
@@ -132,3 +134,4 @@ The cryptography of the libraries used tensors as arrays and did every step elem
 | AC-32 | Done (1.0.87): `tests/cases/tensors/writes_in_place_repeated_by_a_counter.ridgun`. |
 | AC-33 | Done (1.0.87): `tests/cases/tensors/write_and_read_apart_are_two_loops.ridgun`. A fault of 1.0.85 and 1.0.86: wrong elements, no message. |
 | AC-34 | Done (1.0.87): `tests/cases/tensors/repeated_step_reads_a_tensor_after_a_moving_number.ridgun`. A fault since the step that repeats has a number that moves: the program did not build. |
+| AC-35 | Done (1.0.88): `tests/cases/tensors/a_total_is_a_number_after_its_loop.ridgun`. A fault up to 1.0.87: `(tensor sum a) + k` alone in a statement gave the total without `k` with LLVM, and stopped with "bad program" on the other back ends. |

@@ -1,6 +1,6 @@
 -- @tests TS-COMP-031
 -- aspect: result, context, neighbours, memory
--- case: a function that writes its tensors in place and calls itself with them and `k - 1` is the same step done `k` times: two rounds of the quarter round of RFC 8439 2.1.1 give what the round done twice gives, in every element; a number that moves (`at + 4`) is read anew each time; `k` of 0 and of 1; a second holder reads the written elements; nothing is reserved; and functions that do not fit (the counter is read, a tensor is given in another place) give the same values as written
+-- case: a function that writes its tensors in place and calls itself with them and `k - 1` is the same step done `k` times: two rounds of the quarter round of RFC 8439 2.1.1 give what the round done twice gives, in every element; a number that moves (`at + 4`) is read anew each time; `k` of 0 and of 1; a second holder reads the written elements; nothing is reserved; a function that reads its counter, and one that does not fit (a tensor is given in another place), give the same values as written
 -- source: FR-COMP-031 points 6 and 16, AC-32; ADR-0020; TASK-0113
 -- expect-output:
 --   once 3928658676 957979861 | 3407673550 4071174186
@@ -45,7 +45,7 @@ fn :: climb Tensor[U32 * 2] Tensor[U32 * 2] Int Int => ()
           b_i = b_i + a_i
           climb a b (at + 4) (k - 1)
 
--- the counter is read: not a step that repeats, the same values
+-- the counter is read: a number that moves, like any other (taken since 1.0.88, FR-COMP-036)
 fn :: counted Tensor[U32 * 2] Int => ()
       counted a k
         | k <= 0 = ()

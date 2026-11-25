@@ -938,12 +938,24 @@ fn :: one letter sub at String Int => Int
 
 fn :: is fuse read RExpr => Bool
       is fuse read (EVar v) =  (is subscript ident v) or ((one letter sub v) > 0)
+      -- a loop that gives one number (`tensor sum e`) is a number, not a read of elements:
+      -- what is done with the number is done after the loop. (Up to 1.0.87 it was taken as
+      -- a read: `(tensor sum a) + k` became one program with the `+ k` after the total, which
+      -- the LLVM back end left out and the runtime refused.)
+      is fuse read (ECall ":fuse:" ((EStr code):_)) =  not (fuse gives a number (fuse toks code))
       is fuse read (ECall ":fuse:" _) =  True
       is fuse read (EIndex (EVar _) (idx:[])) =  is fuse read idx
       is fuse read _ =  False
 
+fn :: fuse gives a number [RFuseTok] => Bool
+      fuse gives a number [] =  False
+      fuse gives a number ((FtReduce _):_) =  True
+      fuse gives a number (_:ts) =  fuse gives a number ts
+
 fn :: fuse operand RExpr => String [RExpr]
-      fuse operand (ECall ":fuse:" ((EStr code):leaves)) =  (code, leaves)
+      fuse operand (ECall ":fuse:" ((EStr code):leaves))
+        | fuse gives a number (fuse toks code) = ("s", [ECall ":fuse:" ([EStr code] :: leaves)])
+        | otherwise = (code, leaves)
       fuse operand (EInt n) =  ("c" + (int to str n), [])
       fuse operand (EVar v)
         | is subscript ident v = fuse read operand (split subscript v)
@@ -1050,7 +1062,8 @@ fn :: fuse late leaves [RFuseTok] [RExpr] String [RExpr] => RExpr
       fuse late leaves ((FtTensor subs):ts) (leaf:ls) code acc =  fuse late leaves ts ls (fuse code add code ("t" + subs)) (acc :: [leaf])
       fuse late leaves (FtScalar:ts) ((EVar v):ls) code acc
         | (one letter sub v) > 0 = fuse late leaves ts ls (fuse code add code ("t" + (str slice v ((str len v) - 1) (str len v)))) (acc :: [EVar (str slice v 0 (one letter sub v))])
-      fuse late leaves (FtScalar:ts) ((ECall ":fuse:" ((EStr inner):inner_leaves)):ls) code acc =  fuse late leaves ts ls (fuse code add code inner) (acc :: inner_leaves)
+      fuse late leaves (FtScalar:ts) ((ECall ":fuse:" ((EStr inner):inner_leaves)):ls) code acc
+        | not (fuse gives a number (fuse toks inner)) = fuse late leaves ts ls (fuse code add code inner) (acc :: inner_leaves)
       fuse late leaves (FtScalar:ts) (leaf:ls) code acc =  fuse late leaves ts ls (fuse code add code "s") (acc :: [leaf])
       fuse late leaves (FtGather:ts) (leaf:ls) code acc =  fuse late leaves ts ls (fuse code add code "g") (acc :: [leaf])
       fuse late leaves (FtIdx:ts) ls code acc =  fuse late leaves ts ls (fuse code add code "b") acc
@@ -1418,7 +1431,7 @@ fn :: fuse blocks case [String] RFnCase => RFnCase
         FnCase pats (guards map exprs guards (x => fuse blocks expr kinds x)) (fuse blocks expr kinds body)
 
 fn :: fuse blocks fn RFnDef => RFnDef
-      fuse blocks fn (FnDef name tys ret cs) =  FnDef name tys ret (map (c => fuse repeat case name (fuse blocks case tys c)) cs)
+      fuse blocks fn (FnDef name tys ret cs) =  FnDef name tys ret (fuse rep cases name (map (c => fuse repeat case name (fuse blocks case tys c)) cs) [])
 
 -- ── Writing every element: `a_i = e` (FR-COMP-031 point 16, ADR-0020) ──
 -- A left side with an index writes the content of a tensor. `a_i = e`, with a variable `a` in
@@ -1881,6 +1894,366 @@ fn :: fuse feed text Int => String
       fuse feed text pos
         | pos < 0 = ""
         | otherwise = " f" + (int to str pos)
+
+-- ── The step that repeats, by what the function is (FR-COMP-036, ADR-0021) ──
+-- `fuse repeat case` above takes one way of writing (its value is the value of the function).
+-- Here a clause is taken for what it is. A branch that is one loop followed by a call of the
+-- function itself is a step. The compiler finds a number of times `n >= 1` that the step is
+-- certainly done from here, runs the loop `n` times, and calls the function as written with
+-- the values the parameters have after `n` times. When the function stops and what it gives
+-- then stay the business of its own branches: f(p) = f(S(p)) in the branch of the step, so
+-- f(p) = f(S^n(p)) when the step is done n times.
+--   - What a parameter is comes from what the call gives in its place: a result of the loop
+--     ("state"), itself ("same"; "place" when the loop writes it), itself with a constant added
+--     or taken away ("step").
+--   - The number of times comes from the one stop that compares a number that moves with
+--     something fixed. A stop that reads only fixed things is false in the step and stays so.
+--     Any other stop: the clause is left as written.
+--   - A clause is looked at only when every clause before it is a stop by a literal in the
+--     place of one parameter (`rounds a b 0 = ...`): that literal is a stop `k == 0`.
+fn :: fuse rep cases String [RFnCase] [RFnCase] => [RFnCase]
+      fuse rep cases _ [] done =  done
+      fuse rep cases name (c:cs) done =  fuse rep cases name cs (done :: [fuse rep case name c (fuse rep literal stops done (fuse rep case params c) [])])
+
+fn :: fuse rep case params RFnCase => [String]
+      fuse rep case params (FnCase pats _ _) =  fuse repeat params pats []
+
+-- The stops of the clauses before: one `p == literal` each. The flag is False when a clause
+-- before is not such a stop.
+fn :: fuse rep literal stops [RFnCase] [String] [RExpr] => [RExpr] Bool
+      fuse rep literal stops [] _ acc =  (acc, True)
+      fuse rep literal stops ((FnCase pats _ _):cs) params acc =  fuse rep literal next cs params acc (fuse rep literal of pats params (EUnit, 0))
+
+fn :: fuse rep literal next [RFnCase] [String] [RExpr] (RExpr, Int) => [RExpr] Bool
+      fuse rep literal next cs params acc (cond, 1) =  fuse rep literal stops cs params (acc :: [cond])
+      fuse rep literal next _ _ acc _ =  (acc, False)
+
+-- The stop of one clause, and how many literals it has (it must be one; any other pattern
+-- that is not a name counts as two).
+fn :: fuse rep literal of [RPattern] [String] (RExpr, Int) => RExpr Int
+      fuse rep literal of [] _ acc =  acc
+      fuse rep literal of ((PatInt n):ps) (v:vs) (_, count) =  fuse rep literal of ps vs (EBin OpEq (EVar v) (EInt n), count + 1)
+      fuse rep literal of ((PatVar _):ps) (_:vs) acc =  fuse rep literal of ps vs acc
+      fuse rep literal of (PatWild:ps) (_:vs) acc =  fuse rep literal of ps vs acc
+      fuse rep literal of _ _ (cond, _) =  (cond, 2)
+
+fn :: fuse rep case String RFnCase ([RExpr], Bool) => RFnCase
+      fuse rep case _ c (_, False) =  c
+      fuse rep case name (FnCase pats [] (EBlock stmts)) (stops, True) =
+        fuse rep clause name pats [] stops stmts (FnCase pats [] (EBlock stmts))
+      fuse rep case name (FnCase pats guards body) (stops, True)
+        | (list len guards) >= 1 = fuse rep guarded name pats guards stops (fuse rep last guard guards) (FnCase pats guards body)
+      fuse rep case _ c _ =  c
+
+fn :: fuse rep last guard [RGuard] => RGuard
+      fuse rep last guard (g:[]) =  g
+      fuse rep last guard (_:gs) =  fuse rep last guard gs
+      fuse rep last guard [] =  GuardBranch (EBool False) EUnit
+
+fn :: fuse rep guarded String [RPattern] [RGuard] [RExpr] RGuard RFnCase => RFnCase
+      fuse rep guarded name pats guards stops (GuardBranch (EBool True) (EBlock stmts)) c =
+        fuse rep clause name pats (fuse rep front guards []) (stops :: (fuse rep conds (fuse rep front guards []) [])) stmts c
+      fuse rep guarded _ _ _ _ _ c =  c
+
+-- The guards but the last.
+fn :: fuse rep front [RGuard] [RGuard] => [RGuard]
+      fuse rep front [] acc =  acc
+      fuse rep front (_:[]) acc =  acc
+      fuse rep front (g:gs) acc =  fuse rep front gs (acc :: [g])
+
+fn :: fuse rep conds [RGuard] [RExpr] => [RExpr]
+      fuse rep conds [] acc =  acc
+      fuse rep conds ((GuardBranch cond _):gs) acc =  fuse rep conds gs (acc :: [cond])
+
+-- `front`: the branches before the step, kept as they are. `c`: the clause as written.
+fn :: fuse rep clause String [RPattern] [RGuard] [RExpr] [RStmt] RFnCase => RFnCase
+      fuse rep clause name pats front stops stmts c =
+        fuse rep with step name pats front stops stmts c (fuse repeat params pats []) (fuse rep step name stmts)
+
+-- The loop of a step, with its results at the end as ` l<value> o` (and ` d<leaf>` for a
+-- write); the names of the results that are not writes; the arguments of the call.
+fn :: fuse rep step String [RStmt] => String [RExpr] [String] [RExpr] Bool
+      fuse rep step name ((StmtExpr (ECall ":fuse:" ((EStr code):leaves))):(StmtExpr (ECall f args)):[])
+        | f == name = (fuse rep single code (fuse toks code) code, leaves, [], args, True)
+      fuse rep step name ((StmtLet v (ECall ":fuse:" ((EStr code):leaves))):(StmtExpr (ECall f args)):[])
+        | f == name and not (is into name v) = (code + " w999 l999 o", leaves, [v], args, True)
+      fuse rep step name ((StmtMut tmp (ECall ":fuse:" ((EStr code):leaves))):rest)
+        | (fuse call name (list last or rest (StmtExpr EUnit))) == name and (list len (fuse unpack names rest tmp [])) == (list len rest) - 1 =
+          (code, leaves, fuse unpack names rest tmp [], fuse call args (list last or rest (StmtExpr EUnit)), True)
+      fuse rep step _ _ =  ("", [], [], [], False)
+
+-- One write that is not part of a run ends in ` o d<leaf>` with its value on top: the value
+-- gets a number, as in a run.
+fn :: fuse rep single code [RFuseTok] String => String
+      fuse rep single code toks code
+        | (fuse rep results at toks 0) >= 0 = code
+        | otherwise = fuse rep single built toks ((fuse count toks 0) - 2) ""
+
+fn :: fuse rep single built [RFuseTok] Int String => String
+      fuse rep single built [] _ code =  code
+      fuse rep single built (t:ts) left code
+        | left == 0 = fuse rep single built ts (left - 1) (fuse code add (fuse code add code "w999 l999") (fuse tok text t))
+        | otherwise = fuse rep single built ts (left - 1) (fuse code add code (fuse tok text t))
+
+-- Where the results start: the first ` l<k> o`. -1: there is none.
+fn :: fuse rep results at [RFuseTok] Int => Int
+      fuse rep results at ((FtGet _):FtOut:_) i =  i
+      fuse rep results at (_:ts) i =  fuse rep results at ts (i + 1)
+      fuse rep results at [] _ =  0 - 1
+
+-- The results: the value of each and the leaf it is written into (-1: a new tensor).
+fn :: fuse rep results [RFuseTok] Int [(Int, Int)] => [(Int, Int)]
+      fuse rep results ((FtGet k):FtOut:(FtInto pos):ts) left acc
+        | left <= 0 = fuse rep results ts 0 (acc :: [(k, pos)])
+      fuse rep results ((FtGet k):FtOut:ts) left acc
+        | left <= 0 = fuse rep results ts 0 (acc :: [(k, 0 - 1)])
+      fuse rep results (_:ts) left acc =  fuse rep results ts (left - 1) acc
+      fuse rep results [] _ acc =  acc
+
+fn :: fuse rep new values [(Int, Int)] [Int] => [Int]
+      fuse rep new values [] acc =  acc
+      fuse rep new values ((k, pos):rs) acc
+        | pos < 0 = fuse rep new values rs (acc :: [k])
+        | otherwise = fuse rep new values rs acc
+
+fn :: fuse rep writes text [(Int, Int)] String => String
+      fuse rep writes text [] code =  code
+      fuse rep writes text ((k, pos):rs) code
+        | pos >= 0 = fuse rep writes text rs (code + " l" + (int to str k) + " o d" + (int to str pos))
+        | otherwise = fuse rep writes text rs code
+
+fn :: fuse rep count writes [(Int, Int)] Int => Int
+      fuse rep count writes [] n =  n
+      fuse rep count writes ((_, pos):rs) n
+        | pos >= 0 = fuse rep count writes rs (n + 1)
+        | otherwise = fuse rep count writes rs n
+
+-- What each parameter is, from what the call gives in its place.
+fn :: fuse rep roles [String] [RExpr] [String] [String] [(String, Int)] => [(String, Int)]
+      fuse rep roles [] _ _ _ acc =  acc
+      fuse rep roles (param:ps) (arg:args) names dests acc =  fuse rep roles ps args names dests (acc :: [fuse rep role param arg names (list contains dests param)])
+      fuse rep roles (_:ps) [] names dests acc =  fuse rep roles ps [] names dests (acc :: [("", 0)])
+
+fn :: fuse rep role String RExpr [String] Bool => String Int
+      fuse rep role "" _ _ _ =  ("", 0)
+      fuse rep role param (EVar v) _ True
+        | v == param = ("place", 0)
+      fuse rep role _ _ _ True =  ("", 0)
+      fuse rep role param (EVar v) names False
+        | v == param = ("same", 0)
+        | list contains names v = ("state", 0)
+      fuse rep role param (EBin OpAdd (EVar v) (EInt c)) _ False
+        | v == param and c != 0 = ("step", c)
+      fuse rep role param (EBin OpSub (EVar v) (EInt c)) _ False
+        | v == param and c != 0 = ("step", 0 - c)
+      fuse rep role _ _ _ _ =  ("", 0)
+
+fn :: fuse rep moving [String] [(String, Int)] [(String, Int)] => [(String, Int)]
+      fuse rep moving (p:ps) (("step", c):rs) acc =  fuse rep moving ps rs (acc :: [(p, c)])
+      fuse rep moving (_:ps) (_:rs) acc =  fuse rep moving ps rs acc
+      fuse rep moving _ _ acc =  acc
+
+fn :: fuse rep moving names [(String, Int)] [String] => [String]
+      fuse rep moving names [] acc =  acc
+      fuse rep moving names ((p, _):ms) acc =  fuse rep moving names ms (acc :: [p])
+
+fn :: fuse rep step of [(String, Int)] String => Int
+      fuse rep step of [] _ =  0
+      fuse rep step of ((p, c):ms) v
+        | p == v = c
+        | otherwise = fuse rep step of ms v
+
+-- A number made of numbers that move and fixed ones with `+`, `-` and `*` by a constant moves
+-- by a constant: the amount, and whether the expression is such a number. `state`: the
+-- tensors that change; a number that reads one is not taken.
+fn :: fuse rep amount RExpr [(String, Int)] [String] => Int Bool
+      fuse rep amount (EInt _) _ _ =  (0, True)
+      fuse rep amount (EVar v) moving state =  (fuse rep step of moving v, not (list contains state v))
+      fuse rep amount (EBin OpAdd a b) moving state =  fuse rep amount sum (fuse rep amount a moving state) (fuse rep amount b moving state) 1
+      fuse rep amount (EBin OpSub a b) moving state =  fuse rep amount sum (fuse rep amount a moving state) (fuse rep amount b moving state) (0 - 1)
+      fuse rep amount (EBin OpMul a (EInt c)) moving state =  fuse rep amount sum (0, True) (fuse rep amount a moving state) c
+      fuse rep amount (EBin OpMul (EInt c) a) moving state =  fuse rep amount sum (0, True) (fuse rep amount a moving state) c
+      fuse rep amount e moving state =  (0, not ((fuse expr mentions any e state) or (fuse expr mentions any e (fuse rep moving names moving []))))
+
+fn :: fuse rep amount sum (Int, Bool) (Int, Bool) Int => Int Bool
+      fuse rep amount sum (ca, oka) (cb, okb) times =  (ca + (cb * times), oka and okb)
+
+fn :: fuse rep amount ok (Int, Bool) => Bool
+      fuse rep amount ok (_, ok) =  ok
+
+fn :: fuse rep amount of (Int, Bool) => Int
+      fuse rep amount of (c, _) =  c
+
+-- What the loop reads: the state element by element only; a number that moves by a constant.
+fn :: fuse rep leaves ok [RFuseTok] [RExpr] [(String, Int)] [String] => Bool
+      fuse rep leaves ok [] _ _ _ =  True
+      fuse rep leaves ok (FtGather:ts) (leaf:ls) moving state =  (not (fuse expr mentions any leaf state)) and (not (fuse expr mentions any leaf (fuse rep moving names moving []))) and (fuse rep leaves ok ts ls moving state)
+      fuse rep leaves ok (FtScalar:ts) (leaf:ls) moving state =  (fuse rep amount ok (fuse rep amount leaf moving state)) and (fuse rep leaves ok ts ls moving state)
+      fuse rep leaves ok (t:ts) ls moving state =  fuse rep leaves ok ts (fuse leaves after t ls) moving state
+
+-- The first `left` tokens of the program, each number that moves as `v<amount>`.
+fn :: fuse rep body [RFuseTok] [RExpr] Int [(String, Int)] [String] String => String
+      fuse rep body [] _ _ _ _ code =  code
+      fuse rep body (t:ts) leaves left moving state code
+        | left <= 0 = code
+        | otherwise = fuse rep body ts (fuse leaves after t leaves) (left - 1) moving state (fuse code add code (fuse rep tok t leaves moving state))
+
+fn :: fuse rep tok RFuseTok [RExpr] [(String, Int)] [String] => String
+      fuse rep tok FtScalar (leaf:_) moving state
+        | (fuse rep amount of (fuse rep amount leaf moving state)) != 0 = "v" + (int to str (fuse rep amount of (fuse rep amount leaf moving state)))
+      fuse rep tok t _ _ _ =  fuse tok text t
+
+-- The stops. Each is: 0, it reads only fixed things; 1, it gives the number of times (with
+-- the number, and what must hold for the number to be right); 2, not known.
+--   stop        the number moves by   times
+--   m <= b      c < 0                 (m - b - 1) / (-c) + 1
+--   m <  b      c < 0                 (m - b) / (-c) + 1
+--   m >= b      c > 0                 (b - m - 1) / c + 1
+--   m >  b      c > 0                 (b - m) / c + 1
+--   m == b      -1 or 1               (m - b) * (-c), right while it is >= 1
+-- Each is at least 1 where the stop is false. A number that moves away from its bound never
+-- stops, or stops at once: 2.
+fn :: fuse rep stop RExpr [(String, Int)] [String] => Int RExpr RExpr
+      fuse rep stop (EBin rel (EVar m) b) moving changing
+        | (fuse rep step of moving m) != 0 and not (fuse expr mentions any b changing) = fuse rep times rel (EVar m) b (fuse rep step of moving m)
+      fuse rep stop (EBin rel b (EVar m)) moving changing
+        | (fuse rep step of moving m) != 0 and not (fuse expr mentions any b changing) = fuse rep times (fuse rep turned rel) (EVar m) b (fuse rep step of moving m)
+      fuse rep stop cond _ changing
+        | fuse expr mentions any cond changing = (2, EUnit, EUnit)
+        | otherwise = (0, EUnit, EUnit)
+
+fn :: fuse rep turned RBinOp => RBinOp
+      fuse rep turned OpLtEq =  OpGtEq
+      fuse rep turned OpLt =  OpGt
+      fuse rep turned OpGtEq =  OpLtEq
+      fuse rep turned OpGt =  OpLt
+      fuse rep turned rel =  rel
+
+fn :: fuse rep times RBinOp RExpr RExpr Int => Int RExpr RExpr
+      fuse rep times OpLtEq m b c
+        | c < 0 = (1, EBin OpAdd (EBin OpDiv (EBin OpSub (EBin OpSub m b) (EInt 1)) (EInt (0 - c))) (EInt 1), EBool True)
+      fuse rep times OpLt m b c
+        | c < 0 = (1, EBin OpAdd (EBin OpDiv (EBin OpSub m b) (EInt (0 - c))) (EInt 1), EBool True)
+      fuse rep times OpGtEq m b c
+        | c > 0 = (1, EBin OpAdd (EBin OpDiv (EBin OpSub (EBin OpSub b m) (EInt 1)) (EInt c)) (EInt 1), EBool True)
+      fuse rep times OpGt m b c
+        | c > 0 = (1, EBin OpAdd (EBin OpDiv (EBin OpSub b m) (EInt c)) (EInt 1), EBool True)
+      fuse rep times OpEq m b c
+        | c == 0 - 1 = (1, EBin OpSub m b, EBin OpGtEq (EBin OpSub m b) (EInt 1))
+        | c == 1 = (1, EBin OpSub b m, EBin OpGtEq (EBin OpSub b m) (EInt 1))
+      fuse rep times _ _ _ _ =  (2, EUnit, EUnit)
+
+-- All the stops: (1, times, what must hold) when exactly one gives the number of times and
+-- the others read only fixed things; else (2, ...).
+fn :: fuse rep stops [RExpr] [(String, Int)] [String] (Int, RExpr, RExpr) => Int RExpr RExpr
+      fuse rep stops [] _ _ (0, _, _) =  (2, EUnit, EUnit)
+      fuse rep stops [] _ _ acc =  acc
+      fuse rep stops (cond:cs) moving changing acc =  fuse rep stops next cs moving changing acc (fuse rep stop cond moving changing)
+
+fn :: fuse rep stops next [RExpr] [(String, Int)] [String] (Int, RExpr, RExpr) (Int, RExpr, RExpr) => Int RExpr RExpr
+      fuse rep stops next cs moving changing acc (0, _, _) =  fuse rep stops cs moving changing acc
+      fuse rep stops next cs moving changing (0, _, _) (1, times, holds) =  fuse rep stops cs moving changing (1, times, holds)
+      fuse rep stops next _ _ _ _ _ =  (2, EUnit, EUnit)
+
+fn :: fuse rep params of role [String] [(String, Int)] String [String] => [String]
+      fuse rep params of role (p:ps) ((role, _):rs) want acc
+        | role == want = fuse rep params of role ps rs want (acc :: [p])
+        | otherwise = fuse rep params of role ps rs want acc
+      fuse rep params of role _ _ _ acc =  acc
+
+-- The names the call gives to the state, in the order of the parameters.
+fn :: fuse rep state args [RExpr] [(String, Int)] [String] => [String]
+      fuse rep state args ((EVar v):args) (("state", _):rs) acc =  fuse rep state args args rs (acc :: [v])
+      fuse rep state args (_:args) (_:rs) acc =  fuse rep state args args rs acc
+      fuse rep state args _ _ acc =  acc
+
+fn :: fuse rep with step String [RPattern] [RGuard] [RExpr] [RStmt] RFnCase [String] (String, [RExpr], [String], [RExpr], Bool) => RFnCase
+      fuse rep with step _ _ _ _ _ c _ (_, _, _, _, False) =  c
+      fuse rep with step name pats front stops stmts c params (code, leaves, names, args, True) =
+        toks = fuse toks code
+        dests = fuse dest names toks leaves []
+        roles = fuse rep roles params args names dests []
+        moving = fuse rep moving params roles []
+        state = (fuse rep params of role params roles "state" []) :: dests
+        fuse rep checked name pats front stmts c params toks leaves names args roles moving state (fuse rep fits params args toks leaves names dests roles moving state) (fuse rep stops stops moving (state :: (fuse rep moving names moving [])) (0, EUnit, EUnit))
+
+fn :: fuse rep fits [String] [RExpr] [RFuseTok] [RExpr] [String] [String] [(String, Int)] [(String, Int)] [String] => Bool
+      fuse rep fits params args toks leaves names dests roles moving state =
+        (list len args) == (list len params) and (fuse roles all known roles) and (list len state) >= 1 and not (list contains dests "") and (fuse all in dests (fuse rep params of role params roles "place" [])) and (fuse all distinct (fuse rep state args args roles [])) and (fuse repeat writes plain toks) and (fuse rep results at toks 0) >= 0 and (fuse rep leaves ok toks leaves moving state)
+
+fn :: fuse rep checked String [RPattern] [RGuard] [RStmt] RFnCase [String] [RFuseTok] [RExpr] [String] [RExpr] [(String, Int)] [(String, Int)] [String] Bool (Int, RExpr, RExpr) => RFnCase
+      fuse rep checked name pats front stmts c params toks leaves names args roles moving state True (1, times, holds) =
+        FnCase pats (front :: (fuse rep branches holds (fuse rep block name params toks leaves names args roles moving state times (fuse rep stop value front moving (state :: (fuse rep moving names moving [])))) stmts)) EUnit
+      fuse rep checked _ _ _ _ c _ _ _ _ _ _ _ _ _ _ =  c
+
+-- The branch of the step: the loop run the number of times and the call; in front of the
+-- step as written when the number is right only while something holds.
+fn :: fuse rep branches RExpr RExpr [RStmt] => [RGuard]
+      fuse rep branches (EBool True) block _ =  [GuardBranch (EBool True) block]
+      fuse rep branches holds block stmts =  [GuardBranch holds block, GuardBranch (EBool True) (EBlock stmts)]
+
+-- What the branch of the stop that counts gives (`EUnit` when that stop is an earlier clause).
+fn :: fuse rep stop value [RGuard] [(String, Int)] [String] => RExpr
+      fuse rep stop value [] _ _ =  EUnit
+      fuse rep stop value ((GuardBranch cond value):gs) moving changing =  fuse rep stop value next gs moving changing value (fuse rep stop cond moving changing)
+
+fn :: fuse rep stop value next [RGuard] [(String, Int)] [String] RExpr (Int, RExpr, RExpr) => RExpr
+      fuse rep stop value next _ _ _ value (1, _, _) =  value
+      fuse rep stop value next gs moving changing _ _ =  fuse rep stop value gs moving changing
+
+-- The number of times is exact (the tables of `fuse rep times` round up), so after them the
+-- stop that counts is true. When that stop gives back the state, in the order of the
+-- parameters, and every result of the loop is a tensor of the state, the value of the loop is
+-- the value of the function: the call at the end, and the tuple taken apart and made again,
+-- are left out. (It is the first case, `fuse repeat case`, for any place of the counter and
+-- any stop.)
+fn :: fuse rep direct RExpr [String] Int => Bool
+      fuse rep direct (ETuple base) given writes =  writes == 0 and (list len given) >= 1 and (fuse names of base []) == given
+      fuse rep direct _ _ _ =  False
+
+fn :: fuse rep block String [String] [RFuseTok] [RExpr] [String] [RExpr] [(String, Int)] [(String, Int)] [String] RExpr RExpr => RExpr
+      fuse rep block name params toks leaves names args roles moving state times gives
+        | fuse rep direct gives (fuse rep params of role params roles "state" []) (fuse rep count writes (fuse rep results toks (fuse rep results at toks 0) []) 0) =
+          EBlock [StmtLet (":reps:" + name) times, StmtExpr (ECall ":fuse:" ([EStr ((fuse rep state text (fuse rep params of role params roles "state" []) (fuse rep state args args roles []) names (fuse rep new values (fuse rep results toks (fuse rep results at toks 0) []) []) leaves (fuse rep body toks leaves (fuse rep results at toks 0) moving state "")) + " n")] :: leaves :: [EVar (":reps:" + name)]))]
+      fuse rep block name params toks leaves names args roles moving state times _ =
+        reps = ":reps:" + name
+        tmp = ":tup-rp:" + name
+        results = fuse rep results toks (fuse rep results at toks 0) []
+        given = fuse rep state args args roles []
+        code = (fuse rep state text (fuse rep params of role params roles "state" []) given names (fuse rep new values results []) leaves ((fuse rep writes text results (fuse rep body toks leaves (fuse rep results at toks 0) moving state "")))) + " n"
+        node = ECall ":fuse:" ([EStr code] :: leaves :: [EVar reps])
+        EBlock ([StmtLet reps times] :: (fuse rep loop stmts node tmp given (fuse rep count writes results 0)) :: [StmtExpr (ECall name (fuse rep final args params args roles reps []))])
+
+-- One result for each tensor of the state that gets a new tensor: the value of the name the
+-- call gives in its place, and the leaf that reads that tensor (when the loop reads it).
+fn :: fuse rep state text [String] [String] [String] [Int] [RExpr] String => String
+      fuse rep state text [] _ _ _ _ code =  code
+      fuse rep state text (param:ps) (arg:args) names values leaves code =
+        fuse rep state text ps args names values leaves (code + " l" + (int to str (list nth or values (fuse index of names arg 0) 0)) + " o" + (fuse feed text (fuse leaf pos leaves param 0)))
+      fuse rep state text _ _ _ _ _ code =  code
+
+fn :: fuse rep loop stmts RExpr String [String] Int => [RStmt]
+      fuse rep loop stmts node _ [] _ =  [StmtExpr node]
+      fuse rep loop stmts node tmp given writes =  [StmtMut tmp node] :: (fuse rep unpack given tmp writes [])
+
+fn :: fuse rep unpack [String] String Int [RStmt] => [RStmt]
+      fuse rep unpack [] _ _ acc =  acc
+      fuse rep unpack (v:vs) tmp idx acc =  fuse rep unpack vs tmp (idx + 1) (acc :: [StmtLet v (EIndex (EVar tmp) [EInt idx])])
+
+-- What each parameter is after the times: the state its result, a number that moves its
+-- value moved that many times, the others themselves.
+fn :: fuse rep final args [String] [RExpr] [(String, Int)] String [RExpr] => [RExpr]
+      fuse rep final args [] _ _ _ acc =  acc
+      fuse rep final args (p:ps) (arg:args) ((role, c):rs) reps acc =  fuse rep final args ps args rs reps (acc :: [fuse rep final arg p arg role c reps])
+      fuse rep final args _ _ _ _ acc =  acc
+
+-- `arg`: what the call as written gives (for the state, the name of the result).
+fn :: fuse rep final arg String RExpr String Int String => RExpr
+      fuse rep final arg p _ "step" c reps
+        | c > 0 = EBin OpAdd (EVar p) (EBin OpMul (EInt c) (EVar reps))
+        | otherwise = EBin OpSub (EVar p) (EBin OpMul (EInt (0 - c)) (EVar reps))
+      fuse rep final arg _ arg "state" _ _ =  arg
+      fuse rep final arg p _ _ _ _ =  EVar p
 
 fn :: fuse late cases [RFnCase] => [RFnCase]
       fuse late cases cs =  map (c => fuse late case c) cs

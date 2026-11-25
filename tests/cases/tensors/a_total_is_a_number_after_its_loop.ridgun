@@ -1,0 +1,21 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours, targets
+-- case: `tensor sum e` is a number: what is done with it is done after the loop. `(tensor sum a) + k`, `k + (tensor sum a)`, a total times 2, a total as a number inside an element-wise expression (`a_i + (tensor sum b)`), a total of an expression that reads another total, and the sum of two totals (up to 1.0.87 `(tensor sum a) + k` alone in a statement was one program with the `+ k` after the total: the LLVM back end gave the total without `k`, the runtime of the other back ends stopped with "bad program")
+-- source: FR-COMP-031 point 11, AC-35; found on 2026-11-25 by a case of FR-COMP-036 whose stop gives `(tensor sum a) + k`
+-- expect-output:
+--   17
+--   15
+--   17 17 17 50
+--   13 8 65 25
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 5] with 3
+        b = Tensor[U32 * 5] with 2
+        k = 2
+        echo ((tensor sum a) + k)
+        echo (tensor sum a)
+        echo ((tensor sum a) + k) (k + (tensor sum a)) ((tensor sum a) + 2) ((tensor sum (a_i + b_i)) * 2)
+        c = a_i + (tensor sum b)
+        d = (a_i * b_i) + (tensor max b)
+        echo c_(0) d_(4) (tensor sum (a_i + (tensor sum b))) ((tensor sum a) + (tensor sum b))

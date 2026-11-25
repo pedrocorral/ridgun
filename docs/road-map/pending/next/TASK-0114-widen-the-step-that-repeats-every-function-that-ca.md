@@ -4,8 +4,8 @@ title: Widen the step that repeats: every function that calls itself last and wh
 status: pending             # pending | going-on | blocked | completed
 created: 2026-11-25
 completed:
-requirements: [FR-COMP-031] # FR-*/NFR-* this task delivers or touches
-tests: [TS-COMP-031]        # TS-* to automate
+requirements: [FR-COMP-036, FR-COMP-031] # FR-*/NFR-* this task delivers or touches
+tests: [TS-COMP-036]        # TS-* to automate
 security: []                # VUL-* to address
 context_files: [docs/requirements/functional/compiler/FR-COMP-031-an-element-wise-expression-is-one-loop.md, docs/etc/fused_elementwise.md, docs/compiler/parser.md] # THE ONLY files an agent must read to work on this task
 scope: []                   # paths/globs this task will change (aix task start warns when two going-on tasks overlap)
@@ -39,6 +39,7 @@ A clause with exactly two guards; the first is exactly `k <= 0`; the counter is 
 
 ## Progress log (append-only, newest last)
 - 2026-11-25: opened by the owner's word while TASK-0113 added the form in place to the rule.
+- 2026-11-25: FR-COMP-036 and ADR-0021 written first. 1.0.88 installed: the rule by what the function is (parser.ridgun `fuse rep ...`). Eleven ways of writing taken, seven not, same values as written on LLVM and pure x86-64; WebAssembly with its 2 known failures; levels 54 ok. Left for the next steps (FR-COMP-036 "Not in scope"): two stops that count, a step with its own condition, a number that moves by a fixed parameter, statements before the loop, the reading shared with the loops over rows.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

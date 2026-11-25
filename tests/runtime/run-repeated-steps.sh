@@ -1,5 +1,5 @@
 #!/bin/sh
-# @tests TS-COMP-031
+# @tests TS-COMP-031, TS-COMP-036
 # aspect: result, neighbours, errors
 # A function that does one loop on its tensors and calls itself with one less in its counter
 # runs as that loop done that many times (FR-COMP-031 point 6). This checks that the step is
@@ -16,8 +16,9 @@
 #   1. a program with one step with new names        -> some blocks (n1 > 0)
 #   2. the same step written with writes in place    -> as many as 1
 #   3. both steps in one program                     -> twice as many
-#   4. steps that do not fit (the counter is read; the tensors change places in the call;
-#      a written tensor is read by index)            -> none
+#   4. steps that do not fit (the tensors change places in the call; a written tensor is
+#      read by index)                                -> none
+#   5. each way of writing of FR-COMP-036, alone     -> some, or none for those not taken
 # Run from the repository root:  sh tests/runtime/run-repeated-steps.sh   RIDGUNC=/path
 set -u
 ulimit -v 6000000
@@ -46,14 +47,7 @@ place='fn :: step place Tensor[U32 * n] Tensor[U32 * n] Int => ()
           b_i = (b_i xor a_i) rotl 7
           step place a b (k - 1)
 '
-unfit='fn :: counted Tensor[U32 * n] Int => ()
-      counted a k
-        | k <= 0 = ()
-        | otherwise =
-          a_i = a_i + k
-          counted a (k - 1)
-
-fn :: swapped Tensor[U32 * n] Tensor[U32 * n] Int => ()
+unfit='fn :: swapped Tensor[U32 * n] Tensor[U32 * n] Int => ()
       swapped a b k
         | k <= 0 = ()
         | otherwise =
@@ -80,8 +74,7 @@ use_names='        x, y = step new a b 3
 use_place='        step place a b 3
         echo a_(0) b_(3)
 '
-use_unfit='        counted a 3
-        swapped a b 4
+use_unfit='        swapped a b 4
         by index a b p 2
         echo a_(0) b_(3)
 '
@@ -108,15 +101,51 @@ done
 
 out1=$(timeout 20 ./one); out2=$(timeout 20 ./two); out3=$(timeout 20 ./both | tr '\n' ' '); out4=$(timeout 20 ./none)
 if [ "$out1" = "$out2" ] && [ -n "$out1" ]; then echo "ok    repeated steps: the two forms give the same elements ($out1)"; else echo "FAIL  repeated steps: new names give '$out1', in place '$out2'"; fail=1; fi
-# the functions as written, one call for each time. `counted`: a = 3 + 3 + 2 + 1 = 9.
-# `swapped`, four times: a 14, b 19, a 33, b 52. `by index`, twice (p is 1): a 85, b 53;
-# a 138, b 54.
-if [ "$out4" = "138 54" ]; then echo "ok    repeated steps: the steps that do not fit give the elements of the functions as written ($out4)"; else echo "FAIL  repeated steps: the steps that do not fit give '$out4', expected '138 54'"; fail=1; fi
+# the functions as written, one call for each time. `swapped`, four times: a 8, b 13, a 21,
+# b 34. `by index`, twice (p is 1): a 55, b 35; a 90, b 36.
+if [ "$out4" = "90 36" ]; then echo "ok    repeated steps: the steps that do not fit give the elements of the functions as written ($out4)"; else echo "FAIL  repeated steps: the steps that do not fit give '$out4', expected '90 36'"; fail=1; fi
 
 if [ "$n1" -gt 0 ]; then echo "ok    repeated steps: a step with new names is taken ($n1 blocks)"; else echo "FAIL  repeated steps: a step with new names is not taken ($n1 blocks)"; fail=1; fi
 if [ "$n2" -eq "$n1" ] && [ "$n2" -gt 0 ]; then echo "ok    repeated steps: the step written in place is taken ($n2 blocks)"; else echo "FAIL  repeated steps: the step written in place has $n2 blocks, the one with new names $n1"; fail=1; fi
 if [ "$n3" -eq $((n1 + n2)) ]; then echo "ok    repeated steps: both in one program are taken ($n3 blocks)"; else echo "FAIL  repeated steps: both in one program have $n3 blocks, expected $((n1 + n2))"; fail=1; fi
-if [ "$n4" -eq 0 ]; then echo "ok    repeated steps: a step that reads its counter, one that gives its tensors in other places and one that reads a written tensor by index are not taken"; else echo "FAIL  repeated steps: steps that do not fit have $n4 blocks, expected 0"; fail=1; fi
+if [ "$n4" -eq 0 ]; then echo "ok    repeated steps: a step that gives its tensors in other places and one that reads a written tensor by index are not taken"; else echo "FAIL  repeated steps: steps that do not fit have $n4 blocks, expected 0"; fail=1; fi
+
+# FR-COMP-036: each way of writing a step, alone in a program. The functions are those of
+# tests/cases/tensors/steps_that_repeat_by_what_they_are.ridgun (one text for the values and
+# for this check): `n1` to `n7` and `p1` to `p4` must be taken, `x1` to `x7` must not.
+case_file=$OLDPWD/tests/cases/tensors/steps_that_repeat_by_what_they_are.ridgun
+form() { # form <function> <taken: 1 or 0> <statement that calls it>
+  awk -v f="$1" 'BEGIN { RS = ""; ORS = "\n\n" } $0 ~ ("fn :: " f " ") { print }' "$case_file" > "f_$1.ridgun"
+  printf 'fn :: mk Int => Tensor[U32 * 5]\n      mk v =  Tensor[U32 * 5] with v\n\nfn :: main => ()\n      main =\n        p = Tensor[U32 * 5] with 1\n        %s\n        echo p_(0)\n' "$3" >> "f_$1.ridgun"
+  n=$(blocks "f_$1")
+  if [ "$n" -lt 0 ]; then echo "FAIL  repeated steps: the form $1 does not build"; sed 's/^/      /' "f_$1.build.log"; fail=1
+  elif [ "$2" -eq 1 ] && [ "$n" -gt 0 ]; then taken="$taken $1"
+  elif [ "$2" -eq 0 ] && [ "$n" -eq 0 ]; then left="$left $1"
+  elif [ "$2" -eq 1 ]; then echo "FAIL  repeated steps: the form $1 is not taken (0 blocks)"; fail=1
+  else echo "FAIL  repeated steps: the form $1 is taken ($n blocks) and must not be"; fail=1
+  fi
+}
+taken=""; left=""
+form n1 1 "x, y = n1 3 (mk 3) (mk 5)"
+form n2 1 "x, y = n2 (mk 3) (mk 5) 3"
+form n3 1 "x = n3 (mk 3) (mk 5) 0 3"
+form n4 1 "x = n4 (mk 3) (mk 5) 3"
+form n5 1 "x, y = n5 (mk 3) (mk 5) 3"
+form n6 1 "x, y = n6 (mk 3) (mk 5) 1 2 3"
+form n7 1 "x = n7 (mk 3) (mk 5) 1 3"
+form p1 1 "p1 3 (mk 3) (mk 5)"
+form p2 1 "p2 (mk 3) (mk 5) 3"
+form p3 1 "x = p3 (mk 3) (mk 5) 0 3"
+form p4 1 "x = p4 (mk 3) (mk 5) 3"
+form x1 0 "x, y = x1 (mk 3) (mk 5) 3"
+form x2 0 "x = x2 (mk 3) p 3"
+form x3 0 "x = x3 (mk 3) 2 3"
+form x4 0 "x = x4 (mk 3) (mk 5) 3"
+form x5 0 "x = x5 (mk 3) (mk 5) 3 3"
+form x6 0 "x6 (mk 3) (mk 5) p 3"
+form x7 0 "x = x7 (mk 3) (mk 5) 3"
+[ -z "$taken" ] || echo "ok    repeated steps: taken, each way of writing alone:$taken"
+[ -z "$left" ] || echo "ok    repeated steps: not taken, as it must be:$left"
 
 if [ "$fail" -eq 0 ]; then echo "every step that must repeat is taken, and no other"; fi
 exit $fail

@@ -1,0 +1,64 @@
+---
+id: ADR-0021
+title: A step that repeats runs its loop a safe number of times, then the function goes on as written
+status: accepted
+date: 2026-11-25
+supersedes: []
+affects:
+  - FR-COMP-036
+  - FR-COMP-031
+  - docs/etc/fused_elementwise.md
+  - src/main/ridgun/lib/parser.ridgun
+  - tests/runtime/run-repeated-steps.sh
+---
+# ADR-0021 — A step that repeats runs its loop a safe number of times, then the function goes on as written
+
+## Context
+A function that does one loop on tensors and calls itself is that loop done n times (FR-COMP-031 point 6, since 1.0.39; in place since 1.0.87). The rule was a pattern of the text: two branches, the first exactly `k <= 0`, the counter last, `k - 1` in the call, the first branch giving back the state in the order of the parameters (or `()`). The compiler replaced the second branch by one loop run `k` times, whose value was the value of the function. So the compiler had to know everything about the function: when it stops, and what it gives then. Each thing it had to know was a limit on how the function may be written. A function outside the pattern ran one loop for each call, and nothing said so (the form in place was outside it until a team measured it, ADR-0020).
+
+Ridgun has no loop statement. Every iteration is such a function. The owner asked for the rule as wide as it can be made (2026-11-25).
+
+## Options considered
+1. **More patterns.** One more clause of `fuse repeat case` for each way of writing met (the counter first, `k == 0`, a counter that goes up, a first branch that gives one tensor ...). Lost: the number of ways is the product of the choices (place of the counter, stop, direction, step, first branch, form), each clause has to prove equal meaning again, and the next way of writing is outside again. It is the design that made the fault of 1.0.86.
+2. **Make every loop cheap to enter, and take nothing.** If a loop cost nothing to open, a function that calls itself would need no rule: the tail call is already a jump. Lost as the only answer: a loop run n times inside one loop also keeps a piece of the elements in the first cache for all its times, and keeps the values in registers from one time to the next; no cheap opening gives that. It stays worth doing for the steps this rule cannot take (FR-COMP-036, "Not in scope").
+3. **Run the loop a safe number of times, then go on with the function as written (taken).** The compiler needs to know one thing only: a number `n >= 1` of times that the step will certainly be done from here. It runs the loop `n` times and then calls the function, as written, with the values each parameter has after `n` times. What the function gives when it stops, and exactly when it stops, are then the function's own business: its branches run as written.
+
+## Decision
+Option 3.
+
+- **Why it is right for any function it takes.** Call `S` the step and `f(p)` the function with parameters `p`. In the branch of the step, `f(p) = f(S(p))` by the text of the function. If the step is certainly done `n` times from `p`, then `f(p) = f(S^n(p))`. The compiler computes `S^n(p)` with the loop run `n` times (the state), `m + c * n` for a number that moves by `c`, and the fixed parameters as they are; and it calls `f` on them. Nothing is assumed about the stop but "not in the next `n` times".
+- **Why a number that is too small is still right.** With `n` smaller than the times that are left, `f(S^n(p))` enters the step again and takes another number. So a count that is hard to know exactly may be rounded down. With `n = 1` it is the function as written.
+- **The number of times.** From a stop that compares a moving number `m` (it moves by `c`) with a fixed `b`, in the branch where the stop is false:
+  | Stop | `c` | Times |
+  |---|---|---|
+  | `m <= b` | `< 0` | `(m - b - 1) / (-c) + 1` |
+  | `m < b` | `< 0` | `(m - b) / (-c) + 1` |
+  | `m >= b` | `> 0` | `(b - m - 1) / c + 1` |
+  | `m > b` | `> 0` | `(b - m) / c + 1` |
+  | `m == b` | `-1` or `1` | `(m - b) * (-c)`, taken only while it is `>= 1` |
+  Each is at least 1 where the stop is false (for `==`: a branch is added in front of the step, `(m - b) * (-c) >= 1`; when it is false the function never stops as written, and the branch of the step runs as written). With several stops the number is the smallest. A stop that reads only fixed things is false in the step and stays false. The other directions (`m <= b` with `c > 0`) never stop or stop at once: not taken.
+- **What a parameter is** is read from the call, not from its place: a result of the loop (state), itself (fixed, or state when the loop writes it), itself plus or minus a constant (moving).
+- **A number in the loop** that is made of moving and fixed numbers with `+`, `-` and `*` by a constant moves by a constant: the sum of the amounts of its parts. The loop reads it as a number that moves (`v<c>`). The counter is one of them.
+- **The first case stays as it is.** When the stop is exact and gives back the state in the order of the call, the value of the loop is the value of the function, and the call at the end is left out (what 1.0.87 does). It saves taking a tuple apart and making it again.
+
+## As built (1.0.88)
+- parser.ridgun, `fuse rep cases` and the functions `fuse rep ...`, after `fuse repeat case` (the first way of writing, kept as it is).
+- The call at the end is left out when the stop that counts gives back the state in the order of the parameters and every result of the loop is a tensor of the state (`fuse rep direct`): the tables of the number of times round up, so the number is exact and the stop is true after it. Measured: 143 ns against 182 ns with the call, 128 ns for the first way of writing.
+- One stop that counts. With two, the number of times is the smaller of two numbers, which needs a choice between two expressions in the branch; not built, the function runs as written (`x5` of the test).
+- The step is the last branch and its condition is `otherwise`.
+- Found while it was built, and closed: `(tensor sum a) + k` was one program with the `+ k` after the total (FR-COMP-031 AC-35).
+
+## What stays a limit, and why
+- **The step is one loop.** The thing that repeats inside one loop is one program of the runners. Two loops in a step would need the runners to go from one to the other for each piece of elements: another runner, not this rule.
+- **The state is read element by element only.** The loop does each piece of 256 elements all its times before the next piece (that is what keeps them in the first cache). Element i at time t then exists together with element j at another time; a read of the state at another place would read the wrong time.
+- **A number moves by a constant of the text.** The amount is written in the program the runner reads (`v<c>`). A fixed parameter as the amount needs a new token and its code in both runners: next step.
+- **Nothing before the loop in the step.** It would run once for `n` times. Right only when it has no effect and reads fixed things; the compiler does not know which functions have no effect.
+
+## The other reading of the same question
+The loops over rows of `arch ::` operations (FR-COMP-034 point 6, compiler.ridgun `cpu loop can widen`) also read a function that calls itself and decide what stays, what goes up by one, and how many rows are left. It works after the names are resolved, on rows and not on elements, and its end is a number of rows a turn, not a number of times. The reading of the call (state, fixed, moving) is the same question. Not joined here: the two work on different forms of the program. Noted so that a change of one is checked against the other.
+
+## Consequences
+- FR-COMP-036 (new); FR-COMP-031 point 6 points at it.
+- parser.ridgun: `fuse repeat case` is written again on the three readings (the parameters, the stops, the loop); the clauses of 1.0.87 become its first case.
+- `tests/runtime/run-repeated-steps.sh` has one program for each form taken and each form not taken.
+- A function taken through the call at the end makes one more jump and, with new names, one more tuple than the first case: measured in AC-13.

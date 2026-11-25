@@ -1,0 +1,241 @@
+-- @tests TS-COMP-036
+-- aspect: result, context, neighbours, targets
+-- case: a function that does one loop on tensors and calls itself gives, taken as that loop done n times, what the function gives run as written, for 0, 1, 2 and 9 times, in each way of writing: the counter first; `k == 0`; a counter that goes up to a fixed parameter; a step of 2 with a bound that is not a multiple; the stop in an earlier clause; a stop that gives one tensor, a number, the state in another order; a loop that reads its counter, a sum of a moving and a fixed number and a moving number times 3; a branch that reads only fixed things before the step; and the same with writes in place. Seven functions that are not taken (the tensors change places, the state read by index, a number times itself, a stop that reads the state, two stops that count, a step of two loops, a number that moves away from its bound) give their values too. The expected output is the output of the program built with 1.0.87, which took none of them, with the two values of `n4` corrected by hand (1.0.87 left out the `+ k` after `tensor sum a`: 60 - 1 and 5832124 - 1)
+-- source: FR-COMP-036 AC-2 to AC-10, AC-12; ADR-0021
+-- expect-output:
+--   0 n1 3 4 12 5 6 14 n2 3 4 12 5 6 14 n3 3 4 12 n4 25
+--   0 n5 5 6 14 3 4 12 n6 3 4 12 5 6 14 n7 3 4 12 3 4 12
+--   0 p1 3 4 12 5 6 14 p2 3 4 12 p3 25 5 6 14 p4 7 3 4 12
+--   1 n1 8 10 26 1664 1536 2560 n2 8 10 26 1664 1536 2560 n3 8 10 26 n4 59
+--   1 n5 1664 1536 2560 8 10 26 n6 9 11 27 113 114 122 n7 8 10 26 5 6 14
+--   1 p1 8 10 26 1664 1536 2560 p2 9 11 27 p3 60 6 7 15 p4 7 8 10 26
+--   2 n1 1672 1546 2586 1024 1280 3328 n2 1672 1546 2586 1024 1280 3328 n3 1672 1546 2586 n4 60
+--   2 n5 1024 1280 3328 1672 1546 2586 n6 124 127 151 241 242 250 n7 13 16 40 5 6 14
+--   2 p1 1672 1546 2586 1024 1280 3328 p2 16 19 43 p3 60 6 7 15 p4 7 13 16 40
+--   9 n1 1191029407 3880169270 2611408236 3094563700 1796347341 104606890 n2 1191029407 3880169270 2611408236 3094563700 1796347341 104606890 n3 1191029407 3880169270 2611408236 n4 5832123
+--   9 n5 3094563700 1796347341 104606890 1191029407 3880169270 2611408236 n6 5661 5671 5751 1697 1698 1706 n7 48 58 138 5 6 14
+--   9 p1 1191029407 3880169270 2611408236 3094563700 1796347341 104606890 p2 93 103 183 p3 160 17 18 26 p4 7 48 58 138
+--   0 x1 3 4 12 5 6 14 x2 3 4 12 x3 3 4 12 x4 5 6 14
+--   0 x5 5 6 14 x6 3 4 12 5 6 14 x7 3 4 12
+--   1 x1 5 6 14 8 10 26 x2 5 5 5 x3 7 8 16 x4 5 6 14
+--   1 x5 5 6 14 x6 9 10 18 6 7 15 x7 3 4 12
+--   2 x1 8 10 26 13 16 40 x2 6 6 6 x3 16 17 25 x4 5 6 14
+--   2 x5 5 6 14 x6 16 17 25 7 8 16 x7 3 4 12
+--   9 x1 233 288 728 377 466 1178 x2 13 13 13 x3 387 388 396 x4 43 52 124
+--   9 x5 5 6 14 x6 93 94 102 14 15 23 x7 3 4 12
+
+-- counter first, new names
+fn :: n1 Int Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n] Tensor[U32 * n]
+      n1 k a b
+        | k <= 0 = (a, b)
+        | otherwise =
+          a1 = a_i + b_i
+          b1 = (b_i xor a1_i) rotl 7
+          n1 (k - 1) a1 b1
+
+-- k == 0
+fn :: n2 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
+      n2 a b k
+        | k == 0 = (a, b)
+        | otherwise =
+          a1 = a_i + b_i
+          b1 = (b_i xor a1_i) rotl 7
+          n2 a1 b1 (k - 1)
+
+-- a counter that goes up to a fixed parameter; the stop gives one tensor
+fn :: n3 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n]
+      n3 a b i top
+        | i >= top = a
+        | otherwise =
+          a1 = a_i + b_i
+          b1 = (b_i xor a1_i) rotl 7
+          n3 a1 b1 (i + 1) top
+
+-- a step of 2, a bound that is not a multiple; the stop gives a number
+fn :: n4 Tensor[U32 * n] Tensor[U32 * n] Int => Int
+      n4 a b k
+        | k <= 0 = (tensor sum a) + k
+        | otherwise =
+          a1 = a_i + b_i
+          b1 = (b_i xor a1_i) rotl 7
+          n4 a1 b1 (k - 2)
+
+-- the stop is an earlier clause
+fn :: n5 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
+      n5 a b 0 = (b, a)
+      n5 a b k =
+        a1 = a_i + b_i
+        b1 = (b_i xor a1_i) rotl 7
+        n5 a1 b1 (k - 1)
+
+-- the loop reads its counter, a sum of a moving and a fixed number, a moving number times 3
+fn :: n6 Tensor[U32 * n] Tensor[U32 * n] Int Int Int => Tensor[U32 * n] Tensor[U32 * n]
+      n6 a b ctr at k
+        | k <= 0 = (a, b)
+        | otherwise =
+          a1 = (a_i + b_i) + k
+          b1 = (b_i + (ctr + at)) + (at * 3)
+          n6 a1 b1 ctr (at + 5) (k - 1)
+
+-- a branch that reads only fixed things, before the step
+fn :: n7 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n]
+      n7 a b flag k
+        | k <= 0 = a
+        | flag > 5 = b
+        | otherwise =
+          a1 = a_i + b_i
+          n7 a1 b flag (k - 1)
+
+-- in place: counter first
+fn :: p1 Int Tensor[U32 * n] Tensor[U32 * n] => ()
+      p1 k a b
+        | k <= 0 = ()
+        | otherwise =
+          a_i = a_i + b_i
+          b_i = (b_i xor a_i) rotl 7
+          p1 (k - 1) a b
+
+-- in place: k == 0, the loop reads its counter
+fn :: p2 Tensor[U32 * n] Tensor[U32 * n] Int => ()
+      p2 a b k
+        | k == 0 = ()
+        | otherwise =
+          a_i = (a_i + b_i) + k
+          p2 a b (k - 1)
+
+-- in place: a counter that goes up by 3 to a fixed parameter; the stop gives a number
+fn :: p3 Tensor[U32 * n] Tensor[U32 * n] Int Int => Int
+      p3 a b i top
+        | top < i = tensor sum a
+        | otherwise =
+          a_i = a_i + b_i
+          b_i = b_i + i
+          p3 a b (i + 3) top
+
+-- in place: the stop is an earlier clause
+fn :: p4 Tensor[U32 * n] Tensor[U32 * n] Int => Int
+      p4 a b 0 = 7
+      p4 a b k =
+        a_i = a_i + b_i
+        p4 a b (k - 1)
+
+-- not taken: the tensors change places in the call
+fn :: x1 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
+      x1 a b k
+        | k <= 0 = (a, b)
+        | otherwise =
+          a1 = a_i + b_i
+          x1 b a1 (k - 1)
+
+-- not taken: the state is read by index
+fn :: x2 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
+      x2 a p k
+        | k <= 0 = a
+        | otherwise =
+          a1 = a_(p_i) + 1
+          x2 a1 p (k - 1)
+
+-- not taken: a number that does not move by a constant
+fn :: x3 Tensor[U32 * n] Int Int => Tensor[U32 * n]
+      x3 a at k
+        | k <= 0 = a
+        | otherwise =
+          a1 = a_i + (at * at)
+          x3 a1 (at + 1) (k - 1)
+
+-- not taken: the stop reads the state
+fn :: x4 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
+      x4 a b k
+        | a_(0) > 40 = a
+        | k <= 0 = b
+        | otherwise =
+          a1 = a_i + b_i
+          x4 a1 b (k - 1)
+
+-- not taken: two stops that count
+fn :: x5 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n]
+      x5 a b k lim
+        | k == 0 = a
+        | lim <= 0 = b
+        | otherwise =
+          a1 = a_i + b_i
+          x5 a1 b (k - 2) (lim - 1)
+
+-- not taken: a step of two loops (the second reads the first by index)
+fn :: x6 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => ()
+      x6 a b p k
+        | k <= 0 = ()
+        | otherwise =
+          a_i = a_i + b_(p_i)
+          b_i = b_i + 1
+          x6 a b p (k - 1)
+
+-- not taken: a number that moves away from its bound stops at once or never; here at once
+fn :: x7 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
+      x7 a b k
+        | k >= 0 = a
+        | otherwise =
+          a1 = a_i + b_i
+          x7 a1 b (k - 1)
+
+fn :: mk Int => Tensor[U32 * 5]
+      mk v =
+        t = Tensor[U32 * 5] with v
+        t_(1) = v + 1
+        t_(4) = v + 9
+        t
+
+fn :: show Tensor[U32 * 5] => String
+      show t =  "{t_(0)} {t_(1)} {t_(4)}"
+
+fn :: runs Int => ()
+      runs k =
+        x1, y1 = n1 k (mk 3) (mk 5)
+        x2, y2 = n2 (mk 3) (mk 5) k
+        x3 = n3 (mk 3) (mk 5) 2 (k + 2)
+        s4 = n4 (mk 3) (mk 5) k
+        x5, y5 = n5 (mk 3) (mk 5) k
+        x6, y6 = n6 (mk 3) (mk 5) 100 2 k
+        x7 = n7 (mk 3) (mk 5) 1 k
+        x7b = n7 (mk 3) (mk 5) 9 k
+        echo k "n1" (show x1) (show y1) "n2" (show x2) (show y2) "n3" (show x3) "n4" s4
+        echo k "n5" (show x5) (show y5) "n6" (show x6) (show y6) "n7" (show x7) (show x7b)
+        a1 = mk 3
+        b1 = mk 5
+        p1 k a1 b1
+        a2 = mk 3
+        b2 = mk 5
+        p2 a2 b2 k
+        a3 = mk 3
+        b3 = mk 5
+        s3 = p3 a3 b3 1 k
+        a4 = mk 3
+        b4 = mk 5
+        s4b = p4 a4 b4 k
+        echo k "p1" (show a1) (show b1) "p2" (show a2) "p3" s3 (show b3) "p4" s4b (show a4)
+
+fn :: others Int => ()
+      others k =
+        u1, v1 = x1 (mk 3) (mk 5) k
+        p = Tensor[U32 * 5] with 1
+        u2 = x2 (mk 3) p k
+        u3 = x3 (mk 3) 2 k
+        u4 = x4 (mk 3) (mk 5) k
+        u5 = x5 (mk 3) (mk 5) 3 k
+        a6 = mk 3
+        b6 = mk 5
+        x6 a6 b6 p k
+        u7 = x7 (mk 3) (mk 5) k
+        echo k "x1" (show u1) (show v1) "x2" (show u2) "x3" (show u3) "x4" (show u4)
+        echo k "x5" (show u5) "x6" (show a6) (show b6) "x7" (show u7)
+
+fn :: main => ()
+      main =
+        runs 0
+        runs 1
+        runs 2
+        runs 9
+        others 0
+        others 1
+        others 2
+        others 9
