@@ -344,9 +344,13 @@ fresh:
 
 ; The tensor for a result that the program writes into one of its leaves
 ; (`d<leaf>` after `o`: the statement `a_i = e`, FR-COMP-031 point 16): the
-; tensor in that leaf slot, whoever else holds it. It is taken from the slot
-; (the result has that reference now) and written in place. It must have the
-; shape of the result; the type checker has made sure of its elements.
+; tensor in that leaf slot, whoever else holds it. The leaf is lent: the
+; compiler put the tensor there with no count (ADR-0020, "As built (1.0.87)"),
+; so the slot is emptied here and nothing drops it; the name of the tensor
+; holds it. The value given back is for the loop to find the elements, it is
+; no result of the program (`fx` in rg_fuse, `fz give` in llvm.ridgun). It
+; must have the shape of the result; the type checker has made sure of its
+; elements.
 ; Not the saving of rg_fuse_take, which takes a leaf only when nothing else
 ; holds it: here the program asks for the write.
 define i64 @rg_fuse_into(i64 %slots, i64 %leaf, i64 %kr, i64 %model, i64 %lgm) {

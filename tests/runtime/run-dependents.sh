@@ -122,8 +122,13 @@ cp "$libs"/src/main/ridgun/lib/*.ridgun "$tmp/own/src/main/ridgun/lib/"
 cp "$libs/build.ridgun" "$tmp/own/"
 { echo "import tls"; echo "import mail"; cat main.ridgun; } > "$tmp/own/src/test/ridgun/main.ridgun"
 cd "$tmp/own" || exit 1
+# RIDGUN_NO_CACHE: both are real builds. With the cache of executables a second run of this
+# script took the plain build from the cache (11 MB) and failed the bound against a real
+# strict build (92 MB), on 2026-11-25.
+export RIDGUN_NO_CACHE=1
 plain=$(peak_kb build src/test/ridgun/main.ridgun -o prog3 --quiet)
 strict=$(peak_kb build --strict src/test/ridgun/main.ridgun -o prog4 --quiet)
+unset RIDGUN_NO_CACHE
 if [ "$plain" -eq 0 ] || [ "$strict" -eq 0 ]; then
   echo "FAIL  dependents: the memory of the build was not read (plain $plain KB, strict $strict KB)"
   cat mem.log
