@@ -1259,8 +1259,26 @@ fn :: fuse run too wide [RStmt] RStmt => Bool
 
 fn :: fuse take run next [(String, String)] RStmt [RStmt] String String [String] [RStmt] (String, String) => [RStmt] [RStmt]
       fuse take run next kinds stmt rest kind out vars run (k, o)
-        | k == "" or (kind != "" and (k != kind or o != out)) or (list len run) >= 150 or (fuse run too wide run stmt) = (run, [stmt] :: rest)
-        | otherwise = fuse take run ([(into target (fuse stmt var stmt), k)] :: kinds) rest k o (vars :: [fuse stmt var stmt]) (run :: [stmt])
+        | k == "" or (kind != "" and (k != kind or o != out)) or (list len run) >= 150 or (fuse run too wide run stmt) or (fuse run reads apart run stmt) = (run, [stmt] :: rest)
+        | otherwise = fuse take run ([(into target (fuse stmt var stmt), k)] :: kinds) rest k o (vars :: [into target (fuse stmt var stmt)]) (run :: [stmt])
+
+-- A write `a_i = e` changes the tensor `a` for the statements after it, and a loop reads a
+-- tensor by index (`a_(p_i)`) or inside a number (`a_(0)`) apart from its elements: at any
+-- place, or once before the loop. So a statement that writes `a` and a statement that reads
+-- `a` apart are never in one loop: the one that comes second starts a new loop.
+--   - the write first: `vars` holds the tensor (its name, not the mark of the statement), and
+--     `fuse scalars free` keeps the reader out;
+--   - the reader first: `fuse run reads apart`.
+-- Up to 1.0.86 `vars` held the mark, and the second check did not exist: `c_i = b_(p_i)` and
+-- `b_i = b_i + 1` in one block gave elements of `b` already written.
+fn :: fuse run reads apart [RStmt] RStmt => Bool
+      fuse run reads apart run stmt
+        | is into name (fuse stmt var stmt) = fuse stmts read apart run [into target (fuse stmt var stmt)]
+        | otherwise = False
+
+fn :: fuse stmts read apart [RStmt] [String] => Bool
+      fuse stmts read apart [] _ =  False
+      fuse stmts read apart (stmt:ss) names =  (not (fuse scalars free (fuse toks (fuse stmt code stmt)) (fuse stmt leaves stmt) names)) or (fuse stmts read apart ss names)
 
 -- One program for the statements of a loop. `locals`: the value each name of the loop has, the
 -- newest first.
@@ -1330,17 +1348,33 @@ fn :: fuse outs or last [RStmt] [RStmt] => [RStmt]
       fuse outs or last [] run =  fuse last stmt run
       fuse outs or last outs _ =  outs
 
+-- The results that are writes (`a_i = e`) come first. A destination is lent to the loop
+-- (compiler.ridgun, `fuse lend leaves`) and the runner empties its leaf when it makes that
+-- result; a result with a new name looks for a leaf that nothing else holds after that, so it
+-- never takes a lent one.
+fn :: fuse writes first [RStmt] [RStmt] [RStmt] => [RStmt]
+      fuse writes first [] writes names =  writes :: names
+      fuse writes first (stmt:ss) writes names
+        | is into name (fuse stmt var stmt) = fuse writes first ss (writes :: [stmt]) names
+        | otherwise = fuse writes first ss writes (names :: [stmt])
+
+fn :: fuse all writes [RStmt] => Bool
+      fuse all writes [] =  True
+      fuse all writes (stmt:ss) =  (is into name (fuse stmt var stmt)) and (fuse all writes ss)
+
 fn :: fuse run merged [RStmt] [RStmt] => [RStmt]
       fuse run merged run rest =
-        fuse run emit (fuse run code run [] 0 "" []) (fuse outs or last (fuse run outs run rest run []) run) (":tup-fz" + (fuse stmt var (list nth or run 0 (StmtExpr EUnit))) + ":")
+        fuse run emit (fuse run code run [] 0 "" []) (fuse writes first (fuse outs or last (fuse run outs run rest run []) run) [] []) (":tup-fz" + (fuse stmt var (list nth or run 0 (StmtExpr EUnit))) + ":")
 
 fn :: fuse run emit (String, [RExpr], [(String, Int)]) [RStmt] String => [RStmt]
       fuse run emit (code, leaves, locals) outs tmp =  fuse run emit with (into dest leaves outs code leaves) locals outs tmp
 
 -- `code` and `leaves` have a leaf for the tensor of every write of the run (`into dest leaves`).
 fn :: fuse run emit with (String, [RExpr]) [(String, Int)] [RStmt] String => [RStmt]
-      fuse run emit with (code, leaves) locals outs tmp =
-        [StmtMut tmp (ECall ":fuse:" ([EStr (fuse run out code outs locals leaves code)] :: leaves))] :: (fuse run unpack outs tmp 0 [])
+      fuse run emit with (code, leaves) locals outs tmp
+        -- every result is a write: the loop gives no value
+        | fuse all writes outs = [StmtExpr (ECall ":fuse:" ([EStr (fuse run out code outs locals leaves code)] :: leaves))]
+        | otherwise = [StmtMut tmp (ECall ":fuse:" ([EStr (fuse run out code outs locals leaves code)] :: leaves))] :: (fuse run unpack outs tmp 0 [])
 
 -- A result that is a write (`a_i = e`) names the leaf it goes into: `d<leaf>` after its `o`.
 fn :: fuse run out code [RStmt] [(String, Int)] [RExpr] String => String
@@ -1568,7 +1602,86 @@ fn :: into single code String Int => String
 fn :: fuse repeat case String RFnCase => RFnCase
       fuse repeat case name (FnCase pats ((GuardBranch (EBin OpLtEq (EVar k) (EInt 0)) (ETuple base)):(GuardBranch (EBool True) (EBlock stmts)):[]) body) =
         fuse repeat built name pats k base stmts body (fuse repeat params pats [])
+      -- the same step written with writes in place (`a_i = e`): the branch is one loop whose
+      -- results are all writes, then the call
+      fuse repeat case name (FnCase pats ((GuardBranch (EBin OpLtEq (EVar k) (EInt 0)) EUnit):(GuardBranch (EBool True) (EBlock ((StmtExpr (ECall ":fuse:" ((EStr code):leaves))):(StmtExpr (ECall f args)):[]))):[]) body)
+        | fuse repeat writes fit name k f args (fuse toks code) leaves (fuse repeat params pats []) =
+          FnCase pats [GuardBranch (EBin OpLtEq (EVar k) (EInt 0)) EUnit, GuardBranch (EBool True) (fuse repeat writes node k (fuse toks code) leaves args (fuse drop last (fuse repeat params pats []) []))] body
       fuse repeat case _ c =  c
+
+-- The step with writes in place:
+--     fn :: rounds T T T Int Int => ()
+--           rounds a b key at k
+--             | k <= 0 = ()
+--             | otherwise =
+--               a_i = a_i + (b_i xor key_i)
+--               b_i = (b_i xor a_i) + at
+--               rounds a b key (at + 4) (k - 1)
+-- It is the same step done `k` times, as the form with new names above, and by the same
+-- reasoning: the call gives every tensor as it is, so each time reads what the time before
+-- wrote. The state is the tensors the loop writes; nothing is fed from a result to a leaf
+-- (`f<leaf>`), since a result is written where its leaf is read. What is taken:
+--   - the counter is the last parameter, the first branch is `k <= 0` and gives `()`;
+--   - every result of the loop is a write, into a parameter;
+--   - every parameter is given to the call as it is, or, one that is not written, a number
+--     with a constant added or taken away;
+--   - the loop reads no written tensor by index or inside a number, a moving number only on
+--     its own, and the counter not at all.
+fn :: fuse repeat writes fit String String String [RExpr] [RFuseTok] [RExpr] [String] => Bool
+      fuse repeat writes fit name k f args toks leaves params =
+        others = fuse drop last params []
+        dests = fuse dest names toks leaves []
+        roles = fuse repeat write roles others (fuse drop last expr args []) dests []
+        f == name and (list len params) >= 2 and (list last or params "") == k and not (list contains others "") and (list len args) == (list len params) and (fuse repeat last arg k (list last or args EUnit)) and (list len dests) >= 1 and (fuse tok count outs toks 0) == (list len dests) and not (list contains dests "") and (fuse all in dests others) and (fuse repeat writes plain toks) and (fuse roles all known roles) and not (fuse expr mentions any (ETuple leaves) [k]) and (fuse repeat leaves ok toks leaves dests (fuse role names others roles "step" []))
+
+-- The names of the tensors the loop writes, "" for a destination that is not a name.
+fn :: fuse dest names [RFuseTok] [RExpr] [String] => [String]
+      fuse dest names [] _ acc =  acc
+      fuse dest names ((FtInto pos):ts) leaves acc =  fuse dest names ts leaves (acc :: [fuse leaf name (list nth or leaves pos EUnit)])
+      fuse dest names (_:ts) leaves acc =  fuse dest names ts leaves acc
+
+fn :: fuse leaf name RExpr => String
+      fuse leaf name (EVar v) =  v
+      fuse leaf name _ =  ""
+
+fn :: fuse tok count outs [RFuseTok] Int => Int
+      fuse tok count outs [] n =  n
+      fuse tok count outs (FtOut:ts) n =  fuse tok count outs ts (n + 1)
+      fuse tok count outs (_:ts) n =  fuse tok count outs ts n
+
+fn :: fuse all in [String] [String] => Bool
+      fuse all in [] _ =  True
+      fuse all in (x:xs) all =  (list contains all x) and (fuse all in xs all)
+
+-- No total, no write by index, no step that repeats already.
+fn :: fuse repeat writes plain [RFuseTok] => Bool
+      fuse repeat writes plain [] =  True
+      fuse repeat writes plain ((FtReduce _):_) =  False
+      fuse repeat writes plain (FtScatter:_) =  False
+      fuse repeat writes plain (FtCount:_) =  False
+      fuse repeat writes plain ((FtFeed _):_) =  False
+      fuse repeat writes plain ((FtStep _):_) =  False
+      fuse repeat writes plain (_:ts) =  fuse repeat writes plain ts
+
+fn :: fuse repeat write roles [String] [RExpr] [String] [(String, Int)] => [(String, Int)]
+      fuse repeat write roles [] _ _ acc =  acc
+      fuse repeat write roles (param:ps) (arg:args) dests acc =  fuse repeat write roles ps args dests (acc :: [fuse repeat write role param arg (list contains dests param)])
+      fuse repeat write roles (_:ps) [] dests acc =  fuse repeat write roles ps [] dests (acc :: [("", 0)])
+
+fn :: fuse repeat write role String RExpr Bool => String Int
+      fuse repeat write role param (EVar v) _
+        | v == param = ("same", 0)
+      fuse repeat write role param (EBin OpAdd (EVar v) (EInt c)) False
+        | v == param = ("step", c)
+      fuse repeat write role param (EBin OpSub (EVar v) (EInt c)) False
+        | v == param = ("step", 0 - c)
+      fuse repeat write role _ _ _ =  ("", 0)
+
+-- The loop as it is, each moving number as `v<c>`, run `k` times (` n`, the counter last).
+fn :: fuse repeat writes node String [RFuseTok] [RExpr] [RExpr] [String] => RExpr
+      fuse repeat writes node k toks leaves args others =
+        roles = fuse repeat write roles others (fuse drop last expr args []) (fuse dest names toks leaves []) []
+        ECall ":fuse:" ([EStr ((fuse repeat body toks leaves (fuse count toks 0) others roles "") + " n")] :: leaves :: [EVar k])
 
 fn :: fuse repeat params [RPattern] [String] => [String]
       fuse repeat params [] acc =  acc

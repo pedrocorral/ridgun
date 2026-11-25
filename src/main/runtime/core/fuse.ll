@@ -361,6 +361,17 @@ shape:
   ; elements of different sizes (`a_i = b_i as U32`), so the dimensions are
   ; read with the size of each
   %lg = call i64 @rg_fuse_klg(i64 %kr)
+  ; the usual case first: the destination is the model itself, or has elements of
+  ; the size of the model's (one comparison of the two shapes, as `rg_fuse_take`)
+  %isme = icmp eq i64 %v, %model
+  br i1 %isme, label %take, label %other
+other:
+  %samelg = icmp eq i64 %lg, %lgm
+  br i1 %samelg, label %quick, label %sized
+quick:
+  %qs = call i1 @rg_fuse_same_shape(i64 %v, i64 %model, i64 %lg)
+  br i1 %qs, label %take, label %differ
+sized:
   %rv = call i64 @rg_fuse_rank(i64 %v, i64 %lg)
   %rm = call i64 @rg_fuse_rank(i64 %model, i64 %lgm)
   %req = icmp eq i64 %rv, %rm
@@ -1355,6 +1366,31 @@ stored:
   %e1 = add i64 %e, 1
   br label %elem
 finish:
+  br label %fx
+fx:
+  ; a result with a destination is no value: the tensor was lent, its name holds it.
+  ; Its place among the results is the unit; `fxany` says that some result is a value.
+  %fxi = phi i64 [ 0, %finish ], [ %fxi1, %fxn ]
+  %fxany = phi i64 [ 0, %finish ], [ %fxany1, %fxn ]
+  %fxm = icmp ult i64 %fxi, %nres
+  br i1 %fxm, label %fxb, label %fxdone
+fxb:
+  %fxo = shl i64 %fxi, 3
+  %fxda = add i64 %dd, %fxo
+  %fxd = call i64 @rg_ld(i64 %fxda)
+  %fxh = icmp sge i64 %fxd, 0
+  br i1 %fxh, label %fxz, label %fxk
+fxz:
+  %fxta = add i64 %ot, %fxo
+  call void @rg_st(i64 %fxta, i64 0)
+  br label %fxn
+fxk:
+  br label %fxn
+fxn:
+  %fxany1 = phi i64 [ %fxany, %fxz ], [ 1, %fxk ]
+  %fxi1 = add i64 %fxi, 1
+  br label %fx
+fxdone:
   call void @rg_drop_slots(i64 %slots, i64 %nl)
   br i1 %reduces, label %retr, label %rets
 retr:
@@ -1367,6 +1403,11 @@ retnum:
   %fnum = call i64 @rg_fuse_number(i64 %facc, i64 %redk)
   ret i64 %fnum
 rets:
+  %fxnone = icmp eq i64 %fxany, 0
+  %fxhas = icmp ne i64 %nres, 0
+  %fxunit = and i1 %fxnone, %fxhas
+  br i1 %fxunit, label %retz, label %retv
+retv:
   br i1 %single, label %ret1, label %retn
 ret1:
   %res = call i64 @rg_ld(i64 %ot)

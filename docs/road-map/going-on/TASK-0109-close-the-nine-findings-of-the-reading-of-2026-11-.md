@@ -16,7 +16,7 @@ context_files:              # THE ONLY files an agent must read to work on this 
   - docs/compiler/stable.md
 scope: [src/main/ridgun/lib/llvm.ridgun, src/main/ridgun/lib/compiler.ridgun, src/main/ridgun/lib/ast.ridgun, src/main/ridgun/stable/main.ridgun, src/main/runtime/core/bytes.ll, docs/compiler, docs/requirements, tests]   # paths/globs this task will change (aix task start warns when two going-on tasks overlap)
 owner: agent-001
-claimed: 2026-11-25T14:50:34Z
+claimed: 2026-11-25T16:45:36Z
 claimed_by: claude claude@solarfall
 policy:                     # a cycle for this task only (hotfix, release, ...); empty = the project's (aix policy)
 ---

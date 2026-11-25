@@ -38,6 +38,16 @@ verified_by: [TS-COMP-031]
              rounds a1 b1 (k - 1)
    ```
    The form that is recognised: the counter is the last parameter; the first branch is `k <= 0` and gives back some of the parameters, in their order (the state); the second is the statements of one loop followed by the call, with one new name for each tensor of the state and `k - 1`. Every other parameter goes to the call as it is (a tensor that does not change, a table read by index), or, when it is a number, with a constant added or taken away (`at + 4`): the loop then reads a number that moves by that much each time. The loop does not read the state by index.
+   The same step written with writes in place (point 16) is taken too: the first branch is `k <= 0` and gives `()`; the second is one loop whose results are all writes into parameters, followed by the call with every parameter as it is (a number that is not written may move by a constant) and `k - 1`. Each time reads what the time before wrote, so nothing goes from a result to a tensor. Not taken, and run as written: a step that reads its counter, a step that reads a written tensor by index or inside a number, a call that gives the tensors in other places.
+   ```ridgun
+   fn :: rounds Tensor[U32 * n] Tensor[U32 * n] Int => ()
+         rounds a b k
+           | k <= 0 = ()
+           | otherwise =
+             a_i = a_i + b_i
+             b_i = (b_i xor a_i) rotl 7
+             rounds a b (k - 1)
+   ```
    Statements that read a tensor by index join a loop like the others, when that tensor does not come from the statements of the loop.
 7. **In place.** A tensor that the expression reads for the last time, and that nothing else holds, takes a result instead of a new tensor. A tensor with another name or another owner is never written.
 8. **The instructions of the machine.** With the LLVM back end the loop is in the program itself, on untagged elements of the machine type, in three versions: plain x86-64, AVX2 and AVX-512. The program runs the widest the machine has; `RIDGUN_CPU=2` or `RIDGUN_CPU=3` in the environment keeps it at the plain or the AVX2 version. The other back ends (the pure x86-64 encoder, WebAssembly) run the same expression in the runtime, element by element: the same result, slower.
@@ -97,6 +107,10 @@ The cryptography of the libraries used tensors as arrays and did every step elem
 28. **AC-28**: `a_i = b_i + 1` with tensors of 3 and 4 elements stops the program with the message of point 15 for shapes that differ; `a_i = r_i` with `a` a `Tensor[U32]` and `r` a `Tensor[Real]` does not build; `n_i = b_i` with `n` an `Int` in scope does not build; `a_i = 5` with a tensor `a` in scope does not build, and neither does `mut a_i = 5`; the message says what the statement means.
 29. **AC-29**: `r_ij = x_ij xor y_ij` with no `r` in scope binds a new tensor named `r_ij`, as before; `q_i = q_(p_i)` with `p = 1 2 3 3` on `1 2 3 4` leaves `2 3 4 4` (the value is made before it is written; compare AC-23, where the write by index goes in order).
 30. **AC-30**: the cases of AC-25 to AC-29 print the same with the LLVM back end at levels 2, 3 and 4, with the pure x86-64 encoder and with WebAssembly.
+31. **AC-31**: a tensor written by `a_i = e` is lent to the loop: the loop is no holder of it and gives no value for it. After a loop with a write and a new name the written tensor, its second name and the new tensor read their elements; a tensor made, written and dropped in a function called 2 000 times leaves no block; ten double rounds of ChaCha20 on sixteen tensors written in place take no more time than written with new names that move.
+32. **AC-32**: a function that writes its tensors in place and calls itself with them and `k - 1` gives, for 0, 1, 2 and 50 times, what the step done that many times gives; a number that moves is read anew each time; a second holder reads the written elements; nothing is reserved; a function that reads its counter, and one that gives its tensors in other places, give the values of the function as written.
+33. **AC-33**: a statement that writes a tensor in place and a statement that reads that tensor by index (`a_(p_i)`) or inside a number (`a_(0)`) are two loops, in either order: the reader sees the tensor as it was before a later write and as it is after an earlier one.
+34. **AC-34**: a step that repeats and reads a tensor after a number that moves (`a1 = a_i + at`, `b1 = b_i + a1_i`) builds and gives the values of the step done that many times.
 
 ## Not in scope
 - Signed packed types (`I8`, `I16`, `I32`): they keep 64 bits per element.
@@ -108,9 +122,13 @@ The cryptography of the libraries used tensors as arrays and did every step elem
 - Statements joined across function calls: a loop is made of statements written one after the other in one block.
 - ARM64, Windows and macOS: their runtime is not the IR runtime yet (TASK-0096).
 
-## State of point 16 (ridgunc 1.0.85)
+## State of point 16 (ridgunc 1.0.87)
 | Criterion | State |
 |---|---|
 | AC-25, AC-26, AC-27, AC-29 | Done: `tests/cases/tensors/write_every_element_of_a_tensor_in_place.ridgun`; `tests/cases/perf/element_writes_in_place_cost_no_more_than_new_names.ridgun` (time and memory) |
 | AC-28 | Done: `write_every_element_of_another_shape_fails`, `..._of_another_element_type_fails`, `write_every_element_of_a_number_fails`, `tensor_name_with_a_subscript_bound_to_a_plain_value_fails`, `tensor_name_with_a_subscript_bound_with_mut_fails` (1.0.86) |
 | AC-30 | The cases run with LLVM, the pure x86-64 encoder and WebAssembly. The levels 2, 3 and 4 of the LLVM back end: `tests/runtime/run-fuse-levels.sh` has to take the first case in |
+| AC-31 | Done (1.0.87): `tests/cases/tensors/lent_destination_keeps_its_holders.ridgun`; `tests/cases/perf/sixteen_writes_in_place_against_sixteen_new_names.ridgun` (the two `chacha rounds` of libs, commits `8b674b0` and `819dd23`). Measured, sixteen tensors of one element, ten double rounds: 2 120 ns in place on 1.0.86, 364 ns on 1.0.87; with new names 1 150 ns on both. |
+| AC-32 | Done (1.0.87): `tests/cases/tensors/writes_in_place_repeated_by_a_counter.ridgun`. |
+| AC-33 | Done (1.0.87): `tests/cases/tensors/write_and_read_apart_are_two_loops.ridgun`. A fault of 1.0.85 and 1.0.86: wrong elements, no message. |
+| AC-34 | Done (1.0.87): `tests/cases/tensors/repeated_step_reads_a_tensor_after_a_moving_number.ridgun`. A fault since the step that repeats has a number that moves: the program did not build. |

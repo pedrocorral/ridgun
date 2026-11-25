@@ -1,0 +1,21 @@
+-- @tests TS-COMP-031
+-- aspect: result, errors
+-- case: a step that repeats reads a tensor after a number that moves (`a1 = a_i + at` then `b1 = b_i + a1_i`): it builds and gives the values of the step done three times (up to 1.0.86 the LLVM back end wrote the address of the tensor after the number, and LLVM refused the module: "PHI nodes not grouped at top of basic block")
+-- source: FR-COMP-031 point 6, AC-34; found on 2026-11-25 while the form in place was added to the step that repeats
+-- expect-output:
+--   15 22
+
+fn :: step Tensor[U32 * 2] Tensor[U32 * 2] Int Int => Tensor[U32 * 2] Tensor[U32 * 2]
+      step a b at k
+        | k <= 0 = (a, b)
+        | otherwise =
+          a1 = a_i + at
+          b1 = b_i + a1_i
+          step a1 b1 (at + 4) (k - 1)
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 2] with 0
+        b = Tensor[U32 * 2] with 0
+        x, y = step a b 1 3
+        echo x_(0) y_(1)

@@ -1123,14 +1123,26 @@ fn :: fz dest leaf [RFz] Int => Int
         | out == j = leaf
       fz dest leaf (_:ts) j =  fz dest leaf ts j
 
-fn :: fz give Int Int => String
+-- What the loop gives: its result, or a tuple of its results. A result with a destination
+-- (`a_i = e`) is no value: the tensor was lent (compiler.ridgun, `fuse lend leaves`) and its
+-- name holds it. Its place in the tuple is the unit; a loop whose results are all writes gives
+-- the unit and makes no tuple.
+fn :: fz give Int [RFz] => String
       fz give 0 _ =  "  ret i64 %res0\n"
-      fz give nout _ =  "  %tp = alloca [{nout} x i64], align 8\n" + (fz give stores nout 0 "") + "  %tup = call i64 @__rg_rt_make_tuple(ptr %tp, i64 {nout})\n  ret i64 %tup\n"
+      fz give nout toks
+        | fz all dests toks nout 0 = "  ret i64 0\n"
+        | otherwise = "  %tp = alloca [{nout} x i64], align 8\n" + (fz give stores toks nout 0 "") + "  %tup = call i64 @__rg_rt_make_tuple(ptr %tp, i64 {nout})\n  ret i64 %tup\n"
 
-fn :: fz give stores Int Int String => String
-      fz give stores nout j acc
+fn :: fz all dests [RFz] Int Int => Bool
+      fz all dests toks nout j
+        | j >= nout = True
+        | otherwise = (fz dest leaf toks j) >= 0 and (fz all dests toks nout (j + 1))
+
+fn :: fz give stores [RFz] Int Int String => String
+      fz give stores toks nout j acc
         | j >= nout = acc
-        | otherwise = fz give stores nout (j + 1) (acc + "  %tpa{j} = getelementptr inbounds i64, ptr %tp, i64 {j}\n  store i64 %res{j}, ptr %tpa{j}, align 8\n")
+        | (fz dest leaf toks j) >= 0 = fz give stores toks nout (j + 1) (acc + "  %tpa{j} = getelementptr inbounds i64, ptr %tp, i64 {j}\n  store i64 0, ptr %tpa{j}, align 8\n")
+        | otherwise = fz give stores toks nout (j + 1) (acc + "  %tpa{j} = getelementptr inbounds i64, ptr %tp, i64 {j}\n  store i64 %res{j}, ptr %tpa{j}, align 8\n")
 
 -- The rows, for a program with tensors of the first or of the last dimensions only.
 fn :: fz row shape Bool Int Int => String
@@ -1189,7 +1201,9 @@ fn :: llvm fuse repeat loops Int [RFz] [RFz] [String] String [String] => [String
       llvm fuse repeat loops cl all [] body pre srcs =
         ["  %badp = alloca i1, align 1\n  store i1 false, ptr %badp, align 1\n  %rpos = icmp sgt i64 %w{cl}, 1\n  %reps = select i1 %rpos, i64 %w{cl}, i64 1\n  br label %chead\nchead:\n  %cs = phi i64 [ 0, %" + pre + " ], [ %ce, %rdone ]\n  %cmore = icmp ult i64 %cs, %total\n  br i1 %cmore, label %cbody, label %done\ncbody:\n  %ce0 = add i64 %cs, 256\n  %cfit = icmp ult i64 %ce0, %total\n  %ce = select i1 %cfit, i64 %ce0, i64 %total\n  br label %rhead\nrhead:\n  %rr = phi i64 [ 0, %cbody ], [ %rr1, %rlatch ]\n"] :: srcs :: ["  br label %head\nhead:\n  %e = phi i64 [ %cs, %rhead ], [ %e1, %body ]\n  %more = icmp ult i64 %e, %ce\n  br i1 %more, label %body, label %rlatch\nbody:\n"] :: body :: ["  %e1 = add nuw i64 %e, 1\n  br label %head, !llvm.loop !7002\nrlatch:\n  %rr1 = add nuw i64 %rr, 1\n  %rmore = icmp ult i64 %rr1, %reps\n  br i1 %rmore, label %rhead, label %rdone\nrdone:\n  br label %chead\n"]
       llvm fuse repeat loops cl all ((FzT 0 i):ts) body pre srcs =
-        llvm fuse repeat loops cl all ts body pre (srcs :: ["  %src{i} = phi ptr [ %p{i}, %cbody ], [ " + (fz src after (fz feeder all i) i) + ", %rlatch ]\n"])
+        -- in front of what is there: every phi of the block comes before the numbers that
+        -- move (up to 1.0.86 a tensor read after a moving number gave a module LLVM refused)
+        llvm fuse repeat loops cl all ts body pre (["  %src{i} = phi ptr [ %p{i}, %cbody ], [ " + (fz src after (fz feeder all i) i) + ", %rlatch ]\n"] :: srcs)
       llvm fuse repeat loops cl all ((FzV i c):ts) body pre srcs =
         llvm fuse repeat loops cl all ts body pre (srcs :: ["  %wm{i} = mul i64 %rr, {c}\n  %wv{i} = add i64 %w{i}, %wm{i}\n"])
       llvm fuse repeat loops cl all (_:ts) body pre srcs =  llvm fuse repeat loops cl all ts body pre srcs
@@ -1228,7 +1242,7 @@ fn :: llvm fuse fn of Int Int [RFz] [String] Int Bool => String
         head = "  %lk = alloca [{nla} x i64], align 8\n  %lki = ptrtoint ptr %lk to i64\n  %from = alloca i64, align 8\n  store i64 0, ptr %from, align 8\n"
         shape = "  %si = ptrtoint ptr %slots to i64\n  %total = add i64 %n{m}, 0\n  %empty = icmp eq i64 %total, 0\n" + (fz row shape nested m lgm)
         good = "  br i1 " + (fz chk name chk) + ", label %good, label %differ\ndiffer:\n  call void @rg_fuse_shapes()\n  unreachable\ngood:\n" + (fz results toks (fz tensor outs (fz st outs st)) m lgm nl 0 "") + (join str tree (fz chk code tabs)) + "  %full = xor i1 %empty, true\n  %gbad = and i1 " + (fz chk name tabs) + ", %full\n  br i1 %gbad, label %oob, label %start\noob:\n  call void @rg_oob()\n  unreachable\nstart:\n"
-        done = "done:\n" + (fz done check nested (cl >= 0)) + "  call void @rg_drop_slots(i64 %si, i64 {nl})\n" + (fz give or number (fz st outs st) nout) + "}}\n\n"
+        done = "done:\n" + (fz done check nested (cl >= 0)) + "  call void @rg_drop_slots(i64 %si, i64 {nl})\n" + (fz give or number (fz st outs st) nout toks) + "}}\n\n"
         rest = join str tree ([head] :: loads :: [shape] :: (fz chk code chk) :: [good] :: (llvm fuse loops pick cl nested toks lkinds (fz st code st) "start" (fz bad lines (fz st flags st) "%bad" 0 "") (fz acc phi (fz st outs st) (fz reduce id toks))) :: [done])
         (llvm fuse dispatch off kinds) + (llvm fuse head off kinds "b" "") + rest + (llvm fuse head off kinds "x" " \"target-features\"=\"+avx,+avx2\"") + rest + (llvm fuse head off kinds "z" " \"target-features\"=\"+avx,+avx2,+avx512f,+avx512bw,+avx512dq,+avx512vl\" \"prefer-vector-width\"=\"512\"") + rest
 
@@ -1243,12 +1257,12 @@ fn :: fz acc phi [String] Int => String
         | str starts with k "=" = "  %acc = phi " + (fz join start (str slice k 1 (str len k)) id) + ", %start ], [ %acc1, %body ]\n"
       fz acc phi _ _ =  ""
 
-fn :: fz give or number [String] Int => String
-      fz give or number (k:[]) nout
+fn :: fz give or number [String] Int [RFz] => String
+      fz give or number (k:[]) nout _
         | k == "!" = "  ret i64 0\n"
         | k == "=R" = "  %num = select i1 %empty, double 0.0, double %acc\n  %numv = call i64 @rg_real(double %num)\n  ret i64 %numv\n"
         | str starts with k "=" = "  %num = select i1 %empty, i64 0, i64 %acc\n  %numv = call i64 @__rg_box_i64(i64 %num)\n  ret i64 %numv\n"
-      fz give or number _ nout =  fz give nout 0
+      fz give or number _ nout toks =  fz give nout toks
 
 -- After the loop: an index that was outside its tensor stops the program.
 fn :: fz done check Bool Bool => String

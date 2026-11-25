@@ -1,0 +1,57 @@
+-- @tests TS-COMP-031
+-- aspect: result, memory, context, neighbours
+-- case: a tensor written by `a_i = e` is lent to the loop, which is no holder of it: after a loop with a write and a new name, the written tensor, its second name and the new tensor all read their elements; a tensor made, written and dropped in a function called 2 000 times leaves no block and frees none twice; a tensor written in its last statement is dropped once by its name; a loop of writes only gives no value
+-- source: FR-COMP-031 point 16, AC-31; ADR-0020 (the destination is lent); TASK-0113
+-- expect-output:
+--   3 3 6 2
+--   7 0
+--   12 0
+--   9 9
+
+fn :: once Int => Int
+      once k =
+        t = Tensor[U32 * 8] with 3
+        u = Tensor[U32 * 8] with 4
+        t_i = t_i + u_i
+        u_i = u_i + t_i
+        t_(7)
+
+fn :: many Int Int => Int
+      many n acc
+        | n <= 0 = acc
+        | otherwise = many (n - 1) (once n)
+
+fn :: last write Tensor[U32 * 4] Tensor[U32 * 4] => Int
+      last write a b =
+        v = b_(0) + a_(0)
+        a_i = a_i + b_i
+        v
+
+fn :: lasts Int Int => Int
+      lasts n acc
+        | n <= 0 = acc
+        | otherwise =
+          x = Tensor[U32 * 4] with 5
+          y = Tensor[U32 * 4] with 7
+          lasts (n - 1) (last write x y)
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 4] with 1
+        b = Tensor[U32 * 4] with 2
+        kept = a
+        a_i = a_i + b_i
+        c = a_i * 2
+        echo a_(0) kept_(3) c_(2) b_(1)
+        n0 = cmm live blocks
+        r = many 2000 0
+        n1 = cmm live blocks
+        echo r (n1 - n0)
+        r2 = lasts 2000 0
+        n2 = cmm live blocks
+        echo r2 (n2 - n1)
+        p = Tensor[U32 * 4] with 4
+        q = Tensor[U32 * 4] with 5
+        p_i = p_i + q_i
+        q_i = q_i + 4
+        echo p_(0) q_(3)

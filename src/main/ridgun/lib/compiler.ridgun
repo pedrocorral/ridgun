@@ -2582,6 +2582,10 @@ fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
         | str starts with fname "#take " = lower take field env (str slice fname 6 (str len fname)) tr sp st
       lower expr env (ECall "#move" ((EVar u):[])) _ sp st =
         nc emit st (NMoveSlot (env var slot env u)) sp
+      -- A tensor lent to a loop that writes it (`fuse lend leaves`): the value of the slot, with
+      -- no new holder.
+      lower expr env (ECall "#lend" ((EVar u):[])) _ sp st =
+        nc emit st (NPeekSlot (env var slot env u)) sp
       lower expr _ (EInt n) _ sp st =
         lower int lit n sp st
       lower expr env (EReal r) _ sp st =
@@ -2748,7 +2752,7 @@ fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
       lower expr env (ECall ":fuse:" ((EStr code):leaves)) bound_locals sp st =
         count = list len leaves
         prog = fuse rt code code
-        st1 = lower expr list to slots env leaves bound_locals sp 0 st
+        st1 = lower expr list to slots env (fuse lend leaves leaves (fuse dest leaves (fuse toks code) []) 0 []) bound_locals sp 0 st
         nc emit st1 (NHadamard (1000 + (fuse kinds code env (fuse toks code) leaves 1 0)) sp (env str off env prog) (str len prog)) (sp + count + 1)
       lower expr env (ECall fname args) bound_locals sp st =
         lower call expr env fname args bound_locals sp st
@@ -5737,6 +5741,33 @@ fn :: fuse leaf uses [RExpr] String Int => Int
       fuse leaf uses (leaf:ls) v n
         | list contains (cmm expr vars leaf []) v = fuse leaf uses ls v (n + 1)
         | otherwise = fuse leaf uses ls v n
+
+-- The destination of a write `a_i = e` (FR-COMP-031 point 16, ADR-0020) is lent to the loop.
+-- The loop writes the elements of a tensor that its name holds before, during and after the
+-- loop; it is no new holder of it, and it gives nothing back. So the leaf of a destination is
+-- the value of the slot of the name (`#lend`, `NPeekSlot`), with no count taken, and the
+-- runners (`rg_fuse_into`) empty that leaf and give no value for that result. Up to 1.0.86 the
+-- leaf was a second holder and the tensor came back as a result: for each loop and each
+-- destination a count taken, a place in a tuple and a count given back, which made sixteen
+-- writes in place cost more than sixteen new names that move (libs, 2026-11-25).
+-- A destination that is read for the last time (`#move`) is lent too: its name still drops it.
+fn :: fuse dest leaves [RFuseTok] [Int] => [Int]
+      fuse dest leaves [] acc =  acc
+      fuse dest leaves ((FtInto k):ts) acc =  fuse dest leaves ts (acc :: [k])
+      fuse dest leaves (_:ts) acc =  fuse dest leaves ts acc
+
+fn :: fuse lend leaves [RExpr] [Int] Int [RExpr] => [RExpr]
+      fuse lend leaves [] _ _ acc =  acc
+      fuse lend leaves (leaf:ls) dests i acc =  fuse lend leaves ls dests (i + 1) (acc :: [fuse lend leaf leaf (fuse int in dests i)])
+
+fn :: fuse lend leaf RExpr Bool => RExpr
+      fuse lend leaf (EVar v) True =  ECall "#lend" [EVar v]
+      fuse lend leaf (ECall "#move" ((EVar v):[])) True =  ECall "#lend" [EVar v]
+      fuse lend leaf leaf _ =  leaf
+
+fn :: fuse int in [Int] Int => Bool
+      fuse int in [] _ =  False
+      fuse int in (k:ks) i =  k == i or (fuse int in ks i)
 
 fn :: expr tensor raw kind RNativeEnv RExpr => String
       expr tensor raw kind env (EVar v) =  env tensor raw kind env v

@@ -1,0 +1,40 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours
+-- case: a statement that writes a tensor in place and a statement that reads that tensor by index or inside a number are not one loop, in either order: the reader sees the tensor as it was before a later write, and as it is after an earlier one (up to 1.0.86 `c_i = b_(p_i)` followed by `b_i = b_i + 1` read elements already written, and `e_i = e_i + d_(0)` after `d_i = d_i + 9` read the old `d_(0)`)
+-- source: FR-COMP-031 point 16, AC-33; ADR-0020; found while reading the loop of 1.0.86, 2026-11-25
+-- expect-output:
+--   40 30 20 10 11 41
+--   42 32 22 12
+--   10 15
+--   6 10
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 4] with 0
+        b = Tensor[U32 * 4]
+        b_(0) = 10
+        b_(1) = 20
+        b_(2) = 30
+        b_(3) = 40
+        p = Tensor[U32 * 4]
+        p_(0) = 3
+        p_(1) = 2
+        p_(2) = 1
+        p_(3) = 0
+        a_i = b_(p_i)
+        b_i = b_i + 1
+        echo a_(0) a_(1) a_(2) a_(3) b_(0) b_(3)
+        c = Tensor[U32 * 4] with 0
+        b_i = b_i + 1
+        c_i = b_(p_i)
+        echo c_(0) c_(1) c_(2) c_(3)
+        d = Tensor[U32 * 4] with 1
+        e = Tensor[U32 * 4] with 5
+        d_i = d_i + 9
+        e_i = e_i + d_(0)
+        echo d_(0) e_(3)
+        f = Tensor[U32 * 4] with 1
+        g = Tensor[U32 * 4] with 5
+        g_i = g_i + f_(0)
+        f_i = f_i + 9
+        echo g_(0) f_(3)

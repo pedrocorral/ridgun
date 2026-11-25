@@ -1,7 +1,7 @@
 ---
 id: TASK-0110
 title: The test specifications the tests point at: TS-COMP, TS-VM and TS-UNIT documents in docs/tests
-status: pending             # pending | going-on | blocked | completed
+status: going-on
 created: 2026-11-25
 completed:
 requirements: []            # FR-*/NFR-* this task delivers or touches
@@ -9,9 +9,9 @@ tests: []                   # TS-* to automate
 security: []                # VUL-* to address
 context_files: []           # THE ONLY files an agent must read to work on this task
 scope: []                   # paths/globs this task will change (aix task start warns when two going-on tasks overlap)
-owner:                      # the seat that holds it (agent-001 ...), signed by aix task start
-claimed:
-claimed_by:                 # tool user@host behind the seat at that moment (stays after the seat is released)
+owner: agent-001
+claimed: 2026-11-25T17:39:16Z
+claimed_by: claude claude@solarfall
 policy:                     # a cycle for this task only (hotfix, release, ...); empty = the project's (aix policy)
 ---
 # TASK-0110 — The test specifications the tests point at
