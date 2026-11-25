@@ -8,7 +8,7 @@ updated: 2026-10-22
 depends_on:
   - FR-COMP-003
   - FR-COMP-005
-verified_by: []
+verified_by: [TS-COMP-008]
 ---
 # FR-COMP-008 — Unified Space-Separated Tuple and Sequence Type Signatures
 

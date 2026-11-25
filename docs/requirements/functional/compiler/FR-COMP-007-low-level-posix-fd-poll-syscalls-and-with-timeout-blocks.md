@@ -11,6 +11,7 @@ related: [ADR-0008]
 depends_on:
   - FR-COMP-004
   - FR-COMP-006
+verified_by: [TS-COMP-005, TS-VM-002]
 ---
 # FR-COMP-007 — Cross-platform PAL I/O, polling, process & syscall primitives and declarative `with timeout` blocks
 

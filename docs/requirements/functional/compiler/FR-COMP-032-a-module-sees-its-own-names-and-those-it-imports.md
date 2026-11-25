@@ -9,7 +9,7 @@ depends_on:
   - FR-COMP-024
   - FR-COMP-028
 related: []
-verified_by: []
+verified_by: [TS-COMP-032]
 ---
 # FR-COMP-032 — A module sees its own names and those of the modules it imports
 

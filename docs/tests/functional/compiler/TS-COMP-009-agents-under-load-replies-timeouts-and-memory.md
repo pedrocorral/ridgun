@@ -1,0 +1,73 @@
+---
+id: TS-COMP-009
+title: Agents shared by several threads give each asker its own reply, do not block each other, wait with a timeout, and free what they make
+level: functional
+covers: [FR-COMP-009]
+status: automated
+automated_in:
+  - tests/cases/agents/agent_replies_mixed_send_receive.ridgun
+  - tests/cases/agents/agent_replies_with_ask.ridgun
+  - tests/cases/agents/answers_reach_the_asker_with_send_and_ask_mixed.ridgun
+  - tests/cases/agents/hang_agents_sys_poll.ridgun
+  - tests/cases/agents/receive_from_timeout_gives_ok_or_err_timeout.ridgun
+  - tests/cases/agents/rg108_send_same_string_twice.ridgun
+  - tests/cases/agents/values_made_by_agents_are_freed_by_the_caller.ridgun
+---
+# TS-COMP-009 — Agents under load: replies, timeouts and memory
+
+## Preconditions / fixtures
+- The compiler `bin/ridgunc` is built (or `RIDGUNC` names another build).
+- The LLVM tools (`opt`, `llc`) and `ld` are installed. The runner builds each case for LLVM and for the pure x86-64 encoder (`--target x86_64-elf`).
+- A machine with more than one core: the cases start up to 8 client agents at once.
+- Run the group: `sh tests/run-groups.sh agents`. Do not run it under `nice`: five cases have a time limit.
+- Run the same cases for WebAssembly: `FLAGS=--wasm sh tests/run-groups.sh agents`. The runner does not run `values_made_by_agents_are_freed_by_the_caller.ridgun` there: it carries `-- needs-threads`, and a WebAssembly program has one thread.
+- The time limits (`max-ms`) are checked on LLVM only. The memory limit (`max-rss-mb`) is checked on both native builds.
+
+## Steps / inputs
+| Test file | What it checks |
+|---|---|
+| `tests/cases/agents/agent_replies_mixed_send_receive.ridgun` | 8 client agents at once use one stateful agent with `send` and `receive from`. Each client gets its own replies: 0 wrong answers, within 10 s. |
+| `tests/cases/agents/agent_replies_with_ask.ridgun` | The same with `ask`: 0 wrong answers, within 10 s. |
+| `tests/cases/agents/answers_reach_the_asker_with_send_and_ask_mixed.ridgun` | The main thread uses `send` and reads with `try receive from`, while 8 client agents use `ask` on the same stateful agent. Each answer reaches the thread that asked: 0 wrong answers for the clients and for the main thread, and 300 answers for the main thread, within 20 s. |
+| `tests/cases/agents/hang_agents_sys_poll.ridgun` | 8 agents at once each start an inner agent that calls `sys poll`. All end with the right values within 5 s: no deadlock. |
+| `tests/cases/agents/receive_from_timeout_gives_ok_or_err_timeout.ridgun` | `receive from timeout` gives `Ok v` when an item is in the channel, at once or within the time, and `Err Timeout` when the time passes first. A wait is not longer than a second. |
+| `tests/cases/agents/rg108_send_same_string_twice.ridgun` | An immutable `String` parameter is sent to two agents in the same function, and the build passes (register item RG-108). |
+| `tests/cases/agents/values_made_by_agents_are_freed_by_the_caller.ridgun` | Four agents answer 150 questions each with a list of 400 texts. The caller adds the lengths and drops the lists. The sum is right and the program stays inside 200 MB and 20 s. |
+
+## Expected results (map to acceptance criteria)
+- FR-COMP-009 AC-1 → partly: `rg108_send_same_string_twice.ridgun` makes two stateless agents with `agent fn`, sends one message to each and reads each result with `receive from`. Missing: several messages to one agent in FIFO order, and a message of several arguments. The unmarked case `tests/cases/agents/stateless_fifo.ridgun` proves them.
+- FR-COMP-009 AC-2 → partly: `agent_replies_mixed_send_receive.ridgun`, `agent_replies_with_ask.ridgun` and `answers_reach_the_asker_with_send_and_ask_mixed.ridgun` prove that one stateful agent gives right answers to many messages from several threads at once. Missing: a direct check of the two step forms (`S M => S` and `S M => S R`) and a check of leaks. The unmarked cases `tests/cases/agents/stateful_and_ask.ridgun` and `tests/cases/agents/stateful_state_shaped_like_a_pair.ridgun` prove the two forms.
+- FR-COMP-009 AC-3 → partly: `answers_reach_the_asker_with_send_and_ask_mixed.ridgun` reads 300 answers with `try receive from`. Missing: `None` on an empty mailbox, `stop` and `agent alive`. The unmarked case `tests/cases/agents/try_receive_and_stop.ridgun` proves them.
+- FR-COMP-009 AC-4 → not proven by an automated test of this TS. The unmarked case `tests/cases/removed/spawn_fails.ridgun` proves that `spawn` and `join` do not compile. No test reads the book editions.
+- FR-COMP-009 AC-5 → partly: `hang_agents_sys_poll.ridgun` proves that 8 agents with inner agents and a blocking call do not starve the worker pool. `values_made_by_agents_are_freed_by_the_caller.ridgun` proves that four agents work for one caller and that the memory they make is given back. Missing: the choice between inline and thread execution, the reuse of worker threads, and the times of the criterion (723 ms and 184 ms).
+- FR-COMP-009 AC-6 → not proven by an automated test of this TS. `rg108_send_same_string_twice.ridgun` is a neighbour: it proves no false `UseAfterChannelSendError` for an immutable payload, not for a `Channel` or `Agent` descriptor. No test of this TS has a sink agent; TS-COMP-035 has the `idem ::` functions.
+- beyond the criteria → the three "replies" cases prove the rule that a reply goes to the thread that asked; the statement has it only as FIFO order per agent. `receive_from_timeout_gives_ok_or_err_timeout.ridgun` proves `receive from timeout` on a channel, which FR-COMP-009 does not state (the `source:` line names the book). `values_made_by_agents_are_freed_by_the_caller.ridgun` proves a property of the allocator with several threads (Vonkeep item 15), not a criterion.
+
+## Not covered here (to avoid duplication)
+- see TS-COMP-035 for `idem ::` functions, among them one that runs once across threads.
+- see TS-COMP-020 for a tensor sent to an agent.
+- see TS-COMP-001 for `||map` and `||filter`, which use the same worker pool.
+- see TS-COMP-011 for the allocator with one thread (memory used again, small records, regions).
+- see TS-COMP-005 for a function of the program named like a builtin.
+- That the wait of `receive from timeout` lasts the time asked is tested in `tests/runtime/threads.ll` (T8), run by `tests/runtime/run-threads.sh`. The pure x86-64 backend still uses the old runtime, which returns at once.
+
+## Tests without a marker that belong here
+- `tests/cases/agents/stateless_fifo.ridgun` → FR-COMP-009 AC-1.
+- `tests/cases/agents/agent_of_a_function_of_four_parameters.ridgun` → FR-COMP-009 AC-1 (a message of four arguments). Its `source:` line names no requirement.
+- `tests/cases/agents/stateful_and_ask.ridgun` → FR-COMP-009 AC-2.
+- `tests/cases/agents/stateful_state_shaped_like_a_pair.ridgun` → FR-COMP-009 AC-2 (the form comes from the signature of the step).
+- `tests/cases/agents/step_from_lambda_or_function_value.ridgun` → FR-COMP-009 AC-2 (a step that is a lambda or a function value).
+- `tests/cases/agents/no_leak_50k_messages.ridgun` → FR-COMP-009 AC-2, partly ("without memory leaks", here on a stateless agent). It also names FR-COMP-002.
+- `tests/cases/agents/try_receive_and_stop.ridgun` → FR-COMP-009 AC-3.
+- `tests/cases/agents/try_receive_record.ridgun` → FR-COMP-009 AC-3 (`Some r` when the reply is a record).
+- `tests/cases/agents/try_receive_no_busy_wait.ridgun` → FR-COMP-009 statement point 6 (a poll does not block and costs little); no criterion states the cost.
+- `tests/cases/removed/spawn_fails.ridgun` → FR-COMP-009 AC-4.
+- `tests/cases/removed/global_declaration_fails.ridgun` → FR-COMP-009 statement point 5 (`global ::` removed); AC-4 names only `spawn` and `join`.
+- `tests/cases/parallel/four_agents_with_the_same_work_take_the_same_time.ridgun` → FR-COMP-009 AC-5 (agents run on several cores).
+- `tests/cases/perf/parallel_agents_not_slower.ridgun` → FR-COMP-009 AC-5, as a proposal (its `source:` line says that no document promises it).
+- `tests/cases/agents/heavy_function_through_a_long_chain_of_callers.ridgun` → FR-COMP-009 AC-5 (a heavy function runs as a job; `send` comes back at once). Its `source:` line names no requirement.
+- `tests/runtime/run-threads.sh` → FR-COMP-009 AC-5 (the worker pool of the runtime, `threads.ll`). It names no requirement.
+- `tests/cases/agents/use_after_pipe_send_fails.ridgun` → FR-COMP-009 statement point 7 (a payload sent is affine); AC-6 states only the other side. It also names FR-COMP-002.
+- `tests/cases/agents/use_after_chan_send_fails.ridgun`, `tests/cases/agents/use_after_send_in_guard_branch_fails.ridgun`, `tests/cases/agents/send_in_one_guard_branch_use_in_another.ridgun` → FR-COMP-009 statement point 7. Their `source:` lines name no requirement.
+- `tests/cases/functions/function_value_with_list_argument.ridgun` names FR-COMP-001 and FR-COMP-009; it is listed under TS-COMP-001.
+- `tests/cases/functions/syscall_variadic_padding_and_agent_dce.ridgun` names FR-COMP-007 and FR-COMP-009; it is listed under TS-COMP-005.

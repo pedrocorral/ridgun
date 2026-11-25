@@ -6,7 +6,7 @@ priority: must
 created: 2026-10-19
 updated: 2026-10-19
 depends_on: []
-verified_by: []
+verified_by: [TS-COMP-002]
 ---
 # FR-COMP-002 — Ridgun Memory Management (RMM): RMM1 (CMM) and RMM2
 

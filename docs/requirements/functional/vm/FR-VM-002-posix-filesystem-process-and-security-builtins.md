@@ -6,7 +6,7 @@ priority: must
 created: 2026-10-17
 updated: 2026-10-17
 depends_on: [FR-VM-001]
-verified_by: []
+verified_by: [TS-VM-002]
 related: [ADR-0008]
 ---
 # FR-VM-002 — Native POSIX Filesystem, Process, and Security Built-ins

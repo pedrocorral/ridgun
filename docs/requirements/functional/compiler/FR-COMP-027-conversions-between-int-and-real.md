@@ -9,7 +9,7 @@ depends_on:
   - FR-COMP-004
 related:
   - ADR-0013
-verified_by: []
+verified_by: [TS-COMP-011, TS-COMP-027]
 ---
 # FR-COMP-027 — Conversions between `Int` and `Real`
 

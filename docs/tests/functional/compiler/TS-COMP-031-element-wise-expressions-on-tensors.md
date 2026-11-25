@@ -1,0 +1,131 @@
+---
+id: TS-COMP-031
+title: An element-wise expression on tensors gives the value of its operators on each element, for every element type, form and error of FR-COMP-031
+level: functional
+covers: [FR-COMP-031]
+status: automated
+automated_in:
+  - tests/cases/tensors/bytes_as_words_and_tensors_side_by_side.ridgun
+  - tests/cases/tensors/elementwise_index_of_reals_fails.ridgun
+  - tests/cases/tensors/elementwise_index_out_of_range_exits.ridgun
+  - tests/cases/tensors/elementwise_real_tensor_with_int_fails.ridgun
+  - tests/cases/tensors/elementwise_selection_by_index.ridgun
+  - tests/cases/tensors/elementwise_shapes_differ_exits.ridgun
+  - tests/cases/tensors/elementwise_tensors_of_two_types_fails.ridgun
+  - tests/cases/tensors/elementwise_width_conversion.ridgun
+  - tests/cases/tensors/elementwise_write_by_index.ridgun
+  - tests/cases/tensors/elementwise_write_by_index_out_of_range_exits.ridgun
+  - tests/cases/tensors/fused_elementwise_expressions.ridgun
+  - tests/cases/tensors/fused_loop_with_many_tensors_of_two_types.ridgun
+  - tests/cases/tensors/fused_statements_share_one_loop.ridgun
+  - tests/cases/tensors/fused_step_repeated_by_its_own_call.ridgun
+  - tests/cases/tensors/fused_step_repeated_with_fixed_tensors_and_a_moving_number.ridgun
+  - tests/cases/tensors/mulhi_and_clmul_on_numbers_and_tensors.ridgun
+  - tests/cases/tensors/packed_u16_and_u32_tensors_wrap_at_their_width.ridgun
+  - tests/cases/tensors/tensor_bytes_of_a_word_tensor_fails.ridgun
+  - tests/cases/tensors/tensor_sum_min_and_max_run_in_the_loop.ridgun
+  - tests/cases/tensors/u32_element_out_of_range_exits.ridgun
+  - tests/cases/tensors/words_from_bytes_of_a_wrong_length_exits.ridgun
+  - tests/cases/tensors/words_in_bytes_at_any_place_and_byte_order.ridgun
+  - tests/cases/tensors/words_of_the_wrong_width_fails.ridgun
+  - tests/cases/tensors/words_out_of_the_bytes_exits.ridgun
+---
+# TS-COMP-031 — Element-wise expressions on tensors
+
+## Preconditions / fixtures
+- The compiler under test: `bin/ridgunc` (or `RIDGUNC=<path>`).
+- Run the cases with `sh tests/run-groups.sh tensors`. Each case is built and run with the LLVM back end and with the pure x86-64 encoder.
+- `FLAGS=--wasm sh tests/run-groups.sh tensors` runs the same cases on WebAssembly.
+- With the LLVM back end the program runs the widest version of the loop the machine has (plain x86-64, AVX2 or AVX-512). `sh tests/runtime/run-fuse-levels.sh` runs ten of the cases at each level (`RIDGUN_CPU=2`, `3`, `4`); that script carries no marker.
+- The cases check results and errors. No case of this TS checks that the expression is one loop, or its speed.
+
+## Steps / inputs
+All paths are under `tests/cases/tensors/`.
+
+### Expressions and element types
+| Test file | What it checks |
+|---|---|
+| `fused_elementwise_expressions.ridgun` | An expression of any depth with numbers, on one dimension, along the first and along the last dimension, on `U8` and on `Real` tensors, with a number on the left. |
+| `packed_u16_and_u32_tensors_wrap_at_their_width.ridgun` | `Tensor[U16]` and `Tensor[U32]`: `+ - * rotl rotr` wrap at the width, `/` and `%` by zero give 0, elements read and write as `Int`. |
+| `u32_element_out_of_range_exits.ridgun` | Writing an `Int` outside `0..4294967295` into an element of a `Tensor[U32]` stops the program. |
+| `elementwise_width_conversion.ridgun` | `e as U8`, `as U16`, `as U32`, `as U64` inside an expression with tensors of two element types, and on plain `Int`s. |
+| `mulhi_and_clmul_on_numbers_and_tensors.ridgun` | `mulhi`, `clmul` and `clmulhi` on `Int`s and element-wise, at the width of the type. |
+| `tensor_sum_min_and_max_run_in_the_loop.ridgun` | `tensor sum`, `tensor min` and `tensor max` of an expression or of a tensor: an `Int` for integer tensors (a sum of bytes is not cut), a `Real` for `Real` tensors, 0 for no elements. |
+
+### Several statements, one loop
+| Test file | What it checks |
+|---|---|
+| `fused_statements_share_one_loop.ridgun` | The eight statements of the quarter round of RFC 8439 2.1.1 give its result in every element. A tensor with another name is not written. A tensor read for the last time takes the result. |
+| `fused_step_repeated_by_its_own_call.ridgun` | A function that does one step and calls itself with the results gives the result of the step done 0, 1, 2 and 20 times, on 300 elements. The operands keep their values. |
+| `fused_step_repeated_with_fixed_tensors_and_a_moving_number.ridgun` | The same with tensors that do not change, a table read by index and a number that moves by a constant, for 0, 1, 2 and 9 times. |
+| `fused_loop_with_many_tensors_of_two_types.ridgun` | Twelve statements that read two tables of two element types by index give the result of the statements done one by one. |
+
+### Reading and writing by index
+| Test file | What it checks |
+|---|---|
+| `elementwise_selection_by_index.ridgun` | `t_(index)` reads `t` at the index of each element: a table of bytes, an index of another element type, a permutation, an index that is an expression. |
+| `elementwise_write_by_index.ridgun` | `t_(index) = value` writes each value at its index, in the order of the elements. The last one wins a place two of them name. |
+
+### Bytes and words
+| Test file | What it checks |
+|---|---|
+| `bytes_as_words_and_tensors_side_by_side.ridgun` | `tensor u32 from bytes`, `tensor u16 from bytes`, `tensor bytes` and `tensor interleave`. |
+| `words_in_bytes_at_any_place_and_byte_order.ridgun` | `tensor get le32`, `be32`, `be16`, `le64`, `be64` at a place and with a step; `tensor put le32`, `be32`, `be64`, `le16`. |
+
+### Errors at build time
+| Test file | What it checks |
+|---|---|
+| `elementwise_real_tensor_with_int_fails.ridgun` | An operator between a `Real` tensor and an `Int` does not build. |
+| `elementwise_tensors_of_two_types_fails.ridgun` | An operator between a `Tensor[U32]` and a `Tensor[U8]` does not build. |
+| `elementwise_index_of_reals_fails.ridgun` | An index made of a `Real` tensor does not build. |
+| `tensor_bytes_of_a_word_tensor_fails.ridgun` | `tensor bytes` of a `Tensor[U64]` does not build. |
+| `words_of_the_wrong_width_fails.ridgun` | `tensor put le32` with a `Tensor[U16]` as its words does not build. |
+
+### Errors at run time
+| Test file | What it checks |
+|---|---|
+| `elementwise_shapes_differ_exits.ridgun` | Tensors of different numbers of elements stop the program. |
+| `elementwise_index_out_of_range_exits.ridgun` | An index outside the tensor it reads stops the program. |
+| `elementwise_write_by_index_out_of_range_exits.ridgun` | Writing by index outside the tensor stops the program. |
+| `words_from_bytes_of_a_wrong_length_exits.ridgun` | `tensor u32 from bytes` of 5 bytes stops the program. |
+| `words_out_of_the_bytes_exits.ridgun` | `tensor get le32` of a word that does not fit in the bytes stops the program. |
+
+## Expected results (map to acceptance criteria)
+- FR-COMP-031 AC-1 → `fused_elementwise_expressions.ridgun`.
+- FR-COMP-031 AC-2 → `fused_elementwise_expressions.ridgun` (the line `one dimension`).
+- FR-COMP-031 AC-3 → `fused_elementwise_expressions.ridgun` (the lines `first dimension` and `last dimension`).
+- FR-COMP-031 AC-4 → `fused_elementwise_expressions.ridgun` (the lines `U8 wraps` and `Real`).
+- FR-COMP-031 AC-5 → `packed_u16_and_u32_tensors_wrap_at_their_width.ridgun`.
+- FR-COMP-031 AC-6 → `packed_u16_and_u32_tensors_wrap_at_their_width.ridgun` (read back), `u32_element_out_of_range_exits.ridgun` (the write that stops the program).
+- FR-COMP-031 AC-7 → `fused_statements_share_one_loop.ridgun`.
+- FR-COMP-031 AC-8 → `fused_statements_share_one_loop.ridgun`.
+- FR-COMP-031 AC-9 → `elementwise_real_tensor_with_int_fails.ridgun`, `elementwise_tensors_of_two_types_fails.ridgun`.
+- FR-COMP-031 AC-10 → `elementwise_shapes_differ_exits.ridgun`.
+- FR-COMP-031 AC-11 → partly: the cases of this TS run with the LLVM back end at the widest level of the machine, with the pure x86-64 encoder, and with WebAssembly under `FLAGS=--wasm`. Levels 2, 3 and 4 are proven by `tests/runtime/run-fuse-levels.sh`, which carries no marker and runs ten of the 24 cases.
+- FR-COMP-031 AC-12 → `elementwise_selection_by_index.ridgun`, `elementwise_index_out_of_range_exits.ridgun`, `elementwise_index_of_reals_fails.ridgun`.
+- FR-COMP-031 AC-13 → `tensor_sum_min_and_max_run_in_the_loop.ridgun`.
+- FR-COMP-031 AC-14 → `mulhi_and_clmul_on_numbers_and_tensors.ridgun`.
+- FR-COMP-031 AC-15 → partly: `mulhi_and_clmul_on_numbers_and_tensors.ridgun` proves the values. "With and without the instruction of the processor" needs the run at level 2 of `tests/runtime/run-fuse-levels.sh` and the pure x86-64 encoder; Whether level 2 turns the instruction off was not checked for this document.
+- FR-COMP-031 AC-16 → not proven by an automated test of this TS; `src/test/ridgun/test operator matrix.ridgun` (rows `E`, no marker) is the table of the criterion.
+- FR-COMP-031 AC-17 → `fused_step_repeated_by_its_own_call.ridgun`.
+- FR-COMP-031 AC-18 → `bytes_as_words_and_tensors_side_by_side.ridgun`, `words_from_bytes_of_a_wrong_length_exits.ridgun`, `tensor_bytes_of_a_word_tensor_fails.ridgun`.
+- FR-COMP-031 AC-19 → not proven by an automated test of this TS. No test file in `tests/` or `src/test/` runs ChaCha20 on a page of 4096 bytes.
+- FR-COMP-031 AC-20 → `fused_step_repeated_with_fixed_tensors_and_a_moving_number.ridgun`.
+- FR-COMP-031 AC-21 → `words_in_bytes_at_any_place_and_byte_order.ridgun`, `words_out_of_the_bytes_exits.ridgun`, `words_of_the_wrong_width_fails.ridgun`.
+- FR-COMP-031 AC-22 → `elementwise_width_conversion.ridgun`.
+- FR-COMP-031 AC-23 → `elementwise_write_by_index.ridgun`, `elementwise_write_by_index_out_of_range_exits.ridgun`.
+- FR-COMP-031 AC-24 → partly: `fused_loop_with_many_tensors_of_two_types.ridgun` proves the twelve statements. "One expression with more than 20 tensors of several types does not build" is not proven by an automated test of this TS.
+
+Not proven by an automated test of this TS (points of the Statement that no criterion and no case checks):
+- Point 5 (one pass, no call and no allocation per operator) and point 8 (three versions of the loop in the program): the cases compare results only.
+
+## Not covered here (to avoid duplication)
+- see TS-COMP-030 for the value of each element-wise operator on `U64` and `Real` tensors against the scalar operator, and for `Real` special values.
+- see TS-COMP-034 for processor operations (`arch ::`), groups, and loops over the rows of a table.
+- see TS-COMP-020 for tensors of any element type and TS-COMP-022 for `Tensor[U8]` as bytes (strings, files, system calls).
+- see TS-COMP-011 for bounds of time and memory of tensor code.
+- Signed packed types, comparisons inside an expression and ARM64 are out of the scope of FR-COMP-031.
+
+## Tests without a marker that belong here
+- `tests/runtime/run-fuse-levels.sh` → FR-COMP-031 AC-11 (the same output at levels 2, 3 and 4 of the LLVM back end).
+- `src/test/ridgun/test operator matrix.ridgun` → FR-COMP-031 AC-16 (rows `E`). The same file proves FR-COMP-030 AC-6 and is also named in TS-COMP-030; it can carry both markers.

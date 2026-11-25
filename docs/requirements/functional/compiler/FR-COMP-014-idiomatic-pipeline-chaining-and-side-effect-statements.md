@@ -12,7 +12,7 @@ depends_on:
   - FR-COMP-008
   - FR-COMP-009
   - FR-COMP-013
-verified_by: []
+verified_by: [TS-UNIT-001]
 ---
 # FR-COMP-014 — Idiomatic Pipeline Chaining (`->`), Left-Operand Operator/Function Invocation, and Direct Side-Effect Statements
 

@@ -7,7 +7,7 @@ created: 2026-11-19
 updated: 2026-11-19
 depends_on: []
 related: []
-verified_by: []
+verified_by: [TS-COMP-033]
 ---
 # FR-COMP-033 — `siphash13 range`: SipHash-1-3 of a range of bytes
 

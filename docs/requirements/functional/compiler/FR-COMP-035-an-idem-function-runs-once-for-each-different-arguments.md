@@ -9,7 +9,7 @@ depends_on: []
 related:
   - FR-COMP-009
   - FR-COMP-034
-verified_by: []
+verified_by: [TS-COMP-035]
 ---
 # FR-COMP-035 — An `idem ::` function runs its body once for each different arguments
 

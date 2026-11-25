@@ -1,0 +1,157 @@
+---
+id: TS-COMP-011
+title: The optimizations of calls, tail calls, borrowed and moved values, texts and the allocator keep the results and stay inside their time and memory bounds
+level: functional
+covers: [FR-COMP-011, FR-COMP-004]
+status: automated
+automated_in:
+  - tests/cases/functions/borrowed_pattern_parameters.ridgun
+  - tests/cases/functions/function_value_given_more_arguments_in_a_long_loop.ridgun
+  - tests/cases/functions/function_value_of_one_parameter_given_more_arguments.ridgun
+  - tests/cases/functions/function_value_of_two_parameters_given_three_arguments_fails.ridgun
+  - tests/cases/functions/mutual_tail_calls_3m.ridgun
+  - tests/cases/functions/mutual_tail_calls_with_ten_parameters.ridgun
+  - tests/cases/functions/tail_call_to_pattern_parameter_function.ridgun
+  - tests/cases/lists/function_that_reads_a_list_leaves_it_to_its_caller.ridgun
+  - tests/cases/lists/record_fields_stay_intact_when_a_field_is_taken.ridgun
+  - tests/cases/names/function_named_like_a_parameter_elsewhere.ridgun
+  - tests/cases/names/long_name_wrong_in_the_middle_fails.ridgun
+  - tests/cases/names/long_names_that_differ_in_the_middle_are_each_their_own.ridgun
+  - tests/cases/numbers/real_as_text_and_as_bits_is_exact.ridgun
+  - tests/cases/numbers/real_to_bits_of_an_int_fails.ridgun
+  - tests/cases/perf/append_through_borrowing_callee.ridgun
+  - tests/cases/perf/calls_with_eight_or_more_parameters_cost_like_seven.ridgun
+  - tests/cases/perf/field_reads_and_small_calls.ridgun
+  - tests/cases/perf/list_in_a_rebuilt_record_is_not_copied.ridgun
+  - tests/cases/perf/list_taken_out_of_a_pair_grows_in_place.ridgun
+  - tests/cases/perf/many_small_records_cost_the_same_in_each_round.ridgun
+  - tests/cases/perf/reading_a_list_and_writing_a_real_cost_little.ridgun
+  - tests/cases/perf/rebuilt_cons_pattern_is_the_matched_list.ridgun
+  - tests/cases/perf/small_lists_made_and_dropped_cost_little.ridgun
+  - tests/cases/perf/state_chain_in_lets_is_linear.ridgun
+  - tests/cases/perf/string_append_in_tail_call.ridgun
+  - tests/cases/perf/text_length_and_literal_comparison_cost_like_a_count.ridgun
+  - tests/cases/perf/two_texts_compared_and_a_text_field_cost_like_a_count.ridgun
+  - tests/cases/records/field_name_also_a_function.ridgun
+  - tests/cases/runtime/live_values_among_garbage_do_not_keep_the_memory.ridgun
+  - tests/cases/runtime/region_quota_counts_the_bytes_of_its_body.ridgun
+  - tests/cases/strings/text_compared_with_a_literal.ridgun
+  - tests/cases/strings/texts_compared_and_fields_read_where_they_are.ridgun
+  - tests/cases/variables/value_given_away_at_its_last_mention_is_still_the_callers.ridgun
+---
+# TS-COMP-011 — Optimizations keep results, time and memory
+
+## Preconditions / fixtures
+- The compiler `bin/ridgunc` is built (or `RIDGUNC` names another build).
+- The LLVM tools (`opt`, `llc`) and `ld` are installed. The runner builds each case for LLVM and for the pure x86-64 encoder (`--target x86_64-elf`).
+- Run the groups: `sh tests/run-groups.sh functions lists names numbers perf records runtime strings variables`.
+- Run the same cases for WebAssembly: `FLAGS=--wasm sh tests/run-groups.sh functions lists names numbers perf records runtime strings variables`.
+- Do not run the groups under `nice`, and run them on a machine that is not loaded: 11 cases have a time limit (`max-ms`) and 5 more compare two times inside the program.
+- The runner checks `max-ms` on LLVM only. It checks `max-rss-mb` on both native builds.
+- Every build uses `--strict`, but `long_name_wrong_in_the_middle_fails.ridgun`, which carries `-- no-strict`.
+- Level: most cases check printed results; 13 files are in `tests/cases/perf/` and are bounds of time or memory. The three `_fails` cases expect a build error.
+
+## Steps / inputs
+Tail calls:
+
+| Test file | What it checks |
+|---|---|
+| `tests/cases/functions/mutual_tail_calls_3m.ridgun` | Tail calls between different functions reuse the frame: a pair that passes a fresh tuple and a pair of unit functions run 3 000 000 rounds, and a ring of three functions runs 1 000 000 turns, inside 64 MB and 15 s. |
+| `tests/cases/functions/mutual_tail_calls_with_ten_parameters.ridgun` | Two functions of ten parameters that call each other in tail position run 3 000 000 rounds inside 64 MB, on every back end. |
+| `tests/cases/functions/tail_call_to_pattern_parameter_function.ridgun` | A loop that passes a fresh tuple to a function that only matches it and calls the loop back in tail position runs 40 000 rounds inside 64 MB and 5 s (regression of OPT-018). |
+
+Borrowed parameters, field reads and small calls:
+
+| Test file | What it checks |
+|---|---|
+| `tests/cases/functions/borrowed_pattern_parameters.ridgun` | A function that only matches a parameter with a pattern takes it borrowed. The results are the same with a local, a temporary, the same record twice, a constructor of several variants, a tuple, a string and a list. No block leaks after 300 rounds. |
+| `tests/cases/perf/field_reads_and_small_calls.ridgun` | 10 000 000 field reads, 10 000 000 calls of a small function that matches its record parameter, and 10 000 000 turns of an empty self tail call end within 400 ms. |
+| `tests/cases/records/field_name_also_a_function.ridgun` | A function of the program named like a record field wins over the accessor, also when the call is a direct field read (OPT-016). |
+| `tests/cases/perf/append_through_borrowing_callee.ridgun` | A loop that appends to its list through a callee that borrows a tuple parameter stays linear (2 s, 64 MB). A local given to a borrowed and to an owned parameter of one call is read correctly. |
+| `tests/cases/lists/function_that_reads_a_list_leaves_it_to_its_caller.ridgun` | A function that takes a list apart with a pattern reads the list of its caller. The caller has its list whole after the call. A million calls keep the memory of one (64 MB). |
+| `tests/cases/perf/reading_a_list_and_writing_a_real_cost_little.ridgun` | A loop that takes the first element of a list through a function costs at most 5 times a loop that only counts, plus 40 ms. 20 000 Reals written as text and read back are the same Reals (8 s, 64 MB). |
+| `tests/cases/perf/calls_with_eight_or_more_parameters_cost_like_seven.ridgun` | A turn of a self tail call, and of two functions that call each other, with 8, 12 and 16 parameters costs at most 4 times a turn with 7 parameters, plus 30 ms. |
+
+Values that move at their last use:
+
+| Test file | What it checks |
+|---|---|
+| `tests/cases/perf/rebuilt_cons_pattern_is_the_matched_list.ridgun` | A clause that rebuilds the list its cons pattern took apart reuses the matched list: 100 000 elements within 1 s and 256 MB. Heads in a guard, two heads, a cons inside a tuple and a name bound again keep their results (OPT-021). |
+| `tests/cases/perf/list_in_a_rebuilt_record_is_not_copied.ridgun` | A list in a field of a record that is rebuilt at each step grows without a copy: 200 000 steps within 1.5 s and 256 MB (OPT-022). |
+| `tests/cases/lists/record_fields_stay_intact_when_a_field_is_taken.ridgun` | A field moves out of a record only when nothing else sees the record. The record of the caller, a second name, a later read of the same field and a branch that returns the record whole keep their values. |
+| `tests/cases/perf/list_taken_out_of_a_pair_grows_in_place.ridgun` | A list taken out of a constructor or a tuple in the parameters and put back longer grows in place: 200 000 steps of four forms within 3 s and 200 MB. |
+| `tests/cases/variables/value_given_away_at_its_last_mention_is_still_the_callers.ridgun` | A callee that makes its list longer does not change the value the caller holds. Names mentioned in a condition and in branches, and guards that all fail, give the right values. |
+| `tests/cases/perf/state_chain_in_lets_is_linear.ridgun` | A state passed through a chain of `let`s grows its list in place: 32 000 steps within 2 s (OPT-023). |
+| `tests/cases/perf/string_append_in_tail_call.ridgun` | A `String` built with `acc + x` in a self tail call is linear (3 s, 64 MB). A `String` that is shared is never changed. Freed buffers are used again (OPT-020). |
+
+Texts and Reals:
+
+| Test file | What it checks |
+|---|---|
+| `tests/cases/perf/text_length_and_literal_comparison_cost_like_a_count.ridgun` | A loop that asks the length of a text, and one that compares a text with a literal, cost at most 3 times a loop that only counts, plus 30 ms, inside 64 MB. |
+| `tests/cases/perf/two_texts_compared_and_a_text_field_cost_like_a_count.ridgun` | A loop that compares two texts and one that asks the length of a text field cost at most 5 times a count plus 30 ms; one that compares the field with a literal, 8 times; inside 64 MB. |
+| `tests/cases/strings/text_compared_with_a_literal.ridgun` | A local compared with a text literal gives the same answers as two texts compared, for `==` and `!=`, on either side, with empty, multi-line and multi-byte literals. The text is whole afterwards. |
+| `tests/cases/strings/texts_compared_and_fields_read_where_they_are.ridgun` | Two locals compared give the same answers for texts, numbers, flags, lists and records. A text field compared and measured gives the usual answers. The values are whole afterwards. |
+| `tests/cases/numbers/real_as_text_and_as_bits_is_exact.ridgun` | `real to str` gives the shortest decimal that reads back to the same Real. `str to real` gives the nearest Real. `real to bits` and `real from bits` give and take the 64 bits. |
+| `tests/cases/numbers/real_to_bits_of_an_int_fails.ridgun` | `real to bits` of an Int stops the build with the types. |
+
+Function values and names:
+
+| Test file | What it checks |
+|---|---|
+| `tests/cases/functions/function_value_of_one_parameter_given_more_arguments.ridgun` | A function of one parameter held in a variable and called with more arguments takes the first; the function it gives takes the rest. |
+| `tests/cases/functions/function_value_given_more_arguments_in_a_long_loop.ridgun` | 300 000 such calls keep the memory of one call (64 MB) and end within 3 s. |
+| `tests/cases/functions/function_value_of_two_parameters_given_three_arguments_fails.ridgun` | A function of two parameters held in a variable and called with three arguments stops the build with the number it takes. |
+| `tests/cases/names/function_named_like_a_parameter_elsewhere.ridgun` | A function whose name is also a parameter of other functions is called as usual. Where the parameter holds a function, the call goes to the parameter. |
+| `tests/cases/names/long_names_that_differ_in_the_middle_are_each_their_own.ridgun` | Names that differ only in the middle, or in one character, are each their own: functions, types, constructors, fields and variables. |
+| `tests/cases/names/long_name_wrong_in_the_middle_fails.ridgun` | A call of an undeclared long name stops the build, also when its first 24 and last 24 characters are those of a declared name. |
+
+The allocator:
+
+| Test file | What it checks |
+|---|---|
+| `tests/cases/perf/many_small_records_cost_the_same_in_each_round.ridgun` | Work on a list of 20 000 small records costs for a record at most 3 times the cost with 1 000 records, plus 60 ms, round after round, inside 250 MB. |
+| `tests/cases/perf/small_lists_made_and_dropped_cost_little.ridgun` | A list of 100 small records made, read and dropped 20 000 times costs for a record no more than a list of 2 000 does, plus a half and 60 ms. The memory does not grow with the rounds (60 MB). |
+| `tests/cases/runtime/live_values_among_garbage_do_not_keep_the_memory.ridgun` | A program that makes 10 000 records in each of 300 rounds and keeps 50 of each round ends with its 15 000 records inside 150 MB. |
+| `tests/cases/runtime/region_quota_counts_the_bytes_of_its_body.ridgun` | `with region` counts the bytes its body asks for: a body too large gives `QuotaExceeded`, a small body gives its value, and a region inside a region counts for both. |
+
+## Expected results (map to acceptance criteria)
+- FR-COMP-011 AC-1 → not proven by an automated test of this TS. It is a criterion about a document (`docs/etc/compiler_optimizations.md`).
+- FR-COMP-011 AC-2 → not proven by an automated test of this TS. The unmarked suite `src/test/ridgun/test parallel and tensors.ridgun` allocates the tensor of 160000 by 16 `U64` and prints the time; this TS did not check that it asserts the 50 ms.
+- FR-COMP-011 AC-3 → not proven by an automated test of this TS. No test with 600 000 rounds of `sha256 raw` was found in `tests/cases/`, `tests/runtime/` or `src/test/`.
+- FR-COMP-011 AC-4 → `field_reads_and_small_calls.ridgun` (`max-ms: 400`, on LLVM) and `borrowed_pattern_parameters.ridgun` (same results, no leaked blocks).
+- FR-COMP-011 AC-5 → `rebuilt_cons_pattern_is_the_matched_list.ridgun` (`max-ms: 1000`, `max-rss-mb: 256`). Partly for "on every backend": the runner checks the time on LLVM only; it checks the output and the memory on the x86-64 encoder too.
+- FR-COMP-011 AC-6 → `list_in_a_rebuilt_record_is_not_copied.ridgun` (`max-ms: 1500`, `max-rss-mb: 256`) and `record_fields_stay_intact_when_a_field_is_taken.ridgun`. Partly for "on every backend", for the same reason as AC-5.
+- FR-COMP-004 AC-1 → not proven by an automated test of this TS.
+- FR-COMP-004 AC-2 → not proven by an automated test of this TS. The bootstrap runs in the gate (`tests/gate.sh`), not in a case.
+- FR-COMP-004 AC-3 → not proven by an automated test of this TS.
+- FR-COMP-004 AC-4 → not proven by an automated test of this TS. The runner builds every case for LLVM and for `--target x86_64-elf`; no case of this TS is built for ARM64.
+- FR-COMP-004 AC-5 → `mutual_tail_calls_3m.ridgun` (`max-rss-mb: 64`, LLVM and x86-64). `mutual_tail_calls_with_ten_parameters.ridgun` and `tail_call_to_pattern_parameter_function.ridgun` prove the same rule for ten parameters and for a callee with a borrowed parameter.
+- beyond the criteria → these tests prove points of the statements, or reports of users, that no criterion states:
+  - FR-COMP-011 statement point 7 (OPT-016, OPT-018): `field_name_also_a_function.ridgun`, `append_through_borrowing_callee.ridgun`, `function_that_reads_a_list_leaves_it_to_its_caller.ridgun`, `reading_a_list_and_writing_a_real_cost_little.ridgun`.
+  - OPT-020 and OPT-023 of `docs/etc/compiler_optimizations.md`, which FR-COMP-011 does not list: `string_append_in_tail_call.ridgun`, `state_chain_in_lets_is_linear.ridgun`.
+  - A value moves at its last mention only when the name is the one holder (`docs/compiler/FINDINGS.md` B26): `list_taken_out_of_a_pair_grows_in_place.ridgun`, `value_given_away_at_its_last_mention_is_still_the_callers.ridgun`.
+  - Calls with 8 or more parameters (FR-COMP-004 statement point 3 gives a limit of 8 for LLVM; the cases show the frame is reused above it): `calls_with_eight_or_more_parameters_cost_like_seven.ridgun`, `mutual_tail_calls_with_ten_parameters.ridgun`.
+  - Texts compared and measured where they are (Vonkeep item 14): `text_length_and_literal_comparison_cost_like_a_count.ridgun`, `two_texts_compared_and_a_text_field_cost_like_a_count.ridgun`, `text_compared_with_a_literal.ridgun`, `texts_compared_and_fields_read_where_they_are.ridgun`.
+  - The exact text and the bits of a Real (Vonkeep item 7): `real_as_text_and_as_bits_is_exact.ridgun`, `real_to_bits_of_an_int_fails.ridgun`. These are a language feature, not an optimization; no requirement states them.
+  - Function values given more arguments (`docs/compiler/FINDINGS.md` A12): the three `function_value_...` cases. No requirement states the rule.
+  - The table of names of the compiler (1.0.80, `docs/compiler/FINDINGS.md` B12): `function_named_like_a_parameter_elsewhere.ridgun`, `long_names_that_differ_in_the_middle_are_each_their_own.ridgun`, `long_name_wrong_in_the_middle_fails.ridgun`. No requirement states the rule.
+  - The allocator of 1.0.74 (Vonkeep item 15): `many_small_records_cost_the_same_in_each_round.ridgun`, `small_lists_made_and_dropped_cost_little.ridgun`, `live_values_among_garbage_do_not_keep_the_memory.ridgun`.
+  - `with region` counts bytes (its `source:` line names FR-COMP-002, which has no criterion for regions): `region_quota_counts_the_bytes_of_its_body.ridgun`.
+
+## Not covered here (to avoid duplication)
+- see TS-COMP-009 for the allocator with several threads (`values_made_by_agents_are_freed_by_the_caller.ridgun`).
+- see TS-COMP-020 and TS-COMP-022 for the creation and the cost of tensors and bytes; TS-COMP-031 for element-wise expressions as one loop; TS-COMP-034 for processor operations.
+- see TS-COMP-021 for the time of `sort by`, and TS-COMP-024 for the prelude helpers that are linear and for an item put back that is not a copy.
+- see TS-COMP-027 for conversions between `Int` and `Real`, and TS-COMP-016 for `str to int`.
+- see TS-COMP-005 and TS-COMP-007 for the other rules of names.
+- see TS-COMP-001 for `map`, `filter` and `fold` (OPT-014 has no test of its own here).
+- The tensor points of FR-COMP-011 (statement points 2 to 6, OPT-004 to OPT-014) are not in this TS.
+
+## Tests without a marker that belong here
+- `tests/cases/records/pair_discard_keeps_original.ridgun` → it names FR-COMP-011; it proves that a value is released once (a part of a pair discarded with `_`); no criterion states it.
+- `tests/cases/functions/tail_call_100m.ridgun` → FR-COMP-004 statement point 3 (a self tail call in constant memory); AC-5 states only calls between functions.
+- `src/test/ridgun/test parallel and tensors.ridgun` → FR-COMP-011 AC-2, partly (it allocates the 20 MiB tensor). It carries `@implements FR-COMP-011` and no `@tests` line.
+- `src/test/ridgun/test llvm codegen.ridgun` → it carries `@implements FR-COMP-004`; this TS did not check which criterion it proves.
+- `tests/cases/perf/list_append_and_prepend.ridgun` → a list built at either end is linear; a proposal, and its `source:` line names no requirement.
+- `tests/cases/functions/function_of_one_parameter_given_two_arguments.ridgun` → the same rule as the `function_value_...` cases of this TS (`adder 5 10`); it names no requirement.

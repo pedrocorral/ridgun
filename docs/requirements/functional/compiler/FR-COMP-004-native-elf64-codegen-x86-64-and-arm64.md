@@ -9,7 +9,7 @@ depends_on:
   - FR-COMP-001
   - FR-COMP-002
   - FR-COMP-003
-verified_by: []
+verified_by: [TS-COMP-011]
 ---
 # FR-COMP-004 — 100% Pure-Ridgun Native ELF64 Code Generation for `x86_64` and `ARM64` Without Rust or `rustc`
 

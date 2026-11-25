@@ -8,7 +8,7 @@ updated: 2026-10-21
 depends_on:
   - FR-COMP-003
   - FR-COMP-004
-verified_by: []
+verified_by: [TS-COMP-005, TS-COMP-007, TS-UNIT-001]
 ---
 # FR-COMP-005 — Shared ADT Constructor Names Across Types, Open Type Extensions (`expand type`), and Automatic Function Clause Merging
 

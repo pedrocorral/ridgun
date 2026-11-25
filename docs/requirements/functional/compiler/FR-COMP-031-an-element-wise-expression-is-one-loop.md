@@ -11,7 +11,7 @@ depends_on:
   - FR-COMP-030
 related:
   - ADR-0013
-verified_by: []
+verified_by: [TS-COMP-031]
 ---
 # FR-COMP-031 — An element-wise expression on tensors is one loop over machine words
 

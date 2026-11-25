@@ -1,0 +1,47 @@
+---
+id: TS-COMP-008
+title: Space-separated types are read the same way inside a type declaration, with generic types, and in a strict header
+level: functional
+covers: [FR-COMP-008]
+status: automated
+automated_in:
+  - tests/cases/adts/function_type_in_a_type_gives_a_pair.ridgun
+  - tests/cases/records/generic_record_with_parameters_inside_other_types.ridgun
+  - tests/cases/strict/output_with_a_generic_type_in_parentheses.ridgun
+---
+# TS-COMP-008 — Space-separated types inside types and in strict headers
+
+## Preconditions / fixtures
+- The compiler `bin/ridgunc` is built (or `RIDGUNC` names another build).
+- The LLVM tools (`opt`, `llc`) and `ld` are installed. The runner builds each case for LLVM and for the pure x86-64 encoder (`--target x86_64-elf`).
+- Run the groups: `sh tests/run-groups.sh adts records strict`.
+- Run the same cases for WebAssembly: `FLAGS=--wasm sh tests/run-groups.sh adts records strict`.
+- Every build of these three cases uses `--strict`.
+
+## Steps / inputs
+| Test file | What it checks |
+|---|---|
+| `tests/cases/adts/function_type_in_a_type_gives_a_pair.ridgun` | Inside a `type`, the function type `(S J => S R)` has two parameters and a pair as result, as in a signature. `(S J => (S, R))` is the same type: the two programs print the same pair. |
+| `tests/cases/records/generic_record_with_parameters_inside_other_types.ridgun` | The parameters of `type W S J R = ...` count where they stand inside a function type, a list or another type. `(W S J R)` in a signature is the generic type, not a tuple of four. |
+| `tests/cases/strict/output_with_a_generic_type_in_parentheses.ridgun` | Under `--strict`, the result `=> (T3 A B C) Int` is two types separated by a space: a generic type and `Int`. The build passes and the program reads the pair. |
+
+## Expected results (map to acceptance criteria)
+- FR-COMP-008 AC-1 → partly: `output_with_a_generic_type_in_parentheses.ridgun` proves that a result of two space-separated types builds and runs as a pair, with a parenthesized type as one of them. `function_type_in_a_type_gives_a_pair.ridgun` uses `=> Int Int` for a function that a `(S J => (S, R))` field accepts. Missing: the example of the criterion (four results, one of them a list of pairs) and a direct comparison with the comma form of a result.
+- FR-COMP-008 AC-2 → not proven by an automated test of this TS. No case of this TS has a list type with space-separated element types. No unmarked case names this criterion.
+- FR-COMP-008 AC-3 → partly: `function_type_in_a_type_gives_a_pair.ridgun` proves the exception of the statement, point 3: parentheses with `=>` are a function type, and its result `S R` is a pair. `generic_record_with_parameters_inside_other_types.ridgun` and `output_with_a_generic_type_in_parentheses.ridgun` prove that a generic type with its arguments in parentheses is not a tuple. Missing: the tuple types `(A B)` and `(Int [String String] String)` of the criterion, in a parameter, a result and a nested position.
+- FR-COMP-008 AC-4 → partly: `function_type_in_a_type_gives_a_pair.ridgun` and `generic_record_with_parameters_inside_other_types.ridgun` prove that the comma form `(S, R)` and the parameter type `(Int, Int)` keep working, inside a type and in a parameter. Missing: `stable check` and `stable test` on existing code, and a comma tuple as a result (strict mode refuses it, see below).
+- beyond the criteria → the three cases prove the rule for generic types: a type name with its arguments, in parentheses, is one type. FR-COMP-008 does not state it; the `source:` lines name the libs report of 2026-11-21.
+
+## Not covered here (to avoid duplication)
+- see TS-COMP-009 for agents whose step has the form `S M => S R`.
+- see TS-COMP-017 for constructor patterns inside tuples.
+- see TS-COMP-025 for opaque types.
+- Sequence masks on tuples belong to FR-COMP-014; no TS of this folder has them yet.
+- This TS has no case that expects a build error.
+
+## Tests without a marker that belong here
+- `tests/cases/strict/headers_of_every_form_pass_strict_mode.ridgun` → FR-COMP-008 AC-1 and AC-3, partly (several results, a function type, a list, a generic type in parentheses under `--strict`).
+- `tests/cases/parallel/dag_values.ridgun` → FR-COMP-008 AC-1, partly (a tuple result written `=> Int Int`). Its first source is FR-COMP-003.
+- `tests/cases/strict/tuple_return_fails.ridgun` → FR-COMP-008 statement point 1 under `--strict` (a comma tuple as result is refused); no criterion states it.
+- `tests/cases/strict/header_error_after_many_functions_is_reported.ridgun` → the strict pass over headers; no criterion of FR-COMP-008 states it.
+- `tests/cases/tuples/mask_length_long_fails.ridgun`, `tests/cases/tuples/mask_length_short_fails.ridgun`, `tests/cases/tuples/mask_out_of_range_fails.ridgun`, `tests/cases/tuples/mask_type_mismatch_fails.ridgun` → they name FR-COMP-008 point 3 and FR-COMP-014 point 3. They prove sequence masks, which is FR-COMP-014; no criterion of FR-COMP-008 states it.

@@ -10,7 +10,7 @@ depends_on:
 related:
   - FR-COMP-033
   - ADR-0017
-verified_by: []
+verified_by: [TS-COMP-034]
 ---
 # FR-COMP-034 — A library names a processor instruction for an operation on tensors
 

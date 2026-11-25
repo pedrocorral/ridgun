@@ -1,0 +1,35 @@
+---
+id: TS-COMP-017
+title: A constructor pattern matches inside a tuple or cons pattern; a call that matches no clause stops the program
+level: functional
+covers: [FR-COMP-017]
+status: automated
+automated_in:
+  - tests/cases/adts/rg114_constructor_in_tuple_pattern.ridgun
+  - tests/cases/functions/rg114_no_clause_matches_exits_with_error.ridgun
+  - tests/cases/guards/rg114_guards_without_otherwise_exit_with_error.ridgun
+---
+# TS-COMP-017 — Constructor patterns inside tuples, and the runtime error when no clause matches
+
+## Preconditions / fixtures
+- The compiler `bin/ridgunc` (or the one named by `RIDGUNC`).
+- The LLVM tools for the LLVM path. The runner builds each case for LLVM and for the pure x86-64 encoder.
+- Run: `sh tests/run-groups.sh adts functions guards`. For WebAssembly: `FLAGS=--wasm sh tests/run-groups.sh adts functions guards`.
+
+## Steps / inputs
+| Test file | What it checks |
+|---|---|
+| `tests/cases/adts/rg114_constructor_in_tuple_pattern.ridgun` | A constructor, with or without arguments, matches as an element of a tuple pattern and as the head of a cons pattern. The first line of output is `PAT picked end 1`. |
+| `tests/cases/functions/rg114_no_clause_matches_exits_with_error.ridgun` | A call that matches no clause prints the lines before it, then `runtime error: no clause of function 'only_one' matches its arguments`, and exits with status 1. |
+| `tests/cases/guards/rg114_guards_without_otherwise_exit_with_error.ridgun` | When no guard of the last clause holds and there is no `otherwise`, the call stops with a runtime error and exit status 1. |
+
+## Expected results (map to acceptance criteria)
+- FR-COMP-017 AC-1 → `rg114_constructor_in_tuple_pattern.ridgun`
+- FR-COMP-017 AC-2 → `rg114_no_clause_matches_exits_with_error.ridgun` (no pattern matches), `rg114_guards_without_otherwise_exit_with_error.ridgun` (no guard holds)
+
+## Not covered here (to avoid duplication)
+- Algebraic data types and pattern matching in general (FR-COMP-005): not here. `rg114_constructor_in_tuple_pattern.ridgun` names FR-COMP-005 as a source, but this TS does not claim a criterion of FR-COMP-005. TS-COMP-005 and TS-COMP-007 hold the tests of names that carry a marker and name FR-COMP-005; the other tests that name FR-COMP-005 have no marker yet.
+- The runtime error for a tensor index out of range, which follows the same rule (stderr, exit status 1): see TS-COMP-020.
+
+## Tests without a marker that belong here
+none

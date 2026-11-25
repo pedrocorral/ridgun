@@ -6,7 +6,7 @@ priority: must
 created: 2026-10-17
 updated: 2026-10-20
 depends_on: []
-verified_by: []
+verified_by: [TS-COMP-001]
 ---
 # FR-COMP-001 — First-Class Functions and Sequential (`map`, `filter`, `fold`) vs Parallel (`||map`, `||filter`) Higher-Order List Operations
 

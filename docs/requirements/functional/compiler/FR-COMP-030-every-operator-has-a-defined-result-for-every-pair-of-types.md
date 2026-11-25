@@ -8,7 +8,7 @@ updated: 2026-11-18
 depends_on:
   - FR-COMP-027
 related: []
-verified_by: []
+verified_by: [TS-COMP-030]
 ---
 # FR-COMP-030 — Every operator has a defined result for every pair of types
 

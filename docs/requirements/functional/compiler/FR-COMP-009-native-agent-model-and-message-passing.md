@@ -9,7 +9,7 @@ depends_on:
   - FR-COMP-001
   - FR-COMP-002
   - FR-COMP-008
-verified_by: []
+verified_by: [TS-COMP-009]
 ---
 # FR-COMP-009 — Native Agent Model (`agent`, `send ... to`, `receive from`, `try receive from`, `stop`) and Retirement of Legacy `spawn`/`join`
 
