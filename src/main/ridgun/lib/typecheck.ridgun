@@ -678,6 +678,23 @@ fn :: hadamard op errs RBinOp (RType, [RTypeError]) RType RType String => RType 
 -- Real); a tensor of Real takes + - * / only; the subscripts of every read fit those of the result.
 -- An index (`t_(index)`) is an expression of its own: its tensors agree among themselves and are
 -- integers, and the tensor it reads has the type of the expression around it.
+-- A tensor a loop reads under a name that is no local (`a_i + seed_i`, with `seed` a function
+-- with no parameters) is the result of that function: it gets the fact of the result of a
+-- call (`()seed`), which says of what its elements are. Without it the loop read the tensor
+-- as whole numbers of 64 bits: the LLVM back end did not build the program, the others gave
+-- wrong elements (up to 1.0.91; FINDINGS A48, A49).
+fn :: fuse fn leaf facts [RExpr] String [RTypeBind] ([RType], [RTypeError]) [RTypeError] => [RType] [RTypeError]
+      fuse fn leaf facts leaves fn_name locals (tys, errs) acc =  (tys, errs :: (fuse fn leaf facts walk leaves tys fn_name locals acc))
+
+fn :: fuse fn leaf facts walk [RExpr] [RType] String [RTypeBind] [RTypeError] => [RTypeError]
+      fuse fn leaf facts walk ((EVar v):ls) (t:ts) fn_name locals acc
+        | (is packed tensor t) and not (fuse is local (lookup type bind locals v)) = fuse fn leaf facts walk ls ts fn_name locals (acc :: (tensor elem info fn_name ("()" + v) t))
+      fuse fn leaf facts walk (_:ls) (_:ts) fn_name locals acc =  fuse fn leaf facts walk ls ts fn_name locals acc
+      fuse fn leaf facts walk _ _ _ _ acc =  acc
+
+fn :: fuse is local (Bool, RType) => Bool
+      fuse is local (found, _) =  found
+
 fn :: fuse check [RFuseTok] ([RType], [RTypeError]) String => RType [RTypeError]
       fuse check toks (tys, errs) fn_name =
         out = fuse out subs toks ""
@@ -1421,7 +1438,7 @@ fn :: check expr RExpr String [RTypeBind] [RTypeBind] => RType [RTypeError]
       check expr (ECall ":tbl:" (e:[])) fn_name locals fns =
         check expr e fn_name locals fns
       check expr (ECall ":fuse:" ((EStr code):leaves)) fn_name locals fns =
-        fuse check (fuse toks code) (check expr list leaves fn_name locals fns) fn_name
+        fuse check (fuse toks code) (fuse fn leaf facts leaves fn_name locals (check expr list leaves fn_name locals fns) []) fn_name
       check expr (EHadamard bop l _ r _) fn_name locals fns =
         l_res = check expr l fn_name locals fns
         r_res = check expr r fn_name locals fns

@@ -85,7 +85,7 @@ And in the one rule: a tensor of the state that gets a new tensor is read throug
 
 The runners (LLVM at three levels, the runtime, WebAssembly) agreed with a function run one call for each time on every program the second reader ran: sizes 0 to 1 000, counts 0 to 1 000, `U8` to `U64` and `Real`, rank 2, writes in place with and without new names, numbers that move by any constant, two names for one tensor.
 
-Still open, found by the readers and not of this rule (the same with and without it): a function with no parameters that gives an `Int`, used as a number in a `U32` loop, does not build with LLVM (`'%x1' defined with type 'i64' but expected 'i32'`); a function with no parameters that prints and gives a tensor, read as `seed_i` on the pure x86-64 path, gave wrong elements in one program. Both are in docs/compiler/FINDINGS.md.
+Found by the readers and not of this rule (the same with and without it), closed in 1.0.92: a loop that reads the tensor of a function with no parameters (`a_i + seed_i`) took its elements for whole numbers of 64 bits; with LLVM the program did not build, on the other back ends it gave wrong elements (docs/compiler/FINDINGS.md A48, A49). In 1.0.92 the functions that only the first rule used are deleted (C9).
 
 ## What stays a limit, and why
 - **The step is one loop.** The thing that repeats inside one loop is one program of the runners. Two loops in a step would need the runners to go from one to the other for each piece of elements: another runner, not this rule.

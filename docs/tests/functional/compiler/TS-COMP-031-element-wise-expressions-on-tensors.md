@@ -7,6 +7,7 @@ status: automated
 automated_in:
   - src/test/ridgun/test operator matrix.ridgun
   - tests/cases/perf/element_writes_in_place_cost_no_more_than_new_names.ridgun
+  - tests/cases/tensors/a_total_is_a_number_after_its_loop.ridgun
   - tests/cases/tensors/bytes_as_words_and_tensors_side_by_side.ridgun
   - tests/cases/tensors/elementwise_index_of_reals_fails.ridgun
   - tests/cases/tensors/elementwise_index_out_of_range_exits.ridgun
@@ -23,6 +24,7 @@ automated_in:
   - tests/cases/tensors/fused_step_repeated_by_its_own_call.ridgun
   - tests/cases/tensors/fused_step_repeated_with_fixed_tensors_and_a_moving_number.ridgun
   - tests/cases/tensors/lent_destination_keeps_its_holders.ridgun
+  - tests/cases/tensors/loop_reads_the_tensor_of_a_function_with_no_parameters.ridgun
   - tests/cases/tensors/mulhi_and_clmul_on_numbers_and_tensors.ridgun
   - tests/cases/tensors/packed_u16_and_u32_tensors_wrap_at_their_width.ridgun
   - tests/cases/tensors/repeated_step_reads_a_tensor_after_a_moving_number.ridgun
@@ -153,6 +155,8 @@ All paths are under `tests/cases/tensors/`.
 - FR-COMP-031 AC-28 → `write_every_element_of_another_shape_fails.ridgun` (`a_i = b_i + 1` with 3 and 4 elements: `runtime error: element-wise expression: the shapes differ`, the message of point 15, and exit status 1; the message does not say the two shapes, and the criterion does not ask it), `write_every_element_of_another_element_type_fails.ridgun` (`Tensor[U32]` and `Tensor[Real]`: a build error), `write_every_element_of_a_number_fails.ridgun` (`n_i = b_i` with `n` an `Int`: `subscripts 'i' need a tensor, got Int`), `tensor_name_with_a_subscript_bound_to_a_plain_value_fails.ridgun` (`a_i = 5`: `'a_i = ...' writes the elements of the tensor 'a'`; the case checks this start of the message).
 - FR-COMP-031 AC-29 → `write_every_element_of_a_tensor_in_place.ridgun` (the line `5 6`: `z_ij` is a new tensor and `r1` keeps 6; the line `2 3 4 4`). The names of the case are `z`, `r1`, `r2`, not `r`, `x`, `y`.
 - FR-COMP-031 AC-30 → partly: the runner (`tests/run.ridgun`) builds each of the eight cases with the LLVM back end and with the pure x86-64 encoder, and with WebAssembly only when it is started with `--wasm` (`FLAGS=--wasm sh tests/run-groups.sh tensors perf`). With LLVM a case runs by itself at the widest level of the machine only. Levels 2, 3 and 4: `tests/runtime/run-fuse-levels.sh` takes `write_every_element_of_a_tensor_in_place.ridgun` (the case of AC-25, AC-26, AC-27 and AC-29) and `write_every_element_by_each_holder.ridgun` since 2026-11-25. The five cases of AC-28 and the `perf` case are not run at each level; the script takes only cases that promise an output and compares it without the exit status. The time bound of the `perf` case is checked on LLVM only.
+- FR-COMP-031 AC-35 → `a_total_is_a_number_after_its_loop.ridgun`.
+- FR-COMP-031 AC-36 → `loop_reads_the_tensor_of_a_function_with_no_parameters.ridgun` (LLVM and the pure x86-64 encoder; WebAssembly with `--wasm`).
 - FR-COMP-031 AC-31 → `lent_destination_keeps_its_holders.ridgun` (holders, blocks) and `perf/sixteen_writes_in_place_against_sixteen_new_names.ridgun` (time against new names; it also needs AC-32 to hold, since the form with new names repeats inside one loop).
 - FR-COMP-031 AC-32 → `writes_in_place_repeated_by_a_counter.ridgun` (the values). That the step is taken: `tests/runtime/run-repeated-steps.sh` counts the blocks of a loop that runs several times in the IR the LLVM back end writes: as many for the step in place as for the step with new names, twice as many for both in one program, none for three steps that do not fit. It fails with 1.0.86 ("the step written in place has 0 blocks"). It is a step of `tests/gate.sh` and of the policy of the project. LLVM only: the rule is in the parser, before any back end.
 - FR-COMP-031 AC-33 → `write_and_read_apart_are_two_loops.ridgun`, both orders, by index and inside a number.

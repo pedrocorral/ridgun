@@ -43,6 +43,7 @@ A clause with exactly two guards; the first is exactly `k <= 0`; the counter is 
 - 2026-11-25: a reading of the code of 1.0.88 against the proof found two programs with other values than as written (a clause before with a branch that may be false; a stop that reads a tensor held under two names). Closed in 1.0.89: stops are read only when plain, a step in place reads no tensor apart from its elements, only an `Int` moves. ADR-0021 "As built (1.0.89)".
 - 2026-11-25: a second reading found two more (a plain stop that compares tensors; a number of the loop that is a call, as old as the rule). Closed in 1.0.90. The rule in one sentence is in ADR-0021 "As built (1.0.90)".
 - 2026-11-26: third reading, two readers who ran programs: five faults confirmed, three of them in the first way of writing (since 1.0.39). 1.0.91: one rule, `fuse repeat case` is not called. Left: delete the functions only it used; the two faults that are not of this rule (FINDINGS).
+- 2026-11-26: 1.0.92: the two faults that were not of this rule are closed (a loop that reads the tensor of a function with no parameters), and the 23 functions of the first rule are deleted. Nothing found by the three readings is open.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

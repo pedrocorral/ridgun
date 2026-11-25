@@ -1,0 +1,25 @@
+-- @tests TS-COMP-031
+-- aspect: result, targets, neighbours
+-- case: an element-wise expression reads the tensor a function with no parameters gives (`a_i + seed_i`, `seed_i + seed_i`): the elements are read at the width of the result of the function, and the function is called once for each place it is written (up to 1.0.91 the loop read that tensor as whole numbers of 64 bits: with LLVM the program did not build, `'%x1' defined with type 'i64' but expected 'i32'`; on the other back ends it gave 2 7 12 for 3 4 12 and then stopped with "tensor index out of range")
+-- source: FR-COMP-031 point 2, AC-36; docs/compiler/FINDINGS.md A48, A49; found by the third reading of the step that repeats, 2026-11-26
+-- expect-output:
+--   seed
+--   3 4 12
+--   seed
+--   seed
+--   4 4
+
+fn :: seed => Tensor[U32 * 5]
+      seed =
+        echo "seed"
+        Tensor[U32 * 5] with 2
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 5] with 1
+        a_(1) = 2
+        a_(4) = 10
+        b = a_i + seed_i
+        echo b_(0) b_(1) b_(4)
+        c = seed_i + seed_i
+        echo c_(0) c_(4)

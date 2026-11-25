@@ -5769,8 +5769,14 @@ fn :: fuse int in [Int] Int => Bool
       fuse int in [] _ =  False
       fuse int in (k:ks) i =  k == i or (fuse int in ks i)
 
+fn :: tensor kind or String String => String
+      tensor kind or "U" other =  other
+      tensor kind or kind _ =  kind
+
 fn :: expr tensor raw kind RNativeEnv RExpr => String
-      expr tensor raw kind env (EVar v) =  env tensor raw kind env v
+      -- a name with no fact of its own may be a function with no parameters: the fact of its
+      -- result (`()name`, typecheck.ridgun `fuse fn leaf facts`)
+      expr tensor raw kind env (EVar v) =  tensor kind or (env tensor raw kind env v) (env tensor raw kind env ("()" + v))
       expr tensor raw kind env (ECall "#move" ((EVar v):_)) =  env tensor raw kind env v
       expr tensor raw kind env (ECall ":tbl:" (e:_)) =  expr tensor raw kind env e
       expr tensor raw kind env (ECall ":fuse:" ((EStr code):leaves)) =  fuse leaves kind env (fuse toks code) leaves

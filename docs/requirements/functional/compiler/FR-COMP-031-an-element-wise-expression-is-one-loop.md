@@ -113,6 +113,7 @@ The cryptography of the libraries used tensors as arrays and did every step elem
 33. **AC-33**: a statement that writes a tensor in place and a statement that reads that tensor by index (`a_(p_i)`) or inside a number (`a_(0)`) are two loops, in either order: the reader sees the tensor as it was before a later write and as it is after an earlier one.
 34. **AC-34**: a step that repeats and reads a tensor after a number that moves (`a1 = a_i + at`, `b1 = b_i + a1_i`) builds and gives the values of the step done that many times.
 35. **AC-35**: `tensor sum e`, `tensor min e` and `tensor max e` give a number, and what is done with it is done after the loop: `(tensor sum a) + k` is the total plus `k`; `a_i + (tensor sum b)` adds the total of `b` to every element of `a`.
+36. **AC-36**: an element-wise expression reads the tensor a function with no parameters gives (`a_i + seed_i`) with the elements of the result of that function, and calls the function once for each place it is written.
 
 ## Not in scope
 - Signed packed types (`I8`, `I16`, `I32`): they keep 64 bits per element.
@@ -135,3 +136,4 @@ The cryptography of the libraries used tensors as arrays and did every step elem
 | AC-33 | Done (1.0.87): `tests/cases/tensors/write_and_read_apart_are_two_loops.ridgun`. A fault of 1.0.85 and 1.0.86: wrong elements, no message. |
 | AC-34 | Done (1.0.87): `tests/cases/tensors/repeated_step_reads_a_tensor_after_a_moving_number.ridgun`. A fault since the step that repeats has a number that moves: the program did not build. |
 | AC-35 | Done (1.0.88): `tests/cases/tensors/a_total_is_a_number_after_its_loop.ridgun`. A fault up to 1.0.87: `(tensor sum a) + k` alone in a statement gave the total without `k` with LLVM, and stopped with "bad program" on the other back ends. |
+| AC-36 | Done (1.0.92): `tests/cases/tensors/loop_reads_the_tensor_of_a_function_with_no_parameters.ridgun`. A fault up to 1.0.91: the loop read that tensor as whole numbers of 64 bits (LLVM: no build; the others: wrong elements). |
