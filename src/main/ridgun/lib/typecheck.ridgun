@@ -1414,9 +1414,10 @@ fn :: check expr RExpr String [RTypeBind] [RTypeBind] => RType [RTypeError]
         group as result "U16" (check expr g fn_name locals fns) fn_name
       check expr (ECall "group_as_u32" (g:[])) fn_name locals fns =
         group as result "U32" (check expr g fn_name locals fns) fn_name
-      check expr (ECall "group_as_u64" (g:[])) fn_name locals fns
-        | str contains fn_name "_cpuvariant_v" = group as result "U64" (check expr g fn_name locals fns) fn_name
-        | otherwise = (TyTensor (TyVar "U64") [], [TypeError fn_name "group as u64 is for the variant of a processor operation (an instruction that takes 64-bit elements)"])
+      check expr (ECall "group_as_u64" (g:[])) fn_name locals fns =
+        group as result "U64" (check expr g fn_name locals fns) fn_name
+      check expr (ECall name (l:[])) fn_name locals fns
+        | (group literal elem name) != "" = group literal result (group literal elem name) l (check expr l fn_name locals fns) fn_name
       check expr (ECall "tensor_bytes" (t:[])) fn_name locals fns =
         t_res = check expr t fn_name locals fns
         with u8 use errs fn_name t (fst ty t_res) (with u8 call fact fn_name "tensor_bytes" (tensor bytes result t_res fn_name))
@@ -2798,21 +2799,52 @@ fn :: tensor bytes result (RType, [RTypeError]) String => RType [RTypeError]
         | is packed tensor t = (u8 tensor ty, errs)
         | otherwise = (u8 tensor ty, errs :: [TypeError fn_name ("tensor bytes expects a Tensor[U8], Tensor[U16] or Tensor[U32], got " + (rtype to str t))])
 
--- Groups (FR-COMP-034): a group is a tensor of U8, U16 or U32. `group pick` gives a group of
--- the same elements; `group as u32` the same bytes read with that width.
+-- Groups (FR-COMP-034): a group is a tensor of U8, U16 or U32, or one of U64, which is a
+-- tensor of Int: its elements are the 64-bit words themselves. `group pick` gives a group of the same
+-- elements; `group as u32` the same bytes read with that width.
+
+fn :: is group elem RType => Bool
+      is group elem TyInt =  True
+      is group elem (TyVar "U64") =  True
+      is group elem e =  is packed elem e
+
 fn :: group pick result String (RType, [RTypeError]) ([RType], [RTypeError]) String => RType [RTypeError]
       group pick result what ((TyTensor e _), errs) (_, more) fn_name
-        | is packed elem e = (TyTensor e [], errs :: more)
-        | otherwise = (TyTensor e [], errs :: more :: [TypeError fn_name (what + " needs a group of U8, U16 or U32, got a tensor of " + (rtype to str e))])
+        | is group elem e = (TyTensor e [], errs :: more)
+        | otherwise = (TyTensor e [], errs :: more :: [TypeError fn_name (what + " needs a group of U8, U16, U32 or U64, got a tensor of " + (rtype to str e))])
       group pick result what (t, errs) (_, more) fn_name =
-        (t, errs :: more :: [TypeError fn_name (what + " needs a group of U8, U16 or U32, got " + (rtype to str t))])
+        (t, errs :: more :: [TypeError fn_name (what + " needs a group of U8, U16, U32 or U64, got " + (rtype to str t))])
 
 fn :: group as result String (RType, [RTypeError]) String => RType [RTypeError]
-      group as result e ((TyTensor (TyVar "U64") _), errs) fn_name
-        | str contains fn_name "_cpuvariant_v" = (TyTensor (TyVar e) [], errs)
-      group as result e (t, errs) fn_name
-        | is packed tensor t = (TyTensor (TyVar e) [], errs)
-        | otherwise = (TyTensor (TyVar e) [], errs :: [TypeError fn_name ("group as needs a group of U8, U16 or U32, got " + (rtype to str t))])
+      group as result e ((TyTensor from _), errs) fn_name
+        | is group elem from = (TyTensor (group as elem e) [], errs)
+      group as result e (t, errs) fn_name =
+        (TyTensor (group as elem e) [], errs :: [TypeError fn_name ("group as needs a group of U8, U16, U32 or U64, got " + (rtype to str t))])
+
+-- A group written in the source, `group u32 [1, 2, 3, 4]`: the numbers of its elements.
+fn :: group literal elem String => String
+      group literal elem "group_u8" =  "U8"
+      group literal elem "group_u16" =  "U16"
+      group literal elem "group_u32" =  "U32"
+      group literal elem "group_u64" =  "U64"
+      group literal elem _ =  ""
+
+fn :: group literal result String RExpr (RType, [RTypeError]) String => RType [RTypeError]
+      group literal result e (EList xs) (_, errs) fn_name
+        | (list len xs) < 1 or (list len xs) > 64 = (TyTensor (group as elem e) [], errs :: [TypeError fn_name "a group written with its numbers has 1 to 64 of them"])
+        | not (all int literals xs) = (TyTensor (group as elem e) [], errs :: [TypeError fn_name "a group written with its numbers holds numbers written in the source, not names or other expressions"])
+        | otherwise = (TyTensor (group as elem e) [], errs)
+      group literal result e _ (_, errs) fn_name =
+        (TyTensor (group as elem e) [], errs :: [TypeError fn_name "a group written with its numbers takes a list of them in brackets"])
+
+fn :: all int literals [RExpr] => Bool
+      all int literals [] =  True
+      all int literals ((EInt _):xs) =  all int literals xs
+      all int literals _ =  False
+
+fn :: group as elem String => RType
+      group as elem "U64" =  TyInt
+      group as elem e =  TyVar e
 
 fn :: tensor words result String (RType, [RTypeError]) String => RType [RTypeError]
       tensor words result e (t, errs) fn_name

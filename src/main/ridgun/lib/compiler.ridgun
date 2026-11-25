@@ -1558,6 +1558,15 @@ fn :: lower tensor helper RNativeEnv String [RExpr] [String] Int RNativeCode => 
         lower shape tensor env args boundLocals sp st
       lower tensor helper env ":tensor-clone:" (baseE:_) boundLocals sp st =
         lower tensor clone env baseE boundLocals sp st
+      -- With the size of a row (the portable form of a loop over rows, `cpu flat rows`): builtins
+      -- 164 and 165 take a table of two dimensions or one of one dimension, packed or of 64-bit
+      -- elements.
+      lower tensor helper env ":tensor-row-slice:" (baseE:rowE:(EInt k):_) boundLocals sp st =
+        st1 = lower expr list to slots env [baseE, rowE, EInt k, EInt (group wide flag env baseE)] boundLocals sp 0 st
+        nc emit st1 (NCallBuiltin 164 sp 4) (sp + 5)
+      lower tensor helper env ":tensor-set-row:" ((EVar t):rowE:vecE:(EInt k):_) boundLocals sp st =
+        st1 = lower expr list to slots env [rowE, vecE] boundLocals sp 0 st
+        nc emit list st1 [NPeekSlot (env var slot env t), NStoreSlot (sp + 2), NLoadImmInt (group wide flag env (EVar t)), NStoreSlot (sp + 3), NCallBuiltin 165 sp 4] (sp + 5)
       lower tensor helper env ":tensor-row-slice:" (baseE:rowE:_) boundLocals sp st
         | is packed raw kind (expr tensor raw kind env baseE) =
           -- builtin 155 (table, row): a row of a packed table as a group (FR-COMP-034)
@@ -2557,6 +2566,14 @@ fn :: lower str lit eq RNativeEnv String String Int Int Int RNativeCode => RNati
         nc emit list st0 [NMatchStr (env var slot env v) (env str off env s) (str len s), NJumpIfZero lbl, NLoadImmRaw same, NJump (lbl + 1), NLabel lbl, NLoadImmRaw other, NLabel (lbl + 1)] sp
 
 fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
+      lower expr env (ECall ":cpu:" ((EInt idx):pref:args)) bound_locals sp st =
+        -- the vector code of a processor operation, or its portable function (see `with cpu units`)
+        portable = cpu portable name pref
+        count = list len args
+        done_lbl = nc lbl st
+        st0 = nc set lbl st (done_lbl + 1)
+        st1 = lower expr list to slots env args bound_locals sp 0 st0
+        nc emit list st1 [NHadamard (0 - 1 - idx) sp 0 count, NJumpIfNonZero done_lbl, NCallFn (env fn id env portable) sp count, NLabel done_lbl] (sp + count + 2)
       lower expr env (ECall fname ((EVar tr):[])) bound_locals sp st
         | str starts with fname "#take " = lower take field env (str slice fname 6 (str len fname)) tr sp st
       lower expr env (ECall "#move" ((EVar u):[])) _ sp st =
@@ -2694,6 +2711,21 @@ fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
           -- builtins 146 and 147 (bytes, place, step, words or their number, mode)
           st1 = lower expr list to slots env [a, b, c, d] bound_locals sp 0 st
           nc emit list st1 [NLoadImmInt (word builtin mode fname), NStoreSlot (sp + 4), NCallBuiltin (builtin call id fname) sp 5] (sp + 6)
+      -- Groups of 64-bit elements (numeric tensors) and `group as u64`: builtins 161 to 163 take
+      -- the kind of the group from here, because the runtime cannot tell the two kinds apart.
+      lower expr env (ECall fname (g:[])) bound_locals sp st
+        | (group as lg fname) == 3 or ((group as lg fname) >= 0 and (group is wide env g)) =
+          st1 = lower expr env g bound_locals sp st
+          nc emit list st1 [NStoreSlot sp, NLoadImmInt (group as lg fname), NStoreSlot (sp + 1), NLoadImmInt (group wide flag env g), NStoreSlot (sp + 2), NCallBuiltin 161 sp 3] (sp + 4)
+        | (group literal lg fname) >= 0 = lower expr env (group literal tensor (group literal lg fname) g) bound_locals sp st
+      lower expr env (ECall "group_pick" (g:l:[])) bound_locals sp st
+        | group is wide env g =
+          st1 = lower expr list to slots env [g, l] bound_locals sp 0 st
+          nc emit st1 (NCallBuiltin 162 sp 2) (sp + 3)
+      lower expr env (ECall "group_pick_two" (a:b:l:[])) bound_locals sp st
+        | group is wide env a =
+          st1 = lower expr list to slots env [a, b, l] bound_locals sp 0 st
+          nc emit st1 (NCallBuiltin 163 sp 3) (sp + 4)
       lower expr env (ECall ":tbl:" (e:[])) bound_locals sp st =
         lower expr env e bound_locals sp st
       lower expr env (ECall "tensor_interleave" (l:[])) bound_locals sp st =
@@ -2709,13 +2741,6 @@ fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
         st0 = nc set lbl st (compute_lbl + 2)
         st1 = lower expr list to slots env args bound_locals sp 0 st0
         nc emit list st1 [NLoadImmInt idx, NStoreSlot (sp + count), NCallBuiltin 158 sp (count + 1), NJumpIfZero compute_lbl, NCallBuiltin 160 sp 0, NJump done_lbl, NLabel compute_lbl, NCallFn (env fn id env body) sp count, NStoreSlot sp, NLoadImmInt idx, NStoreSlot (sp + 1), NCallBuiltin 159 sp 2, NLabel done_lbl] (sp + count + 2)
-      lower expr env (ECall ":cpu:" ((EInt idx):(EVar portable):args)) bound_locals sp st =
-        -- the vector code of a processor operation, or its portable function (see `with cpu units`)
-        count = list len args
-        done_lbl = nc lbl st
-        st0 = nc set lbl st (done_lbl + 1)
-        st1 = lower expr list to slots env args bound_locals sp 0 st0
-        nc emit list st1 [NHadamard (0 - 1 - idx) sp 0 count, NJumpIfNonZero done_lbl, NCallFn (env fn id env portable) sp count, NLabel done_lbl] (sp + count + 2)
       lower expr env (ECall ":fuse:" ((EStr code):leaves)) bound_locals sp st =
         count = list len leaves
         prog = fuse rt code code
@@ -4894,8 +4919,43 @@ fn :: with cpu units [RFnDef] [String] => [RFnDef]
       with cpu units [] _ =  []
       with cpu units ((FnDef name ps ret cases):fs) ops
         | (cpu index of ops name 0) >= 0 =
-          [FnDef (name + "_cpuportable") ps ret (cpu self calls cases name), FnDef name ps ret [FnCase (cpu unit pats ps 0) [] (ECall ":cpu:" ([EInt (cpu index of ops name 0), EVar (name + "_cpuportable")] :: (cpu unit vars ps 0)))]] :: (with cpu units fs ops)
+          [FnDef (name + "_cpuportable") ps ret (cpu flat rows cases (cpu self calls cases name) (cpu row sizes (cpu types of ps) [])), FnDef name ps ret [FnCase (cpu unit pats ps 0) [] (ECall ":cpu:" ([EInt (cpu index of ops name 0), EVar (name + "_cpuportable")] :: (cpu unit vars ps 0)))]] :: (with cpu units fs ops)
         | otherwise = [FnDef name ps ret cases] :: (with cpu units fs ops)
+
+-- In the portable form, a row read or written in a parameter that is a table says the size
+-- of its rows, so that the runtime can take a table of one dimension too (as the vector code
+-- does: `rg_cpu_rows`). `ks`: the size of the rows of each parameter, 0 for one that is not a
+-- table of rows.
+fn :: cpu row sizes [CpuTy] [Int] => [Int]
+      cpu row sizes [] acc =  acc
+      cpu row sizes ((CtTbl _ k):ts) acc
+        | k <= 64 = cpu row sizes ts (acc :: [k])
+      cpu row sizes (_:ts) acc =  cpu row sizes ts (acc :: [0])
+
+fn :: cpu flat rows cases [RFnCase] [Int] => [RFnCase]
+      cpu flat rows cases [] _ =  []
+      cpu flat rows cases ((FnCase pats guards body):cs) ks =
+        [FnCase pats (guards map exprs guards (e => cpu flat rows e (cpu pat names pats []) ks)) (cpu flat rows body (cpu pat names pats []) ks)] :: (cpu flat rows cases cs ks)
+
+fn :: cpu flat rows RExpr [String] [Int] => RExpr
+      cpu flat rows (ECall ":tensor-row-slice:" ((EVar t):r:[])) names ks
+        | (cpu row size of names ks t) > 0 = ECall ":tensor-row-slice:" [EVar t, cpu flat rows r names ks, EInt (cpu row size of names ks t)]
+      cpu flat rows (ECall ":tensor-set-row:" ((EVar t):r:v:[])) names ks
+        | (cpu row size of names ks t) > 0 = ECall ":tensor-set-row:" [EVar t, cpu flat rows r names ks, cpu flat rows v names ks, EInt (cpu row size of names ks t)]
+      cpu flat rows e names ks =  expr map kids e (x => cpu flat rows x names ks)
+
+fn :: cpu row size of [String] [Int] String => Int
+      cpu row size of (n:ns) (k:ks) t
+        | n == t = k
+        | otherwise = cpu row size of ns ks t
+      cpu row size of _ _ _ =  0
+
+-- The portable function named in `:cpu:`. The name of a function without parameters is read
+-- as a call of it by the time the form is lowered.
+fn :: cpu portable name RExpr => String
+      cpu portable name (EVar n) =  n
+      cpu portable name (ECall n _) =  n
+      cpu portable name _ =  ""
 
 -- The portable form of a loop repeats itself, not through `:cpu:`.
 fn :: cpu self calls [RFnCase] String => [RFnCase]
@@ -5204,6 +5264,18 @@ fn :: emit so elf for target RNativeProg String           => [Int]
 
 fn :: program fn defs RProgram => [RFnDef]
       program fn defs (Program fns _) =  fns
+
+-- What stops the build of a program that has no type errors: the errors of its processor
+-- operations (`arch ::`) and of its `idem ::` functions. `ridgunc check` asks for them too,
+-- so that it does not pass a program the build then refuses.
+fn :: program build errors RProgram => [String]
+      program build errors prog =  fn defs build errors (program fn defs prog)
+
+fn :: fn defs build errors [RFnDef] => [String]
+      fn defs build errors fns =  ops build errors fns (cpu operation names fns fns [])
+
+fn :: ops build errors [RFnDef] [String] => [String]
+      ops build errors fns ops =  (cpu units errors fns ops (cpu program gen fns ops)) :: (idem errors fns (idem names fns fns []) [])
 
 -- The code of the processor operations (cpuop.ridgun) goes to the LLVM back end as text; an
 -- error in it stops the build for every target, so a program does not build on one only.
@@ -5579,6 +5651,48 @@ fn :: fuse val kind [(Int, String)] Int => String
 fn :: expr tensor kind RNativeEnv RExpr => String
       expr tensor kind env e =  packed as b (expr tensor raw kind env e)
 
+-- `group as u8/u16/u32/u64`: the size of the elements it gives, as a power of two; -1 for
+-- another function.
+fn :: group as lg String => Int
+      group as lg "group_as_u8" =  0
+      group as lg "group_as_u16" =  1
+      group as lg "group_as_u32" =  2
+      group as lg "group_as_u64" =  3
+      group as lg _ =  0 - 1
+
+fn :: group literal lg String => Int
+      group literal lg "group_u8" =  0
+      group literal lg "group_u16" =  1
+      group literal lg "group_u32" =  2
+      group literal lg "group_u64" =  3
+      group literal lg _ =  0 - 1
+
+-- A group of 64-bit elements is a numeric tensor (kind "N"); the others are packed.
+fn :: group is wide RNativeEnv RExpr => Bool
+      group is wide env g =  (expr tensor raw kind env g) == "N"
+
+fn :: group wide flag RNativeEnv RExpr => Int
+      group wide flag env g
+        | group is wide env g = 1
+        | otherwise = 0
+
+-- A group written with its numbers, outside the vector code of a processor operation: a
+-- tensor of its bytes, low byte of each number first, read with the width of the elements.
+fn :: group literal tensor Int RExpr => RExpr
+      group literal tensor 0 (EList xs) =  ECall "tensor_u8_from_list" [EList (group literal bytes xs 1 0 [])]
+      group literal tensor 1 (EList xs) =  ECall "group_as_u16" [ECall "tensor_u8_from_list" [EList (group literal bytes xs 2 0 [])]]
+      group literal tensor 2 (EList xs) =  ECall "group_as_u32" [ECall "tensor_u8_from_list" [EList (group literal bytes xs 4 0 [])]]
+      group literal tensor _ (EList xs) =  ECall "group_as_u64" [ECall "tensor_u8_from_list" [EList (group literal bytes xs 8 0 [])]]
+      group literal tensor _ e =  e
+
+-- Byte `k` of each number, `size` bytes for a number.
+fn :: group literal bytes [RExpr] Int Int [RExpr] => [RExpr]
+      group literal bytes [] _ _ acc =  acc
+      group literal bytes ((EInt v):xs) size k acc
+        | k >= size = group literal bytes xs size 0 acc
+        | otherwise = group literal bytes ([EInt v] :: xs) size (k + 1) (acc :: [EInt ((v shr (8 * k)) and 255)])
+      group literal bytes (_:xs) size k acc =  group literal bytes xs size 0 acc
+
 fn :: packed elem lg String => Int
       packed elem lg "U16" =  1
       packed elem lg "U32" =  2
@@ -5623,6 +5737,11 @@ fn :: expr tensor raw kind RNativeEnv RExpr => String
       expr tensor raw kind env (ECall ":tensor-row-slice:" (g:_)) =  expr tensor raw kind env g
       expr tensor raw kind env (ECall "group_pick" (g:_)) =  expr tensor raw kind env g
       expr tensor raw kind env (ECall "group_pick_two" (g:_)) =  expr tensor raw kind env g
+      expr tensor raw kind _ (ECall "group_as_u64" _) =  "N"
+      expr tensor raw kind _ (ECall "group_u8" _) =  "B"
+      expr tensor raw kind _ (ECall "group_u16" _) =  "H"
+      expr tensor raw kind _ (ECall "group_u32" _) =  "W"
+      expr tensor raw kind _ (ECall "group_u64" _) =  "N"
       expr tensor raw kind _ (ECall "group_as_u8" _) =  "B"
       expr tensor raw kind _ (ECall "group_as_u16" _) =  "H"
       expr tensor raw kind _ (ECall "group_as_u32" _) =  "W"
@@ -6336,6 +6455,7 @@ fn :: cpu elem lg String => Int
       cpu elem lg "Byte" =  0
       cpu elem lg "U16" =  1
       cpu elem lg "U32" =  2
+      cpu elem lg "U64" =  3
       cpu elem lg _ =  0 - 1
 
 fn :: cpu find char String Int Int Int => Int
@@ -6490,11 +6610,15 @@ fn :: cpu expr CpuCtx [CpuBind] RExpr CpuGen => CpuVal CpuGen
       cpu expr ctx env (ECall "group_as_u16" (g:[])) st =  cpu cast (cpu expr ctx env g st) 1
       cpu expr ctx env (ECall "group_as_u32" (g:[])) st =  cpu cast (cpu expr ctx env g st) 2
       cpu expr ctx env (ECall "group_as_u64" (g:[])) st =  cpu cast (cpu expr ctx env g st) 3
+      cpu expr ctx env (ECall "group_u8" ((EList xs):[])) st =  cpu literal 0 (cpu int list xs []) (list len xs) (cx_g ctx) st
+      cpu expr ctx env (ECall "group_u16" ((EList xs):[])) st =  cpu literal 1 (cpu int list xs []) (list len xs) (cx_g ctx) st
+      cpu expr ctx env (ECall "group_u32" ((EList xs):[])) st =  cpu literal 2 (cpu int list xs []) (list len xs) (cx_g ctx) st
+      cpu expr ctx env (ECall "group_u64" ((EList xs):[])) st =  cpu literal 3 (cpu int list xs []) (list len xs) (cx_g ctx) st
       cpu expr ctx env (ECall ":tensor-row-slice:" ((EVar t):r:[])) st =  cpu row (cpu lookup env t) (cx_g ctx) (cpu expr ctx env r st)
       cpu expr ctx env (ECall name args) st
         | str starts with name "__cpu__" = cpu instruction name (cx_g ctx) (cx_by ctx) (cpu args ctx env args [] st)
         | (cpu index of (cx_ops ctx) name 0) >= 0 = cpu call ctx name (cpu args ctx env args [] st)
-        | otherwise = cpu bad st ("'" + name + "' is called in group code: only processor operations, 'group pick', 'group as' and the element-wise operators are")
+        | otherwise = cpu bad st ("'" + name + "' is called in group code: only processor operations, 'group pick', 'group as', a group written with its numbers and the element-wise operators are")
       cpu expr _ _ _ st =  cpu bad st "an expression that is not group code"
 
 -- An operator written between two numbers (`at + 1`).
@@ -6612,8 +6736,11 @@ fn :: cpu binop groups Int Int Int String String CpuGen => CpuVal CpuGen
         | id == 17 or id == 18 = cpu shift id lg n a b st
         | id == 19 = cpu rotate "fshr" lg n a b st
         | id == 20 = cpu rotate "fshl" lg n a b st
+        | id == 21 = cpu mulhi lg n a b st
+        | id == 22 = cpu clmul lg n a b 0 0 "poison" st
+        | id == 23 = cpu clmul lg n a b (8 shl lg) 0 "poison" st
         | (cpu op word id) != "" = (CvGrp lg n (cg top st), cg def st ((cpu op word id) + " " + (cpu vec ty lg n) + " " + a + ", " + b))
-        | otherwise = cpu bad st "an operator group code does not have (it has + - * and or xor shl shr rotl rotr)"
+        | otherwise = cpu bad st "an operator group code does not have (it has + - * mulhi clmul clmulhi and or xor shl shr rotl rotr)"
 
 -- A shift by the width or more gives 0, as in the fused loops.
 fn :: cpu shift Int Int Int String String CpuGen => CpuVal CpuGen
@@ -6632,6 +6759,55 @@ fn :: cpu rotate String Int Int String String CpuGen => CpuVal CpuGen
         st2 = cg def st1 ("call " + ty + " " + fname + "(" + ty + " " + a + ", " + ty + " " + a + ", " + ty + " " + b + ")")
         (CvGrp lg n (cg last st2), st2)
 
+-- `mulhi`: the high half of the product of two elements taken as unsigned, element by
+-- element: the product in elements of twice the width, then its high half.
+fn :: cpu mulhi Int Int String String CpuGen => CpuVal CpuGen
+      cpu mulhi lg n a b st =
+        ty = cpu vec ty lg n
+        wide = cpu vec ty (lg + 1) n
+        st1 = cg def st ("zext " + ty + " " + a + " to " + wide)
+        st2 = cg def st1 ("zext " + ty + " " + b + " to " + wide)
+        st3 = cg def st2 ("mul " + wide + " " + (cg last st1) + ", " + (cg last st2))
+        st4 = cg def st3 ("lshr " + wide + " " + (cg last st3) + ", " + (cpu const vec (lg + 1) n (8 shl lg)))
+        st5 = cg def st4 ("trunc " + wide + " " + (cg last st4) + " to " + ty)
+        (CvGrp lg n (cg last st5), st5)
+
+-- `clmul` and `clmulhi`: the product without carries of two elements, its low half (`high`
+-- 0) or its high half (`high`: the bits of an element), one element at a time. An element of
+-- 64 bits takes the half from the helper `@__rg_clmul` (the instruction of the processor
+-- where it has one; the module of the program has it already, so it is not declared here);
+-- a narrower one is a product of 64 bits moved down.
+fn :: cpu clmul Int Int String String Int Int String CpuGen => CpuVal CpuGen
+      cpu clmul lg n a b high i acc st
+        | i >= n = (CvGrp lg n acc, st)
+        | otherwise =
+          ty = cpu vec ty lg n
+          ety = "i" + (cpu bits lg)
+          st1 = cg def st ("extractelement " + ty + " " + a + ", i64 " + (int to str i))
+          st2 = cg def st1 ("extractelement " + ty + " " + b + ", i64 " + (int to str i))
+          st3 = cg def st2 ((cpu widen word lg) + " " + ety + " " + (cg last st1) + " to i64")
+          st4 = cg def st3 ((cpu widen word lg) + " " + ety + " " + (cg last st2) + " to i64")
+          st5 = cg def st4 ("call i64 @__rg_clmul(i64 " + (cg last st3) + ", i64 " + (cg last st4) + ", i64 " + (cpu clmul half lg high) + ")")
+          st6 = cg def st5 ("lshr i64 " + (cg last st5) + ", " + (int to str (cpu clmul shift lg high)))
+          st7 = cg def st6 ((cpu narrow word lg) + " i64 " + (cg last st6) + " to " + ety)
+          st8 = cg def st7 ("insertelement " + ty + " " + acc + ", " + ety + " " + (cg last st7) + ", i64 " + (int to str i))
+          cpu clmul lg n a b high (i + 1) (cg last st8) st8
+
+-- For 64 bits the helper gives the half asked for; for less it gives the whole product.
+fn :: cpu clmul half Int Int => String
+      cpu clmul half 3 0 =  "0"
+      cpu clmul half 3 _ =  "1"
+      cpu clmul half _ _ =  "0"
+
+fn :: cpu clmul shift Int Int => Int
+      cpu clmul shift 3 _ =  0
+      cpu clmul shift _ high =  high
+
+-- An element as a number of 64 bits: widened with zeros, or as it is for one of 64.
+fn :: cpu widen word Int => String
+      cpu widen word 3 =  "bitcast"
+      cpu widen word _ =  "zext"
+
 fn :: cpu const vec Int Int Int => String
       cpu const vec lg n v =  "<" + (str join (cpu const elems lg n v []) ", ") + ">"
 
@@ -6643,15 +6819,35 @@ fn :: cpu const elems Int Int Int [String] => [String]
 fn :: cpu is literal String => Bool
       cpu is literal s =  not (str starts with s "%")
 
+-- A group written with its numbers: a constant, with no tensor behind it. In a wide loop
+-- (g groups side by side) the numbers are there g times.
+fn :: cpu literal Int [Int] Int Int CpuGen => CpuVal CpuGen
+      cpu literal lg vals n g st
+        | n < 1 or n > 64 or (list len vals) != n = cpu bad st "a group written with its numbers has 1 to 64 numbers written in the source"
+        | otherwise =
+          ty = cpu vec ty lg (n * g)
+          (CvGrp lg (n * g) (cg top st), cg def st ("bitcast " + ty + " <" + (str join (cpu literal elems lg vals vals g []) ", ") + "> to " + ty))
+
+fn :: cpu literal elems Int [Int] [Int] Int [String] => [String]
+      cpu literal elems lg all [] g acc
+        | g <= 1 = acc
+        | otherwise = cpu literal elems lg all all (g - 1) acc
+      cpu literal elems lg all (v:vs) g acc =  cpu literal elems lg all vs g (acc :: ["i" + (cpu bits lg) + " " + (int to str (cpu wrap literal v lg))])
+
 -- A number in every element of a group: its name is `cg last` of the result.
 fn :: cpu splat Int Int String CpuGen => CpuGen
       cpu splat lg n v st
         | cpu is literal v = cg def st ("bitcast " + (cpu vec ty lg n) + " " + (cpu const vec lg n (cpu wrap literal (str to int v) lg)) + " to " + (cpu vec ty lg n))
         | otherwise =
           ty = cpu vec ty lg n
-          st1 = cg def st ("trunc i64 " + v + " to i" + (cpu bits lg))
+          st1 = cg def st ((cpu narrow word lg) + " i64 " + v + " to i" + (cpu bits lg))
           st2 = cg def st1 ("insertelement " + ty + " poison, i" + (cpu bits lg) + " " + (cg last st1) + ", i64 0")
           cg def st2 ("shufflevector " + ty + " " + (cg last st2) + ", " + ty + " poison, <" + (int to str n) + " x i32> zeroinitializer")
+
+-- A number of 64 bits as an element: cut for the narrower ones, as it is for one of 64.
+fn :: cpu narrow word Int => String
+      cpu narrow word 3 =  "bitcast"
+      cpu narrow word _ =  "trunc"
 
 -- A literal in the width of the element (a negative one is its two's complement).
 fn :: cpu wrap literal Int Int => Int
@@ -6969,7 +7165,7 @@ fn :: cpu body by CpuCtx String => Int
 
 fn :: cpu operation checked CpuCtx String String [CpuTy] [CpuTy] [String] RExpr CpuGen => CpuGen
       cpu operation checked ctx name feats ptys rtys names body st
-        | (cpu any bad ptys) or (not (cpu all groups rtys)) = cg err st ("processor operation '" + name + "': a parameter is a group (a tensor of U8, U16 or U32 of 64 elements at most), a table of them or an Int; a result is a group")
+        | (cpu any bad ptys) or (not (cpu all groups rtys)) = cg err st ("processor operation '" + name + "': a parameter is a group (a tensor of U8, U16, U32 or U64 of 64 elements at most), a table of them or an Int; a result is a group")
         | (list len names) != (list len ptys) or (list contains names "") = cg err st ("processor operation '" + name + "': the portable definition and each variant are one clause with a name for each parameter")
         | otherwise =
           st1 = cg line st ("define internal " + (cpu ret ty rtys) + " " + (cpu fn name ctx name) + "(" + (str join (cpu param texts ptys 0 []) ", ") + ") alwaysinline nounwind" + (cpu attrs feats) + " {{")
@@ -7184,8 +7380,8 @@ fn :: cpu wrapper arg CpuTy [CpuTy] Int [String] String CpuGen => [String] CpuGe
         st2 = cg def st1 ("inttoptr i64 " + (cg last st1) + " to ptr")
         st3 = cg def st2 ("load " + (cpu vec ty lg n) + ", ptr " + (cg last st2) + ", align 1")
         cpu wrapper args ts (i + 1) (acc :: [(cpu vec ty lg n) + " " + (cg last st3)]) st3
-      cpu wrapper arg (CtTbl _ _) ts i acc v st =
-        st1 = cg def st ("call i64 @rg_cpu_table(i64 " + v + ")")
+      cpu wrapper arg (CtTbl lg _) ts i acc v st =
+        st1 = cg def st ("call i64 @rg_cpu_table(i64 " + v + ", i64 " + (int to str lg) + ")")
         st2 = cg def st1 ("inttoptr i64 " + (cg last st1) + " to ptr")
         cpu wrapper args ts (i + 1) (acc :: ["ptr " + (cg last st2)]) st2
       cpu wrapper arg _ ts i acc v st =
@@ -7539,9 +7735,9 @@ fn :: cpu loop arg CpuTy String CpuGen => CpuGen
       cpu loop arg (CtGrp lg k) n st =
         cg line st ("  %go" + n + " = call i64 @rg_cpu_open(i64 %sv" + n + ", i64 " + (int to str k) + ", i64 " + (int to str lg) + ")\n  %gp" + n + " = inttoptr i64 %go" + n + " to ptr\n  %in" + n + " = load " + (cpu vec ty lg k) + ", ptr %gp" + n + ", align 1")
       cpu loop arg (CtTbl lg k) n st
-        | k > 64 = cg line st ("  %rows" + n + " = add i64 0, 0\n  %to" + n + " = call i64 @rg_cpu_table(i64 %sv" + n + ")\n  %tb" + n + " = inttoptr i64 %to" + n + " to ptr")
+        | k > 64 = cg line st ("  %rows" + n + " = add i64 0, 0\n  %to" + n + " = call i64 @rg_cpu_table(i64 %sv" + n + ", i64 " + (int to str lg) + ")\n  %tb" + n + " = inttoptr i64 %to" + n + " to ptr")
       cpu loop arg (CtTbl lg k) n st =
-        cg line st ("  %rows" + n + " = call i64 @rg_cpu_rows(i64 %sv" + n + ", i64 " + (int to str k) + ", i64 " + (int to str lg) + ")\n  %to" + n + " = call i64 @rg_cpu_table(i64 %sv" + n + ")\n  %tb" + n + " = inttoptr i64 %to" + n + " to ptr")
+        cg line st ("  %rows" + n + " = call i64 @rg_cpu_rows(i64 %sv" + n + ", i64 " + (int to str k) + ", i64 " + (int to str lg) + ")\n  %to" + n + " = call i64 @rg_cpu_table(i64 %sv" + n + ", i64 " + (int to str lg) + ")\n  %tb" + n + " = inttoptr i64 %to" + n + " to ptr")
       cpu loop arg _ n st =
         cg line st ("  %in" + n + " = call i64 @rg_cpu_int(i64 %sv" + n + ")")
 
@@ -7628,7 +7824,7 @@ fn :: cpu gen ir [String] CpuGen => String
 
 fn :: cpu units text CpuGen => String
       cpu units text st =
-        "declare i64 @rg_cpu_has(i64, i64)\ndeclare i64 @rg_cpu_rows(i64, i64, i64)\ndeclare void @rg_cpu_check(i64, i64)\ndeclare i64 @rg_cpu_open(i64, i64, i64)\ndeclare i64 @rg_cpu_table(i64)\ndeclare i64 @rg_cpu_new(i64, i64, ptr)\ndeclare i64 @rg_cpu_int(i64)\ndeclare void @rg_cpu_drop(ptr, i64)\ndeclare i64 @rg_cpu_tuple(ptr, i64)\n" + (str join (cg_decls st) "\n") + "\n\n" + (cg_code st)
+        "declare i64 @rg_cpu_has(i64, i64)\ndeclare i64 @rg_cpu_rows(i64, i64, i64)\ndeclare void @rg_cpu_check(i64, i64)\ndeclare i64 @rg_cpu_open(i64, i64, i64)\ndeclare i64 @rg_cpu_table(i64, i64)\ndeclare i64 @rg_cpu_new(i64, i64, ptr)\ndeclare i64 @rg_cpu_int(i64)\ndeclare void @rg_cpu_drop(ptr, i64)\ndeclare i64 @rg_cpu_tuple(ptr, i64)\n" + (str join (cg_decls st) "\n") + "\n\n" + (cg_code st)
 
 -- What stops the build: one text for each error.
 -- `ops` and `gen`: the operations and what `cpu program gen` gave for them; the caller runs it

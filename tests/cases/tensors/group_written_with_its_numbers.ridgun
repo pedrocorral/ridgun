@@ -1,0 +1,60 @@
+-- @tests TS-COMP-034
+-- aspect: result, targets, context
+-- case: a group written with its numbers (`group u8 [..]`, `group u16`, `group u32`, `group u64`) is a constant in a processor operation, with no tensor behind it, and a tensor with those elements in ordinary code; a number wider than the element is cut to it; a processor operation without parameters gives such groups (the start state of SHA-256); a group comes out as bytes with the high byte first through `group as u8` and `group pick`; `group as u64`, `group pick` and `group as u32` of groups of 64 bits work in ordinary code too
+-- source: libs, /tmp/ridgun-compiler/2026-11-19/libs-pendiente.md (2026-11-21, request 3: the start state and the result without tensors made for them); FR-COMP-034
+-- expect-output:
+--   1779033703 2773480762 1359893119 1541459225
+--   1 4
+--   106 9 230 103 58
+--   81985529216486895 7 65 44 1 2
+--   1 16909060 1
+--   1 513
+--   AB,
+--   81985529216486895 7
+--   5208208757389214273 7523094288207667809
+--   7523094288207667809 5208208757389214273
+--   abcdefghABCDEFGH
+--   7 5208208757389214273
+--   2309737967 19088743 7 0
+
+arch :: start state => Tensor[U32 * 4] Tensor[U32 * 4]
+        start state =  (group u32 [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a], group u32 [0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19])
+
+arch :: plus start Tensor[U32 * 4] => Tensor[U32 * 4]
+        plus start a =
+          k = group u32 [1, 2, 3, 4]
+          a_i + k_i
+
+arch :: big endian Tensor[U32 * 4] => Tensor[U8 * 16]
+        big endian w =  group pick (group as u8 w) [3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12]
+
+arch :: wide lit => Tensor[U64 * 2] Tensor[U8 * 4] Tensor[U16 * 2]
+        wide lit =  (group u64 [0x0123456789ABCDEF, 7], group u8 [65, 66, 300, 68], group u16 [65537, 2])
+
+fn :: main => ()
+      main =
+        a, e = start state
+        echo a_(0) a_(3) e_(0) e_(3)
+        p = plus start a
+        echo (p_(0) - a_(0)) (p_(3) - a_(3))
+        b = big endian a
+        echo b_(0) b_(1) b_(2) b_(3) b_(15)
+        q, r, s = wide lit
+        echo q_(0) q_(1) r_(0) r_(2) s_(0) s_(1)
+        g = group u32 [1, 0x01020304, 4294967297]
+        echo g_(0) g_(1) g_(2)
+        h = group u16 [65537, 513]
+        echo h_(0) h_(1)
+        b8 = group u8 [65, 66, 300]
+        echo (tensor to str b8)
+        q2 = group u64 [0x0123456789ABCDEF, 7]
+        echo q2_(0) q2_(1)
+        w = group as u64 (tensor from str "ABCDEFGHabcdefgh")
+        echo w_(0) w_(1)
+        sw = group pick w [1, 0]
+        echo sw_(0) sw_(1)
+        echo (tensor to str (group as u8 sw))
+        t = group pick two w q2 [3, 0]
+        echo t_(0) t_(1)
+        u = group as u32 q2
+        echo u_(0) u_(1) u_(2) u_(3)

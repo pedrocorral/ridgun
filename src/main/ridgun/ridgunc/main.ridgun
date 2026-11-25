@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/ridgunc/main.ridgun
--- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.0.80)
+-- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.0.81)
 -- Shared Library (`src/main/ridgun/lib/`): ast, lexer, parser,
 -- analyzer, typecheck, compiler, elf64, x86_64, arm64, llvm,
 -- macho64, pe64 (each a `.ridgun` file)
@@ -79,7 +79,17 @@ fn :: run cli check loaded Bool String String => ()
         report check result input_path prog errs
 
 fn :: report check result String RProgram [RTypeError] => ()
-      report check result input_path prog []
+      report check result input_path prog [] =  report check built input_path prog (program build errors prog)
+      report check result input_path _ errs =
+        errs -> type err count -> err_c
+        errs -> format type errors -> print error lines
+        echo "[ridgunc check] {input_path}: {err_c} error(s) found."
+        sys exit 1
+
+-- The program has no type errors: what would stop its build (the errors of `arch ::` and of
+-- `idem ::` functions) stops the check too.
+fn :: report check built String RProgram [String] => ()
+      report check built input_path prog []
         | ((count fn defs prog) == 0) and ((count type defs prog) == 0) =
           echo "[ridgunc check] {input_path}: Error: 0 function(s), 0 type(s) found."
           sys exit 1
@@ -88,10 +98,9 @@ fn :: report check result String RProgram [RTypeError] => ()
           prog -> count type defs -> ty_c
           prog -> analyze rprogram -> summaries
           report check passed (quiet mode) input_path fn_c ty_c summaries
-      report check result input_path _ errs =
-        errs -> type err count -> err_c
-        errs -> format type errors -> print error lines
-        echo "[ridgunc check] {input_path}: {err_c} error(s) found."
+      report check built input_path _ errs =
+        print error lines errs
+        echo ("[ridgunc check] " + input_path + ": " + (int to str (list len errs)) + " error(s) found.")
         sys exit 1
 
 fn :: report check passed Bool String Int Int [String] => ()
@@ -211,7 +220,7 @@ fn :: exec built run Int String [String] => ()
 
 fn :: run cli version => ()
       run cli version =
-        echo "ridgunc 1.0.80 (self-hosted Ridgun compiler, {host triple (host os)})"
+        echo "ridgunc 1.0.81 (self-hosted Ridgun compiler, {host triple (host os)})"
 
 fn :: host triple SysOs => String
       host triple Windows = (host cpu (sys arch)) + "-pc-windows"

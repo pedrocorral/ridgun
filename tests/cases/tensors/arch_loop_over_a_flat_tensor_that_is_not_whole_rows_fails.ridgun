@@ -1,0 +1,24 @@
+-- @tests TS-COMP-034
+-- aspect: errors
+-- case: a function that repeats a processor operation over the rows of a table stops the program when it is given a tensor of one dimension whose size is not a multiple of the row
+-- source: FR-COMP-034 point 5; 1.0.81
+-- expect-output:
+--   runtime error: a loop over the rows of a table: the table needs rows of the size the function declares, or one dimension that is a multiple of it
+-- expect-exit: 1
+
+arch :: flip Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+        flip a k =  a_i xor k_i
+
+fn :: flip rows Tensor[U8 * n * 16] Tensor[U8 * n * 16] Tensor[U8 * 16] Int Int => Tensor[U8 * n * 16]
+      flip rows out msg k at left
+        | left <= 0 = out
+        | otherwise =
+          out_(at,) = flip msg_(at,) k
+          flip rows out msg k (at + 1) (left - 1)
+
+fn :: main => ()
+      main =
+        k = tensor from str "                "
+        msg = tensor from str "ABCDEFGHIJKLMNOPabcdefghijklmnopQRSTUVWXYZqrst"
+        out = flip rows (Tensor[U8 * 46]) msg k 0 2
+        echo (tensor to str out)

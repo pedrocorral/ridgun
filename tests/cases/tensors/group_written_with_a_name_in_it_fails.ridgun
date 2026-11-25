@@ -1,0 +1,11 @@
+-- @tests TS-COMP-034
+-- aspect: errors
+-- case: a group written with its numbers holds numbers written in the source: a name in the list stops the build
+-- source: FR-COMP-034; 1.0.81
+-- expect-build-error: a group written with its numbers holds numbers written in the source, not names or other expressions
+
+fn :: main => ()
+      main =
+        k = 7
+        g = group u32 [1, k, 3]
+        echo g_(0)

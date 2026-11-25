@@ -37,6 +37,21 @@ if [ "$rc" -eq 2 ] && grep -q "unknown command 'bild'" out.txt; then ok "an unkn
 timeout 120 "$ridgunc" > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && grep -q "^Usage:" out.txt; then ok "no command prints the help"; else bad "no command: status $rc"; fi
 
+# errors: `check` stops on what stops the build (up to 1.0.80 it passed a processor operation
+# with a parameter the build refuses, and an `idem ::` function the build refuses)
+cat > badop.ridgun <<'EOF'
+arch :: wide sum Tensor[Real * 2] Tensor[Real * 2] => Tensor[Real * 2]
+        wide sum a b =  a_i + b_i
+
+fn :: main => ()
+      main =  echo "x"
+EOF
+timeout 120 "$ridgunc" check badop.ridgun > chk.txt 2>&1; rcc=$?
+timeout 120 "$ridgunc" build badop.ridgun -o badop --quiet > bld.txt 2>&1; rcb=$?
+if [ "$rcc" -eq 1 ] && [ "$rcb" -eq 1 ] && grep -q "processor operation 'wide_sum': a parameter is a group" chk.txt && grep -q "processor operation 'wide_sum': a parameter is a group" bld.txt && [ ! -e badop ]; then ok "check stops on a processor operation the build refuses, with the same message"; else bad "check and build of a wrong processor operation: status $rcc and $rcb, $(head -c 200 chk.txt)"; fi
+timeout 120 "$ridgunc" check main.ridgun > chk.txt 2>&1; rcc=$?
+if [ "$rcc" -eq 0 ] && grep -q "0 error" chk.txt; then ok "check passes a program the build takes"; else bad "check of a right program: status $rcc, $(head -c 200 chk.txt)"; fi
+
 # result: the version names the processor ridgunc runs on (it said x86_64 on every machine)
 case $(uname -m) in aarch64|arm64) cpu=aarch64 ;; *) cpu=x86_64 ;; esac
 timeout 120 "$ridgunc" version > out.txt 2>&1

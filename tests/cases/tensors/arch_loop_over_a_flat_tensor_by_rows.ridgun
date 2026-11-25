@@ -1,0 +1,83 @@
+-- @tests TS-COMP-034
+-- aspect: result, speed, memory
+-- case: a function that repeats a processor operation over the rows of a table takes a tensor of one dimension whose size is a multiple of the row (a text turned into a tensor, as it is): it reads and writes the same bytes as with a table of two dimensions, for rows of bytes and for rows of 64-bit elements, and it costs no more than the table (it is allowed that time plus a half and 40 ms); the memory of the program does not grow with the calls
+-- source: libs, /tmp/ridgun-compiler/2026-11-19/libs-pendiente.md (2026-11-21, request 2, and 2026-11-25: SHA-256 of 4 KB takes 8 µs, 6 of them the copy of the message into rows); FR-COMP-034 point 5
+-- expect-output:
+--   abcdefghijklmnopABCDEFGHIJKLMNOPqrstuvwxyzQRSTUV
+--   ABCDEFGHIJKLMNOP
+--   75 90
+--   same bytes: True
+--   flat rows: ok
+-- max-rss-mb: 60
+
+arch :: flip Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+        flip a k =  a_i xor k_i
+
+fn :: flip rows Tensor[U8 * n * 16] Tensor[U8 * n * 16] Tensor[U8 * 16] Int Int => Tensor[U8 * n * 16]
+      flip rows out msg k at left
+        | left <= 0 = out
+        | otherwise =
+          out_(at,) = flip msg_(at,) k
+          flip rows out msg k (at + 1) (left - 1)
+
+arch :: sum2 Tensor[U64 * 2] Tensor[U64 * 2] => Tensor[U64 * 2]
+        sum2 acc row =  acc_i + (row_i * 3)
+
+fn :: sum rows Tensor[U64 * 2] Tensor[U64 * n * 2] Int Int => Tensor[U64 * 2]
+      sum rows acc t at left
+        | left <= 0 = acc
+        | otherwise = sum rows (sum2 acc t_(at,)) t (at + 1) (left - 1)
+
+fn :: fill Tensor[U64] Int Int => Tensor[U64]
+      fill t i n
+        | i >= n = t
+        | otherwise =
+          t_(i) = i + 1
+          fill t (i + 1) n
+
+fn :: text of Int String => String
+      text of n acc
+        | n <= 0 = acc
+        | otherwise = text of (n - 1) (acc + "ABCDEFGHIJKLMNOPabcdefghijklmnopQRSTUVWXYZqrstuv")
+
+fn :: copy rows Tensor[U8] Tensor[U8] Int Int => Tensor[U8]
+      copy rows table flat r n
+        | r >= n = table
+        | otherwise =
+          table_(r, 0) = flat_(r * 16)
+          table_(r, 15) = flat_((r * 16) + 15)
+          copy rows table flat (r + 1) n
+
+fn :: reps Tensor[U8] Tensor[U8] Tensor[U8] Int Int Int => Int
+      reps out msg k rows n acc
+        | n <= 0 = acc
+        | otherwise =
+          o = flip rows out msg k 0 rows
+          reps o msg k rows (n - 1) (acc + 1)
+
+fn :: main => ()
+      main =
+        k = tensor from str "                "
+        msg = tensor from str "ABCDEFGHIJKLMNOPabcdefghijklmnopQRSTUVWXYZqrstuv"
+        out = flip rows (Tensor[U8 * 48]) msg k 0 3
+        echo (tensor to str out)
+        two = flip rows (Tensor[U8 * 3 * 16]) msg k 0 3
+        echo (tensor to str two_(1,))
+        nums = fill (Tensor[U64 * 10]) 0 10
+        s = sum rows (Tensor[U64 * 2]) nums 0 5
+        echo s_(0) s_(1)
+        big = tensor from str (text of 85 "")
+        flat = flip rows (Tensor[U8 * 4080]) big k 0 255
+        table = flip rows (Tensor[U8 * 255 * 16]) big k 0 255
+        echo "same bytes:" ((tensor to str flat) == (tensor to str (tensor bytes table)))
+        t0 = sys time ns
+        a = reps (Tensor[U8 * 255 * 16]) (copy rows (Tensor[U8 * 255 * 16]) big 0 255) k 255 20000 0
+        t1 = sys time ns
+        b = reps (Tensor[U8 * 4080]) big k 255 20000 0
+        t2 = sys time ns
+        verdict (t1 - t0) (t2 - t1) (a + b)
+
+fn :: verdict Int Int Int => ()
+      verdict table flat n
+        | n == 40000 and flat <= table + (table / 2) + 40000000 = echo "flat rows: ok"
+        | otherwise = echo ("flat rows: " + (int to str (flat / 1000000)) + " ms against " + (int to str (table / 1000000)) + " ms with a table of two dimensions")

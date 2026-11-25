@@ -1,0 +1,79 @@
+-- @tests TS-COMP-034
+-- aspect: result, targets, neighbours
+-- case: a processor operation takes and gives groups of 64-bit elements (Tensor[U64 * n]) in its portable definition: the element-wise operators, `mulhi`, `clmul` and `clmulhi`, `group as u64` of bytes and `group as u8` back, `group pick`; each gives what the same operators give on single numbers. The portable definition runs as vector code with LLVM and as ordinary code on the other targets, with the same results
+-- source: libs, /tmp/ridgun-compiler/2026-11-19/libs-pendiente.md (2026-11-21 and 2026-11-25: Poly1305 and GHASH wait for groups of 64 bits); FR-COMP-034
+-- expect-output:
+--   14935476030 67108865
+--   14935476030 67108865
+--   7 5 5 -9223372036854775803
+--   5208208757389214273 7523094288207667809
+--   7523094288207667809 5208208757389214273
+--   abcdefghABCDEFGH
+--   5101321817914740 18014398509481983 291053413100978447 8839064868652493487 3944556056315147 6004799503160661
+--   5101321817914740 18014398509481983 291053413100978447 8839064868652493487 3944556056315147 6004799503160661
+--   4294967294 1067612215 1431655765 684200176 1431655765 953680096
+--   4294967294 1067612215 1431655765 684200176 1431655765 953680096
+
+arch :: mix64 Tensor[U64 * 2] Tensor[U64 * 2] => Tensor[U64 * 2]
+        mix64 a b =
+          p = a_i * b_i
+          (p_i shr 26) + (a_i and 0x3FFFFFF)
+
+arch :: add3 Tensor[U64 * 4] Tensor[U64 * 4] Int => Tensor[U64 * 4]
+        add3 a b k =  (a_i + b_i) xor k
+
+arch :: halves Tensor[U8 * 16] => Tensor[U64 * 2]
+        halves g =  group as u64 g
+
+arch :: swap Tensor[U64 * 2] => Tensor[U64 * 2]
+        swap g =  group pick g [1, 0]
+
+arch :: as bytes Tensor[U64 * 2] => Tensor[U8 * 16]
+        as bytes g =  group as u8 g
+
+arch :: wide ops Tensor[U64 * 2] Tensor[U64 * 2] => Tensor[U64 * 2] Tensor[U64 * 2] Tensor[U64 * 2]
+        wide ops a b =  (a_i mulhi b_i, a_i clmul b_i, a_i clmulhi b_i)
+
+arch :: narrow ops Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4] Tensor[U32 * 4] Tensor[U32 * 4]
+        narrow ops a b =  (a_i mulhi b_i, a_i clmul b_i, a_i clmulhi b_i)
+
+fn :: main => ()
+      main =
+        x = Tensor[U64 * 2]
+        y = Tensor[U64 * 2]
+        x_(0) = 1000000007
+        x_(1) = 67108863
+        y_(0) = 998244353
+        y_(1) = 3
+        r = mix64 x y
+        echo r_(0) r_(1)
+        echo (((1000000007 * 998244353) shr 26) + (1000000007 and 0x3FFFFFF)) (((67108863 * 3) shr 26) + (67108863 and 0x3FFFFFF))
+        a = Tensor[U64 * 4]
+        a_(0) = 1
+        a_(3) = 4611686018427387904
+        s = add3 a a 5
+        echo s_(0) s_(1) s_(2) s_(3)
+        b = tensor from str "ABCDEFGHabcdefgh"
+        h = halves b
+        echo h_(0) h_(1)
+        w = swap h
+        echo w_(0) w_(1)
+        echo (tensor to str (as bytes w))
+        wa = Tensor[U64 * 2]
+        wb = Tensor[U64 * 2]
+        wa_(0) = 0x123456789ABCDEF
+        wa_(1) = 0x7FFFFFFFFFFFFFF
+        wb_(0) = 0xFEDCBA987654321
+        wb_(1) = 0x7FFFFFFFFFFFFF1
+        wh, wl, wc = wide ops wa wb
+        echo wh_(0) wh_(1) wl_(0) wl_(1) wc_(0) wc_(1)
+        echo (0x123456789ABCDEF mulhi 0xFEDCBA987654321) (0x7FFFFFFFFFFFFFF mulhi 0x7FFFFFFFFFFFFF1) (0x123456789ABCDEF clmul 0xFEDCBA987654321) (0x7FFFFFFFFFFFFFF clmul 0x7FFFFFFFFFFFFF1) (0x123456789ABCDEF clmulhi 0xFEDCBA987654321) (0x7FFFFFFFFFFFFFF clmulhi 0x7FFFFFFFFFFFFF1)
+        nx = Tensor[U32 * 4]
+        ny = Tensor[U32 * 4]
+        nx_(0) = 0xFFFFFFFF
+        nx_(1) = 0x89ABCDEF
+        ny_(0) = 0xFFFFFFFF
+        ny_(1) = 0x76543210
+        nh, nl, nc = narrow ops nx ny
+        echo nh_(0) nh_(1) nl_(0) nl_(1) nc_(0) nc_(1)
+        echo ((0xFFFFFFFF * 0xFFFFFFFF) shr 32) ((0x89ABCDEF * 0x76543210) shr 32) ((0xFFFFFFFF clmul 0xFFFFFFFF) and 0xFFFFFFFF) ((0x89ABCDEF clmul 0x76543210) and 0xFFFFFFFF) ((0xFFFFFFFF clmul 0xFFFFFFFF) shr 32) ((0x89ABCDEF clmul 0x76543210) shr 32)

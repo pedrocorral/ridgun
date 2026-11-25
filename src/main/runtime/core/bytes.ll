@@ -56,6 +56,7 @@ declare i64 @rg_idem_take()
 declare i64 @rg_t_new(i64, i64)
 declare i64 @rg_t_data(i64)
 declare i64 @rg_t_len(i64)
+declare i64 @rg_t_rank(i64)
 declare i64 @rg_t_dims(i64)
 declare i64 @rg_word_at(i64, i64)
 declare void @rg_word_set(i64, i64, i64)
@@ -1236,31 +1237,89 @@ full:
 @rg_msg_grp_kind = private constant [50 x i8] c"group pick two: the groups have different elements"
 @rg_msg_grp_as = private constant [58 x i8] c"group as: the bytes are not a whole number of the elements"
 
+; A group is a packed tensor (elements of 1, 2 or 4 bytes) or, with elements of
+; 8 bytes, a numeric tensor of one dimension: its data are the 64-bit words.
+; The two look the same to the runtime, so the code that calls says which
+; (`wide`: 1 for the numeric one); the type checker knows.
+define i64 @rg_g_lg(i64 %g, i64 %wide) {
+entry:
+  %w = icmp ne i64 %wide, 0
+  br i1 %w, label %words, label %packed
+words:
+  ret i64 3
+packed:
+  %lg = call i64 @rg_u8_lg(i64 %g)
+  ret i64 %lg
+}
+
+define i64 @rg_g_count(i64 %g, i64 %wide) {
+entry:
+  %w = icmp ne i64 %wide, 0
+  br i1 %w, label %words, label %packed
+words:
+  %n = call i64 @rg_t_len(i64 %g)
+  ret i64 %n
+packed:
+  %k = call i64 @rg_u8_count(i64 %g)
+  ret i64 %k
+}
+
+define i64 @rg_g_bytes(i64 %g, i64 %wide) {
+entry:
+  %w = icmp ne i64 %wide, 0
+  br i1 %w, label %words, label %packed
+words:
+  %a = call i64 @rg_t_data(i64 %g)
+  ret i64 %a
+packed:
+  %b = call i64 @rg_u8_bytes(i64 %g)
+  ret i64 %b
+}
+
+; A new group of n elements of 2^lg bytes, all 0.
+define i64 @rg_g_new(i64 %n, i64 %lg) {
+entry:
+  %w = icmp eq i64 %lg, 3
+  br i1 %w, label %words, label %packed
+words:
+  %t = call i64 @rg_t_new(i64 1, i64 %n)
+  %td = call i64 @rg_t_dims(i64 %t)
+  call void @rg_word_set(i64 %td, i64 0, i64 %n)
+  %ta = call i64 @rg_t_data(i64 %t)
+  %tb = shl i64 %n, 3
+  call void @rg_fill(i64 %ta, i8 0, i64 %tb)
+  ret i64 %t
+packed:
+  %dims = alloca i64, align 8
+  store i64 %n, ptr %dims, align 8
+  %dp = ptrtoint ptr %dims to i64
+  %r = call i64 @rg_pk_new(i64 1, i64 %dp, i64 0, i64 %lg)
+  ret i64 %r
+}
+
 ; 150 (g, list) and 151 (a, b, list): a group of the elements the list names,
 ; in its order; with two groups an index from the size of a on names b.
-define i64 @rg_grp_pick(i64 %a, i64 %b, i64 %xs, i64 %two) {
+; 162 and 163: the same for groups of 64-bit elements.
+define i64 @rg_grp_pick(i64 %a, i64 %b, i64 %xs, i64 %two, i64 %wide) {
 entry:
-  %lg = call i64 @rg_u8_lg(i64 %a)
-  %lgb = call i64 @rg_u8_lg(i64 %b)
+  %lg = call i64 @rg_g_lg(i64 %a, i64 %wide)
+  %lgb = call i64 @rg_g_lg(i64 %b, i64 %wide)
   %samek = icmp eq i64 %lg, %lgb
   br i1 %samek, label %go, label %kind
 kind:
   call void @rg_fatal(ptr @rg_msg_grp_kind, i64 50)
   unreachable
 go:
-  %na = call i64 @rg_u8_count(i64 %a)
-  %nb0 = call i64 @rg_u8_count(i64 %b)
+  %na = call i64 @rg_g_count(i64 %a, i64 %wide)
+  %nb0 = call i64 @rg_g_count(i64 %b, i64 %wide)
   %is2 = icmp ne i64 %two, 0
   %nb = select i1 %is2, i64 %nb0, i64 0
   %tot = add i64 %na, %nb
   %n = call i64 @rg_list_len(i64 %xs)
-  %dims = alloca i64, align 8
-  store i64 %n, ptr %dims, align 8
-  %dp = ptrtoint ptr %dims to i64
-  %r = call i64 @rg_pk_new(i64 1, i64 %dp, i64 0, i64 %lg)
-  %dst = call i64 @rg_u8_bytes(i64 %r)
-  %sa = call i64 @rg_u8_bytes(i64 %a)
-  %sb = call i64 @rg_u8_bytes(i64 %b)
+  %r = call i64 @rg_g_new(i64 %n, i64 %lg)
+  %dst = call i64 @rg_g_bytes(i64 %r, i64 %wide)
+  %sa = call i64 @rg_g_bytes(i64 %a, i64 %wide)
+  %sb = call i64 @rg_g_bytes(i64 %b, i64 %wide)
   br label %loop
 loop:
   %i = phi i64 [ 0, %go ], [ %i1, %put ]
@@ -1291,10 +1350,12 @@ done:
 }
 
 ; 152, 153, 154 (g): the same bytes as a group of elements of 2^lgd bytes.
-define i64 @rg_grp_as(i64 %g, i64 %lgd) {
+; 161 (g, lgd, wide): the same, to 64-bit elements too (lgd 3) and from them
+; (`wide`).
+define i64 @rg_grp_as(i64 %g, i64 %lgd, i64 %wide) {
 entry:
-  %lg = call i64 @rg_u8_lg(i64 %g)
-  %n = call i64 @rg_u8_count(i64 %g)
+  %lg = call i64 @rg_g_lg(i64 %g, i64 %wide)
+  %n = call i64 @rg_g_count(i64 %g, i64 %wide)
   %nb = shl i64 %n, %lg
   %size = shl i64 1, %lgd
   %mask = sub i64 %size, 1
@@ -1306,12 +1367,11 @@ bad:
   unreachable
 make:
   %m = lshr i64 %nb, %lgd
-  %dims = alloca i64, align 8
-  store i64 %m, ptr %dims, align 8
-  %dp = ptrtoint ptr %dims to i64
-  %r = call i64 @rg_pk_new(i64 1, i64 %dp, i64 0, i64 %lgd)
-  %dst = call i64 @rg_u8_bytes(i64 %r)
-  %src = call i64 @rg_u8_bytes(i64 %g)
+  %r = call i64 @rg_g_new(i64 %m, i64 %lgd)
+  %dw = icmp eq i64 %lgd, 3
+  %dwide = zext i1 %dw to i64
+  %dst = call i64 @rg_g_bytes(i64 %r, i64 %dwide)
+  %src = call i64 @rg_g_bytes(i64 %g, i64 %wide)
   call void @rg_copy(i64 %dst, i64 %src, i64 %nb)
   ret i64 %r
 }
@@ -1386,16 +1446,133 @@ copy:
   ret void
 }
 
+; The address of row r of the table t, whose rows have k elements, and the
+; bytes of a row in *nbp. The table has two dimensions with rows of k, or one
+; dimension that is a multiple of k (the same bytes in the same order).
+; `wide`: a table of 64-bit elements, a numeric tensor (see rg_g_lg).
+define i64 @rg_rows_at(i64 %t, i64 %r, i64 %k, i64 %wide, ptr %nbp) {
+entry:
+  %ist = call i1 @rg_has_tag(i64 %t, i64 5)
+  %kpos = icmp sgt i64 %k, 0
+  %can = and i1 %ist, %kpos
+  br i1 %can, label %kind, label %shape
+kind:
+  %w = icmp ne i64 %wide, 0
+  br i1 %w, label %words, label %packed
+words:
+  %wrank = call i64 @rg_t_rank(i64 %t)
+  %wdims = call i64 @rg_t_dims(i64 %t)
+  %wd0 = call i64 @rg_word_at(i64 %wdims, i64 0)
+  %wtwo = icmp eq i64 %wrank, 2
+  br i1 %wtwo, label %wcols, label %ranks
+wcols:
+  %wd1 = call i64 @rg_word_at(i64 %wdims, i64 1)
+  br label %ranks
+packed:
+  %prank = call i64 @rg_u8_rank(i64 %t)
+  %pd = call i64 @rg_t_data(i64 %t)
+  %pd0 = call i64 @rg_word_at(i64 %pd, i64 1)
+  %ptwo = icmp eq i64 %prank, 2
+  br i1 %ptwo, label %pcols, label %ranks
+pcols:
+  %pd1 = call i64 @rg_word_at(i64 %pd, i64 2)
+  br label %ranks
+ranks:
+  %rank = phi i64 [ %wrank, %words ], [ 2, %wcols ], [ %prank, %packed ], [ 2, %pcols ]
+  %d0 = phi i64 [ %wd0, %words ], [ %wd0, %wcols ], [ %pd0, %packed ], [ %pd0, %pcols ]
+  %d1 = phi i64 [ 0, %words ], [ %wd1, %wcols ], [ 0, %packed ], [ %pd1, %pcols ]
+  %two = icmp eq i64 %rank, 2
+  br i1 %two, label %table, label %flat
+table:
+  %same = icmp eq i64 %d1, %k
+  br i1 %same, label %row, label %shape
+flat:
+  %one = icmp eq i64 %rank, 1
+  %rem = urem i64 %d0, %k
+  %whole = icmp eq i64 %rem, 0
+  %fok = and i1 %one, %whole
+  br i1 %fok, label %frows, label %shape
+frows:
+  %fr = udiv i64 %d0, %k
+  br label %row
+row:
+  %rows = phi i64 [ %d0, %table ], [ %fr, %frows ]
+  %in = icmp ult i64 %r, %rows
+  br i1 %in, label %ok, label %out
+shape:
+  call void @rg_fatal(ptr @rg_msg_cpu_rows, i64 130)
+  unreachable
+out:
+  call void @rg_fatal(ptr @rg_msg_cpu_row, i64 58)
+  unreachable
+ok:
+  %lg = call i64 @rg_g_lg(i64 %t, i64 %wide)
+  %nb = shl i64 %k, %lg
+  store i64 %nb, ptr %nbp, align 8
+  %base = call i64 @rg_g_bytes(i64 %t, i64 %wide)
+  %off = mul i64 %r, %nb
+  %a = add i64 %base, %off
+  ret i64 %a
+}
+
+; 164 (t, r, k, wide): row r of a table with rows of k elements, as a group (a
+; copy). The portable form of a loop over rows reads its rows with this: the
+; table may have one dimension.
+define i64 @rg_rows_get(i64 %t, i64 %r, i64 %k, i64 %wide) {
+  %nbp = alloca i64, align 8
+  %src = call i64 @rg_rows_at(i64 %t, i64 %r, i64 %k, i64 %wide, ptr %nbp)
+  %nb = load i64, ptr %nbp, align 8
+  %lg = call i64 @rg_g_lg(i64 %t, i64 %wide)
+  %g = call i64 @rg_g_new(i64 %k, i64 %lg)
+  %dst = call i64 @rg_g_bytes(i64 %g, i64 %wide)
+  call void @rg_copy(i64 %dst, i64 %src, i64 %nb)
+  ret i64 %g
+}
+
+; 165 (r, g, t, wide): the group g becomes row r of the table t (borrowed),
+; whose rows have the elements of g.
+define void @rg_rows_put(i64 %t, i64 %r, i64 %g, i64 %wide) {
+entry:
+  %nbp = alloca i64, align 8
+  %k = call i64 @rg_g_count(i64 %g, i64 %wide)
+  %dst = call i64 @rg_rows_at(i64 %t, i64 %r, i64 %k, i64 %wide, ptr %nbp)
+  %nb = load i64, ptr %nbp, align 8
+  %lgt = call i64 @rg_g_lg(i64 %t, i64 %wide)
+  %lgg = call i64 @rg_g_lg(i64 %g, i64 %wide)
+  %same = icmp eq i64 %lgt, %lgg
+  br i1 %same, label %copy, label %bad
+bad:
+  call void @rg_fatal(ptr @rg_msg_grp_put, i64 78)
+  unreachable
+copy:
+  %src = call i64 @rg_g_bytes(i64 %g, i64 %wide)
+  call void @rg_copy(i64 %dst, i64 %src, i64 %nb)
+  ret void
+}
+
 @rg_msg_cpu_arg = private constant [90 x i8] c"a processor operation: an argument is not a group of the size and the elements it declares"
-@rg_msg_cpu_only = private constant [56 x i8] c"group as u64 is for the variant of a processor operation"
 
 ; The entry points the code of a processor operation calls (the LLVM back end
 ; writes that code; these have their own names so that it declares them once).
+; A group or a table of elements of 1, 2 or 4 bytes (lg 0, 1, 2) is a packed
+; tensor. One of 8 bytes (lg 3) is a numeric tensor: its data are the 64-bit
+; words themselves (tensor.ll). The code that calls says which with lg; the
+; type checker has made sure the tensor is of that kind.
 ; cpu_open (t, k, lg): the address of the k elements of 2^lg bytes of group t.
 define i64 @rg_cpu_open(i64 %t, i64 %k, i64 %lg) {
 entry:
   %ist = call i1 @rg_has_tag(i64 %t, i64 5)
-  br i1 %ist, label %shape, label %bad
+  br i1 %ist, label %kind, label %bad
+kind:
+  %wide = icmp eq i64 %lg, 3
+  br i1 %wide, label %words, label %shape
+words:
+  %wn = call i64 @rg_t_len(i64 %t)
+  %wok = icmp eq i64 %wn, %k
+  br i1 %wok, label %wyes, label %bad
+wyes:
+  %wa = call i64 @rg_t_data(i64 %t)
+  ret i64 %wa
 shape:
   %lgt = call i64 @rg_u8_lg(i64 %t)
   %n = call i64 @rg_u8_count(i64 %t)
@@ -1411,14 +1588,20 @@ yes:
   ret i64 %a
 }
 
-; cpu_table (t): the address of the bytes of a packed table.
-define i64 @rg_cpu_table(i64 %t) {
+; cpu_table (t, lg): the address of the elements of a table.
+define i64 @rg_cpu_table(i64 %t, i64 %lg) {
 entry:
   %ist = call i1 @rg_has_tag(i64 %t, i64 5)
-  br i1 %ist, label %yes, label %bad
+  br i1 %ist, label %kind, label %bad
 bad:
   call void @rg_fatal(ptr @rg_msg_cpu_arg, i64 90)
   unreachable
+kind:
+  %wide = icmp eq i64 %lg, 3
+  br i1 %wide, label %words, label %yes
+words:
+  %wa = call i64 @rg_t_data(i64 %t)
+  ret i64 %wa
 yes:
   %a = call i64 @rg_u8_bytes(i64 %t)
   ret i64 %a
@@ -1426,6 +1609,17 @@ yes:
 
 ; cpu_new (k, lg, addr): a new group of k elements of 2^lg bytes; its bytes are at *addr.
 define i64 @rg_cpu_new(i64 %k, i64 %lg, ptr %addr) {
+entry:
+  %wide = icmp eq i64 %lg, 3
+  br i1 %wide, label %words, label %packed
+words:
+  %w = call i64 @rg_t_new(i64 1, i64 %k)
+  %wd = call i64 @rg_t_dims(i64 %w)
+  call void @rg_word_set(i64 %wd, i64 0, i64 %k)
+  %wa = call i64 @rg_t_data(i64 %w)
+  store i64 %wa, ptr %addr, align 8
+  ret i64 %w
+packed:
   %dims = alloca i64, align 8
   store i64 %k, ptr %dims, align 8
   %dp = ptrtoint ptr %dims to i64
@@ -1452,32 +1646,66 @@ define i64 @rg_cpu_tuple(ptr %slots, i64 %n) {
   ret i64 %t
 }
 
-@rg_msg_cpu_rows = private constant [106 x i8] c"a loop over the rows of a table: the table needs two dimensions and rows of the size the function declares"
+@rg_msg_cpu_rows = private constant [130 x i8] c"a loop over the rows of a table: the table needs rows of the size the function declares, or one dimension that is a multiple of it"
 @rg_msg_cpu_row = private constant [58 x i8] c"a loop over the rows of a table: a row is out of the table"
 
-; cpu_rows (t, k, lg): the number of rows of the packed table t, whose rows have
-; k elements of 2^lg bytes.
+; cpu_rows (t, k, lg): the number of rows of the table t, whose rows have k
+; elements of 2^lg bytes. The table has two dimensions with rows of k, or one
+; dimension with a number of elements that is a multiple of k: the elements
+; are in the same order either way, so a text turned into a tensor is read by
+; rows as it is, without a copy.
 define i64 @rg_cpu_rows(i64 %t, i64 %k, i64 %lg) {
 entry:
   %ist = call i1 @rg_has_tag(i64 %t, i64 5)
-  br i1 %ist, label %shape, label %bad
+  br i1 %ist, label %kind, label %bad
+kind:
+  %wide = icmp eq i64 %lg, 3
+  br i1 %wide, label %words, label %shape
+words:
+  %wrank = call i64 @rg_t_rank(i64 %t)
+  %wdims = call i64 @rg_t_dims(i64 %t)
+  %wd0 = call i64 @rg_word_at(i64 %wdims, i64 0)
+  %wone = icmp eq i64 %wrank, 1
+  br i1 %wone, label %flat, label %wtwo
+wtwo:
+  %wis2 = icmp eq i64 %wrank, 2
+  br i1 %wis2, label %wcols, label %bad
+wcols:
+  %wc = call i64 @rg_word_at(i64 %wdims, i64 1)
+  %wsame = icmp eq i64 %wc, %k
+  br i1 %wsame, label %wyes, label %bad
+wyes:
+  ret i64 %wd0
 shape:
   %rank = call i64 @rg_u8_rank(i64 %t)
   %lgt = call i64 @rg_u8_lg(i64 %t)
   %d = call i64 @rg_t_data(i64 %t)
-  %cols = call i64 @rg_word_at(i64 %d, i64 2)
-  %s1 = icmp eq i64 %rank, 2
+  %d0 = call i64 @rg_word_at(i64 %d, i64 1)
   %s2 = icmp eq i64 %lgt, %lg
-  %s3 = icmp eq i64 %cols, %k
-  %s12 = and i1 %s1, %s2
-  %ok = and i1 %s12, %s3
-  br i1 %ok, label %yes, label %bad
+  br i1 %s2, label %ranks, label %bad
+ranks:
+  %one = icmp eq i64 %rank, 1
+  br i1 %one, label %flat, label %two
+two:
+  %is2 = icmp eq i64 %rank, 2
+  br i1 %is2, label %cols, label %bad
+cols:
+  %c = call i64 @rg_word_at(i64 %d, i64 2)
+  %s3 = icmp eq i64 %c, %k
+  br i1 %s3, label %yes, label %bad
+flat:
+  %n = phi i64 [ %wd0, %words ], [ %d0, %ranks ]
+  %rem = urem i64 %n, %k
+  %whole = icmp eq i64 %rem, 0
+  br i1 %whole, label %fyes, label %bad
+fyes:
+  %fr = udiv i64 %n, %k
+  ret i64 %fr
 bad:
-  call void @rg_fatal(ptr @rg_msg_cpu_rows, i64 106)
+  call void @rg_fatal(ptr @rg_msg_cpu_rows, i64 130)
   unreachable
 yes:
-  %rows = call i64 @rg_word_at(i64 %d, i64 1)
-  ret i64 %rows
+  ret i64 %d0
 }
 
 ; cpu_check (r, rows): stops the program when r is not a row.
@@ -1529,7 +1757,12 @@ entry:
                                 i64 157, label %gas3
                                 i64 158, label %idget
                                 i64 159, label %idput
-                                i64 160, label %idtake ]
+                                i64 160, label %idtake
+                                i64 161, label %gasw
+                                i64 162, label %gpickw
+                                i64 163, label %gpick2w
+                                i64 164, label %rowsget
+                                i64 165, label %rowsput ]
 idget:
   ; (arguments.., function): the last slot is the number of the idem function
   %na158 = sub i64 %n, 1
@@ -1551,8 +1784,56 @@ idtake:
   %r160 = call i64 @rg_idem_take()
   ret i64 %r160
 gas3:
-  call void @rg_fatal(ptr @rg_msg_cpu_only, i64 56)
-  unreachable
+  %g157 = call i64 @rg_slot_at(i64 %slots, i64 0)
+  %r157 = call i64 @rg_grp_as(i64 %g157, i64 3, i64 0)
+  call void @rg_drop_slots(i64 %slots, i64 %n)
+  ret i64 %r157
+gasw:
+  %g161 = call i64 @rg_slot_at(i64 %slots, i64 0)
+  %l161v = call i64 @rg_slot_at(i64 %slots, i64 1)
+  %l161 = call i64 @rg_int_arg(i64 %l161v)
+  %w161v = call i64 @rg_slot_at(i64 %slots, i64 2)
+  %w161 = call i64 @rg_int_arg(i64 %w161v)
+  %r161 = call i64 @rg_grp_as(i64 %g161, i64 %l161, i64 %w161)
+  call void @rg_drop_slots(i64 %slots, i64 %n)
+  ret i64 %r161
+rowsget:
+  %t164 = call i64 @rg_slot_at(i64 %slots, i64 0)
+  %r164v = call i64 @rg_slot_at(i64 %slots, i64 1)
+  %r164 = call i64 @rg_int_arg(i64 %r164v)
+  %k164v = call i64 @rg_slot_at(i64 %slots, i64 2)
+  %k164 = call i64 @rg_int_arg(i64 %k164v)
+  %w164v = call i64 @rg_slot_at(i64 %slots, i64 3)
+  %w164 = call i64 @rg_int_arg(i64 %w164v)
+  %g164 = call i64 @rg_rows_get(i64 %t164, i64 %r164, i64 %k164, i64 %w164)
+  call void @rg_drop_slots(i64 %slots, i64 %n)
+  ret i64 %g164
+rowsput:
+  %r165v = call i64 @rg_slot_at(i64 %slots, i64 0)
+  %r165 = call i64 @rg_int_arg(i64 %r165v)
+  %g165 = call i64 @rg_slot_at(i64 %slots, i64 1)
+  %t165 = call i64 @rg_slot_at(i64 %slots, i64 2)
+  %w165v = call i64 @rg_slot_at(i64 %slots, i64 3)
+  %w165 = call i64 @rg_int_arg(i64 %w165v)
+  call void @rg_rows_put(i64 %t165, i64 %r165, i64 %g165, i64 %w165)
+  %ta165 = add i64 %slots, 16
+  call void @rg_st(i64 %ta165, i64 0)
+  call void @rg_drop_slots(i64 %slots, i64 %n)
+  %u165 = call i64 @rg_int(i64 0)
+  ret i64 %u165
+gpickw:
+  %g162 = call i64 @rg_slot_at(i64 %slots, i64 0)
+  %x162 = call i64 @rg_slot_at(i64 %slots, i64 1)
+  %r162 = call i64 @rg_grp_pick(i64 %g162, i64 %g162, i64 %x162, i64 0, i64 1)
+  call void @rg_drop_slots(i64 %slots, i64 %n)
+  ret i64 %r162
+gpick2w:
+  %a163 = call i64 @rg_slot_at(i64 %slots, i64 0)
+  %b163 = call i64 @rg_slot_at(i64 %slots, i64 1)
+  %x163 = call i64 @rg_slot_at(i64 %slots, i64 2)
+  %r163 = call i64 @rg_grp_pick(i64 %a163, i64 %b163, i64 %x163, i64 1, i64 1)
+  call void @rg_drop_slots(i64 %slots, i64 %n)
+  ret i64 %r163
 grow:
   %t155 = call i64 @rg_slot_at(i64 %slots, i64 0)
   %rv155 = call i64 @rg_slot_at(i64 %slots, i64 1)
@@ -1574,29 +1855,29 @@ gput:
 gpick:
   %g150 = call i64 @rg_slot_at(i64 %slots, i64 0)
   %x150 = call i64 @rg_slot_at(i64 %slots, i64 1)
-  %r150 = call i64 @rg_grp_pick(i64 %g150, i64 %g150, i64 %x150, i64 0)
+  %r150 = call i64 @rg_grp_pick(i64 %g150, i64 %g150, i64 %x150, i64 0, i64 0)
   call void @rg_drop_slots(i64 %slots, i64 %n)
   ret i64 %r150
 gpick2:
   %a151 = call i64 @rg_slot_at(i64 %slots, i64 0)
   %b151 = call i64 @rg_slot_at(i64 %slots, i64 1)
   %x151 = call i64 @rg_slot_at(i64 %slots, i64 2)
-  %r151 = call i64 @rg_grp_pick(i64 %a151, i64 %b151, i64 %x151, i64 1)
+  %r151 = call i64 @rg_grp_pick(i64 %a151, i64 %b151, i64 %x151, i64 1, i64 0)
   call void @rg_drop_slots(i64 %slots, i64 %n)
   ret i64 %r151
 gas0:
   %g152 = call i64 @rg_slot_at(i64 %slots, i64 0)
-  %r152 = call i64 @rg_grp_as(i64 %g152, i64 0)
+  %r152 = call i64 @rg_grp_as(i64 %g152, i64 0, i64 0)
   call void @rg_drop_slots(i64 %slots, i64 %n)
   ret i64 %r152
 gas1:
   %g153 = call i64 @rg_slot_at(i64 %slots, i64 0)
-  %r153 = call i64 @rg_grp_as(i64 %g153, i64 1)
+  %r153 = call i64 @rg_grp_as(i64 %g153, i64 1, i64 0)
   call void @rg_drop_slots(i64 %slots, i64 %n)
   ret i64 %r153
 gas2:
   %g154 = call i64 @rg_slot_at(i64 %slots, i64 0)
-  %r154 = call i64 @rg_grp_as(i64 %g154, i64 2)
+  %r154 = call i64 @rg_grp_as(i64 %g154, i64 2, i64 0)
   call void @rg_drop_slots(i64 %slots, i64 %n)
   ret i64 %r154
 sip:
