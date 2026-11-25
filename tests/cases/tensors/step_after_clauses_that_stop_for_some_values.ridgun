@@ -1,0 +1,118 @@
+-- @tests TS-COMP-036
+-- aspect: result, neighbours, context
+-- case: a step in the first way of writing (the counter last, `k <= 0`) after a clause that stops for some values only, or after a clause with a literal that is its own stop, gives the values of the function as written, with new names and in place (up to 1.0.90 the first way of writing looked at its own clause alone: 9 steps for 7, 5 for 2). The expected output is the output of the same program with a statement between the loop and the call, which no rule takes (the function as written)
+-- source: FR-COMP-036 AC-8; ADR-0021 "As built (1.0.91)"; found by the third reading of the rule, 2026-11-26
+-- expect-output:
+--   y8 Tensor(shape=[5], data=[7, 8, 7, 7, 10]) Tensor(shape=[5], data=[114, 115, 114, 114, 117])
+--   y9 Tensor(shape=[5], data=[104, 105, 104, 104, 107]) Tensor(shape=[5], data=[2, 3, 2, 2, 5])
+--   y10 Tensor(shape=[5], data=[2, 3, 2, 2, 5])
+--   y11 Tensor(shape=[5], data=[28, 29, 28, 28, 31])
+--   w1 Tensor(shape=[5], data=[11, 12, 11, 11, 14])
+--   w2 Tensor(shape=[5], data=[4, 4, 4, 4, 4])
+--   w3 Tensor(shape=[5], data=[81, 135, 81, 81, 243])
+--   w4 Tensor(shape=[5], data=[2, 3, 2, 2, 5])
+--   w5 Tensor(shape=[5], data=[5, 6, 5, 5, 8])
+
+-- first way, earlier clauses (new names and in place)
+fn :: y8 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n] Tensor[U32 * n]
+      y8 a b 1 k
+        | k <= 2 = (a, b)
+      y8 a b mode k
+        | k <= 0 = (a, b)
+        | otherwise =
+          a1 = a_i + 1
+          b1 = b_i + 2
+          y8 a1 b1 mode (k - 1)
+
+fn :: y9 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
+      y9 a b 3 = (b, a)
+      y9 a b k
+        | k <= 0 = (a, b)
+        | otherwise =
+          a1 = a_i + 1
+          b1 = b_i + 2
+          y9 a1 b1 (k - 1)
+
+fn :: y10 Tensor[U32 * n] Int => ()
+      y10 a 3 = ()
+      y10 a k
+        | k <= 0 = ()
+        | otherwise =
+          a_i = a_i + 1
+          y10 a (k - 1)
+
+fn :: y11 Tensor[U32 * n] Int Int => ()
+      y11 a 4 k
+        | k <= 2 = ()
+      y11 a mode k
+        | k <= 0 = ()
+        | otherwise =
+          a_i = a_i + mode
+          y11 a mode (k - 1)
+
+-- in place, the destination is not read
+fn :: w1 Tensor[U32 * n] Tensor[U32 * n] Int => ()
+      w1 a b k
+        | k <= 0 = ()
+        | otherwise =
+          a_i = b_i + k
+          w1 a b (k - 1)
+
+-- one statement: the state as index and as element
+fn :: w2 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
+      w2 a c k
+        | k <= 0 = a
+        | otherwise =
+          a1 = (c_(a_i) + a_i) % 5
+          w2 a1 c (k - 1)
+
+-- result with the name of a parameter
+fn :: w3 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
+      w3 a c k
+        | k <= 0 = a
+        | otherwise =
+          a1 = a_i + c_i
+          c = a1_i * 2
+          w3 a1 c (k - 1)
+
+fn :: w4 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
+      w4 a c k
+        | k <= 0 = c
+        | otherwise =
+          a = a_i + c_i
+          w4 a c (k - 1)
+
+-- two tensors of other sizes
+fn :: w5 Tensor[U32 * n] Tensor[U32 * m] Int => Tensor[U32 * n]
+      w5 a c k
+        | k <= 0 = a
+        | otherwise =
+          a1 = a_i + 1
+          w5 a1 c (k - 1)
+
+fn :: mk Int => Tensor[U32 * 5]
+      mk v =
+        t = Tensor[U32 * 5] with v
+        t_(1) = v + 1
+        t_(4) = v + 3
+        t
+
+fn :: main => ()
+      main =
+        a, b = y8 (mk 0) (mk 100) 1 9
+        echo "y8" a b
+        c, d = y9 (mk 0) (mk 100) 5
+        echo "y9" c d
+        e = mk 0
+        y10 e 5
+        echo "y10" e
+        f = mk 0
+        y11 f 4 9
+        echo "y11" f
+        g = mk 0
+        w1 g (mk 10) 4
+        echo "w1" g
+        echo "w2" (w2 (mk 1) (mk 2) 4)
+        echo "w3" (w3 (mk 1) (mk 2) 4)
+        echo "w4" (w4 (mk 1) (mk 2) 4)
+        echo "w5" (w5 (mk 1) (Tensor[U32 * 2] with 1) 4)

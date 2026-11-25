@@ -69,6 +69,24 @@ A second reading, against the rule of 1.0.89, found two more places where a name
 
 The rule that came out of the three readings, in one sentence: **what the compiler moves out of the times (a stop it asks once, a number it reads once) must be made only of whole-number parameters, literals and operators.** Everything else is asked each time by the function as written, so the function is not taken.
 
+## As built (1.0.91): one rule
+A third reading, by two readers who built and ran programs (one against the rule, one against the two runners), confirmed five faults. Three were in the first way of writing, `fuse repeat case`, which is from 1.0.39 and was kept beside the new rule "as it is":
+- it looked at its own clause alone: a clause before it that stops for some values, or with a literal of its own, was not seen (9 steps for 7; 5 for 2);
+- a result of the loop with the name of a fixed parameter was taken as that parameter, which does not change;
+- a run with two new names and a write in place did not build (the write was counted as a result of the function).
+Two were in the new rule:
+- one statement alone that reads its state at two places (`a1 = (a_i * a_i) + a_i`) has one leaf for each place, and only the first got the result of the time before;
+- a tensor read under the name of a function with no parameters was asked once.
+
+Decision: **one rule**. `fuse repeat case` is not called any more; `fuse rep cases` takes every way of writing, the first one too. Options:
+- *Close each of the three in the first way.* Lost: it is the rule of ADR-0021 written a second time, by hand, for one shape; the three faults are three checks the one rule already makes, and the next check would have to be made twice again.
+- *One rule (taken).* The first way of writing goes through the same reading of the clauses before, of the names and of the leaves. What it had more, the value of the loop given as the value of the function, the one rule has since 1.0.88 (`fuse rep direct`). Measured after: 133 ns for the first way of writing, 136 ns with the counter first and `k == 0`; the rounds of libs 418 ns in place and 1 180 ns with new names for ten double rounds (on a loaded machine; 335 and 1 129 before).
+And in the one rule: a tensor of the state that gets a new tensor is read through one leaf; every tensor the loop reads is a parameter of the function.
+
+The runners (LLVM at three levels, the runtime, WebAssembly) agreed with a function run one call for each time on every program the second reader ran: sizes 0 to 1 000, counts 0 to 1 000, `U8` to `U64` and `Real`, rank 2, writes in place with and without new names, numbers that move by any constant, two names for one tensor.
+
+Still open, found by the readers and not of this rule (the same with and without it): a function with no parameters that gives an `Int`, used as a number in a `U32` loop, does not build with LLVM (`'%x1' defined with type 'i64' but expected 'i32'`); a function with no parameters that prints and gives a tensor, read as `seed_i` on the pure x86-64 path, gave wrong elements in one program. Both are in docs/compiler/FINDINGS.md.
+
 ## What stays a limit, and why
 - **The step is one loop.** The thing that repeats inside one loop is one program of the runners. Two loops in a step would need the runners to go from one to the other for each piece of elements: another runner, not this rule.
 - **The state is read element by element only.** The loop does each piece of 256 elements all its times before the next piece (that is what keeps them in the first cache). Element i at time t then exists together with element j at another time; a read of the state at another place would read the wrong time.

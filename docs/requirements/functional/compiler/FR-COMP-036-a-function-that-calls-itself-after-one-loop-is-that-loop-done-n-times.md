@@ -18,7 +18,7 @@ verified_by: [TS-COMP-036]
 ## Statement
 Ridgun has no loop statement: a program does a thing several times with a function that calls itself. When what the function does each time is one loop over the elements of tensors (FR-COMP-031 points 5 and 6), the compiler runs that loop the number of times inside one loop, with no call, no tuple and no opening of the tensors in between. This requirement states which functions are taken, by what they are and not by how they are written.
 
-It replaces the second half of FR-COMP-031 point 6 (the form recognised up to 1.0.87), which stays as the first case of this rule.
+It replaces the second half of FR-COMP-031 point 6 (the form recognised up to 1.0.87). Since 1.0.91 that form has no rule of its own: it is one of the ways of writing this rule takes.
 
 1. **The step.** A branch of a function is a *step* when it is one loop on tensors (one element-wise statement, or consecutive ones that run as one loop) followed, in last place, by a call of the function itself, and nothing else.
 2. **What each parameter is, from what the call gives in its place.**
@@ -31,8 +31,8 @@ It replaces the second half of FR-COMP-031 point 6 (the form recognised up to 1.
    - An earlier clause is a stop only when it stops for every value its literal takes: it has no branches, or its branches end in `otherwise`. Any other clause before the step means the function is not taken.
 4. **What the compiler does.** For a step with a known number of times `n >= 1`: it runs the loop `n` times, then goes on with the function as written, called once with the values every parameter has after `n` times. The function as written then stops by its own branches and gives what it gives. So the first branches may give back anything: a tuple of the state, one tensor, a number made from the state, `()`.
 5. **What the loop may read.**
-   - the state, element by element;
-   - a fixed tensor, element by element or by index; a fixed number that is plain (names, whole numbers, operators: the loop reads it once for all the times, so a call, which the function as written runs each time, is not taken);
+   - the state, element by element; a tensor of the state that gets a new tensor, at one place of the loop only when the step is one statement (statements joined in one loop read each name once);
+   - a fixed tensor that is a parameter of the function, element by element or by index (a tensor under any other name, such as a function with no parameters, is asked each time by the function as written); a fixed number that is plain (names, whole numbers, operators: the loop reads it once for all the times, so a call, which the function as written runs each time, is not taken);
    - a number made of moving and fixed numbers by `+`, `-` and `*` by a constant (`ctr + at`, `k * 4 + 1`): it moves by a constant each time. The counter is a moving number like any other.
    A step that writes in place reads no tensor by index or inside a number, whatever its name: two parameters may hold one tensor, and a write is seen under both names (ADR-0020).
    Not: the state by index or inside a number (each element is done all its times before the next piece of elements, so another place of the state is not at the same time); a number that does not move by a constant (`at * at`).
@@ -72,6 +72,7 @@ Every iteration of a Ridgun program is a function that calls itself, so every fu
 |---|---|
 | AC-1 | Done in 1.0.87 and before. |
 | AC-2 to AC-8, AC-10 to AC-13 | Done in 1.0.88, with the two functions of AC-8 that 1.0.88 took wrongly closed in 1.0.89 (`x8`, `x9`) and the two more of 1.0.90 (`x10`, `x11`; ADR-0021 "As built (1.0.89)" and "(1.0.90)"): `tests/cases/tensors/steps_that_repeat_by_what_they_are.ridgun`, `tests/runtime/run-repeated-steps.sh`, `tests/cases/perf/a_step_written_another_way_costs_the_same.ridgun`. What each does not cover: TS-COMP-036, "Trace". |
+| 1.0.91 | One rule: the first way of writing goes through it. Five faults of the third reading closed, with a case each: `tests/cases/tensors/step_after_clauses_that_stop_for_some_values.ridgun`, `step_with_a_result_named_as_a_parameter`, `step_with_new_names_and_a_write`, `step_that_reads_a_function_with_no_parameters`, `step_of_one_statement_that_reads_its_state_twice`; `x12` of the main case. |
 | AC-9 | Done for what is not taken. A taken `==` below its bound is not tested (the function as written does not stop). |
 
 Measured on 2026-11-25 (ten times a step of two statements on two tensors of 16 words): written as 1.0.87 took it 128 ns; with the counter first and `k == 0`, 143 ns on 1.0.88 and 747 ns on 1.0.87.

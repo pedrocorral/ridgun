@@ -6,6 +6,11 @@ covers: [FR-COMP-036]
 status: automated
 automated_in:
   - tests/cases/tensors/steps_that_repeat_by_what_they_are.ridgun
+  - tests/cases/tensors/step_after_clauses_that_stop_for_some_values.ridgun
+  - tests/cases/tensors/step_of_one_statement_that_reads_its_state_twice.ridgun
+  - tests/cases/tensors/step_that_reads_a_function_with_no_parameters.ridgun
+  - tests/cases/tensors/step_with_a_result_named_as_a_parameter.ridgun
+  - tests/cases/tensors/step_with_new_names_and_a_write.ridgun
   - tests/cases/perf/a_step_written_another_way_costs_the_same.ridgun
   - tests/runtime/run-repeated-steps.sh
 ---
@@ -14,11 +19,13 @@ automated_in:
 ## What is tested
 | Test | What it holds |
 |---|---|
-| `tensors/steps_that_repeat_by_what_they_are.ridgun` | Eleven functions that must be taken (`n1` to `n7` with new names, `p1` to `p4` with writes in place) and eleven that must not (`x1` to `x11`), each called for 0, 1, 2 and 9 times; every element read is printed. The expected output is what 1.0.87 printed, which took none of them, with two values corrected by hand (a fault of 1.0.87 in `(tensor sum a) + k`, FR-COMP-031 AC-35). |
+| `tensors/steps_that_repeat_by_what_they_are.ridgun` | Eleven functions that must be taken (`n1` to `n7` with new names, `p1` to `p4` with writes in place) and twelve that must not (`x1` to `x12`), each called for 0, 1, 2 and 9 times; every element read is printed. The expected output is what 1.0.87 printed, which took none of them, with two values corrected by hand (a fault of 1.0.87 in `(tensor sum a) + k`, FR-COMP-031 AC-35). |
 | `perf/a_step_written_another_way_costs_the_same.ridgun` | The same step with the counter first and `k == 0` takes no more than 1.3 times the step written as 1.0.87 took it; same words; at most 40 MB. |
-| `runtime/run-repeated-steps.sh` | Each of the twenty-two functions alone in a program: the IR of the LLVM back end has a loop that runs several times for `n1` to `n7` and `p1` to `p4`, and none for `x1` to `x11`, nor for a step in the first way of writing that reads a clock as a number of its loop. Also the checks of FR-COMP-031 AC-32. A step of `tests/gate.sh` and of the policy. |
+| `runtime/run-repeated-steps.sh` | Each of the twenty-three functions alone in a program: the IR of the LLVM back end has a loop that runs several times for `n1` to `n7` and `p1` to `p4`, and none for `x1` to `x12`, nor for a step in the first way of writing that reads a clock as a number of its loop. Also the checks of FR-COMP-031 AC-32. A step of `tests/gate.sh` and of the policy. |
 
 The ways of writing, by function: `n1` the counter first; `n2` the stop `k == 0`; `n3` a counter that goes up to a fixed parameter, the stop gives one tensor; `n4` a step of 2 with a bound that is not a multiple, the stop gives a number made from the state and the counter; `n5` the stop is an earlier clause with a literal and gives the state in another order; `n6` the loop reads its counter, `ctr + at` and `at * 3`; `n7` a branch that reads only fixed things before the step; `p1` in place, the counter first; `p2` in place, `k == 0`, the loop reads its counter; `p3` in place, a counter that goes up by 3 (`top < i`), the stop gives a number; `p4` in place, the stop is an earlier clause. Not taken: `x1` the tensors change places; `x2` the state read by index; `x3` a number times itself; `x4` a stop that reads the state; `x5` two stops that count; `x6` a step of two loops; `x7` a number that moves away from its bound; `x8` a clause before that stops for some values only; `x9` a stop that reads a tensor, called with the written tensor under both names (1.0.88 took `x8` and `x9` and gave other values); `x10` a plain stop that compares two tensors, one of them the written one (1.0.89 took it); `x11` a number of the loop that is a call.
+
+The five `step_...` cases are the programs of the third reading (2026-11-26), one for each fault it confirmed. Each prints what the same program prints with a statement between the loop and the call, which no rule takes. `x12` of the main case: one statement that reads its state at three places.
 
 ## Trace
 - FR-COMP-036 AC-1 → the cases of TS-COMP-031 (AC-17, AC-20, AC-32), unchanged, and the first checks of `run-repeated-steps.sh`.

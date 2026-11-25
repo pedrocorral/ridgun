@@ -1,0 +1,103 @@
+-- @tests TS-COMP-036
+-- aspect: result, neighbours, context
+-- case: a step that is one statement with a new name and reads its state at two places reads the new tensor at both, each time (1.0.88 to 1.0.90 read the first tensor at the second place). The expected output is the output of the same program with a statement between the loop and the call, which no rule takes (the function as written)
+-- source: FR-COMP-036 AC-8; ADR-0021 "As built (1.0.91)"; found by the third reading of the rule, 2026-11-26
+-- expect-output:
+--   d1 256 6561 214358881
+--   d2 23 38 158
+--   d3 256 6561 214358881
+--   e1 8 12 44 2 3 11
+--   e2 16 24 88
+--   e3 11 15 47 5 6 14
+--   e3b 26 30 62 2 3 11 10 11 19
+--   e4 11 15 47 5 6 14 2 3 11
+
+-- one statement reads the state twice
+fn :: d1 Tensor[U32 * n] Int => Tensor[U32 * n]
+      d1 a k
+        | k <= 0 = a
+        | otherwise =
+          a1 = a_i * a_i
+          d1 a1 (k - 1)
+
+fn :: d2 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
+      d2 a b k
+        | k <= 0 = a
+        | otherwise =
+          a1 = (a_i + b_i) + a_i
+          d2 a1 b (k - 1)
+
+-- in place, the same
+fn :: d3 Tensor[U32 * n] Int => ()
+      d3 a k
+        | k <= 0 = ()
+        | otherwise =
+          a_i = a_i * a_i
+          d3 a (k - 1)
+
+-- alias: state and fixed are one tensor (new names)
+fn :: e1 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
+      e1 a c k
+        | k <= 0 = a
+        | otherwise =
+          a1 = a_i + c_i
+          e1 a1 c (k - 1)
+
+-- alias in place
+fn :: e2 Tensor[U32 * n] Tensor[U32 * n] Int => ()
+      e2 a c k
+        | k <= 0 = ()
+        | otherwise =
+          a_i = a_i + c_i
+          e2 a c (k - 1)
+
+-- new name and a write in one step
+fn :: e3 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
+      e3 a b k
+        | k <= 0 = a
+        | otherwise =
+          a1 = a_i + b_i
+          b_i = b_i + 1
+          e3 a1 b (k - 1)
+
+fn :: e4 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
+      e4 a b k
+        | k <= 0 = (a, b)
+        | otherwise =
+          a1 = a_i + b_i
+          b1 = b_i + 1
+          e4 a1 b1 (k - 1)
+
+fn :: mk Int => Tensor[U32 * 5]
+      mk v =
+        t = Tensor[U32 * 5] with v
+        t_(1) = v + 1
+        t_(4) = v + 9
+        t
+
+fn :: show Tensor[U32 * 5] => String
+      show t =  "{t_(0)} {t_(1)} {t_(4)}"
+
+fn :: main => ()
+      main =
+        echo "d1" (show (d1 (mk 2) 3))
+        echo "d2" (show (d2 (mk 2) (mk 1) 3))
+        t = mk 2
+        d3 t 3
+        echo "d3" (show t)
+        u = mk 2
+        r = e1 u u 3
+        echo "e1" (show r) (show u)
+        v = mk 2
+        e2 v v 3
+        echo "e2" (show v)
+        w = mk 2
+        r3 = e3 w w 3
+        echo "e3" (show r3) (show w)
+        w2 = mk 2
+        w3 = mk 7
+        r3b = e3 w2 w3 3
+        echo "e3b" (show r3b) (show w2) (show w3)
+        x = mk 2
+        r4, r5 = e4 x x 3
+        echo "e4" (show r4) (show r5) (show x)

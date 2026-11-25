@@ -1,0 +1,70 @@
+-- @tests TS-COMP-036
+-- aspect: result, neighbours, context
+-- case: a step with two new names and a write in place, in the first way of writing, builds and gives its values (up to 1.0.90 it did not build: the write was counted as a third result of the function). The expected output is the output of the same program with a statement between the loop and the call, which no rule takes (the function as written)
+-- source: FR-COMP-036 AC-10; ADR-0021 "As built (1.0.91)"; found by the third reading of the rule, 2026-11-26
+-- expect-output:
+--   m1 Tensor(shape=[5], data=[304, 308, 304, 304, 316]) Tensor(shape=[5], data=[617, 627, 617, 617, 647]) Tensor(shape=[5], data=[103, 104, 103, 103, 106])
+--   m2 Tensor(shape=[5], data=[307, 311, 307, 307, 319]) Tensor(shape=[5], data=[13, 14, 13, 13, 16]) Tensor(shape=[5], data=[100, 101, 100, 100, 103])
+--   m3 Tensor(shape=[5], data=[304, 308, 304, 304, 316]) Tensor(shape=[5], data=[617, 627, 617, 617, 647]) Tensor(shape=[5], data=[103, 104, 103, 103, 106])
+--   m4 Tensor(shape=[5], data=[307, 311, 307, 307, 319]) Tensor(shape=[5], data=[13, 14, 13, 13, 16]) Tensor(shape=[5], data=[100, 101, 100, 100, 103])
+
+-- first way: two new names and a write in place
+fn :: m1 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
+      m1 a b c k
+        | k <= 0 = (a, b)
+        | otherwise =
+          a1 = a_i + c_i
+          b1 = b_i + a1_i
+          c_i = c_i + 1
+          m1 a1 b1 c (k - 1)
+
+-- first way: a result with the name of a fixed parameter
+fn :: m2 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
+      m2 a b c k
+        | k <= 0 = (a, b)
+        | otherwise =
+          c = c_i + 1
+          a1 = a_i + c_i
+          b1 = b_i + 1
+          m2 a1 b1 c (k - 1)
+
+-- the same with another stop (the general rule)
+fn :: m3 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
+      m3 a b c k
+        | k == 0 = (a, b)
+        | otherwise =
+          a1 = a_i + c_i
+          b1 = b_i + a1_i
+          c_i = c_i + 1
+          m3 a1 b1 c (k - 1)
+
+fn :: m4 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
+      m4 a b c k
+        | k == 0 = (a, b)
+        | otherwise =
+          c = c_i + 1
+          a1 = a_i + c_i
+          b1 = b_i + 1
+          m4 a1 b1 c (k - 1)
+
+fn :: mk Int => Tensor[U32 * 5]
+      mk v =
+        t = Tensor[U32 * 5] with v
+        t_(1) = v + 1
+        t_(4) = v + 3
+        t
+
+fn :: main => ()
+      main =
+        c1 = mk 100
+        a, b = m1 (mk 1) (mk 10) c1 3
+        echo "m1" a b c1
+        c2 = mk 100
+        a2, b2 = m2 (mk 1) (mk 10) c2 3
+        echo "m2" a2 b2 c2
+        c3 = mk 100
+        a3, b3 = m3 (mk 1) (mk 10) c3 3
+        echo "m3" a3 b3 c3
+        c4 = mk 100
+        a4, b4 = m4 (mk 1) (mk 10) c4 3
+        echo "m4" a4 b4 c4

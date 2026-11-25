@@ -1,6 +1,6 @@
 -- @tests TS-COMP-036
 -- aspect: result, context, neighbours, targets
--- case: a function that does one loop on tensors and calls itself gives, taken as that loop done n times, what the function gives run as written, for 0, 1, 2 and 9 times, in each way of writing: the counter first; `k == 0`; a counter that goes up to a fixed parameter; a step of 2 with a bound that is not a multiple; the stop in an earlier clause; a stop that gives one tensor, a number, the state in another order; a loop that reads its counter, a sum of a moving and a fixed number and a moving number times 3; a branch that reads only fixed things before the step; and the same with writes in place. Eleven functions that are not taken (the tensors change places, the state read by index, a number times itself, a stop that reads the state, two stops that count, a step of two loops, a number that moves away from its bound, a clause before that stops for some values only, a stop that reads a tensor which is the one written under another name, a plain stop that compares two tensors of which one is written, a number of the loop that is a call) give their values too. The expected output is the output of the program built with 1.0.87, which took none of them, with the two values of `n4` corrected by hand (1.0.87 left out the `+ k` after `tensor sum a`: 60 - 1 and 5832124 - 1). 1.0.88 took `x8` and `x9` and gave 5 steps where there are 3, and 9 where there are 3; 1.0.89 took `x10` and gave 9 steps where there are 3
+-- case: a function that does one loop on tensors and calls itself gives, taken as that loop done n times, what the function gives run as written, for 0, 1, 2 and 9 times, in each way of writing: the counter first; `k == 0`; a counter that goes up to a fixed parameter; a step of 2 with a bound that is not a multiple; the stop in an earlier clause; a stop that gives one tensor, a number, the state in another order; a loop that reads its counter, a sum of a moving and a fixed number and a moving number times 3; a branch that reads only fixed things before the step; and the same with writes in place. Twelve functions that are not taken (the tensors change places, the state read by index, a number times itself, a stop that reads the state, two stops that count, a step of two loops, a number that moves away from its bound, a clause before that stops for some values only, a stop that reads a tensor which is the one written under another name, a plain stop that compares two tensors of which one is written, a number of the loop that is a call, one statement alone that reads its state at three places) give their values too. The expected output is the output of the program built with 1.0.87, which took none of them, with the two values of `n4` corrected by hand (1.0.87 left out the `+ k` after `tensor sum a`: 60 - 1 and 5832124 - 1). 1.0.88 took `x8` and `x9` and gave 5 steps where there are 3, and 9 where there are 3; 1.0.89 took `x10` and gave 9 steps where there are 3; 1.0.90 took `x12` and read the first tensor at two of its three places from the second time on
 -- source: FR-COMP-036 AC-2 to AC-10, AC-12; ADR-0021
 -- expect-output:
 --   0 n1 3 4 12 5 6 14 n2 3 4 12 5 6 14 n3 3 4 12 n4 25
@@ -18,19 +18,19 @@
 --   0 x1 3 4 12 5 6 14 x2 3 4 12 x3 3 4 12 x4 5 6 14
 --   0 x5 5 6 14 x6 3 4 12 5 6 14 x7 3 4 12
 --   0 x8 3 4 12 3 4 12 x9 0 0 0
---   0 x10 0 0 0 x11 3 4 12
+--   0 x10 0 0 0 x11 3 4 12 x12 3 4 12
 --   1 x1 5 6 14 8 10 26 x2 5 5 5 x3 7 8 16 x4 5 6 14
 --   1 x5 5 6 14 x6 9 10 18 6 7 15 x7 3 4 12
 --   1 x8 3 4 12 4 5 13 x9 1 1 1
---   1 x10 1 1 1 x11 5 6 14
+--   1 x10 1 1 1 x11 5 6 14 x12 16 24 164
 --   2 x1 8 10 26 13 16 40 x2 6 6 6 x3 16 17 25 x4 5 6 14
 --   2 x5 5 6 14 x6 16 17 25 7 8 16 x7 3 4 12
 --   2 x8 3 4 12 5 6 14 x9 2 2 2
---   2 x10 2 2 2 x11 7 8 16
+--   2 x10 2 2 2 x11 7 8 16 x12 285 610 27152
 --   9 x1 233 288 728 377 466 1178 x2 13 13 13 x3 387 388 396 x4 43 52 124
 --   9 x5 5 6 14 x6 93 94 102 14 15 23 x7 3 4 12
 --   9 x8 10 11 19 12 13 21 x9 3 3 3
---   9 x10 3 3 3 x11 21 22 30
+--   9 x10 3 3 3 x11 21 22 30 x12 895157388 1900603679 1501322558
 
 -- counter first, new names
 fn :: n1 Int Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n] Tensor[U32 * n]
@@ -222,6 +222,14 @@ fn :: x11 Tensor[U32 * n] Int => Tensor[U32 * n]
           b = a_i + (list len [1, 2])
           x11 b (k - 1)
 
+-- not taken: one statement alone that reads its state at more than one place
+fn :: x12 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
+      x12 a b k
+        | k <= 0 = a
+        | otherwise =
+          a1 = ((a_i * a_i) + a_i) + (b_i xor (a_i shr 1))
+          x12 a1 b (k - 1)
+
 fn :: mk Int => Tensor[U32 * 5]
       mk v =
         t = Tensor[U32 * 5] with v
@@ -281,7 +289,8 @@ fn :: others Int => ()
         u10 = Tensor[U32 * 5] with 3
         x10 t10 t10 u10 k
         u11 = x11 (mk 3) k
-        echo k "x10" (show t10) "x11" (show u11)
+        u12 = x12 (mk 3) (mk 5) k
+        echo k "x10" (show t10) "x11" (show u11) "x12" (show u12)
 
 fn :: main => ()
       main =

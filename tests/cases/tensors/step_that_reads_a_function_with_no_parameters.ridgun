@@ -1,0 +1,97 @@
+-- @tests TS-COMP-036
+-- aspect: result, neighbours, context
+-- case: a step whose loop reads the tensor a function with no parameters gives calls that function each time, as written (1.0.88 to 1.0.90 called it once for all the times). The expected output is the output of the same program with a statement between the loop and the call, which no rule takes (the function as written)
+-- source: FR-COMP-036 AC-8; ADR-0021 "As built (1.0.91)"; found by the third reading of the rule, 2026-11-26
+-- expect-output:
+--   noisy
+--   noisy
+--   noisy
+--   b1 9 10 18
+--   noisy
+--   noisy
+--   noisy
+--   b2 9 10 18 103 104 112
+--   seed
+--   seed
+--   seed
+--   c1 7 8 16
+--   seed
+--   seed
+--   seed
+--   c2 7 8 16 103 104 112
+--   noisy
+--   noisy
+--   noisy
+--   p1 9 10 18
+
+fn :: noisy => Int
+      noisy =
+        echo "noisy"
+        3
+
+fn :: seed => Tensor[Int * 5]
+      seed =
+        echo "seed"
+        t = Tensor[Int * 5] with 2
+        t
+
+fn :: b1 Tensor[Int * n] Int => Tensor[Int * n]
+      b1 a k
+        | k <= 0 = a
+        | otherwise =
+          a1 = a_i + noisy
+          b1 a1 (k - 1)
+
+fn :: b2 Tensor[Int * n] Tensor[Int * n] Int => Tensor[Int * n] Tensor[Int * n]
+      b2 a b k
+        | k <= 0 = (a, b)
+        | otherwise =
+          a1 = a_i + noisy
+          b1 = b_i + 1
+          b2 a1 b1 (k - 1)
+
+fn :: c1 Tensor[Int * 5] Int => Tensor[Int * 5]
+      c1 a k
+        | k <= 0 = a
+        | otherwise =
+          a1 = a_i + seed_i
+          c1 a1 (k - 1)
+
+fn :: c2 Tensor[Int * 5] Tensor[Int * 5] Int => Tensor[Int * 5] Tensor[Int * 5]
+      c2 a b k
+        | k <= 0 = (a, b)
+        | otherwise =
+          a1 = a_i + seed_i
+          b1 = b_i + 1
+          c2 a1 b1 (k - 1)
+
+fn :: p1 Tensor[Int * 5] Int => ()
+      p1 a k
+        | k <= 0 = ()
+        | otherwise =
+          a_i = a_i + noisy
+          p1 a (k - 1)
+
+fn :: mk Int => Tensor[Int * 5]
+      mk v =
+        t = Tensor[Int * 5] with v
+        t_(1) = v + 1
+        t_(4) = v + 9
+        t
+
+fn :: show Tensor[Int * 5] => String
+      show t =  "{t_(0)} {t_(1)} {t_(4)}"
+
+fn :: main => ()
+      main =
+        a = b1 (mk 0) 3
+        echo "b1" (show a)
+        c, d = b2 (mk 0) (mk 100) 3
+        echo "b2" (show c) (show d)
+        e = c1 (mk 1) 3
+        echo "c1" (show e)
+        f, g = c2 (mk 1) (mk 100) 3
+        echo "c2" (show f) (show g)
+        h = mk 0
+        p1 h 3
+        echo "p1" (show h)

@@ -1430,8 +1430,14 @@ fn :: fuse blocks case [String] RFnCase => RFnCase
         kinds = fuse param kinds tys pats []
         FnCase pats (guards map exprs guards (x => fuse blocks expr kinds x)) (fuse blocks expr kinds body)
 
+-- One rule decides which functions repeat: `fuse rep cases` (FR-COMP-036). Up to 1.0.90 the
+-- first way of writing had its own (`fuse repeat case`, since 1.0.39), which looked at one
+-- clause alone and at names only: it took a clause with clauses before it, a result with the
+-- name of a fixed parameter, and a run with a write among new names (ADR-0021, "As built
+-- (1.0.91)"). Its functions that the one rule still uses stay; `fuse repeat case` is not
+-- called any more.
 fn :: fuse blocks fn RFnDef => RFnDef
-      fuse blocks fn (FnDef name tys ret cs) =  FnDef name tys ret (fuse rep cases name tys (map (c => fuse repeat case name (fuse blocks case tys c)) cs) [])
+      fuse blocks fn (FnDef name tys ret cs) =  FnDef name tys ret (fuse rep cases name tys (map (c => fuse blocks case tys c) cs) [])
 
 -- ── Writing every element: `a_i = e` (FR-COMP-031 point 16, ADR-0020) ──
 -- A left side with an index writes the content of a tensor. `a_i = e`, with a variable `a` in
@@ -2147,6 +2153,37 @@ fn :: fuse rep alone [RFuseTok] [RExpr] Bool => Bool
       fuse rep alone (FtScalar:ts) (leaf:ls) True =  (fuse rep plain leaf) and (fuse rep alone ts ls True)
       fuse rep alone (t:ts) ls True =  fuse rep alone ts (fuse leaves after t ls) True
 
+-- Every tensor the loop reads is a parameter of the function. A name that is no parameter
+-- is a function with no parameters or a value of the program: the function as written
+-- asks it each time, the loop would ask it once.
+fn :: fuse rep leaves are params [RFuseTok] [RExpr] [String] => Bool
+      fuse rep leaves are params [] _ _ =  True
+      fuse rep leaves are params ((FtTensor _):ts) (leaf:ls) params =  (fuse rep leaf is param leaf params) and (fuse rep leaves are params ts ls params)
+      fuse rep leaves are params (FtGather:ts) (leaf:ls) params =  (fuse rep leaf is param leaf params) and (fuse rep leaves are params ts ls params)
+      fuse rep leaves are params (t:ts) ls params =  fuse rep leaves are params ts (fuse leaves after t ls) params
+
+fn :: fuse rep leaf is param RExpr [String] => Bool
+      fuse rep leaf is param (EVar v) params =  list contains params v
+      fuse rep leaf is param (ECall ":tbl:" ((EVar v):[])) params =  list contains params v
+      fuse rep leaf is param _ _ =  False
+
+-- A tensor of the state that gets a new tensor is read through one leaf: the result is given
+-- to that leaf for the next time (`f<leaf>`), and to one leaf only. Statements joined in one
+-- loop read each name once. One statement alone reads its tensor once for each place it is
+-- written (`(a_i * a_i) + a_i`: three leaves), and the other leaves would read the first
+-- tensor every time (1.0.88 to 1.0.90: wrong elements from the second time on).
+fn :: fuse rep read once [String] [RExpr] => Bool
+      fuse rep read once [] _ =  True
+      fuse rep read once (p:ps) leaves =  (fuse rep leaf count leaves p 0) <= 1 and (fuse rep read once ps leaves)
+
+fn :: fuse rep leaf count [RExpr] String Int => Int
+      fuse rep leaf count [] _ n =  n
+      fuse rep leaf count ((EVar v):ls) p n
+        | v == p = fuse rep leaf count ls p (n + 1)
+      fuse rep leaf count (leaf:ls) p n
+        | expr mentions var leaf p = fuse rep leaf count ls p (n + 2)
+        | otherwise = fuse rep leaf count ls p n
+
 -- The first `left` tokens of the program, each number that moves as `v<amount>`.
 fn :: fuse rep body [RFuseTok] [RExpr] Int [(String, Int)] [String] String => String
       fuse rep body [] _ _ _ _ code =  code
@@ -2240,7 +2277,7 @@ fn :: fuse rep with step String [String] [RPattern] [RGuard] [RExpr] [RStmt] RFn
 
 fn :: fuse rep fits [String] [RExpr] [RFuseTok] [RExpr] [String] [String] [(String, Int)] [(String, Int)] [String] [String] => Bool
       fuse rep fits params args toks leaves names dests roles moving state ints =
-        (fuse all in (fuse rep moving names moving []) ints) and (fuse rep alone toks leaves ((list len dests) >= 1)) and (list len args) == (list len params) and (fuse roles all known roles) and (list len state) >= 1 and not (list contains dests "") and (fuse all in dests (fuse rep params of role params roles "place" [])) and (fuse all distinct (fuse rep state args args roles [])) and (fuse repeat writes plain toks) and (fuse rep results at toks 0) >= 0 and (fuse rep leaves ok toks leaves moving state)
+        (fuse all in (fuse rep moving names moving []) ints) and (fuse rep alone toks leaves ((list len dests) >= 1)) and (fuse rep read once (fuse rep params of role params roles "state" []) leaves) and (fuse rep leaves are params toks leaves params) and (list len args) == (list len params) and (fuse roles all known roles) and (list len state) >= 1 and not (list contains dests "") and (fuse all in dests (fuse rep params of role params roles "place" [])) and (fuse all distinct (fuse rep state args args roles [])) and (fuse repeat writes plain toks) and (fuse rep results at toks 0) >= 0 and (fuse rep leaves ok toks leaves moving state)
 
 fn :: fuse rep checked String [String] [RPattern] [RGuard] [RStmt] RFnCase [String] [RFuseTok] [RExpr] [String] [RExpr] [(String, Int)] [(String, Int)] [String] Bool (Int, RExpr, RExpr) => RFnCase
       fuse rep checked name ints pats front stmts c params toks leaves names args roles moving state True (1, times, holds) =
