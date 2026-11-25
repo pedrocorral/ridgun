@@ -1,6 +1,6 @@
 # docs/compiler/ — what each function of the compiler does
 
-One file for each source file of the compiler and of `stable`: one row for each function, in source order, with what it does and what it costs. The tables are those written by reading every line of the sources on 2026-11-22 (ridgunc 1.0.63), brought up to the sources of ridgunc 1.0.87 on 2026-11-25; 3 973 functions. A function is a declaration that starts with `fn ::`, `idem ::`, `arch ::` or `op ::` (`op ::` is used in `stable/main.ridgun` and once in `formatter.ridgun`; `idem ::` three times in `parser.ridgun`; no file has `arch ::`). The column "Functions" and the last line of each file give the number of functions of the source. Find a function by its name: in `parser.md`, `compiler.md` and `llvm.md` every row has the line number of 1.0.87; in the other files a row written or changed on 2026-11-25 has the line number of 1.0.81 to 1.0.86, the other rows those of 2026-11-22.
+One file for each source file of the compiler and of `stable`: one row for each function, in source order, with what it does and what it costs. The tables are those written by reading every line of the sources on 2026-11-22 (ridgunc 1.0.63), brought up to the sources of ridgunc 1.0.88 on 2026-11-25; 4 025 functions. A function is a declaration that starts with `fn ::`, `idem ::`, `arch ::` or `op ::` (`op ::` is used in `stable/main.ridgun` and once in `formatter.ridgun`; `idem ::` three times in `parser.ridgun`; no file has `arch ::`). The column "Functions" and the last line of each file give the number of functions of the source. Find a function by its name: in `parser.md`, `compiler.md` and `llvm.md` every row has the line number of 1.0.88; in the other files a row written or changed on 2026-11-25 has the line number of 1.0.81 to 1.0.86, the other rows those of 2026-11-22.
 
 Read `FINDINGS.md` first when you look for something to fix: it is the list of what looked wrong to the readers.
 
@@ -11,7 +11,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `lexer.md` | `src/main/ridgun/lib/lexer.ridgun` | 40 | Text to tokens |
 | `ast.md` | `src/main/ridgun/lib/ast.ridgun` | 27, and every type | The types of the program tree, tokens, native instructions |
 | `names.md` | `src/main/ridgun/lib/names.ridgun` | 13 | The one map from a name to a value (`RNameMap V`, a level tree in the order of the texts of the names): every set and map by name of the compiler |
-| `parser.md` | `src/main/ridgun/lib/parser.ridgun` | 1 374 | Tokens to the program: declarations, expressions, modules and imports, libraries, the prelude, `arch ::` and `idem ::` |
+| `parser.md` | `src/main/ridgun/lib/parser.ridgun` | 1 426 | Tokens to the program: declarations, expressions, modules and imports, libraries, the prelude, `arch ::` and `idem ::` |
 | `typecheck.md` | `src/main/ridgun/lib/typecheck.ridgun` | 394 | Types, the strict mode, tensor facts |
 | `analyzer.md` | `src/main/ridgun/lib/analyzer.ridgun` | 101 | Parallel safety, moves, cost tiers |
 | `compiler.md` | `src/main/ridgun/lib/compiler.ridgun` | 946 | Lowering to native instructions, memory passes (borrow, move, shared rebuilds), reachability, build drivers, fused loops, processor operations |
