@@ -18,6 +18,7 @@
 ;   119 from list   (20, 21, 36, 89, 117, 118 were SHA-256: in the crypto library from 1.0.56)
 ; System calls, execve and sockets (116, 120, 125 .. 135) are not part of
 ; the wasm32 target (FR-COMP-026): they stop with rg_no_builtin.
+; @implements FR-COMP-023
 ; ============================================================
 
 declare i64 @rg_ld(i64)
@@ -1182,6 +1183,7 @@ done:
 
 ; 148 (key, data, from, to): the 64 bits; 149: the low 32 bits. A key that is
 ; not 16 bytes, or a range outside the data, gives 0.
+; @implements FR-COMP-033
 define i64 @rg_sip_b(i64 %slots, i64 %low) {
 entry:
   %kp = alloca i64, align 8

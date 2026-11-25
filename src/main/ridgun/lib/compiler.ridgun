@@ -1209,6 +1209,7 @@ fn :: builtin call id String             => Int
       builtin call id "net_peer_ip" = 134
       builtin call id "net_resolve" = 135
       -- FR-COMP-027: conversions between Int and Real
+      -- @implements FR-COMP-027
       builtin call id "int_to_real" = 136
       builtin call id "real_to_int" = 137
       builtin call id "real_round" = 138
@@ -3830,6 +3831,7 @@ fn :: maybe wrap unit cases String String (RNameMap Int) [RFnCase] => [RFnCase]
 -- `:as:` (the name, then the node), and each rebuild becomes the name. The
 -- rebuild costs nothing and copies nothing. A clause that binds one of
 -- those names again in its body keeps the concatenation.
+-- @implements FR-COMP-024
 
 fn :: share cons cases [RFnCase] => [RFnCase]
       share cons cases [] =  []
@@ -4995,6 +4997,7 @@ fn :: cpu info copies String [String] [String] => [String]
 -- `:idem:` is lowered to: the arguments in slots; builtin 158 (is the result of these arguments
 -- there?); when it is, builtin 160 gives it; when not, the body runs and builtin 159 keeps its
 -- result (src/main/runtime/core/idem.ll).
+-- @implements FR-COMP-035
 fn :: idem names [RFnDef] [RFnDef] [String] => [String]
       idem names [] _ acc =  acc
       -- one walk: a marker `f_idemmark_v0` stands right after `f` (`expand idem decl`), so the
@@ -5266,8 +5269,9 @@ fn :: program fn defs RProgram => [RFnDef]
       program fn defs (Program fns _) =  fns
 
 -- What stops the build of a program that has no type errors: the errors of its processor
--- operations (`arch ::`) and of its `idem ::` functions. `ridgunc check` asks for them too,
--- so that it does not pass a program the build then refuses.
+-- operations (`arch ::`) and of its `idem ::` functions. One place for them: the build of an
+-- executable, the build of a shared object and `ridgunc check` all ask here, so that `check`
+-- does not pass a program a build then refuses (FR-COMP-034 point 9).
 fn :: program build errors RProgram => [String]
       program build errors prog =  fn defs build errors (program fn defs prog)
 
@@ -5275,7 +5279,12 @@ fn :: fn defs build errors [RFnDef] => [String]
       fn defs build errors fns =  ops build errors fns (cpu operation names fns fns [])
 
 fn :: ops build errors [RFnDef] [String] => [String]
-      ops build errors fns ops =  (cpu units errors fns ops (cpu program gen fns ops)) :: (idem errors fns (idem names fns fns []) [])
+      ops build errors fns ops =  gen build errors fns ops (cpu program gen fns ops)
+
+-- The same with the code of the operations already written (`gen`): the build writes that
+-- code once and takes its errors from here and its text from `cpu gen ir`.
+fn :: gen build errors [RFnDef] [String] CpuGen => [String]
+      gen build errors fns ops gen =  (cpu units errors fns ops gen) :: (idem errors fns (idem names fns fns []) [])
 
 -- The code of the processor operations (cpuop.ridgun) goes to the LLVM back end as text; an
 -- error in it stops the build for every target, so a program does not build on one only.
@@ -5420,7 +5429,7 @@ fn :: build native target after check RProgram String String [RTypeError] [Strin
           fns = program fn defs prog
           ops = cpu operation names fns fns []
           gen = cpu program gen fns ops
-          build native target with cpu nprog ((cpu units errors fns ops gen) :: (idem errors fns (idem names fns fns []) [])) (cpu gen ir ops gen) output_bin target_arch
+          build native target with cpu nprog (gen build errors fns ops gen) (cpu gen ir ops gen) output_bin target_arch
       build native target after check _ _ _ errs _ =
         echo (format type errors errs)
         1
@@ -5446,7 +5455,7 @@ fn :: build native so after check RProgram String String [RTypeError] [String] =
         | otherwise =
           fns = program fn defs prog
           ops = cpu operation names fns fns []
-          build native so checked prog output_so target_arch infos ((cpu units errors fns ops (cpu program gen fns ops)) :: (idem errors fns (idem names fns fns []) []))
+          build native so checked prog output_so target_arch infos (ops build errors fns ops)
       build native so after check _ _ _ errs _ =
         echo (format type errors errs)
         1
@@ -5533,6 +5542,7 @@ fn :: merge tensor kind String String => String
 -- (builtins 104-111, `docs/etc/runtime_ext.md`). The type checker makes
 -- sure that every packed tensor that is read, shown, hashed or turned
 -- into a list is one of the expressions below.
+-- @implements FR-COMP-022
 fn :: is u8 elem name String => Bool
       is u8 elem name s =  s == "U8" or s == "Byte"
 

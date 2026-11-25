@@ -23,7 +23,7 @@ The page uses only readable sources: Ridgun source, comments, LLVM IR text in `l
 | `compiler_optimizations.md` | `docs/etc/compiler_optimizations.md` |
 | `cmm_architecture.md` | `docs/etc/cmm_architecture.md` |
 | `spec.md` | `docs/lang/spec.md` |
-| `FR-COMP-00n`, `FR-VM-00n` | `docs/requirements/functional/compiler/FR-COMP-00n-*.md`, `docs/requirements/functional/vm/FR-VM-00n-*.md` |
+| a requirement of the compiler or of the VM, by its number | `docs/requirements/functional/compiler/` and `docs/requirements/functional/vm/`: the file whose name starts with that number |
 
 Sources that are **not** authoritative for this contract:
 

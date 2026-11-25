@@ -1218,6 +1218,7 @@ fin:
 ; 3 is ceil. Total: out of range gives the nearest end of the Int range, a
 ; value that is not a number gives 0. Above 2^53 every Real is whole, so the
 ; fraction is only looked at below that.
+; @implements FR-COMP-027
 declare i64 @rg_real(double)
 declare double @rg_real_of(i64)
 declare i64 @llvm.fptosi.sat.i64.f64(double)

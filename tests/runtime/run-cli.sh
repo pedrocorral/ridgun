@@ -49,6 +49,19 @@ EOF
 timeout 120 "$ridgunc" check badop.ridgun > chk.txt 2>&1; rcc=$?
 timeout 120 "$ridgunc" build badop.ridgun -o badop --quiet > bld.txt 2>&1; rcb=$?
 if [ "$rcc" -eq 1 ] && [ "$rcb" -eq 1 ] && grep -q "processor operation 'wide_sum': a parameter is a group" chk.txt && grep -q "processor operation 'wide_sum': a parameter is a group" bld.txt && [ ! -e badop ]; then ok "check stops on a processor operation the build refuses, with the same message"; else bad "check and build of a wrong processor operation: status $rcc and $rcb, $(head -c 200 chk.txt)"; fi
+# the same for an `idem ::` function: the build of an executable, the build of a shared
+# object and `check` take these errors from one place (`program build errors`, 1.0.82)
+cat > badidem.ridgun <<'EOF'
+idem :: table (Agent Int Int) => [Int]
+        table ag =  [1, 2]
+
+fn :: main => ()
+      main =  echo "x"
+EOF
+timeout 120 "$ridgunc" check badidem.ridgun > chk.txt 2>&1; rcc=$?
+timeout 120 "$ridgunc" build badidem.ridgun -o badidem --quiet > bld.txt 2>&1; rcb=$?
+timeout 120 "$ridgunc" build --so badidem.ridgun -o badidem.so --quiet > so.txt 2>&1; rcs=$?
+if [ "$rcc" -eq 1 ] && [ "$rcb" -eq 1 ] && [ "$rcs" -ne 0 ] && grep -q "idem function 'table': a parameter of type" chk.txt && grep -q "idem function 'table': a parameter of type" bld.txt && grep -q "idem function 'table': a parameter of type" so.txt && [ ! -e badidem ] && [ ! -e badidem.so ]; then ok "check, build and build --so stop on an idem function with the same message"; else bad "idem error: check $rcc, build $rcb, build --so $rcs: $(head -c 160 chk.txt) / $(head -c 160 so.txt)"; fi
 timeout 120 "$ridgunc" check main.ridgun > chk.txt 2>&1; rcc=$?
 if [ "$rcc" -eq 0 ] && grep -q "0 error" chk.txt; then ok "check passes a program the build takes"; else bad "check of a right program: status $rcc, $(head -c 200 chk.txt)"; fi
 

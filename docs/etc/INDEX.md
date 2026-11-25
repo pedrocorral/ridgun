@@ -14,3 +14,6 @@
 | `interop.md` | C/C++ FFI and Python bridge specification | Working on FFI or PyO3 interop |
 | `process.md` | Spiral + V-Model + OWASP SAMM methodology | Planning verification and security gates |
 | `fused_elementwise.md` | How an element-wise tensor expression becomes one loop: the `:fuse:` node, the program text, joined statements, results in place, packed `U16`/`U32` tensors, the three vector versions (`FR-COMP-031`) | Changing element-wise operators, `core/fuse.ll`, `llvm fuse fn`, or reading why a tensor loop is slow |
+| `runtime_contract.md` | The contract between compiled code and the runtime: what compiled code may assume and what the runtime must provide, each fact with its source (`file:line`) | Writing or changing the IR runtime, a PAL or a back end |
+| `incremental_and_separate_compilation.md` | Analysis of 2026-11-17 of the ways to build less when little changes (request 5 of Vonkeep); what ADR-0015 already does and the options left open | Deciding the next step of incremental or separate compilation |
+| `testing_in_segments.md` | The rule in force since 2026-11-17: tests run in segments, each with a time limit | Before running any test of the compiler, the runtime or the libraries |

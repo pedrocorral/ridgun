@@ -18,6 +18,7 @@
 ; A node is words: 0 hash, 1 function, 2 number of arguments, 3 result,
 ; 4 state (0 the body runs, 1 done), 5 the thread slot that runs it plus 1,
 ; 6 the node this thread was computing before, 7.. the arguments.
+; @implements FR-COMP-035
 ; ============================================================
 
 declare i64 @rg_alloc(i64)

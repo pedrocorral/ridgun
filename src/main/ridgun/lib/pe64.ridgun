@@ -168,6 +168,7 @@ fn :: win advapi imports => [String]
       win advapi imports =  ["SystemFunction036"]
 
 -- WS2_32.dll (Winsock), for the PAL socket operations (FR-VM-003, ADR-0008).
+-- @implements FR-VM-003
 fn :: win ws2 imports => [String]
       win ws2 imports =  ["WSAStartup", "WSAGetLastError", "socket", "connect", "bind", "listen", "accept", "send", "recv", "shutdown", "closesocket", "setsockopt", "getsockopt", "getsockname", "getpeername", "ioctlsocket", "select", "getaddrinfo", "freeaddrinfo"]
 

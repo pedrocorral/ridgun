@@ -4,7 +4,7 @@ title: A library names a processor instruction for an operation on tensors
 status: approved
 priority: should
 created: 2026-11-21
-updated: 2026-11-21
+updated: 2026-11-25
 depends_on:
   - FR-COMP-031
 related:
@@ -26,7 +26,11 @@ The declaration is `arch ::` (a function with variants for a processor architect
 6. **Wider variants.** A variant may take several groups at once (four AES blocks in one 512-bit instruction). The loop uses it for the groups it has and the narrower one for the rest.
 7. **Same result everywhere.** A variant and the portable definition give the same bits for every input. The suite of the library runs each operation twice, with and without `RIDGUN_CPU=2`; an operation with a variant and no test that compares the two does not pass `stable test`.
 8. **Other targets.** WebAssembly, and any processor with no variant, run the portable definition. A program builds for every target.
-9. **Errors at build time.** An instruction the code generator does not have, operands of another shape, or a variant without a portable definition, do not build, and the message names the operation and the variant.
+9. **Errors at build time.** An instruction the code generator does not have, operands of another shape, or a variant without a portable definition, do not build, and the message names the operation and the variant. `ridgunc check` stops on the same errors with the same messages: it does not pass a program the build refuses.
+10. **The elements of a group.** A group has elements of 8, 16, 32 or 64 bits (`U8`, `U16`, `U32`, `U64`), 64 elements at most. A group of 64-bit elements is a tensor of `Int`: its elements are the 64-bit words. The portable definition and the variants take the same groups.
+11. **Group code.** The body of an operation is: the element-wise operators `+ - * mulhi clmul clmulhi and or xor shl shr rotl rotr` (for every width of element), `group pick`, `group pick two`, `group as u8/u16/u32/u64` (the same bytes read with another width), a row of a table parameter, a group written with its numbers, a call of another operation, and in a variant `cpu <instruction>`. `group pick` and `group as` are functions of the language too: outside an operation they give the same groups.
+12. **A group written with its numbers.** `group u8 [..]`, `group u16 [..]`, `group u32 [..]`, `group u64 [..]`: 1 to 64 numbers written in the source; a number wider than the element is cut to it. In an operation it is a constant, with no tensor behind it (the start state of a hash). In ordinary code it is a tensor with those elements. An operation may have no parameters.
+13. **Over the rows of a table.** A function that repeats an operation over the rows of a table (`out_(at,) = op msg_(at,) ...`, calling itself with `at + 1`) is one loop. Its table parameters take a tensor of two dimensions whose rows have the declared size, or a tensor of one dimension whose size is a multiple of that size: the bytes are in the same order, so a text turned into a tensor is read by rows as it is, with no copy. A tensor that is not whole rows stops the program with a message. Point 8 holds here too: the portable form takes the same tables.
 
 ### The form in a library (ADR-0017)
 ```ridgun
@@ -68,7 +72,10 @@ arch :: aes round Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
 5. **AC-5 (no algorithm in the compiler)**: the strings `sha256` and `aes` appear in the compiler and the runtime only where a program may name an instruction; the SHA-256 of the runtime (builtins 20, 21, 36, 89, 117, 118) moves to the library with the same results.
 6. **AC-6 (portable everywhere)**: the programs of AC-1 and AC-3 build for WebAssembly and give the same output.
 7. **AC-7 (same bits)**: for each operation, a test with 1000 random inputs compares the variant and the portable definition; `stable test` fails for an operation with a variant and no such test.
-8. **AC-8 (errors)**: an unknown instruction name, an operand of another shape, and a variant without a portable definition each stop the build with a message that names the operation.
+8. **AC-8 (errors)**: an unknown instruction name, an operand of another shape, and a variant without a portable definition each stop the build with a message that names the operation; `ridgunc check` stops on each with the same message.
+9. **AC-9 (64-bit groups)**: an operation on `Tensor[U64 * n]` gives, for each operator of point 11, what the operator gives on single numbers, as vector code and on WebAssembly.
+10. **AC-10 (a group written with its numbers)**: an operation without parameters gives the start state of SHA-256 from two such groups; the same expression in ordinary code gives a tensor with the same elements; a name in the list stops the build.
+11. **AC-11 (rows of a flat tensor)**: a loop over rows reads and writes a tensor of one dimension with the same result as a table of two, in no more time, on every target; a tensor that is not whole rows stops the program.
 
 ## Not in scope
 - Instructions that need the operating system or a privilege.
@@ -79,7 +86,7 @@ arch :: aes round Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
 ## Design
 ADR-0017: the words of the declaration, group code, the two lowerings, profiles chosen at start, and the order in which it is built; its last section says what was built and what differs.
 
-## State (ridgunc 1.0.56)
+## State (ridgunc 1.0.81 for AC-8 to AC-11; 1.0.56 for the others)
 | Criterion | State |
 |---|---|
 | AC-1 SHA-256 in a library | The compiler side is done: `tests/cases/tensors/arch_sha256_matches_fips_180_4.ridgun` gives the three digests on both paths. The library is the libs team's work |
@@ -89,4 +96,11 @@ ADR-0017: the words of the declaration, group code, the two lowerings, profiles 
 | AC-5 no algorithm in the compiler | Done in 1.0.56: builtins 20, 21, 36, 89, 117 and 118 are gone from the compiler and the IR runtime; the crypto library has `sha256 str`, `raw`, `bytes`, `file` and `digest`. `stable` stamps the sources with SipHash-1-3. Left: the bytes of the old x86-64 blob (pure encoder only) still hold its SHA-256 until TASK-0096 deletes the blob; no program can reach them. The Mach-O writer holds one digest as a constant |
 | AC-6 portable everywhere | The AES case builds and runs on WebAssembly |
 | AC-7 same bits | `stable test` runs every suite twice and asks for a test that names each operation with a variant. The 1000 random inputs are for the library's tests |
-| AC-8 errors | An instruction in the portable definition, no portable definition, a malformed variant, and anything that is not group code stop the build |
+| AC-8 errors | An instruction in the portable definition, no portable definition, a malformed variant, and anything that is not group code stop the build. `check` and `build` agree since 1.0.81 (`tests/runtime/run-cli.sh`) |
+| AC-9 64-bit groups | Done in 1.0.81: `tests/cases/tensors/arch_groups_of_64_bit_elements.ridgun`, with LLVM, pure x86-64 and WebAssembly. Poly1305 and GHASH on them are the libs team's work and are not measured here |
+| AC-10 a group written with its numbers | Done in 1.0.81: `group_written_with_its_numbers.ridgun`, `group_written_with_a_name_in_it_fails.ridgun` |
+| AC-11 rows of a flat tensor | Done in 1.0.81: `arch_loop_over_a_flat_tensor_by_rows.ridgun` (the same bytes, the time bound, the memory bound), `arch_loop_over_a_flat_tensor_that_is_not_whole_rows_fails.ridgun`; the three targets |
+
+## Facts checked (2026-11-25, this machine, ridgunc 1.0.81)
+- A loop of AES-128 in counter mode over 4 096 bytes, one core: 665 ns with the `by 4` variant, 698 ns with the one-block variant only. (The libs team measured `by 4` slower with 1.0.51: 1 320 against 850 ns.)
+- Not checked: the time of Poly1305, GHASH and SHA-256 of the libs with points 10 to 13.

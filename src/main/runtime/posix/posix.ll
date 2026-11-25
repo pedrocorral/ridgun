@@ -565,6 +565,7 @@ execve:
 ; TCP sockets (FR-VM-003, ADR-0008): builtins 125 .. 135. Results are a
 ; value >= 0 or -errno. The code keeps its variables in stack slots (llc
 ; turns them into registers); strings are C strings in fresh blocks.
+; @implements FR-VM-003
 ; ============================================================
 declare i64 @rg_remaining_ms()
 declare i64 @rg_now_ms()

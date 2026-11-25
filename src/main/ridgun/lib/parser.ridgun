@@ -4364,9 +4364,11 @@ fn :: prepend prep entries [RPrepArity] [RArityEntry] => [RArityEntry]
       prepend prep entries [] acc = acc
       prepend prep entries ((PrepArity ae _):rest) acc = prepend prep entries rest ([ae] :: acc)
 
--- For each word of the function, in the order of its set: the entries whose name starts with
--- that word and has only words of the function, in the order of the program. The list is the
--- same, item by item, as the one made up to 1.0.67 by trying every entry of the first word.
+-- For each word of the function, in the order of its set (the order of the texts of the
+-- words: ADR-0018): the entries whose name starts with that word and has only words of the
+-- function, in the order of the program. The order of the words does not change what the
+-- compiler builds: checked on 2026-11-25 with three orders of the set, which gave the same
+-- compiler byte for byte (ADR-0018, "Decision").
 fn :: collect arities from wset (RNameMap Bool) (RNameMap Bool) Int (RNameMap RPrepWord) [RArityEntry] => [RArityEntry]
       collect arities from wset NameMapEmpty _ _ _ acc = acc
       collect arities from wset (NameMapNode _ kw _ l r) full_wset wn trie acc =
@@ -5077,6 +5079,7 @@ fn :: resolve parser home dir => String
 -- `idem ::`: the file is read once for the whole build, and its list of dependencies is found
 -- once (`declared entries`). Up to 1.0.67 each question about the project (`in project`,
 -- `declared packages`), several for each import, read the file and looked through it again.
+-- @implements FR-COMP-029
 idem :: project build file => String
         project build file =  read file "build.ridgun"
 
@@ -5362,6 +5365,7 @@ fn :: append rglib resolved mod String String String String [String] => String [
 -- import is an error that names both, as in Haskell; the compiler does not
 -- pick one. The folders are those of the first place that has the module
 -- (the project's `.stable/deps` comes before `~/.omni/lib`).
+-- @implements FR-COMP-028
 fn :: ambiguous import packages String String => [String]
       ambiguous import packages pdir spec
         | is core compiler mod spec = []
@@ -5596,6 +5600,7 @@ fn :: load rg with libs String     => String
 -- The prelude (FR-COMP-024, ADR-0004): module `prelude`, added to every program after its imports. A name is
 -- looked up here last, after the own module and every direct and transitive import (`prelude tier`), so any
 -- other definition of the name wins. `ridgunc prelude` prints it.
+-- @implements FR-COMP-024
 fn :: prelude module text => String
       prelude module text =  "\n@__rg_mod_enter__ prelude\n" + prelude source + "\n@__rg_mod_exit__\n"
 
@@ -6931,6 +6936,7 @@ fn :: resolve one type single dispatch String String RModCtx => String
 -- `abstract.TableDef` when `abstract` does not define `TableDef` but offers it (`export`): the
 -- name is the one of the nearest module it exports that has it. Two at the same step: ambiguous.
 -- So a program names the library it imports, not the file inside it where the name is written.
+-- @implements FR-COMP-032
 fn :: name through module String [RModAlias] (RNameMap String) => String
       name through module qualified aliases map =
         through hops [ident first prefix qualified] (ident after first dot qualified) aliases map 3
@@ -7938,6 +7944,7 @@ fn :: encode all scoped fns [RScopedFn] [RScopedType] => [RScopedFn]
 -- ── Opaque Types (FR-COMP-025, ADR-0006) ─────────────────────
 -- `opaque type T = ...` leaves a marker in the scoped type list. After names are resolved, a function of another
 -- module may not use T's constructors, accessors or `with` fields, and another module may not `expand type` T.
+-- @implements FR-COMP-025
 
 -- OpaqueName resolved_name kind shown_name type_name owner_module; kind is "type", "constructor" or "field".
 type ROpaqueName = OpaqueName String String String String String
