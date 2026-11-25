@@ -27,9 +27,11 @@ ST=$V/gate.txt; : > "$ST"
 ok=1
 src_stamp() { find src/main build.ridgun -type f \( -name '*.ridgun' -o -name '*.ll' \) -newer "$1" 2> /dev/null | head -1; }
 : > "$V/start.mark"
-timeout 900 bin/ridgunc build src/main/ridgun/ridgunc/main.ridgun -o "$V/k1" --quiet > "$V/k1.log" 2>&1
-timeout 900 "$V/k1" build src/main/ridgun/ridgunc/main.ridgun -o "$V/k2" --quiet > "$V/k2.log" 2>&1
-timeout 900 "$V/k2" build src/main/ridgun/ridgunc/main.ridgun -o "$V/k3" --quiet > "$V/k3.log" 2>&1
+# RIDGUN_NO_CACHE: each of the three is a real build. With the cache of executables (1.0.76) a
+# k2 equal to k1 would give k3 as a copy of k2, and the comparison would prove nothing.
+RIDGUN_NO_CACHE=1 timeout 900 bin/ridgunc build src/main/ridgun/ridgunc/main.ridgun -o "$V/k1" --quiet > "$V/k1.log" 2>&1
+RIDGUN_NO_CACHE=1 timeout 900 "$V/k1" build src/main/ridgun/ridgunc/main.ridgun -o "$V/k2" --quiet > "$V/k2.log" 2>&1
+RIDGUN_NO_CACHE=1 timeout 900 "$V/k2" build src/main/ridgun/ridgunc/main.ridgun -o "$V/k3" --quiet > "$V/k3.log" 2>&1
 if [ -s "$V/k2" ] && cmp -s "$V/k2" "$V/k3"; then echo "fixed point OK" >> "$ST"; else echo "fixed point FAIL" >> "$ST"; ok=0; fi
 timeout 900 "$V/k2" build src/main/ridgun/stable/main.ridgun -o "$V/stable" --quiet > "$V/stable.log" 2>&1
 rc=$?; echo "stable build rc $rc" >> "$ST"; [ "$rc" -eq 0 ] || ok=0

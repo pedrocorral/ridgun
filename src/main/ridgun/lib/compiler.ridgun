@@ -5275,7 +5275,68 @@ fn :: build native target executable String String String => Int
         t0 = timing now
         raw_src = load rg with libs input_path
         timing report "load source and imports" t0 timing now
+        build native target keyed input_path output_bin target_arch raw_src (exe cache path raw_src target_arch)
+
+-- ── A program that did not change is not built again (Vonkeep, item 5) ──
+-- The executable of a build is kept under a name made of: the whole text the build loads
+-- (the program, the modules it imports, the libraries of .stable/deps, the prelude), the
+-- compiler itself (the bytes of its own file), the target, RIDGUN_RUNTIME and whether the
+-- LLVM tools are there. The next build with the same name copies that executable: 0.1 s in
+-- place of the whole build (12 s for a test of Vonkeep). A project whose engine did not
+-- change builds its 16 test programs in the time of the ones that did.
+-- No cache with `--timings` (the phases are what is asked), with RIDGUN_KEEP_IR, with
+-- RIDGUN_NO_CACHE, or when the compiler cannot read its own file. What a build prints
+-- besides errors (a note) is not printed for a copy.
+-- The files are in $XDG_CACHE_HOME/ridgun/execache or ~/.cache/ridgun/execache; a build
+-- removes the ones not used for two days, and the ones not used for two hours when the
+-- folder passes 2 GiB.
+fn :: build native target keyed String String String String String => Int
+      build native target keyed input_path output_bin target_arch raw_src "" =
         build native target loaded input_path output_bin target_arch raw_src
+      build native target keyed input_path output_bin target_arch raw_src cached
+        | (shell exec ("test -s \"" + cached + "\" && cp -f --remove-destination \"" + cached + "\" \"" + output_bin + "\" 2> /dev/null && touch -c \"" + cached + "\"")) == 0 = 0
+        | otherwise = exe cache keep cached output_bin (build native target loaded input_path output_bin target_arch raw_src)
+
+fn :: exe cache keep String String Int => Int
+      exe cache keep cached output_bin 0 =
+        shell exec ("d=\"$(dirname \"" + cached + "\")\"; mkdir -p \"$d\" && cp -f \"" + output_bin + "\" \"" + cached + ".tmp$$\" 2> /dev/null && mv -f \"" + cached + ".tmp$$\" \"" + cached + "\"; find \"$d\" -type f -mmin +2880 -delete 2> /dev/null; if [ \"$(du -sm \"$d\" 2> /dev/null | cut -f1)\" -gt 2048 ]; then find \"$d\" -type f -mmin +120 -delete 2> /dev/null; fi") -> ()
+        0
+      exe cache keep _ _ status =  status
+
+-- The file of the cache for this build, or "" when the build does not use the cache.
+fn :: exe cache path String String => String
+      exe cache path raw_src target_arch
+        | timings on = ""
+        | (sys getenv "RIDGUN_KEEP_IR") != "" = ""
+        | (sys getenv "RIDGUN_NO_CACHE") != "" = ""
+        | (str len raw_src) == 0 = ""
+        | otherwise = exe cache name (exe cache dir (sys getenv "XDG_CACHE_HOME") (sys getenv "HOME")) (read file "/proc/self/exe") raw_src target_arch
+
+fn :: exe cache dir String String => String
+      exe cache dir "" "" =  ""
+      exe cache dir "" home =  home + "/.cache/ridgun/execache"
+      exe cache dir xdg _ =  xdg + "/ridgun/execache"
+
+fn :: exe cache name String String String String => String
+      exe cache name "" _ _ _ =  ""
+      exe cache name _ "" _ _ =  ""
+      exe cache name dir exe raw_src target_arch =
+        exe cache join dir (exe cache mark raw_src "ridgun exe cache") (exe cache mark raw_src "second key, 16 b") (exe cache mark exe "ridgun exe cache") target_arch
+
+-- A mark of 0 is what the hash gives for a key or a range it does not take: no cache then,
+-- or every program would have the same name.
+fn :: exe cache join String Int Int Int String => String
+      exe cache join dir a b c target_arch
+        | a == 0 or b == 0 or c == 0 = ""
+        | otherwise = dir + "/" + (int to str a) + "." + (int to str b) + "." + (int to str c) + "." + target_arch + "." + (sys getenv "RIDGUN_RUNTIME") + (exe cache tools has host llvm toolchain)
+
+-- 64 bits of the text under a key of 16 bytes.
+fn :: exe cache mark String String => Int
+      exe cache mark text key =  siphash13 range key text 0 (str len text)
+
+fn :: exe cache tools Bool => String
+      exe cache tools True =  ".llvm"
+      exe cache tools False =  ".plain"
 
 fn :: build native target loaded String String String String => Int
       build native target loaded input_path _ _ "" =

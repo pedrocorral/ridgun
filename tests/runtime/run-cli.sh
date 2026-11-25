@@ -1,5 +1,5 @@
 #!/bin/sh
-# aspect: errors, result, targets, neighbours
+# aspect: errors, result, targets, neighbours, speed, context
 # The command line of ridgunc: what it does with a word it does not know, and where its flags
 # may stand.
 #   - an unknown target stops the build with a message and status 1 (up to 1.0.64 it gave an
@@ -7,7 +7,10 @@
 #   - an unknown command says so and ends with status 2 (it printed the help with status 0);
 #   - `--timings`, `--strict` and `--quiet` may stand anywhere, alone or together (`--timings`
 #     before the file was read as the file);
-#   - the targets a project builds for give a file: x86_64-linux, x86_64-elf, wasm32.
+#   - the targets a project builds for give a file: x86_64-linux, x86_64-elf, wasm32;
+#   - a program that did not change is not built again: the second build is a copy of the
+#     first (1.0.76), a change in an imported module, `--timings` and RIDGUN_NO_CACHE are real
+#     builds, and a build that fails is never kept.
 # Run from the repository root:  sh tests/runtime/run-cli.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -60,6 +63,40 @@ done
 rm -f t4.wasm
 timeout 300 "$ridgunc" build main.ridgun -o t4.wasm --target wasm32 --quiet > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(head -c 4 t4.wasm | od -An -c | tr -d ' ')" = '\0asm' ]; then ok "target wasm32 gives a WebAssembly module"; else bad "target wasm32: status $rc, $(head -c 200 out.txt)"; fi
+
+# ── A program that did not change is not built again (Vonkeep, item 5) ──
+# speed, result, context, errors. The cache of this test is a folder of its own.
+XDG_CACHE_HOME=$tmp/cache; export XDG_CACHE_HOME
+mkdir -p cachetest && cd cachetest || exit 1
+cat > lib.ridgun <<'EOF'
+fn :: answer Int => Int
+      answer n =  n + 1
+EOF
+awk 'BEGIN { print "import lib"; print ""; for (i = 0; i < 400; i++) { print "fn :: step s" i " Int => Int"; print "      step s" i " x =  x + " i; print "" } print "fn :: main => ()"; print "      main =  echo (answer (step s399 1))" }' > prog.ridgun
+ms() { s=$(date +%s%N); "$@" > out.txt 2>&1; rc=$?; echo $(( ($(date +%s%N) - s) / 1000000 )); return $rc; }
+t1=$(ms timeout 300 "$ridgunc" build prog.ridgun -o p1 --quiet)
+t2=$(ms timeout 300 "$ridgunc" build prog.ridgun -o p2 --quiet)
+if [ -x p2 ] && cmp -s p1 p2 && [ "$(./p2)" = "401" ] && [ "$t2" -lt 400 ] && [ "$t2" -lt "$t1" ]; then ok "the second build of a program that did not change is a copy ($t1 ms, then $t2 ms)"; else bad "second build: $t1 ms then $t2 ms, or the copy differs"; fi
+# context: a change in a module the program imports is a new build with the new answer
+sed -i 's/n + 1/n + 2/' lib.ridgun
+timeout 300 "$ridgunc" build prog.ridgun -o p3 --quiet > out.txt 2>&1
+if [ "$(./p3)" = "402" ]; then ok "a change in an imported module builds the program again"; else bad "after the change of the module the program printed '$(./p3 2>&1 | head -c 80)'"; fi
+# context: --timings and RIDGUN_NO_CACHE are real builds
+timeout 300 "$ridgunc" build prog.ridgun -o p4 --quiet --timings > out.txt 2>&1
+if grep -q "timings\] parse:" out.txt; then ok "--timings is a real build"; else bad "--timings printed no phase: $(head -c 200 out.txt)"; fi
+t5=$(RIDGUN_NO_CACHE=1 ms timeout 300 "$ridgunc" build prog.ridgun -o p5 --quiet)
+if [ -x p5 ] && [ "$t5" -gt "$t2" ]; then ok "RIDGUN_NO_CACHE is a real build ($t5 ms)"; else bad "RIDGUN_NO_CACHE: $t5 ms"; fi
+# errors: a build that fails leaves nothing in the cache; the corrected program builds
+sed -i 's/n + 2/n + "x"/' lib.ridgun
+timeout 300 "$ridgunc" build prog.ridgun -o p6 --quiet > out.txt 2>&1; rc1=$?
+timeout 300 "$ridgunc" build prog.ridgun -o p6 --quiet > out.txt 2>&1; rc2=$?
+sed -i 's/n + "x"/n + 3/' lib.ridgun
+timeout 300 "$ridgunc" build prog.ridgun -o p7 --quiet > out.txt 2>&1
+if [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ] && [ ! -e p6 ] && [ "$(./p7)" = "403" ]; then ok "a build with an error is an error each time, and is not kept"; else bad "error build: status $rc1 and $rc2"; fi
+# neighbours: another target of the same program is another build
+timeout 300 "$ridgunc" build prog.ridgun -o p8.wasm --target wasm32 --quiet > out.txt 2>&1
+if [ "$(head -c 4 p8.wasm | od -An -c | tr -d ' ')" = '\0asm' ]; then ok "another target of the same program is its own build"; else bad "the wasm32 build of the cached program is not a WebAssembly module"; fi
+cd ..
 
 cd /
 [ "$failed" -eq 0 ] && echo "the command line holds"
