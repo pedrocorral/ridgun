@@ -20,7 +20,7 @@ Each limit below is a function that runs as written today: right, and without th
 | a stop that calls | `\| i >= list len xs = ...`, `\| at >= tensor len a = ...` |
 | a stop that names a tensor | `\| b == c = ...` |
 | a statement of the step before the loop | `m = mask of key` then the loop |
-| in place: a tensor read by index | `a_i = a_i + table_(p_i)` |
+| a step whose loop gives new names beside its writes | `t = a_i + b_i` then `a_i = t_i + 1` (a write in place with tables is taken since 1.0.95) |
 Two things are missing, and they are different:
 - **Effects.** Whether a call does something (prints, sends, reads a clock or a message) or only gives a value from its arguments. Asked once instead of n times, a call with an effect changes the program.
 - **Holders.** Whether a tensor under one name is the tensor the step writes under another name. A name says nothing: `grow t t 100`.
@@ -61,11 +61,11 @@ A table of the built-in operations that do something or read what is no argument
 - a quiet statement before the loop that reads only things that do not change runs once.
 Risk: a wrong "quiet" is a wrong program, with no message. The table must be closed (what is not listed is not quiet), and calls through a function value, an agent or a library without its source are not quiet. The same knowledge serves `idem ::` (FR-COMP-035) and the reordering of FR-COMP-031; it should be one analysis, in one place.
 
-### 3. Holders: is this the tensor that is written?
+### 3. Holders: is this the tensor that is written? — done in 1.0.95 for one statement
 Two ways, not exclusive:
 - **Ask when the step is entered.** The branch of the step already may have a condition in front (`fuse rep branches`, used for `==`). Add "the tensors the loop reads apart are not the tensors it writes": one comparison of two addresses for each pair, once for n times. False: the function as written.
 - **Know when the program is built.** The memory rules (RMM) already know a value with one holder; a tensor made in the caller and given once is not another name of anything.
-With it a step in place reads a table by index, and a stop may read a fixed tensor (with 2). Risk: low for the first way (the function as written is always there to fall back on); it is the same shape as the `==` guard.
+Done: every loop that writes in place asks when it runs (ADR-0020), and a step whose loop is such a loop is taken with that question. Left: a step whose loop gives new names beside its writes; a stop that reads a fixed tensor (with 2). Risk: low for the first way (the function as written is always there to fall back on); it is the same shape as the `==` guard.
 
 ### 4. More stops known before the first time (more code, same proof)
 - Done in 1.0.94: two or more stops that count; the step with its own condition; `==` with any step.

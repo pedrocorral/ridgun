@@ -1,0 +1,70 @@
+-- @tests TS-COMP-031
+-- aspect: result, context, neighbours, targets
+-- case: a name does not say which tensor it holds. With one tensor given under two names: a statement that writes it in place and reads it by index under the other name makes the value first (`once a a p`: every element reads the elements as they were); a statement that writes it and a later statement that reads it by index, or inside a number, under the other name are two loops, and the later one reads the new elements; the same statements with two tensors that are apart give their values. The same on the LLVM back end and on the others (up to 1.0.94 the first gave one result with LLVM and another with the runtime, neither the value before the write; and the two statements shared a loop)
+-- source: FR-COMP-031 point 16, AC-37; ADR-0020 "As built (1.0.95)"; found by the reading of the candidate 1.0.95, 2026-11-26
+-- expect-output:
+--   one name twice: 8 10 12 14
+--   two tensors: 24 22 20 18
+--   write then read by index: 11 12 13 14 | 14 13 12 11
+--   write then read inside a number: 11 12 13 14 | 16 16 16 16
+--   apart: 21 22 23 24 | 40 30 20 10 | 6 6 6 6
+
+fn :: once Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => ()
+      once a tab p =
+        a_i = (a_i * 3) + tab_(p_i) + 1
+
+fn :: two Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => ()
+      two a t p c =
+        a_i = a_i + 10
+        c_i = t_(p_i)
+
+fn :: number Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => ()
+      number a t b =
+        a_i = a_i + 10
+        b_i = b_i + t_(0)
+
+fn :: up Int => Tensor[U32 * 4]
+      up k =
+        t = Tensor[U32 * 4] with 0
+        t_(0) = k
+        t_(1) = 2 * k
+        t_(2) = 3 * k
+        t_(3) = 4 * k
+        t
+
+fn :: down => Tensor[U32 * 4]
+      down =
+        t = Tensor[U32 * 4] with 0
+        t_(0) = 3
+        t_(1) = 2
+        t_(2) = 1
+        t_(3) = 0
+        t
+
+fn :: show Tensor[U32 * 4] => String
+      show t =  "{t_(0)} {t_(1)} {t_(2)} {t_(3)}"
+
+fn :: main => ()
+      main =
+        p = down
+        a = up 1
+        once a a p
+        echo ("one name twice: " + (show a))
+        a2 = up 1
+        once a2 (up 5) p
+        echo ("two tensors: " + (show a2))
+        b = up 1
+        c = Tensor[U32 * 4] with 0
+        two b b p c
+        echo ("write then read by index: " + (show b) + " | " + (show c))
+        d = up 1
+        e = Tensor[U32 * 4] with 5
+        number d d e
+        echo ("write then read inside a number: " + (show d) + " | " + (show e))
+        f = up 1
+        g = Tensor[U32 * 4] with 0
+        h = Tensor[U32 * 4] with 5
+        t = up 10
+        two f t p g
+        number f (up 1) h
+        echo ("apart: " + (show f) + " | " + (show g) + " | " + (show h))

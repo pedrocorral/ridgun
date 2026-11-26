@@ -1286,8 +1286,33 @@ fn :: fuse take run next [(String, String)] RStmt [RStmt] String String [String]
 -- `b_i = b_i + 1` in one block gave elements of `b` already written.
 fn :: fuse run reads apart [RStmt] RStmt => Bool
       fuse run reads apart run stmt
-        | is into name (fuse stmt var stmt) = fuse stmts read apart run [into target (fuse stmt var stmt)]
+        -- a write into a name that a statement of the loop gives: the name is a tensor only
+        -- after the loop (up to 1.0.94 `t = a_i + 0` then `t_i = t_i + b_i` did not build)
+        | (is into name (fuse stmt var stmt)) and (list contains (fuse run local names run []) (into target (fuse stmt var stmt))) = True
+        | is into name (fuse stmt var stmt) = (fuse stmts read apart run [into target (fuse stmt var stmt)]) or (fuse stmts read anything apart run) or ((fuse stmt reads anything apart stmt) and (fuse stmts write run))
+        | fuse stmt reads anything apart stmt = fuse stmts write run
         | otherwise = False
+
+-- A name does not say which tensor it holds: `t` may be the tensor that `a_i = ...` writes
+-- (`f x x`). A number that is not plain (`t_(0)`, a call) is read once before the loop, and
+-- nothing can be asked about what it reads: a statement with one never shares a loop with a
+-- write in place, of any name. For the tensors a loop reads (element by element or by
+-- index) the loop asks when it runs (`fuse run asked`).
+fn :: fuse stmt reads anything apart RStmt => Bool
+      fuse stmt reads anything apart stmt =  fuse toks read apart (fuse toks (fuse stmt code stmt)) (fuse stmt leaves stmt)
+
+fn :: fuse toks read apart [RFuseTok] [RExpr] => Bool
+      fuse toks read apart [] _ =  False
+      fuse toks read apart (FtScalar:ts) (leaf:ls) =  (not (fuse rep plain leaf)) or (fuse toks read apart ts ls)
+      fuse toks read apart (t:ts) ls =  fuse toks read apart ts (fuse leaves after t ls)
+
+fn :: fuse stmts read anything apart [RStmt] => Bool
+      fuse stmts read anything apart [] =  False
+      fuse stmts read anything apart (stmt:ss) =  (fuse stmt reads anything apart stmt) or (fuse stmts read anything apart ss)
+
+fn :: fuse stmts write [RStmt] => Bool
+      fuse stmts write [] =  False
+      fuse stmts write (stmt:ss) =  (is into name (fuse stmt var stmt)) or (fuse stmts write ss)
 
 fn :: fuse stmts read apart [RStmt] [String] => Bool
       fuse stmts read apart [] _ =  False
@@ -1375,6 +1400,116 @@ fn :: fuse all writes [RStmt] => Bool
       fuse all writes [] =  True
       fuse all writes (stmt:ss) =  (is into name (fuse stmt var stmt)) and (fuse all writes ss)
 
+-- Several statements in one loop, with a write in place. In the loop each element reads its
+-- tensors once, then every statement is done on that element. That is the statements one
+-- after the other only when no tensor the loop writes is, under another name, a tensor it
+-- reads or writes too: `c_i = b_i + 1` then `n = c_i + a_i`, with `a` the tensor `c`, must
+-- give `n` the new elements. A name does not say, so the loop asks when it runs (builtin
+-- 167, one call): each tensor written on a block of elements of its own among all the
+-- tensors of the loop. Yes: the loop. No, or a tensor that is no name of the block or of the
+-- parameters: the statements one after the other, each its own loop. Up to 1.0.94 the loop
+-- always ran, and gave the old elements (all back ends alike).
+-- `dests`: the tensors written; `locals`: the names the statements of the loop bind.
+fn :: fuse run asked [(String, String)] [RStmt] [RStmt] Int [String] [String] => [RStmt]
+      fuse run asked _ run rest _ [] _ =  fuse run merged run rest
+      fuse run asked kinds run rest place dests locals =
+        fuse run asked with kinds run rest place dests (fuse run read names kinds run dests locals [])
+
+fn :: fuse run asked with [(String, String)] [RStmt] [RStmt] Int [String] [String] => [RStmt]
+      fuse run asked with kinds run rest place dests reads
+        | list contains reads "" = fuse run one by one kinds run place []
+        | (list len dests) + (list len reads) <= 1 = fuse run merged run rest
+        | otherwise = fuse run two ways (ECall ":writes-apart:" ([EInt (list len dests)] :: (fuse names to vars dests []) :: (fuse names to vars reads []))) (fuse run merged run rest) (fuse run one by one kinds run place []) (":tup-ask" + (int to str place) + ":")
+
+fn :: fuse names to vars [String] [RExpr] => [RExpr]
+      fuse names to vars [] acc =  acc
+      fuse names to vars (v:vs) acc =  fuse names to vars vs (acc :: [EVar v])
+
+fn :: fuse run dests [RStmt] [String] => [String]
+      fuse run dests [] acc =  acc
+      fuse run dests (stmt:ss) acc
+        | (is into name (fuse stmt var stmt)) and not (list contains acc (into target (fuse stmt var stmt))) = fuse run dests ss (acc :: [into target (fuse stmt var stmt)])
+        | otherwise = fuse run dests ss acc
+
+fn :: fuse run local names [RStmt] [String] => [String]
+      fuse run local names [] acc =  acc
+      fuse run local names (stmt:ss) acc
+        | is into name (fuse stmt var stmt) = fuse run local names ss acc
+        | otherwise = fuse run local names ss (acc :: [fuse stmt var stmt])
+
+-- The names of the tensors the statements read that are no tensor written and no name of the
+-- loop, each once; "" for one that cannot be asked about (not a name, or a name that is no
+-- parameter and no name of the block: a function with no parameters).
+fn :: fuse run read names [(String, String)] [RStmt] [String] [String] [String] => [String]
+      fuse run read names _ [] _ _ acc =  acc
+      fuse run read names kinds (stmt:ss) dests locals acc =
+        fuse run read names kinds ss dests locals (fuse leaf read names kinds (fuse toks (fuse stmt code stmt)) (fuse stmt leaves stmt) dests locals acc)
+
+fn :: fuse leaf read names [(String, String)] [RFuseTok] [RExpr] [String] [String] [String] => [String]
+      fuse leaf read names _ [] _ _ _ acc =  acc
+      fuse leaf read names kinds ((FtTensor _):ts) (leaf:ls) dests locals acc =  fuse leaf read names kinds ts ls dests locals (fuse read name add kinds (fuse tensor leaf name leaf) dests locals acc)
+      fuse leaf read names kinds (FtGather:ts) (leaf:ls) dests locals acc =  fuse leaf read names kinds ts ls dests locals (fuse read name add kinds (fuse tensor leaf name leaf) dests locals acc)
+      fuse leaf read names kinds (t:ts) ls dests locals acc =  fuse leaf read names kinds ts (fuse leaves after t ls) dests locals acc
+
+fn :: fuse tensor leaf name RExpr => String
+      fuse tensor leaf name (EVar v) =  v
+      fuse tensor leaf name (ECall ":tbl:" ((EVar v):[])) =  v
+      fuse tensor leaf name _ =  ""
+
+fn :: fuse read name add [(String, String)] String [String] [String] [String] => [String]
+      fuse read name add kinds v dests locals acc
+        | (list contains dests v) or (list contains locals v) or (list contains acc v) = acc
+        | v == "" or not (fuse kind has kinds v) = fuse read name mark acc
+        | otherwise = acc :: [v]
+
+fn :: fuse read name mark [String] => [String]
+      fuse read name mark acc
+        | list contains acc "" = acc
+        | otherwise = acc :: [""]
+
+fn :: fuse kind has [(String, String)] String => Bool
+      fuse kind has [] _ =  False
+      fuse kind has ((name, _):ks) v =  name == v or (fuse kind has ks v)
+
+-- The statements of a loop, each its own loop, in their order.
+fn :: fuse run one by one [(String, String)] [RStmt] Int [RStmt] => [RStmt]
+      fuse run one by one _ [] _ acc =  acc
+      fuse run one by one kinds (stmt:ss) place acc =  fuse run one by one kinds ss (place + 1) (acc :: (fuse into with tables kinds stmt (place * 1000 + (list len acc))))
+
+-- The loop when the answer is yes, the statements one by one when it is no. The names the
+-- loop gives to the statements after it are given by both ways.
+fn :: fuse run two ways RExpr [RStmt] [RStmt] String => [RStmt]
+      fuse run two ways asks ((StmtExpr e):[]) slow _ =
+        -- both ways give nothing (a loop of writes gives the tensors it wrote, a write alone
+        -- its tensor: neither is a value of the statement)
+        [StmtExpr (EGuard [GuardBranch asks (EBlock [StmtExpr e, StmtExpr EUnit]), GuardBranch (EBool True) (EBlock (slow :: [StmtExpr EUnit]))])]
+      fuse run two ways asks fast slow tmp =  fuse run two ways named asks fast slow tmp (fuse run given names fast [])
+
+fn :: fuse run given names [RStmt] [RStmt] => [RStmt]
+      fuse run given names [] acc =  acc
+      fuse run given names ((StmtLet v (EIndex (EVar _) ((EInt _):[]))):ss) acc =  fuse run given names ss (acc :: [StmtLet v EUnit])
+      fuse run given names ((StmtMut v (EIndex (EVar _) ((EInt _):[]))):ss) acc =  fuse run given names ss (acc :: [StmtMut v EUnit])
+      fuse run given names (_:ss) acc =  fuse run given names ss acc
+
+fn :: fuse run two ways named RExpr [RStmt] [RStmt] String [RStmt] => [RStmt]
+      fuse run two ways named asks fast slow tmp (given:[]) =
+        [fuse run given as given (EGuard [GuardBranch asks (EBlock (fast :: [StmtExpr (EVar (fuse stmt var given))])), GuardBranch (EBool True) (EBlock (slow :: [StmtExpr (EVar (fuse stmt var given))]))])]
+      fuse run two ways named asks fast slow tmp givens =
+        [StmtMut tmp (EGuard [GuardBranch asks (EBlock (fast :: [StmtExpr (ETuple (fuse run given vars givens []))])), GuardBranch (EBool True) (EBlock (slow :: [StmtExpr (ETuple (fuse run given vars givens []))]))])] :: (fuse run given from givens tmp 0 [])
+
+fn :: fuse run given as RStmt RExpr => RStmt
+      fuse run given as (StmtMut v _) e =  StmtMut v e
+      fuse run given as (StmtLet v _) e =  StmtLet v e
+      fuse run given as stmt _ =  stmt
+
+fn :: fuse run given vars [RStmt] [RExpr] => [RExpr]
+      fuse run given vars [] acc =  acc
+      fuse run given vars (g:gs) acc =  fuse run given vars gs (acc :: [EVar (fuse stmt var g)])
+
+fn :: fuse run given from [RStmt] String Int [RStmt] => [RStmt]
+      fuse run given from [] _ _ acc =  acc
+      fuse run given from (g:gs) tmp idx acc =  fuse run given from gs tmp (idx + 1) (acc :: [fuse run given as g (EIndex (EVar tmp) [EInt idx])])
+
 fn :: fuse run merged [RStmt] [RStmt] => [RStmt]
       fuse run merged run rest =
         fuse run emit (fuse run code run [] 0 "" []) (fuse writes first (fuse outs or last (fuse run outs run rest run []) run) [] []) (":tup-fz" + (fuse stmt var (list nth or run 0 (StmtExpr EUnit))) + ":")
@@ -1410,9 +1545,43 @@ fn :: fuse blocks stmts [(String, String)] [RStmt] [RStmt] => [RStmt]
 
 fn :: fuse blocks after run [(String, String)] [RStmt] [RStmt] ([RStmt], [RStmt]) => [RStmt]
       fuse blocks after run kinds (stmt:others) acc (run, rest)
-        | (list len run) >= 2 = fuse blocks stmts (fuse run kinds kinds run) rest (acc :: (fuse run merged run rest))
-        | otherwise = fuse blocks stmts ([(into target (fuse stmt var stmt), fuse expr kind kinds (fuse stmt expr stmt))] :: kinds) others (acc :: [fuse blocks stmt kinds (into single stmt stmt)])
+        | (list len run) >= 2 = fuse blocks stmts (fuse run kinds kinds run) rest (acc :: (fuse run asked kinds run rest (list len acc) (fuse run dests run []) (fuse run local names run [])))
+        | otherwise = fuse blocks stmts ([(into target (fuse stmt var stmt), fuse expr kind kinds (fuse stmt expr stmt))] :: kinds) others (acc :: (fuse into with tables kinds stmt (list len acc)))
       fuse blocks after run _ [] acc _ =  acc
+
+-- One statement that writes a tensor in place and reads tensors by index: `a_i = a_i + t_(p_i)`.
+-- The right side is the value of the expression before the write (ADR-0020), and `t` may be
+-- `a` under another name. So the statement asks, when it runs, whether every table is apart
+-- from the tensor written (builtin 166):
+--   - apart: the loop writes in place, as for any write;
+--   - not apart (or a table that is no name): the value is made first, then written.
+-- Up to 1.0.94 the loop always wrote in place: with `t` the tensor written, the LLVM back end
+-- gave one result and the runtime another, and neither was the value before the write.
+fn :: fuse into with tables [(String, String)] RStmt Int => [RStmt]
+      fuse into with tables kinds (StmtLet v (ECall ":fuse:" ((EStr code):leaves))) place
+        | (is into name v) and (fuse toks have a table (fuse toks code)) =
+          fuse into asked kinds v code leaves (fuse rep tables (fuse toks code) leaves []) (":intoval:" + (into target v) + ":t" + (int to str place))
+      fuse into with tables kinds stmt _ =  [fuse blocks stmt kinds (into single stmt stmt)]
+
+fn :: fuse toks have a table [RFuseTok] => Bool
+      fuse toks have a table [] =  False
+      fuse toks have a table (FtGather:_) =  True
+      fuse toks have a table (_:ts) =  fuse toks have a table ts
+
+fn :: fuse toks count tables [RFuseTok] Int => Int
+      fuse toks count tables [] n =  n
+      fuse toks count tables (FtGather:ts) n =  fuse toks count tables ts (n + 1)
+      fuse toks count tables (_:ts) n =  fuse toks count tables ts n
+
+fn :: fuse into asked [(String, String)] String String [RExpr] [String] String => [RStmt]
+      fuse into asked kinds v code leaves tables tmp
+        | (list len tables) == (fuse toks count tables (fuse toks code) 0) =
+          [StmtExpr (EGuard [GuardBranch (fuse rep apart [into target v] tables (EBool True)) (EBlock [fuse blocks stmt kinds (into single stmt (StmtLet v (ECall ":fuse:" ([EStr code] :: leaves)))), StmtExpr EUnit]), GuardBranch (EBool True) (EBlock ((fuse into value first kinds v code leaves tmp) :: [StmtExpr EUnit]))])]
+        | otherwise = fuse into value first kinds v code leaves tmp
+
+fn :: fuse into value first [(String, String)] String String [RExpr] String => [RStmt]
+      fuse into value first kinds v code leaves tmp =
+        [fuse blocks stmt kinds (StmtLet tmp (ECall ":fuse:" ([EStr code] :: leaves))), fuse blocks stmt kinds (into single stmt (StmtLet v (ECall ":fuse:" [EStr ("t" + (into subs v)), EVar tmp])))]
 
 fn :: fuse run kinds [(String, String)] [RStmt] => [(String, String)]
       fuse run kinds kinds [] =  kinds
@@ -1742,8 +1911,11 @@ fn :: fuse rep seems a step String [RStmt] => Bool
 fn :: fuse rep has a loop [RStmt] => Bool
       fuse rep has a loop [] =  False
       fuse rep has a loop ((StmtExpr (ECall ":fuse:" _)):_) =  True
+      fuse rep has a loop ((StmtExpr (EGuard ((GuardBranch _ (EBlock ((StmtExpr (ECall ":fuse:" _)):_))):_))):_) =  True
       fuse rep has a loop ((StmtLet _ (ECall ":fuse:" _)):_) =  True
       fuse rep has a loop ((StmtMut _ (ECall ":fuse:" _)):_) =  True
+      fuse rep has a loop ((StmtMut _ (EGuard ((GuardBranch _ (EBlock ((StmtMut _ (ECall ":fuse:" _)):_))):_))):_) =  True
+      fuse rep has a loop ((StmtLet _ (EGuard ((GuardBranch _ (EBlock ((StmtMut _ (ECall ":fuse:" _)):_))):_))):_) =  True
       fuse rep has a loop (_:ss) =  fuse rep has a loop ss
 
 fn :: fuse rep note when Bool String => String
@@ -1888,15 +2060,51 @@ fn :: fuse rep clause own String [String] [RPattern] [RGuard] [RGuard] [RExpr] [
 
 -- The loop of a step, with its results at the end as ` l<value> o` (and ` d<leaf>` for a
 -- write); the names of the results that are not writes; the arguments of the call.
-fn :: fuse rep step String [RStmt] => String [RExpr] [String] [RExpr] Bool
+-- The last value: what must hold for the loop to be the step (`EBool True`, or the question
+-- of a statement that writes in place and reads tables: `fuse into with tables`; when it does
+-- not hold the function runs as written, which makes the value first).
+fn :: fuse rep step String [RStmt] => String [RExpr] [String] [RExpr] Bool RExpr
       fuse rep step name ((StmtExpr (ECall ":fuse:" ((EStr code):leaves))):(StmtExpr (ECall f args)):[])
-        | f == name = (fuse rep single code (fuse toks code) code, leaves, [], args, True)
+        | f == name = (fuse rep single code (fuse toks code) code, leaves, [], args, True, EBool True)
+      fuse rep step name ((StmtExpr (EGuard ((GuardBranch asks (EBlock ((StmtExpr (ECall ":fuse:" ((EStr code):leaves))):(StmtExpr EUnit):[]))):_))):(StmtExpr (ECall f args)):[])
+        | f == name = (fuse rep single code (fuse toks code) code, leaves, [], args, True, asks)
       fuse rep step name ((StmtLet v (ECall ":fuse:" ((EStr code):leaves))):(StmtExpr (ECall f args)):[])
-        | f == name and not (is into name v) = (code + " w999 l999 o", leaves, [v], args, True)
+        | f == name and not (is into name v) = (code + " w999 l999 o", leaves, [v], args, True, EBool True)
       fuse rep step name ((StmtMut tmp (ECall ":fuse:" ((EStr code):leaves))):rest)
         | (fuse call name (list last or rest (StmtExpr EUnit))) == name and (list len (fuse unpack names rest tmp [])) == (list len rest) - 1 =
-          (code, leaves, fuse unpack names rest tmp [], fuse call args (list last or rest (StmtExpr EUnit)), True)
-      fuse rep step _ _ =  ("", [], [], [], False)
+          (code, leaves, fuse unpack names rest tmp [], fuse call args (list last or rest (StmtExpr EUnit)), True, EBool True)
+      -- a loop that gives new names beside its writes, and asks (`fuse run two ways named`):
+      -- the loop is in the first way, with the names it gives; the names are given again
+      -- after the question, then the call
+      fuse rep step name ((StmtMut _ (EGuard ((GuardBranch asks (EBlock ((StmtMut ftmp (ECall ":fuse:" ((EStr code):leaves))):inner))):_))):rest)
+        | (fuse call name (list last or rest (StmtExpr EUnit))) == name and (fuse rep names given rest (fuse unpack names inner ftmp [])) =
+          (code, leaves, fuse unpack names inner ftmp [], fuse call args (list last or rest (StmtExpr EUnit)), True, asks)
+      fuse rep step name (given:(StmtExpr (ECall f args)):[])
+        | f == name and (fuse rep one given given) = fuse rep step one given (fuse rep given guard given) args
+      fuse rep step _ _ =  ("", [], [], [], False, EBool True)
+
+-- The statements after the question give exactly the names of the loop, in their order, and
+-- then comes the call.
+fn :: fuse rep names given [RStmt] [String] => Bool
+      fuse rep names given (_:[]) [] =  True
+      fuse rep names given (stmt:ss) (v:vs) =  (fuse stmt var stmt) == v and (fuse rep names given ss vs)
+      fuse rep names given _ _ =  False
+
+-- One name given out of the question: `v = <question>` with the loop in its first way.
+fn :: fuse rep one given RStmt => Bool
+      fuse rep one given (StmtLet v (EGuard ((GuardBranch _ (EBlock ((StmtMut ftmp (ECall ":fuse:" _)):inner))):_))) =  (fuse unpack names inner ftmp []) == [v]
+      fuse rep one given (StmtMut v (EGuard ((GuardBranch _ (EBlock ((StmtMut ftmp (ECall ":fuse:" _)):inner))):_))) =  (fuse unpack names inner ftmp []) == [v]
+      fuse rep one given _ =  False
+
+fn :: fuse rep given guard RStmt => RExpr
+      fuse rep given guard (StmtLet _ e) =  e
+      fuse rep given guard (StmtMut _ e) =  e
+      fuse rep given guard _ =  EUnit
+
+fn :: fuse rep step one given RExpr [RExpr] => String [RExpr] [String] [RExpr] Bool RExpr
+      fuse rep step one given (EGuard ((GuardBranch asks (EBlock ((StmtMut ftmp (ECall ":fuse:" ((EStr code):leaves))):inner))):_)) args =
+        (code, leaves, fuse unpack names inner ftmp [], args, True, asks)
+      fuse rep step one given _ _ =  ("", [], [], [], False, EBool True)
 
 -- One write that is not part of a run ends in ` o d<leaf>` with its value on top: the value
 -- gets a number, as in a run.
@@ -2033,15 +2241,35 @@ fn :: fuse rep plain of RExpr [String] => Bool
       fuse rep plain of _ _ =  False
 
 -- Two parameters may hold one tensor, and a write in place changes it for both names
--- (ADR-0020). So a step that writes in place reads no tensor apart from its elements: not by
--- index, and not inside a number. (Element by element the two names read the same place at
--- the same time, as in the function as written.)
+-- (ADR-0020). So in a step that writes in place:
+--   - a number of the loop is plain (`fuse rep alone`): it is read once for all the times;
+--   - a tensor read by index must share no elements with a tensor that is written. A name
+--     does not say: the question is asked when the step is entered (`fuse rep apart`,
+--     builtin 166), and when the answer is no the function runs as written.
+-- Element by element two names of one tensor read the same place at the same time, as in
+-- the function as written. (The runtime has no tensor that is a part of the block of
+-- another at other places; with one, the element-by-element reads would need the question.)
 fn :: fuse rep alone [RFuseTok] [RExpr] Bool => Bool
       fuse rep alone _ _ False =  True
       fuse rep alone [] _ True =  True
-      fuse rep alone (FtGather:_) _ True =  False
       fuse rep alone (FtScalar:ts) (leaf:ls) True =  (fuse rep plain leaf) and (fuse rep alone ts ls True)
       fuse rep alone (t:ts) ls True =  fuse rep alone ts (fuse leaves after t ls) True
+
+-- The names of the tensors the loop reads by index.
+fn :: fuse rep tables [RFuseTok] [RExpr] [String] => [String]
+      fuse rep tables [] _ acc =  acc
+      fuse rep tables (FtGather:ts) ((EVar v):ls) acc =  fuse rep tables ts ls (acc :: [v])
+      fuse rep tables (FtGather:ts) ((ECall ":tbl:" ((EVar v):[])):ls) acc =  fuse rep tables ts ls (acc :: [v])
+      fuse rep tables (t:ts) ls acc =  fuse rep tables ts (fuse leaves after t ls) acc
+
+-- "Every table is apart from every tensor written", joined to what must hold already.
+fn :: fuse rep apart [String] [String] RExpr => RExpr
+      fuse rep apart [] _ holds =  holds
+      fuse rep apart (d:ds) tables holds =  fuse rep apart ds tables (fuse rep apart one d tables holds)
+
+fn :: fuse rep apart one String [String] RExpr => RExpr
+      fuse rep apart one _ [] holds =  holds
+      fuse rep apart one d (t:ts) holds =  fuse rep apart one d ts (fuse rep both holds (ECall ":tensors-apart:" [EVar d, EVar t]))
 
 -- Every tensor the loop reads is a parameter of the function. A name that is no parameter
 -- is a function with no parameters or a value of the program: the function as written
@@ -2184,17 +2412,17 @@ fn :: fuse rep state args [RExpr] [(String, Int)] [String] => [String]
       fuse rep state args (_:args) (_:rs) acc =  fuse rep state args args rs acc
       fuse rep state args _ _ acc =  acc
 
-fn :: fuse rep with step String [String] [RPattern] [RGuard] [RGuard] [RExpr] [RStmt] RFnCase [String] RExpr (String, [RExpr], [String], [RExpr], Bool) => RFnCase String
-      fuse rep with step name _ _ _ _ _ stmts c _ _ (_, _, _, _, False)
+fn :: fuse rep with step String [String] [RPattern] [RGuard] [RGuard] [RExpr] [RStmt] RFnCase [String] RExpr (String, [RExpr], [String], [RExpr], Bool, RExpr) => RFnCase String
+      fuse rep with step name _ _ _ _ _ stmts c _ _ (_, _, _, _, False, _)
         | fuse rep seems a step name stmts = (c, "not taken: the step is not one loop on tensors followed by the call (several loops, or a statement beside the loop)")
         | otherwise = (c, fuse rep note when (fuse rep loose step name c) (fuse rep loose text))
-      fuse rep with step name ints pats front after stops stmts c params own (code, leaves, names, args, True) =
+      fuse rep with step name ints pats front after stops stmts c params own (code, leaves, names, args, True, asks) =
         toks = fuse toks code
         dests = fuse dest names toks leaves []
         roles = fuse rep roles params args names dests []
         moving = fuse rep moving params roles []
         state = (fuse rep params of role params roles "state" []) :: dests
-        fuse rep checked name ints pats front after stmts c params toks leaves names args roles moving state own ((fuse rep counting stops moving (state :: (fuse rep moving names moving [])) ints 0) == 1) (fuse rep why params args toks leaves names dests roles moving state ints) (fuse rep stops stops moving (state :: (fuse rep moving names moving [])) ints (0, EUnit, EUnit)) (fuse rep stops why stops moving (state :: (fuse rep moving names moving [])) ints 0 0)
+        fuse rep checked name ints pats front after stmts c params toks leaves names args roles moving state own asks ((fuse rep counting stops moving (state :: (fuse rep moving names moving [])) ints 0) == 1) (fuse rep why params args toks leaves names dests roles moving state ints) (fuse rep stops stops moving (state :: (fuse rep moving names moving [])) ints (0, EUnit, EUnit)) (fuse rep stops why stops moving (state :: (fuse rep moving names moving [])) ints 0 0)
 
 -- Why the step is not taken: the first thing that does not hold, "" when all hold.
 fn :: fuse rep why [String] [RExpr] [RFuseTok] [RExpr] [String] [String] [(String, Int)] [(String, Int)] [String] [String] => String
@@ -2209,7 +2437,7 @@ fn :: fuse rep why [String] [RExpr] [RFuseTok] [RExpr] [String] [String] [(Strin
         | (fuse rep results at toks 0) < 0 = "the loop has no result"
         | not (fuse rep leaves are params toks leaves params) = "the loop reads a tensor that is no parameter of the function: give it as a parameter"
         | not (fuse rep read once (fuse rep params of role params roles "state" []) leaves) = "one statement alone reads its state at more than one place: write the step as two statements"
-        | not (fuse rep alone toks leaves ((list len dests) >= 1)) = "the step writes in place and reads a tensor by index, or a number that is not plain (names, whole numbers, operators)"
+        | not (fuse rep alone toks leaves ((list len dests) >= 1)) = "the step writes in place and reads a number that is not plain (names, whole numbers, operators): give the number as a parameter"
         | not (fuse rep leaves ok toks leaves moving state) = "the loop reads its state by index or inside a number, or a number that is not plain or does not move by a constant: give the number as a parameter"
         | otherwise = ""
 
@@ -2229,11 +2457,11 @@ fn :: fuse rep stops why next [RExpr] [(String, Int)] [String] [String] Int Int 
 
 -- `one`: exactly one stop counts (then the number of times is exact for that stop, and its
 -- value may be the value of the loop: `fuse rep direct`).
-fn :: fuse rep checked String [String] [RPattern] [RGuard] [RGuard] [RStmt] RFnCase [String] [RFuseTok] [RExpr] [String] [RExpr] [(String, Int)] [(String, Int)] [String] RExpr Bool String (Int, RExpr, RExpr) String => RFnCase String
-      fuse rep checked name ints pats front after stmts c params toks leaves names args roles moving state own one "" (1, times, holds) _ =
-        (FnCase pats (front :: (fuse rep branches own holds (fuse rep block name params toks leaves names args roles moving state times (fuse rep one stop value one (fuse rep stop value front moving (state :: (fuse rep moving names moving [])) ints))) stmts) :: after) EUnit, "taken")
-      fuse rep checked _ _ _ _ _ _ c _ _ _ _ _ _ _ _ _ _ "" _ stops_why =  (c, "not taken: " + stops_why)
-      fuse rep checked _ _ _ _ _ _ c _ _ _ _ _ _ _ _ _ _ why _ _ =  (c, "not taken: " + why)
+fn :: fuse rep checked String [String] [RPattern] [RGuard] [RGuard] [RStmt] RFnCase [String] [RFuseTok] [RExpr] [String] [RExpr] [(String, Int)] [(String, Int)] [String] RExpr RExpr Bool String (Int, RExpr, RExpr) String => RFnCase String
+      fuse rep checked name ints pats front after stmts c params toks leaves names args roles moving state own asks one "" (1, times, holds) _ =
+        (FnCase pats (front :: (fuse rep branches own (fuse rep both holds asks) (fuse rep block name params toks leaves names args roles moving state times (fuse rep one stop value one (fuse rep stop value front moving (state :: (fuse rep moving names moving [])) ints))) stmts) :: after) EUnit, "taken")
+      fuse rep checked _ _ _ _ _ _ c _ _ _ _ _ _ _ _ _ _ _ "" _ stops_why =  (c, "not taken: " + stops_why)
+      fuse rep checked _ _ _ _ _ _ c _ _ _ _ _ _ _ _ _ _ _ why _ _ =  (c, "not taken: " + why)
 
 fn :: fuse rep one stop value Bool RExpr => RExpr
       fuse rep one stop value True value =  value

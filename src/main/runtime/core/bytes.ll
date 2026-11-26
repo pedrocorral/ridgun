@@ -50,6 +50,7 @@ declare void @rg_fatal(ptr, i64) noreturn
 declare void @rg_oob() noreturn
 declare void @rg_no_builtin(i64) noreturn
 declare void @rg_drop_slots(i64, i64)
+declare i64 @rg_w2(i64)
 declare i64 @__rg_rt_make_tuple(i64, i64)
 declare i64 @rg_idem_get(i64, i64, i64)
 declare i64 @rg_idem_put(i64)
@@ -1764,7 +1765,9 @@ entry:
                                 i64 162, label %gpickw
                                 i64 163, label %gpick2w
                                 i64 164, label %rowsget
-                                i64 165, label %rowsput ]
+                                i64 165, label %rowsput
+                                i64 166, label %apart
+                                i64 167, label %wapart ]
 idget:
   ; (arguments.., function): the last slot is the number of the idem function
   %na158 = sub i64 %n, 1
@@ -1810,6 +1813,88 @@ rowsget:
   %g164 = call i64 @rg_rows_get(i64 %t164, i64 %r164, i64 %k164, i64 %w164)
   call void @rg_drop_slots(i64 %slots, i64 %n)
   ret i64 %g164
+wapart:
+  ; 167 (k, t1, .., tn-1): the first k tensors are those a loop writes in place,
+  ; the others those it reads. True when each tensor written is on a block of
+  ; elements of its own among all that are listed (two tensors that are only
+  ; read may share one). One question for a loop of several statements
+  ; (FR-COMP-031 AC-37, ADR-0020 "As built (1.0.95)"). The tensors are lent:
+  ; their slots are emptied here, not dropped.
+  %k167v = call i64 @rg_slot_at(i64 %slots, i64 0)
+  %k167 = call i64 @rg_int_arg(i64 %k167v)
+  br label %wa_i
+wa_i:
+  %wi = phi i64 [ 1, %wapart ], [ %wi1, %wa_inext ]
+  %wimore = icmp sle i64 %wi, %k167
+  br i1 %wimore, label %wa_ibody, label %wa_yes
+wa_ibody:
+  %wa = call i64 @rg_slot_at(i64 %slots, i64 %wi)
+  %wat = call i1 @rg_has_tag(i64 %wa, i64 5)
+  br i1 %wat, label %wa_j0, label %wa_inext
+wa_j0:
+  %wad = call i64 @rg_w2(i64 %wa)
+  %wj0 = add i64 %wi, 1
+  br label %wa_j
+wa_j:
+  %wj = phi i64 [ %wj0, %wa_j0 ], [ %wj1, %wa_jnext ]
+  %wjmore = icmp slt i64 %wj, %n
+  br i1 %wjmore, label %wa_jbody, label %wa_inext
+wa_jbody:
+  %wb = call i64 @rg_slot_at(i64 %slots, i64 %wj)
+  %wbt = call i1 @rg_has_tag(i64 %wb, i64 5)
+  br i1 %wbt, label %wa_cmp, label %wa_jnext
+wa_cmp:
+  %wbd = call i64 @rg_w2(i64 %wb)
+  %wsame = icmp eq i64 %wad, %wbd
+  br i1 %wsame, label %wa_no, label %wa_jnext
+wa_jnext:
+  %wj1 = add i64 %wj, 1
+  br label %wa_j
+wa_inext:
+  %wi1 = add i64 %wi, 1
+  br label %wa_i
+wa_yes:
+  br label %wa_clear
+wa_no:
+  br label %wa_clear
+wa_clear:
+  %wres = phi i64 [ 6, %wa_yes ], [ 2, %wa_no ]
+  br label %wa_c
+wa_c:
+  %wc = phi i64 [ 1, %wa_clear ], [ %wc1, %wa_cbody ]
+  %wcmore = icmp slt i64 %wc, %n
+  br i1 %wcmore, label %wa_cbody, label %wa_done
+wa_cbody:
+  %wco = shl i64 %wc, 3
+  %wca = add i64 %slots, %wco
+  call void @rg_st(i64 %wca, i64 0)
+  %wc1 = add i64 %wc, 1
+  br label %wa_c
+wa_done:
+  ret i64 %wres
+apart:
+  ; 166 (a, b): true when the two values are not two tensors on one block of
+  ; elements. A view of a tensor, or the same bytes read at another width, is
+  ; another tensor on the same block: the question is about the block, so two
+  ; parts of one block that do not meet are not apart either (the safe side).
+  ; For a step that repeats and writes in place (FR-COMP-036 AC-20, ADR-0021).
+  %a166 = call i64 @rg_slot_at(i64 %slots, i64 0)
+  %b166 = call i64 @rg_slot_at(i64 %slots, i64 1)
+  %ta166 = call i1 @rg_has_tag(i64 %a166, i64 5)
+  %tb166 = call i1 @rg_has_tag(i64 %b166, i64 5)
+  %both166 = and i1 %ta166, %tb166
+  br i1 %both166, label %apart2, label %apartyes
+apart2:
+  %da166 = call i64 @rg_w2(i64 %a166)
+  %db166 = call i64 @rg_w2(i64 %b166)
+  %same166 = icmp eq i64 %da166, %db166
+  br i1 %same166, label %apartno, label %apartyes
+apartyes:
+  call void @rg_drop_slots(i64 %slots, i64 %n)
+  ret i64 6
+apartno:
+  call void @rg_drop_slots(i64 %slots, i64 %n)
+  ret i64 2
 rowsput:
   %r165v = call i64 @rg_slot_at(i64 %slots, i64 0)
   %r165 = call i64 @rg_int_arg(i64 %r165v)

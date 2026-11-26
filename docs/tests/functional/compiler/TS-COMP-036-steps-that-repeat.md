@@ -8,6 +8,7 @@ automated_in:
   - tests/cases/tensors/steps_that_repeat_by_what_they_are.ridgun
   - tests/cases/tensors/steps_with_stops_written_other_ways.ridgun
   - tests/cases/tensors/steps_with_several_stops_or_their_own_condition.ridgun
+  - tests/cases/tensors/step_in_place_reads_a_table_by_index.ridgun
   - tests/cases/tensors/step_after_clauses_that_stop_for_some_values.ridgun
   - tests/cases/tensors/step_of_one_statement_that_reads_its_state_twice.ridgun
   - tests/cases/tensors/step_that_reads_a_function_with_no_parameters.ridgun
@@ -45,5 +46,6 @@ The five `step_...` cases are the programs of the third reading (2026-11-26), on
 - AC-12 → the runner (LLVM and the pure x86-64 encoder; WebAssembly with `--wasm`); `tests/runtime/run-fuse-levels.sh` takes the `tensors` case at levels 2, 3 and 4.
 - AC-14, AC-15, AC-16 → `steps_with_several_stops_or_their_own_condition.ridgun`: `t1`, `t5`, `t6` (several stops), `t2`, `t3` (its own condition), `t4` (`==` with a step of 2), `t7` (AC-19: the step in a middle branch), `t8` (AC-18: a bound that is the largest and the smallest whole number), for 80 pairs of a counter and a bound each, against the output of the same program made so that no rule takes it; all eight taken, each alone, in `run-repeated-steps.sh`. `x5` of the main case is taken since 1.0.94.
 - AC-14, AC-15, AC-19 (cost and memory) → `perf/steps_with_two_stops_cost_the_same_and_leave_nothing.ridgun`: the words of the step with one stop, no block left, each no more than 1.8 times its time (measured 1.5).
+- AC-20 → `step_in_place_reads_a_table_by_index.ridgun`: `h1` for 0, 1, 2 and 7 times with the table apart, the tensor written itself and another name of it; `h2` (two statements with a table each: one loop that asks, taken) with its tables apart and not. Taken or not, each alone: `run-repeated-steps.sh`.
 - AC-17 → `run-repeated-steps.sh`, last check: `ridgunc steps` on the two cases against the builds, 29 functions.
 - AC-13 → the `perf` case. Measured on 2026-11-25: 128 ns for the way 1.0.87 took, 143 ns for the other, 747 ns for the other on 1.0.87.

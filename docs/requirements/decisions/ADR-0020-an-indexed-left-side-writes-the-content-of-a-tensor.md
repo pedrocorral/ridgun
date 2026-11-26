@@ -51,6 +51,25 @@ Three things the reading and the measures of 2026-11-25 added. Each follows from
 
 **3. The step in place repeats.** A function that does one loop and calls itself with `k - 1` is that loop done `k` times (FR-COMP-031 point 6). It was taken only when written with new names and a tuple given back. With writes in place the function is the same step, and simpler: the call gives every tensor as it is, each time reads what the time before wrote, nothing goes from a result to a leaf. Without it the form the owner asked for was the slow one: ten loops opened for ten rounds against one. Measured after 1 and 3 (same program): 364 ns in place, 1 150 ns with new names. The shape taken is as narrow as the one for new names; widening both is TASK-0114.
 
+## As built (1.0.95): a name does not say which tensor it holds
+The decision says: the right side is the value of the expression before the write, and a read of `a` at other places needs the value made first. Up to 1.0.94 "a read of `a`" was decided by the name. With one tensor under two names (`once a a p`, where the function writes `a_i = (a_i * 3) + tab_(p_i) + 1`) the loop wrote in place while it read the same elements by index: the LLVM back end gave one result (it reads a whole group of elements before it writes it), the runtime another (one element after the other), and neither was the value before the write. Found by the reading of the candidate 1.0.95, on a program with no step that repeats; the fault is as old as the write in place (1.0.85).
+
+The same fault, wider, in loops of several statements, on every back end alike: in such a loop each element reads its tensors once and then every statement is done on that element. `c_i = b_i + 1` then `n = c_i + a_i`, with `a` the tensor `c` under another name, gave `n` the old elements of `a`; `a_i = a_i + b_i` then `b_i = b_i + a_i` with one tensor twice likewise. Found by the second reading of the candidate, with programs made at random and their values worked out by the rule "each statement after the one before, the right side is the value before the write".
+
+What a loop does decides, not the names in it. A loop that writes in place **asks, when it runs**, and a name is never taken for an answer:
+- **A loop of several statements with a write in place** asks one question (builtin 167): is each tensor it writes on a block of elements of its own among all the tensors it reads and writes? Yes: the loop. No: the statements one after the other, each its own loop. A tensor that is no name the block knows (a function with no parameters): always one after the other.
+- **One statement that writes in place and reads tables by index** asks whether every table is apart from the tensor written (builtin 166). Apart: the loop writes in place. Not apart, or a table that is no plain name: the value is made first, then written.
+- **A number that is not plain** (`t_(0)`, a call) is read once before the loop, and nothing can be asked about what it reads: a statement with one never shares a loop with a write in place.
+- One statement that reads its tensors element by element needs no question: an element is read before it is written, whatever the names.
+
+Options that lost:
+- *Always make the value first, never join a write* (right, and what the write in place and the loop of several statements were made to save: a new tensor for each statement).
+- *A copy of a table when it is not apart* (right for one statement; in a loop of several the copy hides what an earlier statement wrote).
+- *One question for each pair of tensors* (the first form of this candidate): for sixteen tensors, 240 calls each time; one call that compares them all costs about 120 ns for sixteen.
+- *Let each back end do what it does* (two meanings for one program).
+
+Cost, measured on the rounds of ChaCha20 of libs written in place (sixteen tensors of one element, ten double rounds in one loop): 421 ns before the question, 543 ns with it; with new names 1 190 ns.
+
 ## Consequences
 - FR-COMP-031 point 16 and AC-25 to AC-34, point 6; docs/lang/spec.md, the section of tensors.
 - The libs can write a quarter round as four writes, with no new names and no tensor reserved, also on tensors that come as parameters.

@@ -165,13 +165,18 @@ form t5 1 "x = t5 (mk 3) (mk 5) 0 3 9"
 form t6 1 "x = t6 (mk 3) (mk 5) 3 9"
 form t7 1 "x = t7 (mk 3) (mk 5) 3 2"
 form t8 1 "x = t8 (mk 3) (mk 5) 3 0 9223372036854775807"
+# FR-COMP-036 AC-20: a step in place that reads a table by index (the question whether the
+# table is apart from the tensors written is asked when the step is entered).
+case_file=$OLDPWD/tests/cases/tensors/step_in_place_reads_a_table_by_index.ridgun
+form h1 1 "h1 (mk 3) (mk 7) p 3"
+form h2 1 "x = h2 (mk 3) (mk 5) (mk 1) (mk 2) p 3"
 [ -z "$taken" ] || echo "ok    repeated steps: taken, each way of writing alone:$taken"
 [ -z "$left" ] || echo "ok    repeated steps: not taken, as it must be:$left"
 
 # Telling (FR-COMP-036 point 8): `ridgunc steps` says, for each function, what the builds
 # above showed: "taken" for those with a loop that runs several times, "not taken" and a
 # reason for the others. One code decides and tells; this holds that it stays so.
-for cf in steps_that_repeat_by_what_they_are steps_with_several_stops_or_their_own_condition; do
+for cf in steps_that_repeat_by_what_they_are steps_with_several_stops_or_their_own_condition step_in_place_reads_a_table_by_index; do
   timeout 120 "$ridgunc" steps "$OLDPWD/tests/cases/tensors/$cf.ridgun" > "told_$cf.txt" 2>&1
 done
 cat told_*.txt > told.txt

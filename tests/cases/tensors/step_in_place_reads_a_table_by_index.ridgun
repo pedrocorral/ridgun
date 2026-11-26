@@ -1,0 +1,100 @@
+-- @tests TS-COMP-036
+-- aspect: result, context, neighbours, targets
+-- case: a step that writes in place and reads a table by index (`a_i = (a_i + tab_(p_i)) rotl 1`) gives what the function gives run as written, for 0, 1, 2 and 7 times: with a table apart from the tensor written (taken); with the tensor written itself as the table, and with another name of it (the question at the entry of the step says no, and the function runs as written: each time makes its value first); with two statements that each write a tensor and read a table (`h2`: one loop that asks, taken), apart, each table the other tensor written, and one of them a tensor written. The expected output is the output of the same program with a statement between the loop and the call, which no rule takes
+-- source: FR-COMP-036 AC-20; ADR-0021 "Holders"
+-- expect-output:
+--   0 apart 3 4 3 3 12 7 8 7 7 16
+--   0 the table is the tensor written 3 4 3 3 12
+--   0 the table is another name of it 3 4 3 3 12
+--   0 two tables apart 8 3 4 3 3 12 5 6 5 5 14
+--   0 each table is the other tensor written 8 3 4 3 3 12 5 6 5 5 14
+--   0 one table is a tensor written 8 3 4 3 3 12 5 6 5 5 14
+--   1 apart 38 22 20 22 38 7 8 7 7 16
+--   1 the table is the tensor written 30 14 12 14 30
+--   1 the table is another name of it 30 14 12 14 30
+--   1 two tables apart 24 13 5 4 5 13 27 9 11 11 25
+--   1 each table is the other tensor written 38 17 9 8 9 17 37 24 28 21 23
+--   1 one table is a tensor written 18 13 5 4 5 13 21 8 12 5 23
+--   2 apart 108 58 54 60 90 7 8 7 7 16
+--   2 the table is the tensor written 120 56 84 56 84
+--   2 the table is another name of it 120 56 84 56 84
+--   2 two tables apart 38 23 6 5 7 14 39 17 14 15 41
+--   2 each table is the other tensor written 84 40 30 45 33 45 48 87 97 44 103
+--   2 one table is a tensor written 33 23 6 5 7 14 50 21 32 10 32
+--   7 apart 4448 2290 2162 2416 3314 7 8 7 7 16
+--   7 the table is the tensor written 98688 57344 97536 57344 98688
+--   7 the table is another name of it 98688 57344 97536 57344 98688
+--   7 two tables apart 146 73 11 10 17 19 305 60 52 73 124
+--   7 each table is the other tensor written 24879 9277 7018 7944 9786 5977 10097 21933 19956 15602 7087
+--   7 one table is a tensor written 151 73 11 10 17 19 294 77 125 78 129
+
+-- a step in place that reads a table by index
+fn :: h1 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => ()
+      h1 a tab p k
+        | k <= 0 = ()
+        | otherwise =
+          a_i = (a_i + tab_(p_i)) rotl 1
+          h1 a tab p (k - 1)
+
+-- two tensors written, two tables
+fn :: h2 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Int
+      h2 a b t1 t2 p k
+        | k <= 0 = a_(0) + b_(3)
+        | otherwise =
+          a_i = a_i + t1_(p_i)
+          b_i = (b_i xor t2_(p_i)) + a_i
+          h2 a b t1 t2 p (k - 1)
+
+fn :: mk Int => Tensor[U32 * 5]
+      mk v =
+        t = Tensor[U32 * 5] with v
+        t_(1) = v + 1
+        t_(4) = v + 9
+        t
+
+fn :: perm Int => Tensor[U32 * 5]
+      perm v =
+        t = Tensor[U32 * 5] with 0
+        t_(0) = 4
+        t_(1) = 3
+        t_(2) = 0
+        t_(3) = 1
+        t_(4) = 2
+        t
+
+fn :: show Tensor[U32 * 5] => String
+      show t =  "{t_(0)} {t_(1)} {t_(2)} {t_(3)} {t_(4)}"
+
+fn :: runs Int => ()
+      runs k =
+        a = mk 3
+        tab = mk 7
+        p = perm 0
+        h1 a tab p k
+        echo k "apart" (show a) (show tab)
+        b = mk 3
+        h1 b b p k
+        echo k "the table is the tensor written" (show b)
+        c = mk 3
+        kept = c
+        h1 c kept p k
+        echo k "the table is another name of it" (show c)
+        d = mk 3
+        e = mk 5
+        r = h2 d e (mk 1) (mk 2) p k
+        echo k "two tables apart" r (show d) (show e)
+        f = mk 3
+        g = mk 5
+        r2 = h2 f g g f p k
+        echo k "each table is the other tensor written" r2 (show f) (show g)
+        h = mk 3
+        i = mk 5
+        r3 = h2 h i (mk 1) h p k
+        echo k "one table is a tensor written" r3 (show h) (show i)
+
+fn :: main => ()
+      main =
+        runs 0
+        runs 1
+        runs 2
+        runs 7

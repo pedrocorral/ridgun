@@ -2580,6 +2580,19 @@ fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
         nc emit list st1 [NHadamard (0 - 1 - idx) sp 0 count, NJumpIfNonZero done_lbl, NCallFn (env fn id env portable) sp count, NLabel done_lbl] (sp + count + 2)
       lower expr env (ECall fname ((EVar tr):[])) bound_locals sp st
         | str starts with fname "#take " = lower take field env (str slice fname 6 (str len fname)) tr sp st
+      -- builtin 166 (a, b): the two tensors are on two blocks of elements (bytes.ll). Asked once
+      -- when a step that writes in place and reads a table by index is entered (parser.ridgun,
+      -- `fuse rep apart`).
+      lower expr env (ECall ":tensors-apart:" (a:b:[])) bound_locals sp st =
+        st1 = lower expr list to slots env [a, b] bound_locals sp 0 st
+        nc emit st1 (NCallBuiltin 166 sp 2) (sp + 3)
+      -- builtin 167 (k, the tensors written, the tensors read): each tensor written is on a
+      -- block of its own (bytes.ll). The question of a loop of several statements with a
+      -- write in place (parser.ridgun, `fuse run asked`). The tensors are lent to it.
+      lower expr env (ECall ":writes-apart:" ((EInt k):names)) bound_locals sp st =
+        st1 = lower expr list to slots env [EInt k] bound_locals sp 0 st
+        st2 = lower lent to slots env names sp 1 st1
+        nc emit st2 (NCallBuiltin 167 sp (1 + (list len names))) (sp + (list len names) + 2)
       lower expr env (ECall "#move" ((EVar u):[])) _ sp st =
         nc emit st (NMoveSlot (env var slot env u)) sp
       -- A tensor lent to a loop that writes it (`fuse lend leaves`): the value of the slot, with
@@ -5768,6 +5781,13 @@ fn :: fuse lend leaf RExpr Bool => RExpr
 fn :: fuse int in [Int] Int => Bool
       fuse int in [] _ =  False
       fuse int in (k:ks) i =  k == i or (fuse int in ks i)
+
+fn :: lower lent to slots RNativeEnv [RExpr] Int Int RNativeCode => RNativeCode
+      lower lent to slots _ [] _ _ st =  st
+      lower lent to slots env ((EVar v):es) sp idx st =
+        lower lent to slots env es sp (idx + 1) (nc emit list st [NPeekSlot (env var slot env v), NStoreSlot (sp + idx)] (sp + idx + 1))
+      lower lent to slots env (_:es) sp idx st =
+        lower lent to slots env es sp (idx + 1) (nc emit list st [NLoadImmRaw 0, NStoreSlot (sp + idx)] (sp + idx + 1))
 
 fn :: tensor kind or String String => String
       tensor kind or "U" other =  other

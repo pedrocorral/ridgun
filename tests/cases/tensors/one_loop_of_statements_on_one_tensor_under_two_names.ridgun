@@ -1,0 +1,101 @@
+-- @tests TS-COMP-031
+-- aspect: result, context, neighbours, targets
+-- case: statements that run as one loop, with one tensor given under two names. Each line prints the value worked out by hand ("want") and the value of the program: a write then a new name that reads the tensor written under its other name; two writes of which the second reads the first under its other name; a new name beside a write that reads a table which is the tensor written, in both orders; two writes of one tensor under two names. Up to 1.0.94 each gave the elements as they were before the earlier statement, on every back end; the loop now asks, when it runs, whether each tensor it writes is on a block of elements of its own, and does the statements one after the other when it is not
+-- source: FR-COMP-031 point 16, AC-37; ADR-0020 "As built (1.0.95)"; the programs of the reading of the candidate 1.0.95, 2026-11-26
+-- expect-output:
+--   A want [4, 6, 8, 10, 12]: [4, 6, 8, 10, 12]
+--   B want [22, 24, 26, 28, 30]: [22, 24, 26, 28, 30]
+--   C want [60, 60, 60, 60, 60] [11, 21, 31, 41, 51]: [60, 60, 60, 60, 60] [11, 21, 31, 41, 51]
+--   D want [60, 60, 60, 60, 60] [61, 61, 61, 61, 61]: [60, 60, 60, 60, 60] [61, 61, 61, 61, 61]
+--   E want [30, 48, 66, 84, 102]: [30, 48, 66, 84, 102]
+--   F want [70, 70, 70, 70, 70]: [70, 70, 70, 70, 70]
+--   G want [60, 60, 60, 60, 60]: [60, 60, 60, 60, 60]
+--   H want [40, 80, 120, 160, 200]: [40, 80, 120, 160, 200]
+
+fn :: fa Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n]
+      fa a c b =
+        c_i = b_i + 1
+        n1 = c_i + a_i
+        n1
+
+fn :: fb Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => ()
+      fb a b c =
+        b_i = c_i + 10
+        b_i = a_i + a_i
+
+fn :: fc Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n]
+      fc a t p =
+        n1 = t_i + 1
+        a_i = a_i + t_(p_i)
+        n1
+
+fn :: fd Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n]
+      fd a t p =
+        a_i = a_i + t_(p_i)
+        n1 = a_i + 1
+        n1
+
+fn :: fe Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => ()
+      fe a b t p =
+        b_i = b_i + t_(p_i)
+        a_i = a_i + a_i
+
+fn :: ff Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => ()
+      ff c b p =
+        c_i = (c_i + c_(0)) + b_(p_i)
+
+fn :: fg Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] => ()
+      fg a t p =
+        a_i = a_i + t_(p_i)
+
+fn :: fh Tensor[U32 * n] Tensor[U32 * n] => ()
+      fh a b =
+        a_i = a_i + b_i
+        b_i = b_i + a_i
+
+fn :: up Int => Tensor[U32 * 5]
+      up k =
+        t = Tensor[U32 * 5] with 0
+        t_(0) = k
+        t_(1) = 2 * k
+        t_(2) = 3 * k
+        t_(3) = 4 * k
+        t_(4) = 5 * k
+        t
+
+fn :: down => Tensor[U32 * 5]
+      down =
+        t = Tensor[U32 * 5] with 0
+        t_(0) = 4
+        t_(1) = 3
+        t_(2) = 2
+        t_(3) = 1
+        t
+
+fn :: main => ()
+      main =
+        p = down
+        x1 = up 10
+        r1 = fa x1 x1 (up 1)
+        echo "A want [4, 6, 8, 10, 12]:" (tensor to list r1)
+        x2 = up 10
+        fb x2 x2 (up 1)
+        echo "B want [22, 24, 26, 28, 30]:" (tensor to list x2)
+        x3 = up 10
+        r3 = fc x3 x3 p
+        echo "C want [60, 60, 60, 60, 60] [11, 21, 31, 41, 51]:" (tensor to list x3) (tensor to list r3)
+        x4 = up 10
+        r4 = fd x4 x4 p
+        echo "D want [60, 60, 60, 60, 60] [61, 61, 61, 61, 61]:" (tensor to list x4) (tensor to list r4)
+        x5 = up 10
+        fe x5 x5 (up 1) p
+        echo "E want [30, 48, 66, 84, 102]:" (tensor to list x5)
+        x6 = up 10
+        ff x6 x6 p
+        echo "F want [70, 70, 70, 70, 70]:" (tensor to list x6)
+        x7 = up 10
+        fg x7 x7 p
+        echo "G want [60, 60, 60, 60, 60]:" (tensor to list x7)
+        x8 = up 10
+        fh x8 x8
+        echo "H want [40, 80, 120, 160, 200]:" (tensor to list x8)

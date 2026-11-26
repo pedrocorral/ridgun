@@ -99,6 +99,37 @@ Read against this section by a reader who did not write it, on the built candida
 - **A number of times that wraps.** With a bound that has no limit (the largest or the smallest whole number) the difference to it is 2^63 or more, wraps, and the number of times comes out 0 or below. With one stop this was "only of theory" (the function as written needs 2^63 times); with two stops the wrapped number was the smaller one and won: 1 time done where 3 were. Now every number from the table holds only while it is at least 1; when it is not, the function runs as written. This closes the case of one stop too.
 - **Silence.** `ridgunc steps` said nothing for `| k > 0 = step | otherwise = a`: only the last branch was looked at. The step may now be any branch, and a clause with a loop and a call of itself that is no step is told how to write it.
 
+## Holders: a step in place that reads a table by index (design, before the code)
+Since 1.0.89 a step that writes in place reads no tensor by index: the tensor read may be the tensor written, under another name, and then each time of the function as written sees the elements the time before wrote at other places, which the loop run n times (a piece of elements all its times, then the next piece) does not. The limit costs every step in place that uses a table (a substitution box, a permutation).
+
+Options:
+1. **Know when the program is built** that the two are apart (the memory rules know a value with one holder). Lost for now: a parameter says nothing of who else holds what it was given; it would need the callers, every one of them.
+2. **Let the runner find out** and do one time for each call when they are not apart. Lost: the runner cannot go back to the function as written; the values after n times are already promised to the call at the end.
+3. **Ask when the step is entered (taken).** A branch in front of the step, as for `==` and for a number of times below 1: "the elements of every tensor read by index are apart from the elements of every tensor written". True: the loop runs n times. False: the function as written.
+
+What "apart" is: two tensors are apart when they do not share their block of elements. A view of a tensor (a row, a part) is another tensor on the same block; so the question is about the block, not about the tensor. Two tensors on one block are taken as not apart even when their parts do not meet: it is the safe side, and one comparison.
+
+How it is asked: a new operation of the runtime, `tensors apart a b` (builtin 166), that gives true when the two values are tensors on two blocks, and true when one of them is no tensor.
+
+As built (1.0.95): the question is not the rule's. A loop that writes in place asks for itself whenever it runs (ADR-0020, "As built (1.0.95)": without it the loop was wrong with one tensor under two names, step or no step): one question for a loop of several statements (builtin 167), one for a statement alone with tables (builtin 166). The rule takes the loop of such a statement as the loop of a step and its question as what must hold; when it does not, the function runs as written, which does the statements one after the other. So the meaning of the fallback is the meaning of the statements, on every back end. A step whose loop also gives new names beside its writes is not taken (the names come out of the two ways of the question; the rule does not read that shape yet).
+
+What it does not open: a number that reads a tensor (`t_(0)`) in a step in place. The number is read once for all the times; apart or not, it must be shown not to change, and apart says exactly that: a later step (it needs the question for every tensor written, and the read itself to have no effect).
+
+## Effects: what may be asked once (design, before the code)
+Since 1.0.90 what the compiler asks once (a stop, a bound, a number the loop reads) is made only of whole-number parameters, literals and operators. It keeps out `key_(0)`, `(le32 at key 0)`, `i >= list len xs`: right programs that run as written.
+
+What must be shown for an expression `e` asked once in the place of each time:
+1. **It does nothing.** No printing, no message, no file, no write to a tensor.
+2. **It reads nothing but its names.** No clock, no random number, no message, no file.
+3. **Its names do not change.** They are parameters the call gives as they are, and no tensor among them shares elements with a tensor the step writes.
+
+Options for 1 and 2:
+- *Trust the programmer* (a mark on the function, as `idem ::`). Lost: a wrong mark is a wrong program with no message, and the mark would be asked of every helper.
+- *A closed reading of the program (taken).* A function is **quiet** when every clause of it is made of: literals, names, operators, tuples and lists, reads of elements (`t_(i)`), `if`-like branches, and calls of quiet things. A built-in operation is quiet only when it is in a short list written in the compiler (lengths, reads, conversions); anything not in the list is not quiet. A function that calls itself or others is read until nothing changes, starting from "not quiet". A call through a value (a function given as a parameter), an agent, a statement that writes (`t_(i) = v`, `a_i = e`, `mut`) are not quiet.
+For 3: the names of `e` are checked as before (fixed parameters only); for each name of `e` that is not an `Int` parameter and each tensor the step writes, the question of "Holders" (`tensors apart`) is added in front of the step. A step with new names writes no tensor another name holds, so it adds none.
+
+What is not opened by this: a statement before the loop (it also needs to be moved out of the step: another change of the block).
+
 ## What stays a limit, and why
 - **The step is one loop.** The thing that repeats inside one loop is one program of the runners. Two loops in a step would need the runners to go from one to the other for each piece of elements: another runner, not this rule.
 - **The state is read element by element only.** The loop does each piece of 256 elements all its times before the next piece (that is what keeps them in the first cache). Element i at time t then exists together with element j at another time; a read of the state at another place would read the wrong time.

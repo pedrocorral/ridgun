@@ -114,6 +114,7 @@ The cryptography of the libraries used tensors as arrays and did every step elem
 34. **AC-34**: a step that repeats and reads a tensor after a number that moves (`a1 = a_i + at`, `b1 = b_i + a1_i`) builds and gives the values of the step done that many times.
 35. **AC-35**: `tensor sum e`, `tensor min e` and `tensor max e` give a number, and what is done with it is done after the loop: `(tensor sum a) + k` is the total plus `k`; `a_i + (tensor sum b)` adds the total of `b` to every element of `a`.
 36. **AC-36**: an element-wise expression reads the tensor a function with no parameters gives (`a_i + seed_i`) with the elements of the result of that function, and calls the function once for each place it is written.
+37. **AC-37**: statements are done one after the other, and the right side of a write is its value before the write, also when one tensor is given under two names: a statement that writes it in place and reads it by index under the other name gives every element from the elements as they were; a later statement that reads it under the other name (element by element, by index, or inside a number) reads the new elements; two writes of it under two names follow each other. The LLVM back end, the pure x86-64 encoder and WebAssembly give the same. Statements that share a loop keep sharing it when their tensors are apart.
 
 ## Not in scope
 - Signed packed types (`I8`, `I16`, `I32`): they keep 64 bits per element.
@@ -137,3 +138,4 @@ The cryptography of the libraries used tensors as arrays and did every step elem
 | AC-34 | Done (1.0.87): `tests/cases/tensors/repeated_step_reads_a_tensor_after_a_moving_number.ridgun`. A fault since the step that repeats has a number that moves: the program did not build. |
 | AC-35 | Done (1.0.88): `tests/cases/tensors/a_total_is_a_number_after_its_loop.ridgun`. A fault up to 1.0.87: `(tensor sum a) + k` alone in a statement gave the total without `k` with LLVM, and stopped with "bad program" on the other back ends. |
 | AC-36 | Done (1.0.92): `tests/cases/tensors/loop_reads_the_tensor_of_a_function_with_no_parameters.ridgun`. A fault up to 1.0.91: the loop read that tensor as whole numbers of 64 bits (LLVM: no build; the others: wrong elements). |
+| AC-37 | Done (1.0.95): `tests/cases/tensors/one_tensor_under_two_names_written_and_read_apart.ridgun`, `tests/cases/tensors/one_loop_of_statements_on_one_tensor_under_two_names.ridgun`. A fault from 1.0.85 to 1.0.94: `8 10 20 21` for `8 10 12 14` with LLVM, another result with the runtime. |
