@@ -160,7 +160,7 @@ fn :: x4 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
           a1 = a_i + b_i
           x4 a1 b (k - 1)
 
--- not taken: two stops that count
+-- two stops that count: not taken up to 1.0.93, taken since 1.0.94 (FR-COMP-036 AC-14)
 fn :: x5 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n]
       x5 a b k lim
         | k == 0 = a

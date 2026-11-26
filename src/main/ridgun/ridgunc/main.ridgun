@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/ridgunc/main.ridgun
--- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.0.93)
+-- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.0.94)
 -- Shared Library (`src/main/ridgun/lib/`): ast, lexer, parser,
 -- analyzer, typecheck, compiler, elf64, x86_64, arm64, llvm,
 -- macho64, pe64 (each a `.ridgun` file)
@@ -63,6 +63,29 @@ fn :: verify strict if enabled Bool String => ()
 fn :: run cli check Bool        String     => ()
       run cli check strict_mode input_path =
         input_path -> load rg with libs -> run cli check loaded strict_mode input_path _
+
+-- `ridgunc steps <file>`: the functions that do one loop on tensors and call themselves, each
+-- with "taken" (it runs as that loop done n times) or "not taken" and the first reason
+-- (FR-COMP-036 point 8). Exit status 0; it builds nothing.
+fn :: run cli steps String => ()
+      run cli steps input_path
+        -- the source alone: with its libraries a file that is not there is still the prelude
+        | (load rg own source input_path) == "" = run cli steps loaded input_path ""
+        | otherwise = input_path -> load rg with libs -> run cli steps loaded input_path _
+
+fn :: run cli steps loaded String String => ()
+      run cli steps loaded input_path "" =
+        echo "[ridgunc steps] Error: empty or missing source file: {input_path}"
+        sys exit 1
+      run cli steps loaded input_path raw_src =
+        raw_src -> tokenize src -> toks
+        print steps lines input_path (steps of tokens toks)
+
+fn :: print steps lines String [String] => ()
+      print steps lines input_path [] =
+        echo "[ridgunc steps] {input_path}: no function is a step on tensors"
+      print steps lines _ lines =
+        lines -> print error lines
 
 fn :: strict check errors Bool  [RToken] => [RTypeError]
       strict check errors False _        =  []
@@ -220,7 +243,7 @@ fn :: exec built run Int String [String] => ()
 
 fn :: run cli version => ()
       run cli version =
-        echo "ridgunc 1.0.93 (self-hosted Ridgun compiler, {host triple (host os)})"
+        echo "ridgunc 1.0.94 (self-hosted Ridgun compiler, {host triple (host os)})"
 
 fn :: host triple SysOs => String
       host triple Windows = (host cpu (sys arch)) + "-pc-windows"
@@ -246,6 +269,7 @@ fn :: run cli help => ()
         echo "          [--timings]                                Print the time of each phase"
         echo "  build   --lib <file.ridgun> [-o out.ridgunlib]     Build reusable Ridgun library (.ridgunlib)"
         echo "  build   --so  <file.ridgun> [-o out.so]            Build native shared library (.so, .dylib, .dll)"
+        echo "  steps   <file.ridgun>                              The functions that do one loop on tensors and call themselves: taken as that loop done n times, or why not"
         echo "  prelude                                            Print the prelude: helpers every program calls without import"
         echo "  version | -v | --version                           Show compiler version"
         echo "  help    | -h | --help                              Show this help message"
@@ -261,6 +285,7 @@ fn :: dispatch cli Bool        [String]        => ()
       dispatch cli _           ("--help":_)    =  run cli help
       dispatch cli strict_mode ("run":input_path:run_args) = run cli run strict_mode input_path run_args
       dispatch cli strict_mode ("check":input_path:_) = run cli check strict_mode input_path
+      dispatch cli _ ("steps":input_path:_) = run cli steps input_path
       dispatch cli strict_mode ("build":"--lib":"--target":target_arch:input_path:"-o":output_out:_) = run cli build lib strict_mode input_path output_out target_arch
       dispatch cli strict_mode ("build":"--lib":input_path:"-o":output_out:"--target":target_arch:_) = run cli build lib strict_mode input_path output_out target_arch
       dispatch cli strict_mode ("build":"--lib":input_path:"-o":output_out:_) = run cli build lib strict_mode input_path output_out "x86_64-linux"

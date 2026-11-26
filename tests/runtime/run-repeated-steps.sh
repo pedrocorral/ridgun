@@ -141,7 +141,7 @@ form x1 0 "x, y = x1 (mk 3) (mk 5) 3"
 form x2 0 "x = x2 (mk 3) p 3"
 form x3 0 "x = x3 (mk 3) 2 3"
 form x4 0 "x = x4 (mk 3) (mk 5) 3"
-form x5 0 "x = x5 (mk 3) (mk 5) 3 3"
+form x5 1 "x = x5 (mk 3) (mk 5) 3 3"
 form x6 0 "x6 (mk 3) (mk 5) p 3"
 form x7 0 "x = x7 (mk 3) (mk 5) 3"
 form x8 0 "x = x8 (mk 3) 1 5"
@@ -154,8 +154,34 @@ form x12 0 "x = x12 (mk 3) (mk 5) 3"
 printf 'fn :: stamp Tensor[U32 * n] Int => Tensor[U32 * n]\n      stamp a k\n        | k <= 0 = a\n        | otherwise =\n          b = a_i + (sys time ns)\n          stamp b (k - 1)\n\nfn :: main => ()\n      main =\n        x = stamp (Tensor[U32 * 5] with 1) 3\n        echo "done"\n' > stamp.ridgun
 ns=$(blocks stamp)
 if [ "$ns" -eq 0 ]; then echo "ok    repeated steps: a step that reads a clock as a number of its loop is not taken"; else echo "FAIL  repeated steps: a step that reads a clock as a number of its loop has $ns blocks, expected 0"; fail=1; fi
+# FR-COMP-036 AC-14 to AC-16: several stops, the step under its own condition, `==` with a
+# step that is not one (functions of steps_with_several_stops_or_their_own_condition.ridgun).
+case_file=$OLDPWD/tests/cases/tensors/steps_with_several_stops_or_their_own_condition.ridgun
+form t1 1 "x = t1 (mk 3) (mk 5) 3 9"
+form t2 1 "x = t2 (mk 3) (mk 5) 3"
+form t3 1 "t3 (mk 3) (mk 5) 0 3"
+form t4 1 "x = t4 (mk 3) (mk 5) 4 9"
+form t5 1 "x = t5 (mk 3) (mk 5) 0 3 9"
+form t6 1 "x = t6 (mk 3) (mk 5) 3 9"
+form t7 1 "x = t7 (mk 3) (mk 5) 3 2"
+form t8 1 "x = t8 (mk 3) (mk 5) 3 0 9223372036854775807"
 [ -z "$taken" ] || echo "ok    repeated steps: taken, each way of writing alone:$taken"
 [ -z "$left" ] || echo "ok    repeated steps: not taken, as it must be:$left"
+
+# Telling (FR-COMP-036 point 8): `ridgunc steps` says, for each function, what the builds
+# above showed: "taken" for those with a loop that runs several times, "not taken" and a
+# reason for the others. One code decides and tells; this holds that it stays so.
+for cf in steps_that_repeat_by_what_they_are steps_with_several_stops_or_their_own_condition; do
+  timeout 120 "$ridgunc" steps "$OLDPWD/tests/cases/tensors/$cf.ridgun" > "told_$cf.txt" 2>&1
+done
+cat told_*.txt > told.txt
+for f in $taken; do
+  if ! grep -q "^$f: taken$" told.txt; then echo "FAIL  repeated steps: \`ridgunc steps\` does not say that $f is taken: $(grep "^$f:" told.txt)"; fail=1; fi
+done
+for f in $left; do
+  if ! grep -q "^$f: not taken: ." told.txt; then echo "FAIL  repeated steps: \`ridgunc steps\` does not say why $f is not taken: $(grep "^$f:" told.txt)"; fail=1; fi
+done
+if [ "$fail" -eq 0 ]; then echo "ok    repeated steps: \`ridgunc steps\` says the same for each of the$(echo "$taken $left" | wc -w) functions"; fi
 
 if [ "$fail" -eq 0 ]; then echo "every step that must repeat is taken, and no other"; fi
 exit $fail

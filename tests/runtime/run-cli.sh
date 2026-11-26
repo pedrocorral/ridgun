@@ -66,6 +66,34 @@ if [ "$rcc" -eq 1 ] && [ "$rcb" -eq 1 ] && [ "$rcs" -ne 0 ] && grep -q "idem fun
 timeout 120 "$ridgunc" check main.ridgun > chk.txt 2>&1; rcc=$?
 if [ "$rcc" -eq 0 ] && grep -q "0 error" chk.txt; then ok "check passes a program the build takes"; else bad "check of a right program: status $rcc, $(head -c 200 chk.txt)"; fi
 
+# errors, result: `ridgunc steps` (FR-COMP-036 point 8). A file that is not there is an error
+# with status 1; a program with no step on tensors says so with status 0; a program with one
+# has a line for it. (That the lines say what the build does: run-repeated-steps.sh.)
+timeout 120 "$ridgunc" steps no_such_file.ridgun > st.txt 2>&1; rcs=$?
+if [ "$rcs" -eq 1 ] && grep -q "\[ridgunc steps\] Error: empty or missing source file: no_such_file.ridgun" st.txt; then ok "steps says a missing file and gives status 1"; else bad "steps of a missing file: status $rcs, $(head -c 200 st.txt)"; fi
+timeout 120 "$ridgunc" steps main.ridgun > st.txt 2>&1; rcs=$?
+if [ "$rcs" -eq 0 ] && grep -q "no function is a step on tensors" st.txt; then ok "steps says when a program has no step on tensors"; else bad "steps of a program with no step: status $rcs, $(head -c 200 st.txt)"; fi
+cat > stepfn.ridgun <<'EOF2'
+fn :: twice Tensor[U32 * n] Tensor[U32 * n] Int => ()
+      twice a b k
+        | k <= 0 = ()
+        | otherwise =
+          a_i = a_i + b_i
+          twice a b (k - 1)
+
+fn :: clocked Tensor[U32 * n] Int => Tensor[U32 * n]
+      clocked a k
+        | k <= 0 = a
+        | otherwise =
+          b = a_i + (sys time ns)
+          clocked b (k - 1)
+
+fn :: main => ()
+      main =  echo "x"
+EOF2
+timeout 120 "$ridgunc" steps stepfn.ridgun > st.txt 2>&1; rcs=$?
+if [ "$rcs" -eq 0 ] && grep -q "^twice: taken$" st.txt && grep -q "^clocked: not taken: .*give the number as a parameter" st.txt && [ "$(wc -l < st.txt)" -eq 2 ]; then ok "steps has one line for each step: taken, or not taken and what to change"; else bad "steps of a program with two steps: status $rcs, $(head -c 300 st.txt)"; fi
+
 # result: the version names the processor ridgunc runs on (it said x86_64 on every machine)
 case $(uname -m) in aarch64|arm64) cpu=aarch64 ;; *) cpu=x86_64 ;; esac
 timeout 120 "$ridgunc" version > out.txt 2>&1

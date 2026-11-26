@@ -1,0 +1,70 @@
+-- @tests TS-COMP-036
+-- aspect: speed, memory, result
+-- case: a step with two stops that count, and the same step under its own condition with a branch after it, done ten times on two tensors of 16 words, 200 000 times, give the words of the step with one stop, leave no block, and take, each, no more than 1.4 times its time (and 20 ms for the two): the number of times is a choice between two numbers, and the function as written is called once at the end
+-- source: FR-COMP-036 AC-14, AC-15, AC-19; ADR-0021 "As built (1.0.94)"
+-- expect-output:
+--   same words: True True
+--   blocks: 0 3
+--   several stops: ok
+-- max-rss-mb: 40
+
+fn :: one Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
+      one a b k
+        | k <= 0 = a
+        | otherwise =
+          a1 = (a_i + b_i) rotl 3
+          one a1 b (k - 1)
+
+fn :: two Tensor[U32 * n] Tensor[U32 * n] Int Int Int => Tensor[U32 * n]
+      two a b k i top
+        | k <= 0 = a
+        | i > top = b
+        | otherwise =
+          a1 = (a_i + b_i) rotl 3
+          two a1 b (k - 1) (i + 1) top
+
+fn :: own Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n]
+      own a b k lim
+        | lim > 8 = b
+        | k > 0 =
+          a1 = (a_i + b_i) rotl 3
+          own a1 b (k - 1) lim
+        | otherwise = a
+
+fn :: rep one Tensor[U32 * 16] Tensor[U32 * 16] Int Int => Int
+      rep one a b m acc
+        | m <= 0 = acc
+        | otherwise =
+          x = one a b 10
+          rep one a b (m - 1) (acc + x_(0))
+
+fn :: rep two Tensor[U32 * 16] Tensor[U32 * 16] Int Int => Int
+      rep two a b m acc
+        | m <= 0 = acc
+        | otherwise =
+          x = two a b 10 0 9223372036854775806
+          y = own a b 10 2
+          rep two a b (m - 1) (acc + x_(0) + y_(0))
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 16] with 3
+        b = Tensor[U32 * 16] with 5
+        n0 = cmm live blocks
+        t0 = sys time ns
+        v = rep one a b 200000 0
+        t1 = sys time ns
+        w = rep two a b 200000 0
+        t2 = sys time ns
+        n1 = cmm live blocks
+        x1 = one a b 10
+        x2 = two a b 10 0 99
+        x3 = own a b 10 2
+        echo "same words:" (w == v + v) (x1_(5) == x2_(5) and x2_(5) == x3_(5))
+        echo "blocks:" (n1 - n0) a_(0)
+        verdict (t1 - t0) (t2 - t1)
+
+fn :: verdict Int Int => ()
+      verdict one two
+        | two * 10 <= (one * 28) + 20000000 = echo "several stops: ok"
+        | otherwise = echo ("several stops: " + (int to str (two / 1000000)) + " ms for two steps against " + (int to str (one / 1000000)) + " ms for one")

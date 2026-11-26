@@ -57,7 +57,7 @@ A reading of the code of 1.0.88 against the proof found that "a parameter the ca
 - **Only a whole number moves** (`Int` in the header of the function): the number of times is made with whole division.
 - **A result of the loop that has the name of a parameter** is the state, not a fixed parameter (the name of the result is looked at first).
 
-Not closed, only of theory: with a bound at the end of the whole numbers (`i >= 9223372036854775807` from a negative `i`) the difference overflows; as written the function would need 2^63 times.
+Closed in 1.0.94 (it was "only of theory" with one stop, and a fault with two): with a bound at the end of the whole numbers the difference overflows; a number of times below 1 now means the function runs as written.
 
 What it costs in reach: a stop like `i >= list len xs` or `at >= tensor len a` is not taken. A call with no effect that reads only fixed things would be right; the compiler does not know which calls those are. It is the same missing knowledge as for statements before the loop (FR-COMP-036, "Not in scope").
 
@@ -86,6 +86,18 @@ And in the one rule: a tensor of the state that gets a new tensor is read throug
 The runners (LLVM at three levels, the runtime, WebAssembly) agreed with a function run one call for each time on every program the second reader ran: sizes 0 to 1 000, counts 0 to 1 000, `U8` to `U64` and `Real`, rank 2, writes in place with and without new names, numbers that move by any constant, two names for one tensor.
 
 Found by the readers and not of this rule (the same with and without it), closed in 1.0.92: a loop that reads the tensor of a function with no parameters (`a_i + seed_i`) took its elements for whole numbers of 64 bits; with LLVM the program did not build, on the other back ends it gave wrong elements (docs/compiler/FINDINGS.md A48, A49). In 1.0.92 the functions that only the first rule used are deleted (C9).
+
+## As built (1.0.94): telling, and three more ways to know the number of times
+- **Telling.** Each function of the rule gives the clause and a note ("taken", or "not taken: " and the first reason). The clauses are what the compiler builds; the notes are what `ridgunc steps` prints. Options: a second pass that reads the functions again and explains (lost: two readings can disagree, and the fault of this rule has been a reading that said less than the code did); a note from the code that decides (taken). The decision itself is "the reason is empty" (`fuse rep why`), so there is no check without a reason.
+- **Several stops that count.** The function stops at the first that becomes true. Each gives a number of times that is exact for itself; the smallest is never more than the times that are left, which is all the proof asks. The value of the loop is given as the value of the function only with one stop that counts: with two, which one ends the function is not known when the loop is built, so the function as written is called and says.
+- **The step under its own condition.** `| k > 0 = step` with no `otherwise`: where the step runs the condition is true, so its turned form is a stop that is false there, like any other. The branch keeps its condition; when it is false the function goes on to what follows, as written.
+- **`==` with any step.** The number of times is `(m - b) / |c|`, right only when the bound is ahead and `(m - b)` is a multiple of the step: both are asked when the step is entered, and when they do not hold the function runs as written (it does not stop by that branch).
+
+- **The step in any branch.** The branches before the step are its stops; the branches after it are reached only when the condition of the step is false, so they stay as written. A clause with two branches that are steps is not taken.
+
+Read against this section by a reader who did not write it, on the built candidate, before it was installed. The reading said "do not install", for two things, both closed before it was installed:
+- **A number of times that wraps.** With a bound that has no limit (the largest or the smallest whole number) the difference to it is 2^63 or more, wraps, and the number of times comes out 0 or below. With one stop this was "only of theory" (the function as written needs 2^63 times); with two stops the wrapped number was the smaller one and won: 1 time done where 3 were. Now every number from the table holds only while it is at least 1; when it is not, the function runs as written. This closes the case of one stop too.
+- **Silence.** `ridgunc steps` said nothing for `| k > 0 = step | otherwise = a`: only the last branch was looked at. The step may now be any branch, and a clause with a loop and a call of itself that is no step is told how to write it.
 
 ## What stays a limit, and why
 - **The step is one loop.** The thing that repeats inside one loop is one program of the runners. Two loops in a step would need the runners to go from one to the other for each piece of elements: another runner, not this rule.

@@ -1,6 +1,6 @@
 # Steps that repeat: what the rule takes, where it stops, and how it can grow
 
-State: ridgunc 1.0.90. Requirement: FR-COMP-036. Decision and proof: ADR-0021. This document is the map: every limit of the rule, the one thing that is missing behind each, and the ways to go past it, with what each needs and what it risks. It decides nothing; a way that is taken up gets its criteria in FR-COMP-036 and its options in an ADR first.
+State: ridgunc 1.0.94. Requirement: FR-COMP-036. Decision and proof: ADR-0021. This document is the map: every limit of the rule, the one thing that is missing behind each, and the ways to go past it, with what each needs and what it risks. It decides nothing; a way that is taken up gets its criteria in FR-COMP-036 and its options in an ADR first.
 
 ## The rule in four sentences
 1. Ridgun has no loop statement. A program does a thing several times with a function that calls itself.
@@ -28,12 +28,9 @@ Two things are missing, and they are different:
 ### B. The number of times is not one plain comparison
 | Not taken today | Example |
 |---|---|
-| two stops that count | `\| k <= 0 = a \| lim <= 0 = b` |
-| the step has its own condition | `\| k > 0 = step` with no `otherwise` |
 | a number that moves by a parameter | `rounds a (at + stride) (k - 1)` |
 | a stop that reads the state | `\| (tensor max d) < eps = a` (until it settles) |
-| `==` with a step that is not one | `\| k == 0`, `k - 2` |
-The first three are known before the first time and only need more code. The fourth is not known before: the number of times depends on the elements.
+Done in 1.0.94: two or more stops that count, the step under its own condition, `==` with any step. The first of the two left is known before the first time and needs a new token in the runners. The second is not known before: the number of times depends on the elements.
 
 ### C. The step is not one loop on tensors
 | Not taken today | Example |
@@ -44,14 +41,16 @@ The first three are known before the first time and only need more code. The fou
 | the call is not last | `1 + (f a1 (k - 1))`, `g (f a1 (k - 1))` |
 | two calls of itself, or two functions that call each other | a tree; `even`/`odd` |
 
-### D. Only of theory
-A bound at the end of the whole numbers overflows the difference `m - b` (ADR-0021).
+### D. Closed in 1.0.94
+A bound at the end of the whole numbers overflows the difference `m - b`: a number of times below 1 means the function runs as written (ADR-0021).
 
 ## Ways to grow, in the order of what they give for what they risk
 
-### 1. Telling (no risk to meaning)
+### 1. Telling (no risk to meaning) — the first half done in 1.0.94: `ridgunc steps <file>`
 The fault that came back three times in November 2026 was silence: a function not taken runs right and slow, and only a measure shows it (the `by 4` variant, the form in place, the libs' rounds). The compiler already knows, for each clause that ends in one loop and a call of itself, the first reason it is not taken. Give it out:
-- `ridgunc check --steps` (or a line under `--strict`): each function that is a step, taken or not, and why not ("the stop `i >= list len xs` calls a function", "the loop reads `key_(0)`: give it as a parameter").
+- Done: `ridgunc steps <file>`: each function that is a step, taken or not, and the first reason why not, from the code that decides.
+- Done: the step may be any branch; a clause with a loop and a call of itself that is no step is told how to write it.
+- Left: the reason names the branch or the expression ("the stop `i >= list len xs` calls a function"); today it says the kind of thing without the text.
 - a marker in the source that makes "not taken" a build error for that function, for code whose speed is a promise (the libs' rounds).
 Needs: the checks of `fuse rep fits` and `fuse rep stops` to give a reason instead of `False`. It also makes every later step of this list visible to the people it is for.
 
@@ -69,10 +68,8 @@ Two ways, not exclusive:
 With it a step in place reads a table by index, and a stop may read a fixed tensor (with 2). Risk: low for the first way (the function as written is always there to fall back on); it is the same shape as the `==` guard.
 
 ### 4. More stops known before the first time (more code, same proof)
-- Two or more stops that count: `n` is the smallest of their numbers (a choice between expressions in the branch; `EGuard` is an expression).
-- The step with its own condition: its stop is the condition turned.
+- Done in 1.0.94: two or more stops that count; the step with its own condition; `==` with any step.
 - A number that moves by a fixed whole-number parameter: a token that reads the amount from a leaf, in both runners; the table of times divides by the parameter (not zero, and its sign known when the step is entered: one more condition in front).
-- `==` with any step: taken while the difference is a multiple and ahead (a condition in front).
 All of them keep the sentence of the proof: `n` is never more than the times that are left.
 
 ### 5. A stop that reads the state: until it settles
