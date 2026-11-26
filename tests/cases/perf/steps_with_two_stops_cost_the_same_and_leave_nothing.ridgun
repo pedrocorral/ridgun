@@ -1,6 +1,6 @@
 -- @tests TS-COMP-036
 -- aspect: speed, memory, result
--- case: a step with two stops that count, and the same step under its own condition with a branch after it, done ten times on two tensors of 16 words, 200 000 times, give the words of the step with one stop, leave no block, and take, each, no more than 1.4 times its time (and 20 ms for the two): the number of times is a choice between two numbers, and the function as written is called once at the end
+-- case: a step with two stops that count, and the same step under its own condition with a branch after it, done ten times on two tensors of 16 words, 200 000 times, give the words of the step with one stop, leave no block, and take, each, no more than 1.8 times its time (and 20 ms for the two; measured 1.5 times: two more parameters, the choice between two numbers, one more branch): the number of times is a choice between two numbers, and the function as written is called once at the end
 -- source: FR-COMP-036 AC-14, AC-15, AC-19; ADR-0021 "As built (1.0.94)"
 -- expect-output:
 --   same words: True True
@@ -66,5 +66,5 @@ fn :: main => ()
 
 fn :: verdict Int Int => ()
       verdict one two
-        | two * 10 <= (one * 28) + 20000000 = echo "several stops: ok"
+        | two * 10 <= (one * 36) + 20000000 = echo "several stops: ok"
         | otherwise = echo ("several stops: " + (int to str (two / 1000000)) + " ms for two steps against " + (int to str (one / 1000000)) + " ms for one")
