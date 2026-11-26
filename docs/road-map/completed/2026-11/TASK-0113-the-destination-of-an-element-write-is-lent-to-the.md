@@ -1,16 +1,16 @@
 ---
 id: TASK-0113
 title: The destination of an element write is lent to the loop: writing in place costs no more than new names
-status: going-on
+status: completed
 created: 2026-11-25
-completed:
+completed: 2026-11-26
 requirements: [FR-COMP-031] # FR-*/NFR-* this task delivers or touches
 tests: [TS-COMP-031]        # TS-* to automate
 security: []                # VUL-* to address
 context_files: []           # THE ONLY files an agent must read to work on this task
 scope: []                   # paths/globs this task will change (aix task start warns when two going-on tasks overlap)
 owner: agent-001
-claimed: 2026-11-25T17:43:13Z
+claimed: 2026-11-26T08:11:04Z
 claimed_by: claude claude@solarfall
 policy:                     # a cycle for this task only (hotfix, release, ...); empty = the project's (aix policy)
 ---
