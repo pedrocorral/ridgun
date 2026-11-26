@@ -1,6 +1,6 @@
 # docs/compiler/ — what each function of the compiler does
 
-One file for each source file of the compiler and of `stable`: one row for each function, in source order, with what it does and what it costs. The tables are those written by reading every line of the sources on 2026-11-22 (ridgunc 1.0.63), brought up to the sources of ridgunc 1.0.93 on 2026-11-25; 4 014 functions. A function is a declaration that starts with `fn ::`, `idem ::`, `arch ::` or `op ::` (`op ::` is used in `stable/main.ridgun` and once in `formatter.ridgun`; `idem ::` three times in `parser.ridgun`; no file has `arch ::`). The column "Functions" and the last line of each file give the number of functions of the source. Find a function by its name: in `parser.md`, `typecheck.md`, `compiler.md` and `llvm.md` every row has the line number of 1.0.93; in the other files a row written or changed on 2026-11-25 has the line number of 1.0.81 to 1.0.86, the other rows those of 2026-11-22.
+One file for each source file of the compiler and of `stable`: one row for each function, in source order, with what it does and what it costs. The tables are those written by reading every line of the sources on 2026-11-22 (ridgunc 1.0.63), brought up to the sources of ridgunc 1.0.93 on 2026-11-25 and of ridgunc 1.0.95 on 2026-11-26; 4 083 functions. A function is a declaration that starts with `fn ::`, `idem ::`, `arch ::` or `op ::` (`op ::` is used in `stable/main.ridgun` and once in `formatter.ridgun`; `idem ::` three times in `parser.ridgun`; no file has `arch ::`). The column "Functions" and the last line of each file give the number of functions of the source. Find a function by its name: in `parser.md`, `typecheck.md`, `compiler.md`, `llvm.md` and `ridgunc-main.md` every row has the line number of 1.0.95; in the other files a row written or changed on 2026-11-25 has the line number of 1.0.81 to 1.0.86, the other rows those of 2026-11-22.
 
 Read `FINDINGS.md` first when you look for something to fix: it is the list of what looked wrong to the readers.
 
@@ -11,10 +11,10 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `lexer.md` | `src/main/ridgun/lib/lexer.ridgun` | 40 | Text to tokens |
 | `ast.md` | `src/main/ridgun/lib/ast.ridgun` | 27, and every type | The types of the program tree, tokens, native instructions |
 | `names.md` | `src/main/ridgun/lib/names.ridgun` | 13 | The one map from a name to a value (`RNameMap V`, a level tree in the order of the texts of the names): every set and map by name of the compiler |
-| `parser.md` | `src/main/ridgun/lib/parser.ridgun` | 1 410 | Tokens to the program: declarations, expressions, modules and imports, libraries, the prelude, `arch ::` and `idem ::`, the step that repeats |
+| `parser.md` | `src/main/ridgun/lib/parser.ridgun` | 1 475 | Tokens to the program: declarations, expressions, modules and imports, libraries, the prelude, `arch ::` and `idem ::`, the step that repeats and its report (`ridgunc steps`), the loops that write in place and ask |
 | `typecheck.md` | `src/main/ridgun/lib/typecheck.ridgun` | 398 | Types, the strict mode, tensor facts |
 | `analyzer.md` | `src/main/ridgun/lib/analyzer.ridgun` | 101 | Parallel safety, moves, cost tiers |
-| `compiler.md` | `src/main/ridgun/lib/compiler.ridgun` | 947 | Lowering to native instructions, memory passes (borrow, move, shared rebuilds), reachability, build drivers, fused loops, processor operations |
+| `compiler.md` | `src/main/ridgun/lib/compiler.ridgun` | 948 | Lowering to native instructions, memory passes (borrow, move, shared rebuilds), reachability, build drivers, fused loops, processor operations |
 | `llvm.md` | `src/main/ridgun/lib/llvm.ridgun` | 221 | Native instructions to LLVM IR; the build script and its cache of objects |
 | `x86_64.md` | `src/main/ridgun/lib/x86_64.ridgun` | 164 | The pure x86-64 encoder and the old runtime blob |
 | `arm64.md` | `src/main/ridgun/lib/arm64.ridgun` | 55 | The ARM64 encoder |
@@ -22,7 +22,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `elf64.md`, `macho64.md`, `pe64.md` | the three writers of executables | 26, 30, 49 | The file an executable is written into |
 | `formatter.md` | `src/main/ridgun/lib/formatter.ridgun` | 97 | `stable format` |
 | `timing.md` | `src/main/ridgun/lib/timing.ridgun` | 3 | `--timings` |
-| `ridgunc-main.md` | `src/main/ridgun/ridgunc/main.ridgun` | 38 | The commands and flags of `ridgunc` |
+| `ridgunc-main.md` | `src/main/ridgun/ridgunc/main.ridgun` | 41 | The commands and flags of `ridgunc` |
 | `stable.md` | `src/main/ridgun/stable/main.ridgun` | 288 | The build tool: dependencies, tests, the source stamp |
 
 Not here: the runtime (`src/main/runtime/`, LLVM IR with a comment on each function) and the generated files `x86rt.ridgun`, `x86flat.ridgun`, `wasmrt.ridgun`, `llvminl.ridgun`.
