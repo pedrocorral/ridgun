@@ -1431,13 +1431,14 @@ fn :: check expr RExpr String [RTypeBind] [RTypeBind] => RType [RTypeError]
       check expr (EEinsum es subs) fn_name locals fns =
         e_res = check einsum terms es subs fn_name locals fns []
         finish einsum check (einsum elem es fn_name locals fns) e_res
-      -- `a_i = e` with a tensor `a` in scope writes the elements of `a` (FR-COMP-031 point 16); the
-      -- parser gives this when the right side is not one element-wise value of those subscripts
-      -- the question of a step that repeats (parser.ridgun, `fuse rep apart`): a truth
+      -- the questions of a loop that writes in place (parser.ridgun: `fuse run asked with` for
+      -- several statements, `fuse rep apart` for one statement with tables): a truth
       check expr (ECall ":writes-apart:" args) fn_name locals fns =
         (TyBool, snd list errs (check expr list args fn_name locals fns))
       check expr (ECall ":tensors-apart:" args) fn_name locals fns =
         (TyBool, snd list errs (check expr list args fn_name locals fns))
+      -- `a_i = e` with a tensor `a` in scope writes the elements of `a` (FR-COMP-031 point 16); the
+      -- parser gives this when the right side is not one element-wise value of those subscripts
       check expr (ECall ":into-error:" ((EStr base):(EStr subs):[])) fn_name _ _ =
         (TyUnit, [TypeError fn_name (into error text base subs)])
       check expr (ECall ":tbl:" (e:[])) fn_name locals fns =

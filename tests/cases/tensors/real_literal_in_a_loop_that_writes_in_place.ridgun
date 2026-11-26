@@ -1,0 +1,37 @@
+-- @tests TS-COMP-036
+-- aspect: result, neighbours, targets
+-- case: a number written in the text that is not whole (`0.5`) is a plain number of a loop: a step in place that halves a `Real` tensor is taken and gives the tensor halved that many times (8.0, 4.0, 1.0, 0.25 for 0, 1, 3 and 5 times), and `a_i = a_i * 0.5` followed by `b_i = b_i + a_i` share a loop and give the values of the two statements one after the other, also with one tensor under the two names (in 1.0.95 a literal with a point was taken for a number that is not plain: the step ran as written and the two statements were two loops)
+-- source: FR-COMP-036 point 5; found by the reading of docs/compiler for 1.0.95, 2026-11-26
+-- expect-output:
+--   8.0 4.0 1.0 0.25
+--   4.0 14.0
+--   8.0 8.0
+
+fn :: half Tensor[Real * n] Int => ()
+      half a k
+        | k <= 0 = ()
+        | otherwise =
+          a_i = a_i * 0.5
+          half a (k - 1)
+
+fn :: both Tensor[Real * n] Tensor[Real * n] => ()
+      both a b =
+        a_i = a_i * 0.5
+        b_i = b_i + a_i
+
+fn :: after Int => Real
+      after k =
+        t = Tensor[Real * 3] with 8.0
+        half t k
+        t_(2)
+
+fn :: main => ()
+      main =
+        echo (after 0) (after 1) (after 3) (after 5)
+        a = Tensor[Real * 3] with 8.0
+        b = Tensor[Real * 3] with 10.0
+        both a b
+        echo a_(0) b_(2)
+        c = Tensor[Real * 3] with 8.0
+        both c c
+        echo c_(0) (c_(1) * 1.0)

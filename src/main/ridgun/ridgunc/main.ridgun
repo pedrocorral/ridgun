@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/ridgunc/main.ridgun
--- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.0.95)
+-- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.0.96)
 -- Shared Library (`src/main/ridgun/lib/`): ast, lexer, parser,
 -- analyzer, typecheck, compiler, elf64, x86_64, arm64, llvm,
 -- macho64, pe64 (each a `.ridgun` file)
@@ -75,11 +75,15 @@ fn :: run cli steps String => ()
 
 fn :: run cli steps loaded String String => ()
       run cli steps loaded input_path "" =
-        echo "[ridgunc steps] Error: empty or missing source file: {input_path}"
+        echo ("[ridgunc steps] Error: empty or missing source file: " + (steps path text input_path))
         sys exit 1
       run cli steps loaded input_path raw_src =
         raw_src -> tokenize src -> toks
         print steps lines input_path (steps of tokens toks)
+
+fn :: steps path text String => String
+      steps path text "" =  "(no file given: ridgunc steps <file.ridgun>)"
+      steps path text input_path =  input_path
 
 fn :: print steps lines String [String] => ()
       print steps lines input_path [] =
@@ -243,7 +247,7 @@ fn :: exec built run Int String [String] => ()
 
 fn :: run cli version => ()
       run cli version =
-        echo "ridgunc 1.0.95 (self-hosted Ridgun compiler, {host triple (host os)})"
+        echo "ridgunc 1.0.96 (self-hosted Ridgun compiler, {host triple (host os)})"
 
 fn :: host triple SysOs => String
       host triple Windows = (host cpu (sys arch)) + "-pc-windows"
@@ -286,6 +290,7 @@ fn :: dispatch cli Bool        [String]        => ()
       dispatch cli strict_mode ("run":input_path:run_args) = run cli run strict_mode input_path run_args
       dispatch cli strict_mode ("check":input_path:_) = run cli check strict_mode input_path
       dispatch cli _ ("steps":input_path:_) = run cli steps input_path
+      dispatch cli _ ("steps":[]) = run cli steps loaded "" ""
       dispatch cli strict_mode ("build":"--lib":"--target":target_arch:input_path:"-o":output_out:_) = run cli build lib strict_mode input_path output_out target_arch
       dispatch cli strict_mode ("build":"--lib":input_path:"-o":output_out:"--target":target_arch:_) = run cli build lib strict_mode input_path output_out target_arch
       dispatch cli strict_mode ("build":"--lib":input_path:"-o":output_out:_) = run cli build lib strict_mode input_path output_out "x86_64-linux"

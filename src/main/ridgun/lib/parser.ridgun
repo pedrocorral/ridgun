@@ -1891,9 +1891,6 @@ fn :: fuse rep cases String [String] [RFnCase] [RFnCase] => [RFnCase]
 fn :: fuse rep taken case (RFnCase, String) => RFnCase
       fuse rep taken case (c, _) =  c
 
-fn :: fuse rep note of (RFnCase, String) => String
-      fuse rep note of (_, note) =  note
-
 -- The notes of the clauses of a function, in their order ("" left out).
 fn :: fuse rep notes String [String] [RFnCase] [RFnCase] [String] => [String]
       fuse rep notes _ _ [] _ acc =  acc
@@ -2223,6 +2220,8 @@ fn :: fuse rep leaves ok [RFuseTok] [RExpr] [(String, Int)] [String] => Bool
 -- the parameters it names and does nothing.
 fn :: fuse rep plain RExpr => Bool
       fuse rep plain (EInt _) =  True
+      -- a number written in the text, whole or not: it is the same each time
+      fuse rep plain (EReal _) =  True
       fuse rep plain (EBool _) =  True
       fuse rep plain (EVar _) =  True
       fuse rep plain (ENot e) =  fuse rep plain e
@@ -2321,7 +2320,8 @@ fn :: fuse rep tok RFuseTok [RExpr] [(String, Int)] [String] => String
 --   m <  b      c < 0                 (m - b) / (-c) + 1
 --   m >= b      c > 0                 (b - m - 1) / c + 1
 --   m >  b      c > 0                 (b - m) / c + 1
---   m == b      -1 or 1               (m - b) * (-c), right while it is >= 1
+--   m == b      any                   (m - b) / (-c), right while the bound is ahead (>= 1)
+--                                     and at a whole number of steps (the rest is 0)
 -- Each is at least 1 where the stop is false. A number that moves away from its bound never
 -- stops, or stops at once: 2.
 fn :: fuse rep stop RExpr [(String, Int)] [String] [String] => Int RExpr RExpr
@@ -5806,9 +5806,12 @@ fn :: steps report lines String [String] [String] => [String]
       steps report lines name (note:[]) [] =  [(steps spaced name 0 "") + ": " + note]
       steps report lines name notes acc =  steps report numbered (steps spaced name 0 "") notes 1 acc
 
+-- A `_` written in a name is kept as `__U__`; the `_` between the parts of a name is a space
+-- in the source.
 fn :: steps spaced String Int String => String
       steps spaced name i acc
         | i >= (str len name) = acc
+        | (i + 5) <= (str len name) and (str slice name i (i + 5)) == "__U__" = steps spaced name (i + 5) (acc + "_")
         | (str char at name i) == 95 = steps spaced name (i + 1) (acc + " ")
         | otherwise = steps spaced name (i + 1) (acc + (str slice name i (i + 1)))
 

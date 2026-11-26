@@ -71,6 +71,8 @@ if [ "$rcc" -eq 0 ] && grep -q "0 error" chk.txt; then ok "check passes a progra
 # has a line for it. (That the lines say what the build does: run-repeated-steps.sh.)
 timeout 120 "$ridgunc" steps no_such_file.ridgun > st.txt 2>&1; rcs=$?
 if [ "$rcs" -eq 1 ] && grep -q "\[ridgunc steps\] Error: empty or missing source file: no_such_file.ridgun" st.txt; then ok "steps says a missing file and gives status 1"; else bad "steps of a missing file: status $rcs, $(head -c 200 st.txt)"; fi
+timeout 120 "$ridgunc" steps > st.txt 2>&1; rcs=$?
+if [ "$rcs" -eq 1 ] && grep -q "no file given: ridgunc steps <file.ridgun>" st.txt; then ok "steps with no file says what it takes"; else bad "steps with no file: status $rcs, $(head -c 200 st.txt)"; fi
 timeout 120 "$ridgunc" steps main.ridgun > st.txt 2>&1; rcs=$?
 if [ "$rcs" -eq 0 ] && grep -q "no function is a step on tensors" st.txt; then ok "steps says when a program has no step on tensors"; else bad "steps of a program with no step: status $rcs, $(head -c 200 st.txt)"; fi
 cat > stepfn.ridgun <<'EOF2'
@@ -80,6 +82,13 @@ fn :: twice Tensor[U32 * n] Tensor[U32 * n] Int => ()
         | otherwise =
           a_i = a_i + b_i
           twice a b (k - 1)
+
+fn :: grow_all twice Tensor[Real * n] Int => ()
+      grow_all twice a k
+        | k <= 0 = ()
+        | otherwise =
+          a_i = a_i * 0.5
+          grow_all twice a (k - 1)
 
 fn :: clocked Tensor[U32 * n] Int => Tensor[U32 * n]
       clocked a k
@@ -92,7 +101,7 @@ fn :: main => ()
       main =  echo "x"
 EOF2
 timeout 120 "$ridgunc" steps stepfn.ridgun > st.txt 2>&1; rcs=$?
-if [ "$rcs" -eq 0 ] && grep -q "^twice: taken$" st.txt && grep -q "^clocked: not taken: .*give the number as a parameter" st.txt && [ "$(wc -l < st.txt)" -eq 2 ]; then ok "steps has one line for each step: taken, or not taken and what to change"; else bad "steps of a program with two steps: status $rcs, $(head -c 300 st.txt)"; fi
+if [ "$rcs" -eq 0 ] && grep -q "^twice: taken$" st.txt && grep -q "^clocked: not taken: .*give the number as a parameter" st.txt && grep -q "^grow_all twice: taken$" st.txt && [ "$(wc -l < st.txt)" -eq 3 ]; then ok "steps has one line for each step, with its name as written: taken, or not taken and what to change"; else bad "steps of a program with two steps: status $rcs, $(head -c 300 st.txt)"; fi
 
 # result: the version names the processor ridgunc runs on (it said x86_64 on every machine)
 case $(uname -m) in aarch64|arm64) cpu=aarch64 ;; *) cpu=x86_64 ;; esac
