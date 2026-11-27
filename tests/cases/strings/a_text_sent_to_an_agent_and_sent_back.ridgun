@@ -1,0 +1,44 @@
+-- @tests TS-VM-004
+-- aspect: result, context, memory
+-- case: 20 000 texts of 0 to 299 bytes sent to an agent that gives each back with one byte added come back with the right length, the right first bytes and the added byte, and the blocks in use do not grow with the messages (not by more than 100 for 20 000 of them)
+-- source: FR-VM-004 AC-10
+-- expect-output:
+--   20000 messages, wrong: 0
+--   blocks grew by more than 100: False
+
+fn :: grow Int String => String
+      grow k acc
+        | k == 0 = acc
+        | otherwise = grow (k - 1) (acc + acc)
+
+fn :: bool text Bool => String
+      bool text True =  "True"
+      bool text False =  "False"
+
+fn :: miss Bool => Int
+      miss True =  0
+      miss False =  1
+
+fn :: give back String => String
+      give back s =  s + "!"
+
+-- the answer is the text with "!" at its end
+fn :: wrong reply String String Int => Int
+      wrong reply big r n =  (miss ((str len r) == (n + 1))) + (miss ((str char at r n) == 33)) + (miss ((str slice r 0 n) == (str slice big 0 n)))
+
+fn :: pump (Agent String String) String Int Int => Int
+      pump ag big i bad
+        | i >= 20000 = bad
+        | otherwise = pump ag big (i + 1) (bad + (wrong reply big (ask ag (str slice big 0 (i % 300))) (i % 300)))
+
+fn :: main => ()
+      main =
+        big = grow 14 "0123456789abcdef"
+        ag = agent give back
+        n0 = cmm live blocks
+        bad = pump ag big 0 0
+        n1 = cmm live blocks
+        echo ("20000 messages, wrong: " + (int to str bad))
+        -- 1.0.96 gives n1 - n0 = -4 (4 blocks of before are freed); the number depends on how many
+        -- blocks a text takes, so the case asks only that they do not grow with the messages
+        echo ("blocks grew by more than 100: " + (bool text ((n1 - n0) > 100)))

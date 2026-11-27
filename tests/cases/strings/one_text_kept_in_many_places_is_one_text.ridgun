@@ -1,0 +1,27 @@
+-- @tests TS-VM-004
+-- aspect: result, memory
+-- case: one text kept in every one of a million places of a tensor is one text: the places cost their addresses and no more, and the first and the last read the same bytes
+-- source: FR-VM-004 AC-5
+-- expect-output:
+--   64 64 True
+-- max-rss-mb: 60
+
+fn :: grow Int String => String
+      grow k acc
+        | k == 0 = acc
+        | otherwise = grow (k - 1) (acc + acc)
+
+fn :: keep Tensor[String * n] String Int Int => Int
+      keep t s i n
+        | i >= n = 0
+        | otherwise =
+          t_(i) = s
+          keep t s (i + 1) n
+
+fn :: main => ()
+      main =
+        big = grow 14 "0123456789abcdef"
+        s = str slice big 0 64
+        t = Tensor[String * 1000000]
+        keep t s 0 1000000
+        echo (str len t_(0)) (str len t_(999999)) (t_(0) == t_(999999))

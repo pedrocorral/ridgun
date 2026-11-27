@@ -1,0 +1,32 @@
+-- @tests TS-VM-004
+-- aspect: result, context
+-- case: texts of 0, 1, 15, 16, 17, 4095, 4096, 4097 and 100000 bytes written with `write file` are read back with `read file` with the same length and the same bytes
+-- source: FR-VM-004 AC-10
+-- expect-output:
+--   9 files, wrong: 0
+
+fn :: grow Int String => String
+      grow k acc
+        | k == 0 = acc
+        | otherwise = grow (k - 1) (acc + acc)
+
+fn :: miss Bool => Int
+      miss True =  0
+      miss False =  1
+
+fn :: wrong at String Int => Int
+      wrong at big n =
+        a = str slice big 7 (7 + n)
+        write file "t.txt" a
+        back = read file "t.txt"
+        (miss (back == a)) + (miss ((str len back) == n))
+
+fn :: walk String [Int] Int Int => Int
+      walk big [] count bad =  (count * 1000) + bad
+      walk big (n:rest) count bad =  walk big rest (count + 1) (bad + (wrong at big n))
+
+fn :: main => ()
+      main =
+        big = grow 14 "0123456789abcdef"
+        r = walk big [0, 1, 15, 16, 17, 4095, 4096, 4097, 100000] 0 0
+        echo ((int to str (r / 1000)) + " files, wrong: " + (int to str (r % 1000)))

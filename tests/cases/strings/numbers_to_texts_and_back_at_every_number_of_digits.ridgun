@@ -1,0 +1,42 @@
+-- @tests TS-VM-004
+-- aspect: result, neighbours
+-- case: for the powers of ten from 1 to 10^18, each one less, seven more and the negative of each, `int to str` gives a text of as many characters as the number has digits (and a sign) and `str to int` gives the number back
+-- source: FR-VM-004 AC-10
+-- expect-output:
+--   76 numbers, wrong: 0
+
+fn :: power Int Int => Int
+      power 0 acc =  acc
+      power k acc =  power (k - 1) (acc * 10)
+
+-- the digits of a number without its sign; 0 has one
+fn :: digits Int => Int
+      digits x
+        | x < 0 = digits (0 - x)
+        | x < 10 = 1
+        | otherwise = 1 + (digits (x / 10))
+
+fn :: sign Int => Int
+      sign x
+        | x < 0 = 1
+        | otherwise = 0
+
+fn :: miss Bool => Int
+      miss True =  0
+      miss False =  1
+
+fn :: wrong at Int => Int
+      wrong at x =
+        t = int to str x
+        (miss ((str to int t) == x)) + (miss ((str len t) == (digits x) + (sign x)))
+
+fn :: wrong for k Int => Int
+      wrong for k v =  (wrong at v) + (wrong at (v - 1)) + (wrong at (v + 7)) + (wrong at (0 - v))
+
+fn :: walk Int Int Int => Int
+      walk k last bad
+        | k > last = bad
+        | otherwise = walk (k + 1) last (bad + (wrong for k (power k 1)))
+
+fn :: main => ()
+      main =  echo ("76 numbers, wrong: " + (int to str (walk 0 18 0)))

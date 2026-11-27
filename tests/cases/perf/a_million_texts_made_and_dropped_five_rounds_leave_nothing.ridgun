@@ -1,0 +1,41 @@
+-- @tests TS-VM-004
+-- aspect: memory, result
+-- case: five rounds that each make a tensor of a million texts of 16 bytes, fill it and drop it do not make the blocks in use grow (by more than 100; 1.0.96 ends with one block less than it began, the number depends on how many blocks an object takes) and take no more than 200 MB of peak (one round is about 180 MB: five rounds that kept their memory would need 800); 160 MB after step A and 90 MB after steps A and B of FR-VM-004
+-- source: FR-VM-004 AC-5
+-- expect-output:
+--   80 False
+-- max-rss-mb: 200
+
+fn :: fill Tensor[String * n] String Int Int Int => Int
+      fill t big w i n
+        | i >= n = 0
+        | otherwise =
+          t_(i) = str slice big i (i + w)
+          fill t big w (i + 1) n
+
+fn :: grow Int String => String
+      grow k acc
+        | k == 0 = acc
+        | otherwise = grow (k - 1) (acc + acc)
+
+fn :: bool text Bool => String
+      bool text True =  "True"
+      bool text False =  "False"
+
+fn :: round String => Int
+      round big =
+        t = Tensor[String * 1000000]
+        fill t big 16 0 1000000
+        str len t_(999999)
+
+fn :: rounds String Int Int => Int
+      rounds big 0 total =  total
+      rounds big k total =  rounds big (k - 1) (total + (round big))
+
+fn :: main => ()
+      main =
+        big = grow 17 "0123456789abcdef"
+        n0 = cmm live blocks
+        total = rounds big 5 0
+        n1 = cmm live blocks
+        echo total (bool text ((n1 - n0) > 100))

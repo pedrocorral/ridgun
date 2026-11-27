@@ -1,0 +1,26 @@
+-- @tests TS-VM-004
+-- aspect: memory, result
+-- case: a million texts of 4 bytes, each a new text made by `str slice` and kept in a tensor, take no more than 165 MB of peak memory (bound of 1.0.96; 141 MB after step A and 77 MB after steps A and B of FR-VM-004, see the table "Bounds" of TS-VM-004)
+-- source: FR-VM-004 AC-2, AC-4; Eterval, 2026-11-27 (/tmp/ridgun-compiler/eterval-string-overhead-135-bytes.md)
+-- expect-output:
+--   4 7
+-- max-rss-mb: 175
+
+fn :: fill Tensor[String * n] String Int Int Int => Int
+      fill t big w i n
+        | i >= n = 0
+        | otherwise =
+          t_(i) = str slice big i (i + w)
+          fill t big w (i + 1) n
+
+fn :: grow Int String => String
+      grow k acc
+        | k == 0 = acc
+        | otherwise = grow (k - 1) (acc + acc)
+
+fn :: main => ()
+      main =
+        big = grow 17 "0123456789abcdef"
+        t = Tensor[String * 1000000]
+        fill t big 4 0 1000000
+        echo (str len t_(999999)) (str slice t_(7) 0 1)

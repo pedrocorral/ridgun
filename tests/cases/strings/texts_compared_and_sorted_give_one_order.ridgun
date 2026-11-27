@@ -1,0 +1,50 @@
+-- @tests TS-VM-004
+-- aspect: result, neighbours, context
+-- case: 200 texts of 0 to 89 bytes with many equal starts, sorted by themselves with `sort by texts`, come out in the order of `<`, and `<` agrees with the order worked out byte by byte
+-- source: FR-VM-004 AC-10
+-- expect-output:
+--   sorted: 200, out of order: 0, comparisons that differ: 0
+
+fn :: grow Int String => String
+      grow k acc
+        | k == 0 = acc
+        | otherwise = grow (k - 1) (acc + acc)
+
+fn :: texts String Int [String] => [String]
+      texts big i acc
+        | i >= 200 = acc
+        | otherwise = texts big (i + 1) (acc :: [str slice big ((i * 37) % 16) (((i * 37) % 16) + ((i * 53) % 90))])
+
+-- the first place where they differ decides; a text that is the start of the other is before it
+fn :: before String String Int => Bool
+      before x y i
+        | i >= (str len x) = (str len x) < (str len y)
+        | i >= (str len y) = False
+        | (str char at x i) < (str char at y i) = True
+        | (str char at x i) > (str char at y i) = False
+        | otherwise = before x y (i + 1)
+
+fn :: miss Bool => Int
+      miss True =  0
+      miss False =  1
+
+-- the pairs that follow each other with the second before the first
+fn :: out of order [String] Int => Int
+      out of order [] n =  n
+      out of order (x:[]) n =  n
+      out of order (x:y:rest) n
+        | y < x = out of order (y:rest) (n + 1)
+        | otherwise = out of order (y:rest) n
+
+-- the pairs where `<` and the walk do not say the same
+fn :: differ [String] Int => Int
+      differ [] n =  n
+      differ (x:[]) n =  n
+      differ (x:y:rest) n =  differ (y:rest) (n + (miss ((x < y) == (before x y 0))) + (miss ((y < x) == (before y x 0))))
+
+fn :: main => ()
+      main =
+        big = grow 14 "0123456789abcdef"
+        xs = texts big 0 []
+        sorted = sort by texts xs xs
+        echo ("sorted: " + (int to str (list len sorted)) + ", out of order: " + (int to str (out of order sorted 0)) + ", comparisons that differ: " + (int to str ((differ sorted 0) + (differ xs 0))))

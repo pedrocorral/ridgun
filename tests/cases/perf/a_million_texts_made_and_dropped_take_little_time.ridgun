@@ -1,0 +1,27 @@
+-- @tests TS-VM-004
+-- aspect: speed, result
+-- case: making a million texts of 16 bytes with `str slice`, each dropped as soon as its length is added to a total, takes no more than the time of 1.0.96 with a margin of three (the time is of the LLVM back end); FR-VM-004 AC-8 asks that the steps do not make it more than 1.1 times slower
+-- source: FR-VM-004 AC-8
+-- expect-output:
+--   16000000
+-- max-ms: 200
+
+fn :: grow Int String => String
+      grow k acc
+        | k == 0 = acc
+        | otherwise = grow (k - 1) (acc + acc)
+
+fn :: make and drop String Int Int Int => Int
+      make and drop big i n total
+        | i >= n = total
+        | otherwise =
+          s = str slice big (i % 1000) ((i % 1000) + 16)
+          make and drop big (i + 1) n (total + (str len s))
+
+fn :: main => ()
+      main =
+        big = grow 10 "0123456789abcdef"
+        t0 = sys time ns
+        total = make and drop big 0 1000000 0
+        t1 = sys time ns
+        echo total

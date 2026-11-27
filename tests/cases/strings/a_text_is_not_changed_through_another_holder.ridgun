@@ -1,0 +1,62 @@
+-- @tests TS-VM-004
+-- aspect: result, context, neighbours
+-- case: a text of 5, 64 and 3000 bytes is not changed by what is done to another holder of it: a second name joined to something, a function that doubles it, two lists, a function that gives it back 100 000 times, and a tensor made from it that is written
+-- source: FR-VM-004 AC-11
+-- expect-output:
+--   holders, wrong: 0
+
+fn :: grow Int String => String
+      grow k acc
+        | k == 0 = acc
+        | otherwise = grow (k - 1) (acc + acc)
+
+fn :: miss Bool => Int
+      miss True =  0
+      miss False =  1
+
+fn :: twice String => String
+      twice s =  s + s
+
+fn :: keep String => String
+      keep s =  s
+
+fn :: keep many String Int => String
+      keep many s 0 =  s
+      keep many s k =  keep many (keep s) (k - 1)
+
+fn :: first of [String] => String
+      first of (p:q:[]) =  p
+      first of _ =  "?"
+
+fn :: second of [String] => String
+      second of (p:q:[]) =  q
+      second of _ =  "?"
+
+fn :: wrong at String Int => Int
+      wrong at big n =
+        a = str slice big 2 (2 + n)
+        b = a
+        c = b + "tail"
+        d = twice a
+        l1 = [a, "x"]
+        l2 = ["y", a]
+        kept = keep many a 100000
+        t = tensor from str a
+        written = writes first t
+        (miss (a == b)) + (miss ((str len a) == n)) + (miss ((str len c) == (n + 4))) + (miss (a == (str slice big 2 (2 + n)))) + (miss ((str len d) == (2 * n))) + (miss ((first of l1) == a)) + (miss ((second of l2) == a)) + (miss (kept == a)) + (wrong tensor a written big n)
+
+-- a byte of the tensor is written; the text it was made from keeps its own
+fn :: writes first Tensor[U8] => Tensor[U8]
+      writes first t =
+        t_(0) = 33
+        t
+
+fn :: wrong tensor String Tensor[U8] String Int => Int
+      wrong tensor a t big n =
+        s = tensor to str t
+        (miss (a == (str slice big 2 (2 + n)))) + (miss ((str len s) == n)) + (miss ((str char at s 0) == 33)) + (miss ((str slice s 1 n) == (str slice a 1 n))) + (miss ((str char at a 0) == (str char at big 2)))
+
+fn :: main => ()
+      main =
+        big = grow 14 "0123456789abcdef"
+        echo ("holders, wrong: " + (int to str ((wrong at big 5) + (wrong at big 64) + (wrong at big 3000))))

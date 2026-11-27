@@ -1,0 +1,48 @@
+-- @tests TS-VM-004
+-- aspect: result, neighbours, targets
+-- case: texts kept in the fields of a record, in a tuple and in a list give back their lengths when three lists of a thousand of each are walked
+-- source: FR-VM-004 AC-1
+-- expect-output:
+--   80000 80000 80000
+
+type Entry = Entry String String
+
+fn :: grow Int String => String
+      grow k acc
+        | k == 0 = acc
+        | otherwise = grow (k - 1) (acc + acc)
+
+fn :: entries String Int [Entry] => [Entry]
+      entries big i acc
+        | i >= 1000 = acc
+        | otherwise = entries big (i + 1) (acc :: [Entry (str slice big i (i + 16)) (str slice big (i + 5) (i + 69))])
+
+fn :: pairs String Int [(String, String)] => [(String, String)]
+      pairs big i acc
+        | i >= 1000 = acc
+        | otherwise = pairs big (i + 1) (acc :: [((str slice big i (i + 16)), (str slice big (i + 5) (i + 69)))])
+
+fn :: lists of two String Int [[String]] => [[String]]
+      lists of two big i acc
+        | i >= 1000 = acc
+        | otherwise = lists of two big (i + 1) (acc :: [[(str slice big i (i + 16)), (str slice big (i + 5) (i + 69))]])
+
+fn :: sum entries [Entry] Int => Int
+      sum entries [] total =  total
+      sum entries ((Entry k v):rest) total =  sum entries rest (total + (str len k) + (str len v))
+
+fn :: sum pairs [(String, String)] Int => Int
+      sum pairs [] total =  total
+      sum pairs ((k, v):rest) total =  sum pairs rest (total + (str len k) + (str len v))
+
+fn :: sum lists [[String]] Int => Int
+      sum lists [] total =  total
+      sum lists ((k:v:[]):rest) total =  sum lists rest (total + (str len k) + (str len v))
+
+fn :: main => ()
+      main =
+        big = grow 14 "0123456789abcdef"
+        a = sum entries (entries big 0 []) 0
+        b = sum pairs (pairs big 0 []) 0
+        c = sum lists (lists of two big 0 []) 0
+        echo a b c

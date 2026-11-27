@@ -1,0 +1,35 @@
+-- @tests TS-VM-004
+-- aspect: result, neighbours, targets
+-- case: at each of 44 lengths where a block of the allocator changes (0 to 4097), a text made by `str slice` has its length, a text made from it with one byte added has one more and its last byte, and cutting that back gives the first text
+-- source: FR-VM-004 AC-6
+-- expect-output:
+--   44 sizes, wrong: 0
+
+fn :: grow Int String => String
+      grow k acc
+        | k == 0 = acc
+        | otherwise = grow (k - 1) (acc + acc)
+
+fn :: sizes => [Int]
+      sizes =  [0, 1, 7, 8, 9, 15, 16, 17, 23, 24, 25, 31, 32, 33, 39, 40, 41, 47, 48, 49, 55, 56, 57, 63, 64, 65, 87, 88, 89, 119, 120, 121, 183, 184, 185, 247, 248, 249, 4087, 4088, 4089, 4095, 4096, 4097]
+
+fn :: wrong at String Int => Int
+      wrong at big n =
+        a = str slice big 3 (3 + n)
+        b = a + "x"
+        c = str slice b 0 n
+        (flag ((str len a) != n)) + (flag ((str len b) != (n + 1))) + (flag (c != a)) + (flag ((str char at b n) != 120))
+
+fn :: flag Bool => Int
+      flag True =  1
+      flag False =  0
+
+fn :: walk String [Int] Int Int => Int
+      walk big [] count bad =  (count * 1000) + bad
+      walk big (n:rest) count bad =  walk big rest (count + 1) (bad + (wrong at big n))
+
+fn :: main => ()
+      main =
+        big = grow 14 "0123456789abcdef"
+        r = walk big sizes 0 0
+        echo ((int to str (r / 1000)) + " sizes, wrong: " + (int to str (r % 1000)))

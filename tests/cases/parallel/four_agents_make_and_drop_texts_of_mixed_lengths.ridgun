@@ -1,0 +1,47 @@
+-- @tests TS-VM-004
+-- aspect: result, context, memory
+-- case: four agents that at the same time make and drop 200 000 texts each, of lengths 0 to 256 by a different rule for each, give the totals worked out by hand, and the blocks in use do not grow with the work
+-- source: FR-VM-004 AC-7
+-- expect-output:
+--   25594519 25595950 25597381 25599729
+--   blocks grew by more than 100: False
+-- max-ms: 30000
+
+fn :: grow Int String => String
+      grow k acc
+        | k == 0 = acc
+        | otherwise = grow (k - 1) (acc + acc)
+
+fn :: bool text Bool => String
+      bool text True =  "True"
+      bool text False =  "False"
+
+-- one text for each place, of length (i * k) % 257, dropped as soon as its length is added
+fn :: sum lengths String Int Int Int => Int
+      sum lengths big i k total
+        | i >= 200000 = total
+        | otherwise = sum lengths big (i + 1) k (total + (str len (str slice big 0 ((i * k) % 257))))
+
+fn :: make texts Int => Int
+      make texts k =  sum lengths (grow 9 "0123456789abcdef") 0 k 0
+
+fn :: main => ()
+      main =
+        n0 = cmm live blocks
+        a = agent make texts
+        b = agent make texts
+        c = agent make texts
+        d = agent make texts
+        send 1 to a
+        send 2 to b
+        send 3 to c
+        send 5 to d
+        ra = receive from a
+        rb = receive from b
+        rc = receive from c
+        rd = receive from d
+        n1 = cmm live blocks
+        echo ra rb rc rd
+        -- 1.0.96 ends this with a difference of some blocks (see TS-VM-004, "Measured"); what must
+        -- hold is that it does not grow with the work (800 000 texts)
+        echo ("blocks grew by more than 100: " + (bool text ((n1 - n0) > 100)))

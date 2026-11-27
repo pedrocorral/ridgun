@@ -1,0 +1,43 @@
+-- @tests TS-VM-004
+-- aspect: result, neighbours, targets
+-- case: a text that grows by `+` one byte at a time from 0 to 5000 bytes has the right length at every step, and the text at the end equals the text of 5000 bytes made in one go
+-- source: FR-VM-004 AC-6
+-- expect-output:
+--   grown to 5000, wrong lengths: 0
+--   equal to the text made in one go: True
+
+fn :: grow Int String => String
+      grow k acc
+        | k == 0 = acc
+        | otherwise = grow (k - 1) (acc + acc)
+
+fn :: bool text Bool => String
+      bool text True =  "True"
+      bool text False =  "False"
+
+fn :: next byte Int => String
+      next byte i =  str slice "0123456789abcdef" (i % 16) ((i % 16) + 1)
+
+fn :: count wrong lengths String Int Int Int => Int
+      count wrong lengths s i n bad
+        | i >= n = bad + (if wrong (str len s) n)
+        | (str len s) != i = count wrong lengths (s + (next byte i)) (i + 1) n (bad + 1)
+        | otherwise = count wrong lengths (s + (next byte i)) (i + 1) n bad
+
+fn :: if wrong Int Int => Int
+      if wrong a b
+        | a != b = 1
+        | otherwise = 0
+
+fn :: build String Int Int => String
+      build s i n
+        | i >= n = s
+        | otherwise = build (s + (next byte i)) (i + 1) n
+
+fn :: main => ()
+      main =
+        big = grow 9 "0123456789abcdef"
+        grown = build "" 0 5000
+        once = str slice big 0 5000
+        echo ("grown to " + (int to str (str len grown)) + ", wrong lengths: " + (int to str (count wrong lengths "" 0 5000 0)))
+        echo ("equal to the text made in one go: " + (bool text (grown == once)))

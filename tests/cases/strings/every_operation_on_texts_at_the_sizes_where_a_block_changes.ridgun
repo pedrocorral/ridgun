@@ -1,0 +1,68 @@
+-- @tests TS-VM-004
+-- aspect: result, neighbours, targets, context
+-- case: at each of 44 lengths where a block of the allocator changes, length, byte at a place, the six comparisons, concatenation, starts with, contains, a slice and `char from code` of a text agree with a slower way that does not use them (a walk with `str char at`)
+-- source: FR-VM-004 AC-10
+-- expect-output:
+--   44 sizes, wrong: 0
+
+fn :: grow Int String => String
+      grow k acc
+        | k == 0 = acc
+        | otherwise = grow (k - 1) (acc + acc)
+
+fn :: sizes => [Int]
+      sizes =  [0, 1, 7, 8, 9, 15, 16, 17, 23, 24, 25, 31, 32, 33, 39, 40, 41, 47, 48, 49, 55, 56, 57, 63, 64, 65, 87, 88, 89, 119, 120, 121, 183, 184, 185, 247, 248, 249, 4087, 4088, 4089, 4095, 4096, 4097]
+
+-- 1 when the claim does not hold
+fn :: miss Bool => Int
+      miss True =  0
+      miss False =  1
+
+-- the places from i to limit where a byte is read (str char at gives -1 outside the text)
+fn :: count places String Int Int Int => Int
+      count places s i limit acc
+        | i >= limit = acc
+        | (str char at s i) != (0 - 1) = count places s (i + 1) limit (acc + 1)
+        | otherwise = count places s (i + 1) limit acc
+
+-- the same bytes, by a walk with str char at
+fn :: same bytes String String => Bool
+      same bytes a b
+        | (str len a) != (str len b) = False
+        | otherwise = same from a b 0
+
+fn :: same from String String Int => Bool
+      same from a b i
+        | i >= (str len a) = True
+        | (str char at a i) != (str char at b i) = False
+        | otherwise = same from a b (i + 1)
+
+-- what is claimed of the first byte (only for a text that has one)
+fn :: first byte wrong String Int => Int
+      first byte wrong a n
+        | n < 1 = 0
+        | otherwise = miss ((char from code (str char at a 0)) == (str slice a 0 1))
+
+fn :: wrong at String Int => Int
+      wrong at big n =
+        a = str slice big 5 (5 + n)
+        b = str slice big 5 (5 + n)
+        c = a + "!"
+        d = str concat a c
+        (miss ((str len a) == n)) + (miss ((count places a 0 (n + 3) 0) == n)) + (wrong compare a b c) + (miss (same bytes a b)) + (miss (same bytes (str slice d 0 n) a)) + (miss (same bytes (str slice d n (2 * n + 1)) c)) + (miss ((str len d) == (2 * n + 1))) + (wrong search a c) + (first byte wrong a n) + (miss ((str slice a 0 0) == "")) + (miss ((str slice a n n) == "")) + (miss ((str slice a 0 n) == a))
+
+fn :: wrong compare String String String => Int
+      wrong compare a b c =  (miss (a == b)) + (miss (not (a != b))) + (miss (a != c)) + (miss (a < c)) + (miss (not (c < a))) + (miss (a <= b)) + (miss (a >= b)) + (miss (c > a))
+
+fn :: wrong search String String => Int
+      wrong search a c =  (miss (str starts with c a)) + (miss (not (str starts with a c))) + (miss (str contains c a)) + (miss (not (str contains a "!"))) + (miss (str contains c "!"))
+
+fn :: walk String [Int] Int Int => Int
+      walk big [] count bad =  (count * 100000) + bad
+      walk big (n:rest) count bad =  walk big rest (count + 1) (bad + (wrong at big n))
+
+fn :: main => ()
+      main =
+        big = grow 14 "0123456789abcdef"
+        r = walk big sizes 0 0
+        echo ((int to str (r / 100000)) + " sizes, wrong: " + (int to str (r % 100000)))

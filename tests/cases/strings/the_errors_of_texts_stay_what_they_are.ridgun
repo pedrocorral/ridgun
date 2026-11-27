@@ -1,0 +1,31 @@
+-- @tests TS-VM-004
+-- aspect: errors, result
+-- case: what a text answers outside its bounds stays what it is for texts of 0, 5 and 64 bytes: a byte at a place outside gives -1, a slice outside gives the part that is inside (or nothing), and `str to int` of a text that is not a number gives 0 and does not stop the program
+-- source: FR-VM-004 AC-10
+-- expect-output:
+--   length 0 bytes at -1, at the length, past it: -1 -1 -1
+--   length 0 slices [ 0 0 0 0 ]
+--   length 5 bytes at -1, at the length, past it: -1 -1 -1
+--   length 5 slices [ 0 5 0 2 ]
+--   length 64 bytes at -1, at the length, past it: -1 -1 -1
+--   length 64 slices [ 0 64 0 2 ]
+--   str to int of "", "12x", "x12", "-", " 7": 0 0 0 0 7
+
+fn :: grow Int String => String
+      grow k acc
+        | k == 0 = acc
+        | otherwise = grow (k - 1) (acc + acc)
+
+fn :: report String => ()
+      report s =
+        n = str len s
+        echo "length" n "bytes at -1, at the length, past it:" (str char at s (0 - 1)) (str char at s n) (str char at s (n + 100))
+        echo "length" n "slices [" (str len (str slice s 3 1)) (str len (str slice s 0 (n + 50))) (str len (str slice s (n + 10) (n + 20))) (str len (str slice s (0 - 2) 2)) "]"
+
+fn :: main => ()
+      main =
+        big = grow 14 "0123456789abcdef"
+        report (str slice big 0 0)
+        report (str slice big 0 5)
+        report (str slice big 0 64)
+        echo "str to int of \"\", \"12x\", \"x12\", \"-\", \" 7\":" (str to int "") (str to int "12x") (str to int "x12") (str to int "-") (str to int " 7")

@@ -1,11 +1,24 @@
 ; ============================================================
 ; src/main/runtime/core/heap.ll
-; The heap allocator (ADR-0013). Blocks come in power-of-two size classes
-; (16 bytes to 2^40); each block starts with one word that holds its class,
-; and the caller gets the address after it. A freed block goes to the free
-; list of its class and is reused for the next request of that class. Fresh
-; blocks are cut from the current chunk; a new chunk comes from the PAL.
+; The heap allocator (ADR-0013, ADR-0022). Blocks come in size classes: from
+; 16 to 4 096 bytes a size at each power of two and one half way to the next
+; (16, 24, 32, 48, 64, 96, ... 3 072, 4 096), above that the powers of two up
+; to 2^40; each block starts with one word that holds its class, and the
+; caller gets the address after it. A freed block goes to the free list of its
+; class and is reused for the next request of that class. Fresh blocks are cut
+; from the current chunk; a new chunk comes from the PAL.
 ; Memory is never given back to the system.
+;
+; The classes (ADR-0022): the number of a class is an index that grows with
+; the size, not a logarithm.
+;   0          not a block (a header word of 0 ends a run)
+;   1 to 17    small: 16 24 32 48 64 96 128 192 256 384 512 768 1024 1536
+;              2048 3072 4096. With j = class - 1 the size is
+;              (16 + 8 * (j and 1)) << (j >> 1).
+;   18 to 45   large: 2^13 to 2^40, the size is 1 << (class - 5).
+; A request of n bytes needs n + 8 (the class word) and gets the smallest block
+; that holds it. Every size is a multiple of 8: the address a program gets is
+; the block plus 8, as it was with the powers of two.
 ; ============================================================
 
 declare i64 @__rg_pal_alloc_chunk(i64)
@@ -38,18 +51,50 @@ define void @rg_heap_init(i64 %start, i64 %end) {
   ret void
 }
 
-; The class of a request of n bytes: the smallest c >= 4 with 2^c >= n + 8.
+; The class of a request of n bytes: the smallest class whose block holds n + 8.
+; With need = n + 8 and b the smallest number with 2^b >= need:
+;   need <= 16            class 1
+;   need <= 4096          2b - 7 - half, half = 1 when 4 * need <= 3 * 2^b
+;   above                 b + 5
 define internal i64 @rg_class(i64 %n) alwaysinline {
-  %need = add i64 %n, 7
-  %lz = call i64 @llvm.ctlz.i64(i64 %need, i1 false)
-  %c = sub i64 64, %lz
-  %small = icmp ult i64 %c, 4
-  %r = select i1 %small, i64 4, i64 %c
+  %need = add i64 %n, 8
+  %t = add i64 %n, 7
+  %lz = call i64 @llvm.ctlz.i64(i64 %t, i1 false)
+  %b = sub i64 64, %lz
+  %bs = and i64 %b, 63
+  %need4 = shl i64 %need, 2
+  %b3 = shl i64 3, %bs
+  %hf = icmp ule i64 %need4, %b3
+  %hfi = zext i1 %hf to i64
+  %b2 = shl i64 %b, 1
+  %m0 = sub i64 %b2, 7
+  %mid = sub i64 %m0, %hfi
+  %large = add i64 %b, 5
+  %isbig = icmp ugt i64 %need, 4096
+  %tiny = icmp ule i64 %need, 16
+  %r1 = select i1 %isbig, i64 %large, i64 %mid
+  %r = select i1 %tiny, i64 1, i64 %r1
+  ret i64 %r
+}
+
+; The size of a block of class c (1 to 45).
+define internal i64 @rg_block_size(i64 %c) alwaysinline {
+  %j = sub i64 %c, 1
+  %odd = and i64 %j, 1
+  %o8 = shl i64 %odd, 3
+  %base = add i64 %o8, 16
+  %sh = lshr i64 %j, 1
+  %small = shl i64 %base, %sh
+  %lg = sub i64 %c, 5
+  %lgs = and i64 %lg, 63
+  %large = shl i64 1, %lgs
+  %isl = icmp ugt i64 %c, 17
+  %r = select i1 %isl, i64 %large, i64 %small
   ret i64 %r
 }
 
 ; ── Small blocks: runs ───────────────────────────────────────
-; A block of class 4 to 12 (16 bytes to 4 KiB) is cut from a RUN: 1 MiB of
+; A block of class 1 to 17 (16 bytes to 4 KiB) is cut from a RUN: 1 MiB of
 ; memory at an address that is a multiple of 1 MiB, with a header of 64 bytes.
 ; The blocks of a run are cut one after another and are not given again one
 ; by one: a free block only has a mark in its class word (256), and the run
@@ -92,13 +137,14 @@ define internal i64 @rg_class(i64 %n) alwaysinline {
 ; first round of the measure of item 15 took twice the time.)
 ; The rings of a slot are one zeroed block of the PAL, made at the first use
 ; (a table in the image would add its 46 KiB to every program of the pure
-; x86-64 back end). For class c: 72 words at (c - 4) * 72: the place of the
-; next block, the number of blocks, six words not used, 64 blocks.
+; x86-64 back end). For class c: 72 words at (c - 1) * 72: the place of the
+; next block, the number of blocks, six words not used, 64 blocks. 17 classes:
+; 9 792 bytes in a table of 12 288 (ADR-0022; it was 9 classes in 8 192).
 @rg_hot = internal global [72 x i64] zeroinitializer, align 64
 
 define internal i64 @rg_hot_table(i64 %s) noinline {
 entry:
-  %t = call i64 @__rg_pal_alloc_chunk(i64 8192)
+  %t = call i64 @__rg_pal_alloc_chunk(i64 12288)
   %none = icmp eq i64 %t, 0
   br i1 %none, label %oom, label %ok
 oom:
@@ -198,12 +244,12 @@ look:
   %bp = inttoptr i64 %blk to ptr
   %hdr = load i64, ptr %bp, align 8
   %c = and i64 %hdr, 63
-  %lo = icmp ult i64 %c, 4
-  %hi = icmp ugt i64 %c, 12
+  %lo = icmp eq i64 %c, 0
+  %hi = icmp ugt i64 %c, 17
   %bad = or i1 %lo, %hi
   br i1 %bad, label %done, label %ok
 ok:
-  %size = shl i64 1, %c
+  %size = call i64 @rg_block_size(i64 %c)
   %mark = and i64 %hdr, 256
   %isfree = icmp ne i64 %mark, 0
   br i1 %isfree, label %push, label %step
@@ -393,7 +439,7 @@ entry:
   %hnotbl = icmp eq i64 %ht, 0
   br i1 %hnotbl, label %slist, label %hlook
 hlook:
-  %c4 = sub i64 %c, 4
+  %c4 = sub i64 %c, 1
   %hoff = mul i64 %c4, 576
   %hbase = add i64 %ht, %hoff
   %hheadp = inttoptr i64 %hbase to ptr
@@ -428,7 +474,7 @@ spop:
   %su = add i64 %shead, 8
   ret i64 %su
 scut:
-  %size = shl i64 1, %c
+  %size = call i64 @rg_block_size(i64 %c)
   %sbp = getelementptr inbounds [72 x i64], ptr @rg_sbump, i64 0, i64 %sl
   %sep = getelementptr inbounds [72 x i64], ptr @rg_sbump_end, i64 0, i64 %sl
   %sb = load i64, ptr %sbp, align 8
@@ -534,13 +580,13 @@ entry:
   %abv = load i64, ptr %abp, align 8
   %abn = add i64 %abv, %n
   store i64 %abn, ptr %abp, align 8
-  %is_small = icmp ule i64 %c, 12
+  %is_small = icmp ule i64 %c, 17
   br i1 %is_small, label %small, label %large
 small:
   %rs = tail call i64 @rg_small_take(i64 %s, i64 %c)
   ret i64 %rs
 large:
-  %size = shl i64 1, %c
+  %size = call i64 @rg_block_size(i64 %c)
   %rl = tail call i64 @rg_large_take(i64 %s, i64 %c, i64 %size)
   ret i64 %rl
 }
@@ -564,7 +610,7 @@ entry:
   %hdr = load i64, ptr %bp0, align 8
   %c = and i64 %hdr, 63
   %s = call i64 @rg_slot()
-  %is_small = icmp ule i64 %c, 12
+  %is_small = icmp ule i64 %c, 17
   br i1 %is_small, label %small, label %listed
 small:
   %sl = shl i64 %s, 3
@@ -576,7 +622,7 @@ mktbl:
   tail call void @rg_free_first(i64 %p, i64 %s)
   ret void
 ring:
-  %c4 = sub i64 %c, 4
+  %c4 = sub i64 %c, 1
   %hoff = mul i64 %c4, 576
   %hbase = add i64 %ht, %hoff
   %hheadp = inttoptr i64 %hbase to ptr
@@ -675,7 +721,7 @@ define i64 @rg_alloc_size(i64 %p) {
   %bp = inttoptr i64 %blk to ptr
   %hdr = load i64, ptr %bp, align 8
   %c = and i64 %hdr, 63
-  %size = shl i64 1, %c
+  %size = call i64 @rg_block_size(i64 %c)
   %u = sub i64 %size, 8
   ret i64 %u
 }

@@ -1,0 +1,17 @@
+-- @tests TS-VM-004
+-- aspect: memory, result
+-- case: a list of a million lists of two whole numbers, kept, takes no more than the peak memory of 1.0.96 (measured, see the table "Measured" of TS-VM-004); step A of FR-VM-004 must lower it by a fifth of what is over 27 MB
+-- source: FR-VM-004 AC-3
+-- expect-output:
+--   1000000
+-- max-rss-mb: 205
+
+fn :: lists Int Int [[Int]] => [[Int]]
+      lists i n acc
+        | i >= n = acc
+        | otherwise = lists (i + 1) n (acc :: [[i, i + 1]])
+
+fn :: main => ()
+      main =
+        a = lists 0 1000000 []
+        echo (list len a)

@@ -1,0 +1,39 @@
+-- @tests TS-VM-004
+-- aspect: result, context
+-- case: a function with clauses on literal texts answers the same for the literal, for the same text made by `str slice` or by `+`, and for a text one byte longer; a text put inside a text by interpolation has the length of its parts; a literal used a million times leaves no block
+-- source: FR-VM-004 AC-10, AC-11
+-- expect-output:
+--   1 2 3 1 1 2 3 0 0 0
+--   <0123456789abcdef0123|42|0123456789abcdef0123> 46
+--   8000000 0
+
+fn :: grow Int String => String
+      grow k acc
+        | k == 0 = acc
+        | otherwise = grow (k - 1) (acc + acc)
+
+fn :: kind String => Int
+      kind "alpha" =  1
+      kind "" =  2
+      kind "0123456789abcdef0123456789abcdef" =  3
+      kind _ =  0
+
+fn :: constant => String
+      constant =  "constant"
+
+fn :: many Int Int => Int
+      many 0 total =  total
+      many n total =  many (n - 1) (total + (str len constant))
+
+fn :: main => ()
+      main =
+        big = grow 14 "0123456789abcdef"
+        echo (kind "alpha") (kind "") (kind "0123456789abcdef0123456789abcdef") (kind ("al" + "pha")) (kind (str slice "xalphay" 1 6)) (kind (str slice big 3 3)) (kind (str slice big 0 32)) (kind ("alpha" + "!")) (kind (str slice big 0 33)) (kind "x")
+        a = str slice big 0 20
+        n = 42
+        s = "<{a}|{n}|{a}>"
+        echo s (str len s)
+        n0 = cmm live blocks
+        total = many 1000000 0
+        n1 = cmm live blocks
+        echo total (n1 - n0)
