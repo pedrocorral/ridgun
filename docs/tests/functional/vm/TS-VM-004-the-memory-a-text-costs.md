@@ -263,7 +263,7 @@ Where each bound lives (changed on 2026-11-27, with step A, see ADR-0022): the *
 
 For the three files of 2.5: after step A, the measured peak of today less a fifth of what is over 27 MB (the program with nothing kept): 150, 198 and 150 MB in the script. For 2.6: after step A 160; after steps A and B 90.
 
-Measured with step A (1.0.97), LLVM back end and pure x86-64 encoder: 133, 137, 207, 362 (texts of 4, 16, 64, 200 bytes), 141, 191, 141 (tuples, records, lists), 143 (five rounds), 17 (one text in many places). WebAssembly: 166, 181, 276, 397, 194, 261, 194, 187, 19: the same as with 1.0.96 within noise, which is why those bounds are not asked of it.
+Measured with steps A and B (1.0.98), LLVM and pure x86-64: 72, 72, 117, 267 (texts of 4, 16, 64, 200 bytes), 141, 191, 141 (tuples, records, lists), 73 (five rounds). Measured with step A (1.0.97), LLVM back end and pure x86-64 encoder: 133, 137, 207, 362 (texts of 4, 16, 64, 200 bytes), 141, 191, 141 (tuples, records, lists), 143 (five rounds), 17 (one text in many places). WebAssembly: 166, 181, 276, 397, 194, 261, 194, 187, 19: the same as with 1.0.96 within noise, which is why those bounds are not asked of it.
 
 ## Measured (ridgunc 1.0.96, 2026-11-27)
 Peak resident memory, read with `-- max-rss-mb: 1` through the runner (`peak resident memory N MB (K kB)`). The LLVM back end and the pure x86-64 encoder differ by a few kB, so one value stands for both.
@@ -313,3 +313,7 @@ The fixed hashes of `the_same_bytes_give_the_same_hash_however_the_text_was_made
 - AC-7 → 3.2.
 - AC-8 → 3.1, and the two cases of `tests/cases/perf` that FR-VM-004 names (they exist; nothing to write).
 - AC-9 → the runner runs every case on the LLVM back end and the pure x86-64 encoder; WebAssembly with `FLAGS=--wasm`. A case with `max-rss-mb` is checked for its memory on every back end the runner checks it on; when WebAssembly cannot hold a million texts under the bound, the writer reports it and does not change the bound.
+
+## Added with step B (1.0.98, 2026-11-28)
+- `tests/runtime/run-texts-in-the-old-runtime.sh` (a step of the gate): the images that keep the old runtime (the blob) read a text in the old form; the program of the script uses `str char at` (in and out of bounds, texts of 0 to 5 000 bytes) and `sort by texts`, and its output with `RIDGUN_RUNTIME=old` and the pure x86-64 encoder must be the output of the LLVM back end. It fails with the compiler built before the two routines had a second form. Aspects: errors, context, neighbours, result.
+- `tests/cases/perf/a_loop_that_joins_slices_and_reads_texts_takes_little_time.ridgun`: a million steps that join, slice and read a text, bound 500 ms (1.0.98: 125 ms; 1.0.97 about 165). Aspects: speed, context.

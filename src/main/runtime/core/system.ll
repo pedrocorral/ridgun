@@ -449,12 +449,12 @@ entry:
   %n = call i64 @__rg_pal_read(i64 %fd, i64 %d, i64 %m)
   %neg = icmp slt i64 %n, 0
   %got = select i1 %neg, i64 0, i64 %n
-  %h = call i64 @rg_w1(i64 %s)
-  call void @rg_vset_len(i64 %h, i64 %got)
+  call void @rg_str_set_len(i64 %s, i64 %got)
   ret i64 %s
 }
 
 declare i64 @rg_str_alloc(i64, i64)
+declare void @rg_str_set_len(i64, i64)
 
 define internal i64 @rg_str_alloc_n(i64 %n) {
   %s = call i64 @rg_str_alloc(i64 %n, i64 %n)

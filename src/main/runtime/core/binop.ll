@@ -30,6 +30,8 @@ declare i64 @rg_vec_item(i64, i64)
 declare i64 @rg_str_data(i64)
 declare i64 @rg_str_len(i64)
 declare i64 @rg_str_alloc(i64, i64)
+declare i64 @rg_str_cap(i64)
+declare void @rg_str_set_len(i64, i64)
 declare i64 @rg_list_at(i64, i64)
 declare i64 @rg_list_len(i64)
 declare i64 @rg_list_alloc(i64, i64)
@@ -626,21 +628,36 @@ no:
   ret i1 false
 }
 
+; 1 when the String is held only here and its block has room for `more` bytes after its end.
+define i1 @rg_str_can_grow(i64 %o, i64 %more) {
+entry:
+  %rc = call i64 @rg_rc(i64 %o)
+  %one = icmp sle i64 %rc, 1
+  br i1 %one, label %room, label %no
+room:
+  %cap = call i64 @rg_str_cap(i64 %o)
+  %len = call i64 @rg_str_len(i64 %o)
+  %need = add i64 %len, %more
+  %ok = icmp sle i64 %need, %cap
+  ret i1 %ok
+no:
+  ret i1 false
+}
+
 ; String a + b (both taken).
 define i64 @rg_str_concat(i64 %a, i64 %b) {
 entry:
   %la = call i64 @rg_str_len(i64 %a)
   %lb = call i64 @rg_str_len(i64 %b)
   %db = call i64 @rg_str_data(i64 %b)
-  %grow = call i1 @rg_can_grow(i64 %a, i64 %lb)
+  %grow = call i1 @rg_str_can_grow(i64 %a, i64 %lb)
   br i1 %grow, label %inplace, label %fresh
 inplace:
   %da = call i64 @rg_str_data(i64 %a)
   %end = add i64 %da, %la
   call void @rg_copy(i64 %end, i64 %db, i64 %lb)
-  %h = call i64 @rg_w1(i64 %a)
   %n = add i64 %la, %lb
-  call void @rg_vset_len(i64 %h, i64 %n)
+  call void @rg_str_set_len(i64 %a, i64 %n)
   %x = call i64 @__rg_rt_drop_val(i64 %b)
   ret i64 %a
 fresh:

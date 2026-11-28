@@ -15,9 +15,9 @@
 # that holds on the three (it says "nothing got worse than 1.0.96"); the bounds here are the
 # promise of each step.
 #
-# The bounds, in MB. Step A (1.0.97): the values of the column "After step A" of the table
-# "Bounds" of docs/tests/functional/vm/TS-VM-004-the-memory-a-text-costs.md. The author of
-# step B lowers them to the column "After steps A and B", here and in that table.
+# The bounds, in MB: the column "After steps A and B" (1.0.98) of the table "Bounds" of
+# docs/tests/functional/vm/TS-VM-004-the-memory-a-text-costs.md. The small objects keep the
+# bounds of step A (they are not texts).
 # Run from the repository root:  sh tests/runtime/run-memory-of-texts.sh   RIDGUNC=/path
 set -u
 ulimit -v 8000000
@@ -64,14 +64,14 @@ check() { # check <case name> <bound in MB>
   done
 }
 
-check a_million_texts_of_4_bytes_kept 141
-check a_million_texts_of_16_bytes_kept 148
-check a_million_texts_of_64_bytes_kept 221
-check a_million_texts_of_200_bytes_kept 381
+check a_million_texts_of_4_bytes_kept 77
+check a_million_texts_of_16_bytes_kept 77
+check a_million_texts_of_64_bytes_kept 125
+check a_million_texts_of_200_bytes_kept 285
 check a_million_tuples_of_two_numbers_kept 150
 check a_million_records_of_two_fields_kept 198
 check a_million_lists_of_two_numbers_kept 150
-check a_million_texts_made_and_dropped_five_rounds_leave_nothing 160
+check a_million_texts_made_and_dropped_five_rounds_leave_nothing 90
 
 if [ "$fail" -eq 0 ]; then echo "$n runs of a million texts and small objects: every peak is under its bound"; fi
 exit $fail

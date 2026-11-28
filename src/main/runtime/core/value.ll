@@ -23,6 +23,7 @@
 
 declare i64 @rg_alloc(i64)
 declare void @rg_free(i64)
+declare i64 @rg_alloc_size(i64)
 declare void @rg_copy(i64, i64, i64)
 declare i64 @__rg_pal_write(i64, i64, i64)
 declare void @__rg_pal_exit(i64)
@@ -298,18 +299,17 @@ define internal i64 @rg_drop_last(i64 %v) noinline {
 entry:
   %a = sub i64 %v, 8
   %t = call i64 @rg_tag(i64 %v)
+  %isstr = icmp eq i64 %t, 1
+  br i1 %isstr, label %free, label %kids
+kids:
   %w1 = call i64 @rg_w1(i64 %v)
   %w2 = call i64 @rg_w2(i64 %v)
-  switch i64 %t, label %free [ i64 1, label %bytes
-                               i64 2, label %vals
+  switch i64 %t, label %free [ i64 2, label %vals
                                i64 3, label %vals
                                i64 4, label %adt
                                i64 5, label %tensor
                                i64 6, label %vals
                                i64 7, label %job ]
-bytes:
-  call void @rg_vrelease(i64 %w1, i1 false)
-  br label %free
 vals:
   call void @rg_vrelease(i64 %w1, i1 true)
   br label %free
@@ -332,14 +332,22 @@ free:
 
 ; ── Strings ──────────────────────────────────────────────────
 
-; A new String of n bytes (contents not set) with room for cap bytes.
+; A String is one block [reference count][tag = 1][length][bytes ...] (ADR-0022, step B):
+; the count at o - 8, the tag at o, the length at o + 8, the bytes from o + 16. The room after
+; the bytes is what the block has beyond them (rg_str_cap); nothing else is stored.
+
+; A new String of n bytes (contents not set) with room for at least cap bytes.
 define i64 @rg_str_alloc(i64 %n, i64 %cap) {
   %big = icmp sgt i64 %n, %cap
-  %c0 = select i1 %big, i64 %n, i64 %cap
-  %small = icmp slt i64 %c0, 8
-  %c = select i1 %small, i64 8, i64 %c0
-  %h = call i64 @rg_vec(i64 %c, i64 %n, i64 1)
-  %o = call i64 @rg_obj(i64 1, i64 %h, i64 0)
+  %c = select i1 %big, i64 %n, i64 %cap
+  %sz = add i64 %c, 24
+  %b = call i64 @rg_alloc(i64 %sz)
+  call void @rg_st(i64 %b, i64 1)
+  %o = add i64 %b, 8
+  call void @rg_st(i64 %o, i64 1)
+  %a1 = add i64 %o, 8
+  call void @rg_st(i64 %a1, i64 %n)
+  call void @rg_live_add(i64 1)
   ret i64 %o
 }
 
@@ -352,15 +360,28 @@ define i64 @rg_str_from(i64 %src, i64 %n) {
 }
 
 define i64 @rg_str_data(i64 %o) alwaysinline {
-  %h = call i64 @rg_w1(i64 %o)
-  %d = call i64 @rg_vdata(i64 %h)
+  %d = add i64 %o, 16
   ret i64 %d
 }
 
 define i64 @rg_str_len(i64 %o) alwaysinline {
-  %h = call i64 @rg_w1(i64 %o)
-  %n = call i64 @rg_vlen(i64 %h)
+  %a = add i64 %o, 8
+  %n = call i64 @rg_ld(i64 %a)
   ret i64 %n
+}
+
+define void @rg_str_set_len(i64 %o, i64 %n) alwaysinline {
+  %a = add i64 %o, 8
+  call void @rg_st(i64 %a, i64 %n)
+  ret void
+}
+
+; The bytes the block of a String can hold.
+define i64 @rg_str_cap(i64 %o) alwaysinline {
+  %b = sub i64 %o, 8
+  %sz = call i64 @rg_alloc_size(i64 %b)
+  %c = sub i64 %sz, 24
+  ret i64 %c
 }
 
 ; 1 when the n bytes at a and at b are equal.

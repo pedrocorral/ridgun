@@ -1,0 +1,23 @@
+-- @tests TS-VM-004
+-- aspect: speed, context
+-- case: one million steps that each join a text with the digits of the step, cut six bytes off it, and read its length and its first byte (a text that grows in place for a thousand steps and is then dropped) take no more than 1.1 times the time of 1.0.97, which was about 165 ms (a third of 490 ms for three million steps); the bound has a margin of three for a loaded machine
+-- source: FR-VM-004 AC-8
+-- expect-output:
+--   58995863
+-- max-ms: 500
+
+fn :: next String Int => String
+      next acc i
+        | (i % 1000) == 0 = ""
+        | otherwise = acc
+
+fn :: loop Int String Int => Int
+      loop i acc n
+        | i >= 1000000 = n
+        | otherwise =
+          s = acc + (int to str i)
+          t = str slice s 0 6
+          loop (i + 1) (next s i) (n + (str len t) + (str char at s 0))
+
+fn :: main => ()
+      main = echo (loop 0 "" 0)

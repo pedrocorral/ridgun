@@ -188,9 +188,7 @@ chk_tag:
   %is_str = icmp eq i32 %stag, 1
   br i1 %is_str, label %fast, label %slow
 fast:
-  %hp = getelementptr inbounds i8, ptr %sp, i64 8
-  %hdr = load ptr, ptr %hp, align 8
-  %lp = getelementptr inbounds i8, ptr %hdr, i64 16
+  %lp = getelementptr inbounds i8, ptr %sp, i64 8
   %dlen = load i64, ptr %lp, align 8
   %shl = shl i64 %dlen, 1
   %res = or i64 %shl, 1
@@ -224,15 +222,12 @@ chk_tag:
   br i1 %is_str, label %chk_bounds, label %slow
 chk_bounds:
   %idx = ashr i64 %iv, 1
-  %hp = getelementptr inbounds i8, ptr %sp, i64 8
-  %hdr = load ptr, ptr %hp, align 8
-  %lp = getelementptr inbounds i8, ptr %hdr, i64 16
+  %lp = getelementptr inbounds i8, ptr %sp, i64 8
   %dlen = load i64, ptr %lp, align 8
   %in_b = icmp ult i64 %idx, %dlen
   br i1 %in_b, label %load_b, label %oob
 load_b:
-  %dp = getelementptr inbounds i8, ptr %hdr, i64 8
-  %dptr = load ptr, ptr %dp, align 8
+  %dptr = getelementptr inbounds i8, ptr %sp, i64 16
   %bp = getelementptr inbounds i8, ptr %dptr, i64 %idx
   %b8 = load i8, ptr %bp, align 1
   %b64 = zext i8 %b8 to i64
@@ -707,11 +702,8 @@ chk_t:
   %is_s = icmp eq i32 %t, 1
   br i1 %is_s, label %load_s, label %done
 load_s:
-  %hp = getelementptr inbounds i8, ptr %p, i64 8
-  %hdr = load ptr, ptr %hp, align 8
-  %dp = getelementptr inbounds i8, ptr %hdr, i64 8
-  %dptr = load ptr, ptr %dp, align 8
-  %lp = getelementptr inbounds i8, ptr %hdr, i64 16
+  %dptr = getelementptr inbounds i8, ptr %p, i64 16
+  %lp = getelementptr inbounds i8, ptr %p, i64 8
   %dlen = load i64, ptr %lp, align 8
   store ptr %dptr, ptr %out_ptr, align 8
   store i64 %dlen, ptr %out_len, align 8

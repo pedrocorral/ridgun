@@ -67,7 +67,7 @@ Every heap value is an *RVal* of three words `[tag, w1, w2]`, made by `box_rval`
 |---|---|---|---|
 | 0, word `0` | `Real` | +8 IEEE-754 bits, +16 0 | `x86_64.ridgun:382-387` |
 | 0, word `0x8000000000000000` | boxed 64-bit integer | +8 the value, +16 0 | `llvm.ridgun:104` |
-| 1 | `String` | +8 pointer to an RcVec header; header +8 data, +16 length (bytes) | `runtime_ext.md:123-124` |
+| 1 | `String` | one block (1.0.98, ADR-0022): +8 length (bytes), bytes from +16; the room after them is the size of the block less 24 (before 1.0.98: +8 pointer to an RcVec header; header +8 data, +16 length) | `runtime_ext.md:123-124` |
 | 2 | `List` (also 1-D GenTensor) | +8 RcVec header (64-bit values); +16 start index | `runtime_ext.md:125`; `llvm.ridgun:751-755`; `gentensor.md:7` |
 | 4 | ADT value | +8 constructor name, String-like header (+8 data, +16 length); +16 fields header (+8 data, +16 length = arity) | `llvm.ridgun:104` (`match_adt_fast`) |
 | 5 | numeric `Tensor` | +8 shape header (+8 dims pointer, +16 rank); +16 data header (+8 pointer, +16 length) of raw 64-bit words | `runtime_ext.md:126`; `llvm.ridgun:109-112` |
@@ -82,9 +82,9 @@ Every heap value is an *RVal* of three words `[tag, w1, w2]`, made by `box_rval`
 
 An RcVec header is four words `{cap, data, len, rc}`. `box_rc_vec(ptr) -> ptr` makes one from a 3-word template `{cap, data, len}` (`llvm.ridgun:92`; `runtime_ext.md:253-255`, `vec_new` passes `{len, buf, len}`).
 
-- `runtime_ext.md:706` says: "A String's header is {capacity, data, length, rc}". The rc is `h[3]`, at +24.
+- `runtime_ext.md:706` says: "A String's header is {capacity, data, length, rc}". That was so up to 1.0.97; from 1.0.98 a String has no header (ADR-0022). The header is still the form of a List, a Tuple, a constructor name and the shape and data of a Tensor; its rc is `h[3]`, at +24.
 - TASK-0068 says the `::` path checks rc at +24 and a clone adds one to rc (`docs/road-map/completed/2026-11/TASK-0068-*.md:29`).
-- An RcVec buffer is freed by wrapping it as `{cap, data, 0}` in a String RVal and dropping that (`runtime_ext.md:705-738`).
+- An RcVec buffer is freed by wrapping it as `{cap, data, 0}` in a String RVal and dropping that (`runtime_ext.md:705-738`). Not so from 1.0.98: a String RVal is freed as one block, so a header is dropped with `rg_vrelease`.
 
 **CONFLICT / UNKNOWN (reference count location).** `compiler_optimizations.md:219` says an RVal has its refcount at offset -8. The rtx and TASK-0068 sources put rc in the RcVec header at +24. No readable source says which counter `clone_slot` (rt 5) and `drop_val` (rt 6) change for each tag, or whether both counters exist.
 
@@ -221,7 +221,7 @@ All match entries return `0` or `1` (not a Bool word) (`x86_64.ridgun:748-803`).
 Inline forms that the new runtime does not need to provide, but must keep compatible with:
 
 - `NMatchAdt` arity -1..-5 are inline checks on x86 (`x86_64.ridgun:353-362`). Their meaning per arity is **UNKNOWN** from readable source.
-- `NAdtField -1`: String length (header +16). `-2`: the length at +16 of the header at +16. `<= -10`: tensor dimension `-10-idx` from the shape (`llvm.ridgun:104`, `adt_field_neg`; `compiler.ridgun:2829-2830`).
+- `NAdtField -1`: the length of a List or Tensor (header +16; a String has its length at +8 of the value since 1.0.98 and is read by `str len`, not by this). `-2`: the length at +16 of the header at +16. `<= -10`: tensor dimension `-10-idx` from the shape (`llvm.ridgun:104`, `adt_field_neg`; `compiler.ridgun:2829-2830`).
 - `NNot` on an `Int` is `w xor -2`; on a boxed U64 it unboxes, inverts and reboxes (`llvm.ridgun:104`, `not_op`).
 
 Ownership and errors:

@@ -360,7 +360,8 @@ fn :: build win64 image Int Int Int Int Int [Int] Int [Int] Int String => [Int]
         page0 :: rt_bytes :: code_bytes :: rodata_bytes :: (zero bytes (text_aligned - payload_len)) :: (win idata section idata_rva (idata_rva + 4096 + 16)) :: layer :: (zero bytes ((align up layer_len 4096) - layer_len))
 
 fn :: emit x8664 pe64 spec Int RNativeProg => [Int]
-      emit x8664 pe64 spec chars (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
+      emit x8664 pe64 spec chars (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) =
+        fns = x86 old layout fns fns0 []
         rt_bytes = patch ud2 ((build x8664 rt base) :: win rt ext) (win rt sites)
         rt_len = list len rt_bytes
         region2_vaddr = 4198400 + rt_len

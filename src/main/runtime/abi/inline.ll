@@ -544,15 +544,12 @@ chk_tag:
   br i1 %is_str, label %chk_bounds, label %slow
 chk_bounds:
   %idx = ashr i64 %iv, 1
-  %hp = getelementptr inbounds i8, ptr %sp, i64 8
-  %hdr = load ptr, ptr %hp, align 8
-  %lp = getelementptr inbounds i8, ptr %hdr, i64 16
+  %lp = getelementptr inbounds i8, ptr %sp, i64 8
   %dlen = load i64, ptr %lp, align 8
   %in_b = icmp ult i64 %idx, %dlen
   br i1 %in_b, label %load_b, label %oob
 load_b:
-  %dp = getelementptr inbounds i8, ptr %hdr, i64 8
-  %dptr = load ptr, ptr %dp, align 8
+  %dptr = getelementptr inbounds i8, ptr %sp, i64 16
   %bp = getelementptr inbounds i8, ptr %dptr, i64 %idx
   %b8 = load i8, ptr %bp, align 1
   %b64 = zext i8 %b8 to i64
@@ -1009,17 +1006,11 @@ slow:
 fast:
   %pa = inttoptr i64 %a to ptr
   %pb = inttoptr i64 %b to ptr
-  %hap = getelementptr inbounds i8, ptr %pa, i64 8
-  %ha = load ptr, ptr %hap, align 8
-  %hbp = getelementptr inbounds i8, ptr %pb, i64 8
-  %hb = load ptr, ptr %hbp, align 8
-  %dap = getelementptr inbounds i8, ptr %ha, i64 8
-  %da = load ptr, ptr %dap, align 8
-  %dbp = getelementptr inbounds i8, ptr %hb, i64 8
-  %db = load ptr, ptr %dbp, align 8
-  %lap = getelementptr inbounds i8, ptr %ha, i64 16
+  %da = getelementptr inbounds i8, ptr %pa, i64 16
+  %db = getelementptr inbounds i8, ptr %pb, i64 16
+  %lap = getelementptr inbounds i8, ptr %pa, i64 8
   %la = load i64, ptr %lap, align 8
-  %lbp = getelementptr inbounds i8, ptr %hb, i64 16
+  %lbp = getelementptr inbounds i8, ptr %pb, i64 8
   %lb = load i64, ptr %lbp, align 8
   %alt = icmp ult i64 %la, %lb
   %m = select i1 %alt, i64 %la, i64 %lb
@@ -1230,9 +1221,7 @@ no:
 define i64 @__rg_peek_text_len(i64 %v) alwaysinline nounwind {
 entry:
   %p = inttoptr i64 %v to ptr
-  %hp = getelementptr inbounds i8, ptr %p, i64 8
-  %hdr = load ptr, ptr %hp, align 8
-  %lp = getelementptr inbounds i8, ptr %hdr, i64 16
+  %lp = getelementptr inbounds i8, ptr %p, i64 8
   %dlen = load i64, ptr %lp, align 8
   %shl = shl i64 %dlen, 1
   %res = or i64 %shl, 1

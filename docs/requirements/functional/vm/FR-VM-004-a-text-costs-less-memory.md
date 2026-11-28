@@ -17,9 +17,9 @@ related: [ADR-0013, ADR-0022]
 | AC-1 | Held by the 14 cases of `tests/cases/strings` of TS-VM-004 (written before the change); step A (1.0.97) passes them on the three back ends. |
 | AC-2 (step A) | Done in 1.0.97 on the LLVM back end and the pure x86-64 encoder: 133, 137, 207 and 362 MB (bounds 141, 148, 221, 381). Checked by `tests/runtime/run-memory-of-texts.sh`. |
 | AC-3 (step A) | Done in 1.0.97: tuples 141 MB, records 191 MB, lists 141 MB (1.0.96: 181, 241, 181). |
-| AC-4 | Not done: step B. |
-| AC-5 | Held: `one_text_kept_in_many_places_is_one_text` and `a_million_texts_made_and_dropped_five_rounds_leave_nothing` (143 MB; bound 160 for step A). |
+| AC-4 | Done in 1.0.98 (step B) on the LLVM back end and the pure x86-64 encoder: 72, 72, 117 and 267 MB (bounds 77, 77, 125, 285). Checked by `tests/runtime/run-memory-of-texts.sh`. |
+| AC-5 | Held: `one_text_kept_in_many_places_is_one_text` and `a_million_texts_made_and_dropped_five_rounds_leave_nothing` (73 MB; bound 90 since step B). |
 | AC-6, AC-7 | Held by the cases of TS-VM-004; step A passes them. |
-| AC-8 | Measured for step A: +5 % in the loop of texts (bound 1.1). |
+| AC-8 | Step A: +5 % in the loop of texts. Step B: 0.83 of 1.0.97 in the same loop and 0.78 in a loop that joins, slices and reads (bound 1.1). |
 | AC-9 | The three back ends run AC-1, AC-5, AC-6; AC-2 and AC-4 on the first two (the WebAssembly peak does not follow the allocator: ADR-0022). |
-| AC-10 to AC-13 | Step A: AC-10 and AC-11 by the cases (all pass); AC-12 and AC-13: see TASK-0115 for the gate and the reader. Step B: not done. |
+| AC-10 to AC-13 | Step A: AC-10 and AC-11 by the cases (all pass); AC-12 and AC-13: see TASK-0115 for the gate and the reader. Step B: the same cases pass on the three back ends; an independent reader compared 21 programs with 1.0.97 (ADR-0022). |

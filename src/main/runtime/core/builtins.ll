@@ -642,11 +642,7 @@ entry:
   br i1 %both, label %owner, label %no
 owner:
   %rc = call i64 @rg_rc(i64 %a)
-  %h = call i64 @rg_w1(i64 %a)
-  %vrc = call i64 @rg_vrc(i64 %h)
-  %one = icmp eq i64 %rc, 1
-  %vone = icmp eq i64 %vrc, 1
-  %sole = and i1 %one, %vone
+  %sole = icmp eq i64 %rc, 1
   br i1 %sole, label %go, label %no
 go:
   call void @rg_st(i64 %slots, i64 0)

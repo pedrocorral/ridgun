@@ -25,13 +25,15 @@ A text kept by a program costs half or less of what it costs in 1.0.96, in two s
 - [ ] the tests of TS-VM-004 written and passing on 1.0.96 (another writer; the brief is the whole of TS-VM-004)
 - [x] the owner decided: both steps (2026-11-27), and the tests must first say that nothing breaks
 - [x] step A built (1.0.97): heap.ll; the bounds of the step in tests/runtime/run-memory-of-texts.sh
-- [ ] step A: read by another reader; gate and suites; installed (waiting for the owner: he asked for no commit)
-- [ ] step B: a text as one block; "What must be found out before step B" of ADR-0022 first
+- [x] step A: read by another reader; gate and suites; installed and committed (59548ba, 1.0.97)
+- [x] step B built (1.0.98): a text as one block; read by another reader (one defect, the blob, fixed); gate passed; installed
 
 ## Progress log (append-only, newest last)
 - 2026-11-27: opened from the request of Eterval. Nothing of the runtime is changed. The three documents are written and not in a commit, by the owner's word ("no hagas commit por si la cosa no funciona").
 - 2026-11-27: step A built. Peaks 133 / 137 / 207 / 362 MB for 4 / 16 / 64 / 200-byte texts (1.0.96: 163 / 177 / 267 / 393); tuples, records, lists 141 / 191 / 141 (181 / 241 / 181). Fixed point holds. The 24 cases of TS-VM-004 pass on LLVM and pure x86-64; WebAssembly peaks do not move (ADR-0022). Read by an independent reader: install (ADR-0022 says what he did); known cost: +26 % memory in a program that cycles through every size class.
+- 2026-11-28: step B built. Peaks 72 / 72 / 117 / 267 MB for 4 / 16 / 64 / 200-byte texts, 73 for five rounds; time 0.83 and 0.78 of 1.0.97. The reader found that the images that keep the blob (Windows, macOS, `RIDGUN_RUNTIME=old`) read a text in the old form through two hand-assembled routines: both routines now exist in the two forms (ADR-0022). Fixed point, gate passed, installed.
 ## Files changed (keep current)
+- step B: runtime core value/binop/builtins/format/system, abi helpers/inline, llvm.ridgun, x86_64/pe64/macho64.ridgun, generated modules, version 1.0.98, docs/etc/runtime_contract.md, docs/etc/gentensor.md, tests/runtime/run-memory-of-texts.sh (bounds)
 - src/main/runtime/core/heap.ll; generated: x86rt.ridgun, x86flat.ridgun, wasmrt.ridgun; version 1.0.97 (build.ridgun, ridgunc/main.ridgun, stable/main.ridgun)
 - tests/runtime/run-memory-of-texts.sh (new), tests/gate.sh, .aix/custom/policies/compiler.yaml (a step); the 24 cases of TS-VM-004
 - FR-VM-004, ADR-0022, TS-VM-004, their three indexes, the coverage matrix, this task

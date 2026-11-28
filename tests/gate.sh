@@ -19,7 +19,8 @@
 #      A function that does one loop and calls itself is taken as that loop done n times,
 #      with new names and with writes in place (tests/runtime/run-repeated-steps.sh).
 #      A million texts and small objects kept stay under the bounds of the step of FR-VM-004
-#      that is installed (tests/runtime/run-memory-of-texts.sh).
+#      that is installed (tests/runtime/run-memory-of-texts.sh). The images that keep the old
+#      runtime read a text in its old form (tests/runtime/run-texts-in-the-old-runtime.sh).
 # It writes one line for each in <work folder>/gate.txt and ends with GATE-PASS or GATE-FAIL.
 # Exit status 0 only with GATE-PASS. k2 and stable of that folder are then copied to bin/.
 # Every process has a bound of memory; RIDGUN_JOBS (default 8) bounds the parallel parts.
@@ -65,6 +66,8 @@ RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-repeated-steps.sh > "$V/repeated.
 rc=$?; echo "repeated steps rc $rc : $(tail -1 "$V/repeated.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-memory-of-texts.sh > "$V/textmem.txt" 2>&1
 rc=$?; echo "memory of texts rc $rc : $(tail -1 "$V/textmem.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-texts-in-the-old-runtime.sh > "$V/oldrt.txt" 2>&1
+rc=$?; echo "texts in the old runtime rc $rc : $(tail -1 "$V/oldrt.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 mkdir -p "$V/so"; bash tests/toolchain/so_refuses_arch_and_idem_errors.sh "$V/k2" "$V/so" > "$V/so.txt" 2>&1
 if [ "$(tr '\n' ' ' < "$V/so.txt")" = "IDEM_OK ARCH_OK PLAIN_OK " ]; then echo "shared library checks rc 0" >> "$ST"; else echo "shared library checks rc 1 : $(tr '\n' ' ' < "$V/so.txt" | cut -c1-80)" >> "$ST"; ok=0; fi
 RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-internal-errors.sh > "$V/internal.txt" 2>&1

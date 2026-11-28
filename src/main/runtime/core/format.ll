@@ -27,20 +27,26 @@ declare i64 @rg_list_at(i64, i64)
 declare i64 @rg_list_len(i64)
 declare i64 @rg_vec(i64, i64, i64)
 declare i64 @rg_obj(i64, i64, i64)
+declare void @rg_live_add(i64)
 declare i64 @__rg_rt_drop_val(i64)
 declare i64 @__rg_pal_write(i64, i64, i64)
 
 ; ── Byte buffers ─────────────────────────────────────────────
-; A buffer is three words at an address: {data, len, cap}.
+; A buffer is three words at an address: {block, len, cap}. The block is asked with 24 more
+; bytes than the buffer needs: the bytes begin at block + 24 and `cap` is the room after them,
+; so the block is already the form of a String (ADR-0022): rg_buf_str writes the 24 bytes
+; before the bytes and gives the same block, with no copy.
 
 define void @rg_buf_init(i64 %b, i64 %cap) {
-  %d = call i64 @rg_alloc(i64 %cap)
+  %sz = add i64 %cap, 24
+  %d = call i64 @rg_alloc(i64 %sz)
   call void @rg_st(i64 %b, i64 %d)
   %la = add i64 %b, 8
   call void @rg_st(i64 %la, i64 0)
   %ca = add i64 %b, 16
   %real = call i64 @rg_alloc_size(i64 %d)
-  call void @rg_st(i64 %ca, i64 %real)
+  %room = sub i64 %real, 24
+  call void @rg_st(i64 %ca, i64 %room)
   ret void
 }
 
@@ -59,16 +65,21 @@ grow:
   %c2 = shl i64 %c, 1
   %big = icmp sgt i64 %need, %c2
   %nc0 = select i1 %big, i64 %need, i64 %c2
-  %nd = call i64 @rg_alloc(i64 %nc0)
-  call void @rg_copy(i64 %nd, i64 %d, i64 %l)
+  %nsz = add i64 %nc0, 24
+  %nd = call i64 @rg_alloc(i64 %nsz)
+  %os = add i64 %d, 24
+  %ns = add i64 %nd, 24
+  call void @rg_copy(i64 %ns, i64 %os, i64 %l)
   call void @rg_free(i64 %d)
   call void @rg_st(i64 %b, i64 %nd)
-  %nc = call i64 @rg_alloc_size(i64 %nd)
+  %real = call i64 @rg_alloc_size(i64 %nd)
+  %nc = sub i64 %real, 24
   call void @rg_st(i64 %ca, i64 %nc)
   br label %ok
 ok:
   %dd = call i64 @rg_ld(i64 %b)
-  %at = add i64 %dd, %l
+  %d24 = add i64 %dd, 24
+  %at = add i64 %d24, %l
   call void @rg_st(i64 %la, i64 %need)
   ret i64 %at
 }
@@ -85,18 +96,17 @@ define void @rg_buf_bytes(i64 %b, i64 %src, i64 %n) {
   ret void
 }
 
-; The buffer's bytes as a new String; the buffer is given up.
+; The buffer's bytes as a new String, in the same block; the buffer is given up.
 define i64 @rg_buf_str(i64 %b) {
   %d = call i64 @rg_ld(i64 %b)
   %la = add i64 %b, 8
   %l = call i64 @rg_ld(i64 %la)
-  %ca = add i64 %b, 16
-  %c = call i64 @rg_ld(i64 %ca)
-  %h = call i64 @rg_vec(i64 0, i64 %l, i64 1)
-  call void @rg_st(i64 %h, i64 %c)
-  %da = add i64 %h, 8
-  call void @rg_st(i64 %da, i64 %d)
-  %o = call i64 @rg_obj(i64 1, i64 %h, i64 0)
+  call void @rg_st(i64 %d, i64 1)
+  %o = add i64 %d, 8
+  call void @rg_st(i64 %o, i64 1)
+  %a1 = add i64 %o, 8
+  call void @rg_st(i64 %a1, i64 %l)
+  call void @rg_live_add(i64 1)
   ret i64 %o
 }
 
@@ -105,7 +115,8 @@ define void @rg_buf_write(i64 %b, i64 %fd) {
   %d = call i64 @rg_ld(i64 %b)
   %la = add i64 %b, 8
   %l = call i64 @rg_ld(i64 %la)
-  %w = call i64 @rg_write_all(i64 %fd, i64 %d, i64 %l)
+  %d24 = add i64 %d, 24
+  %w = call i64 @rg_write_all(i64 %fd, i64 %d24, i64 %l)
   call void @rg_free(i64 %d)
   ret void
 }

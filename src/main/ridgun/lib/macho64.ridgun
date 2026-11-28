@@ -175,7 +175,8 @@ fn :: build macho64 image kind Int Int Int Int Int Int Int [Int] Int [Int] Int S
 -- ── Public macOS x86_64 & ARM64 Mach-O 64 Image Builders ─────
 
 fn :: emit x8664 macho64 spec Int RNativeProg => [Int]
-      emit x8664 macho64 spec filetype (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
+      emit x8664 macho64 spec filetype (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) =
+        fns = x86 old layout fns fns0 []
         rt_bytes = build x8664 rt kernel
         rt_len = list len rt_bytes
         region2_vaddr = 4198400 + rt_len

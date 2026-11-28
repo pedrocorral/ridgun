@@ -752,11 +752,10 @@ NCallBuiltin 91: rdi = the string (borrowed), rax = the index. Byte at the index
   jne 7f
   mov rcx, rsi
   sar rcx, 1
-  mov rdx, [rdi+8]
-  cmp rcx, [rdx+16]
+  nop dword ptr [rax]   # 7 bytes: keeps the size of the routine (1.0.98: the length is at [rdi+8], the bytes from [rdi+16])
+  cmp rcx, [rdi+8]
   jae 6f
-  mov rdx, [rdx+8]
-  movzx eax, byte ptr [rdx+rcx]
+  movzx eax, byte ptr [rdi+rcx+16]
   lea rax, [rax+rax+1]
   jmp 9f
 6:
@@ -2065,12 +2064,11 @@ Backends:
   jnz .Lslow
   cmp dword ptr [rsi], 1
   jne .Lslow
-  mov r8, [rdi+8]
-  mov r9, [rsi+8]
-  mov r10, [r8+16]
-  mov r11, [r9+16]
-  mov rdi, [r8+8]
-  mov rsi, [r9+8]
+  mov r10, [rdi+8]
+  mov r11, [rsi+8]
+  add rdi, 16
+  add rsi, 16
+  nop dword ptr [rax+rax]   # 8 bytes: keeps the size (1.0.98: a text is one block, length at +8, bytes from +16)
   mov rcx, r10
   cmp rcx, r11
   cmova rcx, r11
