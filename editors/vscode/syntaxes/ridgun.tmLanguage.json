@@ -1,43 +1,96 @@
 {
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "comment": "FR-TOOL-004, ADR-0023: what a pattern can tell. Functions, operators and variables in a use are told apart by the semantic tokens of extension.js. @implements FR-TOOL-004",
   "name": "Ridgun",
+  "scopeName": "source.ridgun",
   "patterns": [
-    { "include": "#comment" },
-    { "include": "#fn-declaration" },
-    { "include": "#op-declaration" },
-    { "include": "#keywords" },
-    { "include": "#interpolated-string" },
-    { "include": "#raw-string" },
-    { "include": "#seq-selector" },
-    { "include": "#list-type" },
-    { "include": "#operators" },
-    { "include": "#numbers" },
-    { "include": "#types" },
-    { "include": "#punctuation" }
+    {
+      "include": "#comment"
+    },
+    {
+      "include": "#string"
+    },
+    {
+      "include": "#raw-string"
+    },
+    {
+      "include": "#signature"
+    },
+    {
+      "include": "#signature-operator"
+    },
+    {
+      "include": "#signature-plain"
+    },
+    {
+      "include": "#type-declaration"
+    },
+    {
+      "include": "#import"
+    },
+    {
+      "include": "#number"
+    },
+    {
+      "include": "#constant"
+    },
+    {
+      "include": "#keyword"
+    },
+    {
+      "include": "#operator-word"
+    },
+    {
+      "include": "#type"
+    },
+    {
+      "include": "#constructor"
+    },
+    {
+      "include": "#sign"
+    },
+    {
+      "include": "#operator"
+    },
+    {
+      "include": "#punctuation"
+    }
   ],
   "repository": {
     "comment": {
       "name": "comment.line.double-dash.ridgun",
-      "match": "--.*$"
+      "begin": "--",
+      "end": "$",
+      "patterns": [
+        {
+          "name": "keyword.other.documentation.marker.ridgun",
+          "match": "@(?:implements|tests|mitigates)\\s+[A-Z]+-[A-Z0-9-]+"
+        }
+      ]
     },
-    "interpolated-string": {
+    "string": {
       "name": "string.quoted.double.ridgun",
       "begin": "\"",
       "end": "\"",
       "patterns": [
         {
           "name": "constant.character.escape.ridgun",
-          "match": "\\{\\{|\\}\\}"
+          "match": "\\\\.|\\{\\{|\\}\\}"
         },
         {
           "name": "meta.interpolation.ridgun",
-          "begin": "\\{",
-          "end": "\\}",
-          "beginCaptures": { "0": { "name": "punctuation.section.interpolation.begin.ridgun" } },
-          "endCaptures": { "0": { "name": "punctuation.section.interpolation.end.ridgun" } },
-          "patterns": [
-            { "include": "$self" }
-          ]
+          "match": "(\\{)([^{}\\n\\\"]*)(\\})",
+          "captures": {
+            "1": {
+              "name": "punctuation.section.interpolation.begin.ridgun"
+            },
+            "2": {
+              "name": "meta.embedded.line.ridgun variable.other.interpolated.ridgun"
+            },
+            "3": {
+              "name": "punctuation.section.interpolation.end.ridgun"
+            }
+          }
         }
       ]
     },
@@ -46,132 +99,162 @@
       "begin": "'",
       "end": "'"
     },
-    "fn-declaration": {
-      "match": "\\b(fn)\\s*(::)",
-      "captures": {
-        "1": { "name": "keyword.other.fn.ridgun" },
-        "2": { "name": "punctuation.separator.type.ridgun" }
-      }
-    },
-    "op-declaration": {
-      "match": "\\b(op)\\s*(::)",
-      "captures": {
-        "1": { "name": "keyword.other.op.ridgun" },
-        "2": { "name": "punctuation.separator.type.ridgun" }
-      }
-    },
-    "keywords": {
+    "signature": {
+      "begin": "^(fn|arch|idem)\\s*(::)",
+      "end": "(?==>)|$",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.ridgun"
+        },
+        "2": {
+          "name": "keyword.operator.type.ridgun"
+        }
+      },
       "patterns": [
         {
-          "name": "keyword.other.ridgun",
-          "match": "\\b(fn|op|type|import|where|otherwise)\\b"
+          "include": "#comment"
         },
         {
-          "name": "support.function.builtin.ridgun",
-          "match": "\\b(echo|out|new_channel|new_bounded_channel|send_through|receive_from|try_receive_from)\\b"
+          "include": "#type"
         },
         {
-          "name": "constant.language.bool.ridgun",
-          "match": "\\b(True|False)\\b"
+          "include": "#signature-types"
         },
         {
-          "name": "keyword.operator.logical.ridgun",
-          "match": "\\b(AND|OR|XOR|NOT)\\b"
+          "name": "entity.name.function.ridgun",
+          "match": "\\b[a-z_][A-Za-z0-9_]*\\b"
         },
         {
-          "name": "keyword.operator.arrow.ridgun",
-          "match": "=>"
+          "include": "#sign"
         },
         {
-          "name": "keyword.operator.bind.ridgun",
-          "match": "->"
+          "include": "#operator"
         }
       ]
     },
-    "list-type": {
-      "name": "meta.type.list.ridgun",
-      "match": "\\[\\s*(Int|Real|Bool|String|Complex)\\s*\\]",
-      "captures": {
-        "1": { "name": "storage.type.ridgun" }
-      }
-    },
-    "seq-selector": {
-      "name": "variable.other.seq-bind.ridgun",
-      "comment": "Seq selectors like s(+_) use existing paren and operator rules"
-    },
-    "operators": {
+    "signature-operator": {
+      "begin": "^(op)\\s*(::)",
+      "end": "(?==>)|$",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.ridgun"
+        },
+        "2": {
+          "name": "keyword.operator.type.ridgun"
+        }
+      },
       "patterns": [
         {
-          "name": "keyword.operator.concat.ridgun",
-          "match": "(?<=\\s)::(?=\\s)"
+          "include": "#comment"
         },
         {
-          "name": "keyword.operator.arrow.ridgun",
-          "match": "->"
+          "include": "#type"
         },
         {
-          "name": "keyword.operator.arithmetic.ridgun",
-          "match": "[+\\-*/%@]"
+          "include": "#signature-types"
         },
         {
-          "name": "keyword.operator.comparison.ridgun",
-          "match": "(==|!=|<=|>=|<|>)"
+          "name": "entity.name.function.operator.ridgun",
+          "match": "\\b[a-z_][A-Za-z0-9_]*\\b"
         },
         {
-          "name": "keyword.operator.assignment.ridgun",
-          "match": "(?<!=>|->)=(?!>)"
-        },
-        {
-          "name": "keyword.operator.cons.ridgun",
-          "match": "(?<!:):(?!:)"
-        },
-        {
-          "name": "keyword.operator.pipe.ridgun",
-          "match": "^\\s*\\|\\|"
+          "name": "entity.name.function.operator.ridgun",
+          "match": "[-+*/%<>=!@^]+"
         }
       ]
     },
-    "numbers": {
-      "name": "constant.numeric.integer.ridgun",
-      "match": "\\b[0-9]+\\b"
+    "signature-plain": {
+      "begin": "^(?!(?:type|import|module|opaque|expand|global|hardware|agent|fn|op|arch|idem)\\b)(?=[a-z_][^=\\\"'\\n]*=>)",
+      "end": "(?==>)|$",
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#type"
+        },
+        {
+          "include": "#signature-types"
+        },
+        {
+          "name": "entity.name.function.ridgun",
+          "match": "\\b[a-z_][A-Za-z0-9_]*\\b"
+        },
+        {
+          "include": "#operator"
+        }
+      ]
     },
-    "types": {
-      "comment": "Any identifier starting with an uppercase letter is a type or constructor",
-      "name": "storage.type.ridgun",
+    "signature-types": {
+      "name": "entity.name.type.ridgun",
+      "match": "\\b[A-Z][A-Za-z0-9_]+\\b"
+    },
+    "type-declaration": {
+      "match": "^(?:(opaque|expand)\\s+)?(type)\\s+([A-Z][A-Za-z0-9_]*)",
+      "captures": {
+        "1": {
+          "name": "storage.modifier.ridgun"
+        },
+        "2": {
+          "name": "storage.type.ridgun"
+        },
+        "3": {
+          "name": "entity.name.type.ridgun"
+        }
+      }
+    },
+    "import": {
+      "match": "^(import)\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s+(as)\\s+([A-Za-z_][A-Za-z0-9_]*))?",
+      "captures": {
+        "1": {
+          "name": "keyword.control.import.ridgun"
+        },
+        "2": {
+          "name": "entity.name.namespace.ridgun"
+        },
+        "3": {
+          "name": "keyword.control.import.ridgun"
+        },
+        "4": {
+          "name": "entity.name.namespace.ridgun"
+        }
+      }
+    },
+    "number": {
+      "name": "constant.numeric.ridgun",
+      "match": "\\b(?:0x[0-9A-Fa-f_]+|[0-9][0-9_]*(?:\\.[0-9]+)?(?:KB|MB|GB|ms|min|s)?)\\b"
+    },
+    "constant": {
+      "name": "constant.language.boolean.ridgun",
+      "match": "\\b(?:True|False)\\b"
+    },
+    "keyword": {
+      "name": "keyword.control.ridgun",
+      "match": "^(?:(?:opaque|expand)\\s+)?(?:fn|op|arch|idem|type|import|module|agent|hardware|global)\\b|\\b(?:sink|context|shared|atomic|as|with|do|otherwise|mut|where|region|limit)\\b"
+    },
+    "operator-word": {
+      "name": "keyword.operator.word.ridgun",
+      "match": "\\b(?:and|or|xor|not|shl|shr|rotl|rotr)\\b"
+    },
+    "type": {
+      "name": "support.type.primitive.ridgun",
+      "match": "\\b(?:Int|Real|Bool|String|Char|Unit|Tensor|Agent|Channel|Seq|Option|U8|U16|U32|U64|I8|I16|I32|I64|USize|[A-Z])\\b"
+    },
+    "constructor": {
+      "name": "variable.other.enummember.ridgun",
       "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
     },
+    "sign": {
+      "name": "keyword.operator.sign.ridgun",
+      "match": "=>|->|::|\\|\\|\\.|\\|\\.|\\|\\||\\.\\.\\.|\\||(?<![=!<>])=(?!=)"
+    },
+    "operator": {
+      "name": "keyword.operator.symbol.ridgun",
+      "match": "==|!=|<=|>=|[-+*/%<>@^:]"
+    },
     "punctuation": {
-      "patterns": [
-        {
-          "name": "punctuation.section.parens.begin.ridgun",
-          "match": "\\("
-        },
-        {
-          "name": "punctuation.section.parens.end.ridgun",
-          "match": "\\)"
-        },
-        {
-          "name": "punctuation.section.brackets.begin.ridgun",
-          "match": "\\["
-        },
-        {
-          "name": "punctuation.section.brackets.end.ridgun",
-          "match": "\\]"
-        },
-        {
-          "name": "punctuation.separator.list.ridgun",
-          "match": "\\|"
-        },
-        {
-          "name": "punctuation.separator.comma.ridgun",
-          "match": ","
-        },
-        {
-          "name": "punctuation.separator.type.ridgun",
-          "match": "::"
-        }
-      ]
+      "name": "punctuation.separator.ridgun",
+      "match": "[(),\\[\\]{}]"
     }
-  },
-  "scopeName": "source.ridgun"
+  }
 }

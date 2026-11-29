@@ -1,0 +1,27 @@
+-- aspect: result
+-- @implements FR-TOOL-004
+import{K} store{M} as{K} st{M}
+
+type{K} Shape{T} ={P} Circle{C} Real{T} |{P} Square{C} Real{T} |{P} Named{C} String{T} Shape{T}
+
+op{K} ::{P} add{OD} Int{T} to{OD} Int{T} =>{P} Int{T}
+      add{OD} a{v} to{OD} b{v} ={P} a{v} +{S} b{v}
+
+clamp{OD} Int{T} between{OD} Int{T} and{OD} Int{T} =>{P} Int{T}
+clamp{OD} x{v} between{OD} lo{v} and{OD} hi{v} ={P}
+  |{P} x{v} <{S} lo{v} ={P} lo{v}
+  |{P} x{v} >{S} hi{v} ={P} hi{v}
+  |{P} otherwise{K} ={P} x{v}
+
+Complex{C} +{OD} Complex{C} =>{P} Complex{C}
+a{v} +{OD} b{v} ={P} Complex{C} (real{v} a{v} +{S} real{v} b{v}) 0x1F{N}
+
+fn{K} ::{P} describe{FD} Shape{T} =>{P} String{T}
+      describe{FD} (Circle{C} r{v}) ={P} "circle {r} of {{braces}} \"q\" area"
+      describe{FD} s{v} ={P}
+        total{v} ={P} add{O} 3{N} to{O} 5{N}
+        mut{K} acc{v} ={P} 16_KB{N}
+        f{v} ={P} (x{v} y{v} =>{P} x{v} +{S} y{v})
+        echo{B} "n={total}" 'raw {x}'
+        st{M}.get{v} total{v} and{O} True{K2} or{W} not{W} False{K2}
+

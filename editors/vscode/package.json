@@ -1,11 +1,13 @@
 {
   "name": "ridgun-lang",
   "displayName": "Ridgun Language",
-  "description": "Syntax highlighting for the Ridgun programming language (.ridgun)",
-  "version": "0.1.0",
+  "description": "Syntax colouring for the Ridgun programming language (.ridgun): functions, operators and variables in different colours",
+  "version": "0.2.0",
   "publisher": "ridgun",
   "engines": { "vscode": "^1.75.0" },
   "categories": ["Programming Languages"],
+  "main": "./extension.js",
+  "activationEvents": ["onLanguage:ridgun"],
   "contributes": {
     "languages": [{
       "id": "ridgun",
@@ -17,6 +19,33 @@
       "language": "ridgun",
       "scopeName": "source.ridgun",
       "path": "./syntaxes/ridgun.tmLanguage.json"
+    }],
+    "configuration": {
+      "title": "Ridgun",
+      "properties": {
+        "ridgun.compilerPath": {
+          "type": "string",
+          "default": "ridgunc",
+          "description": "The ridgunc command; `ridgunc prelude` gives the names every program can call without import."
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[ridgun]": { "editor.semanticHighlighting.enabled": true }
+    },
+    "semanticTokenScopes": [{
+      "language": "ridgun",
+      "scopes": {
+        "function": ["entity.name.function.ridgun"],
+        "function.declaration": ["entity.name.function.declaration.ridgun"],
+        "function.defaultLibrary": ["support.function.builtin.ridgun"],
+        "operator": ["keyword.operator.named.ridgun"],
+        "operator.declaration": ["keyword.operator.named.declaration.ridgun"],
+        "variable": ["variable.other.readwrite.ridgun"],
+        "enumMember": ["variable.other.enummember.ridgun"],
+        "typeParameter": ["entity.name.type.parameter.ridgun"],
+        "namespace": ["entity.name.namespace.ridgun"]
+      }
     }]
   }
 }

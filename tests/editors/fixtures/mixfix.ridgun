@@ -1,0 +1,26 @@
+-- aspect: result
+-- @implements FR-TOOL-004
+import store as st
+
+type Shape = Circle Real | Square Real | Named String Shape
+
+op :: add Int to Int => Int
+      add a to b = a + b
+
+clamp Int between Int and Int => Int
+clamp x between lo and hi =
+  | x < lo = lo
+  | x > hi = hi
+  | otherwise = x
+
+Complex + Complex => Complex
+a + b = Complex (real a + real b) 0x1F
+
+fn :: describe Shape => String
+      describe (Circle r) = "circle {r} of {{braces}} \"q\" area"
+      describe s =
+        total = add 3 to 5
+        mut acc = 16_KB
+        f = (x y => x + y)
+        echo "n={total}" 'raw {x}'
+        st.get total and True or not False

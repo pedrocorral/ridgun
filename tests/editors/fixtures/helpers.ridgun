@@ -1,0 +1,5 @@
+-- aspect: context
+module :: helpers
+
+fn :: strip module ext String => String
+      strip module ext p =  p

@@ -11,17 +11,9 @@
 ;; Major mode for editing Ridgun (`.ridgun') source files in GNU Emacs.
 ;;
 ;; Features:
-;; - Full syntax highlighting for Ridgun v2.0:
-;;   * Declarations (`fn ::', `op ::', `type ::', `hardware ::')
-;;   * Attributes (`@packed', `@repr(C)')
-;;   * Keywords (`otherwise', `with', `do', `region', `limit')
-;;   * Concurrency & actor primitives (`spawn', `channel', `send', `receive',
-;;     `timeout', `||')
-;;   * Word-based logical operators (`AND', `OR', `XOR', `NOT')
-;;   * Built-in & bare-metal types (`Int', `Real', `Bool', `String', `Char',
-;;     `Tensor', `Tensor_GPU', `U8'..`U64', `I8'..`I64', `USize')
-;;   * Interpolated strings (`"Hello {name}"') vs raw strings (`'raw'')
-;;   * Numbers, hex literals (`0x4002_0014'), and region suffixes (`_KB', `_MB', `_GB')
+;; - Colours that tell a function, an operator and a variable apart, from the
+;;   signatures of the file, its imports and the prelude (ridgun-scan.el,
+;;   FR-TOOL-004); `editors/README.md' says what cannot be told
 ;; - Indentation-aware smart line indentation (2-space default)
 ;; - Imenu support for functions, types, operators, and state/hardware blocks
 ;; - Interactive compilation & execution commands via `C-c C-c', `C-c C-r',
@@ -41,6 +33,8 @@
 ;;; Code:
 
 (require 'cl-lib)
+(eval-and-compile
+  (add-to-list 'load-path (file-name-directory (or load-file-name buffer-file-name default-directory))))
 (require 'compile)
 (require 'subr-x)
 
@@ -102,100 +96,151 @@
   "Syntax table for `ridgun-mode'.")
 
 ;; ---------------------------------------------------------------------------
-;; Font-Lock (Syntax Highlighting)
+;; Font-Lock (Syntax Highlighting): FR-TOOL-004, ADR-0023
 ;; ---------------------------------------------------------------------------
+;; A function, an operator and a variable are told apart by the signatures (see
+;; ridgun-scan.el).  The table of names is made from the lines at column 0 of the buffer, the
+;; files it imports and the prelude; it is cached until a line at column 0 or an import changes.
 
-(defconst ridgun-keywords
-  '("fn" "op" "type" "import" "where" "otherwise"
-    "global" "context" "shared" "with" "do" "atomic"
-    "hardware" "region" "limit")
-  "Core language keywords in Ridgun.")
+(require 'ridgun-scan)
 
-(defconst ridgun-logical-operators
-  '("AND" "OR" "XOR" "NOT")
-  "Word-based logical operators in Ridgun.")
+(defgroup ridgun-faces nil "Faces of `ridgun-mode'." :group 'ridgun :prefix "ridgun-")
 
-(defconst ridgun-constants
-  '("True" "False")
-  "Boolean constants in Ridgun.")
+(defmacro ridgun--defface (name light dark doc)
+  `(defface ,name '((((class color) (background light)) ,light)
+                    (((class color) (background dark)) ,dark)
+                    (t :inherit default))
+     ,doc :group 'ridgun-faces))
 
-(defconst ridgun-builtins
-  '("echo" "out" "spawn" "join" "channel" "send" "to" "receive" "from" "timeout"
-    "new_channel" "new_bounded_channel" "send_through" "receive_from" "try_receive_from"
-    "chan_send" "chan_recv" "chan_try_recv" "receive_from_timeout"
-    "length" "abs" "read_file" "load_rg_source" "read_bytes" "write_bytes"
-    "write_file" "shell_exec" "cli_args"
-    "map" "seq_map" "filter" "seq_filter" "fold"
-    "list_dir" "file_lstat" "sha256_file" "sha256_str" "sys_mkdir" "sys_chmod"
-    "sys_exec" "sys_chdir" "sys_getcwd" "sys_getenv" "sys_setenv" "sys_exit"
-    "sys_getuid" "sys_getgid" "sys_username" "sys_user_groups" "sys_lookup_uid_gid"
-    "sys_setresgid" "sys_setgroups" "sys_setresuid" "sys_execve" "sys_read_pass"
-    "str_len" "str_char_at" "str_slice" "str_concat" "int_to_str" "str_to_int"
-    "str_starts_with" "str_contains" "char_from_code" "trim_str" "list_str_len")
-  "Built-in functions and concurrency/system primitives in Ridgun.")
+(ridgun--defface ridgun-function-face (:foreground "#005fb8") (:foreground "#6cb6ff") "A function where it is used.")
+(ridgun--defface ridgun-function-def-face (:foreground "#005fb8" :weight bold) (:foreground "#6cb6ff" :weight bold) "A function where it is defined.")
+(ridgun--defface ridgun-operator-face (:foreground "#b5370f") (:foreground "#ffa657") "An operator (word or symbol) where it is used.")
+(ridgun--defface ridgun-operator-def-face (:foreground "#b5370f" :weight bold) (:foreground "#ffa657" :weight bold) "An operator where it is defined.")
+(ridgun--defface ridgun-builtin-face (:foreground "#7a3e9d") (:foreground "#d2a8ff") "A function of the compiler (no signature in a file).")
+(ridgun--defface ridgun-variable-face (:foreground "#4d4d4d") (:foreground "#c9d1d9") "A variable or a parameter.")
+(ridgun--defface ridgun-module-face (:foreground "#116329" :slant italic) (:foreground "#7ee787" :slant italic) "A module name.")
+(ridgun--defface ridgun-constructor-face (:foreground "#0a7f7f") (:foreground "#56d4dd") "A constructor of a type.")
+(ridgun--defface ridgun-type-face (:foreground "#116329" :weight bold) (:foreground "#7ee787" :weight bold) "A type.")
+(ridgun--defface ridgun-typevar-face (:foreground "#116329" :slant italic) (:foreground "#7ee787" :slant italic) "A type variable (A to Z).")
+(ridgun--defface ridgun-number-face (:foreground "#0550ae") (:foreground "#79c0ff") "A number.")
+(ridgun--defface ridgun-punct-face (:foreground "#cf222e" :weight bold) (:foreground "#ff7b72" :weight bold) "The signs => -> :: = | ||.")
+(ridgun--defface ridgun-escape-face (:foreground "#953800") (:foreground "#ffa657") "An escape in a string.")
+(ridgun--defface ridgun-interpolation-face (:foreground "#953800" :weight bold) (:foreground "#ffa657" :weight bold) "A {expr} piece of a string.")
+(ridgun--defface ridgun-marker-face (:foreground "#6e7781" :weight bold) (:foreground "#8b949e" :weight bold) "@implements, @tests, @mitigates in a comment.")
 
-(defconst ridgun-builtin-types
-  '("Int" "Real" "Bool" "String" "Char"
-    "Tensor" "Tensor_GPU" "Channel"
-    "U8" "U16" "U32" "U64"
-    "I8" "I16" "I32" "I64" "USize")
-  "Primitive and bare-metal types in Ridgun.")
+(defconst ridgun--class-faces
+  '((comment . font-lock-comment-face) (marker . ridgun-marker-face)
+    (string . font-lock-string-face) (escape . ridgun-escape-face) (interp . ridgun-interpolation-face)
+    (number . ridgun-number-face) (keyword . font-lock-keyword-face)
+    (type . ridgun-type-face) (typevar . ridgun-typevar-face) (constructor . ridgun-constructor-face)
+    (constant . font-lock-constant-face) (opsym . ridgun-operator-face) (opword . ridgun-operator-face)
+    (punct . ridgun-punct-face) (function . ridgun-function-face) (function-def . ridgun-function-def-face)
+    (operator . ridgun-operator-face) (operator-def . ridgun-operator-def-face)
+    (builtin . ridgun-builtin-face) (variable . ridgun-variable-face) (module . ridgun-module-face))
+  "Face of each class of `ridgun-scan'.")
 
-(defvar ridgun-font-lock-keywords
-  `(
-    ;; 1. Hardware & memory layout attributes: @packed, @repr(C)
-    ("@\\(?:packed\\|repr([^)\n]+)\\)" . font-lock-preprocessor-face)
+(defvar ridgun-prelude-source nil
+  "The text of the prelude (`ridgunc prelude'); read once, or set it to avoid the process.")
 
-    ;; 2. Function, operator, type, and hardware declarations:
-    ;;    fn :: name, type Name =, hardware :: name
-    ("\\_<\\(fn\\|hardware\\)[ \t]*\\(::\\)[ \t]*\\([a-z_][A-Za-z0-9_]*\\)"
-     (1 font-lock-keyword-face)
-     (2 font-lock-builtin-face)
-     (3 font-lock-function-name-face))
+(defun ridgun--prelude ()
+  (or ridgun-prelude-source
+      (setq ridgun-prelude-source
+            (or (ignore-errors
+                  (with-temp-buffer
+                    (when (eq 0 (call-process ridgun-compiler-command nil t nil "prelude")) (buffer-string))))
+                ""))))
 
-    ("\\_<\\(type\\)[ \t]+\\(?:\\(::\\)[ \t]*\\)?\\([A-Z][A-Za-z0-9_]*\\)"
-     (1 font-lock-keyword-face)
-     (2 font-lock-builtin-face nil t)
-     (3 font-lock-type-face))
+(defun ridgun--project-root-dir ()
+  (or (locate-dominating-file default-directory "build.ridgun")
+      (locate-dominating-file default-directory ".git")
+      default-directory))
 
-    ("\\_<\\(op\\)[ \t]*\\(::\\)"
-     (1 font-lock-keyword-face)
-     (2 font-lock-builtin-face))
+(defun ridgun--import-names ()
+  (save-excursion
+    (save-restriction
+      (widen)
+      (goto-char (point-min))
+      (let (names)
+        (while (re-search-forward "^import[ \t]+\\([A-Za-z_][A-Za-z0-9_]*\\)" nil t)
+          (push (match-string-no-properties 1) names))
+        (nreverse names)))))
 
-    ;; 2b. Prefixless top-level signature line: `func_name ... => Ret`
-    ("^\\([a-z_][A-Za-z0-9_]*\\)\\_>[^\n=]*=>"
-     (1 font-lock-function-name-face))
+(defun ridgun--find-module (name)
+  "The file of module NAME: next to the buffer, in the project, or in .stable/deps."
+  (let ((root (ridgun--project-root-dir)))
+    (cl-some (lambda (f) (and (file-readable-p f) f))
+             (list (expand-file-name (concat name ".ridgun") default-directory)
+                   (expand-file-name (concat "src/main/ridgun/lib/" name ".ridgun") root)
+                   (expand-file-name (concat "src/main/ridgun/" name ".ridgun") root)
+                   (expand-file-name (concat "lib/" name ".ridgun") root)
+                   (expand-file-name (concat "src/" name ".ridgun") root)
+                   (expand-file-name (concat ".stable/deps/" name ".ridgunlib") root)))))
 
-    ;; 3. Function definition clause: `func_name arg1 arg2 =`
-    ("^[ \t]*\\([a-z_][A-Za-z0-9_]*\\)\\_>[^\n=|]*[=|]"
-     (1 font-lock-function-name-face))
+(defun ridgun--file-text (f)
+  (with-temp-buffer (insert-file-contents f) (buffer-string)))
 
-    ;; 4. String interpolation `{expr}` (ignoring escaped `{{`)
-    ("[^\\{]\\({[^{}\n\"']+}\\)"
-     (1 font-lock-variable-name-face prepend))
+(defun ridgun--column0-text ()
+  "The lines that start at column 0 and not inside a string, one by line."
+  (save-excursion
+    (save-restriction
+      (widen)
+      (goto-char (point-min))
+      (let (acc)
+        (while (re-search-forward "^[^ \t\n].*$" nil t)
+          (let ((line (match-string-no-properties 0)) (bol (match-beginning 0)))
+            ;; `syntax-ppss' moves point and changes the match data
+            (unless (save-excursion (save-match-data (nth 3 (syntax-ppss bol))))
+              (push line acc))))
+        (mapconcat #'identity (nreverse acc) "\n")))))
 
-    ;; 5. Core keywords & logical operators
-    (,(regexp-opt ridgun-keywords 'symbols) . font-lock-keyword-face)
-    (,(regexp-opt ridgun-logical-operators 'symbols) . font-lock-keyword-face)
+(defvar-local ridgun--table-cache nil "[TICK KEY TABLE] of the name table of the buffer.")
 
-    ;; 6. Boolean constants
-    (,(regexp-opt ridgun-constants 'symbols) . font-lock-constant-face)
+(defun ridgun--table ()
+  "The name table of the buffer, read again when its names or imports change."
+  (let ((tick (buffer-chars-modified-tick)))
+    (if (and ridgun--table-cache (eql (aref ridgun--table-cache 0) tick))
+        (aref ridgun--table-cache 2)
+      (let* ((col0 (ridgun--column0-text))
+             (imports (ridgun--import-names))
+             (key (list col0 imports default-directory)))
+        (if (and ridgun--table-cache (equal (aref ridgun--table-cache 1) key))
+            (aset ridgun--table-cache 0 tick)
+          (let ((files (delq nil (mapcar #'ridgun--find-module imports))))
+            (setq ridgun--table-cache
+                  (vector tick key
+                          (ridgun-scan-make-table
+                           col0 (cons (ridgun--prelude) (mapcar #'ridgun--file-text files)) t)))))
+        (aref ridgun--table-cache 2)))))
 
-    ;; 7. Built-in functions & concurrency/IO primitives
-    (,(regexp-opt ridgun-builtins 'symbols) . font-lock-builtin-face)
-
-    ;; 8. Built-in types & ADT constructors / User types / Polymorphic type vars (Uppercase identifiers)
-    (,(regexp-opt ridgun-builtin-types 'symbols) . font-lock-type-face)
-    ("\\_<[A-Z][A-Za-z0-9_]*\\_>" . font-lock-type-face)
-
-    ;; 9. Numeric literals: hex (0x4002_0014), memory units (16_KB, 64_MB, 1_GB), floats, ints
-    ("\\_<0x[0-9A-Fa-f_]+\\_>" . font-lock-constant-face)
-    ("\\_<[0-9][0-9_]*\\(?:_[KMG]B\\)\\_>" . font-lock-constant-face)
-    ("\\_<[0-9]+\\(?:\\.[0-9]+\\)?\\_>" . font-lock-constant-face)
-
-    ;; 10. Multi-character operators: ::, =>, ->, ||, ==, !=, <=, >=, @
-    ("\\(::\\|=>\\|->\\|||\\|==\\|!=\\|<=\\|>=\\|@\\)" . font-lock-builtin-face))
-  "Font-lock highlighting rules for `ridgun-mode'.")
+(defun ridgun--fontify-region (beg end &optional _loudly)
+  "Give each token of the lines of BEG..END its face (`font-lock-fontify-region-function')."
+  (save-excursion
+    (save-restriction
+      (widen)
+      ;; from the line at column 0 that starts the group, so the parameters of the clause are known
+      (goto-char beg)
+      (beginning-of-line)
+      (while (and (not (bobp))
+                  (or (looking-at "[ \t]") (looking-at "$") (looking-at "--")
+                      (save-excursion (nth 3 (syntax-ppss)))))
+        (forward-line -1))
+      (let* ((start (point))
+             (stop (progn (goto-char end) (unless (bolp) (end-of-line)) (point)))
+             (text (buffer-substring-no-properties start stop))
+             (tokens (ridgun-scan-with-table text (ridgun--table)))
+             (line 0))
+        (with-silent-modifications
+          (remove-text-properties start stop '(face nil))
+          (goto-char start)
+          ;; the tokens are in the order of the text: go down one line after another
+          (dolist (tk tokens)
+            (when (> (nth 0 tk) line)
+              (forward-line (- (nth 0 tk) line))
+              (setq line (nth 0 tk)))
+            (let ((face (cdr (assq (nth 3 tk) ridgun--class-faces)))
+                  (from (+ (point) (nth 1 tk))))
+              (when face (put-text-property from (+ from (nth 2 tk)) 'face face)))))
+        `(jit-lock-bounds ,start . ,stop)))))
 
 ;; ---------------------------------------------------------------------------
 ;; Signature-Aware Auto-Indentation & Column Alignment Engine
@@ -798,7 +843,8 @@
   (setq-local comment-start "-- ")
   (setq-local comment-end "")
   (setq-local comment-start-skip "--+\\s-*")
-  (setq-local font-lock-defaults '(ridgun-font-lock-keywords))
+  (setq-local font-lock-defaults '(nil t))
+  (setq-local font-lock-fontify-region-function #'ridgun--fontify-region)
   (setq-local indent-line-function #'ridgun-indent-line)
   (setq-local indent-tabs-mode nil)
   (setq-local tab-width ridgun-indent-offset)

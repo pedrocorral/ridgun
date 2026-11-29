@@ -1,0 +1,14 @@
+-- aspect: context, errors
+import helpers
+import nowhere
+
+fn :: clean String => String
+      clean path =  strip module ext path
+
+fn :: lost String => String
+      lost path =  find gone thing path
+
+fn :: shadow Int => Int
+      shadow clean =
+        | clean > 0 = clean
+        | otherwise = 0

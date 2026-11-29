@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   editors/gedit/ridgun.lang
-  GtkSourceView language specification for Ridgun (.ridgun)
-  Compatible with gedit (GtkSourceView 3/4) and GNOME Text Editor (GtkSourceView 5)
+  GtkSourceView language specification for Ridgun (.ridgun): gedit and GNOME Text Editor.
+  GtkSourceView matches patterns only, so a name is known from the shape of its line
+  (a signature, the first word of a clause) or from a list of names written here by
+  `install.sh -names <folder>` (FR-TOOL-004, ADR-0023). README.md says what it cannot tell.
   @implements FR-TOOL-001
+  @implements FR-TOOL-004
 -->
 <language id="ridgun" name="Ridgun" version="2.0" _section="Source">
   <metadata>
@@ -18,16 +21,18 @@
     <style id="string"        name="String"                map-to="def:string"/>
     <style id="escaped-char"  name="Escaped Character"     map-to="def:special-char"/>
     <style id="interpolation" name="String Interpolation"  map-to="def:special-char"/>
-    <style id="keyword"       name="Keyword"               map-to="def:keyword"/>
-    <style id="declaration"   name="Declaration"           map-to="def:keyword"/>
-    <style id="guard"         name="Guard"                 map-to="def:keyword"/>
-    <style id="operator"      name="Operator"              map-to="def:operator"/>
+    <style id="keyword"       name="Keyword"               map-to="def:statement"/>
+    <style id="sign"          name="Sign (=&gt; -&gt; :: = |)" map-to="def:statement"/>
+    <!-- def:function, not def:identifier: the Adwaita scheme of GNOME Text Editor paints
+         def:function blue (as Emacs) and def:identifier green -->
+    <style id="function"      name="Function name"         map-to="def:function"/>
+    <style id="builtin"       name="Built-in function"     map-to="def:function"/>
+    <style id="operator-name" name="Operator name"         map-to="def:preprocessor"/>
+    <style id="operator"      name="Operator"              map-to="def:preprocessor"/>
     <style id="type"          name="Data Type"             map-to="def:type"/>
-    <style id="constructor"   name="ADT Constructor"       map-to="def:type"/>
+    <style id="constructor"   name="Constructor"           map-to="def:constant"/>
     <style id="boolean"       name="Boolean"               map-to="def:boolean"/>
     <style id="number"        name="Number"                map-to="def:number"/>
-    <style id="unit-number"   name="Duration / Quota Unit" map-to="def:constant"/>
-    <style id="builtin"       name="Built-in Function"     map-to="def:builtin"/>
   </styles>
 
   <definitions>
@@ -45,11 +50,11 @@
     </context>
 
     <context id="escaped-char" style-ref="escaped-char">
-      <match>\\[ntr"\\0]|\{\{|\}\}</match>
+      <match>\\.|\{\{|\}\}</match>
     </context>
 
     <context id="interpolation" style-ref="interpolation">
-      <match>\{[^{}\n]+\}</match>
+      <match>\{[^{}\n]*\}</match>
     </context>
 
     <context id="double-quoted-string" style-ref="string" class="string" class-disabled="no-spell-check">
@@ -66,16 +71,8 @@
       <end>'</end>
     </context>
 
-    <context id="unit-literal" style-ref="unit-number">
-      <match>\b[0-9]+(_ms|_s|_min|_KB|_MB|_GB)\b</match>
-    </context>
-
-    <context id="float-literal" style-ref="number">
-      <match>\b[0-9]+\.[0-9]+([eE][+-]?[0-9]+)?\b</match>
-    </context>
-
-    <context id="int-literal" style-ref="number">
-      <match>\b[0-9]+\b</match>
+    <context id="number" style-ref="number">
+      <match>\b(0x[0-9A-Fa-f_]+|[0-9][0-9_]*(\.[0-9]+)?(KB|MB|GB|ms|min|s)?)\b</match>
     </context>
 
     <context id="boolean" style-ref="boolean">
@@ -83,38 +80,104 @@
       <keyword>False</keyword>
     </context>
 
-    <context id="declaration" style-ref="declaration">
-      <keyword>fn</keyword>
-      <keyword>op</keyword>
-      <keyword>type</keyword>
-      <keyword>expand</keyword>
-      <keyword>import</keyword>
+    <context id="sign" style-ref="sign">
+      <match>=&gt;|-&gt;|::|\|\|\.|\|\.|\|\||\.\.\.|\||(?&lt;![=!&lt;&gt;])=(?!=)</match>
+    </context>
+
+    <context id="operator" style-ref="operator">
+      <match>==|!=|&lt;=|&gt;=|[-+*/%&lt;&gt;@^:]</match>
+    </context>
+
+    <context id="operator-words" style-ref="operator">
+      <keyword>and</keyword>
+      <keyword>or</keyword>
+      <keyword>xor</keyword>
+      <keyword>not</keyword>
+      <keyword>shl</keyword>
+      <keyword>shr</keyword>
+      <keyword>rotl</keyword>
+      <keyword>rotr</keyword>
+    </context>
+
+    <context id="signature-type" style-ref="type">
+      <match>\b[A-Z][A-Za-z0-9_]*\b</match>
+    </context>
+
+    <!-- `fn :: name types => type`: every lowercase word before => is the name -->
+    <context id="signature-function" end-at-line-end="true">
+      <start>^(fn|arch|idem)[ \t]*(::)</start>
+      <end>(?==&gt;)</end>
+      <include>
+        <context sub-pattern="1" where="start" style-ref="keyword"/>
+        <context sub-pattern="2" where="start" style-ref="sign"/>
+        <context ref="line-comment"/>
+        <context ref="signature-type"/>
+        <context id="signature-function-word" style-ref="function">
+          <match>\b[a-z_][A-Za-z0-9_]*\b</match>
+        </context>
+        <context ref="sign"/>
+        <context ref="operator"/>
+      </include>
+    </context>
+
+    <context id="signature-operator" end-at-line-end="true">
+      <start>^(op)[ \t]*(::)</start>
+      <end>(?==&gt;)</end>
+      <include>
+        <context sub-pattern="1" where="start" style-ref="keyword"/>
+        <context sub-pattern="2" where="start" style-ref="sign"/>
+        <context ref="line-comment"/>
+        <context ref="signature-type"/>
+        <context id="signature-operator-word" style-ref="operator-name">
+          <match>\b[a-z_][A-Za-z0-9_]*\b</match>
+        </context>
+        <context ref="sign"/>
+        <context ref="operator"/>
+      </include>
+    </context>
+
+    <!-- a signature without `fn ::` starts at column 0 and has => before any = -->
+    <context id="signature-plain" end-at-line-end="true">
+      <start>^(?!(?:type|import|module|opaque|expand|global|hardware|agent|fn|op|arch|idem)\b)([a-z_][A-Za-z0-9_]*)(?=[^=|"'\n]*=&gt;)</start>
+      <end>(?==&gt;)</end>
+      <include>
+        <context sub-pattern="1" where="start" style-ref="function"/>
+        <context ref="line-comment"/>
+        <context ref="signature-type"/>
+        <context ref="signature-function-word"/>
+        <context ref="sign"/>
+        <context ref="operator"/>
+      </include>
+    </context>
+
+    <!-- names of several words of the compiler (no signature in a file) -->
+    <context id="builtin-names" style-ref="builtin">
+      <match>\b(?:str[ \t]+(?:len|char[ \t]+at|slice|concat|starts[ \t]+with|contains|to[ \t]+int)|int[ \t]+to[ \t]+(?:str|real)|char[ \t]+from[ \t]+code|real[ \t]+to[ \t]+int|read[ \t]+(?:file|bytes)|write[ \t]+(?:file|bytes)|shell[ \t]+exec|list[ \t]+dir|try[ \t]+receive[ \t]+from|receive[ \t]+from|cli[ \t]+args|echo|map|filter|fold)\b</match>
+    </context>
+
+    <!-- NAMES: `install.sh -names <folder>` writes the names of a project here -->
+    <context id="project-names">
+      <match>(?!)</match>
+    </context>
+
+    <!-- the first word of a clause: column 0 or 6, with an = on the line, not before a symbol -->
+    <context id="clause-name" style-ref="function">
+      <match>(?:^|(?&lt;=^      ))(?!(?:mut|type|import|module|opaque|expand|global|hardware|agent|fn|op|arch|idem|otherwise)\b)[a-z_][A-Za-z0-9_]*\b(?![ \t]*(?:[-+*/%&lt;&gt;@^]|==|!=))(?=[^|\n]*(?&lt;![=!&lt;&gt;])=(?![=&gt;]))</match>
+    </context>
+
+    <!-- a declaration word is one only at the start of a line: inside a name it is a word -->
+    <context id="declaration" style-ref="keyword">
+      <match>^(?:(?:opaque|expand)[ \t]+)?(?:fn|op|arch|idem|type|import|module|agent|hardware|global)\b</match>
     </context>
 
     <context id="keywords" style-ref="keyword">
-      <keyword>where</keyword>
+      <keyword>as</keyword>
       <keyword>with</keyword>
       <keyword>region</keyword>
-      <keyword>timeout</keyword>
       <keyword>do</keyword>
       <keyword>mut</keyword>
-      <keyword>out</keyword>
-      <keyword>echo</keyword>
       <keyword>otherwise</keyword>
-      <keyword>and</keyword>
-      <keyword>or</keyword>
-      <keyword>not</keyword>
-      <keyword>xor</keyword>
-      <keyword>shl</keyword>
-      <keyword>shr</keyword>
-      <keyword>in</keyword>
-      <keyword>agent</keyword>
-      <keyword>send</keyword>
-      <keyword>to</keyword>
-      <keyword>receive</keyword>
-      <keyword>from</keyword>
-      <keyword>try</keyword>
-      <keyword>stop</keyword>
+      <keyword>sink</keyword>
     </context>
 
     <context id="primitive-types" style-ref="type">
@@ -122,12 +185,12 @@
       <keyword>Real</keyword>
       <keyword>Bool</keyword>
       <keyword>String</keyword>
+      <keyword>Char</keyword>
+      <keyword>Unit</keyword>
       <keyword>Tensor</keyword>
       <keyword>Agent</keyword>
+      <keyword>Channel</keyword>
       <keyword>Option</keyword>
-      <keyword>Result</keyword>
-      <keyword>SysOs</keyword>
-      <keyword>SysArch</keyword>
       <keyword>U8</keyword>
       <keyword>U16</keyword>
       <keyword>U32</keyword>
@@ -136,51 +199,23 @@
       <keyword>I16</keyword>
       <keyword>I32</keyword>
       <keyword>I64</keyword>
-      <keyword>F32</keyword>
-      <keyword>F64</keyword>
     </context>
 
-    <context id="adt-constructor" style-ref="constructor">
+    <!-- `type Name = ...` -->
+    <context id="type-name">
+      <match>^(?:(?:opaque|expand)[ \t]+)?type[ \t]+([A-Z][A-Za-z0-9_]*)</match>
+      <include>
+        <context sub-pattern="0" style-ref="keyword"/>
+        <context sub-pattern="1" style-ref="type"/>
+      </include>
+    </context>
+
+    <context id="type-variable" style-ref="type">
+      <match>\b[A-Z]\b</match>
+    </context>
+
+    <context id="constructor" style-ref="constructor">
       <match>\b[A-Z][A-Za-z0-9_]*\b</match>
-    </context>
-
-    <context id="builtins" style-ref="builtin">
-      <keyword>map</keyword>
-      <keyword>filter</keyword>
-      <keyword>fold</keyword>
-      <keyword>sha256_raw</keyword>
-      <keyword>read_file</keyword>
-      <keyword>write_file</keyword>
-      <keyword>read_bytes</keyword>
-      <keyword>write_bytes</keyword>
-      <keyword>shell_exec</keyword>
-      <keyword>sys_os</keyword>
-      <keyword>sys_arch</keyword>
-      <keyword>sys_getcwd</keyword>
-      <keyword>sys_getpid</keyword>
-      <keyword>sys_time_ms</keyword>
-      <keyword>sys_deadline_ms</keyword>
-      <keyword>sys_remaining_ms</keyword>
-      <keyword>sys_sleep_ms</keyword>
-      <keyword>sys_open_mode</keyword>
-      <keyword>sys_open</keyword>
-      <keyword>sys_close</keyword>
-      <keyword>sys_read_fd</keyword>
-      <keyword>sys_write_fd</keyword>
-      <keyword>sys_poll</keyword>
-      <keyword>sys_pipe</keyword>
-      <keyword>sys_waitpid</keyword>
-      <keyword>sys_terminate</keyword>
-      <keyword>sys_kill</keyword>
-      <keyword>sys_call</keyword>
-    </context>
-
-    <context id="guards" style-ref="guard">
-      <match>^\s*(\|\.\.\.|\|\.\.|\|\.|(\|\|)|\|)(?=\s)</match>
-    </context>
-
-    <context id="operators" style-ref="operator">
-      <match>::|=&gt;|-&gt;|\|\||==|!=|&lt;=|&gt;=|[=+*/%&lt;&gt;@:-]</match>
     </context>
 
     <context id="ridgun" class="no-spell-check">
@@ -188,17 +223,23 @@
         <context ref="line-comment"/>
         <context ref="double-quoted-string"/>
         <context ref="single-quoted-string"/>
-        <context ref="unit-literal"/>
-        <context ref="float-literal"/>
-        <context ref="int-literal"/>
+        <context ref="signature-function"/>
+        <context ref="signature-operator"/>
+        <context ref="signature-plain"/>
+        <context ref="type-name"/>
+        <context ref="project-names"/>
+        <context ref="builtin-names"/>
+        <context ref="clause-name"/>
+        <context ref="number"/>
         <context ref="boolean"/>
         <context ref="declaration"/>
         <context ref="keywords"/>
+        <context ref="operator-words"/>
         <context ref="primitive-types"/>
-        <context ref="builtins"/>
-        <context ref="adt-constructor"/>
-        <context ref="guards"/>
-        <context ref="operators"/>
+        <context ref="type-variable"/>
+        <context ref="constructor"/>
+        <context ref="sign"/>
+        <context ref="operator"/>
       </include>
     </context>
 

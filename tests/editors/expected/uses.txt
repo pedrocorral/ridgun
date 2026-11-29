@@ -1,0 +1,15 @@
+-- aspect: context, errors
+import{K} helpers{M}
+import{K} nowhere{M}
+
+fn{K} ::{P} clean{FD} String{T} =>{P} String{T}
+      clean{FD} path{v} ={P}  strip{F} module{F} ext{F} path{v}
+
+fn{K} ::{P} lost{FD} String{T} =>{P} String{T}
+      lost{FD} path{v} ={P}  find{v} gone{v} thing{v} path{v}
+
+fn{K} ::{P} shadow{FD} Int{T} =>{P} Int{T}
+      shadow{FD} clean{v} ={P}
+        |{P} clean{v} >{S} 0{N} ={P} clean{v}
+        |{P} otherwise{K} ={P} 0{N}
+
