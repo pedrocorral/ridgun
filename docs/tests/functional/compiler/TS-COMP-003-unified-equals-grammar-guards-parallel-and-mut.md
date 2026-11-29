@@ -46,8 +46,12 @@ automated_in:
 - beyond the criteria → `bool_operators.ridgun`, `uppercase_and_fails.ridgun` and `eval logic ops` prove point 4 of the Statement (lowercase `and`, `or`, `xor`, `not`). `closer_after_parallel.ridgun` and `nested_decision_tree.ridgun` prove the closers `|.` and `||.` at the end of a line (point 2); a closer alone on the next line is not proven.
 
 ## Not covered here (to avoid duplication)
-- The requirement says every guarded clause "SHALL require `=`". No test refuses a clause without it, and the unit suites still have such clauses (`test core language.ridgun`: `clamp x between lo and hi` followed by `|` lines; `check status cfg` followed by `|` lines). The compiler takes both forms.
+- The requirement says every guarded clause "SHALL require `=`". Since 1.0.99 the compiler refuses a clause without it and `tests/cases/syntax/guard_without_equals_fails.ridgun` checks that (see "Added with 1.0.99" below); before, the unit suites had such clauses and the compiler accepted them.
 - see TS-COMP-017 for guards with no `otherwise` that match nothing.
 - see TS-COMP-008 for the tuple result written `=> Int Int` (the second marker of `dag_values.ridgun`).
 - `tests/cases/parallel/dag_cycle_fails.ridgun` (no marker) checks that `||` bindings that depend on each other in a circle do not build. No point of FR-COMP-003 states this.
 - Short-circuit `and` / `or`: see TS-COMP-013.
+
+## Added with 1.0.99 (2026-11-29): `=` before `|` is required
+- `tests/cases/syntax/guard_without_equals_fails.ridgun`: a function clause whose guards come on the next line with no `=` after its patterns stops the build with `a guard must come after '=': write `name patterns =` and then the guards on the lines below (FR-COMP-003) (in the function 'sign')`. Up to 1.0.98 the compiler accepted that form (the form of Haskell) although FR-COMP-003 AC1 says `=` precedes `|`; the 1 916 clauses of this repository, of its tests and of its documents were written with `=`.
+- Every other case of `tests/cases` is the proof that the form with `=` is the one that builds.

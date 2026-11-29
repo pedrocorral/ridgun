@@ -17,7 +17,7 @@ fn :: wait for (Agent Int Point) Int => String
 
 fn :: wait result (Agent Int Point) Int OptionPoint => String
       wait result _  _     (Some p) =  (int to str (px p)) + " " + (int to str (py p))
-      wait result ag tries None
+      wait result ag tries None =
         | tries <= 0 = "no answer after 2 s"
         | otherwise  =
             sys sleep ms 10

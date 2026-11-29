@@ -11,7 +11,7 @@
 -- the quarter round of ChaCha20 done k times: a function that calls itself with its results runs
 -- as one loop
 fn :: rounds Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n]
-      rounds a b c d k
+      rounds a b c d k =
         | k <= 0 = (a, b, c, d)
         | otherwise =
           a1 = a_i + b_i
@@ -29,14 +29,14 @@ fn :: quarter Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] =>
       quarter a b c d =  rounds a b c d 1
 
 fn :: by steps Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n]
-      by steps a b c d k
+      by steps a b c d k =
         | k <= 0 = (a, b, c, d)
         | otherwise =
           a1, b1, c1, d1 = quarter a b c d
           by steps a1 b1 c1 d1 (k - 1)
 
 fn :: numbered Tensor[U32 * n] Int Int Int => Tensor[U32 * n]
-      numbered t first i n
+      numbered t first i n =
         | i >= n = t
         | otherwise =
           t_(i) = (first + (i * 2654435761)) % 4294967296

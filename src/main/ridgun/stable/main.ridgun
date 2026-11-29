@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/stable/main.ridgun
--- `stable` v1.0.98 — The Interactive Build Tool for Ridgun (100% Ridgun)
+-- `stable` v1.0.99 — The Interactive Build Tool for Ridgun (100% Ridgun)
 -- Written in Ridgun's natural-language mixfix operator style (`op :: ...`).
 -- Decoupled from `ridgunc` internals per ADR-0001: delegates `check`,
 -- `build`, `build lib`, and test/plugin compilation to the
@@ -73,7 +73,7 @@ op :: char Int is whitespace => Bool
       char c   is whitespace =  is ascii space c
 
 op :: split words loop String at Int of Int word String into [String] => [String]
-      split words loop s at pos of len word cur into acc
+      split words loop s at pos of len word cur into acc =
         | pos >= len = flush non empty line cur into acc
         | char (str char at s pos) is whitespace = split words loop s at (pos + 1) of len word "" into (flush non empty line cur into acc)
         | otherwise = split words loop s at (pos + 1) of len word (cur + (str slice s pos (pos + 1))) into acc
@@ -91,7 +91,7 @@ op :: collect flat rg in String entries [String] => [String]
         append flat rg if match full to (collect flat rg in dir entries es)
 
 op :: append flat rg if match String to [String] => [String]
-      append flat rg if match full   to rest
+      append flat rg if match full   to rest =
         | (is file full) and (is source file full) = [full] :: rest
         | otherwise = rest
 
@@ -102,7 +102,7 @@ op :: collect sub rg in String entries [String] => [String]
         append sub rg if dir sub to (collect sub rg in dir entries es)
 
 op :: append sub rg if dir String to [String] => [String]
-      append sub rg if dir sub    to rest
+      append sub rg if dir sub    to rest =
         -- two levels on purpose: the files below are parts of a module and do not check alone.
         -- Tried at every depth on 2026-11-22: `stable check` of Solstice went from 1 module and
         -- 0 errors to 44 modules and 4 errors, of Vonkeep from 3 and 0 to 6 and 38.
@@ -110,7 +110,7 @@ op :: append sub rg if dir String to [String] => [String]
         | otherwise  = rest
 
 op :: list rg files in String => [String]
-      list rg files in dir
+      list rg files in dir =
         | not (is dir dir) = []
         | otherwise =
           ents = list str sort (list dir dir)
@@ -123,12 +123,12 @@ op :: collect exec entries in String entries [String] => [String]
         append if file exists cand to (collect exec entries in dir entries es)
 
 op :: append if file exists String to [String] => [String]
-      append if file exists path   to rest
+      append if file exists path   to rest =
         | is file path = [path] :: rest
         | otherwise    = rest
 
 op :: list exec entries in String => [String]
-      list exec entries in dir
+      list exec entries in dir =
         | not (is dir dir) = []
         | otherwise = collect exec entries in dir entries (list str sort (list dir dir))
 
@@ -143,12 +143,12 @@ op :: collect test files in String entries [String] => [String]
         append test file if match e full to (collect test files in dir entries es)
 
 op :: append test file if match String String to [String] => [String]
-      append test file if match name   full   to rest
+      append test file if match name   full   to rest =
         | (is file full) and (is test filename name) = [full] :: rest
         | otherwise = rest
 
 op :: list test files in String => [String]
-      list test files in dir
+      list test files in dir =
         | not (is dir dir) = []
         | otherwise = collect test files in dir entries (list str sort (list dir dir))
 
@@ -244,7 +244,7 @@ op :: exe ext on SysOs => String
 
 -- `mkdir -p`: the missing parents first.
 op :: ensure folder String => ()
-      ensure folder path
+      ensure folder path =
         | path == "" = ()
         | is dir path = ()
         | otherwise =
@@ -257,7 +257,7 @@ op :: discard file String => ()
 
 -- `rm -rf`: a link is removed, not followed.
 op :: remove tree String => ()
-      remove tree path
+      remove tree path =
         | is dir path =
           remove entries (list dir path) in path
           remove dir path -> ()
@@ -277,7 +277,7 @@ op :: copy file String to String => ()
 
 -- A folder with everything under it, except the names in `skip` (at any depth) and links.
 op :: copy tree String to String skipping [String] => ()
-      copy tree src to dst skipping skip
+      copy tree src to dst skipping skip =
         | is dir src =
           ensure folder dst
           copy entries (list str sort (list dir src)) from src to dst skipping skip
@@ -286,7 +286,7 @@ op :: copy tree String to String skipping [String] => ()
 
 op :: copy entries [String] from String to String skipping [String] => ()
       copy entries []     from _   to _   skipping _    =  ()
-      copy entries (e:es) from src to dst skipping skip
+      copy entries (e:es) from src to dst skipping skip =
         | name e is in skip = copy entries es from src to dst skipping skip
         | otherwise =
           copy tree (src + "/" + e) to (dst + "/" + e) skipping skip
@@ -299,13 +299,13 @@ op :: name String is in [String] => Bool
 -- ── `build.ridgun` Declarative Configuration & `ridgunc` CLI Bridge ──
 
 op :: base filename of String at Int len Int       slash Int        => String
-      base filename of path   at pos len total_len slash last_slash
+      base filename of path   at pos len total_len slash last_slash =
         | pos >= total_len = str slice path (last_slash + 1) total_len
         | is path sep (str char at path pos) = base filename of path at (pos + 1) len total_len slash pos
         | otherwise = base filename of path at (pos + 1) len total_len slash last_slash
 
 op :: parent dir of String at Int len Int       slash Int        => String
-      parent dir of path   at pos len total_len slash last_slash
+      parent dir of path   at pos len total_len slash last_slash =
         | pos >= total_len = str slice path 0 last_slash
         | is path sep (str char at path pos) = parent dir of path at (pos + 1) len total_len slash pos
         | otherwise = parent dir of path at (pos + 1) len total_len slash last_slash
@@ -320,12 +320,12 @@ op :: first cli arg of [String] => String
       first cli arg of (a:_)    =  a
 
 op :: pick sibling ridgunc in String => String
-      pick sibling ridgunc in pdir
+      pick sibling ridgunc in pdir =
         | file (pdir + "/ridgunc_candidate" + host exe ext) exists = pdir + "/ridgunc_candidate" + host exe ext
         | otherwise = pdir + "/ridgunc" + host exe ext
 
 op :: sibling ridgunc from argv0 String => String
-      sibling ridgunc from argv0 a0
+      sibling ridgunc from argv0 a0 =
         | (str contains a0 "/") or (str contains a0 "\\") =
           pdir = parent dir of a0 at 0 len (str len a0) slash 0
           pick sibling ridgunc in pdir
@@ -338,7 +338,7 @@ op :: resolve ridgunc binary => String
         pick ridgunc binary env_rg sibling sib_rg
 
 op :: pick ridgunc binary String sibling String => String
-      pick ridgunc binary env_rg sibling sib_rg
+      pick ridgunc binary env_rg sibling sib_rg =
         | (env_rg != "") and (file env_rg exists) = env_rg
         | (sib_rg != "") and (file sib_rg exists) = sib_rg
         | file "bin/ridgunc" exists = "bin/ridgunc"
@@ -346,12 +346,12 @@ op :: pick ridgunc binary String sibling String => String
         | otherwise = "ridgunc"
 
 op :: strict args from String => [String]
-      strict args from build_path
+      strict args from build_path =
         | (load strict flag from build_path) == "" = []
         | otherwise = ["--strict"]
 
 op :: verify artifact built Int at String   => Int
-      verify artifact built 0   at out_path
+      verify artifact built 0   at out_path =
         | file out_path exists = 0
         | otherwise = 1
       verify artifact built _   at _        =  1
@@ -375,11 +375,11 @@ op :: invoke ridgunc rglib String     into String    => Int
         sys exec rg_bin (["build", "--quiet", "--lib"] :: (strict args from (build file)) :: [entry_path, "-o", out_rglib]) [] -> verify artifact built at out_rglib
 
 op :: extract quoted strings String at Int len Int in quote Bool cur String into [String] => [String]
-      extract quoted strings s at pos len n in quote False cur _ into acc
+      extract quoted strings s at pos len n in quote False cur _ into acc =
         | pos >= n = acc
         | (str char at s pos) == 34 = extract quoted strings s at (pos + 1) len n in quote True cur "" into acc
         | otherwise = extract quoted strings s at (pos + 1) len n in quote False cur "" into acc
-      extract quoted strings s at pos len n in quote True cur buf into acc
+      extract quoted strings s at pos len n in quote True cur buf into acc =
         | pos >= n = acc :: [buf]
         | ((str char at s pos) == 92) and ((pos + 1) < n) =
           esc_ch = str slice s (pos + 1) (pos + 2)
@@ -399,12 +399,12 @@ op :: is declaration header line String => Bool
         (str starts with l "--") or (str starts with l "fn ") or (str starts with l "fn::") or (str starts with l "op ") or (str starts with l "op::") or (str starts with l "idem ::") or (str starts with l "idem::") or (str starts with l "arch ::") or (str starts with l "arch::") or (str starts with l "type ") or (str starts with l "expand ") or (str starts with l "opaque ") or (str starts with l "import ") or (str starts with l "|")
 
 op :: parse clause key and rhs String => String String
-      parse clause key and rhs line
+      parse clause key and rhs line =
         | is declaration header line line = ("", "")
         | otherwise = split clause at equals line idx (str index of line "=")
 
 op :: split clause at equals String idx Int    => String String
-      split clause at equals line   idx eq_idx
+      split clause at equals line   idx eq_idx =
         | eq_idx <= 0 = ("", "")
         | otherwise =
           lhs_words = split words of (str slice line 0 eq_idx)
@@ -423,7 +423,7 @@ op :: extract function body from [String] named String default String => String
         match function clause pair rest ls named target default default_val
 
 op :: match function clause (String, String) rest [String] named String default String => String
-      match function clause (k, rhs) rest ls named target default default_val
+      match function clause (k, rhs) rest ls named target default default_val =
         | (k == target) and (str starts with rhs "\"") =
           first string or default (quoted strings in rhs) default default_val
         | otherwise = extract function body from ls named target default default_val
@@ -435,7 +435,7 @@ op :: extract bool body from [String] named String default Bool        => Bool
         match bool clause pair rest ls named target default default_val
 
 op :: match bool clause (String, String) rest [String] named String default Bool => Bool
-      match bool clause (k, rhs) rest _ named target default _
+      match bool clause (k, rhs) rest _ named target default _ =
         | (k == target) and ((rhs == "True") or (rhs == "\"true\"")) = True
         | (k == target) and ((rhs == "False") or (rhs == "\"false\"")) = False
       match bool clause _ rest ls named target default default_val =
@@ -446,14 +446,14 @@ op :: strict flag for Bool  => String
       strict flag for False =  ""
 
 op :: load strict flag from String     => String
-      load strict flag from build_path
+      load strict flag from build_path =
         | not (file build_path exists) = ""
         | otherwise =
           lines = split lines of (read file build_path)
           strict flag for (extract bool body from lines named "strict_mode" default False)
 
 op :: load build config from String     => StableConfig
-      load build config from build_path
+      load build config from build_path =
         | not (file build_path exists) = ProjectConfig "" "0.1.0" "" "src/main/ridgun" "src/test/ridgun" "target"
         | otherwise = parse build config source (read file build_path)
 
@@ -529,14 +529,14 @@ op :: sum ints [Int]     acc Int   => Int
 -- ── Task 3: `build` / `built` (Executables & Reusable Libraries) ─
 
 op :: load project kind from String     => String
-      load project kind from build_path
+      load project kind from build_path =
         | not (file build_path exists) = "bin"
         | otherwise =
           lines = split lines of (read file build_path)
           extract function body from lines named "project_kind" default "bin"
 
 op :: resolve lib entry for String in String default String  => String
-      resolve lib entry for tname  in sdir   default main_ep
+      resolve lib entry for tname  in sdir   default main_ep =
         | file tname exists = tname
         | file (source path of (sdir + "/lib/" + tname)) exists = source path of (sdir + "/lib/" + tname)
         | file (source path of (sdir + "/" + tname + "/lib")) exists = source path of (sdir + "/" + tname + "/lib")
@@ -571,7 +571,7 @@ op :: run task build lib on StableConfig args [String]  => Int
         build library artifacts from lib_ep into out_dir named tname version ver
 
 op :: build target from String     into String  version String => Int
-      build target from entry_path into out_bin version ver
+      build target from entry_path into out_bin version ver =
         | not (file entry_path exists) =
           log error "Entry point not found: {entry_path}"
           1
@@ -610,7 +610,7 @@ op :: target binary ext for String           => String
       target binary ext for _                =  ""
 
 op :: build target from String     into String  for String      version String => Int
-      build target from entry_path into out_bin for target_arch version ver
+      build target from entry_path into out_bin for target_arch version ver =
         | not (file entry_path exists) =
           log error "Entry point not found: {entry_path}"
           1
@@ -680,7 +680,7 @@ op :: run task build on StableConfig args [String]       => Int
         ext = target binary ext for target_arch
         out_bin = out_dir + "/" + tname + ext
         build target from cand_entry into out_bin for target_arch version ver
-      run task build on (ProjectConfig name_str ver main_ep sdir tdir out_dir) args []
+      run task build on (ProjectConfig name_str ver main_ep sdir tdir out_dir) args [] =
         | (load project kind from (build file)) == "lib" =
           run task build lib on (ProjectConfig name_str ver main_ep sdir tdir out_dir) args []
         | otherwise =
@@ -717,7 +717,7 @@ op :: report build of String  status Int  => Int
 op :: run task run on StableConfig args [String] => Int
       run task run on (ProjectConfig "" _ _ _ _ _) args _ =
         no project loaded error
-      run task run on (ProjectConfig name_str ver main_ep sdir tdir out_dir) args (first_arg:rest_args)
+      run task run on (ProjectConfig name_str ver main_ep sdir tdir out_dir) args (first_arg:rest_args) =
         | file (source path of (sdir + "/" + first_arg + "/main")) exists = run specific target first_arg from (source path of (sdir + "/" + first_arg + "/main")) version ver in out_dir args rest_args
         | otherwise = run default target for (ProjectConfig name_str ver main_ep sdir tdir out_dir) args ([first_arg] :: rest_args)
       run task run on cfg          args []       =
@@ -757,7 +757,7 @@ fn :: stamp of String => String
       stamp of data =  int to str (siphash13 range "ridgun-stable-st" data 0 (str len data))
 
 op :: compiler stamp of String => String
-      compiler stamp of rg_bin
+      compiler stamp of rg_bin =
         | file rg_bin exists = stamp of (read file rg_bin)
         | otherwise = rg_bin
 
@@ -778,14 +778,14 @@ op :: stamp entries [String] in String top Bool => [String]
         stamp entry full name e top at_top then rest
 
 op :: stamp entry String name String top Bool then [String] => [String]
-      stamp entry full name e top at_top then rest
+      stamp entry full name e top at_top then rest =
         | at_top and (e == "target" or e == ".git") = rest
         | is dir full = (stamp files in full top False) :: rest
         | (is file full) and ((is source file e) or (is library file e) or e == "omni.lock") = [full] :: rest
         | otherwise = rest
 
 op :: binary is current String => Bool
-      binary is current out_bin
+      binary is current out_bin =
         | not (file out_bin exists) = False
         | not (file (out_bin + ".stamp") exists) = False
         | otherwise = (source stamp) == (read file (out_bin + ".stamp"))
@@ -815,34 +815,34 @@ op :: exec binary if built Int  path String  args [String]   => Int
 -- The names of the `arch ::` functions of the source files that have a variant (`name args on x64 =`).
 fn :: cpu ops of files [String] [String] => [String]
       cpu ops of files [] acc =  acc
-      cpu ops of files (f:fs) acc
+      cpu ops of files (f:fs) acc =
         | is source file f = cpu ops of files fs (cpu ops of lines (str split (read file f) "\n") "" acc)
         | otherwise = cpu ops of files fs acc
 
 -- cur: the operation whose clauses are being read ("" outside one).
 fn :: cpu ops of lines [String] String [String] => [String]
       cpu ops of lines [] _ acc =  acc
-      cpu ops of lines (l:ls) cur acc
+      cpu ops of lines (l:ls) cur acc =
         | str starts with l "arch ::" = cpu ops of lines ls (cpu op decl name (str split (str trim (str slice l 7 (str len l))) " ") "") acc
         | cur != "" and (str starts with (str trim l) (cur + " ")) and ((str contains l " on x64") or (str contains l " on arm64")) = cpu ops of lines ls cur (cpu op add acc cur)
         | (str len l) > 0 and (str char at l 0) != 32 and not (str starts with l "--") = cpu ops of lines ls "" acc
         | otherwise = cpu ops of lines ls cur acc
 
 fn :: cpu op add [String] String => [String]
-      cpu op add acc name
+      cpu op add acc name =
         | cpu op listed acc name = acc
         | otherwise = acc :: [name]
 
 fn :: cpu op listed [String] String => Bool
       cpu op listed [] _ =  False
-      cpu op listed (n:ns) name
+      cpu op listed (n:ns) name =
         | n == name = True
         | otherwise = cpu op listed ns name
 
 -- The words of the name: up to the first type.
 fn :: cpu op decl name [String] String => String
       cpu op decl name [] acc =  acc
-      cpu op decl name (w:ws) acc
+      cpu op decl name (w:ws) acc =
         | (str len w) == 0 = cpu op decl name ws acc
         | (str char at w 0) < 97 or (str char at w 0) > 122 = acc
         | acc == "" = cpu op decl name ws w
@@ -862,13 +862,13 @@ fn :: cpu ops without a test [String] String [String] [String] => [String]
 
 fn :: cpu ops not called [String] String [String] [String] => [String]
       cpu ops not called [] _ _ acc =  acc
-      cpu ops not called (n:ns) code names acc
+      cpu ops not called (n:ns) code names acc =
         | op call in pieces (str split code n) (longer names of n names []) = cpu ops not called ns code names acc
         | otherwise = cpu ops not called ns code names (acc :: [n])
 
 -- The text between two mentions of the name: the mention is a call when it stands alone.
 fn :: op call in pieces [String] [(String, String)] => Bool
-      op call in pieces (before:after:rest) longer
+      op call in pieces (before:after:rest) longer =
         | (ends free before) and (starts free after) and (not (inside longer name before after longer)) = True
         | otherwise = op call in pieces ([after] :: rest) longer
       op call in pieces _ _ =  False
@@ -876,7 +876,7 @@ fn :: op call in pieces [String] [(String, String)] => Bool
 -- The names that have `n` inside, each as what stands before and after `n` in it.
 fn :: longer names of String [String] [(String, String)] => [(String, String)]
       longer names of _ [] acc =  acc
-      longer names of n (m:ms) acc
+      longer names of n (m:ms) acc =
         | m != n and (str contains m n) = longer names of n ms (acc :: [around first (str split m n)])
         | otherwise = longer names of n ms acc
 
@@ -886,7 +886,7 @@ fn :: around first [String] => String String
 
 fn :: inside longer name String String [(String, String)] => Bool
       inside longer name _ _ [] =  False
-      inside longer name before after ((pre, post):ls)
+      inside longer name before after ((pre, post):ls) =
         | (str ends with before pre) and (str starts with after post) and (starts free (str slice after (str len post) (str len after))) and (ends free (str slice before 0 ((str len before) - (str len pre)))) = True
         | otherwise = inside longer name before after ls
 
@@ -894,12 +894,12 @@ fn :: is name char Int => Bool
       is name char c =  (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or (c >= 48 and c <= 57) or c == 95
 
 fn :: ends free String => Bool
-      ends free s
+      ends free s =
         | (str len s) == 0 = True
         | otherwise = not (is name char (str char at s ((str len s) - 1)))
 
 fn :: starts free String => Bool
-      starts free s
+      starts free s =
         | (str len s) == 0 = True
         | otherwise = not (is name char (str char at s 0))
 
@@ -910,7 +910,7 @@ fn :: code of lines [String] String => String
       code of lines (l:ls) acc =  code of lines ls (acc + (code of line l) + "\n")
 
 fn :: code of line String => String
-      code of line l
+      code of line l =
         | str starts with (str trim l) "--" = ""
         | (not (str contains l "\"")) and (not (str contains l "--")) and (not (str contains l "'")) = l
         | otherwise = code scan l 0 (str len l) 0 ""
@@ -918,7 +918,7 @@ fn :: code of line String => String
 -- `where`: 0 in the code, 1 in a text, 2 in the code a text shows, 3 in a text in single
 -- quotes (it shows no value: what it has between braces is text too).
 fn :: code scan String Int Int Int String => String
-      code scan l i n where acc
+      code scan l i n where acc =
         | i >= n = acc
         | otherwise = code scan step l i n where acc (str char at l i)
 
@@ -928,7 +928,7 @@ fn :: code scan String Int Int Int String => String
 fn :: code scan step String Int Int Int String Int => String
       code scan step l i n 1 acc 92 =  code scan l (i + 2) n 1 acc
       code scan step l i n 1 acc 34 =  code scan l (i + 1) n 0 (acc + " ")
-      code scan step l i n 1 acc 123
+      code scan step l i n 1 acc 123 =
         | (i + 1) < n and (str char at l (i + 1)) == 123 = code scan l (i + 2) n 1 acc
         | otherwise = code scan l (i + 1) n 2 (acc + " ")
       code scan step l i n 1 acc _ =  code scan l (i + 1) n 1 acc
@@ -938,7 +938,7 @@ fn :: code scan step String Int Int Int String Int => String
       code scan step l i n 3 acc _ =  code scan l (i + 1) n 3 acc
       code scan step l i n 0 acc 34 =  code scan l (i + 1) n 1 acc
       code scan step l i n 0 acc 39 =  code scan l (i + 1) n 3 acc
-      code scan step l i n 0 acc 45
+      code scan step l i n 0 acc 45 =
         | (i + 1) < n and (str char at l (i + 1)) == 45 = acc
       code scan step l i n where acc _ =  code scan l (i + 1) n where (acc + (str slice l i (i + 1)))
 
@@ -949,13 +949,13 @@ fn :: code scan step String Int Int Int String Int => String
 -- name is a part of one counted as called where the `op` was called (FINDINGS A42).
 fn :: declared names of files [String] [String] => [String]
       declared names of files [] acc =  acc
-      declared names of files (f:fs) acc
+      declared names of files (f:fs) acc =
         | is source file f = declared names of files fs (declared names of lines (str split (read file f) "\n") acc)
         | otherwise = declared names of files fs acc
 
 fn :: declared names of lines [String] [String] => [String]
       declared names of lines [] acc =  acc
-      declared names of lines (l:ls) acc
+      declared names of lines (l:ls) acc =
         | str starts with l "fn ::" = declared names of lines ls (acc :: [cpu op decl name (str split (str trim (str slice l 5 (str len l))) " ") ""])
         | (str starts with l "arch ::") or (str starts with l "idem ::") = declared names of lines ls (acc :: [cpu op decl name (str split (str trim (str slice l 7 (str len l))) " ") ""])
         | str starts with l "op ::" = declared names of lines ls (op decl runs (str split (str trim (str slice l 5 (str len l))) " ") "" acc)
@@ -965,7 +965,7 @@ fn :: declared names of lines [String] [String] => [String]
 -- letter; a type, a placeholder `_` or a bracket ends the run.
 fn :: op decl runs [String] String [String] => [String]
       op decl runs [] run acc =  op decl run end run acc
-      op decl runs (w:ws) run acc
+      op decl runs (w:ws) run acc =
         | w == "=>" = op decl run end run acc
         | (str len w) == 0 = op decl runs ws run acc
         | (str char at w 0) < 97 or (str char at w 0) > 122 = op decl runs ws "" (op decl run end run acc)
@@ -1078,7 +1078,7 @@ op :: save formatted file String content String    => Int
         1
 
 op :: apply formatted content String orig String formatted String        => Int
-      apply formatted content path   orig raw    formatted formatted_src
+      apply formatted content path   orig raw    formatted formatted_src =
         | raw == formatted_src = report unchanged file path
         | otherwise = save formatted file path content formatted_src
 
@@ -1096,7 +1096,7 @@ op :: format file list [String] changed Int   total Int   => Int Int
         (sum ints deltas acc chg_c, tot_c + (list str len paths))
 
 op :: include build file if present => [String]
-      include build file if present
+      include build file if present =
         | file (build file) exists = [build file]
         | otherwise = []
 
@@ -1127,7 +1127,7 @@ op :: is build leftover String => Bool
 
 op :: remove leftovers [String] in String => ()
       remove leftovers []     in _   =  ()
-      remove leftovers (e:es) in dir
+      remove leftovers (e:es) in dir =
         | (is build leftover e) and (is file (dir + "/" + e)) =
           discard file (dir + "/" + e)
           remove leftovers es in dir
@@ -1177,14 +1177,14 @@ op :: extract list function body from [String] named String => [String]
         match list function clause pair rest ls named target
 
 op :: match list function clause (String, String) rest [String] named String => [String]
-      match list function clause (k, rhs) rest ls named target
+      match list function clause (k, rhs) rest ls named target =
         | (k == target) and (str starts with rhs "[") = quoted strings in rhs
         | (k == target) and (str starts with rhs "\"") =
           split words of (first string or default (quoted strings in rhs) default "")
         | otherwise = extract list function body from ls named target
 
 op :: load dependencies from String     => [String]
-      load dependencies from build_path
+      load dependencies from build_path =
         | not (file build_path exists) = []
         | otherwise =
           lines = split lines of (read file build_path)
@@ -1202,7 +1202,7 @@ fn :: write repo files in String => ()
         write file if missing (root + "/.gitattributes") gitattributes content
 
 fn :: write file if missing String String => ()
-      write file if missing path content
+      write file if missing path content =
         | is file path = ()
         | otherwise = write file path content -> ()
 
@@ -1214,7 +1214,7 @@ op :: scaffold project named String in String => Int
         ensure folder (root + "/target")
         build_content = "-- build.ridgun — Ridgun Project Build Definition\n\nfn :: project name => String\n      project name =  \"" + pname + "\"\n\nfn :: project version => String\n      project version =  \"0.1.0\"\n\nfn :: main entry => String\n      main entry =  \"src/main/ridgun/" + pname + "/main.ridgun\"\n\nfn :: source dir => String\n      source dir =  \"src/main/ridgun\"\n\nfn :: test dir => String\n      test dir =  \"src/test/ridgun\"\n\nfn :: target dir => String\n      target dir =  \"target\"\n\nfn :: dependencies => [String]\n      dependencies =  []\n"
         main_content = "-- src/main/ridgun/" + pname + "/main.ridgun\n\nfn :: greet String => String\n      greet who    =  \"Hello from \" + who + \"!\"\n\nfn :: main => ()\n      main =  echo (greet \"" + pname + "\")\n"
-        test_lib_content = "-- src/test/ridgun/test.ridgun — Standard Test Assertions (`import test`)\n\nfn :: fail test String => ()\n      fail test msg    =\n        echo \"[FAIL] \" msg\n        sys exit 1\n\nfn :: assert equals A      A        => ()\n      assert equals actual expected\n        | actual == expected = echo \"  [ok]  \" actual \"==\" expected\n        | otherwise = fail test \"assert equals failed\"\n\nfn :: assert true Bool => ()\n      assert true cond\n        | cond = echo \"  [ok]   True\"\n        | otherwise = fail test \"assert true failed\"\n"
+        test_lib_content = "-- src/test/ridgun/test.ridgun — Standard Test Assertions (`import test`)\n\nfn :: fail test String => ()\n      fail test msg    =\n        echo \"[FAIL] \" msg\n        sys exit 1\n\nfn :: assert equals A      A        => ()\n      assert equals actual expected =\n        | actual == expected = echo \"  [ok]  \" actual \"==\" expected\n        | otherwise = fail test \"assert equals failed\"\n\nfn :: assert true Bool => ()\n      assert true cond =\n        | cond = echo \"  [ok]   True\"\n        | otherwise = fail test \"assert true failed\"\n"
         test_content = "-- src/test/ridgun/test main.ridgun\nimport test\n\nfn :: main => ()\n      main =\n        assert true True\n        echo \"=== All " + pname + " tests passed ===\"\n"
         write file (root + "/build.ridgun") build_content
         write file (root + "/src/main/ridgun/" + pname + "/main.ridgun") main_content
@@ -1231,7 +1231,7 @@ op :: scaffold lib project named String in String => Int
         ensure folder (root + "/target")
         build_content = "-- build.ridgun — Ridgun Library Project Definition\n\nfn :: project name => String\n      project name =  \"" + pname + "\"\n\nfn :: project kind => String\n      project kind =  \"lib\"\n\nfn :: project version => String\n      project version =  \"0.1.0\"\n\nfn :: main entry => String\n      main entry =  \"src/main/ridgun/lib/" + pname + ".ridgun\"\n\nfn :: source dir => String\n      source dir =  \"src/main/ridgun\"\n\nfn :: test dir => String\n      test dir =  \"src/test/ridgun\"\n\nfn :: target dir => String\n      target dir =  \"target\"\n\nfn :: dependencies => [String]\n      dependencies =  []\n"
         lib_content = "-- src/main/ridgun/lib/" + pname + ".ridgun\n\nfn :: greet String => String\n      greet who    =  \"Hello from library \" + who + \"!\"\n"
-        test_lib_content = "-- src/test/ridgun/test.ridgun — Standard Test Assertions (`import test`)\n\nfn :: fail test String => ()\n      fail test msg    =\n        echo \"[FAIL] \" msg\n        sys exit 1\n\nfn :: assert equals A      A        => ()\n      assert equals actual expected\n        | actual == expected = echo \"  [ok]  \" actual \"==\" expected\n        | otherwise = fail test \"assert equals failed\"\n\nfn :: assert true Bool => ()\n      assert true cond\n        | cond = echo \"  [ok]   True\"\n        | otherwise = fail test \"assert true failed\"\n"
+        test_lib_content = "-- src/test/ridgun/test.ridgun — Standard Test Assertions (`import test`)\n\nfn :: fail test String => ()\n      fail test msg    =\n        echo \"[FAIL] \" msg\n        sys exit 1\n\nfn :: assert equals A      A        => ()\n      assert equals actual expected =\n        | actual == expected = echo \"  [ok]  \" actual \"==\" expected\n        | otherwise = fail test \"assert equals failed\"\n\nfn :: assert true Bool => ()\n      assert true cond =\n        | cond = echo \"  [ok]   True\"\n        | otherwise = fail test \"assert true failed\"\n"
         test_content = "-- src/test/ridgun/test main.ridgun\nimport test\nimport " + pname + "\n\nfn :: main => ()\n      main =\n        assert equals (greet \"" + pname + "\") \"Hello from library " + pname + "!\"\n        echo \"=== All " + pname + " library tests passed ===\"\n"
         write file (root + "/build.ridgun") build_content
         write file (root + "/src/main/ridgun/lib/" + pname + ".ridgun") lib_content
@@ -1251,7 +1251,7 @@ op :: run task new target [String]  lib Bool   => Int
       run task new target []        lib _      =
         log error "Usage: stable new [--lib] <project_name>"
         1
-      run task new target (pname:_) lib is_lib
+      run task new target (pname:_) lib is_lib =
         | file (build file in pname) exists =
           log error "Project '{pname}' already exists at {build file in pname}"
           1
@@ -1259,7 +1259,7 @@ op :: run task new target [String]  lib Bool   => Int
         | otherwise = scaffold project named pname in pname
 
 op :: run task init args [String]   => Int
-      run task init args extra_args
+      run task init args extra_args =
         | file (build file) exists =
           log info "{build file} already exists in current directory."
           0
@@ -1279,23 +1279,23 @@ op :: is path or url String => Bool
       is path or url dep =  (str contains dep "/") or (str contains dep "\\") or (str contains dep ":") or (str starts with dep ".") or (str starts with dep "~")
 
 op :: dep name of String => String
-      dep name of dep
+      dep name of dep =
         | (str index of dep "@") < 0 = dep
         | otherwise = str slice dep 0 (str index of dep "@")
 
 op :: dep version of String => String
-      dep version of dep
+      dep version of dep =
         | (str index of dep "@") < 0 = ""
         | otherwise = str slice dep ((str index of dep "@") + 1) (str len dep)
 
 op :: find locked String in [String] => [String]
       find locked _    in []     =  []
-      find locked name in (e:es)
+      find locked name in (e:es) =
         | (list str nth or (str split e "|") 0 "") == name = str split e "|"
         | otherwise = find locked name in es
 
 op :: omni lock entries => [String]
-      omni lock entries
+      omni lock entries =
         | not (file "omni.lock" exists) = []
         | otherwise = extract list function body from (split lines of (read file "omni.lock")) named "locked_packages"
 
@@ -1306,7 +1306,7 @@ op :: not installed String => Int
 
 op :: sync locked dependency String String String [String] => Int
       sync locked dependency dep _    _    []    =  not installed dep
-      sync locked dependency dep name want entry
+      sync locked dependency dep name want entry =
         | (list str nth or entry 3 "") == "local" =
           log error "Dependency '{name}' is a local path in omni.lock; install it from ridgun.com: `omni install {dep}`."
           1
@@ -1320,14 +1320,14 @@ op :: version mismatch String String String => Int
         1
 
 op :: sync locked library String String String => Int
-      sync locked library dep name art
+      sync locked library dep name art =
         | file art exists =
           log step "dep" "{name} -> {art}"
           0
         | otherwise = not installed dep
 
 op :: sync locked package String String String => Int
-      sync locked package dep name dir
+      sync locked package dep name dir =
         | not (is dir dir) = not installed dep
         | otherwise =
           dest = ".stable/deps/" + name
@@ -1337,7 +1337,7 @@ op :: sync locked package String String String => Int
           finish sync single dependency dir name dest (copied status of dest)
 
 op :: copied status of String => Int
-      copied status of dest
+      copied status of dest =
         | is dir dest = 0
         | otherwise = 1
 
@@ -1345,12 +1345,12 @@ op :: copied status of String => Int
 -- dependency always, the others only when no folder of that name is there.
 op :: first bundle folder [String] => String
       first bundle folder []     =  ""
-      first bundle folder (d:ds)
+      first bundle folder (d:ds) =
         | (rglib names in d) != [] = d
         | otherwise = first bundle folder ds
 
 op :: rglib names in String => [String]
-      rglib names in d
+      rglib names in d =
         | not (is dir d) = []
         | otherwise = list str sort (list dir d) -> filter (e => (is library file e) and (is file (d + "/" + e)))
 
@@ -1360,7 +1360,7 @@ op :: copy bundles String named String => ()
 
 op :: copy bundle list [String] from String named String => ()
       copy bundle list []     from _   named _     =  ()
-      copy bundle list (f:fs) from dir named bname
+      copy bundle list (f:fs) from dir named bname =
         | (str ends with f ".rglib") and (is file (dir + "/" + (rglib base of f) + ".ridgunlib")) = copy bundle list fs from dir named bname
         | (rglib base of f) == bname or (not (is dir (".stable/deps/" + (rglib base of f)))) =
           copy file (dir + "/" + f) to (".stable/deps/" + f)
@@ -1370,7 +1370,7 @@ op :: copy bundle list [String] from String named String => ()
 -- The name of a bundle file without its extension. A `.rglib` beside a `.ridgunlib` of the same
 -- name is a build from before 1.0.10 that was left in `target`: it is not copied.
 op :: rglib base of String => String
-      rglib base of f
+      rglib base of f =
         | str ends with f ".ridgunlib" = str slice f 0 ((str len f) - 10)
         | otherwise = str slice f 0 ((str len f) - 6)
 
@@ -1393,14 +1393,14 @@ op :: dev links file => String
       dev links file =  (env get or "HOME" "") + "/.stable/dev-links"
 
 op :: dev link entries => [String]
-      dev link entries
+      dev link entries =
         | (env get or "HOME" "") == "" = []
         | not (file (dev links file) exists) = []
         | otherwise = dev link lines (split lines of (read file (dev links file)))
 
 op :: dev link lines [String] => [String]
       dev link lines []     =  []
-      dev link lines (l:ls)
+      dev link lines (l:ls) =
         | str contains l "|" = [str trim l] :: (dev link lines ls)
         | otherwise = dev link lines ls
 
@@ -1412,13 +1412,13 @@ op :: dev link dir of String => String
 
 op :: find dev link String in [String] => String
       find dev link _    in []     =  ""
-      find dev link name in (e:es)
+      find dev link name in (e:es) =
         | (dev link name of e) == name = dev link dir of e
         | otherwise = find dev link name in es
 
 op :: without dev link String in [String] => [String]
       without dev link _    in []     =  []
-      without dev link name in (e:es)
+      without dev link name in (e:es) =
         | (dev link name of e) == name = without dev link name in es
         | otherwise = [e] :: (without dev link name in es)
 
@@ -1428,7 +1428,7 @@ op :: has unsafe char String => Bool
 
 -- "" when name -> dir is a valid developer link, else the reason it is not.
 op :: dev link problem String String => String
-      dev link problem name dir
+      dev link problem name dir =
         | (name == "") or (is path or url name) or (has unsafe char name) or (str contains name "@") = "'" + name + "' is not a package name"
         | has unsafe char dir = "the folder path holds a character that is not allowed (\" $ ` \\ | ' or a newline)"
         | not (str starts with dir "/") = "the folder must be an absolute path"
@@ -1440,7 +1440,7 @@ op :: linked project name String => String
       linked project name dir =  extract function body from (split lines of (read file (build file in dir))) named "project_name" default ""
 
 op :: absolute dir String => String
-      absolute dir dir
+      absolute dir dir =
         | str starts with dir "/" = dir
         | dir == "." = sys getcwd
         | str starts with dir "./" = (sys getcwd) + "/" + (str slice dir 2 (str len dir))
@@ -1497,7 +1497,7 @@ op :: print dev links [String] => ()
         print dev links es
 
 op :: sync single dependency String => Int
-      sync single dependency dep
+      sync single dependency dep =
         | is path or url dep =
           log error "Dependency '{dep}' is a path or URL: build.ridgun lists package names, installed with omni (`omni install <name>`). To build against a local checkout on your machine, use `stable dev link <name> <folder>`."
           1
@@ -1567,7 +1567,7 @@ op :: any dependencies clause [String] => Bool
 -- The new clause keeps the indentation of the one it replaces.
 op :: replace dep line [String] with String => [String]
       replace dep line []     with _     =  []
-      replace dep line (l:ls) with items
+      replace dep line (l:ls) with items =
         | is dependencies clause l = [(str slice l 0 (fmt leading indent l)) + "dependencies =  [" + items + "]"] :: (replace dep line ls with items)
         | otherwise = [l] :: (replace dep line ls with items)
 
@@ -1577,14 +1577,14 @@ op :: dependencies declaration [String] => String
       dependencies declaration deps =  "fn :: dependencies => [String]\n      dependencies =  [" + (format dep items deps) + "]\n"
 
 op :: write dependencies [String] => ()
-      write dependencies deps
+      write dependencies deps =
         | not (file (build file) exists) = write file (build file) (dependencies declaration deps) -> ()
         | any dependencies clause (str split (read file (build file)) "\n") =
           write file (build file) (str join (replace dep line (str split (read file (build file)) "\n") with (format dep items deps)) "\n") -> ()
         | otherwise = write file (build file) ((read file (build file)) + "\n" + (dependencies declaration deps)) -> ()
 
 op :: add dep unique [String] String => [String]
-      add dep unique deps new_dep
+      add dep unique deps new_dep =
         | list str contains deps new_dep = deps
         | otherwise = deps :: [new_dep]
 
@@ -1617,7 +1617,7 @@ op :: install built binaries Int from String  => Int
 -- Every executable file of the output folder goes to bin/, and to ~/.local/bin unless a link is there.
 op :: install files [String] from String into String => ()
       install files []     from _       into _        =  ()
-      install files (f:fs) from out_dir into inst_dir
+      install files (f:fs) from out_dir into inst_dir =
         | is installable (out_dir + "/" + f) =
           discard file ("bin/" + f)
           copy file (out_dir + "/" + f) to ("bin/" + f)
@@ -1629,7 +1629,7 @@ op :: is installable String => Bool
       is installable path =  (is file path) and (((file mode path) / 64) % 2 == 1)
 
 op :: install copy String to String => ()
-      install copy src to dst
+      install copy src to dst =
         | is symlink dst = ()
         | otherwise =
           discard file dst
@@ -1653,7 +1653,7 @@ op :: extract tasks from lines [String] origin String     => [StableTask]
         match task clause pair rest ls origin orig_label
 
 op :: match task clause (String, String) rest [String] origin String => [StableTask]
-      match task clause (k, rhs) rest ls origin orig_label
+      match task clause (k, rhs) rest ls origin orig_label =
         | (str starts with k "task_") and ((str len k) > 5) and (str starts with rhs "\"") =
           raw_key = str slice k 5 (str len k)
           disp = task display name of raw_key
@@ -1662,21 +1662,21 @@ op :: match task clause (String, String) rest [String] origin String => [StableT
         | otherwise = extract tasks from lines ls origin orig_label
 
 op :: load tasks from file String origin String => [StableTask]
-      load tasks from file path   origin orig
+      load tasks from file path   origin orig =
         | not (file path exists) = []
         | otherwise =
           lines = split lines of (read file path)
           extract tasks from lines lines origin orig
 
 op :: load declared plugins from String     => [String]
-      load declared plugins from build_path
+      load declared plugins from build_path =
         | not (file build_path exists) = []
         | otherwise =
           lines = split lines of (read file build_path)
           extract list function body from lines named "plugins"
 
 op :: resolve plugin path for String => String
-      resolve plugin path for p
+      resolve plugin path for p =
         | file p exists = p
         | file (source path of ("plugins/" + p)) exists = source path of ("plugins/" + p)
         | file (source path of (".stable/plugins/" + p)) exists = source path of (".stable/plugins/" + p)
@@ -1691,7 +1691,7 @@ op :: resolve plugin list [String]   => [String]
 
 op :: append resolved plugin String to [String] => [String]
       append resolved plugin ""     to acc      =  acc
-      append resolved plugin path   to acc
+      append resolved plugin path   to acc =
         | list str contains acc path = acc
         | otherwise = [path] :: acc
 
@@ -1719,7 +1719,7 @@ op :: load all custom tasks => [StableTask]
 op :: words [String] start with [String] => Bool
       words _        start with []       =  True
       words []       start with (_:_)    =  False
-      words (a:as)   start with (b:bs)
+      words (a:as)   start with (b:bs) =
         | a == b = words as start with bs
         | otherwise = False
 
@@ -1731,7 +1731,7 @@ op :: match task entry StableTask against [String] => Bool Int String String [St
 
 op :: match task words String String String [String] Int against [String] => Bool Int String String [String]
       match task words _ _ _ _ _ against [] = (False, 0, "", "", [])
-      match task words key disp cmd t_words t_len against (first_w:rest_w)
+      match task words key disp cmd t_words t_len against (first_w:rest_w) =
         | first_w == key = (True, 1, disp, cmd, rest_w)
         | words ([first_w] :: rest_w) start with t_words = (True, t_len, disp, cmd, list str drop ([first_w] :: rest_w) t_len)
         | otherwise = (False, 0, "", "", [])
@@ -1739,7 +1739,7 @@ op :: match task words String String String [String] Int against [String] => Boo
 op :: pick longer task match (Bool, Int, String, String, [String]) and (Bool, Int, String, String, [String]) => Bool Int String String [String]
       pick longer task match (False, _, _, _, _) and m2 = m2
       pick longer task match m1 and (False, _, _, _, _) = m1
-      pick longer task match (True, len1, d1, c1, e1) and (True, len2, d2, c2, e2)
+      pick longer task match (True, len1, d1, c1, e1) and (True, len2, d2, c2, e2) =
         | len2 > len1 = (True, len2, d2, c2, e2)
         | otherwise = (True, len1, d1, c1, e1)
 
@@ -1919,7 +1919,7 @@ op :: dispatch command StableCommand on StableConfig => Bool StableConfig Int
       dispatch command CmdExit on cfg = (False, cfg, 0)
       dispatch command CmdHelp on cfg = (True, cfg, run task help)
       dispatch command CmdVersion on cfg =
-        echo "stable 1.0.98 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
+        echo "stable 1.0.99 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
         (True, cfg, 0)
       dispatch command CmdInfo on cfg = (True, cfg, run task info on cfg)
       dispatch command CmdReload on _ =
@@ -1930,7 +1930,7 @@ op :: dispatch command StableCommand on StableConfig => Bool StableConfig Int
         init_st = run task init args extra
         new_cfg = load build config from (build file)
         (True, new_cfg, init_st)
-      dispatch command CmdDeps on cfg
+      dispatch command CmdDeps on cfg =
         | (project name of cfg) == "" = (True, cfg, no project loaded error)
         | otherwise = (True, cfg, run task deps)
       dispatch command (CmdAdd extra) on cfg = (True, cfg, run task add args extra)
@@ -2001,12 +2001,12 @@ op :: report reload config StableConfig name String => Bool StableConfig Int
 
 op :: start interactive shell for StableConfig => ()
       start interactive shell for (ProjectConfig "" ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.98 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.99 (Ridgun Build Tool — 100% Ridgun)"
         log info "No build.ridgun found in current directory. Run 'init' or 'new <name>' to create a project."
         log info "Commands: 'new', 'init', 'help', 'exit'"
         repl loop for (ProjectConfig "" ver main_ep sdir tdir out_dir)
       start interactive shell for (ProjectConfig name_str ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.98 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.99 (Ridgun Build Tool — 100% Ridgun)"
         log info "Loading project definition from build.ridgun ..."
         log info "Set current project to '{name_str}' v{ver} (main: {main_ep})"
         log info "Commands: 'built' (or 'build'), 'run', 'test', 'check', 'clean', 'info', 'exit'"
@@ -2018,10 +2018,10 @@ op :: strip stable argv [String]     => [String]
 
 op :: strip stable script [String] => [String]
       strip stable script []       =  []
-      strip stable script ("run":script:rem_args)
+      strip stable script ("run":script:rem_args) =
         | is stable script script = rem_args
         | otherwise = ["run", script] :: rem_args
-      strip stable script (first_arg:rem_args)
+      strip stable script (first_arg:rem_args) =
         | is stable script first_arg = rem_args
         | otherwise = [first_arg] :: rem_args
 

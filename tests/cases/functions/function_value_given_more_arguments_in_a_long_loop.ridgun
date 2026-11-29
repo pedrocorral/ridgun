@@ -14,7 +14,7 @@ fn :: adder3 Int => (Int => (Int => Int))
       adder3 a =  (b => (c => a + b + c))
 
 fn :: run Int Int (Int => (Int => Int)) (Int => (Int => (Int => Int))) => Int
-      run n acc k k3
+      run n acc k k3 =
         | n <= 0 = acc
         | otherwise = run (n - 1) (acc + (k 1 2) + (k3 1 2 3)) k k3
 

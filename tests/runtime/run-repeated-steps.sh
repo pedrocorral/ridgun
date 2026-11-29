@@ -32,7 +32,7 @@ cd "$tmp" || exit 1
 fail=0
 
 names='fn :: step new Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
-      step new a b k
+      step new a b k =
         | k <= 0 = (a, b)
         | otherwise =
           a1 = a_i + b_i
@@ -40,7 +40,7 @@ names='fn :: step new Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Ten
           step new a1 b1 (k - 1)
 '
 place='fn :: step place Tensor[U32 * n] Tensor[U32 * n] Int => ()
-      step place a b k
+      step place a b k =
         | k <= 0 = ()
         | otherwise =
           a_i = a_i + b_i
@@ -48,14 +48,14 @@ place='fn :: step place Tensor[U32 * n] Tensor[U32 * n] Int => ()
           step place a b (k - 1)
 '
 unfit='fn :: swapped Tensor[U32 * n] Tensor[U32 * n] Int => ()
-      swapped a b k
+      swapped a b k =
         | k <= 0 = ()
         | otherwise =
           a_i = a_i + b_i
           swapped b a (k - 1)
 
 fn :: by index Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => ()
-      by index a b p k
+      by index a b p k =
         | k <= 0 = ()
         | otherwise =
           a_i = a_i + b_(p_i)
@@ -151,7 +151,7 @@ form x11 0 "x = x11 (mk 3) 3"
 form x12 0 "x = x12 (mk 3) (mk 5) 3"
 # the first way of writing (the counter last, `k <= 0`) with a call as a number of the loop:
 # taken up to 1.0.89, where the call ran once for all the times
-printf 'fn :: stamp Tensor[U32 * n] Int => Tensor[U32 * n]\n      stamp a k\n        | k <= 0 = a\n        | otherwise =\n          b = a_i + (sys time ns)\n          stamp b (k - 1)\n\nfn :: main => ()\n      main =\n        x = stamp (Tensor[U32 * 5] with 1) 3\n        echo "done"\n' > stamp.ridgun
+printf 'fn :: stamp Tensor[U32 * n] Int => Tensor[U32 * n]\n      stamp a k =\n        | k <= 0 = a\n        | otherwise =\n          b = a_i + (sys time ns)\n          stamp b (k - 1)\n\nfn :: main => ()\n      main =\n        x = stamp (Tensor[U32 * 5] with 1) 3\n        echo "done"\n' > stamp.ridgun
 ns=$(blocks stamp)
 if [ "$ns" -eq 0 ]; then echo "ok    repeated steps: a step that reads a clock as a number of its loop is not taken"; else echo "FAIL  repeated steps: a step that reads a clock as a number of its loop has $ns blocks, expected 0"; fail=1; fi
 # FR-COMP-036 AC-14 to AC-16: several stops, the step under its own condition, `==` with a

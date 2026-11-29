@@ -24,7 +24,7 @@ fn :: alone Tensor[U32 * n] => ()
         a_i = a_i xor 9
 
 fn :: rep four Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Int => ()
-      rep four a b c d m
+      rep four a b c d m =
         | m <= 0 = ()
         | otherwise =
           four a b c d
@@ -32,7 +32,7 @@ fn :: rep four Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 1
           rep four a b c d (m - 1 + keep)
 
 fn :: rep alone Tensor[U32 * 16] Int => ()
-      rep alone a m
+      rep alone a m =
         | m <= 0 = ()
         | otherwise =
           alone a

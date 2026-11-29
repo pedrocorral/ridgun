@@ -30,7 +30,7 @@ verified_by: [TS-COMP-031]
    A function that does one such loop on its tensors and then calls itself with the results and one less in its counter runs as that loop done that many times, without a call in between:
    ```ridgun
    fn :: rounds Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
-         rounds a b k
+         rounds a b k =
            | k <= 0 = (a, b)
            | otherwise =
              a1 = a_i + b_i
@@ -42,7 +42,7 @@ verified_by: [TS-COMP-031]
    The same step written with writes in place (point 16) is taken too: the first branch is `k <= 0` and gives `()`; the second is one loop whose results are all writes into parameters, followed by the call with every parameter as it is (a number that is not written may move by a constant) and `k - 1`. Each time reads what the time before wrote, so nothing goes from a result to a tensor. Not taken, and run as written: a step that reads its counter, a step that reads a written tensor by index or inside a number, a call that gives the tensors in other places.
    ```ridgun
    fn :: rounds Tensor[U32 * n] Tensor[U32 * n] Int => ()
-         rounds a b k
+         rounds a b k =
            | k <= 0 = ()
            | otherwise =
              a_i = a_i + b_i

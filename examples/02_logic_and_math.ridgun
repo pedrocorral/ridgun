@@ -22,7 +22,7 @@ fn :: celsius_to_fahrenheit Real => Real
 celsius_to_fahrenheit c = c * 1.8 + 32.0
 
 fn :: classify_number Int => String
-classify_number n
+classify_number n =
   | n < 0 = "negative"
   | n == 0 = "zero"
   | (n % 2) == 0 = "positive-even"

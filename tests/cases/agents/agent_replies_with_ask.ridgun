@@ -12,7 +12,7 @@ fn :: conn step St Int => St Int
       conn step s x =  conn reply s x (x / 100000)
 
 fn :: conn reply St Int Int => St Int
-      conn reply s x who
+      conn reply s x who =
         | x == 0 - 1      = (s, switches s)
         | who == (last s) = (s, x)
         | otherwise       = (St who ((switches s) + 1), x)
@@ -31,7 +31,7 @@ fn :: busy Int Int => Int
       busy n acc =  busy (n - 1) (acc + n % 7)
 
 fn :: wrong Int Int Int => Int
-      wrong r id n
+      wrong r id n =
         | r == id * 100000 + n = 0
         | otherwise            = 1
 

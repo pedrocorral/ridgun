@@ -9,7 +9,7 @@
 type Acc = a_list: [Int], a_n: Int, a_err: String
 
 fn :: in record Int Int Acc => Acc
-      in record i n acc
+      in record i n acc =
         | i >= n = acc
         | otherwise = in record (i + 1) n (Acc ([i] :: (a_list acc)) ((a_n acc) + 1) (a_err acc))
 

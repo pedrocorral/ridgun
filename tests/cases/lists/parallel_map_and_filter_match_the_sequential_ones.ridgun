@@ -13,7 +13,7 @@
 --   True
 
 fn :: range Int Int [Int] => [Int]
-      range i n acc
+      range i n acc =
         | i >= n = acc
         | otherwise = range (i + 1) n (acc :: [i])
 

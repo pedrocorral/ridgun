@@ -112,7 +112,7 @@ Escribir `map f xs` o asignar cada paso intermedio a una variable (`r1 = ...`, `
 ```ridgun
 op :: [Int] compact limit Int => [Int]
       []     compact limit _   =  []
-      (x:xs) compact limit lim
+      (x:xs) compact limit lim =
         | x <= lim  = [x] :: (xs compact limit lim)
         | otherwise = xs compact limit lim
 

@@ -9,14 +9,14 @@
 -- max-rss-mb: 40
 
 fn :: one Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
-      one a b k
+      one a b k =
         | k <= 0 = a
         | otherwise =
           a1 = (a_i + b_i) rotl 3
           one a1 b (k - 1)
 
 fn :: two Tensor[U32 * n] Tensor[U32 * n] Int Int Int => Tensor[U32 * n]
-      two a b k i top
+      two a b k i top =
         | k <= 0 = a
         | i > top = b
         | otherwise =
@@ -24,7 +24,7 @@ fn :: two Tensor[U32 * n] Tensor[U32 * n] Int Int Int => Tensor[U32 * n]
           two a1 b (k - 1) (i + 1) top
 
 fn :: own Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n]
-      own a b k lim
+      own a b k lim =
         | lim > 8 = b
         | k > 0 =
           a1 = (a_i + b_i) rotl 3
@@ -32,14 +32,14 @@ fn :: own Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n]
         | otherwise = a
 
 fn :: rep one Tensor[U32 * 16] Tensor[U32 * 16] Int Int => Int
-      rep one a b m acc
+      rep one a b m acc =
         | m <= 0 = acc
         | otherwise =
           x = one a b 10
           rep one a b (m - 1) (acc + x_(0))
 
 fn :: rep two Tensor[U32 * 16] Tensor[U32 * 16] Int Int => Int
-      rep two a b m acc
+      rep two a b m acc =
         | m <= 0 = acc
         | otherwise =
           x = two a b 10 0 9223372036854775806
@@ -65,6 +65,6 @@ fn :: main => ()
         verdict (t1 - t0) (t2 - t1)
 
 fn :: verdict Int Int => ()
-      verdict one two
+      verdict one two =
         | two * 10 <= (one * 36) + 20000000 = echo "several stops: ok"
         | otherwise = echo ("several stops: " + (int to str (two / 1000000)) + " ms for two steps against " + (int to str (one / 1000000)) + " ms for one")

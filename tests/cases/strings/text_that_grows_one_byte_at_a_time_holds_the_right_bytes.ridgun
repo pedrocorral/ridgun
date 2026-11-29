@@ -7,7 +7,7 @@
 --   equal to the text made in one go: True
 
 fn :: grow Int String => String
-      grow k acc
+      grow k acc =
         | k == 0 = acc
         | otherwise = grow (k - 1) (acc + acc)
 
@@ -19,18 +19,18 @@ fn :: next byte Int => String
       next byte i =  str slice "0123456789abcdef" (i % 16) ((i % 16) + 1)
 
 fn :: count wrong lengths String Int Int Int => Int
-      count wrong lengths s i n bad
+      count wrong lengths s i n bad =
         | i >= n = bad + (if wrong (str len s) n)
         | (str len s) != i = count wrong lengths (s + (next byte i)) (i + 1) n (bad + 1)
         | otherwise = count wrong lengths (s + (next byte i)) (i + 1) n bad
 
 fn :: if wrong Int Int => Int
-      if wrong a b
+      if wrong a b =
         | a != b = 1
         | otherwise = 0
 
 fn :: build String Int Int => String
-      build s i n
+      build s i n =
         | i >= n = s
         | otherwise = build (s + (next byte i)) (i + 1) n
 

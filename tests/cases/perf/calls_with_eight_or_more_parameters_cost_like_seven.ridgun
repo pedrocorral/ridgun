@@ -10,27 +10,27 @@
 --   two of 8 parameters: ok
 
 fn :: l7 Int Int Int Int Int Int Int => Int
-      l7 a b c d e n acc
+      l7 a b c d e n acc =
         | n <= 0 = acc
         | otherwise = l7 a b c d e (n - 1) (acc + 1)
 
 fn :: l8 Int Int Int Int Int Int Int Int => Int
-      l8 a b c d e f n acc
+      l8 a b c d e f n acc =
         | n <= 0 = acc
         | otherwise = l8 a b c d e f (n - 1) (acc + 1)
 
 fn :: l12 Int Int Int Int Int Int Int Int Int Int Int Int => Int
-      l12 a b c d e f g h i j n acc
+      l12 a b c d e f g h i j n acc =
         | n <= 0 = acc
         | otherwise = l12 a b c d e f g h i j (n - 1) (acc + 1)
 
 fn :: l16 Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int => Int
-      l16 a b c d e f g h i j k l m o n acc
+      l16 a b c d e f g h i j k l m o n acc =
         | n <= 0 = acc
         | otherwise = l16 a b c d e f g h i j k l m o (n - 1) (acc + 1)
 
 fn :: m7 Int Int Int Int Int Int Int => Int
-      m7 a b c d e n acc
+      m7 a b c d e n acc =
         | n <= 0 = acc
         | otherwise = w7 a b c d e (n - 1) (acc + 1)
 
@@ -38,7 +38,7 @@ fn :: w7 Int Int Int Int Int Int Int => Int
       w7 a b c d e n acc =  m7 a b c d e n acc
 
 fn :: m8 Int Int Int Int Int Int Int Int => Int
-      m8 a b c d e f n acc
+      m8 a b c d e f n acc =
         | n <= 0 = acc
         | otherwise = w8 a b c d e f (n - 1) (acc + 1)
 
@@ -46,7 +46,7 @@ fn :: w8 Int Int Int Int Int Int Int Int => Int
       w8 a b c d e f n acc =  m8 a b c d e f n acc
 
 fn :: verdict String Int Int => ()
-      verdict name base took
+      verdict name base took =
         | took <= (4 * base) + 30000000 = echo (name + ": ok")
         | otherwise = echo (name + ": " + (int to str (took / 1000000)) + " ms against " + (int to str (base / 1000000)) + " ms with 7")
 

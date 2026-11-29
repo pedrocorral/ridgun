@@ -49,7 +49,7 @@ type WasmModule = WasmModule [WasmType] [WasmImport] [WasmFunc] Int Int [WasmGlo
 
 -- Unsigned LEB128 of v >= 0.
 fn :: wasm uleb Int => [Int]
-      wasm uleb v
+      wasm uleb v =
         | v < 128   = [v]
         | otherwise = [(v % 128) + 128] :: (wasm uleb (v / 128))
 
@@ -61,7 +61,7 @@ fn :: wasm sleb Int => [Int]
         wasm sleb step low rest
 
 fn :: wasm sleb step Int Int => [Int]
-      wasm sleb step low rest
+      wasm sleb step low rest =
         | rest == 0 and low < 64    = [low]
         | rest == 0 - 1 and low >= 64 = [low]
         | otherwise                 = [low + 128] :: (wasm sleb rest)
@@ -134,7 +134,7 @@ fn :: wasm runs [Int] => [(Int, Int)]
 
 fn :: wasm runs from Int Int [Int] => [(Int, Int)]
       wasm runs from t n [] =  [(n, t)]
-      wasm runs from t n (u:us)
+      wasm runs from t n (u:us) =
         | u == t    = wasm runs from t (n + 1) us
         | otherwise = [(n, t)] :: (wasm runs from u 1 us)
 
@@ -264,17 +264,17 @@ type WasmSection = WasmSection Int [Int]
 type WasmLinkExport = WasmLinkExport [Int] Int Int
 
 fn :: wasm hex value Int => Int
-      wasm hex value c
+      wasm hex value c =
         | c <= 57 = c - 48
         | otherwise = c - 87
 
 fn :: wasm hex chunk String Int Int [Int] => [Int]
-      wasm hex chunk s pos end acc
+      wasm hex chunk s pos end acc =
         | pos >= end = acc
         | otherwise = wasm hex chunk s (pos + 2) end (acc :: [((wasm hex value (str char at s pos)) * 16) + (wasm hex value (str char at s (pos + 1)))])
 
 fn :: wasm hex range String Int Int => [Int]
-      wasm hex range s start end
+      wasm hex range s start end =
         | (end - start) <= 64 = wasm hex chunk s start end []
         | otherwise =
           mid = start + (((end - start) / 4) * 2)
@@ -290,13 +290,13 @@ fn :: wasm uleb at [Int] Int => Int
       wasm uleb at bs pos =  wasm uleb step bs pos 0 1 bs_(pos)
 
 fn :: wasm uleb step [Int] Int Int Int Int => Int
-      wasm uleb step bs pos acc mul b
+      wasm uleb step bs pos acc mul b =
         | b < 128 = acc + (b * mul)
         | otherwise = wasm uleb step bs (pos + 1) (acc + ((b - 128) * mul)) (mul * 128) bs_(pos + 1)
 
 -- The number of bytes of the LEB128 at `pos`, signed or unsigned.
 fn :: wasm uleb len [Int] Int => Int
-      wasm uleb len bs pos
+      wasm uleb len bs pos =
         | bs_(pos) < 128 = 1
         | otherwise = 1 + (wasm uleb len bs (pos + 1))
 
@@ -306,14 +306,14 @@ fn :: wasm sleb at [Int] Int => Int
       wasm sleb at bs pos =  wasm sleb read bs pos 0 1 bs_(pos)
 
 fn :: wasm sleb read [Int] Int Int Int Int => Int
-      wasm sleb read bs pos acc mul b
+      wasm sleb read bs pos acc mul b =
         | b >= 128 = wasm sleb read bs (pos + 1) (acc + ((b - 128) * mul)) (mul * 128) bs_(pos + 1)
         | b >= 64 = acc + ((b - 128) * mul)
         | otherwise = acc + (b * mul)
 
 -- The sections of a module, from the byte after the header.
 fn :: wasm sections [Int] Int [WasmSection] => [WasmSection]
-      wasm sections bs pos acc
+      wasm sections bs pos acc =
         | pos >= (list len bs) = acc
         | otherwise =
           size = wasm uleb at bs (pos + 1)
@@ -327,7 +327,7 @@ fn :: wasm parse module [Int] => [WasmSection]
 -- The content of section `id` ([] when the module has none).
 fn :: wasm section of Int [WasmSection] => [Int]
       wasm section of _ [] = []
-      wasm section of id ((WasmSection i c):rest)
+      wasm section of id ((WasmSection i c):rest) =
         | i == id = c
         | otherwise = wasm section of id rest
 
@@ -354,7 +354,7 @@ fn :: wasm read exports [WasmSection] => [WasmLinkExport]
         wasm export items c (wasm uleb len c 0) (wasm count of c) []
 
 fn :: wasm export items [Int] Int Int [WasmLinkExport] => [WasmLinkExport]
-      wasm export items c pos n acc
+      wasm export items c pos n acc =
         | n <= 0 = acc
         | otherwise =
           nl = wasm uleb at c pos
@@ -370,7 +370,7 @@ fn :: wasm export index [WasmLinkExport] String => Int
 
 fn :: wasm export find [WasmLinkExport] [Int] => Int
       wasm export find [] _ = 0 - 1
-      wasm export find ((WasmLinkExport n _ i):rest) want
+      wasm export find ((WasmLinkExport n _ i):rest) want =
         | n == want = i
         | otherwise = wasm export find rest want
 
@@ -382,7 +382,7 @@ fn :: wasm global init [WasmSection] Int => Int
         wasm global skip c (wasm uleb len c 0) g
 
 fn :: wasm global skip [Int] Int Int => Int
-      wasm global skip c pos g
+      wasm global skip c pos g =
         | g == 0 = wasm sleb at c (pos + 3)
         | otherwise = wasm global skip c (pos + 3 + (wasm uleb len c (pos + 3)) + 1) (g - 1)
 

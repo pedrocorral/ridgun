@@ -9,18 +9,18 @@
 type Row = r_id: Int, r_name: String, r_vals: [Int]
 
 fn :: round Int Int [Row] [Row] => [Row]
-      round i n made kept
+      round i n made kept =
         | i >= n = keep some made 0 kept
         | otherwise = round (i + 1) n ([Row i ("row " + (int to str i)) [i, i + 1, i + 2]] :: made) kept
 
 fn :: keep some [Row] Int [Row] => [Row]
       keep some [] _ kept =  kept
-      keep some (r:rest) i kept
+      keep some (r:rest) i kept =
         | (i % 200) == 0 = keep some rest (i + 1) ([r] :: kept)
         | otherwise = keep some rest (i + 1) kept
 
 fn :: rounds Int [Row] => [Row]
-      rounds k kept
+      rounds k kept =
         | k <= 0 = kept
         | otherwise = rounds (k - 1) (round 0 10000 [] kept)
 
@@ -33,7 +33,7 @@ fn :: first of [Int] => Int
       first of [] =  0
 
 fn :: name mark String => Int
-      name mark s
+      name mark s =
         | (str len s) >= 5 = 1
         | otherwise = 0
 

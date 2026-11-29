@@ -16,7 +16,7 @@ reverse_list xs = reverse_acc xs []
 
 fn :: filter_gt [Int] Int => [Int]
 filter_gt [] _ = []
-filter_gt (x:xs) threshold
+filter_gt (x:xs) threshold =
   | x > threshold = [x] :: (filter_gt xs threshold)
   | otherwise = filter_gt xs threshold
 

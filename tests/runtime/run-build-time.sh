@@ -99,7 +99,7 @@ gen2() {
     for (i = 1; i <= n; i++) {
       print ""
       print "fn :: step" i " Int [Int] => Int"
-      print "      step" i " x xs"
+      print "      step" i " x xs ="
       print "        | x > " i " = (base x xs) + " (i == 3000 ? k : 1)
       print "        | otherwise = (base (x + " (i % 7) ") ([x] :: xs)) + " (i == 3000 ? k : 1)
     }

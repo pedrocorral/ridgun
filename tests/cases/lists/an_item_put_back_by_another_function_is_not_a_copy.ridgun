@@ -13,7 +13,7 @@
 type Tok = Hdr | Word String | Num Int
 
 fn :: make Int [Tok] => [Tok]
-      make n acc
+      make n acc =
         | n <= 0 = acc
         | (n % 100) == 0 = make (n - 1) ([Hdr, Word "name", Num 7] :: acc)
         | otherwise = make (n - 1) ([Word "w"] :: acc)

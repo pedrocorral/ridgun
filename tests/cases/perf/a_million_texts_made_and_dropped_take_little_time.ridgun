@@ -7,12 +7,12 @@
 -- max-ms: 200
 
 fn :: grow Int String => String
-      grow k acc
+      grow k acc =
         | k == 0 = acc
         | otherwise = grow (k - 1) (acc + acc)
 
 fn :: make and drop String Int Int Int => Int
-      make and drop big i n total
+      make and drop big i n total =
         | i >= n = total
         | otherwise =
           s = str slice big (i % 1000) ((i % 1000) + 16)

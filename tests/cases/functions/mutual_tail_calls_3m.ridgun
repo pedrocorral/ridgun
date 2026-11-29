@@ -12,7 +12,7 @@ fn :: step tuple (Int, Int) Int => Int
       step tuple (i, acc) n = loop tuple (i + 1) (acc + i) n
 
 fn :: loop tuple Int Int Int => Int
-      loop tuple i acc n
+      loop tuple i acc n =
         | i >= n = acc
         | otherwise = step tuple (i, acc) n
 

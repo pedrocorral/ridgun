@@ -6,7 +6,7 @@
 --   44 sizes, wrong: 0
 
 fn :: grow Int String => String
-      grow k acc
+      grow k acc =
         | k == 0 = acc
         | otherwise = grow (k - 1) (acc + acc)
 
@@ -20,26 +20,26 @@ fn :: miss Bool => Int
 
 -- the places from i to limit where a byte is read (str char at gives -1 outside the text)
 fn :: count places String Int Int Int => Int
-      count places s i limit acc
+      count places s i limit acc =
         | i >= limit = acc
         | (str char at s i) != (0 - 1) = count places s (i + 1) limit (acc + 1)
         | otherwise = count places s (i + 1) limit acc
 
 -- the same bytes, by a walk with str char at
 fn :: same bytes String String => Bool
-      same bytes a b
+      same bytes a b =
         | (str len a) != (str len b) = False
         | otherwise = same from a b 0
 
 fn :: same from String String Int => Bool
-      same from a b i
+      same from a b i =
         | i >= (str len a) = True
         | (str char at a i) != (str char at b i) = False
         | otherwise = same from a b (i + 1)
 
 -- what is claimed of the first byte (only for a text that has one)
 fn :: first byte wrong String Int => Int
-      first byte wrong a n
+      first byte wrong a n =
         | n < 1 = 0
         | otherwise = miss ((char from code (str char at a 0)) == (str slice a 0 1))
 

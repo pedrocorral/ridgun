@@ -127,7 +127,7 @@ arch :: sha block Tensor[U32 * 4] Tensor[U32 * 4] Tensor[U8 * 64] Tensor[U32 * 1
 
 -- The blocks of a message, one after another: one loop, the state in registers.
 fn :: sha absorb Tensor[U32 * 4] Tensor[U32 * 4] Tensor[U8 * n * 64] Tensor[U32 * 16 * 4] Int Int => Tensor[U32 * 4] Tensor[U32 * 4]
-      sha absorb abcd efgh msg k at n
+      sha absorb abcd efgh msg k at n =
         | n <= 0 = (abcd, efgh)
         | otherwise =
           a1, e1 = sha block abcd efgh msg_(at,) k
@@ -173,14 +173,14 @@ fn :: group4 Int Int Int Int => Tensor[U32]
 
 -- The message with its padding, in rows of 64 bytes.
 fn :: copy text Tensor[U8] String Int Int => Tensor[U8]
-      copy text t s i n
+      copy text t s i n =
         | i >= n = t
         | otherwise =
           t_(i / 64, i % 64) = str char at s i
           copy text t s (i + 1) n
 
 fn :: put length Tensor[U8] Int Int Int => Tensor[U8]
-      put length t rows bits i
+      put length t rows bits i =
         | i >= 8 = t
         | otherwise =
           t_(rows - 1, 63 - i) = (bits shr (8 * i)) and 255

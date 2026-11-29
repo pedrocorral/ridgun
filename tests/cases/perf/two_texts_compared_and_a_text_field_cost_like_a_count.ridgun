@@ -12,29 +12,29 @@
 type Col = c_kind: String, c_size: Int
 
 fn :: count String String Int Int => Int
-      count t u n acc
+      count t u n acc =
         | n <= 0 = acc
         | otherwise = count t u (n - 1) (acc + 1)
 
 fn :: equals String String Int Int => Int
-      equals t u n acc
+      equals t u n acc =
         | n <= 0 = acc
         | t == u = equals t u (n - 1) (acc + 1)
         | otherwise = equals t u (n - 1) acc
 
 fn :: lengths Col Int Int => Int
-      lengths c n acc
+      lengths c n acc =
         | n <= 0 = acc
         | otherwise = lengths c (n - 1) (acc + (str len (c_kind c)))
 
 fn :: integers Col Int Int => Int
-      integers c n acc
+      integers c n acc =
         | n <= 0 = acc
         | (c_kind c) == "INTEGER" = integers c (n - 1) (acc + 1)
         | otherwise = integers c (n - 1) acc
 
 fn :: verdict String Int Int Int => ()
-      verdict name times base took
+      verdict name times base took =
         | took <= (times * base) + 30000000 = echo (name + ": ok")
         | otherwise = echo (name + ": " + (int to str (took / 1000000)) + " ms against " + (int to str (base / 1000000)) + " ms for the count")
 

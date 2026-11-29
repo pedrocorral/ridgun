@@ -18,7 +18,7 @@ fn :: poll (Agent Int Int) Int => Int
 
 fn :: poll result (Agent Int Int) Int OptionInt => Int
       poll result _  _     (Some n) =  n
-      poll result ag tries None
+      poll result ag tries None =
         | tries <= 0 = 0 - 1
         | otherwise  =
             sys sleep ms 5

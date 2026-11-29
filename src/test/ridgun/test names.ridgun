@@ -13,12 +13,12 @@ fn :: assert true Bool String => Int
 
 -- names `step<n>` for n from `from` to `to`, going by `by` (1 or -1)
 fn :: fill Int Int Int (RNameMap Int) => RNameMap Int
-      fill from to by t
+      fill from to by t =
         | from == to = name map put t ("step" + (int to str from)) from
         | otherwise = fill (from + by) to by (name map put t ("step" + (int to str from)) from)
 
 fn :: missing Int (RNameMap Int) Int => Int
-      missing n t acc
+      missing n t acc =
         | n <= 0 = acc
         | (name map get t ("step" + (int to str n)) 0) == n = missing (n - 1) t acc
         | otherwise = missing (n - 1) t (acc + 1)
@@ -26,7 +26,7 @@ fn :: missing Int (RNameMap Int) Int => Int
 -- every node says its height and its two sides differ by one at most
 fn :: is level (RNameMap Int) => Bool
       is level NameMapEmpty =  True
-      is level (NameMapNode ht _ _ l r)
+      is level (NameMapNode ht _ _ l r) =
         | ht != 1 + (name map taller (name map height l) (name map height r)) = False
         | ((name map height l) - (name map height r)) > 1 = False
         | ((name map height r) - (name map height l)) > 1 = False
@@ -38,7 +38,7 @@ fn :: walk (RNameMap Int) [String] => [String]
       walk (NameMapNode _ k _ l r) acc =  walk r ([k] :: (walk l acc))
 
 fn :: goes down [String] => Bool
-      goes down (a:b:rest)
+      goes down (a:b:rest) =
         | a > b = goes down ([b] :: rest)
         | otherwise = False
       goes down _ =  True

@@ -397,7 +397,7 @@ fn :: matrix row Int => String
       matrix row _ =  ""
 
 fn :: resolve ridgunc bin => String
-      resolve ridgunc bin
+      resolve ridgunc bin =
         | is file "target/ridgunc_candidate" = "target/ridgunc_candidate"
         | is file "target/ridgunc"           = "target/ridgunc"
         | otherwise                         = "bin/ridgunc"
@@ -457,14 +457,14 @@ fn :: check row String [String] String String => Int
         verdict row cols tag st dir
 
 fn :: verdict row [String] String Int String => Int
-      verdict row cols tag st dir
+      verdict row cols tag st dir =
         | (field cols 4) == "err" and st != 0 and (str contains (read file (dir + "/build.txt")) "error") = 0
         | (field cols 4) == "err" = report row cols tag ("it had to be a compile error, the build gave status " + (int to str st))
         | st != 0 = report row cols tag ("it does not build: " + (read file (dir + "/build.txt")))
         | otherwise = run row cols tag dir (shell exec ("cd " + dir + " && ./t > run.txt 2>&1"))
 
 fn :: run row [String] String String Int => Int
-      run row cols tag dir st
+      run row cols tag dir st =
         | st != 0 = report row cols tag ("it fails when it runs (status " + (int to str st) + "): " + (read file (dir + "/run.txt")))
         | (read file (dir + "/run.txt")) == ((field cols 5) + "\n") = 0
         | otherwise = report row cols tag ("it prints '" + (read file (dir + "/run.txt")) + "', expected '" + (field cols 5) + "'")
@@ -475,7 +475,7 @@ fn :: report row [String] String String => Int
         1
 
 fn :: all rows String Int Int Int => Int
-      all rows rgc i n bad
+      all rows rgc i n bad =
         | i >= n = bad
         | otherwise = all rows rgc (i + 1) n (bad + (one row rgc (str split (matrix row i) "|")))
 

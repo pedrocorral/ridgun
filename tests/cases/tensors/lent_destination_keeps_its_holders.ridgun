@@ -17,7 +17,7 @@ fn :: once Int => Int
         t_(7)
 
 fn :: many Int Int => Int
-      many n acc
+      many n acc =
         | n <= 0 = acc
         | otherwise = many (n - 1) (once n)
 
@@ -28,7 +28,7 @@ fn :: last write Tensor[U32 * 4] Tensor[U32 * 4] => Int
         v
 
 fn :: lasts Int Int => Int
-      lasts n acc
+      lasts n acc =
         | n <= 0 = acc
         | otherwise =
           x = Tensor[U32 * 4] with 5

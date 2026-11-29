@@ -108,7 +108,7 @@ fn :: parse header String => Int Int [String String] String
 -- List of tuples [String String] as an input parameter:
 fn :: lookup header [String String] String => String
       lookup header []              _      =  "missing"
-      lookup header ((k, v):rest)   key
+      lookup header ((k, v):rest)   key =
         | k == key  = v
         | otherwise = lookup header rest key
 ```

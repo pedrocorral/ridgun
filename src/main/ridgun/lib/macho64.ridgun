@@ -110,7 +110,7 @@ fn :: build macho64 lc codesig Int Int => [Int]
 -- ── Ad-Hoc LC_CODE_SIGNATURE SuperBlob (SHA-256) ─────────────
 
 fn :: repeat hash slots Int [Int] [Int] => [Int]
-      repeat hash slots count h acc
+      repeat hash slots count h acc =
         | count <= 0 = acc
         | otherwise  = repeat hash slots (count - 1) h (acc :: h)
 

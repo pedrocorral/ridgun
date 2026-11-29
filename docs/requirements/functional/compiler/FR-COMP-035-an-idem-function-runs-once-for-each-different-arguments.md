@@ -17,7 +17,7 @@ verified_by: [TS-COMP-035]
 1. **The declaration.** `idem ::` declares a function as `fn ::` does, with the same types and clauses. The body of an `idem ::` function runs once for each different arguments; every other call with those arguments gives the result that run had.
    ```ridgun
    idem :: binomial Int Int => Int
-           binomial n k
+           binomial n k =
              | k == 0 = 1
              | k == n = 1
              | otherwise = (binomial (n - 1) (k - 1)) + (binomial (n - 1) k)

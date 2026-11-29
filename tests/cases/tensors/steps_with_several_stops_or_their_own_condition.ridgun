@@ -166,7 +166,7 @@
 
 -- two stops that count
 fn :: t1 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n]
-      t1 a b k lim
+      t1 a b k lim =
         | k <= 0 = a
         | lim <= 0 = b
         | otherwise =
@@ -175,7 +175,7 @@ fn :: t1 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n]
 
 -- the step has its own condition; the stop is the next clause
 fn :: t2 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
-      t2 a b k
+      t2 a b k =
         | k > 0 =
           a1 = a_i + b_i
           t2 a1 b (k - 1)
@@ -183,7 +183,7 @@ fn :: t2 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
 
 -- its own condition `!=`, in place, and a stop before it
 fn :: t3 Tensor[U32 * n] Tensor[U32 * n] Int Int => ()
-      t3 a b i top
+      t3 a b i top =
         | top > 50 = ()
         | i != top =
           a_i = a_i + b_i
@@ -192,7 +192,7 @@ fn :: t3 Tensor[U32 * n] Tensor[U32 * n] Int Int => ()
 
 -- `==` with a step of 2, and a second stop that ends it when the first is passed
 fn :: t4 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n]
-      t4 a b k lim
+      t4 a b k lim =
         | k == 0 = a
         | lim <= 0 = b
         | otherwise =
@@ -201,7 +201,7 @@ fn :: t4 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n]
 
 -- two stops, in place, one going up and one going down by 3
 fn :: t5 Tensor[U32 * n] Tensor[U32 * n] Int Int Int => Int
-      t5 a b i top left
+      t5 a b i top left =
         | i >= top = 1
         | left < 0 = 2
         | otherwise =
@@ -212,7 +212,7 @@ fn :: t5 Tensor[U32 * n] Tensor[U32 * n] Int Int Int => Int
 -- a stop by a literal clause and a stop by a branch
 fn :: t6 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n]
       t6 a b 0 lim = b
-      t6 a b k lim
+      t6 a b k lim =
         | lim <= 0 = a
         | otherwise =
           a1 = a_i + b_i
@@ -220,7 +220,7 @@ fn :: t6 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n]
 
 -- the step under its own condition is not the last branch
 fn :: t7 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n]
-      t7 a b k lim
+      t7 a b k lim =
         | lim > 8 = b
         | k > 0 =
           a1 = a_i + b_i
@@ -229,7 +229,7 @@ fn :: t7 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n]
 
 -- two stops, one with a bound that has no limit (the largest whole number)
 fn :: t8 Tensor[U32 * n] Tensor[U32 * n] Int Int Int => Tensor[U32 * n]
-      t8 a b k i top
+      t8 a b k i top =
         | k <= 0 = a
         | i > top = b
         | otherwise =
@@ -264,7 +264,7 @@ fn :: runs Int Int => ()
         echo k lim "t1" (show x1) "t2" (show x2) "t3" (show a3) "t4" (show x4) "t5" r5 (show a5) (show b5) "t6" (show x6)
 
 fn :: sweep Int Int => ()
-      sweep k lim
+      sweep k lim =
         | k > 7 = ()
         | lim > 9 = sweep (k + 1) 0
         | otherwise =

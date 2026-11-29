@@ -10,7 +10,7 @@
 
 -- first way: two new names and a write in place
 fn :: m1 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
-      m1 a b c k
+      m1 a b c k =
         | k <= 0 = (a, b)
         | otherwise =
           a1 = a_i + c_i
@@ -20,7 +20,7 @@ fn :: m1 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] 
 
 -- first way: a result with the name of a fixed parameter
 fn :: m2 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
-      m2 a b c k
+      m2 a b c k =
         | k <= 0 = (a, b)
         | otherwise =
           c = c_i + 1
@@ -30,7 +30,7 @@ fn :: m2 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] 
 
 -- the same with another stop (the general rule)
 fn :: m3 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
-      m3 a b c k
+      m3 a b c k =
         | k == 0 = (a, b)
         | otherwise =
           a1 = a_i + c_i
@@ -39,7 +39,7 @@ fn :: m3 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] 
           m3 a1 b1 c (k - 1)
 
 fn :: m4 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
-      m4 a b c k
+      m4 a b c k =
         | k == 0 = (a, b)
         | otherwise =
           c = c_i + 1

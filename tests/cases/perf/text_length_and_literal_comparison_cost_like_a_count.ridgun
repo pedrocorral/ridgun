@@ -9,24 +9,24 @@
 -- max-rss-mb: 64
 
 fn :: count String Int Int => Int
-      count t n acc
+      count t n acc =
         | n <= 0 = acc
         | otherwise = count t (n - 1) (acc + 1)
 
 fn :: empties String Int Int => Int
-      empties t n acc
+      empties t n acc =
         | n <= 0 = acc
         | (str len t) == 0 = empties t (n - 1) (acc + 1)
         | otherwise = empties t (n - 1) acc
 
 fn :: integers String Int Int => Int
-      integers t n acc
+      integers t n acc =
         | n <= 0 = acc
         | t == "INTEGER" = integers t (n - 1) (acc + 1)
         | otherwise = integers t (n - 1) acc
 
 fn :: verdict String Int Int => ()
-      verdict name base took
+      verdict name base took =
         | took <= (3 * base) + 30000000 = echo (name + ": ok")
         | otherwise = echo (name + ": " + (int to str (took / 1000000)) + " ms against " + (int to str (base / 1000000)) + " ms for the count")
 

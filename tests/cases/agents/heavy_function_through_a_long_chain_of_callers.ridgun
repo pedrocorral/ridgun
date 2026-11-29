@@ -10,7 +10,7 @@
 type OptionInt = Some Int | None
 
 fn :: link n2 Int => Int
-      link n2 n
+      link n2 n =
         | n < 0 = 0 - 1
         | otherwise = (link one n) + 1
 
@@ -20,62 +20,62 @@ fn :: link one Int => Int
         n + 1
 
 fn :: link n4 Int => Int
-      link n4 n
+      link n4 n =
         | n < 0 = 0 - 1
         | otherwise = (link n3 n) + 1
 
 fn :: link n3 Int => Int
-      link n3 n
+      link n3 n =
         | n < 0 = 0 - 1
         | otherwise = (link n2 n) + 1
 
 fn :: link n6 Int => Int
-      link n6 n
+      link n6 n =
         | n < 0 = 0 - 1
         | otherwise = (link n5 n) + 1
 
 fn :: link n5 Int => Int
-      link n5 n
+      link n5 n =
         | n < 0 = 0 - 1
         | otherwise = (link n4 n) + 1
 
 fn :: link n8 Int => Int
-      link n8 n
+      link n8 n =
         | n < 0 = 0 - 1
         | otherwise = (link n7 n) + 1
 
 fn :: link n7 Int => Int
-      link n7 n
+      link n7 n =
         | n < 0 = 0 - 1
         | otherwise = (link n6 n) + 1
 
 fn :: link n10 Int => Int
-      link n10 n
+      link n10 n =
         | n < 0 = 0 - 1
         | otherwise = (link n9 n) + 1
 
 fn :: link n9 Int => Int
-      link n9 n
+      link n9 n =
         | n < 0 = 0 - 1
         | otherwise = (link n8 n) + 1
 
 fn :: link n12 Int => Int
-      link n12 n
+      link n12 n =
         | n < 0 = 0 - 1
         | otherwise = (link n11 n) + 1
 
 fn :: link n11 Int => Int
-      link n11 n
+      link n11 n =
         | n < 0 = 0 - 1
         | otherwise = (link n10 n) + 1
 
 fn :: link n14 Int => Int
-      link n14 n
+      link n14 n =
         | n < 0 = 0 - 1
         | otherwise = (link n13 n) + 1
 
 fn :: link n13 Int => Int
-      link n13 n
+      link n13 n =
         | n < 0 = 0 - 1
         | otherwise = (link n12 n) + 1
 

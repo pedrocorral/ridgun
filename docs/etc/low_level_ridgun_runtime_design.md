@@ -83,7 +83,7 @@ rt alloc bytes (arena base) (nbytes) = do
   ptr
 
 fn :: allocate or grow (arena base) (cur) (next) (lim) (aligned) :: Int Int Int Int Int -> Int
-allocate or grow (arena base) (cur) (next) (lim) (aligned)
+allocate or grow (arena base) (cur) (next) (lim) (aligned) =
   | cur != 0 and next <= lim = do
     _ = ptr store i64 (arena base) (next)
     cur
@@ -103,7 +103,7 @@ rt init frame (arena base) (num slots) = do
   base
 
 fn :: zero frame slots (base) (idx) (total) :: Int Int Int -> Int
-zero frame slots (base) (idx) (total)
+zero frame slots (base) (idx) (total) =
   | idx >= total = 0
   | otherwise = do
     slot addr = base + (idx * 16)
@@ -140,7 +140,7 @@ rt clone slot (dst slot) (src slot) = do
   0
 
 fn :: bump rc if heap (tag) (payload) :: Int Int -> Int
-bump rc if heap (tag) (payload)
+bump rc if heap (tag) (payload) =
   | is heap counted tag (tag) and payload != 0 = atomic add i64 (payload) 1
   | otherwise = 0
 
@@ -154,14 +154,14 @@ rt drop val (slot addr) = do
   release payload if needed (tag) (payload)
 
 fn :: release payload if needed (tag) (payload) :: Int Int -> Int
-release payload if needed (tag) (payload)
+release payload if needed (tag) (payload) =
   | not (is heap counted tag (tag)) or payload == 0 = 0
   | otherwise = do
     prev rc = atomic add i64 (payload) (0 - 1)
     cascade if last ref (tag) (payload) (prev rc)
 
 fn :: cascade if last ref (tag) (payload) (prev rc) :: Int Int Int -> Int
-cascade if last ref (tag) (payload) (prev rc)
+cascade if last ref (tag) (payload) (prev rc) =
   | prev rc > 1 = 0
   | tag == 6 or tag == 8 = do
     -- List/Seq (tag 6) or ADT (tag 8): [rc: i64, len: i64, elem_0 (16B), elem_1 (16B), ...]
@@ -171,7 +171,7 @@ cascade if last ref (tag) (payload) (prev rc)
   | otherwise = free heap block (payload)
 
 fn :: drop child slots (items base) (idx) (count) :: Int Int Int -> Int
-drop child slots (items base) (idx) (count)
+drop child slots (items base) (idx) (count) =
   | idx >= count = 0
   | otherwise = do
     _ = rt drop val (items base + (idx * 16))
@@ -185,7 +185,7 @@ rt drop unless (slot a) (slot c) = do
   drop when distinct (slot a) (ptr a) (ptr c)
 
 fn :: drop when distinct (slot a) (ptr a) (ptr c) :: Int Int Int -> Int
-drop when distinct (slot a) (ptr a) (ptr c)
+drop when distinct (slot a) (ptr a) (ptr c) =
   | ptr a == ptr c = 0
   | otherwise = rt drop val (slot a)
 ```
@@ -201,7 +201,7 @@ drop when distinct (slot a) (ptr a) (ptr c)
 
 -- Slot 14: rt str eq
 fn :: rt str eq (s1) (s2) :: Int Int -> Int
-rt str eq (s1) (s2)
+rt str eq (s1) (s2) =
   | s1 == s2 = 1
   | s1 == 0 or s2 == 0 = 0
   | otherwise = do
@@ -210,7 +210,7 @@ rt str eq (s1) (s2)
     compare string bytes (s1 + 8) (s2 + 8) (len1) (len2) 0
 
 fn :: compare string bytes (p1) (p2) (len1) (len2) (idx) :: Int Int Int Int Int -> Int
-compare string bytes (p1) (p2) (len1) (len2) (idx)
+compare string bytes (p1) (p2) (len1) (len2) (idx) =
   | len1 != len2 = 0
   | idx >= len1 = 1
   | ptr load u8 (p1 + idx) != ptr load u8 (p2 + idx) = 0
@@ -230,7 +230,7 @@ rt str concat (arena base) (s1) (s2) = do
   dst
 
 fn :: copy bytes (dst) (src) (idx) (count) :: Int Int Int Int -> Int
-copy bytes (dst) (src) (idx) (count)
+copy bytes (dst) (src) (idx) (count) =
   | idx >= count = 0
   | otherwise = do
     b = ptr load u8 (src + idx)

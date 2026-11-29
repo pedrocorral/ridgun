@@ -147,7 +147,7 @@ fn :: test tensor primitives => Int
         e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9
 
 fn :: digest byte sum loop String Int Int Int => Int
-      digest byte sum loop s i n acc
+      digest byte sum loop s i n acc =
         | i >= n = acc
         | otherwise = digest byte sum loop s (i + 1) n (acc xor ((str char at s i) and 255))
 
@@ -163,7 +163,7 @@ fn :: test str char at fastpath => Int
         e1 + e2 + e3 + e4
 
 fn :: tco sum loop Int Int => Int
-      tco sum loop n acc
+      tco sum loop n acc =
         | n <= 0 = acc
         | otherwise = tco sum loop (n - 1) (acc + 1)
 
@@ -190,25 +190,25 @@ fn :: test tco loop => Int
 -- the list asked for two programs the script had stopped running).
 fn :: tools missing in script [String] String Int => Int
       tools missing in script [] _ n =  n
-      tools missing in script (t:ts) script n
+      tools missing in script (t:ts) script n =
         | str contains script t = tools missing in script ts script n
         | otherwise = tools missing in script ts script (n + 1)
 
 -- How many programs the script names by `/usr/bin/<name>` and the list does not have.
 fn :: script tools not listed String [String] Int Int Int => Int
-      script tools not listed script tools pos len n
+      script tools not listed script tools pos len n =
         | (pos + 9) > len = n
         | (str slice script pos (pos + 9)) == "/usr/bin/" = script tool check script tools pos (tool name end script (pos + 9) len) len n
         | otherwise = script tools not listed script tools (pos + 1) len n
 
 fn :: script tool check String [String] Int Int Int Int => Int
-      script tool check script tools pos stop len n
+      script tool check script tools pos stop len n =
         | list contains tools (str slice script pos stop) = script tools not listed script tools stop len n
         | otherwise = script tools not listed script tools stop len (n + 1)
 
 -- The end of a program name: letters, digits and `-`.
 fn :: tool name end String Int Int => Int
-      tool name end s pos len
+      tool name end s pos len =
         | pos >= len = pos
         | ((str char at s pos) >= 97 and (str char at s pos) <= 122) or ((str char at s pos) >= 48 and (str char at s pos) <= 57) or (str char at s pos) == 45 = tool name end s (pos + 1) len
         | otherwise = pos

@@ -18,18 +18,18 @@ fn :: timed work Int => Int
 
 fn :: slowest [Int] Int => Int
       slowest [] m =  m
-      slowest (t:ts) m
+      slowest (t:ts) m =
         | t > m = slowest ts t
         | otherwise = slowest ts m
 
 fn :: fastest [Int] Int => Int
       fastest [] m =  m
-      fastest (t:ts) m
+      fastest (t:ts) m =
         | t < m = fastest ts t
         | otherwise = fastest ts m
 
 fn :: verdict [Int] => String
-      verdict ts
+      verdict ts =
         | (slowest ts 0) <= (fastest ts 1000000) * 2 + 50 = "four agents: even"
         | otherwise = "four agents: uneven, ms: " + (str join (map (t => int to str t) ts) " ")
 

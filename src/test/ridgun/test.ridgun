@@ -23,29 +23,29 @@ fn :: check true Bool => Bool
 -- ── Standard 2-Arg & 1-Arg Assertions (with fail-fast exit) ──
 
 fn :: assert equals A      A        => ()
-      assert equals actual expected
+      assert equals actual expected =
         | actual == expected = echo "  [ok]  " actual "==" expected
         | otherwise = fail test "assert_equals failed: got {actual}, expected {expected}"
 
 fn :: assert true Bool => ()
-      assert true cond
+      assert true cond =
         | cond = echo "  [ok]   True"
         | otherwise = fail test "assert_true failed: expected True, got False"
 
 -- ── Message-Annotated Assertions (`ridgun-libs` RG-011) ──────
 
 fn :: assert false Bool String => ()
-      assert false cond label
+      assert false cond label =
         | not cond = echo "  [ok]   False ({label})"
         | otherwise = fail test "assert_false failed: {label}"
 
 fn :: assert str eq String String String => ()
-      assert str eq actual expected label
+      assert str eq actual expected label =
         | actual == expected = echo "  [ok]   {label}: '{actual}' == '{expected}'"
         | otherwise = fail test "assert_str_eq failed ({label}): got '{actual}', expected '{expected}'"
 
 fn :: assert int equals Int Int String => ()
-      assert int equals actual expected label
+      assert int equals actual expected label =
         | actual == expected = echo "  [ok]   {label}: {actual} == {expected}"
         | otherwise = fail test "assert_int_equals failed ({label}): got {actual}, expected {expected}"
 

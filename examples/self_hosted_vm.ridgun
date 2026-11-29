@@ -49,7 +49,7 @@ count_self_calls (SelfCall a) = 1 + (count_self_calls a)
 count_self_calls (IfZero c t e) = (count_self_calls c) + (count_self_calls t) + (count_self_calls e)
 
 fn :: classify_tier Int => String
-classify_tier calls
+classify_tier calls =
   | calls == 0 = "Tier1:TrivialInlined"
   | calls == 1 = "Tier2:LinearRecursive"
   | otherwise = "Tier3:BranchingParallel"

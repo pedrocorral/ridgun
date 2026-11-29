@@ -32,7 +32,7 @@ fn :: read twice Acc => Int
 
 -- a branch returns the record whole, another rebuilds it
 fn :: loop Int Int Acc => Acc
-      loop i n a
+      loop i n a =
         | i >= n = a
         | otherwise = loop (i + 1) n (Acc ([i] :: (items a)) ((count a) + 1) (label a))
 

@@ -7,12 +7,12 @@
 -- max-ms: 500
 
 fn :: next String Int => String
-      next acc i
+      next acc i =
         | (i % 1000) == 0 = ""
         | otherwise = acc
 
 fn :: loop Int String Int => Int
-      loop i acc n
+      loop i acc n =
         | i >= 1000000 = n
         | otherwise =
           s = acc + (int to str i)

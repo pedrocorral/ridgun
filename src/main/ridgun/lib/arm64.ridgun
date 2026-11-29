@@ -30,7 +30,7 @@ fn :: arm64 mov imm64 Int Int => [Int]
 -- A negative v is -(m + 1) with m >= 0: each halfword is 65535 minus the
 -- same halfword of m (bitwise not).
 fn :: arm64 imm16 at Int Int => Int
-      arm64 imm16 at v k
+      arm64 imm16 at v k =
         | v >= 0 = (v / (arm64 imm16 scale k)) % 65536
         | otherwise = 65535 - (((0 - v - 1) / (arm64 imm16 scale k)) % 65536)
 
@@ -53,12 +53,12 @@ fn :: arm64 lea slot Int Int  => [Int]
       arm64 lea slot rd  slot =  u32 le (2432697312 + (((slot * 8) % 4096) * 1024) + rd)
 
 fn :: arm64 norm imm26 Int => Int
-      arm64 norm imm26 w
+      arm64 norm imm26 w =
         | w < 0 = (w + 67108864) % 67108864
         | otherwise = w % 67108864
 
 fn :: arm64 norm imm19 Int => Int
-      arm64 norm imm19 w
+      arm64 norm imm19 w =
         | w < 0 = (w + 524288) % 524288
         | otherwise = w % 524288
 
@@ -520,7 +520,7 @@ fn :: arm64 rt slot Int => [Int]
       arm64 rt slot _   =  arm64 ret :: arm64 nop
 
 fn :: arm64 rt stub table Int [Int] => [Int]
-      arm64 rt stub table idx acc
+      arm64 rt stub table idx acc =
         | idx >= 56 = acc
         | otherwise =
           entry = arm64 rt slot idx

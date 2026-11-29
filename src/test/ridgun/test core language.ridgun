@@ -18,7 +18,7 @@ fn :: area Shape      => Int
       area (Rect w h) =  w * h
 
 op :: clamp Int between Int and Int => Int
-      clamp x   between lo  and hi
+      clamp x   between lo  and hi =
         | x < lo = lo
         | x > hi = hi
         | otherwise = x
@@ -62,7 +62,7 @@ op :: format String type String with Int  => String
       format label  type type   with with =  "{label}:{type}:{with}"
 
 fn :: guard block calc Int Int   => Int
-      guard block calc idx limit
+      guard block calc idx limit =
         | idx >= limit =
           capped = limit - 1
           scaled = capped * 2
@@ -72,7 +72,7 @@ fn :: guard block calc Int Int   => Int
           next_i * 3
 
 fn :: elegir Bool [Int] [Int] => [Int]
-      elegir cond a     b
+      elegir cond a     b =
         | cond = a
         | otherwise = b
 
@@ -303,7 +303,7 @@ fn :: parse header packet String => Int Int [String String] String
 
 fn :: lookup header [String String] String => String
       lookup header []              _      =  "missing"
-      lookup header ((k, v):rest)   key
+      lookup header ((k, v):rest)   key =
         | k == key = v
         | otherwise = lookup header rest key
 
@@ -325,7 +325,7 @@ fn :: default config => Config
       default config = Config "localhost" 8080
 
 fn :: check status Config => Status
-      check status cfg
+      check status cfg =
         | (port cfg) == 8080 = Ok 200
         | otherwise = Failed "custom-port"
 
@@ -345,7 +345,7 @@ fn :: default config => Config
       default config = Config 5432 16
 
 fn :: check status Config => Status
-      check status cfg
+      check status cfg =
         | (port cfg) == 5432 = Ok "connected"
         | otherwise = Failed (port cfg)
 
@@ -411,7 +411,7 @@ fn :: run lazy thunk (=> Int) => Int
 -- @tests TS-UNIT-001
 op :: [Int] compact limit Int => [Int]
       [] compact limit _ = []
-      (x:xs) compact limit lim
+      (x:xs) compact limit lim =
         | x <= lim = [x] :: (xs compact limit lim)
         | otherwise = xs compact limit lim
 

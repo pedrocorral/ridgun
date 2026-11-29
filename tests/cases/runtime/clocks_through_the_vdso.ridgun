@@ -9,19 +9,19 @@
 -- max-ms: 600
 
 fn :: ns loop Int Int Bool => Bool
-      ns loop i last ok
+      ns loop i last ok =
         | i >= 1000000 = ok
         | otherwise =
           now = sys time ns
           ns loop (i + 1) now (ok and now >= last)
 
 fn :: ms loop Int Int => Int
-      ms loop i acc
+      ms loop i acc =
         | i >= 1000000 = acc
         | otherwise = ms loop (i + 1) (acc + (sys time ms) % 2)
 
 fn :: wall loop Int Int => Int
-      wall loop i acc
+      wall loop i acc =
         | i >= 1000000 = acc
         | otherwise = wall loop (i + 1) (acc + (sys wall time ms) % 2)
 

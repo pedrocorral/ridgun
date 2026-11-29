@@ -48,7 +48,7 @@ arch :: mark Tensor[U32 * 4] Tensor[U32 * 4] Tensor[U32 * 10 * 4] Int Int => Ten
           (((a_i + k_i) + row_i) + n) + 2000000
 
 fn :: mark rows Tensor[U32 * n * 4] Tensor[U32 * 10 * 4] Tensor[U32 * 4] Int Int Int => Tensor[U32 * n * 4]
-      mark rows out src k base at left
+      mark rows out src k base at left =
         | left <= 0 = out
         | otherwise =
           out_(at,) = mark src_(at,) k src (base + at) at
@@ -56,7 +56,7 @@ fn :: mark rows Tensor[U32 * n * 4] Tensor[U32 * 10 * 4] Tensor[U32 * 4] Int Int
 
 -- the group goes round: row r needs what row r - 1 gave
 fn :: chain rows Tensor[U32 * n * 4] Tensor[U32 * 10 * 4] Tensor[U32 * 4] Int Int => Tensor[U32 * n * 4]
-      chain rows out src acc at left
+      chain rows out src acc at left =
         | left <= 0 = out
         | otherwise =
           next = mark src_(at,) acc src 0 at
@@ -64,7 +64,7 @@ fn :: chain rows Tensor[U32 * n * 4] Tensor[U32 * 10 * 4] Tensor[U32 * 4] Int In
           chain rows out src next (at + 1) (left - 1)
 
 fn :: fill Tensor[U32] Int => Tensor[U32]
-      fill t r
+      fill t r =
         | r >= 10 = t
         | otherwise =
           t_(r, 0) = (r * 10) + 1
@@ -74,7 +74,7 @@ fn :: fill Tensor[U32] Int => Tensor[U32]
           fill t (r + 1)
 
 fn :: show Tensor[U32] Int => ()
-      show t r
+      show t r =
         | r >= 10 = ()
         | otherwise =
           echo t_(r, 0) t_(r, 3)

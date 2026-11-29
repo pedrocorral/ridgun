@@ -22,7 +22,7 @@
 --   4
 
 fn :: sum bytes Tensor[U8] Int Int Int => Int
-      sum bytes t i n acc
+      sum bytes t i n acc =
         | i >= n = acc
         | otherwise = sum bytes t (i + 1) n (acc + t_(i))
 

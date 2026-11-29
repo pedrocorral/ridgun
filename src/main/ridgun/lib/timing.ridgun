@@ -15,6 +15,6 @@ fn :: timing now => Int
 -- Prints "[ridgunc timings] name: N ms" for the phase that ran from t0 to t1,
 -- when --timings is on.
 fn :: timing report String Int Int => ()
-      timing report name t0 t1
+      timing report name t0 t1 =
         | timings on = echo ("[ridgunc timings] " + name + ": " + (int to str ((t1 - t0) / 1000000)) + " ms")
         | otherwise = ()

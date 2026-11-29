@@ -23,14 +23,14 @@ fn :: quarter values Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U
         s0v1_(0) + s4v1_(0) + s8v1_(0) + s12v1_(0)
 
 fn :: rounds in place Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Int => Int
-      rounds in place s0 s4 s8 s12 n
+      rounds in place s0 s4 s8 s12 n =
         | n <= 0 = s0_(0)
         | otherwise =
           quarter s0 s4 s8 s12
           rounds in place s0 s4 s8 s12 (n - 1)
 
 fn :: rounds of values Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Int Int => Int
-      rounds of values s0 s4 s8 s12 n acc
+      rounds of values s0 s4 s8 s12 n acc =
         | n <= 0 = acc
         | otherwise = rounds of values s0 s4 s8 s12 (n - 1) (quarter values s0 s4 s8 s12)
 
@@ -55,6 +55,6 @@ fn :: main => ()
         verdict (t1 - t0) (t2 - t1) (v + w)
 
 fn :: verdict Int Int Int => ()
-      verdict values place _
+      verdict values place _ =
         | place <= values + 40000000 = echo "in place: ok"
         | otherwise = echo ("in place: " + (int to str (place / 1000000)) + " ms against " + (int to str (values / 1000000)) + " ms with new names")

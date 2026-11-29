@@ -12,7 +12,7 @@ type Vv = VN | VI Int | VT String
 type Row = r_id: Int, r_flag: Bool, r_vals: [Vv]
 
 fn :: build Int [Row] => [Row]
-      build n acc
+      build n acc =
         | n <= 0 = acc
         | otherwise = build (n - 1) ([Row n False [VI n, VT ("o" + (int to str (n % 50))), VT "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"]] :: acc)
 
@@ -42,7 +42,7 @@ fn :: once Int => Int
       once n =  total (stage (stage (rev (build n []) []) []) []) 0
 
 fn :: reps Int Int Int => Int
-      reps n k acc
+      reps n k acc =
         | k <= 0 = acc
         | otherwise = reps n (k - 1) (acc + (once n))
 
@@ -57,6 +57,6 @@ fn :: main => ()
         verdict (t1 - t0) (t2 - t1)
 
 fn :: verdict Int Int => ()
-      verdict base took
+      verdict base took =
         | took <= (3 * base) + 60000000 = echo "20 000 records: ok"
         | otherwise = echo ("20 000 records: " + (int to str (took / 1000000)) + " ms against " + (int to str (base / 1000000)) + " ms for the same number of records in lists of 1 000")

@@ -7,7 +7,7 @@
 -- max-rss-mb: 205
 
 fn :: lists Int Int [[Int]] => [[Int]]
-      lists i n acc
+      lists i n acc =
         | i >= n = acc
         | otherwise = lists (i + 1) n (acc :: [[i, i + 1]])
 

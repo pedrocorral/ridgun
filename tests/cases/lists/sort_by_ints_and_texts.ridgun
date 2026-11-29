@@ -21,7 +21,7 @@ fn :: name Visit => String
       name (Visit s _) =  s
 
 fn :: digits Int Int [Int] => [Int]
-      digits i n acc
+      digits i n acc =
         | i >= n = acc
         | otherwise = digits (i + 1) n ([(i * 7) % 10] :: acc)
 

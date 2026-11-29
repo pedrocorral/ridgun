@@ -52,7 +52,7 @@ fn :: rotl8 Int Int => Int
       rotl8 x n =  ((x shl n) or (x shr (8 - n))) and 255
 
 fn :: box fill Tensor[U8] Int Int Bool => Tensor[U8]
-      box fill box p q first
+      box fill box p q first =
         | p == 1 and not first = box
         | otherwise =
           p1 = (p xor (p shl 1) xor ((p shr 7) * 27)) and 255
@@ -70,19 +70,19 @@ fn :: make box => Tensor[U8]
         box fill box 1 1 True
 
 fn :: hex digit Int => Int
-      hex digit c
+      hex digit c =
         | c >= 97 = c - 87
         | otherwise = c - 48
 
 fn :: from hex Tensor[U8] String Int Int => Tensor[U8]
-      from hex t s i n
+      from hex t s i n =
         | i >= n = t
         | otherwise =
           t_(i) = ((hex digit (str char at s (2 * i))) * 16) + (hex digit (str char at s ((2 * i) + 1)))
           from hex t s (i + 1) n
 
 fn :: to hex Tensor[U8] Int Int String => String
-      to hex t i n acc
+      to hex t i n acc =
         | i >= n = acc
         | otherwise = to hex t (i + 1) n (acc + (str slice "0123456789abcdef" (t_(i) shr 4) ((t_(i) shr 4) + 1)) + (str slice "0123456789abcdef" (t_(i) and 15) ((t_(i) and 15) + 1)))
 
@@ -91,7 +91,7 @@ fn :: key byte Tensor[U8] Int Int => Int
       key byte keys w i =  keys_(w / 4, ((w % 4) * 4) + i)
 
 fn :: expand Tensor[U8] Tensor[U8] Int Int => Tensor[U8]
-      expand keys box w rcon
+      expand keys box w rcon =
         | w >= 44 = keys
         | (w % 4) == 0 =
           keys_(w / 4, 0) = (key byte keys (w - 4) 0) xor box_(key byte keys (w - 1) 1) xor rcon
@@ -107,21 +107,21 @@ fn :: expand Tensor[U8] Tensor[U8] Int Int => Tensor[U8]
           expand keys box (w + 1) rcon
 
 fn :: set first Tensor[U8] Tensor[U8] Int => Tensor[U8]
-      set first keys key i
+      set first keys key i =
         | i >= 16 = keys
         | otherwise =
           keys_(0, i) = key_(i)
           set first keys key (i + 1)
 
 fn :: encrypt rows Tensor[U8 * n * 16] Tensor[U8 * n * 16] Tensor[U8 * 11 * 16] Tensor[U8 * 256] Int Int => Tensor[U8 * n * 16]
-      encrypt rows out blocks keys box at k
+      encrypt rows out blocks keys box at k =
         | k <= 0 = out
         | otherwise =
           out_(at,) = aes encrypt block blocks_(at,) keys box
           encrypt rows out blocks keys box (at + 1) (k - 1)
 
 fn :: fill rows Tensor[U8] Tensor[U8] Int Int => Tensor[U8]
-      fill rows t p r n
+      fill rows t p r n =
         | r >= n = t
         | otherwise =
           t_(r,) = p

@@ -7,14 +7,14 @@
 -- max-rss-mb: 175
 
 fn :: fill Tensor[String * n] String Int Int Int => Int
-      fill t big w i n
+      fill t big w i n =
         | i >= n = 0
         | otherwise =
           t_(i) = str slice big i (i + w)
           fill t big w (i + 1) n
 
 fn :: grow Int String => String
-      grow k acc
+      grow k acc =
         | k == 0 = acc
         | otherwise = grow (k - 1) (acc + acc)
 

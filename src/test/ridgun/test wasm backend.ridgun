@@ -15,9 +15,9 @@ import compiler
 
 fn :: wasm ints program => String
       wasm ints program =
-        p_fib = "fn :: fib Int => Int\n      fib n\n        | n < 2 = n\n        | otherwise = (fib (n - 1)) + (fib (n - 2))\n\n"
+        p_fib = "fn :: fib Int => Int\n      fib n =\n        | n < 2 = n\n        | otherwise = (fib (n - 1)) + (fib (n - 2))\n\n"
         p_sum = "fn :: sum to Int Int => Int\n      sum to 0 acc = acc\n      sum to n acc = sum to (n - 1) (acc + n)\n\n"
-        p_col = "fn :: collatz Int Int => Int\n      collatz 1 steps = steps\n      collatz n steps\n        | n % 2 == 0 = collatz (n / 2) (steps + 1)\n        | otherwise = collatz ((3 * n) + 1) (steps + 1)\n\n"
+        p_col = "fn :: collatz Int Int => Int\n      collatz 1 steps = steps\n      collatz n steps =\n        | n % 2 == 0 = collatz (n / 2) (steps + 1)\n        | otherwise = collatz ((3 * n) + 1) (steps + 1)\n\n"
         p_pick = "fn :: pick Bool Int Int => Int\n      pick True a _ = a\n      pick False _ b = b\n\n"
         p_main = "fn :: main => ()\n      main =\n        a = fib 20\n        b = sum to 100000 0\n        c = collatz 27 0\n        d = pick (a > b) 1 0\n        f = (0 - 17) % 5\n        echo ((a * 1000000000) + (b % 1000000) + (c * 1000) + d + f)\n"
         p_fib + p_sum + p_col + p_pick + p_main

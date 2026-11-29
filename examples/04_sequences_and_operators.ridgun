@@ -7,7 +7,7 @@ op :: Int Int switch => Int Int
 a b switch = b, a
 
 op :: clamp Int between Int and Int => Int
-clamp x between lo and hi
+clamp x between lo and hi =
   | x < lo = lo
   | x > hi = hi
   | otherwise = x

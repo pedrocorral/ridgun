@@ -8,28 +8,28 @@
 --   5 : 11 11 11 11
 
 fn :: s1 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
-      s1 a b k
+      s1 a b k =
         | k < 1 = a
         | otherwise =
           a1 = a_i + b_i
           s1 a1 b (k - 1)
 
 fn :: s2 Tensor[U32 * n] Tensor[U32 * n] Int => ()
-      s2 a b k
+      s2 a b k =
         | 0 >= k = ()
         | otherwise =
           a_i = a_i + b_i
           s2 a b (k - 1)
 
 fn :: s3 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n]
-      s3 a b i top
+      s3 a b i top =
         | i == top = a
         | otherwise =
           a1 = a_i + b_i
           s3 a1 b (i + 1) top
 
 fn :: s4 Tensor[U32 * n] Tensor[U32 * n] Int Int => ()
-      s4 a b i top
+      s4 a b i top =
         | top <= i = ()
         | otherwise =
           a_i = a_i + b_i

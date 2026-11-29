@@ -121,7 +121,7 @@ Use negative numbers directly in patterns:
 fn :: classify Int => String
 classify 0 = "zero"
 classify -1 = "minus one"
-classify n
+classify n =
   | n < 0 = "negative"
   | otherwise = "positive"
 ```

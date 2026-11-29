@@ -161,7 +161,7 @@ Uma declaração começa com uma palavra que diz o que se pede à função. `fn 
 
 ```ridgun
 idem :: binomial Int Int => Int
-        binomial n k
+        binomial n k =
           | k == 0 = 1
           | k == n = 1
           | otherwise = (binomial (n - 1) (k - 1)) + (binomial (n - 1) k)

@@ -9,7 +9,7 @@
 type Pair = Pair Int Int
 
 fn :: records Int Int [Pair] => [Pair]
-      records i n acc
+      records i n acc =
         | i >= n = acc
         | otherwise = records (i + 1) n (acc :: [Pair i (i + 1)])
 

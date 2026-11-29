@@ -35,7 +35,7 @@ import str
 import crypto
 
 fn :: rep (Int => Int) Int Int => Int
-      rep f acc n
+      rep f acc n =
         | n <= 0    = acc
         | otherwise = rep f (acc + (f n)) (n - 1)
 

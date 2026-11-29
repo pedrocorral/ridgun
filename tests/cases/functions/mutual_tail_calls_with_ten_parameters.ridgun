@@ -7,12 +7,12 @@
 -- max-rss-mb: 64
 
 fn :: ping Int Int Int Int Int Int Int Int Int Int => Int
-      ping n a b c d e f g h i
+      ping n a b c d e f g h i =
         | n <= 0 = a + b + c + d + e + f + g + h + i
         | otherwise = pong (n - 1) (a + 1) b c d e f g h i
 
 fn :: pong Int Int Int Int Int Int Int Int Int Int => Int
-      pong n a b c d e f g h i
+      pong n a b c d e f g h i =
         | n <= 0 = a + b + c + d + e + f + g + h + i
         | otherwise = ping (n - 1) a (b + 1) c d e f g h i
 

@@ -17,12 +17,12 @@
 --   text: inf -inf nan -0.0
 
 fn :: big Real Int => Real
-      big x n
+      big x n =
         | n <= 0 = x
         | otherwise = big (x * 1000000000.0) (n - 1)
 
 fn :: b Bool => String
-      b v
+      b v =
         | v = "T"
         | otherwise = "F"
 

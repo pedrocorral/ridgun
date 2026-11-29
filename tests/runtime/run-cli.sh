@@ -77,21 +77,21 @@ timeout 120 "$ridgunc" steps main.ridgun > st.txt 2>&1; rcs=$?
 if [ "$rcs" -eq 0 ] && grep -q "no function is a step on tensors" st.txt; then ok "steps says when a program has no step on tensors"; else bad "steps of a program with no step: status $rcs, $(head -c 200 st.txt)"; fi
 cat > stepfn.ridgun <<'EOF2'
 fn :: twice Tensor[U32 * n] Tensor[U32 * n] Int => ()
-      twice a b k
+      twice a b k =
         | k <= 0 = ()
         | otherwise =
           a_i = a_i + b_i
           twice a b (k - 1)
 
 fn :: grow_all twice Tensor[Real * n] Int => ()
-      grow_all twice a k
+      grow_all twice a k =
         | k <= 0 = ()
         | otherwise =
           a_i = a_i * 0.5
           grow_all twice a (k - 1)
 
 fn :: clocked Tensor[U32 * n] Int => Tensor[U32 * n]
-      clocked a k
+      clocked a k =
         | k <= 0 = a
         | otherwise =
           b = a_i + (sys time ns)

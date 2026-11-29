@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/ridgunc/main.ridgun
--- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.0.98)
+-- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.0.99)
 -- Shared Library (`src/main/ridgun/lib/`): ast, lexer, parser,
 -- analyzer, typecheck, compiler, elf64, x86_64, arm64, llvm,
 -- macho64, pe64 (each a `.ridgun` file)
@@ -21,10 +21,10 @@ fn :: strip runner args [String] => [String]
 
 fn :: strip script prefix [String]     => [String]
       strip script prefix []           =  []
-      strip script prefix ("run":script:rest)
+      strip script prefix ("run":script:rest) =
         | is ridgunc script script = rest
         | otherwise = ["run", script] :: rest
-      strip script prefix (first:rest)
+      strip script prefix (first:rest) =
         | is ridgunc script first = rest
         | otherwise = [first] :: rest
 
@@ -68,7 +68,7 @@ fn :: run cli check Bool        String     => ()
 -- with "taken" (it runs as that loop done n times) or "not taken" and the first reason
 -- (FR-COMP-036 point 8). Exit status 0; it builds nothing.
 fn :: run cli steps String => ()
-      run cli steps input_path
+      run cli steps input_path =
         -- the source alone: with its libraries a file that is not there is still the prelude
         | (load rg own source input_path) == "" = run cli steps loaded input_path ""
         | otherwise = input_path -> load rg with libs -> run cli steps loaded input_path _
@@ -116,7 +116,7 @@ fn :: report check result String RProgram [RTypeError] => ()
 -- The program has no type errors: what would stop its build (the errors of `arch ::` and of
 -- `idem ::` functions) stops the check too.
 fn :: report check built String RProgram [String] => ()
-      report check built input_path prog []
+      report check built input_path prog [] =
         | ((count fn defs prog) == 0) and ((count type defs prog) == 0) =
           echo "[ridgunc check] {input_path}: Error: 0 function(s), 0 type(s) found."
           sys exit 1
@@ -151,7 +151,7 @@ fn :: is shared lib suffix String => Bool
         (str ends with suffix path ".so") or (str ends with suffix path ".dylib") or (str ends with suffix path ".dll")
 
 fn :: run cli build lib Bool String String String => ()
-      run cli build lib strict_mode input_path output_out target_arch
+      run cli build lib strict_mode input_path output_out target_arch =
         | is shared lib suffix output_out =
           verify strict if enabled strict_mode input_path
           build native target so library input_path output_out target_arch -> report so status input_path output_out _
@@ -199,7 +199,7 @@ fn :: quiet mode => Bool
       quiet mode = list contains (cli args) "--quiet"
 
 fn :: say unless quiet String => ()
-      say unless quiet msg
+      say unless quiet msg =
         | quiet mode = ()
         | otherwise = echo msg
 
@@ -247,7 +247,7 @@ fn :: exec built run Int String [String] => ()
 
 fn :: run cli version => ()
       run cli version =
-        echo "ridgunc 1.0.98 (self-hosted Ridgun compiler, {host triple (host os)})"
+        echo "ridgunc 1.0.99 (self-hosted Ridgun compiler, {host triple (host os)})"
 
 fn :: host triple SysOs => String
       host triple Windows = (host cpu (sys arch)) + "-pc-windows"

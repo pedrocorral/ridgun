@@ -57,7 +57,7 @@ fn :: lens R => Int
       lens r = str len (rb r)
 
 fn :: loop R Int Int => Int
-      loop r j acc
+      loop r j acc =
         | j >= 3 = acc
         | otherwise = loop r (j + 1) (acc + (ra r) + (area (Rect j (ra r))))
 

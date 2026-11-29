@@ -14,7 +14,7 @@
 type Col = Col String Int
 
 fn :: kind of Col => String
-      kind of (Col name _)
+      kind of (Col name _) =
         | name == "INTEGER" = "yes"
         | otherwise = "no"
 

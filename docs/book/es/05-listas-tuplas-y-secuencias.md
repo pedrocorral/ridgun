@@ -108,7 +108,7 @@ fn :: parsear cabecera String => Int Int [String String] String
 -- Lista de tuplas [String String] como parámetro de entrada:
 fn :: buscar cabecera [String String] String => String
       buscar cabecera []              _      =  "no encontrada"
-      buscar cabecera ((k, v):resto)  clave
+      buscar cabecera ((k, v):resto)  clave =
         | k == clave = v
         | otherwise  = buscar cabecera resto clave
 ```

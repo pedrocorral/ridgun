@@ -12,17 +12,17 @@ fn :: x86 rt object id => Int
       x86 rt object id =  2041419622
 
 fn :: x86 rt hex value Int => Int
-      x86 rt hex value c
+      x86 rt hex value c =
         | c <= 57 = c - 48
         | otherwise = c - 87
 
 fn :: x86 rt hex chunk String Int Int [Int] => [Int]
-      x86 rt hex chunk s pos end acc
+      x86 rt hex chunk s pos end acc =
         | pos >= end = acc
         | otherwise = x86 rt hex chunk s (pos + 2) end (acc :: [((x86 rt hex value (str char at s pos)) * 16) + (x86 rt hex value (str char at s (pos + 1)))])
 
 fn :: x86 rt hex range String Int Int => [Int]
-      x86 rt hex range s start end
+      x86 rt hex range s start end =
         | (end - start) <= 64 = x86 rt hex chunk s start end []
         | otherwise =
           mid = start + (((end - start) / 4) * 2)

@@ -20,7 +20,7 @@ fn :: bytes upto Int => Tensor[U8]
       bytes upto n =  fill (Tensor[U8 * n]) 0 n
 
 fn :: fill Tensor[U8] Int Int => Tensor[U8]
-      fill t i n
+      fill t i n =
         | i >= n = t
         | otherwise =
           t_(i) = i

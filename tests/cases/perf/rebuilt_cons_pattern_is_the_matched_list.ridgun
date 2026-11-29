@@ -13,7 +13,7 @@
 -- max-rss-mb: 256
 
 fn :: count up Int Int [Int] => [Int]
-      count up i n acc
+      count up i n acc =
         | i >= n = acc
         | otherwise = count up (i + 1) n (acc :: [i])
 
@@ -22,7 +22,7 @@ fn :: ordered [Int] => Bool
       ordered _ =  True
 
 fn :: walk [Int] Int => Int
-      walk (a:b:rest) n
+      walk (a:b:rest) n =
         | a > b = 0
         | otherwise = walk (b:rest) (n + 1)
       walk (_:[]) n =  n + 1

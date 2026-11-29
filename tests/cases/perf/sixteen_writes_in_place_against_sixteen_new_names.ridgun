@@ -150,14 +150,14 @@ fn :: mk Int Int => Tensor[U32 * 1]
       mk v _ =  Tensor[U32 * 1] with v
 
 fn :: bench new Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int Int => Int
-      bench new s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 m acc
+      bench new s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 m acc =
         | m <= 0 = acc
         | otherwise =
           w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15 = rounds new s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 10
           bench new w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 (m - 1) (acc + w0_(0) + w15_(0))
 
 fn :: bench place Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int Int => Int
-      bench place s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 m acc
+      bench place s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 m acc =
         | m <= 0 = acc
         | otherwise =
           rounds place s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 10
@@ -206,6 +206,6 @@ fn :: main => ()
         verdict (t1 - t0) (t2 - t1)
 
 fn :: verdict Int Int => ()
-      verdict names place
+      verdict names place =
         | place <= names = echo "in place: ok"
         | otherwise = echo ("in place: " + (int to str (place / 1000000)) + " ms against " + (int to str (names / 1000000)) + " ms with new names")

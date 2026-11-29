@@ -12,7 +12,7 @@ fn :: seed => Tensor[U32 * 16]
       seed =  Tensor[U32 * 16] with 2
 
 fn :: by name Tensor[U32 * 16] Int Int => Int
-      by name a m acc
+      by name a m acc =
         | m <= 0 = acc
         | otherwise =
           s = seed
@@ -20,7 +20,7 @@ fn :: by name Tensor[U32 * 16] Int Int => Int
           by name a (m - 1) (acc + b_(3))
 
 fn :: by call Tensor[U32 * 16] Int Int => Int
-      by call a m acc
+      by call a m acc =
         | m <= 0 = acc
         | otherwise =
           b = a_i + seed_i
@@ -47,6 +47,6 @@ fn :: main => ()
         verdict (t1 - t0) (t2 - t1)
 
 fn :: verdict Int Int => ()
-      verdict name call
+      verdict name call =
         | call * 10 <= (name * 13) + 20000000 = echo "read where it is called: ok"
         | otherwise = echo ("read where it is called: " + (int to str (call / 1000000)) + " ms against " + (int to str (name / 1000000)) + " ms through a name")

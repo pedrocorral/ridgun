@@ -18,7 +18,7 @@ type FmtWhereBind = NoWhereBind | WhereBindInfo String String
 -- ── Basic Integer & List Helpers ─────────────────────────────
 
 fn :: fmt max Int Int => Int
-      fmt max a   b
+      fmt max a   b =
         | a >= b = a
         | otherwise = b
 
@@ -32,7 +32,7 @@ fn :: fmt int at [Int]  Int => Int
       fmt int at (_:xs) idx =  fmt int at xs (idx - 1)
 
 fn :: fmt spaces Int => String
-      fmt spaces n
+      fmt spaces n =
         | n <= 0 = ""
         | otherwise = " " + (fmt spaces (n - 1))
 
@@ -42,7 +42,7 @@ fn :: fmt is hspace Int => Bool
       fmt is hspace c   =  c == 32 or c == 9 or c == 13
 
 fn :: fmt leading indent loop String Int Int => Int
-      fmt leading indent loop s pos len
+      fmt leading indent loop s pos len =
         | pos >= len = len
         | (str char at s pos) == 32 or (str char at s pos) == 9 = fmt leading indent loop s (pos + 1) len
         | otherwise = pos
@@ -51,7 +51,7 @@ fn :: fmt leading indent String => Int
       fmt leading indent s      =  fmt leading indent loop s 0 (str len s)
 
 fn :: fmt trim left loop String Int Int => String
-      fmt trim left loop s pos len
+      fmt trim left loop s pos len =
         | pos >= len = ""
         | fmt is hspace (str char at s pos) = fmt trim left loop s (pos + 1) len
         | otherwise = str slice s pos len
@@ -60,7 +60,7 @@ fn :: fmt trim left String => String
       fmt trim left s      =  fmt trim left loop s 0 (str len s)
 
 fn :: fmt trim right loop String Int => String
-      fmt trim right loop s end_pos
+      fmt trim right loop s end_pos =
         | end_pos <= 0 = ""
         | fmt is hspace (str char at s (end_pos - 1)) = fmt trim right loop s (end_pos - 1)
         | otherwise = str slice s 0 end_pos
@@ -72,7 +72,7 @@ fn :: fmt trim String => String
       fmt trim s      =  fmt trim left (fmt trim right s)
 
 fn :: fmt split raw lines loop String Int Int Int Int [String] => [String]
-      fmt split raw lines loop s pos len line_start quote_st acc
+      fmt split raw lines loop s pos len line_start quote_st acc =
         | pos >= len and line_start == len = acc
         | pos >= len = acc :: [fmt trim right (str slice s line_start len)]
         | quote_st == 34 and (str char at s pos) == 92 = fmt split raw lines loop s (pos + 2) len line_start 34 acc
@@ -99,14 +99,14 @@ fn :: fmt join lines [String] => String
 -- ── Quote-Aware Comment Splitting (`-- ...`) ─────────────────
 
 fn :: fmt skip quoted String Int Int Int => Int
-      fmt skip quoted s pos len quote_ch
+      fmt skip quoted s pos len quote_ch =
         | pos >= len = len
         | (str char at s pos) == 92 = fmt skip quoted s (pos + 2) len quote_ch
         | (str char at s pos) == quote_ch = pos + 1
         | otherwise = fmt skip quoted s (pos + 1) len quote_ch
 
 fn :: fmt find comment col String Int Int => Int
-      fmt find comment col s pos len
+      fmt find comment col s pos len =
         | pos >= len = -1
         | (str char at s pos) == 34 = fmt find comment col s (fmt skip quoted s (pos + 1) len 34) len
         | (str char at s pos) == 39 = fmt find comment col s (fmt skip quoted s (pos + 1) len 39) len
@@ -134,13 +134,13 @@ fn :: fmt extract comment at String Int => String
 -- ── Line Token Scanner (`ridgun--scan-tokens-with-cols`) ─────
 
 fn :: fmt skip hspace String Int Int => Int
-      fmt skip hspace s pos len
+      fmt skip hspace s pos len =
         | pos >= len = len
         | fmt is hspace (str char at s pos) = fmt skip hspace s (pos + 1) len
         | otherwise = pos
 
 fn :: fmt scan group end String Int Int Int => Int
-      fmt scan group end s pos len depth
+      fmt scan group end s pos len depth =
         | pos >= len = len
         | (str char at s pos) == 34 = fmt scan group end s (fmt skip quoted s (pos + 1) len 34) len depth
         | (str char at s pos) == 39 = fmt scan group end s (fmt skip quoted s (pos + 1) len 39) len depth
@@ -150,7 +150,7 @@ fn :: fmt scan group end String Int Int Int => Int
         | otherwise = fmt scan group end s (pos + 1) len depth
 
 fn :: fmt scan word end String Int Int Int => Int
-      fmt scan word end s pos len depth
+      fmt scan word end s pos len depth =
         | pos >= len = len
         | depth == 0 and (fmt is hspace (str char at s pos)) = pos
         | (str char at s pos) == 34 = fmt scan word end s (fmt skip quoted s (pos + 1) len 34) len depth
@@ -160,7 +160,7 @@ fn :: fmt scan word end String Int Int Int => Int
         | otherwise = fmt scan word end s (pos + 1) len depth
 
 fn :: fmt scan token end String Int Int Int => Int
-      fmt scan token end s pos len ch
+      fmt scan token end s pos len ch =
         | ch == 34 or ch == 39 = fmt skip quoted s (pos + 1) len ch
         | ch == 40 or ch == 91 = fmt scan group end s (pos + 1) len 1
         | otherwise = fmt scan word end s pos len 0
@@ -171,7 +171,7 @@ fn :: fmt scan tokens loop String Int Int [FmtToken] => [FmtToken]
         fmt scan tokens at s p len acc
 
 fn :: fmt scan tokens at String Int Int [FmtToken] => [FmtToken]
-      fmt scan tokens at s p len acc
+      fmt scan tokens at s p len acc =
         | p >= len = acc
         | otherwise = fmt scan tokens at step s p len acc (fmt scan token end s p len (str char at s p))
 
@@ -187,7 +187,7 @@ fn :: fmt scan tokens String => [FmtToken]
 
 fn :: fmt split sig arrow [FmtToken] [String] => Bool [String] String Int
       fmt split sig arrow [] _ = (False, [], "", 0)
-      fmt split sig arrow ((FmtTok tok col):rest) lhs_acc
+      fmt split sig arrow ((FmtTok tok col):rest) lhs_acc =
         | tok == "=>" or tok == "->" = (True, lhs_acc, tok, col)
         | otherwise = fmt split sig arrow rest (lhs_acc :: [tok])
 
@@ -199,17 +199,17 @@ fn :: fmt is sig type tok String => Bool
 
 fn :: fmt all type toks [String] => Bool
       fmt all type toks []       =  True
-      fmt all type toks (t:rest)
+      fmt all type toks (t:rest) =
         | fmt is sig type tok t = fmt all type toks rest
         | otherwise = False
 
 fn :: fmt is bare fn lhs [String] => Bool
-      fmt is bare fn lhs (first_w:rest)
+      fmt is bare fn lhs (first_w:rest) =
         | not (fmt is sig type tok first_w) = fmt all type toks rest
       fmt is bare fn lhs _ = False
 
 fn :: fmt infer bare kind [String] => String
-      fmt infer bare kind lhs_strs
+      fmt infer bare kind lhs_strs =
         | fmt is bare fn lhs lhs_strs = "bare_fn"
         | otherwise = "bare_op"
 
@@ -221,11 +221,11 @@ fn :: fmt parse sig line String => FmtSig
         fmt parse sig tokens (fmt leading indent line) clean cmt toks
 
 fn :: fmt parse sig tokens Int String String [FmtToken] => FmtSig
-      fmt parse sig tokens _ clean cmt ((FmtTok kind _):(FmtTok "::" _):rest)
+      fmt parse sig tokens _ clean cmt ((FmtTok kind _):(FmtTok "::" _):rest) =
         -- `arch ::` and `idem ::` are headers too. They fell to the rule of a signature without
         -- a keyword below, and their clauses went to column 0.
         | kind == "fn" or kind == "op" or kind == "arch" or kind == "idem" = fmt finish sig parse clean cmt kind (fmt split sig arrow rest [])
-      fmt parse sig tokens 0 clean cmt ((FmtTok w col):rest)
+      fmt parse sig tokens 0 clean cmt ((FmtTok w col):rest) =
         | w == "type" or w == "expand" or w == "opaque" or w == "import" or w == "hardware" or (str starts with w "@") or (str starts with w "--") or (str starts with w "|") = NoSig
         | otherwise = fmt finish bare sig parse clean cmt (fmt split sig arrow ([FmtTok w col] :: rest) [])
       fmt parse sig tokens _ _ _ _ = NoSig
@@ -233,7 +233,7 @@ fn :: fmt parse sig tokens Int String String [FmtToken] => FmtSig
 fn :: fmt finish bare sig parse String String (Bool, [String], String, Int) => FmtSig
       fmt finish bare sig parse _ _ (False, _, _, _) = NoSig
       fmt finish bare sig parse _ _ (True, [], _, _) = NoSig
-      fmt finish bare sig parse clean cmt (True, lhs_strs, arrow_s, arrow_col)
+      fmt finish bare sig parse clean cmt (True, lhs_strs, arrow_s, arrow_col) =
         | arrow_s == "=>" = fmt finish sig parse clean cmt (fmt infer bare kind lhs_strs) (True, lhs_strs, arrow_s, arrow_col)
         | otherwise = NoSig
 
@@ -266,9 +266,9 @@ fn :: fmt is top decl line String => Bool
         fmt is top decl toks ind tr toks
 
 fn :: fmt is top decl toks Int String [FmtToken] => Bool
-      fmt is top decl toks _ tr _
+      fmt is top decl toks _ tr _ =
         | str starts with tr "@" = True
-      fmt is top decl toks ind _ ((FmtTok w col):rest)
+      fmt is top decl toks ind _ ((FmtTok w col):rest) =
         -- a line that starts in column 1 with one of these words is a declaration. Up to 1.0.67
         -- the column was not asked: a clause of a function whose name starts with `type`,
         -- `expand`, `import`, ... (`expand cpu ops toks ...`, `type err count ...`) was taken for a
@@ -280,7 +280,7 @@ fn :: fmt is top decl toks Int String [FmtToken] => Bool
 
 fn :: fmt op tokens match [String] [String] => Bool
       fmt op tokens match [] [] = True
-      fmt op tokens match (s_tok:s_rest) (c_tok:c_rest)
+      fmt op tokens match (s_tok:s_rest) (c_tok:c_rest) =
         | fmt is sig type tok s_tok = fmt op tokens match s_rest c_rest
         | s_tok == c_tok = fmt op tokens match s_rest c_rest
         | otherwise = False
@@ -294,7 +294,7 @@ fn :: fmt is long kind String => Bool
 
 -- The column of the name: under the name of the header (`fn :: ` is 6 wide, `arch :: ` is 8).
 fn :: fmt sig base col String => Int
-      fmt sig base col kind
+      fmt sig base col kind =
         | fmt is bare kind kind = 0
         | fmt is long kind kind = 8
         | otherwise = 6
@@ -350,18 +350,18 @@ fn :: fmt check guard line String [String] => Bool
 
 fn :: fmt parse clause line FmtSig String Bool => FmtClause
       fmt parse clause line NoSig _ _ = NoClause
-      fmt parse clause line (SigInfo kind sig_lhs _ _ _ _ _) line next_is_guard
+      fmt parse clause line (SigInfo kind sig_lhs _ _ _ _ _) line next_is_guard =
         | str contains line (char from code 10) = NoClause
         | otherwise = fmt parse clause clean kind sig_lhs line (fmt strip comment line) (fmt trim (fmt strip comment line)) next_is_guard
 
 fn :: fmt parse clause clean String [String] String String String Bool => FmtClause
       fmt parse clause clean _ _ _ _ "" _ = NoClause
-      fmt parse clause clean kind sig_lhs line clean tr next_is_guard
+      fmt parse clause clean kind sig_lhs line clean tr next_is_guard =
         | (str starts with tr "|") or (str starts with tr "--") or (fmt is top decl line tr) = NoClause
         | otherwise = fmt check clause split kind sig_lhs line next_is_guard (fmt split clause eq (fmt scan tokens clean) [])
 
 fn :: fmt check clause split String [String] String Bool ([String], Bool, Int) => FmtClause
-      fmt check clause split kind sig_lhs line next_is_guard (clause_lhs, has_eq, eq_col)
+      fmt check clause split kind sig_lhs line next_is_guard (clause_lhs, has_eq, eq_col) =
         | (fmt clause matches sig kind sig_lhs clause_lhs) and (has_eq or next_is_guard) = fmt build clause info line clause_lhs has_eq eq_col
         | otherwise = NoClause
 
@@ -389,7 +389,7 @@ fn :: fmt parse where line String Bool => FmtWhereBind
 
 fn :: fmt parse where clean String String String => FmtWhereBind
       fmt parse where clean _ _ "" = NoWhereBind
-      fmt parse where clean line clean tr
+      fmt parse where clean line clean tr =
         | (str starts with tr "|") or (fmt is top decl line tr) = NoWhereBind
         | otherwise = fmt build where bind line clean (fmt find where arrow (fmt scan tokens clean))
 
@@ -412,7 +412,7 @@ fn :: fmt map str lens [String] => [Int]
       fmt map str lens (s:ss)   =  [str len s] :: (fmt map str lens ss)
 
 fn :: fmt slot width Int Int   => Int
-      fmt slot width w   s_len
+      fmt slot width w   s_len =
         | s_len > 18 = w
         | otherwise = fmt max w s_len
 
@@ -444,7 +444,7 @@ fn :: fmt scan group step FmtSig String [String] [Int] Int Bool FmtClause FmtWhe
       fmt scan group step sig _ rest widths max_where in_where NoClause (WhereBindInfo w_lhs _) =
         w_end = (fmt sig base col from sig) + 4 + (str len w_lhs) + 1
         fmt scan group widths sig rest widths (fmt max max_where w_end) in_where
-      fmt scan group step sig tr_clean rest widths max_where in_where NoClause NoWhereBind
+      fmt scan group step sig tr_clean rest widths max_where in_where NoClause NoWhereBind =
         | str starts with tr_clean "|" = fmt scan group widths sig rest widths max_where False
         | otherwise = fmt scan group widths sig rest widths max_where in_where
 
@@ -458,7 +458,7 @@ fn :: fmt compute group geometry FmtSig [String] => FmtSig
 
 fn :: fmt count op params [String]   => Int
       fmt count op params []         =  0
-      fmt count op params (tok:rest)
+      fmt count op params (tok:rest) =
         | fmt is sig type tok tok = 1 + (fmt count op params rest)
         | otherwise = fmt count op params rest
 
@@ -479,7 +479,7 @@ fn :: fmt finish group geometry String [String] String String ([Int], Int) => Fm
         fmt select group geometry kind lhs_strs arrow_s ret_s sig_cols arrow_col ret_col num_params total_sig_len
 
 fn :: fmt select group geometry String [String] String String [Int] Int Int Int Int => FmtSig
-      fmt select group geometry kind lhs_strs arrow_s ret_s sig_cols arrow_col ret_col num_params total_sig_len
+      fmt select group geometry kind lhs_strs arrow_s ret_s sig_cols arrow_col ret_col num_params total_sig_len =
         -- no columns for `arch ::` and `idem ::`: see `fmt clause text`
         | num_params > 4 or total_sig_len > 80 or (fmt is long kind kind) = SigInfo kind lhs_strs arrow_s ret_s [] 0 0
         | otherwise = SigInfo kind lhs_strs arrow_s ret_s sig_cols arrow_col ret_col
@@ -550,7 +550,7 @@ fn :: fmt line opens block String    => Bool
         fmt check block opener clean len
 
 fn :: fmt check block opener String Int => Bool
-      fmt check block opener clean len
+      fmt check block opener clean len =
         | len == 0 = False
         | clean == "do" = True
         | (str char at clean (len - 1)) == 61 and (len < 2 or ((str char at clean (len - 2)) != 61 and (str char at clean (len - 2)) != 33 and (str char at clean (len - 2)) != 60 and (str char at clean (len - 2)) != 62)) = True
@@ -569,7 +569,7 @@ fn :: fmt guard indent Int Int Int String => Int
         fmt guard indent clean base_g orig_indent prev_indent prev_text prev_clean
 
 fn :: fmt guard indent clean Int Int Int String String => Int
-      fmt guard indent clean base_g orig_indent prev_indent prev_text prev_clean
+      fmt guard indent clean base_g orig_indent prev_indent prev_text prev_clean =
         | str starts with prev_clean "||" = base_g
         | fmt line opens block prev_text = fmt max base_g (prev_indent + 2)
         | fmt line closes block prev_text and orig_indent >= base_g and orig_indent < prev_indent = orig_indent
@@ -591,7 +591,7 @@ fn :: fmt format group body FmtSig [String] Int String Bool => [String]
 fn :: fmt format group line FmtSig String String String Int [String] Int String Bool FmtClause FmtWhereBind => [String]
       fmt format group line geom _ "" _ _ rest prev_indent prev_text in_where _ _ =
         [""] :: (fmt format group body geom rest prev_indent prev_text in_where)
-      fmt format group line geom _ tr _ 0 rest prev_indent prev_text in_where _ _
+      fmt format group line geom _ tr _ 0 rest prev_indent prev_text in_where _ _ =
         | str starts with tr "--" = [tr] :: (fmt format group body geom rest prev_indent prev_text in_where)
       fmt format group line geom _ tr _ _ rest _ _ _ (ClauseInfo c_lhs has_eq rhs) _ =
         f_line = fmt clause text geom tr c_lhs has_eq rhs
@@ -599,7 +599,7 @@ fn :: fmt format group line FmtSig String String String Int [String] Int String 
       fmt format group line geom _ _ _ _ rest _ _ in_where NoClause (WhereBindInfo w_lhs w_rhs) =
         f_line = fmt format where line geom w_lhs w_rhs
         [f_line] :: (fmt format group body geom rest ((fmt sig base col from geom) + 4) f_line in_where)
-      fmt format group line geom _ tr tr_clean orig_indent rest prev_indent prev_text in_where NoClause NoWhereBind
+      fmt format group line geom _ tr tr_clean orig_indent rest prev_indent prev_text in_where NoClause NoWhereBind =
         | str starts with tr_clean "||" = [(fmt spaces ((fmt sig base col from geom) + 2)) + tr] :: (fmt format group body geom rest ((fmt sig base col from geom) + 2) tr False)
         | str starts with tr_clean "|" =
           g_ind = fmt guard indent ((fmt sig base col from geom) + 2) orig_indent prev_indent prev_text
@@ -614,7 +614,7 @@ fn :: fmt next body indent Int Int String => Int
         fmt next body indent clean low_col prev_indent prev_text prev_clean
 
 fn :: fmt next body indent clean Int Int String String => Int
-      fmt next body indent clean low_col prev_indent prev_text prev_clean
+      fmt next body indent clean low_col prev_indent prev_text prev_clean =
         | fmt line opens block prev_text = prev_indent + 2
         | fmt line closes block prev_text = fmt max low_col (prev_indent - 2)
         | (str starts with prev_clean "|") and (not (str starts with prev_clean "||")) = fmt max low_col (prev_indent - 2)
@@ -629,7 +629,7 @@ fn :: fmt indent body line Int Int String String => String
 
 fn :: fmt take group lines [String] [String] => [String] [String]
       fmt take group lines [] acc = (acc, [])
-      fmt take group lines (l:ls) acc
+      fmt take group lines (l:ls) acc =
         | fmt is top decl line l = (acc, [l] :: ls)
         | otherwise = fmt take group lines ls (acc :: [l])
 
@@ -657,9 +657,9 @@ fn :: fmt run sig group FmtSig ([String], [String]) => [String]
 fn :: fmt format non sig top String [String] Int String => [String]
       fmt format non sig top "" rest prev_indent prev_text =
         [""] :: (fmt format top lines rest prev_indent prev_text)
-      fmt format non sig top tr rest _ _
+      fmt format non sig top tr rest _ _ =
         | fmt is top decl line tr = [tr] :: (fmt format top lines rest 0 tr)
-      fmt format non sig top tr rest prev_indent prev_text
+      fmt format non sig top tr rest prev_indent prev_text =
         | str starts with tr "--" = [tr] :: (fmt format top lines rest prev_indent prev_text)
         | otherwise = [fmt indent body line 8 prev_indent prev_text tr] :: (fmt format top lines rest (fmt next body indent 8 prev_indent prev_text) tr)
 

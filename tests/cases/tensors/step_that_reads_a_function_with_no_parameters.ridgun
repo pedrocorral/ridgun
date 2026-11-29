@@ -36,14 +36,14 @@ fn :: seed => Tensor[Int * 5]
         t
 
 fn :: b1 Tensor[Int * n] Int => Tensor[Int * n]
-      b1 a k
+      b1 a k =
         | k <= 0 = a
         | otherwise =
           a1 = a_i + noisy
           b1 a1 (k - 1)
 
 fn :: b2 Tensor[Int * n] Tensor[Int * n] Int => Tensor[Int * n] Tensor[Int * n]
-      b2 a b k
+      b2 a b k =
         | k <= 0 = (a, b)
         | otherwise =
           a1 = a_i + noisy
@@ -51,14 +51,14 @@ fn :: b2 Tensor[Int * n] Tensor[Int * n] Int => Tensor[Int * n] Tensor[Int * n]
           b2 a1 b1 (k - 1)
 
 fn :: c1 Tensor[Int * 5] Int => Tensor[Int * 5]
-      c1 a k
+      c1 a k =
         | k <= 0 = a
         | otherwise =
           a1 = a_i + seed_i
           c1 a1 (k - 1)
 
 fn :: c2 Tensor[Int * 5] Tensor[Int * 5] Int => Tensor[Int * 5] Tensor[Int * 5]
-      c2 a b k
+      c2 a b k =
         | k <= 0 = (a, b)
         | otherwise =
           a1 = a_i + seed_i
@@ -66,7 +66,7 @@ fn :: c2 Tensor[Int * 5] Tensor[Int * 5] Int => Tensor[Int * 5] Tensor[Int * 5]
           c2 a1 b1 (k - 1)
 
 fn :: p1 Tensor[Int * 5] Int => ()
-      p1 a k
+      p1 a k =
         | k <= 0 = ()
         | otherwise =
           a_i = a_i + noisy

@@ -28,17 +28,17 @@ fn :: scan labels RScanResult => [RLabelEntry]
 -- 0..255, for any Int (write bytes rejects anything outside 0..255).
 
 fn :: u16 le Int => [Int]
-      u16 le v
+      u16 le v =
         | v >= 0 = [v % 256, (v / 256) % 256]
         | otherwise = le bytes v 2
 
 fn :: normalize u32 Int => Int
-      normalize u32 v
+      normalize u32 v =
         | v < 0 = v + 4294967296
         | otherwise = v
 
 fn :: u32 le Int => [Int]
-      u32 le v
+      u32 le v =
         | v >= 0 = [v % 256, (v / 256) % 256, (v / 65536) % 256, (v / 16777216) % 256]
         | otherwise = le bytes v 4
 
@@ -46,14 +46,14 @@ fn :: i32 le Int => [Int]
       i32 le v   =  u32 le v
 
 fn :: u64 le Int => [Int]
-      u64 le v
+      u64 le v =
         | v >= 0 = (u32 le (v % 4294967296)) :: (u32 le (v / 4294967296))
         | otherwise = le bytes v 8
 
 -- n low bytes of a negative v: v = -(m + 1) with m >= 0, and each byte of v
 -- is 255 minus the same byte of m (bitwise not).
 fn :: le bytes Int Int => [Int]
-      le bytes v n
+      le bytes v n =
         | n <= 0 = []
         | otherwise =
           m = 0 - v - 1
@@ -77,14 +77,14 @@ fn :: lookup label offset [RLabelEntry] Int       => Int
         echo "[ridgunc] internal error: the code generator names the label or function {target_id}, which is not in the table. Please report it with the source that gave it."
         sys exit 70
         0
-      lookup label offset ((LabelEntry id off):rest) target_id
+      lookup label offset ((LabelEntry id off):rest) target_id =
         | id == target_id = off
         | otherwise = lookup label offset rest target_id
 
 -- ── Raw String Byte Converters ───────────────────────────────
 
 fn :: str to bytes chunk String Int Int [Int] => [Int]
-      str to bytes chunk s pos end acc
+      str to bytes chunk s pos end acc =
         | pos >= end = acc
         | (pos + 4) <= end =
           b0 = str char at s pos
@@ -96,7 +96,7 @@ fn :: str to bytes chunk String Int Int [Int] => [Int]
           str to bytes chunk s (pos + 1) end (acc :: [str char at s pos])
 
 fn :: str to bytes range String Int Int => [Int]
-      str to bytes range s start end
+      str to bytes range s start end =
         | start >= end = []
         | (end - start) <= 32 = str to bytes chunk s start end []
         | otherwise =
@@ -107,7 +107,7 @@ fn :: str to bytes String => [Int]
       str to bytes s      =  str to bytes range s 0 (str len s)
 
 fn :: zero bytes loop Int   [Int] => [Int]
-      zero bytes loop count acc
+      zero bytes loop count acc =
         | count <= 0 = acc
         | count >= 16 = zero bytes loop (count - 16) (acc :: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
         | otherwise = zero bytes loop (count - 1) (acc :: [0])

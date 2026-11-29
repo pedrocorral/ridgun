@@ -6,7 +6,7 @@
 -- max-ms: 1000
 
 fn :: gen ints Int Int Int [Int] => [Int]
-      gen ints i n seed acc
+      gen ints i n seed acc =
         | i >= n = acc
         | otherwise = gen ints (i + 1) n ((seed * 1103515245 + 12345) % 2147483648) ([seed] :: acc)
 

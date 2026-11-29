@@ -14,14 +14,14 @@
 
 -- one statement reads the state twice
 fn :: d1 Tensor[U32 * n] Int => Tensor[U32 * n]
-      d1 a k
+      d1 a k =
         | k <= 0 = a
         | otherwise =
           a1 = a_i * a_i
           d1 a1 (k - 1)
 
 fn :: d2 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
-      d2 a b k
+      d2 a b k =
         | k <= 0 = a
         | otherwise =
           a1 = (a_i + b_i) + a_i
@@ -29,7 +29,7 @@ fn :: d2 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
 
 -- in place, the same
 fn :: d3 Tensor[U32 * n] Int => ()
-      d3 a k
+      d3 a k =
         | k <= 0 = ()
         | otherwise =
           a_i = a_i * a_i
@@ -37,7 +37,7 @@ fn :: d3 Tensor[U32 * n] Int => ()
 
 -- alias: state and fixed are one tensor (new names)
 fn :: e1 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
-      e1 a c k
+      e1 a c k =
         | k <= 0 = a
         | otherwise =
           a1 = a_i + c_i
@@ -45,7 +45,7 @@ fn :: e1 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
 
 -- alias in place
 fn :: e2 Tensor[U32 * n] Tensor[U32 * n] Int => ()
-      e2 a c k
+      e2 a c k =
         | k <= 0 = ()
         | otherwise =
           a_i = a_i + c_i
@@ -53,7 +53,7 @@ fn :: e2 Tensor[U32 * n] Tensor[U32 * n] Int => ()
 
 -- new name and a write in one step
 fn :: e3 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
-      e3 a b k
+      e3 a b k =
         | k <= 0 = a
         | otherwise =
           a1 = a_i + b_i
@@ -61,7 +61,7 @@ fn :: e3 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
           e3 a1 b (k - 1)
 
 fn :: e4 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
-      e4 a b k
+      e4 a b k =
         | k <= 0 = (a, b)
         | otherwise =
           a1 = a_i + b_i

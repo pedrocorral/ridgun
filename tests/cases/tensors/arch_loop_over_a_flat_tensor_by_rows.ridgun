@@ -14,7 +14,7 @@ arch :: flip Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
         flip a k =  a_i xor k_i
 
 fn :: flip rows Tensor[U8 * n * 16] Tensor[U8 * n * 16] Tensor[U8 * 16] Int Int => Tensor[U8 * n * 16]
-      flip rows out msg k at left
+      flip rows out msg k at left =
         | left <= 0 = out
         | otherwise =
           out_(at,) = flip msg_(at,) k
@@ -24,24 +24,24 @@ arch :: sum2 Tensor[U64 * 2] Tensor[U64 * 2] => Tensor[U64 * 2]
         sum2 acc row =  acc_i + (row_i * 3)
 
 fn :: sum rows Tensor[U64 * 2] Tensor[U64 * n * 2] Int Int => Tensor[U64 * 2]
-      sum rows acc t at left
+      sum rows acc t at left =
         | left <= 0 = acc
         | otherwise = sum rows (sum2 acc t_(at,)) t (at + 1) (left - 1)
 
 fn :: fill Tensor[U64] Int Int => Tensor[U64]
-      fill t i n
+      fill t i n =
         | i >= n = t
         | otherwise =
           t_(i) = i + 1
           fill t (i + 1) n
 
 fn :: text of Int String => String
-      text of n acc
+      text of n acc =
         | n <= 0 = acc
         | otherwise = text of (n - 1) (acc + "ABCDEFGHIJKLMNOPabcdefghijklmnopQRSTUVWXYZqrstuv")
 
 fn :: copy rows Tensor[U8] Tensor[U8] Int Int => Tensor[U8]
-      copy rows table flat r n
+      copy rows table flat r n =
         | r >= n = table
         | otherwise =
           table_(r, 0) = flat_(r * 16)
@@ -49,7 +49,7 @@ fn :: copy rows Tensor[U8] Tensor[U8] Int Int => Tensor[U8]
           copy rows table flat (r + 1) n
 
 fn :: reps Tensor[U8] Tensor[U8] Tensor[U8] Int Int Int => Int
-      reps out msg k rows n acc
+      reps out msg k rows n acc =
         | n <= 0 = acc
         | otherwise =
           o = flip rows out msg k 0 rows
@@ -78,6 +78,6 @@ fn :: main => ()
         verdict (t1 - t0) (t2 - t1) (a + b)
 
 fn :: verdict Int Int Int => ()
-      verdict table flat n
+      verdict table flat n =
         | n == 40000 and flat <= table + (table / 2) + 40000000 = echo "flat rows: ok"
         | otherwise = echo ("flat rows: " + (int to str (flat / 1000000)) + " ms against " + (int to str (table / 1000000)) + " ms with a table of two dimensions")

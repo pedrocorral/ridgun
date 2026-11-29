@@ -8,7 +8,7 @@
 -- expect-exit: 1
 
 fn :: sign Int => Int
-      sign n
+      sign n =
         | n > 0 = 1
         | n < 0 = 0 - 1
 

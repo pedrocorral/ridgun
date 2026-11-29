@@ -30,13 +30,13 @@ fn :: show both Box Box => ()
       show both (Box c1 i1) (Box c2 i2) =  echo c1 i1 c2 i2
 
 fn :: pick [Int] [Int] Bool => [Int]
-      pick xs ys flag
+      pick xs ys flag =
         | (list len xs) > 3 = xs :: [1]
         | flag = ys :: [1]
         | otherwise = [0] :: ys
 
 fn :: fall (Int, [Int]) => [Int]
-      fall (a, xs)
+      fall (a, xs) =
         | a > 10 = xs :: [a]
       fall (a, xs) =  [a] :: xs
 

@@ -108,7 +108,7 @@ fn :: analizza intestazione String => Int Int [String String] String
 -- Lista di tuple [String String] come parametro di ingresso:
 fn :: cerca intestazione [String String] String => String
       cerca intestazione []              _      =  "non trovata"
-      cerca intestazione ((k, v):resto)  chiave
+      cerca intestazione ((k, v):resto)  chiave =
         | k == chiave = v
         | otherwise   = cerca intestazione resto chiave
 ```

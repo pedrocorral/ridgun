@@ -16,7 +16,7 @@ fn :: conn step St Int => St Int
       conn step s x =  conn reply s x (x / 100000)
 
 fn :: conn reply St Int Int => St Int
-      conn reply s x who
+      conn reply s x who =
         | x == 0 - 1      = (s, switches s)
         | who == (last s) = (s, x)
         | otherwise       = (St who ((switches s) + 1), x)
@@ -35,7 +35,7 @@ fn :: busy Int Int => Int
       busy n acc =  busy (n - 1) (acc + n % 7)
 
 fn :: wrong Int Int Int => Int
-      wrong r id n
+      wrong r id n =
         | r == id * 100000 + n = 0
         | otherwise            = 1
 
@@ -60,7 +60,7 @@ fn :: send mine (Agent Int Int) Int => ()
         send mine conn (n - 1)
 
 fn :: read mine (Agent Int Int) Int Int => Int Int
-      read mine conn got bad
+      read mine conn got bad =
         | got >= 300 = (got, bad)
         | otherwise = read one conn got bad (try receive from conn)
 
@@ -71,7 +71,7 @@ fn :: read one (Agent Int Int) Int Int (Option Int) => Int Int
         read mine conn got bad
 
 fn :: not mine Int => Int
-      not mine r
+      not mine r =
         | (r / 100000) == 9 = 0
         | otherwise = 1
 

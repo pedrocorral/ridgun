@@ -12,7 +12,7 @@
 type Tok = Hdr | Word String | Num Int
 
 fn :: make Int Int [Tok] => [Tok]
-      make n every acc
+      make n every acc =
         | n <= 0 = acc
         | (n % every) == 0 = make (n - 1) every ([Hdr, Hdr, Word "w", Num 7, Hdr] :: acc)
         | otherwise = make (n - 1) every ([Word "w"] :: acc)
@@ -20,7 +20,7 @@ fn :: make Int Int [Tok] => [Tok]
 -- puts back a constructor without arguments, one with a variable, a number inside one
 fn :: put back [Tok] Int => Int [Tok]
       put back (Hdr:rest) n =  (n, [Hdr] :: rest)
-      put back ((Word s):rest) n
+      put back ((Word s):rest) n =
         | n >= 1 = (n, [Word s] :: rest)
         | otherwise = put back rest (n + 1)
       put back ((Num k):rest) n =  (n + k, [Num k] :: rest)

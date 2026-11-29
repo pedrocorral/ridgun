@@ -12,7 +12,7 @@
 --   str to int of "", "12x", "x12", "-", " 7": 0 0 0 0 7
 
 fn :: grow Int String => String
-      grow k acc
+      grow k acc =
         | k == 0 = acc
         | otherwise = grow (k - 1) (acc + acc)
 

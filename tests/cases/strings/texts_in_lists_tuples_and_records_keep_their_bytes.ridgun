@@ -8,22 +8,22 @@
 type Entry = Entry String String
 
 fn :: grow Int String => String
-      grow k acc
+      grow k acc =
         | k == 0 = acc
         | otherwise = grow (k - 1) (acc + acc)
 
 fn :: entries String Int [Entry] => [Entry]
-      entries big i acc
+      entries big i acc =
         | i >= 1000 = acc
         | otherwise = entries big (i + 1) (acc :: [Entry (str slice big i (i + 16)) (str slice big (i + 5) (i + 69))])
 
 fn :: pairs String Int [(String, String)] => [(String, String)]
-      pairs big i acc
+      pairs big i acc =
         | i >= 1000 = acc
         | otherwise = pairs big (i + 1) (acc :: [((str slice big i (i + 16)), (str slice big (i + 5) (i + 69)))])
 
 fn :: lists of two String Int [[String]] => [[String]]
-      lists of two big i acc
+      lists of two big i acc =
         | i >= 1000 = acc
         | otherwise = lists of two big (i + 1) (acc :: [[(str slice big i (i + 16)), (str slice big (i + 5) (i + 69))]])
 

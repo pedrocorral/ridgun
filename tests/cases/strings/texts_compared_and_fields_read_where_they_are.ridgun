@@ -33,7 +33,7 @@ fn :: same cols Col Col => Bool
       same cols a b =  a == b
 
 fn :: is integer Col => String
-      is integer c
+      is integer c =
         | (c_kind c) == "INTEGER" = "yes"
         | otherwise = "no"
 

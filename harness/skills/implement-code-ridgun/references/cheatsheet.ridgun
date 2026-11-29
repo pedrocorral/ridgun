@@ -44,7 +44,7 @@ fn :: parse header packet String => Int Int [String String] String
 
 fn :: lookup header [String String] String => String
       lookup header []              _      =  "missing"
-      lookup header ((k, v):rest)   key
+      lookup header ((k, v):rest)   key =
         | k == key  = v
         | otherwise = lookup header rest key
 
@@ -181,7 +181,7 @@ fn :: demo generics and closures Int => Int
 -- 14. Idiomatic `->` Pipeline Chaining (Style `2b`), `(+ _ _ +)` Sequence Masks & `-> ()` (`FR-COMP-014`)
 op :: [Int] compact limit Int => [Int]
       []     compact limit _   =  []
-      (x:xs) compact limit lim
+      (x:xs) compact limit lim =
         | x <= lim  = [x] :: (xs compact limit lim)
         | otherwise = xs compact limit lim
 

@@ -17,7 +17,7 @@ fn :: two Code Int => Code
         st2
 
 fn :: loop Code Int Int => Code
-      loop st i n
+      loop st i n =
         | i >= n = st
         | otherwise = loop (two st i) (i + 1) n
 

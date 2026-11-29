@@ -161,7 +161,7 @@ Deklarazio bat hitz batekin hasten da, eta hitz horrek esaten du zer eskatzen za
 
 ```ridgun
 idem :: binomial Int Int => Int
-        binomial n k
+        binomial n k =
           | k == 0 = 1
           | k == n = 1
           | otherwise = (binomial (n - 1) (k - 1)) + (binomial (n - 1) k)

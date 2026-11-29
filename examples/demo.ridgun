@@ -63,7 +63,7 @@ demo_patterns =
 
 -- Guard clauses
 fn :: sign Int => String
-sign n
+sign n =
   | n > 0 = "positive"
   | n < 0 = "negative"
   | otherwise = "zero"

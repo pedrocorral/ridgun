@@ -9,7 +9,7 @@
 type Tok = TNum Int | TSym String | TEnd
 
 fn :: one tok String Int Int => Tok Int
-      one tok src p len
+      one tok src p len =
         | (str char at src p) == 97 = (TSym "a", p + 1)
         | otherwise = (TNum p, p + 1)
 
@@ -17,7 +17,7 @@ fn :: step (Tok, Int) String Int [Tok] => [Tok]
       step (tok, next_p) src len rev_acc = loop at src next_p len ([tok] :: rev_acc)
 
 fn :: loop at String Int Int [Tok] => [Tok]
-      loop at src p len rev_acc
+      loop at src p len rev_acc =
         | p >= len = rev_acc
         | otherwise = step (one tok src p len) src len rev_acc
 

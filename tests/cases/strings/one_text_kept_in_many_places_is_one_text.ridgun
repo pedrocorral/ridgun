@@ -7,12 +7,12 @@
 -- max-rss-mb: 60
 
 fn :: grow Int String => String
-      grow k acc
+      grow k acc =
         | k == 0 = acc
         | otherwise = grow (k - 1) (acc + acc)
 
 fn :: keep Tensor[String * n] String Int Int => Int
-      keep t s i n
+      keep t s i n =
         | i >= n = 0
         | otherwise =
           t_(i) = s

@@ -7,7 +7,7 @@
 -- max-rss-mb: 206
 
 fn :: tuples Int Int [(Int, Int)] => [(Int, Int)]
-      tuples i n acc
+      tuples i n acc =
         | i >= n = acc
         | otherwise = tuples (i + 1) n (acc :: [(i, i + 1)])
 

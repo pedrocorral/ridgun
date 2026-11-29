@@ -275,7 +275,7 @@ fn :: patch ud2 [Int] [Int] => [Int]
 
 fn :: patch ud2 walk [Int] Int Int [Int] [Int] => [Int]
       patch ud2 walk []     _ s _  acc =  patch ud2 fail s acc
-      patch ud2 walk (b:bs) i s ss acc
+      patch ud2 walk (b:bs) i s ss acc =
         | i < s = patch ud2 walk bs (i + 1) s ss (acc :: [b])
         | i == s and b == 15 and (list nth or bs 0 0) == 5 = patch ud2 next (list drop bs 1) (i + 2) ss (acc :: [15, 11])
         | otherwise = patch ud2 fail s (acc :: [b] :: bs)

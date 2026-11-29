@@ -38,13 +38,13 @@ fn :: col tag String String => String
         "[" + esc + "[" + code + "m" + tag + esc + "[0m]"
 
 fn :: resolve stable bin => String
-      resolve stable bin
+      resolve stable bin =
         | is file "target/stable_candidate" = "target/stable_candidate"
         | is file "target/stable"           = "target/stable"
         | otherwise                         = "bin/stable"
 
 fn :: resolve ridgunc bin => String
-      resolve ridgunc bin
+      resolve ridgunc bin =
         | is file "target/ridgunc_candidate" = "target/ridgunc_candidate"
         | is file "target/ridgunc"           = "target/ridgunc"
         | otherwise                          = "bin/ridgunc"
@@ -97,7 +97,7 @@ fn :: main => ()
         -- ADR-0016: no ELF shared object is written next to the bundle
         assert ok (not (is file "target/test_lib_work/geom_lib.so"))
         -- Consumer program importing the bundle by its old name: `geom_lib.rglib` finds `geom_lib.ridgunlib` (ADR-0010)
-        app_src = "import \"target/test_lib_work/geom_lib.rglib\"\n\nfn :: check eq Int Int => ()\n      check eq a   b\n        | a == b = ()\n        | otherwise = sys exit 1\n\nfn :: main => ()\n      main =\n        check eq (math cube 4) 64\n        check eq (shape area (Rect 5 8)) 40\n        check eq (shape area (Circle 3)) 27\n"
+        app_src = "import \"target/test_lib_work/geom_lib.rglib\"\n\nfn :: check eq Int Int => ()\n      check eq a   b =\n        | a == b = ()\n        | otherwise = sys exit 1\n\nfn :: main => ()\n      main =\n        check eq (math cube 4) 64\n        check eq (shape area (Rect 5 8)) 40\n        check eq (shape area (Circle 3)) 27\n"
         write file "target/test_lib_work/consumer_app.ridgun" app_src
         st_app = shell exec ("\"" + ridgunc_bin + "\" run target/test_lib_work/consumer_app.ridgun")
         assert int equals st_app 0 "ridgunc run consumer_app with .ridgunlib"
@@ -511,7 +511,7 @@ fn :: main => ()
         assert int equals rc_modapp_bundle 0 "RG-095 multi-file .ridgunlib bundle run"
         assert str eq (str trim (read file "target/test_lib_work/modapp_bundle_out.txt")) "ok:12" "RG-095 multi-file .ridgunlib bundle output"
         -- 9. RG-094 regression test: Argon2id OWASP (m=19456, t=2, p=1) must execute in < 1,100 ms with LLVM opt -O2
-        write file "target/test_lib_work/bench_a2.ridgun" "import argon2id\n\nfn :: report a2 Int String => String\n      report a2 elapsed h\n        | elapsed < 1100 and (str len h) > 32 = \"argon2id_ok\"\n        | otherwise = \"argon2id_slow\"\n\nfn :: main => ()\n      main =\n        t0 = sys time ms\n        res = argon2id hash \"correct horse battery staple\" \"saltsaltsaltsalt\" 19456 2 1\n        t1 = sys time ms\n        echo (report a2 (t1 - t0) res)\n"
+        write file "target/test_lib_work/bench_a2.ridgun" "import argon2id\n\nfn :: report a2 Int String => String\n      report a2 elapsed h =\n        | elapsed < 1100 and (str len h) > 32 = \"argon2id_ok\"\n        | otherwise = \"argon2id_slow\"\n\nfn :: main => ()\n      main =\n        t0 = sys time ms\n        res = argon2id hash \"correct horse battery staple\" \"saltsaltsaltsalt\" 19456 2 1\n        t1 = sys time ms\n        echo (report a2 (t1 - t0) res)\n"
         rc_a2_build = shell exec ("\"" + ridgunc_bin + "\" build target/test_lib_work/bench_a2.ridgun -o target/test_lib_work/bench_a2 >/dev/null 2>&1")
         assert int equals rc_a2_build 0 "RG-094 Argon2id build"
         rc_a2_run = shell exec "target/test_lib_work/bench_a2 > target/test_lib_work/bench_a2_out.txt 2>&1"

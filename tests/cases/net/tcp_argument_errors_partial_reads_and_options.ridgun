@@ -16,26 +16,26 @@
 --   closed: 0 0
 
 fn :: sum bytes Tensor[U8] Int Int Int => Int
-      sum bytes t i n acc
+      sum bytes t i n acc =
         | i >= n = acc
         | otherwise = sum bytes t (i + 1) n ((acc + t_(i)) % 1000003)
 
 fn :: fill block Tensor[U8] Int Int => Tensor[U8]
-      fill block t i n
+      fill block t i n =
         | i >= n = t
         | otherwise =
           t_(i) = (i * 7 + 3) % 256
           fill block t (i + 1) n
 
 fn :: drain Int Tensor[U8] Int Int => Int
-      drain fd t got want
+      drain fd t got want =
         | got >= want = got
         | otherwise =
           k = net recv into fd t got (want - got) 2000
           drain fd t (drain next got k want) want
 
 fn :: drain next Int Int Int => Int
-      drain next got k want
+      drain next got k want =
         | k > 0 = got + k
         | otherwise = want
 

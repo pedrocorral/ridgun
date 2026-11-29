@@ -15,7 +15,7 @@ fn :: one Int => Int
         got + sent + rc
 
 fn :: loop Int Int => Int
-      loop n acc
+      loop n acc =
         | n <= 0 = acc
         | otherwise = loop (n - 1) (acc + one n)
 

@@ -21,7 +21,7 @@ import wasm32
 
 fn :: byte at idx [Int]  Int => Int
       byte at idx []     _   =  0 - 1
-      byte at idx (b:bs) idx
+      byte at idx (b:bs) idx =
         | idx <= 0  = b
         | otherwise = byte at idx bs (idx - 1)
 
@@ -134,7 +134,7 @@ fn :: test arm64 immediates => ()
 -- Number of 15, 5 byte pairs (`syscall`).
 fn :: count syscall pairs [Int] Int => Int
       count syscall pairs []     n =  n
-      count syscall pairs (b:bs) n
+      count syscall pairs (b:bs) n =
         | b == 15 and (list nth or bs 0 0) == 5 = count syscall pairs bs (n + 1)
         | otherwise = count syscall pairs bs n
 

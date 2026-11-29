@@ -5,7 +5,7 @@
 -- expect-build-error: in function 'second_step': strict mode: '_' is forbidden in function call 'sub_one'
 
 fn :: first step Int => Int
-      first step n
+      first step n =
         | (add_one n) > 2 = sub_one n
         | otherwise = n
 

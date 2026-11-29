@@ -25,7 +25,7 @@ fn :: ask many (Agent Int Int) Int Int Int => Int
         ask many conn id (n - 1) (bad + (bad of r (id * 1000 + n)))
 
 fn :: bad of Int Int => Int
-      bad of r want
+      bad of r want =
         | r == want = 0
         | otherwise = 1
 
@@ -43,7 +43,7 @@ fn :: sum all [Agent Int Int] => Int
       sum all (c:cs) =  (receive from c) + (sum all cs)
 
 fn :: upto Int Int => [Int]
-      upto a b
+      upto a b =
         | a > b     = []
         | otherwise = [a] :: (upto (a + 1) b)
 

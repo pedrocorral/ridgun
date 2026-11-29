@@ -8,7 +8,7 @@
 -- max-rss-mb: 256
 
 fn :: count up Int Int [Int] => [Int]
-      count up i n acc
+      count up i n acc =
         | i >= n = acc
         | otherwise = count up (i + 1) n (acc :: [i])
 

@@ -15,9 +15,9 @@
 
 -- first way, earlier clauses (new names and in place)
 fn :: y8 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n] Tensor[U32 * n]
-      y8 a b 1 k
+      y8 a b 1 k =
         | k <= 2 = (a, b)
-      y8 a b mode k
+      y8 a b mode k =
         | k <= 0 = (a, b)
         | otherwise =
           a1 = a_i + 1
@@ -26,7 +26,7 @@ fn :: y8 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n] Tensor[U32 *
 
 fn :: y9 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
       y9 a b 3 = (b, a)
-      y9 a b k
+      y9 a b k =
         | k <= 0 = (a, b)
         | otherwise =
           a1 = a_i + 1
@@ -35,16 +35,16 @@ fn :: y9 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
 
 fn :: y10 Tensor[U32 * n] Int => ()
       y10 a 3 = ()
-      y10 a k
+      y10 a k =
         | k <= 0 = ()
         | otherwise =
           a_i = a_i + 1
           y10 a (k - 1)
 
 fn :: y11 Tensor[U32 * n] Int Int => ()
-      y11 a 4 k
+      y11 a 4 k =
         | k <= 2 = ()
-      y11 a mode k
+      y11 a mode k =
         | k <= 0 = ()
         | otherwise =
           a_i = a_i + mode
@@ -52,7 +52,7 @@ fn :: y11 Tensor[U32 * n] Int Int => ()
 
 -- in place, the destination is not read
 fn :: w1 Tensor[U32 * n] Tensor[U32 * n] Int => ()
-      w1 a b k
+      w1 a b k =
         | k <= 0 = ()
         | otherwise =
           a_i = b_i + k
@@ -60,7 +60,7 @@ fn :: w1 Tensor[U32 * n] Tensor[U32 * n] Int => ()
 
 -- one statement: the state as index and as element
 fn :: w2 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
-      w2 a c k
+      w2 a c k =
         | k <= 0 = a
         | otherwise =
           a1 = (c_(a_i) + a_i) % 5
@@ -68,7 +68,7 @@ fn :: w2 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
 
 -- result with the name of a parameter
 fn :: w3 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
-      w3 a c k
+      w3 a c k =
         | k <= 0 = a
         | otherwise =
           a1 = a_i + c_i
@@ -76,7 +76,7 @@ fn :: w3 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
           w3 a1 c (k - 1)
 
 fn :: w4 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
-      w4 a c k
+      w4 a c k =
         | k <= 0 = c
         | otherwise =
           a = a_i + c_i
@@ -84,7 +84,7 @@ fn :: w4 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
 
 -- two tensors of other sizes
 fn :: w5 Tensor[U32 * n] Tensor[U32 * m] Int => Tensor[U32 * n]
-      w5 a c k
+      w5 a c k =
         | k <= 0 = a
         | otherwise =
           a1 = a_i + 1

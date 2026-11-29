@@ -6,18 +6,18 @@
 --   sorted: 200, out of order: 0, comparisons that differ: 0
 
 fn :: grow Int String => String
-      grow k acc
+      grow k acc =
         | k == 0 = acc
         | otherwise = grow (k - 1) (acc + acc)
 
 fn :: texts String Int [String] => [String]
-      texts big i acc
+      texts big i acc =
         | i >= 200 = acc
         | otherwise = texts big (i + 1) (acc :: [str slice big ((i * 37) % 16) (((i * 37) % 16) + ((i * 53) % 90))])
 
 -- the first place where they differ decides; a text that is the start of the other is before it
 fn :: before String String Int => Bool
-      before x y i
+      before x y i =
         | i >= (str len x) = (str len x) < (str len y)
         | i >= (str len y) = False
         | (str char at x i) < (str char at y i) = True
@@ -32,7 +32,7 @@ fn :: miss Bool => Int
 fn :: out of order [String] Int => Int
       out of order [] n =  n
       out of order (x:[]) n =  n
-      out of order (x:y:rest) n
+      out of order (x:y:rest) n =
         | y < x = out of order (y:rest) (n + 1)
         | otherwise = out of order (y:rest) n
 

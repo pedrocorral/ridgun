@@ -1,0 +1,13 @@
+-- @tests TS-COMP-003
+-- aspect: errors, result
+-- case: a function clause whose guards come on the next line without `=` after its patterns (the form of Haskell) stops the build with a message that says where the `=` goes (FR-COMP-003 AC1: `=` precedes `|`)
+-- source: FR-COMP-003 AC1
+-- expect-build-error: a guard must come after '=': write `name patterns =` and then the guards
+
+fn :: sign Int => Int
+      sign n
+        | n < 0 = 0 - 1
+        | otherwise = 1
+
+fn :: main => ()
+      main =  echo (sign 5)

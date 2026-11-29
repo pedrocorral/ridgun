@@ -7,24 +7,24 @@
 --   0 5000 345 123456789abcdef01
 
 fn :: grow Int String => String
-      grow k acc
+      grow k acc =
         | k == 0 = acc
         | otherwise = grow (k - 1) (acc + acc)
 
 fn :: sum of String Int Int => Int
-      sum of s i acc
+      sum of s i acc =
         | i >= (str len s) = acc
         | otherwise = sum of s (i + 1) (acc + (str char at s i))
 
 fn :: fill Tensor[String * n] String Int Int => Int
-      fill t big i n
+      fill t big i n =
         | i >= n = 0
         | otherwise =
           t_(i) = str slice big (i % 16) ((i % 16) + i)
           fill t big (i + 1) n
 
 fn :: check Tensor[String * n] String Int Int Int => Int
-      check t big i n bad
+      check t big i n bad =
         | i >= n = bad
         | (str len t_(i)) != i = check t big (i + 1) n (bad + 1)
         | (sum of t_(i) 0 0) != (sum of (str slice big (i % 16) ((i % 16) + i)) 0 0) = check t big (i + 1) n (bad + 1)

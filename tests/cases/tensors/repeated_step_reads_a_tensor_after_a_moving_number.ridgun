@@ -6,7 +6,7 @@
 --   15 22
 
 fn :: step Tensor[U32 * 2] Tensor[U32 * 2] Int Int => Tensor[U32 * 2] Tensor[U32 * 2]
-      step a b at k
+      step a b at k =
         | k <= 0 = (a, b)
         | otherwise =
           a1 = a_i + at

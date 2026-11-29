@@ -24,7 +24,7 @@ arch :: words of Tensor[U8 * 16] => Tensor[U32 * 4]
         words of b               =  group as u32 (group pick b [3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12])
 
 fn :: fill Tensor[U8] Int Int Int => Tensor[U8]
-      fill t i n k
+      fill t i n k =
         | i >= n = t
         | otherwise =
           t_(i) = (i * k) % 256

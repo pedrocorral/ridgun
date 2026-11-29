@@ -6,7 +6,7 @@
 --   44 sizes, wrong: 0
 
 fn :: grow Int String => String
-      grow k acc
+      grow k acc =
         | k == 0 = acc
         | otherwise = grow (k - 1) (acc + acc)
 

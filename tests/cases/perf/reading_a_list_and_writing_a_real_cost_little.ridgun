@@ -14,23 +14,23 @@ fn :: first of [Int] => Int
       first of (x:_) =  x
 
 fn :: count [Int] Int Int => Int
-      count xs n acc
+      count xs n acc =
         | n <= 0 = acc
         | otherwise = count xs (n - 1) (acc + 1)
 
 fn :: firsts [Int] Int Int => Int
-      firsts xs n acc
+      firsts xs n acc =
         | n <= 0 = acc
         | otherwise = firsts xs (n - 1) (acc + (first of xs))
 
 fn :: round trips Int Real Int => Int
-      round trips n x same
+      round trips n x same =
         | n <= 0 = same
         | (str to real (real to str x)) == x = round trips (n - 1) (x * 1.0000001 + 0.001) (same + 1)
         | otherwise = round trips (n - 1) (x * 1.0000001 + 0.001) same
 
 fn :: verdict Int Int => ()
-      verdict base took
+      verdict base took =
         | took <= (5 * base) + 40000000 = echo "the first of a list: ok"
         | otherwise = echo ("the first of a list: " + (int to str (took / 1000000)) + " ms against " + (int to str (base / 1000000)) + " ms for the count")
 
