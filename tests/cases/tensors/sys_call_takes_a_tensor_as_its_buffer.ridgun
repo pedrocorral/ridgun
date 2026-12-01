@@ -1,0 +1,14 @@
+-- @tests TS-COMP-022
+-- needs-processes
+-- aspect: targets, result
+-- case: `sys call` takes a Tensor[U8] as the buffer of a system call: clock_gettime (228) writes 16 bytes into it and answers 0, and the seconds it wrote are not 0. Moved out of `bytes_are_a_packed_tensor_u8.ridgun`, so that WebAssembly, which has no raw system calls (FR-COMP-026 point 7), still runs the rest of that case
+-- source: FR-COMP-022 §1-8
+-- expect-output:
+--   0
+--   True
+
+fn :: main => ()
+      main =
+        ts = Tensor[U8 * 16]
+        echo (sys call 228 1 ts 0)
+        echo ((ts_(0) + ts_(1) + ts_(2) + ts_(3)) > 0)

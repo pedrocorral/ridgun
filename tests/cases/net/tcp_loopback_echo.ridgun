@@ -1,3 +1,4 @@
+-- needs-network
 -- @tests TS-VM-003
 -- case: a TCP listener, client and accepted connection on 127.0.0.1 in one thread: send both ways, receive into a String and into a Tensor[U8], shut down writing (the peer then reads 0) and close
 -- source: FR-VM-003 AC1, ADR-0008

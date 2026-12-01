@@ -669,13 +669,20 @@ fn :: run case on backends String [String] String String String String [CaseResu
       -- `-- needs-threads`: the case promises something about two threads at once (a `send` that
       -- comes back while the agent still works). A WebAssembly program has one thread, so the
       -- case is not run there.
+      -- `-- needs-processes` and `-- needs-network`: the case uses processes, raw system calls,
+      -- users and ids, or sockets. WASI preview 1 has none of them (FR-COMP-026 point 7 and AC4:
+      -- `net …` is refused by the build, the others stop the program when they run; that is
+      -- tested in `src/test/ridgun/test wasm backend.ridgun`), so the case is not run there.
       run case on backends c (t:ts) repo ridgunc libs_dir work_root acc =
-        | t == "wasm32" and (str contains (read file (repo + "/tests/cases/" + c)) "-- needs-threads") =
+        | t == "wasm32" and (not wasm case (read file (repo + "/tests/cases/" + c))) =
           run case on backends c ts repo ridgunc libs_dir work_root acc
       run case on backends c (t:ts) repo ridgunc libs_dir work_root acc =
         res = execute single case repo ridgunc libs_dir work_root t c
         print case result res
         run case on backends c ts repo ridgunc libs_dir work_root (acc :: [res])
+
+fn :: wasm case String => Bool
+      wasm case text =  not ((str contains text "-- needs-threads") or (str contains text "-- needs-processes") or (str contains text "-- needs-network"))
 
 fn :: run case list [String] [String] String String String String [CaseResult] => [CaseResult]
       run case list [] _ _ _ _ _ acc = acc

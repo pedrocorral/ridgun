@@ -1,3 +1,4 @@
+-- needs-network
 -- @tests TS-VM-003
 -- case: every net builtin checks its arguments (-22 for a bad port, backlog or buffer range, -9 for a bad descriptor), reads and writes move whole blocks of 100 000 bytes with a matching checksum, a short read leaves the rest for the next call, and every option name is accepted (TASK-0096)
 -- source: FR-VM-003 AC1-AC4

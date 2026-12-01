@@ -50,9 +50,15 @@ native targets (ADR-0011).
    (ADR-0008); it resolves paths against the preopened directories `/` and `.`. A WASI host and a browser host
    SHALL implement these imports.
 6. **Agents.** Agents SHALL run on one thread: an agent's step runs when its message arrives.
-7. **Not available.** `net …` SHALL be rejected by the checker for `wasm32`, naming the builtin and the target.
-   WASI preview 1 has no processes: `sys call`, `sys execve` and `sys pipe` SHALL stop the program with
-   `runtime error: builtin N not available on this target` (exit status 1).
+7. **Not available.** `net …` SHALL be rejected by the build for `wasm32`, naming the builtin, the function that
+   calls it and the target. WASI preview 1 has no processes, raw system calls, signals, users or file modes: the
+   builtins of `src/main/runtime/posix/posix.ll` that the wasm32 runtime does not link (`sys call`, `sys exec`,
+   `sys execve`, `sys pipe`, `sys waitpid`, `sys kill`, `sys terminate`, `sys getpid`, `sys chmod`, `sys getuid`,
+   `sys getgid`, `sys username`, `sys lookup uid gid`, `sys user groups`, `sys setresuid`, `sys setresgid`,
+   `sys setgroups`, `sys read pass`, `shell exec`) SHALL stop the program with
+   `runtime error: builtin N not available on this target` (exit status 1). A case of `tests/cases` that needs
+   them carries `-- needs-processes` (or `-- needs-network` for sockets), and the runner does not run it on
+   `wasm32` (2026-12-01).
 8. **Self-build.** `ridgunc` SHALL compile itself with `--target wasm32`. The resulting `ridgunc.wasm`, run by a
    host, SHALL compile a program to the same module bytes as the Linux `ridgunc`.
 
@@ -64,7 +70,8 @@ native targets (ADR-0011).
 - **AC3.** A program with arithmetic, guards and recursion, built with `--target wasm32`, runs under a WASI host
   and prints the same output as on Linux.
 - **AC4.** The promised behaviours of `tests/run.ridgun` pass on `wasm32` (`tests/run.ridgun --wasm`), except
-  network, true parallelism and processes (`sys call`, `sys execve`, `sys pipe`).
+  network, true parallelism and the builtins of point 7: the cases marked `-- needs-network`, `-- needs-threads`
+  and `-- needs-processes`, which the runner does not run there.
 - **AC5.** A program that uses `net …` is rejected for `wasm32` with the builtin and the target named.
 - **AC6.** `ridgunc.wasm` builds a program to the same bytes as the Linux `ridgunc` with `--target wasm32`.
 - **AC7.** The module exports `ridgun_main`, which runs `main` and returns its value. A program with Int arithmetic,

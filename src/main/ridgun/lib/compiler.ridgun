@@ -5310,10 +5310,61 @@ fn :: gen build errors [RFnDef] [String] CpuGen => [String]
 -- error in it stops the build for every target, so a program does not build on one only.
 fn :: build native target with cpu RNativeProg [String] String String String => Int
       build native target with cpu nprog [] cpu_ir output_bin target_arch =
-        build native target for arch nprog cpu_ir output_bin target_arch
+        build native target supported nprog (target builtin errors nprog target_arch) cpu_ir output_bin target_arch
       build native target with cpu _ errs _ _ _ =
         echo ("[" + (str join errs ", ") + "]")
         1
+
+fn :: build native target supported RNativeProg [String] String String String => Int
+      build native target supported nprog [] cpu_ir output_bin target_arch =
+        build native target for arch nprog cpu_ir output_bin target_arch
+      build native target supported _ errs _ _ _ =
+        echo ("[" + (str join errs ", ") + "]")
+        1
+
+-- The builtins a target does not have, found in the lowered program before it is written.
+-- WebAssembly (FR-COMP-026 point 7, AC5): WASI preview 1 has no sockets, so a call of `net …`
+-- stops the build and names the builtin, the function and the target. Up to 1.0.100 the
+-- program was built and stopped when it ran ("builtin 126 not available on this target").
+fn :: target builtin errors RNativeProg String => [String]
+      target builtin errors nprog t =
+        | t == "wasm32" or t == "wasm" = wasm builtin errors nprog
+        | otherwise = []
+
+fn :: wasm builtin errors RNativeProg => [String]
+      wasm builtin errors (NativeProg _ _ _ _ fns _) =  net calls in fns fns []
+
+fn :: net calls in fns [RNativeFn] [String] => [String]
+      net calls in fns []                               acc =  acc
+      net calls in fns ((NativeFn _ name _ _ code):rest) acc =  net calls in fns rest (net calls in code code name acc)
+
+fn :: net calls in code [RNativeInstr] String [String] => [String]
+      net calls in code [] _ acc =  acc
+      net calls in code ((NCallBuiltin b _ _):rest) fname acc =
+        | b >= 125 and b <= 135 = net calls in code rest fname (add new error acc (net on wasm message b fname))
+        | otherwise             = net calls in code rest fname acc
+      net calls in code (_:rest) fname acc =  net calls in code rest fname acc
+
+fn :: add new error [String] String => [String]
+      add new error acc msg =
+        | list contains acc msg = acc
+        | otherwise             = acc :: [msg]
+
+fn :: net on wasm message Int String => String
+      net on wasm message b fname =  "'" + (net builtin name b) + "' (in the function '" + fname + "') is not available for the target wasm32: WASI preview 1 has no sockets (FR-COMP-026)"
+
+fn :: net builtin name Int => String
+      net builtin name 125 =  "net connect"
+      net builtin name 126 =  "net listen"
+      net builtin name 127 =  "net accept"
+      net builtin name 128 =  "net send"
+      net builtin name 129 =  "net recv into"
+      net builtin name 130 =  "net recv"
+      net builtin name 131 =  "net shutdown"
+      net builtin name 132 =  "net option"
+      net builtin name 133 =  "net local port"
+      net builtin name 134 =  "net peer ip"
+      net builtin name _   =  "net resolve"
 
 fn :: build native target for arch RNativeProg String String String => Int
       build native target for arch nprog cpu_ir output_bin "x86_64" =

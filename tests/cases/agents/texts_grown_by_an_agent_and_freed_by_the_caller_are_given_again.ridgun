@@ -1,0 +1,31 @@
+-- @tests TS-COMP-009
+-- aspect: memory, result
+-- needs-threads
+-- case: an agent answers 40 000 questions with a text of 1 100 to 3 800 bytes that it builds by doubling and joining (the way `str repeat` of the library does): a text joined to another gets a block of twice its length, so the answers sit in small blocks of 2 and 3 KiB and in large blocks of 8 KiB. The caller adds the lengths and keeps nothing: the program stays inside 60 MB (it grew by 2.3 KB at each answer before) and the sum is right
+-- source: Vonkeep item 16 (2026-11-30), the reproducer `agentmem agent 1100 3800`
+-- expect-output:
+--   97985000
+-- max-rss-mb: 60
+-- max-ms: 20000
+
+fn :: rep String Int String => String
+      rep cur n acc =
+        | n <= 0       = acc
+        | (n % 2) == 1 = rep (cur + cur) (n / 2) (acc + cur)
+        | otherwise    = rep (cur + cur) (n / 2) acc
+
+fn :: answer Int Int => Int String
+      answer c i =  (c, rep "v" (1100 + 50 * (i % 55)) "")
+
+fn :: asked (Agent Int String) Int Int => Int
+      asked ag i sum =
+        | i >= 40000 = sum
+        | otherwise  =
+          r = ask i to ag
+          asked ag (i + 1) (sum + (str len r))
+
+fn :: main => ()
+      main =
+        ag = agent answer 0
+        echo (int to str (asked ag 0 0))
+        stop ag

@@ -21,13 +21,18 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 llvm-link "$here"/core/*.ll "$here"/abi/llvm.ll "$here"/posix/posix.ll "$here"/pal/linux-x86_64.ll -o "$tmp/rt.bc"
 opt -O2 -mtriple=x86_64-unknown-linux-gnu "$tmp/rt.bc" -o "$tmp/rt.opt.bc"
-llc -O2 -mtriple=x86_64-unknown-linux-gnu -relocation-model=pic -filetype=obj "$tmp/rt.opt.bc" -o "$tmp/core.o"
+# Every loop starts on a line of 64 bytes (-align-loops=64): with the default
+# alignment the copy loop of a text moved with any change elsewhere in the
+# runtime, and its speed with it. Found on 2026-12-01: a change of heap.ll that
+# runs nothing in a program of one thread made it 40% slower (300 ms to 420 ms
+# for 300 000 texts of 5 to 11 KB); aligned, the two heaps take the same time.
+llc -O2 -align-loops=64 -mtriple=x86_64-unknown-linux-gnu -relocation-model=pic -filetype=obj "$tmp/rt.opt.bc" -o "$tmp/core.o"
 # The helpers of the compiled program (abi/helpers.ll) are one module with a
 # private copy of the inline helpers (abi/inline.ll); it is compiled apart from
 # the core, whose entry points take words where the helpers pass pointers.
 { sed 's/^define /define internal /' "$here/abi/inline.ll"; cat "$here/abi/helpers.ll"; echo '!0 = !{}'; } > "$tmp/helpers.ll"
 opt -O2 -mtriple=x86_64-unknown-linux-gnu "$tmp/helpers.ll" -o "$tmp/helpers.bc"
-llc -O2 -mtriple=x86_64-unknown-linux-gnu -relocation-model=pic -filetype=obj "$tmp/helpers.bc" -o "$tmp/helpers.o"
+llc -O2 -align-loops=64 -mtriple=x86_64-unknown-linux-gnu -relocation-model=pic -filetype=obj "$tmp/helpers.bc" -o "$tmp/helpers.o"
 ld -r "$tmp/core.o" "$tmp/helpers.o" -o "$out"
 # A symbol the runtime needs but no file defines would become address 0 in
 # the program: stop here instead.
@@ -78,17 +83,17 @@ if [ "$module" = yes ]; then
     echo "      x86 rt object id =  $id"
     echo ""
     echo "fn :: x86 rt hex value Int => Int"
-    echo "      x86 rt hex value c"
+    echo "      x86 rt hex value c ="
     echo "        | c <= 57 = c - 48"
     echo "        | otherwise = c - 87"
     echo ""
     echo "fn :: x86 rt hex chunk String Int Int [Int] => [Int]"
-    echo "      x86 rt hex chunk s pos end acc"
+    echo "      x86 rt hex chunk s pos end acc ="
     echo "        | pos >= end = acc"
     echo "        | otherwise = x86 rt hex chunk s (pos + 2) end (acc :: [((x86 rt hex value (str char at s pos)) * 16) + (x86 rt hex value (str char at s (pos + 1)))])"
     echo ""
     echo "fn :: x86 rt hex range String Int Int => [Int]"
-    echo "      x86 rt hex range s start end"
+    echo "      x86 rt hex range s start end ="
     echo "        | (end - start) <= 64 = x86 rt hex chunk s start end []"
     echo "        | otherwise ="
     echo "          mid = start + (((end - start) / 4) * 2)"

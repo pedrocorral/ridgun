@@ -1,0 +1,28 @@
+-- @tests TS-COMP-009
+-- aspect: memory, context, result
+-- needs-threads
+-- case: an agent keeps a text as its state and replaces it at each of 40 000 messages with a new text of 70 to 12 004 bytes (small and large blocks); it answers the length of the text it held. The caller keeps nothing: the program stays inside 60 MB and the sum is right
+-- source: Vonkeep item 16 (2026-11-30), "state, not answer"
+-- expect-output:
+--   241410536
+-- max-rss-mb: 60
+-- max-ms: 20000
+
+fn :: doubled String Int => String
+      doubled s n =
+        | (str len s) >= n = s
+        | otherwise        = doubled (s + s) n
+
+fn :: keep String Int => String Int
+      keep held i =  (str slice (doubled "v" 12100) 0 (70 + 221 * (i % 55)), str len held)
+
+fn :: asked (Agent Int Int) Int Int => Int
+      asked ag i sum =
+        | i >= 40000 = sum
+        | otherwise  = asked ag (i + 1) (sum + (ask i to ag))
+
+fn :: main => ()
+      main =
+        ag = agent keep ""
+        echo (int to str (asked ag 0 0))
+        stop ag

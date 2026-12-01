@@ -1,3 +1,4 @@
+-- needs-processes
 -- @tests TS-COMP-022
 -- case: sys call passes up to six Int arguments or a Tensor[U8] as the address of its bytes, and gives -errno on failure; the answers match the dedicated builtins (TASK-0096)
 -- source: FR-COMP-022 §6, FR-COMP-007 (sys call)

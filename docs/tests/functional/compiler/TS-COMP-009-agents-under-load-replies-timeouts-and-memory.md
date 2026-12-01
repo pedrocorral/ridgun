@@ -6,11 +6,13 @@ covers: [FR-COMP-009]
 status: automated
 automated_in:
   - src/test/ridgun/test core language.ridgun
+  - tests/cases/agents/a_text_kept_as_the_state_of_an_agent_is_replaced_without_growth.ridgun
   - tests/cases/agents/agent_of_a_function_of_four_parameters.ridgun
   - tests/cases/agents/agent_replies_mixed_send_receive.ridgun
   - tests/cases/agents/agent_replies_with_ask.ridgun
   - tests/cases/agents/answers_reach_the_asker_with_send_and_ask_mixed.ridgun
   - tests/cases/agents/hang_agents_sys_poll.ridgun
+  - tests/cases/agents/large_texts_answered_by_an_agent_are_given_again.ridgun
   - tests/cases/agents/heavy_function_through_a_long_chain_of_callers.ridgun
   - tests/cases/agents/no_leak_50k_messages.ridgun
   - tests/cases/agents/receive_from_timeout_gives_ok_or_err_timeout.ridgun
@@ -19,6 +21,7 @@ automated_in:
   - tests/cases/agents/stateful_and_ask.ridgun
   - tests/cases/agents/stateful_state_shaped_like_a_pair.ridgun
   - tests/cases/agents/stateless_fifo.ridgun
+  - tests/cases/agents/texts_grown_by_an_agent_and_freed_by_the_caller_are_given_again.ridgun
   - tests/cases/agents/step_from_lambda_or_function_value.ridgun
   - tests/cases/agents/try_receive_and_stop.ridgun
   - tests/cases/agents/try_receive_no_busy_wait.ridgun
@@ -28,6 +31,7 @@ automated_in:
   - tests/cases/agents/use_after_send_in_guard_branch_fails.ridgun
   - tests/cases/agents/values_made_by_agents_are_freed_by_the_caller.ridgun
   - tests/cases/parallel/four_agents_with_the_same_work_take_the_same_time.ridgun
+  - tests/cases/perf/large_texts_made_and_dropped_on_one_thread_reuse_their_blocks.ridgun
   - tests/cases/perf/parallel_agents_not_slower.ridgun
   - tests/cases/removed/global_declaration_fails.ridgun
   - tests/cases/removed/spawn_fails.ridgun
@@ -53,16 +57,20 @@ automated_in:
 | `tests/cases/agents/receive_from_timeout_gives_ok_or_err_timeout.ridgun` | `receive from timeout` gives `Ok v` when an item is in the channel, at once or within the time, and `Err Timeout` when the time passes first. A wait is not longer than a second. |
 | `tests/cases/agents/rg108_send_same_string_twice.ridgun` | An immutable `String` parameter is sent to two agents in the same function, and the build passes (register item RG-108). |
 | `tests/cases/agents/values_made_by_agents_are_freed_by_the_caller.ridgun` | Four agents answer 150 questions each with a list of 400 texts. The caller adds the lengths and drops the lists. The sum is right and the program stays inside 200 MB and 20 s. |
+| `tests/cases/agents/large_texts_answered_by_an_agent_are_given_again.ridgun` | An agent answers 40 000 questions with a new text of 5 000 to 10 994 bytes (large blocks of 8 and 16 KiB); the caller keeps nothing. The sum is right and the program stays inside 60 MB (1.0.100: 403 MB). |
+| `tests/cases/agents/texts_grown_by_an_agent_and_freed_by_the_caller_are_given_again.ridgun` | An agent answers 40 000 questions with a text of 1 100 to 3 800 bytes built by doubling and joining, as `str repeat` of the library does (small blocks of 2 and 3 KiB and large blocks of 8 KiB). The sum is right and the program stays inside 60 MB (1.0.100: 106 MB). |
+| `tests/cases/agents/a_text_kept_as_the_state_of_an_agent_is_replaced_without_growth.ridgun` | An agent replaces its state, a text of 70 to 12 004 bytes, at each of 40 000 messages and answers the length of the text it held. The sum is right and the program stays inside 60 MB (1.0.100: 274 MB). |
+| `tests/cases/perf/large_texts_made_and_dropped_on_one_thread_reuse_their_blocks.ridgun` | The neighbour of the three cases above: one thread, no agent, makes and drops 300 000 texts of 5 000 to 10 994 bytes. A block freed by the thread that made it still goes to its own free list: the sum is right, the program stays inside 20 MB and 1.5 s (0.3 s with LLVM and 0.4 s with the pure encoder on 2026-12-01, as with 1.0.100). |
 | `src/test/ridgun/test core language.ridgun` | Unit suite (run by `bin/stable test`), section "v0.9.30 Sink Agents": one channel given to three worker agents, `agent sink` with `agent state` and `agent dropped`, a sink agent declared with `idem ::`, and `ask` on an agent. |
 
 ## Expected results (map to acceptance criteria)
 - FR-COMP-009 AC-1 → `stateless_fifo.ridgun` (several messages to one stateless agent come back in FIFO order; a message of several arguments), `agent_of_a_function_of_four_parameters.ridgun` (a message of four arguments), `rg108_send_same_string_twice.ridgun` (two stateless agents, one message each).
-- FR-COMP-009 AC-2 → `stateful_and_ask.ridgun` (the two step forms `S M => S` and `S M => S R` keep their state across messages), `stateful_state_shaped_like_a_pair.ridgun` and `step_from_lambda_or_function_value.ridgun` (the form comes from the signature of the step, also for a lambda). `agent_replies_mixed_send_receive.ridgun`, `agent_replies_with_ask.ridgun` and `answers_reach_the_asker_with_send_and_ask_mixed.ridgun` prove right answers to many messages from several threads at once. Partly for "without memory leaks": `no_leak_50k_messages.ridgun` has the bound of 16 MB on a stateless agent; no case has a bound of memory on a stateful one.
+- FR-COMP-009 AC-2 → `stateful_and_ask.ridgun` (the two step forms `S M => S` and `S M => S R` keep their state across messages), `stateful_state_shaped_like_a_pair.ridgun` and `step_from_lambda_or_function_value.ridgun` (the form comes from the signature of the step, also for a lambda). `agent_replies_mixed_send_receive.ridgun`, `agent_replies_with_ask.ridgun` and `answers_reach_the_asker_with_send_and_ask_mixed.ridgun` prove right answers to many messages from several threads at once. Partly for "without memory leaks": `no_leak_50k_messages.ridgun` has the bound of 16 MB on a stateless agent; `a_text_kept_as_the_state_of_an_agent_is_replaced_without_growth.ridgun` has the bound of 60 MB on a stateful one.
 - FR-COMP-009 AC-3 → `try_receive_and_stop.ridgun` (`None` when nothing is queued, `Some r` when ready, `stop`, `agent alive` from `True` to `False`), `try_receive_record.ridgun` (`Some r` when the reply is a record), `answers_reach_the_asker_with_send_and_ask_mixed.ridgun` (300 answers read with `try receive from`). "`stop` frees the state of the agent" is not checked.
 - FR-COMP-009 AC-4 → partly: `tests/cases/removed/spawn_fails.ridgun` proves that `spawn` and `join` do not compile. No test reads the harnesses or the book editions.
 - FR-COMP-009 AC-5 → partly: `hang_agents_sys_poll.ridgun` proves that 8 agents with inner agents and a blocking call do not starve the worker pool. `four_agents_with_the_same_work_take_the_same_time.ridgun` and `parallel_agents_not_slower.ridgun` prove that agents run on several cores. `heavy_function_through_a_long_chain_of_callers.ridgun` proves that a heavy function runs as a job and `send` comes back before the work ends. `tests/runtime/run-threads.sh` tests the worker pool of the runtime (`threads.ll`). `values_made_by_agents_are_freed_by_the_caller.ridgun` proves that four agents work for one caller and that the memory they make is given back. Missing: the choice of inline execution for a trivial function, and the times of the criterion (723 ms and 184 ms).
 - FR-COMP-009 AC-6 → partly: `test core language.ridgun` (section "v0.9.30 Sink Agents") asserts one `Channel` given to three worker agents and read afterwards (no `UseAfterChannelSendError`), a local `agent sink` with `mailbox 2 drop` (`agent dropped` is `1`, `agent state`, `agent flush`), and the agent of an `idem ::` function that keeps the three messages in order. Not proven: that `receive from`, `try receive from` and `ask` on a sink agent are refused at compile time, and an `Agent` descriptor shared by several workers. `rg108_send_same_string_twice.ridgun` is a neighbour (no false error for an immutable payload).
-- beyond the criteria → the three "replies" cases prove the rule that a reply goes to the thread that asked; the statement has it only as FIFO order per agent. `receive_from_timeout_gives_ok_or_err_timeout.ridgun` proves `receive from timeout` on a channel, which FR-COMP-009 does not state (the `source:` line names the book). `values_made_by_agents_are_freed_by_the_caller.ridgun` proves a property of the allocator with several threads (Vonkeep item 15), not a criterion.
+- beyond the criteria → the three "replies" cases prove the rule that a reply goes to the thread that asked; the statement has it only as FIFO order per agent. `receive_from_timeout_gives_ok_or_err_timeout.ridgun` proves `receive from timeout` on a channel, which FR-COMP-009 does not state (the `source:` line names the book). `values_made_by_agents_are_freed_by_the_caller.ridgun` proves a property of the allocator with several threads (Vonkeep item 15), not a criterion. The three cases of 2026-12-01 (`large_texts_answered_by_an_agent_are_given_again`, `texts_grown_by_an_agent_and_freed_by_the_caller_are_given_again`, `a_text_kept_as_the_state_of_an_agent_is_replaced_without_growth`) prove that a block made by one thread and freed by another goes back to the thread that made it (Vonkeep item 16, ADR-0014 "Change of 2026-12-01"); the last one is also the first bound of memory on a stateful agent (AC-2). Test TA of `tests/runtime/threads.ll` proves the same rule for four threads that free blocks of one owner at the same moment. Not covered: a small block of a run that is "kept by the lists" freed by another thread (it needs a thread that has reserved more than 16 MiB of small runs, more than half of them free); its path in `rg_free` is the same push as for a large block.
 
 ## Not covered here (to avoid duplication)
 - see TS-COMP-035 for `idem ::` functions, among them one that runs once across threads.

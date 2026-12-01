@@ -15,6 +15,8 @@
 ;   T7 jobs on worker threads: 40 jobs give 2 * x, some ran on a worker, poll
 ;      sees the end, handles dropped before the end leak nothing, a job
 ;      started on a worker runs inline
+;   TA large blocks of the main thread freed by four threads at once come back
+;      to the main thread: 200 rounds of 64 blocks take no new memory
 ; Run: sh tests/runtime/run-threads.sh  (exit 0 and "all passed")
 ; ============================================================
 
@@ -912,12 +914,157 @@ n5:
   br i1 %r5, label %o5, label %f5
 o5:
   call void @say(ptr @msg_ok, i64 4, i64 5)
-  br label %n7
+  br label %na
 f5:
   call void @say(ptr @msg_fail, i64 8, i64 5)
+  call void @__rg_pal_exit(i64 1)
+  unreachable
+na:
+  %ra = call i1 @ta()
+  br i1 %ra, label %oa, label %fa
+oa:
+  call void @say(ptr @msg_ok, i64 4, i64 17)
+  br label %n7
+fa:
+  call void @say(ptr @msg_fail, i64 8, i64 17)
   call void @__rg_pal_exit(i64 1)
   unreachable
 end:
   %w = call i64 @__rg_pal_write(i64 1, i64 ptrtoint (ptr @msg_all to i64), i64 11)
   ret i64 0
+}
+
+; ── TA (printed "ok TA") ─────────────────────────────────────
+; Large blocks go back to the thread that made them (heap.ll, 1.0.101; Vonkeep
+; item 16). It runs before T7: the worker pool that T7 starts keeps its slots. The main thread makes 64 blocks of 6 000 bytes (class 8 KiB) and
+; fills them; four threads free them at once (thread k frees blocks k, k + 4,
+; ...), so four threads push on the remote list of slot 0 at the same moment.
+; The main thread then makes 64 blocks again: each one must be one of the 64
+; it made before (no new memory), and the contents of every block must have
+; been whole when it was freed. 200 rounds. Words 14 to 77 hold the blocks;
+; word 3 counts errors; word 78 is the round.
+define void @ta_worker(i64 %id) {
+entry:
+  %rp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 78
+  %round = load atomic i64, ptr %rp acquire, align 8
+  br label %loop
+loop:
+  %i = phi i64 [ %id, %entry ], [ %i1, %next ]
+  %m = icmp slt i64 %i, 64
+  br i1 %m, label %body, label %done
+body:
+  %ci = add i64 %i, 14
+  %cp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 %ci
+  %b = load i64, ptr %cp, align 8
+  %pat0 = mul i64 %round, 1000
+  %pat = add i64 %pat0, %i
+  %ok = call i1 @check(i64 %b, i64 750, i64 %pat)
+  br i1 %ok, label %free, label %bad
+bad:
+  %ep = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 3
+  %eo = atomicrmw add ptr %ep, i64 1 seq_cst
+  br label %free
+free:
+  call void @rg_free(i64 %b)
+  br label %next
+next:
+  %i1 = add i64 %i, 4
+  br label %loop
+done:
+  call void @finish()
+  ret void
+}
+
+; 1 when block b is one of the 64 in the table `old` (an alloca of 64 words).
+define internal i1 @ta_known(ptr %old, i64 %b) {
+entry:
+  br label %loop
+loop:
+  %j = phi i64 [ 0, %entry ], [ %j1, %next ]
+  %m = icmp slt i64 %j, 64
+  br i1 %m, label %look, label %no
+look:
+  %p = getelementptr inbounds [64 x i64], ptr %old, i64 0, i64 %j
+  %v = load i64, ptr %p, align 8
+  %same = icmp eq i64 %v, %b
+  br i1 %same, label %yes, label %next
+next:
+  %j1 = add i64 %j, 1
+  br label %loop
+yes:
+  ret i1 true
+no:
+  ret i1 false
+}
+
+define internal i1 @ta() {
+entry:
+  call void @reset()
+  %old = alloca [64 x i64], align 8
+  call void @llvm.memset.p0.i64(ptr %old, i8 0, i64 512, i1 false)
+  br label %round
+round:
+  %r = phi i64 [ 0, %entry ], [ %r1, %freed ]
+  %miss = phi i64 [ 0, %entry ], [ %miss2, %freed ]
+  %more = icmp slt i64 %r, 200
+  br i1 %more, label %make, label %end
+make:
+  br label %mloop
+mloop:
+  %i = phi i64 [ 0, %make ], [ %i1, %mput ]
+  %mm = phi i64 [ %miss, %make ], [ %mm2, %mput ]
+  %mi = icmp slt i64 %i, 64
+  br i1 %mi, label %mbody, label %send
+mbody:
+  %b = call i64 @rg_alloc(i64 6000)
+  %first = icmp eq i64 %r, 0
+  %known = call i1 @ta_known(ptr %old, i64 %b)
+  %fine = or i1 %first, %known
+  %add = select i1 %fine, i64 0, i64 1
+  %mm2 = add i64 %mm, %add
+  %pat0 = mul i64 %r, 1000
+  %pat = add i64 %pat0, %i
+  call void @fill(i64 %b, i64 750, i64 %pat)
+  %ci = add i64 %i, 14
+  %cp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 %ci
+  store i64 %b, ptr %cp, align 8
+  br label %mput
+mput:
+  %i1 = add i64 %i, 1
+  br label %mloop
+send:
+  br label %keep
+keep:
+  %k = phi i64 [ 0, %send ], [ %k1, %kb ]
+  %km = icmp slt i64 %k, 64
+  br i1 %km, label %kb, label %go
+kb:
+  %kci = add i64 %k, 14
+  %kcp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 %kci
+  %kv = load i64, ptr %kcp, align 8
+  %kop = getelementptr inbounds [64 x i64], ptr %old, i64 0, i64 %k
+  store i64 %kv, ptr %kop, align 8
+  %k1 = add i64 %k, 1
+  br label %keep
+go:
+  %rp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 78
+  store atomic i64 %r, ptr %rp release, align 8
+  %dp = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 1
+  store atomic i64 0, ptr %dp release, align 8
+  %ran = call i64 @run_threads(i64 ptrtoint (ptr @ta_worker to i64), i64 4)
+  %started = icmp eq i64 %ran, 1
+  br i1 %started, label %freed, label %nothreads
+nothreads:
+  ret i1 false
+freed:
+  %miss2 = phi i64 [ %mm, %go ]
+  %r1 = add i64 %r, 1
+  br label %round
+end:
+  %ep = getelementptr inbounds [128 x i64], ptr @st, i64 0, i64 3
+  %errs = load i64, ptr %ep, align 8
+  %noerr = icmp eq i64 %errs, 0
+  %nomiss = icmp eq i64 %miss, 0
+  %ok = and i1 %noerr, %nomiss
+  ret i1 %ok
 }

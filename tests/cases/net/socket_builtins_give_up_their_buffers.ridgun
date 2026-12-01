@@ -1,3 +1,4 @@
+-- needs-network
 -- @tests TS-VM-003
 -- case: the buffer handed to `net recv into`, `net send` and `sys call` is freed when the caller drops it: a loop leaves no live heap block behind (RMM)
 -- source: FR-VM-003; the report "server memory grows 70 KB per request" (1.0.14 .. 1.0.42)

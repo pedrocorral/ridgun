@@ -1,0 +1,32 @@
+-- @tests TS-COMP-009
+-- aspect: memory, context, result
+-- needs-threads
+-- case: an agent answers 40 000 questions, each with a new text of 5 000 to 10 994 bytes (blocks of 8 and 16 KiB, the large blocks of the allocator); the caller adds the lengths and keeps nothing. The blocks are made by the agent's thread and freed by the caller's: they go back to the agent, so the program stays inside 60 MB (it grew by 8 KB at each answer before) and the sum is right
+-- source: Vonkeep item 16 (2026-11-30), the allocator of 1.0.100 with several threads
+-- expect-output:
+--   319846700
+-- max-rss-mb: 60
+-- max-ms: 20000
+
+type Src = low: Int, step: Int
+
+fn :: doubled String Int => String
+      doubled s n =
+        | (str len s) >= n = s
+        | otherwise        = doubled (s + s) n
+
+fn :: answer Src Int => Src String
+      answer c i =  (c, str slice (doubled "v" 11000) 0 ((low c) + (step c) * (i % 55)))
+
+fn :: asked (Agent Int String) Int Int => Int
+      asked ag i sum =
+        | i >= 40000 = sum
+        | otherwise  =
+          r = ask i to ag
+          asked ag (i + 1) (sum + (str len r))
+
+fn :: main => ()
+      main =
+        ag = agent answer (Src 5000 111)
+        echo (int to str (asked ag 0 0))
+        stop ag

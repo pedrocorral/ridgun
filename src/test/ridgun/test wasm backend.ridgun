@@ -5,6 +5,7 @@
 -- runs through tests/wasm/run-wasm.sh. The expected outputs are those of
 -- the x86-64 build of the same programs.
 -- @tests TS-COMP-026
+-- aspect: errors, targets
 -- ============================================================
 import test
 import ast
@@ -65,9 +66,47 @@ fn :: test wasm runs values => ()
         echo "--- wasm32: values, closures, strings, reals ---"
         assert equals (wasm run "values" (wasm values program)) (wasm values expected)
 
+-- A program that opens a socket in a function of its own.
+fn :: wasm net program => String
+      wasm net program =
+        p_dial = "fn :: dial Int => Int\n      dial port =  net connect \"127.0.0.1\" port 1000\n\n"
+        p_main = "fn :: main => ()\n      main =  echo (dial 9)\n"
+        p_dial + p_main
+
+-- AC5: `net …` is refused when the program is built for wasm32, and no module is written.
+-- The same program builds for the pure x86-64 encoder: the refusal belongs to the target.
+fn :: test wasm refuses net => ()
+      test wasm refuses net =
+        echo "--- wasm32: a program that uses net is refused ---"
+        shell exec "mkdir -p target/test_wasm && rm -f target/test_wasm/net.wasm target/test_wasm/net.elf" -> ()
+        write file "target/test_wasm/net.ridgun" (wasm net program)
+        assert equals (build native target executable "target/test_wasm/net.ridgun" "target/test_wasm/net.wasm" "wasm32") 1
+        assert equals ((shell exec "test -e target/test_wasm/net.wasm") != 0) True
+        assert equals (build native target executable "target/test_wasm/net.ridgun" "target/test_wasm/net.elf" "x86_64-elf") 0
+
+-- Requirement 7: WASI preview 1 has no processes. A program that calls `sys pipe` or
+-- `sys call` builds for wasm32, prints what comes before the call, and stops at the call with
+-- `runtime error: builtin N not available on this target` and a status that is not 0.
+fn :: wasm stops at String String String => ()
+      wasm stops at name call builtin =
+        shell exec "mkdir -p target/test_wasm" -> ()
+        path = "target/test_wasm/" + name
+        write file (path + ".ridgun") ("fn :: main => ()\n      main =\n        echo \"before\"\n        r = " + call + "\n        echo \"after\"\n")
+        assert equals (build native target executable (path + ".ridgun") (path + ".wasm") "wasm32") 0
+        assert equals ((shell exec ("sh tests/wasm/run-wasm.sh " + path + ".wasm > " + path + ".txt 2>&1")) != 0) True
+        assert equals (read file (path + ".txt")) ("before\nruntime error: builtin " + builtin + " not available on this target\n")
+
+fn :: test wasm stops at processes => ()
+      test wasm stops at processes =
+        echo "--- wasm32: sys pipe and sys call stop the program ---"
+        wasm stops at "pipe" "sys pipe" "86"
+        wasm stops at "syscall" "sys call 39" "116"
+
 fn :: main => ()
       main =
         echo "test wasm backend: NIR to wasm with the IR runtime"
         test wasm runs ints
         test wasm runs values
+        test wasm refuses net
+        test wasm stops at processes
         echo "test wasm backend: done"

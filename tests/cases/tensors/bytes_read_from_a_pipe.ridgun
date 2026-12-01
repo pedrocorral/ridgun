@@ -1,3 +1,4 @@
+-- needs-processes
 -- @tests TS-COMP-022
 -- case: read bytes reads every byte of a file without a size: a pipe (which can be read only once) and a procfs file (libs report tensor-u8, 2026-11-09, item 6)
 -- source: FR-COMP-022 §4

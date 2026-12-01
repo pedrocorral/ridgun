@@ -26,8 +26,16 @@ declare void @rg_fatal(ptr, i64)
 declare i64 @llvm.ctlz.i64(i64, i1)
 
 ; One shard per thread slot (threads.ll): its own bump region and free lists,
-; so the allocator takes no lock. A block freed by another thread joins the
-; free lists of the freeing thread's shard.
+; so the allocator takes no lock. A block goes back to the shard that made it:
+; a large block carries its shard in its class word (bits 16 and up), a small
+; one in the header of its run. A block freed by another thread is pushed on
+; the REMOTE list of its shard (one atomic exchange), and the shard takes the
+; whole list into its free lists when it would otherwise cut new memory.
+; Why (Vonkeep, item 16, 2026-11-30): a large block freed by another thread
+; joined the freeing thread's lists. An agent that answers texts above 4 KiB
+; makes them in its shard and the caller frees them in its own: the agent never
+; saw them again and cut new memory for every answer, so a server grew by the
+; size of each answer for as long as it ran.
 ; Every per-slot word sits on a cache line of its own (8 words apart, arrays
 ; aligned to 64 bytes): threads that allocate at the same time must not write
 ; to the same line, or the allocator costs more than the work (found with the
@@ -35,6 +43,11 @@ declare i64 @llvm.ctlz.i64(i64, i1)
 @rg_bump = internal global [72 x i64] zeroinitializer, align 64
 @rg_bump_end = internal global [72 x i64] zeroinitializer, align 64
 @rg_free_lists = internal global [432 x i64] zeroinitializer, align 64
+; The remote list of each shard: blocks of the shard freed by other threads,
+; linked by their second word. Other threads only push (compare and exchange);
+; the shard only takes the whole list (exchange with 0), so a block cannot be
+; seen twice.
+@rg_remote = internal global [72 x i64] zeroinitializer, align 64
 declare i64 @rg_slot()
 
 ; The bytes this thread's shard has handed out, for the quota of `with region`
@@ -429,6 +442,63 @@ out:
 ; call: 70 instructions for a block, 96 blocks for a record of the measure of
 ; item 15; the list of 100 records was 12% slower than before the runs.)
 
+; A block (its address, not the address after the class word) freed by a
+; thread that is not its owner goes on the remote list of the owner.
+define internal void @rg_remote_push(i64 %blk, i64 %owner) noinline {
+entry:
+  %ol = shl i64 %owner, 3
+  %hp = getelementptr inbounds [72 x i64], ptr @rg_remote, i64 0, i64 %ol
+  %bp = inttoptr i64 %blk to ptr
+  %np = getelementptr inbounds i64, ptr %bp, i64 1
+  br label %loop
+loop:
+  %old = load atomic i64, ptr %hp seq_cst, align 8
+  store i64 %old, ptr %np, align 8
+  %r = cmpxchg ptr %hp, i64 %old, i64 %blk seq_cst seq_cst
+  %ok = extractvalue { i64, i1 } %r, 1
+  br i1 %ok, label %done, label %loop
+done:
+  ret void
+}
+
+; The blocks other threads freed for slot s go to the lists of their classes.
+; 1 when the list of class c then holds a block.
+define internal i1 @rg_remote_take(i64 %s, i64 %c) noinline {
+entry:
+  %sl = shl i64 %s, 3
+  %hp = getelementptr inbounds [72 x i64], ptr @rg_remote, i64 0, i64 %sl
+  %peek = load atomic i64, ptr %hp monotonic, align 8
+  %none = icmp eq i64 %peek, 0
+  br i1 %none, label %look, label %take
+take:
+  %first = atomicrmw xchg ptr %hp, i64 0 seq_cst
+  %so = mul i64 %s, 48
+  br label %loop
+loop:
+  %blk = phi i64 [ %first, %take ], [ %next, %push ]
+  %end = icmp eq i64 %blk, 0
+  br i1 %end, label %look, label %push
+push:
+  %bp = inttoptr i64 %blk to ptr
+  %np = getelementptr inbounds i64, ptr %bp, i64 1
+  %next = load i64, ptr %np, align 8
+  %hdr = load i64, ptr %bp, align 8
+  %bc = and i64 %hdr, 63
+  %li = add i64 %so, %bc
+  %lp = getelementptr inbounds [432 x i64], ptr @rg_free_lists, i64 0, i64 %li
+  %head = load i64, ptr %lp, align 8
+  store i64 %head, ptr %np, align 8
+  store i64 %blk, ptr %lp, align 8
+  br label %loop
+look:
+  %so2 = mul i64 %s, 48
+  %li2 = add i64 %so2, %c
+  %lp2 = getelementptr inbounds [432 x i64], ptr @rg_free_lists, i64 0, i64 %li2
+  %h2 = load i64, ptr %lp2, align 8
+  %has = icmp ne i64 %h2, 0
+  ret i1 %has
+}
+
 ; A small block of class c for slot s: from the ring, from the list of the
 ; class, or cut from the run.
 define internal i64 @rg_small_take(i64 %s, i64 %c) alwaysinline {
@@ -499,9 +569,16 @@ stake:
   ret i64 %sr
 }
 
-; The run of the slot is full: a run to cut from, or blocks in the list.
+; The run of the slot is full: blocks that other threads gave back, a run to
+; cut from, or blocks in the list.
 define internal i64 @rg_small_slow(i64 %s, i64 %c) noinline {
+entry:
+  %got = call i1 @rg_remote_take(i64 %s, i64 %c)
+  br i1 %got, label %again, label %run
+run:
   call void @rg_small_next_run(i64 %s, i64 %c)
+  br label %again
+again:
   %r = call i64 @rg_small_take(i64 %s, i64 %c)
   ret i64 %r
 }
@@ -525,6 +602,14 @@ reuse:
   %u = add i64 %head, 8
   ret i64 %u
 fresh:
+  %rhp = getelementptr inbounds [72 x i64], ptr @rg_remote, i64 0, i64 %sl
+  %rh = load atomic i64, ptr %rhp monotonic, align 8
+  %given = icmp ne i64 %rh, 0
+  br i1 %given, label %back, label %bump
+back:
+  %again = tail call i64 @rg_large_back(i64 %s, i64 %c, i64 %size)
+  ret i64 %again
+bump:
   %bpp = getelementptr inbounds [72 x i64], ptr @rg_bump, i64 0, i64 %sl
   %epp = getelementptr inbounds [72 x i64], ptr @rg_bump_end, i64 0, i64 %sl
   %b = load i64, ptr %bpp, align 8
@@ -538,8 +623,18 @@ grow:
 cut:
   store i64 %nb, ptr %bpp, align 8
   %bp = inttoptr i64 %b to ptr
-  store i64 %c, ptr %bp, align 8
+  %owner = shl i64 %s, 16
+  %hdr = or i64 %c, %owner
+  store i64 %hdr, ptr %bp, align 8
   %r = add i64 %b, 8
+  ret i64 %r
+}
+
+; Other threads gave blocks back to slot s: they go to its lists, then a large
+; block of class c is taken again.
+define internal i64 @rg_large_back(i64 %s, i64 %c, i64 %size) noinline {
+  %got = call i1 @rg_remote_take(i64 %s, i64 %c)
+  %r = call i64 @rg_large_take(i64 %s, i64 %c, i64 %size)
   ret i64 %r
 }
 
@@ -598,11 +693,13 @@ define internal void @rg_free_first(i64 %p, i64 %s) noinline {
   ret void
 }
 
-; free (address from alloc). A large block goes to the list of its class. A
-; small block goes into the ring of its class; the block that leaves the ring
-; (the oldest, when the ring is full) goes to the list of its class if its run
-; is kept by the lists, and else gets its mark and is counted by its run; the
-; run is new again when its last block is counted.
+; free (address from alloc). A large block goes to the list of its class, or
+; to the remote list of its owner when another thread made it. A small block
+; goes into the ring of its class; the block that leaves the ring (the oldest,
+; when the ring is full) goes to the list of its class if its run is kept by
+; the lists (the remote list of the run's owner when that is another thread),
+; and else gets its mark and is counted by its run; the run is new again when
+; its last block is counted.
 define void @rg_free(i64 %p) {
 entry:
   %blk0 = sub i64 %p, 8
@@ -696,6 +793,14 @@ queue:
 out:
   ret void
 listold:
+  %lownp = getelementptr inbounds i64, ptr %rp, i64 4
+  %lown = load i64, ptr %lownp, align 8
+  %lmine = icmp eq i64 %lown, %s
+  br i1 %lmine, label %listmine, label %listremote
+listremote:
+  tail call void @rg_remote_push(i64 %blk, i64 %lown)
+  ret void
+listmine:
   %so2 = mul i64 %s, 48
   %li2 = add i64 %so2, %c
   %lp2 = getelementptr inbounds [432 x i64], ptr @rg_free_lists, i64 0, i64 %li2
@@ -705,6 +810,13 @@ listold:
   store i64 %blk, ptr %lp2, align 8
   ret void
 listed:
+  %lgown = lshr i64 %hdr, 16
+  %ownmine = icmp eq i64 %lgown, %s
+  br i1 %ownmine, label %largemine, label %largeremote
+largeremote:
+  tail call void @rg_remote_push(i64 %blk0, i64 %lgown)
+  ret void
+largemine:
   %so = mul i64 %s, 48
   %li = add i64 %so, %c
   %lp = getelementptr inbounds [432 x i64], ptr @rg_free_lists, i64 0, i64 %li

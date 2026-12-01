@@ -1,0 +1,24 @@
+-- @tests TS-COMP-009
+-- aspect: neighbours, speed, memory
+-- case: one thread, no agent: 300 000 texts of 5 000 to 10 994 bytes (large blocks of 8 and 16 KiB) are made and dropped one after another. The owner of each block is now written in its class word (1.0.101): a block freed by the thread that made it still goes to the free list of that thread at once, so the program stays inside 20 MB and keeps the time of 1.0.100
+-- source: Vonkeep item 16 (2026-11-30); ADR-0014 "Change of 2026-12-01"
+-- expect-output:
+--   2399058375
+-- max-rss-mb: 20
+-- max-ms: 1500
+
+fn :: doubled String Int => String
+      doubled s n =
+        | (str len s) >= n = s
+        | otherwise        = doubled (s + s) n
+
+fn :: made Int => String
+      made i =  str slice (doubled "v" 11000) 0 (5000 + 111 * (i % 55))
+
+fn :: loop Int Int => Int
+      loop i sum =
+        | i >= 300000 = sum
+        | otherwise   = loop (i + 1) (sum + (str len (made i)))
+
+fn :: main => ()
+      main =  echo (int to str (loop 0 0))

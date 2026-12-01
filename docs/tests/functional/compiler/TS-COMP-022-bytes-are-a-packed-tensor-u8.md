@@ -8,6 +8,7 @@ automated_in:
   - tests/cases/perf/bytes_crc32_and_conversions.ridgun
   - tests/cases/runtime/sys_call_numbers_buffers_and_errors.ridgun
   - tests/cases/tensors/bytes_are_a_packed_tensor_u8.ridgun
+  - tests/cases/tensors/sys_call_takes_a_tensor_as_its_buffer.ridgun
   - tests/cases/tensors/bytes_crc32_range_out_of_bounds_fails.ridgun
   - tests/cases/tensors/bytes_from_list.ridgun
   - tests/cases/tensors/bytes_from_list_out_of_range_fails.ridgun
@@ -33,7 +34,8 @@ Eleven tests are functional. `bytes_crc32_and_conversions.ridgun` is a performan
 
 ## Steps / inputs
 ### Storage, elements and typing
-- `tests/cases/tensors/bytes_are_a_packed_tensor_u8.ridgun`: one program for the whole type. Reads give 0..255 and writes are in place. It also uses shape patterns, `echo`, `tensor to list`, `==`, `tensor from str` and `tensor to str`, `write bytes` and `read bytes` (also `write bytes` with a list of `Int`), `crc32 range` on a `String` and on a tensor (also in two parts), `sys call` with a buffer and `sys write from`.
+- `tests/cases/tensors/bytes_are_a_packed_tensor_u8.ridgun`: one program for the whole type. Reads give 0..255 and writes are in place. It also uses shape patterns, `echo`, `tensor to list`, `==`, `tensor from str` and `tensor to str`, `write bytes` and `read bytes` (also `write bytes` with a list of `Int`), `crc32 range` on a `String` and on a tensor (also in two parts) and `sys write from`.
+- `tests/cases/tensors/sys_call_takes_a_tensor_as_its_buffer.ridgun`: `sys call` of `clock_gettime` with a tensor of 16 bytes as its buffer answers 0 and writes the seconds into it. It was part of the case above until 2026-12-01; it is a case of its own, marked `-- needs-processes`, so that WebAssembly (no raw system calls, FR-COMP-026 point 7) still runs the rest.
 - `tests/cases/tensors/bytes_u8_write_out_of_range_fails.ridgun`: a write of an `Int` outside 0..255 stops the program with `runtime error: U8 element out of 0..255` and exit status 1.
 - `tests/cases/tensors/bytes_in_constructor_pattern.ridgun`: a `Tensor[U8]` bound inside a constructor, a list cons or `Some` in a parameter pattern is read by bytes.
 - `tests/cases/tensors/bytes_shape_pattern_without_name.ridgun`: a shape pattern binds the real dimensions also when the tensor is `_` or has no name.
@@ -55,7 +57,7 @@ Eleven tests are functional. `bytes_crc32_and_conversions.ridgun` is a performan
 - `tests/cases/perf/bytes_crc32_and_conversions.ridgun`: `crc32 range` over 100 MB, 1 000 000 conversions of 4 bytes to a `String` and 10 000 000 byte reads end in under 1 500 ms in total.
 
 ## Expected results (map to acceptance criteria)
-- FR-COMP-022 §1 (packed storage) → partly: `bytes_are_a_packed_tensor_u8.ridgun`, `bytes_u8_is_not_a_tensor_of_int_fails.ridgun`, `bytes_shape_pattern_without_name.ridgun`. The tests prove the behaviour of a byte tensor and that it is a type of its own. The buffer cases (`sys call`, files) work only if the bytes are contiguous. `bytes_shape_pattern_without_name.ridgun` also has a `U8` tensor of two dimensions. No test measures the size of the storage.
+- FR-COMP-022 §1 (packed storage) → partly: `bytes_are_a_packed_tensor_u8.ridgun`, `bytes_u8_is_not_a_tensor_of_int_fails.ridgun`, `bytes_shape_pattern_without_name.ridgun`. The tests prove the behaviour of a byte tensor and that it is a type of its own. The buffer cases (`sys call` in `sys_call_takes_a_tensor_as_its_buffer.ridgun`, files) work only if the bytes are contiguous. `bytes_shape_pattern_without_name.ridgun` also has a `U8` tensor of two dimensions. No test measures the size of the storage.
 - FR-COMP-022 §2 (element values) → `bytes_are_a_packed_tensor_u8.ridgun`, `bytes_u8_write_out_of_range_fails.ridgun`, `bytes_in_constructor_pattern.ridgun`. No test proves that a write makes no allocation.
 - FR-COMP-022 §3 (conversions with `String`) → partly: `bytes_are_a_packed_tensor_u8.ridgun`, `bytes_from_list.ridgun`, `bytes_from_list_out_of_range_fails.ridgun`. They prove the results and the runtime error. No test counts the allocations or the copies of a conversion.
 - FR-COMP-022 §4 (files) → `bytes_are_a_packed_tensor_u8.ridgun` (`write bytes` and `read bytes` with a tensor, `write bytes` with a list of `Int`), `bytes_read_from_a_pipe.ridgun` (a pipe and a procfs file). A terminal is not tested.

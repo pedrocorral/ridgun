@@ -1,3 +1,4 @@
+-- needs-network
 -- @tests TS-VM-003
 -- case: TCP errors are negative errno numbers (refused, timeout, address in use), `localhost` resolves to 127.0.0.1, a `with timeout` block bounds a wait of -1, and `net option` sets nodelay and rejects an unknown name
 -- source: FR-VM-003 AC2, AC4
