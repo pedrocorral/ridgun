@@ -21,6 +21,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `wasm.md`, `wasm32.md` | `src/main/ridgun/lib/wasm.ridgun`, `wasm32.ridgun` | 29, 78 | The WebAssembly back end |
 | `elf64.md`, `macho64.md`, `pe64.md` | the three writers of executables | 26, 30, 49 | The file an executable is written into |
 | `formatter.md` | `src/main/ridgun/lib/formatter.ridgun` | 97 | `stable format` |
+| `structure.md` | `src/main/ridgun/lib/structure.ridgun` | 79 | `ridgunc struct`: the functions of a file in an order of definition |
 | `timing.md` | `src/main/ridgun/lib/timing.ridgun` | 3 | `--timings` |
 | `ridgunc-main.md` | `src/main/ridgun/ridgunc/main.ridgun` | 41 | The commands and flags of `ridgunc` |
 | `stable.md` | `src/main/ridgun/stable/main.ridgun` | 288 | The build tool: dependencies, tests, the source stamp |

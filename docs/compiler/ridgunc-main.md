@@ -17,6 +17,7 @@ This part is a summary of `main` (line 316) and `dispatch cli` (line 277). `main
 | `run <file> [args...]` | Builds `<file>` into `target/.ridgunc_run_bin` and runs it with the arguments. |
 | `check <file>` | Type checks the file and prints the result. |
 | `steps <file>` | Prints one line for each function with a clause that is a step on tensors: `taken`, or `not taken: ` and the first reason (1.0.94, FR-COMP-036 point 8). Builds nothing. `--strict` is not read. |
+| `struct <file>` | Prints the file with its functions in an order of definition: a function before every function that calls it (1.0.100, FR-TOOL-005, `structure.md`). Writes no file. Status 1 for a missing file, no file, or a file with `module ::`. `--strict` is not read. |
 | `build --lib --target <arch> <file> -o <out>` | Library, with a target. |
 | `build --lib <file> -o <out> --target <arch>` | Library, with a target. |
 | `build --lib <file> -o <out>` | Library; target `x86_64-linux`. |
@@ -71,6 +72,9 @@ The source has no section heading. All functions are here.
 | `run cli steps loaded` | 76 | For an empty source prints an error and ends with status 1. Else tokenizes the source, asks the parser for the lines (`steps of tokens`, parser.md) and prints them (`print steps lines`). | Message: "[ridgunc steps] Error: empty or missing source file: <path>". No type check: a program with errors gets its lines too. |
 | `steps path text` | 84 | The path for the message of a missing file; with no file given, the text that says what the command takes (`ridgunc steps <file.ridgun>`). | |
 | `print steps lines` | 88 | No line: prints "[ridgunc steps] <path>: no function is a step on tensors". Else prints each line (`print error lines`). | |
+| `run cli struct` | — | Command `ridgunc struct <file>` (1.0.100, FR-TOOL-005). No file: a message and status 1. Else reads the file and goes on with `run cli struct text`. | Message: "[ridgunc struct] Error: no file given: ridgunc struct <file.ridgun>". |
+| `run cli struct text` | — | An empty or missing file: a message and status 1. A file with `module ::` (`struct module in`): a message and status 1. Else loads the file with its libraries and goes on with `run cli struct program`. | The file is read twice (once alone, once with its libraries). |
+| `run cli struct program` | — | Tokenizes and parses the program, asks `struct proposal` for the blocks and prints them (`struct print blocks`). | No type check: a program with errors is ordered too. |
 | `strict check errors` | 90 | Gives `[]` for False, else the errors of `check strict tokens` on the tokens. | |
 | `run cli check loaded` | 94 | For an empty source prints an error and ends with status 1. Else tokenizes, parses, runs `typecheck program`, adds the strict errors when asked, and reports. | Message: "[ridgunc check] Error: empty or missing source file: <path>". |
 | `report check result` | 104 | With no type error: asks for what would stop the build (`program build errors`, compiler.ridgun) and goes on with `report check built`. With errors: prints them and a count line, and ends with status 1. | Message: "[ridgunc check] <path>: N error(s) found." |

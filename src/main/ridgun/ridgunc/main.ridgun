@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/ridgunc/main.ridgun
--- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.0.99)
+-- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.0.100)
 -- Shared Library (`src/main/ridgun/lib/`): ast, lexer, parser,
 -- analyzer, typecheck, compiler, elf64, x86_64, arm64, llvm,
 -- macho64, pe64 (each a `.ridgun` file)
@@ -14,6 +14,7 @@ import parser
 import analyzer
 import typecheck
 import compiler
+import structure
 
 fn :: strip runner args [String] => [String]
       strip runner args []       =  []
@@ -90,6 +91,30 @@ fn :: print steps lines String [String] => ()
         echo "[ridgunc steps] {input_path}: no function is a step on tensors"
       print steps lines _ lines =
         lines -> print error lines
+
+-- `ridgunc struct <file>`: the text of the file with its functions in an order of definition
+-- (FR-TOOL-005). It reads the program as `check` does and writes no file. Exit status 0.
+fn :: run cli struct String => ()
+      run cli struct "" =
+        echo "[ridgunc struct] Error: no file given: ridgunc struct <file.ridgun>"
+        sys exit 1
+      run cli struct input_path =  run cli struct text input_path (read file input_path)
+
+fn :: run cli struct text String String => ()
+      run cli struct text input_path "" =
+        echo ("[ridgunc struct] Error: empty or missing source file: " + input_path)
+        sys exit 1
+      run cli struct text input_path text =
+        | struct module in text =
+          echo ("[ridgunc struct] " + input_path + ": a file with `module ::` is not ordered: a function moved across it would change module")
+          sys exit 1
+        | otherwise = run cli struct program text (load rg with libs input_path)
+
+fn :: run cli struct program String String => ()
+      run cli struct program text program_src =
+        program_src -> tokenize src -> toks
+        prog = parse tokens toks
+        struct print blocks (struct proposal text prog) True
 
 fn :: strict check errors Bool  [RToken] => [RTypeError]
       strict check errors False _        =  []
@@ -247,7 +272,7 @@ fn :: exec built run Int String [String] => ()
 
 fn :: run cli version => ()
       run cli version =
-        echo "ridgunc 1.0.99 (self-hosted Ridgun compiler, {host triple (host os)})"
+        echo "ridgunc 1.0.100 (self-hosted Ridgun compiler, {host triple (host os)})"
 
 fn :: host triple SysOs => String
       host triple Windows = (host cpu (sys arch)) + "-pc-windows"
@@ -274,6 +299,7 @@ fn :: run cli help => ()
         echo "  build   --lib <file.ridgun> [-o out.ridgunlib]     Build reusable Ridgun library (.ridgunlib)"
         echo "  build   --so  <file.ridgun> [-o out.so]            Build native shared library (.so, .dylib, .dll)"
         echo "  steps   <file.ridgun>                              The functions that do one loop on tensors and call themselves: taken as that loop done n times, or why not"
+        echo "  struct  <file.ridgun>                              Print the file with its functions in an order of definition (each after what it calls); writes nothing"
         echo "  prelude                                            Print the prelude: helpers every program calls without import"
         echo "  version | -v | --version                           Show compiler version"
         echo "  help    | -h | --help                              Show this help message"
@@ -291,6 +317,8 @@ fn :: dispatch cli Bool        [String]        => ()
       dispatch cli strict_mode ("check":input_path:_) = run cli check strict_mode input_path
       dispatch cli _ ("steps":input_path:_) = run cli steps input_path
       dispatch cli _ ("steps":[]) = run cli steps loaded "" ""
+      dispatch cli _ ("struct":input_path:_) = run cli struct input_path
+      dispatch cli _ ("struct":[]) = run cli struct ""
       dispatch cli strict_mode ("build":"--lib":"--target":target_arch:input_path:"-o":output_out:_) = run cli build lib strict_mode input_path output_out target_arch
       dispatch cli strict_mode ("build":"--lib":input_path:"-o":output_out:"--target":target_arch:_) = run cli build lib strict_mode input_path output_out target_arch
       dispatch cli strict_mode ("build":"--lib":input_path:"-o":output_out:_) = run cli build lib strict_mode input_path output_out "x86_64-linux"

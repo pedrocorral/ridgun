@@ -975,7 +975,7 @@ Finds the file of an import: file extensions, candidate paths for a local module
 | `has module ext` | 5888 | True when the spec ends with a source or library extension. | |
 | `with exts` | 5893 | Every stem with every extension, stem by stem: a nearer place wins over a farther one and, in one place, the first extension of the list wins. | Waits: `(paths of one stem) :: (rec)`. Depth = number of stems. |
 | `stem with exts` | 5897 | One stem with each extension. | Waits: `[s + e] :: (rec)`. |
-| `is core compiler mod` | 5901 | True for `ast`, `lexer`, `parser`, `analyzer`, `typecheck`, `compiler`, `elf64`, `x86_64`, `arm64`, `llvm`, `macho64`, `pe64`, `wasm32`, `wasm`, `wasmrt`, `formatter`, `prelude`. | |
+| `is core compiler mod` | 5901 | True for `ast`, `lexer`, `parser`, `analyzer`, `typecheck`, `compiler`, `elf64`, `x86_64`, `arm64`, `llvm`, `macho64`, `pe64`, `wasm32`, `wasm`, `wasmrt`, `formatter`, `structure` (1.0.100, FR-TOOL-005), `prelude`. | These modules share one namespace: a module outside the list that imports `ast` or `parser` does not see their names. |
 | `try read candidate paths` | 5921 | Reads each path in order (`read file`). Gives the first text that is not empty, or "". | One file read for each path tried. An empty file counts as not found. |
 | `try read candidate step` | 5927 | Empty text: tries the other paths. Else gives the text. | |
 | `try find candidate path` | 5931 | As `try read candidate paths`, but gives the path of the first file that is not empty, or "". | Reads the whole file to know that it is there. |

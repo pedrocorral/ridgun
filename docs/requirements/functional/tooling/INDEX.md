@@ -6,3 +6,4 @@
 | `FR-TOOL-002` | `FR-TOOL-002-project-scaffolding-dependencies-and-install.md` | Project scaffolding (`new`/`init`), dependency management (`deps`/`add`), and binary installation (`install`) in `stable` | `implemented` |
 | `FR-TOOL-003` | `FR-TOOL-003-extensible-stable-plugins-and-custom-tasks.md` | Extensible `stable` architecture (custom `task` definitions in `build.ridgun`, `plugins`, and open command extensions for frameworks) | `implemented` |
 | `FR-TOOL-004` | `FR-TOOL-004-editor-syntax-colouring.md` | Syntax colouring in gedit, Emacs and VS Code tells a function, an operator and a variable apart | `draft` |
+| `FR-TOOL-005` | `FR-TOOL-005-ridgunc-struct-proposes-an-order-of-definition.md` | `ridgunc struct` prints a file with its functions in an order of definition, and writes nothing | `implemented` |
