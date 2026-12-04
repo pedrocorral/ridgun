@@ -25,6 +25,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `timing.md` | `src/main/ridgun/lib/timing.ridgun` | 3 | `--timings` |
 | `ridgunc-main.md` | `src/main/ridgun/ridgunc/main.ridgun` | 41 | The commands and flags of `ridgunc` |
 | `stable.md` | `src/main/ridgun/stable/main.ridgun` | 288 | The build tool: dependencies, tests, the source stamp |
+| `lineedit.md` | `src/main/ridgun/stable/lineedit.ridgun` | 47 | The line editor of the `stable>` prompt: raw terminal, keys, history (FR-TOOL-006) |
 
 Not here: the runtime (`src/main/runtime/`, LLVM IR with a comment on each function) and the generated files `x86rt.ridgun`, `x86flat.ridgun`, `wasmrt.ridgun`, `llvminl.ridgun`.
 

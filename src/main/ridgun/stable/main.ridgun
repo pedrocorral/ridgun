@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/stable/main.ridgun
--- `stable` v1.0.101 — The Interactive Build Tool for Ridgun (100% Ridgun)
+-- `stable` v1.0.102 — The Interactive Build Tool for Ridgun (100% Ridgun)
 -- Written in Ridgun's natural-language mixfix operator style (`op :: ...`).
 -- Decoupled from `ridgunc` internals per ADR-0001: delegates `check`,
 -- `build`, `build lib`, and test/plugin compilation to the
@@ -16,6 +16,7 @@ import str
 import io
 import list
 import cli
+import lineedit
 
 -- Source and library extensions (ADR-0010): `.ridgun` and `.ridgunlib`; the
 -- names before 1.0.10, `.rg` and `.rglib`, are still read, after the new ones.
@@ -210,20 +211,6 @@ fn :: log fail String => ()
 
 fn :: log section String => ()
       log section title  =  echo "=== {title} ==="
-
-op :: read prompt line with String     => Bool String
-      read prompt line with prompt_str =
-        sys write fd 1 prompt_str -> ()
-        read stdin line ""
-
--- One byte at a time up to the end of the line; False at the end of the input.
-op :: read stdin line String => Bool String
-      read stdin line acc =  next stdin char (sys read fd 0 1) acc
-
-op :: next stdin char String String => Bool String
-      next stdin char ""   acc =  (acc != "", str trim acc)
-      next stdin char "\n" acc =  (True, str trim acc)
-      next stdin char c    acc =  read stdin line (acc + c)
 
 -- ── Files, folders and tools without a shell ───────────────────
 -- Windows has no `sh`, so stable makes folders, removes and copies files and starts tools through system
@@ -1919,7 +1906,7 @@ op :: dispatch command StableCommand on StableConfig => Bool StableConfig Int
       dispatch command CmdExit on cfg = (False, cfg, 0)
       dispatch command CmdHelp on cfg = (True, cfg, run task help)
       dispatch command CmdVersion on cfg =
-        echo "stable 1.0.101 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
+        echo "stable 1.0.102 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
         (True, cfg, 0)
       dispatch command CmdInfo on cfg = (True, cfg, run task info on cfg)
       dispatch command CmdReload on _ =
@@ -1964,26 +1951,29 @@ op :: execute parsed command (Bool, StableCommand, String) on StableConfig => Bo
         log error "Unknown command: '{unknown}'. Type 'help' or 'tasks' for available commands."
         (True, cfg, 1)
 
-op :: repl loop for StableConfig => ()
-      repl loop for cfg          =
+-- The history of the lines entered goes from one line to the next (FR-TOOL-006).
+op :: repl loop for StableConfig history [String] => ()
+      repl loop for cfg          history hist     =
         esc = char from code 27
         blue_prompt = esc + "[34mstable>" + esc + "[0m "
-        read_res = read prompt line with blue_prompt
-        repl step for cfg input read_res
+        read_res = read line after blue_prompt history hist
+        repl step for cfg history hist input read_res
 
-op :: repl step for StableConfig input (Bool, String) => ()
-      repl step for _            input (False, _)     =
+op :: repl step for StableConfig history [String] input LineRead => ()
+      repl step for _            history _        input LineEnd   =
         echo ""
-      repl step for cfg          input (True, line)   =
+      repl step for _            history _        input LineBreak =
+        sys exit 130
+      repl step for cfg          history hist     input (LineOk line) =
         words = split words of line
         cmd_res = execute command words on cfg
-        repl continue with cmd_res
+        repl continue with cmd_res history (remember line in hist)
 
-op :: repl continue with (Bool, StableConfig, Int) => ()
-      repl continue with (False, _, _)             =
+op :: repl continue with (Bool, StableConfig, Int) history [String] => ()
+      repl continue with (False, _, _)             history _    =
         log info "Exiting stable."
-      repl continue with (True, next_cfg, _)       =
-        repl loop for next_cfg
+      repl continue with (True, next_cfg, _)       history hist =
+        repl loop for next_cfg history hist
 
 op :: reload project config from String     => Bool StableConfig Int
       reload project config from build_path =
@@ -2001,16 +1991,16 @@ op :: report reload config StableConfig name String => Bool StableConfig Int
 
 op :: start interactive shell for StableConfig => ()
       start interactive shell for (ProjectConfig "" ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.101 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.102 (Ridgun Build Tool — 100% Ridgun)"
         log info "No build.ridgun found in current directory. Run 'init' or 'new <name>' to create a project."
         log info "Commands: 'new', 'init', 'help', 'exit'"
-        repl loop for (ProjectConfig "" ver main_ep sdir tdir out_dir)
+        repl loop for (ProjectConfig "" ver main_ep sdir tdir out_dir) history []
       start interactive shell for (ProjectConfig name_str ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.0.101 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.0.102 (Ridgun Build Tool — 100% Ridgun)"
         log info "Loading project definition from build.ridgun ..."
         log info "Set current project to '{name_str}' v{ver} (main: {main_ep})"
         log info "Commands: 'built' (or 'build'), 'run', 'test', 'check', 'clean', 'info', 'exit'"
-        repl loop for (ProjectConfig name_str ver main_ep sdir tdir out_dir)
+        repl loop for (ProjectConfig name_str ver main_ep sdir tdir out_dir) history []
 
 op :: strip stable argv [String]     => [String]
       strip stable argv []           =  []
