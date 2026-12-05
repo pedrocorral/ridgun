@@ -36,8 +36,8 @@ import crypto
 
 fn :: rep (Int => Int) Int Int => Int
       rep f acc n =
-        | n <= 0    = acc
-        | otherwise = rep f (acc + (f n)) (n - 1)
+        | n <= 0    => acc
+        | otherwise => rep f (acc + (f n)) (n - 1)
 
 fn :: ns each (Int => Int) Int => Int
       ns each f n =

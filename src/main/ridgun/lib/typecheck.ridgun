@@ -217,18 +217,21 @@ fn :: types compatible RType              RType              => Bool
       types compatible (TyTuple ((TyVar "SinkAgent"):_)) (TyVar "SinkAgent") = True
       types compatible (TyVar a)          other =
         | is u8 param a => u8 param accepts a other
+        | otherwise => other ->
+          | TyVar b and is u8 param b => u8 param accepts b (TyVar a)
+          | TyInt and a == "Channel" => True
+          | otherwise =>
+            | is poly type var a => True
+            | (str starts with a "adt:") and (adt accepts prim a other) => True
+            | otherwise => False
       types compatible other              (TyVar b) =
         | is u8 param b => u8 param accepts b other
-      types compatible (TyVar "Channel")  TyInt              = True
-      types compatible TyInt              (TyVar "Channel")  = True
-      types compatible (TyVar a)          other =
-        | is poly type var a => True
-        | (str starts with a "adt:") and (adt accepts prim a other) => True
-        | otherwise => False
-      types compatible other              (TyVar b) =
-        | is poly type var b => True
-        | (str starts with b "adt:") and (adt accepts prim b other) => True
-        | otherwise => False
+        | otherwise => other ->
+          | TyInt and b == "Channel" => True
+          | otherwise =>
+            | is poly type var b => True
+            | (str starts with b "adt:") and (adt accepts prim b other) => True
+            | otherwise => False
       types compatible (TyList a)         (TyList b)         =  types compatible a b
       types compatible (TyTuple as)       (TyTuple bs) =
         | (list len as) == (list len bs) => types list compatible as bs
@@ -516,12 +519,12 @@ fn :: bind pattern RPattern RType [RTypeBind] [RTypeBind] => [RTypeBind]
       bind pattern (PatCtor ":tensor-pat:" (t_pat:dim_pats)) expected locals fns =
         locals1 = bind pattern t_pat (tensor pat expected expected) locals fns
         bind int pats dim_pats locals1 fns
-      bind pattern (PatCtor "Some" (sub_p:[])) (TyVar opt_s) locals fns =
-        | str starts with opt_s "Maybe " =>
+      bind pattern (PatCtor ctor_name args) expected locals fns =  (ctor_name, args, expected) ->
+        | ("Some", (sub_p:[]), (TyVar opt_s)) and str starts with opt_s "Maybe " =>
           bind pattern sub_p (parse option inner ty (str slice opt_s 6 (str len opt_s))) locals fns
-      bind pattern (PatCtor ctor_name args) expected locals fns =
-        param_tys = ctor param types for fns ctor_name expected (pat list arity args)
-        bind tuple pats args param_tys 0 locals fns
+        | otherwise =>
+          param_tys = ctor param types for fns ctor_name expected (pat list arity args)
+          bind tuple pats args param_tys 0 locals fns
       -- A tuple or a list taken apart where the type is a variable (a generic parameter, or the
       -- value of pattern arms, FR-COMP-038): its names are bound, with a type the uses decide.
       bind pattern (PatTuple pats) (TyVar _) locals fns =
@@ -649,10 +652,10 @@ fn :: check overloaded arith RBinOp RType RType [RTypeBind] String => RType [RTy
         check overload lookup sym l_ty r_ty (lookup type bind fns sym) fn_name
 
 fn :: check overload lookup String RType RType (Bool, RType) String => RType [RTypeError]
-      check overload lookup _ l_ty r_ty (True, (TyFun (p1:p2:[]) ret_ty)) _ =
-        | (types compatible l_ty p1) and (types compatible r_ty p2) => (ret_ty, [])
-      check overload lookup sym l_ty r_ty _ fn_name =
-        (TyInt, [TypeError fn_name ("arithmetic operator " + sym + " requires numeric or overloaded operands, got " + (rtype to str l_ty) + " and " + (rtype to str r_ty))])
+      check overload lookup sym l_ty r_ty v fn_name =  v ->
+        | (True, (TyFun (p1:(p2:[])) ret_ty)) and (types compatible l_ty p1) and (types compatible r_ty p2) => (ret_ty, [])
+        | otherwise =>
+          (TyInt, [TypeError fn_name ("arithmetic operator " + sym + " requires numeric or overloaded operands, got " + (rtype to str l_ty) + " and " + (rtype to str r_ty))])
 
 -- Which operators mean something for which numbers (FR-COMP-030). Each combination either gives the
 -- right result or is an error here: none is left to fail, or to give nonsense, when the program runs.
@@ -706,9 +709,9 @@ fn :: fuse fn leaf facts [RExpr] String [RTypeBind] ([RType], [RTypeError]) [RTy
       fuse fn leaf facts leaves fn_name locals (tys, errs) acc =  (tys, errs :: (fuse fn leaf facts walk leaves tys fn_name locals acc))
 
 fn :: fuse fn leaf facts walk [RExpr] [RType] String [RTypeBind] [RTypeError] => [RTypeError]
-      fuse fn leaf facts walk ((EVar v):ls) (t:ts) fn_name locals acc =
-        | (is packed tensor t) and not (fuse is local (lookup type bind locals v)) => fuse fn leaf facts walk ls ts fn_name locals (acc :: (tensor elem info fn_name ("()" + v) t))
-      fuse fn leaf facts walk (_:ls) (_:ts) fn_name locals acc =  fuse fn leaf facts walk ls ts fn_name locals acc
+      fuse fn leaf facts walk (v2:ls) (t:ts) fn_name locals acc =  v2 ->
+        | EVar v and (is packed tensor t) and not (fuse is local (lookup type bind locals v)) => fuse fn leaf facts walk ls ts fn_name locals (acc :: (tensor elem info fn_name ("()" + v) t))
+        | otherwise => fuse fn leaf facts walk ls ts fn_name locals acc
       fuse fn leaf facts walk _ _ _ _ acc =  acc
 
 fn :: fuse is local (Bool, RType) => Bool
@@ -810,9 +813,9 @@ fn :: fuse reduced ty Bool RType RType => RType
       fuse reduced ty True _ _ =  TyInt
 
 fn :: fuse known elem RType => RType
-      fuse known elem (TyVar v) =
-        | (str starts with v "?") or (str starts with v "#") => tensor elem any
-      fuse known elem e =  e
+      fuse known elem e =  e ->
+        | TyVar v and ((str starts with v "?") or (str starts with v "#")) => tensor elem any
+        | otherwise => e
 
 -- A program with several results gives a tuple of tensors of the type of one result.
 fn :: fuse results ty RType Int => RType
@@ -864,10 +867,10 @@ fn :: fuse number is real RType => Bool
       fuse number is real _ =  False
 
 fn :: fuse number text RType => String
-      fuse number text (TyVar v) =
-        | str starts with v "#" => "the Int " + (str slice v 1 (str len v))
-        | v == "?r" => "Real"
-      fuse number text _ =  "Int"
+      fuse number text v2 =  v2 ->
+        | TyVar v and str starts with v "#" => "the Int " + (str slice v 1 (str len v))
+        | TyVar v and v == "?r" => "Real"
+        | otherwise => "Int"
 
 -- The walk: `stack` holds the element type of each value, the last first (FR-COMP-031). `vals`
 -- are the values set by `w`; `res` the element type of the first result (`?`: none yet). It gives
@@ -947,9 +950,9 @@ fn :: fuse op errs Int RType RType String => [RTypeError]
         | otherwise => fuse op real errs id ((fuse elem class a) == "R") fn_name
 
 fn :: fuse op real errs Int Bool String => [RTypeError]
-      fuse op real errs id True fn_name =
-        | id > 3 => [TypeError fn_name ("element-wise operator " + (fuse op symbol id) + " needs tensors of integers, got a tensor of Real")]
-      fuse op real errs _ _ _ =  []
+      fuse op real errs id v fn_name =  v ->
+        | True and id > 3 => [TypeError fn_name ("element-wise operator " + (fuse op symbol id) + " needs tensors of integers, got a tensor of Real")]
+        | otherwise => []
 
 -- A number with a tensor: a Real for tensors of Real, an Int for the others.
 fn :: fuse number errs RType RType String => [RTypeError]
@@ -993,7 +996,6 @@ fn :: check arith binop RBinOp RType RType [RTypeBind] String => RType [RTypeErr
       check arith binop bop l_ty r_ty fns fn_name =
         | (is int only op bop) and ((is real or poly l_ty) and (is real or poly r_ty)) and (not ((is int or poly l_ty) and (is int or poly r_ty))) =>
           (TyInt, [TypeError fn_name ("operator " + (binop symbol bop) + " needs Int operands, got " + (rtype to str l_ty) + " and " + (rtype to str r_ty))])
-      check arith binop bop l_ty r_ty fns fn_name =
         | (is int or poly l_ty) and (is int or poly r_ty) => (TyInt, [])
         | (is real or poly l_ty) and (is real or poly r_ty) => (TyReal, [])
         | bop == OpAdd and (is str or poly l_ty) and (is str or poly r_ty) => (TyString, [])
@@ -1222,10 +1224,10 @@ fn :: check fixed args [RType] [RType] String String Int [RDimBind] => [RTypeErr
         | otherwise => check arg tensor dims arg param args params callee fn_name idx dim_env
 
 fn :: check arg tensor dims RType RType [RType] [RType] String String Int [RDimBind] => [RTypeError]
-      check arg tensor dims (TyTensor _ adims) (TyTensor _ pdims) args params callee fn_name idx dim_env =
-        | (str list count adims) > 0 and (str list count adims) == (str list count pdims) => check arg tensor dims step (bind or check dims adims pdims callee fn_name dim_env) args params callee fn_name idx
-      check arg tensor dims _ _ args params callee fn_name idx dim_env =
-        check fixed args args params callee fn_name (idx + 1) dim_env
+      check arg tensor dims v v2 args params callee fn_name idx dim_env =  (v, v2) ->
+        | ((TyTensor _ adims), (TyTensor _ pdims)) and (str list count adims) > 0 and (str list count adims) == (str list count pdims) => check arg tensor dims step (bind or check dims adims pdims callee fn_name dim_env) args params callee fn_name idx
+        | otherwise =>
+          check fixed args args params callee fn_name (idx + 1) dim_env
 
 fn :: check arg tensor dims step ([RDimBind], [RTypeError]) [RType] [RType] String String Int => [RTypeError]
       check arg tensor dims step (dim_env1, dim_errs) args params callee fn_name idx =
@@ -1310,19 +1312,19 @@ fn :: finish poly call RType [RTypeError] ([RTypeBind], [RTypeError]) => RType [
         (subst poly type ret_ty poly_env, fixed_errs :: poly_errs)
 
 fn :: check call sig String [RType] [RType] RType String => RType [RTypeError]
-      check call sig callee (first_arg:rest_args) (rec_param:[]) (TyFun inner_params inner_ret) fn_name =
-        | (list len rest_args) >= 1 and (types compatible first_arg rec_param) =>
+      check call sig callee arg_tys param_tys ret_ty fn_name =  (arg_tys, param_tys, ret_ty) ->
+        | ((first_arg:rest_args), (rec_param:[]), (TyFun inner_params inner_ret)) and (list len rest_args) >= 1 and (types compatible first_arg rec_param) =>
           check call sig callee rest_args inner_params inner_ret fn_name
-      check call sig callee arg_tys param_tys ret_ty fn_name =
-        | is last variadic param_tys => check variadic call callee arg_tys param_tys ret_ty fn_name
-        | (list len arg_tys) == 1 and (list len param_tys) > 1 => check tuple chain call callee (rtype at arg_tys 0) arg_tys param_tys ret_ty fn_name
-        | (list len arg_tys) > 1 and (list len arg_tys) < (list len param_tys) =>
-          k = list len arg_tys
-          taken_params = list take param_tys k
-          rem_params = list drop param_tys k
-          finish poly call (TyFun rem_params ret_ty) (check fixed args arg_tys taken_params callee fn_name 0 []) (collect poly binds list arg_tys taken_params callee fn_name [])
-        | (list len arg_tys) != (list len param_tys) => (ret_ty, [TypeError fn_name ("function '" + callee + "' called with " + (int to str (list len arg_tys)) + " argument(s), expected " + (int to str (list len param_tys)))])
-        | otherwise => finish poly call ret_ty (check fixed args arg_tys param_tys callee fn_name 0 []) (collect poly binds list arg_tys param_tys callee fn_name [])
+        | otherwise =>
+          | is last variadic param_tys => check variadic call callee arg_tys param_tys ret_ty fn_name
+          | (list len arg_tys) == 1 and (list len param_tys) > 1 => check tuple chain call callee (rtype at arg_tys 0) arg_tys param_tys ret_ty fn_name
+          | (list len arg_tys) > 1 and (list len arg_tys) < (list len param_tys) =>
+            k = list len arg_tys
+            taken_params = list take param_tys k
+            rem_params = list drop param_tys k
+            finish poly call (TyFun rem_params ret_ty) (check fixed args arg_tys taken_params callee fn_name 0 []) (collect poly binds list arg_tys taken_params callee fn_name [])
+          | (list len arg_tys) != (list len param_tys) => (ret_ty, [TypeError fn_name ("function '" + callee + "' called with " + (int to str (list len arg_tys)) + " argument(s), expected " + (int to str (list len param_tys)))])
+          | otherwise => finish poly call ret_ty (check fixed args arg_tys param_tys callee fn_name 0 []) (collect poly binds list arg_tys param_tys callee fn_name [])
 
 fn :: check variadic call String [RType] [RType] RType String => RType [RTypeError]
       check variadic call callee arg_tys param_tys ret_ty fn_name =
@@ -1336,16 +1338,16 @@ fn :: check variadic call counts String [RType] [RType] RType String Int RType =
         | otherwise => (ret_ty, (check fixed args (list take arg_tys fixed) (list take param_tys fixed) callee fn_name 0 []) :: (check variadic args (list drop arg_tys fixed) var_ty callee fn_name fixed))
 
 fn :: check tuple chain call String RType [RType] [RType] RType String => RType [RTypeError]
-      check tuple chain call callee (TyTuple elems) _ param_tys ret_ty fn_name =
-        | (list len elems) == (list len param_tys) => finish poly call ret_ty (check fixed args elems param_tys callee fn_name 0 []) (collect poly binds list elems param_tys callee fn_name [])
       check tuple chain call _ (TyVar "_seq") _ _ ret_ty _ = (ret_ty, [])
-      check tuple chain call callee first_arg arg_tys param_tys ret_ty fn_name =
-        | types compatible first_arg (rtype at param_tys 0) =>
-          taken_params = list take param_tys 1
-          rem_params = list drop param_tys 1
-          finish poly call (TyFun rem_params ret_ty) (check fixed args arg_tys taken_params callee fn_name 0 []) (collect poly binds list arg_tys taken_params callee fn_name [])
+      check tuple chain call callee first_arg arg_tys param_tys ret_ty fn_name =  first_arg ->
+        | TyTuple elems and (list len elems) == (list len param_tys) => finish poly call ret_ty (check fixed args elems param_tys callee fn_name 0 []) (collect poly binds list elems param_tys callee fn_name [])
         | otherwise =>
-          (ret_ty, [TypeError fn_name ("function '" + callee + "' called with " + (int to str (list len arg_tys)) + " argument(s), expected " + (int to str (list len param_tys)))])
+          | types compatible first_arg (rtype at param_tys 0) =>
+            taken_params = list take param_tys 1
+            rem_params = list drop param_tys 1
+            finish poly call (TyFun rem_params ret_ty) (check fixed args arg_tys taken_params callee fn_name 0 []) (collect poly binds list arg_tys taken_params callee fn_name [])
+          | otherwise =>
+            (ret_ty, [TypeError fn_name ("function '" + callee + "' called with " + (int to str (list len arg_tys)) + " argument(s), expected " + (int to str (list len param_tys)))])
 
 fn :: check call target String [RType] [RTypeError] (Bool, RType) String => RType [RTypeError]
       check call target callee arg_tys arg_errs (True, (TyFun param_tys ret_ty)) fn_name =
@@ -1362,14 +1364,14 @@ fn :: check call target String [RType] [RTypeError] (Bool, RType) String => RTyp
         (TyInt, arg_errs :: [TypeError fn_name "a processor operation needs a portable definition: a clause without 'on'"])
       check call target "__cpu_bad_variant__" _ arg_errs (False, _) fn_name =
         (TyUnit, arg_errs :: [TypeError fn_name "a variant is written 'name args on <architecture> [by <n>] = body', the architecture one word (x64, arm64)"])
-      check call target callee (first_ty:_) arg_errs (False, _) _ =
-        | str starts with callee "__cpu__" => (first_ty, arg_errs)
-      check call target callee _ arg_errs (False, _) fn_name =
-        | str starts with callee "__ambiguous__." => (TyInt, arg_errs :: [TypeError fn_name ("'" + (str slice callee 14 (str len callee)) + "' is in more than one of the modules this one uses; write the module first, as in 'module." + (str slice callee 14 (str len callee)) + "'")])
-        | str starts with callee "__unimported__." => (TyInt, arg_errs :: [TypeError fn_name ("'" + (str slice callee 15 (str len callee)) + "' is in a module this one does not import: import that module, or the module you import must offer it with 'export'")])
-        | callee == "sha256" or str starts with callee "sha256_" => (TyInt, arg_errs :: [TypeError fn_name ("undefined function '" + callee + "': SHA-256 left the compiler in 1.0.56 and is in the crypto library ('import crypto')")])
-        | callee == "None" => (TyInt, arg_errs :: [TypeError fn_name old none message])
-        | otherwise => (TyInt, arg_errs :: [TypeError fn_name ("undefined function '" + callee + "'")])
+      check call target callee v arg_errs (False, _) fn_name =  v ->
+        | first_ty:_ and str starts with callee "__cpu__" => (first_ty, arg_errs)
+        | otherwise =>
+          | str starts with callee "__ambiguous__." => (TyInt, arg_errs :: [TypeError fn_name ("'" + (str slice callee 14 (str len callee)) + "' is in more than one of the modules this one uses; write the module first, as in 'module." + (str slice callee 14 (str len callee)) + "'")])
+          | str starts with callee "__unimported__." => (TyInt, arg_errs :: [TypeError fn_name ("'" + (str slice callee 15 (str len callee)) + "' is in a module this one does not import: import that module, or the module you import must offer it with 'export'")])
+          | callee == "sha256" or str starts with callee "sha256_" => (TyInt, arg_errs :: [TypeError fn_name ("undefined function '" + callee + "': SHA-256 left the compiler in 1.0.56 and is in the crypto library ('import crypto')")])
+          | callee == "None" => (TyInt, arg_errs :: [TypeError fn_name old none message])
+          | otherwise => (TyInt, arg_errs :: [TypeError fn_name ("undefined function '" + callee + "'")])
 
 fn :: prepend type errs [RTypeError] (RType, [RTypeError]) => RType [RTypeError]
       prepend type errs errs1        (ty, errs2)           =  (ty, errs1 :: errs2)
@@ -1422,6 +1424,13 @@ fn :: check one record field RType String (RType, [RTypeError]) String (Bool, RT
         | str starts with fname "__unimported__." =>
           val_errs :: [TypeError fn_name ("'" + (str slice fname 15 (str len fname)) + "' is in a module this one does not import: import that module, or the module you import must offer it with 'export'")]
         | otherwise => val_errs :: [TypeError fn_name ("unknown record field '" + fname + "'")]
+
+-- A syntax error says in which function it is, unless it says so already or the function is a
+-- lifted lambda (whose name is not in the source).
+fn :: syntax error where String String => String
+      syntax error where msg fn_name =
+        | (str contains msg "(in the function '") or (str contains msg "(in function '") or (str starts with fn_name "__") => msg
+        | otherwise => msg + " (in the function '" + fn_name + "')"
 
 fn :: check expr list [RExpr] String [RTypeBind] [RTypeBind] => [RType] [RTypeError]
       check expr list [] _ _ _ = ([], [])
@@ -1527,8 +1536,6 @@ fn :: check expr RExpr String [RTypeBind] [RTypeBind] => RType [RTypeError]
         discard tys return (TyTensor (tensor elem any) []) (check expr list args fn_name locals fns)
       check expr (ECall "tensor_from_list" (xs:[])) fn_name locals fns =
         tensor from list result (check expr xs fn_name locals fns) fn_name
-      check expr (ECall name (a:b:c:d:[])) fn_name locals fns =
-        | (word builtin bits name) > 0 => with u8 call fact fn_name name (word builtin result name (word builtin bits name) (check expr list [a, b, c, d] fn_name locals fns) fn_name)
       check expr (ECall "group_pick" (g:l:[])) fn_name locals fns =
         group pick result "group pick" (check expr g fn_name locals fns) (check expr list [l] fn_name locals fns) fn_name
       check expr (ECall "group_pick_two" (g:h:l:[])) fn_name locals fns =
@@ -1541,8 +1548,6 @@ fn :: check expr RExpr String [RTypeBind] [RTypeBind] => RType [RTypeError]
         group as result "U32" (check expr g fn_name locals fns) fn_name
       check expr (ECall "group_as_u64" (g:[])) fn_name locals fns =
         group as result "U64" (check expr g fn_name locals fns) fn_name
-      check expr (ECall name (l:[])) fn_name locals fns =
-        | (group literal elem name) != "" => group literal result (group literal elem name) l (check expr l fn_name locals fns) fn_name
       check expr (ECall "tensor_bytes" (t:[])) fn_name locals fns =
         t_res = check expr t fn_name locals fns
         with u8 use errs fn_name t (fst ty t_res) (with u8 call fact fn_name "tensor_bytes" (tensor bytes result t_res fn_name))
@@ -1557,14 +1562,18 @@ fn :: check expr RExpr String [RTypeBind] [RTypeBind] => RType [RTypeError]
       check expr (ECall "tensor_to_list" (t:[])) fn_name locals fns =
         t_res = check expr t fn_name locals fns
         with u8 use errs fn_name t (fst ty t_res) (tensor to list result t_res fn_name)
-      check expr (ECall "__syntax_error__" ((EStr msg):_)) _ _ _ =
-        (TyVar "_any", [TypeError "syntax" msg])
+      check expr (ECall "__syntax_error__" ((EStr msg):_)) fn_name _ _ =
+        (TyVar "_any", [TypeError "syntax" (syntax error where msg fn_name)])
       check expr (ECall "agent" (f:i:[])) fn_name locals fns =
         args_res = check expr list [f, i] fn_name locals fns
         with thread errs "agent" [f, i] args_res fn_name locals fns (with agent step fact fn_name f fns args_res (with msg copy facts "agent" [f, i] args_res fn_name fns (finish call check "agent" args_res fn_name locals fns)))
-      check expr (ECall callee args) fn_name locals fns =
-        args_res = check expr list args fn_name locals fns
-        with lambda arg facts callee args_res (with thread errs callee args args_res fn_name locals fns (with u8 call fact fn_name callee (with msg copy facts callee args args_res fn_name fns (finish call check callee args_res fn_name locals fns))))
+      -- the names the first two arms test are none of the names of the clauses above
+      check expr (ECall callee args) fn_name locals fns =  args ->
+        | a:b:c:d:[] and (word builtin bits callee) > 0 => with u8 call fact fn_name callee (word builtin result callee (word builtin bits callee) (check expr list [a, b, c, d] fn_name locals fns) fn_name)
+        | l:[] and (group literal elem callee) != "" => group literal result (group literal elem callee) l (check expr l fn_name locals fns) fn_name
+        | otherwise =>
+          args_res = check expr list args fn_name locals fns
+          with lambda arg facts callee args_res (with thread errs callee args args_res fn_name locals fns (with u8 call fact fn_name callee (with msg copy facts callee args args_res fn_name fns (finish call check callee args_res fn_name locals fns))))
       check expr (EEcho args) fn_name locals fns =
         args_res = check expr list args fn_name locals fns
         with show tensor facts fn_name args args_res (discard tys return TyUnit args_res)
@@ -1858,9 +1867,9 @@ fn :: pack agent msg ty [RType]     => RType
       pack agent msg ty tys         =  TyTuple tys
 
 fn :: infer stateful agent out RType RType => RType
-      infer stateful agent out s_ty (TyTuple (r1:r2:[])) =
-        | (types compatible r1 s_ty) and (not (types compatible (TyTuple [r1, r2]) s_ty)) => r2
-      infer stateful agent out _ ret_ty = ret_ty
+      infer stateful agent out s_ty ret_ty =  ret_ty ->
+        | TyTuple (r1:(r2:[])) and (types compatible r1 s_ty) and (not (types compatible (TyTuple [r1, r2]) s_ty)) => r2
+        | otherwise => ret_ty
 
 -- The form of an agent's step comes from its type when the agent is made:
 -- 8 when the step returns the state, 7 when it returns (state, reply).
@@ -2027,28 +2036,28 @@ fn :: finish call check String ([RType], [RTypeError]) String [RTypeBind] [RType
         | otherwise =>
           base_res = check call target "try_receive_from" arg_tys arg_errs (resolve callee for args "try_receive_from" arg_tys locals fns) fn_name
           specialize hof return "try_receive_from" arg_tys base_res
-      finish call check callee (arg_tys, arg_errs) fn_name _ _ =
-        | (numeric tensor helper name callee) != "" and (numeric tensor arg errs (numeric tensor helper name callee) arg_tys fn_name) != [] => (TyTensor (tensor elem any) [], arg_errs :: (numeric tensor arg errs (numeric tensor helper name callee) arg_tys fn_name))
-      finish call check ":tensor-zeros:" (_, arg_errs) _ _ _ = (TyTensor (tensor elem any) [], arg_errs)
-      finish call check ":tensor-clone:" (((TyTensor e d):_), arg_errs) _ _ _ = (TyTensor e d, arg_errs)
-      finish call check ":tensor-row-slice:" (((TyTensor e _):_), arg_errs) _ _ _ = (TyTensor e [], arg_errs)
-      finish call check ":tensor-col-slice:" (((TyTensor e _):_), arg_errs) _ _ _ = (TyTensor e [], arg_errs)
-      finish call check ":tensor-clone:" (_, arg_errs) _ _ _ = (TyTensor (tensor elem any) [], arg_errs)
-      finish call check ":tensor-row-slice:" (_, arg_errs) _ _ _ = (TyTensor (tensor elem any) [], arg_errs)
-      finish call check ":tensor-col-slice:" (_, arg_errs) _ _ _ = (TyTensor (tensor elem any) [], arg_errs)
-      finish call check ":tensor-set-row:" (_, arg_errs) _ _ _ = (TyUnit, arg_errs)
-      finish call check ":tensor-set-col:" (_, arg_errs) _ _ _ = (TyUnit, arg_errs)
-      finish call check ":tensor-map-rows:" (_, arg_errs) _ _ _ = (TyTensor (tensor elem any) [], arg_errs)
-      finish call check ":tensor-map-rows-in:" (_, arg_errs) _ _ _ = (TyVar "_any", arg_errs)
-      finish call check ":tensor-map-cols:" (_, arg_errs) _ _ _ = (TyTensor (tensor elem any) [], arg_errs)
-      finish call check ":tensor-map-cols-in:" (_, arg_errs) _ _ _ = (TyVar "_any", arg_errs)
-      finish call check ":tensor-map-elems:" (_, arg_errs) _ _ _ = (TyTensor (tensor elem any) [], arg_errs)
-      finish call check ":tensor-map-elems-in:" (_, arg_errs) _ _ _ = (TyVar "_any", arg_errs)
-      finish call check "__chain__" ((fn_ty:rest_tys), arg_errs) fn_name _ _ =
-        check call target "<expr>" rest_tys arg_errs (True, fn_ty) fn_name
       finish call check callee (arg_tys, arg_errs) fn_name locals fns =
-        base_res = check call target callee arg_tys arg_errs (resolve callee for args callee arg_tys locals fns) fn_name
-        specialize hof return callee arg_tys base_res
+        | (numeric tensor helper name callee) != "" and (numeric tensor arg errs (numeric tensor helper name callee) arg_tys fn_name) != [] => (TyTensor (tensor elem any) [], arg_errs :: (numeric tensor arg errs (numeric tensor helper name callee) arg_tys fn_name))
+        | otherwise => (callee, arg_tys) ->
+          | (":tensor-zeros:", _) => (TyTensor (tensor elem any) [], arg_errs)
+          | (":tensor-clone:", ((TyTensor e d):_)) => (TyTensor e d, arg_errs)
+          | (":tensor-row-slice:", ((TyTensor e _):_)) => (TyTensor e [], arg_errs)
+          | (":tensor-col-slice:", ((TyTensor e _):_)) => (TyTensor e [], arg_errs)
+          | (":tensor-clone:", _) => (TyTensor (tensor elem any) [], arg_errs)
+          | (":tensor-row-slice:", _) => (TyTensor (tensor elem any) [], arg_errs)
+          | (":tensor-col-slice:", _) => (TyTensor (tensor elem any) [], arg_errs)
+          | (":tensor-set-row:", _) => (TyUnit, arg_errs)
+          | (":tensor-set-col:", _) => (TyUnit, arg_errs)
+          | (":tensor-map-rows:", _) => (TyTensor (tensor elem any) [], arg_errs)
+          | (":tensor-map-rows-in:", _) => (TyVar "_any", arg_errs)
+          | (":tensor-map-cols:", _) => (TyTensor (tensor elem any) [], arg_errs)
+          | (":tensor-map-cols-in:", _) => (TyVar "_any", arg_errs)
+          | (":tensor-map-elems:", _) => (TyTensor (tensor elem any) [], arg_errs)
+          | (":tensor-map-elems-in:", _) => (TyVar "_any", arg_errs)
+          | ("__chain__", (fn_ty:rest_tys)) => check call target "<expr>" rest_tys arg_errs (True, fn_ty) fn_name
+          | otherwise =>
+            base_res = check call target callee arg_tys arg_errs (resolve callee for args callee arg_tys locals fns) fn_name
+            specialize hof return callee arg_tys base_res
 
 -- ── Where-blocks, guard expressions and blocks ──────────────
 
@@ -3120,10 +3129,10 @@ fn :: numeric tensor helper name String => String
       numeric tensor helper name _ =  ""
 
 fn :: par write errs String (Bool, RType) String => [RTypeError]
-      par write errs target (True, t) fn_name =
-        | is packed tensor t => [TypeError fn_name ("parallel writes into tensor '" + target + "' of " + (gen tensor elem str t) + " are not supported")]
-        | gen tensor ty t => [TypeError fn_name ("parallel writes into tensor '" + target + "' of " + (gen tensor elem str t) + " are not supported: its elements are not numbers")]
-      par write errs _ _ _ =  []
+      par write errs target v fn_name =  v ->
+        | (True, t) and is packed tensor t => [TypeError fn_name ("parallel writes into tensor '" + target + "' of " + (gen tensor elem str t) + " are not supported")]
+        | (True, t) and gen tensor ty t => [TypeError fn_name ("parallel writes into tensor '" + target + "' of " + (gen tensor elem str t) + " are not supported: its elements are not numbers")]
+        | otherwise => []
 
 -- ── Tensors in messages (FR-COMP-020) ─────────────────────────
 -- A tensor sent to an agent or a channel (and the initial state of an
@@ -3214,11 +3223,11 @@ fn :: show tensor facts String [RExpr] [RType] => [RTypeError]
       show tensor facts _ _ _ =  []
 
 fn :: show tensor fact String RExpr RType => [RTypeError]
-      show tensor fact fn_name e (TyTensor el d) =
-        | (is packed elem el) and not (u8 visible e) => u8 use errs fn_name e (TyTensor el d)
-      show tensor fact fn_name (ECall f _) (TyTensor el d) =
-        | not (str starts with f ":") => (tensor elem info fn_name ":show" (TyTensor el d)) :: (tensor elem info fn_name ("()" + f) (TyTensor el d))
-      show tensor fact fn_name _ (TyTensor el d) =  tensor elem info fn_name ":show" (TyTensor el d)
+      show tensor fact fn_name v (TyTensor el d) =
+        | (is packed elem el) and not (u8 visible v) => u8 use errs fn_name v (TyTensor el d)
+        | otherwise => v ->
+          | ECall f _ and not (str starts with f ":") => (tensor elem info fn_name ":show" (TyTensor el d)) :: (tensor elem info fn_name ("()" + f) (TyTensor el d))
+          | otherwise => tensor elem info fn_name ":show" (TyTensor el d)
       show tensor fact _ _ _ =  []
 
 -- A call that returns a `Tensor[U8]` gets the `()f` fact of its result, so
@@ -3261,11 +3270,11 @@ fn :: pat tensor info RPattern RType String [RTypeBind] => [RTypeError]
       pat tensor info (PatCtor ":tensor-pat:" ((PatVar v):_)) t fn_name _ =  tensor elem info fn_name v t
       pat tensor info (PatTuple ps) (TyTuple ts) fn_name fns =  param tensor infos ps ts fn_name fns
       pat tensor info (PatCons h tl) (TyList e) fn_name fns =  (pat tensor info h e fn_name fns) :: (pat tensor info tl (TyList e) fn_name fns)
-      pat tensor info (PatCtor "Some" (sub_p:[])) (TyVar opt_s) fn_name fns =
-        | str starts with opt_s "Maybe " => pat tensor info sub_p (parse option inner ty (str slice opt_s 6 (str len opt_s))) fn_name fns
-      pat tensor info (PatCtor c args) t fn_name fns =
-        | not (str starts with c ":") => param tensor infos args (ctor param types for fns c t (pat list arity args)) fn_name fns
-      pat tensor info _ _ _ _ =  []
+      pat tensor info v t fn_name fns =  (v, t) ->
+        | ((PatCtor "Some" (sub_p:[])), (TyVar opt_s)) and str starts with opt_s "Maybe " => pat tensor info sub_p (parse option inner ty (str slice opt_s 6 (str len opt_s))) fn_name fns
+        | otherwise => v ->
+          | PatCtor c args and not (str starts with c ":") => param tensor infos args (ctor param types for fns c t (pat list arity args)) fn_name fns
+          | otherwise => []
 
 fn :: drop tensor infos [RTypeError] [RTypeError] => [RTypeError]
       drop tensor infos [] acc =  rev type errs acc []
@@ -3366,10 +3375,10 @@ fn :: group pick result String (RType, [RTypeError]) ([RType], [RTypeError]) Str
         (t, errs :: more :: [TypeError fn_name (what + " needs a group of U8, U16, U32 or U64, got " + (rtype to str t))])
 
 fn :: group as result String (RType, [RTypeError]) String => RType [RTypeError]
-      group as result e ((TyTensor from _), errs) fn_name =
-        | is group elem from => (TyTensor (group as elem e) [], errs)
-      group as result e (t, errs) fn_name =
-        (TyTensor (group as elem e) [], errs :: [TypeError fn_name ("group as needs a group of U8, U16, U32 or U64, got " + (rtype to str t))])
+      group as result e (t, errs) fn_name =  t ->
+        | TyTensor from _ and is group elem from => (TyTensor (group as elem e) [], errs)
+        | otherwise =>
+          (TyTensor (group as elem e) [], errs :: [TypeError fn_name ("group as needs a group of U8, U16, U32 or U64, got " + (rtype to str t))])
 
 -- A group written in the source, `group u32 [1, 2, 3, 4]`: the numbers of its elements.
 fn :: group literal elem String => String

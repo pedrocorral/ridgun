@@ -1,18 +1,16 @@
 -- @tests TS-COMP-038
 -- aspect: result, errors
--- case: guards written under an arm: when none holds the next arm is tried (before 1.1.0 the arm gave `()`); with a condition on the arm each guard needs the condition too; arms where nothing matches still stop the program with the no-match error
+-- case: guards written under an arm end with `| otherwise =>` and close with `|.` when more arms follow; to try the next arm when a condition fails the condition goes on the arm (`| Some x and x < 10 =>`); arms where nothing matches still stop the program with the no-match error
 -- source: FR-COMP-038 "A condition on an arm" 5, AC 13
 -- expect-output:
 --   small big none
---   even small, odd
+--   even small, odd small, large
 --   runtime error: no clause of function '__rg_lambda_2' matches its arguments
 -- expect-exit: 1
 
 fn :: size of (Maybe Int) => String
       size of m =  m ->
-        | Some x =>
-          | x < 10 => "small"
-          |.
+        | Some x and x < 10 => "small"
         | Some _ => "big"
         | Nothing => "none"
 
@@ -20,8 +18,9 @@ fn :: parity Int => String
       parity n =  n ->
         | k and k < 100 =>
           | k % 2 == 0 => "even small,"
+          | otherwise => "odd small,"
           |.
-        | _ => "odd"
+        | otherwise => "large"
 
 fn :: only some (Maybe Int) => Int
       only some m =  m ->
@@ -30,5 +29,5 @@ fn :: only some (Maybe Int) => Int
 fn :: main => ()
       main =
         echo (size of (Some 3)) (size of (Some 30)) (size of Nothing)
-        echo (parity 4) (parity 5)
+        echo (parity 4) (parity 5) (parity 500)
         echo (only some (Some 0))

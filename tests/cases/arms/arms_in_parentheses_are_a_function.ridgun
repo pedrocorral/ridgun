@@ -24,5 +24,5 @@ fn :: main => ()
         echo (nested (Some 4)) (nested Nothing)
         k = 100
         echo ([Some 1, Nothing, Some 3] map (| Nothing => k | Some n => n + k))
-        echo ([Some 1, Nothing, Some 3] filter (| Nothing => False | _ => True))
+        echo ([Some 1, Nothing, Some 3] filter (| Nothing => False | otherwise => True))
         echo (apply twice (| 0 => 1 | n => n + 5 + 0 * k) 2)

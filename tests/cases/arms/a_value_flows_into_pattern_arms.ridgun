@@ -29,7 +29,7 @@ fn :: shape text Shape => String
 fn :: pair text (Int, Int) => String
       pair text p =  p ->
         | (0, b) => "pair " + (int to str b)
-        | _      => "other"
+        | otherwise => "other"
 
 fn :: list text [Int] => String
       list text xs =  xs ->

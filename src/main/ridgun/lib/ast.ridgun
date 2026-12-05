@@ -243,9 +243,9 @@ fn :: fuse digits String Int Int Int => Int
 -- The subscripts of the result: those of the tensor read with the most of them.
 fn :: fuse out subs [RFuseTok] String => String
       fuse out subs [] acc =  acc
-      fuse out subs ((FtTensor subs):ts) acc =
-        | (str len subs) > (str len acc) => fuse out subs ts subs
-      fuse out subs (_:ts) acc =  fuse out subs ts acc
+      fuse out subs (fusetok:ts) acc =  fusetok ->
+        | FtTensor subs and (str len subs) > (str len acc) => fuse out subs ts subs
+        | otherwise => fuse out subs ts acc
 
 -- A tensor read fits a result when its subscripts are the result's, their first ones (it is the same
 -- along the others) or their last ones.

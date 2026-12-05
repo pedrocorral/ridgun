@@ -22,4 +22,4 @@ Before 0.9.34 the parser read `(End _, _)` as `End` with three arguments and lef
 
 ## Acceptance Criteria
 1. **AC-1**: The RG-114 reproduction prints `PAT picked end 1`; `(Ask n, _)`, `(k, Ask n)`, `(Ask a, Ask b)`, `(Stop, k)` and `(Ask n : _)` match as written (`tests/cases/adts/rg114_constructor_in_tuple_pattern.ridgun`).
-2. **AC-2**: A call with no matching pattern, and a call where no guard holds and there is no `otherwise`, print the lines before it and exit with status 1 (`tests/cases/functions/rg114_no_clause_matches_exits_with_error.ridgun`, `tests/cases/guards/rg114_guards_without_otherwise_exit_with_error.ridgun`).
+2. **AC-2**: A call with no matching pattern prints the lines before it and exits with status 1 (`tests/cases/functions/rg114_no_clause_matches_exits_with_error.ridgun`). A guard block without `otherwise` does not build since 1.1.0 (FR-COMP-038 Guards 5; `tests/cases/guards/rg114_guards_without_otherwise_do_not_build.ridgun`); before, a call where no guard held stopped the same way.

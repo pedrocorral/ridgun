@@ -24,7 +24,7 @@ fn :: head kind (Maybe [Int]) => String
 fn :: signs (Int, Int) => String
       signs p =  p ->
         | (a, b) and a > 0 and b > 0 => "both positive"
-        | _ => "mixed"
+        | otherwise => "mixed"
 
 fn :: main => ()
       main =
@@ -32,4 +32,4 @@ fn :: main => ()
         echo (head kind (Some [7, 1])) (head kind (Some [2])) (head kind (Some []))
         echo (signs (1, 2)) (signs (1, -2))
         limit = 4
-        echo ([1, 9, 2] map (| n and n > limit => "high" | _ => "low"))
+        echo ([1, 9, 2] map (| n and n > limit => "high" | otherwise => "low"))

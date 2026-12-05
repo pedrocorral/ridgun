@@ -1,0 +1,35 @@
+-- @tests TS-COMP-038
+-- aspect: result, neighbours
+-- case: --strict takes a name with `_` bound by the pattern of an arm as a local name, as it takes the parameter of a clause: on one value (`| Some next_p =>`), on two values written in place (`| (left_e, right_e) =>`) and with a condition (`| Some big_n and big_n > 9 =>`); the program builds and prints the same as without --strict. Up to 1.1.0 each mention was refused as a call to a function
+-- source: libs, 2026-12-05 (libs-pendiente.md, point 3: `stable check` refused `next_p`); FR-COMP-038, FR-COMP-008
+-- expect-output:
+--   5
+--   0
+--   3
+--   5
+--   big 12
+--   small
+
+fn :: next of (Maybe Int) => Int
+      next of m =  m ->
+        | Some next_p => next_p + 1
+        | Nothing     => 0
+
+fn :: add pair Int Int => Int
+      add pair a b =  (a, b) ->
+        | (left_e, 0)       => left_e
+        | (left_e, right_e) => left_e + right_e
+
+fn :: size of (Maybe Int) => String
+      size of m =  m ->
+        | Some big_n and big_n > 9 => "big " + (int to str big_n)
+        | otherwise                => "small"
+
+fn :: main => ()
+      main =
+        echo (next of (Some 4))
+        echo (next of Nothing)
+        echo (add pair 3 0)
+        echo (add pair 3 2)
+        echo (size of (Some 12))
+        echo (size of (Some 2))

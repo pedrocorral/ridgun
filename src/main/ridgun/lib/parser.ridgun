@@ -54,9 +54,9 @@ fn :: is top keyword RToken      => Bool
 
 fn :: has type params then eq [RToken] => Bool
       has type params then eq (TokEquals:_) = True
-      has type params then eq ((TokIdent p):rest) =
-        | is upper ident p => has type params then eq rest
-      has type params then eq _ = False
+      has type params then eq v =  v ->
+        | (TokIdent p):rest and is upper ident p => has type params then eq rest
+        | otherwise => False
 
 fn :: is top decl start [RToken]        => Bool
       is top decl start (TokFn:TokColonColon:_) = True
@@ -67,14 +67,13 @@ fn :: is top decl start [RToken]        => Bool
       is top decl start (TokHardware:_) =  False
       is top decl start ((TokIdent "module"):TokColonColon:_) = True
       is top decl start ((TokIdent "agent"):TokColonColon:_) = True
-      is top decl start (TokType:(TokIdent name):rest) =
-        | (is upper ident name) and (has type params then eq rest) => True
-      is top decl start ((TokIdent "expand"):TokType:(TokIdent name):rest) =
-        | (is upper ident name) and (has type params then eq rest) => True
-      is top decl start ((TokIdent "opaque"):TokType:(TokIdent name):rest) =
-        | (is upper ident name) and (has type params then eq rest) => True
-      is top decl start (TokType:_)     =  False
-      is top decl start ts              =  is top keyword (tok head ts)
+      is top decl start (TokType:v) =  v ->
+        | (TokIdent name):rest and (is upper ident name) and (has type params then eq rest) => True
+        | otherwise => False
+      is top decl start ts              =  ts ->
+        | (TokIdent "expand"):(TokType:((TokIdent name):rest)) and (is upper ident name) and (has type params then eq rest) => True
+        | (TokIdent "opaque"):(TokType:((TokIdent name):rest)) and (is upper ident name) and (has type params then eq rest) => True
+        | otherwise => is top keyword (tok head ts)
 
 fn :: last dot idx String Int Int Int => Int
       last dot idx s pos len last_d =
@@ -104,9 +103,9 @@ fn :: ident base name String => String
         ident base slice s d
 
 fn :: ident mod prefix slice String Int => String
-      ident mod prefix slice _ d =
+      ident mod prefix slice s d =
         | d <= 0 => ""
-      ident mod prefix slice s d = str slice s 0 d
+        | otherwise => str slice s 0 d
 
 fn :: ident mod prefix String => String
       ident mod prefix s =
@@ -332,12 +331,11 @@ fn :: parse type tok [RToken]           => String [RToken]
       parse type tok ((TokIdent s):TokLParen:rest) =
         | s == "Tensor" or s == "Tensor_GPU" => check variadic suffix (typed paren tensor type tok rest)
         | otherwise => check variadic suffix (s, [TokLParen] :: rest)
-      parse type tok ((TokIdent s):TokIdxLBracket:rest) =
-        | s == "Tensor" or s == "Tensor_GPU" => check variadic suffix (typed tensor type tok rest)
-      parse type tok ((TokIdent s):TokLBracket:rest) =
-        | s == "Tensor" or s == "Tensor_GPU" => check variadic suffix (typed tensor type tok rest)
-      parse type tok ((TokIdent s):rest) =
-        check variadic suffix (s, rest)
+      parse type tok ((TokIdent s):rest) =  rest ->
+        | TokIdxLBracket:rest3 and (s == "Tensor" or s == "Tensor_GPU") => check variadic suffix (typed tensor type tok rest3)
+        | TokLBracket:rest2 and (s == "Tensor" or s == "Tensor_GPU") => check variadic suffix (typed tensor type tok rest2)
+        | otherwise =>
+          check variadic suffix (s, rest)
       parse type tok (_:rest)           =  ("Int", rest)
       parse type tok []                 =  ("()", [])
 
@@ -371,12 +369,12 @@ fn :: parse type paren [RToken]         => String [RToken]
         merge type fn "__err_unit_fn_type__" (parse type tok rest)
       parse type paren (TokFatArrow:rest) =
         merge type fn "()" (parse type tok rest)
-      parse type paren ((TokIdent s):rest) =
-        | (is lower ident s) and (is paren lambda ([TokIdent s] :: rest) False) =>
+      parse type paren ts               =  ts ->
+        | (TokIdent s):rest and (is lower ident s) and (is paren lambda ([TokIdent s] :: rest) False) =>
           ("__err_lower_fn_type__", skip to rparen rest 0)
-      parse type paren ts               =
-        p1 = parse type tok ts
-        parse type tuple rest p1
+        | otherwise =>
+          p1 = parse type tok ts
+          parse type tuple rest p1
 
 fn :: skip to rparen [RToken] Int => [RToken]
       skip to rparen [] _ = []
@@ -397,8 +395,6 @@ fn :: parse type tuple rest (String, [RToken]) => String [RToken]
         merge type fn acc (parse return types rest)
       parse type tuple rest (acc, (TokArrow:rest)) =
         merge type fn acc (parse return types rest)
-      parse type tuple rest (acc, ((TokIdent s):rest)) =
-        | is upper ident s => merge type tuple acc (parse type tok ([TokIdent s] :: rest))
       parse type tuple rest (acc, (TokLBracket:rest)) =
         p2 = parse type tok ([TokLBracket] :: rest)
         merge type tuple acc p2
@@ -406,7 +402,9 @@ fn :: parse type tuple rest (String, [RToken]) => String [RToken]
         p2 = parse type tok ([TokLParen] :: rest)
         merge type tuple acc p2
       parse type tuple rest (acc, (TokRParen:rest)) = ("(" + acc + ")", rest)
-      parse type tuple rest (acc, rest)        =  ("(" + acc + ")", rest)
+      parse type tuple rest (acc, rest)        =  rest ->
+        | (TokIdent s):rest2 and is upper ident s => merge type tuple acc (parse type tok ([TokIdent s] :: rest2))
+        | otherwise => ("(" + acc + ")", rest)
 
 fn :: merge type fn String (String, [RToken]) => String [RToken]
       merge type fn acc    (ret_ty, (TokRParen:rest)) = ("(" + acc + " => " + ret_ty + ")", rest)
@@ -557,22 +555,20 @@ fn :: parse pattern [RToken]           => RPattern [RToken]
       parse pattern (TokLParen:TokRParen:rest) = (PatWild, rest)
       parse pattern (TokType:rest)     =  (PatVar "type", rest)
       parse pattern (TokWith:rest)     =  (PatVar "with", rest)
-      parse pattern (TokLParen:(TokIdent s):TokIdxLBracket:rest) =
-        | s == "Tensor" or s == "Tensor_GPU" => parse tensor pat rest True
-      parse pattern (TokLParen:(TokIdent s):TokLBracket:rest) =
-        | s == "Tensor" or s == "Tensor_GPU" => parse tensor pat rest True
-      parse pattern ((TokIdent s):TokIdxLBracket:rest) =
-        | s == "Tensor" or s == "Tensor_GPU" => parse tensor pat rest False
-      parse pattern ((TokIdent s):TokLBracket:rest) =
-        | s == "Tensor" or s == "Tensor_GPU" => parse tensor pat rest False
-      parse pattern ((TokIdent s):rest) =
-        | s == "_" => (PatWild, rest)
-        | is subscript ident s => (PatVar (extract fst str (split subscript s)), rest)
-        | (is upper ident s) and (str len s) > 1 => (PatCtor s [], rest)
-        | otherwise => (PatVar s, rest)
-      parse pattern (TokLParen:rest)   =
-        p1 = parse pattern rest
-        parse paren pattern p1
+      parse pattern ((TokIdent s):rest) =  rest ->
+        | TokIdxLBracket:rest3 and (s == "Tensor" or s == "Tensor_GPU") => parse tensor pat rest3 False
+        | TokLBracket:rest2 and (s == "Tensor" or s == "Tensor_GPU") => parse tensor pat rest2 False
+        | otherwise =>
+          | s == "_" => (PatWild, rest)
+          | is subscript ident s => (PatVar (extract fst str (split subscript s)), rest)
+          | (is upper ident s) and (str len s) > 1 => (PatCtor s [], rest)
+          | otherwise => (PatVar s, rest)
+      parse pattern (TokLParen:rest)   =  rest ->
+        | (TokIdent s):(TokIdxLBracket:rest3) and (s == "Tensor" or s == "Tensor_GPU") => parse tensor pat rest3 True
+        | (TokIdent s):(TokLBracket:rest2) and (s == "Tensor" or s == "Tensor_GPU") => parse tensor pat rest2 True
+        | otherwise =>
+          p1 = parse pattern rest
+          parse paren pattern p1
       parse pattern (_:rest)           =  (PatWild, rest)
       parse pattern []                 =  (PatWild, [])
 
@@ -738,9 +734,9 @@ fn :: build str expr String => RExpr
 -- The tokens start one more argument of a call. `as U8` (and the other widths) after a value is
 -- not one: it is the conversion (`x as U8`); `as` alone stays a plain name.
 fn :: starts an argument [RToken] => Bool
-      starts an argument ((TokIdent "as"):(TokIdent ty):_) =
-        | (fuse width digit ty) > 0 => False
-      starts an argument ts =  is atom tok (tok head ts)
+      starts an argument ts =  ts ->
+        | (TokIdent "as"):((TokIdent ty):_) and (fuse width digit ty) > 0 => False
+        | otherwise => is atom tok (tok head ts)
 
 fn :: is atom tok RToken        => Bool
       is atom tok (TokInt _)    =  True
@@ -766,9 +762,9 @@ fn :: is atom tok RToken        => Bool
       is atom tok _             =  False
 
 fn :: is with block start [RToken] => Bool
-      is with block start (TokWith:(TokIdent s):_) =
-        | s == "region" or s == "timeout" or s == "agent" => True
-      is with block start _        =  False
+      is with block start v =  v ->
+        | TokWith:((TokIdent s):_) and (s == "region" or s == "timeout" or s == "agent") => True
+        | otherwise => False
 
 fn :: is arrow tok [RToken]     => Bool
       is arrow tok (TokArrow:_) =  True
@@ -784,16 +780,16 @@ fn :: parse pipe chain (RExpr, [RToken]) => RExpr [RToken]
         (left_e, [TokArrow, TokIdent v, TokIdxLBracket] :: rest)
       parse pipe chain (left_e, (TokArrow:TokLParen:TokRParen:rest)) =
         parse pipe chain (ECall "__pipe__" [left_e, EUnit], rest)
-      parse pipe chain (left_e, (TokArrow:TokLParen:rest)) =
-        | is seq mask tokens ([TokLParen] :: rest) =>
-          parse pipe chain (finish seq select left_e (scan seq mask rest ""))
-      parse pipe chain (left_e, (TokArrow:rest)) =
-        | starts with pipe (skip newlines rest) => parse pipe stage left_e (parse arms (skip newlines rest))
-        | otherwise => parse pipe stage left_e (parse logic expr (skip newlines rest))
-      parse pipe chain (left_e, (TokNewline:rest)) =
-        | is arrow tok (skip newlines rest) =>
+      parse pipe chain (left_e, (TokArrow:rest)) =  rest ->
+        | TokLParen:rest2 and is seq mask tokens ([TokLParen] :: rest2) =>
+          parse pipe chain (finish seq select left_e (scan seq mask rest2 ""))
+        | otherwise =>
+          | starts with pipe (skip newlines rest) => parse pipe stage left_e (parse arms (skip newlines rest))
+          | otherwise => parse pipe stage left_e (parse logic expr (skip newlines rest))
+      parse pipe chain res =  res ->
+        | (left_e, (TokNewline:rest)) and is arrow tok (skip newlines rest) =>
           parse pipe chain (left_e, skip newlines rest)
-      parse pipe chain res = res
+        | otherwise => res
 
 fn :: parse pipe stage RExpr (RExpr, [RToken]) => RExpr [RToken]
       parse pipe stage left_e (rhs_e, rest) =
@@ -804,35 +800,31 @@ fn :: skip opt dtok [RToken]     => [RToken]
       skip opt dtok ts           =  ts
 
 fn :: parse with region after Int [RToken] => RExpr [RToken]
-      parse with region after quota (TokComma:(TokIdent t_kw):rest) =
-        | t_kw == "timeout" =>
-          d_res = parse logic expr rest
+      parse with region after quota rest =  rest ->
+        | TokComma:((TokIdent t_kw):rest2) and t_kw == "timeout" =>
+          d_res = parse logic expr rest2
           wrap with region quota (parse with ctx body "__rg_timeout_ms__" d_res)
-      parse with region after quota rest =
-        wrap with region quota (parse case body (skip opt dtok (skip newlines rest)))
+        | otherwise =>
+          wrap with region quota (parse case body (skip opt dtok (skip newlines rest)))
 
 fn :: parse with timeout after (RExpr, [RToken]) => RExpr [RToken]
-      parse with timeout after (dur_e, (TokComma:(TokIdent r_kw):(TokIdent l_kw):(TokInt quota):rest)) =
-        | r_kw == "region" and l_kw == "limit" =>
+      parse with timeout after d_res             =  d_res ->
+        | (dur_e, (TokComma:((TokIdent r_kw):((TokIdent l_kw):((TokInt quota):rest))))) and r_kw == "region" and l_kw == "limit" =>
           b_res = parse case body (skip opt dtok (skip newlines rest))
           wrap with ctx "__rg_timeout_ms__" dur_e (wrap with region quota b_res)
-      parse with timeout after (dur_e, (TokComma:(TokIdent r_kw):(TokInt quota):rest)) =
-        | r_kw == "region" =>
+        | (dur_e, (TokComma:((TokIdent r_kw):((TokInt quota):rest)))) and r_kw == "region" =>
           b_res = parse case body (skip opt dtok (skip newlines rest))
           wrap with ctx "__rg_timeout_ms__" dur_e (wrap with region quota b_res)
-      parse with timeout after d_res             =
-        parse with ctx body "__rg_timeout_ms__" d_res
+        | otherwise =>
+          parse with ctx body "__rg_timeout_ms__" d_res
 
 fn :: parse with expr [RToken] => RExpr [RToken]
-      parse with expr (TokWith:(TokIdent r_kw):(TokIdent l_kw):(TokInt quota):rest) =
-        | r_kw == "region" and l_kw == "limit" => parse with region after quota rest
-      parse with expr (TokWith:(TokIdent r_kw):(TokInt quota):rest) =
-        | r_kw == "region" => parse with region after quota rest
-      parse with expr (TokWith:(TokIdent t_kw):rest) =
-        | t_kw == "timeout" => parse with timeout after (parse logic expr rest)
-      parse with expr (TokWith:(TokIdent a_kw):(TokIdent ag_name):TokEquals:rest) =
-        | a_kw == "agent" => (ECall "__with_agent_removed__" [EVar ag_name], skip to newline rest)
-      parse with expr (_:rest) =  parse logic expr rest
+      parse with expr (v:rest) =  (v, rest) ->
+        | (TokWith, ((TokIdent r_kw):((TokIdent l_kw):((TokInt quota):rest5)))) and r_kw == "region" and l_kw == "limit" => parse with region after quota rest5
+        | (TokWith, ((TokIdent r_kw):((TokInt quota):rest4))) and r_kw == "region" => parse with region after quota rest4
+        | (TokWith, ((TokIdent t_kw):rest3)) and t_kw == "timeout" => parse with timeout after (parse logic expr rest3)
+        | (TokWith, ((TokIdent a_kw):((TokIdent ag_name):(TokEquals:rest2)))) and a_kw == "agent" => (ECall "__with_agent_removed__" [EVar ag_name], skip to newline rest2)
+        | otherwise => parse logic expr rest
       parse with expr []       =  (EUnit, [])
 
 fn :: wrap with region Int   (RExpr, [RToken]) => RExpr [RToken]
@@ -960,12 +952,11 @@ fn :: fuse operand RExpr => String [RExpr]
         | fuse gives a number (fuse toks code) => ("s", [ECall ":fuse:" ([EStr code] :: leaves)])
         | otherwise => (code, leaves)
       fuse operand (EInt n) =  ("c" + (int to str n), [])
-      fuse operand (EVar v) =
-        | is subscript ident v => fuse read operand (split subscript v)
-        | (one letter sub v) > 0 => ("t" + (str slice v ((str len v) - 1) (str len v)), [EVar (str slice v 0 (one letter sub v))])
-      fuse operand (EIndex (EVar base) (idx:[])) =
-        | is fuse read idx => fuse index operand base (fuse operand idx)
-      fuse operand e =  ("s", [e])
+      fuse operand e =  e ->
+        | EVar v and is subscript ident v => fuse read operand (split subscript v)
+        | EVar v and (one letter sub v) > 0 => ("t" + (str slice v ((str len v) - 1) (str len v)), [EVar (str slice v 0 (one letter sub v))])
+        | EIndex (EVar base) (idx:[]) and is fuse read idx => fuse index operand base (fuse operand idx)
+        | otherwise => ("s", [e])
 
 -- `e as U8`, `e as U16`, `e as U32`, `e as U64` (FR-COMP-031): an integer at another width. In an
 -- element-wise expression it is a token of the program; on a plain Int, the low bits.
@@ -997,9 +988,9 @@ fn :: fuse as number RExpr String => RExpr
 -- `t_(index) = value` with an element-wise index (FR-COMP-031): each element writes its value at
 -- its index of `t`, in the order of the elements (the last one wins a place two of them name).
 fn :: fuse scatter stmt RStmt => RStmt
-      fuse scatter stmt (StmtIndexAssign t (idx:[]) e) =
-        | is fuse read idx => StmtExpr (fuse scatter node t (fuse operand e) (fuse operand idx))
-      fuse scatter stmt stmt =  stmt
+      fuse scatter stmt stmt =  stmt ->
+        | StmtIndexAssign t (idx:[]) e and is fuse read idx => StmtExpr (fuse scatter node t (fuse operand e) (fuse operand idx))
+        | otherwise => stmt
 
 fn :: fuse scatter node String (String, [RExpr]) (String, [RExpr]) => RExpr
       fuse scatter node t (vc, vl) (ic, il) =  ECall ":fuse:" ([EStr (vc + " " + ic + " y")] :: vl :: il :: [ECall ":tbl:" [EVar t]])
@@ -1009,9 +1000,9 @@ fn :: fuse index operand String (String, [RExpr]) => String [RExpr]
       fuse index operand base (code, leaves) =  ("b " + code + " g", leaves :: [EVar base])
 
 fn :: fuse index node RExpr RExpr => RExpr
-      fuse index node (EVar base) idx =
-        | is fuse read idx => fuse index wrap (fuse index operand base (fuse operand idx))
-      fuse index node base idx =  EIndex base [idx]
+      fuse index node base idx =  base ->
+        | EVar base2 and is fuse read idx => fuse index wrap (fuse index operand base2 (fuse operand idx))
+        | otherwise => EIndex base [idx]
 
 fn :: fuse index wrap (String, [RExpr]) => RExpr
       fuse index wrap (code, leaves) =  ECall ":fuse:" ([EStr code] :: leaves)
@@ -1037,18 +1028,17 @@ fn :: fuse late expr RExpr => RExpr
       fuse late expr e =  fuse late node (expr map kids e (x => fuse late expr x))
 
 fn :: fuse late node RExpr => RExpr
-      fuse late node (EBin bop left right) =
-        | can fuse bop left right => fuse join bop (fuse operand left) (fuse operand right)
       fuse late node (ECall ":fuse:" ((EStr code):leaves)) =  fuse late leaves (fuse toks code) leaves "" []
-      fuse late node (EIndex (EVar base) (idx:[])) =
-        | is fuse read idx => fuse index node (EVar base) idx
       fuse late node (ECall ":as:" ((EStr ty):arg:[])) =
         | is fuse read arg => fuse as wrap (fuse operand arg) ty
         | otherwise => fuse as number arg ty
       fuse late node (ECall "tensor_sum" (arg:[])) =  fuse reduce node 0 (fuse reduce operand arg)
       fuse late node (ECall "tensor_min" (arg:[])) =  fuse reduce node 30 (fuse reduce operand arg)
       fuse late node (ECall "tensor_max" (arg:[])) =  fuse reduce node 31 (fuse reduce operand arg)
-      fuse late node e =  e
+      fuse late node e =  e ->
+        | EBin bop left right and can fuse bop left right => fuse join bop (fuse operand left) (fuse operand right)
+        | EIndex (EVar base) (idx:[]) and is fuse read idx => fuse index node (EVar base) idx
+        | otherwise => e
 
 -- `tensor sum`, `tensor min` and `tensor max` of an element-wise expression, or of a whole
 -- tensor (read without subscripts), run in the loop of the expression and give one number.
@@ -1063,11 +1053,10 @@ fn :: fuse reduce node Int (String, [RExpr]) => RExpr
 fn :: fuse late leaves [RFuseTok] [RExpr] String [RExpr] => RExpr
       fuse late leaves [] _ code acc =  ECall ":fuse:" ([EStr code] :: acc)
       fuse late leaves ((FtTensor subs):ts) (leaf:ls) code acc =  fuse late leaves ts ls (fuse code add code ("t" + subs)) (acc :: [leaf])
-      fuse late leaves (FtScalar:ts) ((EVar v):ls) code acc =
-        | (one letter sub v) > 0 => fuse late leaves ts ls (fuse code add code ("t" + (str slice v ((str len v) - 1) (str len v)))) (acc :: [EVar (str slice v 0 (one letter sub v))])
-      fuse late leaves (FtScalar:ts) ((ECall ":fuse:" ((EStr inner):inner_leaves)):ls) code acc =
-        | not (fuse gives a number (fuse toks inner)) => fuse late leaves ts ls (fuse code add code inner) (acc :: inner_leaves)
-      fuse late leaves (FtScalar:ts) (leaf:ls) code acc =  fuse late leaves ts ls (fuse code add code "s") (acc :: [leaf])
+      fuse late leaves (FtScalar:ts) (leaf:ls) code acc =  leaf ->
+        | EVar v and (one letter sub v) > 0 => fuse late leaves ts ls (fuse code add code ("t" + (str slice v ((str len v) - 1) (str len v)))) (acc :: [EVar (str slice v 0 (one letter sub v))])
+        | ECall ":fuse:" ((EStr inner):inner_leaves) and not (fuse gives a number (fuse toks inner)) => fuse late leaves ts ls (fuse code add code inner) (acc :: inner_leaves)
+        | otherwise => fuse late leaves ts ls (fuse code add code "s") (acc :: [leaf])
       fuse late leaves (FtGather:ts) (leaf:ls) code acc =  fuse late leaves ts ls (fuse code add code "g") (acc :: [leaf])
       fuse late leaves (FtIdx:ts) ls code acc =  fuse late leaves ts ls (fuse code add code "b") acc
       fuse late leaves ((FtFeed k):ts) ls code acc =  fuse late leaves ts ls (fuse code add code ("f" + (int to str k))) acc
@@ -1561,10 +1550,10 @@ fn :: fuse blocks after run [(String, String)] [RStmt] [RStmt] ([RStmt], [RStmt]
 -- Up to 1.0.94 the loop always wrote in place: with `t` the tensor written, the LLVM back end
 -- gave one result and the runtime another, and neither was the value before the write.
 fn :: fuse into with tables [(String, String)] RStmt Int => [RStmt]
-      fuse into with tables kinds (StmtLet v (ECall ":fuse:" ((EStr code):leaves))) place =
-        | (is into name v) and (fuse toks have a table (fuse toks code)) =>
+      fuse into with tables kinds stmt place =  stmt ->
+        | StmtLet v (ECall ":fuse:" ((EStr code):leaves)) and (is into name v) and (fuse toks have a table (fuse toks code)) =>
           fuse into asked kinds v code leaves (fuse rep tables (fuse toks code) leaves []) (":intoval:" + (into target v) + ":t" + (int to str place))
-      fuse into with tables kinds stmt _ =  [fuse blocks stmt kinds (into single stmt stmt)]
+        | otherwise => [fuse blocks stmt kinds (into single stmt stmt)]
 
 fn :: fuse toks have a table [RFuseTok] => Bool
       fuse toks have a table [] =  False
@@ -1688,9 +1677,9 @@ fn :: expr reads elements RExpr => Bool
 -- when the expression reads the tensor by index); any other is an error of the program.
 fn :: into prepare stmts [RStmt] [RStmt] => [RStmt]
       into prepare stmts [] acc =  acc
-      into prepare stmts ((StmtLet v e):ss) acc =
-        | is into name v => into prepare stmts ss (acc :: (into prepared v e (":intoval:" + (int to str (list len acc)) + ":" + (into target v))))
-      into prepare stmts (stmt:ss) acc =  into prepare stmts ss (acc :: [stmt])
+      into prepare stmts (stmt:ss) acc =  stmt ->
+        | StmtLet v e and is into name v => into prepare stmts ss (acc :: (into prepared v e (":intoval:" + (int to str (list len acc)) + ":" + (into target v))))
+        | otherwise => into prepare stmts ss (acc :: [stmt])
 
 -- `tmp` is the name of the value made first when the right side reads the destination at
 -- other places: one name for each statement of the block (its place in the block is in it).
@@ -1699,11 +1688,11 @@ fn :: into prepared String RExpr String => [RStmt]
         | not ((into plain value (fuse toks code)) and (fuse out subs (fuse toks code) "") == (into subs v)) => [into error stmt v]
         | into reads by index (fuse toks code) leaves (into target v) => [StmtLet tmp (ECall ":fuse:" ([EStr code] :: leaves)), StmtLet v (ECall ":fuse:" [EStr ("t" + (into subs v)), EVar tmp])]
         | otherwise => [StmtLet v (ECall ":fuse:" ([EStr code] :: leaves))]
-      -- `a_i = b_i`: one read is not yet a loop
-      into prepared v (EVar r) _ =
-        | (one letter sub r) > 0 and (str slice r ((str len r) - 1) (str len r)) == (into subs v) => [StmtLet v (ECall ":fuse:" [EStr ("t" + (into subs v)), EVar (str slice r 0 (one letter sub r))])]
-        | (is subscript ident r) and (into second (split subscript r)) == (into subs v) => [StmtLet v (ECall ":fuse:" [EStr ("t" + (into subs v)), EVar (into first (split subscript r))])]
-      into prepared v _ _ =  [into error stmt v]
+      into prepared v v2 _ =  v2 ->
+        -- `a_i = b_i`: one read is not yet a loop
+        | EVar r and (one letter sub r) > 0 and (str slice r ((str len r) - 1) (str len r)) == (into subs v) => [StmtLet v (ECall ":fuse:" [EStr ("t" + (into subs v)), EVar (str slice r 0 (one letter sub r))])]
+        | EVar r and (is subscript ident r) and (into second (split subscript r)) == (into subs v) => [StmtLet v (ECall ":fuse:" [EStr ("t" + (into subs v)), EVar (into first (split subscript r))])]
+        | otherwise => [into error stmt v]
 
 fn :: into first (String, String) => String
       into first (a, _) =  a
@@ -1751,9 +1740,9 @@ fn :: into dest text String [RExpr] => String
 -- A marked statement that is not part of a run: its loop with one result, written into the
 -- tensor; the statement gives nothing.
 fn :: into single stmt RStmt => RStmt
-      into single stmt (StmtLet v (ECall ":fuse:" ((EStr code):leaves))) =
-        | is into name v => into single built (into dest leaves [StmtLet v (ECall ":fuse:" ([EStr code] :: leaves))] code leaves) v
-      into single stmt stmt =  stmt
+      into single stmt stmt =  stmt ->
+        | StmtLet v (ECall ":fuse:" ((EStr code):leaves)) and is into name v => into single built (into dest leaves [StmtLet v (ECall ":fuse:" ([EStr code] :: leaves))] code leaves) v
+        | otherwise => stmt
 
 fn :: into single built (String, [RExpr]) String => RStmt
       into single built (code, leaves) v =
@@ -1812,11 +1801,10 @@ fn :: fuse call name RStmt => String
       fuse call name _ =  ""
 
 fn :: fuse unpack names [RStmt] String [String] => [String]
-      fuse unpack names ((StmtLet v (EIndex (EVar t) ((EInt _):[]))):ss) tmp acc =
-        | t == tmp => fuse unpack names ss tmp (acc :: [v])
-      fuse unpack names ((StmtMut v (EIndex (EVar t) ((EInt _):[]))):ss) tmp acc =
-        | t == tmp => fuse unpack names ss tmp (acc :: [v])
-      fuse unpack names _ _ acc =  acc
+      fuse unpack names v2 tmp acc =  v2 ->
+        | (StmtLet v (EIndex (EVar t) ((EInt _):[]))):ss and t == tmp => fuse unpack names ss tmp (acc :: [v])
+        | (StmtMut v (EIndex (EVar t) ((EInt _):[]))):ss and t == tmp => fuse unpack names ss tmp (acc :: [v])
+        | otherwise => acc
 
 fn :: fuse roles all known [(String, Int)] => Bool
       fuse roles all known [] =  True
@@ -1966,22 +1954,22 @@ fn :: fuse rep case String [String] RFnCase ([RExpr], Bool) => RFnCase String
       fuse rep case name tys (FnCase pats [] (EBlock stmts)) (stops, True) =
         fuse rep clause name tys pats [] stops stmts (FnCase pats [] (EBlock stmts))
       fuse rep case name _ (FnCase pats [] body) (_, True) =  (FnCase pats [] body, fuse rep note when (fuse rep loose step name (FnCase pats [] body)) (fuse rep loose text))
-      fuse rep case name tys (FnCase pats guards body) (stops, True) =
-        | (list len guards) >= 1 => fuse rep guarded name tys pats guards stops (fuse rep step branches name guards 0) (fuse rep step at name guards 0) (FnCase pats guards body)
-      fuse rep case name _ c _ =  (c, fuse rep note when (fuse rep loose step name c) (fuse rep loose text))
+      fuse rep case name tys c v =  (c, v) ->
+        | ((FnCase pats guards body), (stops, True)) and (list len guards) >= 1 => fuse rep guarded name tys pats guards stops (fuse rep step branches name guards 0) (fuse rep step at name guards 0) (FnCase pats guards body)
+        | otherwise => (c, fuse rep note when (fuse rep loose step name c) (fuse rep loose text))
 
 -- How many branches of a clause are a step, and the place of the first.
 fn :: fuse rep step branches String [RGuard] Int => Int
       fuse rep step branches _ [] n =  n
-      fuse rep step branches name ((GuardBranch _ (EBlock stmts)):gs) n =
-        | fuse rep seems a step name stmts => fuse rep step branches name gs (n + 1)
-      fuse rep step branches name (_:gs) n =  fuse rep step branches name gs n
+      fuse rep step branches name (v:gs) n =  v ->
+        | GuardBranch _ (EBlock stmts) and fuse rep seems a step name stmts => fuse rep step branches name gs (n + 1)
+        | otherwise => fuse rep step branches name gs n
 
 fn :: fuse rep step at String [RGuard] Int => Int
       fuse rep step at _ [] _ =  0 - 1
-      fuse rep step at name ((GuardBranch _ (EBlock stmts)):gs) i =
-        | fuse rep seems a step name stmts => i
-      fuse rep step at name (_:gs) i =  fuse rep step at name gs (i + 1)
+      fuse rep step at name (v:gs) i =  v ->
+        | GuardBranch _ (EBlock stmts) and fuse rep seems a step name stmts => i
+        | otherwise => fuse rep step at name gs (i + 1)
 
 fn :: fuse rep guards to [RGuard] Int [RGuard] => [RGuard]
       fuse rep guards to [] _ acc =  acc
@@ -2022,11 +2010,11 @@ fn :: fuse rep guarded String [String] [RPattern] [RGuard] [RExpr] Int Int RFnCa
 fn :: fuse rep guarded at String [String] [RPattern] [RGuard] [RGuard] [RExpr] RGuard RFnCase => RFnCase String
       fuse rep guarded at name tys pats front after stops (GuardBranch (EBool True) (EBlock stmts)) c =
         fuse rep clause own name tys pats front after (stops :: (fuse rep conds front [])) stmts c (EBool True)
-      -- the step has a condition of its own (`| k > 0 = ...`): its turned form is one more
-      -- stop, and the branch keeps its condition
-      fuse rep guarded at name tys pats front after stops (GuardBranch own (EBlock stmts)) c =
-        | fuse rep can turn own => fuse rep clause own name tys pats front after (stops :: (fuse rep conds front []) :: [fuse rep not own]) stmts c own
-      fuse rep guarded at _ _ _ _ _ _ _ c =  (c, "not taken: the condition of the branch of the step is not one comparison")
+      fuse rep guarded at name tys pats front after stops v c =  v ->
+        -- the step has a condition of its own (`| k > 0 = ...`): its turned form is one more
+        -- stop, and the branch keeps its condition
+        | GuardBranch own (EBlock stmts) and fuse rep can turn own => fuse rep clause own name tys pats front after (stops :: (fuse rep conds front []) :: [fuse rep not own]) stmts c own
+        | otherwise => (c, "not taken: the condition of the branch of the step is not one comparison")
 
 -- A comparison, turned: true where the comparison is false.
 fn :: fuse rep can turn RExpr => Bool
@@ -2064,24 +2052,19 @@ fn :: fuse rep clause own String [String] [RPattern] [RGuard] [RGuard] [RExpr] [
 -- of a statement that writes in place and reads tables: `fuse into with tables`; when it does
 -- not hold the function runs as written, which makes the value first).
 fn :: fuse rep step String [RStmt] => String [RExpr] [String] [RExpr] Bool RExpr
-      fuse rep step name ((StmtExpr (ECall ":fuse:" ((EStr code):leaves))):(StmtExpr (ECall f args)):[]) =
-        | f == name => (fuse rep single code (fuse toks code) code, leaves, [], args, True, EBool True)
-      fuse rep step name ((StmtExpr (EGuard ((GuardBranch asks (EBlock ((StmtExpr (ECall ":fuse:" ((EStr code):leaves))):(StmtExpr EUnit):[]))):_))):(StmtExpr (ECall f args)):[]) =
-        | f == name => (fuse rep single code (fuse toks code) code, leaves, [], args, True, asks)
-      fuse rep step name ((StmtLet v (ECall ":fuse:" ((EStr code):leaves))):(StmtExpr (ECall f args)):[]) =
-        | f == name and not (is into name v) => (code + " w999 l999 o", leaves, [v], args, True, EBool True)
-      fuse rep step name ((StmtMut tmp (ECall ":fuse:" ((EStr code):leaves))):rest) =
-        | (fuse call name (list last or rest (StmtExpr EUnit))) == name and (list len (fuse unpack names rest tmp [])) == (list len rest) - 1 =>
+      fuse rep step name v =  v ->
+        | (StmtExpr (ECall ":fuse:" ((EStr code):leaves))):((StmtExpr (ECall f args)):[]) and f == name => (fuse rep single code (fuse toks code) code, leaves, [], args, True, EBool True)
+        | (StmtExpr (EGuard ((GuardBranch asks (EBlock ((StmtExpr (ECall ":fuse:" ((EStr code):leaves))):((StmtExpr EUnit):[])))):_))):((StmtExpr (ECall f args)):[]) and f == name => (fuse rep single code (fuse toks code) code, leaves, [], args, True, asks)
+        | (StmtLet v2 (ECall ":fuse:" ((EStr code):leaves))):((StmtExpr (ECall f args)):[]) and f == name and not (is into name v2) => (code + " w999 l999 o", leaves, [v2], args, True, EBool True)
+        | (StmtMut tmp (ECall ":fuse:" ((EStr code):leaves))):rest and (fuse call name (list last or rest (StmtExpr EUnit))) == name and (list len (fuse unpack names rest tmp [])) == (list len rest) - 1 =>
           (code, leaves, fuse unpack names rest tmp [], fuse call args (list last or rest (StmtExpr EUnit)), True, EBool True)
-      -- a loop that gives new names beside its writes, and asks (`fuse run two ways named`):
-      -- the loop is in the first way, with the names it gives; the names are given again
-      -- after the question, then the call
-      fuse rep step name ((StmtMut _ (EGuard ((GuardBranch asks (EBlock ((StmtMut ftmp (ECall ":fuse:" ((EStr code):leaves))):inner))):_))):rest) =
-        | (fuse call name (list last or rest (StmtExpr EUnit))) == name and (fuse rep names given rest (fuse unpack names inner ftmp [])) =>
+        -- a loop that gives new names beside its writes, and asks (`fuse run two ways named`):
+        -- the loop is in the first way, with the names it gives; the names are given again
+        -- after the question, then the call
+        | (StmtMut _ (EGuard ((GuardBranch asks (EBlock ((StmtMut ftmp (ECall ":fuse:" ((EStr code):leaves))):inner))):_))):rest and (fuse call name (list last or rest (StmtExpr EUnit))) == name and (fuse rep names given rest (fuse unpack names inner ftmp [])) =>
           (code, leaves, fuse unpack names inner ftmp [], fuse call args (list last or rest (StmtExpr EUnit)), True, asks)
-      fuse rep step name (given:(StmtExpr (ECall f args)):[]) =
-        | f == name and (fuse rep one given given) => fuse rep step one given (fuse rep given guard given) args
-      fuse rep step _ _ =  ("", [], [], [], False, EBool True)
+        | given:((StmtExpr (ECall f args)):[]) and f == name and (fuse rep one given given) => fuse rep step one given (fuse rep given guard given) args
+        | otherwise => ("", [], [], [], False, EBool True)
 
 -- The statements after the question give exactly the names of the loop, in their order, and
 -- then comes the call.
@@ -2127,11 +2110,10 @@ fn :: fuse rep results at [RFuseTok] Int => Int
 
 -- The results: the value of each and the leaf it is written into (-1: a new tensor).
 fn :: fuse rep results [RFuseTok] Int [(Int, Int)] => [(Int, Int)]
-      fuse rep results ((FtGet k):FtOut:(FtInto pos):ts) left acc =
-        | left <= 0 => fuse rep results ts 0 (acc :: [(k, pos)])
-      fuse rep results ((FtGet k):FtOut:ts) left acc =
-        | left <= 0 => fuse rep results ts 0 (acc :: [(k, 0 - 1)])
-      fuse rep results (_:ts) left acc =  fuse rep results ts (left - 1) acc
+      fuse rep results (fusetok:ts) left acc =  (fusetok, ts) ->
+        | ((FtGet k), (FtOut:((FtInto pos):ts3))) and left <= 0 => fuse rep results ts3 0 (acc :: [(k, pos)])
+        | ((FtGet k), (FtOut:ts2)) and left <= 0 => fuse rep results ts2 0 (acc :: [(k, 0 - 1)])
+        | otherwise => fuse rep results ts (left - 1) acc
       fuse rep results [] _ acc =  acc
 
 fn :: fuse rep new values [(Int, Int)] [Int] => [Int]
@@ -2160,18 +2142,16 @@ fn :: fuse rep roles [String] [RExpr] [String] [String] [(String, Int)] => [(Str
 
 fn :: fuse rep role String RExpr [String] Bool => String Int
       fuse rep role "" _ _ _ =  ("", 0)
-      fuse rep role param (EVar v) names True =
-        | v == param and not (list contains names v) => ("place", 0)
-      fuse rep role _ _ _ True =  ("", 0)
-      -- a result of the loop first: it may have the name of a parameter
-      fuse rep role param (EVar v) names False =
-        | list contains names v => ("state", 0)
-        | v == param => ("same", 0)
-      fuse rep role param (EBin OpAdd (EVar v) (EInt c)) _ False =
-        | v == param and c != 0 => ("step", c)
-      fuse rep role param (EBin OpSub (EVar v) (EInt c)) _ False =
-        | v == param and c != 0 => ("step", 0 - c)
-      fuse rep role _ _ _ _ =  ("", 0)
+      fuse rep role param v2 names True =  v2 ->
+        | EVar v and v == param and not (list contains names v) => ("place", 0)
+        | otherwise => ("", 0)
+      fuse rep role param v2 names v3 =  (v2, v3) ->
+        -- a result of the loop first: it may have the name of a parameter
+        | ((EVar v), False) and list contains names v => ("state", 0)
+        | ((EVar v), False) and v == param => ("same", 0)
+        | ((EBin OpAdd (EVar v) (EInt c)), False) and v == param and c != 0 => ("step", c)
+        | ((EBin OpSub (EVar v) (EInt c)), False) and v == param and c != 0 => ("step", 0 - c)
+        | otherwise => ("", 0)
 
 fn :: fuse rep moving [String] [(String, Int)] [(String, Int)] => [(String, Int)]
       fuse rep moving (p:ps) (("step", c):rs) acc =  fuse rep moving ps rs (acc :: [(p, c)])
@@ -2298,11 +2278,11 @@ fn :: fuse rep read once [String] [RExpr] => Bool
 
 fn :: fuse rep leaf count [RExpr] String Int => Int
       fuse rep leaf count [] _ n =  n
-      fuse rep leaf count ((EVar v):ls) p n =
-        | v == p => fuse rep leaf count ls p (n + 1)
-      fuse rep leaf count (leaf:ls) p n =
-        | expr mentions var leaf p => fuse rep leaf count ls p (n + 2)
-        | otherwise => fuse rep leaf count ls p n
+      fuse rep leaf count (leaf:ls) p n =  leaf ->
+        | EVar v and v == p => fuse rep leaf count ls p (n + 1)
+        | otherwise =>
+          | expr mentions var leaf p => fuse rep leaf count ls p (n + 2)
+          | otherwise => fuse rep leaf count ls p n
 
 -- The first `left` tokens of the program, each number that moves as `v<amount>`.
 fn :: fuse rep body [RFuseTok] [RExpr] Int [(String, Int)] [String] String => String
@@ -2312,9 +2292,9 @@ fn :: fuse rep body [RFuseTok] [RExpr] Int [(String, Int)] [String] String => St
         | otherwise => fuse rep body ts (fuse leaves after t leaves) (left - 1) moving state (fuse code add code (fuse rep tok t leaves moving state))
 
 fn :: fuse rep tok RFuseTok [RExpr] [(String, Int)] [String] => String
-      fuse rep tok FtScalar (leaf:_) moving state =
-        | (fuse rep amount of (fuse rep amount leaf moving state)) != 0 => "v" + (int to str (fuse rep amount of (fuse rep amount leaf moving state)))
-      fuse rep tok t _ _ _ =  fuse tok text t
+      fuse rep tok t v moving state =  (t, v) ->
+        | (FtScalar, (leaf:_)) and (fuse rep amount of (fuse rep amount leaf moving state)) != 0 => "v" + (int to str (fuse rep amount of (fuse rep amount leaf moving state)))
+        | otherwise => fuse tok text t
 
 -- The stops. Each is: 0, it reads only fixed things; 1, it gives the number of times (with
 -- the number, and what must hold for the number to be right); 2, not known.
@@ -2331,15 +2311,14 @@ fn :: fuse rep stop RExpr [(String, Int)] [String] [String] => Int RExpr RExpr
 -- A stop is read only when it is plain (`fuse rep plain`): a call may read something that is
 -- no parameter (a clock, a message), or a tensor that another name writes, and would be asked
 -- once where the function as written asks it each time.
-      fuse rep stop cond _ _ ints =
+      fuse rep stop cond moving changing ints =
         | not (fuse rep plain of cond ints) => (2, EUnit, EUnit)
-      fuse rep stop (EBin rel (EVar m) b) moving changing _ =
-        | (fuse rep step of moving m) != 0 and not (fuse expr mentions any b changing) => fuse rep times rel (EVar m) b (fuse rep step of moving m)
-      fuse rep stop (EBin rel b (EVar m)) moving changing _ =
-        | (fuse rep step of moving m) != 0 and not (fuse expr mentions any b changing) => fuse rep times (fuse rep turned rel) (EVar m) b (fuse rep step of moving m)
-      fuse rep stop cond _ changing _ =
-        | fuse expr mentions any cond changing => (2, EUnit, EUnit)
-        | otherwise => (0, EUnit, EUnit)
+        | otherwise => cond ->
+          | EBin rel (EVar m) b and (fuse rep step of moving m) != 0 and not (fuse expr mentions any b changing) => fuse rep times rel (EVar m) b (fuse rep step of moving m)
+          | EBin rel b (EVar m) and (fuse rep step of moving m) != 0 and not (fuse expr mentions any b changing) => fuse rep times (fuse rep turned rel) (EVar m) b (fuse rep step of moving m)
+          | otherwise =>
+            | fuse expr mentions any cond changing => (2, EUnit, EUnit)
+            | otherwise => (0, EUnit, EUnit)
 
 fn :: fuse rep turned RBinOp => RBinOp
       fuse rep turned OpLtEq =  OpGtEq
@@ -2359,20 +2338,16 @@ fn :: fuse rep counted RExpr => Int RExpr RExpr
       fuse rep counted times =  (1, times, EBin OpGtEq times (EInt 1))
 
 fn :: fuse rep times RBinOp RExpr RExpr Int => Int RExpr RExpr
-      fuse rep times OpLtEq m b c =
-        | c < 0 => fuse rep counted (EBin OpAdd (EBin OpDiv (EBin OpSub (EBin OpSub m b) (EInt 1)) (EInt (0 - c))) (EInt 1))
-      fuse rep times OpLt m b c =
-        | c < 0 => fuse rep counted (EBin OpAdd (EBin OpDiv (EBin OpSub m b) (EInt (0 - c))) (EInt 1))
-      fuse rep times OpGtEq m b c =
-        | c > 0 => fuse rep counted (EBin OpAdd (EBin OpDiv (EBin OpSub (EBin OpSub b m) (EInt 1)) (EInt c)) (EInt 1))
-      fuse rep times OpGt m b c =
-        | c > 0 => fuse rep counted (EBin OpAdd (EBin OpDiv (EBin OpSub b m) (EInt c)) (EInt 1))
-      -- the bound is ahead and at a whole number of steps: else the function as written never
-      -- stops by this branch
-      fuse rep times OpEq m b c =
-        | c < 0 => (1, EBin OpDiv (EBin OpSub m b) (EInt (0 - c)), EBin OpAnd (EBin OpGtEq (EBin OpSub m b) (EInt 1)) (EBin OpEq (EBin OpMod (EBin OpSub m b) (EInt (0 - c))) (EInt 0)))
-        | c > 0 => (1, EBin OpDiv (EBin OpSub b m) (EInt c), EBin OpAnd (EBin OpGtEq (EBin OpSub b m) (EInt 1)) (EBin OpEq (EBin OpMod (EBin OpSub b m) (EInt c)) (EInt 0)))
-      fuse rep times _ _ _ _ =  (2, EUnit, EUnit)
+      fuse rep times v m b c =  v ->
+        | OpLtEq and c < 0 => fuse rep counted (EBin OpAdd (EBin OpDiv (EBin OpSub (EBin OpSub m b) (EInt 1)) (EInt (0 - c))) (EInt 1))
+        | OpLt and c < 0 => fuse rep counted (EBin OpAdd (EBin OpDiv (EBin OpSub m b) (EInt (0 - c))) (EInt 1))
+        | OpGtEq and c > 0 => fuse rep counted (EBin OpAdd (EBin OpDiv (EBin OpSub (EBin OpSub b m) (EInt 1)) (EInt c)) (EInt 1))
+        | OpGt and c > 0 => fuse rep counted (EBin OpAdd (EBin OpDiv (EBin OpSub b m) (EInt c)) (EInt 1))
+        -- the bound is ahead and at a whole number of steps: else the function as written never
+        -- stops by this branch
+        | OpEq and c < 0 => (1, EBin OpDiv (EBin OpSub m b) (EInt (0 - c)), EBin OpAnd (EBin OpGtEq (EBin OpSub m b) (EInt 1)) (EBin OpEq (EBin OpMod (EBin OpSub m b) (EInt (0 - c))) (EInt 0)))
+        | OpEq and c > 0 => (1, EBin OpDiv (EBin OpSub b m) (EInt c), EBin OpAnd (EBin OpGtEq (EBin OpSub b m) (EInt 1)) (EBin OpEq (EBin OpMod (EBin OpSub b m) (EInt c)) (EInt 0)))
+        | otherwise => (2, EUnit, EUnit)
 
 -- All the stops: (1, times, what must hold) when exactly one gives the number of times and
 -- the others read only fixed things; else (2, ...).
@@ -2500,14 +2475,14 @@ fn :: fuse rep block String [String] [RFuseTok] [RExpr] [String] [RExpr] [(Strin
       fuse rep block name params toks leaves names args roles moving state times gives =
         | fuse rep direct gives (fuse rep params of role params roles "state" []) (fuse rep count writes (fuse rep results toks (fuse rep results at toks 0) []) 0) =>
           EBlock [StmtLet (":reps:" + name) times, StmtExpr (ECall ":fuse:" ([EStr ((fuse rep state text (fuse rep params of role params roles "state" []) (fuse rep state args args roles []) names (fuse rep new values (fuse rep results toks (fuse rep results at toks 0) []) []) leaves (fuse rep body toks leaves (fuse rep results at toks 0) moving state "")) + " n")] :: leaves :: [EVar (":reps:" + name)]))]
-      fuse rep block name params toks leaves names args roles moving state times _ =
-        reps = ":reps:" + name
-        tmp = ":tup-rp:" + name
-        results = fuse rep results toks (fuse rep results at toks 0) []
-        given = fuse rep state args args roles []
-        code = (fuse rep state text (fuse rep params of role params roles "state" []) given names (fuse rep new values results []) leaves ((fuse rep writes text results (fuse rep body toks leaves (fuse rep results at toks 0) moving state "")))) + " n"
-        node = ECall ":fuse:" ([EStr code] :: leaves :: [EVar reps])
-        EBlock ([StmtLet reps times] :: (fuse rep loop stmts node tmp given (fuse rep count writes results 0)) :: [StmtExpr (ECall name (fuse rep final args params args roles reps []))])
+        | otherwise =>
+          reps = ":reps:" + name
+          tmp = ":tup-rp:" + name
+          results = fuse rep results toks (fuse rep results at toks 0) []
+          given = fuse rep state args args roles []
+          code = (fuse rep state text (fuse rep params of role params roles "state" []) given names (fuse rep new values results []) leaves ((fuse rep writes text results (fuse rep body toks leaves (fuse rep results at toks 0) moving state "")))) + " n"
+          node = ECall ":fuse:" ([EStr code] :: leaves :: [EVar reps])
+          EBlock ([StmtLet reps times] :: (fuse rep loop stmts node tmp given (fuse rep count writes results 0)) :: [StmtExpr (ECall name (fuse rep final args params args roles reps []))])
 
 -- One result for each tensor of the state that gets a new tensor: the value of the name the
 -- call gives in its place, and the leaf that reads that tensor (when the loop reads it).
@@ -2555,13 +2530,11 @@ fn :: fuse late fn RFnDef => RFnDef
 fn :: make add or hadamard RBinOp RExpr RExpr => RExpr
       make add or hadamard bop left right =
         | can fuse bop left right => fuse join bop (fuse operand left) (fuse operand right)
-      make add or hadamard bop (EVar v1) (EVar v2) =
-        | (is hadamard bop bop) and (is subscript ident v1) and (is subscript ident v2) => build hadamard node bop (split subscript v1) (split subscript v2)
-      make add or hadamard bop (EHadamard b1 l1 s1 r1 s2) (EVar v2) =
-        | (is hadamard bop bop) and (is subscript ident v2) => build hadamard chain r bop (EHadamard b1 l1 s1 r1 s2) s1 (split subscript v2)
-      make add or hadamard bop (EVar v1) (EHadamard b2 l2 s2 r2 s3) =
-        | (is hadamard bop bop) and (is subscript ident v1) => build hadamard chain l bop (split subscript v1) (EHadamard b2 l2 s2 r2 s3) s2
-      make add or hadamard bop left right = EBin bop left right
+        | otherwise => (left, right) ->
+          | ((EVar v1), (EVar v2)) and (is hadamard bop bop) and (is subscript ident v1) and (is subscript ident v2) => build hadamard node bop (split subscript v1) (split subscript v2)
+          | ((EHadamard b1 l1 s1 r1 s2), (EVar v2)) and (is hadamard bop bop) and (is subscript ident v2) => build hadamard chain r bop (EHadamard b1 l1 s1 r1 s2) s1 (split subscript v2)
+          | ((EVar v1), (EHadamard b2 l2 s2 r2 s3)) and (is hadamard bop bop) and (is subscript ident v1) => build hadamard chain l bop (split subscript v1) (EHadamard b2 l2 s2 r2 s3) s2
+          | otherwise => EBin bop left right
 
 fn :: build hadamard node RBinOp (String, String) (String, String) => RExpr
       build hadamard node bop (b1, s1) (b2, s2) =
@@ -2576,11 +2549,10 @@ fn :: build hadamard chain l RBinOp (String, String) RExpr String => RExpr
         EHadamard bop (EVar b1) s1 right s2
 
 fn :: make matmul or einsum RExpr RExpr => RExpr
-      make matmul or einsum (EEinsum es subs) (EVar v2) =
-        | is subscript ident v2 => append einsum term es subs (split subscript v2)
-      make matmul or einsum (EVar v1) (EVar v2) =
-        | (is subscript ident v1) and (is subscript ident v2) => build einsum pair (split subscript v1) (split subscript v2)
-      make matmul or einsum left right = EBin OpMatMul left right
+      make matmul or einsum left right =  (left, right) ->
+        | ((EEinsum es subs), (EVar v2)) and is subscript ident v2 => append einsum term es subs (split subscript v2)
+        | ((EVar v1), (EVar v2)) and (is subscript ident v1) and (is subscript ident v2) => build einsum pair (split subscript v1) (split subscript v2)
+        | otherwise => EBin OpMatMul left right
 
 fn :: append einsum term [RExpr] [String] (String, String) => RExpr
       append einsum term es subs (b2, s2) =
@@ -2652,8 +2624,6 @@ fn :: parse mul loop (RExpr, [RToken]) => RExpr [RToken]
       parse mul loop (left, ((TokIdent "rotl"):rest)) =
         r = parse app expr rest
         parse mul combine OpRotl left r
-      parse mul loop (left, ((TokIdent "as"):(TokIdent ty):rest)) =
-        | (fuse width digit ty) > 0 => parse mul loop (fuse as node left ty, rest)
       parse mul loop (left, ((TokIdent "mulhi"):rest)) =
         r = parse app expr rest
         parse mul combine OpMulHi left r
@@ -2663,7 +2633,9 @@ fn :: parse mul loop (RExpr, [RToken]) => RExpr [RToken]
       parse mul loop (left, ((TokIdent "clmulhi"):rest)) =
         r = parse app expr rest
         parse mul combine OpClmulHi left r
-      parse mul loop res               =  res
+      parse mul loop res               =  res ->
+        | (left, ((TokIdent "as"):((TokIdent ty):rest))) and (fuse width digit ty) > 0 => parse mul loop (fuse as node left ty, rest)
+        | otherwise => res
 
 fn :: parse mul combine RBinOp RExpr (RExpr, [RToken]) => RExpr [RToken]
       parse mul combine bop left (right, rest) =
@@ -2677,14 +2649,12 @@ fn :: parse matmul combine RExpr (RExpr, [RToken]) => RExpr [RToken]
 
 fn :: is seq mask tokens [RToken] => Bool
       is seq mask tokens (TokLParen:TokPlus:_) = True
-      is seq mask tokens (TokLParen:(TokIdent s):TokPlus:_) =
-        | s == "_" or s == "__" or s == "___" => True
-      is seq mask tokens (TokLParen:(TokIdent s):(TokIdent _):_) =
-        | s == "_" or s == "__" or s == "___" => True
-      is seq mask tokens (TokLParen:(TokIdent s):TokRParen:_) =
-        | s == "_" or s == "__" or s == "___" => True
       is seq mask tokens (TokLParen:(TokInt _):(TokInt _):_) = True
-      is seq mask tokens _        =  False
+      is seq mask tokens v =  v ->
+        | TokLParen:((TokIdent s):(TokPlus:_)) and (s == "_" or s == "__" or s == "___") => True
+        | TokLParen:((TokIdent s):((TokIdent _):_)) and (s == "_" or s == "__" or s == "___") => True
+        | TokLParen:((TokIdent s):(TokRParen:_)) and (s == "_" or s == "__" or s == "___") => True
+        | otherwise => False
 
 fn :: scan seq mask [RToken]          String => String [RToken]
       scan seq mask (TokRParen:rest)  acc    =  (acc, rest)
@@ -2763,11 +2733,11 @@ fn :: parse agent sink opt more ([RExpr], [RToken]) ([RExpr], [RToken]) => [RExp
         parse agent sink comma opts (acc_args :: more_args, rest2)
 
 fn :: parse agent sink comma after nl [RExpr] [RToken] [RToken] => [RExpr] [RToken]
-      parse agent sink comma after nl args _ ((TokIdent kw):rest) =
-        | kw == "mailbox" or kw == "drain" =>
+      parse agent sink comma after nl args orig_after_comma v =  v ->
+        | (TokIdent kw):rest and (kw == "mailbox" or kw == "drain") =>
           parse agent sink opt more (args, rest) (parse atom list ([TokIdent kw] :: rest))
-      parse agent sink comma after nl args orig_after_comma _ =
-        (args, [TokComma] :: orig_after_comma)
+        | otherwise =>
+          (args, [TokComma] :: orig_after_comma)
 
 fn :: parse agent sink comma opts ([RExpr], [RToken]) => [RExpr] [RToken]
       parse agent sink comma opts (args, (TokComma:after_comma)) =
@@ -2779,28 +2749,28 @@ fn :: is tok sink [RToken] => Bool
       is tok sink _ = False
 
 fn :: parse app tail (RExpr, [RToken]) => RExpr [RToken]
-      parse app tail ((EVar name), (TokLParen:rest)) =
-        | is seq mask tokens ([TokLParen] :: rest) => finish seq select (EVar name) (scan seq mask rest "")
-      parse app tail ((EVar name), rest) =
-        | is record update start rest => parse record update (EVar name) rest
-        | name == "echo" => finish echo call (parse atom list rest)
-        | name == "agent" and (is tok sink rest) => check record update tail (finish fn or out call (EVar name) name (parse agent sink comma opts (parse atom list rest)))
-        | starts an argument rest => check record update tail (finish fn or out call (EVar name) name (parse atom list rest))
-        | otherwise => (EVar name, rest)
+      parse app tail ((EVar name), rest) =  rest ->
+        | TokLParen:rest2 and is seq mask tokens ([TokLParen] :: rest2) => finish seq select (EVar name) (scan seq mask rest2 "")
+        | otherwise =>
+          | is record update start rest => parse record update (EVar name) rest
+          | name == "echo" => finish echo call (parse atom list rest)
+          | name == "agent" and (is tok sink rest) => check record update tail (finish fn or out call (EVar name) name (parse agent sink comma opts (parse atom list rest)))
+          | starts an argument rest => check record update tail (finish fn or out call (EVar name) name (parse atom list rest))
+          | otherwise => (EVar name, rest)
       parse app tail (first_e, rest) =
         | is record update start rest => parse record update first_e rest
         | starts an argument rest => check record update tail (finish chain or out first_e (parse atom list rest))
         | otherwise => (first_e, rest)
 
 fn :: finish fn or out call RExpr String ([RExpr], [RToken]) => RExpr [RToken]
-      finish fn or out call first_e _ (((EVar w):[]), rest) =
-        | w == "out" => (EOut first_e, rest)
-      finish fn or out call _ name (args, rest) = (ECall name args, rest)
+      finish fn or out call first_e name (args, rest) =  args ->
+        | (EVar w):[] and w == "out" => (EOut first_e, rest)
+        | otherwise => (ECall name args, rest)
 
 fn :: finish chain or out RExpr ([RExpr], [RToken]) => RExpr [RToken]
-      finish chain or out first_e (((EVar w):[]), rest) =
-        | w == "out" => (EOut first_e, rest)
-      finish chain or out first_e (args, rest) = (ECall "__chain__" ([first_e] :: args), rest)
+      finish chain or out first_e (args, rest) =  args ->
+        | (EVar w):[] and w == "out" => (EOut first_e, rest)
+        | otherwise => (ECall "__chain__" ([first_e] :: args), rest)
 
 fn :: parse atom list [RToken] => [RExpr] [RToken]
       parse atom list ts =
@@ -2845,15 +2815,12 @@ fn :: parse atom base [RToken]           => RExpr [RToken]
       parse atom base (TokAnd:rest)      =  (EVar "and", rest)
       parse atom base (TokOr:rest)       =  (EVar "or", rest)
       parse atom base (TokXor:rest)      =  (EVar "xor", rest)
-      parse atom base ((TokIdent s):TokLBracket:rest) =
-        | (s == "Tensor" or s == "Tensor_GPU") and (is tensor alloc rest) => tensor alloc of (tensor elem prefix rest)
-      parse atom base ((TokIdent s):TokIdxLBracket:rest) =
-        | (s == "Tensor" or s == "Tensor_GPU") and (is tensor alloc rest) => tensor alloc of (tensor elem prefix rest)
-      parse atom base ((TokIdent s):TokLBracket:rest) =
-        | s == "Tensor" or s == "Tensor_GPU" => finish tensor lit (parse comma exprs rest)
-      parse atom base ((TokIdent s):TokIdxLBracket:rest) =
-        | s == "Tensor" or s == "Tensor_GPU" => finish tensor lit (parse comma exprs rest)
-      parse atom base ((TokIdent s):rest) = (EVar s, rest)
+      parse atom base ((TokIdent s):rest) =  rest ->
+        | TokLBracket:rest5 and (s == "Tensor" or s == "Tensor_GPU") and (is tensor alloc rest5) => tensor alloc of (tensor elem prefix rest5)
+        | TokIdxLBracket:rest4 and (s == "Tensor" or s == "Tensor_GPU") and (is tensor alloc rest4) => tensor alloc of (tensor elem prefix rest4)
+        | TokLBracket:rest3 and (s == "Tensor" or s == "Tensor_GPU") => finish tensor lit (parse comma exprs rest3)
+        | TokIdxLBracket:rest2 and (s == "Tensor" or s == "Tensor_GPU") => finish tensor lit (parse comma exprs rest2)
+        | otherwise => (EVar s, rest)
       parse atom base (TokMinus:(TokInt n):rest) = (EInt (0 - n), rest)
       parse atom base (TokMinus:(TokIntMin _):rest) = (EInt (int lit min), rest)
       parse atom base ((TokIntMin s):rest) = (ECall "__syntax_error__" [EStr (int lit range msg s)], rest)
@@ -2889,21 +2856,21 @@ fn :: is lambda param ident String => Bool
 fn :: scan lambda tuple params [RToken] [String] => Bool [String] [RToken]
       scan lambda tuple params (TokRParen:rest) acc = ((str list count acc) >= 2, acc, rest)
       scan lambda tuple params (TokComma:rest) acc = scan lambda tuple params rest acc
-      scan lambda tuple params ((TokIdent p):rest) acc =
-        | is lambda param ident p => scan lambda tuple params rest (acc :: [p])
       scan lambda tuple params (TokType:rest) acc = scan lambda tuple params rest (acc :: ["type"])
       scan lambda tuple params (TokWith:rest) acc = scan lambda tuple params rest (acc :: ["with"])
-      scan lambda tuple params ts _ = (False, [], ts)
+      scan lambda tuple params ts acc =  ts ->
+        | (TokIdent p):rest and is lambda param ident p => scan lambda tuple params rest (acc :: [p])
+        | otherwise => (False, [], ts)
 
 fn :: is paren lambda [RToken] Bool => Bool
       is paren lambda (TokFatArrow:_) has_p = has_p
-      is paren lambda ((TokIdent p):rest) _ =
-        | is lambda param ident p => is paren lambda rest True
       is paren lambda (TokType:rest) _ = is paren lambda rest True
       is paren lambda (TokWith:rest) _ = is paren lambda rest True
       is paren lambda (TokLParen:rest) _ =
         is paren lambda tuple (scan lambda tuple params rest [])
-      is paren lambda _ _ = False
+      is paren lambda v _ =  v ->
+        | (TokIdent p):rest and is lambda param ident p => is paren lambda rest True
+        | otherwise => False
 
 fn :: is paren lambda tuple (Bool, [String], [RToken]) => Bool
       is paren lambda tuple (True, _, after_tup) = is paren lambda after_tup True
@@ -2911,10 +2878,10 @@ fn :: is paren lambda tuple (Bool, [String], [RToken]) => Bool
 
 fn :: is paren type arrow [RToken] Bool => Bool
       is paren type arrow (TokFatArrow:_) has_t = has_t
-      is paren type arrow ((TokIdent s):rest) _ =
-        | is upper ident s => is paren type arrow rest True
       is paren type arrow (TokComma:rest) has_t = is paren type arrow rest has_t
-      is paren type arrow _ _ = False
+      is paren type arrow v _ =  v ->
+        | (TokIdent s):rest and is upper ident s => is paren type arrow rest True
+        | otherwise => False
 
 fn :: parse lambda expr [RToken] [RExpr] => RExpr [RToken]
       parse lambda expr (TokFatArrow:rest) params =
@@ -3017,11 +2984,11 @@ fn :: parse postfix index (RExpr, [RToken]) => RExpr [RToken]
       parse postfix index ((EVar v), (TokIdxLBracket:rest)) =
         idx_res = collect bracket indices ([TokIdxLBracket] :: rest) []
         finish index expr (EVar v) idx_res
-      parse postfix index ((EVar v), (TokLParen:rest)) =
-        | is trailing underscore ident v =>
+      parse postfix index res               =  res ->
+        | ((EVar v), (TokLParen:rest)) and is trailing underscore ident v =>
           base_e = EVar (str slice v 0 ((str len v) - 1))
           check chained subscript (parse subscript paren base_e rest)
-      parse postfix index res               =  check chained subscript res
+        | otherwise => check chained subscript res
 
 fn :: check chained subscript (RExpr, [RToken]) => RExpr [RToken]
       check chained subscript (base_e, ((TokIdent "_"):TokLParen:rest)) =
@@ -3196,7 +3163,20 @@ fn :: prepend guard RGuard ([RGuard], [RToken]) => [RGuard] [RToken]
       prepend guard g      (gs, rest)           =  ([g] :: gs, rest)
 
 fn :: finish guard expr ([RGuard], [RToken]) => RExpr [RToken]
-      finish guard expr (guards, rest)       =  (EGuard guards, rest)
+      finish guard expr (guards, rest)       =  (EGuard (complete guards guards), rest)
+
+-- FR-COMP-038 (Guards 5): a guard block covers every case, so its last guard is `| otherwise =>`.
+-- A block without it gets a last guard whose result is the error; nothing falls to the next clause.
+fn :: complete guards [RGuard] => [RGuard]
+      complete guards gs =  gs :: (missing otherwise gs)
+
+fn :: missing otherwise [RGuard] => [RGuard]
+      missing otherwise ((GuardBranch (EBool True) _):[]) =  []
+      missing otherwise (_:(g:rest)) =  missing otherwise (g:rest)
+      missing otherwise _ =  [GuardBranch (EBool True) (ECall "__syntax_error__" [EStr no otherwise message])]
+
+fn :: no otherwise message => String
+      no otherwise message =  "a guard block covers every case: end it with `| otherwise => result`; to go on to another case when a condition fails, write arms: `v ->` then `| pattern and condition => result` (FR-COMP-038)"
 
 -- ── Pattern arms (FR-COMP-038) ──────────────────────────────
 -- @implements FR-COMP-038
@@ -3217,6 +3197,8 @@ fn :: finish arms ([RExpr], [RToken]) => RExpr [RToken]
 fn :: parse arm list [RToken] => [RExpr] [RToken]
       parse arm list (TokPipe:TokOtherwise:TokFatArrow:rest) =
         parse arm after pat (PatWild, [TokFatArrow] :: rest)
+      parse arm list (TokPipe:(TokIdent "_"):TokFatArrow:rest) =
+        parse arm after body PatWild (EBool True) (wild arm body (parse case body rest))
       parse arm list (TokPipe:rest) =  parse arm after pat (arm pattern rest)
       parse arm list ts =  ([], ts)
 
@@ -3235,6 +3217,14 @@ fn :: parse arm after pat (RPattern, [RToken]) => [RExpr] [RToken]
         | (_, after) => ([ECall "__arm__" [EVar "_", EBool True, ECall "__syntax_error__" [EStr arm form message]]], skip to newline after)
       parse arm after pat (_, rest) =
         ([ECall "__arm__" [EVar "_", EBool True, ECall "__syntax_error__" [EStr arm form message]]], skip to newline rest)
+
+-- FR-COMP-038 (Arms 3): the arm that takes every other value is `| otherwise =>`; `| _ =>` is
+-- read (so the parser goes on after it) and its result is an error. `_` inside a pattern stays.
+fn :: wild arm body (RExpr, [RToken]) => RExpr [RToken]
+      wild arm body (_, rest) =  (ECall "__syntax_error__" [EStr wild arm message], rest)
+
+fn :: wild arm message => String
+      wild arm message =  "the arm that takes every other value is written `| otherwise => result`, not `| _ => result` (FR-COMP-038)"
 
 fn :: arm form message => String
       arm form message =  "a pattern arm is written `| pattern => result` or `| pattern and condition => result` (FR-COMP-038)"
@@ -3411,9 +3401,9 @@ fn :: parse pipe where binds [RToken] => [RWhereBind] [RToken]
         parse pipe where step ts clean
 
 fn :: parse pipe where step [RToken] [RToken] => [RWhereBind] [RToken]
-      parse pipe where step _ (TokDoublePipe:rest) =
-        | line has arrow rest => parse pipe where target (parse expr rest)
-      parse pipe where step orig_ts _ = ([], orig_ts)
+      parse pipe where step orig_ts v =  v ->
+        | TokDoublePipe:rest and line has arrow rest => parse pipe where target (parse expr rest)
+        | otherwise => ([], orig_ts)
 
 fn :: parse pipe where target (RExpr, [RToken]) => [RWhereBind] [RToken]
       parse pipe where target (e, (TokArrow:(TokIdent v):TokIdxLBracket:rest)) =
@@ -3456,9 +3446,9 @@ fn :: check trailing where (RExpr, [RToken]) => RExpr [RToken]
         check trailing where tok body rest clean
 
 fn :: check trailing where tok RExpr [RToken] [RToken] => RExpr [RToken]
-      check trailing where tok body _ (TokDoublePipe:after_dp) =
-        | line has arrow after_dp => finish where expr body (parse pipe where binds ([TokDoublePipe] :: after_dp))
-      check trailing where tok body orig_rest _ = (body, orig_rest)
+      check trailing where tok body orig_rest v =  v ->
+        | TokDoublePipe:after_dp and line has arrow after_dp => finish where expr body (parse pipe where binds ([TokDoublePipe] :: after_dp))
+        | otherwise => (body, orig_rest)
 
 fn :: finish where expr RExpr ([RWhereBind], [RToken]) => RExpr [RToken]
       finish where expr body  (binds, rest)            =  (EWhere body binds, rest)
@@ -3510,9 +3500,9 @@ fn :: has unparenthesized fat arrow [RToken] => Bool
       has unparenthesized fat arrow (TokEof:_) = False
       has unparenthesized fat arrow (TokLParen:_) = False
       has unparenthesized fat arrow (TokFatArrow:_) = True
-      has unparenthesized fat arrow ((TokIdent p):rest) =
-        | is lambda param ident p => has unparenthesized fat arrow rest
-      has unparenthesized fat arrow _ = False
+      has unparenthesized fat arrow v =  v ->
+        | (TokIdent p):rest and is lambda param ident p => has unparenthesized fat arrow rest
+        | otherwise => False
 
 fn :: parse let rhs [RToken]          => RExpr [RToken]
       parse let rhs (TokNewline:rest) =
@@ -3537,9 +3527,9 @@ fn :: parse let rhs newline [RToken] [RToken] => RExpr [RToken]
         check trailing comma and where (parse expr orig_rest)
 
 fn :: wrap subscript let rhs (RExpr, [RToken]) => RExpr [RToken]
-      wrap subscript let rhs ((EVar rhs_v), rest) =
-        | is subscript ident rhs_v => (ECall ":tensor-clone:" [EVar (extract fst str (split subscript rhs_v))], rest)
-      wrap subscript let rhs res               =  res
+      wrap subscript let rhs res               =  res ->
+        | ((EVar rhs_v), rest) and is subscript ident rhs_v => (ECall ":tensor-clone:" [EVar (extract fst str (split subscript rhs_v))], rest)
+        | otherwise => res
 
 fn :: collect ident lhs list [RToken] [String] => Bool [String] [RToken]
       collect ident lhs list ((TokIdent v):TokComma:rest) acc =
@@ -3574,12 +3564,12 @@ fn :: parse tuple destructure stmt String (Bool, [String], [RToken]) [RToken] =>
         finish expr stmt (parse expr ([TokIdent first_v, TokComma] :: orig_rest))
 
 fn :: collect multi subscript lhs [RToken] [RExpr] => Bool [RExpr] [RToken]
-      collect multi subscript lhs ((TokIdent vk):TokLParen:rest) acc =
-        | is trailing underscore ident vk =>
+      collect multi subscript lhs ts acc =  ts ->
+        | (TokIdent vk):(TokLParen:rest) and is trailing underscore ident vk =>
           tk = str slice vk 0 ((str len vk) - 1)
           collect multi subscript one tk acc (parse comma exprs rest)
-      collect multi subscript lhs ts acc =
-        (False, acc, ts)
+        | otherwise =>
+          (False, acc, ts)
 
 fn :: collect multi subscript one String [RExpr] ([RExpr], [RToken]) => Bool [RExpr] [RToken]
       collect multi subscript one tk acc (idxs, (TokComma:rest)) =
@@ -3664,16 +3654,14 @@ fn :: parse block line ident String [RToken] => [RStmt] [RToken]
         | otherwise =>
           e_res = parse let rhs rest
           finish let stmt name e_res
-      parse block line ident name (TokComma:rest) =
-        | line has equals rest => parse tuple destructure stmt name (collect ident lhs list rest [name]) rest
-      parse block line ident name (TokLParen:rest) =
-        | (is trailing underscore ident name) and (line has equals rest) =>
-          parse subscript assign stmt (str slice name 0 ((str len name) - 1)) name rest
-      parse block line ident name (TokIdxLBracket:rest) =
-        | line has equals rest => parse block idx assign name ([TokIdxLBracket] :: rest) (collect bracket indices ([TokIdxLBracket] :: rest) [])
-      parse block line ident name rest =
-        | (line has equals rest) or (line has fat arrow rest) => ([], [TokIdent name] :: rest)
-        | otherwise => finish expr stmt (parse expr ([TokIdent name] :: rest))
+      parse block line ident name rest =  rest ->
+        | TokComma:rest4 and line has equals rest4 => parse tuple destructure stmt name (collect ident lhs list rest4 [name]) rest4
+        | TokLParen:rest3 and (is trailing underscore ident name) and (line has equals rest3) =>
+          parse subscript assign stmt (str slice name 0 ((str len name) - 1)) name rest3
+        | TokIdxLBracket:rest2 and line has equals rest2 => parse block idx assign name ([TokIdxLBracket] :: rest2) (collect bracket indices ([TokIdxLBracket] :: rest2) [])
+        | otherwise =>
+          | (line has equals rest) or (line has fat arrow rest) => ([], [TokIdent name] :: rest)
+          | otherwise => finish expr stmt (parse expr ([TokIdent name] :: rest))
 
 fn :: parse block idx assign String [RToken] ([RExpr], [RToken]) => [RStmt] [RToken]
       parse block idx assign name _ (idxs, (TokEquals:rest)) =
@@ -3729,8 +3717,6 @@ fn :: parse block safe dispatch [RToken]          => [RStmt] [RToken]
       parse block safe dispatch (TokPipe:rest)    =  ([], [TokPipe] :: rest)
       parse block safe dispatch (TokPipeDot:rest) =  ([], [TokPipeDot] :: rest)
       parse block safe dispatch (TokDoublePipeDot:rest) = ([], [TokDoublePipeDot] :: rest)
-      parse block safe dispatch (TokDoublePipe:rest) =
-        | line has arrow rest => finish dpipe stmt (parse case body dpipe ([TokDoublePipe] :: rest))
       parse block safe dispatch (TokMut:(TokIdent name):TokEquals:rest) =
         e_res = parse let rhs rest
         finish mut stmt name e_res
@@ -3752,9 +3738,11 @@ fn :: parse block safe dispatch [RToken]          => [RStmt] [RToken]
       parse block safe dispatch (TokWith:rest) =
         | is with block start ([TokWith] :: rest) => finish expr stmt (parse expr ([TokWith] :: rest))
         | otherwise => parse block line ident "with" rest
-      parse block safe dispatch ts =
-        | (is top decl start ts) or (line has fat arrow ts) => ([], ts)
-        | otherwise => finish expr stmt (parse expr ts)
+      parse block safe dispatch ts =  ts ->
+        | TokDoublePipe:rest and line has arrow rest => finish dpipe stmt (parse case body dpipe ([TokDoublePipe] :: rest))
+        | otherwise =>
+          | (is top decl start ts) or (line has fat arrow ts) => ([], ts)
+          | otherwise => finish expr stmt (parse expr ts)
 
 fn :: prepend stmt RStmt ([RStmt], [RToken]) => [RStmt] [RToken]
       prepend stmt s     (ss, rest)          =  ([s] :: ss, rest)
@@ -3823,12 +3811,12 @@ fn :: guard without equals message => String
 
 -- The clause that has the error says in which function it is, so that it can be found.
 fn :: name guard error String RFnCase => RFnCase
-      name guard error fn_name (FnCase pats [] (ECall "__syntax_error__" ((EStr msg):[]))) =
-        | msg == (guard without equals message) => FnCase pats [] (ECall "__syntax_error__" [EStr (msg + " (in the function '" + fn_name + "')")])
-      name guard error _ c =  c
+      name guard error fn_name c =  c ->
+        | FnCase pats [] (ECall "__syntax_error__" ((EStr msg):[])) and msg == (guard without equals message) => FnCase pats [] (ECall "__syntax_error__" [EStr (msg + " (in the function '" + fn_name + "')")])
+        | otherwise => c
 
 fn :: finish guarded case [RPattern] ([RGuard], [RToken]) => RFnCase [RToken]
-      finish guarded case pats       (guards, rest)       =  (FnCase pats guards EUnit, rest)
+      finish guarded case pats       (guards, rest)       =  (FnCase pats (complete guards guards) EUnit, rest)
 
 fn :: finish body case [RPattern] (RExpr, [RToken]) => RFnCase [RToken]
       finish body case pats       (body, rest)      =  (FnCase pats [] body, rest)
@@ -3841,17 +3829,16 @@ fn :: parse fn cases check String [RFnCase] [RToken] => [RFnCase] [RToken]
       parse fn cases check fn_name acc ((TokIdent s):rest) =
         | (encode literal underscores s) == fn_name => parse fn cases cont fn_name acc (parse fn case from rest)
         | otherwise => (acc, [TokIdent s] :: rest)
-      parse fn cases check "fn" acc (TokFn:rest) =
-        | not (is top decl start ([TokFn] :: rest)) =>
-          parse fn cases cont "fn" acc (parse fn case from rest)
-      parse fn cases check "op" acc (TokOp:rest) =
-        | not (is top decl start ([TokOp] :: rest)) =>
-          parse fn cases cont "op" acc (parse fn case from rest)
       parse fn cases check "type" acc (TokType:rest) =
         parse fn cases cont "type" acc (parse fn case from rest)
       parse fn cases check "with" acc (TokWith:rest) =
         parse fn cases cont "with" acc (parse fn case from rest)
-      parse fn cases check _ acc ts = (acc, ts)
+      parse fn cases check v acc ts =  (v, ts) ->
+        | ("fn", (TokFn:rest)) and not (is top decl start ([TokFn] :: rest)) =>
+          parse fn cases cont "fn" acc (parse fn case from rest)
+        | ("op", (TokOp:rest)) and not (is top decl start ([TokOp] :: rest)) =>
+          parse fn cases cont "op" acc (parse fn case from rest)
+        | otherwise => (acc, ts)
 
 fn :: parse fn cases cont String [RFnCase] (RFnCase, [RToken]) => [RFnCase] [RToken]
       parse fn cases cont fn_name acc (c, rest) =  parse fn cases check fn_name (acc :: [name guard error fn_name c]) (skip newlines rest)
@@ -3889,60 +3876,60 @@ fn :: join words underscore [String] => String
       join words underscore (w:ws)   =  w + "_" + (join words underscore ws)
 
 fn :: scan op header [RToken] [String] [String] [Bool] => [String] [String] [Bool] [RToken]
-      -- the header ends at the end of the line: the tokens are given back as they came, with the
-      -- newline first. Up to 1.0.61 the newline was taken off and put back (`[TokNewline] :: rest`),
-      -- which makes a copy of all the tokens that are left; the strict pass does it once for each
-      -- header of the program (1.3 GB when the copies were kept, 2.5 s when they were not).
       scan op header ts words params tmpl =
+        -- the header ends at the end of the line: the tokens are given back as they came, with the
+        -- newline first. Up to 1.0.61 the newline was taken off and put back (`[TokNewline] :: rest`),
+        -- which makes a copy of all the tokens that are left; the strict pass does it once for each
+        -- header of the program (1.3 GB when the copies were kept, 2.5 s when they were not).
         | (tok head ts) == TokNewline or (tok head ts) == TokEof => (words, params, tmpl, ts)
-      scan op header (TokFatArrow:rest) words params tmpl = (words, params, tmpl, rest)
-      scan op header (TokArrow:rest) words params tmpl = (words, params, tmpl, rest)
-      scan op header [] words params tmpl = (words, params, tmpl, [])
-      scan op header ((TokIdent s):rest) words params tmpl =
-        | is upper ident s => scan op type slot words params tmpl (parse type tok ([TokIdent s] :: rest))
-        | otherwise => scan op header rest (words :: [encode literal underscores s]) params (tmpl :: [False])
-      scan op header (TokFn:rest) words params tmpl =
-        scan op header rest (words :: ["fn"]) params (tmpl :: [False])
-      scan op header (TokOp:rest) words params tmpl =
-        scan op header rest (words :: ["op"]) params (tmpl :: [False])
-      scan op header (TokImport:rest) words params tmpl =
-        scan op header rest (words :: ["import"]) params (tmpl :: [False])
-      scan op header (TokDo:rest) words params tmpl =
-        scan op header rest (words :: ["do"]) params (tmpl :: [False])
-      scan op header (TokHardware:rest) words params tmpl =
-        scan op header rest (words :: ["hardware"]) params (tmpl :: [False])
-      scan op header (TokOtherwise:rest) words params tmpl =
-        scan op header rest (words :: ["otherwise"]) params (tmpl :: [False])
-      scan op header (TokMut:rest) words params tmpl =
-        scan op header rest (words :: ["mut"]) params (tmpl :: [False])
-      scan op header (TokType:rest) words params tmpl =
-        scan op header rest (words :: ["type"]) params (tmpl :: [False])
-      scan op header (TokWith:rest) words params tmpl =
-        scan op header rest (words :: ["with"]) params (tmpl :: [False])
-      scan op header (TokAnd:rest) words params tmpl =
-        scan op header rest (words :: ["and"]) params (tmpl :: [False])
-      scan op header (TokOr:rest) words params tmpl =
-        scan op header rest (words :: ["or"]) params (tmpl :: [False])
-      scan op header (TokXor:rest) words params tmpl =
-        scan op header rest (words :: ["xor"]) params (tmpl :: [False])
-      scan op header (TokNot:rest) words params tmpl =
-        scan op header rest (words :: ["not"]) params (tmpl :: [False])
-      scan op header (TokPlus:rest) words params tmpl =
-        scan op header rest (words :: ["+"]) params (tmpl :: [False])
-      scan op header (TokMinus:rest) words params tmpl =
-        scan op header rest (words :: ["-"]) params (tmpl :: [False])
-      scan op header (TokStar:rest) words params tmpl =
-        scan op header rest (words :: ["*"]) params (tmpl :: [False])
-      scan op header (TokSlash:rest) words params tmpl =
-        scan op header rest (words :: ["/"]) params (tmpl :: [False])
-      scan op header (TokPercent:rest) words params tmpl =
-        scan op header rest (words :: ["%"]) params (tmpl :: [False])
-      scan op header (TokLParen:rest) words params tmpl =
-        scan op type slot words params tmpl (parse type tok ([TokLParen] :: rest))
-      scan op header (TokLBracket:rest) words params tmpl =
-        scan op type slot words params tmpl (parse type tok ([TokLBracket] :: rest))
-      scan op header (_:rest) words params tmpl =
-        scan op header rest words params tmpl
+        | otherwise => ts ->
+          | TokFatArrow:rest => (words, params, tmpl, rest)
+          | TokArrow:rest => (words, params, tmpl, rest)
+          | [] => (words, params, tmpl, [])
+          | (TokIdent s):rest and is upper ident s => scan op type slot words params tmpl (parse type tok ([TokIdent s] :: rest))
+          | (TokIdent s):rest => scan op header rest (words :: [encode literal underscores s]) params (tmpl :: [False])
+          | TokFn:rest =>
+            scan op header rest (words :: ["fn"]) params (tmpl :: [False])
+          | TokOp:rest =>
+            scan op header rest (words :: ["op"]) params (tmpl :: [False])
+          | TokImport:rest =>
+            scan op header rest (words :: ["import"]) params (tmpl :: [False])
+          | TokDo:rest =>
+            scan op header rest (words :: ["do"]) params (tmpl :: [False])
+          | TokHardware:rest =>
+            scan op header rest (words :: ["hardware"]) params (tmpl :: [False])
+          | TokOtherwise:rest =>
+            scan op header rest (words :: ["otherwise"]) params (tmpl :: [False])
+          | TokMut:rest =>
+            scan op header rest (words :: ["mut"]) params (tmpl :: [False])
+          | TokType:rest =>
+            scan op header rest (words :: ["type"]) params (tmpl :: [False])
+          | TokWith:rest =>
+            scan op header rest (words :: ["with"]) params (tmpl :: [False])
+          | TokAnd:rest =>
+            scan op header rest (words :: ["and"]) params (tmpl :: [False])
+          | TokOr:rest =>
+            scan op header rest (words :: ["or"]) params (tmpl :: [False])
+          | TokXor:rest =>
+            scan op header rest (words :: ["xor"]) params (tmpl :: [False])
+          | TokNot:rest =>
+            scan op header rest (words :: ["not"]) params (tmpl :: [False])
+          | TokPlus:rest =>
+            scan op header rest (words :: ["+"]) params (tmpl :: [False])
+          | TokMinus:rest =>
+            scan op header rest (words :: ["-"]) params (tmpl :: [False])
+          | TokStar:rest =>
+            scan op header rest (words :: ["*"]) params (tmpl :: [False])
+          | TokSlash:rest =>
+            scan op header rest (words :: ["/"]) params (tmpl :: [False])
+          | TokPercent:rest =>
+            scan op header rest (words :: ["%"]) params (tmpl :: [False])
+          | TokLParen:rest =>
+            scan op type slot words params tmpl (parse type tok ([TokLParen] :: rest))
+          | TokLBracket:rest =>
+            scan op type slot words params tmpl (parse type tok ([TokLBracket] :: rest))
+          | _:rest =>
+            scan op header rest words params tmpl
 
 fn :: scan op type slot [String] [String] [Bool] (String, [RToken]) => [String] [String] [Bool] [RToken]
       scan op type slot words params tmpl (ty_str, rest) =
@@ -3974,12 +3961,12 @@ fn :: try parse op template [Bool] [String] [RToken] [RPattern] => Bool [RPatter
       try parse op template [] _ ts pats = (True, pats, ts)
       try parse op template (True:_) [] (TokEquals:rest) pats = (True, pats, [TokEquals] :: rest)
       try parse op template (True:_) [] (TokNewline:TokPipe:rest) pats = (True, pats, [TokNewline, TokPipe] :: rest)
-      try parse op template (True:t_rest) (kw:kw_rest) (tok:ts_rest) pats =
-        | (pat list count pats) > 0 and (tok head ts_rest) != TokColonColon and (match op keyword tok kw) =>
+      try parse op template (True:t_rest) kws ts pats =  (kws, ts) ->
+        | ((kw:kw_rest), (tok:ts_rest)) and (pat list count pats) > 0 and (tok head ts_rest) != TokColonColon and (match op keyword tok kw) =>
           try parse op template (skip true slots t_rest) kw_rest ts_rest pats
-      try parse op template (True:t_rest) kws ts pats =
-        | is top decl start ts => (False, [], ts)
-        | otherwise => try parse op pat t_rest kws pats (parse pattern ts)
+        | otherwise =>
+          | is top decl start ts => (False, [], ts)
+          | otherwise => try parse op pat t_rest kws pats (parse pattern ts)
       try parse op template (False:t_rest) (kw:kw_rest) (tok:ts_rest) pats =
         | (tok head ts_rest) != TokColonColon and (match op keyword tok kw) => try parse op template t_rest kw_rest ts_rest pats
         | otherwise => (False, [], [tok] :: ts_rest)
@@ -4029,18 +4016,14 @@ fn :: parse bare decl [RToken] => RFnDef [RToken]
         dispatch bare decl ts hdr
 
 fn :: dispatch bare decl [RToken] ([String], [String], [Bool], [RToken]) => RFnDef [RToken]
-      dispatch bare decl ((TokIdent name):rest) (words, _, tmpl, _) =
-        | is prefix fn tmpl tmpl words => parse fn decl ret (encode literal underscores name) (parse param types rest)
-      dispatch bare decl (TokFn:rest) (words, _, tmpl, _) =
-        | is prefix fn tmpl tmpl words => parse fn decl ret "fn" (parse param types rest)
-      dispatch bare decl (TokOp:rest) (words, _, tmpl, _) =
-        | is prefix fn tmpl tmpl words => parse fn decl ret "op" (parse param types rest)
-      dispatch bare decl (TokType:rest) (words, _, tmpl, _) =
-        | is prefix fn tmpl tmpl words => parse fn decl ret "type" (parse param types rest)
-      dispatch bare decl (TokWith:rest) (words, _, tmpl, _) =
-        | is prefix fn tmpl tmpl words => parse fn decl ret "with" (parse param types rest)
-      dispatch bare decl _ hdr =
-        finish op header hdr
+      dispatch bare decl v hdr =  (v, hdr) ->
+        | (((TokIdent name):rest), (words, _, tmpl, _)) and is prefix fn tmpl tmpl words => parse fn decl ret (encode literal underscores name) (parse param types rest)
+        | ((TokFn:rest), (words, _, tmpl, _)) and is prefix fn tmpl tmpl words => parse fn decl ret "fn" (parse param types rest)
+        | ((TokOp:rest), (words, _, tmpl, _)) and is prefix fn tmpl tmpl words => parse fn decl ret "op" (parse param types rest)
+        | ((TokType:rest), (words, _, tmpl, _)) and is prefix fn tmpl tmpl words => parse fn decl ret "type" (parse param types rest)
+        | ((TokWith:rest), (words, _, tmpl, _)) and is prefix fn tmpl tmpl words => parse fn decl ret "with" (parse param types rest)
+        | otherwise =>
+          finish op header hdr
 
 -- A declaration without a name (`fn ::` alone, `fn :: => Int`, `fn :: 5`) has no words: the
 -- clauses of a function without words matched nothing and the parser read them without end,
@@ -4206,9 +4189,9 @@ fn :: prepend field RField ([RField], [RToken]) => [RField] [RToken]
 
 fn :: collect type decl params [RToken] [String] => [String] [RToken]
       collect type decl params (TokEquals:rest) acc = (acc, [TokEquals] :: rest)
-      collect type decl params ((TokIdent p):rest) acc =
-        | is upper ident p => collect type decl params rest (acc :: [p])
-      collect type decl params ts acc = (acc, ts)
+      collect type decl params ts acc =  ts ->
+        | (TokIdent p):rest and is upper ident p => collect type decl params rest (acc :: [p])
+        | otherwise => (acc, ts)
 
 fn :: subst one tparam str String String String => String
       subst one tparam str ty_s tp letter =
@@ -4737,14 +4720,12 @@ fn :: std builtin arity String     => Int
 
 fn :: collapse fn ref args [RExpr] [RArityEntry] => [RExpr]
       collapse fn ref args [] _ = []
-      collapse fn ref args ((EVar w1):(EVar w2):(EVar w3):(EVar w4):rest) arities =
-        | (lookup word arity arities (w1 + "_" + w2 + "_" + w3 + "_" + w4)) >= 0 => [EVar (w1 + "_" + w2 + "_" + w3 + "_" + w4)] :: (collapse fn ref args rest arities)
-      collapse fn ref args ((EVar w1):(EVar w2):(EVar w3):rest) arities =
-        | (lookup word arity arities (w1 + "_" + w2 + "_" + w3)) >= 0 => [EVar (w1 + "_" + w2 + "_" + w3)] :: (collapse fn ref args rest arities)
-      collapse fn ref args ((EVar w1):(EVar w2):rest) arities =
-        | (lookup word arity arities (w1 + "_" + w2)) >= 0 => [EVar (w1 + "_" + w2)] :: (collapse fn ref args rest arities)
-      collapse fn ref args (e:rest) arities =
-        [e] :: (collapse fn ref args rest arities)
+      collapse fn ref args (e:rest) arities =  (e, rest) ->
+        | ((EVar w1), ((EVar w2):((EVar w3):((EVar w4):rest4)))) and (lookup word arity arities (w1 + "_" + w2 + "_" + w3 + "_" + w4)) >= 0 => [EVar (w1 + "_" + w2 + "_" + w3 + "_" + w4)] :: (collapse fn ref args rest4 arities)
+        | ((EVar w1), ((EVar w2):((EVar w3):rest3))) and (lookup word arity arities (w1 + "_" + w2 + "_" + w3)) >= 0 => [EVar (w1 + "_" + w2 + "_" + w3)] :: (collapse fn ref args rest3 arities)
+        | ((EVar w1), ((EVar w2):rest2)) and (lookup word arity arities (w1 + "_" + w2)) >= 0 => [EVar (w1 + "_" + w2)] :: (collapse fn ref args rest2 arities)
+        | otherwise =>
+          [e] :: (collapse fn ref args rest arities)
 
 -- The arity of a name made by joining words: a record field is not such a name (`has word prefix`).
 fn :: lookup word arity [RArityEntry] String => Int
@@ -4788,12 +4769,12 @@ fn :: finish send to norm String [RExpr] [RArityEntry] (Bool, [RExpr], RExpr) =>
         norm call mixfix fn_name args arities (extract mixfix call "" ([EVar fn_name] :: args) arities [])
 
 fn :: finish ask prefix [RExpr]            [RArityEntry] => RExpr
-      finish ask prefix (target:msg_atoms) arities =
-        | (expr list count msg_atoms) > 0 =>
+      finish ask prefix args               arities       =  args ->
+        | target:msg_atoms and (expr list count msg_atoms) > 0 =>
           normed_msgs = norm expr list (collapse fn ref args msg_atoms arities) arities
           ECall "ask_to" [pack send to msg normed_msgs, norm expr target arities]
-      finish ask prefix args               arities       =
-        ECall "ask" (norm expr list args arities)
+        | otherwise =>
+          ECall "ask" (norm expr list args arities)
 
 fn :: finish ask norm String [RExpr] [RArityEntry] (Bool, [RExpr], RExpr) => RExpr
       finish ask norm _ _ arities (True, msg_atoms, target) =
@@ -4810,20 +4791,20 @@ fn :: norm map in target RExpr RExpr [RArityEntry] => RExpr
         ECall ":tensor-map-rows-in:" [fn_e, norm expr base_e arities]
       norm map in target fn_e (ECall ":tensor-col-slice:" (base_e:_)) arities =
         ECall ":tensor-map-cols-in:" [fn_e, norm expr base_e arities]
-      norm map in target fn_e (EVar v) _ =
-        | is subscript ident v => ECall ":tensor-map-elems-in:" [fn_e, EVar (extract fst str (split subscript v))]
-      norm map in target fn_e target_e arities =
-        ECall ":tensor-map-elems-in:" [fn_e, norm expr target_e arities]
+      norm map in target fn_e target_e arities =  target_e ->
+        | EVar v and is subscript ident v => ECall ":tensor-map-elems-in:" [fn_e, EVar (extract fst str (split subscript v))]
+        | otherwise =>
+          ECall ":tensor-map-elems-in:" [fn_e, norm expr target_e arities]
 
 fn :: norm map pure target String RExpr RExpr [RArityEntry] => RExpr
       norm map pure target _ fn_e (ECall ":tensor-row-slice:" (base_e:_)) arities =
         ECall ":tensor-map-rows:" [fn_e, norm expr base_e arities]
       norm map pure target _ fn_e (ECall ":tensor-col-slice:" (base_e:_)) arities =
         ECall ":tensor-map-cols:" [fn_e, norm expr base_e arities]
-      norm map pure target _ fn_e (EVar v) _ =
-        | is subscript ident v => ECall ":tensor-map-elems:" [fn_e, EVar (extract fst str (split subscript v))]
-      norm map pure target fn_name fn_e target_e arities =
-        ECall fn_name [fn_e, norm expr target_e arities]
+      norm map pure target fn_name fn_e target_e arities =  target_e ->
+        | EVar v and is subscript ident v => ECall ":tensor-map-elems:" [fn_e, EVar (extract fst str (split subscript v))]
+        | otherwise =>
+          ECall fn_name [fn_e, norm expr target_e arities]
 
 fn :: norm map call String [RExpr] [RArityEntry] => RExpr
       norm map call _ (fn_arg:(EVar "in"):target_arg:[]) arities =
@@ -4849,20 +4830,18 @@ fn :: norm fold call [RExpr] [RArityEntry] => RExpr
         ECall "fold" (norm expr list args arities)
 
 fn :: take one fn ref [RExpr] [RArityEntry] => RExpr [RExpr]
-      take one fn ref ((EVar w1):(EVar w2):(EVar w3):(EVar w4):rest) arities =
-        | (lookup arity arities (w1 + "_" + w2 + "_" + w3 + "_" + w4)) >= 0 => (EVar (w1 + "_" + w2 + "_" + w3 + "_" + w4), rest)
-      take one fn ref ((EVar w1):(EVar w2):(EVar w3):rest) arities =
-        | (lookup arity arities (w1 + "_" + w2 + "_" + w3)) >= 0 => (EVar (w1 + "_" + w2 + "_" + w3), rest)
-      take one fn ref ((EVar w1):(EVar w2):rest) arities =
-        | (lookup arity arities (w1 + "_" + w2)) >= 0 => (EVar (w1 + "_" + w2), rest)
-      take one fn ref (e:rest) _ = (e, rest)
+      take one fn ref (e:rest) arities =  (e, rest) ->
+        | ((EVar w1), ((EVar w2):((EVar w3):((EVar w4):rest4)))) and (lookup arity arities (w1 + "_" + w2 + "_" + w3 + "_" + w4)) >= 0 => (EVar (w1 + "_" + w2 + "_" + w3 + "_" + w4), rest4)
+        | ((EVar w1), ((EVar w2):((EVar w3):rest3))) and (lookup arity arities (w1 + "_" + w2 + "_" + w3)) >= 0 => (EVar (w1 + "_" + w2 + "_" + w3), rest3)
+        | ((EVar w1), ((EVar w2):rest2)) and (lookup arity arities (w1 + "_" + w2)) >= 0 => (EVar (w1 + "_" + w2), rest2)
+        | otherwise => (e, rest)
       take one fn ref [] _ = (EUnit, [])
 
 fn :: consume op words String [RExpr] [RArityEntry] => String [RExpr]
-      consume op words cur ((EVar w):rest) arities =
-        | (not (str starts with w "__lambda_")) and (has word prefix arities (cur + "_" + w)) and (can complete op arities (cur + "_" + w) rest) =>
-          consume op words (cur + "_" + w) rest arities
-      consume op words cur rest _ = (cur, rest)
+      consume op words cur rest arities =  rest ->
+        | (EVar w):rest2 and (not (str starts with w "__lambda_")) and (has word prefix arities (cur + "_" + w)) and (can complete op arities (cur + "_" + w) rest2) =>
+          consume op words (cur + "_" + w) rest2 arities
+        | otherwise => (cur, rest)
 
 fn :: is infix comb word String => Bool
       is infix comb word "map"      = True
@@ -4937,14 +4916,14 @@ fn :: reduce infix mixfix RExpr (String, [RExpr]) [RArityEntry] => Bool RExpr
         reduce infix mixfix check mangled ar c_ops arities
 
 fn :: reduce infix op dispatch RExpr String [RExpr] [RArityEntry] String [RExpr] Int [RArityEntry] => Bool RExpr
-      reduce infix op dispatch acc _ _ _ mangled [] ar _ =
-        | ar >= 1 => (True, ECall mangled [acc])
-      reduce infix op dispatch acc _ _ w_cands mangled after_words ar arities =
-        | ar >= 1 and (not (has longer arity prefix w_cands mangled after_words)) =>
-          c_after = maybe collapse args after_words (ar - 1) arities
-          reduce infix op take acc mangled c_after (ar - 1) arities
-      reduce infix op dispatch acc w orig_rest w_cands _ _ _ arities =
-        reduce infix mixfix acc (extract mixfix call w orig_rest w_cands [acc]) arities
+      reduce infix op dispatch acc w orig_rest w_cands mangled after_words ar arities =  after_words ->
+        | [] and ar >= 1 => (True, ECall mangled [acc])
+        | otherwise =>
+          | ar >= 1 and (not (has longer arity prefix w_cands mangled after_words)) =>
+            c_after = maybe collapse args after_words (ar - 1) arities
+            reduce infix op take acc mangled c_after (ar - 1) arities
+          | otherwise =>
+            reduce infix mixfix acc (extract mixfix call w orig_rest w_cands [acc]) arities
 
 fn :: reduce infix op step RExpr String [RExpr] [RArityEntry] (String, [RExpr]) [RArityEntry] => Bool RExpr
       reduce infix op step acc w orig_rest w_cands (mangled, after_words) arities =
@@ -5051,11 +5030,11 @@ fn :: norm call fast or cands String [RExpr] [RArityEntry] => RExpr
           norm call with cands fn_name args arities cands (lookup arity cands fn_name)
 
 fn :: norm call chain start [RExpr] [RArityEntry] => RExpr
-      norm call chain start (first_e:rest) arities =
-        | is infix comb start rest =>
+      norm call chain start args arities =  args ->
+        | first_e:rest and is infix comb start rest =>
           norm call chain infix (first_e:rest) arities (reduce infix steps (norm expr first_e arities) rest arities)
-      norm call chain start args arities =
-        norm call chain args arities (extract mixfix call "" args arities [])
+        | otherwise =>
+          norm call chain args arities (extract mixfix call "" args arities [])
 
 fn :: norm call chain infix [RExpr] [RArityEntry] (Bool, RExpr) => RExpr
       norm call chain infix _ _ (True, res_e) = res_e
@@ -5174,17 +5153,17 @@ fn :: norm call mixfix fallback String [RExpr] [RArityEntry] String Int [RExpr] 
 
 fn :: finish postfix or partial String [RExpr] [RExpr] String Int [RExpr] [RArityEntry] => RExpr
       finish postfix or partial _ _ ((ECall f a):[]) _ _ _ _ = ECall f a
-      finish postfix or partial _ _ _ mangled ar c_ops arities =
+      finish postfix or partial orig_name normed_args _ mangled ar c_ops arities =
         | ar > 0 and (expr list count c_ops) > 0 =>
           ECall mangled (norm expr list c_ops arities)
-      finish postfix or partial orig_name normed_args _ _ _ _ _ =
-        ECall orig_name normed_args
+        | otherwise =>
+          ECall orig_name normed_args
 
 fn :: flatten mixfix rhs RExpr [RArityEntry] => [RExpr]
       flatten mixfix rhs (ECall "__chain__" args) _ = args
-      flatten mixfix rhs (ECall r_name r_args) arities =
-        | ((lookup arity arities r_name) < 0 and (not (is std builtin r_name))) or (has longer arity prefix arities r_name r_args) => [EVar r_name] :: r_args
-      flatten mixfix rhs other _             =  [other]
+      flatten mixfix rhs other arities =  other ->
+        | ECall r_name r_args and (((lookup arity arities r_name) < 0 and (not (is std builtin r_name))) or (has longer arity prefix arities r_name r_args)) => [EVar r_name] :: r_args
+        | otherwise => [other]
 
 fn :: can absorb mixfix conj String [RExpr] String RExpr [RArityEntry] => Bool
       can absorb mixfix conj fn_name args conj_word r arities =
@@ -5230,19 +5209,17 @@ fn :: norm expr RExpr              [RArityEntry] => RExpr
         | (lookup var arity arities name) == 0 => ECall name []
         | is subscript ident name => EVar (extract fst str (split subscript name))
         | otherwise => EVar name
-      norm expr (ENot (EVar fn_name)) arities =
-        | (lookup arity arities fn_name) < 0 and (can lead mixfix "not" [EVar fn_name] arities) => norm call "not" [EVar fn_name] arities
-      norm expr (ENot (ECall fn_name args)) arities =
-        | (lookup arity arities fn_name) < 0 and (can lead mixfix "not" ([EVar fn_name] :: args) arities) => norm call "not" ([EVar fn_name] :: args) arities
-      norm expr (ENot inner)       arities       =  ENot (norm expr inner arities)
-      norm expr (EOut (EVar name)) arities =
-        | (lookup arity arities (name + "_out")) == 0 => ECall (name + "_out") []
-      norm expr (EOut inner)       arities       =  EOut (norm expr inner arities)
-      norm expr (EBin bop (EVar fn_name) r) arities =
-        | (op name word bop) != "" and (lookup arity arities fn_name) < 0 and (can absorb mixfix conj fn_name [] (op name word bop) r arities) => norm call fn_name ([EVar (op name word bop)] :: (flatten mixfix rhs r arities)) arities
-      norm expr (EBin bop (ECall fn_name args) r) arities =
-        | (op name word bop) != "" and (lookup arity arities fn_name) < 0 and (can absorb mixfix conj fn_name args (op name word bop) r arities) => norm call fn_name (args :: [EVar (op name word bop)] :: (flatten mixfix rhs r arities)) arities
-      norm expr (EBin bop l r)     arities       =  EBin bop (norm expr l arities) (norm expr r arities)
+      norm expr (ENot inner)       arities       =  inner ->
+        | EVar fn_name and (lookup arity arities fn_name) < 0 and (can lead mixfix "not" [EVar fn_name] arities) => norm call "not" [EVar fn_name] arities
+        | ECall fn_name args and (lookup arity arities fn_name) < 0 and (can lead mixfix "not" ([EVar fn_name] :: args) arities) => norm call "not" ([EVar fn_name] :: args) arities
+        | otherwise => ENot (norm expr inner arities)
+      norm expr (EOut inner)       arities       =  inner ->
+        | EVar name and (lookup arity arities (name + "_out")) == 0 => ECall (name + "_out") []
+        | otherwise => EOut (norm expr inner arities)
+      norm expr (EBin bop l r)     arities       =  l ->
+        | EVar fn_name and (op name word bop) != "" and (lookup arity arities fn_name) < 0 and (can absorb mixfix conj fn_name [] (op name word bop) r arities) => norm call fn_name ([EVar (op name word bop)] :: (flatten mixfix rhs r arities)) arities
+        | ECall fn_name args and (op name word bop) != "" and (lookup arity arities fn_name) < 0 and (can absorb mixfix conj fn_name args (op name word bop) r arities) => norm call fn_name (args :: [EVar (op name word bop)] :: (flatten mixfix rhs r arities)) arities
+        | otherwise => EBin bop (norm expr l arities) (norm expr r arities)
       norm expr (ECall fn_name args) arities     =  norm call fn_name args arities
       norm expr (EEcho args)       arities       =  EEcho (fold echo args (collapse fn ref args args arities) arities)
       norm expr (EBlock stmts)     arities       =  EBlock (norm stmt list stmts arities)
@@ -5279,10 +5256,10 @@ fn :: norm stmt list [RStmt]            [RArityEntry] => [RStmt]
         [StmtLet v (norm expr e arities)] :: (norm stmt list ss ([ArityEntry v (0 - 2)] :: arities))
       norm stmt list ((StmtMut v e):ss) arities       =
         [StmtMut v (norm expr e arities)] :: (norm stmt list ss ([ArityEntry v (0 - 2)] :: arities))
-      norm stmt list ((StmtExpr (ECall "__pipe__" (left_e:(EVar v):[]))):ss) arities =
-        | is pipe var target v ss arities =>
+      norm stmt list ((StmtExpr e):ss)  arities       =  e ->
+        | ECall "__pipe__" (left_e:((EVar v):[])) and is pipe var target v ss arities =>
           norm pipe var stmt left_e v ss arities
-      norm stmt list ((StmtExpr e):ss)  arities       =  [StmtExpr (norm expr e arities)] :: (norm stmt list ss arities)
+        | otherwise => [StmtExpr (norm expr e arities)] :: (norm stmt list ss arities)
       norm stmt list ((StmtIndexAssign t idxs e):ss) arities = [StmtIndexAssign t (norm expr list idxs arities) (norm expr e arities)] :: (norm stmt list ss arities)
 
 fn :: extract fst expr (RExpr, [RToken]) => RExpr
@@ -5691,11 +5668,62 @@ fn :: finish lift arms fn String [String] [RFnCase] Int [RFnDef] ([String], Int)
         ret_var = char from code (65 + (next_idx % 26))
         (build lambda call expr lname caps, cnt1, lifted1 :: [FnDef lname ty_vars ret_var cases])
 
+-- FR-COMP-038: arms that take a tuple written in place, `(a, b) -> | (p, q) => r`, are a function
+-- of the elements, not of the tuple: no tuple is made, and the call costs what a call of a function
+-- with clauses costs. It holds when every arm is a tuple pattern of that width or `otherwise`.
+fn :: arms spread Int [RExpr] => Bool
+      arms spread n ((ECall "__arm__" (pe:_)):rest) =  (arm spreads n (expr as pattern pe)) and (arms spread n rest)
+      arms spread _ [] =  True
+      arms spread _ _ =  False
+
+fn :: arm spreads Int RPattern => Bool
+      arm spreads n (PatTuple ps) =  (pats width ps 0) == n
+      arm spreads _ PatWild =  True
+      arm spreads _ _ =  False
+
+fn :: exprs width [RExpr] Int => Int
+      exprs width [] k =  k
+      exprs width (_:rest) k =  exprs width rest (k + 1)
+
+fn :: pats width [RPattern] Int => Int
+      pats width [] k =  k
+      pats width (_:rest) k =  pats width rest (k + 1)
+
+fn :: spread case Int RFnCase => RFnCase
+      spread case _ (FnCase ((PatTuple ps):[]) gs b) =  FnCase ps gs b
+      spread case n (FnCase (_:[]) gs b) =  FnCase (wilds n []) gs b
+      spread case _ c =  c
+
+fn :: wilds Int [RPattern] => [RPattern]
+      wilds 0 acc =  acc
+      wilds n acc =  wilds (n - 1) ([PatWild] :: acc)
+
+fn :: lift spread arms [String] Int ([RFnCase], Int, [RFnDef]) [RExpr] => RExpr Int [RFnDef]
+      lift spread arms locals my_id (cases, cnt1, lifted1) es =
+        n = exprs width es 0
+        caps = arms captures cases locals []
+        lname = "__rg_lambda_" + (int to str my_id)
+        spread = map (c => with capture pats caps (spread case n c)) cases
+        lift expr list lambdas es locals cnt1 lifted1 -> (| (es1, cnt2, lifted2) =>
+          finish spread arms lname caps spread es1 cnt2 lifted2 (make lambda param ty vars (caps :: (spread names n [])) 0))
+
+fn :: spread names Int [String] => [String]
+      spread names 0 acc =  acc
+      spread names n acc =  spread names (n - 1) (["_"] :: acc)
+
+fn :: finish spread arms String [String] [RFnCase] [RExpr] Int [RFnDef] ([String], Int) => RExpr Int [RFnDef]
+      finish spread arms lname caps cases es1 cnt2 lifted2 (ty_vars, next_idx) =
+        ret_var = char from code (65 + (next_idx % 26))
+        (ECall lname ((vars to expr list caps) :: es1), cnt2, lifted2 :: [FnDef lname ty_vars ret_var cases])
+
 fn :: lift expr lambdas RExpr [String] Int [RFnDef] => RExpr Int [RFnDef]
       lift expr lambdas (ECall "__lambda__" args) locals cnt lifted =
         lift lambda node (extract lambda params args) locals cnt lifted
       lift expr lambdas (ECall "__arms__" arms) locals cnt lifted =
         finish lift arms locals cnt (lift arm list arms locals (cnt + 1) lifted)
+      lift expr lambdas (ECall "__pipe__" ((ETuple es):(ECall "__arms__" arms):[])) locals cnt lifted =
+        | arms spread (exprs width es 0) arms => lift spread arms locals cnt (lift arm list arms locals (cnt + 1) lifted) es
+        | otherwise => wrap lift call "__pipe__" (lift expr list lambdas [ETuple es, ECall "__arms__" arms] locals cnt lifted)
       lift expr lambdas (ENot inner) locals cnt lifted =
         wrap lift not (lift expr lambdas inner locals cnt lifted)
       lift expr lambdas (EOut inner) locals cnt lifted =
@@ -6703,10 +6731,10 @@ fn :: child pdir for spec String String => String
         child pdir step pdir s2 sl
 
 fn :: child pdir step String String Int => String
-      child pdir step pdir _ sl =
-        | sl <= 0 => pdir
       child pdir step pdir s2 sl =
-        pdir + "/" + (str slice s2 0 sl)
+        | sl <= 0 => pdir
+        | otherwise =>
+          pdir + "/" + (str slice s2 0 sl)
 
 fn :: append own rg local String String String String String [String] => String [String]
       append own rg local _ clean_spec alias "" acc seen1 =
@@ -6817,8 +6845,9 @@ fn :: list take [A] Int => [A]
 fn :: list drop [A] Int => [A]
       list drop xs n =
         | n <= 0 => xs
-      list drop []     _ =  []
-      list drop (_:xs) n =  list drop xs (n - 1)
+        | otherwise => xs ->
+          | [] => []
+          | _:xs => list drop xs (n - 1)
 
 fn :: list nth or [A] Int A => A
       list nth or []     _ d =  d
@@ -7772,10 +7801,11 @@ fn :: build base type map [RScopedType] (RNameMap Bool) [String] => [RModAlias]
       build base type map [] _ _ = []
       build base type map ((ScopedType m _ tdef):ts) all_ts collided_types =
         | is single variant alias tdef all_ts => build base type map ts all_ts collided_types
-      build base type map ((ScopedType m _ (TypeDef tname _ _)):ts) all_ts collided_types =
-        canon_t = canon scoped name m tname collided_types
-        mk = mod key of m
-        [ModAlias (mk + "." + tname) canon_t] :: (build base type map ts all_ts collided_types)
+        | otherwise => tdef ->
+          | TypeDef tname _ _ =>
+            canon_t = canon scoped name m tname collided_types
+            mk = mod key of m
+            [ModAlias (mk + "." + tname) canon_t] :: (build base type map ts all_ts collided_types)
 
 fn :: resolve target type alias String String [RModAlias] [RModAlias] => String
       resolve target type alias m raw_target aliases base_tmap =
@@ -7797,14 +7827,14 @@ fn :: default if empty String String => String
 
 fn :: build alias type map [RScopedType] (RNameMap Bool) [String] [RModAlias] [RModAlias] => [RModAlias]
       build alias type map [] _ _ _ acc = acc
-      build alias type map ((ScopedType m _ (TypeDef tname ((TypeVariant raw_target []):[]) [])):ts) all_ts collided_types aliases acc =
-        | is single variant alias (TypeDef tname [TypeVariant raw_target []] []) all_ts =>
+      build alias type map (scopedtype:ts) all_ts collided_types aliases acc =  scopedtype ->
+        | ScopedType m _ (TypeDef tname ((TypeVariant raw_target []):[]) []) and is single variant alias (TypeDef tname [TypeVariant raw_target []] []) all_ts =>
           canon_target = resolve target type alias m raw_target aliases acc
           mk = mod key of m
           acc1 = [ModAlias (mk + "." + tname) canon_target] :: acc
           build alias type map ts all_ts collided_types aliases acc1
-      build alias type map (_:ts) all_ts collided_types aliases acc =
-        build alias type map ts all_ts collided_types aliases acc
+        | otherwise =>
+          build alias type map ts all_ts collided_types aliases acc
 
 fn :: build variant ctor entries String String String [RVariant] (RNameMap Int) [String] => [RModAlias]
       build variant ctor entries _ _ _ [] _ _ = []
@@ -7832,12 +7862,13 @@ fn :: build variant mod step String String String String String Int [RModAlias] 
 
 fn :: build ctor map [RScopedType] (RNameMap Bool) (RNameMap Int) [String] [String] [RModAlias] => [RModAlias]
       build ctor map [] _ _ _ _ type_map = type_map
-      build ctor map ((ScopedType _ _ tdef):ts) all_ts counts collided_types collided_ctors type_map =
+      build ctor map ((ScopedType m _ tdef):ts) all_ts counts collided_types collided_ctors type_map =
         | is single variant alias tdef all_ts => build ctor map ts all_ts counts collided_types collided_ctors type_map
-      build ctor map ((ScopedType m _ (TypeDef tname vs _)):ts) all_ts counts collided_types collided_ctors type_map =
-        canon_t = canon scoped name m tname collided_types
-        v_entries = build variant ctor entries m tname canon_t vs counts collided_ctors
-        v_entries :: (build ctor map ts all_ts counts collided_types collided_ctors type_map)
+        | otherwise => tdef ->
+          | TypeDef tname vs _ =>
+            canon_t = canon scoped name m tname collided_types
+            v_entries = build variant ctor entries m tname canon_t vs counts collided_ctors
+            v_entries :: (build ctor map ts all_ts counts collided_types collided_ctors type_map)
 
 fn :: build field entries for mod String [RField] [String] => [RModAlias]
       build field entries for mod _ [] _ = []
@@ -8032,20 +8063,21 @@ fn :: add ctor single variants String Bool [RVariant] [String] (RNameMap String)
 
 fn :: build ctor single map [RScopedType] (RNameMap Bool) [String] (RNameMap String) => RNameMap String
       build ctor single map [] _ _ acc = acc
-      build ctor single map ((ScopedType _ _ tdef):ts) all_ts collided_ctors acc =
+      build ctor single map ((ScopedType m is_exp tdef):ts) all_ts collided_ctors acc =
         | is single variant alias tdef all_ts =>
           build ctor single map ts all_ts collided_ctors acc
-      build ctor single map ((ScopedType m is_exp (TypeDef _ vs _)):ts) all_ts collided_ctors acc =
-        mk = mod key of m
-        acc1 = add ctor single variants mk is_exp vs collided_ctors acc
-        build ctor single map ts all_ts collided_ctors acc1
+        | otherwise => tdef ->
+          | TypeDef _ vs _ =>
+            mk = mod key of m
+            acc1 = add ctor single variants mk is_exp vs collided_ctors acc
+            build ctor single map ts all_ts collided_ctors acc1
 
 fn :: add word mod step String String String (RNameMap String) => RNameMap String
       add word mod step w mk "" acc = str map set (str map set acc (mk + "." + w) "1") w mk
       add word mod step _ _ "__builtin__" acc = acc
-      add word mod step _ mk prev acc =
+      add word mod step w mk prev acc =
         | prev == mk => acc
-      add word mod step w mk _ acc = str map set (str map set acc (mk + "." + w) "1") w "__multi__"
+        | otherwise => str map set (str map set acc (mk + "." + w) "1") w "__multi__"
 
 fn :: add word mod one String String (RNameMap String) => RNameMap String
       add word mod one "" _ acc = acc
@@ -8394,11 +8426,11 @@ fn :: is in ctx sp set String RModCtx => Bool
         is in ctx sp step m0 ctx
 
 fn :: call candidates in special set String [RExpr] RModCtx => Bool
-      call candidates in special set acc_base ((EVar w):rest) ctx =
-        | (is lower ident w) and (not (str contains w ".")) =>
+      call candidates in special set acc_base v ctx =  v ->
+        | (EVar w):rest and (is lower ident w) and (not (str contains w ".")) =>
           (is in ctx sp set acc_base ctx) or (is in ctx sp set w ctx) or (call candidates in special set (acc_base + "_" + w) rest ctx)
-      call candidates in special set acc_base _ ctx =
-        is in ctx sp set acc_base ctx
+        | otherwise =>
+          is in ctx sp set acc_base ctx
 
 fn :: resolve lower ident String String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] => String
       resolve lower ident v cur_mod locals special_ff aliases fn_map _ =
@@ -8448,14 +8480,14 @@ fn :: resolve field str step String RModCtx => String
           resolve field single dispatch f1 m0 ctx
 
 fn :: try consume mod words String String [RExpr] [RExpr] RModCtx => String [RExpr] [RExpr]
-      try consume mod words m acc_base consumed ((EVar w):rest) ctx =
-        | (is lower ident w) and (not (str contains w ".")) =>
+      try consume mod words m acc_base consumed args ctx =  args ->
+        | (EVar w):rest and (is lower ident w) and (not (str contains w ".")) =>
           cand = acc_base + "_" + w
           deeper = try consume mod words m cand (consumed :: [EVar w]) rest ctx
           select mod words m acc_base consumed ((EVar w):rest) ctx deeper
-      try consume mod words m acc_base consumed args ctx =
-        resolved = lookup mod fn or field ctx m acc_base ctx
-        (resolved, consumed, args)
+        | otherwise =>
+          resolved = lookup mod fn or field ctx m acc_base ctx
+          (resolved, consumed, args)
 
 fn :: select mod words String String [RExpr] [RExpr] RModCtx (String, [RExpr], [RExpr]) => String [RExpr] [RExpr]
       select mod words m acc_base consumed orig_args ctx ("", _, _) =
@@ -8463,14 +8495,14 @@ fn :: select mod words String String [RExpr] [RExpr] RModCtx (String, [RExpr], [
       select mod words _ _ _ _ _ deeper_match = deeper_match
 
 fn :: try consume scoped words String [RExpr] [RExpr] RModCtx => String [RExpr] [RExpr]
-      try consume scoped words acc_base consumed ((EVar w):rest) ctx =
-        | (is lower ident w) and (not (str contains w ".")) =>
+      try consume scoped words acc_base consumed args ctx =  args ->
+        | (EVar w):rest and (is lower ident w) and (not (str contains w ".")) =>
           cand = acc_base + "_" + w
           deeper = try consume scoped words cand (consumed :: [EVar w]) rest ctx
           select scoped words acc_base consumed ((EVar w):rest) ctx deeper
-      try consume scoped words acc_base consumed args ctx =
-        resolved = lookup scoped fn or field ctx acc_base ctx
-        (resolved, consumed, args)
+        | otherwise =>
+          resolved = lookup scoped fn or field ctx acc_base ctx
+          (resolved, consumed, args)
 
 fn :: select scoped words String [RExpr] [RExpr] RModCtx (String, [RExpr], [RExpr]) => String [RExpr] [RExpr]
       select scoped words acc_base consumed orig_args ctx ("", _, _) =
@@ -8483,13 +8515,13 @@ fn :: lookup any unimported ff String RModCtx => String
         | otherwise => ""
 
 fn :: try consume unimported words String [RExpr] [RExpr] RModCtx => String [RExpr] [RExpr]
-      try consume unimported words acc_base consumed ((EVar w):rest) ctx =
-        | (is lower ident w) and (not (str contains w ".")) =>
+      try consume unimported words acc_base consumed args ctx =  args ->
+        | (EVar w):rest and (is lower ident w) and (not (str contains w ".")) =>
           cand = acc_base + "_" + w
           deeper = try consume unimported words cand (consumed :: [EVar w]) rest ctx
           select unimported words acc_base consumed ((EVar w):rest) ctx deeper
-      try consume unimported words acc_base consumed args ctx =
-        (lookup any unimported ff acc_base ctx, consumed, args)
+        | otherwise =>
+          (lookup any unimported ff acc_base ctx, consumed, args)
 
 fn :: select unimported words String [RExpr] [RExpr] RModCtx (String, [RExpr], [RExpr]) => String [RExpr] [RExpr]
       select unimported words acc_base consumed orig_args ctx ("", _, _) =
@@ -8525,11 +8557,11 @@ fn :: unpack rewritten infix call String [RExpr] RExpr => [RExpr]
       unpack rewritten infix call orig_w orig_rest _ = [EVar orig_w] :: orig_rest
 
 fn :: rewrite local call args [RExpr] String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] => [RExpr]
-      rewrite local call args ((EVar w):rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        | (not (list contains locals w)) and (not (is upper ident w)) and (w != "with") and (w != "and") and (w != "or") =>
+      rewrite local call args args cur_mod locals special_ff aliases ctor_map fn_map field_map =  args ->
+        | (EVar w):rest and (not (list contains locals w)) and (not (is upper ident w)) and (w != "with") and (w != "and") and (w != "or") =>
           unpack rewritten infix call w rest (rewrite call expr w rest cur_mod locals special_ff aliases ctor_map fn_map field_map)
-      rewrite local call args args cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        rewrite expr list args cur_mod locals special_ff aliases ctor_map fn_map field_map
+        | otherwise =>
+          rewrite expr list args cur_mod locals special_ff aliases ctor_map fn_map field_map
 
 fn :: rewrite call expr String [RExpr] String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] => RExpr
       rewrite call expr "__lambda__" args cur_mod locals special_ff aliases ctor_map fn_map field_map =
@@ -8555,10 +8587,10 @@ fn :: rewrite call expr String [RExpr] String [String] RModCtx [RModAlias] [RMod
 -- are part of the name, not a call of `kind`, even when another module
 -- (the root program included) defines `kind` (Solstice report 2026-11-10).
 fn :: local head call String [RExpr] String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] (String, [RExpr], [RExpr]) => RExpr
-      local head call fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map (resolved, (c:cs), rem) =
-        | resolved != "" => finish scoped mod call fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map (resolved, (c:cs), rem)
-      local head call fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map _ =
-        ECall fn_name (rewrite local call args args cur_mod locals special_ff aliases ctor_map fn_map field_map)
+      local head call fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map v =  v ->
+        | (resolved, (c:cs), rem) and resolved != "" => finish scoped mod call fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map (resolved, (c:cs), rem)
+        | otherwise =>
+          ECall fn_name (rewrite local call args args cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
 fn :: rewrite call lower String [RExpr] String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] => RExpr
       rewrite call lower fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map =
@@ -8635,12 +8667,12 @@ fn :: rewrite expr list [RExpr] String [String] RModCtx [RModAlias] [RModAlias] 
 -- words before them (`cl list contains str xs s`), and the later pass joins the whole name.
 fn :: rewrite arg list [RExpr] String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] => [RExpr]
       rewrite arg list [] _ _ _ _ _ _ _ = []
-      rewrite arg list ((EVar w):rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        | (arg name words w rest locals special_ff 3) > 0 =>
+      rewrite arg list (e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =  e ->
+        | EVar w and (arg name words w rest locals special_ff 3) > 0 =>
           k = arg name words w rest locals special_ff 3
           ([EVar w] :: (list take rest k)) :: (rewrite arg list (list drop rest k) cur_mod locals special_ff aliases ctor_map fn_map field_map)
-      rewrite arg list (e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        [rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map] :: (rewrite arg list rest cur_mod locals special_ff aliases ctor_map fn_map field_map)
+        | otherwise =>
+          [rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map] :: (rewrite arg list rest cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
 -- How many of the words after `w` (at most `k`) make with it the longest function name in scope; 0 for none.
 fn :: arg name words String [RExpr] [String] RModCtx Int => Int
@@ -8681,12 +8713,12 @@ fn :: rewrite stmt list [RStmt] String [String] RModCtx [RModAlias] [RModAlias] 
       rewrite stmt list ((StmtMut v e):ss) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         e1 = rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map
         [StmtMut v e1] :: (rewrite stmt list ss cur_mod ([v] :: locals) special_ff aliases ctor_map fn_map field_map)
-      rewrite stmt list ((StmtExpr (ECall "__pipe__" (left_e:(EVar v):[]))):ss) cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        | is scoped pipe var target v ss locals special_ff =>
+      rewrite stmt list ((StmtExpr e):ss) cur_mod locals special_ff aliases ctor_map fn_map field_map =  e ->
+        | ECall "__pipe__" (left_e:((EVar v):[])) and is scoped pipe var target v ss locals special_ff =>
           l1 = rewrite expr left_e cur_mod locals special_ff aliases ctor_map fn_map field_map
           [StmtExpr (ECall "__pipe__" [l1, EVar v])] :: (rewrite stmt list ss cur_mod ([v] :: locals) special_ff aliases ctor_map fn_map field_map)
-      rewrite stmt list ((StmtExpr e):ss) cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        [StmtExpr (rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map)] :: (rewrite stmt list ss cur_mod locals special_ff aliases ctor_map fn_map field_map)
+        | otherwise =>
+          [StmtExpr (rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map)] :: (rewrite stmt list ss cur_mod locals special_ff aliases ctor_map fn_map field_map)
       rewrite stmt list ((StmtIndexAssign t idxs e):ss) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         [StmtIndexAssign t (rewrite expr list idxs cur_mod locals special_ff aliases ctor_map fn_map field_map) (rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map)] :: (rewrite stmt list ss cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
@@ -8729,15 +8761,15 @@ fn :: rewrite and merge types step [RScopedType] (RNameMap Bool) Bool String Str
 
 fn :: rewrite and merge types cached [RScopedType] (RNameMap Bool) String RModCtx [RModCtxEntry] RModCtx [String] [String] [RModAlias] [RTypeDef] (RNameMap Bool) => [RTypeDef] [RModCtxEntry]
       rewrite and merge types cached [] _ _ _ cache _ _ _ _ acc _ = (acc, cache)
-      rewrite and merge types cached ((ScopedType _ _ tdef):ts) all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases acc seen =
+      rewrite and merge types cached ((ScopedType m is_exp tdef):ts) all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases acc seen =
         | is single variant alias tdef all_ts =>
           rewrite and merge types cached ts all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases acc seen
-      rewrite and merge types cached ((ScopedType m is_exp (TypeDef tname vs fs)):ts) all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases acc seen =
-        | m == cached_m =>
-          rewrite and merge types step ts all_ts is_exp m tname vs fs (cached_ctx, cache) base_ctx collided_types collided_fields aliases acc seen
-        | otherwise =>
-          c_pair = get or compute mod ctx m aliases base_ctx cache
-          rewrite and merge types step ts all_ts is_exp m tname vs fs c_pair base_ctx collided_types collided_fields aliases acc seen
+        | otherwise => tdef ->
+          | TypeDef tname vs fs and m == cached_m =>
+            rewrite and merge types step ts all_ts is_exp m tname vs fs (cached_ctx, cache) base_ctx collided_types collided_fields aliases acc seen
+          | TypeDef tname vs fs =>
+            c_pair = get or compute mod ctx m aliases base_ctx cache
+            rewrite and merge types step ts all_ts is_exp m tname vs fs c_pair base_ctx collided_types collided_fields aliases acc seen
 
 fn :: merge fn def scoped fast [RFnDef] (RNameMap Bool) RFnDef Bool => [RFnDef] (RNameMap Bool)
       merge fn def scoped fast rev_acc seen_fns (FnDef name ps ret cs) in_lib =
@@ -8923,10 +8955,9 @@ fn :: filter reachable scoped fns [RScopedFn] (RNameMap Bool) => [RScopedFn]
       filter reachable scoped fns [] _ = []
       filter reachable scoped fns (sf:sfs) reached =
         | is root scoped fn sf => [sf] :: (filter reachable scoped fns sfs reached)
-      filter reachable scoped fns ((ScopedFn m True (FnDef fname ps ret cs)):sfs) reached =
-        | str set has reached (m + ":" + fname) =>
-          [ScopedFn m True (FnDef fname ps ret cs)] :: (filter reachable scoped fns sfs reached)
-        | otherwise => filter reachable scoped fns sfs reached
+        | otherwise => sf ->
+          | ScopedFn m True (FnDef fname _ _ _) and str set has reached (m + ":" + fname) => [sf] :: (filter reachable scoped fns sfs reached)
+          | ScopedFn _ True _ => filter reachable scoped fns sfs reached
 
 fn :: has any user fn [RScopedFn] => Bool
       has any user fn [] = False
@@ -9095,6 +9126,10 @@ fn :: encode expr underscores RExpr [String] (RNameMap Bool) (RNameMap Bool) Boo
       encode expr underscores (ECall "__lambda__" args) locals field_names fn_names encode_builtins =
         locals1 = collect lambda param strs args locals
         ECall "__lambda__" (encode lambda args underscores args locals1 field_names fn_names encode_builtins)
+      -- FR-COMP-038: the names an arm's pattern binds are names of its condition and its result.
+      encode expr underscores (ECall "__arm__" (pe:cond:body:[])) locals field_names fn_names encode_builtins =
+        locals1 = locals :: (collect pat list bound vars [expr as pattern pe] [])
+        ECall "__arm__" [pe, encode expr underscores cond locals1 field_names fn_names encode_builtins, encode expr underscores body locals1 field_names fn_names encode_builtins]
       encode expr underscores (ECall "__record_update__" (base_e:rest)) locals field_names fn_names encode_builtins =
         base1 = encode expr underscores base_e locals field_names fn_names encode_builtins
         ECall "__record_update__" ([base1] :: (encode rec update args underscores rest locals field_names fn_names encode_builtins))
@@ -9130,12 +9165,12 @@ fn :: encode stmt list underscores [RStmt] [String] (RNameMap Bool) (RNameMap Bo
       encode stmt list underscores ((StmtMut v e):ss) locals field_names fn_names encode_builtins =
         e1 = encode expr underscores e locals field_names fn_names encode_builtins
         [StmtMut v e1] :: (encode stmt list underscores ss ([v] :: locals) field_names fn_names encode_builtins)
-      encode stmt list underscores ((StmtExpr (ECall "__pipe__" (left_e:(EVar v):[]))):ss) locals field_names fn_names encode_builtins =
-        | is encode pipe var target v ss locals field_names fn_names =>
+      encode stmt list underscores ((StmtExpr e):ss) locals field_names fn_names encode_builtins =  e ->
+        | ECall "__pipe__" (left_e:((EVar v):[])) and is encode pipe var target v ss locals field_names fn_names =>
           l1 = encode expr underscores left_e locals field_names fn_names encode_builtins
           [StmtExpr (ECall "__pipe__" [l1, EVar v])] :: (encode stmt list underscores ss ([v] :: locals) field_names fn_names encode_builtins)
-      encode stmt list underscores ((StmtExpr e):ss) locals field_names fn_names encode_builtins =
-        [StmtExpr (encode expr underscores e locals field_names fn_names encode_builtins)] :: (encode stmt list underscores ss locals field_names fn_names encode_builtins)
+        | otherwise =>
+          [StmtExpr (encode expr underscores e locals field_names fn_names encode_builtins)] :: (encode stmt list underscores ss locals field_names fn_names encode_builtins)
       encode stmt list underscores ((StmtIndexAssign t idxs e):ss) locals field_names fn_names encode_builtins =
         [StmtIndexAssign t (encode expr list underscores idxs locals field_names fn_names encode_builtins) (encode expr underscores e locals field_names fn_names encode_builtins)] :: (encode stmt list underscores ss locals field_names fn_names encode_builtins)
 
@@ -9203,9 +9238,9 @@ fn :: opaque decls of [RScopedType] => [RModAlias]
 
 fn :: find opaque def [RScopedType] String String => [RTypeDef]
       find opaque def [] _ _ = []
-      find opaque def ((ScopedType m2 False (TypeDef t2 vs fs)):ts) m tname =
-        | m2 == m and t2 == tname => [TypeDef t2 vs fs]
-      find opaque def (_:ts) m tname = find opaque def ts m tname
+      find opaque def (scopedtype:ts) m tname =  scopedtype ->
+        | ScopedType m2 False (TypeDef t2 vs fs) and m2 == m and t2 == tname => [TypeDef t2 vs fs]
+        | otherwise => find opaque def ts m tname
 
 fn :: opaque names [RModAlias] [RScopedType] [String] [String] [String] => [ROpaqueName]
       opaque names [] _ _ _ _ = []
@@ -9656,11 +9691,11 @@ fn :: find tok line step String String Int Int Int Int Int Int => Int Int
         | otherwise => find tok line in src src first_tok (eol + 1) len (cur_line + 1)
 
 fn :: finish locate syntax err String String String Int Int (Int, Int) => String
-      finish locate syntax err cur_file _ _ _ _ (b_line, b_col) =
-        | b_line > 0 => cur_file + ":" + (int to str b_line) + ":" + (int to str b_col)
-      finish locate syntax err cur_file src first_tok start_pos start_line _ =
-        t_pair = find tok line in src src first_tok start_pos (str len src) start_line
-        finish locate tok pair cur_file t_pair
+      finish locate syntax err cur_file src first_tok start_pos start_line v =  v ->
+        | (b_line, b_col) and b_line > 0 => cur_file + ":" + (int to str b_line) + ":" + (int to str b_col)
+        | otherwise =>
+          t_pair = find tok line in src src first_tok start_pos (str len src) start_line
+          finish locate tok pair cur_file t_pair
 
 fn :: finish locate tok pair String (Int, Int) => String
       finish locate tok pair cur_file (t_line, t_col) =
@@ -9773,28 +9808,26 @@ fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] B
         parse chunk cpu op (split top decl chunk rest [TokColonColon]) s_fns s_tys aliases mod_stack in_lib
       parse items loop ((TokIdent "agent"):TokColonColon:(TokIdent name):rest) s_fns s_tys aliases mod_stack in_lib =
         parse chunk agent (split top decl chunk rest [TokIdent name, TokColonColon, TokIdent "agent"]) s_fns s_tys aliases mod_stack in_lib
-      parse items loop (TokType:(TokIdent name):rest) s_fns s_tys aliases mod_stack in_lib =
-        | (is upper ident name) and (has type params then eq rest) =>
+      parse items loop ts                 s_fns s_tys aliases mod_stack in_lib =  ts ->
+        | TokType:((TokIdent name):rest) and (is upper ident name) and (has type params then eq rest) =>
           parse chunk type False (split top decl chunk rest [TokIdent name, TokType]) s_fns s_tys aliases mod_stack in_lib
-      parse items loop ((TokIdent "expand"):TokType:(TokIdent name):rest) s_fns s_tys aliases mod_stack in_lib =
-        | (is upper ident name) and (has type params then eq rest) =>
+        | (TokIdent "expand"):(TokType:((TokIdent name):rest)) and (is upper ident name) and (has type params then eq rest) =>
           parse chunk type True (split top decl chunk rest [TokIdent name, TokType]) s_fns s_tys aliases mod_stack in_lib
-      parse items loop ((TokIdent "opaque"):TokType:(TokIdent name):rest) s_fns s_tys aliases mod_stack in_lib =
-        | (is upper ident name) and (has type params then eq rest) =>
+        | (TokIdent "opaque"):(TokType:((TokIdent name):rest)) and (is upper ident name) and (has type params then eq rest) =>
           marker = opaque marker (cur mod of stack mod_stack) name
           parse chunk type False (split top decl chunk rest [TokIdent name, TokType]) s_fns ([marker] :: s_tys) aliases mod_stack in_lib
-      parse items loop ts                 s_fns s_tys aliases mod_stack in_lib =
-        | (not (line has colon colon ts)) and (line has fat arrow ts) =>
-          parse chunk bare (split top decl chunk ts []) s_fns s_tys aliases mod_stack in_lib
         | otherwise =>
-          cur_mod = cur mod of stack mod_stack
-          cur_file = cur file of stack mod_stack
-          last_fn = last scoped fn in mod s_fns cur_mod ""
-          tok_prev = syntax err tok preview ts 4
-          loc_str = locate syntax err in file cur_file last_fn (tok to err str (tok head ts))
-          err_msg = format syntax err loc loc_str tok_prev cur_mod last_fn
-          err_fn = FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr err_msg])]
-          parse items loop (skip to newline (tok tail ts)) ([ScopedFn cur_mod in_lib err_fn] :: s_fns) s_tys aliases mod_stack in_lib
+          | (not (line has colon colon ts)) and (line has fat arrow ts) =>
+            parse chunk bare (split top decl chunk ts []) s_fns s_tys aliases mod_stack in_lib
+          | otherwise =>
+            cur_mod = cur mod of stack mod_stack
+            cur_file = cur file of stack mod_stack
+            last_fn = last scoped fn in mod s_fns cur_mod ""
+            tok_prev = syntax err tok preview ts 4
+            loc_str = locate syntax err in file cur_file last_fn (tok to err str (tok head ts))
+            err_msg = format syntax err loc loc_str tok_prev cur_mod last_fn
+            err_fn = FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr err_msg])]
+            parse items loop (skip to newline (tok tail ts)) ([ScopedFn cur_mod in_lib err_fn] :: s_fns) s_tys aliases mod_stack in_lib
 
 fn :: skip to user src marker [RToken] => [RToken]
       skip to user src marker [] = []
@@ -10192,9 +10225,9 @@ fn :: soften scan (RNameMap [[String]]) [RToken] [RToken] => [RToken]
 
 fn :: soften at (RNameMap [[String]]) Int [RToken] [RToken] => [RToken]
       soften at names 0 (t:rest) acc =  soften scan names rest ([t] :: acc)
-      soften at names 2 (t:rest) acc =
-        | field update not name ([t] :: rest) acc => soften scan names rest ([t] :: acc)
-      soften at names k toks acc =  soften scan names (list drop toks k) (rev onto acc (soften window (list take toks k)))
+      soften at names k toks acc =  (k, toks) ->
+        | (2, (t:rest)) and field update not name ([t] :: rest) acc => soften scan names rest ([t] :: acc)
+        | otherwise => soften scan names (list drop toks k) (rev onto acc (soften window (list take toks k)))
 
 -- `st with entries = x` after an expression changes the field `entries`, also when a function
 -- `with entries` is declared: `with`, one word and `=` in the middle of a line is the record form.
@@ -10284,9 +10317,9 @@ fn :: one letter type errors [RToken] Bool Bool [RFnDef] => [RFnDef]
 fn :: one letter type names [RToken] Bool [String] => [String]
       one letter type names [] _ acc =  acc
       one letter type names (TokNewline:rest) _ acc =  one letter type names rest True acc
-      one letter type names (TokType:(TokIdent n):rest) True acc =
-        | (is one capital n) and (not (list contains acc n)) => one letter type names rest False (acc :: [n])
-      one letter type names (_:rest) _ acc =  one letter type names rest False acc
+      one letter type names (v:rest) v2 acc =  (v, rest, v2) ->
+        | (TokType, ((TokIdent n):rest2), True) and (is one capital n) and (not (list contains acc n)) => one letter type names rest2 False (acc :: [n])
+        | otherwise => one letter type names rest False acc
 
 fn :: one letter errors loop [RToken] Bool Bool [String] [RFnDef] => [RFnDef]
       one letter errors loop [] _ _ _ acc =  acc
@@ -10294,13 +10327,12 @@ fn :: one letter errors loop [RToken] Bool Bool [String] [RFnDef] => [RFnDef]
       -- the name that is declared, and its parameters up to `=`, are not uses
       one letter errors loop (TokType:(TokIdent n):rest) True _ names acc =  one letter errors loop (skip to type body rest) False True names acc
       one letter errors loop (TokColonColon:rest) _ _ names acc =  one letter errors loop rest False False names acc
-      one letter errors loop (TokEquals:(TokIdent c):rest) _ True names acc =
-        | is one capital c => one letter errors loop rest False True names (acc :: [one letter name error fndef "constructor" c])
-      one letter errors loop (TokPipe:(TokIdent c):rest) _ True names acc =
-        | is one capital c => one letter errors loop rest False True names (acc :: [one letter name error fndef "constructor" c])
-      one letter errors loop ((TokIdent c):rest) _ True names acc =
-        | (is one capital c) and (list contains names c) => one letter errors loop rest False True names (acc :: [one letter name error fndef "type" c])
-      one letter errors loop (_:rest) _ in_type names acc =  one letter errors loop rest False in_type names acc
+      one letter errors loop (v:rest) _ in_type names acc =  (v, rest, in_type) ->
+        | (TokEquals, ((TokIdent c):rest3), True) and is one capital c => one letter errors loop rest3 False True names (acc :: [one letter name error fndef "constructor" c])
+        | (TokPipe, ((TokIdent c):rest2), True) and is one capital c => one letter errors loop rest2 False True names (acc :: [one letter name error fndef "constructor" c])
+        | otherwise => (v, in_type) ->
+          | ((TokIdent c), True) and (is one capital c) and (list contains names c) => one letter errors loop rest False True names (acc :: [one letter name error fndef "type" c])
+          | otherwise => one letter errors loop rest False in_type names acc
 
 -- The tokens from the `=` of a type declaration on (the parameters before it are variables).
 fn :: skip to type body [RToken] => [RToken]
@@ -10331,10 +10363,10 @@ fn :: int lit errors [RToken] RToken String [RFnDef] => [RFnDef]
         int lit errors rest (TokIntMin s) cur acc
       int lit errors ((TokIntMin s):rest) _ cur acc =
         int lit errors rest (TokIntMin s) cur (acc :: [int lit error fndef cur s])
-      int lit errors ((TokIdent s):open:(TokIdent el):sep:rest) _ cur acc =
-        | is bad tensor elem s open el sep =>
-          int lit errors rest sep cur (acc :: [tensor elem error fndef cur el])
-      int lit errors (t:rest) _ cur acc =  int lit errors rest t cur acc
+      int lit errors (t:rest) _ cur acc =  (t, rest) ->
+        | ((TokIdent s), (open:((TokIdent el):(sep:rest2)))) and is bad tensor elem s open el sep =>
+          int lit errors rest2 sep cur (acc :: [tensor elem error fndef cur el])
+        | otherwise => int lit errors rest t cur acc
 
 -- A tensor stores one 64-bit number per element, so its element type
 -- (`Tensor[T * n]`, `Tensor[T]`, `Tensor(T, n)`) must be numeric. Any

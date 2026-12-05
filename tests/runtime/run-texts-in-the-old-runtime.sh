@@ -21,8 +21,8 @@ cd "$tmp" || exit 1
 cat > t.ridgun <<'SRC'
 fn :: grow Int String => String
       grow k acc =
-        | k == 0 = acc
-        | otherwise = grow (k - 1) (acc + acc)
+        | k == 0 => acc
+        | otherwise => grow (k - 1) (acc + acc)
 
 fn :: report String => ()
       report s =

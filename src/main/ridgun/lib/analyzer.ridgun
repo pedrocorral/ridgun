@@ -184,10 +184,11 @@ fn :: apply callee summary String [RExpr] String (Bool, RFnSummary) [String] Boo
         (muts1, yld1, cost1)
 
 fn :: compute call cost String String Bool RCostTier RCostTier => RCostTier
-      compute call cost callee cur_fn _ _ cost =
+      compute call cost callee cur_fn v v3 cost =
         | callee == cur_fn => max cost tier cost TierDynamicRecursive
-      compute call cost _ _ True s_cost cost = max cost tier cost s_cost
-      compute call cost _ _ False _ cost = cost
+        | otherwise => v ->
+          | True => max cost tier cost v3
+          | False => cost
 
 -- ── Per-Function Static Summary Inference ───────────────────
 
@@ -263,10 +264,10 @@ fn :: add nontrivial summary map RFnSummary (RNameMap RFnSummary) => RNameMap RF
 
 fn :: filter nontrivial summaries acc [RFnSummary] [RFnSummary] => [RFnSummary]
       filter nontrivial summaries acc []           acc          =  list reverse acc
-      filter nontrivial summaries acc (s:ss)       acc =
+      filter nontrivial summaries acc (s:ss) acc =
         | is nontrivial summary s => filter nontrivial summaries acc ss ([s] :: acc)
-      filter nontrivial summaries acc (_:ss)       acc =
-        filter nontrivial summaries acc ss acc
+        | otherwise =>
+          filter nontrivial summaries acc ss acc
 
 fn :: filter nontrivial summaries [RFnSummary] => [RFnSummary]
       filter nontrivial summaries ss           =  filter nontrivial summaries acc ss []
@@ -375,9 +376,9 @@ fn :: are where nodes concurrent Int Int [RDagEdge] => Bool
 -- ── Disjoint Slice & Parallel Mutation Conflict Check ────────
 
 fn :: are disjoint slices String RWhereBind RWhereBind => Bool
-      are disjoint slices var (WhereBind _ t1 (i1:_)) (WhereBind _ t2 (i2:_)) =
-        | t1 == var and t2 == var and i1 != i2 => True
-      are disjoint slices _ _ _ = False
+      are disjoint slices var wherebind v =  (wherebind, v) ->
+        | ((WhereBind _ t1 (i1:_)), (WhereBind _ t2 (i2:_))) and t1 == var and t2 == var and i1 != i2 => True
+        | otherwise => False
 
 -- `summaries` is the tree of the summaries: `check all fns safety` builds it
 -- once for the program and every safety check passes it down to here.
@@ -488,9 +489,9 @@ fn :: mark sent expr list vars [RExpr] [String] [String] => [String]
 -- `send_through m ch`, and `chan_send m ch` is the same builtin (the type
 -- checker and the lowering read it the same way).
 fn :: mark channel sent String [RExpr] [String] [String] => [String]
-      mark channel sent callee (msg_e:_) mut_vars moved =
-        | is channel send call callee => mark sent expr vars msg_e mut_vars moved
-      mark channel sent _ _ _ moved = moved
+      mark channel sent callee v mut_vars moved =  v ->
+        | msg_e:_ and is channel send call callee => mark sent expr vars msg_e mut_vars moved
+        | otherwise => moved
 
 fn :: check expr safety RExpr String [String] (RNameMap RFnSummary) [String] => [String] [RAnalysisError]
       check expr safety (EVar name) fn_name _ _ moved =

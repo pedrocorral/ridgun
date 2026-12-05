@@ -26,10 +26,12 @@ fn :: classify Int => Bool
         | x > 100   => False
         | otherwise => True
 ```
-1. A guard is `| condition => result`. The last one may be `| otherwise => result`.
+1. A guard is `| condition => result`. The last one is `| otherwise => result`.
 2. The result may be a block on the next lines, or more guards (a nested decision). `|.` closes a nested block, as before (FR-COMP-003).
 3. A binding takes guards the same way: `x =` and the guards below.
 4. `| condition = result` does not compile. The message says to write `=>`.
+5. A guard block covers every case: it ends with `| otherwise => result`. A block that can fall through to the next clause does not compile; the message says to end it with `otherwise`, or to put the condition on an arm with `and`.
+6. A condition is never written in a clause head (`f p and c = e`). ADR-0025 gives the three reasons: it collides with mixfix operators, which use `and` in their names; it keeps the fragmentation; the logic stays hidden in the order of the clauses.
 
 ## Pattern arms
 ```ridgun
@@ -42,12 +44,13 @@ fn :: describe (Maybe Int) => Int
 ```
 1. A line that ends with `e ->` is followed by arms: `| pattern => result`.
 2. A pattern is any pattern of a clause. One pattern per line needs no parentheses: a constructor with arguments, `Some n`, and a list with a head, `x:rest`. Parentheses are also accepted: `(Some n)`, `(x:rest)`.
-3. `otherwise` and `_` match every value.
+3. `otherwise` matches every value. `| _ =>` does not compile: the arm for every remaining value is written `| otherwise =>`. `_` inside a pattern (`(_:ts)`, `Some _`) stays.
 4. The names in the pattern are bound in its result.
 5. The arms are tried in order. The first that matches gives the value.
 6. If no arm matches, the program stops with the error of a call that no clause matches (FR-COMP-017).
 7. A result may be a block on the next lines, or guards.
 8. The arms are an expression: the body of a clause, the value of a binding, or a statement inside a block (for example inside `main`).
+9. Arms on several values take a tuple written in place: `(a, b) ->` then `| (p, q) => result`. When every arm is a tuple pattern of that width, or `otherwise`, no tuple is made: the arms cost what a function with clauses costs. This is the form of a choice that used to need clauses that fall to the next one.
 
 ## A condition on an arm
 ```ridgun
@@ -62,7 +65,7 @@ fn :: size of (Maybe Int) => String
 2. When the condition is false, the next arm is tried.
 3. A pattern that matches is itself a truth: it matches or it does not. The arm is the two truths joined by `and`, with the meaning `and` already has: both must hold, the left one first. The match comes first and binds the names, then the condition uses them. A pattern has no `and`, so the first `and` after the pattern starts the condition.
 4. A constructor whose argument is a list pattern takes parentheses: `Some (x:xs)`.
-5. Guards under an arm work the same way: when none of them is true, the next arm is tried, as with the clauses of a function. With a condition, each guard holds only when the condition holds too.
+5. Guards under an arm cover every case too: they end with `| otherwise => result`. To choose an arm by a condition, write it on the arm with `and`.
 
 ## Arms as a function
 ```ridgun
@@ -89,7 +92,7 @@ fn :: size of (Maybe Int) => String
 1. Guards with `=>` give the same results as the old guards, nested and in bindings.
 2. A guard written with `=` does not compile, and the message names `=>`.
 3. `m ->` with arms chooses by pattern, binds names, and accepts `Some n` and `(Some n)`.
-4. `otherwise` and `_` match anything; the first arm that matches wins.
+4. `otherwise` matches anything; the first arm that matches wins.
 5. No arm matches: the program stops with the no-match error.
 6. Arms as a statement inside `main` run different blocks.
 7. Arms in parentheses work as a pipeline step, and as the function of `map`.
@@ -98,7 +101,8 @@ fn :: size of (Maybe Int) => String
 10. `Option` and `None` do not compile, and the message names `Maybe` and `Nothing`.
 11. The compiler builds itself with the new forms (a fixed point), and the three back ends give the same output for the new cases.
 12. `| Some x and x < 10 =>` is taken only when x < 10; otherwise the next arm is tried; the names of the pattern are seen in the condition.
-13. Guards under an arm that are all false go on to the next arm, they do not give `()`.
+13. A guard block without `| otherwise =>`, after `=` or under an arm, does not compile; nor does `| _ =>`. The messages name `otherwise` and `and`.
+14. Arms on a tuple written in place, every arm a tuple pattern or `otherwise`, make no tuple: 50 000 000 calls of a loop written that way take no more than twice the time of the same loop written with clauses.
 
 ## Not included
 - A check at build time that the arms cover every case.

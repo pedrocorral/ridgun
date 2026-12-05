@@ -204,9 +204,9 @@ fn :: fmt all type toks [String] => Bool
         | otherwise => False
 
 fn :: fmt is bare fn lhs [String] => Bool
-      fmt is bare fn lhs (first_w:rest) =
-        | not (fmt is sig type tok first_w) => fmt all type toks rest
-      fmt is bare fn lhs _ = False
+      fmt is bare fn lhs strings =  strings ->
+        | first_w:rest and not (fmt is sig type tok first_w) => fmt all type toks rest
+        | otherwise => False
 
 fn :: fmt infer bare kind [String] => String
       fmt infer bare kind lhs_strs =
@@ -221,14 +221,13 @@ fn :: fmt parse sig line String => FmtSig
         fmt parse sig tokens (fmt leading indent line) clean cmt toks
 
 fn :: fmt parse sig tokens Int String String [FmtToken] => FmtSig
-      fmt parse sig tokens _ clean cmt ((FmtTok kind _):(FmtTok "::" _):rest) =
+      fmt parse sig tokens lead clean cmt toks =  (lead, toks) ->
         -- `arch ::` and `idem ::` are headers too. They fell to the rule of a signature without
         -- a keyword below, and their clauses went to column 0.
-        | kind == "fn" or kind == "op" or kind == "arch" or kind == "idem" => fmt finish sig parse clean cmt kind (fmt split sig arrow rest [])
-      fmt parse sig tokens 0 clean cmt ((FmtTok w col):rest) =
-        | w == "type" or w == "expand" or w == "opaque" or w == "import" or w == "hardware" or (str starts with w "@") or (str starts with w "--") or (str starts with w "|") => NoSig
-        | otherwise => fmt finish bare sig parse clean cmt (fmt split sig arrow ([FmtTok w col] :: rest) [])
-      fmt parse sig tokens _ _ _ _ = NoSig
+        | (_, ((FmtTok kind _):((FmtTok "::" _):rest))) and (kind == "fn" or kind == "op" or kind == "arch" or kind == "idem") => fmt finish sig parse clean cmt kind (fmt split sig arrow rest [])
+        | (0, ((FmtTok w _):_)) and (w == "type" or w == "expand" or w == "opaque" or w == "import" or w == "hardware" or (str starts with w "@") or (str starts with w "--") or (str starts with w "|")) => NoSig
+        | (0, (_:_)) => fmt finish bare sig parse clean cmt (fmt split sig arrow toks [])
+        | otherwise => NoSig
 
 fn :: fmt finish bare sig parse String String (Bool, [String], String, Int) => FmtSig
       fmt finish bare sig parse _ _ (False, _, _, _) = NoSig
@@ -266,17 +265,18 @@ fn :: fmt is top decl line String => Bool
         fmt is top decl toks ind tr toks
 
 fn :: fmt is top decl toks Int String [FmtToken] => Bool
-      fmt is top decl toks _ tr _ =
+      fmt is top decl toks v tr v2 =
         | str starts with tr "@" => True
-      fmt is top decl toks ind _ ((FmtTok w col):rest) =
-        -- a line that starts in column 1 with one of these words is a declaration. Up to 1.0.67
-        -- the column was not asked: a clause of a function whose name starts with `type`,
-        -- `expand`, `import`, ... (`expand cpu ops toks ...`, `type err count ...`) was taken for a
-        -- declaration and moved to column 1, which changes what the file means.
-        | ind == 0 and (w == "fn" or w == "op" or w == "type" or w == "expand" or w == "opaque" or w == "import" or w == "hardware") => True
-        | ind == 0 and (not (str starts with w "--")) and (not (str starts with w "|")) => fmt has fat arrow ([FmtTok w col] :: rest)
-        | otherwise => False
-      fmt is top decl toks _ _ [] = False
+        | otherwise => v2 ->
+          | (FmtTok w col):rest =>
+            -- a line that starts in column 1 with one of these words is a declaration. Up to 1.0.67
+            -- the column was not asked: a clause of a function whose name starts with `type`,
+            -- `expand`, `import`, ... (`expand cpu ops toks ...`, `type err count ...`) was taken for a
+            -- declaration and moved to column 1, which changes what the file means.
+            | v == 0 and (w == "fn" or w == "op" or w == "type" or w == "expand" or w == "opaque" or w == "import" or w == "hardware") => True
+            | v == 0 and (not (str starts with w "--")) and (not (str starts with w "|")) => fmt has fat arrow ([FmtTok w col] :: rest)
+            | otherwise => False
+          | [] => False
 
 fn :: fmt op tokens match [String] [String] => Bool
       fmt op tokens match [] [] = True
@@ -591,21 +591,22 @@ fn :: fmt format group body FmtSig [String] Int String Bool => [String]
 fn :: fmt format group line FmtSig String String String Int [String] Int String Bool FmtClause FmtWhereBind => [String]
       fmt format group line geom _ "" _ _ rest prev_indent prev_text in_where _ _ =
         [""] :: (fmt format group body geom rest prev_indent prev_text in_where)
-      fmt format group line geom _ tr _ 0 rest prev_indent prev_text in_where _ _ =
-        | str starts with tr "--" => [tr] :: (fmt format group body geom rest prev_indent prev_text in_where)
-      fmt format group line geom _ tr _ _ rest _ _ _ (ClauseInfo c_lhs has_eq rhs) _ =
-        f_line = fmt clause text geom tr c_lhs has_eq rhs
-        [f_line] :: (fmt format group body geom rest (fmt sig base col from geom) f_line False)
-      fmt format group line geom _ _ _ _ rest _ _ in_where NoClause (WhereBindInfo w_lhs w_rhs) =
-        f_line = fmt format where line geom w_lhs w_rhs
-        [f_line] :: (fmt format group body geom rest ((fmt sig base col from geom) + 4) f_line in_where)
-      fmt format group line geom _ tr tr_clean orig_indent rest prev_indent prev_text in_where NoClause NoWhereBind =
-        | str starts with tr_clean "||" => [(fmt spaces ((fmt sig base col from geom) + 2)) + tr] :: (fmt format group body geom rest ((fmt sig base col from geom) + 2) tr False)
-        | str starts with tr_clean "|" =>
-          g_ind = fmt guard indent ((fmt sig base col from geom) + 2) orig_indent prev_indent prev_text
-          [(fmt spaces g_ind) + tr] :: (fmt format group body geom rest g_ind tr False)
-        | str starts with tr "--" => [fmt indent body line (fmt body floor geom) prev_indent prev_text tr] :: (fmt format group body geom rest prev_indent prev_text in_where)
-        | otherwise => [fmt indent body line (fmt body floor geom) prev_indent prev_text tr] :: (fmt format group body geom rest (fmt next body indent (fmt body floor geom) prev_indent prev_text) tr in_where)
+      fmt format group line geom _ tr tr_clean orig_indent rest prev_indent prev_text in_where cl wb =
+        | orig_indent == 0 and (str starts with tr "--") => [tr] :: (fmt format group body geom rest prev_indent prev_text in_where)
+        | otherwise => (cl, wb) ->
+          | ((ClauseInfo c_lhs has_eq rhs), _) =>
+            f_line = fmt clause text geom tr c_lhs has_eq rhs
+            [f_line] :: (fmt format group body geom rest (fmt sig base col from geom) f_line False)
+          | (NoClause, (WhereBindInfo w_lhs w_rhs)) =>
+            f_line = fmt format where line geom w_lhs w_rhs
+            [f_line] :: (fmt format group body geom rest ((fmt sig base col from geom) + 4) f_line in_where)
+          | (NoClause, NoWhereBind) =>
+            | str starts with tr_clean "||" => [(fmt spaces ((fmt sig base col from geom) + 2)) + tr] :: (fmt format group body geom rest ((fmt sig base col from geom) + 2) tr False)
+            | str starts with tr_clean "|" =>
+              g_ind = fmt guard indent ((fmt sig base col from geom) + 2) orig_indent prev_indent prev_text
+              [(fmt spaces g_ind) + tr] :: (fmt format group body geom rest g_ind tr False)
+            | str starts with tr "--" => [fmt indent body line (fmt body floor geom) prev_indent prev_text tr] :: (fmt format group body geom rest prev_indent prev_text in_where)
+            | otherwise => [fmt indent body line (fmt body floor geom) prev_indent prev_text tr] :: (fmt format group body geom rest (fmt next body indent (fmt body floor geom) prev_indent prev_text) tr in_where)
 
 -- low_col: the least column a line goes back to after a guard or the end of a block.
 fn :: fmt next body indent Int Int String => Int
@@ -657,9 +658,8 @@ fn :: fmt run sig group FmtSig ([String], [String]) => [String]
 fn :: fmt format non sig top String [String] Int String => [String]
       fmt format non sig top "" rest prev_indent prev_text =
         [""] :: (fmt format top lines rest prev_indent prev_text)
-      fmt format non sig top tr rest _ _ =
-        | fmt is top decl line tr => [tr] :: (fmt format top lines rest 0 tr)
       fmt format non sig top tr rest prev_indent prev_text =
+        | fmt is top decl line tr => [tr] :: (fmt format top lines rest 0 tr)
         | str starts with tr "--" => [tr] :: (fmt format top lines rest prev_indent prev_text)
         | otherwise => [fmt indent body line 8 prev_indent prev_text tr] :: (fmt format top lines rest (fmt next body indent 8 prev_indent prev_text) tr)
 

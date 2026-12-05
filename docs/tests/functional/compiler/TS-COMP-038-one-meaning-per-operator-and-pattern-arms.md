@@ -28,7 +28,7 @@ automated_in:
 |---|---|---|
 | `guards_give_their_result_with_the_fat_arrow` | AC 1 | plain guards, a block result, nested guards closed with `\|.`, guards in a binding |
 | `a_guard_written_with_equals_does_not_build` | AC 2 | the message for `\| c = e` |
-| `a_value_flows_into_pattern_arms` | AC 3, 4 | `Some n` and `(Some n)`, a literal, a constructor of two values, a tuple, a list, `otherwise`, `_`, the first arm wins, an arm whose result is guards |
+| `a_value_flows_into_pattern_arms` | AC 3, 4 | `Some n` and `(Some n)`, a literal, a constructor of two values, a tuple, a list, `otherwise`, `_` inside a pattern, the first arm wins, an arm whose result is guards |
 | `arms_that_match_nothing_stop_the_program` | AC 5 | the no-match error and status 1 |
 | `arms_inside_main_run_different_blocks` | AC 6 | arms as statements, a `mut` field written in an arm, `\|.` back to the statements after them |
 | `arms_in_parentheses_are_a_function` | AC 7, 8 | a pipeline step on several lines, `map`, `filter`, a parameter, a captured name |
@@ -39,12 +39,19 @@ automated_in:
 | `arms_add_to_a_list_they_captured` | AC 8 | arms after `->` and in parentheses add to a captured list with `::` |
 | `a_value_that_is_not_a_list_beside_concat_does_not_build` | AC 8 | a number beside `::` inside arms is still refused |
 | `an_arm_with_and_is_taken_only_when_its_condition_holds` | AC 12 | `and` after a constructor, `Some (x:xs)`, a tuple, a name, arms in parentheses with a captured name |
-| `guards_under_an_arm_that_all_fail_go_to_the_next_arm` | AC 13 | guards under an arm with and without a condition; no arm matches: the no-match error |
+| `guards_under_an_arm_end_with_otherwise` | AC 13 | guards under an arm end with `otherwise` and close with `\|.` before more arms; a condition on the arm goes on to the next arm; no arm matches: the no-match error |
+| `a_guard_block_without_otherwise_does_not_build` | AC 13 | a clause whose guards fall to the next clause is refused; the message names the function, `otherwise` and `and` |
+| `a_guard_block_under_an_arm_without_otherwise_does_not_build` | AC 13 | guards under an arm without `otherwise` are refused |
+| `an_arm_written_with_underscore_alone_does_not_build` | AC 13 | `\| _ =>` is refused and the message names `otherwise`; `Some _` builds |
+| `arms_on_a_tuple_written_in_place_make_no_tuple` | AC 14 | arms on `(n, acc, k)` with literals, `_` and `and`: same result as clauses, no more than twice their time over 50 000 000 calls |
 | `names_captured_by_arms_and_lambdas_keep_their_types` | AC 8 | a captured list, texts, Reals, a name bound in the body, arms inside arms, a lambda given to `map` |
 | `an_arm_takes_a_list_pattern_without_parentheses` | AC 3 | `x:rest` and `x:y:_ and x < y` without parentheses; `Some (x:xs)` |
 | `a_captured_text_used_as_a_number_does_not_build` | AC 8 | a captured text is a text inside the arms |
+| `strict/names_bound_by_an_arm_pass_strict_mode` | AC 3 | `--strict` takes a name with `_` bound by an arm pattern as a local: one value, two values in place, with `and` |
 
 ## Not covered
 - Arms in a program of several modules (a constructor of another module in an arm).
 - A tensor pattern in an arm.
 - The no-match error names the lifted function (`__rg_lambda_0`), not the arms.
+- Spread arms whose tuple elements are lambdas or arms themselves (lifted after the arms); a tuple arm that captures names (the captures go first, as for other arms) is covered only by the compiler's own sources.
+- The compiler's own sources are the wide test of the rewrite of the falling guard blocks into arms (about 340 blocks); the fixed point and the suites check them, not one case each.

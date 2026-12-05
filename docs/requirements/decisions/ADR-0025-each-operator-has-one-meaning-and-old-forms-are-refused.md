@@ -32,15 +32,36 @@ For old code:
 - **Accept the old forms for a while, with a warning.** Two forms of each thing to keep in the compiler, the docs and the editors.
 - **Refuse them (taken).** The owner: backward compatibility is a maintenance problem, and there are few users to keep. The message of each refusal says what to write.
 
+For a guard block that does not cover every case (decided 2026-12-05, after 1.1.0 was committed):
+- Before, a clause whose guards all failed passed silently to the next clause. Then `=` did not always give a value, and the logic hid in the order of the clauses.
+- **`and` in a clause head (`f (FzD out leaf) j and out == j = leaf`). Rejected, and not to be proposed again.** Three reasons:
+  1. It collides with mixfix operators. Their clause heads use the words of the operator name, and `and` is one of them: `op :: clamp Int between Int and Int` has the head `clamp x between lo and hi =` (also in libs `math` and in `stable`). A condition `and` there would make the head ambiguous.
+  2. It keeps the fragmentation. A block of three guards would become three clauses, each repeating the same patterns: more clauses and longer code, the opposite of the aim of 1.1.0 (fewer functions, each more expressive).
+  3. The logic still depends on the order of the clauses: to know what happens when a condition is false, the reader must look through the clauses that follow.
+- **Arms only (taken).** A guard block ends with `| otherwise => result`. A condition that chooses goes on an arm (`| pattern and condition =>`), and every case, the last one included, is written in one place. Arms have no operator name in their pattern, so there is no collision.
+- The case that takes every remaining value is written `otherwise`. `_` as a whole arm is refused; `_` inside a pattern (`(_:ts)`) stays: it is a part with no name, not "every case".
+
 ## Decision
 - Option 4, `Maybe` / `Nothing` / `Some`, old forms refused.
 - Arms in parentheses are lifted to a function, as a lambda is.
 - `|.` keeps its meaning (it closes a nested block).
 - A condition on an arm is written `| pattern and condition => result` (added the same day). `if` and `when` were not taken: function names are written with spaces (`verify strict if enabled`), and a new keyword would break the names that hold that word. `| pattern | condition` was not taken: `|` stays the start of a branch. `and` already means that both must hold.
-- Version 1.1.0.
+- A guard block covers every case: it ends with `| otherwise => result`. A block that can fall through to the next clause or arm does not compile. A condition is never written in a clause head (see the three reasons above).
+- The arm for every remaining value is `| otherwise =>`; `| _ =>` does not compile.
+- Version 1.1.0; the rule that a guard block ends with `otherwise`, and the refusal of `| _ =>`, in 1.1.1.
 
 ## Consequences
 - All guards and all uses of `Option` / `None` in this repository and in the book are rewritten.
 - Other projects (libs, Solstice, Vonkeep) adapt: the note for them is in `/tmp/ridgun-compiler/notas-compilador.md`.
 - The editors' colours and the agent skill `implement-code-ridgun` show the new forms.
 - Tests: TS-COMP-038, the cases of `tests/cases/arms`.
+
+## As built (1.1.1)
+- The parser gives every guard block to `complete guards`: one without `otherwise` gets a last guard whose result is the error, so each block is reported with the name of its function. `| _ =>` is read and its result is the error. The switch of a first step was not needed: the sources rewritten into arms build with the compiler of 1.1.0 and a fix of it (the names an arm binds were taken for function names by strict mode), and that compiler built the first one with the rule.
+- About 340 blocks of the compiler and of `stable` fell to the next clause. A falling clause was merged into the first later clause that takes what falls: what it adds to that clause became arms with `and` on the names of that clause (`e ->` then `| ECall fname args and ... =>`), and the result of that clause became `| otherwise =>`. A clause of names only whose guards fell got the later clauses as arms under its `otherwise`. About 20 were written by hand: a guard on a name (`str starts with fname "__cpu__"`, `b_id >= 10000`, `word builtin mode fname > 0`) that no literal clause between could satisfy went into the general clause as its first guard or arm; a type with one constructor (`RTypeDef`) took an arm under `otherwise`.
+- Arms on several values are written on a tuple, `(a, b) ->`. A tuple made at each call cost 9 times a function with clauses (50 000 000 calls: 1.85 s against 0.20 s). Arms on a tuple written in place, every arm a tuple pattern or `otherwise`, are lifted as a function of the elements (`lift spread arms`): 0.32 s. The compiler builds itself in the same time as before (18.1 s against 17.7 s; parse, typecheck and lowering the same, LLVM 0.4 s more).
+- `tests/runtime/*.sh` still had guards written with `=` inside the programs they write (missed in 1.1.0, when the gate was not run); they are rewritten.
+- The loop rule of FR-COMP-036 reads the clauses of a function. A clause that stops for some values only (`run a 1 k | k <= 2 => a` before the step) cannot be written any more. The cases of AC-8 (`x8`, `y8`, `y11`) write it as one guard block, `| mode == 1 and k <= 2 => a` before the stop: `ridgunc steps` says why it is not taken, as AC-8 asks. Written with an arm (`mode -> | 1 and k <= 2 => ...`) it is a lifted function, which the rule does not read and `ridgunc steps` does not name: the guard is the form for a step.
+- `tests/runtime/run-cases-as-dependency.sh` leaves out a case whose `main` writes a mut field (`s.f = e`): with the type in another module that write is refused (FR-COMP-037), as it must be.
+- `--strict` takes a name with `_` bound by an arm pattern as a local, as the parameter of a clause (libs, 2026-12-05): `strict/names_bound_by_an_arm_pass_strict_mode`.
+

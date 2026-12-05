@@ -13,11 +13,10 @@
 --   w4 Tensor(shape=[5], data=[2, 3, 2, 2, 5])
 --   w5 Tensor(shape=[5], data=[5, 6, 5, 5, 8])
 
--- first way, earlier clauses (new names and in place)
+-- first way, an earlier branch that stops for some values only (new names and in place)
 fn :: y8 Tensor[U32 * n] Tensor[U32 * n] Int Int => Tensor[U32 * n] Tensor[U32 * n]
-      y8 a b 1 k =
-        | k <= 2 => (a, b)
       y8 a b mode k =
+        | mode == 1 and k <= 2 => (a, b)
         | k <= 0 => (a, b)
         | otherwise =>
           a1 = a_i + 1
@@ -42,9 +41,8 @@ fn :: y10 Tensor[U32 * n] Int => ()
           y10 a (k - 1)
 
 fn :: y11 Tensor[U32 * n] Int Int => ()
-      y11 a 4 k =
-        | k <= 2 => ()
       y11 a mode k =
+        | mode == 4 and k <= 2 => ()
         | k <= 0 => ()
         | otherwise =>
           a_i = a_i + mode

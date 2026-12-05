@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/stable/main.ridgun
--- `stable` v1.1.0 — The Interactive Build Tool for Ridgun (100% Ridgun)
+-- `stable` v1.1.1 — The Interactive Build Tool for Ridgun (100% Ridgun)
 -- Written in Ridgun's natural-language mixfix operator style (`op :: ...`).
 -- Decoupled from `ridgunc` internals per ADR-0001: delegates `check`,
 -- `build`, `build lib`, and test/plugin compilation to the
@@ -422,11 +422,10 @@ op :: extract bool body from [String] named String default Bool        => Bool
         match bool clause pair rest ls named target default default_val
 
 op :: match bool clause (String, String) rest [String] named String default Bool => Bool
-      match bool clause (k, rhs) rest _ named target default _ =
+      match bool clause (k, rhs) rest ls named target default default_val =
         | (k == target) and ((rhs == "True") or (rhs == "\"true\"")) => True
         | (k == target) and ((rhs == "False") or (rhs == "\"false\"")) => False
-      match bool clause _ rest ls named target default default_val =
-        extract bool body from ls named target default default_val
+        | otherwise => extract bool body from ls named target default default_val
 
 op :: strict flag for Bool  => String
       strict flag for True  =  "--strict "
@@ -925,9 +924,9 @@ fn :: code scan step String Int Int Int String Int => String
       code scan step l i n 3 acc _ =  code scan l (i + 1) n 3 acc
       code scan step l i n 0 acc 34 =  code scan l (i + 1) n 1 acc
       code scan step l i n 0 acc 39 =  code scan l (i + 1) n 3 acc
-      code scan step l i n 0 acc 45 =
-        | (i + 1) < n and (str char at l (i + 1)) == 45 => acc
-      code scan step l i n where acc _ =  code scan l (i + 1) n where (acc + (str slice l i (i + 1)))
+      code scan step l i n where acc v =  (where, v) ->
+        | (0, 45) and (i + 1) < n and (str char at l (i + 1)) == 45 => acc
+        | otherwise => code scan l (i + 1) n where (acc + (str slice l i (i + 1)))
 
 -- The names the files declare. `fn ::`, `arch ::`, `idem ::`: the words up to the first type.
 -- `op ::`: its name has its parameters between its words (`op :: seal Page with aes round`),
@@ -1906,7 +1905,7 @@ op :: dispatch command StableCommand on StableConfig => Bool StableConfig Int
       dispatch command CmdExit on cfg = (False, cfg, 0)
       dispatch command CmdHelp on cfg = (True, cfg, run task help)
       dispatch command CmdVersion on cfg =
-        echo "stable 1.1.0 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
+        echo "stable 1.1.1 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
         (True, cfg, 0)
       dispatch command CmdInfo on cfg = (True, cfg, run task info on cfg)
       dispatch command CmdReload on _ =
@@ -1991,12 +1990,12 @@ op :: report reload config StableConfig name String => Bool StableConfig Int
 
 op :: start interactive shell for StableConfig => ()
       start interactive shell for (ProjectConfig "" ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.1.0 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.1.1 (Ridgun Build Tool — 100% Ridgun)"
         log info "No build.ridgun found in current directory. Run 'init' or 'new <name>' to create a project."
         log info "Commands: 'new', 'init', 'help', 'exit'"
         repl loop for (ProjectConfig "" ver main_ep sdir tdir out_dir) history []
       start interactive shell for (ProjectConfig name_str ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.1.0 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.1.1 (Ridgun Build Tool — 100% Ridgun)"
         log info "Loading project definition from build.ridgun ..."
         log info "Set current project to '{name_str}' v{ver} (main: {main_ep})"
         log info "Commands: 'built' (or 'build'), 'run', 'test', 'check', 'clean', 'info', 'exit'"

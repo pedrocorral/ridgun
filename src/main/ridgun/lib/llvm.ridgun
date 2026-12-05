@@ -358,17 +358,16 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %p_{step} = getelementptr inbounds i8, " + (llvm text ref spec_off spec_len) + "\n  %r_{step} = call i64 @__rg_fast_einsum(ptr %s_{step}, i64 {count}, ptr %p_{step}, i64 {spec_len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NEinsumReal start_slot count spec_off spec_len) step _ rodata_len =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %p_{step} = getelementptr inbounds i8, " + (llvm text ref spec_off spec_len) + "\n  %r_{step} = call i64 @__rg_fast_einsum_real(ptr %s_{step}, i64 {count}, ptr %p_{step}, i64 {spec_len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NHadamard op_id lhs_slot _ _) step _ _ =
+      emit llvm instr (NHadamard op_id lhs_slot subs_off subs_len) step _ rodata_len =
         | op_id < 0 =>
           -- a processor operation (FR-COMP-034): the code cpuop.ridgun wrote for it
           unit = 0 - 1 - op_id
           "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {lhs_slot}\n  %r_{step} = call i64 @__rg_cpu_unit_{unit}(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NHadamard op_id lhs_slot subs_off _) step _ _ =
         | op_id >= 1000 =>
           kinds = op_id - 1000
           "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {lhs_slot}\n  %r_{step} = call i64 @__rg_fuse_{subs_off}_{kinds}(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NHadamard op_id lhs_slot subs_off subs_len) step _ rodata_len =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {lhs_slot}\n  %a_{step} = load i64, ptr %acc, align 8\n  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 {subs_off}\n  %r_{step} = call i64 @__rg_rt_hadamard(i64 {op_id}, ptr %s_{step}, i64 %a_{step}, ptr %p_{step}, i64 {subs_len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        | otherwise =>
+          "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {lhs_slot}\n  %a_{step} = load i64, ptr %acc, align 8\n  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 {subs_off}\n  %r_{step} = call i64 @__rg_rt_hadamard(i64 {op_id}, ptr %s_{step}, i64 %a_{step}, ptr %p_{step}, i64 {subs_len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr NEnterRegion step _ _ =
         "  %r_{step} = call i64 @__rg_rt_enter_region()\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NExitRegion quota) step _ _ =
@@ -380,11 +379,6 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
           load_ir + "  %r_{step} = call tailcc i64 @__rg_fn_{fid}_reg(" + arg_list + ")\n  store i64 %r_{step}, ptr %acc, align 8\n"
         | otherwise =>
           "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_fn_{fid}(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      -- A builtin the runtime owns, marked (id + 10000) by `x86 mark ir fns`.
-      emit llvm instr (NCallBuiltin b_id start_slot count) step _ _ =
-        | b_id >= 10000 =>
-          rid = b_id - 10000
-          "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_rt_builtin(i64 {rid}, ptr %s_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NCallBuiltin 10 start_slot _) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_builtin_str_len(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NCallBuiltin 40 start_slot _) step _ _ =
@@ -411,7 +405,11 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %t_{step} = getelementptr inbounds i64, ptr %s_{step}, i64 1\n  %iv_{step} = load i64, ptr %s_{step}, align 8\n  %tv_{step} = load i64, ptr %t_{step}, align 8\n  store i64 0, ptr %s_{step}, align 8\n  store i64 0, ptr %t_{step}, align 8\n  %r_{step} = call i64 @__rg_u8_get1(i64 %tv_{step}, i64 %iv_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NCallBuiltin 106 start_slot 3) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %v_{step} = getelementptr inbounds i64, ptr %s_{step}, i64 1\n  %t_{step} = getelementptr inbounds i64, ptr %s_{step}, i64 2\n  %iv_{step} = load i64, ptr %s_{step}, align 8\n  %vv_{step} = load i64, ptr %v_{step}, align 8\n  %tv_{step} = load i64, ptr %t_{step}, align 8\n  store i64 0, ptr %s_{step}, align 8\n  store i64 0, ptr %v_{step}, align 8\n  store i64 0, ptr %t_{step}, align 8\n  call void @__rg_u8_set1(i64 %tv_{step}, i64 %iv_{step}, i64 %vv_{step})\n  store i64 0, ptr %acc, align 8\n"
+      -- A builtin the runtime owns, marked (id + 10000) by `x86 mark ir fns` (none of the numbers above).
       emit llvm instr (NCallBuiltin b_id start_slot count) step _ _ =
+        | b_id >= 10000 =>
+          rid = b_id - 10000
+          "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_rt_builtin(i64 {rid}, ptr %s_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
         | b_id >= 100 =>
           "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_rt_ext(i64 {b_id}, ptr %s_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
         | b_id >= 70 =>
@@ -439,42 +437,39 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
 
 fn :: emit llvm instr list [RNativeInstr] Int Int Int [String] => [String]
       emit llvm instr list [] _ _ _ acc = list reverse acc
-      -- `str_len v` of a local (clone, store, builtin 10): the length is read from the local
-      -- where it is. A value that is not a plain text goes to the builtin through `%pk_tmp`,
-      -- a slot of its own: a pointer into `%frame` given to a call keeps the whole frame in
-      -- memory. Why:
-      -- the clone and the drop inside the builtin were two calls of the runtime, 10 ns for a
-      -- question that reads one number (Vonkeep, item 14, 2026-11-24).
-      emit llvm instr list ((NCloneSlot v):(NStoreSlot t):(NCallBuiltin 10 t2 n):rest) step num_slots rodata_len acc =
-        | t == t2 =>
-          emit llvm instr list rest (step + 3) num_slots rodata_len ([llvm str len peek v step] :: acc)
-      -- `a == b` and `a != b` of two locals (clone, store, clone, operation 5 or 6): two plain
-      -- texts are compared where they are (`rg_equal` leaves both alone); any other pair
-      -- takes the usual four steps. Why: the two clones and the two drops inside the
-      -- operation cost 15 ns for two texts of 7 bytes (Vonkeep, item 14, 2026-11-24).
-      emit llvm instr list ((NCloneSlot a):(NStoreSlot t):(NCloneSlot b):(NBinOp bop t2):rest) step num_slots rodata_len acc =
-        | t == t2 and (bop == 5 or bop == 6) =>
+      emit llvm instr list (ins:rest) step num_slots rodata_len acc =  (ins, rest) ->
+        -- `str_len v` of a local (clone, store, builtin 10): the length is read from the local
+        -- where it is. A value that is not a plain text goes to the builtin through `%pk_tmp`,
+        -- a slot of its own: a pointer into `%frame` given to a call keeps the whole frame in
+        -- memory. Why:
+        -- the clone and the drop inside the builtin were two calls of the runtime, 10 ns for a
+        -- question that reads one number (Vonkeep, item 14, 2026-11-24).
+        | ((NCloneSlot v), ((NStoreSlot t):((NCallBuiltin 10 t2 n):rest5))) and t == t2 =>
+          emit llvm instr list rest5 (step + 3) num_slots rodata_len ([llvm str len peek v step] :: acc)
+        -- `a == b` and `a != b` of two locals (clone, store, clone, operation 5 or 6): two plain
+        -- texts are compared where they are (`rg_equal` leaves both alone); any other pair
+        -- takes the usual four steps. Why: the two clones and the two drops inside the
+        -- operation cost 15 ns for two texts of 7 bytes (Vonkeep, item 14, 2026-11-24).
+        | ((NCloneSlot a), ((NStoreSlot t):((NCloneSlot b):((NBinOp bop t2):rest4)))) and t == t2 and (bop == 5 or bop == 6) =>
           slow = (emit llvm instr (NCloneSlot a) step num_slots rodata_len) + (emit llvm instr (NStoreSlot t) (step + 1) num_slots rodata_len) + (emit llvm instr (NCloneSlot b) (step + 2) num_slots rodata_len) + (emit llvm instr (NBinOp bop t) (step + 3) num_slots rodata_len)
-          emit llvm instr list rest (step + 4) num_slots rodata_len ([llvm text eq peek a b bop step slow] :: acc)
-      -- A field of a local record handed to a function that borrows its argument (the six
-      -- steps of `borrow fixup ins`: field, store, move, park, peek, store): the field goes
-      -- as it is in the record, which the caller keeps; no clone, and the parked copy that
-      -- was dropped after the call is not made. A value that is not a plain record, or a
-      -- field that holds nothing, takes the six steps (`hd (field r)`: 10.4 ns to the cost
-      -- of the same call on a local list; Vonkeep, item 14).
-      emit llvm instr list ((NAdtField r idx):(NStoreSlot a):(NMoveSlot a2):(NStoreSlot scr):(NPeekSlot scr2):(NStoreSlot a3):rest) step num_slots rodata_len acc =
-        | a == a2 and a == a3 and scr == scr2 and idx >= 0 and r != a and r != scr =>
+          emit llvm instr list rest4 (step + 4) num_slots rodata_len ([llvm text eq peek a b bop step slow] :: acc)
+        -- A field of a local record handed to a function that borrows its argument (the six
+        -- steps of `borrow fixup ins`: field, store, move, park, peek, store): the field goes
+        -- as it is in the record, which the caller keeps; no clone, and the parked copy that
+        -- was dropped after the call is not made. A value that is not a plain record, or a
+        -- field that holds nothing, takes the six steps (`hd (field r)`: 10.4 ns to the cost
+        -- of the same call on a local list; Vonkeep, item 14).
+        | ((NAdtField r idx), ((NStoreSlot a):((NMoveSlot a2):((NStoreSlot scr):((NPeekSlot scr2):((NStoreSlot a3):rest3)))))) and a == a2 and a == a3 and scr == scr2 and idx >= 0 and r != a and r != scr =>
           slow = (emit llvm instr (NAdtField r idx) step num_slots rodata_len) + (emit llvm instr (NStoreSlot a) (step + 1) num_slots rodata_len) + (emit llvm instr (NMoveSlot a) (step + 2) num_slots rodata_len) + (emit llvm instr (NStoreSlot scr) (step + 3) num_slots rodata_len) + (emit llvm instr (NPeekSlot scr) (step + 4) num_slots rodata_len) + (emit llvm instr (NStoreSlot a) (step + 5) num_slots rodata_len)
-          emit llvm instr list rest (step + 6) num_slots rodata_len ([llvm field lend r idx a scr step slow] :: acc)
-      -- `str_len (field r)` of a local record (field, store, builtin 10): the field is read
-      -- without a new hold and its length where it is; a field that is not a plain text goes
-      -- to the builtin through `%pk_tmp` (17 ns to the cost of a number field).
-      emit llvm instr list ((NAdtField r idx):(NStoreSlot t):(NCallBuiltin 10 t2 n):rest) step num_slots rodata_len acc =
-        | t == t2 and idx >= 0 =>
-          emit llvm instr list rest (step + 3) num_slots rodata_len ([llvm field len peek r idx step] :: acc)
-      emit llvm instr list (ins:rest) step num_slots rodata_len acc =
-        line = emit llvm instr ins step num_slots rodata_len
-        emit llvm instr list rest (step + 1) num_slots rodata_len ([line] :: acc)
+          emit llvm instr list rest3 (step + 6) num_slots rodata_len ([llvm field lend r idx a scr step slow] :: acc)
+        -- `str_len (field r)` of a local record (field, store, builtin 10): the field is read
+        -- without a new hold and its length where it is; a field that is not a plain text goes
+        -- to the builtin through `%pk_tmp` (17 ns to the cost of a number field).
+        | ((NAdtField r idx), ((NStoreSlot t):((NCallBuiltin 10 t2 n):rest2))) and t == t2 and idx >= 0 =>
+          emit llvm instr list rest2 (step + 3) num_slots rodata_len ([llvm field len peek r idx step] :: acc)
+        | otherwise =>
+          line = emit llvm instr ins step num_slots rodata_len
+          emit llvm instr list rest (step + 1) num_slots rodata_len ([line] :: acc)
 
 -- A text is a pointer (not 0, low three bits 0) to a block whose tag is 1; its length is the
 -- number at 8 of the block (ADR-0022: one block; the same read as `__rg_builtin_str_len`).
@@ -592,9 +587,9 @@ fn :: llvm drop targets below [Int] Int => [Int]
         | otherwise => [t] :: ts
 
 fn :: llvm target linkage [Int] Int => String
-      llvm target linkage (t:_) fid =
-        | t == fid => "weak_odr "
-      llvm target linkage _ _ = ""
+      llvm target linkage v fid =  v ->
+        | t:_ and t == fid => "weak_odr "
+        | otherwise => ""
 
 fn :: llvm tail targets [RNativeFn] [Int] => [Int]
       llvm tail targets [] acc = acc
@@ -602,9 +597,9 @@ fn :: llvm tail targets [RNativeFn] [Int] => [Int]
 
 fn :: llvm tail targets in [RNativeInstr] [Int] => [Int]
       llvm tail targets in [] acc = acc
-      llvm tail targets in ((NTailCallFn f _ c _):rest) acc =
-        | f >= 5 and c >= 0 and c <= 16 => llvm tail targets in rest ([f] :: acc)
-      llvm tail targets in (_:rest) acc = llvm tail targets in rest acc
+      llvm tail targets in (nativeinstr:rest) acc =  nativeinstr ->
+        | NTailCallFn f _ c _ and f >= 5 and c >= 0 and c <= 16 => llvm tail targets in rest ([f] :: acc)
+        | otherwise => llvm tail targets in rest acc
 
 fn :: llvm target triple String           => String
       llvm target triple "arm64"          =  "aarch64-unknown-linux-gnu"
@@ -1119,9 +1114,9 @@ fn :: fz result line Int Int Int Int Int Int => String
 -- The leaf slot result `j` is written into; -1 when it has none.
 fn :: fz dest leaf [RFz] Int => Int
       fz dest leaf [] _ =  0 - 1
-      fz dest leaf ((FzD out leaf):ts) j =
-        | out == j => leaf
-      fz dest leaf (_:ts) j =  fz dest leaf ts j
+      fz dest leaf (v:ts) j =  v ->
+        | FzD out leaf and out == j => leaf
+        | otherwise => fz dest leaf ts j
 
 -- What the loop gives: its result, or a tuple of its results. A result with a destination
 -- (`a_i = e`) is no value: the tensor was lent (compiler.ridgun, `fuse lend leaves`) and its
@@ -1248,21 +1243,21 @@ fn :: llvm fuse fn of Int Int [RFz] [String] Int Bool => String
 
 -- A reduction has no result tensor: its one "result" is `=<kind>`.
 fn :: fz tensor outs [String] => [String]
-      fz tensor outs (k:[]) =
-        | (str starts with k "=") or k == "!" => []
-      fz tensor outs outs =  outs
+      fz tensor outs outs =  outs ->
+        | k:[] and ((str starts with k "=") or k == "!") => []
+        | otherwise => outs
 
 fn :: fz acc phi [String] Int => String
-      fz acc phi (k:[]) id =
-        | str starts with k "=" => "  %acc = phi " + (fz join start (str slice k 1 (str len k)) id) + ", %start ], [ %acc1, %body ]\n"
-      fz acc phi _ _ =  ""
+      fz acc phi strings id =  strings ->
+        | k:[] and str starts with k "=" => "  %acc = phi " + (fz join start (str slice k 1 (str len k)) id) + ", %start ], [ %acc1, %body ]\n"
+        | otherwise => ""
 
 fn :: fz give or number [String] Int [RFz] => String
-      fz give or number (k:[]) nout _ =
-        | k == "!" => "  ret i64 0\n"
-        | k == "=R" => "  %num = select i1 %empty, double 0.0, double %acc\n  %numv = call i64 @rg_real(double %num)\n  ret i64 %numv\n"
-        | str starts with k "=" => "  %num = select i1 %empty, i64 0, i64 %acc\n  %numv = call i64 @__rg_box_i64(i64 %num)\n  ret i64 %numv\n"
-      fz give or number _ nout toks =  fz give nout toks
+      fz give or number strings nout toks =  strings ->
+        | k:[] and k == "!" => "  ret i64 0\n"
+        | k:[] and k == "=R" => "  %num = select i1 %empty, double 0.0, double %acc\n  %numv = call i64 @rg_real(double %num)\n  ret i64 %numv\n"
+        | k:[] and str starts with k "=" => "  %num = select i1 %empty, i64 0, i64 %acc\n  %numv = call i64 @__rg_box_i64(i64 %num)\n  ret i64 %numv\n"
+        | otherwise => fz give nout toks
 
 -- After the loop: an index that was outside its tensor stops the program.
 fn :: fz done check Bool Bool => String
@@ -1291,9 +1286,9 @@ fn :: llvm fuse progs next [RNativeFn] ([String], [RNativeInstr]) => [RNativeIns
 
 fn :: llvm fuse progs in [RNativeInstr] [String] [RNativeInstr] => [String] [RNativeInstr]
       llvm fuse progs in [] seen acc =  (seen, acc)
-      llvm fuse progs in ((NHadamard opk slot off len):rest) seen acc =
-        | opk >= 1000 and not (list contains seen ("{off}_{opk}")) => llvm fuse progs in rest (seen :: ["{off}_{opk}"]) (acc :: [NHadamard opk slot off len])
-      llvm fuse progs in (_:rest) seen acc =  llvm fuse progs in rest seen acc
+      llvm fuse progs in (nativeinstr:rest) seen acc =  nativeinstr ->
+        | NHadamard opk slot off len and opk >= 1000 and not (list contains seen ("{off}_{opk}")) => llvm fuse progs in rest (seen :: ["{off}_{opk}"]) (acc :: [NHadamard opk slot off len])
+        | otherwise => llvm fuse progs in rest seen acc
 
 fn :: llvm fuse defs [RNativeInstr] String => [String]
       llvm fuse defs [] _ =  []
@@ -1402,27 +1397,18 @@ fn :: llvm name texts [RNativeInstr] String Int (RNameMap Int) [RNativeInstr] [S
         llvm name texts rest ro base ids ([NCallFn (llvm stable id ids fid) start count] :: acc) defs
       llvm name texts ((NTailCallFn fid start count kind):rest) ro base ids acc defs =
         llvm name texts rest ro base ids ([NTailCallFn (llvm stable id ids fid) start count kind] :: acc) defs
-      llvm name texts ((NLoadRealLit off len):rest) ro base ids acc defs =
-        | off >= base => llvm name texts rest ro base ids ([NLoadRealLit (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
-      llvm name texts ((NLoadStrLit off len):rest) ro base ids acc defs =
-        | off >= base => llvm name texts rest ro base ids ([NLoadStrLit (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
-      llvm name texts ((NLoadAdt0 off len):rest) ro base ids acc defs =
-        | off >= base => llvm name texts rest ro base ids ([NLoadAdt0 (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
-      llvm name texts ((NMatchReal slot off len):rest) ro base ids acc defs =
-        | off >= base => llvm name texts rest ro base ids ([NMatchReal slot (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
-      llvm name texts ((NMatchStr slot off len):rest) ro base ids acc defs =
-        | off >= base => llvm name texts rest ro base ids ([NMatchStr slot (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
-      llvm name texts ((NMatchAdt slot off len arity):rest) ro base ids acc defs =
-        | off >= base => llvm name texts rest ro base ids ([NMatchAdt slot (llvm text id ro off len) len arity] :: acc) (llvm text note ro off len defs)
-      llvm name texts ((NMakeAdt off len start count):rest) ro base ids acc defs =
-        | off >= base => llvm name texts rest ro base ids ([NMakeAdt (llvm text id ro off len) len start count] :: acc) (llvm text note ro off len defs)
-      llvm name texts ((NSeqSelect off len):rest) ro base ids acc defs =
-        | off >= base => llvm name texts rest ro base ids ([NSeqSelect (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
-      llvm name texts ((NEinsum start count off len):rest) ro base ids acc defs =
-        | off >= base => llvm name texts rest ro base ids ([NEinsum start count (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
-      llvm name texts ((NEinsumReal start count off len):rest) ro base ids acc defs =
-        | off >= base => llvm name texts rest ro base ids ([NEinsumReal start count (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
-      llvm name texts (ins:rest) ro base ids acc defs =  llvm name texts rest ro base ids ([ins] :: acc) defs
+      llvm name texts (ins:rest) ro base ids acc defs =  ins ->
+        | NLoadRealLit off len and off >= base => llvm name texts rest ro base ids ([NLoadRealLit (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
+        | NLoadStrLit off len and off >= base => llvm name texts rest ro base ids ([NLoadStrLit (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
+        | NLoadAdt0 off len and off >= base => llvm name texts rest ro base ids ([NLoadAdt0 (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
+        | NMatchReal slot off len and off >= base => llvm name texts rest ro base ids ([NMatchReal slot (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
+        | NMatchStr slot off len and off >= base => llvm name texts rest ro base ids ([NMatchStr slot (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
+        | NMatchAdt slot off len arity and off >= base => llvm name texts rest ro base ids ([NMatchAdt slot (llvm text id ro off len) len arity] :: acc) (llvm text note ro off len defs)
+        | NMakeAdt off len start count and off >= base => llvm name texts rest ro base ids ([NMakeAdt (llvm text id ro off len) len start count] :: acc) (llvm text note ro off len defs)
+        | NSeqSelect off len and off >= base => llvm name texts rest ro base ids ([NSeqSelect (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
+        | NEinsum start count off len and off >= base => llvm name texts rest ro base ids ([NEinsum start count (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
+        | NEinsumReal start count off len and off >= base => llvm name texts rest ro base ids ([NEinsumReal start count (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
+        | otherwise => llvm name texts rest ro base ids ([ins] :: acc) defs
 
 fn :: llvm text note String Int Int [String] => [String]
       llvm text note ro off len defs =  llvm text note id ro off len (llvm text id ro off len) defs

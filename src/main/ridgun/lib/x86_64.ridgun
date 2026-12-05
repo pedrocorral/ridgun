@@ -223,8 +223,6 @@ fn :: x8664 instr size RNativeInstr       => Int
       x8664 instr size NEnterRegion       =  5
       x8664 instr size (NExitRegion _)    =  18
       x8664 instr size (NCallFn _ _ _)    =  13
-      x8664 instr size (NCallBuiltin b_id _ _) =
-        | b_id >= 10000 => 33
       x8664 instr size (NCallBuiltin 88 _ _) = 303
       x8664 instr size (NCallBuiltin 86 _ _) = 63
       x8664 instr size (NCallBuiltin 87 _ _) = 113
@@ -248,6 +246,7 @@ fn :: x8664 instr size RNativeInstr       => Int
       x8664 instr size (NCallBuiltin 58 _ _) = 8 + (x86 builtin size 58)
       x8664 instr size (NCallBuiltin 59 _ _) = 8 + (x86 builtin size 59)
       x8664 instr size (NCallBuiltin b_id _ _) =
+        | b_id >= 10000 => 33
         | b_id >= 70 => 40
         | otherwise => 33
       x8664 instr size (NCallIndirect1 _ _) = 21
@@ -448,10 +447,6 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
       x8664 encode instr (NCallFn fid start_slot _) cur_vaddr _ _ _ _ fn_table =
         target_fn = lookup label offset fn_table fid
         (x86 lea slot rdi start_slot) :: (x86 call rel target_fn (cur_vaddr + 13))
-      -- A builtin the Linux emitter marked (id + 10000): the runtime's own entry.
-      x8664 encode instr (NCallBuiltin b_id start_slot count) cur_vaddr _ _ _ _ _ =
-        | b_id >= 10000 =>
-          (x86 mov imm64 rdi (b_id - 10000)) :: (x86 lea slot rsi start_slot) :: (x86 mov imm64 rdx count) :: (x86 call rt 55 (cur_vaddr + 33))
       x8664 encode instr (NCallBuiltin 91 s_slot _) _ _ _ _ _ _ =
         (x86 mov slot rdi s_slot) :: (x86 builtin bytes 91)
       x8664 encode instr (NCallBuiltin 191 s_slot _) _ _ _ _ _ _ =
@@ -484,7 +479,10 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         [72, 131, 236, 16, 72, 199, 4, 36, 255, 255, 255, 255, 72, 137, 231, 106, 22, 88, 15, 5, 72, 99, 12, 36, 72, 99, 84, 36, 4, 72, 141, 76, 9, 1, 72, 141, 84, 18, 1, 72, 137, 12, 36, 72, 137, 84, 36, 8, 72, 137, 231, 106, 2, 94] :: (x86 call rt 16 (cur_vaddr + 59)) :: [72, 131, 196, 16]
       x8664 encode instr (NCallBuiltin 87 start_slot _) cur_vaddr _ _ _ _ _ =
         [72, 141, 140, 36] :: (i32 le (start_slot * 8)) :: [72, 139, 57, 72, 209, 255, 72, 139, 81, 8, 72, 209, 250, 72, 131, 236, 16, 72, 199, 4, 36, 0, 0, 0, 0, 72, 137, 230, 77, 49, 210, 106, 61, 88, 15, 5, 139, 12, 36, 137, 202, 131, 226, 127, 193, 233, 8, 15, 182, 201, 141, 178, 128, 0, 0, 0, 133, 210, 15, 69, 206, 106, 255, 90, 72, 133, 192, 72, 15, 72, 202, 72, 141, 68, 0, 1, 72, 141, 76, 9, 1, 72, 137, 4, 36, 72, 137, 76, 36, 8, 72, 137, 231, 106, 2, 94] :: (x86 call rt 16 (cur_vaddr + 109)) :: [72, 131, 196, 16]
+      -- A builtin the Linux emitter marked (id + 10000): the runtime's own entry (none of the numbers above).
       x8664 encode instr (NCallBuiltin b_id start_slot count) cur_vaddr _ _ _ _ _ =
+        | b_id >= 10000 =>
+          (x86 mov imm64 rdi (b_id - 10000)) :: (x86 lea slot rsi start_slot) :: (x86 mov imm64 rdx count) :: (x86 call rt 55 (cur_vaddr + 33))
         | b_id >= 90 and b_id <= 99 =>
           (x86 lea slot rdi start_slot) :: (x86 builtin bytes b_id)
         | b_id >= 100 =>

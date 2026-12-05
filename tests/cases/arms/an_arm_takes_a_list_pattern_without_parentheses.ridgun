@@ -15,7 +15,7 @@ fn :: describe [Int] => String
 fn :: first or zero (Maybe [Int]) => Int
       first or zero m =  m ->
         | Some (x:_) => x
-        | _ => 0
+        | otherwise => 0
 
 fn :: main => ()
       main =

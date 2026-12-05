@@ -38,7 +38,7 @@ fn :: pick [Int] [Int] Bool => [Int]
 fn :: fall (Int, [Int]) => [Int]
       fall (a, xs) =
         | a > 10 => xs :: [a]
-      fall (a, xs) =  [a] :: xs
+        | otherwise => [a] :: xs
 
 fn :: main => ()
       main =

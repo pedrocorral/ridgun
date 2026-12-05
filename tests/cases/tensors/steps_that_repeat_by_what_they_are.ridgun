@@ -186,11 +186,10 @@ fn :: x7 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n]
           a1 = a_i + b_i
           x7 a1 b (k - 1)
 
--- not taken: a clause before stops for some values only (its branch may be false)
+-- not taken: a branch before the step stops for some values only (`mode == 1 and k <= 2`: it may be false); up to 1.1.0 it was a clause that fell to the next one
 fn :: x8 Tensor[U32 * n] Int Int => Tensor[U32 * n]
-      x8 a 1 k =
-        | k <= 2 => a
       x8 a mode k =
+        | mode == 1 and k <= 2 => a
         | k <= 0 => a
         | otherwise =>
           b = a_i + 1

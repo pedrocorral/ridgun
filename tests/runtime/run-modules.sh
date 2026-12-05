@@ -233,8 +233,8 @@ fn :: big int Big => Int
 
 fn :: geometric Big Int Int Big Big => Big
       geometric v n i a b =
-        | i >= n = v
-        | otherwise = geometric v n (i + 1) a b
+        | i >= n => v
+        | otherwise => geometric v n (i + 1) a b
 
 fn :: list values Big Int => Big
       list values v   n   =  geometric v n 0 big one big one
@@ -267,8 +267,8 @@ fn :: vkd capabilities => Int
 
 fn :: vkd pool Int => Pool
       vkd pool sz =
-        | sz <= 0   = Pool "vonkeep" vkd capabilities [] 0 0
-        | otherwise = Pool "vonkeep" vkd capabilities [sz] sz 0
+        | sz <= 0   => Pool "vonkeep" vkd capabilities [] 0 0
+        | otherwise => Pool "vonkeep" vkd capabilities [sz] sz 0
 
 fn :: vkd pool caps Int => Int
       vkd pool caps sz =  capabilities (vkd pool sz)
@@ -371,14 +371,14 @@ import walker
 
 fn :: make Int [Int] => [Int]
       make n acc =
-        | n <= 0 = acc
-        | otherwise = make (n - 1) ([n] :: acc)
+        | n <= 0 => acc
+        | otherwise => make (n - 1) ([n] :: acc)
 
 fn :: walk [Int] Int Int => Int
       walk [] _ n =  n
       walk (x:rest) k n =
-        | (k % 100) == 0 = walk (after first (with first x rest)) (k + 1) (n + x)
-        | otherwise = walk rest (k + 1) n
+        | (k % 100) == 0 => walk (after first (with first x rest)) (k + 1) (n + x)
+        | otherwise => walk rest (k + 1) n
 
 fn :: after first [Int] => [Int]
       after first (_:rest) =  rest
@@ -430,13 +430,13 @@ fn :: adder Int => (Int => Int)
 
 fn :: ping Int Int Int Int Int Int Int Int Int Int => Int
       ping k a b c d e f g h i =
-        | k <= 0 = a + b + c + d + e + f + g + h + i
-        | otherwise = pong (k - 1) (a + 1) b c d e f g h i
+        | k <= 0 => a + b + c + d + e + f + g + h + i
+        | otherwise => pong (k - 1) (a + 1) b c d e f g h i
 
 fn :: pong Int Int Int Int Int Int Int Int Int Int => Int
       pong k a b c d e f g h i =
-        | k <= 0 = a + b + c + d + e + f + g + h + i
-        | otherwise = ping (k - 1) a (b + 1) c d e f g h i
+        | k <= 0 => a + b + c + d + e + f + g + h + i
+        | otherwise => ping (k - 1) a (b + 1) c d e f g h i
 EOF
 cat > main.ridgun <<'EOF'
 import kit
@@ -510,8 +510,8 @@ fn :: adder Int => (Int => Int)
 
 fn :: add new Acc Int => Acc
       add new (Acc count items) x =
-        | x < 0 = Acc count items
-        | otherwise = Acc (count + 1) ([x] :: items)
+        | x < 0 => Acc count items
+        | otherwise => Acc (count + 1) ([x] :: items)
 
 fn :: acc count Acc => Int
       acc count (Acc count _) =  count
@@ -521,8 +521,8 @@ import kit
 
 fn :: fill Int Int Acc => Acc
       fill i n acc =
-        | i >= n = acc
-        | otherwise = fill (i + 1) n (add new acc i)
+        | i >= n => acc
+        | otherwise => fill (i + 1) n (add new acc i)
 
 fn :: main => ()
       main =

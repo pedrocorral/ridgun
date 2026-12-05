@@ -1,0 +1,34 @@
+-- @tests TS-COMP-038
+-- aspect: speed, result
+-- case: a loop of 50 000 000 calls written as arms on a tuple written in place, `(n, acc, k) ->` then `| (0, a, _) => a` and arms with `and`, gives the same result as the loop written with clauses and guards, and takes no more than twice its time (before the arms were spread, each call made a tuple: 9 times the time)
+-- source: FR-COMP-038 "Pattern arms" 9, AC 14
+-- expect-output:
+--   same: True
+--   tuple arms: ok
+
+fn :: walk Int Int Int => Int
+      walk 0 acc _ =  acc
+      walk n acc k =
+        | k > 3 => walk (n - 1) (acc + 2) 0
+        | otherwise => walk (n - 1) (acc + 1) (k + 1)
+
+fn :: walk arms Int Int Int => Int
+      walk arms n acc k =  (n, acc, k) ->
+        | (0, a, _) => a
+        | (m, a, j) and j > 3 => walk arms (m - 1) (a + 2) 0
+        | (m, a, j) => walk arms (m - 1) (a + 1) (j + 1)
+
+fn :: main => ()
+      main =
+        t0 = sys time ns
+        a = walk 50000000 0 0
+        t1 = sys time ns
+        b = walk arms 50000000 0 0
+        t2 = sys time ns
+        echo "same:" (a == b)
+        verdict (t1 - t0) (t2 - t1)
+
+fn :: verdict Int Int => ()
+      verdict clauses arms =
+        | arms <= 2 * clauses => echo "tuple arms: ok"
+        | otherwise => echo ("tuple arms: " + (int to str (arms / 1000000)) + " ms against " + (int to str (clauses / 1000000)) + " ms with clauses")

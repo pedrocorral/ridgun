@@ -195,9 +195,9 @@ arch :: mix Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
 
 idem :: binomial Int Int => Int
         binomial n k =
-          | k == 0 = 1
-          | k == n = 1
-          | otherwise = (binomial (n - 1) (k - 1)) + (binomial (n - 1) k)
+          | k == 0 => 1
+          | k == n => 1
+          | otherwise => (binomial (n - 1) (k - 1)) + (binomial (n - 1) k)
 
 idem :: greeting String => String
         greeting name =

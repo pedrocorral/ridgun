@@ -1,0 +1,13 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: a guard block that does not end with `| otherwise =>` does not build (nothing falls to the next clause), and the message names the function, `otherwise` and the arm with `and`
+-- source: FR-COMP-038 "Guards" 5, AC 13
+-- expect-build-error: a guard block covers every case: end it with `| otherwise => result`; to go on to another case when a condition fails, write arms: `v ->` then `| pattern and condition => result` (FR-COMP-038) (in the function 'size_of')
+
+fn :: size of Int => String
+      size of n =
+        | n < 10 => "small"
+      size of n =  "big"
+
+fn :: main => ()
+      main =  echo (size of 3)

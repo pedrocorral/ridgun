@@ -106,13 +106,13 @@ fn :: name map level by Int String V (RNameMap V) (RNameMap V) => RNameMap V
 -- The left side is two higher. When its inner side is the higher one, that inner node
 -- becomes the top; otherwise the left node does.
 fn :: name map turn right String V (RNameMap V) (RNameMap V) => RNameMap V
-      name map turn right k v (NameMapNode _ lk lv ll (NameMapNode mt mk mv ml mr)) r =
-        | mt > (name map height ll) => name map node mk mv (name map node lk lv ll ml) (name map node k v mr r)
-      name map turn right k v (NameMapNode _ lk lv ll lr) r =  name map node lk lv ll (name map node k v lr r)
+      name map turn right k v (NameMapNode _ lk lv ll lr) r =  lr ->
+        | NameMapNode mt mk mv ml mr and mt > (name map height ll) => name map node mk mv (name map node lk lv ll ml) (name map node k v mr r)
+        | otherwise => name map node lk lv ll (name map node k v lr r)
       name map turn right k v l r =  name map node k v l r
 
 fn :: name map turn left String V (RNameMap V) (RNameMap V) => RNameMap V
-      name map turn left k v l (NameMapNode _ rk rv (NameMapNode mt mk mv ml mr) rr) =
-        | mt > (name map height rr) => name map node mk mv (name map node k v l ml) (name map node rk rv mr rr)
-      name map turn left k v l (NameMapNode _ rk rv rl rr) =  name map node rk rv (name map node k v l rl) rr
+      name map turn left k v l (NameMapNode _ rk rv rl rr) =  rl ->
+        | NameMapNode mt mk mv ml mr and mt > (name map height rr) => name map node mk mv (name map node k v l ml) (name map node rk rv mr rr)
+        | otherwise => name map node rk rv (name map node k v l rl) rr
       name map turn left k v l r =  name map node k v l r

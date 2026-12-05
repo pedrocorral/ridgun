@@ -100,8 +100,8 @@ gen2() {
       print ""
       print "fn :: step" i " Int [Int] => Int"
       print "      step" i " x xs ="
-      print "        | x > " i " = (base x xs) + " (i == 3000 ? k : 1)
-      print "        | otherwise = (base (x + " (i % 7) ") ([x] :: xs)) + " (i == 3000 ? k : 1)
+      print "        | x > " i " => (base x xs) + " (i == 3000 ? k : 1)
+      print "        | otherwise => (base (x + " (i % 7) ") ([x] :: xs)) + " (i == 3000 ? k : 1)
     }
     for (g = 0; g < n / 50; g++) {
       print ""
@@ -152,7 +152,7 @@ if [ "$rx" = "$r3" ] && [ "$(head -c 4 parts.wasm | od -An -c | tr -d ' ')" = '\
 ( ulimit -v 5000000; timeout 900 "$ridgunc" build parts.ridgun -o parts4 --quiet --timings > b4.log 2>&1 ); rc4=$?
 if [ "$rc4" -eq 0 ] && cmp -s parts3 parts4; then echo "ok    build in parts: the build runs inside 5 GB of address space and gives the same file"; else echo "FAIL  build in parts: with 5 GB the build ended with status $rc4, or its file differs"; tail -3 b4.log; failed=1; fi
 # errors: a type error in one of the 6000 functions stops the build with the name of the function
-sed 's/^        | x > 3000 = (base x xs) + 5$/        | x > 3000 = (base x xs) + "five"/' parts.ridgun > bad.ridgun
+sed 's/^        | x > 3000 => (base x xs) + 5$/        | x > 3000 => (base x xs) + "five"/' parts.ridgun > bad.ridgun
 rm -f bad
 timeout 600 "$ridgunc" build bad.ridgun -o bad --quiet > be.log 2>&1; rce=$?
 if [ "$rce" -ne 0 ] && grep -q "step3000" be.log && [ ! -e bad ]; then echo "ok    build in parts: a type error in one function stops the build and names it"; else echo "FAIL  build in parts: the build with a type error ended with status $rce: $(head -c 200 be.log)"; failed=1; fi

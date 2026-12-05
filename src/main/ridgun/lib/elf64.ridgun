@@ -91,7 +91,7 @@ fn :: str to bytes chunk String Int Int [Int] => [Int]
           b1 = str char at s (pos + 1)
           b2 = str char at s (pos + 2)
           b3 = str char at s (pos + 3)
-      str to bytes chunk s (pos + 4) end (acc :: [b0, b1, b2, b3])
+          str to bytes chunk s (pos + 4) end (acc :: [b0, b1, b2, b3])
         | otherwise =>
           str to bytes chunk s (pos + 1) end (acc :: [str char at s pos])
 

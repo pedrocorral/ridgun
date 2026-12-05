@@ -45,6 +45,11 @@ for g in "$@"; do
     if [ ! -s "$w/main.txt" ] || ! grep -q '^\(fn\|op\|type\|idem\|arch\) ' "$w/lib.txt" 2> /dev/null; then
       skipped=$((skipped + 1)); continue
     fi
+    # a mut field is written only by the functions of its module (FR-COMP-037): a `main` that
+    # writes one (`s.f = e`) is refused once the type is in another module, as it must be
+    if grep -q '^[[:space:]]*[a-z_0-9]*\.[a-z_0-9]* = ' "$w/main.txt"; then
+      skipped=$((skipped + 1)); continue
+    fi
     { echo "module :: caselib"; echo; grep -v '^-- ' "$w/lib.txt"; } > "$w/.stable/deps/caselib.ridgunlib"
     { echo "import caselib"; echo; cat "$w/main.txt"; } > "$w/main.ridgun"
     sed -n '/^-- expect-output:/,/^$/p' "$src" | sed -e '1d' -e '/^$/d' -e '/^-- [a-z-]*:/,$d' -e 's/^--   //' -e 's/^--$//' > "$w/want"

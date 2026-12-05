@@ -1,0 +1,16 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: guards under an arm that do not end with `| otherwise =>` do not build: the next arm is not tried; the condition goes on the arm
+-- source: FR-COMP-038 "A condition on an arm" 5, AC 13
+-- expect-build-error: a guard block covers every case: end it with `| otherwise => result`
+
+fn :: size of (Maybe Int) => String
+      size of m =  m ->
+        | Some x =>
+          | x < 10 => "small"
+          |.
+        | Some _ => "big"
+        | Nothing => "none"
+
+fn :: main => ()
+      main =  echo (size of (Some 3))
