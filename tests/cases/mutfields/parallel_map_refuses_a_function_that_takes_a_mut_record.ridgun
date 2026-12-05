@@ -1,0 +1,15 @@
+-- @tests TS-COMP-037
+-- aspect: context, errors
+-- case: `||map` of a function that takes a record with a mut field, over a list of such records, does not build
+-- source: FR-COMP-037 "The safety rule" 2, 4; AC 7
+-- expect-build-error: '||map' cannot take a value of type '[Counter]' to another thread: it holds a mut field (FR-COMP-037)
+
+type Counter = mut total: Int, name: String
+
+fn :: bump Counter => Int
+      bump c =
+        c.total = (total c) + 1
+        total c
+
+fn :: main => ()
+      main =  echo (||map bump [Counter 0 "a", Counter 0 "b"])

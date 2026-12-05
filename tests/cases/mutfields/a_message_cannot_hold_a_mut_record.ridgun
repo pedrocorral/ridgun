@@ -1,0 +1,21 @@
+-- @tests TS-COMP-037
+-- aspect: context, errors
+-- case: sending a record with a mut field to an agent does not build
+-- source: FR-COMP-037 "Agents and idem" 1; AC 10
+-- expect-build-error: cannot take a value of type 'Counter' to another thread: it holds a mut field (FR-COMP-037)
+
+type Counter = mut total: Int, name: String
+
+fn :: bump Counter => Int
+      bump c =
+        c.total = (total c) + 1
+        total c
+
+fn :: size A => Int
+      size x =  1
+
+fn :: main => ()
+      main =
+        a = agent size
+        send (Counter 0 "a") to a
+        echo 1

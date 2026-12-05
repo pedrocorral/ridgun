@@ -1031,6 +1031,60 @@ bad:
   unreachable
 }
 
+; adt_put (record, index, value): `s.f = e` (FR-COMP-037). Field i of the record is set to
+; the value (taken) in place, also when other names hold the record: they all see it. A field
+; vector that another record shares is copied first, so that record keeps its values. The old
+; value of the field is dropped. The record is left alone (the caller keeps its reference).
+define void @rg_adt_put(i64 %r, i64 %i, i64 %nv) {
+entry:
+  %t = call i1 @rg_has_tag(i64 %r, i64 4)
+  br i1 %t, label %own, label %bad
+own:
+  %fh = call i64 @rg_w2(i64 %r)
+  %fl = call i64 @rg_vlen(i64 %fh)
+  %ok = icmp ult i64 %i, %fl
+  br i1 %ok, label %check, label %bad
+check:
+  %vrc = call i64 @rg_vrc(i64 %fh)
+  %vsole = icmp sle i64 %vrc, 1
+  br i1 %vsole, label %put, label %copy
+copy:
+  %nh = call i64 @rg_vec(i64 %fl, i64 %fl, i64 8)
+  %nd = call i64 @rg_vdata(i64 %nh)
+  %od = call i64 @rg_vdata(i64 %fh)
+  br label %cloop
+cloop:
+  %k = phi i64 [ 0, %copy ], [ %k1, %cbody ]
+  %more = icmp slt i64 %k, %fl
+  br i1 %more, label %cbody, label %built
+cbody:
+  %ko = shl i64 %k, 3
+  %oa = add i64 %od, %ko
+  %ov = call i64 @rg_ld(i64 %oa)
+  %cv = call i64 @__rg_rt_clone_slot(i64 %ov)
+  %na = add i64 %nd, %ko
+  call void @rg_st(i64 %na, i64 %cv)
+  %k1 = add i64 %k, 1
+  br label %cloop
+built:
+  %w2a = add i64 %r, 16
+  call void @rg_st(i64 %w2a, i64 %nh)
+  call void @rg_vrelease(i64 %fh, i1 true)
+  br label %put
+put:
+  %h = phi i64 [ %fh, %check ], [ %nh, %built ]
+  %d = call i64 @rg_vdata(i64 %h)
+  %off = shl i64 %i, 3
+  %ea = add i64 %d, %off
+  %old = call i64 @rg_ld(i64 %ea)
+  call void @rg_st(i64 %ea, i64 %nv)
+  %x = call i64 @__rg_rt_drop_val(i64 %old)
+  ret void
+bad:
+  call void @rg_fatal(ptr @rg_msg_field, i64 24)
+  unreachable
+}
+
 ; match_str (value, bytes, length): 1 when the value is a String with
 ; exactly these bytes. The value is left alone.
 define i64 @__rg_rt_match_str(i64 %v, i64 %p, i64 %n) {

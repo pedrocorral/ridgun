@@ -1,0 +1,20 @@
+-- @tests TS-COMP-037
+-- aspect: context, errors
+-- case: a `||` branch that reads a list of records with a mut field does not build
+-- source: FR-COMP-037 "The safety rule" 1 (at any depth), 4; AC 8
+-- expect-build-error: a '||' branch cannot take 'cs' to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)
+
+type Counter = mut total: Int, name: String
+
+fn :: bump Counter => Int
+      bump c =
+        c.total = (total c) + 1
+        total c
+
+fn :: both [Counter] => Int
+      both cs =  a + b
+        || list len cs -> a
+        || 2 -> b
+
+fn :: main => ()
+      main =  echo (both [Counter 0 "a"])

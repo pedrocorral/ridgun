@@ -1,0 +1,36 @@
+-- @tests TS-COMP-037
+-- aspect: speed, neighbours
+-- case: three million writes of a `mut` field in place (`c.total = …`) take no more time than three million new records made with `with`, and give the same total. Measured on 1.0.103: 41 against 87 ms (LLVM), 114 against 136 ms (x86-64 encoder)
+-- source: FR-COMP-037 point 2 (no copy is made)
+-- expect-output:
+--   same: True
+--   in place: ok
+
+type Counter = mut total: Int, name: String
+
+fn :: bump place Counter Int => Int
+      bump place c 0 = total c
+      bump place c k =
+        c.total = (total c) + k
+        bump place c (k - 1)
+
+fn :: bump with Counter Int => Int
+      bump with c 0 = total c
+      bump with c k = bump with (c with total = (total c) + k) (k - 1)
+
+fn :: main => ()
+      main =
+        a = Counter 0 "a"
+        b = Counter 0 "b"
+        t0 = sys time ns
+        x = bump with a 3000000
+        t1 = sys time ns
+        y = bump place b 3000000
+        t2 = sys time ns
+        echo "same:" (x == y)
+        verdict (t1 - t0) (t2 - t1)
+
+fn :: verdict Int Int => ()
+      verdict with_ns place_ns =
+        | place_ns <= with_ns = echo "in place: ok"
+        | otherwise = echo ("in place: " + (int to str (place_ns / 1000000)) + " ms against " + (int to str (with_ns / 1000000)) + " ms with with")

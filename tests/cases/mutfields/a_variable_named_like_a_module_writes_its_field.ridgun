@@ -1,0 +1,34 @@
+-- @tests TS-COMP-037
+-- aspect: context, result
+-- case: inside the module, a variable named like the module (`counter`) writes the field of its record with `counter.total = 0`; from another module the functions of the module still change it
+-- source: FR-COMP-037 "s.total and d.Config", AC 5
+-- expect-output:
+--   2 0
+
+module :: counter
+
+type Counter = mut total: Int, name: String
+
+fn :: new counter String => Counter
+      new counter n =  Counter 0 n
+
+op :: Counter bump => ()
+      c bump =
+        c.total = (total c) + 1
+
+fn :: reset Counter => ()
+      reset counter =
+        counter.total = 0
+
+module :: main
+
+import counter
+
+fn :: main => ()
+      main =
+        counter = new counter "x"
+        counter bump
+        counter bump
+        n = total counter
+        reset counter
+        echo n (total counter)

@@ -1,0 +1,28 @@
+-- @tests TS-COMP-037
+-- aspect: result, neighbours, targets
+-- case: `s.total = e` changes the record itself: another name of the same record sees it, a field that holds a text is written too, and `with` still gives a new record that later writes do not touch
+-- source: FR-COMP-037 "What you can write" 1-6, AC 1-2
+-- expect-output:
+--   Tensor(shape=[8], data=[7, 4, 0, 0, 0, 0, 0, 0]) 2 2 renamed 99
+--   3 99 2
+
+type MyStruct = stuff: Tensor[Int * 8], mut total: Int, mut name: String, odds: Int
+
+op :: MyStruct add stuff Int => ()
+      s add stuff n =
+        t = stuff s
+        t_(total s) = n
+        s.total = (total s) + 1
+
+fn :: main => ()
+      main =
+        s = MyStruct (Tensor[Int * 8]) 0 "a" 0
+        other = s
+        s add stuff 7
+        s add stuff 4
+        s.name = "renamed"
+        kept = s with total = 99
+        echo (stuff s) (total s) (total other) (name other) (total kept)
+        before = total s
+        s.total = 3
+        echo (total s) (total kept) before

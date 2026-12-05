@@ -1,0 +1,13 @@
+-- @tests TS-COMP-037
+-- aspect: errors
+-- case: writing a field that is not declared `mut` does not build
+-- source: FR-COMP-037 "Who can write" 2, AC 3
+-- expect-build-error: field 'name' of 'Counter' is not mut: it cannot be written (FR-COMP-037)
+
+type Counter = mut total: Int, name: String
+
+fn :: main => ()
+      main =
+        c = Counter 0 "x"
+        c.name = "y"
+        echo (name c)

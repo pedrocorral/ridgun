@@ -1,0 +1,21 @@
+-- @tests TS-COMP-037
+-- aspect: context, errors
+-- case: the generic function `twice` runs on threads with Int (case parallel_forms_without_mut_values_still_run); with a record that has a mut field, the same `||map` does not build
+-- source: FR-COMP-037 "The safety rule" 3; AC 12
+-- expect-build-error: '||map' cannot take a value of type '[Counter]' to another thread: it holds a mut field (FR-COMP-037)
+
+type Counter = mut total: Int, name: String
+
+fn :: bump Counter => Int
+      bump c =
+        c.total = (total c) + 1
+        total c
+
+fn :: twice (A => A) A => A
+      twice f x =  f (f x)
+
+fn :: touch Counter => Counter
+      touch c =  c
+
+fn :: main => ()
+      main =  echo (list len (||map (c => twice touch c) [Counter 0 "a"]))

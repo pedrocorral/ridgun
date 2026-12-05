@@ -1,0 +1,18 @@
+-- @tests TS-COMP-037
+-- aspect: context, errors
+-- case: an `idem ::` function that gives a record with a mut field does not build: its result is shared by every thread
+-- source: FR-COMP-037 "Agents and idem" 2; AC 11
+-- expect-build-error: an 'idem ::' function cannot take or give a value with a mut field: its result is shared by every thread (FR-COMP-037)
+
+type Counter = mut total: Int, name: String
+
+fn :: bump Counter => Int
+      bump c =
+        c.total = (total c) + 1
+        total c
+
+idem :: shared => Counter
+        shared =  Counter 0 "a"
+
+fn :: main => ()
+      main =  echo (total shared)

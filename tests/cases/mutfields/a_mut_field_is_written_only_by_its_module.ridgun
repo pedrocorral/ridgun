@@ -1,0 +1,27 @@
+-- @tests TS-COMP-037
+-- aspect: errors, context
+-- case: the module that declares the type writes its mut field; a function of another module that writes it does not build
+-- source: FR-COMP-037 "Who can write" 1, AC 4
+-- expect-build-error: field 'total' of 'Counter' can be written only by module 'counter' (in function 'main') (FR-COMP-037)
+
+module :: counter
+
+type Counter = mut total: Int, name: String
+
+fn :: new counter String => Counter
+      new counter n =  Counter 0 n
+
+op :: Counter bump => ()
+      c bump =
+        c.total = (total c) + 1
+
+module :: main
+
+import counter
+
+fn :: main => ()
+      main =
+        c = new counter "x"
+        c bump
+        c.total = 40
+        echo (total c)

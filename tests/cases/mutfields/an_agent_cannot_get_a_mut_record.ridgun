@@ -1,0 +1,20 @@
+-- @tests TS-COMP-037
+-- aspect: context, errors
+-- case: an agent whose state is a record with a mut field does not build
+-- source: FR-COMP-037 "Agents and idem" 1; AC 10
+-- expect-build-error: 'agent' cannot take a value of type 'Counter' to another thread: it holds a mut field (FR-COMP-037)
+
+type Counter = mut total: Int, name: String
+
+fn :: bump Counter => Int
+      bump c =
+        c.total = (total c) + 1
+        total c
+
+fn :: step Counter Int => Counter
+      step c n =  c
+
+fn :: main => ()
+      main =
+        a = agent step (Counter 0 "a")
+        echo 1

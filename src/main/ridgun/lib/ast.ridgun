@@ -37,7 +37,8 @@ type RFnDef = FnDef String [String] String [RFnCase]
 -- 9. Type Declarations (Sum Variants & Product Record Fields)
 type RVariant = TypeVariant String [String]
 
-type RField = TypeField String String
+-- The Bool is True for a field declared `mut` (FR-COMP-037).
+type RField = TypeField String String Bool
 
 type RTypeDef = TypeDef String [RVariant] [RField]
 

@@ -1,0 +1,30 @@
+-- @tests TS-COMP-037
+-- aspect: neighbours, context, result
+-- case: in a program with a mut type, `||map` still runs closures that capture numbers, a generic function used with Int, a function that passes its parameter to `||map`, and a `||` branch; the mut record is used beside them on one thread, also inside a sequential `map`
+-- source: FR-COMP-037 "The safety rule" 3-5; AC 9, AC 12
+-- expect-output:
+--   1 [2, 4] [3, 5] [3, 4] 13
+
+type Counter = mut total: Int, name: String
+
+fn :: bump Counter => Int
+      bump c =
+        c.total = (total c) + 1
+        total c
+
+fn :: twice (A => A) A => A
+      twice f x =  f (f x)
+
+fn :: spread (Int => Int) [Int] => [Int]
+      spread f xs =  ||map f xs
+
+fn :: both Int => Int
+      both k =  a + b
+        || k * 2 -> a
+        || k + 1 -> b
+
+fn :: main => ()
+      main =
+        c = Counter 0 "a"
+        k = 2
+        echo (bump c) (spread (x => x * k) [1, 2]) (map (x => x + (bump c)) [1, 2]) (||map (x => twice (y => y + 1) x) [1, 2]) (both 4)

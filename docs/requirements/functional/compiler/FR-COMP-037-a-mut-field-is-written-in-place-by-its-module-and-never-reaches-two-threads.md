@@ -1,0 +1,88 @@
+---
+id: FR-COMP-037
+title: A `mut` field is written in place by its module and never reaches two threads
+status: approved
+priority: should
+created: 2026-12-04
+updated: 2026-12-04
+depends_on: [FR-COMP-025, FR-COMP-032]
+related: [ADR-0024, ADR-0020, FR-COMP-020, FR-COMP-035]
+verified_by: [TS-COMP-037]
+---
+# FR-COMP-037 — A `mut` field is written in place by its module and never reaches two threads
+
+## What you can write
+```ridgun
+module :: counter
+
+type MyStruct = stuff: Tensor[Int * 8], mut total: Int
+
+op :: MyStruct add stuff Int => ()
+      s add stuff n =
+        s.total = (total s) + 1
+```
+
+1. `mut` before a field lets the field change.
+2. `s.total = 4` changes the record `s` itself. No copy is made.
+3. Every name that holds the same record sees the change.
+4. `s` does not need `mut`.
+5. Reading stays the same: `total s`.
+6. `with` stays the same: it gives a new record.
+
+## Who can write
+1. Only functions of the module that declares the type.
+2. Only fields marked `mut`.
+
+## `s.total` and `d.Config`
+1. If `s` is a variable, `s.total` is its field.
+2. Otherwise `d.Config` is a name of the module `d`, as before.
+
+## The safety rule
+1. A type is **mutable** if it contains a `mut` field, at any depth.
+2. A function is **mutable** if:
+   - it takes a mutable value, or
+   - it captured a mutable value, or
+   - it may call a mutable function it got as a value.
+3. Generic code is checked with the real types of each use.
+4. Mutable code does not compile where it runs on other threads:
+   - the function of `||map` and `||filter`;
+   - a `||` branch;
+   - the function of an agent, for what it captured.
+5. A function parameter that reaches another thread is marked too. A call that gives it a closure which captured a mutable value does not compile.
+6. Tensors are not part of this rule. The existing check of `||` branches (`analyzer.ridgun`) already refuses two branches that write one tensor, and allows branches that only read it.
+
+## Agents and `idem ::`
+1. A mutable value cannot be sent to an agent or a channel. A tensor is still copied, as today.
+2. An `idem ::` function cannot take or give a mutable value. Its result is shared by all threads.
+
+## Error messages
+Each message names the field or the value, its type or its module, and FR-COMP-037:
+- `field 'name' of 'Counter' is not mut: it cannot be written (FR-COMP-037)`
+- `field 'total' of 'Counter' can be written only by module 'counter' (in function 'main') (FR-COMP-037)`
+- `'||map' cannot take a value of type '[Counter]' to another thread: it holds a mut field (FR-COMP-037)`
+- `'||map' cannot take 'c' to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)`
+- `a '||' branch cannot take 'cs' to another thread: ... (FR-COMP-037)`
+- `an 'idem ::' function cannot take or give a value with a mut field: its result is shared by every thread (FR-COMP-037)`
+
+## Why
+- Some values of a record change over time, like a count.
+- Without `mut`, you need `with` (a new record) or a tensor of one element.
+- Two threads writing one field can free a value twice, and break the memory. The safety rule prevents it.
+
+## Acceptance criteria
+1. `s.total = 4`, then `total s` is 4, also through another name of the same record.
+2. `with` leaves the old record unchanged.
+3. Writing a field that is not `mut` does not compile.
+4. Writing from another module does not compile.
+5. A variable `d` and a module `d`: `d.total = 1` writes the field.
+6. A text field written a million times: the memory does not grow.
+7. `||map` refuses a function that takes `MyStruct`, and a closure that captured one.
+8. A `||` branch that uses a list of `MyStruct` does not compile.
+9. `||map`, `||` branches and closures without mutable values still work in a program that has a mut type.
+10. Sending a `MyStruct` to an agent does not compile.
+11. An `idem ::` function that gives a `MyStruct` does not compile.
+12. A generic function is allowed in `||map` with `Int` and refused with `MyStruct`.
+
+## Not included
+- Reading a field as `s.total`.
+- Copying a record with `mut` fields into a message.

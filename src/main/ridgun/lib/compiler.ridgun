@@ -650,7 +650,7 @@ fn :: field entry names [RFieldEntry] (RNameMap Bool) => RNameMap Bool
 fn :: collect fields walk [RField] Int [RTypeDef] (RNameMap Bool) [RFieldEntry] => [RFieldEntry]
       collect fields walk [] _ [] _ acc =  acc
       collect fields walk [] _ ((TypeDef _ _ fields):ts) seen acc =  collect fields walk fields 0 ts seen acc
-      collect fields walk ((TypeField fname _):fs) idx ts seen acc =
+      collect fields walk ((TypeField fname _ _):fs) idx ts seen acc =
         | str set has seen fname = collect fields base fname fs idx ts seen acc
         | otherwise = collect fields base fname fs idx ts (str set add seen fname) (acc :: [FieldEntry fname idx])
 
@@ -681,7 +681,7 @@ fn :: collect field alts [RTypeDef] [RFieldAlt] => [RFieldAlt]
 
 fn :: field alts of [RField] String Int Int [RFieldAlt] => [RFieldAlt]
       field alts of [] _ _ _ acc =  acc
-      field alts of ((TypeField fname _):fs) tag arity idx acc =
+      field alts of ((TypeField fname _ _):fs) tag arity idx acc =
         acc1 = acc :: [FieldAlt fname tag arity idx]
         acc2 = field alt base fname tag arity idx acc1
         field alts of fs tag arity (idx + 1) acc2
@@ -965,6 +965,8 @@ fn :: cmm expr vars RExpr              [String] => [String]
       cmm expr vars (EVar name)        acc      =  add unique str name acc
       cmm expr vars (ECall "__record_update__" (base_e:rest_args)) acc =
         cmm expr list vars rest_args (cmm expr vars base_e acc)
+      cmm expr vars (ECall "__field_put__" (base_e:rest_args)) acc =
+        cmm expr list vars rest_args (cmm expr vars base_e acc)
       cmm expr vars (ECall "__unpack2__" (_:single_arg:[])) acc =
         cmm expr vars single_arg acc
       cmm expr vars (ECall fname args) acc      =  cmm expr list vars args (add unique str fname acc)
@@ -1134,6 +1136,7 @@ fn :: builtin zero arg id String             => Int
 
 fn :: builtin call id String             => Int
       builtin call id "cli_args"         =  0
+      builtin call id "__rg_field_put"   =  168
       builtin call id "new_mailbox"      =  1
       builtin call id "mailbox"          =  1
       builtin call id "new_channel"      =  1
@@ -2712,6 +2715,9 @@ fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
       lower expr env (ECall "tensor_to_list" ((EVar v):_)) bound_locals sp st =
         | env is real tensor env v = lower expr env (ECall "__rg_gt_to_list_real" [EVar v]) bound_locals sp st
       lower expr env (ECall "tensor_to_list" (x:_)) bound_locals sp st =  lower expr env (ECall "__rg_gt_to_list" [x]) bound_locals sp st
+      -- `s.f = e` (FR-COMP-037): builtin 168 writes the field in place, with no copy (`rg_adt_put`).
+      lower expr env (ECall "__field_put__" (base_e:(EStr fname):val_e:_)) bound_locals sp st =
+        lower expr env (ECall "__rg_field_put" [base_e, EInt (env field idx env fname), val_e]) bound_locals sp st
       lower expr env (ECall "__record_update__" (base_e:rest_args)) bound_locals sp st =
         st1 = lower expr env base_e bound_locals sp st
         lower record updates env rest_args bound_locals sp st1
@@ -4034,7 +4040,7 @@ fn :: add big field marks [RTypeDef] (RNameMap Int) => RNameMap Int
 
 fn :: add big field marks of [RField] (RNameMap Int) => RNameMap Int
       add big field marks of [] mp =  mp
-      add big field marks of ((TypeField fname ftype):fs) mp =
+      add big field marks of ((TypeField fname ftype _):fs) mp =
         | is big field type ftype = add big field marks of fs (str int map insert mp ("#fb " + fname) 1)
         | otherwise = add big field marks of fs mp
 
@@ -4696,7 +4702,7 @@ fn :: fields giving functions [RTypeDef] (RNameMap Bool) => RNameMap Bool
 
 fn :: field list giving functions [RField] (RNameMap Bool) => RNameMap Bool
       field list giving functions [] acc =  acc
-      field list giving functions ((TypeField fname fty):fs) acc =
+      field list giving functions ((TypeField fname fty _):fs) acc =
         | type can be function fty = field list giving functions fs (str set add (str set add acc fname) (ident base name fname))
         | otherwise = field list giving functions fs acc
 

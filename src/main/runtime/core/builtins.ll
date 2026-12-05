@@ -35,6 +35,7 @@ declare i64 @rg_apply1(i64, i64)
 declare i64 @rg_apply2(i64, i64, i64)
 declare i64 @__rg_rt_clone_slot(i64)
 declare i64 @__rg_rt_drop_val(i64)
+declare void @rg_adt_put(i64, i64, i64)
 declare void @rg_fatal(ptr, i64)
 declare void @__rg_pal_exit(i64)
 declare void @rg_buf_init(i64, i64)
@@ -472,7 +473,8 @@ entry:
                                 i64 56, label %pfilter
                                 i64 60, label %slice
                                 i64 61, label %fold
-                                i64 121, label %append ]
+                                i64 121, label %append
+                                i64 168, label %field_put ]
 live:
   %lv = call i64 @rg_live_total()
   %lr = call i64 @rg_int(i64 %lv)
@@ -485,6 +487,14 @@ freed:
   %fv = load i64, ptr @rg_cond_freed, align 8
   %fr = call i64 @rg_int(i64 %fv)
   ret i64 %fr
+field_put:
+  %r168 = call i64 @rg_arg(i64 %slots, i64 0)
+  %i168 = call i64 @rg_arg(i64 %slots, i64 1)
+  %v168 = call i64 @rg_arg(i64 %slots, i64 2)
+  %n168 = call i64 @rg_int_of(i64 %i168)
+  call void @rg_adt_put(i64 %r168, i64 %n168, i64 %v168)
+  %d168 = call i64 @__rg_rt_drop_val(i64 %r168)
+  ret i64 0
 str_len:
   %s10 = call i64 @rg_arg(i64 %slots, i64 0)
   %l10 = call i64 @rg_str_len(i64 %s10)

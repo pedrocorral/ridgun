@@ -1,0 +1,31 @@
+-- @tests TS-COMP-037
+-- aspect: memory
+-- case: a mut field that holds a text is written a million times: each old text is given back, the program stays small and ends with the live blocks it had before the loop
+-- source: FR-COMP-037 AC 6
+-- expect-output:
+--   33888890 label number 999999 of the counter
+--   0 0
+-- max-rss-mb: 20
+
+type Counter = mut total: Int, mut label: String
+
+fn :: relabel Counter Int => ()
+      relabel c i =
+        c.label = "label number " + (int to str i) + " of the counter"
+        c.total = (total c) + (str len (label c))
+
+fn :: loop Counter Int => Int
+      loop c i =
+        | i >= 1000000 = total c
+        | otherwise =
+          relabel c i
+          loop c (i + 1)
+
+fn :: main => ()
+      main =
+        c = Counter 0 ""
+        before = cmm live blocks
+        n = loop c 0
+        echo n (label c)
+        c.total = 0
+        echo (total c) ((cmm live blocks) - before)

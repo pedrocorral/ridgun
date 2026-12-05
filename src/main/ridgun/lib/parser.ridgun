@@ -3582,6 +3582,19 @@ fn :: finish let stmt String (RExpr, [RToken]) => [RStmt] [RToken]
         more = parse block stmts safe rest
         prepend stmt (StmtLet v e) more
 
+-- `s.total = e` writes the mut field `total` of the record held by the variable `s` (FR-COMP-037).
+-- A name with a dot can never be bound, so a statement `a.b = e` is always a write of a field.
+-- @implements FR-COMP-037
+fn :: is field write name String => Bool
+      is field write name name =
+        d = first dot idx name 0 (str len name)
+        d > 0 and (d + 1) < (str len name) and (is lower ident (str slice name 0 d)) and (first dot idx (str slice name (d + 1) (str len name)) 0 ((str len name) - d - 1)) < 0
+
+fn :: finish field write stmt String (RExpr, [RToken]) => [RStmt] [RToken]
+      finish field write stmt name (e, rest) =
+        more = parse block stmts safe rest
+        prepend stmt (StmtExpr (ECall "__field_put__" [EVar (ident first prefix name), EStr (ident after first dot name), e])) more
+
 fn :: finish mut stmt String (RExpr, [RToken]) => [RStmt] [RToken]
       finish mut stmt v      (e, rest)         =
         more = parse block stmts safe rest
@@ -3611,6 +3624,9 @@ fn :: parse block safe dispatch [RToken]          => [RStmt] [RToken]
       parse block safe dispatch (TokMut:(TokIdent name):TokEquals:rest) =
         e_res = parse let rhs rest
         finish mut stmt name e_res
+      parse block safe dispatch ((TokIdent name):TokEquals:rest) =
+        | is field write name name = finish field write stmt name (parse let rhs rest)
+        | otherwise = parse block line ident name ([TokEquals] :: rest)
       parse block safe dispatch ((TokIdent name):rest) =
         | (name == "module" or name == "expand" or name == "opaque" or name == "agent") and (is top decl start ([TokIdent name] :: rest)) = ([], [TokIdent name] :: rest)
         | otherwise = parse block line ident name rest
@@ -4036,6 +4052,9 @@ fn :: parse field type tok [RToken] => String [RToken]
         parse field type more (parse type tok ts) False
 
 fn :: parse record fields [RToken]          => [RField] [RToken]
+      parse record fields (TokNewline:TokMut:(TokIdent fname):TokColon:rest) =
+        ty_res = parse field type tok rest
+        parse record fields cont flag fname True ty_res
       parse record fields (TokNewline:(TokIdent fname):TokColon:rest) =
         ty_res = parse field type tok rest
         parse record fields cont fname ty_res
@@ -4049,6 +4068,9 @@ fn :: parse record fields [RToken]          => [RField] [RToken]
       parse record fields (TokEof:rest)     =  ([], [TokEof] :: rest)
       parse record fields []                =  ([], [])
       parse record fields (TokComma:rest)   =  parse record fields rest
+      parse record fields (TokMut:(TokIdent fname):rest) =
+        ty_res = parse field type tok (strip optional colon rest)
+        parse record fields cont flag fname True ty_res
       parse record fields ((TokIdent fname):rest) =
         ty_res = parse field type tok (strip optional colon rest)
         parse record fields cont fname ty_res
@@ -4061,9 +4083,13 @@ fn :: parse record fields [RToken]          => [RField] [RToken]
       parse record fields (_:rest)          =  ([], skip to newline rest)
 
 fn :: parse record fields cont String (String, [RToken]) => [RField] [RToken]
-      parse record fields cont fname (fty, rest) =
+      parse record fields cont fname ty_res =  parse record fields cont flag fname False ty_res
+
+-- `mut total: Int`: the field can be written in place by its module (FR-COMP-037).
+fn :: parse record fields cont flag String Bool (String, [RToken]) => [RField] [RToken]
+      parse record fields cont flag fname is_mut (fty, rest) =
         more = parse record fields rest
-        prepend field (TypeField fname fty) more
+        prepend field (TypeField fname fty is_mut) more
 
 fn :: prepend field RField ([RField], [RToken]) => [RField] [RToken]
       prepend field f      (fs, rest)           =  ([f] :: fs, rest)
@@ -4097,8 +4123,8 @@ fn :: subst tparams in variants [RVariant] [String] => [RVariant]
 
 fn :: subst tparams in fields [RField] [String] => [RField]
       subst tparams in fields [] _ = []
-      subst tparams in fields ((TypeField fnm fty):fs) tps =
-        [TypeField fnm (subst tparams in str fty tps 0)] :: (subst tparams in fields fs tps)
+      subst tparams in fields ((TypeField fnm fty fm):fs) tps =
+        [TypeField fnm (subst tparams in str fty tps 0) fm] :: (subst tparams in fields fs tps)
 
 fn :: apply tparams to tdef [String] (RTypeDef, [RToken]) => RTypeDef [RToken]
       apply tparams to tdef [] res = res
@@ -4111,6 +4137,8 @@ fn :: parse type decl after params String ([String], [RToken]) => RTypeDef [RTok
       parse type decl after params name (tps, (TokEquals:(TokIdent first_w):rest)) =
         | is upper ident first_w = apply tparams to tdef tps (finish sum type name (parse variants ([TokIdent first_w] :: rest)))
         | otherwise = apply tparams to tdef tps (finish record type name (parse record fields ([TokIdent first_w] :: rest)))
+      parse type decl after params name (tps, (TokEquals:TokMut:rest)) =
+        apply tparams to tdef tps (finish record type name (parse record fields ([TokMut] :: rest)))
       parse type decl after params name (tps, (TokEquals:TokType:rest)) =
         apply tparams to tdef tps (finish record type name (parse record fields ([TokType] :: rest)))
       parse type decl after params name (tps, (TokEquals:TokWith:rest)) =
@@ -4197,7 +4225,7 @@ fn :: field marker arities [RTypeDef] (RNameMap Bool) => [RArityEntry]
 
 fn :: field markers of [RField] (RNameMap Bool) => [RArityEntry]
       field markers of [] _ = []
-      field markers of ((TypeField fname _):fs) fn_names =
+      field markers of ((TypeField fname _ _):fs) fn_names =
         | (str contains (ident base name fname) "_") and (not (str set has fn_names (ident base name fname))) =
           [ArityEntry ("." + (ident base name fname)) 1] :: (field markers of fs fn_names)
         | otherwise = field markers of fs fn_names
@@ -4251,7 +4279,7 @@ fn :: collect variant arities String [RVariant] => [RArityEntry]
 
 fn :: collect field arities [RField] => [RArityEntry]
       collect field arities []       =  []
-      collect field arities ((TypeField fname _):fs) =
+      collect field arities ((TypeField fname _ _):fs) =
         | str contains fname "." = [ArityEntry fname 1, ArityEntry (ident base name fname) 1] :: (collect field arities fs)
         | otherwise = [ArityEntry fname 1] :: (collect field arities fs)
 
@@ -4446,6 +4474,7 @@ fn :: is std builtin String             => Bool
       is std builtin "agent_flush"      =  True
       is std builtin "agent_state"      =  True
       is std builtin "__record_update__" = True
+      is std builtin "__field_put__" = True
       is std builtin ":tensor-zeros:"   =  True
       is std builtin ":typed-tensor:"   =  True
       is std builtin ":gt-new:"   =  True
@@ -5760,7 +5789,7 @@ fn :: collect poly vars in variants [RVariant] [String] => [String]
 
 fn :: collect poly vars in fields [RField] [String] => [String]
       collect poly vars in fields [] acc = acc
-      collect poly vars in fields ((TypeField _ fty):fs) acc =
+      collect poly vars in fields ((TypeField _ fty _):fs) acc =
         collect poly vars in fields fs (collect poly vars in str fty acc)
 
 fn :: collect poly type arities [RTypeDef] => [RArityEntry]
@@ -7415,7 +7444,7 @@ fn :: field mod map [RScopedType] (RNameMap String) => RNameMap String
 
 fn :: field mod map fields [RField] String (RNameMap String) => RNameMap String
       field mod map fields [] _ acc = acc
-      field mod map fields ((TypeField fname _):fs) mk acc =
+      field mod map fields ((TypeField fname _ _):fs) mk acc =
         field mod map fields fs mk (fn mod map step mk fname (str map get acc fname) acc)
 
 -- A field that a type of another module has too.
@@ -7444,7 +7473,7 @@ fn :: field fn clash String String => Bool
 
 fn :: field fn collided from list [RField] String (RNameMap String) [String] => [String]
       field fn collided from list [] _ _ acc = acc
-      field fn collided from list ((TypeField fname _):fs) mk fmap acc =
+      field fn collided from list ((TypeField fname _ _):fs) mk fmap acc =
         | field fn clash (str map get fmap fname) mk = field fn collided from list fs mk fmap (add unique seen fname acc)
         | otherwise = field fn collided from list fs mk fmap acc
 
@@ -7643,7 +7672,7 @@ fn :: build ctor map [RScopedType] (RNameMap Bool) (RNameMap Int) [String] [Stri
 
 fn :: build field entries for mod String [RField] [String] => [RModAlias]
       build field entries for mod _ [] _ = []
-      build field entries for mod m ((TypeField fname _):fs) collided_fields =
+      build field entries for mod m ((TypeField fname _ _):fs) collided_fields =
         canon_f = canon scoped name m fname collided_fields
         mk = mod key of m
         [ModAlias (mk + "." + fname) canon_f] :: (build field entries for mod m fs collided_fields)
@@ -8340,6 +8369,9 @@ fn :: rewrite call expr String [RExpr] String [String] RModCtx [RModAlias] [RMod
       rewrite call expr "__record_update__" (base_e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         base_r = rewrite expr base_e cur_mod locals special_ff aliases ctor_map fn_map field_map
         ECall "__record_update__" ([base_r] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map))
+      rewrite call expr "__field_put__" (base_e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
+        base_r = rewrite expr base_e cur_mod locals special_ff aliases ctor_map fn_map field_map
+        ECall "__field_put__" ([base_r] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map))
       rewrite call expr fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         | is upper ident fn_name =
           ECall (resolve ctor ident ctx fn_name cur_mod special_ff aliases) (rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
@@ -8510,9 +8542,9 @@ fn :: rewrite variants ctx [RVariant] String RModCtx [RModAlias] => [RVariant]
 
 fn :: rewrite fields ctx [RField] String RModCtx [String] [RModAlias] => [RField]
       rewrite fields ctx [] _ _ _ _ = []
-      rewrite fields ctx ((TypeField fname fty):fs) cur_mod ctx collided_fields aliases =
+      rewrite fields ctx ((TypeField fname fty fm):fs) cur_mod ctx collided_fields aliases =
         canon_f = canon scoped name cur_mod fname collided_fields
-        [TypeField canon_f (rewrite type str ctx fty cur_mod ctx aliases)] :: (rewrite fields ctx fs cur_mod ctx collided_fields aliases)
+        [TypeField canon_f (rewrite type str ctx fty cur_mod ctx aliases) fm] :: (rewrite fields ctx fs cur_mod ctx collided_fields aliases)
 
 fn :: rewrite and merge types step [RScopedType] (RNameMap Bool) Bool String String [RVariant] [RField] (RModCtx, [RModCtxEntry]) RModCtx [String] [String] [RModAlias] [RTypeDef] (RNameMap Bool) => [RTypeDef] [RModCtxEntry]
       rewrite and merge types step ts all_ts True m tname vs fs (ctx, cache1) base_ctx collided_types collided_fields aliases acc seen =
@@ -8787,7 +8819,7 @@ fn :: is compiler builtin ident String => Bool
 
 fn :: collect field base names [RField] (RNameMap Bool) => RNameMap Bool
       collect field base names [] acc = acc
-      collect field base names ((TypeField fname _):fs) acc =
+      collect field base names ((TypeField fname _ _):fs) acc =
         collect field base names fs (str set add acc (ident base name fname))
 
 fn :: collect typedef field names [RTypeDef] (RNameMap Bool) => RNameMap Bool
@@ -8897,6 +8929,9 @@ fn :: encode expr underscores RExpr [String] (RNameMap Bool) (RNameMap Bool) Boo
       encode expr underscores (ECall "__record_update__" (base_e:rest)) locals field_names fn_names encode_builtins =
         base1 = encode expr underscores base_e locals field_names fn_names encode_builtins
         ECall "__record_update__" ([base1] :: (encode rec update args underscores rest locals field_names fn_names encode_builtins))
+      encode expr underscores (ECall "__field_put__" (base_e:rest)) locals field_names fn_names encode_builtins =
+        base1 = encode expr underscores base_e locals field_names fn_names encode_builtins
+        ECall "__field_put__" ([base1] :: (encode rec update args underscores rest locals field_names fn_names encode_builtins))
       encode expr underscores (ECall fn_name args) locals field_names fn_names encode_builtins =
         ECall (encode ident underscores fn_name locals field_names encode_builtins) (encode expr list underscores args locals field_names fn_names encode_builtins)
       encode expr underscores (EBlock stmts) locals field_names fn_names encode_builtins =
@@ -9024,8 +9059,20 @@ fn :: opaque ctor names String String String [RVariant] [String] => [ROpaqueName
 
 fn :: opaque field names String String [RField] [String] => [ROpaqueName]
       opaque field names _ _ [] _ = []
-      opaque field names m tname ((TypeField f _):fs) cf =
+      opaque field names m tname ((TypeField f _ _):fs) cf =
         [OpaqueName (canon scoped name m f cf) "field" f tname m] :: (opaque field names m tname fs cf)
+
+-- Every `mut` field of every type, with the module that declares it: only that module may write it (FR-COMP-037).
+fn :: writable field owners [RScopedType] [String] => [ROpaqueName]
+      writable field owners [] _ = []
+      writable field owners ((ScopedType m _ (TypeDef tname _ fs)):ts) cf =
+        (writable field owners of m tname fs cf) :: (writable field owners ts cf)
+
+fn :: writable field owners of String String [RField] [String] => [ROpaqueName]
+      writable field owners of _ _ [] _ = []
+      writable field owners of m tname ((TypeField f _ True):fs) cf =
+        [OpaqueName (canon scoped name m f cf) "mutfield" f tname m] :: (writable field owners of m tname fs cf)
+      writable field owners of m tname (_:fs) cf = writable field owners of m tname fs cf
 
 fn :: shown fn name loop String Int Int String => String
       shown fn name loop s pos len acc =
@@ -9073,6 +9120,8 @@ fn :: first opaque hit [ROpaqueName] [String] String => [String]
       first opaque hit ((OpaqueName rn kind shown tname owner):os) refs fname =
         | kind == "constructor" and ((list contains refs ("e:" + rn)) or (list contains refs ("p:" + rn))) =
           ["constructor '" + shown + "' of opaque type '" + tname + "' is private to module '" + (shown mod owner) + "' (used in function '" + fname + "')"]
+        | kind == "mutfield" and (list contains refs ("w:" + rn)) =
+          ["field '" + shown + "' of '" + tname + "' can be written only by module '" + (shown mod owner) + "' (in function '" + fname + "') (FR-COMP-037)"]
         | kind == "field" and (list contains refs ("u:" + rn)) =
           ["'with' on opaque type '" + tname + "' is private to module '" + (shown mod owner) + "' (field '" + shown + "', used in function '" + fname + "')"]
         | kind == "field" and (list contains refs ("e:" + rn)) and (not (list contains refs ("b:" + rn))) =
@@ -9128,6 +9177,7 @@ fn :: expr refs list [RExpr] [String] => [String]
 fn :: expr refs RExpr [String] => [String]
       expr refs (EVar n) acc = ["e:" + n] :: acc
       expr refs (ECall "__record_update__" (base:rest)) acc = update refs rest (expr refs base acc)
+      expr refs (ECall "__field_put__" (base:(EStr f):v:_)) acc = expr refs v (expr refs base (["w:" + f] :: acc))
       expr refs (ECall "__lambda__" args) acc = expr refs list args (lambda binder refs (collect lambda param strs args []) acc)
       expr refs (ECall n args) acc = expr refs list args (["e:" + n] :: acc)
       expr refs (EBlock ss) acc = stmt refs list ss acc
@@ -9196,7 +9246,7 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAl
         wm = build fn word mod map s_fns wm0
         init_ctx = ModCtx [] [] [] NameMapEmpty tb ts cb cs fb flb fls ffs wm
         ty_res = rewrite and merge types cached s_tys tnames "__none__" init_ctx [] init_ctx collided_types collided_fields aliases [] NameMapEmpty
-        opq = opaque names opq_decls s_tys collided_types collided_ctors collided_fields
+        opq = (opaque names opq_decls s_tys collided_types collided_ctors collided_fields) :: (writable field owners s_tys collided_fields)
         exp_errs = opaque expand errors s_tys opq aliases init_ctx
         resolve scoped state finish ty_res s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs
 
@@ -9689,15 +9739,15 @@ fn :: filter new variants [RVariant] [RVariant] => [RVariant]
 
 fn :: has field name [RField] String => Bool
       has field name []       _      =  False
-      has field name ((TypeField fname _):fs) target =
+      has field name ((TypeField fname _ _):fs) target =
         | fname == target = True
         | otherwise = has field name fs target
 
 fn :: filter new fields [RField] [RField] => [RField]
       filter new fields _        []       =  []
-      filter new fields old_fs   ((TypeField fname fty):fs) =
+      filter new fields old_fs   ((TypeField fname fty fm):fs) =
         | has field name old_fs fname = filter new fields old_fs fs
-        | otherwise = [TypeField fname fty] :: (filter new fields old_fs fs)
+        | otherwise = [TypeField fname fty fm] :: (filter new fields old_fs fs)
 
 fn :: str list same [String] [String] => Bool
       str list same []       []       =  True
