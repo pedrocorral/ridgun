@@ -1,6 +1,6 @@
 -- @tests TS-COMP-038
 -- aspect: result, errors
--- case: guards written under an arm end with `| otherwise =>` and close with `|.` when more arms follow; to try the next arm when a condition fails the condition goes on the arm (`| Some x and x < 10 =>`); arms where nothing matches still stop the program with the no-match error
+-- case: guards written under an arm end with `| otherwise =>`, which ends them when more arms follow (FR-COMP-038 Arms 11); to try the next arm when a condition fails the condition goes on the arm (`| Some x and x < 10 =>`); arms where nothing matches still stop the program with the no-match error
 -- source: FR-COMP-038 "A condition on an arm" 5, AC 13
 -- expect-output:
 --   small big none
@@ -19,7 +19,6 @@ fn :: parity Int => String
         | k and k < 100 =>
           | k % 2 == 0 => "even small,"
           | otherwise => "odd small,"
-          |.
         | otherwise => "large"
 
 fn :: only some (Maybe Int) => Int

@@ -23,7 +23,7 @@ verified_by: [TS-COMP-040]
    - uses a function that acts, called or given as a value.
    Every other function only computes its result. A builtin is pure only when it is in the list of pure builtins (`pure builtin names`, `typecheck.ridgun`); any other counts as acting, so a missing name misses a case and never refuses a line that acts.
 2. **A dropped line that does nothing does not build.** A line of a block that is not the last one gives a value that nothing uses. When nothing in it acts, the line does nothing at all, and the build stops: `the line that calls 'report' gives a value that nothing uses, and does nothing else ...: use the value ('echo', a name), or delete the line`. This holds with `-> ()` too: `report 5 -> ()` drops the value on purpose, and still does nothing.
-3. **`--strict`: a dropped value is said.** A line that is not the last one and calls a function declared to give a value other than `()` drops it. With `--strict` (and `stable check`) the build asks for `-> ()` after the call. `save 3` writes a file and gives a text; `save 3 -> ()` says that the text is not wanted.
+3. **`--strict`: a dropped value is said.** A line that is not the last one and calls a function declared to give a value other than `()` drops it. With `--strict` (and `stable check`) the build asks for `-> ()` after the call. `save 3` writes a file and gives a text; `save 3 -> ()` says that the text is not wanted. Only a call that acts is asked for the mark (from 1.1.3): a call that does nothing gets the message of point 2, in strict mode too, since `-> ()` would not mend it.
 4. **A line with a syntax error gets one message.** The parser puts a syntax error in place of the line; that line is not also reported as a dropped value.
 
 ## Rationale
@@ -37,5 +37,5 @@ verified_by: [TS-COMP-040]
 ## Acceptance Criteria
 1. **AC-1**: `report 3` and `report 5 -> ()` on lines of `main`, with `report` a function that gives a text and calls nothing that acts, stop the build; the messages name `report` and say to use the value or delete the line.
 2. **AC-2**: `save 3` (a function that writes a file and gives a text), `helper 4` (a function that calls `save`), `save 6 -> ()`, a call of a function given as a parameter, a write of a mut field and an `idem ::` function on a line of their own build.
-3. **AC-3**: with `--strict`, `save 3` and `helper 4` stop the build with a message that asks for `-> ()`; `save 6 -> ()` and `echo` lines do not.
+3. **AC-3**: with `--strict`, `save 3` and `helper 4` stop the build with a message that asks for `-> ()`; `save 6 -> ()` and `echo` lines do not; `report 3` (it does nothing) gets the message of AC-1, not the one that asks for `-> ()`.
 4. **AC-4**: the compiler, `stable`, libs and Solstice build with the rule (no line of theirs does nothing). A case that ran a loop only to measure memory (`tensors/real_tensor_contraction`) now uses the value of the loop.

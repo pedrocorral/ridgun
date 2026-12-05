@@ -23,5 +23,5 @@ fn :: main => ()
         big = grow 14 "0123456789abcdef"
         s = str slice big 0 64
         t = Tensor[String * 1000000]
-        keep t s 0 1000000
+        keep t s 0 1000000 -> ()
         echo (str len t_(0)) (str len t_(999999)) (t_(0) == t_(999999))

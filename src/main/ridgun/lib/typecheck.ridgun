@@ -3182,12 +3182,21 @@ fn :: strict fndef list errors [RFnDef] [RTypeError] [RTypeError] => [RTypeError
 
 -- `--strict`: a line of a block that is not the last one and calls a function declared to give a
 -- value other than `()` drops that value; the program says so with `-> ()` (FR-COMP-040 point 3).
+-- Only a call that acts is asked for the mark: a call that does nothing is the error of point 2,
+-- which says to use the value or delete the line, and `-> ()` would not mend it (1.1.3).
 fn :: strict dropped errs [RFnDef] => [RTypeError]
-      strict dropped errs fdefs =  strict dropped fndefs fdefs (fndef ret map fdefs NameMapEmpty) []
+      strict dropped errs fdefs =
+        users = fndef name set fdefs NameMapEmpty
+        acting = acting set fdefs users pure builtin set
+        strict dropped fndefs fdefs (strict acting rets fdefs acting NameMapEmpty) []
 
-fn :: fndef ret map [RFnDef] (RNameMap String) => RNameMap String
-      fndef ret map [] m =  m
-      fndef ret map ((FnDef name _ ret _):fs) m =  fndef ret map fs (name map put m name ret)
+-- The declared result of each function that acts; a function that does not act is left out, so
+-- its calls are not asked for `-> ()`.
+fn :: strict acting rets [RFnDef] (RNameMap Bool) (RNameMap String) => RNameMap String
+      strict acting rets [] _ m =  m
+      strict acting rets ((FnDef name _ ret _):fs) acting m =
+        | name map has acting name => strict acting rets fs acting (name map put m name ret)
+        | otherwise => strict acting rets fs acting m
 
 fn :: strict dropped fndefs [RFnDef] (RNameMap String) [RTypeError] => [RTypeError]
       strict dropped fndefs [] _ acc =  acc

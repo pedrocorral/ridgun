@@ -71,19 +71,19 @@ fn :: route request Int    Int  Bool      Bool     Int        Int          => In
       route request method role is_signed is_admin payload_kb rate_limited =
         | method == 0 =>
           | payload_kb == 0 => 204
-          | otherwise       => 200 |.
+          | otherwise       => 200
         | method == 1 =>
           | not is_signed => 401
           | otherwise =>
             | rate_limited > 0 =>
               | is_admin =>
                 | payload_kb > 10000 => 413
-                | otherwise          => 202 |.
-              | otherwise => 429 |.
+                | otherwise          => 202
+              | otherwise => 429
             | payload_kb > 1000 =>
               | role >= 2 and is_admin => 201
-              | otherwise              => 413 |.
-            | otherwise => 201 |.
+              | otherwise              => 413
+            | otherwise => 201
         | otherwise => 405
 
 -- 6. Parallel DAG Blocks (`|| expr -> var`, no `where`) & `||.` Closers
@@ -100,7 +100,7 @@ fn :: parallel dag block Int  => Int
         || base * 2           -> right ||.
         bonus =
           | left > 15 => 5
-          | otherwise => 0 |.
+          | otherwise => 0
         left + right + bonus
 
 -- 7. Immutable (`x = ...`) vs Explicit Mutable (`mut x = ...`) Bindings

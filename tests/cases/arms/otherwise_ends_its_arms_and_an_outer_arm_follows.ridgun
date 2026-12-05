@@ -1,0 +1,55 @@
+-- @tests TS-COMP-038
+-- aspect: result, neighbours
+-- case: `| otherwise =>` ends its arms or its guards, as if `|.` were written after it: an arm or a guard of the outer level written after an inner `otherwise` with no `|.` is taken; the same with a `|.` after the inner `otherwise` gives the same; arms that end on a constructor still take `|.` before more statements. Up to 1.1.2 the inner arms took the outer `| Nothing =>` as one more arm and `kind Nothing 0` stopped with the no-match error
+-- source: FR-COMP-038 Arms 11, AC 15 (the owner, 2026-12-05)
+-- expect-output:
+--   zero 4 some 5 none
+--   zero 4 some 5 none
+--   304 200 201 405
+--   small 3 big none
+--   empty 7
+
+fn :: kind (Maybe Int) Int => String
+      kind m k =  m ->
+        | Some n =>
+          k ->
+          | 0 => "zero {n}"
+          | otherwise => "some {n}"
+        | Nothing => "none"
+
+fn :: kind dotted (Maybe Int) Int => String
+      kind dotted m k =  m ->
+        | Some n =>
+          k ->
+          | 0 => "zero {n}"
+          | otherwise => "some {n}" |.
+        | Nothing => "none"
+
+fn :: code String Bool => Int
+      code method cached =
+        | method == "GET" =>
+          | cached => 304
+          | otherwise => 200
+        | method == "POST" => 201
+        | otherwise => 405
+
+fn :: size (Maybe Int) => String
+      size m =  m ->
+        | Some x =>
+          | x < 10 => "small {x}"
+          | otherwise => "big"
+        | Nothing => "none"
+
+fn :: main => ()
+      main =
+        echo (kind (Some 4) 0) (kind (Some 5) 1) (kind Nothing 0)
+        echo (kind dotted (Some 4) 0) (kind dotted (Some 5) 1) (kind dotted Nothing 0)
+        echo (code "GET" True) (code "GET" False) (code "POST" False) (code "PUT" True)
+        echo (size (Some 3)) (size (Some 30)) (size Nothing)
+        t = Tensor[(Maybe Int) * 2] with Nothing
+        t_(1) = Some 7
+        label =
+          t_(0) ->
+          | Nothing => "empty"
+          | Some _ => "full" |.
+        echo label (t_(1) -> (| Nothing => 0 | Some n => n))

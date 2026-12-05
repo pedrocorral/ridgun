@@ -546,7 +546,7 @@ The body of a clause: guards (`TokPipe`), parallel branches (`TokDoublePipe`), `
 |---|---|---|---|
 | `strip optional pipe dot` | 3094 | Drops a `TokPipeDot`, also one that follows newlines; gives True when it found one. Without one, gives the tokens after the first newline. | Holds the tokens twice (as they are, and after `skip newlines`). |
 | `strip pipe dot after nl` | 3099 | The second step of the function above. | |
-| `finish otherwise guard` | 3103 | Drops an optional `TokPipeDot` after the body of the otherwise branch. | |
+| `finish otherwise guard` | 3103 | The guard block ends at its otherwise branch: drops an optional `TokPipeDot` after its body and reads no more guards (FR-COMP-038 Arms 11). | |
 | `finish otherwise after dot` | 3108 | Gives the list with one guard: `GuardBranch (EBool True) body`. | |
 | `split guard cond` | 3112 | Copies the tokens of a guard condition into `acc` up to `=`, a newline or `TokEof` at depth 0; gives (the condition tokens, the tokens from the stop token on). Depth counts `(` and `[`. | Put-back (same token) at lines 2171 to 2173; `rest` is all the tokens that are left. Append `acc :: [t]` for each token of the condition. Tail call. Runs once for each guard. |
 | `parse guard cond split` | 3130 | Parses the condition tokens as one expression. | Tokens of the condition that the expression does not use are dropped. |
@@ -630,7 +630,7 @@ A guard is `| condition => result`. `split guard cond` stops the condition at th
 |---|---|---|
 | `parse pipe chain` | After `->`, a `|` (past new lines) starts arms: `parse arms`. | `e ->` already meant "the value flows into what follows"; no new keyword. |
 | `parse atom base` | `(|` starts arms in parentheses, closed by `)` like a lambda. | The arms are a value wherever a function can be. |
-| `parse arms`, `parse arm list`, `next arms` | One arm per `|`, `otherwise` as `_` (`| _ =>` alone is refused: `wild arm body`); after each result `|.` ends the arms, a new line with `|` reads the next one, anything else ends them and leaves the tokens. | The same shape as `parse guards`, so `|.` closes a nested block in both. |
+| `parse arms`, `parse arm list`, `next arms` | One arm per `|`, `otherwise` as `_` (`| _ =>` alone is refused: `wild arm body`); an `otherwise` arm ends the arms (`parse arm after body`, `last arm`; FR-COMP-038 Arms 11, 1.1.3); after each other result `|.` ends the arms, a new line with `|` reads the next one, anything else ends them and leaves the tokens. | The same shape as `parse guards`, so `|.` closes a nested block in both. |
 | `arm pattern` | A pattern, then constructor arguments without parentheses (`Some n`), and a `:` after it with the rest of a list pattern (`x:rest`, `x:y:rest` is `x:(y:rest)`). `parse ctor subpats` stops at `=>` and `and`. | One pattern per line needs no parentheses. |
 | `pattern as expr`, `expr as pattern` | The pattern is kept inside `ECall "__arm__" [pattern, result]` written as an expression (a name is `EVar`, a constructor `__pctor__`, a cons `__pcons__`) and read back by the lifting. | The passes between parsing and the lifting see `RExpr` only; no new constructor in `RExpr` for every pass to handle. |
 | `lift arm list`, `finish lift arms` | `lift expr lambdas` turns `__arms__` into `__rg_lambda_N` with one clause per arm: the captured names first, then the value. The captures are the free names of every result outside its pattern. | Lifted as a lambda is, so the typechecker and the back ends need nothing new. |
@@ -1605,7 +1605,7 @@ The loop reads the token list one top-level item at a time. It follows the `@` m
 | `locate syntax err with start` | 9449 | Runs `scan bracket mismatch` from the start of the last function and calls the finish step. | |
 | `locate syntax err in file` | 9454 | No file: `"<input>:1:1"`. Else reads the file and locates the error after the last function parsed. | Reads the source file from disk for each top-level syntax error. |
 | `locate syntax err src` | 9460 | Empty source: `file:1:1`. Else finds the start of the last function and calls `locate syntax err with start`. | |
-| `format syntax err loc` | 9466 | Gives the message `at <place>: unknown or invalid top-level declaration near '<tokens>'`, with `in module` and `after '<function>'` when they are known, and the hint to check for an unmatched `)` or `]`. | |
+| `format syntax err loc`, `format syntax err plain` | 9746 | When the tokens start with `| ` (a guard or an arm after `otherwise`, which belongs to no block, FR-COMP-038 Arms 11), says so; else (`format syntax err plain`) gives the message `at <place>: unknown or invalid top-level declaration near '<tokens>'`, with `in module` and `after '<function>'` when they are known. | |
 | `finish parse items mod` | 9476 | Reverses the lists of functions and of types; the aliases stay. | `list reverse` on each list. |
 | `parse items mod` | 9480 | Runs `parse items loop` and gives the scoped functions and types in source order, and the aliases. | |
 | `skip export dirs` | 9487 | Skips the pairs `name /` at the start of the tokens (the directories of `export dir/sub/name`). | Tail call. No put-back. |

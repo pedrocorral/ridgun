@@ -1,5 +1,5 @@
 -- @tests TS-COMP-003
--- case: a || block closed with ||. and a guarded binding closed with |., then a final expression (FR-COMP-003 Case 3)
+-- case: a || block closed with ||. and a guarded binding that ends at its `otherwise`, then a final expression (FR-COMP-003 Case 3)
 -- source: FR-COMP-003 §3 (charge_order)
 -- expect-output:
 --   150
@@ -17,7 +17,7 @@ fn :: charge order Int => Int
         || compute risk score payment -> risk_score ||.
         surcharge =
           | risk_score > 80 => 50
-          | otherwise       => 0 |.
+          | otherwise       => 0
         base_fee + surcharge
 
 fn :: main => ()

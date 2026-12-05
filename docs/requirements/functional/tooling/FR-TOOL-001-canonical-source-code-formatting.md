@@ -50,14 +50,18 @@ Ridgun's column-aligned signatures (`fn ::` / `op ::`), pattern clauses, and `wh
 ### 4. Structural Indentation (Offset = 2 Spaces)
 - **Column 0**: Top-level declarations (`fn ::`, `op ::`, `type`, `import`, `global`, `context`, `shared`, `hardware`, `@`).
 - **Column 6**: Definition clauses belonging to an enclosing `fn ::` or `op ::` signature.
-- **Column 8 (`6 + 2`)**: Guard lines (`| cond = expr`), parallel pipe branches (`|| expr`), and the `where` keyword line inside a function/operator group.
+- **Column 8 (`6 + 2`)**: Guard lines (`| cond => expr`), parallel pipe branches (`|| expr`), and the `where` keyword line inside a function/operator group.
 - **Block body lines**: When the previous non-blank, non-comment line ends with `=`, `where`, or `do`, the following block body is indented by `+2` spaces relative to the opening line (`8` spaces for a body directly under a column-6 clause; `2` spaces for a body under a column-0 clause). Subsequent statements in the same block preserve that block indentation.
+- **Guards and arms (FR-COMP-038)**: a guard or an arm line that ends with `=>` opens a block like `=`: its guards, arms or statements are `+2` from it. Up to 1.1.2 only `=` opened one (the guard form before 1.1.0), and nested guards were written at the column of the outer ones. Arms after a line that ends with `->` are `+2` from it (FR-COMP-038 Arms 10).
+- **The end of a block**: a line that ends with `|.` or `||.`, or a one-line `| otherwise => e`, ends its block (FR-COMP-038 Arms 11); the next line goes back. A line that the author wrote left of the computed column keeps its column, never left of the body: blocks are read by their indentation, so moving the line right would put it in the block above.
+- **Redundant closers**: the `|.` after a one-line `| otherwise => e`, at the end of the line or alone on the next one, is removed (from 1.1.3); a comment on the line stays. Every other `|.` and `||.` stays.
 - **Blank lines and comments**: Blank lines are emitted as empty lines (`""` with trailing whitespace stripped); standalone comment lines (`-- ...`) at the top level stay at column 0, and inside a function body follow the surrounding indentation.
 
 ## Acceptance Criteria
 - AC1: Given an unaligned Ridgun `.ridgun` file containing `fn ::` and `op ::` declarations with multiple clauses, guards, and `where` bindings, when `stable format <file>` is executed, then the file is rewritten in-place with aligned LHS columns ($C_0 = 6$), aligned `=>`/`=`/`->` columns ($C_{\text{arrow}}$), and 2-space structural indentation.
 - AC2: Given a project with `build.ridgun`, when `stable format` is executed with no path arguments, then all `.ridgun` files in `source_dir`, `test_dir`, and `build.ridgun` are formatted in-place.
 - AC3: Given any `.ridgun` file, both the unformatted original and the output of `stable format` SHALL pass `stable check` and compile identically with `ridgunc`.
+- AC4: The compiler built from its sources after `stable format` is byte for byte the compiler built from the sources as written (checked for 1.1.3 on every source of `src/main/ridgun`).
 
 ## Actors & Permissions
 - Any developer or CI pipeline invoking `stable format`.

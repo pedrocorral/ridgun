@@ -143,8 +143,10 @@ Indents the lines of a group that are not clauses: guards and body lines.
 | Function | Line | What it does | Notes |
 |---|---|---|---|
 | `fmt line opens block` | 509 | True when the line before (comment removed) opens a block. | |
-| `fmt check block opener` | 515 | True when the text is `do`, ends with ` do`, or ends with `=` that is not the end of `==`, `!=`, `<=` or `>=`. | |
-| `fmt line closes block` | 523 | True when the line (comment removed) ends with `\|.` or `\|\|.`. | |
+| `fmt check block opener` | 515 | True when the text is `do`, ends with ` do`, is a guard or an arm that ends with `=>` (its result on the lines below; 1.1.3, the check knew only `=` from before 1.1.0), or ends with `=` that is not the end of `==`, `!=`, `<=` or `>=`. | |
+| `fmt line closes block` | 568 | True when the line (comment removed) ends with `\|.` or `\|\|.`, or is a one-line `\| otherwise => e` (FR-COMP-038 Arms 11). | |
+| `fmt one line last guard` | 575 | True for a line that starts with `\| otherwise` and does not end with `=>` or `->` (its result is on that line). | |
+| `fmt drop closers after last guard` | 582 | Drops the `\|.` after a one-line `\| otherwise => e`, at the end of the line (a comment stays) or alone on the next line (FR-COMP-038 Arms 11, 1.1.3). | One pass over the lines of a group. |
 | `fmt guard indent` | 529 | Gives the indentation of a guard line from: the base guard column, the line's own indentation, the indentation and text of the line before. | |
 | `fmt guard indent clean` | 534 | Rules, in order: after a `\|\|` line, the base; after a line that opens a block, the larger of the base and previous + 2; after a line that closes a block, the line's own indentation when it is between the base and the previous one, else the larger of the base and previous - 2; after a guard, the larger of the base and the previous indentation; else the base. | |
 | `fmt format group body` | 543 | Formats the lines of a group after the signature. Keeps the indentation and text of the line before, and the `where` flag. | Parses each line again as a clause and as a `where` binding (the geometry pass did it once already). |
@@ -152,6 +154,7 @@ Indents the lines of a group that are not clauses: guards and body lines.
 | `fmt next body indent` | 611 | Gives the indentation of a body line from the floor column, the indentation and the text of the line before. | |
 | `fmt next body indent clean` | 616 | Rules, in order: after a line that opens a block, previous + 2; after a line that closes a block, the larger of the floor column and previous - 2; after a guard (`\|`, not `\|\|`), the larger of the floor column and previous - 2; else the previous indentation. | The floor is 8, or 10 under an `arch` or `idem` signature (`fmt body floor`); a line outside a group uses 8. |
 | `fmt indent body line` | 623 | Gives the trimmed line with the body indentation in front. | |
+| `fmt kept dedent` | 657 | A body line written left of the computed column keeps its column, never left of the body (1.1.3): blocks are read by indentation, so moving it right would put it in the block above. | |
 
 ## Top-Level File Partitioning into Groups (lines 590-627)
 Walks the file, finds each signature with its group, and formats the lines between groups.

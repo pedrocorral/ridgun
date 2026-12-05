@@ -70,27 +70,27 @@ Reading budget: `harness/skills/implement-code-ridgun/references/cheatsheet.ridg
 **From 1.1.2:** a text inside the braces of a text is a text (`"{name ++ " x"}"`; a `{` alone, before the line end or a `;`, or `{{` is a character; FR-COMP-039). A `Real` literal takes an exponent (`1.5e-3`, `1e9`); `echo` prints a `Real` at or above 2^64, or below 5e-7 and not zero, with its exponent (`1.0e30`). Several results are bound without parentheses: `a, b = e` (`(a, b) = e` does not build). A line of a block that is not the last one and whose value nothing uses must act (print, write, send, change something, call an `idem ::` function or a function given); a line that does nothing does not build, even with `-> ()` (FR-COMP-040). `--strict` asks for `-> ()` after a call whose value is dropped, and refuses a guard block or arms whose only line is `| otherwise => e` (write `e`).
 
 ### 3.2 Unified `=` Grammar (`(none)`, `|`, `||`) & Closers (`|.` / `||.`) (`FR-COMP-003`)
-**Pattern arms (FR-COMP-038, 1.1.0):** `=` binds, `->` flows, `=>` gives. `v ->` followed by lines `| pattern => result` chooses by pattern (`Some n` needs no parentheses; `otherwise`/`_` match all; `|.` closes the last block when statements follow); `(| Nothing => 0 | Some n => n)` is a function (pipeline step, `map`, parameter). The optional type is `Maybe` / `Nothing` / `Some`; `Option`, `None` and `| c = e` do not build. A condition on an arm: `| Some x and x < 10 => r` (the next arm is tried when it is false); a list pattern inside a constructor takes parentheses, `Some (x:xs)`. A guard block always ends with `| otherwise => result` (after `=` and under an arm); a block that falls through to the next clause does not compile. The arm for every remaining value is `| otherwise =>`, never `| _ =>`. Never put a condition in a clause head (`f p and c = e`): ADR-0025 rejects it for good (it collides with mixfix operators that use `and` in their names, it keeps the fragmentation, and it hides the logic in the order of the clauses); write the condition on an arm. Prefer one function with arms over a chain of small helpers that only match on a value their caller just computed.
+**Pattern arms (FR-COMP-038, 1.1.0):** `=` binds, `->` flows, `=>` gives. `v ->` followed by lines `| pattern => result` chooses by pattern (`Some n` needs no parentheses; `otherwise` matches all and is the last arm: the arms end there; `|.` closes arms that end without `otherwise` when statements follow); `(| Nothing => 0 | Some n => n)` is a function (pipeline step, `map`, parameter). The optional type is `Maybe` / `Nothing` / `Some`; `Option`, `None` and `| c = e` do not build. A condition on an arm: `| Some x and x < 10 => r` (the next arm is tried when it is false); a list pattern inside a constructor takes parentheses, `Some (x:xs)`. A guard block always ends with `| otherwise => result` (after `=` and under an arm); a block that falls through to the next clause does not compile. The arm for every remaining value is `| otherwise =>`, never `| _ =>`. Never put a condition in a clause head (`f p and c = e`): ADR-0025 rejects it for good (it collides with mixfix operators that use `and` in their names, it keeps the fragmentation, and it hides the logic in the order of the clauses); write the condition on an arm. Prefer one function with arms over a chain of small helpers that only match on a value their caller just computed.
 
 Every `=` (in `fn ::`, `op ::`, local bindings `x =` / `mut x =`, and guard branches `| cond =>` / `| otherwise =>`, which give their result with `=>`, FR-COMP-038) accepts four right-hand-side forms:
 
 1. **Sequential Block (`(none)`)**: Indented statements evaluated top-to-bottom; the last expression is the return value. Side-effect statements (`echo`, `write_file`, `shell_exec`, `log info`, etc.) are written directly without `_ =`; if the final line of a `=> ()` function calls a non-`()` helper (such as `shell_exec`), append `-> ()` (`shell_exec cmd -> ()`) (`FR-COMP-014`).
 2. **Conditional Guard Block (`|`)**:
    - Used in function/operator clauses, conditional local variables (`discount = | is_vip => 20 | otherwise => 0`), and nested 3–4+ level decision trees.
-   - When a nested `|` sub-tree finishes and execution returns to an outer branch or statement below it, close the inner block with **`|.`** (preferably inline at the end of its last branch: `| otherwise = val |.`).
+   - A nested `|` sub-tree ends at its `| otherwise => val` line (1.1.3): nothing can follow `otherwise`, so the next `|` line is the outer level. Write no `|.` after it (`stable format` removes one). `|.` is only for arms that end without `otherwise`, or an `otherwise` with a multi-line result, followed by more lines.
    ```ridgun
    fn :: route request Int    Int  Bool      Bool     Int        Int          => Int
          route request method role is_signed is_admin payload_kb rate_limited =
            | method == 0 =>
              | payload_kb == 0 => 204
-             | otherwise       => 200 |.
+             | otherwise       => 200
            | method == 1 =>
              | not is_signed => 401
              | otherwise =>
                | rate_limited > 0 =>
                  | is_admin  => 202
-                 | otherwise => 429 |.
-               | otherwise => 201 |.
+                 | otherwise => 429
+               | otherwise => 201
            | otherwise => 405
    ```
 3. **Parallel DAG Block (`|| expr -> var` and `||.`)**:

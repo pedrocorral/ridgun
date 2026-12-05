@@ -53,6 +53,16 @@ fn :: describe (Maybe Int) => Int
 8. The arms are an expression: the body of a clause, the value of a binding, or a statement inside a block (for example inside `main`).
 9. Arms on several values take a tuple written in place: `(a, b) ->` then `| (p, q) => result`. When every arm is a tuple pattern of that width, or `otherwise`, no tuple is made: the arms cost what a function with clauses costs. This is the form of a choice that used to need clauses that fall to the next one.
 10. **Indentation.** The arms are written two columns deeper than the line that ends with `e ->`: under the head when the clause is `f x =  e ->`, and two columns in from a line of the body such as `lookup k ->`. `stable format` writes them so, and never takes a line that holds `->` for a clause of the function, even when it starts with the first word of its name (`get value k ->` in `get int`; libs, 2026-12-05).
+11. **`otherwise` ends the arms (from 1.1.3).** `| otherwise => result` takes every value left, so no arm can follow it: the arms end at that line, as if `|.` were written after it, and the next `|` line belongs to the block around them. A guard block ends the same way at its `otherwise` (Guards 5). So nested levels need no closing mark:
+    ```ridgun
+    kind m k =  m ->
+      | Some n =>
+        k ->
+        | 0 => "zero {n}"
+        | otherwise => "some {n}"
+      | Nothing => "none"
+    ```
+    Up to 1.1.2 the inner arms took `| Nothing => "none"` as one more arm, never reached, and `kind Nothing 0` stopped with the no-match error. A `|.` written after a one-line `otherwise` is accepted and changes nothing; `stable format` removes it. `|.` stays for the blocks that nothing else ends: arms that cover every case without `otherwise` (`| Nothing => …` and `| Some n => …`), and an `otherwise` whose result is a block of several lines, when more lines of the block around follow. A `|` line written after an `otherwise` at the same level belongs to no block and does not compile; the message says that a guard or an arm after `otherwise` is never reached.
 
 ## A condition on an arm
 ```ridgun
@@ -89,6 +99,7 @@ fn :: size of (Maybe Int) => String
 - Before, `=` both bound a name and gave the result of a guard. `->` and `=>` already had one meaning each. Now each of the three has one.
 - Choosing between values needed a function with clauses. A value can now flow into arms where it is used, also inside `main`, and arms can be given as a function.
 - `Maybe`, `Nothing` and `Some` are plain English words. `Some` and `Nothing` are opposites.
+- `otherwise` ends its level (Arms 11, the owner, 2026-12-05): since 1.1.1 every guard block ends with `otherwise`, so the line that ends a block is always written, and a closing mark after it says nothing. Guards already stopped at `otherwise`; arms went on reading `|` lines, which joined an outer arm to the inner arms (a bug that could only show at run time). Not chosen: removing `|.`, because arms that cover every case have no `otherwise`, and nothing else marks their end. `||.` is not part of this change (to be discussed).
 
 ## Acceptance criteria
 1. Guards with `=>` give the same results as the old guards, nested and in bindings.
@@ -105,6 +116,7 @@ fn :: size of (Maybe Int) => String
 12. `| Some x and x < 10 =>` is taken only when x < 10; otherwise the next arm is tried; the names of the pattern are seen in the condition.
 13. A guard block without `| otherwise =>`, after `=` or under an arm, does not compile; nor does `| _ =>`. The messages name `otherwise` and `and`.
 14. Arms on a tuple written in place, every arm a tuple pattern or `otherwise`, make no tuple: 50 000 000 calls of a loop written that way take no more than twice the time of the same loop written with clauses.
+15. Inner arms or guards that end with `| otherwise =>` are followed by an arm or a guard of the outer level, with no `|.`: the outer arm is taken (`kind Nothing 0` gives `none`). A `|.` after the inner `otherwise` gives the same result; an arm or a guard after `otherwise` at the same level does not compile and the message names `otherwise`. `stable format` removes the `|.` after a one-line `otherwise` and keeps the others.
 
 ## Not included
 - A check at build time that the arms cover every case.

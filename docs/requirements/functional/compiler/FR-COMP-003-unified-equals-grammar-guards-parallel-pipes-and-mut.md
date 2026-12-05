@@ -24,7 +24,8 @@ The Ridgun language and `ridgunc` compiler SHALL unify block, conditional, paral
    - Guarded function and operator clauses SHALL include `=` after their pattern list (`name pats =` followed by `| cond => ...`).
    - Local variable bindings SHALL support conditional guard blocks (`x =` followed by `| cond => ...`).
    - Guard branches (`| cond =>` and `| otherwise =>`) SHALL support nested `|` guard blocks to form arbitrary decision trees (3–4+ levels deep).
-   - When a nested `|` or `||` block finishes and execution continues at an outer/parent level below it, the nested block MAY be explicitly closed with **`|.`** (for `|`) or **`||.`** (for `||`), either **inline at the end of the last line** (`| otherwise = expr |.`, the canonical compact form) or on the following line (`|.`). At the end of a function or outer block where no ambiguity exists, `|.` and `||.` are omitted.
+   - A guard block ends at its `| otherwise => expr` line (FR-COMP-038 Guards 5 and Arms 11, 1.1.3): `otherwise` takes every case left, so nothing can follow it, and the next `|` line belongs to the outer level. No closing mark is written after it; a `|.` written there is accepted and changes nothing, and `stable format` removes it.
+   - **`|.`** closes a block that nothing else ends: pattern arms that cover every case without `otherwise`, or an `otherwise` whose result is a block of several lines, when more lines of the outer level follow. **`||.`** closes a parallel `||` block when sequential lines follow. At the end of a function or outer block, neither is written.
 3. **Elimination of `where` in Favor of `||`**:
    - The `where` keyword SHALL be removed from the language grammar.
    - Named parallel sub-computations feeding an expression SHALL be written directly as `|| expr -> var` (or `|| expr -> target[i, j]`) beneath the expression.
@@ -61,7 +62,7 @@ fn :: compute_invoice Int Bool => Int
 ```
 
 ### 3. Case 3 — Deeply Nested Decision Trees (`|` Inside `| cond =>` / `| otherwise =>`) & Compact `|.` / `||.` Closers
-When a nested `|` or `||` sub-tree finishes and the outer level continues below it, **`|.`** (or **`||.`**) closes the inner block and returns to the parent level. Both inline placement at the end of the last branch (`| otherwise => val |.`, canonical compact style) and next-line placement (`|.`) are valid; at the final branch of a function, no closer is needed:
+When a nested `|` sub-tree finishes and the outer level continues below it, the inner `| otherwise => val` line ends the inner block and returns to the parent level (from 1.1.3; up to 1.1.2 a `|.` was written after it). A `||` sub-tree is closed by **`||.`**:
 
 ```ridgun
 fn :: evaluate_payment Account Customer Payment => String
@@ -73,20 +74,20 @@ fn :: evaluate_payment Account Customer Payment => String
                 | amount payment > 50000 =>
                     | has_dual_signature payment => "APPROVED_ENTERPRISE_DUAL_SIG"
                     | tenure customer > 10       => "RISK_COMMITTEE_REVIEW"
-                    | otherwise                  => "REJECTED_ENTERPRISE_LIMIT" |.
+                    | otherwise                  => "REJECTED_ENTERPRISE_LIMIT"
                 | country payment != "US" =>
                     | is_whitelisted (country payment) => "APPROVED_ENTERPRISE_INTL"
-                    | otherwise                        => "HELD_COMPLIANCE_INTL" |.
-                | otherwise => "APPROVED_ENTERPRISE_STANDARD" |.
+                    | otherwise                        => "HELD_COMPLIANCE_INTL"
+                | otherwise => "APPROVED_ENTERPRISE_STANDARD"
             | tier customer == "VIP" =>
                 | amount payment > 10000 =>
                     | has_2fa payment => "APPROVED_VIP_2FA"
-                    | otherwise       => "REQUEST_VIP_SMS" |.
-                | otherwise => "APPROVED_VIP_DIRECT" |.
+                    | otherwise       => "REQUEST_VIP_SMS"
+                | otherwise => "APPROVED_VIP_DIRECT"
             | otherwise =>
                 | amount payment > 1000 =>
                     | has_2fa payment and risk payment < 30 => "APPROVED_RETAIL_2FA"
-                    | otherwise                             => "REJECTED_RETAIL_RISK" |.
+                    | otherwise                             => "REJECTED_RETAIL_RISK"
                 | otherwise => "APPROVED_RETAIL_LOW_AMOUNT"
 ```
 
@@ -99,7 +100,7 @@ fn :: charge_order Payment => Int
         || compute_risk_score payment -> risk_score ||.
         surcharge =
           | risk_score > 80 => 50
-          | otherwise       => 0 |.
+          | otherwise       => 0
         base_fee + surcharge
 ```
 

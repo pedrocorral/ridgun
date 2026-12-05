@@ -25,7 +25,7 @@ fn :: bool text Bool => String
 fn :: round String => Int
       round big =
         t = Tensor[String * 1000000]
-        fill t big 16 0 1000000
+        fill t big 16 0 1000000 -> ()
         str len t_(999999)
 
 fn :: rounds String Int Int => Int

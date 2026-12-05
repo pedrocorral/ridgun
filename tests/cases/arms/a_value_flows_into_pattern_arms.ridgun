@@ -17,7 +17,7 @@ fn :: describe (Maybe Int) => Int
         | Some 10   => 0
         | (Some n)  =>
             | n > 100   => 1
-            | otherwise => n |.
+            | otherwise => n
         | otherwise => 1
 
 fn :: shape text Shape => String

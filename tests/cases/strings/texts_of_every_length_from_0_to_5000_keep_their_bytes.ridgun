@@ -35,6 +35,6 @@ fn :: main => ()
       main =
         big = grow 9 "0123456789abcdef"
         t = Tensor[String * 5001]
-        fill t big 0 5001
+        fill t big 0 5001 -> ()
         echo "lengths 0 to 5000, wrong:" (check t big 0 5001 0)
         echo (str len t_(0)) (str len t_(5000)) t_(3) t_(17)

@@ -5225,7 +5225,6 @@ fn :: copy cases by RType [String] [RTypeDef] RCopyState => [RFnCase] RCopyState
         | (True, (TypeDef n vs fs)) =>
           | (copy poly vars vs fs) != [] => copy def cases (TypeDef n vs fs) (targs map (a => rtype to str a)) muts tys st
           | otherwise => copy tuple cases ([TyVar h] :: targs) muts tys st
-          |.
         | otherwise => copy tuple cases ([TyVar h] :: targs) muts tys st
       copy cases by (TyTuple ts) muts tys st =  copy tuple cases ts muts tys st
       copy cases by (TyVar s) muts tys st =

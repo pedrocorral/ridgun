@@ -3228,10 +3228,18 @@ fn :: arm form message => String
       arm form message =  "a pattern arm is written `| pattern => result` or `| pattern and condition => result` (FR-COMP-038)"
 
 -- An arm is kept as `__arm__ [pattern, condition, result]`; an arm without `and` has the condition True.
+-- FR-COMP-038 (Arms 11, 1.1.3): `| otherwise => e` takes every value, so no arm can follow it:
+-- the arms end there, as if `|.` were written after it, and the next `|` line belongs to the
+-- block around them. A `|.` written after it is read and changes nothing. Guards end the same
+-- way at their `otherwise` (`finish otherwise guard`).
 fn :: parse arm after body RPattern RExpr (RExpr, [RToken]) => [RExpr] [RToken]
+      parse arm after body PatWild (EBool True) (body, rest) =  last arm (ECall "__arm__" [EVar "_", EBool True, body]) (strip optional pipe dot rest)
       parse arm after body p c (body, rest) =
         more = next arms (strip optional pipe dot rest)
         prepend expr (ECall "__arm__" [pattern as expr p, c, body]) more
+
+fn :: last arm RExpr (Bool, [RToken]) => [RExpr] [RToken]
+      last arm arm (_, after) =  ([arm], after)
 
 fn :: next arms (Bool, [RToken]) => [RExpr] [RToken]
       next arms (True, after_dot) =  ([], after_dot)
@@ -9733,14 +9741,21 @@ fn :: locate syntax err src String String String String => String
         start_pair = find fn start in src src fn_clean 0 (str len src) 1
         locate syntax err with start cur_file src first_tok start_pair
 
+-- FR-COMP-038 (Arms 11, 1.1.3): `| otherwise =>` ends its guards or arms, so a `|` line after it
+-- at the same level belongs to no block and lands here: the message says why.
 fn :: format syntax err loc String String String String => String
-      format syntax err loc loc_str tok_prev "" "" =
-        "at " + loc_str + ": unknown or invalid top-level declaration near '" + tok_prev + "' (check for unmatched ')' or ']')"
-      format syntax err loc loc_str tok_prev "" last_fn =
-        "at " + loc_str + ": unknown or invalid top-level declaration near '" + tok_prev + "' after '" + last_fn + "' (check for unmatched ')' or ']')"
-      format syntax err loc loc_str tok_prev cur_mod "" =
-        "at " + loc_str + ": unknown or invalid top-level declaration near '" + tok_prev + "' in module '" + cur_mod + "' (check for unmatched ')' or ']')"
       format syntax err loc loc_str tok_prev cur_mod last_fn =
+        | str starts with tok_prev "| " => "at " + loc_str + ": a `|` line that belongs to no block: guards start right after `=` (statements cannot come before them; bind a name, `x =` then the guards), arms right after `v ->`, and `| otherwise =>` ends its guards or arms, so a guard or an arm written after it is never reached (FR-COMP-038)"
+        | otherwise => format syntax err plain loc_str tok_prev cur_mod last_fn
+
+fn :: format syntax err plain String String String String => String
+      format syntax err plain loc_str tok_prev "" "" =
+        "at " + loc_str + ": unknown or invalid top-level declaration near '" + tok_prev + "' (check for unmatched ')' or ']')"
+      format syntax err plain loc_str tok_prev "" last_fn =
+        "at " + loc_str + ": unknown or invalid top-level declaration near '" + tok_prev + "' after '" + last_fn + "' (check for unmatched ')' or ']')"
+      format syntax err plain loc_str tok_prev cur_mod "" =
+        "at " + loc_str + ": unknown or invalid top-level declaration near '" + tok_prev + "' in module '" + cur_mod + "' (check for unmatched ')' or ']')"
+      format syntax err plain loc_str tok_prev cur_mod last_fn =
         "at " + loc_str + ": unknown or invalid top-level declaration near '" + tok_prev + "' in module '" + cur_mod + "' after '" + last_fn + "' (check for unmatched ')' or ']')"
 
 fn :: finish parse items mod ([RScopedFn], [RScopedType], [RModAlias]) => [RScopedFn] [RScopedType] [RModAlias]

@@ -1,5 +1,6 @@
 -- @tests TS-COMP-040
 -- aspect: result, neighbours
+-- no-strict: the rule of FR-COMP-040 point 2 holds in every build; strict mode adds point 3, which tests/cases/strict/a_dropped_value_needs_a_mark_in_strict_mode.ridgun covers
 -- case: a line may drop the value of a call that acts: a function that writes a file and gives a text, a function that calls it, the same with `-> ()`, a call of a function given as a parameter, a write of a mut field through a function, and a call of an `idem ::` function; the program builds and the writes are done
 -- source: the owner, 2026-12-05 (a call that writes and gives a text that is not needed is valid); FR-COMP-040 point 2
 -- expect-output:

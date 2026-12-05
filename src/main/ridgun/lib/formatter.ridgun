@@ -558,6 +558,7 @@ fn :: fmt check block opener String Int => Bool
         | clean == "do" => True
         | (str char at clean (len - 1)) == 61 and (len < 2 or ((str char at clean (len - 2)) != 61 and (str char at clean (len - 2)) != 33 and (str char at clean (len - 2)) != 60 and (str char at clean (len - 2)) != 62)) => True
         | len >= 3 and (str slice clean (len - 3) len) == " do" => True
+        | len >= 3 and (str starts with clean "|") and (str slice clean (len - 2) len) == "=>" => True
         | otherwise => False
 
 -- The arms after a line that ends with `e ->` are two columns deeper than that line
@@ -569,7 +570,31 @@ fn :: fmt line closes block String    => Bool
       fmt line closes block prev_text =
         clean = fmt trim (fmt strip comment prev_text)
         len = str len clean
-        (len >= 2 and (str slice clean (len - 2) len) == "|.") or (len >= 3 and (str slice clean (len - 3) len) == "||.")
+        (len >= 2 and (str slice clean (len - 2) len) == "|.") or (len >= 3 and (str slice clean (len - 3) len) == "||.") or (fmt one line last guard clean)
+
+-- FR-COMP-038 (Arms 11, 1.1.3): `| otherwise => e` on one line ends its guards or arms, as if
+-- `|.` were written after it. A line that ends with `=>` (the result is on the lines below) or
+-- with `->` (the result flows into arms) does not end the block on that line.
+fn :: fmt one line last guard String => Bool
+      fmt one line last guard clean =
+        len = str len clean
+        (str starts with clean "| otherwise") and not (len >= 2 and ((str slice clean (len - 2) len) == "=>" or (str slice clean (len - 2) len) == "->"))
+
+-- The `|.` written after a one-line `| otherwise => e`, at its end or alone on the next line,
+-- says nothing: `stable format` drops it (FR-COMP-038 Arms 11). A comment on the line stays.
+fn :: fmt drop closers after last guard [String] String [String] => [String]
+      fmt drop closers after last guard [] _ acc =  acc
+      fmt drop closers after last guard (l:ls) prev acc =  fmt drop closers line l (fmt trim (fmt strip comment l)) ls prev acc
+
+fn :: fmt drop closers line String String [String] String [String] => [String]
+      fmt drop closers line l clean ls prev acc =
+        | clean == "|." and fmt one line last guard prev and (fmt extract comment l) == "" => fmt drop closers after last guard ls prev acc
+        | (fmt one line last guard clean) and (str len clean) >= 3 and (str slice clean ((str len clean) - 3) (str len clean)) == " |." =>
+          code = fmt trim right (str slice clean 0 ((str len clean) - 3))
+          kept = (fmt spaces (fmt leading indent l)) + (fmt append comment code (fmt extract comment l))
+          fmt drop closers after last guard ls code (acc :: [kept])
+        | clean == "" => fmt drop closers after last guard ls prev (acc :: [l])
+        | otherwise => fmt drop closers after last guard ls clean (acc :: [l])
 
 fn :: fmt guard indent Int Int Int String => Int
       fmt guard indent base_g orig_indent prev_indent prev_text =
@@ -615,7 +640,9 @@ fn :: fmt format group line FmtSig String String String Int [String] Int String 
               g_ind = fmt guard indent ((fmt sig base col from geom) + 2) orig_indent prev_indent prev_text
               [(fmt spaces g_ind) + tr] :: (fmt format group body geom rest g_ind tr False)
             | str starts with tr "--" => [fmt indent body line (fmt body floor geom) prev_indent prev_text tr] :: (fmt format group body geom rest prev_indent prev_text in_where)
-            | otherwise => [fmt indent body line (fmt body floor geom) prev_indent prev_text tr] :: (fmt format group body geom rest (fmt next body indent (fmt body floor geom) prev_indent prev_text) tr in_where)
+            | otherwise =>
+              b_ind = fmt kept dedent (fmt body floor geom) orig_indent (fmt next body indent (fmt body floor geom) prev_indent prev_text)
+              [(fmt spaces b_ind) + tr] :: (fmt format group body geom rest b_ind tr in_where)
 
 -- low_col: the least column a line goes back to after a guard or the end of a block.
 fn :: fmt next body indent Int Int String => Int
@@ -629,6 +656,14 @@ fn :: fmt next body indent clean Int Int String String => Int
         | fmt line closes block prev_text => fmt max low_col (prev_indent - 2)
         | (str starts with prev_clean "|") and (not (str starts with prev_clean "||")) => fmt max low_col (prev_indent - 2)
         | otherwise => prev_indent
+
+-- A body line the author wrote further left than the computed column keeps its column (never left
+-- of the body): blocks are read by their indentation, so moving the line right would put it in
+-- the block above (a line after arms closed with `|.` inside a binding, 1.1.3).
+fn :: fmt kept dedent Int Int Int => Int
+      fmt kept dedent low_col orig_indent computed =
+        | orig_indent < computed and orig_indent >= low_col => orig_indent
+        | otherwise => computed
 
 fn :: fmt indent body line Int Int String String => String
       fmt indent body line low_col prev_indent prev_text tr =
@@ -661,7 +696,7 @@ fn :: fmt run sig group FmtSig ([String], [String]) => [String]
       fmt run sig group raw_sig (grp_lines, rem_lines) =
         geom = fmt compute group geometry raw_sig grp_lines
         sig_line = fmt format sig line geom
-        body_lines = fmt format group body geom grp_lines (fmt sig base col from geom) "" False
+        body_lines = fmt format group body geom (fmt drop closers after last guard grp_lines "" []) (fmt sig base col from geom) "" False
         [sig_line] :: body_lines :: (fmt format top lines rem_lines 0 "")
 
 fn :: fmt format non sig top String [String] Int String => [String]

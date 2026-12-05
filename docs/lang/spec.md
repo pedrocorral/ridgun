@@ -873,8 +873,8 @@ Each guard branch ends with `=`, so its body can itself be a sequential block (`
 
 - **Closing nested levels (`|.` and `||.`)**:
   - In simple 1-level blocks or at the end of a function/tree, **no closing token is needed**.
-  - When a nested `|` (or `||`) sub-block finishes and execution **returns to an outer level** where more branches or statements follow below it, **`|.`** (for `|`) or **`||.`** (for `||`) explicitly closes that nested level.
-  - Both **inline placement at the end of the last line** (`| otherwise => val |.`, the canonical compact style) and placement on the next line (`|.`) are valid:
+  - A guard block ends at its `| otherwise => val` line, and pattern arms end at their `| otherwise => val` arm (FR-COMP-038 Arms 11, from 1.1.3): `otherwise` takes every case left, so nothing can follow it, and the next `|` line belongs to the outer level. A `|.` written after it is accepted and changes nothing; `stable format` removes it.
+  - **`|.`** closes a nested level that nothing else ends: arms that cover every case without `otherwise`, or an `otherwise` whose result is a block of several lines, followed by more branches or statements of the outer level. **`||.`** closes a nested `||` block in the same position. Both go at the end of the last line or alone on the next line:
 
 ```ridgun
 fn :: evaluate payment Account Customer Payment => String
@@ -886,20 +886,20 @@ fn :: evaluate payment Account Customer Payment => String
                 | amount payment > 50000 =>
                     | has dual signature payment => "APPROVED_ENTERPRISE_DUAL_SIG"
                     | tenure customer > 10       => "RISK_COMMITTEE_REVIEW"
-                    | otherwise                  => "REJECTED_ENTERPRISE_LIMIT" |.
+                    | otherwise                  => "REJECTED_ENTERPRISE_LIMIT"
                 | country payment != "US" =>
                     | is whitelisted (country payment) => "APPROVED_ENTERPRISE_INTL"
-                    | otherwise                        => "HELD_COMPLIANCE_INTL" |.
-                | otherwise => "APPROVED_ENTERPRISE_STANDARD" |.
+                    | otherwise                        => "HELD_COMPLIANCE_INTL"
+                | otherwise => "APPROVED_ENTERPRISE_STANDARD"
             | tier customer == "VIP" =>
                 | amount payment > 10000 =>
                     | has 2fa payment => "APPROVED_VIP_2FA"
-                    | otherwise       => "REQUEST_VIP_SMS" |.
-                | otherwise => "APPROVED_VIP_DIRECT" |.
+                    | otherwise       => "REQUEST_VIP_SMS"
+                | otherwise => "APPROVED_VIP_DIRECT"
             | otherwise =>
                 | amount payment > 1000 =>
                     | has 2fa payment and risk payment < 30 => "APPROVED_RETAIL_2FA"
-                    | otherwise                             => "REJECTED_RETAIL_RISK" |.
+                    | otherwise                             => "REJECTED_RETAIL_RISK"
                 | otherwise => "APPROVED_RETAIL_LOW_AMOUNT"
 
 fn :: charge order Payment => Int
@@ -908,7 +908,7 @@ fn :: charge order Payment => Int
         || compute risk score payment -> risk_score ||.
         surcharge =
           | risk_score > 80 => 50
-          | otherwise       => 0 |.
+          | otherwise       => 0
         base_fee + surcharge
 ```
 

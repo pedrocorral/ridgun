@@ -1,5 +1,5 @@
 -- @tests TS-COMP-003
--- case: FR-COMP-003 Case 3's four-level decision tree with |. closers, every leaf reached once
+-- case: FR-COMP-003 Case 3's four-level decision tree with no closing mark (each `otherwise` ends its level, FR-COMP-038 Arms 11), every leaf reached once
 -- source: FR-COMP-003 §3 (evaluate_payment, verbatim body; names spaced for --strict)
 -- expect-output:
 --   REJECTED_ACCOUNT_LOCKED
@@ -33,20 +33,20 @@ fn :: evaluate payment Account Customer Payment => String
                 | amount payment > 50000 =>
                     | has_dual_signature payment => "APPROVED_ENTERPRISE_DUAL_SIG"
                     | tenure customer > 10       => "RISK_COMMITTEE_REVIEW"
-                    | otherwise                  => "REJECTED_ENTERPRISE_LIMIT" |.
+                    | otherwise                  => "REJECTED_ENTERPRISE_LIMIT"
                 | country payment != "US" =>
                     | is whitelisted (country payment) => "APPROVED_ENTERPRISE_INTL"
-                    | otherwise                        => "HELD_COMPLIANCE_INTL" |.
-                | otherwise => "APPROVED_ENTERPRISE_STANDARD" |.
+                    | otherwise                        => "HELD_COMPLIANCE_INTL"
+                | otherwise => "APPROVED_ENTERPRISE_STANDARD"
             | tier customer == "VIP" =>
                 | amount payment > 10000 =>
                     | has_2fa payment => "APPROVED_VIP_2FA"
-                    | otherwise       => "REQUEST_VIP_SMS" |.
-                | otherwise => "APPROVED_VIP_DIRECT" |.
+                    | otherwise       => "REQUEST_VIP_SMS"
+                | otherwise => "APPROVED_VIP_DIRECT"
             | otherwise =>
                 | amount payment > 1000 =>
                     | has_2fa payment and risk payment < 30 => "APPROVED_RETAIL_2FA"
-                    | otherwise                             => "REJECTED_RETAIL_RISK" |.
+                    | otherwise                             => "REJECTED_RETAIL_RISK"
                 | otherwise => "APPROVED_RETAIL_LOW_AMOUNT"
 
 fn :: main => ()

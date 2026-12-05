@@ -252,6 +252,65 @@ cp fmtarms.want fmtarms2.ridgun
 timeout 120 stable format fmtarms2.ridgun > fmtarms2.txt 2>&1
 if cmp -s fmtarms.ridgun fmtarms.want && cmp -s fmtarms2.ridgun fmtarms.want; then ok "stable format keeps a body line that flows into arms in the body, and puts the arms two columns in"; else bad "stable format took a body line for a clause or put the arms at the wrong column"; diff fmtarms.want fmtarms.ridgun | head -8; fi
 
+# result: `| otherwise => e` on one line ends its guards or arms, so `stable format` drops the `|.` after it
+# (at the end of the line, a comment kept) and keeps the `|.` after arms that end on a constructor;
+# a guard line that ends with `=>` opens a block (its guards two columns in), and a line written
+# left of the computed column keeps its column (FR-COMP-038 Arms 11, 1.1.3)
+cat > fmtdot.ridgun <<'EOF'
+fn :: code String Bool => Int
+      code method cached =
+        | method == "GET" =>
+          | cached => 304
+          | otherwise => 200 |.
+        | method == "POST" => 201
+        | otherwise => 405
+
+fn :: kind (Maybe Int) Int => String
+      kind m k =  m ->
+        | Some n =>
+          k ->
+          | 0 => "zero"
+          | otherwise => "some" |.   -- inner arms end here
+        | Nothing => "none"
+
+fn :: main => ()
+      main =
+        label =
+          (Some 3) ->
+          | Nothing => "empty"
+          | Some _ => "full" |.
+        echo label (code "GET" True) (kind Nothing 0)
+EOF
+cat > fmtdot.want <<'EOF'
+fn :: code String Bool   => Int
+      code method cached =
+        | method == "GET" =>
+          | cached => 304
+          | otherwise => 200
+        | method == "POST" => 201
+        | otherwise => 405
+
+fn :: kind (Maybe Int) Int => String
+      kind m           k   =  m ->
+        | Some n =>
+          k ->
+            | 0 => "zero"
+            | otherwise => "some" -- inner arms end here
+        | Nothing => "none"
+
+fn :: main => ()
+      main =
+        label =
+          (Some 3) ->
+            | Nothing => "empty"
+            | Some _ => "full" |.
+        echo label (code "GET" True) (kind Nothing 0)
+EOF
+timeout 120 stable format fmtdot.ridgun > fmtdot1.txt 2>&1
+cp fmtdot.want fmtdot2.ridgun
+timeout 120 stable format fmtdot2.ridgun > fmtdot2.txt 2>&1
+if cmp -s fmtdot.ridgun fmtdot.want && cmp -s fmtdot2.ridgun fmtdot.want; then ok "stable format drops the |. after a one-line otherwise, keeps the others, and indents nested guards"; else bad "stable format kept a |. after otherwise, dropped another, or indented nested guards wrong"; diff fmtdot.want fmtdot.ridgun | head -8; fi
+
 cd /
 [ "$failed" -eq 0 ] && echo "the build tool holds"
 exit "$failed"

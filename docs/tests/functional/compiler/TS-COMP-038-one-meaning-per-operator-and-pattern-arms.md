@@ -15,6 +15,9 @@ automated_in:
   - tests/cases/arms/option_and_none_do_not_build.ridgun
   - tests/cases/arms/arms_cost_no_more_than_a_function_with_clauses.ridgun
   - tests/cases/arms/arms_in_a_loop_keep_their_memory.ridgun
+  - tests/cases/arms/otherwise_ends_its_arms_and_an_outer_arm_follows.ridgun
+  - tests/cases/arms/an_arm_after_otherwise_does_not_build.ridgun
+  - tests/cases/arms/a_guard_after_otherwise_does_not_build.ridgun
 ---
 # TS-COMP-038 — one meaning per operator, pattern arms, `Maybe`
 
@@ -50,6 +53,9 @@ automated_in:
 | `strict/names_bound_by_an_arm_pass_strict_mode` | AC 3 | `--strict` takes a name with `_` bound by an arm pattern as a local: one value, two values in place, with `and` |
 | `strict/a_lone_otherwise_fails_strict_mode` | Guards 7 | `--strict` refuses a guard block and arms whose only line is `\| otherwise => e`; without it they build |
 | `tuples/names_in_parentheses_before_equals_do_not_build` | ADR-0025 | `(fa, fb) = e` is refused with a message that names `fa, fb = e` |
+| `arms/otherwise_ends_its_arms_and_an_outer_arm_follows` | AC 15 | Inner arms and guards that end with `otherwise`, followed by an outer arm or guard with no `|.`: the outer one is taken (`kind Nothing 0` gives `none`, which 1.1.2 refused at run time); the same with `|.` after the inner `otherwise`; arms that end on a constructor still closed with `|.` before a statement |
+| `arms/an_arm_after_otherwise_does_not_build` | AC 15 | An arm after `\| otherwise =>` at the same level is refused; the message says it is never reached |
+| `arms/a_guard_after_otherwise_does_not_build` | AC 15 | The same for a guard after `\| otherwise =>` |
 
 ## Not covered
 - Arms in a program of several modules (a constructor of another module in an arm).

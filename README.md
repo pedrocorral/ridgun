@@ -82,7 +82,7 @@ sha256sum -c SHA256SUMS
 1. **Code as a 2D Table (`=>`, `=`, `->`)**: Type signatures act as column headers. Pattern-matching clauses align each argument beneath its type and align `=` beneath `=>`. `stable format` (and GNU Emacs `ridgun-mode`) formats your code automatically.
 2. **Unified `=` Block Grammar (`(none)`, `|`, `||`) & Compact Nested Closers (`|.` / `||.`)**:
    - Every `=` (in functions, operators, local bindings `x =`, or guard branches) accepts sequential lines, conditional guard blocks (`|`), or parallel DAG blocks (`||`).
-   - Guard branches can nest 3–4+ levels deep to form rich decision trees, using the compact inline **`|.`** closer (`| otherwise => val |.`) only when returning to an outer branch level below.
+   - Guard branches can nest 3–4+ levels deep to form rich decision trees, with no closing mark: every guard block ends with `| otherwise => val`, and that line ends its level (FR-COMP-038). `|.` closes only arms that end without `otherwise` when more lines follow.
 3. **Parallel DAG Blocks (`|| expr -> var`), Multicore Combinators (`||map`, `||filter`), and the Native Agent Model (`agent`, `send ... to`, `receive from`)**:
    - Parallel dataflow dependencies are declared directly with `|| expr -> var` (no `where` keyword required). The static analyzer verifies cycle freedom at compile time and schedules independent branches in parallel.
    - `map`, `filter`, and `fold` execute sequentially left-to-right, while **`||map`** and **`||filter`** distribute list elements across multicore worker threads using Ridgun's `||` parallel prefix.
@@ -131,24 +131,24 @@ op :: clamp Int between Int and Int => Int
         | x > hi    => hi
         | otherwise => x
 
--- 4. Multi-level decision tree with compact inline `|.` closers
+-- 4. Multi-level decision tree: each `otherwise` line ends its level
 fn :: route request Int    Int  Bool      Bool     Int        Int          => Int
       route request method role is_signed is_admin payload_kb rate_limited =
         | method == 0 =>
           | payload_kb == 0 => 204
-          | otherwise       => 200 |.
+          | otherwise       => 200
         | method == 1 =>
           | not is_signed => 401
           | otherwise =>
             | rate_limited > 0 =>
               | is_admin =>
                 | payload_kb > 10000 => 413
-                | otherwise          => 202 |.
-              | otherwise => 429 |.
+                | otherwise          => 202
+              | otherwise => 429
             | payload_kb > 1000 =>
               | role >= 2 and is_admin => 201
-              | otherwise              => 413 |.
-            | otherwise => 201 |.
+              | otherwise              => 413
+            | otherwise => 201
         | otherwise => 405
 
 -- 5. Parallel DAG block (`|| expr -> var`) without `where` + `||.` closer
