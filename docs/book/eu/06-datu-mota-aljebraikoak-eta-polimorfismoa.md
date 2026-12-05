@@ -53,6 +53,19 @@ ataka segurua da (Zerbitzaria _ 443 True)       =  True
 ataka segurua da _                              =  False
 ```
 
+### 5. Bere lekuan aldatzen den eremu bat (`mut`)
+Batzuetan erregistro bat kontagailu bat, buffer bat edo cache bat da, eta aldaketa bakoitzerako erregistro berri bat egitea alferrikako gastua da. Idatzi `mut` eremuaren aurretik, eta mota deklaratzen duen moduluko funtzioek bere lekuan alda dezakete `s.field = value`-rekin:
+
+```ridgun
+type Counter = label: String, mut hits: Int
+
+fn :: count hit Counter => ()
+      count hit c =
+        c.hits = (hits c) + 1
+```
+
+Ez da kopiarik egiten: `Counter` hori duen izen orok balio berria ikusten du. Irakurtzea `hits c` da oraindik, eta `with`-ek erregistro berri bat ematen du oraindik. `mut` markatutako eremuak bakarrik idatz daitezke, eta motaren moduluak bakarrik. `mut` eremua duen mota batek ez du inoiz bi haririk lortzen: konpiladoreak ukatu egiten du `||map`-en, `||filter`-en, `||` adar batean, mezu batean edo agente batean; horrela, bi harik ezin dute inoiz eremu bera idatzi.
+
 ---
 
 ## 6.2. Batuketa-Motak (`|` bidezko aldaerak): Nola erretiratu `null`, salbuespenak eta herentzia

@@ -191,6 +191,8 @@ All functions, operators, and types from `geometry` become available immediately
 By default, neither `ridgunc` nor new projects scaffolded with `stable new` or `stable init` enable strict mode. However, when you want to enforce 100% canonical space-separated Ridgun style across a project, pass `--strict` to `ridgunc` (`ridgunc check --strict`, `ridgunc build --strict`) or set `fn :: strict mode => Bool` (`strict mode = True`) in `build.ridgun`. Strict mode rejects with a **compilation error**:
 1. Any underscore `_` inside a `fn ::` or `op ::` declaration name (write `fn :: compute total`, never `fn :: compute_total`; local variable names and record field names may still use `_`).
 2. Any parenthesized or comma-separated multi-value return type after `=>` (write `=> Int Int` or `=> RToken [RToken]`, never `=> (Int, Int)`).
+3. A line that calls a function, drops the value it gives (one that is not `()`), and does not say so: write `save row 3 -> ()` when you only want what `save row` does (Chapter 07).
+4. A guard block or arms whose only line is `| otherwise => e`: it always gives `e`, so write `e` (Chapter 04).
 
 ---
 

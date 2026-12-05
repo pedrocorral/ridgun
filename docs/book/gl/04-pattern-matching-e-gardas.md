@@ -55,7 +55,8 @@ cualificar nota =
 Mírao ben:
 - O signo `=` da cabeceira (`cualificar nota =`) alíñase debaixo de `=>` igual ca en calquera outra función.
 - Debaixo lese de arriba abaixo igual ca unha táboa de tarifas: cada liña `| condicion => resultado` compróbase en orde. En canto unha dá `True`, devolve ese resultado e rematou.
-- Ao final pos **`| otherwise => ...`**, que significa literalmente *"en calquera outro caso"* (a túa rede de seguridade para que nunca quede un camiño sen retorno).
+- Ao final pos **`| otherwise => ...`**, que significa literalmente *"en calquera outro caso"*. Todo bloque de gardas remata con el: un bloque sen `otherwise` non compila, e a mensaxe nomea a función. Así nunca queda un camiño sen valor.
+- `otherwise` é a única liña que colle todo: `| _ =>` non compila. E con `--strict`, un bloque cuxa única liña é `| otherwise => e` tampouco compila: sempre dá `e`, así que escribe `e`.
 
 ### Lóxica booleana en minúsculas claras (`and`, `or`, `xor`, `not`)
 Fixácheste en que moitas linguaxes usan `|` para bits, `||` para booleanos, `!` para negar... e cando les unha condición complexa parece que un gato camiñou sobre o teclado (`if (!a && (b || c))`)?
@@ -93,17 +94,17 @@ prezo billete base e_familia_numerosa  =
   base - (base * desconto / 100)
 ```
 
-### Árbores de decisión aniñadas e o limitador compacto `|.`
+### Árbores de decisión aniñadas: `otherwise` pecha o seu nivel
 *"E se dentro dunha rama `| cond =>` ou `| otherwise =>` quero abrir outra sub-árbore de gardas `|` de 3 ou 4 niveis de profundidade e logo volver a un nivel superior?"*
 
-Podes aniñar `|` dentro de `|` tantos niveis como queiras. E cando un bloque `|` aniñado remata pero debaixo seguen máis ramas dun nivel pai (ou máis sentenzas do bloque), colocas **`|.`** ao final da súa última liña (`| otherwise => valor |.`) para indicar sen ningunha ambigüidade que esa sub-árbore se pecha e volves ao nivel anterior:
+Podes aniñar `|` dentro de `|` tantos niveis como queiras. Cada bloque de gardas remata con `| otherwise => valor`, e nada pode seguir a `otherwise` no seu bloque: colle todos os casos que quedan. Así que a liña `otherwise` pecha o seu nivel, e a seguinte liña `|` pertence ao nivel que o rodea:
 
 ```ridgun
 encaminar peticion Int    Int Bool     Bool    Int       Int      => Int
 encaminar peticion metodo rol asinada  e_admin tamano_kb limitado =
   | metodo == 0 =>
     | tamano_kb == 0 => 204
-    | otherwise      => 200 |.
+    | otherwise      => 200
   | metodo == 1 =>
     | not asinada => 401
     | otherwise =>
@@ -113,19 +114,19 @@ encaminar peticion metodo rol asinada  e_admin tamano_kb limitado =
         | e_admin =>
           -- Nivel 4: excepción para administradores
           | tamano_kb > 10000 => 413
-          | otherwise         => 202 |.
-        | otherwise => 429 |.
+          | otherwise         => 202
+        | otherwise => 429
       | tamano_kb > 1000 =>
-        -- Nivel 3: volvemos desde o Nivel 4 grazas a `|.`
+        -- Nivel 3: volvemos desde o Nivel 4, porque `otherwise` o pechou
         | rol >= 2 and e_admin => 201
-        | otherwise            => 413 |.
-      | otherwise => 201 |.
+        | otherwise            => 413
+      | otherwise => 201
   | otherwise => 405
 ```
 
 Fíxate no limpo que é:
-- Nunha árbore simple de 1 nivel (ou ao final de toda a función) **nunca fai falta poñer `|.`** (sería ruído innecesario).
-- Só escribes `|.` ao pechar unha rama aniñada cando debaixo continúa unha rama dun nivel superior.
+- Cada nivel remata na súa liña `otherwise`; non se escribe ningunha marca de peche.
+- **`|.`** é a marca para o único caso en que nada pecha o bloque: ramas de patrón que cobren todos os casos sen `otherwise` (`| Nothing => …` e `| Some n => …`), seguidas de máis sentenzas, ou un `otherwise` cuxo resultado é un bloque de varias liñas, seguido de máis liñas do nivel que o rodea. Un `|.` tras un `otherwise` dunha soa liña acéptase e non cambia nada; `stable format` quítao.
 
 ### Bloques de varias liñas dentro dunha garda (`| cond =>` + bloque sangrado)
 Igual que despois do `=` dunha función normal podes abrir un bloque sangrado de varias liñas, **despois do `=` de calquera garda `| cond =>` ou `| otherwise =>` tamén podes facer un salto de liña e abrir un bloque secuencial**:
@@ -170,8 +171,8 @@ main =
 ```
 
 - Despois de `e ->`, cada liña `|` é un patrón, non unha condición. `Some n` non precisa parénteses, e `n` queda ligado no seu resultado.
-- A primeira rama que encaixa dá o valor. `otherwise` e `_` encaixan con todo. Se ningunha encaixa, o programa detense co erro de que ningunha cláusula encaixa.
-- Un resultado pode ser un bloque nas liñas de abaixo. Igual que coas gardas, `|.` pecha o último bloque cando seguen máis sentenzas.
+- A primeira rama que encaixa dá o valor. `| otherwise =>` encaixa con todo, e é a última rama: as ramas rematan aí, igual que as gardas. Se ningunha encaixa, o programa detense co erro de que ningunha cláusula encaixa.
+- Un resultado pode ser un bloque nas liñas de abaixo. Cando as ramas rematan sen `otherwise` (como as ramas de `t_(1)` de arriba) e seguen máis sentenzas, `|.` péchaas.
 - As ramas entre parénteses, `(| … )`, son unha función: un paso dun pipeline, ou a función que lle dás a `map` ou a `filter`. Poden usar os nomes que as rodean.
 
 ---

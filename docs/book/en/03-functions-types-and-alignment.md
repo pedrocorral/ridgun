@@ -67,11 +67,13 @@ Ridgun's scalar types are direct and surprise-free:
 | `Int` | Signed 64-bit integer (`i64`) | `0`, `42`, `-100`, `0xFF00`, `1_000_000` |
 | `U64` | Unsigned 64-bit integer (`u64`) for cryptography and systems | `0xdeadbeefcafe0001`, `a xor b`, `x rotr 24` |
 | `Byte` | Unsigned octet (`0..255`) in tensors and binary buffers | `Tensor[Byte * 64]` |
-| `Real` / `Float` | Double-precision float (`f64`) | `3.14159`, `0.001`, `-2.5` |
+| `Real` / `Float` | Double-precision float (`f64`) | `3.14159`, `0.001`, `-2.5`, `1.5e-3`, `6.02e23` |
 | `String` | Immutable text or length-delimited binary buffer | `"Hello"`, `'raw\path'` |
 | `Char` | Character code point | Returned by `str char at` |
 | `Bool` | Classic boolean | `True`, `False` |
 | `()` | Empty (*Unit*, when you only print or perform I/O) | `()` |
+
+A `Real` can carry an exponent: `1.5e-3` is `0.0015` and `1e9` is a billion (as a `Real`). `echo` writes a `Real` with six decimals at most (`1.0 / 3.0` gives `0.333333`), and switches to the exponent only when six decimals cannot show the value: from 2^64 up (`1.0e30`) and below `0.0000005` (`2.0e-7`).
 
 ### 1-Cycle Bitwise Operators and Lexical Flexibility (`fn`, `op`, `where`)
 For cryptography, binary protocols, and high-performance systems code, `Int` and `U64` provide native 1-cycle bitwise, shift, and rotation operators:
@@ -111,6 +113,8 @@ order summary String Int Int   => String
 order summary item   qty price =
   "You ordered {qty}x {item}. Total due: {qty * price} euros."
 ```
+
+Inside the braces goes any expression, even one with texts of its own: `"Hello, {name + "!"}"` or `"{str len "{name}"} letters"`. Braces with nothing inside (`"{}"`), a `{` that is not closed on the same line, and `{{` are characters of the text.
 
 *(Pro tip: if you need a literal curly brace inside double quotes—for instance when generating a shell script `"$\{VAR:-default\}"` or JSON—you can escape it with a backslash `\{` and `\}` or double it as `{{` and `}}`).*
 

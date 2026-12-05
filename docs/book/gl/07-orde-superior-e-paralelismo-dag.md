@@ -91,6 +91,8 @@ parsear paquete "v0.9.9" -> (+ _ _ +) -> combinar codigo -> resumo
 
 Ademais, calquera expresión con efectos secundarios (escribir un ficheiro, invocar o sistema) pódese poñer soa na súa liña sen `echo` nin variables mudas `_ =`, ou rematar en `-> ()` se queres descartar explicitamente o seu retorno.
 
+Pero unha liña cuxo valor non usa nada ten que *facer* algo. `report 3` soa nunha liña, onde `report` só constrúe un texto, calcularíao e tiraríao: esa liña non compila, nin sequera con `-> ()`, e a mensaxe dite que uses o valor (`echo (report 3)`, un nome) ou que borres a liña. Nunca marcas nada: o propio compilador sabe que funcións actúan (imprimir, ler ou escribir fóra do programa, escribir un campo `mut` ou un tensor no sitio, chamar a unha función que recibiron, ou usar unha que o fai), igual que sabe que tipos gardan un campo `mut`.
+
 ### 5. Clausuras léxicas e funcións anónimas (`(x => expr)`, `(acc x => expr)`)
 Cando queres pasar unha función curta ao voo ou capturar variables locais do teu ámbito actual (como un desprazamento, un prefixo ou unha sesión activa) sen declarar unha función global auxiliar, usas unha **clausura léxica** entre parénteses con **`=>`**:
 

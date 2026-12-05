@@ -53,6 +53,19 @@ fn :: e porta sicura Server             => Bool
       e porta sicura _                   =  False
 ```
 
+### 5. Un campo che cambia sul posto (`mut`)
+A volte un record è un contatore, un buffer o una cache, e creare un record nuovo a ogni modifica è solo uno spreco. Scrivi `mut` prima del campo, e le funzioni del modulo che dichiara il tipo possono cambiarlo sul posto con `s.campo = valore`:
+
+```ridgun
+type Counter = label: String, mut hits: Int
+
+fn :: count hit Counter => ()
+      count hit c =
+        c.hits = (hits c) + 1
+```
+
+Non si fa nessuna copia: ogni nome che tiene quel `Counter` vede il nuovo valore. La lettura resta `hits c`, e `with` dà ancora un record nuovo. Si possono scrivere solo i campi marcati `mut`, e solo dal modulo del tipo. Un tipo con un campo `mut` non arriva mai a due thread: il compilatore lo rifiuta in `||map`, `||filter`, un ramo `||`, un messaggio o un agente, così due thread non possono mai scrivere lo stesso campo.
+
 ---
 
 ## 6.2. Tipi Somma (Varianti con `|`): Come mandare in pensione `null`, le eccezioni e l'ereditarietà

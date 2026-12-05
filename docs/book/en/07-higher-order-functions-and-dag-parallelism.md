@@ -91,6 +91,8 @@ parse packet "v0.9.9" -> (+ _ _ +) -> combine code -> summary
 
 Plus, any expression with side effects (writing a file, invoking a system call) can stand on its own line without `echo` or dummy `_ =` variables—or end with `-> ()` when you want to discard its return value explicitly.
 
+But a line whose value nothing uses must *do* something. `report 3` alone on a line, where `report` only builds a text, would compute it and throw it away: that line does not build, even with `-> ()`, and the message tells you to use the value (`echo (report 3)`, a name) or delete the line. You never mark anything: the compiler itself knows which functions act (print, read or write outside the program, write a `mut` field or a tensor in place, call a function they were given, or use one that does), as it knows which types hold a `mut` field.
+
 ### 5. Lexical Closures and Anonymous Functions (`(x => expr)`, `(acc x => expr)`)
 When you want to pass a short function on the fly or capture local variables from the enclosing scope (such as an offset, a prefix, or an active session) without declaring a separate top-level helper, use a parenthesized **lexical closure** with **`=>`**:
 

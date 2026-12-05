@@ -125,6 +125,17 @@ main =
   echo (sumar parell (dividir i residu 17 5))  -- Imprimeix 5
 ```
 
+I quan vols els valors amb noms, lliga'ls amb comes, sense parèntesis:
+
+```ridgun
+main => ()
+main =
+  q, r = dividir i residu 17 5
+  echo q r  -- Imprimeix 3 2
+```
+
+`(q, r) = dividir i residu 17 5` no compila: el missatge et diu que escriguis `q, r = ...`. Els parèntesis són per a una tupla com a un sol valor, com el paràmetre `(quocient, residu)` de dalt.
+
 ---
 
 ## 5.4. El truc ninja: Seqüències i Màscares Posicionals (`s(_ + _)`, `(+ _ _ +)`)

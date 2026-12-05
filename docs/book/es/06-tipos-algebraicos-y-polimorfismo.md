@@ -53,6 +53,19 @@ fn :: es puerto seguro Servidor              => Bool
       es puerto seguro _                     =  False
 ```
 
+### 5. Un campo que cambia en su sitio (`mut`)
+A veces un registro es un contador, un buffer o una caché, y crear un registro nuevo en cada cambio es puro desperdicio. Escribe `mut` delante del campo, y las funciones del módulo que declara el tipo pueden cambiarlo en su sitio con `s.campo = valor`:
+
+```ridgun
+type Counter = label: String, mut hits: Int
+
+fn :: count hit Counter => ()
+      count hit c =
+        c.hits = (hits c) + 1
+```
+
+No se hace ninguna copia: todo nombre que guarda ese `Counter` ve el valor nuevo. Leer sigue siendo `hits c`, y `with` sigue dando un registro nuevo. Solo se pueden escribir los campos marcados `mut`, y solo desde el módulo del tipo. Un tipo con un campo `mut` nunca llega a dos hilos: el compilador lo rechaza en `||map`, `||filter`, una rama `||`, un mensaje o un agente, así que dos hilos nunca pueden escribir el mismo campo.
+
 ---
 
 ## 6.2. Tipos Suma (Variantes con `|`): Cómo jubilar a `null`, a las excepciones y a la herencia

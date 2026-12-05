@@ -94,9 +94,11 @@ strict mode =  True
 Om du stavar fel på ett fält varnar kompilatorn själv. Inga överraskningar.
 
 ### Strikt läge (`--strict` / `strict mode = True`)
-Som standard är strikt läge **inaktiverat** i både `ridgunc` och nya projekt som skapas med `stable new` eller `stable init`, så att du kan bygga prototyper i full frihet. När du vill låsa den kanoniska stilen i ett projekt (som vi gör i Ridguns egen kompilator) kan du skicka `--strict` till `ridgunc` eller lägga till `strict mode = True` i din `build.ridgun`. Strikt läge kräver två elegansregler:
+Som standard är strikt läge **inaktiverat** i både `ridgunc` och nya projekt som skapas med `stable new` eller `stable init`, så att du kan bygga prototyper i full frihet. När du vill låsa den kanoniska stilen i ett projekt (som vi gör i Ridguns egen kompilator) kan du skicka `--strict` till `ridgunc` eller lägga till `strict mode = True` i din `build.ridgun`. Strikt läge kräver dessa regler och avvisar annars koden med ett **kompileringsfel**:
 1. **Namn på `fn ::` och `op ::` med naturliga mellanslag, utan `_`**: deklarationer måste använda mellanslag (`fn :: berakna skatt`, aldrig `fn :: berakna_skatt`).
 2. **Flertalsreturer åtskilda med mellanslag efter `=>`**: när en funktion eller operator returnerar flera värden skrivs dess utdatasignatur som `=> Int Int` eller `=> Tillstand Int` (aldrig `=> (Int, Int)` med parenteser eller kommatecken).
+3. **Ett kastat värde sägs uttryckligen**: en rad som anropar en funktion, kastar värdet den ger (ett som inte är `()`) och inte säger det, avvisas. Skriv `save row 3 -> ()` när du bara vill ha det som `save row` gör (kapitel 07).
+4. **Inget block med bara `| otherwise => e`**: ett vaktblock eller grenar vars enda rad är `| otherwise => e` ger alltid `e`, så skriv `e` (kapitel 04).
 
 ---
 

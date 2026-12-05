@@ -66,11 +66,13 @@ Els tipus escalars de Ridgun són directes i sense sorpreses:
 |---|---|---|
 | `Int` | Enter de 64 bits amb signe (`i64`) | `0`, `42`, `-100`, `0xFF00`, `1_000_000` |
 | `U64` | Enter de 64 bits sense signe (`u64`) amb aritmètica modular i bit a bit nativa | `u64 0`, `u64 0x6a09e667f3bcc908`, `a ^ b`, `a << u64 13` |
-| `Float` / `Real` | Decimal de doble precisió (`f64`) | `3.14159`, `0.001`, `-2.5` |
+| `Float` / `Real` | Decimal de doble precisió (`f64`) | `3.14159`, `0.001`, `-2.5`, `1.5e-3`, `6.02e23` |
 | `String` | Cadena de text immutable | `"Hola"`, `'ruta\crua'` |
 | `Char` | Codi de caràcter | Retornat per `str char at` |
 | `Bool` | Booleà de tota la vida | `True`, `False` |
 | `()` | Buit (*Unit*, quan només imprimeixes o fas I/O) | `()` |
+
+Un `Real` pot portar exponent: `1.5e-3` és `0.0015` i `1e9` és mil milions (com a `Real`). `echo` escriu un `Real` amb sis decimals com a màxim (`1.0 / 3.0` dona `0.333333`), i només passa a l'exponent quan sis decimals no poden mostrar el valor: a partir de 2^64 (`1.0e30`) i per sota de `0.0000005` (`2.0e-7`).
 
 ### Cansat d'escriure `65536` o `1048576` i resar per no haver-te menjat un dígit?
 En Ridgun els literals numèrics accepten directament els sufixos **`_KB`**, **`_MB`** i **`_GB`**, a més de guions baixos `_` per separar grups de xifres:
@@ -100,6 +102,8 @@ resum comanda String Int Int  => String
 resum comanda item   uts preu =
   "Has demanat {uts}x {item}. Total a pagar: {uts * preu} euros."
 ```
+
+Dins de les claus hi va qualsevol expressió, fins i tot una amb textos propis: `"Hello, {name + "!"}"` o `"{str len "{name}"} letters"`. Les claus sense res a dins (`"{}"`), una `{` que no es tanca a la mateixa línia i `{{` són caràcters del text.
 
 *(Truc: si necessites escriure una clau literal dins de cometes dobles —per exemple en generar un script de shell `"$\{VAR:-default\}"` o un JSON—, pots escapar-la amb barra invertida `\{` i `\}` o duplicar-la `{{` i `}}`).*
 

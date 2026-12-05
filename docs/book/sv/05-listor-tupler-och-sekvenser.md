@@ -125,6 +125,17 @@ main =
   echo (summera par (kvot och rest 17 5))  -- Skriver ut 5
 ```
 
+Och när du vill ha värdena under namn binder du dem med kommatecken, utan parenteser:
+
+```ridgun
+fn :: main => ()
+      main =
+        q, r = kvot och rest 17 5
+        echo q r  -- Skriver ut 3 2
+```
+
+`(q, r) = kvot och rest 17 5` byggs inte: meddelandet säger att du ska skriva `q, r = ...`. Parenteser är till för en tupel som ett enda värde, som parametern `(kvot, rest)` ovan.
+
 ---
 
 ## 5.4. Ninjatricket: Sekvenser och positionsmasker (`s(_ + _)`, `(+ _ _ +)`)

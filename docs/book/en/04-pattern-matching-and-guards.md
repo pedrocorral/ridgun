@@ -55,7 +55,8 @@ grade score =
 Look closely at how it works:
 - The `=` sign on the header line (`grade score =`) aligns underneath `=>` just like in any other function.
 - Below it, you read top to bottom just like a rate card: each `| condition => result` line is checked in order. The moment one evaluates to `True`, it returns that result and we're done.
-- At the end you place **`| otherwise => ...`**, which means *"in any other case"* (your safety net so no path ever falls through without a return value).
+- At the end you place **`| otherwise => ...`**, which means *"in any other case"*. Every guard block ends with it: a block without `otherwise` does not build, and the message names the function. So no path ever falls through without a value.
+- `otherwise` is the only catch-all line: `| _ =>` does not build. And with `--strict`, a block whose only line is `| otherwise => e` does not build either: it always gives `e`, so write `e`.
 
 ### Clear Lowercase Boolean Logic (`and`, `or`, `xor`, `not`)
 Have you ever noticed how many languages use `|` for bits, `||` for booleans, `!` for negation... so when you read a complex condition it looks like a cat walked across your keyboard (`if (!a && (b || c))`)?
@@ -93,17 +94,17 @@ ticket price base is_large_family =
   base - (base * discount / 100)
 ```
 
-### Nested Decision Trees and the Compact Terminator `|.`
+### Nested Decision Trees: `otherwise` Ends Its Level
 *"What if inside a `| cond =>` or `| otherwise =>` branch I want to open another sub-tree of `|` guards 3 or 4 levels deep, and then return to an outer level?"*
 
-You can nest `|` inside `|` as many levels deep as you want. And when a nested `|` block finishes while more branches of a parent level (or more sequential statements in the block) continue below it, you place **`|.`** at the end of its last line (`| otherwise => value |.`) to indicate with zero ambiguity that the sub-tree is closed and you are stepping back to the parent level:
+You can nest `|` inside `|` as many levels deep as you want. Every guard block ends with `| otherwise => value`, and nothing can follow `otherwise` in its block: it takes every case left. So the `otherwise` line closes its level, and the next `|` line belongs to the level around it:
 
 ```ridgun
 route request Int    Int  Bool   Bool     Int     Int     => Int
 route request method role signed is_admin size_kb limited =
   | method == 0 =>
     | size_kb == 0 => 204
-    | otherwise    => 200 |.
+    | otherwise    => 200
   | method == 1 =>
     | not signed => 401
     | otherwise =>
@@ -113,19 +114,19 @@ route request method role signed is_admin size_kb limited =
         | is_admin =>
           -- Level 4: administrator override
           | size_kb > 10000 => 413
-          | otherwise       => 202 |.
-        | otherwise => 429 |.
+          | otherwise       => 202
+        | otherwise => 429
       | size_kb > 1000 =>
-        -- Level 3: back from Level 4 thanks to `|.`
+        -- Level 3: back from Level 4, because `otherwise` ended it
         | role >= 2 and is_admin => 201
-        | otherwise              => 413 |.
-      | otherwise => 201 |.
+        | otherwise              => 413
+      | otherwise => 201
   | otherwise => 405
 ```
 
 Notice how clean that is:
-- In a flat 1-level guard tree (or at the very end of the entire function) **you never need to write `|.`** (that would be unnecessary noise).
-- You only write `|.` when closing a nested branch that is followed below by a branch at an outer level.
+- Each level ends at its `otherwise` line; no closing mark is written.
+- **`|.`** is the mark for the one case where nothing ends the block: pattern arms that cover every case without `otherwise` (`| Nothing => …` and `| Some n => …`), followed by more statements, or an `otherwise` whose result is a block of several lines, followed by more lines of the level around it. A `|.` after a one-line `otherwise` is accepted and changes nothing; `stable format` removes it.
 
 ### Multi-Line Blocks Inside a Guard (`| cond =>` + indented block)
 Just as you can open a multi-line indented block after the `=` of a normal function, **after the `=` of any `| cond =>` or `| otherwise =>` guard you can also add a newline and open a sequential block**:
@@ -170,8 +171,8 @@ main =
 ```
 
 - After `e ->`, each `|` line is a pattern, not a condition. `Some n` needs no parentheses, and `n` is bound in its result.
-- The first arm that matches gives the value. `otherwise` and `_` match anything. If none matches, the program stops with the no-match error.
-- A result can be a block on the lines below. As with guards, `|.` closes the last block when more statements follow.
+- The first arm that matches gives the value. `| otherwise =>` matches anything, and it is the last arm: the arms end there, as guards do. If none matches, the program stops with the no-match error.
+- A result can be a block on the lines below. When the arms end without `otherwise` (as the arms of `t_(1)` above) and more statements follow, `|.` closes them.
 - Arms in parentheses, `(| … )`, are a function: a step of a pipeline, or the function you give to `map` or `filter`. They can use the names around them.
 
 ---

@@ -70,11 +70,13 @@ I tipi scalari di Ridgun sono diretti e senza sorprese:
 | `Int` | Intero a 64 bit con segno (`i64`) | `0`, `42`, `-100`, `0xFF00`, `1_000_000` |
 | `U64` | Intero a 64 bit senza segno (`u64`) per crittografia e sistemi | `0xdeadbeefcafe0001`, `a xor b`, `x rotr 24` |
 | `Byte` | Ottetto senza segno (`0..255`) in tensori e buffer binari | `Tensor[Byte * 64]` |
-| `Real` / `Float` | Decimale a doppia precisione (`f64`) | `3.14159`, `0.001`, `-2.5` |
+| `Real` / `Float` | Decimale a doppia precisione (`f64`) | `3.14159`, `0.001`, `-2.5`, `1.5e-3`, `6.02e23` |
 | `String` | Stringa di testo o buffer binario immutabile con lunghezza esplicita | `"Ciao"`, `'percorso\grezzo'` |
 | `Char` | Codice carattere | Restituito da `str char at` |
 | `Bool` | Booleano classico | `True`, `False` |
 | `()` | Vuoto (*Unit*, quando stampi soltanto o fai I/O) | `()` |
+
+Un `Real` può avere un esponente: `1.5e-3` è `0.0015` e `1e9` è un miliardo (come `Real`). `echo` scrive un `Real` con al massimo sei decimali (`1.0 / 3.0` dà `0.333333`), e passa all'esponente solo quando sei decimali non bastano a mostrare il valore: da 2^64 in su (`1.0e30`) e sotto `0.0000005` (`2.0e-7`).
 
 ### Operatori a livello di bit da 1 ciclo e flessibilità lessicale (`fn`, `op`, `where`)
 Per la crittografia, i protocolli binari e i sistemi ad alte prestazioni, `Int` e `U64` dispongono di operatori nativi a livello di bit e rotazione compilati in una singola istruzione macchina:
@@ -114,6 +116,8 @@ fn :: riepilogo ordine String Int    Int    => String
       riepilogo ordine voce   unita  prezzo =
         "Hai ordinato {unita}x {voce}. Totale da pagare: {unita * prezzo} euro."
 ```
+
+Tra le graffe va qualsiasi espressione, anche una con testi propri: `"Hello, {name + "!"}"` o `"{str len "{name}"} letters"`. Le graffe senza niente dentro (`"{}"`), una `{` che non si chiude sulla stessa riga e `{{` sono caratteri del testo.
 
 *(Trucco: se devi scrivere una parentesi graffa letterale dentro le virgolette doppie — ad esempio generando uno script di shell `"$\{VAR:-default\}"` o un JSON —, puoi farne l'escape con la barra rovesciata `\{` e `\}` o raddoppiarla `{{` e `}}`).*
 

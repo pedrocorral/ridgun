@@ -53,6 +53,19 @@ ar saker port (Server _ 443 True) =  True
 ar saker port _                   =  False
 ```
 
+### 5. Ett fält som ändras på plats (`mut`)
+Ibland är en post en räknare, en buffert eller en cache, och att skapa en ny post för varje ändring är rent slöseri. Skriv `mut` före fältet, så kan funktionerna i modulen som deklarerar typen ändra det på plats med `s.falt = varde`:
+
+```ridgun
+type Counter = label: String, mut hits: Int
+
+fn :: count hit Counter => ()
+      count hit c =
+        c.hits = (hits c) + 1
+```
+
+Ingen kopia görs: varje namn som håller den `Counter` ser det nya värdet. Läsning är fortfarande `hits c`, och `with` ger fortfarande en ny post. Bara fälten markerade `mut` kan skrivas, och bara av typens modul. En typ med ett `mut`-fält når aldrig två trådar: kompilatorn avvisar den i `||map`, `||filter`, en `||`-gren, ett meddelande eller en agent, så två trådar kan aldrig skriva samma fält.
+
 ---
 
 ## 6.2. Summatyper (Varianter med `|`): Hur man pensionerar `null`, undantag och arv

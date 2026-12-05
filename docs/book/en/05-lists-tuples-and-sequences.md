@@ -136,6 +136,17 @@ fn :: main => ()
         echo (add pair (div rem 17 5))  -- Prints 5
 ```
 
+And when you want the values under names, bind them with commas, without parentheses:
+
+```ridgun
+fn :: main => ()
+      main =
+        q, r = div rem 17 5
+        echo q r  -- Prints 3 2
+```
+
+`(q, r) = div rem 17 5` does not build: the message tells you to write `q, r = ...`. Parentheses are for a tuple as one value, like the parameter `(quotient, remainder)` above.
+
 ---
 
 ## 5.4. The Ninja Trick: Sequences and Positional Masks (`s(_ + _)`, `(+ _ _ +)`)

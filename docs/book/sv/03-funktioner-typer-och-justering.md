@@ -66,11 +66,13 @@ De skalära typerna i Ridgun är raka och utan överraskningar:
 |---|---|---|
 | `Int` | 64-bitars heltal med tecken (`i64`) | `0`, `42`, `-100`, `0xFF00`, `1_000_000` |
 | `U64` | 64-bitars heltal utan tecken (`u64`) med inbyggd modulär och bitvis aritmetik | `u64 0`, `u64 0x6a09e667f3bcc908`, `a ^ b`, `a << u64 13` |
-| `Float` / `Real` | Decimaltal med dubbel precision (`f64`) | `3.14159`, `0.001`, `-2.5` |
+| `Float` / `Real` | Decimaltal med dubbel precision (`f64`) | `3.14159`, `0.001`, `-2.5`, `1.5e-3`, `6.02e23` |
 | `String` | Oföränderlig textsträng | `"Hej"`, `'ra\sokvag'` |
 | `Char` | Teckenkod | Returneras av `str char at` |
 | `Bool` | Klassisk boolesk typ | `True`, `False` |
 | `()` | Tom (*Unit*, när du bara skriver ut eller gör I/O) | `()` |
+
+En `Real` kan ha en exponent: `1.5e-3` är `0.0015` och `1e9` är en miljard (som `Real`). `echo` skriver en `Real` med högst sex decimaler (`1.0 / 3.0` ger `0.333333`), och går över till exponenten bara när sex decimaler inte kan visa värdet: från 2^64 och uppåt (`1.0e30`) och under `0.0000005` (`2.0e-7`).
 
 ### Trött på att skriva `65536` eller `1048576` och hålla tummarna för att du inte har tappat en siffra?
 I Ridgun godtar numeriska literaler direkt suffixen **`_KB`**, **`_MB`** och **`_GB`**, utöver understreck `_` för att skilja siffergrupper åt:
@@ -100,6 +102,8 @@ ordersammanfattning String Int   Int  => String
 ordersammanfattning vara   antal pris =
   "Du har beställt {antal}x {vara}. Totalt att betala: {antal * pris} kronor."
 ```
+
+Inom måsvingarna kan du sätta vilket uttryck som helst, även ett med egna texter: `"Hello, {name + "!"}"` eller `"{str len "{name}"} letters"`. Måsvingar utan något inuti (`"{}"`), en `{` som inte stängs på samma rad, och `{{` är tecken i texten.
 
 *(Tips: om du behöver skriva en bokstavlig måsvinge inuti dubbla citattecken — till exempel när du genererar ett skalskript `"$\{VAR:-default\}"` eller JSON — kan du föregå den med omvänt snedstreck `\{` och `\}` eller dubblera den `{{` och `}}`).*
 

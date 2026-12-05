@@ -53,6 +53,19 @@ es port segur (Servidor _ 443 True) =  True
 es port segur _                     =  False
 ```
 
+### 5. Un camp que canvia al seu lloc (`mut`)
+De vegades un registre és un comptador, un buffer o una memòria cau, i crear un registre nou a cada canvi és pur malbaratament. Escriu `mut` davant del camp, i les funcions del mòdul que declara el tipus el poden canviar al seu lloc amb `s.camp = valor`:
+
+```ridgun
+type Counter = label: String, mut hits: Int
+
+fn :: count hit Counter => ()
+      count hit c =
+        c.hits = (hits c) + 1
+```
+
+No es fa cap còpia: tots els noms que tenen aquell `Counter` veuen el valor nou. La lectura continua sent `hits c`, i `with` continua donant un registre nou. Només es poden escriure els camps marcats `mut`, i només des del mòdul del tipus. Un tipus amb un camp `mut` mai no arriba a dos fils: el compilador el refusa a `||map`, `||filter`, una branca `||`, un missatge o un agent, així que dos fils mai no poden escriure el mateix camp.
+
 ---
 
 ## 6.2. Tipus Suma (Variants amb `|`): Com jubilar `null`, les excepcions i l'herència

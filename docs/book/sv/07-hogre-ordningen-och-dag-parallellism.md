@@ -91,6 +91,8 @@ tolka paket "v0.9.9" -> (+ _ _ +) -> kombinera kod -> sammanfattning
 
 Dessutom kan varje uttryck med sidoeffekter (skriva en fil, anropa systemet) stå på en egen rad utan `echo` eller dummyvariabler `_ =`, eller avslutas med `-> ()` om du uttryckligen vill kasta returvärdet.
 
+Men en rad vars värde ingenting använder måste *göra* något. `report 3` ensam på en rad, där `report` bara bygger en text, skulle beräkna den och kasta bort den: den raden byggs inte, inte ens med `-> ()`, och meddelandet säger att du ska använda värdet (`echo (report 3)`, ett namn) eller ta bort raden. Du markerar aldrig något: kompilatorn vet själv vilka funktioner som agerar (skriver ut, läser eller skriver utanför programmet, skriver ett `mut`-fält eller en tensor på plats, anropar en funktion de fått, eller använder en som gör det), precis som den vet vilka typer som har ett `mut`-fält.
+
 ### 5. Lexikala closures och anonyma funktioner (`(x => expr)`, `(acc x => expr)`)
 När du vill skicka in en kort funktion i farten eller fånga lokala variabler från det omgivande scopet (som en offset, ett prefix eller en aktiv session) utan att deklarera en separat toppnivåfunktion använder du en **lexikal closure** inom parentes med **`=>`**:
 

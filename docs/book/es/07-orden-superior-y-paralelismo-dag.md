@@ -146,6 +146,8 @@ La regla universal de `->` es sencilla y consistente en todo el lenguaje:
 - **Máscaras de secuencia en tránsito (`-> (+ _ _ +) ->`)**: `parsear paquete "v0.9.9" -> (+ _ _ +) -> combinar codigo -> resumen`.
 - **Bloques secuenciales limpios sin `_ =` y descarte explícito `-> ()`**: las llamadas con efectos laterales (`echo`, `write file`, `shell exec`, `log`, etc.) se escriben directamente sin `_ =`. Si la última línea de una función `=> ()` llama a una función que devuelve un valor (como `Int`), basta con terminar esa línea con **`-> ()`** para descartar el resultado explícitamente y devolver `()`.
 
+Pero una línea cuyo valor nada usa tiene que *hacer* algo. `report 3` sola en una línea, donde `report` solo construye un texto, lo calcularía y lo tiraría: esa línea no compila, ni siquiera con `-> ()`, y el mensaje te dice que uses el valor (`echo (report 3)`, un nombre) o borres la línea. Tú nunca marcas nada: el compilador sabe por sí mismo qué funciones actúan (imprimen, leen o escriben fuera del programa, escriben un campo `mut` o un tensor en su sitio, llaman a una función que recibieron, o usan una que lo hace), igual que sabe qué tipos tienen un campo `mut`.
+
 ---
 
 ## 7.2. La joya de la corona: Bloques `||` con `->` como Grafos Paralelos (DAGs)

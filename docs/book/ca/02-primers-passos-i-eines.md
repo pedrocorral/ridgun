@@ -94,9 +94,11 @@ strict mode =  True
 Si t'equivoques en escriure un camp, el mateix compilador t'avisa. Sense sorpreses.
 
 ### El mode estricte (`--strict` / `strict mode = True`)
-Per defecte, tant `ridgunc` com els nous projectes creats amb `stable new` o `stable init` tenen el mode estricte **desactivat** perquè puguis prototipar amb total llibertat. Quan vulguis blindar l'estil canònic d'un projecte (com fem al propi compilador de Ridgun), pots passar `--strict` a `ridgunc` o afegir `strict mode = True` al teu `build.ridgun`. El mode estricte exigeix dues regles d'elegància:
+Per defecte, tant `ridgunc` com els nous projectes creats amb `stable new` o `stable init` tenen el mode estricte **desactivat** perquè puguis prototipar amb total llibertat. Quan vulguis blindar l'estil canònic d'un projecte (com fem al propi compilador de Ridgun), pots passar `--strict` a `ridgunc` o afegir `strict mode = True` al teu `build.ridgun`. El mode estricte exigeix aquestes regles, i qui no les compleix rep un **error de compilació**:
 1. **Noms de `fn ::` i `op ::` amb espais naturals, sense `_`**: les declaracions han de fer servir espais (`fn :: calcular impost`, mai `fn :: calcular_impost`).
 2. **Retorns múltiples separats per espais després de `=>`**: quan una funció o operador retorna diversos valors, la seva signatura de sortida s'escriu `=> Int Int` o `=> Estat Int` (mai `=> (Int, Int)` amb parèntesis ni comes).
+3. **Un valor descartat es diu**: una línia que crida una funció, descarta el valor que dona (un que no és `()`) i no ho diu no compila. Escriu `save row 3 -> ()` quan només vols el que fa `save row` (Capítol 07).
+4. **Cap bloc amb només `| otherwise => e`**: un bloc de guardes o de branques l'única línia del qual és `| otherwise => e` sempre dona `e`, així que escriu `e` (Capítol 04).
 
 ---
 

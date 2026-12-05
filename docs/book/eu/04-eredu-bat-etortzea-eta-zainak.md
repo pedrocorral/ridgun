@@ -55,7 +55,8 @@ kalifikatu nota =
 Begiratu ondo:
 - Goiburuko `=` ikurra (`kalifikatu nota =`) `=>` azpian lerrokatzen da beste edozein funtziotan bezala.
 - Azpian goitik behera irakurtzen da tarifa-taula bat bezalaxe: `| baldintza => emaitza` lerro bakoitza ordenan egiaztatzen da. Batek `True` ematen duen bezain laster, emaitza hori itzultzen du eta kitto.
-- Amaieran **`| otherwise => ...`** jartzen duzu, hitzez hitz *"beste edozein kasutan"* esan nahi duena (zure segurtasun-sarea, inoiz itzulerarik gabeko biderik gera ez dadin).
+- Amaieran **`| otherwise => ...`** jartzen duzu, hitzez hitz *"beste edozein kasutan"* esan nahi duena. Zain-bloke guztiak horrekin amaitzen dira: `otherwise` gabeko bloke bat ez da eraikitzen, eta mezuak funtzioaren izena ematen du. Horrela, inoiz ez da biderik geratzen baliorik gabe.
+- `otherwise` da dena hartzen duen lerro bakarra: `| _ =>` ez da eraikitzen. Eta `--strict`-ekin, `| otherwise => e` lerro bakarra duen bloke bat ere ez da eraikitzen: beti `e` ematen du, beraz idatzi `e`.
 
 ### Logika boolearra letra xehe argietan (`and`, `or`, `xor`, `not`)
 Konturatu zara lengoaia askok bitetarako `|`, boolearretarako `||`, ukatzeko `!`... erabiltzen dituztela eta baldintza konplexu bat irakurtzen duzunean katu bat teklatuaren gainetik ibili dela dirudiela (`if (!a && (b || c))`)?
@@ -93,17 +94,17 @@ txartel prezioa oinarria familia_ugaria_da =
   oinarria - (oinarria * beherapena / 100)
 ```
 
-### Habiaratutako erabaki-zuhaitzak eta `|.` mugatzaile trinkoa
+### Habiaratutako erabaki-zuhaitzak: `otherwise`-k bere maila ixten du
 *"Eta `| cond =>` edo `| otherwise =>` adar baten barruan 3 edo 4 sakonera-mailako beste `|` zain-azpizuhaitz bat ireki nahi badut eta gero goiko maila batera itzuli?"*
 
-`|` barruan `|` habiaratu dezakezu nahi adina mailatan. Eta habiaratutako `|` bloke bat amaitzen denean baina azpian guraso-maila bateko adar gehiago (edo blokeko sententzia gehiago) jarraitzen dutenean, **`|.`** jartzen duzu bere azken lerroaren amaieran (`| otherwise => balioa |.`) inolako anbiguotasunik gabe adierazteko azpizuhaitz hori ixten dela eta aurreko mailara itzultzen zarela:
+`|` barruan `|` habiaratu dezakezu nahi adina mailatan. Zain-bloke bakoitza `| otherwise => balioa` lerroarekin amaitzen da, eta ezin du ezerk `otherwise`-ri jarraitu bere blokean: geratzen diren kasu guztiak hartzen ditu. Beraz, `otherwise` lerroak bere maila ixten du, eta hurrengo `|` lerroa inguruko mailakoa da:
 
 ```ridgun
 bideratu eskaera Int     Int  Bool     Bool       Int        Int      => Int
 bideratu eskaera metodoa rola sinatua  admin_da   tamaina_kb mugatua  =
   | metodoa == 0 =>
     | tamaina_kb == 0 => 204
-    | otherwise       => 200 |.
+    | otherwise       => 200
   | metodoa == 1 =>
     | not sinatua => 401
     | otherwise =>
@@ -113,19 +114,19 @@ bideratu eskaera metodoa rola sinatua  admin_da   tamaina_kb mugatua  =
         | admin_da =>
           -- 4. maila: salbuespena administratzaileentzat
           | tamaina_kb > 10000 => 413
-          | otherwise          => 202 |.
-        | otherwise => 429 |.
+          | otherwise          => 202
+        | otherwise => 429
       | tamaina_kb > 1000 =>
-        -- 3. maila: 4. mailatik itzuli gara `|.`-ri esker
+        -- 3. maila: 4. mailatik itzuli gara, `otherwise`-k itxi duelako
         | rola >= 2 and admin_da => 201
-        | otherwise              => 413 |.
-      | otherwise => 201 |.
+        | otherwise              => 413
+      | otherwise => 201
   | otherwise => 405
 ```
 
 Erreparatu zein garbia den:
-- Maila 1eko zuhaitz sinple batean (edo funtzio osoaren amaieran) **ez da inoiz `|.` jarri behar** (beharrezkoa ez den zarata litzateke).
-- Habiaratutako adar bat ixtean soilik idazten duzu `|.`, azpian goiko maila bateko adar batek jarraitzen duenean.
+- Maila bakoitza bere `otherwise` lerroan amaitzen da; ez da itxiera-markarik idazten.
+- **`|.`** ezerk blokea ixten ez duen kasu bakarrerako marka da: kasu guztiak `otherwise` gabe estaltzen dituzten eredu-adarrak (`| Nothing => …` eta `| Some n => …`), agindu gehiago atzetik dituztela, edo emaitza lerro anitzeko bloke bat duen `otherwise` bat, inguruko mailako lerro gehiago atzetik dituela. Lerro bakarreko `otherwise` baten ondoko `|.` onartu egiten da eta ez du ezer aldatzen; `stable format`-ek kentzen du.
 
 ### Lerro anitzeko blokeak zain baten barruan (`| cond =>` + koskadun blokea)
 Funtzio arrunt baten `=` ikurraren ondoren lerro anitzeko koskadun bloke bat ireki dezakezun bezalaxe, **edozein `| cond =>` edo `| otherwise =>` zainen `=` ikurraren ondoren ere lerro-jauzi bat egin dezakezu eta bloke sekuentzial bat ireki**:
@@ -170,8 +171,8 @@ main =
 ```
 
 - `e ->` ondoren, `|` lerro bakoitza eredu bat da, ez baldintza bat. `Some n`-k ez du parentesirik behar, eta `n` bere emaitzan lotuta geratzen da.
-- Bat datorren lehen adarrak ematen du balioa. `otherwise` eta `_` edozerekin datoz bat. Bat ere ez badator bat, programa gelditu egiten da klausula batek ere bat ez datorren errorearekin.
-- Emaitza bat beheko lerroetako bloke bat izan daiteke. Zainekin bezala, `|.`-k azken blokea ixten du agindu gehiago datozenean.
+- Bat datorren lehen adarrak ematen du balioa. `| otherwise =>` edozerekin dator bat, eta azken adarra da: adarrak han amaitzen dira, zainak bezala. Bat ere ez badator bat, programa gelditu egiten da klausula batek ere bat ez datorren errorearekin.
+- Emaitza bat beheko lerroetako bloke bat izan daiteke. Adarrak `otherwise` gabe amaitzen direnean (goiko `t_(1)`-en adarrak bezala) eta agindu gehiago datozenean, `|.`-k ixten ditu.
 - Parentesi arteko adarrak, `(| … )`, funtzio bat dira: pipeline baten urrats bat, edo `map` edo `filter`-i ematen diozun funtzioa. Inguruko izenak erabil ditzakete.
 
 ---

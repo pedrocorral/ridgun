@@ -66,11 +66,13 @@ Os tipos escalares do Ridgun são diretos e sem surpresas:
 |---|---|---|
 | `Int` | Inteiro de 64 bits com sinal (`i64`) | `0`, `42`, `-100`, `0xFF00`, `1_000_000` |
 | `U64` | Inteiro de 64 bits sem sinal (`u64`) com aritmética modular e bit a bit nativa | `u64 0`, `u64 0x6a09e667f3bcc908`, `a ^ b`, `a << u64 13` |
-| `Float` / `Real` | Decimal de precisão dupla (`f64`) | `3.14159`, `0.001`, `-2.5` |
+| `Float` / `Real` | Decimal de precisão dupla (`f64`) | `3.14159`, `0.001`, `-2.5`, `1.5e-3`, `6.02e23` |
 | `String` | Cadeia de texto imutável | `"Olá"`, `'caminho\bruto'` |
 | `Char` | Código de carácter | Devolvido por `str char at` |
 | `Bool` | Booleano clássico | `True`, `False` |
 | `()` | Vazio (*Unit*, quando só imprime ou faz I/O) | `()` |
+
+Um `Real` pode levar expoente: `1.5e-3` é `0.0015` e `1e9` é mil milhões (como `Real`). O `echo` escreve um `Real` com seis casas decimais no máximo (`1.0 / 3.0` dá `0.333333`), e só passa ao expoente quando seis casas não chegam para mostrar o valor: a partir de 2^64 (`1.0e30`) e abaixo de `0.0000005` (`2.0e-7`).
 
 ### Cansado de escrever `65536` ou `1048576` e rezar para não ter engolido um dígito?
 Em Ridgun os literais numéricos aceitam diretamente os sufixos **`_KB`**, **`_MB`** e **`_GB`**, além de sublinhados `_` para separar grupos de algarismos:
@@ -100,6 +102,8 @@ resumo encomenda String Int Int   => String
 resumo encomenda item   un  preco =
   "Encomendaste {un}x {item}. Total a pagar: {un * preco} euros."
 ```
+
+Dentro das chavetas vai qualquer expressão, mesmo uma com textos próprios: `"Olá, {nome + "!"}"` ou `"{str len "{nome}"} letras"`. Chavetas sem nada dentro (`"{}"`), uma `{` que não fecha na mesma linha, e `{{` são caracteres do texto.
 
 *(Truque: se precisar de escrever uma chaveta literal dentro de aspas duplas — por exemplo ao gerar um script de shell `"$\{VAR:-default\}"` ou um JSON —, pode escapá-la com barra invertida `\{` e `\}` ou duplicá-la `{{` e `}}`).*
 

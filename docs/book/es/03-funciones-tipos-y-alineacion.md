@@ -70,11 +70,13 @@ Los tipos escalares de Ridgun son directos y sin sorpresas:
 | `Int` | Entero de 64 bits con signo (`i64`) | `0`, `42`, `-100`, `0xFF00`, `1_000_000` |
 | `U64` | Entero de 64 bits sin signo (`u64`) para criptografía y sistemas | `0xdeadbeefcafe0001`, `a xor b`, `x rotr 24` |
 | `Byte` | Octeto sin signo (`0..255`) en tensores y buffers binarios | `Tensor[Byte * 64]` |
-| `Real` / `Float` | Decimal de doble precisión (`f64`) | `3.14159`, `0.001`, `-2.5` |
+| `Real` / `Float` | Decimal de doble precisión (`f64`) | `3.14159`, `0.001`, `-2.5`, `1.5e-3`, `6.02e23` |
 | `String` | Cadena de texto o buffer binario inmutable con longitud explícita | `"Hola"`, `'ruta\cruda'` |
 | `Char` | Código de carácter | Devuelto por `str char at` |
 | `Bool` | Booleano de toda la vida | `True`, `False` |
 | `()` | Vacío (*Unit*, cuando solo imprimes o haces I/O) | `()` |
+
+Un `Real` puede llevar exponente: `1.5e-3` es `0.0015` y `1e9` es mil millones (como `Real`). `echo` escribe un `Real` con seis decimales como mucho (`1.0 / 3.0` da `0.333333`), y pasa al exponente solo cuando seis decimales no pueden mostrar el valor: de 2^64 en adelante (`1.0e30`) y por debajo de `0.0000005` (`2.0e-7`).
 
 ### Operadores a nivel de bit de 1 ciclo y flexibilidad léxica (`fn`, `op`, `where`)
 Para criptografía, protocolos binarios y sistemas de alto rendimiento, `Int` y `U64` cuentan con operadores nativos a nivel de bit y rotación compilados a una sola instrucción máquina:
@@ -114,6 +116,8 @@ fn :: resumen pedido String Int Int    => String
       resumen pedido item   uds precio =
         "Has pedido {uds}x {item}. Total a pagar: {uds * precio} euros."
 ```
+
+Entre las llaves va cualquier expresión, incluso una con textos propios: `"Hello, {name + "!"}"` o `"{str len "{name}"} letters"`. Unas llaves sin nada dentro (`"{}"`), una `{` que no se cierra en la misma línea y `{{` son caracteres del texto.
 
 *(Truco: si necesitas escribir una llave literal dentro de comillas dobles —por ejemplo al generar un script de shell `"$\{VAR:-default\}"` o un JSON—, puedes escaparla con barra invertida `\{` y `\}` o duplicarla `{{` y `}}`).*
 

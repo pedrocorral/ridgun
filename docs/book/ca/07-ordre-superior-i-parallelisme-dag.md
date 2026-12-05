@@ -91,6 +91,8 @@ parsejar paquet "v0.9.9" -> (+ _ _ +) -> combinar codi -> resum
 
 A més, qualsevol expressió amb efectes secundaris (escriure un fitxer, invocar el sistema) es pot posar sola a la seva línia sense `echo` ni variables mudes `_ =`, o acabar en `-> ()` si vols descartar explícitament el seu retorn.
 
+Però una línia el valor de la qual no fa servir ningú ha de *fer* alguna cosa. `report 3` sol en una línia, on `report` només construeix un text, el calcularia i el llençaria: aquesta línia no compila, ni tan sols amb `-> ()`, i el missatge et diu que facis servir el valor (`echo (report 3)`, un nom) o que esborris la línia. No has de marcar res: el mateix compilador sap quines funcions actuen (imprimeixen, llegeixen o escriuen fora del programa, escriuen un camp `mut` o un tensor al seu lloc, criden una funció que han rebut, o en fan servir una que ho fa), igual que sap quins tipus tenen un camp `mut`.
+
 ### 5. Clausures lèxiques i funcions anònimes (`(x => expr)`, `(acc x => expr)`)
 Quan vols passar una funció curta al vol o capturar variables locals del teu àmbit actual (com un desplaçament, un prefix o una sessió activa) sense declarar una funció global auxiliar, fas servir una **clausura lèxica** entre parèntesis amb **`=>`**:
 

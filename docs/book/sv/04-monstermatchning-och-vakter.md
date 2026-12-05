@@ -55,7 +55,8 @@ bedom betyg =
 Titta noga:
 - Likhetstecknet `=` i rubrikraden (`bedom betyg =`) justeras rakt under `=>` precis som i vilken annan funktion som helst.
 - Därunder läses det uppifrån och ner precis som en pristabell: varje rad `| villkor => resultat` kontrolleras i tur och ordning. Så fort en ger `True` returneras det resultatet och allt är klart.
-- På slutet sätter du **`| otherwise => ...`**, som bokstavligen betyder *"i alla andra fall"* (ditt skyddsnät så att ingen väg någonsin blir utan returvärde).
+- På slutet sätter du **`| otherwise => ...`**, som bokstavligen betyder *"i alla andra fall"*. Varje vaktblock slutar med den: ett block utan `otherwise` byggs inte, och meddelandet nämner funktionen. Så ingen väg blir någonsin utan värde.
+- `otherwise` är den enda raden som fångar allt: `| _ =>` byggs inte. Och med `--strict` byggs inte heller ett block vars enda rad är `| otherwise => e`: det ger alltid `e`, så skriv `e`.
 
 ### Boolesk logik med tydliga gemener (`and`, `or`, `xor`, `not`)
 Har du lagt märke till att många språk använder `|` för bitar, `||` för booleska värden, `!` för negation... och när du läser ett komplext villkor ser det ut som om en katt har promenerat över tangentbordet (`if (!a && (b || c))`)?
@@ -93,17 +94,17 @@ biljettpris bas ar_storfamilj =
   bas - (bas * rabatt / 100)
 ```
 
-### Nästlade beslutsträd och den kompakta avgränsaren `|.`
+### Nästlade beslutsträd: `otherwise` avslutar sin nivå
 *"Men tänk om jag inuti en gren `| villkor =>` eller `| otherwise =>` vill öppna ett nytt underträd av vakter `|` på 3 eller 4 nivåers djup och sedan återvända till en högre nivå?"*
 
-Du kan nästla `|` inuti `|` hur många nivåer du vill. Och när ett nästlat `|`-block avslutas men fler grenar på en föräldranivå (eller fler satser i blocket) följer nedanför, sätter du **`|.`** i slutet av dess sista rad (`| otherwise => varde |.`) för att utan minsta tvetydighet markera att underträdet stängs och att du återvänder till föregående nivå:
+Du kan nästla `|` inuti `|` hur många nivåer du vill. Varje vaktblock slutar med `| otherwise => varde`, och ingenting kan följa efter `otherwise` i dess block: den tar alla fall som är kvar. Därför stänger `otherwise`-raden sin nivå, och nästa `|`-rad hör till nivån runt omkring:
 
 ```ridgun
 dirigera anrop Int   Int  Bool     Bool     Int        Int        => Int
 dirigera anrop metod roll signerad ar_admin storlek_kb begransad =
   | metod == 0 =>
     | storlek_kb == 0 => 204
-    | otherwise       => 200 |.
+    | otherwise       => 200
   | metod == 1 =>
     | not signerad => 401
     | otherwise =>
@@ -113,19 +114,19 @@ dirigera anrop metod roll signerad ar_admin storlek_kb begransad =
         | ar_admin =>
           -- Nivå 4: undantag för administratörer
           | storlek_kb > 10000 => 413
-          | otherwise          => 202 |.
-        | otherwise => 429 |.
+          | otherwise          => 202
+        | otherwise => 429
       | storlek_kb > 1000 =>
-        -- Nivå 3: vi har återvänt från Nivå 4 tack vare `|.`
+        -- Nivå 3: vi har återvänt från Nivå 4, eftersom `otherwise` avslutade den
         | roll >= 2 and ar_admin => 201
-        | otherwise              => 413 |.
-      | otherwise => 201 |.
+        | otherwise              => 413
+      | otherwise => 201
   | otherwise => 405
 ```
 
 Lägg märke till hur rent det är:
-- I ett enkelt träd med 1 nivå (eller i slutet av hela funktionen) **behöver du aldrig sätta ut `|.`** (det vore bara onödigt brus).
-- Du skriver bara `|.` när du stänger en nästlad gren och en gren på en högre nivå fortsätter nedanför.
+- Varje nivå slutar vid sin `otherwise`-rad; ingen stängningsmarkering skrivs.
+- **`|.`** är markeringen för det enda fallet där ingenting avslutar blocket: mönstergrenar som täcker alla fall utan `otherwise` (`| Nothing => …` och `| Some n => …`), följda av fler satser, eller en `otherwise` vars resultat är ett block på flera rader, följt av fler rader på nivån runt omkring. Ett `|.` efter en `otherwise` på en rad godtas och ändrar ingenting; `stable format` tar bort det.
 
 ### Flerradiga block inuti en vakt (`| villkor =>` + indraget block)
 Precis som du efter `=` i en vanlig funktion kan öppna ett indraget block på flera rader, **kan du efter `=` i vilken vakt som helst (`| villkor =>` eller `| otherwise =>`) också göra en radbrytning och öppna ett sekventiellt block**:
@@ -170,8 +171,8 @@ main =
 ```
 
 - Efter `e ->` är varje `|`-rad ett mönster, inte ett villkor. `Some n` behöver inga parenteser, och `n` är bundet i sitt resultat.
-- Den första grenen som matchar ger värdet. `otherwise` och `_` matchar allt. Om ingen matchar stannar programmet med felet att ingen klausul matchar.
-- Ett resultat kan vara ett block på raderna nedanför. Precis som med vakter stänger `|.` det sista blocket när fler satser följer.
+- Den första grenen som matchar ger värdet. `| otherwise =>` matchar allt, och den är den sista grenen: grenarna slutar där, precis som vakter. Om ingen matchar stannar programmet med felet att ingen klausul matchar.
+- Ett resultat kan vara ett block på raderna nedanför. När grenarna slutar utan `otherwise` (som grenarna för `t_(1)` ovan) och fler satser följer, stänger `|.` dem.
 - Grenar inom parentes, `(| … )`, är en funktion: ett steg i en pipeline, eller funktionen du ger till `map` eller `filter`. De kan använda namnen runt omkring.
 
 ---

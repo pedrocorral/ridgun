@@ -53,6 +53,19 @@ is secure port (Server _ 443 True) =  True
 is secure port _                   =  False
 ```
 
+### 5. A field that changes in place (`mut`)
+Sometimes a record is a counter, a buffer or a cache, and making a new record for each change is pure waste. Write `mut` before the field, and the functions of the module that declares the type can change it in place with `s.field = value`:
+
+```ridgun
+type Counter = label: String, mut hits: Int
+
+fn :: count hit Counter => ()
+      count hit c =
+        c.hits = (hits c) + 1
+```
+
+No copy is made: every name that holds that `Counter` sees the new value. Reading stays `hits c`, and `with` still gives a new record. Only the fields marked `mut` can be written, and only by the module of the type. A type with a `mut` field never reaches two threads: the compiler refuses it in `||map`, `||filter`, a `||` branch, a message or an agent, so two threads can never write the same field.
+
 ---
 
 ## 6.2. Sum Types (Variants with `|`): How to Retire `null`, Exceptions, and Class Hierarchies

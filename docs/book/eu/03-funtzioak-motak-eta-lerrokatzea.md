@@ -66,11 +66,13 @@ Ridgunen mota eskalarrak zuzenak eta ezustekorik gabeak dira:
 |---|---|---|
 | `Int` | Zeinudun 64 biteko osokoa (`i64`) | `0`, `42`, `-100`, `0xFF00`, `1_000_000` |
 | `U64` | Zeinurik gabeko 64 biteko osokoa (`u64`) aritmetika modular eta bit-eragiketa natiboekin | `u64 0`, `u64 0x6a09e667f3bcc908`, `a ^ b`, `a << u64 13` |
-| `Float` / `Real` | Doitasun bikoitzeko hamartarra (`f64`) | `3.14159`, `0.001`, `-2.5` |
+| `Float` / `Real` | Doitasun bikoitzeko hamartarra (`f64`) | `3.14159`, `0.001`, `-2.5`, `1.5e-3`, `6.02e23` |
 | `String` | Testu-kate aldaezina | `"Kaixo"`, `'bide\gordina'` |
 | `Char` | Karaktere-kodea | `str char at`-ek itzulia |
 | `Bool` | Betiko boolearra | `True`, `False` |
 | `()` | Hutsa (*Unit*, inprimatu edo I/O bakarrik egiten duzunean) | `()` |
+
+`Real` batek berretzailea izan dezake: `1.5e-3` `0.0015` da eta `1e9` mila milioi (`Real` gisa). `echo`-k `Real` bat sei hamartarrekin gehienez idazten du (`1.0 / 3.0`-k `0.333333` ematen du), eta berretzailera aldatzen da sei hamartarrek balioa erakutsi ezin dutenean bakarrik: 2^64-tik gora (`1.0e30`) eta `0.0000005`-etik behera (`2.0e-7`).
 
 ### Nazkatuta `65536` edo `1048576` idazteaz eta digitu bat jan ez izateko otoitz egiteaz?
 Ridgunen zenbakizko literalek zuzenean onartzen dituzte **`_KB`**, **`_MB`** eta **`_GB`** atzizkiak, zifra-taldeak bereizteko `_` azpimarrez gain:
@@ -100,6 +102,8 @@ eskaera laburpena String Int  Int     => String
 eskaera laburpena gaia   kop  prezioa =
   "{kop}x {gaia} eskatu duzu. Ordaintzeko guztira: {kop * prezioa} euro."
 ```
+
+Giltzen barruan edozein adierazpen doa, bere testuak dituena ere: `"Kaixo, {name + "!"}"` edo `"{str len "{name}"} letra"`. Barruan ezer ez duten giltzak (`"{}"`), lerro berean ixten ez den `{` bat eta `{{` testuaren karaktereak dira.
 
 *(Trikimailua: komatxo bikoitzen barruan giltza literal bat idatzi behar baduzu —adibidez `"$\{VAR:-default\}"` shell script bat edo JSON bat sortzean—, alderantzizko barrarekin ihes egin diezaiokezu `\{` eta `\}` erabiliz edo bikoiztu `{{` eta `}}`).*
 

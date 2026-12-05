@@ -125,6 +125,17 @@ main =
   echo (batu bikotea (zatitu eta hondarra 17 5))  -- 5 inprimatzen du
 ```
 
+Eta balioak izenen azpian nahi dituzunean, lotu komekin, parentesirik gabe:
+
+```ridgun
+main => ()
+main =
+  q, r = zatitu eta hondarra 17 5
+  echo q r  -- 3 2 inprimatzen du
+```
+
+`(q, r) = zatitu eta hondarra 17 5` ez da eraikitzen: mezuak `q, r = ...` idazteko esaten dizu. Parentesiak balio bakar gisa hartutako tupla baterako dira, goiko `(zatidura, hondarra)` parametroa bezala.
+
 ---
 
 ## 5.4. Ninja trikimailua: Sekuentziak eta Maskara Posizionalak (`s(_ + _)`, `(+ _ _ +)`)

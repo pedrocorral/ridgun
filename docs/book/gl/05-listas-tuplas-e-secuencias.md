@@ -125,6 +125,17 @@ main =
   echo (sumar par (dividir e resto 17 5))  -- Imprime 5
 ```
 
+E cando queres os valores con nome, átaos con comas, sen parénteses:
+
+```ridgun
+fn :: main => ()
+      main =
+        q, r = dividir e resto 17 5
+        echo q r  -- Imprime 3 2
+```
+
+`(q, r) = dividir e resto 17 5` non compila: a mensaxe dite que escribas `q, r = ...`. As parénteses son para unha tupla como un só valor, igual que o parámetro `(cociente, resto)` de arriba.
+
 ---
 
 ## 5.4. O truco ninja: Secuencias e Máscaras Posicionais (`s(_ + _)`, `(+ _ _ +)`)

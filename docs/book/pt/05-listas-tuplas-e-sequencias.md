@@ -125,6 +125,17 @@ main =
   echo (somar par (dividir e resto 17 5))  -- Imprime 5
 ```
 
+E quando quer os valores com nomes, ligue-os com vírgulas, sem parênteses:
+
+```ridgun
+main => ()
+main =
+  q, r = dividir e resto 17 5
+  echo q r  -- Imprime 3 2
+```
+
+`(q, r) = dividir e resto 17 5` não compila: a mensagem diz-lhe para escrever `q, r = ...`. Os parênteses são para uma tupla como um só valor, como o parâmetro `(quociente, resto)` acima.
+
 ---
 
 ## 5.4. O truque ninja: Sequências e Máscaras Posicionais (`s(_ + _)`, `(+ _ _ +)`)

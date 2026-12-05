@@ -136,6 +136,17 @@ fn :: main => ()
         echo (somma coppia (dividi e resto 17 5))  -- Stampa 5
 ```
 
+E quando vuoi i valori con un nome, legali con le virgole, senza parentesi:
+
+```ridgun
+fn :: main => ()
+      main =
+        q, r = dividi e resto 17 5
+        echo q r  -- Stampa 3 2
+```
+
+`(q, r) = dividi e resto 17 5` non compila: il messaggio ti dice di scrivere `q, r = ...`. Le parentesi servono per una tupla come un solo valore, come il parametro `(quoziente, resto)` qui sopra.
+
 ---
 
 ## 5.4. Il trucco ninja: Sequenze e Maschere Posizionali (`s(_ + _)`, `(+ _ _ +)`)

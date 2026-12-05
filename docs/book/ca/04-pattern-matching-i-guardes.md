@@ -55,7 +55,8 @@ qualificar nota =
 Mira-t'ho bé:
 - El signe `=` de la capçalera (`qualificar nota =`) s'alinea sota `=>` igual que en qualsevol altra funció.
 - A sota es llegeix de dalt a baix igual que una taula de tarifes: cada línia `| condicio => resultat` es comprova en ordre. Tan bon punt una dóna `True`, retorna aquell resultat i s'ha acabat.
-- Al final poses **`| otherwise => ...`**, que significa literalment *"en qualsevol altre cas"* (la teva xarxa de seguretat perquè mai no quedi un camí sense retorn).
+- Al final poses **`| otherwise => ...`**, que significa literalment *"en qualsevol altre cas"*. Tot bloc de guardes hi acaba: un bloc sense `otherwise` no compila, i el missatge diu el nom de la funció. Així mai no queda cap camí sense valor.
+- `otherwise` és l'única línia que ho agafa tot: `| _ =>` no compila. I amb `--strict`, un bloc l'única línia del qual és `| otherwise => e` tampoc no compila: sempre dona `e`, així que escriu `e`.
 
 ### Lògica booleana en minúscules clares (`and`, `or`, `xor`, `not`)
 T'has fixat que molts llenguatges fan servir `|` per a bits, `||` per a booleans, `!` per negar... i quan llegeixes una condició complexa sembla que un gat hagi caminat sobre el teclat (`if (!a && (b || c))`)?
@@ -93,17 +94,17 @@ preu bitllet base es_familia_nombrosa =
   base - (base * descompte / 100)
 ```
 
-### Arbres de decisió imbricats i el limitador compacte `|.`
+### Arbres de decisió imbricats: `otherwise` tanca el seu nivell
 *"I si dins d'una branca `| cond =>` o `| otherwise =>` vull obrir un altre subarbre de guardes `|` de 3 o 4 nivells de profunditat i després tornar a un nivell superior?"*
 
-Pots imbricar `|` dins de `|` tants nivells com vulguis. I quan un bloc `|` imbricat acaba però a sota continuen més branques d'un nivell pare (o més sentències del bloc), col·loques **`|.`** al final de la seva última línia (`| otherwise => valor |.`) per indicar sense cap ambigüitat que aquell subarbre es tanca i tornes al nivell anterior:
+Pots imbricar `|` dins de `|` tants nivells com vulguis. Cada bloc de guardes acaba amb `| otherwise => valor`, i res no pot seguir `otherwise` dins del seu bloc: agafa tots els casos que queden. Per tant, la línia `otherwise` tanca el seu nivell, i la línia `|` següent pertany al nivell que l'envolta:
 
 ```ridgun
 encaminar peticio Int   Int Bool    Bool     Int     Int     => Int
 encaminar peticio metode rol signada es_admin mida_kb limitat =
   | metode == 0 =>
     | mida_kb == 0 => 204
-    | otherwise    => 200 |.
+    | otherwise    => 200
   | metode == 1 =>
     | not signada => 401
     | otherwise =>
@@ -113,19 +114,19 @@ encaminar peticio metode rol signada es_admin mida_kb limitat =
         | es_admin =>
           -- Nivell 4: excepció per a administradors
           | mida_kb > 10000 => 413
-          | otherwise       => 202 |.
-        | otherwise => 429 |.
+          | otherwise       => 202
+        | otherwise => 429
       | mida_kb > 1000 =>
-        -- Nivell 3: hem tornat des del Nivell 4 gràcies a `|.`
+        -- Nivell 3: hem tornat des del Nivell 4, perquè `otherwise` el va tancar
         | rol >= 2 and es_admin => 201
-        | otherwise             => 413 |.
-      | otherwise => 201 |.
+        | otherwise             => 413
+      | otherwise => 201
   | otherwise => 405
 ```
 
 Fixa't en com n'és, de net:
-- En un arbre simple d'1 nivell (o al final de tota la funció) **mai no cal posar `|.`** (seria soroll innecessari).
-- Només escrius `|.` en tancar una branca imbricada quan a sota continua una branca d'un nivell superior.
+- Cada nivell acaba a la seva línia `otherwise`; no s'escriu cap marca de tancament.
+- **`|.`** és la marca per a l'únic cas en què res no tanca el bloc: branques de patró que cobreixen tots els casos sense `otherwise` (`| Nothing => …` i `| Some n => …`), seguides de més sentències, o un `otherwise` el resultat del qual és un bloc de diverses línies, seguit de més línies del nivell que l'envolta. Un `|.` després d'un `otherwise` d'una sola línia s'accepta i no canvia res; `stable format` el treu.
 
 ### Blocs de diverses línies dins d'una guarda (`| cond =>` + bloc sagnat)
 Igual que després de l'`=` d'una funció normal pots obrir un bloc sagnat de diverses línies, **després de l'`=` de qualsevol guarda `| cond =>` o `| otherwise =>` també pots fer un salt de línia i obrir un bloc seqüencial**:
@@ -170,8 +171,8 @@ main =
 ```
 
 - Després de `e ->`, cada línia `|` és un patró, no una condició. `Some n` no necessita parèntesis, i `n` queda lligat en el seu resultat.
-- La primera branca que encaixa dona el valor. `otherwise` i `_` encaixen amb tot. Si cap no encaixa, el programa s'atura amb l'error que cap clàusula no encaixa.
-- Un resultat pot ser un bloc a les línies de sota. Com amb les guardes, `|.` tanca l'últim bloc quan segueixen més sentències.
+- La primera branca que encaixa dona el valor. `| otherwise =>` encaixa amb tot, i és l'última branca: les branques acaben aquí, com les guardes. Si cap no encaixa, el programa s'atura amb l'error que cap clàusula no encaixa.
+- Un resultat pot ser un bloc a les línies de sota. Quan les branques acaben sense `otherwise` (com les branques de `t_(1)` de dalt) i segueixen més sentències, `|.` les tanca.
 - Les branques entre parèntesis, `(| … )`, són una funció: un pas d'un pipeline, o la funció que dones a `map` o a `filter`. Poden fer servir els noms que les envolten.
 
 ---
