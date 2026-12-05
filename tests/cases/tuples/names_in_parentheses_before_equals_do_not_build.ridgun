@@ -1,0 +1,13 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: `(fa, fb) = pair 3` does not build, and the message says to write `fa, fb = e`; `fa, fb = pair 3` builds (FR-COMP-011 OPT-001). Up to 1.1.1 the message was `undefined variable 'fa'` and a call with 2 arguments
+-- source: black-box evaluation of 1.1.0, 2026-12-05 (F3); ADR-0025
+-- expect-build-error: the names of a result of several values are bound without parentheses: write `a, b = e`, not `(a, b) = e`
+
+fn :: pair Int => Int Int
+      pair n =  (n, n + 1)
+
+fn :: main => ()
+      main =
+        (fa, fb) = pair 3
+        echo (fa + fb)

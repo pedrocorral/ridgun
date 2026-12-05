@@ -361,7 +361,10 @@ fn :: fmt parse clause clean String [String] String String String Bool => FmtCla
         | otherwise => fmt check clause split kind sig_lhs line next_is_guard (fmt split clause eq (fmt scan tokens clean) [])
 
 fn :: fmt check clause split String [String] String Bool ([String], Bool, Int) => FmtClause
+      -- A head never holds `->`: a line like `get value k ->` that starts with the first word of
+      -- the function is a value flowing into arms in the body, not another clause (libs, 2026-12-05).
       fmt check clause split kind sig_lhs line next_is_guard (clause_lhs, has_eq, eq_col) =
+        | list contains clause_lhs "->" => NoClause
         | (fmt clause matches sig kind sig_lhs clause_lhs) and (has_eq or next_is_guard) => fmt build clause info line clause_lhs has_eq eq_col
         | otherwise => NoClause
 
@@ -557,6 +560,11 @@ fn :: fmt check block opener String Int => Bool
         | len >= 3 and (str slice clean (len - 3) len) == " do" => True
         | otherwise => False
 
+-- The arms after a line that ends with `e ->` are two columns deeper than that line
+-- (FR-COMP-038 "Pattern arms" 10).
+fn :: fmt line flows into arms String => Bool
+      fmt line flows into arms clean =  (clean == "->") or ((str len clean) >= 3 and (str slice clean ((str len clean) - 3) (str len clean)) == " ->")
+
 fn :: fmt line closes block String    => Bool
       fmt line closes block prev_text =
         clean = fmt trim (fmt strip comment prev_text)
@@ -572,6 +580,7 @@ fn :: fmt guard indent clean Int Int Int String String => Int
       fmt guard indent clean base_g orig_indent prev_indent prev_text prev_clean =
         | str starts with prev_clean "||" => base_g
         | fmt line opens block prev_text => fmt max base_g (prev_indent + 2)
+        | fmt line flows into arms prev_clean => fmt max base_g (prev_indent + 2)
         | fmt line closes block prev_text and orig_indent >= base_g and orig_indent < prev_indent => orig_indent
         | fmt line closes block prev_text => fmt max base_g (prev_indent - 2)
         | str starts with prev_clean "|" => fmt max base_g prev_indent

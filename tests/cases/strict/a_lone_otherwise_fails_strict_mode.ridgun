@@ -1,0 +1,18 @@
+-- @tests TS-COMP-038
+-- aspect: errors, context
+-- case: --strict refuses a guard block whose only line is `| otherwise => e`, and arms whose only arm is `| otherwise => e`: both always give e, which is written alone; without --strict both build and give e
+-- source: the owner, 2026-12-05; FR-COMP-038 "Guards" 6
+-- expect-build-error: strict mode: a guard block whose only line is `| otherwise => e` always gives e: write e alone
+
+fn :: lone Int => Int
+      lone x =
+        | otherwise => x + 1
+
+fn :: lone arm Int => Int
+      lone arm x =  x ->
+        | otherwise => x + 2
+
+fn :: main => ()
+      main =
+        echo (lone 1)
+        echo (lone arm 1)

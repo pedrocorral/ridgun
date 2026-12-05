@@ -6116,6 +6116,10 @@ fn :: expr tensor raw kind RNativeEnv RExpr => String
       expr tensor raw kind env (ECall "#move" ((EVar v):_)) =  env tensor raw kind env v
       expr tensor raw kind env (ECall ":tbl:" (e:_)) =  expr tensor raw kind env e
       expr tensor raw kind env (ECall ":fuse:" ((EStr code):leaves)) =  fuse leaves kind env (fuse toks code) leaves
+      -- `Tensor[Real * n] with v` and `Tensor[Int * n] with v` written in place (in `echo`, in a
+      -- text): their kind is their element type, as for a name bound to them
+      expr tensor raw kind _ (ECall ":typed-tensor:" ((EStr "Real"):_)) =  "R"
+      expr tensor raw kind _ (ECall ":typed-tensor:" ((EStr "Int"):_)) =  "N"
       expr tensor raw kind _ (ECall ":typed-tensor:" ((EStr "U16"):_)) =  "H"
       expr tensor raw kind _ (ECall ":typed-tensor:" ((EStr "U32"):_)) =  "W"
       expr tensor raw kind env (ECall ":tensor-clone:" (b:_)) =  expr tensor raw kind env b

@@ -18,15 +18,19 @@ Character classes, the scans that find where a piece of text ends, keywords, esc
 | `is alnum` | 27 | True for `is alpha` or `is digit`. | |
 | `skip to eol` | 30 | Takes the source, a position and the length; gives the position of the next newline, or the length. | One character for each step; tail call. |
 | `skip ws` | 36 | Gives the first position that is not a space and not inside a `--` comment (the comment is skipped up to its newline, the newline is kept). | Tail call. |
-| `scan string end` | 43 | Gives the position of the closing quote character `quote_ch`; a `\` skips the character after it. Gives the length when no quote closes the string. | Tail call. |
+| `scan string end` | 43 | Gives the position of the closing quote character `quote_ch`; a `\` skips the character after it. Gives the length when no quote closes the string. In a double-quoted text, a `{` that opens code (FR-COMP-039) is skipped to its `}`, past the texts of the code. | Tail call; with `code brace end`, one recursion for each text inside braces. |
+| `scan string end after code` | 57 | Goes on after the `}` of the code, or after the `{` when it is a character. | Tail call. |
+| `code brace end` | 65 | The `}` that closes the code of a text, or -1 when the `{` is a character: the line or a `;` first, a quote first, a `\` outside a text of the code (FR-COMP-039 point 3). | Tail call; `seen` is set at the first character that is not a space. |
+| `code brace end after text` | 77 | Goes on after a text of the code; -1 when that text goes past its line. | Slices the text once to look for a newline. |
 | `scan raw string end` | 50 | Gives the position of the next `'`, or the length; no escapes. | Tail call. |
 | `scan ident end` | 56 | Gives the end of an identifier: letters, digits, `_`, and a `.` when a letter or `_` follows it (a dotted name is one identifier). | Tail call. |
 | `scan hex end` | 63 | Gives the end of a run of hex digits; a `_` is taken when a hex digit follows. | Tail call. |
 | `scan dec end` | 70 | Gives the end of a run of decimal digits; a `_` is taken when a digit follows. | Tail call. |
 | `classify word` | 77 | Gives the keyword token of a word (`fn`, `op`, `type`, `import`, `with`, `do`, `hardware`, `otherwise`, `mut`, `True`, `False`, `and`, `or`, `xor`, `not`), else `TokIdent w`. | Up to 15 string comparisons for a word that is not a keyword. |
 | `unescape char` | 96 | Gives the text for the character after a `\`: `n` newline, `t` tab, `r` carriage return, `\`, `"`; `{` gives `{{` and `}` gives `}}`; any other character gives itself. | |
-| `unescape loop` | 107 | Walks a string literal and builds the unescaped text in `acc`. | Adds one piece to the string `acc` for each character; tail call. |
-| `unescape str` | 113 | Gives the string with its escapes replaced; gives the same string when it holds no `\`. | Calls `unescape loop` only when a `\` is present. |
+| `unescape loop` | 107 | Walks a string literal and builds the unescaped text in `acc`. The code in braces is copied as written (its own texts keep their escapes); a `{` that is a character is given as `{{`. | Adds one piece to the string `acc` for each character; tail call. |
+| `unescape brace` | 116 | Copies the code from `{` to its `}`, or gives `{{` for a `{` that is a character. | Tail call into `unescape loop`. |
+| `unescape str` | 113 | Gives the string with its escapes replaced; gives the same string when it holds no `\` and no `{`. | Calls `unescape loop` only when a `\` or a `{` is present. |
 | `tok dquote` | 118 | From the position of a `"`: gives `TokStr` with the unescaped text and the position after the closing quote. | |
 | `tok squote` | 125 | From the position of a `'`: gives `TokRawStr` with the text as written and the position after the closing quote. | |
 
@@ -46,7 +50,8 @@ The section comment: digits are accumulated with 64-bit arithmetic, never with t
 | `hex digit val` | 183 | Gives the value 0-15 of a hex digit character. | Any character that is not `0`-`9` or `A`-`F` is read as lower case (`c - 87`). |
 | `hex lit digits` | 189 | Counts the significant hex digits: `_` and leading zeros are not counted. | Tail call. |
 | `hex lit value` | 196 | Gives the value of the hex digits (`acc shl 4 or digit`), skipping `_`. | Tail call. |
-| `tok dec or real` | 202 | After the integer digits: when `.` and a digit follow, gives a real (`tok real frac`), else `tok dec int`. | |
+| `tok dec or real` | 202 | After the integer digits: when `.` and a digit follow, gives a real with the exponent that follows, if any; when an exponent follows the digits (`1e9`), a real; else `tok dec int` (FR-COMP-027, 1.1.2). | |
+| `scan exponent end` | 212 | The end of an exponent at `pos` (`e` or `E`, a sign or none, one digit at least), or `pos` when none starts there. | Tail calls into `scan dec end`. |
 | `tok real frac` | 207 | Gives `TokReal` with the source text of the number and the position after it. | The value stays a text. |
 | `tok number` | 211 | From the position of a digit: `0x` or `0X` starts a hex number, else a decimal or a real. | |
 | `tok hex number` | 216 | Gives `TokBadInt` when the literal has more than 16 significant hex digits, else `TokInt` with its value. | Reads the digits twice (count, then value). |

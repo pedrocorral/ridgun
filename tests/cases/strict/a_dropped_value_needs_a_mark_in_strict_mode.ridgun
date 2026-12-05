@@ -1,0 +1,16 @@
+-- @tests TS-COMP-040
+-- aspect: errors, context
+-- case: with --strict, a line that calls a function declared to give a value other than `()` and drops it stops the build with a message that asks for `-> ()`; the same call with `-> ()` and `echo` lines do not
+-- source: the owner, 2026-12-05; FR-COMP-040 point 3
+-- expect-build-error: strict mode: the line that calls `save` drops the value it gives (String): write `-> ()` after the call to say so
+
+fn :: save Int => String
+      save n =
+        echo "row {n}"
+        "saved {n}"
+
+fn :: main => ()
+      main =
+        save 3
+        save 4 -> ()
+        echo "end"

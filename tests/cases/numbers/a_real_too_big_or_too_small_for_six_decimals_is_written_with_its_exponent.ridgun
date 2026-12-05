@@ -1,0 +1,29 @@
+-- @tests TS-COMP-027
+-- aspect: result, neighbours
+-- case: `echo` and `{x}` of a Real of 2^64 or more, or under 0.0000005 and not zero, write one digit, the decimals and the exponent (`1.0e30`, `2.5e-7`, `-3.0e20`); a Real with six decimals or fewer is written as before (`0.3`, `0.000001`, `123.5`); and a tensor made in place with `Tensor[Real * n] with v` or `Tensor[Int * n] with v` is written with its element type. Up to 1.1.1 the first were `18446744073709551615.0` and `0.0`, the second `4598175219545276416.0` and `3.0`
+-- source: found while adding exponents to literals, 2026-12-05; FR-COMP-027 "A Real written in the program" point 3
+-- expect-output:
+--   1.0e30
+--   big 1.0e30
+--   2.5e-7
+--   -3.0e20
+--   0.3
+--   0.000001
+--   123.5
+--   0.0
+--   Tensor(shape=[2], data=[0.25, 0.25])
+--   Tensor(shape=[2], data=[3, 3])
+
+fn :: main => ()
+      main =
+        big = 1000000.0 * 1000000.0 * 1000000.0 * 1000000.0 * 1000000.0
+        echo big
+        echo "big {big}"
+        echo (0.0000001 * 2.5)
+        echo (0.0 - (3.0 * 100000000000000000000.0))
+        echo (0.1 + 0.2)
+        echo 0.000001
+        echo 123.5
+        echo 0.0
+        echo (Tensor[Real * 2] with 0.25)
+        echo (Tensor[Int * 2] with 3)

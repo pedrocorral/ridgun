@@ -1,0 +1,22 @@
+-- @tests TS-COMP-027
+-- aspect: memory
+-- case: a million texts of Reals written with their exponent (`{x}` of 1.0e30 and 2.5e-7), and a million Real literals with an exponent read, leave no block behind; the sum of the lengths shows that each text was made
+-- source: FR-COMP-027 "A Real written in the program" points 1 and 3, 1.1.2
+-- expect-output:
+--   1.0e30 2.5e-7
+--   12000000 0
+
+fn :: lengths Int Int => Int
+      lengths 0 acc =  acc
+      lengths k acc =
+        big = 1.0e30 * 1.0
+        small = 2.5e-7 * 1.0
+        lengths (k - 1) (acc + (str len "{big}{small}"))
+
+fn :: main => ()
+      main =
+        echo 1.0e30 2.5e-7
+        n0 = cmm live blocks
+        total = lengths 1000000 0
+        n1 = cmm live blocks
+        echo total (n1 - n0)

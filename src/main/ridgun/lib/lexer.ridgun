@@ -40,12 +40,44 @@ fn :: skip ws String Int Int => Int
         | (str char at src pos) == 45 and (str char at src (pos + 1)) == 45 => skip ws src (skip to eol src (pos + 2) len) len
         | otherwise => pos
 
+-- A text in double quotes may hold code in braces, `{expr}`, and that code may hold texts of its
+-- own, `{list nth or xs 1 "x"}`: a quote inside the braces opens a text of the code, it does not
+-- close the outer text. `{{` is a brace. A `{` is a character of the text, not code, when the line
+-- or a `;` comes before its `}`, when its code starts with a quote (`"{" + name + "}"`), or when
+-- its code holds a `\` outside a text of its own (`"{\"key\": "`).
 fn :: scan string end String Int Int Int => Int
       scan string end src pos len quote_ch =
         | pos >= len => pos
         | (str char at src pos) == 92 => scan string end src (pos + 2) len quote_ch
         | (str char at src pos) == quote_ch => pos
+        | quote_ch == 34 and (str char at src pos) == 123 and (str char at src (pos + 1)) == 123 => scan string end src (pos + 2) len quote_ch
+        | quote_ch == 34 and (str char at src pos) == 123 => scan string end after code src pos len (code brace end src (pos + 1) len False)
         | otherwise => scan string end src (pos + 1) len quote_ch
+
+fn :: scan string end after code String Int Int Int => Int
+      scan string end after code src pos len close =
+        | close < 0 => scan string end src (pos + 1) len 34
+        | otherwise => scan string end src (close + 1) len 34
+
+-- The `}` that closes the code of a text opened at `pos - 1`, or -1 when that `{` is a character
+-- of the text (see `scan string end`). A text inside the code is skipped whole, with its braces.
+-- `seen` is True after the first character of the code that is not a space.
+fn :: code brace end String Int Int Bool => Int
+      code brace end src pos len seen =
+        | pos >= len => -1
+        | (str char at src pos) == 125 => pos
+        | (str char at src pos) == 10 or (str char at src pos) == 59 or (str char at src pos) == 92 => -1
+        | (str char at src pos) == 34 and not seen => -1
+        | (str char at src pos) == 34 => code brace end after text src pos len (scan string end src (pos + 1) len 34)
+        | (str char at src pos) == 32 => code brace end src (pos + 1) len seen
+        | otherwise => code brace end src (pos + 1) len True
+
+-- A text of the code ends on its line; one that does not was the end of the outer text.
+fn :: code brace end after text String Int Int Int => Int
+      code brace end after text src pos len q =
+        | q >= len => -1
+        | str contains (str slice src pos q) (char from code 10) => -1
+        | otherwise => code brace end src (q + 1) len True
 
 fn :: scan raw string end String Int Int => Int
       scan raw string end src pos len =
@@ -104,15 +136,25 @@ fn :: unescape char Int => String
         | c == 125 => (char from code 125) + (char from code 125)
         | otherwise => char from code c
 
+-- The code of a text (`{expr}`) is copied as it is: its own texts keep their escapes, and the
+-- parser reads them again. A `{` that is a character of the text is given as `{{`, so the parser
+-- takes it as a brace and not as code.
 fn :: unescape loop String Int Int String => String
       unescape loop s pos len acc =
         | pos >= len => acc
         | (str char at s pos) == 92 and (pos + 1) < len => unescape loop s (pos + 2) len (acc + (unescape char (str char at s (pos + 1))))
+        | (str char at s pos) == 123 and (str char at s (pos + 1)) == 123 => unescape loop s (pos + 2) len (acc + (str slice s pos (pos + 2)))
+        | (str char at s pos) == 123 => unescape brace s pos len acc (code brace end s (pos + 1) len False)
         | otherwise => unescape loop s (pos + 1) len (acc + (str slice s pos (pos + 1)))
+
+fn :: unescape brace String Int Int String Int => String
+      unescape brace s pos len acc close =
+        | close < 0 => unescape loop s (pos + 1) len (acc + (char from code 123) + (char from code 123))
+        | otherwise => unescape loop s (close + 1) len (acc + (str slice s pos (close + 1)))
 
 fn :: unescape str String => String
       unescape str s =
-        | str contains s (char from code 92) => unescape loop s 0 (str len s) ""
+        | (str contains s (char from code 92)) or (str contains s (char from code 123)) => unescape loop s 0 (str len s) ""
         | otherwise => s
 
 fn :: tok dquote String Int Int => RToken Int
@@ -199,10 +241,23 @@ fn :: hex lit value String Int Int Int => Int
         | (str char at src pos) == 95 => hex lit value src (pos + 1) end_h acc
         | otherwise => hex lit value src (pos + 1) end_h ((acc shl 4) or (hex digit val (str char at src pos)))
 
+-- A Real is digits, a point and digits, an exponent or none (`1.5`, `1.0e30`, `2.5E-7`); or
+-- digits and an exponent (`1e9`). The exponent is `e` or `E`, a sign or none, and digits: the
+-- form `str to real` reads (FR-COMP-027), and the text the runtime reads at the literal.
 fn :: tok dec or real String Int Int Int => RToken Int
       tok dec or real src pos end_n len =
-        | end_n < len and (str char at src end_n) == 46 and is digit (str char at src (end_n + 1)) => tok real frac src pos (scan dec end src (end_n + 1) len)
+        | end_n < len and (str char at src end_n) == 46 and is digit (str char at src (end_n + 1)) => tok real frac src pos (scan exponent end src (scan dec end src (end_n + 1) len) len)
+        | (scan exponent end src end_n len) > end_n => tok real frac src pos (scan exponent end src end_n len)
         | otherwise => tok dec int src pos end_n len
+
+-- The end of the exponent that starts at `pos`, or `pos` when no exponent starts there.
+fn :: scan exponent end String Int Int => Int
+      scan exponent end src pos len =
+        | pos >= len => pos
+        | (str char at src pos) != 101 and (str char at src pos) != 69 => pos
+        | ((str char at src (pos + 1)) == 43 or (str char at src (pos + 1)) == 45) and is digit (str char at src (pos + 2)) => scan dec end src (pos + 2) len
+        | is digit (str char at src (pos + 1)) => scan dec end src (pos + 1) len
+        | otherwise => pos
 
 fn :: tok real frac String Int Int => RToken Int
       tok real frac src pos end_frac =

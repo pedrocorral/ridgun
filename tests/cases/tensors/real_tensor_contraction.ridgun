@@ -1,4 +1,5 @@
 -- @tests TS-COMP-020
+-- aspect: result, memory
 -- case: @ on Real tensors computes with Reals: a matrix product in a function and in main, the result indices in order of first appearance, a full contraction as a tensor of shape [1], three operands, a rank-3 operand, and no leaked blocks
 -- source: spec.md "Tensors" (tensor contraction @); FR-COMP-020 §6; libs reports 2026-11-07 (einsum-real) and 2026-11-08 (point 3)
 -- expect-output:
@@ -15,8 +16,8 @@
 fn :: mm Tensor[Real * r * k] Tensor[Real * k * c] => Tensor[Real * r * c]
       mm a b = a_ik @ b_kj
 
-fn :: rounds Int Tensor[Real * r * k] Tensor[Real * k * c] Tensor[Real * r * k * c] => ()
-      rounds 0 a b c =  ()
+fn :: rounds Int Tensor[Real * r * k] Tensor[Real * k * c] Tensor[Real * r * k * c] => Int
+      rounds 0 a b c =  0
       rounds n a b c =
         q = mm a b
         w = a_ij @ a_ij @ c_ijk
@@ -59,6 +60,6 @@ fn :: main => ()
         bi_(2, 1) = 100
         echo (ai_ik @ bi_kj)
         b0 = cmm live blocks
-        rounds 200 a b c
+        left = rounds 200 a b c
         b1 = cmm live blocks
-        echo ((b1 - b0) <= 0)
+        echo (((b1 - b0) <= 0) and (left == 0))

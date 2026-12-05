@@ -1,0 +1,39 @@
+-- @tests TS-COMP-027
+-- aspect: result, neighbours, targets
+-- case: a Real literal takes an exponent, `e` or `E`, with a sign or none: after a point (`1.0e30`, `2.5E-7`, `1.5e+2`) and after digits alone (`1e9`, `3E0`); it is the same Real as `str to real` of the same text; in a pattern, after a minus, in a list and in a tensor; `real to int 1.0e30` saturates (AC-5). A name that starts with `e` after a space is still a name, and `0x1e3` is still hexadecimal. Up to 1.1.1 `1.0e30` was `1.0` followed by a name `e30`
+-- source: FR-COMP-027 point 1 and AC-5; the owner, 2026-12-05
+-- expect-output:
+--   1.0e30
+--   2.5e-7
+--   150.0
+--   1000000000.0
+--   3.0
+--   True
+--   9223372036854775807
+--   big
+--   -0.001
+--   [1000.0, 0.5]
+--   Tensor(shape=[2], data=[0.25, 0.25])
+--   7
+--   7683
+
+fn :: size Real => String
+      size 1.5e2 =  "big"
+      size _     =  "small"
+
+fn :: main => ()
+      main =
+        echo 1.0e30
+        echo 2.5E-7
+        echo 1.5e+2
+        echo 1e9
+        echo 3E0
+        echo (1.0e30 == (str to real "1.0e30"))
+        echo (real to int 1.0e30)
+        echo (size 150.0)
+        echo (-1e-3)
+        echo [1e3, 5.0e-1]
+        echo (Tensor[Real * 2] with 2.5e-1)
+        e1 = 7
+        echo e1
+        echo 0x1e03

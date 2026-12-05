@@ -26,6 +26,7 @@ declare void @rg_free(i64)
 declare i64 @rg_alloc_size(i64)
 declare void @rg_copy(i64, i64, i64)
 declare i64 @__rg_pal_write(i64, i64, i64)
+declare i64 @rg_pow10(i64)
 declare void @__rg_pal_exit(i64)
 
 declare void @rg_live_add(i64)
@@ -621,11 +622,76 @@ finish:
   %mf = phi i64 [ %m, %loop ], [ %m, %edone ]
   %ef = phi i64 [ %e, %loop ], [ %etot, %edone ]
   %nf = phi i1 [ %neg, %loop ], [ %neg, %edone ]
-  %x = uitofp i64 %mf to double
-  %y = call double @rg_scale10(double %x, i64 %ef)
+  %y = call double @rg_scale10_exact(i64 %mf, i64 %ef)
   %yn = fneg double %y
   %r = select i1 %nf, double %yn, double %y
   ret double %r
+}
+
+; m * 10^e as the nearest double, as `str to real` gives it (FR-COMP-027), when one rounding
+; is enough: m below 2^53 and 10^|e| exact (|e| <= 22), or 10^(e-22) times m still below 2^53
+; and exact (e up to 37). Any other is `rg_scale10`, which may be one step away.
+define double @rg_scale10_exact(i64 %m, i64 %e) {
+entry:
+  %small = icmp ult i64 %m, 9007199254740992
+  %mf = uitofp i64 %m to double
+  %pos = icmp sge i64 %e, 0
+  %le22 = icmp sle i64 %e, 22
+  %ge_22 = icmp sge i64 %e, -22
+  %up = and i1 %pos, %le22
+  %upok = and i1 %small, %up
+  br i1 %upok, label %mul, label %t2
+mul:
+  %p = call double @rg_pow10_exact(i64 %e)
+  %r1 = fmul double %mf, %p
+  ret double %r1
+t2:
+  %neg = icmp slt i64 %e, 0
+  %dn = and i1 %neg, %ge_22
+  %dnok = and i1 %small, %dn
+  br i1 %dnok, label %div, label %t3
+div:
+  %ne = sub i64 0, %e
+  %q = call double @rg_pow10_exact(i64 %ne)
+  %r2 = fdiv double %mf, %q
+  ret double %r2
+t3:
+  %gt22 = icmp sgt i64 %e, 22
+  %le37 = icmp sle i64 %e, 37
+  %mid = and i1 %gt22, %le37
+  %midok = and i1 %small, %mid
+  br i1 %midok, label %midp, label %slow
+midp:
+  %k = sub i64 %e, 22
+  %pk = call i64 @rg_pow10(i64 %k)
+  %lim = udiv i64 9007199254740991, %pk
+  %fits = icmp ule i64 %m, %lim
+  br i1 %fits, label %midm, label %slow
+midm:
+  %m2 = mul i64 %m, %pk
+  %m2f = uitofp i64 %m2 to double
+  %r3 = fmul double %m2f, 1.0e22
+  ret double %r3
+slow:
+  %r4 = call double @rg_scale10(double %mf, i64 %e)
+  ret double %r4
+}
+
+; 10^k for k from 0 to 22, exact: each power is a double, so each product is exact.
+define double @rg_pow10_exact(i64 %k) {
+entry:
+  br label %loop
+loop:
+  %i = phi i64 [ %k, %entry ], [ %i1, %body ]
+  %p = phi double [ 1.0, %entry ], [ %p1, %body ]
+  %more = icmp sgt i64 %i, 0
+  br i1 %more, label %body, label %done
+body:
+  %p1 = fmul double %p, 10.0
+  %i1 = sub i64 %i, 1
+  br label %loop
+done:
+  ret double %p
 }
 
 ; x * 10^e

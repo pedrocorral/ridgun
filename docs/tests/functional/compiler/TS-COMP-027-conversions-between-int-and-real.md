@@ -7,6 +7,9 @@ status: automated
 automated_in:
   - tests/cases/numbers/int_and_real_convert_both_ways.ridgun
   - tests/cases/numbers/int_is_not_a_real_without_a_conversion.ridgun
+  - tests/cases/numbers/a_real_literal_takes_an_exponent.ridgun
+  - tests/cases/numbers/a_real_too_big_or_too_small_for_six_decimals_is_written_with_its_exponent.ridgun
+  - tests/cases/numbers/a_real_written_with_its_exponent_a_million_times_leaves_no_block.ridgun
 ---
 # TS-COMP-027 — Conversions between `Int` and `Real`
 
@@ -20,6 +23,9 @@ automated_in:
 |---|---|
 | `tests/cases/numbers/int_and_real_convert_both_ways.ridgun` | `int to real`, `real to int`, `real round`, `real floor` and `real ceil` give the values of FR-COMP-027. A `Real` of 1.0e30 and its negative give the greatest and the least `Int`. A conversion inside a longer expression gives the right `Int`. |
 | `tests/cases/numbers/int_is_not_a_real_without_a_conversion.ridgun` | `real to int 3` stops the build. The message says the argument has type `Int` and `Real` is expected. |
+| `tests/cases/numbers/a_real_literal_takes_an_exponent.ridgun` | AC-12: literals with an exponent after a point and after digits, with a sign or none; equal to `str to real` of the text; in a pattern, a list, a tensor fill, after a minus; `e1` stays a name and `0x1e03` hexadecimal. |
+| `tests/cases/numbers/a_real_too_big_or_too_small_for_six_decimals_is_written_with_its_exponent.ridgun` | "A Real written in the program" point 3: `echo` and `{x}` of a value of 2^64 or more, or under 0.0000005, with its exponent; the other values as before; `Tensor[Real * n] with v` and `Tensor[Int * n] with v` written in place print with their element type. |
+| `tests/cases/numbers/a_real_written_with_its_exponent_a_million_times_leaves_no_block.ridgun` | Memory: a million texts of Reals with their exponent and a million literals with an exponent leave no block. |
 
 ## Expected results (map to acceptance criteria)
 - FR-COMP-027 AC-1 → `int_and_real_convert_both_ways.ridgun` (line `7.0 -3.0`).

@@ -48,6 +48,8 @@ automated_in:
 | `an_arm_takes_a_list_pattern_without_parentheses` | AC 3 | `x:rest` and `x:y:_ and x < y` without parentheses; `Some (x:xs)` |
 | `a_captured_text_used_as_a_number_does_not_build` | AC 8 | a captured text is a text inside the arms |
 | `strict/names_bound_by_an_arm_pass_strict_mode` | AC 3 | `--strict` takes a name with `_` bound by an arm pattern as a local: one value, two values in place, with `and` |
+| `strict/a_lone_otherwise_fails_strict_mode` | Guards 7 | `--strict` refuses a guard block and arms whose only line is `\| otherwise => e`; without it they build |
+| `tuples/names_in_parentheses_before_equals_do_not_build` | ADR-0025 | `(fa, fb) = e` is refused with a message that names `fa, fb = e` |
 
 ## Not covered
 - Arms in a program of several modules (a constructor of another module in an arm).

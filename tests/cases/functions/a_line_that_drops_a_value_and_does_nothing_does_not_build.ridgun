@@ -1,0 +1,14 @@
+-- @tests TS-COMP-040
+-- aspect: errors
+-- case: `report 3` alone on a line, with `report` a function that only makes a text, stops the build, and so does `report 5 -> ()`: the line gives a value that nothing uses and does nothing else. Up to 1.1.1 both built, and the program printed nothing for them
+-- source: black-box evaluation of 1.1.0, 2026-12-05 (F4); FR-COMP-040 points 1 and 2
+-- expect-build-error: the line that calls `report` gives a value that nothing uses, and does nothing else
+
+fn :: report Int => String
+      report n =  "n is {n}"
+
+fn :: main => ()
+      main =
+        report 3
+        report 5 -> ()
+        echo "end"

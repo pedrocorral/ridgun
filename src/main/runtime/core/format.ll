@@ -182,7 +182,10 @@ pos:
   ret void
 }
 
-; A Real: sign, integer part, point, up to six decimals.
+; A Real: sign, integer part, point, up to six decimals. A value of 2^64 or more, or under
+; 0.0000005 and not zero, has no such text (the integer part does not fit, or every decimal is
+; zero): it is written with one digit before the point, up to six decimals and its exponent,
+; `1.0e30`, `2.5e-7`, as `real to str` writes them (FR-COMP-027).
 define void @rg_buf_real(i64 %b, double %x) {
 entry:
   %isnan = fcmp uno double %x, %x
@@ -211,25 +214,65 @@ inf:
   ret void
 fin:
   %big = fcmp oge double %a, 0x43F0000000000000
-  %ip0 = fptoui double %a to i64
-  %ip = select i1 %big, i64 -1, i64 %ip0
-  %ipf = uitofp i64 %ip0 to double
+  %tiny0 = fcmp olt double %a, 5.0e-7
+  %nz = fcmp ogt double %a, 0.0
+  %tiny = and i1 %tiny0, %nz
+  %sci = or i1 %big, %tiny
+  br i1 %sci, label %scis, label %fixed
+fixed:
+  %ip = fptoui double %a to i64
+  %ipf = uitofp i64 %ip to double
   %f = fsub double %a, %ipf
   %f6 = fmul double %f, 1.0e6
   %f6h = fadd double %f6, 0.5
   %fr0 = fptoui double %f6h to i64
-  %fr0b = select i1 %big, i64 0, i64 %fr0
-  %carry = icmp uge i64 %fr0b, 1000000
+  %carry = icmp uge i64 %fr0, 1000000
   %ip1 = add i64 %ip, 1
   %ipx = select i1 %carry, i64 %ip1, i64 %ip
-  %frm = sub i64 %fr0b, 1000000
-  %fr = select i1 %carry, i64 %frm, i64 %fr0b
+  %frm = sub i64 %fr0, 1000000
+  %fr = select i1 %carry, i64 %frm, i64 %fr0
   call void @rg_buf_u64(i64 %b, i64 %ipx)
   call void @rg_buf_byte(i64 %b, i64 46)
   br label %trim
+scis:
+  br label %up
+up:
+  %mu = phi double [ %a, %scis ], [ %mu1, %upb ]
+  %eu = phi i64 [ 0, %scis ], [ %eu1, %upb ]
+  %ge10 = fcmp oge double %mu, 10.0
+  br i1 %ge10, label %upb, label %down
+upb:
+  %mu1 = fdiv double %mu, 10.0
+  %eu1 = add i64 %eu, 1
+  br label %up
+down:
+  %md = phi double [ %mu, %up ], [ %md1, %downb ]
+  %ed = phi i64 [ %eu, %up ], [ %ed1, %downb ]
+  %lt1 = fcmp olt double %md, 1.0
+  br i1 %lt1, label %downb, label %mant
+downb:
+  %md1 = fmul double %md, 10.0
+  %ed1 = sub i64 %ed, 1
+  br label %down
+mant:
+  %m6 = fmul double %md, 1.0e6
+  %m6h = fadd double %m6, 0.5
+  %mi0 = fptoui double %m6h to i64
+  %mc = icmp uge i64 %mi0, 10000000
+  %mi10 = udiv i64 %mi0, 10
+  %mi = select i1 %mc, i64 %mi10, i64 %mi0
+  %ed2 = add i64 %ed, 1
+  %ex = select i1 %mc, i64 %ed2, i64 %ed
+  %sip = udiv i64 %mi, 1000000
+  %sfr = urem i64 %mi, 1000000
+  call void @rg_buf_u64(i64 %b, i64 %sip)
+  call void @rg_buf_byte(i64 %b, i64 46)
+  br label %trim
 trim:
-  %v = phi i64 [ %fr, %fin ], [ %v10, %cut ]
-  %digits = phi i64 [ 6, %fin ], [ %d1, %cut ]
+  %v = phi i64 [ %fr, %fixed ], [ %sfr, %mant ], [ %v10, %cut ]
+  %digits = phi i64 [ 6, %fixed ], [ 6, %mant ], [ %d1, %cut ]
+  %hx = phi i1 [ false, %fixed ], [ true, %mant ], [ %hx, %cut ]
+  %xv = phi i64 [ 0, %fixed ], [ %ex, %mant ], [ %xv, %cut ]
   %r = urem i64 %v, 10
   %z = icmp eq i64 %r, 0
   %keep = icmp sgt i64 %digits, 1
@@ -254,6 +297,12 @@ dbody:
   call void @rg_buf_byte(i64 %b, i64 %c)
   br label %dloop
 done:
+  br i1 %hx, label %pexp, label %out
+pexp:
+  call void @rg_buf_byte(i64 %b, i64 101)
+  call void @rg_buf_i64(i64 %b, i64 %xv)
+  ret void
+out:
   ret void
 }
 

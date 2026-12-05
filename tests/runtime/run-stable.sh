@@ -218,6 +218,40 @@ sed 's/^        /           /' fmt.want > fmt3.ridgun
 timeout 120 stable format fmt3.ridgun > fmt3.txt 2>&1
 if cmp -s fmt.ridgun fmt.want && cmp -s fmt3.ridgun fmt.want; then ok "stable format puts the clauses of arch and idem under the name"; else bad "stable format did not put the clauses of arch and idem back"; diff fmt.want fmt.ridgun | head -8; diff fmt.want fmt3.ridgun | head -8; fi
 
+# result: a line of the body that starts with the first word of the function and flows into
+# arms (`get value k ->` in `get int`) is not a clause; arms are two columns deeper than the
+# line that ends with `->` (FR-COMP-038 "Pattern arms" 10; libs, 2026-12-05)
+cat > fmtarms.ridgun <<'EOF'
+fn :: get int Int Int => Int
+      get int k fallback =
+        get value k ->
+          | Some n    => n
+          | otherwise => fallback
+
+fn :: look Int => Int
+      look k =
+        lookup k ->
+        | Some n => n
+        | otherwise => 0
+EOF
+cat > fmtarms.want <<'EOF'
+fn :: get int Int Int      => Int
+      get int k   fallback =
+        get value k ->
+          | Some n    => n
+          | otherwise => fallback
+
+fn :: look Int => Int
+      look k   =
+        lookup k ->
+          | Some n => n
+          | otherwise => 0
+EOF
+timeout 120 stable format fmtarms.ridgun > fmtarms1.txt 2>&1
+cp fmtarms.want fmtarms2.ridgun
+timeout 120 stable format fmtarms2.ridgun > fmtarms2.txt 2>&1
+if cmp -s fmtarms.ridgun fmtarms.want && cmp -s fmtarms2.ridgun fmtarms.want; then ok "stable format keeps a body line that flows into arms in the body, and puts the arms two columns in"; else bad "stable format took a body line for a clause or put the arms at the wrong column"; diff fmtarms.want fmtarms.ridgun | head -8; fi
+
 cd /
 [ "$failed" -eq 0 ] && echo "the build tool holds"
 exit "$failed"

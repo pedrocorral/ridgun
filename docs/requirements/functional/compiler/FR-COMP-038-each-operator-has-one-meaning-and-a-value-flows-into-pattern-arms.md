@@ -32,6 +32,7 @@ fn :: classify Int => Bool
 4. `| condition = result` does not compile. The message says to write `=>`.
 5. A guard block covers every case: it ends with `| otherwise => result`. A block that can fall through to the next clause does not compile; the message says to end it with `otherwise`, or to put the condition on an arm with `and`.
 6. A condition is never written in a clause head (`f p and c = e`). ADR-0025 gives the three reasons: it collides with mixfix operators, which use `and` in their names; it keeps the fragmentation; the logic stays hidden in the order of the clauses.
+7. A guard block whose only line is `| otherwise => e`, and arms whose only arm is `| otherwise => e`, always give `e`: the choice says nothing. `--strict` (and `stable check`) refuses both and asks for `e` alone; a plain build takes them (the owner, 2026-12-05).
 
 ## Pattern arms
 ```ridgun
@@ -51,6 +52,7 @@ fn :: describe (Maybe Int) => Int
 7. A result may be a block on the next lines, or guards.
 8. The arms are an expression: the body of a clause, the value of a binding, or a statement inside a block (for example inside `main`).
 9. Arms on several values take a tuple written in place: `(a, b) ->` then `| (p, q) => result`. When every arm is a tuple pattern of that width, or `otherwise`, no tuple is made: the arms cost what a function with clauses costs. This is the form of a choice that used to need clauses that fall to the next one.
+10. **Indentation.** The arms are written two columns deeper than the line that ends with `e ->`: under the head when the clause is `f x =  e ->`, and two columns in from a line of the body such as `lookup k ->`. `stable format` writes them so, and never takes a line that holds `->` for a clause of the function, even when it starts with the first word of its name (`get value k ->` in `get int`; libs, 2026-12-05).
 
 ## A condition on an arm
 ```ridgun

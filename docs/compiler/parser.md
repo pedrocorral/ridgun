@@ -125,7 +125,7 @@ Turns the text of a string literal into `EStr`, or into `EStrInterp` when it hol
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `find matching rbrace` | 678 | Gives the index of the next `}` from `pos`; -1 when a newline, `;` or `"` comes first, or at the end. | Walks the string. |
+| `find matching rbrace` | 678 | Gives the `}` that closes the code opened before `pos`, with the rule of the lexer (`code brace end`, FR-COMP-039): past the texts of the code; -1 when the `{` is a character. | One call. |
 | `has interp brace` | 685 | True when the string has a `{` that is not doubled and a `}` at least two positions later. | Walks the string; calls `find matching rbrace` at each single `{`. |
 | `unescape double braces` | 696 | Copies the string into `acc` with `{{` as `{` and `}}` as `}`. `run` is where the characters not yet copied start. | Tail call. One string join for each doubled brace and one at the end. |
 | `flush lit part` | 703 | Adds `EStr lit` at the end of the parts when `lit` is not empty. | Append: `parts :: [EStr lit]`. |

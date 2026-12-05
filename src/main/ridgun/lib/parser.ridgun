@@ -673,12 +673,10 @@ fn :: parse case patterns cont (RPattern, [RToken]) => [RPattern] [RToken]
 
 -- ── String Interpolation & Escaped Braces Parsing ───────────
 
+-- The lexer has given every `{` that is a character of the text as `{{`; a `{` alone opens code,
+-- and its `}` is found as the lexer found it, past the texts of the code.
 fn :: find matching rbrace String Int Int => Int
-      find matching rbrace s pos len =
-        | pos >= len => -1
-        | (str char at s pos) == 125 => pos
-        | (str char at s pos) == 10 or (str char at s pos) == 59 or (str char at s pos) == 34 => -1
-        | otherwise => find matching rbrace s (pos + 1) len
+      find matching rbrace s pos len =  code brace end s pos len False
 
 fn :: has interp brace String Int Int => Bool
       has interp brace s pos len =
@@ -3740,9 +3738,26 @@ fn :: parse block safe dispatch [RToken]          => [RStmt] [RToken]
         | otherwise => parse block line ident "with" rest
       parse block safe dispatch ts =  ts ->
         | TokDoublePipe:rest and line has arrow rest => finish dpipe stmt (parse case body dpipe ([TokDoublePipe] :: rest))
+        | TokLParen:_ and paren names bind ts => finish expr stmt (ECall "__syntax_error__" [EStr paren bind message], skip to newline ts)
         | otherwise =>
           | (is top decl start ts) or (line has fat arrow ts) => ([], ts)
           | otherwise => finish expr stmt (parse expr ts)
+
+-- `(a, b) = e` is not a form of the language: the names of a result of several values are bound
+-- without parentheses, `a, b = e` (FR-COMP-011 OPT-001, ADR-0025: one form for one thing).
+fn :: paren names bind [RToken] => Bool
+      paren names bind ts =  ts ->
+        | TokLParen:(TokIdent _):TokComma:rest => paren names rest bind rest
+        | otherwise => False
+
+fn :: paren names rest bind [RToken] => Bool
+      paren names rest bind ts =  ts ->
+        | (TokIdent _):TokComma:rest => paren names rest bind rest
+        | (TokIdent _):TokRParen:TokEquals:_ => True
+        | otherwise => False
+
+fn :: paren bind message => String
+      paren bind message =  "the names of a result of several values are bound without parentheses: write `a, b = e`, not `(a, b) = e` (ADR-0025)"
 
 fn :: prepend stmt RStmt ([RStmt], [RToken]) => [RStmt] [RToken]
       prepend stmt s     (ss, rest)          =  ([s] :: ss, rest)

@@ -2548,7 +2548,7 @@ fn :: typecheck with typedef env (RNameMap String) RProgram [RFnDef] ([RTypeBind
         ty_errs = drop lamarg facts (ty_errs0 :: lam_errs) []
         an_errs = convert analysis errors (analyze program errors prog)
         idem_errs = idem mutable errs tnames fdefs (fndef name set fdefs NameMapEmpty) info
-        dup_errs :: ty_errs :: an_errs :: idem_errs
+        dup_errs :: ty_errs :: an_errs :: idem_errs :: (dropped value errs fdefs)
 
 -- ── A mutable value stays on one thread (FR-COMP-037, ADR-0024) ──
 -- `info` holds "T:<type>" for every type with a `mut` field at any depth, and "P:<function>:<i>"
@@ -2851,6 +2851,124 @@ fn :: branch errs with [RExpr] String [RTypeBind] [String] => [RTypeError]
         | (taint of e locals info) != "" => [TypeError fn_name ("a '||' branch cannot take '" + (shown fn name (taint of e locals info)) + "' to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)")] :: (branch errs with es fn_name locals info)
         | otherwise => branch errs with es fn_name locals info
 
+-- ── A line whose value nothing uses must do something (FR-COMP-040) ──────────
+-- The compiler marks each function; the programmer writes nothing. A function acts when it
+-- prints, reads or writes outside the program (files, processes, the network, the clock,
+-- agents), writes a mut field or a tensor in place, calls a function it was given, is an
+-- `idem ::` function (its first call keeps a value), or uses a function that acts. A line of a
+-- block that is not the last one, and that does not act, gives a value that nothing uses and
+-- does nothing else: it stops the build. A builtin that is not in the list of pure ones counts
+-- as acting, so a list too short misses a case and never refuses a line that acts.
+
+fn :: pure builtin names => [String]
+      pure builtin names =  ["str_len", "str_char_at", "str_slice", "str_contains", "str_starts_with", "int_to_str", "str_to_int", "int_to_real", "real_to_bits", "real_from_bits", "real_to_int", "real_round", "real_floor", "real_ceil", "tensor_sum", "tensor_bytes", "tensor_get_le16", "tensor_get_le32", "tensor_get_le64", "tensor_get_be16", "tensor_get_be32", "tensor_get_be64", "tensor_u16_from_bytes", "tensor_u32_from_bytes", "tensor_interleave", "tensor_min", "tensor_max", "char_from_code", "trim_str", "list_str_len", "map", "filter", "fold", "||map", "||filter", "tensor_from_str", "tensor_u8_from_list", "tensor_to_str", "crc32_range", "siphash13_range", "siphash13_range_low", "group_pick", "group_pick_two", "group_as_u8", "group_as_u16", "group_as_u32", "group_as_u64", "group_u8", "group_u16", "group_u32", "group_u64", "tensor_from_list", "tensor_to_list", "sort_by_ints", "sort_by_texts", "__record_update__", ":tensor-zeros:", ":typed-tensor:", ":gt-new:", ":gt-no-default:", ":tensor-with:", ":char-zero:", ":tensor-clone:", ":tensor-row-slice:", ":tensor-col-slice:", ":tensor-map-rows:", ":tensor-map-cols:", ":tensor-map-elems:", "__pipe__", "__arms__", "__arm__", "__lambda__", "#move"]
+
+fn :: pure builtin set => RNameMap Bool
+      pure builtin set =  names to set pure builtin names NameMapEmpty
+
+fn :: names to set [String] (RNameMap Bool) => RNameMap Bool
+      names to set [] m =  m
+      names to set (n:ns) m =  names to set ns (name map put m n True)
+
+-- What the expressions do: whether one of them acts by itself, and the functions of the
+-- program they use (called or given as a value).
+fn :: act scan [RExpr] (RNameMap Bool) (RNameMap Bool) Bool [String] => Bool [String]
+      act scan [] _ _ acts refs =  (acts, refs)
+      act scan (e:es) users pures acts refs =  e ->
+        | EEcho _ => act scan ((expr kids e) :: es) users pures True refs
+        | EOut _ => act scan ((expr kids e) :: es) users pures True refs
+        | EIndexAssign _ _ _ => act scan ((expr kids e) :: es) users pures True refs
+        | ECall f args and name map has users f => act scan (args :: es) users pures acts (refs :: [f])
+        | ECall f args and name map has pures f => act scan (args :: es) users pures acts refs
+        | ECall _ args => act scan (args :: es) users pures True refs
+        | EVar v and name map has users v => act scan es users pures acts (refs :: [v])
+        | EBlock ss and stmts write in place ss => act scan ((expr kids e) :: es) users pures True refs
+        | otherwise => act scan ((expr kids e) :: es) users pures acts refs
+
+fn :: stmts write in place [RStmt] => Bool
+      stmts write in place [] =  False
+      stmts write in place ((StmtIndexAssign _ _ _):_) =  True
+      stmts write in place (_:ss) =  stmts write in place ss
+
+fn :: fndef exprs [RFnCase] [RExpr] => [RExpr]
+      fndef exprs [] acc =  acc
+      fndef exprs ((FnCase _ gs body):cs) acc =  fndef exprs cs (acc :: (guard kids gs []) :: [body])
+
+fn :: fndef act scan RFnDef (RNameMap Bool) (RNameMap Bool) => String Bool [String]
+      fndef act scan (FnDef name _ _ cases) users pures =
+        acts, refs = act scan (fndef exprs cases []) users pures False []
+        (name, acts or (name map has users (name + "_idemmark_v0")), refs)
+
+fn :: add callers [String] String (RNameMap [String]) => RNameMap [String]
+      add callers [] _ m =  m
+      add callers (r:rs) caller m =  add callers rs caller (name map put m r ((name map get m r []) :: [caller]))
+
+fn :: callers map [(String, Bool, [String])] (RNameMap [String]) => RNameMap [String]
+      callers map [] m =  m
+      callers map ((name, _, refs):rest) m =  callers map rest (add callers refs name m)
+
+fn :: acting seeds [(String, Bool, [String])] [String] => [String]
+      acting seeds [] acc =  acc
+      acting seeds ((name, acts, _):rest) acc =
+        | acts => acting seeds rest (acc :: [name])
+        | otherwise => acting seeds rest acc
+
+-- From the functions that act by themselves to every function that uses one, through the
+-- callers: each function is entered once.
+fn :: spread acting [String] (RNameMap [String]) (RNameMap Bool) => RNameMap Bool
+      spread acting [] _ done =  done
+      spread acting (n:ns) callers done =
+        fresh = (name map get callers n []) filter (c => not (name map has done c))
+        spread acting (fresh :: ns) callers (names to set fresh done)
+
+fn :: acting set [RFnDef] (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
+      acting set fdefs users pures =
+        scans = fdefs map (f => fndef act scan f users pures)
+        seeds = acting seeds scans []
+        spread acting seeds (callers map scans NameMapEmpty) (names to set seeds NameMapEmpty)
+
+fn :: expr acts RExpr (RNameMap Bool) (RNameMap Bool) (RNameMap Bool) => Bool
+      expr acts e users pures acting =
+        acts, refs = act scan [e] users pures False []
+        acts or (list any refs (r => name map has acting r))
+
+fn :: list any [String] (String => Bool) => Bool
+      list any [] _ =  False
+      list any (x:xs) p =  (p x) or (list any xs p)
+
+fn :: dropped value errs [RFnDef] => [RTypeError]
+      dropped value errs fdefs =
+        users = fndef name set fdefs NameMapEmpty
+        pures = pure builtin set
+        acting = acting set fdefs users pures
+        dropped fndef errs fdefs users pures acting []
+
+fn :: dropped fndef errs [RFnDef] (RNameMap Bool) (RNameMap Bool) (RNameMap Bool) [RTypeError] => [RTypeError]
+      dropped fndef errs [] _ _ _ acc =  acc
+      dropped fndef errs ((FnDef name _ _ cases):fs) users pures acting acc =
+        | (str starts with name "__rg_") and not (str starts with name "__rg_lambda_") => dropped fndef errs fs users pures acting acc
+        | otherwise => dropped fndef errs fs users pures acting (dropped walk (fndef exprs cases []) name users pures acting acc)
+
+fn :: dropped walk [RExpr] String (RNameMap Bool) (RNameMap Bool) (RNameMap Bool) [RTypeError] => [RTypeError]
+      dropped walk [] _ _ _ _ acc =  acc
+      dropped walk (e:es) fname users pures acting acc =  e ->
+        | EBlock ss => dropped walk ((expr kids e) :: es) fname users pures acting (dropped stmts ss fname users pures acting acc)
+        | otherwise => dropped walk ((expr kids e) :: es) fname users pures acting acc
+
+fn :: dropped stmts [RStmt] String (RNameMap Bool) (RNameMap Bool) (RNameMap Bool) [RTypeError] => [RTypeError]
+      dropped stmts [] _ _ _ _ acc =  acc
+      dropped stmts (_:[]) _ _ _ _ acc =  acc
+      dropped stmts ((StmtExpr e):ss) fname users pures acting acc =
+        | expr acts e users pures acting => dropped stmts ss fname users pures acting acc
+        | otherwise => dropped stmts ss fname users pures acting (acc :: [TypeError fname (dropped line message e)])
+      dropped stmts (_:ss) fname users pures acting acc =  dropped stmts ss fname users pures acting acc
+
+fn :: dropped line message RExpr => String
+      dropped line message e =  e ->
+        | ECall "__pipe__" ((ECall f _):_) => "the line `" + (shown fn name f) + " ... -> ()` drops a value, and the call does nothing else (it prints, writes, sends and changes nothing): use the value, or delete the line (FR-COMP-040)"
+        | ECall f _ => "the line that calls `" + (shown fn name f) + "` gives a value that nothing uses, and does nothing else (it prints, writes, sends and changes nothing): use the value (`echo`, a name), or delete the line (FR-COMP-040)"
+        | otherwise => "a line gives a value that nothing uses, and does nothing else: use the value, or delete the line (FR-COMP-040)"
+
 -- An `idem ::` function keeps its results for every caller and every thread: no mutable value.
 fn :: fndef name set [RFnDef] (RNameMap Bool) => RNameMap Bool
       fndef name set [] acc =  acc
@@ -3015,9 +3133,25 @@ fn :: strict expr errors RExpr String [RTypeError] => [RTypeError]
         strict expr list errors rest fn_name (strict expr errors base_e fn_name acc)
       strict expr errors (ECall "__field_put__" (base_e:rest)) fn_name acc =
         strict expr list errors rest fn_name (strict expr errors base_e fn_name acc)
+      strict expr errors (ECall "__arms__" arms) fn_name acc =
+        strict expr list errors arms fn_name (acc :: (strict lone arm err fn_name arms))
       strict expr errors (ECall callee args) fn_name acc =
         strict expr list errors args fn_name (acc :: (strict ident call err fn_name callee))
+      strict expr errors (EGuard gs) fn_name acc =
+        strict expr list errors (guard kids gs []) fn_name (acc :: (strict lone otherwise err fn_name gs))
       strict expr errors e fn_name acc =  strict expr list errors (expr kids e) fn_name acc
+
+-- A guard block, or arms, whose only line is `| otherwise => e` always give `e`: the choice says
+-- nothing, and `e` is written alone (the owner, 2026-12-05).
+fn :: strict lone otherwise err String [RGuard] => [RTypeError]
+      strict lone otherwise err fn_name gs =  gs ->
+        | (GuardBranch (EBool True) _):[] => [TypeError fn_name "strict mode: a guard block whose only line is `| otherwise => e` always gives e: write e alone"]
+        | otherwise => []
+
+fn :: strict lone arm err String [RExpr] => [RTypeError]
+      strict lone arm err fn_name arms =  arms ->
+        | (ECall "__arm__" ((EVar "_"):(EBool True):_)):[] => [TypeError fn_name "strict mode: arms whose only arm is `| otherwise => e` always give e: write e alone"]
+        | otherwise => []
 
 fn :: strict expr list errors [RExpr] String [RTypeError] => [RTypeError]
       strict expr list errors [] _ acc = acc
@@ -3027,7 +3161,7 @@ fn :: strict expr list errors [RExpr] String [RTypeError] => [RTypeError]
 fn :: strict case list errors [RFnCase] String [RTypeError] => [RTypeError]
       strict case list errors [] _ acc = acc
       strict case list errors ((FnCase _ gs body):cs) fn_name acc =
-        strict case list errors cs fn_name (strict expr errors body fn_name (strict expr list errors (guard kids gs []) fn_name acc))
+        strict case list errors cs fn_name (strict expr errors body fn_name (strict expr list errors (guard kids gs []) fn_name (acc :: (strict lone otherwise err fn_name gs))))
 
 fn :: has strict err for fn [RTypeError] String => Bool
       has strict err for fn [] _ = False
@@ -3046,6 +3180,34 @@ fn :: strict fndef list errors [RFnDef] [RTypeError] [RTypeError] => [RTypeError
       strict fndef list errors ((FnDef fname _ _ cases):fs) hdr_errs acc =
         strict fndef list errors fs hdr_errs (strict case list errors cases fname (acc :: (strict bare decl err fname hdr_errs)))
 
+-- `--strict`: a line of a block that is not the last one and calls a function declared to give a
+-- value other than `()` drops that value; the program says so with `-> ()` (FR-COMP-040 point 3).
+fn :: strict dropped errs [RFnDef] => [RTypeError]
+      strict dropped errs fdefs =  strict dropped fndefs fdefs (fndef ret map fdefs NameMapEmpty) []
+
+fn :: fndef ret map [RFnDef] (RNameMap String) => RNameMap String
+      fndef ret map [] m =  m
+      fndef ret map ((FnDef name _ ret _):fs) m =  fndef ret map fs (name map put m name ret)
+
+fn :: strict dropped fndefs [RFnDef] (RNameMap String) [RTypeError] => [RTypeError]
+      strict dropped fndefs [] _ acc =  acc
+      strict dropped fndefs ((FnDef name _ _ cases):fs) rets acc =
+        strict dropped fndefs fs rets (strict dropped walk (fndef exprs cases []) name rets acc)
+
+fn :: strict dropped walk [RExpr] String (RNameMap String) [RTypeError] => [RTypeError]
+      strict dropped walk [] _ _ acc =  acc
+      strict dropped walk (e:es) fname rets acc =  e ->
+        | EBlock ss => strict dropped walk ((expr kids e) :: es) fname rets (strict dropped stmts ss fname rets acc)
+        | otherwise => strict dropped walk ((expr kids e) :: es) fname rets acc
+
+fn :: strict dropped stmts [RStmt] String (RNameMap String) [RTypeError] => [RTypeError]
+      strict dropped stmts [] _ _ acc =  acc
+      strict dropped stmts (_:[]) _ _ acc =  acc
+      strict dropped stmts ((StmtExpr (ECall f _)):ss) fname rets acc =
+        | (name map get rets f "()") != "()" => strict dropped stmts ss fname rets (acc :: [TypeError fname ("strict mode: the line that calls `" + (shown fn name f) + "` drops the value it gives (" + (name map get rets f "") + "): write `-> ()` after the call to say so (FR-COMP-040)")])
+        | otherwise => strict dropped stmts ss fname rets acc
+      strict dropped stmts (_:ss) fname rets acc =  strict dropped stmts ss fname rets acc
+
 fn :: check strict tokens [RToken] => [RTypeError]
       check strict tokens raw_toks =
         -- the tokens as the build reads them (`parse tokens`): `arch ::` and `idem ::` already
@@ -3054,7 +3216,8 @@ fn :: check strict tokens [RToken] => [RTypeError]
         -- 1.2 GB more to check than to build (libs, 2026-11-22).
         toks = soften name keywords (expand cpu ops raw_toks [] True)
         hdr_errs = check strict hdr tokens (user src tokens toks)
-        hdr_errs :: (strict fndef list errors (parse strict user fns toks) hdr_errs [])
+        user_fns = parse strict user fns toks
+        hdr_errs :: (strict fndef list errors user_fns hdr_errs []) :: (strict dropped errs user_fns)
 
 -- ── Tensor element facts for lowering (FR-COMP-020) ──────────
 -- Lowering is untyped, so the type checker reports the element kind of

@@ -4,7 +4,7 @@ title: Conversions between Int and Real
 status: implemented
 priority: must
 created: 2026-11-17
-updated: 2026-11-25
+updated: 2026-12-05
 depends_on:
   - FR-COMP-004
 related:
@@ -43,6 +43,12 @@ Four more functions, of the prelude (FR-COMP-024) and of the builtins:
 ## Rationale
 A `Real` could be made from an `Int` only through text, and an `Int` from a `Real` not at all. The names follow `int to str` and `str to int`. The conversion is always written, so a reader sees where precision or a fraction is lost. The functions are total because a conversion that can stop a program needs a check before every call; saturation is the choice of the IEEE-754 conversion of Rust and WebAssembly (`trunc_sat`).
 
+
+### A `Real` written in the program, and its text in `echo` (from 1.1.2)
+1. **A literal takes an exponent.** A `Real` literal is digits, a point and digits, and an exponent or none (`1.5`, `1.0e30`, `2.5E-7`, `1.5e+2`); or digits and an exponent (`1e9`). The exponent is `e` or `E`, a sign or none, and digits: the form `str to real` reads. Up to 1.1.1 `1.0e30` was `1.0` followed by a name `e30`.
+2. **A literal is the `Real` `str to real` gives for its text** when one rounding is enough: at most 15 significant digits (below 2^53) and an exponent from -22 to 22, or up to 37 when the digits times the power above 10^22 stay below 2^53. A literal outside those bounds (17 digits, or an exponent below -22 with digits that do not divide exactly) is read by the runtime with powers of ten made one by one and may be one step away; `str to real` of its text is the nearest. Not chosen: the literal as its 64 bits, worked out by the compiler with `str to real`. The lowering loads an immediate of 63 bits, and the fused loops read a `Real` literal by its text.
+3. **`echo` and `{x}` of a `Real`** write the integer part, a point and up to six decimals (`0.3` for `0.1 + 0.2`; `real to str` gives every digit). A value of 2^64 or more, or under 0.0000005 and not zero, has no such text: up to 1.1.1 it was written `18446744073709551615.0` or `0.0`. It is written with one digit before the point, up to six decimals and its exponent, `1.0e30`, `2.5e-7`, as `real to str` writes them.
+
 ## Acceptance Criteria
 1. **AC-1**: `int to real 7` is `7.0`; `int to real (0 - 3)` is `-3.0`.
 2. **AC-2**: `real to int 2.9` is 2 and `real to int (0.0 - 2.9)` is -2.
@@ -55,6 +61,7 @@ A `Real` could be made from an `Int` only through text, and an `Int` from a `Rea
 9. **AC-9**: `str to real` of a text of 36 digits, of a tie at 2^53 and of a number below 2^-1022 gives the nearest `Real`, a tie to the even one.
 10. **AC-10**: `str to real` gives 0.0 for `abc`, an empty text, `-`, `.`, `1e`, `e5`, `--1`, `12abc` and `1.5x`; and the number for `12.`, `1e0`, `.5`, `-3E-7`, `+5` and a number with spaces around it.
 11. **AC-11**: `real to bits 1.0` is 4607182418800017408 and `real from bits` of it is 1.0; `real to bits` of an `Int` is a type error.
+12. **AC-12**: `1.0e30`, `2.5E-7`, `1.5e+2`, `1e9`, `3E0`, `-1e-3` build and `echo` writes `1.0e30`, `2.5e-7`, `150.0`, `1000000000.0`, `3.0`, `-0.001`; `1.0e30 == str to real "1.0e30"`; a pattern `1.5e2`, a list and a tensor fill take an exponent; `e1` after a space is a name and `0x1e03` is hexadecimal.
 
 ## Scope
 The functions are builtins 136 to 140 of the IR runtime (`src/main/runtime/core/system.ll`). The Windows and macOS targets still use the old runtime blob, which does not have them (TASK-0096).

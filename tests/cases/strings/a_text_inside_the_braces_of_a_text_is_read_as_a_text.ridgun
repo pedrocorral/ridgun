@@ -1,0 +1,37 @@
+-- @tests TS-COMP-039
+-- aspect: result, neighbours, errors
+-- case: the code in the braces of a text may hold texts of its own: `{list nth or xs 1 "x"}`, an empty text `""`, a text with braces of its own, an escaped quote inside it, a call with a list of texts; the forms that were characters of the text stay so: `"{" + name + "}"`, `"{ " + name + " }"`, `{\"key\": ...}`, `{{` and `}}`, `\{`, a `{` with no `}` on its line, `{}`. Up to 1.1.1 the first quote inside the braces closed the outer text: `undefined variable 'x'`, or the braces printed as they were
+-- source: black-box evaluation of 1.1.0, 2026-12-05 (F1); FR-COMP-039
+-- expect-output:
+--   1 got b!
+--   2 got !
+--   3 got no ana!
+--   4 {ana}
+--   5 {"key": 7}
+--   6 {literal} and ana
+--   7 a { b
+--   8 {}
+--   9 { ana }
+--   10 say "ana"
+--   11 p-q
+--   12 {x}
+--   13 q"uote
+
+fn :: main => ()
+      main =
+        xs = ["a", "b"]
+        name = "ana"
+        v = 7
+        echo "1 got {list nth or xs 1 "x"}!"
+        echo "2 got {list nth or xs 5 ""}!"
+        echo "3 got {list nth or xs 5 "no {name}"}!"
+        echo ("4 " + "{" + name + "}")
+        echo "5 {\"key\": {v}}"
+        echo "6 {{literal}} and {name}"
+        echo "7 a { b"
+        echo "8 {}"
+        echo ("9 " + "{ " + name + " }")
+        echo "10 say \"{name}\""
+        echo "11 {str join ["p", "q"] "-"}"
+        echo "12 \{x\}"
+        echo "13 {list nth or xs 9 "q\"uote"}"
