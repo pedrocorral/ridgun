@@ -13,8 +13,8 @@ type Row = r_id: Int, r_flag: Bool, r_vals: [Vv]
 
 fn :: build Int [Row] => [Row]
       build n acc =
-        | n <= 0 = acc
-        | otherwise = build (n - 1) ([Row n False [VI n, VT ("o" + (int to str (n % 50))), VT "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"]] :: acc)
+        | n <= 0 => acc
+        | otherwise => build (n - 1) ([Row n False [VI n, VT ("o" + (int to str (n % 50))), VT "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"]] :: acc)
 
 fn :: rev [Row] [Row] => [Row]
       rev [] acc =  acc
@@ -43,8 +43,8 @@ fn :: once Int => Int
 
 fn :: reps Int Int Int => Int
       reps n k acc =
-        | k <= 0 = acc
-        | otherwise = reps n (k - 1) (acc + (once n))
+        | k <= 0 => acc
+        | otherwise => reps n (k - 1) (acc + (once n))
 
 fn :: main => ()
       main =
@@ -58,5 +58,5 @@ fn :: main => ()
 
 fn :: verdict Int Int => ()
       verdict base took =
-        | took <= (3 * base) + 60000000 = echo "20 000 records: ok"
-        | otherwise = echo ("20 000 records: " + (int to str (took / 1000000)) + " ms against " + (int to str (base / 1000000)) + " ms for the same number of records in lists of 1 000")
+        | took <= (3 * base) + 60000000 => echo "20 000 records: ok"
+        | otherwise => echo ("20 000 records: " + (int to str (took / 1000000)) + " ms against " + (int to str (base / 1000000)) + " ms for the same number of records in lists of 1 000")

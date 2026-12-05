@@ -26,28 +26,28 @@ fn :: is whitelisted String => Bool
 
 fn :: evaluate payment Account Customer Payment => String
       evaluate payment account customer payment =
-        | is_locked account   = "REJECTED_ACCOUNT_LOCKED"
-        | amount payment <= 0 = "ERROR_INVALID_AMOUNT"
-        | otherwise =
-            | tier customer == "ENTERPRISE" =
-                | amount payment > 50000 =
-                    | has_dual_signature payment = "APPROVED_ENTERPRISE_DUAL_SIG"
-                    | tenure customer > 10       = "RISK_COMMITTEE_REVIEW"
-                    | otherwise                  = "REJECTED_ENTERPRISE_LIMIT" |.
-                | country payment != "US" =
-                    | is whitelisted (country payment) = "APPROVED_ENTERPRISE_INTL"
-                    | otherwise                        = "HELD_COMPLIANCE_INTL" |.
-                | otherwise = "APPROVED_ENTERPRISE_STANDARD" |.
-            | tier customer == "VIP" =
-                | amount payment > 10000 =
-                    | has_2fa payment = "APPROVED_VIP_2FA"
-                    | otherwise       = "REQUEST_VIP_SMS" |.
-                | otherwise = "APPROVED_VIP_DIRECT" |.
-            | otherwise =
-                | amount payment > 1000 =
-                    | has_2fa payment and risk payment < 30 = "APPROVED_RETAIL_2FA"
-                    | otherwise                             = "REJECTED_RETAIL_RISK" |.
-                | otherwise = "APPROVED_RETAIL_LOW_AMOUNT"
+        | is_locked account   => "REJECTED_ACCOUNT_LOCKED"
+        | amount payment <= 0 => "ERROR_INVALID_AMOUNT"
+        | otherwise =>
+            | tier customer == "ENTERPRISE" =>
+                | amount payment > 50000 =>
+                    | has_dual_signature payment => "APPROVED_ENTERPRISE_DUAL_SIG"
+                    | tenure customer > 10       => "RISK_COMMITTEE_REVIEW"
+                    | otherwise                  => "REJECTED_ENTERPRISE_LIMIT" |.
+                | country payment != "US" =>
+                    | is whitelisted (country payment) => "APPROVED_ENTERPRISE_INTL"
+                    | otherwise                        => "HELD_COMPLIANCE_INTL" |.
+                | otherwise => "APPROVED_ENTERPRISE_STANDARD" |.
+            | tier customer == "VIP" =>
+                | amount payment > 10000 =>
+                    | has_2fa payment => "APPROVED_VIP_2FA"
+                    | otherwise       => "REQUEST_VIP_SMS" |.
+                | otherwise => "APPROVED_VIP_DIRECT" |.
+            | otherwise =>
+                | amount payment > 1000 =>
+                    | has_2fa payment and risk payment < 30 => "APPROVED_RETAIL_2FA"
+                    | otherwise                             => "REJECTED_RETAIL_RISK" |.
+                | otherwise => "APPROVED_RETAIL_LOW_AMOUNT"
 
 fn :: main => ()
       main =

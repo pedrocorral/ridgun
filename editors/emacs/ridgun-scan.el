@@ -21,7 +21,7 @@
 (defconst ridgun-scan--opwords '("and" "or" "xor" "not" "shl" "shr" "rotl" "rotr"))
 (defconst ridgun-scan--prims
   '("Int" "Real" "Bool" "String" "Char" "Unit" "Tensor" "Channel" "Agent" "Seq" "U8" "U16" "U32" "U64"
-    "I8" "I16" "I32" "I64" "USize" "Option" "SysOs" "SysArch"))
+    "I8" "I16" "I32" "I64" "USize" "Maybe" "SysOs" "SysArch"))
 (defconst ridgun-scan--builtins
   (split-string
    (concat

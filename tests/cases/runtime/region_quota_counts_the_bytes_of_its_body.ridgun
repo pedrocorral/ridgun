@@ -12,8 +12,8 @@ type Result = Ok Int | QuotaExceeded
 
 fn :: texts Int [String] => [String]
       texts n acc =
-        | n <= 0 = acc
-        | otherwise = texts (n - 1) (["t" + (int to str n)] :: acc)
+        | n <= 0 => acc
+        | otherwise => texts (n - 1) (["t" + (int to str n)] :: acc)
 
 fn :: lengths [String] Int => Int
       lengths [] acc =  acc

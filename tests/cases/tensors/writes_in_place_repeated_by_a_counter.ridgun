@@ -24,8 +24,8 @@ fn :: quarter Tensor[U32 * 2] Tensor[U32 * 2] Tensor[U32 * 2] Tensor[U32 * 2] =>
 
 fn :: quarters Tensor[U32 * 2] Tensor[U32 * 2] Tensor[U32 * 2] Tensor[U32 * 2] Int => ()
       quarters a b c d k =
-        | k <= 0 = ()
-        | otherwise =
+        | k <= 0 => ()
+        | otherwise =>
           a_i = a_i + b_i
           d_i = (d_i xor a_i) rotl 16
           c_i = c_i + d_i
@@ -39,8 +39,8 @@ fn :: quarters Tensor[U32 * 2] Tensor[U32 * 2] Tensor[U32 * 2] Tensor[U32 * 2] I
 -- a number that moves: 0 + 1 + 5 + 1 + 9 + 1 ... : `at` is 1, then 5, then 9
 fn :: climb Tensor[U32 * 2] Tensor[U32 * 2] Int Int => ()
       climb a b at k =
-        | k <= 0 = ()
-        | otherwise =
+        | k <= 0 => ()
+        | otherwise =>
           a_i = a_i + at
           b_i = b_i + a_i
           climb a b (at + 4) (k - 1)
@@ -48,16 +48,16 @@ fn :: climb Tensor[U32 * 2] Tensor[U32 * 2] Int Int => ()
 -- the counter is read: a number that moves, like any other (taken since 1.0.88, FR-COMP-036)
 fn :: counted Tensor[U32 * 2] Int => ()
       counted a k =
-        | k <= 0 = ()
-        | otherwise =
+        | k <= 0 => ()
+        | otherwise =>
           a_i = a_i + k
           counted a (k - 1)
 
 -- the tensors change places in the call: not a step that repeats, the same values
 fn :: swapped Tensor[U32 * 2] Tensor[U32 * 2] Int => ()
       swapped a b k =
-        | k <= 0 = ()
-        | otherwise =
+        | k <= 0 => ()
+        | otherwise =>
           a_i = a_i + b_i
           swapped b a (k - 1)
 

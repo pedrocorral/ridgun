@@ -158,7 +158,7 @@ Multiple concurrent `PY_CALL` requests are **serialized** by the GIL. If high Py
 | `list<T>` | `list` | Deep conversion |
 | `map<K,V>` | `dict` | Deep conversion |
 | `bytes` | `bytes` | Zero-copy when possible |
-| `None` | `None` | |
+| `Nothing` | `Nothing` | |
 
 Complex Python objects (DataFrames, models, etc.) are returned as **opaque handles** — Ridgun holds a reference to the Python object without converting it to a native type. These handles can be passed back to subsequent Python calls.
 

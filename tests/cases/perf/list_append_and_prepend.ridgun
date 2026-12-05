@@ -9,13 +9,13 @@
 
 fn :: at end Int [Int] => [Int]
       at end n acc =
-        | n == 0    = acc
-        | otherwise = at end (n - 1) (acc :: [n])
+        | n == 0    => acc
+        | otherwise => at end (n - 1) (acc :: [n])
 
 fn :: at front Int [Int] => [Int]
       at front n acc =
-        | n == 0    = acc
-        | otherwise = at front (n - 1) ([n] :: acc)
+        | n == 0    => acc
+        | otherwise => at front (n - 1) ([n] :: acc)
 
 fn :: count [Int] Int => Int
       count []     k =  k

@@ -82,11 +82,11 @@ sha256sum -c SHA256SUMS
 1. **Code as a 2D Table (`=>`, `=`, `->`)**: Type signatures act as column headers. Pattern-matching clauses align each argument beneath its type and align `=` beneath `=>`. `stable format` (and GNU Emacs `ridgun-mode`) formats your code automatically.
 2. **Unified `=` Block Grammar (`(none)`, `|`, `||`) & Compact Nested Closers (`|.` / `||.`)**:
    - Every `=` (in functions, operators, local bindings `x =`, or guard branches) accepts sequential lines, conditional guard blocks (`|`), or parallel DAG blocks (`||`).
-   - Guard branches can nest 3–4+ levels deep to form rich decision trees, using the compact inline **`|.`** closer (`| otherwise = val |.`) only when returning to an outer branch level below.
+   - Guard branches can nest 3–4+ levels deep to form rich decision trees, using the compact inline **`|.`** closer (`| otherwise => val |.`) only when returning to an outer branch level below.
 3. **Parallel DAG Blocks (`|| expr -> var`), Multicore Combinators (`||map`, `||filter`), and the Native Agent Model (`agent`, `send ... to`, `receive from`)**:
    - Parallel dataflow dependencies are declared directly with `|| expr -> var` (no `where` keyword required). The static analyzer verifies cycle freedom at compile time and schedules independent branches in parallel.
    - `map`, `filter`, and `fold` execute sequentially left-to-right, while **`||map`** and **`||filter`** distribute list elements across multicore worker threads using Ridgun's `||` parallel prefix.
-   - **Zero-boilerplate Native Agent Model & Smart Compile-Time Strategy Selection (`FR-COMP-009`)**: Any standard function or operator (`fn ::` or `op ::`) can be wrapped into an isolated concurrent agent in one line (`ag = agent (my fn)` for stateless agents, or `ag = agent (step fn) init_state` for stateful/session agents `S M => S` and `S M => S R`). Communicate via statically typed `send msg to ag` (or multi-argument `send a b to ag`), blocking `receive from ag`, non-blocking `try receive from ag` (`Some r | None`), and `stop ag` (which deterministically frees the agent's isolated state via `RMM1`/`RMM2`). At compile time, `ridgunc` analyzes each function's call depth and computational cost across `||`, `||map`, `||filter`, and `agent`, executing lightweight functions (`StratInlineSequential`) as zero-overhead *green-thread* steps and automatically dispatching heavy or deeply recursive functions (`StratLazyStealableTask` / `StratKernelWorkerJob`) across real OS kernel threads (`SYS_clone`).
+   - **Zero-boilerplate Native Agent Model & Smart Compile-Time Strategy Selection (`FR-COMP-009`)**: Any standard function or operator (`fn ::` or `op ::`) can be wrapped into an isolated concurrent agent in one line (`ag = agent (my fn)` for stateless agents, or `ag = agent (step fn) init_state` for stateful/session agents `S M => S` and `S M => S R`). Communicate via statically typed `send msg to ag` (or multi-argument `send a b to ag`), blocking `receive from ag`, non-blocking `try receive from ag` (`Some r | Nothing`), and `stop ag` (which deterministically frees the agent's isolated state via `RMM1`/`RMM2`). At compile time, `ridgunc` analyzes each function's call depth and computational cost across `||`, `||map`, `||filter`, and `agent`, executing lightweight functions (`StratInlineSequential`) as zero-overhead *green-thread* steps and automatically dispatching heavy or deeply recursive functions (`StratLazyStealableTask` / `StratKernelWorkerJob`) across real OS kernel threads (`SYS_clone`).
 4. **Immutable by Default (`x = ...`) with Explicit `mut` (`mut x = ...`)**:
    - Local bindings are immutable constants unless declared with `mut x = expr`, preventing accidental rebinding in the same scope.
 5. **Deterministic Memory Without a Garbage Collector (`RMM1`, `RMM2` & `with region`)**:
@@ -127,29 +127,29 @@ fn :: describe something Something => String
 -- 3. Natural-language mixfix operator with `=` + `|` guards
 op :: clamp Int between Int and Int => Int
       clamp x   between lo  and hi  =
-        | x < lo    = lo
-        | x > hi    = hi
-        | otherwise = x
+        | x < lo    => lo
+        | x > hi    => hi
+        | otherwise => x
 
 -- 4. Multi-level decision tree with compact inline `|.` closers
 fn :: route request Int    Int  Bool      Bool     Int        Int          => Int
       route request method role is_signed is_admin payload_kb rate_limited =
-        | method == 0 =
-          | payload_kb == 0 = 204
-          | otherwise       = 200 |.
-        | method == 1 =
-          | not is_signed = 401
-          | otherwise =
-            | rate_limited > 0 =
-              | is_admin =
-                | payload_kb > 10000 = 413
-                | otherwise          = 202 |.
-              | otherwise = 429 |.
-            | payload_kb > 1000 =
-              | role >= 2 and is_admin = 201
-              | otherwise              = 413 |.
-            | otherwise = 201 |.
-        | otherwise = 405
+        | method == 0 =>
+          | payload_kb == 0 => 204
+          | otherwise       => 200 |.
+        | method == 1 =>
+          | not is_signed => 401
+          | otherwise =>
+            | rate_limited > 0 =>
+              | is_admin =>
+                | payload_kb > 10000 => 413
+                | otherwise          => 202 |.
+              | otherwise => 429 |.
+            | payload_kb > 1000 =>
+              | role >= 2 and is_admin => 201
+              | otherwise              => 413 |.
+            | otherwise => 201 |.
+        | otherwise => 405
 
 -- 5. Parallel DAG block (`|| expr -> var`) without `where` + `||.` closer
 fn :: quarterly balance Int  => Int
@@ -163,8 +163,8 @@ fn :: quarterly balance Int  => Int
 fn :: compute total Bool   Int => Int
       compute total is_vip raw =
         discount =
-          | is_vip and raw > 50 = 20
-          | otherwise           = 0
+          | is_vip and raw > 50 => 20
+          | otherwise           => 0
         mut total = raw - discount
         total = total + 5
         total

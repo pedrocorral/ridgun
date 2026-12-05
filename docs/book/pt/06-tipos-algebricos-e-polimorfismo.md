@@ -106,11 +106,11 @@ Vê a diferença?
 
 ---
 
-## 6.4. `Option` e `Result`: Quando algo pode não estar presente ou pode falhar
+## 6.4. `Maybe` e `Result`: Quando algo pode não estar presente ou pode falhar
 
 Como em Ridgun não existe `null` nem existem exceções que expludam pelos ares (`throw new Exception()`), a linguagem traz integrados dois tipos soma universais:
 
-1. **`Option`**: ou tem **`Some valor`**, ou tem **`None`** (nada).
+1. **`Maybe`**: ou tem **`Some valor`**, ou tem **`Nothing`** (nada).
 2. **`Result`**: ou a operação correu bem (**`Ok valor`**), ou falhou por um motivo concreto (**`Err erro`**).
 
 ```ridgun

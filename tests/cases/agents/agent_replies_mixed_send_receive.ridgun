@@ -13,9 +13,9 @@ fn :: conn step St Int => St Int
 
 fn :: conn reply St Int Int => St Int
       conn reply s x who =
-        | x == 0 - 1      = (s, switches s)
-        | who == (last s) = (s, x)
-        | otherwise       = (St who ((switches s) + 1), x)
+        | x == 0 - 1      => (s, switches s)
+        | who == (last s) => (s, x)
+        | otherwise       => (St who ((switches s) + 1), x)
 
 fn :: client Req => Int
       client r =  ask many (rconn r) (rid r) 300 0
@@ -33,8 +33,8 @@ fn :: busy Int Int => Int
 
 fn :: wrong Int Int Int => Int
       wrong r id n =
-        | r == id * 100000 + n = 0
-        | otherwise            = 1
+        | r == id * 100000 + n => 0
+        | otherwise            => 1
 
 fn :: new client Int => Agent Req Int
       new client _ =  agent client

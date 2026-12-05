@@ -9,8 +9,8 @@ type BuildCfg = max_conns Int, target_arch String
 fn :: compute total Int Bool => Int
       compute total base_val strict_mode =
         local_bonus =
-          | strict_mode = 4
-          | otherwise   = 0
+          | strict_mode => 4
+          | otherwise   => 0
         mut mut_acc = base_val
         mut_acc = mut_acc + local_bonus
         mut_acc

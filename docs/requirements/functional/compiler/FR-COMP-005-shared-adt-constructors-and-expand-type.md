@@ -15,7 +15,7 @@ verified_by: [TS-COMP-005, TS-COMP-007, TS-UNIT-001]
 ## Statement
 The Ridgun language and `ridgunc` compiler SHALL support constructor name reuse across distinct `type` declarations, open type extension via `expand type`, and automatic clause merging for `fn ::` / `op ::` declarations:
 1. **Shared Constructor Names Across Multiple `type` Structures**:
-   - Multiple `type` declarations MAY define sum variants with the same constructor name (such as `Error`, `Var`, `Lit`, `None`, `Empty`), even with different payload types or arities:
+   - Multiple `type` declarations MAY define sum variants with the same constructor name (such as `Error`, `Var`, `Lit`, `Nothing`, `Empty`), even with different payload types or arities:
      ```ridgun
      type ParseResult = Ok Int   | Error String
      type DbResult    = Rows Int | Error Int String

@@ -190,7 +190,7 @@
       <keyword>Tensor</keyword>
       <keyword>Agent</keyword>
       <keyword>Channel</keyword>
-      <keyword>Option</keyword>
+      <keyword>Maybe</keyword>
       <keyword>U8</keyword>
       <keyword>U16</keyword>
       <keyword>U32</keyword>

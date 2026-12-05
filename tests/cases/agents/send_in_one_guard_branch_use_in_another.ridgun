@@ -11,10 +11,10 @@ fn :: pick Int => Int
         ch = new channel
         mut v = 42
         r =
-          | n > 2 =
+          | n > 2 =>
             send v through ch
             receive from ch
-          | otherwise = v + 1
+          | otherwise => v + 1
         r
 
 fn :: main => ()

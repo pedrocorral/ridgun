@@ -44,18 +44,18 @@ When the result depends on an inequality or a logical combination, right after t
 ```ridgun
 grade Int   => String
 grade score =
-  | score < 0   = "Impossible score (negative points?)"
-  | score < 5   = "Fail"
-  | score < 7   = "Pass"
-  | score < 9   = "Merit"
-  | score <= 10 = "Distinction"
-  | otherwise   = "Off the scale"
+  | score < 0   => "Impossible score (negative points?)"
+  | score < 5   => "Fail"
+  | score < 7   => "Pass"
+  | score < 9   => "Merit"
+  | score <= 10 => "Distinction"
+  | otherwise   => "Off the scale"
 ```
 
 Look closely at how it works:
 - The `=` sign on the header line (`grade score =`) aligns underneath `=>` just like in any other function.
-- Below it, you read top to bottom just like a rate card: each `| condition = result` line is checked in order. The moment one evaluates to `True`, it returns that result and we're done.
-- At the end you place **`| otherwise = ...`**, which means *"in any other case"* (your safety net so no path ever falls through without a return value).
+- Below it, you read top to bottom just like a rate card: each `| condition => result` line is checked in order. The moment one evaluates to `True`, it returns that result and we're done.
+- At the end you place **`| otherwise => ...`**, which means *"in any other case"* (your safety net so no path ever falls through without a return value).
 
 ### Clear Lowercase Boolean Logic (`and`, `or`, `xor`, `not`)
 Have you ever noticed how many languages use `|` for bits, `||` for booleans, `!` for negation... so when you read a complex condition it looks like a cat walked across your keyboard (`if (!a && (b || c))`)?
@@ -73,9 +73,9 @@ Look how clean the classic leap-year check becomes:
 ```ridgun
 is leap year Int => Bool
 is leap year y   =
-  | (y % 400) == 0                  = True
-  | (y % 4) == 0 and (y % 100) != 0 = True
-  | otherwise                       = False
+  | (y % 400) == 0                  => True
+  | (y % 4) == 0 and (y % 100) != 0 => True
+  | otherwise                       => False
 ```
 
 Zero cryptic symbols. Someone who has never seen Ridgun can read it and understand it on the first try.
@@ -87,62 +87,92 @@ Because every `=` in Ridgun follows the same universal rule, **you can also use 
 ticket price Int  Bool            => Int
 ticket price base is_large_family =
   discount =
-    | is_large_family = 20
-    | base > 100      = 10
-    | otherwise       = 0
+    | is_large_family => 20
+    | base > 100      => 10
+    | otherwise       => 0
   base - (base * discount / 100)
 ```
 
 ### Nested Decision Trees and the Compact Terminator `|.`
-*"What if inside a `| cond =` or `| otherwise =` branch I want to open another sub-tree of `|` guards 3 or 4 levels deep, and then return to an outer level?"*
+*"What if inside a `| cond =>` or `| otherwise =>` branch I want to open another sub-tree of `|` guards 3 or 4 levels deep, and then return to an outer level?"*
 
-You can nest `|` inside `|` as many levels deep as you want. And when a nested `|` block finishes while more branches of a parent level (or more sequential statements in the block) continue below it, you place **`|.`** at the end of its last line (`| otherwise = value |.`) to indicate with zero ambiguity that the sub-tree is closed and you are stepping back to the parent level:
+You can nest `|` inside `|` as many levels deep as you want. And when a nested `|` block finishes while more branches of a parent level (or more sequential statements in the block) continue below it, you place **`|.`** at the end of its last line (`| otherwise => value |.`) to indicate with zero ambiguity that the sub-tree is closed and you are stepping back to the parent level:
 
 ```ridgun
 route request Int    Int  Bool   Bool     Int     Int     => Int
 route request method role signed is_admin size_kb limited =
-  | method == 0 =
-    | size_kb == 0 = 204
-    | otherwise    = 200 |.
-  | method == 1 =
-    | not signed = 401
-    | otherwise =
+  | method == 0 =>
+    | size_kb == 0 => 204
+    | otherwise    => 200 |.
+  | method == 1 =>
+    | not signed => 401
+    | otherwise =>
       -- Level 2: signed POST request
-      | limited > 0 =
+      | limited > 0 =>
         -- Level 3: rate-limit check
-        | is_admin =
+        | is_admin =>
           -- Level 4: administrator override
-          | size_kb > 10000 = 413
-          | otherwise       = 202 |.
-        | otherwise = 429 |.
-      | size_kb > 1000 =
+          | size_kb > 10000 => 413
+          | otherwise       => 202 |.
+        | otherwise => 429 |.
+      | size_kb > 1000 =>
         -- Level 3: back from Level 4 thanks to `|.`
-        | role >= 2 and is_admin = 201
-        | otherwise              = 413 |.
-      | otherwise = 201 |.
-  | otherwise = 405
+        | role >= 2 and is_admin => 201
+        | otherwise              => 413 |.
+      | otherwise => 201 |.
+  | otherwise => 405
 ```
 
 Notice how clean that is:
 - In a flat 1-level guard tree (or at the very end of the entire function) **you never need to write `|.`** (that would be unnecessary noise).
 - You only write `|.` when closing a nested branch that is followed below by a branch at an outer level.
 
-### Multi-Line Blocks Inside a Guard (`| cond =` + indented block)
-Just as you can open a multi-line indented block after the `=` of a normal function, **after the `=` of any `| cond =` or `| otherwise =` guard you can also add a newline and open a sequential block**:
+### Multi-Line Blocks Inside a Guard (`| cond =>` + indented block)
+Just as you can open a multi-line indented block after the `=` of a normal function, **after the `=` of any `| cond =>` or `| otherwise =>` guard you can also add a newline and open a sequential block**:
 
 ```ridgun
 adjust window Int Int   => Int
 adjust window idx limit =
-  | idx >= limit =
+  | idx >= limit =>
       cap = limit - 1
       scaled = cap * 2
       scaled + 10
-  | otherwise =
+  | otherwise =>
       next = idx + 1
       next * 2
 ```
 
 Each guard branch gets its own clean local scope, and its last line is the value returned by that branch.
+
+---
+
+
+### Choosing by Pattern Where You Are: `value ->` and Arms
+A function's clauses choose by pattern. When you want to choose right where the value is, even inside `main`, let the value flow with `->` into *arms*: one `| pattern => result` per line. The same `=>` that ends a guard ends an arm.
+
+```ridgun
+describe (Maybe Int) => Int
+describe m =  m ->
+  | Nothing   => -1
+  | Some 10   => 0
+  | Some n    => n
+  | otherwise => 1
+
+main =
+  t = Tensor[(Maybe Int) * 2] with Nothing
+  t_(1) = Some 7
+  t_(1) ->
+    | Nothing =>
+        echo "slot 1 is empty"
+    | Some n  =>
+        echo "slot 1 holds" n |.
+  echo ([Some 1, Nothing] map (| Nothing => 0 | Some n => n * 10))
+```
+
+- After `e ->`, each `|` line is a pattern, not a condition. `Some n` needs no parentheses, and `n` is bound in its result.
+- The first arm that matches gives the value. `otherwise` and `_` match anything. If none matches, the program stops with the no-match error.
+- A result can be a block on the lines below. As with guards, `|.` closes the last block when more statements follow.
+- Arms in parentheses, `(| … )`, are a function: a step of a pipeline, or the function you give to `map` or `filter`. They can use the names around them.
 
 ---
 
@@ -190,9 +220,9 @@ Whenever you would think in another language *"I'll write a `while` loop with an
 ```ridgun
 find char loop String Int Int Int    => Int
 find char loop text   pos end target =
-  | pos >= end                       = -1
-  | (str char at text pos) == target = pos
-  | otherwise                        = find char loop text (pos + 1) end target
+  | pos >= end                       => -1
+  | (str char at text pos) == target => pos
+  | otherwise                        => find char loop text (pos + 1) end target
 
 find char String Int    => Int
 find char text   target =  find char loop text 0 (str len text) target

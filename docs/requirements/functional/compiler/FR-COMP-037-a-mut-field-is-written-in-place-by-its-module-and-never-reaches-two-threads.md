@@ -4,7 +4,7 @@ title: A `mut` field is written in place by its module and never reaches two thr
 status: approved
 priority: should
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-05
 depends_on: [FR-COMP-025, FR-COMP-032]
 related: [ADR-0024, ADR-0020, FR-COMP-020, FR-COMP-035]
 verified_by: [TS-COMP-037]
@@ -64,6 +64,17 @@ Each message names the field or the value, its type or its module, and FR-COMP-0
 - `a '||' branch cannot take 'cs' to another thread: ... (FR-COMP-037)`
 - `an 'idem ::' function cannot take or give a value with a mut field: its result is shared by every thread (FR-COMP-037)`
 
+## A tensor filled from a mutable value
+```ridgun
+        t = Tensor[Counter * 3] with c
+```
+1. When the element type is mutable, each element gets its own copy of `v` as it is at that moment. No element is tied to `v` or to another element.
+2. The copy is made once for each element, when the tensor is made.
+3. The copy reaches every mutable part of `v`: a record inside a record, a list, a `Maybe`, a tuple, the rows of a tensor of rank 2, a type with type arguments, a type that holds itself.
+4. Parts that are not mutable (numbers, texts, records without `mut`) are shared, as before. A tensor of a type that is not mutable is filled as before.
+5. `d = c` and `t_(i) = c` still give the same record, not a copy.
+6. A function held in `v` is not copied: what it captured stays shared.
+
 ## Why
 - Some values of a record change over time, like a count.
 - Without `mut`, you need `with` (a new record) or a tensor of one element.
@@ -82,6 +93,7 @@ Each message names the field or the value, its type or its module, and FR-COMP-0
 10. Sending a `MyStruct` to an agent does not compile.
 11. An `idem ::` function that gives a `MyStruct` does not compile.
 12. A generic function is allowed in `||map` with `Int` and refused with `MyStruct`.
+13. `Tensor[Counter * 3] with c`: a write to one element, or to `c`, changes no other element; also through nested records, lists, `Maybe`, tuples, rows, type arguments and a type that holds itself.
 
 ## Not included
 - Reading a field as `s.total`.

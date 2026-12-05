@@ -9,31 +9,31 @@
 
 fn :: first Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
       first a b k =
-        | k <= 0 = (a, b)
-        | otherwise =
+        | k <= 0 => (a, b)
+        | otherwise =>
           a1 = a_i + b_i
           b1 = (b_i xor a1_i) rotl 7
           first a1 b1 (k - 1)
 
 fn :: wide Int Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n] Tensor[U32 * n]
       wide k a b =
-        | k == 0 = (a, b)
-        | otherwise =
+        | k == 0 => (a, b)
+        | otherwise =>
           a1 = a_i + b_i
           b1 = (b_i xor a1_i) rotl 7
           wide (k - 1) a1 b1
 
 fn :: rep first Tensor[U32 * 16] Tensor[U32 * 16] Int Int => Int
       rep first a b m acc =
-        | m <= 0 = acc
-        | otherwise =
+        | m <= 0 => acc
+        | otherwise =>
           x, y = first a b 10
           rep first a b (m - 1) (acc + x_(0) + y_(3))
 
 fn :: rep wide Tensor[U32 * 16] Tensor[U32 * 16] Int Int => Int
       rep wide a b m acc =
-        | m <= 0 = acc
-        | otherwise =
+        | m <= 0 => acc
+        | otherwise =>
           x, y = wide 10 a b
           rep wide a b (m - 1) (acc + x_(0) + y_(3))
 
@@ -51,5 +51,5 @@ fn :: main => ()
 
 fn :: verdict Int Int => ()
       verdict first wide =
-        | wide * 10 <= first * 13 = echo "any way of writing: ok"
-        | otherwise = echo ("any way of writing: " + (int to str (wide / 1000000)) + " ms against " + (int to str (first / 1000000)) + " ms in the way 1.0.87 took")
+        | wide * 10 <= first * 13 => echo "any way of writing: ok"
+        | otherwise => echo ("any way of writing: " + (int to str (wide / 1000000)) + " ms against " + (int to str (first / 1000000)) + " ms in the way 1.0.87 took")

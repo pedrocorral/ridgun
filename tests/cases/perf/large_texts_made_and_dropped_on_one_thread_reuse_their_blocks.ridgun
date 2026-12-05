@@ -9,16 +9,16 @@
 
 fn :: doubled String Int => String
       doubled s n =
-        | (str len s) >= n = s
-        | otherwise        = doubled (s + s) n
+        | (str len s) >= n => s
+        | otherwise        => doubled (s + s) n
 
 fn :: made Int => String
       made i =  str slice (doubled "v" 11000) 0 (5000 + 111 * (i % 55))
 
 fn :: loop Int Int => Int
       loop i sum =
-        | i >= 300000 = sum
-        | otherwise   = loop (i + 1) (sum + (str len (made i)))
+        | i >= 300000 => sum
+        | otherwise   => loop (i + 1) (sum + (str len (made i)))
 
 fn :: main => ()
       main =  echo (int to str (loop 0 0))

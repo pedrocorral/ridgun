@@ -45,8 +45,8 @@ fn :: parse header packet String => Int Int [String String] String
 fn :: lookup header [String String] String => String
       lookup header []              _      =  "missing"
       lookup header ((k, v):rest)   key =
-        | k == key  = v
-        | otherwise = lookup header rest key
+        | k == key  => v
+        | otherwise => lookup header rest key
 
 fn :: area Shape      => Int
       area (Circle r) =  3 * r * r
@@ -55,9 +55,9 @@ fn :: area Shape      => Int
 -- 3. Natural-Language Mixfix Operator (`op ::`) with `=` + `|` Guards
 op :: clamp Int between Int and Int => Int
       clamp x   between lo  and hi  =
-        | x < lo    = lo
-        | x > hi    = hi
-        | otherwise = x
+        | x < lo    => lo
+        | x > hi    => hi
+        | otherwise => x
 
 -- 4. Contextual `type` and `with` Inside Mixfix & Record Updates
 op :: format String type String with Int  => String
@@ -69,22 +69,22 @@ fn :: enable tls ServerSpec => ServerSpec
 -- 5. Deeply Nested Decision Trees (`|`) with Compact Inline `|.` Closers
 fn :: route request Int    Int  Bool      Bool     Int        Int          => Int
       route request method role is_signed is_admin payload_kb rate_limited =
-        | method == 0 =
-          | payload_kb == 0 = 204
-          | otherwise       = 200 |.
-        | method == 1 =
-          | not is_signed = 401
-          | otherwise =
-            | rate_limited > 0 =
-              | is_admin =
-                | payload_kb > 10000 = 413
-                | otherwise          = 202 |.
-              | otherwise = 429 |.
-            | payload_kb > 1000 =
-              | role >= 2 and is_admin = 201
-              | otherwise              = 413 |.
-            | otherwise = 201 |.
-        | otherwise = 405
+        | method == 0 =>
+          | payload_kb == 0 => 204
+          | otherwise       => 200 |.
+        | method == 1 =>
+          | not is_signed => 401
+          | otherwise =>
+            | rate_limited > 0 =>
+              | is_admin =>
+                | payload_kb > 10000 => 413
+                | otherwise          => 202 |.
+              | otherwise => 429 |.
+            | payload_kb > 1000 =>
+              | role >= 2 and is_admin => 201
+              | otherwise              => 413 |.
+            | otherwise => 201 |.
+        | otherwise => 405
 
 -- 6. Parallel DAG Blocks (`|| expr -> var`, no `where`) & `||.` Closers
 fn :: parallel dag calc Int  => Int
@@ -99,16 +99,16 @@ fn :: parallel dag block Int  => Int
         || base + 10          -> left
         || base * 2           -> right ||.
         bonus =
-          | left > 15 = 5
-          | otherwise = 0 |.
+          | left > 15 => 5
+          | otherwise => 0 |.
         left + right + bonus
 
 -- 7. Immutable (`x = ...`) vs Explicit Mutable (`mut x = ...`) Bindings
 fn :: compute invoice Bool   Int => Int
       compute invoice is_vip raw =
         discount =
-          | is_vip and raw > 50 = 20
-          | otherwise           = 0
+          | is_vip and raw > 50 => 20
+          | otherwise           => 0
         mut total = raw - discount
         total = total + 5
         total
@@ -182,8 +182,8 @@ fn :: demo generics and closures Int => Int
 op :: [Int] compact limit Int => [Int]
       []     compact limit _   =  []
       (x:xs) compact limit lim =
-        | x <= lim  = [x] :: (xs compact limit lim)
-        | otherwise = xs compact limit lim
+        | x <= lim  => [x] :: (xs compact limit lim)
+        | otherwise => xs compact limit lim
 
 fn :: combine status Int  String => String
       combine status code msg    =  "{code}:{msg}"

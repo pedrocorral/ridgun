@@ -39,8 +39,8 @@ fn :: make Int => [Int]
 
 fn :: many Rec [Int] Int Int => Int
       many r xs n acc =
-        | n <= 0 = acc
-        | otherwise = many r xs (n - 1) (acc + (first of xs) + (first of (r_items r)))
+        | n <= 0 => acc
+        | otherwise => many r xs (n - 1) (acc + (first of xs) + (first of (r_items r)))
 
 fn :: main => ()
       main =

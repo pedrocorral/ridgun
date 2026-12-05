@@ -13,8 +13,8 @@ fn :: texts Int => [String]
 
 fn :: texts from Int [String] => [String]
       texts from n acc =
-        | n <= 0 = acc
-        | otherwise = texts from (n - 1) (["text " + (int to str n)] :: acc)
+        | n <= 0 => acc
+        | otherwise => texts from (n - 1) (["text " + (int to str n)] :: acc)
 
 fn :: lengths [String] Int => Int
       lengths [] acc =  acc
@@ -22,8 +22,8 @@ fn :: lengths [String] Int => Int
 
 fn :: ask all (Agent Int [String]) (Agent Int [String]) (Agent Int [String]) (Agent Int [String]) Int Int => Int
       ask all a b c d k acc =
-        | k <= 0 = acc
-        | otherwise =
+        | k <= 0 => acc
+        | otherwise =>
           ra = ask 400 to a
           rb = ask 400 to b
           rc = ask 400 to c

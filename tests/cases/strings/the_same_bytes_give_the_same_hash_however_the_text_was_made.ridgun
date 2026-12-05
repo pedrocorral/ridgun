@@ -10,16 +10,16 @@
 
 fn :: grow Int String => String
       grow k acc =
-        | k == 0 = acc
-        | otherwise = grow (k - 1) (acc + acc)
+        | k == 0 => acc
+        | otherwise => grow (k - 1) (acc + acc)
 
 fn :: bytes upto Int => Tensor[U8]
       bytes upto n =  fill (Tensor[U8 * n]) 0 n
 
 fn :: fill Tensor[U8] Int Int => Tensor[U8]
       fill t i n =
-        | i >= n = t
-        | otherwise =
+        | i >= n => t
+        | otherwise =>
           t_(i) = i
           fill t (i + 1) n
 

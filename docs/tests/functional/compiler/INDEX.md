@@ -37,3 +37,4 @@
 | `TS-COMP-035-idem-functions.md` | An `idem ::` function runs its body once for each different arguments, also across threads; a call of itself with the same arguments and a function parameter are errors | Changing `idem ::`, its runtime table or its build errors |
 | `TS-COMP-036-steps-that-repeat.md` | A function that calls itself after one loop on tensors is taken as that loop done n times in eleven ways of writing and not in seven others, with the values of the function as written; what it costs; the check that a step is taken. |
 | `TS-COMP-037-mut-fields.md` | A `mut` field is written in place by its module; no mutable value reaches another thread | FR-COMP-037 |
+| `TS-COMP-038-one-meaning-per-operator-and-pattern-arms.md` | Guards give with `=>`; a value flows into pattern arms; `Maybe` / `Nothing` / `Some`; old forms refused | FR-COMP-038 |

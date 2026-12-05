@@ -19,9 +19,9 @@ fn :: area Shape      => Int
 
 op :: clamp Int between Int and Int => Int
       clamp x   between lo  and hi =
-        | x < lo = lo
-        | x > hi = hi
-        | otherwise = x
+        | x < lo => lo
+        | x > hi => hi
+        | otherwise => x
 
 fn :: sum int list [Int]  => Int
       sum int list []     =  0
@@ -63,18 +63,18 @@ op :: format String type String with Int  => String
 
 fn :: guard block calc Int Int   => Int
       guard block calc idx limit =
-        | idx >= limit =
+        | idx >= limit =>
           capped = limit - 1
           scaled = capped * 2
           scaled + 10
-        | otherwise =
+        | otherwise =>
           next_i = idx + 1
           next_i * 3
 
 fn :: elegir Bool [Int] [Int] => [Int]
       elegir cond a     b =
-        | cond = a
-        | otherwise = b
+        | cond => a
+        | otherwise => b
 
 -- @tests TS-COMP-002
 fn :: cmm trace elegir Bool => Int Int Int Int Int Int
@@ -136,40 +136,40 @@ fn :: rmm2 trace nested => Int Int Int
 -- 1. Unified `=` before `|` and 4-level nested decision tree with inline `|.` closers
 fn :: route request Int Int Bool Bool Int Int => Int
       route request method role is_signed is_admin payload_kb rate_limited =
-        | method == 0 =
-          | payload_kb == 0 = 204
-          | otherwise = 200 |.
-        | method == 1 =
-          | not is_signed = 401
-          | otherwise =
+        | method == 0 =>
+          | payload_kb == 0 => 204
+          | otherwise => 200 |.
+        | method == 1 =>
+          | not is_signed => 401
+          | otherwise =>
             -- Level 2: signed POST request
-            | rate_limited > 0 =
+            | rate_limited > 0 =>
               -- Level 3: rate-limited check
-              | is_admin =
+              | is_admin =>
                 -- Level 4: admin override under rate limit
-                | payload_kb > 10000 = 413
-                | otherwise = 202 |.
-              | otherwise = 429 |.
-            | payload_kb > 1000 =
+                | payload_kb > 10000 => 413
+                | otherwise => 202 |.
+              | otherwise => 429 |.
+            | payload_kb > 1000 =>
               -- Level 3: back from Level 4 via `|.`!
-              | role >= 2 and is_admin = 201
-              | otherwise = 413 |.
-            | otherwise = 201 |.
-        | method == 2 and (is_admin or role >= 3) = 200
-        | otherwise = 405
+              | role >= 2 and is_admin => 201
+              | otherwise => 413 |.
+            | otherwise => 201 |.
+        | method == 2 and (is_admin or role >= 3) => 200
+        | otherwise => 405
 
 -- 2. Local variable assigned via guard block (`x =\n  | ...`) and inline `|.`
 fn :: compute shipping Bool   Int    Bool       => Int
       compute shipping is_vip weight is_express =
         base_fee =
-          | is_vip =
-            | weight > 50 = 10
-            | otherwise = 0 |.
-          | weight > 50 = 35
-          | otherwise = 15
+          | is_vip =>
+            | weight > 50 => 10
+            | otherwise => 0 |.
+          | weight > 50 => 35
+          | otherwise => 15
         surcharge =
-          | is_express and not is_vip = 12
-          | otherwise = 0
+          | is_express and not is_vip => 12
+          | otherwise => 0
         base_fee + surcharge
 
 -- 3. Parallel DAG bindings (`|| expr -> var`) without `where` + inline `||.`
@@ -304,8 +304,8 @@ fn :: parse header packet String => Int Int [String String] String
 fn :: lookup header [String String] String => String
       lookup header []              _      =  "missing"
       lookup header ((k, v):rest)   key =
-        | k == key = v
-        | otherwise = lookup header rest key
+        | k == key => v
+        | otherwise => lookup header rest key
 
 fn :: unpack nested tuple (Int [String String] String) => String
       unpack nested tuple (code, hdrs, msg)            =
@@ -326,8 +326,8 @@ fn :: default config => Config
 
 fn :: check status Config => Status
       check status cfg =
-        | (port cfg) == 8080 = Ok 200
-        | otherwise = Failed "custom-port"
+        | (port cfg) == 8080 => Ok 200
+        | otherwise => Failed "custom-port"
 
 fn :: bump port Config Int => Config
       bump port cfg delta =
@@ -346,8 +346,8 @@ fn :: default config => Config
 
 fn :: check status Config => Status
       check status cfg =
-        | (port cfg) == 5432 = Ok "connected"
-        | otherwise = Failed (port cfg)
+        | (port cfg) == 5432 => Ok "connected"
+        | otherwise => Failed (port cfg)
 
 fn :: bump port Config Int => Config
       bump port cfg delta =
@@ -412,8 +412,8 @@ fn :: run lazy thunk (=> Int) => Int
 op :: [Int] compact limit Int => [Int]
       [] compact limit _ = []
       (x:xs) compact limit lim =
-        | x <= lim = [x] :: (xs compact limit lim)
-        | otherwise = xs compact limit lim
+        | x <= lim => [x] :: (xs compact limit lim)
+        | otherwise => xs compact limit lim
 
 fn :: combine code msg Int String => String
       combine code msg code msg = "{code}:{msg}"

@@ -9,8 +9,8 @@
 
 fn :: grow Int String => String
       grow k acc =
-        | k == 0 = acc
-        | otherwise = grow (k - 1) (acc + acc)
+        | k == 0 => acc
+        | otherwise => grow (k - 1) (acc + acc)
 
 fn :: bool text Bool => String
       bool text True =  "True"
@@ -19,8 +19,8 @@ fn :: bool text Bool => String
 -- one text for each place, of length (i * k) % 257, dropped as soon as its length is added
 fn :: sum lengths String Int Int Int => Int
       sum lengths big i k total =
-        | i >= 200000 = total
-        | otherwise = sum lengths big (i + 1) k (total + (str len (str slice big 0 ((i * k) % 257))))
+        | i >= 200000 => total
+        | otherwise => sum lengths big (i + 1) k (total + (str len (str slice big 0 ((i * k) % 257))))
 
 fn :: make texts Int => Int
       make texts k =  sum lengths (grow 9 "0123456789abcdef") 0 k 0

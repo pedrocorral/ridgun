@@ -106,11 +106,11 @@ See the difference?
 
 ---
 
-## 6.4. `Option` and `Result`: When Something Might Be Missing or Might Fail
+## 6.4. `Maybe` and `Result`: When Something Might Be Missing or Might Fail
 
 Because Ridgun has neither `null` nor uncaught exceptions flying through the call stack (`throw new Exception()`), the language ships with two built-in universal sum types:
 
-1. **`Option`**: either you have **`Some value`**, or you have **`None`** (nothing).
+1. **`Maybe`**: either you have **`Some value`**, or you have **`Nothing`** (nothing).
 2. **`Result`**: either the operation succeeded (**`Ok value`**), or it failed for a specific reason (**`Err error`**).
 
 ```ridgun

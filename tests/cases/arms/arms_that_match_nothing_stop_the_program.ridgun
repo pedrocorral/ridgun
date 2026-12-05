@@ -1,0 +1,16 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: a value that no arm matches stops the program with the error of a call that no clause matches, and status 1
+-- source: FR-COMP-038 "Pattern arms" 6, AC 5; FR-COMP-017
+-- expect-output:
+--   before
+--   runtime error: no clause of function '__rg_lambda_0' matches its arguments
+-- expect-exit: 1
+
+fn :: main => ()
+      main =
+        echo "before"
+        v = Some 3
+        r = v ->
+          | Nothing => 0
+        echo r

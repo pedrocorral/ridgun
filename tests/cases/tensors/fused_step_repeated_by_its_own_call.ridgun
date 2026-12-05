@@ -12,8 +12,8 @@
 -- as one loop
 fn :: rounds Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n]
       rounds a b c d k =
-        | k <= 0 = (a, b, c, d)
-        | otherwise =
+        | k <= 0 => (a, b, c, d)
+        | otherwise =>
           a1 = a_i + b_i
           d1 = (d_i xor a1_i) rotl 16
           c1 = c_i + d1_i
@@ -30,15 +30,15 @@ fn :: quarter Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] =>
 
 fn :: by steps Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n]
       by steps a b c d k =
-        | k <= 0 = (a, b, c, d)
-        | otherwise =
+        | k <= 0 => (a, b, c, d)
+        | otherwise =>
           a1, b1, c1, d1 = quarter a b c d
           by steps a1 b1 c1 d1 (k - 1)
 
 fn :: numbered Tensor[U32 * n] Int Int Int => Tensor[U32 * n]
       numbered t first i n =
-        | i >= n = t
-        | otherwise =
+        | i >= n => t
+        | otherwise =>
           t_(i) = (first + (i * 2654435761)) % 4294967296
           numbered t first (i + 1) n
 

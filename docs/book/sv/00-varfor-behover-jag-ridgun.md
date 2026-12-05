@@ -46,11 +46,11 @@ I Ridgun **är koden den tabellen**:
 ```ridgun
 auktorisera String  String     Bool  Int  => String
 auktorisera "aktiv" "admin"    _     kvot =
-  | kvot > 0  = "Bearbetar begäran"
-  | otherwise = "Nekad: ingen kvot"
+  | kvot > 0  => "Bearbetar begäran"
+  | otherwise => "Nekad: ingen kvot"
 auktorisera "aktiv" "redaktor" True  kvot =
-  | kvot > 0  = "Bearbetar begäran"
-  | otherwise = "Nekad: ingen kvot"
+  | kvot > 0  => "Bearbetar begäran"
+  | otherwise => "Nekad: ingen kvot"
 auktorisera _       _          _     _    =  "Nekad: obehörig"
 ```
 

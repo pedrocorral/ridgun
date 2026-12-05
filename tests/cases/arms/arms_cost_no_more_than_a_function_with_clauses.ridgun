@@ -1,0 +1,32 @@
+-- @tests TS-COMP-038
+-- aspect: speed
+-- case: three million values taken apart by arms in parentheses given to a function take no more time than the same values taken apart by a named function with the same clauses, and give the same sum; the arms are lifted to such a function
+-- source: FR-COMP-038 "Arms as a function"; ADR-0025 decision 2
+-- expect-output:
+--   same: True
+--   arms: ok
+
+fn :: value of (Maybe Int) => Int
+      value of Nothing =  0
+      value of (Some n) =  n
+
+fn :: sum with ((Maybe Int) => Int) Int Int => Int
+      sum with f 0 acc =  acc
+      sum with f k acc =
+        | k % 3 == 0 => sum with f (k - 1) (acc + (f Nothing))
+        | otherwise  => sum with f (k - 1) (acc + (f (Some k)))
+
+fn :: main => ()
+      main =
+        t0 = sys time ns
+        a = sum with (m => value of m) 3000000 0
+        t1 = sys time ns
+        b = sum with (| Nothing => 0 | Some n => n) 3000000 0
+        t2 = sys time ns
+        echo "same:" (a == b)
+        verdict (t1 - t0) (t2 - t1)
+
+fn :: verdict Int Int => ()
+      verdict named arms =
+        | arms <= named + (named / 10) => echo "arms: ok"
+        | otherwise => echo ("arms: " + (int to str (arms / 1000000)) + " ms against " + (int to str (named / 1000000)) + " ms with a named function")

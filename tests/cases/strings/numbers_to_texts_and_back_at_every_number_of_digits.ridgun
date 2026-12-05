@@ -12,14 +12,14 @@ fn :: power Int Int => Int
 -- the digits of a number without its sign; 0 has one
 fn :: digits Int => Int
       digits x =
-        | x < 0 = digits (0 - x)
-        | x < 10 = 1
-        | otherwise = 1 + (digits (x / 10))
+        | x < 0 => digits (0 - x)
+        | x < 10 => 1
+        | otherwise => 1 + (digits (x / 10))
 
 fn :: sign Int => Int
       sign x =
-        | x < 0 = 1
-        | otherwise = 0
+        | x < 0 => 1
+        | otherwise => 0
 
 fn :: miss Bool => Int
       miss True =  0
@@ -35,8 +35,8 @@ fn :: wrong for k Int => Int
 
 fn :: walk Int Int Int => Int
       walk k last bad =
-        | k > last = bad
-        | otherwise = walk (k + 1) last (bad + (wrong for k (power k 1)))
+        | k > last => bad
+        | otherwise => walk (k + 1) last (bad + (wrong for k (power k 1)))
 
 fn :: main => ()
       main =  echo ("76 numbers, wrong: " + (int to str (walk 0 18 0)))

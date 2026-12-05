@@ -8,8 +8,8 @@
 
 fn :: grow Int String => String
       grow k acc =
-        | k == 0 = acc
-        | otherwise = grow (k - 1) (acc + acc)
+        | k == 0 => acc
+        | otherwise => grow (k - 1) (acc + acc)
 
 fn :: bool text Bool => String
       bool text True =  "True"
@@ -20,19 +20,19 @@ fn :: next byte Int => String
 
 fn :: count wrong lengths String Int Int Int => Int
       count wrong lengths s i n bad =
-        | i >= n = bad + (if wrong (str len s) n)
-        | (str len s) != i = count wrong lengths (s + (next byte i)) (i + 1) n (bad + 1)
-        | otherwise = count wrong lengths (s + (next byte i)) (i + 1) n bad
+        | i >= n => bad + (if wrong (str len s) n)
+        | (str len s) != i => count wrong lengths (s + (next byte i)) (i + 1) n (bad + 1)
+        | otherwise => count wrong lengths (s + (next byte i)) (i + 1) n bad
 
 fn :: if wrong Int Int => Int
       if wrong a b =
-        | a != b = 1
-        | otherwise = 0
+        | a != b => 1
+        | otherwise => 0
 
 fn :: build String Int Int => String
       build s i n =
-        | i >= n = s
-        | otherwise = build (s + (next byte i)) (i + 1) n
+        | i >= n => s
+        | otherwise => build (s + (next byte i)) (i + 1) n
 
 fn :: main => ()
       main =

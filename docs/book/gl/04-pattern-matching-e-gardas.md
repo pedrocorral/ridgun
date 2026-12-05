@@ -44,18 +44,18 @@ Cando o resultado depende dunha desigualdade ou dunha combinación lóxica, desp
 ```ridgun
 cualificar Int  => String
 cualificar nota =
-  | nota < 0   = "Nota imposible (puntos negativos?)"
-  | nota < 5   = "Suspenso"
-  | nota < 7   = "Aprobado"
-  | nota < 9   = "Notable"
-  | nota <= 10 = "Sobresaliente"
-  | otherwise  = "Pasácheste da escala"
+  | nota < 0   => "Nota imposible (puntos negativos?)"
+  | nota < 5   => "Suspenso"
+  | nota < 7   => "Aprobado"
+  | nota < 9   => "Notable"
+  | nota <= 10 => "Sobresaliente"
+  | otherwise  => "Pasácheste da escala"
 ```
 
 Mírao ben:
 - O signo `=` da cabeceira (`cualificar nota =`) alíñase debaixo de `=>` igual ca en calquera outra función.
-- Debaixo lese de arriba abaixo igual ca unha táboa de tarifas: cada liña `| condicion = resultado` compróbase en orde. En canto unha dá `True`, devolve ese resultado e rematou.
-- Ao final pos **`| otherwise = ...`**, que significa literalmente *"en calquera outro caso"* (a túa rede de seguridade para que nunca quede un camiño sen retorno).
+- Debaixo lese de arriba abaixo igual ca unha táboa de tarifas: cada liña `| condicion => resultado` compróbase en orde. En canto unha dá `True`, devolve ese resultado e rematou.
+- Ao final pos **`| otherwise => ...`**, que significa literalmente *"en calquera outro caso"* (a túa rede de seguridade para que nunca quede un camiño sen retorno).
 
 ### Lóxica booleana en minúsculas claras (`and`, `or`, `xor`, `not`)
 Fixácheste en que moitas linguaxes usan `|` para bits, `||` para booleanos, `!` para negar... e cando les unha condición complexa parece que un gato camiñou sobre o teclado (`if (!a && (b || c))`)?
@@ -73,9 +73,9 @@ Mira que limpo queda o clásico problema dos anos bisestos:
 ```ridgun
 e bisesto Int => Bool
 e bisesto a   =
-  | (a % 400) == 0                  = True
-  | (a % 4) == 0 and (a % 100) != 0 = True
-  | otherwise                       = False
+  | (a % 400) == 0                  => True
+  | (a % 4) == 0 and (a % 100) != 0 => True
+  | otherwise                       => False
 ```
 
 Cero símbolos crípticos. Leo alguén que non sabe Ridgun e enténdeo á primeira.
@@ -87,62 +87,92 @@ Como en Ridgun todo `=` segue a mesma regra, **tamén podes usar `|` para asigna
 prezo billete Int  Bool                => Int
 prezo billete base e_familia_numerosa  =
   desconto =
-    | e_familia_numerosa = 20
-    | base > 100         = 10
-    | otherwise          = 0
+    | e_familia_numerosa => 20
+    | base > 100         => 10
+    | otherwise          => 0
   base - (base * desconto / 100)
 ```
 
 ### Árbores de decisión aniñadas e o limitador compacto `|.`
-*"E se dentro dunha rama `| cond =` ou `| otherwise =` quero abrir outra sub-árbore de gardas `|` de 3 ou 4 niveis de profundidade e logo volver a un nivel superior?"*
+*"E se dentro dunha rama `| cond =>` ou `| otherwise =>` quero abrir outra sub-árbore de gardas `|` de 3 ou 4 niveis de profundidade e logo volver a un nivel superior?"*
 
-Podes aniñar `|` dentro de `|` tantos niveis como queiras. E cando un bloque `|` aniñado remata pero debaixo seguen máis ramas dun nivel pai (ou máis sentenzas do bloque), colocas **`|.`** ao final da súa última liña (`| otherwise = valor |.`) para indicar sen ningunha ambigüidade que esa sub-árbore se pecha e volves ao nivel anterior:
+Podes aniñar `|` dentro de `|` tantos niveis como queiras. E cando un bloque `|` aniñado remata pero debaixo seguen máis ramas dun nivel pai (ou máis sentenzas do bloque), colocas **`|.`** ao final da súa última liña (`| otherwise => valor |.`) para indicar sen ningunha ambigüidade que esa sub-árbore se pecha e volves ao nivel anterior:
 
 ```ridgun
 encaminar peticion Int    Int Bool     Bool    Int       Int      => Int
 encaminar peticion metodo rol asinada  e_admin tamano_kb limitado =
-  | metodo == 0 =
-    | tamano_kb == 0 = 204
-    | otherwise      = 200 |.
-  | metodo == 1 =
-    | not asinada = 401
-    | otherwise =
+  | metodo == 0 =>
+    | tamano_kb == 0 => 204
+    | otherwise      => 200 |.
+  | metodo == 1 =>
+    | not asinada => 401
+    | otherwise =>
       -- Nivel 2: petición POST asinada
-      | limitado > 0 =
+      | limitado > 0 =>
         -- Nivel 3: control de rate-limit
-        | e_admin =
+        | e_admin =>
           -- Nivel 4: excepción para administradores
-          | tamano_kb > 10000 = 413
-          | otherwise         = 202 |.
-        | otherwise = 429 |.
-      | tamano_kb > 1000 =
+          | tamano_kb > 10000 => 413
+          | otherwise         => 202 |.
+        | otherwise => 429 |.
+      | tamano_kb > 1000 =>
         -- Nivel 3: volvemos desde o Nivel 4 grazas a `|.`
-        | rol >= 2 and e_admin = 201
-        | otherwise            = 413 |.
-      | otherwise = 201 |.
-  | otherwise = 405
+        | rol >= 2 and e_admin => 201
+        | otherwise            => 413 |.
+      | otherwise => 201 |.
+  | otherwise => 405
 ```
 
 Fíxate no limpo que é:
 - Nunha árbore simple de 1 nivel (ou ao final de toda a función) **nunca fai falta poñer `|.`** (sería ruído innecesario).
 - Só escribes `|.` ao pechar unha rama aniñada cando debaixo continúa unha rama dun nivel superior.
 
-### Bloques de varias liñas dentro dunha garda (`| cond =` + bloque sangrado)
-Igual que despois do `=` dunha función normal podes abrir un bloque sangrado de varias liñas, **despois do `=` de calquera garda `| cond =` ou `| otherwise =` tamén podes facer un salto de liña e abrir un bloque secuencial**:
+### Bloques de varias liñas dentro dunha garda (`| cond =>` + bloque sangrado)
+Igual que despois do `=` dunha función normal podes abrir un bloque sangrado de varias liñas, **despois do `=` de calquera garda `| cond =>` ou `| otherwise =>` tamén podes facer un salto de liña e abrir un bloque secuencial**:
 
 ```ridgun
 axustar fiestra Int Int    => Int
 axustar fiestra idx limite =
-  | idx >= limite =
+  | idx >= limite =>
       tope = limite - 1
       escalado = tope * 2
       escalado + 10
-  | otherwise =
+  | otherwise =>
       seguinte = idx + 1
       seguinte * 2
 ```
 
 Cada rama da garda ten o seu propio bloque local limpo e a súa última liña é o valor que devolve esa rama.
+
+---
+
+
+### Escoller por patrón onde estás: `valor ->` e ramas
+As cláusulas dunha función escollen por patrón. Se queres escoller xusto onde está o valor, mesmo dentro de `main`, deixa que o valor flúa con `->` cara a unhas *ramas*: unha `| patrón => resultado` por liña. O mesmo `=>` que pecha unha garda pecha unha rama.
+
+```ridgun
+describe (Maybe Int) => Int
+describe m =  m ->
+  | Nothing   => -1
+  | Some 10   => 0
+  | Some n    => n
+  | otherwise => 1
+
+main =
+  t = Tensor[(Maybe Int) * 2] with Nothing
+  t_(1) = Some 7
+  t_(1) ->
+    | Nothing =>
+        echo "slot 1 is empty"
+    | Some n  =>
+        echo "slot 1 holds" n |.
+  echo ([Some 1, Nothing] map (| Nothing => 0 | Some n => n * 10))
+```
+
+- Despois de `e ->`, cada liña `|` é un patrón, non unha condición. `Some n` non precisa parénteses, e `n` queda ligado no seu resultado.
+- A primeira rama que encaixa dá o valor. `otherwise` e `_` encaixan con todo. Se ningunha encaixa, o programa detense co erro de que ningunha cláusula encaixa.
+- Un resultado pode ser un bloque nas liñas de abaixo. Igual que coas gardas, `|.` pecha o último bloque cando seguen máis sentenzas.
+- As ramas entre parénteses, `(| … )`, son unha función: un paso dun pipeline, ou a función que lle dás a `map` ou a `filter`. Poden usar os nomes que as rodean.
 
 ---
 
@@ -190,9 +220,9 @@ Cada vez que noutra linguaxe pensarías *"vou facer un bucle `while` cun índice
 ```ridgun
 buscar caracter loop String Int Int Int     => Int
 buscar caracter loop texto  pos fin buscado =
-  | pos >= fin                         = -1
-  | (str char at texto pos) == buscado = pos
-  | otherwise                          = buscar caracter loop texto (pos + 1) fin buscado
+  | pos >= fin                         => -1
+  | (str char at texto pos) == buscado => pos
+  | otherwise                          => buscar caracter loop texto (pos + 1) fin buscado
 
 buscar caracter String Int     => Int
 buscar caracter texto  buscado =  buscar caracter loop texto 0 (str len texto) buscado

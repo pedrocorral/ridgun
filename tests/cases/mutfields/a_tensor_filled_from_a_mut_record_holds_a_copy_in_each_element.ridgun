@@ -1,0 +1,35 @@
+-- @tests TS-COMP-037
+-- aspect: result, targets, context
+-- case: `Tensor[Counter * 3] with c`, with Counter declared in another module with a `mut` field: each element is a copy of c as it was; writing element 0 leaves element 1 and c as they were, and a later write to c reaches no element
+-- source: FR-COMP-037 "A tensor filled from a mutable value", AC 13
+-- expect-output:
+--   1 0 0
+--   1 0 5
+
+module :: counter
+
+type Counter = mut total: Int, name: String
+
+fn :: new counter String => Counter
+      new counter n =  Counter 0 n
+
+op :: Counter bump => ()
+      c bump =
+        c.total = (total c) + 1
+
+fn :: set total Counter Int => ()
+      set total c n =
+        c.total = n
+
+module :: main
+
+import counter
+
+fn :: main => ()
+      main =
+        c = new counter "x"
+        t = Tensor[Counter * 3] with c
+        (t_(0)) bump
+        echo (total (t_(0))) (total (t_(1))) (total c)
+        set total c 5
+        echo (total (t_(0))) (total (t_(2))) (total c)

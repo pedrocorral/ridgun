@@ -50,7 +50,7 @@ type Conf = host: String, port: Int
 
 -- Sum type (variants)
 type Result = Ok Int | Err String
-type Option = Some Int | None
+type Maybe = Some Int | Nothing
 
 -- Recursive type (tree still uses ADT since only lists are native)
 type Tree = Leaf Int | Node Tree Tree

@@ -107,7 +107,7 @@ Ridgun försöker inte uppfinna ett fyrkantigt hjul på nytt; det lånar skamlö
 
 | Från vem | Vad Ridgun lånar | Vad det lämnar utanför (för din mentala hälsas skull) |
 |---|---|---|
-| **Haskell / ML** | Rena funktioner, mönstermatchning (*pattern matching*) per fall, algebraiska datatyper (`Option`, `Result`) och polymorfism (`A`..`Z`). | De abstrakta monaderna, de 40 `LANGUAGE`-pragmana och skräpsamlaren. |
+| **Haskell / ML** | Rena funktioner, mönstermatchning (*pattern matching*) per fall, algebraiska datatyper (`Maybe`, `Result`) och polymorfism (`A`..`Z`). | De abstrakta monaderna, de 40 `LANGUAGE`-pragmana och skräpsamlaren. |
 | **J / APL** | Besattheten av kodens tabellform, inbyggda tensorer och sekvensmasker (`s(_ + _)`). | De hieroglyfiska symbolerna som är omöjliga att skriva på ett vanligt tangentbord. |
 | **Rust / C** | Små inbyggda ELF-binärer, noll GC, minneskontroll (`with region`) och POSIX-systemanrop. | Den ständiga kampen med *borrow checker*, livstider `'a` och syntaktisk mångordighet. |
 | **Erlang / Go** | Isolerade agenter (`agent`, `send ... to`, `receive from`) och samtidighet via kanaler (`new bounded channel`). | `nil`-pekare och delade muteringar av misstag. |
@@ -148,8 +148,8 @@ stop server
 I alla andra språk lever typsignaturen sitt eget liv på en rad och funktionskroppen ligger nedanför som ett vanligt textstycke.
 I Ridgun **är typsignaturen bokstavligen tabellens rubrikrad**, och varje fall nedanför justerar varje mönster rakt under sin typ och varje `=` under `=>`:
 ```ridgun
-dividera Int Int => Option
-dividera _   0   =  None
+dividera Int Int => Maybe
+dividera _   0   =  Nothing
 dividera a   b   =  Some (a / b)
 ```
 Ingen annan behandlar signaturen och ekvationerna som en enda visuell matris som verifieras av kompilatorn och formges automatiskt av `stable format`.
@@ -160,9 +160,9 @@ I Ridgun kan du skapa **operatorer som är läsbara fraser med så många typade
 ```ridgun
 op :: Int begransad mellan Int och Int => Int
       x   begransad mellan min och max =
-        | x < min   = min
-        | x > max   = max
-        | otherwise = x
+        | x < min   => min
+        | x > max   => max
+        | otherwise => x
 ```
 Och sedan skriver du i din kod `hastighet begransad mellan 0 och 120`. Det läses som vanlig svenska (eller engelska), men är till 100 % typat och kompilerat till maskinkod.
 

@@ -24,15 +24,15 @@ fn :: load Tensor[U64 * n] Tensor[U8 * m] Tensor[U64 * k] => Tensor[U64 * n]
 
 fn :: fill Tensor[U8 * n] Int Int => Tensor[U8 * n]
       fill t i n =
-        | i >= n = t
-        | otherwise =
+        | i >= n => t
+        | otherwise =>
           t_(i) = (i * 37 + 11) % 256
           fill t (i + 1) n
 
 fn :: same as itself Tensor[U64 * n] Int Int => Tensor[U64 * n]
       same as itself t i n =
-        | i >= n = t
-        | otherwise =
+        | i >= n => t
+        | otherwise =>
           t_(i) = i
           same as itself t (i + 1) n
 

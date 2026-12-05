@@ -22,8 +22,8 @@ fn :: name Visit => String
 
 fn :: digits Int Int [Int] => [Int]
       digits i n acc =
-        | i >= n = acc
-        | otherwise = digits (i + 1) n ([(i * 7) % 10] :: acc)
+        | i >= n => acc
+        | otherwise => digits (i + 1) n ([(i * 7) % 10] :: acc)
 
 fn :: ordered [String] => Bool
       ordered (a:b:rest) =  (not (b < a)) and (ordered (b:rest))

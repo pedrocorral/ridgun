@@ -22,8 +22,8 @@
 
 fn :: sum bytes Tensor[U8] Int Int Int => Int
       sum bytes t i n acc =
-        | i >= n = acc
-        | otherwise = sum bytes t (i + 1) n (acc + t_(i))
+        | i >= n => acc
+        | otherwise => sum bytes t (i + 1) n (acc + t_(i))
 
 fn :: shape of Tensor[Byte] => Int
       shape of (Tensor[Byte * f * c] m) = f * 100 + c + m_(1, 2)

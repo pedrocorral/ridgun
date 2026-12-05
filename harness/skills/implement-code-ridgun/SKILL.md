@@ -68,26 +68,28 @@ Reading budget: `harness/skills/implement-code-ridgun/references/cheatsheet.ridg
   ```
 
 ### 3.2 Unified `=` Grammar (`(none)`, `|`, `||`) & Closers (`|.` / `||.`) (`FR-COMP-003`)
-Every `=` (in `fn ::`, `op ::`, local bindings `x =` / `mut x =`, and guard branches `| cond =` / `| otherwise =`) accepts four right-hand-side forms:
+**Pattern arms (FR-COMP-038, 1.1.0):** `=` binds, `->` flows, `=>` gives. `v ->` followed by lines `| pattern => result` chooses by pattern (`Some n` needs no parentheses; `otherwise`/`_` match all; `|.` closes the last block when statements follow); `(| Nothing => 0 | Some n => n)` is a function (pipeline step, `map`, parameter). The optional type is `Maybe` / `Nothing` / `Some`; `Option`, `None` and `| c = e` do not build. A condition on an arm: `| Some x and x < 10 => r` (the next arm is tried when it is false); a list pattern inside a constructor takes parentheses, `Some (x:xs)`. Guards under an arm that all fail go on to the next arm. Prefer one function with arms over a chain of small helpers that only match on a value their caller just computed.
+
+Every `=` (in `fn ::`, `op ::`, local bindings `x =` / `mut x =`, and guard branches `| cond =>` / `| otherwise =>`, which give their result with `=>`, FR-COMP-038) accepts four right-hand-side forms:
 
 1. **Sequential Block (`(none)`)**: Indented statements evaluated top-to-bottom; the last expression is the return value. Side-effect statements (`echo`, `write_file`, `shell_exec`, `log info`, etc.) are written directly without `_ =`; if the final line of a `=> ()` function calls a non-`()` helper (such as `shell_exec`), append `-> ()` (`shell_exec cmd -> ()`) (`FR-COMP-014`).
 2. **Conditional Guard Block (`|`)**:
-   - Used in function/operator clauses, conditional local variables (`discount = | is_vip = 20 | otherwise = 0`), and nested 3–4+ level decision trees.
+   - Used in function/operator clauses, conditional local variables (`discount = | is_vip => 20 | otherwise => 0`), and nested 3–4+ level decision trees.
    - When a nested `|` sub-tree finishes and execution returns to an outer branch or statement below it, close the inner block with **`|.`** (preferably inline at the end of its last branch: `| otherwise = val |.`).
    ```ridgun
    fn :: route request Int    Int  Bool      Bool     Int        Int          => Int
          route request method role is_signed is_admin payload_kb rate_limited =
-           | method == 0 =
-             | payload_kb == 0 = 204
-             | otherwise       = 200 |.
-           | method == 1 =
-             | not is_signed = 401
-             | otherwise =
-               | rate_limited > 0 =
-                 | is_admin  = 202
-                 | otherwise = 429 |.
-               | otherwise = 201 |.
-           | otherwise = 405
+           | method == 0 =>
+             | payload_kb == 0 => 204
+             | otherwise       => 200 |.
+           | method == 1 =>
+             | not is_signed => 401
+             | otherwise =>
+               | rate_limited > 0 =>
+                 | is_admin  => 202
+                 | otherwise => 429 |.
+               | otherwise => 201 |.
+           | otherwise => 405
    ```
 3. **Parallel DAG Block (`|| expr -> var` and `||.`)**:
    - Evaluates independent branches in parallel, automatically ordering dataflow dependencies (`->`). Static analysis (`analyzer.ridgun`) rejects dependency cycles (`ErrDagCycle`) at compile time.
@@ -169,14 +171,14 @@ Every `=` (in `fn ::`, `op ::`, local bindings `x =` / `mut x =`, and guard bran
           unwrap result (Ok v)            _ =  v
           unwrap result (Err _)           d =  d
     ```
-  - `type Option A = Some A | None` is pre-registered as a built-in polymorphic ADT (`RG-062`), so `try receive from ag` works out of the box without redeclaring `Option`.
+  - `type Maybe A = Some A | Nothing` is pre-registered as a built-in polymorphic ADT (`RG-062`), so `try receive from ag` works out of the box without redeclaring `Maybe`.
 - **Module Namespaces, Aliased Imports, Qualified Types, and Strict Per-Module Import Visibility (`FR-COMP-012`)**:
   - `import http`, `import db as d`, or `module :: http` scopes types, records, constructors, fields, and functions to their module namespace so multiple modules can define `type Config = ...`, `type Conn = ...`, or `type Status = ...` without collision (`http.Config`, `d.Config`, `http.port cfg`, `http.check status cfg`).
   - Multiple files declaring the same `module :: <name>` header share a single logical module namespace.
   - Each module `M` resolves unqualified names strictly in 3 priority tiers: **Tier 1** (`M`'s own declarations) -> **Tier 2** (`M`'s direct `import` modules; a collision between two direct imports requires `<mod>.<name>`) -> **Tier 3** (`M`'s transitive imports). Unimported sibling modules and the root application never leak into `M`.
 - **Sum ADTs, Shared Constructor Names & Type-Name Variants (`FR-COMP-005`)**:
-  - `type Shape = Circle Int | Rect Int Int` or polymorphic `type Option A = None | Some A`.
-  - Multiple `type` declarations can share variant constructor names (such as `Error`, `Var`, `Lit`, `None`) with the same or different arities; the typechecker resolves them by expected column type and argument types.
+  - `type Shape = Circle Int | Rect Int Int` or polymorphic `type Maybe A = Nothing | Some A`.
+  - Multiple `type` declarations can share variant constructor names (such as `Error`, `Var`, `Lit`, `Nothing`) with the same or different arities; the typechecker resolves them by expected column type and argument types.
   - Bare built-in type names in sum ADTs (`type Something = String | Int | MyStruct Float Int`) include values of those types directly without redundant `Int Int` or `String String` wrappers; callers can pass bare `"hej"` / `42` or `String "hej"` / `Int 42`, and patterns match both literals (`"admin"`, `0`) and typed patterns (`(String s)`, `(Int n)`).
 - **Open Type Extensions (`expand type`) & Automatic `fn ::` Clause Merging (`FR-COMP-005`)**:
   - Append new variants to an existing Sum ADT or new fields to an existing Product Record using `expand type`:
@@ -207,9 +209,9 @@ Every `=` (in `fn ::`, `op ::`, local bindings `x =` / `mut x =`, and guard bran
   ```ridgun
   op :: clamp Int between Int and Int => Int
         clamp x   between lo  and hi  =
-          | x < lo    = lo
-          | x > hi    = hi
-          | otherwise = x
+          | x < lo    => lo
+          | x > hi    => hi
+          | otherwise => x
 
   op :: swap A with B => B A
         swap a with b =  (b, a)
@@ -248,7 +250,7 @@ Ridgun achieves deterministic memory management with **zero Garbage Collector pa
   - Operations:
     - Asynchronous send: `send msg to ag`, `msg -> send to ag`, or multi-argument `send a b to ag`.
     - Synchronous request-reply (`send` + `receive`): `ask msg to ag`, `ask ag msg`, or pipeline `msg -> ask to ag -> res` (compile-time error on `SinkAgent`).
-    - Receive & lifecycle: `receive from ag -> res`, `try receive from ag -> opt` (`Some res | None`), `stop ag`, `agent alive ag` (`Bool`). Calling `receive from` or `try receive from` on a `SinkAgent` is a compile-time error.
+    - Receive & lifecycle: `receive from ag -> res`, `try receive from ag -> opt` (`Some res | Nothing`), `stop ag`, `agent alive ag` (`Bool`). Calling `receive from` or `try receive from` on a `SinkAgent` is a compile-time error.
     - Sink observability & test redirection (`v0.9.30`): `agent dropped ag => Int`, `agent flush ag => ()`, `agent state ag => S`, and `with agent <global_ag> = <replacement_ag> do <body>`.
   - Legacy `spawn` and `join` are retired: use `||` / `||map` / `||filter` for computational fork-join parallelism and `agent` for decoupled stateful/service processes.
 - **Affine Channels & Agent Sends (`new channel`, `send through`, `send ... to`, `receive from`)**:

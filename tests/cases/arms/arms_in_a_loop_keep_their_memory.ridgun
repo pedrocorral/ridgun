@@ -1,0 +1,18 @@
+-- @tests TS-COMP-038
+-- aspect: memory
+-- case: a million texts made in the results of arms, in a loop that keeps only the last one, leave the memory where it was: the captured name and the value given to the arms are released at each call
+-- source: FR-COMP-038 "Arms as a function" 4
+-- max-rss-mb: 20
+-- expect-output:
+--   item 999999 of 1000000
+
+fn :: loop Int Int String => String
+      loop i n last =
+        | i >= n => last
+        | otherwise =>
+            m = (i % 2 == 0) -> (| True => Some i | False => Some i)
+            s = m -> (| Nothing => "none" | Some k => "item " + (int to str k) + " of " + (int to str n))
+            loop (i + 1) n s
+
+fn :: main => ()
+      main =  echo (loop 0 1000000 "")

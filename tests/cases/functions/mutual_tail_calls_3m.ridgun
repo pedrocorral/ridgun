@@ -13,8 +13,8 @@ fn :: step tuple (Int, Int) Int => Int
 
 fn :: loop tuple Int Int Int => Int
       loop tuple i acc n =
-        | i >= n = acc
-        | otherwise = step tuple (i, acc) n
+        | i >= n => acc
+        | otherwise => step tuple (i, acc) n
 
 fn :: ping Int Int => ()
       ping 0 k = echo (int to str k)

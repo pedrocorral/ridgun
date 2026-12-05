@@ -14,8 +14,8 @@
 
 fn :: range Int Int [Int] => [Int]
       range i n acc =
-        | i >= n = acc
-        | otherwise = range (i + 1) n (acc :: [i])
+        | i >= n => acc
+        | otherwise => range (i + 1) n (acc :: [i])
 
 fn :: sq Int => Int
       sq x =  x * x + 1

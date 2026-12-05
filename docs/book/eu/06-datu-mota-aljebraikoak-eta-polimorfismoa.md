@@ -106,11 +106,11 @@ Ikusten duzu aldea?
 
 ---
 
-## 6.4. `Option` eta `Result`: Zerbait ez egon daitekeenean edo huts egin dezakeenean
+## 6.4. `Maybe` eta `Result`: Zerbait ez egon daitekeenean edo huts egin dezakeenean
 
 Ridgunen `null` existitzen ez denez eta airean lehertzen diren salbuespenik (`throw new Exception()`) existitzen ez denez, lengoaiak bi batuketa-mota unibertsal integratuta dakartza:
 
-1. **`Option`**: edo **`Some balioa`** duzu, edo **`None`** (ezer ez) duzu.
+1. **`Maybe`**: edo **`Some balioa`** duzu, edo **`Nothing`** (ezer ez) duzu.
 2. **`Result`**: edo eragiketa ondo atera da (**`Ok balioa`**), edo arrazoi zehatz bategatik huts egin du (**`Err errorea`**).
 
 ```ridgun

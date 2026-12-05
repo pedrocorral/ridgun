@@ -13,8 +13,8 @@ import posix
 
 fn :: fib Int => Int
       fib n =
-        | n < 2     = n
-        | otherwise = (fib (n - 1)) + (fib (n - 2))
+        | n < 2     => n
+        | otherwise => (fib (n - 1)) + (fib (n - 2))
 
 fn :: bool text Bool => String
       bool text True  =  "True"

@@ -38,8 +38,8 @@ E o que acontece quando coloca estruturas dentro de outras estruturas (`xs = [a,
 ```ridgun
 escolher Bool [Int] [Int] => [Int]
 escolher cond a     b     =
-  | cond      = a
-  | otherwise = b
+  | cond      => a
+  | otherwise => b
 
 exemplo rmm2 Bool => Int
 exemplo rmm2 cond =
@@ -184,9 +184,9 @@ type Metricas = ficheiro: String, linhas: Int, bytes: Int
 -- 2. Contamos quebras de linha (código ASCII 10) com recursão de cauda TCO (Capítulo 04)
 fn :: contar quebras String Int Int Int  => Int
       contar quebras texto  pos fim acum =
-        | pos >= fim                    = acum
-        | (str char at texto pos) == 10 = contar quebras texto (pos + 1) fim (acum + 1)
-        | otherwise                     = contar quebras texto (pos + 1) fim acum
+        | pos >= fim                    => acum
+        | (str char at texto pos) == 10 => contar quebras texto (pos + 1) fim (acum + 1)
+        | otherwise                     => contar quebras texto (pos + 1) fim acum
 
 fn :: numero de linhas String => Int
       numero de linhas texto  =  contar quebras texto 0 (str len texto) 0
@@ -238,8 +238,8 @@ Pare um segundo para olhar para essas ~40 linhas de código:
 3. **Lembre-se da regra universal do `=`:** atrás de qualquer `=` pode abrir um bloco sequencial, uma árvore de guardas `|` ou um grafo paralelo `||`.
 4. **Use `|.` e `||.` apenas quando fechar um bloco aninhado para voltar a um nível superior:** mantenha as árvores de decisão profundas compactas e sem ambiguidade.
 5. **Imutável por omissão (`x = ...`), mutável explícito (`mut x = ...`):** use `mut` unicamente quando um acumulador local o exigir de verdade.
-6. **Use operadores booleanos claros em minúsculas (`and`, `or`, `xor`, `not`) e feche sempre as suas guardas com `| otherwise =`.**
-7. **Modele o seu domínio com ADTs (`type`):** use registos com `with campo = valor` e tipos soma (`Option`, `Result`) em vez de `null`.
+6. **Use operadores booleanos claros em minúsculas (`and`, `or`, `xor`, `not`) e feche sempre as suas guardas com `| otherwise =>`.**
+7. **Modele o seu domínio com ADTs (`type`):** use registos com `with campo = valor` e tipos soma (`Maybe`, `Result`) em vez de `null`.
 8. **Paralelize declarando dependências com `|| expr -> var` e `||map` / `||filter`:** deixe que o compilador verifique que não há ciclos e distribua o trabalho pelos núcleos.
 9. **Ponha dimensões simbólicas nos seus Tensores (`Tensor[N, K]`) e subscritos nas suas contrações (`a_ik @ b_kj`).**
 10. **Confie no `RMM` (`RMM1`/`RMM2`), limite entradas externas com `with region` e verifique sempre com `stable check` e `stable test`.**

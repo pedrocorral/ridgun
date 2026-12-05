@@ -107,7 +107,7 @@ Ridgun doesn't try to reinvent the flat tire; it unapologetically borrows the be
 
 | From Whom | What Ridgun Borrows | What It Leaves Behind (For Your Sanity) |
 |---|---|---|
-| **Haskell / ML** | Pure functions, case-by-case *pattern matching*, algebraic data types (`Option`, `Result`), and polymorphism (`A`..`Z`). | Abstract monad transformers, 40 `LANGUAGE` pragmas, and the garbage collector. |
+| **Haskell / ML** | Pure functions, case-by-case *pattern matching*, algebraic data types (`Maybe`, `Result`), and polymorphism (`A`..`Z`). | Abstract monad transformers, 40 `LANGUAGE` pragmas, and the garbage collector. |
 | **J / APL** | Obsession with tabular code layout, native tensors, and sequence masks (`s(_ + _)`). | Hieroglyphic symbols that are impossible to type on a normal keyboard. |
 | **Rust / C** | Tiny native ELF binaries, zero GC, deterministic memory control (`with region`), and POSIX system calls. | Constant battles with the *borrow checker*, `'a` *lifetimes*, and syntactic verbosity. |
 | **Erlang / Go** | Isolated agents (`agent`, `send ... to`, `receive from`) and channel-based concurrency (`new bounded channel`). | `nil` pointers and accidental shared mutable state. |
@@ -148,8 +148,8 @@ Better yet: the compiler **statically analyzes function call depth and computati
 In every other language, the type signature lives on its own line and the function body sits below it like an ordinary paragraph of text.
 In Ridgun, **the type signature is literally the header of a table**, and every clause below aligns each pattern vertically under its type and each `=` under the `=>`:
 ```ridgun
-divide Int Int => Option
-divide _   0   =  None
+divide Int Int => Maybe
+divide _   0   =  Nothing
 divide a   b   =  Some (a / b)
 ```
 No other language treats the signature and its equations as a single visual matrix verified by the compiler and automatically typeset by `stable format`.
@@ -160,9 +160,9 @@ In Ridgun you can create **operators that read like natural phrases with as many
 ```ridgun
 op :: Int clamped between Int and Int => Int
       x   clamped between min and max =
-        | x < min   = min
-        | x > max   = max
-        | otherwise = x
+        | x < min   => min
+        | x > max   => max
+        | otherwise => x
 ```
 And then in your code you write `speed clamped between 0 and 120`. It reads like plain English, yet it is 100% statically typed and compiled to native machine code.
 

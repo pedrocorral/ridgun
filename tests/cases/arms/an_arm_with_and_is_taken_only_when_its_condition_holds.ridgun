@@ -1,0 +1,35 @@
+-- @tests TS-COMP-038
+-- aspect: result, neighbours
+-- case: `| pattern and condition => result`: the arm is taken when the pattern matches and the condition holds, else the next arm is tried; the names of the pattern are seen in the condition; a constructor around a list pattern (`Some (x:xs)`), a tuple, a plain name, arms in parentheses given to `map`, and a condition that uses a captured name
+-- source: FR-COMP-038 "A condition on an arm" 1-4, AC 12
+-- expect-output:
+--   small big none
+--   starts high starts low empty list
+--   both positive mixed
+--   [low, high, low]
+
+fn :: size of (Maybe Int) => String
+      size of m =  m ->
+        | Some x and x < 10 => "small"
+        | Some _ => "big"
+        | Nothing => "none"
+
+fn :: head kind (Maybe [Int]) => String
+      head kind m =  m ->
+        | Some (x:_) and x > 5 => "starts high"
+        | Some (_:_) => "starts low"
+        | Some [] => "empty list"
+        | Nothing => "none"
+
+fn :: signs (Int, Int) => String
+      signs p =  p ->
+        | (a, b) and a > 0 and b > 0 => "both positive"
+        | _ => "mixed"
+
+fn :: main => ()
+      main =
+        echo (size of (Some 3)) (size of (Some 30)) (size of Nothing)
+        echo (head kind (Some [7, 1])) (head kind (Some [2])) (head kind (Some []))
+        echo (signs (1, 2)) (signs (1, -2))
+        limit = 4
+        echo ([1, 9, 2] map (| n and n > limit => "high" | _ => "low"))

@@ -44,18 +44,18 @@ Quando il risultato dipende da una disuguaglianza o da una combinazione logica, 
 ```ridgun
 valuta Int  => String
 valuta voto =
-  | voto < 0   = "Voto impossibile (punti negativi?)"
-  | voto < 6   = "Insufficiente"
-  | voto < 7   = "Sufficiente"
-  | voto < 9   = "Buono"
-  | voto <= 10 = "Ottimo"
-  | otherwise  = "Sei uscito dalla scala"
+  | voto < 0   => "Voto impossibile (punti negativi?)"
+  | voto < 6   => "Insufficiente"
+  | voto < 7   => "Sufficiente"
+  | voto < 9   => "Buono"
+  | voto <= 10 => "Ottimo"
+  | otherwise  => "Sei uscito dalla scala"
 ```
 
 Guardalo bene:
 - Il segno `=` dell'intestazione (`valuta voto =`) si allinea sotto `=>` proprio come in qualsiasi altra funzione.
-- Sotto si legge dall'alto verso il basso proprio come un tariffario: ogni riga `| condizione = risultato` viene controllata in ordine. Non appena una dà `True`, restituisce quel risultato ed è finita.
-- Alla fine metti **`| otherwise = ...`**, che significa letteralmente *"in qualsiasi altro caso"* (la tua rete di sicurezza affinché non rimanga mai un percorso senza ritorno).
+- Sotto si legge dall'alto verso il basso proprio come un tariffario: ogni riga `| condizione => risultato` viene controllata in ordine. Non appena una dà `True`, restituisce quel risultato ed è finita.
+- Alla fine metti **`| otherwise => ...`**, che significa letteralmente *"in qualsiasi altro caso"* (la tua rete di sicurezza affinché non rimanga mai un percorso senza ritorno).
 
 ### Logica booleana in minuscolo chiaro (`and`, `or`, `xor`, `not`)
 Hai notato che molti linguaggi usano `|` per i bit, `||` per i booleani, `!` per negare... e quando leggi una condizione complessa sembra che un gatto abbia camminato sulla tastiera (`if (!a && (b || c))`)?
@@ -73,9 +73,9 @@ Guarda come viene pulito il classico problema degli anni bisestili:
 ```ridgun
 fn :: e bisestile Int => Bool
       e bisestile a   =
-        | (a % 400) == 0                  = True
-        | (a % 4) == 0 and (a % 100) != 0 = True
-        | otherwise                       = False
+        | (a % 400) == 0                  => True
+        | (a % 4) == 0 and (a % 100) != 0 => True
+        | otherwise                       => False
 ```
 
 Zero simboli criptici. Lo legge qualcuno che non conosce Ridgun e lo capisce al primo colpo.
@@ -87,62 +87,92 @@ Poiché in Ridgun ogni `=` segue la stessa regola, **puoi usare `|` anche per as
 fn :: prezzo biglietto Int  Bool => Int
       prezzo biglietto base vip  =
         sconto =
-          | vip        = 20
-          | base > 100 = 10
-          | otherwise  = 0
+          | vip        => 20
+          | base > 100 => 10
+          | otherwise  => 0
         base - (base * sconto / 100)
 ```
 
 ### Alberi decisionali annidati e il delimitatore compatto `|.`
-*"E se dentro un ramo `| cond =` o `| otherwise =` voglio aprire un altro sotto-albero di guardie `|` profondo 3 o 4 livelli e poi tornare a un livello superiore?"*
+*"E se dentro un ramo `| cond =>` o `| otherwise =>` voglio aprire un altro sotto-albero di guardie `|` profondo 3 o 4 livelli e poi tornare a un livello superiore?"*
 
-Puoi annidare `|` dentro `|` per tutti i livelli che vuoi. E quando un blocco `|` annidato finisce ma sotto continuano altri rami di un livello padre (o altre istruzioni del blocco), metti **`|.`** alla fine della sua ultima riga (`| otherwise = valore |.`) per indicare senza alcuna ambiguità che quel sotto-albero si chiude e torni al livello precedente:
+Puoi annidare `|` dentro `|` per tutti i livelli che vuoi. E quando un blocco `|` annidato finisce ma sotto continuano altri rami di un livello padre (o altre istruzioni del blocco), metti **`|.`** alla fine della sua ultima riga (`| otherwise => valore |.`) per indicare senza alcuna ambiguità che quel sotto-albero si chiude e torni al livello precedente:
 
 ```ridgun
 fn :: instrada richiesta Int    Int   Bool    Bool  Int  Int => Int
       instrada richiesta metodo ruolo firmata admin kb   lim =
-        | metodo == 0 =
-          | kb == 0   = 204
-          | otherwise = 200 |.
-        | metodo == 1 =
-          | not firmata = 401
-          | otherwise =
+        | metodo == 0 =>
+          | kb == 0   => 204
+          | otherwise => 200 |.
+        | metodo == 1 =>
+          | not firmata => 401
+          | otherwise =>
             -- Livello 2: richiesta POST firmata
-            | lim > 0 =
+            | lim > 0 =>
               -- Livello 3: controllo di rate-limit
-              | admin =
+              | admin =>
                 -- Livello 4: eccezione per gli amministratori
-                | kb > 10000 = 413
-                | otherwise  = 202 |.
-              | otherwise = 429 |.
-            | kb > 1000 =
+                | kb > 10000 => 413
+                | otherwise  => 202 |.
+              | otherwise => 429 |.
+            | kb > 1000 =>
               -- Livello 3: siamo tornati dal Livello 4 grazie a `|.`
-              | ruolo >= 2 and admin = 201
-              | otherwise            = 413 |.
-            | otherwise = 201 |.
-        | otherwise = 405
+              | ruolo >= 2 and admin => 201
+              | otherwise            => 413 |.
+            | otherwise => 201 |.
+        | otherwise => 405
 ```
 
 Nota quanto è pulito:
 - In un albero semplice di 1 livello (o alla fine di tutta la funzione) **non serve mai mettere `|.`** (sarebbe rumore inutile).
 - Scrivi `|.` solo quando chiudi un ramo annidato sotto il quale continua un ramo di un livello superiore.
 
-### Blocchi su più righe dentro una guardia (`| cond =` + blocco indentato)
-Proprio come dopo l'`=` di una funzione normale puoi aprire un blocco indentato su più righe, **anche dopo l'`=` di qualsiasi guardia `| cond =` o `| otherwise =` puoi andare a capo e aprire un blocco sequenziale**:
+### Blocchi su più righe dentro una guardia (`| cond =>` + blocco indentato)
+Proprio come dopo l'`=` di una funzione normale puoi aprire un blocco indentato su più righe, **anche dopo l'`=` di qualsiasi guardia `| cond =>` o `| otherwise =>` puoi andare a capo e aprire un blocco sequenziale**:
 
 ```ridgun
 fn :: regola finestra Int Int    => Int
       regola finestra idx limite =
-        | idx >= limite =
+        | idx >= limite =>
             tetto = limite - 1
             scalato = tetto * 2
             scalato + 10
-        | otherwise =
+        | otherwise =>
             successivo = idx + 1
             successivo * 2
 ```
 
 Ogni ramo della guardia ha il proprio blocco locale pulito e la sua ultima riga è il valore restituito da quel ramo.
+
+---
+
+
+### Scegliere per pattern dove sei: `valore ->` e rami
+Le clausole di una funzione scelgono per pattern. Se vuoi scegliere proprio dove si trova il valore, anche dentro `main`, lascia che il valore scorra con `->` verso dei *rami*: un `| pattern => risultato` per riga. Lo stesso `=>` che chiude una guardia chiude un ramo.
+
+```ridgun
+describe (Maybe Int) => Int
+describe m =  m ->
+  | Nothing   => -1
+  | Some 10   => 0
+  | Some n    => n
+  | otherwise => 1
+
+main =
+  t = Tensor[(Maybe Int) * 2] with Nothing
+  t_(1) = Some 7
+  t_(1) ->
+    | Nothing =>
+        echo "slot 1 is empty"
+    | Some n  =>
+        echo "slot 1 holds" n |.
+  echo ([Some 1, Nothing] map (| Nothing => 0 | Some n => n * 10))
+```
+
+- Dopo `e ->`, ogni riga `|` è un pattern, non una condizione. `Some n` non ha bisogno di parentesi, e `n` è legato nel suo risultato.
+- Il primo ramo che combacia dà il valore. `otherwise` e `_` combaciano con tutto. Se nessuno combacia, il programma si ferma con l'errore che nessuna clausola combacia.
+- Un risultato può essere un blocco nelle righe sotto. Come con le guardie, `|.` chiude l'ultimo blocco quando seguono altre istruzioni.
+- I rami tra parentesi, `(| … )`, sono una funzione: un passo di una pipeline, o la funzione che dai a `map` o a `filter`. Possono usare i nomi che li circondano.
 
 ---
 
@@ -190,9 +220,9 @@ Ogni volta che in un altro linguaggio penseresti *"farò un ciclo `while` con un
 ```ridgun
 fn :: cerca carattere ciclo String Int Int  Int     => Int
       cerca carattere ciclo testo  pos fine cercato =
-        | pos >= fine                        = -1
-        | (str char at testo pos) == cercato = pos
-        | otherwise                          = cerca carattere ciclo testo (pos + 1) fine cercato
+        | pos >= fine                        => -1
+        | (str char at testo pos) == cercato => pos
+        | otherwise                          => cerca carattere ciclo testo (pos + 1) fine cercato
 
 fn :: cerca carattere String Int     => Int
       cerca carattere testo  cercato =  cerca carattere ciclo testo 0 (str len testo) cercato

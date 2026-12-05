@@ -10,17 +10,17 @@
 
 fn :: rep String Int String => String
       rep cur n acc =
-        | n <= 0       = acc
-        | (n % 2) == 1 = rep (cur + cur) (n / 2) (acc + cur)
-        | otherwise    = rep (cur + cur) (n / 2) acc
+        | n <= 0       => acc
+        | (n % 2) == 1 => rep (cur + cur) (n / 2) (acc + cur)
+        | otherwise    => rep (cur + cur) (n / 2) acc
 
 fn :: answer Int Int => Int String
       answer c i =  (c, rep "v" (1100 + 50 * (i % 55)) "")
 
 fn :: asked (Agent Int String) Int Int => Int
       asked ag i sum =
-        | i >= 40000 = sum
-        | otherwise  =
+        | i >= 40000 => sum
+        | otherwise  =>
           r = ask i to ag
           asked ag (i + 1) (sum + (str len r))
 

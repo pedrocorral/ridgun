@@ -46,11 +46,11 @@ En Ridgun, **o código é esa táboa**:
 ```ridgun
 autorizar String   String   Bool  Int  => String
 autorizar "activo" "admin"  _     cota =
-  | cota > 0  = "Procesando petición"
-  | otherwise = "Denegado: sen cota"
+  | cota > 0  => "Procesando petición"
+  | otherwise => "Denegado: sen cota"
 autorizar "activo" "editor" True  cota =
-  | cota > 0  = "Procesando petición"
-  | otherwise = "Denegado: sen cota"
+  | cota > 0  => "Procesando petición"
+  | otherwise => "Denegado: sen cota"
 autorizar _        _        _     _    =  "Denegado: non autorizado"
 ```
 

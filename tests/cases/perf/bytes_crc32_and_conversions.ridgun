@@ -7,18 +7,18 @@
 
 fn :: crc loop Tensor[U8] Int Int => Int
       crc loop t i acc =
-        | i >= 10 = acc
-        | otherwise = crc loop t (i + 1) (crc32 range t 0 10000000 acc)
+        | i >= 10 => acc
+        | otherwise => crc loop t (i + 1) (crc32 range t 0 10000000 acc)
 
 fn :: str loop Tensor[U8] Int Int => Int
       str loop t i acc =
-        | i >= 1000000 = acc
-        | otherwise = str loop t (i + 1) (acc + (str len (tensor to str t)))
+        | i >= 1000000 => acc
+        | otherwise => str loop t (i + 1) (acc + (str len (tensor to str t)))
 
 fn :: read loop Tensor[U8] Int Int => Int
       read loop t i acc =
-        | i >= 10000000 = acc
-        | otherwise = read loop t (i + 1) (acc + t_(i))
+        | i >= 10000000 => acc
+        | otherwise => read loop t (i + 1) (acc + t_(i))
 
 fn :: main => ()
       main =

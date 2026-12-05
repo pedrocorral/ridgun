@@ -116,21 +116,21 @@ fn :: io read with timeout String Int     => IoResult
 
 fn :: io read poll step Int => IoResult
       io read poll step fd =
-        | fd < 0 = IoError fd
-        | otherwise =
+        | fd < 0 => IoError fd
+        | otherwise =>
           -- timeout_ms = -1 automatically uses `sys remaining ms` from the active `with timeout` block
           ev = sys poll fd 1 (0 - 1)
           io read after poll fd ev
 
 fn :: io read after poll Int Int => IoResult
       io read after poll fd  ev =
-        | ev == 0 =
+        | ev == 0 =>
           sys close fd -> ()
           IoTimeout
-        | ev < 0 =
+        | ev < 0 =>
           sys close fd -> ()
           IoError ev
-        | otherwise =
+        | otherwise =>
           chunk = sys read fd fd 65536
           sys close fd -> ()
           io wrap chunk chunk

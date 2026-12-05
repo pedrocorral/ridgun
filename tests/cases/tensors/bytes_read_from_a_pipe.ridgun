@@ -9,8 +9,8 @@
 
 fn :: repeat str String Int String => String
       repeat str s n acc =
-        | n <= 0    = acc
-        | otherwise = repeat str s (n - 1) (acc + s)
+        | n <= 0    => acc
+        | otherwise => repeat str s (n - 1) (acc + s)
 
 fn :: bool text Bool => String
       bool text True  =  "True"

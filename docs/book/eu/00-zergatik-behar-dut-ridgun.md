@@ -46,11 +46,11 @@ Ridgunen, **kodea taula hori bera da**:
 ```ridgun
 baimendu String   String     Bool  Int   => String
 baimendu "aktibo" "admin"    _     kuota =
-  | kuota > 0 = "Eskaera prozesatzen"
-  | otherwise = "Ukatua: kuotarik gabe"
+  | kuota > 0 => "Eskaera prozesatzen"
+  | otherwise => "Ukatua: kuotarik gabe"
 baimendu "aktibo" "editorea" True  kuota =
-  | kuota > 0 = "Eskaera prozesatzen"
-  | otherwise = "Ukatua: kuotarik gabe"
+  | kuota > 0 => "Eskaera prozesatzen"
+  | otherwise => "Ukatua: kuotarik gabe"
 baimendu _        _          _     _     =  "Ukatua: baimenik gabe"
 ```
 

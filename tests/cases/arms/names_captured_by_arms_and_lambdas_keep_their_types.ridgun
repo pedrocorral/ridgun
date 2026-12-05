@@ -1,0 +1,46 @@
+-- @tests TS-COMP-038
+-- aspect: result, neighbours
+-- case: a name that arms or a lambda capture keeps its type inside them: a list parameter takes `::` (the libs example), two captured texts join with `+`, two captured Reals give a Real, a name bound in the body (not a parameter) keeps its type, arms inside arms, and a lambda given to `map` that captured a Real
+-- source: FR-COMP-038 "Arms as a function" 4, AC 8
+-- expect-output:
+--   [7, 1, 2] [3]
+--   ab! ab
+--   2.0 3.0
+--   [1.5, 2.5]
+--   inner 12
+
+type Step = StepOk Int Int | StepErr String
+
+fn :: after Step [Int] => [Int]
+      after st acc =  st ->
+        | StepErr _    => acc
+        | StepOk v _   => [v] :: acc
+
+fn :: greet (Maybe String) String String => String
+      greet m a b =  m ->
+        | Some s => a + b + s
+        | Nothing => a + b
+
+fn :: half (Maybe Real) Real => Real
+      half m x =
+        y = x * 1.0
+        m ->
+          | Some r => (y + r) / 2.0
+          | Nothing => y
+
+fn :: nested (Maybe (Maybe Int)) Int => String
+      nested m k =  m ->
+        | Some inner => inner ->
+          | Some n => "inner " + (int to str (n + k))
+          | Nothing => "none inside"
+          |.
+        | Nothing => "none"
+
+fn :: main => ()
+      main =
+        echo (after (StepOk 7 1) [1, 2]) (after (StepErr "x") [3])
+        echo (greet (Some "!") "a" "b") (greet Nothing "a" "b")
+        echo (half (Some 1.0) 3.0) (half Nothing 3.0)
+        d = 0.5
+        echo ([1.0, 2.0] map (x => x + d))
+        echo (nested (Some (Some 2)) 10)

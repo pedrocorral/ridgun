@@ -11,8 +11,8 @@
 -- and a number that moves (at): done k times
 fn :: mix Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * m] Int Int => Tensor[U32 * n] Tensor[U32 * n]
       mix a b key tab at k =
-        | k <= 0 = (a, b)
-        | otherwise =
+        | k <= 0 => (a, b)
+        | otherwise =>
           a1 = (a_i + (b_i xor key_i)) + at
           b1 = (b_i xor a1_i) rotl 7
           a2 = a1_i xor tab_(key_i and 7)
@@ -24,15 +24,15 @@ fn :: step Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * m] Int =
 
 fn :: by steps Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * m] Int Int => Tensor[U32 * n] Tensor[U32 * n]
       by steps a b key tab at k =
-        | k <= 0 = (a, b)
-        | otherwise =
+        | k <= 0 => (a, b)
+        | otherwise =>
           a1, b1 = step a b key tab at
           by steps a1 b1 key tab (at + 3) (k - 1)
 
 fn :: numbered Tensor[U32 * n] Int Int Int => Tensor[U32 * n]
       numbered t first i n =
-        | i >= n = t
-        | otherwise =
+        | i >= n => t
+        | otherwise =>
           t_(i) = (first + (i * 2654435761)) % 4294967296
           numbered t first (i + 1) n
 

@@ -1,0 +1,22 @@
+-- @tests TS-COMP-038
+-- aspect: result, errors
+-- case: pattern arms after `->` and arms in parentheses capture a list and add to it with `::` (the captured name has no written type there); a value that is not a list beside `::` is still refused
+-- source: FR-COMP-038 "Arms as a function" 4, AC 8
+-- expect-output:
+--   [1, 2, 3, 10]
+--   [1, 2, 3, 0, 5]
+
+fn :: add found [Int] (Maybe Int) => [Int]
+      add found acc m =  m ->
+        | Some n => acc :: [n]
+        | Nothing => acc
+
+fn :: add each [Int] [Maybe Int] => [Int]
+      add each acc [] =  acc
+      add each acc (m:ms) =  m -> (| Some n => add each (acc :: [n]) ms
+                                    | Nothing => add each (acc :: [0]) ms)
+
+fn :: main => ()
+      main =
+        echo (add found [1, 2, 3] (Some 10))
+        echo (add each [1, 2, 3] [Nothing, Some 5])

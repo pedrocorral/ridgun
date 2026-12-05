@@ -375,8 +375,8 @@ False                                    -- boolean false
 ```ridgun
 fn :: is valid Int => Bool
       is valid n =
-        | n > 0     = True
-        | otherwise = False
+        | n > 0     => True
+        | otherwise => False
 ```
 
 ### Logical Operators
@@ -694,7 +694,7 @@ A type with multiple constructors, separated by `|`:
 
 ```ridgun
 type Result = Ok Int | Err String
-type Option = Some Int | None
+type Maybe = Some Int | Nothing
 type Color = Red | Green | Blue
 ```
 
@@ -704,7 +704,7 @@ User-defined Sum ADTs and Product Records may declare one or more uppercase type
 
 ```ridgun
 type Result T E = Ok T | Err E
-type Option A   = Some A | None
+type Maybe A   = Some A | Nothing
 type Box A      = Box A
 type Page T     = items: [T], total: Int
 type Pair A B   = fst: A, snd: B
@@ -712,7 +712,7 @@ type Pair A B   = fst: A, snd: B
 
 - Parametric type applications (`Result Int String`, `Page User`, `[Box Int]`) can be used in `fn ::` / `op ::` signatures, nested record fields, and ADT constructor payloads.
 - Constructors (`Ok 42`, `Ok "hello"`, `Page [1, 2] 2`), pattern matching, field accessors (`items p`, `total p`), and functional record updates (`p with total = 10`) instantiate fresh type variables at each call site.
-- `type Option A = Some A | None` is pre-registered as a built-in polymorphic ADT when not already declared by the user, so `try receive from ag` returns `Some v` or `None` without requiring boilerplate declarations (`FR-COMP-013`).
+- `type Maybe A = Some A | Nothing` is pre-registered as a built-in polymorphic ADT when not already declared by the user, so `try receive from ag` returns `Some v` or `Nothing` without requiring boilerplate declarations (`FR-COMP-013`).
 
 #### Anonymous Functions & Lexical Closures (`(x => expr)`, `(a b => expr)` — `FR-COMP-013`)
 
@@ -750,7 +750,7 @@ type Tree = Leaf Int | Node Tree Tree
 
 #### Shared Constructor Names Across Types (`FR-COMP-005`)
 
-Multiple `type` declarations can reuse the same variant constructor names (such as `Error`, `Var`, `Lit`, `None`) with the same or different arities. The typechecker disambiguates constructor patterns via the expected parameter type of the column, and resolves constructor calls by argument arity/types and union ADT return types:
+Multiple `type` declarations can reuse the same variant constructor names (such as `Error`, `Var`, `Lit`, `Nothing`) with the same or different arities. The typechecker disambiguates constructor patterns via the expected parameter type of the column, and resolves constructor calls by argument arity/types and union ADT return types:
 
 ```ridgun
 type ParseOut = Parsed Int | Error String
@@ -832,7 +832,7 @@ fn :: sign in String => TenantScope          -- the only way other modules get a
 
 ## Unified `=` Grammar (`(none)`, `|`, `||`) & Local Variables (`FR-COMP-003`)
 
-Every definition or binding in Ridgun — whether a function clause (`fn ::`), an operator clause (`op ::`), an immutable local variable (`x =`), a mutable local variable (`mut x =`), or a guard branch (`| cond =` / `| otherwise =`) — ends with `=` and accepts the **exact same four block/expression forms** on the right-hand side:
+Every definition or binding in Ridgun — whether a function clause (`fn ::`), an operator clause (`op ::`), an immutable local variable (`x =`), a mutable local variable (`mut x =`), or a guard branch (`| cond =>` / `| otherwise =>`) — ends with `=` and accepts the **exact same four block/expression forms** on the right-hand side:
 
 | Prefix after `=` | Execution Semantics | Meaning |
 |---|---|---|
@@ -843,72 +843,72 @@ Every definition or binding in Ridgun — whether a function clause (`fn ::`), a
 
 ### 1. Guards (`|`) Always Follow `=` (Functions, Operators, Local Variables, and Nested Decision Trees)
 
-Guard blocks (`| cond = ...` and `| otherwise = ...`) **always appear behind an `=`**, unifying function clauses, operator clauses, local variable definitions, and nested conditional trees:
+Guard blocks (`| cond => ...` and `| otherwise => ...`) **always appear behind an `=`**, unifying function clauses, operator clauses, local variable definitions, and nested conditional trees:
 
 #### Function & Operator Clauses with Guards
 ```ridgun
 fn :: abs Int => Int
       abs n =
-        | n < 0     = 0 - n
-        | otherwise = n
+        | n < 0     => 0 - n
+        | otherwise => n
 
 op :: clamp Int between Int and Int => Int
       clamp x   between lo  and hi  =
-        | x < lo    = lo
-        | x > hi    = hi
-        | otherwise = x
+        | x < lo    => lo
+        | x > hi    => hi
+        | otherwise => x
 ```
 
 #### Local Variable Assignment with Guards
 Because `|` is valid after any `=`, local variables can be bound conditionally without needing an `if/else` keyword or a helper function:
 ```ridgun
 discount =
-  | is_vip      = 20
-  | total > 100 = 10
-  | otherwise   = 0
+  | is_vip      => 20
+  | total > 100 => 10
+  | otherwise   => 0
 ```
 
 #### Multi-Line Sequential Blocks, Deep Decision Trees, and Nested Closers (`|.` / `||.`)
-Each guard branch ends with `=`, so its body can itself be a sequential block (`(none)`), a parallel block (`||`), or **another nested `|` guard block** — enabling arbitrary decision trees (3–4+ levels deep) inside `| cond =` and `| otherwise =`.
+Each guard branch ends with `=`, so its body can itself be a sequential block (`(none)`), a parallel block (`||`), or **another nested `|` guard block** — enabling arbitrary decision trees (3–4+ levels deep) inside `| cond =>` and `| otherwise =>`.
 
 - **Closing nested levels (`|.` and `||.`)**:
   - In simple 1-level blocks or at the end of a function/tree, **no closing token is needed**.
   - When a nested `|` (or `||`) sub-block finishes and execution **returns to an outer level** where more branches or statements follow below it, **`|.`** (for `|`) or **`||.`** (for `||`) explicitly closes that nested level.
-  - Both **inline placement at the end of the last line** (`| otherwise = val |.`, the canonical compact style) and placement on the next line (`|.`) are valid:
+  - Both **inline placement at the end of the last line** (`| otherwise => val |.`, the canonical compact style) and placement on the next line (`|.`) are valid:
 
 ```ridgun
 fn :: evaluate payment Account Customer Payment => String
       evaluate payment account customer payment =
-        | is locked account   = "REJECTED_ACCOUNT_LOCKED"
-        | amount payment <= 0 = "ERROR_INVALID_AMOUNT"
-        | otherwise =
-            | tier customer == "ENTERPRISE" =
-                | amount payment > 50000 =
-                    | has dual signature payment = "APPROVED_ENTERPRISE_DUAL_SIG"
-                    | tenure customer > 10       = "RISK_COMMITTEE_REVIEW"
-                    | otherwise                  = "REJECTED_ENTERPRISE_LIMIT" |.
-                | country payment != "US" =
-                    | is whitelisted (country payment) = "APPROVED_ENTERPRISE_INTL"
-                    | otherwise                        = "HELD_COMPLIANCE_INTL" |.
-                | otherwise = "APPROVED_ENTERPRISE_STANDARD" |.
-            | tier customer == "VIP" =
-                | amount payment > 10000 =
-                    | has 2fa payment = "APPROVED_VIP_2FA"
-                    | otherwise       = "REQUEST_VIP_SMS" |.
-                | otherwise = "APPROVED_VIP_DIRECT" |.
-            | otherwise =
-                | amount payment > 1000 =
-                    | has 2fa payment and risk payment < 30 = "APPROVED_RETAIL_2FA"
-                    | otherwise                             = "REJECTED_RETAIL_RISK" |.
-                | otherwise = "APPROVED_RETAIL_LOW_AMOUNT"
+        | is locked account   => "REJECTED_ACCOUNT_LOCKED"
+        | amount payment <= 0 => "ERROR_INVALID_AMOUNT"
+        | otherwise =>
+            | tier customer == "ENTERPRISE" =>
+                | amount payment > 50000 =>
+                    | has dual signature payment => "APPROVED_ENTERPRISE_DUAL_SIG"
+                    | tenure customer > 10       => "RISK_COMMITTEE_REVIEW"
+                    | otherwise                  => "REJECTED_ENTERPRISE_LIMIT" |.
+                | country payment != "US" =>
+                    | is whitelisted (country payment) => "APPROVED_ENTERPRISE_INTL"
+                    | otherwise                        => "HELD_COMPLIANCE_INTL" |.
+                | otherwise => "APPROVED_ENTERPRISE_STANDARD" |.
+            | tier customer == "VIP" =>
+                | amount payment > 10000 =>
+                    | has 2fa payment => "APPROVED_VIP_2FA"
+                    | otherwise       => "REQUEST_VIP_SMS" |.
+                | otherwise => "APPROVED_VIP_DIRECT" |.
+            | otherwise =>
+                | amount payment > 1000 =>
+                    | has 2fa payment and risk payment < 30 => "APPROVED_RETAIL_2FA"
+                    | otherwise                             => "REJECTED_RETAIL_RISK" |.
+                | otherwise => "APPROVED_RETAIL_LOW_AMOUNT"
 
 fn :: charge order Payment => Int
       charge order payment =
         || fetch base fee payment     -> base_fee
         || compute risk score payment -> risk_score ||.
         surcharge =
-          | risk_score > 80 = 50
-          | otherwise       = 0 |.
+          | risk_score > 80 => 50
+          | otherwise       => 0 |.
         base_fee + surcharge
 ```
 
@@ -930,8 +930,8 @@ fn :: accumulate Int => Int
         mut acc = n * factor
         acc = acc + 10
         acc =
-          | acc > 100 = 100
-          | otherwise = acc
+          | acc > 100 => 100
+          | otherwise => acc
         acc
 ```
 
@@ -1009,7 +1009,7 @@ For streaming data and producer-consumer topologies across green threads, Ridgun
 | `new bounded channel` | `Int => Channel` | Create a bounded channel with backpressure capacity |
 | `send through` | `T Channel => ()` | Send a value into a channel (blocks if bounded and full) |
 | `receive from` | `Channel => T` | Receive the next value from a channel |
-| `try receive from` | `Channel => Option` | Non-blocking poll returning `Some v` or `None` |
+| `try receive from` | `Channel => Maybe` | Non-blocking poll returning `Some v` or `Nothing` |
 
 ### Native Agent Model (`agent`, `agent sink` — `FR-COMP-009`)
 
@@ -1024,7 +1024,7 @@ Ridgun provides typed actor-style agents (`Agent In Out` and fire-and-forget `Si
 | `send <msg> to <ag>` | `In (Agent In Out) => ()` | Enqueue a message asynchronously |
 | `ask <msg> to <ag>` | `In (Agent In Out) => Out` | Send a message and wait for this caller's reply |
 | `receive from <ag>` | `(Agent In Out) => Out` | Wait for and return the next reply for the calling thread |
-| `try receive from <ag>` | `(Agent In Out) => Option Out` | Non-blocking poll returning `Some v` or `None` |
+| `try receive from <ag>` | `(Agent In Out) => Maybe Out` | Non-blocking poll returning `Some v` or `Nothing` |
 | `stop <ag>` / `agent alive <ag>` | `Agent => ()` / `Agent => Bool` | Gracefully stop an agent or check if it is still running |
 | `agent flush <ag>` / `agent state <ag>` / `agent dropped <ag>` | Inspection & testing | Drain pending messages, read current state, or read dropped count |
 
@@ -1169,13 +1169,13 @@ fn :: main => ()
 3. **Vertical Alignment of `=>`, `=`, and `->` ($C_{\text{arrow}}$)**:
    - Let $C_{\text{arrow}} = \max\big(C_{N-1} + W_{N-1} + 1,\; \max_{\text{pipe\_bind}}(8 + 3 + \text{len}(\text{pipe\_lhs}) + 1)\big)$ and $C_{\text{ret}} = C_{\text{arrow}} + \text{len}(\text{arrow}) + 1$.
    - In the signature, `=>` is placed at $C_{\text{arrow}}$ and the return type at $C_{\text{ret}}$.
-   - In single-line clauses (`<lhs> = <rhs>`), multi-line block clauses (`<lhs> =`), and guard-headed clauses (`<lhs> =` followed by `| cond = ...`), `=` is placed at $C_{\text{arrow}}$ (aligned directly beneath `=>`); in single-line clauses, `<rhs>` starts at $C_{\text{ret}}$.
+   - In single-line clauses (`<lhs> = <rhs>`), multi-line block clauses (`<lhs> =`), and guard-headed clauses (`<lhs> =` followed by `| cond => ...`), `=` is placed at $C_{\text{arrow}}$ (aligned directly beneath `=>`); in single-line clauses, `<rhs>` starts at $C_{\text{ret}}$.
    - In parallel DAG bindings (`|| <lhs> -> <rhs>`), `||` starts at column $8$ (`6 + 2`), `->` is placed at $C_{\text{arrow}}$, and `<rhs>` starts at $C_{\text{ret}}$.
    - **Compact Fallback (`> 4` Parameters or `> 80` Columns)**: If a declaration has more than `4` parameter slots or its aligned signature line would exceed `80` characters, horizontal column padding is disabled for that group and tokens are separated by a single space (`" "`) while preserving column-6 clause indentation.
 4. **Structural Indentation (2-Space Offset)**:
    - Top-level declarations (`fn`, `op`, `arch`, `type`, `import`, `@`): column `0`.
    - Function/operator clauses under a signature: column `6`.
-   - Guards (`| cond = expr`) and parallel pipes (`|| expr` / `|| expr -> var`): `prev_indent + 2` (column `8` inside a clause, or `indent + 2` inside a local binding or nested guard).
+   - Guards (`| cond => expr`) and parallel pipes (`|| expr` / `|| expr -> var`): `prev_indent + 2` (column `8` inside a clause, or `indent + 2` inside a local binding or nested guard).
    - Sequential block body lines following a line ending in `=`: `prev_indent + 2`.
 
 ---

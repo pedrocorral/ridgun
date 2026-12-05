@@ -106,11 +106,11 @@ Ser du skillnaden?
 
 ---
 
-## 6.4. `Option` och `Result`: När något kan saknas eller gå fel
+## 6.4. `Maybe` och `Result`: När något kan saknas eller gå fel
 
 Eftersom det varken finns `null` eller undantag som exploderar i luften (`throw new Exception()`) i Ridgun, har språket två universella summatyper inbyggda från start:
 
-1. **`Option`**: antingen har du **`Some varde`**, eller så har du **`None`** (ingenting).
+1. **`Maybe`**: antingen har du **`Some varde`**, eller så har du **`Nothing`** (ingenting).
 2. **`Result`**: antingen gick operationen bra (**`Ok varde`**), eller så misslyckades den av en konkret anledning (**`Err fel`**).
 
 ```ridgun

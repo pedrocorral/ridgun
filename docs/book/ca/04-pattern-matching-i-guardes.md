@@ -44,18 +44,18 @@ Quan el resultat depèn d'una desigualtat o d'una combinació lògica, després 
 ```ridgun
 qualificar Int  => String
 qualificar nota =
-  | nota < 0   = "Nota impossible (punts negatius?)"
-  | nota < 5   = "Suspès"
-  | nota < 7   = "Aprovat"
-  | nota < 9   = "Notable"
-  | nota <= 10 = "Excel·lent"
-  | otherwise  = "T'has passat de l'escala"
+  | nota < 0   => "Nota impossible (punts negatius?)"
+  | nota < 5   => "Suspès"
+  | nota < 7   => "Aprovat"
+  | nota < 9   => "Notable"
+  | nota <= 10 => "Excel·lent"
+  | otherwise  => "T'has passat de l'escala"
 ```
 
 Mira-t'ho bé:
 - El signe `=` de la capçalera (`qualificar nota =`) s'alinea sota `=>` igual que en qualsevol altra funció.
-- A sota es llegeix de dalt a baix igual que una taula de tarifes: cada línia `| condicio = resultat` es comprova en ordre. Tan bon punt una dóna `True`, retorna aquell resultat i s'ha acabat.
-- Al final poses **`| otherwise = ...`**, que significa literalment *"en qualsevol altre cas"* (la teva xarxa de seguretat perquè mai no quedi un camí sense retorn).
+- A sota es llegeix de dalt a baix igual que una taula de tarifes: cada línia `| condicio => resultat` es comprova en ordre. Tan bon punt una dóna `True`, retorna aquell resultat i s'ha acabat.
+- Al final poses **`| otherwise => ...`**, que significa literalment *"en qualsevol altre cas"* (la teva xarxa de seguretat perquè mai no quedi un camí sense retorn).
 
 ### Lògica booleana en minúscules clares (`and`, `or`, `xor`, `not`)
 T'has fixat que molts llenguatges fan servir `|` per a bits, `||` per a booleans, `!` per negar... i quan llegeixes una condició complexa sembla que un gat hagi caminat sobre el teclat (`if (!a && (b || c))`)?
@@ -73,9 +73,9 @@ Mira que net queda el clàssic problema dels anys de traspàs:
 ```ridgun
 es de traspas Int => Bool
 es de traspas a   =
-  | (a % 400) == 0                  = True
-  | (a % 4) == 0 and (a % 100) != 0 = True
-  | otherwise                       = False
+  | (a % 400) == 0                  => True
+  | (a % 4) == 0 and (a % 100) != 0 => True
+  | otherwise                       => False
 ```
 
 Zero símbols críptics. Ho llegeix algú que no sap Ridgun i ho entén a la primera.
@@ -87,62 +87,92 @@ Com que en Ridgun tot `=` segueix la mateixa regla, **també pots fer servir `|`
 preu bitllet Int  Bool                => Int
 preu bitllet base es_familia_nombrosa =
   descompte =
-    | es_familia_nombrosa = 20
-    | base > 100          = 10
-    | otherwise           = 0
+    | es_familia_nombrosa => 20
+    | base > 100          => 10
+    | otherwise           => 0
   base - (base * descompte / 100)
 ```
 
 ### Arbres de decisió imbricats i el limitador compacte `|.`
-*"I si dins d'una branca `| cond =` o `| otherwise =` vull obrir un altre subarbre de guardes `|` de 3 o 4 nivells de profunditat i després tornar a un nivell superior?"*
+*"I si dins d'una branca `| cond =>` o `| otherwise =>` vull obrir un altre subarbre de guardes `|` de 3 o 4 nivells de profunditat i després tornar a un nivell superior?"*
 
-Pots imbricar `|` dins de `|` tants nivells com vulguis. I quan un bloc `|` imbricat acaba però a sota continuen més branques d'un nivell pare (o més sentències del bloc), col·loques **`|.`** al final de la seva última línia (`| otherwise = valor |.`) per indicar sense cap ambigüitat que aquell subarbre es tanca i tornes al nivell anterior:
+Pots imbricar `|` dins de `|` tants nivells com vulguis. I quan un bloc `|` imbricat acaba però a sota continuen més branques d'un nivell pare (o més sentències del bloc), col·loques **`|.`** al final de la seva última línia (`| otherwise => valor |.`) per indicar sense cap ambigüitat que aquell subarbre es tanca i tornes al nivell anterior:
 
 ```ridgun
 encaminar peticio Int   Int Bool    Bool     Int     Int     => Int
 encaminar peticio metode rol signada es_admin mida_kb limitat =
-  | metode == 0 =
-    | mida_kb == 0 = 204
-    | otherwise    = 200 |.
-  | metode == 1 =
-    | not signada = 401
-    | otherwise =
+  | metode == 0 =>
+    | mida_kb == 0 => 204
+    | otherwise    => 200 |.
+  | metode == 1 =>
+    | not signada => 401
+    | otherwise =>
       -- Nivell 2: petició POST signada
-      | limitat > 0 =
+      | limitat > 0 =>
         -- Nivell 3: control de rate-limit
-        | es_admin =
+        | es_admin =>
           -- Nivell 4: excepció per a administradors
-          | mida_kb > 10000 = 413
-          | otherwise       = 202 |.
-        | otherwise = 429 |.
-      | mida_kb > 1000 =
+          | mida_kb > 10000 => 413
+          | otherwise       => 202 |.
+        | otherwise => 429 |.
+      | mida_kb > 1000 =>
         -- Nivell 3: hem tornat des del Nivell 4 gràcies a `|.`
-        | rol >= 2 and es_admin = 201
-        | otherwise             = 413 |.
-      | otherwise = 201 |.
-  | otherwise = 405
+        | rol >= 2 and es_admin => 201
+        | otherwise             => 413 |.
+      | otherwise => 201 |.
+  | otherwise => 405
 ```
 
 Fixa't en com n'és, de net:
 - En un arbre simple d'1 nivell (o al final de tota la funció) **mai no cal posar `|.`** (seria soroll innecessari).
 - Només escrius `|.` en tancar una branca imbricada quan a sota continua una branca d'un nivell superior.
 
-### Blocs de diverses línies dins d'una guarda (`| cond =` + bloc sagnat)
-Igual que després de l'`=` d'una funció normal pots obrir un bloc sagnat de diverses línies, **després de l'`=` de qualsevol guarda `| cond =` o `| otherwise =` també pots fer un salt de línia i obrir un bloc seqüencial**:
+### Blocs de diverses línies dins d'una guarda (`| cond =>` + bloc sagnat)
+Igual que després de l'`=` d'una funció normal pots obrir un bloc sagnat de diverses línies, **després de l'`=` de qualsevol guarda `| cond =>` o `| otherwise =>` també pots fer un salt de línia i obrir un bloc seqüencial**:
 
 ```ridgun
 ajustar finestra Int Int   => Int
 ajustar finestra idx limit =
-  | idx >= limit =
+  | idx >= limit =>
       topall = limit - 1
       escalat = topall * 2
       escalat + 10
-  | otherwise =
+  | otherwise =>
       seguent = idx + 1
       seguent * 2
 ```
 
 Cada branca de la guarda té el seu propi bloc local net i la seva última línia és el valor que retorna aquella branca.
+
+---
+
+
+### Triar per patró on ets: `valor ->` i branques
+Les clàusules d'una funció trien per patró. Si vols triar just on és el valor, fins i tot dins de `main`, deixa que el valor flueixi amb `->` cap a unes *branques*: una `| patró => resultat` per línia. El mateix `=>` que tanca una guarda tanca una branca.
+
+```ridgun
+describe (Maybe Int) => Int
+describe m =  m ->
+  | Nothing   => -1
+  | Some 10   => 0
+  | Some n    => n
+  | otherwise => 1
+
+main =
+  t = Tensor[(Maybe Int) * 2] with Nothing
+  t_(1) = Some 7
+  t_(1) ->
+    | Nothing =>
+        echo "slot 1 is empty"
+    | Some n  =>
+        echo "slot 1 holds" n |.
+  echo ([Some 1, Nothing] map (| Nothing => 0 | Some n => n * 10))
+```
+
+- Després de `e ->`, cada línia `|` és un patró, no una condició. `Some n` no necessita parèntesis, i `n` queda lligat en el seu resultat.
+- La primera branca que encaixa dona el valor. `otherwise` i `_` encaixen amb tot. Si cap no encaixa, el programa s'atura amb l'error que cap clàusula no encaixa.
+- Un resultat pot ser un bloc a les línies de sota. Com amb les guardes, `|.` tanca l'últim bloc quan segueixen més sentències.
+- Les branques entre parèntesis, `(| … )`, són una funció: un pas d'un pipeline, o la funció que dones a `map` o a `filter`. Poden fer servir els noms que les envolten.
 
 ---
 
@@ -190,9 +220,9 @@ Cada vegada que en un altre llenguatge pensaries *"faré un bucle `while` amb un
 ```ridgun
 cercar caracter loop String Int Int Int    => Int
 cercar caracter loop text   pos fi  cercat =
-  | pos >= fi                        = -1
-  | (str char at text pos) == cercat = pos
-  | otherwise                        = cercar caracter loop text (pos + 1) fi cercat
+  | pos >= fi                        => -1
+  | (str char at text pos) == cercat => pos
+  | otherwise                        => cercar caracter loop text (pos + 1) fi cercat
 
 cercar caracter String Int    => Int
 cercar caracter text   cercat =  cercar caracter loop text 0 (str len text) cercat

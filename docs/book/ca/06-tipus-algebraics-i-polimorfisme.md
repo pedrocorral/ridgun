@@ -106,11 +106,11 @@ Hi veus la diferència?
 
 ---
 
-## 6.4. `Option` i `Result`: Quan alguna cosa pot no ser-hi o pot fallar
+## 6.4. `Maybe` i `Result`: Quan alguna cosa pot no ser-hi o pot fallar
 
 Com que en Ridgun no existeix `null` ni existeixen excepcions que saltin pels aires (`throw new Exception()`), el llenguatge porta integrats dos tipus suma universals:
 
-1. **`Option`**: o tens **`Some valor`**, o tens **`None`** (res).
+1. **`Maybe`**: o tens **`Some valor`**, o tens **`Nothing`** (res).
 2. **`Result`**: o l'operació ha sortit bé (**`Ok valor`**), o ha fallat per un motiu concret (**`Err error`**).
 
 ```ridgun

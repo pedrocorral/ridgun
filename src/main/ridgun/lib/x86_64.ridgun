@@ -188,8 +188,8 @@ fn :: x8664 instr size RNativeInstr       => Int
       x8664 instr size (NListTail _)      =  13
       x8664 instr size (NTupleGet _ _)    =  23
       x8664 instr size (NAdtField _ idx) =
-        | idx <= -10 = 25
-        | otherwise = 23
+        | idx <= -10 => 25
+        | otherwise => 23
       x8664 instr size (NPackSeq _)       =  18
       x8664 instr size NRealFromBits      =  103
       x8664 instr size NRealToBits        =  115
@@ -224,7 +224,7 @@ fn :: x8664 instr size RNativeInstr       => Int
       x8664 instr size (NExitRegion _)    =  18
       x8664 instr size (NCallFn _ _ _)    =  13
       x8664 instr size (NCallBuiltin b_id _ _) =
-        | b_id >= 10000 = 33
+        | b_id >= 10000 => 33
       x8664 instr size (NCallBuiltin 88 _ _) = 303
       x8664 instr size (NCallBuiltin 86 _ _) = 63
       x8664 instr size (NCallBuiltin 87 _ _) = 113
@@ -248,14 +248,14 @@ fn :: x8664 instr size RNativeInstr       => Int
       x8664 instr size (NCallBuiltin 58 _ _) = 8 + (x86 builtin size 58)
       x8664 instr size (NCallBuiltin 59 _ _) = 8 + (x86 builtin size 59)
       x8664 instr size (NCallBuiltin b_id _ _) =
-        | b_id >= 70 = 40
-        | otherwise = 33
+        | b_id >= 70 => 40
+        | otherwise => 33
       x8664 instr size (NCallIndirect1 _ _) = 21
       x8664 instr size (NCallIndirect2 _ _) = 21
       x8664 instr size (NTailCall _ _)    =  43
       x8664 instr size (NTailCallFn _ _ count cs) =
-        | x86 tail fn ok count cs = 68 + (16 * count)
-        | otherwise = 43
+        | x86 tail fn ok count cs => 68 + (16 * count)
+        | otherwise => 43
       x8664 instr size NReturn            =  30
 
 fn :: x8664 scan instrs [RNativeInstr] Int [RLabelEntry] => RScanResult
@@ -364,9 +364,9 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
       x8664 encode instr (NAdtField slot -2) _ _ _ _ _ _ =
         (x86 mov slot rdi slot) :: [72, 139, 127, 16, 72, 139, 71, 16, 72, 1, 192, 72, 131, 200, 1]
       x8664 encode instr (NAdtField slot idx) vaddr _ _ _ _ _ =
-        | idx <= -10 =
+        | idx <= -10 =>
           (x86 mov slot rdi slot) :: [72, 139, 127, 8, 72, 139, 127, 8, 72, 139, 71, ((0 - 10 - idx) * 8), 72, 1, 192, 12, 1]
-        | otherwise =
+        | otherwise =>
           (x86 mov slot rdi slot) :: (x86 mov imm64 rsi idx) :: (x86 call rt 32 (vaddr + 23))
       x8664 encode instr (NPackSeq arity) cur_vaddr _ _ _ _ _ =
         [72, 137, 231] :: (x86 mov imm64 rsi arity) :: (x86 call rt 19 (cur_vaddr + 18))
@@ -391,9 +391,9 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
       -- FR-COMP-021: sort the List in slot by the keys in slot + 1 (mode 0 Ints,
       -- 1 Strings) into acc. `sortby.s` in docs/etc/gentensor.md.
       x8664 encode instr (NSortBy slot mode) _ _ _ _ _ _ =
-        | mode >= 2 =
+        | mode >= 2 =>
           (x86 mov slot rdi slot) :: [72, 139, 180, 36] :: (i32 le ((slot + 1) * 8)) :: [186] :: (i32 le (mode - 2)) :: x86 sort by old
-        | otherwise =
+        | otherwise =>
           (x86 mov slot rdi slot) :: [72, 139, 180, 36] :: (i32 le ((slot + 1) * 8)) :: [186] :: (i32 le mode) :: x86 sort by
       x8664 encode instr (NListGet base_slot idx_slot) _ _ _ _ _ _ =
         (x86 mov slot rdi base_slot) :: [72, 139, 180, 36] :: (i32 le (idx_slot * 8)) :: x86 list get
@@ -450,7 +450,7 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         (x86 lea slot rdi start_slot) :: (x86 call rel target_fn (cur_vaddr + 13))
       -- A builtin the Linux emitter marked (id + 10000): the runtime's own entry.
       x8664 encode instr (NCallBuiltin b_id start_slot count) cur_vaddr _ _ _ _ _ =
-        | b_id >= 10000 =
+        | b_id >= 10000 =>
           (x86 mov imm64 rdi (b_id - 10000)) :: (x86 lea slot rsi start_slot) :: (x86 mov imm64 rdx count) :: (x86 call rt 55 (cur_vaddr + 33))
       x8664 encode instr (NCallBuiltin 91 s_slot _) _ _ _ _ _ _ =
         (x86 mov slot rdi s_slot) :: (x86 builtin bytes 91)
@@ -485,13 +485,13 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
       x8664 encode instr (NCallBuiltin 87 start_slot _) cur_vaddr _ _ _ _ _ =
         [72, 141, 140, 36] :: (i32 le (start_slot * 8)) :: [72, 139, 57, 72, 209, 255, 72, 139, 81, 8, 72, 209, 250, 72, 131, 236, 16, 72, 199, 4, 36, 0, 0, 0, 0, 72, 137, 230, 77, 49, 210, 106, 61, 88, 15, 5, 139, 12, 36, 137, 202, 131, 226, 127, 193, 233, 8, 15, 182, 201, 141, 178, 128, 0, 0, 0, 133, 210, 15, 69, 206, 106, 255, 90, 72, 133, 192, 72, 15, 72, 202, 72, 141, 68, 0, 1, 72, 141, 76, 9, 1, 72, 137, 4, 36, 72, 137, 76, 36, 8, 72, 137, 231, 106, 2, 94] :: (x86 call rt 16 (cur_vaddr + 109)) :: [72, 131, 196, 16]
       x8664 encode instr (NCallBuiltin b_id start_slot count) cur_vaddr _ _ _ _ _ =
-        | b_id >= 90 and b_id <= 99 =
+        | b_id >= 90 and b_id <= 99 =>
           (x86 lea slot rdi start_slot) :: (x86 builtin bytes b_id)
-        | b_id >= 100 =
+        | b_id >= 100 =>
           (x86 mov imm64 rdi b_id) :: (x86 lea slot rsi start_slot) :: (x86 mov imm64 rdx count) :: (x86 call abs (x86 rt ext addr))
-        | b_id >= 70 =
+        | b_id >= 70 =>
           (x86 mov imm64 rdi b_id) :: (x86 lea slot rsi start_slot) :: (x86 mov imm64 rdx count) :: (x86 call abs 4286080)
-        | otherwise =
+        | otherwise =>
           (x86 mov imm64 rdi b_id) :: (x86 lea slot rsi start_slot) :: (x86 mov imm64 rdx count) :: (x86 call rt 55 (cur_vaddr + 33))
       x8664 encode instr (NCallIndirect1 fn_slot arg_slot) cur_vaddr _ _ _ _ _ =
         (x86 mov slot rdi fn_slot) :: (x86 lea slot rsi arg_slot) :: (x86 call rt 53 (cur_vaddr + 21))
@@ -500,14 +500,14 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
       x8664 encode instr (NTailCall start_slot arity) cur_vaddr fn_vaddr num_slots _ _ _ =
         [72, 137, 231] :: (x86 mov imm64 rsi start_slot) :: (x86 mov imm64 rdx arity) :: (x86 mov imm64 rcx num_slots) :: (x86 call rt 3 (cur_vaddr + 38)) :: (x86 jmp rel (fn_vaddr + 42) (cur_vaddr + 43))
       x8664 encode instr (NTailCallFn fid start_slot count cs) cur_vaddr fn_vaddr num_slots rodata_vaddr lbl_table fn_table =
-        | x86 tail fn ok count cs =
+        | x86 tail fn ok count cs =>
           target_fn = lookup label offset fn_table fid
           d = (x8664 frame size num_slots) - (x8664 frame size cs)
           copy = [72, 137, 231] :: (x86 mov imm64 rsi start_slot) :: (x86 mov imm64 rdx count) :: (x86 mov imm64 rcx num_slots) :: (x86 call rt 3 (cur_vaddr + 38))
           zero = (x86 lea slot rdi count) :: [185] :: (i32 le (cs - count)) :: [49, 192, 243, 72, 171]
           end_vaddr = cur_vaddr + 68 + (16 * count)
           copy :: (x86 tail fn shift d count) :: zero :: (x86 jmp rel (target_fn + 42) end_vaddr)
-        | otherwise =
+        | otherwise =>
           (x8664 encode instr (NCallFn fid start_slot count) cur_vaddr fn_vaddr num_slots rodata_vaddr lbl_table fn_table) :: (x8664 encode instr NReturn (cur_vaddr + 13) fn_vaddr num_slots rodata_vaddr lbl_table fn_table)
       x8664 encode instr NReturn cur_vaddr _ num_slots _ _ _ =
         fsz = x8664 frame size num_slots
@@ -526,17 +526,17 @@ fn :: x86 tail fn ok Int Int => Bool
 -- adds d to rsp: 16 bytes per argument plus 7, whatever the sign of d.
 fn :: x86 tail fn shift Int Int => [Int]
       x86 tail fn shift d count =
-        | d >= 0 = (x86 tail fn moves (count - 1) (0 - 1) (0 - 1) d []) :: (x86 add rsp imm32 d)
-        | otherwise = (x86 add rsp imm32 d) :: (x86 tail fn moves 0 1 count (0 - d) [])
+        | d >= 0 => (x86 tail fn moves (count - 1) (0 - 1) (0 - 1) d []) :: (x86 add rsp imm32 d)
+        | otherwise => (x86 add rsp imm32 d) :: (x86 tail fn moves 0 1 count (0 - d) [])
 
 -- One move per argument i, from i stepping by `dir` until `stop`:
 -- mov rax, [rsp + src_off + i*8]; mov [rsp + dst_off + i*8], rax
 -- (shrink: src_off 0, dst_off d, descending; grow: src_off -d, dst_off 0, ascending).
 fn :: x86 tail fn moves Int Int Int Int [Int] => [Int]
       x86 tail fn moves i dir stop off acc =
-        | i == stop = acc
-        | dir < 0 = x86 tail fn moves (i + dir) dir stop off (acc :: (x86 mov rax rsp disp (i * 8)) :: (x86 mov rsp disp rax (off + (i * 8))))
-        | otherwise = x86 tail fn moves (i + dir) dir stop off (acc :: (x86 mov rax rsp disp (off + (i * 8))) :: (x86 mov rsp disp rax (i * 8)))
+        | i == stop => acc
+        | dir < 0 => x86 tail fn moves (i + dir) dir stop off (acc :: (x86 mov rax rsp disp (i * 8)) :: (x86 mov rsp disp rax (off + (i * 8))))
+        | otherwise => x86 tail fn moves (i + dir) dir stop off (acc :: (x86 mov rax rsp disp (off + (i * 8))) :: (x86 mov rsp disp rax (i * 8)))
 
 fn :: x86 mov rax rsp disp Int => [Int]
       x86 mov rax rsp disp off =  [72, 139, 132, 36] :: (i32 le off)
@@ -633,8 +633,8 @@ fn :: x86 rt slot entry Int => [Int]
 
 fn :: x86 build rt jump table Int [Int] => [Int]
       x86 build rt jump table idx acc =
-        | idx >= 56 = acc
-        | otherwise =
+        | idx >= 56 => acc
+        | otherwise =>
           entry = x86 rt slot entry idx
           x86 build rt jump table (idx + 1) (acc :: entry)
 
@@ -1176,13 +1176,13 @@ fn :: build x8664 ir image => [Int]
 
 fn :: x86 ir jump table Int [Int] => [Int]
       x86 ir jump table idx acc =
-        | idx >= 56 = acc
-        | otherwise = x86 ir jump table (idx + 1) (acc :: (x86 ir slot entry idx))
+        | idx >= 56 => acc
+        | otherwise => x86 ir jump table (idx + 1) (acc :: (x86 ir slot entry idx))
 
 fn :: x86 ir slot entry Int => [Int]
       x86 ir slot entry idx =
-        | idx == 0 = (x86 jmp rel (x86 flat start) 4198405) :: [15, 31, 0]
-        | otherwise = (x86 jmp rel (x86 flat slot target idx) (4198400 + (idx * 8) + 5)) :: [15, 31, 0]
+        | idx == 0 => (x86 jmp rel (x86 flat start) 4198405) :: [15, 31, 0]
+        | otherwise => (x86 jmp rel (x86 flat slot target idx) (4198400 + (idx * 8) + 5)) :: [15, 31, 0]
 
 -- With the IR runtime these builtins go through the runtime's own entry (it
 -- takes the channel lock, starts the jobs and keeps the tagged replies): the
@@ -1192,8 +1192,8 @@ fn :: x86 ir slot entry Int => [Int]
 fn :: x86 mark ir builtin Bool RNativeInstr => RNativeInstr
       x86 mark ir builtin _ (NCallBuiltin 57 slot _) =  NCallBuiltin 10057 slot 2
       x86 mark ir builtin pure (NCallBuiltin b_id slot count) =
-        | (x86 ir builtin id b_id) or (pure and b_id == 90) = NCallBuiltin (b_id + 10000) slot count
-        | otherwise = NCallBuiltin b_id slot count
+        | (x86 ir builtin id b_id) or (pure and b_id == 90) => NCallBuiltin (b_id + 10000) slot count
+        | otherwise => NCallBuiltin b_id slot count
       x86 mark ir builtin _ ins =  ins
 
 fn :: x86 ir builtin id Int => Bool
@@ -1238,9 +1238,9 @@ fn :: x86 old layout fns [RNativeFn] [RNativeFn] => [RNativeFn]
 fn :: x86 reloc code [Int] [Int] => [Int]
       x86 reloc code [] acc = acc
       x86 reloc code (72:184:a:b:c:0:0:0:0:0:255:opc:rest) acc =
-        | (opc == 208) or (opc == 224) =
+        | (opc == 208) or (opc == 224) =>
           x86 reloc code rest (acc :: ([72, 184] :: (u64 le (x86 reloc addr (a + (b * 256) + (c * 65536)))) :: [255, opc]))
-        | otherwise = x86 reloc code (184:a:b:c:0:0:0:0:0:255:opc:rest) (acc :: [72])
+        | otherwise => x86 reloc code (184:a:b:c:0:0:0:0:0:255:opc:rest) (acc :: [72])
       x86 reloc code (x:rest) acc =  x86 reloc code rest (acc :: [x])
 
 -- The address of the IR function that replaces the old one at `old`.
@@ -1257,9 +1257,9 @@ fn :: x86 reloc addr Int => Int
 
 fn :: x86 reloc slot addr Int Int => Int
       x86 reloc slot addr old n =
-        | n > 55 = old
-        | (x86 rt slot target n) == old = x86 flat slot target n
-        | otherwise = x86 reloc slot addr old (n + 1)
+        | n > 55 => old
+        | (x86 rt slot target n) == old => x86 flat slot target n
+        | otherwise => x86 reloc slot addr old (n + 1)
 
 fn :: emit x8664 elf kind Int RNativeProg => [Int]
       emit x8664 elf kind e_type nprog =  emit x8664 elf with runtime (use ir runtime) e_type nprog

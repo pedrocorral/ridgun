@@ -8,9 +8,9 @@ a b switch = b, a
 
 op :: clamp Int between Int and Int => Int
 clamp x between lo and hi =
-  | x < lo = lo
-  | x > hi = hi
-  | otherwise = x
+  | x < lo => lo
+  | x > hi => hi
+  | otherwise => x
 
 fn :: mask_first Int Int => Int
 mask_first a b =

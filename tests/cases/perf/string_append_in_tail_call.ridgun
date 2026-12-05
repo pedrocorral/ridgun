@@ -14,13 +14,13 @@
 
 fn :: rep String Int String => String
       rep x n acc =
-        | n <= 0    = acc
-        | otherwise = rep x (n - 1) (acc + x)
+        | n <= 0    => acc
+        | otherwise => rep x (n - 1) (acc + x)
 
 fn :: keep both String Int [String] => [String]
       keep both acc n seen =
-        | n <= 0    = seen :: [acc]
-        | otherwise = keep both (acc + "b") (n - 1) (seen :: [acc])
+        | n <= 0    => seen :: [acc]
+        | otherwise => keep both (acc + "b") (n - 1) (seen :: [acc])
 
 fn :: join with String [String] String => String
       join with sep (x:xs) acc = join with sep xs (acc + sep + x)
@@ -28,13 +28,13 @@ fn :: join with String [String] String => String
 
 fn :: sum to Int Int => Int
       sum to n acc =
-        | n <= 0    = acc
-        | otherwise = sum to (n - 1) (acc + n)
+        | n <= 0    => acc
+        | otherwise => sum to (n - 1) (acc + n)
 
 fn :: rounds Int Int => Int
       rounds k last =
-        | k <= 0    = last
-        | otherwise = rounds (k - 1) (str len (rep "abcdefgh" 125000 ""))
+        | k <= 0    => last
+        | otherwise => rounds (k - 1) (str len (rep "abcdefgh" 125000 ""))
 
 fn :: main => ()
       main =

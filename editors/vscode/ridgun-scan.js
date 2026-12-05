@@ -19,7 +19,7 @@
     'otherwise', 'mut', 'where', 'sink', 'region', 'limit']);
   const OPWORDS = new Set(['and', 'or', 'xor', 'not', 'shl', 'shr', 'rotl', 'rotr']);
   const PRIMS = new Set(['Int', 'Real', 'Bool', 'String', 'Char', 'Unit', 'Tensor', 'Channel',
-    'Agent', 'Seq', 'U8', 'U16', 'U32', 'U64', 'I8', 'I16', 'I32', 'I64', 'USize', 'Option',
+    'Agent', 'Seq', 'U8', 'U16', 'U32', 'U64', 'I8', 'I16', 'I32', 'I64', 'USize', 'Maybe',
     'SysOs', 'SysArch']);
   // The names the compiler gives without a signature in a file (`builtin fn types` of
   // typecheck.ridgun, `_` is a space) and the words the parser reads as syntax.

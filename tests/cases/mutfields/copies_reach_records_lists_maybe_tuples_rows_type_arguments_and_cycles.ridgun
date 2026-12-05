@@ -1,0 +1,67 @@
+-- @tests TS-COMP-037
+-- aspect: result
+-- case: the copy of each element reaches every mutable part of v: a record inside a record, a list, a `Maybe`, a tuple, the rows of a tensor of rank 2, a type with a type argument (`Box Counter`) and a type that holds itself (`next: Maybe Node`); a write through element 0 changes nothing in element 1 or in v
+-- source: FR-COMP-037 "A tensor filled from a mutable value" 1-3, AC 13
+-- expect-output:
+--   pair 1 0 0
+--   bag 1 0 0 0 0
+--   rows 1 0 0 0
+--   box 1 0 0
+--   node 9 1 1 3 2 2
+
+type Counter = mut total: Int, name: String
+type Pair = left: Counter, tag: Int
+type Bag = items: [Counter], best: Maybe Counter, two: (Counter, Int)
+type Box T = Full T | Empty
+type Holder = h: Box Counter
+type Node = mut v: Int, next: Maybe Node
+
+fn :: bump Counter => ()
+      bump c =
+        c.total = (total c) + 1
+
+fn :: setv Node Int => ()
+      setv n x =
+        n.v = x
+
+fn :: first [Counter] => Counter
+      first (h:_) =  h
+
+fn :: some of (Maybe Counter) => Counter
+      some of m =  m ->
+        | Some c => c
+
+fn :: full of (Box Counter) => Counter
+      full of b =  b ->
+        | Full c => c
+
+fn :: fst of (Counter, Int) => Counter
+      fst of (c, _) =  c
+
+fn :: next of Node => Node
+      next of n =  next n ->
+        | Some m => m
+
+fn :: main => ()
+      main =
+        c = Counter 0 "x"
+        tp = Tensor[Pair * 2] with (Pair c 1)
+        bump (left (tp_(0)))
+        echo "pair" (total (left (tp_(0)))) (total (left (tp_(1)))) (total c)
+        g = Bag [Counter 0 "a"] (Some (Counter 0 "b")) (Counter 0 "c", 7)
+        tg = Tensor[Bag * 2] with g
+        bump (first (items (tg_(0))))
+        bump (some of (best (tg_(0))))
+        bump (fst of (two (tg_(0))))
+        echo "bag" (total (first (items (tg_(0))))) (total (first (items (tg_(1))))) (total (some of (best (tg_(1))))) (total (fst of (two (tg_(1))))) (total (first (items g)))
+        t2 = Tensor[Counter * 2 * 2] with c
+        bump (t2_(0, 1))
+        echo "rows" (total (t2_(0, 1))) (total (t2_(1, 1))) (total (t2_(0, 0))) (total c)
+        tb = Tensor[Holder * 2] with (Holder (Full c))
+        bump (full of (h (tb_(0))))
+        echo "box" (total (full of (h (tb_(0))))) (total (full of (h (tb_(1))))) (total c)
+        n = Node 1 (Some (Node 2 Nothing))
+        tn = Tensor[Node * 2] with n
+        setv (tn_(0)) 9
+        setv (next of (tn_(0))) 3
+        echo "node" (v (tn_(0))) (v (tn_(1))) (v n) (v (next of (tn_(0)))) (v (next of (tn_(1)))) (v (next of n))

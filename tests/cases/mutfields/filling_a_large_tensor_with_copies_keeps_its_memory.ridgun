@@ -1,0 +1,51 @@
+-- @tests TS-COMP-037
+-- aspect: memory, speed
+-- case: a tensor of 200 000 copies of a record with a mut field and a text is made fifty times: the memory stays bounded (measured on 1.1.0: 89-93 MB for 5 fills and for 50, 99 MB on wasm32), and the fill takes no more than twice the time of making the same records with the constructor
+-- source: FR-COMP-037 "A tensor filled from a mutable value" 2
+-- expect-output:
+--   200000 0 1
+--   fill: ok
+-- max-rss-mb: 120
+
+type Counter = mut total: Int, name: String
+
+fn :: bump Counter => ()
+      bump c =
+        c.total = (total c) + 1
+
+fn :: fill times Int Counter Int => Int
+      fill times 0 _ acc =  acc
+      fill times k c acc =
+        t = Tensor[Counter * 200000] with c
+        fill times (k - 1) c (acc + (total (t_(199999))))
+
+fn :: build list Int Int [Counter] => [Counter]
+      build list 0 _ acc =  acc
+      build list n t acc =  build list (n - 1) t (acc :: [Counter t "x"])
+
+fn :: first [Counter] => Counter
+      first (h:_) =  h
+
+fn :: build times Int Int => Int
+      build times 0 acc =  acc
+      build times k acc =
+        xs = build list 200000 0 []
+        build times (k - 1) (acc + (total (first xs)))
+
+fn :: main => ()
+      main =
+        c = Counter 0 "x"
+        t = Tensor[Counter * 200000] with c
+        bump (t_(0))
+        t0 = sys time ns
+        a = fill times 50 c 0
+        t1 = sys time ns
+        b = build times 50 0
+        t2 = sys time ns
+        echo (list len (tensor to list t)) (a + b) (total (t_(0)))
+        verdict (t1 - t0) (t2 - t1)
+
+fn :: verdict Int Int => ()
+      verdict fill_ns build_ns =
+        | fill_ns <= 2 * build_ns => echo "fill: ok"
+        | otherwise => echo ("fill: " + (int to str (fill_ns / 1000000)) + " ms against " + (int to str (build_ns / 1000000)) + " ms with the constructor")

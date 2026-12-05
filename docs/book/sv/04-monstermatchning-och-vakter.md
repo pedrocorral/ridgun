@@ -44,18 +44,18 @@ När resultatet beror på en olikhet eller en logisk kombination öppnar du efte
 ```ridgun
 bedom Int   => String
 bedom betyg =
-  | betyg < 0   = "Omöjligt betyg (minuspoäng?)"
-  | betyg < 5   = "Underkänt"
-  | betyg < 7   = "Godkänt"
-  | betyg < 9   = "Väl godkänt"
-  | betyg <= 10 = "Mycket väl godkänt"
-  | otherwise   = "Du har sprängt skalan"
+  | betyg < 0   => "Omöjligt betyg (minuspoäng?)"
+  | betyg < 5   => "Underkänt"
+  | betyg < 7   => "Godkänt"
+  | betyg < 9   => "Väl godkänt"
+  | betyg <= 10 => "Mycket väl godkänt"
+  | otherwise   => "Du har sprängt skalan"
 ```
 
 Titta noga:
 - Likhetstecknet `=` i rubrikraden (`bedom betyg =`) justeras rakt under `=>` precis som i vilken annan funktion som helst.
-- Därunder läses det uppifrån och ner precis som en pristabell: varje rad `| villkor = resultat` kontrolleras i tur och ordning. Så fort en ger `True` returneras det resultatet och allt är klart.
-- På slutet sätter du **`| otherwise = ...`**, som bokstavligen betyder *"i alla andra fall"* (ditt skyddsnät så att ingen väg någonsin blir utan returvärde).
+- Därunder läses det uppifrån och ner precis som en pristabell: varje rad `| villkor => resultat` kontrolleras i tur och ordning. Så fort en ger `True` returneras det resultatet och allt är klart.
+- På slutet sätter du **`| otherwise => ...`**, som bokstavligen betyder *"i alla andra fall"* (ditt skyddsnät så att ingen väg någonsin blir utan returvärde).
 
 ### Boolesk logik med tydliga gemener (`and`, `or`, `xor`, `not`)
 Har du lagt märke till att många språk använder `|` för bitar, `||` för booleska värden, `!` för negation... och när du läser ett komplext villkor ser det ut som om en katt har promenerat över tangentbordet (`if (!a && (b || c))`)?
@@ -73,9 +73,9 @@ Titta så rent det klassiska problemet med skottår blir:
 ```ridgun
 ar skottar Int => Bool
 ar skottar a   =
-  | (a % 400) == 0                  = True
-  | (a % 4) == 0 and (a % 100) != 0 = True
-  | otherwise                       = False
+  | (a % 400) == 0                  => True
+  | (a % 4) == 0 and (a % 100) != 0 => True
+  | otherwise                       => False
 ```
 
 Noll kryptiska symboler. Någon som inte kan Ridgun kan läsa det och förstå det vid första anblicken.
@@ -87,62 +87,92 @@ Eftersom varje `=` i Ridgun följer samma regel **kan du också använda `|` fö
 biljettpris Int Bool           => Int
 biljettpris bas ar_storfamilj =
   rabatt =
-    | ar_storfamilj = 20
-    | bas > 100     = 10
-    | otherwise     = 0
+    | ar_storfamilj => 20
+    | bas > 100     => 10
+    | otherwise     => 0
   bas - (bas * rabatt / 100)
 ```
 
 ### Nästlade beslutsträd och den kompakta avgränsaren `|.`
-*"Men tänk om jag inuti en gren `| villkor =` eller `| otherwise =` vill öppna ett nytt underträd av vakter `|` på 3 eller 4 nivåers djup och sedan återvända till en högre nivå?"*
+*"Men tänk om jag inuti en gren `| villkor =>` eller `| otherwise =>` vill öppna ett nytt underträd av vakter `|` på 3 eller 4 nivåers djup och sedan återvända till en högre nivå?"*
 
-Du kan nästla `|` inuti `|` hur många nivåer du vill. Och när ett nästlat `|`-block avslutas men fler grenar på en föräldranivå (eller fler satser i blocket) följer nedanför, sätter du **`|.`** i slutet av dess sista rad (`| otherwise = varde |.`) för att utan minsta tvetydighet markera att underträdet stängs och att du återvänder till föregående nivå:
+Du kan nästla `|` inuti `|` hur många nivåer du vill. Och när ett nästlat `|`-block avslutas men fler grenar på en föräldranivå (eller fler satser i blocket) följer nedanför, sätter du **`|.`** i slutet av dess sista rad (`| otherwise => varde |.`) för att utan minsta tvetydighet markera att underträdet stängs och att du återvänder till föregående nivå:
 
 ```ridgun
 dirigera anrop Int   Int  Bool     Bool     Int        Int        => Int
 dirigera anrop metod roll signerad ar_admin storlek_kb begransad =
-  | metod == 0 =
-    | storlek_kb == 0 = 204
-    | otherwise       = 200 |.
-  | metod == 1 =
-    | not signerad = 401
-    | otherwise =
+  | metod == 0 =>
+    | storlek_kb == 0 => 204
+    | otherwise       => 200 |.
+  | metod == 1 =>
+    | not signerad => 401
+    | otherwise =>
       -- Nivå 2: signerat POST-anrop
-      | begransad > 0 =
+      | begransad > 0 =>
         -- Nivå 3: kontroll av rate-limit
-        | ar_admin =
+        | ar_admin =>
           -- Nivå 4: undantag för administratörer
-          | storlek_kb > 10000 = 413
-          | otherwise          = 202 |.
-        | otherwise = 429 |.
-      | storlek_kb > 1000 =
+          | storlek_kb > 10000 => 413
+          | otherwise          => 202 |.
+        | otherwise => 429 |.
+      | storlek_kb > 1000 =>
         -- Nivå 3: vi har återvänt från Nivå 4 tack vare `|.`
-        | roll >= 2 and ar_admin = 201
-        | otherwise              = 413 |.
-      | otherwise = 201 |.
-  | otherwise = 405
+        | roll >= 2 and ar_admin => 201
+        | otherwise              => 413 |.
+      | otherwise => 201 |.
+  | otherwise => 405
 ```
 
 Lägg märke till hur rent det är:
 - I ett enkelt träd med 1 nivå (eller i slutet av hela funktionen) **behöver du aldrig sätta ut `|.`** (det vore bara onödigt brus).
 - Du skriver bara `|.` när du stänger en nästlad gren och en gren på en högre nivå fortsätter nedanför.
 
-### Flerradiga block inuti en vakt (`| villkor =` + indraget block)
-Precis som du efter `=` i en vanlig funktion kan öppna ett indraget block på flera rader, **kan du efter `=` i vilken vakt som helst (`| villkor =` eller `| otherwise =`) också göra en radbrytning och öppna ett sekventiellt block**:
+### Flerradiga block inuti en vakt (`| villkor =>` + indraget block)
+Precis som du efter `=` i en vanlig funktion kan öppna ett indraget block på flera rader, **kan du efter `=` i vilken vakt som helst (`| villkor =>` eller `| otherwise =>`) också göra en radbrytning och öppna ett sekventiellt block**:
 
 ```ridgun
 justera fonster Int Int   => Int
 justera fonster idx grans =
-  | idx >= grans =
+  | idx >= grans =>
       tak = grans - 1
       skalad = tak * 2
       skalad + 10
-  | otherwise =
+  | otherwise =>
       nasta = idx + 1
       nasta * 2
 ```
 
 Varje gren i vakten har sitt eget rena lokala block, och dess sista rad är värdet som den grenen returnerar.
+
+---
+
+
+### Välj efter mönster där du är: `värde ->` och grenar
+En funktions klausuler väljer efter mönster. Vill du välja precis där värdet finns, även inne i `main`, låt värdet flöda med `->` in i *grenar*: en `| mönster => resultat` per rad. Samma `=>` som avslutar en vakt avslutar en gren.
+
+```ridgun
+describe (Maybe Int) => Int
+describe m =  m ->
+  | Nothing   => -1
+  | Some 10   => 0
+  | Some n    => n
+  | otherwise => 1
+
+main =
+  t = Tensor[(Maybe Int) * 2] with Nothing
+  t_(1) = Some 7
+  t_(1) ->
+    | Nothing =>
+        echo "slot 1 is empty"
+    | Some n  =>
+        echo "slot 1 holds" n |.
+  echo ([Some 1, Nothing] map (| Nothing => 0 | Some n => n * 10))
+```
+
+- Efter `e ->` är varje `|`-rad ett mönster, inte ett villkor. `Some n` behöver inga parenteser, och `n` är bundet i sitt resultat.
+- Den första grenen som matchar ger värdet. `otherwise` och `_` matchar allt. Om ingen matchar stannar programmet med felet att ingen klausul matchar.
+- Ett resultat kan vara ett block på raderna nedanför. Precis som med vakter stänger `|.` det sista blocket när fler satser följer.
+- Grenar inom parentes, `(| … )`, är en funktion: ett steg i en pipeline, eller funktionen du ger till `map` eller `filter`. De kan använda namnen runt omkring.
 
 ---
 
@@ -190,9 +220,9 @@ Varje gång du i ett annat språk skulle tänka *"jag gör en `while`-loop med e
 ```ridgun
 sok tecken loop String Int Int  Int  => Int
 sok tecken loop text   pos slut sokt =
-  | pos >= slut                    = -1
-  | (str char at text pos) == sokt = pos
-  | otherwise                      = sok tecken loop text (pos + 1) slut sokt
+  | pos >= slut                    => -1
+  | (str char at text pos) == sokt => pos
+  | otherwise                      => sok tecken loop text (pos + 1) slut sokt
 
 sok tecken String Int  => Int
 sok tecken text   sokt =  sok tecken loop text 0 (str len text) sokt

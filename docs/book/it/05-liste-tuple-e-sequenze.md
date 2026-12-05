@@ -109,8 +109,8 @@ fn :: analizza intestazione String => Int Int [String String] String
 fn :: cerca intestazione [String String] String => String
       cerca intestazione []              _      =  "non trovata"
       cerca intestazione ((k, v):resto)  chiave =
-        | k == chiave = v
-        | otherwise   = cerca intestazione resto chiave
+        | k == chiave => v
+        | otherwise   => cerca intestazione resto chiave
 ```
 
 Nota l'eleganza di `=> Int Int [String String] String`:

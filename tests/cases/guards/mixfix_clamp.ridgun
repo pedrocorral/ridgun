@@ -8,9 +8,9 @@
 
 op :: clamp Int between Int and Int => Int
       clamp x between lo and hi =
-        | x < lo    = lo
-        | x > hi    = hi
-        | otherwise = x
+        | x < lo    => lo
+        | x > hi    => hi
+        | otherwise => x
 
 fn :: main => ()
       main =

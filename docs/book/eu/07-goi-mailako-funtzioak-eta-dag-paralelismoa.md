@@ -239,7 +239,7 @@ Go edo Erlangen bezalaxe, agenteez gain hodi esplizituak ere sor ditzakezu etapa
 - `new bounded channel edukiera`: `edukiera` mezurentzako lekua duen kanal bat sortzen du.
 - `send through balioa kanala` (edo `chan send balioa kanala`): mezu bat hodian sartzen du.
 - `receive from kanala` (edo `chan recv kanala`): hurrengo mezua hoditik ateratzen du.
-- `try receive from kanala`: mezurik dagoen begiratzen du zain geratu gabe; `Some balioa` edo `None` itzultzen du.
+- `try receive from kanala`: mezurik dagoen begiratzen du zain geratu gabe; `Some balioa` edo `Nothing` itzultzen du.
 - `receive from timeout kanala ticks`: denbora-muga bat itxaroten du eta `Ok balioa` edo `Err Timeout` itzultzen du.
 
 ```ridgun

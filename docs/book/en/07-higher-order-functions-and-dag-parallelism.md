@@ -239,7 +239,7 @@ Just like in Go or Erlang, in addition to agents you can also create explicit th
 - `new bounded channel capacity`: creates a channel with room for `capacity` messages.
 - `send through value channel` (or `chan send value channel`): puts a message into the pipe.
 - `receive from channel` (or `chan recv channel`): pulls the next message from the pipe.
-- `try receive from channel`: checks whether a message is waiting without blocking; returns `Some value` or `None`.
+- `try receive from channel`: checks whether a message is waiting without blocking; returns `Some value` or `Nothing`.
 - `receive from timeout channel ticks`: waits up to a time limit and returns `Ok value` or `Err Timeout`.
 
 ```ridgun

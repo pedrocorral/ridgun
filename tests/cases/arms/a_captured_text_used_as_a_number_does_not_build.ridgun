@@ -1,0 +1,14 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: a text captured by arms is a text inside them: using it as a number stops the build (before 1.1.0 the captured name had no type and passed)
+-- source: FR-COMP-038 "Arms as a function" 4
+-- expect-build-error: arithmetic operator % requires numeric or overloaded operands, got Int and String
+
+fn :: wrong (Maybe Int) String => Int
+      wrong m s =  m ->
+        | Some n => n % s
+        | Nothing => 0
+
+fn :: main => ()
+      main =
+        echo (wrong (Some 1) "x")

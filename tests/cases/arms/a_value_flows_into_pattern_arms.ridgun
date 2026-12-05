@@ -1,0 +1,48 @@
+-- @tests TS-COMP-038
+-- aspect: result
+-- case: `e ->` followed by arms chooses by pattern: a constructor without parentheses (`Some n`) or with them, a literal, a constructor of two values, a tuple, a list split in head and tail, `otherwise` and `_`; the names of the pattern are bound in its result and the first arm that matches wins
+-- source: FR-COMP-038 "Pattern arms" 1-5, AC 3-4
+-- expect-output:
+--   -1 0 7 1
+--   circle 2 rect 12 dot
+--   pair 3 first 4 empty
+--   first wins
+--   other
+
+type Shape = Circle Int | Rect Int Int | Dot
+
+fn :: describe (Maybe Int) => Int
+      describe m =  m ->
+        | Nothing   => -1
+        | Some 10   => 0
+        | (Some n)  =>
+            | n > 100   => 1
+            | otherwise => n |.
+        | otherwise => 1
+
+fn :: shape text Shape => String
+      shape text s =  s ->
+        | Circle r => "circle " + (int to str r)
+        | Rect w h => "rect " + (int to str (w * h))
+        | Dot      => "dot"
+
+fn :: pair text (Int, Int) => String
+      pair text p =  p ->
+        | (0, b) => "pair " + (int to str b)
+        | _      => "other"
+
+fn :: list text [Int] => String
+      list text xs =  xs ->
+        | []     => "empty"
+        | (x:_)  => "first " + (int to str x)
+
+fn :: main => ()
+      main =
+        echo (describe Nothing) (describe (Some 10)) (describe (Some 7)) (describe (Some 500))
+        echo (shape text (Circle 2)) (shape text (Rect 3 4)) (shape text Dot)
+        echo (pair text (0, 3)) (list text [4, 5]) (list text [])
+        w = 5 ->
+          | 5         => "first wins"
+          | otherwise => "second"
+        echo w
+        echo (pair text (1, 1))

@@ -14,13 +14,13 @@ type Acc = Acc Int [Int]
 
 fn :: add new Acc Int => Acc
       add new (Acc count items) x =
-        | x < 0 = Acc count items
-        | otherwise = Acc (count + 1) ([x] :: items)
+        | x < 0 => Acc count items
+        | otherwise => Acc (count + 1) ([x] :: items)
 
 fn :: fill Int Int Acc => Acc
       fill i n acc =
-        | i >= n = acc
-        | otherwise = fill (i + 1) n (add new acc i)
+        | i >= n => acc
+        | otherwise => fill (i + 1) n (add new acc i)
 
 fn :: show acc Acc => ()
       show acc (Acc count (first:_)) =  echo count first
@@ -36,8 +36,8 @@ fn :: step (Int, [Int]) Int => Int [Int]
 
 fn :: fill pair Int Int (Int, [Int]) => Int [Int]
       fill pair i n acc =
-        | i >= n = acc
-        | otherwise = fill pair (i + 1) n (step acc i)
+        | i >= n => acc
+        | otherwise => fill pair (i + 1) n (step acc i)
 
 fn :: show pair (Int, [Int]) => ()
       show pair (count, (first:_)) =  echo count first
@@ -45,8 +45,8 @@ fn :: show pair (Int, [Int]) => ()
 
 fn :: grow [Int] Int Int => [Int]
       grow items i n =
-        | i >= n = items
-        | otherwise =
+        | i >= n => items
+        | otherwise =>
           longer = items :: [i]
           grow longer (i + 1) n
 
@@ -59,8 +59,8 @@ fn :: next pair (Int, [Int]) Int => Int [Int]
 
 fn :: chain Int Int (Int, [Int]) => Int [Int]
       chain i n (count, items) =
-        | i >= n = (count, items)
-        | otherwise = chain (i + 1) n (next pair (count, items) i)
+        | i >= n => (count, items)
+        | otherwise => chain (i + 1) n (next pair (count, items) i)
 
 fn :: main => ()
       main =

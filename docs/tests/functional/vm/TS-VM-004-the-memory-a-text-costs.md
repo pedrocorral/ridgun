@@ -89,28 +89,28 @@ This program, whole. Its expected output is the two lines it prints on 1.0.96: `
 ```ridgun
 fn :: grow Int String => String
       grow k acc =
-        | k == 0 = acc
-        | otherwise = grow (k - 1) (acc + acc)
+        | k == 0 => acc
+        | otherwise => grow (k - 1) (acc + acc)
 
 fn :: sum of String Int Int => Int
       sum of s i acc =
-        | i >= (str len s) = acc
-        | otherwise = sum of s (i + 1) (acc + (str char at s i))
+        | i >= (str len s) => acc
+        | otherwise => sum of s (i + 1) (acc + (str char at s i))
 
 fn :: fill Tensor[String * n] String Int Int => Int
       fill t big i n =
-        | i >= n = 0
-        | otherwise =
+        | i >= n => 0
+        | otherwise =>
           t_(i) = str slice big (i % 16) ((i % 16) + i)
           fill t big (i + 1) n
 
 fn :: check Tensor[String * n] String Int Int Int => Int
       check t big i n bad =
-        | i >= n = bad
-        | (str len t_(i)) != i = check t big (i + 1) n (bad + 1)
-        | (sum of t_(i) 0 0) != (sum of (str slice big (i % 16) ((i % 16) + i)) 0 0) = check t big (i + 1) n (bad + 1)
-        | t_(i) != (str slice big (i % 16) ((i % 16) + i)) = check t big (i + 1) n (bad + 1)
-        | otherwise = check t big (i + 1) n bad
+        | i >= n => bad
+        | (str len t_(i)) != i => check t big (i + 1) n (bad + 1)
+        | (sum of t_(i) 0 0) != (sum of (str slice big (i % 16) ((i % 16) + i)) 0 0) => check t big (i + 1) n (bad + 1)
+        | t_(i) != (str slice big (i % 16) ((i % 16) + i)) => check t big (i + 1) n (bad + 1)
+        | otherwise => check t big (i + 1) n bad
 
 fn :: main => ()
       main =
@@ -189,15 +189,15 @@ The program, whole, for 16 bytes (for the others replace the `16` in the call of
 ```ridgun
 fn :: fill Tensor[String * n] String Int Int Int => Int
       fill t big w i n =
-        | i >= n = 0
-        | otherwise =
+        | i >= n => 0
+        | otherwise =>
           t_(i) = str slice big i (i + w)
           fill t big w (i + 1) n
 
 fn :: grow Int String => String
       grow k acc =
-        | k == 0 = acc
-        | otherwise = grow (k - 1) (acc + acc)
+        | k == 0 => acc
+        | otherwise => grow (k - 1) (acc + acc)
 
 fn :: main => ()
       main =
@@ -220,18 +220,18 @@ type Pair = Pair Int Int
 
 fn :: tuples Int Int [(Int, Int)] => [(Int, Int)]
       tuples i n acc =
-        | i >= n = acc
-        | otherwise = tuples (i + 1) n (acc :: [(i, i + 1)])
+        | i >= n => acc
+        | otherwise => tuples (i + 1) n (acc :: [(i, i + 1)])
 
 fn :: records Int Int [Pair] => [Pair]
       records i n acc =
-        | i >= n = acc
-        | otherwise = records (i + 1) n (acc :: [Pair i (i + 1)])
+        | i >= n => acc
+        | otherwise => records (i + 1) n (acc :: [Pair i (i + 1)])
 
 fn :: lists Int Int [[Int]] => [[Int]]
       lists i n acc =
-        | i >= n = acc
-        | otherwise = lists (i + 1) n (acc :: [[i, i + 1]])
+        | i >= n => acc
+        | otherwise => lists (i + 1) n (acc :: [[i, i + 1]])
 ```
 and `main` is `a = tuples 0 1000000 []` then `echo (list len a)` (the same with `records` and `lists`).
 The bound is **measured**: run each case once through the runner with `-- max-rss-mb: 1000`, read the peak the runner reports for it (see "How to read the peak"), and set `max-rss-mb` to that peak plus 5 %, rounded up. Write the three peaks in the table "Measured". (The tuples measured 184 MB by hand on 1.0.96; the others are not measured yet.)

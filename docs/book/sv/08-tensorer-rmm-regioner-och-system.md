@@ -38,8 +38,8 @@ Och vad händer när du stoppar in strukturer i andra strukturer (`xs = [a, b]`)
 ```ridgun
 valj Bool [Int] [Int] => [Int]
 valj cond a     b     =
-  | cond      = a
-  | otherwise = b
+  | cond      => a
+  | otherwise => b
 
 exempel rmm2 Bool => Int
 exempel rmm2 cond =
@@ -184,9 +184,9 @@ type Matvarden = fil: String, rader: Int, bytes: Int
 -- 2. Vi räknar radbrytningar (ASCII-kod 10) med TCO-svansrekursion (Kapitel 04)
 fn :: rakna radbrytningar String Int Int  Int => Int
       rakna radbrytningar text   pos slut ack =
-        | pos >= slut                   = ack
-        | (str char at text pos) == 10  = rakna radbrytningar text (pos + 1) slut (ack + 1)
-        | otherwise                     = rakna radbrytningar text (pos + 1) slut ack
+        | pos >= slut                   => ack
+        | (str char at text pos) == 10  => rakna radbrytningar text (pos + 1) slut (ack + 1)
+        | otherwise                     => rakna radbrytningar text (pos + 1) slut ack
 
 fn :: antal rader String => Int
       antal rader text   =  rakna radbrytningar text 0 (str len text) 0
@@ -238,8 +238,8 @@ Stanna upp en sekund och titta på dessa ~40 rader kod:
 3. **Kom ihåg den universella regeln för `=`:** efter vilket `=` som helst kan du öppna ett sekventiellt block, ett vaktträd `|` eller en parallell graf `||`.
 4. **Använd `|.` och `||.` endast när du stänger ett nästlat block för att återvända till en högre nivå:** håll djupa beslutsträd kompakta och entydiga.
 5. **Oföränderligt som standard (`x = ...`), uttryckligt föränderligt (`mut x = ...`):** använd `mut` endast när en lokal ackumulator verkligen kräver det.
-6. **Använd tydliga booleska operatorer i gemener (`and`, `or`, `xor`, `not`) och avsluta alltid dina vakter med `| otherwise =`.**
-7. **Modellera din domän med ADT (`type`):** använd poster med `with falt = varde` och summatyper (`Option`, `Result`) i stället för `null`.
+6. **Använd tydliga booleska operatorer i gemener (`and`, `or`, `xor`, `not`) och avsluta alltid dina vakter med `| otherwise =>`.**
+7. **Modellera din domän med ADT (`type`):** använd poster med `with falt = varde` och summatyper (`Maybe`, `Result`) i stället för `null`.
 8. **Parallellisera genom att deklarera beroenden med `|| expr -> var` samt `||map` / `||filter`:** låt kompilatorn verifiera att det inte finns några cykler och fördela arbetet mellan kärnorna.
 9. **Sätt symboliska dimensioner på dina tensorer (`Tensor[N, K]`) och index på dina kontraktioner (`a_ik @ b_kj`).**
 10. **Lita på `RMM` (`RMM1`/`RMM2`), avgränsa extern indata med `with region` och verifiera alltid med `stable check` och `stable test`.**

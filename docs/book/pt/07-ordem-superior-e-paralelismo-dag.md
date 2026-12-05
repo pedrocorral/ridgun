@@ -239,7 +239,7 @@ Tal como em Go ou Erlang, além de agentes também pode criar tubos explícitos 
 - `new bounded channel capacidade`: cria um canal com espaço para `capacidade` mensagens.
 - `send through valor canal` (ou `chan send valor canal`): coloca uma mensagem no tubo.
 - `receive from canal` (ou `chan recv canal`): retira a mensagem seguinte do tubo.
-- `try receive from canal`: verifica se há mensagem sem ficar à espera; devolve `Some valor` ou `None`.
+- `try receive from canal`: verifica se há mensagem sem ficar à espera; devolve `Some valor` ou `Nothing`.
 - `receive from timeout canal ticks`: aguarda um limite de tempo e devolve `Ok valor` ou `Err Timeout`.
 
 ```ridgun

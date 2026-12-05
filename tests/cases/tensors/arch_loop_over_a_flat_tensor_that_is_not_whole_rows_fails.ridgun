@@ -11,8 +11,8 @@ arch :: flip Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
 
 fn :: flip rows Tensor[U8 * n * 16] Tensor[U8 * n * 16] Tensor[U8 * 16] Int Int => Tensor[U8 * n * 16]
       flip rows out msg k at left =
-        | left <= 0 = out
-        | otherwise =
+        | left <= 0 => out
+        | otherwise =>
           out_(at,) = flip msg_(at,) k
           flip rows out msg k (at + 1) (left - 1)
 

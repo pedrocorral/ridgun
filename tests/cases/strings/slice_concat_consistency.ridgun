@@ -8,9 +8,9 @@
 
 fn :: halves ok String Int => Bool
       halves ok s k =
-        | k > (str len s)                                                          = True
-        | ((str slice s 0 k) + (str slice s k (str len s))) != s                   = False
-        | otherwise                                                                = halves ok s (k + 1)
+        | k > (str len s)                                                          => True
+        | ((str slice s 0 k) + (str slice s k (str len s))) != s                   => False
+        | otherwise                                                                => halves ok s (k + 1)
 
 fn :: report String Bool => String
       report label True  =  label + " ok"

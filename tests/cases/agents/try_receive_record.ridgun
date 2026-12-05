@@ -7,7 +7,7 @@
 --   3 6
 
 type Point = px: Int, py: Int
-type OptionPoint = Some Point | None
+type MaybePoint = Some Point | Nothing
 
 fn :: make point Int => Point
       make point n =  Point n (n * 2)
@@ -15,17 +15,17 @@ fn :: make point Int => Point
 fn :: wait for (Agent Int Point) Int => String
       wait for ag tries =  wait result ag tries (try receive from ag)
 
-fn :: wait result (Agent Int Point) Int OptionPoint => String
+fn :: wait result (Agent Int Point) Int MaybePoint => String
       wait result _  _     (Some p) =  (int to str (px p)) + " " + (int to str (py p))
-      wait result ag tries None =
-        | tries <= 0 = "no answer after 2 s"
-        | otherwise  =
+      wait result ag tries Nothing =
+        | tries <= 0 => "no answer after 2 s"
+        | otherwise  =>
             sys sleep ms 10
             wait for ag (tries - 1)
 
-fn :: describe OptionPoint => String
+fn :: describe MaybePoint => String
       describe (Some _) =  "already there"
-      describe None     =  "none yet"
+      describe Nothing     =  "none yet"
 
 fn :: main => ()
       main =

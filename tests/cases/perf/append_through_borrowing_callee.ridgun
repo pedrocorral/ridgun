@@ -10,8 +10,8 @@
 
 fn :: scan Int Int [String] => [String]
       scan n i acc =
-        | i >= n           = acc
-        | otherwise        =
+        | i >= n           => acc
+        | otherwise        =>
           step = (i + 1, "x")
           scan n (first step) (emit step acc)
 
@@ -23,8 +23,8 @@ fn :: emit (Int String) [String] => [String]
 
 fn :: count up [Int] Int => [Int]
       count up acc n =
-        | n <= 0    = acc
-        | otherwise = count up (push pair (n, 7) acc) (n - 1)
+        | n <= 0    => acc
+        | otherwise => count up (push pair (n, 7) acc) (n - 1)
 
 fn :: push pair (Int Int) [Int] => [Int]
       push pair (_, v) acc =  acc :: [v, v]
@@ -48,8 +48,8 @@ fn :: keep (Int String) (Int String) => Int String
 
 fn :: twice (Int String) Int => Int String
       twice p n =
-        | n <= 0    = p
-        | otherwise = twice (keep p p) (n - 1)
+        | n <= 0    => p
+        | otherwise => twice (keep p p) (n - 1)
 
 fn :: snd of (Int String) => String
       snd of (_, s) =  s

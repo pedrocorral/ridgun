@@ -9,21 +9,21 @@ type R = ra: Int, rb: String, rc: [Int]
 
 fn :: by field R Int Int Int => Int
       by field r j total acc =
-        | j >= total = acc
-        | otherwise = by field r (j + 1) total (acc + ra r)
+        | j >= total => acc
+        | otherwise => by field r (j + 1) total (acc + ra r)
 
 fn :: get a R => Int
       get a (R a _ _) = a
 
 fn :: by pattern R Int Int Int => Int
       by pattern r j total acc =
-        | j >= total = acc
-        | otherwise = by pattern r (j + 1) total (acc + get a r)
+        | j >= total => acc
+        | otherwise => by pattern r (j + 1) total (acc + get a r)
 
 fn :: empty Int Int Int => Int
       empty j total acc =
-        | j >= total = acc
-        | otherwise = empty (j + 1) total (acc + j)
+        | j >= total => acc
+        | otherwise => empty (j + 1) total (acc + j)
 
 fn :: main => ()
       main =

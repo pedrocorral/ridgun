@@ -28,8 +28,8 @@ When the execution flow and called functions are statically known at compile tim
 ```ridgun
 fn :: choose_list Bool [Int] [Int] => [Int]
       choose_list cond a     b     =
-        | cond      = a
-        | otherwise = b
+        | cond      => a
+        | otherwise => b
 ```
 
 In a caller where `b` is never used after `choose_list`, while `a` **continues to be used** after `choose_list` before `c` is finally consumed:

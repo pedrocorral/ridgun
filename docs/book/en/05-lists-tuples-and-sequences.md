@@ -109,8 +109,8 @@ fn :: parse header String => Int Int [String String] String
 fn :: lookup header [String String] String => String
       lookup header []              _      =  "missing"
       lookup header ((k, v):rest)   key =
-        | k == key  = v
-        | otherwise = lookup header rest key
+        | k == key  => v
+        | otherwise => lookup header rest key
 ```
 
 Notice how clean `=> Int Int [String String] String` is:

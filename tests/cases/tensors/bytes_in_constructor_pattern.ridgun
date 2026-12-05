@@ -27,9 +27,9 @@ fn :: head first [Tensor[U8]] => Int
       head first (t:_) = t_(0)
       head first [] = 0 - 1
 
-fn :: some last (Option Tensor[U8]) => Int
+fn :: some last (Maybe Tensor[U8]) => Int
       some last (Some t) = t_(2)
-      some last None = 0
+      some last Nothing = 0
 
 fn :: main => ()
       main =

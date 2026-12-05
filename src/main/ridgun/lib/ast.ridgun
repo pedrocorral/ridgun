@@ -206,45 +206,45 @@ fn :: fuse toks String => [RFuseTok]
 
 fn :: fuse toks loop String Int Int Int [RFuseTok] => [RFuseTok]
       fuse toks loop code from pos len acc =
-        | pos >= len and from >= len = acc
-        | pos >= len = acc :: [fuse tok (str slice code from len)]
-        | (str char at code pos) == 32 = fuse toks loop code (pos + 1) (pos + 1) len (acc :: [fuse tok (str slice code from pos)])
-        | otherwise = fuse toks loop code from (pos + 1) len acc
+        | pos >= len and from >= len => acc
+        | pos >= len => acc :: [fuse tok (str slice code from len)]
+        | (str char at code pos) == 32 => fuse toks loop code (pos + 1) (pos + 1) len (acc :: [fuse tok (str slice code from pos)])
+        | otherwise => fuse toks loop code from (pos + 1) len acc
 
 fn :: fuse tok String => RFuseTok
       fuse tok s =
-        | (str char at s 0) == 116 = FtTensor (str slice s 1 (str len s))
-        | (str char at s 0) == 115 = FtScalar
-        | (str char at s 0) == 99 = FtConst (fuse int s 1)
-        | (str char at s 0) == 119 = FtSet (fuse int s 1)
-        | (str char at s 0) == 108 = FtGet (fuse int s 1)
-        | (str char at s 0) == 111 = FtOut
-        | (str char at s 0) == 98 = FtIdx
-        | (str char at s 0) == 103 = FtGather
-        | (str char at s 0) == 114 = FtReduce (fuse int s 1)
-        | (str char at s 0) == 102 = FtFeed (fuse int s 1)
-        | (str char at s 0) == 100 = FtInto (fuse int s 1)
-        | (str char at s 0) == 110 = FtCount
-        | (str char at s 0) == 118 = FtStep (fuse int s 1)
-        | (str char at s 0) == 107 = FtKind (fuse int s 1)
-        | (str char at s 0) == 121 = FtScatter
-        | otherwise = FtOp (fuse int s 1)
+        | (str char at s 0) == 116 => FtTensor (str slice s 1 (str len s))
+        | (str char at s 0) == 115 => FtScalar
+        | (str char at s 0) == 99 => FtConst (fuse int s 1)
+        | (str char at s 0) == 119 => FtSet (fuse int s 1)
+        | (str char at s 0) == 108 => FtGet (fuse int s 1)
+        | (str char at s 0) == 111 => FtOut
+        | (str char at s 0) == 98 => FtIdx
+        | (str char at s 0) == 103 => FtGather
+        | (str char at s 0) == 114 => FtReduce (fuse int s 1)
+        | (str char at s 0) == 102 => FtFeed (fuse int s 1)
+        | (str char at s 0) == 100 => FtInto (fuse int s 1)
+        | (str char at s 0) == 110 => FtCount
+        | (str char at s 0) == 118 => FtStep (fuse int s 1)
+        | (str char at s 0) == 107 => FtKind (fuse int s 1)
+        | (str char at s 0) == 121 => FtScatter
+        | otherwise => FtOp (fuse int s 1)
 
 fn :: fuse int String Int => Int
       fuse int s pos =
-        | (str char at s pos) == 45 = 0 - (fuse digits s (pos + 1) (str len s) 0)
-        | otherwise = fuse digits s pos (str len s) 0
+        | (str char at s pos) == 45 => 0 - (fuse digits s (pos + 1) (str len s) 0)
+        | otherwise => fuse digits s pos (str len s) 0
 
 fn :: fuse digits String Int Int Int => Int
       fuse digits s pos len acc =
-        | pos >= len = acc
-        | otherwise = fuse digits s (pos + 1) len ((acc * 10) + ((str char at s pos) - 48))
+        | pos >= len => acc
+        | otherwise => fuse digits s (pos + 1) len ((acc * 10) + ((str char at s pos) - 48))
 
 -- The subscripts of the result: those of the tensor read with the most of them.
 fn :: fuse out subs [RFuseTok] String => String
       fuse out subs [] acc =  acc
       fuse out subs ((FtTensor subs):ts) acc =
-        | (str len subs) > (str len acc) = fuse out subs ts subs
+        | (str len subs) > (str len acc) => fuse out subs ts subs
       fuse out subs (_:ts) acc =  fuse out subs ts acc
 
 -- A tensor read fits a result when its subscripts are the result's, their first ones (it is the same
@@ -304,9 +304,9 @@ fn :: fuse rt add String String => String
 
 fn :: fuse rt tok RFuseTok String => String
       fuse rt tok (FtTensor subs) out =
-        | subs == out = "e"
-        | (str slice out 0 (str len subs)) == subs = "p"
-        | otherwise = "u"
+        | subs == out => "e"
+        | (str slice out 0 (str len subs)) == subs => "p"
+        | otherwise => "u"
       fuse rt tok FtScalar _ =  "s"
       fuse rt tok (FtConst n) _ =  "c" + (int to str n)
       fuse rt tok (FtOp id) _ =  "x" + (int to str id)

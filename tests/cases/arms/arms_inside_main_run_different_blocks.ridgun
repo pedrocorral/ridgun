@@ -1,0 +1,28 @@
+-- @tests TS-COMP-038
+-- aspect: context, result
+-- case: arms written as statements inside `main` run blocks that are wholly different, read and write the locals of the arm, write a `mut` field of the value, and `|.` returns to the statements after them
+-- source: FR-COMP-038 "Pattern arms" 7-8, AC 6
+-- expect-output:
+--   counter b at 8
+--   slot 0 is empty
+--   Nothing (Some (Counter 8 b))
+--   after the arms
+
+type Counter = mut total: Int, name: String
+
+fn :: main => ()
+      main =
+        t = Tensor[(Maybe Counter) * 3] with Nothing
+        t_(1) = Some (Counter 7 "b")
+        t_(1) ->
+          | Nothing =>
+              echo "nothing here"
+          | Some c  =>
+              c.total = (total c) + 1
+              msg = "counter " + (name c) + " at " + (int to str (total c))
+              echo msg |.
+        t_(0) ->
+          | Nothing => echo "slot 0 is empty"
+          | Some c  => echo "slot 0 has" (name c)
+        echo t_(0) t_(1)
+        echo "after the arms"

@@ -46,11 +46,11 @@ In Ridgun, **the code is that table**:
 ```ridgun
 authorize String   String   Bool  Int   => String
 authorize "active" "admin"  _     quota =
-  | quota > 0 = "Processing request"
-  | otherwise = "Denied: out of quota"
+  | quota > 0 => "Processing request"
+  | otherwise => "Denied: out of quota"
 authorize "active" "editor" True  quota =
-  | quota > 0 = "Processing request"
-  | otherwise = "Denied: out of quota"
+  | quota > 0 => "Processing request"
+  | otherwise => "Denied: out of quota"
 authorize _        _        _     _     =  "Denied: unauthorized"
 ```
 

@@ -1,0 +1,12 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: the names before 1.1.0, `Option` and `None`, do not build, and the message names `Maybe` and `Nothing`
+-- source: FR-COMP-038 "Maybe" 2, AC 10
+-- expect-build-error: the type 'Option' is now written 'Maybe', and 'None' is 'Nothing' (FR-COMP-038)
+
+fn :: or zero (Option Int) => Int
+      or zero None =  0
+      or zero (Some n) =  n
+
+fn :: main => ()
+      main =  echo (or zero None)

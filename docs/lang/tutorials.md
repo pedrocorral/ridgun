@@ -54,8 +54,8 @@ length (_:xs) = 1 + length xs
 -- Guard clauses
 fn :: abs Int => Int
       abs n =
-        | n >= 0    = n
-        | otherwise = 0 - n
+        | n >= 0    => n
+        | otherwise => 0 - n
 ```
 
 ## Advanced Features
@@ -122,8 +122,8 @@ fn :: classify Int => String
 classify 0 = "zero"
 classify -1 = "minus one"
 classify n =
-  | n < 0 = "negative"
-  | otherwise = "positive"
+  | n < 0 => "negative"
+  | otherwise => "positive"
 ```
 
 ## Concurrency
@@ -188,7 +188,7 @@ type Shape = Circle Int | Rectangle Int Int
 type List A = Nil | Cons A (List A)
 
 -- Type parameters
-type Optional A = Some A | None
+type Optional A = Some A | Nothing
 ```
 
 ### Type Inference
@@ -235,8 +235,8 @@ fn :: map (A => B) [A]    => [B]
 fn :: filter (A => Bool) [A]    => [A]
       filter _           []     =  []
       filter pred        (x:xs) =
-        | pred x    = [x] :: (filter pred xs)
-        | otherwise = filter pred xs
+        | pred x    => [x] :: (filter pred xs)
+        | otherwise => filter pred xs
 
 -- Fold/reduce
 fn :: fold (B A => B) B   [A]    => B

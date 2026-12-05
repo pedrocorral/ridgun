@@ -24,8 +24,8 @@ fn :: churn Int => ()
 
 fn :: loop Int => ()
       loop n =
-        | n <= 0 = ()
-        | otherwise =
+        | n <= 0 => ()
+        | otherwise =>
           churn n
           loop (n - 1)
 

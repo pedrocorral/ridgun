@@ -107,7 +107,7 @@ Ridgun no pretén reinventar la roda quadrada; manlleva sense complexos el millo
 
 | De qui | Què pren Ridgun | Què deixa fora (per la teva salut mental) |
 |---|---|---|
-| **Haskell / ML** | Funcions pures, *pattern matching* per casos, tipus algebraics (`Option`, `Result`) i polimorfisme (`A`..`Z`). | Les mònades abstractes, els 40 `LANGUAGE pragmas` i el recol·lector de brossa. |
+| **Haskell / ML** | Funcions pures, *pattern matching* per casos, tipus algebraics (`Maybe`, `Result`) i polimorfisme (`A`..`Z`). | Les mònades abstractes, els 40 `LANGUAGE pragmas` i el recol·lector de brossa. |
 | **J / APL** | L'obsessió per la forma tabular del codi, tensors natius i màscares de seqüències (`s(_ + _)`). | Els símbols jeroglífics impossibles d'escriure en un teclat normal. |
 | **Rust / C** | Binaris ELF natius petits, zero GC, control de memòria (`with region`) i crides al sistema POSIX. | La baralla constant amb el *borrow checker*, els *lifetimes* `'a` i la verbositat sintàctica. |
 | **Erlang / Go** | Agents aïllats (`agent`, `send ... to`, `receive from`) i concurrència per canals (`new bounded channel`). | Els punters `nil` i les mutacions compartides per descuit. |
@@ -148,8 +148,8 @@ Millor encara: el compilador **analitza en temps de compilació la profunditat i
 En qualsevol altre llenguatge, la signatura de tipus va per lliure en una línia i el cos de la funció va a sota com un paràgraf de text normal.
 En Ridgun, **la signatura de tipus és literalment la capçalera d'una taula**, i cada cas a sota alinea cada patró just en la vertical del seu tipus i cada `=` sota el `=>`:
 ```ridgun
-dividir Int Int => Option
-dividir _   0   =  None
+dividir Int Int => Maybe
+dividir _   0   =  Nothing
 dividir a   b   =  Some (a / b)
 ```
 Ningú més tracta la signatura i les equacions com una única matriu visual verificada pel compilador i maquetada automàticament per `stable format`.
@@ -160,9 +160,9 @@ En Ridgun pots crear **operadors que són frases llegibles amb tants buits tipat
 ```ridgun
 op :: Int limitat entre Int i Int => Int
       x   limitat entre min i max =
-        | x < min   = min
-        | x > max   = max
-        | otherwise = x
+        | x < min   => min
+        | x > max   => max
+        | otherwise => x
 ```
 I després al teu codi escrius `velocitat limitat entre 0 i 120`. Es llegeix com català (o anglès), però està 100% tipat i compilat a codi natiu.
 

@@ -38,8 +38,8 @@ I què passa quan fiques estructures dins d'altres estructures (`xs = [a, b]`), 
 ```ridgun
 triar Bool [Int] [Int] => [Int]
 triar cond a     b     =
-  | cond      = a
-  | otherwise = b
+  | cond      => a
+  | otherwise => b
 
 exemple rmm2 Bool => Int
 exemple rmm2 cond =
@@ -184,9 +184,9 @@ type Metriques = fitxer: String, linies: Int, bytes: Int
 -- 2. Comptem salts de línia (codi ASCII 10) amb recursió de cua TCO (Capítol 04)
 fn :: comptar salts String Int Int Int  => Int
       comptar salts text   pos fi  acum =
-        | pos >= fi                    = acum
-        | (str char at text pos) == 10 = comptar salts text (pos + 1) fi (acum + 1)
-        | otherwise                    = comptar salts text (pos + 1) fi acum
+        | pos >= fi                    => acum
+        | (str char at text pos) == 10 => comptar salts text (pos + 1) fi (acum + 1)
+        | otherwise                    => comptar salts text (pos + 1) fi acum
 
 fn :: nombre de linies String => Int
       nombre de linies text   =  comptar salts text 0 (str len text) 0
@@ -238,8 +238,8 @@ Atura't un segon a mirar aquestes ~40 línies de codi:
 3. **Recorda la regla universal de l'`=`:** darrere de qualsevol `=` pots obrir un bloc seqüencial, un arbre de guardes `|` o un graf paral·lel `||`.
 4. **Fes servir `|.` i `||.` només quan tanquis un bloc imbricat per tornar a un nivell superior:** mantén els arbres de decisió profunds compactes i sense ambigüitat.
 5. **Immutable per defecte (`x = ...`), mutable explícit (`mut x = ...`):** fes servir `mut` únicament quan un acumulador local ho demani de debò.
-6. **Fes servir operadors booleans clars en minúscules (`and`, `or`, `xor`, `not`) i tanca sempre les teves guardes amb `| otherwise =`.**
-7. **Modela el teu domini amb ADTs (`type`):** fes servir registres amb `with camp = valor` i tipus suma (`Option`, `Result`) en lloc de `null`.
+6. **Fes servir operadors booleans clars en minúscules (`and`, `or`, `xor`, `not`) i tanca sempre les teves guardes amb `| otherwise =>`.**
+7. **Modela el teu domini amb ADTs (`type`):** fes servir registres amb `with camp = valor` i tipus suma (`Maybe`, `Result`) en lloc de `null`.
 8. **Paral·lelitza declarant dependències amb `|| expr -> var` i `||map` / `||filter`:** deixa que el compilador verifiqui que no hi ha cicles i reparteixi la feina entre els nuclis.
 9. **Posa dimensions simbòliques als teus Tensors (`Tensor[N, K]`) i subíndexs a les teves contraccions (`a_ik @ b_kj`).**
 10. **Confia en `RMM` (`RMM1`/`RMM2`), afita entrades externes amb `with region` i verifica sempre amb `stable check` i `stable test`.**

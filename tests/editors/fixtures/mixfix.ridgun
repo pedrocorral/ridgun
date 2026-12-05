@@ -9,9 +9,9 @@ op :: add Int to Int => Int
 
 clamp Int between Int and Int => Int
 clamp x between lo and hi =
-  | x < lo = lo
-  | x > hi = hi
-  | otherwise = x
+  | x < lo => lo
+  | x > hi => hi
+  | otherwise => x
 
 Complex + Complex => Complex
 a + b = Complex (real a + real b) 0x1F

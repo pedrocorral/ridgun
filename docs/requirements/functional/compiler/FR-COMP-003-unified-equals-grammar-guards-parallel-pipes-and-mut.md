@@ -4,24 +4,26 @@ title: Unified `=` Block Grammar (`(none)`, `|`, `||` without `where`) and Expli
 status: implemented
 priority: must
 created: 2026-10-20
-updated: 2026-10-20
+updated: 2026-12-05
 depends_on:
   - FR-COMP-002
 verified_by: []
 ---
 # FR-COMP-003 — Unified `=` Block Grammar (`(none)`, `|`, `||` without `where`) and Explicit `mut` Variable Bindings
 
+> **Changed by FR-COMP-038 (1.1.0, 2026-12-05):** a guard gives its result with `=>`: `| cond => e`, `| otherwise => e`. The `=` of a clause or a binding stays. `| cond = e` does not build.
+
 ## Statement
 The Ridgun language and `ridgunc` compiler SHALL unify block, conditional, parallel, and variable-binding syntax under four rules:
-1. **Universal `=` Right-Hand Side (`(none)` / `|` / `||`)**: Every function clause (`fn ::`), operator clause (`op ::`), local variable binding (`x =` / `mut x =`), and guard branch (`| cond =` / `| otherwise =`) SHALL require `=` and SHALL accept any of the following right-hand-side forms:
+1. **Universal `=` Right-Hand Side (`(none)` / `|` / `||`)**: Every function clause (`fn ::`), operator clause (`op ::`), local variable binding (`x =` / `mut x =`), and guard branch (`| cond =>` / `| otherwise =>`) SHALL require `=` (a guard gives its result with `=>`, FR-COMP-038) and SHALL accept any of the following right-hand-side forms:
    - Inline expression (optionally followed on subsequent lines by `|| expr -> var` parallel bindings),
    - Sequential block (indented lines with no prefix),
-   - Conditional guard block (`| cond = ...` and `| otherwise = ...`),
+   - Conditional guard block (`| cond => ...` and `| otherwise => ...`),
    - Parallel DAG block (`|| expr -> var` or `|| expr`).
 2. **Guard Blocks (`|`) Behind `=` & Nested Block Closers (`|.` / `||.`)**:
-   - Guarded function and operator clauses SHALL include `=` after their pattern list (`name pats =` followed by `| cond = ...`).
-   - Local variable bindings SHALL support conditional guard blocks (`x =` followed by `| cond = ...`).
-   - Guard branches (`| cond =` and `| otherwise =`) SHALL support nested `|` guard blocks to form arbitrary decision trees (3–4+ levels deep).
+   - Guarded function and operator clauses SHALL include `=` after their pattern list (`name pats =` followed by `| cond => ...`).
+   - Local variable bindings SHALL support conditional guard blocks (`x =` followed by `| cond => ...`).
+   - Guard branches (`| cond =>` and `| otherwise =>`) SHALL support nested `|` guard blocks to form arbitrary decision trees (3–4+ levels deep).
    - When a nested `|` or `||` block finishes and execution continues at an outer/parent level below it, the nested block MAY be explicitly closed with **`|.`** (for `|`) or **`||.`** (for `||`), either **inline at the end of the last line** (`| otherwise = expr |.`, the canonical compact form) or on the following line (`|.`). At the end of a function or outer block where no ambiguity exists, `|.` and `||.` are omitted.
 3. **Elimination of `where` in Favor of `||`**:
    - The `where` keyword SHALL be removed from the language grammar.
@@ -42,9 +44,9 @@ The Ridgun language and `ridgunc` compiler SHALL unify block, conditional, paral
 ```ridgun
 op :: clamp Int between Int and Int => Int
       clamp x   between lo  and hi  =
-        | x < lo    = lo
-        | x > hi    = hi
-        | otherwise = x
+        | x < lo    => lo
+        | x > hi    => hi
+        | otherwise => x
 ```
 
 ### 2. Case 2 — Conditional Local Variable Assignment (`x =` Followed by `|`)
@@ -52,40 +54,40 @@ op :: clamp Int between Int and Int => Int
 fn :: compute_invoice Int Bool => Int
       compute_invoice base is_vip =
         discount =
-          | is_vip    = 20
-          | base > 50 = 10
-          | otherwise = 0
+          | is_vip    => 20
+          | base > 50 => 10
+          | otherwise => 0
         base - discount
 ```
 
-### 3. Case 3 — Deeply Nested Decision Trees (`|` Inside `| cond =` / `| otherwise =`) & Compact `|.` / `||.` Closers
-When a nested `|` or `||` sub-tree finishes and the outer level continues below it, **`|.`** (or **`||.`**) closes the inner block and returns to the parent level. Both inline placement at the end of the last branch (`| otherwise = val |.`, canonical compact style) and next-line placement (`|.`) are valid; at the final branch of a function, no closer is needed:
+### 3. Case 3 — Deeply Nested Decision Trees (`|` Inside `| cond =>` / `| otherwise =>`) & Compact `|.` / `||.` Closers
+When a nested `|` or `||` sub-tree finishes and the outer level continues below it, **`|.`** (or **`||.`**) closes the inner block and returns to the parent level. Both inline placement at the end of the last branch (`| otherwise => val |.`, canonical compact style) and next-line placement (`|.`) are valid; at the final branch of a function, no closer is needed:
 
 ```ridgun
 fn :: evaluate_payment Account Customer Payment => String
       evaluate_payment account customer payment =
-        | is_locked account   = "REJECTED_ACCOUNT_LOCKED"
-        | amount payment <= 0 = "ERROR_INVALID_AMOUNT"
-        | otherwise =
-            | tier customer == "ENTERPRISE" =
-                | amount payment > 50000 =
-                    | has_dual_signature payment = "APPROVED_ENTERPRISE_DUAL_SIG"
-                    | tenure customer > 10       = "RISK_COMMITTEE_REVIEW"
-                    | otherwise                  = "REJECTED_ENTERPRISE_LIMIT" |.
-                | country payment != "US" =
-                    | is_whitelisted (country payment) = "APPROVED_ENTERPRISE_INTL"
-                    | otherwise                        = "HELD_COMPLIANCE_INTL" |.
-                | otherwise = "APPROVED_ENTERPRISE_STANDARD" |.
-            | tier customer == "VIP" =
-                | amount payment > 10000 =
-                    | has_2fa payment = "APPROVED_VIP_2FA"
-                    | otherwise       = "REQUEST_VIP_SMS" |.
-                | otherwise = "APPROVED_VIP_DIRECT" |.
-            | otherwise =
-                | amount payment > 1000 =
-                    | has_2fa payment and risk payment < 30 = "APPROVED_RETAIL_2FA"
-                    | otherwise                             = "REJECTED_RETAIL_RISK" |.
-                | otherwise = "APPROVED_RETAIL_LOW_AMOUNT"
+        | is_locked account   => "REJECTED_ACCOUNT_LOCKED"
+        | amount payment <= 0 => "ERROR_INVALID_AMOUNT"
+        | otherwise =>
+            | tier customer == "ENTERPRISE" =>
+                | amount payment > 50000 =>
+                    | has_dual_signature payment => "APPROVED_ENTERPRISE_DUAL_SIG"
+                    | tenure customer > 10       => "RISK_COMMITTEE_REVIEW"
+                    | otherwise                  => "REJECTED_ENTERPRISE_LIMIT" |.
+                | country payment != "US" =>
+                    | is_whitelisted (country payment) => "APPROVED_ENTERPRISE_INTL"
+                    | otherwise                        => "HELD_COMPLIANCE_INTL" |.
+                | otherwise => "APPROVED_ENTERPRISE_STANDARD" |.
+            | tier customer == "VIP" =>
+                | amount payment > 10000 =>
+                    | has_2fa payment => "APPROVED_VIP_2FA"
+                    | otherwise       => "REQUEST_VIP_SMS" |.
+                | otherwise => "APPROVED_VIP_DIRECT" |.
+            | otherwise =>
+                | amount payment > 1000 =>
+                    | has_2fa payment and risk payment < 30 => "APPROVED_RETAIL_2FA"
+                    | otherwise                             => "REJECTED_RETAIL_RISK" |.
+                | otherwise => "APPROVED_RETAIL_LOW_AMOUNT"
 ```
 
 Similarly, when a parallel `||` block or a conditional `|` assignment sits in the middle of a sequential block and execution continues with subsequent statements, `||.` / `|.` marks the return to the sequential level:
@@ -96,8 +98,8 @@ fn :: charge_order Payment => Int
         || fetch_base_fee payment   -> base_fee
         || compute_risk_score payment -> risk_score ||.
         surcharge =
-          | risk_score > 80 = 50
-          | otherwise       = 0 |.
+          | risk_score > 80 => 50
+          | otherwise       => 0 |.
         base_fee + surcharge
 ```
 

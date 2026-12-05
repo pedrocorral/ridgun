@@ -9,8 +9,8 @@
 
 fn :: half Tensor[Real * n] Int => ()
       half a k =
-        | k <= 0 = ()
-        | otherwise =
+        | k <= 0 => ()
+        | otherwise =>
           a_i = a_i * 0.5
           half a (k - 1)
 

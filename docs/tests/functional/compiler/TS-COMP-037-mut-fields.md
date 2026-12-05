@@ -45,6 +45,10 @@ automated_in:
 | `a_message_cannot_hold_a_mut_record` | AC 10 | `send` |
 | `an_idem_function_cannot_give_a_mut_record` | AC 11 | `idem ::` |
 | `a_generic_function_with_a_mut_record_is_refused_on_threads` | AC 12 | the same generic function with a mutable type |
+| `a_tensor_filled_from_a_mut_record_holds_a_copy_in_each_element` | AC 13 | a type of another module; a write to one element, then to the value it was filled from |
+| `copies_reach_records_lists_maybe_tuples_rows_type_arguments_and_cycles` | AC 13 | a record in a record, a list, `Maybe`, a tuple, rows of rank 2, `Box Counter`, `next: Maybe Node` |
+| `a_tensor_of_values_without_mut_fields_still_shares_its_value` | AC 13 | records without `mut`, texts and numbers fill as before; `d = c` and `t_(i) = c` still share |
+| `filling_a_large_tensor_with_copies_keeps_its_memory` | AC 13 | 50 fills of 200 000 copies: memory flat, at most twice the time of the constructor |
 
 ## Not covered
 - `ask`, `send … through` and `agent sink` with a mutable value: they go through the same check as `send` and `agent`, but have no case of their own.

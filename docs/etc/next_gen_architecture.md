@@ -164,7 +164,7 @@ fn :: new_bounded_channel Int => Channel a
 
 op :: send a through Channel a       => ()
 op :: receive from Channel a         => a
-op :: try receive from Channel a     => Option a
+op :: try receive from Channel a     => Maybe a
 op :: receive from Channel a timeout Int => Result a TimeoutError
 ```
 

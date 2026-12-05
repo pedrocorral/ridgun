@@ -32,5 +32,5 @@ fn :: main => ()
 
 fn :: verdict Int Int => ()
       verdict with_ns place_ns =
-        | place_ns <= with_ns = echo "in place: ok"
-        | otherwise = echo ("in place: " + (int to str (place_ns / 1000000)) + " ms against " + (int to str (with_ns / 1000000)) + " ms with with")
+        | place_ns <= with_ns => echo "in place: ok"
+        | otherwise => echo ("in place: " + (int to str (place_ns / 1000000)) + " ms against " + (int to str (with_ns / 1000000)) + " ms with with")

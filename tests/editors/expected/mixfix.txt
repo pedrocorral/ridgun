@@ -9,9 +9,9 @@ op{K} ::{P} add{OD} Int{T} to{OD} Int{T} =>{P} Int{T}
 
 clamp{OD} Int{T} between{OD} Int{T} and{OD} Int{T} =>{P} Int{T}
 clamp{OD} x{v} between{OD} lo{v} and{OD} hi{v} ={P}
-  |{P} x{v} <{S} lo{v} ={P} lo{v}
-  |{P} x{v} >{S} hi{v} ={P} hi{v}
-  |{P} otherwise{K} ={P} x{v}
+  |{P} x{v} <{S} lo{v} =>{P} lo{v}
+  |{P} x{v} >{S} hi{v} =>{P} hi{v}
+  |{P} otherwise{K} =>{P} x{v}
 
 Complex{C} +{OD} Complex{C} =>{P} Complex{C}
 a{v} +{OD} b{v} ={P} Complex{C} (real{v} a{v} +{S} real{v} b{v}) 0x1F{N}

@@ -1,0 +1,28 @@
+-- @tests TS-COMP-038
+-- aspect: result, context
+-- case: arms in parentheses are a function: a step of a pipeline (on one line and on several), the function of `map` and `filter`, given to a function as a parameter, and they capture a local name
+-- source: FR-COMP-038 "Arms as a function" 1-4, AC 7-8
+-- expect-output:
+--   40 0
+--   [101, 100, 103]
+--   [(Some 1), (Some 3)]
+--   12
+
+fn :: times ten Int => Int
+      times ten n =  n * 10
+
+fn :: nested (Maybe Int) => Int
+      nested m =
+        m -> (| Nothing => 0
+              | Some n  => n) -> times ten
+
+fn :: apply twice (A => A) A => A
+      apply twice f x =  f (f x)
+
+fn :: main => ()
+      main =
+        echo (nested (Some 4)) (nested Nothing)
+        k = 100
+        echo ([Some 1, Nothing, Some 3] map (| Nothing => k | Some n => n + k))
+        echo ([Some 1, Nothing, Some 3] filter (| Nothing => False | _ => True))
+        echo (apply twice (| 0 => 1 | n => n + 5 + 0 * k) 2)

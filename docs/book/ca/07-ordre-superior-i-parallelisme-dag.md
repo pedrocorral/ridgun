@@ -239,7 +239,7 @@ Igual que en Go o Erlang, a més d'agents també pots crear tubs explícits per 
 - `new bounded channel capacitat`: crea un canal amb espai per a `capacitat` missatges.
 - `send through valor canal` (o `chan send valor canal`): fica un missatge al tub.
 - `receive from canal` (o `chan recv canal`): treu el següent missatge del tub.
-- `try receive from canal`: mira si hi ha missatge sense quedar-se esperant; retorna `Some valor` o `None`.
+- `try receive from canal`: mira si hi ha missatge sense quedar-se esperant; retorna `Some valor` o `Nothing`.
 - `receive from timeout canal ticks`: espera un límit de temps i retorna `Ok valor` o `Err Timeout`.
 
 ```ridgun

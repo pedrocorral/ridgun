@@ -26,8 +26,8 @@ fn :: ask many (Agent Int Int) Int Int Int => Int
 
 fn :: bad of Int Int => Int
       bad of r want =
-        | r == want = 0
-        | otherwise = 1
+        | r == want => 0
+        | otherwise => 1
 
 fn :: new client Int => Agent Int Int
       new client _ =  agent client
@@ -44,8 +44,8 @@ fn :: sum all [Agent Int Int] => Int
 
 fn :: upto Int Int => [Int]
       upto a b =
-        | a > b     = []
-        | otherwise = [a] :: (upto (a + 1) b)
+        | a > b     => []
+        | otherwise => [a] :: (upto (a + 1) b)
 
 fn :: second arg [String] => String
       second arg (_:x:_) =  x

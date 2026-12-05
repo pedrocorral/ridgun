@@ -10,6 +10,6 @@ fn{K} ::{P} lost{FD} String{T} =>{P} String{T}
 
 fn{K} ::{P} shadow{FD} Int{T} =>{P} Int{T}
       shadow{FD} clean{v} ={P}
-        |{P} clean{v} >{S} 0{N} ={P} clean{v}
-        |{P} otherwise{K} ={P} 0{N}
+        |{P} clean{v} >{S} 0{N} =>{P} clean{v}
+        |{P} otherwise{K} =>{P} 0{N}
 

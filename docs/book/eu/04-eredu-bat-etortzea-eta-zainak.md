@@ -44,18 +44,18 @@ Emaitza desberdintza baten edo konbinazio logiko baten menpe dagoenean, funtzioa
 ```ridgun
 kalifikatu Int  => String
 kalifikatu nota =
-  | nota < 0   = "Nota ezinezkoa (puntu negatiboak?)"
-  | nota < 5   = "Gutxiegi"
-  | nota < 7   = "Nahiko"
-  | nota < 9   = "Oso ongi"
-  | nota <= 10 = "Bikain"
-  | otherwise  = "Eskalatik pasa zara"
+  | nota < 0   => "Nota ezinezkoa (puntu negatiboak?)"
+  | nota < 5   => "Gutxiegi"
+  | nota < 7   => "Nahiko"
+  | nota < 9   => "Oso ongi"
+  | nota <= 10 => "Bikain"
+  | otherwise  => "Eskalatik pasa zara"
 ```
 
 Begiratu ondo:
 - Goiburuko `=` ikurra (`kalifikatu nota =`) `=>` azpian lerrokatzen da beste edozein funtziotan bezala.
-- Azpian goitik behera irakurtzen da tarifa-taula bat bezalaxe: `| baldintza = emaitza` lerro bakoitza ordenan egiaztatzen da. Batek `True` ematen duen bezain laster, emaitza hori itzultzen du eta kitto.
-- Amaieran **`| otherwise = ...`** jartzen duzu, hitzez hitz *"beste edozein kasutan"* esan nahi duena (zure segurtasun-sarea, inoiz itzulerarik gabeko biderik gera ez dadin).
+- Azpian goitik behera irakurtzen da tarifa-taula bat bezalaxe: `| baldintza => emaitza` lerro bakoitza ordenan egiaztatzen da. Batek `True` ematen duen bezain laster, emaitza hori itzultzen du eta kitto.
+- Amaieran **`| otherwise => ...`** jartzen duzu, hitzez hitz *"beste edozein kasutan"* esan nahi duena (zure segurtasun-sarea, inoiz itzulerarik gabeko biderik gera ez dadin).
 
 ### Logika boolearra letra xehe argietan (`and`, `or`, `xor`, `not`)
 Konturatu zara lengoaia askok bitetarako `|`, boolearretarako `||`, ukatzeko `!`... erabiltzen dituztela eta baldintza konplexu bat irakurtzen duzunean katu bat teklatuaren gainetik ibili dela dirudiela (`if (!a && (b || c))`)?
@@ -73,9 +73,9 @@ Begira zein garbi geratzen den bisurte-urteen problema klasikoa:
 ```ridgun
 bisurtea da Int => Bool
 bisurtea da u   =
-  | (u % 400) == 0                  = True
-  | (u % 4) == 0 and (u % 100) != 0 = True
-  | otherwise                       = False
+  | (u % 400) == 0                  => True
+  | (u % 4) == 0 and (u % 100) != 0 => True
+  | otherwise                       => False
 ```
 
 Zero ikur kriptiko. Ridgun ez dakien norbaitek irakurtzen du eta lehenengoan ulertzen du.
@@ -87,62 +87,92 @@ Ridgunen `=` orok arau bera jarraitzen duenez, **`|` aldagai lokal bat esleitzek
 txartel prezioa Int     Bool             => Int
 txartel prezioa oinarria familia_ugaria_da =
   beherapena =
-    | familia_ugaria_da = 20
-    | oinarria > 100    = 10
-    | otherwise         = 0
+    | familia_ugaria_da => 20
+    | oinarria > 100    => 10
+    | otherwise         => 0
   oinarria - (oinarria * beherapena / 100)
 ```
 
 ### Habiaratutako erabaki-zuhaitzak eta `|.` mugatzaile trinkoa
-*"Eta `| cond =` edo `| otherwise =` adar baten barruan 3 edo 4 sakonera-mailako beste `|` zain-azpizuhaitz bat ireki nahi badut eta gero goiko maila batera itzuli?"*
+*"Eta `| cond =>` edo `| otherwise =>` adar baten barruan 3 edo 4 sakonera-mailako beste `|` zain-azpizuhaitz bat ireki nahi badut eta gero goiko maila batera itzuli?"*
 
-`|` barruan `|` habiaratu dezakezu nahi adina mailatan. Eta habiaratutako `|` bloke bat amaitzen denean baina azpian guraso-maila bateko adar gehiago (edo blokeko sententzia gehiago) jarraitzen dutenean, **`|.`** jartzen duzu bere azken lerroaren amaieran (`| otherwise = balioa |.`) inolako anbiguotasunik gabe adierazteko azpizuhaitz hori ixten dela eta aurreko mailara itzultzen zarela:
+`|` barruan `|` habiaratu dezakezu nahi adina mailatan. Eta habiaratutako `|` bloke bat amaitzen denean baina azpian guraso-maila bateko adar gehiago (edo blokeko sententzia gehiago) jarraitzen dutenean, **`|.`** jartzen duzu bere azken lerroaren amaieran (`| otherwise => balioa |.`) inolako anbiguotasunik gabe adierazteko azpizuhaitz hori ixten dela eta aurreko mailara itzultzen zarela:
 
 ```ridgun
 bideratu eskaera Int     Int  Bool     Bool       Int        Int      => Int
 bideratu eskaera metodoa rola sinatua  admin_da   tamaina_kb mugatua  =
-  | metodoa == 0 =
-    | tamaina_kb == 0 = 204
-    | otherwise       = 200 |.
-  | metodoa == 1 =
-    | not sinatua = 401
-    | otherwise =
+  | metodoa == 0 =>
+    | tamaina_kb == 0 => 204
+    | otherwise       => 200 |.
+  | metodoa == 1 =>
+    | not sinatua => 401
+    | otherwise =>
       -- 2. maila: POST eskaera sinatua
-      | mugatua > 0 =
+      | mugatua > 0 =>
         -- 3. maila: rate-limit kontrola
-        | admin_da =
+        | admin_da =>
           -- 4. maila: salbuespena administratzaileentzat
-          | tamaina_kb > 10000 = 413
-          | otherwise          = 202 |.
-        | otherwise = 429 |.
-      | tamaina_kb > 1000 =
+          | tamaina_kb > 10000 => 413
+          | otherwise          => 202 |.
+        | otherwise => 429 |.
+      | tamaina_kb > 1000 =>
         -- 3. maila: 4. mailatik itzuli gara `|.`-ri esker
-        | rola >= 2 and admin_da = 201
-        | otherwise              = 413 |.
-      | otherwise = 201 |.
-  | otherwise = 405
+        | rola >= 2 and admin_da => 201
+        | otherwise              => 413 |.
+      | otherwise => 201 |.
+  | otherwise => 405
 ```
 
 Erreparatu zein garbia den:
 - Maila 1eko zuhaitz sinple batean (edo funtzio osoaren amaieran) **ez da inoiz `|.` jarri behar** (beharrezkoa ez den zarata litzateke).
 - Habiaratutako adar bat ixtean soilik idazten duzu `|.`, azpian goiko maila bateko adar batek jarraitzen duenean.
 
-### Lerro anitzeko blokeak zain baten barruan (`| cond =` + koskadun blokea)
-Funtzio arrunt baten `=` ikurraren ondoren lerro anitzeko koskadun bloke bat ireki dezakezun bezalaxe, **edozein `| cond =` edo `| otherwise =` zainen `=` ikurraren ondoren ere lerro-jauzi bat egin dezakezu eta bloke sekuentzial bat ireki**:
+### Lerro anitzeko blokeak zain baten barruan (`| cond =>` + koskadun blokea)
+Funtzio arrunt baten `=` ikurraren ondoren lerro anitzeko koskadun bloke bat ireki dezakezun bezalaxe, **edozein `| cond =>` edo `| otherwise =>` zainen `=` ikurraren ondoren ere lerro-jauzi bat egin dezakezu eta bloke sekuentzial bat ireki**:
 
 ```ridgun
 doitu leihoa Int Int  => Int
 doitu leihoa idx muga =
-  | idx >= muga =
+  | idx >= muga =>
       goia = muga - 1
       eskalatua = goia * 2
       eskalatua + 10
-  | otherwise =
+  | otherwise =>
       hurrengoa = idx + 1
       hurrengoa * 2
 ```
 
 Zainaren adar bakoitzak bere bloke lokal garbia du eta bere azken lerroa adar horrek itzultzen duen balioa da.
+
+---
+
+
+### Ereduaren arabera aukeratu zauden tokian: `balioa ->` eta adarrak
+Funtzio baten klausulek ereduaren arabera aukeratzen dute. Balioa dagoen tokian bertan aukeratu nahi baduzu, baita `main` barruan ere, utzi balioari `->` bidez *adarretara* isurtzen: lerro bakoitzean `| eredua => emaitza` bat. Zaina ixten duen `=>` berak ixten du adarra.
+
+```ridgun
+describe (Maybe Int) => Int
+describe m =  m ->
+  | Nothing   => -1
+  | Some 10   => 0
+  | Some n    => n
+  | otherwise => 1
+
+main =
+  t = Tensor[(Maybe Int) * 2] with Nothing
+  t_(1) = Some 7
+  t_(1) ->
+    | Nothing =>
+        echo "slot 1 is empty"
+    | Some n  =>
+        echo "slot 1 holds" n |.
+  echo ([Some 1, Nothing] map (| Nothing => 0 | Some n => n * 10))
+```
+
+- `e ->` ondoren, `|` lerro bakoitza eredu bat da, ez baldintza bat. `Some n`-k ez du parentesirik behar, eta `n` bere emaitzan lotuta geratzen da.
+- Bat datorren lehen adarrak ematen du balioa. `otherwise` eta `_` edozerekin datoz bat. Bat ere ez badator bat, programa gelditu egiten da klausula batek ere bat ez datorren errorearekin.
+- Emaitza bat beheko lerroetako bloke bat izan daiteke. Zainekin bezala, `|.`-k azken blokea ixten du agindu gehiago datozenean.
+- Parentesi arteko adarrak, `(| … )`, funtzio bat dira: pipeline baten urrats bat, edo `map` edo `filter`-i ematen diozun funtzioa. Inguruko izenak erabil ditzakete.
 
 ---
 
@@ -190,9 +220,9 @@ Beste lengoaia batean *"`while` begizta bat egingo dut `i` indize batekin eta me
 ```ridgun
 bilatu karakterea loop String Int Int Int      => Int
 bilatu karakterea loop testua pos ama bilatua  =
-  | pos >= ama                         = -1
-  | (str char at testua pos) == bilatua = pos
-  | otherwise                          = bilatu karakterea loop testua (pos + 1) ama bilatua
+  | pos >= ama                         => -1
+  | (str char at testua pos) == bilatua => pos
+  | otherwise                          => bilatu karakterea loop testua (pos + 1) ama bilatua
 
 bilatu karakterea String Int     => Int
 bilatu karakterea testua bilatua =  bilatu karakterea loop testua 0 (str len testua) bilatua

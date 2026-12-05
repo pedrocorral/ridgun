@@ -14,8 +14,8 @@ type Row = r_id: Int, r_vals: [Cell]
 
 fn :: build Int [Row] => [Row]
       build n acc =
-        | n <= 0 = acc
-        | otherwise = build (n - 1) ([Row n [CI n, CT "name", CN]] :: acc)
+        | n <= 0 => acc
+        | otherwise => build (n - 1) ([Row n [CI n, CT "name", CN]] :: acc)
 
 fn :: csum [Cell] Int => Int
       csum [] acc =  acc
@@ -28,8 +28,8 @@ fn :: total [Row] Int => Int
 
 fn :: reps Int Int Int => Int
       reps n k acc =
-        | k <= 0 = acc
-        | otherwise = reps n (k - 1) (acc + (total (build n []) 0))
+        | k <= 0 => acc
+        | otherwise => reps n (k - 1) (acc + (total (build n []) 0))
 
 fn :: main => ()
       main =
@@ -48,5 +48,5 @@ fn :: main => ()
 
 fn :: verdict Int Int => ()
       verdict base took =
-        | took <= base + (base / 2) + 60000000 = echo "100 records: ok"
-        | otherwise = echo ("100 records: " + (int to str (took / 1000000)) + " ms against " + (int to str (base / 1000000)) + " ms for the same number of records in lists of 2 000")
+        | took <= base + (base / 2) + 60000000 => echo "100 records: ok"
+        | otherwise => echo ("100 records: " + (int to str (took / 1000000)) + " ms against " + (int to str (base / 1000000)) + " ms for the same number of records in lists of 2 000")

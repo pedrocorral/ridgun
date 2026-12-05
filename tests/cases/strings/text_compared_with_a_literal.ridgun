@@ -15,8 +15,8 @@ type Col = Col String Int
 
 fn :: kind of Col => String
       kind of (Col name _) =
-        | name == "INTEGER" = "yes"
-        | otherwise = "no"
+        | name == "INTEGER" => "yes"
+        | otherwise => "no"
 
 fn :: same as line String => Bool
       same as line t =  t == "a\nb"

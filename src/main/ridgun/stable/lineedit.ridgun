@@ -116,8 +116,8 @@ op :: edit LineEd code Int text String => LineRead
       edit ed code 5   text _ =  redraw (move to end ed)
       edit ed code 27  text _ =  escape ed after (sys read fd 0 1)
       edit ed code n   text c =
-        | n < 32 = edit ed
-        | otherwise = redraw (put c in ed)
+        | n < 32 => edit ed
+        | otherwise => redraw (put c in ed)
 
 fn :: accept LineEd => LineRead
       accept ed =
@@ -153,8 +153,8 @@ op :: delete key LineEd String => LineRead
 op :: skip sequence LineEd String => LineRead
       skip sequence ed "" =  edit ed
       skip sequence ed c  =
-        | (str char at c 0) >= 48 and (str char at c 0) < 64 = skip sequence ed (sys read fd 0 1)
-        | otherwise = edit ed
+        | (str char at c 0) >= 48 and (str char at c 0) < 64 => skip sequence ed (sys read fd 0 1)
+        | otherwise => edit ed
 
 -- ── The line ───────────────────────────────────────────────────
 
@@ -185,16 +185,16 @@ fn :: move to end LineEd => LineEd
 -- Up: the line before; the line being written is kept for the way back down.
 fn :: history older LineEd => LineEd
       history older (LineEd l r h p d pr) =
-        | p >= (list len h) = LineEd l r h p d pr
-        | p == 0 = LineEd (history entry 0 of h) "" h 1 (l + r) pr
-        | otherwise = LineEd (history entry p of h) "" h (p + 1) d pr
+        | p >= (list len h) => LineEd l r h p d pr
+        | p == 0 => LineEd (history entry 0 of h) "" h 1 (l + r) pr
+        | otherwise => LineEd (history entry p of h) "" h (p + 1) d pr
 
 -- Down: the line after, and at the end the line that was being written.
 fn :: history newer LineEd => LineEd
       history newer (LineEd l r h p d pr) =
-        | p == 0 = LineEd l r h p d pr
-        | p == 1 = LineEd d "" h 0 d pr
-        | otherwise = LineEd (history entry (p - 2) of h) "" h (p - 1) d pr
+        | p == 0 => LineEd l r h p d pr
+        | p == 1 => LineEd d "" h 0 d pr
+        | otherwise => LineEd (history entry (p - 2) of h) "" h (p - 1) d pr
 
 op :: history entry Int of [String] => String
       history entry _ of []     =  ""
@@ -205,8 +205,8 @@ op :: history entry Int of [String] => String
 op :: remember String in [String] => [String]
       remember ""   in h =  h
       remember line in h =
-        | line == (history entry 0 of h) = h
-        | otherwise = first lines (history limit) of ([line] :: h)
+        | line == (history entry 0 of h) => h
+        | otherwise => first lines (history limit) of ([line] :: h)
 
 op :: first lines Int of [String] => [String]
       first lines _ of []     =  []
@@ -238,24 +238,24 @@ fn :: last char start String => Int
 
 op :: char start of String at Int => Int
       char start of s at i =
-        | i <= 0 = 0
-        | is continuation (str char at s i) = char start of s at (i - 1)
-        | otherwise = i
+        | i <= 0 => 0
+        | is continuation (str char at s i) => char start of s at (i - 1)
+        | otherwise => i
 
 fn :: first char end String => Int
       first char end s =  char end of s at 1
 
 op :: char end of String at Int => Int
       char end of s at i =
-        | i >= (str len s) = str len s
-        | is continuation (str char at s i) = char end of s at (i + 1)
-        | otherwise = i
+        | i >= (str len s) => str len s
+        | is continuation (str char at s i) => char end of s at (i + 1)
+        | otherwise => i
 
 fn :: char count String => Int
       char count s =  count chars of s from 0 seen 0
 
 op :: count chars of String from Int seen Int => Int
       count chars of s from i seen n =
-        | i >= (str len s) = n
-        | is continuation (str char at s i) = count chars of s from (i + 1) seen n
-        | otherwise = count chars of s from (i + 1) seen (n + 1)
+        | i >= (str len s) => n
+        | is continuation (str char at s i) => count chars of s from (i + 1) seen n
+        | otherwise => count chars of s from (i + 1) seen (n + 1)

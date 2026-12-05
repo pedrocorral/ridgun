@@ -7,8 +7,8 @@
 
 fn :: grow Int String => String
       grow k acc =
-        | k == 0 = acc
-        | otherwise = grow (k - 1) (acc + acc)
+        | k == 0 => acc
+        | otherwise => grow (k - 1) (acc + acc)
 
 fn :: sizes => [Int]
       sizes =  [0, 1, 7, 8, 9, 15, 16, 17, 23, 24, 25, 31, 32, 33, 39, 40, 41, 47, 48, 49, 55, 56, 57, 63, 64, 65, 87, 88, 89, 119, 120, 121, 183, 184, 185, 247, 248, 249, 4087, 4088, 4089, 4095, 4096, 4097]
@@ -21,27 +21,27 @@ fn :: miss Bool => Int
 -- the places from i to limit where a byte is read (str char at gives -1 outside the text)
 fn :: count places String Int Int Int => Int
       count places s i limit acc =
-        | i >= limit = acc
-        | (str char at s i) != (0 - 1) = count places s (i + 1) limit (acc + 1)
-        | otherwise = count places s (i + 1) limit acc
+        | i >= limit => acc
+        | (str char at s i) != (0 - 1) => count places s (i + 1) limit (acc + 1)
+        | otherwise => count places s (i + 1) limit acc
 
 -- the same bytes, by a walk with str char at
 fn :: same bytes String String => Bool
       same bytes a b =
-        | (str len a) != (str len b) = False
-        | otherwise = same from a b 0
+        | (str len a) != (str len b) => False
+        | otherwise => same from a b 0
 
 fn :: same from String String Int => Bool
       same from a b i =
-        | i >= (str len a) = True
-        | (str char at a i) != (str char at b i) = False
-        | otherwise = same from a b (i + 1)
+        | i >= (str len a) => True
+        | (str char at a i) != (str char at b i) => False
+        | otherwise => same from a b (i + 1)
 
 -- what is claimed of the first byte (only for a text that has one)
 fn :: first byte wrong String Int => Int
       first byte wrong a n =
-        | n < 1 = 0
-        | otherwise = miss ((char from code (str char at a 0)) == (str slice a 0 1))
+        | n < 1 => 0
+        | otherwise => miss ((char from code (str char at a 0)) == (str slice a 0 1))
 
 fn :: wrong at String Int => Int
       wrong at big n =

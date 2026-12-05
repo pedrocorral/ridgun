@@ -107,7 +107,7 @@ Ridgun non pretende di reinventare la ruota quadrata; prende in prestito senza c
 
 | Da chi | Cosa prende Ridgun | Cosa lascia fuori (per la tua salute mentale) |
 |---|---|---|
-| **Haskell / ML** | Funzioni pure, *pattern matching* per casi, tipi algebrici (`Option`, `Result`) e polimorfismo (`A`..`Z`). | Le monadi astratte, i 40 `LANGUAGE pragma` e il garbage collector. |
+| **Haskell / ML** | Funzioni pure, *pattern matching* per casi, tipi algebrici (`Maybe`, `Result`) e polimorfismo (`A`..`Z`). | Le monadi astratte, i 40 `LANGUAGE pragma` e il garbage collector. |
 | **J / APL** | L'ossessione per la forma tabellare del codice, tensori nativi e maschere di sequenze (`s(_ + _)`). | I simboli geroglifici impossibili da digitare su una tastiera normale. |
 | **Rust / C** | Binari ELF nativi piccoli, zero GC, controllo della memoria (`with region`) e chiamate di sistema POSIX. | La lotta costante con il *borrow checker*, i *lifetime* `'a` e la verbosità sintattica. |
 | **Erlang / Go** | Agenti isolati (`agent`, `send ... to`, `receive from`) e concorrenza tramite canali (`new bounded channel`). | I puntatori `nil` e le mutazioni condivise per distrazione. |
@@ -148,8 +148,8 @@ Ancora meglio: il compilatore **analizza a tempo di compilazione la profondità 
 In qualsiasi altro linguaggio, la firma dei tipi va per conto suo su una riga e il corpo della funzione va sotto come un normale paragrafo di testo.
 In Ridgun, **la firma dei tipi è letteralmente l'intestazione di una tabella**, e ogni caso sottostante allinea ogni pattern esattamente sulla verticale del suo tipo e ogni `=` sotto il `=>`:
 ```ridgun
-dividi Int Int => Option
-dividi _   0   =  None
+dividi Int Int => Maybe
+dividi _   0   =  Nothing
 dividi a   b   =  Some (a / b)
 ```
 Nessun altro tratta la firma e le equazioni come un'unica matrice visiva verificata dal compilatore e impaginata automaticamente da `stable format`.
@@ -160,9 +160,9 @@ In Ridgun puoi creare **operatori che sono frasi leggibili con tutti gli slot ti
 ```ridgun
 op :: Int limitato tra Int e Int => Int
       x   limitato tra min e max =
-        | x < min   = min
-        | x > max   = max
-        | otherwise = x
+        | x < min   => min
+        | x > max   => max
+        | otherwise => x
 ```
 E poi nel tuo codice scrivi `velocita limitato tra 0 e 120`. Si legge come italiano (o inglese), ma è tipizzato al 100% e compilato in codice nativo.
 

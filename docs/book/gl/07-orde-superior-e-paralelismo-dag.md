@@ -239,7 +239,7 @@ Igual ca en Go ou Erlang, ademais de axentes tamén podes crear tubos explícito
 - `new bounded channel capacidade`: crea unha canle con espazo para `capacidade` mensaxes.
 - `send through valor canle` (ou `chan send valor canle`): mete unha mensaxe no tubo.
 - `receive from canle` (ou `chan recv canle`): saca a seguinte mensaxe do tubo.
-- `try receive from canle`: mira se hai mensaxe sen quedar agardando; devolve `Some valor` ou `None`.
+- `try receive from canle`: mira se hai mensaxe sen quedar agardando; devolve `Some valor` ou `Nothing`.
 - `receive from timeout canle ticks`: agarda un límite de tempo e devolve `Ok valor` ou `Err Timeout`.
 
 ```ridgun

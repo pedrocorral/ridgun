@@ -8,13 +8,13 @@
 
 fn :: grow Int String => String
       grow k acc =
-        | k == 0 = acc
-        | otherwise = grow (k - 1) (acc + acc)
+        | k == 0 => acc
+        | otherwise => grow (k - 1) (acc + acc)
 
 fn :: make and drop String Int Int Int => Int
       make and drop big i n total =
-        | i >= n = total
-        | otherwise =
+        | i >= n => total
+        | otherwise =>
           s = str slice big (i % 1000) ((i % 1000) + 16)
           make and drop big (i + 1) n (total + (str len s))
 

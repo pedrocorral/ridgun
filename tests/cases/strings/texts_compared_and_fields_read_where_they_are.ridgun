@@ -34,8 +34,8 @@ fn :: same cols Col Col => Bool
 
 fn :: is integer Col => String
       is integer c =
-        | (c_kind c) == "INTEGER" = "yes"
-        | otherwise = "no"
+        | (c_kind c) == "INTEGER" => "yes"
+        | otherwise => "no"
 
 fn :: kind length Col => Int
       kind length c =  str len (c_kind c)

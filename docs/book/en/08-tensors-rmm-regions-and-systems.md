@@ -38,8 +38,8 @@ And what happens when you nest data structures inside other data structures (`xs
 ```ridgun
 choose Bool [Int] [Int] => [Int]
 choose cond a     b     =
-  | cond      = a
-  | otherwise = b
+  | cond      => a
+  | otherwise => b
 
 rmm2 example Bool => Int
 rmm2 example cond =
@@ -180,9 +180,9 @@ type Metrics = file: String, lines: Int, bytes: Int
 -- 2. Count newline characters (ASCII code 10) with TCO tail recursion (Chapter 04)
 fn :: count newlines String Int Int Int => Int
       count newlines text   pos end acc =
-        | pos >= end                    = acc
-        | (str char at text pos) == 10  = count newlines text (pos + 1) end (acc + 1)
-        | otherwise                     = count newlines text (pos + 1) end acc
+        | pos >= end                    => acc
+        | (str char at text pos) == 10  => count newlines text (pos + 1) end (acc + 1)
+        | otherwise                     => count newlines text (pos + 1) end acc
 
 fn :: line count String => Int
       line count text   =  count newlines text 0 (str len text) 0
@@ -234,8 +234,8 @@ Pause for a second and look at those ~40 lines of code:
 3. **Remember the universal `=` rule:** after any `=` you can open a sequential block, a `|` guard tree, or a parallel `||` graph.
 4. **Use `|.` and `||.` only when closing a nested block to return to an outer level:** keep deep decision trees compact and unambiguous.
 5. **Immutable by default (`x = ...`), explicitly mutable (`mut x = ...`):** reach for `mut` only when a local accumulator genuinely calls for it.
-6. **Use clear lowercase boolean operators (`and`, `or`, `xor`, `not`) and always close your guards with `| otherwise =`.**
-7. **Model your domain with ADTs (`type`):** use records with `with field = value` and sum types (`Option`, `Result`) instead of `null`.
+6. **Use clear lowercase boolean operators (`and`, `or`, `xor`, `not`) and always close your guards with `| otherwise =>`.**
+7. **Model your domain with ADTs (`type`):** use records with `with field = value` and sum types (`Maybe`, `Result`) instead of `null`.
 8. **Parallelize by declaring dependencies with `|| expr -> var` and `||map` / `||filter`:** let the compiler verify acyclicity and distribute work across cores.
 9. **Give your Tensors symbolic dimensions (`Tensor[N, K]`) and your contractions explicit indices (`a_ik @ b_kj`).**
 10. **Trust `RMM` (`RMM1`/`RMM2`), bound untrusted inputs with `with region`, and always verify with `stable check` and `stable test`.**

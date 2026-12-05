@@ -13,8 +13,8 @@ type Visit = Visit String Int
 
 fn :: gen ints Int Int [Int] => [Int]
       gen ints i n acc =
-        | i >= n = acc
-        | otherwise = gen ints (i + 1) n ([i + 1] :: acc)
+        | i >= n => acc
+        | otherwise => gen ints (i + 1) n ([i + 1] :: acc)
 
 fn :: gen visits Int [Visit] => [Visit]
       gen visits 0 acc =  acc

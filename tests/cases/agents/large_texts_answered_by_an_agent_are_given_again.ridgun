@@ -12,16 +12,16 @@ type Src = low: Int, step: Int
 
 fn :: doubled String Int => String
       doubled s n =
-        | (str len s) >= n = s
-        | otherwise        = doubled (s + s) n
+        | (str len s) >= n => s
+        | otherwise        => doubled (s + s) n
 
 fn :: answer Src Int => Src String
       answer c i =  (c, str slice (doubled "v" 11000) 0 ((low c) + (step c) * (i % 55)))
 
 fn :: asked (Agent Int String) Int Int => Int
       asked ag i sum =
-        | i >= 40000 = sum
-        | otherwise  =
+        | i >= 40000 => sum
+        | otherwise  =>
           r = ask i to ag
           asked ag (i + 1) (sum + (str len r))
 

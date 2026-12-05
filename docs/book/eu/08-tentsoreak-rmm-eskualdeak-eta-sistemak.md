@@ -38,8 +38,8 @@ Eta zer gertatzen da egiturak beste egitura batzuen barruan sartzen dituzunean (
 ```ridgun
 aukeratu Bool [Int] [Int] => [Int]
 aukeratu cond a     b     =
-  | cond      = a
-  | otherwise = b
+  | cond      => a
+  | otherwise => b
 
 adibidea rmm2 Bool => Int
 adibidea rmm2 cond =
@@ -184,9 +184,9 @@ type Metrikak = fitxategia: String, lerroak: Int, byteak: Int
 -- 2. Lerro-jauziak (ASCII 10 kodea) TCO isats-errekurtsioarekin zenbatzen ditugu (04. kapitulua)
 fn :: zenbatu jauziak String Int Int Int => Int
       zenbatu jauziak testua pos ama met =
-        | pos >= ama                    = met
-        | (str char at testua pos) == 10 = zenbatu jauziak testua (pos + 1) ama (met + 1)
-        | otherwise                     = zenbatu jauziak testua (pos + 1) ama met
+        | pos >= ama                    => met
+        | (str char at testua pos) == 10 => zenbatu jauziak testua (pos + 1) ama (met + 1)
+        | otherwise                     => zenbatu jauziak testua (pos + 1) ama met
 
 fn :: lerro kopurua String => Int
       lerro kopurua testua =  zenbatu jauziak testua 0 (str len testua) 0
@@ -238,8 +238,8 @@ Gelditu segundo batez ~40 kode-lerro horiei begiratzeko:
 3. **Gogoratu `=`-ren arau unibertsala:** edozein `=`-ren atzean bloke sekuentzial bat, `|` zain-zuhaitz bat edo `||` grafo paralelo bat ireki dezakezu.
 4. **Erabili `|.` eta `||.` habiaratutako bloke bat goiko maila batera itzultzeko ixten duzunean soilik:** mantendu erabaki-zuhaitz sakonak trinko eta anbiguotasunik gabe.
 5. **Aldaezina lehenespenez (`x = ...`), aldakor esplizitua (`mut x = ...`):** erabili `mut` metatzaile lokal batek benetan eskatzen duenean soilik.
-6. **Erabili eragile boolear argiak letra xehez (`and`, `or`, `xor`, `not`) eta itxi beti zure zainak `| otherwise =`-rekin.**
-7. **Modelatu zure domeinua ADTekin (`type`):** erabili erregistroak `with eremua = balioa`-rekin eta batuketa-motak (`Option`, `Result`) `null`-en ordez.
+6. **Erabili eragile boolear argiak letra xehez (`and`, `or`, `xor`, `not`) eta itxi beti zure zainak `| otherwise =>`-rekin.**
+7. **Modelatu zure domeinua ADTekin (`type`):** erabili erregistroak `with eremua = balioa`-rekin eta batuketa-motak (`Maybe`, `Result`) `null`-en ordez.
 8. **Paralelizatu mendekotasunak `|| adier -> ald` eta `||map` / `||filter`-ekin deklaratuz:** utzi konpiladoreari ziklorik ez dagoela egiaztatzen eta lana nukleoen artean banatzen.
 9. **Jarri dimentsio sinbolikoak zure Tentsoreei (`Tensor[N, K]`) eta azpiindizeak zure uzkurdurei (`a_ik @ b_kj`).**
 10. **Fido izan `RMM`-z (`RMM1`/`RMM2`), mugatu kanpoko sarrerak `with region`-ekin eta egiaztatu beti `stable check` eta `stable test`-ekin.**

@@ -162,9 +162,9 @@ Unha declaración comeza cunha palabra que di que se lle pide á función. `fn :
 ```ridgun
 idem :: binomial Int Int => Int
         binomial n k =
-          | k == 0 = 1
-          | k == n = 1
-          | otherwise = (binomial (n - 1) (k - 1)) + (binomial (n - 1) k)
+          | k == 0 => 1
+          | k == n => 1
+          | otherwise => (binomial (n - 1) (k - 1)) + (binomial (n - 1) k)
 
 idem :: squares => [Int]
         squares =  [1, 4, 9, 16]

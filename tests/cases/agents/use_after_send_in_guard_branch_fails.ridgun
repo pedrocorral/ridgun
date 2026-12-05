@@ -10,9 +10,9 @@ fn :: main => ()
         mut v = 42
         n = 3
         r =
-          | n > 2 =
+          | n > 2 =>
             send v through ch
             1
-          | otherwise = 0
+          | otherwise => 0
         echo (int to str v)
         echo (int to str r)

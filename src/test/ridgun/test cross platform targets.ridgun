@@ -22,8 +22,8 @@ import wasm32
 fn :: byte at idx [Int]  Int => Int
       byte at idx []     _   =  0 - 1
       byte at idx (b:bs) idx =
-        | idx <= 0  = b
-        | otherwise = byte at idx bs (idx - 1)
+        | idx <= 0  => b
+        | otherwise => byte at idx bs (idx - 1)
 
 fn :: lower sample prog String => RNativeProg
       lower sample prog src    =
@@ -135,8 +135,8 @@ fn :: test arm64 immediates => ()
 fn :: count syscall pairs [Int] Int => Int
       count syscall pairs []     n =  n
       count syscall pairs (b:bs) n =
-        | b == 15 and (list nth or bs 0 0) == 5 = count syscall pairs bs (n + 1)
-        | otherwise = count syscall pairs bs n
+        | b == 15 and (list nth or bs 0 0) == 5 => count syscall pairs bs (n + 1)
+        | otherwise => count syscall pairs bs n
 
 fn :: win sample instrs => [RNativeInstr]
       win sample instrs =  [NSortBy 1 0, NListGet 1 2, NIndex 1 2 (0 - 1), NIndex 1 2 (0 - 2), NIndex 1 2 2, NIndexSet 1 2 1, NIndexSet 1 2 2, NIndexSet 1 2 3, NCallBuiltin 86 1 0, NCallBuiltin 87 1 1, NCallBuiltin 96 1 0, NCallBuiltin 97 1 1, NCallBuiltin 98 1 2, NCallBuiltin 99 1 1, NCallBuiltin 1 1 0, NCallBuiltin 32 1 0, NCallBuiltin 32 1 1, NCallBuiltin 33 1 1, NCallBuiltin 50 1 2, NCallBuiltin 57 1 1, NCallBuiltin 90 1 1, NListSet 1 2]

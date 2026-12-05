@@ -113,8 +113,8 @@ Escribir `map f xs` o asignar cada paso intermedio a una variable (`r1 = ...`, `
 op :: [Int] compact limit Int => [Int]
       []     compact limit _   =  []
       (x:xs) compact limit lim =
-        | x <= lim  = [x] :: (xs compact limit lim)
-        | otherwise = xs compact limit lim
+        | x <= lim  => [x] :: (xs compact limit lim)
+        | otherwise => xs compact limit lim
 
 fn :: main => ()
       main =
@@ -264,7 +264,7 @@ Igual que en Go o Erlang, además de agentes también puedes crear tubos explíc
 - `new bounded channel capacidad`: crea un canal con espacio para `capacidad` mensajes.
 - `send through valor canal` (o `chan send valor canal`): mete un mensaje en el tubo.
 - `receive from canal` (o `chan recv canal`): saca el siguiente mensaje del tubo.
-- `try receive from canal`: mira si hay mensaje sin quedarse esperando; devuelve `Some valor` o `None`.
+- `try receive from canal`: mira si hay mensaje sin quedarse esperando; devuelve `Some valor` o `Nothing`.
 - `receive from timeout canal ticks`: espera un límite de tiempo y devuelve `Ok valor` o `Err Timeout`.
 
 ```ridgun

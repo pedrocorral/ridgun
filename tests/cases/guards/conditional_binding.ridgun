@@ -9,9 +9,9 @@
 fn :: compute invoice Int Bool => Int
       compute invoice base is_vip =
         discount =
-          | is_vip    = 20
-          | base > 50 = 10
-          | otherwise = 0
+          | is_vip    => 20
+          | base > 50 => 10
+          | otherwise => 0
         base - discount
 
 fn :: main => ()

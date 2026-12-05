@@ -20,7 +20,7 @@ The Ridgun language, `ridgunc` compiler, and `ridgun-libs` standard library SHAL
 
 1. **User-Defined Generic Sum ADTs and Product Records (`type Name A B = ...`)**:
    - A `type` declaration MAY declare one or more uppercase type parameters (`A`..`Z` or multi-letter type variables listed after the type name) before `=`:
-     - Generic Sum ADTs: `type Result T E = Ok T | Err E`, `type Box A = Box A`, `type Option A = Some A | None`
+     - Generic Sum ADTs: `type Result T E = Ok T | Err E`, `type Box A = Box A`, `type Maybe A = Some A | Nothing`
      - Generic Product Records: `type Page T = items: [T], total: Int`, `type Pair A B = fst: A, snd: B`
    - Parametric type references (`Result Int String`, `Page User`, `[Box Int]`) SHALL be accepted in `fn ::` signatures, nested record fields, and ADT constructor payloads.
    - Constructing, pattern-matching, reading fields, and updating fields (`with field = val`) on generic ADTs and records SHALL instantiate fresh type variables per use site so that distinct instantiations (`Ok 42` vs `Ok "hello"`, `Page [1, 2] 2` vs `Page ["a"] 1`) unify polymorphically without collision in the same module or function.
@@ -41,9 +41,9 @@ The Ridgun language, `ridgunc` compiler, and `ridgun-libs` standard library SHAL
    - An anonymous lambda MAY capture immutable local variables and function parameters from its enclosing lexical scope (`offset = 10`, `map (x => x + offset) xs`) and pass them to higher-order functions (`map`, `filter`, `fold`, or user-defined higher-order functions taking `(A => B)`).
    - Captured lexical bindings SHALL be lifted deterministically into partial-application closures compatible with `RMM1`/`RMM2` reference counting so that captured heap values (`String`, `[T]`, ADTs, records) are cloned on capture and dropped when the closure is dropped.
 
-3. **Leak-Free Cross-Thread / Agent Arena Reclamation (`RG-069`) and Built-in `Option` (`RG-062`/`RG-063`)**:
+3. **Leak-Free Cross-Thread / Agent Arena Reclamation (`RG-069`) and Built-in `Maybe` (`RG-062`/`RG-063`)**:
    - The native `RMM` 16-arena sharded heap allocator (`x86_64.ridgun`) SHALL reclaim freed blocks across producer/consumer threads (via cross-arena free-list stealing before slab bump-allocation) so that stateful agents (`S M => S`, `S M => S R`) and multi-argument stateless agents (`A B => R`) exchanging heap messages across threads operate in bounded constant memory without accumulating `mmap` slabs.
-   - `type Option A = Some A | None` SHALL be pre-registered as a built-in polymorphic ADT whenever no user-defined `Some`/`None` constructors are declared, allowing `try receive from ag` to return `Some val` or `None` directly without requiring manual `Option` boilerplate.
+   - `type Maybe A = Some A | Nothing` SHALL be pre-registered as a built-in polymorphic ADT whenever no user-defined `Some`/`Nothing` constructors are declared, allowing `try receive from ag` to return `Some val` or `Nothing` directly without requiring manual `Maybe` boilerplate.
 
 4. **Transitive Relative Module Imports in Subdirectories (`RG-025`) and Tail-Recursive `str split` (`RG-091`)**:
    - When a file imports a module from a subdirectory (`import "sub/a"` or `import sub/a`) and that module imports a sibling or nested module (`import b` or `import "b"`), `ridgunc` SHALL resolve transitive imports relative to the importing module's own directory first, falling back to the project root directory.
@@ -74,6 +74,6 @@ The Ridgun language, `ridgunc` compiler, and `ridgun-libs` standard library SHAL
 ## Acceptance Criteria
 1. **AC-1 (User-Defined Generic ADTs & Records)**: Declaring and using `type Result T E = Ok T | Err E` and `type Page T = items: [T], total: Int` with multiple concrete instantiations in the same program compiles, typechecks, and runs with expected output.
 2. **AC-2 (Lexical Closures)**: Anonymous lambdas (`(x => x + k)`, `(a b => a + b + prefix)`) capturing outer `Int`, `String`, or record variables work in `map`, `filter`, `fold`, and user-defined higher-order functions without memory leaks.
-3. **AC-3 (Zero Cross-Thread Agent Leak — `RG-069` & Built-in `Option` — `RG-062`)**: Sending and receiving 50,000+ heap messages (`String` and records) through stateful agents (`S M => S R`) and 2-argument agents completes with max RSS $\le 16\text{ MB}$ (zero extra 4 MB `mmap` slabs beyond startup baseline), and `try receive from ag` works without declaring `type Option`.
+3. **AC-3 (Zero Cross-Thread Agent Leak — `RG-069` & Built-in `Maybe` — `RG-062`)**: Sending and receiving 50,000+ heap messages (`String` and records) through stateful agents (`S M => S R`) and 2-argument agents completes with max RSS $\le 16\text{ MB}$ (zero extra 4 MB `mmap` slabs beyond startup baseline), and `try receive from ag` works without declaring `type Maybe`.
 4. **AC-4 (Transitive Subdirectory Imports — `RG-025` & Fast `str split` — `RG-091`)**: `main.ridgun` importing `sub/a.ridgun` which imports sibling `b.ridgun` compiles and runs cleanly, and `str split` splits multi-thousand-part strings in tail-recursive $\mathcal{O}(N)$ time.
 5. **AC-5 (Regression Battery)**: Dedicated regression tests for `RG-069`, `RG-025`, `RG-091`, `RG-062`, generic types, and closures pass under `python3 tests/run.py` and `./bin/stable test`.

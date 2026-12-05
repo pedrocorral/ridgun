@@ -58,8 +58,8 @@ fn :: lens R => Int
 
 fn :: loop R Int Int => Int
       loop r j acc =
-        | j >= 3 = acc
-        | otherwise = loop r (j + 1) (acc + (ra r) + (area (Rect j (ra r))))
+        | j >= 3 => acc
+        | otherwise => loop r (j + 1) (acc + (ra r) + (area (Rect j (ra r))))
 
 fn :: stress Int R Shape => ()
       stress 0 _ _ = ()

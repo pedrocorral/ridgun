@@ -31,8 +31,8 @@ verified_by: [TS-COMP-031]
    ```ridgun
    fn :: rounds Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
          rounds a b k =
-           | k <= 0 = (a, b)
-           | otherwise =
+           | k <= 0 => (a, b)
+           | otherwise =>
              a1 = a_i + b_i
              b1 = (b_i xor a1_i) rotl 7
              rounds a1 b1 (k - 1)
@@ -43,8 +43,8 @@ verified_by: [TS-COMP-031]
    ```ridgun
    fn :: rounds Tensor[U32 * n] Tensor[U32 * n] Int => ()
          rounds a b k =
-           | k <= 0 = ()
-           | otherwise =
+           | k <= 0 => ()
+           | otherwise =>
              a_i = a_i + b_i
              b_i = (b_i xor a_i) rotl 7
              rounds a b (k - 1)

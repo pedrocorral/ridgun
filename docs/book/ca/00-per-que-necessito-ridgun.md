@@ -46,11 +46,11 @@ En Ridgun, **el codi és aquesta taula**:
 ```ridgun
 autoritzar String  String   Bool  Int   => String
 autoritzar "actiu" "admin"  _     quota =
-  | quota > 0 = "Processant petició"
-  | otherwise = "Denegat: sense quota"
+  | quota > 0 => "Processant petició"
+  | otherwise => "Denegat: sense quota"
 autoritzar "actiu" "editor" True  quota =
-  | quota > 0 = "Processant petició"
-  | otherwise = "Denegat: sense quota"
+  | quota > 0 => "Processant petició"
+  | otherwise => "Denegat: sense quota"
 autoritzar _       _        _     _     =  "Denegat: no autoritzat"
 ```
 

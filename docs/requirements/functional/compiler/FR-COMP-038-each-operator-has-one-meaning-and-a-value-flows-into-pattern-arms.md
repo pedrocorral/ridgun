@@ -1,0 +1,104 @@
+---
+id: FR-COMP-038
+title: "Each operator has one meaning: `=` binds, `->` flows, `=>` gives; a value flows into pattern arms"
+status: approved
+priority: must
+created: 2026-12-05
+updated: 2026-12-05
+depends_on: [FR-COMP-003, FR-COMP-014, FR-COMP-017]
+related: [ADR-0025, FR-COMP-024]
+verified_by: [TS-COMP-038]
+---
+# FR-COMP-038 — Each operator has one meaning; a value flows into pattern arms
+
+## The three operators
+| Operator | Meaning | Where |
+|---|---|---|
+| `=` | binds | `x = 5`, `mut x = 5`, the body of a clause |
+| `->` | the value on the left flows into what is on the right | a pipeline step, `-> name`, `-> ()`, pattern arms |
+| `=>` | gives | a signature, a lambda, a guard, a pattern arm |
+
+## Guards
+```ridgun
+fn :: classify Int => Bool
+      classify x =
+        | x < 10    => True
+        | x > 100   => False
+        | otherwise => True
+```
+1. A guard is `| condition => result`. The last one may be `| otherwise => result`.
+2. The result may be a block on the next lines, or more guards (a nested decision). `|.` closes a nested block, as before (FR-COMP-003).
+3. A binding takes guards the same way: `x =` and the guards below.
+4. `| condition = result` does not compile. The message says to write `=>`.
+
+## Pattern arms
+```ridgun
+fn :: describe (Maybe Int) => Int
+      describe m =  m ->
+        | Nothing   => -1
+        | Some 10   => 0
+        | Some n    => n
+        | otherwise => 1
+```
+1. A line that ends with `e ->` is followed by arms: `| pattern => result`.
+2. A pattern is any pattern of a clause. One pattern per line needs no parentheses: a constructor with arguments, `Some n`, and a list with a head, `x:rest`. Parentheses are also accepted: `(Some n)`, `(x:rest)`.
+3. `otherwise` and `_` match every value.
+4. The names in the pattern are bound in its result.
+5. The arms are tried in order. The first that matches gives the value.
+6. If no arm matches, the program stops with the error of a call that no clause matches (FR-COMP-017).
+7. A result may be a block on the next lines, or guards.
+8. The arms are an expression: the body of a clause, the value of a binding, or a statement inside a block (for example inside `main`).
+
+## A condition on an arm
+```ridgun
+fn :: size of (Maybe Int) => String
+      size of m =  m ->
+        | Some x and x < 10 => "small"
+        | Some (x:xs) and x > 5 => "starts high"
+        | Some _ => "big"
+        | Nothing => "none"
+```
+1. `| pattern and condition => result`: the arm is taken when the pattern matches and the condition is true. The names of the pattern can be used in the condition.
+2. When the condition is false, the next arm is tried.
+3. A pattern that matches is itself a truth: it matches or it does not. The arm is the two truths joined by `and`, with the meaning `and` already has: both must hold, the left one first. The match comes first and binds the names, then the condition uses them. A pattern has no `and`, so the first `and` after the pattern starts the condition.
+4. A constructor whose argument is a list pattern takes parentheses: `Some (x:xs)`.
+5. Guards under an arm work the same way: when none of them is true, the next arm is tried, as with the clauses of a function. With a condition, each guard holds only when the condition holds too.
+
+## Arms as a function
+```ridgun
+        m -> (| Nothing => 0
+              | Some n  => n) -> multiply 10 times
+        xs map (| Nothing => 0 | Some n => n)
+```
+1. Arms in parentheses, `(| pattern => result …)`, are a function of one argument.
+2. They can be a step of a pipeline, or be given where a function is expected (`map`, `filter`, `fold`, a parameter).
+3. They can be on one line or on several.
+4. They capture the names they use, like a lambda. A captured name keeps its type inside them: a parameter `[Int]` is a list of Int, two captured Reals add to a Real. The same holds for a lambda.
+
+## Maybe
+1. The built-in optional type is `Maybe T`, with `Nothing` and `Some x`.
+2. `Option` and `None` do not compile. The message says to write `Maybe` and `Nothing`.
+3. `echo` prints `Nothing` and `(Some x)`.
+
+## Why
+- Before, `=` both bound a name and gave the result of a guard. `->` and `=>` already had one meaning each. Now each of the three has one.
+- Choosing between values needed a function with clauses. A value can now flow into arms where it is used, also inside `main`, and arms can be given as a function.
+- `Maybe`, `Nothing` and `Some` are plain English words. `Some` and `Nothing` are opposites.
+
+## Acceptance criteria
+1. Guards with `=>` give the same results as the old guards, nested and in bindings.
+2. A guard written with `=` does not compile, and the message names `=>`.
+3. `m ->` with arms chooses by pattern, binds names, and accepts `Some n` and `(Some n)`.
+4. `otherwise` and `_` match anything; the first arm that matches wins.
+5. No arm matches: the program stops with the no-match error.
+6. Arms as a statement inside `main` run different blocks.
+7. Arms in parentheses work as a pipeline step, and as the function of `map`.
+8. Arms in parentheses capture a local name.
+9. `Maybe`, `Nothing` and `Some` work in signatures, patterns, tensors and `echo`.
+10. `Option` and `None` do not compile, and the message names `Maybe` and `Nothing`.
+11. The compiler builds itself with the new forms (a fixed point), and the three back ends give the same output for the new cases.
+12. `| Some x and x < 10 =>` is taken only when x < 10; otherwise the next arm is tried; the names of the pattern are seen in the condition.
+13. Guards under an arm that are all false go on to the next arm, they do not give `()`.
+
+## Not included
+- A check at build time that the arms cover every case.

@@ -8,8 +8,8 @@
 
 fn :: grow Int String => String
       grow k acc =
-        | k == 0 = acc
-        | otherwise = grow (k - 1) (acc + acc)
+        | k == 0 => acc
+        | otherwise => grow (k - 1) (acc + acc)
 
 fn :: bool text Bool => String
       bool text True =  "True"
@@ -28,8 +28,8 @@ fn :: wrong reply String String Int => Int
 
 fn :: pump (Agent String String) String Int Int => Int
       pump ag big i bad =
-        | i >= 20000 = bad
-        | otherwise = pump ag big (i + 1) (bad + (wrong reply big (ask ag (str slice big 0 (i % 300))) (i % 300)))
+        | i >= 20000 => bad
+        | otherwise => pump ag big (i + 1) (bad + (wrong reply big (ask ag (str slice big 0 (i % 300))) (i % 300)))
 
 fn :: main => ()
       main =

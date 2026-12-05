@@ -107,7 +107,7 @@ Ridgunek ez du gurpil karratua berrasmatu nahi; konplexurik gabe hartzen du mail
 
 | Norengandik | Zer hartzen du Ridgunek | Zer uzten du kanpoan (zure osasun mentalagatik) |
 |---|---|---|
-| **Haskell / ML** | Funtzio puruak, kasukako *pattern matching*-a, datu-mota aljebraikoak (`Option`, `Result`) eta polimorfismoa (`A`..`Z`). | Monada abstraktuak, 40 `LANGUAGE pragma`-k eta zabor-biltzailea. |
+| **Haskell / ML** | Funtzio puruak, kasukako *pattern matching*-a, datu-mota aljebraikoak (`Maybe`, `Result`) eta polimorfismoa (`A`..`Z`). | Monada abstraktuak, 40 `LANGUAGE pragma`-k eta zabor-biltzailea. |
 | **J / APL** | Kodearen forma taularatuarekiko obsesioa, tentsore natiboak eta sekuentzia-maskarak (`s(_ + _)`). | Teklatu arrunt batean idazteko ezinezkoak diren ikur hieroglifikoak. |
 | **Rust / C** | ELF bitar natibo txikiak, zero GC, memoriaren kontrola (`with region`) eta POSIX sistema-deiak. | *Borrow checker*-arekiko etengabeko borroka, `'a` *lifetime*-ak eta berritsukeria sintaktikoa. |
 | **Erlang / Go** | Agente isolatuak (`agent`, `send ... to`, `receive from`) eta kanal bidezko konkurrentzia (`new bounded channel`). | `nil` erakusleak eta deskuiduz partekatutako mutazioak. |
@@ -148,8 +148,8 @@ Are hobeto: konpiladoreak **funtzioaren sakonera eta kostu konputazionala aztert
 Beste edozein lengoaiatan, mota-sinadura bere aldetik doa lerro batean eta funtzioaren gorputza azpian doa testu arrunteko paragrafo baten moduan.
 Ridgunen, **mota-sinadura hitzez hitz taula baten goiburua da**, eta azpiko kasu bakoitzak eredu bakoitza bere motaren bertikalean bertan lerrokatzen du, eta `=` bakoitza `=>`-ren azpian:
 ```ridgun
-zatitu Int Int => Option
-zatitu _   0   =  None
+zatitu Int Int => Maybe
+zatitu _   0   =  Nothing
 zatitu a   b   =  Some (a / b)
 ```
 Beste inork ez ditu sinadura eta ekuazioak konpiladoreak egiaztatutako eta `stable format`-ek automatikoki maketatutako matrize bisual bakar gisa tratatzen.
@@ -160,9 +160,9 @@ Ridgunen **nahi adina hutsune tipatu dituzten esaldi irakurgarriak diren eragile
 ```ridgun
 op :: Int mugatua Int eta Int artean => Int
       x   mugatua min eta max artean =
-        | x < min   = min
-        | x > max   = max
-        | otherwise = x
+        | x < min   => min
+        | x > max   => max
+        | otherwise => x
 ```
 Eta gero zure kodean `abiadura mugatua 0 eta 120 artean` idazten duzu. Euskara (edo ingelesa) bezala irakurtzen da, baina % 100ean tipatuta eta kode natibora konpilatuta dago.
 

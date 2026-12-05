@@ -109,8 +109,8 @@ fn :: parsear cabecera String => Int Int [String String] String
 fn :: buscar cabecera [String String] String => String
       buscar cabecera []              _      =  "no encontrada"
       buscar cabecera ((k, v):resto)  clave =
-        | k == clave = v
-        | otherwise  = buscar cabecera resto clave
+        | k == clave => v
+        | otherwise  => buscar cabecera resto clave
 ```
 
 Fíjate en la elegancia de `=> Int Int [String String] String`:

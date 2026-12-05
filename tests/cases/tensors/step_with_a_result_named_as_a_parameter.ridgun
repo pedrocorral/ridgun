@@ -10,8 +10,8 @@
 -- first way: a result with the name of a fixed parameter
 fn :: m2 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
       m2 a b c k =
-        | k <= 0 = (a, b)
-        | otherwise =
+        | k <= 0 => (a, b)
+        | otherwise =>
           c = c_i + 1
           a1 = a_i + c_i
           b1 = b_i + 1
@@ -20,8 +20,8 @@ fn :: m2 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] 
 -- the same with another stop (the general rule)
 fn :: m3 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
       m3 a b c k =
-        | k == 0 = (a, b)
-        | otherwise =
+        | k == 0 => (a, b)
+        | otherwise =>
           a1 = a_i + c_i
           b1 = b_i + a1_i
           c_i = c_i + 1
@@ -29,8 +29,8 @@ fn :: m3 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] 
 
 fn :: m4 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]
       m4 a b c k =
-        | k == 0 = (a, b)
-        | otherwise =
+        | k == 0 => (a, b)
+        | otherwise =>
           c = c_i + 1
           a1 = a_i + c_i
           b1 = b_i + 1

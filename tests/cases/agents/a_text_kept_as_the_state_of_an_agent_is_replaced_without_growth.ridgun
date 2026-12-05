@@ -10,16 +10,16 @@
 
 fn :: doubled String Int => String
       doubled s n =
-        | (str len s) >= n = s
-        | otherwise        = doubled (s + s) n
+        | (str len s) >= n => s
+        | otherwise        => doubled (s + s) n
 
 fn :: keep String Int => String Int
       keep held i =  (str slice (doubled "v" 12100) 0 (70 + 221 * (i % 55)), str len held)
 
 fn :: asked (Agent Int Int) Int Int => Int
       asked ag i sum =
-        | i >= 40000 = sum
-        | otherwise  = asked ag (i + 1) (sum + (ask i to ag))
+        | i >= 40000 => sum
+        | otherwise  => asked ag (i + 1) (sum + (ask i to ag))
 
 fn :: main => ()
       main =

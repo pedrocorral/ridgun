@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/ridgunc/main.ridgun
--- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.0.103)
+-- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.1.0)
 -- Shared Library (`src/main/ridgun/lib/`): ast, lexer, parser,
 -- analyzer, typecheck, compiler, elf64, x86_64, arm64, llvm,
 -- macho64, pe64 (each a `.ridgun` file)
@@ -23,11 +23,11 @@ fn :: strip runner args [String] => [String]
 fn :: strip script prefix [String]     => [String]
       strip script prefix []           =  []
       strip script prefix ("run":script:rest) =
-        | is ridgunc script script = rest
-        | otherwise = ["run", script] :: rest
+        | is ridgunc script script => rest
+        | otherwise => ["run", script] :: rest
       strip script prefix (first:rest) =
-        | is ridgunc script first = rest
-        | otherwise = [first] :: rest
+        | is ridgunc script first => rest
+        | otherwise => [first] :: rest
 
 fn :: is ridgunc script String => Bool
       is ridgunc script p =  (str contains p "ridgunc.ridgun") or (str contains p "ridgunc/main.ridgun") or (str contains p "ridgunc.rg") or (str contains p "ridgunc/main.rg")
@@ -71,8 +71,8 @@ fn :: run cli check Bool        String     => ()
 fn :: run cli steps String => ()
       run cli steps input_path =
         -- the source alone: with its libraries a file that is not there is still the prelude
-        | (load rg own source input_path) == "" = run cli steps loaded input_path ""
-        | otherwise = input_path -> load rg with libs -> run cli steps loaded input_path _
+        | (load rg own source input_path) == "" => run cli steps loaded input_path ""
+        | otherwise => input_path -> load rg with libs -> run cli steps loaded input_path _
 
 fn :: run cli steps loaded String String => ()
       run cli steps loaded input_path "" =
@@ -105,10 +105,10 @@ fn :: run cli struct text String String => ()
         echo ("[ridgunc struct] Error: empty or missing source file: " + input_path)
         sys exit 1
       run cli struct text input_path text =
-        | struct module in text =
+        | struct module in text =>
           echo ("[ridgunc struct] " + input_path + ": a file with `module ::` is not ordered: a function moved across it would change module")
           sys exit 1
-        | otherwise = run cli struct program text (load rg with libs input_path)
+        | otherwise => run cli struct program text (load rg with libs input_path)
 
 fn :: run cli struct program String String => ()
       run cli struct program text program_src =
@@ -142,10 +142,10 @@ fn :: report check result String RProgram [RTypeError] => ()
 -- `idem ::` functions) stops the check too.
 fn :: report check built String RProgram [String] => ()
       report check built input_path prog [] =
-        | ((count fn defs prog) == 0) and ((count type defs prog) == 0) =
+        | ((count fn defs prog) == 0) and ((count type defs prog) == 0) =>
           echo "[ridgunc check] {input_path}: Error: 0 function(s), 0 type(s) found."
           sys exit 1
-        | otherwise =
+        | otherwise =>
           prog -> count fn defs -> fn_c
           prog -> count type defs -> ty_c
           prog -> analyze rprogram -> summaries
@@ -177,13 +177,13 @@ fn :: is shared lib suffix String => Bool
 
 fn :: run cli build lib Bool String String String => ()
       run cli build lib strict_mode input_path output_out target_arch =
-        | is shared lib suffix output_out =
+        | is shared lib suffix output_out =>
           verify strict if enabled strict_mode input_path
           build native target so library input_path output_out target_arch -> report so status input_path output_out _
-        | is library spec output_out =
+        | is library spec output_out =>
           verify strict if enabled strict_mode input_path
           emit rglib file input_path output_out -> report rglib status input_path output_out _
-        | otherwise =
+        | otherwise =>
           verify strict if enabled strict_mode input_path
           rglib_out = output_out + ".ridgunlib"
           emit rglib file input_path rglib_out -> report rglib status input_path rglib_out _
@@ -225,8 +225,8 @@ fn :: quiet mode => Bool
 
 fn :: say unless quiet String => ()
       say unless quiet msg =
-        | quiet mode = ()
-        | otherwise = echo msg
+        | quiet mode => ()
+        | otherwise => echo msg
 
 fn :: run cli build target Bool String String String => ()
       run cli build target strict_mode input_path output_bin target_arch =
@@ -272,7 +272,7 @@ fn :: exec built run Int String [String] => ()
 
 fn :: run cli version => ()
       run cli version =
-        echo "ridgunc 1.0.103 (self-hosted Ridgun compiler, {host triple (host os)})"
+        echo "ridgunc 1.1.0 (self-hosted Ridgun compiler, {host triple (host os)})"
 
 fn :: host triple SysOs => String
       host triple Windows = (host cpu (sys arch)) + "-pc-windows"

@@ -239,7 +239,7 @@ Precis som i Go eller Erlang kan du utöver agenter även skapa uttryckliga rör
 - `new bounded channel kapacitet`: skapar en kanal med plats för `kapacitet` meddelanden.
 - `send through varde kanal` (eller `chan send varde kanal`): lägger in ett meddelande i röret.
 - `receive from kanal` (eller `chan recv kanal`): hämtar nästa meddelande ur röret.
-- `try receive from kanal`: tittar efter om det finns ett meddelande utan att bli stående och vänta; returnerar `Some varde` eller `None`.
+- `try receive from kanal`: tittar efter om det finns ett meddelande utan att bli stående och vänta; returnerar `Some varde` eller `Nothing`.
 - `receive from timeout kanal ticks`: väntar upp till en tidsgräns och returnerar `Ok varde` eller `Err Timeout`.
 
 ```ridgun

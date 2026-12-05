@@ -26,15 +26,15 @@ fn :: is ws char Int => Bool
 
 fn :: trim lead loop String Int Int => String
       trim lead loop s pos len =
-        | pos >= len = ""
-        | is ws char (str char at s pos) = trim lead loop s (pos + 1) len
-        | otherwise = str slice s pos len
+        | pos >= len => ""
+        | is ws char (str char at s pos) => trim lead loop s (pos + 1) len
+        | otherwise => str slice s pos len
 
 fn :: trim trail loop String Int => String
       trim trail loop s end_pos =
-        | end_pos <= 0 = ""
-        | is ws char (str char at s (end_pos - 1)) = trim trail loop s (end_pos - 1)
-        | otherwise = str slice s 0 end_pos
+        | end_pos <= 0 => ""
+        | is ws char (str char at s (end_pos - 1)) => trim trail loop s (end_pos - 1)
+        | otherwise => str slice s 0 end_pos
 
 fn :: trim ws String => String
       trim ws s =
@@ -43,10 +43,10 @@ fn :: trim ws String => String
 
 fn :: strip trailing newline len String Int => String
       strip trailing newline len s n =
-        | n <= 0 = ""
-        | (str char at s (n - 1)) == 10 or (str char at s (n - 1)) == 13 =
+        | n <= 0 => ""
+        | (str char at s (n - 1)) == 10 or (str char at s (n - 1)) == 13 =>
           strip trailing newline (str slice s 0 (n - 1))
-        | otherwise = s
+        | otherwise => s
 
 fn :: strip trailing newline String => String
       strip trailing newline s =
@@ -54,11 +54,11 @@ fn :: strip trailing newline String => String
 
 fn :: split lines loop String Int Int Int [String] => [String]
       split lines loop s start pos len acc =
-        | pos >= len = acc :: [str slice s start len]
-        | (str char at s pos) == 10 =
+        | pos >= len => acc :: [str slice s start len]
+        | (str char at s pos) == 10 =>
           line = strip trailing newline (str slice s start pos)
           split lines loop s (pos + 1) (pos + 1) len (acc :: [line])
-        | otherwise = split lines loop s start (pos + 1) len acc
+        | otherwise => split lines loop s start (pos + 1) len acc
 
 fn :: split lines String => [String]
       split lines "" = []
@@ -84,8 +84,8 @@ fn :: nth line [String] Int => String
 
 fn :: max int Int Int => Int
       max int a b =
-        | a >= b = a
-        | otherwise = b
+        | a >= b => a
+        | otherwise => b
 
 fn :: is ident char Int => Bool
       is ident char ch =
@@ -99,8 +99,8 @@ fn :: sanitize step String Int Int String Bool => String
 
 fn :: sanitize case name loop String Int Int String => String
       sanitize case name loop s pos len acc =
-        | pos >= len = acc
-        | otherwise =
+        | pos >= len => acc
+        | otherwise =>
           sanitize step s pos len acc (is ident char (str char at s pos))
 
 fn :: sanitize case name String => String
@@ -111,11 +111,11 @@ fn :: sanitize case name String => String
 fn :: collect expect output [String] [String] => String [String]
       collect expect output [] acc = (join lines acc, [])
       collect expect output (line:rest) acc =
-        | str starts with line "--   " =
+        | str starts with line "--   " =>
           collect expect output rest (acc :: [str slice line 5 (str len line)])
-        | line == "--" =
+        | line == "--" =>
           collect expect output rest (acc :: [""])
-        | otherwise = (join lines acc, [line] :: rest)
+        | otherwise => (join lines acc, [line] :: rest)
 
 fn :: parse header expect step (String, [String]) CaseHeader => CaseHeader
       parse header expect step (out_text, rem_lines) (Header c_desc src _ _ has_berr berr_s has_ex ex_v has_ms ms_v has_rss rss_v has_cpu cpu_v libs prop) =
@@ -124,36 +124,36 @@ fn :: parse header expect step (String, [String]) CaseHeader => CaseHeader
 fn :: parse header lines [String] CaseHeader => CaseHeader
       parse header lines [] hdr = hdr
       parse header lines (line:rest) (Header c_desc src has_out out_s has_berr berr_s has_ex ex_v has_ms ms_v has_rss rss_v has_cpu cpu_v libs prop) =
-        | not (str starts with line "--") =
+        | not (str starts with line "--") =>
           Header c_desc src has_out out_s has_berr berr_s has_ex ex_v has_ms ms_v has_rss rss_v has_cpu cpu_v libs prop
-        | str starts with line "-- expect-output:" =
+        | str starts with line "-- expect-output:" =>
           parse header expect step (collect expect output rest []) (Header c_desc src has_out out_s has_berr berr_s has_ex ex_v has_ms ms_v has_rss rss_v has_cpu cpu_v libs prop)
-        | str starts with line "-- case:" =
+        | str starts with line "-- case:" =>
           v = trim ws (str slice line 8 (str len line))
           parse header lines rest (Header v src has_out out_s has_berr berr_s has_ex ex_v has_ms ms_v has_rss rss_v has_cpu cpu_v libs prop)
-        | str starts with line "-- source:" =
+        | str starts with line "-- source:" =>
           v = trim ws (str slice line 10 (str len line))
           parse header lines rest (Header c_desc v has_out out_s has_berr berr_s has_ex ex_v has_ms ms_v has_rss rss_v has_cpu cpu_v libs prop)
-        | str starts with line "-- expect-build-error:" =
+        | str starts with line "-- expect-build-error:" =>
           v = trim ws (str slice line 22 (str len line))
           parse header lines rest (Header c_desc src has_out out_s True v has_ex ex_v has_ms ms_v has_rss rss_v has_cpu cpu_v libs prop)
-        | str starts with line "-- expect-exit:" =
+        | str starts with line "-- expect-exit:" =>
           v = str to int (trim ws (str slice line 15 (str len line)))
           parse header lines rest (Header c_desc src has_out out_s has_berr berr_s True v has_ms ms_v has_rss rss_v has_cpu cpu_v libs prop)
-        | str starts with line "-- max-ms:" =
+        | str starts with line "-- max-ms:" =>
           v = str to int (trim ws (str slice line 10 (str len line)))
           parse header lines rest (Header c_desc src has_out out_s has_berr berr_s has_ex ex_v True v has_rss rss_v has_cpu cpu_v libs prop)
-        | str starts with line "-- max-rss-mb:" =
+        | str starts with line "-- max-rss-mb:" =>
           v = str to int (trim ws (str slice line 14 (str len line)))
           parse header lines rest (Header c_desc src has_out out_s has_berr berr_s has_ex ex_v has_ms ms_v True v has_cpu cpu_v libs prop)
-        | str starts with line "-- max-cpu-ms:" =
+        | str starts with line "-- max-cpu-ms:" =>
           v = str to int (trim ws (str slice line 14 (str len line)))
           parse header lines rest (Header c_desc src has_out out_s has_berr berr_s has_ex ex_v has_ms ms_v has_rss rss_v True v libs prop)
-        | (trim ws line) == "-- uses-libs" =
+        | (trim ws line) == "-- uses-libs" =>
           parse header lines rest (Header c_desc src has_out out_s has_berr berr_s has_ex ex_v has_ms ms_v has_rss rss_v has_cpu cpu_v True prop)
-        | (trim ws line) == "-- kind: proposal" =
+        | (trim ws line) == "-- kind: proposal" =>
           parse header lines rest (Header c_desc src has_out out_s has_berr berr_s has_ex ex_v has_ms ms_v has_rss rss_v has_cpu cpu_v libs True)
-        | otherwise =
+        | otherwise =>
           parse header lines rest (Header c_desc src has_out out_s has_berr berr_s has_ex ex_v has_ms ms_v has_rss rss_v has_cpu cpu_v libs prop)
 
 fn :: parse case header String => CaseHeader
@@ -163,9 +163,9 @@ fn :: parse case header String => CaseHeader
 
 fn :: strip dot digits String Int Int String => String
       strip dot digits s pos len acc =
-        | pos >= len = acc
-        | (str char at s pos) == 46 = strip dot digits s (pos + 1) len acc
-        | otherwise = strip dot digits s (pos + 1) len (acc + (str slice s pos (pos + 1)))
+        | pos >= len => acc
+        | (str char at s pos) == 46 => strip dot digits s (pos + 1) len acc
+        | otherwise => strip dot digits s (pos + 1) len (acc + (str slice s pos (pos + 1)))
 
 fn :: parse time token trimmed String => Int
       parse time token trimmed "" = 0
@@ -178,12 +178,12 @@ fn :: parse time token ms String => Int
 
 fn :: parse bash time space String Int Int => Int
       parse bash time space t pos len =
-        | pos >= len = parse time token ms t
-        | (str char at t pos) == 32 =
+        | pos >= len => parse time token ms t
+        | (str char at t pos) == 32 =>
           u_ms = parse time token ms (str slice t 0 pos)
           s_ms = parse time token ms (str slice t (pos + 1) len)
           u_ms + s_ms
-        | otherwise = parse bash time space t (pos + 1) len
+        | otherwise => parse bash time space t (pos + 1) len
 
 fn :: parse bash time ms String => Int
       parse bash time ms raw =
@@ -204,8 +204,8 @@ fn :: pick non empty String String => String
 -- checks run inside work folders, so a relative RIDGUNC / STABLE is taken from the repository root
 fn :: absolute from String String => String
       absolute from repo path =
-        | str starts with path "/" = path
-        | otherwise = repo + "/" + path
+        | str starts with path "/" => path
+        | otherwise => repo + "/" + path
 
 fn :: resolve ridgunc path String => String
       resolve ridgunc path repo =
@@ -271,8 +271,8 @@ fn :: drop str lines [String] Int => [String]
 
 fn :: tail lines count [String] Int Int => [String]
       tail lines count xs n keep =
-        | n <= keep = xs
-        | otherwise = drop str lines xs (n - keep)
+        | n <= keep => xs
+        | otherwise => drop str lines xs (n - keep)
 
 fn :: tail lines [String] Int => [String]
       tail lines xs keep =
@@ -285,16 +285,16 @@ fn :: join indented [String] => String
 
 fn :: diff lines step [String] [String] Int Int [String] String String => [String]
       diff lines step w g idx total acc a b =
-        | a == b = diff lines loop w g (idx + 1) total acc
-        | otherwise =
+        | a == b => diff lines loop w g (idx + 1) total acc
+        | otherwise =>
           msg = "       line " + (int to str (idx + 1)) + ": expected '" + a + "'\n                got      '" + b + "'"
           diff lines loop w g (idx + 1) total (acc :: [msg])
 
 fn :: diff lines loop [String] [String] Int Int [String] => [String]
       diff lines loop w g idx total acc =
-        | idx >= total = acc
-        | (list len acc) >= 6 = acc :: ["       ..."]
-        | otherwise =
+        | idx >= total => acc
+        | (list len acc) >= 6 => acc :: ["       ..."]
+        | otherwise =>
           diff lines step w g idx total acc (nth line w idx) (nth line g idx)
 
 fn :: format output diff String String => String
@@ -313,8 +313,8 @@ fn :: check build error result String Bool String String Bool => CaseResult
       check build error result rel True want_err _ prop =
         Result rel False prop ("built, but the build had to fail with: " + want_err)
       check build error result rel False want_err out_txt prop =
-        | want_err == "" or (str contains out_txt want_err) = Result rel True prop ""
-        | otherwise =
+        | want_err == "" or (str contains out_txt want_err) => Result rel True prop ""
+        | otherwise =>
           last4 = join indented (tail lines (split lines (trim ws out_txt)) 4)
           Result rel False prop ("the build failed, but without '" + want_err + "':\n       " + last4)
 
@@ -324,8 +324,8 @@ fn :: select want exit Bool Int => Int
 
 fn :: check exit val Int Int [String] => [String]
       check exit val code want_ex acc =
-        | code != want_ex = acc :: ["exit " + (int to str code) + ", expected " + (int to str want_ex)]
-        | otherwise = acc
+        | code != want_ex => acc :: ["exit " + (int to str code) + ", expected " + (int to str want_ex)]
+        | otherwise => acc
 
 fn :: check exit problem Int Bool Int [String] => [String]
       check exit problem code has_ex ex_v acc =
@@ -334,29 +334,29 @@ fn :: check exit problem Int Bool Int [String] => [String]
 fn :: check output problem String Bool String [String] => [String]
       check output problem _ False _ acc = acc
       check output problem out_txt True want_out acc =
-        | (strip trailing newline out_txt) != (strip trailing newline want_out) =
+        | (strip trailing newline out_txt) != (strip trailing newline want_out) =>
           acc :: ["output differs:\n" + (format output diff want_out out_txt)]
-        | otherwise = acc
+        | otherwise => acc
 
 fn :: check ms problem Int Bool Int [String] => [String]
       check ms problem _ False _ acc = acc
       check ms problem ms True max_ms acc =
-        | ms > max_ms = acc :: ["took " + (int to str ms) + " ms, limit " + (int to str max_ms) + " ms"]
-        | otherwise = acc
+        | ms > max_ms => acc :: ["took " + (int to str ms) + " ms, limit " + (int to str max_ms) + " ms"]
+        | otherwise => acc
 
 fn :: check cpu problem Int Int Bool Int [String] => [String]
       check cpu problem _ _ False _ acc = acc
       check cpu problem cpu_ms wall_ms True max_cpu acc =
-        | cpu_ms > max_cpu =
+        | cpu_ms > max_cpu =>
           acc :: ["used " + (int to str cpu_ms) + " ms of CPU in " + (int to str wall_ms) + " ms of wall time, limit " + (int to str max_cpu) + " ms"]
-        | otherwise = acc
+        | otherwise => acc
 
 fn :: check rss problem Int Bool Int [String] => [String]
       check rss problem _ False _ acc = acc
       check rss problem rss_kb True max_mb acc =
-        | rss_kb > (max_mb * 1024) =
+        | rss_kb > (max_mb * 1024) =>
           acc :: ["peak resident memory " + (int to str ((rss_kb + 1023) / 1024)) + " MB (" + (int to str rss_kb) + " kB), limit " + (int to str max_mb) + " MB"]
-        | otherwise = acc
+        | otherwise => acc
 
 fn :: finish case problems String Bool [String] => CaseResult
       finish case problems rel prop [] = Result rel True prop ""
@@ -397,8 +397,8 @@ fn :: dispatch built case String String Bool String CaseHeader => CaseResult
 
 fn :: strict flag for case String => String
       strict flag for case full_path =
-        | str contains (read file full_path) "-- no-strict" = " "
-        | otherwise = " --strict "
+        | str contains (read file full_path) "-- no-strict" => " "
+        | otherwise => " --strict "
 
 fn :: backend label String => String
       backend label "" = ""
@@ -460,8 +460,8 @@ fn :: step fn name Int => String
 
 fn :: gen many fns loop Int Int String => String
       gen many fns loop idx limit acc =
-        | idx >= limit = acc
-        | otherwise =
+        | idx >= limit => acc
+        | otherwise =>
           nm = step fn name idx
           decl = "fn :: " + nm + " Int => Int\n      " + nm + " x =  x + " + (int to str idx) + "\n\n"
           gen many fns loop (idx + 1) limit (acc + decl)
@@ -472,8 +472,8 @@ fn :: append call term String String => String
 
 fn :: gen many calls loop Int Int String => String
       gen many calls loop idx limit acc =
-        | idx >= limit = acc
-        | otherwise =
+        | idx >= limit => acc
+        | otherwise =>
           nm = step fn name idx
           term = "(" + nm + " 1)"
           gen many calls loop (idx + 50) limit (append call term acc term)
@@ -615,15 +615,15 @@ fn :: print case result CaseResult => ()
 fn :: matches any filter String [String] => Bool
       matches any filter _ [] = False
       matches any filter rel (f:fs) =
-        | str contains rel f = True
-        | otherwise = matches any filter rel fs
+        | str contains rel f => True
+        | otherwise => matches any filter rel fs
 
 fn :: filter cases by args [String] [String] => [String]
       filter cases by args cases [] = cases
       filter cases by args [] _ = []
       filter cases by args (c:cs) filters =
-        | matches any filter c filters = [c] :: (filter cases by args cs filters)
-        | otherwise = filter cases by args cs filters
+        | matches any filter c filters => [c] :: (filter cases by args cs filters)
+        | otherwise => filter cases by args cs filters
 
 fn :: split non empty lines String => [String]
       split non empty lines "" = []
@@ -649,14 +649,14 @@ fn :: has no toolchain flag [String] => Bool
 fn :: non flag args [String] => [String]
       non flag args [] = []
       non flag args (a:as) =
-        | str starts with a "--" = non flag args as
-        | otherwise = [a] :: (non flag args as)
+        | str starts with a "--" => non flag args as
+        | otherwise => [a] :: (non flag args as)
 
 fn :: has flag String [String] => Bool
       has flag _ [] = False
       has flag f (x:xs) =
-        | x == f = True
-        | otherwise = has flag f xs
+        | x == f => True
+        | otherwise => has flag f xs
 
 fn :: select backends Bool Bool Bool => [String]
       select backends _ _ True = ["wasm32"]
@@ -674,7 +674,7 @@ fn :: run case on backends String [String] String String String String [CaseResu
       -- `net …` is refused by the build, the others stop the program when they run; that is
       -- tested in `src/test/ridgun/test wasm backend.ridgun`), so the case is not run there.
       run case on backends c (t:ts) repo ridgunc libs_dir work_root acc =
-        | t == "wasm32" and (not wasm case (read file (repo + "/tests/cases/" + c))) =
+        | t == "wasm32" and (not wasm case (read file (repo + "/tests/cases/" + c))) =>
           run case on backends c ts repo ridgunc libs_dir work_root acc
       run case on backends c (t:ts) repo ridgunc libs_dir work_root acc =
         res = execute single case repo ridgunc libs_dir work_root t c
@@ -744,9 +744,9 @@ fn :: is backend row String String => Bool
 fn :: backend tally [CaseResult] String Int Int => Int Int
       backend tally [] _ total passed = (total, passed)
       backend tally ((Result name ok prop _):rs) target total passed =
-        | prop or (not (is backend row name target)) = backend tally rs target total passed
-        | ok = backend tally rs target (total + 1) (passed + 1)
-        | otherwise = backend tally rs target (total + 1) passed
+        | prop or (not (is backend row name target)) => backend tally rs target total passed
+        | ok => backend tally rs target (total + 1) (passed + 1)
+        | otherwise => backend tally rs target (total + 1) passed
 
 fn :: format tally String (Int, Int) => String
       format tally label (0, _) = label + " not run"

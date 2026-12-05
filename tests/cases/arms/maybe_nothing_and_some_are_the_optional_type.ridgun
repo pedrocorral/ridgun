@@ -1,0 +1,22 @@
+-- @tests TS-COMP-038
+-- aspect: result, neighbours, targets
+-- case: `Maybe T` with `Nothing` and `Some x` works in signatures, clauses, a tensor of `Maybe` filled with `Nothing`, equality and `echo`
+-- source: FR-COMP-038 "Maybe" 1 and 3, AC 9
+-- expect-output:
+--   Nothing (Some 3) 3 0
+--   [Nothing, (Some 4)]
+--   True False
+
+fn :: or zero (Maybe Int) => Int
+      or zero Nothing =  0
+      or zero (Some n) =  n
+
+fn :: main => ()
+      main =
+        a = Nothing
+        b = Some 3
+        echo a b (or zero b) (or zero Nothing)
+        t = Tensor[(Maybe Int) * 2] with Nothing
+        t_(1) = Some 4
+        echo t
+        echo (b == (Some 3)) (b == Nothing)

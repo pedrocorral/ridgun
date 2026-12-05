@@ -106,11 +106,11 @@ fn :: mi fila => [ValorCelda]
 
 ---
 
-## 6.4. `Option` y `Result`: Cuando algo puede no estar o puede fallar
+## 6.4. `Maybe` y `Result`: Cuando algo puede no estar o puede fallar
 
 Como en Ridgun no existe `null` ni existen excepciones que salten por los aires (`throw new Exception()`), el lenguaje trae integrados dos tipos suma universales:
 
-1. **`Option`**: o tienes **`Some valor`**, o tienes **`None`** (nada).
+1. **`Maybe`**: o tienes **`Some valor`**, o tienes **`Nothing`** (nada).
 2. **`Result`**: o la operación salió bien (**`Ok valor`**), o falló por un motivo concreto (**`Err error`**).
 
 ```ridgun

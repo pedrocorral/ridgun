@@ -16,8 +16,8 @@ fn :: is even Int => Bool
 
 fn :: upto Int Int [Int] => [Int]
       upto i n acc =
-        | i >= n    = acc
-        | otherwise = upto (i + 1) n (acc :: [i])
+        | i >= n    => acc
+        | otherwise => upto (i + 1) n (acc :: [i])
 
 fn :: same [Int] [Int] => Bool
       same []     []     =  True

@@ -38,8 +38,8 @@ E cosa succede quando metti strutture dentro altre strutture (`xs = [a, b]`), ri
 ```ridgun
 scegli Bool [Int] [Int] => [Int]
 scegli cond a     b     =
-  | cond      = a
-  | otherwise = b
+  | cond      => a
+  | otherwise => b
 
 esempio rmm2 Bool => Int
 esempio rmm2 cond =
@@ -181,9 +181,9 @@ type Metriche = file: String, righe: Int, byte: Int
 -- 2. Contiamo le interruzioni di riga (codice ASCII 10) con ricorsione di coda TCO (Capitolo 04)
 fn :: conta ritorni String Int Int  Int  => Int
       conta ritorni testo  pos fine acum =
-        | pos >= fine                   = acum
-        | (str char at testo pos) == 10 = conta ritorni testo (pos + 1) fine (acum + 1)
-        | otherwise                     = conta ritorni testo (pos + 1) fine acum
+        | pos >= fine                   => acum
+        | (str char at testo pos) == 10 => conta ritorni testo (pos + 1) fine (acum + 1)
+        | otherwise                     => conta ritorni testo (pos + 1) fine acum
 
 fn :: numero di righe String => Int
       numero di righe testo  =  conta ritorni testo 0 (str len testo) 0
@@ -235,8 +235,8 @@ Fermati un secondo a guardare quelle ~40 righe di codice:
 3. **Ricorda la regola universale dell'`=`:** dietro qualsiasi `=` puoi aprire un blocco sequenziale, un albero di guardie `|` o un grafo parallelo `||`.
 4. **Usa `|.` e `||.` solo quando chiudi un blocco annidato per tornare a un livello superiore:** mantieni gli alberi decisionali profondi compatti e senza ambiguità.
 5. **Immutabile per impostazione predefinita (`x = ...`), mutabile esplicito (`mut x = ...`):** usa `mut` unicamente quando un accumulatore locale lo richiede davvero.
-6. **Usa operatori booleani chiari in minuscolo (`and`, `or`, `xor`, `not`) e chiudi sempre le tue guardie con `| otherwise =`.**
-7. **Modella il tuo dominio con ADT (`type`):** usa record con `with campo = valore` e tipi somma (`Option`, `Result`) invece di `null`.
+6. **Usa operatori booleani chiari in minuscolo (`and`, `or`, `xor`, `not`) e chiudi sempre le tue guardie con `| otherwise =>`.**
+7. **Modella il tuo dominio con ADT (`type`):** usa record con `with campo = valore` e tipi somma (`Maybe`, `Result`) invece di `null`.
 8. **Parallelizza dichiarando le dipendenze con `|| expr -> var` e `||map` / `||filter`:** lascia che il compilatore verifichi l'assenza di cicli e distribuisca il lavoro tra i core.
 9. **Dai dimensioni simboliche ai tuoi Tensori (`Tensor[N, K]`) e pedici alle tue contrazioni (`a_ik @ b_kj`).**
 10. **Affidati a `RMM` (`RMM1`/`RMM2`), delimita gli input esterni con `with region` e verifica sempre con `stable check` e `stable test`.**

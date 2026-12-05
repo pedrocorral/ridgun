@@ -18,13 +18,13 @@
 
 fn :: big Real Int => Real
       big x n =
-        | n <= 0 = x
-        | otherwise = big (x * 1000000000.0) (n - 1)
+        | n <= 0 => x
+        | otherwise => big (x * 1000000000.0) (n - 1)
 
 fn :: b Bool => String
       b v =
-        | v = "T"
-        | otherwise = "F"
+        | v => "T"
+        | otherwise => "F"
 
 fn :: six Real Real => String
       six x y =  (b (x == y)) + (b (x != y)) + (b (x < y)) + (b (x > y)) + (b (x <= y)) + (b (x >= y))

@@ -10,5 +10,5 @@ fn :: lost String => String
 
 fn :: shadow Int => Int
       shadow clean =
-        | clean > 0 = clean
-        | otherwise = 0
+        | clean > 0 => clean
+        | otherwise => 0

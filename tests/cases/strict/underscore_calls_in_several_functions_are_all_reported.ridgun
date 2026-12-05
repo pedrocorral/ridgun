@@ -6,8 +6,8 @@
 
 fn :: first step Int => Int
       first step n =
-        | (add_one n) > 2 = sub_one n
-        | otherwise = n
+        | (add_one n) > 2 => sub_one n
+        | otherwise => n
 
 fn :: add one Int => Int
       add one n =  n + 1

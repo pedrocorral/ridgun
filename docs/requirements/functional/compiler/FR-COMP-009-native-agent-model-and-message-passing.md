@@ -30,7 +30,7 @@ The Ridgun language and `ridgunc` / `stable` toolchain SHALL replace legacy unst
 
 3. **Blocking and Non-Blocking Response Retrieval (`receive from` & `try receive from`)**:
    - `receive from <agent>` SHALL await completion of the oldest in-flight job and return the next response `R` from `<agent>`'s output mailbox in FIFO order.
-   - `try receive from <agent>` SHALL poll `<agent>`'s oldest in-flight job or output mailbox without blocking and return `Some r` (`Option R`) if a response is ready or `None` if still running or empty.
+   - `try receive from <agent>` SHALL poll `<agent>`'s oldest in-flight job or output mailbox without blocking and return `Some r` (`Maybe R`) if a response is ready or `Nothing` if still running or empty.
 
 4. **Deterministic Lifecycle & Cleanup (`stop` & `agent alive`)**:
    - `stop <agent>` (usable as a standalone statement or expression) SHALL terminate `<agent>`, close its mailboxes, and deterministically release its held state and queued values via `RMM1`/`RMM2`.
@@ -42,7 +42,7 @@ The Ridgun language and `ridgunc` / `stable` toolchain SHALL replace legacy unst
 
 6. **True Background Concurrent Execution (`b_id 57` `async_spawn`, `b_id 58` `async_poll`, `b_id 59` `async_await`) & Smart Compile-Time Strategy Selection**:
    - Both **stateless (`agent fn`, status `3`)** and **stateful (`agent fn init_state`, status `2`)** agents SHALL dispatch their handlers asynchronously in the background via `b_id 57` (`async_spawn`) immediately when `send ... to ag` is called, returning in ~0 ms without blocking the sender even when the handler sleeps (`sys sleep ms`) or executes heavy CPU work.
-   - `try receive from ag` SHALL poll the in-flight background job via `b_id 58` (`async_poll`) without blocking (`None` while running, `Some r` when finished, transitioning stateful agent state `S -> S'` upon harvesting), and `receive from ag` SHALL await completion via `b_id 59` (`async_await` / `FUTEX_WAIT`).
+   - `try receive from ag` SHALL poll the in-flight background job via `b_id 58` (`async_poll`) without blocking (`Nothing` while running, `Some r` when finished, transitioning stateful agent state `S -> S'` upon harvesting), and `receive from ag` SHALL await completion via `b_id 59` (`async_await` / `FUTEX_WAIT`).
    - Independent `||` DAG waves ($\ge 2$ heavy branches via `"__rg_par_eval__"`) and `||map` / `||filter` consult the static analyzer's 4-tier `RFnSummary` classification to select inline sequential execution vs multicore OS kernel thread execution (`NCallBuiltin 54` / `56`).
 
 7. **Fire-and-Forget Sink Agents (`agent sink`), the agent of a program (`idem ::`, FR-COMP-035), Observability & Shared Channel/Agent Descriptors (`v0.9.30`)**:
@@ -63,7 +63,7 @@ The Ridgun language and `ridgunc` / `stable` toolchain SHALL replace legacy unst
 ## Acceptance Criteria
 1. **AC-1 (Stateless & Multi-Argument Agents)**: Creating `ag = agent fn`, sending single or multi-argument messages via `send ... to ag`, and collecting results via `receive from ag` returns the exact computed outputs in FIFO order.
 2. **AC-2 (Stateful Agents `S M => S` and `S M => S R`)**: Creating `ag = agent fn init_state` preserves and updates isolated state across multiple messages without locks or memory leaks, supporting both `S M => S` (counter) and `S M => S R` (persistent HTTP/session handler returning new state + response).
-3. **AC-3 (Non-Blocking `try receive from` and `stop` / `agent alive`)**: `try receive from ag` returns `None` when no response is queued and `Some r` when ready; `stop ag` transitions `agent alive ag` from `True` to `False` and frees the agent's state.
+3. **AC-3 (Non-Blocking `try receive from` and `stop` / `agent alive`)**: `try receive from ag` returns `Nothing` when no response is queued and `Some r` when ready; `stop ag` transitions `agent alive ag` from `True` to `False` and frees the agent's state.
 4. **AC-4 (Retirement of `spawn`/`join`)**: `spawn` and `join` are removed from the compiler, harnesses, and all 7 book editions (`docs/book/`).
 5. **AC-5 (Smart Compile-Time Strategy Selection & Persistent Worker Pool)**: `compiler.ridgun` automatically selects lightweight green execution (`StratInlineSequential`) for trivial functions and multicore OS thread execution (`SYS_clone`, `NCallBuiltin 54`/`56`) for heavy/recursive `agent`s, `||` DAG waves, and `||map`/`||filter`, backed by a persistent `futex` worker thread pool that reuses spawned OS worker threads across batches without repeated stack teardown. The pool lives in the runtime (`src/main/runtime/core/agents.ll` and `threads.ll`, ADR-0014); the old x86-64 runtime keeps its own until the encoder moves to the IR runtime (TASK-0096). Measured with the Vonkeep benchmark: 16 units of small-text work, one thread 723 ms, four agents 184 ms.
 6. **AC-6 (Sink Agents `agent sink`, the agent of an `idem ::` function, and Shared Descriptors; `agent ::` and `with agent` removed in 1.0.54)**: Local `agent sink` and the agent of an `idem ::` function process fire-and-forget messages without accumulating output queues, enforce `mailbox N drop` (`agent dropped`), support `agent flush`, `agent state`, reject `receive from`/`try receive from`/`ask` at compile time, and allow `Channel`/`Agent` descriptors to be shared across multiple worker agents without false-positive `UseAfterChannelSendError`.

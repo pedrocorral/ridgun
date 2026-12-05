@@ -12,8 +12,8 @@ import crypto
 
 fn :: upto Int Int [Int] => [Int]
       upto i n acc =
-        | i >= n    = acc
-        | otherwise = upto (i + 1) n (acc :: [i])
+        | i >= n    => acc
+        | otherwise => upto (i + 1) n (acc :: [i])
 
 fn :: bool text Bool => String
       bool text True  =  "True"

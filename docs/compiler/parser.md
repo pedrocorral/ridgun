@@ -623,6 +623,23 @@ The body of a clause: guards (`TokPipe`), parallel branches (`TokDoublePipe`), `
 | `parse case body newline` | 3648 | The newline case of `parse case body`; a block gives `EBlock`. | Put-back (same token) at lines 2707 and 2709. |
 | `finish block body` | 3657 | Builds `EBlock stmts`. | |
 
+## Guards with `=>` and pattern arms (FR-COMP-038, ADR-0025)
+A guard is `| condition => result`. `split guard cond` stops the condition at the first `=` or `=>` outside parentheses; a lambda inside a condition is always in parentheses, so its `=>` is never taken. A guard written with `=` is read the same way (`old guard body`), and its result becomes `ECall "__syntax_error__"` with the message of FR-COMP-038, so the parser goes on after it. `old guards allowed` is the switch of the first step of 1.1.0: it was `True` only in the compiler that read the sources still written with `=`.
+
+| Function | What it does | Why this way |
+|---|---|---|
+| `parse pipe chain` | After `->`, a `|` (past new lines) starts arms: `parse arms`. | `e ->` already meant "the value flows into what follows"; no new keyword. |
+| `parse atom base` | `(|` starts arms in parentheses, closed by `)` like a lambda. | The arms are a value wherever a function can be. |
+| `parse arms`, `parse arm list`, `next arms` | One arm per `|`, `otherwise` as `_`; after each result `|.` ends the arms, a new line with `|` reads the next one, anything else ends them and leaves the tokens. | The same shape as `parse guards`, so `|.` closes a nested block in both. |
+| `arm pattern` | A pattern, then constructor arguments without parentheses (`Some n`), and a `:` after it with the rest of a list pattern (`x:rest`, `x:y:rest` is `x:(y:rest)`). `parse ctor subpats` stops at `=>` and `and`. | One pattern per line needs no parentheses. |
+| `pattern as expr`, `expr as pattern` | The pattern is kept inside `ECall "__arm__" [pattern, result]` written as an expression (a name is `EVar`, a constructor `__pctor__`, a cons `__pcons__`) and read back by the lifting. | The passes between parsing and the lifting see `RExpr` only; no new constructor in `RExpr` for every pass to handle. |
+| `lift arm list`, `finish lift arms` | `lift expr lambdas` turns `__arms__` into `__rg_lambda_N` with one clause per arm: the captured names first, then the value. The captures are the free names of every result outside its pattern. | Lifted as a lambda is, so the typechecker and the back ends need nothing new. |
+| `norm pipe step` | A call of a lifted lambda in a pipeline takes the value last, after the captures. | A pipeline puts its value first; for a lambda with captures that swapped them (the bug of `3 -> (x => x + t_(1))` up to 1.0.103). |
+| `line has fat arrow` | False for a line that starts with `|`. | A guard or an arm has `=>` at depth 0; only a signature without `::` should end a declaration chunk (`cpu op chunk ends`, `parse block safe dispatch`). |
+| `old option errors` | One error when the program names `Option` and declares no type of that name. | The names before 1.1.0 say what to write instead. |
+| `parse arm after pat` (`and`) | `| pattern and condition => result`: the condition is read as a guard condition (`split guard cond`) up to `=>`. The arm is kept as `__arm__ [pattern, condition, result]`; an arm without `and` has the condition `True`. `parse ctor subpats` also stops at `and`. | A pattern that matches is a truth; `and` joins it to the condition with the meaning `and` already has. `if` or `when` would be keywords, and function names are written with spaces. |
+| `arm case`, `arm cond and` | The condition, and the guards written under the result, become the guards of the clause of the arm; with a condition each guard is `condition and guard`. | When no guard holds, the next clause (the next arm) is tried, as with the clauses of a function. Before, guards under an arm were an expression inside the result, and when none held the arm gave `()`. |
+
 ## Top-Level Function, Operator, Scoped Global, Hardware & Type Decls (lines 2717-2799)
 The clauses of a function and the `fn ::` declaration. `parse bare decl` is not in this range.
 

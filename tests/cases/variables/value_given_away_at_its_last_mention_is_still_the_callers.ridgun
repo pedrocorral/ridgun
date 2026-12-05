@@ -31,13 +31,13 @@ fn :: show both Box Box => ()
 
 fn :: pick [Int] [Int] Bool => [Int]
       pick xs ys flag =
-        | (list len xs) > 3 = xs :: [1]
-        | flag = ys :: [1]
-        | otherwise = [0] :: ys
+        | (list len xs) > 3 => xs :: [1]
+        | flag => ys :: [1]
+        | otherwise => [0] :: ys
 
 fn :: fall (Int, [Int]) => [Int]
       fall (a, xs) =
-        | a > 10 = xs :: [a]
+        | a > 10 => xs :: [a]
       fall (a, xs) =  [a] :: xs
 
 fn :: main => ()

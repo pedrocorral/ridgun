@@ -25,16 +25,16 @@ fn :: alone Tensor[U32 * n] => ()
 
 fn :: rep four Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Tensor[U32 * 16] Int => ()
       rep four a b c d m =
-        | m <= 0 = ()
-        | otherwise =
+        | m <= 0 => ()
+        | otherwise =>
           four a b c d
           keep = a_(0) and 0
           rep four a b c d (m - 1 + keep)
 
 fn :: rep alone Tensor[U32 * 16] Int => ()
       rep alone a m =
-        | m <= 0 = ()
-        | otherwise =
+        | m <= 0 => ()
+        | otherwise =>
           alone a
           keep = a_(0) and 0
           rep alone a (m - 1 + keep)

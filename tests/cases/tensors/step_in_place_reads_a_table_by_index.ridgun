@@ -31,16 +31,16 @@
 -- a step in place that reads a table by index
 fn :: h1 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => ()
       h1 a tab p k =
-        | k <= 0 = ()
-        | otherwise =
+        | k <= 0 => ()
+        | otherwise =>
           a_i = (a_i + tab_(p_i)) rotl 1
           h1 a tab p (k - 1)
 
 -- two tensors written, two tables
 fn :: h2 Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Int => Int
       h2 a b t1 t2 p k =
-        | k <= 0 = a_(0) + b_(3)
-        | otherwise =
+        | k <= 0 => a_(0) + b_(3)
+        | otherwise =>
           a_i = a_i + t1_(p_i)
           b_i = (b_i xor t2_(p_i)) + a_i
           h2 a b t1 t2 p (k - 1)

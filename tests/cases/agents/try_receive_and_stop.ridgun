@@ -8,11 +8,11 @@
 --   True
 --   False
 
-type OptionInt = Some Int | None
+type MaybeInt = Some Int | Nothing
 
-fn :: unwrap OptionInt => Int
+fn :: unwrap MaybeInt => Int
       unwrap (Some n) =  n
-      unwrap None     =  0 - 1
+      unwrap Nothing     =  0 - 1
 
 fn :: square Int => Int
       square x =  x * x

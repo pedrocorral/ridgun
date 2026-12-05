@@ -84,10 +84,10 @@ rt alloc bytes (arena base) (nbytes) = do
 
 fn :: allocate or grow (arena base) (cur) (next) (lim) (aligned) :: Int Int Int Int Int -> Int
 allocate or grow (arena base) (cur) (next) (lim) (aligned) =
-  | cur != 0 and next <= lim = do
+  | cur != 0 and next <= lim => do
     _ = ptr store i64 (arena base) (next)
     cur
-  | otherwise = do
+  | otherwise => do
     -- Linux mmap(NULL, 256 MiB, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0)
     chunk size = 268435456
     base = sys call (sys mmap nr) 0 (chunk size) 3 34 (0 - 1) 0
@@ -104,8 +104,8 @@ rt init frame (arena base) (num slots) = do
 
 fn :: zero frame slots (base) (idx) (total) :: Int Int Int -> Int
 zero frame slots (base) (idx) (total) =
-  | idx >= total = 0
-  | otherwise = do
+  | idx >= total => 0
+  | otherwise => do
     slot addr = base + (idx * 16)
     _ = ptr store i64 (slot addr) 0
     _ = ptr store i64 (slot addr + 8) 0
@@ -141,8 +141,8 @@ rt clone slot (dst slot) (src slot) = do
 
 fn :: bump rc if heap (tag) (payload) :: Int Int -> Int
 bump rc if heap (tag) (payload) =
-  | is heap counted tag (tag) and payload != 0 = atomic add i64 (payload) 1
-  | otherwise = 0
+  | is heap counted tag (tag) and payload != 0 => atomic add i64 (payload) 1
+  | otherwise => 0
 
 -- Slot 33: rt drop val (RMM1/RMM2 deterministic deallocation with child cascade)
 fn :: rt drop val (slot addr) :: Int -> Int
@@ -155,25 +155,25 @@ rt drop val (slot addr) = do
 
 fn :: release payload if needed (tag) (payload) :: Int Int -> Int
 release payload if needed (tag) (payload) =
-  | not (is heap counted tag (tag)) or payload == 0 = 0
-  | otherwise = do
+  | not (is heap counted tag (tag)) or payload == 0 => 0
+  | otherwise => do
     prev rc = atomic add i64 (payload) (0 - 1)
     cascade if last ref (tag) (payload) (prev rc)
 
 fn :: cascade if last ref (tag) (payload) (prev rc) :: Int Int Int -> Int
 cascade if last ref (tag) (payload) (prev rc) =
-  | prev rc > 1 = 0
-  | tag == 6 or tag == 8 = do
+  | prev rc > 1 => 0
+  | tag == 6 or tag == 8 => do
     -- List/Seq (tag 6) or ADT (tag 8): [rc: i64, len: i64, elem_0 (16B), elem_1 (16B), ...]
     count = ptr load i64 (payload + 8)
     _ = drop child slots (payload + 16) 0 (count)
     free heap block (payload)
-  | otherwise = free heap block (payload)
+  | otherwise => free heap block (payload)
 
 fn :: drop child slots (items base) (idx) (count) :: Int Int Int -> Int
 drop child slots (items base) (idx) (count) =
-  | idx >= count = 0
-  | otherwise = do
+  | idx >= count => 0
+  | otherwise => do
     _ = rt drop val (items base + (idx * 16))
     drop child slots (items base) (idx + 1) (count)
 
@@ -186,8 +186,8 @@ rt drop unless (slot a) (slot c) = do
 
 fn :: drop when distinct (slot a) (ptr a) (ptr c) :: Int Int Int -> Int
 drop when distinct (slot a) (ptr a) (ptr c) =
-  | ptr a == ptr c = 0
-  | otherwise = rt drop val (slot a)
+  | ptr a == ptr c => 0
+  | otherwise => rt drop val (slot a)
 ```
 
 ---
@@ -202,19 +202,19 @@ drop when distinct (slot a) (ptr a) (ptr c) =
 -- Slot 14: rt str eq
 fn :: rt str eq (s1) (s2) :: Int Int -> Int
 rt str eq (s1) (s2) =
-  | s1 == s2 = 1
-  | s1 == 0 or s2 == 0 = 0
-  | otherwise = do
+  | s1 == s2 => 1
+  | s1 == 0 or s2 == 0 => 0
+  | otherwise => do
     len1 = ptr load i64 (s1)
     len2 = ptr load i64 (s2)
     compare string bytes (s1 + 8) (s2 + 8) (len1) (len2) 0
 
 fn :: compare string bytes (p1) (p2) (len1) (len2) (idx) :: Int Int Int Int Int -> Int
 compare string bytes (p1) (p2) (len1) (len2) (idx) =
-  | len1 != len2 = 0
-  | idx >= len1 = 1
-  | ptr load u8 (p1 + idx) != ptr load u8 (p2 + idx) = 0
-  | otherwise = compare string bytes (p1) (p2) (len1) (len2) (idx + 1)
+  | len1 != len2 => 0
+  | idx >= len1 => 1
+  | ptr load u8 (p1 + idx) != ptr load u8 (p2 + idx) => 0
+  | otherwise => compare string bytes (p1) (p2) (len1) (len2) (idx + 1)
 
 -- Slot 29: rt str concat
 fn :: rt str concat (arena base) (s1) (s2) :: Int Int Int -> Int
@@ -231,8 +231,8 @@ rt str concat (arena base) (s1) (s2) = do
 
 fn :: copy bytes (dst) (src) (idx) (count) :: Int Int Int Int -> Int
 copy bytes (dst) (src) (idx) (count) =
-  | idx >= count = 0
-  | otherwise = do
+  | idx >= count => 0
+  | otherwise => do
     b = ptr load u8 (src + idx)
     _ = ptr store u8 (dst + idx) (b)
     copy bytes (dst) (src) (idx + 1) (count)

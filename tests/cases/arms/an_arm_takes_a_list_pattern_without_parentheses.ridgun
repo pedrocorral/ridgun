@@ -1,0 +1,23 @@
+-- @tests TS-COMP-038
+-- aspect: result
+-- case: one pattern per line needs no parentheses: `| x:rest =>` and `| x:y:_ and x < y =>` read as `(x:rest)` and `(x:(y:_))`; `Some (x:xs)` still takes them
+-- source: FR-COMP-038 "Pattern arms" 2, "A condition on an arm" 4
+-- expect-output:
+--   rising starts 5 empty
+--   3 0
+
+fn :: describe [Int] => String
+      describe xs =  xs ->
+        | x:y:_ and x < y => "rising"
+        | x:_ => "starts " + (int to str x)
+        | [] => "empty"
+
+fn :: first or zero (Maybe [Int]) => Int
+      first or zero m =  m ->
+        | Some (x:_) => x
+        | _ => 0
+
+fn :: main => ()
+      main =
+        echo (describe [1, 2]) (describe [5, 2]) (describe [])
+        echo (first or zero (Some [3, 4])) (first or zero Nothing)

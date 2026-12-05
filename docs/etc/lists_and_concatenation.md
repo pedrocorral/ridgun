@@ -77,7 +77,7 @@ It does not help when the caller mentions the state again after the call (two ho
 1. **Do not take an item off to put it back.** Look at the first item with a guard on the whole list and give the list back as it came:
    ```ridgun
    next line ts =
-     | (first of ts) == TokNewline = ts
+     | (first of ts) == TokNewline => ts
    next line (_:rest) =  next line rest
    ```
 2. **Carry the result along** (`loop rest (acc :: [x])`) instead of joining it after the call comes back (`[x] :: (loop rest)`): a call that waits keeps its list until every later call ends.

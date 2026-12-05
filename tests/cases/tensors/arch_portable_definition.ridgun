@@ -25,8 +25,8 @@ arch :: words of Tensor[U8 * 16] => Tensor[U32 * 4]
 
 fn :: fill Tensor[U8] Int Int Int => Tensor[U8]
       fill t i n k =
-        | i >= n = t
-        | otherwise =
+        | i >= n => t
+        | otherwise =>
           t_(i) = (i * k) % 256
           fill t (i + 1) n k
 

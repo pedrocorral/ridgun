@@ -1,0 +1,33 @@
+-- @tests TS-COMP-037
+-- aspect: neighbours
+-- case: only element types with a mut field are copied: a tensor of a record without `mut`, of texts and of numbers fills as before; `d = c` is still the same record and `c with total = …` is still a new one; a tensor filled from a mutable value and then given a new element with `t_(i) = c` holds c itself there
+-- source: FR-COMP-037 "A tensor filled from a mutable value" 4-5, "What you can write" 3
+-- expect-output:
+--   7 7 hi hi 0 0
+--   2 2 0
+--   1 1 0
+
+type Point = x: Int, y: Int
+type Counter = mut total: Int, name: String
+
+fn :: bump Counter => ()
+      bump c =
+        c.total = (total c) + 1
+
+fn :: main => ()
+      main =
+        tp = Tensor[Point * 2] with (Point 7 1)
+        ts = Tensor[String * 2] with "hi"
+        ti = Tensor[Int * 2]
+        echo (x (tp_(0))) (x (tp_(1))) (ts_(0)) (ts_(1)) (ti_(0)) (ti_(1))
+        c = Counter 0 "c"
+        d = c
+        e = c with total = 0
+        bump c
+        bump d
+        echo (total c) (total d) (total e)
+        k = Counter 0 "k"
+        t = Tensor[Counter * 2] with k
+        t_(1) = k
+        bump k
+        echo (total k) (total (t_(1))) (total (t_(0)))
