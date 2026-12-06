@@ -1,6 +1,6 @@
 -- @tests TS-COMP-031
 -- aspect: speed, result, neighbours
--- case: ten double rounds of ChaCha20 on sixteen tensors, 20 000 times, written with writes in place (`s0_i = s0_i + s4_i`) take no more time than written with new names that move (`s0v1 = s0_i + s4_i`), and give the same words. Up to 1.0.86 the form in place took 1.9 times the other: each destination was a second holder for the loop and came back in a tuple, and the function was not taken as a step that repeats
+-- case: ten double rounds of ChaCha20 on sixteen tensors, 20 000 times, written with writes in place (`s0_i = s0_i + s4_i`) take no more time than written with new names that move (`s0v1 = s0_i + s4_i`), within a tenth, and give the same words. The two forms cost the same, so a bound with no margin failed about one run in three on a busy machine (1.1.4: 207 ms against 207 ms); the tenth still refuses the 1.9 times this case guards against. Up to 1.0.86 the form in place took 1.9 times the other: each destination was a second holder for the loop and came back in a tuple, and the function was not taken as a step that repeats
 -- source: libs, 2026-11-25 (measured by Vonkeep on 1.0.86: in place was slower); FR-COMP-031 points 6 and 16, AC-31, AC-32; ADR-0020
 -- expect-output:
 --   same words: True
@@ -207,5 +207,5 @@ fn :: main => ()
 
 fn :: verdict Int Int => ()
       verdict names place =
-        | place <= names => echo "in place: ok"
+        | place <= names + (names / 10) => echo "in place: ok"
         | otherwise => echo ("in place: " + (int to str (place / 1000000)) + " ms against " + (int to str (names / 1000000)) + " ms with new names")
