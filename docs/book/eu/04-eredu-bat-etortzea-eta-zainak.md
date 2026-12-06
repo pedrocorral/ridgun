@@ -172,6 +172,7 @@ main =
 
 - `e ->` ondoren, `|` lerro bakoitza eredu bat da, ez baldintza bat. `Some n`-k ez du parentesirik behar, eta `n` bere emaitzan lotuta geratzen da.
 - Bat datorren lehen alternatibak ematen du balioa. `| otherwise =>` edozerekin dator bat, eta azken alternatiba da: alternatibak han amaitzen dira, zainak bezala. Bat ere ez badator bat, programa gelditu egiten da klausula batek ere bat ez datorren errorearekin.
+- Eredua izen bat duen alternatiba bat, `| v => v`, edo izenen eta `_`-ren tupla bat, baldintzarik gabe, edozerekin dator bat hura ere: alternatibak amaitzen ditu `otherwise` bezala, eta balioa bere izenean gordetzen du, `otherwise`-k ezin duena. `and` duen izen batek, eraikitzaile batek edo literal batek ez dituzte amaitzen.
 - Emaitza bat beheko lerroetako bloke bat izan daiteke. Alternatibak `otherwise` gabe amaitzen direnean (goiko `t_(1)`-en alternatibak bezala) eta agindu gehiago datozenean, `|.`-k ixten ditu.
 - Parentesi arteko alternatibak, `(| … )`, funtzio bat dira: pipeline baten urrats bat, edo `map` edo `filter`-i ematen diozun funtzioa. Inguruko izenak erabil ditzakete.
 

@@ -172,6 +172,7 @@ main =
 
 - After `e ->`, each `|` line is a pattern, not a condition. `Some n` needs no parentheses, and `n` is bound in its result.
 - The first alternative that matches gives the value. `| otherwise =>` matches anything, and it is the last alternative: the alternatives end there, as guards do. If none matches, the program stops with the no-match error.
+- An alternative whose pattern is a name, `| v => v`, or a tuple of names and `_`, with no condition, also matches anything: it ends the alternatives as `otherwise` does, and it keeps the value in its name, which `otherwise` cannot. A name with `and`, a constructor or a literal does not end them.
 - A result can be a block on the lines below. When the alternatives end without `otherwise` (as the alternatives of `t_(1)` above) and more statements follow, `|.` closes them.
 - Alternatives in parentheses, `(| … )`, are a function: a step of a pipeline, or the function you give to `map` or `filter`. They can use the names around them.
 

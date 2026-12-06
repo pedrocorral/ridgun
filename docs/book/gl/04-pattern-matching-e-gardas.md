@@ -172,6 +172,7 @@ main =
 
 - Despois de `e ->`, cada liña `|` é un patrón, non unha condición. `Some n` non precisa parénteses, e `n` queda ligado no seu resultado.
 - A primeira alternativa que encaixa dá o valor. `| otherwise =>` encaixa con todo, e é a última alternativa: as alternativas rematan aí, igual que as gardas. Se ningunha encaixa, o programa detense co erro de que ningunha cláusula encaixa.
+- Unha alternativa cuxo patrón é un nome, `| v => v`, ou unha tupla de nomes e `_`, sen condición, tamén encaixa con todo: remata as alternativas como `otherwise`, e garda o valor no seu nome, cousa que `otherwise` non pode. Un nome con `and`, un construtor ou un literal non as rematan.
 - Un resultado pode ser un bloque nas liñas de abaixo. Cando as alternativas rematan sen `otherwise` (como as alternativas de `t_(1)` de arriba) e seguen máis sentenzas, `|.` péchaas.
 - As alternativas entre parénteses, `(| … )`, son unha función: un paso dun pipeline, ou a función que lle dás a `map` ou a `filter`. Poden usar os nomes que as rodean.
 

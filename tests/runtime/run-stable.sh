@@ -313,6 +313,82 @@ cp fmtdot.want fmtdot2.ridgun
 timeout 120 stable format fmtdot2.ridgun > fmtdot2.txt 2>&1
 if cmp -s fmtdot.ridgun fmtdot.want && cmp -s fmtdot2.ridgun fmtdot.want; then ok "stable format drops the |. after a one-line otherwise, keeps the others, and indents nested guards"; else bad "stable format kept a |. after otherwise, dropped another, or indented nested guards wrong"; diff fmtdot.want fmtdot.ridgun | head -8; fi
 
+# result, neighbours: an alternative on one line that takes every value, a name (`| hit => hit`) or a tuple of
+# names and `_` (`| (a, _) => a`), ends its alternatives as `otherwise` does, so `stable format` drops the `|.`
+# after it, alone on the next line or at the end of the line; the next line keeps its column further left.
+# A guard on a name (`| done => n`) keeps its block: its `otherwise` stays at its column. A second run
+# changes nothing and the program gives the same output (FR-COMP-038 Alternatives 13, 1.1.9)
+cat > fmttotal.ridgun <<'EOF'
+fn :: find Int [Int] => Int
+      find k xs =  (look k xs) ->
+        | Some v =>
+          v ->
+          | 0 => 100
+          | hit => hit
+          |.
+        | Nothing => -1
+
+fn :: pick (Int, Int) Int => Int
+      pick p k =  k ->
+        | 0 =>
+          p ->
+          | (0, b) => b
+          | (a, _) => a |.
+        | m => m
+
+fn :: flag Bool Int => Int
+      flag done n =
+        | done => n
+        | otherwise => 0
+
+fn :: look Int [Int] => Maybe Int
+      look k [] =  Nothing
+      look k (x:xs) =
+        | x == k => Some (x * 10)
+        | otherwise => look k xs
+
+fn :: main => ()
+      main =  echo (find 3 [1, 2, 3]) (find 9 [1]) (pick (0, 4) 0) (pick (6, 4) 0) (pick (0, 4) 2) (flag True 2) (flag False 2)
+EOF
+cat > fmttotal.want <<'EOF'
+fn :: find Int [Int] => Int
+      find k   xs    =  (look k xs) ->
+        | Some v =>
+          v ->
+            | 0 => 100
+            | hit => hit
+        | Nothing => -1
+
+fn :: pick (Int, Int) Int => Int
+      pick p          k   =  k ->
+        | 0 =>
+          p ->
+            | (0, b) => b
+            | (a, _) => a
+        | m => m
+
+fn :: flag Bool Int => Int
+      flag done n   =
+        | done => n
+        | otherwise => 0
+
+fn :: look Int [Int]  => Maybe Int
+      look k   []     =  Nothing
+      look k   (x:xs) =
+        | x == k => Some (x * 10)
+        | otherwise => look k xs
+
+fn :: main => ()
+      main =  echo (find 3 [1, 2, 3]) (find 9 [1]) (pick (0, 4) 0) (pick (6, 4) 0) (pick (0, 4) 2) (flag True 2) (flag False 2)
+EOF
+cp fmttotal.ridgun fmttotal0.ridgun
+timeout 120 stable format fmttotal.ridgun > fmttotal1.txt 2>&1
+cp fmttotal.want fmttotal2.ridgun
+timeout 120 stable format fmttotal2.ridgun > fmttotal2.txt 2>&1
+timeout 120 ridgunc build fmttotal0.ridgun -o fmttotal0 > fmttotal3.txt 2>&1
+timeout 120 ridgunc build fmttotal.ridgun -o fmttotal > fmttotal4.txt 2>&1
+if cmp -s fmttotal.ridgun fmttotal.want && cmp -s fmttotal2.ridgun fmttotal.want && [ -x fmttotal0 ] && [ -x fmttotal ] && [ "$(timeout 20 ./fmttotal0)" = "30 -1 4 6 2 2 0" ] && [ "$(timeout 20 ./fmttotal)" = "30 -1 4 6 2 2 0" ]; then ok "stable format drops the |. after an alternative that takes every value, keeps a guard on a name, and the program gives the same output"; else bad "stable format kept a |. after an alternative that takes every value, moved a line, or the program changed"; diff fmttotal.want fmttotal.ridgun | head -8; cat fmttotal3.txt fmttotal4.txt | head -4; fi
+
 # result: alternatives on a tuple of the parameters that can be written as clauses are written as those
 # clauses (FR-COMP-038 Alternatives 12, 1.1.5): with guards where alternatives share a pattern, a constructor in
 # parentheses, a `_` whose parameter the result uses written as the parameter, a result below its

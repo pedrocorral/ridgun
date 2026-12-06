@@ -172,6 +172,7 @@ main =
 
 - Després de `e ->`, cada línia `|` és un patró, no una condició. `Some n` no necessita parèntesis, i `n` queda lligat en el seu resultat.
 - La primera alternativa que encaixa dona el valor. `| otherwise =>` encaixa amb tot, i és l'última alternativa: les alternatives acaben aquí, com les guardes. Si cap no encaixa, el programa s'atura amb l'error que cap clàusula no encaixa.
+- Una alternativa el patró de la qual és un nom, `| v => v`, o una tupla de noms i `_`, sense condició, també encaixa amb tot: acaba les alternatives com `otherwise`, i guarda el valor en el seu nom, cosa que `otherwise` no pot fer. Un nom amb `and`, un constructor o un literal no les acaben.
 - Un resultat pot ser un bloc a les línies de sota. Quan les alternatives acaben sense `otherwise` (com les alternatives de `t_(1)` de dalt) i segueixen més sentències, `|.` les tanca.
 - Les alternatives entre parèntesis, `(| … )`, són una funció: un pas d'un pipeline, o la funció que dones a `map` o a `filter`. Poden fer servir els noms que les envolten.
 

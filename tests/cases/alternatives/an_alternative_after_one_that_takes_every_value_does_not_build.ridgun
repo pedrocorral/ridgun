@@ -1,0 +1,15 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: an alternative written after an alternative whose pattern is a name with no condition, at the same level, is never reached: the name ends the alternatives, the line belongs to no block, and the build stops with a message that names the alternative that takes every value
+-- source: FR-COMP-038 Alternatives 13, AC 18
+-- expect-build-error: as an alternative that takes every value does
+
+fn :: f Int => Int
+      f x =  x ->
+        | 1 => 10
+        | k => k
+        | 2 => 20
+
+fn :: main => ()
+      main =
+        echo (f 2)

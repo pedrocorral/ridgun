@@ -172,6 +172,7 @@ main =
 
 - Dopo `e ->`, ogni riga `|` è un pattern, non una condizione. `Some n` non ha bisogno di parentesi, e `n` è legato nel suo risultato.
 - La prima alternativa che combacia dà il valore. `| otherwise =>` combacia con tutto, ed è l'ultima alternativa: le alternative finiscono lì, come le guardie. Se nessuna combacia, il programma si ferma con l'errore che nessuna clausola combacia.
+- Un'alternativa il cui pattern è un nome, `| v => v`, o una tupla di nomi e `_`, senza condizione, combacia anch'essa con tutto: chiude le alternative come `otherwise`, e tiene il valore nel suo nome, cosa che `otherwise` non può fare. Un nome con `and`, un costruttore o un letterale non le chiudono.
 - Un risultato può essere un blocco nelle righe sotto. Quando le alternative finiscono senza `otherwise` (come le alternative di `t_(1)` sopra) e seguono altre istruzioni, `|.` le chiude.
 - Le alternative tra parentesi, `(| … )`, sono una funzione: un passo di una pipeline, o la funzione che dai a `map` o a `filter`. Possono usare i nomi che le circondano.
 

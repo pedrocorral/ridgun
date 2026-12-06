@@ -26,6 +26,12 @@
 #      modules. Every name is found by the lookups of the parser that 1.1.8 joined with
 #      alternatives (FR-COMP-038 AC 17): the module itself, its imports, then what they offer.
 #      The same bound of time on the phase "parse", and of memory as in 5.
+#   7. A family of functions whose alternatives end with an alternative that takes every value,
+#      a name and a tuple of names, nested two levels deep and followed by an alternative of the
+#      outer level with no `|.` (FR-COMP-038 Alternatives 13, 1.1.9): 1000 and 2000. The parser
+#      asks of each alternative whether its pattern takes every value. The same bound of time on
+#      the phase "parse", and of memory as in 5; the program prints the sum and the value of the
+#      outer alternative (1.1.8 stopped at run time there).
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -215,6 +221,36 @@ gen_checks() {
   }' > "$2"
 }
 
+# gen_ends <n> <file>: step s0 .. step sn on a Maybe Int; in each, the inner alternatives end with
+# `| hit =>` and `| (a, b) =>`, and `| Nothing => acc` belongs to the outer alternatives.
+gen_ends() {
+  awk -v n="$1" 'BEGIN {
+    print "fn :: step s0 (Maybe Int) Int => Int"
+    print "      step s0 _ acc =  acc"
+    for (i = 1; i <= n; i++) {
+      p = i - 1
+      print ""
+      print "fn :: step s" i " (Maybe Int) Int => Int"
+      print "      step s" i " m acc =  m ->"
+      print "        | Some v =>"
+      print "          v ->"
+      print "          | 0 => step s" p " m acc"
+      print "          | hit =>"
+      print "            (acc, hit) ->"
+      print "            | (a, b) => step s" p " m (a + b + " (i % 5) ")"
+      print "        | Nothing => acc"
+    }
+    print ""
+    print "fn :: main => ()"
+    print "      main =  echo (step s" n " (Some 3) 0) (step s" n " Nothing 5)"
+  }' > "$2"
+}
+
+# ends_total <n>: what the program of gen_ends <n> prints.
+ends_total() {
+  awk -v n="$1" 'BEGIN { t = 0; for (i = 1; i <= n; i++) t += 3 + (i % 5); print t " 5" }'
+}
+
 # checks_total <n>: what the program of gen_checks <n> prints.
 checks_total() {
   awk -v n="$1" 'BEGIN { t = 0; for (i = 1; i <= n; i++) t += 2 + (i % 7); print t }'
@@ -337,6 +373,15 @@ tl=$(parse_ms exp400 main.ridgun prog)
 check "names offered by export" 200 400 "$ts" "$tl" exp200/prog.log exp400/prog.log
 prints "names offered by export" exp400/prog "$(exports_total 400)"
 memory "names offered by export" 200 400 "$(peak_kb exp200 main.ridgun)" "$(peak_kb exp400 main.ridgun)"
+
+mkdir ends
+gen_ends 1000 ends/small.ridgun
+gen_ends 2000 ends/large.ridgun
+ts=$(parse_ms ends small.ridgun small)
+tl=$(parse_ms ends large.ridgun large)
+check "alternatives that end with a name" 1000 2000 "$ts" "$tl" ends/small.log ends/large.log
+prints "alternatives that end with a name" ends/large "$(ends_total 2000)"
+memory "alternatives that end with a name" 1000 2000 "$(peak_kb ends small.ridgun)" "$(peak_kb ends large.ridgun)"
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"

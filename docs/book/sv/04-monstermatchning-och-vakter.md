@@ -172,6 +172,7 @@ main =
 
 - Efter `e ->` är varje `|`-rad ett mönster, inte ett villkor. `Some n` behöver inga parenteser, och `n` är bundet i sitt resultat.
 - Det första alternativet som matchar ger värdet. `| otherwise =>` matchar allt, och det är det sista alternativet: alternativen slutar där, precis som vakter. Om inget matchar stannar programmet med felet att ingen klausul matchar.
+- Ett alternativ vars mönster är ett namn, `| v => v`, eller en tupel av namn och `_`, utan villkor, matchar också allt: det avslutar alternativen som `otherwise` gör, och det behåller värdet i sitt namn, vilket `otherwise` inte kan. Ett namn med `and`, en konstruktor eller en literal avslutar dem inte.
 - Ett resultat kan vara ett block på raderna nedanför. När alternativen slutar utan `otherwise` (som alternativen för `t_(1)` ovan) och fler satser följer, stänger `|.` dem.
 - Alternativ inom parentes, `(| … )`, är en funktion: ett steg i en pipeline, eller funktionen du ger till `map` eller `filter`. De kan använda namnen runt omkring.
 

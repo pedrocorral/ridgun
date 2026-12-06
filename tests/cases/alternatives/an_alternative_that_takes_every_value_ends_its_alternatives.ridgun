@@ -1,0 +1,75 @@
+-- @tests TS-COMP-038
+-- aspect: result, neighbours, context, targets
+-- case: an alternative whose pattern takes every value with no condition, a name (`| hit => hit`) or a tuple of names and `_`, ends its alternatives as `otherwise` does: the alternative of the outer level written after it with no `|.` is taken, in the body of a clause, two levels deep, in a binding inside `main` and in alternatives used as a function; the same with a `|.` after it gives the same; a name with a condition and a constructor do not end the alternatives. Up to 1.1.8 the inner alternatives took `| Nothing => -1` as one more alternative and `find 9 [1]` stopped with the no-match error
+-- source: FR-COMP-038 Alternatives 13, AC 18 (the owner, 2026-12-06)
+-- expect-output:
+--   30 100 -1
+--   30 100 -1
+--   7 5 5 8
+--   big 12 small 3 none
+--   kept 4 -1
+--   11 -2
+
+fn :: look Int [Int] => Maybe Int
+      look k [] =  Nothing
+      look k (x:xs) =
+        | x == k => Some (x * 10)
+        | otherwise => look k xs
+
+fn :: find Int [Int] => Int
+      find k xs =  (look k xs) ->
+        | Some v =>
+          v ->
+          | 0 => 100
+          | hit => hit
+        | Nothing => -1
+
+fn :: find dotted Int [Int] => Int
+      find dotted k xs =  (look k xs) ->
+        | Some v =>
+          v ->
+          | 0 => 100
+          | hit => hit |.
+        | Nothing => -1
+
+fn :: pair sum (Int, Int) Int => Int
+      pair sum p k =  k ->
+        | 0 =>
+          p ->
+          | (0, b) => b
+          | (a, _) and a > 5 => 5
+          | (a, b) => a + b
+        | m => m
+
+fn :: size (Maybe Int) => String
+      size m =  m ->
+        | Some x =>
+          x ->
+          | k and k > 10 => "big {k}"
+          | k => "small {k}"
+        | Nothing => "none"
+
+fn :: two [Int] => String
+      two (a:b:_) =  "{a} {b}"
+      two _ =  "none"
+
+fn :: main => ()
+      main =
+        echo (find 3 [1, 2, 3]) (find 0 [0, 1]) (find 9 [1])
+        echo (find dotted 3 [1, 2, 3]) (find dotted 0 [0, 1]) (find dotted 9 [1])
+        echo (pair sum (0, 7) 0) (pair sum (9, 1) 0) (pair sum (2, 3) 0) (pair sum (2, 3) 8)
+        echo (size (Some 12)) (size (Some 3)) (size Nothing)
+        t = Tensor[(Maybe Int) * 2] with Nothing
+        t_(0) = Some 4
+        label =
+          t_(0) ->
+          | Some n =>
+            n ->
+            | 0 => "zero"
+            | k => "kept {k}"
+          | Nothing => "empty"
+        echo label (t_(1) -> (| Some n => n | Nothing => -1))
+        sums = [Some 11, Nothing] map (| Some n => (n ->
+          | 0 => 0
+          | k => k) | Nothing => -2)
+        echo (two sums)

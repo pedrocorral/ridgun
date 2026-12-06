@@ -575,16 +575,70 @@ fn :: fmt one line last guard String => Bool
         len = str len clean
         (str starts with clean "| otherwise") and not (len >= 2 and ((str slice clean (len - 2) len) == "=>" or (str slice clean (len - 2) len) == "->"))
 
+-- FR-COMP-038 (Alternatives 13, 1.1.9): an alternative on one line whose pattern takes every value without
+-- a condition, a name (`| hit => hit`) or a tuple of names and `_` (`| (a, b) => a + b`), ends its
+-- alternatives as `otherwise` does. A `|.` after it says nothing. The formatter reads one line and
+-- cannot tell such an alternative from a guard whose condition is a name (`| done => x`); a `|.`
+-- after that guard is not possible (a guard block ends with `otherwise`), so dropping the `|.` is
+-- right in both cases, and the line after it keeps the column its author gave it only when that
+-- column is further left (as after `|.`), so a guard block keeps its indentation.
+fn :: fmt one line total alternative String => Bool
+      fmt one line total alternative line =  fmt total alternative text (fmt trim right (fmt cut pipe dot line))
+
+fn :: fmt total alternative text String => Bool
+      fmt total alternative text clean =
+        | not (str starts with clean "| ") => False
+        | otherwise =>
+          body = fmt trim (str slice clean 1 (str len clean))
+          (fmt top fat arrow body 0 (str len body) 0) ->
+            | at and at < 0 => False
+            | at => fmt total pattern sides (fmt trim (str slice body 0 at)) (fmt trim (str slice body (at + 2) (str len body)))
+
+fn :: fmt cut pipe dot String => String
+      fmt cut pipe dot s =
+        | (str len s) >= 3 and (str slice s ((str len s) - 3) (str len s)) == " |." => str slice s 0 ((str len s) - 3)
+        | otherwise => s
+
+fn :: fmt total pattern sides String String => Bool
+      fmt total pattern sides left result =
+        | result == "" or (fmt ends with two result "=>") or (fmt ends with two result "->") => False
+        | fmt is pattern name left => True
+        | (str starts with left "(") and (fmt scan group end left 1 (str len left) 1) == (str len left) => fmt all total slots (fmt split top commas (str slice left 1 ((str len left) - 1)))
+        | otherwise => False
+
+fn :: fmt ends with two String String => Bool
+      fmt ends with two s tail =  (str len s) >= 2 and (str slice s ((str len s) - 2) (str len s)) == tail
+
+fn :: fmt all total slots [String] => Bool
+      fmt all total slots [] =  True
+      fmt all total slots (x:xs) =  ((fmt trim x) == "_" or (fmt is pattern name (fmt trim x))) and (fmt all total slots xs)
+
+-- A name a pattern binds: a lower case letter first, then letters, digits and `_`; not a word of the language.
+fn :: fmt is pattern name String => Bool
+      fmt is pattern name s =
+        | s == "" or s == "otherwise" or s == "not" or s == "and" or s == "or" or s == "xor" or s == "mut" => False
+        | otherwise => (fmt is lower letter (str char at s 0)) and (fmt name chars from s 1 (str len s))
+
+fn :: fmt is lower letter Int => Bool
+      fmt is lower letter c =  c >= 97 and c <= 122
+
+fn :: fmt name chars from String Int Int => Bool
+      fmt name chars from s i n =
+        | i >= n => True
+        | (fmt is lower letter (str char at s i)) or ((str char at s i) >= 48 and (str char at s i) <= 57) or (str char at s i) == 95 or ((str char at s i) >= 65 and (str char at s i) <= 90) => fmt name chars from s (i + 1) n
+        | otherwise => False
+
 -- The `|.` written after a one-line `| otherwise => e`, at its end or alone on the next line,
--- says nothing: `stable format` drops it (FR-COMP-038 Alternatives 11). A comment on the line stays.
+-- says nothing: `stable format` drops it (FR-COMP-038 Alternatives 11). The same after a one-line
+-- alternative that takes every value (Alternatives 13). A comment on the line stays.
 fn :: fmt drop closers after last guard [String] String [String] => [String]
       fmt drop closers after last guard [] _ acc =  acc
       fmt drop closers after last guard (l:ls) prev acc =  fmt drop closers line l (fmt trim (fmt strip comment l)) ls prev acc
 
 fn :: fmt drop closers line String String [String] String [String] => [String]
       fmt drop closers line l clean ls prev acc =
-        | clean == "|." and fmt one line last guard prev and (fmt extract comment l) == "" => fmt drop closers after last guard ls prev acc
-        | (fmt one line last guard clean) and (str len clean) >= 3 and (str slice clean ((str len clean) - 3) (str len clean)) == " |." =>
+        | clean == "|." and ((fmt one line last guard prev) or (fmt one line total alternative prev)) and (fmt extract comment l) == "" => fmt drop closers after last guard ls prev acc
+        | ((fmt one line last guard clean) or (fmt one line total alternative clean)) and (str len clean) >= 3 and (str slice clean ((str len clean) - 3) (str len clean)) == " |." =>
           code = fmt trim right (str slice clean 0 ((str len clean) - 3))
           kept = (fmt spaces (fmt leading indent l)) + (fmt append comment code (fmt extract comment l))
           fmt drop closers after last guard ls code (acc :: [kept])
@@ -603,6 +657,7 @@ fn :: fmt guard indent clean Int Int Int String String => Int
         | fmt line flows into alternatives prev_clean => fmt max base_g (prev_indent + 2)
         | fmt line closes block prev_text and orig_indent >= base_g and orig_indent < prev_indent => orig_indent
         | fmt line closes block prev_text => fmt max base_g (prev_indent - 2)
+        | (fmt one line total alternative prev_clean) and orig_indent >= base_g and orig_indent < prev_indent => orig_indent
         | str starts with prev_clean "|" => fmt max base_g prev_indent
         | otherwise => base_g
 

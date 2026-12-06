@@ -3233,11 +3233,32 @@ fn :: alternative form message => String
 -- the alternatives end there, as if `|.` were written after it, and the next `|` line belongs to the
 -- block around them. A `|.` written after it is read and changes nothing. Guards end the same
 -- way at their `otherwise` (`finish otherwise guard`).
+-- FR-COMP-038 (Alternatives 13, 1.1.9): so does an alternative whose pattern takes every value without a
+-- condition: a name (`| hit => hit`, which keeps the value, as `otherwise` cannot), or a tuple of names
+-- and `_`. Up to 1.1.8 the alternatives went on after it: an alternative of the outer level written
+-- next was read as one of these, which nothing reaches.
 fn :: parse alternative after body RPattern RExpr (RExpr, [RToken]) => [RExpr] [RToken]
-      parse alternative after body PatWild (EBool True) (body, rest) =  last alternative (ECall "__alternative__" [EVar "_", EBool True, body]) (strip optional pipe dot rest)
       parse alternative after body p c (body, rest) =
-        more = next alternatives (strip optional pipe dot rest)
-        prepend expr (ECall "__alternative__" [pattern as expr p, c, body]) more
+        | (takes every value p) and (is true condition c) => last alternative (ECall "__alternative__" [pattern as expr p, EBool True, body]) (strip optional pipe dot rest)
+        | otherwise =>
+          more = next alternatives (strip optional pipe dot rest)
+          prepend expr (ECall "__alternative__" [pattern as expr p, c, body]) more
+
+-- A pattern that takes every value of its type: a name, `_` (only `otherwise` reaches here with it, since
+-- `| _ =>` is refused), or a tuple of such patterns.
+fn :: takes every value RPattern => Bool
+      takes every value (PatVar _) =  True
+      takes every value PatWild =  True
+      takes every value (PatTuple ps) =  all take every value ps
+      takes every value _ =  False
+
+fn :: all take every value [RPattern] => Bool
+      all take every value [] =  True
+      all take every value (p:ps) =  (takes every value p) and (all take every value ps)
+
+fn :: is true condition RExpr => Bool
+      is true condition (EBool True) =  True
+      is true condition _ =  False
 
 fn :: last alternative RExpr (Bool, [RToken]) => [RExpr] [RToken]
       last alternative alternative (_, after) =  ([alternative], after)
@@ -8440,7 +8461,7 @@ fn :: lookup scoped fn or field ctx String RModCtx => String
             | otherwise =>
               (select tier hits (lookup all mod fn or field ctx (ctx direct ctx) base ctx []) base) ->
                 | "" => lookup scoped ff t3 base (prelude tier (select tier hits (lookup all mod fn or field ctx (ctx trans ctx) base ctx []) base) (lookup mod fn or field ctx "prelude" base ctx))
-                | hit => hit |.
+                | hit => hit |.   -- kept for 1.1.8, which builds 1.1.9; dropped in 1.1.10 (FR-COMP-038 Alternatives 13)
         | m0 and (str set has (ctx vis set ctx) m0) => base
         | otherwise => lookup scoped ff t3 base ""
 
@@ -9810,11 +9831,11 @@ fn :: locate syntax err src String String String String => String
         start_pair = find fn start in src src fn_clean 0 (str len src) 1
         locate syntax err with start cur_file src first_tok start_pair
 
--- FR-COMP-038 (Alternatives 11, 1.1.3): `| otherwise =>` ends its guards or alternatives, so a `|` line after it
+-- FR-COMP-038 (Alternatives 11, 1.1.3; 13, 1.1.9): `| otherwise =>` ends its guards or alternatives, as an alternative that takes every value does, so a `|` line after it
 -- at the same level belongs to no block and lands here: the message says why.
 fn :: format syntax err loc String String String String => String
       format syntax err loc loc_str tok_prev cur_mod last_fn =
-        | str starts with tok_prev "| " => "at " + loc_str + ": a `|` line that belongs to no block: guards start right after `=` (statements cannot come before them; bind a name, `x =` then the guards), alternatives right after `v ->`, and `| otherwise =>` ends its guards or alternatives, so a guard or an alternative written after it is never reached (FR-COMP-038)"
+        | str starts with tok_prev "| " => "at " + loc_str + ": a `|` line that belongs to no block: guards start right after `=` (statements cannot come before them; bind a name, `x =` then the guards), alternatives right after `v ->`, and `| otherwise =>` ends its guards or alternatives, as an alternative that takes every value does (a name, `| v =>`, or a tuple of names and `_`), so a guard or an alternative written after it is never reached (FR-COMP-038)"
         | otherwise => format syntax err plain loc_str tok_prev cur_mod last_fn
 
 fn :: format syntax err plain String String String String => String
