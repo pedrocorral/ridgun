@@ -1,10 +1,10 @@
 -- @tests TS-COMP-038
 -- aspect: speed
--- case: three million values taken apart by arms in parentheses given to a function take no more time than the same values taken apart by a named function with the same clauses, and give the same sum; the arms are lifted to such a function
--- source: FR-COMP-038 "Arms as a function"; ADR-0025 decision 2
+-- case: three million values taken apart by alternatives in parentheses given to a function take no more time than the same values taken apart by a named function with the same clauses, and give the same sum; the alternatives are lifted to such a function
+-- source: FR-COMP-038 "Alternatives as a function"; ADR-0025 decision 2
 -- expect-output:
 --   same: True
---   arms: ok
+--   alternatives: ok
 
 fn :: value of (Maybe Int) => Int
       value of Nothing =  0
@@ -27,6 +27,6 @@ fn :: main => ()
         verdict (t1 - t0) (t2 - t1)
 
 fn :: verdict Int Int => ()
-      verdict named arms =
-        | arms <= named + (named / 10) => echo "arms: ok"
-        | otherwise => echo ("arms: " + (int to str (arms / 1000000)) + " ms against " + (int to str (named / 1000000)) + " ms with a named function")
+      verdict named alternatives =
+        | alternatives <= named + (named / 10) => echo "alternatives: ok"
+        | otherwise => echo ("alternatives: " + (int to str (alternatives / 1000000)) + " ms against " + (int to str (named / 1000000)) + " ms with a named function")

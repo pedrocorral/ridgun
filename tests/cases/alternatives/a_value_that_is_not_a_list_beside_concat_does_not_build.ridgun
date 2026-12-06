@@ -1,7 +1,7 @@
 -- @tests TS-COMP-038
 -- aspect: errors
--- case: inside pattern arms, a number beside `::` is still refused: only a name without a written type is taken as a list
--- source: FR-COMP-038 "Arms as a function" 4
+-- case: inside pattern alternatives, a number beside `::` is still refused: only a name without a written type is taken as a list
+-- source: FR-COMP-038 "Alternatives as a function" 4
 -- expect-build-error: concatenation (::) requires list operands
 
 fn :: wrong (Maybe Int) => [Int]

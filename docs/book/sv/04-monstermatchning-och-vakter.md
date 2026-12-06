@@ -126,7 +126,7 @@ dirigera anrop metod roll signerad ar_admin storlek_kb begransad =
 
 Lägg märke till hur rent det är:
 - Varje nivå slutar vid sin `otherwise`-rad; ingen stängningsmarkering skrivs.
-- **`|.`** är markeringen för det enda fallet där ingenting avslutar blocket: mönstergrenar som täcker alla fall utan `otherwise` (`| Nothing => …` och `| Some n => …`), följda av fler satser, eller en `otherwise` vars resultat är ett block på flera rader, följt av fler rader på nivån runt omkring. Ett `|.` efter en `otherwise` på en rad godtas och ändrar ingenting; `stable format` tar bort det.
+- **`|.`** är markeringen för det enda fallet där ingenting avslutar blocket: mönsteralternativ som täcker alla fall utan `otherwise` (`| Nothing => …` och `| Some n => …`), följda av fler satser, eller en `otherwise` vars resultat är ett block på flera rader, följt av fler rader på nivån runt omkring. Ett `|.` efter en `otherwise` på en rad godtas och ändrar ingenting; `stable format` tar bort det.
 
 ### Flerradiga block inuti en vakt (`| villkor =>` + indraget block)
 Precis som du efter `=` i en vanlig funktion kan öppna ett indraget block på flera rader, **kan du efter `=` i vilken vakt som helst (`| villkor =>` eller `| otherwise =>`) också göra en radbrytning och öppna ett sekventiellt block**:
@@ -148,8 +148,8 @@ Varje gren i vakten har sitt eget rena lokala block, och dess sista rad är vär
 ---
 
 
-### Välj efter mönster där du är: `värde ->` och grenar
-En funktions klausuler väljer efter mönster. Vill du välja precis där värdet finns, även inne i `main`, låt värdet flöda med `->` in i *grenar*: en `| mönster => resultat` per rad. Samma `=>` som avslutar en vakt avslutar en gren.
+### Välj efter mönster där du är: `värde ->` och alternativ
+En funktions klausuler väljer efter mönster. Vill du välja precis där värdet finns, även inne i `main`, låt värdet flöda med `->` in i *alternativ*: en `| mönster => resultat` per rad. Samma `=>` som avslutar en vakt avslutar ett alternativ.
 
 ```ridgun
 describe (Maybe Int) => Int
@@ -171,9 +171,9 @@ main =
 ```
 
 - Efter `e ->` är varje `|`-rad ett mönster, inte ett villkor. `Some n` behöver inga parenteser, och `n` är bundet i sitt resultat.
-- Den första grenen som matchar ger värdet. `| otherwise =>` matchar allt, och den är den sista grenen: grenarna slutar där, precis som vakter. Om ingen matchar stannar programmet med felet att ingen klausul matchar.
-- Ett resultat kan vara ett block på raderna nedanför. När grenarna slutar utan `otherwise` (som grenarna för `t_(1)` ovan) och fler satser följer, stänger `|.` dem.
-- Grenar inom parentes, `(| … )`, är en funktion: ett steg i en pipeline, eller funktionen du ger till `map` eller `filter`. De kan använda namnen runt omkring.
+- Det första alternativet som matchar ger värdet. `| otherwise =>` matchar allt, och det är det sista alternativet: alternativen slutar där, precis som vakter. Om inget matchar stannar programmet med felet att ingen klausul matchar.
+- Ett resultat kan vara ett block på raderna nedanför. När alternativen slutar utan `otherwise` (som alternativen för `t_(1)` ovan) och fler satser följer, stänger `|.` dem.
+- Alternativ inom parentes, `(| … )`, är en funktion: ett steg i en pipeline, eller funktionen du ger till `map` eller `filter`. De kan använda namnen runt omkring.
 
 ---
 

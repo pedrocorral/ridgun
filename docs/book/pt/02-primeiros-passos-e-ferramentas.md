@@ -98,7 +98,7 @@ Por omissão, tanto o `ridgunc` como os novos projetos criados com `stable new` 
 1. **Nomes de `fn ::` e `op ::` com espaços naturais, sem `_`**: as declarações devem usar espaços (`fn :: calcular imposto`, nunca `fn :: calcular_imposto`).
 2. **Retornos múltiplos separados por espaços após `=>`**: quando uma função ou operador devolve vários valores, a sua assinatura de saída escreve-se `=> Int Int` ou `=> Estado Int` (nunca `=> (Int, Int)` com parênteses nem vírgulas).
 3. **Um valor descartado diz-se**: uma linha que chama uma função e deita fora o valor que ela dá (um que não é `()`) tem de o dizer: escreva `save row 3 -> ()` quando só quer o que `save row` faz (Capítulo 07).
-4. **Nada de blocos só com `otherwise`**: um bloco de guardas ou de braços cuja única linha é `| otherwise => e` dá sempre `e`, por isso escreva `e` (Capítulo 04).
+4. **Nada de blocos só com `otherwise`**: um bloco de guardas ou de alternativas cuja única linha é `| otherwise => e` dá sempre `e`, por isso escreva `e` (Capítulo 04).
 
 ---
 

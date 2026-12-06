@@ -7,7 +7,7 @@
 -- Purely aesthetic tooling: never enforced by `ridgunc`.
 -- ============================================================
 
-import armclauses
+import alternatives
 
 type FmtToken = FmtTok String Int
 
@@ -17,11 +17,11 @@ type FmtClause = NoClause | ClauseInfo [String] Bool String
 
 type FmtWhereBind = NoWhereBind | WhereBindInfo String String
 
--- One arm, `| (p, q) and c => r`: the texts of the patterns of the tuple, the condition (""
--- when there is none), the result on the line of the arm ("" when it is below), the lines of
--- the result below the arm ([] when it is on the line), the comment at the end of the line of
--- the arm, and the lines of comments and blank lines written before the arm.
-type FmtArm = FmtArm [String] String String [String] String [String] | NoFmtArm
+-- One alternative, `| (p, q) and c => r`: the texts of the patterns of the tuple, the condition (""
+-- when there is none), the result on the line of the alternative ("" when it is below), the lines of
+-- the result below the alternative ([] when it is on the line), the comment at the end of the line of
+-- the alternative, and the lines of comments and blank lines written before the alternative.
+type FmtAlternative = FmtAlternative [String] String String [String] String [String] | NoFmtAlternative
 
 -- ── Basic Integer & List Helpers ─────────────────────────────
 
@@ -370,7 +370,7 @@ fn :: fmt parse clause clean String [String] String String String Bool => FmtCla
 
 fn :: fmt check clause split String [String] String Bool ([String], Bool, Int) => FmtClause
       -- A head never holds `->`: a line like `get value k ->` that starts with the first word of
-      -- the function is a value flowing into arms in the body, not another clause (libs, 2026-12-05).
+      -- the function is a value flowing into alternatives in the body, not another clause (libs, 2026-12-05).
       fmt check clause split kind sig_lhs line next_is_guard (clause_lhs, has_eq, eq_col) =
         | list contains clause_lhs "->" => NoClause
         | (fmt clause matches sig kind sig_lhs clause_lhs) and (has_eq or next_is_guard) => fmt build clause info line clause_lhs has_eq eq_col
@@ -569,10 +569,10 @@ fn :: fmt check block opener String Int => Bool
         | len >= 3 and (str starts with clean "|") and (str slice clean (len - 2) len) == "=>" => True
         | otherwise => False
 
--- The arms after a line that ends with `e ->` are two columns deeper than that line
--- (FR-COMP-038 "Pattern arms" 10).
-fn :: fmt line flows into arms String => Bool
-      fmt line flows into arms clean =  (clean == "->") or ((str len clean) >= 3 and (str slice clean ((str len clean) - 3) (str len clean)) == " ->")
+-- The alternatives after a line that ends with `e ->` are two columns deeper than that line
+-- (FR-COMP-038 "Pattern alternatives" 10).
+fn :: fmt line flows into alternatives String => Bool
+      fmt line flows into alternatives clean =  (clean == "->") or ((str len clean) >= 3 and (str slice clean ((str len clean) - 3) (str len clean)) == " ->")
 
 fn :: fmt line closes block String    => Bool
       fmt line closes block prev_text =
@@ -580,16 +580,16 @@ fn :: fmt line closes block String    => Bool
         len = str len clean
         (len >= 2 and (str slice clean (len - 2) len) == "|.") or (len >= 3 and (str slice clean (len - 3) len) == "||.") or (fmt one line last guard clean)
 
--- FR-COMP-038 (Arms 11, 1.1.3): `| otherwise => e` on one line ends its guards or arms, as if
+-- FR-COMP-038 (Alternatives 11, 1.1.3): `| otherwise => e` on one line ends its guards or alternatives, as if
 -- `|.` were written after it. A line that ends with `=>` (the result is on the lines below) or
--- with `->` (the result flows into arms) does not end the block on that line.
+-- with `->` (the result flows into alternatives) does not end the block on that line.
 fn :: fmt one line last guard String => Bool
       fmt one line last guard clean =
         len = str len clean
         (str starts with clean "| otherwise") and not (len >= 2 and ((str slice clean (len - 2) len) == "=>" or (str slice clean (len - 2) len) == "->"))
 
 -- The `|.` written after a one-line `| otherwise => e`, at its end or alone on the next line,
--- says nothing: `stable format` drops it (FR-COMP-038 Arms 11). A comment on the line stays.
+-- says nothing: `stable format` drops it (FR-COMP-038 Alternatives 11). A comment on the line stays.
 fn :: fmt drop closers after last guard [String] String [String] => [String]
       fmt drop closers after last guard [] _ acc =  acc
       fmt drop closers after last guard (l:ls) prev acc =  fmt drop closers line l (fmt trim (fmt strip comment l)) ls prev acc
@@ -613,7 +613,7 @@ fn :: fmt guard indent clean Int Int Int String String => Int
       fmt guard indent clean base_g orig_indent prev_indent prev_text prev_clean =
         | str starts with prev_clean "||" => base_g
         | fmt line opens block prev_text => fmt max base_g (prev_indent + 2)
-        | fmt line flows into arms prev_clean => fmt max base_g (prev_indent + 2)
+        | fmt line flows into alternatives prev_clean => fmt max base_g (prev_indent + 2)
         | fmt line closes block prev_text and orig_indent >= base_g and orig_indent < prev_indent => orig_indent
         | fmt line closes block prev_text => fmt max base_g (prev_indent - 2)
         | str starts with prev_clean "|" => fmt max base_g prev_indent
@@ -667,7 +667,7 @@ fn :: fmt next body indent clean Int Int String String => Int
 
 -- A body line the author wrote further left than the computed column keeps its column (never left
 -- of the body): blocks are read by their indentation, so moving the line right would put it in
--- the block above (a line after arms closed with `|.` inside a binding, 1.1.3).
+-- the block above (a line after alternatives closed with `|.` inside a binding, 1.1.3).
 fn :: fmt kept dedent Int Int Int => Int
       fmt kept dedent low_col orig_indent computed =
         | orig_indent < computed and orig_indent >= low_col => orig_indent
@@ -700,41 +700,41 @@ fn :: fmt dispatch top line String [String] Int String FmtSig => [String]
         tr = fmt trim line
         fmt format non sig top tr rest prev_indent prev_text
 
--- ── Arms on the parameters written as clauses (FR-COMP-038 Arms 12) ──
--- A clause whose whole body is arms on a tuple of its parameters, every arm on one line, is
--- written as the clauses it is, when armclauses.ridgun says nothing can change (the rule the
+-- ── Alternatives on the parameters written as clauses (FR-COMP-038 Alternatives 12) ──
+-- A clause whose whole body is alternatives on a tuple of its parameters, every alternative on one line, is
+-- written as the clauses it is, when alternatives.ridgun says nothing can change (the rule the
 -- compiler and `--strict` use). This part reads the text for the rule:
 --   - the clause ends with `(a, b, c) ->`; its parameters are names or `_`;
---   - the lines below it, until the first line of code no deeper than it, are arms, all at one
+--   - the lines below it, until the first line of code no deeper than it, are alternatives, all at one
 --     column, `| (p, q, r) => result` or `| (p, q, r) and condition => result` or
---     `| otherwise => result`; a result is on the line of its arm or on the lines below it,
---     deeper than the arm (a blank line inside it is kept);
+--     `| otherwise => result`; a result is on the line of its alternative or on the lines below it,
+--     deeper than the alternative (a blank line inside it is kept);
 --   - comments stay: the comment of the clause goes on a line of its own before the clauses, the
---     comment at the end of an arm goes at the end of the first line written for it, and lines
---     of comments between arms go before the lines of the next arm;
---   - the names an arm uses are all the words of its condition and its result, texts included:
---     more names than it uses only keeps the arms as they are.
--- The clauses take the place of the clause and its arms; a result below its arm moves with its
+--     comment at the end of an alternative goes at the end of the first line written for it, and lines
+--     of comments between alternatives go before the lines of the next alternative;
+--   - the names an alternative uses are all the words of its condition and its result, texts included:
+--     more names than it uses only keeps the alternatives as they are.
+-- The clauses take the place of the clause and its alternatives; a result below its alternative moves with its
 -- lines as they were written, two columns under the clause or under its guard.
 -- Anything else is left as it was written.
-fn :: fmt param arms as clauses FmtSig [String] => [String]
-      fmt param arms as clauses (SigInfo kind sig_lhs a b c d e) lines =
-        | kind == "fn" or kind == "bare_fn" => fmt param arms walk (SigInfo kind sig_lhs a b c d e) lines
+fn :: fmt param alternatives as clauses FmtSig [String] => [String]
+      fmt param alternatives as clauses (SigInfo kind sig_lhs a b c d e) lines =
+        | kind == "fn" or kind == "bare_fn" => fmt param alternatives walk (SigInfo kind sig_lhs a b c d e) lines
         | otherwise => lines
-      fmt param arms as clauses _ lines =  lines
+      fmt param alternatives as clauses _ lines =  lines
 
-fn :: fmt param arms walk FmtSig [String] => [String]
-      fmt param arms walk _ [] =  []
-      fmt param arms walk sig (l:ls) =
-        arm_lines = fmt take deeper lines ls (fmt leading indent l)
-        fmt param arms step sig l ls (fmt param arms ended sig l arm_lines (list drop ls (list len arm_lines))) (list len arm_lines)
+fn :: fmt param alternatives walk FmtSig [String] => [String]
+      fmt param alternatives walk _ [] =  []
+      fmt param alternatives walk sig (l:ls) =
+        alternative_lines = fmt take deeper lines ls (fmt leading indent l)
+        fmt param alternatives step sig l ls (fmt param alternatives ended sig l alternative_lines (list drop ls (list len alternative_lines))) (list len alternative_lines)
 
--- The arms end where the clause ends: the first line after them that is not blank and not only a
+-- The alternatives end where the clause ends: the first line after them that is not blank and not only a
 -- comment is no deeper than the clause.
-fn :: fmt param arms ended FmtSig String [String] [String] => [String]
-      fmt param arms ended sig l arm_lines after =
+fn :: fmt param alternatives ended FmtSig String [String] [String] => [String]
+      fmt param alternatives ended sig l alternative_lines after =
         | fmt next code deeper after (fmt leading indent l) => []
-        | otherwise => fmt param arms rewrite sig l arm_lines
+        | otherwise => fmt param alternatives rewrite sig l alternative_lines
 
 fn :: fmt next code deeper [String] Int => Bool
       fmt next code deeper [] _ =  False
@@ -742,9 +742,9 @@ fn :: fmt next code deeper [String] Int => Bool
         | (fmt trim (fmt strip comment l)) == "" => fmt next code deeper ls ind
         | otherwise => (fmt leading indent l) > ind
 
-fn :: fmt param arms step FmtSig String [String] [String] Int => [String]
-      fmt param arms step sig l ls [] _ =  [l] :: (fmt param arms walk sig ls)
-      fmt param arms step sig _ ls out count =  out :: (fmt param arms walk sig (list drop ls count))
+fn :: fmt param alternatives step FmtSig String [String] [String] Int => [String]
+      fmt param alternatives step sig l ls [] _ =  [l] :: (fmt param alternatives walk sig ls)
+      fmt param alternatives step sig _ ls out count =  out :: (fmt param alternatives walk sig (list drop ls count))
 
 -- The lines deeper than `ind` that follow, with the blank lines between them (not those after).
 -- The lines deeper than `ind` that follow, with the blank lines and the lines of comments
@@ -759,24 +759,24 @@ fn :: fmt take deeper lines [String] Int => [String]
 fn :: fmt no code String => Bool
       fmt no code l =  (fmt trim (fmt strip comment l)) == ""
 
-fn :: fmt param arms rewrite FmtSig String [String] => [String]
-      fmt param arms rewrite _ _ [] =  []
-      fmt param arms rewrite (SigInfo kind sig_lhs _ _ _ _ _) l arm_lines =
+fn :: fmt param alternatives rewrite FmtSig String [String] => [String]
+      fmt param alternatives rewrite _ _ [] =  []
+      fmt param alternatives rewrite (SigInfo kind sig_lhs _ _ _ _ _) l alternative_lines =
         code = fmt strip comment l
-        fmt param arms noted (fmt extract comment l) (fmt leading indent l) (fmt param arms head kind sig_lhs code (fmt split clause eq (fmt scan tokens code) []) arm_lines)
-      fmt param arms rewrite _ _ _ =  []
+        fmt param alternatives noted (fmt extract comment l) (fmt leading indent l) (fmt param alternatives head kind sig_lhs code (fmt split clause eq (fmt scan tokens code) []) alternative_lines)
+      fmt param alternatives rewrite _ _ _ =  []
 
 -- The comment of the clause, on a line of its own before the clauses.
-fn :: fmt param arms noted String Int [String] => [String]
-      fmt param arms noted _ _ [] =  []
-      fmt param arms noted "" _ out =  out
-      fmt param arms noted cmt ind out =  [(fmt spaces ind) + cmt] :: out
+fn :: fmt param alternatives noted String Int [String] => [String]
+      fmt param alternatives noted _ _ [] =  []
+      fmt param alternatives noted "" _ out =  out
+      fmt param alternatives noted cmt ind out =  [(fmt spaces ind) + cmt] :: out
 
-fn :: fmt param arms head String [String] String ([String], Bool, Int) [String] => [String]
-      fmt param arms head kind sig_lhs l (lhs, True, eq_col) arm_lines =
-        | fmt clause matches sig kind sig_lhs lhs => fmt param arms tuple (fmt common words sig_lhs lhs 0) lhs (fmt leading indent l) (fmt trim (str slice l (eq_col + 1) (str len l))) arm_lines
+fn :: fmt param alternatives head String [String] String ([String], Bool, Int) [String] => [String]
+      fmt param alternatives head kind sig_lhs l (lhs, True, eq_col) alternative_lines =
+        | fmt clause matches sig kind sig_lhs lhs => fmt param alternatives tuple (fmt common words sig_lhs lhs 0) lhs (fmt leading indent l) (fmt trim (str slice l (eq_col + 1) (str len l))) alternative_lines
         | otherwise => []
-      fmt param arms head _ _ _ _ _ =  []
+      fmt param alternatives head _ _ _ _ _ =  []
 
 -- The words a signature and a clause share at their start: the name of the function.
 fn :: fmt common words [String] [String] Int => Int
@@ -785,10 +785,10 @@ fn :: fmt common words [String] [String] Int => Int
         | otherwise => k
       fmt common words _ _ k =  k
 
-fn :: fmt param arms tuple Int [String] Int String [String] => [String]
-      fmt param arms tuple k lhs ind rhs arm_lines =
+fn :: fmt param alternatives tuple Int [String] Int String [String] => [String]
+      fmt param alternatives tuple k lhs ind rhs alternative_lines =
         | k < 1 or (str len rhs) < 4 or not (str starts with rhs "(") or (str slice rhs ((str len rhs) - 3) (str len rhs)) != " ->" => []
-        | otherwise => fmt param arms elems (list take lhs k) (list drop lhs k) ind (fmt paren inner (fmt trim right (str slice rhs 0 ((str len rhs) - 3)))) arm_lines
+        | otherwise => fmt param alternatives elems (list take lhs k) (list drop lhs k) ind (fmt paren inner (fmt trim right (str slice rhs 0 ((str len rhs) - 3)))) alternative_lines
 
 -- The text inside `( … )` when the parenthesis that opens at the start closes at the end; else "".
 fn :: fmt paren inner String => String
@@ -796,10 +796,10 @@ fn :: fmt paren inner String => String
         | (str len t) >= 2 and (str starts with t "(") and (fmt scan group end t 1 (str len t) 1) == (str len t) => str slice t 1 ((str len t) - 1)
         | otherwise => ""
 
-fn :: fmt param arms elems [String] [String] Int String [String] => [String]
-      fmt param arms elems names params ind inner arm_lines =
+fn :: fmt param alternatives elems [String] [String] Int String [String] => [String]
+      fmt param alternatives elems names params ind inner alternative_lines =
         elems = fmt split top commas inner
-        fmt param arms plan names params ind elems (fmt parse arms arm_lines (list len elems) (fmt first code indent arm_lines) [])
+        fmt param alternatives plan names params ind elems (fmt parse alternatives alternative_lines (list len elems) (fmt first code indent alternative_lines) [])
 
 fn :: fmt first code indent [String] => Int
       fmt first code indent [] =  0
@@ -807,35 +807,35 @@ fn :: fmt first code indent [String] => Int
         | fmt no code l => fmt first code indent ls
         | otherwise => fmt leading indent l
 
--- Each line of code at the column of the first arm is an arm; the deeper lines after it are its
--- result; blank lines and lines of comments before an arm go with it.
-fn :: fmt parse arms [String] Int Int [String] => [FmtArm]
-      fmt parse arms [] _ _ [] =  []
-      fmt parse arms [] _ _ _ =  [NoFmtArm]
-      fmt parse arms (l:ls) width col lead =
-        | fmt no code l => fmt parse arms ls width col (lead :: [l])
-        | otherwise => fmt parse arm here l ls width col lead (fmt take deeper lines ls col)
+-- Each line of code at the column of the first alternative is an alternative; the deeper lines after it are its
+-- result; blank lines and lines of comments before an alternative go with it.
+fn :: fmt parse alternatives [String] Int Int [String] => [FmtAlternative]
+      fmt parse alternatives [] _ _ [] =  []
+      fmt parse alternatives [] _ _ _ =  [NoFmtAlternative]
+      fmt parse alternatives (l:ls) width col lead =
+        | fmt no code l => fmt parse alternatives ls width col (lead :: [l])
+        | otherwise => fmt parse alternative here l ls width col lead (fmt take deeper lines ls col)
 
-fn :: fmt parse arm here String [String] Int Int [String] [String] => [FmtArm]
-      fmt parse arm here l ls width col lead block =
-        [fmt arm with block l (fmt leading indent l) col width block lead] :: (fmt parse arms (list drop ls (list len block)) width col [])
+fn :: fmt parse alternative here String [String] Int Int [String] [String] => [FmtAlternative]
+      fmt parse alternative here l ls width col lead block =
+        [fmt alternative with block l (fmt leading indent l) col width block lead] :: (fmt parse alternatives (list drop ls (list len block)) width col [])
 
-fn :: fmt arm with block String Int Int Int [String] [String] => FmtArm
-      fmt arm with block l at col width block lead =
-        | at != col => NoFmtArm
-        | otherwise => fmt arm and block (fmt parse arm (fmt trim (fmt strip comment l)) width) block (fmt extract comment l) lead
+fn :: fmt alternative with block String Int Int Int [String] [String] => FmtAlternative
+      fmt alternative with block l at col width block lead =
+        | at != col => NoFmtAlternative
+        | otherwise => fmt alternative and block (fmt parse alternative (fmt trim (fmt strip comment l)) width) block (fmt extract comment l) lead
 
-fn :: fmt arm and block FmtArm [String] String [String] => FmtArm
-      fmt arm and block (FmtArm _ _ "" _ _ _) [] _ _ =  NoFmtArm
-      fmt arm and block (FmtArm slots cond "" _ _ _) block note lead =  FmtArm slots cond "" block note lead
-      fmt arm and block (FmtArm slots cond result _ _ _) [] note lead =  FmtArm slots cond result [] note lead
-      fmt arm and block _ _ _ _ =  NoFmtArm
+fn :: fmt alternative and block FmtAlternative [String] String [String] => FmtAlternative
+      fmt alternative and block (FmtAlternative _ _ "" _ _ _) [] _ _ =  NoFmtAlternative
+      fmt alternative and block (FmtAlternative slots cond "" _ _ _) block note lead =  FmtAlternative slots cond "" block note lead
+      fmt alternative and block (FmtAlternative slots cond result _ _ _) [] note lead =  FmtAlternative slots cond result [] note lead
+      fmt alternative and block _ _ _ _ =  NoFmtAlternative
 
-fn :: fmt param arms plan [String] [String] Int [String] [FmtArm] => [String]
-      fmt param arms plan names params ind elems arms =
-        | not (fmt all names elems False) or not (fmt all names params True) or (fmt some arm missing arms) => []
-        | otherwise => (arm clause groups params elems (arms map fmt arm shape)) ->
-          | Some groups => fmt write groups names params ind arms groups
+fn :: fmt param alternatives plan [String] [String] Int [String] [FmtAlternative] => [String]
+      fmt param alternatives plan names params ind elems alternatives =
+        | not (fmt all names elems False) or not (fmt all names params True) or (fmt some alternative missing alternatives) => []
+        | otherwise => (alternative clause groups params elems (alternatives map fmt alternative shape)) ->
+          | Some groups => fmt write groups names params ind alternatives groups
           | Nothing => []
 
 fn :: fmt all names [String] Bool => Bool
@@ -844,10 +844,10 @@ fn :: fmt all names [String] Bool => Bool
         | w == "_" => wild_ok and (fmt all names ws wild_ok)
         | otherwise => (fmt is name w) and (fmt all names ws wild_ok)
 
-fn :: fmt some arm missing [FmtArm] => Bool
-      fmt some arm missing [] =  False
-      fmt some arm missing (NoFmtArm:_) =  True
-      fmt some arm missing (_:rest) =  fmt some arm missing rest
+fn :: fmt some alternative missing [FmtAlternative] => Bool
+      fmt some alternative missing [] =  False
+      fmt some alternative missing (NoFmtAlternative:_) =  True
+      fmt some alternative missing (_:rest) =  fmt some alternative missing rest
 
 -- A name: a small letter first, then letters, digits and `_`.
 fn :: fmt is name String => Bool
@@ -891,49 +891,49 @@ fn :: fmt top fat arrow String Int Int Int => Int
         | depth == 0 and (str char at t pos) == 61 and (str char at t (pos + 1)) == 62 => pos
         | otherwise => fmt top fat arrow t (pos + 1) len depth
 
-fn :: fmt parse arm String Int => FmtArm
-      fmt parse arm t width =
-        | not (str starts with t "| ") => NoFmtArm
-        | otherwise => fmt parse arm parts (fmt trim (str slice t 1 (str len t))) width
+fn :: fmt parse alternative String Int => FmtAlternative
+      fmt parse alternative t width =
+        | not (str starts with t "| ") => NoFmtAlternative
+        | otherwise => fmt parse alternative parts (fmt trim (str slice t 1 (str len t))) width
 
-fn :: fmt parse arm parts String Int => FmtArm
-      fmt parse arm parts body width =  fmt parse arm split body width (fmt top fat arrow body 0 (str len body) 0)
+fn :: fmt parse alternative parts String Int => FmtAlternative
+      fmt parse alternative parts body width =  fmt parse alternative split body width (fmt top fat arrow body 0 (str len body) 0)
 
-fn :: fmt parse arm split String Int Int => FmtArm
-      fmt parse arm split body width at =
-        | at < 0 => NoFmtArm
-        | otherwise => fmt parse arm sides (fmt trim (str slice body 0 at)) (fmt trim (str slice body (at + 2) (str len body))) width
+fn :: fmt parse alternative split String Int Int => FmtAlternative
+      fmt parse alternative split body width at =
+        | at < 0 => NoFmtAlternative
+        | otherwise => fmt parse alternative sides (fmt trim (str slice body 0 at)) (fmt trim (str slice body (at + 2) (str len body))) width
 
-fn :: fmt parse arm sides String String Int => FmtArm
-      fmt parse arm sides left result width =
-        | (str len result) >= 2 and ((str slice result ((str len result) - 2) (str len result)) == "=>" or (str slice result ((str len result) - 2) (str len result)) == "->") => NoFmtArm
-        | left == "otherwise" => FmtArm (fmt wild texts width []) "" result [] "" []
-        | not (str starts with left "(") => NoFmtArm
-        | otherwise => fmt parse arm pattern left (fmt scan group end left 1 (str len left) 1) result width
+fn :: fmt parse alternative sides String String Int => FmtAlternative
+      fmt parse alternative sides left result width =
+        | (str len result) >= 2 and ((str slice result ((str len result) - 2) (str len result)) == "=>" or (str slice result ((str len result) - 2) (str len result)) == "->") => NoFmtAlternative
+        | left == "otherwise" => FmtAlternative (fmt wild texts width []) "" result [] "" []
+        | not (str starts with left "(") => NoFmtAlternative
+        | otherwise => fmt parse alternative pattern left (fmt scan group end left 1 (str len left) 1) result width
 
-fn :: fmt parse arm pattern String Int String Int => FmtArm
-      fmt parse arm pattern left close result width =
+fn :: fmt parse alternative pattern String Int String Int => FmtAlternative
+      fmt parse alternative pattern left close result width =
         slots = fmt split top commas (str slice left 1 (close - 1))
-        fmt parse arm cond slots (fmt trim (str slice left close (str len left))) result width
+        fmt parse alternative cond slots (fmt trim (str slice left close (str len left))) result width
 
-fn :: fmt parse arm cond [String] String String Int => FmtArm
-      fmt parse arm cond slots rest result width =
-        | (list len slots) != width => NoFmtArm
-        | rest == "" => FmtArm slots "" result [] "" []
-        | (str starts with rest "and ") => FmtArm slots (fmt trim (str slice rest 4 (str len rest))) result [] "" []
-        | otherwise => NoFmtArm
+fn :: fmt parse alternative cond [String] String String Int => FmtAlternative
+      fmt parse alternative cond slots rest result width =
+        | (list len slots) != width => NoFmtAlternative
+        | rest == "" => FmtAlternative slots "" result [] "" []
+        | (str starts with rest "and ") => FmtAlternative slots (fmt trim (str slice rest 4 (str len rest))) result [] "" []
+        | otherwise => NoFmtAlternative
 
 fn :: fmt wild texts Int [String] => [String]
       fmt wild texts 0 acc =  acc
       fmt wild texts n acc =  fmt wild texts (n - 1) (["_"] :: acc)
 
-fn :: fmt arm shape FmtArm => ArmShape
-      fmt arm shape (FmtArm slots cond result block _ _) =  ArmShape (slots map fmt arm slot) (cond != "") (fmt text words (cond + " " + result + " " + (fmt join words block)) 0 [] True)
-      fmt arm shape NoFmtArm =  ArmShape [SlotOther "?" []] True []
+fn :: fmt alternative shape FmtAlternative => AlternativeShape
+      fmt alternative shape (FmtAlternative slots cond result block _ _) =  AlternativeShape (slots map fmt alternative slot) (cond != "") (fmt text words (cond + " " + result + " " + (fmt join words block)) 0 [] True)
+      fmt alternative shape NoFmtAlternative =  AlternativeShape [SlotOther "?" []] True []
 
-fn :: fmt arm slot String => ArmSlot
-      fmt arm slot "_" =  SlotWild
-      fmt arm slot t =
+fn :: fmt alternative slot String => AlternativeSlot
+      fmt alternative slot "_" =  SlotWild
+      fmt alternative slot t =
         | fmt is name t => SlotName t
         | otherwise => SlotOther t (fmt text words t 0 [] False)
 
@@ -955,39 +955,39 @@ fn :: fmt word end String Int => Int
         | pos < (str len t) and fmt word char (str char at t pos) => fmt word end t (pos + 1)
         | otherwise => pos
 
--- The clauses: one line for an arm alone, `head =  result`; arms of one pattern are one clause
+-- The clauses: one line for an alternative alone, `head =  result`; alternatives of one pattern are one clause
 -- with guards, the last `| otherwise =>`.
-fn :: fmt write groups [String] [String] Int [FmtArm] [ClauseGroup] => [String]
+fn :: fmt write groups [String] [String] Int [FmtAlternative] [ClauseGroup] => [String]
       fmt write groups _ _ _ _ [] =  []
-      fmt write groups names params ind arms ((ClauseGroup picks first count):rest) =
-        group = list take (list drop arms first) count
-        head = (fmt spaces ind) + (fmt join words (names :: (fmt pick texts picks params (fmt arm slots group))))
-        (fmt write group head ind group) :: (fmt write groups names params ind arms rest)
+      fmt write groups names params ind alternatives ((ClauseGroup picks first count):rest) =
+        group = list take (list drop alternatives first) count
+        head = (fmt spaces ind) + (fmt join words (names :: (fmt pick texts picks params (fmt alternative slots group))))
+        (fmt write group head ind group) :: (fmt write groups names params ind alternatives rest)
 
-fn :: fmt arm slots [FmtArm] => [String]
-      fmt arm slots ((FmtArm slots _ _ _ _ _):_) =  slots
-      fmt arm slots _ =  []
+fn :: fmt alternative slots [FmtAlternative] => [String]
+      fmt alternative slots ((FmtAlternative slots _ _ _ _ _):_) =  slots
+      fmt alternative slots _ =  []
 
-fn :: fmt write group String Int [FmtArm] => [String]
-      fmt write group head ind ((FmtArm _ _ "" block note lead):[]) =  (fmt lead lines lead ind) :: [fmt append comment (head + " =") note] :: (fmt moved block block (ind + 2))
-      fmt write group head ind ((FmtArm _ _ result _ note lead):[]) =  (fmt lead lines lead ind) :: [fmt append comment (head + " =  " + result) note]
-      fmt write group head ind arms =  (fmt lead lines (fmt first lead arms) ind) :: [head + " ="] :: (fmt write guards ind arms True)
+fn :: fmt write group String Int [FmtAlternative] => [String]
+      fmt write group head ind ((FmtAlternative _ _ "" block note lead):[]) =  (fmt lead lines lead ind) :: [fmt append comment (head + " =") note] :: (fmt moved block block (ind + 2))
+      fmt write group head ind ((FmtAlternative _ _ result _ note lead):[]) =  (fmt lead lines lead ind) :: [fmt append comment (head + " =  " + result) note]
+      fmt write group head ind alternatives =  (fmt lead lines (fmt first lead alternatives) ind) :: [head + " ="] :: (fmt write guards ind alternatives True)
 
-fn :: fmt first lead [FmtArm] => [String]
-      fmt first lead ((FmtArm _ _ _ _ _ lead):_) =  lead
+fn :: fmt first lead [FmtAlternative] => [String]
+      fmt first lead ((FmtAlternative _ _ _ _ _ lead):_) =  lead
       fmt first lead _ =  []
 
--- The guards of one clause; the comments before its first arm are already before the clause.
-fn :: fmt write guards Int [FmtArm] Bool => [String]
+-- The guards of one clause; the comments before its first alternative are already before the clause.
+fn :: fmt write guards Int [FmtAlternative] Bool => [String]
       fmt write guards _ [] _ =  []
-      fmt write guards ind ((FmtArm _ cond result block note lead):rest) first =  (fmt guard lead lead ind first) :: (fmt write guard ind (fmt guard word cond) result block note) :: (fmt write guards ind rest False)
+      fmt write guards ind ((FmtAlternative _ cond result block note lead):rest) first =  (fmt guard lead lead ind first) :: (fmt write guard ind (fmt guard word cond) result block note) :: (fmt write guards ind rest False)
       fmt write guards ind (_:rest) _ =  fmt write guards ind rest False
 
 fn :: fmt guard lead [String] Int Bool => [String]
       fmt guard lead _ _ True =  []
       fmt guard lead lead ind False =  fmt lead lines lead (ind + 2)
 
--- Lines of comments before an arm: one at the start of its line stays there, the others go to the
+-- Lines of comments before an alternative: one at the start of its line stays there, the others go to the
 -- column of the line they are before; a blank line stays blank.
 fn :: fmt lead lines [String] Int => [String]
       fmt lead lines lead col =  lead map (x => fmt lead line x col)
@@ -1006,7 +1006,7 @@ fn :: fmt write guard Int String String [String] String => [String]
       fmt write guard ind cond "" block note =  [fmt append comment ((fmt spaces (ind + 2)) + "| " + cond + " =>") note] :: (fmt moved block block (ind + 4))
       fmt write guard ind cond result _ note =  [fmt append comment ((fmt spaces (ind + 2)) + "| " + cond + " => " + result) note]
 
--- The lines of a result below its arm, moved so the first is at `col`; the others keep their
+-- The lines of a result below its alternative, moved so the first is at `col`; the others keep their
 -- place against it, and a blank line stays blank.
 fn :: fmt moved block [String] Int => [String]
       fmt moved block [] _ =  []
@@ -1019,7 +1019,7 @@ fn :: fmt moved line String Int => String
 
 fn :: fmt pick texts [ClausePick] [String] [String] => [String]
       fmt pick texts (PickParam:ks) (p:ps) slots =  [p] :: (fmt pick texts ks ps slots)
-      fmt pick texts ((PickArm j):ks) (_:ps) slots =  [fmt head pattern (fmt str at slots j)] :: (fmt pick texts ks ps slots)
+      fmt pick texts ((PickAlternative j):ks) (_:ps) slots =  [fmt head pattern (fmt str at slots j)] :: (fmt pick texts ks ps slots)
       fmt pick texts _ _ _ =  []
 
 fn :: fmt str at [String] Int => String
@@ -1044,7 +1044,7 @@ fn :: fmt run sig group FmtSig ([String], [String]) => [String]
       fmt run sig group raw_sig (grp_lines, rem_lines) =
         geom = fmt compute group geometry raw_sig grp_lines
         sig_line = fmt format sig line geom
-        body_lines = fmt format group body geom (fmt param arms as clauses raw_sig (fmt drop closers after last guard grp_lines "" [])) (fmt sig base col from geom) "" False
+        body_lines = fmt format group body geom (fmt param alternatives as clauses raw_sig (fmt drop closers after last guard grp_lines "" [])) (fmt sig base col from geom) "" False
         [sig_line] :: body_lines :: (fmt format top lines rem_lines 0 "")
 
 fn :: fmt format non sig top String [String] Int String => [String]

@@ -1,7 +1,7 @@
 -- @tests TS-COMP-038
 -- aspect: result, neighbours
--- case: `| otherwise =>` ends its arms or its guards, as if `|.` were written after it: an arm or a guard of the outer level written after an inner `otherwise` with no `|.` is taken; the same with a `|.` after the inner `otherwise` gives the same; arms that end on a constructor still take `|.` before more statements. Up to 1.1.2 the inner arms took the outer `| Nothing =>` as one more arm and `kind Nothing 0` stopped with the no-match error
--- source: FR-COMP-038 Arms 11, AC 15 (the owner, 2026-12-05)
+-- case: `| otherwise =>` ends its alternatives or its guards, as if `|.` were written after it: an alternative or a guard of the outer level written after an inner `otherwise` with no `|.` is taken; the same with a `|.` after the inner `otherwise` gives the same; alternatives that end on a constructor still take `|.` before more statements. Up to 1.1.2 the inner alternatives took the outer `| Nothing =>` as one more alternative and `kind Nothing 0` stopped with the no-match error
+-- source: FR-COMP-038 Alternatives 11, AC 15 (the owner, 2026-12-05)
 -- expect-output:
 --   zero 4 some 5 none
 --   zero 4 some 5 none

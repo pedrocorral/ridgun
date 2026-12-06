@@ -1,7 +1,7 @@
 -- @tests TS-COMP-038
 -- aspect: result, neighbours
--- case: a name that arms or a lambda capture keeps its type inside them: a list parameter takes `::` (the libs example), two captured texts join with `+`, two captured Reals give a Real, a name bound in the body (not a parameter) keeps its type, arms inside arms, and a lambda given to `map` that captured a Real
--- source: FR-COMP-038 "Arms as a function" 4, AC 8
+-- case: a name that alternatives or a lambda capture keeps its type inside them: a list parameter takes `::` (the libs example), two captured texts join with `+`, two captured Reals give a Real, a name bound in the body (not a parameter) keeps its type, alternatives inside alternatives, and a lambda given to `map` that captured a Real
+-- source: FR-COMP-038 "Alternatives as a function" 4, AC 8
 -- expect-output:
 --   [7, 1, 2] [3]
 --   ab! ab

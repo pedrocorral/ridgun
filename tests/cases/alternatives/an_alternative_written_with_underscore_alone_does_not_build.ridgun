@@ -1,0 +1,13 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: the alternative for every other value is `| otherwise =>`; `| _ =>` does not build and the message says to write `otherwise`; `_` inside a pattern (`Some _`) still builds
+-- source: FR-COMP-038 "Alternatives" 3, AC 13
+-- expect-build-error: the alternative that takes every other value is written `| otherwise => result`, not `| _ => result` (FR-COMP-038)
+
+fn :: size of (Maybe Int) => String
+      size of m =  m ->
+        | Some _ => "some"
+        | _ => "none"
+
+fn :: main => ()
+      main =  echo (size of Nothing)

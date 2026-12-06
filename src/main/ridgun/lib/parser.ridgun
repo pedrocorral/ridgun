@@ -21,7 +21,7 @@
 import ast
 import lexer
 import names
-import armclauses
+import alternatives
 
 -- ── Token Stream Helpers ────────────────────────────────────
 
@@ -783,7 +783,7 @@ fn :: parse pipe chain (RExpr, [RToken]) => RExpr [RToken]
         | TokLParen:rest2 and is seq mask tokens ([TokLParen] :: rest2) =>
           parse pipe chain (finish seq select left_e (scan seq mask rest2 ""))
         | otherwise =>
-          | starts with pipe (skip newlines rest) => parse pipe stage left_e (parse arms (skip newlines rest))
+          | starts with pipe (skip newlines rest) => parse pipe stage left_e (parse alternatives (skip newlines rest))
           | otherwise => parse pipe stage left_e (parse logic expr (skip newlines rest))
       parse pipe chain res =  res ->
         | (left_e, (TokNewline:rest)) and is arrow tok (skip newlines rest) =>
@@ -2833,7 +2833,7 @@ fn :: parse atom base [RToken]           => RExpr [RToken]
       parse atom base (TokLParen:TokFatArrow:rest) =
         parse lambda paren (parse lambda body [] rest)
       parse atom base (TokLParen:TokPipe:rest) =
-        parse lambda paren (parse arms ([TokPipe] :: rest))
+        parse lambda paren (parse alternatives ([TokPipe] :: rest))
       parse atom base (TokLParen:rest) =
         | is paren lambda rest False => parse lambda paren (parse lambda expr rest [])
         | is paren type arrow rest False =>
@@ -3175,77 +3175,77 @@ fn :: missing otherwise [RGuard] => [RGuard]
       missing otherwise _ =  [GuardBranch (EBool True) (ECall "__syntax_error__" [EStr no otherwise message])]
 
 fn :: no otherwise message => String
-      no otherwise message =  "a guard block covers every case: end it with `| otherwise => result`; to go on to another case when a condition fails, write arms: `v ->` then `| pattern and condition => result` (FR-COMP-038)"
+      no otherwise message =  "a guard block covers every case: end it with `| otherwise => result`; to go on to another case when a condition fails, write alternatives: `v ->` then `| pattern and condition => result` (FR-COMP-038)"
 
--- ── Pattern arms (FR-COMP-038) ──────────────────────────────
+-- ── Pattern alternatives (FR-COMP-038) ──────────────────────────────
 -- @implements FR-COMP-038
--- `e ->` followed by `| pattern => result` lines, or `(| pattern => result ...)`. The arms are
--- kept as `__arms__`, each one `__arm__ [the pattern written as an expression, the result]`,
--- and `lift arms node` turns them into a function with one clause for each arm, as a lambda.
+-- `e ->` followed by `| pattern => result` lines, or `(| pattern => result ...)`. The alternatives are
+-- kept as `__alternatives__`, each one `__alternative__ [the pattern written as an expression, the result]`,
+-- and `lift alternatives node` turns them into a function with one clause for each alternative, as a lambda.
 
 fn :: starts with pipe [RToken] => Bool
       starts with pipe (TokPipe:_) =  True
       starts with pipe _ =  False
 
-fn :: parse arms [RToken] => RExpr [RToken]
-      parse arms ts =  finish arms (parse arm list ts)
+fn :: parse alternatives [RToken] => RExpr [RToken]
+      parse alternatives ts =  finish alternatives (parse alternative list ts)
 
-fn :: finish arms ([RExpr], [RToken]) => RExpr [RToken]
-      finish arms (arms, rest) =  (ECall "__arms__" arms, rest)
+fn :: finish alternatives ([RExpr], [RToken]) => RExpr [RToken]
+      finish alternatives (alternatives, rest) =  (ECall "__alternatives__" alternatives, rest)
 
-fn :: parse arm list [RToken] => [RExpr] [RToken]
-      parse arm list (TokPipe:TokOtherwise:TokFatArrow:rest) =
-        parse arm after pat (PatWild, [TokFatArrow] :: rest)
-      parse arm list (TokPipe:(TokIdent "_"):TokFatArrow:rest) =
-        parse arm after body PatWild (EBool True) (wild arm body (parse case body rest))
-      parse arm list (TokPipe:rest) =  parse arm after pat (arm pattern rest)
-      parse arm list ts =  ([], ts)
+fn :: parse alternative list [RToken] => [RExpr] [RToken]
+      parse alternative list (TokPipe:TokOtherwise:TokFatArrow:rest) =
+        parse alternative after pat (PatWild, [TokFatArrow] :: rest)
+      parse alternative list (TokPipe:(TokIdent "_"):TokFatArrow:rest) =
+        parse alternative after body PatWild (EBool True) (wild alternative body (parse case body rest))
+      parse alternative list (TokPipe:rest) =  parse alternative after pat (alternative pattern rest)
+      parse alternative list ts =  ([], ts)
 
 -- One pattern per line needs no parentheses: a constructor with arguments, `Some n`, and a list
 -- with a head, `x:rest` (`x:y:rest` is `x:(y:rest)`).
-fn :: arm pattern [RToken] => RPattern [RToken]
-      arm pattern ts =  tuple elem args (parse pattern ts) ->
-        | (h, (TokColon:rest)) => arm pattern rest -> (| (t, after) => (PatCons h t, after))
+fn :: alternative pattern [RToken] => RPattern [RToken]
+      alternative pattern ts =  tuple elem args (parse pattern ts) ->
+        | (h, (TokColon:rest)) => alternative pattern rest -> (| (t, after) => (PatCons h t, after))
         | done => done
 
-fn :: parse arm after pat (RPattern, [RToken]) => [RExpr] [RToken]
-      parse arm after pat (p, (TokFatArrow:rest)) =
-        parse arm after body p (EBool True) (parse case body rest)
-      parse arm after pat (p, (TokAnd:rest)) =  parse guard cond split (split guard cond rest 0 []) ->
-        | (c, (TokFatArrow:after)) => parse arm after body p c (parse case body after)
-        | (_, after) => ([ECall "__arm__" [EVar "_", EBool True, ECall "__syntax_error__" [EStr arm form message]]], skip to newline after)
-      parse arm after pat (_, rest) =
-        ([ECall "__arm__" [EVar "_", EBool True, ECall "__syntax_error__" [EStr arm form message]]], skip to newline rest)
+fn :: parse alternative after pat (RPattern, [RToken]) => [RExpr] [RToken]
+      parse alternative after pat (p, (TokFatArrow:rest)) =
+        parse alternative after body p (EBool True) (parse case body rest)
+      parse alternative after pat (p, (TokAnd:rest)) =  parse guard cond split (split guard cond rest 0 []) ->
+        | (c, (TokFatArrow:after)) => parse alternative after body p c (parse case body after)
+        | (_, after) => ([ECall "__alternative__" [EVar "_", EBool True, ECall "__syntax_error__" [EStr alternative form message]]], skip to newline after)
+      parse alternative after pat (_, rest) =
+        ([ECall "__alternative__" [EVar "_", EBool True, ECall "__syntax_error__" [EStr alternative form message]]], skip to newline rest)
 
--- FR-COMP-038 (Arms 3): the arm that takes every other value is `| otherwise =>`; `| _ =>` is
+-- FR-COMP-038 (Alternatives 3): the alternative that takes every other value is `| otherwise =>`; `| _ =>` is
 -- read (so the parser goes on after it) and its result is an error. `_` inside a pattern stays.
-fn :: wild arm body (RExpr, [RToken]) => RExpr [RToken]
-      wild arm body (_, rest) =  (ECall "__syntax_error__" [EStr wild arm message], rest)
+fn :: wild alternative body (RExpr, [RToken]) => RExpr [RToken]
+      wild alternative body (_, rest) =  (ECall "__syntax_error__" [EStr wild alternative message], rest)
 
-fn :: wild arm message => String
-      wild arm message =  "the arm that takes every other value is written `| otherwise => result`, not `| _ => result` (FR-COMP-038)"
+fn :: wild alternative message => String
+      wild alternative message =  "the alternative that takes every other value is written `| otherwise => result`, not `| _ => result` (FR-COMP-038)"
 
-fn :: arm form message => String
-      arm form message =  "a pattern arm is written `| pattern => result` or `| pattern and condition => result` (FR-COMP-038)"
+fn :: alternative form message => String
+      alternative form message =  "a pattern alternative is written `| pattern => result` or `| pattern and condition => result` (FR-COMP-038)"
 
--- An arm is kept as `__arm__ [pattern, condition, result]`; an arm without `and` has the condition True.
--- FR-COMP-038 (Arms 11, 1.1.3): `| otherwise => e` takes every value, so no arm can follow it:
--- the arms end there, as if `|.` were written after it, and the next `|` line belongs to the
+-- An alternative is kept as `__alternative__ [pattern, condition, result]`; an alternative without `and` has the condition True.
+-- FR-COMP-038 (Alternatives 11, 1.1.3): `| otherwise => e` takes every value, so no alternative can follow it:
+-- the alternatives end there, as if `|.` were written after it, and the next `|` line belongs to the
 -- block around them. A `|.` written after it is read and changes nothing. Guards end the same
 -- way at their `otherwise` (`finish otherwise guard`).
-fn :: parse arm after body RPattern RExpr (RExpr, [RToken]) => [RExpr] [RToken]
-      parse arm after body PatWild (EBool True) (body, rest) =  last arm (ECall "__arm__" [EVar "_", EBool True, body]) (strip optional pipe dot rest)
-      parse arm after body p c (body, rest) =
-        more = next arms (strip optional pipe dot rest)
-        prepend expr (ECall "__arm__" [pattern as expr p, c, body]) more
+fn :: parse alternative after body RPattern RExpr (RExpr, [RToken]) => [RExpr] [RToken]
+      parse alternative after body PatWild (EBool True) (body, rest) =  last alternative (ECall "__alternative__" [EVar "_", EBool True, body]) (strip optional pipe dot rest)
+      parse alternative after body p c (body, rest) =
+        more = next alternatives (strip optional pipe dot rest)
+        prepend expr (ECall "__alternative__" [pattern as expr p, c, body]) more
 
-fn :: last arm RExpr (Bool, [RToken]) => [RExpr] [RToken]
-      last arm arm (_, after) =  ([arm], after)
+fn :: last alternative RExpr (Bool, [RToken]) => [RExpr] [RToken]
+      last alternative alternative (_, after) =  ([alternative], after)
 
-fn :: next arms (Bool, [RToken]) => [RExpr] [RToken]
-      next arms (True, after_dot) =  ([], after_dot)
-      next arms (False, rest) =
-        | starts with pipe (skip newlines rest) => parse arm list (skip newlines rest)
+fn :: next alternatives (Bool, [RToken]) => [RExpr] [RToken]
+      next alternatives (True, after_dot) =  ([], after_dot)
+      next alternatives (False, rest) =
+        | starts with pipe (skip newlines rest) => parse alternative list (skip newlines rest)
         | otherwise => ([], rest)
 
 -- A pattern written as an expression, so that it goes through the passes before the lifting
@@ -5040,7 +5040,7 @@ fn :: norm pipe step RExpr RExpr [RArityEntry] => RExpr
           EBlock [StmtLet fn_name (norm expr left_e arities)]
       norm pipe step left_e (ECall fn_name args) arities =
         | str starts with fn_name "__rg_lambda_" =>
-          -- a lambda or pattern arms that captured names (FR-COMP-038): the captures come
+          -- a lambda or pattern alternatives that captured names (FR-COMP-038): the captures come
           -- first and the value of the pipeline last, as the lifted function takes them
           ECall fn_name ((norm expr list args arities) :: [norm expr left_e arities])
         | has placeholder arg args =>
@@ -5672,128 +5672,128 @@ fn :: finish lift lambda fn String [String] [String] RExpr Int [RFnDef] ([String
         lfn = FnDef lname ty_vars ret_var [FnCase (vars to pat list all_params) [] body1]
         (build lambda call expr lname caps, cnt1, lifted1 :: [lfn])
 
--- Pattern arms (FR-COMP-038) become a function with one clause for each arm: the names it
+-- Pattern alternatives (FR-COMP-038) become a function with one clause for each alternative: the names it
 -- captures come first, then the value. Each result is lifted with the names of its pattern.
-fn :: lift arm list [RExpr] [String] Int [RFnDef] => [RFnCase] Int [RFnDef]
-      lift arm list [] _ cnt lifted =  ([], cnt, lifted)
-      lift arm list ((ECall "__arm__" (pe:cond:body:[])):rest) locals cnt lifted =
+fn :: lift alternative list [RExpr] [String] Int [RFnDef] => [RFnCase] Int [RFnDef]
+      lift alternative list [] _ cnt lifted =  ([], cnt, lifted)
+      lift alternative list ((ECall "__alternative__" (pe:cond:body:[])):rest) locals cnt lifted =
         p = expr as pattern pe
         bound = collect pat list bound vars [p] []
         lift expr lambdas cond (locals :: bound) cnt lifted -> (| (c1, cn1, l1) =>
-          lift arm step p c1 (lift expr lambdas body (locals :: bound) cn1 l1) rest locals)
-      lift arm list (_:rest) locals cnt lifted =  lift arm list rest locals cnt lifted
+          lift alternative step p c1 (lift expr lambdas body (locals :: bound) cn1 l1) rest locals)
+      lift alternative list (_:rest) locals cnt lifted =  lift alternative list rest locals cnt lifted
 
-fn :: lift arm step RPattern RExpr (RExpr, Int, [RFnDef]) [RExpr] [String] => [RFnCase] Int [RFnDef]
-      lift arm step p c (b1, c1, l1) rest locals =
-        finish lift arm (arm case [p] c b1) (lift arm list rest locals c1 l1)
+fn :: lift alternative step RPattern RExpr (RExpr, Int, [RFnDef]) [RExpr] [String] => [RFnCase] Int [RFnDef]
+      lift alternative step p c (b1, c1, l1) rest locals =
+        finish lift alternative (alternative case [p] c b1) (lift alternative list rest locals c1 l1)
 
--- An arm is one clause. Its condition and the guards of its result are the guards of the clause:
--- when none holds, the next arm is tried, as with the clauses of a function. With a condition,
+-- An alternative is one clause. Its condition and the guards of its result are the guards of the clause:
+-- when none holds, the next alternative is tried, as with the clauses of a function. With a condition,
 -- each guard holds only when the condition holds too.
-fn :: arm case [RPattern] RExpr RExpr => RFnCase
-      arm case ps c (EGuard gs) =  FnCase ps (gs map (| GuardBranch g e => GuardBranch (arm cond and c g) e)) EUnit
-      arm case ps c (EBlock ((StmtExpr (EGuard gs)):[])) =  arm case ps c (EGuard gs)
-      arm case ps (EBool True) body =  FnCase ps [] body
-      arm case ps c body =  FnCase ps [GuardBranch c body] EUnit
+fn :: alternative case [RPattern] RExpr RExpr => RFnCase
+      alternative case ps c (EGuard gs) =  FnCase ps (gs map (| GuardBranch g e => GuardBranch (alternative cond and c g) e)) EUnit
+      alternative case ps c (EBlock ((StmtExpr (EGuard gs)):[])) =  alternative case ps c (EGuard gs)
+      alternative case ps (EBool True) body =  FnCase ps [] body
+      alternative case ps c body =  FnCase ps [GuardBranch c body] EUnit
 
-fn :: arm cond and RExpr RExpr => RExpr
-      arm cond and (EBool True) g =  g
-      arm cond and c (EBool True) =  c
-      arm cond and c g =  EBin OpAnd c g
+fn :: alternative cond and RExpr RExpr => RExpr
+      alternative cond and (EBool True) g =  g
+      alternative cond and c (EBool True) =  c
+      alternative cond and c g =  EBin OpAnd c g
 
-fn :: finish lift arm RFnCase ([RFnCase], Int, [RFnDef]) => [RFnCase] Int [RFnDef]
-      finish lift arm fc (fcs, c, l) =  ([fc] :: fcs, c, l)
+fn :: finish lift alternative RFnCase ([RFnCase], Int, [RFnDef]) => [RFnCase] Int [RFnDef]
+      finish lift alternative fc (fcs, c, l) =  ([fc] :: fcs, c, l)
 
-fn :: arms captures [RFnCase] [String] [String] => [String]
-      arms captures [] _ acc =  acc
-      arms captures ((FnCase ps gs b):cs) locals acc =
+fn :: alternatives captures [RFnCase] [String] [String] => [String]
+      alternatives captures [] _ acc =  acc
+      alternatives captures ((FnCase ps gs b):cs) locals acc =
         bound = collect pat list bound vars ps []
         in_guards = gs map (| GuardBranch g e => EList [g, e])
-        arms captures cs locals (collect expr free locals (EList ([b] :: in_guards)) locals bound acc)
+        alternatives captures cs locals (collect expr free locals (EList ([b] :: in_guards)) locals bound acc)
 
 fn :: with capture pats [String] RFnCase => RFnCase
       with capture pats caps (FnCase ps gs b) =  FnCase ((vars to pat list caps) :: ps) gs b
 
-fn :: finish lift arms [String] Int ([RFnCase], Int, [RFnDef]) => RExpr Int [RFnDef]
-      finish lift arms locals my_id (cases, cnt1, lifted1) =
-        caps = arms captures cases locals []
+fn :: finish lift alternatives [String] Int ([RFnCase], Int, [RFnDef]) => RExpr Int [RFnDef]
+      finish lift alternatives locals my_id (cases, cnt1, lifted1) =
+        caps = alternatives captures cases locals []
         lname = "__rg_lambda_" + (int to str my_id)
-        finish lift arms fn lname caps (map (c => with capture pats caps c) cases) cnt1 lifted1 (make lambda param ty vars (caps :: ["_"]) 0)
+        finish lift alternatives fn lname caps (map (c => with capture pats caps c) cases) cnt1 lifted1 (make lambda param ty vars (caps :: ["_"]) 0)
 
-fn :: finish lift arms fn String [String] [RFnCase] Int [RFnDef] ([String], Int) => RExpr Int [RFnDef]
-      finish lift arms fn lname caps cases cnt1 lifted1 (ty_vars, next_idx) =
+fn :: finish lift alternatives fn String [String] [RFnCase] Int [RFnDef] ([String], Int) => RExpr Int [RFnDef]
+      finish lift alternatives fn lname caps cases cnt1 lifted1 (ty_vars, next_idx) =
         ret_var = char from code (65 + (next_idx % 26))
         (build lambda call expr lname caps, cnt1, lifted1 :: [FnDef lname ty_vars ret_var cases])
 
--- FR-COMP-038: arms that take a tuple written in place, `(a, b) -> | (p, q) => r`, are a function
+-- FR-COMP-038: alternatives that take a tuple written in place, `(a, b) -> | (p, q) => r`, are a function
 -- of the elements, not of the tuple: no tuple is made, and the call costs what a call of a function
--- with clauses costs. It holds when every arm is a tuple pattern of that width or `otherwise`.
-fn :: arms spread Int [RExpr] => Bool
-      arms spread n ((ECall "__arm__" (pe:_)):rest) =  (arm spreads n (expr as pattern pe)) and (arms spread n rest)
-      arms spread _ [] =  True
-      arms spread _ _ =  False
+-- with clauses costs. It holds when every alternative is a tuple pattern of that width or `otherwise`.
+fn :: alternatives spread Int [RExpr] => Bool
+      alternatives spread n ((ECall "__alternative__" (pe:_)):rest) =  (alternative spreads n (expr as pattern pe)) and (alternatives spread n rest)
+      alternatives spread _ [] =  True
+      alternatives spread _ _ =  False
 
-fn :: arm spreads Int RPattern => Bool
-      arm spreads n (PatTuple ps) =  (pats width ps 0) == n
-      arm spreads _ PatWild =  True
-      arm spreads _ _ =  False
+fn :: alternative spreads Int RPattern => Bool
+      alternative spreads n (PatTuple ps) =  (pats width ps 0) == n
+      alternative spreads _ PatWild =  True
+      alternative spreads _ _ =  False
 
--- FR-COMP-038 Arms 12: a clause whose whole body is arms on a tuple of its own parameters is
+-- FR-COMP-038 Alternatives 12: a clause whose whole body is alternatives on a tuple of its own parameters is
 -- the function written with clauses; it is lowered so, and is one function, not two
--- (armclauses.ridgun holds the rule; this part reads the tree for it).
-fn :: clauses from param arms [RFnCase] => [RFnCase]
-      clauses from param arms [] =  []
-      clauses from param arms (c:cs) =  (case from param arms c) :: (clauses from param arms cs)
+-- (alternatives.ridgun holds the rule; this part reads the tree for it).
+fn :: clauses from param alternatives [RFnCase] => [RFnCase]
+      clauses from param alternatives [] =  []
+      clauses from param alternatives (c:cs) =  (case from param alternatives c) :: (clauses from param alternatives cs)
 
-fn :: case from param arms RFnCase => [RFnCase]
-      case from param arms (FnCase pats [] body) =  case from tuple arms (FnCase pats [] body) (pats map param name) (arms on tuple body)
-      case from param arms c =  [c]
+fn :: case from param alternatives RFnCase => [RFnCase]
+      case from param alternatives (FnCase pats [] body) =  case from tuple alternatives (FnCase pats [] body) (pats map param name) (alternatives on tuple body)
+      case from param alternatives c =  [c]
 
-fn :: case from tuple arms RFnCase [String] ([RExpr], [RExpr]) => [RFnCase]
-      case from tuple arms (FnCase pats gs body) names (elems, arms) =
-        | (list contains names "") or not (arms spread (exprs width elems 0) arms) => [FnCase pats gs body]
+fn :: case from tuple alternatives RFnCase [String] ([RExpr], [RExpr]) => [RFnCase]
+      case from tuple alternatives (FnCase pats gs body) names (elems, alternatives) =
+        | (list contains names "") or not (alternatives spread (exprs width elems 0) alternatives) => [FnCase pats gs body]
         | otherwise =>
-          shapes = arm shapes names (exprs width elems 0) arms
-          lowered param arms (FnCase pats gs body) arms (arm clause groups names (elems map elem name) shapes) (arm clause picks names (elems map elem name) shapes)
+          shapes = alternative shapes names (exprs width elems 0) alternatives
+          lowered param alternatives (FnCase pats gs body) alternatives (alternative clause groups names (elems map elem name) shapes) (alternative clause picks names (elems map elem name) shapes)
 
--- Arms that can be written as clauses are lowered as those clauses: the same code as the clauses
--- written by hand. Other arms that are clauses are one clause each, the next tried when the
--- condition does not hold, as the arms are when they are a function of their own.
-fn :: lowered param arms RFnCase [RExpr] Maybe [ClauseGroup] Maybe [[ClausePick]] => [RFnCase]
-      lowered param arms (FnCase pats _ _) arms (Some groups) _ =  cases of groups pats arms groups
-      lowered param arms (FnCase pats _ _) arms Nothing (Some picks) =  cases of arm picks pats arms picks
-      lowered param arms c _ _ _ =  [c]
+-- Alternatives that can be written as clauses are lowered as those clauses: the same code as the clauses
+-- written by hand. Other alternatives that are clauses are one clause each, the next tried when the
+-- condition does not hold, as the alternatives are when they are a function of their own.
+fn :: lowered param alternatives RFnCase [RExpr] Maybe [ClauseGroup] Maybe [[ClausePick]] => [RFnCase]
+      lowered param alternatives (FnCase pats _ _) alternatives (Some groups) _ =  cases of groups pats alternatives groups
+      lowered param alternatives (FnCase pats _ _) alternatives Nothing (Some picks) =  cases of alternative picks pats alternatives picks
+      lowered param alternatives c _ _ _ =  [c]
 
 fn :: cases of groups [RPattern] [RExpr] [ClauseGroup] => [RFnCase]
       cases of groups _ _ [] =  []
-      cases of groups pats arms ((ClauseGroup picks first count):rest) =
-        [group case pats picks (list take (list drop arms first) count)] :: (cases of groups pats arms rest)
+      cases of groups pats alternatives ((ClauseGroup picks first count):rest) =
+        [group case pats picks (list take (list drop alternatives first) count)] :: (cases of groups pats alternatives rest)
 
 fn :: group case [RPattern] [ClausePick] [RExpr] => RFnCase
-      group case pats picks ((ECall "__arm__" (pe:cond:body:[])):[]) =  arm case (picks as pats picks pats (expr as pattern pe)) cond body
-      group case pats picks ((ECall "__arm__" (pe:cond:body:[])):more) =  FnCase (picks as pats picks pats (expr as pattern pe)) (arms as guards ([ECall "__arm__" [pe, cond, body]] :: more)) EUnit
+      group case pats picks ((ECall "__alternative__" (pe:cond:body:[])):[]) =  alternative case (picks as pats picks pats (expr as pattern pe)) cond body
+      group case pats picks ((ECall "__alternative__" (pe:cond:body:[])):more) =  FnCase (picks as pats picks pats (expr as pattern pe)) (alternatives as guards ([ECall "__alternative__" [pe, cond, body]] :: more)) EUnit
       group case pats _ _ =  FnCase pats [] EUnit
 
--- The arms of one clause are its guards: each condition, and `| otherwise =>` for the last arm,
+-- The alternatives of one clause are its guards: each condition, and `| otherwise =>` for the last alternative,
 -- which has none (its condition is True).
-fn :: arms as guards [RExpr] => [RGuard]
-      arms as guards [] =  []
-      arms as guards ((ECall "__arm__" (_:cond:body:[])):rest) =  [GuardBranch cond body] :: (arms as guards rest)
-      arms as guards (_:rest) =  arms as guards rest
+fn :: alternatives as guards [RExpr] => [RGuard]
+      alternatives as guards [] =  []
+      alternatives as guards ((ECall "__alternative__" (_:cond:body:[])):rest) =  [GuardBranch cond body] :: (alternatives as guards rest)
+      alternatives as guards (_:rest) =  alternatives as guards rest
 
--- The plan of the clauses as they are written by hand (`--strict`, FR-COMP-038 Arms 12).
-fn :: param arms groups [RPattern] RExpr => Maybe [ClauseGroup]
-      param arms groups pats body =  param arms groups of (pats map param name) (arms on tuple body)
+-- The plan of the clauses as they are written by hand (`--strict`, FR-COMP-038 Alternatives 12).
+fn :: param alternatives groups [RPattern] RExpr => Maybe [ClauseGroup]
+      param alternatives groups pats body =  param alternatives groups of (pats map param name) (alternatives on tuple body)
 
-fn :: param arms groups of [String] ([RExpr], [RExpr]) => Maybe [ClauseGroup]
-      param arms groups of names (elems, arms) =
-        | (list contains names "") or not (arms spread (exprs width elems 0) arms) => Nothing
-        | otherwise => arm clause groups names (elems map elem name) (arm shapes names (exprs width elems 0) arms)
+fn :: param alternatives groups of [String] ([RExpr], [RExpr]) => Maybe [ClauseGroup]
+      param alternatives groups of names (elems, alternatives) =
+        | (list contains names "") or not (alternatives spread (exprs width elems 0) alternatives) => Nothing
+        | otherwise => alternative clause groups names (elems map elem name) (alternative shapes names (exprs width elems 0) alternatives)
 
-fn :: arms on tuple RExpr => [RExpr] [RExpr]
-      arms on tuple (ECall "__pipe__" ((ETuple es):(ECall "__arms__" arms):[])) =  (es, arms)
-      arms on tuple (EBlock ((StmtExpr e):[])) =  arms on tuple e
-      arms on tuple _ =  ([], [])
+fn :: alternatives on tuple RExpr => [RExpr] [RExpr]
+      alternatives on tuple (ECall "__pipe__" ((ETuple es):(ECall "__alternatives__" alternatives):[])) =  (es, alternatives)
+      alternatives on tuple (EBlock ((StmtExpr e):[])) =  alternatives on tuple e
+      alternatives on tuple _ =  ([], [])
 
 fn :: param name RPattern => String
       param name (PatVar v) =  v
@@ -5804,26 +5804,26 @@ fn :: elem name RExpr => String
       elem name (EVar v) =  v
       elem name _ =  ""
 
-fn :: arm shapes [String] Int [RExpr] => [ArmShape]
-      arm shapes names n arms =  arms map (a => arm shape names n a)
+fn :: alternative shapes [String] Int [RExpr] => [AlternativeShape]
+      alternative shapes names n alternatives =  alternatives map (a => alternative shape names n a)
 
-fn :: arm shape [String] Int RExpr => ArmShape
-      arm shape names n (ECall "__arm__" (pe:cond:body:[])) =  ArmShape (pattern slots n (expr as pattern pe)) (arm has cond cond) (collect expr free locals (EList [cond, body]) names [] [])
-      arm shape _ _ _ =  ArmShape [SlotOther "?" []] True []
+fn :: alternative shape [String] Int RExpr => AlternativeShape
+      alternative shape names n (ECall "__alternative__" (pe:cond:body:[])) =  AlternativeShape (pattern slots n (expr as pattern pe)) (alternative has cond cond) (collect expr free locals (EList [cond, body]) names [] [])
+      alternative shape _ _ _ =  AlternativeShape [SlotOther "?" []] True []
 
-fn :: arm has cond RExpr => Bool
-      arm has cond (EBool True) =  False
-      arm has cond _ =  True
+fn :: alternative has cond RExpr => Bool
+      alternative has cond (EBool True) =  False
+      alternative has cond _ =  True
 
-fn :: pattern slots Int RPattern => [ArmSlot]
+fn :: pattern slots Int RPattern => [AlternativeSlot]
       pattern slots _ (PatTuple ps) =  ps map pattern slot
       pattern slots n _ =  wild slots n []
 
-fn :: wild slots Int [ArmSlot] => [ArmSlot]
+fn :: wild slots Int [AlternativeSlot] => [AlternativeSlot]
       wild slots 0 acc =  acc
       wild slots n acc =  wild slots (n - 1) ([SlotWild] :: acc)
 
-fn :: pattern slot RPattern => ArmSlot
+fn :: pattern slot RPattern => AlternativeSlot
       pattern slot (PatVar v) =  SlotName v
       pattern slot PatWild =  SlotWild
       pattern slot p =  SlotOther (pattern key p) (collect pat bound vars p [])
@@ -5847,16 +5847,16 @@ fn :: pattern keys [RPattern] => String
       pattern keys [] =  ""
       pattern keys (p:ps) =  (pattern key p) + "," + (pattern keys ps)
 
--- Each arm is a clause of the function: where a parameter was, the arm's pattern at that place of
+-- Each alternative is a clause of the function: where a parameter was, the alternative's pattern at that place of
 -- the tuple, or the parameter as it was written.
-fn :: cases of arm picks [RPattern] [RExpr] [[ClausePick]] => [RFnCase]
-      cases of arm picks pats ((ECall "__arm__" (pe:cond:body:[])):arms) (picks:rest) =
-        [arm case (picks as pats picks pats (expr as pattern pe)) cond body] :: (cases of arm picks pats arms rest)
-      cases of arm picks _ _ _ =  []
+fn :: cases of alternative picks [RPattern] [RExpr] [[ClausePick]] => [RFnCase]
+      cases of alternative picks pats ((ECall "__alternative__" (pe:cond:body:[])):alternatives) (picks:rest) =
+        [alternative case (picks as pats picks pats (expr as pattern pe)) cond body] :: (cases of alternative picks pats alternatives rest)
+      cases of alternative picks _ _ _ =  []
 
 fn :: picks as pats [ClausePick] [RPattern] RPattern => [RPattern]
-      picks as pats (PickParam:ks) (p:ps) arm =  [p] :: (picks as pats ks ps arm)
-      picks as pats ((PickArm j):ks) (_:ps) arm =  [tuple pat at arm j] :: (picks as pats ks ps arm)
+      picks as pats (PickParam:ks) (p:ps) alternative =  [p] :: (picks as pats ks ps alternative)
+      picks as pats ((PickAlternative j):ks) (_:ps) alternative =  [tuple pat at alternative j] :: (picks as pats ks ps alternative)
       picks as pats _ _ _ =  []
 
 fn :: tuple pat at RPattern Int => RPattern
@@ -5881,32 +5881,32 @@ fn :: wilds Int [RPattern] => [RPattern]
       wilds 0 acc =  acc
       wilds n acc =  wilds (n - 1) ([PatWild] :: acc)
 
-fn :: lift spread arms [String] Int ([RFnCase], Int, [RFnDef]) [RExpr] => RExpr Int [RFnDef]
-      lift spread arms locals my_id (cases, cnt1, lifted1) es =
+fn :: lift spread alternatives [String] Int ([RFnCase], Int, [RFnDef]) [RExpr] => RExpr Int [RFnDef]
+      lift spread alternatives locals my_id (cases, cnt1, lifted1) es =
         n = exprs width es 0
-        caps = arms captures cases locals []
+        caps = alternatives captures cases locals []
         lname = "__rg_lambda_" + (int to str my_id)
         spread = map (c => with capture pats caps (spread case n c)) cases
         lift expr list lambdas es locals cnt1 lifted1 -> (| (es1, cnt2, lifted2) =>
-          finish spread arms lname caps spread es1 cnt2 lifted2 (make lambda param ty vars (caps :: (spread names n [])) 0))
+          finish spread alternatives lname caps spread es1 cnt2 lifted2 (make lambda param ty vars (caps :: (spread names n [])) 0))
 
 fn :: spread names Int [String] => [String]
       spread names 0 acc =  acc
       spread names n acc =  spread names (n - 1) (["_"] :: acc)
 
-fn :: finish spread arms String [String] [RFnCase] [RExpr] Int [RFnDef] ([String], Int) => RExpr Int [RFnDef]
-      finish spread arms lname caps cases es1 cnt2 lifted2 (ty_vars, next_idx) =
+fn :: finish spread alternatives String [String] [RFnCase] [RExpr] Int [RFnDef] ([String], Int) => RExpr Int [RFnDef]
+      finish spread alternatives lname caps cases es1 cnt2 lifted2 (ty_vars, next_idx) =
         ret_var = char from code (65 + (next_idx % 26))
         (ECall lname ((vars to expr list caps) :: es1), cnt2, lifted2 :: [FnDef lname ty_vars ret_var cases])
 
 fn :: lift expr lambdas RExpr [String] Int [RFnDef] => RExpr Int [RFnDef]
       lift expr lambdas (ECall "__lambda__" args) locals cnt lifted =
         lift lambda node (extract lambda params args) locals cnt lifted
-      lift expr lambdas (ECall "__arms__" arms) locals cnt lifted =
-        finish lift arms locals cnt (lift arm list arms locals (cnt + 1) lifted)
-      lift expr lambdas (ECall "__pipe__" ((ETuple es):(ECall "__arms__" arms):[])) locals cnt lifted =
-        | arms spread (exprs width es 0) arms => lift spread arms locals cnt (lift arm list arms locals (cnt + 1) lifted) es
-        | otherwise => wrap lift call "__pipe__" (lift expr list lambdas [ETuple es, ECall "__arms__" arms] locals cnt lifted)
+      lift expr lambdas (ECall "__alternatives__" alternatives) locals cnt lifted =
+        finish lift alternatives locals cnt (lift alternative list alternatives locals (cnt + 1) lifted)
+      lift expr lambdas (ECall "__pipe__" ((ETuple es):(ECall "__alternatives__" alternatives):[])) locals cnt lifted =
+        | alternatives spread (exprs width es 0) alternatives => lift spread alternatives locals cnt (lift alternative list alternatives locals (cnt + 1) lifted) es
+        | otherwise => wrap lift call "__pipe__" (lift expr list lambdas [ETuple es, ECall "__alternatives__" alternatives] locals cnt lifted)
       lift expr lambdas (ENot inner) locals cnt lifted =
         wrap lift not (lift expr lambdas inner locals cnt lifted)
       lift expr lambdas (EOut inner) locals cnt lifted =
@@ -6119,7 +6119,7 @@ fn :: finish lift case RFnCase ([RFnCase], Int, [RFnDef]) => [RFnCase] Int [RFnD
 fn :: lift fndef list lambdas [RFnDef] Int [RFnDef] [RFnDef] => [RFnDef]
       lift fndef list lambdas [] _ lifted rev_acc = (list reverse rev_acc) :: lifted
       lift fndef list lambdas ((FnDef name params ret_ty cases):fs) cnt lifted rev_acc =
-        lift fndef step name params ret_ty (lift case list lambdas (clauses from param arms cases) cnt lifted) fs rev_acc
+        lift fndef step name params ret_ty (lift case list lambdas (clauses from param alternatives cases) cnt lifted) fs rev_acc
 
 fn :: lift fndef step String [String] String ([RFnCase], Int, [RFnDef]) [RFnDef] [RFnDef] => [RFnDef]
       lift fndef step name params ret_ty (cs1, c1, l1) fs rev_acc =
@@ -9309,10 +9309,10 @@ fn :: encode expr underscores RExpr [String] (RNameMap Bool) (RNameMap Bool) Boo
       encode expr underscores (ECall "__lambda__" args) locals field_names fn_names encode_builtins =
         locals1 = collect lambda param strs args locals
         ECall "__lambda__" (encode lambda args underscores args locals1 field_names fn_names encode_builtins)
-      -- FR-COMP-038: the names an arm's pattern binds are names of its condition and its result.
-      encode expr underscores (ECall "__arm__" (pe:cond:body:[])) locals field_names fn_names encode_builtins =
+      -- FR-COMP-038: the names an alternative's pattern binds are names of its condition and its result.
+      encode expr underscores (ECall "__alternative__" (pe:cond:body:[])) locals field_names fn_names encode_builtins =
         locals1 = locals :: (collect pat list bound vars [expr as pattern pe] [])
-        ECall "__arm__" [pe, encode expr underscores cond locals1 field_names fn_names encode_builtins, encode expr underscores body locals1 field_names fn_names encode_builtins]
+        ECall "__alternative__" [pe, encode expr underscores cond locals1 field_names fn_names encode_builtins, encode expr underscores body locals1 field_names fn_names encode_builtins]
       encode expr underscores (ECall "__record_update__" (base_e:rest)) locals field_names fn_names encode_builtins =
         base1 = encode expr underscores base_e locals field_names fn_names encode_builtins
         ECall "__record_update__" ([base1] :: (encode rec update args underscores rest locals field_names fn_names encode_builtins))
@@ -9901,11 +9901,11 @@ fn :: locate syntax err src String String String String => String
         start_pair = find fn start in src src fn_clean 0 (str len src) 1
         locate syntax err with start cur_file src first_tok start_pair
 
--- FR-COMP-038 (Arms 11, 1.1.3): `| otherwise =>` ends its guards or arms, so a `|` line after it
+-- FR-COMP-038 (Alternatives 11, 1.1.3): `| otherwise =>` ends its guards or alternatives, so a `|` line after it
 -- at the same level belongs to no block and lands here: the message says why.
 fn :: format syntax err loc String String String String => String
       format syntax err loc loc_str tok_prev cur_mod last_fn =
-        | str starts with tok_prev "| " => "at " + loc_str + ": a `|` line that belongs to no block: guards start right after `=` (statements cannot come before them; bind a name, `x =` then the guards), arms right after `v ->`, and `| otherwise =>` ends its guards or arms, so a guard or an arm written after it is never reached (FR-COMP-038)"
+        | str starts with tok_prev "| " => "at " + loc_str + ": a `|` line that belongs to no block: guards start right after `=` (statements cannot come before them; bind a name, `x =` then the guards), alternatives right after `v ->`, and `| otherwise =>` ends its guards or alternatives, so a guard or an alternative written after it is never reached (FR-COMP-038)"
         | otherwise => format syntax err plain loc_str tok_prev cur_mod last_fn
 
 fn :: format syntax err plain String String String String => String

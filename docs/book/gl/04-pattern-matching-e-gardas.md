@@ -126,7 +126,7 @@ encaminar peticion metodo rol asinada  e_admin tamano_kb limitado =
 
 Fíxate no limpo que é:
 - Cada nivel remata na súa liña `otherwise`; non se escribe ningunha marca de peche.
-- **`|.`** é a marca para o único caso en que nada pecha o bloque: ramas de patrón que cobren todos os casos sen `otherwise` (`| Nothing => …` e `| Some n => …`), seguidas de máis sentenzas, ou un `otherwise` cuxo resultado é un bloque de varias liñas, seguido de máis liñas do nivel que o rodea. Un `|.` tras un `otherwise` dunha soa liña acéptase e non cambia nada; `stable format` quítao.
+- **`|.`** é a marca para o único caso en que nada pecha o bloque: alternativas de patrón que cobren todos os casos sen `otherwise` (`| Nothing => …` e `| Some n => …`), seguidas de máis sentenzas, ou un `otherwise` cuxo resultado é un bloque de varias liñas, seguido de máis liñas do nivel que o rodea. Un `|.` tras un `otherwise` dunha soa liña acéptase e non cambia nada; `stable format` quítao.
 
 ### Bloques de varias liñas dentro dunha garda (`| cond =>` + bloque sangrado)
 Igual que despois do `=` dunha función normal podes abrir un bloque sangrado de varias liñas, **despois do `=` de calquera garda `| cond =>` ou `| otherwise =>` tamén podes facer un salto de liña e abrir un bloque secuencial**:
@@ -148,8 +148,8 @@ Cada rama da garda ten o seu propio bloque local limpo e a súa última liña é
 ---
 
 
-### Escoller por patrón onde estás: `valor ->` e ramas
-As cláusulas dunha función escollen por patrón. Se queres escoller xusto onde está o valor, mesmo dentro de `main`, deixa que o valor flúa con `->` cara a unhas *ramas*: unha `| patrón => resultado` por liña. O mesmo `=>` que pecha unha garda pecha unha rama.
+### Escoller por patrón onde estás: `valor ->` e alternativas
+As cláusulas dunha función escollen por patrón. Se queres escoller xusto onde está o valor, mesmo dentro de `main`, deixa que o valor flúa con `->` cara a unhas *alternativas*: unha `| patrón => resultado` por liña. O mesmo `=>` que pecha unha garda pecha unha alternativa.
 
 ```ridgun
 describe (Maybe Int) => Int
@@ -171,9 +171,9 @@ main =
 ```
 
 - Despois de `e ->`, cada liña `|` é un patrón, non unha condición. `Some n` non precisa parénteses, e `n` queda ligado no seu resultado.
-- A primeira rama que encaixa dá o valor. `| otherwise =>` encaixa con todo, e é a última rama: as ramas rematan aí, igual que as gardas. Se ningunha encaixa, o programa detense co erro de que ningunha cláusula encaixa.
-- Un resultado pode ser un bloque nas liñas de abaixo. Cando as ramas rematan sen `otherwise` (como as ramas de `t_(1)` de arriba) e seguen máis sentenzas, `|.` péchaas.
-- As ramas entre parénteses, `(| … )`, son unha función: un paso dun pipeline, ou a función que lle dás a `map` ou a `filter`. Poden usar os nomes que as rodean.
+- A primeira alternativa que encaixa dá o valor. `| otherwise =>` encaixa con todo, e é a última alternativa: as alternativas rematan aí, igual que as gardas. Se ningunha encaixa, o programa detense co erro de que ningunha cláusula encaixa.
+- Un resultado pode ser un bloque nas liñas de abaixo. Cando as alternativas rematan sen `otherwise` (como as alternativas de `t_(1)` de arriba) e seguen máis sentenzas, `|.` péchaas.
+- As alternativas entre parénteses, `(| … )`, son unha función: un paso dun pipeline, ou a función que lle dás a `map` ou a `filter`. Poden usar os nomes que as rodean.
 
 ---
 

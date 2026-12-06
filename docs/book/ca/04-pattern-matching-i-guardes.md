@@ -126,7 +126,7 @@ encaminar peticio metode rol signada es_admin mida_kb limitat =
 
 Fixa't en com n'és, de net:
 - Cada nivell acaba a la seva línia `otherwise`; no s'escriu cap marca de tancament.
-- **`|.`** és la marca per a l'únic cas en què res no tanca el bloc: branques de patró que cobreixen tots els casos sense `otherwise` (`| Nothing => …` i `| Some n => …`), seguides de més sentències, o un `otherwise` el resultat del qual és un bloc de diverses línies, seguit de més línies del nivell que l'envolta. Un `|.` després d'un `otherwise` d'una sola línia s'accepta i no canvia res; `stable format` el treu.
+- **`|.`** és la marca per a l'únic cas en què res no tanca el bloc: alternatives de patró que cobreixen tots els casos sense `otherwise` (`| Nothing => …` i `| Some n => …`), seguides de més sentències, o un `otherwise` el resultat del qual és un bloc de diverses línies, seguit de més línies del nivell que l'envolta. Un `|.` després d'un `otherwise` d'una sola línia s'accepta i no canvia res; `stable format` el treu.
 
 ### Blocs de diverses línies dins d'una guarda (`| cond =>` + bloc sagnat)
 Igual que després de l'`=` d'una funció normal pots obrir un bloc sagnat de diverses línies, **després de l'`=` de qualsevol guarda `| cond =>` o `| otherwise =>` també pots fer un salt de línia i obrir un bloc seqüencial**:
@@ -148,8 +148,8 @@ Cada branca de la guarda té el seu propi bloc local net i la seva última líni
 ---
 
 
-### Triar per patró on ets: `valor ->` i branques
-Les clàusules d'una funció trien per patró. Si vols triar just on és el valor, fins i tot dins de `main`, deixa que el valor flueixi amb `->` cap a unes *branques*: una `| patró => resultat` per línia. El mateix `=>` que tanca una guarda tanca una branca.
+### Triar per patró on ets: `valor ->` i alternatives
+Les clàusules d'una funció trien per patró. Si vols triar just on és el valor, fins i tot dins de `main`, deixa que el valor flueixi amb `->` cap a unes *alternatives*: una `| patró => resultat` per línia. El mateix `=>` que tanca una guarda tanca una alternativa.
 
 ```ridgun
 describe (Maybe Int) => Int
@@ -171,9 +171,9 @@ main =
 ```
 
 - Després de `e ->`, cada línia `|` és un patró, no una condició. `Some n` no necessita parèntesis, i `n` queda lligat en el seu resultat.
-- La primera branca que encaixa dona el valor. `| otherwise =>` encaixa amb tot, i és l'última branca: les branques acaben aquí, com les guardes. Si cap no encaixa, el programa s'atura amb l'error que cap clàusula no encaixa.
-- Un resultat pot ser un bloc a les línies de sota. Quan les branques acaben sense `otherwise` (com les branques de `t_(1)` de dalt) i segueixen més sentències, `|.` les tanca.
-- Les branques entre parèntesis, `(| … )`, són una funció: un pas d'un pipeline, o la funció que dones a `map` o a `filter`. Poden fer servir els noms que les envolten.
+- La primera alternativa que encaixa dona el valor. `| otherwise =>` encaixa amb tot, i és l'última alternativa: les alternatives acaben aquí, com les guardes. Si cap no encaixa, el programa s'atura amb l'error que cap clàusula no encaixa.
+- Un resultat pot ser un bloc a les línies de sota. Quan les alternatives acaben sense `otherwise` (com les alternatives de `t_(1)` de dalt) i segueixen més sentències, `|.` les tanca.
+- Les alternatives entre parèntesis, `(| … )`, són una funció: un pas d'un pipeline, o la funció que dones a `map` o a `filter`. Poden fer servir els noms que les envolten.
 
 ---
 

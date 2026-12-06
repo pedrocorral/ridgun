@@ -1,7 +1,7 @@
 -- @tests TS-COMP-038
 -- aspect: result
 -- case: one pattern per line needs no parentheses: `| x:rest =>` and `| x:y:_ and x < y =>` read as `(x:rest)` and `(x:(y:_))`; `Some (x:xs)` still takes them
--- source: FR-COMP-038 "Pattern arms" 2, "A condition on an arm" 4
+-- source: FR-COMP-038 "Pattern alternatives" 2, "A condition on an alternative" 4
 -- expect-output:
 --   rising starts 5 empty
 --   3 0

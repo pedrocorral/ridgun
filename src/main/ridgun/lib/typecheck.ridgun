@@ -526,7 +526,7 @@ fn :: bind pattern RPattern RType [RTypeBind] [RTypeBind] => [RTypeBind]
           param_tys = ctor param types for fns ctor_name expected (pat list arity args)
           bind tuple pats args param_tys 0 locals fns
       -- A tuple or a list taken apart where the type is a variable (a generic parameter, or the
-      -- value of pattern arms, FR-COMP-038): its names are bound, with a type the uses decide.
+      -- value of pattern alternatives, FR-COMP-038): its names are bound, with a type the uses decide.
       bind pattern (PatTuple pats) (TyVar _) locals fns =
         bind tuple pats pats (map (_ => TyVar "_any") pats) 0 locals fns
       bind pattern (PatCons h t) (TyVar _) locals fns =
@@ -1022,7 +1022,7 @@ fn :: check concat binop RType RType String => RType [RTypeError]
         | is poly tyvar r_ty => concat with poly side l_ty fn_name
         | otherwise => (TyList TyInt, [TypeError fn_name ("concatenation (::) requires list operands, got " + (rtype to str l_ty) + " and " + (rtype to str r_ty))])
 
--- A type variable beside `::` (a name a lambda or pattern arms captured, a parameter of a generic
+-- A type variable beside `::` (a name a lambda or pattern alternatives captured, a parameter of a generic
 -- function) is a list: of the elements of the other side when that is a list (FR-COMP-038).
 fn :: concat with poly side RType String => RType [RTypeError]
       concat with poly side (TyList e) _ =  (TyList e, [])
@@ -1567,7 +1567,7 @@ fn :: check expr RExpr String [RTypeBind] [RTypeBind] => RType [RTypeError]
       check expr (ECall "agent" (f:i:[])) fn_name locals fns =
         args_res = check expr list [f, i] fn_name locals fns
         with thread errs "agent" [f, i] args_res fn_name locals fns (with agent step fact fn_name f fns args_res (with msg copy facts "agent" [f, i] args_res fn_name fns (finish call check "agent" args_res fn_name locals fns)))
-      -- the names the first two arms test are none of the names of the clauses above
+      -- the names the first two alternatives test are none of the names of the clauses above
       check expr (ECall callee args) fn_name locals fns =  args ->
         | a:b:c:d:[] and (word builtin bits callee) > 0 => with u8 call fact fn_name callee (word builtin result callee (word builtin bits callee) (check expr list [a, b, c, d] fn_name locals fns) fn_name)
         | l:[] and (group literal elem callee) != "" => group literal result (group literal elem callee) l (check expr l fn_name locals fns) fn_name
@@ -2433,8 +2433,8 @@ fn :: builtin typedefs => [RTypeDef]
       builtin typedefs =
         [TypeDef "SysOs" [TypeVariant "Linux" [], TypeVariant "MacOS" [], TypeVariant "Windows" []] [], TypeDef "SysArch" [TypeVariant "X86_64" [], TypeVariant "Arm64" []] [], TypeDef "Maybe" [TypeVariant "Nothing" [], TypeVariant "Some" ["A"]] []]
 
--- ── The types of what a lifted lambda or pattern arms get (FR-COMP-038) ──
--- A lambda and pattern arms are lifted to `__rg_lambda_<k>`, whose parameters (the captured names,
+-- ── The types of what a lifted lambda or pattern alternatives get (FR-COMP-038) ──
+-- A lambda and pattern alternatives are lifted to `__rg_lambda_<k>`, whose parameters (the captured names,
 -- then the value) have type variables. A call of such a function writes the types of its
 -- arguments as facts (`:lamargs:`), and the lifted functions are checked after the other
 -- functions with those types: a captured `[Int]` is a list of Int in the body, `x + r` on two
@@ -2861,7 +2861,7 @@ fn :: branch errs with [RExpr] String [RTypeBind] [String] => [RTypeError]
 -- as acting, so a list too short misses a case and never refuses a line that acts.
 
 fn :: pure builtin names => [String]
-      pure builtin names =  ["str_len", "str_char_at", "str_slice", "str_contains", "str_starts_with", "int_to_str", "str_to_int", "int_to_real", "real_to_bits", "real_from_bits", "real_to_int", "real_round", "real_floor", "real_ceil", "tensor_sum", "tensor_bytes", "tensor_get_le16", "tensor_get_le32", "tensor_get_le64", "tensor_get_be16", "tensor_get_be32", "tensor_get_be64", "tensor_u16_from_bytes", "tensor_u32_from_bytes", "tensor_interleave", "tensor_min", "tensor_max", "char_from_code", "trim_str", "list_str_len", "map", "filter", "fold", "||map", "||filter", "tensor_from_str", "tensor_u8_from_list", "tensor_to_str", "crc32_range", "siphash13_range", "siphash13_range_low", "group_pick", "group_pick_two", "group_as_u8", "group_as_u16", "group_as_u32", "group_as_u64", "group_u8", "group_u16", "group_u32", "group_u64", "tensor_from_list", "tensor_to_list", "sort_by_ints", "sort_by_texts", "__record_update__", ":tensor-zeros:", ":typed-tensor:", ":gt-new:", ":gt-no-default:", ":tensor-with:", ":char-zero:", ":tensor-clone:", ":tensor-row-slice:", ":tensor-col-slice:", ":tensor-map-rows:", ":tensor-map-cols:", ":tensor-map-elems:", "__pipe__", "__arms__", "__arm__", "__lambda__", "#move"]
+      pure builtin names =  ["str_len", "str_char_at", "str_slice", "str_contains", "str_starts_with", "int_to_str", "str_to_int", "int_to_real", "real_to_bits", "real_from_bits", "real_to_int", "real_round", "real_floor", "real_ceil", "tensor_sum", "tensor_bytes", "tensor_get_le16", "tensor_get_le32", "tensor_get_le64", "tensor_get_be16", "tensor_get_be32", "tensor_get_be64", "tensor_u16_from_bytes", "tensor_u32_from_bytes", "tensor_interleave", "tensor_min", "tensor_max", "char_from_code", "trim_str", "list_str_len", "map", "filter", "fold", "||map", "||filter", "tensor_from_str", "tensor_u8_from_list", "tensor_to_str", "crc32_range", "siphash13_range", "siphash13_range_low", "group_pick", "group_pick_two", "group_as_u8", "group_as_u16", "group_as_u32", "group_as_u64", "group_u8", "group_u16", "group_u32", "group_u64", "tensor_from_list", "tensor_to_list", "sort_by_ints", "sort_by_texts", "__record_update__", ":tensor-zeros:", ":typed-tensor:", ":gt-new:", ":gt-no-default:", ":tensor-with:", ":char-zero:", ":tensor-clone:", ":tensor-row-slice:", ":tensor-col-slice:", ":tensor-map-rows:", ":tensor-map-cols:", ":tensor-map-elems:", "__pipe__", "__alternatives__", "__alternative__", "__lambda__", "#move"]
 
 fn :: pure builtin set => RNameMap Bool
       pure builtin set =  names to set pure builtin names NameMapEmpty
@@ -3133,24 +3133,24 @@ fn :: strict expr errors RExpr String [RTypeError] => [RTypeError]
         strict expr list errors rest fn_name (strict expr errors base_e fn_name acc)
       strict expr errors (ECall "__field_put__" (base_e:rest)) fn_name acc =
         strict expr list errors rest fn_name (strict expr errors base_e fn_name acc)
-      strict expr errors (ECall "__arms__" arms) fn_name acc =
-        strict expr list errors arms fn_name (acc :: (strict lone arm err fn_name arms))
+      strict expr errors (ECall "__alternatives__" alternatives) fn_name acc =
+        strict expr list errors alternatives fn_name (acc :: (strict lone alternative err fn_name alternatives))
       strict expr errors (ECall callee args) fn_name acc =
         strict expr list errors args fn_name (acc :: (strict ident call err fn_name callee))
       strict expr errors (EGuard gs) fn_name acc =
         strict expr list errors (guard kids gs []) fn_name (acc :: (strict lone otherwise err fn_name gs))
       strict expr errors e fn_name acc =  strict expr list errors (expr kids e) fn_name acc
 
--- A guard block, or arms, whose only line is `| otherwise => e` always give `e`: the choice says
+-- A guard block, or alternatives, whose only line is `| otherwise => e` always give `e`: the choice says
 -- nothing, and `e` is written alone (the owner, 2026-12-05).
 fn :: strict lone otherwise err String [RGuard] => [RTypeError]
       strict lone otherwise err fn_name gs =  gs ->
         | (GuardBranch (EBool True) _):[] => [TypeError fn_name "strict mode: a guard block whose only line is `| otherwise => e` always gives e: write e alone"]
         | otherwise => []
 
-fn :: strict lone arm err String [RExpr] => [RTypeError]
-      strict lone arm err fn_name arms =  arms ->
-        | (ECall "__arm__" ((EVar "_"):(EBool True):_)):[] => [TypeError fn_name "strict mode: arms whose only arm is `| otherwise => e` always give e: write e alone"]
+fn :: strict lone alternative err String [RExpr] => [RTypeError]
+      strict lone alternative err fn_name alternatives =  alternatives ->
+        | (ECall "__alternative__" ((EVar "_"):(EBool True):_)):[] => [TypeError fn_name "strict mode: alternatives whose only alternative is `| otherwise => e` always give e: write e alone"]
         | otherwise => []
 
 fn :: strict expr list errors [RExpr] String [RTypeError] => [RTypeError]
@@ -3161,15 +3161,15 @@ fn :: strict expr list errors [RExpr] String [RTypeError] => [RTypeError]
 fn :: strict case list errors [RFnCase] String [RTypeError] => [RTypeError]
       strict case list errors [] _ acc = acc
       strict case list errors ((FnCase pats gs body):cs) fn_name acc =
-        strict case list errors cs fn_name (strict expr errors body fn_name (strict expr list errors (guard kids gs []) fn_name (acc :: (strict lone otherwise err fn_name gs) :: (strict param arms err fn_name pats gs body))))
+        strict case list errors cs fn_name (strict expr errors body fn_name (strict expr list errors (guard kids gs []) fn_name (acc :: (strict lone otherwise err fn_name gs) :: (strict param alternatives err fn_name pats gs body))))
 
--- Arms on a tuple of the parameters that can be written as clauses are written so: the clauses say
--- the same with less, and `stable format` writes them (FR-COMP-038 Arms 12, the owner, 2026-12-06).
-fn :: strict param arms err String [RPattern] [RGuard] RExpr => [RTypeError]
-      strict param arms err fn_name pats [] body =  (param arms groups pats body) ->
-        | Some _ => [TypeError fn_name ("strict mode: the arms of `" + (shown fn name fn_name) + "` take its parameters as they are: write them as clauses of the function, one clause for each pattern (`stable format` does it) (FR-COMP-038)")]
+-- Alternatives on a tuple of the parameters that can be written as clauses are written so: the clauses say
+-- the same with less, and `stable format` writes them (FR-COMP-038 Alternatives 12, the owner, 2026-12-06).
+fn :: strict param alternatives err String [RPattern] [RGuard] RExpr => [RTypeError]
+      strict param alternatives err fn_name pats [] body =  (param alternatives groups pats body) ->
+        | Some _ => [TypeError fn_name ("strict mode: the alternatives of `" + (shown fn name fn_name) + "` take its parameters as they are: write them as clauses of the function, one clause for each pattern (`stable format` does it) (FR-COMP-038)")]
         | Nothing => []
-      strict param arms err _ _ _ _ =  []
+      strict param alternatives err _ _ _ _ =  []
 
 fn :: has strict err for fn [RTypeError] String => Bool
       has strict err for fn [] _ = False

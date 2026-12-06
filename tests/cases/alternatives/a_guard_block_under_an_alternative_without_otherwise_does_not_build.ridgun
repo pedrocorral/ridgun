@@ -1,7 +1,7 @@
 -- @tests TS-COMP-038
 -- aspect: errors
--- case: guards under an arm that do not end with `| otherwise =>` do not build: the next arm is not tried; the condition goes on the arm
--- source: FR-COMP-038 "A condition on an arm" 5, AC 13
+-- case: guards under an alternative that do not end with `| otherwise =>` do not build: the next alternative is not tried; the condition goes on the alternative
+-- source: FR-COMP-038 "A condition on an alternative" 5, AC 13
 -- expect-build-error: a guard block covers every case: end it with `| otherwise => result`
 
 fn :: size of (Maybe Int) => String

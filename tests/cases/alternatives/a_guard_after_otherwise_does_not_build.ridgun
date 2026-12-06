@@ -1,8 +1,8 @@
 -- @tests TS-COMP-038
 -- aspect: errors
 -- case: a guard written after `| otherwise =>` at the same level is never reached: `otherwise` ends the guards, and the build stops with a message that names `otherwise`
--- source: FR-COMP-038 Guards 5 and Arms 11, AC 15
--- expect-build-error: a guard or an arm written after it is never reached
+-- source: FR-COMP-038 Guards 5 and Alternatives 11, AC 15
+-- expect-build-error: a guard or an alternative written after it is never reached
 
 fn :: g Int => Int
       g x =

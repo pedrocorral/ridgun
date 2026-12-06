@@ -1,7 +1,7 @@
 -- @tests TS-COMP-038
 -- aspect: result, errors
--- case: guards written under an arm end with `| otherwise =>`, which ends them when more arms follow (FR-COMP-038 Arms 11); to try the next arm when a condition fails the condition goes on the arm (`| Some x and x < 10 =>`); arms where nothing matches still stop the program with the no-match error
--- source: FR-COMP-038 "A condition on an arm" 5, AC 13
+-- case: guards written under an alternative end with `| otherwise =>`, which ends them when more alternatives follow (FR-COMP-038 Alternatives 11); to try the next alternative when a condition fails the condition goes on the alternative (`| Some x and x < 10 =>`); alternatives where nothing matches still stop the program with the no-match error
+-- source: FR-COMP-038 "A condition on an alternative" 5, AC 13
 -- expect-output:
 --   small big none
 --   even small, odd small, large

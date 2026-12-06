@@ -1,6 +1,6 @@
 -- @tests TS-COMP-038
 -- aspect: result, neighbours
--- case: --strict takes a name with `_` bound by the pattern of an arm as a local name, as it takes the parameter of a clause: on one value (`| Some next_p =>`), on two values written in place inside a body (`| (left_e, right_e) =>`; as the whole body, arms on the parameters are clauses from 1.1.5, FR-COMP-038 Arms 12) and with a condition (`| Some big_n and big_n > 9 =>`); the program builds and prints the same as without --strict. Up to 1.1.0 each mention was refused as a call to a function
+-- case: --strict takes a name with `_` bound by the pattern of an alternative as a local name, as it takes the parameter of a clause: on one value (`| Some next_p =>`), on two values written in place inside a body (`| (left_e, right_e) =>`; as the whole body, alternatives on the parameters are clauses from 1.1.5, FR-COMP-038 Alternatives 12) and with a condition (`| Some big_n and big_n > 9 =>`); the program builds and prints the same as without --strict. Up to 1.1.0 each mention was refused as a call to a function
 -- source: libs, 2026-12-05 (libs-pendiente.md, point 3: `stable check` refused `next_p`); FR-COMP-038, FR-COMP-008
 -- expect-output:
 --   5

@@ -24,8 +24,8 @@ The Ridgun language and `ridgunc` compiler SHALL unify block, conditional, paral
    - Guarded function and operator clauses SHALL include `=` after their pattern list (`name pats =` followed by `| cond => ...`).
    - Local variable bindings SHALL support conditional guard blocks (`x =` followed by `| cond => ...`).
    - Guard branches (`| cond =>` and `| otherwise =>`) SHALL support nested `|` guard blocks to form arbitrary decision trees (3–4+ levels deep).
-   - A guard block ends at its `| otherwise => expr` line (FR-COMP-038 Guards 5 and Arms 11, 1.1.3): `otherwise` takes every case left, so nothing can follow it, and the next `|` line belongs to the outer level. No closing mark is written after it; a `|.` written there is accepted and changes nothing, and `stable format` removes it.
-   - **`|.`** closes a block that nothing else ends: pattern arms that cover every case without `otherwise`, or an `otherwise` whose result is a block of several lines, when more lines of the outer level follow. **`||.`** closes a parallel `||` block when sequential lines follow. At the end of a function or outer block, neither is written.
+   - A guard block ends at its `| otherwise => expr` line (FR-COMP-038 Guards 5 and Alternatives 11, 1.1.3): `otherwise` takes every case left, so nothing can follow it, and the next `|` line belongs to the outer level. No closing mark is written after it; a `|.` written there is accepted and changes nothing, and `stable format` removes it.
+   - **`|.`** closes a block that nothing else ends: pattern alternatives that cover every case without `otherwise`, or an `otherwise` whose result is a block of several lines, when more lines of the outer level follow. **`||.`** closes a parallel `||` block when sequential lines follow. At the end of a function or outer block, neither is written.
 3. **Elimination of `where` in Favor of `||`**:
    - The `where` keyword SHALL be removed from the language grammar.
    - Named parallel sub-computations feeding an expression SHALL be written directly as `|| expr -> var` (or `|| expr -> target[i, j]`) beneath the expression.

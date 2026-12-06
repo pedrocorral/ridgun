@@ -126,7 +126,7 @@ route request method role signed is_admin size_kb limited =
 
 Notice how clean that is:
 - Each level ends at its `otherwise` line; no closing mark is written.
-- **`|.`** is the mark for the one case where nothing ends the block: pattern arms that cover every case without `otherwise` (`| Nothing => …` and `| Some n => …`), followed by more statements, or an `otherwise` whose result is a block of several lines, followed by more lines of the level around it. A `|.` after a one-line `otherwise` is accepted and changes nothing; `stable format` removes it.
+- **`|.`** is the mark for the one case where nothing ends the block: pattern alternatives that cover every case without `otherwise` (`| Nothing => …` and `| Some n => …`), followed by more statements, or an `otherwise` whose result is a block of several lines, followed by more lines of the level around it. A `|.` after a one-line `otherwise` is accepted and changes nothing; `stable format` removes it.
 
 ### Multi-Line Blocks Inside a Guard (`| cond =>` + indented block)
 Just as you can open a multi-line indented block after the `=` of a normal function, **after the `=` of any `| cond =>` or `| otherwise =>` guard you can also add a newline and open a sequential block**:
@@ -148,8 +148,8 @@ Each guard branch gets its own clean local scope, and its last line is the value
 ---
 
 
-### Choosing by Pattern Where You Are: `value ->` and Arms
-A function's clauses choose by pattern. When you want to choose right where the value is, even inside `main`, let the value flow with `->` into *arms*: one `| pattern => result` per line. The same `=>` that ends a guard ends an arm.
+### Choosing by Pattern Where You Are: `value ->` and Alternatives
+A function's clauses choose by pattern. When you want to choose right where the value is, even inside `main`, let the value flow with `->` into *alternatives*: one `| pattern => result` per line. The same `=>` that ends a guard ends an alternative.
 
 ```ridgun
 describe (Maybe Int) => Int
@@ -171,9 +171,9 @@ main =
 ```
 
 - After `e ->`, each `|` line is a pattern, not a condition. `Some n` needs no parentheses, and `n` is bound in its result.
-- The first arm that matches gives the value. `| otherwise =>` matches anything, and it is the last arm: the arms end there, as guards do. If none matches, the program stops with the no-match error.
-- A result can be a block on the lines below. When the arms end without `otherwise` (as the arms of `t_(1)` above) and more statements follow, `|.` closes them.
-- Arms in parentheses, `(| … )`, are a function: a step of a pipeline, or the function you give to `map` or `filter`. They can use the names around them.
+- The first alternative that matches gives the value. `| otherwise =>` matches anything, and it is the last alternative: the alternatives end there, as guards do. If none matches, the program stops with the no-match error.
+- A result can be a block on the lines below. When the alternatives end without `otherwise` (as the alternatives of `t_(1)` above) and more statements follow, `|.` closes them.
+- Alternatives in parentheses, `(| … )`, are a function: a step of a pipeline, or the function you give to `map` or `filter`. They can use the names around them.
 
 ---
 

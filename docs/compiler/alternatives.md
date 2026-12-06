@@ -1,0 +1,27 @@
+# src/main/ridgun/lib/alternatives.ridgun: function reference
+
+Written with the source on 2026-12-06 (ridgunc 1.1.5). One row for each function, in source order.
+
+Source: `src/main/ridgun/lib/alternatives.ridgun`. It imports nothing. `parser` (the lowering and, through `param alternatives groups`, `--strict` in `typecheck`) and `formatter` (`stable format`) import it.
+
+## (top of file)
+Alternatives on the parameters of a function are its clauses (FR-COMP-038 Alternatives 12). A clause whose whole body is alternatives on a tuple of its own parameters is the function written with clauses: each alternative puts its pattern where the parameter was. The rule is read from a description of the alternatives, not from the tree of the parser, because `stable format` reads text and has no parser: each tool builds the description from what it reads, and the three tools take the same decision.
+
+Types declared here:
+- `AlternativeSlot = SlotName String | SlotWild | SlotOther String [String]`: what a pattern of the tuple is at one place (a name; `_`; another pattern, with a text that tells two patterns apart and the names it binds).
+- `AlternativeShape = AlternativeShape [AlternativeSlot] Bool [String]`: one alternative (a slot per element, whether it has a condition, the names its condition and result use; more names than are used is safe).
+- `ClausePick = PickAlternative Int | PickParam`: what a clause puts where a parameter was.
+- `ClauseGroup = ClauseGroup [ClausePick] Int Int`: a clause written by hand (the picks, the first alternative, the number of alternatives).
+
+## The rule
+
+| Function | What it does | Notes |
+|---|---|---|
+| `alternative clause picks` | For each alternative, what each parameter becomes; `Nothing` when the alternatives must stay alternatives. Conditions: the elements are parameters, each once (`elems are params`); the last alternative takes every value (`last alternative takes all`, `slots take all`); each alternative passes 3 and 4 (`all alternative picks`). | Used by the lowering. |
+| `alternative clause groups` | The clauses as they are written by hand: the picks, and alternatives of the same pattern next to each other as one clause whose alternatives but the last have a condition and the last has none (`written groups`). `Nothing` otherwise. | Used by `--strict` and `stable format`, and by the lowering first. |
+| `elems are params`, `last alternative takes all`, `slots take all` | Conditions 1 and 2. | |
+| `all alternative picks`, `alternative picks`, `param pick`, `slot pick` | Condition 3: a parameter used by an alternative (outside the names its pattern binds) keeps its name where it was: the pattern there is the same name, or `_` (then `PickParam`); else the alternative's pattern goes there (`PickAlternative j`); a parameter out of the tuple is `PickParam`. | |
+| `checked picks`, `checked step`, `pick names`, `names meet` | Condition 4: no name is bound twice in one clause. | |
+| `written groups`, `group of run`, `conds close`, `same slots run`, `leading same slots`, `slots equal` | Alternatives of the same slots next to each other are one clause; it is written by hand only when each alternative but the last has a condition and the last has none (guards end with `otherwise` and cannot fall to the next clause). | |
+| `union picks`, `join picks` | The alternatives of one clause may differ where a `_` is: the clause writes the parameter's name when any of them uses it. | |
+| `name index`, `slot at`, `slots names`, `slot names` | Small helpers. | |

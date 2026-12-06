@@ -1,7 +1,7 @@
 -- @tests TS-COMP-038
 -- aspect: memory
--- case: a million texts made in the results of arms, in a loop that keeps only the last one, leave the memory where it was: the captured name and the value given to the arms are released at each call
--- source: FR-COMP-038 "Arms as a function" 4
+-- case: a million texts made in the results of alternatives, in a loop that keeps only the last one, leave the memory where it was: the captured name and the value given to the alternatives are released at each call
+-- source: FR-COMP-038 "Alternatives as a function" 4
 -- max-rss-mb: 20
 -- expect-output:
 --   item 999999 of 1000000

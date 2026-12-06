@@ -1,7 +1,7 @@
 -- @tests TS-COMP-038
 -- aspect: result, neighbours
--- case: `| pattern and condition => result`: the arm is taken when the pattern matches and the condition holds, else the next arm is tried; the names of the pattern are seen in the condition; a constructor around a list pattern (`Some (x:xs)`), a tuple, a plain name, arms in parentheses given to `map`, and a condition that uses a captured name
--- source: FR-COMP-038 "A condition on an arm" 1-4, AC 12
+-- case: `| pattern and condition => result`: the alternative is taken when the pattern matches and the condition holds, else the next alternative is tried; the names of the pattern are seen in the condition; a constructor around a list pattern (`Some (x:xs)`), a tuple, a plain name, alternatives in parentheses given to `map`, and a condition that uses a captured name
+-- source: FR-COMP-038 "A condition on an alternative" 1-4, AC 12
 -- expect-output:
 --   small big none
 --   starts high starts low empty list

@@ -98,7 +98,7 @@ Por defecto, tanto `ridgunc` como os novos proxectos creados con `stable new` ou
 1. **Nomes de `fn ::` e `op ::` con espazos naturais, sen `_`**: as declaracións deben usar espazos (`fn :: calcular imposto`, nunca `fn :: calcular_imposto`).
 2. **Retornos múltiples separados por espazos tras `=>`**: cando unha función ou operador devolve varios valores, a súa sinatura de saída escríbese `=> Int Int` ou `=> Estado Int` (nunca `=> (Int, Int)` con parénteses nin comas).
 3. **Un valor tirado dise**: unha liña que chama a unha función, tira o valor que esta dá (un que non é `()`) e non o di, non compila: escribe `save row 3 -> ()` cando só queres o que fai `save row` (Capítulo 07).
-4. **Un bloque de gardas ou ramas cunha soa liña `| otherwise => e`**: sempre dá `e`, así que escribe `e` (Capítulo 04).
+4. **Un bloque de gardas ou alternativas cunha soa liña `| otherwise => e`**: sempre dá `e`, así que escribe `e` (Capítulo 04).
 
 ---
 

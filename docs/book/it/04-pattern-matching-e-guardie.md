@@ -126,7 +126,7 @@ fn :: instrada richiesta Int    Int   Bool    Bool  Int  Int => Int
 
 Nota quanto è pulito:
 - Ogni livello finisce alla sua riga `otherwise`; non si scrive nessun segno di chiusura.
-- **`|.`** è il segno per l'unico caso in cui niente chiude il blocco: rami di pattern che coprono tutti i casi senza `otherwise` (`| Nothing => …` e `| Some n => …`), seguiti da altre istruzioni, oppure un `otherwise` il cui risultato è un blocco di più righe, seguito da altre righe del livello che lo circonda. Un `|.` dopo un `otherwise` di una sola riga è accettato e non cambia niente; `stable format` lo toglie.
+- **`|.`** è il segno per l'unico caso in cui niente chiude il blocco: alternative di pattern che coprono tutti i casi senza `otherwise` (`| Nothing => …` e `| Some n => …`), seguite da altre istruzioni, oppure un `otherwise` il cui risultato è un blocco di più righe, seguito da altre righe del livello che lo circonda. Un `|.` dopo un `otherwise` di una sola riga è accettato e non cambia niente; `stable format` lo toglie.
 
 ### Blocchi su più righe dentro una guardia (`| cond =>` + blocco indentato)
 Proprio come dopo l'`=` di una funzione normale puoi aprire un blocco indentato su più righe, **anche dopo l'`=` di qualsiasi guardia `| cond =>` o `| otherwise =>` puoi andare a capo e aprire un blocco sequenziale**:
@@ -148,8 +148,8 @@ Ogni ramo della guardia ha il proprio blocco locale pulito e la sua ultima riga 
 ---
 
 
-### Scegliere per pattern dove sei: `valore ->` e rami
-Le clausole di una funzione scelgono per pattern. Se vuoi scegliere proprio dove si trova il valore, anche dentro `main`, lascia che il valore scorra con `->` verso dei *rami*: un `| pattern => risultato` per riga. Lo stesso `=>` che chiude una guardia chiude un ramo.
+### Scegliere per pattern dove sei: `valore ->` e alternative
+Le clausole di una funzione scelgono per pattern. Se vuoi scegliere proprio dove si trova il valore, anche dentro `main`, lascia che il valore scorra con `->` verso delle *alternative*: una `| pattern => risultato` per riga. Lo stesso `=>` che chiude una guardia chiude un'alternativa.
 
 ```ridgun
 describe (Maybe Int) => Int
@@ -171,9 +171,9 @@ main =
 ```
 
 - Dopo `e ->`, ogni riga `|` è un pattern, non una condizione. `Some n` non ha bisogno di parentesi, e `n` è legato nel suo risultato.
-- Il primo ramo che combacia dà il valore. `| otherwise =>` combacia con tutto, ed è l'ultimo ramo: i rami finiscono lì, come le guardie. Se nessuno combacia, il programma si ferma con l'errore che nessuna clausola combacia.
-- Un risultato può essere un blocco nelle righe sotto. Quando i rami finiscono senza `otherwise` (come i rami di `t_(1)` sopra) e seguono altre istruzioni, `|.` li chiude.
-- I rami tra parentesi, `(| … )`, sono una funzione: un passo di una pipeline, o la funzione che dai a `map` o a `filter`. Possono usare i nomi che li circondano.
+- La prima alternativa che combacia dà il valore. `| otherwise =>` combacia con tutto, ed è l'ultima alternativa: le alternative finiscono lì, come le guardie. Se nessuna combacia, il programma si ferma con l'errore che nessuna clausola combacia.
+- Un risultato può essere un blocco nelle righe sotto. Quando le alternative finiscono senza `otherwise` (come le alternative di `t_(1)` sopra) e seguono altre istruzioni, `|.` le chiude.
+- Le alternative tra parentesi, `(| … )`, sono una funzione: un passo di una pipeline, o la funzione che dai a `map` o a `filter`. Possono usare i nomi che le circondano.
 
 ---
 

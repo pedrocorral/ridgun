@@ -126,7 +126,7 @@ bideratu eskaera metodoa rola sinatua  admin_da   tamaina_kb mugatua  =
 
 Erreparatu zein garbia den:
 - Maila bakoitza bere `otherwise` lerroan amaitzen da; ez da itxiera-markarik idazten.
-- **`|.`** ezerk blokea ixten ez duen kasu bakarrerako marka da: kasu guztiak `otherwise` gabe estaltzen dituzten eredu-adarrak (`| Nothing => …` eta `| Some n => …`), agindu gehiago atzetik dituztela, edo emaitza lerro anitzeko bloke bat duen `otherwise` bat, inguruko mailako lerro gehiago atzetik dituela. Lerro bakarreko `otherwise` baten ondoko `|.` onartu egiten da eta ez du ezer aldatzen; `stable format`-ek kentzen du.
+- **`|.`** ezerk blokea ixten ez duen kasu bakarrerako marka da: kasu guztiak `otherwise` gabe estaltzen dituzten eredu-alternatibak (`| Nothing => …` eta `| Some n => …`), agindu gehiago atzetik dituztela, edo emaitza lerro anitzeko bloke bat duen `otherwise` bat, inguruko mailako lerro gehiago atzetik dituela. Lerro bakarreko `otherwise` baten ondoko `|.` onartu egiten da eta ez du ezer aldatzen; `stable format`-ek kentzen du.
 
 ### Lerro anitzeko blokeak zain baten barruan (`| cond =>` + koskadun blokea)
 Funtzio arrunt baten `=` ikurraren ondoren lerro anitzeko koskadun bloke bat ireki dezakezun bezalaxe, **edozein `| cond =>` edo `| otherwise =>` zainen `=` ikurraren ondoren ere lerro-jauzi bat egin dezakezu eta bloke sekuentzial bat ireki**:
@@ -148,8 +148,8 @@ Zainaren adar bakoitzak bere bloke lokal garbia du eta bere azken lerroa adar ho
 ---
 
 
-### Ereduaren arabera aukeratu zauden tokian: `balioa ->` eta adarrak
-Funtzio baten klausulek ereduaren arabera aukeratzen dute. Balioa dagoen tokian bertan aukeratu nahi baduzu, baita `main` barruan ere, utzi balioari `->` bidez *adarretara* isurtzen: lerro bakoitzean `| eredua => emaitza` bat. Zaina ixten duen `=>` berak ixten du adarra.
+### Ereduaren arabera aukeratu zauden tokian: `balioa ->` eta alternatibak
+Funtzio baten klausulek ereduaren arabera aukeratzen dute. Balioa dagoen tokian bertan aukeratu nahi baduzu, baita `main` barruan ere, utzi balioari `->` bidez *alternatibetara* isurtzen: lerro bakoitzean `| eredua => emaitza` bat. Zaina ixten duen `=>` berak ixten du alternatiba.
 
 ```ridgun
 describe (Maybe Int) => Int
@@ -171,9 +171,9 @@ main =
 ```
 
 - `e ->` ondoren, `|` lerro bakoitza eredu bat da, ez baldintza bat. `Some n`-k ez du parentesirik behar, eta `n` bere emaitzan lotuta geratzen da.
-- Bat datorren lehen adarrak ematen du balioa. `| otherwise =>` edozerekin dator bat, eta azken adarra da: adarrak han amaitzen dira, zainak bezala. Bat ere ez badator bat, programa gelditu egiten da klausula batek ere bat ez datorren errorearekin.
-- Emaitza bat beheko lerroetako bloke bat izan daiteke. Adarrak `otherwise` gabe amaitzen direnean (goiko `t_(1)`-en adarrak bezala) eta agindu gehiago datozenean, `|.`-k ixten ditu.
-- Parentesi arteko adarrak, `(| … )`, funtzio bat dira: pipeline baten urrats bat, edo `map` edo `filter`-i ematen diozun funtzioa. Inguruko izenak erabil ditzakete.
+- Bat datorren lehen alternatibak ematen du balioa. `| otherwise =>` edozerekin dator bat, eta azken alternatiba da: alternatibak han amaitzen dira, zainak bezala. Bat ere ez badator bat, programa gelditu egiten da klausula batek ere bat ez datorren errorearekin.
+- Emaitza bat beheko lerroetako bloke bat izan daiteke. Alternatibak `otherwise` gabe amaitzen direnean (goiko `t_(1)`-en alternatibak bezala) eta agindu gehiago datozenean, `|.`-k ixten ditu.
+- Parentesi arteko alternatibak, `(| … )`, funtzio bat dira: pipeline baten urrats bat, edo `map` edo `filter`-i ematen diozun funtzioa. Inguruko izenak erabil ditzakete.
 
 ---
 

@@ -1,0 +1,78 @@
+---
+id: TS-COMP-038
+title: Guards give with `=>`, a value flows into pattern alternatives, the optional type is `Maybe`
+level: functional
+covers: [FR-COMP-038]
+status: automated
+automated_in:
+  - tests/cases/alternatives/guards_give_their_result_with_the_fat_arrow.ridgun
+  - tests/cases/alternatives/a_guard_written_with_equals_does_not_build.ridgun
+  - tests/cases/alternatives/a_value_flows_into_pattern_alternatives.ridgun
+  - tests/cases/alternatives/alternatives_that_match_nothing_stop_the_program.ridgun
+  - tests/cases/alternatives/alternatives_inside_main_run_different_blocks.ridgun
+  - tests/cases/alternatives/alternatives_in_parentheses_are_a_function.ridgun
+  - tests/cases/alternatives/maybe_nothing_and_some_are_the_optional_type.ridgun
+  - tests/cases/alternatives/option_and_none_do_not_build.ridgun
+  - tests/cases/alternatives/alternatives_cost_no_more_than_a_function_with_clauses.ridgun
+  - tests/cases/alternatives/alternatives_in_a_loop_keep_their_memory.ridgun
+  - tests/cases/alternatives/otherwise_ends_its_alternatives_and_an_outer_alternative_follows.ridgun
+  - tests/cases/alternatives/an_alternative_after_otherwise_does_not_build.ridgun
+  - tests/cases/alternatives/a_guard_after_otherwise_does_not_build.ridgun
+  - tests/cases/alternatives/alternatives_on_a_tuple_written_in_place_make_no_tuple.ridgun
+  - tests/cases/alternatives/alternatives_on_the_parameters_are_the_clauses_of_the_function.ridgun
+  - tests/cases/alternatives/alternatives_on_the_parameters_lowered_as_clauses_leave_no_block.ridgun
+  - tests/cases/strict/alternatives_on_the_parameters_fail_strict_mode.ridgun
+  - tests/cases/strict/alternatives_that_cannot_be_clauses_pass_strict_mode.ridgun
+  - tests/runtime/run-stable.sh
+---
+# TS-COMP-038 — one meaning per operator, pattern alternatives, `Maybe`
+
+## How to run
+- `sh tests/run-groups.sh alternatives`: each case is built with the LLVM back end and with the pure x86-64 encoder.
+- `FLAGS=--wasm sh tests/run-groups.sh alternatives`: the same cases for WebAssembly.
+- AC 11 (the fixed point): the compiler built by itself twice gives the same binary.
+
+## Cases
+| Case | Criterion | What it checks |
+|---|---|---|
+| `guards_give_their_result_with_the_fat_arrow` | AC 1 | plain guards, a block result, nested guards closed with `\|.`, guards in a binding |
+| `a_guard_written_with_equals_does_not_build` | AC 2 | the message for `\| c = e` |
+| `a_value_flows_into_pattern_alternatives` | AC 3, 4 | `Some n` and `(Some n)`, a literal, a constructor of two values, a tuple, a list, `otherwise`, `_` inside a pattern, the first alternative wins, an alternative whose result is guards |
+| `alternatives_that_match_nothing_stop_the_program` | AC 5 | the no-match error and status 1 |
+| `alternatives_inside_main_run_different_blocks` | AC 6 | alternatives as statements, a `mut` field written in an alternative, `\|.` back to the statements after them |
+| `alternatives_in_parentheses_are_a_function` | AC 7, 8 | a pipeline step on several lines, `map`, `filter`, a parameter, a captured name |
+| `maybe_nothing_and_some_are_the_optional_type` | AC 9 | signatures, clauses, a tensor of `Maybe`, equality, `echo` |
+| `option_and_none_do_not_build` | AC 10 | the message for `Option` and `None` |
+| `alternatives_cost_no_more_than_a_function_with_clauses` | speed | alternatives given to a function take no more than 1.1 times a named function with the same clauses |
+| `alternatives_in_a_loop_keep_their_memory` | memory | a million calls of alternatives that make texts stay under 20 MB |
+| `alternatives_add_to_a_list_they_captured` | AC 8 | alternatives after `->` and in parentheses add to a captured list with `::` |
+| `a_value_that_is_not_a_list_beside_concat_does_not_build` | AC 8 | a number beside `::` inside alternatives is still refused |
+| `an_alternative_with_and_is_taken_only_when_its_condition_holds` | AC 12 | `and` after a constructor, `Some (x:xs)`, a tuple, a name, alternatives in parentheses with a captured name |
+| `guards_under_an_alternative_end_with_otherwise` | AC 13 | guards under an alternative end with `otherwise` and close with `\|.` before more alternatives; a condition on the alternative goes on to the next alternative; no alternative matches: the no-match error |
+| `a_guard_block_without_otherwise_does_not_build` | AC 13 | a clause whose guards fall to the next clause is refused; the message names the function, `otherwise` and `and` |
+| `a_guard_block_under_an_alternative_without_otherwise_does_not_build` | AC 13 | guards under an alternative without `otherwise` are refused |
+| `an_alternative_written_with_underscore_alone_does_not_build` | AC 13 | `\| _ =>` is refused and the message names `otherwise`; `Some _` builds |
+| `alternatives_on_a_tuple_written_in_place_make_no_tuple` | AC 14 | alternatives on `(n, acc, k)`, the parameters, with literals, `_` and `and`: same result as clauses, no more than their time and a tenth over 50 000 000 calls (`-- no-strict`: `--strict` refuses the form). 1.1.4 took 1.5 to 1.65 times the time and fails it; up to 1.1.4 the bound was twice the time |
+| `names_captured_by_alternatives_and_lambdas_keep_their_types` | AC 8 | a captured list, texts, Reals, a name bound in the body, alternatives inside alternatives, a lambda given to `map` |
+| `an_alternative_takes_a_list_pattern_without_parentheses` | AC 3 | `x:rest` and `x:y:_ and x < y` without parentheses; `Some (x:xs)` |
+| `a_captured_text_used_as_a_number_does_not_build` | AC 8 | a captured text is a text inside the alternatives |
+| `strict/names_bound_by_an_alternative_pass_strict_mode` | AC 3 | `--strict` takes a name with `_` bound by an alternative pattern as a local: one value, two values in place inside a body (as the whole body they are clauses, Alternatives 12), with `and` |
+| `strict/a_lone_otherwise_fails_strict_mode` | Guards 7 | `--strict` refuses a guard block and alternatives whose only line is `\| otherwise => e`; without it they build |
+| `tuples/names_in_parentheses_before_equals_do_not_build` | ADR-0025 | `(fa, fb) = e` is refused with a message that names `fa, fb = e` |
+| `alternatives/otherwise_ends_its_alternatives_and_an_outer_alternative_follows` | AC 15 | Inner alternatives and guards that end with `otherwise`, followed by an outer alternative or guard with no `|.`: the outer one is taken (`kind Nothing 0` gives `none`, which 1.1.2 refused at run time); the same with `|.` after the inner `otherwise`; alternatives that end on a constructor still closed with `|.` before a statement |
+| `alternatives/an_alternative_after_otherwise_does_not_build` | AC 15 | An alternative after `\| otherwise =>` at the same level is refused; the message says it is never reached |
+| `alternatives/a_guard_after_otherwise_does_not_build` | AC 15 | The same for a guard after `\| otherwise =>` |
+| `alternatives/alternatives_on_the_parameters_are_the_clauses_of_the_function` | AC 16 | Alternatives on the parameters lowered as clauses (Alternatives 12): a literal, a constructor, names, a `_` whose parameter the result uses, conditions closed by an alternative of the same pattern, a condition followed by `otherwise`, a parameter left out of the tuple, the parameters in another order, an earlier clause; and alternatives that stay alternatives (a result that uses a parameter its pattern replaced, a tuple that is not only parameters, a last alternative that does not take every value). The same output with 1.1.4, which kept them all as alternatives, and on LLVM and x86-64 (`-- no-strict`) |
+| `alternatives/alternatives_on_the_parameters_lowered_as_clauses_leave_no_block` | AC 16 (memory) | A million calls of alternatives on the parameters lowered as clauses, written by hand as guards and as clauses that fall to the next one, each call making a text, a `Maybe` and a list, leave no block |
+| `strict/alternatives_on_the_parameters_fail_strict_mode` | AC 16 | `--strict` refuses alternatives that can be written as clauses; the message names the function and `stable format` |
+| `strict/alternatives_that_cannot_be_clauses_pass_strict_mode` | AC 16 | `--strict` takes alternatives on the parameters that cannot be written as clauses: a condition followed by `otherwise`, a result that uses a replaced parameter, a tuple that is not only parameters, a last alternative that does not take every value |
+| `tests/runtime/run-stable.sh` (alternatives on the parameters) | AC 16 | `stable format` writes the alternatives that can be clauses as clauses and leaves the others; a second run changes nothing; the program gives the same output before and after, and the result builds with `--strict` (TS-TOOL-001) |
+
+## Not covered
+- Alternatives in a program of several modules (a constructor of another module in an alternative).
+- A tensor pattern in an alternative.
+- The no-match error names the lifted function (`__rg_lambda_0`), not the alternatives.
+- Spread alternatives whose tuple elements are lambdas or alternatives themselves (lifted after the alternatives); a tuple alternative that captures names (the captures go first, as for other alternatives) is covered only by the compiler's own sources.
+- Alternatives 12 inside a library in `.stable/deps`: covered by `tests/runtime/run-cases-as-dependency.sh`, which builds every case with all but `main` as a library, not by a case of its own.
+- The compiler's own sources hold about twenty clauses of alternatives on a tuple of names, none of which can be written as clauses (`stable format` changes none of them, checked on 1.1.5); those that pass points 1–4 are lowered as clauses that fall to the next one. The fixed point checks them, not one case each.
+- The compiler's own sources are the wide test of the rewrite of the falling guard blocks into alternatives (about 340 blocks); the fixed point and the suites check them, not one case each.

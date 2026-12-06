@@ -126,7 +126,7 @@ fn :: enrutar peticion Int    Int Bool    Bool  Int  Int => Int
 
 Fíjate en lo limpio que es:
 - Cada nivel termina en su línea `otherwise`; no se escribe ninguna marca de cierre.
-- **`|.`** es la marca para el único caso en que nada cierra el bloque: ramas de patrón que cubren todos los casos sin `otherwise` (`| Nothing => …` y `| Some n => …`), seguidas de más sentencias, o un `otherwise` cuyo resultado es un bloque de varias líneas, seguido de más líneas del nivel que lo rodea. Un `|.` tras un `otherwise` de una sola línea se acepta y no cambia nada; `stable format` lo quita.
+- **`|.`** es la marca para el único caso en que nada cierra el bloque: alternativas de patrón que cubren todos los casos sin `otherwise` (`| Nothing => …` y `| Some n => …`), seguidas de más sentencias, o un `otherwise` cuyo resultado es un bloque de varias líneas, seguido de más líneas del nivel que lo rodea. Un `|.` tras un `otherwise` de una sola línea se acepta y no cambia nada; `stable format` lo quita.
 
 ### Bloques de varias líneas dentro de una guarda (`| cond =>` + bloque indentado)
 Igual que después del `=` de una función normal puedes abrir un bloque indentado de varias líneas, **después del `=` de cualquier guarda `| cond =>` o `| otherwise =>` también puedes hacer un salto de línea y abrir un bloque secuencial**:
@@ -148,8 +148,8 @@ Cada rama de la guarda tiene su propio bloque local limpio y su última línea e
 ---
 
 
-### Elegir por patrón donde estás: `valor ->` y ramas
-Las cláusulas de una función eligen por patrón. Si quieres elegir justo donde está el valor, incluso dentro de `main`, deja que el valor fluya con `->` hacia unas *ramas*: una `| patrón => resultado` por línea. El mismo `=>` que cierra una guarda cierra una rama.
+### Elegir por patrón donde estás: `valor ->` y alternativas
+Las cláusulas de una función eligen por patrón. Si quieres elegir justo donde está el valor, incluso dentro de `main`, deja que el valor fluya con `->` hacia unas *alternativas*: una `| patrón => resultado` por línea. El mismo `=>` que cierra una guarda cierra una alternativa.
 
 ```ridgun
 describe (Maybe Int) => Int
@@ -171,9 +171,9 @@ main =
 ```
 
 - Después de `e ->`, cada línea `|` es un patrón, no una condición. `Some n` no necesita paréntesis, y `n` queda ligado en su resultado.
-- La primera rama que encaja da el valor. `| otherwise =>` encaja con todo, y es la última rama: las ramas terminan ahí, igual que las guardas. Si ninguna encaja, el programa se detiene con el error de que ninguna cláusula encaja.
-- Un resultado puede ser un bloque en las líneas de abajo. Cuando las ramas terminan sin `otherwise` (como las ramas de `t_(1)` arriba) y siguen más sentencias, `|.` las cierra.
-- Las ramas entre paréntesis, `(| … )`, son una función: un paso de un pipeline, o la función que das a `map` o a `filter`. Pueden usar los nombres que las rodean.
+- La primera alternativa que encaja da el valor. `| otherwise =>` encaja con todo, y es la última alternativa: las alternativas terminan ahí, igual que las guardas. Si ninguna encaja, el programa se detiene con el error de que ninguna cláusula encaja.
+- Un resultado puede ser un bloque en las líneas de abajo. Cuando las alternativas terminan sin `otherwise` (como las alternativas de `t_(1)` arriba) y siguen más sentencias, `|.` las cierra.
+- Las alternativas entre paréntesis, `(| … )`, son una función: un paso de un pipeline, o la función que das a `map` o a `filter`. Pueden usar los nombres que las rodean.
 
 ---
 

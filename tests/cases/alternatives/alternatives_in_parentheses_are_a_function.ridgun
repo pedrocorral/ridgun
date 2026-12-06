@@ -1,7 +1,7 @@
 -- @tests TS-COMP-038
 -- aspect: result, context
--- case: arms in parentheses are a function: a step of a pipeline (on one line and on several), the function of `map` and `filter`, given to a function as a parameter, and they capture a local name
--- source: FR-COMP-038 "Arms as a function" 1-4, AC 7-8
+-- case: alternatives in parentheses are a function: a step of a pipeline (on one line and on several), the function of `map` and `filter`, given to a function as a parameter, and they capture a local name
+-- source: FR-COMP-038 "Alternatives as a function" 1-4, AC 7-8
 -- expect-output:
 --   40 0
 --   [101, 100, 103]

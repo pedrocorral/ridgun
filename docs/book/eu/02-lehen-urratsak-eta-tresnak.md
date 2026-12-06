@@ -98,7 +98,7 @@ Lehenespenez, bai `ridgunc`-ek bai `stable new` edo `stable init`-ekin sortutako
 1. **`fn ::` eta `op ::` izenak zuriune naturalekin, `_` gabe**: deklarazioek zuriuneak erabili behar dituzte (`fn :: kalkulatu zerga`, inoiz ez `fn :: kalkulatu_zerga`).
 2. **Balio anitzeko itzulerak zuriunez bereizita `=>` ondoren**: funtzio edo eragile batek hainbat balio itzultzen dituenean, bere irteera-sinadura `=> Int Int` edo `=> Egoera Int` idazten da (inoiz ez `=> (Int, Int)` parentesiekin edo komekin).
 3. **Balioa esan gabe baztertzen duen deirik ez**: funtzio bati deitzen dion lerro batek bere balioa (`()` ez dena) baztertzen badu eta hori esaten ez badu, ez da eraikitzen. Idatzi `save row 3 -> ()` `save row`-ek egiten duena bakarrik nahi duzunean (07. kapitulua).
-4. **`| otherwise => e` lerro bakarreko zain-blokerik edo adarrik ez**: beti `e` ematen du, beraz idatzi `e` (04. kapitulua).
+4. **`| otherwise => e` lerro bakarreko zain-blokerik edo alternatibarik ez**: beti `e` ematen du, beraz idatzi `e` (04. kapitulua).
 
 ---
 

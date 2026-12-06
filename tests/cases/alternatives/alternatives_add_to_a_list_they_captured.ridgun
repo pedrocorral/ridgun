@@ -1,7 +1,7 @@
 -- @tests TS-COMP-038
 -- aspect: result, errors
--- case: pattern arms after `->` and arms in parentheses capture a list and add to it with `::` (the captured name has no written type there); a value that is not a list beside `::` is still refused
--- source: FR-COMP-038 "Arms as a function" 4, AC 8
+-- case: pattern alternatives after `->` and alternatives in parentheses capture a list and add to it with `::` (the captured name has no written type there); a value that is not a list beside `::` is still refused
+-- source: FR-COMP-038 "Alternatives as a function" 4, AC 8
 -- expect-output:
 --   [1, 2, 3, 10]
 --   [1, 2, 3, 0, 5]

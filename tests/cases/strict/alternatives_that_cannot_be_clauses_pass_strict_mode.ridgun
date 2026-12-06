@@ -1,7 +1,7 @@
 -- @tests TS-COMP-038
 -- aspect: neighbours, result
--- case: with --strict, arms on a tuple of the parameters that cannot be written as clauses build and give their values: a condition followed by `otherwise` (guards cannot fall to the next clause), a result that uses a parameter its pattern replaced, a tuple that is not only parameters and a last arm that does not take every value
--- source: the owner, 2026-12-06; FR-COMP-038 Arms 12
+-- case: with --strict, alternatives on a tuple of the parameters that cannot be written as clauses build and give their values: a condition followed by `otherwise` (guards cannot fall to the next clause), a result that uses a parameter its pattern replaced, a tuple that is not only parameters and a last alternative that does not take every value
+-- source: the owner, 2026-12-06; FR-COMP-038 Alternatives 12
 -- expect-output:
 --   yes no
 --   3 5

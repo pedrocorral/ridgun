@@ -1,8 +1,8 @@
 -- @tests TS-COMP-038
 -- aspect: memory, result
 -- no-strict
--- case: a million calls of functions whose arms on their parameters are lowered as clauses (FR-COMP-038 Arms 12), each call making a text, a Maybe and a list, leave no block behind; one written by hand as clauses with guards and one that stays clauses that fall to the next one; the sums show that each value was made
--- source: the owner, 2026-12-06; FR-COMP-038 Arms 12
+-- case: a million calls of functions whose alternatives on their parameters are lowered as clauses (FR-COMP-038 Alternatives 12), each call making a text, a Maybe and a list, leave no block behind; one written by hand as clauses with guards and one that stays clauses that fall to the next one; the sums show that each value was made
+-- source: the owner, 2026-12-06; FR-COMP-038 Alternatives 12
 -- expect-output:
 --   10388896 0
 --   1000000 0

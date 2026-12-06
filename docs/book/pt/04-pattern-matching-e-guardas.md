@@ -126,7 +126,7 @@ encaminhar pedido metodo papel assinado e_admin tamanho_kb limitado =
 
 Repare como é limpo:
 - Cada nível termina na sua linha `otherwise`; não se escreve nenhuma marca de fecho.
-- **`|.`** é a marca para o único caso em que nada fecha o bloco: ramos de padrão que cobrem todos os casos sem `otherwise` (`| Nothing => …` e `| Some n => …`), seguidos de mais instruções, ou um `otherwise` cujo resultado é um bloco de várias linhas, seguido de mais linhas do nível que o rodeia. Um `|.` depois de um `otherwise` de uma só linha é aceite e não muda nada; `stable format` remove-o.
+- **`|.`** é a marca para o único caso em que nada fecha o bloco: alternativas de padrão que cobrem todos os casos sem `otherwise` (`| Nothing => …` e `| Some n => …`), seguidas de mais instruções, ou um `otherwise` cujo resultado é um bloco de várias linhas, seguido de mais linhas do nível que o rodeia. Um `|.` depois de um `otherwise` de uma só linha é aceite e não muda nada; `stable format` remove-o.
 
 ### Blocos de várias linhas dentro de uma guarda (`| cond =>` + bloco indentado)
 Tal como depois do `=` de uma função normal pode abrir um bloco indentado de várias linhas, **depois do `=` de qualquer guarda `| cond =>` ou `| otherwise =>` também pode fazer uma quebra de linha e abrir um bloco sequencial**:
@@ -148,8 +148,8 @@ Cada ramo da guarda tem o seu próprio bloco local limpo e a sua última linha �
 ---
 
 
-### Escolher por padrão onde estás: `valor ->` e ramos
-As cláusulas de uma função escolhem por padrão. Se quiseres escolher mesmo onde está o valor, até dentro de `main`, deixa o valor fluir com `->` para uns *ramos*: um `| padrão => resultado` por linha. O mesmo `=>` que fecha uma guarda fecha um ramo.
+### Escolher por padrão onde estás: `valor ->` e alternativas
+As cláusulas de uma função escolhem por padrão. Se quiseres escolher mesmo onde está o valor, até dentro de `main`, deixa o valor fluir com `->` para umas *alternativas*: uma `| padrão => resultado` por linha. O mesmo `=>` que fecha uma guarda fecha uma alternativa.
 
 ```ridgun
 describe (Maybe Int) => Int
@@ -171,9 +171,9 @@ main =
 ```
 
 - Depois de `e ->`, cada linha `|` é um padrão, não uma condição. `Some n` não precisa de parênteses, e `n` fica ligado no seu resultado.
-- O primeiro ramo que encaixa dá o valor. `| otherwise =>` encaixa com tudo, e é o último ramo: os ramos terminam aí, tal como as guardas. Se nenhum encaixar, o programa pára com o erro de que nenhuma cláusula encaixa.
-- Um resultado pode ser um bloco nas linhas de baixo. Quando os ramos terminam sem `otherwise` (como os ramos de `t_(1)` acima) e se seguem mais instruções, `|.` fecha-os.
-- Os ramos entre parênteses, `(| … )`, são uma função: um passo de um pipeline, ou a função que dás a `map` ou a `filter`. Podem usar os nomes à sua volta.
+- A primeira alternativa que encaixa dá o valor. `| otherwise =>` encaixa com tudo, e é a última alternativa: as alternativas terminam aí, tal como as guardas. Se nenhuma encaixar, o programa pára com o erro de que nenhuma cláusula encaixa.
+- Um resultado pode ser um bloco nas linhas de baixo. Quando as alternativas terminam sem `otherwise` (como as alternativas de `t_(1)` acima) e se seguem mais instruções, `|.` fecha-as.
+- As alternativas entre parênteses, `(| … )`, são uma função: um passo de um pipeline, ou a função que dás a `map` ou a `filter`. Podem usar os nomes à sua volta.
 
 ---
 

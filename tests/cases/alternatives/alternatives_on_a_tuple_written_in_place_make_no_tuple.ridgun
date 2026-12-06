@@ -1,0 +1,35 @@
+-- @tests TS-COMP-038
+-- aspect: speed, result
+-- no-strict
+-- case: a loop of 50 000 000 calls written as alternatives on a tuple of its parameters, `(n, acc, k) ->` then `| (0, a, _) => a` and alternatives with `and`, gives the same result as the loop written with clauses and guards, and takes no more than its time and a tenth: the alternatives are lowered as those clauses (FR-COMP-038 Alternatives 12, 1.1.5). Before the alternatives were spread each call made a tuple (9 times the time); from then to 1.1.4 the alternatives were a second function the loop went through at every call (1.5 to 1.65 times the time, and the bound of twice the time failed on a busy machine)
+-- source: FR-COMP-038 "Pattern alternatives" 9 and Alternatives 12, AC 14; the owner, 2026-12-06
+-- expect-output:
+--   same: True
+--   tuple alternatives: ok
+
+fn :: walk Int Int Int => Int
+      walk 0 acc _ =  acc
+      walk n acc k =
+        | k > 3 => walk (n - 1) (acc + 2) 0
+        | otherwise => walk (n - 1) (acc + 1) (k + 1)
+
+fn :: walk alternatives Int Int Int => Int
+      walk alternatives n acc k =  (n, acc, k) ->
+        | (0, a, _) => a
+        | (m, a, j) and j > 3 => walk alternatives (m - 1) (a + 2) 0
+        | (m, a, j) => walk alternatives (m - 1) (a + 1) (j + 1)
+
+fn :: main => ()
+      main =
+        t0 = sys time ns
+        a = walk 50000000 0 0
+        t1 = sys time ns
+        b = walk alternatives 50000000 0 0
+        t2 = sys time ns
+        echo "same:" (a == b)
+        verdict (t1 - t0) (t2 - t1)
+
+fn :: verdict Int Int => ()
+      verdict clauses alternatives =
+        | alternatives <= clauses + (clauses / 10) => echo "tuple alternatives: ok"
+        | otherwise => echo ("tuple alternatives: " + (int to str (alternatives / 1000000)) + " ms against " + (int to str (clauses / 1000000)) + " ms with clauses")

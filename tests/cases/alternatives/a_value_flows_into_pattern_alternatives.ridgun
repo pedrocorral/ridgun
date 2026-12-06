@@ -1,7 +1,7 @@
 -- @tests TS-COMP-038
 -- aspect: result
--- case: `e ->` followed by arms chooses by pattern: a constructor without parentheses (`Some n`) or with them, a literal, a constructor of two values, a tuple, a list split in head and tail, `otherwise` and `_`; the names of the pattern are bound in its result and the first arm that matches wins
--- source: FR-COMP-038 "Pattern arms" 1-5, AC 3-4
+-- case: `e ->` followed by alternatives chooses by pattern: a constructor without parentheses (`Some n`) or with them, a literal, a constructor of two values, a tuple, a list split in head and tail, `otherwise` and `_`; the names of the pattern are bound in its result and the first alternative that matches wins
+-- source: FR-COMP-038 "Pattern alternatives" 1-5, AC 3-4
 -- expect-output:
 --   -1 0 7 1
 --   circle 2 rect 12 dot

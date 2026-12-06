@@ -17,8 +17,8 @@
 #   - the help lists every command and flag; `--target` with nothing after it says so;
 #   - `stable format` leaves `arch ::` and `idem ::` declarations as the project writes them and
 #     puts their clauses back under the name (it moved them to column 0);
-#   - `stable format` writes arms on the parameters of a clause as clauses where nothing can
-#     change (FR-COMP-038 Arms 12).
+#   - `stable format` writes alternatives on the parameters of a clause as clauses where nothing can
+#     change (FR-COMP-038 Alternatives 12).
 # Run from the repository root:  sh tests/runtime/run-stable.sh
 #   RIDGUNC=/path/to/ridgunc  STABLE=/path/to/stable
 set -u
@@ -221,8 +221,8 @@ timeout 120 stable format fmt3.ridgun > fmt3.txt 2>&1
 if cmp -s fmt.ridgun fmt.want && cmp -s fmt3.ridgun fmt.want; then ok "stable format puts the clauses of arch and idem under the name"; else bad "stable format did not put the clauses of arch and idem back"; diff fmt.want fmt.ridgun | head -8; diff fmt.want fmt3.ridgun | head -8; fi
 
 # result: a line of the body that starts with the first word of the function and flows into
-# arms (`get value k ->` in `get int`) is not a clause; arms are two columns deeper than the
-# line that ends with `->` (FR-COMP-038 "Pattern arms" 10; libs, 2026-12-05)
+# alternatives (`get value k ->` in `get int`) is not a clause; alternatives are two columns deeper than the
+# line that ends with `->` (FR-COMP-038 "Pattern alternatives" 10; libs, 2026-12-05)
 cat > fmtarms.ridgun <<'EOF'
 fn :: get int Int Int => Int
       get int k fallback =
@@ -252,12 +252,12 @@ EOF
 timeout 120 stable format fmtarms.ridgun > fmtarms1.txt 2>&1
 cp fmtarms.want fmtarms2.ridgun
 timeout 120 stable format fmtarms2.ridgun > fmtarms2.txt 2>&1
-if cmp -s fmtarms.ridgun fmtarms.want && cmp -s fmtarms2.ridgun fmtarms.want; then ok "stable format keeps a body line that flows into arms in the body, and puts the arms two columns in"; else bad "stable format took a body line for a clause or put the arms at the wrong column"; diff fmtarms.want fmtarms.ridgun | head -8; fi
+if cmp -s fmtarms.ridgun fmtarms.want && cmp -s fmtarms2.ridgun fmtarms.want; then ok "stable format keeps a body line that flows into alternatives in the body, and puts the alternatives two columns in"; else bad "stable format took a body line for a clause or put the alternatives at the wrong column"; diff fmtarms.want fmtarms.ridgun | head -8; fi
 
-# result: `| otherwise => e` on one line ends its guards or arms, so `stable format` drops the `|.` after it
-# (at the end of the line, a comment kept) and keeps the `|.` after arms that end on a constructor;
+# result: `| otherwise => e` on one line ends its guards or alternatives, so `stable format` drops the `|.` after it
+# (at the end of the line, a comment kept) and keeps the `|.` after alternatives that end on a constructor;
 # a guard line that ends with `=>` opens a block (its guards two columns in), and a line written
-# left of the computed column keeps its column (FR-COMP-038 Arms 11, 1.1.3)
+# left of the computed column keeps its column (FR-COMP-038 Alternatives 11, 1.1.3)
 cat > fmtdot.ridgun <<'EOF'
 fn :: code String Bool => Int
       code method cached =
@@ -272,7 +272,7 @@ fn :: kind (Maybe Int) Int => String
         | Some n =>
           k ->
           | 0 => "zero"
-          | otherwise => "some" |.   -- inner arms end here
+          | otherwise => "some" |.   -- inner alternatives end here
         | Nothing => "none"
 
 fn :: main => ()
@@ -297,7 +297,7 @@ fn :: kind (Maybe Int) Int => String
         | Some n =>
           k ->
             | 0 => "zero"
-            | otherwise => "some" -- inner arms end here
+            | otherwise => "some" -- inner alternatives end here
         | Nothing => "none"
 
 fn :: main => ()
@@ -313,12 +313,12 @@ cp fmtdot.want fmtdot2.ridgun
 timeout 120 stable format fmtdot2.ridgun > fmtdot2.txt 2>&1
 if cmp -s fmtdot.ridgun fmtdot.want && cmp -s fmtdot2.ridgun fmtdot.want; then ok "stable format drops the |. after a one-line otherwise, keeps the others, and indents nested guards"; else bad "stable format kept a |. after otherwise, dropped another, or indented nested guards wrong"; diff fmtdot.want fmtdot.ridgun | head -8; fi
 
-# result: arms on a tuple of the parameters that can be written as clauses are written as those
-# clauses (FR-COMP-038 Arms 12, 1.1.5): with guards where arms share a pattern, a constructor in
+# result: alternatives on a tuple of the parameters that can be written as clauses are written as those
+# clauses (FR-COMP-038 Alternatives 12, 1.1.5): with guards where alternatives share a pattern, a constructor in
 # parentheses, a `_` whose parameter the result uses written as the parameter, a result below its
-# arm moved with its blank line, the comments kept; and arms that cannot be clauses stay arms (a
+# alternative moved with its blank line, the comments kept; and alternatives that cannot be clauses stay alternatives (a
 # result that uses a parameter its pattern replaced, a condition followed by `otherwise`, a tuple
-# that is not only parameters, a last arm that does not take every value). A second run changes
+# that is not only parameters, a last alternative that does not take every value). A second run changes
 # nothing, the program gives the same output before and after, and the result builds with --strict.
 cat > fmtparam.ridgun <<'EOF'
 fn :: walk Int Int Int => Int
@@ -415,10 +415,10 @@ cp fmtparam.ridgun fmtparam0.ridgun
 timeout 120 stable format fmtparam.ridgun > fmtparam1.txt 2>&1
 cp fmtparam.want fmtparam2.ridgun
 timeout 120 stable format fmtparam2.ridgun > fmtparam2.txt 2>&1
-if cmp -s fmtparam.ridgun fmtparam.want && cmp -s fmtparam2.ridgun fmtparam.want; then ok "stable format writes arms on the parameters as clauses where nothing can change, and leaves the others"; else bad "stable format wrote arms on the parameters wrong, or changed arms it must leave"; diff fmtparam.want fmtparam.ridgun | head -12; fi
+if cmp -s fmtparam.ridgun fmtparam.want && cmp -s fmtparam2.ridgun fmtparam.want; then ok "stable format writes alternatives on the parameters as clauses where nothing can change, and leaves the others"; else bad "stable format wrote alternatives on the parameters wrong, or changed alternatives it must leave"; diff fmtparam.want fmtparam.ridgun | head -12; fi
 timeout 120 ridgunc build fmtparam0.ridgun -o fmtparam0 > fmtparam3.txt 2>&1
 timeout 120 ridgunc build --strict fmtparam.ridgun -o fmtparam > fmtparam4.txt 2>&1
-if [ -x fmtparam0 ] && [ -x fmtparam ] && [ "$(timeout 20 ./fmtparam0)" = "$(timeout 20 ./fmtparam)" ]; then ok "the clauses stable format writes give what the arms gave, and build with --strict"; else bad "the clauses stable format writes do not build with --strict or give another output"; cat fmtparam4.txt | head -4; fi
+if [ -x fmtparam0 ] && [ -x fmtparam ] && [ "$(timeout 20 ./fmtparam0)" = "$(timeout 20 ./fmtparam)" ]; then ok "the clauses stable format writes give what the alternatives gave, and build with --strict"; else bad "the clauses stable format writes do not build with --strict or give another output"; cat fmtparam4.txt | head -4; fi
 
 cd /
 [ "$failed" -eq 0 ] && echo "the build tool holds"

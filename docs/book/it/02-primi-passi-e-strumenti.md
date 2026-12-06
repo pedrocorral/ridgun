@@ -201,7 +201,7 @@ Per impostazione predefinita, né `ridgunc` né i nuovi progetti creati con `sta
 1. Qualsiasi trattino basso `_` all'interno del nome di una dichiarazione `fn ::` o `op ::` (dovendo scrivere `fn :: calcola totale`, mai `fn :: calcola_totale`; le variabili locali e i campi dei record possono invece usare `_`).
 2. Qualsiasi tipo di ritorno multiplo scritto con parentesi o virgole dopo `=>` (dovendo scrivere `=> Int Int` o `=> RToken [RToken]`, mai `=> (Int, Int)`).
 3. Una riga che chiama una funzione, scarta il valore che restituisce (uno che non è `()`) e non lo dice: scrivi `save row 3 -> ()` quando vuoi solo quello che fa `save row` (Capitolo 07).
-4. Un blocco di guardie o di rami la cui unica riga è `| otherwise => e`: restituisce sempre `e`, quindi scrivi `e` (Capitolo 04).
+4. Un blocco di guardie o di alternative la cui unica riga è `| otherwise => e`: restituisce sempre `e`, quindi scrivi `e` (Capitolo 04).
 
 ---
 
