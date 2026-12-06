@@ -1588,13 +1588,9 @@ fn :: llvm scan is misc Int Int => Bool
       llvm scan is misc _ _ =  False
 
 fn :: llvm scan fn ref String Int Int Int (RNameMap Int) (RNameMap String) (RNameMap Bool) [String] => (RNameMap Bool) [String]
-      llvm scan fn ref text from to last fn_decls misc seen acc =
-        llvm scan fn key text to last fn_decls misc seen acc (str slice text from to)
-
-fn :: llvm scan fn key String Int Int (RNameMap Int) (RNameMap String) (RNameMap Bool) [String] String => (RNameMap Bool) [String]
-      llvm scan fn key text to last fn_decls misc seen acc key =
-        | (str len key) == 0 or (str set has seen key) => llvm scan refs text to last fn_decls misc seen acc
-        | otherwise => llvm scan refs text to last fn_decls misc (str set add seen key) ([llvm decl of fn key (str int map lookup fn_decls key)] :: acc)
+      llvm scan fn ref text from to last fn_decls misc seen acc =  (str slice text from to) ->
+        | key and ((str len key) == 0 or (str set has seen key)) => llvm scan refs text to last fn_decls misc seen acc
+        | key => llvm scan refs text to last fn_decls misc (str set add seen key) ([llvm decl of fn key (str int map lookup fn_decls key)] :: acc)
 
 -- The declarations of the function of this number; "" when the program has no such function.
 fn :: llvm decl of fn String Int => String
@@ -1603,13 +1599,9 @@ fn :: llvm decl of fn String Int => String
         | otherwise => llvm fn decls (str to int key) (arity - 100)
 
 fn :: llvm scan name ref String Int Int Int (RNameMap Int) (RNameMap String) (RNameMap Bool) [String] => (RNameMap Bool) [String]
-      llvm scan name ref text from to last fn_decls misc seen acc =
-        llvm scan name key text to last fn_decls misc seen acc (str slice text from to)
-
-fn :: llvm scan name key String Int Int (RNameMap Int) (RNameMap String) (RNameMap Bool) [String] String => (RNameMap Bool) [String]
-      llvm scan name key text to last fn_decls misc seen acc name =
-        | (str set has seen name) or (str map get misc name) == "" => llvm scan refs text to last fn_decls misc seen acc
-        | otherwise => llvm scan refs text to last fn_decls misc (str set add seen name) ([str map get misc name] :: acc)
+      llvm scan name ref text from to last fn_decls misc seen acc =  (str slice text from to) ->
+        | name and ((str set has seen name) or (str map get misc name) == "") => llvm scan refs text to last fn_decls misc seen acc
+        | name => llvm scan refs text to last fn_decls misc (str set add seen name) ([str map get misc name] :: acc)
 
 fn :: llvm digits end String Int Int => Int
       llvm digits end s pos len =

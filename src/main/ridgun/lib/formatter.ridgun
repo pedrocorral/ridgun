@@ -181,12 +181,9 @@ fn :: fmt scan tokens loop String Int Int [FmtToken] => [FmtToken]
 fn :: fmt scan tokens at String Int Int [FmtToken] => [FmtToken]
       fmt scan tokens at s p len acc =
         | p >= len => acc
-        | otherwise => fmt scan tokens at step s p len acc (fmt scan token end s p len (str char at s p))
-
-fn :: fmt scan tokens at step String Int Int [FmtToken] Int => [FmtToken]
-      fmt scan tokens at step s p len acc end_p =
-        tok_s = str slice s p end_p
-        fmt scan tokens loop s end_p len (acc :: [FmtTok tok_s p])
+        | otherwise =>
+          end_p = fmt scan token end s p len (str char at s p)
+          fmt scan tokens loop s end_p len (acc :: [FmtTok (str slice s p end_p) p])
 
 fn :: fmt scan tokens String => [FmtToken]
       fmt scan tokens line   =  fmt scan tokens loop line 0 (str len line) []
@@ -360,28 +357,18 @@ fn :: fmt parse clause line FmtSig String Bool => FmtClause
       fmt parse clause line NoSig _ _ = NoClause
       fmt parse clause line (SigInfo kind sig_lhs _ _ _ _ _) line next_is_guard =
         | str contains line (char from code 10) => NoClause
-        | otherwise => fmt parse clause clean kind sig_lhs line (fmt strip comment line) (fmt trim (fmt strip comment line)) next_is_guard
-
-fn :: fmt parse clause clean String [String] String String String Bool => FmtClause
-      fmt parse clause clean _ _ _ _ "" _ = NoClause
-      fmt parse clause clean kind sig_lhs line clean tr next_is_guard =
-        | (str starts with tr "|") or (str starts with tr "--") or (fmt is top decl line tr) => NoClause
-        | otherwise => fmt check clause split kind sig_lhs line next_is_guard (fmt split clause eq (fmt scan tokens clean) [])
-
-fn :: fmt check clause split String [String] String Bool ([String], Bool, Int) => FmtClause
-      -- A head never holds `->`: a line like `get value k ->` that starts with the first word of
-      -- the function is a value flowing into alternatives in the body, not another clause (libs, 2026-12-05).
-      fmt check clause split kind sig_lhs line next_is_guard (clause_lhs, has_eq, eq_col) =
-        | list contains clause_lhs "->" => NoClause
-        | (fmt clause matches sig kind sig_lhs clause_lhs) and (has_eq or next_is_guard) => fmt build clause info line clause_lhs has_eq eq_col
-        | otherwise => NoClause
-
-fn :: fmt build clause info String [String] Bool Int => FmtClause
-      fmt build clause info line clause_lhs True eq_col =
-        rhs = fmt trim (str slice line (eq_col + 1) (str len line))
-        ClauseInfo clause_lhs True rhs
-      fmt build clause info _ clause_lhs False _ =
-        ClauseInfo clause_lhs False ""
+        | otherwise => (fmt trim (fmt strip comment line)) ->
+          | "" => NoClause
+          | tr and ((str starts with tr "|") or (str starts with tr "--") or (fmt is top decl line tr)) => NoClause
+          | otherwise =>
+            clause_lhs, has_eq, eq_col = fmt split clause eq (fmt scan tokens (fmt strip comment line)) []
+            -- A head never holds `->`: a line like `get value k ->` that starts with the first word of
+            -- the function is a value flowing into alternatives in the body, not another clause (libs, 2026-12-05).
+            clause_lhs ->
+              | lhs and (list contains lhs "->") => NoClause
+              | lhs and (fmt clause matches sig kind sig_lhs lhs) and has_eq => ClauseInfo lhs True (fmt trim (str slice line (eq_col + 1) (str len line)))
+              | lhs and (fmt clause matches sig kind sig_lhs lhs) and next_is_guard => ClauseInfo lhs False ""
+              | otherwise => NoClause
 
 fn :: fmt find where arrow [FmtToken] => Int
       fmt find where arrow []         =  -1
@@ -894,34 +881,25 @@ fn :: fmt top fat arrow String Int Int Int => Int
 fn :: fmt parse alternative String Int => FmtAlternative
       fmt parse alternative t width =
         | not (str starts with t "| ") => NoFmtAlternative
-        | otherwise => fmt parse alternative parts (fmt trim (str slice t 1 (str len t))) width
-
-fn :: fmt parse alternative parts String Int => FmtAlternative
-      fmt parse alternative parts body width =  fmt parse alternative split body width (fmt top fat arrow body 0 (str len body) 0)
-
-fn :: fmt parse alternative split String Int Int => FmtAlternative
-      fmt parse alternative split body width at =
-        | at < 0 => NoFmtAlternative
-        | otherwise => fmt parse alternative sides (fmt trim (str slice body 0 at)) (fmt trim (str slice body (at + 2) (str len body))) width
+        | otherwise =>
+          body = fmt trim (str slice t 1 (str len t))
+          (fmt top fat arrow body 0 (str len body) 0) ->
+            | at and at < 0 => NoFmtAlternative
+            | at => fmt parse alternative sides (fmt trim (str slice body 0 at)) (fmt trim (str slice body (at + 2) (str len body))) width
 
 fn :: fmt parse alternative sides String String Int => FmtAlternative
       fmt parse alternative sides left result width =
         | (str len result) >= 2 and ((str slice result ((str len result) - 2) (str len result)) == "=>" or (str slice result ((str len result) - 2) (str len result)) == "->") => NoFmtAlternative
         | left == "otherwise" => FmtAlternative (fmt wild texts width []) "" result [] "" []
         | not (str starts with left "(") => NoFmtAlternative
-        | otherwise => fmt parse alternative pattern left (fmt scan group end left 1 (str len left) 1) result width
-
-fn :: fmt parse alternative pattern String Int String Int => FmtAlternative
-      fmt parse alternative pattern left close result width =
-        slots = fmt split top commas (str slice left 1 (close - 1))
-        fmt parse alternative cond slots (fmt trim (str slice left close (str len left))) result width
-
-fn :: fmt parse alternative cond [String] String String Int => FmtAlternative
-      fmt parse alternative cond slots rest result width =
-        | (list len slots) != width => NoFmtAlternative
-        | rest == "" => FmtAlternative slots "" result [] "" []
-        | (str starts with rest "and ") => FmtAlternative slots (fmt trim (str slice rest 4 (str len rest))) result [] "" []
-        | otherwise => NoFmtAlternative
+        | otherwise =>
+          close = fmt scan group end left 1 (str len left) 1
+          rest = fmt trim (str slice left close (str len left))
+          (fmt split top commas (str slice left 1 (close - 1))) ->
+            | slots and (list len slots) != width => NoFmtAlternative
+            | slots and rest == "" => FmtAlternative slots "" result [] "" []
+            | slots and (str starts with rest "and ") => FmtAlternative slots (fmt trim (str slice rest 4 (str len rest))) result [] "" []
+            | otherwise => NoFmtAlternative
 
 fn :: fmt wild texts Int [String] => [String]
       fmt wild texts 0 acc =  acc

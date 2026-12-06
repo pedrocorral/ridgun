@@ -420,6 +420,69 @@ timeout 120 ridgunc build fmtparam0.ridgun -o fmtparam0 > fmtparam3.txt 2>&1
 timeout 120 ridgunc build --strict fmtparam.ridgun -o fmtparam > fmtparam4.txt 2>&1
 if [ -x fmtparam0 ] && [ -x fmtparam ] && [ "$(timeout 20 ./fmtparam0)" = "$(timeout 20 ./fmtparam)" ]; then ok "the clauses stable format writes give what the alternatives gave, and build with --strict"; else bad "the clauses stable format writes do not build with --strict or give another output"; cat fmtparam4.txt | head -4; fi
 
+# neighbours: the parts of the formatter that 1.1.8 joined with alternatives (the reading of a
+# clause head, of an alternative and of its condition; FR-COMP-038 AC 17) write what 1.1.7 wrote:
+# guards stay, alternatives with a condition become guards, `otherwise` that uses the parameters
+# becomes a clause, and alternatives on one value stay
+cat > fmtjoin.ridgun <<'EOF'
+fn :: clamp Int Int Int => Int
+      clamp lo hi n =
+        | n < lo => lo
+        | n > hi => hi
+        | otherwise => n
+
+fn :: walk Int Int => Int
+      walk n acc =  (n, acc) ->
+        | (0, a) => a
+        | (m, a) and m > 100 => walk (m - 2) (a + 2)
+        | (m, a) => walk (m - 1) (a + 1)
+
+fn :: pair sum Int Int => Int
+      pair sum a b =  (a, b) ->
+        | (0, y) => y
+        | (x, 0) => x
+        | otherwise => a + b
+
+fn :: label Int => String
+      label n =  n ->
+        | 0 => "zero"
+        | otherwise => "many"
+
+fn :: main => ()
+      main =  echo (clamp 0 9 12) (walk 104 0) (pair sum 0 5) (pair sum 3 4) (label 0)
+EOF
+cat > fmtjoin.want <<'EOF'
+fn :: clamp Int Int Int => Int
+      clamp lo  hi  n   =
+        | n < lo => lo
+        | n > hi => hi
+        | otherwise => n
+
+fn :: walk Int Int => Int
+      walk 0   a   =  a
+      walk m   a   =
+        | m > 100 => walk (m - 2) (a + 2)
+        | otherwise => walk (m - 1) (a + 1)
+
+fn :: pair sum Int Int => Int
+      pair sum 0   y   =  y
+      pair sum x   0   =  x
+      pair sum a   b   =  a + b
+
+fn :: label Int => String
+      label n   =  n ->
+        | 0 => "zero"
+        | otherwise => "many"
+
+fn :: main => ()
+      main =  echo (clamp 0 9 12) (walk 104 0) (pair sum 0 5) (pair sum 3 4) (label 0)
+EOF
+cp fmtjoin.ridgun fmtjoin0.ridgun
+timeout 120 stable format fmtjoin.ridgun > fmtjoin1.txt 2>&1
+timeout 120 ridgunc build fmtjoin0.ridgun -o fmtjoin0 > fmtjoin2.txt 2>&1
+timeout 120 ridgunc build fmtjoin.ridgun -o fmtjoin > fmtjoin3.txt 2>&1
+if cmp -s fmtjoin.ridgun fmtjoin.want && [ -x fmtjoin0 ] && [ -x fmtjoin ] && [ "$(timeout 20 ./fmtjoin0)" = "$(timeout 20 ./fmtjoin)" ]; then ok "stable format writes clause heads, conditions and otherwise as before, and the program gives the same output"; else bad "stable format wrote clause heads, conditions or otherwise in another way, or the program changed"; diff fmtjoin.want fmtjoin.ridgun | head -12; fi
+
 cd /
 [ "$failed" -eq 0 ] && echo "the build tool holds"
 exit "$failed"

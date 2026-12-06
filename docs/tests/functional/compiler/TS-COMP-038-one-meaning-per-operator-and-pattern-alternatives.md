@@ -78,8 +78,12 @@ automated_in:
 | `checks/callees_generics_constructors_fields_and_agent_steps_are_typed` | AC 17 (result, targets) | A function given as a parameter, generic calls, constructors, a field written with `with`, two agents whose step is a lambda (state; state and reply), on both back ends |
 | `checks/what_is_right_next_to_the_errors_builds` | AC 17 (neighbours) | Tensors of the same size, a field write that keeps the others, a `mut` name written again |
 | `tests/runtime/run-parse-time.sh` (type check) | AC 17 (speed, memory) | The phase "typecheck and analysis" of 2000 such functions takes at most 3 times the one of 1000 plus 300 ms (about 950 ms with 1.1.6 and with 1.1.7), and the peak memory at most 3 times plus 100 MB |
+| `tests/runtime/run-modules.sh` (where a name is found) | AC 17 (result, errors, neighbours, targets, context) | The module itself before its imports, direct imports before what they offer by `export`, functions, constructors and fields through two exports (also built for wasm32), a constructor and a field of a module not imported, names written with their module or its alias |
+| `tests/runtime/run-parse-time.sh` (names offered by export) | AC 17 (speed, memory) | 200 and 400 modules reached through one facade with `export`: the phase "parse" (about 1050 ms for 400 with 1.1.7 and with 1.1.8) and the peak memory |
+| `tests/runtime/run-stable.sh` (clause heads, conditions, otherwise) | AC 17 (neighbours, result) | `stable format` writes guards, alternatives with a condition, `otherwise` that uses the parameters and alternatives on one value as 1.1.7 did, and the program gives the same output |
 
 ## Not covered
+- The reading of a `where` line in the formatter is not covered: nothing calls it with its flag set (FINDINGS A35), so 1.1.8 left it as it was.
 - AC 17 compares the type checker with 1.1.6 on the paths it rewrote; the other passes of the compiler were not rewritten. A generic function called with a lambda argument whose parameter has no type (`xs map (x => same x "a")`) builds with 1.1.6 and with 1.1.7: the type variable of the lambda takes any type.
 - Alternatives in a program of several modules (a constructor of another module in an alternative).
 - A tensor pattern in an alternative.

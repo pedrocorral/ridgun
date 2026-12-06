@@ -7770,24 +7770,15 @@ fn :: select tier hits [String] String => String
       select tier hits (_:_:_) ident = "__ambiguous__." + ident
 
 fn :: lookup in mod scope String String [RModAlias] [RModAlias] => String
-      lookup in mod scope cur_mod ident aliases map =
-        own = own mods of cur_mod aliases
-        own_hits = lookup all mod keys own ident map []
-        lookup in mod scope tier1 cur_mod ident aliases map own_hits
-
-fn :: lookup in mod scope tier1 String String [RModAlias] [RModAlias] [String] => String
-      lookup in mod scope tier1 _ _ _ _ (h:_) = h
-      lookup in mod scope tier1 cur_mod ident aliases map [] =
-        direct_imps = direct imports of cur_mod aliases
-        direct_hits = lookup all mod keys direct_imps ident map []
-        lookup in mod scope tier2 cur_mod ident direct_imps aliases map (select tier hits direct_hits ident)
-
-fn :: lookup in mod scope tier2 String String [String] [RModAlias] [RModAlias] String => String
-      lookup in mod scope tier2 cur_mod ident direct_imps aliases map "" =
-        trans_imps = trans imports of cur_mod direct_imps aliases
-        trans_hits = lookup all mod keys trans_imps ident map []
-        prelude tier (select tier hits trans_hits ident) (lookup str map map ("prelude." + ident))
-      lookup in mod scope tier2 _ _ _ _ _ hit = hit
+      lookup in mod scope cur_mod ident aliases map =  (lookup all mod keys (own mods of cur_mod aliases) ident map []) ->
+        | h:_ => h
+        | otherwise =>
+          direct_imps = direct imports of cur_mod aliases
+          (select tier hits (lookup all mod keys direct_imps ident map []) ident) ->
+            | "" =>
+              trans_imps = trans imports of cur_mod direct_imps aliases
+              prelude tier (select tier hits (lookup all mod keys trans_imps ident map []) ident) (lookup str map map ("prelude." + ident))
+            | hit => hit
 
 fn :: key has base ident String String => Bool
       key has base ident k base =
@@ -8142,30 +8133,18 @@ fn :: resolve ctor ident String String [RModAlias] [RModAlias] => String
         | is builtin ctor ident c => c
         | otherwise =>
           c1 = expand mod alias c cur_mod aliases
-          resolve ctor ident step c1 cur_mod aliases ctor_map
-
-fn :: resolve ctor ident step String String [RModAlias] [RModAlias] => String
-      resolve ctor ident step c1 cur_mod aliases ctor_map =
-        | str contains c1 "." =>
-          in_scope = lookup in mod scope cur_mod c1 aliases ctor_map
-          in_direct = lookup str map ctor_map c1
-          resolve ctor dot fallback c1 in_scope in_direct
-        | otherwise =>
-          in_scope = lookup in mod scope cur_mod c1 aliases ctor_map
-          resolve ctor plain fallback c1 ctor_map in_scope
+          (lookup in mod scope cur_mod c1 aliases ctor_map) ->
+            | in_scope and (str contains c1 ".") => resolve ctor dot fallback c1 in_scope (lookup str map ctor_map c1)
+            | "" and (is builtin ctor ident c1) => c1
+            | "" and (map has base ident ctor_map c1) => "__unimported__." + c1
+            | "" => c1
+            | in_scope => in_scope
 
 fn :: resolve ctor dot fallback String String String => String
       resolve ctor dot fallback c1 "" in_direct = default if empty in_direct c1
       resolve ctor dot fallback _ in_scope in_direct =
         | str starts with in_scope "__ambiguous__." => default if empty in_direct in_scope
         | otherwise => in_scope
-
-fn :: resolve ctor plain fallback String [RModAlias] String => String
-      resolve ctor plain fallback c1 ctor_map "" =
-        | is builtin ctor ident c1 => c1
-        | map has base ident ctor_map c1 => "__unimported__." + c1
-        | otherwise => c1
-      resolve ctor plain fallback _ _ in_scope = in_scope
 
 fn :: rewrite pat RPattern String [RModAlias] [RModAlias] => RPattern
       rewrite pat (PatCons h t) cur_mod aliases ctor_map =
@@ -8347,30 +8326,12 @@ fn :: lookup all mod keys bst step [String] String (RNameMap String) [String] St
         lookup all mod keys bst ms ident map_bst (add unique seen end found acc)
 
 fn :: lookup in ctx scope RModCtx String (RNameMap String) => String
-      lookup in ctx scope ctx ident map_bst =
-        own_hits = lookup all mod keys bst (ctx own ctx) ident map_bst []
-        lookup in ctx scope tier1 ctx ident map_bst own_hits
-
-fn :: lookup in ctx scope tier1 RModCtx String (RNameMap String) [String] => String
-      lookup in ctx scope tier1 _ _ _ (h:_) = h
-      lookup in ctx scope tier1 ctx ident map_bst [] =
-        direct_hits = lookup all mod keys bst (ctx direct ctx) ident map_bst []
-        lookup in ctx scope tier2 ctx ident map_bst (select tier hits direct_hits ident)
-
-fn :: lookup in ctx scope tier2 RModCtx String (RNameMap String) String => String
-      lookup in ctx scope tier2 ctx ident map_bst "" =
-        trans_hits = lookup all mod keys bst (ctx trans ctx) ident map_bst []
-        prelude tier (select tier hits trans_hits ident) (str map get map_bst ("prelude." + ident))
-      lookup in ctx scope tier2 _ _ _ hit = hit
-
-fn :: resolve one type single dispatch String String RModCtx => String
-      resolve one type single dispatch t1 "" _ = t1
-      resolve one type single dispatch t1 "__multi__" ctx =
-        in_scope = lookup in ctx scope ctx t1 (ctx type bst ctx)
-        default if empty in_scope ("__unimported__." + t1)
-      resolve one type single dispatch t1 m0 ctx =
-        | str set has (ctx vis set ctx) m0 => t1
-        | otherwise => "__unimported__." + t1
+      lookup in ctx scope ctx ident map_bst =  (lookup all mod keys bst (ctx own ctx) ident map_bst []) ->
+        | h:_ => h
+        | otherwise =>
+          (select tier hits (lookup all mod keys bst (ctx direct ctx) ident map_bst []) ident) ->
+            | "" => prelude tier (select tier hits (lookup all mod keys bst (ctx trans ctx) ident map_bst []) ident) (str map get map_bst ("prelude." + ident))
+            | hit => hit
 
 -- ── A name said with the module that brings it (FR-COMP-032) ──
 -- `abstract.TableDef` when `abstract` does not define `TableDef` but offers it (`export`): the
@@ -8384,30 +8345,25 @@ fn :: name through module String [RModAlias] (RNameMap String) => String
 fn :: through hops [String] String [RModAlias] (RNameMap String) Int => String
       through hops mods ident aliases map left =
         | left <= 0 or (str contains ident ".") => ""
-        | otherwise => through hop next (filter out mods (expand renames list (collect exps for mods mods aliases []) aliases []) mods) ident aliases map left
-
-fn :: through hop next [String] String [RModAlias] (RNameMap String) Int => String
-      through hop next [] _ _ _ _ =  ""
-      through hop next next_mods ident aliases map left =
-        through pick (select tier hits (lookup all mod keys bst next_mods ident map []) ident) next_mods ident aliases map left
-
-fn :: through pick String [String] String [RModAlias] (RNameMap String) Int => String
-      through pick "" next_mods ident aliases map left =  through hops next_mods ident aliases map (left - 1)
-      through pick hit _ _ _ _ _ =  hit
-
-fn :: resolve one type step ctx String RModCtx [RModAlias] => String
-      resolve one type step ctx t1 ctx aliases =
-        | str contains t1 "." => default if empty (str map get (ctx type bst ctx) t1) (default if empty (name through module t1 aliases (ctx type bst ctx)) t1)
         | otherwise =>
-          m0 = str map get (ctx type single ctx) t1
-          resolve one type single dispatch t1 m0 ctx
+          (filter out mods (expand renames list (collect exps for mods mods aliases []) aliases []) mods) ->
+            | [] => ""
+            | next_mods =>
+              (select tier hits (lookup all mod keys bst next_mods ident map []) ident) ->
+                | "" => through hops next_mods ident aliases map (left - 1)
+                | hit => hit
 
 fn :: resolve one type ident ctx String String RModCtx [RModAlias] => String
       resolve one type ident ctx tok cur_mod ctx aliases =
         | (not (is upper ident tok)) or (is builtin or poly type tok) => tok
-        | otherwise =>
-          t1 = expand mod alias tok cur_mod aliases
-          resolve one type step ctx t1 ctx aliases
+        | otherwise => (expand mod alias tok cur_mod aliases) ->
+          | t1 and (str contains t1 ".") => default if empty (str map get (ctx type bst ctx) t1) (default if empty (name through module t1 aliases (ctx type bst ctx)) t1)
+          | t1 =>
+            (str map get (ctx type single ctx) t1) ->
+              | "" => t1
+              | "__multi__" => default if empty (lookup in ctx scope ctx t1 (ctx type bst ctx)) ("__unimported__." + t1)
+              | m0 and (str set has (ctx vis set ctx) m0) => t1
+              | otherwise => "__unimported__." + t1
 
 fn :: rewrite type str loop ctx String Int Int String RModCtx [RModAlias] String => String
       rewrite type str loop ctx s pos len cur_mod ctx aliases acc =
@@ -8430,31 +8386,17 @@ fn :: rewrite type str list ctx [String] String RModCtx [RModAlias] => [String]
       rewrite type str list ctx (t:ts) cur_mod ctx aliases =
         [rewrite type str ctx t cur_mod ctx aliases] :: (rewrite type str list ctx ts cur_mod ctx aliases)
 
-fn :: resolve ctor single dispatch String String RModCtx => String
-      resolve ctor single dispatch c1 "" _ = c1
-      resolve ctor single dispatch c1 "__multi__" ctx =
-        in_scope = lookup in ctx scope ctx c1 (ctx ctor bst ctx)
-        default if empty in_scope ("__unimported__." + c1)
-      resolve ctor single dispatch c1 m0 ctx =
-        | str set has (ctx vis set ctx) m0 => c1
-        | otherwise => "__unimported__." + c1
-
 fn :: resolve ctor ident ctx String String RModCtx [RModAlias] => String
       resolve ctor ident ctx c cur_mod ctx aliases =
         | is builtin ctor ident c => c
-        | otherwise =>
-          c1 = expand mod alias c cur_mod aliases
-          resolve ctor ident ctx step c1 ctx aliases
-
-fn :: resolve ctor ident ctx step String RModCtx [RModAlias] => String
-      resolve ctor ident ctx step c1 ctx aliases =
-        | str contains c1 "." =>
-          in_scope = lookup in ctx scope ctx c1 (ctx ctor bst ctx)
-          in_direct = str map get (ctx ctor bst ctx) c1
-          resolve ctor dot fallback c1 in_scope (default if empty in_direct (name through module c1 aliases (ctx ctor bst ctx)))
-        | otherwise =>
-          m0 = str map get (ctx ctor single ctx) c1
-          resolve ctor single dispatch c1 m0 ctx
+        | otherwise => (expand mod alias c cur_mod aliases) ->
+          | c1 and (str contains c1 ".") => resolve ctor dot fallback c1 (lookup in ctx scope ctx c1 (ctx ctor bst ctx)) (default if empty (str map get (ctx ctor bst ctx) c1) (name through module c1 aliases (ctx ctor bst ctx)))
+          | c1 =>
+            (str map get (ctx ctor single ctx) c1) ->
+              | "" => c1
+              | "__multi__" => default if empty (lookup in ctx scope ctx c1 (ctx ctor bst ctx)) ("__unimported__." + c1)
+              | m0 and (str set has (ctx vis set ctx) m0) => c1
+              | otherwise => "__unimported__." + c1
 
 fn :: rewrite pat ctx RPattern String RModCtx [RModAlias] => RPattern
       rewrite pat ctx (PatCons h t) cur_mod ctx aliases =
@@ -8489,31 +8431,18 @@ fn :: lookup all mod ff ctx step [String] String RModCtx [String] String => [Str
       lookup all mod ff ctx step ms base ctx acc found =
         lookup all mod fn or field ctx ms base ctx (add unique seen end found acc)
 
-fn :: lookup scoped ff dispatch String String RModCtx => String
-      lookup scoped ff dispatch base "" _ = lookup scoped ff t3 base ""
-      lookup scoped ff dispatch base "__multi__" ctx =
-        own_hits = lookup all mod fn or field ctx (ctx own ctx) base ctx []
-        lookup scoped ff ctx t1 base ctx own_hits
-      lookup scoped ff dispatch base m0 ctx =
-        | str set has (ctx vis set ctx) m0 => base
-        | otherwise => lookup scoped ff t3 base ""
-
 fn :: lookup scoped fn or field ctx String RModCtx => String
-      lookup scoped fn or field ctx base ctx =
-        m0 = str map get (ctx ff single ctx) base
-        lookup scoped ff dispatch base m0 ctx
-
-fn :: lookup scoped ff ctx t1 String RModCtx [String] => String
-      lookup scoped ff ctx t1 _ _ (h:_) = h
-      lookup scoped ff ctx t1 base ctx [] =
-        direct_hits = lookup all mod fn or field ctx (ctx direct ctx) base ctx []
-        lookup scoped ff ctx t2 base ctx (select tier hits direct_hits base)
-
-fn :: lookup scoped ff ctx t2 String RModCtx String => String
-      lookup scoped ff ctx t2 base ctx "" =
-        trans_hits = lookup all mod fn or field ctx (ctx trans ctx) base ctx []
-        lookup scoped ff t3 base (prelude tier (select tier hits trans_hits base) (lookup mod fn or field ctx "prelude" base ctx))
-      lookup scoped ff ctx t2 _ _ hit = hit
+      lookup scoped fn or field ctx base ctx =  (str map get (ctx ff single ctx) base) ->
+        | "" => lookup scoped ff t3 base ""
+        | "__multi__" =>
+          (lookup all mod fn or field ctx (ctx own ctx) base ctx []) ->
+            | h:_ => h
+            | otherwise =>
+              (select tier hits (lookup all mod fn or field ctx (ctx direct ctx) base ctx []) base) ->
+                | "" => lookup scoped ff t3 base (prelude tier (select tier hits (lookup all mod fn or field ctx (ctx trans ctx) base ctx []) base) (lookup mod fn or field ctx "prelude" base ctx))
+                | hit => hit |.
+        | m0 and (str set has (ctx vis set ctx) m0) => base
+        | otherwise => lookup scoped ff t3 base ""
 
 fn :: lookup scoped ff t3 String String => String
       lookup scoped ff t3 base "" =
@@ -8619,48 +8548,28 @@ fn :: resolve lower ident String String [String] RModCtx [RModAlias] [RModAlias]
       resolve lower ident v cur_mod locals special_ff aliases fn_map _ =
         | list contains locals v => v
         | (not (str contains v ".")) and (not (is in ctx sp set v special_ff)) => v
-        | otherwise =>
-          v1 = expand mod alias v cur_mod aliases
-          resolve lower ident step v1 special_ff fn_map aliases
-
-fn :: resolve lower ident step String RModCtx [RModAlias] [RModAlias] => String
-      resolve lower ident step v1 ctx fn_map aliases =
-        | str contains v1 "." =>
-          in_fn = str map get (ctx fn bst ctx) v1
-          in_fld = str map get (ctx field bst ctx) v1
-          default if empty in_fn (default if empty in_fld (default if empty (name through module v1 aliases (ctx fn bst ctx)) (default if empty (name through module v1 aliases (ctx field bst ctx)) v1)))
-        | (head as written v1 ctx) != v1 => head as written v1 ctx
-        | otherwise =>
-          in_scope = lookup scoped fn or field ctx v1 ctx
-          resolve lower plain fallback v1 ctx fn_map in_scope
-
-fn :: resolve lower plain fallback String RModCtx [RModAlias] String => String
-      resolve lower plain fallback v1 ctx fn_map "" =
-        | is mixfix reserved word v1 => v1
-        | ((str map get (ctx ff single ctx) v1) != "") and (not (scope has word part ctx ctx v1 fn_map)) => "__unimported__." + v1
-        | otherwise => v1
-      resolve lower plain fallback _ _ _ in_scope = in_scope
-
-fn :: resolve field single dispatch String String RModCtx => String
-      resolve field single dispatch f1 "" _ = f1
-      resolve field single dispatch f1 "__multi__" ctx =
-        in_scope = lookup in ctx scope ctx f1 (ctx field bst ctx)
-        default if empty in_scope ("__unimported__." + f1)
-      resolve field single dispatch f1 m0 ctx =
-        | str set has (ctx vis set ctx) m0 => f1
-        | otherwise => "__unimported__." + f1
+        | otherwise => (expand mod alias v cur_mod aliases) ->
+          | v1 and (str contains v1 ".") =>
+            in_fn = str map get (ctx fn bst special_ff) v1
+            in_fld = str map get (ctx field bst special_ff) v1
+            default if empty in_fn (default if empty in_fld (default if empty (name through module v1 aliases (ctx fn bst special_ff)) (default if empty (name through module v1 aliases (ctx field bst special_ff)) v1)))
+          | v1 and (head as written v1 special_ff) != v1 => head as written v1 special_ff
+          | v1 =>
+            (lookup scoped fn or field ctx v1 special_ff) ->
+              | "" and (is mixfix reserved word v1) => v1
+              | "" and ((str map get (ctx ff single special_ff) v1) != "") and (not (scope has word part ctx special_ff v1 fn_map)) => "__unimported__." + v1
+              | "" => v1
+              | in_scope => in_scope
 
 fn :: resolve field str String String RModCtx [RModAlias] => String
-      resolve field str fname cur_mod ctx aliases =
-        f1 = expand mod alias fname cur_mod aliases
-        resolve field str step f1 ctx
-
-fn :: resolve field str step String RModCtx => String
-      resolve field str step f1 ctx =
-        | str contains f1 "." => default if empty (str map get (ctx field bst ctx) f1) f1
-        | otherwise =>
-          m0 = str map get (ctx field single ctx) f1
-          resolve field single dispatch f1 m0 ctx
+      resolve field str fname cur_mod ctx aliases =  (expand mod alias fname cur_mod aliases) ->
+        | f1 and (str contains f1 ".") => default if empty (str map get (ctx field bst ctx) f1) f1
+        | f1 =>
+          (str map get (ctx field single ctx) f1) ->
+            | "" => f1
+            | "__multi__" => default if empty (lookup in ctx scope ctx f1 (ctx field bst ctx)) ("__unimported__." + f1)
+            | m0 and (str set has (ctx vis set ctx) m0) => f1
+            | otherwise => "__unimported__." + f1
 
 fn :: try consume mod words String String [RExpr] [RExpr] RModCtx => String [RExpr] [RExpr]
       try consume mod words m acc_base consumed args ctx =  args ->

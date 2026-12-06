@@ -21,6 +21,11 @@
 #      field written with `with`, statements that bind names, a call with a list of
 #      arguments: 1000 and 2000. The same bound of time; and the peak memory of the compiler
 #      for 2000 is at most 3 times the one for 1000 plus 100 MB.
+#   6. A program that reaches the functions of N modules through a module that offers them
+#      all with `export`, each call naming its function without the module: 200 and 400
+#      modules. Every name is found by the lookups of the parser that 1.1.8 joined with
+#      alternatives (FR-COMP-038 AC 17): the module itself, its imports, then what they offer.
+#      The same bound of time on the phase "parse", and of memory as in 5.
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -147,6 +152,32 @@ gen_types() {
     print "fn :: main => ()" > f
     print "      main =  echo ((t20 size (Flat20x1 1 2)) + (right1x1 (Pair1x1 3 4)))" > f
   }'
+}
+
+# gen_exports <n> <dir>: the modules of gen_modules, a facade that imports and exports them
+# all, and a main.ridgun that imports only the facade and calls one function of each module.
+# The program prints the sum of (mi f(i % 20 + 1) 1) for i from 1 to n.
+gen_exports() {
+  gen_modules "$1" "$2"
+  awk -v n="$1" -v d="$2" 'BEGIN {
+    f = d "/facade.ridgun"
+    for (i = 1; i <= n; i++) print "import m" i > f
+    for (i = 1; i <= n; i++) print "export m" i > f
+    close(f)
+    f = d "/main.ridgun"
+    print "import facade" > f
+    print "" > f
+    print "fn :: main => ()" > f
+    print "      main =" > f
+    print "        t0 = 0" > f
+    for (i = 1; i <= n; i++) print "        t" i " = t" (i - 1) " + (m" i " f" (i % 20 + 1) " 1)" > f
+    print "        echo t" n > f
+  }'
+}
+
+# exports_total <n>: what the program of gen_exports <n> prints.
+exports_total() {
+  awk -v n="$1" 'BEGIN { t = 0; for (i = 1; i <= n; i++) t += 1 + (i % 20 + 1); print t }'
 }
 
 # gen_checks <n> <file>: step s0 .. step sn; each takes a box apart, calls `apply` with a
@@ -285,17 +316,27 @@ peak_kb() {
   wait "$pid" || top=0
   echo "$top"
 }
-ms=$(peak_kb checks small.ridgun)
-ml=$(peak_kb checks large.ridgun)
-if [ "$ms" -eq 0 ] || [ "$ml" -eq 0 ]; then
-  echo "FAIL  type check memory: a build failed ($ms KB, $ml KB)"
-  failed=1
-elif [ "$ml" -le $((ms * 3 + 100000)) ]; then
-  echo "ok    type check memory: 2000 functions take $ml KB, 1000 take $ms KB"
-else
-  echo "FAIL  type check memory: 2000 functions take $ml KB, over 3 times the $ms KB of 1000 plus 100 MB"
-  failed=1
-fi
+# memory <what> <small n> <large n> <small KB> <large KB>
+memory() {
+  if [ "$4" -eq 0 ] || [ "$5" -eq 0 ]; then
+    echo "FAIL  $1 memory: a build failed ($4 KB, $5 KB)"
+    failed=1
+  elif [ "$5" -le $(($4 * 3 + 100000)) ]; then
+    echo "ok    $1 memory: $3 take $5 KB, $2 take $4 KB"
+  else
+    echo "FAIL  $1 memory: $3 take $5 KB, over 3 times the $4 KB of $2 plus 100 MB"
+    failed=1
+  fi
+}
+memory "type check" 1000 2000 "$(peak_kb checks small.ridgun)" "$(peak_kb checks large.ridgun)"
+
+gen_exports 200 exp200
+gen_exports 400 exp400
+ts=$(parse_ms exp200 main.ridgun prog)
+tl=$(parse_ms exp400 main.ridgun prog)
+check "names offered by export" 200 400 "$ts" "$tl" exp200/prog.log exp400/prog.log
+prints "names offered by export" exp400/prog "$(exports_total 400)"
+memory "names offered by export" 200 400 "$(peak_kb exp200 main.ridgun)" "$(peak_kb exp400 main.ridgun)"
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"

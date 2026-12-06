@@ -1287,9 +1287,7 @@ The section resolves names across modules. The alias list (`[RModAlias]`) holds 
 | `lookup all mod keys step` | 7345 | Goes on with `lookup all mod keys`; adds the value found when it is not `""`. | |
 | `prelude tier` | 7352 | Gives the hit when there is one, else the prelude's definition. Comment: the last tier (FR-COMP-024). | |
 | `select tier hits` | 7356 | No hit: `""`. One hit: that hit. Two or more: `"__ambiguous__." + ident`. | |
-| `lookup in mod scope` | 7361 | Looks up an identifier in the own modules of the current module, then calls tier 1. | Computes `own mods of` at each call (linear list). |
-| `lookup in mod scope tier1` | 7367 | An own hit: gives the first one. None: looks in the direct imports and calls tier 2. | Computes `direct imports of` at each call. |
-| `lookup in mod scope tier2` | 7374 | No hit so far: looks in the transitive imports, then in `prelude.<ident>`. Else gives the hit. | Computes `trans imports of` at each call. |
+| `lookup in mod scope` | 7361 | Looks up an identifier in the own modules of the current module, then calls tier 1. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: An own hit: gives the first one. None: looks in the direct imports and calls tier 2. Then: No hit so far: looks in the transitive imports, then in `prelude.<ident>`. Else gives the hit. | Computes `own mods of` at each call (linear list). |
 | `key has base ident` | 7381 | True when a key has a dot and its base name is the given one. | |
 | `map has base ident` | 7385 | True when a key of the linear map has the given base name. | Walks the map. |
 | `type mod map` | 7395 | Builds a map from the name of each scoped type whose Bool field (the `expand` flag) is False to `":" + module`, or `"__multi__"` when two modules declare the name (`fn mod map step`). | One walk of the types. Comment: up to 1.0.68 each type, field and constructor read the whole list of types to ask it (docs/compiler/FINDINGS.md, B25). |
@@ -1342,10 +1340,8 @@ The section resolves names across modules. The alias list (`[RModAlias]`) holds 
 | `rewrite type str` | 7712 | Rewrites a type string from position 0 (linear maps). | |
 | `rewrite type str list` | 7716 | Rewrites each type string of a list. | Waits for the call: `[...] :: (rewrite type str list ts ...)`. |
 | `is builtin ctor ident` | 7721 | True for a primitive type constructor and for True, False, Some, None, Linux, MacOS, Windows, X86_64, Arm64. | |
-| `resolve ctor ident` | 7727 | Resolves a constructor name against the linear maps: built-ins stay; else expands the module alias and calls the step. | Version on linear lists; the `ctx` version is at line 6595. |
-| `resolve ctor ident step` | 7734 | Dotted name: scope lookup and direct lookup, then the dot fallback. Plain: scope lookup, then the plain fallback. | |
+| `resolve ctor ident` | 7727 | Resolves a constructor name against the linear maps: built-ins stay; else expands the module alias and calls the step. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Dotted name: scope lookup and direct lookup, then the dot fallback. Plain: scope lookup, then the plain fallback. Then: No hit: a built-in stays; a name that some module has becomes `"__unimported__." + name`; else the name. | Version on linear lists; the `ctx` version is at line 6595. |
 | `resolve ctor dot fallback` | 7744 | No scope hit: the direct entry, or the name. An `__ambiguous__.` scope hit: the direct entry when there is one. Else the scope hit. | |
-| `resolve ctor plain fallback` | 7750 | No hit: a built-in stays; a name that some module has becomes `"__unimported__." + name`; else the name. | `map has base ident` walks the map. |
 | `rewrite pat` | 7757 | Rewrites the constructor names inside a pattern (cons, tuple, constructor), with the linear maps. | Recursion on the pattern tree. |
 | `rewrite pat list` | 7766 | Rewrites each pattern of a list. | Waits for the call: `[...] :: (rewrite pat list ps ...)`. |
 | `collect pat bound vars` | 7771 | Adds the variables a pattern binds (`PatVar`, `PatSeqBind`, inside cons, tuple and constructor patterns) to the accumulator. | `[v] :: acc` in front of the accumulator. |
@@ -1378,10 +1374,7 @@ The section resolves names across modules. The alias list (`[RModAlias]`) holds 
 | `ctx word mod` | 7920 | Gives field 13: the word-to-module map. | |
 | `lookup all mod keys bst` | 7923 | Same as `lookup all mod keys`, with an `RNameMap String` in place of the linear map. | One map lookup for each module. |
 | `lookup all mod keys bst step` | 7929 | Goes on with `lookup all mod keys bst`; adds the value found when it is not `""`. | |
-| `lookup in ctx scope` | 7935 | Looks up an identifier in the own modules of a `ModCtx`, then calls tier 1. | Uses the lists stored in the context; no walk of the alias list. |
-| `lookup in ctx scope tier1` | 7940 | An own hit: gives the first one. None: looks in the direct imports and calls tier 2. | |
-| `lookup in ctx scope tier2` | 7946 | No hit so far: looks in the transitive imports, then in `prelude.<ident>`. Else gives the hit. | |
-| `resolve one type single dispatch` | 7952 | Takes a type name and its entry in the single-module map. No entry: the name. `"__multi__"`: the scope lookup, or `"__unimported__." + name`. One module: the name when the module is visible, else `"__unimported__." + name`. | |
+| `lookup in ctx scope` | 7935 | Looks up an identifier in the own modules of a `ModCtx`, then calls tier 1. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: An own hit: gives the first one. None: looks in the direct imports and calls tier 2. Then: No hit so far: looks in the transitive imports, then in `prelude.<ident>`. Else gives the hit. | Uses the lists stored in the context; no walk of the alias list. |
 
 ## A name said with the module that brings it (FR-COMP-032) (lines 6529-7489)
 
@@ -1392,26 +1385,18 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `name through module` | 7966 | Takes a qualified name `<module>.<name>`, the aliases and a map. Gives the entry of the nearest module that `<module>` exports and that has the name, or `""`. | Limit: 3 steps. |
-| `through hops` | 7970 | Gives `""` when no step is left or the identifier has a dot. Else finds the modules the current ones export (renames expanded, current ones removed) and calls `through hop next`. | Walks of the alias list for each step. |
-| `through hop next` | 7975 | No next module: `""`. Else looks up the identifier in the next modules and calls `through pick` with the tier result. | |
-| `through pick` | 7980 | No hit: one more step from the next modules. A hit: the hit (it can be `__ambiguous__.<name>`). | |
-| `resolve one type step ctx` | 7984 | Dotted name: its entry in the type map, else `name through module`, else the name. Plain: reads the single-module map and calls `resolve one type single dispatch`. | |
-| `resolve one type ident ctx` | 7991 | Resolves one type word with a `ModCtx`. A word without a capital first letter, or a built-in type, stays. | `expand mod alias` walks the alias list for a dotted word. |
+| `through hops` | 7970 | Gives `""` when no step is left or the identifier has a dot. Else finds the modules the current ones export (renames expanded, current ones removed) and calls `through hop next`. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: No next module: `""`. Else looks up the identifier in the next modules and calls `through pick` with the tier result. Then: No hit: one more step from the next modules. A hit: the hit (it can be `__ambiguous__.<name>`). | Walks of the alias list for each step. |
+| `resolve one type ident ctx` | 7991 | Resolves one type word with a `ModCtx`. A word without a capital first letter, or a built-in type, stays. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Dotted name: its entry in the type map, else `name through module`, else the name. Plain: reads the single-module map and calls `resolve one type single dispatch`. Then: Takes a type name and its entry in the single-module map. No entry: the name. `"__multi__"`: the scope lookup, or `"__unimported__." + name`. One module: the name when the module is visible, else `"__unimported__." + name`. | `expand mod alias` walks the alias list for a dotted word. |
 | `rewrite type str loop ctx` | 7998 | Walks a type string and replaces each identifier by its resolved name (`ModCtx` version). | Tail call. Joins strings at each step, one character at a time outside identifiers. |
 | `rewrite type str ctx` | 8010 | Rewrites a type string from position 0. | |
 | `rewrite type str list ctx` | 8014 | Rewrites each type string of a list. | Waits for the call: `[...] :: (rewrite type str list ctx ts ...)`. Short list (parameter types). |
-| `resolve ctor single dispatch` | 8019 | Same rule as `resolve one type single dispatch`, for a constructor and the constructor maps. | |
-| `resolve ctor ident ctx` | 8028 | Resolves a constructor name with a `ModCtx`: built-ins stay; else expands the module alias and calls the step. | |
-| `resolve ctor ident ctx step` | 8035 | Dotted name: scope lookup, direct entry, `name through module`, then `resolve ctor dot fallback`. Plain: the single-module map and `resolve ctor single dispatch`. | |
+| `resolve ctor ident ctx` | 8028 | Resolves a constructor name with a `ModCtx`: built-ins stay; else expands the module alias and calls the step. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Dotted name: scope lookup, direct entry, `name through module`, then `resolve ctor dot fallback`. Plain: the single-module map and `resolve ctor single dispatch`. Then: Same rule as `resolve one type single dispatch`, for a constructor and the constructor maps. | |
 | `rewrite pat ctx` | 8045 | Rewrites the constructor names inside a pattern (`ModCtx` version). | Recursion on the pattern tree. |
 | `rewrite pat list ctx` | 8054 | Rewrites each pattern of a list. | Waits for the call: `[...] :: (rewrite pat list ctx ps ...)`. |
 | `lookup mod fn or field ctx` | 8059 | Gives the entry of `<module>.<base>` in the function map, else in the field map, else `""`. | |
 | `lookup all mod fn or field ctx` | 8066 | Collects that entry for each module of a list, without duplicates. | |
 | `lookup all mod ff ctx step` | 8072 | Goes on with `lookup all mod fn or field ctx`; adds the value found when it is not `""`. | |
-| `lookup scoped ff dispatch` | 8078 | Takes a base name and its entry in the function-or-field single map. No entry: tier 3. `"__multi__"`: the own modules, then tier 1. One module: the name when the module is visible, else tier 3. | |
-| `lookup scoped fn or field ctx` | 8087 | Gives the name a function or field has in the scope of a `ModCtx`, or `""`. | |
-| `lookup scoped ff ctx t1` | 8092 | An own hit: gives the first one. None: looks in the direct imports and calls tier 2. | |
-| `lookup scoped ff ctx t2` | 8098 | No hit so far: looks in the transitive imports, then the prelude, then tier 3. Else gives the hit. | |
+| `lookup scoped fn or field ctx` | 8087 | Gives the name a function or field has in the scope of a `ModCtx`, or `""`. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Takes a base name and its entry in the function-or-field single map. No entry: tier 3. `"__multi__"`: the own modules, then tier 1. One module: the name when the module is visible, else tier 3. Then: An own hit: gives the first one. None: looks in the direct imports and calls tier 2. Then: No hit so far: looks in the transitive imports, then the prelude, then tier 3. Else gives the hit. | |
 | `lookup scoped ff t3` | 8104 | No hit: gives the name when it is a standard built-in or has a built-in arity (`builtin arity map`), else `""`. A hit: the hit. | |
 | `ident has word part` | 8110 | True when `word` is the whole name or one of its words between underscores (start, middle or end). | |
 | `fn map has vis word part` | 8114 | True when a key of the linear function map belongs to a visible module and its base name has the word as a part. | Walks the whole function map. |
@@ -1426,12 +1411,8 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 | `is in ctx sp step` | 8187 | Takes an entry of the function-or-field single map. `""`: False. `"__multi__"`: True. One module: True when that module is not visible. | |
 | `is in ctx sp set` | 8192 | True when a name needs scope resolution: several modules have it, or one module that is not visible. | |
 | `call candidates in special set` | 8197 | True when the head name, a following lower-case word, or a longer name made with the following words (`head_word`) needs scope resolution. | Not a tail call (the recursive call is inside `or`). Depth: the number of leading lower-case word arguments. |
-| `resolve lower ident` | 8204 | Resolves a lower-case name. A local stays. A name without a dot that does not need scope resolution stays. Else expands the module alias and calls the step. | `list contains` on the locals. The last parameter is not used. |
-| `resolve lower ident step` | 8212 | Dotted name: the function map, the field map, `name through module` on each, else the name. A name that `head as written` changes: that result. Else the scope lookup and the plain fallback. | Calls `head as written` twice. |
-| `resolve lower plain fallback` | 8223 | No hit: a reserved word stays; a name that some module has, and that is not a word of a name in scope, becomes `"__unimported__." + name`; else the name. A hit: the hit. | |
-| `resolve field single dispatch` | 8230 | Same rule as `resolve one type single dispatch`, for a field and the field maps. | |
-| `resolve field str` | 8239 | Resolves a field name: expands the module alias and calls the step. | |
-| `resolve field str step` | 8244 | Dotted name: its entry in the field map, or the name. Plain: the field single map and `resolve field single dispatch`. | |
+| `resolve lower ident` | 8204 | Resolves a lower-case name. A local stays. A name without a dot that does not need scope resolution stays. Else expands the module alias and calls the step. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Dotted name: the function map, the field map, `name through module` on each, else the name. A name that `head as written` changes: that result. Else the scope lookup and the plain fallback. Then: No hit: a reserved word stays; a name that some module has, and that is not a word of a name in scope, becomes `"__unimported__." + name`; else the name. A hit: the hit. | `list contains` on the locals. The last parameter is not used. |
+| `resolve field str` | 8239 | Resolves a field name: expands the module alias and calls the step. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Dotted name: its entry in the field map, or the name. Plain: the field single map and `resolve field single dispatch`. Then: Same rule as `resolve one type single dispatch`, for a field and the field maps. | |
 | `try consume mod words` | 8251 | Takes a module, a base name, the words consumed and the arguments. Tries to make a longer name of that module with the following lower-case word arguments (`base_word`). Gives the resolved name, the words consumed and the arguments left. | Not a tail call: calls itself, then `select mod words`. `consumed :: [EVar w]` at each word. Passes the matched list on as `((EVar w):rest)`. Short list (the arguments of one call). |
 | `select mod words` | 8261 | The longer name gave nothing: looks up the name at this length. Else keeps the longer match. | |
 | `try consume scoped words` | 8266 | Same as `try consume mod words`, with the scope lookup (`lookup scoped fn or field ctx`) in place of one module. | Not a tail call. `consumed :: [EVar w]`. Passes the matched list on as `((EVar w):rest)`. Short list. |

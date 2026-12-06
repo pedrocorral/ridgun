@@ -2,7 +2,7 @@
 # @tests TS-COMP-032
 # @tests TS-COMP-012
 # @tests TS-COMP-028
-# aspect: context
+# aspect: context, result, errors, neighbours, targets
 # Programs of several files: what a module sees of the others (FR-COMP-032).
 # The case suite builds one file at a time, so these projects are written here,
 # each in its own folder, and built with the compiler under test. A case says
@@ -11,6 +11,7 @@
 set -u
 ridgunc=${RIDGUNC:-bin/ridgunc}
 case "$ridgunc" in /*) ;; *) ridgunc="$PWD/$ridgunc" ;; esac
+repo=$PWD
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 failed=0
@@ -569,6 +570,144 @@ fn :: main => ()
         echo (first of xs) xs (first of (b_items b)) (b_items b) (tenth text) ((str to real (tenth text)) == (0.1 + 0.2)) ((real from bits (tenth bits)) == 0.1)
 EOF
 runs "4 [4, 5] 7 [7, 8] 0.30000000000000004 True True"
+
+# ── Where a name is found ─────────────────────────────────────
+# The lookups of the parser that find the module of a name were chains of helpers (a first
+# tier, a second tier, a fallback); 1.1.8 joins each into one function with alternatives
+# (FR-COMP-038 AC 17). Each case gives what 1.1.7 gave. The order of the search: the module
+# itself, the modules it imports, the modules they offer with `export`, the prelude.
+
+# runs both <text>: as runs, and the same program built for wasm32 prints <text> too.
+runs_both() {
+  runs "$1"
+  if sh "$repo/tests/wasm/build-case.sh" "$ridgunc" progw main.ridgun --quiet > buildw.log 2>&1; then
+    got=$(./progw 2>&1)
+    if [ "$got" = "$1" ]; then echo "ok    $name [wasm32]"; else echo "FAIL  $name [wasm32]: printed '$got', expected '$1'"; failed=1; fi
+  else
+    echo "FAIL  $name [wasm32]: the build failed"; cat buildw.log; failed=1
+  fi
+}
+
+new a_name_of_the_module_itself_wins_over_an_imported_one
+cat > lib.ridgun <<'EOF'
+fn :: twice Int => Int
+      twice n =  n * 20
+EOF
+cat > main.ridgun <<'EOF'
+import lib
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: main => ()
+      main =  echo (twice 21)
+EOF
+runs "42"
+
+new a_directly_imported_name_wins_over_one_offered_by_export
+cat > inner.ridgun <<'EOF'
+fn :: inner value Int => Int
+      inner value n =  n + 100
+EOF
+cat > facade.ridgun <<'EOF'
+import inner
+export inner
+EOF
+cat > direct.ridgun <<'EOF'
+fn :: inner value Int => Int
+      inner value n =  n + 1
+EOF
+cat > main.ridgun <<'EOF'
+import facade
+import direct
+
+fn :: main => ()
+      main =  echo (inner value 41)
+EOF
+runs "42"
+
+new functions_constructors_and_fields_through_two_exports
+cat > inner.ridgun <<'EOF'
+type Size = Small | Big Int
+
+type Box = width: Int, height: Int
+
+fn :: inner value Size => Int
+      inner value Small =  1
+      inner value (Big n) =  n
+EOF
+cat > middle.ridgun <<'EOF'
+import inner
+export inner
+EOF
+cat > facade.ridgun <<'EOF'
+import middle
+export middle
+EOF
+cat > main.ridgun <<'EOF'
+import facade
+
+fn :: main => ()
+      main =
+        b = Box 2 3
+        echo (inner value (Big 41)) (inner value Small) (width b) (height b)
+EOF
+runs_both "41 1 2 3"
+
+new a_constructor_of_a_module_not_imported_does_not_build
+cat > inner.ridgun <<'EOF'
+type Size = Small | Big Int
+EOF
+cat > facade.ridgun <<'EOF'
+import inner
+
+fn :: facade value Int => Int
+      facade value n =  n
+EOF
+cat > main.ridgun <<'EOF'
+import facade
+
+fn :: main => ()
+      main =  echo (facade value 1) (Big 2)
+EOF
+refuses "'Big' is in a module this one does not import: import that module, or the module you import must offer it with 'export'"
+
+new a_field_of_a_module_not_imported_does_not_build
+cat > inner.ridgun <<'EOF'
+type Box = width: Int, height: Int
+
+fn :: make box Int => Box
+      make box n =  Box n n
+EOF
+cat > facade.ridgun <<'EOF'
+import inner
+
+fn :: facade box Int => Box
+      facade box n =  make box n
+EOF
+cat > main.ridgun <<'EOF'
+import facade
+
+fn :: main => ()
+      main =  echo (width (facade box 3))
+EOF
+refuses "'width' is in a module this one does not import: import that module, or the module you import must offer it with 'export'"
+
+new names_written_with_their_module_or_its_alias
+cat > inner.ridgun <<'EOF'
+type Size = Small | Big Int
+
+fn :: inner value Size => Int
+      inner value Small =  1
+      inner value (Big n) =  n
+EOF
+cat > main.ridgun <<'EOF'
+import inner as i
+
+fn :: main => ()
+      main =  echo (i.inner value (i.Big 7)) (inner.inner value inner.Small)
+EOF
+runs "7 1"
 
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
