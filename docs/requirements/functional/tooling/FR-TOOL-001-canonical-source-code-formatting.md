@@ -55,13 +55,15 @@ Ridgun's column-aligned signatures (`fn ::` / `op ::`), pattern clauses, and `wh
 - **Guards and arms (FR-COMP-038)**: a guard or an arm line that ends with `=>` opens a block like `=`: its guards, arms or statements are `+2` from it. Up to 1.1.2 only `=` opened one (the guard form before 1.1.0), and nested guards were written at the column of the outer ones. Arms after a line that ends with `->` are `+2` from it (FR-COMP-038 Arms 10).
 - **The end of a block**: a line that ends with `|.` or `||.`, or a one-line `| otherwise => e`, ends its block (FR-COMP-038 Arms 11); the next line goes back. A line that the author wrote left of the computed column keeps its column, never left of the body: blocks are read by their indentation, so moving the line right would put it in the block above.
 - **Redundant closers**: the `|.` after a one-line `| otherwise => e`, at the end of the line or alone on the next one, is removed (from 1.1.3); a comment on the line stays. Every other `|.` and `||.` stays.
+- **Arms on the parameters become clauses** (from 1.1.5, FR-COMP-038 Arms 12): a clause whose whole body is arms on a tuple of its parameters, `walk n acc k =  (n, acc, k) ->`, is written as the clauses it is, when the rule of `armclauses.ridgun` says nothing can change (the rule the compiler and `--strict` use). Arms of one pattern become one clause with guards, the last `| otherwise =>`; a pattern with a space or `:` gets parentheses (`size (Some v) _`); a `_` whose parameter the result uses is written as the parameter; a result below its arm moves with its lines, two columns under the clause or its guard. Comments stay: the comment of the clause goes on a line before the clauses, the comment of an arm at the end of its first line, lines of comments between arms before the next arm. Arms that cannot be clauses stay as they are. The names an arm uses are read as every word of its condition and result, texts included: more names than it uses only leaves the arms as they are, so the text is never changed into a program with another meaning.
 - **Blank lines and comments**: Blank lines are emitted as empty lines (`""` with trailing whitespace stripped); standalone comment lines (`-- ...`) at the top level stay at column 0, and inside a function body follow the surrounding indentation.
 
 ## Acceptance Criteria
 - AC1: Given an unaligned Ridgun `.ridgun` file containing `fn ::` and `op ::` declarations with multiple clauses, guards, and `where` bindings, when `stable format <file>` is executed, then the file is rewritten in-place with aligned LHS columns ($C_0 = 6$), aligned `=>`/`=`/`->` columns ($C_{\text{arrow}}$), and 2-space structural indentation.
 - AC2: Given a project with `build.ridgun`, when `stable format` is executed with no path arguments, then all `.ridgun` files in `source_dir`, `test_dir`, and `build.ridgun` are formatted in-place.
-- AC3: Given any `.ridgun` file, both the unformatted original and the output of `stable format` SHALL pass `stable check` and compile identically with `ridgunc`.
+- AC3: Given any `.ridgun` file, the output of `stable format` SHALL pass `stable check` whenever the original does, and the program SHALL give the same output. Arms on the parameters that can be clauses fail `stable check` as written (FR-COMP-038 Arms 12) and pass it once formatted.
 - AC4: The compiler built from its sources after `stable format` is byte for byte the compiler built from the sources as written (checked for 1.1.3 on every source of `src/main/ridgun`).
+- AC5: Arms on the parameters that can be written as clauses are written as clauses, with guards, parentheses, moved results and kept comments; arms that cannot stay; a second run changes nothing; the program gives the same output and builds with `--strict` (`tests/runtime/run-stable.sh`, 1.1.5).
 
 ## Actors & Permissions
 - Any developer or CI pipeline invoking `stable format`.
@@ -72,4 +74,4 @@ Ridgun's column-aligned signatures (`fn ::` / `op ::`), pattern clauses, and `wh
 - Must preserve string literal contents (both `"..."` and `'...'`) and inline/standalone `--` comments.
 
 ## Out of scope
-- Enforcing formatting rules inside `ridgunc` as compiler errors or warnings.
+- Enforcing formatting rules inside `ridgunc` as compiler errors or warnings. (Arms on the parameters that can be clauses are refused by `--strict` as a rule of the language, FR-COMP-038 Arms 12, not as a rule of layout.)

@@ -16,7 +16,9 @@
 #     line ends (it wrote the two characters `\n`);
 #   - the help lists every command and flag; `--target` with nothing after it says so;
 #   - `stable format` leaves `arch ::` and `idem ::` declarations as the project writes them and
-#     puts their clauses back under the name (it moved them to column 0).
+#     puts their clauses back under the name (it moved them to column 0);
+#   - `stable format` writes arms on the parameters of a clause as clauses where nothing can
+#     change (FR-COMP-038 Arms 12).
 # Run from the repository root:  sh tests/runtime/run-stable.sh
 #   RIDGUNC=/path/to/ridgunc  STABLE=/path/to/stable
 set -u
@@ -310,6 +312,113 @@ timeout 120 stable format fmtdot.ridgun > fmtdot1.txt 2>&1
 cp fmtdot.want fmtdot2.ridgun
 timeout 120 stable format fmtdot2.ridgun > fmtdot2.txt 2>&1
 if cmp -s fmtdot.ridgun fmtdot.want && cmp -s fmtdot2.ridgun fmtdot.want; then ok "stable format drops the |. after a one-line otherwise, keeps the others, and indents nested guards"; else bad "stable format kept a |. after otherwise, dropped another, or indented nested guards wrong"; diff fmtdot.want fmtdot.ridgun | head -8; fi
+
+# result: arms on a tuple of the parameters that can be written as clauses are written as those
+# clauses (FR-COMP-038 Arms 12, 1.1.5): with guards where arms share a pattern, a constructor in
+# parentheses, a `_` whose parameter the result uses written as the parameter, a result below its
+# arm moved with its blank line, the comments kept; and arms that cannot be clauses stay arms (a
+# result that uses a parameter its pattern replaced, a condition followed by `otherwise`, a tuple
+# that is not only parameters, a last arm that does not take every value). A second run changes
+# nothing, the program gives the same output before and after, and the result builds with --strict.
+cat > fmtparam.ridgun <<'EOF'
+fn :: walk Int Int Int => Int
+      walk n acc k =  (n, acc, k) ->
+        | (0, a, _) => a
+        | (m, a, j) and j > 3 => walk (m - 1) (a + 2) 0
+        | (m, a, j) => walk (m - 1) (a + 1) (j + 1)
+
+fn :: size (Maybe Int) Int => String
+      size m d =  (m, d) ->   -- the clause
+        | (Some v, _) => "{v}"   -- a value
+-- before the last
+        | (_, x) => "none"
+
+fn :: name Int Int => String
+      name n k =  (n, k) ->
+        | (0, _) =>
+          m = k * 2
+
+          "zero {m}"
+        | otherwise => "n {n}"
+
+fn :: bump Int Int => String
+      bump n k =  (n, k) ->
+        | (0, j) => "kept {n + j}"
+        | otherwise => "kept {k}"
+
+fn :: both Int Int => String
+      both n k =  (n, k) ->
+        | (0, j) and j > 0 => "yes"
+        | otherwise => "no"
+
+fn :: shift Int Int => String
+      shift n k =  (n + 1, k) ->
+        | (1, _) => "one"
+        | otherwise => "other"
+
+fn :: split Int Int => String
+      split n k =  (n, k) ->
+        | (0, j) => "a"
+        | (1, j) => "b"
+
+fn :: main => ()
+      main =
+        echo (walk 10 0 0) (size (Some 4) 0) (size Nothing 1) (name 0 3) (name 4 1)
+        echo (bump 0 2) (bump 1 7) (both 0 1) (both 0 0) (shift 0 0) (split 1 1)
+EOF
+cat > fmtparam.want <<'EOF'
+fn :: walk Int Int Int => Int
+      walk 0   a   _   =  a
+      walk m   a   j   =
+        | j > 3 => walk (m - 1) (a + 2) 0
+        | otherwise => walk (m - 1) (a + 1) (j + 1)
+
+fn :: size (Maybe Int) Int => String
+      -- the clause
+      size (Some v)    _   =  "{v}" -- a value
+-- before the last
+      size _           x   =  "none"
+
+fn :: name Int Int => String
+      name 0   k   =
+        m = k * 2
+
+        "zero {m}"
+      name n   _   =  "n {n}"
+
+fn :: bump Int Int => String
+      bump n   k   =  (n, k) ->
+        | (0, j) => "kept {n + j}"
+        | otherwise => "kept {k}"
+
+fn :: both Int Int => String
+      both n   k   =  (n, k) ->
+        | (0, j) and j > 0 => "yes"
+        | otherwise => "no"
+
+fn :: shift Int Int => String
+      shift n   k   =  (n + 1, k) ->
+        | (1, _) => "one"
+        | otherwise => "other"
+
+fn :: split Int Int => String
+      split n   k   =  (n, k) ->
+        | (0, j) => "a"
+        | (1, j) => "b"
+
+fn :: main => ()
+      main =
+        echo (walk 10 0 0) (size (Some 4) 0) (size Nothing 1) (name 0 3) (name 4 1)
+        echo (bump 0 2) (bump 1 7) (both 0 1) (both 0 0) (shift 0 0) (split 1 1)
+EOF
+cp fmtparam.ridgun fmtparam0.ridgun
+timeout 120 stable format fmtparam.ridgun > fmtparam1.txt 2>&1
+cp fmtparam.want fmtparam2.ridgun
+timeout 120 stable format fmtparam2.ridgun > fmtparam2.txt 2>&1
+if cmp -s fmtparam.ridgun fmtparam.want && cmp -s fmtparam2.ridgun fmtparam.want; then ok "stable format writes arms on the parameters as clauses where nothing can change, and leaves the others"; else bad "stable format wrote arms on the parameters wrong, or changed arms it must leave"; diff fmtparam.want fmtparam.ridgun | head -12; fi
+timeout 120 ridgunc build fmtparam0.ridgun -o fmtparam0 > fmtparam3.txt 2>&1
+timeout 120 ridgunc build --strict fmtparam.ridgun -o fmtparam > fmtparam4.txt 2>&1
+if [ -x fmtparam0 ] && [ -x fmtparam ] && [ "$(timeout 20 ./fmtparam0)" = "$(timeout 20 ./fmtparam)" ]; then ok "the clauses stable format writes give what the arms gave, and build with --strict"; else bad "the clauses stable format writes do not build with --strict or give another output"; cat fmtparam4.txt | head -4; fi
 
 cd /
 [ "$failed" -eq 0 ] && echo "the build tool holds"

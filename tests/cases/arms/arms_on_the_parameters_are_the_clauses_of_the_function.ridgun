@@ -1,0 +1,80 @@
+-- @tests TS-COMP-038
+-- aspect: result, neighbours, errors, targets
+-- no-strict
+-- case: arms on a tuple of the parameters of a clause give the same values when the compiler lowers them as clauses of the function (FR-COMP-038 Arms 12) and when they stay arms: a literal, a constructor, names, a `_` whose parameter the result uses, conditions closed by an arm of the same pattern, a condition followed by `otherwise` (clauses that fall to the next one), a parameter left out of the tuple, the parameters in another order, an earlier clause of the function; and arms that must stay arms (a result that uses a parameter its pattern replaced, a tuple that is not of parameters, a last arm that does not take every value) keep their values. The same values with 1.1.4, which kept them all as arms, and on LLVM, pure x86-64 and WebAssembly
+-- source: the owner, 2026-12-06; FR-COMP-038 Arms 12; armclauses.ridgun
+-- expect-output:
+--   12 0 7
+--   none 5 9
+--   zero 3 | n 4
+--   big 2 small 1 neg -1
+--   x7 y2
+--   first 10 later 11
+--   kept 9 kept 2 7
+--   kept 2 swapped 4 3 kept 6
+--   only zero 0 five 3
+
+fn :: walk Int Int Int => Int
+      walk n acc k =  (n, acc, k) ->
+        | (0, a, _) => a
+        | (m, a, j) and j > 3 => walk (m - 1) (a + 2) 0
+        | (m, a, j) => walk (m - 1) (a + 1) (j + 1)
+
+fn :: size (Maybe Int) Int => String
+      size m d =  (m, d) ->
+        | (Some v, _) => "{v}"
+        | (_, x) => "none"
+
+fn :: name Int Int => String
+      name n k =  (n, k) ->
+        | (0, _) => "zero {k}"
+        | otherwise => "n {n}"
+
+fn :: sign Int Int => String
+      sign n k =  (n, k) ->
+        | (0, j) and j > 1 => "big {j}"
+        | (0, j) => "small {j}"
+        | otherwise => "neg {0 - k}"
+
+fn :: axis Int String Int => String
+      axis n tag k =  (n, k) ->
+        | (0, j) => tag + "{j}"
+        | otherwise => tag + "{n}"
+
+fn :: count Int Int => String
+      count 0 _ =  "first 10"
+      count n k =  (n, k) ->
+        | (1, j) => "later {j + 10}"
+        | otherwise => "other"
+
+fn :: bump Int Int => String
+      bump n k =  (n, k) ->
+        | (0, j) => "kept {n + j + 9}"
+        | otherwise => "kept {n} {k}"
+
+fn :: swap Int Int => String
+      swap n k =  (k, n) ->
+        | (0, j) => "kept {j}"
+        | (a, b) => "swapped {a} {b}"
+
+fn :: shift Int Int => String
+      shift n k =  (n + 1, k) ->
+        | (1, j) => "kept {j}"
+        | otherwise => "kept {n}"
+
+fn :: zero only Int Int => String
+      zero only n k =  (n, k) ->
+        | (0, _) => "only zero {k}"
+        | (m, 5) => "five {m}"
+
+fn :: main => ()
+      main =
+        echo (walk 10 0 0) (walk 0 0 0) (walk 6 0 2)
+        echo (size Nothing 1) (size (Some 5) 0) (size (Some 9) 3)
+        echo (name 0 3) "|" (name 4 1)
+        echo (sign 0 2) (sign 0 1) (sign 3 1)
+        echo (axis 0 "x" 7) (axis 2 "y" 0)
+        echo (count 0 0) (count 1 1)
+        echo (bump 0 0) (bump 2 7)
+        echo (swap 2 0) (swap 3 4) (shift 0 6)
+        echo (zero only 0 0) (zero only 3 5)

@@ -1,0 +1,17 @@
+-- @tests TS-COMP-038
+-- aspect: errors, context
+-- case: with --strict, arms on a tuple of the parameters that can be written as clauses of the function stop the build with a message that says to write them as clauses and that `stable format` does it; the same function written with clauses builds
+-- source: the owner, 2026-12-06; FR-COMP-038 Arms 12
+-- expect-build-error: strict mode: the arms of `walk arms` take its parameters as they are: write them as clauses of the function, one clause for each pattern (`stable format` does it) (FR-COMP-038)
+
+fn :: walk Int Int => Int
+      walk 0 acc =  acc
+      walk n acc =  walk (n - 1) (acc + 1)
+
+fn :: walk arms Int Int => Int
+      walk arms n acc =  (n, acc) ->
+        | (0, a) => a
+        | (m, a) => walk arms (m - 1) (a + 1)
+
+fn :: main => ()
+      main =  echo (walk 3 0) (walk arms 3 0)

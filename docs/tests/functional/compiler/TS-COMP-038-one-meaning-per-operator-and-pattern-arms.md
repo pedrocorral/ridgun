@@ -18,6 +18,12 @@ automated_in:
   - tests/cases/arms/otherwise_ends_its_arms_and_an_outer_arm_follows.ridgun
   - tests/cases/arms/an_arm_after_otherwise_does_not_build.ridgun
   - tests/cases/arms/a_guard_after_otherwise_does_not_build.ridgun
+  - tests/cases/arms/arms_on_a_tuple_written_in_place_make_no_tuple.ridgun
+  - tests/cases/arms/arms_on_the_parameters_are_the_clauses_of_the_function.ridgun
+  - tests/cases/arms/arms_on_the_parameters_lowered_as_clauses_leave_no_block.ridgun
+  - tests/cases/strict/arms_on_the_parameters_fail_strict_mode.ridgun
+  - tests/cases/strict/arms_that_cannot_be_clauses_pass_strict_mode.ridgun
+  - tests/runtime/run-stable.sh
 ---
 # TS-COMP-038 — one meaning per operator, pattern arms, `Maybe`
 
@@ -46,20 +52,27 @@ automated_in:
 | `a_guard_block_without_otherwise_does_not_build` | AC 13 | a clause whose guards fall to the next clause is refused; the message names the function, `otherwise` and `and` |
 | `a_guard_block_under_an_arm_without_otherwise_does_not_build` | AC 13 | guards under an arm without `otherwise` are refused |
 | `an_arm_written_with_underscore_alone_does_not_build` | AC 13 | `\| _ =>` is refused and the message names `otherwise`; `Some _` builds |
-| `arms_on_a_tuple_written_in_place_make_no_tuple` | AC 14 | arms on `(n, acc, k)` with literals, `_` and `and`: same result as clauses, no more than twice their time over 50 000 000 calls |
+| `arms_on_a_tuple_written_in_place_make_no_tuple` | AC 14 | arms on `(n, acc, k)`, the parameters, with literals, `_` and `and`: same result as clauses, no more than their time and a tenth over 50 000 000 calls (`-- no-strict`: `--strict` refuses the form). 1.1.4 took 1.5 to 1.65 times the time and fails it; up to 1.1.4 the bound was twice the time |
 | `names_captured_by_arms_and_lambdas_keep_their_types` | AC 8 | a captured list, texts, Reals, a name bound in the body, arms inside arms, a lambda given to `map` |
 | `an_arm_takes_a_list_pattern_without_parentheses` | AC 3 | `x:rest` and `x:y:_ and x < y` without parentheses; `Some (x:xs)` |
 | `a_captured_text_used_as_a_number_does_not_build` | AC 8 | a captured text is a text inside the arms |
-| `strict/names_bound_by_an_arm_pass_strict_mode` | AC 3 | `--strict` takes a name with `_` bound by an arm pattern as a local: one value, two values in place, with `and` |
+| `strict/names_bound_by_an_arm_pass_strict_mode` | AC 3 | `--strict` takes a name with `_` bound by an arm pattern as a local: one value, two values in place inside a body (as the whole body they are clauses, Arms 12), with `and` |
 | `strict/a_lone_otherwise_fails_strict_mode` | Guards 7 | `--strict` refuses a guard block and arms whose only line is `\| otherwise => e`; without it they build |
 | `tuples/names_in_parentheses_before_equals_do_not_build` | ADR-0025 | `(fa, fb) = e` is refused with a message that names `fa, fb = e` |
 | `arms/otherwise_ends_its_arms_and_an_outer_arm_follows` | AC 15 | Inner arms and guards that end with `otherwise`, followed by an outer arm or guard with no `|.`: the outer one is taken (`kind Nothing 0` gives `none`, which 1.1.2 refused at run time); the same with `|.` after the inner `otherwise`; arms that end on a constructor still closed with `|.` before a statement |
 | `arms/an_arm_after_otherwise_does_not_build` | AC 15 | An arm after `\| otherwise =>` at the same level is refused; the message says it is never reached |
 | `arms/a_guard_after_otherwise_does_not_build` | AC 15 | The same for a guard after `\| otherwise =>` |
+| `arms/arms_on_the_parameters_are_the_clauses_of_the_function` | AC 16 | Arms on the parameters lowered as clauses (Arms 12): a literal, a constructor, names, a `_` whose parameter the result uses, conditions closed by an arm of the same pattern, a condition followed by `otherwise`, a parameter left out of the tuple, the parameters in another order, an earlier clause; and arms that stay arms (a result that uses a parameter its pattern replaced, a tuple that is not only parameters, a last arm that does not take every value). The same output with 1.1.4, which kept them all as arms, and on LLVM and x86-64 (`-- no-strict`) |
+| `arms/arms_on_the_parameters_lowered_as_clauses_leave_no_block` | AC 16 (memory) | A million calls of arms on the parameters lowered as clauses, written by hand as guards and as clauses that fall to the next one, each call making a text, a `Maybe` and a list, leave no block |
+| `strict/arms_on_the_parameters_fail_strict_mode` | AC 16 | `--strict` refuses arms that can be written as clauses; the message names the function and `stable format` |
+| `strict/arms_that_cannot_be_clauses_pass_strict_mode` | AC 16 | `--strict` takes arms on the parameters that cannot be written as clauses: a condition followed by `otherwise`, a result that uses a replaced parameter, a tuple that is not only parameters, a last arm that does not take every value |
+| `tests/runtime/run-stable.sh` (arms on the parameters) | AC 16 | `stable format` writes the arms that can be clauses as clauses and leaves the others; a second run changes nothing; the program gives the same output before and after, and the result builds with `--strict` (TS-TOOL-001) |
 
 ## Not covered
 - Arms in a program of several modules (a constructor of another module in an arm).
 - A tensor pattern in an arm.
 - The no-match error names the lifted function (`__rg_lambda_0`), not the arms.
 - Spread arms whose tuple elements are lambdas or arms themselves (lifted after the arms); a tuple arm that captures names (the captures go first, as for other arms) is covered only by the compiler's own sources.
+- Arms 12 inside a library in `.stable/deps`: covered by `tests/runtime/run-cases-as-dependency.sh`, which builds every case with all but `main` as a library, not by a case of its own.
+- The compiler's own sources hold about twenty clauses of arms on a tuple of names, none of which can be written as clauses (`stable format` changes none of them, checked on 1.1.5); those that pass points 1–4 are lowered as clauses that fall to the next one. The fixed point checks them, not one case each.
 - The compiler's own sources are the wide test of the rewrite of the falling guard blocks into arms (about 340 blocks); the fixed point and the suites check them, not one case each.

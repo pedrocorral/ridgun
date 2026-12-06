@@ -3160,8 +3160,16 @@ fn :: strict expr list errors [RExpr] String [RTypeError] => [RTypeError]
 
 fn :: strict case list errors [RFnCase] String [RTypeError] => [RTypeError]
       strict case list errors [] _ acc = acc
-      strict case list errors ((FnCase _ gs body):cs) fn_name acc =
-        strict case list errors cs fn_name (strict expr errors body fn_name (strict expr list errors (guard kids gs []) fn_name (acc :: (strict lone otherwise err fn_name gs))))
+      strict case list errors ((FnCase pats gs body):cs) fn_name acc =
+        strict case list errors cs fn_name (strict expr errors body fn_name (strict expr list errors (guard kids gs []) fn_name (acc :: (strict lone otherwise err fn_name gs) :: (strict param arms err fn_name pats gs body))))
+
+-- Arms on a tuple of the parameters that can be written as clauses are written so: the clauses say
+-- the same with less, and `stable format` writes them (FR-COMP-038 Arms 12, the owner, 2026-12-06).
+fn :: strict param arms err String [RPattern] [RGuard] RExpr => [RTypeError]
+      strict param arms err fn_name pats [] body =  (param arms groups pats body) ->
+        | Some _ => [TypeError fn_name ("strict mode: the arms of `" + (shown fn name fn_name) + "` take its parameters as they are: write them as clauses of the function, one clause for each pattern (`stable format` does it) (FR-COMP-038)")]
+        | Nothing => []
+      strict param arms err _ _ _ _ =  []
 
 fn :: has strict err for fn [RTypeError] String => Bool
       has strict err for fn [] _ = False

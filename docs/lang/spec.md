@@ -874,6 +874,7 @@ Each guard branch ends with `=`, so its body can itself be a sequential block (`
 - **Closing nested levels (`|.` and `||.`)**:
   - In simple 1-level blocks or at the end of a function/tree, **no closing token is needed**.
   - A guard block ends at its `| otherwise => val` line, and pattern arms end at their `| otherwise => val` arm (FR-COMP-038 Arms 11, from 1.1.3): `otherwise` takes every case left, so nothing can follow it, and the next `|` line belongs to the outer level. A `|.` written after it is accepted and changes nothing; `stable format` removes it.
+  - Arms on a tuple of the parameters of a clause, `walk n acc k =  (n, acc, k) ->`, are the clauses of the function (FR-COMP-038 Arms 12, from 1.1.5): the compiler lowers them as those clauses, `--strict` refuses those that can be written as clauses, and `stable format` writes them so (`walk 0 a _ =  a`, then `walk m a j =` with guards ending in `| otherwise =>`). Arms whose condition is followed by `otherwise` stay arms: guards cannot fall to the next clause.
   - **`|.`** closes a nested level that nothing else ends: arms that cover every case without `otherwise`, or an `otherwise` whose result is a block of several lines, followed by more branches or statements of the outer level. **`||.`** closes a nested `||` block in the same position. Both go at the end of the last line or alone on the next line:
 
 ```ridgun

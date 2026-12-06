@@ -21,6 +21,7 @@
 import ast
 import lexer
 import names
+import armclauses
 
 -- ── Token Stream Helpers ────────────────────────────────────
 
@@ -5684,16 +5685,16 @@ fn :: lift arm list [RExpr] [String] Int [RFnDef] => [RFnCase] Int [RFnDef]
 
 fn :: lift arm step RPattern RExpr (RExpr, Int, [RFnDef]) [RExpr] [String] => [RFnCase] Int [RFnDef]
       lift arm step p c (b1, c1, l1) rest locals =
-        finish lift arm (arm case p c b1) (lift arm list rest locals c1 l1)
+        finish lift arm (arm case [p] c b1) (lift arm list rest locals c1 l1)
 
 -- An arm is one clause. Its condition and the guards of its result are the guards of the clause:
 -- when none holds, the next arm is tried, as with the clauses of a function. With a condition,
 -- each guard holds only when the condition holds too.
-fn :: arm case RPattern RExpr RExpr => RFnCase
-      arm case p c (EGuard gs) =  FnCase [p] (gs map (| GuardBranch g e => GuardBranch (arm cond and c g) e)) EUnit
-      arm case p c (EBlock ((StmtExpr (EGuard gs)):[])) =  arm case p c (EGuard gs)
-      arm case p (EBool True) body =  FnCase [p] [] body
-      arm case p c body =  FnCase [p] [GuardBranch c body] EUnit
+fn :: arm case [RPattern] RExpr RExpr => RFnCase
+      arm case ps c (EGuard gs) =  FnCase ps (gs map (| GuardBranch g e => GuardBranch (arm cond and c g) e)) EUnit
+      arm case ps c (EBlock ((StmtExpr (EGuard gs)):[])) =  arm case ps c (EGuard gs)
+      arm case ps (EBool True) body =  FnCase ps [] body
+      arm case ps c body =  FnCase ps [GuardBranch c body] EUnit
 
 fn :: arm cond and RExpr RExpr => RExpr
       arm cond and (EBool True) g =  g
@@ -5736,6 +5737,132 @@ fn :: arm spreads Int RPattern => Bool
       arm spreads n (PatTuple ps) =  (pats width ps 0) == n
       arm spreads _ PatWild =  True
       arm spreads _ _ =  False
+
+-- FR-COMP-038 Arms 12: a clause whose whole body is arms on a tuple of its own parameters is
+-- the function written with clauses; it is lowered so, and is one function, not two
+-- (armclauses.ridgun holds the rule; this part reads the tree for it).
+fn :: clauses from param arms [RFnCase] => [RFnCase]
+      clauses from param arms [] =  []
+      clauses from param arms (c:cs) =  (case from param arms c) :: (clauses from param arms cs)
+
+fn :: case from param arms RFnCase => [RFnCase]
+      case from param arms (FnCase pats [] body) =  case from tuple arms (FnCase pats [] body) (pats map param name) (arms on tuple body)
+      case from param arms c =  [c]
+
+fn :: case from tuple arms RFnCase [String] ([RExpr], [RExpr]) => [RFnCase]
+      case from tuple arms (FnCase pats gs body) names (elems, arms) =
+        | (list contains names "") or not (arms spread (exprs width elems 0) arms) => [FnCase pats gs body]
+        | otherwise =>
+          shapes = arm shapes names (exprs width elems 0) arms
+          lowered param arms (FnCase pats gs body) arms (arm clause groups names (elems map elem name) shapes) (arm clause picks names (elems map elem name) shapes)
+
+-- Arms that can be written as clauses are lowered as those clauses: the same code as the clauses
+-- written by hand. Other arms that are clauses are one clause each, the next tried when the
+-- condition does not hold, as the arms are when they are a function of their own.
+fn :: lowered param arms RFnCase [RExpr] Maybe [ClauseGroup] Maybe [[ClausePick]] => [RFnCase]
+      lowered param arms (FnCase pats _ _) arms (Some groups) _ =  cases of groups pats arms groups
+      lowered param arms (FnCase pats _ _) arms Nothing (Some picks) =  cases of arm picks pats arms picks
+      lowered param arms c _ _ _ =  [c]
+
+fn :: cases of groups [RPattern] [RExpr] [ClauseGroup] => [RFnCase]
+      cases of groups _ _ [] =  []
+      cases of groups pats arms ((ClauseGroup picks first count):rest) =
+        [group case pats picks (list take (list drop arms first) count)] :: (cases of groups pats arms rest)
+
+fn :: group case [RPattern] [ClausePick] [RExpr] => RFnCase
+      group case pats picks ((ECall "__arm__" (pe:cond:body:[])):[]) =  arm case (picks as pats picks pats (expr as pattern pe)) cond body
+      group case pats picks ((ECall "__arm__" (pe:cond:body:[])):more) =  FnCase (picks as pats picks pats (expr as pattern pe)) (arms as guards ([ECall "__arm__" [pe, cond, body]] :: more)) EUnit
+      group case pats _ _ =  FnCase pats [] EUnit
+
+-- The arms of one clause are its guards: each condition, and `| otherwise =>` for the last arm,
+-- which has none (its condition is True).
+fn :: arms as guards [RExpr] => [RGuard]
+      arms as guards [] =  []
+      arms as guards ((ECall "__arm__" (_:cond:body:[])):rest) =  [GuardBranch cond body] :: (arms as guards rest)
+      arms as guards (_:rest) =  arms as guards rest
+
+-- The plan of the clauses as they are written by hand (`--strict`, FR-COMP-038 Arms 12).
+fn :: param arms groups [RPattern] RExpr => Maybe [ClauseGroup]
+      param arms groups pats body =  param arms groups of (pats map param name) (arms on tuple body)
+
+fn :: param arms groups of [String] ([RExpr], [RExpr]) => Maybe [ClauseGroup]
+      param arms groups of names (elems, arms) =
+        | (list contains names "") or not (arms spread (exprs width elems 0) arms) => Nothing
+        | otherwise => arm clause groups names (elems map elem name) (arm shapes names (exprs width elems 0) arms)
+
+fn :: arms on tuple RExpr => [RExpr] [RExpr]
+      arms on tuple (ECall "__pipe__" ((ETuple es):(ECall "__arms__" arms):[])) =  (es, arms)
+      arms on tuple (EBlock ((StmtExpr e):[])) =  arms on tuple e
+      arms on tuple _ =  ([], [])
+
+fn :: param name RPattern => String
+      param name (PatVar v) =  v
+      param name PatWild =  "_"
+      param name _ =  ""
+
+fn :: elem name RExpr => String
+      elem name (EVar v) =  v
+      elem name _ =  ""
+
+fn :: arm shapes [String] Int [RExpr] => [ArmShape]
+      arm shapes names n arms =  arms map (a => arm shape names n a)
+
+fn :: arm shape [String] Int RExpr => ArmShape
+      arm shape names n (ECall "__arm__" (pe:cond:body:[])) =  ArmShape (pattern slots n (expr as pattern pe)) (arm has cond cond) (collect expr free locals (EList [cond, body]) names [] [])
+      arm shape _ _ _ =  ArmShape [SlotOther "?" []] True []
+
+fn :: arm has cond RExpr => Bool
+      arm has cond (EBool True) =  False
+      arm has cond _ =  True
+
+fn :: pattern slots Int RPattern => [ArmSlot]
+      pattern slots _ (PatTuple ps) =  ps map pattern slot
+      pattern slots n _ =  wild slots n []
+
+fn :: wild slots Int [ArmSlot] => [ArmSlot]
+      wild slots 0 acc =  acc
+      wild slots n acc =  wild slots (n - 1) ([SlotWild] :: acc)
+
+fn :: pattern slot RPattern => ArmSlot
+      pattern slot (PatVar v) =  SlotName v
+      pattern slot PatWild =  SlotWild
+      pattern slot p =  SlotOther (pattern key p) (collect pat bound vars p [])
+
+-- A text that tells two patterns apart: the same text for the same pattern.
+fn :: pattern key RPattern => String
+      pattern key (PatInt n) =  int to str n
+      pattern key (PatReal r) =  r
+      pattern key (PatStr s) =  "\"" + s + "\""
+      pattern key (PatBool True) =  "True"
+      pattern key (PatBool False) =  "False"
+      pattern key (PatVar v) =  v
+      pattern key PatWild =  "_"
+      pattern key PatEmpty =  "[]"
+      pattern key (PatCons h t) =  "(" + (pattern key h) + ":" + (pattern key t) + ")"
+      pattern key (PatTuple ps) =  "(" + (pattern keys ps) + ")"
+      pattern key (PatCtor c ps) =  "(" + c + " " + (pattern keys ps) + ")"
+      pattern key (PatSeqBind v) =  "@" + v
+
+fn :: pattern keys [RPattern] => String
+      pattern keys [] =  ""
+      pattern keys (p:ps) =  (pattern key p) + "," + (pattern keys ps)
+
+-- Each arm is a clause of the function: where a parameter was, the arm's pattern at that place of
+-- the tuple, or the parameter as it was written.
+fn :: cases of arm picks [RPattern] [RExpr] [[ClausePick]] => [RFnCase]
+      cases of arm picks pats ((ECall "__arm__" (pe:cond:body:[])):arms) (picks:rest) =
+        [arm case (picks as pats picks pats (expr as pattern pe)) cond body] :: (cases of arm picks pats arms rest)
+      cases of arm picks _ _ _ =  []
+
+fn :: picks as pats [ClausePick] [RPattern] RPattern => [RPattern]
+      picks as pats (PickParam:ks) (p:ps) arm =  [p] :: (picks as pats ks ps arm)
+      picks as pats ((PickArm j):ks) (_:ps) arm =  [tuple pat at arm j] :: (picks as pats ks ps arm)
+      picks as pats _ _ _ =  []
+
+fn :: tuple pat at RPattern Int => RPattern
+      tuple pat at (PatTuple (p:_)) 0 =  p
+      tuple pat at (PatTuple (_:ps)) j =  tuple pat at (PatTuple ps) (j - 1)
+      tuple pat at _ _ =  PatWild
 
 fn :: exprs width [RExpr] Int => Int
       exprs width [] k =  k
@@ -5992,7 +6119,7 @@ fn :: finish lift case RFnCase ([RFnCase], Int, [RFnDef]) => [RFnCase] Int [RFnD
 fn :: lift fndef list lambdas [RFnDef] Int [RFnDef] [RFnDef] => [RFnDef]
       lift fndef list lambdas [] _ lifted rev_acc = (list reverse rev_acc) :: lifted
       lift fndef list lambdas ((FnDef name params ret_ty cases):fs) cnt lifted rev_acc =
-        lift fndef step name params ret_ty (lift case list lambdas cases cnt lifted) fs rev_acc
+        lift fndef step name params ret_ty (lift case list lambdas (clauses from param arms cases) cnt lifted) fs rev_acc
 
 fn :: lift fndef step String [String] String ([RFnCase], Int, [RFnDef]) [RFnDef] [RFnDef] => [RFnDef]
       lift fndef step name params ret_ty (cs1, c1, l1) fs rev_acc =

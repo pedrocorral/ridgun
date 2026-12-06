@@ -201,7 +201,7 @@ Por defecto, ni `ridgunc` ni los proyectos nuevos creados con `stable new` o `st
 1. Cualquier guion bajo `_` dentro del nombre de una declaración `fn ::` u `op ::` (debiendo escribirse `fn :: calcular total`, nunca `fn :: calcular_total`; las variables locales y campos de registros sí pueden usar `_`).
 2. Cualquier tipo de salida múltiple escrito con paréntesis o comas tras `=>` (debiendo escribirse `=> Int Int` o `=> RToken [RToken]`, nunca `=> (Int, Int)`).
 3. Una línea que llama a una función, descarta el valor que da (uno que no es `()`) y no lo dice: escribe `save row 3 -> ()` cuando solo quieres lo que hace `save row` (Capítulo 07).
-4. Un bloque de guardas o de brazos cuya única línea es `| otherwise => e`: siempre da `e`, así que escribe `e` (Capítulo 04).
+4. Un bloque de guardas o de ramas cuya única línea es `| otherwise => e`: siempre da `e`, así que escribe `e` (Capítulo 04).
 
 ---
 

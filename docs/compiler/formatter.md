@@ -156,6 +156,20 @@ Indents the lines of a group that are not clauses: guards and body lines.
 | `fmt indent body line` | 623 | Gives the trimmed line with the body indentation in front. | |
 | `fmt kept dedent` | 657 | A body line written left of the computed column keeps its column, never left of the body (1.1.3): blocks are read by indentation, so moving it right would put it in the block above. | |
 
+## Arms on the parameters written as clauses (1.1.5)
+`stable format` writes a clause whose whole body is arms on a tuple of its parameters as the clauses it is, when the rule of `armclauses.ridgun` says nothing can change (FR-COMP-038 Arms 12, FR-TOOL-001). It imports `armclauses`. This part reads the text into the description the rule takes; the compiler reads its tree into the same description.
+
+| Function | What it does | Notes |
+|---|---|---|
+| `fmt param arms as clauses`, `fmt param arms walk`, `fmt param arms step` | For a `fn` group, each line with the deeper lines after it (`fmt take deeper lines`) is tried; a rewritten clause takes the place of the line and its arms. | One pass over the lines of the group. |
+| `fmt take deeper lines`, `fmt no code`, `fmt next code deeper`, `fmt param arms ended` | The lines deeper than a column, with the blank lines and comment lines between them; the arms are taken only when the next line of code after them is no deeper than the clause. | A comment at column 0 between two arms would otherwise cut the arms in two and leave half of them. |
+| `fmt param arms rewrite`, `fmt param arms noted`, `fmt param arms head`, `fmt common words`, `fmt param arms tuple`, `fmt paren inner` | The clause: its comment goes on a line before the clauses; its words after the name of the function are the parameters; its right side is `( … ) ->`. | |
+| `fmt param arms elems`, `fmt param arms plan`, `fmt all names`, `fmt some arm missing`, `fmt is name`, `fmt name chars`, `fmt small letter`, `fmt word char` | The elements and the parameters must be names (`_` for a parameter); any arm that cannot be read keeps them all. | |
+| `fmt first code indent`, `fmt parse arms`, `fmt parse arm here`, `fmt arm with block`, `fmt arm and block` | Each line of code at the column of the first arm is an arm; the deeper lines after it are its result; blank lines and comments before an arm go with it (`FmtArm`). | |
+| `fmt parse arm`, `fmt parse arm parts`, `fmt parse arm split`, `fmt parse arm sides`, `fmt parse arm pattern`, `fmt parse arm cond`, `fmt top fat arrow`, `fmt split top commas`, `fmt split commas at`, `fmt wild texts` | `\| (p, q) and c => r`, `\| otherwise => r` and `\| (p, q) =>` (the result below): the patterns of the tuple, the condition, the result. Commas and `=>` are read outside parentheses, brackets and texts. | |
+| `fmt arm shape`, `fmt arm slot`, `fmt text words`, `fmt text word`, `fmt word end` | The description of an arm: a slot per pattern (`_`, a name, or another pattern and the words it binds, outside texts); the names it uses are every word of its condition and result, texts included. | More names than are used only keeps the arms. |
+| `fmt write groups`, `fmt arm slots`, `fmt write group`, `fmt first lead`, `fmt write guards`, `fmt guard lead`, `fmt guard word`, `fmt write guard`, `fmt lead lines`, `fmt lead line`, `fmt moved block`, `fmt moved line`, `fmt pick texts`, `fmt str at`, `fmt head pattern`, `fmt join words` | One clause per group of the rule: `head =  result`, or `head =` and the result's lines, or `head =` and guards ending with `\| otherwise =>`. A pattern with a space, `:` or a sign first gets parentheses. A result below its arm keeps the places of its lines against its first. | The column layout is done after, by the usual passes. |
+
 ## Top-Level File Partitioning into Groups (lines 590-627)
 Walks the file, finds each signature with its group, and formats the lines between groups.
 
@@ -164,7 +178,7 @@ Walks the file, finds each signature with its group, and formats the lines betwe
 | `fmt take group lines` | 592 | Takes lines. Gives (the lines up to the next top-level declaration, the lines from it). | |
 | `fmt format top lines` | 598 | Formats a list of lines: tries each line as a signature and dispatches. | |
 | `fmt dispatch top line` | 604 | A signature takes its group and formats it. Any other line is formatted as a non-signature line. | |
-| `fmt run sig group` | 612 | Computes the geometry of a group, writes the signature line and the body lines, then goes on with the lines after the group, with the state reset. | |
+| `fmt run sig group` | 612 | Computes the geometry of a group, writes the signature line and the body lines, then goes on with the lines after the group, with the state reset. Before the geometry the `\|.` after a one-line `otherwise` are dropped and arms on the parameters are written as clauses (`fmt param arms as clauses`). | |
 | `fmt format non sig top` | 657 | A blank line gives an empty line. A top-level declaration (for example `type`, `import`) is trimmed and resets the indentation to 0. A comment is trimmed and does not change the state. Any other line takes the body indentation. | |
 
 ## Public Entry Point (`format ridgun source`) (lines 628-634)
@@ -174,4 +188,4 @@ The one function other files call.
 |---|---|---|---|
 | `format ridgun source _` | 630 | Takes the text of a source file. Gives the formatted text: lines cut, formatted, and joined with a newline after each line. | Declared with `op ::`. Used by `stable format`. |
 
-Functions documented: 97
+Functions documented: 97, and the functions of "Arms on the parameters written as clauses" (1.1.5)

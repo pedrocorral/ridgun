@@ -1,0 +1,35 @@
+-- @tests TS-COMP-038
+-- aspect: memory, result
+-- no-strict
+-- case: a million calls of functions whose arms on their parameters are lowered as clauses (FR-COMP-038 Arms 12), each call making a text, a Maybe and a list, leave no block behind; one written by hand as clauses with guards and one that stays clauses that fall to the next one; the sums show that each value was made
+-- source: the owner, 2026-12-06; FR-COMP-038 Arms 12
+-- expect-output:
+--   10388896 0
+--   1000000 0
+
+fn :: texts Int Int => Int
+      texts n acc =  (n, acc) ->
+        | (0, a) => a
+        | (m, a) and m % 2 == 0 => texts (m - 1) (a + (str len "even {m}"))
+        | (m, a) => texts (m - 1) (a + (str len (opt text (Some m))))
+
+fn :: opt text (Maybe Int) => String
+      opt text m =  (m, 0) ->
+        | (Some v, _) => "odd {v}"
+        | otherwise => ""
+
+fn :: lists Int Int => Int
+      lists n acc =  (n, acc) ->
+        | (0, a) and a < 0 => 0
+        | (0, a) => a
+        | otherwise => lists (n - 1) (acc + (list len [n, acc]) - 1)
+
+fn :: main => ()
+      main =
+        n0 = cmm live blocks
+        t = texts 1000000 0
+        n1 = cmm live blocks
+        echo t (n1 - n0)
+        l = lists 1000000 0
+        n2 = cmm live blocks
+        echo l (n2 - n1)
