@@ -1,6 +1,6 @@
 #!/bin/sh
 # @tests TS-COMP-013
-# aspect: speed, result
+# aspect: speed, result, memory
 # The time of the phase "parse" grows with the size of the program, not with its square.
 # Two programs are built at a size N and at 2N; the phase "parse" of the second takes at most
 # 3 times the first plus 300 ms (twice the work, with room for noise), and each program prints
@@ -15,6 +15,12 @@
 #      level, and names alike made one of a tree ordered by a number made of a part of the
 #      name (15 s for 4000). The map of names is a level tree in the order of the texts
 #      (names.ridgun, 1.0.80): its depth does not depend on the names.
+#   5. The phase "typecheck and analysis" of a family of functions that go through the parts of
+#      the type checker joined with alternatives in 1.1.7 (FR-COMP-038 AC 17): a constructor
+#      pattern, a function given as a parameter and called, a lambda, a generic function, a
+#      field written with `with`, statements that bind names, a call with a list of
+#      arguments: 1000 and 2000. The same bound of time; and the peak memory of the compiler
+#      for 2000 is at most 3 times the one for 1000 plus 100 MB.
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -143,13 +149,55 @@ gen_types() {
   }'
 }
 
-# parse_ms <dir> <file> <out>: the best of two builds run in <dir>, in ms; 0 when the build
-# fails or prints no time. The whole output of the last build stays in <dir>/<out>.log.
+# gen_checks <n> <file>: step s0 .. step sn; each takes a box apart, calls `apply` with a
+# lambda, `pick` (generic) and writes a field with `with`, then calls the one before.
+# The program prints the total: the sum of 2 + (i % 7) for i from 1 to n.
+gen_checks() {
+  awk -v n="$1" 'BEGIN {
+    print "type Box = Box Int Int | Empty"
+    print ""
+    print "type Acc = total: Int, count: Int"
+    print ""
+    print "fn :: pick T T Bool => T"
+    print "      pick a b first ="
+    print "        | first => a"
+    print "        | otherwise => b"
+    print ""
+    print "fn :: apply (Int => Int) Int => Int"
+    print "      apply f x =  f x"
+    print ""
+    print "fn :: step s0 Box Acc => Acc"
+    print "      step s0 _ acc =  acc"
+    for (i = 1; i <= n; i++) {
+      p = i - 1
+      print ""
+      print "fn :: step s" i " Box Acc => Acc"
+      print "      step s" i " Empty acc =  acc"
+      print "      step s" i " (Box a b) acc ="
+      print "        x = apply (v => v + 1) a"
+      print "        y = pick x b True"
+      print "        step s" p " (Box a b) (acc with total = (total acc) + y + " (i % 7) ")"
+    }
+    print ""
+    print "fn :: main => ()"
+    print "      main =  echo (total (step s" n " (Box 1 5) (Acc 0 0)))"
+  }' > "$2"
+}
+
+# checks_total <n>: what the program of gen_checks <n> prints.
+checks_total() {
+  awk -v n="$1" 'BEGIN { t = 0; for (i = 1; i <= n; i++) t += 2 + (i % 7); print t }'
+}
+
+# parse_ms <dir> <file> <out> [<phase>]: the best of two builds run in <dir>, in ms, of the
+# phase (default "parse"); 0 when the build fails or prints no time. The whole output of the
+# last build stays in <dir>/<out>.log.
 parse_ms() {
+  phase=${4:-parse}
   best=0
   for try in 1 2; do
     (cd "$1" && timeout 600 "$ridgunc" build "$2" -o "$3" --quiet --timings > "$3.log" 2>&1) || { echo 0; return; }
-    t=$(sed -n 's/.*\[ridgunc timings\] parse: \([0-9]*\) ms.*/\1/p' "$1/$3.log" | head -1)
+    t=$(sed -n "s/.*\[ridgunc timings\] $phase: \([0-9]*\) ms.*/\1/p" "$1/$3.log" | head -1)
     case $t in ''|*[!0-9]*) echo 0; return ;; esac
     if [ "$best" -eq 0 ] || [ "$t" -lt "$best" ]; then best=$t; fi
   done
@@ -212,6 +260,42 @@ ts=$(parse_ms middle small.ridgun small)
 tl=$(parse_ms middle large.ridgun large)
 check "long names that differ in the middle" 2000 4000 "$ts" "$tl" middle/small.log middle/large.log
 prints "long names that differ in the middle" middle/large 4000
+
+mkdir checks
+gen_checks 1000 checks/small.ridgun
+gen_checks 2000 checks/large.ridgun
+ts=$(parse_ms checks small.ridgun small "typecheck and analysis")
+tl=$(parse_ms checks large.ridgun large "typecheck and analysis")
+check "type check of clauses, lambdas, generic calls and fields" 1000 2000 "$ts" "$tl" checks/small.log checks/large.log
+prints "type check of clauses, lambdas, generic calls and fields" checks/large "$(checks_total 2000)"
+
+# peak_kb <dir> <file>: the highest resident memory of the compiler building <file>, in KB;
+# 0 when the build fails.
+peak_kb() {
+  (cd "$1" && exec "$ridgunc" build "$2" -o mem.out --quiet > mem.log 2>&1) &
+  pid=$!
+  top=0
+  while kill -0 "$pid" 2> /dev/null; do
+    for q in $pid $(pgrep -P "$pid" 2> /dev/null); do
+      v=$(awk '/VmHWM/{print $2}' "/proc/$q/status" 2> /dev/null)
+      case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
+    done
+    sleep 0.05
+  done
+  wait "$pid" || top=0
+  echo "$top"
+}
+ms=$(peak_kb checks small.ridgun)
+ml=$(peak_kb checks large.ridgun)
+if [ "$ms" -eq 0 ] || [ "$ml" -eq 0 ]; then
+  echo "FAIL  type check memory: a build failed ($ms KB, $ml KB)"
+  failed=1
+elif [ "$ml" -le $((ms * 3 + 100000)) ]; then
+  echo "ok    type check memory: 2000 functions take $ml KB, 1000 take $ms KB"
+else
+  echo "FAIL  type check memory: 2000 functions take $ml KB, over 3 times the $ms KB of 1000 plus 100 MB"
+  failed=1
+fi
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"

@@ -1,0 +1,26 @@
+-- @tests TS-COMP-038
+-- aspect: neighbours, result
+-- case: next to the errors: a call whose tensors have the same size builds, a field written with with keeps the others, and a name declared mut can be written again
+-- source: FR-COMP-038 "When to write alternatives" AC 17; the type checker of 1.1.7 joins its helpers with alternatives and gives what 1.1.6 gave
+-- expect-output:
+--   3
+--   two 1
+--   2
+
+type Box = total: Int, label: String
+
+fn :: both Tensor[Int * n] Tensor[Int * n] => Int
+      both a b =  a_(0) + b_(3)
+
+fn :: call Tensor[Int * 4] Tensor[Int * 4] => Int
+      call x y =  both x y
+
+fn :: main => ()
+      main =
+        echo (call (Tensor[Int * 4] with 1) (Tensor[Int * 4] with 2))
+        b = Box 1 "one"
+        echo (label (b with label = "two")) (total b)
+        k = 1
+        mut j = 1
+        j = j + k
+        echo j

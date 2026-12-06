@@ -1,0 +1,13 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: a guard whose condition is an Int and not a Bool does not build
+-- source: FR-COMP-038 "When to write alternatives" AC 17; the type checker of 1.1.7 joins its helpers with alternatives and gives what 1.1.6 gave
+-- expect-build-error: guard #0 condition has type Int, expected Bool
+
+fn :: sign Int => String
+      sign n =
+        | n => "yes"
+        | otherwise => "no"
+
+fn :: main => ()
+      main =  echo (sign 1)

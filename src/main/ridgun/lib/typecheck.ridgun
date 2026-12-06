@@ -481,20 +481,12 @@ fn :: lookup ctor by arity [RTypeBind] String Int => Bool [RType]
         lookup ctor by arity rest target arity
 
 fn :: ctor param types for [RTypeBind] String RType Int => [RType]
-      ctor param types for fns ctor_name expected arity =
-        by_ty = lookup ctor for type fns ctor_name expected arity
-        ctor param types fallback fns ctor_name arity by_ty
-
-fn :: ctor param types fallback [RTypeBind] String Int (Bool, [RType]) => [RType]
-      ctor param types fallback _ _ _ (True, params) = params
-      ctor param types fallback fns ctor_name arity (False, _) =
-        by_ar = lookup ctor by arity fns ctor_name arity
-        ctor param types arity fallback fns ctor_name by_ar
-
-fn :: ctor param types arity fallback [RTypeBind] String (Bool, [RType]) => [RType]
-      ctor param types arity fallback _ _ (True, params) = params
-      ctor param types arity fallback fns ctor_name (False, _) =
-        ctor param types fns ctor_name
+      ctor param types for fns ctor_name expected arity =  (lookup ctor for type fns ctor_name expected arity) ->
+        | (True, params) => params
+        | otherwise =>
+          (lookup ctor by arity fns ctor_name arity) ->
+            | (True, params) => params
+            | otherwise => ctor param types fns ctor_name
 
 fn :: tensor pat expected RType        => RType
       tensor pat expected (TyTensor e d) =  TyTensor e d
@@ -565,8 +557,8 @@ fn :: bind or check dims [String] [String] String String [RDimBind] => [RDimBind
       bind or check dims [] _ _ _ dim_env = (dim_env, [])
       bind or check dims _ [] _ _ dim_env = (dim_env, [])
       bind or check dims (ad:ads) (pd:pds) callee fn_name dim_env =
-        step_res = check single dim ad pd callee fn_name (lookup dim bind dim_env pd) dim_env
-        bind or check dims cont ads pds callee fn_name step_res
+        env1, errs1 = check single dim ad pd callee fn_name (lookup dim bind dim_env pd) dim_env
+        merge dim errs errs1 (bind or check dims ads pds callee fn_name env1)
 
 fn :: check single dim String String String String (Bool, String) [RDimBind] => [RDimBind] [RTypeError]
       check single dim ad pd callee fn_name (True, bound) dim_env =
@@ -576,11 +568,6 @@ fn :: check single dim String String String String (Bool, String) [RDimBind] => 
       check single dim ad pd _ _ (False, _) dim_env =
         | pd == "_" or ad == "_" => (dim_env, [])
         | otherwise => ([DimBind pd ad] :: dim_env, [])
-
-fn :: bind or check dims cont [String] [String] String String ([RDimBind], [RTypeError]) => [RDimBind] [RTypeError]
-      bind or check dims cont ads pds callee fn_name (dim_env1, errs1) =
-        more = bind or check dims ads pds callee fn_name dim_env1
-        merge dim errs errs1 more
 
 fn :: merge dim errs [RTypeError] ([RDimBind], [RTypeError]) => [RDimBind] [RTypeError]
       merge dim errs errs1 (dim_env2, errs2) = (dim_env2, errs1 :: errs2)
@@ -594,9 +581,8 @@ fn :: check einsum terms [RExpr] [String] String [RTypeBind] [RTypeBind] [RDimBi
       check einsum terms [] _ _ _ _ dim_env = (dim_env, [])
       check einsum terms _ [] _ _ _ dim_env = (dim_env, [])
       check einsum terms (e:es) (sub:subs) fn_name locals fns dim_env =
-        e_res = check expr e fn_name locals fns
-        step = check einsum one e_res sub fn_name dim_env
-        check einsum cont es subs fn_name locals fns step
+        env1, errs1 = check einsum one (check expr e fn_name locals fns) sub fn_name dim_env
+        merge dim errs errs1 (check einsum terms es subs fn_name locals fns env1)
 
 fn :: check einsum one (RType, [RTypeError]) String String [RDimBind] => [RDimBind] [RTypeError]
       check einsum one ((TyTensor e dims), errs1) sub fn_name dim_env =
@@ -604,11 +590,6 @@ fn :: check einsum one (RType, [RTypeError]) String String [RDimBind] => [RDimBi
         | (str list count dims) > 0 and (str list count dims) == (str len sub) => merge dim errs errs1 (bind or check dims dims (sub chars to strs sub 0 (str len sub)) "einsum" fn_name dim_env)
         | otherwise => (dim_env, errs1)
       check einsum one (_, errs1) _ _ dim_env = (dim_env, errs1)
-
-fn :: check einsum cont [RExpr] [String] String [RTypeBind] [RTypeBind] ([RDimBind], [RTypeError]) => [RDimBind] [RTypeError]
-      check einsum cont es subs fn_name locals fns (dim_env1, errs1) =
-        more = check einsum terms es subs fn_name locals fns dim_env1
-        merge dim errs errs1 more
 
 -- ── Binary Operator Type Checking ───────────────────────────
 
@@ -1250,16 +1231,12 @@ fn :: is concrete for poly RType            => Bool
       is concrete for poly _                =  True
 
 fn :: bind or check poly String RType String String [RTypeBind] => [RTypeBind] [RTypeError]
-      bind or check poly v arg callee fn_name poly_env =
-        bind or check poly step v arg callee fn_name poly_env (lookup type bind poly_env v)
-
-fn :: bind or check poly step String RType String String [RTypeBind] (Bool, RType) => [RTypeBind] [RTypeError]
-      bind or check poly step v arg _ _ poly_env (False, _) =
-        | is concrete for poly arg => ([TypeBind v arg] :: poly_env, [])
-        | otherwise => (poly_env, [])
-      bind or check poly step v arg callee fn_name poly_env (True, bound_ty) =
-        | types compatible arg bound_ty => (poly_env, [])
-        | otherwise => (poly_env, [TypeError fn_name ("function '" + callee + "' type variable " + v + " unified with incompatible types: " + (rtype to str bound_ty) + " and " + (rtype to str arg))])
+      bind or check poly v arg callee fn_name poly_env =  (lookup type bind poly_env v) ->
+        | (True, bound_ty) and (types compatible arg bound_ty) => (poly_env, [])
+        | (True, bound_ty) => (poly_env, [TypeError fn_name ("function '" + callee + "' type variable " + v + " unified with incompatible types: " + (rtype to str bound_ty) + " and " + (rtype to str arg))])
+        | otherwise =>
+          | is concrete for poly arg => ([TypeBind v arg] :: poly_env, [])
+          | otherwise => (poly_env, [])
 
 fn :: collect poly binds RType RType String String [RTypeBind] => [RTypeBind] [RTypeError]
       collect poly binds arg (TyVar v) callee fn_name poly_env =
@@ -1385,13 +1362,9 @@ fn :: lookup record field for type [RTypeBind] String RType => Bool RType
         lookup record field for type rest target base_ty
 
 fn :: lookup record field bind [RTypeBind] String RType => Bool RType
-      lookup record field bind fns fname base_ty =
-        by_ty = lookup record field for type fns fname base_ty
-        lookup record field fallback fns fname by_ty
-
-fn :: lookup record field fallback [RTypeBind] String (Bool, RType) => Bool RType
-      lookup record field fallback _ _ (True, ty) = (True, ty)
-      lookup record field fallback fns fname (False, _) = lookup type bind fns fname
+      lookup record field bind fns fname base_ty =  (lookup record field for type fns fname base_ty) ->
+        | (True, ty) => (True, ty)
+        | otherwise => lookup type bind fns fname
 
 fn :: check record update fields (RType, [RTypeError]) [RExpr] String [RTypeBind] [RTypeBind] => RType [RTypeError]
       check record update fields (base_ty, base_errs) [] _ _ _ = (base_ty, base_errs)
@@ -1435,16 +1408,9 @@ fn :: syntax error where String String => String
 fn :: check expr list [RExpr] String [RTypeBind] [RTypeBind] => [RType] [RTypeError]
       check expr list [] _ _ _ = ([], [])
       check expr list (e:es) fn_name locals fns =
-        r1 = check expr e fn_name locals fns
-        check expr list cont es fn_name locals fns r1
-
-fn :: check expr list cont [RExpr] String [RTypeBind] [RTypeBind] (RType, [RTypeError]) => [RType] [RTypeError]
-      check expr list cont es fn_name locals fns (ty1, errs1) =
-        r2 = check expr list es fn_name locals fns
-        merge ty list ty1 errs1 r2
-
-fn :: merge ty list RType [RTypeError] ([RType], [RTypeError]) => [RType] [RTypeError]
-      merge ty list ty1 errs1 (tys, errs2) = ([ty1] :: tys, errs1 :: errs2)
+        ty1, errs1 = check expr e fn_name locals fns
+        tys, errs2 = check expr list es fn_name locals fns
+        ([ty1] :: tys, errs1 :: errs2)
 
 fn :: check list elems uniform RType [RType] String => [RTypeError]
       check list elems uniform _ [] _ = []
@@ -1835,29 +1801,16 @@ fn :: merge matching sigs [RType] => Bool RType
       merge matching sigs (s:_)   =  (True, s)
 
 fn :: resolve callee for args String [RType] [RTypeBind] [RTypeBind] => Bool RType
-      resolve callee for args callee arg_tys locals fns =
-        loc_b = lookup type bind locals callee
-        resolve callee local first callee arg_tys locals fns loc_b
-
-fn :: resolve callee local first String [RType] [RTypeBind] [RTypeBind] (Bool, RType) => Bool RType
-      resolve callee local first _ _ _ _ (True, (TyFun p r)) = (True, TyFun p r)
-      resolve callee local first _ [] _ _ (True, ty) = (True, TyFun [] ty)
-      resolve callee local first callee arg_tys locals fns _ =
-        matched = merge matching sigs (collect matching sigs fns callee arg_tys)
-        resolve callee args fallback callee locals fns matched
-
-fn :: resolve callee args fallback String [RTypeBind] [RTypeBind] (Bool, RType) => Bool RType
-      resolve callee args fallback _ _ _ (True, ty) = (True, ty)
-      resolve callee args fallback callee locals fns (False, _) = resolve callee bind callee locals fns
-
-fn :: resolve callee bind String [RTypeBind] [RTypeBind] => Bool RType
-      resolve callee bind callee locals fns =
-        fn_b = lookup type bind fns callee
-        resolve callee fallback callee locals fn_b
-
-fn :: resolve callee fallback String [RTypeBind] (Bool, RType) => Bool RType
-      resolve callee fallback _ _ (True, ty) = (True, ty)
-      resolve callee fallback callee locals (False, _) = lookup type bind locals callee
+      resolve callee for args callee arg_tys locals fns =  (lookup type bind locals callee) ->
+        | (True, TyFun p r) => (True, TyFun p r)
+        | (True, ty) and (list len arg_tys) == 0 => (True, TyFun [] ty)
+        | otherwise =>
+          (merge matching sigs (collect matching sigs fns callee arg_tys)) ->
+            | (True, ty) => (True, ty)
+            | otherwise =>
+              (lookup type bind fns callee) ->
+                | (True, ty) => (True, ty)
+                | otherwise => lookup type bind locals callee
 
 -- ── Agents (create, send, ask), lambda result types, and the result of a call ──
 
@@ -1881,44 +1834,38 @@ fn :: with agent step fact String RExpr [RTypeBind] ([RType], [RTypeError]) (RTy
 
 fn :: agent step info String RExpr [RTypeBind] [RType] => [RTypeError]
       agent step info fn_name f fns ((TyFun (s_ty:_) ret_ty):init_ty:[]) =
-        agent step form info fn_name (agent step key f) (agent state ty s_ty init_ty) (agent step ret ty f ret_ty fns)
+        key = f ->
+          | EVar n => n + ":0"
+          | ECall n args => n + ":" + (int to str (list len args))
+          | otherwise => ""
+        ret = f ->
+          | EVar n => lambda ret or n ret_ty fns
+          | ECall n _ => lambda ret or n ret_ty fns
+          | otherwise => ret_ty
+        agent step form info fn_name key (agent state ty s_ty init_ty) ret
       agent step info _ _ _ _ = []
-
-fn :: agent step key RExpr => String
-      agent step key (EVar n) =  n + ":0"
-      agent step key (ECall n args) =  n + ":" + (int to str (list len args))
-      agent step key _ =  ""
 
 fn :: agent state ty RType RType => RType
       agent state ty s_ty init_ty =
         | is poly tyvar s_ty => init_ty
         | otherwise => s_ty
 
-fn :: agent step ret ty RExpr RType [RTypeBind] => RType
-      agent step ret ty (EVar n) ret_ty fns =  lambda ret or n ret_ty fns
-      agent step ret ty (ECall n _) ret_ty fns =  lambda ret or n ret_ty fns
-      agent step ret ty _ ret_ty _ =  ret_ty
-
 fn :: lambda ret or String RType [RTypeBind] => RType
       lambda ret or n ret_ty fns =
-        | str starts with n "__rg_lambda_" => found ty or poly (lookup type bind fns (":lamret:" + n))
+        | str starts with n "__rg_lambda_" =>
+          (lookup type bind fns (":lamret:" + n)) ->
+            | (True, t) => t
+            | otherwise => TyVar "_any"
         | otherwise => ret_ty
-
-fn :: found ty or poly (Bool, RType) => RType
-      found ty or poly (True, t) =  t
-      found ty or poly _ =  TyVar "_any"
 
 fn :: agent step form info String String RType RType => [RTypeError]
       agent step form info fn_name key st ret =
         | key == "" or (is poly tyvar st) or (is poly tyvar ret) => []
         | types compatible ret st => [agent step mark fn_name key "8"]
-        | otherwise => agent step pair info fn_name key st ret
-
-fn :: agent step pair info String String RType RType => [RTypeError]
-      agent step pair info fn_name key st (TyTuple (r1:_:[])) =
-        | (not (is poly tyvar r1)) and (types compatible r1 st) => [agent step mark fn_name key "7"]
-        | otherwise => []
-      agent step pair info _ _ _ _ = []
+        | otherwise =>
+          ret ->
+            | TyTuple (r1:_:[]) and (not (is poly tyvar r1)) and (types compatible r1 st) => [agent step mark fn_name key "7"]
+            | otherwise => []
 
 fn :: agent step mark String String String => RTypeError
       agent step mark fn_name key form =  TypeError ":tensor-elem:" (fn_name + "|:agstep:" + key + "|" + form)
@@ -2118,11 +2065,15 @@ fn :: check block stmts [RStmt] RType String [RTypeBind] [RTypeBind] => RType [R
 fn :: check block stmts scoped [RStmt] RType String [RTypeBind] [RTypeBind] [String] [String] => RType [RTypeError]
       check block stmts scoped [] last_ty _ _ _ _ _ = (last_ty, [])
       check block stmts scoped ((StmtMut name val_e):ss) _ fn_name locals fns immuts muts =
-        v_res = with tensor name errs name fn_name locals (check expr val_e fn_name locals fns)
-        check block after mut name ss fn_name (taint mark name val_e (fst ty v_res) locals fns) fns immuts muts v_res
+        v_ty, v_errs = with tensor name errs name fn_name locals (check expr val_e fn_name locals fns)
+        locals1 = bind let var name v_ty (taint mark name val_e v_ty locals fns)
+        more = check block stmts scoped ss v_ty fn_name locals1 fns immuts (add unique str name muts)
+        prepend type errs (v_errs :: (tensor elem info fn_name name v_ty)) more
       check block stmts scoped ((StmtLet name val_e):ss) _ fn_name locals fns immuts muts =
-        v_res = with tensor name errs name fn_name locals (check expr val_e fn_name locals fns)
-        check block after let name ss fn_name (taint mark name val_e (fst ty v_res) locals fns) fns immuts muts v_res
+        v_ty, v_errs = with tensor name errs name fn_name locals (check expr val_e fn_name locals fns)
+        locals1 = bind let var name v_ty (taint mark name val_e v_ty locals fns)
+        more = check block stmts scoped ss v_ty fn_name locals1 fns (add unique str name immuts) muts
+        prepend type errs (v_errs :: (check immut reassign name fn_name immuts muts) :: (tensor elem info fn_name name v_ty)) more
       check block stmts scoped ((StmtExpr e):ss) _ fn_name locals fns immuts muts =
         e_res = check expr e fn_name locals fns
         check block after expr ss fn_name locals fns immuts muts e_res
@@ -2153,25 +2104,12 @@ fn :: into error text String String => String
       into error text base subs =
         "'" + base + "_" + subs + " = ...' writes the elements of the tensor '" + base + "' (a left side with an index writes the content of a tensor): the right side must be an element-wise expression with the subscripts '" + subs + "', such as '" + base + "_" + subs + " + 1'. To name a new value, use a name that is not '" + base + "' followed by subscript letters"
 
-fn :: check block after mut String [RStmt] String [RTypeBind] [RTypeBind] [String] [String] (RType, [RTypeError]) => RType [RTypeError]
-      check block after mut name ss fn_name locals fns immuts muts (v_ty, v_errs) =
-        locals1 = bind let var name v_ty locals
-        more = check block stmts scoped ss v_ty fn_name locals1 fns immuts (add unique str name muts)
-        prepend type errs (v_errs :: (tensor elem info fn_name name v_ty)) more
-
 fn :: check immut reassign String String [String] [String] => [RTypeError]
       check immut reassign "_" _ _ _ = []
       check immut reassign name fn_name immuts muts =
         | list contains muts name => []
         | list contains immuts name => [TypeError fn_name ("cannot reassign immutable variable '" + name + "'; declare it with 'mut " + name + " = ...' first")]
         | otherwise => []
-
-fn :: check block after let String [RStmt] String [RTypeBind] [RTypeBind] [String] [String] (RType, [RTypeError]) => RType [RTypeError]
-      check block after let name ss fn_name locals fns immuts muts (v_ty, v_errs) =
-        mut_err = check immut reassign name fn_name immuts muts
-        locals1 = bind let var name v_ty locals
-        more = check block stmts scoped ss v_ty fn_name locals1 fns (add unique str name immuts) muts
-        prepend type errs (v_errs :: mut_err :: (tensor elem info fn_name name v_ty)) more
 
 fn :: check block after expr [RStmt] String [RTypeBind] [RTypeBind] [String] [String] (RType, [RTypeError]) => RType [RTypeError]
       check block after expr ss fn_name locals fns immuts muts (e_ty, e_errs) =
@@ -2187,15 +2125,9 @@ fn :: is empty list return compat RType RType => Bool
 fn :: check case guards [RGuard] String RType Int [RTypeBind] [RTypeBind] => [RTypeError]
       check case guards [] _ _ _ _ _ = []
       check case guards ((GuardBranch cond body):gs) fn_name ret_ty idx locals fns =
-        c_res = check expr cond fn_name locals fns
-        b_res = check expr body fn_name locals fns
-        (check guard pair c_res b_res fn_name ret_ty idx) :: (check case guards gs fn_name ret_ty (idx + 1) locals fns)
-
-fn :: check guard pair (RType, [RTypeError]) (RType, [RTypeError]) String RType Int => [RTypeError]
-      check guard pair (c_ty, c_errs) (b_ty, b_errs) fn_name ret_ty idx =
-        c_chk = check guard cond ty c_ty fn_name idx
-        b_chk = check guard body ty b_ty ret_ty fn_name idx
-        c_errs :: c_chk :: b_errs :: b_chk
+        c_ty, c_errs = check expr cond fn_name locals fns
+        b_ty, b_errs = check expr body fn_name locals fns
+        c_errs :: (check guard cond ty c_ty fn_name idx) :: b_errs :: (check guard body ty b_ty ret_ty fn_name idx) :: (check case guards gs fn_name ret_ty (idx + 1) locals fns)
 
 fn :: check guard cond ty RType String Int => [RTypeError]
       check guard cond ty TyBool _ _ = []
@@ -2257,23 +2189,19 @@ fn :: check pat list ctors [RPattern] String [RTypeBind] [RTypeBind] => [RTypeEr
       check pat list ctors (p:ps) fn_name locals fns =
         (check pat ctors p fn_name locals fns) :: (check pat list ctors ps fn_name locals fns)
 
-fn :: check one case after pats [RTypeError] [RPattern] [RGuard] RExpr String [RType] RType [RTypeBind] [RTypeBind] => [RTypeError]
-      check one case after pats (e:es) _ _ _ _ _ _ _ _ = [e] :: es
-      check one case after pats [] pats guards body fn_name param_tys ret_ty locals fns =
-        (param tensor infos pats param_tys fn_name fns) :: (check case guards or body guards body fn_name ret_ty (bind case patterns pats param_tys (has seq bind pat pats) 0 locals fns) fns)
-
 fn :: check one case RFnCase String [RType] RType Int [RTypeBind] [RTypeBind] => [RTypeError]
       check one case (FnCase pats guards body) fn_name param_tys ret_ty case_idx locals fns =
         | (pat count pats) != (list len param_tys) and (not (has seq bind pat pats)) => [TypeError fn_name ("case #" + (int to str case_idx) + " has " + (int to str (pat count pats)) + " pattern(s), expected " + (int to str (list len param_tys)))]
         | otherwise =>
           pat_errs = check pat list ctors pats fn_name locals fns
-          check one case after pats pat_errs pats guards body fn_name param_tys ret_ty locals fns
-
-fn :: check case guards or body [RGuard] RExpr String RType [RTypeBind] [RTypeBind] => [RTypeError]
-      check case guards or body [] body fn_name ret_ty locals fns =
-        check case body ty (check expr body fn_name locals fns) ret_ty fn_name
-      check case guards or body guards _ fn_name ret_ty locals fns =
-        check case guards guards fn_name ret_ty 0 locals fns
+          pat_errs ->
+            | [] =>
+              inner = bind case patterns pats param_tys (has seq bind pat pats) 0 locals fns
+              tensor_errs = param tensor infos pats param_tys fn_name fns
+              guards ->
+                | [] => tensor_errs :: (check case body ty (check expr body fn_name inner fns) ret_ty fn_name)
+                | otherwise => tensor_errs :: (check case guards guards fn_name ret_ty 0 inner fns)
+            | otherwise => pat_errs
 
 fn :: check fn cases [RFnCase] String [RType] RType Int [RTypeBind] [RTypeBind] => [RTypeError]
       check fn cases [] _ _ _ _ _ _ = []
@@ -2564,15 +2492,9 @@ fn :: mutable info with [String] [RFnDef] => [String]
       mutable info with names fdefs =  names :: (thread params fdefs)
 
 fn :: mutable info [RTypeBind] => [String]
-      mutable info fns =  info names (lookup type bind fns "__mutable__")
-
-fn :: info names (Bool, RType) => [String]
-      info names (True, (TyTuple ts)) =  map (t => tyvar text t) ts
-      info names _ =  []
-
-fn :: tyvar text RType => String
-      tyvar text (TyVar n) =  n
-      tyvar text _ =  ""
+      mutable info fns =  (lookup type bind fns "__mutable__") ->
+        | (True, TyTuple ts) => ts map (| TyVar n => n | otherwise => "")
+        | otherwise => []
 
 -- The words of a type as `rtype to str` writes it: a type is mutable when one of its words is a
 -- mutable type.

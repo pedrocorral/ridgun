@@ -1,0 +1,11 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: a name bound a second time without mut does not build
+-- source: FR-COMP-038 "When to write alternatives" AC 17; the type checker of 1.1.7 joins its helpers with alternatives and gives what 1.1.6 gave
+-- expect-build-error: cannot reassign immutable variable 'x'; declare it with 'mut x = ...' first
+
+fn :: main => ()
+      main =
+        x = 1
+        x = 2
+        echo x

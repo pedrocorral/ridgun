@@ -67,8 +67,20 @@ automated_in:
 | `strict/alternatives_on_the_parameters_fail_strict_mode` | AC 16 | `--strict` refuses alternatives that can be written as clauses; the message names the function and `stable format` |
 | `strict/alternatives_that_cannot_be_clauses_pass_strict_mode` | AC 16 | `--strict` takes alternatives on the parameters that cannot be written as clauses: a condition followed by `otherwise`, a result that uses a replaced parameter, a tuple that is not only parameters, a last alternative that does not take every value |
 | `tests/runtime/run-stable.sh` (alternatives on the parameters) | AC 16 | `stable format` writes the alternatives that can be clauses as clauses and leaves the others; a second run changes nothing; the program gives the same output before and after, and the result builds with `--strict` (TS-TOOL-001) |
+| `checks/a_type_variable_bound_to_two_types_does_not_build` | AC 17 | A generic function with its type variable bound to Int and then to String: the message of 1.1.6 |
+| `checks/a_tensor_dimension_bound_to_two_sizes_does_not_build` | AC 17 | A symbolic dimension bound to 4 and to 3 in one call |
+| `checks/a_name_bound_twice_without_mut_does_not_build` | AC 17 | A name bound twice without `mut` |
+| `checks/a_guard_condition_that_is_not_a_bool_does_not_build` | AC 17 | A guard whose condition is an Int |
+| `checks/a_clause_with_too_many_patterns_does_not_build` | AC 17 | A clause with two patterns for one parameter |
+| `checks/an_unknown_constructor_in_a_pattern_does_not_build` | AC 17 | An unknown constructor; the body of that clause is not checked |
+| `checks/a_type_variable_bound_twice_inside_an_alternative_does_not_build` | AC 17 (context) | The generic error inside the block of an alternative |
+| `checks/a_name_bound_twice_inside_an_alternative_does_not_build` | AC 17 (context) | The `mut` error inside the block of an alternative |
+| `checks/callees_generics_constructors_fields_and_agent_steps_are_typed` | AC 17 (result, targets) | A function given as a parameter, generic calls, constructors, a field written with `with`, two agents whose step is a lambda (state; state and reply), on both back ends |
+| `checks/what_is_right_next_to_the_errors_builds` | AC 17 (neighbours) | Tensors of the same size, a field write that keeps the others, a `mut` name written again |
+| `tests/runtime/run-parse-time.sh` (type check) | AC 17 (speed, memory) | The phase "typecheck and analysis" of 2000 such functions takes at most 3 times the one of 1000 plus 300 ms (about 950 ms with 1.1.6 and with 1.1.7), and the peak memory at most 3 times plus 100 MB |
 
 ## Not covered
+- AC 17 compares the type checker with 1.1.6 on the paths it rewrote; the other passes of the compiler were not rewritten. A generic function called with a lambda argument whose parameter has no type (`xs map (x => same x "a")`) builds with 1.1.6 and with 1.1.7: the type variable of the lambda takes any type.
 - Alternatives in a program of several modules (a constructor of another module in an alternative).
 - A tensor pattern in an alternative.
 - The no-match error names the lifted function (`__rg_lambda_0`), not the alternatives.

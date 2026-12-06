@@ -1,0 +1,12 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: an unknown constructor in a pattern does not build; the body of that clause, which adds a text to a number, is not checked, so its error is not said
+-- source: FR-COMP-038 "When to write alternatives" AC 17; the type checker of 1.1.7 joins its helpers with alternatives and gives what 1.1.6 gave
+-- expect-build-error: unknown constructor 'Many' in pattern
+
+fn :: size (Maybe Int) => Int
+      size (Many n) =  n + "a"
+      size _ =  0
+
+fn :: main => ()
+      main =  echo (size Nothing)

@@ -1,0 +1,14 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: a symbolic dimension of a tensor parameter bound to 4 and then to 3 in one call does not build
+-- source: FR-COMP-038 "When to write alternatives" AC 17; the type checker of 1.1.7 joins its helpers with alternatives and gives what 1.1.6 gave
+-- expect-build-error: tensor dimension mismatch in call to 'both': symbolic dim 'n' bound to both '4' and '3'
+
+fn :: both Tensor[Int * n] Tensor[Int * n] => Int
+      both a b =  0
+
+fn :: call Tensor[Int * 4] Tensor[Int * 3] => Int
+      call x y =  both x y
+
+fn :: main => ()
+      main =  echo (call (Tensor[Int * 4] with 1) (Tensor[Int * 3] with 2))

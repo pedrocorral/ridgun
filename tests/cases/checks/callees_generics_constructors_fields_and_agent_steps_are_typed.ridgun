@@ -1,0 +1,48 @@
+-- @tests TS-COMP-038
+-- aspect: result, targets
+-- case: a function given as a parameter is called, a generic function takes Ints and texts, constructors with parameters are taken apart, a field is written with with, and two agents whose step is a lambda answer: one returns the state, one returns the state and a reply
+-- source: FR-COMP-038 "When to write alternatives" AC 17; the type checker of 1.1.7 joins its helpers with alternatives and gives what 1.1.6 gave
+-- expect-output:
+--   5 18
+--   1 b
+--   [12, 12, 0]
+--   42 one
+--   15 22
+--   100 101
+
+type Shape = Circle Int | Rect Int Int | Dot
+
+type Box = total: Int, label: String
+
+fn :: apply (Int => Int) Int => Int
+      apply f x =  f x
+
+fn :: twice (Int => Int) Int => Int
+      twice f x =
+        y = f x
+        f y
+
+fn :: pick T T Bool => T
+      pick a b first =
+        | first => a
+        | otherwise => b
+
+fn :: area Shape => Int
+      area (Circle r) =  3 * r * r
+      area (Rect w h) =  w * h
+      area Dot =  0
+
+fn :: main => ()
+      main =
+        echo (apply (x => x + 1) 4) (twice (x => x * 3) 2)
+        echo (pick 1 2 True) (pick "a" "b" False)
+        echo ([Circle 2, Rect 3 4, Dot] map area)
+        b = Box 1 "one"
+        b2 = b with total = (total b) + 41
+        echo (total b2) (label b2)
+        sum = agent (s m => s + m) 10
+        echo (ask sum 5) (ask sum 7)
+        stop sum
+        count = agent (s m => (s + 1, m + s)) 0
+        echo (ask count 100) (ask count 100)
+        stop count
