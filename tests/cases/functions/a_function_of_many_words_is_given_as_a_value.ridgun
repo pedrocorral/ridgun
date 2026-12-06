@@ -1,0 +1,40 @@
+-- @tests TS-COMP-001
+-- aspect: result, neighbours, context, targets
+-- case: a function whose name has 5, 6 or 7 words is given as a value to `map`, `filter` and `fold` without parentheses and gives what the same call through a lambda gives; a shorter function whose name starts a longer one is still chosen when the words stop there; a 4-word name works as before. Up to 1.1.3 a name of 5 words or more was not joined in that place and the call did not build. The suite also builds the case in strict mode and with all but `main` in a library in .stable/deps
+-- source: FR-COMP-001 1, AC4 (the owner, 2026-12-06)
+-- expect-output:
+--   [2, 3, 6]
+--   [2, 3, 6]
+--   [101, 102, 105]
+--   [5, 9]
+--   [7, 8, 11]
+--   18
+--   [5, 6, 9]
+
+fn :: add one Int => Int
+      add one n =  n + 100
+
+fn :: add one to the number Int => Int
+      add one to the number n =  n + 1
+
+fn :: is the number big enough Int => Bool
+      is the number big enough n =  n > 3
+
+fn :: plus six more right now please Int => Int
+      plus six more right now please n =  n + 6
+
+fn :: add the next value to the total Int Int => Int
+      add the next value to the total acc x =  acc + x
+
+fn :: plus four more now Int => Int
+      plus four more now n =  n + 4
+
+fn :: main => ()
+      main =
+        echo ([1, 2, 5] map add one to the number)
+        echo ([1, 2, 5] map (x => add one to the number x))
+        echo ([1, 2, 5] map add one)
+        echo ([1, 2, 5, 9] filter is the number big enough)
+        echo ([1, 2, 5] map plus six more right now please)
+        echo ([4, 5, 9] fold add the next value to the total 0)
+        echo ([1, 2, 5] map plus four more now)

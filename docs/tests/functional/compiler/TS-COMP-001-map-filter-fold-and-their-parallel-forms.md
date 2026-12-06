@@ -7,6 +7,7 @@ status: automated
 automated_in:
   - src/test/ridgun/test core language.ridgun
   - tests/cases/functions/builtin_passed_to_map.ridgun
+  - tests/cases/functions/a_function_of_many_words_is_given_as_a_value.ridgun
   - tests/cases/functions/function_value_with_list_argument.ridgun
   - tests/cases/functions/function_values.ridgun
   - tests/cases/lists/map_filter_fold.ridgun
@@ -25,6 +26,7 @@ automated_in:
 ## Steps / inputs
 | Test file | What it checks |
 |---|---|
+| `tests/cases/functions/a_function_of_many_words_is_given_as_a_value.ridgun` | AC4: functions of 5, 6 and 7 words given by name to `map`, `filter` and `fold` give what a lambda gives; `add one` is still chosen beside `add one to the number`; a 4-word name as before. The suite builds it in strict mode, for WebAssembly, and with all but `main` in a library in `.stable/deps` (the gate). |
 | `tests/cases/functions/builtin_passed_to_map.ridgun` | A builtin function given by name to `map` and to `fold` runs: `int to str` and `str len` through `map`, `str concat` through `fold`. |
 | `tests/cases/lists/parallel_map_and_filter_match_the_sequential_ones.ridgun` | `\|\|map` and `\|\|filter` give the same lists as `map` and `filter`, in the same order. The lists are empty, short, of exactly 8 elements, of odd length and of 1 000 elements. The functions are named functions, closures and a function that gives texts. A `\|\|map` runs inside a `\|\|map`. A list is used again after a `\|\|map`. |
 | `src/test/ridgun/test core language.ridgun` | Unit suite (run by `bin/stable test`): `map`, `\|\|map`, `filter`, `\|\|filter` with functions given by name give the same lists (`[2, 4, 6, 8, 10]`, `[2, 4, 6]`), and `fold add pair 0 [1, 2, 3, 4, 5]` gives `15`. |

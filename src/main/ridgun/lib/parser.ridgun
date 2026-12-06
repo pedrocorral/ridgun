@@ -4741,14 +4741,45 @@ fn :: std builtin arity String     => Int
       std builtin arity "par_filter" = 2
       std builtin arity _          =  -1
 
+-- The words of a function given as a value without parentheses (`xs map add one to the number`)
+-- are joined into its name: the longest declared name the words start with, of any length. Up to
+-- 1.1.3 only names of 2, 3 and 4 words were tried, and a name of 5 words or more stayed separate
+-- words and broke the call. `collapse fn ref args` asks `lookup word arity` (a record field of
+-- that name does not count), `take one fn ref` asks `lookup arity`.
 fn :: collapse fn ref args [RExpr] [RArityEntry] => [RExpr]
       collapse fn ref args [] _ = []
-      collapse fn ref args (e:rest) arities =  (e, rest) ->
-        | ((EVar w1), ((EVar w2):((EVar w3):((EVar w4):rest4)))) and (lookup word arity arities (w1 + "_" + w2 + "_" + w3 + "_" + w4)) >= 0 => [EVar (w1 + "_" + w2 + "_" + w3 + "_" + w4)] :: (collapse fn ref args rest4 arities)
-        | ((EVar w1), ((EVar w2):((EVar w3):rest3))) and (lookup word arity arities (w1 + "_" + w2 + "_" + w3)) >= 0 => [EVar (w1 + "_" + w2 + "_" + w3)] :: (collapse fn ref args rest3 arities)
-        | ((EVar w1), ((EVar w2):rest2)) and (lookup word arity arities (w1 + "_" + w2)) >= 0 => [EVar (w1 + "_" + w2)] :: (collapse fn ref args rest2 arities)
-        | otherwise =>
-          [e] :: (collapse fn ref args rest arities)
+      collapse fn ref args es arities =  collapse at es (joined fn ref words es arities (n => lookup word arity arities n)) arities
+
+fn :: collapse at [RExpr] Int [RArityEntry] => [RExpr]
+      collapse at (e:rest) k arities =
+        | k >= 2 => [EVar (join var words (list take (e:rest) k) "")] :: (collapse fn ref args (list drop (e:rest) k) arities)
+        | otherwise => [e] :: (collapse fn ref args rest arities)
+      collapse at [] _ _ =  []
+
+-- How many of the leading words name one function (2 or more), 0 when none does. It reads the
+-- words while a declared name starts with them (`has arity prefix`), so it never reads past the
+-- longest name; `found` says whether the words read so far are a name.
+fn :: joined fn ref words [RExpr] [RArityEntry] (String => Int) => Int
+      joined fn ref words es arities found =  longest joined words es arities found 0 "" 0
+
+fn :: longest joined words [RExpr] [RArityEntry] (String => Int) Int String Int => Int
+      longest joined words ((EVar w):rest) arities found k cur best =  longest joined step rest arities found (k + 1) (join word on cur w) best
+      longest joined words _ _ _ _ _ best =  best
+
+fn :: longest joined step [RExpr] [RArityEntry] (String => Int) Int String Int => Int
+      longest joined step rest arities found k name best =
+        | not (has arity prefix arities name) => best
+        | k >= 2 and (found name) >= 0 => longest joined words rest arities found k name k
+        | otherwise => longest joined words rest arities found k name best
+
+fn :: join word on String String => String
+      join word on "" w =  w
+      join word on cur w =  cur + "_" + w
+
+fn :: join var words [RExpr] String => String
+      join var words [] acc =  acc
+      join var words ((EVar w):rest) acc =  join var words rest (join word on acc w)
+      join var words (_:rest) acc =  join var words rest acc
 
 -- The arity of a name made by joining words: a record field is not such a name (`has word prefix`).
 fn :: lookup word arity [RArityEntry] String => Int
@@ -4853,12 +4884,14 @@ fn :: norm fold call [RExpr] [RArityEntry] => RExpr
         ECall "fold" (norm expr list args arities)
 
 fn :: take one fn ref [RExpr] [RArityEntry] => RExpr [RExpr]
-      take one fn ref (e:rest) arities =  (e, rest) ->
-        | ((EVar w1), ((EVar w2):((EVar w3):((EVar w4):rest4)))) and (lookup arity arities (w1 + "_" + w2 + "_" + w3 + "_" + w4)) >= 0 => (EVar (w1 + "_" + w2 + "_" + w3 + "_" + w4), rest4)
-        | ((EVar w1), ((EVar w2):((EVar w3):rest3))) and (lookup arity arities (w1 + "_" + w2 + "_" + w3)) >= 0 => (EVar (w1 + "_" + w2 + "_" + w3), rest3)
-        | ((EVar w1), ((EVar w2):rest2)) and (lookup arity arities (w1 + "_" + w2)) >= 0 => (EVar (w1 + "_" + w2), rest2)
-        | otherwise => (e, rest)
       take one fn ref [] _ = (EUnit, [])
+      take one fn ref es arities =  take fn ref at es (joined fn ref words es arities (n => lookup arity arities n))
+
+fn :: take fn ref at [RExpr] Int => RExpr [RExpr]
+      take fn ref at (e:rest) k =
+        | k >= 2 => (EVar (join var words (list take (e:rest) k) ""), list drop (e:rest) k)
+        | otherwise => (e, rest)
+      take fn ref at [] _ =  (EUnit, [])
 
 fn :: consume op words String [RExpr] [RArityEntry] => String [RExpr]
       consume op words cur rest arities =  rest ->
