@@ -8461,7 +8461,7 @@ fn :: lookup scoped fn or field ctx String RModCtx => String
             | otherwise =>
               (select tier hits (lookup all mod fn or field ctx (ctx direct ctx) base ctx []) base) ->
                 | "" => lookup scoped ff t3 base (prelude tier (select tier hits (lookup all mod fn or field ctx (ctx trans ctx) base ctx []) base) (lookup mod fn or field ctx "prelude" base ctx))
-                | hit => hit |.   -- kept for 1.1.8, which builds 1.1.9; dropped in 1.1.10 (FR-COMP-038 Alternatives 13)
+                | hit => hit
         | m0 and (str set has (ctx vis set ctx) m0) => base
         | otherwise => lookup scoped ff t3 base ""
 

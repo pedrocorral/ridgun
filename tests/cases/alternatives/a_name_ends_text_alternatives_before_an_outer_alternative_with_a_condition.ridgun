@@ -1,0 +1,35 @@
+-- @tests TS-COMP-038
+-- aspect: result, neighbours
+-- case: the shape of the lookup of a scoped name in the parser, which 1.1.10 writes without `|.`: alternatives on a text whose last alternative is `| hit => hit`, under an alternative of a text, followed by an outer alternative that is a name with a condition and by `otherwise`; the inner name ends the inner alternatives, so the outer name with a condition is tried for the values it is written for, and `otherwise` for the rest
+-- source: FR-COMP-038 Alternatives 13, AC 18 (1.1.10)
+-- expect-output:
+--   one two kept:x
+--   hidden:y other
+
+fn :: inner String => String
+      inner s =
+        | s == "a" => ""
+        | otherwise => "kept:{s}"
+
+fn :: resolve String => String
+      resolve key =  key ->
+        | "1" => "one"
+        | "multi" =>
+          (inner "x") ->
+            | "" => "two"
+            | hit => hit
+        | m0 and (str starts with m0 "h") => "hidden:y"
+        | otherwise => "other"
+
+fn :: resolve multi String => String
+      resolve multi key =  key ->
+        | "multi" =>
+          (inner "a") ->
+            | "" => "two"
+            | hit => hit
+        | otherwise => "other"
+
+fn :: main => ()
+      main =
+        echo (resolve "1") (resolve multi "multi") (resolve "multi")
+        echo (resolve "hx") (resolve "z")
