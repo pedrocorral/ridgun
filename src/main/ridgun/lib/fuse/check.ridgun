@@ -1,0 +1,297 @@
+-- Type checking fused loops: the shapes and kinds of the tensors a fused loop reads and writes.
+-- It is a file of the module `fuse` (lib/fuse/, ADR-0026): the fused loops over tensors, one
+-- feature in one module, with one file for each phase. The entry file is lib/fuse/mod.ridgun.
+
+import ast
+
+module :: fuse
+
+fn :: fuse known elem RType => RType
+      fuse known elem e =  e ->
+        | TyVar v and ((str starts with v "?") or (str starts with v "#")) => tensor elem any
+        | otherwise => e
+
+fn :: fuse repeat ty RType Int [RType] => [RType]
+      fuse repeat ty res n acc =
+        | n <= 0 => acc
+        | otherwise => fuse repeat ty res (n - 1) (acc :: [res])
+
+fn :: fuse fit errs [RFuseTok] String String => [RTypeError]
+      fuse fit errs toks out fn_name =
+        | fuse all fit toks out => []
+        | otherwise => [TypeError fn_name ("element-wise expression: every tensor needs the subscripts of the result (" + out + "), its first ones or its last ones")]
+
+fn :: fuse check done [RFuseTok] String [String] (RType, [RTypeError]) [RTypeError] String => RType [RTypeError]
+      fuse check done toks out dims (elem, walk_errs) errs fn_name =
+        tensor_ty = TyTensor (fuse known elem elem) dims
+        nout = fuse outs toks 0
+        -- `t_(index) = value` gives nothing; `tensor sum`, `tensor min`, `tensor max` give a Real
+        -- for tensors of Real, else an Int; a program with several results gives a tuple of
+        -- tensors of the type of one result.
+        res_ty =
+          | fuse scatters toks => TyUnit
+          | fuse reduces toks => elem ->
+            | TyReal => TyReal
+            | otherwise => TyInt
+          | nout == 0 => tensor_ty
+          | otherwise => TyTuple (fuse repeat ty tensor_ty nout [])
+        (res_ty, errs :: (fuse fit errs toks out fn_name) :: walk_errs)
+
+-- The dimensions of the result: those of the first tensor read with all its subscripts.
+fn :: fuse result dims [RFuseTok] [RType] String => [String]
+      fuse result dims ((FtTensor subs):ts) ((TyTensor _ dims):tys) out =
+        | subs == out => dims
+        | otherwise => fuse result dims ts tys out
+      fuse result dims ((FtTensor _):ts) (_:tys) out =  fuse result dims ts tys out
+      fuse result dims (FtScalar:ts) (_:tys) out =  fuse result dims ts tys out
+      fuse result dims (FtGather:ts) (_:tys) out =  fuse result dims ts tys out
+      fuse result dims (FtCount:ts) (_:tys) out =  fuse result dims ts tys out
+      fuse result dims (FtScatter:ts) (_:tys) out =  fuse result dims ts tys out
+      fuse result dims ((FtStep _):ts) (_:tys) out =  fuse result dims ts tys out
+      fuse result dims (_:ts) tys out =  fuse result dims ts tys out
+      fuse result dims [] _ _ =  []
+
+-- The kind of number an element type is: "R" a Real, "N" an integer of 64 bits, the type name for the
+-- packed ones, "" when it is not a number. A number that has not met a tensor yet is `?i` (an Int),
+-- `?r` (a Real) or `#n` (the integer n written in the expression).
+fn :: fuse elem class RType => String
+      fuse elem class TyReal =  "R"
+      fuse elem class TyInt =  "N"
+      fuse elem class (TyVar "_any") =  "N"
+      fuse elem class (TyVar "U8") =  "U8"
+      fuse elem class (TyVar "U16") =  "U16"
+      fuse elem class (TyVar "U32") =  "U32"
+      fuse elem class _ =  ""
+
+-- The element type `as U8` and the like give (the digit of the kind: fuse.ll).
+fn :: fuse kind elem Int => RType
+      fuse kind elem 3 =  TyVar "U8"
+      fuse kind elem 4 =  TyVar "U16"
+      fuse kind elem 5 =  TyVar "U32"
+      fuse kind elem _ =  TyInt
+
+fn :: fuse is number RType => Bool
+      fuse is number (TyVar v) =  (str starts with v "?") or (str starts with v "#")
+      fuse is number _ =  False
+
+-- A number that met no tensor is an Int or a Real.
+fn :: fuse number as elem RType => RType
+      fuse number as elem (TyVar "?r") =  TyReal
+      fuse number as elem e =
+        | fuse is number e => TyInt
+        | otherwise => e
+
+fn :: fuse walk result RType [RType] => RType
+      fuse walk result (TyVar "?") (top:_) =  fuse number as elem top
+      fuse walk result (TyVar "?") [] =  TyVar "?"
+      fuse walk result res _ =  fuse number as elem res
+
+-- The element type of the result of an operator: that of the operand that is not a plain number.
+fn :: fuse op elem RType RType => RType
+      fuse op elem a b =
+        | fuse is number a => b
+        | otherwise => a
+
+fn :: fuse number is real RType => Bool
+      fuse number is real (TyVar "?r") =  True
+      fuse number is real _ =  False
+
+fn :: fuse number text RType => String
+      fuse number text v2 =  v2 ->
+        | TyVar v and str starts with v "#" => "the Int " + (str slice v 1 (str len v))
+        | TyVar v and v == "?r" => "Real"
+        | otherwise => "Int"
+
+-- A number with a tensor: a Real for tensors of Real, an Int for the others.
+fn :: fuse number errs RType RType String => [RTypeError]
+      fuse number errs elem num fn_name =
+        | (fuse elem class elem) == "R" and not (fuse number is real num) => [TypeError fn_name ("element-wise operator on a tensor of Real needs a Real, got " + (fuse number text num))]
+        | (fuse elem class elem) != "R" and (fuse number is real num) => [TypeError fn_name "element-wise operator on a tensor of integers needs an Int, got Real"]
+        | otherwise => []
+
+fn :: fuse op symbol Int => String
+      fuse op symbol 4 =  "%"
+      fuse op symbol 11 =  "and"
+      fuse op symbol 12 =  "or"
+      fuse op symbol 13 =  "xor"
+      fuse op symbol 17 =  "shl"
+      fuse op symbol 18 =  "shr"
+      fuse op symbol 19 =  "rotr"
+      fuse op symbol 20 =  "rotl"
+      fuse op symbol 21 =  "mulhi"
+      fuse op symbol 22 =  "clmul"
+      fuse op symbol 23 =  "clmulhi"
+      fuse op symbol _ =  "?"
+
+fn :: fuse op real errs Int Bool String => [RTypeError]
+      fuse op real errs id v fn_name =  v ->
+        | True and id > 3 => [TypeError fn_name ("element-wise operator " + (fuse op symbol id) + " needs tensors of integers, got a tensor of Real")]
+        | otherwise => []
+
+fn :: fuse op errs Int RType RType String => [RTypeError]
+      fuse op errs id a b fn_name =
+        | (fuse is number a) and (fuse is number b) => fuse op real errs id ((fuse number is real a) or (fuse number is real b)) fn_name
+        | fuse is number a => (fuse number errs b a fn_name) :: (fuse op real errs id ((fuse elem class b) == "R") fn_name)
+        | fuse is number b => (fuse number errs a b fn_name) :: (fuse op real errs id ((fuse elem class a) == "R") fn_name)
+        | (fuse elem class a) != (fuse elem class b) and (fuse elem class a) != "" and (fuse elem class b) != "" => [TypeError fn_name ("element-wise operators need tensors of the same element type, got a tensor of " + (rtype to str a) + " with a tensor of " + (rtype to str b) + "; 'as " + (rtype to str a) + "' changes the width of integers")]
+        | otherwise => fuse op real errs id ((fuse elem class a) == "R") fn_name
+
+-- The element type of a value set by `w` (not known: a number).
+fn :: fuse val elem [(Int, RType)] Int => RType
+      fuse val elem [] _ =  TyVar "?i"
+      fuse val elem ((k, e):vs) want =
+        | k == want => e
+        | otherwise => fuse val elem vs want
+
+fn :: fuse first res RType RType => RType
+      fuse first res (TyVar "?") a =  a
+      fuse first res res _ =  res
+
+-- The walk: `stack` holds the element type of each value, the last first (FR-COMP-031). `vals`
+-- are the values set by `w`; `res` the element type of the first result (`?`: none yet). It gives
+-- the element type of what the expression gives, and the errors.
+fn :: fuse walk [RFuseTok] [RType] [RType] [(Int, RType)] RType String [RTypeError] => RType [RTypeError]
+      fuse walk [] _ stack _ res _ errs =  (fuse walk result res stack, errs)
+      fuse walk ((FtTensor subs):ts) ((TyTensor e d):tys) stack vals res fn_name errs =
+        | (fuse elem class e) == "" => fuse walk ts tys ([e] :: stack) vals res fn_name (errs :: [TypeError fn_name ("element-wise operator needs tensors of numbers, got a tensor of " + (rtype to str e))])
+        | otherwise => fuse walk ts tys ([e] :: stack) vals res fn_name errs
+      fuse walk ((FtTensor subs):ts) (ty:tys) stack vals res fn_name errs =
+        fuse walk ts tys ([TyInt] :: stack) vals res fn_name (errs :: [TypeError fn_name ("subscripts '" + subs + "' need a tensor, got " + (rtype to str ty))])
+      fuse walk (FtScalar:ts) (ty:tys) stack vals res fn_name errs =
+        | is int or poly ty => fuse walk ts tys ([TyVar "?i"] :: stack) vals res fn_name errs
+        | is real or poly ty => fuse walk ts tys ([TyVar "?r"] :: stack) vals res fn_name errs
+        | otherwise => fuse walk ts tys ([TyVar "?i"] :: stack) vals res fn_name (errs :: [TypeError fn_name ("element-wise operators take tensors and numbers, got " + (rtype to str ty))])
+      fuse walk ((FtConst n):ts) tys stack vals res fn_name errs =
+        fuse walk ts tys ([TyVar ("#" + (int to str n))] :: stack) vals res fn_name errs
+      fuse walk ((FtOp id):ts) tys (b:a:stack) vals res fn_name errs =
+        fuse walk ts tys ([fuse op elem a b] :: stack) vals res fn_name (errs :: (fuse op errs id a b fn_name))
+      fuse walk (FtGather:ts) ((TyTensor e d):tys) (idx:stack) vals res fn_name errs =
+        | (fuse elem class e) == "" => fuse walk ts tys ([e] :: stack) vals res fn_name (errs :: [TypeError fn_name ("element-wise operator needs tensors of numbers, got a tensor of " + (rtype to str e))])
+        | (fuse elem class idx) == "R" or (fuse number is real idx) => fuse walk ts tys ([e] :: stack) vals res fn_name (errs :: [TypeError fn_name "an element-wise index needs tensors of integers, got a tensor of Real"])
+        | otherwise => fuse walk ts tys ([e] :: stack) vals res fn_name errs
+      fuse walk (FtGather:ts) (ty:tys) (_:stack) vals res fn_name errs =
+        fuse walk ts tys ([TyInt] :: stack) vals res fn_name (errs :: [TypeError fn_name ("an element-wise index needs a tensor to read, got " + (rtype to str ty))])
+      fuse walk (FtScatter:ts) ((TyTensor e d):tys) (idx:val:stack) vals res fn_name errs =
+        | (fuse elem class e) == "" => fuse walk ts tys stack vals res fn_name (errs :: [TypeError fn_name ("element-wise operator needs tensors of numbers, got a tensor of " + (rtype to str e))])
+        | (fuse elem class idx) == "R" or (fuse number is real idx) => fuse walk ts tys stack vals res fn_name (errs :: [TypeError fn_name "an element-wise index needs tensors of integers, got a tensor of Real"])
+        | fuse is number val => fuse walk ts tys stack vals res fn_name (errs :: (fuse number errs e val fn_name))
+        | (fuse elem class val) != (fuse elem class e) => fuse walk ts tys stack vals res fn_name (errs :: [TypeError fn_name ("cannot store elements of " + (rtype to str val) + " in a tensor of " + (rtype to str e) + " by index")])
+        | otherwise => fuse walk ts tys stack vals res fn_name errs
+      fuse walk (FtScatter:ts) (ty:tys) (_:_:stack) vals res fn_name errs =
+        fuse walk ts tys stack vals res fn_name (errs :: [TypeError fn_name ("an element-wise index needs a tensor to write, got " + (rtype to str ty))])
+      fuse walk ((FtKind d):ts) tys (a:stack) vals res fn_name errs =
+        | (fuse elem class a) == "R" or (fuse number is real a) => fuse walk ts tys ([fuse kind elem d] :: stack) vals res fn_name (errs :: [TypeError fn_name ("'as " + (rtype to str (fuse kind elem d)) + "' takes integers, got a Real")])
+        | otherwise => fuse walk ts tys ([fuse kind elem d] :: stack) vals res fn_name errs
+      fuse walk ((FtSet k):ts) tys (a:stack) vals res fn_name errs =  fuse walk ts tys stack ([(k, a)] :: vals) res fn_name errs
+      fuse walk ((FtGet k):ts) tys stack vals res fn_name errs =  fuse walk ts tys ([fuse val elem vals k] :: stack) vals res fn_name errs
+      fuse walk (FtOut:ts) tys (a:stack) vals res fn_name errs =  fuse walk ts tys stack vals (fuse first res res a) fn_name errs
+      fuse walk ((FtReduce _):ts) tys (a:stack) vals res fn_name errs =  fuse walk ts tys stack vals (fuse first res res a) fn_name errs
+      fuse walk ((FtStep _):ts) (ty:tys) stack vals res fn_name errs =
+        | is int or poly ty => fuse walk ts tys ([TyVar "?i"] :: stack) vals res fn_name errs
+        | otherwise => fuse walk ts tys ([TyVar "?i"] :: stack) vals res fn_name (errs :: [TypeError fn_name ("a number that moves each time a loop runs is an Int, got " + (rtype to str ty))])
+      fuse walk (FtCount:ts) (ty:tys) stack vals res fn_name errs =
+        | is int or poly ty => fuse walk ts tys stack vals res fn_name errs
+        | otherwise => fuse walk ts tys stack vals res fn_name (errs :: [TypeError fn_name ("the number of times a loop runs is an Int, got " + (rtype to str ty))])
+      fuse walk (_:ts) tys stack vals res fn_name errs =  fuse walk ts tys stack vals res fn_name errs
+
+fn :: fuse all class [String] String => Bool
+      fuse all class [] _ =  True
+      fuse all class (c:cs) want =  c == want and (fuse all class cs want)
+
+fn :: fuse many kinds errs [String] String => [RTypeError]
+      fuse many kinds errs classes fn_name =
+        | (list len classes) <= 20 => []
+        | fuse all class (list drop classes 20) (list nth or classes 19 "") => []
+        | otherwise => [TypeError fn_name "an element-wise expression with tensors of several element types reads at most 20 tensors; split it in two"]
+
+-- The kinds of the tensors of a program are kept for its first 20 (fuse.ll); the ones after must
+-- have the kind of the 20th.
+fn :: fuse leaf classes [RFuseTok] [RType] [String] => [String]
+      fuse leaf classes [] _ acc =  acc
+      fuse leaf classes ((FtTensor _):ts) ((TyTensor e _):tys) acc =  fuse leaf classes ts tys (acc :: [fuse elem class e])
+      fuse leaf classes (FtGather:ts) ((TyTensor e _):tys) acc =  fuse leaf classes ts tys (acc :: [fuse elem class e])
+      fuse leaf classes (FtScatter:ts) ((TyTensor e _):tys) acc =  fuse leaf classes ts tys (acc :: [fuse elem class e])
+      fuse leaf classes ((FtTensor _):ts) (_:tys) acc =  fuse leaf classes ts tys acc
+      fuse leaf classes (FtGather:ts) (_:tys) acc =  fuse leaf classes ts tys acc
+      fuse leaf classes (FtScatter:ts) (_:tys) acc =  fuse leaf classes ts tys acc
+      fuse leaf classes (FtScalar:ts) (_:tys) acc =  fuse leaf classes ts tys acc
+      fuse leaf classes (FtCount:ts) (_:tys) acc =  fuse leaf classes ts tys acc
+      fuse leaf classes ((FtStep _):ts) (_:tys) acc =  fuse leaf classes ts tys acc
+      fuse leaf classes (_:ts) tys acc =  fuse leaf classes ts tys acc
+
+fn :: fuse leaf class RType => String
+      fuse leaf class (TyTensor e _) =  fuse elem class e
+      fuse leaf class _ =  ""
+
+fn :: fuse class of two String String => String
+      fuse class of two "" b =  b
+      fuse class of two a _ =  a
+
+fn :: fuse class val [(Int, String)] Int => String
+      fuse class val [] _ =  ""
+      fuse class val ((k, c):vs) want =
+        | k == want => c
+        | otherwise => fuse class val vs want
+
+-- A destination that is no tensor has its own message (`subscripts need a tensor`, `fuse walk`).
+fn :: fuse is tensor ty RType => Bool
+      fuse is tensor ty (TyTensor _ _) =  True
+      fuse is tensor ty _ =  False
+
+fn :: fuse into elem said RType => String
+      fuse into elem said (TyTensor e _) =  rtype to str e
+      fuse into elem said t =  rtype to str t
+
+fn :: fuse class said String => String
+      fuse class said "R" =  "Real"
+      fuse class said "N" =  "Int"
+      fuse class said c =  c
+
+-- A result written into a tensor (`d<leaf>` after `o`: the statement `a_i = e`, FR-COMP-031
+-- point 16): the tensor has the element type of the value. The walk keeps only the class of
+-- each value ("" for a number, which takes the class of what it meets).
+-- `all`: every leaf type; `tys`: those not read yet; `last`: the class of the last result.
+fn :: fuse into errs [RFuseTok] [RType] [RType] [String] [(Int, String)] String String [RTypeError] => [RTypeError]
+      fuse into errs [] _ _ _ _ _ _ errs =  errs
+      fuse into errs ((FtTensor _):ts) all (ty:tys) stack vals last fn_name errs =  fuse into errs ts all tys ([fuse leaf class ty] :: stack) vals last fn_name errs
+      fuse into errs (FtScalar:ts) all (_:tys) stack vals last fn_name errs =  fuse into errs ts all tys ([""] :: stack) vals last fn_name errs
+      fuse into errs ((FtStep _):ts) all (_:tys) stack vals last fn_name errs =  fuse into errs ts all tys ([""] :: stack) vals last fn_name errs
+      fuse into errs (FtCount:ts) all (_:tys) stack vals last fn_name errs =  fuse into errs ts all tys stack vals last fn_name errs
+      fuse into errs ((FtConst _):ts) all tys stack vals last fn_name errs =  fuse into errs ts all tys ([""] :: stack) vals last fn_name errs
+      fuse into errs ((FtOp _):ts) all tys (b:a:stack) vals last fn_name errs =  fuse into errs ts all tys ([fuse class of two a b] :: stack) vals last fn_name errs
+      fuse into errs (FtGather:ts) all (ty:tys) (_:stack) vals last fn_name errs =  fuse into errs ts all tys ([fuse leaf class ty] :: stack) vals last fn_name errs
+      fuse into errs ((FtKind d):ts) all tys (_:stack) vals last fn_name errs =  fuse into errs ts all tys ([fuse elem class (fuse kind elem d)] :: stack) vals last fn_name errs
+      fuse into errs ((FtSet k):ts) all tys (top:stack) vals last fn_name errs =  fuse into errs ts all tys stack ([(k, top)] :: vals) last fn_name errs
+      fuse into errs ((FtGet k):ts) all tys stack vals last fn_name errs =  fuse into errs ts all tys ([fuse class val vals k] :: stack) vals last fn_name errs
+      fuse into errs (FtOut:ts) all tys (top:stack) vals _ fn_name errs =  fuse into errs ts all tys stack vals top fn_name errs
+      fuse into errs ((FtInto k):ts) all tys stack vals last fn_name errs =
+        | last == "" or (fuse leaf class (list nth or all k TyInt)) == last or (not (fuse is tensor ty (list nth or all k TyInt))) => fuse into errs ts all tys stack vals last fn_name errs
+        | otherwise => fuse into errs ts all tys stack vals last fn_name (errs :: [TypeError fn_name ("a write of the elements of a tensor of " + (fuse into elem said (list nth or all k TyInt)) + " takes an element-wise expression of that element type, got one of " + (fuse class said last) + " ('as U8', 'as U16', 'as U32' and 'as U64' change the width of an integer)")])
+      fuse into errs (_:ts) all tys stack vals last fn_name errs =  fuse into errs ts all tys stack vals last fn_name errs
+
+fn :: fuse check [RFuseTok] ([RType], [RTypeError]) String => RType [RTypeError]
+      fuse check toks (tys, errs) fn_name =
+        out = fuse out subs toks ""
+        fuse check done toks out (fuse result dims toks tys out) (fuse walk toks tys [] [] (TyVar "?") fn_name []) (errs :: (fuse many kinds errs (fuse leaf classes toks tys []) fn_name) :: (fuse into errs toks tys tys [] [] "" fn_name [])) fn_name
+
+fn :: fuse is local (Bool, RType) => Bool
+      fuse is local (found, _) =  found
+
+fn :: fuse fn leaf facts walk [RExpr] [RType] String [RTypeBind] [RTypeError] => [RTypeError]
+      fuse fn leaf facts walk (v2:ls) (t:ts) fn_name locals acc =  v2 ->
+        | EVar v and (is packed tensor t) and not (fuse is local (lookup type bind locals v)) => fuse fn leaf facts walk ls ts fn_name locals (acc :: (tensor elem info fn_name ("()" + v) t))
+        | otherwise => fuse fn leaf facts walk ls ts fn_name locals acc
+      fuse fn leaf facts walk _ _ _ _ acc =  acc
+
+-- ── Fused element-wise expressions (FR-COMP-031) ─────────────
+-- Every tensor read has the element type of the result; a number is an Int (a Real for tensors of
+-- Real); a tensor of Real takes + - * / only; the subscripts of every read fit those of the result.
+-- An index (`t_(index)`) is an expression of its own: its tensors agree among themselves and are
+-- integers, and the tensor it reads has the type of the expression around it.
+-- A tensor a loop reads under a name that is no local (`a_i + seed_i`, with `seed` a function
+-- with no parameters) is the result of that function: it gets the fact of the result of a
+-- call (`()seed`), which says of what its elements are. Without it the loop read the tensor
+-- as whole numbers of 64 bits: the LLVM back end did not build the program, the others gave
+-- wrong elements (up to 1.0.91; FINDINGS A48, A49).
+fn :: fuse fn leaf facts [RExpr] String [RTypeBind] ([RType], [RTypeError]) [RTypeError] => [RType] [RTypeError]
+      fuse fn leaf facts leaves fn_name locals (tys, errs) acc =  (tys, errs :: (fuse fn leaf facts walk leaves tys fn_name locals acc))

@@ -50,6 +50,8 @@ import wasm32
 
 import wasm
 
+import fuse
+
 -- ── Pre-Codegen Normalization (Variadic Packing & Tuple-Chain Unpacking) ──
 
 type RCgSig = CgSig String Int Bool
@@ -3148,14 +3150,6 @@ fn :: collect pat list strs [RPattern] RStrPoolAcc => RStrPoolAcc
       collect pat list strs [] acc = acc
       collect pat list strs (p:ps) acc = collect pat list strs ps (collect pat strs p acc)
 
--- ── Fused element-wise expressions (FR-COMP-031, ast.ridgun) ──
--- `NHadamard (1000 + kinds) slot off len`: the leaves are in the slots from `slot` on, the text at
--- `off` is the program, and `kinds` holds the element kind of each tensor it reads: one digit of 3
--- bits per tensor, the first lowest (1 N, 2 R, 3 B, 4 H, 5 W: src/main/runtime/core/fuse.ll). The
--- kinds are known here, from the facts of the type checker.
-fn :: fuse programs String => [String]
-      fuse programs code =  [fuse rt code code]
-
 fn :: matmul spec => String
       matmul spec =  "ik,kj"
 
@@ -4438,47 +4432,6 @@ fn :: env tensor raw kind RNativeEnv String => String
 fn :: env tensor kind RNativeEnv String => String
       env tensor kind env v =  packed as b (env tensor raw kind env v)
 
-fn :: fuse kind or n String => String
-      fuse kind or n "" =  "N"
-      fuse kind or n k =  k
-
-fn :: fuse kind of two String String => String
-      fuse kind of two "" b =  b
-      fuse kind of two a _ =  a
-
-fn :: fuse digit letter Int => String
-      fuse digit letter 3 =  "B"
-      fuse digit letter 4 =  "H"
-      fuse digit letter 5 =  "W"
-      fuse digit letter _ =  "N"
-
-fn :: fuse val kind [(Int, String)] Int => String
-      fuse val kind [] _ =  ""
-      fuse val kind ((k, kind):vs) want =
-        | k == want => kind
-        | otherwise => fuse val kind vs want
-
-fn :: fuse result kind RNativeEnv [RFuseTok] [RExpr] [String] [(Int, String)] => String
-      fuse result kind _ [] _ (top:_) _ =  fuse kind or n top
-      fuse result kind _ [] _ [] _ =  "U"
-      fuse result kind env ((FtTensor _):ts) (leaf:ls) stack vals =  fuse result kind env ts ls ([expr tensor raw kind env leaf] :: stack) vals
-      fuse result kind env (FtScalar:ts) (_:ls) stack vals =  fuse result kind env ts ls ([""] :: stack) vals
-      fuse result kind env (FtCount:ts) (_:ls) stack vals =  fuse result kind env ts ls stack vals
-      fuse result kind env ((FtStep _):ts) (_:ls) stack vals =  fuse result kind env ts ls ([""] :: stack) vals
-      fuse result kind env ((FtConst _):ts) ls stack vals =  fuse result kind env ts ls ([""] :: stack) vals
-      fuse result kind env ((FtOp _):ts) ls (b:a:stack) vals =  fuse result kind env ts ls ([fuse kind of two a b] :: stack) vals
-      fuse result kind env ((FtKind d):ts) ls (_:stack) vals =  fuse result kind env ts ls ([fuse digit letter d] :: stack) vals
-      fuse result kind env (FtGather:ts) (leaf:ls) (_:stack) vals =  fuse result kind env ts ls ([expr tensor raw kind env leaf] :: stack) vals
-      fuse result kind env ((FtSet k):ts) ls (top:stack) vals =  fuse result kind env ts ls stack ([(k, top)] :: vals)
-      fuse result kind env ((FtGet k):ts) ls stack vals =  fuse result kind env ts ls ([fuse val kind vals k] :: stack) vals
-      fuse result kind _ (FtOut:_) _ (top:_) _ =  fuse kind or n top
-      fuse result kind env (_:ts) ls stack vals =  fuse result kind env ts ls stack vals
-
--- The kind of the tensor a fused expression gives: the kinds of its values, followed through it.
--- `stack`: the kinds of the values, the last first ("" for a number); `vals`: those set by `w`.
-fn :: fuse leaves kind RNativeEnv [RFuseTok] [RExpr] => String
-      fuse leaves kind env toks leaves =  fuse result kind env toks leaves [] []
-
 -- ── Packed byte tensors (FR-COMP-022) ─────────────────────────
 -- A `Tensor[U8]` (kind "B") is handled by the shared runtime extension
 -- (builtins 104-111, `docs/etc/runtime_ext.md`). The type checker makes
@@ -4725,13 +4678,6 @@ fn :: build tuple unpack instrs Int Int Int => [RNativeInstr]
         | otherwise =>
           [NTupleGet tup_slot idx, NStoreSlot (tup_slot + 1 + idx)] :: (build tuple unpack instrs tup_slot count (idx + 1))
 
--- The size of an element of a kind as a power of two (3: a 64-bit word).
-fn :: fuse kind lg String => Int
-      fuse kind lg "B" =  0
-      fuse kind lg "H" =  1
-      fuse kind lg "W" =  2
-      fuse kind lg _ =  3
-
 -- The kind of the tensors `tensor interleave` gets: that of the first one written in the list; for
 -- a list that comes from elsewhere, the kind the type checker found for the result (one per
 -- function).
@@ -4745,61 +4691,6 @@ fn :: idem body name RExpr => String
       idem body name (EVar n)     =  n
       idem body name (ECall n _)  =  n
       idem body name _            =  ""
-
-fn :: fuse lend leaf RExpr Bool => RExpr
-      fuse lend leaf (EVar v) True =  ECall "#lend" [EVar v]
-      fuse lend leaf (ECall "#move" ((EVar v):[])) True =  ECall "#lend" [EVar v]
-      fuse lend leaf leaf _ =  leaf
-
-fn :: fuse int in [Int] Int => Bool
-      fuse int in [] _ =  False
-      fuse int in (k:ks) i =  k == i or (fuse int in ks i)
-
-fn :: fuse lend leaves [RExpr] [Int] Int [RExpr] => [RExpr]
-      fuse lend leaves [] _ _ acc =  acc
-      fuse lend leaves (leaf:ls) dests i acc =  fuse lend leaves ls dests (i + 1) (acc :: [fuse lend leaf leaf (fuse int in dests i)])
-
--- The destination of a write `a_i = e` (FR-COMP-031 point 16, ADR-0020) is lent to the loop.
--- The loop writes the elements of a tensor that its name holds before, during and after the
--- loop; it is no new holder of it, and it gives nothing back. So the leaf of a destination is
--- the value of the slot of the name (`#lend`, `NPeekSlot`), with no count taken, and the
--- runners (`rg_fuse_into`) empty that leaf and give no value for that result. Up to 1.0.86 the
--- leaf was a second holder and the tensor came back as a result: for each loop and each
--- destination a count taken, a place in a tuple and a count given back, which made sixteen
--- writes in place cost more than sixteen new names that move (libs, 2026-11-25).
--- A destination that is read for the last time (`#move`) is lent too: its name still drops it.
-fn :: fuse dest leaves [RFuseTok] [Int] => [Int]
-      fuse dest leaves [] acc =  acc
-      fuse dest leaves ((FtInto k):ts) acc =  fuse dest leaves ts (acc :: [k])
-      fuse dest leaves (_:ts) acc =  fuse dest leaves ts acc
-
-fn :: fuse next place Int => Int
-      fuse next place place =
-        | place >= 1152921504606846976 => 0
-        | otherwise => place * 8
-
-fn :: fuse kind digit String => Int
-      fuse kind digit "R" =  2
-      fuse kind digit "B" =  3
-      fuse kind digit "H" =  4
-      fuse kind digit "W" =  5
-      fuse kind digit _ =  1
-
-fn :: fuse place digit Int String => Int
-      fuse place digit 0 _ =  0
-      fuse place digit place kind =  place * (fuse kind digit kind)
-
--- `place` is 8 to the number of tensors read so far; after the 20th the digits do not grow (a
--- later tensor has the kind of the 20th: fuse.ll).
-fn :: fuse kinds code RNativeEnv [RFuseTok] [RExpr] Int Int => Int
-      fuse kinds code _ [] _ _ acc =  acc
-      fuse kinds code env ((FtTensor _):ts) (leaf:ls) place acc =  fuse kinds code env ts ls (fuse next place place) (acc + ((fuse place digit place (expr tensor raw kind env leaf))))
-      fuse kinds code env (FtScatter:ts) (leaf:ls) place acc =  fuse kinds code env ts ls (fuse next place place) (acc + ((fuse place digit place (expr tensor raw kind env leaf))))
-      fuse kinds code env (FtGather:ts) (leaf:ls) place acc =  fuse kinds code env ts ls (fuse next place place) (acc + ((fuse place digit place (expr tensor raw kind env leaf))))
-      fuse kinds code env (FtScalar:ts) (_:ls) place acc =  fuse kinds code env ts ls place acc
-      fuse kinds code env (FtCount:ts) (_:ls) place acc =  fuse kinds code env ts ls place acc
-      fuse kinds code env ((FtStep _):ts) (_:ls) place acc =  fuse kinds code env ts ls place acc
-      fuse kinds code env (_:ts) ls place acc =  fuse kinds code env ts ls place acc
 
 -- Lowering of the marker: read the field, put zero in its place, give the value.
 fn :: lower take field RNativeEnv String String Int RNativeCode => RNativeCode
@@ -6048,24 +5939,6 @@ fn :: emit tensor store RNativeEnv String Int Int Int RNativeCode => RNativeCode
           st2 = lower gen write env tslot sp count vs st1
           nc emit list st2 [NJump end_lbl, NLabel num_lbl, NMoveSlot vs, NIndexSet tslot sp count, NStoreSlot tslot, NLabel end_lbl] (vs + 1)
 
--- How many of the leaves mention a name (inside a number too).
-fn :: fuse leaf uses [RExpr] String Int => Int
-      fuse leaf uses [] _ n =  n
-      fuse leaf uses (leaf:ls) v n =
-        | list contains (cmm expr vars leaf []) v => fuse leaf uses ls v (n + 1)
-        | otherwise => fuse leaf uses ls v n
-
-fn :: fuse move leaves [RExpr] [RExpr] [String] [RExpr] => [RExpr]
-      fuse move leaves [] _ _ acc =  acc
-      fuse move leaves (leaf:ls) all dead acc =  leaf ->
-        | EVar v and (list contains dead v) and (fuse leaf uses all v 0) == 1 => fuse move leaves ls all dead (acc :: [ECall "#move" [EVar v]])
-        | otherwise => fuse move leaves ls all dead (acc :: [leaf])
-
-fn :: fuse with moves RExpr [String] => RExpr
-      fuse with moves e [] =  e
-      fuse with moves (ECall ":fuse:" (code:leaves)) dead =  ECall ":fuse:" ([code] :: (fuse move leaves leaves leaves dead []))
-      fuse with moves e _ =  e
-
 -- ── Expression & Statement Lowering to Native IR ─────────────
 
 fn :: lower cmm drops RNativeEnv [String] Int RNativeCode => RNativeCode
@@ -6111,14 +5984,6 @@ fn :: cmm live after String (RNameMap Int) Int => [String]
 fn :: cmm last use names [String] Int (RNameMap Int) => RNameMap Int
       cmm last use names [] _ m = m
       cmm last use names (x:xs) i m = cmm last use names xs i (str int map insert m x i)
-
--- A tensor a fused expression reads for the last time is given to it, not shared with it: the
--- name is dropped right after the statement anyway (`dead`), and a tensor with one owner can take
--- the result in place (`rg_fuse_take`, fuse.ll). A name the statement binds again counts too.
-fn :: fuse dead leaves String [String] [String] => [String]
-      fuse dead leaves v used dead =
-        | list contains used v => dead :: [v]
-        | otherwise => dead
 
 -- ── Statements, blocks and `where`, with the drops of RMM2 ──
 

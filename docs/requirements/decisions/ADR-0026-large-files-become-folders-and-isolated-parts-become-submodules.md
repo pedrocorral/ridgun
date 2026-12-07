@@ -157,3 +157,10 @@ before any part of the compiler becomes a submodule that needs it.
 - The tables of `docs/compiler/` follow the files: one document for each new file or submodule.
 - Not decided here: when to end the fixed list of compiler modules. That gets its own ADR once
   the first submodules show what it costs.
+
+## Progress
+- Step 1: 1.1.15. Step 2: 1.1.16. The folder entry (point 4 of "What must change first"): 1.1.17.
+- Step 3: 1.1.18. `lib/fuse/` holds 291 functions in five files (`docs/compiler/fuse.md`); the
+  interface is 25, as measured before the move. Found while doing it: an ordinary module that
+  imports `compiler` breaks the build of the compiler (FINDINGS A53, open), so the files of
+  `fuse` import only `ast`, which is enough to see the root since 1.1.15.

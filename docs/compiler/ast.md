@@ -35,64 +35,30 @@ The source numbers its groups of types in comments (1 to 13); the number is in t
 | `RInstr` | 71 | 13. Self-hosted bytecode instruction set | `BPushInt Int`, `BPushReal String`, `BPushStr String`, `BStrInterp Int`, `BPushBool Bool`, `BPushUnit`, `BPushListEmpty`, `BListConcat Int`, `BListHead`, `BListTail`, `BMakeTuple Int`, `BTupleGet Int`, `BMakeAdt String Int`, `BAdtField Int`, `BMakeTensor Int`, `BTensorGet Int`, `BTensorSet Int`, `BTensorMatMul`, `BTensorEinsum [String]`, `BTensorHadamard RBinOp String String`, `BSeqFlatJoin`, `BPackSeq Int Int`, `BSeqSelectMask String`, `BLoadLocal Int`, `BStoreLocal Int`, `BPop`, `BAdd`, `BSub`, `BMul`, `BDiv`, `BMod`, `BCmpEq`, `BCmpNeq`, `BCmpGt`, `BCmpLt`, `BCmpGtEq`, `BCmpLtEq`, `BAnd`, `BOr`, `BXor`, `BNot`, `BEcho Int`, `BOut`, `BCall String Int`, `BPushCtx String`, `BPopCtx String`, `BEnterRegion Int`, `BExitRegion`, `BJump Int`, `BJumpIfFalse Int`, `BJumpIfNeq Int`, `BJumpIfEmpty Int`, `BJumpIfNotEmpty Int`, `BJumpIfNotAdt String Int`, `BReturn` | One bytecode instruction. unclear: this file does not say what the arguments mean. |
 | `RCompiledFn` | 73 | 13. Bytecode | `CompiledFn String Int [RInstr]` | One compiled function: a name, an Int and its instructions. unclear: this file does not say what the Int is. |
 | `RCompiledProg` | 75 | 13. Bytecode | `CompiledProg [RCompiledFn]` | The compiled program: all compiled functions. |
-| `RFuseTok` | 103 | Fused element-wise expressions (FR-COMP-031) | `FtTensor String`, `FtScalar`, `FtConst Int`, `FtOp Int`, `FtSet Int`, `FtGet Int`, `FtOut`, `FtIdx`, `FtGather`, `FtReduce Int`, `FtFeed Int`, `FtInto Int`, `FtCount`, `FtStep Int`, `FtKind Int`, `FtScatter` | One token of the postfix program of a fused element-wise expression (see the table of token letters below). |
 
 ## 14. Generic traversal of expressions (lines 74-173)
 The comment (lines 74-89): `expr kids e` gives the direct sub-expressions of `e` in evaluation order, the expressions of its statements, guards and where-bindings included. A pass that does work of its own on a few constructors writes those clauses and ends with one clause over `expr kids`. A pass that must see binders, or must not descend into some constructor, keeps its own clauses. Passes that keep a clause for every constructor on purpose: `lower expr` (compiler), `check expr` (typecheck), `check expr safety` (analyzer), `lift expr lambdas` (parser, it threads the list of lifted functions), `expr has heavy ops` (compiler, it stops at some constructors by design of the cost estimate). A clause marked KEPT AS IT WAS in a converted pass records the same kind of stop.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `expr kids` | 136 | Takes an expression; gives the list of its direct sub-expressions. Literals, `EUnit` and `EVar` give `[]`. | For `EIndex` (`[e] :: es`) and `EIndexAssign` (`es :: [e]`) it joins onto a list the node still holds, so that list is copied (see docs/etc/lists_and_concatenation.md); for `EBlock`, `EGuard`, `EWhere` it builds a new list. The other constructors give the node's own list. |
-| `stmt kids` | 105 | Takes statements and an accumulator; adds the expression of each statement (for `StmtIndexAssign`: the indexes, then the value). | Tail call; `acc :: [e]` on the accumulator it carries. |
-| `guard kids` | 112 | Adds the condition and the body of each guard to the accumulator. | Tail call; appends to the carried accumulator. Other files call it as `guard kids gs []`. |
-| `where kids` | 116 | Adds the expression of each where-binding to the accumulator. | Tail call. `expr kids` starts it with `[e]`, the body, so the body comes first. |
-| `expr map kids` | 183 | Takes an expression and a function; gives the expression with the function applied to each direct sub-expression (the same ones as `expr kids`). Other nodes come back as they are. | Builds a new node; `map` over each list of sub-expressions. |
-| `stmts map exprs` | 165 | Applies `stmt map exprs one` to each statement. | |
-| `stmt map exprs one` | 159 | Gives the statement with the function applied to its expressions. | |
-| `guards map exprs` | 171 | Applies `guard map exprs one` to each guard. | |
-| `guard map exprs one` | 168 | Gives the guard with the function applied to its condition and its body. | |
-| `wheres map exprs` | 177 | Applies `where map exprs one` to each where-binding. | |
-| `where map exprs one` | 174 | Gives the where-binding with the function applied to its expression; target and indexes stay. | |
+| `expr kids` | 108 | Takes an expression; gives the list of its direct sub-expressions. Literals, `EUnit` and `EVar` give `[]`. | For `EIndex` (`[e] :: es`) and `EIndexAssign` (`es :: [e]`) it joins onto a list the node still holds, so that list is copied (see docs/etc/lists_and_concatenation.md); for `EBlock`, `EGuard`, `EWhere` it builds a new list. The other constructors give the node's own list. |
+| `stmt kids` | 77 | Takes statements and an accumulator; adds the expression of each statement (for `StmtIndexAssign`: the indexes, then the value). | Tail call; `acc :: [e]` on the accumulator it carries. |
+| `guard kids` | 84 | Adds the condition and the body of each guard to the accumulator. | Tail call; appends to the carried accumulator. Other files call it as `guard kids gs []`. |
+| `where kids` | 88 | Adds the expression of each where-binding to the accumulator. | Tail call. `expr kids` starts it with `[e]`, the body, so the body comes first. |
+| `expr map kids` | 155 | Takes an expression and a function; gives the expression with the function applied to each direct sub-expression (the same ones as `expr kids`). Other nodes come back as they are. | Builds a new node; `map` over each list of sub-expressions. |
+| `stmts map exprs` | 137 | Applies `stmt map exprs one` to each statement. | |
+| `stmt map exprs one` | 131 | Gives the statement with the function applied to its expressions. | |
+| `guards map exprs` | 143 | Applies `guard map exprs one` to each guard. | |
+| `guard map exprs one` | 140 | Gives the guard with the function applied to its condition and its body. | |
+| `wheres map exprs` | 149 | Applies `where map exprs one` to each where-binding. | |
+| `where map exprs one` | 146 | Gives the where-binding with the function applied to its expression; target and indexes stay. | |
 
-## Fused element-wise expressions (FR-COMP-031) (lines 175-342)
-`((a_ij + b_ij) xor d_ij) rotl 16` is one node, `ECall ":fuse:" ((EStr code):leaves)`, and one loop when it runs. `code` is the expression in postfix, its tokens separated by one space. The parser builds the node, the type checker types it, lowering finds the element kind of each tensor, and every back end reads the same text. Leaves are taken in the order of their tokens. A program with `o` gives a tuple of tensors, one for each `o`.
+## The number of an operator
 
-Token letters, from the comment (lines 177-198):
-
-| Text | `RFuseTok` | Meaning |
-|---|---|---|
-| `t<subs>` | `FtTensor subs` | the next leaf: a tensor read with those subscripts |
-| `s` | `FtScalar` | the next leaf: a number, the same for every element |
-| `c<n>` | `FtConst n` | the integer n |
-| `x<id>` | `FtOp id` | a binary operator (`binop id`; 21 is `mulhi`, 22 `clmul`, 23 `clmulhi`) |
-| `w<k>` | `FtSet k` | take the value on top as value k (several statements in one loop: `fuse blocks`, parser.ridgun) |
-| `l<k>` | `FtGet k` | value k |
-| `o` | `FtOut` | take the value on top as the next result |
-| `r<id>` | `FtReduce id` | the last token: all the elements joined into one number (`tensor sum` 0, `tensor min` 30, `tensor max` 31) |
-| `f<k>` | `FtFeed k` | after `o`: that result is what leaf k holds the next time round |
-| `d<k>` | `FtInto k` | after `o`: that result is written into the tensor of leaf k, whoever else holds it (the statement `a_i = e`, FR-COMP-031 point 16, ADR-0020) |
-| `n` | `FtCount` | the next leaf is a number: the program runs that many times (`fuse rep block`, parser) |
-| `v<c>` | `FtStep c` | the next leaf: a number that moves by c each time the program runs |
-| `k<d>` | `FtKind d` | `e as U8`: the value on top as an integer of another width (d: 1 64 bits, 3 U8, 4 U16, 5 U32) |
-| `y` | `FtScatter` | `t_(index) = value`, the last token: the next leaf, a tensor, gets the value at the index; the program gives nothing |
-| `b ... g` | `FtIdx` ... `FtGather` | `t_(index)`: the tokens between are the index; `g` takes the next leaf, a tensor, and gives its element at that index |
+The node of a fused expression, its code and the type `RFuseTok` are in the module `fuse` since 1.1.18 (`lib/fuse/code.ridgun`, ADR-0026): see `fuse.md`. `binop id`, which gives the number an operator has in that code, stays here: the parser and the back ends use it too.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `fuse toks` | 281 | Takes the code text; gives its tokens as `[RFuseTok]`. | Walks the text once. |
-| `fuse toks loop` | 274 | Cuts the text at each space and adds `fuse tok` of each piece to `acc`. | Tail call; `acc :: [tok]` on the carried accumulator. |
-| `fuse tok` | 255 | Gives the token for one piece from its first character (`t s c w l o b g r f d n v k y`); any other first character gives `FtOp` with the number after it. | Up to 15 character tests. |
-| `fuse int` | 250 | Reads an integer from position `pos` of a piece; a leading `-` gives a negative number. | |
-| `fuse digits` | 245 | Sums decimal digits from `pos` to `len`. | Tail call. No test that the characters are digits. |
-| `fuse out subs` | 316 | Gives the subscripts of the result: those of the tensor read with the most of them (the first one on a tie). | Tail call over the tokens. |
-| `fuse subs fit` | 208 | True when the subscripts of a read are those of the result, its first ones or its last ones. | |
-| `fuse all fit` | 214 | True when every `FtTensor` token fits the result's subscripts. | Walks the tokens; the `and` waits for its own call. |
-| `binop id` | 219 | Gives the number of an operator: `OpAdd` 0 ... `OpClmulHi` 23. | |
-| `fuse rt code` | 324 | Takes the code text; gives the program the runtime reads (`src/main/runtime/core/fuse.ll`): each tensor read says how it lies in the result (`e` the same shape, `p` its first dimensions, `u` its last ones). | Tokenizes the text and walks the tokens twice (`fuse out subs`, `fuse rt toks`). |
-| `fuse rt toks` | 305 | Joins the runtime text of each token into `acc`, with one space between two texts; an empty text adds nothing. | Tail call; string join for each token. |
-| `fuse rt tok` | 284 | Gives the runtime text of one token. `FtTensor`: `e`, `p` or `u`; `FtIdx` gives `""` (it is left out); the others give their letter and number. | `u` is given for every read that is not the result's subscripts and not their start; it does not test the end. |
-| `fuse scatters` | 329 | True when the tokens hold an `FtScatter`. | Stops at the first one. |
-| `fuse reduces` | 334 | True when the tokens hold an `FtReduce`. | Stops at the first one. |
-| `fuse outs` | 340 | Counts the `FtOut` tokens, starting from `n`. The comment: the number of results of a program (0: one tensor, not a tuple). | Tail call. |
+| `binop id` | 178 | Gives the number of an operator: `OpAdd` 0 ... `OpClmulHi` 23. | |
 
-Functions documented: 26
+Functions documented: 12

@@ -9,20 +9,21 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `FINDINGS.md` | — | — | Looking for known defects, or settling one: change its state there |
 | `closing/` | — | — | The reports of the six passes that closed the findings on 2026-11-23: the evidence for the state of an item (see `closing/INDEX.md`) |
 | `lexer.md` | `src/main/ridgun/lib/lexer.ridgun` | 40 | Text to tokens |
-| `ast.md` | `src/main/ridgun/lib/ast.ridgun` | 27, and every type | The types of the program tree, tokens, native instructions |
+| `ast.md` | `src/main/ridgun/lib/ast.ridgun` | 12, and every type but `RFuseTok` | The types of the program tree, tokens, native instructions |
 | `alternatives.md` | `src/main/ridgun/lib/alternatives.ridgun` | 25 | Alternatives on the parameters of a function are its clauses: the one rule for the lowering, `--strict` and `stable format` (FR-COMP-038 Alternatives 12) |
 | `names.md` | `src/main/ridgun/lib/names.ridgun` | 13 | The one map from a name to a value (`RNameMap V`, a level tree in the order of the texts of the names): every set and map by name of the compiler |
-| `parser.md` | `src/main/ridgun/lib/parser.ridgun` | 1 474 | Tokens to the program: declarations, expressions, modules and imports, libraries, the prelude, `arch ::` and `idem ::`, the step that repeats and its report (`ridgunc steps`), the loops that write in place and ask |
-| `typecheck.md` | `src/main/ridgun/lib/typecheck.ridgun` | 398 | Types, the strict mode, tensor facts |
+| `parser.md` | `src/main/ridgun/lib/parser.ridgun` | 1 291 | Tokens to the program: declarations, expressions, modules and imports, libraries, the prelude, `arch ::` and `idem ::`, the step that repeats and its report (`ridgunc steps`), the loops that write in place and ask |
+| `typecheck.md` | `src/main/ridgun/lib/typecheck.ridgun` | 436 | Types, the strict mode, tensor facts |
 | `analyzer.md` | `src/main/ridgun/lib/analyzer.ridgun` | 101 | Parallel safety, moves, cost tiers |
-| `compiler.md` | `src/main/ridgun/lib/compiler.ridgun` | 948 | Lowering to native instructions, memory passes (borrow, move, shared rebuilds), reachability, build drivers, fused loops, processor operations |
+| `compiler.md` | `src/main/ridgun/lib/compiler.ridgun` | 961 | Lowering to native instructions, memory passes (borrow, move, shared rebuilds), reachability, build drivers, fused loops, processor operations |
+| `fuse.md` | `src/main/ridgun/lib/fuse/` (5 files) | 291 | Fused loops over tensors (FR-COMP-031, FR-COMP-036): the module `fuse`, one file for each phase (1.1.18, ADR-0026) |
 | `llvm.md` | `src/main/ridgun/lib/llvm.ridgun` | 221 | Native instructions to LLVM IR; the build script and its cache of objects |
 | `x86_64.md` | `src/main/ridgun/lib/x86_64.ridgun` | 164 | The pure x86-64 encoder and the old runtime blob |
 | `arm64.md` | `src/main/ridgun/lib/arm64.ridgun` | 55 | The ARM64 encoder |
 | `wasm.md`, `wasm32.md` | `src/main/ridgun/lib/wasm.ridgun`, `wasm32.ridgun` | 29, 78 | The WebAssembly back end |
 | `elf64.md`, `macho64.md`, `pe64.md` | the three writers of executables | 26, 30, 49 | The file an executable is written into |
 | `formatter.md` | `src/main/ridgun/lib/formatter.ridgun` | 97 | `stable format` |
-| `structure.md` | `src/main/ridgun/lib/structure.ridgun` | 79 | `ridgunc struct`: the functions of a file in an order of definition |
+| `structure.md` | `src/main/ridgun/lib/structure.ridgun` | 99 | `ridgunc struct`: the functions of a file in an order of definition |
 | `timing.md` | `src/main/ridgun/lib/timing.ridgun` | 3 | `--timings` |
 | `ridgunc-main.md` | `src/main/ridgun/ridgunc/main.ridgun` | 41 | The commands and flags of `ridgunc` |
 | `stable.md` | `src/main/ridgun/stable/main.ridgun` | 288 | The build tool: dependencies, tests, the source stamp |
