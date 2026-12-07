@@ -9274,13 +9274,23 @@ fn :: resolve rglib bundle String String => String
         | "" => resolve rglib bundle raw pdir (norm spec path spec)
         | content => content
 
+-- Each place where a module file can be, and right after it the entry file of a module folder
+-- at that place (`<place>/mod`): a module that is a folder is found wherever a module that is
+-- one file is found, and at each place the file comes first (FR-COMP-012 AC-8, ADR-0026, since
+-- 1.1.17). Up to 1.1.16 only `pdir/spec/mod` was tried, so `import fuse` from a file of the
+-- compiler, whose program is in `ridgunc/`, did not find `lib/fuse/mod.ridgun`, while it found
+-- `lib/names.ridgun` (through `pdir/../lib`).
+fn :: with folder entries [String] => [String]
+      with folder entries [] =  []
+      with folder entries (p:ps) =  [p, p + "/mod"] :: (with folder entries ps)
+
 -- An import that names its source file with the old or new extension finds it
 -- under either name. A library extension is left as it is: `import "io.rglib"`
 -- asks for a bundle, never for a local source `io.ridgun`.
 fn :: local rg candidate paths String String => [String]
       local rg candidate paths pdir full_spec =
         spec = strip ext len full_spec (ext of (source exts) full_spec)
-        with exts [pdir + "/" + spec, pdir + "/" + spec + "/lib", pdir + "/" + spec + "/mod", pdir + "/../" + spec, pdir + "/../../" + spec, pdir + "/../../../" + spec, pdir + "/../lib/" + spec, pdir + "/../../main/ridgun/lib/" + spec, pdir + "/../../main/ridgun/" + spec, "src/main/ridgun/lib/" + spec, "src/main/ridgun/" + spec, "src/main/ridgun/" + spec + "/lib", spec] (source exts)
+        with exts (with folder entries [pdir + "/" + spec, pdir + "/" + spec + "/lib", pdir + "/../" + spec, pdir + "/../../" + spec, pdir + "/../../../" + spec, pdir + "/../lib/" + spec, pdir + "/../../main/ridgun/lib/" + spec, pdir + "/../../main/ridgun/" + spec, "src/main/ridgun/lib/" + spec, "src/main/ridgun/" + spec, "src/main/ridgun/" + spec + "/lib", spec]) (source exts)
 
 fn :: read local rg module raw String String => String
       read local rg module raw pdir spec =
@@ -10489,12 +10499,6 @@ fn :: count typedef list [RTypeDef] => Int
 fn :: count type defs RProgram        => Int
       count type defs (Program _ tys) =  count typedef list tys
 
-fn :: fuse leaves one kind next [(String, String)] [RFuseTok] [RExpr] String String => String
-      fuse leaves one kind next kinds ts ls kind k =
-        | k == "" => ""
-        | kind == "?" or kind == k => fuse leaves one kind kinds ts ls k
-        | otherwise => ""
-
 -- The one element type of the tensors a program reads; "" when one is not known or two differ.
 fn :: fuse leaves one kind [(String, String)] [RFuseTok] [RExpr] String => String
       fuse leaves one kind _ [] _ "?" =  ""
@@ -10506,6 +10510,12 @@ fn :: fuse leaves one kind [(String, String)] [RFuseTok] [RExpr] String => Strin
       fuse leaves one kind _ (FtCount:_) _ _ =  ""
       fuse leaves one kind kinds (FtScalar:ts) (_:ls) kind =  fuse leaves one kind kinds ts ls kind
       fuse leaves one kind kinds (_:ts) ls kind =  fuse leaves one kind kinds ts ls kind
+
+fn :: fuse leaves one kind next [(String, String)] [RFuseTok] [RExpr] String String => String
+      fuse leaves one kind next kinds ts ls kind k =
+        | k == "" => ""
+        | kind == "?" or kind == k => fuse leaves one kind kinds ts ls k
+        | otherwise => ""
 
 fn :: resolve ctor ident String String [RModAlias] [RModAlias] => String
       resolve ctor ident c cur_mod aliases ctor_map =
@@ -10519,11 +10529,6 @@ fn :: resolve ctor ident String String [RModAlias] [RModAlias] => String
             | "" => c1
             | in_scope => in_scope
 
-fn :: rewrite pat list [RPattern] String [RModAlias] [RModAlias] => [RPattern]
-      rewrite pat list [] _ _ _ = []
-      rewrite pat list (p:ps) cur_mod aliases ctor_map =
-        [rewrite pat p cur_mod aliases ctor_map] :: (rewrite pat list ps cur_mod aliases ctor_map)
-
 fn :: rewrite pat RPattern String [RModAlias] [RModAlias] => RPattern
       rewrite pat (PatCons h t) cur_mod aliases ctor_map =
         PatCons (rewrite pat h cur_mod aliases ctor_map) (rewrite pat t cur_mod aliases ctor_map)
@@ -10532,3 +10537,8 @@ fn :: rewrite pat RPattern String [RModAlias] [RModAlias] => RPattern
       rewrite pat (PatCtor c ps) cur_mod aliases ctor_map =
         PatCtor (resolve ctor ident c cur_mod aliases ctor_map) (rewrite pat list ps cur_mod aliases ctor_map)
       rewrite pat p _ _ _ = p
+
+fn :: rewrite pat list [RPattern] String [RModAlias] [RModAlias] => [RPattern]
+      rewrite pat list [] _ _ _ = []
+      rewrite pat list (p:ps) cur_mod aliases ctor_map =
+        [rewrite pat p cur_mod aliases ctor_map] :: (rewrite pat list ps cur_mod aliases ctor_map)

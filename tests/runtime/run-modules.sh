@@ -757,6 +757,73 @@ fn :: main => ()
 EOF
 refuses "'helper' is in a module this one does not import"
 
+# ── A module that is a folder, found where a module file is (FR-COMP-012 AC-8, 1.1.17) ──
+# `import geo` finds `geo/mod.ridgun` at every place where it would find `geo.ridgun`, not only
+# in the folder of the program. Here the place is `src/main/ridgun/lib/` (as for the compiler,
+# whose program is in `ridgunc/` and whose modules are in `lib/`). Up to 1.1.16 the import was not
+# found ("undefined function 'area'"). The entry file brings the files of the folder, `geo.area` and `geo.side`.
+
+new a_module_folder_is_found_where_a_module_file_is
+mkdir -p src/main/ridgun/lib/geo
+cat > src/main/ridgun/lib/geo/mod.ridgun <<'EOF'
+module :: geo
+
+import geo.area
+
+import geo.side
+EOF
+cat > src/main/ridgun/lib/geo/area.ridgun <<'EOF'
+module :: geo
+
+fn :: area Int => Int
+      area n =  (side n) * (side n)
+EOF
+cat > src/main/ridgun/lib/geo/side.ridgun <<'EOF'
+module :: geo
+
+fn :: side Int => Int
+      side n =  n + 1
+EOF
+cat > main.ridgun <<'EOF'
+import geo
+
+fn :: main => ()
+      main =  echo (area 2) (side 2)
+EOF
+runs "9 3"
+
+new at_one_place_the_module_file_comes_before_the_module_folder
+mkdir -p src/main/ridgun/lib/geo
+cat > src/main/ridgun/lib/geo.ridgun <<'EOF'
+fn :: which => String
+      which =  "file"
+EOF
+cat > src/main/ridgun/lib/geo/mod.ridgun <<'EOF'
+fn :: which => String
+      which =  "folder"
+EOF
+cat > main.ridgun <<'EOF'
+import geo
+
+fn :: main => ()
+      main =  echo which
+EOF
+runs "file"
+
+new a_module_folder_without_an_entry_file_is_still_not_found
+mkdir -p src/main/ridgun/lib/geo
+cat > src/main/ridgun/lib/geo/area.ridgun <<'EOF'
+fn :: area Int => Int
+      area n =  n * n
+EOF
+cat > main.ridgun <<'EOF'
+import geo
+
+fn :: main => ()
+      main =  echo (area 2)
+EOF
+refuses "undefined function 'area'"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

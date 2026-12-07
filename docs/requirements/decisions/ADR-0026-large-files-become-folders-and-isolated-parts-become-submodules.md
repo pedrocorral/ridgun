@@ -89,7 +89,8 @@ Option 5.
   `fuse` is one feature spread over three phases (parsing, type checking, lowering), so it
   becomes one submodule whose files follow the phases:
   ```
-  lib/fuse/mod.ridgun      entry file: imports the three parts
+  lib/fuse/mod.ridgun      entry file: imports the four parts
+  lib/fuse/code.ridgun     module :: fuse   (from ast.ridgun today: the text of a fused loop, which every phase reads)
   lib/fuse/parse.ridgun    module :: fuse   (from parser.ridgun today)
   lib/fuse/check.ridgun    module :: fuse   (from typecheck.ridgun today)
   lib/fuse/lower.ridgun    module :: fuse   (from compiler.ridgun today)
@@ -121,6 +122,12 @@ Option 5.
    (it refuses `module ::` today), and it gives the measures of a part.
 3. **Submodule names are unique in the compiler.** A stem may appear twice (point 2 of the
    context), but the qualified name `fuse.f` would then be ambiguous.
+4. **A module that is a folder is found where a module file is** (found on 2026-12-07, when
+   step 3 was first tried). The compiler finds `lib/names.ridgun` from its program in
+   `ridgunc/` (through `pdir/../lib`), but it looked for the entry file `m/mod.ridgun` only
+   next to the program, so `import fuse` did not find `lib/fuse/mod.ridgun`. Since 1.1.17 every
+   place where a module file is looked for is also looked at for `m/mod` (FR-COMP-012 AC-8).
+   It is its own version, installed before step 3, by the rule of the order below.
 
 ## Order of the work
 Each step is its own version, with its gate. **Each step must build with the compiler installed
@@ -131,7 +138,8 @@ before any part of the compiler becomes a submodule that needs it.
 2. The measures and the folders in `ridgunc struct` (point 2 above).
 3. `fuse` becomes a submodule. It is the largest part with the smallest interface, and it is
    spread over three files today: the parts in parser, typecheck and compiler become one
-   module in a folder, one file for each phase (291 functions, interface 25).
+   module in a folder, one file for each phase, and one for the text of a fused loop that every
+   phase reads (291 functions, interface 25).
 4. `cpu` becomes a submodule (247 functions, interface 17).
 5. The rest of `parser.ridgun` becomes a folder (A), cut by topic and checked by measure:
    the prelude text (`prr`, `prb`; a candidate for B), finding modules on disk, layout,
