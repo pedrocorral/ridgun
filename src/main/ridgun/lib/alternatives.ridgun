@@ -112,18 +112,18 @@ fn :: slot pick String Int AlternativeSlot Bool => Maybe ClausePick
 
 fn :: checked picks [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] [String] => Maybe [ClausePick]
       checked picks [] _ [] acc _ =  Some acc
-      checked picks (p:ps) slots ((Some k):ms) acc names =  checked step ps slots ms (acc :: [k]) names (pick names p slots k)
+      checked picks (p:ps) slots ((Some k):ms) acc names =
+        fresh = (p, k) ->
+          | ("_", PickParam) => []
+          | (_, PickParam) => [p]
+          | (_, (PickAlternative j)) => slot names (slot at slots j) []
+        checked step ps slots ms (acc :: [k]) names fresh
       checked picks _ _ _ _ _ =  Nothing
 
 fn :: checked step [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] [String] [String] => Maybe [ClausePick]
       checked step ps slots ms acc names fresh =
         | names meet names fresh => Nothing
         | otherwise => checked picks ps slots ms acc (names :: fresh)
-
-fn :: pick names String [AlternativeSlot] ClausePick => [String]
-      pick names "_" _ PickParam =  []
-      pick names p _ PickParam =  [p]
-      pick names _ slots (PickAlternative j) =  slot names (slot at slots j) []
 
 fn :: names meet [String] [String] => Bool
       names meet _ [] =  False
@@ -136,7 +136,9 @@ fn :: names meet [String] [String] => Bool
 fn :: written groups [AlternativeShape] [[ClausePick]] Int [ClauseGroup] => Maybe [ClauseGroup]
       written groups [] _ _ acc =  Some acc
       written groups alternatives picks first acc =
-        count = same slots run alternatives
+        count = alternatives ->
+          | ((AlternativeShape slots _ _):rest) => 1 + (leading same slots slots rest)
+          | [] => 0
         (group of run (list take alternatives count) (list take picks count) first) ->
           | Some g => written groups (list drop alternatives count) (list drop picks count) (first + count) (acc :: [g])
           | Nothing => Nothing
@@ -150,10 +152,6 @@ fn :: conds close [AlternativeShape] => Bool
       conds close ((AlternativeShape _ cond _):[]) =  not cond
       conds close ((AlternativeShape _ cond _):rest) =  cond and (conds close rest)
       conds close [] =  False
-
-fn :: same slots run [AlternativeShape] => Int
-      same slots run ((AlternativeShape slots _ _):rest) =  1 + (leading same slots slots rest)
-      same slots run [] =  0
 
 fn :: leading same slots [AlternativeSlot] [AlternativeShape] => Int
       leading same slots slots ((AlternativeShape other _ _):rest) =

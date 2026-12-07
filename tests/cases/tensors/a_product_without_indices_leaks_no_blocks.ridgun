@@ -1,0 +1,25 @@
+-- @tests TS-COMP-020
+-- aspect: memory
+-- case: 200 rounds of `m @ m`, `(m @ m) @ m` on Reals and `k @ k @ k` on Ints leave no live block behind: the products and the operands made inside a chain are freed
+-- source: FR-COMP-020 §5 (memory); docs/compiler/FINDINGS.md A51
+-- expect-output:
+--   True
+--   Tensor(shape=[2, 2], data=[0.5, 0.5, 0.5, 0.5])
+
+fn :: rounds Int Tensor[Real * 2 * 2] Tensor[Int * 2 * 2] => Int
+      rounds 0 m k =  0
+      rounds n m k =
+        p = m @ m
+        q = (m @ m) @ m
+        r = k @ k @ k
+        rounds (n - 1) m k
+
+fn :: main => ()
+      main =
+        m = Tensor[Real * 2 * 2] with 0.5
+        k = Tensor[Int * 2 * 2] with 3
+        b0 = cmm live blocks
+        left = rounds 200 m k
+        b1 = cmm live blocks
+        echo (((b1 - b0) <= 0) and (left == 0))
+        echo (m @ m)

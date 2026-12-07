@@ -62,11 +62,8 @@ fn :: le bytes Int Int => [Int]
 fn :: align up Int Int   => Int
       align up val align =
         rem = val % align
-        align up rem val align rem
-
-fn :: align up rem Int Int Int => Int
-      align up rem val _ 0 = val
-      align up rem val align rem = val + (align - rem)
+        | rem == 0 => val
+        | otherwise => val + (align - rem)
 
 -- ── Fast Label Lookup Table ──────────────────────────────────
 

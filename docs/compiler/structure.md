@@ -50,7 +50,6 @@ How it works: the text is cut into lines, each marked when it starts inside `"â€
 | `struct close` | 184 | Closes the open block, without blank lines at its ends. Lines that wait for a declaration when none comes make a block that does not move. | |
 | `struct trim` | 191 | A list of lines without the blank lines at both ends. | |
 | `struct drop blank` | 194 | Drops the blank lines at the start. | |
-| `struct head of` | 201 | Takes the head of the file from the first block: a paragraph of comments followed by a blank line. | |
 | `struct head split` | 205 | Splits the first block when the comments are followed by a blank line. | |
 | `struct comment run` | 211 | The number of comment lines at the start. | |
 | `struct next is blank` | 217 | True when the first line is blank. | |
@@ -114,7 +113,7 @@ How it works: the text is cut into lines, each marked when it starts inside `"â€
 | `struct ordered blocks` | 453 | The blocks of the functions in the order. | |
 | `struct own set` | 457 | The set of the functions of the file. | |
 | `struct proposal` | 465 | The blocks of the output for a text and its program: head, blocks that do not move, functions, tail. | |
-| `struct proposal of` | 470 | Builds the map of uses of the program. | |
+| `struct proposal of` | 470 | Builds the map of uses of the program and takes the head of the file from the first block (a paragraph of comments followed by a blank line, `struct head split`). | |
 | `struct proposal split` | 475 | Names, graph, roots, order, blocks. | |
 | `struct non empty` | 487 | Drops empty blocks. | |
 | `struct module in` | 493 | True when the text has `module ::` at column 0 outside a text. | |

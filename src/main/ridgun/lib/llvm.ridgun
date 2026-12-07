@@ -193,14 +193,10 @@ fn :: llvm tail teardown Int Int => String
         | num_slots <= 64 => llvm tco drop slots 0 num_slots step []
         | otherwise => "  %te_{step} = call i64 @__rg_rt_epilogue(ptr %frame, i64 {num_slots}, i64 0)\n"
 
-fn :: llvm instr is tco RNativeInstr => Bool
-      llvm instr is tco (NTailCall _ _) = True
-      llvm instr is tco _               = False
-
 fn :: llvm fn has tco [RNativeInstr] => Bool
       llvm fn has tco [] = False
-      llvm fn has tco (ins:rest) =
-        | llvm instr is tco ins => True
+      llvm fn has tco (ins:rest) =  ins ->
+        | (NTailCall _ _) => True
         | otherwise => llvm fn has tco rest
 
 fn :: emit llvm instr RNativeInstr Int Int Int => String
@@ -1506,15 +1502,13 @@ fn :: llvm split loop String Int Int Int Int [String] => [String]
 -- The declaration of a `define` line: no linkage word, no name of a parameter, nothing
 -- after the parameters. 40 is `(`, 41 `)`, 44 `,`, 32 a space, 37 `%`.
 fn :: llvm decl of define String => String
-      llvm decl of define line =  llvm decl build (llvm split at (str slice line 7 (str len line)) 40)
-
-fn :: llvm decl build [String] => String
-      llvm decl build (head:params:_) =  "declare " + (llvm decl head (llvm split at head 32) "") + "(" + (llvm decl args (llvm split at (llvm first of (llvm split at params 41)) 44) "") + ")\n"
-      llvm decl build _ =  ""
-
-fn :: llvm first of [String] => String
-      llvm first of [] =  ""
-      llvm first of (x:_) =  x
+      llvm decl of define line =  (llvm split at (str slice line 7 (str len line)) 40) ->
+        | (head:params:_) =>
+          plist = (llvm split at params 41) ->
+            | [] => ""
+            | (x:_) => x
+          "declare " + (llvm decl head (llvm split at head 32) "") + "(" + (llvm decl args (llvm split at plist 44) "") + ")\n"
+        | otherwise => ""
 
 fn :: llvm decl head [String] String => String
       llvm decl head [] acc =  acc
@@ -1545,11 +1539,9 @@ fn :: llvm misc decls [String] (RNameMap String) => RNameMap String
 
 -- The name after the first `@` (64) of a line.
 fn :: llvm define name String => String
-      llvm define name line =  llvm name of piece (llvm second of (llvm split at line 64))
-
-fn :: llvm second of [String] => String
-      llvm second of (_:x:_) =  x
-      llvm second of _ =  ""
+      llvm define name line =  (llvm split at line 64) ->
+        | (_:x:_) => llvm name of piece x
+        | otherwise => llvm name of piece ""
 
 fn :: llvm name of piece String => String
       llvm name of piece piece =  str slice piece 0 (llvm name end piece 0 (str len piece))
@@ -1671,11 +1663,9 @@ fn :: llvm count lines String Int Int Int => Int
 
 fn :: llvm inl fns [RLlFn] [RLlFn] => [RLlFn]
       llvm inl fns [] acc =  list reverse acc
-      llvm inl fns ((LlFn fid nm ir hint defs):rs) acc =  llvm inl keep rs acc fid nm defs (llvm inl body (LlFn fid nm ir hint defs))
-
-fn :: llvm inl keep [RLlFn] [RLlFn] Int String [String] String => [RLlFn]
-      llvm inl keep rs acc _ _ _ "" =  llvm inl fns rs acc
-      llvm inl keep rs acc fid nm defs body =  llvm inl fns rs ([LlFn fid nm body 1 defs] :: acc)
+      llvm inl fns ((LlFn fid nm ir hint defs):rs) acc =  (llvm inl body (LlFn fid nm ir hint defs)) ->
+        | "" => llvm inl fns rs acc
+        | body => llvm inl fns rs ([LlFn fid nm body 1 defs] :: acc)
 
 -- The inline file declares the wrapper of each of its functions (a body can mention
 -- `@__rg_fn_<n>` of a function whose register form is here).

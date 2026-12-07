@@ -1,0 +1,39 @@
+-- @tests TS-COMP-020
+-- aspect: context, result
+-- case: `a @ b` without indices inside a guard whose other operand is a recursive call (a power of a matrix of Reals), inside a lambda given to map, and inside the alternatives of a Bool on Ints; up to 1.1.11 each stopped at run time, and in the first 1.1.12 candidate a call as operand gave zeros, because the lowering did not know its tensor holds Reals
+-- source: docs/lang/spec.md "Tensor contraction"; FR-COMP-020; docs/compiler/FINDINGS.md A51
+-- expect-output:
+--   Tensor(shape=[2, 2], data=[1.0, 3.0, 0.0, 1.0])
+--   Tensor(shape=[2, 2], data=[1.0, 1.0, 0.0, 1.0])
+--   Tensor(shape=[2, 2], data=[1.0, 2.0, 0.0, 1.0])
+--   Tensor(shape=[2, 2], data=[1.0, 4.0, 0.0, 1.0])
+--   Tensor(shape=[2, 2], data=[8, 8, 8, 8])
+--   Tensor(shape=[2, 2], data=[2, 2, 2, 2])
+
+fn :: power Int Tensor[Real * 2 * 2] => Tensor[Real * 2 * 2]
+      power n m =
+        | n <= 1 => m
+        | otherwise => m @ (power (n - 1) m)
+
+fn :: pick Bool Tensor[Int * 2 * 2] => Tensor[Int * 2 * 2]
+      pick square m =  square ->
+        | True => m @ m
+        | False => m
+
+fn :: show all [Tensor[Real * 2 * 2]] => ()
+      show all [] =  ()
+      show all (t:ts) =
+        echo t
+        show all ts
+
+fn :: main => ()
+      main =
+        m = Tensor[Real * 2 * 2]
+        m_(0, 0) = 1.0
+        m_(0, 1) = 1.0
+        m_(1, 1) = 1.0
+        echo (power 3 m)
+        show all ([1, 2, 4] map (n => power n m))
+        k = Tensor[Int * 2 * 2] with 2
+        echo (pick True k)
+        echo (pick False k)

@@ -42,10 +42,8 @@ Finds the `--` comment of a line without being fooled by `--` inside a quoted te
 |---|---|---|---|
 | `fmt skip quoted` | 101 | From a position inside a quoted text, gives the position after the closing quote. A backslash skips the next character. | Here the backslash rule applies to both quote kinds. |
 | `fmt find comment col` | 108 | Gives the column of the first `--` outside quotes; -1 when there is none. | |
-| `fmt strip comment` | 116 | Gives a line without its comment, right-trimmed. | |
-| `fmt strip comment at` | 121 | Helper: for -1 trims the line; else cuts at the column and trims. | |
-| `fmt extract comment` | 125 | Gives the comment of a line (from `--`), or the empty text. | |
-| `fmt extract comment at` | 130 | Helper: for -1 gives the empty text; else the text from the column, right-trimmed. | |
+| `fmt strip comment` | 116 | Gives a line without its comment, right-trimmed: without a comment (column -1) the whole line; else the line cut at the column of `--`. | |
+| `fmt extract comment` | 125 | Gives the comment of a line (from `--`, right-trimmed), or the empty text when the line has none (column -1). | |
 
 ## Line Token Scanner (`ridgun--scan-tokens-with-cols`) (lines 134-185)
 Cuts a line into tokens and keeps the column of each. A token is a quoted text, a group in `(...)` or `[...]`, or a word up to the next whitespace outside any group.
@@ -76,8 +74,8 @@ Recognises a signature line and cuts it into the name-and-types part, the arrow 
 | `fmt finish sig parse` | 238 | Builds the `SigInfo`: the return part is the text after the arrow, trimmed, with the comment of the line added. `NoSig` when there is no arrow or nothing before it. | |
 | `fmt append comment` | 247 | Joins a text and a comment with one space; gives the other when one is empty. | |
 
-## Clause & `where` Binding Recognition (lines 252-376)
-Decides whether a line is a top-level declaration, a clause of the current signature, or a `where` binding (`name -> value`).
+## Clause Recognition (lines 252-376)
+Decides whether a line is a top-level declaration or a clause of the current signature. The recognition of `where` bindings (`name -> value`) was removed in 1.1.12: the flag that turned it on was False in every call (FINDINGS A35), since the language has no `where` part.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
@@ -96,11 +94,6 @@ Decides whether a line is a top-level declaration, a clause of the current signa
 | `fmt next nonblank is guard` | 312 | True when the next line that is not blank (comments removed) starts with `\|`. | |
 | `fmt check guard line` | 318 | Helper: a blank line goes on to the next; else True when the line starts with `\|` and not with `\|\|`. | |
 | `fmt parse clause line` | 323 | Takes the signature, a line and whether a guard follows. Gives `NoClause` when there is no signature or the line holds a newline; else goes on. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Gives `NoClause` for a blank line, a guard, a comment or a top-level declaration; else cuts the line at `=`. Then: The line is a clause when its left side matches the signature and it has a `=` or a guard follows. Then: Builds the `ClauseInfo`: with `=`, the right side is the trimmed text after it; without, the right side is empty. | A line with a newline is a quoted text over several lines. |
-| `fmt find where arrow` | 347 | Gives the column of the first `->` token; -1 when there is none. | |
-| `fmt parse where line` | 352 | Takes a line and the flag "inside a where part". For False gives `NoWhereBind`. For True goes on. | Every caller in this file starts the flag at False and no clause sets it to True; see the rows `fmt scan group step` and `fmt format group line`. |
-| `fmt parse where clean` | 359 | Gives `NoWhereBind` for a blank line, a guard or a top-level declaration; else looks for the `->`. | |
-| `fmt build where bind` | 365 | Cuts the line at the `->`: left part and right part, trimmed. | |
-| `fmt check where nonempty` | 372 | Gives `WhereBindInfo` only when both parts are not empty. | |
 
 ## Group Column Geometry Calculation (lines 377-454)
 Computes the columns of one group: where each token of the signature and its clauses starts, where the arrow and `=` go, and where the return type and the right sides start.
@@ -112,12 +105,10 @@ Computes the columns of one group: where each token of the signature and its cla
 | `fmt max widths` | 388 | Widens each column width with the token of the same position in a clause. | |
 | `fmt build col starts` | 393 | Gives the start column of each token: each one is the previous start plus its width plus 1. | |
 | `fmt end col` | 397 | Gives the column after the last token and its space. | |
-| `fmt scan group widths` | 401 | Walks the lines of a group and gives (the column widths, the widest end of a `where` left side). | Parses each line as a clause and as a `where` binding. Calls `fmt next nonblank is guard` for each line, which looks ahead. |
-| `fmt scan group step` | 410 | One line of the walk: a clause widens the columns; a `where` binding widens the `where` column (base + 4 + length + 1); a guard line clears the flag; any other line changes nothing. | The flag "inside a where part" is passed on or set to False, never set to True. |
+| `fmt scan group widths` | 401 | Walks the clause heads of a group (`fmt head lines`) and gives the column widths: each slot the widest of the signature and the heads. | Alternatives on the parsed line: a clause widens the columns; any other line leaves them. |
 | `fmt compute group geometry` | 420 | Takes a signature and the lines of its group. Gives the signature with its columns filled. | |
 | `fmt count op params` | 428 | Counts the type tokens of an operator signature. | |
-| `fmt count sig params` | 434 | Gives the number of parameters: for `fn` and `bare_fn`, the number of tokens minus 1; for the others, the number of type tokens. | For a function name of several words the count includes the extra name words. |
-| `fmt finish group geometry` | 439 | From the widths computes: the token columns, the arrow column (the larger of the end of the tokens and the `where` column), the return column (arrow column + arrow length + 1) and the total length of the signature. | |
+| `fmt finish group geometry` | 439 | From the widths computes: the token columns, the arrow column (the end of the tokens), the return column (arrow column + arrow length + 1) and the total length of the signature. The number of parameters: for `fn` and `bare_fn`, the number of tokens minus 1; for the others, the number of type tokens (`fmt count op params`). | For a function name of several words the parameter count includes the extra name words. |
 | `fmt select group geometry` | 481 | When the signature has more than 4 parameters, is longer than 80 columns, or is an `arch` or `idem` signature, gives it with no columns (no alignment). Else gives it with the columns. | Limits 4 and 80 are fixed. |
 
 ## Line Formatting Functions (lines 455-506)
@@ -126,12 +117,10 @@ Writes one line on the computed columns.
 | Function | Line | What it does | Notes |
 |---|---|---|---|
 | `fmt pad lhs tokens` | 457 | Appends each token to the text so far, with spaces up to its column and at least one space. | With no columns, each token gets one space. |
-| `fmt sig prefix` | 464 | Gives the start of a signature line: the first token for a bare kind; else `<kind> :: <first token>`. | |
-| `fmt format sig line` | 469 | Gives the signature line: prefix, tokens on their columns, the arrow on the arrow column, one space, the return text. Empty for `NoSig`. | |
+| `fmt format sig line` | 469 | Gives the signature line: prefix (the first token for `bare_fn` and `bare_op`; else `<kind> :: <first token>`), tokens on their columns, the arrow on the arrow column, one space, the return text. Empty for `NoSig`. | |
 | `fmt format clause line` | 477 | Gives a clause line: the base indentation (6 spaces, or 0 for a bare kind), the tokens on their columns, then `=` and the right side. | No clause for a `NoSig` first argument. |
 | `fmt clause text` | 519 | A clause of an `arch` or `idem` signature: 8 spaces and the trimmed text as it was written. Any other clause: `fmt format clause line`. | Comment: the project aligns the `=` of these clauses in two ways, so the columns are left as they are written. |
 | `fmt finish clause rhs` | 487 | Without `=` gives the left side alone. With `=` and an empty right side puts `=` on the arrow column. With a right side also puts it on the return column. | At least one space each time. |
-| `fmt format where line` | 498 | Gives a `where` line: base + 4 spaces, the left part, `->` on the arrow column, the right part on the return column. With `NoSig`: 4 spaces, left, ` -> `, right. | |
 
 ## Structural Block & Group Formatting (lines 507-589)
 Indents the lines of a group that are not clauses: guards and body lines.
@@ -148,8 +137,8 @@ Indents the lines of a group that are not clauses: guards and body lines.
 | `fmt one line total alternative`, `fmt total alternative text`, `fmt cut pipe dot`, `fmt total pattern sides`, `fmt ends with two`, `fmt all total slots`, `fmt is pattern name`, `fmt is lower letter`, `fmt name chars from` | 585 | True for `\| p => e` on one line (a ` \|.` at its end left out) whose pattern takes every value: a name (lower case first, not a word of the language) or a tuple of names and `_`, with no condition and a result on the line (FR-COMP-038 Alternatives 13, 1.1.9). | It cannot tell `\| done => x`, a guard on a name, from an alternative: both are right for dropping `\|.` (a guard block ends with `otherwise`), and neither moves the next line left. |
 | `fmt guard indent` | 529 | Gives the indentation of a guard line from: the base guard column, the line's own indentation, the indentation and text of the line before. | |
 | `fmt guard indent clean` | 653 | Rules, in order: after a `\|\|` line, the base; after a line that opens a block, the larger of the base and previous + 2; after a line that closes a block, the line's own indentation when it is between the base and the previous one, else the larger of the base and previous - 2; after a one-line alternative that takes every value, the line's own indentation when it is between the base and the previous one (Alternatives 13); after a guard, the larger of the base and the previous indentation; else the base. | |
-| `fmt format group body` | 543 | Formats the lines of a group after the signature. Keeps the indentation and text of the line before, and the `where` flag. | Parses each line again as a clause and as a `where` binding (the geometry pass did it once already). |
-| `fmt format group line` | 591 | One line of the group: a blank line gives an empty line; a comment in column 0 stays as it is; a clause is written by `fmt clause text` (on the columns, or as it is for `arch` and `idem`); a `where` binding is written on its columns; a `\|\|` line goes to base + 2; a guard goes to the guard indentation; another comment takes the body indentation and does not change the state; any other line takes the body indentation, with the floor of `fmt body floor`. | The `where` flag is passed on or set to False, never set to True. |
+| `fmt format group body` | 543 | Formats the lines of a group after the signature. Keeps the indentation and text of the line before. | Parses each line again as a clause (`fmt parse clause line`, with `fmt guards of head`). |
+| `fmt format group line` | 591 | One line of the group: a blank line gives an empty line; a comment in column 0 stays as it is; a clause is written by `fmt clause text` (on the columns, or as it is for `arch` and `idem`); a `\|\|` line goes to base + 2; a guard goes to the guard indentation; another comment takes the body indentation and does not change the state; any other line takes the body indentation, with the floor of `fmt body floor`. | The `where` flag is passed on or set to False, never set to True. |
 | `fmt next body indent` | 611 | Gives the indentation of a body line from the floor column, the indentation and the text of the line before. | |
 | `fmt next body indent clean` | 616 | Rules, in order: after a line that opens a block, previous + 2; after a line that closes a block, the larger of the floor column and previous - 2; after a guard (`\|`, not `\|\|`), the larger of the floor column and previous - 2; else the previous indentation. | The floor is 8, or 10 under an `arch` or `idem` signature (`fmt body floor`); a line outside a group uses 8. |
 | `fmt indent body line` | 623 | Gives the trimmed line with the body indentation in front. | |
@@ -160,14 +149,14 @@ Indents the lines of a group that are not clauses: guards and body lines.
 
 | Function | What it does | Notes |
 |---|---|---|
-| `fmt param alternatives as clauses`, `fmt param alternatives walk`, `fmt param alternatives step` | For a `fn` group, each line with the deeper lines after it (`fmt take deeper lines`) is tried; a rewritten clause takes the place of the line and its alternatives. | One pass over the lines of the group. |
+| `fmt param alternatives as clauses`, `fmt param alternatives walk` | For a `fn` group, each line with the deeper lines after it (`fmt take deeper lines`) is tried; a rewritten clause takes the place of the line and its alternatives. | One pass over the lines of the group. |
 | `fmt take deeper lines`, `fmt no code`, `fmt next code deeper`, `fmt param alternatives ended` | The lines deeper than a column, with the blank lines and comment lines between them; the alternatives are taken only when the next line of code after them is no deeper than the clause. | A comment at column 0 between two alternatives would otherwise cut the alternatives in two and leave half of them. |
-| `fmt param alternatives rewrite`, `fmt param alternatives noted`, `fmt param alternatives head`, `fmt common words`, `fmt param alternatives tuple`, `fmt paren inner` | The clause: its comment goes on a line before the clauses; its words after the name of the function are the parameters; its right side is `( … ) ->`. | |
+| `fmt param alternatives rewrite`, `fmt param alternatives head`, `fmt common words`, `fmt param alternatives tuple`, `fmt paren inner` | The clause: its comment goes on a line before the clauses; its words after the name of the function are the parameters; its right side is `( … ) ->`. | |
 | `fmt param alternatives elems`, `fmt param alternatives plan`, `fmt all names`, `fmt some alternative missing`, `fmt is name`, `fmt name chars`, `fmt small letter`, `fmt word char` | The elements and the parameters must be names (`_` for a parameter); any alternative that cannot be read keeps them all. | |
 | `fmt first code indent`, `fmt parse alternatives`, `fmt parse alternative here`, `fmt alternative with block`, `fmt alternative and block` | Each line of code at the column of the first alternative is an alternative; the deeper lines after it are its result; blank lines and comments before an alternative go with it (`FmtAlternative`). | |
 | `fmt parse alternative`, `fmt parse alternative sides`, `fmt top fat arrow`, `fmt split top commas`, `fmt split commas at`, `fmt wild texts` | `\| (p, q) and c => r`, `\| otherwise => r` and `\| (p, q) =>` (the result below): the patterns of the tuple, the condition, the result. Commas and `=>` are read outside parentheses, brackets and texts. Two functions since 1.1.8 (six up to 1.1.7): `fmt parse alternative` finds the `=>`, `fmt parse alternative sides` reads both sides with alternatives (FR-COMP-038 AC 17). | |
 | `fmt alternative shape`, `fmt alternative slot`, `fmt text words`, `fmt text word`, `fmt word end` | The description of an alternative: a slot per pattern (`_`, a name, or another pattern and the words it binds, outside texts); the names it uses are every word of its condition and result, texts included. | More names than are used only keeps the alternatives. |
-| `fmt write groups`, `fmt alternative slots`, `fmt write group`, `fmt first lead`, `fmt write guards`, `fmt guard lead`, `fmt guard word`, `fmt write guard`, `fmt lead lines`, `fmt lead line`, `fmt moved block`, `fmt moved line`, `fmt pick texts`, `fmt str at`, `fmt head pattern`, `fmt join words` | One clause per group of the rule: `head =  result`, or `head =` and the result's lines, or `head =` and guards ending with `\| otherwise =>`. A pattern with a space, `:` or a sign first gets parentheses. A result below its alternative keeps the places of its lines against its first. | The column layout is done after, by the usual passes. |
+| `fmt write groups`, `fmt write group`, `fmt write guards`, `fmt lead lines`, `fmt lead line`, `fmt moved block`, `fmt moved line`, `fmt pick texts`, `fmt str at`, `fmt head pattern`, `fmt join words` | One clause per group of the rule: `head =  result`, or `head =` and the result's lines, or `head =` and guards ending with `\| otherwise =>`. A pattern with a space, `:` or a sign first gets parentheses. A result below its alternative keeps the places of its lines against its first. | The column layout is done after, by the usual passes. |
 
 ## Top-Level File Partitioning into Groups (lines 590-627)
 Walks the file, finds each signature with its group, and formats the lines between groups.
@@ -189,4 +178,4 @@ The one function other files call.
 |---|---|---|---|
 | `format ridgun source _` | 630 | Takes the text of a source file. Gives the formatted text: lines cut, formatted, and joined with a newline after each line. | Declared with `op ::`. Used by `stable format`. |
 
-Functions documented: 111, and the functions of "Alternatives on the parameters written as clauses" (1.1.5)
+Functions documented: 100, and the functions of "Alternatives on the parameters written as clauses" (1.1.5)

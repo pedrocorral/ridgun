@@ -305,18 +305,15 @@ fn :: is ascii digit or us Int => Bool
 -- `Tensor[E]` as `Tensor:E` (FR-COMP-020 §2). A bare `Tensor` has no
 -- element type.
 fn :: typed tensor type tok [RToken] => String [RToken]
-      typed tensor type tok ts =  finish typed tensor elem (tensor elem prefix ts)
+      typed tensor type tok ts =  (tensor elem prefix ts) ->
+        | ("", rest) => finish tensor type (parse tensor bracket dims rest)
+        | (e, rest) => finish typed tensor type e (parse tensor bracket tail rest)
 
-fn :: finish typed tensor elem (String, [RToken]) => String [RToken]
-      finish typed tensor elem ("", ts) =  finish tensor type (parse tensor bracket dims ts)
-      finish typed tensor elem (e, ts) =  finish typed tensor type e (parse tensor bracket tail ts)
-
+-- `finish typed tensor type` with no element type is `finish tensor type`.
 fn :: typed paren tensor type tok [RToken] => String [RToken]
-      typed paren tensor type tok ts =  finish typed paren tensor elem (tensor elem prefix ts)
-
-fn :: finish typed paren tensor elem (String, [RToken]) => String [RToken]
-      finish typed paren tensor elem ("", ts) =  finish tensor type (parse tensor dims ts)
-      finish typed paren tensor elem (e, ts) =  finish typed tensor type e (parse tensor dims ts)
+      typed paren tensor type tok ts =
+        e, rest = tensor elem prefix ts
+        finish typed tensor type e (parse tensor dims rest)
 
 fn :: finish typed tensor type String (String, [RToken]) => String [RToken]
       finish typed tensor type "" res          =  finish tensor type res
@@ -1222,11 +1219,8 @@ fn :: fuse stmt joins code [(String, String)] RStmt [String] String => String St
       fuse stmt joins code kinds stmt vars code =
         toks = fuse toks code
         out = fuse out subs toks ""
-        fuse stmt joins checked (fuse expr kind kinds (fuse stmt expr stmt)) out ((fuse all same subs toks out) and (fuse scalars free toks (fuse stmt leaves stmt) vars))
-
-fn :: fuse stmt joins checked String String Bool => String String
-      fuse stmt joins checked kind out True =  (kind, out)
-      fuse stmt joins checked _ _ False =  ("", "")
+        | (fuse all same subs toks out) and (fuse scalars free toks (fuse stmt leaves stmt) vars) => (fuse expr kind kinds (fuse stmt expr stmt), out)
+        | otherwise => ("", "")
 
 -- The statements from the front of `stmts` that make one loop, and the rest.
 fn :: fuse take run [(String, String)] [RStmt] String String [String] [RStmt] => [RStmt] [RStmt]
@@ -1884,11 +1878,9 @@ fn :: fuse rep taken case (RFnCase, String) => RFnCase
 -- The notes of the clauses of a function, in their order ("" left out).
 fn :: fuse rep notes String [String] [RFnCase] [RFnCase] [String] => [String]
       fuse rep notes _ _ [] _ acc =  acc
-      fuse rep notes name tys (c:cs) done acc =  fuse rep notes next name tys cs done acc (fuse rep case name tys c (fuse rep literal stops done (fuse rep case params c) []))
-
-fn :: fuse rep notes next String [String] [RFnCase] [RFnCase] [String] (RFnCase, String) => [String]
-      fuse rep notes next name tys cs done acc (c, "") =  fuse rep notes name tys cs (done :: [c]) acc
-      fuse rep notes next name tys cs done acc (c, note) =  fuse rep notes name tys cs (done :: [c]) (acc :: [note])
+      fuse rep notes name tys (c:cs) done acc =  (fuse rep case name tys c (fuse rep literal stops done (fuse rep case params c) [])) ->
+        | (taken, "") => fuse rep notes name tys cs (done :: [taken]) acc
+        | (taken, note) => fuse rep notes name tys cs (done :: [taken]) (acc :: [note])
 
 -- A block that ends in a call of the function itself and has a loop on tensors in it: what
 -- a programmer would call a step. Such a block that is not taken gets a note.
@@ -1927,17 +1919,16 @@ fn :: fuse rep literal stops [RFnCase] [String] [RExpr] => [RExpr] Bool
       fuse rep literal stops ((FnCase pats guards _):cs) params acc =
         -- a clause whose branches may all be false goes on to the next clause: it stops
         -- for some values only, which its literal does not say
-        | (list len guards) == 0 or (fuse rep ends in otherwise guards) => fuse rep literal next cs params acc (fuse rep literal of pats params (EUnit, 0))
+        | (list len guards) == 0 or (fuse rep ends in otherwise guards) =>
+          (fuse rep literal of pats params (EUnit, 0)) ->
+            | (cond, 1) => fuse rep literal stops cs params (acc :: [cond])
+            | otherwise => (acc, False)
         | otherwise => (acc, False)
 
 fn :: fuse rep ends in otherwise [RGuard] => Bool
       fuse rep ends in otherwise ((GuardBranch (EBool True) _):[]) =  True
       fuse rep ends in otherwise (_:gs) =  fuse rep ends in otherwise gs
       fuse rep ends in otherwise [] =  False
-
-fn :: fuse rep literal next [RFnCase] [String] [RExpr] (RExpr, Int) => [RExpr] Bool
-      fuse rep literal next cs params acc (cond, 1) =  fuse rep literal stops cs params (acc :: [cond])
-      fuse rep literal next _ _ acc _ =  (acc, False)
 
 -- The stop of one clause, and how many literals it has (it must be one; any other pattern
 -- that is not a name counts as two).
@@ -2425,12 +2416,10 @@ fn :: fuse rep stops why [RExpr] [(String, Int)] [String] [String] Int Int => St
         | unknown > 0 => "a branch before the step is not a plain comparison of `Int` parameters (it calls a function, names a tensor, or reads what changes), or its number moves away from its bound"
         | counts == 0 => "no branch before the step compares a number that moves with a bound that does not change"
         | otherwise => ""
-      fuse rep stops why (cond:cs) moving changing ints counts unknown =  fuse rep stops why next cs moving changing ints counts unknown (fuse rep stop cond moving changing ints)
-
-fn :: fuse rep stops why next [RExpr] [(String, Int)] [String] [String] Int Int (Int, RExpr, RExpr) => String
-      fuse rep stops why next cs moving changing ints counts unknown (0, _, _) =  fuse rep stops why cs moving changing ints counts unknown
-      fuse rep stops why next cs moving changing ints counts unknown (1, _, _) =  fuse rep stops why cs moving changing ints (counts + 1) unknown
-      fuse rep stops why next cs moving changing ints counts unknown _ =  fuse rep stops why cs moving changing ints counts (unknown + 1)
+      fuse rep stops why (cond:cs) moving changing ints counts unknown =  (fuse rep stop cond moving changing ints) ->
+        | (0, _, _) => fuse rep stops why cs moving changing ints counts unknown
+        | (1, _, _) => fuse rep stops why cs moving changing ints (counts + 1) unknown
+        | otherwise => fuse rep stops why cs moving changing ints counts (unknown + 1)
 
 -- `one`: exactly one stop counts (then the number of times is exact for that stop, and its
 -- value may be the value of the loop: `fuse rep direct`).
@@ -2454,11 +2443,9 @@ fn :: fuse rep branches RExpr RExpr RExpr [RStmt] => [RGuard]
 -- What the branch of the stop that counts gives (`EUnit` when that stop is an earlier clause).
 fn :: fuse rep stop value [RGuard] [(String, Int)] [String] [String] => RExpr
       fuse rep stop value [] _ _ _ =  EUnit
-      fuse rep stop value ((GuardBranch cond value):gs) moving changing ints =  fuse rep stop value next gs moving changing ints value (fuse rep stop cond moving changing ints)
-
-fn :: fuse rep stop value next [RGuard] [(String, Int)] [String] [String] RExpr (Int, RExpr, RExpr) => RExpr
-      fuse rep stop value next _ _ _ _ value (1, _, _) =  value
-      fuse rep stop value next gs moving changing ints _ _ =  fuse rep stop value gs moving changing ints
+      fuse rep stop value ((GuardBranch cond value):gs) moving changing ints =  (fuse rep stop cond moving changing ints) ->
+        | (1, _, _) => value
+        | otherwise => fuse rep stop value gs moving changing ints
 
 -- The number of times is exact (the tables of `fuse rep times` round up), so after them the
 -- stop that counts is true. When that stop gives back the state, in the order of the
@@ -2865,15 +2852,12 @@ fn :: is paren lambda [RToken] Bool => Bool
       is paren lambda (TokFatArrow:_) has_p = has_p
       is paren lambda (TokType:rest) _ = is paren lambda rest True
       is paren lambda (TokWith:rest) _ = is paren lambda rest True
-      is paren lambda (TokLParen:rest) _ =
-        is paren lambda tuple (scan lambda tuple params rest [])
+      is paren lambda (TokLParen:rest) _ =  (scan lambda tuple params rest []) ->
+        | (True, _, after_tup) => is paren lambda after_tup True
+        | otherwise => False
       is paren lambda v _ =  v ->
         | (TokIdent p):rest and is lambda param ident p => is paren lambda rest True
         | otherwise => False
-
-fn :: is paren lambda tuple (Bool, [String], [RToken]) => Bool
-      is paren lambda tuple (True, _, after_tup) = is paren lambda after_tup True
-      is paren lambda tuple (False, _, _) = False
 
 fn :: is paren type arrow [RToken] Bool => Bool
       is paren type arrow (TokFatArrow:_) has_t = has_t
@@ -2909,13 +2893,9 @@ fn :: parse lambda body [RExpr] [RToken] => RExpr [RToken]
         finish lambda expr params (parse expr ts)
 
 fn :: parse lambda paren (RExpr, [RToken]) => RExpr [RToken]
-      parse lambda paren (e, rest) =
-        clean = skip newlines rest
-        finish lambda paren e rest clean
-
-fn :: finish lambda paren RExpr [RToken] [RToken] => RExpr [RToken]
-      finish lambda paren e _ (TokRParen:after_rp) = (e, after_rp)
-      finish lambda paren e orig_rest _ = parse paren expr (e, orig_rest)
+      parse lambda paren (e, rest) =  (skip newlines rest) ->
+        | TokRParen:after_rp => (e, after_rp)
+        | otherwise => parse paren expr (e, rest)
 
 fn :: finish lambda expr [RExpr] (RExpr, [RToken]) => RExpr [RToken]
       finish lambda expr params (body_e, rest) =
@@ -2942,12 +2922,10 @@ fn :: parse tensor alloc dims cont (RExpr, [RToken]) => [RExpr] [RToken]
         prepend expr d_e more
 
 fn :: is tensor alloc [RToken] => Bool
-      is tensor alloc ts =  tensor alloc starts (tensor elem prefix ts)
-
-fn :: tensor alloc starts (String, [RToken]) => Bool
-      tensor alloc starts ("", _) =  False
-      tensor alloc starts (_, (TokStar:_)) =  True
-      tensor alloc starts _ =  False
+      is tensor alloc ts =  (tensor elem prefix ts) ->
+        | ("", _) => False
+        | (_, (TokStar:_)) => True
+        | otherwise => False
 
 fn :: tensor alloc of (String, [RToken]) => RExpr [RToken]
       tensor alloc of (e, rest) =  finish tensor alloc e (parse tensor alloc dims rest)
@@ -2980,9 +2958,9 @@ fn :: finish tensor lit ([RExpr], [RToken]) => RExpr [RToken]
       finish tensor lit (elems, rest)       =  (ETensor elems, rest)
 
 fn :: parse postfix index (RExpr, [RToken]) => RExpr [RToken]
-      parse postfix index ((EVar v), (TokIdxLBracket:rest)) =
-        idx_res = collect bracket indices ([TokIdxLBracket] :: rest) []
-        finish index expr (EVar v) idx_res
+      parse postfix index ((EVar v), (TokIdxLBracket:rest)) =  (collect bracket indices ([TokIdxLBracket] :: rest) []) ->
+        | ([], after) => (EVar v, after)
+        | (idxs, after) => (EIndex (EVar v) idxs, after)
       parse postfix index res               =  res ->
         | ((EVar v), (TokLParen:rest)) and is trailing underscore ident v =>
           base_e = EVar (str slice v 0 ((str len v) - 1))
@@ -3031,10 +3009,6 @@ fn :: collect bracket more [RExpr] ([RExpr], [RToken]) => [RExpr] [RToken]
       collect bracket more acc     (idxs, rest)        =
         collect bracket indices rest (acc :: idxs)
 
-fn :: finish index expr RExpr ([RExpr], [RToken]) => RExpr [RToken]
-      finish index expr base  ([], rest)          =  (base, rest)
-      finish index expr base  (idxs, rest)        =  (EIndex base idxs, rest)
-
 fn :: parse paren expr (RExpr, [RToken]) => RExpr [RToken]
       parse paren expr (first_e, (TokComma:rest)) =
         more = parse comma exprs rest
@@ -3064,12 +3038,10 @@ fn :: finish tuple lit RExpr ([RExpr], [RToken]) => RExpr [RToken]
 
 fn :: strip optional pipe dot [RToken]          => Bool [RToken]
       strip optional pipe dot (TokPipeDot:rest) =  (True, rest)
-      strip optional pipe dot (TokNewline:rest) =  strip pipe dot after nl rest (skip newlines rest)
+      strip optional pipe dot (TokNewline:rest) =  (skip newlines rest) ->
+        | TokPipeDot:after => (True, after)
+        | otherwise => (False, rest)
       strip optional pipe dot ts                =  (False, ts)
-
-fn :: strip pipe dot after nl [RToken] [RToken] => Bool [RToken]
-      strip pipe dot after nl _ (TokPipeDot:rest) = (True, rest)
-      strip pipe dot after nl orig_ts _ = (False, orig_ts)
 
 fn :: finish otherwise guard (RExpr, [RToken]) => [RGuard] [RToken]
       finish otherwise guard (body, rest)      =
@@ -3416,12 +3388,10 @@ fn :: prepend int Int ([Int], [RToken]) => [Int] [RToken]
 
 fn :: strip optional dpipe dot [RToken]          => Bool [RToken]
       strip optional dpipe dot (TokDoublePipeDot:rest) = (True, rest)
-      strip optional dpipe dot (TokNewline:rest) =  strip dpipe dot after nl rest (skip newlines rest)
+      strip optional dpipe dot (TokNewline:rest) =  (skip newlines rest) ->
+        | TokDoublePipeDot:after => (True, after)
+        | otherwise => (False, rest)
       strip optional dpipe dot ts                =  (False, ts)
-
-fn :: strip dpipe dot after nl [RToken] [RToken] => Bool [RToken]
-      strip dpipe dot after nl _ (TokDoublePipeDot:rest) = (True, rest)
-      strip dpipe dot after nl orig_ts _ = (False, orig_ts)
 
 fn :: parse pipe where binds [RToken] => [RWhereBind] [RToken]
       parse pipe where binds ts       =
@@ -5675,10 +5645,6 @@ fn :: build lambda call expr String [String] => RExpr
       build lambda call expr lname [] = EVar lname
       build lambda call expr lname caps = ECall lname (vars to expr list caps)
 
-fn :: ensure non empty lambda params [String] => [String]
-      ensure non empty lambda params [] = ["_"]
-      ensure non empty lambda params ps = ps
-
 fn :: lift lambda node ([String], RExpr) [String] Int [RFnDef] => RExpr Int [RFnDef]
       lift lambda node (lparams, lbody) locals cnt lifted =
         bound_names = expand lambda param names lparams
@@ -5689,7 +5655,9 @@ fn :: finish lift lambda [String] [String] Int (RExpr, Int, [RFnDef]) => RExpr I
       finish lift lambda lparams locals my_id (body1, cnt1, lifted1) =
         bound_names = expand lambda param names lparams
         caps = collect expr free locals body1 locals bound_names []
-        eff_params = ensure non empty lambda params lparams
+        eff_params =  lparams ->
+          | [] => ["_"]
+          | otherwise => lparams
         all_params = caps :: eff_params
         lname = "__rg_lambda_" + (int to str my_id)
         finish lift lambda fn lname caps all_params body1 cnt1 lifted1 (make lambda param ty vars all_params 0)
@@ -6229,14 +6197,12 @@ fn :: collapse poly param step String [String] Int Int [RArityEntry] => [String]
         | otherwise =>
           [p] :: (collapse poly param list ps (target_arity - 1) poly_arities)
 
-fn :: first case pat arity [RFnCase] => Int
-      first case pat arity ((FnCase pats _ _):_) = pat list count pats
-      first case pat arity [] = 0
-
 fn :: collapse fndef poly params [RFnDef] [RArityEntry] [RFnDef] => [RFnDef]
       collapse fndef poly params [] _ rev_acc = list reverse rev_acc
       collapse fndef poly params ((FnDef name params ret_ty cases):fs) poly_arities rev_acc =
-        pat_ar = first case pat arity cases
+        pat_ar =  cases ->
+          | (FnCase pats _ _):_ => pat list count pats
+          | otherwise => 0
         params1 = collapse poly param list params pat_ar poly_arities
         collapse fndef poly params fs poly_arities ([FnDef name params1 ret_ty cases] :: rev_acc)
 
@@ -6358,23 +6324,15 @@ fn :: is core compiler mod String      => Bool
 
 fn :: try read candidate paths [String] => String
       try read candidate paths []       =  ""
-      try read candidate paths (p:ps)   =
-        content = read file p
-        try read candidate step content ps
-
-fn :: try read candidate step String [String] => String
-      try read candidate step "" ps = try read candidate paths ps
-      try read candidate step content _ = content
+      try read candidate paths (p:ps)   =  (read file p) ->
+        | "" => try read candidate paths ps
+        | content => content
 
 fn :: try find candidate path [String] => String
       try find candidate path []       =  ""
-      try find candidate path (p:ps)   =
-        content = read file p
-        try find candidate step p content ps
-
-fn :: try find candidate step String String [String] => String
-      try find candidate step _ "" ps = try find candidate path ps
-      try find candidate step p _  _  = p
+      try find candidate path (p:ps)   =  (read file p) ->
+        | "" => try find candidate path ps
+        | otherwise => p
 
 fn :: rglib dir of String Int Int Int => String
       rglib dir of fpath pos len last_slash =
@@ -6416,26 +6374,18 @@ fn :: read local rg module raw String String => String
         try read candidate paths (local rg candidate paths pdir spec)
 
 fn :: read local rg module String String => String
-      read local rg module pdir spec =
-        r1 = read local rg module raw pdir spec
-        read local rg fallback pdir (norm spec path spec) r1
-
-fn :: read local rg fallback String String String => String
-      read local rg fallback pdir nspec "" = read local rg module raw pdir nspec
-      read local rg fallback _ _ content = content
+      read local rg module pdir spec =  (read local rg module raw pdir spec) ->
+        | "" => read local rg module raw pdir (norm spec path spec)
+        | content => content
 
 fn :: find local rg module raw String String => String
       find local rg module raw pdir spec =
         try find candidate path (local rg candidate paths pdir spec)
 
-fn :: find local rg fallback String String String => String
-      find local rg fallback pdir nspec "" = find local rg module raw pdir nspec
-      find local rg fallback _ _ found_p = found_p
-
 fn :: find local rg module path String String => String
-      find local rg module path pdir spec =
-        r1 = find local rg module raw pdir spec
-        find local rg fallback pdir (norm spec path spec) r1
+      find local rg module path pdir spec =  (find local rg module raw pdir spec) ->
+        | "" => find local rg module raw pdir (norm spec path spec)
+        | found_p => found_p
 
 fn :: has local rg module String String => Bool
       has local rg module pdir spec =
@@ -6462,13 +6412,10 @@ fn :: spec root dir String => String
         sl = first slash idx base 0 (str len base)
         ident mod prefix slice base sl
 
-fn :: spec root dir or strip String String => String
-      spec root dir or strip ""     spec   =  strip module ext spec
-      spec root dir or strip r      _      =  r
-
 fn :: spec root dir fallback String => String
-      spec root dir fallback spec =
-        spec root dir or strip (spec root dir spec) spec
+      spec root dir fallback spec =  (spec root dir spec) ->
+        | "" => strip module ext spec
+        | r => r
 
 -- `import pk.db.mod`: the module `db/mod` of the package in the folder `pk`,
 -- looked for where a package keeps its modules (its bundles and its sources).
@@ -6489,12 +6436,10 @@ fn :: all deps base paths [String] String => [String]
         | otherwise =>
           (stem with exts (base + "/" + spec) (module exts)) :: (dep subdir paths base (visible package (spec root dir fallback spec)) spec) :: (qualified dep paths base spec) :: (dep subdir paths base (package folders base) spec) :: (all deps base paths bs spec)
 
-fn :: pick parser home dir String => String
-      pick parser home dir ""     =  sys getenv "USERPROFILE"
-      pick parser home dir h      =  h
-
 fn :: resolve parser home dir => String
-      resolve parser home dir =  pick parser home dir (sys getenv "HOME")
+      resolve parser home dir =  (sys getenv "HOME") ->
+        | "" => sys getenv "USERPROFILE"
+        | h => h
 
 -- ── The packages a build may see (FR-COMP-029) ──────────────
 -- A build is in a project when the current folder has a `build.ridgun`. In a
@@ -6656,14 +6601,10 @@ fn :: resolve rglib bundle raw String String => String
           dep_paths = (all deps base paths (stdlib deps bases pdir) spec) :: (declared path paths spec)
           try read candidate paths (dep_paths :: (with exts ["target/bundles/" + spec, "build/" + spec, pdir + "/" + spec, pdir + "/lib/" + spec, spec, "target/" + spec, "dist/" + spec, "lib/" + spec, "src/main/ridgun/lib/" + spec] (library exts)))
 
-fn :: resolve rglib bundle fallback String String String => String
-      resolve rglib bundle fallback pdir nspec "" = resolve rglib bundle raw pdir nspec
-      resolve rglib bundle fallback _ _ content = content
-
 fn :: resolve rglib bundle String String => String
-      resolve rglib bundle pdir spec =
-        r1 = resolve rglib bundle raw pdir spec
-        resolve rglib bundle fallback pdir (norm spec path spec) r1
+      resolve rglib bundle pdir spec =  (resolve rglib bundle raw pdir spec) ->
+        | "" => resolve rglib bundle raw pdir (norm spec path spec)
+        | content => content
 
 fn :: resolve rglib clean String String => String
       resolve rglib clean pdir   spec =
@@ -6803,12 +6744,11 @@ fn :: ambiguous in bases [String] String => [String]
         | (try find candidate path (stem with exts (base + "/" + spec) (module exts))) != "" => []
         | (try find candidate path (dep subdir paths base (visible package (spec root dir fallback spec)) spec)) != "" => []
         | (try find candidate path (qualified dep paths base spec)) != "" => []
-        | otherwise => ambiguous in base bs spec (packages with module base (package folders base) spec [])
-
-fn :: ambiguous in base [String] String [String] => [String]
-      ambiguous in base bs spec [] =  ambiguous in bases bs spec
-      ambiguous in base _ _ (_:[]) =  []
-      ambiguous in base _ _ found =  found
+        | otherwise =>
+          (packages with module base (package folders base) spec []) ->
+            | [] => ambiguous in bases bs spec
+            | _:[] => []
+            | found => found
 
 fn :: packages with module String [String] String [String] => [String]
       packages with module _ [] _ acc = acc
@@ -7012,16 +6952,14 @@ fn :: load rg own source String => String
         raw_file = read file input_path
         load rg own source raw input_path raw_file
 
-fn :: join lib and base String String => String
-      join lib and base ""     base_src =  base_src
-      join lib and base lib_pr base_src =  lib_pr + "\n@__rg_user_src__\n" + base_src
-
 fn :: load rg with libs String     => String
       load rg with libs input_path =
         base_src = load rg own source input_path
         pdir = rglib dir of input_path 0 (str len input_path) (0 - 1)
         lib_prefix = scan rglib imports pdir base_src 0 (str len base_src) 0 "" []
-        join lib and base (lib_prefix + (prelude module text)) base_src
+        (lib_prefix + (prelude module text)) ->
+          | "" => base_src
+          | lib_pr => lib_pr + "\n@__rg_user_src__\n" + base_src
 
 -- The prelude (FR-COMP-024, ADR-0004): module `prelude`, added to every program after its imports. A name is
 -- looked up here last, after the own module and every direct and transitive import (`prelude tier`), so any
@@ -7214,12 +7152,10 @@ fn :: prr take bits [Int] [Int] Int Int Int => Int
         | otherwise => prr take bits (prb mul num 2 0) den e (left - 1) (2 * m)
 
 fn :: prr round [Int] [Int] Int Int => Int
-      prr round num den e m =  prr pack e (m + (prr round up (prb cmp num den 0) m))
-
-fn :: prr round up Int Int => Int
-      prr round up 1 _ =  1
-      prr round up 0 m =  m % 2
-      prr round up _ _ =  0
+      prr round num den e m =  (prb cmp num den 0) ->
+        | 1 => prr pack e (m + 1)
+        | 0 => prr pack e (m + (m % 2))
+        | otherwise => prr pack e m
 
 fn :: prr pack Int Int => Int
       prr pack e m =
@@ -7656,12 +7592,9 @@ fn :: expand mod alias String String [RModAlias] => String
           rest = ident after first dot s
           mk = mod key of cur_mod
           scoped_t = lookup str map aliases (mk + "." + pfx)
-          target = default if empty scoped_t (lookup str map aliases pfx)
-          expand mod alias step s target rest
-
-fn :: expand mod alias step String String String => String
-      expand mod alias step s "" _ = s
-      expand mod alias step _ target rest = target + "." + rest
+          (default if empty scoped_t (lookup str map aliases pfx)) ->
+            | "" => s
+            | target => target + "." + rest
 
 -- `type Name = Other`, with `Other` a type of the program or a qualified name, is another
 -- name for that type. The names of the types come in a set: with the list of the types every
@@ -7764,11 +7697,10 @@ fn :: collect exps for mods [String] [RModAlias] [String] => [String]
 fn :: exported from [String] [String] [RModAlias] Int => [String]
       exported from mods seen aliases left =
         | left <= 0 => seen
-        | otherwise => exported from next (filter out mods (expand renames list (collect exps for mods mods aliases []) aliases []) seen) seen aliases left
-
-fn :: exported from next [String] [String] [RModAlias] Int => [String]
-      exported from next [] seen _ _ =  seen
-      exported from next fresh seen aliases left =  exported from fresh (add all unique end fresh seen) aliases (left - 1)
+        | otherwise =>
+          (filter out mods (expand renames list (collect exps for mods mods aliases []) aliases []) seen) ->
+            | [] => seen
+            | fresh => exported from fresh (add all unique end fresh seen) aliases (left - 1)
 
 fn :: trans imports of String [String] [RModAlias] => [String]
       trans imports of cur_mod direct_imps aliases =
@@ -8555,15 +8487,11 @@ fn :: get or compute mod ctx String [RModAlias] RModCtx [RModCtxEntry] => RModCt
       get or compute mod ctx m aliases base_ctx cache =
         get or compute mod ctx step m aliases base_ctx cache (lookup mod ctx cache m cache)
 
-fn :: is in ctx sp step String RModCtx => Bool
-      is in ctx sp step "" _ = False
-      is in ctx sp step "__multi__" _ = True
-      is in ctx sp step m0 ctx = not (str set has (ctx vis set ctx) m0)
-
 fn :: is in ctx sp set String RModCtx => Bool
-      is in ctx sp set v ctx =
-        m0 = str map get (ctx ff single ctx) v
-        is in ctx sp step m0 ctx
+      is in ctx sp set v ctx =  (str map get (ctx ff single ctx) v) ->
+        | "" => False
+        | "__multi__" => True
+        | m0 => not (str set has (ctx vis set ctx) m0)
 
 fn :: call candidates in special set String [RExpr] RModCtx => Bool
       call candidates in special set acc_base v ctx =  v ->
@@ -8672,14 +8600,12 @@ fn :: rewrite lambda args [RExpr] String [String] RModCtx [RModAlias] [RModAlias
       rewrite lambda args (p:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         [p] :: (rewrite lambda args rest cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
-fn :: unpack rewritten infix call String [RExpr] RExpr => [RExpr]
-      unpack rewritten infix call _ _ (ECall rw rrest) = [EVar rw] :: rrest
-      unpack rewritten infix call orig_w orig_rest _ = [EVar orig_w] :: orig_rest
-
 fn :: rewrite local call args [RExpr] String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] => [RExpr]
       rewrite local call args args cur_mod locals special_ff aliases ctor_map fn_map field_map =  args ->
         | (EVar w):rest and (not (list contains locals w)) and (not (is upper ident w)) and (w != "with") and (w != "and") and (w != "or") =>
-          unpack rewritten infix call w rest (rewrite call expr w rest cur_mod locals special_ff aliases ctor_map fn_map field_map)
+          (rewrite call expr w rest cur_mod locals special_ff aliases ctor_map fn_map field_map) ->
+            | (ECall rw rrest) => [EVar rw] :: rrest
+            | otherwise => [EVar w] :: rest
         | otherwise =>
           rewrite expr list args cur_mod locals special_ff aliases ctor_map fn_map field_map
 
@@ -9701,10 +9627,6 @@ fn :: tok to err str RToken => String
       tok to err str TokColonColon = "::"
       tok to err str _ = "?"
 
-fn :: join syntax err tok String String => String
-      join syntax err tok cur    ""     =  cur
-      join syntax err tok cur    nxt    =  cur + " " + nxt
-
 fn :: syntax err tok preview [RToken] Int => String
       syntax err tok preview [] _ = ""
       syntax err tok preview (TokNewline:_) _ = ""
@@ -9712,7 +9634,9 @@ fn :: syntax err tok preview [RToken] Int => String
       syntax err tok preview (t:rest) n =
         | n <= 0 => ""
         | otherwise =>
-          join syntax err tok (tok to err str t) (syntax err tok preview rest (n - 1))
+          (syntax err tok preview rest (n - 1)) ->
+            | "" => tok to err str t
+            | nxt => (tok to err str t) + " " + nxt
 
 fn :: last scoped fn in mod [RScopedFn] String String => String
       last scoped fn in mod [] _ acc = acc
@@ -10305,11 +10229,9 @@ fn :: cpu body calls [RToken] String => [RToken]
       cpu body calls (t:rest) bad =  [t] :: (cpu body calls rest bad)
 
 fn :: soften name keywords [RToken] => [RToken]
-      soften name keywords toks =  soften with names (keyword names in toks toks []) toks
-
-fn :: soften with names [[String]] [RToken] => [RToken]
-      soften with names []    toks =  toks
-      soften with names names toks =  soften scan (names by first word names NameMapEmpty) toks []
+      soften name keywords toks =  (keyword names in toks toks []) ->
+        | [] => toks
+        | names => soften scan (names by first word names NameMapEmpty) toks []
 
 -- The declared names, grouped by their first word, each group in the order of the names.
 fn :: names by first word [[String]] (RNameMap [[String]]) => RNameMap [[String]]
@@ -10398,10 +10320,6 @@ fn :: tokens spell [String] [RToken] => Bool
 fn :: int lit range msg String => String
       int lit range msg text =  "integer literal '" + text + "' is out of range for Int (-9223372036854775808 .. 9223372036854775807)"
 
-fn :: int lit fn range msg String String => String
-      int lit fn range msg "" text =  int lit range msg text
-      int lit fn range msg fn_name text =  (int lit range msg text) + " in function '" + fn_name + "'"
-
 -- A character the lexer does not know (`TokBadInt "char <code>"`): the message shows it when
 -- it can be printed, and always gives its code.
 fn :: unknown char error fndef String Int => RFnDef
@@ -10419,7 +10337,7 @@ fn :: in fn text String => String
 
 fn :: int lit error fndef String String => RFnDef
       int lit error fndef fn_name text =
-        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (int lit fn range msg fn_name text)])]
+        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr ((int lit range msg text) + (in fn text fn_name))])]
 
 fn :: sig fn name [RToken] String => String
       sig fn name ((TokIdent w):rest) acc =
@@ -10517,11 +10435,6 @@ fn :: int lit errors [RToken] RToken String [RFnDef] => [RFnDef]
 -- A tensor stores one 64-bit number per element, so its element type
 -- (`Tensor[T * n]`, `Tensor[T]`, `Tensor(T, n)`) must be numeric. Any
 -- other type used to compile and silently store nothing (FR-COMP-018).
-
-fn :: tensor word String => Bool
-      tensor word "Tensor"     =  True
-      tensor word "Tensor_GPU" =  True
-      tensor word _            =  False
 
 fn :: tensor open tok RToken => Bool
       tensor open tok TokLBracket    =  True

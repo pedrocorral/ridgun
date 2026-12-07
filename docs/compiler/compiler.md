@@ -7,7 +7,6 @@ The table of local variables is a list of names; the index of a name is its slot
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `list str len` | 41 | Takes a list of strings and gives its length. | Walks the list. Not a tail call. |
 | `find local idx` | 45 | Takes a list of names, a target and a start index; gives the index of the first name equal to the target, or -1. | Walks the list; one string comparison for each name. |
 | `lookup local` | 51 | Gives the index of a name in the locals, or -1 (`find local idx` from 0). | Linear in the number of locals. Called for every variable read in the native lowering. |
 
@@ -50,8 +49,7 @@ Two optimisation passes on the syntax tree. The first replaces a call to a small
 | `is pure arith binop` | 209 | True for the arithmetic, bit, shift, rotate, multiply-high, carry-less multiply and comparison operators; False for the others (`OpConcat`, `OpFlatJoin`, `OpMatMul`). | |
 | `is pure arith expr` | 233 | True for a variable that is not an upper-case identifier, an Int, a Bool, `not` of such, and a pure binary operation of such. | Walks the expression. |
 | `is compound arith expr` | 241 | True for `ENot` or `EBin` with a pure operator whose operands are pure arithmetic expressions. | |
-| `is simple inline arg` | 246 | True for a variable or an Int literal. | |
-| `all simple inline args` | 251 | True when every argument is a variable or an Int literal. | |
+| `all simple inline args` | 251 | True when every argument is a variable or an Int literal (one clause for each, `False` for any other). | |
 | `collect inline expr fns` | 255 | Lists the functions that can be inlined as an expression: one clause, no guard, at least one parameter, all parameters variables, body a compound arithmetic expression, name not starting with `__rg_lambda_`. | Walks the whole program. Not a tail call. |
 | `lookup inline expr` | 262 | Finds an entry by name and arity; gives (found, parameters, body). | Linear in the table, for each call in the program. |
 | `subst param var` | 268 | Gives the argument that stands for a parameter name, or `EVar v` when the name is not a parameter. | |
@@ -269,7 +267,7 @@ Names of internal helpers, and the lowering of the `:tensor-...:` helper calls a
 | `lower tensor set col slots` | 1527 | The same with `NCallBuiltin 95`. | Clones the three slots. |
 | `lower tensor get col slots` | 1532 | Emits clones of matrix and column index and `NCallBuiltin 94 sp 2`. | The env parameter is not used. |
 | `store back mutated tensor` | 1537 | When the base expression is a bound local, emits `NCloneSlot src, NRebindSlot local`; otherwise nothing. | |
-| `lower tensor helper` | 1544 | Lowers one helper call by name. `:typed-tensor:` of zeros or `with`: builtin 104 for a U8 element, builtin 141 with the element size for U16 and U32, otherwise the inner expression. `:tensor-zeros:`: one dimension, two dimensions, or `lower shape tensor`. `:tensor-clone:`. A row read with the size of the row as a third argument (`EInt k`, from `cpu flat rows`): builtin 164 with the table, the row, the size and the wide flag of the table (`group wide flag`). A row write on a variable with the size as a fourth argument: builtin 165 with the row, the value, the table (`NPeekSlot`) and the wide flag. Row slice without a size: builtin 155 for a packed table (FR-COMP-034), otherwise bounds check and builtin 92. Column slice: bounds check and builtin 94. Set row: builtin 156 in place for a packed local table, otherwise builtin 93 and store back. Set column: builtin 95 and store back. `:tensor-map-rows:`, `-cols:`, `-elems:` clone the tensor and call the `-in:` form, which emits a loop over rows, columns or elements (one or two dimensions) calling the function and writing the result back. An unknown name emits nothing. | The map forms without `-in` copy the whole tensor first. Row and column maps clone the matrix and call a builtin for each row or column read and each write. The element map emits about 85 instructions and uses slots up to sp+8. Bounds checks come from `lower dim bounds` (line 5580). |
+| `lower tensor helper` | 1544 | Lowers one helper call by name. `:typed-tensor:` of zeros or `with`: builtin 104 for a U8 element, builtin 141 with the element size (1 for U16, 2 for U32) for U16 and U32, otherwise the inner expression. `:tensor-zeros:`: one dimension, two dimensions, or `lower shape tensor`. `:tensor-clone:`. A row read with the size of the row as a third argument (`EInt k`, from `cpu flat rows`): builtin 164 with the table, the row, the size and the wide flag of the table (`group wide flag`). A row write on a variable with the size as a fourth argument: builtin 165 with the row, the value, the table (`NPeekSlot`) and the wide flag. Row slice without a size: builtin 155 for a packed table (FR-COMP-034), otherwise bounds check and builtin 92. Column slice: bounds check and builtin 94. Set row: builtin 156 in place for a packed local table, otherwise builtin 93 and store back. Set column: builtin 95 and store back. `:tensor-map-rows:`, `-cols:`, `-elems:` clone the tensor and call the `-in:` form, which emits a loop over rows, columns or elements (one or two dimensions) calling the function and writing the result back. An unknown name emits nothing. | The map forms without `-in` copy the whole tensor first. Row and column maps clone the matrix and call a builtin for each row or column read and each write. The element map emits about 85 instructions and uses slots up to sp+8. Bounds checks come from `lower dim bounds` (line 5580). |
 | `hadamard word op` | 1691 | True for the bit operations builtin 90 does word by word for any subscripts: xor, and, or, shl, shr, rotl, rotr. | |
 | `hadamard arith op` | 1701 | True for `+ - * / %`: done by builtin 90 when both tensors have the same subscripts. | |
 | `hadamard op code` | 1711 | Gives the code for builtin 90: the operator id, or 100 + id for `+ - * /` on two tensors of Reals (their words are the bits of the Reals). | |
@@ -359,8 +357,7 @@ A parameter is borrowed when every clause matches it with a pattern that only re
 | `borrow first masks` | 2368 | Puts the first mask of every function (`fn borrow mask`) in a map by name; a mask of 0 is not put (`borrow keep mask`). | Walks the whole program. |
 | `borrow keep mask` | 2373 | Stores a mask above 0 under the name; gives the map back otherwise. | |
 | `borrow put masks` | 2378 | For every function: stores its settled mask in the result map with `put borrow mask`. | |
-| `borrow settle` | 2383 | Runs `borrow settle pass` again and again until a pass changes no mask (`borrow settle next`). Comment: taking a borrow away changes who owns the arguments of the callers' callers; the masks only lose bits. | Each round walks all the functions. |
-| `borrow settle next` | 2386 | With 0 changes: gives the masks. Else runs `borrow settle` on the new masks. | |
+| `borrow settle` | 2383 | Runs `borrow settle pass` again and again until a pass changes no mask: with 0 changes gives the masks, else settles the new masks. Comment: taking a borrow away changes who owns the arguments of the callers' callers; the masks only lose bits. | Each round walks all the functions. |
 | `borrow settle pass` | 2391 | One pass over the functions: `old` is read, `acc` takes the masks that lost a bit, `changed` counts them. A function with a mask above 0 has its kept bits worked out with `borrow kept bits`. | Looks the mask of a function up twice. |
 | `borrow settle step` | 2400 | Goes on with the pass: stores the kept bits and adds 1 to `changed` when they differ from the mask. | |
 | `borrow kept bits` | 2405 | Gives the bits of a mask that stay: bit `i` stays when no clause gives a part of parameter `i` away (`borrow cases give part`). | Stops at the first power of two above the mask. |
@@ -450,8 +447,7 @@ A pattern such as `(Tensor[String * r * c] t)` checks the heap tag and the shape
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `env has gt shape` | 3465 | Gives True when the program has `__rg_gt_shape` with arity 3. | |
-| `tensor pat kind` | 3468 | Gives the element kind of the pattern variable, or "U" when the pattern is not a variable. | |
-| `tensor pat mode` | 3472 | Gives the mode of a tensor pattern from `env has gt shape` and the kind. | |
+| `tensor pat mode` | 3472 | Gives the mode of a tensor pattern from `env has gt shape` and the kind: the element kind of a pattern variable, "U" when the pattern is not a variable. | |
 | `tensor pat mode of` | 3475 | The table: kind "B" gives "B"; no helper gives "N"; kinds "N" and "R" give "N"; "G" gives "G"; "L" gives "L"; any other gives "D". | |
 | `gen tensor pat flag` | 3484 | Gives 1 for "L", 2 for "B", 0 otherwise. | |
 | `lower tensor pat cond` | 3489 | Emits the test of a tensor pattern for a mode. "N": `NMatchAdt slot 0 0 -5`, the inner pattern, the rank (`NAdtField -1`) and the dimensions. "B": the same tag test, then the generic shape tests with flag 2. "D": `NIsList` chooses between the generic tests (flag 0) and the "N" tests. Other modes: `NIsList` must hold, then the generic tests. | Mode "D" emits both forms. |
@@ -508,15 +504,13 @@ A pattern such as `(Tensor[String * r * c] t)` checks the heap tag and the shape
 | `cons code arg names` | 3933 | Reads the names between `(` and `)` of a head code, split at the commas. | One step for each character. |
 | `share cons key` | 3941 | Gives the name of the matched list: `:as:` then the codes joined by spaces. | |
 | `share cons join` | 3944 | Joins names with one space. | Not a tail call. |
-| `pat cons cands` | 3949 | Collects the candidate name lists of every cons node in a pattern, also the nodes inside heads, tails, tuples and constructors. | Calls `cons node names` at each node of a chain: square of the chain length. |
+| `pat cons cands` | 3949 | Collects the candidate name lists of every cons node in a pattern, also the nodes inside heads, tails, tuples and constructors; an empty name list is not added. | Calls `cons node names` at each node of a chain: square of the chain length. |
 | `pat list cons cands` | 3955 | Same for a list of patterns. | |
-| `add cons cand` | 3959 | Adds a name list to the candidates unless it is empty. | |
 | `share cons keys` | 3964 | Gives the keys of the candidates none of whose names the body binds again. | |
 | `cons names rebound` | 3970 | Gives True when a variable named by one of the codes is in the bound list. | |
 | `any name bound` | 3976 | Gives True when one of the names is in the bound list. | |
 | `rebuild names` | 3983 | The head codes of a rebuild `[e1, ..., ek] :: r`, then `r`; `[]` when an element has no code. | |
-| `rebuild key` | 3989 | The key of a rebuild; "" for an empty element list or an element without a code. | |
-| `rebuild key of` | 3993 | Gives "" for an empty name list, the key otherwise. | |
+| `rebuild key` | 3989 | The key of a rebuild (`share cons key` of the names); "" for an empty element list or an element without a code. | |
 | `share cons pat` | 3997 | Rewrites a pattern: each cons node whose key is used is wrapped with `share cons wrap`; tuples and constructors are rewritten inside. | Calls `cons node names` at each node of a chain. |
 | `share cons pat list` | 4003 | Same for a list of patterns. | Not a tail call. |
 | `share cons wrap` | 4007 | Wraps a node as `PatCtor ":as:" [PatVar key, node]` when the key is in the used names. | |
@@ -567,9 +561,8 @@ A pattern such as `(Tensor[String * r * c] t)` checks the heap tag and the shape
 | `move branches` | 4213 | Applies `move branch` to each guard. | |
 | `move branch` | 4216 | Rewrites the body of one guard; the condition is left alone. | |
 | `move body` | 4219 | Rewrites a body: a block through `move stmts`, guards through `move branches`, the body of a `where`. Any other expression goes to `move expr`. | |
-| `move stmts` | 4225 | Rewrites the statements of a block: the last through `move last stmt`, the others through `move stmt`. | |
+| `move stmts` | 4225 | Rewrites the statements of a block: a last expression with `move body`, every other statement (a last one too) with `move stmt`. | A last call is not rewritten here: it is a tail call and moves its arguments already. |
 | `move stmt` | 4230 | A mutable binding of a `:fuse:` call gets its leaves moved (`move fuse leaves`); `v = e` has its expression rewritten by `move expr`; any other statement is given back. | |
-| `move last stmt` | 4235 | A last expression is rewritten with `move body`; any other last statement with `move stmt`. | A last call is not rewritten here: it is a tail call and moves its arguments already. |
 | `move args` | 4240 | Rewrites the arguments: a variable in a position the callee borrows stays as it is; every other argument goes through `move own`. | `acc :: [a]`. An argument that is not a variable is rewritten also in a borrowed position. |
 | `move callee ok` | 4246 | Gives True for a constructor, or a user function called with all its arguments. False for an empty name and for names that start with `#` or `__`. | |
 | `take field ok` | 4254 | OPT-022. Gives True for a getter whose field can be taken: marked `"#g "` in the arity map, marked `"#fb "` in the field map, and with no `"#fa "` mark. | |
@@ -599,8 +592,7 @@ When the last clause can fail (a refutable pattern, or guards without `otherwise
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `no match msg` | 4393 | Gives the text `runtime error: no clause of function '<name>' matches its arguments` and a newline. | |
-| `pat refutable` | 4396 | A tuple is refutable when one of its items is; any other pattern when `pat needs check` holds. | |
-| `pat list refutable` | 4400 | Gives True when one pattern of the list is refutable. | |
+| `pat list refutable` | 4400 | Gives True when one pattern of the list is refutable: a tuple when one of its items is, any other pattern when `pat needs check` holds. | |
 | `case can fail` | 4404 | A clause without guards fails when a pattern is refutable; a clause with guards also when no guard is `otherwise`. | |
 | `last case can fail` | 4408 | Gives `case can fail` of the last clause; False for no clause. | |
 | `no match msgs` | 4413 | Gives the message of every function whose last clause can fail. | Walks the whole program. Not a tail call. |
@@ -702,8 +694,7 @@ The runtime builtin (id 13) parses correctly but tags its result without heap-bo
 | `shadow cases` | 4914 | Renames inside the guards and the body of each clause (`shadow case`, with all the locals of the clause from `collect cases all locals`); the patterns stay. | Not a tail call. |
 | `shadow case` | 4918 | Builds one clause with its guards and its body renamed (`shadow expr` with the set of names and the locals); the patterns stay. | |
 | `shadow fndefs` | 4921 | Renames each function and its clauses. | Walks the whole program. Not a tail call. |
-| `shadow builtins` | 4925 | Renames the definitions and every call of the shadowed names before lowering. | |
-| `shadow builtins with` | 4928 | With no shadowed name, gives the functions back as they are. | |
+| `shadow builtins` | 4925 | Renames the definitions and every call of the shadowed names before lowering; with no shadowed name, gives the functions back as they are. | |
 
 ## Processor operations (FR-COMP-034, ADR-0017) (lines 4809-4853)
 
@@ -778,7 +769,7 @@ The build drivers. They load a source file, tokenize, parse and type-check it, l
 | `program build errors` | 5295 | Gives what stops the build of a program that has no type errors: `fn defs build errors` of its functions. | Comment: one place for these errors; the build of an executable, the build of a shared object and `ridgunc check` all ask here, so that `check` does not pass a program a build then refuses (FR-COMP-034 point 9). `report check built` (ridgunc/main.ridgun) calls this function; the two builds call `gen build errors` and `ops build errors`. |
 | `fn defs build errors` | 5298 | Finds the names of the processor operations (`cpu operation names`) and goes on with `ops build errors`. | |
 | `ops build errors` | 5301 | Writes the code of the processor operations (`cpu program gen`) and gives `gen build errors` on it. | Writes the vector code of every operation to find its errors. Called by `fn defs build errors` and by `build native so after check`. |
-| `gen build errors` | 5306 | With the code of the operations already written (`gen`): gives the errors of the processor operations (`cpu units errors`), then the errors of the `idem ::` functions (`idem errors` on `idem names`). | Comment: the build writes that code once and takes its errors from here and its text from `cpu gen ir`. |
+| `gen build errors` | 5306 | With the code of the operations already written (`gen`): gives the errors of the processor operations, one text for each error: the errors of the variants (`cpu variant errors`) and those of `gen`, `[]` when the program has no operation; then the errors of the `idem ::` functions (`idem errors` on `idem names`). | Comment: the build writes that code once and takes its errors from here and its text from `cpu gen ir`. A program with loops but no operation cannot exist (a loop must call an operation), so the early `[]` loses nothing. |
 | `build native target with cpu` | 5311 | With an empty error list, calls `build native target for arch` with the IR text of the processor operations. With errors, prints them joined by ", " in brackets and gives 1. Comment: the code of the processor operations goes to the LLVM back end as text; an error in it stops the build for every target, so a program does not build on one only. | |
 | `build native target for arch` | 5318 | For "x86_64", "x86_64-linux" and "linux": calls `build llvm x8664 executable` with the native program, the IR text and the output path. For a target `is other target` knows: writes the bytes of `emit elf for target` and drops the IR text. For any other word: `unknown target error`. | The processor-operation IR is used on x86-64 Linux only. |
 | `is other target` | 5331 | True for a target name of a fixed list: the names `emit elf for target` knows and the two of the pure x86-64 encoder (`x86_64-elf`, `x86_64-linux-pure`). | Comment: up to 1.0.64 any other word after `--target` gave an x86-64 ELF without a word. `list contains` on 24 names. |
@@ -860,7 +851,6 @@ A `Tensor[U8]` (kind "B") is handled by the shared runtime extension (builtins 1
 | `group wide flag` | 5705 | 1 when `group is wide`, else 0. | |
 | `group literal tensor` | 5712 | Rewrites a group written with its numbers (an `EList`) for code outside the vector code of a processor operation: `tensor_u8_from_list` of its bytes (`group literal bytes`), inside `group_as_u16`, `group_as_u32` or `group_as_u64` for elements of 2, 4 or 8 bytes. An argument that is not an `EList` is given back as it is. | |
 | `group literal bytes` | 5720 | Gives the bytes of the numbers: for each `EInt v`, `size` items `EInt ((v shr (8 * k)) and 255)`, the low byte first. An item that is not an `EInt` gives no byte. | Appends at the end (`acc :: [...]`). Builds `[EInt v] :: xs` again for each byte. |
-| `packed elem lg` | 5727 | Maps the type names "U16" to 1 and "U32" to 2; any other to 0. | |
 | `fuse dead leaves` | 5735 | Adds the name `v` to the list `dead` when the list `used` holds it. Comment: a tensor a fused expression reads for the last time is given to it, not shared: the name is dropped right after the statement, and a tensor with one owner can take the result in place (`rg_fuse_take`, fuse.ll). A name the statement binds again counts too. | |
 | `fuse with moves` | 5740 | For a `:fuse:` call and a non-empty list of dead names: gives the call with its leaves passed through `fuse move leaves`. Any other expression is unchanged. | |
 | `fuse move leaves` | 5745 | Wraps a leaf `EVar v` in `ECall "#move"` when `v` is dead and exactly one leaf mentions it; keeps the other leaves. | Quadratic in the number of leaves: `fuse leaf uses` walks all leaves for each dead variable leaf. Appends at the end. |
@@ -870,8 +860,7 @@ A `Tensor[U8]` (kind "B") is handled by the shared runtime extension (builtins 1
 | `fuse lend leaf` | 5776 | For a destination: `EVar v` and `#move v` become `ECall "#lend" [EVar v]`. A destination of any other form, and a leaf that is no destination, stay as they are. | Comment: a destination that is read for the last time (`#move`) is lent too: its name still drops it. |
 | `fuse int in` | 5781 | True when the list of numbers holds the number. | Linear search. Recursive call on the right side of `or`. |
 | `lower lent to slots` | 5785 | Puts each expression of a list in the slots from `sp + idx` on: a name as the value of its slot with no new holder (`NPeekSlot`, then `NStoreSlot`); any other expression as the raw number 0 (1.0.95). | Called by `lower expr` for the tensors of `:writes-apart:`, which the parser gives as names only (`fuse names to vars`). Tail call; `nc emit list` for each. |
-| `tensor kind or` | 5792 | Gives the second kind when the first is "U" (not known); else the first (1.0.92). | |
-| `expr tensor raw kind` | 5796 | Gives the raw kind of an expression: the fact of a variable (also inside `#move`); for a name with no fact of its own, the fact `()name` (`tensor kind or`, 1.0.92): the name may be a function with no parameters, and typecheck.ridgun `fuse fn leaf facts` wrote the fact of its result (`FINDINGS.md`, A48 and A49); the kind of the first argument for `:tbl:`, `:tensor-clone:`, `:tensor-row-slice:`, `group_pick`, `group_pick_two` and `__cpu__` calls; the result kind of a `:fuse:`; "H", "W" or "B" for `:typed-tensor:` of U16, U32, U8/Byte and for `group_as_u16/u32/u8` and `group_u16/u32/u8`; "N" for `group_as_u64` and `group_u64`; the fact `()f` for a call of a function `f`; "U" for the rest. | A `:fuse:` argument is tokenized again (`fuse toks`) at each call. A name is looked up twice in the facts since 1.0.92 (`env tensor raw kind` for `v` and for `()v`), each one walk of the whole list. |
+| `expr tensor raw kind` | 5796 | Gives the raw kind of an expression: the fact of a variable (also inside `#move`); for a name with no fact of its own ("U"), the fact `()name` (1.0.92): the name may be a function with no parameters, and typecheck.ridgun `fuse fn leaf facts` wrote the fact of its result (`FINDINGS.md`, A48 and A49); the kind of the first argument for `:tbl:`, `:tensor-clone:`, `:tensor-row-slice:`, `group_pick`, `group_pick_two` and `__cpu__` calls; the result kind of a `:fuse:`; "H", "W" or "B" for `:typed-tensor:` of U16, U32, U8/Byte and for `group_as_u16/u32/u8` and `group_u16/u32/u8`; "N" for `group_as_u64` and `group_u64`; the fact `()f` for a call of a function `f`; "U" for the rest. | A `:fuse:` argument is tokenized again (`fuse toks`) at each call. A name is looked up twice in the facts since 1.0.92 (`env tensor raw kind` for `v` and for `()v`), each one walk of the whole list. |
 | `lower u8 read` | 5827 | Emits `t_(i ...)` on a `Tensor[U8]`: builtin 105 with slots [i ..., t]. For a local variable the tensor is borrowed (`NPeekSlot`); a temporary base is evaluated into a slot and dropped after the read. | |
 | `env is real tensor` | 5840 | True when the kind of the variable is "R". | |
 
@@ -902,7 +891,9 @@ The runtime contraction multiplies Int words, so on `Tensor[Real]` operands it m
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `all real operands` | 5972 | True when every expression is a variable of kind "R". An empty list gives True. | |
+| `matmul subs` | 6290 | The indices of `a @ b` written without them: `["ik", "kj"]`, a matrix product. `lower expr` compiles `EBin OpMatMul l r` as `EEinsum [l, r] matmul subs` (1.1.12; before, the runtime had no operator 16 and the program stopped). | |
+| `matmul spec` | 6293 | `"ik,kj"`, the same indices as one text for the string pool (`collect expr strs`). | |
+| `all real operands` | 5972 | True when every expression has the kind \"R\" (`show tensor kind`: a variable, a product `a @ b`, a call); up to 1.1.11 only variables counted. An empty list gives True. | |
 | `ein uniq` | 5979 | Gives the letters of all subscripts, each once, in order of first appearance. | |
 | `ein uniq str` | 5983 | Adds to the accumulator the letters of one subscript that it does not hold yet. | |
 | `ein occurs` | 5989 | Counts the subscripts that hold a letter. | |
@@ -944,10 +935,9 @@ Helper functions written in Ridgun source text and added to every program like t
 | `lower sort by` | 6199 | Emits `sort by ints xs keys` (mode 0) and `sort by texts xs keys` (mode 1), FR-COMP-021: the two lists go to slots `sp` and `sp + 1` (borrowed by `NSortBy`), the sorted list to acc, then both slots are dropped. | |
 | `tensor show roots` | 6204 | Gives the names `__rg_tensor_show_real` and `__rg_tensor_show_int` when a fact text holds `\|:show\|`; else `[]`. | |
 | `show tensor expr list` | 6212 | Applies `show tensor expr` to each expression of a list. | Not a tail call. |
-| `show tensor expr` | 6216 | Wraps a shown numeric tensor in its show helper by its kind. Leaves the expression when `__rg_tensor_show_real` was not kept (a library without GenTensor helpers keeps the runtime text). | |
+| `show tensor expr` | 6216 | Wraps a shown numeric tensor in its show helper by its kind: "R" in `__rg_tensor_show_real`, "N" in `__rg_tensor_show_int`, "B" in `__rg_tensor_show_int` on `:u8-words:`; any other kind leaves the expression. Leaves the expression when `__rg_tensor_show_real` was not kept (a library without GenTensor helpers keeps the runtime text). | |
 | `show tensor kind` | 6221 | Gives the kind of a shown expression: a variable's kind; the kind of the base of a clone, a row slice or a column slice; the kind of a literal; the kind of the first operand of an einsum; the fact `()f` of a call; "U" for the rest. | |
 | `literal show kind` | 6235 | Gives "N" when every leaf of a literal is an Int literal, "R" when every leaf is a Real literal, "U" otherwise. | |
-| `show tensor wrap` | 6244 | "R" gives a call of `__rg_tensor_show_real`; "N" a call of `__rg_tensor_show_int`; "B" a call of `__rg_tensor_show_int` on `:u8-words:` of the expression; any other kind leaves the expression. | |
 | `with gt helpers` | 6250 | Adds the helper definitions to a list of functions unless it already has `__rg_gt_new1`. | Calls `gt helper fndefs` (a tokenize and a parse). |
 | `lib with gt helpers` | 6255 | For a library: adds the helpers only when `fndefs call gt` is True. | |
 | `gt trigger names` | 6260 | Gives the names whose use needs the helpers: `:gt-new:`, `tensor_from_list`, `tensor_to_list` and the names of `msg send names`. | |
@@ -1067,9 +1057,8 @@ Writes the IR of one expression of group code and gives its value.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu expr` | 6676 | Writes one expression and gives `(value, state)`: a variable (its binding); an Int literal; an operator between two numbers; a tuple; `t_(i)` on a tuple with a literal index; a block; a `:fuse:` expression; `group_pick`, `group_pick_two`, `group_as_u8/u16/u32/u64`; `group_u8/u16/u32/u64` on a list (a group written with its numbers: `cpu literal`); a row read `:tensor-row-slice:` of a table variable; a `__cpu__` instruction; a call of a processor operation. Any other call or expression is an error ("is called in group code" or "an expression that is not group code"). | Threads CpuGen. A `:fuse:` text is tokenized (`fuse toks`) at each use. |
+| `cpu expr` | 6676 | Writes one expression and gives `(value, state)`: a variable (its binding, or the error "'v' is not a value of group code" for `CvBad`); an Int literal; an operator between two numbers; a tuple; `t_(i)` on a tuple with a literal index; a block; a `:fuse:` expression; `group_pick`, `group_pick_two`, `group_as_u8/u16/u32/u64`; `group_u8/u16/u32/u64` on a list (a group written with its numbers: `cpu literal`); a row read `:tensor-row-slice:` of a table variable; a `__cpu__` instruction; a call of a processor operation. Any other call or expression is an error ("is called in group code" or "an expression that is not group code"). | Threads CpuGen. A `:fuse:` text is tokenized (`fuse toks`) at each use. |
 | `cpu scalar binop` | 6702 | For two numbers (`cpu is number`: one number, a step, or a number for each row): writes the operator with `cpu binop`. For other values: the error "an operator between values that are not numbers". | |
-| `cpu var value` | 6707 | Gives the value of a variable, or the error "'v' is not a value of group code" for `CvBad`. | |
 | `cpu component` | 6711 | Gives part `i` of a tuple value; the error "a result that the call does not give" otherwise. | |
 | `cpu nth val` | 6716 | Gives the value at position `i` of a list; `CvBad` past the end. | |
 | `cpu int list` | 6722 | Gives the numbers of a list of Int literals; -1 for an expression that is not a literal. | Appends at the end. |
@@ -1113,8 +1102,7 @@ Writes the element-wise operators between groups and numbers.
 | `cpu lanes consts` | 6838 | Gives g texts: `i64 0`, `i64 1`, ... `i64 g-1` when `count` is True; `i64 0` g times otherwise. | Appends at the end. |
 | `cpu as lanes` | 6845 | Writes a number as a vector of g words; its name is `cg last` of the result. `CvLanes`: a `bitcast` to its own type. `CvInt`: `insertelement` and `shufflevector` with a zero mask. `CvStep`: the same on its first row, then `add` of the constants 0 to g-1. Any other value: the error "a value that is not a number where a wide loop needs one for each row". | |
 | `cpu lanes binop` | 6856 | An operator between two numbers of which one at least is a number for each row: both as vectors of g words (`cpu as lanes`), then `<op> <g x i64>`. Gives a `CvLanes`. | |
-| `cpu lanes elems` | 6864 | Writes a number for each row as a group of n elements: each row gets n / g elements, all its number (`shufflevector` with `cpu lane indices`), cut to the element size (`cpu lanes cut`). The group is `cg last` of the result. | |
-| `cpu lanes cut` | 6871 | For 64-bit elements: nothing. Else `trunc <n x i64>` to the vector type of the element. | |
+| `cpu lanes elems` | 6864 | Writes a number for each row as a group of n elements: each row gets n / g elements, all its number (`shufflevector` with `cpu lane indices`), cut to the element size: nothing for 64-bit elements, else `trunc <n x i64>` to the vector type of the element. The group is `cg last` of the result. | |
 | `cpu lane indices` | 6876 | Gives the indices for `cpu lanes elems`: row j, `per` times, for each of the g rows. | Appends at the end. |
 | `cpu binop spread` | 6883 | Calls `cpu binop groups` with the spread number (`cg last`) as the right operand, or as the left when `swap` is True. | |
 | `cpu binop groups` | 6887 | Writes the operator on two vectors: 17 and 18 through `cpu shift`; 19 through `cpu rotate "fshr"`; 20 through `cpu rotate "fshl"`; 21 through `cpu mulhi`; 22 and 23 through `cpu clmul` (the low half and the high half); the others as `<op> <ty> a, b`. An unknown operator gives the error "it has + - * mulhi clmul clmulhi and or xor shl shr rotl rotr". | |
@@ -1163,10 +1151,8 @@ Writes the calls of processor instructions (LLVM intrinsics `@llvm.x86.*`) and o
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `cpu arg text` | 7141 | Writes a value as a call argument: `<ty> name` for a group, `ptr name` for a table, `i64 name` for a number, `i64 0` for the rest. | A `CvStep`, a tuple and `CvBad` are written as `i64 0`. |
-| `cpu instr arg` | 7148 | Writes an argument of an instruction: a number is an 8-bit immediate (`i8 name`); the rest as `cpu arg text`. | |
-| `cpu instr ty` | 7152 | Gives the type of an argument of an instruction: `i8` for a number, the vector type for a group, `i64` for the rest. | |
-| `cpu instr args` | 7157 | Writes each argument of an instruction. | Not a tail call. |
-| `cpu instr tys` | 7161 | Gives the type of each argument of an instruction. | Not a tail call. |
+| `cpu instr args` | 7157 | Writes each argument of an instruction: a number is an 8-bit immediate (`i8 name`); the rest as `cpu arg text`. | Not a tail call. |
+| `cpu instr tys` | 7161 | Gives the type of each argument of an instruction: `i8` for a number, the vector type for a group, `i64` for the rest. | Not a tail call. |
 | `cpu instruction` | 7166 | When the value holds g > 1 groups and the body was not made for g: writes the instruction on each group apart (`cpu instruction lanes`). Otherwise writes one call. The first operand must be a group. Comment: the result has the shape of its first operand. | |
 | `cpu instruction call` | 7172 | Finds the LLVM name for the width of the first operand (`cpu x64 name`), adds the `declare` line and writes the call `@llvm.x86.<name>`. Gives an error when the instruction has no form for that number of bits. | Calls `cpu x64 name` twice. x64 names only. |
 | `cpu instruction lanes` | 7185 | For j from 0 to g-1: cuts group j out of each operand, writes the instruction on it, and at the end joins the results side by side. | Appends at the end. |
@@ -1178,11 +1164,10 @@ Writes the calls of processor instructions (LLVM intrinsics `@llvm.x86.*`) and o
 | `cpu join pairs` | 7215 | Writes a `shufflevector` for each pair of groups and gives the list of halves to `cpu join lanes`. A list with an odd value left gives the error "a wide loop takes 2, 4 or 8 groups a turn". | |
 | `cpu fn name` | 7223 | Gives the IR name of the function of an operation for the profile: `@<tag>_o<index>`, with `_g` at the end at a width above 1. | |
 | `cpu call` | 7232 | Checks the arguments against the parameters of the operation at the width of the context (`cpu args fit`); when they do not fit, the error "processor operation '<name>' is called with arguments that are not its parameters ...". Else writes the arguments (`cpu call args`) and the call (`cpu call with`) with the result types at the width of the context, and gives its results. | `cpu find fn` runs three times. |
-| `cpu call with` | 7240 | Writes `call <ret> <name>(<arguments>)` from the argument texts and gives the results (`cpu call results`). | |
+| `cpu call with` | 7240 | Writes `call <ret> <name>(<arguments>)` from the argument texts and gives the results: for one group result the group, for the rest `cpu call parts`. | |
 | `cpu call args` | 7246 | Gives the arguments as texts. At a width above 1 an argument for a number parameter is written as a number for each row (`cpu as lanes`, through `cpu call args lanes`); every other argument through `cpu arg text`. | `acc :: [text]`. |
 | `cpu call args lanes` | 7252 | Adds the text `<g x i64> <name>` of the vector just written and goes on with `cpu call args`. | |
 | `cpu args fit` | 7257 | True when each argument is what its parameter declares: a group of the same element and size, a table of the same element and row size, a number of any kind (`cpu is number`) for an Int. An argument that is already an error passes. False for another pair or a different number of arguments. | |
-| `cpu call results` | 7265 | For one group result: gives the group. For the rest: `cpu call parts`. | |
 | `cpu call parts` | 7269 | Writes an `extractvalue` for each group result and gives the tuple. A result that is not a group gives the error "a processor operation gives groups". | |
 
 ## One operation as a function (lines 6691-6781)
@@ -1193,14 +1178,13 @@ Writes the body of one operation as an internal LLVM function for one profile.
 |---|---|---|---|
 | `cpu sel of` | 7278 | Gives the variant chosen at position i of the selection; 0 past the end. | |
 | `cpu body fn` | 7285 | Gives the function of the program that holds the body for this profile: the portable definition when the selection is 0, else the chosen variant. | Calls `cpu index of` and `cpu sel of` twice. |
-| `cpu param names` | 7290 | Gives the parameter names of a function of one clause without guards; `[]` for any other shape. | |
 | `cpu pat names` | 7294 | Gives the name of each variable pattern; "" for a pattern that is not a variable. | Appends at the end. |
 | `cpu fn body` | 7299 | Gives the body of a function of one clause without guards; `EUnit` for any other shape. | |
 | `cpu param val` | 7303 | Makes the value of a parameter from its type and its IR name. | |
 | `cpu param binds` | 7311 | Binds each parameter name to its value with the IR name `%a<i>`. `g` is the width the operation is written at: above 1 a number parameter is bound as a number for each row (`CvLanes %a<i> g`). | Comment: so that a loop may give it the row it is at (`ctr + at`). |
 | `cpu param texts` | 7318 | Writes each parameter as `<ty> %a<i>`; at a width above 1 a number parameter is `<g x i64> %a<i>`. | Appends at the end. |
 | `cpu attrs` | 7324 | Writes ` "target-features"="<feats>"`; "" when there are no features. | |
-| `cpu operation fn` | 7329 | Writes the function of one operation for the profile of the context: finds the body, widens the parameter and result types of the portable definition to the width, and calls `cpu operation checked` with `cx_by` set to the `by` of the chosen body. | Several `cpu find fn` walks. |
+| `cpu operation fn` | 7329 | Writes the function of one operation for the profile of the context: finds the body and its parameter names (those of a function of one clause without guards, `[]` for any other shape), widens the parameter and result types of the portable definition to the width, and calls `cpu operation checked` with `cx_by` set to the `by` of the chosen body. | Several `cpu find fn` walks. |
 | `cpu wide types` | 7338 | At width g a group type holds g groups: multiplies the size of each group type by g. | Not a tail call. |
 | `cpu body by` | 7344 | Gives how many groups the body chosen for an operation was made for: 1 for the portable definition, else the `by` of the variant. | |
 | `cpu operation checked` | 7349 | Errors when a type is `CtBad`, or when the body is not one clause with a name for each parameter. Otherwise writes `define internal <ret> @<name>(<params>) alwaysinline nounwind <attrs> {`, the body, and the return. | The check does not refuse a table or an Int as a result type, though the message says "a result is a group"; `cpu operation ret` refuses it later with another message. The message for a bad type names a group as "a tensor of U8, U16, U32 or U64 of 64 elements at most". |
@@ -1255,8 +1239,7 @@ A unit is an operation, or a loop over rows, that the compiled program can call.
 | `cpu wrapper args` | 7553 | For each parameter writes a `getelementptr` on `%slots` and a `load` of the slot, then `cpu wrapper arg`. Gives the argument texts and the state. | |
 | `cpu wrapper arg` | 7560 | A group: `@rg_cpu_open(v, n, lg)`, `inttoptr`, `load` of the vector with align 1. A table: `@rg_cpu_table(v, lg)` (`lg`: the element size of the table as a power of two) and `inttoptr`. A number: `@rg_cpu_int(v)`. Then goes on with `cpu wrapper args`. | Appends at the end. |
 | `cpu wrapper call` | 7574 | Writes the call of the function of the operation and goes on with `cpu wrapper results`. | |
-| `cpu wrapper results` | 7580 | For each group result: takes the part, calls `@rg_cpu_new(n, lg, ptr %addr)`, loads the address, and stores the vector with align 1. At the end writes `@rg_cpu_drop(ptr %slots, nargs)` and the return. Comment: each result becomes a new tensor; then the argument slots are given up. | With a result type that is not a group the wrapper ends without the `@rg_cpu_drop` call (third clause). |
-| `cpu wrapper part` | 7592 | Gives result i of the call as `cg last`: a `bitcast` to the same type when there is one result, `extractvalue` otherwise. | |
+| `cpu wrapper results` | 7580 | For each group result: takes result i of the call as `cg last` (a `bitcast` to the same type when there is one result, `extractvalue` otherwise), calls `@rg_cpu_new(n, lg, ptr %addr)`, loads the address, and stores the vector with align 1. At the end writes `@rg_cpu_drop(ptr %slots, nargs)` and the return. Comment: each result becomes a new tensor; then the argument slots are given up. | With a result type that is not a group the wrapper ends without the `@rg_cpu_drop` call (third clause). |
 | `cpu wrapper end` | 7596 | One result: `ret i64 <value>`. Several: stores them in the slots, calls `@rg_cpu_tuple(ptr %slots, count)` and returns its value. Closes the function. | |
 | `cpu wrapper store` | 7603 | Stores each made value in slot i of `%slots`. | |
 
@@ -1345,7 +1328,6 @@ The entry points: the IR text and the errors of the processor operations of a pr
 | `cpu program gen units` | 8027 | Writes all the units from a new state (`cpu all units` from 0, with no part). | |
 | `cpu gen ir` | 8032 | Gives the LLVM IR of the processor operations of a program from what `cpu program gen` gave (`cpu units text`); "" when the program has no operation. | |
 | `cpu units text` | 8036 | Gives the full text: the `declare` lines of the runtime functions (`rg_cpu_has`, `rg_cpu_variants`, `rg_cpu_rows`, `rg_cpu_check`, `rg_cpu_open`, `rg_cpu_table` with two `i64`, `rg_cpu_new`, `rg_cpu_int`, `rg_cpu_drop`, `rg_cpu_tuple`), the collected declarations, and the code. | |
-| `cpu units errors` | 8043 | Gives what stops the build, one text for each error: the errors of the variants (`cpu variant errors`) and the errors of the generator state `gen` (what `cpu program gen` gave); `[]` when the program has no operation. | A program with loops but no operation cannot exist (a loop must call an operation), so the early `[]` loses nothing. |
 
 
-Functions documented: 948
+Functions documented: 930

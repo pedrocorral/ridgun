@@ -52,8 +52,7 @@ Turns each native instruction (`N...` constructor of `elf64.ridgun`) into LLVM I
 | `llvm tco drop slots` | 175 | Gives IR that drops slots `cur..num_slots-1`: load, store 0, call `@__rg_fast_drop_val`. | |
 | `llvm tco put args` | 182 | Gives IR that stores `%tcv_<step>_<n>` in slot n, for n below `arity`. | |
 | `llvm tail teardown` | 191 | Gives IR that drops every slot of the frame before a tail call to another function: unrolled for 64 slots or fewer, else one call of `@__rg_rt_epilogue`. | OPT-019. The arguments were moved out before. |
-| `llvm instr is tco` | 196 | True for `NTailCall`, False for every other instruction. | `NTailCallFn` is not counted. |
-| `llvm fn has tco` | 200 | True when a list of instructions holds an `NTailCall`. | Decides the `inlinehint` attribute in `emit llvm fn linked`. |
+| `llvm fn has tco` | 200 | True when a list of instructions holds an `NTailCall`. | `NTailCallFn` is not counted. Decides the `inlinehint` attribute in `emit llvm fn linked`. |
 | `emit llvm instr` | 206 | Encodes one native instruction as LLVM IR text. Takes the instruction, `step`, the number of slots of the function and the length of the rodata. See the table below for each constructor. | One clause for each form of an instruction. The names in the IR end in `_<step>`. A text is named through `llvm text ref`. |
 | `emit llvm instr list` | 440 | Encodes a list of instructions with `emit llvm instr`; `step` grows by 1 for each instruction. Gives the list of IR texts in order. Four runs of instructions are written as one piece: `str_len v` of a local (clone, store, builtin 10) by `llvm str len peek`; `a == b` and `a != b` of two locals (clone, store, clone, operation 5 or 6) by `llvm text eq peek`; a field of a local record handed to a function that borrows its argument (the six steps of `borrow fixup ins`) by `llvm field lend`; `str_len (field r)` of a local record (field, store, builtin 10) by `llvm field len peek`. | The comments give the reason: the clones and drops around a question that only reads (Vonkeep, item 14, 2026-11-24). `step` grows by the number of instructions of the run. |
 | `llvm str len peek` | 481 | Gives the IR that puts the length of the text in slot `v` in `%acc` without a new hold: when the value is a pointer (not 0, low three bits 0) to a block with tag 1, reads the length from its header and tags it as an Int. Any other value is cloned into `%pk_tmp` and goes to `@__rg_builtin_str_len`. | One text with the blocks `pk_chk`, `pk_fast`, `pk_slow`, `pk_done` of this `step`. |
@@ -290,15 +289,12 @@ The comment: an instruction names a text by its place in the read-only data. In 
 | `llvm open defines` | 1504 | Gives the lines with `define internal ` turned into `define `. Comment: in the text of the fused loops and the processor operations, because a function of another part calls them. | `list reverse` once. |
 | `llvm split at` | 1511 | Gives the pieces of a text between the characters of code `sep` (`llvm split loop`). | |
 | `llvm split loop` | 1514 | Walks the characters and cuts a piece at each separator; the last piece ends at the end of the text. | `list reverse` once. A text without the separator gives one piece. |
-| `llvm decl of define` | 1522 | Gives the declaration of a `define` line: no linkage word, no name of a parameter, nothing after the parameters. Cuts the line after `define ` at the first `(` and goes on with `llvm decl build`. | |
-| `llvm decl build` | 1525 | From the piece before `(` and the piece after it: `declare <head>(<argument types>)`. "" for a line without `(`. | The parameters end at the first `)`. |
-| `llvm first of` | 1529 | The first item of a list of texts, or "". | |
+| `llvm decl of define` | 1522 | Gives the declaration of a `define` line: no linkage word, no name of a parameter, nothing after the parameters. Cuts the line after `define ` at the first `(`; from the piece before `(` and the piece after it: `declare <head>(<argument types>)`. "" for a line without `(`. | The parameters end at the first `)`. |
 | `llvm decl head` | 1533 | Joins the words of the head with spaces, without `internal`, `private`, `weak_odr`, `linkonce_odr`, `hidden`, `dso_local` and empty words. | |
 | `llvm decl args` | 1540 | Joins the type of each parameter (`llvm decl arg type`) with `, `. | |
 | `llvm decl arg type` | 1546 | Joins the words of one parameter with spaces, without the empty words and the words that start with `%` (the name). | |
 | `llvm misc decls` | 1554 | Builds a map from a name to its declaration, for every line that starts with `define ` (`llvm define name`, `llvm decl of define`). The first declaration of a name stays (`str map put`). | |
-| `llvm define name` | 1561 | Gives the name after the first `@` of a line (`llvm name of piece`). | |
-| `llvm second of` | 1564 | The second item of a list of texts, or "". | |
+| `llvm define name` | 1561 | Gives the name after the first `@` of a line (`llvm name of piece`); "" for a line without `@`. | |
 | `llvm name of piece` | 1568 | Gives the start of a text up to the first character that is not a name character. | |
 | `llvm name end` | 1571 | Gives the place of the first character from `pos` that is not a name character. | Tail call. |
 | `llvm is name char` | 1576 | True for a letter, a digit, `_` and `.`. | |
@@ -320,8 +316,7 @@ The comment: an instruction names a text by its place in the read-only data. In 
 | `llvm inl limit` | 1678 | Gives 303: the most lines of IR of a function that is copied into the parts that call it. | Comment: the header of the function counts; the comments said 300 and the code 303 up to 1.0.82 (FINDINGS D9). |
 | `llvm inl short` | 1681 | "" for a body of more than `llvm inl limit` lines. Else the body with `define weak_odr tailcc` or `define tailcc` turned into `define available_externally tailcc`; "" for a body that starts with neither. | |
 | `llvm count lines` | 1688 | Counts the line breaks of a text; stops when the count passes `llvm inl limit`. | Tail call. |
-| `llvm inl fns` | 1694 | Gives the records for `inl.ll`: one for each function with a body from `llvm inl body` (`llvm inl keep`). | `list reverse` once. |
-| `llvm inl keep` | 1698 | With an empty body: goes on. Else adds the record `LlFn fid nm body 1 defs` and goes on with `llvm inl fns`. | |
+| `llvm inl fns` | 1694 | Gives the records for `inl.ll`: one for each function with a body from `llvm inl body`, the record `LlFn fid nm body 1 defs`; a function with an empty body is skipped. | `list reverse` once. |
 | `llvm inl wrapper decls` | 1704 | Gives a line `declare i64 @__rg_fn_<n>(ptr)` for each record. Comment: a body can mention the wrapper of a function whose register form is in the inline file. | The lines come out in reverse order. |
 | `write llvm ir files` | 1710 | Writes the IR of the program; the comment: a small program is one file, `ll_path`, and the answer is 0; a large one is the parts and `inl.ll` in the folder `dir`, and the answer is their number. Marks the builtins the runtime owns (`x86 mark ir fns False`), gives each function its number in the IR (`llvm stable ids`), builds the records (`emit llvm fn records`, with 256 as the first place of a text that gets a name), the fused programs, the triple and `@__rg_page0`, and goes on with `write llvm ir sized`. | The triple is x86-64 Linux, fixed. |
 | `llvm records size` | 1723 | Adds the lengths of the IR of all records. | Tail call. |
@@ -391,4 +386,4 @@ A tensor of non-numeric elements is stored as a List value (tag 2). `__rg_is_lis
 | `llvm gt conv fn` | 1969 | Gives the start of the call for `NGtConv` mode: 0 `@__rg_gt_list_copy`, 1 `@__rg_gt_list_tensor`, 4 `@__rg_gt_shape_tensor`, 5 `@__rg_gt_repeat`, other (2, 3) `@__rg_gt_tensor_list`. The text ends in `(i64 %v_`; `emit llvm instr` appends the step. | Modes must agree with `x86 gt conv bytes` in `x86_64.ridgun`. |
 | `llvm gt conv extra` | 1976 | Gives the extra argument of the call: `, i64 0` for mode 2, `, i64 1` for mode 3, nothing for the others. | Mode 2 gives a list of Ints, mode 3 a list of Reals. |
 
-Functions documented: 221
+Functions documented: 216

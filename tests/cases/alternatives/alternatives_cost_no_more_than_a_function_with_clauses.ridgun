@@ -1,6 +1,6 @@
 -- @tests TS-COMP-038
 -- aspect: speed
--- case: three million values taken apart by alternatives in parentheses given to a function take no more time than the same values taken apart by a named function with the same clauses, and give the same sum; the alternatives are lifted to such a function
+-- case: three million values taken apart by alternatives in parentheses given to a function take no more time than the same values taken apart by a named function with the same clauses, a quarter more at most, and give the same sum; the alternatives are lifted to such a function. Each way runs five times, in turns, and the best time of each is compared. Up to 1.1.11 each ran once with a bound of a tenth, and the case failed in about half the gates since 1.1.8 (210 ms against 163 ms): the lifted function is the same IR as `value of`, instruction for instruction (only the text of its no-match error differs), and the best times still differ by 7 to 8 % with either order, from where the code lands in memory. A quarter is far from that and far below the regressions the case is for (alternatives on the parameters took 1.7 times the clauses up to 1.1.4)
 -- source: FR-COMP-038 "Alternatives as a function"; ADR-0025 decision 2
 -- expect-output:
 --   same: True
@@ -16,17 +16,41 @@ fn :: sum with ((Maybe Int) => Int) Int Int => Int
         | k % 3 == 0 => sum with f (k - 1) (acc + (f Nothing))
         | otherwise  => sum with f (k - 1) (acc + (f (Some k)))
 
-fn :: main => ()
-      main =
+fn :: run named => Int Int
+      run named =
         t0 = sys time ns
         a = sum with (m => value of m) 3000000 0
         t1 = sys time ns
+        d = t1 - t0
+        (a, d)
+
+fn :: run alternatives => Int Int
+      run alternatives =
+        t0 = sys time ns
         b = sum with (| Nothing => 0 | Some n => n) 3000000 0
-        t2 = sys time ns
-        echo "same:" (a == b)
-        verdict (t1 - t0) (t2 - t1)
+        t1 = sys time ns
+        d = t1 - t0
+        (b, d)
+
+fn :: smaller Int Int => Int
+      smaller x y =
+        | x <= y => x
+        | otherwise => y
+
+fn :: rounds Int Int Int Bool => Int Int Bool
+      rounds 0 best_named best_alternatives same =  best_named, best_alternatives, same
+      rounds k best_named best_alternatives same =
+        a, tn = run named
+        b, ta = run alternatives
+        rounds (k - 1) (smaller best_named tn) (smaller best_alternatives ta) (same and a == b)
+
+fn :: main => ()
+      main =
+        named, alternatives, same = rounds 5 1000000000000000 1000000000000000 True
+        echo "same:" same
+        verdict named alternatives
 
 fn :: verdict Int Int => ()
       verdict named alternatives =
-        | alternatives <= named + (named / 10) => echo "alternatives: ok"
+        | alternatives <= named + (named / 4) => echo "alternatives: ok"
         | otherwise => echo ("alternatives: " + (int to str (alternatives / 1000000)) + " ms against " + (int to str (named / 1000000)) + " ms with a named function")

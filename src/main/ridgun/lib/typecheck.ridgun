@@ -73,13 +73,11 @@ fn :: parse paren type inner String => RType
         arrow_idx = find fat arrow idx inner 0 (str len inner)
         parse paren type split inner arrow_idx
 
-fn :: finish paren tuple type [String]              => RType
-      finish paren tuple type (single:[])           =  parse type str single
-      finish paren tuple type ("Maybe":inner_s:[]) =  make option type (parse type str inner_s)
-      finish paren tuple type parts                 =  TyTuple (parse type list strs parts)
-
 fn :: parse paren type split String Int => RType
-      parse paren type split inner -1 = finish paren tuple type (split comma strs inner)
+      parse paren type split inner -1 =  (split comma strs inner) ->
+        | (single:[]) => parse type str single
+        | ("Maybe":inner_s:[]) => make option type (parse type str inner_s)
+        | parts => TyTuple (parse type list strs parts)
       parse paren type split inner idx =
         lhs_s = str slice inner 0 idx
         rhs_s = str slice inner (idx + 4) (str len inner)
@@ -443,22 +441,15 @@ fn :: rtype at [RType] Int => RType
       rtype at (_:ts)  idx =  rtype at ts (idx - 1)
       rtype at []      _   =  TyInt
 
-fn :: unwrap variadic param RType              => RType
-      unwrap variadic param (TyVariadic inner) =  TyList inner
-      unwrap variadic param other              =  other
-
 fn :: has seq bind pat [RPattern]         => Bool
       has seq bind pat []                 =  False
       has seq bind pat ((PatSeqBind _):_) =  True
       has seq bind pat (_:ps)             =  has seq bind pat ps
 
 fn :: ctor param types [RTypeBind] String    => [RType]
-      ctor param types fns         ctor_name =
-        extract fun params (lookup type bind fns ctor_name)
-
-fn :: extract fun params (Bool, RType) => [RType]
-      extract fun params (True, (TyFun params _)) = params
-      extract fun params _             =  []
+      ctor param types fns         ctor_name =  (lookup type bind fns ctor_name) ->
+        | (True, (TyFun params _)) => params
+        | otherwise => []
 
 fn :: pat list arity [RPattern] => Int
       pat list arity []         =  0
@@ -541,7 +532,9 @@ fn :: bind case patterns [RPattern] [RType] Bool Int [RTypeBind] [RTypeBind] => 
         locals1 = bind pattern p TyInt locals fns
         bind case patterns ps param_tys True (idx + 1) locals1 fns
       bind case patterns (p:ps) param_tys False idx locals fns =
-        expected = unwrap variadic param (rtype at param_tys idx)
+        expected = (rtype at param_tys idx) ->
+          | (TyVariadic inner) => TyList inner
+          | other => other
         locals1 = bind pattern p expected locals fns
         bind case patterns ps param_tys False (idx + 1) locals1 fns
 
@@ -755,7 +748,19 @@ fn :: fuse class val [(Int, String)] Int => String
 
 fn :: fuse check done [RFuseTok] String [String] (RType, [RTypeError]) [RTypeError] String => RType [RTypeError]
       fuse check done toks out dims (elem, walk_errs) errs fn_name =
-        (fuse scattered ty (fuse scatters toks) (fuse reduced ty (fuse reduces toks) elem (fuse results ty (TyTensor (fuse known elem elem) dims) (fuse outs toks 0))), errs :: (fuse fit errs toks out fn_name) :: walk_errs)
+        tensor_ty = TyTensor (fuse known elem elem) dims
+        nout = fuse outs toks 0
+        -- `t_(index) = value` gives nothing; `tensor sum`, `tensor min`, `tensor max` give a Real
+        -- for tensors of Real, else an Int; a program with several results gives a tuple of
+        -- tensors of the type of one result.
+        res_ty =
+          | fuse scatters toks => TyUnit
+          | fuse reduces toks => elem ->
+            | TyReal => TyReal
+            | otherwise => TyInt
+          | nout == 0 => tensor_ty
+          | otherwise => TyTuple (fuse repeat ty tensor_ty nout [])
+        (res_ty, errs :: (fuse fit errs toks out fn_name) :: walk_errs)
 
 -- The kinds of the tensors of a program are kept for its first 20 (fuse.ll); the ones after must
 -- have the kind of the 20th.
@@ -782,26 +787,10 @@ fn :: fuse all class [String] String => Bool
       fuse all class [] _ =  True
       fuse all class (c:cs) want =  c == want and (fuse all class cs want)
 
--- `t_(index) = value` gives nothing.
-fn :: fuse scattered ty Bool RType => RType
-      fuse scattered ty True _ =  TyUnit
-      fuse scattered ty False res =  res
-
--- `tensor sum`, `tensor min`, `tensor max`: a Real for tensors of Real, else an Int.
-fn :: fuse reduced ty Bool RType RType => RType
-      fuse reduced ty False _ res =  res
-      fuse reduced ty True TyReal _ =  TyReal
-      fuse reduced ty True _ _ =  TyInt
-
 fn :: fuse known elem RType => RType
       fuse known elem e =  e ->
         | TyVar v and ((str starts with v "?") or (str starts with v "#")) => tensor elem any
         | otherwise => e
-
--- A program with several results gives a tuple of tensors of the type of one result.
-fn :: fuse results ty RType Int => RType
-      fuse results ty res 0 =  res
-      fuse results ty res n =  TyTuple (fuse repeat ty res n [])
 
 fn :: fuse repeat ty RType Int [RType] => [RType]
       fuse repeat ty res n acc =
@@ -989,6 +978,9 @@ fn :: check matmul dims RType RType String [RTypeError] => RType [RTypeError]
       check matmul dims (TyTensor e1 (d1a:d1b:[])) (TyTensor _ (d2a:d2b:[])) fn_name errs =
         | d1b != d2a => (TyTensor e1 [d1a, d2b], errs :: [TypeError fn_name ("tensor contraction dimension mismatch: " + d1b + " vs " + d2a)])
         | otherwise => (TyTensor e1 [d1a, d2b], errs)
+      check matmul dims (TyTensor e1 d1) (TyTensor _ d2) fn_name errs =
+        | ((list len d1) > 0 and (list len d1) != 2) or ((list len d2) > 0 and (list len d2) != 2) => (TyTensor e1 [], errs :: [TypeError fn_name ("a matrix product (`@` without indices) takes two tensors of rank 2, got " + (int to str (list len d1)) + " and " + (int to str (list len d2)) + "; for other ranks write the indices, as `a_ijk @ b_kl`")])
+        | otherwise => (TyTensor e1 [], errs)
       check matmul dims _ _ _ errs = (TyTensor (tensor elem any) [], errs)
 
 fn :: check concat binop RType RType String => RType [RTypeError]
@@ -1171,12 +1163,9 @@ fn :: lookup var step2 String String (Bool, RType) [RTypeBind] => RType [RTypeEr
         | otherwise => (TyInt, [TypeError fn_name ("undefined variable '" + name + "'")])
 
 fn :: lookup subscript base (String, String) [RTypeBind] => RType [RTypeError]
-      lookup subscript base (base, _)        locals      =
-        extract subscript ty (lookup type bind locals base)
-
-fn :: extract subscript ty (Bool, RType) => RType [RTypeError]
-      extract subscript ty (True, ty)    =  (ty, [])
-      extract subscript ty (False, _)    =  (TyTensor (tensor elem any) [], [])
+      lookup subscript base (base, _)        locals      =  (lookup type bind locals base) ->
+        | (True, ty) => (ty, [])
+        | otherwise => (TyTensor (tensor elem any) [], [])
 
 fn :: is last variadic [RType] => Bool
       is last variadic []      =  False
@@ -1269,16 +1258,14 @@ fn :: merge poly res [RTypeError] ([RTypeBind], [RTypeError]) => [RTypeBind] [RT
 
 fn :: subst poly type RType          [RTypeBind] => RType
       subst poly type (TyVar v)      poly_env =
-        | is single poly var v => subst poly var v (lookup type bind poly_env v)
+        | is single poly var v => (lookup type bind poly_env v) ->
+          | (True, ty) => ty
+          | otherwise => TyVar v
         | otherwise => TyVar v
       subst poly type (TyList inner) poly_env    =  TyList (subst poly type inner poly_env)
       subst poly type (TyTuple es)   poly_env    =  TyTuple (subst poly type list es poly_env)
       subst poly type (TyFun ps r)   poly_env    =  TyFun (subst poly type list ps poly_env) (subst poly type r poly_env)
       subst poly type ty             _           =  ty
-
-fn :: subst poly var String (Bool, RType) => RType
-      subst poly var _      (True, ty)    =  ty
-      subst poly var v      (False, _)    =  TyVar v
 
 fn :: subst poly type list [RType] [RTypeBind] => [RType]
       subst poly type list [] _ = []
@@ -1474,6 +1461,13 @@ fn :: check expr RExpr String [RTypeBind] [RTypeBind] => RType [RTypeError]
         l_res = check expr (EVar v) fn_name locals fns
         r_res = check expr r fn_name locals fns
         str add fact fn_name v (finish binop check OpAdd l_res r_res fns fn_name)
+      -- an operand of `a @ b` that is a call records the element of its tensor (the fact `()f`), as
+      -- `echo` does, so the lowering multiplies Reals as Reals (1.1.12; without it a call gave zeros)
+      check expr (EBin OpMatMul l r) fn_name locals fns =
+        l_res = check expr l fn_name locals fns
+        r_res = check expr r fn_name locals fns
+        t, errs = finish binop check OpMatMul l_res r_res fns fn_name
+        (t, errs :: (call tensor fact fn_name l (fst ty l_res)) :: (call tensor fact fn_name r (fst ty r_res)))
       check expr (EBin bop l r) fn_name locals fns =
         l_res = check expr l fn_name locals fns
         r_res = check expr r fn_name locals fns
@@ -1619,7 +1613,10 @@ fn :: tensor index ty RType [String] Int => RType
 fn :: parse typed tensor str String => RType
       parse typed tensor str rest =
         p = tc find at sign rest 0 (str len rest)
-        typed tensor of (str slice rest 0 p) (str slice rest p (str len rest))
+        e = str slice rest 0 p
+        dims = str slice rest p (str len rest)
+        | dims == "" => TyTensor (tensor elem type str e) []
+        | otherwise => TyTensor (tensor elem type str e) (split comma strs (str slice dims 1 (str len dims)))
 
 fn :: tc find at sign String Int Int => Int
       tc find at sign s pos len =
@@ -1630,21 +1627,17 @@ fn :: tc find at sign String Int Int => Int
 -- `Tensor[E]` and `Tensor[E](d1, d2)`, the form `rtype to str` writes;
 -- types that travel as strings (e.g. inside `Option`) read back as tensors.
 fn :: bracket tensor of String Int => RType
-      bracket tensor of s p =  bracket tensor dims (str slice s 7 p) (str slice s (p + 1) (str len s))
-
-fn :: bracket tensor dims String String => RType
-      bracket tensor dims e ""   =  TyTensor (tensor elem type str e) []
-      bracket tensor dims e dims =  TyTensor (tensor elem type str e) (split comma strs (str slice dims 1 ((str len dims) - 1)))
+      bracket tensor of s p =
+        e = str slice s 7 p
+        dims = str slice s (p + 1) (str len s)
+        | dims == "" => TyTensor (tensor elem type str e) []
+        | otherwise => TyTensor (tensor elem type str e) (split comma strs (str slice dims 1 ((str len dims) - 1)))
 
 fn :: tc find close bracket String Int Int => Int
       tc find close bracket s pos len =
         | pos >= len => len
         | (str char at s pos) == 93 => pos
         | otherwise => tc find close bracket s (pos + 1) len
-
-fn :: typed tensor of String String => RType
-      typed tensor of e ""   =  TyTensor (tensor elem type str e) []
-      typed tensor of e dims =  TyTensor (tensor elem type str e) (split comma strs (str slice dims 1 (str len dims)))
 
 fn :: typed tensor result String (RType, [RTypeError]) => RType [RTypeError]
       typed tensor result e ((TyTensor _ dims), errs) =  (TyTensor (tensor elem type str e) dims, errs)
@@ -1749,12 +1742,10 @@ fn :: check with ctx body String RExpr String [RTypeBind] [RTypeBind] (RType, [R
 -- The result of `@` has the element type of its first operand, so `echo`
 -- and later reads of a `Real` contraction see `Real`s.
 fn :: einsum elem [RExpr] String [RTypeBind] [RTypeBind] => RType
-      einsum elem (e:_) fn_name locals fns =  einsum elem of (check expr e fn_name locals fns)
+      einsum elem (e:_) fn_name locals fns =  (check expr e fn_name locals fns) ->
+        | ((TyTensor el _), _) => el
+        | otherwise => tensor elem any
       einsum elem [] _ _ _ =  tensor elem any
-
-fn :: einsum elem of (RType, [RTypeError]) => RType
-      einsum elem of ((TyTensor el _), _) =  el
-      einsum elem of _ =  tensor elem any
 
 fn :: finish einsum check RType ([RDimBind], [RTypeError]) => RType [RTypeError]
       finish einsum check el (_, errs)               =  (TyTensor el [], errs)
@@ -2485,11 +2476,9 @@ fn :: typecheck with typedef env (RNameMap String) RProgram [RFnDef] ([RTypeBind
 -- program without `mut` fields has an empty `info`, and nothing below does any work for it.
 -- @implements FR-COMP-037
 fn :: mutable info of (RNameMap String) RProgram [RFnDef] => [String]
-      mutable info of tnames (Program _ tdefs) fdefs =  mutable info with (mutable type names tnames tdefs) fdefs
-
-fn :: mutable info with [String] [RFnDef] => [String]
-      mutable info with [] _ =  []
-      mutable info with names fdefs =  names :: (thread params fdefs)
+      mutable info of tnames (Program _ tdefs) fdefs =  (mutable type names tnames tdefs) ->
+        | [] => []
+        | names => names :: (thread params fdefs)
 
 fn :: mutable info [RTypeBind] => [String]
       mutable info fns =  (lookup type bind fns "__mutable__") ->
@@ -2714,12 +2703,9 @@ fn :: taint of list [RExpr] [RTypeBind] [String] => String
 fn :: var taint String [RTypeBind] [String] => String
       var taint v locals info =
         | is any found (lookup type bind locals ("__mutfn__:" + v)) => v
-        | found mutable (lookup type bind locals v) info => v
-        | otherwise => ""
-
-fn :: found mutable (Bool, RType) [String] => Bool
-      found mutable (True, t) info =  rtype mutable t info
-      found mutable _ _ =  False
+        | otherwise => (lookup type bind locals v) ->
+          | (True, t) and (rtype mutable t info) => v
+          | otherwise => ""
 
 -- `v = e` where e read a mutable value and v can hold a closure: v is marked.
 fn :: taint mark String RExpr RType [RTypeBind] [RTypeBind] => [RTypeBind]
@@ -2745,11 +2731,9 @@ fn :: any hide [RType] => Bool
         | otherwise => any hide ts
 
 fn :: with thread errs String [RExpr] ([RType], [RTypeError]) String [RTypeBind] [RTypeBind] (RType, [RTypeError]) => RType [RTypeError]
-      with thread errs callee args (tys, _) fn_name locals fns (t, errs) =  (t, errs :: (thread errs with callee args tys fn_name locals (mutable info fns)))
-
-fn :: thread errs with String [RExpr] [RType] String [RTypeBind] [String] => [RTypeError]
-      thread errs with _ _ _ _ _ [] =  []
-      thread errs with callee args tys fn_name locals info =  thread errs of callee args tys fn_name locals info 0
+      with thread errs callee args (tys, _) fn_name locals fns (t, errs) =  (mutable info fns) ->
+        | [] => (t, errs)
+        | info => (t, errs :: (thread errs of callee args tys fn_name locals info 0))
 
 fn :: thread errs of String [RExpr] [RType] String [RTypeBind] [String] Int => [RTypeError]
       thread errs of _ [] _ _ _ _ _ =  []
@@ -3188,12 +3172,10 @@ fn :: tensor elem kind RType => String
 -- column helpers, parallel writes) are compile errors on a tensor whose
 -- element type is known and is not a number.
 
-fn :: tensor elem gen RType => Bool
-      tensor elem gen (TyVar s) =  not (is poly type var s)
-      tensor elem gen e         =  ((tensor elem kind e) == "G") or ((tensor elem kind e) == "L")
-
 fn :: gen tensor ty RType => Bool
-      gen tensor ty (TyTensor e _) =  tensor elem gen e
+      gen tensor ty (TyTensor e _) =  e ->
+        | (TyVar s) => not (is poly type var s)
+        | otherwise => ((tensor elem kind e) == "G") or ((tensor elem kind e) == "L")
       gen tensor ty _              =  False
 
 fn :: gen tensor elem str RType => String
@@ -3354,6 +3336,13 @@ fn :: u8 use errs String RExpr RType => [RTypeError]
 
 fn :: with u8 use errs String RExpr RType (RType, [RTypeError]) => RType [RTypeError]
       with u8 use errs fn_name e t (rt, errs) =  (rt, errs :: (u8 use errs fn_name e t))
+
+-- The fact `()f` of a call that gives a tensor; nothing for any other expression.
+fn :: call tensor fact String RExpr RType => [RTypeError]
+      call tensor fact fn_name (ECall f _) t =
+        | str starts with f ":" => []
+        | otherwise => tensor elem info fn_name ("()" + f) t
+      call tensor fact _ _ _ =  []
 
 fn :: tensor elem info String String RType => [RTypeError]
       tensor elem info fn_name v (TyTensor e _) =  [TypeError ":tensor-elem:" (fn_name + "|" + v + "|" + (tensor elem kind e))]

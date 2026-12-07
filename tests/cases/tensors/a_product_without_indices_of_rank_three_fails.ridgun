@@ -1,0 +1,11 @@
+-- @tests TS-COMP-020
+-- aspect: errors
+-- case: `a @ b` without indices on a tensor of rank 3 stops the build and says to write the indices; up to 1.1.11 it built
+-- source: docs/lang/spec.md "Tensor contraction"; docs/compiler/FINDINGS.md A51
+-- expect-build-error: a matrix product (`@` without indices) takes two tensors of rank 2, got 3 and 2
+
+fn :: p Tensor[Int * 2 * 3 * 2] Tensor[Int * 2 * 2] => Tensor[Int * 2 * 2]
+      p a b =  a @ b
+
+fn :: main => ()
+      main =  echo (p (Tensor[Int * 2 * 3 * 2] with 1) (Tensor[Int * 2 * 2] with 1))

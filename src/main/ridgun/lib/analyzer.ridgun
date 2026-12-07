@@ -385,13 +385,11 @@ fn :: are disjoint slices String RWhereBind RWhereBind => Bool
 fn :: collect bind accesses RWhereBind (RNameMap RFnSummary) => [String] [String]
       collect bind accesses (WhereBind expr target idxs) summaries =
         reads = collect free vars expr []
-        init_muts = init target mut target idxs
+        init_muts = idxs ->
+          | [] => []
+          | otherwise => [target]
         eff_res = collect expr effects expr "" summaries init_muts False TierTrivial
         extract reads and muts reads eff_res
-
-fn :: init target mut String [Int] => [String]
-      init target mut target (_:_) =  [target]
-      init target mut _      []    =  []
 
 fn :: extract reads and muts [String] ([String], Bool, RCostTier) => [String] [String]
       extract reads and muts reads (muts, _, _) = (reads, muts)

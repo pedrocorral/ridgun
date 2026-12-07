@@ -26,6 +26,12 @@ automated_in:
   - tests/cases/tensors/numeric_tensor_read_out_of_range_exits.ridgun
   - tests/cases/tensors/numeric_tensor_write_out_of_range_exits.ridgun
   - tests/cases/tensors/real_tensor_contraction.ridgun
+  - tests/cases/tensors/a_product_without_indices_is_the_matrix_product.ridgun
+  - tests/cases/tensors/a_product_without_indices_of_rank_three_fails.ridgun
+  - tests/cases/tensors/a_product_without_indices_inside_alternatives_and_lambdas.ridgun
+  - tests/cases/tensors/a_product_without_indices_on_every_back_end.ridgun
+  - tests/cases/tensors/a_product_without_indices_leaks_no_blocks.ridgun
+  - tests/cases/tensors/the_forms_with_indices_next_to_a_product_without_them.ridgun
   - tests/cases/tensors/real_tensor_elements_are_reals.ridgun
   - tests/cases/tensors/real_tensor_literal_and_typed_echo.ridgun
   - tests/cases/tensors/real_tensor_writes_keep_their_bits.ridgun
@@ -79,6 +85,7 @@ Thirty tests are functional. `tensor_creation_of_any_element_type.ridgun` is a p
 - `tests/cases/tensors/gen_tensor_einsum_fails.ridgun`: `@` on tensors of `String` is a compile error.
 - `tests/cases/tensors/gen_tensor_parallel_write_fails.ridgun`: a parallel write (`|| expr -> out[i]`) into a tensor of `String` is a compile error.
 - `tests/cases/tensors/real_tensor_contraction.ridgun`: `@` on `Real` tensors computes with `Real`s: a matrix product, the order of the result indices, a full contraction, three operands, an operand of rank 3, and no leaked blocks.
+- `tests/cases/tensors/a_product_without_indices_is_the_matrix_product.ridgun` (1.1.12): `a @ b` without indices is the matrix product `a_ik @ b_kj`, on Reals and Ints, in a function, in a chain and next to the indexed form. `a_product_without_indices_of_rank_three_fails.ridgun`: a known rank other than 2 stops the build. `a_product_without_indices_inside_alternatives_and_lambdas.ridgun` (context: a guard with a recursive call as operand, a lambda, alternatives on a Bool), `a_product_without_indices_on_every_back_end.ridgun` (targets: matrices that are not square, Reals and Ints), `a_product_without_indices_leaks_no_blocks.ridgun` (memory) and `the_forms_with_indices_next_to_a_product_without_them.ridgun` (neighbours: the indexed and element-wise forms keep their meaning). Not covered: locals made with `with` have no dimensions for the type checker, so a wrong rank on them builds (FINDINGS A51).
 
 ### Index out of range
 Each case expects `runtime error: tensor index out of range` and exit status 1.

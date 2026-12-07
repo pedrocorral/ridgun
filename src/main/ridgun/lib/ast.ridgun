@@ -297,12 +297,13 @@ fn :: fuse rt code String => String
 
 fn :: fuse rt toks [RFuseTok] String String => String
       fuse rt toks [] _ acc =  acc
-      fuse rt toks (t:ts) out acc =  fuse rt toks ts out (fuse rt add acc (fuse rt tok t out))
-
-fn :: fuse rt add String String => String
-      fuse rt add acc "" =  acc
-      fuse rt add "" tok =  tok
-      fuse rt add acc tok =  acc + " " + tok
+      fuse rt toks (t:ts) out acc =
+        tok = fuse rt tok t out
+        joined =
+          | tok == "" => acc
+          | acc == "" => tok
+          | otherwise => acc + " " + tok
+        fuse rt toks ts out joined
 
 fn :: fuse rt tok RFuseTok String => String
       fuse rt tok (FtTensor subs) out =

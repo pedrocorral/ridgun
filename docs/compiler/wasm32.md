@@ -43,8 +43,7 @@ The bytes of one item of each section.
 | `wasm func index item` | 103 | Gives the type index of a function, for the function section. | |
 | `wasm limits` | 106 | Gives memory limits: flag 0 and the minimum when the maximum is 0; else flag 1, minimum and maximum. | A maximum of 0 means "none". |
 | `wasm memory items` | 110 | Gives no item when the minimum is 0, else one item with the limits. | |
-| `wasm global item` | 114 | Gives a global: value type, mutable byte, the initial instruction and `end` (11). | |
-| `wasm bool byte` | 117 | Gives 1 for True and 0 for False. | |
+| `wasm global item` | 114 | Gives a global: value type, mutable byte (1 for a mutable global, else 0), the initial instruction and `end` (11). | |
 | `wasm export item` | 121 | Gives an export: name, kind, index. | |
 | `wasm code item` | 125 | Gives a function body: its size, then the locals as runs of one type, the code and `end`. | |
 | `wasm local run` | 127 | Takes a pair (count, type). Gives the count and the type byte. | |
@@ -121,7 +120,6 @@ The runtime is a linked wasm32 module built by LLVM. A program is linked to it b
 | `wasm export find` | 418 | Loop of `wasm export index`: compares the name bytes. | |
 | `wasm global init` | 426 | Gives the value of the constant that initialises global `g`, read from section 6. | The comment says: an `i32.const` or an `i64.const`, as LLVM writes them. |
 | `wasm global skip` | 384 | Loop of `wasm global init`: each global is taken as 2 bytes (type, mutable), 1 opcode byte, a LEB128 and 1 `end` byte. | The constant is read with `wasm sleb at`, the signed reader. |
-| `wasm table min` | 437 | Gives the minimum size of the module's first table, read from section 4; 0 when it has none. | |
-| `wasm table min of` | 442 | Gives the LEB128 at byte 3 of the table section content; 0 for an empty content. | Byte 3 assumes a one-byte count, the element type byte and a one-byte flag. |
+| `wasm table min` | 437 | Gives the minimum size of the module's first table: the LEB128 at byte 3 of the content of section 4; 0 when the content is empty. | Byte 3 assumes a one-byte count, the element type byte and a one-byte flag. |
 
-Functions documented: 78
+Functions documented: 76

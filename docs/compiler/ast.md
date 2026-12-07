@@ -89,11 +89,10 @@ Token letters, from the comment (lines 177-198):
 | `fuse all fit` | 256 | True when every `FtTensor` token fits the result's subscripts. | Walks the tokens; the `and` waits for its own call. |
 | `binop id` | 261 | Gives the number of an operator: `OpAdd` 0 ... `OpClmulHi` 23. | |
 | `fuse rt code` | 289 | Takes the code text; gives the program the runtime reads (`src/main/runtime/core/fuse.ll`): each tensor read says how it lies in the result (`e` the same shape, `p` its first dimensions, `u` its last ones). | Tokenizes the text and walks the tokens twice (`fuse out subs`, `fuse rt toks`). |
-| `fuse rt toks` | 294 | Joins the runtime text of each token into `acc`. | Tail call; string join for each token. |
-| `fuse rt add` | 298 | Joins two texts with one space; an empty text adds nothing. | |
+| `fuse rt toks` | 294 | Joins the runtime text of each token into `acc`, with one space between two texts; an empty text adds nothing. | Tail call; string join for each token. |
 | `fuse rt tok` | 304 | Gives the runtime text of one token. `FtTensor`: `e`, `p` or `u`; `FtIdx` gives `""` (it is left out); the others give their letter and number. | `u` is given for every read that is not the result's subscripts and not their start; it does not test the end. |
 | `fuse scatters` | 323 | True when the tokens hold an `FtScatter`. | Stops at the first one. |
 | `fuse reduces` | 328 | True when the tokens hold an `FtReduce`. | Stops at the first one. |
 | `fuse outs` | 339 | Counts the `FtOut` tokens, starting from `n`. The comment: the number of results of a program (0: one tensor, not a tuple). | Tail call. |
 
-Functions documented: 27
+Functions documented: 26

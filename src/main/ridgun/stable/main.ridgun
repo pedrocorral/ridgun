@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/stable/main.ridgun
--- `stable` v1.1.11 — The Interactive Build Tool for Ridgun (100% Ridgun)
+-- `stable` v1.1.12 — The Interactive Build Tool for Ridgun (100% Ridgun)
 -- Written in Ridgun's natural-language mixfix operator style (`op :: ...`).
 -- Decoupled from `ridgunc` internals per ADR-0001: delegates `check`,
 -- `build`, `build lib`, and test/plugin compilation to the
@@ -1079,7 +1079,7 @@ fn :: format single file String => Int
 op :: format file list [String] changed Int   total Int   => Int Int
       format file list paths    changed chg_c total tot_c =
         paths map (format single file) -> deltas
-        (sum ints deltas acc chg_c, tot_c + (list str len paths))
+        (sum ints deltas acc chg_c, tot_c + (list len paths))
 
 op :: include build file if present => [String]
       include build file if present =
@@ -1140,8 +1140,8 @@ op :: run task info on StableConfig => Int
         exec_entries = list exec entries in sdir
         exec_names = join words (collect target names of exec_entries) with spaces
         tst_files = list test files in tdir
-        src_c = list str len src_files
-        tst_c = list str len tst_files
+        src_c = list len src_files
+        tst_c = list len tst_files
         log section "Project Info (build.ridgun)"
         echo "  Project Name : {name_str}"
         echo "  Project Kind : {pkind}"
@@ -1277,7 +1277,7 @@ op :: dep version of String => String
 op :: find locked String in [String] => [String]
       find locked _    in []     =  []
       find locked name in (e:es) =
-        | (list str nth or (str split e "|") 0 "") == name => str split e "|"
+        | (list nth or (str split e "|") 0 "") == name => str split e "|"
         | otherwise => find locked name in es
 
 op :: omni lock entries => [String]
@@ -1293,12 +1293,12 @@ op :: not installed String => Int
 op :: sync locked dependency String String String [String] => Int
       sync locked dependency dep _    _    []    =  not installed dep
       sync locked dependency dep name want entry =
-        | (list str nth or entry 3 "") == "local" =>
+        | (list nth or entry 3 "") == "local" =>
           log error "Dependency '{name}' is a local path in omni.lock; install it from ridgun.com: `omni install {dep}`."
           1
-        | (want != "") and (want != (list str nth or entry 3 "")) => version mismatch dep name (list str nth or entry 3 "")
-        | is library file (list str nth or entry 5 "") => sync locked library dep name (list str nth or entry 5 "")
-        | otherwise => sync locked package dep name (list str nth or entry 5 "")
+        | (want != "") and (want != (list nth or entry 3 "")) => version mismatch dep name (list nth or entry 3 "")
+        | is library file (list nth or entry 5 "") => sync locked library dep name (list nth or entry 5 "")
+        | otherwise => sync locked package dep name (list nth or entry 5 "")
 
 op :: version mismatch String String String => Int
       version mismatch dep name locked =
@@ -1391,10 +1391,10 @@ op :: dev link lines [String] => [String]
         | otherwise => dev link lines ls
 
 op :: dev link name of String => String
-      dev link name of entry =  list str nth or (str split entry "|") 0 ""
+      dev link name of entry =  list nth or (str split entry "|") 0 ""
 
 op :: dev link dir of String => String
-      dev link dir of entry =  list str nth or (str split entry "|") 1 ""
+      dev link dir of entry =  list nth or (str split entry "|") 1 ""
 
 op :: find dev link String in [String] => String
       find dev link _    in []     =  ""
@@ -1712,7 +1712,7 @@ op :: words [String] start with [String] => Bool
 op :: match task entry StableTask against [String] => Bool Int String String [String]
       match task entry (TaskEntry key disp cmd _) against args_list =
         t_words = split words of disp
-        t_len = list str len t_words
+        t_len = list len t_words
         match task words key disp cmd t_words t_len against args_list
 
 op :: match task words String String String [String] Int against [String] => Bool Int String String [String]
@@ -1905,7 +1905,7 @@ op :: dispatch command StableCommand on StableConfig => Bool StableConfig Int
       dispatch command CmdExit on cfg = (False, cfg, 0)
       dispatch command CmdHelp on cfg = (True, cfg, run task help)
       dispatch command CmdVersion on cfg =
-        echo "stable 1.1.11 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
+        echo "stable 1.1.12 (Ridgun Interactive Build Tool, 100% self-hosted in Ridgun)"
         (True, cfg, 0)
       dispatch command CmdInfo on cfg = (True, cfg, run task info on cfg)
       dispatch command CmdReload on _ =
@@ -1990,12 +1990,12 @@ op :: report reload config StableConfig name String => Bool StableConfig Int
 
 op :: start interactive shell for StableConfig => ()
       start interactive shell for (ProjectConfig "" ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.1.11 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.1.12 (Ridgun Build Tool — 100% Ridgun)"
         log info "No build.ridgun found in current directory. Run 'init' or 'new <name>' to create a project."
         log info "Commands: 'new', 'init', 'help', 'exit'"
         repl loop for (ProjectConfig "" ver main_ep sdir tdir out_dir) history []
       start interactive shell for (ProjectConfig name_str ver main_ep sdir tdir out_dir) =
-        log info "Welcome to stable 1.1.11 (Ridgun Build Tool — 100% Ridgun)"
+        log info "Welcome to stable 1.1.12 (Ridgun Build Tool — 100% Ridgun)"
         log info "Loading project definition from build.ridgun ..."
         log info "Set current project to '{name_str}' v{ver} (main: {main_ep})"
         log info "Commands: 'built' (or 'build'), 'run', 'test', 'check', 'clean', 'info', 'exit'"

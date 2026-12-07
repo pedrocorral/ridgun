@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/ridgunc/main.ridgun
--- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.1.11)
+-- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.1.12)
 -- Shared Library (`src/main/ridgun/lib/`): ast, lexer, parser,
 -- analyzer, typecheck, compiler, elf64, x86_64, arm64, llvm,
 -- macho64, pe64 (each a `.ridgun` file)
@@ -116,10 +116,6 @@ fn :: run cli struct program String String => ()
         prog = parse tokens toks
         struct print blocks (struct proposal text prog) True
 
-fn :: strict check errors Bool  [RToken] => [RTypeError]
-      strict check errors False _        =  []
-      strict check errors True  toks     =  check strict tokens toks
-
 fn :: run cli check loaded Bool String String => ()
       run cli check loaded _ input_path "" =
         echo "[ridgunc check] Error: empty or missing source file: {input_path}"
@@ -127,7 +123,9 @@ fn :: run cli check loaded Bool String String => ()
       run cli check loaded strict_mode input_path raw_src =
         raw_src -> tokenize src -> toks
         toks -> parse tokens -> prog
-        errs = (typecheck program prog) :: (strict check errors strict_mode toks)
+        errs =
+          | strict_mode => (typecheck program prog) :: (check strict tokens toks)
+          | otherwise => typecheck program prog
         report check result input_path prog errs
 
 fn :: report check result String RProgram [RTypeError] => ()
@@ -272,7 +270,7 @@ fn :: exec built run Int String [String] => ()
 
 fn :: run cli version => ()
       run cli version =
-        echo "ridgunc 1.1.11 (self-hosted Ridgun compiler, {host triple (host os)})"
+        echo "ridgunc 1.1.12 (self-hosted Ridgun compiler, {host triple (host os)})"
 
 fn :: host triple SysOs => String
       host triple Windows = (host cpu (sys arch)) + "-pc-windows"

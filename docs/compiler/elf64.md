@@ -31,8 +31,7 @@ Every encoder gives the low bytes of the two's complement of v, each in 0..255, 
 | `i32 le` | 45 | The same as `u32 le`. | |
 | `u64 le` | 48 | Gives the 8 bytes of v, low byte first: two `u32 le` halves for v >= 0. | |
 | `le bytes` | 55 | Gives the n low bytes of a negative v: v = -(m + 1) with m >= 0, and each byte of v is 255 minus the same byte of m. | |
-| `align up` | 62 | Rounds `val` up to a multiple of `align`. | |
-| `align up rem` | 67 | Helper of `align up`: gives `val` when the remainder is 0, else `val + (align - rem)`. | |
+| `align up` | 62 | Rounds `val` up to a multiple of `align`: gives `val` when the remainder is 0, else `val + (align - rem)`. | |
 
 ## Fast Label Lookup Table (lines 71-78)
 
@@ -67,4 +66,4 @@ Builds page 0 and the whole image, and writes the executable file.
 | `check chmod status` | 157 | Gives 0 for status 0, else 1. | Also used by `finish llvm link` in `llvm.ridgun`. |
 | `write elf64 executable` | 161 | Writes the bytes to the output file with `write bytes`, sets its mode to 493 (0755) with `sys chmod`, and gives 0 or 1. | The result of `write bytes` is not checked. |
 
-Functions documented: 26
+Functions documented: 25

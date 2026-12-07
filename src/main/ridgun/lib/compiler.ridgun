@@ -38,9 +38,6 @@ import wasm
 
 -- ── Local Variable Table Helpers ────────────────────────────
 
-fn :: list str len [String] => Int
-      list str len []       =  0
-      list str len (_:xs)   =  1 + (list str len xs)
 
 fn :: find local idx [String] String Int => Int
       find local idx [] _ _ = -1
@@ -84,9 +81,9 @@ fn :: params has variadic [String] => Bool
       params has variadic (_:ps)   =  params has variadic ps
 
 fn :: infer fndef arity [String] [RFnCase] => Int
-      infer fndef arity params   ((FnCase ((PatSeqBind _):[]) _ _):_) = list str len params
+      infer fndef arity params   ((FnCase ((PatSeqBind _):[]) _ _):_) = list len params
       infer fndef arity _        ((FnCase pats _ _):_) = list len pats
-      infer fndef arity params   []        =  list str len params
+      infer fndef arity params   []        =  list len params
 
 fn :: build cg sigs acc [RFnDef] [RCgSig] => [RCgSig]
       build cg sigs acc []       acc      =  list reverse acc
@@ -242,14 +239,11 @@ fn :: is compound arith expr RExpr          => Bool
       is compound arith expr (EBin bop a b) =  (is pure arith binop bop) and (is pure arith expr a) and (is pure arith expr b)
       is compound arith expr _              =  False
 
-fn :: is simple inline arg RExpr    => Bool
-      is simple inline arg (EVar _) =  True
-      is simple inline arg (EInt _) =  True
-      is simple inline arg _        =  False
-
 fn :: all simple inline args [RExpr] => Bool
       all simple inline args []      =  True
-      all simple inline args (e:es)  =  (is simple inline arg e) and (all simple inline args es)
+      all simple inline args ((EVar _):es)  =  all simple inline args es
+      all simple inline args ((EInt _):es)  =  all simple inline args es
+      all simple inline args _       =  False
 
 fn :: collect inline expr fns [RFnDef] => [RInlineExprEntry]
       collect inline expr fns []       =  []
@@ -261,7 +255,7 @@ fn :: collect inline expr fns [RFnDef] => [RInlineExprEntry]
 fn :: lookup inline expr [RInlineExprEntry] String Int => Bool [String] RExpr
       lookup inline expr [] _ _ = (False, [], EUnit)
       lookup inline expr ((InlineExprEntry name pnames body):rest) target arity =
-        | name == target and (list str len pnames) == arity => (True, pnames, body)
+        | name == target and (list len pnames) == arity => (True, pnames, body)
         | otherwise => lookup inline expr rest target arity
 
 fn :: subst param var String [String] [RExpr] => RExpr
@@ -345,7 +339,7 @@ fn :: collect inline tuple fns [RFnDef] => [RInlineTupleEntry]
 fn :: lookup inline tuple [RInlineTupleEntry] String Int => Bool [String] [RStmt] [RExpr]
       lookup inline tuple [] _ _ = (False, [], [], [])
       lookup inline tuple ((InlineTupleEntry name pnames init_stmts ret_es):rest) target arity =
-        | name == target and (list str len pnames) == arity => (True, pnames, init_stmts, ret_es)
+        | name == target and (list len pnames) == arity => (True, pnames, init_stmts, ret_es)
         | otherwise => lookup inline tuple rest target arity
 
 fn :: match tup unpack stmts [RStmt] String Int Int [RStmt] => Bool [RStmt] [RStmt]
@@ -545,6 +539,7 @@ fn :: collect expr strs RExpr              RStrPoolAcc => RStrPoolAcc
       collect expr strs (ECall ":fuse:" ((EStr code):leaves)) acc =  collect expr list strs leaves (pool add str list (fuse programs code) acc)
       collect expr strs (ECall fname args) acc      =  collect expr list strs args (add ctor str fname acc)
       collect expr strs (EEinsum es subs)  acc      =  collect expr list strs es (pool add str (str join subs ",") acc)
+      collect expr strs (EBin OpMatMul l r) acc     =  collect expr strs r (collect expr strs l (pool add str matmul spec acc))
       collect expr strs (EHadamard _ l s1 r s2) acc =  collect expr strs r (collect expr strs l (pool add str (s1 + "," + s2) acc))
       collect expr strs (ESeqSelect b m)   acc      =  collect expr strs b (pool add str m acc)
       collect expr strs (EWithCtx c v b)   acc      =  collect expr strs b (collect expr strs v (pool add str c acc))
@@ -1549,7 +1544,10 @@ fn :: lower tensor helper RNativeEnv String [RExpr] [String] Int RNativeCode => 
           nc emit st1 (NCallBuiltin 104 sp count) (sp + count + 1)
         | ((EStr ty), (ECall f args)) and (ty == "U16" or ty == "U32") and (f == ":tensor-zeros:" or f == ":tensor-with:") =>
           count = list len args
-          st1 = nc emit list st [NLoadImmInt (packed elem lg ty), NStoreSlot sp] (sp + 1)
+          lg =
+            | ty == "U16" => 1
+            | otherwise => 2
+          st1 = nc emit list st [NLoadImmInt lg, NStoreSlot sp] (sp + 1)
           st2 = lower expr list to slots env args boundLocals (sp + 1) 0 st1
           nc emit st2 (NCallBuiltin 141 sp (count + 1)) (sp + count + 2)
         | otherwise =>
@@ -2381,11 +2379,9 @@ fn :: borrow put masks [RFnDef] (RNameMap Int) (RNameMap Int) => RNameMap Int
         borrow put masks fs masks (put borrow mask m name (non neg int (str int map lookup masks name)))
 
 fn :: borrow settle [RFnDef] (RNameMap Int) => RNameMap Int
-      borrow settle fns masks =  borrow settle next fns masks (borrow settle pass fns masks masks 0)
-
-fn :: borrow settle next [RFnDef] (RNameMap Int) ((RNameMap Int), Int) => RNameMap Int
-      borrow settle next _ _ (masks, 0) =  masks
-      borrow settle next fns _ (masks, _) =  borrow settle fns masks
+      borrow settle fns masks =  (borrow settle pass fns masks masks 0) ->
+        | (settled, changed) and changed == 0 => settled
+        | (narrowed, _) => borrow settle fns narrowed
 
 -- One pass: `old` is read, `acc` takes the masks that lost a bit; `changed` counts them.
 fn :: borrow settle pass [RFnDef] (RNameMap Int) (RNameMap Int) Int => (RNameMap Int) Int
@@ -2620,6 +2616,9 @@ fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
       lower expr env (EOut inner) bound_locals sp st =
         st1 = lower expr env inner bound_locals sp st
         nc emit st1 NOut sp
+      -- `a @ b` without indices is the matrix product `a_ik @ b_kj` (spec "Tensor contraction"); up to
+      -- 1.1.11 it went to the operator 16 of the runtime, which has none, and stopped at run time
+      lower expr env (EBin OpMatMul l r) bound_locals sp st =  lower expr env (EEinsum [l, r] matmul subs) bound_locals sp st
       lower expr env (EBin OpAnd l r) bound_locals sp st =
         sc_lbl = nc lbl st
         done_lbl = sc_lbl + 1
@@ -3453,12 +3452,12 @@ fn :: lower pat cond RNativeEnv RPattern Int Int Int RNativeCode => RNativeCode
 fn :: env has gt shape RNativeEnv => Bool
       env has gt shape env =  (env fn arity env "__rg_gt_shape") == 3
 
-fn :: tensor pat kind RNativeEnv RPattern => String
-      tensor pat kind env (PatVar v) =  env tensor kind env v
-      tensor pat kind _ _ =  "U"
-
 fn :: tensor pat mode RNativeEnv RPattern => String
-      tensor pat mode env p =  tensor pat mode of (env has gt shape env) (tensor pat kind env p)
+      tensor pat mode env p =
+        kind = p ->
+          | PatVar v => env tensor kind env v
+          | otherwise => "U"
+        tensor pat mode of (env has gt shape env) kind
 
 fn :: tensor pat mode of Bool String => String
       tensor pat mode of _ "B" =  "B"
@@ -3933,7 +3932,11 @@ fn :: share cons join [String] => String
       share cons join (n:ns) =  n + " " + (share cons join ns)
 
 fn :: pat cons cands RPattern [[String]] => [[String]]
-      pat cons cands (PatCons h t) acc =  pat cons cands t (pat cons cands h (add cons cand (cons node names (PatCons h t) []) acc))
+      pat cons cands (PatCons h t) acc =
+        added = (cons node names (PatCons h t) []) ->
+          | [] => acc
+          | names => acc :: [names]
+        pat cons cands t (pat cons cands h added)
       pat cons cands (PatTuple ps) acc =  pat list cons cands ps acc
       pat cons cands (PatCtor _ args) acc =  pat list cons cands args acc
       pat cons cands _ acc =  acc
@@ -3941,10 +3944,6 @@ fn :: pat cons cands RPattern [[String]] => [[String]]
 fn :: pat list cons cands [RPattern] [[String]] => [[String]]
       pat list cons cands [] acc =  acc
       pat list cons cands (p:ps) acc =  pat list cons cands ps (pat cons cands p acc)
-
-fn :: add cons cand [String] [[String]] => [[String]]
-      add cons cand [] acc =  acc
-      add cons cand names acc =  acc :: [names]
 
 -- The keys of the candidates none of whose names the body binds again.
 fn :: share cons keys [[String]] [String] [String] => [String]
@@ -3974,11 +3973,9 @@ fn :: rebuild names [RExpr] String [String] => [String]
 
 fn :: rebuild key [RExpr] String => String
       rebuild key [] _ =  ""
-      rebuild key elems r =  rebuild key of (rebuild names elems r [])
-
-fn :: rebuild key of [String] => String
-      rebuild key of [] =  ""
-      rebuild key of names =  share cons key names
+      rebuild key elems r =  (rebuild names elems r []) ->
+        | [] => ""
+        | names => share cons key names
 
 fn :: share cons pat RPattern [String] => RPattern
       share cons pat (PatCons h t) used =  share cons wrap (cons node names (PatCons h t) []) (PatCons (share cons pat h used) (share cons pat t used)) used
@@ -4210,17 +4207,13 @@ fn :: move body RExpr (RNameMap Bool) (RNameMap Int) => RExpr
 
 fn :: move stmts [RStmt] [RStmt] (RNameMap Bool) (RNameMap Int) => [RStmt]
       move stmts [] acc _ _ =  acc
-      move stmts (s:[]) acc once fam =  acc :: [move last stmt s once fam]
+      move stmts ((StmtExpr e):[]) acc once fam =  acc :: [StmtExpr (move body e once fam)]
       move stmts (s:ss) acc once fam =  move stmts ss (acc :: [move stmt s once fam]) once fam
 
 fn :: move stmt RStmt (RNameMap Bool) (RNameMap Int) => RStmt
       move stmt (StmtMut v (ECall ":fuse:" (code:leaves))) once _ =  StmtMut v (ECall ":fuse:" ([code] :: (move fuse leaves leaves once [])))
       move stmt (StmtLet v e) once fam =  StmtLet v (move expr e once fam)
       move stmt s _ _ =  s
-
-fn :: move last stmt RStmt (RNameMap Bool) (RNameMap Int) => RStmt
-      move last stmt (StmtExpr e) once fam =  StmtExpr (move body e once fam)
-      move last stmt s once fam =  move stmt s once fam
 
 -- Only the arguments in the positions the callee owns: a borrowed position takes a plain variable as it is.
 fn :: move args [RExpr] Int Int (RNameMap Bool) (RNameMap Int) [RExpr] => [RExpr]
@@ -4356,7 +4349,7 @@ fn :: lower fndef RFnDef (RNameMap Int) (RNameMap Int) (RNameMap Int) (RNameMap 
         fid = lookup fn id map fn_id_map name
         arity = infer fndef arity params cases
         all_locals = collect cases all locals cases []
-        base_sp = arity + (list str len all_locals)
+        base_sp = arity + (list len all_locals)
         elem_vars = fn tensor elems infos (name + "|") []
         env = NativeEnv name arity all_locals str_map fn_id_map fn_arity_map heavy_set field_map elem_vars
         init_st = RNativeCode [] 1 (max int (base_sp + 1) 2)
@@ -4379,13 +4372,10 @@ fn :: borrow fn instrs Int Int [RNativeInstr] => [RNativeInstr]
 fn :: no match msg String => String
       no match msg fname =  "runtime error: no clause of function '" + (decode literal underscores fname) + "' matches its arguments\n"
 
-fn :: pat refutable RPattern => Bool
-      pat refutable (PatTuple ps) =  pat list refutable ps
-      pat refutable p =  pat needs check p
-
 fn :: pat list refutable [RPattern] => Bool
       pat list refutable [] =  False
-      pat list refutable (p:ps) =  (pat refutable p) or (pat list refutable ps)
+      pat list refutable ((PatTuple qs):ps) =  (pat list refutable qs) or (pat list refutable ps)
+      pat list refutable (p:ps) =  (pat needs check p) or (pat list refutable ps)
 
 fn :: case can fail RFnCase => Bool
       case can fail (FnCase pats [] _) =  pat list refutable pats
@@ -4909,11 +4899,9 @@ fn :: shadow fndefs [RFnDef] (RNameMap Bool) => [RFnDef]
       shadow fndefs ((FnDef n tps r cs):fs)    names =  [FnDef (shadow name n names []) tps r (shadow cases cs names)] :: (shadow fndefs fs names)
 
 fn :: shadow builtins [RFnDef] => [RFnDef]
-      shadow builtins fns =  shadow builtins with fns (shadowed builtin names fns)
-
-fn :: shadow builtins with [RFnDef] [String] => [RFnDef]
-      shadow builtins with fns []    =  fns
-      shadow builtins with fns names =  shadow fndefs fns (str list to set names NameMapEmpty)
+      shadow builtins fns =  (shadowed builtin names fns) ->
+        | [] => fns
+        | names => shadow fndefs fns (str list to set names NameMapEmpty)
 
 -- ── Processor operations (FR-COMP-034, ADR-0017) ────────────
 -- A processor operation `f` (parser.ridgun) becomes two functions:
@@ -5381,7 +5369,7 @@ fn :: lower plain program to native RProgram [String] => RNativeProg
         rodata_str = pool rodata str_pool
         str_map = pool str map str_pool
         fn_tbl1 = build fn table fndefs fns 5 []
-        fn_tbl = build fn table fields field_tbl fn_name_set (5 + (list str len fn_names)) (list reverse fn_tbl1)
+        fn_tbl = build fn table fields field_tbl fn_name_set (5 + (list len fn_names)) (list reverse fn_tbl1)
         fn_id_map = build fn id map fn_tbl NameMapEmpty
         fn_arity_map = build fn arity map fn_tbl NameMapEmpty
         heavy_set = compute heavy fn set fns
@@ -5448,7 +5436,7 @@ fn :: lower library to native RProgram [String] => RNativeProg
         rodata_str = pool rodata str_pool
         str_map = pool str map str_pool
         fn_tbl1 = build fn table fndefs fns 5 []
-        fn_tbl = build fn table fields field_tbl fn_name_set (5 + (list str len fn_names)) (list reverse fn_tbl1)
+        fn_tbl = build fn table fields field_tbl fn_name_set (5 + (list len fn_names)) (list reverse fn_tbl1)
         fn_id_map = build fn id map fn_tbl NameMapEmpty
         fn_arity_map = build fn arity map fn_tbl NameMapEmpty
         heavy_set = compute heavy fn set fns
@@ -5568,7 +5556,12 @@ fn :: ops build errors [RFnDef] [String] => [String]
 -- The same with the code of the operations already written (`gen`): the build writes that
 -- code once and takes its errors from here and its text from `cpu gen ir`.
 fn :: gen build errors [RFnDef] [String] CpuGen => [String]
-      gen build errors fns ops gen =  (cpu units errors fns ops gen) :: (idem errors fns (idem names fns fns []) [])
+      gen build errors fns ops gen =
+        -- the processor operations: one text for each error, none without operations
+        cpu_errs = ops ->
+          | [] => []
+          | otherwise => (cpu variant errors fns ops []) :: (cg_errs gen)
+        cpu_errs :: (idem errors fns (idem names fns fns []) [])
 
 -- The code of the processor operations (cpuop.ridgun) goes to the LLVM back end as text; an
 -- error in it stops the build for every target, so a program does not build on one only.
@@ -6039,11 +6032,6 @@ fn :: group literal bytes [RExpr] Int Int [RExpr] => [RExpr]
         | otherwise => group literal bytes ([EInt v] :: xs) size (k + 1) (acc :: [EInt ((v shr (8 * k)) and 255)])
       group literal bytes (_:xs) size k acc =  group literal bytes xs size 0 acc
 
-fn :: packed elem lg String => Int
-      packed elem lg "U16" =  1
-      packed elem lg "U32" =  2
-      packed elem lg _ =  0
-
 -- A tensor a fused expression reads for the last time is given to it, not shared with it: the
 -- name is dropped right after the statement anyway (`dead`), and a tensor with one owner can take
 -- the result in place (`rg_fuse_take`, fuse.ll). A name the statement binds again counts too.
@@ -6104,14 +6092,12 @@ fn :: lower lent to slots RNativeEnv [RExpr] Int Int RNativeCode => RNativeCode
       lower lent to slots env (_:es) sp idx st =
         lower lent to slots env es sp (idx + 1) (nc emit list st [NLoadImmRaw 0, NStoreSlot (sp + idx)] (sp + idx + 1))
 
-fn :: tensor kind or String String => String
-      tensor kind or "U" other =  other
-      tensor kind or kind _ =  kind
-
 fn :: expr tensor raw kind RNativeEnv RExpr => String
       -- a name with no fact of its own may be a function with no parameters: the fact of its
       -- result (`()name`, typecheck.ridgun `fuse fn leaf facts`)
-      expr tensor raw kind env (EVar v) =  tensor kind or (env tensor raw kind env v) (env tensor raw kind env ("()" + v))
+      expr tensor raw kind env (EVar v) =  (env tensor raw kind env v) ->
+        | "U" => env tensor raw kind env ("()" + v)
+        | kind => kind
       expr tensor raw kind env (ECall "#move" ((EVar v):_)) =  env tensor raw kind env v
       expr tensor raw kind env (ECall ":tbl:" (e:_)) =  expr tensor raw kind env e
       expr tensor raw kind env (ECall ":fuse:" ((EStr code):leaves)) =  fuse leaves kind env (fuse toks code) leaves
@@ -6285,12 +6271,21 @@ fn :: lower dim bounds RNativeEnv Int Int Int Int RNativeCode => RNativeCode
 -- apply and the loops run. Slots from sp: the n operands, a dimension and an
 -- index slot per letter, then r (result), r + 1 (sum), r + 2 (product),
 -- r + 3 (base copy), r + 4 ... (index arguments), r + 12 (scratch).
+-- The indices of `a @ b` written without them: a matrix product, as `a_ik @ b_kj`.
+fn :: matmul subs => [String]
+      matmul subs =  ["ik", "kj"]
+
+fn :: matmul spec => String
+      matmul spec =  "ik,kj"
+
+-- Every operand of an einsum is a tensor of Reals: a variable, or an expression whose kind
+-- `show tensor kind` knows (a product `a @ b` inside `a @ b @ c`, a call); up to 1.1.11 only
+-- variables, since the indices could only be written on a name.
 fn :: all real operands RNativeEnv [RExpr] => Bool
       all real operands _ [] =  True
-      all real operands env ((EVar v):es) =
-        | (env tensor kind env v) == "R" => all real operands env es
+      all real operands env (e:es) =
+        | (show tensor kind env e) == "R" => all real operands env es
         | otherwise => False
-      all real operands _ _ =  False
 
 fn :: ein uniq [String] String => String
       ein uniq [] acc =  acc
@@ -6532,7 +6527,12 @@ fn :: show tensor expr list RNativeEnv [RExpr] => [RExpr]
 fn :: show tensor expr RNativeEnv RExpr => RExpr
       show tensor expr env e =
         | (env fn arity env "__rg_tensor_show_real") != 1 => e
-        | otherwise => show tensor wrap (show tensor kind env e) e
+        | otherwise =>
+          (show tensor kind env e) ->
+            | "R" => ECall "__rg_tensor_show_real" [e]
+            | "N" => ECall "__rg_tensor_show_int" [e]
+            | "B" => ECall "__rg_tensor_show_int" [ECall ":u8-words:" [e]]
+            | otherwise => e
 
 fn :: show tensor kind RNativeEnv RExpr => String
       show tensor kind env (EVar v) =  env tensor kind env v
@@ -6542,6 +6542,7 @@ fn :: show tensor kind RNativeEnv RExpr => String
       show tensor kind env (ECall ":tensor-col-slice:" (b:_)) =  show tensor kind env b
       show tensor kind _ (ETensor es) =  literal show kind es ""
       show tensor kind env (EEinsum (e:_) _) =  show tensor kind env e
+      show tensor kind env (EBin OpMatMul l _) =  show tensor kind env l
       show tensor kind env v =  v ->
         | ECall f _ and not (str starts with f ":") => env tensor kind env ("()" + f)
         | otherwise => "U"
@@ -6556,12 +6557,6 @@ fn :: literal show kind [RExpr] String => String
       literal show kind ((EInt _):es) k =  literal show kind es (merge tensor kind k "N")
       literal show kind ((EReal _):es) k =  literal show kind es (merge tensor kind k "R")
       literal show kind _ _ =  "U"
-
-fn :: show tensor wrap String RExpr => RExpr
-      show tensor wrap "R" e =  ECall "__rg_tensor_show_real" [e]
-      show tensor wrap "N" e =  ECall "__rg_tensor_show_int" [e]
-      show tensor wrap "B" e =  ECall "__rg_tensor_show_int" [ECall ":u8-words:" [e]]
-      show tensor wrap _ e =  e
 
 fn :: with gt helpers [RFnDef] => [RFnDef]
       with gt helpers fns =
@@ -6987,7 +6982,9 @@ fn :: cpu bind [CpuBind] String CpuVal => [CpuBind]
 -- ── Expressions ──────────────────────────────────────────────
 
 fn :: cpu expr CpuCtx [CpuBind] RExpr CpuGen => CpuVal CpuGen
-      cpu expr _ env (EVar v) st =  cpu var value (cpu lookup env v) v st
+      cpu expr _ env (EVar v) st =  (cpu lookup env v) ->
+        | CvBad => cpu bad st ("'" + v + "' is not a value of group code")
+        | val => (val, st)
       cpu expr _ _ (EInt n) st =  (CvInt (int to str n), st)
       cpu expr ctx env (EBin bop l r) st =  cpu scalar binop (binop id bop) (cpu args ctx env [l, r] [] st)
       cpu expr ctx env (ETuple es) st =  cpu tuple ctx env es [] st
@@ -7016,10 +7013,6 @@ fn :: cpu scalar binop Int ([CpuVal], CpuGen) => CpuVal CpuGen
       cpu scalar binop id (v, st) =  v ->
         | a:(b:[]) and (cpu is number a) and (cpu is number b) => cpu binop id a b st
         | otherwise => cpu bad st "an operator between values that are not numbers (between groups it is written with subscripts)"
-
-fn :: cpu var value CpuVal String CpuGen => CpuVal CpuGen
-      cpu var value CvBad v st =  cpu bad st ("'" + v + "' is not a value of group code")
-      cpu var value val _ st =  (val, st)
 
 fn :: cpu component CpuVal Int CpuGen => CpuVal CpuGen
       cpu component cpuval i st =  cpuval ->
@@ -7178,11 +7171,8 @@ fn :: cpu lanes elems Int Int CpuVal CpuGen => CpuGen
         g = cpu lanes of v
         st1 = cpu as lanes v g st
         st2 = cg def st1 ("shufflevector " + (cpu lanes ty g) + " " + (cg last st1) + ", " + (cpu lanes ty g) + " poison, <" + (int to str n) + " x i32> <" + (str join (cpu lane indices (n / g) g 0 0 []) ", ") + ">")
-        cpu lanes cut lg n st2
-
-fn :: cpu lanes cut Int Int CpuGen => CpuGen
-      cpu lanes cut 3 _ st =  st
-      cpu lanes cut lg n st =  cg def st ("trunc <" + (int to str n) + " x i64> " + (cg last st) + " to " + (cpu vec ty lg n))
+        | lg == 3 => st2
+        | otherwise => cg def st2 ("trunc <" + (int to str n) + " x i64> " + (cg last st2) + " to " + (cpu vec ty lg n))
 
 -- Row j, `per` times, for each of the g rows.
 fn :: cpu lane indices Int Int Int Int [String] => [String]
@@ -7455,22 +7445,16 @@ fn :: cpu arg text CpuVal => String
       cpu arg text _ =  "i64 0"
 
 -- For an instruction a number is an 8-bit immediate.
-fn :: cpu instr arg CpuVal => String
-      cpu instr arg (CvInt a) =  "i8 " + a
-      cpu instr arg v =  cpu arg text v
-
-fn :: cpu instr ty CpuVal => String
-      cpu instr ty (CvInt _) =  "i8"
-      cpu instr ty (CvGrp lg n _) =  cpu vec ty lg n
-      cpu instr ty _ =  "i64"
-
 fn :: cpu instr args [CpuVal] => [String]
       cpu instr args [] =  []
-      cpu instr args (v:vs) =  [cpu instr arg v] :: (cpu instr args vs)
+      cpu instr args ((CvInt a):vs) =  ["i8 " + a] :: (cpu instr args vs)
+      cpu instr args (v:vs) =  [cpu arg text v] :: (cpu instr args vs)
 
 fn :: cpu instr tys [CpuVal] => [String]
       cpu instr tys [] =  []
-      cpu instr tys (v:vs) =  [cpu instr ty v] :: (cpu instr tys vs)
+      cpu instr tys ((CvInt _):vs) =  ["i8"] :: (cpu instr tys vs)
+      cpu instr tys ((CvGrp lg n _):vs) =  [cpu vec ty lg n] :: (cpu instr tys vs)
+      cpu instr tys (_:vs) =  ["i64"] :: (cpu instr tys vs)
 
 -- The result of an instruction has the shape of its first operand.
 fn :: cpu instruction String Int Int ([CpuVal], CpuGen) => CpuVal CpuGen
@@ -7550,7 +7534,9 @@ fn :: cpu call CpuCtx String ([CpuVal], CpuGen) => CpuVal CpuGen
 fn :: cpu call with CpuCtx String [CpuTy] ([String], CpuGen) => CpuVal CpuGen
       cpu call with ctx name rtys (texts, st) =
         st1 = cg def st ("call " + (cpu ret ty rtys) + " " + (cpu fn name ctx name) + "(" + (str join texts ", ") + ")")
-        cpu call results rtys (cg last st1) st1
+        rtys ->
+          | (CtGrp lg n):[] => (CvGrp lg n (cg last st1), st1)
+          | otherwise => cpu call parts rtys rtys (cg last st1) 0 [] st1
 
 -- The arguments as texts. At a width above 1 a number parameter is a number for each row.
 fn :: cpu call args [CpuTy] [CpuVal] Int [String] CpuGen => [String] CpuGen
@@ -7572,10 +7558,6 @@ fn :: cpu args fit [CpuTy] [CpuVal] => Bool
       cpu args fit (CtInt:ts) (v:vs) =  (cpu is number v) and (cpu args fit ts vs)
       cpu args fit _ _ =  False
 
-fn :: cpu call results [CpuTy] String CpuGen => CpuVal CpuGen
-      cpu call results ((CtGrp lg n):[]) r st =  (CvGrp lg n r, st)
-      cpu call results rtys r st =  cpu call parts rtys rtys r 0 [] st
-
 fn :: cpu call parts [CpuTy] [CpuTy] String Int [CpuVal] CpuGen => CpuVal CpuGen
       cpu call parts _ [] _ _ acc st =  (CvTup acc, st)
       cpu call parts all ((CtGrp lg n):ts) r i acc st =
@@ -7596,10 +7578,6 @@ fn :: cpu body fn CpuCtx String => RFnDef
       cpu body fn ctx name =
         | (cpu sel of (cx_sel ctx) (cpu index of (cx_ops ctx) name 0)) == 0 => cpu find fn (cx_fns ctx) name
         | otherwise => cpu find fn (cx_fns ctx) (cpu variant name name (cpu sel of (cx_sel ctx) (cpu index of (cx_ops ctx) name 0)))
-
-fn :: cpu param names RFnDef => [String]
-      cpu param names (FnDef _ _ _ ((FnCase pats [] _):[])) =  cpu pat names pats []
-      cpu param names _ =  []
 
 fn :: cpu pat names [RPattern] [String] => [String]
       cpu pat names [] acc =  acc
@@ -7641,7 +7619,9 @@ fn :: cpu operation fn CpuCtx String String CpuGen => CpuGen
         body_fn = cpu body fn ctx name
         ptys = cpu wide types (cpu types of (cpu fn params (cpu find fn (cx_fns ctx) name))) (cx_g ctx)
         rtys = cpu wide types (cpu result types (cpu fn ret (cpu find fn (cx_fns ctx) name))) (cx_g ctx)
-        names = cpu param names body_fn
+        names = body_fn ->
+          | FnDef _ _ _ ((FnCase pats [] _):[]) => cpu pat names pats []
+          | otherwise => []
         cpu operation checked (CpuCtx (cx_fns ctx) (cx_ops ctx) (cx_sel ctx) (cx_tag ctx) (cx_g ctx) (cpu body by ctx name)) name feats ptys rtys names (cpu fn body body_fn) st
 
 -- At width g a group type holds g groups.
@@ -7890,18 +7870,16 @@ fn :: cpu wrapper call CpuCtx String [CpuTy] [CpuTy] ([String], CpuGen) => CpuGe
 fn :: cpu wrapper results [CpuTy] [CpuTy] String Int [String] Int CpuGen => CpuGen
       cpu wrapper results all [] _ _ made nargs st =  cpu wrapper end made nargs (cg line st ("  call void @rg_cpu_drop(ptr %slots, i64 " + (int to str nargs) + ")"))
       cpu wrapper results all ((CtGrp lg n):ts) r i made nargs st =
-        st1 = cpu wrapper part all r i st
+        -- result i of the call: the value itself when there is one result; its name is `cg last`
+        st1 = all ->
+          | one:[] => cg def st ("bitcast " + (cpu ir ty one) + " " + r + " to " + (cpu ir ty one))
+          | otherwise => cg def st ("extractvalue " + (cpu ret ty all) + " " + r + ", " + (int to str i))
         st2 = cg def st1 ("call i64 @rg_cpu_new(i64 " + (int to str n) + ", i64 " + (int to str lg) + ", ptr %addr)")
         st3 = cg def st2 "load i64, ptr %addr, align 8"
         st4 = cg def st3 ("inttoptr i64 " + (cg last st3) + " to ptr")
         st5 = cg line st4 ("  store " + (cpu vec ty lg n) + " " + (cg last st1) + ", ptr " + (cg last st4) + ", align 1")
         cpu wrapper results all ts r (i + 1) (made :: [cg last st2]) nargs st5
       cpu wrapper results _ _ _ _ made nargs st =  cpu wrapper end made nargs st
-
--- Result i of the call: the value itself when there is one result. Its name is `cg last`.
-fn :: cpu wrapper part [CpuTy] String Int CpuGen => CpuGen
-      cpu wrapper part (t:[]) r _ st =  cg def st ("bitcast " + (cpu ir ty t) + " " + r + " to " + (cpu ir ty t))
-      cpu wrapper part all r i st =  cg def st ("extractvalue " + (cpu ret ty all) + " " + r + ", " + (int to str i))
 
 fn :: cpu wrapper end [String] Int CpuGen => CpuGen
       cpu wrapper end (one:[]) _ st =  cg line (cg line st ("  ret i64 " + one)) "}}\n"
@@ -8339,10 +8317,3 @@ fn :: cpu gen ir [String] CpuGen => String
 fn :: cpu units text CpuGen => String
       cpu units text st =
         "declare i64 @rg_cpu_has(i64, i64)\ndeclare i64 @rg_cpu_variants()\ndeclare i64 @rg_cpu_rows(i64, i64, i64)\ndeclare void @rg_cpu_check(i64, i64)\ndeclare i64 @rg_cpu_open(i64, i64, i64)\ndeclare i64 @rg_cpu_table(i64, i64)\ndeclare i64 @rg_cpu_new(i64, i64, ptr)\ndeclare i64 @rg_cpu_int(i64)\ndeclare void @rg_cpu_drop(ptr, i64)\ndeclare i64 @rg_cpu_tuple(ptr, i64)\n" + (str join (cg_decls st) "\n") + "\n\n" + (cg_code st)
-
--- What stops the build: one text for each error.
--- `ops` and `gen`: the operations and what `cpu program gen` gave for them; the caller runs it
--- once and takes the errors here and the text from `cpu gen ir`.
-fn :: cpu units errors [RFnDef] [String] CpuGen => [String]
-      cpu units errors _ [] _ =  []
-      cpu units errors fns ops gen =  (cpu variant errors fns ops []) :: (cg_errs gen)

@@ -1,0 +1,32 @@
+-- @tests TS-COMP-020
+-- aspect: result, errors
+-- case: `a @ b` without indices is the matrix product `a_ik @ b_kj`: on Reals written element by element, in a function, in a chain of three, next to the same product with indices, on Ints filled with `with` of two shapes and in a chain; up to 1.1.11 each stopped at run time with "operator on values of wrong type"
+-- source: docs/lang/spec.md "Tensor contraction"; FR-COMP-020; docs/compiler/FINDINGS.md A51
+-- expect-output:
+--   Tensor(shape=[2, 2], data=[2.25, 3.5, 0.0, 4.0])
+--   Tensor(shape=[2, 2], data=[2.25, 3.5, 0.0, 4.0])
+--   Tensor(shape=[2, 2], data=[3.375, 9.25, 0.0, 8.0])
+--   Tensor(shape=[2, 2], data=[2.25, 3.5, 0.0, 4.0])
+--   Tensor(shape=[2, 2], data=[18, 18, 18, 18])
+--   Tensor(shape=[2, 3], data=[108, 108, 108, 108, 108, 108])
+--   Tensor(shape=[2, 2], data=[4.5, 4.5, 4.5, 4.5])
+
+fn :: sq Tensor[Real * 2 * 2] => Tensor[Real * 2 * 2]
+      sq m =  m @ m
+
+fn :: main => ()
+      main =
+        m = Tensor[Real * 2 * 2]
+        m_(0, 0) = 1.5
+        m_(0, 1) = 1.0
+        m_(1, 1) = 2.0
+        echo (m @ m)
+        echo (sq m)
+        echo (m @ m @ m)
+        echo (m_ik @ m_kj)
+        n = Tensor[Int * 2 * 3] with 3
+        k = Tensor[Int * 3 * 2] with 2
+        echo (n @ k)
+        echo (n @ k @ n)
+        r = Tensor[Real * 2 * 2] with 1.5
+        echo (r @ r)

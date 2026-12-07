@@ -109,11 +109,11 @@ fn :: wasm memory items Int Int => [[Int]]
       wasm memory items lo hi =  [wasm limits lo hi]
 
 fn :: wasm global item WasmGlobal => [Int]
-      wasm global item (WasmGlobal t is_mut init) =  [t, wasm bool byte is_mut] :: (init :: [11])
-
-fn :: wasm bool byte Bool => Int
-      wasm bool byte True  =  1
-      wasm bool byte False =  0
+      wasm global item (WasmGlobal t is_mut init) =
+        mut_byte =
+          | is_mut => 1
+          | otherwise => 0
+        [t, mut_byte] :: (init :: [11])
 
 fn :: wasm export item WasmExport => [Int]
       wasm export item (WasmExport n k i) =  (wasm name n) :: ([k] :: (wasm uleb i))
@@ -388,10 +388,6 @@ fn :: wasm global skip [Int] Int Int => Int
 
 -- The minimum size of the module's first table (0 when it has none).
 fn :: wasm table min [WasmSection] => Int
-      wasm table min secs =
-        c = wasm section of 4 secs
-        wasm table min of c
-
-fn :: wasm table min of [Int] => Int
-      wasm table min of [] = 0
-      wasm table min of c = wasm uleb at c 3
+      wasm table min secs =  (wasm section of 4 secs) ->
+        | [] => 0
+        | c => wasm uleb at c 3

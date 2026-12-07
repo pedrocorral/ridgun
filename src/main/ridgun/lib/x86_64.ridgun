@@ -1264,15 +1264,22 @@ fn :: emit x8664 elf kind Int RNativeProg => [Int]
 
 fn :: emit x8664 elf with runtime Bool Int RNativeProg => [Int]
       emit x8664 elf with runtime ir e_type (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) =
-        fns = x86 pick fns ir fns0
-        rt_bytes = x86 pick image ir
+        fns =
+          | ir => x86 mark ir fns True fns0 []
+          | otherwise => x86 old layout fns fns0 []
+        rt_bytes =
+          | ir => build x8664 ir image
+          | otherwise => build x8664 rt kernel
         rt_len = list len rt_bytes
         region2_vaddr = 4198400 + rt_len
         sr = x8664 scan fns fns region2_vaddr []
         rodata_vaddr = x86 rodata vaddr (scan offset sr)
         fn_table = scan labels sr
         code_len = rodata_vaddr - region2_vaddr
-        code_bytes = x86 pick code ir (x86 code with lock (x8664 encode fns fns rodata_vaddr fn_table []))
+        code = x86 code with lock (x8664 encode fns fns rodata_vaddr fn_table [])
+        code_bytes =
+          | ir => x86 reloc code code []
+          | otherwise => code
         main_vaddr = lookup label offset fn_table main_fid
         spawn_vaddr = lookup label offset fn_table spawn_fid
         call2_vaddr = lookup label offset fn_table call2_fid
@@ -1370,15 +1377,3 @@ fn :: x86 builtin bytes Int => [Int]
       x86 builtin bytes 58 =  [83, 72, 137, 251, 72, 139, 59, 190, 2, 0, 0, 0, 72, 184, 178, 87, 64, 0, 0, 0, 0, 0, 255, 208, 72, 133, 192, 116, 22, 72, 137, 223, 72, 184, 245, 23, 64, 0, 0, 0, 0, 0, 255, 208, 184, 6, 0, 0, 0, 235, 25, 191, 58, 0, 0, 0, 72, 137, 222, 186, 1, 0, 0, 0, 72, 184, 75, 183, 64, 0, 0, 0, 0, 0, 255, 208, 91]
       x86 builtin bytes 59 =  [83, 65, 84, 72, 131, 236, 8, 72, 137, 251, 72, 139, 59, 190, 2, 0, 0, 0, 72, 184, 178, 87, 64, 0, 0, 0, 0, 0, 255, 208, 72, 133, 192, 116, 43, 72, 139, 59, 190, 1, 0, 0, 0, 72, 184, 249, 87, 64, 0, 0, 0, 0, 0, 255, 208, 73, 137, 196, 72, 137, 223, 72, 184, 245, 23, 64, 0, 0, 0, 0, 0, 255, 208, 76, 137, 224, 235, 25, 191, 59, 0, 0, 0, 72, 137, 222, 186, 1, 0, 0, 0, 72, 184, 75, 183, 64, 0, 0, 0, 0, 0, 255, 208, 72, 131, 196, 8, 65, 92, 91]
       x86 builtin bytes _ = []
-
-fn :: x86 pick fns Bool [RNativeFn] => [RNativeFn]
-      x86 pick fns True  fns =  x86 mark ir fns True fns []
-      x86 pick fns False fns =  x86 old layout fns fns []
-
-fn :: x86 pick image Bool => [Int]
-      x86 pick image True  =  build x8664 ir image
-      x86 pick image False =  build x8664 rt kernel
-
-fn :: x86 pick code Bool [Int] => [Int]
-      x86 pick code True  code =  x86 reloc code code []
-      x86 pick code False code =  code

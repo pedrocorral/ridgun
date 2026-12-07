@@ -16,8 +16,6 @@ type FmtSig = NoSig | SigInfo String [String] String String [Int] Int Int
 
 type FmtClause = NoClause | ClauseInfo [String] Bool String
 
-type FmtWhereBind = NoWhereBind | WhereBindInfo String String
-
 -- One alternative, `| (p, q) and c => r`: the texts of the patterns of the tuple, the condition (""
 -- when there is none), the result on the line of the alternative ("" when it is below), the lines of
 -- the result below the alternative ([] when it is on the line), the comment at the end of the line of
@@ -127,20 +125,14 @@ fn :: fmt find comment col String Int Int => Int
 fn :: fmt strip comment String => String
       fmt strip comment line   =
         c_col = fmt find comment col line 0 (str len line)
-        fmt strip comment at line c_col
-
-fn :: fmt strip comment at String Int => String
-      fmt strip comment at line -1 = fmt trim right line
-      fmt strip comment at line c_col = fmt trim right (str slice line 0 c_col)
+        | c_col == -1 => fmt trim right line
+        | otherwise => fmt trim right (str slice line 0 c_col)
 
 fn :: fmt extract comment String => String
       fmt extract comment line   =
         c_col = fmt find comment col line 0 (str len line)
-        fmt extract comment at line c_col
-
-fn :: fmt extract comment at String Int => String
-      fmt extract comment at _ -1 = ""
-      fmt extract comment at line c_col = fmt trim right (str slice line c_col (str len line))
+        | c_col == -1 => ""
+        | otherwise => fmt trim right (str slice line c_col (str len line))
 
 -- ── Line Token Scanner (`ridgun--scan-tokens-with-cols`) ─────
 
@@ -258,7 +250,7 @@ fn :: fmt append comment String String => String
       fmt append comment ""     cmt    =  cmt
       fmt append comment core   cmt    =  core + " " + cmt
 
--- ── Clause & `where` Binding Recognition ─────────────────────
+-- ── Clause Recognition ───────────────────────────────────────
 
 fn :: fmt has fat arrow [FmtToken] => Bool
       fmt has fat arrow []         =  False
@@ -320,15 +312,15 @@ fn :: fmt sig base col from FmtSig => Int
 fn :: fmt clause matches sig String [String] [String] => Bool
       fmt clause matches sig _ _ [] = False
       fmt clause matches sig "fn" sig_lhs clause_lhs =
-        (list str len clause_lhs) == (list str len sig_lhs) and (fmt str head clause_lhs) == (fmt str head sig_lhs)
+        (list len clause_lhs) == (list len sig_lhs) and (fmt str head clause_lhs) == (fmt str head sig_lhs)
       fmt clause matches sig "bare_fn" sig_lhs clause_lhs =
-        (list str len clause_lhs) == (list str len sig_lhs) and (fmt str head clause_lhs) == (fmt str head sig_lhs)
+        (list len clause_lhs) == (list len sig_lhs) and (fmt str head clause_lhs) == (fmt str head sig_lhs)
       fmt clause matches sig "op" sig_lhs clause_lhs =
-        (list str len clause_lhs) == (list str len sig_lhs) and (fmt op tokens match sig_lhs clause_lhs)
+        (list len clause_lhs) == (list len sig_lhs) and (fmt op tokens match sig_lhs clause_lhs)
       fmt clause matches sig "bare_op" sig_lhs clause_lhs =
-        (list str len clause_lhs) == (list str len sig_lhs) and (fmt op tokens match sig_lhs clause_lhs)
+        (list len clause_lhs) == (list len sig_lhs) and (fmt op tokens match sig_lhs clause_lhs)
       fmt clause matches sig "arch" sig_lhs clause_lhs =
-        fmt clause matches sig "fn" sig_lhs (fmt variant head clause_lhs (list str len sig_lhs))
+        fmt clause matches sig "fn" sig_lhs (fmt variant head clause_lhs (list len sig_lhs))
       fmt clause matches sig "idem" sig_lhs clause_lhs =
         fmt clause matches sig "fn" sig_lhs clause_lhs
       fmt clause matches sig _ _ _ = False
@@ -373,39 +365,6 @@ fn :: fmt parse clause line FmtSig String Bool => FmtClause
               | lhs and (fmt clause matches sig kind sig_lhs lhs) and next_is_guard => ClauseInfo lhs False ""
               | otherwise => NoClause
 
-fn :: fmt find where arrow [FmtToken] => Int
-      fmt find where arrow []         =  -1
-      fmt find where arrow ((FmtTok "->" col):_) = col
-      fmt find where arrow (_:rest)   =  fmt find where arrow rest
-
--- The flag is False in every call, on purpose (docs/compiler/FINDINGS.md, A35): the language
--- has no `where` part any more, and `->` is the pipe now. With the flag set, every body line
--- with a pipe (`xs -> map f`) would be written as a binding, with its `->` on the column of `=>`.
-fn :: fmt parse where line String Bool => FmtWhereBind
-      fmt parse where line _ False = NoWhereBind
-      fmt parse where line line True =
-        clean = fmt strip comment line
-        tr = fmt trim clean
-        fmt parse where clean line clean tr
-
-fn :: fmt parse where clean String String String => FmtWhereBind
-      fmt parse where clean _ _ "" = NoWhereBind
-      fmt parse where clean line clean tr =
-        | (str starts with tr "|") or (fmt is top decl line tr) => NoWhereBind
-        | otherwise => fmt build where bind line clean (fmt find where arrow (fmt scan tokens clean))
-
-fn :: fmt build where bind String String Int => FmtWhereBind
-      fmt build where bind _ _ -1 = NoWhereBind
-      fmt build where bind line clean arrow_col =
-        lhs = fmt trim (str slice clean 0 arrow_col)
-        rhs = fmt trim (str slice line (arrow_col + 2) (str len line))
-        fmt check where nonempty lhs rhs
-
-fn :: fmt check where nonempty String String => FmtWhereBind
-      fmt check where nonempty "" _ = NoWhereBind
-      fmt check where nonempty _ "" = NoWhereBind
-      fmt check where nonempty lhs rhs = WhereBindInfo lhs rhs
-
 -- ── Group Column Geometry Calculation ────────────────────────
 
 fn :: fmt map str lens [String] => [Int]
@@ -436,24 +395,15 @@ fn :: fmt end col [Int]  Int     => Int
 fn :: fmt guards of head String [String] => Bool
       fmt guards of head line rest =  (fmt next nonblank is guard rest) and (fmt leading indent (fmt next code line rest)) > (fmt leading indent line)
 
-fn :: fmt scan group widths FmtSig [String] [Int] Int Bool => [Int] Int
-      fmt scan group widths _ [] widths max_where _ = (widths, max_where)
-      fmt scan group widths sig (line:rest) widths max_where in_where =
-        tr_clean = fmt trim (fmt strip comment line)
-        next_is_guard = fmt guards of head line rest
-        cl = fmt parse clause line sig line next_is_guard
-        wb = fmt parse where line line in_where
-        fmt scan group step sig tr_clean rest widths max_where in_where cl wb
-
-fn :: fmt scan group step FmtSig String [String] [Int] Int Bool FmtClause FmtWhereBind => [Int] Int
-      fmt scan group step sig _ rest widths max_where _ (ClauseInfo c_lhs _ _) _ =
-        fmt scan group widths sig rest (fmt max widths widths c_lhs) max_where False
-      fmt scan group step sig _ rest widths max_where in_where NoClause (WhereBindInfo w_lhs _) =
-        w_end = (fmt sig base col from sig) + 4 + (str len w_lhs) + 1
-        fmt scan group widths sig rest widths (fmt max max_where w_end) in_where
-      fmt scan group step sig tr_clean rest widths max_where in_where NoClause NoWhereBind =
-        | str starts with tr_clean "|" => fmt scan group widths sig rest widths max_where False
-        | otherwise => fmt scan group widths sig rest widths max_where in_where
+-- The widths of the slots of the signature: each the widest of the signature and the clause heads.
+-- Up to 1.1.11 it also took the widths of `where` bindings (`name -> e`), a part the language no
+-- longer has; the flag that turned that on was False in every call (FINDINGS A35), so that code
+-- was removed with the type `FmtWhereBind`.
+fn :: fmt scan group widths FmtSig [String] [Int] => [Int]
+      fmt scan group widths _ [] widths =  widths
+      fmt scan group widths sig (line:rest) widths =  (fmt parse clause line sig line (fmt guards of head line rest)) ->
+        | (ClauseInfo c_lhs _ _) => fmt scan group widths sig rest (fmt max widths widths c_lhs)
+        | otherwise => fmt scan group widths sig rest widths
 
 -- The clause heads of a group are the lines at the column of its first line (or left of it). A line
 -- further right is in a body, even when it starts with the name of the function (a call of the
@@ -476,8 +426,8 @@ fn :: fmt compute group geometry FmtSig [String] => FmtSig
       fmt compute group geometry (SigInfo kind lhs_strs arrow_s ret_s _ _ _) group_lines =
         init_widths = fmt map str lens lhs_strs
         base_sig = SigInfo kind lhs_strs arrow_s ret_s [] 0 0
-        scan_res = fmt scan group widths base_sig (fmt head lines group_lines) init_widths 0 False
-        fmt finish group geometry kind lhs_strs arrow_s ret_s scan_res
+        widths = fmt scan group widths base_sig (fmt head lines group_lines) init_widths
+        fmt finish group geometry kind lhs_strs arrow_s ret_s widths
 
 fn :: fmt count op params [String]   => Int
       fmt count op params []         =  0
@@ -485,20 +435,16 @@ fn :: fmt count op params [String]   => Int
         | fmt is sig type tok tok => 1 + (fmt count op params rest)
         | otherwise => fmt count op params rest
 
-fn :: fmt count sig params String [String] => Int
-      fmt count sig params "fn" lhs_strs = (list str len lhs_strs) - 1
-      fmt count sig params "bare_fn" lhs_strs = (list str len lhs_strs) - 1
-      fmt count sig params _ lhs_strs = fmt count op params lhs_strs
-
-fn :: fmt finish group geometry String [String] String String ([Int], Int) => FmtSig
-      fmt finish group geometry kind lhs_strs arrow_s ret_s (widths, max_where) =
+fn :: fmt finish group geometry String [String] String String [Int] => FmtSig
+      fmt finish group geometry kind lhs_strs arrow_s ret_s widths =
         base_col = fmt sig base col kind
         sig_cols = fmt build col starts widths base_col
-        end_col = fmt end col widths base_col
-        arrow_col = fmt max end_col max_where
+        arrow_col = fmt end col widths base_col
         ret_col = arrow_col + (str len arrow_s) + 1
         total_sig_len = ret_col + (str len ret_s)
-        num_params = fmt count sig params kind lhs_strs
+        num_params =
+          | kind == "fn" or kind == "bare_fn" => (list len lhs_strs) - 1
+          | otherwise => fmt count op params lhs_strs
         fmt select group geometry kind lhs_strs arrow_s ret_s sig_cols arrow_col ret_col num_params total_sig_len
 
 fn :: fmt select group geometry String [String] String String [Int] Int Int Int Int => FmtSig
@@ -516,16 +462,14 @@ fn :: fmt pad lhs tokens [String] [Int] Int String => String
         pad_n = fmt max 1 (target_col - (str len acc))
         fmt pad lhs tokens rest sig_cols (idx + 1) (acc + (fmt spaces pad_n) + tok)
 
-fn :: fmt sig prefix String    String    => String
-      fmt sig prefix "bare_fn" first_tok =  first_tok
-      fmt sig prefix "bare_op" first_tok =  first_tok
-      fmt sig prefix kind      first_tok =  kind + " :: " + first_tok
-
 fn :: fmt format sig line FmtSig => String
       fmt format sig line NoSig  =  ""
       fmt format sig line (SigInfo _ [] _ _ _ _ _) = ""
       fmt format sig line (SigInfo kind (first_tok:rest_toks) arrow_s ret_s sig_cols arrow_col _) =
-        lhs_out = fmt pad lhs tokens rest_toks sig_cols 1 (fmt sig prefix kind first_tok)
+        prefix =
+          | kind == "bare_fn" or kind == "bare_op" => first_tok
+          | otherwise => kind + " :: " + first_tok
+        lhs_out = fmt pad lhs tokens rest_toks sig_cols 1 prefix
         pad_arrow = fmt max 1 (arrow_col - (str len lhs_out))
         lhs_out + (fmt spaces pad_arrow) + arrow_s + " " + ret_s
 
@@ -554,15 +498,6 @@ fn :: fmt finish clause rhs String Bool String Int Int => String
         with_eq = lhs_out + (fmt spaces pad_eq) + "="
         pad_rhs = fmt max 1 (ret_col - (str len with_eq))
         with_eq + (fmt spaces pad_rhs) + rhs
-
-fn :: fmt format where line FmtSig String String => String
-      fmt format where line NoSig lhs rhs = "    " + lhs + " -> " + rhs
-      fmt format where line (SigInfo kind _ _ _ _ arrow_col ret_col) lhs rhs =
-        lhs_out = (fmt spaces ((fmt sig base col kind) + 4)) + lhs
-        pad_arrow = fmt max 1 (arrow_col - (str len lhs_out))
-        with_arrow = lhs_out + (fmt spaces pad_arrow) + "->"
-        pad_rhs = fmt max 1 (ret_col - (str len with_arrow))
-        with_arrow + (fmt spaces pad_rhs) + rhs
 
 -- ── Structural Block & Group Formatting ──────────────────────
 
@@ -771,38 +706,33 @@ fn :: fmt guard indent clean Int Int Int String String => Int
         | str starts with prev_clean "|" => fmt max base_g prev_indent
         | otherwise => base_g
 
-fn :: fmt format group body FmtSig [String] Int String Bool => [String]
-      fmt format group body _ [] _ _ _ = []
-      fmt format group body geom (line:rest) prev_indent prev_text in_where =
+fn :: fmt format group body FmtSig [String] Int String => [String]
+      fmt format group body _ [] _ _ = []
+      fmt format group body geom (line:rest) prev_indent prev_text =
         tr = fmt trim line
         tr_clean = fmt trim (fmt strip comment line)
         orig_indent = fmt leading indent line
-        next_is_guard = fmt guards of head line rest
-        cl = fmt parse clause line geom line next_is_guard
-        wb = fmt parse where line line in_where
-        fmt format group line geom line tr tr_clean orig_indent rest prev_indent prev_text in_where cl wb
+        cl = fmt parse clause line geom line (fmt guards of head line rest)
+        fmt format group line geom tr tr_clean orig_indent rest prev_indent prev_text cl
 
-fn :: fmt format group line FmtSig String String String Int [String] Int String Bool FmtClause FmtWhereBind => [String]
-      fmt format group line geom _ "" _ _ rest prev_indent prev_text in_where _ _ =
-        [""] :: (fmt format group body geom rest prev_indent prev_text in_where)
-      fmt format group line geom _ tr tr_clean orig_indent rest prev_indent prev_text in_where cl wb =
-        | orig_indent == 0 and (str starts with tr "--") => [tr] :: (fmt format group body geom rest prev_indent prev_text in_where)
-        | otherwise => (cl, wb) ->
-          | ((ClauseInfo c_lhs has_eq rhs), _) =>
+fn :: fmt format group line FmtSig String String Int [String] Int String FmtClause => [String]
+      fmt format group line geom "" _ _ rest prev_indent prev_text _ =
+        [""] :: (fmt format group body geom rest prev_indent prev_text)
+      fmt format group line geom tr tr_clean orig_indent rest prev_indent prev_text cl =
+        | orig_indent == 0 and (str starts with tr "--") => [tr] :: (fmt format group body geom rest prev_indent prev_text)
+        | otherwise => cl ->
+          | (ClauseInfo c_lhs has_eq rhs) =>
             f_line = fmt clause text geom tr c_lhs has_eq rhs
-            [f_line] :: (fmt format group body geom rest (fmt sig base col from geom) f_line False)
-          | (NoClause, (WhereBindInfo w_lhs w_rhs)) =>
-            f_line = fmt format where line geom w_lhs w_rhs
-            [f_line] :: (fmt format group body geom rest ((fmt sig base col from geom) + 4) f_line in_where)
-          | (NoClause, NoWhereBind) =>
-            | str starts with tr_clean "||" => [(fmt spaces ((fmt sig base col from geom) + 2)) + tr] :: (fmt format group body geom rest ((fmt sig base col from geom) + 2) tr False)
+            [f_line] :: (fmt format group body geom rest (fmt sig base col from geom) f_line)
+          | NoClause =>
+            | str starts with tr_clean "||" => [(fmt spaces ((fmt sig base col from geom) + 2)) + tr] :: (fmt format group body geom rest ((fmt sig base col from geom) + 2) tr)
             | str starts with tr_clean "|" =>
               g_ind = fmt guard indent ((fmt sig base col from geom) + 2) orig_indent prev_indent prev_text
-              [(fmt spaces g_ind) + tr] :: (fmt format group body geom rest g_ind tr False)
-            | str starts with tr "--" => [fmt indent body line (fmt body floor geom) prev_indent prev_text tr] :: (fmt format group body geom rest prev_indent prev_text in_where)
+              [(fmt spaces g_ind) + tr] :: (fmt format group body geom rest g_ind tr)
+            | str starts with tr "--" => [fmt indent body line (fmt body floor geom) prev_indent prev_text tr] :: (fmt format group body geom rest prev_indent prev_text)
             | otherwise =>
               b_ind = fmt kept dedent (fmt body floor geom) orig_indent (fmt next body indent (fmt body floor geom) prev_indent prev_text)
-              [(fmt spaces b_ind) + tr] :: (fmt format group body geom rest b_ind tr in_where)
+              [(fmt spaces b_ind) + tr] :: (fmt format group body geom rest b_ind tr)
 
 -- low_col: the least column a line goes back to after a guard or the end of a block.
 fn :: fmt next body indent Int Int String => Int
@@ -879,7 +809,10 @@ fn :: fmt param alternatives walk FmtSig [String] => [String]
       fmt param alternatives walk _ [] =  []
       fmt param alternatives walk sig (l:ls) =
         alternative_lines = fmt take deeper lines ls (fmt leading indent l)
-        fmt param alternatives step sig l ls (fmt param alternatives ended sig l alternative_lines (list drop ls (list len alternative_lines))) (list len alternative_lines)
+        count = list len alternative_lines
+        (fmt param alternatives ended sig l alternative_lines (list drop ls count)) ->
+          | [] => [l] :: (fmt param alternatives walk sig ls)
+          | out => out :: (fmt param alternatives walk sig (list drop ls count))
 
 -- The alternatives end where the clause ends: the first line after them that is not blank and not only a
 -- comment is no deeper than the clause.
@@ -893,10 +826,6 @@ fn :: fmt next code deeper [String] Int => Bool
       fmt next code deeper (l:ls) ind =
         | (fmt trim (fmt strip comment l)) == "" => fmt next code deeper ls ind
         | otherwise => (fmt leading indent l) > ind
-
-fn :: fmt param alternatives step FmtSig String [String] [String] Int => [String]
-      fmt param alternatives step sig l ls [] _ =  [l] :: (fmt param alternatives walk sig ls)
-      fmt param alternatives step sig _ ls out count =  out :: (fmt param alternatives walk sig (list drop ls count))
 
 -- The lines deeper than `ind` that follow, with the blank lines between them (not those after).
 -- The lines deeper than `ind` that follow, with the blank lines and the lines of comments
@@ -915,14 +844,12 @@ fn :: fmt param alternatives rewrite FmtSig String [String] => [String]
       fmt param alternatives rewrite _ _ [] =  []
       fmt param alternatives rewrite (SigInfo kind sig_lhs _ _ _ _ _) l alternative_lines =
         code = fmt strip comment l
-        fmt param alternatives noted (fmt extract comment l) (fmt leading indent l) (fmt param alternatives head kind sig_lhs code (fmt split clause eq (fmt scan tokens code) []) alternative_lines)
+        cmt = fmt extract comment l
+        out = fmt param alternatives head kind sig_lhs code (fmt split clause eq (fmt scan tokens code) []) alternative_lines
+        -- The comment of the clause, on a line of its own before the clauses.
+        | (list len out) == 0 or cmt == "" => out
+        | otherwise => [(fmt spaces (fmt leading indent l)) + cmt] :: out
       fmt param alternatives rewrite _ _ _ =  []
-
--- The comment of the clause, on a line of its own before the clauses.
-fn :: fmt param alternatives noted String Int [String] => [String]
-      fmt param alternatives noted _ _ [] =  []
-      fmt param alternatives noted "" _ out =  out
-      fmt param alternatives noted cmt ind out =  [(fmt spaces ind) + cmt] :: out
 
 fn :: fmt param alternatives head String [String] String ([String], Bool, Int) [String] => [String]
       fmt param alternatives head kind sig_lhs l (lhs, True, eq_col) alternative_lines =
@@ -1104,31 +1031,37 @@ fn :: fmt write groups [String] [String] Int [FmtAlternative] [ClauseGroup] => [
       fmt write groups _ _ _ _ [] =  []
       fmt write groups names params ind alternatives ((ClauseGroup picks first count):rest) =
         group = list take (list drop alternatives first) count
-        head = (fmt spaces ind) + (fmt join words (names :: (fmt pick texts picks params (fmt alternative slots group))))
+        slots = group ->
+          | ((FmtAlternative s _ _ _ _ _):_) => s
+          | otherwise => []
+        head = (fmt spaces ind) + (fmt join words (names :: (fmt pick texts picks params slots)))
         (fmt write group head ind group) :: (fmt write groups names params ind alternatives rest)
-
-fn :: fmt alternative slots [FmtAlternative] => [String]
-      fmt alternative slots ((FmtAlternative slots _ _ _ _ _):_) =  slots
-      fmt alternative slots _ =  []
 
 fn :: fmt write group String Int [FmtAlternative] => [String]
       fmt write group head ind ((FmtAlternative _ _ "" block note lead):[]) =  (fmt lead lines lead ind) :: [fmt append comment (head + " =") note] :: (fmt moved block block (ind + 2))
       fmt write group head ind ((FmtAlternative _ _ result _ note lead):[]) =  (fmt lead lines lead ind) :: [fmt append comment (head + " =  " + result) note]
-      fmt write group head ind alternatives =  (fmt lead lines (fmt first lead alternatives) ind) :: [head + " ="] :: (fmt write guards ind alternatives True)
-
-fn :: fmt first lead [FmtAlternative] => [String]
-      fmt first lead ((FmtAlternative _ _ _ _ _ lead):_) =  lead
-      fmt first lead _ =  []
+      fmt write group head ind alternatives =
+        lead = alternatives ->
+          | ((FmtAlternative _ _ _ _ _ first_lead):_) => first_lead
+          | otherwise => []
+        (fmt lead lines lead ind) :: [head + " ="] :: (fmt write guards ind alternatives True)
 
 -- The guards of one clause; the comments before its first alternative are already before the clause.
 fn :: fmt write guards Int [FmtAlternative] Bool => [String]
       fmt write guards _ [] _ =  []
-      fmt write guards ind ((FmtAlternative _ cond result block note lead):rest) first =  (fmt guard lead lead ind first) :: (fmt write guard ind (fmt guard word cond) result block note) :: (fmt write guards ind rest False)
+      fmt write guards ind ((FmtAlternative _ cond result block note lead):rest) first =
+        lead_out =
+          | first => []
+          | otherwise => fmt lead lines lead (ind + 2)
+        word =
+          | cond == "" => "otherwise"
+          | otherwise => cond
+        guard_head = (fmt spaces (ind + 2)) + "| " + word + " =>"
+        guard_out =
+          | result == "" => [fmt append comment guard_head note] :: (fmt moved block block (ind + 4))
+          | otherwise => [fmt append comment (guard_head + " " + result) note]
+        lead_out :: guard_out :: (fmt write guards ind rest False)
       fmt write guards ind (_:rest) _ =  fmt write guards ind rest False
-
-fn :: fmt guard lead [String] Int Bool => [String]
-      fmt guard lead _ _ True =  []
-      fmt guard lead lead ind False =  fmt lead lines lead (ind + 2)
 
 -- Lines of comments before an alternative: one at the start of its line stays there, the others go to the
 -- column of the line they are before; a blank line stays blank.
@@ -1140,14 +1073,6 @@ fn :: fmt lead line String Int => String
         | (fmt trim x) == "" => ""
         | (fmt leading indent x) == 0 => fmt trim x
         | otherwise => (fmt spaces col) + (fmt trim x)
-
-fn :: fmt guard word String => String
-      fmt guard word "" =  "otherwise"
-      fmt guard word cond =  cond
-
-fn :: fmt write guard Int String String [String] String => [String]
-      fmt write guard ind cond "" block note =  [fmt append comment ((fmt spaces (ind + 2)) + "| " + cond + " =>") note] :: (fmt moved block block (ind + 4))
-      fmt write guard ind cond result _ note =  [fmt append comment ((fmt spaces (ind + 2)) + "| " + cond + " => " + result) note]
 
 -- The lines of a result below its alternative, moved so the first is at `col`; the others keep their
 -- place against it, and a blank line stays blank.
@@ -1219,7 +1144,7 @@ fn :: fmt run sig group FmtSig ([String], [String]) => [String]
         geom = fmt compute group geometry raw_sig lifted
         sig_line = fmt format sig line geom
         body_in = fmt param alternatives as clauses raw_sig lifted
-        body_lines = fmt keep levels body_in (fmt format group body geom body_in (fmt sig base col from geom) "" False) []
+        body_lines = fmt keep levels body_in (fmt format group body geom body_in (fmt sig base col from geom) "") []
         [sig_line] :: body_lines :: (fmt format top lines rem_lines 0 "")
 
 fn :: fmt format non sig top String [String] Int String => [String]

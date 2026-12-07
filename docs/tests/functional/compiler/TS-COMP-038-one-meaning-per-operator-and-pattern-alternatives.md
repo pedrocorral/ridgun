@@ -43,7 +43,7 @@ automated_in:
 | `alternatives_in_parentheses_are_a_function` | AC 7, 8 | a pipeline step on several lines, `map`, `filter`, a parameter, a captured name |
 | `maybe_nothing_and_some_are_the_optional_type` | AC 9 | signatures, clauses, a tensor of `Maybe`, equality, `echo` |
 | `option_and_none_do_not_build` | AC 10 | the message for `Option` and `None` |
-| `alternatives_cost_no_more_than_a_function_with_clauses` | speed | alternatives given to a function take no more than 1.1 times a named function with the same clauses |
+| `alternatives_cost_no_more_than_a_function_with_clauses` | speed | alternatives given to a function take no more than 1.25 times a named function with the same clauses, the best of five runs of each (from 1.1.12; up to 1.1.11 one run and 1.1 times, which failed in about half the gates: the lifted function is the same IR as the named one, and the best times differ by 7 to 8 % from where the code lands in memory) |
 | `alternatives_in_a_loop_keep_their_memory` | memory | a million calls of alternatives that make texts stay under 20 MB |
 | `alternatives_add_to_a_list_they_captured` | AC 8 | alternatives after `->` and in parentheses add to a captured list with `::` |
 | `a_value_that_is_not_a_list_beside_concat_does_not_build` | AC 8 | a number beside `::` inside alternatives is still refused |

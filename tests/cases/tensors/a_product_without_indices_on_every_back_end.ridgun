@@ -1,0 +1,44 @@
+-- @tests TS-COMP-020
+-- aspect: targets, result
+-- case: `a @ b` without indices on matrices that are not square (2 by 3 and 3 by 2, both orders) gives the same products with Reals and with Ints on every back end: LLVM takes its native path for two rank-2 Real operands, the others the loops
+-- source: docs/lang/spec.md "Tensor contraction"; FR-COMP-020 (implementation status 0.9.45: a native path for two rank-2 operands on LLVM)
+-- expect-output:
+--   Tensor(shape=[2, 2], data=[58.0, 64.0, 139.0, 154.0])
+--   Tensor(shape=[3, 3], data=[39.0, 54.0, 69.0, 49.0, 68.0, 87.0, 59.0, 82.0, 105.0])
+--   Tensor(shape=[2, 2], data=[58, 64, 139, 154])
+--   Tensor(shape=[3, 3], data=[39, 54, 69, 49, 68, 87, 59, 82, 105])
+
+fn :: main => ()
+      main =
+        a = Tensor[Real * 2 * 3]
+        a_(0, 0) = 1.0
+        a_(0, 1) = 2.0
+        a_(0, 2) = 3.0
+        a_(1, 0) = 4.0
+        a_(1, 1) = 5.0
+        a_(1, 2) = 6.0
+        b = Tensor[Real * 3 * 2]
+        b_(0, 0) = 7.0
+        b_(0, 1) = 8.0
+        b_(1, 0) = 9.0
+        b_(1, 1) = 10.0
+        b_(2, 0) = 11.0
+        b_(2, 1) = 12.0
+        echo (a @ b)
+        echo (b @ a)
+        ai = Tensor[Int * 2 * 3]
+        ai_(0, 0) = 1
+        ai_(0, 1) = 2
+        ai_(0, 2) = 3
+        ai_(1, 0) = 4
+        ai_(1, 1) = 5
+        ai_(1, 2) = 6
+        bi = Tensor[Int * 3 * 2]
+        bi_(0, 0) = 7
+        bi_(0, 1) = 8
+        bi_(1, 0) = 9
+        bi_(1, 1) = 10
+        bi_(2, 0) = 11
+        bi_(2, 1) = 12
+        echo (ai @ bi)
+        echo (bi @ ai)

@@ -535,6 +535,8 @@ T = A_sdf @ B_ndf
 -- Equivalent to: np.einsum('sdf,ndf->sn', A, B)
 ```
 
+Written **without indices**, `A @ B` is the matrix product of two tensors of rank 2, the same as `A_ik @ B_kj`; a chain `A @ B @ C` is `(A @ B) @ C`. A known rank other than 2 is a build error; for other ranks write the indices.
+
 Contraction works across **multiple tensors** in a single expression:
 
 ```ridgun

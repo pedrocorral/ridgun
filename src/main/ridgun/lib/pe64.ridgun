@@ -277,7 +277,9 @@ fn :: patch ud2 walk [Int] Int Int [Int] [Int] => [Int]
       patch ud2 walk []     _ s _  acc =  patch ud2 fail s acc
       patch ud2 walk (b:bs) i s ss acc =
         | i < s => patch ud2 walk bs (i + 1) s ss (acc :: [b])
-        | i == s and b == 15 and (list nth or bs 0 0) == 5 => patch ud2 next (list drop bs 1) (i + 2) ss (acc :: [15, 11])
+        | i == s and b == 15 and (list nth or bs 0 0) == 5 => ss ->
+          | [] => (acc :: [15, 11]) :: (list drop bs 1)
+          | (next_s:rest_s) => patch ud2 walk (list drop bs 1) (i + 2) next_s rest_s (acc :: [15, 11])
         | otherwise => patch ud2 fail s (acc :: [b] :: bs)
 
 fn :: patch ud2 fail Int [Int] => [Int]
@@ -285,10 +287,6 @@ fn :: patch ud2 fail Int [Int] => [Int]
         echo "[ridgunc] internal error: the Windows image has no `syscall` (15, 5) at offset {s} of the bytes to patch; the list of sites does not match the code. Please report it."
         sys exit 70
         bytes
-
-fn :: patch ud2 next [Int] Int [Int] [Int] => [Int]
-      patch ud2 next bytes _ []     acc =  acc :: bytes
-      patch ud2 next bytes i (s:ss) acc =  patch ud2 walk bytes i s ss acc
 
 -- `x8664 encode instrs` / `x8664 encode fns` with the sites of each instruction patched.
 fn :: win encode instrs [RNativeInstr] Int Int Int Int [RLabelEntry] [RLabelEntry] [Int] => [Int]

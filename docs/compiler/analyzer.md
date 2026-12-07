@@ -110,7 +110,6 @@ Two bindings of a where-block that do not depend on each other must not touch th
 |---|---|---|---|
 | `are disjoint slices` | 404 | True when both bindings write `var` with indexes and their first indexes differ. | Only the first index is compared. |
 | `collect bind accesses` | 384 | For one binding: gives (names it reads, names it mutates). The mutated names start with the target when the binding has indexes, then `collect expr effects` adds to them. | Takes the map of the summaries, which `check all fns safety` builds once for the program. `check pair conflict` calls it twice for each pair of concurrent bindings. The current function is given as `""`. |
-| `init target mut` | 417 | `[target]` when the binding has indexes, else `[]`. | |
 | `extract reads and muts` | 421 | Gives (reads, mutated names of the triple). | |
 | `check vars conflict` | 424 | For each mutated name `v`: when both bindings read or mutate `v` and their slices are not disjoint, gives `ErrParallelMutation fn_name v`. | Not a tail call in the error branch. |
 | `check pair conflict` | 404 | Gets the accesses of two bindings and checks them. | Two calls to `collect bind accesses`. |
@@ -160,4 +159,4 @@ A variable sent through a channel or to an agent must not be used after the send
 | `format summaries` | 697 | Gives the text of each summary. | |
 | `analyze rprogram` | 700 | Takes the program; gives `name:Strategy` for every function. | Runs `infer all summaries` (two passes). |
 
-Functions documented: 101
+Functions documented: 100

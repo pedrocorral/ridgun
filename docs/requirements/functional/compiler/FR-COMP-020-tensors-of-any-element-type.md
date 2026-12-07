@@ -59,6 +59,7 @@ verified_by: [TS-COMP-020]
   - Creating a GenTensor of n elements is one allocation and n clones (`NGtConv` mode 5), not n list appends: 1,000,000 `String` elements in about 20 ms instead of 790 ms.
   - `@` on `Tensor[Real]` operands computes with `Real`s (loops; on LLVM a native path for two rank-2 operands). Before, it multiplied the f64 bits as integers and gave zeros.
   - Known gap: a generic function that reads a numeric `Tensor[Real]` (made with `Tensor[Real * n]`, not generically) gets the f64 bits as an `Int`, because a numeric tensor does not record its element type at run time.
+- 1.1.12: `A @ B` without indices is the matrix product of two rank-2 tensors, compiled as `A_ik @ B_kj` (Int and Real, a chain, a call as operand). Before, it built and stopped at run time with "operator on values of wrong type" (FINDINGS A51). A known rank other than 2 is a build error.
 
 ## Open questions
 - Copying a tensor inside a list, an ADT or a record on send (today a compile error, §13).

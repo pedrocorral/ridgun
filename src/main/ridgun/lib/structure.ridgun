@@ -197,11 +197,6 @@ fn :: struct drop blank [String] => [String]
         | struct is blank l 0 (str len l) => struct drop blank ls
         | otherwise => [l] :: ls
 
--- The head of the file: a paragraph of comments at the top, followed by a blank line.
-fn :: struct head of [StructBlock] => [String] [StructBlock]
-      struct head of ((StructBlock k n lines):rest) =  struct head split (struct comment run lines) lines k n rest
-      struct head of [] =  ([], [])
-
 fn :: struct head split Int [String] Int String [StructBlock] => [String] [StructBlock]
       struct head split 0 lines k n rest =  ([], [StructBlock k n lines] :: rest)
       struct head split c lines k n rest =
@@ -470,7 +465,11 @@ fn :: struct proposal String RProgram => [[String]]
 fn :: struct proposal of ([StructBlock] [String]) RProgram => [[String]]
       struct proposal of (blocks, end_lines) (Program fns _) =
         refs = struct refs map fns NameMapEmpty
-        struct proposal split (struct head of blocks) end_lines refs
+        -- The head of the file: a paragraph of comments at the top, followed by a blank line.
+        head = blocks ->
+          | ((StructBlock k n lines):rest) => struct head split (struct comment run lines) lines k n rest
+          | [] => ([], [])
+        struct proposal split head end_lines refs
 
 fn :: struct proposal split ([String] [StructBlock]) [String] (RNameMap [String]) => [[String]]
       struct proposal split (top, blocks) end_lines refs =
