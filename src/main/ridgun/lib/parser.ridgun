@@ -7762,12 +7762,14 @@ fn :: add mod import step String String [RModAlias] => [RModAlias]
 
 fn :: add mod import String String [RModAlias] => [RModAlias]
       add mod import _ "" aliases = aliases
+      -- A module of the compiler (`is core compiler mod`) is read into the root of the program
+      -- (`__app__`), so an import of one gives the root: up to 1.1.14 it gave nothing, and an
+      -- ordinary module could not call the functions of the compiler module it imported
+      -- (ADR-0026, step 1). The root also holds the functions of the program's main file; giving
+      -- each compiler module its own key is the general way, left to ending the fixed list.
       add mod import cur_mod target aliases =
-        | is core compiler mod target => aliases
-        | otherwise =>
-          ikey = mod key of cur_mod
-          tkey = strip enter colon target
-          add mod import step ikey tkey aliases
+        | is core compiler mod target => add mod import step (mod key of cur_mod) "__app__" aliases
+        | otherwise => add mod import step (mod key of cur_mod) (strip enter colon target) aliases
 
 fn :: has any str [String] => Bool
       has any str []    = False

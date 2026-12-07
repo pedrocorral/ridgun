@@ -1212,7 +1212,7 @@ Keeps the module of each declaration while the joined source text is read. An en
 | `set file on stack` | 7694 | Sets the file of the top entry and keeps its name. Empty stack: `["\|" + file]`. | Put-back: `[new entry] :: ms` (new item; short list). |
 | `has alias pair` | 7706 | True when the list has the pair (key, value). | Walk of the alias list. |
 | `add alias unique` | 7712 | Adds the pair at the end when it is not there. | One walk, then an append (`aliases :: [pair]`). |
-| `add mod import` | 7761 | Records that the current module imports the target. Nothing for an empty target or a core module. | |
+| `add mod import` | 7763 | Records that the current module imports the target. Nothing for an empty target. A module of the compiler (`is core compiler mod`) is read into the root, so its import records the root (`__app__`); up to 1.1.14 it recorded nothing (FR-COMP-012 AC-7, ADR-0026). | The root also holds the main file of the program. |
 | `add mod import step` | 7756 | Nothing when the module imports itself. Else adds the pair (`__imp__:` + module key, target). | |
 | `add mod export` | 7820 | `export m` (FR-COMP-032): the module offers the names of `m`, a module it imports, to those that import it. Adds the pair (`__exp__:` + module key, target). | |
 | `add mod rename` | 7804 | Adds the two pairs (`__ren__:m1`, `m2`) and (`__ren__:m2`, `m1`). Nothing when a name is "" or both are the same. | |

@@ -709,6 +709,54 @@ fn :: main => ()
 EOF
 runs "7 1"
 
+# ── A module of the compiler, imported by an ordinary module (ADR-0026, step 1) ──
+# A file named like a module of the compiler (`ast`) is read into the root of the program.
+# An ordinary module in a folder that imports it calls its functions (up to 1.1.14: "'helper' is
+# in a module this one does not import"), and the module of the compiler calls the ordinary one.
+
+new an_ordinary_module_calls_a_module_of_the_compiler_it_imports
+mkdir sub
+cat > ast.ridgun <<'EOF'
+fn :: helper Int => Int
+      helper n =  n + 100
+
+fn :: use sub Int => Int
+      use sub n =  sfz (helper n)
+EOF
+cat > sub/fz.ridgun <<'EOF'
+import ast
+
+fn :: sfz Int => Int
+      sfz n =  (helper n) * 2
+EOF
+cat > main.ridgun <<'EOF'
+import ast
+import sub.fz
+
+fn :: main => ()
+      main =  echo (helper 1) (sfz 1) (use sub 1)
+EOF
+runs "101 202 402"
+
+new an_ordinary_module_without_the_import_still_does_not_see_the_compiler_module
+mkdir sub
+cat > ast.ridgun <<'EOF'
+fn :: helper Int => Int
+      helper n =  n + 100
+EOF
+cat > sub/fz.ridgun <<'EOF'
+fn :: sfz Int => Int
+      sfz n =  (helper n) * 2
+EOF
+cat > main.ridgun <<'EOF'
+import ast
+import sub.fz
+
+fn :: main => ()
+      main =  echo (sfz 1)
+EOF
+refuses "'helper' is in a module this one does not import"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"
