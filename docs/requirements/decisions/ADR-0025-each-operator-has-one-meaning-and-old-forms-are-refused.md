@@ -44,7 +44,7 @@ For a guard block that does not cover every case (decided 2026-12-05, after 1.1.
 ## Decision
 - Option 4, `Maybe` / `Nothing` / `Some`, old forms refused.
 - Alternatives in parentheses are lifted to a function, as a lambda is.
-- `|.` keeps its meaning (it closes a nested block).
+- `|.` kept its meaning (it closed a nested block) up to 1.1.10; from 1.1.11 the column of a line ends blocks and `|.` is not part of the language (FR-COMP-041).
 - A condition on an alternative is written `| pattern and condition => result` (added the same day). `if` and `when` were not taken: function names are written with spaces (`verify strict if enabled`), and a new keyword would break the names that hold that word. `| pattern | condition` was not taken: `|` stays the start of a branch. `and` already means that both must hold.
 - A guard block covers every case: it ends with `| otherwise => result`. A block that can fall through to the next clause or alternative does not compile. A condition is never written in a clause head (see the three reasons above).
 - The alternative for every remaining value is `| otherwise =>`; `| _ =>` does not compile.

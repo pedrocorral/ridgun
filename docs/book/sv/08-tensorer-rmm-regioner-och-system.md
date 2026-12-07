@@ -1,6 +1,6 @@
 # Kapitel 08: Tensorer, kompilerat RMM-minne (`RMM1`/`RMM2`), regioner och system
 
-Hittills har vi sett den mest vänliga, eleganta och matematiska sidan av Ridgun: rena funktioner, algebraiska datatyper, mönstermatchning, beslutsträd med `|` / `|.` och parallella `||`-grafer med `->` som utnyttjar alla kärnor i din processor utan att kräva ett enda ynka `Mutex`.
+Hittills har vi sett den mest vänliga, eleganta och matematiska sidan av Ridgun: rena funktioner, algebraiska datatyper, mönstermatchning, beslutsträd med `|` och parallella `||`-grafer med `->` som utnyttjar alla kärnor i din processor utan att kräva ett enda ynka `Mutex`.
 
 Vid det här laget brukar den erfarna systemprogrammeraren längst bak i salen räcka upp handen med ett snett leende och fråga:
 
@@ -196,7 +196,7 @@ fn :: analysera fil String  => Matvarden
       analysera fil sokvag  =
         innehall = read file sokvag
         || antal rader innehall -> n_rader
-        || str len innehall     -> n_bytes ||.
+        || str len innehall     -> n_bytes
         Matvarden sokvag n_rader n_bytes
 
 -- 4. Vi formaterar varje rad och summerar totaler med `fold` och `||` (Kapitel 07)
@@ -214,7 +214,7 @@ fn :: generera rapport [String] => String
         matvarden = ||map analysera fil sokvagar
         || map formatera matvarde matvarden -> rader_ut
         || fold summera rader 0 matvarden   -> total_r
-        || fold summera bytes 0 matvarden   -> total_b ||.
+        || fold summera bytes 0 matvarden   -> total_b
         "{rader_ut}\nTotalt: {total_r} rader, {total_b} byte"
 
 fn :: main => ()
@@ -236,7 +236,7 @@ Stanna upp en sekund och titta på dessa ~40 rader kod:
 1. **Skriv alltid kontraktet (`=>`) först och ekvationerna (`=`) sedan:** att tänka på typerna först får kompilatorn att arbeta åt dig.
 2. **Låt `stable format` formge dina tabeller:** skriv med ett mellanslag och låt verktyget rada upp kolumner, `=>`, `=` och `->`.
 3. **Kom ihåg den universella regeln för `=`:** efter vilket `=` som helst kan du öppna ett sekventiellt block, ett vaktträd `|` eller en parallell graf `||`.
-4. **Använd `|.` och `||.` endast när du stänger ett nästlat block för att återvända till en högre nivå:** håll djupa beslutsträd kompakta och entydiga.
+4. **Låt kolumnen avsluta nästlade block:** en rad i kolumnen för en lista med `|`- eller `||`-grenar, eller längre till vänster, avslutar den listan. Håll djupa beslutsträd kompakta och entydiga.
 5. **Oföränderligt som standard (`x = ...`), uttryckligt föränderligt (`mut x = ...`):** använd `mut` endast när en lokal ackumulator verkligen kräver det.
 6. **Använd tydliga booleska operatorer i gemener (`and`, `or`, `xor`, `not`) och avsluta alltid dina vakter med `| otherwise =>`.**
 7. **Modellera din domän med ADT (`type`):** använd poster med `with falt = varde` och summatyper (`Maybe`, `Result`) i stället för `null`.

@@ -1,0 +1,16 @@
+-- @tests TS-COMP-041
+-- aspect: errors
+-- case: `|.` is not part of the language from 1.1.11: the column of the next line ends the alternatives, and a written `|.` stops the build with a message that says to delete it and that `stable format` does
+-- source: FR-COMP-041 point 9, AC 5 (the owner, 2026-12-06)
+-- expect-build-error: is not part of the language
+
+fn :: kind (Maybe Int) => String
+      kind m =  m ->
+        | Some n =>
+          n ->
+            | 0 => "zero"
+            | Some _ => "other" |.
+        | Nothing => "none"
+
+fn :: main => ()
+      main =  echo (kind Nothing)

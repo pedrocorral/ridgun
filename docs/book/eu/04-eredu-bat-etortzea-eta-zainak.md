@@ -94,10 +94,14 @@ txartel prezioa oinarria familia_ugaria_da =
   oinarria - (oinarria * beherapena / 100)
 ```
 
-### Habiaratutako erabaki-zuhaitzak: `otherwise`-k bere maila ixten du
+### Habiaratutako erabaki-zuhaitzak: zutabeak ixten du maila bakoitza
 *"Eta `| cond =>` edo `| otherwise =>` adar baten barruan 3 edo 4 sakonera-mailako beste `|` zain-azpizuhaitz bat ireki nahi badut eta gero goiko maila batera itzuli?"*
 
-`|` barruan `|` habiaratu dezakezu nahi adina mailatan. Zain-bloke bakoitza `| otherwise => balioa` lerroarekin amaitzen da, eta ezin du ezerk `otherwise`-ri jarraitu bere blokean: geratzen diren kasu guztiak hartzen ditu. Beraz, `otherwise` lerroak bere maila ixten du, eta hurrengo `|` lerroa inguruko mailakoa da:
+`|` barruan `|` habiaratu dezakezu nahi adina mailatan, eta ez duzu inoiz markarik idazten maila bat ixteko. Lerro baten *zutabea* zuriunea ez den bere lehen karakterearen posizioa da. Zutabeak esaten du lerro bakoitza zeri dagokion:
+- Aukera-zerrenda bat (maila bateko `|` lerroak) bere lehen `|` dagoen lerroari dagokio.
+- Lerro hori baino eskuinerago dagoen lerro bat uneko aukeraren zati da: haren emaitza, haren blokeko lerro bat edo zerrenda habiaratu bat.
+- Zerrendaren zutabean dagoen `|` lerro bat zerrenda horren hurrengo aukera da.
+- Zutabe horretan, edo ezkerrago, dagoen beste edozein lerrok zerrenda ixten du. Ezkerrago dagoen lerro batek hainbat maila itxi ditzake batera.
 
 ```ridgun
 bideratu eskaera Int     Int  Bool     Bool       Int        Int      => Int
@@ -117,7 +121,7 @@ bideratu eskaera metodoa rola sinatua  admin_da   tamaina_kb mugatua  =
           | otherwise          => 202
         | otherwise => 429
       | tamaina_kb > 1000 =>
-        -- 3. maila: 4. mailatik itzuli gara, `otherwise`-k itxi duelako
+        -- 3. maila berriro: goiko lerroa 2. mailaren zutabean dago, beraz 3. eta 4. mailak itxi ditu
         | rola >= 2 and admin_da => 201
         | otherwise              => 413
       | otherwise => 201
@@ -125,8 +129,26 @@ bideratu eskaera metodoa rola sinatua  admin_da   tamaina_kb mugatua  =
 ```
 
 Erreparatu zein garbia den:
-- Maila bakoitza bere `otherwise` lerroan amaitzen da; ez da itxiera-markarik idazten.
-- **`|.`** ezerk blokea ixten ez duen kasu bakarrerako marka da: kasu guztiak `otherwise` gabe estaltzen dituzten eredu-alternatibak (`| Nothing => …` eta `| Some n => …`), agindu gehiago atzetik dituztela, edo emaitza lerro anitzeko bloke bat duen `otherwise` bat, inguruko mailako lerro gehiago atzetik dituela. Lerro bakarreko `otherwise` baten ondoko `|.` onartu egiten da eta ez du ezer aldatzen; `stable format`-ek kentzen du.
+- Lehen mailako bigarren aukera lehenengoaren zutabean hasten da, beraz kanpoko zerrendaren hurrengo aukera da: goiko zerrenda habiaratua amaitu da.
+- Azken lerroa, `| otherwise => 405`, zerrenda habiaratu guztiak baino ezkerrago hasten da, beraz denak ixten ditu eta kanpoko zerrendaren azken aukera da.
+
+Arau berak balio du emaitza lerro anitzeko bloke bat duen aukera baterako, eta zerrendaren ondoko agindu baterako:
+
+```ridgun
+bidalketa Int   Bool      => Int
+bidalketa pisua presazkoa =
+  kostua =
+    | presazkoa =>
+        oinarria = pisua * 3
+        oinarria + 10
+    | otherwise => pisua * 2
+  kostua + 1
+```
+
+- `| otherwise =>` lerroa `| presazkoa =>` lerroaren zutabean hasten da, beraz hurrengo aukera da: goiko blokea amaitu da.
+- `kostua + 1` lerroa `|` lerroak baino ezkerrago hasten da, beraz zerrenda ixten du. `kostua`-k bere balioa duenean exekutatzen da.
+- Aukera baten emaitza hurrengo lerroan dagoenean, lerro horrek `=>` duen lerroa baino eskuinerago hasi behar du. Hala ez bada, programa ez da eraikitzen, eta mezuak zergatik esaten du.
+- Zainak bloke baten aginduen ondoren ere etor daitezke: blokea irekitzen duen lerroa baino eskuinerago dagoen `|` lerro batek bloke horren barruko zerrenda bat hasten du.
 
 ### Lerro anitzeko blokeak zain baten barruan (`| cond =>` + koskadun blokea)
 Funtzio arrunt baten `=` ikurraren ondoren lerro anitzeko koskadun bloke bat ireki dezakezun bezalaxe, **edozein `| cond =>` edo `| otherwise =>` zainen `=` ikurraren ondoren ere lerro-jauzi bat egin dezakezu eta bloke sekuentzial bat ireki**:
@@ -166,14 +188,14 @@ main =
     | Nothing =>
         echo "slot 1 is empty"
     | Some n  =>
-        echo "slot 1 holds" n |.
+        echo "slot 1 holds" n
   echo ([Some 1, Nothing] map (| Nothing => 0 | Some n => n * 10))
 ```
 
 - `e ->` ondoren, `|` lerro bakoitza eredu bat da, ez baldintza bat. `Some n`-k ez du parentesirik behar, eta `n` bere emaitzan lotuta geratzen da.
-- Bat datorren lehen alternatibak ematen du balioa. `| otherwise =>` edozerekin dator bat, eta azken alternatiba da: alternatibak han amaitzen dira, zainak bezala. Bat ere ez badator bat, programa gelditu egiten da klausula batek ere bat ez datorren errorearekin.
-- Eredua izen bat duen alternatiba bat, `| v => v`, edo izenen eta `_`-ren tupla bat, baldintzarik gabe, edozerekin dator bat hura ere: alternatibak amaitzen ditu `otherwise` bezala, eta balioa bere izenean gordetzen du, `otherwise`-k ezin duena. `and` duen izen batek, eraikitzaile batek edo literal batek ez dituzte amaitzen.
-- Emaitza bat beheko lerroetako bloke bat izan daiteke. Alternatibak `otherwise` gabe amaitzen direnean (goiko `t_(1)`-en alternatibak bezala) eta agindu gehiago datozenean, `|.`-k ixten ditu.
+- Bat datorren lehen alternatibak ematen du balioa. `| otherwise =>` edozerekin dator bat, beraz azken alternatiba da. Bat ere ez badator bat, programa gelditu egiten da klausula batek ere bat ez datorren errorearekin.
+- Eredua izen bat duen alternatiba bat, `| v => v`, edo izenen eta `_`-ren tupla bat, baldintzarik gabe, edozerekin dator bat hura ere, eta balioa bere izenean gordetzen du, `otherwise`-k ezin duena.
+- Emaitza bat beheko lerroetako bloke bat izan daiteke. Alternatibak beren `|` lerroak baino eskuinerago hasten ez den lehen lerroan amaitzen dira: goian, `echo ([Some 1, Nothing] …` lerroak `t_(1)`-en alternatibak ixten ditu.
 - Parentesi arteko alternatibak, `(| … )`, funtzio bat dira: pipeline baten urrats bat, edo `map` edo `filter`-i ematen diozun funtzioa. Inguruko izenak erabil ditzakete.
 
 ---

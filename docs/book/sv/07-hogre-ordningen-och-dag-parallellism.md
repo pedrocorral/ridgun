@@ -167,11 +167,11 @@ kvartalsbalans Int => Int
 kvartalsbalans bas =
   || bas * 100                        -> bruttoforsaljning
   || bas * 40                         -> fasta_kostnader
-  || bruttoforsaljning - fasta_kostnader -> bruttovinst ||.
+  || bruttoforsaljning - fasta_kostnader -> bruttovinst
   bruttovinst * 80 / 100
 ```
 
-Lägg märke till detaljen **`||.`** i slutet av den sista `||`-raden: precis som `|.` stänger ett nästlat vaktträd, stänger **`||.`** det parallella `||`-blocket när vanliga sekventiella satser följer nedanför. Här startar `bruttoforsaljning` och `fasta_kostnader` parallellt; när båda är klara beräknas `bruttovinst`, och slutligen returneras `bruttovinst * 80 / 100`. Allt utan ett enda `async`, `Future`, `Promise` eller `Mutex`.
+Lägg märke till raden efter den sista `||`-raden: den börjar i samma kolumn som `||`-raderna, så den avslutar det parallella blocket och körs efter det. Här startar `bruttoforsaljning` och `fasta_kostnader` parallellt; när båda är klara beräknas `bruttovinst`, och slutligen returneras `bruttovinst * 80 / 100`. Allt utan ett enda `async`, `Future`, `Promise` eller `Mutex`.
 
 ---
 

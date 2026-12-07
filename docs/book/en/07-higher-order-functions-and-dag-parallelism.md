@@ -167,11 +167,11 @@ quarterly balance Int  => Int
 quarterly balance base =
   || base * 100                -> gross_sales
   || base * 40                 -> fixed_costs
-  || gross_sales - fixed_costs -> gross_profit ||.
+  || gross_sales - fixed_costs -> gross_profit
   gross_profit * 80 / 100
 ```
 
-Notice the **`||.`** terminator at the end of the last `||` line: just as `|.` closes a nested guard tree, **`||.`** closes the parallel `||` block when normal sequential statements continue below it. Here `gross_sales` and `fixed_costs` start in parallel; once both finish, `gross_profit` is computed, and finally `gross_profit * 80 / 100` is returned. All without a single `async`, `Future`, `Promise`, or `Mutex`.
+Notice the line after the last `||` line: it starts at the column of the `||` lines, so it ends the parallel block and runs after it. Here `gross_sales` and `fixed_costs` start in parallel; once both finish, `gross_profit` is computed, and finally `gross_profit * 80 / 100` is returned. All without a single `async`, `Future`, `Promise`, or `Mutex`.
 
 ---
 

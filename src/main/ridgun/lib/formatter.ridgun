@@ -8,6 +8,7 @@
 -- ============================================================
 
 import alternatives
+import lexer
 
 type FmtToken = FmtTok String Int
 
@@ -79,20 +80,22 @@ fn :: fmt trim right String => String
 fn :: fmt trim String => String
       fmt trim s      =  fmt trim left (fmt trim right s)
 
+-- A text written with `"` ends where the lexer says (`scan string end`, lexer.ridgun): the code in
+-- its braces may hold texts of its own, `{list nth or xs 9 "q\"uote"}` (FR-COMP-039). Up to 1.1.10
+-- the formatter closed the text at the first quote inside the braces, read `}"` as the start of a
+-- text that never ended, and took the rest of the file as one line: each run added a blank line at
+-- the end. Not chosen: a second scanner of texts here, which would drift from the lexer's.
 fn :: fmt split raw lines loop String Int Int Int Int [String] => [String]
       fmt split raw lines loop s pos len line_start quote_st acc =
         | pos >= len and line_start == len => acc
         | pos >= len => acc :: [fmt trim right (str slice s line_start len)]
-        | quote_st == 34 and (str char at s pos) == 92 => fmt split raw lines loop s (pos + 2) len line_start 34 acc
-        | quote_st == 34 and (str char at s pos) == 34 => fmt split raw lines loop s (pos + 1) len line_start 0 acc
-        | quote_st == 34 => fmt split raw lines loop s (pos + 1) len line_start 34 acc
         | quote_st == 39 and (str char at s pos) == 39 => fmt split raw lines loop s (pos + 1) len line_start 0 acc
         | quote_st == 39 => fmt split raw lines loop s (pos + 1) len line_start 39 acc
         | quote_st == 45 and (str char at s pos) == 10 => fmt split raw lines loop s (pos + 1) len (pos + 1) 0 (acc :: [fmt trim right (str slice s line_start pos)])
         | quote_st == 45 => fmt split raw lines loop s (pos + 1) len line_start 45 acc
         | (str char at s pos) == 10 => fmt split raw lines loop s (pos + 1) len (pos + 1) 0 (acc :: [fmt trim right (str slice s line_start pos)])
         | (str char at s pos) == 45 and (pos + 1) < len and (str char at s (pos + 1)) == 45 => fmt split raw lines loop s (pos + 2) len line_start 45 acc
-        | (str char at s pos) == 34 => fmt split raw lines loop s (pos + 1) len line_start 34 acc
+        | (str char at s pos) == 34 => fmt split raw lines loop s ((scan string end s (pos + 1) len 34) + 1) len line_start 0 acc
         | (str char at s pos) == 39 => fmt split raw lines loop s (pos + 1) len line_start 39 acc
         | otherwise => fmt split raw lines loop s (pos + 1) len line_start 0 acc
 
@@ -427,11 +430,17 @@ fn :: fmt end col [Int]  Int     => Int
       fmt end col []     cur_col =  cur_col
       fmt end col (w:ws) cur_col =  fmt end col ws (cur_col + w + 1)
 
+-- A head written without `=` takes the guards of the next lines (the form before 1.1.0) only when
+-- they start further right than it (FR-COMP-041): `| otherwise =>` left of `blocks b total` is the
+-- next option of an outer list, and that line is the last line of a block, not a head.
+fn :: fmt guards of head String [String] => Bool
+      fmt guards of head line rest =  (fmt next nonblank is guard rest) and (fmt leading indent (fmt next code line rest)) > (fmt leading indent line)
+
 fn :: fmt scan group widths FmtSig [String] [Int] Int Bool => [Int] Int
       fmt scan group widths _ [] widths max_where _ = (widths, max_where)
       fmt scan group widths sig (line:rest) widths max_where in_where =
         tr_clean = fmt trim (fmt strip comment line)
-        next_is_guard = fmt next nonblank is guard rest
+        next_is_guard = fmt guards of head line rest
         cl = fmt parse clause line sig line next_is_guard
         wb = fmt parse where line line in_where
         fmt scan group step sig tr_clean rest widths max_where in_where cl wb
@@ -446,12 +455,28 @@ fn :: fmt scan group step FmtSig String [String] [Int] Int Bool FmtClause FmtWhe
         | str starts with tr_clean "|" => fmt scan group widths sig rest widths max_where False
         | otherwise => fmt scan group widths sig rest widths max_where in_where
 
+-- The clause heads of a group are the lines at the column of its first line (or left of it). A line
+-- further right is in a body, even when it starts with the name of the function (a call of the
+-- function itself on its own line): up to 1.1.10 such a line was read as one more head, and its
+-- arguments widened the columns of the signature (`split Int       Int`).
+fn :: fmt head lines [String] => [String]
+      fmt head lines [] =  []
+      fmt head lines (l:ls) =
+        | (fmt trim l) == "" => fmt head lines ls
+        | otherwise => [l] :: (fmt head lines at (fmt leading indent l) ls)
+
+fn :: fmt head lines at Int [String] => [String]
+      fmt head lines at _ [] =  []
+      fmt head lines at hc (l:ls) =
+        | (fmt leading indent l) > hc and (fmt trim l) != "" => fmt head lines at hc ls
+        | otherwise => [l] :: (fmt head lines at hc ls)
+
 fn :: fmt compute group geometry FmtSig [String] => FmtSig
       fmt compute group geometry NoSig _ = NoSig
       fmt compute group geometry (SigInfo kind lhs_strs arrow_s ret_s _ _ _) group_lines =
         init_widths = fmt map str lens lhs_strs
         base_sig = SigInfo kind lhs_strs arrow_s ret_s [] 0 0
-        scan_res = fmt scan group widths base_sig group_lines init_widths 0 False
+        scan_res = fmt scan group widths base_sig (fmt head lines group_lines) init_widths 0 False
         fmt finish group geometry kind lhs_strs arrow_s ret_s scan_res
 
 fn :: fmt count op params [String]   => Int
@@ -628,22 +653,107 @@ fn :: fmt name chars from String Int Int => Bool
         | (fmt is lower letter (str char at s i)) or ((str char at s i) >= 48 and (str char at s i) <= 57) or (str char at s i) == 95 or ((str char at s i) >= 65 and (str char at s i) <= 90) => fmt name chars from s (i + 1) n
         | otherwise => False
 
--- The `|.` written after a one-line `| otherwise => e`, at its end or alone on the next line,
--- says nothing: `stable format` drops it (FR-COMP-038 Alternatives 11). The same after a one-line
--- alternative that takes every value (Alternatives 13). A comment on the line stays.
+-- `|.` and `||.` are not part of the language from 1.1.11 (FR-COMP-041): the column of a line ends
+-- options. `stable format` drops every one, at the end of a line or alone on a line; a comment on the
+-- line stays. Up to 1.1.10 it dropped only the `|.` after a one-line `otherwise` (Alternatives 11) or
+-- after an alternative that takes every value (Alternatives 13).
 fn :: fmt drop closers after last guard [String] String [String] => [String]
       fmt drop closers after last guard [] _ acc =  acc
       fmt drop closers after last guard (l:ls) prev acc =  fmt drop closers line l (fmt trim (fmt strip comment l)) ls prev acc
 
 fn :: fmt drop closers line String String [String] String [String] => [String]
       fmt drop closers line l clean ls prev acc =
-        | clean == "|." and ((fmt one line last guard prev) or (fmt one line total alternative prev)) and (fmt extract comment l) == "" => fmt drop closers after last guard ls prev acc
-        | ((fmt one line last guard clean) or (fmt one line total alternative clean)) and (str len clean) >= 3 and (str slice clean ((str len clean) - 3) (str len clean)) == " |." =>
+        | (clean == "|." or clean == "||.") and (fmt extract comment l) == "" => fmt drop closers after last guard ls prev acc
+        | clean == "|." or clean == "||." => fmt drop closers after last guard ls prev (acc :: [(fmt spaces (fmt leading indent l)) + (fmt trim (fmt extract comment l))])
+        | (fmt ends with two clean "|.") and (str len clean) >= 3 and (str char at clean ((str len clean) - 3)) == 32 =>
+          code = fmt trim right (str slice clean 0 ((str len clean) - 2))
+          kept = (fmt spaces (fmt leading indent l)) + (fmt append comment code (fmt extract comment l))
+          fmt drop closers line kept (fmt trim (fmt strip comment kept)) ls prev acc
+        | (str len clean) >= 4 and (str slice clean ((str len clean) - 4) (str len clean)) == " ||." =>
           code = fmt trim right (str slice clean 0 ((str len clean) - 3))
           kept = (fmt spaces (fmt leading indent l)) + (fmt append comment code (fmt extract comment l))
-          fmt drop closers after last guard ls code (acc :: [kept])
+          fmt drop closers line kept (fmt trim (fmt strip comment kept)) ls prev acc
         | clean == "" => fmt drop closers after last guard ls prev (acc :: [l])
         | otherwise => fmt drop closers after last guard ls clean (acc :: [l])
+
+-- A result written at the column of the line that ends with `=`, `=>` or `->`, or further left, was
+-- read up to 1.1.10 because `|.` and the parser ended the levels; from 1.1.11 it does not build
+-- (FR-COMP-041, point 7). `stable format` moves it right, two columns past that line, with the lines
+-- that belong to it: after `=` or `=>` (a result that is not a `|` line) the lines up to a `|` line
+-- at the column of the opening line or left of it; after `->` (alternatives) the `|` lines and the
+-- lines deeper than them. A line left of the first moved line ends the move in both cases. So libs
+-- and Solstice need only `stable format` to build with 1.1.11.
+fn :: fmt lift results [String] => [String]
+      fmt lift results [] =  []
+      fmt lift results (l:ls) =
+        | fmt ends with opener (fmt trim right (fmt strip comment l)) => [l] :: (fmt lift after opener (fmt leading indent l) ls [])
+        | otherwise => [l] :: (fmt lift results ls)
+
+fn :: fmt ends with opener String => Bool
+      fmt ends with opener s =
+        | (fmt ends with two s "=>") or (fmt ends with two s "->") => True
+        | (str len s) >= 2 and (str char at s ((str len s) - 1)) == 61 => fmt not compare char (str char at s ((str len s) - 2))
+        | otherwise => False
+
+-- `=` after `=`, `!`, `<` or `>` is a comparison (`==`, `!=`, `<=`, `>=`), not an opener.
+fn :: fmt not compare char Int => Bool
+      fmt not compare char c =  c != 61 and c != 33 and c != 60 and c != 62
+
+-- The comment and blank lines before the first line of the result stay where they are.
+fn :: fmt lift after opener Int [String] [String] => [String]
+      fmt lift after opener _ [] skipped =  skipped
+      fmt lift after opener p (l:ls) skipped =
+        | (fmt trim (fmt strip comment l)) == "" => fmt lift after opener p ls (skipped :: [l])
+        | (fmt leading indent l) > p => skipped :: (fmt lift results ([l] :: ls))
+        | otherwise => skipped :: (fmt lift results (fmt lift block (p + 2 - (fmt leading indent l)) p (fmt leading indent l) (str starts with (fmt trim l) "|") ([l] :: ls) True))
+
+fn :: fmt lift block Int Int Int Bool [String] Bool => [String]
+      fmt lift block _ _ _ _ [] _ =  []
+      fmt lift block d p pc pipes (l:ls) first =
+        | (fmt trim (fmt strip comment l)) == "" and (fmt trim l) == "" => [l] :: (fmt lift block d p pc pipes ls False)
+        | (fmt trim (fmt strip comment l)) == "" => [(fmt spaces d) + l] :: (fmt lift block d p pc pipes ls False)
+        | first => [(fmt spaces d) + l] :: (fmt lift block d p pc pipes ls False)
+        | fmt lift ends (fmt leading indent l) p pc pipes (str starts with (fmt trim l) "|") => [l] :: ls
+        | otherwise => [(fmt spaces d) + l] :: (fmt lift block d p pc pipes ls False)
+
+fn :: fmt lift ends Int Int Int Bool Bool => Bool
+      fmt lift ends ck p pc pipes isp =
+        | ck < pc => True
+        | ck == pc and isp != pipes => True
+        | otherwise => (not pipes) and isp and ck <= p
+
+-- A line of the block of an option written left of that block, with the next option of the list
+-- right after it (crypto of libs, `sha512 blocks loop`, 1.1.10):
+--     | (off + 128) <= mlen =>
+--       h1 = sha512 add state h v2 0
+--   sha512 blocks loop h1 ... (off + 128)
+--     | otherwise =>
+-- Up to 1.1.10 a block went on to the next `|` line, so the line was the last of the block. From
+-- 1.1.11 it would end the list, and the `| otherwise =>` after it would belong to nothing, so it
+-- can only be a line of the block: `stable format` moves it to the column of the line before it. A
+-- line that ends with `=`, `=>` or `->` (a clause head, a binding with guards) or that binds a name
+-- (` = `: guards after it may be its own, FR-COMP-041 point 8) is left where it is; such a line is
+-- the value of its block, never a binding.
+fn :: fmt lift strays [String] Int => [String]
+      fmt lift strays [] _ =  []
+      fmt lift strays (l:ls) pc =
+        | (fmt trim (fmt strip comment l)) == "" => [l] :: (fmt lift strays ls pc)
+        | fmt is stray line pc l (fmt next code line ls) => [(fmt spaces pc) + (fmt trim l)] :: (fmt lift strays ls pc)
+        | otherwise => [l] :: (fmt lift strays ls (fmt leading indent l))
+
+fn :: fmt is stray line Int String String => Bool
+      fmt is stray line pc l nxt =
+        | (fmt leading indent l) == 0 or (fmt leading indent l) >= pc => False
+        | str starts with (fmt trim l) "|" => False
+        | fmt ends with opener (fmt trim right (fmt strip comment l)) => False
+        | str contains (fmt strip comment l) " = " => False
+        | otherwise => (str starts with (fmt trim nxt) "|") and (fmt leading indent nxt) > (fmt leading indent l) and (fmt leading indent nxt) < pc
+
+fn :: fmt next code line [String] => String
+      fmt next code line [] =  ""
+      fmt next code line (l:ls) =
+        | (fmt trim (fmt strip comment l)) == "" => fmt next code line ls
+        | otherwise => l
 
 fn :: fmt guard indent Int Int Int String => Int
       fmt guard indent base_g orig_indent prev_indent prev_text =
@@ -667,7 +777,7 @@ fn :: fmt format group body FmtSig [String] Int String Bool => [String]
         tr = fmt trim line
         tr_clean = fmt trim (fmt strip comment line)
         orig_indent = fmt leading indent line
-        next_is_guard = fmt next nonblank is guard rest
+        next_is_guard = fmt guards of head line rest
         cl = fmt parse clause line geom line next_is_guard
         wb = fmt parse where line line in_where
         fmt format group line geom line tr tr_clean orig_indent rest prev_indent prev_text in_where cl wb
@@ -1073,11 +1183,43 @@ fn :: fmt join words [String] => String
       fmt join words (w:[]) =  w
       fmt join words (w:ws) =  w + " " + (fmt join words ws)
 
+-- FR-COMP-041 (1.1.11): the column of a line says which block it belongs to, so the formatter may
+-- change how many spaces a line has but never the block it is in. `fmt keep levels` reads the lines
+-- as the author wrote them beside the lines the rules above wrote: lines the author put at one column
+-- inside one block get one column, and a line further right than the lines around it stays further
+-- right. The rules give the columns of a canonical text; this pass only corrects a column that would
+-- move a line into another block. Comment and blank lines take part in no block.
+-- Not chosen: a rule for each case in `fmt guard indent` and `fmt next body indent` (each rule reads
+-- one line above, and a block is known only from all the lines above it).
+fn :: fmt keep levels [String] [String] [(Int, Int)] => [String]
+      fmt keep levels (o:os) (n:ns) stack =  fmt keep levels at (fmt trim n) o n os ns stack
+      fmt keep levels _ ns _ =  ns
+
+fn :: fmt keep levels at String String String [String] [String] [(Int, Int)] => [String]
+      fmt keep levels at tr o n os ns stack =
+        | tr == "" or (str starts with tr "--") => [n] :: (fmt keep levels os ns stack)
+        | otherwise => fmt keep level line tr ns os (fmt pop levels (fmt leading indent o) stack) (fmt leading indent o) (fmt leading indent n)
+
+fn :: fmt keep level line String [String] [String] [(Int, Int)] Int Int => [String]
+      fmt keep level line tr ns os ((top_o, top_n):rest) oc nc =
+        | top_o == oc => [(fmt spaces top_n) + tr] :: (fmt keep levels os ns ([(top_o, top_n)] :: rest))
+        | nc > top_n => [(fmt spaces nc) + tr] :: (fmt keep levels os ns ([(oc, nc), (top_o, top_n)] :: rest))
+        | otherwise => [(fmt spaces (top_n + 2)) + tr] :: (fmt keep levels os ns ([(oc, top_n + 2), (top_o, top_n)] :: rest))
+      fmt keep level line tr ns os [] oc nc =  [(fmt spaces nc) + tr] :: (fmt keep levels os ns [(oc, nc)])
+
+fn :: fmt pop levels Int [(Int, Int)] => [(Int, Int)]
+      fmt pop levels oc ((top_o, top_n):rest) =
+        | top_o > oc => fmt pop levels oc rest
+        | otherwise => [(top_o, top_n)] :: rest
+      fmt pop levels _ [] =  []
+
 fn :: fmt run sig group FmtSig ([String], [String]) => [String]
       fmt run sig group raw_sig (grp_lines, rem_lines) =
-        geom = fmt compute group geometry raw_sig grp_lines
+        lifted = fmt lift strays (fmt lift results (fmt drop closers after last guard grp_lines "" [])) 0
+        geom = fmt compute group geometry raw_sig lifted
         sig_line = fmt format sig line geom
-        body_lines = fmt format group body geom (fmt param alternatives as clauses raw_sig (fmt drop closers after last guard grp_lines "" [])) (fmt sig base col from geom) "" False
+        body_in = fmt param alternatives as clauses raw_sig lifted
+        body_lines = fmt keep levels body_in (fmt format group body geom body_in (fmt sig base col from geom) "" False) []
         [sig_line] :: body_lines :: (fmt format top lines rem_lines 0 "")
 
 fn :: fmt format non sig top String [String] Int String => [String]

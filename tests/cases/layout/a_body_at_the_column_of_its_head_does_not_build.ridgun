@@ -1,0 +1,12 @@
+-- @tests TS-COMP-041
+-- aspect: errors
+-- case: the body of a clause whose head ends with `=` starts further right than the head; a body at the column of the head stops the build with the message of the result line
+-- source: FR-COMP-041 point 7, AC 5
+-- expect-build-error: starts further right than that line
+
+fn :: twice Int => Int
+      twice n =
+      n * 2
+
+fn :: main => ()
+      main =  echo (twice 3)

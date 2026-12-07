@@ -94,10 +94,14 @@ prezo billete base e_familia_numerosa  =
   base - (base * desconto / 100)
 ```
 
-### Árbores de decisión aniñadas: `otherwise` pecha o seu nivel
+### Árbores de decisión aniñadas: a columna pecha cada nivel
 *"E se dentro dunha rama `| cond =>` ou `| otherwise =>` quero abrir outra sub-árbore de gardas `|` de 3 ou 4 niveis de profundidade e logo volver a un nivel superior?"*
 
-Podes aniñar `|` dentro de `|` tantos niveis como queiras. Cada bloque de gardas remata con `| otherwise => valor`, e nada pode seguir a `otherwise` no seu bloque: colle todos os casos que quedan. Así que a liña `otherwise` pecha o seu nivel, e a seguinte liña `|` pertence ao nivel que o rodea:
+Podes aniñar `|` dentro de `|` tantos niveis como queiras, e nunca escribes unha marca para pechar un nivel. A *columna* dunha liña é a posición do seu primeiro carácter que non é un espazo. A columna di a que pertence cada liña:
+- Unha lista de opcións (as liñas `|` dun nivel) pertence á liña onde está o seu primeiro `|`.
+- Unha liña máis á dereita ca esa liña é parte da opción actual: o seu resultado, unha liña do seu bloque ou unha lista aniñada.
+- Unha liña `|` na columna da lista é a seguinte opción desa lista.
+- Calquera outra liña nesa columna, ou máis á esquerda, pecha a lista. Unha liña máis á esquerda pode pechar varios niveis á vez.
 
 ```ridgun
 encaminar peticion Int    Int Bool     Bool    Int       Int      => Int
@@ -117,7 +121,7 @@ encaminar peticion metodo rol asinada  e_admin tamano_kb limitado =
           | otherwise         => 202
         | otherwise => 429
       | tamano_kb > 1000 =>
-        -- Nivel 3: volvemos desde o Nivel 4, porque `otherwise` o pechou
+        -- Outra vez Nivel 3: a liña de arriba está na columna do Nivel 2, así que pechou os Niveis 3 e 4
         | rol >= 2 and e_admin => 201
         | otherwise            => 413
       | otherwise => 201
@@ -125,8 +129,26 @@ encaminar peticion metodo rol asinada  e_admin tamano_kb limitado =
 ```
 
 Fíxate no limpo que é:
-- Cada nivel remata na súa liña `otherwise`; non se escribe ningunha marca de peche.
-- **`|.`** é a marca para o único caso en que nada pecha o bloque: alternativas de patrón que cobren todos os casos sen `otherwise` (`| Nothing => …` e `| Some n => …`), seguidas de máis sentenzas, ou un `otherwise` cuxo resultado é un bloque de varias liñas, seguido de máis liñas do nivel que o rodea. Un `|.` tras un `otherwise` dunha soa liña acéptase e non cambia nada; `stable format` quítao.
+- A segunda opción do primeiro nivel empeza na columna da primeira, así que é a seguinte opción da lista exterior: a lista aniñada de arriba rematou.
+- A última liña, `| otherwise => 405`, empeza máis á esquerda ca todas as listas aniñadas, así que as pecha e é a última opción da lista exterior.
+
+A mesma regra serve para unha opción cuxo resultado é un bloque de varias liñas, e para unha sentenza despois da lista:
+
+```ridgun
+envio Int  Bool    => Int
+envio peso urxente =
+  custo =
+    | urxente =>
+        base = peso * 3
+        base + 10
+    | otherwise => peso * 2
+  custo + 1
+```
+
+- `| otherwise =>` empeza na columna de `| urxente =>`, así que é a seguinte opción: o bloque de arriba rematou.
+- `custo + 1` empeza máis á esquerda ca as liñas `|`, así que pecha a lista. Execútase cando `custo` xa ten o seu valor.
+- Cando o resultado dunha opción está na liña seguinte, esa liña debe empezar máis á dereita ca a liña do `=>`. Se non, o programa non compila, e a mensaxe di por que.
+- As gardas tamén poden ir despois das sentenzas dun bloque: unha liña `|` máis á dereita ca a liña que abre o bloque empeza unha lista dentro dese bloque.
 
 ### Bloques de varias liñas dentro dunha garda (`| cond =>` + bloque sangrado)
 Igual que despois do `=` dunha función normal podes abrir un bloque sangrado de varias liñas, **despois do `=` de calquera garda `| cond =>` ou `| otherwise =>` tamén podes facer un salto de liña e abrir un bloque secuencial**:
@@ -166,14 +188,14 @@ main =
     | Nothing =>
         echo "slot 1 is empty"
     | Some n  =>
-        echo "slot 1 holds" n |.
+        echo "slot 1 holds" n
   echo ([Some 1, Nothing] map (| Nothing => 0 | Some n => n * 10))
 ```
 
 - Despois de `e ->`, cada liña `|` é un patrón, non unha condición. `Some n` non precisa parénteses, e `n` queda ligado no seu resultado.
-- A primeira alternativa que encaixa dá o valor. `| otherwise =>` encaixa con todo, e é a última alternativa: as alternativas rematan aí, igual que as gardas. Se ningunha encaixa, o programa detense co erro de que ningunha cláusula encaixa.
-- Unha alternativa cuxo patrón é un nome, `| v => v`, ou unha tupla de nomes e `_`, sen condición, tamén encaixa con todo: remata as alternativas como `otherwise`, e garda o valor no seu nome, cousa que `otherwise` non pode. Un nome con `and`, un construtor ou un literal non as rematan.
-- Un resultado pode ser un bloque nas liñas de abaixo. Cando as alternativas rematan sen `otherwise` (como as alternativas de `t_(1)` de arriba) e seguen máis sentenzas, `|.` péchaas.
+- A primeira alternativa que encaixa dá o valor. `| otherwise =>` encaixa con todo, así que é a última alternativa. Se ningunha encaixa, o programa detense co erro de que ningunha cláusula encaixa.
+- Unha alternativa cuxo patrón é un nome, `| v => v`, ou unha tupla de nomes e `_`, sen condición, tamén encaixa con todo, e garda o valor no seu nome, cousa que `otherwise` non pode.
+- Un resultado pode ser un bloque nas liñas de abaixo. As alternativas rematan na primeira liña que non empeza máis á dereita ca as súas liñas `|`: arriba, `echo ([Some 1, Nothing] …` pecha as alternativas de `t_(1)`.
 - As alternativas entre parénteses, `(| … )`, son unha función: un paso dun pipeline, ou a función que lle dás a `map` ou a `filter`. Poden usar os nomes que as rodean.
 
 ---

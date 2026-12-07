@@ -1,0 +1,14 @@
+-- @tests TS-COMP-041
+-- aspect: errors
+-- case: the line after one that ends with `=>` is its result and starts further right than that line; a result written at the column of its `| cond =>` line stops the build with a message that says so (up to 1.1.10 it was read as the result)
+-- source: FR-COMP-041 point 7, AC 5
+-- expect-build-error: starts further right than that line
+
+fn :: step Int => Int
+      step n =
+        | n > 0 =>
+        n - 1
+        | otherwise => 0
+
+fn :: main => ()
+      main =  echo (step 3)

@@ -1,0 +1,154 @@
+-- @tests TS-COMP-041
+-- aspect: result, neighbours, context, targets
+-- case: the column of a line ends guards and alternatives, with no `|.`: options of one line and of several lines; a block in an option followed by the next option; nested lists that end with otherwise, with a name and with a constructor followed by an option of the outer list; a line that leaves two levels at once; a statement after a list; guards after statements; several `|` on one line followed by an outer option; a list in parentheses over several lines; `||` branches followed by a statement; comments and blank lines between options; a `type` with `|`; a line continued inside parentheses
+-- source: FR-COMP-041 AC 1, 2, 3, 4, 6 (the owner, 2026-12-06)
+-- expect-output:
+--   neg zero pos
+--   big 11 small 2 none
+--   zero 4 some 5 none
+--   hit 7 -1 cons 3 empty
+--   deep 101 mid 20 low 3 out
+--   10 4
+--   after 8 after 0
+--   one two many
+--   z o p
+--   23
+--   5 9
+--   circle 3 square 4
+--   15
+
+type Shape = Circle Int | Square Int
+
+fn :: sign Int => String
+      sign n =
+        | n < 0 => "neg"
+        | n == 0 => "zero"
+        | otherwise => "pos"
+
+-- an option of several lines, then the next option at the column of the list
+fn :: size (Maybe Int) => String
+      size m =  m ->
+        | Some x =>
+          y = x + 1
+          | y > 10 => "big {y}"
+          | otherwise => "small {y}"
+        | Nothing => "none"
+
+-- nested alternatives that end with otherwise, then an outer alternative
+fn :: kind (Maybe Int) Int => String
+      kind m k =  m ->
+        | Some n =>
+          k ->
+            | 0 => "zero {n}"
+            | otherwise => "some {n}"
+        | Nothing => "none"
+
+-- nested alternatives that end with a name and with a constructor, then an outer alternative
+fn :: find hit (Maybe Int) => String
+      find hit m =  m ->
+        | Some v =>
+          v ->
+            | 0 => "zero"
+            | hit => "hit {hit}"
+        | Nothing => "-1"
+
+fn :: first of list [Int] => String
+      first of list xs =  (head of xs) ->
+        | Some h =>
+          xs ->
+            | [] => "empty"
+            | (_:_) => "cons {h}"
+        | Nothing => "empty"
+
+fn :: head of [Int] => Maybe Int
+      head of [] =  Nothing
+      head of (x:_) =  Some x
+
+-- a line that leaves two levels at once
+fn :: grade Int => String
+      grade n =
+        | n >= 0 =>
+          | n > 100 =>
+            | n > 1000 => "huge"
+            | otherwise => "deep {n}"
+          | n > 10 => "mid {n}"
+          | otherwise => "low {n}"
+        | otherwise => "out"
+
+-- a statement after a list ends the list
+fn :: bump Int => Int
+      bump x =
+        d =
+          | x > 5 => 2
+          | otherwise => 1
+        e = d * 2
+        x + e
+
+-- guards after statements in a block
+fn :: after stmts Int => String
+      after stmts x =
+        y = x * 2
+        z = y + 2
+        | z > 5 => "after {z}"
+        | otherwise => "after 0"
+
+-- several | on one line, then an outer option
+fn :: count words Int => String
+      count words n =
+        | n < 3 => n -> (| 1 => "one" | 2 => "two" | otherwise => "few")
+        | otherwise => "many"
+
+-- a list in parentheses over several lines
+fn :: letters [Int] => [String]
+      letters xs =  xs map (c =>
+        | c == 0 => "z"
+        | c == 1 => "o"
+        | otherwise => "p")
+
+-- || branches followed by a statement
+fn :: total par Int => Int
+      total par x =
+        || x + 1 -> a
+        || x * 2 -> b
+        s = a + b
+        s + 1
+
+-- comments and blank lines between options
+fn :: pick Int => Int
+      pick x =
+        -- the small ones
+        | x < 3 => 5
+
+        -- the others
+        | otherwise =>
+          -- a block
+          x + 2
+
+fn :: area Shape => String
+      area s =  s ->
+        | Circle r => "circle {r}"
+        | Square k => "square {k}"
+
+-- a line continued inside parentheses
+fn :: sum3 Int Int Int => Int
+      sum3 a b c =
+        | a > 0 => (a +
+            b + c)
+        | otherwise => 0
+
+fn :: main => ()
+      main =
+        echo (sign (0 - 3)) (sign 0) (sign 4)
+        echo (size (Some 10)) (size (Some 1)) (size Nothing)
+        echo (kind (Some 4) 0) (kind (Some 5) 1) (kind Nothing 0)
+        echo (find hit (Some 7)) (find hit Nothing) (first of list [3, 4]) (first of list [])
+        echo (grade 101) (grade 20) (grade 3) (grade (0 - 1))
+        echo (bump 6) (bump 2)
+        echo (after stmts 3) (after stmts 1)
+        echo (count words 1) (count words 2) (count words 7)
+        l = letters [0, 1, 2]
+        echo (str join l " ")
+        echo (total par 7)
+        echo (pick 1) (pick 7)
+        echo (area (Circle 3)) (area (Square 4))
+        echo (sum3 4 5 6)

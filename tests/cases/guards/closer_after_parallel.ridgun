@@ -1,5 +1,5 @@
 -- @tests TS-COMP-003
--- case: a || block closed with ||. and a guarded binding that ends at its `otherwise`, then a final expression (FR-COMP-003 Case 3)
+-- case: a || block ended by the column of the next statement and a guarded binding that ends at its `otherwise`, then a final expression (FR-COMP-003 Case 3)
 -- source: FR-COMP-003 §3 (charge_order)
 -- expect-output:
 --   150
@@ -14,7 +14,7 @@ fn :: compute risk score Int => Int
 fn :: charge order Int => Int
       charge order payment =
         || fetch base fee payment   -> base_fee
-        || compute risk score payment -> risk_score ||.
+        || compute risk score payment -> risk_score
         surcharge =
           | risk_score > 80 => 50
           | otherwise       => 0

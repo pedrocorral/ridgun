@@ -190,4 +190,4 @@ idem :: squares => [Int]
 
 `binomial 60 30` termina al instante, porque cada par se calcula una sola vez. `squares` no tiene argumentos, así que su cuerpo se ejecuta una vez en todo el programa: así se escribe una tabla que se construye una vez, una configuración que se lee una vez o el agente único al que todos envían (Capítulo 07). Los argumentos se comparan por valor (números, textos, listas, tuplas, valores de un tipo); una función o un agente como parámetro no compila. Los resultados se guardan hasta que el programa termina, así que usa `idem ::` con argumentos de un rango pequeño y conocido.
 
-En el **Capítulo 04** vamos a ver cómo tomar decisiones complejas —incluyendo árboles de decisión de varios niveles con `|.`— sin escribir jamás un `if/else` ni un bucle `while`: bienvenido al mundo de las **guardas booleanas** y la **recursión de cola de coste cero**.
+En el **Capítulo 04** vamos a ver cómo tomar decisiones complejas —incluyendo árboles de decisión de varios niveles— sin escribir jamás un `if/else` ni un bucle `while`: bienvenido al mundo de las **guardas booleanas** y la **recursión de cola de coste cero**.

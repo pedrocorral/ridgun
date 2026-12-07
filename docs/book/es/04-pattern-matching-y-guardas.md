@@ -94,10 +94,14 @@ fn :: precio billete Int  Bool => Int
         base - (base * descuento / 100)
 ```
 
-### Árboles de decisión anidados: `otherwise` cierra su nivel
+### Árboles de decisión anidados: la columna cierra cada nivel
 *"¿Y si dentro de una rama `| cond =>` o `| otherwise =>` quiero abrir otro sub-árbol de guardas `|` de 3 o 4 niveles de profundidad y luego volver a un nivel superior?"*
 
-Puedes anidar `|` dentro de `|` tantos niveles como quieras. Cada bloque de guardas termina con `| otherwise => valor`, y nada puede seguir a `otherwise` en su bloque: recoge todos los casos que quedan. Así que la línea `otherwise` cierra su nivel, y la siguiente línea `|` pertenece al nivel que lo rodea:
+Puedes anidar `|` dentro de `|` tantos niveles como quieras, y nunca escribes una marca para cerrar un nivel. La *columna* de una línea es la posición de su primer carácter que no es un espacio. La columna dice a qué pertenece cada línea:
+- Una lista de opciones (las líneas `|` de un nivel) pertenece a la línea donde está su primer `|`.
+- Una línea más a la derecha que esa línea es parte de la opción actual: su resultado, una línea de su bloque o una lista anidada.
+- Una línea `|` en la columna de la lista es la siguiente opción de esa lista.
+- Cualquier otra línea en esa columna, o más a la izquierda, cierra la lista. Una línea más a la izquierda puede cerrar varios niveles a la vez.
 
 ```ridgun
 fn :: enrutar peticion Int    Int Bool    Bool  Int  Int => Int
@@ -117,7 +121,7 @@ fn :: enrutar peticion Int    Int Bool    Bool  Int  Int => Int
                 | otherwise  => 202
               | otherwise => 429
             | kb > 1000 =>
-              -- Nivel 3: hemos vuelto desde el Nivel 4, porque `otherwise` lo cerró
+              -- Otra vez Nivel 3: la línea de arriba está en la columna del Nivel 2, así que cerró los Niveles 3 y 4
               | rol >= 2 and admin => 201
               | otherwise          => 413
             | otherwise => 201
@@ -125,8 +129,26 @@ fn :: enrutar peticion Int    Int Bool    Bool  Int  Int => Int
 ```
 
 Fíjate en lo limpio que es:
-- Cada nivel termina en su línea `otherwise`; no se escribe ninguna marca de cierre.
-- **`|.`** es la marca para el único caso en que nada cierra el bloque: alternativas de patrón que cubren todos los casos sin `otherwise` (`| Nothing => …` y `| Some n => …`), seguidas de más sentencias, o un `otherwise` cuyo resultado es un bloque de varias líneas, seguido de más líneas del nivel que lo rodea. Un `|.` tras un `otherwise` de una sola línea se acepta y no cambia nada; `stable format` lo quita.
+- La segunda opción del primer nivel empieza en la columna de la primera, así que es la siguiente opción de la lista exterior: la lista anidada de arriba ha terminado.
+- La última línea, `| otherwise => 405`, empieza más a la izquierda que todas las listas anidadas, así que las cierra y es la última opción de la lista exterior.
+
+La misma regla sirve para una opción cuyo resultado es un bloque de varias líneas, y para una sentencia después de la lista:
+
+```ridgun
+envio Int  Bool    => Int
+envio peso urgente =
+  coste =
+    | urgente =>
+        base = peso * 3
+        base + 10
+    | otherwise => peso * 2
+  coste + 1
+```
+
+- `| otherwise =>` empieza en la columna de `| urgente =>`, así que es la siguiente opción: el bloque de arriba ha terminado.
+- `coste + 1` empieza más a la izquierda que las líneas `|`, así que cierra la lista. Se ejecuta cuando `coste` ya tiene su valor.
+- Cuando el resultado de una opción está en la línea siguiente, esa línea debe empezar más a la derecha que la línea del `=>`. Si no, el programa no compila, y el mensaje dice por qué.
+- Las guardas también pueden ir después de las sentencias de un bloque: una línea `|` más a la derecha que la línea que abre el bloque empieza una lista dentro de ese bloque.
 
 ### Bloques de varias líneas dentro de una guarda (`| cond =>` + bloque indentado)
 Igual que después del `=` de una función normal puedes abrir un bloque indentado de varias líneas, **después del `=` de cualquier guarda `| cond =>` o `| otherwise =>` también puedes hacer un salto de línea y abrir un bloque secuencial**:
@@ -166,14 +188,14 @@ main =
     | Nothing =>
         echo "slot 1 is empty"
     | Some n  =>
-        echo "slot 1 holds" n |.
+        echo "slot 1 holds" n
   echo ([Some 1, Nothing] map (| Nothing => 0 | Some n => n * 10))
 ```
 
 - Después de `e ->`, cada línea `|` es un patrón, no una condición. `Some n` no necesita paréntesis, y `n` queda ligado en su resultado.
-- La primera alternativa que encaja da el valor. `| otherwise =>` encaja con todo, y es la última alternativa: las alternativas terminan ahí, igual que las guardas. Si ninguna encaja, el programa se detiene con el error de que ninguna cláusula encaja.
-- Una alternativa cuyo patrón es un nombre, `| v => v`, o una tupla de nombres y `_`, sin condición, también encaja con todo: termina las alternativas como `otherwise`, y guarda el valor en su nombre, cosa que `otherwise` no puede. Un nombre con `and`, un constructor o un literal no las terminan.
-- Un resultado puede ser un bloque en las líneas de abajo. Cuando las alternativas terminan sin `otherwise` (como las alternativas de `t_(1)` arriba) y siguen más sentencias, `|.` las cierra.
+- La primera alternativa que encaja da el valor. `| otherwise =>` encaja con todo, así que es la última alternativa. Si ninguna encaja, el programa se detiene con el error de que ninguna cláusula encaja.
+- Una alternativa cuyo patrón es un nombre, `| v => v`, o una tupla de nombres y `_`, sin condición, también encaja con todo, y guarda el valor en su nombre, cosa que `otherwise` no puede.
+- Un resultado puede ser un bloque en las líneas de abajo. Las alternativas terminan en la primera línea que no empieza más a la derecha que sus líneas `|`: arriba, `echo ([Some 1, Nothing] …` cierra las alternativas de `t_(1)`.
 - Las alternativas entre paréntesis, `(| … )`, son una función: un paso de un pipeline, o la función que das a `map` o a `filter`. Pueden usar los nombres que las rodean.
 
 ---

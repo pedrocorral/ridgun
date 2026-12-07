@@ -1,0 +1,36 @@
+-- @tests TS-COMP-041
+-- aspect: memory, speed
+-- case: a million calls of a function whose guards take several lines, follow statements and nest, with a text made in each option, leave the memory where it was and take little time: the lists ended by the column are the same code as those ended by `|.` up to 1.1.10
+-- source: FR-COMP-041 AC 1, 4
+-- max-rss-mb: 20
+-- max-ms: 4000
+-- expect-output:
+--   500000 333334
+
+fn :: pick Int => String
+      pick i =
+        r = i % 3
+        | r == 0 =>
+          t = "three"
+          | i % 2 == 0 => t + " even"
+          | otherwise => t
+        | otherwise =>
+          "other"
+
+fn :: loop Int Int Int Int => Int Int
+      loop i n evens threes =
+        | i >= n => evens, threes
+        | otherwise =>
+          s = pick i
+          e =
+            | i % 2 == 0 => 1
+            | otherwise => 0
+          k =
+            | str starts with s "three" => 1
+            | otherwise => 0
+          loop (i + 1) n (evens + e) (threes + k)
+
+fn :: main => ()
+      main =
+        a, b = loop 0 1000000 0 0
+        echo a b

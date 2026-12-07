@@ -176,4 +176,4 @@ idem :: squares => [Int]
 
 `binomial 60 30` berehala amaitzen da, bikote bakoitza behin bakarrik kalkulatzen delako. `squares` funtzioak ez du argumenturik, beraz bere gorputza behin exekutatzen da programa osoan: horrela idazten da behin eraikitzen den taula bat, behin irakurtzen den konfigurazio bat edo denek mezuak bidaltzen dizkioten agente bakarra (07. kapitulua). Argumentuak balioaren arabera konparatzen dira (zenbakiak, testuak, zerrendak, tuplak, mota baten balioak); funtzio bat edo agente bat parametro gisa ez da konpilatzen. Emaitzak programa amaitu arte gordetzen dira, beraz erabili `idem ::` tarte txiki eta ezaguneko argumentuekin.
 
-**04. kapituluan** ikusiko dugu nola hartu erabaki konplexuak —`|.` bidezko maila anitzeko erabaki-zuhaitzak barne— inoiz `if/else` bat edo `while` begizta bat idatzi gabe: ongi etorri **zain boolearren** eta **zero kostuko isats-errekurtsioaren** mundura.
+**04. kapituluan** ikusiko dugu nola hartu erabaki konplexuak —maila anitzeko erabaki-zuhaitzak barne— inoiz `if/else` bat edo `while` begizta bat idatzi gabe: ongi etorri **zain boolearren** eta **zero kostuko isats-errekurtsioaren** mundura.

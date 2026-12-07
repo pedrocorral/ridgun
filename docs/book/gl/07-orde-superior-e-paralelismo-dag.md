@@ -167,11 +167,11 @@ balance trimestral Int  => Int
 balance trimestral base =
   || base * 100                   -> vendas_brutas
   || base * 40                    -> custos_fixos
-  || vendas_brutas - custos_fixos -> beneficio_bruto ||.
+  || vendas_brutas - custos_fixos -> beneficio_bruto
   beneficio_bruto * 80 / 100
 ```
 
-Fíxate no detalle **`||.`** ao final da última liña `||`: igual que `|.` pecha unha árbore de gardas aniñada, **`||.`** pecha o bloque paralelo `||` cando debaixo seguen sentenzas secuenciais normais. Aquí `vendas_brutas` e `custos_fixos` arrincan en paralelo; cando ambos están listos calcúlase `beneficio_bruto`, e finalmente devólvese `beneficio_bruto * 80 / 100`. Todo sen un só `async`, `Future`, `Promise` nin `Mutex`.
+Fíxate na liña que segue á última liña `||`: empeza na columna das liñas `||`, así que pecha o bloque paralelo e execútase despois del. Aquí `vendas_brutas` e `custos_fixos` arrincan en paralelo; cando ambos están listos calcúlase `beneficio_bruto`, e finalmente devólvese `beneficio_bruto * 80 / 100`. Todo sen un só `async`, `Future`, `Promise` nin `Mutex`.
 
 ---
 

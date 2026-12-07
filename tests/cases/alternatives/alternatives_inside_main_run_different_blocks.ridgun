@@ -1,6 +1,6 @@
 -- @tests TS-COMP-038
 -- aspect: context, result
--- case: alternatives written as statements inside `main` run blocks that are wholly different, read and write the locals of the alternative, write a `mut` field of the value, and `|.` returns to the statements after them
+-- case: alternatives written as statements inside `main` run blocks that are wholly different, read and write the locals of the alternative, write a `mut` field of the value, and the next statement at the column of `main`'s lines returns to the statements after them (FR-COMP-041; up to 1.1.10 `|.` did)
 -- source: FR-COMP-038 "Pattern alternatives" 7-8, AC 6
 -- expect-output:
 --   counter b at 8
@@ -20,7 +20,7 @@ fn :: main => ()
           | Some c  =>
               c.total = (total c) + 1
               msg = "counter " + (name c) + " at " + (int to str (total c))
-              echo msg |.
+              echo msg
         t_(0) ->
           | Nothing => echo "slot 0 is empty"
           | Some c  => echo "slot 0 has" (name c)

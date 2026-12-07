@@ -7,7 +7,7 @@
 | `01-benvenuto-in-ridgun.md` | Capitolo 01: Filosofia, vantaggi, confronto e primo programma | Introduzione al linguaggio |
 | `02-primi-passi-e-strumenti.md` | Capitolo 02: `ridgunc`, `stable`, `build.ridgun` e flusso di lavoro | Configurare e compilare progetti |
 | `03-funzioni-tipi-e-allineamento.md` | Capitolo 03: Funzioni, firme, stile tabellare, regola dell'`=` e variabili `mut` | Imparare la sintassi di base e la formattazione canonica |
-| `04-pattern-matching-e-guardie.md` | Capitolo 04: Pattern matching, guardie `|`, alberi annidati con `|.` e TCO | Controllo di flusso funzionale e cicli ricorsivi |
+| `04-pattern-matching-e-guardie.md` | Capitolo 04: Pattern matching, guardie `|`, alberi annidati e TCO | Controllo di flusso funzionale e cicli ricorsivi |
 | `05-liste-tuple-e-sequenze.md` | Capitolo 05: Liste, tuple, funzioni variadiche e maschere di sequenze | Lavorare con collezioni e pipeline di dati |
 | `06-tipi-algebrici-e-polimorfismo.md` | Capitolo 06: ADT (record e tipi somma), polimorfismo (`A`..`Z`) e operatori `op` | Modellare domini di dati e funzioni generiche |
 | `07-ordine-superiore-e-parallelismo-dag.md` | Capitolo 07: `map`/`||map`/`filter`/`||filter`/`fold`, DAG paralleli con `||` e `->`, agenti (`agent`, `send ... to`, `receive from`) e canali | Programmazione funzionale di ordine superiore e concorrenza |

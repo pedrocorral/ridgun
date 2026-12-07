@@ -11,4 +11,4 @@ fn :: main => ()
         a = agent sink step []
         b = agent sink step []
         with agent a = b do
-          send 1 to a |.
+          send 1 to a

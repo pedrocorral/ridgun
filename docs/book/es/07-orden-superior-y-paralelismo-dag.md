@@ -192,11 +192,11 @@ fn :: balance trimestral Int  => Int
       balance trimestral base =
         || base * 100                  -> ventas_brutas
         || base * 40                   -> costes_fijos
-        || ventas_brutas - costes_fijos -> beneficio_bruto ||.
+        || ventas_brutas - costes_fijos -> beneficio_bruto
         beneficio_bruto * 80 / 100
 ```
 
-Fíjate en el detalle **`||.`** al final de la última línea `||`: igual que `|.` cierra un árbol de guardas anidado, **`||.`** cierra el bloque paralelo `||` cuando debajo siguen sentencias secuenciales normales. Aquí `ventas_brutas` y `costes_fijos` arrancan en paralelo; cuando ambos están listos se calcula `beneficio_bruto`, y finalmente se devuelve `beneficio_bruto * 80 / 100`. Todo sin un solo `async`, `Future`, `Promise` ni `Mutex`.
+Fíjate en la línea que sigue a la última línea `||`: empieza en la columna de las líneas `||`, así que cierra el bloque paralelo y se ejecuta después de él. Aquí `ventas_brutas` y `costes_fijos` arrancan en paralelo; cuando ambos están listos se calcula `beneficio_bruto`, y finalmente se devuelve `beneficio_bruto * 80 / 100`. Todo sin un solo `async`, `Future`, `Promise` ni `Mutex`.
 
 ---
 

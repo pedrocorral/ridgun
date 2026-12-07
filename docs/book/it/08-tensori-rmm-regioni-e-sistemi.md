@@ -1,6 +1,6 @@
 # Capitolo 08: Tensori, Memoria Compilata RMM (`RMM1`/`RMM2`), Regioni e Sistemi
 
-Fin qui abbiamo visto il lato più amichevole, elegante e matematico di Ridgun: funzioni pure, tipi algebrici, *pattern matching*, alberi decisionali con `|` / `|.` e grafi paralleli `||` con `->` che sfruttano tutti i core del tuo processore senza chiederti nemmeno un misero `Mutex`.
+Fin qui abbiamo visto il lato più amichevole, elegante e matematico di Ridgun: funzioni pure, tipi algebrici, *pattern matching*, alberi decisionali con `|` e grafi paralleli `||` con `->` che sfruttano tutti i core del tuo processore senza chiederti nemmeno un misero `Mutex`.
 
 Arrivati a questo punto, il programmatore veterano di sistemi di solito alza la mano in fondo all'aula con un mezzo sorriso e chiede:
 
@@ -193,7 +193,7 @@ fn :: analizza file String   => Metriche
       analizza file percorso =
         contenuto = read file percorso
         || numero di righe contenuto -> n_righe
-        || str len contenuto         -> n_byte ||.
+        || str len contenuto         -> n_byte
         Metriche percorso n_righe n_byte
 
 -- 4. Formattiamo ogni riga e sommiamo i totali con `fold` e `||` (Capitolo 07)
@@ -211,7 +211,7 @@ fn :: genera rapporto [String] => String
         metriche = ||map analizza file percorsi
         || map formatta metrica metriche -> righe_fmt
         || fold somma righe 0 metriche   -> totale_r
-        || fold somma byte 0 metriche    -> totale_b ||.
+        || fold somma byte 0 metriche    -> totale_b
         "{righe_fmt}\nTotale: {totale_r} righe, {totale_b} byte"
 
 fn :: main => ()
@@ -233,7 +233,7 @@ Fermati un secondo a guardare quelle ~40 righe di codice:
 1. **Scrivi sempre prima il contratto (`=>`) e poi le equazioni (`=`):** pensare prima ai tipi fa sì che il compilatore lavori per te.
 2. **Lascia che `stable format` impagini le tue tabelle:** scrivi con uno spazio e lascia che lo strumento allinei colonne, `=>`, `=` e `->`.
 3. **Ricorda la regola universale dell'`=`:** dietro qualsiasi `=` puoi aprire un blocco sequenziale, un albero di guardie `|` o un grafo parallelo `||`.
-4. **Usa `|.` e `||.` solo quando chiudi un blocco annidato per tornare a un livello superiore:** mantieni gli alberi decisionali profondi compatti e senza ambiguità.
+4. **Lascia che la colonna chiuda i blocchi annidati:** una riga alla colonna di una lista di opzioni `|` o `||`, o più a sinistra, chiude quella lista. Mantieni gli alberi decisionali profondi compatti e senza ambiguità.
 5. **Immutabile per impostazione predefinita (`x = ...`), mutabile esplicito (`mut x = ...`):** usa `mut` unicamente quando un accumulatore locale lo richiede davvero.
 6. **Usa operatori booleani chiari in minuscolo (`and`, `or`, `xor`, `not`) e chiudi sempre le tue guardie con `| otherwise =>`.**
 7. **Modella il tuo dominio con ADT (`type`):** usa record con `with campo = valore` e tipi somma (`Maybe`, `Result`) invece di `null`.

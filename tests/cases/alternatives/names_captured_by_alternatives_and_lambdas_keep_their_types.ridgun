@@ -33,7 +33,6 @@ fn :: nested (Maybe (Maybe Int)) Int => String
         | Some inner => inner ->
           | Some n => "inner " + (int to str (n + k))
           | Nothing => "none inside"
-          |.
         | Nothing => "none"
 
 fn :: main => ()

@@ -94,10 +94,14 @@ biljettpris bas ar_storfamilj =
   bas - (bas * rabatt / 100)
 ```
 
-### Nästlade beslutsträd: `otherwise` avslutar sin nivå
+### Nästlade beslutsträd: kolumnen avslutar varje nivå
 *"Men tänk om jag inuti en gren `| villkor =>` eller `| otherwise =>` vill öppna ett nytt underträd av vakter `|` på 3 eller 4 nivåers djup och sedan återvända till en högre nivå?"*
 
-Du kan nästla `|` inuti `|` hur många nivåer du vill. Varje vaktblock slutar med `| otherwise => varde`, och ingenting kan följa efter `otherwise` i dess block: den tar alla fall som är kvar. Därför stänger `otherwise`-raden sin nivå, och nästa `|`-rad hör till nivån runt omkring:
+Du kan nästla `|` inuti `|` hur många nivåer du vill, och du skriver aldrig en markering för att avsluta en nivå. *Kolumnen* för en rad är positionen för dess första tecken som inte är ett mellanslag. Kolumnen avgör var varje rad hör hemma:
+- En lista med grenar (`|`-raderna på en nivå) hör till raden där dess första `|` står.
+- En rad längre till höger än den raden är en del av den aktuella grenen: dess resultat, en rad i dess block eller en nästlad lista.
+- En `|`-rad i listans kolumn är nästa gren i den listan.
+- Varje annan rad i den kolumnen, eller längre till vänster, avslutar listan. En rad längre till vänster kan avsluta flera nivåer på en gång.
 
 ```ridgun
 dirigera anrop Int   Int  Bool     Bool     Int        Int        => Int
@@ -117,7 +121,7 @@ dirigera anrop metod roll signerad ar_admin storlek_kb begransad =
           | otherwise          => 202
         | otherwise => 429
       | storlek_kb > 1000 =>
-        -- Nivå 3: vi har återvänt från Nivå 4, eftersom `otherwise` avslutade den
+        -- Nivå 3 igen: raden ovanför står i kolumnen för Nivå 2, så den avslutade Nivå 3 och 4
         | roll >= 2 and ar_admin => 201
         | otherwise              => 413
       | otherwise => 201
@@ -125,8 +129,26 @@ dirigera anrop metod roll signerad ar_admin storlek_kb begransad =
 ```
 
 Lägg märke till hur rent det är:
-- Varje nivå slutar vid sin `otherwise`-rad; ingen stängningsmarkering skrivs.
-- **`|.`** är markeringen för det enda fallet där ingenting avslutar blocket: mönsteralternativ som täcker alla fall utan `otherwise` (`| Nothing => …` och `| Some n => …`), följda av fler satser, eller en `otherwise` vars resultat är ett block på flera rader, följt av fler rader på nivån runt omkring. Ett `|.` efter en `otherwise` på en rad godtas och ändrar ingenting; `stable format` tar bort det.
+- Den andra grenen på första nivån börjar i samma kolumn som den första, så den är nästa gren i den yttre listan: den nästlade listan ovanför har slutat.
+- Den sista raden, `| otherwise => 405`, börjar längre till vänster än alla nästlade listor, så den avslutar dem och är den sista grenen i den yttre listan.
+
+Samma regel gäller för en gren vars resultat är ett block på flera rader, och för en sats efter listan:
+
+```ridgun
+frakt Int  Bool    => Int
+frakt vikt express =
+  kostnad =
+    | express =>
+        bas = vikt * 3
+        bas + 10
+    | otherwise => vikt * 2
+  kostnad + 1
+```
+
+- `| otherwise =>` börjar i kolumnen för `| express =>`, så den är nästa gren: blocket ovanför har slutat.
+- `kostnad + 1` börjar längre till vänster än `|`-raderna, så den avslutar listan. Den körs när `kostnad` har fått sitt värde.
+- När resultatet av en gren står på nästa rad måste den raden börja längre till höger än raden med `=>`. Annars byggs inte programmet, och meddelandet säger varför.
+- Vakter kan också komma efter satserna i ett block: en `|`-rad längre till höger än raden som öppnar blocket börjar en lista inuti det blocket.
 
 ### Flerradiga block inuti en vakt (`| villkor =>` + indraget block)
 Precis som du efter `=` i en vanlig funktion kan öppna ett indraget block på flera rader, **kan du efter `=` i vilken vakt som helst (`| villkor =>` eller `| otherwise =>`) också göra en radbrytning och öppna ett sekventiellt block**:
@@ -166,14 +188,14 @@ main =
     | Nothing =>
         echo "slot 1 is empty"
     | Some n  =>
-        echo "slot 1 holds" n |.
+        echo "slot 1 holds" n
   echo ([Some 1, Nothing] map (| Nothing => 0 | Some n => n * 10))
 ```
 
 - Efter `e ->` är varje `|`-rad ett mönster, inte ett villkor. `Some n` behöver inga parenteser, och `n` är bundet i sitt resultat.
-- Det första alternativet som matchar ger värdet. `| otherwise =>` matchar allt, och det är det sista alternativet: alternativen slutar där, precis som vakter. Om inget matchar stannar programmet med felet att ingen klausul matchar.
-- Ett alternativ vars mönster är ett namn, `| v => v`, eller en tupel av namn och `_`, utan villkor, matchar också allt: det avslutar alternativen som `otherwise` gör, och det behåller värdet i sitt namn, vilket `otherwise` inte kan. Ett namn med `and`, en konstruktor eller en literal avslutar dem inte.
-- Ett resultat kan vara ett block på raderna nedanför. När alternativen slutar utan `otherwise` (som alternativen för `t_(1)` ovan) och fler satser följer, stänger `|.` dem.
+- Det första alternativet som matchar ger värdet. `| otherwise =>` matchar allt, så det är det sista alternativet. Om inget matchar stannar programmet med felet att ingen klausul matchar.
+- Ett alternativ vars mönster är ett namn, `| v => v`, eller en tupel av namn och `_`, utan villkor, matchar också allt, och det behåller värdet i sitt namn, vilket `otherwise` inte kan.
+- Ett resultat kan vara ett block på raderna nedanför. Alternativen slutar vid den första raden som inte börjar längre till höger än deras `|`-rader: ovan avslutar `echo ([Some 1, Nothing] …` alternativen för `t_(1)`.
 - Alternativ inom parentes, `(| … )`, är en funktion: ett steg i en pipeline, eller funktionen du ger till `map` eller `filter`. De kan använda namnen runt omkring.
 
 ---

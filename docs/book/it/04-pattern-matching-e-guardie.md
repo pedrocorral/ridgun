@@ -94,10 +94,14 @@ fn :: prezzo biglietto Int  Bool => Int
         base - (base * sconto / 100)
 ```
 
-### Alberi decisionali annidati: `otherwise` chiude il suo livello
+### Alberi decisionali annidati: la colonna chiude ogni livello
 *"E se dentro un ramo `| cond =>` o `| otherwise =>` voglio aprire un altro sotto-albero di guardie `|` profondo 3 o 4 livelli e poi tornare a un livello superiore?"*
 
-Puoi annidare `|` dentro `|` per tutti i livelli che vuoi. Ogni blocco di guardie finisce con `| otherwise => valore`, e niente può seguire `otherwise` nel suo blocco: prende tutti i casi rimasti. Quindi la riga `otherwise` chiude il suo livello, e la riga `|` successiva appartiene al livello che lo circonda:
+Puoi annidare `|` dentro `|` per tutti i livelli che vuoi, e non scrivi mai un segno per chiudere un livello. La *colonna* di una riga è la posizione del suo primo carattere che non è uno spazio. La colonna dice a cosa appartiene ogni riga:
+- Una lista di opzioni (le righe `|` di un livello) appartiene alla riga dove si trova il suo primo `|`.
+- Una riga più a destra di quella riga fa parte dell'opzione corrente: il suo risultato, una riga del suo blocco o una lista annidata.
+- Una riga `|` alla colonna della lista è l'opzione successiva di quella lista.
+- Qualsiasi altra riga a quella colonna, o più a sinistra, chiude la lista. Una riga più a sinistra può chiudere più livelli in una volta.
 
 ```ridgun
 fn :: instrada richiesta Int    Int   Bool    Bool  Int  Int => Int
@@ -117,7 +121,7 @@ fn :: instrada richiesta Int    Int   Bool    Bool  Int  Int => Int
                 | otherwise  => 202
               | otherwise => 429
             | kb > 1000 =>
-              -- Livello 3: siamo tornati dal Livello 4, perché `otherwise` lo ha chiuso
+              -- Di nuovo Livello 3: la riga sopra è alla colonna del Livello 2, quindi ha chiuso i Livelli 3 e 4
               | ruolo >= 2 and admin => 201
               | otherwise            => 413
             | otherwise => 201
@@ -125,8 +129,26 @@ fn :: instrada richiesta Int    Int   Bool    Bool  Int  Int => Int
 ```
 
 Nota quanto è pulito:
-- Ogni livello finisce alla sua riga `otherwise`; non si scrive nessun segno di chiusura.
-- **`|.`** è il segno per l'unico caso in cui niente chiude il blocco: alternative di pattern che coprono tutti i casi senza `otherwise` (`| Nothing => …` e `| Some n => …`), seguite da altre istruzioni, oppure un `otherwise` il cui risultato è un blocco di più righe, seguito da altre righe del livello che lo circonda. Un `|.` dopo un `otherwise` di una sola riga è accettato e non cambia niente; `stable format` lo toglie.
+- La seconda opzione del primo livello comincia alla colonna della prima, quindi è l'opzione successiva della lista esterna: la lista annidata sopra è finita.
+- L'ultima riga, `| otherwise => 405`, comincia più a sinistra di tutte le liste annidate, quindi le chiude ed è l'ultima opzione della lista esterna.
+
+La stessa regola vale per un'opzione il cui risultato è un blocco di più righe, e per un'istruzione dopo la lista:
+
+```ridgun
+spedizione Int  Bool    => Int
+spedizione peso urgente =
+  costo =
+    | urgente =>
+        base = peso * 3
+        base + 10
+    | otherwise => peso * 2
+  costo + 1
+```
+
+- `| otherwise =>` comincia alla colonna di `| urgente =>`, quindi è l'opzione successiva: il blocco sopra è finito.
+- `costo + 1` comincia più a sinistra delle righe `|`, quindi chiude la lista. Viene eseguita quando `costo` ha già il suo valore.
+- Quando il risultato di un'opzione è nella riga successiva, quella riga deve cominciare più a destra della riga con `=>`. Altrimenti il programma non compila, e il messaggio dice perché.
+- Le guardie possono anche venire dopo le istruzioni di un blocco: una riga `|` più a destra della riga che apre il blocco comincia una lista dentro quel blocco.
 
 ### Blocchi su più righe dentro una guardia (`| cond =>` + blocco indentato)
 Proprio come dopo l'`=` di una funzione normale puoi aprire un blocco indentato su più righe, **anche dopo l'`=` di qualsiasi guardia `| cond =>` o `| otherwise =>` puoi andare a capo e aprire un blocco sequenziale**:
@@ -166,14 +188,14 @@ main =
     | Nothing =>
         echo "slot 1 is empty"
     | Some n  =>
-        echo "slot 1 holds" n |.
+        echo "slot 1 holds" n
   echo ([Some 1, Nothing] map (| Nothing => 0 | Some n => n * 10))
 ```
 
 - Dopo `e ->`, ogni riga `|` è un pattern, non una condizione. `Some n` non ha bisogno di parentesi, e `n` è legato nel suo risultato.
-- La prima alternativa che combacia dà il valore. `| otherwise =>` combacia con tutto, ed è l'ultima alternativa: le alternative finiscono lì, come le guardie. Se nessuna combacia, il programma si ferma con l'errore che nessuna clausola combacia.
-- Un'alternativa il cui pattern è un nome, `| v => v`, o una tupla di nomi e `_`, senza condizione, combacia anch'essa con tutto: chiude le alternative come `otherwise`, e tiene il valore nel suo nome, cosa che `otherwise` non può fare. Un nome con `and`, un costruttore o un letterale non le chiudono.
-- Un risultato può essere un blocco nelle righe sotto. Quando le alternative finiscono senza `otherwise` (come le alternative di `t_(1)` sopra) e seguono altre istruzioni, `|.` le chiude.
+- La prima alternativa che combacia dà il valore. `| otherwise =>` combacia con tutto, quindi è l'ultima alternativa. Se nessuna combacia, il programma si ferma con l'errore che nessuna clausola combacia.
+- Un'alternativa il cui pattern è un nome, `| v => v`, o una tupla di nomi e `_`, senza condizione, combacia anch'essa con tutto, e tiene il valore nel suo nome, cosa che `otherwise` non può fare.
+- Un risultato può essere un blocco nelle righe sotto. Le alternative finiscono alla prima riga che non comincia più a destra delle loro righe `|`: sopra, `echo ([Some 1, Nothing] …` chiude le alternative di `t_(1)`.
 - Le alternative tra parentesi, `(| … )`, sono una funzione: un passo di una pipeline, o la funzione che dai a `map` o a `filter`. Possono usare i nomi che le circondano.
 
 ---

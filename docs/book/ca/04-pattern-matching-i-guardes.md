@@ -94,10 +94,14 @@ preu bitllet base es_familia_nombrosa =
   base - (base * descompte / 100)
 ```
 
-### Arbres de decisió imbricats: `otherwise` tanca el seu nivell
+### Arbres de decisió imbricats: la columna tanca cada nivell
 *"I si dins d'una branca `| cond =>` o `| otherwise =>` vull obrir un altre subarbre de guardes `|` de 3 o 4 nivells de profunditat i després tornar a un nivell superior?"*
 
-Pots imbricar `|` dins de `|` tants nivells com vulguis. Cada bloc de guardes acaba amb `| otherwise => valor`, i res no pot seguir `otherwise` dins del seu bloc: agafa tots els casos que queden. Per tant, la línia `otherwise` tanca el seu nivell, i la línia `|` següent pertany al nivell que l'envolta:
+Pots imbricar `|` dins de `|` tants nivells com vulguis, i mai no escrius cap marca per tancar un nivell. La *columna* d'una línia és la posició del seu primer caràcter que no és un espai. La columna diu a què pertany cada línia:
+- Una llista d'opcions (les línies `|` d'un nivell) pertany a la línia on hi ha el seu primer `|`.
+- Una línia més a la dreta que aquesta línia és part de l'opció actual: el seu resultat, una línia del seu bloc o una llista imbricada.
+- Una línia `|` a la columna de la llista és la següent opció d'aquesta llista.
+- Qualsevol altra línia a aquesta columna, o més a l'esquerra, tanca la llista. Una línia més a l'esquerra pot tancar diversos nivells alhora.
 
 ```ridgun
 encaminar peticio Int   Int Bool    Bool     Int     Int     => Int
@@ -117,7 +121,7 @@ encaminar peticio metode rol signada es_admin mida_kb limitat =
           | otherwise       => 202
         | otherwise => 429
       | mida_kb > 1000 =>
-        -- Nivell 3: hem tornat des del Nivell 4, perquè `otherwise` el va tancar
+        -- Altra vegada Nivell 3: la línia de dalt és a la columna del Nivell 2, per tant ha tancat els Nivells 3 i 4
         | rol >= 2 and es_admin => 201
         | otherwise             => 413
       | otherwise => 201
@@ -125,8 +129,26 @@ encaminar peticio metode rol signada es_admin mida_kb limitat =
 ```
 
 Fixa't en com n'és, de net:
-- Cada nivell acaba a la seva línia `otherwise`; no s'escriu cap marca de tancament.
-- **`|.`** és la marca per a l'únic cas en què res no tanca el bloc: alternatives de patró que cobreixen tots els casos sense `otherwise` (`| Nothing => …` i `| Some n => …`), seguides de més sentències, o un `otherwise` el resultat del qual és un bloc de diverses línies, seguit de més línies del nivell que l'envolta. Un `|.` després d'un `otherwise` d'una sola línia s'accepta i no canvia res; `stable format` el treu.
+- La segona opció del primer nivell comença a la columna de la primera, per tant és la següent opció de la llista exterior: la llista imbricada de dalt ha acabat.
+- L'última línia, `| otherwise => 405`, comença més a l'esquerra que totes les llistes imbricades, per tant les tanca i és l'última opció de la llista exterior.
+
+La mateixa regla serveix per a una opció el resultat de la qual és un bloc de diverses línies, i per a una sentència després de la llista:
+
+```ridgun
+enviament Int Bool   => Int
+enviament pes urgent =
+  cost =
+    | urgent =>
+        base = pes * 3
+        base + 10
+    | otherwise => pes * 2
+  cost + 1
+```
+
+- `| otherwise =>` comença a la columna de `| urgent =>`, per tant és la següent opció: el bloc de dalt ha acabat.
+- `cost + 1` comença més a l'esquerra que les línies `|`, per tant tanca la llista. S'executa quan `cost` ja té el seu valor.
+- Quan el resultat d'una opció és a la línia següent, aquesta línia ha de començar més a la dreta que la línia del `=>`. Si no, el programa no compila, i el missatge diu per què.
+- Les guardes també poden anar després de les sentències d'un bloc: una línia `|` més a la dreta que la línia que obre el bloc comença una llista dins d'aquest bloc.
 
 ### Blocs de diverses línies dins d'una guarda (`| cond =>` + bloc sagnat)
 Igual que després de l'`=` d'una funció normal pots obrir un bloc sagnat de diverses línies, **després de l'`=` de qualsevol guarda `| cond =>` o `| otherwise =>` també pots fer un salt de línia i obrir un bloc seqüencial**:
@@ -166,14 +188,14 @@ main =
     | Nothing =>
         echo "slot 1 is empty"
     | Some n  =>
-        echo "slot 1 holds" n |.
+        echo "slot 1 holds" n
   echo ([Some 1, Nothing] map (| Nothing => 0 | Some n => n * 10))
 ```
 
 - Després de `e ->`, cada línia `|` és un patró, no una condició. `Some n` no necessita parèntesis, i `n` queda lligat en el seu resultat.
-- La primera alternativa que encaixa dona el valor. `| otherwise =>` encaixa amb tot, i és l'última alternativa: les alternatives acaben aquí, com les guardes. Si cap no encaixa, el programa s'atura amb l'error que cap clàusula no encaixa.
-- Una alternativa el patró de la qual és un nom, `| v => v`, o una tupla de noms i `_`, sense condició, també encaixa amb tot: acaba les alternatives com `otherwise`, i guarda el valor en el seu nom, cosa que `otherwise` no pot fer. Un nom amb `and`, un constructor o un literal no les acaben.
-- Un resultat pot ser un bloc a les línies de sota. Quan les alternatives acaben sense `otherwise` (com les alternatives de `t_(1)` de dalt) i segueixen més sentències, `|.` les tanca.
+- La primera alternativa que encaixa dona el valor. `| otherwise =>` encaixa amb tot, per tant és l'última alternativa. Si cap no encaixa, el programa s'atura amb l'error que cap clàusula no encaixa.
+- Una alternativa el patró de la qual és un nom, `| v => v`, o una tupla de noms i `_`, sense condició, també encaixa amb tot, i guarda el valor en el seu nom, cosa que `otherwise` no pot fer.
+- Un resultat pot ser un bloc a les línies de sota. Les alternatives acaben a la primera línia que no comença més a la dreta que les seves línies `|`: a dalt, `echo ([Some 1, Nothing] …` tanca les alternatives de `t_(1)`.
 - Les alternatives entre parèntesis, `(| … )`, són una funció: un pas d'un pipeline, o la funció que dones a `map` o a `filter`. Poden fer servir els noms que les envolten.
 
 ---

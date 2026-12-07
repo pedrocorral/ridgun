@@ -29,14 +29,14 @@ automated_in:
 |---|---|
 | `tests/cases/guards/mixfix_clamp.ridgun` | An `op ::` clause with `=` before its guards (Case 1 of the requirement, `clamp x between lo and hi =`) gives `0`, `10`, `5`. |
 | `tests/cases/guards/conditional_binding.ridgun` | A local binding whose value is a guard block (`discount =` then `\|` lines), followed by a last expression (Case 2), gives `80`, `90`, `40`. |
-| `tests/cases/guards/nested_decision_tree.ridgun` | The decision tree of four levels of Case 3, with `\|.` at the end of the last line of each inner block. Every leaf is reached once. |
-| `tests/cases/guards/closer_after_parallel.ridgun` | A `\|\|` block closed with `\|\|.`, then a guarded binding closed with `\|.`, then a last expression (`charge order` of Case 3) gives `150` and `50`. |
+| `tests/cases/guards/nested_decision_tree.ridgun` | The decision tree of four levels of Case 3, each level ended by the column of the next line (FR-COMP-041). Every leaf is reached once. |
+| `tests/cases/guards/closer_after_parallel.ridgun` | A `\|\|` block ended by the next statement, then a guarded binding ended by its `otherwise`, then a last expression (`charge order` of Case 3) gives `150` and `50`. |
 | `tests/cases/parallel/dag_values.ridgun` | `\|\| expr -> var` bindings under a header expression give `775`; `\|\| expr` lines without a name give a tuple in the order they are written (Case 4). |
 | `tests/cases/variables/mut_reassign.ridgun` | `mut x = 1`, then `x = x + 2` and `x = x * 2` in the same block, give `1`, `3`, `done 6`. |
 | `tests/cases/variables/immutable_reassign_fails.ridgun` | `x = 1` then `x = 2` without `mut` does not build. The case expects a build error and no text of the message. |
 | `tests/cases/logic/bool_operators.ridgun` | `and`, `or`, `xor`, `not` on `Bool` give their truth tables. |
 | `tests/cases/logic/uppercase_and_fails.ridgun` | `True AND False` does not build; the error has the word `undefined`. |
-| `src/test/ridgun/test core language.ridgun` | Section "FR-COMP-003": `route request` (a tree of four levels with `\|.` closers, 11 inputs), `compute shipping` (two guarded bindings), `parallel dag calc` (three `\|\|` bindings where the third reads the first two, closed with `\|\|.`), `parallel dag bottom`, `accum and rebind` (a `mut` list assigned again: one live block before and one after), `eval logic ops`. |
+| `src/test/ridgun/test core language.ridgun` | Section "FR-COMP-003": `route request` (a tree of four levels ended by columns, 11 inputs), `compute shipping` (two guarded bindings), `parallel dag calc` (three `\|\|` bindings where the third reads the first two, closed with `\|\|.`), `parallel dag bottom`, `accum and rebind` (a `mut` list assigned again: one live block before and one after), `eval logic ops`. |
 | `src/test/ridgun/test lib and plugins.ridgun` | In its `--strict` checks: a program with a parameter named `where` (`op where = (where, where + 1)`) passes `ridgunc check --strict`. |
 
 ## Expected results (map to acceptance criteria)

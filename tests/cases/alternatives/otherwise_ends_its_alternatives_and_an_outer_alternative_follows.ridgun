@@ -1,6 +1,6 @@
 -- @tests TS-COMP-038
 -- aspect: result, neighbours
--- case: `| otherwise =>` ends its alternatives or its guards, as if `|.` were written after it: an alternative or a guard of the outer level written after an inner `otherwise` with no `|.` is taken; the same with a `|.` after the inner `otherwise` gives the same; alternatives that end on a constructor still take `|.` before more statements. Up to 1.1.2 the inner alternatives took the outer `| Nothing =>` as one more alternative and `kind Nothing 0` stopped with the no-match error
+-- case: `| otherwise =>` is the last of its alternatives or its guards: an alternative or a guard of the outer level written after an inner `otherwise`, at the column of the outer list, is taken; a second function written the same way gives the same; alternatives that end on a constructor end at the next statement (FR-COMP-041; up to 1.1.10 they took `|.`). Up to 1.1.2 the inner alternatives took the outer `| Nothing =>` as one more alternative and `kind Nothing 0` stopped with the no-match error
 -- source: FR-COMP-038 Alternatives 11, AC 15 (the owner, 2026-12-05)
 -- expect-output:
 --   zero 4 some 5 none
@@ -13,16 +13,16 @@ fn :: kind (Maybe Int) Int => String
       kind m k =  m ->
         | Some n =>
           k ->
-          | 0 => "zero {n}"
-          | otherwise => "some {n}"
+            | 0 => "zero {n}"
+            | otherwise => "some {n}"
         | Nothing => "none"
 
 fn :: kind dotted (Maybe Int) Int => String
       kind dotted m k =  m ->
         | Some n =>
           k ->
-          | 0 => "zero {n}"
-          | otherwise => "some {n}" |.
+            | 0 => "zero {n}"
+            | otherwise => "some {n}"
         | Nothing => "none"
 
 fn :: code String Bool => Int
@@ -50,6 +50,6 @@ fn :: main => ()
         t_(1) = Some 7
         label =
           t_(0) ->
-          | Nothing => "empty"
-          | Some _ => "full" |.
+            | Nothing => "empty"
+            | Some _ => "full"
         echo label (t_(1) -> (| Nothing => 0 | Some n => n))

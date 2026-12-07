@@ -1,0 +1,14 @@
+-- @tests TS-COMP-041
+-- aspect: errors
+-- case: `||.` is not part of the language from 1.1.11: a statement at the column of the `||` lines ends them, and a written `||.` stops the build with its message
+-- source: FR-COMP-041 point 9, AC 5
+-- expect-build-error: is not part of the language
+
+fn :: total Int => Int
+      total x =
+        || x + 1 -> a
+        || x * 2 -> b ||.
+        a + b
+
+fn :: main => ()
+      main =  echo (total 3)

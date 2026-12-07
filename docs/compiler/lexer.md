@@ -61,6 +61,26 @@ The section comment: digits are accumulated with 64-bit arithmetic, never with t
 | `lex step` | 271 | Puts the token in front of the reversed accumulator, skips spaces and comments, and goes on with `lex loop at`. | `[tok] :: rev_acc` on the accumulator carried in tail calls. |
 | `lex loop` | 275 | Skips spaces and comments, then calls `lex loop at`. | |
 | `lex loop at` | 280 | At the end of the source: adds `TokEof` and reverses the accumulator. Else reads one token (`lex one tok`) and calls `lex step`. | Walks the whole source; one `list reverse` over all the tokens at the end. Mutual tail calls with `lex step`. |
-| `tokenize src` | 285 | Takes a source text; gives all its tokens, `TokEof` last. | Walks the whole source once. |
+| `tokenize src` | 285 | Takes a source text; gives all its tokens, `TokEof` last, after the `layout` pass (from 1.1.11). | Walks the whole source once, then the tokens once. |
 
-Functions documented: 40
+
+## Layout: the column of a line ends options (FR-COMP-041, 1.1.11) (lines 340-520)
+The lexer marks the column of each line, and a pass named `layout` turns those columns into the tokens that end a list of options (`TokPipeDot`, `TokDoublePipeDot`), which the parser already read before 1.1.11. The parser keeps its grammar; from 1.1.11 those tokens come only from this pass. A written `|.` or `||.` becomes `TokBadInt "layout |."` or `"layout ||."`, and a result that does not start further right than its `=`, `=>` or `->` line adds `TokBadInt "layout indent"`: the parser removes these before it reads the items (`drop layout marks`) and reports them (`layout error fndef`). A *level* is `LayPipe col inline`, `LayDouble col inline` or `LayParen`: `col` is the column of the line where the list starts, `inline` is True for a list that starts in the middle of a line (after `=`, `=>`, `->`, `(` or `[`).
+
+Why a pass and not the column on every token: the parser has hundreds of functions that read tokens; a pass changes none of them. Why the column of the line and not that of the `|` for a list in the middle of a line: the result of such an option is often on the next line, left of that `|`.
+
+| Function | Line | What it does | Notes |
+|---|---|---|---|
+| `col mark` | 362 | Before the first token of a line, adds `TokLine col` (the column of that line). | Called by `lex loop at` for each token. |
+| `first on line`, `line begin` | 368 | Whether the token about to be read is the first of its line; where the line starts. | |
+| `column at`, `indent width` | 375 | The column of a position: a tab moves to the next multiple of 8; a byte that continues a UTF-8 character takes no width. | |
+| `layout`, `lay go` | 395 | Walks the tokens with the stack of levels, the column of the current line and whether the line is a `type` declaration; at `TokEof` ends every open level. | One pass; the output is built in reverse and turned once. |
+| `lay close all` | 406 | Adds one closer for each open level of options. | |
+| `lay mid` | 413 | A token in the middle of a line: `(` and `[` push `LayParen`; `)` and `]` end the lists opened inside them; a `\|` or `\|\|` after an opener starts an inline list; a written `\|.` or `\|\|.` becomes the error mark. | |
+| `opens options`, `ends with opener`, `last code` | 430 | Whether the last token written is `=`, `=>`, `->`, `(` or `[` (a list may start after it); whether a line ended with `=`, `=>` or `->`. | |
+| `lay close paren`, `lay drop paren` | 445 | At `)` or `]`: the closers of the lists opened since the matching bracket, and the stack without them. | |
+| `lay line`, `lay line kind` | 458 | The first token of a line: ends the levels the column leaves (`lay pop`), checks the line after an opener (`lay check indent`), then: a `\|` after an opener starts a list; a `\|` at the column of an open list is its next option; any other `\|` starts guards inside a block (`TokPipeInBlock`, guards after statements). `\|\|` the same with `LayDouble`. | |
+| `lay check indent` | 464 | After a line that ends with `=`, `=>` or `->`, a line that is not further right adds the error mark `layout indent`. | |
+| `next pipe option`, `next double option`, `pipe kind` | 485 | Whether a line at this column is the next option of the open list. | |
+| `lay pop`, `under newlines` | 503 | Ends every level whose line is further right than the new line, or at its column when the new line is not its next option (or the list started in the middle of a line); puts the closer before the newlines, where the parser looks for it. | |
+Functions documented: 62

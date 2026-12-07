@@ -20,12 +20,12 @@ The Ridgun language and `ridgunc` compiler SHALL unify block, conditional, paral
    - Sequential block (indented lines with no prefix),
    - Conditional guard block (`| cond => ...` and `| otherwise => ...`),
    - Parallel DAG block (`|| expr -> var` or `|| expr`).
-2. **Guard Blocks (`|`) Behind `=` & Nested Block Closers (`|.` / `||.`)**:
+2. **Guard Blocks (`|`) Behind `=`; the Column Ends Nested Blocks**:
    - Guarded function and operator clauses SHALL include `=` after their pattern list (`name pats =` followed by `| cond => ...`).
    - Local variable bindings SHALL support conditional guard blocks (`x =` followed by `| cond => ...`).
    - Guard branches (`| cond =>` and `| otherwise =>`) SHALL support nested `|` guard blocks to form arbitrary decision trees (3–4+ levels deep).
-   - A guard block ends at its `| otherwise => expr` line (FR-COMP-038 Guards 5 and Alternatives 11, 1.1.3): `otherwise` takes every case left, so nothing can follow it, and the next `|` line belongs to the outer level. No closing mark is written after it; a `|.` written there is accepted and changes nothing, and `stable format` removes it.
-   - **`|.`** closes a block that nothing else ends: pattern alternatives that cover every case without `otherwise`, or an `otherwise` whose result is a block of several lines, when more lines of the outer level follow. **`||.`** closes a parallel `||` block when sequential lines follow. At the end of a function or outer block, neither is written.
+   - A guard block ends at its `| otherwise => expr` line (FR-COMP-038 Guards 5 and Alternatives 11, 1.1.3): `otherwise` takes every case left, so nothing can follow it, and the next `|` line belongs to the outer level. No closing mark is written after it.
+   - The column of a line ends a block (FR-COMP-041, from 1.1.11): a line at the column of a list of `|` or `||` lines that is not one of them, or a line further left, ends the list. Up to 1.1.10 **`|.`** closed a block that nothing else ended and **`||.`** closed a parallel block before sequential lines; from 1.1.11 neither is part of the language, and a written one does not build.
 3. **Elimination of `where` in Favor of `||`**:
    - The `where` keyword SHALL be removed from the language grammar.
    - Named parallel sub-computations feeding an expression SHALL be written directly as `|| expr -> var` (or `|| expr -> target[i, j]`) beneath the expression.
@@ -61,8 +61,8 @@ fn :: compute_invoice Int Bool => Int
         base - discount
 ```
 
-### 3. Case 3 — Deeply Nested Decision Trees (`|` Inside `| cond =>` / `| otherwise =>`) & Compact `|.` / `||.` Closers
-When a nested `|` sub-tree finishes and the outer level continues below it, the inner `| otherwise => val` line ends the inner block and returns to the parent level (from 1.1.3; up to 1.1.2 a `|.` was written after it). A `||` sub-tree is closed by **`||.`**:
+### 3. Case 3 — Deeply Nested Decision Trees (`|` Inside `| cond =>` / `| otherwise =>`) and the Column That Ends Them
+When a nested `|` sub-tree finishes and the outer level continues below it, the inner `| otherwise => val` line ends the inner block and returns to the parent level (from 1.1.3; up to 1.1.2 a `|.` was written after it). From 1.1.11 the column of the next line ends every level (FR-COMP-041):
 
 ```ridgun
 fn :: evaluate_payment Account Customer Payment => String
@@ -91,13 +91,13 @@ fn :: evaluate_payment Account Customer Payment => String
                 | otherwise => "APPROVED_RETAIL_LOW_AMOUNT"
 ```
 
-Similarly, when a parallel `||` block or a conditional `|` assignment sits in the middle of a sequential block and execution continues with subsequent statements, `||.` / `|.` marks the return to the sequential level:
+Similarly, when a parallel `||` block or a conditional `|` assignment sits in the middle of a sequential block and execution continues with subsequent statements, the next statement, at the column of the `||` or `|` lines, returns to the sequential level (up to 1.1.10 `||.` / `|.` marked it):
 
 ```ridgun
 fn :: charge_order Payment => Int
       charge_order payment =
         || fetch_base_fee payment   -> base_fee
-        || compute_risk_score payment -> risk_score ||.
+        || compute_risk_score payment -> risk_score
         surcharge =
           | risk_score > 80 => 50
           | otherwise       => 0

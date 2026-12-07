@@ -1,0 +1,30 @@
+-- @tests TS-COMP-041
+-- aspect: context, result
+-- case: --strict takes guards after statements, nested alternatives that end with a name followed by an outer alternative, and `||` lines followed by a statement, with no `|.`
+-- source: FR-COMP-041 AC 2, 4
+-- expect-output:
+--   after 8 hit 7 none 10
+
+fn :: after stmts Int => String
+      after stmts x =
+        y = x * 2
+        z = y + 2
+        | z > 5 => "after {z}"
+        | otherwise => "after 0"
+
+fn :: find hit (Maybe Int) => String
+      find hit m =  m ->
+        | Some v =>
+          v ->
+            | 0 => "zero"
+            | hit => "hit {hit}"
+        | Nothing => "none"
+
+fn :: total par Int => Int
+      total par x =
+        || x + 1 -> a
+        || x * 2 -> b
+        a + b
+
+fn :: main => ()
+      main =  echo (after stmts 3) (find hit (Some 7)) (find hit Nothing) (total par 3)

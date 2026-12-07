@@ -1,6 +1,6 @@
 # Capítol 08: Tensors, Memòria Compilada RMM (`RMM1`/`RMM2`), Regions i Sistemes
 
-Fins aquí hem vist el costat més amable, elegant i matemàtic de Ridgun: funcions pures, tipus algebraics, *pattern matching*, arbres de decisió amb `|` / `|.` i grafs paral·lels `||` amb `->` que aprofiten tots els nuclis del teu processador sense demanar-te ni un trist `Mutex`.
+Fins aquí hem vist el costat més amable, elegant i matemàtic de Ridgun: funcions pures, tipus algebraics, *pattern matching*, arbres de decisió amb `|` i grafs paral·lels `||` amb `->` que aprofiten tots els nuclis del teu processador sense demanar-te ni un trist `Mutex`.
 
 Arribats a aquest punt, el programador veterà de sistemes sol aixecar la mà al fons de l'aula amb mig somriure i preguntar:
 
@@ -196,7 +196,7 @@ fn :: analitzar fitxer String => Metriques
       analitzar fitxer ruta   =
         contingut = read file ruta
         || nombre de linies contingut -> n_linies
-        || str len contingut          -> n_bytes ||.
+        || str len contingut          -> n_bytes
         Metriques ruta n_linies n_bytes
 
 -- 4. Formatem cada fila i sumem totals amb `fold` i `||` (Capítol 07)
@@ -214,7 +214,7 @@ fn :: generar informe [String] => String
         metriques = ||map analitzar fitxer rutes
         || map formatar metrica metriques -> files
         || fold sumar linies 0 metriques  -> total_l
-        || fold sumar bytes 0 metriques   -> total_b ||.
+        || fold sumar bytes 0 metriques   -> total_b
         "{files}\nTotal: {total_l} línies, {total_b} bytes"
 
 fn :: main => ()
@@ -236,7 +236,7 @@ Atura't un segon a mirar aquestes ~40 línies de codi:
 1. **Escriu sempre primer el contracte (`=>`) i després les equacions (`=`):** pensar en els tipus primer fa que el compilador treballi per a tu.
 2. **Deixa que `stable format` maqueti les teves taules:** escriu amb un espai i deixa que l'eina alineï columnes, `=>`, `=` i `->`.
 3. **Recorda la regla universal de l'`=`:** darrere de qualsevol `=` pots obrir un bloc seqüencial, un arbre de guardes `|` o un graf paral·lel `||`.
-4. **Fes servir `|.` i `||.` només quan tanquis un bloc imbricat per tornar a un nivell superior:** mantén els arbres de decisió profunds compactes i sense ambigüitat.
+4. **Deixa que la columna tanqui els blocs imbricats:** una línia a la columna d'una llista d'opcions `|` o `||`, o més a l'esquerra, tanca aquesta llista. Mantén els arbres de decisió profunds compactes i sense ambigüitat.
 5. **Immutable per defecte (`x = ...`), mutable explícit (`mut x = ...`):** fes servir `mut` únicament quan un acumulador local ho demani de debò.
 6. **Fes servir operadors booleans clars en minúscules (`and`, `or`, `xor`, `not`) i tanca sempre les teves guardes amb `| otherwise =>`.**
 7. **Modela el teu domini amb ADTs (`type`):** fes servir registres amb `with camp = valor` i tipus suma (`Maybe`, `Result`) en lloc de `null`.

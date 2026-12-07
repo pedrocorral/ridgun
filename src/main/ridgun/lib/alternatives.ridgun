@@ -138,8 +138,8 @@ fn :: written groups [AlternativeShape] [[ClausePick]] Int [ClauseGroup] => Mayb
       written groups alternatives picks first acc =
         count = same slots run alternatives
         (group of run (list take alternatives count) (list take picks count) first) ->
-        | Some g => written groups (list drop alternatives count) (list drop picks count) (first + count) (acc :: [g])
-        | Nothing => Nothing
+          | Some g => written groups (list drop alternatives count) (list drop picks count) (first + count) (acc :: [g])
+          | Nothing => Nothing
 
 fn :: group of run [AlternativeShape] [[ClausePick]] Int => Maybe ClauseGroup
       group of run run picks first =

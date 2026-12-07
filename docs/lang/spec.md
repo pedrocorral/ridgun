@@ -868,16 +868,22 @@ discount =
   | otherwise   => 0
 ```
 
-#### Multi-Line Sequential Blocks, Deep Decision Trees, and Nested Closers (`|.` / `||.`)
-Each guard branch ends with `=`, so its body can itself be a sequential block (`(none)`), a parallel block (`||`), or **another nested `|` guard block** — enabling arbitrary decision trees (3–4+ levels deep) inside `| cond =>` and `| otherwise =>`.
+#### Multi-Line Sequential Blocks, Deep Decision Trees, and the Column of a Line (FR-COMP-041)
+Each guard branch ends with `=>`, so its body can itself be a sequential block (`(none)`), a parallel block (`||`), or **another nested `|` guard block**, which allows decision trees of any depth inside `| cond =>` and `| otherwise =>`.
 
-- **Closing nested levels (`|.` and `||.`)**:
-  - In simple 1-level blocks or at the end of a function/tree, **no closing token is needed**.
-  - A guard block ends at its `| otherwise => val` line, and pattern alternatives end at their `| otherwise => val` alternative (FR-COMP-038 Alternatives 11, from 1.1.3): `otherwise` takes every case left, so nothing can follow it, and the next `|` line belongs to the outer level. A `|.` written after it is accepted and changes nothing; `stable format` removes it.
-  - An alternative whose pattern takes every value without a condition, a name (`| hit => hit`) or a tuple of names and `_`, ends its alternatives the same way (FR-COMP-038 Alternatives 13, from 1.1.9). It is the only way to end them and keep the value, which `otherwise` does not bind. A name with a condition, a constructor or a literal does not end them. `stable format` removes a `|.` after it.
-  - Alternatives on a tuple of the parameters of a clause, `walk n acc k =  (n, acc, k) ->`, are the clauses of the function (FR-COMP-038 Alternatives 12, from 1.1.5): the compiler lowers them as those clauses, `--strict` refuses those that can be written as clauses, and `stable format` writes them so (`walk 0 a _ =  a`, then `walk m a j =` with guards ending in `| otherwise =>`). Alternatives whose condition is followed by `otherwise` stay alternatives: guards cannot fall to the next clause.
-  - When to write alternatives (FR-COMP-038, a rule of style): nest them inside a function or an operator where they make it say more, instead of splitting it into many small functions; decide case by case, join functions that belong together, and do not force very long functions.
-  - **`|.`** closes a nested level that nothing else ends: alternatives that cover every case without `otherwise` and without a last alternative that takes every value, or an `otherwise` whose result is a block of several lines, followed by more branches or statements of the outer level. **`||.`** closes a nested `||` block in the same position. Both go at the end of the last line or alone on the next line:
+- **The column of a line ends a list of options** (FR-COMP-041, from 1.1.11), as the layout rule of Haskell does. An *option* is one `|` line of guards or alternatives, or one `||` branch; the *column* of a line is where its first character that is not a space stands.
+  - A list of options belongs to the line where its first `|` is.
+  - A line further right than that line is part of the current option: its result, a line of its block, or a nested list.
+  - A `|` line at the column of the list is the next option of that list.
+  - Any other line at that column, or a line further left, ends the list. A line further left can end several lists at once.
+  - Several `|` on one line belong to the list that starts on that line: `| n < 0 => -1 | n == 0 => 0 | otherwise => 1`. This is the only case where the column does not decide.
+  - `)` and `]` end the lists opened inside them.
+  - The line after one that ends with `=`, `=>` or `->` starts further right than that line; otherwise the build stops with a message.
+  - A `|` line after lines of a block, and further right than the line that owns the block, starts guards inside that block: guards may follow statements.
+  - `|.` and `||.` are not part of the language (up to 1.1.10 they closed a nested level). A written `|.` or `||.` stops the build; `stable format` deletes them.
+- Nothing after `| otherwise =>` is reached, and neither is anything after an alternative whose pattern takes every value with no condition: a name (`| hit => hit`) or a tuple of names and `_` (FR-COMP-038 Alternatives 11 and 13). A `|` line at their column after them stops the build with a message.
+- Alternatives on a tuple of the parameters of a clause, `walk n acc k =  (n, acc, k) ->`, are the clauses of the function (FR-COMP-038 Alternatives 12, from 1.1.5): the compiler lowers them as those clauses, `--strict` refuses those that can be written as clauses, and `stable format` writes them so (`walk 0 a _ =  a`, then `walk m a j =` with guards ending in `| otherwise =>`). Alternatives whose condition is followed by `otherwise` stay alternatives: guards cannot fall to the next clause.
+- When to write alternatives (FR-COMP-038, a rule of style): nest them inside a function or an operator where they make it say more, instead of splitting it into many small functions; decide case by case, join functions that belong together, and do not force very long functions.
 
 ```ridgun
 fn :: evaluate payment Account Customer Payment => String
@@ -908,7 +914,7 @@ fn :: evaluate payment Account Customer Payment => String
 fn :: charge order Payment => Int
       charge order payment =
         || fetch base fee payment     -> base_fee
-        || compute risk score payment -> risk_score ||.
+        || compute risk score payment -> risk_score
         surcharge =
           | risk_score > 80 => 50
           | otherwise       => 0

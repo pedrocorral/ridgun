@@ -1,6 +1,6 @@
 # Chapter 08: Tensors, RMM Compiled Memory (`RMM1`/`RMM2`), Regions, and Systems
 
-So far we have seen the friendly, elegant, mathematical side of Ridgun: pure functions, algebraic data types, *pattern matching*, decision trees with `|` / `|.`, and parallel `||` graphs with `->` that put every core of your processor to work without asking you for a single `Mutex`.
+So far we have seen the friendly, elegant, mathematical side of Ridgun: pure functions, algebraic data types, *pattern matching*, decision trees with `|`, and parallel `||` graphs with `->` that put every core of your processor to work without asking you for a single `Mutex`.
 
 At this point, a veteran systems programmer at the back of the room usually raises a hand with a half-smile and asks:
 
@@ -192,7 +192,7 @@ fn :: analyze file String => Metrics
       analyze file path   =
         content = read file path
         || line count content -> n_lines
-        || str len content    -> n_bytes ||.
+        || str len content    -> n_bytes
         Metrics path n_lines n_bytes
 
 -- 4. Format each row and sum totals using `fold` and `||` (Chapter 07)
@@ -210,7 +210,7 @@ fn :: generate report [String] => String
         metrics = ||map analyze file paths
         || map format metric metrics -> rows
         || fold sum lines 0 metrics  -> total_l
-        || fold sum bytes 0 metrics  -> total_b ||.
+        || fold sum bytes 0 metrics  -> total_b
         "{rows}\nTotal: {total_l} lines, {total_b} bytes"
 
 fn :: main => ()
@@ -232,7 +232,7 @@ Pause for a second and look at those ~40 lines of code:
 1. **Always write the contract (`=>`) first and the equations (`=`) second:** thinking about types first makes the compiler work for you.
 2. **Let `stable format` typeset your tables:** type with single spaces and let the tool align columns, `=>`, `=`, and `->`.
 3. **Remember the universal `=` rule:** after any `=` you can open a sequential block, a `|` guard tree, or a parallel `||` graph.
-4. **Use `|.` and `||.` only when closing a nested block to return to an outer level:** keep deep decision trees compact and unambiguous.
+4. **Let the column end nested blocks:** a line at the column of a list of `|` or `||` options, or further left, ends that list. Keep deep decision trees compact and unambiguous.
 5. **Immutable by default (`x = ...`), explicitly mutable (`mut x = ...`):** reach for `mut` only when a local accumulator genuinely calls for it.
 6. **Use clear lowercase boolean operators (`and`, `or`, `xor`, `not`) and always close your guards with `| otherwise =>`.**
 7. **Model your domain with ADTs (`type`):** use records with `with field = value` and sum types (`Maybe`, `Result`) instead of `null`.

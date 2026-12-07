@@ -1,0 +1,25 @@
+-- @tests TS-COMP-041
+-- aspect: result, neighbours
+-- case: a tab moves a line to the next multiple of 8 columns, so options written with tabs end where the column says: an option of several lines, the next option, a nested list and a statement after it
+-- source: FR-COMP-041 AC 6
+-- expect-output:
+--   8 0 big 3
+
+fn :: tabbed Int => Int
+	tabbed x =
+		| x > 0 =>
+			y = x + 1
+			y * 2
+		| otherwise => 0
+
+fn :: label Int => String
+	label x =
+		s =
+			| x > 10 =>
+				| x > 100 => "huge"
+				| otherwise => "big"
+			| otherwise => "small"
+		s + " " + (int to str (x % 10))
+
+fn :: main => ()
+      main =  echo (tabbed 3) (tabbed 0) (label 13)

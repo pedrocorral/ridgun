@@ -1,6 +1,6 @@
 # Capítulo 08: Tensores, Memoria Compilada RMM (`RMM1`/`RMM2`), Regiones y Sistemas
 
-Hasta aquí hemos visto el lado más amable, elegante y matemático de Ridgun: funciones puras, tipos algebraicos, *pattern matching*, árboles de decisión con `|` / `|.` y grafos paralelos `||` con `->` que aprovechan todos los núcleos de tu procesador sin pedirte ni un triste `Mutex`.
+Hasta aquí hemos visto el lado más amable, elegante y matemático de Ridgun: funciones puras, tipos algebraicos, *pattern matching*, árboles de decisión con `|` y grafos paralelos `||` con `->` que aprovechan todos los núcleos de tu procesador sin pedirte ni un triste `Mutex`.
 
 Llegados a este punto, el programador veterano de sistemas suele levantar la mano al fondo del aula con media sonrisa y preguntar:
 
@@ -193,7 +193,7 @@ fn :: analizar archivo String => Metricas
       analizar archivo ruta   =
         contenido = read file ruta
         || numero de lineas contenido -> n_lineas
-        || str len contenido          -> n_bytes ||.
+        || str len contenido          -> n_bytes
         Metricas ruta n_lineas n_bytes
 
 -- 4. Formateamos cada fila y sumamos totales con `fold` y `||` (Capítulo 07)
@@ -211,7 +211,7 @@ fn :: generar informe [String] => String
         metricas = ||map analizar archivo rutas
         || map formatear metrica metricas -> filas
         || fold sumar lineas 0 metricas   -> total_l
-        || fold sumar bytes 0 metricas    -> total_b ||.
+        || fold sumar bytes 0 metricas    -> total_b
         "{filas}\nTotal: {total_l} líneas, {total_b} bytes"
 
 fn :: main => ()
@@ -233,7 +233,7 @@ Párate un segundo a mirar esas ~40 líneas de código:
 1. **Escribe siempre primero el contrato (`=>`) y después las ecuaciones (`=`):** pensar en los tipos primero hace que el compilador trabaje para ti.
 2. **Deja que `stable format` maquete tus tablas:** escribe con un espacio y deja que la herramienta alinee columnas, `=>`, `=` y `->`.
 3. **Recuerda la regla universal del `=`:** detrás de cualquier `=` puedes abrir un bloque secuencial, un árbol de guardas `|` o un grafo paralelo `||`.
-4. **Usa `|.` y `||.` solo cuando cierres un bloque anidado para volver a un nivel superior:** mantén los árboles de decisión profundos compactos y sin ambigüedad.
+4. **Deja que la columna cierre los bloques anidados:** una línea en la columna de una lista de opciones `|` o `||`, o más a la izquierda, cierra esa lista. Mantén los árboles de decisión profundos compactos y sin ambigüedad.
 5. **Inmutable por defecto (`x = ...`), mutable explícito (`mut x = ...`):** usa `mut` únicamente cuando un acumulador local lo pida de verdad.
 6. **Usa operadores booleanos claros en minúsculas (`and`, `or`, `xor`, `not`) y cierra siempre tus guardas con `| otherwise =>`.**
 7. **Modela tu dominio con ADTs (`type`):** usa registros con `with campo = valor` y tipos suma (`Maybe`, `Result`) en lugar de `null`.

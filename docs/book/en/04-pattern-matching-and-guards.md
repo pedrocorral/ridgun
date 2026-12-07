@@ -94,10 +94,14 @@ ticket price base is_large_family =
   base - (base * discount / 100)
 ```
 
-### Nested Decision Trees: `otherwise` Ends Its Level
+### Nested Decision Trees: the Column Ends Each Level
 *"What if inside a `| cond =>` or `| otherwise =>` branch I want to open another sub-tree of `|` guards 3 or 4 levels deep, and then return to an outer level?"*
 
-You can nest `|` inside `|` as many levels deep as you want. Every guard block ends with `| otherwise => value`, and nothing can follow `otherwise` in its block: it takes every case left. So the `otherwise` line closes its level, and the next `|` line belongs to the level around it:
+You can nest `|` inside `|` as many levels deep as you want, and you never write a mark to end a level. The *column* of a line is the position of its first character that is not a space. The column says where each line belongs:
+- A list of options (the `|` lines of one level) belongs to the line where its first `|` is.
+- A line further right than that line is part of the current option: its result, a line of its block, or a nested list.
+- A `|` line at the column of the list is the next option of that list.
+- Any other line at that column, or further left, ends the list. A line further left can end several levels at once.
 
 ```ridgun
 route request Int    Int  Bool   Bool     Int     Int     => Int
@@ -117,7 +121,7 @@ route request method role signed is_admin size_kb limited =
           | otherwise       => 202
         | otherwise => 429
       | size_kb > 1000 =>
-        -- Level 3: back from Level 4, because `otherwise` ended it
+        -- Level 3 again: the line above is at the column of Level 2, so it ended Levels 3 and 4
         | role >= 2 and is_admin => 201
         | otherwise              => 413
       | otherwise => 201
@@ -125,8 +129,26 @@ route request method role signed is_admin size_kb limited =
 ```
 
 Notice how clean that is:
-- Each level ends at its `otherwise` line; no closing mark is written.
-- **`|.`** is the mark for the one case where nothing ends the block: pattern alternatives that cover every case without `otherwise` (`| Nothing => …` and `| Some n => …`), followed by more statements, or an `otherwise` whose result is a block of several lines, followed by more lines of the level around it. A `|.` after a one-line `otherwise` is accepted and changes nothing; `stable format` removes it.
+- The second option of the first level starts at the column of the first one, so it is the next option of the outer list: the nested list above it has ended.
+- The last line, `| otherwise => 405`, starts further left than every nested list, so it ends them and is the last option of the outer list.
+
+The same rule works for an option whose result is a block of several lines, and for a statement after the list:
+
+```ridgun
+shipping Int    Bool    => Int
+shipping weight express =
+  cost =
+    | express =>
+        base = weight * 3
+        base + 10
+    | otherwise => weight * 2
+  cost + 1
+```
+
+- `| otherwise =>` starts at the column of `| express =>`, so it is the next option: the block above it has ended.
+- `cost + 1` starts further left than the `|` lines, so it ends the list. It runs when `cost` has its value.
+- When the result of an option is on the next line, that line must start further right than the line with `=>`. If it does not, the program does not build, and the message says why.
+- Guards can also come after the statements of a block: a `|` line further right than the line that opens the block starts a list inside that block.
 
 ### Multi-Line Blocks Inside a Guard (`| cond =>` + indented block)
 Just as you can open a multi-line indented block after the `=` of a normal function, **after the `=` of any `| cond =>` or `| otherwise =>` guard you can also add a newline and open a sequential block**:
@@ -166,14 +188,14 @@ main =
     | Nothing =>
         echo "slot 1 is empty"
     | Some n  =>
-        echo "slot 1 holds" n |.
+        echo "slot 1 holds" n
   echo ([Some 1, Nothing] map (| Nothing => 0 | Some n => n * 10))
 ```
 
 - After `e ->`, each `|` line is a pattern, not a condition. `Some n` needs no parentheses, and `n` is bound in its result.
-- The first alternative that matches gives the value. `| otherwise =>` matches anything, and it is the last alternative: the alternatives end there, as guards do. If none matches, the program stops with the no-match error.
-- An alternative whose pattern is a name, `| v => v`, or a tuple of names and `_`, with no condition, also matches anything: it ends the alternatives as `otherwise` does, and it keeps the value in its name, which `otherwise` cannot. A name with `and`, a constructor or a literal does not end them.
-- A result can be a block on the lines below. When the alternatives end without `otherwise` (as the alternatives of `t_(1)` above) and more statements follow, `|.` closes them.
+- The first alternative that matches gives the value. `| otherwise =>` matches anything, so it is the last alternative. If none matches, the program stops with the no-match error.
+- An alternative whose pattern is a name, `| v => v`, or a tuple of names and `_`, with no condition, also matches anything, and it keeps the value in its name, which `otherwise` cannot.
+- A result can be a block on the lines below. The alternatives end at the first line that does not start further right than their `|` lines: above, `echo ([Some 1, Nothing] …` ends the alternatives of `t_(1)`.
 - Alternatives in parentheses, `(| … )`, are a function: a step of a pipeline, or the function you give to `map` or `filter`. They can use the names around them.
 
 ---

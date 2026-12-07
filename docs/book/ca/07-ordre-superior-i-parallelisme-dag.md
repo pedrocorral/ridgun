@@ -167,11 +167,11 @@ balanc trimestral Int  => Int
 balanc trimestral base =
   || base * 100                  -> vendes_brutes
   || base * 40                   -> costos_fixos
-  || vendes_brutes - costos_fixos -> benefici_brut ||.
+  || vendes_brutes - costos_fixos -> benefici_brut
   benefici_brut * 80 / 100
 ```
 
-Fixa't en el detall **`||.`** al final de l'última línia `||`: igual que `|.` tanca un arbre de guardes imbricat, **`||.`** tanca el bloc paral·lel `||` quan a sota continuen sentències seqüencials normals. Aquí `vendes_brutes` i `costos_fixos` arrenquen en paral·lel; quan tots dos estan a punt es calcula `benefici_brut`, i finalment es retorna `benefici_brut * 80 / 100`. Tot sense un sol `async`, `Future`, `Promise` ni `Mutex`.
+Fixa't en la línia que segueix l'última línia `||`: comença a la columna de les línies `||`, per tant tanca el bloc paral·lel i s'executa després d'ell. Aquí `vendes_brutes` i `costos_fixos` arrenquen en paral·lel; quan tots dos estan a punt es calcula `benefici_brut`, i finalment es retorna `benefici_brut * 80 / 100`. Tot sense un sol `async`, `Future`, `Promise` ni `Mutex`.
 
 ---
 

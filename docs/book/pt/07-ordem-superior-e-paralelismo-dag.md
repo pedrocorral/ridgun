@@ -167,11 +167,11 @@ balanco trimestral Int  => Int
 balanco trimestral base =
   || base * 100                   -> vendas_brutas
   || base * 40                    -> custos_fixos
-  || vendas_brutas - custos_fixos -> lucro_bruto ||.
+  || vendas_brutas - custos_fixos -> lucro_bruto
   lucro_bruto * 80 / 100
 ```
 
-Repare no detalhe **`||.`** no final da última linha `||`: tal como `|.` fecha uma árvore de guardas aninhada, **`||.`** fecha o bloco paralelo `||` quando por baixo continuam instruções sequenciais normais. Aqui `vendas_brutas` e `custos_fixos` arrancam em paralelo; quando ambos estão prontos calcula-se `lucro_bruto`, e finalmente devolve-se `lucro_bruto * 80 / 100`. Tudo sem um único `async`, `Future`, `Promise` nem `Mutex`.
+Repare na linha que se segue à última linha `||`: começa na coluna das linhas `||`, por isso fecha o bloco paralelo e é executada depois dele. Aqui `vendas_brutas` e `custos_fixos` arrancam em paralelo; quando ambos estão prontos calcula-se `lucro_bruto`, e finalmente devolve-se `lucro_bruto * 80 / 100`. Tudo sem um único `async`, `Future`, `Promise` nem `Mutex`.
 
 ---
 

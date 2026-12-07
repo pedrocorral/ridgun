@@ -14,7 +14,7 @@ verified_by: [TS-COMP-001]
 The `ridgunc` compiler and runtime SHALL support passing functions as first-class values (`RVal::Fn`) and provide standard **sequential** higher-order collection operations (`map`, `filter`, `fold`) alongside explicit **parallel** counterparts (`||map`, `||filter`) using Ridgun's `||` parallel prefix.
 
 ## Rationale
-In Ridgun, the `||` token uniformly denotes parallel execution across the language (`|| expr -> var` for parallel DAG bindings, `||.` for closing nested parallel blocks). Making `map` and `filter` standard left-to-right sequential operations while naming their multicore parallel counterparts **`||map`** and **`||filter`** makes parallelism 100% explicit, orthogonal, and visually unmistakable without inventing ad-hoc prefixes (`seq_*` or `par_*`).
+In Ridgun, the `||` token uniformly denotes parallel execution across the language (`|| expr -> var` for parallel DAG bindings, `||` branches ended by the column of the next line, FR-COMP-041). Making `map` and `filter` standard left-to-right sequential operations while naming their multicore parallel counterparts **`||map`** and **`||filter`** makes parallelism 100% explicit, orthogonal, and visually unmistakable without inventing ad-hoc prefixes (`seq_*` or `par_*`).
 
 ## Functional Specification
 

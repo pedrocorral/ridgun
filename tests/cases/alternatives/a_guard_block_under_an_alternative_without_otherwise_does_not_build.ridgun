@@ -8,7 +8,6 @@ fn :: size of (Maybe Int) => String
       size of m =  m ->
         | Some x =>
           | x < 10 => "small"
-          |.
         | Some _ => "big"
         | Nothing => "none"
 

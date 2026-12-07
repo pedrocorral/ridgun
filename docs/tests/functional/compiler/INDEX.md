@@ -40,3 +40,4 @@
 | `TS-COMP-038-one-meaning-per-operator-and-pattern-alternatives.md` | Guards give with `=>`; a value flows into pattern alternatives; `Maybe` / `Nothing` / `Some`; old forms refused | FR-COMP-038 |
 | `TS-COMP-039-texts-inside-the-braces-of-a-text.md` | Texts inside the braces of a text; the braces that stay characters | FR-COMP-039 |
 | `TS-COMP-040-a-line-whose-value-nothing-uses.md` | A dropped line that does nothing does not build; one that acts does; `--strict` asks for `-> ()` | FR-COMP-040 |
+| `TS-COMP-041-the-column-of-a-line-ends-guards-and-alternatives.md` | The column of a line ends guards and alternatives; `\|.` and `\|\|.` do not build; `stable format` removes them | FR-COMP-041 |

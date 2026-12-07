@@ -1,6 +1,6 @@
 # 08. kapitulua: Tentsoreak, RMM Memoria Konpilatua (`RMM1`/`RMM2`), Eskualdeak eta Sistemak
 
-Honaino Ridgunen alderdirik atseginena, dotoreena eta matematikoena ikusi dugu: funtzio puruak, datu-mota aljebraikoak, *pattern matching*-a, `|` / `|.` bidezko erabaki-zuhaitzak eta zure prozesadorearen nukleo guztiak `Mutex` triste bat ere eskatu gabe aprobetxatzen dituzten `->` gezidun `||` grafo paraleloak.
+Honaino Ridgunen alderdirik atseginena, dotoreena eta matematikoena ikusi dugu: funtzio puruak, datu-mota aljebraikoak, *pattern matching*-a, `|` bidezko erabaki-zuhaitzak eta zure prozesadorearen nukleo guztiak `Mutex` triste bat ere eskatu gabe aprobetxatzen dituzten `->` gezidun `||` grafo paraleloak.
 
 Puntu honetara iritsita, sistemetako programatzaile beteranoak eskua altxatu ohi du ikasgelaren atzealdean irribarre erdiarekin eta honako hau galdetu:
 
@@ -196,7 +196,7 @@ fn :: aztertu fitxategia String => Metrikak
       aztertu fitxategia bidea  =
         edukia = read file bidea
         || lerro kopurua edukia -> n_lerro
-        || str len edukia       -> n_byte ||.
+        || str len edukia       -> n_byte
         Metrikak bidea n_lerro n_byte
 
 -- 4. Errenkada bakoitza formateatzen dugu eta guztizkoak `fold` eta `||`-rekin batzen ditugu (07. kapitulua)
@@ -214,7 +214,7 @@ fn :: sortu txostena [String] => String
         metrikak = ||map aztertu fitxategia bideak
         || map formateatu metrika metrikak -> errenkadak
         || fold batu lerroak 0 metrikak    -> guztira_l
-        || fold batu byteak 0 metrikak     -> guztira_b ||.
+        || fold batu byteak 0 metrikak     -> guztira_b
         "{errenkadak}\nGuztira: {guztira_l} lerro, {guztira_b} byte"
 
 fn :: main => ()
@@ -236,7 +236,7 @@ Gelditu segundo batez ~40 kode-lerro horiei begiratzeko:
 1. **Idatzi beti lehenengo kontratua (`=>`) eta ondoren ekuazioak (`=`):** motetan lehenengo pentsatzeak konpiladorea zure alde lan egitera bultzatzen du.
 2. **Utzi `stable format`-i zure taulak maketatzen:** idatzi zuriune batekin eta utzi tresnari zutabeak, `=>`, `=` eta `->` lerrokatzen.
 3. **Gogoratu `=`-ren arau unibertsala:** edozein `=`-ren atzean bloke sekuentzial bat, `|` zain-zuhaitz bat edo `||` grafo paralelo bat ireki dezakezu.
-4. **Erabili `|.` eta `||.` habiaratutako bloke bat goiko maila batera itzultzeko ixten duzunean soilik:** mantendu erabaki-zuhaitz sakonak trinko eta anbiguotasunik gabe.
+4. **Utzi zutabeari habiaratutako blokeak ixten:** `|` edo `||` aukera-zerrenda baten zutabean, edo ezkerrago, dagoen lerro batek zerrenda hori ixten du. Mantendu erabaki-zuhaitz sakonak trinko eta anbiguotasunik gabe.
 5. **Aldaezina lehenespenez (`x = ...`), aldakor esplizitua (`mut x = ...`):** erabili `mut` metatzaile lokal batek benetan eskatzen duenean soilik.
 6. **Erabili eragile boolear argiak letra xehez (`and`, `or`, `xor`, `not`) eta itxi beti zure zainak `| otherwise =>`-rekin.**
 7. **Modelatu zure domeinua ADTekin (`type`):** erabili erregistroak `with eremua = balioa`-rekin eta batuketa-motak (`Maybe`, `Result`) `null`-en ordez.

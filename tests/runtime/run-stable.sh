@@ -27,6 +27,7 @@ ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
 stable=${STABLE:-$PWD/bin/stable}
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
 case $stable in /*) ;; *) stable=$PWD/$stable ;; esac
+repo=$PWD
 base=${XDG_CACHE_HOME:-$HOME/.cache}/ridgun-tests
 mkdir -p "$base" || exit 1
 tmp=$(mktemp -d "$base/stable.XXXXXX") || exit 1
@@ -254,10 +255,10 @@ cp fmtarms.want fmtarms2.ridgun
 timeout 120 stable format fmtarms2.ridgun > fmtarms2.txt 2>&1
 if cmp -s fmtarms.ridgun fmtarms.want && cmp -s fmtarms2.ridgun fmtarms.want; then ok "stable format keeps a body line that flows into alternatives in the body, and puts the alternatives two columns in"; else bad "stable format took a body line for a clause or put the alternatives at the wrong column"; diff fmtarms.want fmtarms.ridgun | head -8; fi
 
-# result: `| otherwise => e` on one line ends its guards or alternatives, so `stable format` drops the `|.` after it
-# (at the end of the line, a comment kept) and keeps the `|.` after alternatives that end on a constructor;
-# a guard line that ends with `=>` opens a block (its guards two columns in), and a line written
-# left of the computed column keeps its column (FR-COMP-038 Alternatives 11, 1.1.3)
+# result: `|.` is not part of the language from 1.1.11 (FR-COMP-041), so `stable format` drops every one
+# (at the end of the line, a comment kept), after `otherwise` and after alternatives that end on a
+# constructor; alternatives written at the column of their `->` (read up to 1.1.10) move two columns in;
+# a guard line that ends with `=>` opens a block (its guards two columns in)
 cat > fmtdot.ridgun <<'EOF'
 fn :: code String Bool => Int
       code method cached =
@@ -305,19 +306,20 @@ fn :: main => ()
         label =
           (Some 3) ->
             | Nothing => "empty"
-            | Some _ => "full" |.
+            | Some _ => "full"
         echo label (code "GET" True) (kind Nothing 0)
 EOF
 timeout 120 stable format fmtdot.ridgun > fmtdot1.txt 2>&1
 cp fmtdot.want fmtdot2.ridgun
 timeout 120 stable format fmtdot2.ridgun > fmtdot2.txt 2>&1
-if cmp -s fmtdot.ridgun fmtdot.want && cmp -s fmtdot2.ridgun fmtdot.want; then ok "stable format drops the |. after a one-line otherwise, keeps the others, and indents nested guards"; else bad "stable format kept a |. after otherwise, dropped another, or indented nested guards wrong"; diff fmtdot.want fmtdot.ridgun | head -8; fi
+if cmp -s fmtdot.ridgun fmtdot.want && cmp -s fmtdot2.ridgun fmtdot.want; then ok "stable format drops every |., moves alternatives written at the column of their -> two columns in, and indents nested guards"; else bad "stable format kept a |., left alternatives at the column of their ->, or indented nested guards wrong"; diff fmtdot.want fmtdot.ridgun | head -8; fi
 
 # result, neighbours: an alternative on one line that takes every value, a name (`| hit => hit`) or a tuple of
-# names and `_` (`| (a, _) => a`), ends its alternatives as `otherwise` does, so `stable format` drops the `|.`
+# names and `_` (`| (a, _) => a`), ends its alternatives as `otherwise` does; `stable format` drops the `|.`
 # after it, alone on the next line or at the end of the line; the next line keeps its column further left.
 # A guard on a name (`| done => n`) keeps its block: its `otherwise` stays at its column. A second run
-# changes nothing and the program gives the same output (FR-COMP-038 Alternatives 13, 1.1.9)
+# changes nothing (FR-COMP-038 Alternatives 13, 1.1.9). errors: the text before the format, with its `|.`,
+# does not build with 1.1.11 (FR-COMP-041); the formatted text builds and gives the values
 cat > fmttotal.ridgun <<'EOF'
 fn :: find Int [Int] => Int
       find k xs =  (look k xs) ->
@@ -387,7 +389,88 @@ cp fmttotal.want fmttotal2.ridgun
 timeout 120 stable format fmttotal2.ridgun > fmttotal2.txt 2>&1
 timeout 120 ridgunc build fmttotal0.ridgun -o fmttotal0 > fmttotal3.txt 2>&1
 timeout 120 ridgunc build fmttotal.ridgun -o fmttotal > fmttotal4.txt 2>&1
-if cmp -s fmttotal.ridgun fmttotal.want && cmp -s fmttotal2.ridgun fmttotal.want && [ -x fmttotal0 ] && [ -x fmttotal ] && [ "$(timeout 20 ./fmttotal0)" = "30 -1 4 6 2 2 0" ] && [ "$(timeout 20 ./fmttotal)" = "30 -1 4 6 2 2 0" ]; then ok "stable format drops the |. after an alternative that takes every value, keeps a guard on a name, and the program gives the same output"; else bad "stable format kept a |. after an alternative that takes every value, moved a line, or the program changed"; diff fmttotal.want fmttotal.ridgun | head -8; cat fmttotal3.txt fmttotal4.txt | head -4; fi
+if cmp -s fmttotal.ridgun fmttotal.want && cmp -s fmttotal2.ridgun fmttotal.want && [ ! -x fmttotal0 ] && grep -q 'is not part of the language' fmttotal3.txt && [ -x fmttotal ] && [ "$(timeout 20 ./fmttotal)" = "30 -1 4 6 2 2 0" ]; then ok "stable format drops the |. after an alternative that takes every value and keeps a guard on a name; the text with |. does not build, the formatted one gives the values"; else bad "stable format kept a |., moved a line, the text with |. built, or the program changed"; diff fmttotal.want fmttotal.ridgun | head -8; cat fmttotal3.txt fmttotal4.txt | head -4; fi
+
+# result, neighbours: a result written at the column of its `| cond =>` line or left of it (read up to
+# 1.1.10, an error from 1.1.11: FR-COMP-041 point 7) moves two columns past that line with the lines of
+# its block, and the next `| otherwise =>` stays where it was; a line that ends with two closers
+# (`|. |.`) loses both. A second run changes nothing and the formatted program builds and runs.
+cat > fmtlift.ridgun <<'EOF'
+fn :: split Int Int => Int
+      split idx acc =
+        | idx >= 10 => acc
+        | idx % 2 == 0 =>
+      split (idx + 1) (acc + idx)
+        | otherwise =>
+          split (idx + 1) acc
+
+fn :: cell Int => Int
+      cell idx =
+        | idx < 4 =>
+          | idx < 2 =>
+            | idx == 0 => 10
+            | otherwise => 11
+          | otherwise => 12 |. |.
+        | otherwise => 13
+
+fn :: blocks Int Int => Int
+      blocks off total =
+        | off >= total => off
+        | off < 5 =>
+          a = off + 1
+          b = a * 2
+      blocks b total
+        | otherwise =>
+          blocks (off + 1) total
+
+fn :: main => ()
+      main =  echo (split 0 0) (cell 0) (cell 3) (cell 9) (blocks 0 10)
+EOF
+cat > fmtlift.want <<'EOF'
+fn :: split Int Int => Int
+      split idx acc =
+        | idx >= 10 => acc
+        | idx % 2 == 0 =>
+          split (idx + 1) (acc + idx)
+        | otherwise =>
+          split (idx + 1) acc
+
+fn :: cell Int => Int
+      cell idx =
+        | idx < 4 =>
+          | idx < 2 =>
+            | idx == 0 => 10
+            | otherwise => 11
+          | otherwise => 12
+        | otherwise => 13
+
+fn :: blocks Int Int   => Int
+      blocks off total =
+        | off >= total => off
+        | off < 5 =>
+          a = off + 1
+          b = a * 2
+          blocks b total
+        | otherwise =>
+          blocks (off + 1) total
+
+fn :: main => ()
+      main =  echo (split 0 0) (cell 0) (cell 3) (cell 9) (blocks 0 10)
+EOF
+timeout 120 stable format fmtlift.ridgun > fmtlift1.txt 2>&1
+cp fmtlift.want fmtlift2.ridgun
+timeout 120 stable format fmtlift2.ridgun > fmtlift2.txt 2>&1
+timeout 120 ridgunc build fmtlift.ridgun -o fmtlift > fmtlift3.txt 2>&1
+if cmp -s fmtlift.ridgun fmtlift.want && cmp -s fmtlift2.ridgun fmtlift.want && [ -x fmtlift ] && [ "$(timeout 20 ./fmtlift)" = "20 10 12 13 10" ]; then ok "stable format moves a result written left of its => with its lines, moves the last line of a block written left of it, and drops two closers on one line"; else bad "stable format left a result or a block line left of its block, moved the next option, kept a closer, or the program changed"; diff fmtlift.want fmtlift.ridgun | head -8; head -4 fmtlift3.txt; fi
+
+# result: a text whose braces hold a text with an escaped quote (`{list nth or xs 9 "q\"uote"}`,
+# FR-COMP-039) ends where the lexer says; up to 1.1.10 `stable format` took the rest of the file as
+# one line and added a blank line at the end on every run (FR-TOOL-001, 1.1.11)
+cp "$repo/tests/cases/strings/a_text_inside_the_braces_of_a_text_is_read_as_a_text.ridgun" fmtbraces.ridgun
+timeout 120 stable format fmtbraces.ridgun > fmtbraces1.txt 2>&1
+cp fmtbraces.ridgun fmtbraces2.ridgun
+timeout 120 stable format fmtbraces2.ridgun > fmtbraces2.txt 2>&1
+if cmp -s fmtbraces.ridgun fmtbraces2.ridgun && cmp -s fmtbraces.ridgun "$repo/tests/cases/strings/a_text_inside_the_braces_of_a_text_is_read_as_a_text.ridgun"; then ok "stable format leaves a text with a text in its braces as it is, and a second run changes nothing"; else bad "stable format changed a text with a text in its braces, or a second run changed it"; diff "$repo/tests/cases/strings/a_text_inside_the_braces_of_a_text_is_read_as_a_text.ridgun" fmtbraces2.ridgun | head -6; fi
 
 # result: alternatives on a tuple of the parameters that can be written as clauses are written as those
 # clauses (FR-COMP-038 Alternatives 12, 1.1.5): with guards where alternatives share a pattern, a constructor in

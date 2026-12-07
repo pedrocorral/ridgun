@@ -28,10 +28,14 @@
 #      The same bound of time on the phase "parse", and of memory as in 5.
 #   7. A family of functions whose alternatives end with an alternative that takes every value,
 #      a name and a tuple of names, nested two levels deep and followed by an alternative of the
-#      outer level with no `|.` (FR-COMP-038 Alternatives 13, 1.1.9): 1000 and 2000. The parser
+#      outer level (FR-COMP-038 Alternatives 13, 1.1.9): 1000 and 2000. The parser
 #      asks of each alternative whether its pattern takes every value. The same bound of time on
 #      the phase "parse", and of memory as in 5; the program prints the sum and the value of the
 #      outer alternative (1.1.8 stopped at run time there).
+#   8. A family of functions whose guards take several lines, follow statements, nest and end
+#      by the column of the next line, one line leaving two levels at once (FR-COMP-041,
+#      1.1.11): 1000 and 2000. The lexer reads the column of every line. The same bound of time
+#      on the phase "parse", and of memory as in 5; the program prints the sum.
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -234,10 +238,10 @@ gen_ends() {
       print "      step s" i " m acc =  m ->"
       print "        | Some v =>"
       print "          v ->"
-      print "          | 0 => step s" p " m acc"
-      print "          | hit =>"
-      print "            (acc, hit) ->"
-      print "            | (a, b) => step s" p " m (a + b + " (i % 5) ")"
+      print "            | 0 => step s" p " m acc"
+      print "            | hit =>"
+      print "              (acc, hit) ->"
+      print "                | (a, b) => step s" p " m (a + b + " (i % 5) ")"
       print "        | Nothing => acc"
     }
     print ""
@@ -249,6 +253,42 @@ gen_ends() {
 # ends_total <n>: what the program of gen_ends <n> prints.
 ends_total() {
   awk -v n="$1" 'BEGIN { t = 0; for (i = 1; i <= n; i++) t += 3 + (i % 5); print t " 5" }'
+}
+
+# gen_layout <n> <file>: lay s0 .. lay sn; each has guards whose options take several lines,
+# guards after statements, a nested level and a line that leaves two levels at once. The
+# lexer reads the column of each line (FR-COMP-041, 1.1.11). `lay sn 7 0` gives layout_total n.
+gen_layout() {
+  awk -v n="$1" 'BEGIN {
+    print "fn :: lay s0 Int Int => Int"
+    print "      lay s0 _ acc =  acc"
+    for (i = 1; i <= n; i++) {
+      p = i - 1
+      print ""
+      print "fn :: lay s" i " Int Int => Int"
+      print "      lay s" i " x acc ="
+      print "        a = x % 3"
+      print "        b ="
+      print "          | a == 0 =>"
+      print "            c = x + 1"
+      print "            | c > 5 => c"
+      print "            | otherwise =>"
+      print "              d = c * 2"
+      print "              d + 1"
+      print "          | a == 1 => x"
+      print "          | otherwise => 0"
+      print "        lay s" p " x (acc + b + " (i % 5) ")"
+    }
+    print ""
+    print "fn :: main => ()"
+    print "      main =  echo (lay s" n " 7 0) (lay s" n " 6 0)"
+  }' > "$2"
+}
+
+# layout_total <n>: what the program of gen_layout <n> prints (7 % 3 == 1 gives 7; 6 % 3 == 0
+# gives 7, since 6 + 1 > 5).
+layout_total() {
+  awk -v n="$1" 'BEGIN { t = 0; for (i = 1; i <= n; i++) t += 7 + (i % 5); print t " " t }'
 }
 
 # checks_total <n>: what the program of gen_checks <n> prints.
@@ -337,9 +377,12 @@ check "type check of clauses, lambdas, generic calls and fields" 1000 2000 "$ts"
 prints "type check of clauses, lambdas, generic calls and fields" checks/large "$(checks_total 2000)"
 
 # peak_kb <dir> <file>: the highest resident memory of the compiler building <file>, in KB;
-# 0 when the build fails.
+# 0 when the build fails. The cache of executables is off (RIDGUN_NO_CACHE): `parse_ms` builds with
+# --timings, which has no cache, so a compiler that had built the same program in an earlier run gave
+# a copy here, 0 KB for the first program ("a build failed") and the memory of a copy for the second
+# (found with 1.1.11, whose compiler had built these programs before the gate).
 peak_kb() {
-  (cd "$1" && exec "$ridgunc" build "$2" -o mem.out --quiet > mem.log 2>&1) &
+  (cd "$1" && RIDGUN_NO_CACHE=1 exec "$ridgunc" build "$2" -o mem.out --quiet > mem.log 2>&1) &
   pid=$!
   top=0
   while kill -0 "$pid" 2> /dev/null; do
@@ -382,6 +425,15 @@ tl=$(parse_ms ends large.ridgun large)
 check "alternatives that end with a name" 1000 2000 "$ts" "$tl" ends/small.log ends/large.log
 prints "alternatives that end with a name" ends/large "$(ends_total 2000)"
 memory "alternatives that end with a name" 1000 2000 "$(peak_kb ends small.ridgun)" "$(peak_kb ends large.ridgun)"
+
+mkdir layout
+gen_layout 1000 layout/small.ridgun
+gen_layout 2000 layout/large.ridgun
+ts=$(parse_ms layout small.ridgun small)
+tl=$(parse_ms layout large.ridgun large)
+check "options ended by the column of a line" 1000 2000 "$ts" "$tl" layout/small.log layout/large.log
+prints "options ended by the column of a line" layout/large "$(layout_total 2000)"
+memory "options ended by the column of a line" 1000 2000 "$(peak_kb layout small.ridgun)" "$(peak_kb layout large.ridgun)"
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"

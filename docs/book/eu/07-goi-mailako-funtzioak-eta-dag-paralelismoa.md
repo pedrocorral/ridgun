@@ -167,11 +167,11 @@ hiruhileko balantzea Int => Int
 hiruhileko balantzea oinarria =
   || oinarria * 100                   -> salmenta_gordinak
   || oinarria * 40                    -> kostu_finkoak
-  || salmenta_gordinak - kostu_finkoak -> irabazi_gordina ||.
+  || salmenta_gordinak - kostu_finkoak -> irabazi_gordina
   irabazi_gordina * 80 / 100
 ```
 
-Erreparatu azken `||` lerroaren amaierako **`||.`** xehetasunari: `|.` ikurrak habiaratutako zain-zuhaitz bat ixten duen bezalaxe, **`||.`** ikurrak `||` bloke paraleloa ixten du azpian sententzia sekuentzial arruntek jarraitzen dutenean. Hemen `salmenta_gordinak` eta `kostu_finkoak` paraleloan abiarazten dira; biak prest daudenean `irabazi_gordina` kalkulatzen da, eta azkenik `irabazi_gordina * 80 / 100` itzultzen da. Dena `async`, `Future`, `Promise` edo `Mutex` bakar bat ere gabe.
+Erreparatu azken `||` lerroaren ondoko lerroari: `||` lerroen zutabean hasten da, beraz bloke paraleloa ixten du eta haren ondoren exekutatzen da. Hemen `salmenta_gordinak` eta `kostu_finkoak` paraleloan abiarazten dira; biak prest daudenean `irabazi_gordina` kalkulatzen da, eta azkenik `irabazi_gordina * 80 / 100` itzultzen da. Dena `async`, `Future`, `Promise` edo `Mutex` bakar bat ere gabe.
 
 ---
 

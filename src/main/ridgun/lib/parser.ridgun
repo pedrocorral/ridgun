@@ -3743,6 +3743,9 @@ fn :: parse block safe dispatch [RToken]          => [RStmt] [RToken]
       parse block safe dispatch []                =  ([], [])
       parse block safe dispatch (TokRParen:rest)  =  ([], [TokRParen] :: rest)
       parse block safe dispatch (TokPipe:rest)    =  ([], [TokPipe] :: rest)
+      -- FR-COMP-041: options written further right than the lines of a block, after them, are part of that
+      -- block (the layout pass marks their first `|`); their value is the value of the block there.
+      parse block safe dispatch (TokPipeInBlock:rest) =  finish expr stmt (finish guard expr (parse guards ([TokPipe] :: rest)))
       parse block safe dispatch (TokPipeDot:rest) =  ([], [TokPipeDot] :: rest)
       parse block safe dispatch (TokDoublePipeDot:rest) = ([], [TokDoublePipeDot] :: rest)
       parse block safe dispatch (TokMut:(TokIdent name):TokEquals:rest) =
@@ -3831,6 +3834,9 @@ fn :: parse fn case from [RToken] => RFnCase [RToken]
 
 fn :: parse fn case after pats ([RPattern], [RToken]) => RFnCase [RToken]
       parse fn case after pats (pats, (TokNewline:TokPipe:rest)) =
+        g_res = parse guards ([TokPipe] :: rest)
+        finish guards without equals case pats g_res
+      parse fn case after pats (pats, (TokNewline:TokPipeInBlock:rest)) =
         g_res = parse guards ([TokPipe] :: rest)
         finish guards without equals case pats g_res
       parse fn case after pats (pats, (TokEquals:rest)) =
@@ -4006,6 +4012,7 @@ fn :: try parse op template [Bool] [String] [RToken] [RPattern] => Bool [RPatter
       try parse op template [] _ ts pats = (True, pats, ts)
       try parse op template (True:_) [] (TokEquals:rest) pats = (True, pats, [TokEquals] :: rest)
       try parse op template (True:_) [] (TokNewline:TokPipe:rest) pats = (True, pats, [TokNewline, TokPipe] :: rest)
+      try parse op template (True:_) [] (TokNewline:TokPipeInBlock:rest) pats = (True, pats, [TokNewline, TokPipe] :: rest)
       try parse op template (True:t_rest) kws ts pats =  (kws, ts) ->
         | ((kw:kw_rest), (tok:ts_rest)) and (pat list count pats) > 0 and (tok head ts_rest) != TokColonColon and (match op keyword tok kw) =>
           try parse op template (skip true slots t_rest) kw_rest ts_rest pats
@@ -6265,7 +6272,7 @@ fn :: steps report numbered String [String] Int [String] => [String]
       steps report numbered name (note:ns) i acc =  steps report numbered name ns (i + 1) (acc :: [name + " (step " + (int to str i) + "): " + note])
 
 fn :: steps of tokens [RToken] => [String]
-      steps of tokens toks =  steps report (parse items (soften name keywords (expand cpu ops toks [] True)) [] [])
+      steps of tokens toks =  steps report (parse items (soften name keywords (expand cpu ops (drop layout marks toks []) [] True)) [] [])
 
 fn :: normalize fns RProgram => [RFnDef]
       normalize fns (Program fns tys) =
@@ -9835,7 +9842,7 @@ fn :: locate syntax err src String String String String => String
 -- at the same level belongs to no block and lands here: the message says why.
 fn :: format syntax err loc String String String String => String
       format syntax err loc loc_str tok_prev cur_mod last_fn =
-        | str starts with tok_prev "| " => "at " + loc_str + ": a `|` line that belongs to no block: guards start right after `=` (statements cannot come before them; bind a name, `x =` then the guards), alternatives right after `v ->`, and `| otherwise =>` ends its guards or alternatives, as an alternative that takes every value does (a name, `| v =>`, or a tuple of names and `_`), so a guard or an alternative written after it is never reached (FR-COMP-038)"
+        | str starts with tok_prev "| " => "at " + loc_str + ": a `|` line that belongs to no block: `| otherwise =>` ends its guards or alternatives, as an alternative that takes every value does (a name, `| v =>`, or a tuple of names and `_`), so a guard or an alternative written after it is never reached (one at the same column; FR-COMP-038, FR-COMP-041)"
         | otherwise => format syntax err plain loc_str tok_prev cur_mod last_fn
 
 fn :: format syntax err plain String String String String => String
@@ -10144,7 +10151,7 @@ fn :: merge type def seen [RTypeDef] (RNameMap Bool) RTypeDef => [RTypeDef]
         | otherwise => tys :: [TypeDef name vs fs]
 
 fn :: parse tokens [RToken] => RProgram
-      parse tokens toks     =  add int lit errors (normalize program (parse items (soften name keywords (expand cpu ops toks [] True)) [] [])) ((int lit errors toks TokNewline "" []) :: (one letter type errors toks True False []) :: (old option errors toks))
+      parse tokens toks     =  add int lit errors (normalize program (parse items (soften name keywords (expand cpu ops (drop layout marks toks []) [] True)) [] [])) ((int lit errors toks TokNewline "" []) :: (one letter type errors toks True False []) :: (old option errors toks))
 
 -- ── `not` and `with` inside function names ──────────────────
 -- `fn :: loaded or not ...` and `fn :: with record ...` are valid names, but the lexer makes `not` and `with`
@@ -10472,12 +10479,31 @@ fn :: one letter message String String => String
       one letter message "type" name =  "the type '" + name + "' is named inside a type declaration, where a name of one capital letter is read as a type variable: give the type a longer name"
       one letter message kind name =  "the " + kind + " '" + name + "' has a name of one capital letter, which a pattern reads as a variable: give it a longer name"
 
+-- FR-COMP-041: the layout pass of the lexer marks a written `|.` or `||.`, and a result that does not
+-- start further right than its line, with `TokBadInt "layout ..."`; the parser reads the tokens without
+-- the marks and says each one here.
+fn :: drop layout marks [RToken] [RToken] => [RToken]
+      drop layout marks [] acc =  list reverse acc
+      drop layout marks ((TokBadInt s):rest) acc =
+        | str starts with s "layout " => drop layout marks rest acc
+        | otherwise => drop layout marks rest ([TokBadInt s] :: acc)
+      drop layout marks (t:rest) acc =  drop layout marks rest ([t] :: acc)
+
+fn :: layout error fndef String String => RFnDef
+      layout error fndef cur s =
+        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (layout message (str slice s 7 (str len s)) cur)])]
+
+fn :: layout message String String => String
+      layout message "indent" cur =  "the line after one that ends with `=`, `=>` or `->` is its result: it starts further right than that line" + (in fn text cur) + " (FR-COMP-041)"
+      layout message closer cur =  "`" + closer + "` is not part of the language" + (in fn text cur) + ": the column of a line ends options (a line further left than their first `|`, or at its column without `|`), so delete it (`stable format` does) (FR-COMP-041)"
+
 fn :: int lit errors [RToken] RToken String [RFnDef] => [RFnDef]
       int lit errors [] _ _ acc =  acc
       int lit errors (TokFn:TokColonColon:rest) _ _ acc =
         int lit errors rest TokColonColon (sig fn name rest "") acc
       int lit errors ((TokBadInt s):rest) _ cur acc =
         | str starts with s "char " => int lit errors rest (TokBadInt s) cur (acc :: [unknown char error fndef cur (str to int (str slice s 5 (str len s)))])
+        | str starts with s "layout " => int lit errors rest (TokBadInt s) cur (acc :: [layout error fndef cur s])
         | otherwise => int lit errors rest (TokBadInt s) cur (acc :: [int lit error fndef cur s])
       int lit errors ((TokIntMin s):rest) TokMinus cur acc =
         int lit errors rest (TokIntMin s) cur acc

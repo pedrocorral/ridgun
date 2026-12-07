@@ -133,12 +133,12 @@ fn :: rmm2 trace nested => Int Int Int
         (vivos_inicial, vivos_tras_xs, vivos_final)
 
 -- @tests TS-COMP-003
--- 1. Unified `=` before `|` and 4-level nested decision tree with inline `|.` closers
+-- 1. Unified `=` before `|` and 4-level nested decision tree, each level ended by the column of the next line (FR-COMP-041)
 fn :: route request Int Int Bool Bool Int Int => Int
       route request method role is_signed is_admin payload_kb rate_limited =
         | method == 0 =>
           | payload_kb == 0 => 204
-          | otherwise => 200 |.
+          | otherwise => 200
         | method == 1 =>
           | not is_signed => 401
           | otherwise =>
@@ -148,23 +148,23 @@ fn :: route request Int Int Bool Bool Int Int => Int
               | is_admin =>
                 -- Level 4: admin override under rate limit
                 | payload_kb > 10000 => 413
-                | otherwise => 202 |.
-              | otherwise => 429 |.
+                | otherwise => 202
+              | otherwise => 429
             | payload_kb > 1000 =>
-              -- Level 3: back from Level 4 via `|.`!
+              -- Level 3: this line is at the column of Level 2, so it ends Levels 3 and 4
               | role >= 2 and is_admin => 201
-              | otherwise => 413 |.
-            | otherwise => 201 |.
+              | otherwise => 413
+            | otherwise => 201
         | method == 2 and (is_admin or role >= 3) => 200
         | otherwise => 405
 
--- 2. Local variable assigned via guard block (`x =\n  | ...`) and inline `|.`
+-- 2. Local variable assigned via guard block (`x =\n  | ...`), ended by the next statement
 fn :: compute shipping Bool   Int    Bool       => Int
       compute shipping is_vip weight is_express =
         base_fee =
           | is_vip =>
             | weight > 50 => 10
-            | otherwise => 0 |.
+            | otherwise => 0
           | weight > 50 => 35
           | otherwise => 15
         surcharge =
@@ -172,12 +172,12 @@ fn :: compute shipping Bool   Int    Bool       => Int
           | otherwise => 0
         base_fee + surcharge
 
--- 3. Parallel DAG bindings (`|| expr -> var`) without `where` + inline `||.`
+-- 3. Parallel DAG bindings (`|| expr -> var`) without `where`, ended by the next statement
 fn :: parallel dag calc Int Int => Int
       parallel dag calc x   y   =
         || x * x       -> x2
         || y * y       -> y2
-        || x2 + y2     -> sum_sq ||.
+        || x2 + y2     -> sum_sq
         offset = 10
         sum_sq + offset
 
@@ -560,7 +560,7 @@ fn :: main => ()
         assert equals (cmm trace cascada True True) (1, 1, 0)
         assert equals (cmm trace cascada False False) (2, 1, 0)
         assert equals (rmm2 trace nested) (3, 1, 0)
-        echo "=== FR-COMP-003: Unified `=`, 4-Level Guards (`|.`), `||`, `mut`, and Lowercase Logic ==="
+        echo "=== FR-COMP-003: Unified `=`, 4-Level Guards (column), `||`, `mut`, and Lowercase Logic ==="
         assert equals (route request 0 1 False False 0 0) 204
         assert equals (route request 0 1 False False 50 0) 200
         assert equals (route request 1 1 False False 50 0) 401

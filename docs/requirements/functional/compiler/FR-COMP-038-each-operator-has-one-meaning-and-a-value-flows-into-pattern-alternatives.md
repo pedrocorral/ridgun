@@ -6,7 +6,7 @@ priority: must
 created: 2026-12-05
 updated: 2026-12-06
 depends_on: [FR-COMP-003, FR-COMP-014, FR-COMP-017]
-related: [ADR-0025, FR-COMP-024]
+related: [ADR-0025, FR-COMP-024, FR-COMP-041]
 verified_by: [TS-COMP-038]
 ---
 # FR-COMP-038 — Each operator has one meaning; a value flows into pattern alternatives
@@ -27,7 +27,7 @@ fn :: classify Int => Bool
         | otherwise => True
 ```
 1. A guard is `| condition => result`. The last one is `| otherwise => result`.
-2. The result may be a block on the next lines, or more guards (a nested decision). `|.` closes a nested block, as before (FR-COMP-003).
+2. The result may be a block on the next lines, or more guards (a nested decision). The column of the lines ends a nested block (FR-COMP-041, from 1.1.11; up to 1.1.10 `|.` closed it).
 3. A binding takes guards the same way: `x =` and the guards below.
 4. `| condition = result` does not compile. The message says to write `=>`.
 5. A guard block covers every case: it ends with `| otherwise => result`. A block that can fall through to the next clause does not compile; the message says to end it with `otherwise`, or to put the condition on an alternative with `and`.
@@ -62,7 +62,7 @@ fn :: describe (Maybe Int) => Int
         | otherwise => "some {n}"
       | Nothing => "none"
     ```
-    Up to 1.1.2 the inner alternatives took `| Nothing => "none"` as one more alternative, never reached, and `kind Nothing 0` stopped with the no-match error. A `|.` written after a one-line `otherwise` is accepted and changes nothing; `stable format` removes it. `|.` stays for the blocks that nothing else ends: alternatives that cover every case without `otherwise` (`| Nothing => …` and `| Some n => …`), and an `otherwise` whose result is a block of several lines, when more lines of the block around follow. A `|` line written after an `otherwise` at the same level belongs to no block and does not compile; the message says that a guard or an alternative after `otherwise` is never reached.
+    Up to 1.1.2 the inner alternatives took `| Nothing => "none"` as one more alternative, never reached, and `kind Nothing 0` stopped with the no-match error. Up to 1.1.10 `|.` closed the blocks that nothing else ended (alternatives that cover every case without `otherwise`, and an `otherwise` whose result is a block of several lines); from 1.1.11 the column of the next line ends every block (FR-COMP-041) and `|.` is not part of the language. A `|` line written after an `otherwise` at the same level belongs to no block and does not compile; the message says that a guard or an alternative after `otherwise` is never reached.
 12. **Alternatives on the parameters are the clauses of the function (from 1.1.5).** A clause whose whole body is alternatives on a tuple of its own parameters is the function written with clauses: each alternative puts its pattern where the parameter was.
     ```ridgun
     walk n acc k =  (n, acc, k) ->          walk 0 a _ =  a
@@ -89,7 +89,7 @@ fn :: describe (Maybe Int) => Int
         | hit => hit
       | Nothing => -1
     ```
-    Up to 1.1.8 the inner alternatives took `| Nothing => -1` as one more alternative, never reached, and `find 9 [1]` stopped with the no-match error; the compiler's own parser needed a `|.` after such a line (1.1.8). A name with a condition (`| k and k > 0 =>`), a constructor (`| Nothing =>`), a literal or a list pattern does not end the alternatives. A `|.` after a one-line alternative that takes every value is accepted and changes nothing; `stable format` removes it. A `|` line after it at the same level belongs to no block and does not compile, with the message of point 11.
+    Up to 1.1.8 the inner alternatives took `| Nothing => -1` as one more alternative, never reached, and `find 9 [1]` stopped with the no-match error; the compiler's own parser needed a `|.` after such a line (1.1.8). A name with a condition (`| k and k > 0 =>`), a constructor (`| Nothing =>`), a literal or a list pattern does not end the alternatives. From 1.1.11 the column of the next line ends every level (FR-COMP-041), so this point only says that nothing after such an alternative is reached. A `|` line after it at the same level belongs to no block and does not compile, with the message of point 11.
 
 ## A condition on an alternative
 ```ridgun
@@ -154,7 +154,7 @@ fn :: size of (Maybe Int) => String
 12. `| Some x and x < 10 =>` is taken only when x < 10; otherwise the next alternative is tried; the names of the pattern are seen in the condition.
 13. A guard block without `| otherwise =>`, after `=` or under an alternative, does not compile; nor does `| _ =>`. The messages name `otherwise` and `and`.
 14. Alternatives on a tuple of the parameters, every alternative a tuple pattern or `otherwise`, make no tuple and are lowered as clauses: 50 000 000 calls of a loop written that way take no more than the time of the same loop written with clauses and a tenth (up to 1.1.4: no more than twice; it took 1.5 to 1.65 times and failed on a busy machine).
-15. Inner alternatives or guards that end with `| otherwise =>` are followed by an alternative or a guard of the outer level, with no `|.`: the outer alternative is taken (`kind Nothing 0` gives `none`). A `|.` after the inner `otherwise` gives the same result; an alternative or a guard after `otherwise` at the same level does not compile and the message names `otherwise`. `stable format` removes the `|.` after a one-line `otherwise` and keeps the others.
+15. Inner alternatives or guards that end with `| otherwise =>` are followed by an alternative or a guard of the outer level: the outer alternative is taken (`kind Nothing 0` gives `none`). An alternative or a guard after `otherwise` at the same level does not compile and the message names `otherwise`. From 1.1.11 `stable format` removes every `|.` (FR-COMP-041).
 16. Alternatives on the parameters give the same values whether the compiler lowers them as clauses or keeps them as alternatives, for every shape of point 12 (a literal, a constructor, names, a `_` whose parameter the result uses, conditions closed by an alternative of the same pattern, a condition followed by `otherwise`, a parameter left out of the tuple, the parameters in another order, an earlier clause), and alternatives that fail 1–4 keep their values. `--strict` refuses alternatives that can be written as clauses, with a message that names the function and `stable format`, and takes the others. `stable format` writes the first as clauses and leaves the others; a second run changes nothing, and the program gives the same output before and after.
 17. Code rewritten by the rule of style keeps its behaviour: the type checker of 1.1.7, whose helpers that only passed a result on were joined with alternatives and `a, b = e`, gives the messages of 1.1.6 for a type variable bound to two types, a tensor dimension bound to two sizes, a name bound twice without `mut`, a guard condition that is not a Bool, a clause with too many patterns and an unknown constructor, also inside the block of an alternative; it types what 1.1.6 typed (a function given as a parameter, generic calls, constructors, fields, agent steps that are lambdas); and its phase "typecheck and analysis" keeps the bound of time and memory of twice the program. The same holds for the lookups of the parser that find the module of a name, the reading of clause heads and alternatives by `stable format`, and the scan of the references of the LLVM text, joined in 1.1.8: a name of the module itself wins over an imported one, a directly imported one over one offered by `export`, names reach through two exports, a constructor or a field of a module not imported does not build, names written with their module or its alias resolve, `stable format` writes what 1.1.7 wrote, and the phase "parse" of names offered by `export` keeps the bound of twice the program.
 18. Inner alternatives that end with an alternative that takes every value (`| hit => hit`, `| (a, b) => a + b`) are followed by an alternative of the outer level with no `|.`: the outer alternative is taken (`find 9 [1]` gives `-1`, which 1.1.8 refused at run time). A name with a condition and a constructor do not end the alternatives. A `|` line after an alternative that takes every value, at the same level, does not compile and the message names it. `stable format` removes the `|.` after a one-line alternative that takes every value, keeps the column of the next line, and a second run changes nothing. The compiler reaches its fixed point; its own `|.` after `| hit => hit` stayed in 1.1.9, because 1.1.8 built it and needed the mark, and is gone from 1.1.10, built by 1.1.9.

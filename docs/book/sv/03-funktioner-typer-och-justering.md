@@ -176,4 +176,4 @@ idem :: squares => [Int]
 
 `binomial 60 30` blir klar direkt, eftersom varje par beräknas en enda gång. `squares` har inga argument, så dess kropp körs en gång i hela programmet: så skriver du en tabell som byggs en gång, en konfiguration som läses en gång eller den enda agent som alla skickar till (Kapitel 07). Argument jämförs efter värde (tal, texter, listor, tupler, värden av en typ); en funktion eller en agent som parameter går inte att bygga. Resultaten sparas tills programmet slutar, så använd `idem ::` för argument i ett litet, känt intervall.
 
-I **Kapitel 04** ska vi se hur man fattar komplexa beslut — inklusive beslutsträd i flera nivåer med `|.` — utan att någonsin skriva ett `if/else` eller en `while`-loop: välkommen till världen av **booleska vakter** och **svansrekursion utan extra kostnad**.
+I **Kapitel 04** ska vi se hur man fattar komplexa beslut — inklusive beslutsträd i flera nivåer — utan att någonsin skriva ett `if/else` eller en `while`-loop: välkommen till världen av **booleska vakter** och **svansrekursion utan extra kostnad**.

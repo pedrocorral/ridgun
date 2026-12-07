@@ -187,4 +187,4 @@ idem :: squares => [Int]
 
 `binomial 60 30` ends at once, because each pair is computed one time. `squares` takes no arguments, so its body runs once in the whole program: this is how you write a table made once, a configuration read once, or the one agent everybody sends to (Chapter 07). Arguments are compared by value (numbers, texts, lists, tuples, values of a type); a function or an agent as a parameter does not build. The results are kept until the program ends, so use `idem ::` for arguments of a small, known range.
 
-In **Chapter 04** we will see how to make complex decisions—including multi-level decision trees with `|.`—without ever writing an `if/else` or a `while` loop: welcome to the world of **boolean guards** and **zero-cost tail recursion**.
+In **Chapter 04** we will see how to make complex decisions—including multi-level decision trees—without ever writing an `if/else` or a `while` loop: welcome to the world of **boolean guards** and **zero-cost tail recursion**.
