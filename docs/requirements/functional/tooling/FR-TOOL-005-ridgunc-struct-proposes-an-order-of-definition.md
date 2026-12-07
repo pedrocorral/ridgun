@@ -75,8 +75,12 @@ Chosen here (the topological order is not unique; this is the tie-break):
   their order in the file.
 - Every other block (`import`, `type`, `opaque`, `expand`, `global`, `hardware`, `agent ::`,
   `context`, `shared`, `@`) stays before the functions, in its order in the file.
-- A file with `module ::` is refused (status 1, nothing printed but the message): moving a
-  function across `module ::` would change which module it belongs to.
+- A file whose only `module ::` line stands before its first function is ordered: that line
+  stays among the blocks that do not move, above every function, so every function stays in
+  the same module (since 1.1.16, ADR-0026: a module cut into several files has the line
+  `module :: <name>` at the top of each file). A file with a `module ::` after a function, or
+  with two of them, is refused (status 1, nothing printed but the message): moving a function
+  across that line would change which module it belongs to.
 
 ### 3. The calls
 - The program is read like `ridgunc check` reads it: the file, its imports and the prelude, cut
@@ -110,6 +114,33 @@ Chosen here (the topological order is not unique; this is the tie-break):
 - Status 0. A missing or empty file: a message and status 1. No file given: a message that says
   what the command takes, and status 1.
 
+### 6. The measures of a part (`--part`, since 1.1.16)
+`ridgunc struct <file.ridgun> --part <prefix>` SHALL print the measures of a **part** of the
+program of the file, and nothing else. It writes no file. ADR-0026 decides with these measures
+whether a part becomes a submodule; before 1.1.16 they came from a one-off script that matched
+names in the text, and a word common in comments or texts added false calls.
+- **The program** is the program of the file, read as in rule 3 (the file, its imports, the
+  prelude). To measure a part of the whole compiler, give `src/main/ridgun/ridgunc/main.ridgun`.
+- **The calls** are the calls of rule 3, over every function of the program (not only those of
+  the file): what the parser holds, so a name inside a comment or a text is not a call.
+- **The part**: the functions whose name is the prefix, or starts with the prefix and a space
+  (`fuse` takes `fuse`, `fuse loop`, not `fused`). Then, again and again until nothing changes,
+  a function joins the part when every function that calls it is in the part (a helper only the
+  part uses moves with it). A function nothing calls does not join.
+- **Lines** of a function: the lines of its blocks (rule 1, with the comments above it), cut
+  from the text of the whole program.
+- **Printed**, one item a line, functions in the order of the program:
+  1. `part <prefix>: <n> functions, <l> lines, <j> joined as helpers`;
+  2. `interface: <i> functions called from outside, <c> calls in`, then one line for each:
+     `  <name> <- <caller>, <caller>…`; a call is one pair (caller, function called);
+  3. `uses from outside: <o> functions, <c> calls out`, then one line for each function used;
+  4. `joined: ` and the names of the helpers that joined, separated by `; `.
+- Status 0. A prefix that names no function: a message and status 1. `--part` without a prefix:
+  a message that says what the command takes, and status 1.
+- Not given: the module of each function. The modules of the compiler are put into one
+  namespace without markers (ADR-0026, context point 5), so the program does not say which
+  file a function came from. The names of the functions used say it well enough.
+
 ## Acceptance Criteria
 - AC1: Given `src/main/ridgun/ridgunc/main.ridgun`, `ridgunc struct` prints `is ridgunc script`
   before `strip script prefix`, and `strip script prefix` before `strip runner args`.
@@ -120,7 +151,16 @@ Chosen here (the topological order is not unique; this is the tie-break):
 - AC5: The output has the same lines as the file (as a multiset), apart from blank lines between
   blocks; texts that span lines and contain `fn ::` stay whole.
 - AC6: The output of a program builds and gives the same output as the program.
-- AC7: A file with `module ::`, a missing file and no file each end with status 1 and a message.
+- AC7: A file with a `module ::` after a function or with two of them, a missing file and no
+  file each end with status 1 and a message.
+- AC8: A file with one `module ::` before its functions is ordered: the line stays above every
+  function, and the output builds and gives the same output as the program (as AC6).
+- AC9: `--part p` on a program where `p a` calls `h`, only `p a` calls `h`, `main` calls `p a`
+  and `p a` calls `x`, which `main` also calls, prints `2 functions`, the interface `p a <- main`,
+  `x` among the uses from outside, and `h` as joined.
+- AC10: A name of the part that appears in a comment or a text of another function is not a call.
+- AC11: `--part` with a prefix that names nothing, and `--part` without a prefix, end with status
+  1 and a message.
 
 ## Constraints & Edge Cases
 - Pure Ridgun, inside `ridgunc` (it needs the parser; `stable` does not see the compiler,
@@ -136,7 +176,8 @@ Chosen here (the topological order is not unique; this is the tie-break):
 ## Out of scope (for now)
 - Rewriting the file. The owner judged rewriting in place too risky; the command shows the
   proposal only.
-- Ordering across files, and files with `module ::`.
+- Ordering across files (each file of a module in several files is ordered on its own), and
+  files with a `module ::` after a function.
 - Marking shared functions or the sections of the order with comments.
 
 ## Applied to the compiler (1.1.13)
@@ -144,3 +185,15 @@ Chosen here (the topological order is not unique; this is the tie-break):
 - Checked for each file: the same lines as before (as a multiset, apart from blank lines between blocks, AC5); the compiler built from them builds itself and reaches the fixed point (AC6), and the gate holds.
 - `macho64.ridgun` and `pe64.ridgun` have `module ::` and keep their order (out of scope above).
 - The line numbers in the tables of `docs/compiler/` were taken again from the new files.
+
+## Applied to the compiler (1.1.16)
+- `macho64.ridgun` and `pe64.ridgun` have one `module :: root` above their functions and are
+  now ordered like the other files; `structure.ridgun` and `ridgunc/main.ridgun` were ordered
+  again after the code of `--part` was added.
+- `--part` on the whole compiler (`ridgunc/main.ridgun`), 2026-12-07: `fuse` 291 functions,
+  1 775 lines, interface 25; `cpu` 255 functions, interface 23; `prr` 32 functions, interface 4.
+  The lines are higher than in the table of ADR-0026 because the comments above a function
+  count with it. `cpu` has 6 more functions in its interface than the one-off script found:
+  functions such as `emit cpu variants` and `with cpu units` work on processor operations but
+  their names do not start with `cpu`, so they are outside the part. Step 4 of ADR-0026 takes
+  them in by name.
