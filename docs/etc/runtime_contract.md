@@ -362,7 +362,7 @@ At HEAD the wasm backend names runtime functions 56..66 for work the native enco
 | 20 | `sha256_file` | `String => String` (64 hex chars) | `compiler.ridgun:1524` | `FR-VM-002:23` |
 | 21 | `sha256_str` | `String => String` (hex) | `compiler.ridgun:1525` | `x86_64.ridgun:1014`, `:71-76` |
 | 22 | `sys_chdir` | `String => Int` | `compiler.ridgun:1528` | `FR-VM-002:33` |
-| 23 | `sys_getenv` | `String => String` (`""` if unset) | `compiler.ridgun:1529` | `FR-VM-002:35` |
+| 23 | `sys_getenv` | `String => String` (`""` if unset or empty; `sys_hasenv`, id 169, tells the two apart since 1.1.14) | `compiler.ridgun:1529` | `FR-VM-002:35` |
 | 24 | `sys_exit` | `Int => ()`, exits with the code | `compiler.ridgun:1530` | `FR-VM-002:37`; `runtime_ext.md:245-251` |
 | 25 | `sys_username` | `Int => String` | `compiler.ridgun:1531` | `FR-VM-002:41` |
 | 26 | `sys_lookup_uid_gid` | `String => (Int, Int)`, `(-1, -1)` if not found | `compiler.ridgun:1532` | `FR-VM-002:43` |

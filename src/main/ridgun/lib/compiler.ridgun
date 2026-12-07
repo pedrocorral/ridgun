@@ -2017,6 +2017,7 @@ fn :: builtin call id String             => Int
       builtin call id "file_lstat"       =  19
       builtin call id "sys_chdir"        =  22
       builtin call id "sys_getenv"       =  23
+      builtin call id "sys_hasenv"       =  169
       builtin call id "sys_exit"         =  24
       builtin call id "sys_username"     =  25
       builtin call id "sys_lookup_uid_gid" = 26

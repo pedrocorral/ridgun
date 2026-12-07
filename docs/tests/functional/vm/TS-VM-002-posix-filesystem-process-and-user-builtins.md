@@ -11,6 +11,8 @@ automated_in:
   - tests/cases/runtime/execve_passes_the_whole_argv.ridgun
   - tests/cases/runtime/processes_exec_wait_pipe_kill_and_chmod.ridgun
   - tests/cases/runtime/sys_exit_code.ridgun
+  - tests/cases/runtime/sys_hasenv_tells_an_empty_variable_from_an_unset_one.ridgun
+  - tests/runtime/run-hasenv.sh
   - tests/cases/runtime/users_groups_shell_and_ids.ridgun
 ---
 # TS-VM-002 — POSIX filesystem, process and user builtins
@@ -58,3 +60,6 @@ These files proved a criterion of this TS, or a point of its requirement, and ca
 
 - `tests/cases/runtime/sys_exit_code.ridgun` → FR-VM-002 AC2 (`sys exit n` ends the program with status n and runs nothing after it).
 - `tests/cases/functions/syscall_variadic_padding_and_agent_dce.ridgun` → FR-COMP-007 AC-2, partly (`sys call` with 1 to 7 arguments). Its source line also names FR-COMP-009.
+
+## sys hasenv (1.1.14)
+- FR-VM-002 AC5 → `tests/runtime/run-hasenv.sh`: the program started with `TZ` set, empty and unset, on x86_64-linux and x86_64-elf (context, targets); `tests/cases/runtime/sys_hasenv_tells_an_empty_variable_from_an_unset_one.ridgun`: `sys setenv` with an empty and a full value, a variable nobody set, and `sys getenv` next to it (result, neighbours), on every back end. Not covered: wasm32 started with a variable from outside (the case runner sets none).

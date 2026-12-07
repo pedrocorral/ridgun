@@ -153,7 +153,7 @@ El mateix compilador `ridgunc`, el gestor `stable` i utilitats de sistemes Unix 
 | `list dir` / `file lstat` | `String => [String]` / `String => ...` | Llistat de directoris i inspecció de metadades POSIX (`lstat`). |
 | `sys exec` / `shell exec` | `... => Int` | Execució de processos del sistema operatiu. |
 | `sys getcwd` / `sys chdir` | `=> String` / `String => Int` | Consultar o canviar el directori de treball. |
-| `sys getenv` / `sys setenv` | `String => String` / `String String => Int` | Variables d'entorn del procés. |
+| `sys getenv` / `sys hasenv` / `sys setenv` | `String => String` / `String => Bool` / `String String => Int` | Variables d'entorn del procés. |
 | `sys getuid` / `sys getgid` | `=> Int` | UID i GID reals del procés (`doas`, eines de seguretat). |
 | `sys exit` | `Int => ()` | Acabar el procés amb codi de sortida. |
 

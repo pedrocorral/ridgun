@@ -33,6 +33,7 @@ The `ridgunc` runtime SHALL provide direct OS/POSIX built-in functions for files
 - **`sys_chdir : String => Int`**: Changes the current working directory of the running process (`std::env::set_current_dir`).
 - **`sys_getcwd : => String`**: Returns the current working directory path.
 - **`sys_getenv : String => String`**: Returns the value of environment variable `key` (or `""` if unset).
+- **`sys_hasenv : String => Bool`** (1.1.14): `True` when the environment variable `key` is set, also when its value is empty; `False` when it is not set. `sys_getenv` gives `""` in both cases, so a program could not tell `TZ=""` (UTC for glibc) from an unset `TZ` (the zone of `/etc/localtime`); the libs team found it on 2026-12-07. Not chosen: `sys_getenv` giving a `Maybe String` (every caller of `sys_getenv` would change), and an empty text read as unset (it is not: POSIX keeps the two apart).
 - **`sys_setenv : String String => Int`**: Sets environment variable `key = val` in the current process.
 - **`sys_exit : Int => ()`**: Terminates the current process immediately with exit code `code` (`std::process::exit(code)`).
 
@@ -50,3 +51,4 @@ The `ridgunc` runtime SHALL provide direct OS/POSIX built-in functions for files
 - AC2: `sys_exit 1` terminates the Ridgun binary with OS exit code `1`.
 - AC3: `sys_exec` and `sys_execve` execute target binaries directly with argument vectors containing spaces or shell metacharacters without shell interpretation.
 - AC4: `remove_file`, `remove_dir` and `rename_path` remove a file, remove an empty folder and rename (replacing the target) with `0`, and return `-2` for a missing path and `-39` for `remove_dir` of a folder with files (`tests/cases/files/remove_file_dir_and_rename_path_return_errno.ridgun`).
+- AC5: `sys_hasenv "TZ"` is `True` with `TZ=Europe/Madrid` and with `TZ=` (empty), and `False` with `TZ` unset; `sys_getenv "TZ"` gives `""` for the last two (`tests/runtime/run-hasenv.sh`, `tests/cases/runtime/sys_hasenv_tells_an_empty_variable_from_an_unset_one.ridgun`).

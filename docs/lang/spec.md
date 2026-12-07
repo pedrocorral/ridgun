@@ -1220,7 +1220,7 @@ Ridgun provides standard sequential collection combinators (`map`, `filter`, `fo
    - SHA-256 is not in the compiler from 1.0.56: `sha256 str`, `sha256 raw`, `sha256 bytes`, `sha256 file` and `sha256 digest` are functions of the crypto library (`import crypto`), written on `arch ::` functions (FR-COMP-034 AC-5).
 2. **POSIX Filesystem, Process & Security Built-ins (`FR-VM-002`)**:
    - **Filesystem**: `list dir`, `file lstat`, `sys mkdir`, `sys chmod`.
-   - **Process & Environment**: `sys exec`, `sys chdir`, `sys getcwd`, `sys getenv`, `sys setenv`, `sys exit`.
+   - **Process & Environment**: `sys exec`, `sys chdir`, `sys getcwd`, `sys getenv`, `sys hasenv` (set, also when empty), `sys setenv`, `sys exit`.
    - **Security & Privilege Separation**: `sys getuid`, `sys getgid`, `sys username`, `sys user groups`, `sys lookup uid gid`, `sys setresgid`, `sys setgroups`, `sys setresuid`, `sys execve`, `sys read pass`.
 3. **Cross-Platform PAL I/O, Polling, Process Primitives, Target ADTs & Declarative `with timeout` Quotas (`FR-COMP-007`)**:
    - **Pre-Declared Target Platform ADTs**:

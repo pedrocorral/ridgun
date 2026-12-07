@@ -163,7 +163,7 @@ The `ridgunc` compiler itself, the `stable` build manager, and Unix systems util
 | `list dir` / `file lstat` | `String => [String]` / `String => ...` | Directory listing and POSIX metadata inspection (`lstat`). |
 | `sys exec` / `shell exec` | `... => Int` | Operating system process execution. |
 | `sys getcwd` / `sys chdir` | `=> String` / `String => Int` | Query or change the current working directory. |
-| `sys getenv` / `sys setenv` | `String => String` / `String String => Int` | Process environment variables. |
+| `sys getenv` / `sys hasenv` / `sys setenv` | `String => String` / `String => Bool` / `String String => Int` | Process environment variables. |
 | `sys getuid` / `sys getgid` | `=> Int` | Real process UID and GID (`doas`, security tools). |
 | `sys exit` | `Int => ()` | Terminate the process with an exit code. |
 

@@ -1,0 +1,26 @@
+-- @tests TS-VM-002
+-- aspect: result, neighbours
+-- case: `sys hasenv` is True for a variable that is set, also when `sys setenv` gave it an empty value, and False for one that nobody set; `sys getenv` gives "" for the empty one and for the unset one alike, which is why `sys hasenv` exists (1.1.14); `PATH`, set by the host, is seen too
+-- source: FR-VM-002 (sys_hasenv); libs report 2026-12-07 (`TZ=""` means UTC for glibc, an unset `TZ` means /etc/localtime)
+-- expect-output:
+--   True
+--   False
+--   True
+--   []
+--   True
+--   [x]
+--   []
+--   True
+
+fn :: main => ()
+      main =
+        echo (sys hasenv "PATH")
+        echo (sys hasenv "RIDGUN_NO_SUCH_VARIABLE_FOR_HASENV")
+        sys setenv "RIDGUN_HASENV_EMPTY" "" -> ()
+        echo (sys hasenv "RIDGUN_HASENV_EMPTY")
+        echo "[{sys getenv "RIDGUN_HASENV_EMPTY"}]"
+        sys setenv "RIDGUN_HASENV_FULL" "x" -> ()
+        echo (sys hasenv "RIDGUN_HASENV_FULL")
+        echo "[{sys getenv "RIDGUN_HASENV_FULL"}]"
+        echo "[{sys getenv "RIDGUN_NO_SUCH_VARIABLE_FOR_HASENV"}]"
+        echo ((sys hasenv "RIDGUN_HASENV_EMPTY") and not (sys hasenv "RIDGUN_NO_SUCH_VARIABLE_FOR_HASENV"))

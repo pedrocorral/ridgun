@@ -153,7 +153,7 @@ Själva kompilatorn `ridgunc`, bygghanteraren `stable` och Unix-systemverktyg ä
 | `list dir` / `file lstat` | `String => [String]` / `String => ...` | Listning av kataloger och inspektion av POSIX-metadata (`lstat`). |
 | `sys exec` / `shell exec` | `... => Int` | Körning av operativsystemprocesser. |
 | `sys getcwd` / `sys chdir` | `=> String` / `String => Int` | Fråga efter eller byt aktuell arbetskatalog. |
-| `sys getenv` / `sys setenv` | `String => String` / `String String => Int` | Processens miljövariabler. |
+| `sys getenv` / `sys hasenv` / `sys setenv` | `String => String` / `String => Bool` / `String String => Int` | Processens miljövariabler. |
 | `sys getuid` / `sys getgid` | `=> Int` | Processens faktiska UID och GID (`doas`, säkerhetsverktyg). |
 | `sys exit` | `Int => ()` | Avsluta processen med returkod. |
 

@@ -153,7 +153,7 @@ Lehen klausulak leku guztietan funtzionatzen du, baita WebAssemblyn ere. `on x64
 | `list dir` / `file lstat` | `String => [String]` / `String => ...` | Direktorioen zerrendatzea eta POSIX metadatuen ikuskapena (`lstat`). |
 | `sys exec` / `shell exec` | `... => Int` | Sistema eragileko prozesuen exekuzioa. |
 | `sys getcwd` / `sys chdir` | `=> String` / `String => Int` | Laneko direktorioa kontsultatu edo aldatu. |
-| `sys getenv` / `sys setenv` | `String => String` / `String String => Int` | Prozesuaren ingurune-aldagaiak. |
+| `sys getenv` / `sys hasenv` / `sys setenv` | `String => String` / `String => Bool` / `String String => Int` | Prozesuaren ingurune-aldagaiak. |
 | `sys getuid` / `sys getgid` | `=> Int` | Prozesuaren benetako UID eta GIDa (`doas`, segurtasun-tresnak). |
 | `sys exit` | `Int => ()` | Prozesua irteera-kodearekin amaitu. |
 

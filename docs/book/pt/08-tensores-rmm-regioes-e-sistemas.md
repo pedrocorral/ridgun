@@ -153,7 +153,7 @@ O próprio compilador `ridgunc`, o gestor `stable` e utilitários de sistemas Un
 | `list dir` / `file lstat` | `String => [String]` / `String => ...` | Listagem de diretórios e inspeção de metadados POSIX (`lstat`). |
 | `sys exec` / `shell exec` | `... => Int` | Execução de processos do sistema operativo. |
 | `sys getcwd` / `sys chdir` | `=> String` / `String => Int` | Consultar ou alterar o diretório de trabalho. |
-| `sys getenv` / `sys setenv` | `String => String` / `String String => Int` | Variáveis de ambiente do processo. |
+| `sys getenv` / `sys hasenv` / `sys setenv` | `String => String` / `String => Bool` / `String String => Int` | Variáveis de ambiente do processo. |
 | `sys getuid` / `sys getgid` | `=> Int` | UID e GID reais do processo (`doas`, ferramentas de segurança). |
 | `sys exit` | `Int => ()` | Terminar o processo com código de saída. |
 

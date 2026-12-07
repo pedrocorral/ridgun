@@ -284,6 +284,20 @@ done:
   ret i64 %v
 }
 
+; hasenv (key): True when the variable is set, also when its value is empty (`TZ=""`);
+; `sys getenv` gives "" for an empty and for an unset variable alike (1.1.14).
+define internal i64 @rg_hasenv(i64 %k) {
+entry:
+  %v = call i64 @rg_env_lookup(i64 %k)
+  %none = icmp eq i64 %v, 0
+  br i1 %none, label %no, label %yes
+yes:
+  %d = call i64 @__rg_rt_drop_val(i64 %v)
+  ret i64 6
+no:
+  ret i64 2
+}
+
 ; setenv (key, value): both taken; gives 0.
 define internal i64 @rg_setenv(i64 %k, i64 %v) {
 entry:
@@ -760,6 +774,7 @@ entry:
                                 i64 19, label %lstat
                                 i64 22, label %chdir
                                 i64 23, label %getenv
+                                i64 169, label %hasenv
                                 i64 45, label %writef
                                 i64 46, label %mkdir
                                 i64 48, label %setenv
@@ -839,6 +854,11 @@ getenv:
   %r23 = call i64 @rg_getenv(i64 %k23)
   %d23 = call i64 @__rg_rt_drop_val(i64 %k23)
   ret i64 %r23
+hasenv:
+  %k169 = call i64 @rg_sarg(i64 %slots, i64 0)
+  %r169 = call i64 @rg_hasenv(i64 %k169)
+  %d169 = call i64 @__rg_rt_drop_val(i64 %k169)
+  ret i64 %r169
 writef:
   %p45 = call i64 @rg_sarg(i64 %slots, i64 0)
   %t45 = call i64 @rg_sarg(i64 %slots, i64 1)
