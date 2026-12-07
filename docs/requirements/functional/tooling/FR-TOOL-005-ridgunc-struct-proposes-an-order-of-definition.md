@@ -138,3 +138,9 @@ Chosen here (the topological order is not unique; this is the tie-break):
   proposal only.
 - Ordering across files, and files with `module ::`.
 - Marking shared functions or the sections of the order with comments.
+
+## Applied to the compiler (1.1.13)
+- Every source file of the compiler and of `stable` was replaced by the text `ridgunc struct` printed for it, after the joins of 1.1.12 (done then, and not before, because those joins change who calls whom). The command still writes nothing; the files were written from its output.
+- Checked for each file: the same lines as before (as a multiset, apart from blank lines between blocks, AC5); the compiler built from them builds itself and reaches the fixed point (AC6), and the gate holds.
+- `macho64.ridgun` and `pe64.ridgun` have `module ::` and keep their order (out of scope above).
+- The line numbers in the tables of `docs/compiler/` were taken again from the new files.

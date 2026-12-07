@@ -5,12 +5,12 @@
 -- segment tests, can see which phase costs.
 -- ============================================================
 
-fn :: timings on => Bool
-      timings on =  list contains (cli args) "--timings"
-
 -- The clock, in ns.
 fn :: timing now => Int
       timing now =  sys time ns
+
+fn :: timings on => Bool
+      timings on =  list contains (cli args) "--timings"
 
 -- Prints "[ridgunc timings] name: N ms" for the phase that ran from t0 to t1,
 -- when --timings is on.

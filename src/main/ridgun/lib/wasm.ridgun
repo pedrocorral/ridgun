@@ -7,8 +7,101 @@
 -- ============================================================
 
 import elf64
+
 import wasm32
+
 import wasmrt
+
+-- ── NIR functions ────────────────────────────────────────────
+-- Locals of a NIR function: 0 = the arguments address (i32), 1 = the frame
+-- address (i32), 2 = the accumulator (i64), 3 = the next block (i32).
+-- Slot s of the frame is the i64 at frame + 8s.
+
+-- Slots, labels (label id -> block index), functions (fid -> function index),
+-- runtime functions (k -> function index) and the stack pointer global.
+type WasmCtx = WasmCtx Int [RLabelEntry] [RLabelEntry] [RLabelEntry] Int
+
+-- ── Runtime ──────────────────────────────────────────────────
+-- Runtime function k is the export `__rg_rt_<name>` of the runtime module,
+-- with the names of the LLVM backend (`llvm runtime declarations`). Every
+-- parameter and the result are i64 words (addresses too).
+
+fn :: wasm rt name Int => String
+      wasm rt name 0  =  "start"
+      wasm rt name 1  =  "init_frame"
+      wasm rt name 2  =  "epilogue"
+      wasm rt name 3  =  "tco_copy"
+      wasm rt name 4  =  "clear_locals"
+      wasm rt name 5  =  "clone_slot"
+      wasm rt name 6  =  "drop_val"
+      wasm rt name 7  =  "cmm_move"
+      wasm rt name 8  =  "store_slot"
+      wasm rt name 9  =  "rebind_slot"
+      wasm rt name 10 =  "cmm_drop_slot"
+      wasm rt name 11 =  "load_real_lit"
+      wasm rt name 12 =  "load_str_lit"
+      wasm rt name 13 =  "load_adt0"
+      wasm rt name 14 =  "make_adt"
+      wasm rt name 15 =  "make_list"
+      wasm rt name 16 =  "make_tuple"
+      wasm rt name 17 =  "make_tensor"
+      wasm rt name 18 =  "str_interp"
+      wasm rt name 19 =  "pack_seq"
+      wasm rt name 20 =  "as_bool"
+      wasm rt name 21 =  "match_int"
+      wasm rt name 22 =  "match_real"
+      wasm rt name 23 =  "match_str"
+      wasm rt name 24 =  "match_bool"
+      wasm rt name 25 =  "match_empty"
+      wasm rt name 26 =  "match_nonempty"
+      wasm rt name 27 =  "list_head"
+      wasm rt name 28 =  "list_tail"
+      wasm rt name 29 =  "match_tuple"
+      wasm rt name 30 =  "tuple_get"
+      wasm rt name 31 =  "match_adt"
+      wasm rt name 32 =  "adt_field"
+      wasm rt name 33 =  "adt_set"
+      wasm rt name 34 =  "bool_inv"
+      wasm rt name 35 =  "out"
+      wasm rt name 36 =  "echo"
+      wasm rt name 37 =  "bin_op"
+      wasm rt name 38 =  "index"
+      wasm rt name 39 =  "index_set"
+      wasm rt name 40 =  "seq_select"
+      wasm rt name 41 =  "einsum"
+      wasm rt name 42 =  "hadamard"
+      wasm rt name 47 =  "enter_region"
+      wasm rt name 48 =  "exit_region"
+      wasm rt name 53 =  "call_indirect1"
+      wasm rt name 54 =  "call_indirect2"
+      wasm rt name 55 =  "builtin"
+      wasm rt name 56 =  "is_list"
+      wasm rt name 57 =  "is_gen"
+      wasm rt name 58 =  "list_set"
+      wasm rt name 59 =  "list_get"
+      wasm rt name 60 =  "sort_by"
+      wasm rt name 61 =  "gt_conv"
+      wasm rt name 62 =  "real_from_bits"
+      wasm rt name 63 =  "real_to_bits"
+      wasm rt name 64 =  "char_at"
+      wasm rt name 65 =  "tail_frame"
+      wasm rt name _  =  ""
+
+fn :: wasm rt export [WasmLinkExport] Int => Int
+      wasm rt export es k =
+        | (wasm rt name k) == "" => 0 - 1
+        | otherwise => wasm export index es ("__rg_rt_" + (wasm rt name k))
+
+-- k -> function index of the runtime exports (-1 for a name it does not export).
+fn :: wasm rt table [WasmLinkExport] Int [RLabelEntry] => [RLabelEntry]
+      wasm rt table es k acc =
+        | k > 65 => acc
+        | otherwise => wasm rt table es (k + 1) (acc :: [LabelEntry k (wasm rt export es k)])
+
+-- ── Module ───────────────────────────────────────────────────
+
+fn :: wasm align16 Int => Int
+      wasm align16 v =  ((v + 15) / 16) * 16
 
 -- ── Module layout ────────────────────────────────────────────
 -- The runtime module comes first: its imports, functions, globals, table and
@@ -22,54 +115,58 @@ import wasmrt
 fn :: wasm heap pages => Int
       wasm heap pages =  16
 
--- The program's types, after the runtime's: 0 = NIR function (i32 arguments
--- address) -> i64; 1 = () -> i64; 2 = () -> ().
-fn :: wasm types => [WasmType]
-      wasm types =  [WasmType [wasm i32] [wasm i64], WasmType [] [wasm i64], WasmType [] []]
+-- fid -> function index, in the order of the functions.
+fn :: wasm fn table [RNativeFn] Int [RLabelEntry] => [RLabelEntry]
+      wasm fn table [] _ acc = acc
+      wasm fn table ((NativeFn fid _ _ _ _):rest) idx acc = wasm fn table rest (idx + 1) (acc :: [LabelEntry fid idx])
 
--- ── NIR functions ────────────────────────────────────────────
--- Locals of a NIR function: 0 = the arguments address (i32), 1 = the frame
--- address (i32), 2 = the accumulator (i64), 3 = the next block (i32).
--- Slot s of the frame is the i64 at frame + 8s.
+fn :: wasm range Int Int [Int] => [Int]
+      wasm range lo hi acc =
+        | lo >= hi => acc
+        | otherwise => wasm range (lo + 1) hi (acc :: [lo])
 
--- Slots, labels (label id -> block index), functions (fid -> function index),
--- runtime functions (k -> function index) and the stack pointer global.
-type WasmCtx = WasmCtx Int [RLabelEntry] [RLabelEntry] [RLabelEntry] Int
-
-fn :: wasm ns WasmCtx => Int
-      wasm ns (WasmCtx ns _ _ _ _) =  ns
-
-fn :: wasm sp WasmCtx => Int
-      wasm sp (WasmCtx _ _ _ _ sp) =  sp
-
-fn :: wasm frame Int => [Int]
-      wasm frame s =  (w local get 1) :: (w i32 const (s * 8)) :: w i32 add :: w i64 extend u
-
-fn :: wasm fp64 => [Int]
-      wasm fp64 =  (w local get 1) :: w i64 extend u
-
-fn :: wasm peek Int => [Int]
-      wasm peek s =  (w local get 1) :: (w i64 load (s * 8))
-
-fn :: wasm acc => [Int]
-      wasm acc =  w local get 2
-
--- Call runtime function k with the arguments already pushed. A function the
--- runtime does not have stops the program there.
-fn :: wasm rt Int WasmCtx => [Int]
-      wasm rt k (WasmCtx _ _ _ rts _) =  wasm rt call (lookup label offset rts k)
+fn :: wasm c Int => [Int]
+      wasm c v =  w i64 const v
 
 fn :: wasm rt call Int => [Int]
       wasm rt call idx =
         | idx < 0 => w unreachable
         | otherwise => w call idx
 
--- Call runtime function k with the arguments already pushed; its result is the accumulator.
-fn :: wasm rt acc Int WasmCtx => [Int]
-      wasm rt acc k ctx =  (wasm rt k ctx) :: (w local set 2)
+-- The blocks of a function: the instructions before the first label, then one per label.
+fn :: wasm blocks [RNativeInstr] [RNativeInstr] [[RNativeInstr]] => [[RNativeInstr]]
+      wasm blocks [] cur acc = acc :: [cur]
+      wasm blocks ((NLabel _):rest) cur acc = wasm blocks rest [] (acc :: [cur])
+      wasm blocks (i:rest) cur acc = wasm blocks rest (cur :: [i]) acc
 
-fn :: wasm c Int => [Int]
-      wasm c v =  w i64 const v
+-- Label id -> block index (the first label starts block 1).
+fn :: wasm label table [RNativeInstr] Int [RLabelEntry] => [RLabelEntry]
+      wasm label table [] _ acc = acc
+      wasm label table ((NLabel lid):rest) k acc = wasm label table rest (k + 1) (acc :: [LabelEntry lid (k + 1)])
+      wasm label table (_:rest) k acc = wasm label table rest k acc
+
+fn :: wasm sp WasmCtx => Int
+      wasm sp (WasmCtx _ _ _ _ sp) =  sp
+
+fn :: wasm fp64 => [Int]
+      wasm fp64 =  (w local get 1) :: w i64 extend u
+
+-- Call runtime function k with the arguments already pushed. A function the
+-- runtime does not have stops the program there.
+fn :: wasm rt Int WasmCtx => [Int]
+      wasm rt k (WasmCtx _ _ _ rts _) =  wasm rt call (lookup label offset rts k)
+
+-- Take a frame of `ns` slots from the shadow stack and move the `arity`
+-- arguments into it. A stack overflow wraps below address 0 and traps.
+fn :: wasm prologue Int Int WasmCtx => [Int]
+      wasm prologue arity ns ctx =
+        take = (w global get (wasm sp ctx)) :: (w i32 const (ns * 8)) :: w i32 sub :: (w local tee 1) :: (w global set (wasm sp ctx))
+        init = wasm fp64 :: (w local get 0) :: w i64 extend u :: (wasm c arity) :: (wasm c ns) :: (wasm rt 1 ctx) :: w drop
+        take :: init
+
+fn :: wasm repeat [Int] Int [Int] => [Int]
+      wasm repeat _ 0 acc = acc
+      wasm repeat xs n acc = wasm repeat xs (n - 1) (acc :: xs)
 
 -- Continue at block j, `d` labels away from the dispatch loop.
 fn :: wasm goto Int Int => [Int]
@@ -77,6 +174,22 @@ fn :: wasm goto Int Int => [Int]
 
 fn :: wasm label Int WasmCtx => Int
       wasm label lid (WasmCtx _ lbls _ _ _) =  lookup label offset lbls lid
+
+fn :: wasm acc => [Int]
+      wasm acc =  w local get 2
+
+-- Call runtime function k with the arguments already pushed; its result is the accumulator.
+fn :: wasm rt acc Int WasmCtx => [Int]
+      wasm rt acc k ctx =  (wasm rt k ctx) :: (w local set 2)
+
+fn :: wasm peek Int => [Int]
+      wasm peek s =  (w local get 1) :: (w i64 load (s * 8))
+
+fn :: wasm frame Int => [Int]
+      wasm frame s =  (w local get 1) :: (w i32 const (s * 8)) :: w i32 add :: w i64 extend u
+
+fn :: wasm ns WasmCtx => Int
+      wasm ns (WasmCtx ns _ _ _ _) =  ns
 
 -- One NIR instruction; `d` is the depth of the dispatch loop.
 fn :: wasm instr RNativeInstr Int Int WasmCtx => [Int]
@@ -182,41 +295,12 @@ fn :: wasm instrs [RNativeInstr] Int Int WasmCtx [Int] => [Int]
       wasm instrs [] _ _ _ acc = acc
       wasm instrs (i:is) d ro ctx acc = wasm instrs is d ro ctx (acc :: (wasm instr i d ro ctx))
 
--- The blocks of a function: the instructions before the first label, then one per label.
-fn :: wasm blocks [RNativeInstr] [RNativeInstr] [[RNativeInstr]] => [[RNativeInstr]]
-      wasm blocks [] cur acc = acc :: [cur]
-      wasm blocks ((NLabel _):rest) cur acc = wasm blocks rest [] (acc :: [cur])
-      wasm blocks (i:rest) cur acc = wasm blocks rest (cur :: [i]) acc
-
--- Label id -> block index (the first label starts block 1).
-fn :: wasm label table [RNativeInstr] Int [RLabelEntry] => [RLabelEntry]
-      wasm label table [] _ acc = acc
-      wasm label table ((NLabel lid):rest) k acc = wasm label table rest (k + 1) (acc :: [LabelEntry lid (k + 1)])
-      wasm label table (_:rest) k acc = wasm label table rest k acc
-
 -- Block k of n follows the end of its wasm block, inside the n - 1 - k outer ones.
 fn :: wasm blocks code [[RNativeInstr]] Int Int Int WasmCtx [Int] => [Int]
       wasm blocks code [] _ _ _ _ acc = acc
       wasm blocks code (b:bs) k n ro ctx acc =
         code = wasm instrs b (n - 1 - k) ro ctx []
         wasm blocks code bs (k + 1) n ro ctx (acc :: (w end) :: code)
-
-fn :: wasm repeat [Int] Int [Int] => [Int]
-      wasm repeat _ 0 acc = acc
-      wasm repeat xs n acc = wasm repeat xs (n - 1) (acc :: xs)
-
-fn :: wasm range Int Int [Int] => [Int]
-      wasm range lo hi acc =
-        | lo >= hi => acc
-        | otherwise => wasm range (lo + 1) hi (acc :: [lo])
-
--- Take a frame of `ns` slots from the shadow stack and move the `arity`
--- arguments into it. A stack overflow wraps below address 0 and traps.
-fn :: wasm prologue Int Int WasmCtx => [Int]
-      wasm prologue arity ns ctx =
-        take = (w global get (wasm sp ctx)) :: (w i32 const (ns * 8)) :: w i32 sub :: (w local tee 1) :: (w global set (wasm sp ctx))
-        init = wasm fp64 :: (w local get 0) :: w i64 extend u :: (wasm c arity) :: (wasm c ns) :: (wasm rt 1 ctx) :: w drop
-        take :: init
 
 -- A NIR function: a loop around a `br_table` that selects the next block.
 fn :: wasm nir func RNativeFn [RLabelEntry] [RLabelEntry] Int Int Int => WasmFunc
@@ -228,92 +312,10 @@ fn :: wasm nir func RNativeFn [RLabelEntry] [RLabelEntry] Int Int Int => WasmFun
         body = (wasm prologue arity ns ctx) :: w loop :: (wasm repeat (w block) n []) :: dispatch :: (wasm blocks code blocks 0 n ro ctx []) :: w end :: w unreachable
         WasmFunc ty [wasm i32, wasm i64, wasm i32] body
 
--- fid -> function index, in the order of the functions.
-fn :: wasm fn table [RNativeFn] Int [RLabelEntry] => [RLabelEntry]
-      wasm fn table [] _ acc = acc
-      wasm fn table ((NativeFn fid _ _ _ _):rest) idx acc = wasm fn table rest (idx + 1) (acc :: [LabelEntry fid idx])
-
--- ── Runtime ──────────────────────────────────────────────────
--- Runtime function k is the export `__rg_rt_<name>` of the runtime module,
--- with the names of the LLVM backend (`llvm runtime declarations`). Every
--- parameter and the result are i64 words (addresses too).
-
-fn :: wasm rt name Int => String
-      wasm rt name 0  =  "start"
-      wasm rt name 1  =  "init_frame"
-      wasm rt name 2  =  "epilogue"
-      wasm rt name 3  =  "tco_copy"
-      wasm rt name 4  =  "clear_locals"
-      wasm rt name 5  =  "clone_slot"
-      wasm rt name 6  =  "drop_val"
-      wasm rt name 7  =  "cmm_move"
-      wasm rt name 8  =  "store_slot"
-      wasm rt name 9  =  "rebind_slot"
-      wasm rt name 10 =  "cmm_drop_slot"
-      wasm rt name 11 =  "load_real_lit"
-      wasm rt name 12 =  "load_str_lit"
-      wasm rt name 13 =  "load_adt0"
-      wasm rt name 14 =  "make_adt"
-      wasm rt name 15 =  "make_list"
-      wasm rt name 16 =  "make_tuple"
-      wasm rt name 17 =  "make_tensor"
-      wasm rt name 18 =  "str_interp"
-      wasm rt name 19 =  "pack_seq"
-      wasm rt name 20 =  "as_bool"
-      wasm rt name 21 =  "match_int"
-      wasm rt name 22 =  "match_real"
-      wasm rt name 23 =  "match_str"
-      wasm rt name 24 =  "match_bool"
-      wasm rt name 25 =  "match_empty"
-      wasm rt name 26 =  "match_nonempty"
-      wasm rt name 27 =  "list_head"
-      wasm rt name 28 =  "list_tail"
-      wasm rt name 29 =  "match_tuple"
-      wasm rt name 30 =  "tuple_get"
-      wasm rt name 31 =  "match_adt"
-      wasm rt name 32 =  "adt_field"
-      wasm rt name 33 =  "adt_set"
-      wasm rt name 34 =  "bool_inv"
-      wasm rt name 35 =  "out"
-      wasm rt name 36 =  "echo"
-      wasm rt name 37 =  "bin_op"
-      wasm rt name 38 =  "index"
-      wasm rt name 39 =  "index_set"
-      wasm rt name 40 =  "seq_select"
-      wasm rt name 41 =  "einsum"
-      wasm rt name 42 =  "hadamard"
-      wasm rt name 47 =  "enter_region"
-      wasm rt name 48 =  "exit_region"
-      wasm rt name 53 =  "call_indirect1"
-      wasm rt name 54 =  "call_indirect2"
-      wasm rt name 55 =  "builtin"
-      wasm rt name 56 =  "is_list"
-      wasm rt name 57 =  "is_gen"
-      wasm rt name 58 =  "list_set"
-      wasm rt name 59 =  "list_get"
-      wasm rt name 60 =  "sort_by"
-      wasm rt name 61 =  "gt_conv"
-      wasm rt name 62 =  "real_from_bits"
-      wasm rt name 63 =  "real_to_bits"
-      wasm rt name 64 =  "char_at"
-      wasm rt name 65 =  "tail_frame"
-      wasm rt name _  =  ""
-
--- k -> function index of the runtime exports (-1 for a name it does not export).
-fn :: wasm rt table [WasmLinkExport] Int [RLabelEntry] => [RLabelEntry]
-      wasm rt table es k acc =
-        | k > 65 => acc
-        | otherwise => wasm rt table es (k + 1) (acc :: [LabelEntry k (wasm rt export es k)])
-
-fn :: wasm rt export [WasmLinkExport] Int => Int
-      wasm rt export es k =
-        | (wasm rt name k) == "" => 0 - 1
-        | otherwise => wasm export index es ("__rg_rt_" + (wasm rt name k))
-
--- ── Module ───────────────────────────────────────────────────
-
-fn :: wasm align16 Int => Int
-      wasm align16 v =  ((v + 15) / 16) * 16
+-- The program's types, after the runtime's: 0 = NIR function (i32 arguments
+-- address) -> i64; 1 = () -> i64; 2 = () -> ().
+fn :: wasm types => [WasmType]
+      wasm types =  [WasmType [wasm i32] [wasm i64], WasmType [] [wasm i64], WasmType [] []]
 
 -- The module of a NIR program, linked to the runtime. The program's
 -- functions follow the runtime's; they are also put in the runtime's table

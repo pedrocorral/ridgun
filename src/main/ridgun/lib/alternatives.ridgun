@@ -49,85 +49,41 @@ type ClausePick = PickAlternative Int | PickParam
 -- alternatives (more than one: guards, the last `| otherwise =>`).
 type ClauseGroup = ClauseGroup [ClausePick] Int Int
 
--- ── The rule ────────────────────────────────────────────────────────
+fn :: slots equal [AlternativeSlot] [AlternativeSlot] => Bool
+      slots equal [] [] =  True
+      slots equal ((SlotName a):xs) ((SlotName b):ys) =  a == b and (slots equal xs ys)
+      slots equal (SlotWild:xs) (SlotWild:ys) =  slots equal xs ys
+      slots equal ((SlotOther a _):xs) ((SlotOther b _):ys) =  a == b and (slots equal xs ys)
+      slots equal _ _ =  False
 
--- For each alternative, what each parameter becomes; Nothing when the alternatives must stay alternatives.
-fn :: alternative clause picks [String] [String] [AlternativeShape] => Maybe [[ClausePick]]
-      alternative clause picks params elems alternatives =
-        | (elems are params params elems []) and (last alternative takes all alternatives) => all alternative picks params elems alternatives []
+fn :: leading same slots [AlternativeSlot] [AlternativeShape] => Int
+      leading same slots slots ((AlternativeShape other _ _):rest) =
+        | slots equal slots other => 1 + (leading same slots slots rest)
+        | otherwise => 0
+      leading same slots _ [] =  0
+
+fn :: conds close [AlternativeShape] => Bool
+      conds close ((AlternativeShape _ cond _):[]) =  not cond
+      conds close ((AlternativeShape _ cond _):rest) =  cond and (conds close rest)
+      conds close [] =  False
+
+fn :: join picks [ClausePick] [ClausePick] => [ClausePick]
+      join picks (PickParam:xs) (_:ys) =  [PickParam] :: (join picks xs ys)
+      join picks (_:xs) (PickParam:ys) =  [PickParam] :: (join picks xs ys)
+      join picks (x:xs) (_:ys) =  [x] :: (join picks xs ys)
+      join picks _ _ =  []
+
+-- The alternatives of one clause may differ where a `_` is: one uses the parameter's name, another does
+-- not. The clause writes the name when any of them does.
+fn :: union picks [[ClausePick]] => [ClausePick]
+      union picks (p:[]) =  p
+      union picks (p:rest) =  join picks p (union picks rest)
+      union picks [] =  []
+
+fn :: group of run [AlternativeShape] [[ClausePick]] Int => Maybe ClauseGroup
+      group of run run picks first =
+        | conds close run => Some (ClauseGroup (union picks picks) first (list len run))
         | otherwise => Nothing
-
--- The clauses as they are written by hand; Nothing when the alternatives cannot be written so.
-fn :: alternative clause groups [String] [String] [AlternativeShape] => Maybe [ClauseGroup]
-      alternative clause groups params elems alternatives =  (alternative clause picks params elems alternatives) ->
-        | Some picks => written groups alternatives picks 0 []
-        | Nothing => Nothing
-
--- ── Conditions 1 and 2 ──────────────────────────────────────────────
-
-fn :: elems are params [String] [String] [String] => Bool
-      elems are params _ [] _ =  True
-      elems are params params (e:es) seen =
-        | e == "" or e == "_" or (list contains seen e) => False
-        | list contains params e => elems are params params es (seen :: [e])
-        | otherwise => False
-
-fn :: last alternative takes all [AlternativeShape] => Bool
-      last alternative takes all ((AlternativeShape slots cond _):[]) =  (not cond) and (slots take all slots)
-      last alternative takes all (_:rest) =  last alternative takes all rest
-      last alternative takes all [] =  False
-
-fn :: slots take all [AlternativeSlot] => Bool
-      slots take all [] =  True
-      slots take all ((SlotOther _ _):_) =  False
-      slots take all (_:rest) =  slots take all rest
-
--- ── Conditions 3 and 4 ──────────────────────────────────────────────
-
-fn :: all alternative picks [String] [String] [AlternativeShape] [[ClausePick]] => Maybe [[ClausePick]]
-      all alternative picks _ _ [] acc =  Some acc
-      all alternative picks params elems (a:rest) acc =  (alternative picks params elems a) ->
-        | Some picks => all alternative picks params elems rest (acc :: [picks])
-        | Nothing => Nothing
-
-fn :: alternative picks [String] [String] AlternativeShape => Maybe [ClausePick]
-      alternative picks params elems (AlternativeShape slots _ uses) =
-        bound = slots names slots []
-        free = uses filter (u => not (list contains bound u))
-        checked picks params slots (params map (p => param pick p (name index elems p 0) slots free)) [] []
-
-fn :: param pick String Int [AlternativeSlot] [String] => Maybe ClausePick
-      param pick p j slots free =
-        | j < 0 => Some PickParam
-        | otherwise => slot pick p j (slot at slots j) (list contains free p)
-
-fn :: slot pick String Int AlternativeSlot Bool => Maybe ClausePick
-      slot pick p j (SlotName n) used =
-        | n == p or not used => Some (PickAlternative j)
-        | otherwise => Nothing
-      slot pick _ _ SlotWild True =  Some PickParam
-      slot pick _ j SlotWild False =  Some (PickAlternative j)
-      slot pick _ _ (SlotOther _ _) True =  Nothing
-      slot pick _ j (SlotOther _ _) False =  Some (PickAlternative j)
-
-fn :: checked picks [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] [String] => Maybe [ClausePick]
-      checked picks [] _ [] acc _ =  Some acc
-      checked picks (p:ps) slots ((Some k):ms) acc names =
-        fresh = (p, k) ->
-          | ("_", PickParam) => []
-          | (_, PickParam) => [p]
-          | (_, (PickAlternative j)) => slot names (slot at slots j) []
-        checked step ps slots ms (acc :: [k]) names fresh
-      checked picks _ _ _ _ _ =  Nothing
-
-fn :: checked step [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] [String] [String] => Maybe [ClausePick]
-      checked step ps slots ms acc names fresh =
-        | names meet names fresh => Nothing
-        | otherwise => checked picks ps slots ms acc (names :: fresh)
-
-fn :: names meet [String] [String] => Bool
-      names meet _ [] =  False
-      names meet names (n:ns) =  (list contains names n) or (names meet names ns)
 
 -- ── The clauses written by hand ─────────────────────────────────────
 
@@ -143,41 +99,71 @@ fn :: written groups [AlternativeShape] [[ClausePick]] Int [ClauseGroup] => Mayb
           | Some g => written groups (list drop alternatives count) (list drop picks count) (first + count) (acc :: [g])
           | Nothing => Nothing
 
-fn :: group of run [AlternativeShape] [[ClausePick]] Int => Maybe ClauseGroup
-      group of run run picks first =
-        | conds close run => Some (ClauseGroup (union picks picks) first (list len run))
+-- ── Conditions 1 and 2 ──────────────────────────────────────────────
+
+fn :: elems are params [String] [String] [String] => Bool
+      elems are params _ [] _ =  True
+      elems are params params (e:es) seen =
+        | e == "" or e == "_" or (list contains seen e) => False
+        | list contains params e => elems are params params es (seen :: [e])
+        | otherwise => False
+
+fn :: slots take all [AlternativeSlot] => Bool
+      slots take all [] =  True
+      slots take all ((SlotOther _ _):_) =  False
+      slots take all (_:rest) =  slots take all rest
+
+fn :: last alternative takes all [AlternativeShape] => Bool
+      last alternative takes all ((AlternativeShape slots cond _):[]) =  (not cond) and (slots take all slots)
+      last alternative takes all (_:rest) =  last alternative takes all rest
+      last alternative takes all [] =  False
+
+fn :: slot names AlternativeSlot [String] => [String]
+      slot names (SlotName n) acc =  acc :: [n]
+      slot names SlotWild acc =  acc
+      slot names (SlotOther _ ns) acc =  acc :: ns
+
+fn :: slots names [AlternativeSlot] [String] => [String]
+      slots names [] acc =  acc
+      slots names (s:rest) acc =  slots names rest (slot names s acc)
+
+fn :: slot at [AlternativeSlot] Int => AlternativeSlot
+      slot at (s:_) 0 =  s
+      slot at (_:rest) j =  slot at rest (j - 1)
+      slot at [] _ =  SlotWild
+
+fn :: names meet [String] [String] => Bool
+      names meet _ [] =  False
+      names meet names (n:ns) =  (list contains names n) or (names meet names ns)
+
+fn :: checked step [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] [String] [String] => Maybe [ClausePick]
+      checked step ps slots ms acc names fresh =
+        | names meet names fresh => Nothing
+        | otherwise => checked picks ps slots ms acc (names :: fresh)
+
+fn :: checked picks [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] [String] => Maybe [ClausePick]
+      checked picks [] _ [] acc _ =  Some acc
+      checked picks (p:ps) slots ((Some k):ms) acc names =
+        fresh = (p, k) ->
+          | ("_", PickParam) => []
+          | (_, PickParam) => [p]
+          | (_, (PickAlternative j)) => slot names (slot at slots j) []
+        checked step ps slots ms (acc :: [k]) names fresh
+      checked picks _ _ _ _ _ =  Nothing
+
+fn :: slot pick String Int AlternativeSlot Bool => Maybe ClausePick
+      slot pick p j (SlotName n) used =
+        | n == p or not used => Some (PickAlternative j)
         | otherwise => Nothing
+      slot pick _ _ SlotWild True =  Some PickParam
+      slot pick _ j SlotWild False =  Some (PickAlternative j)
+      slot pick _ _ (SlotOther _ _) True =  Nothing
+      slot pick _ j (SlotOther _ _) False =  Some (PickAlternative j)
 
-fn :: conds close [AlternativeShape] => Bool
-      conds close ((AlternativeShape _ cond _):[]) =  not cond
-      conds close ((AlternativeShape _ cond _):rest) =  cond and (conds close rest)
-      conds close [] =  False
-
-fn :: leading same slots [AlternativeSlot] [AlternativeShape] => Int
-      leading same slots slots ((AlternativeShape other _ _):rest) =
-        | slots equal slots other => 1 + (leading same slots slots rest)
-        | otherwise => 0
-      leading same slots _ [] =  0
-
-fn :: slots equal [AlternativeSlot] [AlternativeSlot] => Bool
-      slots equal [] [] =  True
-      slots equal ((SlotName a):xs) ((SlotName b):ys) =  a == b and (slots equal xs ys)
-      slots equal (SlotWild:xs) (SlotWild:ys) =  slots equal xs ys
-      slots equal ((SlotOther a _):xs) ((SlotOther b _):ys) =  a == b and (slots equal xs ys)
-      slots equal _ _ =  False
-
--- The alternatives of one clause may differ where a `_` is: one uses the parameter's name, another does
--- not. The clause writes the name when any of them does.
-fn :: union picks [[ClausePick]] => [ClausePick]
-      union picks (p:[]) =  p
-      union picks (p:rest) =  join picks p (union picks rest)
-      union picks [] =  []
-
-fn :: join picks [ClausePick] [ClausePick] => [ClausePick]
-      join picks (PickParam:xs) (_:ys) =  [PickParam] :: (join picks xs ys)
-      join picks (_:xs) (PickParam:ys) =  [PickParam] :: (join picks xs ys)
-      join picks (x:xs) (_:ys) =  [x] :: (join picks xs ys)
-      join picks _ _ =  []
+fn :: param pick String Int [AlternativeSlot] [String] => Maybe ClausePick
+      param pick p j slots free =
+        | j < 0 => Some PickParam
+        | otherwise => slot pick p j (slot at slots j) (list contains free p)
 
 -- ── Small helpers ───────────────────────────────────────────────────
 
@@ -187,16 +173,30 @@ fn :: name index [String] String Int => Int
         | n == want => i
         | otherwise => name index ns want (i + 1)
 
-fn :: slot at [AlternativeSlot] Int => AlternativeSlot
-      slot at (s:_) 0 =  s
-      slot at (_:rest) j =  slot at rest (j - 1)
-      slot at [] _ =  SlotWild
+fn :: alternative picks [String] [String] AlternativeShape => Maybe [ClausePick]
+      alternative picks params elems (AlternativeShape slots _ uses) =
+        bound = slots names slots []
+        free = uses filter (u => not (list contains bound u))
+        checked picks params slots (params map (p => param pick p (name index elems p 0) slots free)) [] []
 
-fn :: slots names [AlternativeSlot] [String] => [String]
-      slots names [] acc =  acc
-      slots names (s:rest) acc =  slots names rest (slot names s acc)
+-- ── Conditions 3 and 4 ──────────────────────────────────────────────
 
-fn :: slot names AlternativeSlot [String] => [String]
-      slot names (SlotName n) acc =  acc :: [n]
-      slot names SlotWild acc =  acc
-      slot names (SlotOther _ ns) acc =  acc :: ns
+fn :: all alternative picks [String] [String] [AlternativeShape] [[ClausePick]] => Maybe [[ClausePick]]
+      all alternative picks _ _ [] acc =  Some acc
+      all alternative picks params elems (a:rest) acc =  (alternative picks params elems a) ->
+        | Some picks => all alternative picks params elems rest (acc :: [picks])
+        | Nothing => Nothing
+
+-- ── The rule ────────────────────────────────────────────────────────
+
+-- For each alternative, what each parameter becomes; Nothing when the alternatives must stay alternatives.
+fn :: alternative clause picks [String] [String] [AlternativeShape] => Maybe [[ClausePick]]
+      alternative clause picks params elems alternatives =
+        | (elems are params params elems []) and (last alternative takes all alternatives) => all alternative picks params elems alternatives []
+        | otherwise => Nothing
+
+-- The clauses as they are written by hand; Nothing when the alternatives cannot be written so.
+fn :: alternative clause groups [String] [String] [AlternativeShape] => Maybe [ClauseGroup]
+      alternative clause groups params elems alternatives =  (alternative clause picks params elems alternatives) ->
+        | Some picks => written groups alternatives picks 0 []
+        | Nothing => Nothing

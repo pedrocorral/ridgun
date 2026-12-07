@@ -22,28 +22,28 @@ The words for the three uses that give a fixed value for a name the map does not
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `name map has` | 35 | True when the map has the name. | One search: at each node `==`, then `<`, then one side. Depth = height of the tree. Tail call. |
-| `name map get` | 43 | Gives the value of the name, or the third argument (`none`) when the map does not have the name. | One search. Tail call. The caller cannot tell a name that is not there from a name whose value is `none`. |
-| `name map find` | 51 | Gives the pair (True, the value of the name), or (False, `none`) when the map does not have the name. | One search for both answers. Tail call. |
-| `name map size` | 58 | Gives the number of names of the map added to the number `n` (give 0 for the size). | Walks every node. Waits on the left side; the call on the right side is a tail call. |
+| `name map has` | 56 | True when the map has the name. | One search: at each node `==`, then `<`, then one side. Depth = height of the tree. Tail call. |
+| `name map get` | 33 | Gives the value of the name, or the third argument (`none`) when the map does not have the name. | One search. Tail call. The caller cannot tell a name that is not there from a name whose value is `none`. |
+| `name map find` | 41 | Gives the pair (True, the value of the name), or (False, `none`) when the map does not have the name. | One search for both answers. Tail call. |
+| `name map size` | 48 | Gives the number of names of the map added to the number `n` (give 0 for the size). | Walks every node. Waits on the left side; the call on the right side is a tail call. |
 
 ## Writing (lines 62-79)
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `name map put` | 65 | Gives the map with the name set to the value. A name already there gets the new value, in a node with the same height and sides. A new name becomes a node of height 1 at the place of an empty side, and each node on the way up is made again with `name map level`. | Not a tail call: the node is built after the recursive call. Depth = height of the tree. Builds the path from the root again; the map given stays as it was. |
-| `name map put first` | 75 | Gives the map as it is when it has the name (the value the name has stays). Else `name map put`. | A name already there costs one search (`name map has`) and builds no node. A new name costs that search and then the walk of `name map put`. The comment: the set of the words of a function gets the same word many times. |
+| `name map put` | 106 | Gives the map with the name set to the value. A name already there gets the new value, in a node with the same height and sides. A new name becomes a node of height 1 at the place of an empty side, and each node on the way up is made again with `name map level`. | Not a tail call: the node is built after the recursive call. Depth = height of the tree. Builds the path from the root again; the map given stays as it was. |
+| `name map put first` | 116 | Gives the map as it is when it has the name (the value the name has stays). Else `name map put`. | A name already there costs one search (`name map has`) and builds no node. A new name costs that search and then the walk of `name map put`. The comment: the set of the words of a function gets the same word many times. |
 
 ## Keeping the tree level (lines 80-118)
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `name map height` | 82 | Gives the height kept in a node; 0 for the empty map. | Reads one field. |
-| `name map node` | 87 | Builds a node over two sides: its height is 1 + the height of the higher side. | Does not turn anything: the caller gives two sides that are level with each other. |
-| `name map taller` | 90 | Gives the larger of two numbers. | |
-| `name map level` | 97 | Builds a node over two sides of which one grew by one: takes the height of the left side minus the height of the right side and goes on with `name map level by`. | |
-| `name map level by` | 100 | With a difference above 1: `name map turn right`. Below -1: `name map turn left`. Else `name map node`. | |
-| `name map turn right` | 108 | The left side is two higher. When the right side of the left node is higher than its left side, that inner node becomes the top (a double turn). Otherwise the left node becomes the top (a single turn). A left side that is empty gives a plain `name map node`. | Builds two or three nodes. |
-| `name map turn left` | 114 | The mirror of `name map turn right`: the right side is two higher. When the left side of the right node is higher than its right side, that inner node becomes the top. Otherwise the right node becomes the top. A right side that is empty gives a plain `name map node`. | Builds two or three nodes. |
+| `name map height` | 65 | Gives the height kept in a node; 0 for the empty map. | Reads one field. |
+| `name map node` | 75 | Builds a node over two sides: its height is 1 + the height of the higher side. | Does not turn anything: the caller gives two sides that are level with each other. |
+| `name map taller` | 69 | Gives the larger of two numbers. | |
+| `name map level` | 100 | Builds a node over two sides of which one grew by one: takes the height of the left side minus the height of the right side and goes on with `name map level by`. | |
+| `name map level by` | 92 | With a difference above 1: `name map turn right`. Below -1: `name map turn left`. Else `name map node`. | |
+| `name map turn right` | 80 | The left side is two higher. When the right side of the left node is higher than its left side, that inner node becomes the top (a double turn). Otherwise the left node becomes the top (a single turn). A left side that is empty gives a plain `name map node`. | Builds two or three nodes. |
+| `name map turn left` | 86 | The mirror of `name map turn right`: the right side is two higher. When the left side of the right node is higher than its right side, that inner node becomes the top. Otherwise the right node becomes the top. A right side that is empty gives a plain `name map node`. | Builds two or three nodes. |
 
 Functions documented: 13

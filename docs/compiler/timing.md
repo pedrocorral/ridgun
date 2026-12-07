@@ -7,8 +7,8 @@ The time of each phase of a build, printed with `ridgunc build --timings` (TASK-
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `timings on` | 8 | Gives True when the command-line arguments hold `--timings`. | Reads `cli args` at each call. |
-| `timing now` | 12 | Gives the clock in nanoseconds (`sys time ns`). | |
+| `timings on` | 12 | Gives True when the command-line arguments hold `--timings`. | Reads `cli args` at each call. |
+| `timing now` | 9 | Gives the clock in nanoseconds (`sys time ns`). | |
 | `timing report` | 17 | Takes a phase name and two clock values t0 and t1. When `--timings` is on, prints `[ridgunc timings] <name>: N ms`, where N is (t1 - t0) / 1000000. Else does nothing. | Called from `lib/compiler.ridgun` and `lib/llvm.ridgun`. |
 
 Functions documented: 3

@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/ridgunc/main.ridgun
--- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.1.12)
+-- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.1.13)
 -- Shared Library (`src/main/ridgun/lib/`): ast, lexer, parser,
 -- analyzer, typecheck, compiler, elf64, x86_64, arm64, llvm,
 -- macho64, pe64 (each a `.ridgun` file)
@@ -9,16 +9,21 @@
 -- @implements FR-COMP-015
 -- ============================================================
 import ast
+
 import lexer
+
 import parser
+
 import analyzer
+
 import typecheck
+
 import compiler
+
 import structure
 
-fn :: strip runner args [String] => [String]
-      strip runner args []       =  []
-      strip runner args (_:rest) =  strip script prefix rest
+fn :: is ridgunc script String => Bool
+      is ridgunc script p =  (str contains p "ridgunc.ridgun") or (str contains p "ridgunc/main.ridgun") or (str contains p "ridgunc.rg") or (str contains p "ridgunc/main.rg")
 
 fn :: strip script prefix [String]     => [String]
       strip script prefix []           =  []
@@ -29,14 +34,9 @@ fn :: strip script prefix [String]     => [String]
         | is ridgunc script first => rest
         | otherwise => [first] :: rest
 
-fn :: is ridgunc script String => Bool
-      is ridgunc script p =  (str contains p "ridgunc.ridgun") or (str contains p "ridgunc/main.ridgun") or (str contains p "ridgunc.rg") or (str contains p "ridgunc/main.rg")
-
-fn :: print error lines [String]    => ()
-      print error lines []          =  ()
-      print error lines (line:rest) =
-        echo line
-        print error lines rest
+fn :: strip runner args [String] => [String]
+      strip runner args []       =  []
+      strip runner args (_:rest) =  strip script prefix rest
 
 fn :: has strict flag [String]       => Bool
       has strict flag []             =  False
@@ -47,241 +47,6 @@ fn :: strip strict flag [String]          => [String]
       strip strict flag []                =  []
       strip strict flag ("--strict":rest) =  strip strict flag rest
       strip strict flag (x:rest)          =  [x] :: (strip strict flag rest)
-
-fn :: verify strict source String     [RTypeError] => ()
-      verify strict source _          []           =  ()
-      verify strict source input_path s_errs       =
-        s_errs -> type err count -> err_c
-        s_errs -> format type errors -> print error lines
-        echo "[ridgunc --strict] {input_path}: {err_c} strict mode error(s) found."
-        sys exit 1
-
-fn :: verify strict if enabled Bool String => ()
-      verify strict if enabled False _ = ()
-      verify strict if enabled True input_path =
-        input_path -> load rg with libs -> tokenize src -> check strict tokens -> verify strict source input_path _
-
-fn :: run cli check Bool        String     => ()
-      run cli check strict_mode input_path =
-        input_path -> load rg with libs -> run cli check loaded strict_mode input_path _
-
--- `ridgunc steps <file>`: the functions that do one loop on tensors and call themselves, each
--- with "taken" (it runs as that loop done n times) or "not taken" and the first reason
--- (FR-COMP-036 point 8). Exit status 0; it builds nothing.
-fn :: run cli steps String => ()
-      run cli steps input_path =
-        -- the source alone: with its libraries a file that is not there is still the prelude
-        | (load rg own source input_path) == "" => run cli steps loaded input_path ""
-        | otherwise => input_path -> load rg with libs -> run cli steps loaded input_path _
-
-fn :: run cli steps loaded String String => ()
-      run cli steps loaded input_path "" =
-        echo ("[ridgunc steps] Error: empty or missing source file: " + (steps path text input_path))
-        sys exit 1
-      run cli steps loaded input_path raw_src =
-        raw_src -> tokenize src -> toks
-        print steps lines input_path (steps of tokens toks)
-
-fn :: steps path text String => String
-      steps path text "" =  "(no file given: ridgunc steps <file.ridgun>)"
-      steps path text input_path =  input_path
-
-fn :: print steps lines String [String] => ()
-      print steps lines input_path [] =
-        echo "[ridgunc steps] {input_path}: no function is a step on tensors"
-      print steps lines _ lines =
-        lines -> print error lines
-
--- `ridgunc struct <file>`: the text of the file with its functions in an order of definition
--- (FR-TOOL-005). It reads the program as `check` does and writes no file. Exit status 0.
-fn :: run cli struct String => ()
-      run cli struct "" =
-        echo "[ridgunc struct] Error: no file given: ridgunc struct <file.ridgun>"
-        sys exit 1
-      run cli struct input_path =  run cli struct text input_path (read file input_path)
-
-fn :: run cli struct text String String => ()
-      run cli struct text input_path "" =
-        echo ("[ridgunc struct] Error: empty or missing source file: " + input_path)
-        sys exit 1
-      run cli struct text input_path text =
-        | struct module in text =>
-          echo ("[ridgunc struct] " + input_path + ": a file with `module ::` is not ordered: a function moved across it would change module")
-          sys exit 1
-        | otherwise => run cli struct program text (load rg with libs input_path)
-
-fn :: run cli struct program String String => ()
-      run cli struct program text program_src =
-        program_src -> tokenize src -> toks
-        prog = parse tokens toks
-        struct print blocks (struct proposal text prog) True
-
-fn :: run cli check loaded Bool String String => ()
-      run cli check loaded _ input_path "" =
-        echo "[ridgunc check] Error: empty or missing source file: {input_path}"
-        sys exit 1
-      run cli check loaded strict_mode input_path raw_src =
-        raw_src -> tokenize src -> toks
-        toks -> parse tokens -> prog
-        errs =
-          | strict_mode => (typecheck program prog) :: (check strict tokens toks)
-          | otherwise => typecheck program prog
-        report check result input_path prog errs
-
-fn :: report check result String RProgram [RTypeError] => ()
-      report check result input_path prog [] =  report check built input_path prog (program build errors prog)
-      report check result input_path _ errs =
-        errs -> type err count -> err_c
-        errs -> format type errors -> print error lines
-        echo "[ridgunc check] {input_path}: {err_c} error(s) found."
-        sys exit 1
-
--- The program has no type errors: what would stop its build (the errors of `arch ::` and of
--- `idem ::` functions) stops the check too.
-fn :: report check built String RProgram [String] => ()
-      report check built input_path prog [] =
-        | ((count fn defs prog) == 0) and ((count type defs prog) == 0) =>
-          echo "[ridgunc check] {input_path}: Error: 0 function(s), 0 type(s) found."
-          sys exit 1
-        | otherwise =>
-          prog -> count fn defs -> fn_c
-          prog -> count type defs -> ty_c
-          prog -> analyze rprogram -> summaries
-          report check passed (quiet mode) input_path fn_c ty_c summaries
-      report check built input_path _ errs =
-        print error lines errs
-        echo ("[ridgunc check] " + input_path + ": " + (int to str (list len errs)) + " error(s) found.")
-        sys exit 1
-
-fn :: report check passed Bool String Int Int [String] => ()
-      report check passed True _ _ _ _ = ()
-      report check passed False input_path fn_c ty_c summaries =
-        echo "[ridgunc check] {input_path}: {fn_c} function(s), {ty_c} type(s)"
-        echo "[ridgunc check] Type checking & static analysis passed — 0 error(s)."
-        echo "[ridgunc check] Static strategies:" summaries
-
-fn :: str ends with suffix String String => Bool
-      str ends with suffix s suf =
-        slen = str len s
-        suflen = str len suf
-        slen >= suflen and (str slice s (slen - suflen) slen) == suf
-
-fn :: strip rg ext String => String
-      strip rg ext path =  strip module ext path
-
-fn :: is shared lib suffix String => Bool
-      is shared lib suffix path   =
-        (str ends with suffix path ".so") or (str ends with suffix path ".dylib") or (str ends with suffix path ".dll")
-
-fn :: run cli build lib Bool String String String => ()
-      run cli build lib strict_mode input_path output_out target_arch =
-        | is shared lib suffix output_out =>
-          verify strict if enabled strict_mode input_path
-          build native target so library input_path output_out target_arch -> report so status input_path output_out _
-        | is library spec output_out =>
-          verify strict if enabled strict_mode input_path
-          emit rglib file input_path output_out -> report rglib status input_path output_out _
-        | otherwise =>
-          verify strict if enabled strict_mode input_path
-          rglib_out = output_out + ".ridgunlib"
-          emit rglib file input_path rglib_out -> report rglib status input_path rglib_out _
-
-fn :: run cli build so Bool String String String => ()
-      run cli build so strict_mode input_path output_so target_arch =
-        verify strict if enabled strict_mode input_path
-        build native target so library input_path output_so target_arch -> status
-        report so status input_path output_so status
-
-fn :: report rglib status String String Int => ()
-      report rglib status input_path output_lib 0 =
-        say unless quiet "[ridgunc build --lib] Ridgun library bundle created: {input_path} -> {output_lib}"
-      report rglib status _ output_lib code =
-        echo "[ridgunc build --lib] Failed to build {output_lib} (exit code {code})"
-        sys exit 1
-
-fn :: report so status String String Int => ()
-      report so status input_path output_so 0 =
-        say unless quiet "[ridgunc build --so] Native shared library created: {input_path} -> {output_so}"
-      report so status _ output_so code =
-        echo "[ridgunc build --so] Failed to build {output_so} (exit code {code})"
-        sys exit 1
-
--- Without --target, a program is built for the system ridgunc runs on.
-fn :: run cli build Bool String String => ()
-      run cli build strict_mode input_path output_bin = run cli build on (host os) strict_mode input_path output_bin
-
-fn :: run cli build on SysOs Bool String String => ()
-      run cli build on Windows strict_mode input_path output_bin = run cli build target strict_mode input_path output_bin "x86_64-windows"
-      run cli build on _ strict_mode input_path output_bin =
-        verify strict if enabled strict_mode input_path
-        build native executable input_path output_bin -> status
-        report build status input_path output_bin status
-
--- --quiet (anywhere on the command line): no line for a successful build.
-fn :: quiet mode => Bool
-      quiet mode = list contains (cli args) "--quiet"
-
-fn :: say unless quiet String => ()
-      say unless quiet msg =
-        | quiet mode => ()
-        | otherwise => echo msg
-
-fn :: run cli build target Bool String String String => ()
-      run cli build target strict_mode input_path output_bin target_arch =
-        verify strict if enabled strict_mode input_path
-        build native target executable input_path output_bin target_arch -> status
-        report build status input_path output_bin status
-
-fn :: report build status String String Int => ()
-      report build status input_path output_bin 0 =
-        say unless quiet "[ridgunc build] Native executable created: {input_path} -> {output_bin}"
-      report build status _ output_bin code =
-        echo "[ridgunc build] Failed to build {output_bin} (exit code {code})"
-        sys exit 1
-
-fn :: run cli run Bool        String     [String] => ()
-      run cli run strict_mode input_path run_args =
-        verify strict if enabled strict_mode input_path
-        sys mkdir "target" 493
-        prog = run binary path (host os)
-        status = build run binary (host os) input_path prog
-        exec built run status prog run_args
-
--- The system ridgunc runs on.
-fn :: host os => SysOs
-      host os =  sys os
-
--- The program of `ridgunc run`, built for the system ridgunc runs on.
-fn :: run binary path SysOs => String
-      run binary path Windows =  "target/.ridgunc_run_bin.exe"
-      run binary path _       =  "target/.ridgunc_run_bin"
-
-fn :: build run binary SysOs String String => Int
-      build run binary Windows input_path prog =  build native target executable input_path prog "x86_64-windows"
-      build run binary _       input_path prog =  build native fast executable input_path prog
-
--- The program runs without a shell: its arguments reach it unchanged. It is removed when it ends.
-fn :: exec built run Int String [String] => ()
-      exec built run 0   prog run_args =
-        code = sys exec prog run_args []
-        remove file prog
-        sys exit code
-      exec built run _   _    _        =  sys exit 1
-
-fn :: run cli version => ()
-      run cli version =
-        echo "ridgunc 1.1.12 (self-hosted Ridgun compiler, {host triple (host os)})"
-
-fn :: host triple SysOs => String
-      host triple Windows = (host cpu (sys arch)) + "-pc-windows"
-      host triple MacOS = (host cpu (sys arch)) + "-apple-darwin"
-      host triple _ = (host cpu (sys arch)) + "-unknown-linux-gnu"
-
--- The processor ridgunc runs on, as a triple names it. It was always "x86_64", also in a
--- ridgunc built for ARM64.
-fn :: host cpu SysArch => String
-      host cpu Arm64 = "aarch64"
-      host cpu _     = "x86_64"
 
 fn :: run cli help => ()
       run cli help =
@@ -301,6 +66,247 @@ fn :: run cli help => ()
         echo "  prelude                                            Print the prelude: helpers every program calls without import"
         echo "  version | -v | --version                           Show compiler version"
         echo "  help    | -h | --help                              Show this help message"
+
+-- The system ridgunc runs on.
+fn :: host os => SysOs
+      host os =  sys os
+
+-- The processor ridgunc runs on, as a triple names it. It was always "x86_64", also in a
+-- ridgunc built for ARM64.
+fn :: host cpu SysArch => String
+      host cpu Arm64 = "aarch64"
+      host cpu _     = "x86_64"
+
+fn :: host triple SysOs => String
+      host triple Windows = (host cpu (sys arch)) + "-pc-windows"
+      host triple MacOS = (host cpu (sys arch)) + "-apple-darwin"
+      host triple _ = (host cpu (sys arch)) + "-unknown-linux-gnu"
+
+fn :: run cli version => ()
+      run cli version =
+        echo "ridgunc 1.1.13 (self-hosted Ridgun compiler, {host triple (host os)})"
+
+fn :: print error lines [String]    => ()
+      print error lines []          =  ()
+      print error lines (line:rest) =
+        echo line
+        print error lines rest
+
+fn :: verify strict source String     [RTypeError] => ()
+      verify strict source _          []           =  ()
+      verify strict source input_path s_errs       =
+        s_errs -> type err count -> err_c
+        s_errs -> format type errors -> print error lines
+        echo "[ridgunc --strict] {input_path}: {err_c} strict mode error(s) found."
+        sys exit 1
+
+fn :: verify strict if enabled Bool String => ()
+      verify strict if enabled False _ = ()
+      verify strict if enabled True input_path =
+        input_path -> load rg with libs -> tokenize src -> check strict tokens -> verify strict source input_path _
+
+-- The program of `ridgunc run`, built for the system ridgunc runs on.
+fn :: run binary path SysOs => String
+      run binary path Windows =  "target/.ridgunc_run_bin.exe"
+      run binary path _       =  "target/.ridgunc_run_bin"
+
+fn :: build run binary SysOs String String => Int
+      build run binary Windows input_path prog =  build native target executable input_path prog "x86_64-windows"
+      build run binary _       input_path prog =  build native fast executable input_path prog
+
+-- The program runs without a shell: its arguments reach it unchanged. It is removed when it ends.
+fn :: exec built run Int String [String] => ()
+      exec built run 0   prog run_args =
+        code = sys exec prog run_args []
+        remove file prog
+        sys exit code
+      exec built run _   _    _        =  sys exit 1
+
+fn :: run cli run Bool        String     [String] => ()
+      run cli run strict_mode input_path run_args =
+        verify strict if enabled strict_mode input_path
+        sys mkdir "target" 493
+        prog = run binary path (host os)
+        status = build run binary (host os) input_path prog
+        exec built run status prog run_args
+
+-- --quiet (anywhere on the command line): no line for a successful build.
+fn :: quiet mode => Bool
+      quiet mode = list contains (cli args) "--quiet"
+
+fn :: report check passed Bool String Int Int [String] => ()
+      report check passed True _ _ _ _ = ()
+      report check passed False input_path fn_c ty_c summaries =
+        echo "[ridgunc check] {input_path}: {fn_c} function(s), {ty_c} type(s)"
+        echo "[ridgunc check] Type checking & static analysis passed — 0 error(s)."
+        echo "[ridgunc check] Static strategies:" summaries
+
+-- The program has no type errors: what would stop its build (the errors of `arch ::` and of
+-- `idem ::` functions) stops the check too.
+fn :: report check built String RProgram [String] => ()
+      report check built input_path prog [] =
+        | ((count fn defs prog) == 0) and ((count type defs prog) == 0) =>
+          echo "[ridgunc check] {input_path}: Error: 0 function(s), 0 type(s) found."
+          sys exit 1
+        | otherwise =>
+          prog -> count fn defs -> fn_c
+          prog -> count type defs -> ty_c
+          prog -> analyze rprogram -> summaries
+          report check passed (quiet mode) input_path fn_c ty_c summaries
+      report check built input_path _ errs =
+        print error lines errs
+        echo ("[ridgunc check] " + input_path + ": " + (int to str (list len errs)) + " error(s) found.")
+        sys exit 1
+
+fn :: report check result String RProgram [RTypeError] => ()
+      report check result input_path prog [] =  report check built input_path prog (program build errors prog)
+      report check result input_path _ errs =
+        errs -> type err count -> err_c
+        errs -> format type errors -> print error lines
+        echo "[ridgunc check] {input_path}: {err_c} error(s) found."
+        sys exit 1
+
+fn :: run cli check loaded Bool String String => ()
+      run cli check loaded _ input_path "" =
+        echo "[ridgunc check] Error: empty or missing source file: {input_path}"
+        sys exit 1
+      run cli check loaded strict_mode input_path raw_src =
+        raw_src -> tokenize src -> toks
+        toks -> parse tokens -> prog
+        errs =
+          | strict_mode => (typecheck program prog) :: (check strict tokens toks)
+          | otherwise => typecheck program prog
+        report check result input_path prog errs
+
+fn :: run cli check Bool        String     => ()
+      run cli check strict_mode input_path =
+        input_path -> load rg with libs -> run cli check loaded strict_mode input_path _
+
+fn :: steps path text String => String
+      steps path text "" =  "(no file given: ridgunc steps <file.ridgun>)"
+      steps path text input_path =  input_path
+
+fn :: print steps lines String [String] => ()
+      print steps lines input_path [] =
+        echo "[ridgunc steps] {input_path}: no function is a step on tensors"
+      print steps lines _ lines =
+        lines -> print error lines
+
+fn :: run cli steps loaded String String => ()
+      run cli steps loaded input_path "" =
+        echo ("[ridgunc steps] Error: empty or missing source file: " + (steps path text input_path))
+        sys exit 1
+      run cli steps loaded input_path raw_src =
+        raw_src -> tokenize src -> toks
+        print steps lines input_path (steps of tokens toks)
+
+-- `ridgunc steps <file>`: the functions that do one loop on tensors and call themselves, each
+-- with "taken" (it runs as that loop done n times) or "not taken" and the first reason
+-- (FR-COMP-036 point 8). Exit status 0; it builds nothing.
+fn :: run cli steps String => ()
+      run cli steps input_path =
+        -- the source alone: with its libraries a file that is not there is still the prelude
+        | (load rg own source input_path) == "" => run cli steps loaded input_path ""
+        | otherwise => input_path -> load rg with libs -> run cli steps loaded input_path _
+
+fn :: run cli struct program String String => ()
+      run cli struct program text program_src =
+        program_src -> tokenize src -> toks
+        prog = parse tokens toks
+        struct print blocks (struct proposal text prog) True
+
+fn :: run cli struct text String String => ()
+      run cli struct text input_path "" =
+        echo ("[ridgunc struct] Error: empty or missing source file: " + input_path)
+        sys exit 1
+      run cli struct text input_path text =
+        | struct module in text =>
+          echo ("[ridgunc struct] " + input_path + ": a file with `module ::` is not ordered: a function moved across it would change module")
+          sys exit 1
+        | otherwise => run cli struct program text (load rg with libs input_path)
+
+-- `ridgunc struct <file>`: the text of the file with its functions in an order of definition
+-- (FR-TOOL-005). It reads the program as `check` does and writes no file. Exit status 0.
+fn :: run cli struct String => ()
+      run cli struct "" =
+        echo "[ridgunc struct] Error: no file given: ridgunc struct <file.ridgun>"
+        sys exit 1
+      run cli struct input_path =  run cli struct text input_path (read file input_path)
+
+fn :: say unless quiet String => ()
+      say unless quiet msg =
+        | quiet mode => ()
+        | otherwise => echo msg
+
+fn :: report so status String String Int => ()
+      report so status input_path output_so 0 =
+        say unless quiet "[ridgunc build --so] Native shared library created: {input_path} -> {output_so}"
+      report so status _ output_so code =
+        echo "[ridgunc build --so] Failed to build {output_so} (exit code {code})"
+        sys exit 1
+
+fn :: str ends with suffix String String => Bool
+      str ends with suffix s suf =
+        slen = str len s
+        suflen = str len suf
+        slen >= suflen and (str slice s (slen - suflen) slen) == suf
+
+fn :: is shared lib suffix String => Bool
+      is shared lib suffix path   =
+        (str ends with suffix path ".so") or (str ends with suffix path ".dylib") or (str ends with suffix path ".dll")
+
+fn :: report rglib status String String Int => ()
+      report rglib status input_path output_lib 0 =
+        say unless quiet "[ridgunc build --lib] Ridgun library bundle created: {input_path} -> {output_lib}"
+      report rglib status _ output_lib code =
+        echo "[ridgunc build --lib] Failed to build {output_lib} (exit code {code})"
+        sys exit 1
+
+fn :: run cli build lib Bool String String String => ()
+      run cli build lib strict_mode input_path output_out target_arch =
+        | is shared lib suffix output_out =>
+          verify strict if enabled strict_mode input_path
+          build native target so library input_path output_out target_arch -> report so status input_path output_out _
+        | is library spec output_out =>
+          verify strict if enabled strict_mode input_path
+          emit rglib file input_path output_out -> report rglib status input_path output_out _
+        | otherwise =>
+          verify strict if enabled strict_mode input_path
+          rglib_out = output_out + ".ridgunlib"
+          emit rglib file input_path rglib_out -> report rglib status input_path rglib_out _
+
+fn :: strip rg ext String => String
+      strip rg ext path =  strip module ext path
+
+fn :: run cli build so Bool String String String => ()
+      run cli build so strict_mode input_path output_so target_arch =
+        verify strict if enabled strict_mode input_path
+        build native target so library input_path output_so target_arch -> status
+        report so status input_path output_so status
+
+fn :: report build status String String Int => ()
+      report build status input_path output_bin 0 =
+        say unless quiet "[ridgunc build] Native executable created: {input_path} -> {output_bin}"
+      report build status _ output_bin code =
+        echo "[ridgunc build] Failed to build {output_bin} (exit code {code})"
+        sys exit 1
+
+fn :: run cli build target Bool String String String => ()
+      run cli build target strict_mode input_path output_bin target_arch =
+        verify strict if enabled strict_mode input_path
+        build native target executable input_path output_bin target_arch -> status
+        report build status input_path output_bin status
+
+fn :: run cli build on SysOs Bool String String => ()
+      run cli build on Windows strict_mode input_path output_bin = run cli build target strict_mode input_path output_bin "x86_64-windows"
+      run cli build on _ strict_mode input_path output_bin =
+        verify strict if enabled strict_mode input_path
+        build native executable input_path output_bin -> status
+        report build status input_path output_bin status
+
+-- Without --target, a program is built for the system ridgunc runs on.
+fn :: run cli build Bool String String => ()
+      run cli build strict_mode input_path output_bin = run cli build on (host os) strict_mode input_path output_bin
 
 fn :: dispatch cli Bool        [String]        => ()
       dispatch cli _           []              =  run cli help

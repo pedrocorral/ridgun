@@ -25,45 +25,45 @@ Every encoder gives the low bytes of the two's complement of v, each in 0..255, 
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `u16 le` | 30 | Gives the 2 low bytes of v, low byte first. | A negative v goes through `le bytes`. |
-| `normalize u32` | 35 | Adds 2^32 to a negative v; gives other values unchanged. | Used by `u32 be` in `macho64.ridgun`. |
-| `u32 le` | 40 | Gives the 4 low bytes of v, low byte first. | |
-| `i32 le` | 45 | The same as `u32 le`. | |
-| `u64 le` | 48 | Gives the 8 bytes of v, low byte first: two `u32 le` halves for v >= 0. | |
-| `le bytes` | 55 | Gives the n low bytes of a negative v: v = -(m + 1) with m >= 0, and each byte of v is 255 minus the same byte of m. | |
-| `align up` | 62 | Rounds `val` up to a multiple of `align`: gives `val` when the remainder is 0, else `val + (align - rem)`. | |
+| `u16 le` | 71 | Gives the 2 low bytes of v, low byte first. | A negative v goes through `le bytes`. |
+| `normalize u32` | 25 | Adds 2^32 to a negative v; gives other values unchanged. | Used by `u32 be` in `macho64.ridgun`. |
+| `u32 le` | 39 | Gives the 4 low bytes of v, low byte first. | |
+| `i32 le` | 44 | The same as `u32 le`. | |
+| `u64 le` | 76 | Gives the 8 bytes of v, low byte first: two `u32 le` halves for v >= 0. | |
+| `le bytes` | 32 | Gives the n low bytes of a negative v: v = -(m + 1) with m >= 0, and each byte of v is 255 minus the same byte of m. | |
+| `align up` | 47 | Rounds `val` up to a multiple of `align`: gives `val` when the remainder is 0, else `val + (align - rem)`. | |
 
 ## Fast Label Lookup Table (lines 71-78)
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `lookup label offset` | 75 | Takes a list of label entries and an id; gives the address of the first entry with that id. An id that is not in the list: prints "[ridgunc] internal error: the code generator names the label or function <id>, which is not in the table. ..." and ends the program with status 70. | A linear walk of the list for each lookup. |
+| `lookup label offset` | 57 | Takes a list of label entries and an id; gives the address of the first entry with that id. An id that is not in the list: prints "[ridgunc] internal error: the code generator names the label or function <id>, which is not in the table. ..." and ends the program with status 70. | A linear walk of the list for each lookup. |
 
 ## Raw String Byte Converters (lines 79-112)
 Turn a string into its list of bytes, and make lists of zero bytes.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `str to bytes chunk` | 81 | Appends the bytes of a string from `pos` to `end` to an accumulator, four at a time when four are left, else one. | Line 89 (the recursive call of the four-byte case) is indented at the level of a clause, not of the body above it. |
-| `str to bytes range` | 93 | Gives the bytes of a string from `start` to `end`: ranges of 32 bytes or fewer go to `str to bytes chunk`, longer ranges are cut in two halves. | |
-| `str to bytes` | 101 | Gives the bytes of a whole string. | |
-| `zero bytes loop` | 104 | Appends `count` zero bytes to an accumulator, 16 at a time when 16 or more are left. | |
-| `zero bytes` | 110 | Gives a list of `count` zero bytes (empty for 0 or less). | |
+| `str to bytes chunk` | 120 | Appends the bytes of a string from `pos` to `end` to an accumulator, four at a time when four are left, else one. | Line 89 (the recursive call of the four-byte case) is indented at the level of a clause, not of the body above it. |
+| `str to bytes range` | 132 | Gives the bytes of a string from `start` to `end`: ranges of 32 bytes or fewer go to `str to bytes chunk`, longer ranges are cut in two halves. | |
+| `str to bytes` | 140 | Gives the bytes of a whole string. | |
+| `zero bytes loop` | 96 | Appends `count` zero bytes to an accumulator, 16 at a time when 16 or more are left. | |
+| `zero bytes` | 102 | Gives a list of `count` zero bytes (empty for 0 or less). | |
 
 ## ELF64 Header (64B) + Program Header (56B) + Page 0 (lines 113-164)
 Builds page 0 and the whole image, and writes the executable file.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `build elf64 ehdr kind` | 115 | Gives the 64 bytes of the ELF header: 64-bit, little-endian, the given `e_type` and machine, the given entry, program headers at offset 64, one program header of 56 bytes, no section header. | |
-| `build elf64 ehdr` | 120 | The same with `e_type` 2 (executable). | |
-| `build elf64 phdr` | 123 | Gives the 56 bytes of the one program header: type 1 (load), flags 7 (read, write, execute), file offset 0, address 0x400000, file size `total_filesz`, memory size `total_filesz + 131072`, alignment 4096. | The 131072 extra bytes (128 KiB) of zero memory follow the file in memory. |
-| `build elf64 page0 kind` | 128 | Gives the 4096 bytes of page 0: the ELF header with entry 4198400 (0x401000), the program header, 8 zero bytes, the four pointers (main, spawn, call2, binop), 3936 zero bytes. | The pointers are at file offset 128, address 0x400080. Must agree with `@__rg_page0` and the linker script in `llvm.ridgun`, and with the runtimes that read 0x400080. |
-| `build elf64 page0` | 137 | The same with `e_type` 2. | |
-| `build elf64 image kind` | 141 | Gives the bytes of the image: page 0, the runtime bytes, the code bytes, the rodata bytes. The file size written in the header is `4096 + rt_len + code_len + rodata length`. | `rt_len` and `code_len` are passed by the caller; `code_len` must be the length of `code_bytes` (for x86-64 it includes the 16 lock bytes). |
-| `build elf64 image` | 149 | The same with `e_type` 2 (executable). | |
-| `build elf64 shared image` | 153 | The same with `e_type` 3 (shared object). | Only `e_type` changes; the layout and the fixed addresses are the same. |
-| `check chmod status` | 157 | Gives 0 for status 0, else 1. | Also used by `finish llvm link` in `llvm.ridgun`. |
-| `write elf64 executable` | 161 | Writes the bytes to the output file with `write bytes`, sets its mode to 493 (0755) with `sys chmod`, and gives 0 or 1. | The result of `write bytes` is not checked. |
+| `build elf64 ehdr kind` | 83 | Gives the 64 bytes of the ELF header: 64-bit, little-endian, the given `e_type` and machine, the given entry, program headers at offset 64, one program header of 56 bytes, no section header. | |
+| `build elf64 ehdr` | 88 | The same with `e_type` 2 (executable). | |
+| `build elf64 phdr` | 91 | Gives the 56 bytes of the one program header: type 1 (load), flags 7 (read, write, execute), file offset 0, address 0x400000, file size `total_filesz`, memory size `total_filesz + 131072`, alignment 4096. | The 131072 extra bytes (128 KiB) of zero memory follow the file in memory. |
+| `build elf64 page0 kind` | 105 | Gives the 4096 bytes of page 0: the ELF header with entry 4198400 (0x401000), the program header, 8 zero bytes, the four pointers (main, spawn, call2, binop), 3936 zero bytes. | The pointers are at file offset 128, address 0x400080. Must agree with `@__rg_page0` and the linker script in `llvm.ridgun`, and with the runtimes that read 0x400080. |
+| `build elf64 page0` | 114 | The same with `e_type` 2. | |
+| `build elf64 image kind` | 143 | Gives the bytes of the image: page 0, the runtime bytes, the code bytes, the rodata bytes. The file size written in the header is `4096 + rt_len + code_len + rodata length`. | `rt_len` and `code_len` are passed by the caller; `code_len` must be the length of `code_bytes` (for x86-64 it includes the 16 lock bytes). |
+| `build elf64 image` | 151 | The same with `e_type` 2 (executable). | |
+| `build elf64 shared image` | 155 | The same with `e_type` 3 (shared object). | Only `e_type` changes; the layout and the fixed addresses are the same. |
+| `check chmod status` | 159 | Gives 0 for status 0, else 1. | Also used by `finish llvm link` in `llvm.ridgun`. |
+| `write elf64 executable` | 163 | Writes the bytes to the output file with `write bytes`, sets its mode to 493 (0755) with `sys chmod`, and gives 0 or 1. | The result of `write bytes` is not checked. |
 
 Functions documented: 25

@@ -6,8 +6,14 @@
 #   sh tests/check-aspects.sh            the work not yet in a commit, against HEAD
 #   sh tests/check-aspects.sh <commit>   everything since that commit, with the work not yet in one
 #
-# The size: lines added and removed in the sources of the compiler, of `stable` and of the
-# runtime (files generated from the runtime are not counted).
+# The size: lines whose content is added or removed in the sources of the compiler, of
+# `stable` and of the runtime (files generated from the runtime are not counted). Each file is
+# compared as a multiset of its non-blank lines, so a line that only moves, and a blank line,
+# count nothing (since 1.1.13: the order of definition of `ridgunc struct` moved 50 187 lines
+# and changed none, and the diff counted them all; the rule asks for tests in proportion to
+# what a change can break, and a move breaks nothing the fixed point and the gate do not see).
+# Not chosen: `git diff --color-moved` (it reports moved blocks for display, not as numbers),
+# and a skip of the hook for such commits (the rule would stop measuring).
 # The aspects: each test file that the change adds or edits says which aspects it measures
 # in a header line, `-- aspect: context, speed` in a case or a unit test, `# aspect: context`
 # in a script. The seven aspects:
@@ -41,11 +47,14 @@ is_test() {
 
 lines=0
 tmp=$(mktemp) || exit 2
-trap 'rm -f "$tmp" "$tmp.files"' EXIT
-git diff --numstat "$base" -- src/main > "$tmp" 2> /dev/null || { echo "FAIL  aspects: '$base' is not a commit"; exit 2; }
-while read -r add del path; do
-  [ "$add" = "-" ] && continue
-  if is_source "$path"; then lines=$((lines + add + del)); fi
+trap 'rm -f "$tmp" "$tmp.files" "$tmp.old" "$tmp.new"' EXIT
+git diff --name-only "$base" -- src/main > "$tmp" 2> /dev/null || { echo "FAIL  aspects: '$base' is not a commit"; exit 2; }
+while IFS= read -r path; do
+  is_source "$path" || continue
+  git show "$base:$path" 2> /dev/null | grep -v '^[[:space:]]*$' | LC_ALL=C sort > "$tmp.old"
+  if [ -f "$path" ]; then grep -v '^[[:space:]]*$' "$path" | LC_ALL=C sort > "$tmp.new"; else : > "$tmp.new"; fi
+  n=$(LC_ALL=C comm -3 "$tmp.old" "$tmp.new" | wc -l)
+  lines=$((lines + n))
 done < "$tmp"
 
 { git diff --name-only --diff-filter=AMR "$base" -- tests src/test; git ls-files --others --exclude-standard -- tests src/test; } | sort -u > "$tmp.files"
