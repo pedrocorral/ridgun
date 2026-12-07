@@ -1,0 +1,15 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: alternatives whose results are a text and a number stop the build: every alternative gives the type of the first (up to 1.1.20 they built, and the value had no type)
+-- source: FR-COMP-038 "Alternatives as a function" 5
+-- expect-build-error: body has type Int, expected String
+
+fn :: name Bool => String
+      name p =
+        a = (p) ->
+          | True  => "p"
+          | False => 1
+        a
+
+fn :: main => ()
+      main =  echo (name True)

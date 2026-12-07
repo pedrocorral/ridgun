@@ -6,6 +6,10 @@ covers: [FR-COMP-038]
 status: automated
 automated_in:
   - tests/cases/alternatives/guards_give_their_result_with_the_fat_arrow.ridgun
+  - tests/cases/alternatives/the_values_of_alternatives_with_conditions_keep_their_types.ridgun
+  - tests/cases/alternatives/alternatives_that_give_a_text_and_a_number_do_not_build.ridgun
+  - tests/cases/alternatives/the_value_of_text_alternatives_used_as_a_number_does_not_build.ridgun
+  - tests/cases/alternatives/the_values_of_two_alternatives_join_as_texts.ridgun
   - tests/cases/alternatives/a_guard_written_with_equals_does_not_build.ridgun
   - tests/cases/alternatives/a_value_flows_into_pattern_alternatives.ridgun
   - tests/cases/alternatives/alternatives_that_match_nothing_stop_the_program.ridgun
@@ -53,7 +57,7 @@ automated_in:
 | `a_guard_block_under_an_alternative_without_otherwise_does_not_build` | AC 13 | guards under an alternative without `otherwise` are refused |
 | `an_alternative_written_with_underscore_alone_does_not_build` | AC 13 | `\| _ =>` is refused and the message names `otherwise`; `Some _` builds |
 | `alternatives_on_a_tuple_written_in_place_make_no_tuple` | AC 14 | alternatives on `(n, acc, k)`, the parameters, with literals, `_` and `and`: same result as clauses, no more than their time and a tenth over 50 000 000 calls (`-- no-strict`: `--strict` refuses the form). 1.1.4 took 1.5 to 1.65 times the time and fails it; up to 1.1.4 the bound was twice the time |
-| `names_captured_by_alternatives_and_lambdas_keep_their_types` | AC 8 | a captured list, texts, Reals, a name bound in the body, alternatives inside alternatives, a lambda given to `map` |
+| `names_captured_by_alternatives_and_lambdas_keep_their_types` | AC 8, AC 19 | a captured list, texts, Reals, a name bound in the body, alternatives inside alternatives, a lambda given to `map`; for AC 19: alternatives whose result is `+` on captured texts or Reals give the caller no wrong Int (a first candidate of 1.1.21 did: "body has type Int, expected String") |
 | `an_alternative_takes_a_list_pattern_without_parentheses` | AC 3 | `x:rest` and `x:y:_ and x < y` without parentheses; `Some (x:xs)` |
 | `a_captured_text_used_as_a_number_does_not_build` | AC 8 | a captured text is a text inside the alternatives |
 | `strict/names_bound_by_an_alternative_pass_strict_mode` | AC 3 | `--strict` takes a name with `_` bound by an alternative pattern as a local: one value, two values in place inside a body (as the whole body they are clauses, Alternatives 12), with `and` |
@@ -73,6 +77,10 @@ automated_in:
 | `strict/alternatives_that_cannot_be_clauses_pass_strict_mode` | AC 16 | `--strict` takes alternatives on the parameters that cannot be written as clauses: a condition followed by `otherwise`, a result that uses a replaced parameter, a tuple that is not only parameters, a last alternative that does not take every value |
 | `tests/runtime/run-stable.sh` (alternatives on the parameters) | AC 16 | `stable format` writes the alternatives that can be clauses as clauses and leaves the others; a second run changes nothing; the program gives the same output before and after, and the result builds with `--strict` (TS-TOOL-001) |
 | `checks/a_type_variable_bound_to_two_types_does_not_build` | AC 17 | A generic function with its type variable bound to Int and then to String: the message of 1.1.6 |
+| `alternatives/the_values_of_two_alternatives_join_as_texts` | AC 19 (result) | `a + c` on two names given by text alternatives prints `pp` and `pq!` (RG-123; 1.1.20 refused it: "body has type Int") |
+| `alternatives/the_value_of_text_alternatives_used_as_a_number_does_not_build` | AC 19 (context) | `a * 3` on the value of text alternatives is refused (1.1.20 built it and printed `()`) |
+| `alternatives/alternatives_that_give_a_text_and_a_number_do_not_build` | AC 19 (errors) | alternatives that give `"p"` and `1` are refused: "body has type Int, expected String" (1.1.20 built them) |
+| `alternatives/the_values_of_alternatives_with_conditions_keep_their_types` | AC 19 (neighbours) | alternatives with `and` conditions and `otherwise`: two Reals add to `3.5`, two lists join to `[1, 2, 3]`, two texts join, one built by `int to str` |
 | `checks/a_tensor_dimension_bound_to_two_sizes_does_not_build` | AC 17 | A symbolic dimension bound to 4 and to 3 in one call |
 | `checks/a_name_bound_twice_without_mut_does_not_build` | AC 17 | A name bound twice without `mut` |
 | `checks/a_guard_condition_that_is_not_a_bool_does_not_build` | AC 17 | A guard whose condition is an Int |

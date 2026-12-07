@@ -1,0 +1,44 @@
+-- @tests TS-COMP-038
+-- aspect: neighbours
+-- case: alternatives with `and` conditions, of Reals and of lists, give their types to the names they make: `+` on two of them is a Real, `::` joins two lists, and a text built from a number is a text
+-- source: FR-COMP-038 "Alternatives as a function" 5, "Pattern alternatives" 4
+-- expect-output:
+--   3.5
+--   [1, 2, 3]
+--   big:7
+
+fn :: halves Int => Real
+      halves n =
+        a = (n) ->
+          | k and k > 5 => 2.0
+          | otherwise => 1.0
+        b = (n) ->
+          | 0 => 0.0
+          | otherwise => 1.5
+        a + b
+
+fn :: parts Int => [Int]
+      parts n =
+        xs = (n) ->
+          | k and k > 0 => [1, 2]
+          | otherwise => []
+        ys = (n) ->
+          | 0 => []
+          | otherwise => [3]
+        xs :: ys
+
+fn :: label Int => String
+      label n =
+        w = (n) ->
+          | k and k > 5 => "big"
+          | otherwise => "small"
+        s = (n) ->
+          | 0 => "zero"
+          | k => int to str k
+        w + ":" + s
+
+fn :: main => ()
+      main =
+        echo (halves 7)
+        echo (parts 7)
+        echo (label 7)

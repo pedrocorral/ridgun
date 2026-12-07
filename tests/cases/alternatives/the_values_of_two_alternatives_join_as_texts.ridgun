@@ -1,0 +1,22 @@
+-- @tests TS-COMP-038
+-- aspect: result
+-- case: two names given by text alternatives join with `+` as texts (RG-123: up to 1.1.20 the value of alternatives of more than one alternative had no type for the function that wrote them, and `a + c` was taken as Int)
+-- source: FR-COMP-038 "Alternatives as a function" 5
+-- expect-output:
+--   pp
+--   pq!
+
+fn :: steps Bool Bool => String
+      steps p q =
+        a = (p) ->
+          | True  => "p"
+          | False => "q"
+        c = (q) ->
+          | True  => "p"
+          | False => "q"
+        a + c
+
+fn :: main => ()
+      main =
+        echo (steps True True)
+        echo ((steps True False) + "!")
