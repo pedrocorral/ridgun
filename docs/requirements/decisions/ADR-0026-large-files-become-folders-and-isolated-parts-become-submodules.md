@@ -1,7 +1,7 @@
 ---
 id: ADR-0026
 title: A large module becomes a folder of files; a part with a small interface becomes a submodule
-status: proposed
+status: accepted
 date: 2026-12-07
 supersedes: []
 affects:
@@ -84,6 +84,24 @@ Option 5.
      a few helpers), not the inside of the module it leaves.
 
   A part that fails one of these stays in its module, as a file of option A.
+- **The same rule applies inside a group.** Grouping is by one criterion at a time: first by
+  what the functions do (a feature), then, when a group is still large, by a second criterion.
+  `fuse` is one feature spread over three phases (parsing, type checking, lowering), so it
+  becomes one submodule whose files follow the phases:
+  ```
+  lib/fuse/mod.ridgun      entry file: imports the three parts
+  lib/fuse/parse.ridgun    module :: fuse   (from parser.ridgun today)
+  lib/fuse/check.ridgun    module :: fuse   (from typecheck.ridgun today)
+  lib/fuse/lower.ridgun    module :: fuse   (from compiler.ridgun today)
+  ```
+  Seen from outside it is one submodule (`import fuse`, interface 25). Inside it is option A.
+  Not chosen: three submodules by phase (`parser/fuse`, `typecheck/fuse`, `compiler/fuse`).
+  That would keep the knowledge of fused loops in three modules, as today, and the measures
+  show one feature: the three parts together have an interface of 25 and use 27 functions
+  from outside.
+- **The bound of one function in ten is a calibration, not a principle.** It comes from the
+  three parts measured above (about one in twenty each). It is checked again with the first
+  cuts and changed here if they show it is wrong.
 - **The cut is measured, not guessed.** For each proposed part, the measures are: functions,
   lines, interface, calls in and out, and the modules it uses. Helpers that only the part
   calls move with it. `ridgunc struct` gives these measures (a new report, FR-TOOL-005),
@@ -105,12 +123,15 @@ Option 5.
    context), but the qualified name `fuse.f` would then be ambiguous.
 
 ## Order of the work
-Each step is its own version, with its gate.
+Each step is its own version, with its gate. **Each step must build with the compiler installed
+by the step before** (the compiler builds itself): no step uses a feature of the language
+that the installed compiler does not have yet. So the change to imports (step 1) is installed
+before any part of the compiler becomes a submodule that needs it.
 1. The change to imports of compiler modules (point 1 above), with its cases.
 2. The measures and the folders in `ridgunc struct` (point 2 above).
 3. `fuse` becomes a submodule. It is the largest part with the smallest interface, and it is
    spread over three files today: the parts in parser, typecheck and compiler become one
-   module (291 functions, interface 25).
+   module in a folder, one file for each phase (291 functions, interface 25).
 4. `cpu` becomes a submodule (247 functions, interface 17).
 5. The rest of `parser.ridgun` becomes a folder (A), cut by topic and checked by measure:
    the prelude text (`prr`, `prb`; a candidate for B), finding modules on disk, layout,
