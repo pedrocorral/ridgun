@@ -7204,6 +7204,11 @@ fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] B
         parse items loop (skip to newline rest) s_fns s_tys aliases ([attach opt file (":" + mname) fpath] :: mod_stack) in_lib
       parse items loop (TokAt:(TokIdent "__rg_mod_enter__"):(TokIdent mname):rest) s_fns s_tys aliases mod_stack in_lib =
         parse items loop (skip to newline rest) s_fns s_tys aliases ([":" + mname] :: mod_stack) in_lib
+      -- A module of the compiler is read in at its first import, and belongs to the root wherever
+      -- that import is: its text comes between `@__rg_root_enter__` and `@__rg_mod_exit__`, a
+      -- frame of the root ("", as `module :: root`) on top of the frames above (FINDINGS A53).
+      parse items loop (TokAt:(TokIdent "__rg_root_enter__"):rest) s_fns s_tys aliases mod_stack in_lib =
+        parse items loop (skip to newline rest) s_fns s_tys aliases ([""] :: mod_stack) in_lib
       parse items loop (TokAt:(TokIdent "__rg_mod_exit__"):rest) s_fns s_tys aliases mod_stack in_lib =
         child_mod = cur mod of stack mod_stack
         rest_stack = pop mod stack mod_stack
@@ -7935,16 +7940,20 @@ fn :: format deferred import String String => String
 
 fn :: append own rg after local String String String String (String, [String]) => String [String]
       append own rg after local clean_spec mname mod_path alias (acc2, seen2) =
-        | is core compiler mod clean_spec => (acc2 + "\n-- import " + clean_spec + "\n", seen2)
+        | is core compiler mod clean_spec => (acc2 + "\n@__rg_mod_exit__\n" + (mod import marker at clean_spec "") + (mod alias marker alias clean_spec) + "-- import " + clean_spec + "\n", seen2)
         | otherwise => (acc2 + "\n@__rg_mod_exit__\n" + (mod import marker at mname mod_path) + (mod alias marker alias mname) + "-- import " + clean_spec + "\n", seen2)
 
 fn :: append own rg local String String String String String [String] => String [String]
       append own rg local _ clean_spec alias "" acc seen1 =
         (acc + (format deferred import clean_spec alias), seen1)
       append own rg local pdir clean_spec alias local_rg acc seen1 =
+        -- The text of a module of the compiler is read into the root of the program, also when its
+        -- first import is inside an ordinary module (`lib/fuse/lower.ridgun` with `import compiler`):
+        -- without the frame of the root it became part of that module, and every name of it, and of
+        -- the modules of the compiler it imports, was hidden from the root (FINDINGS A53, 1.1.19).
         | is core compiler mod clean_spec =>
           sub_pdir = child pdir for spec pdir clean_spec
-          res = scan own rg lines sub_pdir local_rg 0 (str len local_rg) 0 0 acc seen1
+          res = scan own rg lines sub_pdir local_rg 0 (str len local_rg) 0 0 (acc + "\n@__rg_root_enter__\n") seen1
           append own rg after local clean_spec clean_spec "" alias res
         | otherwise =>
           mname = mod name of spec clean_spec
@@ -9005,11 +9014,6 @@ fn :: resolve ctor ident String String [RModAlias] [RModAlias] => String
             | "" => c1
             | in_scope => in_scope
 
-fn :: rewrite pat list [RPattern] String [RModAlias] [RModAlias] => [RPattern]
-      rewrite pat list [] _ _ _ = []
-      rewrite pat list (p:ps) cur_mod aliases ctor_map =
-        [rewrite pat p cur_mod aliases ctor_map] :: (rewrite pat list ps cur_mod aliases ctor_map)
-
 fn :: rewrite pat RPattern String [RModAlias] [RModAlias] => RPattern
       rewrite pat (PatCons h t) cur_mod aliases ctor_map =
         PatCons (rewrite pat h cur_mod aliases ctor_map) (rewrite pat t cur_mod aliases ctor_map)
@@ -9018,3 +9022,8 @@ fn :: rewrite pat RPattern String [RModAlias] [RModAlias] => RPattern
       rewrite pat (PatCtor c ps) cur_mod aliases ctor_map =
         PatCtor (resolve ctor ident c cur_mod aliases ctor_map) (rewrite pat list ps cur_mod aliases ctor_map)
       rewrite pat p _ _ _ = p
+
+fn :: rewrite pat list [RPattern] String [RModAlias] [RModAlias] => [RPattern]
+      rewrite pat list [] _ _ _ = []
+      rewrite pat list (p:ps) cur_mod aliases ctor_map =
+        [rewrite pat p cur_mod aliases ctor_map] :: (rewrite pat list ps cur_mod aliases ctor_map)

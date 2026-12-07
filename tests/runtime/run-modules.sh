@@ -824,6 +824,130 @@ fn :: main => ()
 EOF
 refuses "undefined function 'area'"
 
+# ── A module of the compiler whose first import is inside an ordinary module (FINDINGS A53, 1.1.19) ──
+# Laid out like the compiler: modules in src/main/ridgun/lib/, with names of the fixed list
+# (`parser`, `compiler`, `elf64`, `pe64`, which has `module :: root`) and a folder module `fz`.
+# `parser` imports `fz`, whose file imports `compiler` before anyone else does. Up to 1.1.18 the
+# text of `compiler`, and of `elf64` it imports, became part of `fz`: the root lost them
+# ("unknown constructor 'Square'" in `pe size` and `area`), and the build stopped.
+a53_layout() {
+  mkdir -p src/main/ridgun/lib/fz
+  cat > src/main/ridgun/lib/elf64.ridgun <<'EOF'
+type Shape = Square Int | Round Int
+EOF
+  cat > src/main/ridgun/lib/pe64.ridgun <<'EOF'
+import elf64
+
+module :: root
+
+fn :: pe size Shape => Int
+      pe size (Square n) =  n
+      pe size (Round n) =  n + 1
+EOF
+  cat > src/main/ridgun/lib/compiler.ridgun <<'EOF'
+import elf64
+
+import pe64
+
+import fz
+
+fn :: area Shape => Int
+      area (Square n) =  (pe size (Square n)) * n
+      area (Round n) =  3 * n * n
+
+fn :: lower all Int => Int
+      lower all n =  fz twice n
+EOF
+  cat > src/main/ridgun/lib/parser.ridgun <<'EOF'
+import fz
+
+fn :: parse one Int => Int
+      parse one n =  (fz twice n) + 1
+EOF
+  cat > src/main/ridgun/lib/fz/mod.ridgun <<'EOF'
+module :: fz
+
+import fz.lower
+EOF
+}
+
+new a_module_of_the_compiler_first_imported_inside_an_ordinary_module_stays_in_the_root
+a53_layout
+cat > src/main/ridgun/lib/fz/lower.ridgun <<'EOF'
+import compiler
+
+module :: fz
+
+fn :: fz twice Int => Int
+      fz twice n =  2 * (area (Square n))
+EOF
+cat > main.ridgun <<'EOF'
+import parser
+
+import compiler
+
+fn :: main => ()
+      main =  echo (parse one 3) (lower all 1) (area (Round 1)) (pe size (Round 4))
+EOF
+runs "19 2 3 5"
+
+new a_second_ordinary_module_imports_the_module_of_the_compiler_after_the_first
+a53_layout
+cat > src/main/ridgun/lib/fz/mod.ridgun <<'EOF'
+module :: fz
+
+import fz.lower
+
+import fz.more
+EOF
+cat > src/main/ridgun/lib/fz/lower.ridgun <<'EOF'
+import compiler
+
+module :: fz
+
+fn :: fz twice Int => Int
+      fz twice n =  2 * (area (Square n))
+EOF
+cat > src/main/ridgun/lib/fz/more.ridgun <<'EOF'
+import compiler
+
+import elf64
+
+module :: fz
+
+fn :: fz thrice Int => Int
+      fz thrice n =  3 * (area (Round n))
+EOF
+cat > main.ridgun <<'EOF'
+import parser
+
+import fz
+
+fn :: main => ()
+      main =  echo (parse one 3) (fz thrice 1)
+EOF
+runs "19 9"
+
+new the_module_of_the_compiler_is_read_once_when_the_root_imports_it_first
+a53_layout
+cat > src/main/ridgun/lib/fz/lower.ridgun <<'EOF'
+import compiler
+
+module :: fz
+
+fn :: fz twice Int => Int
+      fz twice n =  2 * (area (Square n))
+EOF
+cat > main.ridgun <<'EOF'
+import compiler
+
+import parser
+
+fn :: main => ()
+      main =  echo (parse one 3) (lower all 1) (area (Square 2))
+EOF
+runs "19 2 4"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"
