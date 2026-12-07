@@ -29,6 +29,7 @@ automated_in:
 | `strict/options_ended_by_the_column_pass_strict_mode` | AC 2, 4 (context, result) | `--strict` takes guards after statements, alternatives that end with a name, and `\|\|` lines followed by a statement |
 | `tests/runtime/run-stable.sh` (fmtdot, fmttotal, fmtlift) | AC 7 (result, errors, neighbours) | `stable format` drops every `\|.` (two on one line too), moves results written left of their `=>` or `->` with their lines, keeps the next option in place; a second run changes nothing; the text with `\|.` does not build and the formatted one gives the values |
 | `tests/runtime/run-parse-time.sh` (8) | AC 1 (speed, memory) | 2000 functions with guards of several lines, nested, after statements: the phase "parse" at most 3 times that of 1000 plus 300 ms; the memory at most 3 times plus 100 MB |
+| `tests/runtime/run-parse-time.sh` (9) | AC 8 (speed, neighbours) | the phase "tokenize": the functions of (8) at 2000 and 4000, the same bound, and 4000 within 2 s (1.1.19 took 7.3 s for 2000); the functions of one family of (1), without options, at 2000 and 4000, the same bound |
 | the dependents (by hand, 1.1.11) | AC 7 | the compiler, `stable`, libs and Solstice build after `stable format`; formatting the compiler sources gives the same compiler |
 
 ## Not covered

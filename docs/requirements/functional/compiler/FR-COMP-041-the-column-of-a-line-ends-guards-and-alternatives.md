@@ -47,6 +47,7 @@ What the writer no longer needs to know: when `otherwise` or a name ends a list,
 - Not chosen: the column of every token in the parser. It would change every function of the parser; the pass changes none.
 - Not chosen: the column of the `|` for a list that starts in the middle of a line (`f x = (| a => ...`). The result of such an option is often on the next line, to the left of that `|`; the column of the line that holds the `|` is the one the writer sees.
 - Not chosen: keeping `|.` as an option for those who want it. Two ways to write one thing is one rule more, and the owner chose that a written `|.` is an error at once (2026-12-06), with `stable format` deleting it in libs and Solstice.
+- The line breaks before a line are held back until its first token is known, and the ends of the levels it closes are written before them (1.1.20). Up to 1.1.19 the breaks were written first and each end was put under them; that copied the tokens written so far for each end, and the pass took 16 s of the 31 s build of the compiler (FINDINGS B27).
 
 ## Acceptance Criteria
 1. **AC-1**: options of one line and of several lines, with a block in an option followed by the next option, give the value of the option chosen on both back ends.
@@ -56,3 +57,4 @@ What the writer no longer needs to know: when `otherwise` or a name ends a list,
 5. **AC-5**: a written `|.`, a written `||.`, a result at the column of its `=>`, and a `|` line after `| otherwise =>` at its column do not build, each with its message.
 6. **AC-6**: comments and blank lines between options, tabs, and `type` declarations with `|` do not change the lists.
 7. **AC-7**: `stable format` deletes every `|.` and `||.` and keeps the levels of the lines; the compiler, `stable`, libs and Solstice build with the rule.
+8. **AC-8**: the pass `layout` takes a time that grows with the size of the text: the phase "tokenize" of 4000 functions with options of several lines takes at most 3 times that of 2000 plus 300 ms, and at most 2 s (since 1.1.20, FINDINGS B27).

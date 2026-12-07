@@ -1,7 +1,7 @@
 ---
 id: ADR-0027
 title: The files of the compiler become ordinary modules; the fixed list of compiler modules ends
-status: proposed
+status: accepted
 date: 2026-12-07
 supersedes: []
 affects:
@@ -53,7 +53,7 @@ The language already has what the compiler needs: modules, folders with an entry
    It touches every file of the compiler at once, and the name resolution of a program with
    about 25 modules instead of one root may cost time (not measured yet).
 
-## Decision (proposed)
+## Decision
 Option 3. `prelude` stays special: it is not a file of the compiler but the text every program
 gets, already read inside its own markers.
 

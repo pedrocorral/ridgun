@@ -11,57 +11,57 @@ Character classes, the scans that find where a piece of text ends, keywords, esc
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is space` | 145 | True for a space, a tab or a carriage return (32, 9, 13). | A newline (10) is not a space: it is a token. |
-| `is digit` | 168 | True for `0`-`9`. | |
-| `is hex digit` | 303 | True for `0`-`9`, `A`-`F`, `a`-`f`. | |
-| `is alpha` | 165 | True for a letter or `_`. | |
-| `is alnum` | 171 | True for `is alpha` or `is digit`. | |
-| `skip to eol` | 148 | Takes the source, a position and the length; gives the position of the next newline, or the length. | One character for each step; tail call. |
-| `skip ws` | 154 | Gives the first position that is not a space and not inside a `--` comment (the comment is skipped up to its newline, the newline is kept). | Tail call. |
-| `scan string end` | 216 | Gives the position of the closing quote character `quote_ch`; a `\` skips the character after it. Gives the length when no quote closes the string. In a double-quoted text, a `{` that opens code (FR-COMP-039) is skipped to its `}`, past the texts of the code. | Tail call; with `code brace end`, one recursion for each text inside braces. |
-| `scan string end after code` | 186 | Goes on after the `}` of the code, or after the `{` when it is a character. | Tail call. |
-| `code brace end` | 201 | The `}` that closes the code of a text, or -1 when the `{` is a character: the line or a `;` first, a quote first, a `\` outside a text of the code (FR-COMP-039 point 3). | Tail call; `seen` is set at the first character that is not a space. |
-| `code brace end after text` | 192 | Goes on after a text of the code; -1 when that text goes past its line. | Slices the text once to look for a newline. |
-| `scan raw string end` | 264 | Gives the position of the next `'`, or the length; no escapes. | Tail call. |
-| `scan ident end` | 174 | Gives the end of an identifier: letters, digits, `_`, and a `.` when a letter or `_` follows it (a dotted name is one identifier). | Tail call. |
-| `scan hex end` | 306 | Gives the end of a run of hex digits; a `_` is taken when a hex digit follows. | Tail call. |
-| `scan dec end` | 313 | Gives the end of a run of decimal digits; a `_` is taken when a digit follows. | Tail call. |
-| `classify word` | 396 | Gives the keyword token of a word (`fn`, `op`, `type`, `import`, `with`, `do`, `hardware`, `otherwise`, `mut`, `True`, `False`, `and`, `or`, `xor`, `not`), else `TokIdent w`. | Up to 15 string comparisons for a word that is not a keyword. |
-| `unescape char` | 225 | Gives the text for the character after a `\`: `n` newline, `t` tab, `r` carriage return, `\`, `"`; `{` gives `{{` and `}` gives `}}`; any other character gives itself. | |
-| `unescape loop` | 244 | Walks a string literal and builds the unescaped text in `acc`. The code in braces is copied as written (its own texts keep their escapes); a `{` that is a character is given as `{{`. | Adds one piece to the string `acc` for each character; tail call. |
-| `unescape brace` | 236 | Copies the code from `{` to its `}`, or gives `{{` for a `{` that is a character. | Tail call into `unescape loop`. |
-| `unescape str` | 252 | Gives the string with its escapes replaced; gives the same string when it holds no `\` and no `{`. | Calls `unescape loop` only when a `\` or a `{` is present. |
-| `tok dquote` | 257 | From the position of a `"`: gives `TokStr` with the unescaped text and the position after the closing quote. | |
-| `tok squote` | 270 | From the position of a `'`: gives `TokRawStr` with the text as written and the position after the closing quote. | |
+| `is space` | 167 | True for a space, a tab or a carriage return (32, 9, 13). | A newline (10) is not a space: it is a token. |
+| `is digit` | 190 | True for `0`-`9`. | |
+| `is hex digit` | 325 | True for `0`-`9`, `A`-`F`, `a`-`f`. | |
+| `is alpha` | 187 | True for a letter or `_`. | |
+| `is alnum` | 193 | True for `is alpha` or `is digit`. | |
+| `skip to eol` | 170 | Takes the source, a position and the length; gives the position of the next newline, or the length. | One character for each step; tail call. |
+| `skip ws` | 176 | Gives the first position that is not a space and not inside a `--` comment (the comment is skipped up to its newline, the newline is kept). | Tail call. |
+| `scan string end` | 238 | Gives the position of the closing quote character `quote_ch`; a `\` skips the character after it. Gives the length when no quote closes the string. In a double-quoted text, a `{` that opens code (FR-COMP-039) is skipped to its `}`, past the texts of the code. | Tail call; with `code brace end`, one recursion for each text inside braces. |
+| `scan string end after code` | 208 | Goes on after the `}` of the code, or after the `{` when it is a character. | Tail call. |
+| `code brace end` | 223 | The `}` that closes the code of a text, or -1 when the `{` is a character: the line or a `;` first, a quote first, a `\` outside a text of the code (FR-COMP-039 point 3). | Tail call; `seen` is set at the first character that is not a space. |
+| `code brace end after text` | 214 | Goes on after a text of the code; -1 when that text goes past its line. | Slices the text once to look for a newline. |
+| `scan raw string end` | 286 | Gives the position of the next `'`, or the length; no escapes. | Tail call. |
+| `scan ident end` | 196 | Gives the end of an identifier: letters, digits, `_`, and a `.` when a letter or `_` follows it (a dotted name is one identifier). | Tail call. |
+| `scan hex end` | 328 | Gives the end of a run of hex digits; a `_` is taken when a hex digit follows. | Tail call. |
+| `scan dec end` | 335 | Gives the end of a run of decimal digits; a `_` is taken when a digit follows. | Tail call. |
+| `classify word` | 418 | Gives the keyword token of a word (`fn`, `op`, `type`, `import`, `with`, `do`, `hardware`, `otherwise`, `mut`, `True`, `False`, `and`, `or`, `xor`, `not`), else `TokIdent w`. | Up to 15 string comparisons for a word that is not a keyword. |
+| `unescape char` | 247 | Gives the text for the character after a `\`: `n` newline, `t` tab, `r` carriage return, `\`, `"`; `{` gives `{{` and `}` gives `}}`; any other character gives itself. | |
+| `unescape loop` | 266 | Walks a string literal and builds the unescaped text in `acc`. The code in braces is copied as written (its own texts keep their escapes); a `{` that is a character is given as `{{`. | Adds one piece to the string `acc` for each character; tail call. |
+| `unescape brace` | 258 | Copies the code from `{` to its `}`, or gives `{{` for a `{` that is a character. | Tail call into `unescape loop`. |
+| `unescape str` | 274 | Gives the string with its escapes replaced; gives the same string when it holds no `\` and no `{`. | Calls `unescape loop` only when a `\` or a `{` is present. |
+| `tok dquote` | 279 | From the position of a `"`: gives `TokStr` with the unescaped text and the position after the closing quote. | |
+| `tok squote` | 292 | From the position of a `'`: gives `TokRawStr` with the text as written and the position after the closing quote. | |
 
 ## Integer literals (RG-113) (lines 131-290)
 The section comment: digits are accumulated with 64-bit arithmetic, never with the runtime `str to int`, so every literal keeps all 64 bits. A decimal value above 9223372036854775807 becomes `TokBadInt` (reported as a compile error); exactly 9223372036854775808 becomes `TokIntMin`, which the parser accepts only after a unary minus. Hexadecimal literals are 64-bit two's-complement bit patterns (up to 16 significant hex digits). The source has no later section heading, so the identifier tokens, the operator tokens and the main loop are in this section too.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `int lit max` | 341 | Gives 9223372036854775807, computed as `(4611686018427387903 * 2) + 1`. | |
-| `int lit min` | 344 | Gives the Int minimum, computed as `(0 - max) - 1`. | |
-| `unit suffix` | 368 | Looks at the text after a number; gives (multiplier, suffix length): `_KB` 1024, `_MB` 1048576, `_GB` 1073741824, `_min` 60000, `_ms` 1, `_s` 1000, else (1, 0). | `_s` counts only when no letter, digit or `_` follows it; the other suffixes have no such test. |
-| `dec lit sum` | 362 | Sums the digits from `pos` to `end_n`, skipping `_`. The comment: the magnitude is accumulated as a negative number so that 2^63 is representable; it returns 1 on overflow. | Mutual tail calls with `dec lit step`. |
-| `dec lit step` | 355 | Adds one digit `d` to the negative sum; gives 1 when the sum would pass the Int minimum. | |
-| `bad int tok` | 276 | Gives `TokBadInt` with the source text from `pos` to `end_lit`, and `end_lit`. | |
-| `dec lit token` | 347 | Takes the negative sum and the (multiplier, suffix length); gives `TokBadInt` on overflow, `TokIntMin` for exactly 2^63 without a suffix, `TokBadInt` when the value times the multiplier passes the maximum, else `TokInt (value * multiplier)`. | |
-| `tok dec int` | 378 | Gives the token of a decimal integer with its unit suffix (`dec lit sum`, `unit suffix`, `dec lit token`). | |
-| `hex digit val` | 286 | Gives the value 0-15 of a hex digit character. | Any character that is not `0`-`9` or `A`-`F` is read as lower case (`c - 87`). |
-| `hex lit digits` | 279 | Counts the significant hex digits: `_` and leading zeros are not counted. | Tail call. |
-| `hex lit value` | 292 | Gives the value of the hex digits (`acc shl 4 or digit`), skipping `_`. | Tail call. |
-| `tok dec or real` | 385 | After the integer digits: when `.` and a digit follow, gives a real with the exponent that follows, if any; when an exponent follows the digits (`1e9`), a real; else `tok dec int` (FR-COMP-027, 1.1.2). | |
-| `scan exponent end` | 325 | The end of an exponent at `pos` (`e` or `E`, a sign or none, one digit at least), or `pos` when none starts there. | Tail calls into `scan dec end`. |
-| `tok real frac` | 320 | Gives `TokReal` with the source text of the number and the position after it. | The value stays a text. |
-| `tok number` | 391 | From the position of a digit: `0x` or `0X` starts a hex number, else a decimal or a real. | |
-| `tok hex number` | 298 | Gives `TokBadInt` when the literal has more than 16 significant hex digits, else `TokInt` with its value. | Reads the digits twice (count, then value). |
-| `tok ident` | 415 | Gives the token of the identifier at `pos` (`classify word`) and the position after it. | |
-| `tok dpipe ident` | 181 | For `\|\|` followed by a letter: gives one `TokIdent` that holds `\|\|` and the name (as in `\|\|map`). | |
-| `lex one tok` | 421 | Takes the position, its character `c` and the next one `c2`; gives one token and the position after it. Two-character operators are tested before one-character ones. A `[` that follows a letter, digit, `_` or `]` is `TokIdxLBracket`; `^` is `TokIdent "^"`. | A character that no clause knows gives `TokBadInt "char <code>"` (the last clause); the parser makes it the error "unknown character". Up to about 35 tests for a digit or a letter, which are tested last. |
-| `lex step` | 161 | Puts the token in front of the reversed accumulator, skips spaces and comments, and goes on with `lex loop at`. | `[tok] :: rev_acc` on the accumulator carried in tail calls. |
-| `lex loop` | 513 | Skips spaces and comments, then calls `lex loop at`. | |
-| `lex loop at` | 508 | At the end of the source: adds `TokEof` and reverses the accumulator. Else reads one token (`lex one tok`) and calls `lex step`. | Walks the whole source; one `list reverse` over all the tokens at the end. Mutual tail calls with `lex step`. |
-| `tokenize src` | 518 | Takes a source text; gives all its tokens, `TokEof` last, after the `layout` pass (from 1.1.11). | Walks the whole source once, then the tokens once. |
+| `int lit max` | 363 | Gives 9223372036854775807, computed as `(4611686018427387903 * 2) + 1`. | |
+| `int lit min` | 366 | Gives the Int minimum, computed as `(0 - max) - 1`. | |
+| `unit suffix` | 390 | Looks at the text after a number; gives (multiplier, suffix length): `_KB` 1024, `_MB` 1048576, `_GB` 1073741824, `_min` 60000, `_ms` 1, `_s` 1000, else (1, 0). | `_s` counts only when no letter, digit or `_` follows it; the other suffixes have no such test. |
+| `dec lit sum` | 384 | Sums the digits from `pos` to `end_n`, skipping `_`. The comment: the magnitude is accumulated as a negative number so that 2^63 is representable; it returns 1 on overflow. | Mutual tail calls with `dec lit step`. |
+| `dec lit step` | 377 | Adds one digit `d` to the negative sum; gives 1 when the sum would pass the Int minimum. | |
+| `bad int tok` | 298 | Gives `TokBadInt` with the source text from `pos` to `end_lit`, and `end_lit`. | |
+| `dec lit token` | 369 | Takes the negative sum and the (multiplier, suffix length); gives `TokBadInt` on overflow, `TokIntMin` for exactly 2^63 without a suffix, `TokBadInt` when the value times the multiplier passes the maximum, else `TokInt (value * multiplier)`. | |
+| `tok dec int` | 400 | Gives the token of a decimal integer with its unit suffix (`dec lit sum`, `unit suffix`, `dec lit token`). | |
+| `hex digit val` | 308 | Gives the value 0-15 of a hex digit character. | Any character that is not `0`-`9` or `A`-`F` is read as lower case (`c - 87`). |
+| `hex lit digits` | 301 | Counts the significant hex digits: `_` and leading zeros are not counted. | Tail call. |
+| `hex lit value` | 314 | Gives the value of the hex digits (`acc shl 4 or digit`), skipping `_`. | Tail call. |
+| `tok dec or real` | 407 | After the integer digits: when `.` and a digit follow, gives a real with the exponent that follows, if any; when an exponent follows the digits (`1e9`), a real; else `tok dec int` (FR-COMP-027, 1.1.2). | |
+| `scan exponent end` | 347 | The end of an exponent at `pos` (`e` or `E`, a sign or none, one digit at least), or `pos` when none starts there. | Tail calls into `scan dec end`. |
+| `tok real frac` | 342 | Gives `TokReal` with the source text of the number and the position after it. | The value stays a text. |
+| `tok number` | 413 | From the position of a digit: `0x` or `0X` starts a hex number, else a decimal or a real. | |
+| `tok hex number` | 320 | Gives `TokBadInt` when the literal has more than 16 significant hex digits, else `TokInt` with its value. | Reads the digits twice (count, then value). |
+| `tok ident` | 437 | Gives the token of the identifier at `pos` (`classify word`) and the position after it. | |
+| `tok dpipe ident` | 203 | For `\|\|` followed by a letter: gives one `TokIdent` that holds `\|\|` and the name (as in `\|\|map`). | |
+| `lex one tok` | 443 | Takes the position, its character `c` and the next one `c2`; gives one token and the position after it. Two-character operators are tested before one-character ones. A `[` that follows a letter, digit, `_` or `]` is `TokIdxLBracket`; `^` is `TokIdent "^"`. | A character that no clause knows gives `TokBadInt "char <code>"` (the last clause); the parser makes it the error "unknown character". Up to about 35 tests for a digit or a letter, which are tested last. |
+| `lex step` | 183 | Puts the token in front of the reversed accumulator, skips spaces and comments, and goes on with `lex loop at`. | `[tok] :: rev_acc` on the accumulator carried in tail calls. |
+| `lex loop` | 535 | Skips spaces and comments, then calls `lex loop at`. | |
+| `lex loop at` | 530 | At the end of the source: adds `TokEof` and reverses the accumulator. Else reads one token (`lex one tok`) and calls `lex step`. | Walks the whole source; one `list reverse` over all the tokens at the end. Mutual tail calls with `lex step`. |
+| `tokenize src` | 540 | Takes a source text; gives all its tokens, `TokEof` last, after the `layout` pass (from 1.1.11). | Walks the whole source once, then the tokens once. |
 
 
 ## Layout: the column of a line ends options (FR-COMP-041, 1.1.11) (lines 340-520)
@@ -71,16 +71,18 @@ Why a pass and not the column on every token: the parser has hundreds of functio
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `col mark` | 502 | Before the first token of a line, adds `TokLine col` (the column of that line). | Called by `lex loop at` for each token. |
-| `first on line`, `line begin` | 368 | Whether the token about to be read is the first of its line; where the line starts. | |
-| `column at`, `indent width` | 375 | The column of a position: a tab moves to the next multiple of 8; a byte that continues a UTF-8 character takes no width. | |
-| `layout`, `lay go` | 395 | Walks the tokens with the stack of levels, the column of the current line and whether the line is a `type` declaration; at `TokEof` ends every open level. | One pass; the output is built in reverse and turned once. |
-| `lay close all` | 128 | Adds one closer for each open level of options. | |
-| `lay mid` | 41 | A token in the middle of a line: `(` and `[` push `LayParen`; `)` and `]` end the lists opened inside them; a `\|` or `\|\|` after an opener starts an inline list; a written `\|.` or `\|\|.` becomes the error mark. | |
-| `opens options`, `ends with opener`, `last code` | 430 | Whether the last token written is `=`, `=>`, `->`, `(` or `[` (a list may start after it); whether a line ended with `=`, `=>` or `->`. | |
-| `lay close paren`, `lay drop paren` | 445 | At `)` or `]`: the closers of the lists opened since the matching bracket, and the stack without them. | |
-| `lay line`, `lay line kind` | 458 | The first token of a line: ends the levels the column leaves (`lay pop`), checks the line after an opener (`lay check indent`), then: a `\|` after an opener starts a list; a `\|` at the column of an open list is its next option; any other `\|` starts guards inside a block (`TokPipeInBlock`, guards after statements). `\|\|` the same with `LayDouble`. | |
-| `lay check indent` | 114 | After a line that ends with `=`, `=>` or `->`, a line that is not further right adds the error mark `layout indent`. | |
-| `next pipe option`, `next double option`, `pipe kind` | 485 | Whether a line at this column is the next option of the open list. | |
-| `lay pop`, `under newlines` | 503 | Ends every level whose line is further right than the new line, or at its column when the new line is not its next option (or the list started in the middle of a line); puts the closer before the newlines, where the parser looks for it. | |
-Functions documented: 62
+| `col mark` | 524 | Before the first token of a line, adds `TokLine col` (the column of that line). | Called by `lex loop at` for each token. |
+| `first on line`, `line begin` | 485 | Whether the token about to be read is the first of its line; where the line starts. | |
+| `column at`, `indent width` | 505 | The column of a position: a tab moves to the next multiple of 8; a byte that continues a UTF-8 character takes no width. | |
+| `layout`, `lay go` | 164 | Walks the tokens with the stack of levels, the column of the current line and whether the line is a `type` declaration; at `TokEof` ends every open level. | One pass; the output is built in reverse and turned once. |
+| `lay close all` | 142 | Adds one closer for each open level of options. | |
+| `lay mid` | 62 | A token in the middle of a line: `(` and `[` push `LayParen`; `)` and `]` end the lists opened inside them; a `\|` or `\|\|` after an opener starts an inline list; a written `\|.` or `\|\|.` becomes the error mark. | |
+| `opens options`, `ends with opener`, `last code` | 52 | Whether the last token written is `=`, `=>`, `->`, `(` or `[` (a list may start after it); whether a line ended with `=`, `=>` or `->`. | |
+| `lay close paren`, `lay drop paren` | 46 | At `)` or `]`: the closers of the lists opened since the matching bracket, and the stack without them. | |
+| `lay line`, `lay line kind` | 136 | The first token of a line, with the number of line breaks before it: ends the levels the column leaves and writes the breaks (`lay pop held`), checks the line after an opener (`lay check indent`), then: a `\|` after an opener starts a list; a `\|` at the column of an open list is its next option; any other `\|` starts guards inside a block (`TokPipeInBlock`, guards after statements). `\|\|` the same with `LayDouble`. | |
+| `lay check indent` | 105 | After a line that ends with `=`, `=>` or `->`, a line that is not further right adds the error mark `layout indent`. | |
+| `next pipe option`, `next double option`, `pipe kind` | 30 | Whether a line at this column is the next option of the open list. | |
+| `lay pop` | 96 | Ends every level whose line is further right than the new line, or at its column when the new line is not its next option (or the list started in the middle of a line); puts the closer on the output. | Since 1.1.20 no break stands at the head of the output when a level ends (`lay newlines`): the closer is put on it. `under newlines`, which put the closer under the breaks, is gone (FINDINGS B27). |
+| `lay newlines` | 149 | Counts the line breaks that come together and holds them back; at the first token of the next line gives their number to `lay line`; at `TokEof` writes the closers of every open level, then the breaks. | Since 1.1.20 (FINDINGS B27). |
+| `lay pop held`, `lay with newlines`, `push newlines` | 124 | Writes the closers of the levels the new line ends on the tokens already written, then the held breaks: the closers stand before the breaks, as the parser reads them. After an opener and a line not further right, the breaks, then the error mark, then the closers (the order of 1.1.11). | Each closer and each break is one cell put on the head of the output. Up to 1.1.19 the breaks were written first and each closer was put under them (`under newlines`): the runtime copied the output for each closer, so the pass grew with the square of the text (16 s of the 31 s build of the compiler). Not chosen: keeping `under newlines` and changing how the runtime takes a list apart (a change of every program, for one use). |
+Functions documented: 65

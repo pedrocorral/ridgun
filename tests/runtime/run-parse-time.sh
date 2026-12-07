@@ -1,6 +1,6 @@
 #!/bin/sh
 # @tests TS-COMP-013
-# aspect: speed, result, memory
+# aspect: speed, result, memory, neighbours
 # The time of the phase "parse" grows with the size of the program, not with its square.
 # Two programs are built at a size N and at 2N; the phase "parse" of the second takes at most
 # 3 times the first plus 300 ms (twice the work, with room for noise), and each program prints
@@ -36,6 +36,10 @@
 #      by the column of the next line, one line leaving two levels at once (FR-COMP-041,
 #      1.1.11): 1000 and 2000. The lexer reads the column of every line. The same bound of time
 #      on the phase "parse", and of memory as in 5; the program prints the sum.
+#   9. The phase "tokenize" of the programs of 8 at 2000 and 4000, and of 1: the same bound of
+#      time, and the 4000 of 8 within 2000 ms (FINDINGS B27: the layout pass of the lexer put
+#      each end of a level under the line breaks written before it, and 1.1.19 spent 7.3 s on
+#      the 2000 of 8; the breaks are now held back, `lay newlines`).
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -434,6 +438,22 @@ tl=$(parse_ms layout large.ridgun large)
 check "options ended by the column of a line" 1000 2000 "$ts" "$tl" layout/small.log layout/large.log
 prints "options ended by the column of a line" layout/large "$(layout_total 2000)"
 memory "options ended by the column of a line" 1000 2000 "$(peak_kb layout small.ridgun)" "$(peak_kb layout large.ridgun)"
+
+# 9. The phase "tokenize" (FINDINGS B27): the cases above measure "parse" only, and up to 1.1.19
+# the layout pass of the lexer took 7.3 s of "tokenize" for the 2000 functions of 8.
+gen_layout 4000 layout/huge.ridgun
+ts=$(parse_ms layout large.ridgun large tokenize)
+tl=$(parse_ms layout huge.ridgun huge tokenize)
+check "tokenize, options ended by the column of a line" 2000 4000 "$ts" "$tl" layout/large.log layout/huge.log
+if [ "$tl" -gt 0 ] && [ "$tl" -le 2000 ]; then
+  echo "ok    parse time, tokenize of 4000 functions with options: $tl ms (at most 2000)"
+else
+  echo "FAIL  parse time, tokenize of 4000 functions with options: $tl ms (at most 2000)"
+  failed=1
+fi
+ts=$(parse_ms family small.ridgun small tokenize)
+tl=$(parse_ms family large.ridgun large tokenize)
+check "tokenize, functions of one family (no options)" 2000 4000 "$ts" "$tl" family/small.log family/large.log
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"

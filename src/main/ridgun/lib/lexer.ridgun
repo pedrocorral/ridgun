@@ -16,6 +16,27 @@ import ast
 -- is inside the line; or a parenthesis.
 type LayLevel = LayPipe Int Bool | LayDouble Int Bool | LayParen
 
+fn :: ends with opener RToken => Bool
+      ends with opener TokEquals =  True
+      ends with opener TokFatArrow =  True
+      ends with opener TokArrow =  True
+      ends with opener _ =  False
+
+fn :: last code [RToken] => RToken
+      last code (TokNewline:rest) =  last code rest
+      last code (t:_) =  t
+      last code [] =  TokNewline
+
+fn :: next pipe option [LayLevel] Int => Bool
+      next pipe option ((LayPipe k False):_) c =  k == c
+      next pipe option ((LayPipe _ True):_) _ =  True
+      next pipe option _ _ =  False
+
+fn :: next double option [LayLevel] Int => Bool
+      next double option ((LayDouble k False):_) c =  k == c
+      next double option ((LayDouble _ True):_) _ =  True
+      next double option _ _ =  False
+
 fn :: lay drop paren [LayLevel] => [LayLevel]
       lay drop paren (LayParen:rest) =  rest
       lay drop paren ((LayPipe _ _):rest) =  lay drop paren rest
@@ -54,31 +75,6 @@ fn :: lay mid RToken [RToken] [LayLevel] Int Bool [RToken] => [RToken]
       lay mid TokDoublePipeDot rest levels col intype out =  lay go rest levels col intype ([TokBadInt "layout ||."] :: out)
       lay mid t rest levels col intype out =  lay go rest levels col intype ([t] :: out)
 
-fn :: under newlines [RToken] [RToken] => [RToken]
-      under newlines toks (TokNewline:rest) =  [TokNewline] :: (under newlines toks rest)
-      under newlines toks out =  toks :: out
-
-fn :: ends with opener RToken => Bool
-      ends with opener TokEquals =  True
-      ends with opener TokFatArrow =  True
-      ends with opener TokArrow =  True
-      ends with opener _ =  False
-
-fn :: last code [RToken] => RToken
-      last code (TokNewline:rest) =  last code rest
-      last code (t:_) =  t
-      last code [] =  TokNewline
-
-fn :: next pipe option [LayLevel] Int => Bool
-      next pipe option ((LayPipe k False):_) c =  k == c
-      next pipe option ((LayPipe _ True):_) _ =  True
-      next pipe option _ _ =  False
-
-fn :: next double option [LayLevel] Int => Bool
-      next double option ((LayDouble k False):_) c =  k == c
-      next double option ((LayDouble _ True):_) _ =  True
-      next double option _ _ =  False
-
 -- A `|` at the start of a line: right after `=`, `=>` or `->` it starts options; at the column of
 -- options whose `|` starts their line, or further right than options that start inside a line, it is
 -- their next option; after the lines of a block it starts options inside that block.
@@ -96,20 +92,15 @@ fn :: lay line kind RToken [RToken] ([LayLevel], [RToken]) Int Bool Bool => [RTo
 
 -- A line at column c ends options of a line further right, options that start inside a line at its
 -- column, and options that start a line at its column unless it is their next option. The ends go
--- before the line break, at the end of the line above.
+-- before the line break, at the end of the line above: the breaks are held back (`lay pop held`).
 fn :: lay pop [LayLevel] Int Int [RToken] => [LayLevel] [RToken]
       lay pop ((LayPipe k inline):rest) c kind out =
-        | c < k or (c == k and (inline or kind != 1)) => lay pop rest c kind (under newlines [TokPipeDot] out)
+        | c < k or (c == k and (inline or kind != 1)) => lay pop rest c kind ([TokPipeDot] :: out)
         | otherwise => ([LayPipe k inline] :: rest, out)
       lay pop ((LayDouble k inline):rest) c kind out =
-        | c < k or (c == k and (inline or kind != 2)) => lay pop rest c kind (under newlines [TokDoublePipeDot] out)
+        | c < k or (c == k and (inline or kind != 2)) => lay pop rest c kind ([TokDoublePipeDot] :: out)
         | otherwise => ([LayDouble k inline] :: rest, out)
       lay pop levels _ _ out =  (levels, out)
-
-fn :: pipe kind RToken => Int
-      pipe kind TokPipe =  1
-      pipe kind TokDoublePipe =  2
-      pipe kind _ =  0
 
 fn :: lay check indent Bool Int Int [RToken] => [RToken]
       lay check indent True c col out =
@@ -117,25 +108,56 @@ fn :: lay check indent Bool Int Int [RToken] => [RToken]
         | otherwise => out
       lay check indent False _ _ out =  out
 
--- The first token of a line, at column c. A line at column 0 is a declaration: it ends every level;
--- `type` starts a declaration whose `|` are variants.
-fn :: lay line RToken [RToken] [LayLevel] Int Int Bool [RToken] => [RToken]
-      lay line t rest levels col c intype out =
+fn :: push newlines Int [RToken] => [RToken]
+      push newlines 0 out =  out
+      push newlines n out =  push newlines (n - 1) ([TokNewline] :: out)
+
+fn :: lay with newlines Int ([LayLevel], [RToken]) => [LayLevel] [RToken]
+      lay with newlines n (levels, out) =  (levels, push newlines n out)
+
+-- The ends of the levels a line closes go before the line breaks above it. The breaks are held back
+-- (`n`) until the first token of the line is known, so the ends are put on the tokens already
+-- written and the breaks after them. Up to 1.1.19 the breaks were written first and each end was
+-- put under them (`under newlines`), which copied every token written so far: the layout of the
+-- text of the compiler took 16 s of a build (FINDINGS B27). After a line that ends with an opener
+-- and a line not further right, the error token comes before the ends, as before.
+fn :: lay pop held [LayLevel] Int Int Bool Int Int [RToken] => [LayLevel] [RToken]
+      lay pop held levels c kind opener col n out =
+        | opener and (c <= col) => lay pop levels c kind (lay check indent opener c col (push newlines n out))
+        | otherwise => lay with newlines n (lay pop levels c kind out)
+
+fn :: pipe kind RToken => Int
+      pipe kind TokPipe =  1
+      pipe kind TokDoublePipe =  2
+      pipe kind _ =  0
+
+-- The first token of a line, at column c, after n line breaks. A line at column 0 is a declaration:
+-- it ends every level; `type` starts a declaration whose `|` are variants.
+fn :: lay line RToken [RToken] [LayLevel] Int Int Bool Int [RToken] => [RToken]
+      lay line t rest levels col c intype n out =
         intype2 = (c == 0 and (t == TokType)) or (c > 0 and intype)
         opener = ends with opener (last code out)
-        lay line kind t rest (lay pop levels c (pipe kind t) (lay check indent opener c col out)) c intype2 opener
+        lay line kind t rest (lay pop held levels c (pipe kind t) opener col n out) c intype2 opener
 
 fn :: lay close all [LayLevel] [RToken] => [RToken]
       lay close all [] out =  out
-      lay close all ((LayPipe _ _):rest) out =  lay close all rest (under newlines [TokPipeDot] out)
-      lay close all ((LayDouble _ _):rest) out =  lay close all rest (under newlines [TokDoublePipeDot] out)
+      lay close all ((LayPipe _ _):rest) out =  lay close all rest ([TokPipeDot] :: out)
+      lay close all ((LayDouble _ _):rest) out =  lay close all rest ([TokDoublePipeDot] :: out)
       lay close all (LayParen:rest) out =  lay close all rest out
+
+-- Line breaks: counted, and written with the first token of the next line (`lay line`).
+fn :: lay newlines Int [RToken] [LayLevel] Int Bool [RToken] => [RToken]
+      lay newlines n (TokNewline:rest) levels col intype out =  lay newlines (n + 1) rest levels col intype out
+      lay newlines n ((TokLine c):(t:rest)) levels col intype out =  lay line t rest levels col c intype n out
+      lay newlines n (TokEof:rest) levels col intype out =  lay go rest [] col intype ([TokEof] :: (push newlines n (lay close all levels out)))
+      lay newlines n rest levels col intype out =  lay go rest levels col intype (push newlines n out)
 
 -- lay go tokens levels col intype out: col is the column of the line being read, intype True inside
 -- a `type` declaration (its `|` are variants).
 fn :: lay go [RToken] [LayLevel] Int Bool [RToken] => [RToken]
       lay go [] _ _ _ out =  list reverse out
-      lay go ((TokLine c):(t:rest)) levels col intype out =  lay line t rest levels col c intype out
+      lay go (TokNewline:rest) levels col intype out =  lay newlines 1 rest levels col intype out
+      lay go ((TokLine c):(t:rest)) levels col intype out =  lay line t rest levels col c intype 0 out
       lay go (TokEof:rest) levels col intype out =  lay go rest [] col intype ([TokEof] :: (lay close all levels out))
       lay go (t:rest) levels col intype out =  lay mid t rest levels col intype out
 
