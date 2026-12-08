@@ -2196,15 +2196,15 @@ fn :: copy finish [RFnDef] RCopyState => [RFnDef]
         rewritten :: made :: (copy helper fndefs)
 
 fn :: copy find ends String [RTypeDef] => Bool RTypeDef
-      copy find ends _ [] =  (False, TypeDef "" [] [])
-      copy find ends sfx ((TypeDef n vs fs):ts) =
-        | (str len n) > (str len sfx) and (str slice n ((str len n) - (str len sfx)) (str len n)) == sfx => (True, TypeDef n vs fs)
+      copy find ends _ [] =  (False, TypeDef "" [] [] [])
+      copy find ends sfx ((TypeDef n tdps vs fs):ts) =
+        | (str len n) > (str len sfx) and (str slice n ((str len n) - (str len sfx)) (str len n)) == sfx => (True, TypeDef n tdps vs fs)
         | otherwise => copy find ends sfx ts
 
 fn :: copy find exact String [RTypeDef] => Bool RTypeDef
-      copy find exact _ [] =  (False, TypeDef "" [] [])
-      copy find exact w ((TypeDef n vs fs):ts) =
-        | n == w => (True, TypeDef n vs fs)
+      copy find exact _ [] =  (False, TypeDef "" [] [] [])
+      copy find exact w ((TypeDef n tdps vs fs):ts) =
+        | n == w => (True, TypeDef n tdps vs fs)
         | otherwise => copy find exact w ts
 
 -- The type of that name, or else the one whose name ends with `.` and that name (a module prefix).
@@ -2217,7 +2217,7 @@ fn :: copy find def String [RTypeDef] => Bool RTypeDef
 
 fn :: copy resolve type String [RTypeDef] => String
       copy resolve type w tys =  copy find def w tys ->
-        | (True, (TypeDef n _ _)) => n
+        | (True, (TypeDef n _ _ _)) => n
         | otherwise => w
 
 fn :: copy words mutable [String] [String] [RTypeDef] => Bool
@@ -2290,9 +2290,9 @@ fn :: copy variant cases [RVariant] [String] [String] [String] [RTypeDef] [RFnCa
 
 -- A record is made again with its constructor; a type with variants gets one case for each.
 fn :: copy def cases RTypeDef [String] [String] [RTypeDef] RCopyState => [RFnCase] RCopyState
-      copy def cases (TypeDef _ vs []) targs muts tys st =
+      copy def cases (TypeDef _ tdps vs []) targs muts tys st =
         copy variant cases vs (copy poly vars vs []) targs muts tys [] st
-      copy def cases (TypeDef n _ fs) targs muts tys st =
+      copy def cases (TypeDef n _ _ fs) targs muts tys st =
         texts = (fs map (| TypeField _ t _ => t)) map (t => copy subst t (copy poly vars [] fs) targs)
         vars = copy var names "__f" 0 (list len texts) []
         copy args texts vars muts tys [] st -> (| (args, st1) =>
@@ -2344,8 +2344,8 @@ fn :: copy cases by RType [String] [RTypeDef] RCopyState => [RFnCase] RCopyState
           | otherwise => rtype to str e
         copy list case (copy fn for row muts tys st)
       copy cases by (TyTuple ((TyVar h):targs)) muts tys st =  copy find def h tys ->
-        | (True, (TypeDef n vs fs)) =>
-          | (copy poly vars vs fs) != [] => copy def cases (TypeDef n vs fs) (targs map (a => rtype to str a)) muts tys st
+        | (True, (TypeDef n tdps vs fs)) =>
+          | (copy poly vars vs fs) != [] => copy def cases (TypeDef n tdps vs fs) (targs map (a => rtype to str a)) muts tys st
           | otherwise => copy tuple cases ([TyVar h] :: targs) muts tys st
         | otherwise => copy tuple cases ([TyVar h] :: targs) muts tys st
       copy cases by (TyTuple ts) muts tys st =  copy tuple cases ts muts tys st
@@ -2405,7 +2405,7 @@ fn :: copy variant texts [RVariant] [String] => [String]
 
 fn :: copy mut step [RTypeDef] [RTypeDef] [String] [String] => [String]
       copy mut step _ [] _ acc =  acc
-      copy mut step tys ((TypeDef n vs fs):ts) names acc =  (fs map (| TypeField _ t _ => t)) :: (copy variant texts vs []) ->
+      copy mut step tys ((TypeDef n tdps vs fs):ts) names acc =  (fs map (| TypeField _ t _ => t)) :: (copy variant texts vs []) ->
         | texts =>
           | (not (list contains acc n)) and (copy texts mutable texts names tys) => copy mut step tys ts names (acc :: [n])
           | otherwise => copy mut step tys ts names acc
@@ -2419,7 +2419,7 @@ fn :: copy mut grow [RTypeDef] [String] => [String]
 
 fn :: copy mut seeds [RTypeDef] [String] => [String]
       copy mut seeds [] acc =  acc
-      copy mut seeds ((TypeDef n _ fs):ts) acc =
+      copy mut seeds ((TypeDef n _ _ fs):ts) acc =
         | has writable field fs => copy mut seeds ts (acc :: [n])
         | otherwise => copy mut seeds ts acc
 
@@ -2603,7 +2603,7 @@ fn :: collect fields base String [RField] Int [RTypeDef] (RNameMap Bool) [RField
 -- first of them; `ts`: the types that come after it.
 fn :: collect fields walk [RField] Int [RTypeDef] (RNameMap Bool) [RFieldEntry] => [RFieldEntry]
       collect fields walk [] _ [] _ acc =  acc
-      collect fields walk [] _ ((TypeDef _ _ fields):ts) seen acc =  collect fields walk fields 0 ts seen acc
+      collect fields walk [] _ ((TypeDef _ _ _ fields):ts) seen acc =  collect fields walk fields 0 ts seen acc
       collect fields walk ((TypeField fname _ _):fs) idx ts seen acc =
         | str set has seen fname => collect fields base fname fs idx ts seen acc
         | otherwise => collect fields base fname fs idx ts (str set add seen fname) (acc :: [FieldEntry fname idx])
@@ -3110,7 +3110,7 @@ fn :: field alts of [RField] String Int Int [RFieldAlt] => [RFieldAlt]
 
 fn :: collect field alts [RTypeDef] [RFieldAlt] => [RFieldAlt]
       collect field alts [] acc =  acc
-      collect field alts ((TypeDef name _ fields):ts) acc =
+      collect field alts ((TypeDef name _ _ fields):ts) acc =
         collect field alts ts (field alts of fields (ident base name name) (list len fields) 0 acc)
 
 -- The pool starts with these strings, in this order, so their offsets are
@@ -3439,7 +3439,7 @@ fn :: add big field marks of [RField] (RNameMap Int) => RNameMap Int
 -- Marks "#fb f" in the field map for a field whose type is a list or a String.
 fn :: add big field marks [RTypeDef] (RNameMap Int) => RNameMap Int
       add big field marks [] mp =  mp
-      add big field marks ((TypeDef _ _ fields):ts) mp =
+      add big field marks ((TypeDef _ _ _ fields):ts) mp =
         add big field marks ts (add big field marks of fields mp)
 
 fn :: non neg int Int => Int
@@ -3650,7 +3650,7 @@ fn :: field list giving functions [RField] (RNameMap Bool) => RNameMap Bool
 
 fn :: fields giving functions [RTypeDef] (RNameMap Bool) => RNameMap Bool
       fields giving functions [] acc =  acc
-      fields giving functions ((TypeDef _ _ fields):ts) acc =  fields giving functions ts (field list giving functions fields acc)
+      fields giving functions ((TypeDef _ _ _ fields):ts) acc =  fields giving functions ts (field list giving functions fields acc)
 
 fn :: is overloadable binop name String => Bool
       is overloadable binop name "+"    =  True

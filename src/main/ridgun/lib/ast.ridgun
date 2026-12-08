@@ -42,7 +42,9 @@ type RVariant = TypeVariant String [String]
 -- The Bool is True for a field declared `mut` (FR-COMP-037).
 type RField = TypeField String String Bool
 
-type RTypeDef = TypeDef String [RVariant] [RField]
+-- A type declaration: its name, its parameters in their order (`type Pair A B`), its variants
+-- and its fields.
+type RTypeDef = TypeDef String [String] [RVariant] [RField]
 
 -- 10. Complete Parsed Program
 type RProgram = Program [RFnDef] [RTypeDef]

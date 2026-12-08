@@ -143,7 +143,7 @@ fn :: drop tensor infos [RTypeError] [RTypeError] => [RTypeError]
 
 fn :: builtin typedefs => [RTypeDef]
       builtin typedefs =
-        [TypeDef "SysOs" [TypeVariant "Linux" [], TypeVariant "MacOS" [], TypeVariant "Windows" []] [], TypeDef "SysArch" [TypeVariant "X86_64" [], TypeVariant "Arm64" []] [], TypeDef "Maybe" [TypeVariant "Nothing" [], TypeVariant "Some" ["A"]] []]
+        [TypeDef "SysOs" [] [TypeVariant "Linux" [], TypeVariant "MacOS" [], TypeVariant "Windows" []] [], TypeDef "SysArch" [] [TypeVariant "X86_64" [], TypeVariant "Arm64" []] [], TypeDef "Maybe" ["A"] [TypeVariant "Nothing" [], TypeVariant "Some" ["A"]] []]
 
 fn :: typedef entry name String Int => String
       typedef entry name e bar =
@@ -188,7 +188,7 @@ fn :: poly tag for tdef [RVariant] [RField] => String
 
 fn :: collect typedef names [RTypeDef] => [String]
       collect typedef names []         =  []
-      collect typedef names ((TypeDef name vars fields):ts) =
+      collect typedef names ((TypeDef name tdps vars fields):ts) =
         [(name + (collect embedded tags vars) + (poly tag for tdef vars fields))] :: (collect typedef names ts)
 
 fn :: rtype list to str [RType] => String
@@ -371,14 +371,17 @@ fn :: qualify declared adt list (RNameMap String) [RType] => [RType]
       qualify declared adt list _ [] = []
       qualify declared adt list tnames (t:ts) = [qualify declared adt tnames t] :: (qualify declared adt list tnames ts)
 
+-- A declared type with parameters is a `TyCon`: `Box Int` (written as a tuple whose head is
+-- the type) is `TyCon "Box" [Int]`; `Box` alone is `TyCon "Box" []`, its arguments not written.
 fn :: qualify declared adt (RNameMap String) RType              => RType
       qualify declared adt tnames   (TyVar s) =
+        | str contains (lookup declared adt entry tnames s) "|poly" => TyCon s []
         | (lookup declared adt entry tnames s) != "" => TyVar ("adt:" + (lookup declared adt entry tnames s))
         | otherwise => TyVar s
       qualify declared adt tnames   (TyList inner)     =  TyList (qualify declared adt tnames inner)
       qualify declared adt tnames   (TyCon n args)     =  TyCon n (qualify declared adt list tnames args)
       qualify declared adt tnames   (TyTuple ((TyVar head_s):rest)) =
-        | str contains (lookup declared adt entry tnames head_s) "|poly" => TyVar ("adt:" + (lookup declared adt entry tnames head_s))
+        | str contains (lookup declared adt entry tnames head_s) "|poly" => TyCon head_s (qualify declared adt list tnames rest)
         | otherwise => TyTuple (qualify declared adt list tnames ([TyVar head_s] :: rest))
       qualify declared adt tnames   (TyTuple elems)    =  TyTuple (qualify declared adt list tnames elems)
       qualify declared adt tnames   (TyVariadic inner) =  TyVariadic (qualify declared adt tnames inner)
@@ -467,20 +470,19 @@ fn :: register record helpers (RNameMap String) String RType [RField] ([RTypeBin
         fns2 = register field accessors tnames fields adt_ty fns1
         (locals, fns2, seen)
 
--- The type a declaration gives its constructors. `Maybe` is a `TyCon` with its variable, so
--- `Some n` is a `Maybe` of the type of `n` (`Some 3` where a `Maybe String` is expected stops the
--- build). The other declared types are still their entry `adt:…` until `TypeDef` keeps the
--- order of its parameters (TASK-0116 step 4, next part).
-fn :: declared type of (RNameMap String) String => RType
-      declared type of _ "Maybe" =  TyCon "Maybe" [TyVar "A"]
-      declared type of tnames name =  qualify declared adt tnames (parse type str name)
+-- The type a declaration gives its constructors: a type with parameters is a `TyCon` with
+-- them as variables (`Maybe A`, `Box T`), so `Some n` is a `Maybe` of the type of `n`; a type
+-- without parameters is its entry `adt:…` (ADR-0029 point 2, TASK-0116 step 4).
+fn :: declared type of (RNameMap String) String [String] => RType
+      declared type of tnames name [] =  qualify declared adt tnames (parse type str name)
+      declared type of _ name tdps =  TyCon name (tdps map (p => TyVar p))
 
 fn :: register typedef (RNameMap String) RTypeDef [RTypeBind] [RTypeBind] (RNameMap Bool) => [RTypeBind] [RTypeBind] (RNameMap Bool)
-      register typedef tnames (TypeDef name vars []) locals fns seen =
-        adt_ty = declared type of tnames name
+      register typedef tnames (TypeDef name tdps vars []) locals fns seen =
+        adt_ty = declared type of tnames name tdps
         register variants tnames name vars adt_ty locals fns seen
-      register typedef tnames (TypeDef name vars fields) locals fns seen =
-        adt_ty = declared type of tnames name
+      register typedef tnames (TypeDef name tdps vars fields) locals fns seen =
+        adt_ty = declared type of tnames name tdps
         v_res = register variants tnames name vars adt_ty locals fns seen
         register record helpers tnames name adt_ty fields v_res
 
@@ -695,7 +697,7 @@ fn :: typedef mentions (RNameMap String) [RVariant] [RField] [String] => Bool
 
 fn :: mutable names step (RNameMap String) [RTypeDef] [String] [String] => [String]
       mutable names step _ [] _ acc =  acc
-      mutable names step tnames ((TypeDef name vs fs):ts) names acc =
+      mutable names step tnames ((TypeDef name tdps vs fs):ts) names acc =
         | list contains acc ("T:" + (shown adt name tnames name)) => mutable names step tnames ts names acc
         | typedef mentions tnames vs fs names => mutable names step tnames ts names (acc :: ["T:" + (shown adt name tnames name)])
         | otherwise => mutable names step tnames ts names acc
@@ -711,7 +713,7 @@ fn :: has writable field [RField] => Bool
 
 fn :: mutable seeds (RNameMap String) [RTypeDef] [String] => [String]
       mutable seeds _ [] acc =  acc
-      mutable seeds tnames ((TypeDef name _ fs):ts) acc =
+      mutable seeds tnames ((TypeDef name _ _ fs):ts) acc =
         | has writable field fs => mutable seeds tnames ts (acc :: ["T:" + (shown adt name tnames name)])
         | otherwise => mutable seeds tnames ts acc
 
@@ -776,7 +778,7 @@ fn :: itype to rtype (RNameMap String) IType => RType
       itype to rtype tnames (ICon "List" (e:[])) =  TyList (itype to rtype tnames e)
       itype to rtype tnames (ICon "Tuple" ts) =  TyTuple (itypes to rtypes tnames ts)
       itype to rtype tnames (ICon "Tensor" (e:[])) =  TyTensor (itype to rtype tnames e) []
-      itype to rtype tnames (ICon "Maybe" (x:[])) =  make option type (itype to rtype tnames x)
+      itype to rtype tnames (ICon c (x:xs)) =  TyCon c (itypes to rtypes tnames ([x] :: xs))
       itype to rtype tnames (ICon c []) =  qualify declared adt tnames (TyVar c)
       itype to rtype tnames (IFun ps r) =  TyFun (itypes to rtypes tnames ps) (itype to rtype tnames r)
       itype to rtype _ _ =  TyVar "_any"
@@ -844,15 +846,12 @@ fn :: is plain type name String => Bool
       is plain type name s =  (str len s) > 1 and (str char at s 0) >= 65 and (str char at s 0) <= 90 and (plain name from s 1)
 
 -- A `TyVar` as a type of `infer`: a letter of a signature is a variable; a declared type without
--- parameters is that type; `Maybe T` is `Maybe` of T; a generic declared type (its arguments are
--- lost in `RType` until step 4), `_any`, `_empty` and any other form are a variable named by its
--- place (`path`), which a use renews as an unknown: less is known, nothing wrong is said. The
--- built-in `Maybe` is the one generic type whose parameter is known here: `adt:Maybe` is its
--- declared form `Maybe A`, so `Some : A => Maybe A` and `Nothing : Maybe A`.
+-- parameters is that type; `_any`, `_empty` and any other form are a variable named by its
+-- place (`path`), which a use renews as an unknown: less is known, nothing wrong is said. A
+-- declared type with parameters is a `TyCon` (`rtype to itype`).
 fn :: tyvar to itype String String => IType
       tyvar to itype s path =
         | is sig letter s => IVar s
-        | s == "adt:Maybe" or (str starts with s "adt:Maybe|") => ICon "Maybe" [IVar "A"]
         | (str starts with s "adt:") and not (str contains s "|poly") => ICon (rtype to str (TyVar s)) []
         | (is plain type name s) and s != "Maybe" => ICon s []
         | otherwise => IVar ("_" + path)
@@ -871,6 +870,7 @@ fn :: rtype to itype RType String => IType
       rtype to itype (TyTensor e _) path =  ICon "Tensor" [rtype to itype e (path + "t")]
       rtype to itype (TyFun ps r) path =  IFun (rtypes to itypes ps path 0) (rtype to itype r (path + "r"))
       rtype to itype (TyVar s) path =  tyvar to itype s path
+      rtype to itype (TyCon _ []) path =  IVar ("_" + path)
       rtype to itype (TyCon n args) path =  ICon n (rtypes to itypes args (path + "c") 0)
       rtype to itype _ path =  IVar ("_" + path)
 
@@ -1168,6 +1168,12 @@ fn :: adt accepts prim String RType    => Bool
       adt accepts prim a      TyBool   =  str contains a "|prim:Bool"
       adt accepts prim _      _        =  False
 
+-- A declared type with parameters (`TyCon n`) meets a type written as a variable: a variable
+-- of a signature or an unknown takes it; a declared type that embeds `n` as a variant
+-- (`|adt:n` in its entry) accepts it; the name alone is the type.
+fn :: con meets var String String => Bool
+      con meets var n v =  (is poly type var v) or v == n or ((str starts with v "adt:") and (str contains v ("|adt:" + n)))
+
 fn :: types list compatible [RType] [RType] => Bool
       types list compatible []      []      =  True
       types list compatible (a:as)  (b:bs) =
@@ -1196,9 +1202,9 @@ fn :: types compatible RType              RType              => Bool
         | (is poly type var a) or (is poly type var b) => True
         | (str starts with a "adt:") and (str starts with b "adt:") and ((str contains a b) or (str contains b a) or (str contains a ("adt:" + (rtype to str (TyVar b)))) or (str contains b ("adt:" + (rtype to str (TyVar a))))) => True
         | otherwise => False
-      types compatible (TyCon a as)       (TyCon b bs)       =  a == b and (types list compatible as bs)
-      types compatible (TyCon "Maybe" _)  (TyVar b)          =  (is poly type var b) or (str starts with b "adt:Maybe")
-      types compatible (TyVar a)          (TyCon "Maybe" _)  =  (is poly type var a) or (str starts with a "adt:Maybe")
+      types compatible (TyCon a as)       (TyCon b bs)       =  a == b and (((list len as) == 0) or ((list len bs) == 0) or (types list compatible as bs))
+      types compatible (TyCon a _)        (TyVar b)          =  con meets var a b
+      types compatible (TyVar a)          (TyCon b _)        =  con meets var b a
       types compatible (TyVar "Agent")    (TyTuple ((TyVar "Agent"):_)) = True
       types compatible (TyTuple ((TyVar "Agent"):_)) (TyVar "Agent") = True
       types compatible (TyVar "Agent")    (TyTuple ((TyVar "SinkAgent"):_)) = True
@@ -1268,6 +1274,25 @@ fn :: bind int pats [RPattern] [RTypeBind] [RTypeBind] => [RTypeBind]
         locals1 = bind pattern p TyInt locals fns
         bind int pats ps locals1 fns
 
+-- The types of the arguments of a constructor taken apart where its type has arguments: the
+-- variables of the declaration are those arguments (`Some v` on a `Maybe Int` binds `v : Int`;
+-- `Full x` on a `Box String` binds `x : String`).
+fn :: con ctor params [RTypeBind] String String [RType] Int => [RType]
+      con ctor params fns c tn targs ar =  (lookup con ctor fns c tn ar) ->
+        | (True, (TyFun ps (TyCon _ vars))) => subst poly type list ps (con var binds vars targs)
+        | otherwise => ctor param types for fns c (TyCon tn targs) ar
+
+fn :: lookup con ctor [RTypeBind] String String Int => Bool RType
+      lookup con ctor [] _ _ _ =  (False, TyUnit)
+      lookup con ctor ((TypeBind k (TyFun ps (TyCon m vars))):rest) c tn ar =
+        | k == c and m == tn and (list len ps) == ar => (True, TyFun ps (TyCon m vars))
+        | otherwise => lookup con ctor rest c tn ar
+      lookup con ctor (_:rest) c tn ar =  lookup con ctor rest c tn ar
+
+fn :: con var binds [RType] [RType] => [RTypeBind]
+      con var binds ((TyVar v):vs) (t:ts) =  [TypeBind v t] :: (con var binds vs ts)
+      con var binds _ _ =  []
+
 fn :: bind pattern RPattern RType [RTypeBind] [RTypeBind] => [RTypeBind]
       bind pattern (PatVar v) expected locals _ =
         put type bind locals v expected
@@ -1282,8 +1307,8 @@ fn :: bind pattern RPattern RType [RTypeBind] [RTypeBind] => [RTypeBind]
         locals1 = bind pattern t_pat (tensor pat expected expected) locals fns
         bind int pats dim_pats locals1 fns
       bind pattern (PatCtor ctor_name args) expected locals fns =  (ctor_name, args, expected) ->
-        | ("Some", (sub_p:[]), (TyCon "Maybe" (inner_ty:[]))) =>
-          bind pattern sub_p inner_ty locals fns
+        | (_, _, (TyCon tn (targ:targs))) =>
+          bind tuple pats args (con ctor params fns ctor_name tn ([targ] :: targs) (pat list arity args)) 0 locals fns
         | otherwise =>
           param_tys = ctor param types for fns ctor_name expected (pat list arity args)
           bind tuple pats args param_tys 0 locals fns
@@ -2018,6 +2043,9 @@ fn :: tys have tensor [RType] [RTypeBind] [String] => Bool
 
 fn :: adt has tensor [RTypeBind] String [RTypeBind] [String] => Bool
       adt has tensor [] _ _ _ =  False
+      adt has tensor ((TypeBind k (TyFun arg_tys (TyCon m _))):rest) n fns seen =
+        | m == n and (is upper ident (ident base name k)) and (tys have tensor arg_tys fns seen) => True
+        | otherwise => adt has tensor rest n fns seen
       adt has tensor ((TypeBind k (TyFun arg_tys (TyVar m))):rest) n fns seen =
         | m == n and (is upper ident (ident base name k)) and (tys have tensor arg_tys fns seen) => True
         | otherwise => adt has tensor rest n fns seen
@@ -2029,7 +2057,10 @@ fn :: ty has tensor RType [RTypeBind] [String] => Bool
       ty has tensor (TyTensor _ _) _ _ =  True
       ty has tensor (TyList t) fns seen =  ty has tensor t fns seen
       ty has tensor (TyTuple ts) fns seen =  tys have tensor ts fns seen
-      ty has tensor (TyCon _ ts) fns seen =  tys have tensor ts fns seen
+      ty has tensor (TyCon n ts) fns seen =
+        | tys have tensor ts fns seen => True
+        | list contains seen n => False
+        | otherwise => adt has tensor fns n fns ([n] :: seen)
       ty has tensor (TyVar n) fns seen =
         | list contains seen n => False
         | otherwise => adt has tensor fns n fns ([n] :: seen)

@@ -6,7 +6,6 @@
 --   7
 -- max-cpu-ms: 150
 
-type MaybeInt = Some Int | Nothing
 
 fn :: slow Int => Int
       slow n =
@@ -16,7 +15,7 @@ fn :: slow Int => Int
 fn :: poll (Agent Int Int) Int => Int
       poll ag tries =  poll result ag tries (try receive from ag)
 
-fn :: poll result (Agent Int Int) Int MaybeInt => Int
+fn :: poll result (Agent Int Int) Int (Maybe Int) => Int
       poll result _  _     (Some n) =  n
       poll result ag tries Nothing =
         | tries <= 0 => 0 - 1

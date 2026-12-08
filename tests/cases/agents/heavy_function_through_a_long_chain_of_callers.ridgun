@@ -7,7 +7,6 @@
 --   none yet
 --   15
 
-type MaybeInt = Some Int | Nothing
 
 fn :: link n2 Int => Int
       link n2 n =
@@ -79,7 +78,7 @@ fn :: link n13 Int => Int
         | n < 0 => 0 - 1
         | otherwise => (link n12 n) + 1
 
-fn :: describe MaybeInt => String
+fn :: describe (Maybe Int) => String
       describe (Some v) =  "already there " + (int to str v)
       describe Nothing     =  "none yet"
 

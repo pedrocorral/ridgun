@@ -1,0 +1,45 @@
+-- @tests TS-COMP-042
+-- aspect: result, context, targets
+-- case: the argument of a declared type reaches the names of its patterns (`Full s` on a `Box String` gives a text to `str len`), through a list, a nested `Box (Box Int)`, a generic function and a type with two parameters, on both targets; `Box` written without its argument takes any `Box`
+-- source: ADR-0029 point 2 (TASK-0116 step 4)
+-- expect-output:
+--   2 0
+--   10
+--   7
+--   ab 3
+--   2
+
+type Box T = Full T | Empty
+
+type Pair A B = Two A B
+
+fn :: len of Box String => Int
+      len of (Full s) =  str len s
+      len of Empty =  0
+
+fn :: sum boxes [Box Int] => Int
+      sum boxes [] =  0
+      sum boxes ((Full n):rest) =  n + (sum boxes rest)
+      sum boxes (Empty:rest) =  sum boxes rest
+
+fn :: inner Box (Box Int) => Int
+      inner (Full (Full n)) =  n
+      inner _ =  0
+
+fn :: swap Pair A B => Pair B A
+      swap (Two a b) =  Two b a
+
+fn :: show Pair String Int => String
+      show (Two s n) =  s + " " + (int to str n)
+
+fn :: count Box => Int
+      count (Full _) =  1
+      count Empty =  0
+
+fn :: main => ()
+      main =
+        echo (len of (Full "ab")) (len of Empty)
+        echo (sum boxes [Full 3, Empty, Full 7])
+        echo (inner (Full (Full 7)))
+        echo (show (swap (Two 3 "ab")))
+        echo ((count (Full 1)) + (count (Full "x")))

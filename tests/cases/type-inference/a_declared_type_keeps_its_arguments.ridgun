@@ -1,0 +1,17 @@
+-- @tests TS-COMP-042
+-- aspect: errors
+-- case: a declared type with a parameter keeps its argument: a `Box String` given where a `Box Int` is expected stops the build with both types (1.1.25 built it and printed `()`)
+-- source: ADR-0029 point 2 (TASK-0116 step 4)
+-- expect-build-error: function 'open' arg #0 has type Box String, expected Box Int
+
+type Box T = Full T | Empty
+
+fn :: put in A => Box A
+      put in x =  Full x
+
+fn :: open Box Int => Int
+      open (Full n) =  n + 1
+      open Empty =  0
+
+fn :: main => ()
+      main =  echo (open (put in "x"))

@@ -8,9 +8,8 @@
 --   True
 --   False
 
-type MaybeInt = Some Int | Nothing
 
-fn :: unwrap MaybeInt => Int
+fn :: unwrap (Maybe Int) => Int
       unwrap (Some n) =  n
       unwrap Nothing     =  0 - 1
 

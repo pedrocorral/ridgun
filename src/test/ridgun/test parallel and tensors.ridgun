@@ -91,9 +91,8 @@ fn :: channel roundtrip String => String
         send through msg ch
         receive from ch
 
-type MaybeStr = Some String | Nothing
 
-fn :: unwrap opt str MaybeStr => String
+fn :: unwrap opt str (Maybe String) => String
       unwrap opt str (Some s)  =  s
       unwrap opt str Nothing      =  "empty"
 
@@ -135,9 +134,8 @@ fn :: bombear agente (Agent Int Int) Int Int => Int
           r = receive from ag
           bombear agente ag r n
 
-type MaybeInt = Some Int | Nothing
 
-fn :: unwrap opt int MaybeInt => Int
+fn :: unwrap opt int (Maybe Int) => Int
       unwrap opt int (Some n)  =  n
       unwrap opt int Nothing      =  0 - 1
 
