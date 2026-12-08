@@ -166,12 +166,12 @@ names in the text, and a word common in comments or texts added false calls.
 - Pure Ridgun, inside `ridgunc` (it needs the parser; `stable` does not see the compiler,
   ADR-0001).
 - `parser.ridgun` (about 10 000 lines) is ordered in a time and memory bounded by TS-TOOL-005.
-- The code is the module `structure` (`src/main/ridgun/lib/structure.ridgun`). It is in the
-  list of modules of the compiler (`is core compiler mod`), like `formatter`: those modules
-  share one namespace, so `structure` sees the types of `ast` and the functions of `parser`.
-  A compiler older than 1.0.100 does not have `structure` in that list and cannot build this
-  source. Bootstrap: build the compiler once without `import structure` and the `struct`
-  command, then build the full source with that compiler.
+- The code is the module `structure` (`src/main/ridgun/lib/structure.ridgun`). It imports
+  `ast`, `lexer`, `parser` and `names`, the modules whose names it uses. Up to 1.1.22 it was in
+  the fixed list of modules of the compiler (`is core compiler mod`), which shared one namespace;
+  ADR-0027 ended the list in 1.1.23. A compiler older than 1.0.100 did not have `structure` in
+  that list and could not build this source (bootstrap then: build once without `import
+  structure` and the `struct` command).
 
 ## Out of scope (for now)
 - Rewriting the file. The owner judged rewriting in place too risky; the command shows the
@@ -197,3 +197,8 @@ names in the text, and a word common in comments or texts added false calls.
   functions such as `emit cpu variants` and `with cpu units` work on processor operations but
   their names do not start with `cpu`, so they are outside the part. Step 4 of ADR-0026 takes
   them in by name.
+
+## Applied to the compiler (1.1.23)
+- `macho64.ridgun` and `pe64.ridgun` lost their `module :: root` line (ADR-0027): with the fixed
+  list gone they are ordinary modules, `macho64` and `pe64`, and `compiler.ridgun` imports both.
+  Both files were already in the order `ridgunc struct` prints.

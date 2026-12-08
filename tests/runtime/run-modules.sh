@@ -709,14 +709,16 @@ fn :: main => ()
 EOF
 runs "7 1"
 
-# ── A module of the compiler, imported by an ordinary module (ADR-0026, step 1) ──
-# A file named like a module of the compiler (`ast`) is read into the root of the program.
-# An ordinary module in a folder that imports it calls its functions (up to 1.1.14: "'helper' is
-# in a module this one does not import"), and the module of the compiler calls the ordinary one.
+# ── A file named like a file of the compiler is an ordinary module (ADR-0027, 1.1.23) ──
+# Up to 1.1.22 a file named like a module of the fixed list (`ast` here) was read into the root of
+# the program, and `ast.helper` did not resolve. Since 1.1.23 no name of a file is special: `ast` is
+# a module with its own name, and the two modules import each other (ADR-0026, context point 4).
 
-new an_ordinary_module_calls_a_module_of_the_compiler_it_imports
+new a_program_may_have_its_own_module_named_ast
 mkdir sub
 cat > ast.ridgun <<'EOF'
+import sub.fz
+
 fn :: helper Int => Int
       helper n =  n + 100
 
@@ -734,11 +736,11 @@ import ast
 import sub.fz
 
 fn :: main => ()
-      main =  echo (helper 1) (sfz 1) (use sub 1)
+      main =  echo (helper 1) (ast.helper 2) (sfz 1) (use sub 1)
 EOF
-runs "101 202 402"
+runs "101 102 202 402"
 
-new an_ordinary_module_without_the_import_still_does_not_see_the_compiler_module
+new a_module_named_ast_is_not_seen_by_a_module_that_does_not_import_it
 mkdir sub
 cat > ast.ridgun <<'EOF'
 fn :: helper Int => Int
@@ -824,12 +826,12 @@ fn :: main => ()
 EOF
 refuses "undefined function 'area'"
 
-# ── A module of the compiler whose first import is inside an ordinary module (FINDINGS A53, 1.1.19) ──
-# Laid out like the compiler: modules in src/main/ridgun/lib/, with names of the fixed list
-# (`parser`, `compiler`, `elf64`, `pe64`, which has `module :: root`) and a folder module `fz`.
-# `parser` imports `fz`, whose file imports `compiler` before anyone else does. Up to 1.1.18 the
-# text of `compiler`, and of `elf64` it imports, became part of `fz`: the root lost them
-# ("unknown constructor 'Square'" in `pe size` and `area`), and the build stopped.
+# ── Modules named like the files of the compiler, laid out like the compiler (FINDINGS A53, ADR-0027) ──
+# Modules in src/main/ridgun/lib/ named `parser`, `compiler`, `elf64` and `pe64`, and a folder module
+# `fz`; `parser` imports `fz`, whose file imports `compiler` before anyone else does. Up to 1.1.18
+# those names were in the fixed list, read into the root, and the text of `compiler` became part of
+# `fz` ("unknown constructor 'Square'"); 1.1.19 patched it with a frame of the root. Since 1.1.23
+# (ADR-0027) there is no list: each is an ordinary module, and each file imports what it uses.
 a53_layout() {
   mkdir -p src/main/ridgun/lib/fz
   cat > src/main/ridgun/lib/elf64.ridgun <<'EOF'
@@ -837,8 +839,6 @@ type Shape = Square Int | Round Int
 EOF
   cat > src/main/ridgun/lib/pe64.ridgun <<'EOF'
 import elf64
-
-module :: root
 
 fn :: pe size Shape => Int
       pe size (Square n) =  n
@@ -869,29 +869,35 @@ module :: fz
 
 import fz.lower
 EOF
-}
-
-new a_module_of_the_compiler_first_imported_inside_an_ordinary_module_stays_in_the_root
-a53_layout
-cat > src/main/ridgun/lib/fz/lower.ridgun <<'EOF'
+  cat > src/main/ridgun/lib/fz/lower.ridgun <<'EOF'
 import compiler
+
+import elf64
 
 module :: fz
 
 fn :: fz twice Int => Int
       fz twice n =  2 * (area (Square n))
 EOF
+}
+
+new modules_named_like_the_compiler_first_imported_inside_an_ordinary_module
+a53_layout
 cat > main.ridgun <<'EOF'
 import parser
 
 import compiler
+
+import elf64
+
+import pe64
 
 fn :: main => ()
       main =  echo (parse one 3) (lower all 1) (area (Round 1)) (pe size (Round 4))
 EOF
 runs "19 2 3 5"
 
-new a_second_ordinary_module_imports_the_module_of_the_compiler_after_the_first
+new a_second_ordinary_module_imports_the_module_compiler_after_the_first
 a53_layout
 cat > src/main/ridgun/lib/fz/mod.ridgun <<'EOF'
 module :: fz
@@ -899,14 +905,6 @@ module :: fz
 import fz.lower
 
 import fz.more
-EOF
-cat > src/main/ridgun/lib/fz/lower.ridgun <<'EOF'
-import compiler
-
-module :: fz
-
-fn :: fz twice Int => Int
-      fz twice n =  2 * (area (Square n))
 EOF
 cat > src/main/ridgun/lib/fz/more.ridgun <<'EOF'
 import compiler
@@ -928,25 +926,45 @@ fn :: main => ()
 EOF
 runs "19 9"
 
-new the_module_of_the_compiler_is_read_once_when_the_root_imports_it_first
+new the_module_compiler_is_read_once_when_the_root_imports_it_first
 a53_layout
-cat > src/main/ridgun/lib/fz/lower.ridgun <<'EOF'
-import compiler
-
-module :: fz
-
-fn :: fz twice Int => Int
-      fz twice n =  2 * (area (Square n))
-EOF
 cat > main.ridgun <<'EOF'
 import compiler
 
 import parser
 
+import elf64
+
 fn :: main => ()
       main =  echo (parse one 3) (lower all 1) (area (Square 2))
 EOF
 runs "19 2 4"
+
+# Up to 1.1.22 a module of the list had no name of its own: `compiler.area` and `c.area` did not resolve.
+new the_module_compiler_has_its_own_name_and_an_alias
+a53_layout
+cat > main.ridgun <<'EOF'
+import compiler as c
+
+import elf64
+
+fn :: main => ()
+      main =  echo (c.area (Square 2)) (compiler.area (Round 1)) (c.lower all 1)
+EOF
+runs "4 3 2"
+
+# A name of `pe64` is not in the root any more (up to 1.1.22 `module :: root` put it there).
+new a_name_of_pe64_needs_its_import
+a53_layout
+cat > main.ridgun <<'EOF'
+import compiler
+
+import elf64
+
+fn :: main => ()
+      main =  echo (pe size (Round 4))
+EOF
+refuses "'pe_size' is in a module this one does not import"
 
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"

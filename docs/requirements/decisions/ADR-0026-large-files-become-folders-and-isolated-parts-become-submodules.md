@@ -155,7 +155,7 @@ before any part of the compiler becomes a submodule that needs it.
 - Code to update: the import of compiler modules (`parser.ridgun`: `add mod import`, `append
   own rg local`), `structure.ridgun`, then the files of the compiler, one part at a time.
 - The tables of `docs/compiler/` follow the files: one document for each new file or submodule.
-- Not decided here: when to end the fixed list of compiler modules. That gets its own ADR once
+- Not decided here: when to end the fixed list of compiler modules (decided in ADR-0027, done in 1.1.23). That gets its own ADR once
   the first submodules show what it costs.
 
 ## Progress
@@ -164,3 +164,8 @@ before any part of the compiler becomes a submodule that needs it.
   interface is 25, as measured before the move. Found while doing it: an ordinary module that
   imports `compiler` breaks the build of the compiler (FINDINGS A53, open), so the files of
   `fuse` import only `ast`, which is enough to see the root since 1.1.15.
+- The fixed list ended in 1.1.23 (ADR-0027). Point 1 of "What must change first", the special
+  case of 1.1.15 for an import of a compiler module, is gone with it: every file of the
+  compiler is an ordinary module, and an import gives that module's names as any other import
+  does. FINDINGS A53 is closed by that removal. `fuse/check.ridgun` imports `typecheck` and
+  `fuse/lower.ridgun` imports `compiler` (1.1.22), not only `ast`.

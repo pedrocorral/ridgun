@@ -14,6 +14,9 @@ claimed:
 claimed_by:                 # tool user@host behind the seat at that moment (stays after the seat is released)
 policy:                     # a cycle for this task only (hotfix, release, ...); empty = the project's (# TASK-0094 — The list of compiler modules is a registry of reserved names
 
+## Superseded (2026-12-08)
+ADR-0027 ended the list instead of making it a registry: since 1.1.23 every file of the compiler is an ordinary module, no name of a file is reserved, and a program may have its own `parser` or `wasm` module (FR-COMP-012 AC-7). Nothing of the plan below is to be done; the task waits only to be closed with `aix task done`.
+
 ## Goal (one sentence)
 `is core compiler mod` in `parser.ridgun` stays the one list of the compiler's modules, and the compiler stops with a clear error when the list and the modules disagree, or when a user module takes one of its names.
 

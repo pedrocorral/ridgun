@@ -6271,26 +6271,11 @@ fn :: cur file of stack [String] => String
         | (extract pipe file m 0 (str len m)) != "" => extract pipe file m 0 (str len m)
         | otherwise => cur file of stack ms
 
-fn :: is core compiler mod String      => Bool
-      is core compiler mod "ast"       =  True
-      is core compiler mod "lexer"     =  True
-      is core compiler mod "parser"    =  True
-      is core compiler mod "analyzer"  =  True
-      is core compiler mod "typecheck" =  True
-      is core compiler mod "compiler"  =  True
-      is core compiler mod "elf64"     =  True
-      is core compiler mod "x86_64"    =  True
-      is core compiler mod "arm64"     =  True
-      is core compiler mod "llvm"      =  True
-      is core compiler mod "macho64"   =  True
-      is core compiler mod "pe64"      =  True
-      is core compiler mod "wasm32"    =  True
-      is core compiler mod "wasm"      =  True
-      is core compiler mod "wasmrt"    =  True
-      is core compiler mod "formatter" =  True
-      is core compiler mod "structure" =  True
-      is core compiler mod "prelude"   =  True
-      is core compiler mod _           =  False
+-- `import prelude` names the prelude, which every program has already (FR-COMP-024): it reads no
+-- file and does nothing. Up to 1.1.22 a fixed list of the names of the files of the compiler was
+-- read like this, and their text was put into the root of the program (ADR-0027).
+fn :: is prelude spec String => Bool
+      is prelude spec s =  s == "prelude"
 
 fn :: add mod import step String String [RModAlias] => [RModAlias]
       add mod import step ikey tkey aliases =
@@ -6299,13 +6284,8 @@ fn :: add mod import step String String [RModAlias] => [RModAlias]
 
 fn :: add mod import String String [RModAlias] => [RModAlias]
       add mod import _ "" aliases = aliases
-      -- A module of the compiler (`is core compiler mod`) is read into the root of the program
-      -- (`__app__`), so an import of one gives the root: up to 1.1.14 it gave nothing, and an
-      -- ordinary module could not call the functions of the compiler module it imported
-      -- (ADR-0026, step 1). The root also holds the functions of the program's main file; giving
-      -- each compiler module its own key is the general way, left to ending the fixed list.
       add mod import cur_mod target aliases =
-        | is core compiler mod target => add mod import step (mod key of cur_mod) "__app__" aliases
+        | is prelude spec target => aliases
         | otherwise => add mod import step (mod key of cur_mod) (strip enter colon target) aliases
 
 fn :: has any str [String] => Bool
@@ -7204,11 +7184,6 @@ fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] B
         parse items loop (skip to newline rest) s_fns s_tys aliases ([attach opt file (":" + mname) fpath] :: mod_stack) in_lib
       parse items loop (TokAt:(TokIdent "__rg_mod_enter__"):(TokIdent mname):rest) s_fns s_tys aliases mod_stack in_lib =
         parse items loop (skip to newline rest) s_fns s_tys aliases ([":" + mname] :: mod_stack) in_lib
-      -- A module of the compiler is read in at its first import, and belongs to the root wherever
-      -- that import is: its text comes between `@__rg_root_enter__` and `@__rg_mod_exit__`, a
-      -- frame of the root ("", as `module :: root`) on top of the frames above (FINDINGS A53).
-      parse items loop (TokAt:(TokIdent "__rg_root_enter__"):rest) s_fns s_tys aliases mod_stack in_lib =
-        parse items loop (skip to newline rest) s_fns s_tys aliases ([""] :: mod_stack) in_lib
       parse items loop (TokAt:(TokIdent "__rg_mod_exit__"):rest) s_fns s_tys aliases mod_stack in_lib =
         child_mod = cur mod of stack mod_stack
         rest_stack = pop mod stack mod_stack
@@ -7795,7 +7770,7 @@ fn :: try read candidate paths [String] => String
 
 fn :: resolve rglib bundle raw String String => String
       resolve rglib bundle raw pdir spec =
-        | is core compiler mod spec => ""
+        | is prelude spec spec => ""
         | is library spec spec =>
           dep_paths = (all deps base paths (stdlib deps bases pdir) spec) :: (declared path paths (strip module ext spec))
           stem = strip module ext spec
@@ -7842,7 +7817,7 @@ fn :: has local rg module String String => Bool
 
 fn :: resolve rglib clean String String => String
       resolve rglib clean pdir   spec =
-        | is core compiler mod spec => ""
+        | is prelude spec spec => ""
         | is library spec spec => resolve rglib bundle pdir spec
         | has local rg module pdir spec => ""
         | otherwise => resolve rglib bundle pdir spec
@@ -7940,28 +7915,18 @@ fn :: format deferred import String String => String
 
 fn :: append own rg after local String String String String (String, [String]) => String [String]
       append own rg after local clean_spec mname mod_path alias (acc2, seen2) =
-        | is core compiler mod clean_spec => (acc2 + "\n@__rg_mod_exit__\n" + (mod import marker at clean_spec "") + (mod alias marker alias clean_spec) + "-- import " + clean_spec + "\n", seen2)
-        | otherwise => (acc2 + "\n@__rg_mod_exit__\n" + (mod import marker at mname mod_path) + (mod alias marker alias mname) + "-- import " + clean_spec + "\n", seen2)
+        (acc2 + "\n@__rg_mod_exit__\n" + (mod import marker at mname mod_path) + (mod alias marker alias mname) + "-- import " + clean_spec + "\n", seen2)
 
 fn :: append own rg local String String String String String [String] => String [String]
       append own rg local _ clean_spec alias "" acc seen1 =
         (acc + (format deferred import clean_spec alias), seen1)
       append own rg local pdir clean_spec alias local_rg acc seen1 =
-        -- The text of a module of the compiler is read into the root of the program, also when its
-        -- first import is inside an ordinary module (`lib/fuse/lower.ridgun` with `import compiler`):
-        -- without the frame of the root it became part of that module, and every name of it, and of
-        -- the modules of the compiler it imports, was hidden from the root (FINDINGS A53, 1.1.19).
-        | is core compiler mod clean_spec =>
-          sub_pdir = child pdir for spec pdir clean_spec
-          res = scan own rg lines sub_pdir local_rg 0 (str len local_rg) 0 0 (acc + "\n@__rg_root_enter__\n") seen1
-          append own rg after local clean_spec clean_spec "" alias res
-        | otherwise =>
-          mname = mod name of spec clean_spec
-          mod_path = find local rg module path pdir clean_spec
-          sub_pdir = child pdir for spec pdir clean_spec
-          acc_enter = acc + "\n@__rg_mod_enter__ " + mname + " \"" + mod_path + "\"\n"
-          res = scan own rg lines sub_pdir local_rg 0 (str len local_rg) 0 0 acc_enter seen1
-          append own rg after local clean_spec mname mod_path alias res
+        mname = mod name of spec clean_spec
+        mod_path = find local rg module path pdir clean_spec
+        sub_pdir = child pdir for spec pdir clean_spec
+        acc_enter = acc + "\n@__rg_mod_enter__ " + mname + " \"" + mod_path + "\"\n"
+        res = scan own rg lines sub_pdir local_rg 0 (str len local_rg) 0 0 acc_enter seen1
+        append own rg after local clean_spec mname mod_path alias res
 
 fn :: append own rg import pair String String (String, String) String [String] => String [String]
       append own rg import pair pdir _ (clean_spec, alias) acc seen =
@@ -8064,14 +8029,13 @@ fn :: hidden message of String String => String
 fn :: hidden import message String String => String
       hidden import message pdir spec =
         | not in project => ""
-        | is core compiler mod spec => ""
+        | is prelude spec spec => ""
         | otherwise => hidden message of pdir (norm spec path (strip module ext spec))
 
 fn :: append rglib resolved String String String => String
       append rglib resolved acc    _     ""      =  acc
       append rglib resolved acc    mname lib_src =
-        | is core compiler mod mname => acc + lib_src + "\n"
-        | otherwise => acc + "\n@__rg_mod_enter__ " + mname + "\n" + lib_src + "\n@__rg_mod_exit__\n"
+        acc + "\n@__rg_mod_enter__ " + mname + "\n" + lib_src + "\n@__rg_mod_exit__\n"
 
 fn :: append rglib after deps String String (String, [String]) => String [String]
       append rglib after deps mname lib_src (acc2, seen2) =
@@ -8121,7 +8085,7 @@ fn :: ambiguous in bases [String] String => [String]
 -- @implements FR-COMP-028
 fn :: ambiguous import packages String String => [String]
       ambiguous import packages pdir spec =
-        | is core compiler mod spec => []
+        | is prelude spec spec => []
         | otherwise => ambiguous in bases (stdlib deps bases pdir) (norm spec path (strip module ext spec))
 
 fn :: append rglib local or ext String String String String [String] => String [String]
@@ -8135,7 +8099,7 @@ fn :: append rglib local or ext String String String String [String] => String [
 
 fn :: append rglib if unseen String String String [String] => String [String]
       append rglib if unseen pdir clean_spec acc seen =
-        | (is core compiler mod clean_spec) or (list contains seen clean_spec) => (acc, seen)
+        | (is prelude spec clean_spec) or (list contains seen clean_spec) => (acc, seen)
         | has same dir rglib pdir clean_spec =>
           seen1 = [clean_spec] :: seen
           append rglib resolved mod pdir clean_spec (resolve rglib bundle pdir clean_spec) acc seen1
@@ -9014,6 +8978,11 @@ fn :: resolve ctor ident String String [RModAlias] [RModAlias] => String
             | "" => c1
             | in_scope => in_scope
 
+fn :: rewrite pat list [RPattern] String [RModAlias] [RModAlias] => [RPattern]
+      rewrite pat list [] _ _ _ = []
+      rewrite pat list (p:ps) cur_mod aliases ctor_map =
+        [rewrite pat p cur_mod aliases ctor_map] :: (rewrite pat list ps cur_mod aliases ctor_map)
+
 fn :: rewrite pat RPattern String [RModAlias] [RModAlias] => RPattern
       rewrite pat (PatCons h t) cur_mod aliases ctor_map =
         PatCons (rewrite pat h cur_mod aliases ctor_map) (rewrite pat t cur_mod aliases ctor_map)
@@ -9022,8 +8991,3 @@ fn :: rewrite pat RPattern String [RModAlias] [RModAlias] => RPattern
       rewrite pat (PatCtor c ps) cur_mod aliases ctor_map =
         PatCtor (resolve ctor ident c cur_mod aliases ctor_map) (rewrite pat list ps cur_mod aliases ctor_map)
       rewrite pat p _ _ _ = p
-
-fn :: rewrite pat list [RPattern] String [RModAlias] [RModAlias] => [RPattern]
-      rewrite pat list [] _ _ _ = []
-      rewrite pat list (p:ps) cur_mod aliases ctor_map =
-        [rewrite pat p cur_mod aliases ctor_map] :: (rewrite pat list ps cur_mod aliases ctor_map)

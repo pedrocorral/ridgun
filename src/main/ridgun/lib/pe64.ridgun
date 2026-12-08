@@ -14,8 +14,6 @@ import x86_64
 
 import arm64
 
-module :: root
-
 fn :: patch ud2 fail Int [Int] => [Int]
       patch ud2 fail s bytes =
         echo "[ridgunc] internal error: the Windows image has no `syscall` (15, 5) at offset {s} of the bytes to patch; the list of sites does not match the code. Please report it."

@@ -13,8 +13,6 @@ import x86_64
 
 import arm64
 
-module :: root
-
 fn :: pad str bytes String Int       => [Int]
       pad str bytes s      total_len =
         bs = str to bytes s

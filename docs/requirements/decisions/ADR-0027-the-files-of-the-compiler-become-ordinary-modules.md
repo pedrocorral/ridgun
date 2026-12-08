@@ -88,3 +88,14 @@ before (ADR-0026).
   of the compiler took about 15 % longer; the cause was the layout pass of the lexer (FINDINGS
   B27), whose time depended on the order of the text; fixed in 1.1.20.
 - Step 2 (1.1.22): the two imports are added.
+- Step 3 (1.1.23): the list is gone. `is prelude spec` replaces it where `prelude` must still read
+  nothing; the special cases of 1.1.15 (an import records the root) and 1.1.19 (the frame of the
+  root, `@__rg_root_enter__`) are removed, and so are the `module :: root` lines of `pe64.ridgun`
+  and `macho64.ridgun`. Measured on 2026-12-08 against 1.1.22, each compiler building the
+  sources of its own version (`--timings`): 19.7 s and 19.8 s in all (+0.6 %); the phase `parse`
+  3.43 s and 3.67 s (+7 %), the others within the noise; peak memory 979 MB both. Two builds
+  each without `--timings`: 19.0 s and 18.8 s against 22.1 s and 19.2 s (the 22.1 s did not come
+  back). Under the bound of 10 %, so the step went on.
+- Step 4 (1.1.23, docs): FR-COMP-012 AC-7 and AC-9, FR-TOOL-005, ADR-0026, FINDINGS A53 (closed by
+  the removal), parser.md, structure.md, fuse.md, pe64.md, macho64.md; TASK-0094 (a registry of the
+  list's reserved names) is superseded.
