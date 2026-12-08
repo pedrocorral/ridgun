@@ -1083,6 +1083,16 @@ printf 'module :: front\n\nfn :: front value Int => Int\n      front value n =  
 printf 'import lib/side\nimport lib/front\n\nfn :: main => ()\n      main =  echo (side value 1) (front value 2)\n' > main.ridgun
 refuses "'total of all' is in a module this one does not import"
 
+# Each function reads the names whose words it has (FINDINGS B28): an imported name of three words
+# inside alternatives and a lambda, a built-in of two words, and a name of the main file whose words
+# a module's name also has, each resolved in its function; the same words in another function of
+# the module do not change them.
+new the_names_of_a_function_are_found_by_its_own_words
+mkdir -p lib
+printf 'module :: tally\n\nfn :: count of words String => Int\n      count of words s =  (str len s) + 1\n\nfn :: count of Int => Int\n      count of n =  n * 2\n' > lib/tally.ridgun
+printf 'import lib/tally\n\nfn :: words String => Int\n      words s =  str len s\n\nfn :: pick Int String => Int\n      pick n s =  n ->\n        | 0 => count of words s\n        | k => (count of k) + (words s)\n\nfn :: main => ()\n      main =  echo (pick 0 "ab") (pick 5 "abc") (["x", "yz"] map (t => count of words t))\n' > main.ridgun
+runs "3 13 [2, 3]"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

@@ -1,6 +1,8 @@
 #!/bin/sh
 # @tests TS-COMP-013
 # aspect: speed, result, memory, neighbours
+# Six of these measures found FINDINGS B28 (the module pass read every name for each call and
+# each module) in the gate of 1.1.26: family 4 000 took 73.7 s, long names 4 000 took 301 s.
 # The time of the phase "parse" grows with the size of the program, not with its square.
 # Two programs are built at a size N and at 2N; the phase "parse" of the second takes at most
 # 3 times the first plus 300 ms (twice the work, with room for noise), and each program prints
