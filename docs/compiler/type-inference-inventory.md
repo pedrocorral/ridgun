@@ -1,6 +1,6 @@
 # Inventory: the special cases of the type checker (for ADR-0029)
 
-Taken on 2026-12-08 from `src/main/ridgun/lib/typecheck.ridgun` of 1.1.23 (3 347 lines, 446
+Updated on 2026-12-08 for 1.1.24 (step 2): the rows marked gone. Taken on 2026-12-08 from `src/main/ridgun/lib/typecheck.ridgun` of 1.1.23 (3 347 lines, 446
 functions). Each row is a mechanism that stands where a general rule should be, with the
 functions that use it, and what ADR-0029 puts in its place. The counts are occurrences in the text.
 
@@ -26,22 +26,22 @@ functions that use it, and what ADR-0029 puts in its place. The counts are occur
 | Mechanism | Where | Instead |
 |---|---|---|
 | Arithmetic on two operands whose type is not known gives `Int`; with one known `Real` gives `Real`; `+` on texts gives `String`. The order of the guards decides. | `check arith binop` | A constrained unknown, "a number" or "a number or a text", solved when a use fixes it; still open at the end of the function: one rule, in one place, said in the ADR. |
-| Calling something that is not known to be a function gives `Int` with an error; inside the probe of `:lamval:` the error is dropped and the `Int` stays (RG-125). | `check call target` | The callee is unified with `args => result`: an unknown becomes that function type. |
+| Calling something that is not known to be a function gives `Int` with an error; inside the probe of `:lamval:` the error is dropped and the `Int` stays (RG-125). | `check call target` | The callee is unified with `args => result`: an unknown becomes that function type. Inside lifted clauses this holds since 1.1.24: the probe of `:lamval:` is gone, and the walk of `infer` unifies the callee with `args => result`. Elsewhere the default to `Int` stays until step 3. |
 | `"_any"` is given where a type was not found, 17 places; a list without elements is `"_empty"` (9), a sequence select `"_seq"` (6). | `bind pattern`, `check expr`, `finish call check`, `first known type`, `tensor elem any`, `finish list type`, `check seq select` … | A fresh unknown. `[]` is a list of an unknown. |
-| `first known type`: the type of several branches is the first one that is known. The order of the branches decides (RG-125: `\| Done _ => f n \| otherwise => True` fails, the same branches the other way round build). | `first known type`, `lambda checked ret`, `lambda val bind` | Every branch is unified with one unknown. |
+| `first known type`: the type of several branches is the first one that is known. The order of the branches decides (RG-125: `\| Done _ => f n \| otherwise => True` fails, the same branches the other way round build). | `first known type`, `lambda checked ret`, `lambda val bind` | Every branch is unified with one unknown. **Gone in 1.1.24** (step 2): `first known type` was read only for lifted functions; their branches are unified by the walk of `infer`. |
 
 ## 4. Lifted lambdas and alternatives
 
 | Mechanism | Where | Instead |
 |---|---|---|
-| A lifted function gets three extra entries: `:lamret:` (its body with variables, for the form of an agent step), `:lamval:` (its value with the parameters as `_lamv`, for its callers, 1.1.21), `:lamargs:` (the types its call gave, carried as fake `TypeError` entries and taken out again by `drop lamarg facts`). It is checked a second time after the other functions (`check lambdas typed`). | `lambda ret bind`, `lambda val bind`, `probe param types`, `with lambda ret`, `lambda arg fact list`, `drop lamarg facts`, `check lambdas typed`, `collect fns for refs` | A lifted function is inferred with the function that holds it: its parameters are unknowns unified with the types of its call, its body is inferred once, in the same unification. |
-| `_lamv` and its rule in `check arith binop` (1.1.21). | `check arith binop`, `is poly type var` | Gone with the above. |
+| A lifted function gets three extra entries: `:lamret:` (its body with variables, for the form of an agent step), `:lamval:` (its value with the parameters as `_lamv`, for its callers, 1.1.21), `:lamargs:` (the types its call gave, carried as fake `TypeError` entries and taken out again by `drop lamarg facts`). It is checked a second time after the other functions (`check lambdas typed`). | `lambda ret bind`, `lambda val bind`, `probe param types`, `with lambda ret`, `lambda arg fact list`, `drop lamarg facts`, `check lambdas typed`, `collect fns for refs` | A lifted function is inferred with the function that holds it: its parameters are unknowns unified with the types of its call, its body is inferred once, in the same unification. **Gone in 1.1.24** (step 2): `walk.ridgun` and `infer lifted acc`, docs/compiler/infer.md. |
+| `_lamv` and its rule in `check arith binop` (1.1.21). | `check arith binop`, `is poly type var` | Gone with the above. **Gone in 1.1.24**. |
 
 ## 5. Facts carried in the list of errors
 
 | Mechanism | Where | Instead |
 |---|---|---|
-| `TypeError ":tensor-elem:" …` (6) and `TypeError ":lamargs:" …` (3) carry facts for later passes inside the list of errors, and are filtered out before the errors are shown. | `str add fact`, `tensor elem info`, `drop tensor infos`, `lamarg facts`, `drop lamarg facts` | The facts are a result of their own; the list of errors holds errors. |
+| `TypeError ":tensor-elem:" …` (6) and `TypeError ":lamargs:" …` (3) carry facts for later passes inside the list of errors, and are filtered out before the errors are shown. | `str add fact`, `tensor elem info`, `drop tensor infos`, `lamarg facts`, `drop lamarg facts` | The facts are a result of their own; the list of errors holds errors. The `:lamargs:` facts are **gone in 1.1.24** (step 2); the `:tensor-elem:` facts stay until step 5. |
 
 ## 6. Types of built-in functions
 

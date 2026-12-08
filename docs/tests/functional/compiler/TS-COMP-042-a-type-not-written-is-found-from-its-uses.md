@@ -18,14 +18,17 @@ automated_in:
 Each case of `tests/cases/type-inference/` is one program with its expected output or build error.
 
 ## Expected results (map to acceptance criteria)
-- FR-COMP-042 AC-1 → `a_generic_function_gives_the_type_of_each_call`, `the_first_of_a_list_of_texts_is_a_text`, `map_gives_a_list_of_the_results_of_its_function`.
+- FR-COMP-042 AC-1 → `a_generic_function_gives_the_type_of_each_call`, `the_first_of_a_list_of_texts_is_a_text`, `map_gives_a_list_of_the_results_of_its_function`, `a_lambda_inside_a_generic_function_takes_the_type_of_its_call` (1.1.24).
 - FR-COMP-042 AC-2 → `a_function_parameter_called_in_an_alternative`, `the_same_branches_in_either_order_give_the_same_type`, `captured_texts_joined_inside_alternatives`, `a_lambda_on_two_unknowns_takes_texts_from_where_it_goes`, `a_local_lambda_takes_its_types_from_a_later_call`, `the_result_of_a_generic_function_is_that_of_its_lambda`.
 - FR-COMP-042 AC-3 → `alternatives_inside_alternatives_give_texts`, `a_returned_function_keeps_its_types`, `a_generic_record_through_a_generic_function`.
-- FR-COMP-042 AC-4 → `a_text_added_to_an_int_does_not_build`, `alternatives_given_as_a_function_with_two_types_do_not_build`.
+- FR-COMP-042 AC-4 → `a_text_added_to_an_int_does_not_build`, `alternatives_given_as_a_function_with_two_types_do_not_build`, `alternatives_inside_a_lambda_with_two_types_do_not_build` (1.1.24, the message names both types).
 - FR-COMP-042 AC-5 → not a case: the inventory, row by row.
 
 ## State on 1.1.23 (2026-12-08)
 11 of 14 pass. Fail: `a_function_parameter_called_in_an_alternative` and `the_same_branches_in_either_order_give_the_same_type` (FINDINGS A58, RG-125), `alternatives_given_as_a_function_with_two_types_do_not_build` (it builds and prints `[one, 2]`, FINDINGS A59). The cases that pass may pass by the order of the special cases; they stay as they are through each step of TASK-0116.
+
+## State on 1.1.24 (2026-12-08, ADR-0029 step 2)
+16 of 16 pass (the 3 that failed on 1.1.23 among them; `alternatives_inside_a_lambda_with_two_types_do_not_build` prints `[one, 2]` on 1.1.23). The other cases of the suite give what they gave on 1.1.23; the two error cases `alternatives/a_captured_text_used_as_a_number_does_not_build` and `checks/a_type_variable_bound_twice_inside_an_alternative_does_not_build` keep their messages and get one more, from the walk, naming both types.
 
 ## Unit cases of the module `infer` (ADR-0029 step 1)
 `src/test/ridgun/test infer.ridgun`, built with `--strict` and run: 20 checks on types written by hand.
@@ -33,4 +36,4 @@ Each case of `tests/cases/type-inference/` is one program with its expected outp
 - middle: RG-125 in both orders gives a Bool; `a + b` then `b` a text, and the other way, give a String; the one default (a number no use fixed is an Int) and that it leaves a fixed unknown alone; a String where a number is needed; a number and a text made one; `identity` at two calls; one variable twice in a signature.
 - high: the occurs check; `map (x => x > 1) [1, 2, 3]` gives `[Bool]`; a function that gives a function; the text of a type with arguments.
 - order and speed: 2 001 unknowns made one forward and backward, all Int; the whole run 22 ms (union by rank; 1.7 s without it).
-- `tests/runtime/run-infer.sh`: the unit checks on LLVM and on the pure x86-64 encoder; their peak memory under 64 MB (6.5 MB measured); without `import infer` its names are not seen.
+- `tests/runtime/run-infer.sh`: the unit checks on LLVM and on the pure x86-64 encoder; their peak memory under 64 MB (6.5 MB measured); without `import infer` its names are not seen. Since 1.1.24 also the walk: a program of alternatives and lambdas prints the same on both targets; the check of 1 600 functions with lifted alternatives takes less than 3 times that of 800 (245 and 128 ms); that build stays under 1 GB (85 MB measured).

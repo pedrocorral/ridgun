@@ -125,3 +125,21 @@ each row as gone, with its version.
   way from an unknown to its type stays short: 2 001 unknowns made one in a chain took 1.7 s when
   the first always stood for the second, 22 ms by rank. No file of the compiler imports it yet, so
   the compiler is unchanged and has no new version.
+- Step 2 (2026-12-08, 1.1.24): the lifted lambdas and alternatives take their types from the walk
+  of `infer` (`src/main/ridgun/lib/infer/walk.ridgun`, docs/compiler/infer.md): each function that
+  calls or names a lifted one is walked with its signature, the clauses of the lifted function at
+  its first use, after its parameters were made one with the arguments of that use (point 5: so
+  `n % s` with `s` a text is named inside the clause, as before). The solved types are the
+  signatures of the lifted functions, checked then as ordinary functions. Gone: `:lamret:`,
+  `:lamval:`, `:lamargs:`, `_lamv`, `first known type` and 24 functions of the checker (inventory,
+  section 4). FINDINGS A58 (RG-125) and A59 fixed; 16 cases in `tests/cases/type-inference/`, all
+  pass. Choices of this step, each written in infer.md "As built": the variables of the signature
+  of the function walked are unknowns (the checker still checks generic bodies with its own rule,
+  and the walk must not be stricter); `+` has no list of types yet (a user type may define it;
+  step 3); a generic declared type other than `Maybe` is an unknown until step 4. Measured on the
+  build of the compiler, 1.1.23 against the candidate, same sources: the sum of the phases 18.4 s
+  and 18.4 s against 21.2 s and 18.3 s, the check 2.49 and 2.52 s against 2.63 and 2.49 s (the
+  difference is within the noise of two runs); peak memory 998 008 KB against 1 003 380 KB (+0.5 %). On
+  a program of n functions, each with alternatives inside a lambda, the check takes 128 ms for
+  800 and 245 ms for 1 600 (1.1.23: 393 and 1 435 ms, its ordering of the lifted functions was
+  quadratic); `tests/runtime/run-infer.sh` checks it, with both targets and the peak memory.

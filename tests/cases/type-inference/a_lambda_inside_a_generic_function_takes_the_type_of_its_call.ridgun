@@ -1,0 +1,12 @@
+-- @tests TS-COMP-042
+-- aspect: result, neighbours
+-- case: a lambda given to a generic function takes the type of the call of that function: texts here, Ints there (the variables of a signature are renewed at each call)
+-- source: FR-COMP-042 point 1; ADR-0029 points 4 and 6
+-- expect-output:
+--   a!! 7
+
+fn :: twice (A => A) A => A
+      twice f x =  f (f x)
+
+fn :: main => ()
+      main =  echo (twice (s => s + "!") "a") (twice (n => n + 2) 3)

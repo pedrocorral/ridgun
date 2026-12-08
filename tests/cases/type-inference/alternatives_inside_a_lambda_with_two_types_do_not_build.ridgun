@@ -1,0 +1,8 @@
+-- @tests TS-COMP-042
+-- aspect: errors, context
+-- case: alternatives lifted inside a lambda, whose branches give a text and an Int, do not build, and the message names both types (the walk of `infer` reaches a lifted function inside a lifted one)
+-- source: FR-COMP-042 points 2 and 7; ADR-0029 step 2
+-- expect-build-error: two types that must be one: String and Int
+
+fn :: main => ()
+      main =  echo ([1, 2] map (x => x -> | 1 => "one" | n => n))

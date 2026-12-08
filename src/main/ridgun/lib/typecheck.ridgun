@@ -32,6 +32,21 @@ import names
 
 import fuse
 
+import infer
+
+-- The bindings of a type by its name: the map of `names.ridgun`, the last binding first.
+fn :: tbind map add (RNameMap [RTypeBind]) String RTypeBind => RNameMap [RTypeBind]
+      tbind map add t k b =  name map put t k ([b] :: (name map get t k []))
+
+fn :: build tbind map rev [RTypeBind] (RNameMap [RTypeBind]) => RNameMap [RTypeBind]
+      build tbind map rev [] m = m
+      build tbind map rev ((TypeBind k ty):rest) m =
+        build tbind map rev rest (tbind map add m k (TypeBind k ty))
+
+-- Adds binds to a tree that is already built: the first of the list first.
+fn :: tbind map add list (RNameMap [RTypeBind]) [RTypeBind] => RNameMap [RTypeBind]
+      tbind map add list m binds =  build tbind map rev binds m
+
 -- An `idem ::` function keeps its results for every caller and every thread: no mutable value.
 fn :: fndef name set [RFnDef] (RNameMap Bool) => RNameMap Bool
       fndef name set [] acc =  acc
@@ -723,38 +738,201 @@ fn :: register fndef sigs (RNameMap String) [RFnDef] [RTypeBind] => [RTypeBind]
       register fndef sigs tnames fdefs fns0 =
         rev type binds (register fndef sigs acc tnames fdefs []) fns0
 
--- The bindings of a type by its name: the map of `names.ridgun`, the last binding first.
-fn :: tbind map add (RNameMap [RTypeBind]) String RTypeBind => RNameMap [RTypeBind]
-      tbind map add t k b =  name map put t k ([b] :: (name map get t k []))
-
-fn :: build tbind map rev [RTypeBind] (RNameMap [RTypeBind]) => RNameMap [RTypeBind]
-      build tbind map rev [] m = m
-      build tbind map rev ((TypeBind k ty):rest) m =
-        build tbind map rev rest (tbind map add m k (TypeBind k ty))
-
 fn :: build tbind map [RTypeBind] => RNameMap [RTypeBind]
       build tbind map fns =
         build tbind map rev (rev type binds fns []) NameMapEmpty
 
-fn :: is poly type var String => Bool
-      is poly type var s =
-        | s == "adt:Maybe" => True
-        | str starts with s "adt:" => False
-        | s == "_empty" or s == "_any" or s == "_lamv" or s == "Maybe" or s == "_chan_or_agent" => True
-        | (str len s) == 1 => True
+fn :: is lambda fndef RFnDef => Bool
+      is lambda fndef (FnDef name _ _ _) =  str starts with name "__rg_lambda_"
+
+fn :: bound rtype (Bool, RType) => RType
+      bound rtype (_, t) =  t
+
+fn :: tbind map get (RNameMap [RTypeBind]) String => [RTypeBind]
+      tbind map get t k =  name map get t k []
+
+fn :: resolve fn ret ty (RNameMap String) String => RType
+      resolve fn ret ty tnames ret_str = qualify declared adt tnames (parse type str ret_str)
+
+fn :: fndef mentions lifted RFnDef => Bool
+      fndef mentions lifted (FnDef _ _ _ cases) =  cases mention lifted cases
+
+fn :: itypes to rtypes (RNameMap String) [IType] => [RType]
+      itypes to rtypes tnames ts =  ts map (t => itype to rtype tnames t)
+
+-- Back: an unknown left, or a variable, is `_any`.
+fn :: itype to rtype (RNameMap String) IType => RType
+      itype to rtype tnames (ICon "Int" []) =  TyInt
+      itype to rtype tnames (ICon "Real" []) =  TyReal
+      itype to rtype tnames (ICon "String" []) =  TyString
+      itype to rtype tnames (ICon "Bool" []) =  TyBool
+      itype to rtype tnames (ICon "()" []) =  TyUnit
+      itype to rtype tnames (ICon "List" (e:[])) =  TyList (itype to rtype tnames e)
+      itype to rtype tnames (ICon "Tuple" ts) =  TyTuple (itypes to rtypes tnames ts)
+      itype to rtype tnames (ICon "Tensor" (e:[])) =  TyTensor (itype to rtype tnames e) []
+      itype to rtype tnames (ICon "Maybe" (x:[])) =  make option type (itype to rtype tnames x)
+      itype to rtype tnames (ICon c []) =  qualify declared adt tnames (TyVar c)
+      itype to rtype tnames (IFun ps r) =  TyFun (itypes to rtypes tnames ps) (itype to rtype tnames r)
+      itype to rtype _ _ =  TyVar "_any"
+
+-- A parameter or result of a lifted function: the solved type, or the letter of the parser when
+-- the walk left it unknown.
+fn :: itype param or RType (RNameMap String) IType => RType
+      itype param or orig _ (IMeta _) =  orig
+      itype param or _ tnames t =  itype to rtype tnames t
+
+fn :: lifted params of (RNameMap String) [RType] [IType] => [RType]
+      lifted params of tnames (p:ps) (q:qs) =  [itype param or p tnames q] :: (lifted params of tnames ps qs)
+      lifted params of _ _ _ =  []
+
+fn :: lifted sig of (RNameMap String) RType IType => RType
+      lifted sig of tnames (TyFun ps r) (IFun qs s) =
+        | (list len ps) == (list len qs) => TyFun (lifted params of tnames ps qs) (itype param or r tnames s)
+        | otherwise => TyFun ps r
+      lifted sig of _ t _ =  t
+
+-- The solved signature of each lifted function one walk reached.
+fn :: lifted binds of (RNameMap String) (RNameMap [RTypeBind]) IWalk [String] [RTypeBind] => [RTypeBind]
+      lifted binds of _ _ _ [] acc =  acc
+      lifted binds of tnames fmap w (k:ks) acc =
+        sig = lifted sig of tnames (bound rtype (lookup type bind (tbind map get fmap k) k)) (walk lifted type w k)
+        lifted binds of tnames fmap w ks ([TypeBind k sig] :: acc)
+
+fn :: inner type errors String [String] => [RTypeError]
+      inner type errors name msgs =  msgs map (m => TypeError name ("the clauses of a lambda or of alternatives: " + m))
+
+fn :: add inferred (RNameMap String) (RNameMap [RTypeBind]) RFnDef IWalk ([RTypeBind], [RTypeError]) => [RTypeBind] [RTypeError]
+      add inferred tnames fmap (FnDef name _ _ _) w (binds, errs) =
+        (lifted binds of tnames fmap w (walk lifted names w) binds, errs :: (inner type errors name (walk inner errors w)))
+
+fn :: rtypes to itypes [RType] String Int => [IType]
+      rtypes to itypes [] _ _ =  []
+      rtypes to itypes (t:ts) path i =  [rtype to itype t (path + (int to str i) + ".")] :: (rtypes to itypes ts path (i + 1))
+
+-- ── The lifted lambdas and alternatives, typed by unification (ADR-0029 step 2, TASK-0116) ──
+-- A lambda and pattern alternatives are lifted to `__rg_lambda_<k>`, whose parameters (the captured
+-- names, then the value) have type variables. Each function that calls or names one is walked by
+-- `infer function` (lib/infer/walk.ridgun) with its signature: the clauses of the lifted function
+-- are walked at its use, in the same solution, so what the call gives, what the clauses do and
+-- what the result must be all meet in `unify`. The solved types are the signatures of the lifted
+-- functions, which are then checked as ordinary functions; a type still unknown keeps the letter
+-- the parser gave. The errors the walk finds inside lifted clauses are reported (FINDINGS A59).
+-- Not chosen (up to 1.1.23): three extra entries (`:lamret:`, `:lamval:`, `:lamargs:`) and the type
+-- `_lamv`, each the first type known, so the order of the branches decided the type (RG-125,
+-- FINDINGS A58).
+
+fn :: is sig letter String => Bool
+      is sig letter s =  (str len s) == 1 and (str char at s 0) >= 65 and (str char at s 0) <= 90
+
+fn :: is name char Int => Bool
+      is name char c =  (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or (c >= 48 and c <= 57)
+
+fn :: plain name from String Int => Bool
+      plain name from s i =
+        | i >= (str len s) => True
+        | is name char (str char at s i) => plain name from s (i + 1)
         | otherwise => False
 
--- ── Binary Operator Type Checking ───────────────────────────
+-- A name of a type without arguments: a capital, then letters and digits (`Channel`, `Agent`).
+fn :: is plain type name String => Bool
+      is plain type name s =  (str len s) > 1 and (str char at s 0) >= 65 and (str char at s 0) <= 90 and (plain name from s 1)
 
-fn :: is poly tyvar RType     => Bool
-      is poly tyvar (TyVar s) =  (is lower ident s) or (is poly type var s)
-      is poly tyvar _         =  False
+-- A `TyVar` as a type of `infer`: a letter of a signature is a variable; a declared type without
+-- parameters is that type; `Maybe T` is `Maybe` of T; a generic declared type (its arguments are
+-- lost in `RType` until step 4), `_any`, `_empty` and any other form are a variable named by its
+-- place (`path`), which a use renews as an unknown: less is known, nothing wrong is said. The
+-- built-in `Maybe` is the one generic type whose parameter is known here: `adt:Maybe` is its
+-- declared form `Maybe A`, so `Some : A => Maybe A` and `Nothing : Maybe A`.
+fn :: tyvar to itype String String => IType
+      tyvar to itype s path =
+        | is sig letter s => IVar s
+        | s == "adt:Maybe" or (str starts with s "adt:Maybe|") => ICon "Maybe" [IVar "A"]
+        | (str starts with s "adt:") and not (str contains s "|poly") => ICon (rtype to str (TyVar s)) []
+        | str starts with s "Maybe " => ICon "Maybe" [rtype to itype (parse option inner ty (str slice s 6 (str len s))) (path + "m")]
+        | (is plain type name s) and s != "Maybe" => ICon s []
+        | otherwise => IVar ("_" + path)
 
-fn :: first known type [RType] => RType
-      first known type [] =  TyVar "_any"
-      first known type (t:ts) =
-        | is poly tyvar t => first known type ts
-        | otherwise => t
+-- A Char is a String, as `types compatible` takes it; a tensor is `Tensor` of its element (its
+-- dimensions stay with the checker).
+fn :: rtype to itype RType String => IType
+      rtype to itype TyInt _ =  ICon "Int" []
+      rtype to itype TyReal _ =  ICon "Real" []
+      rtype to itype TyChar _ =  ICon "String" []
+      rtype to itype TyString _ =  ICon "String" []
+      rtype to itype TyBool _ =  ICon "Bool" []
+      rtype to itype TyUnit _ =  ICon "()" []
+      rtype to itype (TyList e) path =  ICon "List" [rtype to itype e (path + "l")]
+      rtype to itype (TyTuple ts) path =  ICon "Tuple" (rtypes to itypes ts path 0)
+      rtype to itype (TyTensor e _) path =  ICon "Tensor" [rtype to itype e (path + "t")]
+      rtype to itype (TyFun ps r) path =  IFun (rtypes to itypes ps path 0) (rtype to itype r (path + "r"))
+      rtype to itype (TyVar s) path =  tyvar to itype s path
+      rtype to itype _ path =  IVar ("_" + path)
+
+fn :: bind rtype RTypeBind => RType
+      bind rtype (TypeBind _ t) =  t
+
+fn :: infer pick one [RTypeBind] => IType
+      infer pick one (b:[]) =  rtype to itype (bind rtype b) ""
+      infer pick one _ =  IVar "_"
+
+fn :: bind arity RTypeBind => Int
+      bind arity (TypeBind _ (TyFun ps _)) =  list len ps
+      bind arity _ =  0
+
+-- The signature of a name for `n` arguments: the one bind of that arity, else the one bind of the
+-- name; with none, or several, a variable (an unknown at its use).
+fn :: infer pick [RTypeBind] Int => IType
+      infer pick binds n =  (binds filter (b => (bind arity b) == n)) ->
+        | (b:[]) => rtype to itype (bind rtype b) ""
+        | [] => infer pick one binds
+        | otherwise => IVar "_"
+
+-- `look` of the walk: the locals of the program, then its functions, as the checker reads them.
+fn :: infer look (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) String Int => IType
+      infer look lmap fmap name n =  infer pick ((tbind map get lmap name) :: (tbind map get fmap name)) n
+
+fn :: infer one function (RNameMap String) (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) (RNameMap [RFnCase]) RFnDef => IWalk
+      infer one function tnames lmap fmap lifted (FnDef _ param_strs ret_str cases) =
+        param_tys = qualify declared adt list tnames (parse type list strs param_strs)
+        look = (name n => infer look lmap fmap name n)
+        infer function (rtypes to itypes param_tys "p" 0) (rtype to itype (resolve fn ret ty tnames ret_str) "r") cases look lifted
+
+-- Walks each ordinary function that calls or names a lifted one.
+fn :: infer lifted acc (RNameMap String) [RFnDef] (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) (RNameMap [RFnCase]) ([RTypeBind], [RTypeError]) => [RTypeBind] [RTypeError]
+      infer lifted acc _ [] _ _ _ acc =  acc
+      infer lifted acc tnames (f:fs) lmap fmap lifted acc =
+        | is lambda fndef f => infer lifted acc tnames fs lmap fmap lifted acc
+        | not (fndef mentions lifted f) => infer lifted acc tnames fs lmap fmap lifted acc
+        | otherwise => infer lifted acc tnames fs lmap fmap lifted (add inferred tnames fmap f (infer one function tnames lmap fmap lifted f) acc)
+
+-- The lifted functions by name, with their clauses.
+fn :: lifted clause map [RFnDef] (RNameMap [RFnCase]) => RNameMap [RFnCase]
+      lifted clause map [] m =  m
+      lifted clause map ((FnDef name _ _ cases):fs) m =
+        | str starts with name "__rg_lambda_" => lifted clause map fs (name map put m name cases)
+        | otherwise => lifted clause map fs m
+
+-- Each lifted function with its solved signature in place of the one with letters only.
+fn :: put lifted binds (RNameMap [RTypeBind]) [RTypeBind] => RNameMap [RTypeBind]
+      put lifted binds m [] =  m
+      put lifted binds m ((TypeBind k t):bs) =  put lifted binds (name map put m k [TypeBind k t]) bs
+
+fn :: inferred binds ([RTypeBind], [RTypeError]) => [RTypeBind]
+      inferred binds (b, _) =  b
+
+fn :: check sig syntax errs [String] String String => [RTypeError]
+      check sig syntax errs [] ret_str fn_name =
+        | str contains ret_str "__err_unit_fn_type__" =>
+          [TypeError fn_name "zero-parameter function type in signature uses '(=> Type)', not '(() => Type)'"]
+        | str contains ret_str "__err_lower_fn_type__" =>
+          [TypeError fn_name "function type in signature must use uppercase type names (e.g. '(Conn => Conn)'), not lowercase lambda parameters"]
+        | otherwise => []
+      check sig syntax errs (p:ps) ret_str fn_name =
+        | str contains p "__err_unit_fn_type__" =>
+          [TypeError fn_name "zero-parameter function type in signature uses '(=> Type)', not '(() => Type)'"] :: (check sig syntax errs ps ret_str fn_name)
+        | str contains p "__err_lower_fn_type__" =>
+          [TypeError fn_name "function type in signature must use uppercase type names (e.g. '(Conn => Conn)'), not lowercase lambda parameters"] :: (check sig syntax errs ps ret_str fn_name)
+        | otherwise => check sig syntax errs ps ret_str fn_name
 
 fn :: tc snd list ((RNameMap Bool), [String]) => [String]
       tc snd list (_, xs) = xs
@@ -852,14 +1030,61 @@ fn :: tc refs cases [RFnCase] (RNameMap Bool) [String] => (RNameMap Bool) [Strin
         r3 = tc refs expr body (tc fst set r2) (tc snd list r2)
         tc refs cases cs (tc fst set r3) (tc snd list r3)
 
-fn :: tbind map get (RNameMap [RTypeBind]) String => [RTypeBind]
-      tbind map get t k =  name map get t k []
-
 fn :: collect fns for refs [String] (RNameMap [RTypeBind]) [RTypeBind] => [RTypeBind]
       collect fns for refs [] _ acc = acc
       collect fns for refs (k:ks) fmap acc =
-        | str starts with k "__rg_lambda_" => collect fns for refs ks fmap ((tbind map get fmap k) :: (tbind map get fmap (":lamret:" + k)) :: (tbind map get fmap (":lamval:" + k)) :: acc)
+        | str starts with k "__rg_lambda_" => collect fns for refs ks fmap ((tbind map get fmap k) :: acc)
         | otherwise => collect fns for refs ks fmap ((tbind map get fmap k) :: acc)
+
+fn :: pat count [RPattern] => Int
+      pat count []         =  0
+      pat count (_:xs)     =  1 + (pat count xs)
+
+fn :: has seq bind pat [RPattern]         => Bool
+      has seq bind pat []                 =  False
+      has seq bind pat ((PatSeqBind _):_) =  True
+      has seq bind pat (_:ps)             =  has seq bind pat ps
+
+-- FR-COMP-038: the optional type is `Maybe` with `Nothing` and `Some`.
+fn :: old none message => String
+      old none message =  "'" + "No" + "ne' is now written 'Nothing', and the type '" + "Opt" + "ion' is 'Maybe' (FR-COMP-038)"
+
+fn :: has type bind [RTypeBind] String => Bool
+      has type bind [] _ = False
+      has type bind ((TypeBind k _):rest) target =
+        | k == target => True
+        | otherwise => has type bind rest target
+
+fn :: is known pat ctor String [RTypeBind] [RTypeBind] => Bool
+      is known pat ctor ":tensor-pat:" _ _ = True
+      is known pat ctor "True" _ _ = True
+      is known pat ctor "False" _ _ = True
+      is known pat ctor c locals fns =
+        | (is int type name c) or c == "Real" or c == "Float" or c == "String" or c == "Char" or c == "Bool" => True
+        | str starts with c "__unimported__." => False
+        | otherwise => (has type bind locals c) or (has type bind fns c)
+
+fn :: strip unimported pat ctor String => String
+      strip unimported pat ctor s =
+        | str starts with s "__unimported__." => str slice s 15 (str len s)
+        | otherwise => s
+
+fn :: check pat ctors RPattern String [RTypeBind] [RTypeBind] => [RTypeError]
+      check pat ctors (PatCons h t) fn_name locals fns =
+        (check pat ctors h fn_name locals fns) :: (check pat ctors t fn_name locals fns)
+      check pat ctors (PatTuple ps) fn_name locals fns =
+        check pat list ctors ps fn_name locals fns
+      check pat ctors (PatCtor c args) fn_name locals fns =
+        | is known pat ctor c locals fns => check pat list ctors args fn_name locals fns
+        | c == "None" => [TypeError fn_name old none message] :: (check pat list ctors args fn_name locals fns)
+        | otherwise =>
+          [TypeError fn_name ("unknown constructor '" + (strip unimported pat ctor c) + "' in pattern")] :: (check pat list ctors args fn_name locals fns)
+      check pat ctors _ _ _ _ = []
+
+fn :: check pat list ctors [RPattern] String [RTypeBind] [RTypeBind] => [RTypeError]
+      check pat list ctors [] _ _ _ = []
+      check pat list ctors (p:ps) fn_name locals fns =
+        (check pat ctors p fn_name locals fns) :: (check pat list ctors ps fn_name locals fns)
 
 -- ── Pattern Variable Binding ────────────────────────────────
 
@@ -867,6 +1092,19 @@ fn :: rtype at [RType] Int => RType
       rtype at (t:_)   0   =  t
       rtype at (_:ts)  idx =  rtype at ts (idx - 1)
       rtype at []      _   =  TyInt
+
+fn :: ctor param types [RTypeBind] String    => [RType]
+      ctor param types fns         ctor_name =  (lookup type bind fns ctor_name) ->
+        | (True, (TyFun params _)) => params
+        | otherwise => []
+
+fn :: lookup ctor by arity [RTypeBind] String Int => Bool [RType]
+      lookup ctor by arity [] _ _ = (False, [])
+      lookup ctor by arity ((TypeBind k (TyFun params _)):rest) target arity =
+        | k == target and (list len params) == arity => (True, params)
+        | otherwise => lookup ctor by arity rest target arity
+      lookup ctor by arity (_:rest) target arity =
+        lookup ctor by arity rest target arity
 
 -- `U16` and `U32` in element position are packed in the same way (FR-COMP-031): two and four bytes
 -- per element, each its own type. The byte interfaces (strings, files, hashes) take `Tensor[U8]` only.
@@ -890,6 +1128,14 @@ fn :: tensor dims unify [String] [String] => Bool
       tensor dims unify _        []       =  True
       tensor dims unify d1       d2 =
         | (str list count d1) == (str list count d2) => dims compatible d1 d2
+        | otherwise => False
+
+fn :: is poly type var String => Bool
+      is poly type var s =
+        | s == "adt:Maybe" => True
+        | str starts with s "adt:" => False
+        | s == "_empty" or s == "_any" or s == "Maybe" or s == "_chan_or_agent" => True
+        | (str len s) == 1 => True
         | otherwise => False
 
 fn :: is u8 param String => Bool
@@ -979,36 +1225,6 @@ fn :: types compatible RType              RType              => Bool
         | otherwise => False
       types compatible _                  _                  =  False
 
-fn :: bind tuple pats [RPattern] [RType] Int [RTypeBind] [RTypeBind] => [RTypeBind]
-      bind tuple pats [] _ _ locals _ = locals
-      bind tuple pats (p:ps) tys idx locals fns =
-        pty = rtype at tys idx
-        locals1 = bind pattern p pty locals fns
-        bind tuple pats ps tys (idx + 1) locals1 fns
-
-fn :: tensor pat expected RType        => RType
-      tensor pat expected (TyTensor e d) =  TyTensor e d
-      tensor pat expected _            =  TyTensor (tensor elem any) []
-
-fn :: bind int pats [RPattern] [RTypeBind] [RTypeBind] => [RTypeBind]
-      bind int pats [] locals _ = locals
-      bind int pats (p:ps) locals fns =
-        locals1 = bind pattern p TyInt locals fns
-        bind int pats ps locals1 fns
-
-fn :: ctor param types [RTypeBind] String    => [RType]
-      ctor param types fns         ctor_name =  (lookup type bind fns ctor_name) ->
-        | (True, (TyFun params _)) => params
-        | otherwise => []
-
-fn :: lookup ctor by arity [RTypeBind] String Int => Bool [RType]
-      lookup ctor by arity [] _ _ = (False, [])
-      lookup ctor by arity ((TypeBind k (TyFun params _)):rest) target arity =
-        | k == target and (list len params) == arity => (True, params)
-        | otherwise => lookup ctor by arity rest target arity
-      lookup ctor by arity (_:rest) target arity =
-        lookup ctor by arity rest target arity
-
 fn :: lookup ctor for type [RTypeBind] String RType Int => Bool [RType]
       lookup ctor for type [] _ _ _ = (False, [])
       lookup ctor for type ((TypeBind k (TyFun params ret_ty)):rest) target expected arity =
@@ -1028,6 +1244,23 @@ fn :: ctor param types for [RTypeBind] String RType Int => [RType]
 fn :: pat list arity [RPattern] => Int
       pat list arity []         =  0
       pat list arity (_:xs)     =  1 + (pat list arity xs)
+
+fn :: bind tuple pats [RPattern] [RType] Int [RTypeBind] [RTypeBind] => [RTypeBind]
+      bind tuple pats [] _ _ locals _ = locals
+      bind tuple pats (p:ps) tys idx locals fns =
+        pty = rtype at tys idx
+        locals1 = bind pattern p pty locals fns
+        bind tuple pats ps tys (idx + 1) locals1 fns
+
+fn :: tensor pat expected RType        => RType
+      tensor pat expected (TyTensor e d) =  TyTensor e d
+      tensor pat expected _            =  TyTensor (tensor elem any) []
+
+fn :: bind int pats [RPattern] [RTypeBind] [RTypeBind] => [RTypeBind]
+      bind int pats [] locals _ = locals
+      bind int pats (p:ps) locals fns =
+        locals1 = bind pattern p TyInt locals fns
+        bind int pats ps locals1 fns
 
 fn :: bind pattern RPattern RType [RTypeBind] [RTypeBind] => [RTypeBind]
       bind pattern (PatVar v) expected locals _ =
@@ -1071,13 +1304,68 @@ fn :: bind case patterns [RPattern] [RType] Bool Int [RTypeBind] [RTypeBind] => 
         locals1 = bind pattern p expected locals fns
         bind case patterns ps param_tys False (idx + 1) locals1 fns
 
-fn :: has seq bind pat [RPattern]         => Bool
-      has seq bind pat []                 =  False
-      has seq bind pat ((PatSeqBind _):_) =  True
-      has seq bind pat (_:ps)             =  has seq bind pat ps
+-- ── Tensor element facts for lowering (FR-COMP-020) ──────────
+-- Lowering is untyped, so the type checker reports the element kind of
+-- every tensor variable it binds, as a `TypeError ":tensor-elem:"` whose
+-- message is `fn|var|K`: K is `N` (Int), `R` (Real), `B` (U8), `H` (U16),
+-- `W` (U32), `L` (a list: stored as a GenTensor), `G` (any other type:
+-- stored as a GenTensor) or `U` (unknown or a type variable).
+-- `typecheck program all` gives these entries with the errors; `typecheck
+-- program` drops them; `tensor infos of` takes their messages out of a list.
 
-fn :: fst ty (RType, [RTypeError]) => RType
-      fst ty (ty, _)               =  ty
+fn :: tensor elem kind RType => String
+      tensor elem kind (TyVar "U8")  =  "B"
+      tensor elem kind (TyVar "U16") =  "H"
+      tensor elem kind (TyVar "U32") =  "W"
+      tensor elem kind TyInt         =  "N"
+      tensor elem kind TyReal        =  "R"
+      tensor elem kind TyString      =  "G"
+      tensor elem kind TyBool        =  "G"
+      tensor elem kind TyChar        =  "G"
+      tensor elem kind TyUnit        =  "G"
+      tensor elem kind (TyList _)    =  "L"
+      tensor elem kind (TyTuple _)   =  "G"
+      tensor elem kind (TyTensor _ _) =  "G"
+      tensor elem kind (TyFun _ _)   =  "G"
+      tensor elem kind _             =  "U"
+
+fn :: tensor elem info String String RType => [RTypeError]
+      tensor elem info fn_name v (TyTensor e _) =  [TypeError ":tensor-elem:" (fn_name + "|" + v + "|" + (tensor elem kind e))]
+      tensor elem info _ _ _ =  []
+
+fn :: pat tensor info RPattern RType String [RTypeBind] => [RTypeError]
+      pat tensor info (PatVar v) t fn_name _ =  tensor elem info fn_name v t
+      pat tensor info (PatCtor ":tensor-pat:" ((PatVar v):_)) t fn_name _ =  tensor elem info fn_name v t
+      pat tensor info (PatTuple ps) (TyTuple ts) fn_name fns =  param tensor infos ps ts fn_name fns
+      pat tensor info (PatCons h tl) (TyList e) fn_name fns =  (pat tensor info h e fn_name fns) :: (pat tensor info tl (TyList e) fn_name fns)
+      pat tensor info v t fn_name fns =  (v, t) ->
+        | ((PatCtor "Some" (sub_p:[])), (TyVar opt_s)) and str starts with opt_s "Maybe " => pat tensor info sub_p (parse option inner ty (str slice opt_s 6 (str len opt_s))) fn_name fns
+        | otherwise => v ->
+          | PatCtor c args and not (str starts with c ":") => param tensor infos args (ctor param types for fns c t (pat list arity args)) fn_name fns
+          | otherwise => []
+
+-- Every variable a parameter pattern binds records the element kind of
+-- its tensor type, wherever it sits: alone, in a shape pattern, a tuple, a
+-- list cons, `Some` or any constructor (lowering reads a packed Tensor[U8]
+-- by bytes only with that fact, FR-COMP-022).
+fn :: param tensor infos [RPattern] [RType] String [RTypeBind] => [RTypeError]
+      param tensor infos (p:ps) (t:ts) fn_name fns =  (pat tensor info p t fn_name fns) :: (param tensor infos ps ts fn_name fns)
+      param tensor infos _ _ _ _ =  []
+
+fn :: is unit type RType  => Bool
+      is unit type TyUnit =  True
+      is unit type _      =  False
+
+-- ── Function & Case Type Checking ───────────────────────────
+
+fn :: is empty list return compat RType RType => Bool
+      is empty list return compat (TyList (TyVar "_empty")) (TyList _) = True
+      is empty list return compat _ _ = False
+
+fn :: check case body ty (RType, [RTypeError]) RType String => [RTypeError]
+      check case body ty (b_ty, b_errs) ret_ty fn_name =
+        | (is unit type ret_ty) or (types compatible b_ty ret_ty) or (is empty list return compat b_ty ret_ty) => b_errs
+        | otherwise => b_errs :: [TypeError fn_name ("body has type " + (rtype to str b_ty) + ", expected " + (rtype to str ret_ty))]
 
 fn :: check expr list [RExpr] String [RTypeBind] [RTypeBind] => [RType] [RTypeError]
       check expr list [] _ _ _ = ([], [])
@@ -1110,35 +1398,6 @@ fn :: u8 use errs String RExpr RType => [RTypeError]
         | (is packed tensor t) and not (u8 visible e) => [TypeError fn_name ("bind this " + (packed tensor name t) + " to a variable before using it here")]
         | otherwise => []
 
--- ── Tensor element facts for lowering (FR-COMP-020) ──────────
--- Lowering is untyped, so the type checker reports the element kind of
--- every tensor variable it binds, as a `TypeError ":tensor-elem:"` whose
--- message is `fn|var|K`: K is `N` (Int), `R` (Real), `B` (U8), `H` (U16),
--- `W` (U32), `L` (a list: stored as a GenTensor), `G` (any other type:
--- stored as a GenTensor) or `U` (unknown or a type variable).
--- `typecheck program all` gives these entries with the errors; `typecheck
--- program` drops them; `tensor infos of` takes their messages out of a list.
-
-fn :: tensor elem kind RType => String
-      tensor elem kind (TyVar "U8")  =  "B"
-      tensor elem kind (TyVar "U16") =  "H"
-      tensor elem kind (TyVar "U32") =  "W"
-      tensor elem kind TyInt         =  "N"
-      tensor elem kind TyReal        =  "R"
-      tensor elem kind TyString      =  "G"
-      tensor elem kind TyBool        =  "G"
-      tensor elem kind TyChar        =  "G"
-      tensor elem kind TyUnit        =  "G"
-      tensor elem kind (TyList _)    =  "L"
-      tensor elem kind (TyTuple _)   =  "G"
-      tensor elem kind (TyTensor _ _) =  "G"
-      tensor elem kind (TyFun _ _)   =  "G"
-      tensor elem kind _             =  "U"
-
-fn :: tensor elem info String String RType => [RTypeError]
-      tensor elem info fn_name v (TyTensor e _) =  [TypeError ":tensor-elem:" (fn_name + "|" + v + "|" + (tensor elem kind e))]
-      tensor elem info _ _ _ =  []
-
 fn :: show tensor fact String RExpr RType => [RTypeError]
       show tensor fact fn_name v (TyTensor el d) =
         | (is packed elem el) and not (u8 visible v) => u8 use errs fn_name v (TyTensor el d)
@@ -1160,6 +1419,12 @@ fn :: with show tensor facts String [RExpr] ([RType], [RTypeError]) (RType, [RTy
 
 fn :: discard tys return RType  ([RType], [RTypeError]) => RType [RTypeError]
       discard tys return ret_ty (_, errs)               =  (ret_ty, errs)
+
+-- ── Binary Operator Type Checking ───────────────────────────
+
+fn :: is poly tyvar RType     => Bool
+      is poly tyvar (TyVar s) =  (is lower ident s) or (is poly type var s)
+      is poly tyvar _         =  False
 
 fn :: is int or poly RType => Bool
       is int or poly TyInt =  True
@@ -1330,9 +1595,8 @@ fn :: finish hadamard check (RType, [RTypeError]) (RType, [RTypeError]) String =
       finish hadamard check ((TyTensor e dims), l_errs) (r_ty, r_errs) fn_name = (TyTensor e dims, l_errs :: r_errs :: (numeric tensor errs "element-wise operator" (TyTensor e dims) r_ty fn_name))
       finish hadamard check (l_ty, l_errs) (r_ty, r_errs) fn_name = (TyTensor (tensor elem any) [], l_errs :: r_errs :: (numeric tensor errs "element-wise operator" l_ty r_ty fn_name))
 
--- FR-COMP-038: the optional type is `Maybe` with `Nothing` and `Some`.
-fn :: old none message => String
-      old none message =  "'" + "No" + "ne' is now written 'Nothing', and the type '" + "Opt" + "ion' is 'Maybe' (FR-COMP-038)"
+fn :: fst ty (RType, [RTypeError]) => RType
+      fst ty (ty, _)               =  ty
 
 fn :: lookup subscript base (String, String) [RTypeBind] => RType [RTypeError]
       lookup subscript base (base, _)        locals      =  (lookup type bind locals base) ->
@@ -1391,7 +1655,6 @@ fn :: check arith binop RBinOp RType RType [RTypeBind] String => RType [RTypeErr
       check arith binop bop l_ty r_ty fns fn_name =
         | (is int only op bop) and ((is real or poly l_ty) and (is real or poly r_ty)) and (not ((is int or poly l_ty) and (is int or poly r_ty))) =>
           (TyInt, [TypeError fn_name ("operator " + (binop symbol bop) + " needs Int operands, got " + (rtype to str l_ty) + " and " + (rtype to str r_ty))])
-        | ((l_ty == TyVar "_lamv") or (r_ty == TyVar "_lamv")) and (is int or poly l_ty) and (is int or poly r_ty) => (TyVar "_lamv", [])
         | (is int or poly l_ty) and (is int or poly r_ty) => (TyInt, [])
         | (is real or poly l_ty) and (is real or poly r_ty) => (TyReal, [])
         | bop == OpAdd and (is str or poly l_ty) and (is str or poly r_ty) => (TyString, [])
@@ -1681,14 +1944,6 @@ fn :: with thread errs String [RExpr] ([RType], [RTypeError]) String [RTypeBind]
         | [] => (t, errs)
         | info => (t, errs :: (thread errs of callee args tys fn_name locals info 0))
 
-fn :: lambda ret or String RType [RTypeBind] => RType
-      lambda ret or n ret_ty fns =
-        | str starts with n "__rg_lambda_" =>
-          (lookup type bind fns (":lamret:" + n)) ->
-            | (True, t) => t
-            | otherwise => TyVar "_any"
-        | otherwise => ret_ty
-
 fn :: agent step mark String String String => RTypeError
       agent step mark fn_name key form =  TypeError ":tensor-elem:" (fn_name + "|:agstep:" + key + "|" + form)
 
@@ -1712,11 +1967,7 @@ fn :: agent step info String RExpr [RTypeBind] [RType] => [RTypeError]
           | EVar n => n + ":0"
           | ECall n args => n + ":" + (int to str (list len args))
           | otherwise => ""
-        ret = f ->
-          | EVar n => lambda ret or n ret_ty fns
-          | ECall n _ => lambda ret or n ret_ty fns
-          | otherwise => ret_ty
-        agent step form info fn_name key (agent state ty s_ty init_ty) ret
+        agent step form info fn_name key (agent state ty s_ty init_ty) ret_ty
       agent step info _ _ _ _ = []
 
 -- The form of an agent's step comes from its type when the agent is made:
@@ -2210,38 +2461,6 @@ fn :: group literal result String RExpr (RType, [RTypeError]) String => RType [R
       group literal result e _ (_, errs) fn_name =
         (TyTensor (group as elem e) [], errs :: [TypeError fn_name "a group written with its numbers takes a list of them in brackets"])
 
--- ── The types of what a lifted lambda or pattern alternatives get (FR-COMP-038) ──
--- A lambda and pattern alternatives are lifted to `__rg_lambda_<k>`, whose parameters (the captured names,
--- then the value) have type variables. A call of such a function writes the types of its
--- arguments as facts (`:lamargs:`), and the lifted functions are checked after the other
--- functions with those types: a captured `[Int]` is a list of Int in the body, `x + r` on two
--- captured Reals is a Real. Outer lambdas have smaller numbers than the lambdas inside them, so
--- they are checked first and give the facts of the inner ones. A parameter with no fact (a lambda
--- given as a value, the value of `map`) keeps its type variable.
-
-fn :: lambda val or String RType [RTypeBind] => RType
-      lambda val or n ty fns =  (lookup type bind fns (":lamval:" + n)) ->
-        | (True, t) => t
-        | otherwise => ty
-
--- A call of a lifted function gives the type of its value (`:lamval:`, `lambda val bind`) when its
--- signature has a type variable there: `a = (x) -> | True => "p" | False => "q"` makes `a` a String.
-fn :: with lambda ret String [RTypeBind] (RType, [RTypeError]) => RType [RTypeError]
-      with lambda ret callee fns (ty, errs) =
-        | (str starts with callee "__rg_lambda_") and (is poly tyvar ty) => (lambda val or callee ty fns, errs)
-        | otherwise => (ty, errs)
-
-fn :: lambda arg fact list String [RType] Int [RTypeError] => [RTypeError]
-      lambda arg fact list _ [] _ acc =  acc
-      lambda arg fact list callee (t:ts) i acc =
-        | is poly tyvar t => lambda arg fact list callee ts (i + 1) acc
-        | otherwise => lambda arg fact list callee ts (i + 1) (acc :: [TypeError ":lamargs:" (callee + "|" + (int to str i) + "|" + (rtype to str t))])
-
-fn :: with lambda arg facts String ([RType], [RTypeError]) (RType, [RTypeError]) => RType [RTypeError]
-      with lambda arg facts callee (tys, _) (ty, errs) =
-        | str starts with callee "__rg_lambda_" => (ty, errs :: (lambda arg fact list callee tys 0 []))
-        | otherwise => (ty, errs)
-
 fn :: check list elems uniform RType [RType] String => [RTypeError]
       check list elems uniform _ [] _ = []
       check list elems uniform first_ty (t:ts) fn_name =
@@ -2474,16 +2693,6 @@ fn :: check guard cond ty RType String Int => [RTypeError]
       check guard cond ty c_ty fn_name idx =
         [TypeError fn_name ("guard #" + (int to str idx) + " condition has type " + (rtype to str c_ty) + ", expected Bool")]
 
-fn :: is unit type RType  => Bool
-      is unit type TyUnit =  True
-      is unit type _      =  False
-
--- ── Function & Case Type Checking ───────────────────────────
-
-fn :: is empty list return compat RType RType => Bool
-      is empty list return compat (TyList (TyVar "_empty")) (TyList _) = True
-      is empty list return compat _ _ = False
-
 fn :: check guard body ty RType RType String Int => [RTypeError]
       check guard body ty b_ty ret_ty fn_name idx =
         | (is unit type ret_ty) or (types compatible b_ty ret_ty) or (is empty list return compat b_ty ret_ty) => []
@@ -2711,7 +2920,7 @@ fn :: check expr RExpr String [RTypeBind] [RTypeBind] => RType [RTypeError]
         | l:[] and (group literal elem callee) != "" => group literal result (group literal elem callee) l (check expr l fn_name locals fns) fn_name
         | otherwise =>
           args_res = check expr list args fn_name locals fns
-          with lambda ret callee fns (with lambda arg facts callee args_res (with thread errs callee args args_res fn_name locals fns (with u8 call fact fn_name callee (with msg copy facts callee args args_res fn_name fns (finish call check callee args_res fn_name locals fns)))))
+          with thread errs callee args args_res fn_name locals fns (with u8 call fact fn_name callee (with msg copy facts callee args args_res fn_name fns (finish call check callee args_res fn_name locals fns)))
       check expr (EEcho args) fn_name locals fns =
         args_res = check expr list args fn_name locals fns
         with show tensor facts fn_name args args_res (discard tys return TyUnit args_res)
@@ -2745,157 +2954,6 @@ fn :: check expr RExpr String [RTypeBind] [RTypeBind] => RType [RTypeError]
       check expr (EBlock stmts) fn_name locals fns =
         check block stmts stmts TyUnit fn_name locals fns
 
-fn :: guard result types [RGuard] String [RTypeBind] [RTypeBind] => [RType]
-      guard result types [] _ _ _ =  []
-      guard result types ((GuardBranch _ body):gs) name locals fns =  [fst ty (check expr body name locals fns)] :: (guard result types gs name locals fns)
-
--- The types of the results of a clause: its body, or the result of each of its guards.
-fn :: case result types RFnCase String [RType] (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) => [RType]
-      case result types (FnCase pats guards body) name param_tys lmap fmap =
-        refs = tc snd list (tc refs cases [FnCase pats guards body] NameMapEmpty [])
-        body_fns = collect fns for refs refs fmap []
-        body_locals = bind case patterns pats param_tys (has seq bind pat pats) 0 (collect fns for refs refs lmap []) body_fns
-        guards ->
-          | [] => [fst ty (check expr body name body_locals body_fns)]
-          | otherwise => guard result types guards name body_locals body_fns
-
-fn :: cases result types [RFnCase] String [RType] (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) => [RType]
-      cases result types [] _ _ _ _ =  []
-      cases result types (c:cs) name param_tys lmap fmap =  (case result types c name param_tys lmap fmap) :: (cases result types cs name param_tys lmap fmap)
-
--- Adds binds to a tree that is already built: the first of the list first.
-fn :: tbind map add list (RNameMap [RTypeBind]) [RTypeBind] => RNameMap [RTypeBind]
-      tbind map add list m binds =  build tbind map rev binds m
-
-fn :: lamret bind String String RType => [RTypeBind]
-      lamret bind key name t =
-        | is poly tyvar t => []
-        | otherwise => [TypeBind (key + name) t]
-
--- The parameters that are type variables, given the type `t` instead.
-fn :: probe param types [RType] RType => [RType]
-      probe param types [] _ =  []
-      probe param types (p:ps) t =
-        | is poly tyvar p => [t] :: (probe param types ps t)
-        | otherwise => [p] :: (probe param types ps t)
-
--- The type of the value of a lifted function (`:lamval:`): the first type known among the results
--- of its clauses, with every parameter that is a type variable taken as `_lamv`, a type not known
--- yet. Arithmetic that may be on Ints or on Reals gives `_lamv` when an operand is `_lamv`
--- (`check arith binop`), so a result that depends on the type of a parameter stays unknown.
--- `a = x -> | True => "p" | False => "q"` gives a String; `m -> | Some s => a + b + s` on captured
--- names gives nothing. Pattern alternatives are lifted to one clause for each alternative, and up
--- to 1.1.20 a call of a lifted function gave the type variable of its signature: `a + c` on two
--- values of alternatives was an Int (RG-123). Not chosen: the parameters as ordinary type
--- variables, as `:lamret:` takes them for the form of an agent's step: `+` on two type variables
--- is an Int, so `a + b + s` on captured texts would be an Int for the caller; the parameters taken
--- as a String and then as a Real, the type kept when both agree: a pattern that does not fit them
--- binds its names to Int in both, so a wrong type was taken as certain.
-fn :: lambda val bind String [RType] [RFnCase] (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) => [RTypeBind]
-      lambda val bind name param_tys cases lmap fmap =
-        lamret bind ":lamval:" name (first known type (cases result types cases name (probe param types param_tys (TyVar "_lamv")) lmap fmap))
-
--- The type of a lambda's body with its parameters as type variables (`:lamret:`, read for the form
--- of an agent's step), and the type of its value (`:lamval:`, read by its calls).
-fn :: lambda ret bind (RNameMap String) String [String] [RFnCase] (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) => [RTypeBind]
-      lambda ret bind tnames name param_strs ((FnCase pats [] body):[]) lmap fmap =
-        param_tys = qualify declared adt list tnames (parse type list strs param_strs)
-        ret = lamret bind ":lamret:" name (first known type (case result types (FnCase pats [] body) name param_tys lmap fmap))
-        ret :: (lambda val bind name param_tys [FnCase pats [] body] lmap fmap)
-      lambda ret bind tnames name param_strs cases lmap fmap =
-        lambda val bind name (qualify declared adt list tnames (parse type list strs param_strs)) cases lmap fmap
-
--- The type of a lambda's body, with its parameters as type variables, under
--- ":lamret:<name>". The lambda's own signature keeps its type variables.
--- The binds are added to the tree of the functions (`acc`), in the order of
--- the lambdas. This gives the tree that a build from the list of functions
--- with these binds in front would give, without a second build. Each body
--- is read with `fmap`, the tree before any of these binds.
-fn :: lambda ret binds (RNameMap String) [RFnDef] (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) => RNameMap [RTypeBind]
-      lambda ret binds _ [] _ _ acc = acc
-      lambda ret binds tnames ((FnDef name param_strs _ cases):fs) lmap fmap acc =
-        | str starts with name "__rg_lambda_" => lambda ret binds tnames fs lmap fmap (tbind map add list acc (lambda ret bind tnames name param_strs cases lmap fmap))
-        | otherwise => lambda ret binds tnames fs lmap fmap acc
-
-fn :: check sig syntax errs [String] String String => [RTypeError]
-      check sig syntax errs [] ret_str fn_name =
-        | str contains ret_str "__err_unit_fn_type__" =>
-          [TypeError fn_name "zero-parameter function type in signature uses '(=> Type)', not '(() => Type)'"]
-        | str contains ret_str "__err_lower_fn_type__" =>
-          [TypeError fn_name "function type in signature must use uppercase type names (e.g. '(Conn => Conn)'), not lowercase lambda parameters"]
-        | otherwise => []
-      check sig syntax errs (p:ps) ret_str fn_name =
-        | str contains p "__err_unit_fn_type__" =>
-          [TypeError fn_name "zero-parameter function type in signature uses '(=> Type)', not '(() => Type)'"] :: (check sig syntax errs ps ret_str fn_name)
-        | str contains p "__err_lower_fn_type__" =>
-          [TypeError fn_name "function type in signature must use uppercase type names (e.g. '(Conn => Conn)'), not lowercase lambda parameters"] :: (check sig syntax errs ps ret_str fn_name)
-        | otherwise => check sig syntax errs ps ret_str fn_name
-
-fn :: pat count [RPattern] => Int
-      pat count []         =  0
-      pat count (_:xs)     =  1 + (pat count xs)
-
-fn :: has type bind [RTypeBind] String => Bool
-      has type bind [] _ = False
-      has type bind ((TypeBind k _):rest) target =
-        | k == target => True
-        | otherwise => has type bind rest target
-
-fn :: is known pat ctor String [RTypeBind] [RTypeBind] => Bool
-      is known pat ctor ":tensor-pat:" _ _ = True
-      is known pat ctor "True" _ _ = True
-      is known pat ctor "False" _ _ = True
-      is known pat ctor c locals fns =
-        | (is int type name c) or c == "Real" or c == "Float" or c == "String" or c == "Char" or c == "Bool" => True
-        | str starts with c "__unimported__." => False
-        | otherwise => (has type bind locals c) or (has type bind fns c)
-
-fn :: strip unimported pat ctor String => String
-      strip unimported pat ctor s =
-        | str starts with s "__unimported__." => str slice s 15 (str len s)
-        | otherwise => s
-
-fn :: check pat ctors RPattern String [RTypeBind] [RTypeBind] => [RTypeError]
-      check pat ctors (PatCons h t) fn_name locals fns =
-        (check pat ctors h fn_name locals fns) :: (check pat ctors t fn_name locals fns)
-      check pat ctors (PatTuple ps) fn_name locals fns =
-        check pat list ctors ps fn_name locals fns
-      check pat ctors (PatCtor c args) fn_name locals fns =
-        | is known pat ctor c locals fns => check pat list ctors args fn_name locals fns
-        | c == "None" => [TypeError fn_name old none message] :: (check pat list ctors args fn_name locals fns)
-        | otherwise =>
-          [TypeError fn_name ("unknown constructor '" + (strip unimported pat ctor c) + "' in pattern")] :: (check pat list ctors args fn_name locals fns)
-      check pat ctors _ _ _ _ = []
-
-fn :: check pat list ctors [RPattern] String [RTypeBind] [RTypeBind] => [RTypeError]
-      check pat list ctors [] _ _ _ = []
-      check pat list ctors (p:ps) fn_name locals fns =
-        (check pat ctors p fn_name locals fns) :: (check pat list ctors ps fn_name locals fns)
-
-fn :: pat tensor info RPattern RType String [RTypeBind] => [RTypeError]
-      pat tensor info (PatVar v) t fn_name _ =  tensor elem info fn_name v t
-      pat tensor info (PatCtor ":tensor-pat:" ((PatVar v):_)) t fn_name _ =  tensor elem info fn_name v t
-      pat tensor info (PatTuple ps) (TyTuple ts) fn_name fns =  param tensor infos ps ts fn_name fns
-      pat tensor info (PatCons h tl) (TyList e) fn_name fns =  (pat tensor info h e fn_name fns) :: (pat tensor info tl (TyList e) fn_name fns)
-      pat tensor info v t fn_name fns =  (v, t) ->
-        | ((PatCtor "Some" (sub_p:[])), (TyVar opt_s)) and str starts with opt_s "Maybe " => pat tensor info sub_p (parse option inner ty (str slice opt_s 6 (str len opt_s))) fn_name fns
-        | otherwise => v ->
-          | PatCtor c args and not (str starts with c ":") => param tensor infos args (ctor param types for fns c t (pat list arity args)) fn_name fns
-          | otherwise => []
-
--- Every variable a parameter pattern binds records the element kind of
--- its tensor type, wherever it sits: alone, in a shape pattern, a tuple, a
--- list cons, `Some` or any constructor (lowering reads a packed Tensor[U8]
--- by bytes only with that fact, FR-COMP-022).
-fn :: param tensor infos [RPattern] [RType] String [RTypeBind] => [RTypeError]
-      param tensor infos (p:ps) (t:ts) fn_name fns =  (pat tensor info p t fn_name fns) :: (param tensor infos ps ts fn_name fns)
-      param tensor infos _ _ _ _ =  []
-
-fn :: check case body ty (RType, [RTypeError]) RType String => [RTypeError]
-      check case body ty (b_ty, b_errs) ret_ty fn_name =
-        | (is unit type ret_ty) or (types compatible b_ty ret_ty) or (is empty list return compat b_ty ret_ty) => b_errs
-        | otherwise => b_errs :: [TypeError fn_name ("body has type " + (rtype to str b_ty) + ", expected " + (rtype to str ret_ty))]
-
 fn :: check one case RFnCase String [RType] RType Int [RTypeBind] [RTypeBind] => [RTypeError]
       check one case (FnCase pats guards body) fn_name param_tys ret_ty case_idx locals fns =
         | (pat count pats) != (list len param_tys) and (not (has seq bind pat pats)) => [TypeError fn_name ("case #" + (int to str case_idx) + " has " + (int to str (pat count pats)) + " pattern(s), expected " + (int to str (list len param_tys)))]
@@ -2915,17 +2973,18 @@ fn :: check fn cases [RFnCase] String [RType] RType Int [RTypeBind] [RTypeBind] 
       check fn cases (c:cs) fn_name param_tys ret_ty idx locals fns =
         (check one case c fn_name param_tys ret_ty idx locals fns) :: (check fn cases cs fn_name param_tys ret_ty (idx + 1) locals fns)
 
+fn :: check function typed String [RType] RType [RFnCase] (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) => [RTypeError]
+      check function typed name param_tys ret_ty cases lmap fmap =
+        refs = ["__mutable__"] :: (tc snd list (tc refs cases cases NameMapEmpty []))
+        loc_binds = collect fns for refs refs lmap []
+        fn_binds = collect fns for refs refs fmap []
+        check fn cases cases name param_tys ret_ty 0 loc_binds fn_binds
+
 fn :: check one function (RNameMap String) String [String] String RType [RFnCase] (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) => [RTypeError]
       check one function tnames name param_strs ret_str ret_ty cases lmap fmap =
         sig_errs = check sig syntax errs param_strs ret_str name
         param_tys = qualify declared adt list tnames (parse type list strs param_strs)
-        refs = ["__mutable__"] :: (tc snd list (tc refs cases cases NameMapEmpty []))
-        loc_binds = collect fns for refs refs lmap []
-        fn_binds = collect fns for refs refs fmap []
-        sig_errs :: (check fn cases cases name param_tys ret_ty 0 loc_binds fn_binds)
-
-fn :: resolve fn ret ty (RNameMap String) String => RType
-      resolve fn ret ty tnames ret_str = qualify declared adt tnames (parse type str ret_str)
+        sig_errs :: (check function typed name param_tys ret_ty cases lmap fmap)
 
 fn :: check all functions acc (RNameMap String) [RFnDef] (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) [RTypeError] => [RTypeError]
       check all functions acc _ [] _ _ acc = rev type errs acc []
@@ -2933,68 +2992,19 @@ fn :: check all functions acc (RNameMap String) [RFnDef] (RNameMap [RTypeBind]) 
         fn_errs = check one function tnames name param_strs ret_str (resolve fn ret ty tnames ret_str) cases lmap fmap
         check all functions acc tnames fs lmap fmap (rev type errs fn_errs acc)
 
-fn :: is lambda fndef RFnDef => Bool
-      is lambda fndef (FnDef name _ _ _) =  str starts with name "__rg_lambda_"
+fn :: lifted function errs (RNameMap String) String [String] String [RFnCase] (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) RType => [RTypeError]
+      lifted function errs _ name ps r cases lmap fmap (TyFun ptys rty) =  (check sig syntax errs ps r name) :: (check function typed name ptys rty cases lmap fmap)
+      lifted function errs tnames name ps r cases lmap fmap _ =  check one function tnames name ps r (resolve fn ret ty tnames r) cases lmap fmap
 
-fn :: lamarg bar String Int => Int
-      lamarg bar s pos =
-        | pos >= (str len s) => str len s
-        | (str char at s pos) == 124 => pos
-        | otherwise => lamarg bar s (pos + 1)
+-- Each lifted function, checked with its signature.
+fn :: check lifted functions (RNameMap String) [RFnDef] (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) [RTypeError] => [RTypeError]
+      check lifted functions _ [] _ _ acc =  acc
+      check lifted functions tnames ((FnDef name ps r cases):fs) lmap fmap acc =
+        errs = lifted function errs tnames name ps r cases lmap fmap (bound rtype (lookup type bind (tbind map get fmap name) name))
+        check lifted functions tnames fs lmap fmap (acc :: errs)
 
-fn :: lamarg fact put (RNameMap String) String Int => RNameMap String
-      lamarg fact put mp msg bar1 =
-        bar2 = lamarg bar msg (bar1 + 1)
-        name map put first mp (str slice msg 0 bar2) (str slice msg (bar2 + 1) (str len msg))
-
--- The facts as a map from `name|i` to the type text; the first call of a lambda gives its types.
-fn :: lamarg facts [RTypeError] (RNameMap String) => RNameMap String
-      lamarg facts [] mp =  mp
-      lamarg facts ((TypeError ":lamargs:" msg):es) mp =  lamarg facts es (lamarg fact put mp msg (lamarg bar msg 0))
-      lamarg facts (_:es) mp =  lamarg facts es mp
-
-fn :: lambda typed params String [String] Int (RNameMap String) [String] => [String]
-      lambda typed params _ [] _ _ acc =  acc
-      lambda typed params name (p:ps) i facts acc =  name map get facts (name + "|" + (int to str i)) "" ->
-        | "" => lambda typed params name ps (i + 1) facts (acc :: [p])
-        | t => lambda typed params name ps (i + 1) facts (acc :: [t])
-
--- The result a lifted function is checked against: its signature has a type variable there, so
--- the first type known among the results of its clauses, read with the types its call gave. Every
--- clause must give that type: alternatives that give a String and an Int do not build (RG-123).
-fn :: lambda checked ret RType [RType] => RType
-      lambda checked ret r tys =
-        | is poly tyvar r => first known type tys
-        | otherwise => r
-
--- Each lifted function, checked with the types its call gave, adds the facts of the lambdas inside it.
-fn :: check lambdas typed (RNameMap String) [RFnDef] (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) (RNameMap String) [RTypeError] => [RTypeError]
-      check lambdas typed _ [] _ _ _ acc =  acc
-      check lambdas typed tnames ((FnDef name ps r cases):fs) lmap fmap facts acc =
-        typed = lambda typed params name ps 0 facts []
-        param_tys = qualify declared adt list tnames (parse type list strs typed)
-        ret_ty = lambda checked ret (resolve fn ret ty tnames r) (cases result types cases name param_tys lmap fmap)
-        errs = check one function tnames name typed r ret_ty cases lmap fmap
-        check lambdas typed tnames fs lmap fmap (lamarg facts errs facts) (acc :: errs)
-
-fn :: lambda order insert RFnDef [RFnDef] => [RFnDef]
-      lambda order insert f [] =  [f]
-      lambda order insert (FnDef n ps r cs) ((FnDef m qs s ds):rest) =
-        | (str len n) < (str len m) or ((str len n) == (str len m) and n < m) => [FnDef n ps r cs, FnDef m qs s ds] :: rest
-        | otherwise => [FnDef m qs s ds] :: (lambda order insert (FnDef n ps r cs) rest)
-
-fn :: lambda order insert all [RFnDef] [RFnDef] => [RFnDef]
-      lambda order insert all [] acc =  acc
-      lambda order insert all (f:fs) acc =  lambda order insert all fs (lambda order insert f acc)
-
--- The lifted functions in the order of their numbers: a shorter number first, then by its text.
-fn :: lambda order [RFnDef] => [RFnDef]
-      lambda order fs =  lambda order insert all fs []
-
-fn :: drop lamarg facts [RTypeError] [RTypeError] => [RTypeError]
-      drop lamarg facts [] acc =  rev type errs acc []
-      drop lamarg facts ((TypeError ":lamargs:" _):es) acc =  drop lamarg facts es acc
-      drop lamarg facts (e:es) acc =  drop lamarg facts es ([e] :: acc)
+fn :: inferred errors ([RTypeBind], [RTypeError]) => [RTypeError]
+      inferred errors (_, e) =  e
 
 fn :: convert analysis errors [RAnalysisError] => [RTypeError]
       convert analysis errors []               =  []
@@ -3067,10 +3077,13 @@ fn :: typecheck with typedef env (RNameMap String) RProgram [RFnDef] ([RTypeBind
         -- every function read the same tree of the locals
         lmap = build tbind map locals
         fmap1 = build tbind map fns1
-        fmap = lambda ret binds tnames fdefs lmap fmap1 fmap1
+        -- the lifted lambdas and alternatives take the types the walk of the functions that call
+        -- them found (ADR-0029 step 2); then they are checked as ordinary functions
+        inferred = infer lifted acc tnames fdefs lmap fmap1 (lifted clause map fdefs NameMapEmpty) ([], [])
+        fmap = put lifted binds fmap1 (inferred binds inferred)
         ty_errs0 = check all functions acc tnames (fdefs filter (f => not (is lambda fndef f))) lmap fmap []
-        lam_errs = check lambdas typed tnames (lambda order (fdefs filter (f => is lambda fndef f))) lmap fmap (lamarg facts ty_errs0 NameMapEmpty) []
-        ty_errs = drop lamarg facts (ty_errs0 :: lam_errs) []
+        lam_errs = check lifted functions tnames (fdefs filter (f => is lambda fndef f)) lmap fmap []
+        ty_errs = ty_errs0 :: (inferred errors inferred) :: lam_errs
         an_errs = convert analysis errors (analyze program errors prog)
         idem_errs = idem mutable errs tnames fdefs (fndef name set fdefs NameMapEmpty) info
         dup_errs :: ty_errs :: an_errs :: idem_errs :: (dropped value errs fdefs)

@@ -2,7 +2,7 @@
 
 Written with the source on 2026-12-08 (ADR-0029 step 1, TASK-0116). One row for each function, in source order.
 
-Source: `src/main/ridgun/lib/infer/mod.ridgun` (251 lines), `module :: infer`. It imports `names`. Up to step 2 of TASK-0116 no file of the compiler imports it; its unit cases are `src/test/ridgun/test infer.ridgun` (20 checks).
+Source: `src/main/ridgun/lib/infer/mod.ridgun` (253 lines), `module :: infer`. It imports `names` and `infer.walk` (`walk.ridgun`, 417 lines, the second file of the module, below). The checker imports it since 1.1.24 (step 2 of TASK-0116); its unit cases are `src/test/ridgun/test infer.ridgun` (20 checks).
 
 ## (top of file)
 Types found by unification. A type not written is an unknown, `IMeta n`; each use says that two types are one (`unify`) or that an unknown is one of a list of types (`restrict`). The solution keeps what each unknown stands for, so what one use learns, every other use sees, and the order of the uses does not change the result.
@@ -15,51 +15,51 @@ Not chosen (header comment): an unknown bound to the first type that meets it, w
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `empty solution` | 31 | A solution with no unknowns, no binds and no errors. | |
-| `solution errors` | 34 | The errors found so far, the first first. | |
-| `kinds of` | 38 | The types an unknown may still be; [] when it may be any type. | One search of the map. |
-| `walk unknown` | 42 | What a type stands for, one level: an unknown is followed while it is solved; any other type is given back. | Steps: the length of the way, at most the logarithm of the number of unknowns (union by rank). |
-| `add solution error` | 48 | Adds an error at the end. | Joins the list of errors. |
-| `kinds text` | 53 | "any type" for [], the name for one type, "one of A, B" for more. | |
-| `set kinds` | 58 | Gives an unknown its list of types and records the unknown for `settle unknowns`. | An unknown may be recorded twice; `settle open` skips one already solved. |
-| `no kind in both` | 61 | The error "no type is both … and …". | |
-| `meet kinds` | 68 | The types two lists both allow: (True, the list) when [] stands for any type on one side or when some type is in both; (False, []) when none is. | `filter` with `list contains`: the product of the two lengths (three at most today). |
-| `restrict unknown` | 75 | An unknown is one of the types given: the list becomes the types both allow, or an error. | |
-| `type text args` | 81 | The texts of the arguments of a type: an argument with arguments of its own in parentheses, a list in brackets. | |
-| `type text solved` | 88 | The text of a type already solved: "an unknown type", the variable, `[e]`, the name with its arguments, `(A B => C)`. | |
-| `solved list` | 96 | `solved` on each type of a list. | |
-| `solved` | 101 | What a type stands for, all the way down. | Walks the whole type. |
-| `type text` | 107 | The text of a type after `solved`. | |
-| `restrict` | 111 | States that a type is one of a list of types: an unknown takes the list (`restrict unknown`); a type without arguments must be in it; any other type is an error that names both. | |
-| `instantiate end` | 117 | Drops the map of variables from the result of `renew`. | |
-| `renew fresh` | 120 | Puts a new unknown for a variable into the map of variables. | |
-| `fresh unknown` | 123 | A new unknown and the solution that counts it. | |
-| `renew con` | 126 | Puts the renewed arguments back into their type. | |
-| `renew list cons` | 129 | Puts a renewed type in front of the renewed rest. | |
-| `renew list more` | 132 | Renews the rest of a list after its first type. | |
-| `renew list` | 135 | `renew` on each type of a list, with one map of variables for all. | |
-| `renew fun end` | 139 | Puts the renewed parameters and result back into a function type. | |
-| `renew fun` | 142 | Renews the result of a function type after its parameters. | |
-| `renew` | 145 | A type with each variable replaced by an unknown: the same unknown for each place of one name. | One map search for each variable. |
-| `instantiate` | 157 | A signature with fresh unknowns for its variables, for one call. | |
-| `put unknown` | 160 | Records what an unknown stands for. | One addition to the map. |
-| `settle one` | 163 | An unknown with a list of types takes the first; with "any type", nothing. | |
-| `settle open` | 167 | `settle one` on each recorded unknown still not solved. | |
-| `settle unknowns` | 178 | The one default of ADR-0029 point 7: an unknown still not solved at the end of its function, with a list of types, takes the first (a number no use fixed is an Int). The only place where a type is chosen without a use. | |
-| `rank of` | 186 | The rank of an unknown, 0 when it has none. Comment: union by rank; not chosen, the first unknown standing for the second always, which made a chain of n unknowns take n steps each (1.7 s for 2 000 in the unit test, 22 ms by rank). | |
-| `raise rank` | 189 | Adds one to the rank of an unknown. | |
-| `occurs in list` | 192 | Whether the unknown is in any type of a list. | |
-| `occurs in` | 198 | Whether the unknown is in the type (the occurs check). | Walks the whole type. |
-| `mismatch` | 205 | The error "two types that must be one: A and B". | |
-| `bind kinds` | 211 | Binds an unknown with its list of types: with "any type", to anything; to another unknown, which takes the types both allow; to a type without arguments in the list; any other type is an error that names both. | |
-| `bind unknown` | 221 | Binds an unknown after the occurs check ("a type that contains itself"). | |
-| `unify list` | 226 | `unify` on two lists, pair by pair. | Stops at the shorter; the callers check the lengths first. |
-| `unify walked` | 230 | Two unknowns: the one of lower rank stands for the other (equal ranks: the first for the second, whose rank goes up). An unknown and a type: binds it. Two variables: one when the same name. Two types with arguments: the same name and as many arguments, then the arguments. Two functions: as many parameters, then the parameters and the results. Anything else is a mismatch. | |
-| `unify` | 250 | States that two types are one. | |
+| `empty solution` | 33 | A solution with no unknowns, no binds and no errors. | |
+| `solution errors` | 36 | The errors found so far, the first first. | |
+| `kinds of` | 40 | The types an unknown may still be; [] when it may be any type. | One search of the map. |
+| `walk unknown` | 44 | What a type stands for, one level: an unknown is followed while it is solved; any other type is given back. | Steps: the length of the way, at most the logarithm of the number of unknowns (union by rank). |
+| `add solution error` | 50 | Adds an error at the end. | Joins the list of errors. |
+| `kinds text` | 55 | "any type" for [], the name for one type, "one of A, B" for more. | |
+| `set kinds` | 60 | Gives an unknown its list of types and records the unknown for `settle unknowns`. | An unknown may be recorded twice; `settle open` skips one already solved. |
+| `no kind in both` | 63 | The error "no type is both … and …". | |
+| `meet kinds` | 70 | The types two lists both allow: (True, the list) when [] stands for any type on one side or when some type is in both; (False, []) when none is. | `filter` with `list contains`: the product of the two lengths (three at most today). |
+| `restrict unknown` | 77 | An unknown is one of the types given: the list becomes the types both allow, or an error. | |
+| `type text args` | 83 | The texts of the arguments of a type: an argument with arguments of its own in parentheses, a list in brackets. | |
+| `type text solved` | 90 | The text of a type already solved: "an unknown type", the variable, `[e]`, the name with its arguments, `(A B => C)`. | |
+| `solved list` | 98 | `solved` on each type of a list. | |
+| `solved` | 103 | What a type stands for, all the way down. | Walks the whole type. |
+| `type text` | 109 | The text of a type after `solved`. | |
+| `restrict` | 113 | States that a type is one of a list of types: an unknown takes the list (`restrict unknown`); a type without arguments must be in it; any other type is an error that names both. | |
+| `instantiate end` | 119 | Drops the map of variables from the result of `renew`. | |
+| `renew fresh` | 122 | Puts a new unknown for a variable into the map of variables. | |
+| `fresh unknown` | 125 | A new unknown and the solution that counts it. | |
+| `renew con` | 128 | Puts the renewed arguments back into their type. | |
+| `renew list cons` | 131 | Puts a renewed type in front of the renewed rest. | |
+| `renew list more` | 134 | Renews the rest of a list after its first type. | |
+| `renew list` | 137 | `renew` on each type of a list, with one map of variables for all. | |
+| `renew fun end` | 141 | Puts the renewed parameters and result back into a function type. | |
+| `renew fun` | 144 | Renews the result of a function type after its parameters. | |
+| `renew` | 147 | A type with each variable replaced by an unknown: the same unknown for each place of one name. | One map search for each variable. |
+| `instantiate` | 159 | A signature with fresh unknowns for its variables, for one call. | |
+| `put unknown` | 162 | Records what an unknown stands for. | One addition to the map. |
+| `settle one` | 165 | An unknown with a list of types takes the first; with "any type", nothing. | |
+| `settle open` | 169 | `settle one` on each recorded unknown still not solved. | |
+| `settle unknowns` | 180 | The one default of ADR-0029 point 7: an unknown still not solved at the end of its function, with a list of types, takes the first (a number no use fixed is an Int). The only place where a type is chosen without a use. | |
+| `rank of` | 188 | The rank of an unknown, 0 when it has none. Comment: union by rank; not chosen, the first unknown standing for the second always, which made a chain of n unknowns take n steps each (1.7 s for 2 000 in the unit test, 22 ms by rank). | |
+| `raise rank` | 191 | Adds one to the rank of an unknown. | |
+| `occurs in list` | 194 | Whether the unknown is in any type of a list. | |
+| `occurs in` | 200 | Whether the unknown is in the type (the occurs check). | Walks the whole type. |
+| `mismatch` | 207 | The error "two types that must be one: A and B". | |
+| `bind kinds` | 213 | Binds an unknown with its list of types: with "any type", to anything; to another unknown, which takes the types both allow; to a type without arguments in the list; any other type is an error that names both. | |
+| `bind unknown` | 223 | Binds an unknown after the occurs check ("a type that contains itself"). | |
+| `unify list` | 228 | `unify` on two lists, pair by pair. | Stops at the shorter; the callers check the lengths first. |
+| `unify walked` | 232 | Two unknowns: the one of lower rank stands for the other (equal ranks: the first for the second, whose rank goes up). An unknown and a type: binds it. Two variables: one when the same name. Two types with arguments: the same name and as many arguments, then the arguments. Two functions: as many parameters, then the parameters and the results. Anything else is a mismatch. | |
+| `unify` | 252 | States that two types are one. | |
 
-Functions documented: 41
+Functions documented: 41 (mod.ridgun)
 
-## How the checker will use it (step 2 of TASK-0116, designed 2026-12-08)
+## How the checker uses it (step 2 of TASK-0116, designed and built 2026-12-08, 1.1.24)
 What the code does now:
 - The parser lifts each lambda and each set of pattern alternatives to `FnDef "__rg_lambda_<k>" [A, B, …] R cases`: its parameters are the captured names, then the value; their types are single-letter variables (`make lambda param ty vars`, which wraps after 26 letters: a lifted function with more than 26 parameters repeats a variable, to look at). The call is `ECall name captured` (or `EVar name` with no capture); the value comes from `__pipe__`, from `map`, or from the call.
 - `typecheck with typedef env` registers the signatures (`fmap1`), adds `:lamret:` / `:lamval:` (`lambda ret binds`), checks the ordinary functions, then the lifted ones with the `:lamargs:` facts (`check lambdas typed`).
@@ -70,3 +70,103 @@ Step 2:
 4. The errors of the walk inside the clauses of lifted functions are reported (A59: branches of a text and an Int); the rest of the checking stays with the checker.
 5. Conversions between `RType` and `IType`: Int, Real, String (a Char is a String, as `types compatible` takes it), Bool, `()`, lists, tuples (`ICon "Tuple"`), tensors (`ICon "Tensor" [elem]`, the dimensions checked by the checker), functions; a signature variable is `IVar`; `"adt:Name|…"` is `ICon Name []`; `"Maybe T"` is `ICon "Maybe" [T]`; `_any`, `_empty`, `_seq`, `_u8_*` and any form not known are fresh unknowns. Back: the same, and an unknown left is the letter of the parser.
 Measure: only functions that call a lifted one are walked; the build of the compiler against 1.1.23, stop over 10 %.
+As built (1.1.24): points 1 to 5 above, with these choices made while writing it:
+- The module boundary: `walk.ridgun` imports `ast` only (for `RExpr`, `RPattern`, `expr kids`); the checker gives it `look`, a function from a name and a number of arguments to a signature as an `IType`, and does the conversions (`rtype to itype`, `itype to rtype` in `typecheck.ridgun`). Not chosen: the walk reading the maps of binds of the checker, which would make `infer` depend on `typecheck` (they could import each other, ADR-0026 point 4, but `infer` would then not stand alone).
+- The variables of the signature of the function walked are unknowns, not fixed: in this step the checker still checks the body of a generic function with its own rules (a type variable agrees with every type), and the walk must not be stricter than it. Step 3, when the checker reads the types of the walk, fixes them (ADR-0029 point 1).
+- Operators: a comparison makes its two sides one type and gives a Bool; `+ - * / %`, `::`, `and`, `or`, `xor` make their two sides and the result one type; the other operators give an unknown. No list of types for `+` yet (`restrict`): a user type may define `+` (`check overloaded arith`), and its name is not in such a list; step 3 decides it with the overloads.
+- A name the checker does not know, or that has several signatures of the same arity, is an unknown at each use.
+- A lifted function is walked once, at its first use, and its type is recorded before its clauses are walked.
+Measured: see ADR-0029, Progress.
+
+# src/main/ridgun/lib/infer/walk.ridgun: function reference
+
+Written with the source on 2026-12-08 (ADR-0029 step 2, TASK-0116, 1.1.24). One row for each function, in source order. `module :: infer`; it imports `ast` and `names`. The header comment says what it does and what was not chosen (walking every function of the program).
+
+Types declared here:
+- `IWalk = WalkState ISolve (RNameMap IType) [String] Int [String]`: the solution; the type of each lifted function walked, by its name; their names, the last first; how deep the walk is inside clauses of lifted functions; the errors found there, the first first.
+
+The parameters `look` (`String Int => IType`, given by the checker), `lifted` (the clauses of each lifted function, by name) and `env` (the type of each local name) are passed down unchanged except `env`, which patterns, `=`, `e -> v` and `where` extend.
+
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `walk lifted names` | 30 | The lifted functions walked, the last first. | |
+| `walk inner errors` | 34 | The errors found inside the clauses of lifted functions, the first first. | |
+| `tcon` | 37 | A type without arguments. | |
+| `walk lifted type` | 41 | The type of a lifted function in the solution, all the way down (`solved`). | |
+| `with solution` | 44 | The state with another solution. | |
+| `walk solution` | 47 | The solution of the state. | |
+| `wfresh end` | 50 | Puts the solution of a `(type, solution)` pair into the state. | |
+| `winstantiate` | 53 | `instantiate` on the solution of the state. | |
+| `settle walk` | 58 | `settle unknowns` on the solution of the state. | |
+| `wsolved` | 61 | `walk unknown` on the solution of the state. | |
+| `wunify` | 64 | `unify` on the solution of the state. | |
+| `wfresh list cons` | 67 | Puts a type in front of a list of types with its state. | |
+| `wfresh` | 70 | A fresh unknown. | |
+| `wfresh list more` | 73 | The rest of `wfresh list` after one unknown. | |
+| `wfresh list` | 77 | n fresh unknowns. | |
+| `walk to end` | 82 | States that a walked type is a given type. | |
+| `walked of` | 85 | Drops the types of a walk of a list. | |
+| `walk exprs more` | 90 | The rest of `walk exprs` after one expression. | |
+| `walk exprs` | 93 | `walk expr` on each expression of a list, in order, with one state. | |
+| `wunify list` | 97 | `unify list` on the solution of the state. | |
+| `items after` | 100 | A list without its first n items. | Generic. |
+| `items upto` | 107 | The first n items of a list. | Generic. |
+| `apply fun` | 116 | A function type applied to argument types: as many as its parameters, the result; fewer, a function of the rest; more, the result applied to the rest. | |
+| `apply unknown end` | 122 | States that an unknown is a function of the argument types to a fresh result. | |
+| `apply unknown` | 126 | A call of something not known yet: it is a function of these arguments. With no arguments, itself. | |
+| `apply plain` | 132 | A type that is not a function: itself with no arguments, else an unknown. | |
+| `apply type` | 136 | Applies a type to argument types by what it stands for: a function, an unknown, or another type. | |
+| `walk shallower` | 144 | Out of the clauses of a lifted function; out of the outermost one, the errors found since a count are errors inside lifted clauses. | |
+| `remember lifted` | 149 | Records the type of a lifted function and goes one level deeper. | |
+| `walk lifted body` | 156 | Walks the clauses of a lifted function with its parameters and result, its type recorded first, after the arguments of its first use were made one with its parameters (`walk lifted sig end`): what the call gives goes down into the clauses (ADR-0029 point 5), so a conflict is found inside the clause that makes it (`n % s` with `s` a text, `same n "odd"`). | |
+| `walk lifted sig end` | 161 | Makes the parameters one with the arguments of the use (`apply fun`), then walks the clauses. | |
+| `walk lifted sig` | 164 | The result of a lifted function: a fresh unknown. | |
+| `clause width` | 167 | The number of patterns of the first clause: the number of parameters. | |
+| `walk lifted` | 172 | A use of a lifted function with the types of its arguments: its recorded type applied to them, or, at its first use, a fresh unknown for each parameter and its clauses walked. | A lifted function is walked once. |
+| `walk global` | 181 | A name that is not local: a lifted function (its type, `walk lifted` with no arguments), else the signature `look` gives for no arguments, renewed, applied to none. | |
+| `walk var` | 186 | A name: its local type, else `walk global`. | |
+| `is compare op` | 193 | `== != > < >= <=`. | |
+| `is same type op` | 204 | `+ - * / %`, `::`, `and`, `or`, `xor`: two sides and the result of one type. | |
+| `walk binop on` | 216 | An operator on two types: a comparison gives a Bool and makes them one; the operators of one type make them one and give it; any other gives an unknown. | |
+| `walk binop` | 223 | `walk binop on` on the walked sides. | |
+| `walk call named` | 226 | A call of a name of the program: `__chain__` applies its first argument to the second; `__pipe__` left by the parser is an unknown; any other name, the signature `look` gives for that number of arguments, renewed, applied. | |
+| `walk call global` | 231 | A call of a lifted function: `walk lifted` with the argument types; else `walk call named`. | |
+| `walk call with` | 236 | A call of a local name: its type applied; else `walk call global`. | |
+| `walk call` | 241 | Walks the arguments, then the call. | |
+| `unify all with` | 246 | Makes each type of a list one with a given type. | |
+| `walk list end` | 250 | A list whose elements are one type. | |
+| `walk list of` | 253 | A list literal: its elements one type. | |
+| `walk tuple of` | 256 | A tuple: `ICon "Tuple"` of its parts. | |
+| `walk stmts bound` | 259 | Binds a name to a walked type for the statements after it. | |
+| `walked one` | 262 | Drops the type of a walk. | |
+| `walk stmts` | 267 | A block: `=` and `mut` bind their name for the statements after; `e -> v` with statements after it binds `v`; the type is that of the last expression, `()` for none. | |
+| `walk guards` | 276 | Each guard: its condition a Bool, its result the given type. | |
+| `walk guards of` | 281 | Guards with a fresh unknown as their result. | |
+| `walk where bound` | 284 | Binds a name of `where` for the rest. | |
+| `walk where` | 287 | An expression with `where` binds: the binds in order, then the expression. | |
+| `walk expr` | 292 | The type of an expression with the equations of its parts: literals; names; `not`; operators; calls; lists; tuples; blocks; guards; `where`; any other form walks its children (`expr kids`) and is a fresh unknown. | |
+| `walk to` | 311 | Walks an expression and states that its type is a given type. | |
+| `walk clause end` | 316 | The body of a clause is its result, or each guarded result is. | |
+| `walk patterns more` | 322 | The rest of `walk patterns`. | |
+| `walk pattern list` | 325 | `[]`: the type is a list. | |
+| `walk pattern then` | 328 | Walks one more pattern with the names bound so far. | |
+| `walk pattern cons` | 331 | `h : t`: the type is a list; `h` its element, `t` the list. | |
+| `walk pattern tuple` | 335 | A tuple pattern: the type is a tuple of fresh unknowns, one for each part. | |
+| `walk patterns loose end` | 338 | The rest of `walk patterns loose`. | |
+| `walk patterns loose` | 342 | Patterns whose types are not known: each matches a fresh unknown. | |
+| `ctor pattern on` | 345 | A constructor pattern by the signature of its constructor: as many parameters, the type is its result and each part matches a parameter; a constructor with no arguments, the type is it; else loose. | |
+| `walk pattern ctor` | 352 | `ctor pattern on` with the signature renewed. | |
+| `walk pattern seq` | 355 | A sequence bind: its name is a fresh unknown. | |
+| `walk pattern` | 358 | The names a pattern binds, with the type it matches: literals fix it; a name binds it; `[]`, `:`, tuples, constructors and sequence binds as above; `_` nothing. | |
+| `walk patterns` | 371 | Patterns against types, pair by pair. | |
+| `walk clause` | 376 | A clause: its patterns match the parameters (names bound from none), its body or guards are the result. | |
+| `walk clauses` | 379 | Each clause of a function. | |
+| `infer function sig` | 383 | Walks the clauses with the renewed signature, then `settle walk`. | |
+| `walk start` | 388 | A state with a solution and nothing walked. | |
+| `infer function` | 394 | The entry: walks the clauses of a function with its signature `ps => r` (its variables as unknowns), the lifted functions it calls with them. | One walk of the body; each lifted function once. |
+| `any mentions lifted` | 399 | Whether an expression of a list names a lifted function. | Stops at the first. |
+| `mentions lifted` | 405 | Whether an expression calls or names a lifted function. | Walks the expression until it finds one. |
+| `guards mention lifted` | 412 | Whether a guard names a lifted function. | |
+| `cases mention lifted` | 419 | Whether a clause of a function names a lifted function. | |
+
+Functions documented: 79 (walk.ridgun)

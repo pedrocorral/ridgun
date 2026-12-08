@@ -25,11 +25,12 @@ An import pastes the text of the module into one text with marker lines (`@__rg_
 
 ## Plan
 - [ ] An ADR: the graph (nodes, edges, where a spec is looked for, cycles, which are allowed by ADR-0026), how the parser gets one module at a time, what happens to the markers and to library bundles; options and why not.
-- [ ] Cases first: A54 in both orders, cycles, a module imported from two folders, a bundle beside a source module.
+- [ ] Cases first: A54 in both orders, A60 (RG-126: a name reached only through a transitive import replaces one of the program's own files; the clash reported in a file that imports both although one is direct), cycles, a module imported from two folders, a bundle beside a source module.
 - [ ] Implement, with the time and memory of the build of the compiler measured against the version before.
 
 ## Progress log (append-only, newest last)
 - 2026-12-08: created; found while ADR-0027 was done (A53, A54).
+- 2026-12-08: RG-126 (FINDINGS A60) added: the same flat space of names makes a transitive module's name replace the app's own; Solstice addons depend on it.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

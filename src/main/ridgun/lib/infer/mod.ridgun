@@ -15,11 +15,13 @@
 --
 -- Not chosen: binding an unknown to the first type that meets it, with no way back (the checker of
 -- 1.1.23, `first known type`): the order of the branches decided the type (RG-125, FINDINGS A58).
--- The checker reads this module from step 2 of TASK-0116; up to then it is used by its unit cases
--- only (src/test/ridgun/test infer.ridgun).
+-- The checker reads this module since step 2 of TASK-0116 (1.1.24): `walk.ridgun` walks the bodies
+-- that call lifted lambdas and alternatives. Unit cases: src/test/ridgun/test infer.ridgun.
 module :: infer
 
 import names
+
+import infer.walk
 
 type IType = IMeta Int | IVar String | ICon String [IType] | IFun [IType] IType
 
