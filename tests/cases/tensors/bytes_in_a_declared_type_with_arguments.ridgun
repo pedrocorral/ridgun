@@ -1,0 +1,31 @@
+-- @tests TS-COMP-022
+-- aspect: result, context, targets
+-- case: a Tensor[U8] taken out of a declared type with arguments is read by bytes, whether the type is the built-in `Maybe` (`Some t`) or the program's own (`Full t` on a `Box Tensor[U8]`, `Two _ t` on a `Pair Int Tensor[U8]`): the element kind of the tensor comes from the argument of the type, one rule for every such type (a clause for `Some` alone did it up to 1.1.25)
+-- source: FR-COMP-022 §2; ADR-0029 point 2 (TASK-0116 step 4)
+-- expect-output:
+--   99
+--   98
+--   100
+--   0
+
+type Box T = Full T | Empty
+
+type Pair A B = Two A B
+
+fn :: some third (Maybe Tensor[U8]) => Int
+      some third (Some t) =  t_(2)
+      some third Nothing =  0
+
+fn :: box second (Box Tensor[U8]) => Int
+      box second (Full t) =  t_(1)
+      box second Empty =  0
+
+fn :: pair last (Pair Int Tensor[U8]) => Int
+      pair last (Two n t) =  t_(n)
+
+fn :: main => ()
+      main =
+        echo (some third (Some (tensor from str "abcd")))
+        echo (box second (Full (tensor from str "abcd")))
+        echo (pair last (Two 3 (tensor from str "abcd")))
+        echo (box second Empty)

@@ -1383,14 +1383,15 @@ fn :: pat tensor info RPattern RType String [RTypeBind] => [RTypeError]
       pat tensor info (PatTuple ps) (TyTuple ts) fn_name fns =  param tensor infos ps ts fn_name fns
       pat tensor info (PatCons h tl) (TyList e) fn_name fns =  (pat tensor info h e fn_name fns) :: (pat tensor info tl (TyList e) fn_name fns)
       pat tensor info v t fn_name fns =  (v, t) ->
-        | ((PatCtor "Some" (sub_p:[])), (TyCon "Maybe" (inner_ty:[]))) => pat tensor info sub_p inner_ty fn_name fns
+        | ((PatCtor c args), (TyCon tn (targ:targs))) and not (str starts with c ":") => param tensor infos args (con ctor params fns c tn ([targ] :: targs) (pat list arity args)) fn_name fns
         | otherwise => v ->
           | PatCtor c args and not (str starts with c ":") => param tensor infos args (ctor param types for fns c t (pat list arity args)) fn_name fns
           | otherwise => []
 
 -- Every variable a parameter pattern binds records the element kind of
 -- its tensor type, wherever it sits: alone, in a shape pattern, a tuple, a
--- list cons, `Some` or any constructor (lowering reads a packed Tensor[U8]
+-- list cons, or a constructor, of a type with arguments (`Some t` on a `Maybe Tensor[U8]`)
+-- or without (lowering reads a packed Tensor[U8]
 -- by bytes only with that fact, FR-COMP-022).
 fn :: param tensor infos [RPattern] [RType] String [RTypeBind] => [RTypeError]
       param tensor infos (p:ps) (t:ts) fn_name fns =  (pat tensor info p t fn_name fns) :: (param tensor infos ps ts fn_name fns)
