@@ -1,0 +1,20 @@
+-- @tests TS-COMP-042
+-- aspect: result, targets
+-- case: the program of an_error_in_nested_alternatives_names_the_outer_function without its error builds and gives the same output on both targets: saying an error in the holder changes only messages, not what a correct program does (FINDINGS A65)
+-- source: FINDINGS A65
+-- expect-output:
+--   [b]
+--   [b?b?, c?c?]
+
+fn :: twice String => String
+      twice s =  s + s
+
+fn :: shout Int [String] => [String]
+      shout n xs =  n ->
+        | 0 => xs
+        | k => xs map (w => twice (w + "?"))
+
+fn :: main => ()
+      main =
+        echo (shout 0 ["b"])
+        echo (shout 1 ["b", "c"])

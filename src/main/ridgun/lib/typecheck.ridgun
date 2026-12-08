@@ -3113,6 +3113,34 @@ fn :: dropped value errs [RFnDef] => [RTypeError]
         acting = acting set fdefs users pures
         dropped fndef errs fdefs users pures acting []
 
+-- The function that holds each lifted lambda or set of alternatives (`__rg_lambda_<k>`): the
+-- function whose clauses name it. An error found in a lifted function is said in the function of
+-- the program that holds it, through as many lifted ones as it is nested in: the program has no
+-- function named `__rg_lambda_0` (FINDINGS A65; up to 1.1.26 `map (x => undefined thing x)`
+-- said "type error in function '__rg_lambda_0'").
+fn :: lambda holders [RFnDef] (RNameMap String) => RNameMap String
+      lambda holders [] acc =  acc
+      lambda holders ((FnDef name _ _ cases):fs) acc =
+        lambda holders fs (holders of refs name (tc snd list (tc refs cases cases NameMapEmpty [])) acc)
+
+fn :: holders of refs String [String] (RNameMap String) => RNameMap String
+      holders of refs _ [] acc =  acc
+      holders of refs name (r:rs) acc =
+        | (str starts with r "__rg_lambda_") and r != name => holders of refs name rs (str map put acc r name)
+        | otherwise => holders of refs name rs acc
+
+-- The function of the program that holds `name`; `steps` bounds the walk up the lifted ones.
+fn :: program holder (RNameMap String) String Int => String
+      program holder holders name steps =
+        | steps <= 0 or not (str starts with name "__rg_lambda_") => name
+        | (str map get holders name) == "" => name
+        | otherwise => program holder holders (str map get holders name) (steps - 1)
+
+fn :: errors in holders (RNameMap String) [RTypeError] => [RTypeError]
+      errors in holders holders errs =  errs map (e => e ->
+        | TypeError f msg and str starts with f "__rg_lambda_" => TypeError (program holder holders f 1000) msg
+        | otherwise => e)
+
 fn :: typecheck with typedef env (RNameMap String) RProgram [RFnDef] ([RTypeBind], [RTypeBind]) => [RTypeError]
       typecheck with typedef env tnames prog fdefs (locals, fns00) =
         dup_errs = check duplicate fndefs fdefs
@@ -3129,7 +3157,7 @@ fn :: typecheck with typedef env (RNameMap String) RProgram [RFnDef] ([RTypeBind
         fmap = put lifted binds fmap1 (inferred binds inferred)
         ty_errs0 = check all functions acc tnames (fdefs filter (f => not (is lambda fndef f))) lmap fmap []
         lam_errs = check lifted functions tnames (fdefs filter (f => is lambda fndef f)) lmap fmap []
-        ty_errs = ty_errs0 :: (inferred errors inferred) :: lam_errs
+        ty_errs = errors in holders (lambda holders fdefs NameMapEmpty) (ty_errs0 :: (inferred errors inferred) :: lam_errs)
         an_errs = convert analysis errors (analyze program errors prog)
         idem_errs = idem mutable errs tnames fdefs (fndef name set fdefs NameMapEmpty) info
         dup_errs :: ty_errs :: an_errs :: idem_errs :: (dropped value errs fdefs)
