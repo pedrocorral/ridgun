@@ -1,0 +1,30 @@
+-- @tests TS-COMP-042
+-- aspect: result, context, targets
+-- case: in a type in parentheses a comma closes an item and the words side by side are one item, a type applied to its arguments: `(Maybe String, Maybe Int)` is a pair of two `Maybe`s, `(Box Int, String)` a pair whose first item is a `Box Int`, `[(Maybe Int, Int)]` a list of such pairs; a pattern takes each item apart with its own type; on both targets (up to 1.1.25 the words of all the items were one list, read as one `Maybe` of three arguments: FINDINGS A64)
+-- source: ADR-0029 point 2 (TASK-0116 step 4); FINDINGS A64
+-- expect-output:
+--   ab 7
+--   4 x
+--   5
+
+type Box T = Full T | Empty
+
+fn :: pair of (Maybe String, Maybe Int) => String Int
+      pair of (Some s, Some n) =  (s, n)
+      pair of _ =  ("", 0)
+
+fn :: opened (Box Int, String) => String
+      opened (Full n, s) =  (int to str (n + 1)) + " " + s
+      opened (Empty, s) =  s
+
+fn :: total [(Maybe Int, Int)] => Int
+      total [] =  0
+      total ((Some a, b):rest) =  a + b + (total rest)
+      total ((Nothing, b):rest) =  b + (total rest)
+
+fn :: main => ()
+      main =
+        a, b = pair of (Some "ab", Some 7)
+        echo a b
+        echo (opened (Full 3, "x"))
+        echo (total [(Some 1, 2), (Nothing, 2)])

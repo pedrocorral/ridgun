@@ -247,10 +247,6 @@ fn :: skip to rparen [RToken] Int => [RToken]
       skip to rparen (TokRParen:rest) d = skip to rparen rest (d - 1)
       skip to rparen (_:rest) d = skip to rparen rest d
 
-fn :: merge type tuple String (String, [RToken]) => String [RToken]
-      merge type tuple acc    (next_ty, rest)    =
-        parse type tuple rest (acc + ", " + next_ty, rest)
-
 fn :: merge return types String (String, [RToken]) => String [RToken]
       merge return types acc    (next_ty, rest)    =
         parse return types more (acc + ", " + next_ty, rest) True
@@ -279,26 +275,46 @@ fn :: parse return types [RToken] => String [RToken]
         p1 = parse type tok ts
         parse return types more p1 False
 
-fn :: parse type tuple rest (String, [RToken]) => String [RToken]
-      parse type tuple rest (acc, (TokComma:rest)) =
-        p2 = parse type tok rest
-        merge type tuple acc p2
-      -- the result of a function type is read as the result of a signature: `(S J => S R)` gives
-      -- the pair, as `fn :: f S J => S R` does (FR-COMP-008)
-      parse type tuple rest (acc, (TokFatArrow:rest)) =
-        merge type fn acc (parse return types rest)
-      parse type tuple rest (acc, (TokArrow:rest)) =
-        merge type fn acc (parse return types rest)
-      parse type tuple rest (acc, (TokLBracket:rest)) =
-        p2 = parse type tok ([TokLBracket] :: rest)
-        merge type tuple acc p2
-      parse type tuple rest (acc, (TokLParen:rest)) =
-        p2 = parse type tok ([TokLParen] :: rest)
-        merge type tuple acc p2
-      parse type tuple rest (acc, (TokRParen:rest)) = ("(" + acc + ")", rest)
-      parse type tuple rest (acc, rest)        =  rest ->
-        | (TokIdent s):rest2 and is upper ident s => merge type tuple acc (parse type tok ([TokIdent s] :: rest2))
-        | otherwise => ("(" + acc + ")", rest)
+-- The items of a type in parentheses. Words side by side are one item, a type applied to its
+-- arguments (`Maybe String`); a comma closes an item. `flat` keeps every word of every item in
+-- one list: the form of the parameters of a function type (`(S J => S R)`, FR-COMP-008) and of
+-- one application (`(Box Int)` is `(Box, Int)`). `done` keeps the items a comma closed, an item
+-- of several words in its own parentheses, so `(Maybe String, Maybe Int)` is a pair of two
+-- `Maybe`s, `((Maybe, String), (Maybe, Int))`. Up to 1.1.25 the words of all the items were one
+-- list, read as one `Maybe` with three arguments (docs/compiler/FINDINGS.md, A64).
+fn :: parse type tuple rest String String Int (String, [RToken]) => String [RToken]
+      parse type tuple rest done item words (flat, (TokComma:rest)) =
+        next_ty, rest2 = parse type tok rest
+        parse type tuple rest (type items closed done item words) next_ty 1 (flat + ", " + next_ty, rest2)
+      parse type tuple rest _ _ _ (flat, (TokFatArrow:rest)) =  merge type fn flat (parse return types rest)
+      parse type tuple rest _ _ _ (flat, (TokArrow:rest)) =  merge type fn flat (parse return types rest)
+      parse type tuple rest done item words (flat, (TokLBracket:rest)) =
+        next_ty, rest2 = parse type tok ([TokLBracket] :: rest)
+        parse type tuple rest done (item + ", " + next_ty) (words + 1) (flat + ", " + next_ty, rest2)
+      parse type tuple rest done item words (flat, (TokLParen:rest)) =
+        next_ty, rest2 = parse type tok ([TokLParen] :: rest)
+        parse type tuple rest done (item + ", " + next_ty) (words + 1) (flat + ", " + next_ty, rest2)
+      parse type tuple rest done item words (flat, (TokRParen:rest)) =  (type items text done item words flat, rest)
+      parse type tuple rest done item words (flat, rest) =  rest ->
+        | (TokIdent s):rest2 and is upper ident s =>
+          next_ty, rest3 = parse type tok ([TokIdent s] :: rest2)
+          parse type tuple rest done (item + ", " + next_ty) (words + 1) (flat + ", " + next_ty, rest3)
+        | otherwise => (type items text done item words flat, rest)
+
+-- The items closed so far with one more: an item of several words in parentheses.
+fn :: type items closed String String Int => String
+      type items closed "" item words =  type item text item words
+      type items closed done item words =  done + ", " + (type item text item words)
+
+fn :: type item text String Int => String
+      type item text item 1 =  item
+      type item text item _ =  "(" + item + ")"
+
+-- The text of a type in parentheses: without a comma, all its words (`(Box, Int)`); with one,
+-- its items.
+fn :: type items text String String Int String => String
+      type items text "" _ _ flat =  "(" + flat + ")"
+      type items text done item words _ =  "(" + (type items closed done item words) + ")"
 
 fn :: parse type paren [RToken]         => String [RToken]
       parse type paren (TokRParen:rest) =  ("()", rest)
@@ -310,8 +326,8 @@ fn :: parse type paren [RToken]         => String [RToken]
         | (TokIdent s):rest and (is lower ident s) and (is paren lambda ([TokIdent s] :: rest) False) =>
           ("__err_lower_fn_type__", skip to rparen rest 0)
         | otherwise =>
-          p1 = parse type tok ts
-          parse type tuple rest p1
+          first_ty, rest2 = parse type tok ts
+          parse type tuple rest "" first_ty 1 (first_ty, rest2)
 
 fn :: is ascii letter Int => Bool
       is ascii letter c =  (c >= 65 and c <= 90) or (c >= 97 and c <= 122)
