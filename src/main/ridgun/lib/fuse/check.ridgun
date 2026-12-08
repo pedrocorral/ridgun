@@ -3,6 +3,7 @@
 -- feature in one module, with one file for each phase. The entry file is lib/fuse/mod.ridgun.
 
 import ast
+import typecheck
 
 module :: fuse
 

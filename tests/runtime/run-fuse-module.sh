@@ -1,11 +1,13 @@
 #!/bin/sh
 # @tests TS-COMP-031
-# aspect: result, context, errors, targets, neighbours, speed, memory
+# aspect: result, context, targets, neighbours, speed, memory
 # The fused loops are the module `fuse` in lib/fuse/ since 1.1.18 (ADR-0026 step 3). This checks
 # that the move kept the part whole and isolated, and that fused programs still run:
 #   - context: every function whose name starts with `fuse` is defined in lib/fuse/ and nowhere
 #     else of the compiler; the entry file imports the four files; each file is `module :: fuse`;
-#   - errors: no file of lib/fuse/ imports `compiler` (FINDINGS A53: that breaks the build);
+#   - neighbours: each file imports the modules of the compiler whose names it uses (ADR-0027 step 2,
+#     1.1.22): `check.ridgun` imports `typecheck`, `lower.ridgun` imports `compiler` (up to 1.1.18 an
+#     import of `compiler` there broke the build, FINDINGS A53);
 #   - result: `ridgunc struct ... --part fuse` on the compiler finds the part, with an interface
 #     of at most one function in ten (the bound of ADR-0026);
 #   - targets: fused cases print their expected output on LLVM and on the pure x86-64 encoder;
@@ -40,8 +42,8 @@ for part in code parse check lower; do
 done
 if [ -z "$missing" ]; then ok "the entry file imports the four files, each is module :: fuse"; else bad "the folder:$missing"; fi
 
-# ── errors ──────────────────────────────────────────────────
-if grep -qx 'import compiler' "$lib"/fuse/*.ridgun; then bad "a file of lib/fuse/ imports compiler (FINDINGS A53)"; else ok "no file of lib/fuse/ imports compiler"; fi
+# ── neighbours: the imports of each file ────────────────────
+if grep -qx 'import typecheck' "$lib/fuse/check.ridgun" && grep -qx 'import compiler' "$lib/fuse/lower.ridgun"; then ok "check imports typecheck, lower imports compiler"; else bad "the imports of lib/fuse/: $(grep -h '^import' "$lib"/fuse/*.ridgun | tr '\n' ' ')"; fi
 
 # ── result: the part is whole and its interface small ───────
 timeout 120 "$ridgunc" struct "$repo/src/main/ridgun/ridgunc/main.ridgun" --part fuse > part.out 2>&1

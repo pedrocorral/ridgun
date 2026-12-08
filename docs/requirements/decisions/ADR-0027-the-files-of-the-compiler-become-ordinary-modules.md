@@ -80,3 +80,11 @@ before (ADR-0026).
   builds: the boundaries ADR-0026 wants are checked.
 - Not decided here: FINDINGS A54 (whether a module is read depends on the order of the
   imports). It is about every module, not about the list, and it is fixed on its own.
+
+## Progress
+- Step 1 (2026-12-07): a trial compiler without the list built the sources of the compiler and
+  named two missing imports: `fuse/check.ridgun` uses names of `typecheck`, `fuse/lower.ridgun`
+  names of `compiler`. Every other file already imports what it uses. Without the list the build
+  of the compiler took about 15 % longer; the cause was the layout pass of the lexer (FINDINGS
+  B27), whose time depended on the order of the text; fixed in 1.1.20.
+- Step 2 (1.1.22): the two imports are added.
