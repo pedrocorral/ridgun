@@ -31,6 +31,7 @@ An import pastes the text of the module into one text with marker lines (`@__rg_
 ## Progress log (append-only, newest last)
 - 2026-12-08: created; found while ADR-0027 was done (A53, A54).
 - 2026-12-08: RG-126 (FINDINGS A60) added: the same flat space of names makes a transitive module's name replace the app's own; Solstice addons depend on it.
+- 2026-12-08: A60 diagnosed: a module is known by the last part of its path (`mod name of spec`), and `module :: X` in a file entered as S makes S and X one module (`add mod rename`); two files `app/router` and `forum/router` become one module. The graph of this task must key a module by its file or its declared name.
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)
