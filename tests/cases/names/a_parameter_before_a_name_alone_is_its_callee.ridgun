@@ -1,0 +1,26 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: a parameter before a name without operands is its callee, as when the name is in parentheses or comes from a pipe: `on the answer`, `on (the answer)`, `the answer -> on` and `(on the answer) + 1`
+-- source: ADR-0031 rules 1 to 3; FR-COMP-014
+-- expect-output:
+--   43 43 43 44
+
+fn :: the answer => Int
+      the answer =  42
+
+fn :: bare (Int => Int) => Int
+      bare on =  on the answer
+
+fn :: grouped (Int => Int) => Int
+      grouped on =  on (the answer)
+
+fn :: piped (Int => Int) => Int
+      piped on =  the answer -> on
+
+fn :: plus (Int => Int) => Int
+      plus on =  (on the answer) + 1
+
+fn :: main => ()
+      main =
+        inc = (n => n + 1)
+        echo (bare inc) (grouped inc) (piped inc) (plus inc)

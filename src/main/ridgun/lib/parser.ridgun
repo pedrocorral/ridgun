@@ -3581,6 +3581,9 @@ fn :: has slot [Bool] => Bool
 fn :: runs agree [Bool] [Bool] => Bool
       runs agree s t =  (runs stop early s t) or ((bools prefix of s (t :: [True])) and (bools prefix of (t :: [True]) s))
 
+fn :: runs same [Bool] [Bool] => Bool
+      runs same s t =  (bools prefix of s t) and (bools prefix of t s)
+
 fn :: runs stop early [Bool] [Bool] => Bool
       runs stop early [] t =  not (has word t)
       runs stop early (_:_) [] =  False
@@ -3841,11 +3844,13 @@ fn :: norm call mixfix step String [RExpr] [RArityEntry] String Int [RExpr] => R
 
 -- A reading that takes the head of the call as the operand moved before a name
 -- and does not fit reads the head as the callee, when the rest is that name
--- in the order of its declaration: `twice the answer`, with `twice` a
--- parameter, applies `twice` to `the answer` (FR-COMP-014 moves an operand the
--- name has). When the rest does not fit either, the template is the error.
+-- whole, in the order of its declaration, or the name alone: `twice the
+-- answer`, with `twice` a parameter, applies `twice` to `the answer`
+-- (FR-COMP-014 moves an operand the name has). A rest that stops early is not
+-- read as a partial argument (`xs add 3 to`; write `xs (add 3 to)`): the
+-- template is the error.
 fn :: head is callee [RArityEntry] (String, [RExpr], [Bool]) => Bool
-      head is callee arities (mangled, _, (True:sh)) =  (has word sh) and (shape fits name arities mangled sh)
+      head is callee arities (mangled, _, (True:sh)) =  (has word sh) and ((not (has slot sh)) or (runs same (shape runs sh False []) (shape runs (template of arities mangled) False [])))
       head is callee _ _ =  False
 
 fn :: norm head callee String [RExpr] [RArityEntry] => RExpr

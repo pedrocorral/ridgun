@@ -1,0 +1,14 @@
+-- @tests TS-COMP-005
+-- aspect: errors
+-- case: a parameter before a name whose words are out of place is not the callee of a partial application: `xs add 3 to` stops with the template of `add _ to _`; a partial argument is written in parentheses, `xs (add 3 to)`
+-- source: ADR-0031 rules 2 and 3; FR-COMP-014
+-- expect-build-error: the words of 'add _ to _' stand where its declaration puts them
+
+op :: add Int to Int => Int
+      add a to b =  a + b
+
+fn :: f Int => Int
+      f xs =  xs add 3 to
+
+fn :: main => ()
+      main =  echo (f 1)
