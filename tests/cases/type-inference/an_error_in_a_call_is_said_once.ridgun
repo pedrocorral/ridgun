@@ -1,0 +1,8 @@
+-- @tests TS-COMP-042
+-- aspect: errors
+-- case: the result of a call that is an error is an unknown, so its uses say nothing more: `str len (missing 3)` says only that `missing` is not defined (it also said "arg #0 has type Int, expected String")
+-- source: ADR-0029 point 7 (step 3); docs/compiler/type-inference-inventory.md section 3
+-- expect-build-error: [type error in function 'main': undefined function 'missing']
+
+fn :: main => ()
+      main =  echo (str len (missing 3))

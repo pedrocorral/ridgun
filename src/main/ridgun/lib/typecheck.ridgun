@@ -1650,11 +1650,20 @@ fn :: is str or poly RType    => Bool
 
 -- ── Plain binary operators: arithmetic, matrix product, `::`, comparison ──
 
+-- The type of `+`, `-`, `*`, `/` on two operands whose types are not known: the
+-- operands are one unknown, so the result is that unknown, a variable of the
+-- signature before `_any` (ADR-0029 point 7). It was `Int` by the order of the
+-- guards; an operation that takes only `Int` (the shifts, `mulhi`, `clmul`) gives `Int`, its one type.
+fn :: poly operand type RType RType => RType
+      poly operand type (TyVar "_any") r =  r
+      poly operand type l _ =  l
+
 fn :: check arith binop RBinOp RType RType [RTypeBind] String => RType [RTypeError]
       check arith binop bop (TyTensor e1 d1) (TyTensor e2 d2) _ fn_name = (TyTensor e1 d1, (numeric tensor errs ("arithmetic operator " + (binop symbol bop)) (TyTensor e1 d1) (TyTensor e2 d2) fn_name) :: [TypeError fn_name ("operator " + (binop symbol bop) + " between two tensors needs subscripts, as in a_ij " + (binop symbol bop) + " b_ij")])
       check arith binop bop l_ty r_ty fns fn_name =
         | (is int only op bop) and ((is real or poly l_ty) and (is real or poly r_ty)) and (not ((is int or poly l_ty) and (is int or poly r_ty))) =>
           (TyInt, [TypeError fn_name ("operator " + (binop symbol bop) + " needs Int operands, got " + (rtype to str l_ty) + " and " + (rtype to str r_ty))])
+        | (is poly tyvar l_ty) and (is poly tyvar r_ty) and (not (is int only op bop)) => (poly operand type l_ty r_ty, [])
         | (is int or poly l_ty) and (is int or poly r_ty) => (TyInt, [])
         | (is real or poly l_ty) and (is real or poly r_ty) => (TyReal, [])
         | bop == OpAdd and (is str or poly l_ty) and (is str or poly r_ty) => (TyString, [])
@@ -2265,29 +2274,33 @@ fn :: check call sig String [RType] [RType] RType String => RType [RTypeError]
           | (list len arg_tys) != (list len param_tys) => (ret_ty, [TypeError fn_name ("function '" + callee + "' called with " + (int to str (list len arg_tys)) + " argument(s), expected " + (int to str (list len param_tys)))])
           | otherwise => finish poly call ret_ty (check fixed args arg_tys param_tys callee fn_name 0 []) (collect poly binds list arg_tys param_tys callee fn_name [])
 
+-- A callee of unknown type is a function of the arguments to an unknown result;
+-- after an error the result is an unknown, so the error is said once and the uses
+-- of the result say nothing more (ADR-0029 point 7: it was `Int`).
 fn :: check call target String [RType] [RTypeError] (Bool, RType) String => RType [RTypeError]
       check call target callee arg_tys arg_errs (True, (TyFun param_tys ret_ty)) fn_name =
         sig_res = check call sig callee arg_tys param_tys ret_ty fn_name
         prepend type errs arg_errs sig_res
+      check call target _ _ arg_errs (True, (TyVar "_any")) _ =  (TyVar "_any", arg_errs)
       check call target callee _ arg_errs (True, _) fn_name =
-        (TyInt, arg_errs :: [TypeError fn_name ("'" + callee + "' is not a function")])
+        (TyVar "_any", arg_errs :: [TypeError fn_name ("'" + callee + "' is not a function")])
       check call target "__with_agent_removed__" _ arg_errs (False, _) fn_name =
         (TyUnit, arg_errs :: [TypeError fn_name "'with agent x = y do' was removed in 1.0.54 with 'agent ::': give the agent to the function that sends to it"])
       check call target "__cpuvar__" _ arg_errs (False, _) _ =  (TyUnit, arg_errs)
       check call target "__cpu_in_portable__" _ arg_errs (False, _) fn_name =
-        (TyInt, arg_errs :: [TypeError fn_name "a processor instruction ('cpu <name>') is written in a variant ('on x64'), not in the portable definition"])
+        (TyVar "_any", arg_errs :: [TypeError fn_name "a processor instruction ('cpu <name>') is written in a variant ('on x64'), not in the portable definition"])
       check call target "__cpu_no_portable__" _ arg_errs (False, _) fn_name =
-        (TyInt, arg_errs :: [TypeError fn_name "a processor operation needs a portable definition: a clause without 'on'"])
+        (TyVar "_any", arg_errs :: [TypeError fn_name "a processor operation needs a portable definition: a clause without 'on'"])
       check call target "__cpu_bad_variant__" _ arg_errs (False, _) fn_name =
         (TyUnit, arg_errs :: [TypeError fn_name "a variant is written 'name args on <architecture> [by <n>] = body', the architecture one word (x64, arm64)"])
       check call target callee v arg_errs (False, _) fn_name =  v ->
         | first_ty:_ and str starts with callee "__cpu__" => (first_ty, arg_errs)
         | otherwise =>
-          | str starts with callee "__ambiguous__." => (TyInt, arg_errs :: [TypeError fn_name ("'" + (str slice callee 14 (str len callee)) + "' is in more than one of the modules this one uses; write the module first, as in 'module." + (str slice callee 14 (str len callee)) + "'")])
-          | str starts with callee "__unimported__." => (TyInt, arg_errs :: [TypeError fn_name ("'" + (shown fn name (str slice callee 15 (str len callee))) + "' is in a module this one does not import: import that module, or the module you import must offer it with 'export'")])
-          | callee == "sha256" or str starts with callee "sha256_" => (TyInt, arg_errs :: [TypeError fn_name ("undefined function '" + callee + "': SHA-256 left the compiler in 1.0.56 and is in the crypto library ('import crypto')")])
-          | callee == "None" => (TyInt, arg_errs :: [TypeError fn_name old none message])
-          | otherwise => (TyInt, arg_errs :: [TypeError fn_name ("undefined function '" + callee + "'")])
+          | str starts with callee "__ambiguous__." => (TyVar "_any", arg_errs :: [TypeError fn_name ("'" + (str slice callee 14 (str len callee)) + "' is in more than one of the modules this one uses; write the module first, as in 'module." + (str slice callee 14 (str len callee)) + "'")])
+          | str starts with callee "__unimported__." => (TyVar "_any", arg_errs :: [TypeError fn_name ("'" + (shown fn name (str slice callee 15 (str len callee))) + "' is in a module this one does not import: import that module, or the module you import must offer it with 'export'")])
+          | callee == "sha256" or str starts with callee "sha256_" => (TyVar "_any", arg_errs :: [TypeError fn_name ("undefined function '" + callee + "': SHA-256 left the compiler in 1.0.56 and is in the crypto library ('import crypto')")])
+          | callee == "None" => (TyVar "_any", arg_errs :: [TypeError fn_name old none message])
+          | otherwise => (TyVar "_any", arg_errs :: [TypeError fn_name ("undefined function '" + callee + "'")])
 
 fn :: merge matching sigs [RType] => Bool RType
       merge matching sigs []      =  (False, TyInt)
