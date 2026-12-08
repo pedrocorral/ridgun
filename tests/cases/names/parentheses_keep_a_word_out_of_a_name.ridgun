@@ -1,0 +1,39 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: parentheses decide what is a name: `digits (end) 5 3` is `digits` with the parameter `end`; `digits end 5 3` and `(digits end) 5 3` are the name `digits end`; `(digits (end)) 5 3` is `digits` given `end` first, then 5 and 3; `(twice) end` is `twice` alone given `end`; `twice end end` is `twice end` given `end`
+-- source: ADR-0031 rule 3 (decided by the user on 2026-12-08)
+-- expect-output:
+--   9 108 108 9 2 501
+
+fn :: digits end Int Int => Int
+      digits end a b =  a + b + 100
+
+fn :: digits Int Int Int => Int
+      digits a b c =  a + b + c
+
+fn :: twice end Int => Int
+      twice end n =  n + 500
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: p1 Int => Int
+      p1 end =  digits (end) 5 3
+
+fn :: p2 Int => Int
+      p2 end =  digits end 5 3
+
+fn :: p3 Int => Int
+      p3 end =  (digits end) 5 3
+
+fn :: p4 Int => Int
+      p4 end =  (digits (end)) 5 3
+
+fn :: p5 Int => Int
+      p5 end =  (twice) end
+
+fn :: p6 Int => Int
+      p6 end =  twice end end
+
+fn :: main => ()
+      main =  echo (p1 1) (p2 1) (p3 1) (p4 1) (p5 1) (p6 1)

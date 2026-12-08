@@ -1,0 +1,36 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: operators called with their words in place keep working: words between operands, a word first, a word last, an operand that is a call, and the longer of two templates that share their first words
+-- source: ADR-0031 rule 2
+-- expect-output:
+--   8
+--   10
+--   6
+--   12
+--   7
+
+op :: add Int to Int => Int
+      add a to b =  a + b
+
+op :: clamp Int between Int and Int => Int
+      clamp x between lo and hi =
+        | x < lo => lo
+        | x > hi => hi
+        | otherwise => x
+
+op :: Int doubled => Int
+      n doubled =  n * 2
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+op :: add Int to Int then Int => Int
+      add a to b then c =  a + b + c
+
+fn :: main => ()
+      main =
+        echo (add 3 to 5)
+        echo (clamp 42 between 0 and 10)
+        echo (3 doubled)
+        echo (add (twice 3) to 6)
+        echo (add 1 to 2 then 4)

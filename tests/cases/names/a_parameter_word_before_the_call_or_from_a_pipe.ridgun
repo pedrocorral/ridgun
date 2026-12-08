@@ -1,0 +1,18 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: the first operand before the call or from a pipe (FR-COMP-014) with a parameter named like a word of the name: `of -> count of` and `of count of` give the parameter `of` to `count of`
+-- source: ADR-0031 rules 2 and 3; FR-COMP-014
+-- expect-output:
+--   1005 1006
+
+fn :: count of Int => Int
+      count of n =  n + 1000
+
+fn :: f Int => Int
+      f of =  of -> count of
+
+fn :: g Int => Int
+      g of =  of count of
+
+fn :: main => ()
+      main =  echo (f 5) (g 6)

@@ -1,0 +1,28 @@
+-- @tests TS-COMP-005
+-- aspect: speed, memory
+-- case: names read by their templates are plain direct calls: a million turns of a function that calls itself, each calling `sum of all _ _` with parameters named `of` and `all`, the operator `add _ to _`, and `digits (of) 0 0` next to `digits end _ _`, take little time and leave the memory where it was
+-- source: ADR-0031 rules 2 and 3
+-- max-rss-mb: 20
+-- max-ms: 4000
+-- expect-output:
+--   500003499997
+
+fn :: sum of all Int Int => Int
+      sum of all a b =  a + b
+
+op :: add Int to Int => Int
+      add a to b =  a + b
+
+fn :: digits end Int Int => Int
+      digits end a b =  a + b + 100
+
+fn :: digits Int Int Int => Int
+      digits a b c =  a + b + c
+
+fn :: turns Int Int Int => Int
+      turns of all acc =
+        | of >= all => acc
+        | otherwise => turns (of + 1) all (acc + (add (sum of all of 1) to ((digits (of) 0 0) % 7)))
+
+fn :: main => ()
+      main =  echo (turns 0 1000000 0)

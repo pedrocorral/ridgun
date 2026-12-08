@@ -1,0 +1,33 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: three names, each the start of the next (`total`, `total of`, `total of all`): each call takes the longest name that its words spell in their places, with or without parameters named like the words; parentheses make a word a value
+-- source: ADR-0031 rules 2 and 3 (decided by the user on 2026-12-08)
+-- expect-output:
+--   2 21 301
+--   301 22 4 304
+
+fn :: total Int => Int
+      total n =  n + 1
+
+fn :: total of Int => Int
+      total of n =  n + 20
+
+fn :: total of all Int => Int
+      total of all n =  n + 300
+
+fn :: k Int Int => Int
+      k all of =  total of all of
+
+fn :: m Int => Int
+      m all =  total of (all)
+
+fn :: q Int => Int
+      q of =  total (of)
+
+fn :: r Int => Int
+      r all =  total of all all
+
+fn :: main => ()
+      main =
+        echo (total 1) (total of 1) (total of all 1)
+        echo (k 5 1) (m 2) (q 3) (r 4)

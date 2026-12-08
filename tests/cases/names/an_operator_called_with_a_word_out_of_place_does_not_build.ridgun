@@ -1,0 +1,11 @@
+-- @tests TS-COMP-005
+-- aspect: errors, context
+-- case: the words of an operator stand where its declaration puts them: `add to 3 5` for `add Int to Int` does not build, and the message names the template
+-- source: ADR-0031 rule 2; docs/lang/spec.md (operators); decided by the user on 2026-12-08
+-- expect-build-error: add _ to _
+
+op :: add Int to Int => Int
+      add a to b =  a + b
+
+fn :: main => ()
+      main =  echo (add to 3 5)

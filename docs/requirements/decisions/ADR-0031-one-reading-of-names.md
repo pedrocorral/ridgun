@@ -58,8 +58,18 @@ Option 3. These are the rules.
    `3 add to 5` is `add 3 to 5`), and from a pipe (`3 -> add to 5`). Everything else stays in
    the order of the template. When two templates match at one place, the longer one wins
    (more words). When they are equally long, it is ambiguous and the build stops.
-3. **Locals.** A local is never a word of a name, except the first word when the scope has a name
-   that starts with it (docs/lang/spec.md: `err kind eq`). A local in any later place is an operand.
+3. **Locals and parentheses.** The longer name comes first, then the shorter (decided by the user on
+   2026-12-08). A word that makes a name longer is a word of it, a local too, when the call then fits
+   the template of that name: with a parameter `port`, `net local port c` calls `net local port`.
+   When the call does not fit, the word is an operand, if the call then fits a declared name: in
+   `digits s (i + 1) end`, `digits end _ _` puts `end` second, so `end` is the third operand of
+   `digits`. A word in parentheses is never a word of a name: `digits (end) 5 3` gives the
+   parameter `end` to `digits`; `(digits end) 5 3` is the name `digits end`. A name of several words
+   needs most of its words, so a parameter that matches all of them in their places by chance is rare;
+   when it does and the name lacks its operands, the type of the call stops the build. A local may also
+   be the first word of a name in scope (docs/lang/spec.md: `err kind eq`). An earlier text of this
+   rule, "a local is never a later word", broke valid programs (`net local port c` with a variable
+   `port`, the prelude's `prb bits of m 0` with a parameter `bits`) and was corrected the same day.
 4. **One reading.** Words become a name once, in the scope of the body, before the name is resolved.
    The whole name then goes to its declaration by the tiers of rule 1. Two declarations of one name
    in one tier are an error in every tier, the own one included.
@@ -91,7 +101,7 @@ not on names (names-inventory 3.4).
 
 ## Order of the work
 The compiler builds itself, so each step builds with the compiler installed by the step before.
-1. Keep the template with each declaration; match calls by template; locals never a later word
+1. Keep the template with each declaration; match calls by template, the longer name first; a word in parentheses is an operand
    (A61; inventory 2.1-2.4, 2.9, 3.3).
 2. Build the table per module scope and read before resolving; the module pass resolves whole names
    (A62; inventory 1.2-1.8, 2.10-2.16, 3.5).
@@ -103,3 +113,5 @@ The reading of names is about 1 500 lines of parser.ridgun (the normalization, 2
 
 ## Progress
 - 1.1.26 (2026-12-08): rule 1 in the type checker. A call of a local is a call of that local (`resolve callee for args`); a local that is not a function no longer falls through to the function of the same name (RG-127, FINDINGS A63: it built and the call gave `()`).
+- 1.1.26 (2026-12-08): step 1. Each declaration keeps its template (`decl template`; `RArityEntry` carries it). A call is matched by the shape of its words and operands (`shape fits name`): the template as declared, or with the first operand before the call or from a pipe (FR-COMP-014); a shape that stops early is a partial application. A word joins the longer name when the call then fits its template, else it is an operand (`longer name or operand`); a word in parentheses is an operand (`__group__`). A call with its words out of place stops the build with a message that names the template (`template error`). Inventory 2.1 and 3.3 are gone; the greedy extraction of 2.2-2.4 stays, checked by the template (RG-128, FINDINGS A61).
+- 1.1.26 (2026-12-08): step 2, first part. The module pass reads a call in the scope where it is written (`rewrite call scoped`, `scope join`, `names in scope`): its words are joined with the names the module sees and its locals, and the whole name is resolved to its module (RG-129, FINDINGS A62). Inventory 1.6 and 2.10-2.13 still run for calls that spell no name of several words in scope; they go in the rest of step 2.

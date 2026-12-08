@@ -1,0 +1,11 @@
+-- @tests TS-COMP-005
+-- aspect: errors, context
+-- case: a `fn ::` name of several words is a template too: `pick "abc" end 3` for `pick end String Int` does not build, and the message names the template (FINDINGS A61, v7)
+-- source: ADR-0031 rule 2; FR-COMP-005 point 5
+-- expect-build-error: pick end _ _
+
+fn :: pick end String Int => Int
+      pick end s i =  i + 100
+
+fn :: main => ()
+      main =  echo (pick "abc" end 3)

@@ -1017,6 +1017,53 @@ a54_files
 printf 'import util\nimport sub.fz\n\nfn :: main => ()\n      main =  echo (helper 1) (sfz 1)\n' > main.ridgun
 runs "101 202"
 
+# ── A call is read in the scope where it is written (ADR-0031) ──
+
+# RG-129 (FINDINGS A62): `one` and `two` each have a function `text`, and each calls the operator
+# `respond text String on Int` of `base`. The word `text` of the operator stays a word in both
+# modules, and the `text` called inside each module is that module's own.
+rg129_files() {
+  mkdir -p lib one two
+  printf 'module :: base\n\nop :: respond text String on Int => Int\n      respond text s on n =  n + 1\n' > lib/base.ridgun
+  printf 'module :: one\n\nfn :: text Int => Int\n      text n =  n + 2\n' > one/views.ridgun
+  printf 'module :: one\nimport lib/base\nimport one/views\n\nfn :: entry Int => Int\n      entry n =  respond text "no" on (text n)\n' > one/router.ridgun
+  printf 'module :: one\nimport one/router\n' > one.ridgun
+  printf 'module :: two\n\nfn :: text Int => Int\n      text n =  n + 3\n' > two/views.ridgun
+  printf 'module :: two\nimport lib/base\nimport two/views\n\nfn :: entry Int => Int\n      entry n =  respond text "no" on (text n)\n' > two/router.ridgun
+  printf 'module :: two\nimport two/router\n' > two.ridgun
+}
+new two_modules_with_a_function_named_like_an_operator_word_keep_the_operator
+rg129_files
+printf 'import one\nimport two\n\nfn :: main => ()\n      main =  echo ((one.entry 1) + (two.entry 1))\n' > main.ridgun
+runs "9"
+
+new one_module_with_a_function_named_like_an_operator_word_keeps_the_operator
+rg129_files
+printf 'import one\n\nfn :: main => ()\n      main =  echo (one.entry 1)\n' > main.ridgun
+runs "4"
+
+# RG-128 (FINDINGS A61): a parameter named like a later word of an imported name is an operand.
+new a_parameter_named_like_a_word_of_an_imported_name_is_an_operand
+mkdir -p lib
+printf 'module :: other\n\nfn :: digits end String Int => Int\n      digits end s i =  i + 100\n' > lib/other.ridgun
+printf 'import lib/other\n\nfn :: digits String Int Int => Bool\n      digits s i end =\n        | i >= end  => True\n        | otherwise => digits s (i + 1) end\n\nfn :: main => ()\n      main =  echo (digits "abc" 0 3) (digits end "x" 5)\n' > main.ridgun
+runs "True 105"
+
+# The words of an imported operator stand where its declaration puts them.
+new an_imported_operator_with_a_word_out_of_place_does_not_build
+mkdir -p lib
+printf 'module :: arith\n\nop :: add Int to Int => Int\n      add a to b =  a + b\n' > lib/arith.ridgun
+printf 'import lib/arith\n\nfn :: main => ()\n      main =  echo (add to 3 5)\n' > main.ridgun
+refuses "add _ to _"
+
+# The longer name comes first across modules: a parameter `port` where the imported `local port _`
+# puts the word `port` is that word; `(port)` is the parameter given to `local` of the main file.
+new a_parameter_word_of_an_imported_name_in_its_place_is_the_word
+mkdir -p lib
+printf 'module :: netx\n\nfn :: local port Int => Int\n      local port n =  n * 10\n' > lib/netx.ridgun
+printf 'import lib/netx\n\nfn :: local Int => Int\n      local n =  n + 1\n\nfn :: g Int => Int\n      g port =  (local port 4) + (local (port))\n\nfn :: main => ()\n      main =  echo (g 7)\n' > main.ridgun
+runs "48"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

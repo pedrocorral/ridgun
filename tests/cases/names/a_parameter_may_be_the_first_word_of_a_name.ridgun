@@ -1,0 +1,24 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: a parameter may be the first word of a name: in `g list = list kind 4`, `list kind` is the function, as docs/lang/spec.md says for `err kind eq`; where no name starts with it, the parameter is a value
+-- source: ADR-0031 rule 3; docs/lang/spec.md (natural-language names)
+-- expect-output:
+--   40
+--   8
+
+fn :: kind Int => Int
+      kind n =  n + 1
+
+fn :: list kind Int => Int
+      list kind n =  n * 10
+
+fn :: g Int => Int
+      g list =  list kind 4
+
+fn :: h Int => Int
+      h list =  list + 1
+
+fn :: main => ()
+      main =
+        echo (g 7)
+        echo (h 7)

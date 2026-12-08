@@ -48,7 +48,7 @@ change how a multi-word call in M is read.
 
 | # | Mechanism | Where | Kind | Instead |
 |---|---|---|---|---|
-| 2.1 | The template of a multi-word declaration is dropped; any word or expression that does not fit is taken as an operand (`can complete op` 3540). *Checked*: `pick "abc" end 3` calls `pick end` (A61 v7); `add to 3 5` calls `add Int to Int` (gives 8). | normalization | C | A call matches the declared template: words and operands in their places. |
+| 2.1 (gone in 1.1.26: calls are matched by template, `shape fits name`) | The template of a multi-word declaration is dropped; any word or expression that does not fit is taken as an operand (`can complete op` 3540). *Checked*: `pick "abc" end 3` calls `pick end` (A61 v7); `add to 3 5` calls `add Int to Int` (gives 8). | normalization | C | A call matches the declared template: words and operands in their places. |
 | 2.2 | Mixfix extraction, greedy, left to right (`extract mixfix call` 3555, `extract mixfix start` 3550). Only the first word is checked against the locals. *Checked*: A61. | normalization | C | Matching the template, in scope; a local is never a later word of a name. |
 | 2.3 | Looking ahead for a longer name (`has longer arity prefix` 3601, `has longer arity in rest` 3593: `idx == 0 or rest > 0 or arity == idx`) | normalization | C: heuristic | The longest template that matches. |
 | 2.4 | Tries in a fixed order: a known head; mixfix from the head; infix; mixfix over all the words (`norm call with cands` 4114). Then the fallbacks: `norm call mixfix fallback` 3703, `reduce postfix spine` 3695 (any word with arity > 0 takes everything before it), the same chain for lists without a head (`norm call chain*` 4070-4107). | normalization | C: order and fallbacks | One reading: the words of the scope's templates, longest first. |
@@ -71,7 +71,7 @@ change how a multi-word call in M is read.
 |---|---|---|---|---|
 | 3.1 | Parameters, `where` names, statement names and lambda parameters are locals (`bind pat local arities` 3271, `bind where local arities` 4269; in the module pass, 5748) | both | G (lexical scope) | Keep: the first tier. |
 | 3.2 | A local that is the first word of a longer name in scope does not stop that name (`has arity prefix loop` 3315, `local head call` 5887). *Checked*: `g list = list kind 4` calls `list kind`. | both | Written in docs/lang/spec.md ("The first word of a multi-word call may also be a local"), "Solstice report 2026-11-10" | Keep it as one rule, said once, for the first word. |
-| 3.3 | A local as a later word of a name is not checked (2.2, 2.3, 2.7, 2.8, 2.10). *Checked*: A61. | both | C (missing) | A local is never a later word of a name. |
+| 3.3 (gone in 1.1.26: `longer name or operand`, `__group__`) | A local as a later word of a name is not checked (2.2, 2.3, 2.7, 2.8, 2.10). *Checked*: A61. | both | C (missing) | A local is never a later word of a name. |
 | 3.4 | `e -> v` binds `v` or calls it, by guesses: not a built-in, arity ≤ 0, or named in a later statement; `echo` an exception (`is pipe var target` 4215, `is scoped pipe var target` 5968) | both | C: heuristic | Not settled here: a decision of the language. |
 | 3.5 | After a local head, the next word is read as a call head, except `with`, `and`, `or` (`rewrite local call args` 5874) | module pass | C: list | Same reading as section 2. |
 
@@ -113,7 +113,7 @@ The 32 C rows come down to three general rules:
 1. **Scope.** A body sees its locals, then its module's own names, its direct imports, its transitive imports,
    and the built-ins last, as one tier with one table. Nothing else in the program changes how it is read.
 2. **Templates.** A name of several words is matched by its declared template, with words and operands in their
-   places. The longest match is taken. A local is never a later word of a name. A local may be the first word,
+   places. The longest match that fits is taken, a local word too; a word in parentheses is an operand. A local may be the first word,
    as docs/lang/spec.md says.
 3. **One reading.** Words are joined into a name once, in that scope, before the name is resolved. The whole
    name then goes to its declaration by the tiers. Two declarations in one tier are an error in every tier.

@@ -30,7 +30,7 @@ import fuse
 
 -- ── Post-Parse Normalization (echo folding, mixfix, postfix ops) ──
 
-type RArityEntry = ArityEntry String Int
+type RArityEntry = ArityEntry String Int [Bool]
 
 -- An entry of the arity list of the program with its place in that list (0 for the first).
 type RPrepArity = PrepArity RArityEntry Int
@@ -48,13 +48,13 @@ type RPrepWord = PrepWord [RPrepArity] (RNameMap RPrepWord)
 
 -- ── Scoped Module Namespace Resolution ──────────────────────
 
-type RScopedFn = ScopedFn String Bool RFnDef
+type RScopedFn = ScopedFn String Bool RFnDef [Bool]
 
 type RScopedType = ScopedType String Bool RTypeDef
 
 type RModAlias = ModAlias String String
 
-type RModCtx = ModCtx [String] [String] [String] (RNameMap Bool) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String)
+type RModCtx = ModCtx [String] [String] [String] (RNameMap Bool) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) [RArityEntry]
 
 type RModCtxEntry = ModCtxEntry String RModCtx
 
@@ -820,6 +820,9 @@ fn :: parse paren expr (RExpr, [RToken]) => RExpr [RToken]
       parse paren expr (first_e, (TokComma:rest)) =
         more = parse comma exprs rest
         finish tuple lit first_e more
+      parse paren expr ((EVar v), (TokRParen:rest)) =
+        | is upper ident v => (EVar v, rest)
+        | otherwise => (ECall "__group__" [EVar v], rest)
       parse paren expr (first_e, (TokRParen:rest)) = (first_e, rest)
       parse paren expr (first_e, rest)   =  (first_e, rest)
 
@@ -2544,11 +2547,11 @@ fn :: collect poly vars in variants [RVariant] [String] => [String]
 fn :: prepend poly arity String Int [RArityEntry] => [RArityEntry]
       prepend poly arity _ 0 rest = rest
       prepend poly arity name n rest =
-        | str contains name "." => [ArityEntry name n, ArityEntry (ident base name name) n] :: rest
-        | otherwise => [ArityEntry name n] :: rest
+        | str contains name "." => [ArityEntry name n [], ArityEntry (ident base name name) n []] :: rest
+        | otherwise => [ArityEntry name n []] :: rest
 
 fn :: collect poly type arities [RTypeDef] => [RArityEntry]
-      collect poly type arities [] = [ArityEntry "Maybe" 1]
+      collect poly type arities [] = [ArityEntry "Maybe" 1 []]
       collect poly type arities ((TypeDef name vars fields):ts) =
         pvars = collect poly vars in fields fields (collect poly vars in variants vars [])
         n = str list count pvars
@@ -2556,7 +2559,7 @@ fn :: collect poly type arities [RTypeDef] => [RArityEntry]
 
 fn :: lookup arity [RArityEntry] String => Int
       lookup arity []            _      =  -1
-      lookup arity ((ArityEntry k v):rest) target =
+      lookup arity ((ArityEntry k v t):rest) target =
         | k == target and v == (0 - 2) => 0 - 2
         | v >= 0 and k == target => v
         | otherwise => lookup arity rest target
@@ -3015,7 +3018,7 @@ fn :: lift fndef list lambdas [RFnDef] Int [RFnDef] [RFnDef] => [RFnDef]
 
 fn :: builtin arity entries => [RArityEntry]
       builtin arity entries =
-        [ArityEntry "tensor_from_list" 1, ArityEntry "sort_by_ints" 2, ArityEntry "sort_by_texts" 2, ArityEntry "tensor_to_list" 1, ArityEntry "tensor_sum" 1, ArityEntry "tensor_bytes" 1, ArityEntry "tensor_put_le16" 4, ArityEntry "tensor_put_le32" 4, ArityEntry "tensor_put_le64" 4, ArityEntry "tensor_put_be16" 4, ArityEntry "tensor_put_be32" 4, ArityEntry "tensor_put_be64" 4, ArityEntry "tensor_get_le16" 4, ArityEntry "tensor_get_le32" 4, ArityEntry "tensor_get_le64" 4, ArityEntry "tensor_get_be16" 4, ArityEntry "tensor_get_be32" 4, ArityEntry "tensor_get_be64" 4, ArityEntry "tensor_u16_from_bytes" 1, ArityEntry "tensor_u32_from_bytes" 1, ArityEntry "tensor_interleave" 1, ArityEntry "tensor_min" 1, ArityEntry "tensor_max" 1, ArityEntry "assert_equals" 2, ArityEntry "assert_true" 1, ArityEntry "send_to" 2, ArityEntry "ask_to" 2, ArityEntry "send_through" 2, ArityEntry "receive_from" 1, ArityEntry "try_receive_from" 1, ArityEntry "receive_from_timeout" 2, ArityEntry "stop" 1, ArityEntry "agent_alive" 1, ArityEntry "agent_dropped" 1, ArityEntry "agent_flush" 1, ArityEntry "agent_state" 1, ArityEntry "new_mailbox" 0, ArityEntry "new_channel" 0, ArityEntry "new_bounded_channel" 1, ArityEntry "chan_send" 2, ArityEntry "chan_recv" 1, ArityEntry "chan_try_recv" 1, ArityEntry "str_len" 1, ArityEntry "str_char_at" 2, ArityEntry "str_slice" 3, ArityEntry "str_contains" 2, ArityEntry "str_starts_with" 2, ArityEntry "str_concat" 2, ArityEntry "int_to_str" 1, ArityEntry "str_to_int" 1, ArityEntry "int_to_real" 1, ArityEntry "real_to_bits" 1, ArityEntry "real_from_bits" 1, ArityEntry "real_to_int" 1, ArityEntry "real_round" 1, ArityEntry "real_floor" 1, ArityEntry "real_ceil" 1, ArityEntry "char_from_code" 1, ArityEntry "trim_str" 1, ArityEntry "read_file" 1, ArityEntry "load_rg_source" 1, ArityEntry "read_bytes" 1, ArityEntry "write_bytes" 2, ArityEntry "write_file" 2, ArityEntry "shell_exec" 1, ArityEntry "list_str_len" 1, ArityEntry "list_dir" 1, ArityEntry "file_lstat" 1, ArityEntry "sys_os" 0, ArityEntry "sys_arch" 0, ArityEntry "sys_mkdir" 2, ArityEntry "sys_chmod" 2, ArityEntry "sys_exec" 3, ArityEntry "sys_chdir" 1, ArityEntry "sys_getcwd" 0, ArityEntry "sys_getenv" 1, ArityEntry "sys_hasenv" 1, ArityEntry "sys_setenv" 2, ArityEntry "sys_exit" 1, ArityEntry "sys_getuid" 0, ArityEntry "sys_getgid" 0, ArityEntry "sys_getpid" 0, ArityEntry "sys_time_ms" 0, ArityEntry "sys_time_ns" 0, ArityEntry "sys_wall_time_ms" 0, ArityEntry "crc32_range" 4, ArityEntry "siphash13_range" 4, ArityEntry "group_pick" 2, ArityEntry "group_pick_two" 3, ArityEntry "group_as_u8" 1, ArityEntry "group_as_u16" 1, ArityEntry "group_as_u32" 1, ArityEntry "group_as_u64" 1, ArityEntry "group_u8" 1, ArityEntry "group_u16" 1, ArityEntry "group_u32" 1, ArityEntry "group_u64" 1, ArityEntry "siphash13_range_low" 4, ArityEntry "tensor_from_str" 1, ArityEntry "tensor_u8_from_list" 1, ArityEntry "tensor_to_str" 1, ArityEntry "sys_read_into" 4, ArityEntry "sys_write_from" 4, ArityEntry "sys_deadline_ms" 0, ArityEntry "sys_remaining_ms" 0, ArityEntry "sys_sleep_ms" 1, ArityEntry "sys_open_mode" 2, ArityEntry "sys_open" 3, ArityEntry "sys_close" 1, ArityEntry "sys_read_fd" 2, ArityEntry "sys_write_fd" 2, ArityEntry "sys_poll" 3, ArityEntry "sys_terminate" 2, ArityEntry "sys_kill" 2, ArityEntry "sys_call" 7, ArityEntry "sys_pipe" 0, ArityEntry "sys_waitpid" 2, ArityEntry "sys_username" 1, ArityEntry "sys_user_groups" 1, ArityEntry "sys_lookup_uid_gid" 1, ArityEntry "sys_setresgid" 1, ArityEntry "sys_setgroups" 1, ArityEntry "sys_setresuid" 1, ArityEntry "sys_execve" 3, ArityEntry "remove_file" 1, ArityEntry "remove_dir" 1, ArityEntry "rename_path" 2, ArityEntry "net_connect" 3, ArityEntry "net_listen" 3, ArityEntry "net_accept" 2, ArityEntry "net_send" 3, ArityEntry "net_recv_into" 5, ArityEntry "net_recv" 3, ArityEntry "net_shutdown" 2, ArityEntry "net_option" 3, ArityEntry "net_local_port" 1, ArityEntry "net_peer_ip" 1, ArityEntry "net_resolve" 1, ArityEntry "sys_read_pass" 1, ArityEntry "cli_args" 0, ArityEntry "cmm_live_blocks" 0, ArityEntry "cmm_cond_spared" 0, ArityEntry "cmm_cond_freed" 0, ArityEntry "cmm_same_ptr" 2, ArityEntry "seq_map" 2, ArityEntry "par_map" 2, ArityEntry "seq_filter" 2, ArityEntry "par_filter" 2]
+        [ArityEntry "tensor_from_list" 1 [], ArityEntry "sort_by_ints" 2 [], ArityEntry "sort_by_texts" 2 [], ArityEntry "tensor_to_list" 1 [], ArityEntry "tensor_sum" 1 [], ArityEntry "tensor_bytes" 1 [], ArityEntry "tensor_put_le16" 4 [], ArityEntry "tensor_put_le32" 4 [], ArityEntry "tensor_put_le64" 4 [], ArityEntry "tensor_put_be16" 4 [], ArityEntry "tensor_put_be32" 4 [], ArityEntry "tensor_put_be64" 4 [], ArityEntry "tensor_get_le16" 4 [], ArityEntry "tensor_get_le32" 4 [], ArityEntry "tensor_get_le64" 4 [], ArityEntry "tensor_get_be16" 4 [], ArityEntry "tensor_get_be32" 4 [], ArityEntry "tensor_get_be64" 4 [], ArityEntry "tensor_u16_from_bytes" 1 [], ArityEntry "tensor_u32_from_bytes" 1 [], ArityEntry "tensor_interleave" 1 [], ArityEntry "tensor_min" 1 [], ArityEntry "tensor_max" 1 [], ArityEntry "assert_equals" 2 [], ArityEntry "assert_true" 1 [], ArityEntry "send_to" 2 [], ArityEntry "ask_to" 2 [], ArityEntry "send_through" 2 [], ArityEntry "receive_from" 1 [], ArityEntry "try_receive_from" 1 [], ArityEntry "receive_from_timeout" 2 [], ArityEntry "stop" 1 [], ArityEntry "agent_alive" 1 [], ArityEntry "agent_dropped" 1 [], ArityEntry "agent_flush" 1 [], ArityEntry "agent_state" 1 [], ArityEntry "new_mailbox" 0 [], ArityEntry "new_channel" 0 [], ArityEntry "new_bounded_channel" 1 [], ArityEntry "chan_send" 2 [], ArityEntry "chan_recv" 1 [], ArityEntry "chan_try_recv" 1 [], ArityEntry "str_len" 1 [], ArityEntry "str_char_at" 2 [], ArityEntry "str_slice" 3 [], ArityEntry "str_contains" 2 [], ArityEntry "str_starts_with" 2 [], ArityEntry "str_concat" 2 [], ArityEntry "int_to_str" 1 [], ArityEntry "str_to_int" 1 [], ArityEntry "int_to_real" 1 [], ArityEntry "real_to_bits" 1 [], ArityEntry "real_from_bits" 1 [], ArityEntry "real_to_int" 1 [], ArityEntry "real_round" 1 [], ArityEntry "real_floor" 1 [], ArityEntry "real_ceil" 1 [], ArityEntry "char_from_code" 1 [], ArityEntry "trim_str" 1 [], ArityEntry "read_file" 1 [], ArityEntry "load_rg_source" 1 [], ArityEntry "read_bytes" 1 [], ArityEntry "write_bytes" 2 [], ArityEntry "write_file" 2 [], ArityEntry "shell_exec" 1 [], ArityEntry "list_str_len" 1 [], ArityEntry "list_dir" 1 [], ArityEntry "file_lstat" 1 [], ArityEntry "sys_os" 0 [], ArityEntry "sys_arch" 0 [], ArityEntry "sys_mkdir" 2 [], ArityEntry "sys_chmod" 2 [], ArityEntry "sys_exec" 3 [], ArityEntry "sys_chdir" 1 [], ArityEntry "sys_getcwd" 0 [], ArityEntry "sys_getenv" 1 [], ArityEntry "sys_hasenv" 1 [], ArityEntry "sys_setenv" 2 [], ArityEntry "sys_exit" 1 [], ArityEntry "sys_getuid" 0 [], ArityEntry "sys_getgid" 0 [], ArityEntry "sys_getpid" 0 [], ArityEntry "sys_time_ms" 0 [], ArityEntry "sys_time_ns" 0 [], ArityEntry "sys_wall_time_ms" 0 [], ArityEntry "crc32_range" 4 [], ArityEntry "siphash13_range" 4 [], ArityEntry "group_pick" 2 [], ArityEntry "group_pick_two" 3 [], ArityEntry "group_as_u8" 1 [], ArityEntry "group_as_u16" 1 [], ArityEntry "group_as_u32" 1 [], ArityEntry "group_as_u64" 1 [], ArityEntry "group_u8" 1 [], ArityEntry "group_u16" 1 [], ArityEntry "group_u32" 1 [], ArityEntry "group_u64" 1 [], ArityEntry "siphash13_range_low" 4 [], ArityEntry "tensor_from_str" 1 [], ArityEntry "tensor_u8_from_list" 1 [], ArityEntry "tensor_to_str" 1 [], ArityEntry "sys_read_into" 4 [], ArityEntry "sys_write_from" 4 [], ArityEntry "sys_deadline_ms" 0 [], ArityEntry "sys_remaining_ms" 0 [], ArityEntry "sys_sleep_ms" 1 [], ArityEntry "sys_open_mode" 2 [], ArityEntry "sys_open" 3 [], ArityEntry "sys_close" 1 [], ArityEntry "sys_read_fd" 2 [], ArityEntry "sys_write_fd" 2 [], ArityEntry "sys_poll" 3 [], ArityEntry "sys_terminate" 2 [], ArityEntry "sys_kill" 2 [], ArityEntry "sys_call" 7 [], ArityEntry "sys_pipe" 0 [], ArityEntry "sys_waitpid" 2 [], ArityEntry "sys_username" 1 [], ArityEntry "sys_user_groups" 1 [], ArityEntry "sys_lookup_uid_gid" 1 [], ArityEntry "sys_setresgid" 1 [], ArityEntry "sys_setgroups" 1 [], ArityEntry "sys_setresuid" 1 [], ArityEntry "sys_execve" 3 [], ArityEntry "remove_file" 1 [], ArityEntry "remove_dir" 1 [], ArityEntry "rename_path" 2 [], ArityEntry "net_connect" 3 [], ArityEntry "net_listen" 3 [], ArityEntry "net_accept" 2 [], ArityEntry "net_send" 3 [], ArityEntry "net_recv_into" 5 [], ArityEntry "net_recv" 3 [], ArityEntry "net_shutdown" 2 [], ArityEntry "net_option" 3 [], ArityEntry "net_local_port" 1 [], ArityEntry "net_peer_ip" 1 [], ArityEntry "net_resolve" 1 [], ArityEntry "sys_read_pass" 1 [], ArityEntry "cli_args" 0 [], ArityEntry "cmm_live_blocks" 0 [], ArityEntry "cmm_cond_spared" 0 [], ArityEntry "cmm_cond_freed" 0 [], ArityEntry "cmm_same_ptr" 2 [], ArityEntry "seq_map" 2 [], ArityEntry "par_map" 2 [], ArityEntry "seq_filter" 2 [], ArityEntry "par_filter" 2 []]
 
 fn :: has variadic param [String] => Bool
       has variadic param []       =  False
@@ -3028,10 +3031,10 @@ fn :: fn def arity [String] => Int
         | has variadic param params => 999
         | otherwise => str list count params
 
-fn :: collect fn arities [RFnDef] => [RArityEntry]
-      collect fn arities [] = builtin arity entries
-      collect fn arities ((FnDef name params _ _):fs) =
-        [ArityEntry name (fn def arity params)] :: (collect fn arities fs)
+fn :: collect fn arities [RFnDef] (RNameMap [Bool]) => [RArityEntry]
+      collect fn arities [] _ = builtin arity entries
+      collect fn arities ((FnDef name params _ _):fs) tmap =
+        [ArityEntry name (fn def arity params) (name map get tmap name [])] :: (collect fn arities fs tmap)
 
 fn :: collect variant arities String [RVariant] => [RArityEntry]
       collect variant arities _         []         =  []
@@ -3039,7 +3042,7 @@ fn :: collect variant arities String [RVariant] => [RArityEntry]
         collect variant arities tdef_name vs
       collect variant arities tdef_name ((TypeVariant ctor args):vs) =
         n = str list count args
-        [ArityEntry ctor n, ArityEntry (tdef_name + "." + ctor) n] :: (collect variant arities tdef_name vs)
+        [ArityEntry ctor n [], ArityEntry (tdef_name + "." + ctor) n []] :: (collect variant arities tdef_name vs)
 
 fn :: field list count [RField] => Int
       field list count []       =  0
@@ -3048,15 +3051,15 @@ fn :: field list count [RField] => Int
 fn :: collect field arities [RField] => [RArityEntry]
       collect field arities []       =  []
       collect field arities ((TypeField fname _ _):fs) =
-        | str contains fname "." => [ArityEntry fname 1, ArityEntry (ident base name fname) 1] :: (collect field arities fs)
-        | otherwise => [ArityEntry fname 1] :: (collect field arities fs)
+        | str contains fname "." => [ArityEntry fname 1 [], ArityEntry (ident base name fname) 1 []] :: (collect field arities fs)
+        | otherwise => [ArityEntry fname 1 []] :: (collect field arities fs)
 
 fn :: collect type arities [RTypeDef] => [RArityEntry]
       collect type arities []         =  []
       collect type arities ((TypeDef name vars []):ts) =
         (collect variant arities name vars) :: (collect type arities ts)
       collect type arities ((TypeDef name vars fields):ts) =
-        [ArityEntry name (field list count fields)] :: (collect variant arities name vars) :: (collect field arities fields) :: (collect type arities ts)
+        [ArityEntry name (field list count fields) []] :: (collect variant arities name vars) :: (collect field arities fields) :: (collect type arities ts)
 
 -- ── Sets and maps of names ──
 -- All of them are the map of `names.ridgun`; here are the words for the three uses that
@@ -3072,7 +3075,7 @@ fn :: field markers of [RField] (RNameMap Bool) => [RArityEntry]
       field markers of [] _ = []
       field markers of ((TypeField fname _ _):fs) fn_names =
         | (str contains (ident base name fname) "_") and (not (str set has fn_names (ident base name fname))) =>
-          [ArityEntry ("." + (ident base name fname)) 1] :: (field markers of fs fn_names)
+          [ArityEntry ("." + (ident base name fname)) 1 []] :: (field markers of fs fn_names)
         | otherwise => field markers of fs fn_names
 
 fn :: field marker arities [RTypeDef] (RNameMap Bool) => [RArityEntry]
@@ -3089,12 +3092,12 @@ fn :: fn base name set [RFnDef] (RNameMap Bool) => RNameMap Bool
 
 fn :: filter zero arities [RArityEntry] => [RArityEntry]
       filter zero arities [] = []
-      filter zero arities ((ArityEntry k 0):rest) = [ArityEntry k 0] :: (filter zero arities rest)
+      filter zero arities ((ArityEntry k 0 t):rest) = [ArityEntry k 0 t] :: (filter zero arities rest)
       filter zero arities (_:rest) = filter zero arities rest
 
 fn :: filter nonzero arities [RArityEntry] => [RArityEntry]
       filter nonzero arities [] = []
-      filter nonzero arities ((ArityEntry _ 0):rest) = filter nonzero arities rest
+      filter nonzero arities ((ArityEntry _ 0 _):rest) = filter nonzero arities rest
       filter nonzero arities (e:rest) = [e] :: (filter nonzero arities rest)
 
 fn :: rev str list [String] [String] => [String]
@@ -3130,9 +3133,9 @@ fn :: prep trie add (RNameMap RPrepWord) [String] RPrepArity => RNameMap RPrepWo
 -- `ident words list` gives the words of a name last word first: they are put in order here.
 fn :: build prep trie [RArityEntry] Int (RNameMap RPrepWord) => RNameMap RPrepWord
       build prep trie [] _ t = t
-      build prep trie ((ArityEntry k v):rest) n t =
+      build prep trie ((ArityEntry k v tp):rest) n t =
         ws = rev str list (ident words list (ident base name k)) []
-        build prep trie rest (n + 1) (prep trie add t ws (PrepArity (ArityEntry k v) n))
+        build prep trie rest (n + 1) (prep trie add t ws (PrepArity (ArityEntry k v tp) n))
 
 fn :: add split ident words set String Int Int Int (RNameMap Bool) => RNameMap Bool
       add split ident words set s start pos len acc =
@@ -3269,8 +3272,8 @@ fn :: arities for wset (RNameMap Bool) (RNameMap RPrepWord) => [RArityEntry]
         (filter zero arities raw) :: (filter nonzero arities raw)
 
 fn :: bind pat local arities RPattern [RArityEntry] => [RArityEntry]
-      bind pat local arities (PatVar v) arities = [ArityEntry v (0 - 2)] :: arities
-      bind pat local arities (PatSeqBind v) arities = [ArityEntry v (0 - 2)] :: arities
+      bind pat local arities (PatVar v) arities = [ArityEntry v (0 - 2) []] :: arities
+      bind pat local arities (PatSeqBind v) arities = [ArityEntry v (0 - 2) []] :: arities
       bind pat local arities (PatCons h t) arities = bind pat local arities t (bind pat local arities h arities)
       bind pat local arities (PatTuple ps) arities = bind pat list local arities ps arities
       bind pat local arities (PatCtor _ ps) arities = bind pat list local arities ps arities
@@ -3282,7 +3285,7 @@ fn :: bind pat list local arities [RPattern] [RArityEntry] => [RArityEntry]
 
 fn :: lookup var arity [RArityEntry] String => Int
       lookup var arity []            _      =  -1
-      lookup var arity ((ArityEntry k v):rest) target =
+      lookup var arity ((ArityEntry k v t):rest) target =
         | k == target and v == 0 => 0
         | k == target => -1
         | otherwise => lookup var arity rest target
@@ -3308,13 +3311,13 @@ fn :: collapse at [RExpr] Int [RArityEntry] => [RExpr]
 
 fn :: has arity prefix shadowed [RArityEntry] String Int => Bool
       has arity prefix shadowed [] _ _ = False
-      has arity prefix shadowed ((ArityEntry k v):rest) pref plen =
+      has arity prefix shadowed ((ArityEntry k v t):rest) pref plen =
         | v >= 0 and (str starts with k pref) and (str len k) > plen and (str char at k plen) == 95 => True
         | otherwise => has arity prefix shadowed rest pref plen
 
 fn :: has arity prefix loop [RArityEntry] String Int => Bool
       has arity prefix loop [] _ _ = False
-      has arity prefix loop ((ArityEntry k v):rest) pref plen =
+      has arity prefix loop ((ArityEntry k v t):rest) pref plen =
         | k == pref and v == (0 - 2) => has arity prefix shadowed rest pref plen
         | v >= 0 and (str starts with k pref) and ((str len k) == plen or (str char at k plen) == 95) => True
         | otherwise => has arity prefix loop rest pref plen
@@ -3365,9 +3368,9 @@ fn :: arity matches Int Int    => Bool
 
 fn :: filter arity prefix loop [RArityEntry] String Int => [RArityEntry]
       filter arity prefix loop [] _ _ = []
-      filter arity prefix loop ((ArityEntry k v):rest) pref plen =
-        | k == pref and v == (0 - 2) => [ArityEntry k v] :: (filter arity prefix loop rest pref plen)
-        | v >= 0 and (str starts with k pref) and ((str len k) == plen or (str char at k plen) == 95) => [ArityEntry k v] :: (filter arity prefix loop rest pref plen)
+      filter arity prefix loop ((ArityEntry k v t):rest) pref plen =
+        | k == pref and v == (0 - 2) => [ArityEntry k v t] :: (filter arity prefix loop rest pref plen)
+        | v >= 0 and (str starts with k pref) and ((str len k) == plen or (str char at k plen) == 95) => [ArityEntry k v t] :: (filter arity prefix loop rest pref plen)
         | otherwise => filter arity prefix loop rest pref plen
 
 fn :: is std builtin String             => Bool
@@ -3521,9 +3524,9 @@ fn :: is std builtin String             => Bool
 
 fn :: drop arity key [RArityEntry] String => [RArityEntry]
       drop arity key [] _ = []
-      drop arity key ((ArityEntry k v):rest) target =
+      drop arity key ((ArityEntry k v t):rest) target =
         | k == target and v >= 0 => drop arity key rest target
-        | otherwise => [ArityEntry k v] :: (drop arity key rest target)
+        | otherwise => [ArityEntry k v t] :: (drop arity key rest target)
 
 -- Words joined into one name (`v n` read as `v_n`) name a function, never a record field: a field is
 -- written with its underscore (ColdGrid report 2026-11-19, case 4). A field that no function shares
@@ -3537,6 +3540,87 @@ fn :: join op word String String => String
       join op word ""     w      =  w
       join op word cur    w      =  cur + "_" + w
 
+-- The words of a name stand where its declaration puts them (ADR-0031 rule 2).
+-- A shape is the call as written, True for an operand and False for a word;
+-- a run of operands is one slot, since an operand may be several atoms that
+-- collapse into a call. It fits the template as declared, or with the first
+-- operand moved before the call or brought by a pipe (FR-COMP-014); a shape
+-- that stops early is a partial application, and a shape without operands
+-- names the function.
+fn :: shape runs [Bool] Bool [Bool] => [Bool]
+      shape runs [] _ acc =  acc
+      shape runs (b:rest) prev acc =
+        | b and prev => shape runs rest True acc
+        | otherwise => shape runs rest b (acc :: [b])
+
+fn :: bools prefix of [Bool] [Bool] => Bool
+      bools prefix of [] _ =  True
+      bools prefix of (_:_) [] =  False
+      bools prefix of (x:xs) (y:ys) =  (x == y) and (bools prefix of xs ys)
+
+fn :: drop first slot [Bool] => [Bool]
+      drop first slot [] =  []
+      drop first slot (b:rest) =
+        | b => rest
+        | otherwise => [False] :: (drop first slot rest)
+
+fn :: has slot [Bool] => Bool
+      has slot [] =  False
+      has slot (b:rest) =  b or (has slot rest)
+
+-- The written runs agree with the declared runs: they stop early (a partial
+-- application) or end with one more operand (the result applied again).
+fn :: runs agree [Bool] [Bool] => Bool
+      runs agree s t =  (bools prefix of s t) or ((bools prefix of s (t :: [True])) and (bools prefix of (t :: [True]) s))
+
+fn :: shape fits template [Bool] [Bool] => Bool
+      shape fits template _ [] =  True
+      shape fits template sh tmpl =
+        | not (has slot sh) => True
+        | runs agree (shape runs sh False []) (shape runs tmpl False []) => True
+        | otherwise => runs agree (shape runs sh False []) (shape runs ([True] :: (drop first slot tmpl)) False [])
+
+-- Fits when one declaration of the name takes the shape; a name with no
+-- declaration here is not the matcher's question.
+fn :: shape fits name [RArityEntry] String [Bool] => Bool
+      shape fits name [] _ _ =  True
+      shape fits name ((ArityEntry k v t):rest) target sh =
+        | k == target and v == (0 - 2) => True
+        | v >= 0 and k == target and (shape fits template sh t) => True
+        | v >= 0 and k == target => shape fits declared rest target sh
+        | otherwise => shape fits name rest target sh
+
+fn :: shape fits declared [RArityEntry] String [Bool] => Bool
+      shape fits declared [] _ _ =  False
+      shape fits declared ((ArityEntry k v t):rest) target sh =
+        | v >= 0 and k == target and (shape fits template sh t) => True
+        | otherwise => shape fits declared rest target sh
+
+fn :: template of [RArityEntry] String => [Bool]
+      template of [] _ =  []
+      template of ((ArityEntry k v t):rest) target =
+        | v >= 0 and k == target => t
+        | otherwise => template of rest target
+
+fn :: text join String String => String
+      text join a "" =  a
+      text join a b =  a + " " + b
+
+fn :: template text [String] [Bool] => String
+      template text _ [] =  ""
+      template text ws (b:rest) =
+        | b => text join "_" (template text ws rest)
+        | otherwise => template word text ws rest
+
+fn :: template word text [String] [Bool] => String
+      template word text [] rest =  template text [] rest
+      template word text (w:more) rest =  text join w (template text more rest)
+
+fn :: template error [RArityEntry] String => RExpr
+      template error arities mangled =
+        tmpl_text = template text (list reverse (ident words list mangled)) (template of arities mangled)
+        ECall "__syntax_error__" [EStr ("the words of '" + tmpl_text + "' stand where its declaration puts them; this call puts them elsewhere")]
+
 fn :: can complete op [RArityEntry] String [RExpr] => Bool
       can complete op arities cand [] = (lookup arity arities cand) >= 0
       can complete op arities cand ((EVar w):rest) =
@@ -3547,31 +3631,54 @@ fn :: can complete op [RArityEntry] String [RExpr] => Bool
         | (lookup arity arities cand) >= 0 => True
         | otherwise => can complete op arities cand rest
 
-fn :: extract mixfix start String [RExpr] [RArityEntry] [RArityEntry] [RExpr] => String [RExpr]
-      extract mixfix start w rest arities w_cands operands =
-        | (not (str starts with w "__lambda_")) and (not ((is std builtin w) and (expr list count operands) > 0)) and (has arity prefix w_cands w) and (can complete op w_cands w rest) => extract mixfix call w rest w_cands operands
-        | otherwise => extract mixfix call "" rest arities (operands :: [EVar w])
+fn :: extract mixfix start String [RExpr] [RArityEntry] [RArityEntry] [RExpr] [Bool] => String [RExpr] [Bool]
+      extract mixfix start w rest arities w_cands operands sh =
+        | (not (str starts with w "__lambda_")) and (not ((is std builtin w) and (expr list count operands) > 0)) and (has arity prefix w_cands w) and (can complete op w_cands w rest) => extract mixfix call w rest w_cands operands (sh :: [False])
+        | otherwise => extract mixfix call "" rest arities (operands :: [EVar w]) (sh :: [True])
 
-fn :: extract mixfix call String [RExpr] [RArityEntry] [RExpr] => String [RExpr]
-      extract mixfix call cur_name [] _ operands = (cur_name, operands)
-      extract mixfix call "" ((EVar w):rest) arities operands =
+-- Joins the words of one name and keeps the shape of the call (see shape fits template).
+-- The longer name comes first (ADR-0031 rule 3): a word that can make the name
+-- longer is a word of it, a local too, when the call then fits the template of
+-- that name. When it does not fit, the word is an operand, if the call then
+-- fits a declared name; else the longer reading stays, and its template is
+-- the error. A word in parentheses, `(end)`, is never a word of a name.
+fn :: extract mixfix call String [RExpr] [RArityEntry] [RExpr] [Bool] => String [RExpr] [Bool]
+      extract mixfix call cur_name [] _ operands sh = (cur_name, operands, sh)
+      extract mixfix call "" ((EVar w):rest) arities operands sh =
         w_cands = filter arity prefix loop arities w (str len w)
-        extract mixfix start w rest arities w_cands operands
-      extract mixfix call cur_name ((EVar w):rest) arities operands =
-        | (not ((is std builtin cur_name) and (expr list count operands) > 0)) and (has word prefix arities (join op word cur_name w)) and (can complete op arities (join op word cur_name w) rest) => extract mixfix call (join op word cur_name w) rest arities operands
-        | otherwise => extract mixfix call cur_name rest arities (operands :: [EVar w])
-      extract mixfix call cur_name (arg:rest) arities operands =
-        extract mixfix call cur_name rest arities (operands :: [arg])
+        extract mixfix start w rest arities w_cands operands sh
+      extract mixfix call cur_name ((EVar w):rest) arities operands sh =
+        | (not ((is std builtin cur_name) and (expr list count operands) > 0)) and (has word prefix arities (join op word cur_name w)) and (can complete op arities (join op word cur_name w) rest) =>
+          longer name or operand w rest arities operands sh cur_name (extract mixfix call (join op word cur_name w) rest arities operands (sh :: [False]))
+        | otherwise => extract mixfix call cur_name rest arities (operands :: [EVar w]) (sh :: [True])
+      extract mixfix call cur_name (arg:rest) arities operands sh =
+        extract mixfix call cur_name rest arities (operands :: [arg]) (sh :: [True])
 
-fn :: can lead mixfix verify String [RArityEntry] (String, [RExpr]) => Bool
-      can lead mixfix verify word arities (full_mangled, full_ops) =
+fn :: fits declared [RArityEntry] (String, [RExpr], [Bool]) => Bool
+      fits declared arities (name, _, sh) =  (lookup arity arities name) >= 0 and (shape fits name arities name sh)
+
+fn :: longer name or operand String [RExpr] [RArityEntry] [RExpr] [Bool] String (String, [RExpr], [Bool]) => String [RExpr] [Bool]
+      longer name or operand w rest arities operands sh cur_name longer =
+        | (lookup arity arities (extracted name longer)) < 0 or (fits declared arities longer) => longer
+        | otherwise => first that fits arities (extract mixfix call cur_name rest arities (operands :: [EVar w]) (sh :: [True])) longer
+
+fn :: first that fits [RArityEntry] (String, [RExpr], [Bool]) (String, [RExpr], [Bool]) => String [RExpr] [Bool]
+      first that fits arities shorter longer =
+        | fits declared arities shorter => shorter
+        | otherwise => longer
+
+fn :: extracted name (String, [RExpr], [Bool]) => String
+      extracted name (name, _, _) =  name
+
+fn :: can lead mixfix verify String [RArityEntry] (String, [RExpr], [Bool]) => Bool
+      can lead mixfix verify word arities (full_mangled, full_ops, sh) =
         ar = lookup arity arities full_mangled
         c_ops = maybe collapse args full_ops ar arities
-        (str starts with full_mangled (word + "_")) and (arity matches ar (expr list count c_ops))
+        (str starts with full_mangled (word + "_")) and (arity matches ar (expr list count c_ops)) and (shape fits name arities full_mangled sh)
 
 fn :: can lead mixfix String [RExpr] [RArityEntry] => Bool
       can lead mixfix word args arities =
-        can lead mixfix verify word arities (extract mixfix call "" ([EVar word] :: args) arities [])
+        can lead mixfix verify word arities (extract mixfix call "" ([EVar word] :: args) arities [] [])
 
 fn :: norm expr list [RExpr] [RArityEntry] => [RExpr]
       norm expr list es arities =  map (e => norm expr e arities) es
@@ -3715,18 +3822,20 @@ fn :: norm call mixfix step String [RExpr] [RArityEntry] String Int [RExpr] => R
         | ar > 0 and (expr list count c_ops) == 0 => EVar mangled
         | otherwise => norm call mixfix after infix orig_name orig_args arities mangled ar c_ops (reduce infix steps (norm expr (EVar orig_name) arities) orig_args arities)
 
-fn :: norm call mixfix String [RExpr] [RArityEntry] (String, [RExpr]) => RExpr
-      norm call mixfix orig_name orig_args arities (mangled, operands) =
-        ar = lookup arity arities mangled
-        c_ops = maybe collapse args operands ar arities
-        norm call mixfix step orig_name orig_args arities mangled ar c_ops
+fn :: norm call mixfix String [RExpr] [RArityEntry] (String, [RExpr], [Bool]) => RExpr
+      norm call mixfix orig_name orig_args arities (mangled, operands, sh) =
+        | (lookup arity arities mangled) >= 0 and (not (shape fits name arities mangled sh)) => template error arities mangled
+        | otherwise =>
+          ar = lookup arity arities mangled
+          c_ops = maybe collapse args operands ar arities
+          norm call mixfix step orig_name orig_args arities mangled ar c_ops
 
 fn :: finish send to norm String [RExpr] [RArityEntry] (Bool, [RExpr], RExpr) => RExpr
       finish send to norm _ _ arities (True, msg_atoms, target) =
         normed_msgs = norm expr list (collapse fn ref args msg_atoms arities) arities
         ECall "send_to" [pack send to msg normed_msgs, norm expr target arities]
       finish send to norm fn_name args arities (False, _, _) =
-        norm call mixfix fn_name args arities (extract mixfix call "" ([EVar fn_name] :: args) arities [])
+        norm call mixfix fn_name args arities (extract mixfix call "" ([EVar fn_name] :: args) arities [] [])
 
 fn :: split send to args [RExpr] [RExpr] => Bool [RExpr] RExpr
       split send to args ((EVar "to"):target:[]) acc = (True, acc, target)
@@ -3749,7 +3858,7 @@ fn :: finish ask norm String [RExpr] [RArityEntry] (Bool, [RExpr], RExpr) => REx
         | (not (has longer arity prefix arities fn_name args)) and (lookup arity arities fn_name) < 0 =>
           finish ask prefix args arities
         | otherwise =>
-          norm call mixfix fn_name args arities (extract mixfix call "" ([EVar fn_name] :: args) arities [])
+          norm call mixfix fn_name args arities (extract mixfix call "" ([EVar fn_name] :: args) arities [] [])
 
 fn :: norm pipe ask RExpr [RExpr] [RArityEntry] (Bool, [RExpr], RExpr) => RExpr
       norm pipe ask _ _ arities (True, msg_atoms, target) =
@@ -3774,37 +3883,45 @@ fn :: reduce infix mixfix check String Int [RExpr] [RArityEntry] => Bool RExpr
         | arity matches ar (expr list count c_ops) => (True, ECall mangled (norm expr list c_ops arities))
         | otherwise => (False, EUnit)
 
-fn :: reduce infix mixfix RExpr (String, [RExpr]) [RArityEntry] => Bool RExpr
-      reduce infix mixfix _ (mangled, ops) arities =
-        ar = lookup arity arities mangled
-        c_ops = maybe collapse args ops ar arities
-        reduce infix mixfix check mangled ar c_ops arities
-
-fn :: reduce infix op dispatch RExpr String [RExpr] [RArityEntry] String [RExpr] Int [RArityEntry] => Bool RExpr
-      reduce infix op dispatch acc w orig_rest w_cands mangled after_words ar arities =  after_words ->
-        | [] and ar >= 1 => (True, ECall mangled [acc])
+fn :: reduce infix mixfix RExpr (String, [RExpr], [Bool]) [RArityEntry] => Bool RExpr
+      reduce infix mixfix _ (mangled, ops, sh) arities =
+        | (lookup arity arities mangled) >= 0 and (not (shape fits name arities mangled sh)) => (True, template error arities mangled)
         | otherwise =>
-          | ar >= 1 and (not (has longer arity prefix w_cands mangled after_words)) =>
+          ar = lookup arity arities mangled
+          c_ops = maybe collapse args ops ar arities
+          reduce infix mixfix check mangled ar c_ops arities
+
+-- The words taken right after the operand on the left; the shape is the
+-- operand, the words, and one slot when operands follow.
+fn :: infix op shape [Bool] [RExpr] => [Bool]
+      infix op shape sh [] =  sh
+      infix op shape sh _ =  sh :: [True]
+
+fn :: reduce infix op dispatch RExpr String [RExpr] [RArityEntry] String [RExpr] Int [RArityEntry] [Bool] => Bool RExpr
+      reduce infix op dispatch acc w orig_rest w_cands mangled after_words ar arities sh =  after_words ->
+        | [] and ar >= 1 and (shape fits name arities mangled sh) => (True, ECall mangled [acc])
+        | otherwise =>
+          | ar >= 1 and (not (has longer arity prefix w_cands mangled after_words)) and (shape fits name arities mangled (infix op shape sh after_words)) =>
             c_after = maybe collapse args after_words (ar - 1) arities
             reduce infix op take acc mangled c_after (ar - 1) arities
           | otherwise =>
-            reduce infix mixfix acc (extract mixfix call w orig_rest w_cands [acc]) arities
+            reduce infix mixfix acc (extract mixfix call w orig_rest w_cands [acc] [True, False]) arities
 
-fn :: reduce infix op step RExpr String [RExpr] [RArityEntry] (String, [RExpr]) [RArityEntry] => Bool RExpr
-      reduce infix op step acc w orig_rest w_cands (mangled, after_words) arities =
+fn :: reduce infix op step RExpr String [RExpr] [RArityEntry] (String, [RExpr], [Bool]) [RArityEntry] => Bool RExpr
+      reduce infix op step acc w orig_rest w_cands (mangled, after_words, sh) arities =
         ar = lookup arity w_cands mangled
-        reduce infix op dispatch acc w orig_rest w_cands mangled after_words ar arities
+        reduce infix op dispatch acc w orig_rest w_cands mangled after_words ar arities sh
 
-fn :: consume op words String [RExpr] [RArityEntry] => String [RExpr]
-      consume op words cur rest arities =  rest ->
+fn :: consume op words String [RExpr] [RArityEntry] [Bool] => String [RExpr] [Bool]
+      consume op words cur rest arities sh =  rest ->
         | (EVar w):rest2 and (not (str starts with w "__lambda_")) and (has word prefix arities (cur + "_" + w)) and (can complete op arities (cur + "_" + w) rest2) =>
-          consume op words (cur + "_" + w) rest2 arities
-        | otherwise => (cur, rest)
+          consume op words (cur + "_" + w) rest2 arities (sh :: [False])
+        | otherwise => (cur, rest, sh)
 
 fn :: reduce infix try op RExpr String [RExpr] [RArityEntry] [RArityEntry] => Bool RExpr
       reduce infix try op acc w rest w_cands arities =
         | has any arity entry w_cands =>
-          reduce infix op step acc w rest w_cands (consume op words w rest w_cands) arities
+          reduce infix op step acc w rest w_cands (consume op words w rest w_cands [True, False]) arities
         | is std builtin w =>
           (True, ECall w ([acc] :: (norm expr list (collapse fn ref args rest arities) arities)))
         | otherwise => (False, EUnit)
@@ -4088,35 +4205,37 @@ fn :: norm call chain step [RExpr] [RArityEntry] String Int [RExpr] => RExpr
         | ar > 0 and (expr list count c_ops) == 0 => EVar mangled
         | otherwise => norm call chain try infix orig_args arities mangled ar c_ops
 
-fn :: norm call chain [RExpr] [RArityEntry] (String, [RExpr]) => RExpr
-      norm call chain orig_args arities (mangled, operands) =
-        ar = lookup arity arities mangled
-        c_ops = maybe collapse args operands ar arities
-        norm call chain step orig_args arities mangled ar c_ops
+fn :: norm call chain [RExpr] [RArityEntry] (String, [RExpr], [Bool]) => RExpr
+      norm call chain orig_args arities (mangled, operands, sh) =
+        | (lookup arity arities mangled) >= 0 and (not (shape fits name arities mangled sh)) => template error arities mangled
+        | otherwise =>
+          ar = lookup arity arities mangled
+          c_ops = maybe collapse args operands ar arities
+          norm call chain step orig_args arities mangled ar c_ops
 
 fn :: norm call chain infix [RExpr] [RArityEntry] (Bool, RExpr) => RExpr
       norm call chain infix _ _ (True, res_e) = res_e
       norm call chain infix args arities (False, _) =
-        norm call chain args arities (extract mixfix call "" args arities [])
+        norm call chain args arities (extract mixfix call "" args arities [] [])
 
 fn :: norm call chain start [RExpr] [RArityEntry] => RExpr
       norm call chain start args arities =  args ->
         | first_e:rest and is infix comb start rest =>
           norm call chain infix (first_e:rest) arities (reduce infix steps (norm expr first_e arities) rest arities)
         | otherwise =>
-          norm call chain args arities (extract mixfix call "" args arities [])
+          norm call chain args arities (extract mixfix call "" args arities [] [])
 
 fn :: norm call infix or mixfix String [RExpr] [RArityEntry] (Bool, RExpr) => RExpr
       norm call infix or mixfix _ _ _ (True, res_e) = res_e
       norm call infix or mixfix fn_name args arities (False, _) =
-        norm call mixfix fn_name args arities (extract mixfix call "" ([EVar fn_name] :: args) arities [])
+        norm call mixfix fn_name args arities (extract mixfix call "" ([EVar fn_name] :: args) arities [] [])
 
 fn :: norm call with cands String [RExpr] [RArityEntry] [RArityEntry] Int => RExpr
       norm call with cands fn_name args arities cands ar =
         | ar >= 0 and (not (has longer arity prefix cands fn_name args)) => ECall fn_name (norm expr list (maybe collapse args args ar arities) arities)
-        | (not (is std builtin fn_name)) and (has arity prefix cands fn_name) and (can complete op cands fn_name args) => norm call mixfix fn_name args arities (extract mixfix call fn_name args cands [])
+        | (not (is std builtin fn_name)) and (has arity prefix cands fn_name) and (can complete op cands fn_name args) => norm call mixfix fn_name args arities (extract mixfix call fn_name args cands [] [False])
         | is infix comb start args => norm call infix or mixfix fn_name args arities (reduce infix steps (norm expr (EVar fn_name) arities) args arities)
-        | otherwise => norm call mixfix fn_name args arities (extract mixfix call "" ([EVar fn_name] :: args) arities [])
+        | otherwise => norm call mixfix fn_name args arities (extract mixfix call "" ([EVar fn_name] :: args) arities [] [])
 
 fn :: norm call snake or cands String [RExpr] [RArityEntry] Int => RExpr
       norm call snake or cands fn_name args arities ar =
@@ -4171,16 +4290,16 @@ fn :: flatten mixfix rhs RExpr [RArityEntry] => [RExpr]
         | ECall r_name r_args and (((lookup arity arities r_name) < 0 and (not (is std builtin r_name))) or (has longer arity prefix arities r_name r_args)) => [EVar r_name] :: r_args
         | otherwise => [other]
 
-fn :: can absorb mixfix verify String [RArityEntry] (String, [RExpr]) => Bool
-      can absorb mixfix verify conj_word arities (full_mangled, full_ops) =
+fn :: can absorb mixfix verify String [RArityEntry] (String, [RExpr], [Bool]) => Bool
+      can absorb mixfix verify conj_word arities (full_mangled, full_ops, sh) =
         ar = lookup arity arities full_mangled
         c_ops = maybe collapse args full_ops ar arities
-        (str contains full_mangled ("_" + conj_word)) and (arity matches ar (expr list count c_ops))
+        (str contains full_mangled ("_" + conj_word)) and (arity matches ar (expr list count c_ops)) and (shape fits name arities full_mangled sh)
 
 fn :: can absorb mixfix conj String [RExpr] String RExpr [RArityEntry] => Bool
       can absorb mixfix conj fn_name args conj_word r arities =
         full_args = [EVar fn_name] :: args :: [EVar conj_word] :: (flatten mixfix rhs r arities)
-        full_res = extract mixfix call "" full_args arities []
+        full_res = extract mixfix call "" full_args arities [] []
         can absorb mixfix verify conj_word arities full_res
 
 fn :: expr list mentions var [RExpr] String => Bool
@@ -4224,16 +4343,16 @@ fn :: norm pipe var stmt RExpr String [RStmt] [RArityEntry] => [RStmt]
         | is subscript ident v =>
           base_v = extract fst str (split subscript v)
           sub_e = extract fst expr (wrap subscript let rhs (left_e, []))
-          [StmtMut base_v (norm expr sub_e arities)] :: (norm stmt list ss ([ArityEntry base_v (0 - 2), ArityEntry v (0 - 2)] :: arities))
+          [StmtMut base_v (norm expr sub_e arities)] :: (norm stmt list ss ([ArityEntry base_v (0 - 2) [], ArityEntry v (0 - 2) []] :: arities))
         | otherwise =>
-          [StmtLet v (norm expr left_e arities)] :: (norm stmt list ss ([ArityEntry v (0 - 2)] :: arities))
+          [StmtLet v (norm expr left_e arities)] :: (norm stmt list ss ([ArityEntry v (0 - 2) []] :: arities))
 
 fn :: norm stmt list [RStmt]            [RArityEntry] => [RStmt]
       norm stmt list []                 _             =  []
       norm stmt list ((StmtLet v e):ss) arities       =
-        [StmtLet v (norm expr e arities)] :: (norm stmt list ss ([ArityEntry v (0 - 2)] :: arities))
+        [StmtLet v (norm expr e arities)] :: (norm stmt list ss ([ArityEntry v (0 - 2) []] :: arities))
       norm stmt list ((StmtMut v e):ss) arities       =
-        [StmtMut v (norm expr e arities)] :: (norm stmt list ss ([ArityEntry v (0 - 2)] :: arities))
+        [StmtMut v (norm expr e arities)] :: (norm stmt list ss ([ArityEntry v (0 - 2) []] :: arities))
       norm stmt list ((StmtExpr e):ss)  arities       =  e ->
         | ECall "__pipe__" (left_e:((EVar v):[])) and is pipe var target v ss arities =>
           norm pipe var stmt left_e v ss arities
@@ -4257,6 +4376,7 @@ fn :: norm expr RExpr              [RArityEntry] => RExpr
         | EVar fn_name and (op name word bop) != "" and (lookup arity arities fn_name) < 0 and (can absorb mixfix conj fn_name [] (op name word bop) r arities) => norm call fn_name ([EVar (op name word bop)] :: (flatten mixfix rhs r arities)) arities
         | ECall fn_name args and (op name word bop) != "" and (lookup arity arities fn_name) < 0 and (can absorb mixfix conj fn_name args (op name word bop) r arities) => norm call fn_name (args :: [EVar (op name word bop)] :: (flatten mixfix rhs r arities)) arities
         | otherwise => EBin bop (norm expr l arities) (norm expr r arities)
+      norm expr (ECall "__group__" (inner:_)) arities =  norm expr inner arities
       norm expr (ECall fn_name args) arities     =  norm call fn_name args arities
       norm expr (EEcho args)       arities       =  EEcho (fold echo args (collapse fn ref args args arities) arities)
       norm expr (EBlock stmts)     arities       =  EBlock (norm stmt list stmts arities)
@@ -4269,7 +4389,7 @@ fn :: norm guard list [RGuard] [RArityEntry] => [RGuard]
 fn :: bind where local arities [RWhereBind] [RArityEntry] => [RArityEntry]
       bind where local arities [] arities = arities
       bind where local arities ((WhereBind _ v _):wbs) arities =
-        | v != "" => bind where local arities wbs ([ArityEntry v (0 - 2)] :: arities)
+        | v != "" => bind where local arities wbs ([ArityEntry v (0 - 2) []] :: arities)
         | otherwise => bind where local arities wbs arities
 
 fn :: norm case body RExpr [RArityEntry] => RExpr
@@ -4295,12 +4415,12 @@ fn :: norm fndef list [RFnDef] (RNameMap RPrepWord) => [RFnDef]
       norm fndef list fns pmap =
         norm fndef list acc fns pmap []
 
-fn :: normalize fns RProgram => [RFnDef]
-      normalize fns (Program fns tys) =
+fn :: normalize fns RProgram (RNameMap [Bool]) => [RFnDef]
+      normalize fns (Program fns tys) tmap =
         poly_arities = collect poly type arities tys
         fns0 = collapse fndef poly params fns poly_arities []
         fns1 = lift fndef list lambdas fns0 0 [] []
-        raw_arities = (collect fn arities fns1) :: (collect type arities tys) :: (field marker arities tys (fn base name set fns1 NameMapEmpty))
+        raw_arities = (collect fn arities fns1 tmap) :: (collect type arities tys) :: (field marker arities tys (fn base name set fns1 NameMapEmpty))
         arities = (filter zero arities raw_arities) :: (filter nonzero arities raw_arities)
         pmap = build prep trie arities 0 NameMapEmpty
         norm fndef list fns1 pmap
@@ -4377,7 +4497,7 @@ fn :: is single variant alias after RTypeDef [RScopedType] => Bool
 
 fn :: has any scoped mod [RScopedFn] [RScopedType] [RModAlias] => Bool
       has any scoped mod _ _ (_:_) = True
-      has any scoped mod ((ScopedFn m _ _):fs) tys aliases =
+      has any scoped mod ((ScopedFn m _ _ _):fs) tys aliases =
         | m != "" => True
         | otherwise => has any scoped mod fs tys aliases
       has any scoped mod [] ((ScopedType m _ tdef):ts) aliases =
@@ -4393,7 +4513,7 @@ fn :: str int map insert (RNameMap Int) String Int => RNameMap Int
 
 fn :: builtin arity map of [RArityEntry] (RNameMap Int) => RNameMap Int
       builtin arity map of [] acc =  acc
-      builtin arity map of ((ArityEntry k v):rest) acc =
+      builtin arity map of ((ArityEntry k v t):rest) acc =
         | (v >= 0 or v == (0 - 2)) and (str int map lookup acc k) == (0 - 1) => builtin arity map of rest (str int map insert acc k v)
         | otherwise => builtin arity map of rest acc
 
@@ -4428,7 +4548,7 @@ fn :: collect scoped type field names [RScopedType] (RNameMap Bool) => RNameMap 
 
 fn :: collect scoped fn base names [RScopedFn] (RNameMap Bool) => RNameMap Bool
       collect scoped fn base names [] acc = acc
-      collect scoped fn base names ((ScopedFn _ _ (FnDef fname _ _ _)):fs) acc =
+      collect scoped fn base names ((ScopedFn _ _ (FnDef fname _ _ _) _):fs) acc =
         collect scoped fn base names fs (str set add acc (ident base name fname))
 
 fn :: is compiler builtin ident String => Bool
@@ -4605,8 +4725,8 @@ fn :: encode fn cases underscores [RFnCase] (RNameMap Bool) (RNameMap Bool) Bool
 
 fn :: encode scoped fn list [RScopedFn] (RNameMap Bool) (RNameMap Bool) Bool => [RScopedFn]
       encode scoped fn list [] _ _ _ = []
-      encode scoped fn list ((ScopedFn m in_lib (FnDef fname ps ret cs)):fs) field_names fn_names encode_builtins =
-        [ScopedFn m in_lib (FnDef fname ps ret (encode fn cases underscores cs field_names fn_names encode_builtins))] :: (encode scoped fn list fs field_names fn_names encode_builtins)
+      encode scoped fn list ((ScopedFn m in_lib (FnDef fname ps ret cs) tmpl):fs) field_names fn_names encode_builtins =
+        [ScopedFn m in_lib (FnDef fname ps ret (encode fn cases underscores cs field_names fn_names encode_builtins)) tmpl] :: (encode scoped fn list fs field_names fn_names encode_builtins)
 
 fn :: encode all scoped fns [RScopedFn] [RScopedType] => [RScopedFn]
       encode all scoped fns raw_s_fns s_tys =
@@ -4723,7 +4843,7 @@ fn :: merge plain scoped fns next [RScopedFn] ([RFnDef], (RNameMap Bool)) => [RF
 -- `rewrite and merge fn step`).
 fn :: merge plain scoped fns fast [RScopedFn] [RFnDef] (RNameMap Bool) => [RFnDef]
       merge plain scoped fns fast [] rev_acc _ = list reverse rev_acc
-      merge plain scoped fns fast ((ScopedFn _ in_lib fdef):fs) rev_acc seen_fns =
+      merge plain scoped fns fast ((ScopedFn _ in_lib fdef _):fs) rev_acc seen_fns =
         merge plain scoped fns next fs (merge fn def scoped fast rev_acc seen_fns fdef in_lib)
 
 fn :: merge plain scoped fns [RScopedFn] [RFnDef] => [RFnDef]
@@ -4780,21 +4900,21 @@ fn :: is special top fn String => Bool
 
 fn :: has any user fn [RScopedFn] => Bool
       has any user fn [] = False
-      has any user fn ((ScopedFn _ False _):_) = True
+      has any user fn ((ScopedFn _ False _ _):_) = True
       has any user fn (_:sfs) = has any user fn sfs
 
 fn :: has any lib fn [RScopedFn] => Bool
       has any lib fn [] = False
-      has any lib fn ((ScopedFn _ True _):_) = True
+      has any lib fn ((ScopedFn _ True _ _):_) = True
       has any lib fn (_:sfs) = has any lib fn sfs
 
 fn :: is root scoped fn RScopedFn => Bool
-      is root scoped fn (ScopedFn _ False _) = True
-      is root scoped fn (ScopedFn _ True (FnDef fname _ _ _)) =
+      is root scoped fn (ScopedFn _ False _ _) = True
+      is root scoped fn (ScopedFn _ True (FnDef fname _ _ _) _) =
         is special top fn fname
 
 fn :: collect root words set step RScopedFn [RScopedFn] (RNameMap Bool) => RNameMap Bool
-      collect root words set step (ScopedFn _ _ (FnDef _ _ _ cs)) sfs acc =
+      collect root words set step (ScopedFn _ _ (FnDef _ _ _ cs) _) sfs acc =
         collect root words set sfs (collect cases words set cs acc)
 
 fn :: collect root words set [RScopedFn] (RNameMap Bool) => RNameMap Bool
@@ -4836,7 +4956,7 @@ fn :: ident words all in set String (RNameMap Bool) => Bool
 -- `list len` and the prelude's), and the calls of both are followed.
 fn :: expand reachable words set pass [RScopedFn] (RNameMap Bool) Bool (RNameMap Bool) => (RNameMap Bool) Bool (RNameMap Bool)
       expand reachable words set pass [] wset changed reached = (wset, changed, reached)
-      expand reachable words set pass ((ScopedFn m True (FnDef fname _ _ cs)):sfs) wset changed reached =
+      expand reachable words set pass ((ScopedFn m True (FnDef fname _ _ cs) _):sfs) wset changed reached =
         | (not (str set has reached (m + ":" + fname))) and (ident words all in set fname wset) =>
           wset1 = collect cases words set cs wset
           expand reachable words set pass sfs wset1 True (str set add reached (m + ":" + fname))
@@ -4855,8 +4975,8 @@ fn :: filter reachable scoped fns [RScopedFn] (RNameMap Bool) => [RScopedFn]
       filter reachable scoped fns (sf:sfs) reached =
         | is root scoped fn sf => [sf] :: (filter reachable scoped fns sfs reached)
         | otherwise => sf ->
-          | ScopedFn m True (FnDef fname _ _ _) and str set has reached (m + ":" + fname) => [sf] :: (filter reachable scoped fns sfs reached)
-          | ScopedFn _ True _ => filter reachable scoped fns sfs reached
+          | ScopedFn m True (FnDef fname _ _ _) _ and str set has reached (m + ":" + fname) => [sf] :: (filter reachable scoped fns sfs reached)
+          | ScopedFn _ True _ _ => filter reachable scoped fns sfs reached
 
 fn :: prune unreachable lib fns [RScopedFn] => [RScopedFn]
       prune unreachable lib fns s_fns =
@@ -4928,7 +5048,7 @@ fn :: collect field fn collided [RScopedType] (RNameMap String) [String] => [Str
 -- program `fn :: items` replaced the accessor `items` inside a lib).
 fn :: fn mod map [RScopedFn] (RNameMap String) => RNameMap String
       fn mod map [] acc = acc
-      fn mod map ((ScopedFn m _ (FnDef fname _ _ _)):fs) acc =
+      fn mod map ((ScopedFn m _ (FnDef fname _ _ _) _):fs) acc =
         fn mod map fs (fn mod map step (":" + m) fname (str map get acc fname) acc)
 
 fn :: field mod map fields [RField] String (RNameMap String) => RNameMap String
@@ -4961,7 +5081,7 @@ fn :: collect collided fns step [RScopedFn] String String String (RNameMap Strin
 
 fn :: collect collided fns fast [RScopedFn] (RNameMap String) (RNameMap Bool) [String] => [String]
       collect collided fns fast [] _ _ acc = acc
-      collect collided fns fast ((ScopedFn m _ (FnDef fname _ _ _)):fs) seen_map col_set acc =
+      collect collided fns fast ((ScopedFn m _ (FnDef fname _ _ _) _):fs) seen_map col_set acc =
         | is special top fn fname => collect collided fns fast fs seen_map col_set acc
         | (mod key of m) == "prelude" => collect collided fns fast fs seen_map col_set acc
         | otherwise =>
@@ -4971,13 +5091,13 @@ fn :: collect collided fns fast [RScopedFn] (RNameMap String) (RNameMap Bool) [S
 
 fn :: prelude shadowed fns [RScopedFn] (RNameMap Bool) [String] => [String]
       prelude shadowed fns [] _ acc = acc
-      prelude shadowed fns ((ScopedFn m _ (FnDef fname _ _ _)):fs) names acc =
+      prelude shadowed fns ((ScopedFn m _ (FnDef fname _ _ _) _):fs) names acc =
         | ((mod key of m) == "prelude") and (str set has names fname) => prelude shadowed fns fs names (["prelude:" + fname] :: acc)
         | otherwise => prelude shadowed fns fs names acc
 
 fn :: non prelude fn names [RScopedFn] (RNameMap Bool) => RNameMap Bool
       non prelude fn names [] acc = acc
-      non prelude fn names ((ScopedFn m _ (FnDef fname _ _ _)):fs) acc =
+      non prelude fn names ((ScopedFn m _ (FnDef fname _ _ _) _):fs) acc =
         | (mod key of m) == "prelude" => non prelude fn names fs acc
         | otherwise => non prelude fn names fs (str set add acc fname)
 
@@ -5251,7 +5371,7 @@ fn :: build field map [RScopedType] [String] => [RModAlias]
 
 fn :: build fn map [RScopedFn] [String] => [RModAlias]
       build fn map [] _ = []
-      build fn map ((ScopedFn m _ (FnDef fname _ _ _)):fs) collided_fns =
+      build fn map ((ScopedFn m _ (FnDef fname _ _ _) _):fs) collided_fns =
         canon_fn = canon scoped name m fname collided_fns
         mk = mod key of m
         [ModAlias (mk + "." + fname) canon_fn] :: (build fn map fs collided_fns)
@@ -5337,13 +5457,13 @@ fn :: add split ident word mod String Int Int Int String (RNameMap String) => RN
 
 fn :: build builtin word mod map [RArityEntry] (RNameMap String) => RNameMap String
       build builtin word mod map [] acc = acc
-      build builtin word mod map ((ArityEntry k _):rest) acc =
+      build builtin word mod map ((ArityEntry k _ _):rest) acc =
         acc1 = add split ident word mod k 0 0 (str len k) "__builtin__" acc
         build builtin word mod map rest acc1
 
 fn :: build fn word mod map [RScopedFn] (RNameMap String) => RNameMap String
       build fn word mod map [] acc = acc
-      build fn word mod map ((ScopedFn m _ (FnDef fname _ _ _)):fs) acc =
+      build fn word mod map ((ScopedFn m _ (FnDef fname _ _ _) _):fs) acc =
         mk = mod key of m
         base = ident base name fname
         acc1 = add split ident word mod base 0 0 (str len base) mk acc
@@ -5357,7 +5477,7 @@ fn :: is builtin or poly type String => Bool
         | otherwise => False
 
 fn :: ctx type bst RModCtx => RNameMap String
-      ctx type bst (ModCtx _ _ _ _ tb _ _ _ _ _ _ _ _) = tb
+      ctx type bst (ModCtx _ _ _ _ tb _ _ _ _ _ _ _ _ _) = tb
 
 fn :: lookup all mod keys bst step [String] String (RNameMap String) [String] String => [String]
       lookup all mod keys bst step ms ident map_bst acc "" =
@@ -5392,13 +5512,13 @@ fn :: name through module String [RModAlias] (RNameMap String) => String
         through hops [ident first prefix qualified] (ident after first dot qualified) aliases map 3
 
 fn :: ctx trans RModCtx => [String]
-      ctx trans (ModCtx _ _ t _ _ _ _ _ _ _ _ _ _) = t
+      ctx trans (ModCtx _ _ t _ _ _ _ _ _ _ _ _ _ _) = t
 
 fn :: ctx direct RModCtx => [String]
-      ctx direct (ModCtx _ d _ _ _ _ _ _ _ _ _ _ _) = d
+      ctx direct (ModCtx _ d _ _ _ _ _ _ _ _ _ _ _ _) = d
 
 fn :: ctx own RModCtx => [String]
-      ctx own (ModCtx own _ _ _ _ _ _ _ _ _ _ _ _) = own
+      ctx own (ModCtx own _ _ _ _ _ _ _ _ _ _ _ _ _) = own
 
 fn :: lookup in ctx scope RModCtx String (RNameMap String) => String
       lookup in ctx scope ctx ident map_bst =  (lookup all mod keys bst (ctx own ctx) ident map_bst []) ->
@@ -5409,10 +5529,10 @@ fn :: lookup in ctx scope RModCtx String (RNameMap String) => String
             | hit => hit
 
 fn :: ctx vis set RModCtx => RNameMap Bool
-      ctx vis set (ModCtx _ _ _ vs _ _ _ _ _ _ _ _ _) = vs
+      ctx vis set (ModCtx _ _ _ vs _ _ _ _ _ _ _ _ _ _) = vs
 
 fn :: ctx type single RModCtx => RNameMap String
-      ctx type single (ModCtx _ _ _ _ _ ts _ _ _ _ _ _ _) = ts
+      ctx type single (ModCtx _ _ _ _ _ ts _ _ _ _ _ _ _ _) = ts
 
 fn :: resolve one type ident ctx String String RModCtx [RModAlias] => String
       resolve one type ident ctx tok cur_mod ctx aliases =
@@ -5462,12 +5582,13 @@ fn :: str list to set [String] (RNameMap Bool) => RNameMap Bool
       str list to set (x:xs) acc = str list to set xs (str set add acc x)
 
 fn :: compute mod ctx String [RModAlias] RModCtx => RModCtx
-      compute mod ctx cur_mod aliases (ModCtx _ _ _ _ tb ts cb cs fb flb fls ffs wm) =
+      compute mod ctx cur_mod aliases (ModCtx _ _ _ _ tb ts cb cs fb flb fls ffs wm sn) =
         own = own mods of cur_mod aliases
         direct_imps = direct imports of cur_mod aliases
         trans_imps = trans imports of cur_mod direct_imps aliases
         vis_set = str list to set (own :: direct_imps :: trans_imps :: ["prelude"]) NameMapEmpty
-        ModCtx own direct_imps trans_imps vis_set tb ts cb cs fb flb fls ffs wm
+        ctx0 = ModCtx own direct_imps trans_imps vis_set tb ts cb cs fb flb fls ffs wm sn
+        ModCtx own direct_imps trans_imps vis_set tb ts cb cs fb flb fls ffs wm (names in scope sn ctx0)
 
 fn :: get or compute mod ctx step String [RModAlias] RModCtx [RModCtxEntry] (Bool, RModCtx) => RModCtx [RModCtxEntry]
       get or compute mod ctx step _ _ _ cache (True, found_ctx) = (found_ctx, cache)
@@ -5477,7 +5598,7 @@ fn :: get or compute mod ctx step String [RModAlias] RModCtx [RModCtxEntry] (Boo
 
 fn :: lookup mod ctx cache String [RModCtxEntry] => Bool RModCtx
       lookup mod ctx cache _ [] =
-        (False, ModCtx [] [] [] NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty)
+        (False, ModCtx [] [] [] NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty [])
       lookup mod ctx cache target ((ModCtxEntry m ctx):rest) =
         | m == target => (True, ctx)
         | otherwise => lookup mod ctx cache target rest
@@ -5589,7 +5710,7 @@ fn :: opaque expand errors [RScopedType] [ROpaqueName] [RModAlias] RModCtx => [R
       opaque expand errors (_:ts) opq aliases ctx0 = opaque expand errors ts opq aliases ctx0
 
 fn :: scoped fn mod RScopedFn => String
-      scoped fn mod (ScopedFn m _ _) =  m
+      scoped fn mod (ScopedFn m _ _ _) =  m
 
 fn :: is builtin ctor ident String => Bool
       is builtin ctor ident c =
@@ -5604,10 +5725,10 @@ fn :: resolve ctor dot fallback String String String => String
         | otherwise => in_scope
 
 fn :: ctx ctor bst RModCtx => RNameMap String
-      ctx ctor bst (ModCtx _ _ _ _ _ _ cb _ _ _ _ _ _) = cb
+      ctx ctor bst (ModCtx _ _ _ _ _ _ cb _ _ _ _ _ _ _) = cb
 
 fn :: ctx ctor single RModCtx => RNameMap String
-      ctx ctor single (ModCtx _ _ _ _ _ _ _ cs _ _ _ _ _) = cs
+      ctx ctor single (ModCtx _ _ _ _ _ _ _ cs _ _ _ _ _ _) = cs
 
 fn :: resolve ctor ident ctx String String RModCtx [RModAlias] => String
       resolve ctor ident ctx c cur_mod ctx aliases =
@@ -5636,7 +5757,7 @@ fn :: rewrite pat list ctx [RPattern] String RModCtx [RModAlias] => [RPattern]
         [rewrite pat ctx p cur_mod ctx aliases] :: (rewrite pat list ctx ps cur_mod ctx aliases)
 
 fn :: ctx ff single RModCtx => RNameMap String
-      ctx ff single (ModCtx _ _ _ _ _ _ _ _ _ _ _ ffs _) = ffs
+      ctx ff single (ModCtx _ _ _ _ _ _ _ _ _ _ _ ffs _ _) = ffs
 
 fn :: is in ctx sp set String RModCtx => Bool
       is in ctx sp set v ctx =  (str map get (ctx ff single ctx) v) ->
@@ -5645,10 +5766,10 @@ fn :: is in ctx sp set String RModCtx => Bool
         | m0 => not (str set has (ctx vis set ctx) m0)
 
 fn :: ctx fn bst RModCtx => RNameMap String
-      ctx fn bst (ModCtx _ _ _ _ _ _ _ _ fb _ _ _ _) = fb
+      ctx fn bst (ModCtx _ _ _ _ _ _ _ _ fb _ _ _ _ _) = fb
 
 fn :: ctx field bst RModCtx => RNameMap String
-      ctx field bst (ModCtx _ _ _ _ _ _ _ _ _ flb _ _ _) = flb
+      ctx field bst (ModCtx _ _ _ _ _ _ _ _ _ flb _ _ _ _) = flb
 
 fn :: lookup scoped ff t3 String String => String
       lookup scoped ff t3 base "" =
@@ -5721,7 +5842,7 @@ fn :: is mixfix reserved word String => Bool
       is mixfix reserved word _ = False
 
 fn :: ctx word mod RModCtx => RNameMap String
-      ctx word mod (ModCtx _ _ _ _ _ _ _ _ _ _ _ _ wm) = wm
+      ctx word mod (ModCtx _ _ _ _ _ _ _ _ _ _ _ _ wm _) = wm
 
 fn :: mod list has word part [String] String (RNameMap String) => Bool
       mod list has word part [] _ _ = False
@@ -5772,7 +5893,7 @@ fn :: rewrite lambda args [RExpr] String [String] RModCtx [RModAlias] [RModAlias
         [p] :: (rewrite lambda args rest cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
 fn :: ctx field single RModCtx => RNameMap String
-      ctx field single (ModCtx _ _ _ _ _ _ _ _ _ _ fls _ _) = fls
+      ctx field single (ModCtx _ _ _ _ _ _ _ _ _ _ fls _ _ _) = fls
 
 fn :: resolve field str String String RModCtx [RModAlias] => String
       resolve field str fname cur_mod ctx aliases =  (expand mod alias fname cur_mod aliases) ->
@@ -5953,17 +6074,80 @@ fn :: rewrite call expr String [RExpr] String [String] RModCtx [RModAlias] [RMod
       rewrite call expr "__record_update__" (base_e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         base_r = rewrite expr base_e cur_mod locals special_ff aliases ctor_map fn_map field_map
         ECall "__record_update__" ([base_r] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map))
+      rewrite call expr "__group__" args cur_mod locals special_ff aliases ctor_map fn_map field_map =
+        ECall "__group__" (rewrite expr list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
       rewrite call expr "__field_put__" (base_e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         base_r = rewrite expr base_e cur_mod locals special_ff aliases ctor_map fn_map field_map
         ECall "__field_put__" ([base_r] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map))
       rewrite call expr fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         | is upper ident fn_name =>
           ECall (resolve ctor ident ctx fn_name cur_mod special_ff aliases) (rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
+        | otherwise =>
+          rewrite call scoped fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map (scope join fn_name args locals special_ff)
+
+-- A call is read in the scope where it is written (ADR-0031 rule 1, FR-COMP-012
+-- point 3): its words are joined with the names this module sees (its locals,
+-- its own names, its imports) and the template of the name, and the whole name
+-- is then resolved to its module. No word of it is resolved alone, so a word
+-- that a module also has as a function (`text` in `respond text "no" on n`)
+-- stays a word of the name. A call that does not spell a name of several words
+-- in scope goes on as before.
+fn :: rewrite call scoped String [RExpr] String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] (Bool, String, [RExpr]) => RExpr
+      rewrite call scoped _ _ cur_mod locals special_ff aliases ctor_map fn_map field_map (True, name, ops) =
+        ECall name (rewrite expr list ops cur_mod locals special_ff aliases ctor_map fn_map field_map)
+      rewrite call scoped fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map (False, _, _) =
         | list contains locals fn_name =>
           local head call fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map (try consume scoped words fn_name [] args special_ff)
         | otherwise =>
           fn1 = expand mod alias fn_name cur_mod aliases
           rewrite call lower fn1 args cur_mod locals special_ff aliases ctor_map fn_map field_map
+
+fn :: ctx scope names RModCtx => [RArityEntry]
+      ctx scope names (ModCtx _ _ _ _ _ _ _ _ _ _ _ _ _ sn) = sn
+
+-- The functions of the program by the name their module gives them, with
+-- their arity and template.
+fn :: scope name entries [RScopedFn] => [RArityEntry]
+      scope name entries [] =  []
+      scope name entries ((ScopedFn _ _ (FnDef fname ps _ _) tmpl):fs) =
+        [ArityEntry (ident base name fname) (fn def arity ps) tmpl] :: (scope name entries fs)
+
+-- The names a module sees: those that resolve from it (its own, its imports).
+fn :: names in scope [RArityEntry] RModCtx => [RArityEntry]
+      names in scope [] _ =  []
+      names in scope ((ArityEntry k v t):rest) ctx =
+        | (lookup scoped fn or field ctx k ctx) != "" => [ArityEntry k v t] :: (names in scope rest ctx)
+        | otherwise => names in scope rest ctx
+
+fn :: local arity entries [String] => [RArityEntry]
+      local arity entries [] =  []
+      local arity entries (v:vs) =  [ArityEntry v (0 - 2) []] :: (local arity entries vs)
+
+fn :: word count [Bool] => Int
+      word count [] =  0
+      word count (b:rest) =
+        | b => word count rest
+        | otherwise => 1 + (word count rest)
+
+fn :: scope join String [RExpr] [String] RModCtx => Bool String [RExpr]
+      scope join fn_name args locals ctx =
+        | (str contains fn_name ".") or (str starts with fn_name "__") or (not (has arity prefix shadowed (ctx scope names ctx) fn_name (str len fn_name))) => (False, "", [])
+        | otherwise =>
+          table = (local arity entries locals) :: (ctx scope names ctx)
+          scope join found table ctx (extract mixfix call "" ([EVar fn_name] :: args) table [] [])
+
+fn :: scope join found [RArityEntry] RModCtx (String, [RExpr], [Bool]) => Bool String [RExpr]
+      scope join found table ctx (name, ops, sh) =
+        | (word count sh) < 2 or (lookup arity table name) < 0 => (False, "", [])
+        | otherwise =>
+          ar = lookup arity table name
+          scope join check table ctx name ar (maybe collapse args ops ar (table :: (builtin arity entries))) sh
+
+fn :: scope join check [RArityEntry] RModCtx String Int [RExpr] [Bool] => Bool String [RExpr]
+      scope join check table ctx name ar c_ops sh =
+        | (arity matches ar (expr list count c_ops)) and (shape fits name table name sh) =>
+          (True, default if empty (lookup scoped fn or field ctx name ctx) name, c_ops)
+        | otherwise => (False, "", [])
 
 fn :: is scoped pipe var target String [RStmt] [String] RModCtx => Bool
       is scoped pipe var target v ss locals ctx =
@@ -6137,7 +6321,7 @@ fn :: rewrite and merge fns next [RScopedFn] String RModCtx [RModCtxEntry] RRewr
         rewrite and merge fns cached fs cached_m cached_sp cache env rev_acc seen_fns
 
 fn :: rewrite and merge fn step [RScopedFn] RScopedFn RModCtx [RModCtxEntry] RRewriteEnv [RFnDef] (RNameMap Bool) => [RFnDef]
-      rewrite and merge fn step fs (ScopedFn m in_lib (FnDef fname ps ret cs)) sp1 cache1 env rev_acc seen_fns =
+      rewrite and merge fn step fs (ScopedFn m in_lib (FnDef fname ps ret cs) tmpl) sp1 cache1 env rev_acc seen_fns =
         fdef1 = rewrite scoped fn m fname ps ret cs sp1 env
         acc_pair0 = merge fn def scoped fast rev_acc seen_fns fdef1 in_lib
         acc_pair = add opaque errors (opaque errors of fn m fname fdef1 env) acc_pair0
@@ -6187,7 +6371,7 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAl
         ffs = mark collided multi collided_fields (mark collided multi collided_fns ffs0)
         wm0 = build builtin word mod map (builtin arity entries) NameMapEmpty
         wm = build fn word mod map s_fns wm0
-        init_ctx = ModCtx [] [] [] NameMapEmpty tb ts cb cs fb flb fls ffs wm
+        init_ctx = ModCtx [] [] [] NameMapEmpty tb ts cb cs fb flb fls ffs wm (scope name entries s_fns)
         ty_res = rewrite and merge types cached s_tys tnames "__none__" init_ctx [] init_ctx collided_types collided_fields aliases [] NameMapEmpty
         opq = (opaque names opq_decls s_tys collided_types collided_ctors collided_fields) :: (writable field owners s_tys collided_fields)
         exp_errs = opaque expand errors s_tys opq aliases init_ctx
@@ -6508,10 +6692,21 @@ fn :: drain rem chunk [RToken] [RToken] [RScopedFn] [RScopedType] [RModAlias] [S
         | otherwise =>
           parse items loop after_chunk s_fns s_tys aliases mod_stack in_lib
 
-fn :: parse items after fn mod (RFnDef, [RToken]) [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      parse items after fn mod (fdef, rem_chunk) after_chunk s_fns s_tys aliases mod_stack in_lib =
+-- The template of a declaration: for each place of its header, False for a word of the name and
+-- True for an operand (`add Int to Int` gives [False, True, False, True]). A call matches it with
+-- each word in its place (ADR-0031 rule 2); `finish op header` keeps only the joined name.
+fn :: header template ([String], [String], [Bool], [RToken]) => [Bool]
+      header template (_, _, tmpl, _) =  tmpl
+
+fn :: decl template [RToken] => [Bool]
+      decl template (TokFn:TokColonColon:rest) =  header template (scan op header rest [] [] [])
+      decl template (TokOp:TokColonColon:rest) =  header template (scan op header rest [] [] [])
+      decl template ts =  header template (scan op header ts [] [] [])
+
+fn :: parse items after fn mod (RFnDef, [RToken]) [Bool] [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
+      parse items after fn mod (fdef, rem_chunk) tmpl after_chunk s_fns s_tys aliases mod_stack in_lib =
         cur_mod = cur mod of stack mod_stack
-        drain rem chunk rem_chunk after_chunk ([ScopedFn cur_mod in_lib fdef] :: s_fns) s_tys aliases mod_stack in_lib
+        drain rem chunk rem_chunk after_chunk ([ScopedFn cur_mod in_lib fdef tmpl] :: s_fns) s_tys aliases mod_stack in_lib
 
 fn :: scan op type slot [String] [String] [Bool] (String, [RToken]) => [String] [String] [Bool] [RToken]
       scan op type slot words params tmpl (ty_str, rest) =
@@ -6752,7 +6947,7 @@ fn :: parse fn decl [RToken] => RFnDef [RToken]
 
 fn :: parse chunk fn ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse chunk fn (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (parse fn decl chunk) after_chunk s_fns s_tys aliases mod_stack in_lib
+        parse items after fn mod (parse fn decl chunk) (decl template chunk) after_chunk s_fns s_tys aliases mod_stack in_lib
 
 fn :: is top chunk boundary [RToken] => Bool
       is top chunk boundary [] = True
@@ -6789,12 +6984,12 @@ fn :: parse op decl [RToken] => RFnDef [RToken]
 
 fn :: parse chunk op ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse chunk op (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (parse op decl chunk) after_chunk s_fns s_tys aliases mod_stack in_lib
+        parse items after fn mod (parse op decl chunk) (decl template chunk) after_chunk s_fns s_tys aliases mod_stack in_lib
 
 fn :: add scoped fndefs [RFnDef] String Bool [RScopedFn] => [RScopedFn]
       add scoped fndefs [] _ _ acc = acc
       add scoped fndefs (f:fs) cur_mod in_lib acc =
-        add scoped fndefs fs cur_mod in_lib ([ScopedFn cur_mod in_lib f] :: acc)
+        add scoped fndefs fs cur_mod in_lib ([ScopedFn cur_mod in_lib f []] :: acc)
 
 fn :: parse items after fndefs mod ([RFnDef], [RToken]) [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse items after fndefs mod (new_fns, rem_chunk) after_chunk s_fns s_tys aliases mod_stack in_lib =
@@ -6822,13 +7017,13 @@ fn :: parse chunk hw ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] 
 -- `cpu op ::` was the declaration of 1.0.47 to 1.0.51.
 fn :: parse chunk cpu op ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse chunk cpu op (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr "'cpu op ::' is 'arch ::' from 1.0.52, and from 1.0.53 a variant is written 'on x64' and an instruction 'cpu aesenc', without quotes"])], []) after_chunk s_fns s_tys aliases mod_stack in_lib
+        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr "'cpu op ::' is 'arch ::' from 1.0.52, and from 1.0.53 a variant is written 'on x64' and an instruction 'cpu aesenc', without quotes"])], []) [] after_chunk s_fns s_tys aliases mod_stack in_lib
 
 -- `agent :: name = ...` was removed in 1.0.54: an `idem ::` function without arguments gives the
 -- same agent every time it is called (FR-COMP-035).
 fn :: parse chunk agent ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse chunk agent (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr "'agent ::' was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', as in 'idem :: audit => SinkAgent Int [Int]'"])], []) after_chunk s_fns s_tys aliases mod_stack in_lib
+        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr "'agent ::' was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', as in 'idem :: audit => SinkAgent Int [Int]'"])], []) [] after_chunk s_fns s_tys aliases mod_stack in_lib
 
 fn :: parse items after type mod Bool (RTypeDef, [RToken]) [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse items after type mod is_exp (tdef, rem_chunk) after_chunk s_fns s_tys aliases mod_stack in_lib =
@@ -7023,11 +7218,11 @@ fn :: line has colon colon [RToken]          => Bool
 
 fn :: parse chunk bare ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse chunk bare (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (parse bare decl chunk) after_chunk s_fns s_tys aliases mod_stack in_lib
+        parse items after fn mod (parse bare decl chunk) (decl template chunk) after_chunk s_fns s_tys aliases mod_stack in_lib
 
 fn :: last scoped fn in mod [RScopedFn] String String => String
       last scoped fn in mod [] _ acc = acc
-      last scoped fn in mod ((ScopedFn m _ (FnDef fname _ _ _)):rest) target acc =
+      last scoped fn in mod ((ScopedFn m _ (FnDef fname _ _ _) _):rest) target acc =
         | m == target and fname != "__syntax_error__" => fname
         | otherwise => last scoped fn in mod rest target acc
 
@@ -7299,7 +7494,7 @@ fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] B
             loc_str = locate syntax err in file cur_file last_fn (tok to err str (tok head ts))
             err_msg = format syntax err loc loc_str tok_prev cur_mod last_fn
             err_fn = FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr err_msg])]
-            parse items loop (skip to newline (tok tail ts)) ([ScopedFn cur_mod in_lib err_fn] :: s_fns) s_tys aliases mod_stack in_lib
+            parse items loop (skip to newline (tok tail ts)) ([ScopedFn cur_mod in_lib err_fn []] :: s_fns) s_tys aliases mod_stack in_lib
 
 fn :: parse items mod [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse items mod toks s_fns s_tys aliases mod_stack in_lib =
@@ -7312,9 +7507,21 @@ fn :: tokens have user src marker [RToken] => Bool
       tokens have user src marker (TokAt:(TokIdent "__rg_user_src__"):_) = True
       tokens have user src marker (_:ts) = tokens have user src marker ts
 
-fn :: parse items [RToken] [RFnDef] [RTypeDef] => RProgram
+fn :: parse items [RToken] [RFnDef] [RTypeDef] => RProgram (RNameMap [Bool])
       parse items toks     _        _          =
-        finish parse items (parse items mod toks [] [] [] [] (tokens have user src marker toks))
+        parse items templated (parse items mod toks [] [] [] [] (tokens have user src marker toks))
+
+-- The program and the templates of its declarations, by the name each has after the module pass
+-- (`mk.name` when two modules declare it, else `name`): the reading of calls needs both
+-- (ADR-0031 rule 2).
+fn :: parse items templated ([RScopedFn], [RScopedType], [RModAlias]) => RProgram (RNameMap [Bool])
+      parse items templated (s_fns, s_tys, aliases) =  (finish parse items (s_fns, s_tys, aliases), template map s_fns NameMapEmpty)
+
+fn :: template map [RScopedFn] (RNameMap [Bool]) => RNameMap [Bool]
+      template map [] acc =  acc
+      template map ((ScopedFn _ _ _ []):fs) acc =  template map fs acc
+      template map ((ScopedFn m _ (FnDef fname _ _ _) tmpl):fs) acc =
+        template map fs (name map put (name map put acc ((mod key of m) + "." + fname) tmpl) fname tmpl)
 
 fn :: token word RToken => String
       token word (TokIdent s) =  s
@@ -7588,8 +7795,8 @@ fn :: steps report fns [RFnDef] [String] => [String]
 -- taken as one loop done n times, and the first reason when it is not (FR-COMP-036 point 8).
 -- The functions are read as `normalize program` reads them, up to the point where the rule
 -- is asked; the notes come from the rule itself (`fuse rep notes`).
-fn :: steps report RProgram => [String]
-      steps report (Program fns tys) =  steps report fns (normalize fns (Program fns tys)) []
+fn :: steps report (RProgram, (RNameMap [Bool])) => [String]
+      steps report ((Program fns tys), tmap) =  steps report fns (normalize fns (Program fns tys) tmap) []
 
 fn :: steps of tokens [RToken] => [String]
       steps of tokens toks =  steps report (parse items (soften name keywords (expand cpu ops (drop layout marks toks []) [] True)) [] [])
@@ -8689,7 +8896,7 @@ fn :: expand imp hop [String] [RModAlias] => [String]
 
 fn :: other mod has fn [RScopedFn] String String => Bool
       other mod has fn [] _ _ = False
-      other mod has fn ((ScopedFn m2 _ (FnDef fname2 _ _ _)):fs) m1 target =
+      other mod has fn ((ScopedFn m2 _ (FnDef fname2 _ _ _) _):fs) m1 target =
         | fname2 == target and m2 != m1 => True
         | otherwise => other mod has fn fs m1 target
 
@@ -8795,13 +9002,13 @@ fn :: user src tokens [RToken] => [RToken]
 
 fn :: keep non lib scoped fns [RScopedFn] => [RScopedFn]
       keep non lib scoped fns [] = []
-      keep non lib scoped fns ((ScopedFn _ True _):fs) = keep non lib scoped fns fs
+      keep non lib scoped fns ((ScopedFn _ True _ _):fs) = keep non lib scoped fns fs
       keep non lib scoped fns (sf:fs) = [sf] :: (keep non lib scoped fns fs)
 
 fn :: filter non lib scoped fns [RScopedFn] => [RFnDef]
       filter non lib scoped fns [] = []
-      filter non lib scoped fns ((ScopedFn _ True _):fs) = filter non lib scoped fns fs
-      filter non lib scoped fns ((ScopedFn _ False fdef):fs) = [fdef] :: (filter non lib scoped fns fs)
+      filter non lib scoped fns ((ScopedFn _ True _ _):fs) = filter non lib scoped fns fs
+      filter non lib scoped fns ((ScopedFn _ False fdef _):fs) = [fdef] :: (filter non lib scoped fns fs)
 
 fn :: finish strict user fns ([RScopedFn], [RScopedType], [RModAlias]) => [RFnDef]
       finish strict user fns (raw_s_fns, s_tys, _) =
@@ -8847,9 +9054,9 @@ fn :: add int lit errors RProgram [RFnDef] => RProgram
       add int lit errors prog [] =  prog
       add int lit errors (Program fns tys) errs =  Program (errs :: fns) tys
 
-fn :: normalize program RProgram          => RProgram
-      normalize program (Program fns tys) =
-        Program (fuse late fns (normalize fns (Program fns tys))) tys
+fn :: normalize program (RProgram, (RNameMap [Bool])) => RProgram
+      normalize program ((Program fns tys), tmap) =
+        Program (fuse late fns (normalize fns (Program fns tys) tmap)) tys
 
 fn :: sig fn name [RToken] String => String
       sig fn name ((TokIdent w):rest) acc =

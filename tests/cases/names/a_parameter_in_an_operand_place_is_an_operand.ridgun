@@ -1,0 +1,28 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: a parameter named like a word of a longer name, standing where that name's template puts an operand, is an operand: `digits s (i + 1) end` calls the three-parameter `digits` (`digits end _ _` puts `end` second); `g to x = add to to x` calls `add _ to _` with `to` and `x`; `digits end "x" 5` still calls `digits end` (RG-128, FINDINGS A61)
+-- source: ADR-0031 rules 2 and 3
+-- expect-output:
+--   True
+--   105
+--   3
+
+fn :: digits end String Int => Int
+      digits end s i =  i + 100
+
+fn :: digits String Int Int => Bool
+      digits s i end =
+        | i >= end  => True
+        | otherwise => digits s (i + 1) end
+
+op :: add Int to Int => Int
+      add a to b =  a + b
+
+fn :: g Int Int => Int
+      g to x =  add to to x
+
+fn :: main => ()
+      main =
+        echo (digits "abc" 0 3)
+        echo (digits end "x" 5)
+        echo (g 1 2)
