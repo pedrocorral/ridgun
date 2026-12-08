@@ -61,6 +61,6 @@ When a tool of LLVM is missing, the x86-64 encoder of the compiler builds the pr
 message names the missing tools; a program with processor operations (`arch ::`) stops the build,
 because the encoder cannot build them (`build x8664 without llvm`, llvm.ridgun). This is a
 designed path, not a patch: the x86-64 encoder is kept so that a program builds where LLVM is not
-installed (TASK-0096 keeps it on the IR runtime). The first text of this ADR (2026-12-08) listed it
+installed (TASK-0096 keeps it on the IR runtime); FR-COMP-043 states it. The first text of this ADR (2026-12-08) listed it
 as a silent fallback and made a missing tool stop the build; that was wrong (the message is there,
 and the path is the reason the encoder exists) and was taken out the same day.
