@@ -2329,16 +2329,10 @@ fn :: resolve callee for args String [RType] [RTypeBind] [RTypeBind] => Bool RTy
             | otherwise => lookup type bind fns callee
 
 fn :: specialize hof return String [RType] (RType, [RTypeError]) => RType [RTypeError]
-      specialize hof return "map" ((TyFun _ f_ret):_) (_, errs) = (TyList f_ret, errs)
-      specialize hof return "||map" ((TyFun _ f_ret):_) (_, errs) = (TyList f_ret, errs)
-      specialize hof return "filter" (_:list_ty:_) (_, errs) = (list_ty, errs)
-      specialize hof return "||filter" (_:list_ty:_) (_, errs) = (list_ty, errs)
-      specialize hof return "fold" (_:init_ty:_) (_, errs) = (init_ty, errs)
       specialize hof return "receive_from" ((TyTuple ((TyVar "Agent"):_:out_ty:[])):_) (_, errs) = (out_ty, errs)
       specialize hof return "try_receive_from" ((TyTuple ((TyVar "Agent"):_:out_ty:[])):_) (_, errs) = (make option type out_ty, errs)
       specialize hof return "agent_state" ((TyTuple ((TyVar "SinkAgent"):_:st_ty:[])):_) (_, errs) = (st_ty, errs)
       specialize hof return "agent_state" ((TyTuple ((TyVar "Agent"):_:st_ty:[])):_) (_, errs) = (st_ty, errs)
-      specialize hof return "Some" (elem_ty:[]) (_, errs) = (make option type elem_ty, errs)
       specialize hof return _ _ res = res
 
 fn :: numeric tensor helper name String => String

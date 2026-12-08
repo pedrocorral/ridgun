@@ -3016,9 +3016,12 @@ fn :: lift fndef list lambdas [RFnDef] Int [RFnDef] [RFnDef] => [RFnDef]
       lift fndef list lambdas ((FnDef name params ret_ty cases):fs) cnt lifted rev_acc =
         lift fndef step name params ret_ty (lift case list lambdas (clauses from param alternatives cases) cnt lifted) fs rev_acc
 
+-- Every name the language gives, with its arity: the last tier of every scope
+-- (ADR-0031 rule 1). The higher-order `map`, `filter`, `fold` are names too: a
+-- word `map` is never an operand of a longer name (`raws -> map struct line of raw`).
 fn :: builtin arity entries => [RArityEntry]
       builtin arity entries =
-        [ArityEntry "tensor_from_list" 1 [], ArityEntry "sort_by_ints" 2 [], ArityEntry "sort_by_texts" 2 [], ArityEntry "tensor_to_list" 1 [], ArityEntry "tensor_sum" 1 [], ArityEntry "tensor_bytes" 1 [], ArityEntry "tensor_put_le16" 4 [], ArityEntry "tensor_put_le32" 4 [], ArityEntry "tensor_put_le64" 4 [], ArityEntry "tensor_put_be16" 4 [], ArityEntry "tensor_put_be32" 4 [], ArityEntry "tensor_put_be64" 4 [], ArityEntry "tensor_get_le16" 4 [], ArityEntry "tensor_get_le32" 4 [], ArityEntry "tensor_get_le64" 4 [], ArityEntry "tensor_get_be16" 4 [], ArityEntry "tensor_get_be32" 4 [], ArityEntry "tensor_get_be64" 4 [], ArityEntry "tensor_u16_from_bytes" 1 [], ArityEntry "tensor_u32_from_bytes" 1 [], ArityEntry "tensor_interleave" 1 [], ArityEntry "tensor_min" 1 [], ArityEntry "tensor_max" 1 [], ArityEntry "assert_equals" 2 [], ArityEntry "assert_true" 1 [], ArityEntry "send_to" 2 [], ArityEntry "ask_to" 2 [], ArityEntry "send_through" 2 [], ArityEntry "receive_from" 1 [], ArityEntry "try_receive_from" 1 [], ArityEntry "receive_from_timeout" 2 [], ArityEntry "stop" 1 [], ArityEntry "agent_alive" 1 [], ArityEntry "agent_dropped" 1 [], ArityEntry "agent_flush" 1 [], ArityEntry "agent_state" 1 [], ArityEntry "new_mailbox" 0 [], ArityEntry "new_channel" 0 [], ArityEntry "new_bounded_channel" 1 [], ArityEntry "chan_send" 2 [], ArityEntry "chan_recv" 1 [], ArityEntry "chan_try_recv" 1 [], ArityEntry "str_len" 1 [], ArityEntry "str_char_at" 2 [], ArityEntry "str_slice" 3 [], ArityEntry "str_contains" 2 [], ArityEntry "str_starts_with" 2 [], ArityEntry "str_concat" 2 [], ArityEntry "int_to_str" 1 [], ArityEntry "str_to_int" 1 [], ArityEntry "int_to_real" 1 [], ArityEntry "real_to_bits" 1 [], ArityEntry "real_from_bits" 1 [], ArityEntry "real_to_int" 1 [], ArityEntry "real_round" 1 [], ArityEntry "real_floor" 1 [], ArityEntry "real_ceil" 1 [], ArityEntry "char_from_code" 1 [], ArityEntry "trim_str" 1 [], ArityEntry "read_file" 1 [], ArityEntry "load_rg_source" 1 [], ArityEntry "read_bytes" 1 [], ArityEntry "write_bytes" 2 [], ArityEntry "write_file" 2 [], ArityEntry "shell_exec" 1 [], ArityEntry "list_str_len" 1 [], ArityEntry "list_dir" 1 [], ArityEntry "file_lstat" 1 [], ArityEntry "sys_os" 0 [], ArityEntry "sys_arch" 0 [], ArityEntry "sys_mkdir" 2 [], ArityEntry "sys_chmod" 2 [], ArityEntry "sys_exec" 3 [], ArityEntry "sys_chdir" 1 [], ArityEntry "sys_getcwd" 0 [], ArityEntry "sys_getenv" 1 [], ArityEntry "sys_hasenv" 1 [], ArityEntry "sys_setenv" 2 [], ArityEntry "sys_exit" 1 [], ArityEntry "sys_getuid" 0 [], ArityEntry "sys_getgid" 0 [], ArityEntry "sys_getpid" 0 [], ArityEntry "sys_time_ms" 0 [], ArityEntry "sys_time_ns" 0 [], ArityEntry "sys_wall_time_ms" 0 [], ArityEntry "crc32_range" 4 [], ArityEntry "siphash13_range" 4 [], ArityEntry "group_pick" 2 [], ArityEntry "group_pick_two" 3 [], ArityEntry "group_as_u8" 1 [], ArityEntry "group_as_u16" 1 [], ArityEntry "group_as_u32" 1 [], ArityEntry "group_as_u64" 1 [], ArityEntry "group_u8" 1 [], ArityEntry "group_u16" 1 [], ArityEntry "group_u32" 1 [], ArityEntry "group_u64" 1 [], ArityEntry "siphash13_range_low" 4 [], ArityEntry "tensor_from_str" 1 [], ArityEntry "tensor_u8_from_list" 1 [], ArityEntry "tensor_to_str" 1 [], ArityEntry "sys_read_into" 4 [], ArityEntry "sys_write_from" 4 [], ArityEntry "sys_deadline_ms" 0 [], ArityEntry "sys_remaining_ms" 0 [], ArityEntry "sys_sleep_ms" 1 [], ArityEntry "sys_open_mode" 2 [], ArityEntry "sys_open" 3 [], ArityEntry "sys_close" 1 [], ArityEntry "sys_read_fd" 2 [], ArityEntry "sys_write_fd" 2 [], ArityEntry "sys_poll" 3 [], ArityEntry "sys_terminate" 2 [], ArityEntry "sys_kill" 2 [], ArityEntry "sys_call" 7 [], ArityEntry "sys_pipe" 0 [], ArityEntry "sys_waitpid" 2 [], ArityEntry "sys_username" 1 [], ArityEntry "sys_user_groups" 1 [], ArityEntry "sys_lookup_uid_gid" 1 [], ArityEntry "sys_setresgid" 1 [], ArityEntry "sys_setgroups" 1 [], ArityEntry "sys_setresuid" 1 [], ArityEntry "sys_execve" 3 [], ArityEntry "remove_file" 1 [], ArityEntry "remove_dir" 1 [], ArityEntry "rename_path" 2 [], ArityEntry "net_connect" 3 [], ArityEntry "net_listen" 3 [], ArityEntry "net_accept" 2 [], ArityEntry "net_send" 3 [], ArityEntry "net_recv_into" 5 [], ArityEntry "net_recv" 3 [], ArityEntry "net_shutdown" 2 [], ArityEntry "net_option" 3 [], ArityEntry "net_local_port" 1 [], ArityEntry "net_peer_ip" 1 [], ArityEntry "net_resolve" 1 [], ArityEntry "sys_read_pass" 1 [], ArityEntry "cli_args" 0 [], ArityEntry "cmm_live_blocks" 0 [], ArityEntry "cmm_cond_spared" 0 [], ArityEntry "cmm_cond_freed" 0 [], ArityEntry "cmm_same_ptr" 2 [], ArityEntry "seq_map" 2 [], ArityEntry "par_map" 2 [], ArityEntry "seq_filter" 2 [], ArityEntry "par_filter" 2 []]
+        [ArityEntry "tensor_from_list" 1 [], ArityEntry "sort_by_ints" 2 [], ArityEntry "sort_by_texts" 2 [], ArityEntry "tensor_to_list" 1 [], ArityEntry "tensor_sum" 1 [], ArityEntry "tensor_bytes" 1 [], ArityEntry "tensor_put_le16" 4 [], ArityEntry "tensor_put_le32" 4 [], ArityEntry "tensor_put_le64" 4 [], ArityEntry "tensor_put_be16" 4 [], ArityEntry "tensor_put_be32" 4 [], ArityEntry "tensor_put_be64" 4 [], ArityEntry "tensor_get_le16" 4 [], ArityEntry "tensor_get_le32" 4 [], ArityEntry "tensor_get_le64" 4 [], ArityEntry "tensor_get_be16" 4 [], ArityEntry "tensor_get_be32" 4 [], ArityEntry "tensor_get_be64" 4 [], ArityEntry "tensor_u16_from_bytes" 1 [], ArityEntry "tensor_u32_from_bytes" 1 [], ArityEntry "tensor_interleave" 1 [], ArityEntry "tensor_min" 1 [], ArityEntry "tensor_max" 1 [], ArityEntry "assert_equals" 2 [], ArityEntry "assert_true" 1 [], ArityEntry "send_to" 2 [], ArityEntry "ask_to" 2 [], ArityEntry "send_through" 2 [], ArityEntry "receive_from" 1 [], ArityEntry "try_receive_from" 1 [], ArityEntry "receive_from_timeout" 2 [], ArityEntry "stop" 1 [], ArityEntry "agent_alive" 1 [], ArityEntry "agent_dropped" 1 [], ArityEntry "agent_flush" 1 [], ArityEntry "agent_state" 1 [], ArityEntry "new_mailbox" 0 [], ArityEntry "new_channel" 0 [], ArityEntry "new_bounded_channel" 1 [], ArityEntry "chan_send" 2 [], ArityEntry "chan_recv" 1 [], ArityEntry "chan_try_recv" 1 [], ArityEntry "str_len" 1 [], ArityEntry "str_char_at" 2 [], ArityEntry "str_slice" 3 [], ArityEntry "str_contains" 2 [], ArityEntry "str_starts_with" 2 [], ArityEntry "str_concat" 2 [], ArityEntry "int_to_str" 1 [], ArityEntry "str_to_int" 1 [], ArityEntry "int_to_real" 1 [], ArityEntry "real_to_bits" 1 [], ArityEntry "real_from_bits" 1 [], ArityEntry "real_to_int" 1 [], ArityEntry "real_round" 1 [], ArityEntry "real_floor" 1 [], ArityEntry "real_ceil" 1 [], ArityEntry "char_from_code" 1 [], ArityEntry "trim_str" 1 [], ArityEntry "read_file" 1 [], ArityEntry "load_rg_source" 1 [], ArityEntry "read_bytes" 1 [], ArityEntry "write_bytes" 2 [], ArityEntry "write_file" 2 [], ArityEntry "shell_exec" 1 [], ArityEntry "list_str_len" 1 [], ArityEntry "list_dir" 1 [], ArityEntry "file_lstat" 1 [], ArityEntry "sys_os" 0 [], ArityEntry "sys_arch" 0 [], ArityEntry "sys_mkdir" 2 [], ArityEntry "sys_chmod" 2 [], ArityEntry "sys_exec" 3 [], ArityEntry "sys_chdir" 1 [], ArityEntry "sys_getcwd" 0 [], ArityEntry "sys_getenv" 1 [], ArityEntry "sys_hasenv" 1 [], ArityEntry "sys_setenv" 2 [], ArityEntry "sys_exit" 1 [], ArityEntry "sys_getuid" 0 [], ArityEntry "sys_getgid" 0 [], ArityEntry "sys_getpid" 0 [], ArityEntry "sys_time_ms" 0 [], ArityEntry "sys_time_ns" 0 [], ArityEntry "sys_wall_time_ms" 0 [], ArityEntry "crc32_range" 4 [], ArityEntry "siphash13_range" 4 [], ArityEntry "group_pick" 2 [], ArityEntry "group_pick_two" 3 [], ArityEntry "group_as_u8" 1 [], ArityEntry "group_as_u16" 1 [], ArityEntry "group_as_u32" 1 [], ArityEntry "group_as_u64" 1 [], ArityEntry "group_u8" 1 [], ArityEntry "group_u16" 1 [], ArityEntry "group_u32" 1 [], ArityEntry "group_u64" 1 [], ArityEntry "siphash13_range_low" 4 [], ArityEntry "tensor_from_str" 1 [], ArityEntry "tensor_u8_from_list" 1 [], ArityEntry "tensor_to_str" 1 [], ArityEntry "sys_read_into" 4 [], ArityEntry "sys_write_from" 4 [], ArityEntry "sys_deadline_ms" 0 [], ArityEntry "sys_remaining_ms" 0 [], ArityEntry "sys_sleep_ms" 1 [], ArityEntry "sys_open_mode" 2 [], ArityEntry "sys_open" 3 [], ArityEntry "sys_close" 1 [], ArityEntry "sys_read_fd" 2 [], ArityEntry "sys_write_fd" 2 [], ArityEntry "sys_poll" 3 [], ArityEntry "sys_terminate" 2 [], ArityEntry "sys_kill" 2 [], ArityEntry "sys_call" 7 [], ArityEntry "sys_pipe" 0 [], ArityEntry "sys_waitpid" 2 [], ArityEntry "sys_username" 1 [], ArityEntry "sys_user_groups" 1 [], ArityEntry "sys_lookup_uid_gid" 1 [], ArityEntry "sys_setresgid" 1 [], ArityEntry "sys_setgroups" 1 [], ArityEntry "sys_setresuid" 1 [], ArityEntry "sys_execve" 3 [], ArityEntry "remove_file" 1 [], ArityEntry "remove_dir" 1 [], ArityEntry "rename_path" 2 [], ArityEntry "net_connect" 3 [], ArityEntry "net_listen" 3 [], ArityEntry "net_accept" 2 [], ArityEntry "net_send" 3 [], ArityEntry "net_recv_into" 5 [], ArityEntry "net_recv" 3 [], ArityEntry "net_shutdown" 2 [], ArityEntry "net_option" 3 [], ArityEntry "net_local_port" 1 [], ArityEntry "net_peer_ip" 1 [], ArityEntry "net_resolve" 1 [], ArityEntry "sys_read_pass" 1 [], ArityEntry "cli_args" 0 [], ArityEntry "cmm_live_blocks" 0 [], ArityEntry "cmm_cond_spared" 0 [], ArityEntry "cmm_cond_freed" 0 [], ArityEntry "cmm_same_ptr" 2 [], ArityEntry "seq_map" 2 [], ArityEntry "par_map" 2 [], ArityEntry "seq_filter" 2 [], ArityEntry "par_filter" 2 [], ArityEntry "map" 2 [], ArityEntry "||map" 2 [], ArityEntry "filter" 2 [], ArityEntry "||filter" 2 [], ArityEntry "fold" 3 []]
 
 fn :: has variadic param [String] => Bool
       has variadic param []       =  False
@@ -3546,7 +3549,9 @@ fn :: join op word String String => String
 -- operand may be several atoms that collapse into a call, and a run of words
 -- is one run, since words may come already joined (`(digits end) 5 3`). It
 -- fits the template as declared, or with the first operand moved before the
--- call or brought by a pipe (FR-COMP-014); a shape that stops early is a
+-- call or brought by a pipe (FR-COMP-014), which needs a first operand: a
+-- name without operands takes none before it (`agent timed work` is not
+-- `timed work` applied to `agent`); a shape that stops early is a
 -- partial application, and a shape without operands names the function.
 fn :: shape runs [Bool] Bool [Bool] => [Bool]
       shape runs [] _ acc =  acc
@@ -3590,7 +3595,7 @@ fn :: shape fits template [Bool] [Bool] => Bool
       shape fits template sh tmpl =
         | not (has slot sh) => True
         | runs agree (shape runs sh False []) (shape runs tmpl False []) => True
-        | otherwise => runs agree (shape runs sh False []) (shape runs ([True] :: (drop first slot tmpl)) False [])
+        | otherwise => (has slot tmpl) and (runs agree (shape runs sh False []) (shape runs ([True] :: (drop first slot tmpl)) False []))
 
 -- Fits when one declaration of the name takes the shape; a name with no
 -- declaration here is not the matcher's question.
@@ -3834,8 +3839,22 @@ fn :: norm call mixfix step String [RExpr] [RArityEntry] String Int [RExpr] => R
         | ar > 0 and (expr list count c_ops) == 0 => EVar mangled
         | otherwise => norm call mixfix after infix orig_name orig_args arities mangled ar c_ops (reduce infix steps (norm expr (EVar orig_name) arities) orig_args arities)
 
+-- A reading that takes the head of the call as the operand moved before a name
+-- and does not fit reads the head as the callee, when the rest is that name
+-- in the order of its declaration: `twice the answer`, with `twice` a
+-- parameter, applies `twice` to `the answer` (FR-COMP-014 moves an operand the
+-- name has). When the rest does not fit either, the template is the error.
+fn :: head is callee [RArityEntry] (String, [RExpr], [Bool]) => Bool
+      head is callee arities (mangled, _, (True:sh)) =  (has word sh) and (shape fits name arities mangled sh)
+      head is callee _ _ =  False
+
+fn :: norm head callee String [RExpr] [RArityEntry] => RExpr
+      norm head callee orig_name orig_args arities =
+        ECall orig_name (norm expr list (collapse fn ref args orig_args arities) arities)
+
 fn :: norm call mixfix String [RExpr] [RArityEntry] (String, [RExpr], [Bool]) => RExpr
       norm call mixfix orig_name orig_args arities (mangled, operands, sh) =
+        | (lookup arity arities mangled) >= 0 and (not (shape fits name arities mangled sh)) and (head is callee arities (mangled, operands, sh)) => norm head callee orig_name orig_args arities
         | (lookup arity arities mangled) >= 0 and (not (shape fits name arities mangled sh)) => template error arities mangled
         | otherwise =>
           ar = lookup arity arities mangled
@@ -5600,7 +5619,7 @@ fn :: compute mod ctx String [RModAlias] RModCtx => RModCtx
         trans_imps = trans imports of cur_mod direct_imps aliases
         vis_set = str list to set (own :: direct_imps :: trans_imps :: ["prelude"]) NameMapEmpty
         ctx0 = ModCtx own direct_imps trans_imps vis_set tb ts cb cs fb flb fls ffs wm pn pn
-        ModCtx own direct_imps trans_imps vis_set tb ts cb cs fb flb fls ffs wm (names in scope pn ctx0) pn
+        ModCtx own direct_imps trans_imps vis_set tb ts cb cs fb flb fls ffs wm ((names in scope pn ctx0) :: (builtin arity entries)) pn
 
 fn :: get or compute mod ctx step String [RModAlias] RModCtx [RModCtxEntry] (Bool, RModCtx) => RModCtx [RModCtxEntry]
       get or compute mod ctx step _ _ _ cache (True, found_ctx) = (found_ctx, cache)
@@ -6074,7 +6093,8 @@ fn :: scope name entries [RScopedFn] => [RArityEntry]
       scope name entries ((ScopedFn _ _ (FnDef fname ps _ _) tmpl):fs) =
         [ArityEntry (ident base name fname) (fn def arity ps) tmpl] :: (scope name entries fs)
 
--- The names a module sees: those that resolve from it (its own, its imports).
+-- The names a module sees: those that resolve from it (its own, its imports);
+-- the built-ins follow them in `compute mod ctx`, the last tier (ADR-0031 rule 1).
 fn :: names in scope [RArityEntry] RModCtx => [RArityEntry]
       names in scope [] _ =  []
       names in scope ((ArityEntry k v t):rest) ctx =
@@ -6096,18 +6116,28 @@ fn :: scope join String [RExpr] [String] RModCtx => Bool String [RExpr]
         | (str contains fn_name ".") or (str starts with fn_name "__") or (not (has arity prefix shadowed (ctx scope names ctx) fn_name (str len fn_name))) => (False, "", [])
         | otherwise =>
           table = (local arity entries locals) :: (ctx scope names ctx)
-          scope join found table ctx (extract mixfix call "" ([EVar fn_name] :: args) table [] [])
+          scope join found table ctx (head reading fn_name (extract mixfix call "" ([EVar fn_name] :: args) table [] []))
+
+-- A word of the language (`agent`, `send`, `not`) at the head of a call heads
+-- its own form, as in `finish scoped mod call`: it is never the operand moved
+-- before a name (`agent conn step (St 0 0)` is not `conn step` applied to
+-- `agent`). It still begins a longer name (`not empty xs`, `to hex t 0 4`).
+fn :: head reading String (String, [RExpr], [Bool]) => String [RExpr] [Bool]
+      head reading w (name, ops, (True:sh)) =
+        | is mixfix reserved word w => ("", [], [])
+        | otherwise => (name, ops, [True] :: sh)
+      head reading _ reading =  reading
 
 fn :: scope join found [RArityEntry] RModCtx (String, [RExpr], [Bool]) => Bool String [RExpr]
       scope join found table ctx (name, ops, sh) =
         | (word count sh) < 2 or (lookup arity table name) < 0 => (False, "", [])
         | otherwise =>
           ar = lookup arity table name
-          scope join check table ctx name ar (maybe collapse args ops ar (table :: (builtin arity entries))) sh
+          scope join check table ctx name ar (maybe collapse args ops ar table) sh
 
 fn :: scope join check [RArityEntry] RModCtx String Int [RExpr] [Bool] => Bool String [RExpr]
       scope join check table ctx name ar c_ops sh =
-        | ((arity matches ar (expr list count c_ops)) or (expr list count c_ops) < ar) and (shape fits name table name sh) =>
+        | (arity matches ar (expr list count c_ops)) and (shape fits name table name sh) =>
           (True, default if empty (lookup scoped fn or field ctx name ctx) name, c_ops)
         | otherwise => (False, "", [])
 

@@ -1,0 +1,33 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: a name of the language at the head of a call heads it, also when a declared name starts with it or a name after it would take it as its first operand: `raws -> map pair of raw` with `map has key` declared, `agent pair step (Pt 0 0)`, and `not empty xs` (a declared name that starts with a word of the language)
+-- source: ADR-0031 rules 1 and 3; FR-COMP-014
+-- expect-output:
+--   [7, 9]
+--   1
+--   False True
+
+type Pt = Pt Int Int
+
+fn :: pair of raw Int => Int
+      pair of raw n =  n + 2
+
+fn :: map has key [Int] Int => Bool
+      map has key xs k =  list contains xs k
+
+fn :: pairs [Int] => [Int]
+      pairs raws =  raws -> map pair of raw
+
+fn :: pair step Pt Int => Pt Int
+      pair step (Pt a b) x =  (Pt (a + x) b, a + x)
+
+fn :: not empty [Int] => Bool
+      not empty xs =  (list len xs) > 0
+
+fn :: main => ()
+      main =
+        echo (pairs [5, 7])
+        a = agent pair step (Pt 0 0)
+        echo (ask 1 to a)
+        stop a
+        echo (not empty []) (not empty [3])

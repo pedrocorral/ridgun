@@ -153,7 +153,7 @@ op :: parse build config source String => StableConfig
 
 op :: load build config from String     => StableConfig
       load build config from build_path =
-        | not (file build_path exists) => ProjectConfig "" "0.1.0" "" "src/main/ridgun" "src/test/ridgun" "target"
+        | not (file exists build_path) => ProjectConfig "" "0.1.0" "" "src/main/ridgun" "src/test/ridgun" "target"
         | otherwise => parse build config source (read file build_path)
 
 fn :: build file => String
@@ -221,7 +221,7 @@ op :: extract tasks from lines [String] origin String     => [StableTask]
 
 op :: load tasks from file String origin String => [StableTask]
       load tasks from file path   origin orig =
-        | not (file path exists) => []
+        | not (file exists path) => []
         | otherwise =>
           lines = split lines of (read file path)
           extract tasks from lines lines origin orig
@@ -280,17 +280,17 @@ op :: extract list function body from [String] named String => [String]
 
 op :: load declared plugins from String     => [String]
       load declared plugins from build_path =
-        | not (file build_path exists) => []
+        | not (file exists build_path) => []
         | otherwise =>
           lines = split lines of (read file build_path)
           extract list function body from lines named "plugins"
 
 op :: resolve plugin path for String => String
       resolve plugin path for p =
-        | file p exists => p
-        | file (source path of ("plugins/" + p)) exists => source path of ("plugins/" + p)
-        | file (source path of (".stable/plugins/" + p)) exists => source path of (".stable/plugins/" + p)
-        | file (source path of (".stable/deps/" + p + "/plugin")) exists => source path of (".stable/deps/" + p + "/plugin")
+        | file exists p => p
+        | file exists (source path of ("plugins/" + p)) => source path of ("plugins/" + p)
+        | file exists (source path of (".stable/plugins/" + p)) => source path of (".stable/plugins/" + p)
+        | file exists (source path of (".stable/deps/" + p + "/plugin")) => source path of (".stable/deps/" + p + "/plugin")
         | otherwise => ""
 
 op :: append resolved plugin String to [String] => [String]
@@ -459,7 +459,7 @@ op :: no project loaded error => Int
 
 op :: load project kind from String     => String
       load project kind from build_path =
-        | not (file build_path exists) => "bin"
+        | not (file exists build_path) => "bin"
         | otherwise =>
           lines = split lines of (read file build_path)
           extract function body from lines named "project_kind" default "bin"
@@ -583,7 +583,7 @@ op :: host exe ext => String
 
 op :: pick sibling ridgunc in String => String
       pick sibling ridgunc in pdir =
-        | file (pdir + "/ridgunc_candidate" + host exe ext) exists => pdir + "/ridgunc_candidate" + host exe ext
+        | file exists (pdir + "/ridgunc_candidate" + host exe ext) => pdir + "/ridgunc_candidate" + host exe ext
         | otherwise => pdir + "/ridgunc" + host exe ext
 
 op :: sibling ridgunc from argv0 String => String
@@ -599,10 +599,10 @@ op :: first cli arg of [String] => String
 
 op :: pick ridgunc binary String sibling String => String
       pick ridgunc binary env_rg sibling sib_rg =
-        | (env_rg != "") and (file env_rg exists) => env_rg
-        | (sib_rg != "") and (file sib_rg exists) => sib_rg
-        | file "bin/ridgunc" exists => "bin/ridgunc"
-        | file "target/ridgunc" exists => "target/ridgunc"
+        | (env_rg != "") and (file exists env_rg) => env_rg
+        | (sib_rg != "") and (file exists sib_rg) => sib_rg
+        | file exists "bin/ridgunc" => "bin/ridgunc"
+        | file exists "target/ridgunc" => "target/ridgunc"
         | otherwise => "ridgunc"
 
 op :: resolve ridgunc binary => String
@@ -629,7 +629,7 @@ op :: extract bool body from [String] named String default Bool        => Bool
 
 op :: load strict flag from String     => String
       load strict flag from build_path =
-        | not (file build_path exists) => ""
+        | not (file exists build_path) => ""
         | otherwise =>
           lines = split lines of (read file build_path)
           strict flag for (extract bool body from lines named "strict_mode" default False)
@@ -757,7 +757,7 @@ op :: run task new target [String]  lib Bool   => Int
         log error "Usage: stable new [--lib] <project_name>"
         1
       run task new target (pname:_) lib is_lib =
-        | file (build file in pname) exists =>
+        | file exists (build file in pname) =>
           log error "Project '{pname}' already exists at {build file in pname}"
           1
         | is_lib => scaffold lib project named pname in pname
@@ -775,7 +775,7 @@ op :: init current dir named String lib Bool  => Int
 
 op :: run task init args [String]   => Int
       run task init args extra_args =
-        | file (build file) exists =>
+        | file exists (build file) =>
           log info "{build file} already exists in current directory."
           0
         | otherwise =>
@@ -785,7 +785,7 @@ op :: run task init args [String]   => Int
 
 op :: load dependencies from String     => [String]
       load dependencies from build_path =
-        | not (file build_path exists) => []
+        | not (file exists build_path) => []
         | otherwise =>
           lines = split lines of (read file build_path)
           extract list function body from lines named "dependencies"
@@ -919,7 +919,7 @@ op :: version mismatch String String String => Int
 
 op :: sync locked library String String String => Int
       sync locked library dep name art =
-        | file art exists =>
+        | file exists art =>
           log step "dep" "{name} -> {art}"
           0
         | otherwise => not installed dep
@@ -947,7 +947,7 @@ op :: find locked String in [String] => [String]
 
 op :: omni lock entries => [String]
       omni lock entries =
-        | not (file "omni.lock" exists) => []
+        | not (file exists "omni.lock") => []
         | otherwise => extract list function body from (split lines of (read file "omni.lock")) named "locked_packages"
 
 fn :: log warn String => ()
@@ -976,7 +976,7 @@ op :: dev link problem String String => String
         | (name == "") or (is path or url name) or (has unsafe char name) or (str contains name "@") => "'" + name + "' is not a package name"
         | has unsafe char dir => "the folder path holds a character that is not allowed (\" $ ` \\ | ' or a newline)"
         | not (str starts with dir "/") => "the folder must be an absolute path"
-        | not (file (build file in dir) exists) => dir + " has no build.ridgun"
+        | not (file exists (build file in dir)) => dir + " has no build.ridgun"
         | (linked project name dir) != name => (build file in dir) + " names the project '" + (linked project name dir) + "', not '" + name + "'"
         | otherwise => ""
 
@@ -1012,7 +1012,7 @@ op :: dev link lines [String] => [String]
 op :: dev link entries => [String]
       dev link entries =
         | (env get or "HOME" "") == "" => []
-        | not (file (dev links file) exists) => []
+        | not (file exists (dev links file)) => []
         | otherwise => dev link lines (split lines of (read file (dev links file)))
 
 op :: sync single dependency String => Int
@@ -1085,7 +1085,7 @@ op :: replace dep line [String] with String => [String]
 
 op :: write dependencies [String] => ()
       write dependencies deps =
-        | not (file (build file) exists) => write file (build file) (dependencies declaration deps) -> ()
+        | not (file exists (build file)) => write file (build file) (dependencies declaration deps) -> ()
         | any dependencies clause (str split (read file (build file)) "\n") =>
           write file (build file) (str join (replace dep line (str split (read file (build file)) "\n") with (format dep items deps)) "\n") -> ()
         | otherwise => write file (build file) ((read file (build file)) + "\n" + (dependencies declaration deps)) -> ()
@@ -1174,17 +1174,17 @@ op :: run task dev args [String] => Int
 
 op :: verify artifact built Int at String   => Int
       verify artifact built 0   at out_path =
-        | file out_path exists => 0
+        | file exists out_path => 0
         | otherwise => 1
       verify artifact built _   at _        =  1
 
 op :: resolve lib entry for String in String default String  => String
       resolve lib entry for tname  in sdir   default main_ep =
-        | file tname exists => tname
-        | file (source path of (sdir + "/lib/" + tname)) exists => source path of (sdir + "/lib/" + tname)
-        | file (source path of (sdir + "/" + tname + "/lib")) exists => source path of (sdir + "/" + tname + "/lib")
-        | file (source path of (sdir + "/" + tname + "/main")) exists => source path of (sdir + "/" + tname + "/main")
-        | file (source path of (sdir + "/" + tname)) exists => source path of (sdir + "/" + tname)
+        | file exists tname => tname
+        | file exists (source path of (sdir + "/lib/" + tname)) => source path of (sdir + "/lib/" + tname)
+        | file exists (source path of (sdir + "/" + tname + "/lib")) => source path of (sdir + "/" + tname + "/lib")
+        | file exists (source path of (sdir + "/" + tname + "/main")) => source path of (sdir + "/" + tname + "/main")
+        | file exists (source path of (sdir + "/" + tname)) => source path of (sdir + "/" + tname)
         | otherwise => main_ep
 
 op :: invoke ridgunc rglib String     into String    => Int
@@ -1246,7 +1246,7 @@ op :: report build of String  status Int  => Int
 
 op :: build target from String     into String  for String      version String => Int
       build target from entry_path into out_bin for target_arch version ver =
-        | not (file entry_path exists) =>
+        | not (file exists entry_path) =>
           log error "Entry point not found: {entry_path}"
           1
         | otherwise =>
@@ -1331,7 +1331,7 @@ op :: stamp files in String top Bool => [String]
 
 op :: compiler stamp of String => String
       compiler stamp of rg_bin =
-        | file rg_bin exists => stamp of (read file rg_bin)
+        | file exists rg_bin => stamp of (read file rg_bin)
         | otherwise => rg_bin
 
 -- `stable run` rebuilds unless the binary was built from exactly the current sources. The stamp next to the
@@ -1354,7 +1354,7 @@ op :: record source stamp Int String => Int
 
 op :: build target from String     into String  version String => Int
       build target from entry_path into out_bin version ver =
-        | not (file entry_path exists) =>
+        | not (file exists entry_path) =>
           log error "Entry point not found: {entry_path}"
           1
         | otherwise =>
@@ -1467,7 +1467,7 @@ op :: run task install on StableConfig args [String] => Int
 
 op :: include build file if present => [String]
       include build file if present =
-        | file (build file) exists => [build file]
+        | file exists (build file) => [build file]
         | otherwise => []
 
 op :: finish task format with (Int, Int)     => Int
@@ -1531,8 +1531,8 @@ op :: ensure target built Bool from String into String version String => Int
 
 op :: binary is current String => Bool
       binary is current out_bin =
-        | not (file out_bin exists) => False
-        | not (file (out_bin + ".stamp") exists) => False
+        | not (file exists out_bin) => False
+        | not (file exists (out_bin + ".stamp")) => False
         | otherwise => (source stamp) == (read file (out_bin + ".stamp"))
 
 op :: exec binary if built Int  path String  args [String]   => Int
@@ -1560,7 +1560,7 @@ op :: run task run on StableConfig args [String] => Int
       run task run on (ProjectConfig "" _ _ _ _ _) args _ =
         no project loaded error
       run task run on (ProjectConfig name_str ver main_ep sdir tdir out_dir) args (first_arg:rest_args) =
-        | file (source path of (sdir + "/" + first_arg + "/main")) exists => run specific target first_arg from (source path of (sdir + "/" + first_arg + "/main")) version ver in out_dir args rest_args
+        | file exists (source path of (sdir + "/" + first_arg + "/main")) => run specific target first_arg from (source path of (sdir + "/" + first_arg + "/main")) version ver in out_dir args rest_args
         | otherwise => run default target for (ProjectConfig name_str ver main_ep sdir tdir out_dir) args ([first_arg] :: rest_args)
       run task run on cfg          args []       =
         run default target for cfg args []

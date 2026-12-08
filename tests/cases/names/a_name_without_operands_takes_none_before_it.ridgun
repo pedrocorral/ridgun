@@ -1,0 +1,18 @@
+-- @tests TS-COMP-005
+-- aspect: result, errors
+-- case: a name declared without operands takes no operand before it (FR-COMP-014 moves a first operand that the name has): `twice the answer` applies the parameter `twice` to `the answer`, and `inc the answer` applies the function `inc`
+-- source: ADR-0031 rule 2; FR-COMP-014
+-- expect-output:
+--   84 43
+
+fn :: the answer => Int
+      the answer =  42
+
+fn :: inc Int => Int
+      inc n =  n + 1
+
+fn :: apply twice (Int => Int) => Int
+      apply twice twice =  twice the answer
+
+fn :: main => ()
+      main =  echo (apply twice (n => n * 2)) (inc the answer)
