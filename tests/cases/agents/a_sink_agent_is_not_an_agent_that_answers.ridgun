@@ -1,0 +1,17 @@
+-- @tests TS-COMP-009
+-- aspect: errors, neighbours
+-- case: a sink agent is `SinkAgent M S`, not `Agent M R`: given to a function that asks an `Agent Int Int`, the build stops and names both types; a sink agent has no reply to give
+-- source: ADR-0029 point 2 (TASK-0116 step 4, Agent and SinkAgent); FR-COMP-009 (a sink agent gives no output)
+-- expect-build-error: function 'asked' arg #0 has type SinkAgent Int [Int], expected Agent Int Int
+
+fn :: log step [Int] Int => [Int]
+      log step acc msg =  acc :: [msg]
+
+fn :: asked (Agent Int Int) => Int
+      asked ag =  ask 1 to ag
+
+fn :: main => ()
+      main =
+        s = agent sink (log step) [], mailbox 128 drop
+        echo (asked s)
+        stop s

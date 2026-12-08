@@ -1,0 +1,18 @@
+-- @tests TS-COMP-009
+-- aspect: errors
+-- case: an agent is `Agent M R`, a declared type with two parameters; `receive from` takes the reply type `R` from its signature `(Agent A B) => B`, so a `String` reply given where an `Int` is expected stops the build (up to 1.1.25 a clause by name in `specialize hof return` gave this type)
+-- source: ADR-0029 point 2 (TASK-0116 step 4, Agent and SinkAgent)
+-- expect-build-error: function 'twice' arg #0 has type String, expected Int
+
+fn :: shout Int => String
+      shout n =  "n" + (int to str n)
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: main => ()
+      main =
+        ag = agent shout
+        send 3 to ag
+        echo (twice (receive from ag))
+        stop ag
