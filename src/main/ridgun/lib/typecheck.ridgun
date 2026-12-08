@@ -325,11 +325,6 @@ fn :: parse type str String => RType
         | str starts with s "(" => parse paren type inner (str slice s 1 ((str len s) - 1))
         | otherwise => TyVar s
 
-fn :: parse option inner ty String => RType
-      parse option inner ty s =
-        | str starts with s "adt:" => TyVar s
-        | otherwise => parse type str s
-
 fn :: strip pipe suffix String Int Int => String
       strip pipe suffix s pos len =
         | pos >= len => s
@@ -352,16 +347,18 @@ fn :: rtype to str RType              => String
       rtype to str (TyFun [] ret)     =  "(=> " + (rtype to str ret) + ")"
       rtype to str (TyFun params ret) =  "(" + (rtype list to str params) + " => " + (rtype to str ret) + ")"
       rtype to str (TyVar name) =
-        | str starts with name "Maybe " =>
-          "Maybe " + (rtype to str (parse option inner ty (str slice name 6 (str len name))))
         | str starts with name "adt:" =>
           raw = str slice name 4 (str len name)
           strip pipe suffix raw 0 (str len raw)
         | otherwise => name
+      rtype to str (TyCon name args) =  name + (rtype args text args)
+-- The arguments of a named type as the source writes them, each after a space.
+fn :: rtype args text [RType] => String
+      rtype args text [] =  ""
+      rtype args text (t:ts) =  " " + (rtype to str t) + (rtype args text ts)
 
 fn :: make option type RType     => RType
-      make option type (TyVar s) =  TyVar ("Maybe " + s)
-      make option type other     =  TyVar ("Maybe " + (rtype to str other))
+      make option type t =  TyCon "Maybe" [t]
 
 -- The entry of a declared type: its name, with its marks after a `|`. The entries are kept
 -- by the name in a tree. They were a list read from its start for every type named in a
@@ -376,10 +373,10 @@ fn :: qualify declared adt list (RNameMap String) [RType] => [RType]
 
 fn :: qualify declared adt (RNameMap String) RType              => RType
       qualify declared adt tnames   (TyVar s) =
-        | str starts with s "Maybe " => make option type (qualify declared adt tnames (parse type str (str slice s 6 (str len s))))
         | (lookup declared adt entry tnames s) != "" => TyVar ("adt:" + (lookup declared adt entry tnames s))
         | otherwise => TyVar s
       qualify declared adt tnames   (TyList inner)     =  TyList (qualify declared adt tnames inner)
+      qualify declared adt tnames   (TyCon n args)     =  TyCon n (qualify declared adt list tnames args)
       qualify declared adt tnames   (TyTuple ((TyVar head_s):rest)) =
         | str contains (lookup declared adt entry tnames head_s) "|poly" => TyVar ("adt:" + (lookup declared adt entry tnames head_s))
         | otherwise => TyTuple (qualify declared adt list tnames ([TyVar head_s] :: rest))
@@ -470,12 +467,20 @@ fn :: register record helpers (RNameMap String) String RType [RField] ([RTypeBin
         fns2 = register field accessors tnames fields adt_ty fns1
         (locals, fns2, seen)
 
+-- The type a declaration gives its constructors. `Maybe` is a `TyCon` with its variable, so
+-- `Some n` is a `Maybe` of the type of `n` (`Some 3` where a `Maybe String` is expected stops the
+-- build). The other declared types are still their entry `adt:…` until `TypeDef` keeps the
+-- order of its parameters (TASK-0116 step 4, next part).
+fn :: declared type of (RNameMap String) String => RType
+      declared type of _ "Maybe" =  TyCon "Maybe" [TyVar "A"]
+      declared type of tnames name =  qualify declared adt tnames (parse type str name)
+
 fn :: register typedef (RNameMap String) RTypeDef [RTypeBind] [RTypeBind] (RNameMap Bool) => [RTypeBind] [RTypeBind] (RNameMap Bool)
       register typedef tnames (TypeDef name vars []) locals fns seen =
-        adt_ty = qualify declared adt tnames (parse type str name)
+        adt_ty = declared type of tnames name
         register variants tnames name vars adt_ty locals fns seen
       register typedef tnames (TypeDef name vars fields) locals fns seen =
-        adt_ty = qualify declared adt tnames (parse type str name)
+        adt_ty = declared type of tnames name
         v_res = register variants tnames name vars adt_ty locals fns seen
         register record helpers tnames name adt_ty fields v_res
 
@@ -849,7 +854,6 @@ fn :: tyvar to itype String String => IType
         | is sig letter s => IVar s
         | s == "adt:Maybe" or (str starts with s "adt:Maybe|") => ICon "Maybe" [IVar "A"]
         | (str starts with s "adt:") and not (str contains s "|poly") => ICon (rtype to str (TyVar s)) []
-        | str starts with s "Maybe " => ICon "Maybe" [rtype to itype (parse option inner ty (str slice s 6 (str len s))) (path + "m")]
         | (is plain type name s) and s != "Maybe" => ICon s []
         | otherwise => IVar ("_" + path)
 
@@ -867,6 +871,7 @@ fn :: rtype to itype RType String => IType
       rtype to itype (TyTensor e _) path =  ICon "Tensor" [rtype to itype e (path + "t")]
       rtype to itype (TyFun ps r) path =  IFun (rtypes to itypes ps path 0) (rtype to itype r (path + "r"))
       rtype to itype (TyVar s) path =  tyvar to itype s path
+      rtype to itype (TyCon n args) path =  ICon n (rtypes to itypes args (path + "c") 0)
       rtype to itype _ path =  IVar ("_" + path)
 
 fn :: bind rtype RTypeBind => RType
@@ -1189,11 +1194,11 @@ fn :: types compatible RType              RType              => Bool
       types compatible (TyVar a)          (TyVar b) =
         | a == b or ("adt:" + a) == b or ("adt:" + b) == a => True
         | (is poly type var a) or (is poly type var b) => True
-        | (str starts with a "Maybe ") and (str starts with b "Maybe ") => types compatible (parse option inner ty (str slice a 6 (str len a))) (parse option inner ty (str slice b 6 (str len b)))
-        | (str starts with a "Maybe ") and (str starts with b "adt:Maybe") => True
-        | (str starts with a "adt:Maybe") and (str starts with b "Maybe ") => True
         | (str starts with a "adt:") and (str starts with b "adt:") and ((str contains a b) or (str contains b a) or (str contains a ("adt:" + (rtype to str (TyVar b)))) or (str contains b ("adt:" + (rtype to str (TyVar a))))) => True
         | otherwise => False
+      types compatible (TyCon a as)       (TyCon b bs)       =  a == b and (types list compatible as bs)
+      types compatible (TyCon "Maybe" _)  (TyVar b)          =  (is poly type var b) or (str starts with b "adt:Maybe")
+      types compatible (TyVar a)          (TyCon "Maybe" _)  =  (is poly type var a) or (str starts with a "adt:Maybe")
       types compatible (TyVar "Agent")    (TyTuple ((TyVar "Agent"):_)) = True
       types compatible (TyTuple ((TyVar "Agent"):_)) (TyVar "Agent") = True
       types compatible (TyVar "Agent")    (TyTuple ((TyVar "SinkAgent"):_)) = True
@@ -1277,8 +1282,8 @@ fn :: bind pattern RPattern RType [RTypeBind] [RTypeBind] => [RTypeBind]
         locals1 = bind pattern t_pat (tensor pat expected expected) locals fns
         bind int pats dim_pats locals1 fns
       bind pattern (PatCtor ctor_name args) expected locals fns =  (ctor_name, args, expected) ->
-        | ("Some", (sub_p:[]), (TyVar opt_s)) and str starts with opt_s "Maybe " =>
-          bind pattern sub_p (parse option inner ty (str slice opt_s 6 (str len opt_s))) locals fns
+        | ("Some", (sub_p:[]), (TyCon "Maybe" (inner_ty:[]))) =>
+          bind pattern sub_p inner_ty locals fns
         | otherwise =>
           param_tys = ctor param types for fns ctor_name expected (pat list arity args)
           bind tuple pats args param_tys 0 locals fns
@@ -1340,7 +1345,7 @@ fn :: pat tensor info RPattern RType String [RTypeBind] => [RTypeError]
       pat tensor info (PatTuple ps) (TyTuple ts) fn_name fns =  param tensor infos ps ts fn_name fns
       pat tensor info (PatCons h tl) (TyList e) fn_name fns =  (pat tensor info h e fn_name fns) :: (pat tensor info tl (TyList e) fn_name fns)
       pat tensor info v t fn_name fns =  (v, t) ->
-        | ((PatCtor "Some" (sub_p:[])), (TyVar opt_s)) and str starts with opt_s "Maybe " => pat tensor info sub_p (parse option inner ty (str slice opt_s 6 (str len opt_s))) fn_name fns
+        | ((PatCtor "Some" (sub_p:[])), (TyCon "Maybe" (inner_ty:[]))) => pat tensor info sub_p inner_ty fn_name fns
         | otherwise => v ->
           | PatCtor c args and not (str starts with c ":") => param tensor infos args (ctor param types for fns c t (pat list arity args)) fn_name fns
           | otherwise => []
@@ -2024,6 +2029,7 @@ fn :: ty has tensor RType [RTypeBind] [String] => Bool
       ty has tensor (TyTensor _ _) _ _ =  True
       ty has tensor (TyList t) fns seen =  ty has tensor t fns seen
       ty has tensor (TyTuple ts) fns seen =  tys have tensor ts fns seen
+      ty has tensor (TyCon _ ts) fns seen =  tys have tensor ts fns seen
       ty has tensor (TyVar n) fns seen =
         | list contains seen n => False
         | otherwise => adt has tensor fns n fns ([n] :: seen)
@@ -2198,6 +2204,7 @@ fn :: subst poly type RType          [RTypeBind] => RType
           | otherwise => TyVar v
         | otherwise => TyVar v
       subst poly type (TyList inner) poly_env    =  TyList (subst poly type inner poly_env)
+      subst poly type (TyCon n args) poly_env    =  TyCon n (subst poly type list args poly_env)
       subst poly type (TyTuple es)   poly_env    =  TyTuple (subst poly type list es poly_env)
       subst poly type (TyFun ps r)   poly_env    =  TyFun (subst poly type list ps poly_env) (subst poly type r poly_env)
       subst poly type ty             _           =  ty
@@ -2236,6 +2243,9 @@ fn :: collect poly binds RType RType String String [RTypeBind] => [RTypeBind] [R
         | otherwise => (poly_env, [])
       collect poly binds (TyList a_in) (TyList p_in) callee fn_name poly_env =
         collect poly binds a_in p_in callee fn_name poly_env
+      collect poly binds (TyCon a_n a_as) (TyCon p_n p_as) callee fn_name poly_env =
+        | a_n == p_n => collect poly binds list a_as p_as callee fn_name poly_env
+        | otherwise => (poly_env, [])
       collect poly binds (TyTuple a_es) (TyTuple p_es) callee fn_name poly_env =
         collect poly binds list a_es p_es callee fn_name poly_env
       collect poly binds (TyFun a_ps a_r) (TyFun p_ps p_r) callee fn_name poly_env =
@@ -2761,6 +2771,7 @@ fn :: can hide RType => Bool
       can hide (TyFun _ _) =  True
       can hide (TyList t) =  can hide t
       can hide (TyTuple ts) =  any hide ts
+      can hide (TyCon _ ts) =  any hide ts
       can hide (TyVar _) =  True
       can hide _ =  False
 

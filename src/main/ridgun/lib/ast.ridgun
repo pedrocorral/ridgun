@@ -48,7 +48,9 @@ type RTypeDef = TypeDef String [RVariant] [RField]
 type RProgram = Program [RFnDef] [RTypeDef]
 
 -- 11. Type System ADTs (for typecheck.ridgun)
-type RType = TyInt | TyReal | TyChar | TyString | TyBool | TyUnit | TyList RType | TyTuple [RType] | TyTensor RType [String] | TyVariadic RType | TyFun [RType] RType | TyVar String
+-- `TyCon name args` is a named type with its arguments (ADR-0029 point 2): `Maybe Int` is
+-- `TyCon "Maybe" [TyInt]` (TASK-0116 step 4, first part; the other named types follow).
+type RType = TyInt | TyReal | TyChar | TyString | TyBool | TyUnit | TyList RType | TyTuple [RType] | TyTensor RType [String] | TyVariadic RType | TyFun [RType] RType | TyVar String | TyCon String [RType]
 
 type RTypeBind = TypeBind String RType
 

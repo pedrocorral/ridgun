@@ -1,0 +1,34 @@
+-- @tests TS-COMP-042
+-- aspect: result, context, neighbours
+-- case: a `Maybe` keeps the type of its value through a generic function, a lambda inside `map`, a list, a nested `Maybe` and the patterns that read it; `Nothing` is a `Maybe` of any type
+-- source: ADR-0029 points 2 and 4 (TASK-0116 step 4, first part)
+-- expect-output:
+--   6
+--   12
+--   inner 4
+--   none
+
+fn :: wrap A => Maybe A
+      wrap x =  Some x
+
+fn :: plus one Maybe Int => Int
+      plus one (Some v) =  v + 1
+      plus one Nothing =  0
+
+fn :: total [Maybe Int] => Int
+      total [] =  0
+      total ((Some v):rest) =  v + (total rest)
+      total (Nothing:rest) =  total rest
+
+
+fn :: deep Maybe (Maybe Int) => String
+      deep (Some (Some n)) =  "inner " + (int to str n)
+      deep (Some Nothing) =  "empty inner"
+      deep Nothing =  "none"
+
+fn :: main => ()
+      main =
+        echo (plus one (wrap 5))
+        echo (total (([1, 2, 3] -> map (x => Some (x * 2))) :: [Nothing]))
+        echo (deep (Some (Some 4)))
+        echo (deep Nothing)

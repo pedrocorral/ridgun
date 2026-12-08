@@ -2349,10 +2349,10 @@ fn :: copy cases by RType [String] [RTypeDef] RCopyState => [RFnCase] RCopyState
           | otherwise => copy tuple cases ([TyVar h] :: targs) muts tys st
         | otherwise => copy tuple cases ([TyVar h] :: targs) muts tys st
       copy cases by (TyTuple ts) muts tys st =  copy tuple cases ts muts tys st
+      copy cases by (TyCon "Maybe" (inner:[])) muts tys st =  copy args [rtype to str inner] ["__s"] muts tys [] st -> (| (args, st1) =>
+          ([FnCase [PatCtor "Nothing" []] [] (EVar "Nothing"), FnCase [PatCtor "Some" [PatVar "__s"]] [] (ECall "Some" args)], st1))
       copy cases by (TyVar s) muts tys st =
-        | str starts with s "Maybe " => copy args [str slice s 6 (str len s)] ["__s"] muts tys [] st -> (| (args, st1) =>
-            ([FnCase [PatCtor "Nothing" []] [] (EVar "Nothing"), FnCase [PatCtor "Some" [PatVar "__s"]] [] (ECall "Some" args)], st1))
-        | otherwise => copy adt cases (copy split top s) muts tys st
+        copy adt cases (copy split top s) muts tys st
       copy cases by _ _ _ st =  (copy same case, st)
 
 -- ── Making the copy function of a type ──
