@@ -1228,19 +1228,15 @@ fn :: types compatible RType              RType              => Bool
         | is u8 param a => u8 param accepts a other
         | otherwise => other ->
           | TyVar b and is u8 param b => u8 param accepts b (TyVar a)
-          | TyInt and a == "Channel" => True
           | otherwise =>
             | is poly type var a => True
             | (str starts with a "adt:") and (adt accepts prim a other) => True
             | otherwise => False
       types compatible other              (TyVar b) =
         | is u8 param b => u8 param accepts b other
-        | otherwise => other ->
-          | TyInt and b == "Channel" => True
-          | otherwise =>
-            | is poly type var b => True
-            | (str starts with b "adt:") and (adt accepts prim b other) => True
-            | otherwise => False
+        | is poly type var b => True
+        | (str starts with b "adt:") and (adt accepts prim b other) => True
+        | otherwise => False
       types compatible (TyList a)         (TyList b)         =  types compatible a b
       types compatible (TyTuple as)       (TyTuple bs) =
         | (list len as) == (list len bs) => types list compatible as bs
