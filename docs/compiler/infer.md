@@ -9,53 +9,55 @@ Types found by unification. A type not written is an unknown, `IMeta n`; each us
 
 Types declared here:
 - `IType = IMeta Int | IVar String | ICon String [IType] | IFun [IType] IType`: an unknown; a variable of a signature (fixed inside a body, renewed at each call); any other type with its arguments (`ICon "List" [e]` is `[e]`); a function.
-- `ISolve = Solve Int (RNameMap IType) (RNameMap [String]) [Int] [String] (RNameMap Int)`: the number of the next unknown; what each solved unknown stands for, by its number; the types an unknown may still be; the unknowns given such a list; the errors in the order found; the rank of each unknown.
+- `ISolve = Solve Int (RNameMap IType) (RNameMap [String]) [Int] [String] (RNameMap Int) (RNameMap [String])`: the number of the next unknown; what each solved unknown stands for, by its number; the types an unknown may still be; the unknowns given such a list; the errors in the order found; the rank of each unknown; the declared types, each with the names of the types it embeds (`solution with decls`).
 
 Not chosen (header comment): an unknown bound to the first type that meets it, with no way back, as `first known type` of the checker of 1.1.23 does: the order of the branches decided the type (RG-125, FINDINGS A58).
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `empty solution` | 33 | A solution with no unknowns, no binds and no errors. | |
-| `solution errors` | 36 | The errors found so far, the first first. | |
-| `kinds of` | 40 | The types an unknown may still be; [] when it may be any type. | One search of the map. |
-| `walk unknown` | 44 | What a type stands for, one level: an unknown is followed while it is solved; any other type is given back. | Steps: the length of the way, at most the logarithm of the number of unknowns (union by rank). |
-| `add solution error` | 50 | Adds an error at the end. | Joins the list of errors. |
-| `kinds text` | 55 | "any type" for [], the name for one type, "one of A, B" for more. | |
-| `set kinds` | 60 | Gives an unknown its list of types and records the unknown for `settle unknowns`. | An unknown may be recorded twice; `settle open` skips one already solved. |
-| `no kind in both` | 63 | The error "no type is both … and …". | |
-| `meet kinds` | 70 | The types two lists both allow: (True, the list) when [] stands for any type on one side or when some type is in both; (False, []) when none is. | `filter` with `list contains`: the product of the two lengths (three at most today). |
-| `restrict unknown` | 77 | An unknown is one of the types given: the list becomes the types both allow, or an error. | |
-| `type text args` | 83 | The texts of the arguments of a type: an argument with arguments of its own in parentheses, a list in brackets. | |
-| `type text solved` | 90 | The text of a type already solved: "an unknown type", the variable, `[e]`, the name with its arguments, `(A B => C)`. | |
-| `solved list` | 98 | `solved` on each type of a list. | |
-| `solved` | 103 | What a type stands for, all the way down. | Walks the whole type. |
-| `type text` | 109 | The text of a type after `solved`. | |
-| `restrict` | 113 | States that a type is one of a list of types: an unknown takes the list (`restrict unknown`); a type without arguments must be in it; any other type is an error that names both. | |
-| `instantiate end` | 119 | Drops the map of variables from the result of `renew`. | |
-| `renew fresh` | 122 | Puts a new unknown for a variable into the map of variables. | |
-| `fresh unknown` | 125 | A new unknown and the solution that counts it. | |
-| `renew con` | 128 | Puts the renewed arguments back into their type. | |
-| `renew list cons` | 131 | Puts a renewed type in front of the renewed rest. | |
-| `renew list more` | 134 | Renews the rest of a list after its first type. | |
-| `renew list` | 137 | `renew` on each type of a list, with one map of variables for all. | |
-| `renew fun end` | 141 | Puts the renewed parameters and result back into a function type. | |
-| `renew fun` | 144 | Renews the result of a function type after its parameters. | |
-| `renew` | 147 | A type with each variable replaced by an unknown: the same unknown for each place of one name. | One map search for each variable. |
-| `instantiate` | 159 | A signature with fresh unknowns for its variables, for one call. | |
-| `put unknown` | 162 | Records what an unknown stands for. | One addition to the map. |
-| `settle one` | 165 | An unknown with a list of types takes the first; with "any type", nothing. | |
-| `settle open` | 169 | `settle one` on each recorded unknown still not solved. | |
-| `settle unknowns` | 180 | The one default of ADR-0029 point 7: an unknown still not solved at the end of its function, with a list of types, takes the first (a number no use fixed is an Int). The only place where a type is chosen without a use. | |
-| `rank of` | 188 | The rank of an unknown, 0 when it has none. Comment: union by rank; not chosen, the first unknown standing for the second always, which made a chain of n unknowns take n steps each (1.7 s for 2 000 in the unit test, 22 ms by rank). | |
-| `raise rank` | 191 | Adds one to the rank of an unknown. | |
-| `occurs in list` | 194 | Whether the unknown is in any type of a list. | |
-| `occurs in` | 200 | Whether the unknown is in the type (the occurs check). | Walks the whole type. |
-| `mismatch` | 207 | The error "two types that must be one: A and B". | |
-| `bind kinds` | 213 | Binds an unknown with its list of types: with "any type", to anything; to another unknown, which takes the types both allow; to a type without arguments in the list; any other type is an error that names both. | |
-| `bind unknown` | 223 | Binds an unknown after the occurs check ("a type that contains itself"). | |
-| `unify list` | 228 | `unify` on two lists, pair by pair. | Stops at the shorter; the callers check the lengths first. |
-| `unify walked` | 232 | Two unknowns: the one of lower rank stands for the other (equal ranks: the first for the second, whose rank goes up). An unknown and a type: binds it. Two variables: one when the same name. Two types with arguments: the same name and as many arguments, then the arguments. Two functions: as many parameters, then the parameters and the results. Anything else is a mismatch. | |
-| `unify` | 252 | States that two types are one. | |
+| `empty solution` | 34 | A solution with no unknowns, no binds and no errors. | |
+| `solution with decls` | 41 | A solution that knows the declared types: for each name, the names of the types its variants embed (`type Num = Int Int \| Real Real` embeds `Int` and `Real`). | ADR-0029 step 5, part 1: the marks `\|prim:` and `\|adt:` of the checker as a table. |
+| `embeds` | 45 | True when a declared type embeds another, by name. | One lookup in the tree and a walk of its short list. |
+| `solution errors` | 48 | The errors found so far, the first first. | |
+| `kinds of` | 52 | The types an unknown may still be; [] when it may be any type. | One search of the map. |
+| `walk unknown` | 56 | What a type stands for, one level: an unknown is followed while it is solved; any other type is given back. | Steps: the length of the way, at most the logarithm of the number of unknowns (union by rank). |
+| `add solution error` | 62 | Adds an error at the end. | Joins the list of errors. |
+| `kinds text` | 67 | "any type" for [], the name for one type, "one of A, B" for more. | |
+| `set kinds` | 72 | Gives an unknown its list of types and records the unknown for `settle unknowns`. | An unknown may be recorded twice; `settle open` skips one already solved. |
+| `no kind in both` | 75 | The error "no type is both … and …". | |
+| `meet kinds` | 82 | The types two lists both allow: (True, the list) when [] stands for any type on one side or when some type is in both; (False, []) when none is. | `filter` with `list contains`: the product of the two lengths (three at most today). |
+| `restrict unknown` | 89 | An unknown is one of the types given: the list becomes the types both allow, or an error. | |
+| `type text args` | 95 | The texts of the arguments of a type: an argument with arguments of its own in parentheses, a list in brackets. | |
+| `type text solved` | 102 | The text of a type already solved: "an unknown type", the variable, `[e]`, the name with its arguments, `(A B => C)`. | |
+| `solved list` | 110 | `solved` on each type of a list. | |
+| `solved` | 115 | What a type stands for, all the way down. | Walks the whole type. |
+| `type text` | 121 | The text of a type after `solved`. | |
+| `restrict` | 125 | States that a type is one of a list of types: an unknown takes the list (`restrict unknown`); a type without arguments must be in it or be embedded by a type of it; any other type is an error that names both. | |
+| `instantiate end` | 132 | Drops the map of variables from the result of `renew`. | |
+| `renew fresh` | 135 | Puts a new unknown for a variable into the map of variables. | |
+| `fresh unknown` | 138 | A new unknown and the solution that counts it. | |
+| `renew con` | 141 | Puts the renewed arguments back into their type. | |
+| `renew list cons` | 144 | Puts a renewed type in front of the renewed rest. | |
+| `renew list more` | 147 | Renews the rest of a list after its first type. | |
+| `renew list` | 150 | `renew` on each type of a list, with one map of variables for all. | |
+| `renew fun end` | 154 | Puts the renewed parameters and result back into a function type. | |
+| `renew fun` | 157 | Renews the result of a function type after its parameters. | |
+| `renew` | 160 | A type with each variable replaced by an unknown: the same unknown for each place of one name. | One map search for each variable. |
+| `instantiate` | 172 | A signature with fresh unknowns for its variables, for one call. | |
+| `put unknown` | 175 | Records what an unknown stands for. | One addition to the map. |
+| `settle one` | 178 | An unknown with a list of types takes the first; with "any type", nothing. | |
+| `settle open` | 182 | `settle one` on each recorded unknown still not solved. | |
+| `settle unknowns` | 193 | The one default of ADR-0029 point 7: an unknown still not solved at the end of its function, with a list of types, takes the first (a number no use fixed is an Int). The only place where a type is chosen without a use. | |
+| `rank of` | 201 | The rank of an unknown, 0 when it has none. Comment: union by rank; not chosen, the first unknown standing for the second always, which made a chain of n unknowns take n steps each (1.7 s for 2 000 in the unit test, 22 ms by rank). | |
+| `raise rank` | 204 | Adds one to the rank of an unknown. | |
+| `occurs in list` | 207 | Whether the unknown is in any type of a list. | |
+| `occurs in` | 213 | Whether the unknown is in the type (the occurs check). | Walks the whole type. |
+| `mismatch` | 220 | The error "two types that must be one: A and B". | |
+| `bind kinds` | 227 | Binds an unknown with its list of types: with "any type", to anything; to another unknown, which takes the types both allow; to a type without arguments in the list or embedded by one of it; any other type is an error that names both. | |
+| `bind unknown` | 238 | Binds an unknown after the occurs check ("a type that contains itself"). | |
+| `unify list` | 243 | `unify` on two lists, pair by pair. | Stops at the shorter; the callers check the lengths first. |
+| `unify walked` | 249 | Two types without arguments of different names: one when one embeds the other (`embeds`). Two unknowns: the one of lower rank stands for the other (equal ranks: the first for the second, whose rank goes up). An unknown and a type: binds it. Two variables: one when the same name. Two types with arguments: the same name and as many arguments, then the arguments. Two functions: as many parameters, then the parameters and the results. Anything else is a mismatch. | |
+| `unify` | 270 | States that two types are one. | |
 
 Functions documented: 41 (mod.ridgun)
 

@@ -1,5 +1,5 @@
 -- @tests TS-COMP-042
--- aspect: result, errors, speed, neighbours
+-- aspect: result, errors, speed, neighbours, context
 -- Unit tests of the module `infer` (ADR-0029 step 1): unification of types written by hand, at
 -- the three levels of ADR-0029, with the same equations given in both orders where the order
 -- could matter, and the errors with both types named.
@@ -140,7 +140,18 @@ fn :: main => ()
         bw = unify (IMeta 0) tint (chain 0 n False (with unknowns (n + 1) empty solution))
         e19 = assert true ((ints up to n fw) and no errors fw) "2 001 unknowns made one forward, then Int: all are Int"
         e20 = assert true ((ints up to n bw) and no errors bw) "the same backward: all are Int"
-        errs = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20
+        -- the declared types (step 5): `type Num = Int Int | Real Real`, `type Shape = Circle Circle`, and a
+        -- constructor that `Num` and `Shape` both have, an unknown restricted to the two
+        decls = solution with decls (name map put (name map put NameMapEmpty "Num" ["Int", "Real"]) "Shape" ["Circle"])
+        e21 = assert true ((no errors (unify (ICon "Num" []) tint decls)) and (no errors (unify treal (ICon "Num" []) decls))) "a Num meets an Int and a Real, either side first"
+        e22 = assert true (has error (unify (ICon "Num" []) tstr decls) "Num and String") "a Num and a String: an error that names both"
+        e23 = assert true ((no errors (unify (ICon "Circle" []) (ICon "Shape" []) decls)) and (has error (unify (ICon "Circle" []) (ICon "Num" []) decls) "Circle and Num")) "a Circle is a Shape, not a Num"
+        e24 = assert true (has error (unify (ICon "Num" []) tint empty solution) "Num and Int") "without its declaration a Num is not an Int"
+        s25 = unify (IMeta 0) (ICon "Circle" []) (restrict (IMeta 0) ["Num", "Shape"] (with unknowns 1 decls))
+        e25 = assert true ((type text (IMeta 0) s25) == "Circle" and no errors s25) "a constructor of Num and Shape meets a Circle, which Shape embeds"
+        s26 = unify (IMeta 0) tbool (restrict (IMeta 0) ["Num", "Shape"] (with unknowns 1 decls))
+        e26 = assert true (has error s26 "Bool where one of Num, Shape is needed") "the same constructor where a Bool is used: an error"
+        errs = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26
         report errs
 
 fn :: report Int => ()

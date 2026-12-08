@@ -27,28 +27,40 @@ type IType = IMeta Int | IVar String | ICon String [IType] | IFun [IType] IType
 
 -- The solution so far: the number of the next unknown, the type each solved unknown stands for
 -- (by its number), the types an unknown may still be, the unknowns that were given such a list,
--- and the errors, in the order they were found.
-type ISolve = Solve Int (RNameMap IType) (RNameMap [String]) [Int] [String] (RNameMap Int)
+-- the errors, in the order they were found, the rank of each unknown, and the declared types: for
+-- each name, the names of the types its variants embed (ADR-0029 step 5, TASK-0116).
+type ISolve = Solve Int (RNameMap IType) (RNameMap [String]) [Int] [String] (RNameMap Int) (RNameMap [String])
 
 fn :: empty solution => ISolve
-      empty solution =  Solve 0 NameMapEmpty NameMapEmpty [] [] NameMapEmpty
+      empty solution =  Solve 0 NameMapEmpty NameMapEmpty [] [] NameMapEmpty NameMapEmpty
+
+-- A solution that knows the declared types: for each name, the types it embeds, by name. A
+-- variant named as the type it holds embeds that type: `type Num = Int Int | Real Real` embeds
+-- `Int` and `Real`; `type Shape = Circle Circle | Square Square` embeds `Circle` and `Square`.
+-- A value of an embedded type is a value of the declared one (`unify`).
+fn :: solution with decls (RNameMap [String]) => ISolve
+      solution with decls d =  Solve 0 NameMapEmpty NameMapEmpty [] [] NameMapEmpty d
+
+-- True when the declared type `a` embeds the type `b`.
+fn :: embeds String String ISolve => Bool
+      embeds a b (Solve _ _ _ _ _ _ d) =  list contains (name map get d a []) b
 
 fn :: solution errors ISolve => [String]
-      solution errors (Solve _ _ _ _ e _) =  e
+      solution errors (Solve _ _ _ _ e _ _) =  e
 
 -- The types an unknown may still be; [] when it may be any type.
 fn :: kinds of Int ISolve => [String]
-      kinds of k (Solve _ _ a _ _ _) =  name map get a (int to str k) []
+      kinds of k (Solve _ _ a _ _ _ _) =  name map get a (int to str k) []
 
 -- What a type stands for, one level: an unknown is followed while it is solved.
 fn :: walk unknown IType ISolve => IType
-      walk unknown (IMeta k) (Solve n s a o e r) =  (name map find s (int to str k) (IMeta k)) ->
-        | (True, t) => walk unknown t (Solve n s a o e r)
+      walk unknown (IMeta k) (Solve n s a o e r d) =  (name map find s (int to str k) (IMeta k)) ->
+        | (True, t) => walk unknown t (Solve n s a o e r d)
         | otherwise => IMeta k
       walk unknown t _ =  t
 
 fn :: add solution error ISolve String => ISolve
-      add solution error (Solve n s a o e r) msg =  Solve n s a o (e :: [msg]) r
+      add solution error (Solve n s a o e r d) msg =  Solve n s a o (e :: [msg]) r d
 
 -- ── Texts for messages ──────────────────────────────────────
 
@@ -58,7 +70,7 @@ fn :: kinds text [String] => String
       kinds text ks =  "one of " + (str join ks ", ")
 
 fn :: set kinds Int [String] ISolve => ISolve
-      set kinds k kinds (Solve n s a o e r) =  Solve n s (name map put a (int to str k) kinds) ([k] :: o) e r
+      set kinds k kinds (Solve n s a o e r d) =  Solve n s (name map put a (int to str k) kinds) ([k] :: o) e r d
 
 fn :: no kind in both [String] [String] ISolve => ISolve
       no kind in both a b sol =  add solution error sol ("no type is both " + (kinds text a) + " and " + (kinds text b))
@@ -114,6 +126,7 @@ fn :: restrict IType [String] ISolve => ISolve
       restrict t ks sol =  (walk unknown t sol) ->
         | IMeta k => restrict unknown k ks sol
         | ICon c [] and (list contains ks c) => sol
+        | ICon c [] and (list len (ks filter (x => embeds x c sol))) > 0 => sol
         | otherwise => add solution error sol ((type text t sol) + " where " + (kinds text ks) + " is needed")
 
 fn :: instantiate end (IType, (RNameMap IType), ISolve) => IType ISolve
@@ -123,7 +136,7 @@ fn :: renew fresh String (RNameMap IType) (IType, ISolve) => IType (RNameMap ITy
       renew fresh v m (u, sol) =  (u, name map put m v u, sol)
 
 fn :: fresh unknown ISolve => IType ISolve
-      fresh unknown (Solve n s a o e r) =  (IMeta n, Solve (n + 1) s a o e r)
+      fresh unknown (Solve n s a o e r d) =  (IMeta n, Solve (n + 1) s a o e r d)
 
 fn :: renew con String ([IType], (RNameMap IType), ISolve) => IType (RNameMap IType) ISolve
       renew con c (ys, m, sol) =  (ICon c ys, m, sol)
@@ -160,7 +173,7 @@ fn :: instantiate IType ISolve => IType ISolve
       instantiate t sol =  instantiate end (renew t NameMapEmpty sol)
 
 fn :: put unknown Int IType ISolve => ISolve
-      put unknown k t (Solve n s a o e r) =  Solve n (name map put s (int to str k) t) a o e r
+      put unknown k t (Solve n s a o e r d) =  Solve n (name map put s (int to str k) t) a o e r d
 
 fn :: settle one Int [String] ISolve => ISolve
       settle one _ [] sol =  sol
@@ -178,7 +191,7 @@ fn :: settle open [Int] ISolve => ISolve
 -- types it may be, takes the first of them: a number that no use fixed is an Int. This is the
 -- only place where a type is chosen without a use.
 fn :: settle unknowns ISolve => ISolve
-      settle unknowns (Solve n s a o e r) =  settle open o (Solve n s a o e r)
+      settle unknowns (Solve n s a o e r d) =  settle open o (Solve n s a o e r d)
 
 -- The rank of an unknown that others stand for: the length of the longest way to it, at most.
 -- Two unknowns made one: the one of lower rank stands for the other, so a way from an unknown to
@@ -186,10 +199,10 @@ fn :: settle unknowns ISolve => ISolve
 -- Not chosen: the first unknown standing for the second always: a chain of n unknowns made one in
 -- order took n steps for each, 1.7 s for the 2 000 of the unit test.
 fn :: rank of Int ISolve => Int
-      rank of k (Solve _ _ _ _ _ r) =  name map get r (int to str k) 0
+      rank of k (Solve _ _ _ _ _ r _) =  name map get r (int to str k) 0
 
 fn :: raise rank Int ISolve => ISolve
-      raise rank k (Solve n s a o e r) =  Solve n s a o e (name map put r (int to str k) ((name map get r (int to str k) 0) + 1))
+      raise rank k (Solve n s a o e r d) =  Solve n s a o e (name map put r (int to str k) ((name map get r (int to str k) 0) + 1)) d
 
 fn :: occurs in list Int [IType] ISolve => Bool
       occurs in list _ [] _ =  False
@@ -208,7 +221,8 @@ fn :: mismatch IType IType ISolve => ISolve
       mismatch a b sol =  add solution error sol ("two types that must be one: " + (type text a sol) + " and " + (type text b sol))
 
 -- Binds the unknown `k`, whose list of types is `ks`, to `t`: another unknown takes the types
--- both allow; a type without arguments must be in the list; any other type only when the list
+-- both allow; a type without arguments must be in the list, or be embedded by a type of the list
+-- (`embeds`); any other type only when the list
 -- is "any type".
 fn :: bind kinds Int [String] IType ISolve => ISolve
       bind kinds k [] t sol =  put unknown k t sol
@@ -217,6 +231,7 @@ fn :: bind kinds Int [String] IType ISolve => ISolve
         | otherwise    => no kind in both ks (kinds of j sol) sol
       bind kinds k ks (ICon c []) sol =
         | list contains ks c => put unknown k (ICon c []) sol
+        | (list len (ks filter (x => embeds x c sol))) > 0 => put unknown k (ICon c []) sol
         | otherwise => add solution error sol (c + " where " + (kinds text ks) + " is needed")
       bind kinds k ks t sol =  add solution error sol ((type text t sol) + " where " + (kinds text ks) + " is needed")
 
@@ -229,6 +244,8 @@ fn :: unify list [IType] [IType] ISolve => ISolve
       unify list (x:xs) (y:ys) sol =  unify list xs ys (unify x y sol)
       unify list _ _ sol =  sol
 
+-- Two types after their unknowns were followed. Two types without arguments of different names are
+-- one when one embeds the other (`embeds`): a `Num` meets an `Int` when `type Num = Int Int | …`.
 fn :: unify walked IType IType ISolve => ISolve
       unify walked (IMeta j) (IMeta k) sol =
         | j == k => sol
@@ -242,6 +259,7 @@ fn :: unify walked IType IType ISolve => ISolve
         | otherwise => mismatch (IVar x) (IVar y) sol
       unify walked (ICon c xs) (ICon d ys) sol =
         | c == d and (list len xs) == (list len ys) => unify list xs ys sol
+        | (list len xs) == 0 and (list len ys) == 0 and ((embeds c d sol) or (embeds d c sol)) => sol
         | otherwise => mismatch (ICon c xs) (ICon d ys) sol
       unify walked (IFun ps r) (IFun qs q) sol =
         | (list len ps) == (list len qs) => unify r q (unify list ps qs sol)
