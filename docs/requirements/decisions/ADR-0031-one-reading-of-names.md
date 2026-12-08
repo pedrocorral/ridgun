@@ -53,7 +53,10 @@ Option 3. These are the rules.
 2. **Templates.** A declaration with several lower-case words has a template: its words and its
    operands, each in its place (`add _ to _`, `digits end _ _`, `respond text _ on _`). A call
    matches a template only with every word in its place. `add to 3 5` matches nothing and is an
-   error that names the template. When two templates match at one place, the longer one wins
+   error that names the template. FR-COMP-014 gives the first operand two more places, and only
+   those: before the whole call, followed by the template without that operand (`xs map f`;
+   `3 add to 5` is `add 3 to 5`), and from a pipe (`3 -> add to 5`). Everything else stays in
+   the order of the template. When two templates match at one place, the longer one wins
    (more words). When they are equally long, it is ambiguous and the build stops.
 3. **Locals.** A local is never a word of a name, except the first word when the scope has a name
    that starts with it (docs/lang/spec.md: `err kind eq`). A local in any later place is an operand.
@@ -94,6 +97,9 @@ The compiler builds itself, so each step builds with the compiler installed by t
    (A62; inventory 1.2-1.8, 2.10-2.16, 3.5).
 3. The built-ins as one table, the last tier (inventory 4.1-4.3, 2.5).
 4. No order and no limits (inventory 5.1-5.5).
+
+## Size
+The reading of names is about 1 500 lines of parser.ridgun (the normalization, 2 990-4 330; the module pass, 4 400-6 240). Each step below is one version, built with the one before and checked by the gate.
 
 ## Progress
 (none yet)
