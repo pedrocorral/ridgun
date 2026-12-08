@@ -26,7 +26,7 @@ The 18 rows of docs/compiler/backend-inventory.md that TASK-0096 and ADR-0009 do
 - [ ] Rule 1: the backends read the registry of TASK-0118 (rows 1-3).
 - [ ] Rule 3: one operation per native instruction (rows 8, 13).
 - [ ] Rules 5 and 6: records instead of text read back; one copy of each rule; limits derived or measured (rows 9, 10, 14, 16, 17, 19, 26, 28).
-- [ ] Rule 7: a missing LLVM tool stops the build (row 20); Mach-O signature (row 27).
+- [ ] Rule 7: Mach-O signature (row 27). The build without LLVM (row 20) stays: a designed path, see ADR-0032 "Not changed".
 
 ## Progress log (append-only, newest last)
 - 2026-12-08: created from the backend inventory (ADR-0032).

@@ -27,7 +27,7 @@ run. Each row stands where a general rule should be. "T96" means TASK-0096 / ADR
 | 17 | Sizes of the parts | llvm 1602 (48 functions, 8..128 parts), 1847 (3 000 000 characters), 1810 (303 lines) | No measured reason found | ADR-0015 does not name them | 6 |
 | 18 | A fixed triple, and a table of triples nothing calls | llvm 1362; 591 | Dead list | T96 in part | 4 |
 | 19 | The list of LLVM tools kept apart from the script | llvm 1386 | A unit test compares the two (FINDINGS A41) | — | 6 |
-| 20 | When LLVM is missing, the other backend builds, with a note | llvm 1942 | A silent change of backend | — | 7 |
+| 20 | When LLVM is missing, the x86-64 encoder builds, with a message that names the tools | llvm 1942 | Not a patch: a designed path (ADR-0032, "Not changed") | — | — |
 | 21 | Two runtimes side by side (`RIDGUN_RUNTIME=old`) | x86_64 1373, 53 | | T96 | — |
 | 22 | Relocation by byte patterns | x86_64 1320-1342 | Rewrites `mov rax, addr; call rax` runs | T96 | — |
 | 23 | Windows: system call sites and import order by hand | pe64 54, 61, 119 | Offsets that change with the bytes | T96 | — |

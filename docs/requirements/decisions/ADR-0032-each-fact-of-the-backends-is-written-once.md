@@ -43,12 +43,11 @@ Option 2. These are the rules.
 6. **One copy of each rule.** A condition used in several places is one function. A size is the
    length of the encoded bytes. A limit is derived, or written with the measurement that chose it
    (rows 9, 10, 14, 17, 19, 26, 28).
-7. **No silent limit and no silent fallback.** Where a limit would give a wrong result, the build
-   stops with a message that names it (rows 15, 25, 27). A missing LLVM tool stops the build and
-   names the tool, instead of building with another backend (row 20).
+7. **No silent limit.** Where a limit would give a wrong result, the build
+   stops with a message that names it (rows 15, 25, 27).
 
 ## Consequences
-- Tests: a case for each rule that can be seen from a program (`sys os` on wasm32, a missing tool,
+- Tests: a case for each rule that can be seen from a program (`sys os` on wasm32,
   a function with more fused leaves or slots than a backend allows).
 - Code: as listed in the inventory; rows already in TASK-0096 are done there.
 - The work is TASK-0122, after TASK-0118 (rule 1 needs the registry) and beside TASK-0096.
@@ -56,3 +55,12 @@ Option 2. These are the rules.
 ## Open questions
 - ADR-0015 (parts follow the call graph) and the code (parts by a hash of the name) disagree. To be
   settled when rule 6 reaches the part sizes.
+
+## Not changed: the build without LLVM
+When a tool of LLVM is missing, the x86-64 encoder of the compiler builds the program and the
+message names the missing tools; a program with processor operations (`arch ::`) stops the build,
+because the encoder cannot build them (`build x8664 without llvm`, llvm.ridgun). This is a
+designed path, not a patch: the x86-64 encoder is kept so that a program builds where LLVM is not
+installed (TASK-0096 keeps it on the IR runtime). The first text of this ADR (2026-12-08) listed it
+as a silent fallback and made a missing tool stop the build; that was wrong (the message is there,
+and the path is the reason the encoder exists) and was taken out the same day.
