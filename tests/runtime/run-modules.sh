@@ -966,6 +966,57 @@ fn :: main => ()
 EOF
 refuses "'pe_size' is in a module this one does not import"
 
+# ── A module is known by its file (ADR-0030, FINDINGS A54, A60) ──
+
+# RG-126 as reported: `app/router` reaches `forum`'s `home` only through `app/addons`; its own
+# import `app/page` gives `home`. Up to 1.1.24 `app/router` and `forum/router` were one module
+# (`router`, joined with `forum` by the `module ::` line), and it printed 2003.
+rg126_files() {
+  mkdir -p forum app
+  printf 'module :: forum\n\nfn :: home Int => Int\n      home a =  a + 1000\n' > forum/page.ridgun
+  printf 'module :: forum\n\nimport forum/page\n\nfn :: entry Int => Int\n      entry n =  home n\n' > forum/router.ridgun
+  printf 'fn :: home Int => Int\n      home n =  n * 10\n' > app/page.ridgun
+  printf 'import app/page\nimport app/addons\n\nfn :: dispatch Int => Int\n      dispatch n =  (home n) + mounted\n' > app/router.ridgun
+  printf 'import app/router\n\nfn :: main => ()\n      main =  echo (dispatch 2)\n' > main.ridgun
+}
+new a_name_reached_through_another_import_does_not_replace_an_own_import
+rg126_files
+printf 'import forum/router\n\nfn :: mounted => Int\n      mounted =  forum.entry 1\n' > app/addons.ridgun
+runs "1021"
+
+new a_module_imported_with_as_is_named_by_its_alias
+rg126_files
+printf 'import forum/router as forum\n\nfn :: mounted => Int\n      mounted =  forum.entry 1\n' > app/addons.ridgun
+runs "1021"
+
+# Two files of one base name, each declaring a module, both with `home`: each importer gets the
+# `home` of the module it imports.
+new two_declared_modules_of_one_base_name_keep_their_names_apart
+mkdir -p px2 vk
+printf 'module :: mm\n\nfn :: home Int => Int\n      home n =  n + 1\n' > px2/db.ridgun
+printf 'module :: vk\n\nfn :: home Int => Int\n      home n =  n + 2\n' > vk/db.ridgun
+printf 'import px2/db\n\nfn :: from px Int => Int\n      from px n =  home n\n' > a.ridgun
+printf 'import vk/db\n\nfn :: from vk Int => Int\n      from vk n =  home n\n' > b.ridgun
+printf 'import a\nimport b\n\nfn :: main => ()\n      main =  echo (from px 10) (from vk 10)\n' > main.ridgun
+runs "11 12"
+
+# A54: whether a module is read does not depend on the order of the imports. `lib/util` is found
+# from `sub/` (through `../lib`), not from the folder of the program.
+a54_files() {
+  mkdir -p lib sub
+  printf 'fn :: helper Int => Int\n      helper n =  n + 100\n' > lib/util.ridgun
+  printf 'import util\n\nfn :: sfz Int => Int\n      sfz n =  (helper n) * 2\n' > sub/fz.ridgun
+}
+new a_module_found_by_a_later_import_is_read_fz_first
+a54_files
+printf 'import sub.fz\nimport util\n\nfn :: main => ()\n      main =  echo (helper 1) (sfz 1)\n' > main.ridgun
+runs "101 202"
+
+new a_module_found_by_a_later_import_is_read_util_first
+a54_files
+printf 'import util\nimport sub.fz\n\nfn :: main => ()\n      main =  echo (helper 1) (sfz 1)\n' > main.ridgun
+runs "101 202"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

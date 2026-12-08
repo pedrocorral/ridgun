@@ -8,7 +8,7 @@ updated: 2026-12-08
 depends_on:
   - FR-COMP-005
   - FR-COMP-006
-related: [ADR-0026, ADR-0027, ADR-0028]
+related: [ADR-0026, ADR-0027, ADR-0028, ADR-0030]
 verified_by: []
 ---
 # FR-COMP-012 — Module Namespaces, Qualified Types/Constructors/Functions, and Aliased Imports
@@ -16,7 +16,7 @@ verified_by: []
 ## Statement
 The Ridgun language and `ridgunc` compiler SHALL support module-scoped namespaces and strict per-module import visibility for `type`, `expand type`, `fn ::`, and `op ::` declarations so that each module sees only its own declarations and the declarations of the modules it imports, allowing distinct modules to define identically named types, records, constructors, fields, and functions without collision while remaining 100% backward-compatible with unqualified imports:
 1. **Module Scoping via `import` and `module ::`**:
-   - Importing a `.ridgun` or `.ridgunlib` module (`import http`, `import "crypto/sha256"`, `import db as d`) SHALL associate its top-level declarations with the module's canonical name (the module basename without directory or `.ridgun`/`.ridgunlib` extension, e.g. `http`, `sha256`, `db`) and record a directed import edge from the importing module to the imported module.
+   - Importing a `.ridgun` or `.ridgunlib` module (`import http`, `import "crypto/sha256"`, `import db as d`) SHALL associate its top-level declarations with the module of that file and record a directed import edge from the importing module to the imported module. A module is its file, or the name its files declare with `module ::`; two files of one base name in two folders are two modules (FR-COMP-032 point 6). The importer names the module by the name it declares, else by its base name without directory or `.ridgun`/`.ridgunlib` extension (`http`, `sha256`, `db`), or by the name after `as` (ADR-0030, 1.1.25; up to 1.1.24 the base name was the module, FINDINGS A60).
    - An explicit `module :: <name>` directive (e.g., `module :: http`, `module :: db`, or `module :: main`) SHALL set the active module namespace for subsequent top-level declarations in the current file without clobbering outer module frames when nested files are imported.
 2. **Module Aliases (`import <spec> as <alias>`) and Local Type Aliases (`type <Local> = <mod.Type>`)**:
    - `import <spec> as <alias>` SHALL bind `<alias>` within the importing module's scope to the imported module's canonical namespace so `<alias>.<Type>`, `<alias>.<Ctor>`, `<alias>.<field>`, and `<alias>.<fn>` resolve to that module's declarations even when different modules bind the same `<alias>` to different targets.

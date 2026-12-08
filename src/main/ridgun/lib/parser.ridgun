@@ -4341,6 +4341,10 @@ fn :: lookup str map [RModAlias] String => String
         | k == target => v
         | otherwise => lookup str map rest target
 
+fn :: default if empty String String => String
+      default if empty "" fallback = fallback
+      default if empty val _ = val
+
 fn :: is prim type ctor String   => Bool
       is prim type ctor "Int"    =  True
       is prim type ctor "U8"     =  True
@@ -5035,10 +5039,6 @@ fn :: build base type map [RScopedType] (RNameMap Bool) [String] => [RModAlias]
             canon_t = canon scoped name m tname collided_types
             mk = mod key of m
             [ModAlias (mk + "." + tname) canon_t] :: (build base type map ts all_ts collided_types)
-
-fn :: default if empty String String => String
-      default if empty "" fallback = fallback
-      default if empty val _ = val
 
 fn :: expand mod alias String String [RModAlias] => String
       expand mod alias s cur_mod aliases =
@@ -6234,13 +6234,32 @@ fn :: set file on stack String [String] => [String]
       set file on stack fpath []     =  ["|" + fpath]
       set file on stack fpath (m:ms) =  [attach opt file (strip pipe file m 0 (str len m)) fpath] :: ms
 
-fn :: cur mod of stack [String] => String
-      cur mod of stack []       =  ""
-      cur mod of stack (m:_)    =  strip enter colon m
+-- The import of a file whose module is known is of that module; the base name alone (`db`) may
+-- be the name of files of other packages too.
+-- ── A module is known by its file (ADR-0030) ──
+-- A file of the project is entered with a key of its own: its base name when no other file was
+-- entered with it, else the base name with a number (`router__2`). Up to 1.1.24 the key was the
+-- base name alone, so `app/router` and `forum/router` were one module, and the `module :: forum`
+-- line of the second made the first one `forum` too (FINDINGS A60, RG-126). Not chosen: the whole
+-- path as the key, which changes every canonical name, also those of the bundles built before.
 
-fn :: pop mod stack [String] => [String]
-      pop mod stack []       =  []
-      pop mod stack (_:ms)   =  ms
+fn :: free mod key String Int [RModAlias] => String
+      free mod key mname n aliases =
+        cand = mname + "__" + (int to str n)
+        (lookup str map aliases ("__base__:" + cand)) ->
+          | "" => cand
+          | otherwise => free mod key mname (n + 1) aliases
+
+fn :: pick file mod key String String String String [RModAlias] => String
+      pick file mod key mname fpath known owner aliases =
+        | known != "" => known
+        | owner == "" or owner == fpath => mname
+        | otherwise => free mod key mname 2 aliases
+
+-- The key of the file at `fpath`, whose base name is `mname`.
+fn :: file mod key String String [RModAlias] => String
+      file mod key mname fpath aliases =
+        pick file mod key mname fpath (lookup str map aliases ("__key__:" + fpath)) (lookup str map aliases ("__base__:" + mname)) aliases
 
 fn :: has alias pair [RModAlias] String String => Bool
       has alias pair [] _ _ = False
@@ -6252,6 +6271,17 @@ fn :: add alias unique String String [RModAlias] => [RModAlias]
       add alias unique tk tv aliases =
         | has alias pair aliases tk tv => aliases
         | otherwise => aliases :: [ModAlias tk tv]
+
+fn :: record file key String String [RModAlias] => [RModAlias]
+      record file key key fpath aliases =  add alias unique ("__key__:" + fpath) key (add alias unique ("__base__:" + key) fpath aliases)
+
+fn :: cur mod of stack [String] => String
+      cur mod of stack []       =  ""
+      cur mod of stack (m:_)    =  strip enter colon m
+
+fn :: pop mod stack [String] => [String]
+      pop mod stack []       =  []
+      pop mod stack (_:ms)   =  ms
 
 -- The module a file of the project turned out to be (its `module ::` line, or its base name).
 fn :: record file module String String [RModAlias] => [RModAlias]
@@ -6298,13 +6328,24 @@ fn :: record exit import Bool [String] String String [RModAlias] => [RModAlias]
           add mod import parent_mod child_mod aliases
         | otherwise => aliases
 
--- The import of a file whose module is known is of that module; the base name alone (`db`) may
--- be the name of files of other packages too.
+-- The module of the file at `path`: the one it turned out to be (`module ::`, recorded at its end),
+-- else its key (a file still being read, in a cycle), else the name of the import.
+fn :: module of file String String [RModAlias] => String
+      module of file path target aliases =
+        default if empty (default if empty (lookup str map aliases ("__file__:" + path)) (lookup str map aliases ("__key__:" + path))) target
+
 fn :: add file import String String String [RModAlias] => [RModAlias]
       add file import cur_mod target "" aliases =  add mod import cur_mod target aliases
       add file import cur_mod _ m aliases =
         | (mod key of cur_mod) == m => aliases
         | otherwise => add alias unique ("__imp__:" + (mod key of cur_mod)) m aliases
+
+-- An importer names a file without `module ::` by its base name: when the file's key is not its
+-- base name, that name is an alias in the importer's scope only.
+fn :: name imported file String String String String [RModAlias] => [RModAlias]
+      name imported file cur_mod target m path aliases =
+        | m == (lookup str map aliases ("__key__:" + path)) and m != target => add alias unique ((mod key of cur_mod) + "." + target) m aliases
+        | otherwise => aliases
 
 fn :: add scoped alias String String String [RModAlias] => [RModAlias]
       add scoped alias _ "" _ aliases = aliases
@@ -6341,6 +6382,10 @@ fn :: record enter rename [String] String [RModAlias] => [RModAlias]
 fn :: add mod export String String [RModAlias] => [RModAlias]
       add mod export _ "" aliases = aliases
       add mod export cur_mod target aliases =  add alias unique ("__exp__:" + (mod key of cur_mod)) (strip enter colon target) aliases
+
+-- `export m` names the module the importer knows as `m`: its alias in the importer's scope, if any.
+fn :: export target String String [RModAlias] => String
+      export target cur_mod base aliases =  default if empty (lookup str map aliases ((mod key of cur_mod) + "." + base)) base
 
 fn :: ends with ext String String => Bool
       ends with ext s ext =  ((str len s) > (str len ext)) and ((str slice s ((str len s) - (str len ext)) (str len s)) == ext)
@@ -6408,9 +6453,9 @@ fn :: mod name of spec String => String
 
 fn :: parse export after dirs [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse export after dirs ((TokStr spec):rest) s_fns s_tys aliases mod_stack in_lib =
-        parse items loop (skip to newline rest) s_fns s_tys (add mod export (cur mod of stack mod_stack) (mod name of spec spec) aliases) mod_stack in_lib
+        parse items loop (skip to newline rest) s_fns s_tys (add mod export (cur mod of stack mod_stack) (export target (cur mod of stack mod_stack) (mod name of spec spec) aliases) aliases) mod_stack in_lib
       parse export after dirs ((TokIdent target):rest) s_fns s_tys aliases mod_stack in_lib =
-        parse items loop (skip to newline rest) s_fns s_tys (add mod export (cur mod of stack mod_stack) target aliases) mod_stack in_lib
+        parse items loop (skip to newline rest) s_fns s_tys (add mod export (cur mod of stack mod_stack) (export target (cur mod of stack mod_stack) target aliases) aliases) mod_stack in_lib
       -- no name after the directories: the line is read as before, as `export` and what follows
       parse export after dirs ts s_fns s_tys aliases mod_stack in_lib =
         parse items loop ([TokIdent "export"] :: ts) s_fns s_tys aliases mod_stack in_lib
@@ -7181,7 +7226,8 @@ fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] B
       parse items loop (TokAt:(TokIdent "__rg_file__"):(TokStr fpath):rest) s_fns s_tys aliases mod_stack in_lib =
         parse items loop (skip to newline rest) s_fns s_tys aliases (set file on stack fpath mod_stack) in_lib
       parse items loop (TokAt:(TokIdent "__rg_mod_enter__"):(TokIdent mname):(TokStr fpath):rest) s_fns s_tys aliases mod_stack in_lib =
-        parse items loop (skip to newline rest) s_fns s_tys aliases ([attach opt file (":" + mname) fpath] :: mod_stack) in_lib
+        key = file mod key mname fpath aliases
+        parse items loop (skip to newline rest) s_fns s_tys (record file key key fpath aliases) ([attach opt file (":" + key) fpath] :: mod_stack) in_lib
       parse items loop (TokAt:(TokIdent "__rg_mod_enter__"):(TokIdent mname):rest) s_fns s_tys aliases mod_stack in_lib =
         parse items loop (skip to newline rest) s_fns s_tys aliases ([":" + mname] :: mod_stack) in_lib
       parse items loop (TokAt:(TokIdent "__rg_mod_exit__"):rest) s_fns s_tys aliases mod_stack in_lib =
@@ -7192,10 +7238,16 @@ fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] B
         parse items loop (skip to newline rest) s_fns s_tys aliases1 rest_stack in_lib
       parse items loop (TokAt:(TokIdent "__rg_mod_import__"):(TokIdent target):(TokStr path):rest) s_fns s_tys aliases mod_stack in_lib =
         cur_mod = cur mod of stack mod_stack
-        parse items loop (skip to newline rest) s_fns s_tys (add file import cur_mod target (lookup str map aliases ("__file__:" + path)) aliases) mod_stack in_lib
+        m = module of file path target aliases
+        parse items loop (skip to newline rest) s_fns s_tys (add file import cur_mod target m (name imported file cur_mod target m path aliases)) mod_stack in_lib
       parse items loop (TokAt:(TokIdent "__rg_mod_import__"):(TokIdent target):rest) s_fns s_tys aliases mod_stack in_lib =
         cur_mod = cur mod of stack mod_stack
         parse items loop (skip to newline rest) s_fns s_tys (add mod import cur_mod target aliases) mod_stack in_lib
+      parse items loop (TokAt:(TokIdent "__rg_mod_alias__"):(TokIdent al):(TokIdent target):(TokStr path):rest) s_fns s_tys aliases mod_stack in_lib =
+        cur_mod = cur mod of stack mod_stack
+        m = module of file path target aliases
+        aliases1 = add scoped alias cur_mod al m (add mod import cur_mod m aliases)
+        parse items loop (skip to newline rest) s_fns s_tys aliases1 mod_stack in_lib
       parse items loop (TokAt:(TokIdent "__rg_mod_alias__"):(TokIdent al):(TokIdent target):rest) s_fns s_tys aliases mod_stack in_lib =
         cur_mod = cur mod of stack mod_stack
         aliases1 = add scoped alias cur_mod al target (add mod import cur_mod target aliases)
@@ -7212,7 +7264,7 @@ fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] B
       parse items loop ((TokIdent "export"):(TokIdent _):TokSlash:rest) s_fns s_tys aliases mod_stack in_lib =
         parse export after dirs (skip export dirs rest) s_fns s_tys aliases mod_stack in_lib
       parse items loop ((TokIdent "export"):(TokStr spec):rest) s_fns s_tys aliases mod_stack in_lib =
-        parse items loop (skip to newline rest) s_fns s_tys (add mod export (cur mod of stack mod_stack) (mod name of spec spec) aliases) mod_stack in_lib
+        parse items loop (skip to newline rest) s_fns s_tys (add mod export (cur mod of stack mod_stack) (export target (cur mod of stack mod_stack) (mod name of spec spec) aliases) aliases) mod_stack in_lib
       parse items loop ((TokIdent "export"):(TokIdent target):rest) s_fns s_tys aliases mod_stack in_lib =
         parse items loop (skip to newline rest) s_fns s_tys (add mod export (cur mod of stack mod_stack) target aliases) mod_stack in_lib
       parse items loop (TokImport:rest)   s_fns s_tys aliases mod_stack in_lib =
@@ -7889,6 +7941,15 @@ fn :: extract line module name String Int Int => String
         | not (line starts with module s start end_p) => ""
         | otherwise => extract line mod after (rglib trim (str slice s start end_p))
 
+fn :: find local rg module raw String String => String
+      find local rg module raw pdir spec =
+        try find candidate path (local rg candidate paths pdir spec)
+
+fn :: find local rg module path String String => String
+      find local rg module path pdir spec =  (find local rg module raw pdir spec) ->
+        | "" => find local rg module raw pdir (norm spec path spec)
+        | found_p => found_p
+
 fn :: mod import marker String => String
       mod import marker "" = ""
       mod import marker mname = "\n@__rg_mod_import__ " + mname + "\n"
@@ -7900,14 +7961,12 @@ fn :: mod import marker at String String => String
       mod import marker at mname "" = mod import marker mname
       mod import marker at mname path = "\n@__rg_mod_import__ " + mname + " \"" + path + "\"\n"
 
-fn :: find local rg module raw String String => String
-      find local rg module raw pdir spec =
-        try find candidate path (local rg candidate paths pdir spec)
-
-fn :: find local rg module path String String => String
-      find local rg module path pdir spec =  (find local rg module raw pdir spec) ->
-        | "" => find local rg module raw pdir (norm spec path spec)
-        | found_p => found_p
+-- The alias of an import of a file of the project, with its path: the alias names the module of
+-- that file, not of another file of the same base name (ADR-0030).
+fn :: mod alias marker at String String String => String
+      mod alias marker at "" _ _ = ""
+      mod alias marker at alias mname "" = mod alias marker alias mname
+      mod alias marker at alias mname path = "\n@__rg_mod_alias__ " + alias + " " + mname + " \"" + path + "\"\n"
 
 fn :: format deferred import String String => String
       format deferred import clean_spec "" = "import \"" + clean_spec + "\"\n"
@@ -7915,12 +7974,13 @@ fn :: format deferred import String String => String
 
 fn :: append own rg after local String String String String (String, [String]) => String [String]
       append own rg after local clean_spec mname mod_path alias (acc2, seen2) =
-        (acc2 + "\n@__rg_mod_exit__\n" + (mod import marker at mname mod_path) + (mod alias marker alias mname) + "-- import " + clean_spec + "\n", seen2)
+        (acc2 + "\n@__rg_mod_exit__\n" + (mod import marker at mname mod_path) + (mod alias marker at alias mname mod_path) + "-- import " + clean_spec + "\n", seen2)
 
 fn :: append own rg local String String String String String [String] => String [String]
-      append own rg local _ clean_spec alias "" acc seen1 =
-        (acc + (format deferred import clean_spec alias), seen1)
-      append own rg local pdir clean_spec alias local_rg acc seen1 =
+      append own rg local _ clean_spec alias "" acc seen0 =
+        (acc + (format deferred import clean_spec alias), seen0)
+      append own rg local pdir clean_spec alias local_rg acc seen0 =
+        seen1 = [clean_spec] :: seen0
         mname = mod name of spec clean_spec
         mod_path = find local rg module path pdir clean_spec
         sub_pdir = child pdir for spec pdir clean_spec
@@ -7932,11 +7992,12 @@ fn :: append own rg import pair String String (String, String) String [String] =
       append own rg import pair pdir _ (clean_spec, alias) acc seen =
         | list contains seen clean_spec =>
           mname = mod name of spec clean_spec
-          (acc + (mod import marker at mname (find local rg module path pdir clean_spec)) + (mod alias marker alias mname), seen)
+          mod_path = find local rg module path pdir clean_spec
+          (acc + (mod import marker at mname mod_path) + (mod alias marker at alias mname mod_path), seen)
         | has same dir rglib pdir clean_spec => (acc + (format deferred import clean_spec alias), [clean_spec] :: seen)
         | otherwise =>
           local_rg = read local rg module pdir clean_spec
-          append own rg local pdir clean_spec alias local_rg acc ([clean_spec] :: seen)
+          append own rg local pdir clean_spec alias local_rg acc seen
 
 fn :: scan own rg lines cont String String Int Int (String, [String]) => String [String]
       scan own rg lines cont pdir s next_pos len (acc2, seen2) =
@@ -8978,11 +9039,6 @@ fn :: resolve ctor ident String String [RModAlias] [RModAlias] => String
             | "" => c1
             | in_scope => in_scope
 
-fn :: rewrite pat list [RPattern] String [RModAlias] [RModAlias] => [RPattern]
-      rewrite pat list [] _ _ _ = []
-      rewrite pat list (p:ps) cur_mod aliases ctor_map =
-        [rewrite pat p cur_mod aliases ctor_map] :: (rewrite pat list ps cur_mod aliases ctor_map)
-
 fn :: rewrite pat RPattern String [RModAlias] [RModAlias] => RPattern
       rewrite pat (PatCons h t) cur_mod aliases ctor_map =
         PatCons (rewrite pat h cur_mod aliases ctor_map) (rewrite pat t cur_mod aliases ctor_map)
@@ -8991,3 +9047,8 @@ fn :: rewrite pat RPattern String [RModAlias] [RModAlias] => RPattern
       rewrite pat (PatCtor c ps) cur_mod aliases ctor_map =
         PatCtor (resolve ctor ident c cur_mod aliases ctor_map) (rewrite pat list ps cur_mod aliases ctor_map)
       rewrite pat p _ _ _ = p
+
+fn :: rewrite pat list [RPattern] String [RModAlias] [RModAlias] => [RPattern]
+      rewrite pat list [] _ _ _ = []
+      rewrite pat list (p:ps) cur_mod aliases ctor_map =
+        [rewrite pat p cur_mod aliases ctor_map] :: (rewrite pat list ps cur_mod aliases ctor_map)
