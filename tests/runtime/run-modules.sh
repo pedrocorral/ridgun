@@ -74,7 +74,7 @@ import facade
 fn :: main => ()
       main =  echo (inner value 1)
 EOF
-refuses "'inner_value' is in a module this one does not import"
+refuses "'inner value' is in a module this one does not import"
 
 new export_offers_an_imported_module
 cat > inner.ridgun <<'EOF'
@@ -964,7 +964,7 @@ import elf64
 fn :: main => ()
       main =  echo (pe size (Round 4))
 EOF
-refuses "'pe_size' is in a module this one does not import"
+refuses "'pe size' is in a module this one does not import"
 
 # ── A module is known by its file (ADR-0030, FINDINGS A54, A60) ──
 
@@ -1072,6 +1072,16 @@ mkdir -p lib
 printf 'module :: counts\n\nfn :: add one to every item Int => Int\n      add one to every item n =  n + 1\n' > lib/counts.ridgun
 printf 'import lib/counts\n\nfn :: item Int => Int\n      item n =  n * 100\n\nfn :: apply (Int => Int) Int => Int\n      apply f x =  f x\n\nfn :: main => ()\n      main =  echo (apply add one to every item 4) (item 2)\n' > main.ridgun
 runs "5 200"
+
+# A name of several words that only a module not seen from here has is not imported, and the error
+# shows it as written. `front` does not see `deep`; `side`, which imports it, does.
+new a_name_of_several_words_of_a_module_not_imported_does_not_build
+mkdir -p lib
+printf 'module :: deep\n\nfn :: total of all Int => Int\n      total of all n =  n + 300\n' > lib/deep.ridgun
+printf 'module :: side\nimport lib/deep\n\nfn :: side value Int => Int\n      side value n =  total of all n\n' > lib/side.ridgun
+printf 'module :: front\n\nfn :: front value Int => Int\n      front value n =  total of all n\n' > lib/front.ridgun
+printf 'import lib/side\nimport lib/front\n\nfn :: main => ()\n      main =  echo (side value 1) (front value 2)\n' > main.ridgun
+refuses "'total of all' is in a module this one does not import"
 
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"

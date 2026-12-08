@@ -54,7 +54,7 @@ type RScopedType = ScopedType String Bool RTypeDef
 
 type RModAlias = ModAlias String String
 
-type RModCtx = ModCtx [String] [String] [String] (RNameMap Bool) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) [RArityEntry]
+type RModCtx = ModCtx [String] [String] [String] (RNameMap Bool) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) [RArityEntry] [RArityEntry]
 
 type RModCtxEntry = ModCtxEntry String RModCtx
 
@@ -5489,7 +5489,7 @@ fn :: is builtin or poly type String => Bool
         | otherwise => False
 
 fn :: ctx type bst RModCtx => RNameMap String
-      ctx type bst (ModCtx _ _ _ _ tb _ _ _ _ _ _ _ _ _) = tb
+      ctx type bst (ModCtx _ _ _ _ tb _ _ _ _ _ _ _ _ _ _) = tb
 
 fn :: lookup all mod keys bst step [String] String (RNameMap String) [String] String => [String]
       lookup all mod keys bst step ms ident map_bst acc "" =
@@ -5524,13 +5524,13 @@ fn :: name through module String [RModAlias] (RNameMap String) => String
         through hops [ident first prefix qualified] (ident after first dot qualified) aliases map 3
 
 fn :: ctx trans RModCtx => [String]
-      ctx trans (ModCtx _ _ t _ _ _ _ _ _ _ _ _ _ _) = t
+      ctx trans (ModCtx _ _ t _ _ _ _ _ _ _ _ _ _ _ _) = t
 
 fn :: ctx direct RModCtx => [String]
-      ctx direct (ModCtx _ d _ _ _ _ _ _ _ _ _ _ _ _) = d
+      ctx direct (ModCtx _ d _ _ _ _ _ _ _ _ _ _ _ _ _) = d
 
 fn :: ctx own RModCtx => [String]
-      ctx own (ModCtx own _ _ _ _ _ _ _ _ _ _ _ _ _) = own
+      ctx own (ModCtx own _ _ _ _ _ _ _ _ _ _ _ _ _ _) = own
 
 fn :: lookup in ctx scope RModCtx String (RNameMap String) => String
       lookup in ctx scope ctx ident map_bst =  (lookup all mod keys bst (ctx own ctx) ident map_bst []) ->
@@ -5541,10 +5541,10 @@ fn :: lookup in ctx scope RModCtx String (RNameMap String) => String
             | hit => hit
 
 fn :: ctx vis set RModCtx => RNameMap Bool
-      ctx vis set (ModCtx _ _ _ vs _ _ _ _ _ _ _ _ _ _) = vs
+      ctx vis set (ModCtx _ _ _ vs _ _ _ _ _ _ _ _ _ _ _) = vs
 
 fn :: ctx type single RModCtx => RNameMap String
-      ctx type single (ModCtx _ _ _ _ _ ts _ _ _ _ _ _ _ _) = ts
+      ctx type single (ModCtx _ _ _ _ _ ts _ _ _ _ _ _ _ _ _) = ts
 
 fn :: resolve one type ident ctx String String RModCtx [RModAlias] => String
       resolve one type ident ctx tok cur_mod ctx aliases =
@@ -5594,13 +5594,13 @@ fn :: str list to set [String] (RNameMap Bool) => RNameMap Bool
       str list to set (x:xs) acc = str list to set xs (str set add acc x)
 
 fn :: compute mod ctx String [RModAlias] RModCtx => RModCtx
-      compute mod ctx cur_mod aliases (ModCtx _ _ _ _ tb ts cb cs fb flb fls ffs wm sn) =
+      compute mod ctx cur_mod aliases (ModCtx _ _ _ _ tb ts cb cs fb flb fls ffs wm _ pn) =
         own = own mods of cur_mod aliases
         direct_imps = direct imports of cur_mod aliases
         trans_imps = trans imports of cur_mod direct_imps aliases
         vis_set = str list to set (own :: direct_imps :: trans_imps :: ["prelude"]) NameMapEmpty
-        ctx0 = ModCtx own direct_imps trans_imps vis_set tb ts cb cs fb flb fls ffs wm sn
-        ModCtx own direct_imps trans_imps vis_set tb ts cb cs fb flb fls ffs wm (names in scope sn ctx0)
+        ctx0 = ModCtx own direct_imps trans_imps vis_set tb ts cb cs fb flb fls ffs wm pn pn
+        ModCtx own direct_imps trans_imps vis_set tb ts cb cs fb flb fls ffs wm (names in scope pn ctx0) pn
 
 fn :: get or compute mod ctx step String [RModAlias] RModCtx [RModCtxEntry] (Bool, RModCtx) => RModCtx [RModCtxEntry]
       get or compute mod ctx step _ _ _ cache (True, found_ctx) = (found_ctx, cache)
@@ -5610,7 +5610,7 @@ fn :: get or compute mod ctx step String [RModAlias] RModCtx [RModCtxEntry] (Boo
 
 fn :: lookup mod ctx cache String [RModCtxEntry] => Bool RModCtx
       lookup mod ctx cache _ [] =
-        (False, ModCtx [] [] [] NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty [])
+        (False, ModCtx [] [] [] NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty [] [])
       lookup mod ctx cache target ((ModCtxEntry m ctx):rest) =
         | m == target => (True, ctx)
         | otherwise => lookup mod ctx cache target rest
@@ -5737,10 +5737,10 @@ fn :: resolve ctor dot fallback String String String => String
         | otherwise => in_scope
 
 fn :: ctx ctor bst RModCtx => RNameMap String
-      ctx ctor bst (ModCtx _ _ _ _ _ _ cb _ _ _ _ _ _ _) = cb
+      ctx ctor bst (ModCtx _ _ _ _ _ _ cb _ _ _ _ _ _ _ _) = cb
 
 fn :: ctx ctor single RModCtx => RNameMap String
-      ctx ctor single (ModCtx _ _ _ _ _ _ _ cs _ _ _ _ _ _) = cs
+      ctx ctor single (ModCtx _ _ _ _ _ _ _ cs _ _ _ _ _ _ _) = cs
 
 fn :: resolve ctor ident ctx String String RModCtx [RModAlias] => String
       resolve ctor ident ctx c cur_mod ctx aliases =
@@ -5769,7 +5769,7 @@ fn :: rewrite pat list ctx [RPattern] String RModCtx [RModAlias] => [RPattern]
         [rewrite pat ctx p cur_mod ctx aliases] :: (rewrite pat list ctx ps cur_mod ctx aliases)
 
 fn :: ctx ff single RModCtx => RNameMap String
-      ctx ff single (ModCtx _ _ _ _ _ _ _ _ _ _ _ ffs _ _) = ffs
+      ctx ff single (ModCtx _ _ _ _ _ _ _ _ _ _ _ ffs _ _ _) = ffs
 
 fn :: is in ctx sp set String RModCtx => Bool
       is in ctx sp set v ctx =  (str map get (ctx ff single ctx) v) ->
@@ -5778,10 +5778,10 @@ fn :: is in ctx sp set String RModCtx => Bool
         | m0 => not (str set has (ctx vis set ctx) m0)
 
 fn :: ctx fn bst RModCtx => RNameMap String
-      ctx fn bst (ModCtx _ _ _ _ _ _ _ _ fb _ _ _ _ _) = fb
+      ctx fn bst (ModCtx _ _ _ _ _ _ _ _ fb _ _ _ _ _ _) = fb
 
 fn :: ctx field bst RModCtx => RNameMap String
-      ctx field bst (ModCtx _ _ _ _ _ _ _ _ _ flb _ _ _ _) = flb
+      ctx field bst (ModCtx _ _ _ _ _ _ _ _ _ flb _ _ _ _ _) = flb
 
 fn :: lookup scoped ff t3 String String => String
       lookup scoped ff t3 base "" =
@@ -5854,7 +5854,7 @@ fn :: is mixfix reserved word String => Bool
       is mixfix reserved word _ = False
 
 fn :: ctx word mod RModCtx => RNameMap String
-      ctx word mod (ModCtx _ _ _ _ _ _ _ _ _ _ _ _ wm _) = wm
+      ctx word mod (ModCtx _ _ _ _ _ _ _ _ _ _ _ _ wm _ _) = wm
 
 fn :: mod list has word part [String] String (RNameMap String) => Bool
       mod list has word part [] _ _ = False
@@ -5905,7 +5905,7 @@ fn :: rewrite lambda args [RExpr] String [String] RModCtx [RModAlias] [RModAlias
         [p] :: (rewrite lambda args rest cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
 fn :: ctx field single RModCtx => RNameMap String
-      ctx field single (ModCtx _ _ _ _ _ _ _ _ _ _ fls _ _ _) = fls
+      ctx field single (ModCtx _ _ _ _ _ _ _ _ _ _ fls _ _ _ _) = fls
 
 fn :: resolve field str String String RModCtx [RModAlias] => String
       resolve field str fname cur_mod ctx aliases =  (expand mod alias fname cur_mod aliases) ->
@@ -5963,31 +5963,33 @@ fn :: finish unimp mod call String [RExpr] String [String] RModCtx [RModAlias] [
         | otherwise =>
           ECall unimp_fn (rewrite arg list rem_args cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
+-- A name that no module this one sees has, and a module not imported has, is
+-- not imported (ADR-0031: a name not found in scope is not imported). The call
+-- is read with the functions of the whole program, the longer name first, the
+-- name starting at the head; a single name may also be a field.
+fn :: unimported join String [RExpr] RModCtx => String [RExpr] [RExpr]
+      unimported join fn1 args ctx =  unimported join found fn1 args ctx (extract mixfix call "" ([EVar fn1] :: args) (ctx program names ctx) [] [])
+
+fn :: unimported join found String [RExpr] RModCtx (String, [RExpr], [Bool]) => String [RExpr] [RExpr]
+      unimported join found fn1 args ctx (name, ops, (False:_)) =
+        | (lookup arity (ctx program names ctx) name) >= 0 and (lookup scoped fn or field ctx name ctx) == "" => ("__unimported__." + name, [], ops)
+        | otherwise => (lookup any unimported ff fn1 ctx, [], args)
+      unimported join found fn1 args ctx _ =  (lookup any unimported ff fn1 ctx, [], args)
+
+fn :: ctx program names RModCtx => [RArityEntry]
+      ctx program names (ModCtx _ _ _ _ _ _ _ _ _ _ _ _ _ _ pn) = pn
+
 fn :: lookup any unimported ff String RModCtx => String
       lookup any unimported ff base ctx =
         | (str map get (ctx ff single ctx) base) != "" => "__unimported__." + base
         | otherwise => ""
-
-fn :: select unimported words String [RExpr] [RExpr] RModCtx (String, [RExpr], [RExpr]) => String [RExpr] [RExpr]
-      select unimported words acc_base consumed orig_args ctx ("", _, _) =
-        (lookup any unimported ff acc_base ctx, consumed, orig_args)
-      select unimported words _ _ _ _ deeper_match = deeper_match
-
-fn :: try consume unimported words String [RExpr] [RExpr] RModCtx => String [RExpr] [RExpr]
-      try consume unimported words acc_base consumed args ctx =  args ->
-        | (EVar w):rest and (is lower ident w) and (not (str contains w ".")) =>
-          cand = acc_base + "_" + w
-          deeper = try consume unimported words cand (consumed :: [EVar w]) rest ctx
-          select unimported words acc_base consumed ((EVar w):rest) ctx deeper
-        | otherwise =>
-          (lookup any unimported ff acc_base ctx, consumed, args)
 
 fn :: finish scoped mod call String [RExpr] String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] (String, [RExpr], [RExpr]) => RExpr
       finish scoped mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map ("", _, _) =
         | is mixfix reserved word fn1 =>
           ECall fn1 (rewrite arg list orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map)
         | otherwise =>
-          finish unimp mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map (try consume unimported words fn1 [] orig_args special_ff)
+          finish unimp mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map (unimported join fn1 orig_args special_ff)
       finish scoped mod call fn1 _ cur_mod locals special_ff aliases ctor_map fn_map field_map (resolved_fn, consumed_words, rem_args) =
         | str contains resolved_fn "." =>
           ECall resolved_fn (rewrite arg list rem_args cur_mod locals special_ff aliases ctor_map fn_map field_map)
@@ -6063,7 +6065,7 @@ fn :: rewrite call scoped String [RExpr] String [String] RModCtx [RModAlias] [RM
           rewrite call lower fn1 args cur_mod locals special_ff aliases ctor_map fn_map field_map
 
 fn :: ctx scope names RModCtx => [RArityEntry]
-      ctx scope names (ModCtx _ _ _ _ _ _ _ _ _ _ _ _ _ sn) = sn
+      ctx scope names (ModCtx _ _ _ _ _ _ _ _ _ _ _ _ _ sn _) = sn
 
 -- The functions of the program by the name their module gives them, with
 -- their arity and template.
@@ -6331,7 +6333,7 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAl
         ffs = mark collided multi collided_fields (mark collided multi collided_fns ffs0)
         wm0 = build builtin word mod map (builtin arity entries) NameMapEmpty
         wm = build fn word mod map s_fns wm0
-        init_ctx = ModCtx [] [] [] NameMapEmpty tb ts cb cs fb flb fls ffs wm (scope name entries s_fns)
+        init_ctx = ModCtx [] [] [] NameMapEmpty tb ts cb cs fb flb fls ffs wm (scope name entries s_fns) (scope name entries s_fns)
         ty_res = rewrite and merge types cached s_tys tnames "__none__" init_ctx [] init_ctx collided_types collided_fields aliases [] NameMapEmpty
         opq = (opaque names opq_decls s_tys collided_types collided_ctors collided_fields) :: (writable field owners s_tys collided_fields)
         exp_errs = opaque expand errors s_tys opq aliases init_ctx
