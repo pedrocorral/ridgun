@@ -166,7 +166,9 @@ op :: add Int to Int => Int
 
 Usage would read as: `add 3 to 5` → `8`
 
-The words between typed parameters (`to`, `and`, `in`, etc.) are **keywords of the operator** — they are part of the operator's identity and must appear at call sites.
+The words between typed parameters (`to`, `and`, `in`, etc.) are **keywords of the operator** — they are part of the operator's identity and must appear at call sites, **each in the place the declaration gives it**: `add 3 to 5` calls `add Int to Int`; `add to 3 5` is an error that names the template (ADR-0031). The same holds for a `fn ::` name of several words (`fn :: digits end String Int` is called `digits end "x" 3`). A local is never one of these words, except the first word of a name, as said under natural-language names above.
+
+A call is read in the scope of the module where it is written: locals, the module's own names, its direct imports, its transitive imports, the built-ins. A name of a module that is not imported there never changes how the words are read (ADR-0031, FR-COMP-012).
 
 ### Parallel Operators (`||`)
 

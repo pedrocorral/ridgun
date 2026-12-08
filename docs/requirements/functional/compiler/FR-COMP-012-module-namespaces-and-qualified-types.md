@@ -8,7 +8,7 @@ updated: 2026-12-08
 depends_on:
   - FR-COMP-005
   - FR-COMP-006
-related: [ADR-0026, ADR-0027, ADR-0028, ADR-0030]
+related: [ADR-0026, ADR-0027, ADR-0028, ADR-0030, ADR-0031]
 verified_by: []
 ---
 # FR-COMP-012 — Module Namespaces, Qualified Types/Constructors/Functions, and Aliased Imports
@@ -29,6 +29,7 @@ The Ridgun language and `ridgunc` compiler SHALL support module-scoped namespace
      3. **Tier 3 (Transitive imports of `M`)**: Declarations defined in modules transitively imported through `M`'s direct imports, consulted only when neither Tier 1 nor Tier 2 defines the name.
    - Declarations in unimported sibling modules (and declarations in the root application module when `M` is an imported library module) SHALL NOT be visible unqualified inside `M`.
      They SHALL NOT change how a multi-word call inside `M` is read either: in `is ok err = err kind eq (kind err) KNone`, `err kind eq` is `M`'s function even when the program defines `kind` and the first word `err` is a parameter (since 0.9.51, Solstice report 2026-11-10).
+     The words of a body SHALL be read as names once, in the scope of `M` (locals, then the three tiers, then the built-ins), before a name is resolved; the whole name then resolves by the tiers. Two declarations of one name in one tier, the own tier included, SHALL be an error (ADR-0031).
    - Across modules, declarations in module `m` (or alias `a`) SHALL be addressable via qualified dot notation:
      - Qualified types in signatures and type definitions (`http.Config`, `db.Config`, `a.Config`)
      - Qualified record and sum ADT constructors in expressions and patterns (`http.Config "localhost" 8080`, `http.Ok 200`, `http.Status.Ok 200`, `ParseResult.Error "msg"`)
