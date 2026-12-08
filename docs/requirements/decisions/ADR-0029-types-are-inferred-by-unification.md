@@ -1,0 +1,116 @@
+---
+id: ADR-0029
+title: Types are inferred by unification, in one module, instead of rules for each case
+status: accepted
+date: 2026-12-08
+supersedes: []
+affects:
+  - src/main/ridgun/lib/typecheck.ridgun
+  - src/main/ridgun/lib/ast.ridgun (RType)
+  - docs/compiler/type-inference-inventory.md
+  - docs/compiler/typecheck.md
+  - FR-COMP-038 (the types of alternatives)
+  - FINDINGS (RG-125)
+---
+# ADR-0029 — Types are inferred by unification, in one module
+
+## Context
+The type checker has no general way to find a type that is not written. Where a type is not
+known it applies a rule of the place: arithmetic on two unknowns is an `Int`, a call of something
+not known to be a function is an `Int`, several branches take the first type that is known, a
+generic function such as `map` has its result written by name, a lifted alternative gets three
+extra entries (`:lamret:`, `:lamval:`, `:lamargs:`). Each rule was added for a case found;
+`docs/compiler/type-inference-inventory.md` lists them (2026-12-08).
+
+The rules meet. RG-123 (1.1.21) added `_lamv` and `:lamval:`; RG-125 is the result: in
+`after f r n = r -> | Done _ => f n | otherwise => True`, with `f : Int => Bool`, the call `f n`
+is typed with `f` unknown, gives `Int`, and the body is an `Int`; the same two branches the other
+way round build. 1.1.20 printed `True`.
+
+## Options considered
+1. **Keep the rules and fix each case.** Each fix is small; each adds a rule that meets the
+   others, and the result depends on the order the checker looks at things.
+2. **Type the lifted alternatives with the types of their call only.** Fixes RG-123 and RG-125
+   and removes the extra entries of section 4 of the inventory. Leaves the defaults to `Int`,
+   `first known type` and the rules by name.
+3. **Inference by unification for every expression** (chosen). One mechanism, the one of the ML
+   family (Hindley-Milner): an unknown type is a variable; each use states an equation between
+   types; `unify` solves them; a conflict is an error that names both sides. The order of the
+   branches, or of the code, does not change the result.
+
+## Decision
+Option 3. The inference is a module of its own, `infer` (`src/main/ridgun/lib/infer/`), an
+ordinary module since ADR-0027. The type checker asks it for the types; the checks of facts of
+the language (tensor dimensions, sink agents, `mut` fields, processor operations) stay in the
+checker and read those types.
+
+1. **Two kinds of variables.** A variable of a signature (`a` in `fn :: same a => a`) is fixed
+   inside the body and renewed at each call. An unknown (`TyMeta n`) is solved by unification.
+   Today both are `TyVar` with a text, and `_any`, `_empty`, `_seq`, `_lamv` are more kinds of
+   unknown.
+2. **Types with their arguments.** A named type is `TyCon name [arguments]`: `Res`,
+   `Maybe Int`, `Agent Msg Reply`, `Channel`. Today they are texts (`"adt:Res|prim:Int"`,
+   `"Maybe Int"`) parsed again where they are compared. Signatures are parsed into types once.
+3. **`unify a b`** binds unknowns, with the occurs check (an unknown cannot contain itself).
+   It replaces `types compatible`. A list of equations is solved in one pass; the solution is a
+   map from unknowns to types.
+4. **Signatures give the types of top-level functions.** Every top-level function has one, so
+   the inference does not decide which functions are generic; it infers only inside bodies:
+   locals, lambdas, alternatives, operators, calls. A generic signature is instantiated with
+   fresh unknowns at each call: `map : (a => b) [a] => [b]` gives the result of `map`, and the
+   11 clauses of `specialize hof return` go.
+5. **The expected type goes down.** The signature `=> Bool` of `after` is the expected type of
+   its body, so the branches are unified with `Bool` and a wrong branch is named as such.
+6. **A lifted lambda or alternative is inferred with the function that holds it.** Its
+   parameters are unknowns unified with the types of its call; its body is inferred once, in
+   the same solution. `:lamret:`, `:lamval:`, `:lamargs:`, `_lamv` and `check lambdas typed` go.
+7. **Operators and built-ins with several types use constrained unknowns.** `+` takes "a number
+   or a text", `-` "a number", the shifts and rotations an `Int`; `_u8_data` is "a String or a Tensor[U8]". The
+   constraint is checked when the unknown is solved. An unknown still constrained at the end of
+   its function takes the first type of its constraint (`Int` for a number); this is the one
+   default, written in one function, and the error or the warning about it is said there. Today
+   the default is spread over `check arith binop` and depends on the order of its guards.
+8. **Facts are not errors.** The facts for later passes (`:tensor-elem:`, `:lamargs:`) are a
+   result of their own, not entries in the list of errors.
+9. **Not decided here:** a registry of built-ins read by every phase (the same facts are in about
+   12 tables of `parser`, `compiler` and `typecheck`); the inference reads the types of the
+   built-ins from `builtin fn types` until that has its own decision.
+
+## How it is checked
+Cases in `tests/cases/type-inference/`, written before the code, at three levels:
+- **low:** literals, arithmetic, a call of a top-level function, a call of a generic one
+  (`same 3`, `map`);
+- **middle:** a lambda given to a function; alternatives whose branches give one type (RG-123:
+  texts joined with `+`); a parameter that is a function called inside an alternative (RG-125);
+  the same branches in both orders give the same result; an operator on two unknowns fixed
+  later by a use;
+- **high:** alternatives inside a lambda inside alternatives; a function returned and called;
+  records and `Maybe` through a generic function; a tensor through a lambda; an agent's step;
+  errors: two branches of different types, a number used as a text, an unknown that contains
+  itself, each with a message that names both sides.
+Each case says its expected output or its expected error. Every case of the suite that builds
+today builds after each step, with the same output, unless the step names it as a fault fixed.
+
+## Order of the work
+Each step builds with the compiler installed by the step before, and has its gate.
+1. **The module `infer` and its cases**, beside the checker and not used by it: types with
+   `TyMeta` and `TyCon`, `unify`, instantiation of signatures, constrained unknowns, the default
+   of point 7. Its own unit cases, at the three levels above, on types written by hand.
+2. **The lifted lambdas and alternatives use it** (point 6). RG-123 and RG-125 are its cases;
+   section 4 of the inventory goes.
+3. **Calls and arithmetic use it** (points 3, 4, 7): `specialize hof return`, the default to
+   `Int` of `check arith binop` and `check call target`, and `first known type` go.
+4. **Named types become `TyCon`** (point 2): the texts `"adt:…"` and `"Maybe …"` and the
+   comparisons by name of `Agent`, `SinkAgent`, `Channel` go. This changes `RType` in `ast`.
+5. **`types compatible` goes**; facts leave the list of errors (point 8).
+After each step the time and memory of the build of the compiler are measured against the
+version before; a growth over 10 % stops the step and is looked at first. The inventory marks
+each row as gone, with its version.
+
+## Consequences
+- One function decides whether two types agree, and it learns from each use.
+- The result does not depend on the order of branches or of the code.
+- A program that built by luck of order may stop building, with a message naming both sides;
+  each such case found in the suite is written in FINDINGS with the step that found it.
+- New rules of typing are equations given to `unify`, not new markers.
+- Not decided here: the registry of built-ins (point 9).
