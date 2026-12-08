@@ -1,0 +1,12 @@
+-- @tests TS-COMP-042
+-- aspect: result
+-- case: a lambda that adds its two parameters, given where two texts are expected, joins texts (middle)
+-- source: FR-COMP-042 points 4 and 6
+-- expect-output:
+--   xy
+
+fn :: join with (String String => String) => String
+      join with f =  f "x" "y"
+
+fn :: main => ()
+      main =  echo (join with (a b => a + b))

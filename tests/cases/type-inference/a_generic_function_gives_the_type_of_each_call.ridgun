@@ -1,0 +1,12 @@
+-- @tests TS-COMP-042
+-- aspect: result
+-- case: a generic function gives the type of its argument at each call: an Int to one call, a text to another (low)
+-- source: docs/lang/spec.md, Generics and Polymorphic Type Variables; FR-COMP-042 point 3
+-- expect-output:
+--   4 ab
+
+fn :: identity A => A
+      identity x =  x
+
+fn :: main => ()
+      main =  echo ((identity 3) + 1) ((identity "a") + "b")

@@ -1,0 +1,14 @@
+-- @tests TS-COMP-042
+-- aspect: result
+-- case: captured texts joined with + inside alternatives are a text (middle)
+-- source: FR-COMP-042 point 5; FR-COMP-038
+-- expect-output:
+--   xyz x
+
+fn :: greet String String (Maybe String) => String
+      greet a b m =  m ->
+        | Some s  => a + b + s
+        | Nothing => a
+
+fn :: main => ()
+      main =  echo (greet "x" "y" (Some "z")) (greet "x" "y" Nothing)

@@ -1,0 +1,12 @@
+-- @tests TS-COMP-042
+-- aspect: result
+-- case: the first element of a list of texts is a text (low)
+-- source: docs/lang/spec.md, Generics; FR-COMP-042 point 3
+-- expect-output:
+--   x!
+
+fn :: first [A] => A
+      first (x:_) =  x
+
+fn :: main => ()
+      main =  echo ((first ["x", "y"]) + "!")

@@ -1,0 +1,17 @@
+-- @tests TS-COMP-042
+-- aspect: result
+-- case: alternatives given as a function inside alternatives give texts (high)
+-- source: FR-COMP-042 point 5; FR-COMP-038
+-- expect-output:
+--   zero many none
+
+fn :: label (Int => String) Int => String
+      label f n =  f n
+
+fn :: describe (Maybe Int) => String
+      describe m =  m ->
+        | Some n  => label (| 0 => "zero" | k => "many") n
+        | Nothing => "none"
+
+fn :: main => ()
+      main =  echo (describe (Some 0)) (describe (Some 5)) (describe Nothing)

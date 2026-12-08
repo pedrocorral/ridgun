@@ -1,0 +1,21 @@
+-- @tests TS-COMP-042
+-- aspect: result
+-- case: the same branches in either order give the same type (up to 1.1.23 only the order with True first built)
+-- source: FR-COMP-042 point 2
+-- expect-output:
+--   True True
+
+type Res = Done Int | Fail
+
+fn :: after (Int => Bool) Res Int => Bool
+      after f r n =  r ->
+        | Done _    => f n
+        | otherwise => True
+
+fn :: before (Int => Bool) Res Int => Bool
+      before f r n =  r ->
+        | Fail      => True
+        | otherwise => f n
+
+fn :: main => ()
+      main =  echo (after (x => x > 1) (Done 3) 5) (before (x => x > 1) (Done 3) 5)

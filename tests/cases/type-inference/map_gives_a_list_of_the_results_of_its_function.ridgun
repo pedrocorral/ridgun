@@ -1,0 +1,11 @@
+-- @tests TS-COMP-042
+-- aspect: result
+-- case: map gives a list of the results of its function, here Bools that fold joins with and (low)
+-- source: docs/lang/spec.md, Generics; FR-COMP-042 point 3
+-- expect-output:
+--   False
+
+fn :: main => ()
+      main =
+        bs = map (x => x > 1) [1, 2, 3]
+        echo (fold (acc b => acc and b) True bs)

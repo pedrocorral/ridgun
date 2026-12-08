@@ -1,0 +1,16 @@
+-- @tests TS-COMP-042
+-- aspect: result
+-- case: a parameter that is a function, called inside an alternative, gives its result type (RG-125: up to 1.1.23 the body was taken as an Int)
+-- source: FR-COMP-042 points 2 and 5; FR-COMP-038
+-- expect-output:
+--   True
+
+type Res = Done Int | Fail
+
+fn :: after (Int => Bool) Res Int => Bool
+      after f r n =  r ->
+        | Done _    => f n
+        | otherwise => True
+
+fn :: main => ()
+      main =  echo (after (x => x > 1) (Done 3) 5)

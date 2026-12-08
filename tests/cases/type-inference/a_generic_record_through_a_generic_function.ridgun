@@ -1,0 +1,16 @@
+-- @tests TS-COMP-042
+-- aspect: result
+-- case: a generic record through a generic function: each field keeps its type (high)
+-- source: docs/lang/spec.md, Generic Sum ADTs and Generic Product Records; FR-COMP-042 point 3
+-- expect-output:
+--   a! 2
+
+type Pair A B = fst: A, snd: B
+
+fn :: swap pair (Pair A B) => Pair B A
+      swap pair p =  Pair (snd p) (fst p)
+
+fn :: main => ()
+      main =
+        q = swap pair (Pair 1 "a")
+        echo ((fst q) + "!") ((snd q) + 1)

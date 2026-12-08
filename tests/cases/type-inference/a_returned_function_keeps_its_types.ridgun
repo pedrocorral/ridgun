@@ -1,0 +1,14 @@
+-- @tests TS-COMP-042
+-- aspect: result
+-- case: a function returned by a function and called later keeps its types (high)
+-- source: FR-COMP-042 point 4
+-- expect-output:
+--   hi!
+
+fn :: suffixer String => (String => String)
+      suffixer s =  (t => t + s)
+
+fn :: main => ()
+      main =
+        f = suffixer "!"
+        echo (f "hi")

@@ -1,0 +1,12 @@
+-- @tests TS-COMP-042
+-- aspect: result
+-- case: the result of a generic function is the result of the lambda given to it, a text here (middle)
+-- source: docs/lang/spec.md, Generics; FR-COMP-042 point 3
+-- expect-output:
+--   n3!
+
+fn :: apply (Int => A) Int => A
+      apply f n =  f n
+
+fn :: main => ()
+      main =  echo ((apply (x => "n" + (int to str x)) 3) + "!")

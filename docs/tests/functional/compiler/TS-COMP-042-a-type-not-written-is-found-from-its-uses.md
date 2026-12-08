@@ -1,0 +1,26 @@
+---
+id: TS-COMP-042
+title: Types not written are found from their uses, in any order
+level: functional
+covers: [FR-COMP-042]
+status: automated
+automated_in:
+  - tests/cases/type-inference/
+---
+# TS-COMP-042 — Types not written are found from their uses
+
+## Preconditions / fixtures
+- `bin/ridgunc`; run with `./bin/ridgunc run tests/run.ridgun type-inference`.
+
+## Steps / inputs
+Each case of `tests/cases/type-inference/` is one program with its expected output or build error.
+
+## Expected results (map to acceptance criteria)
+- FR-COMP-042 AC-1 → `a_generic_function_gives_the_type_of_each_call`, `the_first_of_a_list_of_texts_is_a_text`, `map_gives_a_list_of_the_results_of_its_function`.
+- FR-COMP-042 AC-2 → `a_function_parameter_called_in_an_alternative`, `the_same_branches_in_either_order_give_the_same_type`, `captured_texts_joined_inside_alternatives`, `a_lambda_on_two_unknowns_takes_texts_from_where_it_goes`, `a_local_lambda_takes_its_types_from_a_later_call`, `the_result_of_a_generic_function_is_that_of_its_lambda`.
+- FR-COMP-042 AC-3 → `alternatives_inside_alternatives_give_texts`, `a_returned_function_keeps_its_types`, `a_generic_record_through_a_generic_function`.
+- FR-COMP-042 AC-4 → `a_text_added_to_an_int_does_not_build`, `alternatives_given_as_a_function_with_two_types_do_not_build`.
+- FR-COMP-042 AC-5 → not a case: the inventory, row by row.
+
+## State on 1.1.23 (2026-12-08)
+11 of 14 pass. Fail: `a_function_parameter_called_in_an_alternative` and `the_same_branches_in_either_order_give_the_same_type` (FINDINGS A58, RG-125), `alternatives_given_as_a_function_with_two_types_do_not_build` (it builds and prints `[one, 2]`, FINDINGS A59). The cases that pass may pass by the order of the special cases; they stay as they are through each step of TASK-0116.

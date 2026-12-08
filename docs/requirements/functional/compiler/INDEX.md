@@ -43,3 +43,4 @@
 | `FR-COMP-039-a-text-inside-the-braces-of-a-text-is-a-text.md` | The code in the braces of a text may hold texts of its own; when a `{` is a character of the text | Texts, interpolation |
 | `FR-COMP-040-a-line-whose-value-nothing-uses-must-do-something.md` | A line of a block whose value nothing uses must act; the compiler marks the functions that act; `--strict` asks for `-> ()` after a dropped value | Statements, blocks, `-> ()`, `stable check` |
 | `FR-COMP-041-the-column-of-a-line-ends-guards-and-alternatives.md` | The column of a line ends guards and alternatives (layout, as in Haskell); `\|.` and `\|\|.` are not part of the language | Guards, alternatives, `\|\|`, layout |
+| `FR-COMP-042-a-type-not-written-is-found-from-its-uses.md` | A type that is not written is found from its uses (unification, ADR-0029); the order of the code does not change it; generic signatures taken anew at each call; one default in one place | Types |

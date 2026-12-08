@@ -1,0 +1,11 @@
+-- @tests TS-COMP-042
+-- aspect: errors
+-- case: a text added to an Int does not build (any message: its words are fixed when the inference gives it)
+-- source: FR-COMP-042 point 7
+-- expect-build-error:
+
+fn :: shout Int => String
+      shout n =  n + "!"
+
+fn :: main => ()
+      main =  echo (shout 1)
