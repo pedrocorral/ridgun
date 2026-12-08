@@ -95,7 +95,7 @@ The compiler builds itself, so each step builds with the compiler installed by t
    (A61; inventory 2.1-2.4, 2.9, 3.3).
 2. Build the table per module scope and read before resolving; the module pass resolves whole names
    (A62; inventory 1.2-1.8, 2.10-2.16, 3.5).
-3. The built-ins as one table, the last tier (inventory 4.1-4.3, 2.5).
+3. The built-ins as one table, the last tier (inventory 4.1-4.3, 2.5): TASK-0118. The encoding of `_` (inventory 1.7, 2.14, 2.15) goes in step 2; TASK-0120 asked for that decision and is closed by this ADR.
 4. No order and no limits (inventory 5.1-5.5).
 
 ## Size

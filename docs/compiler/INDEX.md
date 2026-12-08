@@ -17,6 +17,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `infer.md` | `src/main/ridgun/lib/infer/mod.ridgun` | 41 | Types found by unification (ADR-0029): unknowns, unify, restrict, instantiate, the one default |
 | `type-inference-inventory.md` | `src/main/ridgun/lib/typecheck.ridgun` | – | The special cases of the type checker that ADR-0029 replaces with inference, one row each (2026-12-08, 1.1.23) |
 | `names-inventory.md` | `src/main/ridgun/lib/parser.ridgun` | – | The special cases of how the words of a body are read as names, one row each, and the three rules that replace them (2026-12-08, 1.1.25; FINDINGS A61, A62) |
+| `backend-inventory.md` | `src/main/ridgun/lib/llvm.ridgun` and the other backends | – | The special cases of the backends, one row each, and the ADR-0032 rule that replaces each (2026-12-08, 1.1.25) |
 | `analyzer.md` | `src/main/ridgun/lib/analyzer.ridgun` | 101 | Parallel safety, moves, cost tiers |
 | `compiler.md` | `src/main/ridgun/lib/compiler.ridgun` | 961 | Lowering to native instructions, memory passes (borrow, move, shared rebuilds), reachability, build drivers, fused loops, processor operations |
 | `fuse.md` | `src/main/ridgun/lib/fuse/` (5 files) | 291 | Fused loops over tensors (FR-COMP-031, FR-COMP-036): the module `fuse`, one file for each phase (1.1.18, ADR-0026) |

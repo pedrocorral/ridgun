@@ -4,8 +4,8 @@ title: One registry of the built-in functions, read by every phase
 status: pending             # pending | going-on | blocked | completed
 created: 2026-12-08
 completed:
-after: [TASK-0116]
-requirements: []            # FR-*/NFR-* this task delivers or touches
+after: [TASK-0116, TASK-0121]
+requirements: [FR-COMP-012]
 tests: []                   # TS-* to automate
 security: []                # VUL-* to address
 context_files: [docs/compiler/type-inference-inventory.md, docs/compiler/parser.md, docs/compiler/compiler.md, docs/compiler/typecheck.md]
@@ -41,6 +41,8 @@ A new built-in is written in several of them, and they disagree already: parser.
 ## Exact next actions
 1. List every built-in name of every table above with what each table says of it.
 ## Decisions / open questions
+- 2026-12-08: the backends read this registry too (ADR-0032 rule 1, docs/compiler/backend-inventory.md rows 1-3: number, name, arity, owner, symbol), so TASK-0122 comes after this task.
+- 2026-12-08: this task is step 3 of ADR-0031 (the built-ins are one table, the last tier of every scope). It removes docs/compiler/names-inventory.md rows 4.1 (three lists of built-ins that differ: `is std builtin`, `std builtin arity`, `builtin arity entries`), 4.2, 4.3 and 2.5, and in the type checker the built-in types now kept by name (type-inference-inventory, `builtin fn types`). It comes after step 2 of TASK-0121, which builds the per-module table it becomes the last tier of.
 - TASK-0116 (inference) reads `builtin fn types` until this is done; the types of the registry should be the ones the inference needs (signatures with variables and constrained unknowns).
 ## Definition of done checklist
 - [ ] requirements referenced are `implemented`  - [ ] tests automated & green

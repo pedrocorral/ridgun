@@ -1,0 +1,38 @@
+---
+id: TASK-0122
+title: Each fact of the backends is written once (ADR-0032)
+status: pending             # pending | going-on | blocked | completed
+created: 2026-12-08
+completed:
+after: [TASK-0118]
+requirements: []            # FR-*/NFR-* this task delivers or touches
+tests: []                   # TS-* to automate
+security: []                # VUL-* to address
+context_files: [docs/requirements/decisions/ADR-0032-each-fact-of-the-backends-is-written-once.md, docs/compiler/backend-inventory.md]
+scope: [src/main/ridgun/lib/llvm.ridgun, src/main/ridgun/lib/x86_64.ridgun, src/main/ridgun/lib/arm64.ridgun, src/main/ridgun/lib/wasm.ridgun, src/main/ridgun/lib/wasm32.ridgun, src/main/ridgun/lib/macho64.ridgun, src/main/runtime/abi]
+owner:                      # the seat that holds it (agent-001 ...), signed by aix task start
+claimed:
+claimed_by:                 # tool user@host behind the seat at that moment (stays after the seat is released)
+policy:                     # a cycle for this task only (hotfix, release, ...); empty = the project's (aix policy)
+---
+# TASK-0122 — Each fact of the backends is written once (ADR-0032)
+
+## Goal (one sentence)
+The 18 rows of docs/compiler/backend-inventory.md that TASK-0096 and ADR-0009 do not remove are replaced by the seven rules of ADR-0032, with the suite unchanged and green.
+
+## Plan
+- [ ] Check first whether rows 15 (more than 20 fused leaves) and 25 (512 slots or more on ARM64) can be reached from a program; if they can, each is a wrong result: write it in FINDINGS and fix it first (rule 7).
+- [ ] Rule 4: one target description; `sys os` and `sys arch` true on every target (row 7, 18).
+- [ ] Rule 1: the backends read the registry of TASK-0118 (rows 1-3).
+- [ ] Rule 3: one operation per native instruction (rows 8, 13).
+- [ ] Rules 5 and 6: records instead of text read back; one copy of each rule; limits derived or measured (rows 9, 10, 14, 16, 17, 19, 26, 28).
+- [ ] Rule 7: a missing LLVM tool stops the build (row 20); Mach-O signature (row 27).
+
+## Progress log (append-only, newest last)
+- 2026-12-08: created from the backend inventory (ADR-0032).
+
+## Exact next actions
+1. The first plan item (rows 15 and 25).
+
+## Decisions / open questions
+- ADR-0015 and the code disagree on how parts are cut (call graph or hash of the name).
