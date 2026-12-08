@@ -6,6 +6,8 @@ covers: [FR-COMP-042]
 status: automated
 automated_in:
   - tests/cases/type-inference/
+  - src/test/ridgun/test infer.ridgun
+  - tests/runtime/run-infer.sh
 ---
 # TS-COMP-042 — Types not written are found from their uses
 
@@ -24,3 +26,11 @@ Each case of `tests/cases/type-inference/` is one program with its expected outp
 
 ## State on 1.1.23 (2026-12-08)
 11 of 14 pass. Fail: `a_function_parameter_called_in_an_alternative` and `the_same_branches_in_either_order_give_the_same_type` (FINDINGS A58, RG-125), `alternatives_given_as_a_function_with_two_types_do_not_build` (it builds and prints `[one, 2]`, FINDINGS A59). The cases that pass may pass by the order of the special cases; they stay as they are through each step of TASK-0116.
+
+## Unit cases of the module `infer` (ADR-0029 step 1)
+`src/test/ridgun/test infer.ridgun`, built with `--strict` and run: 20 checks on types written by hand.
+- low: Int and Int are one; Int and String give an error naming both; an unknown takes Int; an unknown called with an Int whose result is a Bool is `(Int => Bool)`.
+- middle: RG-125 in both orders gives a Bool; `a + b` then `b` a text, and the other way, give a String; the one default (a number no use fixed is an Int) and that it leaves a fixed unknown alone; a String where a number is needed; a number and a text made one; `identity` at two calls; one variable twice in a signature.
+- high: the occurs check; `map (x => x > 1) [1, 2, 3]` gives `[Bool]`; a function that gives a function; the text of a type with arguments.
+- order and speed: 2 001 unknowns made one forward and backward, all Int; the whole run 22 ms (union by rank; 1.7 s without it).
+- `tests/runtime/run-infer.sh`: the unit checks on LLVM and on the pure x86-64 encoder; their peak memory under 64 MB (6.5 MB measured); without `import infer` its names are not seen.

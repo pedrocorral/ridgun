@@ -1,0 +1,148 @@
+-- @tests TS-COMP-042
+-- aspect: result, errors, speed, neighbours
+-- Unit tests of the module `infer` (ADR-0029 step 1): unification of types written by hand, at
+-- the three levels of ADR-0029, with the same equations given in both orders where the order
+-- could matter, and the errors with both types named.
+import infer
+
+import names
+
+fn :: assert true Bool String => Int
+      assert true True _ = 0
+      assert true False msg =
+        echo "[FAIL] {msg}"
+        1
+
+fn :: first of (IType, ISolve) => IType
+      first of (t, _) =  t
+
+fn :: second of (IType, ISolve) => ISolve
+      second of (_, s) =  s
+
+fn :: tint => IType
+      tint =  ICon "Int" []
+
+fn :: tstr => IType
+      tstr =  ICon "String" []
+
+fn :: tbool => IType
+      tbool =  ICon "Bool" []
+
+fn :: treal => IType
+      treal =  ICon "Real" []
+
+fn :: tlist IType => IType
+      tlist e =  ICon "List" [e]
+
+fn :: numtext => [String]
+      numtext =  ["Int", "Real", "String"]
+
+fn :: has error ISolve String => Bool
+      has error sol part =  (solution errors sol) ->
+        | (e:[]) => str contains e part
+        | otherwise => False
+
+fn :: no errors ISolve => Bool
+      no errors sol =  (solution errors sol) == []
+
+-- The unknowns 0, 1, 2 ... of a solution with n fresh unknowns.
+fn :: with unknowns Int ISolve => ISolve
+      with unknowns 0 sol =  sol
+      with unknowns n sol =  with unknowns (n - 1) (second of (fresh unknown sol))
+
+-- RG-125: `after f r n = r -> | Done _ => f n | otherwise => True`, `f` (0) unknown, the value of
+-- the alternatives (1), the result of `f n` (2); the call first, or the branch True first.
+fn :: rg125 Bool => ISolve
+      rg125 call_first =
+        s1 = unify (IMeta 0) (IFun [tint] (IMeta 2)) (with unknowns 3 empty solution)
+        unify (IMeta 1) tbool (rg125 branches call_first s1)
+
+fn :: rg125 branches Bool ISolve => ISolve
+      rg125 branches True s =  unify (IMeta 1) tbool (unify (IMeta 1) (IMeta 2) s)
+      rg125 branches False s =  unify (IMeta 1) (IMeta 2) (unify (IMeta 1) tbool s)
+
+-- `a + b` on two unknowns (0, 1), and a use that makes `b` a text: after the `+`, or before it.
+fn :: plus then text Bool => ISolve
+      plus then text use_first =
+        s = with unknowns 2 empty solution
+        plus then text end use_first (plus on unknowns (text use before use_first s))
+
+fn :: text use before Bool ISolve => ISolve
+      text use before True s =  unify (IMeta 1) tstr s
+      text use before False s =  s
+
+fn :: plus on unknowns ISolve => ISolve
+      plus on unknowns s =  unify (IMeta 0) (IMeta 1) (restrict (IMeta 1) numtext (restrict (IMeta 0) numtext s))
+
+fn :: plus then text end Bool ISolve => ISolve
+      plus then text end True s =  s
+      plus then text end False s =  unify (IMeta 1) tstr s
+
+-- x0 = x1, x1 = x2, ... x(n-1) = xn, in order or from the end.
+fn :: chain Int Int Bool ISolve => ISolve
+      chain i n forward sol =
+        | i >= n => sol
+        | forward => chain (i + 1) n forward (unify (IMeta i) (IMeta (i + 1)) sol)
+        | otherwise => chain (i + 1) n forward (unify (IMeta (n - i)) (IMeta (n - i - 1)) sol)
+
+fn :: ints up to Int ISolve => Bool
+      ints up to k sol =
+        | k < 0 => True
+        | (type text (IMeta k) sol) == "Int" => ints up to (k - 1) sol
+        | otherwise => False
+
+fn :: main => ()
+      main =
+        -- low
+        e1 = assert true (no errors (unify tint tint empty solution)) "Int and Int are one type"
+        e2 = assert true (has error (unify tint tstr empty solution) "Int and String") "Int and String: an error that names both"
+        s3 = unify (IMeta 0) tint (with unknowns 1 empty solution)
+        e3 = assert true ((type text (IMeta 0) s3) == "Int") "an unknown unified with Int is Int"
+        s4 = unify (IMeta 1) tbool (unify (IMeta 0) (IFun [tint] (IMeta 1)) (with unknowns 2 empty solution))
+        e4 = assert true ((type text (IMeta 0) s4) == "(Int => Bool)") "an unknown called with an Int whose result is a Bool is (Int => Bool)"
+        -- middle: RG-125 in both orders, + on unknowns, the one default
+        e5 = assert true ((type text (IMeta 1) (rg125 True)) == "Bool" and no errors (rg125 True)) "RG-125, the call first: the alternatives give a Bool"
+        e6 = assert true ((type text (IMeta 1) (rg125 False)) == "Bool" and no errors (rg125 False)) "RG-125, True first: the alternatives give a Bool"
+        e7 = assert true ((type text (IMeta 0) (plus then text False)) == "String" and no errors (plus then text False)) "a + b, then b used as a text: a is a String"
+        e8 = assert true ((type text (IMeta 0) (plus then text True)) == "String" and no errors (plus then text True)) "b used as a text, then a + b: a is a String"
+        s9 = settle unknowns (restrict (IMeta 0) numtext (with unknowns 1 empty solution))
+        e9 = assert true ((type text (IMeta 0) s9) == "Int") "a numtext that no use fixed takes the first: Int"
+        s10 = settle unknowns (unify (IMeta 0) treal (restrict (IMeta 0) numtext (with unknowns 1 empty solution)))
+        e10 = assert true ((type text (IMeta 0) s10) == "Real") "the default does not change an unknown a use fixed"
+        s11 = unify (IMeta 0) tstr (restrict (IMeta 0) ["Int", "Real"] (with unknowns 1 empty solution))
+        e11 = assert true (has error s11 "String where one of Int, Real is needed") "a String where a number is needed: an error that names both"
+        s12 = unify (IMeta 0) (IMeta 1) (restrict (IMeta 1) ["String"] (restrict (IMeta 0) ["Int", "Real"] (with unknowns 2 empty solution)))
+        e12 = assert true (has error s12 "no type is both one of Int, Real and String") "a number and a text made one: an error"
+        -- middle: a generic signature at two calls
+        sig = IFun [IVar "A"] (IVar "A")
+        i1 = instantiate sig (with unknowns 2 empty solution)
+        i2 = instantiate sig (second of i1)
+        s13 = unify (first of i2) (IFun [tstr] (IMeta 1)) (unify (first of i1) (IFun [tint] (IMeta 0)) (second of i2))
+        e13 = assert true ((type text (IMeta 0) s13) == "Int" and (type text (IMeta 1) s13) == "String" and no errors s13) "identity 3 is an Int and identity \"a\" a String"
+        pair_sig = IFun [IVar "A", IVar "A"] (IVar "A")
+        i3 = instantiate pair_sig (with unknowns 1 empty solution)
+        s14 = unify (first of i3) (IFun [tint, tstr] (IMeta 0)) (second of i3)
+        e14 = assert true (has error s14 "Int and String") "one variable twice in a signature is one type at a call"
+        -- high
+        s15 = unify (IMeta 0) (tlist (IMeta 0)) (with unknowns 1 empty solution)
+        e15 = assert true (has error s15 "contains itself") "an unknown that would contain itself: an error"
+        map_sig = IFun [IFun [IVar "A"] (IVar "B"), tlist (IVar "A")] (tlist (IVar "B"))
+        i4 = instantiate map_sig (with unknowns 3 empty solution)
+        s16a = unify (IMeta 1) tbool (second of i4)
+        s16 = unify (first of i4) (IFun [IFun [IMeta 0] (IMeta 1), tlist (tint)] (IMeta 2)) s16a
+        e16 = assert true ((type text (IMeta 2) s16) == "[Bool]" and (type text (IMeta 0) s16) == "Int" and no errors s16) "map (x => x > 1) [1, 2, 3]: a [Bool], and x an Int"
+        s17 = unify (IMeta 1) tstr (unify (IMeta 0) (IFun [tint] (IFun [tstr] (IMeta 1))) (with unknowns 2 empty solution))
+        e17 = assert true ((type text (IMeta 0) s17) == "(Int => (String => String))") "a function that gives a function"
+        e18 = assert true ((type text (ICon "Pair" [tint, ICon "Maybe" [tlist (tint)]]) empty solution) == "Pair Int (Maybe [Int])") "the text of a type with arguments"
+        -- order: a chain of 2 000 unknowns made one, Int given last, built forward or backward
+        n = 2000
+        fw = unify (IMeta n) tint (chain 0 n True (with unknowns (n + 1) empty solution))
+        bw = unify (IMeta 0) tint (chain 0 n False (with unknowns (n + 1) empty solution))
+        e19 = assert true ((ints up to n fw) and no errors fw) "2 001 unknowns made one forward, then Int: all are Int"
+        e20 = assert true ((ints up to n bw) and no errors bw) "the same backward: all are Int"
+        errs = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20
+        report errs
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test infer"
+      report n =  echo "[FAIL] test infer ({n} error(s))"

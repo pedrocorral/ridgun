@@ -114,3 +114,14 @@ each row as gone, with its version.
   each such case found in the suite is written in FINDINGS with the step that found it.
 - New rules of typing are equations given to `unify`, not new markers.
 - Not decided here: the registry of built-ins (point 9).
+
+## Progress
+- Cases first (2026-12-08): FR-COMP-042, TS-COMP-042 and 14 cases in `tests/cases/type-inference/`;
+  on 1.1.23 11 pass, 3 fail (FINDINGS A58, and A59: alternatives given as a function whose
+  branches give a text and an Int build and print `[one, 2]`).
+- Step 1 (2026-12-08): the module `infer` (`src/main/ridgun/lib/infer/mod.ridgun`, 41 functions,
+  docs/compiler/infer.md) with 20 unit checks (`src/test/ridgun/test infer.ridgun`). Its own type,
+  `IType`, stands beside `RType` until step 4. Two unknowns made one are joined by rank, so the
+  way from an unknown to its type stays short: 2 001 unknowns made one in a chain took 1.7 s when
+  the first always stood for the second, 22 ms by rank. No file of the compiler imports it yet, so
+  the compiler is unchanged and has no new version.

@@ -14,6 +14,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `names.md` | `src/main/ridgun/lib/names.ridgun` | 13 | The one map from a name to a value (`RNameMap V`, a level tree in the order of the texts of the names): every set and map by name of the compiler |
 | `parser.md` | `src/main/ridgun/lib/parser.ridgun` | 1 291 | Tokens to the program: declarations, expressions, modules and imports, libraries, the prelude, `arch ::` and `idem ::`, the step that repeats and its report (`ridgunc steps`), the loops that write in place and ask |
 | `typecheck.md` | `src/main/ridgun/lib/typecheck.ridgun` | 436 | Types, the strict mode, tensor facts |
+| `infer.md` | `src/main/ridgun/lib/infer/mod.ridgun` | 41 | Types found by unification (ADR-0029): unknowns, unify, restrict, instantiate, the one default |
 | `type-inference-inventory.md` | `src/main/ridgun/lib/typecheck.ridgun` | – | The special cases of the type checker that ADR-0029 replaces with inference, one row each (2026-12-08, 1.1.23) |
 | `analyzer.md` | `src/main/ridgun/lib/analyzer.ridgun` | 101 | Parallel safety, moves, cost tiers |
 | `compiler.md` | `src/main/ridgun/lib/compiler.ridgun` | 961 | Lowering to native instructions, memory passes (borrow, move, shared rebuilds), reachability, build drivers, fused loops, processor operations |
