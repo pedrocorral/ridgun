@@ -102,4 +102,4 @@ The compiler builds itself, so each step builds with the compiler installed by t
 The reading of names is about 1 500 lines of parser.ridgun (the normalization, 2 990-4 330; the module pass, 4 400-6 240). Each step below is one version, built with the one before and checked by the gate.
 
 ## Progress
-(none yet)
+- 1.1.26 (2026-12-08): rule 1 in the type checker. A call of a local is a call of that local (`resolve callee for args`); a local that is not a function no longer falls through to the function of the same name (RG-127, FINDINGS A63: it built and the call gave `()`).

@@ -1,0 +1,14 @@
+-- @tests TS-COMP-011
+-- aspect: errors, targets
+-- case: the same with an Int parameter and an Int function: the build stops instead of calling the parameter (RG-127 with numbers printed `()`)
+-- source: ADR-0031 rule 1; FINDINGS A63
+-- expect-build-error: 'twice' is not a function
+
+fn :: twice Int => Int
+      twice s =  s * 2
+
+fn :: shout Int => Int
+      shout twice =  twice (twice + 1)
+
+fn :: main => ()
+      main =  echo (shout 3)

@@ -2314,17 +2314,19 @@ fn :: collect matching sigs [RTypeBind] String [RType] => [RType]
       collect matching sigs (_:rest) target arg_tys =
         collect matching sigs rest target arg_tys
 
+-- A local is the name wherever it is in scope (ADR-0031 rule 1): a call of a local is a call of
+-- the local, and a local that is not a function, called with arguments, is the error of
+-- `check call target`. Up to 1.1.25 such a local fell through to the function of the same name,
+-- while the lowering called the local: the build passed and the call gave `()` (RG-127, A63).
 fn :: resolve callee for args String [RType] [RTypeBind] [RTypeBind] => Bool RType
       resolve callee for args callee arg_tys locals fns =  (lookup type bind locals callee) ->
         | (True, TyFun p r) => (True, TyFun p r)
         | (True, ty) and (list len arg_tys) == 0 => (True, TyFun [] ty)
+        | (True, ty) => (True, ty)
         | otherwise =>
           (merge matching sigs (collect matching sigs fns callee arg_tys)) ->
             | (True, ty) => (True, ty)
-            | otherwise =>
-              (lookup type bind fns callee) ->
-                | (True, ty) => (True, ty)
-                | otherwise => lookup type bind locals callee
+            | otherwise => lookup type bind fns callee
 
 fn :: specialize hof return String [RType] (RType, [RTypeError]) => RType [RTypeError]
       specialize hof return "map" ((TyFun _ f_ret):_) (_, errs) = (TyList f_ret, errs)
