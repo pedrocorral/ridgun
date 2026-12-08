@@ -3541,16 +3541,18 @@ fn :: join op word String String => String
       join op word cur    w      =  cur + "_" + w
 
 -- The words of a name stand where its declaration puts them (ADR-0031 rule 2).
--- A shape is the call as written, True for an operand and False for a word;
--- a run of operands is one slot, since an operand may be several atoms that
--- collapse into a call. It fits the template as declared, or with the first
--- operand moved before the call or brought by a pipe (FR-COMP-014); a shape
--- that stops early is a partial application, and a shape without operands
--- names the function.
+-- A shape is the call as written, True for an operand and False for a word.
+-- Shapes are compared by their runs: a run of operands is one slot, since an
+-- operand may be several atoms that collapse into a call, and a run of words
+-- is one run, since words may come already joined (`(digits end) 5 3`). It
+-- fits the template as declared, or with the first operand moved before the
+-- call or brought by a pipe (FR-COMP-014); a shape that stops early is a
+-- partial application, and a shape without operands names the function.
 fn :: shape runs [Bool] Bool [Bool] => [Bool]
       shape runs [] _ acc =  acc
+      shape runs (b:rest) _ [] =  shape runs rest b [b]
       shape runs (b:rest) prev acc =
-        | b and prev => shape runs rest True acc
+        | b == prev => shape runs rest prev acc
         | otherwise => shape runs rest b (acc :: [b])
 
 fn :: bools prefix of [Bool] [Bool] => Bool
@@ -3568,10 +3570,20 @@ fn :: has slot [Bool] => Bool
       has slot [] =  False
       has slot (b:rest) =  b or (has slot rest)
 
--- The written runs agree with the declared runs: they stop early (a partial
--- application) or end with one more operand (the result applied again).
+-- The written runs agree with the declared runs: they are the same; or they
+-- stop before the last operands only (a partial application: every word is
+-- written); or they end with one more operand (the result applied again).
 fn :: runs agree [Bool] [Bool] => Bool
-      runs agree s t =  (bools prefix of s t) or ((bools prefix of s (t :: [True])) and (bools prefix of (t :: [True]) s))
+      runs agree s t =  (runs stop early s t) or ((bools prefix of s (t :: [True])) and (bools prefix of (t :: [True]) s))
+
+fn :: runs stop early [Bool] [Bool] => Bool
+      runs stop early [] t =  not (has word t)
+      runs stop early (_:_) [] =  False
+      runs stop early (x:xs) (y:ys) =  (x == y) and (runs stop early xs ys)
+
+fn :: has word [Bool] => Bool
+      has word [] =  False
+      has word (b:rest) =  (not b) or (has word rest)
 
 fn :: shape fits template [Bool] [Bool] => Bool
       shape fits template _ [] =  True
@@ -5914,29 +5926,19 @@ fn :: rewrite rec update args [RExpr] String [String] RModCtx [RModAlias] [RModA
       rewrite rec update args (e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         [rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
-fn :: arg words are plain [RExpr] [String] Int => Bool
-      arg words are plain [] _ k =  k == 0
-      arg words are plain ((EVar w):rest) locals k =
-        | (list contains locals w) or (is upper ident w) or (str contains w ".") or (str starts with w "__") => False
-        | otherwise => arg words are plain rest locals (k - 1)
-      arg words are plain _ _ _ =  False
+-- How many words after `w` make with it the longest name of a function in scope (ADR-0031
+-- rule 3, the longer name first, with no limit); 0 for none.
+fn :: scope name run String [RExpr] RModCtx => Int
+      scope name run w rest ctx =
+        | (is upper ident w) or (str contains w ".") or (str starts with w "__") => 0
+        | otherwise => longest scope run w rest (ctx scope names ctx) 0 0
 
-fn :: arg words name fn String RModCtx => Bool
-      arg words name fn joined ctx =
-        ((lookup scoped fn or field ctx joined ctx) != "") and ((str map get (ctx field single ctx) joined) == "") and (not (is std builtin joined))
-
-fn :: join arg words String [RExpr] => String
-      join arg words acc [] =  acc
-      join arg words acc ((EVar w):rest) =  join arg words (acc + "_" + w) rest
-      join arg words acc (_:rest) =  join arg words acc rest
-
--- How many of the words after `w` (at most `k`) make with it the longest function name in scope; 0 for none.
-fn :: arg name words String [RExpr] [String] RModCtx Int => Int
-      arg name words w rest locals ctx k =
-        | k <= 0 => 0
-        | (list contains locals w) or (is upper ident w) or (str contains w ".") or (str starts with w "__") => 0
-        | (arg words are plain (list take rest k) locals k) and (arg words name fn (join arg words w (list take rest k)) ctx) => k
-        | otherwise => arg name words w rest locals ctx (k - 1)
+fn :: longest scope run String [RExpr] [RArityEntry] Int Int => Int
+      longest scope run cur ((EVar w):rest) table k best =
+        | (is upper ident w) or (str contains w ".") or (not (has arity prefix shadowed table cur (str len cur))) => best
+        | (lookup arity table (cur + "_" + w)) >= 0 => longest scope run (cur + "_" + w) rest table (k + 1) (k + 1)
+        | otherwise => longest scope run (cur + "_" + w) rest table (k + 1) best
+      longest scope run _ _ _ _ best =  best
 
 -- The arguments of a call. Words that together name a function in scope (`vkd capabilities` among
 -- the arguments of a constructor) are that one name: none of them is looked up alone, so a word
@@ -5946,8 +5948,8 @@ fn :: arg name words String [RExpr] [String] RModCtx Int => Int
 fn :: rewrite arg list [RExpr] String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] => [RExpr]
       rewrite arg list [] _ _ _ _ _ _ _ = []
       rewrite arg list (e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =  e ->
-        | EVar w and (arg name words w rest locals special_ff 3) > 0 =>
-          k = arg name words w rest locals special_ff 3
+        | EVar w and (scope name run w rest special_ff) > 0 =>
+          k = scope name run w rest special_ff
           ([EVar w] :: (list take rest k)) :: (rewrite arg list (list drop rest k) cur_mod locals special_ff aliases ctor_map fn_map field_map)
         | otherwise =>
           [rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map] :: (rewrite arg list rest cur_mod locals special_ff aliases ctor_map fn_map field_map)
@@ -5992,40 +5994,6 @@ fn :: finish scoped mod call String [RExpr] String [String] RModCtx [RModAlias] 
         | otherwise =>
           ECall fn1 (consumed_words :: (rewrite arg list rem_args cur_mod locals special_ff aliases ctor_map fn_map field_map))
 
-fn :: rewrite local call args [RExpr] String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] => [RExpr]
-      rewrite local call args args cur_mod locals special_ff aliases ctor_map fn_map field_map =  args ->
-        | (EVar w):rest and (not (list contains locals w)) and (not (is upper ident w)) and (w != "with") and (w != "and") and (w != "or") =>
-          (rewrite call expr w rest cur_mod locals special_ff aliases ctor_map fn_map field_map) ->
-            | (ECall rw rrest) => [EVar rw] :: rrest
-            | otherwise => [EVar w] :: rest
-        | otherwise =>
-          rewrite expr list args cur_mod locals special_ff aliases ctor_map fn_map field_map
-
--- A local that is the first word of a multi-word function in scope starts
--- that call (`err kind eq a b` with a parameter `err`): the following words
--- are part of the name, not a call of `kind`, even when another module
--- (the root program included) defines `kind` (Solstice report 2026-11-10).
-fn :: local head call String [RExpr] String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] (String, [RExpr], [RExpr]) => RExpr
-      local head call fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map v =  v ->
-        | (resolved, (c:cs), rem) and resolved != "" => finish scoped mod call fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map (resolved, (c:cs), rem)
-        | otherwise =>
-          ECall fn_name (rewrite local call args args cur_mod locals special_ff aliases ctor_map fn_map field_map)
-
-fn :: select scoped words String [RExpr] [RExpr] RModCtx (String, [RExpr], [RExpr]) => String [RExpr] [RExpr]
-      select scoped words acc_base consumed orig_args ctx ("", _, _) =
-        (lookup scoped fn or field ctx acc_base ctx, consumed, orig_args)
-      select scoped words _ _ _ _ deeper_match = deeper_match
-
-fn :: try consume scoped words String [RExpr] [RExpr] RModCtx => String [RExpr] [RExpr]
-      try consume scoped words acc_base consumed args ctx =  args ->
-        | (EVar w):rest and (is lower ident w) and (not (str contains w ".")) =>
-          cand = acc_base + "_" + w
-          deeper = try consume scoped words cand (consumed :: [EVar w]) rest ctx
-          select scoped words acc_base consumed ((EVar w):rest) ctx deeper
-        | otherwise =>
-          resolved = lookup scoped fn or field ctx acc_base ctx
-          (resolved, consumed, args)
-
 fn :: finish qual mod call String [RExpr] String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] (String, [RExpr], [RExpr]) => RExpr
       finish qual mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map ("", _, _) =
         ECall fn1 (rewrite arg list orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map)
@@ -6047,13 +6015,6 @@ fn :: try consume mod words String String [RExpr] [RExpr] RModCtx => String [REx
           resolved = lookup mod fn or field ctx m acc_base ctx
           (resolved, consumed, args)
 
-fn :: call candidates in special set String [RExpr] RModCtx => Bool
-      call candidates in special set acc_base v ctx =  v ->
-        | (EVar w):rest and (is lower ident w) and (not (str contains w ".")) =>
-          (is in ctx sp set acc_base ctx) or (is in ctx sp set w ctx) or (call candidates in special set (acc_base + "_" + w) rest ctx)
-        | otherwise =>
-          is in ctx sp set acc_base ctx
-
 fn :: rewrite call lower String [RExpr] String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] => RExpr
       rewrite call lower fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         | str contains fn1 "." =>
@@ -6062,10 +6023,8 @@ fn :: rewrite call lower String [RExpr] String [String] RModCtx [RModAlias] [RMo
           finish qual mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map (try consume mod words m base [] orig_args special_ff)
         | (head as written fn1 special_ff) != fn1 =>
           ECall (head as written fn1 special_ff) (rewrite arg list orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map)
-        | not (call candidates in special set fn1 orig_args special_ff) =>
-          ECall fn1 (rewrite arg list orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map)
         | otherwise =>
-          finish scoped mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map (try consume scoped words fn1 [] orig_args special_ff)
+          finish scoped mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map (lookup scoped fn or field ctx fn1 special_ff, [], orig_args)
 
 fn :: rewrite call expr String [RExpr] String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] => RExpr
       rewrite call expr "__lambda__" args cur_mod locals special_ff aliases ctor_map fn_map field_map =
@@ -6093,11 +6052,12 @@ fn :: rewrite call expr String [RExpr] String [String] RModCtx [RModAlias] [RMod
 -- stays a word of the name. A call that does not spell a name of several words
 -- in scope goes on as before.
 fn :: rewrite call scoped String [RExpr] String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] (Bool, String, [RExpr]) => RExpr
+      rewrite call scoped _ _ cur_mod locals special_ff aliases ctor_map fn_map field_map (True, name, []) =  EVar name
       rewrite call scoped _ _ cur_mod locals special_ff aliases ctor_map fn_map field_map (True, name, ops) =
         ECall name (rewrite expr list ops cur_mod locals special_ff aliases ctor_map fn_map field_map)
       rewrite call scoped fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map (False, _, _) =
         | list contains locals fn_name =>
-          local head call fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map (try consume scoped words fn_name [] args special_ff)
+          ECall fn_name (rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
         | otherwise =>
           fn1 = expand mod alias fn_name cur_mod aliases
           rewrite call lower fn1 args cur_mod locals special_ff aliases ctor_map fn_map field_map
@@ -6145,7 +6105,7 @@ fn :: scope join found [RArityEntry] RModCtx (String, [RExpr], [Bool]) => Bool S
 
 fn :: scope join check [RArityEntry] RModCtx String Int [RExpr] [Bool] => Bool String [RExpr]
       scope join check table ctx name ar c_ops sh =
-        | (arity matches ar (expr list count c_ops)) and (shape fits name table name sh) =>
+        | ((arity matches ar (expr list count c_ops)) or (expr list count c_ops) < ar) and (shape fits name table name sh) =>
           (True, default if empty (lookup scoped fn or field ctx name ctx) name, c_ops)
         | otherwise => (False, "", [])
 

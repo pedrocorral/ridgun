@@ -1,0 +1,17 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: a partial application leaves out only the last operands, never a word: `add 3 to` is a function of one operand (8), also given as an argument (`apply (add 10 to) 1`, 11), while `add to 3 5` stays an error (an_operator_called_with_a_word_out_of_place_does_not_build)
+-- source: ADR-0031 rule 2
+-- expect-output:
+--   8 11
+
+op :: add Int to Int => Int
+      add a to b =  a + b
+
+fn :: apply (Int => Int) Int => Int
+      apply f x =  f x
+
+fn :: main => ()
+      main =
+        g = add 3 to
+        echo (g 5) (apply (add 10 to) 1)

@@ -1064,6 +1064,15 @@ printf 'module :: netx\n\nfn :: local port Int => Int\n      local port n =  n *
 printf 'import lib/netx\n\nfn :: local Int => Int\n      local n =  n + 1\n\nfn :: g Int => Int\n      g port =  (local port 4) + (local (port))\n\nfn :: main => ()\n      main =  echo (g 7)\n' > main.ridgun
 runs "48"
 
+# A function of five words given as a value among the arguments is one name, read in the scope of
+# the module: no limit on its words (names-inventory 2.11 and 5.4 had four), and `item`, which the
+# main file also has, does not split it.
+new a_name_of_five_words_given_as_a_value_is_one_name
+mkdir -p lib
+printf 'module :: counts\n\nfn :: add one to every item Int => Int\n      add one to every item n =  n + 1\n' > lib/counts.ridgun
+printf 'import lib/counts\n\nfn :: item Int => Int\n      item n =  n * 100\n\nfn :: apply (Int => Int) Int => Int\n      apply f x =  f x\n\nfn :: main => ()\n      main =  echo (apply add one to every item 4) (item 2)\n' > main.ridgun
+runs "5 200"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"
