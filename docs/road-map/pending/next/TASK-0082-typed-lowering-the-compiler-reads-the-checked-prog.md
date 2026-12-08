@@ -4,6 +4,7 @@ title: Typed lowering: the compiler reads the checked program's types and drops 
 status: pending             # pending | going-on | blocked | completed
 created: 2026-11-12
 completed:
+after: [TASK-0116]
 requirements: [FR-COMP-001, FR-COMP-009, FR-COMP-020, FR-COMP-022]
 tests: []                   # TS-* to automate
 security: []                # VUL-* to address
@@ -45,6 +46,7 @@ The lowering decides from the checked program's types and every patch in ADR-000
 
 ## Decisions / open questions
 - Patches made before this task lands are added to ADR-0009's inventory in the same commit.
+- 2026-12-08: the types it reads come from TASK-0116 (ADR-0029, inference by unification); the steps of TASK-0116 go first, so the lowering reads solved types, not the unknowns and defaults of the checker of 1.1.23.
 
 ## Definition of done checklist
 - [ ] requirements referenced are `implemented`  - [ ] tests automated & green
