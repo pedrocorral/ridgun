@@ -8,6 +8,7 @@ updated: 2026-12-08
 depends_on:
   - FR-COMP-005
   - FR-COMP-006
+related: [ADR-0026, ADR-0027, ADR-0028]
 verified_by: []
 ---
 # FR-COMP-012 — Module Namespaces, Qualified Types/Constructors/Functions, and Aliased Imports
