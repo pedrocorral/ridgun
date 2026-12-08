@@ -1,0 +1,26 @@
+-- @tests FR-COMP-043
+-- aspect: targets, result
+-- case: a program with texts, lists, a Real, a record and a recursion gives the same output on the `llvm` backend and on `x86_64-elf`, the x86-64 encoder that builds it where LLVM is not installed (FR-COMP-043 AC-4)
+-- source: FR-COMP-043; ADR-0032 "Not changed: the build without LLVM"
+-- expect-output:
+--   hello world 11
+--   [2, 4, 6] 12
+--   2.5
+--   (Pt 3 4)
+--   120
+
+type Pt = Pt Int Int
+
+fn :: fact Int => Int
+      fact 0 =  1
+      fact n =  n * (fact (n - 1))
+
+fn :: main => ()
+      main =
+        s = "hello" + " " + "world"
+        echo s (str len s)
+        xs = [1, 2, 3] -> map (x => x * 2)
+        echo xs (fold (acc x => acc + x) 0 xs)
+        echo (5.0 / 2.0)
+        echo (Pt 3 4)
+        echo (fact 5)

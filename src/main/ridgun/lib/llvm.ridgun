@@ -10,6 +10,7 @@
 -- @implements FR-COMP-013
 -- @implements FR-COMP-015
 -- @implements FR-COMP-021
+-- @implements FR-COMP-043
 -- ============================================================
 
 import elf64

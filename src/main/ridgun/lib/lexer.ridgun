@@ -9,6 +9,7 @@
 -- @implements FR-COMP-012
 -- @implements FR-COMP-013
 -- @implements FR-COMP-016
+-- @implements FR-COMP-039
 -- ============================================================
 import ast
 

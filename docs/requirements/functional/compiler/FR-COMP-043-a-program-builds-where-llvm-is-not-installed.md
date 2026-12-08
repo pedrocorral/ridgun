@@ -9,7 +9,7 @@ depends_on: []
 related:
   - ADR-0032
   - FR-COMP-034
-verified_by: []
+verified_by: [tests/cases/runtime/the_encoder_without_llvm_gives_the_output_of_llvm.ridgun]
 ---
 # FR-COMP-043 — A program builds where LLVM is not installed
 
@@ -42,7 +42,7 @@ Terms used here:
    the `llvm` and the `x86_64-elf` backends of `tests/run.ridgun`.
 
 ## How it is checked
-- AC-4: `tests/run.ridgun` runs each case on both backends; the `x86_64-elf` backend is the
+- AC-4: `tests/run.ridgun` runs each case on both backends (runtime/the_encoder_without_llvm_gives_the_output_of_llvm names it); the `x86_64-elf` backend is the
   x86-64 encoder (`--target x86_64-elf`).
 - AC-1 to AC-3 have no automated case: the tools are looked up at fixed paths (`/usr/bin/opt`,
   …), so a case cannot hide them without changing the machine. Checked by reading

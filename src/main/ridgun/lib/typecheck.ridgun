@@ -10,6 +10,7 @@
 -- - Integrates Static Analyzer Errors (Where Cycles, Parallel
 --   Mutation Conflicts, Use-After-Channel-Send)
 -- @implements FR-COMP-001
+-- @implements FR-COMP-040
 -- @implements FR-COMP-005
 -- @implements FR-COMP-007
 -- @implements FR-COMP-008
