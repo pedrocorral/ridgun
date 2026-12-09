@@ -10,7 +10,7 @@ The runtime module comes first: its imports, functions, globals, table and data 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
 | `wasm heap pages` | 115 | Gives 16: the memory pages beyond the rodata at start, for the first heap objects. | |
-| `wasm types` | 314 | Gives the three function types the program adds after the runtime's: 0 = NIR function (i32 arguments address) -> i64; 1 = () -> i64; 2 = () -> (). | |
+| `wasm types` | 321 | Gives the three function types the program adds after the runtime's: 0 = NIR function (i32 arguments address) -> i64; 1 = () -> i64; 2 = () -> (). | |
 
 ## NIR functions (lines 30-235)
 Locals of a NIR function: 0 = the arguments address (i32), 1 = the frame address (i32), 2 = the accumulator (i64), 3 = the next block (i32). Slot s of the frame is the i64 at frame + 8s. The type `WasmCtx` holds: the number of slots, labels (label id -> block index), functions (fid -> function index), runtime functions (k -> function index) and the index of the stack pointer global.
@@ -30,14 +30,14 @@ Locals of a NIR function: 0 = the arguments address (i32), 1 = the frame address
 | `wasm goto` | 172 | Gives the code that continues at block j: sets local 3 to j and branches `d` labels out, to the dispatch loop. | |
 | `wasm label` | 175 | Gives the block index of a label id, from the context (`lookup label offset`). | |
 | `wasm instr` | 195 | Takes one NIR instruction, the depth `d` of the dispatch loop, the rodata base and the context. Gives its wasm code. Most instructions push their operands and call one runtime function; jumps set the next block; `NLabel` gives nothing. | See the list below the table. |
-| `wasm instrs` | 291 | Gives the code of a list of NIR instructions, appended to `acc`. | One `::` for each instruction. |
+| `wasm instrs` | 298 | Gives the code of a list of NIR instructions, appended to `acc`. | One `::` for each instruction. |
 | `wasm blocks` | 137 | Cuts the instructions of a function into blocks: the instructions before the first label, then one block for each label. | |
 | `wasm label table` | 143 | Gives the table label id -> block index; the first label starts block 1. | |
-| `wasm blocks code` | 296 | Gives the code of all blocks. Block k of n follows the `end` of its wasm block and is inside the n - 1 - k outer ones; that number is the depth given to its instructions. | |
+| `wasm blocks code` | 303 | Gives the code of all blocks. Block k of n follows the `end` of its wasm block and is inside the n - 1 - k outer ones; that number is the depth given to its instructions. | |
 | `wasm repeat` | 167 | Appends a byte list n times to `acc`. | |
 | `wasm range` | 123 | Appends the numbers lo .. hi - 1 to `acc`. | |
 | `wasm prologue` | 161 | Gives the entry code of a function: takes a frame of `ns` slots from the shadow stack (stack pointer minus 8·ns, kept in local 1 and in the global), then calls runtime function 1 (`init_frame`) with the frame, the arguments address, the arity and `ns`, and drops its result. | The comment says a stack overflow wraps below address 0 and traps. |
-| `wasm nir func` | 303 | Takes a NIR function, the function table, the runtime table, the stack pointer global, the rodata base and a type index. Gives a `WasmFunc`: the prologue, a loop around a `br_table` on local 3 that selects the next block, the blocks, and `unreachable` at the end. | Locals declared: i32, i64, i32 (locals 1, 2, 3). The default of the `br_table` is the last block. |
+| `wasm nir func` | 310 | Takes a NIR function, the function table, the runtime table, the stack pointer global, the rodata base and a type index. Gives a `WasmFunc`: the prologue, a loop around a `br_table` on local 3 that selects the next block, the blocks, and `unreachable` at the end. | Locals declared: i32, i64, i32 (locals 1, 2, 3). The default of the `br_table` is the last block. |
 | `wasm fn table` | 119 | Gives the table fid -> function index, in the order of the functions, starting at `idx`. | |
 
 What `wasm instr` (line 82) gives for each NIR instruction. "rt k" is runtime function k (names in `wasm rt name`); the result goes to the accumulator unless said.
@@ -50,7 +50,7 @@ What `wasm instr` (line 82) gives for each NIR instruction. "rt k" is runtime fu
 - Access: `NListHead` rt 27, `NListTail` rt 28, `NTupleGet` rt 30, `NAdtField` rt 32, `NAdtSet` rt 33, `NIndex` rt 38, `NIndexSet` rt 39 (the comment says a negative count is a borrowed base, as on x86_64), `NListSet` rt 58, `NListGet` rt 59, `NSeqSelect` rt 40.
 - Making values: `NMakeAdt` rt 14, `NMakeList` rt 15, `NMakeTuple` rt 16, `NMakeTensor` rt 17, `NStrInterp` rt 18, `NPackSeq` rt 19.
 - Operations: `NAsBool` rt 20, `NBinOp` rt 37, `NOut` rt 35, `NEcho` rt 36, `NEinsum` rt 41, `NHadamard` rt 42, `NSortBy` rt 60, `NGtConv` rt 61, `NRealFromBits` rt 62, `NRealToBits` rt 63, `NIsList` rt 56, `NIsGen` rt 57.
-- `NEinsumReal`: sets the accumulator to 0. The comment says: `@` on Real tensors has no fast path; 0 makes the loops run (as on x86_64).
+- `NTryEinsumReal`: sets the accumulator to 0: `@` on Real tensors has no fast path here, so the try gives 0 and the loops run. `NIsPrim`, `NWord1Len`, `NWord2Len`, `NTensorDim`, `NIndexBorrowed`, `NFused`, `NTryCpuOp`, `NGtConv`: the runtime entry of the operation with its code (elf64.ridgun).
 - `NNot`: for a tagged Int (low bit 1) flips its bits and keeps the tag (xor with -2), in line; other values go to rt 34.
 - Regions: `NEnterRegion` rt 47, `NExitRegion` rt 48 with the quota.
 - Calls: `NCallFn` calls the function directly with the address of slot s as the arguments address. `NCallBuiltin 91` (`str char at s i` on a local `s`) is rt 64. Any other `NCallBuiltin` is rt 55 with the builtin id; the comment says builtin ids with their own x86_64 routines are told apart by the runtime. `NCallIndirect1` rt 53, `NCallIndirect2` rt 54.
@@ -73,6 +73,6 @@ Builds the final module.
 | Function | Line | What it does | Notes |
 |---|---|---|---|
 | `wasm align16` | 103 | Rounds a number up to a multiple of 16. | |
-| `emit wasm module` | 324 | Takes a NIR program (fids of main and of the spawn, call2 and binop dispatchers, the functions, the rodata text). Gives the bytes of the module, linked to the runtime. Steps: decodes the runtime module from its hex text (`wasm rt module hex`) and reads its exports; the program's functions follow the runtime's imports and functions; the rodata goes at the runtime's `__heap_base` rounded up to 16, the heap starts after it rounded up to 16; memory pages = heap start / 65536 + 1 + 16; the program's functions are added to the runtime's table after its own entries (function value of fid = table base + its position), so the runtime can call them (`call_indirect`); two functions are added: one that calls the runtime's `start` with the heap start and the function values of main and of the three dispatchers, and one that calls the first and drops the result. Sections written: 1, 2, 3, 4, 5, 6, 7, 9, 10, 11; the runtime's raw items are kept and the program's are appended. | Exports: `memory`, `ridgun_main` (runs main, gives its value) and `_start` (runs main). The runtime's own exports are not written again. The table section is written as one `funcref` table with minimum = table base + number of functions and no maximum. The hex text of the runtime is decoded at every build. |
+| `emit wasm module` | 331 | Takes a NIR program (fids of main and of the spawn, call2 and binop dispatchers, the functions, the rodata text). Gives the bytes of the module, linked to the runtime. Steps: decodes the runtime module from its hex text (`wasm rt module hex`) and reads its exports; the program's functions follow the runtime's imports and functions; the rodata goes at the runtime's `__heap_base` rounded up to 16, the heap starts after it rounded up to 16; memory pages = heap start / 65536 + 1 + 16; the program's functions are added to the runtime's table after its own entries (function value of fid = table base + its position), so the runtime can call them (`call_indirect`); two functions are added: one that calls the runtime's `start` with the heap start and the function values of main and of the three dispatchers, and one that calls the first and drops the result. Sections written: 1, 2, 3, 4, 5, 6, 7, 9, 10, 11; the runtime's raw items are kept and the program's are appended. | Exports: `memory`, `ridgun_main` (runs main, gives its value) and `_start` (runs main). The runtime's own exports are not written again. The table section is written as one `funcref` table with minimum = table base + number of functions and no maximum. The hex text of the runtime is decoded at every build. |
 
 Functions documented: 29

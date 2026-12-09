@@ -4,6 +4,7 @@
 -- source: ADR-0032 rule 4; backend-inventory row 7; TASK-0122
 -- max-rss-mb: 20
 -- max-ms: 4000
+-- needs-host-system
 -- expect-output:
 --   1000000
 

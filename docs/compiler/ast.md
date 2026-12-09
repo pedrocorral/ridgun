@@ -41,17 +41,17 @@ The comment (lines 74-89): `expr kids e` gives the direct sub-expressions of `e`
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `expr kids` | 110 | Takes an expression; gives the list of its direct sub-expressions. Literals, `EUnit` and `EVar` give `[]`. | For `EIndex` (`[e] :: es`) and `EIndexAssign` (`es :: [e]`) it joins onto a list the node still holds, so that list is copied (see docs/etc/lists_and_concatenation.md); for `EBlock`, `EGuard`, `EWhere` it builds a new list. The other constructors give the node's own list. |
-| `stmt kids` | 79 | Takes statements and an accumulator; adds the expression of each statement (for `StmtIndexAssign`: the indexes, then the value). | Tail call; `acc :: [e]` on the accumulator it carries. |
-| `guard kids` | 86 | Adds the condition and the body of each guard to the accumulator. | Tail call; appends to the carried accumulator. Other files call it as `guard kids gs []`. |
-| `where kids` | 90 | Adds the expression of each where-binding to the accumulator. | Tail call. `expr kids` starts it with `[e]`, the body, so the body comes first. |
-| `expr map kids` | 157 | Takes an expression and a function; gives the expression with the function applied to each direct sub-expression (the same ones as `expr kids`). Other nodes come back as they are. | Builds a new node; `map` over each list of sub-expressions. |
-| `stmts map exprs` | 139 | Applies `stmt map exprs one` to each statement. | |
-| `stmt map exprs one` | 133 | Gives the statement with the function applied to its expressions. | |
-| `guards map exprs` | 145 | Applies `guard map exprs one` to each guard. | |
-| `guard map exprs one` | 142 | Gives the guard with the function applied to its condition and its body. | |
-| `wheres map exprs` | 151 | Applies `where map exprs one` to each where-binding. | |
-| `where map exprs one` | 148 | Gives the where-binding with the function applied to its expression; target and indexes stay. | |
+| `expr kids` | 117 | Takes an expression; gives the list of its direct sub-expressions. Literals, `EUnit` and `EVar` give `[]`. | For `EIndex` (`[e] :: es`) and `EIndexAssign` (`es :: [e]`) it joins onto a list the node still holds, so that list is copied (see docs/etc/lists_and_concatenation.md); for `EBlock`, `EGuard`, `EWhere` it builds a new list. The other constructors give the node's own list. |
+| `stmt kids` | 86 | Takes statements and an accumulator; adds the expression of each statement (for `StmtIndexAssign`: the indexes, then the value). | Tail call; `acc :: [e]` on the accumulator it carries. |
+| `guard kids` | 93 | Adds the condition and the body of each guard to the accumulator. | Tail call; appends to the carried accumulator. Other files call it as `guard kids gs []`. |
+| `where kids` | 97 | Adds the expression of each where-binding to the accumulator. | Tail call. `expr kids` starts it with `[e]`, the body, so the body comes first. |
+| `expr map kids` | 164 | Takes an expression and a function; gives the expression with the function applied to each direct sub-expression (the same ones as `expr kids`). Other nodes come back as they are. | Builds a new node; `map` over each list of sub-expressions. |
+| `stmts map exprs` | 146 | Applies `stmt map exprs one` to each statement. | |
+| `stmt map exprs one` | 140 | Gives the statement with the function applied to its expressions. | |
+| `guards map exprs` | 152 | Applies `guard map exprs one` to each guard. | |
+| `guard map exprs one` | 149 | Gives the guard with the function applied to its condition and its body. | |
+| `wheres map exprs` | 158 | Applies `where map exprs one` to each where-binding. | |
+| `where map exprs one` | 155 | Gives the where-binding with the function applied to its expression; target and indexes stay. | |
 
 ## The number of an operator
 
@@ -59,6 +59,7 @@ The node of a fused expression, its code and the type `RFuseTok` are in the modu
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `binop id` | 180 | Gives the number of an operator: `OpAdd` 0 ... `OpClmulHi` 23. | |
+| `binop id moves left` | 189 | True for concatenation, the flat join and the product of matrices: the operators that take their left operand; the LLVM back end moves it out of its slot (since 1.1.31 here, one copy; it was `op_id == 14 or ...` in llvm.ridgun). | |
+| `binop id` | 192 | Gives the number of an operator: `OpAdd` 0 ... `OpClmulHi` 23. | |
 
 Functions documented: 12

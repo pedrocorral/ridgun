@@ -27,6 +27,8 @@ import parser
 
 import names
 
+import ast
+
 import builtins
 
 import target
@@ -36,7 +38,7 @@ import target
 -- lives in the runtime object (abi/helpers.ll), then the functions. A built-in
 -- is called as the registry says (`builtin owner`).
 -- ── Fused element-wise expressions (FR-COMP-031) ─────────────
--- `NHadamard (1000 + kinds) slot off len` runs the program whose text is in the read-only data at
+-- `NFused kinds slot off len` runs the program whose text is in the read-only data at
 -- `off`, on tensors of the element kinds in `kinds` (src/main/runtime/core/fuse.ll gives the format
 -- and the meaning). Here each program with its kinds becomes a function of the module,
 -- `@__rg_fuse_<off>_<kinds>`: one loop over untagged elements of the machine type of each kind,
@@ -158,16 +160,16 @@ fn :: llvm bool tag Int => Int
 -- `__rg_list_set` stores an owned value in place and drops the old one;
 -- the caller has checked the index.
 
-fn :: llvm gt conv fn Int => String
-      llvm gt conv fn 0 =  "@__rg_gt_list_copy(i64 %v_"
-      llvm gt conv fn 1 =  "@__rg_gt_list_tensor(i64 %v_"
-      llvm gt conv fn 4 =  "@__rg_gt_shape_tensor(i64 %v_"
-      llvm gt conv fn 5 =  "@__rg_gt_repeat(i64 %v_"
-      llvm gt conv fn _ =  "@__rg_gt_tensor_list(i64 %v_"
+fn :: llvm gt conv fn RGtConv => String
+      llvm gt conv fn GtListCopy    =  "@__rg_gt_list_copy(i64 %v_"
+      llvm gt conv fn GtListTensor  =  "@__rg_gt_list_tensor(i64 %v_"
+      llvm gt conv fn GtShapeTensor =  "@__rg_gt_shape_tensor(i64 %v_"
+      llvm gt conv fn GtRepeat      =  "@__rg_gt_repeat(i64 %v_"
+      llvm gt conv fn _             =  "@__rg_gt_tensor_list(i64 %v_"
 
-fn :: llvm gt conv extra Int => String
-      llvm gt conv extra 2 =  ", i64 0"
-      llvm gt conv extra 3 =  ", i64 1"
+fn :: llvm gt conv extra RGtConv => String
+      llvm gt conv extra GtTensorInts  =  ", i64 0"
+      llvm gt conv extra GtTensorReals =  ", i64 1"
       llvm gt conv extra _ =  ""
 
 fn :: llvm load call args Int Int Int Int [String] => String
@@ -237,6 +239,16 @@ fn :: llvm builtin call RBuiltinOwner Int Int Int Int => String
       llvm builtin call _ b_id start_slot count step =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_rt_builtin(i64 {b_id}, ptr %s_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
 
+-- A length or a dimension read by `__rg_adt_field_neg` with its code (elf64.ridgun).
+fn :: llvm field code Int Int Int => String
+      llvm field code slot idx step =
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_adt_field_neg(i64 %v_{step}, i64 {idx})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+
+-- A read of a tensor by the runtime, with its number of indices or the code of a borrowed read.
+fn :: llvm index call Int Int Int Int => String
+      llvm index call base_slot idx_start count step =
+        "  %bs_{step} = getelementptr inbounds i64, ptr %frame, i64 {base_slot}\n  %is_{step} = getelementptr inbounds i64, ptr %frame, i64 {idx_start}\n  %bv_{step} = load i64, ptr %bs_{step}, align 8\n  %bc_{step} = call i64 @__rg_tensor_bounds(i64 %bv_{step}, ptr %is_{step}, i64 {count})\n  %r_{step} = call i64 @__rg_rt_index(ptr %bs_{step}, ptr %is_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+
 fn :: emit llvm instr RNativeInstr Int Int Int => String
       emit llvm instr (NLabel lid) _ _ _ =
         "  br label %L_{lid}\nL_{lid}:\n"
@@ -294,15 +306,15 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_match_nonempty_fast(i64 %v_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NMatchTuple slot arity) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_rt_match_tuple(i64 %v_{step}, i64 {arity})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NMatchAdt slot _ _ -1) step _ _ =
+      emit llvm instr (NIsPrim slot PrimInt) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = and i64 %v_{step}, 1\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NMatchAdt slot _ _ -2) step _ _ =
+      emit llvm instr (NIsPrim slot PrimBool) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %m_{step} = and i64 %v_{step}, -5\n  %c_{step} = icmp eq i64 %m_{step}, 2\n  %r_{step} = zext i1 %c_{step} to i64\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NMatchAdt slot _ _ -3) step _ _ =
+      emit llvm instr (NIsPrim slot PrimText) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_match_heap_tag(i64 %v_{step}, i32 1)\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NMatchAdt slot _ _ -4) step _ _ =
+      emit llvm instr (NIsPrim slot PrimReal) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_match_heap_tag(i64 %v_{step}, i32 0)\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NMatchAdt slot _ _ -5) step _ _ =
+      emit llvm instr (NIsPrim slot PrimTensor) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_match_heap_tag(i64 %v_{step}, i32 5)\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NMatchAdt slot off len arity) step _ rodata_len =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %p_{step} = getelementptr inbounds i8, " + (llvm text ref off len) + "\n  %r_{step} = call i64 @__rg_match_adt_fast(i64 %v_{step}, ptr %p_{step}, i64 {len}, i64 {arity})\n  store i64 %r_{step}, ptr %acc, align 8\n"
@@ -312,11 +324,11 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_rt_list_tail(i64 %v_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NTupleGet slot idx) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_rt_tuple_get(i64 %v_{step}, i64 {idx})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+      emit llvm instr (NWord1Len slot) step _ _ =  llvm field code slot (word1 len code) step
+      emit llvm instr (NWord2Len slot) step _ _ =  llvm field code slot (word2 len code) step
+      emit llvm instr (NTensorDim slot k) step _ _ =  llvm field code slot (tensor dim code k) step
       emit llvm instr (NAdtField slot idx) step _ _ =
-        | idx < 0 =>
-          "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_adt_field_neg(i64 %v_{step}, i64 {idx})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-        | otherwise =>
-          "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_adt_field_fast(i64 %v_{step}, i64 {idx})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_adt_field_fast(i64 %v_{step}, i64 {idx})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NPackSeq arity) step _ _ =
         "  %r_{step} = call i64 @__rg_rt_pack_seq(ptr %frame, i64 {arity})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr NRealToBits step _ _ =
@@ -345,7 +357,7 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
       emit llvm instr NOut step _ _ =
         "  %a_{step} = load i64, ptr %acc, align 8\n  %r_{step} = call i64 @__rg_rt_out(i64 %a_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NBinOp op_id lhs_slot) step _ _ =
-        | op_id == 14 or op_id == 15 or op_id == 16 =>
+        | binop id moves left op_id =>
           "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {lhs_slot}\n  %lv_{step} = load i64, ptr %s_{step}, align 8\n  store i64 0, ptr %s_{step}, align 8\n  %a_{step} = load i64, ptr %acc, align 8\n  %r_{step} = call i64 @__rg_bin_op_u64_or_slow(i64 {op_id}, i64 %lv_{step}, i64 %a_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
         | otherwise =>
           "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {lhs_slot}\n  %a_{step} = load i64, ptr %acc, align 8\n  %r_{step} = call i64 @__rg_fast_bin_op(i64 {op_id}, ptr %s_{step}, i64 %a_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
@@ -370,12 +382,12 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_rt_echo(ptr %s_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NStrInterp start_slot count) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_rt_str_interp(ptr %s_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NIndex base_slot idx_start -1) step _ _ =
+      emit llvm instr (NIndexBorrowed base_slot idx_start 1) step _ _ =
         "  %bs_{step} = getelementptr inbounds i64, ptr %frame, i64 {base_slot}\n  %bv_{step} = load i64, ptr %bs_{step}, align 8\n  %is_{step} = getelementptr inbounds i64, ptr %frame, i64 {idx_start}\n  %r_{step} = call i64 @__rg_tensor_index_1d(i64 %bv_{step}, ptr %is_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NIndex base_slot idx_start -2) step _ _ =
+      emit llvm instr (NIndexBorrowed base_slot idx_start 2) step _ _ =
         "  %bs_{step} = getelementptr inbounds i64, ptr %frame, i64 {base_slot}\n  %bv_{step} = load i64, ptr %bs_{step}, align 8\n  %is_{step} = getelementptr inbounds i64, ptr %frame, i64 {idx_start}\n  %r_{step} = call i64 @__rg_tensor_index_2d(i64 %bv_{step}, ptr %is_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NIndex base_slot idx_start count) step _ _ =
-        "  %bs_{step} = getelementptr inbounds i64, ptr %frame, i64 {base_slot}\n  %is_{step} = getelementptr inbounds i64, ptr %frame, i64 {idx_start}\n  %bv_{step} = load i64, ptr %bs_{step}, align 8\n  %bc_{step} = call i64 @__rg_tensor_bounds(i64 %bv_{step}, ptr %is_{step}, i64 {count})\n  %r_{step} = call i64 @__rg_rt_index(ptr %bs_{step}, ptr %is_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+      emit llvm instr (NIndexBorrowed base_slot idx_start k) step _ _ =  llvm index call base_slot idx_start (borrowed index code k) step
+      emit llvm instr (NIndex base_slot idx_start count) step _ _ =  llvm index call base_slot idx_start count step
       emit llvm instr (NIndexSet base_slot idx_start 1) step _ _ =
         "  %bs_{step} = getelementptr inbounds i64, ptr %frame, i64 {base_slot}\n  %is_{step} = getelementptr inbounds i64, ptr %frame, i64 {idx_start}\n  %a_{step} = load i64, ptr %acc, align 8\n  %r_{step} = call i64 @__rg_tensor_index_set_1d(ptr %bs_{step}, ptr %is_{step}, i64 %a_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NIndexSet base_slot idx_start 2) step _ _ =
@@ -386,18 +398,15 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
         "  %a_{step} = load i64, ptr %acc, align 8\n  %p_{step} = getelementptr inbounds i8, " + (llvm text ref mask_off mask_len) + "\n  %r_{step} = call i64 @__rg_rt_seq_select(i64 %a_{step}, ptr %p_{step}, i64 {mask_len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NEinsum start_slot count spec_off spec_len) step _ rodata_len =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %p_{step} = getelementptr inbounds i8, " + (llvm text ref spec_off spec_len) + "\n  %r_{step} = call i64 @__rg_fast_einsum(ptr %s_{step}, i64 {count}, ptr %p_{step}, i64 {spec_len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NEinsumReal start_slot count spec_off spec_len) step _ rodata_len =
+      emit llvm instr (NTryEinsumReal start_slot count spec_off spec_len) step _ rodata_len =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %p_{step} = getelementptr inbounds i8, " + (llvm text ref spec_off spec_len) + "\n  %r_{step} = call i64 @__rg_fast_einsum_real(ptr %s_{step}, i64 {count}, ptr %p_{step}, i64 {spec_len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+      -- a processor operation (FR-COMP-034): the code cpuop.ridgun wrote for it
+      emit llvm instr (NTryCpuOp unit lhs_slot _) step _ _ =
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {lhs_slot}\n  %r_{step} = call i64 @__rg_cpu_unit_{unit}(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+      emit llvm instr (NFused kinds lhs_slot subs_off _) step _ _ =
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {lhs_slot}\n  %r_{step} = call i64 @__rg_fuse_{subs_off}_{kinds}(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NHadamard op_id lhs_slot subs_off subs_len) step _ rodata_len =
-        | op_id < 0 =>
-          -- a processor operation (FR-COMP-034): the code cpuop.ridgun wrote for it
-          unit = 0 - 1 - op_id
-          "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {lhs_slot}\n  %r_{step} = call i64 @__rg_cpu_unit_{unit}(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-        | op_id >= 1000 =>
-          kinds = op_id - 1000
-          "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {lhs_slot}\n  %r_{step} = call i64 @__rg_fuse_{subs_off}_{kinds}(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-        | otherwise =>
-          "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {lhs_slot}\n  %a_{step} = load i64, ptr %acc, align 8\n  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 {subs_off}\n  %r_{step} = call i64 @__rg_rt_hadamard(i64 {op_id}, ptr %s_{step}, i64 %a_{step}, ptr %p_{step}, i64 {subs_len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {lhs_slot}\n  %a_{step} = load i64, ptr %acc, align 8\n  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 {subs_off}\n  %r_{step} = call i64 @__rg_rt_hadamard(i64 {op_id}, ptr %s_{step}, i64 %a_{step}, ptr %p_{step}, i64 {subs_len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr NEnterRegion step _ _ =
         "  %r_{step} = call i64 @__rg_rt_enter_region()\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NExitRegion quota) step _ _ =
@@ -1262,7 +1271,7 @@ fn :: fz model [RFz] => Int
 -- once, runs in the runtime; so does one that runs several times and gives one number.
 fn :: llvm fuse fn pick Int Int Int [RFz] Bool => String
       llvm fuse fn pick off len kinds _ True =
-        opk = 1000 + kinds
+        opk = fused op code kinds
         "define internal i64 @__rg_fuse_{off}_{kinds}(ptr %slots) nounwind {{\nentry:\n  %p = getelementptr inbounds i8, ptr @__rg_rodata, i64 {off}\n  %r = call i64 @__rg_rt_hadamard(i64 {opk}, ptr %slots, i64 0, ptr %p, i64 {len})\n  ret i64 %r\n}}\n\n"
       llvm fuse fn pick off _ kinds toks False =
         llvm fuse fn of off kinds toks (fz leaf kinds toks kinds 0 []) (fz model toks) (fz nested toks)
@@ -1278,8 +1287,8 @@ fn :: llvm fuse fn Int Int Int String => String
         llvm fuse fn pick off len kinds toks ((((fz gathers toks) or (fz reduces toks) or (fz count leaf toks) >= 0) and (fz nested toks)) or ((fz count leaf toks) >= 0 and (fz reduces toks)) or ((fz scatters toks) and ((fz count leaf toks) >= 0 or (fz reduces toks))))
 
 fn :: llvm fuse def list [RNativeInstr] String [String] => [String]
-      llvm fuse def list ((NHadamard opk _ off len):ps) rodata acc =
-        llvm fuse def list ps rodata (acc :: [llvm fuse fn off len (opk - 1000) (str slice rodata off (off + len))])
+      llvm fuse def list ((NFused kinds _ off len):ps) rodata acc =
+        llvm fuse def list ps rodata (acc :: [llvm fuse fn off len kinds (str slice rodata off (off + len))])
       llvm fuse def list _ _ acc =  acc
 
 fn :: llvm fuse defs [RNativeInstr] String => [String]
@@ -1293,7 +1302,7 @@ fn :: llvm fuse progs next [RNativeFn] ([String], [RNativeInstr]) => [RNativeIns
 fn :: llvm fuse progs in [RNativeInstr] [String] [RNativeInstr] => [String] [RNativeInstr]
       llvm fuse progs in [] seen acc =  (seen, acc)
       llvm fuse progs in (nativeinstr:rest) seen acc =  nativeinstr ->
-        | NHadamard opk slot off len and opk >= 1000 and not (list contains seen ("{off}_{opk}")) => llvm fuse progs in rest (seen :: ["{off}_{opk}"]) (acc :: [NHadamard opk slot off len])
+        | NFused kinds slot off len and not (list contains seen ("{off}_{kinds}")) => llvm fuse progs in rest (seen :: ["{off}_{kinds}"]) (acc :: [NFused kinds slot off len])
         | otherwise => llvm fuse progs in rest seen acc
 
 -- The programs of a module: one function for each place in the read-only data and each set of
@@ -1531,7 +1540,7 @@ fn :: llvm name texts [RNativeInstr] String Int (RNameMap Int) [RNativeInstr] [S
         | NMakeAdt off len start count and off >= base => llvm name texts rest ro base ids ([NMakeAdt (llvm text id ro off len) len start count] :: acc) (llvm text note ro off len defs)
         | NSeqSelect off len and off >= base => llvm name texts rest ro base ids ([NSeqSelect (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
         | NEinsum start count off len and off >= base => llvm name texts rest ro base ids ([NEinsum start count (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
-        | NEinsumReal start count off len and off >= base => llvm name texts rest ro base ids ([NEinsumReal start count (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
+        | NTryEinsumReal start count off len and off >= base => llvm name texts rest ro base ids ([NTryEinsumReal start count (llvm text id ro off len) len] :: acc) (llvm text note ro off len defs)
         | otherwise => llvm name texts rest ro base ids ([ins] :: acc) defs
 
 -- One record for each function: its number, its name, its IR, the length of the wrapper at

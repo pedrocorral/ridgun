@@ -330,16 +330,19 @@ fn :: arm64 instr size RNativeInstr       => Int
       arm64 instr size (NMatchEmpty _)    =  8
       arm64 instr size (NMatchNonEmpty _) =  8
       arm64 instr size (NMatchTuple _ _)  =  24
-      arm64 instr size (NMatchAdt _ _ _ -1) = 8
-      arm64 instr size (NMatchAdt _ _ _ -2) = 16
-      arm64 instr size (NMatchAdt _ _ _ -3) = 32
-      arm64 instr size (NMatchAdt _ _ _ -4) = 32
-      arm64 instr size (NMatchAdt _ _ _ -5) = 32
+      arm64 instr size (NIsPrim _ PrimInt) = 8
+      arm64 instr size (NIsPrim _ PrimBool) = 16
+      arm64 instr size (NIsPrim _ PrimText) = 32
+      arm64 instr size (NIsPrim _ PrimReal) = 32
+      arm64 instr size (NIsPrim _ PrimTensor) = 32
       arm64 instr size (NMatchAdt _ _ _ _) = 56
       arm64 instr size (NListHead _)      =  8
       arm64 instr size (NListTail _)      =  8
       arm64 instr size (NTupleGet _ _)    =  24
       arm64 instr size (NAdtField _ _)    =  24
+      arm64 instr size (NWord1Len _)      =  24
+      arm64 instr size (NWord2Len _)      =  24
+      arm64 instr size (NTensorDim _ _)   =  24
       arm64 instr size (NPackSeq _)       =  24
       arm64 instr size NRealFromBits      =  4
       arm64 instr size NRealToBits        =  4
@@ -348,7 +351,7 @@ fn :: arm64 instr size RNativeInstr       => Int
       arm64 instr size (NListSet _ _)     =  4
       arm64 instr size (NListGet _ _)     =  4
       arm64 instr size (NSortBy _ _)      =  4
-      arm64 instr size (NEinsumReal _ _ _ _) =  4
+      arm64 instr size (NTryEinsumReal _ _ _ _) =  4
       arm64 instr size (NGtConv _ _)      =  4
       arm64 instr size NAsBool            =  4
       arm64 instr size NNot               =  4
@@ -362,10 +365,13 @@ fn :: arm64 instr size RNativeInstr       => Int
       arm64 instr size (NEcho _ _)        =  24
       arm64 instr size (NStrInterp _ _)   =  24
       arm64 instr size (NIndex _ _ _)     =  28
+      arm64 instr size (NIndexBorrowed _ _ _) = 28
       arm64 instr size (NIndexSet _ _ _)  =  32
       arm64 instr size (NSeqSelect _ _)   =  36
       arm64 instr size (NEinsum _ _ _ _)  =  56
       arm64 instr size (NHadamard _ _ _ _) = 60
+      arm64 instr size (NFused _ _ _ _)    = 60
+      arm64 instr size (NTryCpuOp _ _ _)   = 60
       arm64 instr size NEnterRegion       =  4
       arm64 instr size (NExitRegion _)    =  24
       arm64 instr size (NCallFn _ _ _)    =  8
@@ -433,6 +439,18 @@ fn :: arm64 ldr slot Int Int  => [Int]
 fn :: arm64 lea slot Int Int  => [Int]
       arm64 lea slot rd  slot =  u32 le (2432697312 + (((slot * 8) % 4096) * 1024) + rd)
 
+-- A field, a length or a dimension read by the runtime (rt 32) with its index or code.
+fn :: arm64 field call Int Int Int => [Int]
+      arm64 field call slot idx cur_vaddr =  (arm64 ldr slot 0 slot) :: (arm64 mov imm64 1 idx) :: (arm64 bl rt 32 (cur_vaddr + 20))
+
+-- A read of a tensor by the runtime (rt 38) with its number of indices or the code of a borrowed read.
+fn :: arm64 index call Int Int Int Int => [Int]
+      arm64 index call base_slot idx_start count cur_vaddr =  (arm64 lea slot 0 base_slot) :: (arm64 lea slot 1 idx_start) :: (arm64 mov imm64 2 count) :: (arm64 bl rt 38 (cur_vaddr + 24))
+
+-- The element-wise entry of the runtime (rt 42) with the code of its operation (elf64.ridgun).
+fn :: arm64 hadamard call Int Int Int Int Int Int => [Int]
+      arm64 hadamard call op_id lhs_slot subs_off subs_len cur_vaddr rodata_vaddr =  (arm64 mov reg 2 0) :: (arm64 mov imm64 0 op_id) :: (arm64 lea slot 1 lhs_slot) :: (arm64 mov imm64 3 (rodata_vaddr + subs_off)) :: (arm64 mov imm64 4 subs_len) :: (arm64 bl rt 42 (cur_vaddr + 56))
+
 fn :: arm64 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry] => [Int]
       arm64 encode instr (NLabel _) _ _ _ _ _ _ = []
       arm64 encode instr (NJump lid) cur_vaddr _ _ _ lbl_table _ =
@@ -486,18 +504,18 @@ fn :: arm64 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         (arm64 ldr slot 0 slot) :: (arm64 bl rt 26 (cur_vaddr + 4))
       arm64 encode instr (NMatchTuple slot arity) cur_vaddr _ _ _ _ _ =
         (arm64 ldr slot 0 slot) :: (arm64 mov imm64 1 arity) :: (arm64 bl rt 29 (cur_vaddr + 20))
-      arm64 encode instr (NMatchAdt slot _ _ -1) _ _ _ _ _ _ =
+      arm64 encode instr (NIsPrim slot PrimInt) _ _ _ _ _ _ =
         (arm64 ldr slot 0 slot) :: (u32 le 2453667840)
-      arm64 encode instr (NMatchAdt slot _ _ -2) _ _ _ _ _ _ =
+      arm64 encode instr (NIsPrim slot PrimBool) _ _ _ _ _ _ =
         (arm64 ldr slot 0 slot) :: (u32 le 2457729024) :: (u32 le 4043311135) :: (u32 le 2594117600)
-      arm64 encode instr (NMatchAdt slot _ _ -3) _ _ _ _ _ _ =
+      arm64 encode instr (NIsPrim slot PrimText) _ _ _ _ _ _ =
         (arm64 ldr slot 1 slot) :: (u32 le (arm64 movz 0 0 0)) :: (u32 le 3019899009) :: (u32 le 4064283711) :: (u32 le 1409286241) :: (u32 le 4181721121) :: (u32 le 4043310111) :: (u32 le 2594117600)
-      arm64 encode instr (NMatchAdt slot _ _ -4) _ _ _ _ _ _ =
+      arm64 encode instr (NIsPrim slot PrimReal) _ _ _ _ _ _ =
         (arm64 ldr slot 1 slot) :: (u32 le (arm64 movz 0 0 0)) :: (u32 le 3019899009) :: (u32 le 4064283711) :: (u32 le 1409286241) :: (u32 le 4181721121) :: (u32 le 4043309087) :: (u32 le 2594117600)
       -- Heap tag 5, as on x86-64 and LLVM: the same words as -3 and -4 with
       -- CMP X1, #5. Without this clause the marker fell to the general case,
       -- which compares the value with a rodata address.
-      arm64 encode instr (NMatchAdt slot _ _ -5) _ _ _ _ _ _ =
+      arm64 encode instr (NIsPrim slot PrimTensor) _ _ _ _ _ _ =
         (arm64 ldr slot 1 slot) :: (u32 le (arm64 movz 0 0 0)) :: (u32 le 3019899009) :: (u32 le 4064283711) :: (u32 le 1409286241) :: (u32 le 4181721121) :: (u32 le 4043314207) :: (u32 le 2594117600)
       arm64 encode instr (NMatchAdt slot off len arity) cur_vaddr _ _ rodata_vaddr _ _ =
         (arm64 ldr slot 0 slot) :: (arm64 mov imm64 1 (rodata_vaddr + off)) :: (arm64 mov imm64 2 len) :: (arm64 mov imm64 3 arity) :: (arm64 bl rt 31 (cur_vaddr + 52))
@@ -507,8 +525,10 @@ fn :: arm64 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         (arm64 ldr slot 0 slot) :: (arm64 bl rt 28 (cur_vaddr + 4))
       arm64 encode instr (NTupleGet slot idx) cur_vaddr _ _ _ _ _ =
         (arm64 ldr slot 0 slot) :: (arm64 mov imm64 1 idx) :: (arm64 bl rt 30 (cur_vaddr + 20))
-      arm64 encode instr (NAdtField slot idx) cur_vaddr _ _ _ _ _ =
-        (arm64 ldr slot 0 slot) :: (arm64 mov imm64 1 idx) :: (arm64 bl rt 32 (cur_vaddr + 20))
+      arm64 encode instr (NAdtField slot idx) cur_vaddr _ _ _ _ _ =  arm64 field call slot idx cur_vaddr
+      arm64 encode instr (NWord1Len slot) cur_vaddr _ _ _ _ _ =  arm64 field call slot (word1 len code) cur_vaddr
+      arm64 encode instr (NWord2Len slot) cur_vaddr _ _ _ _ _ =  arm64 field call slot (word2 len code) cur_vaddr
+      arm64 encode instr (NTensorDim slot k) cur_vaddr _ _ _ _ _ =  arm64 field call slot (tensor dim code k) cur_vaddr
       arm64 encode instr (NPackSeq arity) cur_vaddr _ _ _ _ _ =
         (arm64 mov sp to reg 0) :: (arm64 mov imm64 1 arity) :: (arm64 bl rt 19 (cur_vaddr + 20))
       -- The ARM64 runtime has no Real support yet (rt slot 11 is a NOP).
@@ -525,7 +545,7 @@ fn :: arm64 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         arm64 nop
       arm64 encode instr (NListGet _ _) _ _ _ _ _ _ =
         arm64 nop
-      arm64 encode instr (NEinsumReal _ _ _ _) _ _ _ _ _ _ =
+      arm64 encode instr (NTryEinsumReal _ _ _ _) _ _ _ _ _ _ =
         u32 le (arm64 movz 0 0 0)
       arm64 encode instr (NSortBy _ _) _ _ _ _ _ _ =
         arm64 nop
@@ -553,16 +573,17 @@ fn :: arm64 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         (arm64 lea slot 0 start_slot) :: (arm64 mov imm64 1 count) :: (arm64 bl rt 36 (cur_vaddr + 20))
       arm64 encode instr (NStrInterp start_slot count) cur_vaddr _ _ _ _ _ =
         (arm64 lea slot 0 start_slot) :: (arm64 mov imm64 1 count) :: (arm64 bl rt 18 (cur_vaddr + 20))
-      arm64 encode instr (NIndex base_slot idx_start count) cur_vaddr _ _ _ _ _ =
-        (arm64 lea slot 0 base_slot) :: (arm64 lea slot 1 idx_start) :: (arm64 mov imm64 2 count) :: (arm64 bl rt 38 (cur_vaddr + 24))
+      arm64 encode instr (NIndex base_slot idx_start count) cur_vaddr _ _ _ _ _ =  arm64 index call base_slot idx_start count cur_vaddr
+      arm64 encode instr (NIndexBorrowed base_slot idx_start k) cur_vaddr _ _ _ _ _ =  arm64 index call base_slot idx_start (borrowed index code k) cur_vaddr
       arm64 encode instr (NIndexSet base_slot idx_start count) cur_vaddr _ _ _ _ _ =
         (arm64 mov reg 3 0) :: (arm64 lea slot 0 base_slot) :: (arm64 lea slot 1 idx_start) :: (arm64 mov imm64 2 count) :: (arm64 bl rt 39 (cur_vaddr + 28))
       arm64 encode instr (NSeqSelect mask_off mask_len) cur_vaddr _ _ rodata_vaddr _ _ =
         (arm64 mov imm64 1 (rodata_vaddr + mask_off)) :: (arm64 mov imm64 2 mask_len) :: (arm64 bl rt 40 (cur_vaddr + 32))
       arm64 encode instr (NEinsum start_slot count spec_off spec_len) cur_vaddr _ _ rodata_vaddr _ _ =
         (arm64 lea slot 0 start_slot) :: (arm64 mov imm64 1 count) :: (arm64 mov imm64 2 (rodata_vaddr + spec_off)) :: (arm64 mov imm64 3 spec_len) :: (arm64 bl rt 41 (cur_vaddr + 52))
-      arm64 encode instr (NHadamard op_id lhs_slot subs_off subs_len) cur_vaddr _ _ rodata_vaddr _ _ =
-        (arm64 mov reg 2 0) :: (arm64 mov imm64 0 op_id) :: (arm64 lea slot 1 lhs_slot) :: (arm64 mov imm64 3 (rodata_vaddr + subs_off)) :: (arm64 mov imm64 4 subs_len) :: (arm64 bl rt 42 (cur_vaddr + 56))
+      arm64 encode instr (NHadamard op_id lhs_slot subs_off subs_len) cur_vaddr _ _ rodata_vaddr _ _ =  arm64 hadamard call op_id lhs_slot subs_off subs_len cur_vaddr rodata_vaddr
+      arm64 encode instr (NFused kinds lhs_slot off len) cur_vaddr _ _ rodata_vaddr _ _ =  arm64 hadamard call (fused op code kinds) lhs_slot off len cur_vaddr rodata_vaddr
+      arm64 encode instr (NTryCpuOp unit lhs_slot count) cur_vaddr _ _ rodata_vaddr _ _ =  arm64 hadamard call (cpu op code unit) lhs_slot 0 count cur_vaddr rodata_vaddr
       arm64 encode instr NEnterRegion cur_vaddr _ _ _ _ _ =
         arm64 bl rt 47 cur_vaddr
       arm64 encode instr (NExitRegion quota) cur_vaddr _ _ _ _ _ =

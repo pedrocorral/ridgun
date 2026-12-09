@@ -14,20 +14,20 @@ Joins a list of strings by pairs, so that the cost of building a long text grows
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `join str pairs` | 95 | Takes a list of strings and an accumulator; concatenates the strings two by two and gives the list of the pairs in the same order. | An odd last string is kept alone. |
-| `join str tree` | 100 | Takes a list of strings and gives one string: it calls `join str pairs` again and again until one string is left. Gives `""` for an empty list. | Used for every large IR text of this file. |
+| `join str pairs` | 97 | Takes a list of strings and an accumulator; concatenates the strings two by two and gives the list of the pairs in the same order. | An odd last string is kept alone. |
+| `join str tree` | 102 | Takes a list of strings and gives one string: it calls `join str pairs` again and again until one string is left. Gives `""` for an empty list. | Used for every large IR text of this file. |
 
 ## Rodata String Escaping for LLVM IR Constant (lines 33-82)
 Writes the read-only data of a program as the body of an LLVM `c"..."` constant.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `llvm hex digit` | 580 | Takes a number 0..15 and gives its upper-case hexadecimal digit. Any other number gives `"F"`. | |
-| `llvm escape byte` | 598 | Takes a byte and gives its text in an LLVM string constant: the character itself for 32..126, or `\HH`. | `"` (34), `\` (92), `{` (123) and `}` (125) are always written as `\HH`. A negative byte is taken modulo 256. |
-| `llvm escape chunk` | 605 | Escapes the bytes of a string from `pos` to `end` one by one and appends them to an accumulator. | |
-| `llvm escape range` | 612 | Escapes the bytes of a string from `start` to `end`: ranges of 16 bytes or fewer go to `llvm escape chunk`, longer ranges are cut in two halves. | |
-| `llvm escape rodata` | 620 | Gives the escaped text of the whole rodata string. An empty string gives `\00`. | Must agree with `llvm rodata len`. |
-| `llvm rodata len` | 574 | Gives the length of the rodata array: the length of the string, or 1 for an empty string. | Must agree with `llvm escape rodata` (the one `\00` byte). |
+| `llvm hex digit` | 589 | Takes a number 0..15 and gives its upper-case hexadecimal digit. Any other number gives `"F"`. | |
+| `llvm escape byte` | 607 | Takes a byte and gives its text in an LLVM string constant: the character itself for 32..126, or `\HH`. | `"` (34), `\` (92), `{` (123) and `}` (125) are always written as `\HH`. A negative byte is taken modulo 256. |
+| `llvm escape chunk` | 614 | Escapes the bytes of a string from `pos` to `end` one by one and appends them to an accumulator. | |
+| `llvm escape range` | 621 | Escapes the bytes of a string from `start` to `end`: ranges of 16 bytes or fewer go to `llvm escape chunk`, longer ranges are cut in two halves. | |
+| `llvm escape rodata` | 629 | Gives the escaped text of the whole rodata string. An empty string gives `\00`. | Must agree with `llvm rodata len`. |
+| `llvm rodata len` | 583 | Gives the length of the rodata array: the length of the string, or 1 for an empty string. | Must agree with `llvm escape rodata` (the one `\00` byte). |
 
 ## Runtime Declarations & Pure LLVM IR Runtime Helpers (lines 83-84)
 The heading has no content. The declarations and helpers come from `llvminl` (`llvm inline helper lines`, `llvm helper declaration lines`), used by `emit llvm ir`.
@@ -37,41 +37,43 @@ Turns each native instruction (`N...` constructor of `elf64.ridgun`) into LLVM I
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `llvm bool tag` | 144 | Gives the word of a Bool: 2 for 0 (False), 6 for any other number (True). | |
-| `llvm reg param list` | 87 | Gives the parameter list `i64 %arg_0, i64 %arg_1, ...` for `arity` parameters. | |
-| `llvm unroll clear locals` | 133 | Gives IR that, for each slot from `cur` to `end_slot`, loads the slot, stores 0 in it and calls `@__rg_fast_drop_val` on the value. | Used by `NClearLocals` for 64 slots or fewer. |
-| `llvm unroll init frame reg` | 105 | Gives IR that fills the frame of a `_reg` function: slots below `arity` take `%arg_N`, the other slots take 0. | |
-| `llvm store reg args` | 513 | Gives IR that stores `%arg_0..%arg_(arity-1)` in slots 0..arity-1 of the frame. | Used when the frame is cleared with `llvm.memset` (more than 64 slots). |
-| `llvm load wrapper args` | 494 | Gives IR that loads each argument from `%args` into `%av_N` and stores 0 in its place. | Used by `emit llvm reg wrapper`. |
-| `llvm wrapper arg list` | 501 | Gives the argument list `i64 %av_0, i64 %av_1, ...`. | |
-| `llvm load call args` | 173 | Gives IR that moves `count` call arguments out of the frame from `start_slot`: loads each into `%cav_<step>_<idx>` and stores 0 in the slot. | |
-| `llvm call arg list` | 181 | Gives the argument list `i64 %cav_<step>_0, ...` for a call. | |
-| `llvm unroll epilogue` | 115 | Gives IR that drops every slot of the frame: load, store 0, call `@__rg_fast_drop_val`. | Used for frames of 64 slots or fewer. |
-| `llvm unroll tco copy` | 212 | Gives the inline form of the runtime tail-call copy: take the new arguments out of their slots, drop every slot of the frame, store the arguments in slots 0..arity-1. | Same order of effects as `__rg_rt_tco_copy`. |
-| `llvm tco take args` | 194 | Gives IR that moves `arity` values out of the slots from `start` into `%tcv_<step>_<n>` and stores 0 in each slot. | |
-| `llvm tco drop slots` | 187 | Gives IR that drops slots `cur..num_slots-1`: load, store 0, call `@__rg_fast_drop_val`. | |
-| `llvm tco put args` | 202 | Gives IR that stores `%tcv_<step>_<n>` in slot n, for n below `arity`. | |
-| `llvm tail teardown` | 221 | Gives IR that drops every slot of the frame before a tail call to another function: unrolled for 64 slots or fewer, else one call of `@__rg_rt_epilogue`. | OPT-019. The arguments were moved out before. |
-| `llvm fn has tco` | 68 | True when a list of instructions holds an `NTailCall`. | `NTailCallFn` is not counted. Decides the `inlinehint` attribute in `emit llvm fn linked`. |
-| `llvm builtin call` | 228 | The IR of a call of a built-in, from its owner in the registry (`builtin owner`): a helper by its symbol and the shape of its arguments, or `__rg_rt_builtin` with the number (ADR-0032 rule 1). | |
-| `emit llvm instr` | 240 | Encodes one native instruction as LLVM IR text. Takes the instruction, `step`, the number of slots of the function and the length of the rodata. See the table below for each constructor. | One clause for each form of an instruction. The names in the IR end in `_<step>`. A text is named through `llvm text ref`. |
-| `emit llvm instr list` | 458 | Encodes a list of instructions with `emit llvm instr`; `step` grows by 1 for each instruction. Gives the list of IR texts in order. Four runs of instructions are written as one piece: `str_len v` of a local (clone, store, builtin 10) by `llvm str len peek`; `a == b` and `a != b` of two locals (clone, store, clone, operation 5 or 6) by `llvm text eq peek`; a field of a local record handed to a function that borrows its argument (the six steps of `borrow fixup ins`) by `llvm field lend`; `str_len (field r)` of a local record (field, store, builtin 10) by `llvm field len peek`. | The comments give the reason: the clones and drops around a question that only reads (Vonkeep, item 14, 2026-11-24). `step` grows by the number of instructions of the run. |
-| `llvm str len peek` | 124 | Gives the IR that puts the length of the text in slot `v` in `%acc` without a new hold: when the value is a pointer (not 0, low three bits 0) to a block with tag 1, reads the length from its header and tags it as an Int. Any other value is cloned into `%pk_tmp` and goes to `@__rg_builtin_str_len`. | One text with the blocks `pk_chk`, `pk_fast`, `pk_slow`, `pk_done` of this `step`. |
-| `llvm text eq peek` | 444 | Gives the IR that compares the values of two slots: when both are plain texts (`@__rg_peek_is_text`), calls `@rg_equal` on them where they are and puts the raw True or False of the operation in `%acc`. Any other pair runs `slow`, the IR of the usual four steps. | `llvm eq answer` gives the two raw values. |
-| `llvm eq answer` | 437 | The raw value of an answer: for operation 5 (`==`) 6 when equal and 2 when not; for the other operation (`!=`) 2 when equal and 6 when not. | |
-| `llvm field lend` | 450 | Gives the IR that lends field `idx` of the record in slot `r`: reads the field where it is (`@__rg_adt_field_peek`); when it holds something, stores it in slot `a` (`@__rg_fast_store_slot`), drops slot `scr`, and puts it in `%acc`. Else runs `slow`, the IR of the six steps. | No clone of the field: the caller keeps the record. |
-| `llvm field len peek` | 454 | Gives the IR that puts the length of the text in field `idx` of the record in slot `r` in `%acc`: a field that is a plain text is read where it is (`@__rg_peek_text_len`); any other field is taken with `@__rg_adt_field_fast` into `%pk_tmp` and goes to `@__rg_builtin_str_len`. | |
-| `llvm alloc slots` | 82 | Gives the size of the frame array: the number of slots, or 1 when it is 0 or less. | |
-| `llvm fn attrs` | 520 | Gives the attributes of a function with the `ptr %args` signature: `noinline optnone nounwind` for fid 2 and 3, `nounwind` for the others. | |
-| `emit llvm reg wrapper` | 507 | Gives the function `@__rg_fn_<fid>(ptr %args)` that loads the arguments from `%args` and calls `@__rg_fn_<fid>_reg` with `tailcc`. | Keeps the pointer signature for callers that pass a slot pointer. |
-| `emit llvm fn` | 571 | Gives the IR of one native function with external linkage: `emit llvm fn linked` with `""`. | No call of it is in `src/main/ridgun`. |
-| `emit llvm fn linked` | 531 | Gives the IR of one native function. With fid >= 5 and 0..16 parameters: a `tailcc` function `@__rg_fn_<fid>_reg` with its parameters in registers, plus the wrapper. Otherwise one function `@__rg_fn_<fid>(ptr %args)` that calls `@__rg_rt_init_frame` and `@__rg_rt_epilogue`. | Four cases: (1) `llvm fn hinted` (64 slots or fewer and no `NTailCall`): unrolled frame init and epilogue, `inlinehint`; (2) 64 slots or fewer with `NTailCall`: the same without `inlinehint`; (3) more than 64 slots: `llvm.memset` and `@__rg_rt_epilogue`; (4) fid < 5 or more than 16 parameters. Every case also has the slot `%pk_tmp` (an `alloca i64`) for the pieces of `emit llvm instr list` that read a text where it is. `lk` is the linkage prefix of the `_reg` definition: `""` or `weak_odr ` for a target of `NTailCallFn`; without it LLVM can replace the call by a constant, the call leaves tail position and the stack grows (OPT-019). |
-| `emit llvm fn list` | 1318 | Gives the IR of all functions: collects the fids that are targets of `NTailCallFn`, sorts them, and calls `emit llvm fn list linked`. | |
-| `emit llvm fn list linked` | 1308 | Emits each function with the linkage `llvm target linkage` gives for its fid, with a comment line `; fn <fid>: <name>` in front of it. | Needs the functions in increasing fid order: one pass drops the targets below the current fid. |
-| `llvm drop targets below` | 634 | Removes from the sorted list of targets those below `fid`. | |
-| `llvm target linkage` | 640 | Gives `weak_odr ` when the first target equals `fid`, else `""`. | |
-| `llvm tail targets` | 630 | Collects, over all functions, the fids that `NTailCallFn` instructions call. | |
-| `llvm tail targets in` | 624 | Collects, in one list of instructions, the fid of each `NTailCallFn` with fid >= 5 and 0..16 arguments. | The condition is the same as the fast case of `NTailCallFn` in `emit llvm instr`. |
+| `llvm bool tag` | 146 | Gives the word of a Bool: 2 for 0 (False), 6 for any other number (True). | |
+| `llvm reg param list` | 89 | Gives the parameter list `i64 %arg_0, i64 %arg_1, ...` for `arity` parameters. | |
+| `llvm unroll clear locals` | 135 | Gives IR that, for each slot from `cur` to `end_slot`, loads the slot, stores 0 in it and calls `@__rg_fast_drop_val` on the value. | Used by `NClearLocals` for 64 slots or fewer. |
+| `llvm unroll init frame reg` | 107 | Gives IR that fills the frame of a `_reg` function: slots below `arity` take `%arg_N`, the other slots take 0. | |
+| `llvm store reg args` | 522 | Gives IR that stores `%arg_0..%arg_(arity-1)` in slots 0..arity-1 of the frame. | Used when the frame is cleared with `llvm.memset` (more than 64 slots). |
+| `llvm load wrapper args` | 503 | Gives IR that loads each argument from `%args` into `%av_N` and stores 0 in its place. | Used by `emit llvm reg wrapper`. |
+| `llvm wrapper arg list` | 510 | Gives the argument list `i64 %av_0, i64 %av_1, ...`. | |
+| `llvm load call args` | 175 | Gives IR that moves `count` call arguments out of the frame from `start_slot`: loads each into `%cav_<step>_<idx>` and stores 0 in the slot. | |
+| `llvm call arg list` | 183 | Gives the argument list `i64 %cav_<step>_0, ...` for a call. | |
+| `llvm unroll epilogue` | 117 | Gives IR that drops every slot of the frame: load, store 0, call `@__rg_fast_drop_val`. | Used for frames of 64 slots or fewer. |
+| `llvm unroll tco copy` | 214 | Gives the inline form of the runtime tail-call copy: take the new arguments out of their slots, drop every slot of the frame, store the arguments in slots 0..arity-1. | Same order of effects as `__rg_rt_tco_copy`. |
+| `llvm tco take args` | 196 | Gives IR that moves `arity` values out of the slots from `start` into `%tcv_<step>_<n>` and stores 0 in each slot. | |
+| `llvm tco drop slots` | 189 | Gives IR that drops slots `cur..num_slots-1`: load, store 0, call `@__rg_fast_drop_val`. | |
+| `llvm tco put args` | 204 | Gives IR that stores `%tcv_<step>_<n>` in slot n, for n below `arity`. | |
+| `llvm tail teardown` | 223 | Gives IR that drops every slot of the frame before a tail call to another function: unrolled for 64 slots or fewer, else one call of `@__rg_rt_epilogue`. | OPT-019. The arguments were moved out before. |
+| `llvm fn has tco` | 70 | True when a list of instructions holds an `NTailCall`. | `NTailCallFn` is not counted. Decides the `inlinehint` attribute in `emit llvm fn linked`. |
+| `llvm builtin call` | 230 | The IR of a call of a built-in, from its owner in the registry (`builtin owner`): a helper by its symbol and the shape of its arguments, or `__rg_rt_builtin` with the number (ADR-0032 rule 1). | |
+| `llvm field code` | 243 | `NWord1Len`, `NWord2Len`, `NTensorDim`: call `@__rg_adt_field_neg` with the code of the read (elf64.ridgun). | |
+| `llvm index call` | 248 | `NIndex` and `NIndexBorrowed` of more than two indices: the bounds check and `@__rg_rt_index` with the count or the code of a borrowed read. | |
+| `emit llvm instr` | 252 | Encodes one native instruction as LLVM IR text. Takes the instruction, `step`, the number of slots of the function and the length of the rodata. See the table below for each constructor. | One clause for each form of an instruction. The names in the IR end in `_<step>`. A text is named through `llvm text ref`. |
+| `emit llvm instr list` | 467 | Encodes a list of instructions with `emit llvm instr`; `step` grows by 1 for each instruction. Gives the list of IR texts in order. Four runs of instructions are written as one piece: `str_len v` of a local (clone, store, builtin 10) by `llvm str len peek`; `a == b` and `a != b` of two locals (clone, store, clone, operation 5 or 6) by `llvm text eq peek`; a field of a local record handed to a function that borrows its argument (the six steps of `borrow fixup ins`) by `llvm field lend`; `str_len (field r)` of a local record (field, store, builtin 10) by `llvm field len peek`. | The comments give the reason: the clones and drops around a question that only reads (Vonkeep, item 14, 2026-11-24). `step` grows by the number of instructions of the run. |
+| `llvm str len peek` | 126 | Gives the IR that puts the length of the text in slot `v` in `%acc` without a new hold: when the value is a pointer (not 0, low three bits 0) to a block with tag 1, reads the length from its header and tags it as an Int. Any other value is cloned into `%pk_tmp` and goes to `@__rg_builtin_str_len`. | One text with the blocks `pk_chk`, `pk_fast`, `pk_slow`, `pk_done` of this `step`. |
+| `llvm text eq peek` | 453 | Gives the IR that compares the values of two slots: when both are plain texts (`@__rg_peek_is_text`), calls `@rg_equal` on them where they are and puts the raw True or False of the operation in `%acc`. Any other pair runs `slow`, the IR of the usual four steps. | `llvm eq answer` gives the two raw values. |
+| `llvm eq answer` | 446 | The raw value of an answer: for operation 5 (`==`) 6 when equal and 2 when not; for the other operation (`!=`) 2 when equal and 6 when not. | |
+| `llvm field lend` | 459 | Gives the IR that lends field `idx` of the record in slot `r`: reads the field where it is (`@__rg_adt_field_peek`); when it holds something, stores it in slot `a` (`@__rg_fast_store_slot`), drops slot `scr`, and puts it in `%acc`. Else runs `slow`, the IR of the six steps. | No clone of the field: the caller keeps the record. |
+| `llvm field len peek` | 463 | Gives the IR that puts the length of the text in field `idx` of the record in slot `r` in `%acc`: a field that is a plain text is read where it is (`@__rg_peek_text_len`); any other field is taken with `@__rg_adt_field_fast` into `%pk_tmp` and goes to `@__rg_builtin_str_len`. | |
+| `llvm alloc slots` | 84 | Gives the size of the frame array: the number of slots, or 1 when it is 0 or less. | |
+| `llvm fn attrs` | 529 | Gives the attributes of a function with the `ptr %args` signature: `noinline optnone nounwind` for fid 2 and 3, `nounwind` for the others. | |
+| `emit llvm reg wrapper` | 516 | Gives the function `@__rg_fn_<fid>(ptr %args)` that loads the arguments from `%args` and calls `@__rg_fn_<fid>_reg` with `tailcc`. | Keeps the pointer signature for callers that pass a slot pointer. |
+| `emit llvm fn` | 580 | Gives the IR of one native function with external linkage: `emit llvm fn linked` with `""`. | No call of it is in `src/main/ridgun`. |
+| `emit llvm fn linked` | 540 | Gives the IR of one native function. With fid >= 5 and 0..16 parameters: a `tailcc` function `@__rg_fn_<fid>_reg` with its parameters in registers, plus the wrapper. Otherwise one function `@__rg_fn_<fid>(ptr %args)` that calls `@__rg_rt_init_frame` and `@__rg_rt_epilogue`. | Four cases: (1) `llvm fn hinted` (64 slots or fewer and no `NTailCall`): unrolled frame init and epilogue, `inlinehint`; (2) 64 slots or fewer with `NTailCall`: the same without `inlinehint`; (3) more than 64 slots: `llvm.memset` and `@__rg_rt_epilogue`; (4) fid < 5 or more than 16 parameters. Every case also has the slot `%pk_tmp` (an `alloca i64`) for the pieces of `emit llvm instr list` that read a text where it is. `lk` is the linkage prefix of the `_reg` definition: `""` or `weak_odr ` for a target of `NTailCallFn`; without it LLVM can replace the call by a constant, the call leaves tail position and the stack grows (OPT-019). |
+| `emit llvm fn list` | 1327 | Gives the IR of all functions: collects the fids that are targets of `NTailCallFn`, sorts them, and calls `emit llvm fn list linked`. | |
+| `emit llvm fn list linked` | 1317 | Emits each function with the linkage `llvm target linkage` gives for its fid, with a comment line `; fn <fid>: <name>` in front of it. | Needs the functions in increasing fid order: one pass drops the targets below the current fid. |
+| `llvm drop targets below` | 643 | Removes from the sorted list of targets those below `fid`. | |
+| `llvm target linkage` | 649 | Gives `weak_odr ` when the first target equals `fid`, else `""`. | |
+| `llvm tail targets` | 639 | Collects, over all functions, the fids that `NTailCallFn` instructions call. | |
+| `llvm tail targets in` | 633 | Collects, in one list of instructions, the fid of each `NTailCallFn` with fid >= 5 and 0..16 arguments. | The condition is the same as the fast case of `NTailCallFn` in `emit llvm instr`. |
 
 ### `emit llvm instr`: what each instruction becomes
 
@@ -98,32 +100,32 @@ Each form ends by storing its result in `%acc` unless the row says otherwise. "s
 | `NMatchReal` / `NMatchStr` | Call `@__rg_rt_match_real` / `@__rg_rt_match_str` with the slot value and the address of the text (`llvm text ref`) and its length. |
 | `NMatchBool slot b` | Compare the slot with `llvm bool tag b`; store 0 or 1. |
 | `NMatchEmpty` / `NMatchNonEmpty` / `NMatchTuple slot arity` | Call `@__rg_match_empty_fast` / `@__rg_match_nonempty_fast` / `@__rg_rt_match_tuple`. |
-| `NMatchAdt slot _ _ -1` | `and` the slot value with 1. |
-| `NMatchAdt slot _ _ -2` | `(value and -5) == 2`. |
-| `NMatchAdt slot _ _ -3` / `-4` / `-5` | Call `@__rg_match_heap_tag` with tag 1 / 0 / 5. |
+| `NIsPrim slot PrimInt` | `and` the slot value with 1. |
+| `NIsPrim slot PrimBool` | `(value and -5) == 2`. |
+| `NIsPrim slot PrimText` / `PrimReal` / `PrimTensor` | Call `@__rg_match_heap_tag` with tag 1 / 0 / 5. |
 | `NMatchAdt slot off len arity` | Call `@__rg_match_adt_fast` with the address of the name (`llvm text ref`) and the arity. |
 | `NListHead` / `NListTail` / `NTupleGet slot idx` | Call `@__rg_list_head_fast` / `@__rg_rt_list_tail` / `@__rg_rt_tuple_get`. |
 | `NAdtField slot idx` | Call `@__rg_adt_field_neg` when idx < 0, else `@__rg_adt_field_fast`. |
 | `NPackSeq arity` | Call `@__rg_rt_pack_seq(%frame, arity)`. |
 | `NRealToBits` / `NRealFromBits` | Call `@__rg_real_to_int_bits` / `@__rg_real_from_bits` on `%acc`. |
-| `NGtConv slot mode` | Call the function `llvm gt conv fn mode` gives, with the extra argument of `llvm gt conv extra mode`. |
+| `NGtConv slot kind` | Call the function `llvm gt conv fn kind` gives, with the extra argument of `llvm gt conv extra kind`. |
 | `NIsList` / `NIsGen` | Call `@__rg_is_list` / `@__rg_is_gen`. |
 | `NSortBy slot mode` | Call `@__rg_sort_by(slot value, value of slot + 1, mode)`. |
 | `NListGet base idx` / `NListSet base idx` | Call `@__rg_list_get` / `@__rg_list_set` (the set also passes `%acc`). |
 | `NAsBool` / `NNot` / `NOut` | Call `@__rg_fast_as_bool` / `@__rg_not_op` / `@__rg_rt_out` on `%acc`. |
-| `NBinOp op lhs_slot` | For op 14, 15, 16: move the left value out of its slot and call `@__rg_bin_op_u64_or_slow`. Else call `@__rg_fast_bin_op(op, slot address, %acc)`. |
+| `NBinOp op lhs_slot` | For an operator that takes its left operand (`binop id moves left`, ast.ridgun: concatenation, flat join, product of matrices): move the left value out of its slot and call `@__rg_bin_op_u64_or_slow`. Else call `@__rg_fast_bin_op(op, slot address, %acc)`. |
 | `NAdtSet rec_slot idx` | Call `@__rg_rt_adt_set`. |
 | `NMakeList _ 0` / `start 1` / `start count` | `@__rg_make_empty_list` / `@__rg_make_list_1` (the slot is moved out) / `@__rg_rt_make_list`. |
 | `NMakeTuple start 2` / `start count` | `@__rg_make_tuple_2` (both slots moved out) / `@__rg_rt_make_tuple`. |
 | `NMakeTensor`, `NMakeAdt`, `NEcho`, `NStrInterp` | Call `@__rg_rt_make_tensor`, `@__rg_rt_make_adt`, `@__rg_rt_echo`, `@__rg_rt_str_interp`. |
-| `NIndex base idx -1` / `-2` | Call `@__rg_tensor_index_1d` / `_2d` with the base value (borrowed) and the index slots. |
+| `NIndexBorrowed base idx 1` / `2` | Call `@__rg_tensor_index_1d` / `_2d` with the base value (borrowed) and the index slots. |
 | `NIndex base idx count` | Call `@__rg_tensor_bounds`, then `@__rg_rt_index`. |
 | `NIndexSet base idx 1` / `2` | Call `@__rg_tensor_index_set_1d` / `_2d`. |
 | `NIndexSet base idx count` | Convert `%acc` with `@__rg_real_to_int_bits`, call `@__rg_tensor_bounds`, then `@__rg_rt_index_set`. |
 | `NSeqSelect off len` | Call `@__rg_rt_seq_select(%acc, mask address, length)`; the mask address through `llvm text ref`. |
-| `NEinsum` / `NEinsumReal` | Call `@__rg_fast_einsum` / `@__rg_fast_einsum_real`; the spec address through `llvm text ref`. |
-| `NHadamard op ...`, op < 0 | A processor operation (FR-COMP-034): call `@__rg_cpu_unit_<-1 - op>(slot address)`, the code `cpuop.ridgun` wrote. |
-| `NHadamard op slot off _`, op >= 1000 | Call the fused function `@__rg_fuse_<off>_<op - 1000>(slot address)`. |
+| `NEinsum` / `NTryEinsumReal` | Call `@__rg_fast_einsum` / `@__rg_fast_einsum_real`; the spec address through `llvm text ref`. |
+| `NTryCpuOp unit slot count` | A processor operation (FR-COMP-034): call `@__rg_cpu_unit_<unit>(slot address)`, the code `cpuop.ridgun` wrote. |
+| `NFused kinds slot off _` | Call the fused function `@__rg_fuse_<off>_<kinds>(slot address)`. |
 | `NHadamard op slot off len`, other | Call `@__rg_rt_hadamard`. |
 | `NEnterRegion` / `NExitRegion quota` | Call `@__rg_rt_enter_region` / `@__rg_rt_exit_region(quota, %acc)`. |
 | `NCallFn fid start count` | fid >= 5 and 0..16 arguments: move the arguments out of the frame and `call tailcc @__rg_fn_<fid>_reg`. Else `call @__rg_fn_<fid>(slot address)`. |
@@ -136,101 +138,101 @@ Each form ends by storing its result in `%acc` unless the row says otherwise. "s
 | `NReturn` | Branch to `epilogue_exit`. |
 
 ## Fused element-wise expressions (FR-COMP-031) (lines 576-1230)
-`NHadamard (1000 + kinds) slot off len` runs the program whose text is in the rodata at `off`, on tensors of the element kinds in `kinds` (format and meaning: `src/main/runtime/core/fuse.ll`). Here each program with its kinds becomes a function `@__rg_fuse_<off>_<kinds>` of the module: one loop over untagged elements, with no call inside, so that `opt` can use vector instructions. The runtime keeps the general routine (`rg_fuse`) for the other back ends; both must give the same result. The section ends with `emit llvm ir`, which writes the whole module.
+`NFused kinds slot off len` runs the program whose text is in the rodata at `off`, on tensors of the element kinds in `kinds` (format and meaning: `src/main/runtime/core/fuse.ll`). Here each program with its kinds becomes a function `@__rg_fuse_<off>_<kinds>` of the module: one loop over untagged elements, with no call inside, so that `opt` can use vector instructions. The runtime keeps the general routine (`rg_fuse`) for the other back ends; both must give the same result. The section ends with `emit llvm ir`, which writes the whole module.
 
 Types: `RFz` is one token of a program (`FzT mode leaf`, `FzS leaf`, `FzC n`, `FzX op`, `FzW n`, `FzL n`, `FzO n`, `FzG leaf`, `FzR op`, `FzN leaf`, `FzF out leaf`, `FzV leaf n`, `FzK kind`, `FzY leaf`, `FzD out leaf`). `RFzSt` is the state of `fz body`: names on the stack, their kinds, the values set by `w`, the kinds of the results, the flags of indices outside their tensor, and the lines. Kind letters: `R` double, `B` i8, `H` i16, `W` i32, `N` i64, `""` a number that has not met a tensor yet.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `fz scan` | 688 | Reads the program text from `pos` and gives the list of tokens; `nl` counts the leaves read so far. | |
-| `fz tok` | 667 | Takes one character code and appends its token: `e`/`p`/`u` a tensor leaf of mode 0/1/2, `g` gather, `s` scalar, `c<n>` constant, `x<n>` operator, `w<n>` set local, `l<n>` get local, `o` output, `y` scatter, `k<n>` kind change, `v<n>` scalar that grows by n each run, `n` run count, `f<n>` result feeds leaf n, `d<n>` after `o`: that result is written into the tensor of leaf slot n (`FzD`), `r<n>` reduction. Any other character is skipped. | A number after a letter ends at a space (`fz num end`). |
-| `fz outs` | 656 | Counts the `FzO` tokens. 0 means the program gives one tensor, the value left on the stack. | |
-| `fz num end` | 661 | Gives the position of the first space at or after `pos`, or `len`. | |
-| `fz num` | 650 | Reads a decimal integer between `pos` and `end`, with an optional `-`. | |
-| `fz digits` | 645 | Reads decimal digits between `pos` and `end` into an accumulator. | |
-| `fz kind letter` | 717 | Gives the kind letter of a kind number: 2 `R`, 3 `B`, 4 `H`, 5 `W`, other `N`. | Inverse of `fz kind num`. |
-| `fz kind num` | 730 | Gives the kind number of a letter: `R` 2, `B` 3, `H` 4, `W` 5, other 1. | |
-| `fz kind digit` | 1240 | Gives digit `n` of `kinds` in base 8. | A leaf index above 19 reads digit 19. |
-| `fz leaf kinds` | 1246 | Gives, for each leaf in order, its kind letter: tensors (`FzT`, `FzY`, `FzG`) take the next digit of `kinds`; numbers (`FzS`, `FzN`, `FzV`) give `""`. | |
-| `fz ty` | 801 | Gives the LLVM type of a kind letter: `double`, `i8`, `i16`, `i32`, else `i64`. | |
-| `fz lg` | 724 | Gives log2 of the element size in bytes: `B` 0, `H` 1, `W` 2, other 3. | |
-| `fz bits` | 846 | Gives the width in bits of a kind: 8, 16, 32 or 64. | |
-| `fz align` | 808 | Gives the alignment written on loads and stores: 8 for `R` and `N`, 1 for the others. | |
-| `fz model` | 1256 | Gives the leaf index of the first tensor of mode 0 (the shape of the result), or 0. | |
-| `fz nested` | 710 | True when the program has a tensor of mode 1 or 2 (of the first or the last dimensions only). | |
-| `fz count leaf` | 694 | Gives the leaf that says how many times the program runs (`FzN`), or -1 when it runs once. | |
-| `fz fed leaves` | 770 | Gives the list of leaves that a result feeds (`FzF`). | |
-| `fz feeder` | 1151 | Gives the result that feeds a given leaf, or -1. | |
-| `fz reduces` | 1270 | True when the program has a reduction (`FzR`). | |
-| `fz scatters` | 705 | True when the program writes by index (`FzY`). | |
-| `fz gathers` | 699 | True when the program reads or writes by index (`FzG` or `FzY`). | |
-| `fz load leaves` | 747 | Gives the IR that loads every leaf: a tensor gives its elements `%p<i>` and their number `%n<i>` (`fz load tensor`); a number gives its word `%w<i>` through `@rg_raw_word`. Also fills `%lk` with the kind of each leaf that can take a result. | `FzY` is loaded as `FzG`, `FzV` as `FzN`. |
-| `fz take kind` | 741 | Gives the kind number of a leaf that can take a result (mode 0 and eligible), else 0. | |
-| `fz load tensor` | 737 | Gives the IR that opens tensor leaf `i` with `@rg_fuse_open`: `%p<i>`, `%n<i>`, `%z<i>` (empty), `%q<i>` (count, at least 1), and stores `tk` in `%lk`. | |
-| `fz checks` | 777 | Gives the name of the last check and the IR of the shape checks: a mode 0 tensor has `%total` elements; a mode 1 tensor divides the number of rows; a mode 2 tensor is a whole number of rows. | Also defines `%per<i>` and `%blk<i>` used by `fz row heads`. |
-| `fz empty tables` | 788 | Gives the name and IR of the flag "a tensor that is read by index has no elements". | Every index is then outside it. |
-| `fz row heads` | 1129 | Gives the IR a row needs before its elements: the element of each mode 1 tensor (`%pv<i>`) and the start of the row in each mode 2 tensor (`%ub<i>`). | |
-| `fz body` | 985 | Walks the tokens and gives the state with the IR of the expression on element `%e` (`%j` inside its row). Each token pushes, pops or stores: tensor loads, constants, operators (`fz op`), locals, outputs (`store` in `%rp<o>`), gathers and scatters with a bounds flag `%gb<n>`, kind changes, reductions. | Loads and stores carry `!llvm.access.group !7001`, except the store of a scatter. After a scatter the list of results is `["!"]`; after a reduction it is `["=<kind>"]`. |
-| `fz join lines` | 974 | Gives the IR that joins a value with the reduction of the elements before (`%acc`) into `%acc1`: for doubles, minimum (op 30), maximum (31) or sum; for integers through `fz join wide` and `fz join int`. | |
-| `fz join wide` | 956 | Gives the IR that makes `%jv`, the value as an i64 (`zext` for a narrow kind). | |
-| `fz join int` | 962 | Gives the IR of the integer join: signed minimum (30), signed maximum (31) or sum. | |
-| `fz join start` | 1194 | Gives the start of the `phi` of a reduction: 0 for a sum; for minimum and maximum the value no element can pass (+infinity, -infinity, largest and smallest i64). | |
-| `fz reduce id` | 1207 | Gives the operator of the first `FzR` token, or 0. | |
-| `fz op kind` | 796 | Gives the kind of the result of an operator: that of the operand that has one; two numbers give `N`. | |
-| `fz typed name` | 830 | Gives the name of a value as an operand of kind `k`: a constant `#n` is written in that kind (`fz const`); a leaf word is used as is for `N`, else under the new name `%t<side><n>`. | Pairs with `fz typed line`. |
-| `fz typed line` | 813 | Gives the IR line that makes `%t<side><n>`: `bitcast` to double for `R`, `trunc` for a narrow integer; nothing for a constant, for `N`, or for a value that has a kind. | Must agree with `fz typed name`. |
-| `fz widened name` | 943 | Gives the name of a value after `as <kind>`: the same name when the kind does not change, else `%kv<n>`. | Pairs with `fz widened line`. |
-| `fz widened line` | 949 | Gives the IR line of `as <kind>`: `trunc` to a narrower integer, `zext` to a wider one. | A number takes the kind as with an operator. |
-| `fz index name` | 928 | Gives the name of a value used as an index (an i64): the constant, the value itself, or `%gi<n>`. | Pairs with `fz index line`. |
-| `fz index line` | 935 | Gives the IR that makes `%gi<n>`: `fptoui` from a double, `zext` from a narrow integer. | |
-| `fz loc name` | 915 | Gives the name of the value that `w<n>` stored, or `undef`. | |
-| `fz loc kind` | 921 | Gives the kind of the value that `w<n>` stored, or `""`. | |
-| `fz const` | 821 | Writes an integer as an element of a kind: wrapped to 8, 16 or 32 bits, with `.0` for a double, as is for i64. | |
-| `fz op` | 888 | Gives the IR of one operator on two operands of a kind. Doubles: 0 add, 1 sub, 2 mul, other div. Integers: 0 add, 1 sub, 2 mul, 3 div, 4 rem, 11 and, 12 or, 17 shl, 18 lshr, 19 rotate right, 20 rotate left, 21 high half of the product, 22 and 23 carry-less product (low and high half), other xor. | i64 division and remainder give 0 for a divisor of 0; a divisor of -1 gives the negation (division) or 0 (remainder). Narrow kinds use unsigned division (`fz udiv op`). |
-| `fz clmul op` | 878 | Gives the IR of the carry-less product of two narrow elements: widen both to i64, call `@__rg_clmul`, shift right by `shift`, cut to the element. | |
-| `fz mulhi op` | 869 | Gives the IR of the high half of a product: both operands widened to twice the width. | |
-| `fz plain op` | 852 | Gives one IR line `%x<n> = <name> <type> a, b`. | |
-| `fz shift op` | 857 | Gives the IR of a shift with the count masked to the width minus 1. | |
-| `fz rot op` | 863 | Gives the IR of a rotation: a call of `@llvm.fshr.<type>` or `@llvm.fshl.<type>` with the value twice. | The declarations are in `llvm fuse defs` (line 1214): `fshl` for i8, i16, i32 and `fshr` for i8, i16 only. |
-| `fz udiv op` | 883 | Gives the IR of an unsigned division or remainder that gives 0 for a divisor of 0. | |
-| `fz finish` | 838 | For a program without `o`: stores the value left on the stack in `%rp0` and records its kind as the one result. Other states pass. | |
-| `fz st outs` | 1080 | Gives the kinds of the results of a state. | |
-| `fz st flags` | 1189 | Gives the bounds flags of a state. | |
-| `fz st code` | 1181 | Gives the IR lines of a state. | |
-| `fz results` | 1067 | Gives the IR that makes the result tensors; `%rp<j>` are their elements. For each result: `fz result line` (with its destination from `fz dest leaf`), then `@rg_fuse_data`. | Comment: the loop is the same for both kinds of result; it reads element i of every leaf before it writes element i of a result. |
-| `fz result line` | 1057 | A result with a destination (0 or more): `%res<j> = call @rg_fuse_into(slots, leaf, kind, shape tensor, its element size)`, the tensor of that leaf whoever holds it. Else `@rg_fuse_take`, a leaf that nothing else holds or a new tensor. | |
-| `fz dest leaf` | 1051 | Gives the leaf slot result `j` is written into (the first `FzD j leaf`); -1 when it has none. | |
-| `fz give` | 1107 | Takes the number of results and the tokens. Gives the IR of the return: `ret i64 %res0` for a program with no `o` token (`nout` 0: one result); `ret i64 0`, the unit, when every result has a destination (`fz all dests`), with no tuple; else a tuple of the results made with `@__rg_rt_make_tuple`. | Comment: a result with a destination (`a_i = e`) is no value: the tensor was lent (compiler.ridgun, `fuse lend leaves`) and its name holds it. Up to 1.0.86 the second parameter was a number that was not used, and a destination came back as a result. The runtime routine `rg_fuse` (fuse.ll) gives the same values. |
-| `fz all dests` | 1092 | True when every result from `j` up to `nout` has a destination (`fz dest leaf` is 0 or more). | `fz dest leaf` walks the tokens for each result. Recursive call on the right side of `and`. |
-| `fz give stores` | 1097 | Gives the IR that fills the array for the tuple: `%res<j>` for a result, 0 (the unit) at the place of a result with a destination. | Takes the tokens since 1.0.87. `fz dest leaf` walks the tokens for each result. |
-| `fz row shape` | 1043 | For a nested program, gives the IR of `%inner` (size of the last dimension, from `@rg_fuse_last`) and `%outer` (number of rows). | |
-| `fz chk name` | 1047 | Gives the first part (a name) of a pair. | |
-| `fz chk code` | 1083 | Gives the second part (the lines) of a pair. | |
-| `fz bad lines` | 1185 | Gives the IR that joins the flags of one element with those of the elements before (`%bad`) into `%bad1`. | |
-| `fz loop mark` | 1122 | Gives `, !llvm.loop !7002` (the elements are independent), or nothing for a program that writes by index. | A scatter runs its elements in order. |
-| `llvm fuse loops` | 1139 | Gives the IR of the loop. Not nested: one loop over `%e` up to `%total`, with the `%bad` and reduction `phi`. Nested: an outer loop over rows `%o` with `fz row heads`, and an inner loop over `%j`. | |
-| `fz elig leaves` | 765 | Gives the leaves that can take a result: `[-1]` (any) for a program that runs once, else the leaves a result feeds. | |
-| `fz ptr prefix` | 1037 | Gives the prefix of the element pointer of a mode 0 leaf: `%p` for a program that runs once, `%src` for one that runs several times. | |
-| `llvm fuse loops pick` | 1176 | Chooses `llvm fuse loops` (the program runs once) or `llvm fuse repeat loops`. | |
-| `fz repeat bad` | 1173 | Gives the IR that keeps the bounds flag in memory (`%badp`) across the runs of a repeated program. | |
-| `llvm fuse repeat loops` | 1158 | Gives the IR of a program that runs `reps` times (FR-COMP-031): the elements go in pieces of 256, and each piece runs all its times before the next. The first time a leaf is read where it is (`%p`); after it, a leaf that a result feeds is read in that result (`%src`). `FzV` leaves get `%wv<i>` = word + run number times the step. | The piece size 256 keeps the values in the first cache (comment). The `phi` line of a tensor leaf (`%src<i>`) is put in front of the lines collected so far, so every `phi` of the block `rhead` comes before the lines of the numbers that move (`%wm<i>`, `%wv<i>`). Up to 1.0.86 it was appended, and a tensor read after a moving number gave a module that LLVM refused. |
-| `fz src after` | 1145 | Gives the pointer a fed leaf reads after the first run: `%rp<out>`, or `%p<leaf>` when no result feeds it. | |
-| `llvm fuse fn` | 1275 | Takes the rodata offset, length, kinds and program text; scans the tokens and decides whether the program runs in the runtime (see `llvm fuse fn pick`). | |
-| `llvm fuse fn pick` | 1263 | True case: gives a function `@__rg_fuse_<off>_<kinds>` that only calls `@__rg_rt_hadamard(1000 + kinds, ...)`. False case: `llvm fuse fn of`. | Runs in the runtime: a nested program that reads by index, reduces or repeats; a repeated reduction; a scatter that repeats or reduces. |
-| `llvm fuse fn of` | 1221 | Gives the IR of a fused program: the dispatch function and three copies of the same body (`_b` plain, `_x` AVX2, `_z` AVX-512). The body loads the leaves, checks the shapes (`@rg_fuse_shapes` on failure), makes the results, checks empty index tables (`@rg_oob`), runs the loop, drops the slots (`@rg_drop_slots`) and returns. | `fz finish` is called with n = 9000 for the names of the final store. |
-| `fz tensor outs` | 1075 | Gives the result kinds that need a result tensor: none for a reduction (`=<kind>`) or a scatter (`!`). | |
-| `fz acc phi` | 1202 | Gives the `phi` line of `%acc` for a reduction, else nothing. | |
-| `fz give or number` | 1113 | Gives the return IR: 0 for a scatter; a boxed double (`@rg_real`) or integer (`@__rg_box_i64`) for a reduction, 0 when there are no elements; else `fz give` with the tokens (a third parameter since 1.0.87). | |
-| `fz done check` | 1087 | Gives the IR after the loop that jumps to `oob` when an index was outside its tensor. Nothing for a nested program. | A repeated program reads the flag from `%badp`. |
-| `llvm fuse head` | 1218 | Gives the first lines of one copy `@__rg_fuse_<off>_<kinds>_<v>` with `nounwind noinline` and the given target attributes. | |
-| `llvm fuse dispatch` | 1212 | Gives `@__rg_fuse_<off>_<kinds>`: calls `@rg_cpu_level` and calls `_x` for level 3, `_z` for level 4, `_b` otherwise. | `rg_cpu_level` is in `fuse.ll`. |
-| `llvm fuse progs` | 1301 | Collects, over all functions, one `NHadamard` instruction for each distinct pair of rodata offset and op (>= 1000). | `seen` holds `"<off>_<op>"`. |
-| `llvm fuse progs next` | 1290 | Passes the pair `(seen, acc)` of one function on to `llvm fuse progs`. | |
-| `llvm fuse progs in` | 1293 | Collects the fused programs of one list of instructions; gives `(seen, acc)`. | |
-| `llvm fuse defs` | 1285 | Gives the IR of all fused programs: first the declarations of the runtime functions they call (`rg_cpu_level`, `rg_fuse_open`, `rg_fuse_data`, `rg_fuse_last`, `rg_fuse_take`, `rg_fuse_into`, `rg_fuse_shapes`, `rg_oob`, `rg_real`, `rg_raw_word`, `rg_drop_slots`), the `llvm.fshl`/`fshr` intrinsics, and the metadata `!7001` and `!7002`; then one definition for each program. Gives nothing when there is no program. | Declares `fshl` for i8, i16, i32 and `fshr` for i8, i16; `fshr.i32` and the i64 forms are not declared here. |
-| `llvm fuse def list` | 1280 | Calls `llvm fuse fn` for each collected program with its text cut from the rodata. | |
-| `llvm module head` | 1324 | The first lines of a module: the data layout and the triple of the target (`llvm path target`, target.ridgun). Up to 1.1.30 written twice in this file, and a table of triples of 14 names (`llvm target triple`) that nothing called. | |
-| `emit llvm ir` | 1327 | Takes a native program and the IR text of the processor operations (`cpu_ir`); gives the whole module: data layout and triple (x86-64 Linux, fixed), `@__rg_page0` (pointers to the main, spawn, call2 and binop functions, then 3936 zero bytes, in section `.rg_page0`), `@__rg_rodata`, the inline helpers and helper declarations from `llvminl`, the fused programs, `cpu_ir`, the functions, and `!0 = !{}`. | First marks the builtins the runtime owns with `x86 mark ir fns False` (as the pure encoder does). `@__rg_page0` must agree with the linker script (address 0x400080) and with page 0 of `elf64.ridgun`. |
+| `fz scan` | 697 | Reads the program text from `pos` and gives the list of tokens; `nl` counts the leaves read so far. | |
+| `fz tok` | 676 | Takes one character code and appends its token: `e`/`p`/`u` a tensor leaf of mode 0/1/2, `g` gather, `s` scalar, `c<n>` constant, `x<n>` operator, `w<n>` set local, `l<n>` get local, `o` output, `y` scatter, `k<n>` kind change, `v<n>` scalar that grows by n each run, `n` run count, `f<n>` result feeds leaf n, `d<n>` after `o`: that result is written into the tensor of leaf slot n (`FzD`), `r<n>` reduction. Any other character is skipped. | A number after a letter ends at a space (`fz num end`). |
+| `fz outs` | 665 | Counts the `FzO` tokens. 0 means the program gives one tensor, the value left on the stack. | |
+| `fz num end` | 670 | Gives the position of the first space at or after `pos`, or `len`. | |
+| `fz num` | 659 | Reads a decimal integer between `pos` and `end`, with an optional `-`. | |
+| `fz digits` | 654 | Reads decimal digits between `pos` and `end` into an accumulator. | |
+| `fz kind letter` | 726 | Gives the kind letter of a kind number: 2 `R`, 3 `B`, 4 `H`, 5 `W`, other `N`. | Inverse of `fz kind num`. |
+| `fz kind num` | 739 | Gives the kind number of a letter: `R` 2, `B` 3, `H` 4, `W` 5, other 1. | |
+| `fz kind digit` | 1249 | Gives digit `n` of `kinds` in base 8. | A leaf index above 19 reads digit 19. |
+| `fz leaf kinds` | 1255 | Gives, for each leaf in order, its kind letter: tensors (`FzT`, `FzY`, `FzG`) take the next digit of `kinds`; numbers (`FzS`, `FzN`, `FzV`) give `""`. | |
+| `fz ty` | 810 | Gives the LLVM type of a kind letter: `double`, `i8`, `i16`, `i32`, else `i64`. | |
+| `fz lg` | 733 | Gives log2 of the element size in bytes: `B` 0, `H` 1, `W` 2, other 3. | |
+| `fz bits` | 855 | Gives the width in bits of a kind: 8, 16, 32 or 64. | |
+| `fz align` | 817 | Gives the alignment written on loads and stores: 8 for `R` and `N`, 1 for the others. | |
+| `fz model` | 1265 | Gives the leaf index of the first tensor of mode 0 (the shape of the result), or 0. | |
+| `fz nested` | 719 | True when the program has a tensor of mode 1 or 2 (of the first or the last dimensions only). | |
+| `fz count leaf` | 703 | Gives the leaf that says how many times the program runs (`FzN`), or -1 when it runs once. | |
+| `fz fed leaves` | 779 | Gives the list of leaves that a result feeds (`FzF`). | |
+| `fz feeder` | 1160 | Gives the result that feeds a given leaf, or -1. | |
+| `fz reduces` | 1279 | True when the program has a reduction (`FzR`). | |
+| `fz scatters` | 714 | True when the program writes by index (`FzY`). | |
+| `fz gathers` | 708 | True when the program reads or writes by index (`FzG` or `FzY`). | |
+| `fz load leaves` | 756 | Gives the IR that loads every leaf: a tensor gives its elements `%p<i>` and their number `%n<i>` (`fz load tensor`); a number gives its word `%w<i>` through `@rg_raw_word`. Also fills `%lk` with the kind of each leaf that can take a result. | `FzY` is loaded as `FzG`, `FzV` as `FzN`. |
+| `fz take kind` | 750 | Gives the kind number of a leaf that can take a result (mode 0 and eligible), else 0. | |
+| `fz load tensor` | 746 | Gives the IR that opens tensor leaf `i` with `@rg_fuse_open`: `%p<i>`, `%n<i>`, `%z<i>` (empty), `%q<i>` (count, at least 1), and stores `tk` in `%lk`. | |
+| `fz checks` | 786 | Gives the name of the last check and the IR of the shape checks: a mode 0 tensor has `%total` elements; a mode 1 tensor divides the number of rows; a mode 2 tensor is a whole number of rows. | Also defines `%per<i>` and `%blk<i>` used by `fz row heads`. |
+| `fz empty tables` | 797 | Gives the name and IR of the flag "a tensor that is read by index has no elements". | Every index is then outside it. |
+| `fz row heads` | 1138 | Gives the IR a row needs before its elements: the element of each mode 1 tensor (`%pv<i>`) and the start of the row in each mode 2 tensor (`%ub<i>`). | |
+| `fz body` | 994 | Walks the tokens and gives the state with the IR of the expression on element `%e` (`%j` inside its row). Each token pushes, pops or stores: tensor loads, constants, operators (`fz op`), locals, outputs (`store` in `%rp<o>`), gathers and scatters with a bounds flag `%gb<n>`, kind changes, reductions. | Loads and stores carry `!llvm.access.group !7001`, except the store of a scatter. After a scatter the list of results is `["!"]`; after a reduction it is `["=<kind>"]`. |
+| `fz join lines` | 983 | Gives the IR that joins a value with the reduction of the elements before (`%acc`) into `%acc1`: for doubles, minimum (op 30), maximum (31) or sum; for integers through `fz join wide` and `fz join int`. | |
+| `fz join wide` | 965 | Gives the IR that makes `%jv`, the value as an i64 (`zext` for a narrow kind). | |
+| `fz join int` | 971 | Gives the IR of the integer join: signed minimum (30), signed maximum (31) or sum. | |
+| `fz join start` | 1203 | Gives the start of the `phi` of a reduction: 0 for a sum; for minimum and maximum the value no element can pass (+infinity, -infinity, largest and smallest i64). | |
+| `fz reduce id` | 1216 | Gives the operator of the first `FzR` token, or 0. | |
+| `fz op kind` | 805 | Gives the kind of the result of an operator: that of the operand that has one; two numbers give `N`. | |
+| `fz typed name` | 839 | Gives the name of a value as an operand of kind `k`: a constant `#n` is written in that kind (`fz const`); a leaf word is used as is for `N`, else under the new name `%t<side><n>`. | Pairs with `fz typed line`. |
+| `fz typed line` | 822 | Gives the IR line that makes `%t<side><n>`: `bitcast` to double for `R`, `trunc` for a narrow integer; nothing for a constant, for `N`, or for a value that has a kind. | Must agree with `fz typed name`. |
+| `fz widened name` | 952 | Gives the name of a value after `as <kind>`: the same name when the kind does not change, else `%kv<n>`. | Pairs with `fz widened line`. |
+| `fz widened line` | 958 | Gives the IR line of `as <kind>`: `trunc` to a narrower integer, `zext` to a wider one. | A number takes the kind as with an operator. |
+| `fz index name` | 937 | Gives the name of a value used as an index (an i64): the constant, the value itself, or `%gi<n>`. | Pairs with `fz index line`. |
+| `fz index line` | 944 | Gives the IR that makes `%gi<n>`: `fptoui` from a double, `zext` from a narrow integer. | |
+| `fz loc name` | 924 | Gives the name of the value that `w<n>` stored, or `undef`. | |
+| `fz loc kind` | 930 | Gives the kind of the value that `w<n>` stored, or `""`. | |
+| `fz const` | 830 | Writes an integer as an element of a kind: wrapped to 8, 16 or 32 bits, with `.0` for a double, as is for i64. | |
+| `fz op` | 897 | Gives the IR of one operator on two operands of a kind. Doubles: 0 add, 1 sub, 2 mul, other div. Integers: 0 add, 1 sub, 2 mul, 3 div, 4 rem, 11 and, 12 or, 17 shl, 18 lshr, 19 rotate right, 20 rotate left, 21 high half of the product, 22 and 23 carry-less product (low and high half), other xor. | i64 division and remainder give 0 for a divisor of 0; a divisor of -1 gives the negation (division) or 0 (remainder). Narrow kinds use unsigned division (`fz udiv op`). |
+| `fz clmul op` | 887 | Gives the IR of the carry-less product of two narrow elements: widen both to i64, call `@__rg_clmul`, shift right by `shift`, cut to the element. | |
+| `fz mulhi op` | 878 | Gives the IR of the high half of a product: both operands widened to twice the width. | |
+| `fz plain op` | 861 | Gives one IR line `%x<n> = <name> <type> a, b`. | |
+| `fz shift op` | 866 | Gives the IR of a shift with the count masked to the width minus 1. | |
+| `fz rot op` | 872 | Gives the IR of a rotation: a call of `@llvm.fshr.<type>` or `@llvm.fshl.<type>` with the value twice. | The declarations are in `llvm fuse defs` (line 1214): `fshl` for i8, i16, i32 and `fshr` for i8, i16 only. |
+| `fz udiv op` | 892 | Gives the IR of an unsigned division or remainder that gives 0 for a divisor of 0. | |
+| `fz finish` | 847 | For a program without `o`: stores the value left on the stack in `%rp0` and records its kind as the one result. Other states pass. | |
+| `fz st outs` | 1089 | Gives the kinds of the results of a state. | |
+| `fz st flags` | 1198 | Gives the bounds flags of a state. | |
+| `fz st code` | 1190 | Gives the IR lines of a state. | |
+| `fz results` | 1076 | Gives the IR that makes the result tensors; `%rp<j>` are their elements. For each result: `fz result line` (with its destination from `fz dest leaf`), then `@rg_fuse_data`. | Comment: the loop is the same for both kinds of result; it reads element i of every leaf before it writes element i of a result. |
+| `fz result line` | 1066 | A result with a destination (0 or more): `%res<j> = call @rg_fuse_into(slots, leaf, kind, shape tensor, its element size)`, the tensor of that leaf whoever holds it. Else `@rg_fuse_take`, a leaf that nothing else holds or a new tensor. | |
+| `fz dest leaf` | 1060 | Gives the leaf slot result `j` is written into (the first `FzD j leaf`); -1 when it has none. | |
+| `fz give` | 1116 | Takes the number of results and the tokens. Gives the IR of the return: `ret i64 %res0` for a program with no `o` token (`nout` 0: one result); `ret i64 0`, the unit, when every result has a destination (`fz all dests`), with no tuple; else a tuple of the results made with `@__rg_rt_make_tuple`. | Comment: a result with a destination (`a_i = e`) is no value: the tensor was lent (compiler.ridgun, `fuse lend leaves`) and its name holds it. Up to 1.0.86 the second parameter was a number that was not used, and a destination came back as a result. The runtime routine `rg_fuse` (fuse.ll) gives the same values. |
+| `fz all dests` | 1101 | True when every result from `j` up to `nout` has a destination (`fz dest leaf` is 0 or more). | `fz dest leaf` walks the tokens for each result. Recursive call on the right side of `and`. |
+| `fz give stores` | 1106 | Gives the IR that fills the array for the tuple: `%res<j>` for a result, 0 (the unit) at the place of a result with a destination. | Takes the tokens since 1.0.87. `fz dest leaf` walks the tokens for each result. |
+| `fz row shape` | 1052 | For a nested program, gives the IR of `%inner` (size of the last dimension, from `@rg_fuse_last`) and `%outer` (number of rows). | |
+| `fz chk name` | 1056 | Gives the first part (a name) of a pair. | |
+| `fz chk code` | 1092 | Gives the second part (the lines) of a pair. | |
+| `fz bad lines` | 1194 | Gives the IR that joins the flags of one element with those of the elements before (`%bad`) into `%bad1`. | |
+| `fz loop mark` | 1131 | Gives `, !llvm.loop !7002` (the elements are independent), or nothing for a program that writes by index. | A scatter runs its elements in order. |
+| `llvm fuse loops` | 1148 | Gives the IR of the loop. Not nested: one loop over `%e` up to `%total`, with the `%bad` and reduction `phi`. Nested: an outer loop over rows `%o` with `fz row heads`, and an inner loop over `%j`. | |
+| `fz elig leaves` | 774 | Gives the leaves that can take a result: `[-1]` (any) for a program that runs once, else the leaves a result feeds. | |
+| `fz ptr prefix` | 1046 | Gives the prefix of the element pointer of a mode 0 leaf: `%p` for a program that runs once, `%src` for one that runs several times. | |
+| `llvm fuse loops pick` | 1185 | Chooses `llvm fuse loops` (the program runs once) or `llvm fuse repeat loops`. | |
+| `fz repeat bad` | 1182 | Gives the IR that keeps the bounds flag in memory (`%badp`) across the runs of a repeated program. | |
+| `llvm fuse repeat loops` | 1167 | Gives the IR of a program that runs `reps` times (FR-COMP-031): the elements go in pieces of 256, and each piece runs all its times before the next. The first time a leaf is read where it is (`%p`); after it, a leaf that a result feeds is read in that result (`%src`). `FzV` leaves get `%wv<i>` = word + run number times the step. | The piece size 256 keeps the values in the first cache (comment). The `phi` line of a tensor leaf (`%src<i>`) is put in front of the lines collected so far, so every `phi` of the block `rhead` comes before the lines of the numbers that move (`%wm<i>`, `%wv<i>`). Up to 1.0.86 it was appended, and a tensor read after a moving number gave a module that LLVM refused. |
+| `fz src after` | 1154 | Gives the pointer a fed leaf reads after the first run: `%rp<out>`, or `%p<leaf>` when no result feeds it. | |
+| `llvm fuse fn` | 1284 | Takes the rodata offset, length, kinds and program text; scans the tokens and decides whether the program runs in the runtime (see `llvm fuse fn pick`). | |
+| `llvm fuse fn pick` | 1272 | True case: gives a function `@__rg_fuse_<off>_<kinds>` that only calls `@__rg_rt_hadamard(1000 + kinds, ...)`. False case: `llvm fuse fn of`. | Runs in the runtime: a nested program that reads by index, reduces or repeats; a repeated reduction; a scatter that repeats or reduces. |
+| `llvm fuse fn of` | 1230 | Gives the IR of a fused program: the dispatch function and three copies of the same body (`_b` plain, `_x` AVX2, `_z` AVX-512). The body loads the leaves, checks the shapes (`@rg_fuse_shapes` on failure), makes the results, checks empty index tables (`@rg_oob`), runs the loop, drops the slots (`@rg_drop_slots`) and returns. | `fz finish` is called with n = 9000 for the names of the final store. |
+| `fz tensor outs` | 1084 | Gives the result kinds that need a result tensor: none for a reduction (`=<kind>`) or a scatter (`!`). | |
+| `fz acc phi` | 1211 | Gives the `phi` line of `%acc` for a reduction, else nothing. | |
+| `fz give or number` | 1122 | Gives the return IR: 0 for a scatter; a boxed double (`@rg_real`) or integer (`@__rg_box_i64`) for a reduction, 0 when there are no elements; else `fz give` with the tokens (a third parameter since 1.0.87). | |
+| `fz done check` | 1096 | Gives the IR after the loop that jumps to `oob` when an index was outside its tensor. Nothing for a nested program. | A repeated program reads the flag from `%badp`. |
+| `llvm fuse head` | 1227 | Gives the first lines of one copy `@__rg_fuse_<off>_<kinds>_<v>` with `nounwind noinline` and the given target attributes. | |
+| `llvm fuse dispatch` | 1221 | Gives `@__rg_fuse_<off>_<kinds>`: calls `@rg_cpu_level` and calls `_x` for level 3, `_z` for level 4, `_b` otherwise. | `rg_cpu_level` is in `fuse.ll`. |
+| `llvm fuse progs` | 1310 | Collects, over all functions, one `NFused` instruction for each distinct pair of rodata offset and kinds. | `seen` holds `"<off>_<op>"`. |
+| `llvm fuse progs next` | 1299 | Passes the pair `(seen, acc)` of one function on to `llvm fuse progs`. | |
+| `llvm fuse progs in` | 1302 | Collects the fused programs of one list of instructions; gives `(seen, acc)`. | |
+| `llvm fuse defs` | 1294 | Gives the IR of all fused programs: first the declarations of the runtime functions they call (`rg_cpu_level`, `rg_fuse_open`, `rg_fuse_data`, `rg_fuse_last`, `rg_fuse_take`, `rg_fuse_into`, `rg_fuse_shapes`, `rg_oob`, `rg_real`, `rg_raw_word`, `rg_drop_slots`), the `llvm.fshl`/`fshr` intrinsics, and the metadata `!7001` and `!7002`; then one definition for each program. Gives nothing when there is no program. | Declares `fshl` for i8, i16, i32 and `fshr` for i8, i16; `fshr.i32` and the i64 forms are not declared here. |
+| `llvm fuse def list` | 1289 | Calls `llvm fuse fn` for each collected program with its text cut from the rodata. | |
+| `llvm module head` | 1333 | The first lines of a module: the data layout and the triple of the target (`llvm path target`, target.ridgun). Up to 1.1.30 written twice in this file, and a table of triples of 14 names (`llvm target triple`) that nothing called. | |
+| `emit llvm ir` | 1336 | Takes a native program and the IR text of the processor operations (`cpu_ir`); gives the whole module: data layout and triple (x86-64 Linux, fixed), `@__rg_page0` (pointers to the main, spawn, call2 and binop functions, then 3936 zero bytes, in section `.rg_page0`), `@__rg_rodata`, the inline helpers and helper declarations from `llvminl`, the fused programs, `cpu_ir`, the functions, and `!0 = !{}`. | First marks the builtins the runtime owns with `x86 mark ir fns False` (as the pure encoder does). `@__rg_page0` must agree with the linker script (address 0x400080) and with page 0 of `elf64.ridgun`. |
 
 ## The IR of a large program, written in parts (Vonkeep, item 5) (lines 1276-1305)
 In the source these three sections stand before `emit llvm ir`. The comment: a program of 3 MB of IR or more is written as several files; its functions go to one of P parts by a hash of their names, so a function stays in its part from one build to the next. Each part has what every part needs, a declaration for each function of another part that it mentions, and its functions. Part 0 also has the fused loops and the processor operations. `inl.ll` has the small functions that may be inlined in any part.
@@ -241,117 +243,117 @@ The rows of these three sections were written on 2026-11-25 (ridgunc 1.0.81); th
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `emit llvm fn records` | 1542 | Gives one `LlFn` record for each function, in order. For each function: drops the tail-call targets below its number, takes its number in the IR (`llvm stable id`), names its texts (`llvm name texts`), works out its linkage (`llvm target linkage`, with the numbers of the program), and goes on with `emit llvm fn record`. | Carries the records; `list reverse` once at the end. |
-| `emit llvm fn record` | 1488 | Writes the IR of one function (`emit llvm fn linked`), puts its record in front of the accumulator and goes on with `emit llvm fn records`. | `[LlFn ...] :: acc`. Thirteen parameters. |
+| `emit llvm fn records` | 1551 | Gives one `LlFn` record for each function, in order. For each function: drops the tail-call targets below its number, takes its number in the IR (`llvm stable id`), names its texts (`llvm name texts`), works out its linkage (`llvm target linkage`, with the numbers of the program), and goes on with `emit llvm fn record`. | Carries the records; `list reverse` once at the end. |
+| `emit llvm fn record` | 1497 | Writes the IR of one function (`emit llvm fn linked`), puts its record in front of the accumulator and goes on with `emit llvm fn records`. | `[LlFn ...] :: acc`. Thirteen parameters. |
 
 ## A function has a number made of its name (lines 1306-1337)
 The comment: the symbols of a function are `__rg_fn_<number>` and `__rg_fn_<number>_reg`. With the numbers of the program a function added or taken out moved the numbers of the ones after it, and with them the text of every part that mentions one. So in the IR a function of the program has a number made of its name (2^40 and up; the next free one when two names give the same). The four functions the runtime enters by their place (1 to 4) keep their numbers.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `llvm stable ids` | 1468 | Builds a map from the number of each function in the program (as a text) to its number in the IR. A number below 5 stays. Else: 2^40 + the low bits of `siphash13 range` of the name with the key `ridgun fn names.`, moved to the next free number by `llvm free id`. `used` is the set of the numbers given. | One hash of the name for each function. Tail call, through `llvm stable ids put`. |
-| `llvm stable ids put` | 1452 | Stores the number found for a function, adds it to `used`, and goes on with `llvm stable ids`. | |
-| `llvm free id` | 1456 | Gives the first number from `id` up that `used` does not have. | One `int to str` and one search for each number tried. |
-| `llvm stable id` | 1481 | Gives the number of a function in the IR; its own number when the map does not have it (comment: a builtin the runtime owns). | |
-| `llvm stable or` | 1474 | Gives `found` when it is 0 or more, else `fid`. | |
-| `llvm text id` | 1504 | Gives the number of a text: 2^40 + the low bits of `siphash13 range` of its bytes in the rodata, with the key `ridgun text name`. | One hash of the text at each call. |
-| `llvm low bits` | 1447 | Gives a hash as a number from 0 to 2^60 - 1: a negative value `h` becomes `-(h + 1)` first. | |
-| `llvm text ref` | 128 | Writes how an instruction names a text: `ptr @__rg_t.<number>.<length>, i64 0` for a number of 2^40 or more; `ptr @__rg_rodata, i64 <off>` for a place in the table. | |
-| `llvm text def` | 1507 | Takes the place, the length and the number of a text; gives the line that defines its symbol as an alias of its place in `@__rg_rodata`. | |
+| `llvm stable ids` | 1477 | Builds a map from the number of each function in the program (as a text) to its number in the IR. A number below 5 stays. Else: 2^40 + the low bits of `siphash13 range` of the name with the key `ridgun fn names.`, moved to the next free number by `llvm free id`. `used` is the set of the numbers given. | One hash of the name for each function. Tail call, through `llvm stable ids put`. |
+| `llvm stable ids put` | 1461 | Stores the number found for a function, adds it to `used`, and goes on with `llvm stable ids`. | |
+| `llvm free id` | 1465 | Gives the first number from `id` up that `used` does not have. | One `int to str` and one search for each number tried. |
+| `llvm stable id` | 1490 | Gives the number of a function in the IR; its own number when the map does not have it (comment: a builtin the runtime owns). | |
+| `llvm stable or` | 1483 | Gives `found` when it is 0 or more, else `fid`. | |
+| `llvm text id` | 1513 | Gives the number of a text: 2^40 + the low bits of `siphash13 range` of its bytes in the rodata, with the key `ridgun text name`. | One hash of the text at each call. |
+| `llvm low bits` | 1456 | Gives a hash as a number from 0 to 2^60 - 1: a negative value `h` becomes `-(h + 1)` first. | |
+| `llvm text ref` | 130 | Writes how an instruction names a text: `ptr @__rg_t.<number>.<length>, i64 0` for a number of 2^40 or more; `ptr @__rg_rodata, i64 <off>` for a place in the table. | |
+| `llvm text def` | 1516 | Takes the place, the length and the number of a text; gives the line that defines its symbol as an alias of its place in `@__rg_rodata`. | |
 
 ## A text of the program has a name made of its content (lines 1338-1738)
 The comment: an instruction names a text by its place in the read-only data. In the IR of a large program a text made longer anywhere would move the places after it, and every part would change. So the place of each text after the first 256 bytes of the table becomes a number made of the content of the text (2^40 and up), written as the symbol `@__rg_t.<number>.<length>`. The part with the data of the program defines each symbol as an alias of its place in the table; the other parts declare the symbols they mention. The fused loops (`NHadamard`) keep their places.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `llvm name texts` | 1518 | Gives the instructions of a function with new numbers, and the list of its texts. `NCallFn` and `NTailCallFn` get the number of the callee in the IR (`llvm stable id`). An instruction that names a text at `base` or after it (`NLoadRealLit`, `NLoadStrLit`, `NLoadAdt0`, `NMatchReal`, `NMatchStr`, `NMatchAdt`, `NMakeAdt`, `NSeqSelect`, `NEinsum`, `NEinsumReal`) gets the number of the text (`llvm text id`) in place of its offset, and the text is noted (`llvm text note`: a key and a definition). Every other instruction stays. | `llvm text id` hashes the text twice for each such instruction (once here, once in `llvm text note`). Carries the instructions; `list reverse` once. |
-| `llvm text note` | 1514 | Adds the key and the definition of a text to the list (`llvm text note id` with `llvm text id`). | |
-| `llvm text note id` | 1511 | Puts the key `<number>.<length>` and then the definition line (`llvm text def`) in front of the list. | `[key] :: ([def] :: defs)`. |
-| `llvm text decls` | 1673 | Gives the declarations of the texts of some functions, each once: for each record, `llvm text decls of` on its texts. | `seen` is the set of the keys already declared. |
-| `llvm text decls next` | 1663 | Takes the pair (set, lines) apart and goes on with `llvm text decls`. | |
-| `llvm text decls of` | 1666 | Walks a list of (key, definition) items two by two. A key that is not in the set is added to it, with the line `@__rg_t.<key> = external constant [0 x i8]`. | `[line] :: acc`. |
-| `llvm text defs` | 1558 | Gives the definitions of the texts of some functions, each once: for each record, `llvm text defs of` on its texts. | |
-| `llvm text defs next` | 1548 | Takes the pair (set, lines) apart and goes on with `llvm text defs`. | |
-| `llvm text defs of` | 1551 | Walks a list of (key, definition) items two by two. A key that is not in the set is added to it, with its definition line. | `[line] :: acc`. |
-| `llvm fn wrap len` | 1484 | With True: the length of the wrapper of the register form of a function (`emit llvm reg wrapper`). With False: 0. | Writes the wrapper again only to measure it. |
-| `llvm fn hinted` | 78 | True for a function that gets the register form with `inlinehint`: a number of 5 or more, 0 to 16 parameters, 64 slots or fewer, and no tail-call instruction (`llvm fn has tco`). | The one place of this condition: the first branch of `emit llvm fn linked` asks here, and so does the caller of `llvm fn wrap len`, which cuts the wrapper from the end of the IR (FINDINGS A39). |
-| `llvm fn decls` | 1688 | Gives the declarations of the symbols of a function: `@__rg_fn_<n>_reg` with its `i64` parameters and `@__rg_fn_<n>(ptr)` for a number of 5 or more with 0 to 16 parameters; `@__rg_fn_<n>(ptr)` alone otherwise. | |
-| `llvm decl params` | 1681 | Gives `i64` `n` times, joined by `, `. | Tail call. |
-| `llvm part count` | 1572 | The number of parts for a program of `n` functions: the first power of two from `p` (8 at the call) with `p * 48 >= n`; 128 at most. | |
-| `llvm part of` | 1754 | The part of a function: `siphash13 range low` of its name with the key `ridgun llvm part`, modulo the number of parts. | One hash of the name at each call. |
-| `llvm shared helper lines` | 1579 | Gives the lines of the inline helpers with `define ` turned into `define linkonce_odr `. Comment: every part has them, and the linker keeps one. | `list reverse` once. |
-| `llvm open defines` | 1592 | Gives the lines with `define internal ` turned into `define `. Comment: in the text of the fused loops and the processor operations, because a function of another part calls them. | `list reverse` once. |
-| `llvm split at` | 1605 | Gives the pieces of a text between the characters of code `sep` (`llvm split loop`). | |
-| `llvm split loop` | 1598 | Walks the characters and cuts a piece at each separator; the last piece ends at the end of the text. | `list reverse` once. A text without the separator gives one piece. |
-| `llvm decl of define` | 1647 | Gives the declaration of a `define` line: no linkage word, no name of a parameter, nothing after the parameters. Cuts the line after `define ` at the first `(`; from the piece before `(` and the piece after it: `declare <head>(<argument types>)`. "" for a line without `(`. | The parameters end at the first `)`. |
-| `llvm decl head` | 1625 | Joins the words of the head with spaces, without `internal`, `private`, `weak_odr`, `linkonce_odr`, `hidden`, `dso_local` and empty words. | |
-| `llvm decl args` | 1639 | Joins the type of each parameter (`llvm decl arg type`) with `, `. | |
-| `llvm decl arg type` | 1632 | Joins the words of one parameter with spaces, without the empty words and the words that start with `%` (the name). | |
-| `llvm misc decls` | 1657 | Builds a map from a name to its declaration, for every line that starts with `define ` (`llvm define name`, `llvm decl of define`). The first declaration of a name stays (`str map put`). | |
-| `llvm define name` | 1620 | Gives the name after the first `@` of a line (`llvm name of piece`); "" for a line without `@`. | |
-| `llvm name of piece` | 1616 | Gives the start of a text up to the first character that is not a name character. | |
-| `llvm name end` | 1611 | Gives the place of the first character from `pos` that is not a name character. | Tail call. |
-| `llvm is name char` | 1608 | True for a letter, a digit, `_` and `.`. | |
-| `llvm needed decls` | 1736 | Gives the declarations a text needs, and the set `seen` grown: one for each function `@__rg_fn_<n>` it mentions that `seen` does not have, and one for each name of `misc` (`@__rg_fuse_...`, `@__rg_cpu_...`). Starts `llvm scan refs` at 0, up to the length of the text minus 9. | One walk over the characters of the text. |
-| `llvm scan refs` | 1724 | Walks the characters of the text. At `@__rg_fn_`: `llvm scan fn ref` with the end of the digits. At `@__rg_` followed by two characters `llvm scan is misc` takes: `llvm scan name ref` with the end of the name. At any other place: goes on. | Compares character codes (64 `@`, 95 `_`, 114 `r`, 103 `g`, 102 `f`, 110 `n`); cuts no text until a reference is found. Tail call. |
-| `llvm scan is misc` | 1713 | True for the two characters `fu` (a fused loop, `@__rg_fu...`) and `cp` (a processor operation, `@__rg_cp...`). | Comment: every other `@__rg_` name is a helper that all parts have; asking the set and the map for each of them took most of the time of writing the IR. |
-| `llvm scan fn ref` | 1699 | Cuts the digits of the function number from the text and goes on with `llvm scan fn key`. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: A key that is empty or in `seen`: goes on with the scan. Else adds the key to `seen` and the declaration of that function (`llvm decl of fn`, with its arity from `fn_decls`) to the lines, and goes on. | |
-| `llvm decl of fn` | 1694 | Gives the declarations of the function of a number (`llvm fn decls`, with the arity minus 100); "" for an arity below 0 (the program has no such function). | |
-| `llvm scan name ref` | 1718 | Cuts the name from the text and goes on with `llvm scan name key`. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: A name in `seen`, or one `misc` does not have: goes on with the scan. Else adds the name to `seen` and its declaration to the lines, and goes on. | |
-| `llvm digits end` | 1704 | Gives the place of the first character from `pos` that is not a digit. | Tail call. |
-| `llvm fn arity map` | 1840 | Builds a map from the number of each function in the IR (as a text) to its number of parameters plus 100. | Comment: a lookup gives -1 for a number the program does not have. |
-| `llvm part fns` | 1758 | Gives the records of part `k`, in their order (`llvm part of` on the name of each). | Hashes the name of every function for each part. `list reverse` once. |
-| `llvm part text` | 1750 | Gives the text of a part: `head`, the declarations its own text and its functions need (`llvm needed decls`, `llvm part needs`), the declarations of its texts, `own`, and the functions (`llvm part join`). `seen0` holds the names that must not be declared; the numbers of the functions of the part are added to it (`llvm own seen`). | |
-| `llvm own seen` | 1744 | Adds the number of every function of the part (as a text) to the set. | |
-| `llvm part needs` | 1739 | Adds the declarations the IR of each function of the part needs (`llvm needed decls`), with one set `seen` for the whole part. | |
-| `llvm part join` | 1677 | Joins the text of a part: `head`, the declarations, the declarations of the texts of its functions (`llvm text decls`), a line break, `own`, the functions (`llvm fn texts`), and `!0 = !{}`. | `join str tree` once. |
-| `llvm fn texts` | 1562 | Gives, for each record, a comment line `; fn <number>: <name>` and then its IR. | `list reverse` once. |
-| `llvm inl body` | 1798 | Gives the register form of a function that may be inlined, as `available_externally`: its IR without the wrapper at its end, when it has `llvm inl limit` lines or fewer (`llvm inl short`). "" for a record with a wrapper length of 0. | |
-| `llvm inl limit` | 1780 | Gives 303: the most lines of IR of a function that is copied into the parts that call it. | Comment: the header of the function counts; the comments said 300 and the code 303 up to 1.0.82 (FINDINGS D9). |
-| `llvm inl short` | 1789 | "" for a body of more than `llvm inl limit` lines. Else the body with `define weak_odr tailcc` or `define tailcc` turned into `define available_externally tailcc`; "" for a body that starts with neither. | |
-| `llvm count lines` | 1783 | Counts the line breaks of a text; stops when the count passes `llvm inl limit`. | Tail call. |
-| `llvm inl fns` | 1803 | Gives the records for `inl.ll`: one for each function with a body from `llvm inl body`, the record `LlFn fid nm body 1 defs`; a function with an empty body is skipped. | `list reverse` once. |
-| `llvm inl wrapper decls` | 1811 | Gives a line `declare i64 @__rg_fn_<n>(ptr)` for each record. Comment: a body can mention the wrapper of a function whose register form is in the inline file. | The lines come out in reverse order. |
-| `write llvm ir files` | 1850 | Writes the IR of the program; the comment: a small program is one file, `ll_path`, and the answer is 0; a large one is the parts and `inl.ll` in the folder `dir`, and the answer is their number. Marks the builtins the runtime owns (`x86 mark ir fns False`), gives each function its number in the IR (`llvm stable ids`), builds the records (`emit llvm fn records`, with 256 as the first place of a text that gets a name), the fused programs, the triple and `@__rg_page0`, and goes on with `write llvm ir sized`. | The triple is x86-64 Linux, fixed. |
-| `llvm records size` | 1844 | Adds the lengths of the IR of all records. | Tail call. |
-| `write llvm ir sized` | 1815 | Writes the IR and gives the number of parts. With less than 3 000 000 characters of function IR, or with `RIDGUN_KEEP_IR` or `RIDGUN_ONE_FILE` set: one file at `ll_path` (triple, `@__rg_page0`, `@__rg_rodata`, the text definitions, the inline helpers, the helper declarations, the fused programs, `cpu_ir`, the functions), `keep llvm ir`, and the answer 0. Else, in the folder `dir` (made with `mkdir -p`): `partdata` (the data of the program and the text definitions), `part0` (the fused loops and the processor operations, and the functions of part 0), the other parts (`write llvm parts`), and `inl.ll` (the functions that may be inlined, `llvm inl fns`). | The number of parts is `llvm part count` of the number of functions and 8. Runs a shell command for the folder. |
-| `llvm fuse declares` | 1586 | Gives the first chunk of the fused programs (the declarations of the runtime functions the fused loops call), or "". | |
-| `llvm misc seen` | 1765 | Adds to a set the name of every line that starts with `define `. Comment: the names the lines define are not declared in part 0. | |
-| `write llvm parts` | 1771 | Writes the files `part<k>` from `k` up to the number of parts, each with `llvm part text` of the functions of that part (`llvm part fns`). | One file for each part. |
+| `llvm name texts` | 1527 | Gives the instructions of a function with new numbers, and the list of its texts. `NCallFn` and `NTailCallFn` get the number of the callee in the IR (`llvm stable id`). An instruction that names a text at `base` or after it (`NLoadRealLit`, `NLoadStrLit`, `NLoadAdt0`, `NMatchReal`, `NMatchStr`, `NMatchAdt`, `NMakeAdt`, `NSeqSelect`, `NEinsum`, `NEinsumReal`) gets the number of the text (`llvm text id`) in place of its offset, and the text is noted (`llvm text note`: a key and a definition). Every other instruction stays. | `llvm text id` hashes the text twice for each such instruction (once here, once in `llvm text note`). Carries the instructions; `list reverse` once. |
+| `llvm text note` | 1523 | Adds the key and the definition of a text to the list (`llvm text note id` with `llvm text id`). | |
+| `llvm text note id` | 1520 | Puts the key `<number>.<length>` and then the definition line (`llvm text def`) in front of the list. | `[key] :: ([def] :: defs)`. |
+| `llvm text decls` | 1682 | Gives the declarations of the texts of some functions, each once: for each record, `llvm text decls of` on its texts. | `seen` is the set of the keys already declared. |
+| `llvm text decls next` | 1672 | Takes the pair (set, lines) apart and goes on with `llvm text decls`. | |
+| `llvm text decls of` | 1675 | Walks a list of (key, definition) items two by two. A key that is not in the set is added to it, with the line `@__rg_t.<key> = external constant [0 x i8]`. | `[line] :: acc`. |
+| `llvm text defs` | 1567 | Gives the definitions of the texts of some functions, each once: for each record, `llvm text defs of` on its texts. | |
+| `llvm text defs next` | 1557 | Takes the pair (set, lines) apart and goes on with `llvm text defs`. | |
+| `llvm text defs of` | 1560 | Walks a list of (key, definition) items two by two. A key that is not in the set is added to it, with its definition line. | `[line] :: acc`. |
+| `llvm fn wrap len` | 1493 | With True: the length of the wrapper of the register form of a function (`emit llvm reg wrapper`). With False: 0. | Writes the wrapper again only to measure it. |
+| `llvm fn hinted` | 80 | True for a function that gets the register form with `inlinehint`: a number of 5 or more, 0 to 16 parameters, 64 slots or fewer, and no tail-call instruction (`llvm fn has tco`). | The one place of this condition: the first branch of `emit llvm fn linked` asks here, and so does the caller of `llvm fn wrap len`, which cuts the wrapper from the end of the IR (FINDINGS A39). |
+| `llvm fn decls` | 1697 | Gives the declarations of the symbols of a function: `@__rg_fn_<n>_reg` with its `i64` parameters and `@__rg_fn_<n>(ptr)` for a number of 5 or more with 0 to 16 parameters; `@__rg_fn_<n>(ptr)` alone otherwise. | |
+| `llvm decl params` | 1690 | Gives `i64` `n` times, joined by `, `. | Tail call. |
+| `llvm part count` | 1581 | The number of parts for a program of `n` functions: the first power of two from `p` (8 at the call) with `p * 48 >= n`; 128 at most. | |
+| `llvm part of` | 1763 | The part of a function: `siphash13 range low` of its name with the key `ridgun llvm part`, modulo the number of parts. | One hash of the name at each call. |
+| `llvm shared helper lines` | 1588 | Gives the lines of the inline helpers with `define ` turned into `define linkonce_odr `. Comment: every part has them, and the linker keeps one. | `list reverse` once. |
+| `llvm open defines` | 1601 | Gives the lines with `define internal ` turned into `define `. Comment: in the text of the fused loops and the processor operations, because a function of another part calls them. | `list reverse` once. |
+| `llvm split at` | 1614 | Gives the pieces of a text between the characters of code `sep` (`llvm split loop`). | |
+| `llvm split loop` | 1607 | Walks the characters and cuts a piece at each separator; the last piece ends at the end of the text. | `list reverse` once. A text without the separator gives one piece. |
+| `llvm decl of define` | 1656 | Gives the declaration of a `define` line: no linkage word, no name of a parameter, nothing after the parameters. Cuts the line after `define ` at the first `(`; from the piece before `(` and the piece after it: `declare <head>(<argument types>)`. "" for a line without `(`. | The parameters end at the first `)`. |
+| `llvm decl head` | 1634 | Joins the words of the head with spaces, without `internal`, `private`, `weak_odr`, `linkonce_odr`, `hidden`, `dso_local` and empty words. | |
+| `llvm decl args` | 1648 | Joins the type of each parameter (`llvm decl arg type`) with `, `. | |
+| `llvm decl arg type` | 1641 | Joins the words of one parameter with spaces, without the empty words and the words that start with `%` (the name). | |
+| `llvm misc decls` | 1666 | Builds a map from a name to its declaration, for every line that starts with `define ` (`llvm define name`, `llvm decl of define`). The first declaration of a name stays (`str map put`). | |
+| `llvm define name` | 1629 | Gives the name after the first `@` of a line (`llvm name of piece`); "" for a line without `@`. | |
+| `llvm name of piece` | 1625 | Gives the start of a text up to the first character that is not a name character. | |
+| `llvm name end` | 1620 | Gives the place of the first character from `pos` that is not a name character. | Tail call. |
+| `llvm is name char` | 1617 | True for a letter, a digit, `_` and `.`. | |
+| `llvm needed decls` | 1745 | Gives the declarations a text needs, and the set `seen` grown: one for each function `@__rg_fn_<n>` it mentions that `seen` does not have, and one for each name of `misc` (`@__rg_fuse_...`, `@__rg_cpu_...`). Starts `llvm scan refs` at 0, up to the length of the text minus 9. | One walk over the characters of the text. |
+| `llvm scan refs` | 1733 | Walks the characters of the text. At `@__rg_fn_`: `llvm scan fn ref` with the end of the digits. At `@__rg_` followed by two characters `llvm scan is misc` takes: `llvm scan name ref` with the end of the name. At any other place: goes on. | Compares character codes (64 `@`, 95 `_`, 114 `r`, 103 `g`, 102 `f`, 110 `n`); cuts no text until a reference is found. Tail call. |
+| `llvm scan is misc` | 1722 | True for the two characters `fu` (a fused loop, `@__rg_fu...`) and `cp` (a processor operation, `@__rg_cp...`). | Comment: every other `@__rg_` name is a helper that all parts have; asking the set and the map for each of them took most of the time of writing the IR. |
+| `llvm scan fn ref` | 1708 | Cuts the digits of the function number from the text and goes on with `llvm scan fn key`. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: A key that is empty or in `seen`: goes on with the scan. Else adds the key to `seen` and the declaration of that function (`llvm decl of fn`, with its arity from `fn_decls`) to the lines, and goes on. | |
+| `llvm decl of fn` | 1703 | Gives the declarations of the function of a number (`llvm fn decls`, with the arity minus 100); "" for an arity below 0 (the program has no such function). | |
+| `llvm scan name ref` | 1727 | Cuts the name from the text and goes on with `llvm scan name key`. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: A name in `seen`, or one `misc` does not have: goes on with the scan. Else adds the name to `seen` and its declaration to the lines, and goes on. | |
+| `llvm digits end` | 1713 | Gives the place of the first character from `pos` that is not a digit. | Tail call. |
+| `llvm fn arity map` | 1849 | Builds a map from the number of each function in the IR (as a text) to its number of parameters plus 100. | Comment: a lookup gives -1 for a number the program does not have. |
+| `llvm part fns` | 1767 | Gives the records of part `k`, in their order (`llvm part of` on the name of each). | Hashes the name of every function for each part. `list reverse` once. |
+| `llvm part text` | 1759 | Gives the text of a part: `head`, the declarations its own text and its functions need (`llvm needed decls`, `llvm part needs`), the declarations of its texts, `own`, and the functions (`llvm part join`). `seen0` holds the names that must not be declared; the numbers of the functions of the part are added to it (`llvm own seen`). | |
+| `llvm own seen` | 1753 | Adds the number of every function of the part (as a text) to the set. | |
+| `llvm part needs` | 1748 | Adds the declarations the IR of each function of the part needs (`llvm needed decls`), with one set `seen` for the whole part. | |
+| `llvm part join` | 1686 | Joins the text of a part: `head`, the declarations, the declarations of the texts of its functions (`llvm text decls`), a line break, `own`, the functions (`llvm fn texts`), and `!0 = !{}`. | `join str tree` once. |
+| `llvm fn texts` | 1571 | Gives, for each record, a comment line `; fn <number>: <name>` and then its IR. | `list reverse` once. |
+| `llvm inl body` | 1807 | Gives the register form of a function that may be inlined, as `available_externally`: its IR without the wrapper at its end, when it has `llvm inl limit` lines or fewer (`llvm inl short`). "" for a record with a wrapper length of 0. | |
+| `llvm inl limit` | 1789 | Gives 303: the most lines of IR of a function that is copied into the parts that call it. | Comment: the header of the function counts; the comments said 300 and the code 303 up to 1.0.82 (FINDINGS D9). |
+| `llvm inl short` | 1798 | "" for a body of more than `llvm inl limit` lines. Else the body with `define weak_odr tailcc` or `define tailcc` turned into `define available_externally tailcc`; "" for a body that starts with neither. | |
+| `llvm count lines` | 1792 | Counts the line breaks of a text; stops when the count passes `llvm inl limit`. | Tail call. |
+| `llvm inl fns` | 1812 | Gives the records for `inl.ll`: one for each function with a body from `llvm inl body`, the record `LlFn fid nm body 1 defs`; a function with an empty body is skipped. | `list reverse` once. |
+| `llvm inl wrapper decls` | 1820 | Gives a line `declare i64 @__rg_fn_<n>(ptr)` for each record. Comment: a body can mention the wrapper of a function whose register form is in the inline file. | The lines come out in reverse order. |
+| `write llvm ir files` | 1859 | Writes the IR of the program; the comment: a small program is one file, `ll_path`, and the answer is 0; a large one is the parts and `inl.ll` in the folder `dir`, and the answer is their number. Marks the builtins the runtime owns (`x86 mark ir fns False`), gives each function its number in the IR (`llvm stable ids`), builds the records (`emit llvm fn records`, with 256 as the first place of a text that gets a name), the fused programs, the triple and `@__rg_page0`, and goes on with `write llvm ir sized`. | The triple is x86-64 Linux, fixed. |
+| `llvm records size` | 1853 | Adds the lengths of the IR of all records. | Tail call. |
+| `write llvm ir sized` | 1824 | Writes the IR and gives the number of parts. With less than 3 000 000 characters of function IR, or with `RIDGUN_KEEP_IR` or `RIDGUN_ONE_FILE` set: one file at `ll_path` (triple, `@__rg_page0`, `@__rg_rodata`, the text definitions, the inline helpers, the helper declarations, the fused programs, `cpu_ir`, the functions), `keep llvm ir`, and the answer 0. Else, in the folder `dir` (made with `mkdir -p`): `partdata` (the data of the program and the text definitions), `part0` (the fused loops and the processor operations, and the functions of part 0), the other parts (`write llvm parts`), and `inl.ll` (the functions that may be inlined, `llvm inl fns`). | The number of parts is `llvm part count` of the number of functions and 8. Runs a shell command for the folder. |
+| `llvm fuse declares` | 1595 | Gives the first chunk of the fused programs (the declarations of the runtime functions the fused loops call), or "". | |
+| `llvm misc seen` | 1774 | Adds to a set the name of every line that starts with `define `. Comment: the names the lines define are not declared in part 0. | |
+| `write llvm parts` | 1780 | Writes the files `part<k>` from `k` up to the number of parts, each with `llvm part text` of the functions of that part (`llvm part fns`). | One file for each part. |
 
 ## Linker Script & llc + ld Execution Driver (lines 1231-1259)
 The end of a build and the test for the LLVM tools of the host.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `finish llvm link` | 1878 | Takes the status of the build command, the output path and the base name of the work files. Removes the work files; on status 0 sets the mode of the output to 493 (0755) and gives the result of `check chmod status`; on any other status prints an error and gives 1. | Runs `rm -f "<tmp_base>".*`. Prints `[ridgunc llvm] Error: llc/ld native compilation failed`. |
-| `rt fingerprint` | 1422 | Gives a hash of a list of bytes: `h = (h * 257 + b + 1) mod 2147483629` for each byte. | Used only for the name of the build script. The comment says the cached runtime and linker script are named by it; in the code the runtime object is named by `x86 rt object id` and the linker script by the process id. |
-| `check host llc fd` | 1337 | Takes a file descriptor; when it is 0 or more, closes it and gives True; else False. | Used as "this file exists" after `sys open`. |
-| `host llvm tools` | 1356 | Gives the list of the programs of LLVM and binutils that `ir build script text` runs by their full path: `/usr/bin/opt`, `llc`, `ld`, `llvm-as`, `llvm-link`. | Comment: a change of the script changes this list; the unit test `test llvm codegen` compares the two. From 1.0.77 to 1.0.82 the list still had `llvm-extract` and `llvm-split` (docs/compiler/FINDINGS.md, A41). |
-| `missing host llvm tools` | 1345 | Gives the tools of a list that cannot be opened (`sys open`, `check host llc fd`). | `acc :: [t]`. |
-| `has host llvm toolchain` | 1362 | True when every tool of `host llvm tools` can be opened. | Comment: with `llc` alone, as this tested before, a large program failed in the middle of the script on the first tool that was not installed. |
+| `finish llvm link` | 1887 | Takes the status of the build command, the output path and the base name of the work files. Removes the work files; on status 0 sets the mode of the output to 493 (0755) and gives the result of `check chmod status`; on any other status prints an error and gives 1. | Runs `rm -f "<tmp_base>".*`. Prints `[ridgunc llvm] Error: llc/ld native compilation failed`. |
+| `rt fingerprint` | 1431 | Gives a hash of a list of bytes: `h = (h * 257 + b + 1) mod 2147483629` for each byte. | Used only for the name of the build script. The comment says the cached runtime and linker script are named by it; in the code the runtime object is named by `x86 rt object id` and the linker script by the process id. |
+| `check host llc fd` | 1346 | Takes a file descriptor; when it is 0 or more, closes it and gives True; else False. | Used as "this file exists" after `sys open`. |
+| `host llvm tools` | 1365 | Gives the list of the programs of LLVM and binutils that `ir build script text` runs by their full path: `/usr/bin/opt`, `llc`, `ld`, `llvm-as`, `llvm-link`. | Comment: a change of the script changes this list; the unit test `test llvm codegen` compares the two. From 1.0.77 to 1.0.82 the list still had `llvm-extract` and `llvm-split` (docs/compiler/FINDINGS.md, A41). |
+| `missing host llvm tools` | 1354 | Gives the tools of a list that cannot be opened (`sys open`, `check host llc fd`). | `acc :: [t]`. |
+| `has host llvm toolchain` | 1371 | True when every tool of `host llvm tools` can be opened. | Comment: with `llc` alone, as this tested before, a large program failed in the middle of the script on the first tool that was not installed. |
 
 ## The IR runtime (ADR-0013) (lines 1260-1285)
 An executable for Linux on x86-64 links the IR runtime in place of the old blob (`RIDGUN_RUNTIME=old` brings the blob back): one object that the compiler carries (`x86rt.ridgun`, generated by `src/main/runtime/build-linux-x86_64.sh --module`). It is written once to a cache file named by its id, and the program is linked against it at the addresses the old blob used (page 0 at 0x400080, code from 0x401000). Four agents on the Vonkeep benchmark run 4.6 times faster than on the old blob. Shared libraries and the other targets still use the blob.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `ir runtime linker script` | 1872 | Gives the text of the `ld` script: entry `_start`, one loadable segment with flags 7 (RWX) that holds the file and program headers, `.rg_page0` at 0x400080, `.text` from 0x401000, then `.rodata`, `.data`, `.bss`, each aligned to 16; notes, `.eh_frame` and comments are discarded. | Fixed addresses 0x400080 and 0x401000 must agree with `@__rg_page0` and with the jump table address 4198400 of `x86_64.ridgun`. |
-| `ir runtime object path` | 1365 | Gives the path of the cached runtime object: `/tmp/__rg_llvm_rtobj_<x86 rt object id>.o`. | In `/tmp`. The build script never deletes files named `__rg_llvm_rtobj_*`. |
-| `ensure ir runtime object` | 1431 | Does nothing when the path can be opened. Else writes the bytes `x86 rt object bytes` to `<path>.<pid>` and renames it to the path. | Write then rename: a compiler running at the same time never reads half a file. |
+| `ir runtime linker script` | 1881 | Gives the text of the `ld` script: entry `_start`, one loadable segment with flags 7 (RWX) that holds the file and program headers, `.rg_page0` at 0x400080, `.text` from 0x401000, then `.rodata`, `.data`, `.bss`, each aligned to 16; notes, `.eh_frame` and comments are discarded. | Fixed addresses 0x400080 and 0x401000 must agree with `@__rg_page0` and with the jump table address 4198400 of `x86_64.ridgun`. |
+| `ir runtime object path` | 1374 | Gives the path of the cached runtime object: `/tmp/__rg_llvm_rtobj_<x86 rt object id>.o`. | In `/tmp`. The build script never deletes files named `__rg_llvm_rtobj_*`. |
+| `ensure ir runtime object` | 1440 | Does nothing when the path can be opened. Else writes the bytes `x86 rt object bytes` to `<path>.<pid>` and renames it to the path. | Write then rename: a compiler running at the same time never reads half a file. |
 
 ## Parallel and memoized LLVM (ADR-0015) (lines 1286-1373)
 The IR of a large program (3 000 000 characters of function IR or more) is written by ridgunc itself as parts, a function always in the same part (`write llvm ir files`, the sections "The IR of a large program, written in parts" above). The script links each part with the small functions any part may inline (`inl.ll`, as `available_externally`), runs the parts through `opt` and `llc` together, and keeps each object in a cache, so a part that did not change is not compiled again; `ld` links the objects with the runtime. A small program is one file and takes the plain path. Comment: up to 1.0.76 the script split the module with `llvm-split`, one part per core; the parts then depended on the machine and on every function of the program. A function is copied into the parts that call it when it has `llvm inl limit` lines of IR at most.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `ir build script text` | 1393 | Gives the text of the shell script that builds an executable from the IR ridgunc wrote. Arguments: `LL OUT LDS RTOBJ BASE`. See "The build script" below. | Reads `RIDGUN_JOBS`, `XDG_CACHE_HOME`, `HOME`. All tools are called by fixed path in `/usr/bin`. |
-| `ir build script location` | 1426 | Gives the path of the script: `/tmp/__rg_build_<fingerprint>.sh`, where the fingerprint is `rt fingerprint` of the script text with start value 13. | A change of the script text gives a new file name. |
-| `ensure ir build script file` | 1439 | Does nothing when the path can be opened. Else writes the script text to `<path>.<pid>` and renames it to the path. | |
-| `keep llvm ir` | 1567 | Writes the IR text to the given path; does nothing for an empty path. | The path comes from `RIDGUN_KEEP_IR` (a copy of the IR of the program, to read what a build made). |
-| `build llvm ir runtime executable` | 1887 | Builds an executable: makes sure the runtime object and the script exist, writes the IR with `write llvm ir files` (one file `/tmp/__rg_llvm_<pid>.ll`, or the parts in `/tmp/__rg_llvm_<pid>.d`) and the linker script to `/tmp/__rg_llvm_<pid>.lds`, runs `sh <script> <ll> <output> <lds> <runtime object> /tmp/__rg_llvm_<pid>`, then `finish llvm link`. Gives 0 or 1. | Reports two times with `timing report`: "write the LLVM IR" and "LLVM: opt, llc, link". `RIDGUN_KEEP_IR` is read in `write llvm ir sized`. |
-| `build llvm x8664 executable` | 1920 | With all the LLVM tools: `build llvm ir runtime executable`. Else `build x8664 without llvm` with the list of the missing tools. | Finds the missing tools a second time for the message. |
-| `build x8664 without llvm` | 1912 | The build when a tool of LLVM is missing. With no `cpu_ir`: prints a note that names the tools, encodes the program with the x86-64 encoder of the compiler (`emit x8664 elf`) and writes it. With `cpu_ir`: prints an error ("The program has processor operations (`arch ::`), which need LLVM.") and gives 1. | Comment: the encoder would pass the calls of the processor operations to the element-wise routine of the runtime, which gives wrong values. |
+| `ir build script text` | 1402 | Gives the text of the shell script that builds an executable from the IR ridgunc wrote. Arguments: `LL OUT LDS RTOBJ BASE`. See "The build script" below. | Reads `RIDGUN_JOBS`, `XDG_CACHE_HOME`, `HOME`. All tools are called by fixed path in `/usr/bin`. |
+| `ir build script location` | 1435 | Gives the path of the script: `/tmp/__rg_build_<fingerprint>.sh`, where the fingerprint is `rt fingerprint` of the script text with start value 13. | A change of the script text gives a new file name. |
+| `ensure ir build script file` | 1448 | Does nothing when the path can be opened. Else writes the script text to `<path>.<pid>` and renames it to the path. | |
+| `keep llvm ir` | 1576 | Writes the IR text to the given path; does nothing for an empty path. | The path comes from `RIDGUN_KEEP_IR` (a copy of the IR of the program, to read what a build made). |
+| `build llvm ir runtime executable` | 1896 | Builds an executable: makes sure the runtime object and the script exist, writes the IR with `write llvm ir files` (one file `/tmp/__rg_llvm_<pid>.ll`, or the parts in `/tmp/__rg_llvm_<pid>.d`) and the linker script to `/tmp/__rg_llvm_<pid>.lds`, runs `sh <script> <ll> <output> <lds> <runtime object> /tmp/__rg_llvm_<pid>`, then `finish llvm link`. Gives 0 or 1. | Reports two times with `timing report`: "write the LLVM IR" and "LLVM: opt, llc, link". `RIDGUN_KEEP_IR` is read in `write llvm ir sized`. |
+| `build llvm x8664 executable` | 1929 | With all the LLVM tools: `build llvm ir runtime executable`. Else `build x8664 without llvm` with the list of the missing tools. | Finds the missing tools a second time for the message. |
+| `build x8664 without llvm` | 1921 | The build when a tool of LLVM is missing. With no `cpu_ir`: prints a note that names the tools, encodes the program with the x86-64 encoder of the compiler (`emit x8664 elf`) and writes it. With `cpu_ir`: prints an error ("The program has processor operations (`arch ::`), which need LLVM.") and gives 1. | Comment: the encoder would pass the calls of the processor operations to the element-wise routine of the runtime, which gives wrong values. |
 
 ### The build script (`ir build script text`, lines 1848-1868)
 
@@ -377,7 +379,7 @@ A tensor of non-numeric elements is stored as a List value (tag 2). `__rg_is_lis
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `llvm gt conv fn` | 161 | Gives the start of the call for `NGtConv` mode: 0 `@__rg_gt_list_copy`, 1 `@__rg_gt_list_tensor`, 4 `@__rg_gt_shape_tensor`, 5 `@__rg_gt_repeat`, other (2, 3) `@__rg_gt_tensor_list`. The text ends in `(i64 %v_`; `emit llvm instr` appends the step. | Modes must agree with `x86 gt conv bytes` in `x86_64.ridgun`. |
-| `llvm gt conv extra` | 168 | Gives the extra argument of the call: `, i64 0` for mode 2, `, i64 1` for mode 3, nothing for the others. | Mode 2 gives a list of Ints, mode 3 a list of Reals. |
+| `llvm gt conv fn` | 163 | Gives the start of the call for the kind of `NGtConv`: `GtListCopy` `@__rg_gt_list_copy`, `GtListTensor` `@__rg_gt_list_tensor`, `GtShapeTensor` `@__rg_gt_shape_tensor`, 5 `@__rg_gt_repeat`, other (2, 3) `@__rg_gt_tensor_list`. The text ends in `(i64 %v_`; `emit llvm instr` appends the step. | Modes must agree with `x86 gt conv bytes` in `x86_64.ridgun`. |
+| `llvm gt conv extra` | 170 | Gives the extra argument of the call: `, i64 0` for mode 2, `, i64 1` for mode 3, nothing for the others. | Mode 2 gives a list of Ints, mode 3 a list of Reals. |
 
 Functions documented: 216

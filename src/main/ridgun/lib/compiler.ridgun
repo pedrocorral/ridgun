@@ -4381,7 +4381,7 @@ fn :: lower var expr RNativeEnv String [String] Int RNativeCode => RNativeCode
 -- variable, `@` lowers to loops instead, with the runtime's rules: a letter
 -- in more than one operand is summed, a letter in one operand stays in the
 -- result, in order of first appearance; summing every letter gives a
--- tensor of shape [1]. `NEinsumReal` first tries a native contraction of two
+-- tensor of shape [1]. `NTryEinsumReal` first tries a native contraction of two
 -- rank-2 operands (LLVM `@__rg_fast_einsum_real`); acc 0 means it did not
 -- apply and the loops run. Slots from sp: the n operands, a dimension and an
 -- index slot per letter, then r (result), r + 1 (sum), r + 2 (product),
@@ -4414,16 +4414,16 @@ fn :: lower msg copy RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
         end_lbl = num_lbl + 2
         st0 = nc set lbl st (num_lbl + 3)
         st1 = lower expr env e bound_locals sp st0
-        ins = [NStoreSlot sp, NIsList sp, NAsBool, NJumpIfZero num_lbl, NCallFn (env fn id env "__rg_gt_copy_any") sp 1, NJump end_lbl, NLabel num_lbl, NMatchAdt sp 0 0 (0 - 5), NJumpIfZero pass_lbl, NCloneSlot sp, NStoreSlot (sp + 1), NLoadImmInt 12, NStoreSlot (sp + 2), NCallBuiltin 90 sp 3, NJump end_lbl, NLabel pass_lbl, NMoveSlot sp, NLabel end_lbl]
+        ins = [NStoreSlot sp, NIsList sp, NAsBool, NJumpIfZero num_lbl, NCallFn (env fn id env "__rg_gt_copy_any") sp 1, NJump end_lbl, NLabel num_lbl, NIsPrim sp PrimTensor, NJumpIfZero pass_lbl, NCloneSlot sp, NStoreSlot (sp + 1), NLoadImmInt 12, NStoreSlot (sp + 2), NCallBuiltin 90 sp 3, NJump end_lbl, NLabel pass_lbl, NMoveSlot sp, NLabel end_lbl]
         nc emit list st1 ins (sp + 3)
 
 -- A numeric tensor of any rank from `[value, d1, ..., dn]`, every element
--- equal to `value` (`NGtConv` mode 4): `Tensor[T * dims] with v`, and zero
+-- equal to `value` (`NGtConv GtShapeTensor`): `Tensor[T * dims] with v`, and zero
 -- tensors with more than two dimensions.
 fn :: lower shape tensor RNativeEnv [RExpr] [String] Int RNativeCode => RNativeCode
       lower shape tensor env args boundLocals sp st =
         st1 = lower expr env (EList args) boundLocals sp st
-        nc emit list st1 [NStoreSlot sp, NGtConv sp 4, NStoreSlot (sp + 1), NCmmDropSlot sp, NMoveSlot (sp + 1)] (sp + 2)
+        nc emit list st1 [NStoreSlot sp, NGtConv sp GtShapeTensor, NStoreSlot (sp + 1), NCmmDropSlot sp, NMoveSlot (sp + 1)] (sp + 2)
 
 -- `sort by ints xs keys` (mode 0) and `sort by texts xs keys` (mode 1),
 -- FR-COMP-021: the lists go to slots sp and sp + 1 (borrowed by
@@ -4794,7 +4794,7 @@ fn :: lower agent call RNativeEnv String [RExpr] [String] Int RNativeCode => RNa
         ins_stateless2 = [NLabel stateless2_lbl, NMatchInt (sp + 6) 4, NJumpIfZero stateful_lbl, NTupleGet sp 0, NStoreSlot (sp + 8), NTupleGet sp 1, NStoreSlot (sp + 9), NCallIndirect2 (sp + 2) (sp + 8), NStoreSlot (sp + 8), NCloneSlot (sp + 8), NStoreSlot (sp + 9), NCloneSlot (sp + 4), NStoreSlot (sp + 10), NCallBuiltin 97 (sp + 9) 2, NDropVal, NCloneSlot (sp + 5), NStoreSlot (sp + 9), NCloneSlot (sp + 3), NStoreSlot (sp + 10), NCallBuiltin 50 (sp + 9) 2, NDropVal, NJump done_lbl]
         ins_stateful = [NLabel stateful_lbl] :: (stateful mode check (sp + 6) heavy_lbl st_mode_ok_lbl) :: [NTupleGet (sp + 7) 0, NStoreSlot (sp + 8), NTupleGet (sp + 7) 1, NStoreSlot (sp + 9), NMatchInt (sp + 9) 0, NJumpIfZero st_async_lbl, NCloneSlot (sp + 8), NStoreSlot (sp + 9), NCloneSlot sp, NStoreSlot (sp + 10)] :: (emit indirect2 call (sp + 2) (sp + 9) (sp + 13) call2_plain_lbl) :: [NStoreSlot (sp + 10)] :: (step form branch (sp + 6) same_sync_lbl split_sync_lbl) :: [NMatchTuple (sp + 10) 2, NJumpIfZero same_sync_lbl, NMatchTuple (sp + 8) 2, NJumpIfZero split_sync_lbl, NLabel same_sync_lbl, NCloneSlot (sp + 10), NStoreSlot (sp + 8), NCloneSlot (sp + 10), NStoreSlot (sp + 11), NJump save_sync_lbl, NLabel split_sync_lbl, NTupleGet (sp + 10) 0, NStoreSlot (sp + 8), NTupleGet (sp + 10) 1, NStoreSlot (sp + 11), NLabel save_sync_lbl, NCloneSlot (sp + 4), NStoreSlot (sp + 12), NCallBuiltin 97 (sp + 11) 2, NDropVal, NLoadImmInt 0, NStoreSlot (sp + 9), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 9), NCloneSlot (sp + 6), NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 8), NCloneSlot (sp + 3), NStoreSlot (sp + 9), NCallBuiltin 50 (sp + 8) 2, NDropVal, NJump done_lbl, NLabel st_async_lbl, NMatchInt (sp + 9) 1, NJumpIfZero flush_prev_lbl, NJump spawn_stateful_lbl, NLabel flush_prev_lbl, NTupleGet (sp + 9) 0, NStoreSlot (sp + 12), NTupleGet (sp + 9) 1, NStoreSlot (sp + 9), NCallBuiltin 59 (sp + 9) 1, NStoreSlot (sp + 10)] :: (step form branch (sp + 6) same_res_lbl split_pair_lbl) :: [NMatchTuple (sp + 10) 2, NJumpIfZero same_res_lbl, NMatchTuple (sp + 8) 2, NJumpIfZero split_pair_lbl, NLabel same_res_lbl, NCloneSlot (sp + 10), NStoreSlot (sp + 8), NCloneSlot (sp + 10), NStoreSlot (sp + 11), NJump store_state_lbl, NLabel split_pair_lbl, NTupleGet (sp + 10) 0, NStoreSlot (sp + 8), NTupleGet (sp + 10) 1, NStoreSlot (sp + 11), NLabel store_state_lbl, NMoveSlot (sp + 12), NStoreSlot (sp + 10), NMakeTuple (sp + 10) 2, NStoreSlot (sp + 11), NCloneSlot (sp + 4), NStoreSlot (sp + 12), NCallBuiltin 50 (sp + 11) 2, NDropVal, NLabel spawn_stateful_lbl, NCloneSlot (sp + 8), NStoreSlot (sp + 10), NCloneSlot sp, NStoreSlot (sp + 11), NMakeTuple (sp + 10) 2, NStoreSlot (sp + 10), NCloneSlot (sp + 2), NStoreSlot (sp + 9), NCallBuiltin 57 (sp + 9) 2, NStoreSlot (sp + 10), NCallBuiltin 96 0 0, NStoreSlot (sp + 9), NMakeTuple (sp + 9) 2, NStoreSlot (sp + 9), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 9), NCloneSlot (sp + 6), NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 8), NCloneSlot (sp + 3), NStoreSlot (sp + 9), NCallBuiltin 50 (sp + 8) 2, NDropVal, NJump done_lbl]
         ins_heavy = [NLabel heavy_lbl, NMatchInt (sp + 6) 3, NJumpIfZero sink_lbl, NCloneSlot (sp + 2), NStoreSlot (sp + 8), NCloneSlot sp, NStoreSlot (sp + 9), NCallBuiltin 57 (sp + 8) 2, NStoreSlot (sp + 10), NCallBuiltin 96 0 0, NStoreSlot (sp + 9), NMakeTuple (sp + 9) 2, NStoreSlot (sp + 9), NMoveSlot (sp + 7), NStoreSlot (sp + 8), NMakeList (sp + 9) 1, NBinOp 14 (sp + 8), NStoreSlot (sp + 9), NLoadImmInt 3, NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 9), NCloneSlot (sp + 3), NStoreSlot (sp + 10), NCallBuiltin 50 (sp + 9) 2, NDropVal, NJump done_lbl]
-        ins_sink = [NLabel sink_lbl, NMatchInt (sp + 6) 5, NJumpIfNonZero sink_unpack_lbl, NMatchInt (sp + 6) 6, NJumpIfZero stopped_lbl, NLabel sink_unpack_lbl, NTupleGet (sp + 7) 0, NStoreSlot (sp + 8), NTupleGet (sp + 7) 1, NStoreSlot (sp + 9), NTupleGet (sp + 7) 2, NStoreSlot (sp + 10), NTupleGet (sp + 7) 3, NStoreSlot (sp + 11), NCloneSlot (sp + 10), NStoreSlot (sp + 12), NLoadImmInt 0, NBinOp 7 (sp + 12), NAsBool, NJumpIfZero sink_exec_lbl, NAdtField (sp + 9) (0 - 1), NStoreSlot (sp + 12), NCloneSlot (sp + 10), NBinOp 9 (sp + 12), NAsBool, NJumpIfZero sink_enq_lbl, NMoveSlot (sp + 11), NStoreSlot (sp + 12), NLoadImmInt 1, NBinOp 0 (sp + 12), NStoreSlot (sp + 11), NJump sink_save_lbl, NLabel sink_enq_lbl, NCloneSlot sp, NStoreSlot (sp + 12), NMakeList (sp + 12) 1, NBinOp 14 (sp + 9), NStoreSlot (sp + 9), NJump sink_save_lbl, NLabel sink_exec_lbl, NMatchInt (sp + 6) 5, NJumpIfZero sink_exec6_lbl, NCloneSlot sp, NStoreSlot (sp + 12)] :: (emit indirect1 call (sp + 2) (sp + 12) (sp + 14) sink1_plain_lbl) :: [NDropVal, NJump sink_save_lbl, NLabel sink_exec6_lbl, NMoveSlot (sp + 8), NStoreSlot (sp + 12), NCloneSlot sp, NStoreSlot (sp + 13)] :: (emit indirect2 call (sp + 2) (sp + 12) (sp + 14) sink2_plain_lbl) :: [NStoreSlot (sp + 8), NLabel sink_save_lbl, NMakeTuple (sp + 8) 4, NStoreSlot (sp + 9), NMoveSlot (sp + 6), NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 8), NCloneSlot (sp + 3), NStoreSlot (sp + 9), NCallBuiltin 50 (sp + 8) 2, NDropVal, NJump done_lbl]
+        ins_sink = [NLabel sink_lbl, NMatchInt (sp + 6) 5, NJumpIfNonZero sink_unpack_lbl, NMatchInt (sp + 6) 6, NJumpIfZero stopped_lbl, NLabel sink_unpack_lbl, NTupleGet (sp + 7) 0, NStoreSlot (sp + 8), NTupleGet (sp + 7) 1, NStoreSlot (sp + 9), NTupleGet (sp + 7) 2, NStoreSlot (sp + 10), NTupleGet (sp + 7) 3, NStoreSlot (sp + 11), NCloneSlot (sp + 10), NStoreSlot (sp + 12), NLoadImmInt 0, NBinOp 7 (sp + 12), NAsBool, NJumpIfZero sink_exec_lbl, NWord1Len (sp + 9), NStoreSlot (sp + 12), NCloneSlot (sp + 10), NBinOp 9 (sp + 12), NAsBool, NJumpIfZero sink_enq_lbl, NMoveSlot (sp + 11), NStoreSlot (sp + 12), NLoadImmInt 1, NBinOp 0 (sp + 12), NStoreSlot (sp + 11), NJump sink_save_lbl, NLabel sink_enq_lbl, NCloneSlot sp, NStoreSlot (sp + 12), NMakeList (sp + 12) 1, NBinOp 14 (sp + 9), NStoreSlot (sp + 9), NJump sink_save_lbl, NLabel sink_exec_lbl, NMatchInt (sp + 6) 5, NJumpIfZero sink_exec6_lbl, NCloneSlot sp, NStoreSlot (sp + 12)] :: (emit indirect1 call (sp + 2) (sp + 12) (sp + 14) sink1_plain_lbl) :: [NDropVal, NJump sink_save_lbl, NLabel sink_exec6_lbl, NMoveSlot (sp + 8), NStoreSlot (sp + 12), NCloneSlot sp, NStoreSlot (sp + 13)] :: (emit indirect2 call (sp + 2) (sp + 12) (sp + 14) sink2_plain_lbl) :: [NStoreSlot (sp + 8), NLabel sink_save_lbl, NMakeTuple (sp + 8) 4, NStoreSlot (sp + 9), NMoveSlot (sp + 6), NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 8), NCloneSlot (sp + 3), NStoreSlot (sp + 9), NCallBuiltin 50 (sp + 8) 2, NDropVal, NJump done_lbl]
         ins_stopped = [NLabel stopped_lbl, NCloneSlot (sp + 5), NStoreSlot (sp + 9), NCloneSlot (sp + 3), NStoreSlot (sp + 10), NCallBuiltin 50 (sp + 9) 2, NDropVal, NJump done_lbl, NLabel raw_chan_lbl, NCloneSlot sp, NStoreSlot (sp + 8), NCloneSlot (sp + 1), NStoreSlot (sp + 9), NCallBuiltin 50 (sp + 8) 2, NDropVal, NLabel done_lbl, NClearLocals sp (sp + 18), NLoadImmRaw 0]
         nc emit list st5 (ins_unpack :: ins_stateless :: ins_stateless2 :: ins_stateful :: ins_heavy :: ins_sink :: ins_stopped) (sp + 18)
       lower agent call env "ask_to" (msg_e:ag_e:[]) bound_locals sp st =
@@ -5047,7 +5047,7 @@ fn :: lower tensor helper RNativeEnv String [RExpr] [String] Int RNativeCode => 
         doneLbl = loopLbl + 3
         st5 = nc set lbl st4 (loopLbl + 4)
         callIns = tensor map call instr env fnE boundLocals sp (sp + 5)
-        insPre = [NAdtField (sp + 1) (0 - 10), NStoreSlot (sp + 2), NLoadImmInt 0, NStoreSlot (sp + 3), NLabel loopLbl, NCloneSlot (sp + 3), NStoreSlot (sp + 4), NCloneSlot (sp + 2), NBinOp 8 (sp + 4), NAsBool, NJumpIfZero doneLbl, NCloneSlot (sp + 1), NStoreSlot (sp + 4), NCloneSlot (sp + 3), NStoreSlot (sp + 5), NCallBuiltin 92 (sp + 4) 2, NStoreSlot (sp + 4), NCloneSlot (sp + 4), NStoreSlot (sp + 5), callIns, NStoreSlot (sp + 5), NMatchAdt (sp + 5) 0 0 (0 - 5), NJumpIfZero keepLbl, NMoveSlot (sp + 5), NRebindSlot (sp + 4), NJump afterKeepLbl, NLabel keepLbl, NCmmDropSlot (sp + 5), NLabel afterKeepLbl]
+        insPre = [NTensorDim (sp + 1) 0, NStoreSlot (sp + 2), NLoadImmInt 0, NStoreSlot (sp + 3), NLabel loopLbl, NCloneSlot (sp + 3), NStoreSlot (sp + 4), NCloneSlot (sp + 2), NBinOp 8 (sp + 4), NAsBool, NJumpIfZero doneLbl, NCloneSlot (sp + 1), NStoreSlot (sp + 4), NCloneSlot (sp + 3), NStoreSlot (sp + 5), NCallBuiltin 92 (sp + 4) 2, NStoreSlot (sp + 4), NCloneSlot (sp + 4), NStoreSlot (sp + 5), callIns, NStoreSlot (sp + 5), NIsPrim (sp + 5) PrimTensor, NJumpIfZero keepLbl, NMoveSlot (sp + 5), NRebindSlot (sp + 4), NJump afterKeepLbl, NLabel keepLbl, NCmmDropSlot (sp + 5), NLabel afterKeepLbl]
         st6 = nc emit list st5 insPre (sp + 6)
         st7 = lower tensor set row slots (sp + 1) (sp + 3) (sp + 4) (sp + 5) st6
         insLoopEnd = [NCmmDropSlot (sp + 4), NMoveSlot (sp + 3), NStoreSlot (sp + 5), NLoadImmInt 1, NBinOp 0 (sp + 5), NStoreSlot (sp + 3), NJump loopLbl, NLabel doneLbl]
@@ -5068,10 +5068,10 @@ fn :: lower tensor helper RNativeEnv String [RExpr] [String] Int RNativeCode => 
         doneLbl = loopLbl + 3
         st5 = nc set lbl st4 (loopLbl + 4)
         callIns = tensor map call instr env fnE boundLocals sp (sp + 5)
-        insPre = [NAdtField (sp + 1) (0 - 11), NStoreSlot (sp + 2), NLoadImmInt 0, NStoreSlot (sp + 3), NLabel loopLbl, NCloneSlot (sp + 3), NStoreSlot (sp + 4), NCloneSlot (sp + 2), NBinOp 8 (sp + 4), NAsBool, NJumpIfZero doneLbl]
+        insPre = [NTensorDim (sp + 1) 1, NStoreSlot (sp + 2), NLoadImmInt 0, NStoreSlot (sp + 3), NLabel loopLbl, NCloneSlot (sp + 3), NStoreSlot (sp + 4), NCloneSlot (sp + 2), NBinOp 8 (sp + 4), NAsBool, NJumpIfZero doneLbl]
         st6 = nc emit list st5 insPre (sp + 5)
         st7 = lower tensor get col slots env (sp + 1) (sp + 3) (sp + 5) st6
-        insCall = [NStoreSlot (sp + 4), NCloneSlot (sp + 4), NStoreSlot (sp + 5), callIns, NStoreSlot (sp + 5), NMatchAdt (sp + 5) 0 0 (0 - 5), NJumpIfZero keepLbl, NMoveSlot (sp + 5), NRebindSlot (sp + 4), NJump afterKeepLbl, NLabel keepLbl, NCmmDropSlot (sp + 5), NLabel afterKeepLbl]
+        insCall = [NStoreSlot (sp + 4), NCloneSlot (sp + 4), NStoreSlot (sp + 5), callIns, NStoreSlot (sp + 5), NIsPrim (sp + 5) PrimTensor, NJumpIfZero keepLbl, NMoveSlot (sp + 5), NRebindSlot (sp + 4), NJump afterKeepLbl, NLabel keepLbl, NCmmDropSlot (sp + 5), NLabel afterKeepLbl]
         st8 = nc emit list st7 insCall (sp + 6)
         st9 = lower tensor set col slots (sp + 1) (sp + 3) (sp + 4) (sp + 5) st8
         insLoopEnd = [NCmmDropSlot (sp + 4), NMoveSlot (sp + 3), NStoreSlot (sp + 5), NLoadImmInt 1, NBinOp 0 (sp + 5), NStoreSlot (sp + 3), NJump loopLbl, NLabel doneLbl]
@@ -5095,8 +5095,8 @@ fn :: lower tensor helper RNativeEnv String [RExpr] [String] Int RNativeCode => 
         st5 = nc set lbl st4 (lbl2d + 6)
         callIns1d = tensor map call instr env fnE boundLocals sp (sp + 5)
         callIns2d = tensor map call instr env fnE boundLocals sp (sp + 6)
-        ins1d = [NAdtField (sp + 1) (0 - 1), NStoreSlot (sp + 2), NMatchInt (sp + 2) 1, NJumpIfZero lbl2d, NAdtField (sp + 1) (0 - 10), NStoreSlot (sp + 2), NLoadImmInt 0, NStoreSlot (sp + 3), NLabel lbl1dLoop, NCloneSlot (sp + 3), NStoreSlot (sp + 4), NCloneSlot (sp + 2), NBinOp 8 (sp + 4), NAsBool, NJumpIfZero lblDone, NCloneSlot (sp + 3), NStoreSlot (sp + 4), NIndex (sp + 1) (sp + 4) (0 - 1), NStoreSlot (sp + 5), callIns1d, NStoreSlot (sp + 5), NCloneSlot (sp + 3), NStoreSlot (sp + 4), NMoveSlot (sp + 5), NIndexSet (sp + 1) (sp + 4) 1, NStoreSlot (sp + 1), NMoveSlot (sp + 3), NStoreSlot (sp + 4), NLoadImmInt 1, NBinOp 0 (sp + 4), NStoreSlot (sp + 3), NJump lbl1dLoop]
-        ins2d = [NLabel lbl2d, NAdtField (sp + 1) (0 - 10), NStoreSlot (sp + 2), NAdtField (sp + 1) (0 - 11), NStoreSlot (sp + 3), NLoadImmInt 0, NStoreSlot (sp + 4), NLabel lbl2dOuter, NCloneSlot (sp + 4), NStoreSlot (sp + 5), NCloneSlot (sp + 2), NBinOp 8 (sp + 5), NAsBool, NJumpIfZero lblDone, NLoadImmInt 0, NStoreSlot (sp + 5), NLabel lbl2dInner, NCloneSlot (sp + 5), NStoreSlot (sp + 6), NCloneSlot (sp + 3), NBinOp 8 (sp + 6), NAsBool, NJumpIfZero lbl2dNextI, NCloneSlot (sp + 4), NStoreSlot (sp + 6), NCloneSlot (sp + 5), NStoreSlot (sp + 7), NIndex (sp + 1) (sp + 6) (0 - 2), NStoreSlot (sp + 6), callIns2d, NStoreSlot (sp + 8), NCloneSlot (sp + 4), NStoreSlot (sp + 6), NCloneSlot (sp + 5), NStoreSlot (sp + 7), NMoveSlot (sp + 8), NIndexSet (sp + 1) (sp + 6) 2, NStoreSlot (sp + 1), NMoveSlot (sp + 5), NStoreSlot (sp + 6), NLoadImmInt 1, NBinOp 0 (sp + 6), NStoreSlot (sp + 5), NJump lbl2dInner, NLabel lbl2dNextI, NMoveSlot (sp + 4), NStoreSlot (sp + 6), NLoadImmInt 1, NBinOp 0 (sp + 6), NStoreSlot (sp + 4), NJump lbl2dOuter, NLabel lblDone]
+        ins1d = [NWord1Len (sp + 1), NStoreSlot (sp + 2), NMatchInt (sp + 2) 1, NJumpIfZero lbl2d, NTensorDim (sp + 1) 0, NStoreSlot (sp + 2), NLoadImmInt 0, NStoreSlot (sp + 3), NLabel lbl1dLoop, NCloneSlot (sp + 3), NStoreSlot (sp + 4), NCloneSlot (sp + 2), NBinOp 8 (sp + 4), NAsBool, NJumpIfZero lblDone, NCloneSlot (sp + 3), NStoreSlot (sp + 4), NIndexBorrowed (sp + 1) (sp + 4) 1, NStoreSlot (sp + 5), callIns1d, NStoreSlot (sp + 5), NCloneSlot (sp + 3), NStoreSlot (sp + 4), NMoveSlot (sp + 5), NIndexSet (sp + 1) (sp + 4) 1, NStoreSlot (sp + 1), NMoveSlot (sp + 3), NStoreSlot (sp + 4), NLoadImmInt 1, NBinOp 0 (sp + 4), NStoreSlot (sp + 3), NJump lbl1dLoop]
+        ins2d = [NLabel lbl2d, NTensorDim (sp + 1) 0, NStoreSlot (sp + 2), NTensorDim (sp + 1) 1, NStoreSlot (sp + 3), NLoadImmInt 0, NStoreSlot (sp + 4), NLabel lbl2dOuter, NCloneSlot (sp + 4), NStoreSlot (sp + 5), NCloneSlot (sp + 2), NBinOp 8 (sp + 5), NAsBool, NJumpIfZero lblDone, NLoadImmInt 0, NStoreSlot (sp + 5), NLabel lbl2dInner, NCloneSlot (sp + 5), NStoreSlot (sp + 6), NCloneSlot (sp + 3), NBinOp 8 (sp + 6), NAsBool, NJumpIfZero lbl2dNextI, NCloneSlot (sp + 4), NStoreSlot (sp + 6), NCloneSlot (sp + 5), NStoreSlot (sp + 7), NIndexBorrowed (sp + 1) (sp + 6) 2, NStoreSlot (sp + 6), callIns2d, NStoreSlot (sp + 8), NCloneSlot (sp + 4), NStoreSlot (sp + 6), NCloneSlot (sp + 5), NStoreSlot (sp + 7), NMoveSlot (sp + 8), NIndexSet (sp + 1) (sp + 6) 2, NStoreSlot (sp + 1), NMoveSlot (sp + 5), NStoreSlot (sp + 6), NLoadImmInt 1, NBinOp 0 (sp + 6), NStoreSlot (sp + 5), NJump lbl2dInner, NLabel lbl2dNextI, NMoveSlot (sp + 4), NStoreSlot (sp + 6), NLoadImmInt 1, NBinOp 0 (sp + 6), NStoreSlot (sp + 4), NJump lbl2dOuter, NLabel lblDone]
         st6 = nc emit list st5 (ins1d :: ins2d) (sp + 9)
         st7 = store back mutated tensor env baseE boundLocals (sp + 1) (sp + 9) st6
         insDone = [NMoveSlot (sp + 1), NStoreSlot (sp + 6), NClearLocals sp (sp + 6), NMoveSlot (sp + 6)]
@@ -5505,7 +5505,7 @@ fn :: ein dim ins [String] Int Int String Int => [RNativeInstr]
           l = str slice lets i (i + 1)
           k = ein src op subs l 0
           p = ein pos (list nth or subs k "") l 0
-          [NAdtField (sp + k) (0 - 10 - p), NStoreSlot (sp + n + i)] :: (ein dim ins subs sp n lets (i + 1))
+          [NTensorDim (sp + k) p, NStoreSlot (sp + n + i)] :: (ein dim ins subs sp n lets (i + 1))
 
 fn :: ein dslot Int Int String String => Int
       ein dslot sp n lets l =  sp + n + (ein pos lets l 0)
@@ -5515,11 +5515,11 @@ fn :: ein dim copies Int Int String String Int Int => [RNativeInstr]
         | j >= (str len ls) => []
         | otherwise => [NCloneSlot (ein dslot sp n lets (str slice ls j (j + 1))), NStoreSlot (dst + j)] :: (ein dim copies sp n lets ls (j + 1) dst)
 
--- The zero result tensor: `NGtConv` mode 4 on [0, d1, ..., dn].
+-- The zero result tensor: `NGtConv GtShapeTensor` on [0, d1, ..., dn].
 fn :: ein result ins Int Int String String Int => [RNativeInstr]
       ein result ins sp n lets outs r =
-        | (str len outs) == 0 => [NLoadImmInt 0, NStoreSlot (r + 3), NLoadImmInt 1, NStoreSlot (r + 4), NMakeList (r + 3) 2, NStoreSlot (r + 12), NGtConv (r + 12) 4, NStoreSlot r, NCmmDropSlot (r + 12)]
-        | otherwise => [NLoadImmInt 0, NStoreSlot (r + 3)] :: (ein dim copies sp n lets outs 0 (r + 4)) :: [NMakeList (r + 3) ((str len outs) + 1), NStoreSlot (r + 12), NGtConv (r + 12) 4, NStoreSlot r, NCmmDropSlot (r + 12)]
+        | (str len outs) == 0 => [NLoadImmInt 0, NStoreSlot (r + 3), NLoadImmInt 1, NStoreSlot (r + 4), NMakeList (r + 3) 2, NStoreSlot (r + 12), NGtConv (r + 12) GtShapeTensor, NStoreSlot r, NCmmDropSlot (r + 12)]
+        | otherwise => [NLoadImmInt 0, NStoreSlot (r + 3)] :: (ein dim copies sp n lets outs 0 (r + 4)) :: [NMakeList (r + 3) ((str len outs) + 1), NStoreSlot (r + 12), NGtConv (r + 12) GtShapeTensor, NStoreSlot r, NCmmDropSlot (r + 12)]
 
 fn :: ein islot Int Int String String => Int
       ein islot sp n lets l =  sp + n + (str len lets) + (ein pos lets l 0)
@@ -5541,7 +5541,7 @@ fn :: ein loop tail Int Int String String Int Int => [RNativeInstr]
 
 fn :: ein read ins String Int Int String Int Int => [RNativeInstr]
       ein read ins s sp n lets r k =
-        | (str len s) <= 2 => (ein idx ins s sp n lets 0 (r + 4)) :: [NIndex (sp + k) (r + 4) (0 - (str len s)), NRealFromBits]
+        | (str len s) <= 2 => (ein idx ins s sp n lets 0 (r + 4)) :: [NIndexBorrowed (sp + k) (r + 4) (str len s), NRealFromBits]
         | otherwise => [NCloneSlot (sp + k), NStoreSlot (r + 3)] :: (ein idx ins s sp n lets 0 (r + 4)) :: [NIndex (r + 3) (r + 4) (str len s), NRealFromBits]
 
 -- Multiply the operand elements at the current indices into r + 2, then
@@ -5597,7 +5597,7 @@ fn :: lower real einsum RNativeEnv [RExpr] [String] [String] Int RNativeCode => 
         spec = str join subs ","
         st0 = lower expr list to slots env es bound_locals sp 0 st
         fast = nc lbl st0
-        st1 = nc emit list (nc set lbl st0 (fast + 2)) [NEinsumReal sp n (env str off env spec) (str len spec), NJumpIfNonZero fast] (r + 14)
+        st1 = nc emit list (nc set lbl st0 (fast + 2)) [NTryEinsumReal sp n (env str off env spec) (str len spec), NJumpIfNonZero fast] (r + 14)
         st2 = nc emit list st1 (ein dim ins subs sp n lets 0) (r + 14)
         st3 = nc emit list st2 (ein result ins sp n lets outs r) (r + 14)
         st4 = ein out loops subs sp n lets outs sums outs r st3
@@ -5668,7 +5668,7 @@ fn :: lower tensor read RNativeEnv RExpr [RExpr] [String] Int RNativeCode => RNa
           count = list len idxs
           vslot = env var slot env v
           st1 = lower expr list to slots env idxs bound_locals sp 0 st
-          nc emit st1 (NIndex vslot sp (0 - count)) (sp + count + 1)
+          nc emit st1 (NIndexBorrowed vslot sp count) (sp + count + 1)
         | otherwise =>
           count = list len idxs
           st1 = lower expr env base bound_locals sp st
@@ -5692,7 +5692,7 @@ fn :: lower slot index read RNativeEnv String Int Int Int RNativeCode => RNative
         st0 = nc set lbl st (num_lbl + 2)
         st1 = nc emit list st0 [NIsList b, NAsBool, NJumpIfZero num_lbl] (i0 + count)
         st2 = lower gen read env b i0 count st1
-        nc emit list st2 [NJump end_lbl, NLabel num_lbl, NIndex b i0 (0 - count), NLabel end_lbl] (i0 + count + 1)
+        nc emit list st2 [NJump end_lbl, NLabel num_lbl, NIndexBorrowed b i0 count, NLabel end_lbl] (i0 + count + 1)
 
 -- `base_(i ...)`, `base` any expression: it is evaluated into slot sp.
 fn :: lower base index read RNativeEnv RExpr [RExpr] [String] Int RNativeCode => RNativeCode
@@ -5734,7 +5734,7 @@ fn :: lower gen write RNativeEnv Int Int Int Int RNativeCode => RNativeCode
       lower gen write env tslot sp _ vs st =
         row = vs + 1
         st1 = lower gen bounds env tslot sp (vs + 2) st
-        st2 = nc emit list st1 [NIndex tslot sp (0 - 1), NStoreSlot row] (vs + 2)
+        st2 = nc emit list st1 [NIndexBorrowed tslot sp 1, NStoreSlot row] (vs + 2)
         st3 = lower gen bounds env row (sp + 1) (vs + 2) st2
         nc emit list st3 [NMoveSlot vs, NListSet row (sp + 1), NCmmDropSlot row] (vs + 3)
 
@@ -6026,7 +6026,7 @@ fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
         done_lbl = nc lbl st
         st0 = nc set lbl st (done_lbl + 1)
         st1 = lower expr list to slots env args bound_locals sp 0 st0
-        nc emit list st1 [NHadamard (0 - 1 - idx) sp 0 count, NJumpIfNonZero done_lbl, NCallFn (env fn id env portable) sp count, NLabel done_lbl] (sp + count + 2)
+        nc emit list st1 [NTryCpuOp idx sp count, NJumpIfNonZero done_lbl, NCallFn (env fn id env portable) sp count, NLabel done_lbl] (sp + count + 2)
       -- builtin 166 (a, b): the two tensors are on two blocks of elements (bytes.ll). Asked once
       -- when a step that writes in place and reads a table by index is entered (parser.ridgun,
       -- `fuse rep apart`).
@@ -6120,13 +6120,13 @@ fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
       lower expr env (ECall "__rg_gt_is_list" ((EVar v):_)) _ sp st =  nc emit st (NIsList (env var slot env v)) sp
       lower expr env (ECall "__rg_gt_repeat" (v:n:_)) bound_locals sp st =
         st1 = lower expr env (EList [v, n]) bound_locals sp st
-        nc emit list st1 [NStoreSlot sp, NGtConv sp 5, NStoreSlot (sp + 1), NCmmDropSlot sp, NMoveSlot (sp + 1)] (sp + 2)
-      lower expr env (ECall "__rg_gt_list_copy" ((EVar v):_)) _ sp st =  nc emit st (NGtConv (env var slot env v) 0) sp
-      lower expr env (ECall "__rg_gt_list_tensor" ((EVar v):_)) _ sp st =  nc emit st (NGtConv (env var slot env v) 1) sp
-      lower expr env (ECall "__rg_gt_tensor_ints" ((EVar v):_)) _ sp st =  nc emit st (NGtConv (env var slot env v) 2) sp
-      lower expr env (ECall "__rg_gt_tensor_reals" ((EVar v):_)) _ sp st =  nc emit st (NGtConv (env var slot env v) 3) sp
-      lower expr env (ECall "__rg_gt_len" ((EVar v):_)) _ sp st =  nc emit st (NAdtField (env var slot env v) (0 - 1)) sp
-      lower expr env (ECall "__rg_gt_tlen" ((EVar v):_)) _ sp st =  nc emit st (NAdtField (env var slot env v) (0 - 2)) sp
+        nc emit list st1 [NStoreSlot sp, NGtConv sp GtRepeat, NStoreSlot (sp + 1), NCmmDropSlot sp, NMoveSlot (sp + 1)] (sp + 2)
+      lower expr env (ECall "__rg_gt_list_copy" ((EVar v):_)) _ sp st =  nc emit st (NGtConv (env var slot env v) GtListCopy) sp
+      lower expr env (ECall "__rg_gt_list_tensor" ((EVar v):_)) _ sp st =  nc emit st (NGtConv (env var slot env v) GtListTensor) sp
+      lower expr env (ECall "__rg_gt_tensor_ints" ((EVar v):_)) _ sp st =  nc emit st (NGtConv (env var slot env v) GtTensorInts) sp
+      lower expr env (ECall "__rg_gt_tensor_reals" ((EVar v):_)) _ sp st =  nc emit st (NGtConv (env var slot env v) GtTensorReals) sp
+      lower expr env (ECall "__rg_gt_len" ((EVar v):_)) _ sp st =  nc emit st (NWord1Len (env var slot env v)) sp
+      lower expr env (ECall "__rg_gt_tlen" ((EVar v):_)) _ sp st =  nc emit st (NWord2Len (env var slot env v)) sp
       lower expr env (ECall "__rg_gt_real_bits" (e:_)) bound_locals sp st =
         st1 = lower expr env e bound_locals sp st
         nc emit st1 NRealFromBits sp
@@ -6188,7 +6188,7 @@ fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
         count = list len leaves
         prog = fuse rt code code
         st1 = lower expr list to slots env (fuse lend leaves leaves (fuse dest leaves (fuse toks code) []) 0 []) bound_locals sp 0 st
-        nc emit st1 (NHadamard (1000 + (fuse kinds code env (fuse toks code) leaves 1 0)) sp (env str off env prog) (str len prog)) (sp + count + 1)
+        nc emit st1 (NFused (fuse kinds code env (fuse toks code) leaves 1 0) sp (env str off env prog) (str len prog)) (sp + count + 1)
       lower expr env (ECall fname args) bound_locals sp st =  (fname, args) ->
         -- `real to bits x`: the 64 bits of a Real as an Int, and `real from bits n` the other
         -- way, so a program can keep a Real in 8 bytes of a file (Vonkeep, item 7). The two
@@ -6887,12 +6887,12 @@ fn :: lower gen tensor pat cond RNativeEnv Int RPattern RPattern [RPattern] Int 
 
 fn :: lower tensor pat cond RNativeEnv String RPattern RPattern [RPattern] Int Int Int RNativeCode => RNativeCode
       lower tensor pat cond env "N" t_pat rank_pat dim_pats slot fail_lbl sp st =
-        st1 = nc emit list st [NMatchAdt slot 0 0 (0 - 5), NJumpIfZero fail_lbl] sp
+        st1 = nc emit list st [NIsPrim slot PrimTensor, NJumpIfZero fail_lbl] sp
         st2 = lower pat cond env t_pat slot fail_lbl sp st1
         st3 = lower tensor dim cond env rank_pat slot (0 - 1) fail_lbl sp st2
         lower tensor dims cond list env dim_pats slot 0 fail_lbl sp st3
       lower tensor pat cond env "B" t_pat rank_pat dim_pats slot fail_lbl sp st =
-        st1 = nc emit list st [NMatchAdt slot 0 0 (0 - 5), NJumpIfZero fail_lbl] sp
+        st1 = nc emit list st [NIsPrim slot PrimTensor, NJumpIfZero fail_lbl] sp
         lower gen tensor pat cond env 2 t_pat rank_pat dim_pats slot fail_lbl sp st1
       lower tensor pat cond env "D" t_pat rank_pat dim_pats slot fail_lbl sp st =
         num_lbl = nc lbl st
@@ -6953,7 +6953,7 @@ fn :: lower pat cond RNativeEnv RPattern Int Int Int RNativeCode => RNativeCode
         lower tensor pat cond env (tensor pat mode env t_pat) t_pat rank_pat dim_pats slot fail_lbl sp st
       lower pat cond env (PatCtor c args) slot fail_lbl sp st =  args ->
         | sub_p:[] and (prim type tag id c) > 0 =>
-          st1 = nc emit list st [NMatchAdt slot 0 0 (0 - (prim type tag id c)), NJumpIfZero fail_lbl] sp
+          st1 = nc emit list st [NIsPrim slot (prim type of tag (prim type tag id c)), NJumpIfZero fail_lbl] sp
           lower pat cond env sub_p slot fail_lbl sp st1
         | otherwise =>
           arity = list len args
@@ -7738,7 +7738,7 @@ fn :: cpu row sizes [CpuTy] [Int] => [Int]
 -- A processor operation `f` (parser.ridgun) becomes two functions:
 --   - `f_cpuportable`: the portable definition, as it was written;
 --   - `f`: `:cpu:` with the number of the operation, the portable function and the parameters.
--- `:cpu:` is lowered to: the arguments in slots, `NHadamard (-1 - number)`, and a call of the
+-- `:cpu:` is lowered to: the arguments in slots, `NTryCpuOp number`, and a call of the
 -- portable function when that gives nothing. The LLVM back end answers `NHadamard` with the
 -- vector code of cpuop.ridgun, which always gives the result; the other back ends pass it to
 -- the runtime, which gives nothing, so they run the portable definition.

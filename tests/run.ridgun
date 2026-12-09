@@ -674,6 +674,9 @@ fn :: run case on backends String [String] String String String String [CaseResu
         -- users and ids, or sockets. WASI preview 1 has none of them (FR-COMP-026 point 7 and AC4:
         -- `net …` is refused by the build, the others stop the program when they run; that is
         -- tested in `src/test/ridgun/test wasm backend.ridgun`), so the case is not run there.
+        -- `-- needs-host-system`: the output names the system of the machine (`sys os`, `sys arch`).
+        -- `sys os` and `sys arch` answer the target (ADR-0032 rule 4): `Wasi` and `Wasm32` on
+        -- wasm32, checked by tests/runtime/run-cli.sh, so the case is not run there.
         | t == "wasm32" and (not wasm case (read file (repo + "/tests/cases/" + c))) =>
           run case on backends c ts repo ridgunc libs_dir work_root acc
         | otherwise =>
@@ -682,7 +685,7 @@ fn :: run case on backends String [String] String String String String [CaseResu
           run case on backends c ts repo ridgunc libs_dir work_root (acc :: [res])
 
 fn :: wasm case String => Bool
-      wasm case text =  not ((str contains text "-- needs-threads") or (str contains text "-- needs-processes") or (str contains text "-- needs-network"))
+      wasm case text =  not ((str contains text "-- needs-threads") or (str contains text "-- needs-processes") or (str contains text "-- needs-network") or (str contains text "-- needs-host-system"))
 
 fn :: run case list [String] [String] String String String String [CaseResult] => [CaseResult]
       run case list [] _ _ _ _ _ acc = acc

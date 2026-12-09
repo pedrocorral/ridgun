@@ -8,7 +8,7 @@ import compiler
 module :: fuse
 
 -- ── Fused element-wise expressions (FR-COMP-031, ast.ridgun) ──
--- `NHadamard (1000 + kinds) slot off len`: the leaves are in the slots from `slot` on, the text at
+-- `NFused kinds slot off len`: the leaves are in the slots from `slot` on, the text at
 -- `off` is the program, and `kinds` holds the element kind of each tensor it reads: one digit of 3
 -- bits per tensor, the first lowest (1 N, 2 R, 3 B, 4 H, 5 W: src/main/runtime/core/fuse.ll). The
 -- kinds are known here, from the facts of the type checker.

@@ -24,7 +24,7 @@ The 18 rows of docs/compiler/backend-inventory.md that TASK-0096 and ADR-0009 do
 - [x] Check first whether rows 15 (more than 20 fused leaves) and 25 (512 slots or more on ARM64) can be reached from a program; if they can, each is a wrong result: write it in FINDINGS and fix it first (rule 7).
 - [x] Rule 4: one target description; `sys os` and `sys arch` true on every target (row 7, 18).
 - [x] Rule 1: the backends read the registry of TASK-0118 (rows 1-3).
-- [ ] Rule 3: one operation per native instruction (rows 8, 13).
+- [x] Rule 3: one operation per native instruction (rows 8, 13).
 - [ ] Rules 5 and 6: records instead of text read back; one copy of each rule; limits derived or measured (rows 9, 10, 14, 16, 17, 19, 26, 28).
 - [ ] Rule 7: Mach-O signature (row 27). The build without LLVM (row 20) stays: a designed path, see ADR-0032 "Not changed".
 
@@ -33,6 +33,7 @@ The 18 rows of docs/compiler/backend-inventory.md that TASK-0096 and ADR-0009 do
 - 2026-12-09: rows 15 and 25 checked. Row 15 cannot be reached: the build refuses a 21st tensor of another kind ("reads at most 20 tensors"); two cases pin it. Row 25 can: a function of 600 locals built for `aarch64-macos` read other slots; FINDINGS A76, the build stops and names it (1.1.31).
 - 2026-12-09: rule 4 (rows 7, 18): target.ridgun; `sys os` on wasm32 answered `Linux` (FINDINGS A77), now `Wasi`.
 - 2026-12-09: rule 1 (rows 1-3): `builtin owner`; the LLVM back end and the x86-64 encoder read it; the runtime lost its two forwarding entries.
+- 2026-12-09: rule 3 (rows 8, 13): ten instructions in place of the sentinels; the runtime codes in elf64.ridgun.
 
 ## Exact next actions
 1. The first plan item (rows 15 and 25).

@@ -1,0 +1,28 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: a type made of four primitive types tells each value by the test of its own type (one instruction per type since 1.1.31), and a constructor of the program next to them still matches by its tag
+-- note: the test of a tensor (`PrimTensor`) is reached by the tensor patterns of tests/cases/tensors
+-- source: ADR-0032 rule 3; backend-inventory row 8; TASK-0122
+-- expect-output:
+--   int 7
+--   bool True
+--   text hi
+--   real 2.5
+--   other 4
+
+type Prim = Int | Bool | String | Real | Other Int
+
+fn :: kind of Prim => String
+      kind of (Int n)    =  "int {n}"
+      kind of (Bool b)   =  "bool {b}"
+      kind of (String s) =  "text {s}"
+      kind of (Real r)   =  "real {r}"
+      kind of (Other n)  =  "other {n}"
+
+fn :: main => ()
+      main =
+        echo (kind of 7)
+        echo (kind of True)
+        echo (kind of "hi")
+        echo (kind of 2.5)
+        echo (kind of (Other 4))

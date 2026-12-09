@@ -2,6 +2,7 @@
 -- aspect: neighbours, targets, result
 -- case: each fact of a built-in read from the registry by another phase gives the same program on every back end: the width of a word read (`tensor get le32`, `word builtin bits`), the type of a built-in of no operand used as a value (`sys os`, `builtin value types`), a chain of collection combinators (`is combinator builtin`), a built-in that may wait (`sys sleep ms`, `is heavy builtin`) and the lowering number of a plain call (`str len`, `builtin call id`)
 -- source: ADR-0033 rule 1 and its Progress (1.1.30); TASK-0118
+-- needs-host-system
 -- expect-output:
 --   le32: Tensor(shape=[2], data=[1684234849, 1751606885])
 --   Linux

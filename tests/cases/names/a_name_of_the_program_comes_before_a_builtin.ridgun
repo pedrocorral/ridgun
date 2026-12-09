@@ -2,6 +2,7 @@
 -- aspect: context, result, targets
 -- case: a built-in is a name of the last tier: a function of the program with the words of a built-in (`str len`) is the one a call means, and the built-ins the program does not declare stay what they were (`str char at`, `sys os` with no operand, `map` and `fold` from a pipe)
 -- source: ADR-0033 rule 2; ADR-0031 rule 1
+-- needs-host-system
 -- expect-output:
 --   99
 --   98

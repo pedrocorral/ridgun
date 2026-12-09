@@ -17,12 +17,12 @@ import x86rt
 import x86flat
 
 -- With the IR runtime the builtins the runtime owns (`is runtime owned builtin`, the registry)
--- go through the runtime's own entry: the instruction is marked (id + 10000) and the encoder emits the generic call.
+-- go through the runtime's own entry: the instruction becomes `NCallRuntime`, the generic call.
 -- `pure` is True for the pure encoder, which has no vectorised helper for the element-wise operations
 -- of tensors (90): they go through the runtime. The LLVM backend keeps its own helper for them.
 fn :: x86 mark ir builtin Bool RNativeInstr => RNativeInstr
       x86 mark ir builtin pure (NCallBuiltin b_id slot count) =
-        | (is runtime owned builtin b_id) or (pure and b_id == 90) => NCallBuiltin (b_id + 10000) slot count
+        | (is runtime owned builtin b_id) or (pure and b_id == 90) => NCallRuntime b_id slot count
         | otherwise => NCallBuiltin b_id slot count
       x86 mark ir builtin _ ins =  ins
 
@@ -758,18 +758,19 @@ fn :: x8664 instr size RNativeInstr       => Int
       x8664 instr size (NMatchEmpty _)    =  13
       x8664 instr size (NMatchNonEmpty _) =  13
       x8664 instr size (NMatchTuple _ _)  =  23
-      x8664 instr size (NMatchAdt _ _ _ -1) = 13
-      x8664 instr size (NMatchAdt _ _ _ -2) = 21
-      x8664 instr size (NMatchAdt _ _ _ -3) = 28
-      x8664 instr size (NMatchAdt _ _ _ -4) = 28
-      x8664 instr size (NMatchAdt _ _ _ -5) = 28
+      x8664 instr size (NIsPrim _ PrimInt) = 13
+      x8664 instr size (NIsPrim _ PrimBool) = 21
+      x8664 instr size (NIsPrim _ PrimText) = 28
+      x8664 instr size (NIsPrim _ PrimReal) = 28
+      x8664 instr size (NIsPrim _ PrimTensor) = 28
       x8664 instr size (NMatchAdt _ _ _ _) = 43
       x8664 instr size (NListHead _)      =  13
       x8664 instr size (NListTail _)      =  13
       x8664 instr size (NTupleGet _ _)    =  23
-      x8664 instr size (NAdtField _ idx) =
-        | idx <= -10 => 25
-        | otherwise => 23
+      x8664 instr size (NTensorDim _ _)  =  25
+      x8664 instr size (NWord1Len _)     =  23
+      x8664 instr size (NWord2Len _)     =  23
+      x8664 instr size (NAdtField _ _)   =  23
       x8664 instr size (NPackSeq _)       =  18
       x8664 instr size NRealFromBits      =  103
       x8664 instr size NRealToBits        =  115
@@ -778,7 +779,7 @@ fn :: x8664 instr size RNativeInstr       => Int
       x8664 instr size (NListSet _ _)     =  55
       x8664 instr size (NListGet _ _)     =  185
       x8664 instr size (NSortBy _ _)      =  1120
-      x8664 instr size (NGtConv _ mode)   =  8 + (x86 gt conv size mode)
+      x8664 instr size (NGtConv _ mode)   =  8 + (x86 gt conv size (gt conv number mode))
       x8664 instr size NAsBool            =  8
       x8664 instr size NNot               =  18
       x8664 instr size NOut               =  8
@@ -790,16 +791,19 @@ fn :: x8664 instr size RNativeInstr       => Int
       x8664 instr size (NMakeAdt _ _ _ _) =  43
       x8664 instr size (NEcho _ _)        =  23
       x8664 instr size (NStrInterp _ _)   =  23
-      x8664 instr size (NIndex _ _ -1)    =  229
-      x8664 instr size (NIndex _ _ -2)    =  229
+      x8664 instr size (NIndexBorrowed _ _ k) =
+        | k <= 2 => 229
+        | otherwise => 209
       x8664 instr size (NIndex _ _ _)     =  209
       x8664 instr size (NIndexSet _ _ 1)  =  506
       x8664 instr size (NIndexSet _ _ 2)  =  572
       x8664 instr size (NIndexSet _ _ _)  =  353
       x8664 instr size (NSeqSelect _ _)   =  28
       x8664 instr size (NEinsum _ _ _ _)  =  43
-      x8664 instr size (NEinsumReal _ _ _ _) =  2
+      x8664 instr size (NTryEinsumReal _ _ _ _) =  2
       x8664 instr size (NHadamard _ _ _ _) = 46
+      x8664 instr size (NFused _ _ _ _)    = 46
+      x8664 instr size (NTryCpuOp _ _ _)   = 46
       x8664 instr size NEnterRegion       =  5
       x8664 instr size (NExitRegion _)    =  18
       x8664 instr size (NCallFn _ _ _)    =  13
@@ -825,8 +829,8 @@ fn :: x8664 instr size RNativeInstr       => Int
       x8664 instr size (NCallBuiltin 57 _ _) = 18 + (x86 builtin size 57)
       x8664 instr size (NCallBuiltin 58 _ _) = 8 + (x86 builtin size 58)
       x8664 instr size (NCallBuiltin 59 _ _) = 8 + (x86 builtin size 59)
+      x8664 instr size (NCallRuntime _ _ _) = 33
       x8664 instr size (NCallBuiltin b_id _ _) =
-        | b_id >= 10000 => 33
         | b_id >= 70 => 40
         | otherwise => 33
       x8664 instr size (NCallIndirect1 _ _) = 21
@@ -1051,6 +1055,16 @@ fn :: x86 tail fn shift Int Int => [Int]
         | d >= 0 => (x86 tail fn moves (count - 1) (0 - 1) (0 - 1) d []) :: (x86 add rsp imm32 d)
         | otherwise => (x86 add rsp imm32 d) :: (x86 tail fn moves 0 1 count (0 - d) [])
 
+-- A read of a tensor by the runtime, with its number of indices or the code of a borrowed read.
+fn :: x86 index call Int Int Int Int => [Int]
+      x86 index call base_slot idx_start count cur_vaddr =
+        (x86 lea slot rdi base_slot) :: (x86 lea slot rsi idx_start) :: (x86 mov imm64 rdx count) :: x86 tensor bounds :: (x86 call rt 38 (cur_vaddr + 209))
+
+-- The element-wise entry of the runtime (slot 42) with the code of its operation (elf64.ridgun).
+fn :: x86 hadamard call Int Int Int Int Int Int => [Int]
+      x86 hadamard call op_id lhs_slot subs_off subs_len cur_vaddr rodata_vaddr =
+        (x86 mov imm64 rdi op_id) :: (x86 lea slot rsi lhs_slot) :: [72, 137, 194] :: (x86 mov imm64 rcx (rodata_vaddr + subs_off)) :: (x86 mov imm64 r8 subs_len) :: (x86 call rt 42 (cur_vaddr + 46))
+
 fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry] => [Int]
       x8664 encode instr (NLabel _) _ _ _ _ _ _ = []
       x8664 encode instr (NJump lid) cur_vaddr _ _ _ lbl_table _ =
@@ -1104,15 +1118,15 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         (x86 mov slot rdi slot) :: (x86 call rt 26 (cur_vaddr + 13))
       x8664 encode instr (NMatchTuple slot arity) cur_vaddr _ _ _ _ _ =
         (x86 mov slot rdi slot) :: (x86 mov imm64 rsi arity) :: (x86 call rt 29 (cur_vaddr + 23))
-      x8664 encode instr (NMatchAdt slot _ _ -1) _ _ _ _ _ _ =
+      x8664 encode instr (NIsPrim slot PrimInt) _ _ _ _ _ _ =
         (x86 mov slot rdi slot) :: [137, 248, 131, 224, 1]
-      x8664 encode instr (NMatchAdt slot _ _ -2) _ _ _ _ _ _ =
+      x8664 encode instr (NIsPrim slot PrimBool) _ _ _ _ _ _ =
         (x86 mov slot rdi slot) :: [72, 131, 231, 251, 49, 192, 72, 131, 255, 2, 15, 148, 192]
-      x8664 encode instr (NMatchAdt slot _ _ -3) _ _ _ _ _ _ =
+      x8664 encode instr (NIsPrim slot PrimText) _ _ _ _ _ _ =
         (x86 mov slot rdi slot) :: [49, 192, 72, 133, 255, 116, 13, 64, 246, 199, 7, 117, 7, 72, 131, 63, 1, 15, 148, 192]
-      x8664 encode instr (NMatchAdt slot _ _ -4) _ _ _ _ _ _ =
+      x8664 encode instr (NIsPrim slot PrimReal) _ _ _ _ _ _ =
         (x86 mov slot rdi slot) :: [49, 192, 72, 133, 255, 116, 13, 64, 246, 199, 7, 117, 7, 72, 131, 63, 0, 15, 148, 192]
-      x8664 encode instr (NMatchAdt slot _ _ -5) _ _ _ _ _ _ =
+      x8664 encode instr (NIsPrim slot PrimTensor) _ _ _ _ _ _ =
         (x86 mov slot rdi slot) :: [49, 192, 72, 133, 255, 116, 13, 64, 246, 199, 7, 117, 7, 72, 131, 63, 5, 15, 148, 192]
       x8664 encode instr (NMatchAdt slot off len arity) cur_vaddr _ _ rodata_vaddr _ _ =
         (x86 mov slot rdi slot) :: (x86 mov imm64 rsi (rodata_vaddr + off)) :: (x86 mov imm64 rdx len) :: (x86 mov imm64 rcx arity) :: (x86 call rt 31 (cur_vaddr + 43))
@@ -1122,15 +1136,14 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         (x86 mov slot rdi slot) :: (x86 call rt 28 (cur_vaddr + 13))
       x8664 encode instr (NTupleGet slot idx) cur_vaddr _ _ _ _ _ =
         (x86 mov slot rdi slot) :: (x86 mov imm64 rsi idx) :: (x86 call rt 30 (cur_vaddr + 23))
-      x8664 encode instr (NAdtField slot -1) _ _ _ _ _ _ =
+      x8664 encode instr (NWord1Len slot) _ _ _ _ _ _ =
         (x86 mov slot rdi slot) :: [72, 139, 127, 8, 72, 139, 71, 16, 72, 1, 192, 72, 131, 200, 1]
-      x8664 encode instr (NAdtField slot -2) _ _ _ _ _ _ =
+      x8664 encode instr (NWord2Len slot) _ _ _ _ _ _ =
         (x86 mov slot rdi slot) :: [72, 139, 127, 16, 72, 139, 71, 16, 72, 1, 192, 72, 131, 200, 1]
+      x8664 encode instr (NTensorDim slot k) _ _ _ _ _ _ =
+        (x86 mov slot rdi slot) :: [72, 139, 127, 8, 72, 139, 127, 8, 72, 139, 71, (k * 8), 72, 1, 192, 12, 1]
       x8664 encode instr (NAdtField slot idx) vaddr _ _ _ _ _ =
-        | idx <= -10 =>
-          (x86 mov slot rdi slot) :: [72, 139, 127, 8, 72, 139, 127, 8, 72, 139, 71, ((0 - 10 - idx) * 8), 72, 1, 192, 12, 1]
-        | otherwise =>
-          (x86 mov slot rdi slot) :: (x86 mov imm64 rsi idx) :: (x86 call rt 32 (vaddr + 23))
+        (x86 mov slot rdi slot) :: (x86 mov imm64 rsi idx) :: (x86 call rt 32 (vaddr + 23))
       x8664 encode instr (NPackSeq arity) cur_vaddr _ _ _ _ _ =
         [72, 137, 231] :: (x86 mov imm64 rsi arity) :: (x86 call rt 19 (cur_vaddr + 18))
       -- FR-COMP-020 section 2: acc holds a Real tensor word (tagged or boxed Int).
@@ -1147,7 +1160,7 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         [72, 139, 132, 36] :: (i32 le (slot * 8)) :: [168, 1, 117, 21, 72, 133, 192, 116, 9, 168, 7, 117, 5, 131, 56, 0, 116, 7, 184, 6, 0, 0, 0, 235, 5, 184, 2, 0, 0, 0]
       -- Store acc into element [idx_slot] of the List in base_slot, in place; drop the old element.
       x8664 encode instr (NGtConv slot mode) _ _ _ _ _ _ =
-        (x86 mov slot rdi slot) :: (x86 gt conv bytes mode)
+        (x86 mov slot rdi slot) :: (x86 gt conv bytes (gt conv number mode))
       -- FR-COMP-020: read element idx of the List in base_slot (a GenTensor),
       -- cloned, into acc; out of range stops the program. `listget.s` in
       -- docs/etc/gentensor.md.
@@ -1184,12 +1197,10 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         (x86 lea slot rdi start_slot) :: (x86 mov imm64 rsi count) :: (x86 call rt 36 (cur_vaddr + 23))
       x8664 encode instr (NStrInterp start_slot count) cur_vaddr _ _ _ _ _ =
         (x86 lea slot rdi start_slot) :: (x86 mov imm64 rsi count) :: (x86 call rt 18 (cur_vaddr + 23))
-      x8664 encode instr (NIndex base_slot idx_start -1) cur_vaddr _ _ _ _ _ =
-        x86 borrowed index base_slot idx_start 1 cur_vaddr
-      x8664 encode instr (NIndex base_slot idx_start -2) cur_vaddr _ _ _ _ _ =
-        x86 borrowed index base_slot idx_start 2 cur_vaddr
-      x8664 encode instr (NIndex base_slot idx_start count) cur_vaddr _ _ _ _ _ =
-        (x86 lea slot rdi base_slot) :: (x86 lea slot rsi idx_start) :: (x86 mov imm64 rdx count) :: x86 tensor bounds :: (x86 call rt 38 (cur_vaddr + 209))
+      x8664 encode instr (NIndexBorrowed base_slot idx_start k) cur_vaddr _ _ _ _ _ =
+        | k <= 2 => x86 borrowed index base_slot idx_start k cur_vaddr
+        | otherwise => x86 index call base_slot idx_start (borrowed index code k) cur_vaddr
+      x8664 encode instr (NIndex base_slot idx_start count) cur_vaddr _ _ _ _ _ =  x86 index call base_slot idx_start count cur_vaddr
       x8664 encode instr (NIndexSet base_slot idx_start 1) cur_vaddr _ _ _ _ _ =
         (x86 index set bounds base_slot idx_start 1) :: (x86 index set fast 1) :: (x86 index set call base_slot idx_start 1 (cur_vaddr + 357))
       x8664 encode instr (NIndexSet base_slot idx_start 2) cur_vaddr _ _ _ _ _ =
@@ -1198,12 +1209,14 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         (x86 index set bounds base_slot idx_start count) :: (x86 index set call base_slot idx_start count (cur_vaddr + 204))
       x8664 encode instr (NSeqSelect mask_off mask_len) cur_vaddr _ _ rodata_vaddr _ _ =
         [72, 137, 199] :: (x86 mov imm64 rsi (rodata_vaddr + mask_off)) :: (x86 mov imm64 rdx mask_len) :: (x86 call rt 40 (cur_vaddr + 28))
-      -- `@` on Real tensors: no x86-64 fast path; acc = 0 makes the loops run.
-      x8664 encode instr (NEinsumReal _ _ _ _) _ _ _ _ _ _ =  [49, 192]
+      -- `@` on Real tensors: no x86-64 fast path, so the try gives 0 and the loops run.
+      x8664 encode instr (NTryEinsumReal _ _ _ _) _ _ _ _ _ _ =  [49, 192]
       x8664 encode instr (NEinsum start_slot count spec_off spec_len) cur_vaddr _ _ rodata_vaddr _ _ =
         (x86 lea slot rdi start_slot) :: (x86 mov imm64 rsi count) :: (x86 mov imm64 rdx (rodata_vaddr + spec_off)) :: (x86 mov imm64 rcx spec_len) :: (x86 call rt 41 (cur_vaddr + 43))
-      x8664 encode instr (NHadamard op_id lhs_slot subs_off subs_len) cur_vaddr _ _ rodata_vaddr _ _ =
-        (x86 mov imm64 rdi op_id) :: (x86 lea slot rsi lhs_slot) :: [72, 137, 194] :: (x86 mov imm64 rcx (rodata_vaddr + subs_off)) :: (x86 mov imm64 r8 subs_len) :: (x86 call rt 42 (cur_vaddr + 46))
+      x8664 encode instr (NHadamard op_id lhs_slot subs_off subs_len) cur_vaddr _ _ rodata_vaddr _ _ =  x86 hadamard call op_id lhs_slot subs_off subs_len cur_vaddr rodata_vaddr
+      x8664 encode instr (NFused kinds lhs_slot off len) cur_vaddr _ _ rodata_vaddr _ _ =  x86 hadamard call (fused op code kinds) lhs_slot off len cur_vaddr rodata_vaddr
+      -- the runtime of this encoder has no processor operations: it gives 0 and the portable function runs
+      x8664 encode instr (NTryCpuOp unit lhs_slot count) cur_vaddr _ _ rodata_vaddr _ _ =  x86 hadamard call (cpu op code unit) lhs_slot 0 count cur_vaddr rodata_vaddr
       x8664 encode instr NEnterRegion cur_vaddr _ _ _ _ _ =
         x86 call rt 47 (cur_vaddr + 5)
       x8664 encode instr (NExitRegion quota) cur_vaddr _ _ _ _ _ =
@@ -1243,10 +1256,10 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         [72, 131, 236, 16, 72, 199, 4, 36, 255, 255, 255, 255, 72, 137, 231, 106, 22, 88, 15, 5, 72, 99, 12, 36, 72, 99, 84, 36, 4, 72, 141, 76, 9, 1, 72, 141, 84, 18, 1, 72, 137, 12, 36, 72, 137, 84, 36, 8, 72, 137, 231, 106, 2, 94] :: (x86 call rt 16 (cur_vaddr + 59)) :: [72, 131, 196, 16]
       x8664 encode instr (NCallBuiltin 87 start_slot _) cur_vaddr _ _ _ _ _ =
         [72, 141, 140, 36] :: (i32 le (start_slot * 8)) :: [72, 139, 57, 72, 209, 255, 72, 139, 81, 8, 72, 209, 250, 72, 131, 236, 16, 72, 199, 4, 36, 0, 0, 0, 0, 72, 137, 230, 77, 49, 210, 106, 61, 88, 15, 5, 139, 12, 36, 137, 202, 131, 226, 127, 193, 233, 8, 15, 182, 201, 141, 178, 128, 0, 0, 0, 133, 210, 15, 69, 206, 106, 255, 90, 72, 133, 192, 72, 15, 72, 202, 72, 141, 68, 0, 1, 72, 141, 76, 9, 1, 72, 137, 4, 36, 72, 137, 76, 36, 8, 72, 137, 231, 106, 2, 94] :: (x86 call rt 16 (cur_vaddr + 109)) :: [72, 131, 196, 16]
-      -- A builtin the Linux emitter marked (id + 10000): the runtime's own entry (none of the numbers above).
+      -- A builtin the runtime owns (`x86 mark ir builtin`): the runtime's own entry.
+      x8664 encode instr (NCallRuntime b_id start_slot count) cur_vaddr _ _ _ _ _ =
+        (x86 mov imm64 rdi b_id) :: (x86 lea slot rsi start_slot) :: (x86 mov imm64 rdx count) :: (x86 call rt 55 (cur_vaddr + 33))
       x8664 encode instr (NCallBuiltin b_id start_slot count) cur_vaddr _ _ _ _ _ =
-        | b_id >= 10000 =>
-          (x86 mov imm64 rdi (b_id - 10000)) :: (x86 lea slot rsi start_slot) :: (x86 mov imm64 rdx count) :: (x86 call rt 55 (cur_vaddr + 33))
         | b_id >= 90 and b_id <= 99 =>
           (x86 lea slot rdi start_slot) :: (x86 builtin bytes b_id)
         | b_id >= 100 =>

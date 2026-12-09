@@ -448,7 +448,7 @@ A pattern such as `(Tensor[String * r * c] t)` checks the heap tag and the shape
 | `tensor pat mode` | 6658 | Gives the mode of a tensor pattern from `env has gt shape` and the kind: the element kind of a pattern variable, "U" when the pattern is not a variable. | |
 | `tensor pat mode of` | 6638 | The table: kind "B" gives "B"; no helper gives "N"; kinds "N" and "R" give "N"; "G" gives "G"; "L" gives "L"; any other gives "D". | |
 | `gen tensor pat flag` | 6633 | Gives 1 for "L", 2 for "B", 0 otherwise. | |
-| `lower tensor pat cond` | 6888 | Emits the test of a tensor pattern for a mode. "N": `NMatchAdt slot 0 0 -5`, the inner pattern, the rank (`NAdtField -1`) and the dimensions. "B": the same tag test, then the generic shape tests with flag 2. "D": `NIsList` chooses between the generic tests (flag 0) and the "N" tests. Other modes: `NIsList` must hold, then the generic tests. | Mode "D" emits both forms. |
+| `lower tensor pat cond` | 6888 | Emits the test of a tensor pattern for a mode. "N": `NIsPrim slot PrimTensor`, the inner pattern, the rank (`NAdtField -1`) and the dimensions. "B": the same tag test, then the generic shape tests with flag 2. "D": `NIsList` chooses between the generic tests (flag 0) and the "N" tests. Other modes: `NIsList` must hold, then the generic tests. | Mode "D" emits both forms. |
 | `lower gen tensor pat cond` | 6882 | Tests the inner pattern, then the rank (k = 0) and each dimension (k = 1, 2, ...) with `lower gen shape cond`. | |
 | `lower gen shape conds` | 6876 | Tests each dimension pattern, k going up by one. | |
 | `lower gen shape cond` | 6868 | Does nothing for a pattern that needs no test. Otherwise gets the shape value into slot `sp`, tests it, clears the slot. | |
@@ -830,7 +830,7 @@ A `Tensor[U8]` (kind "B") is handled by the shared runtime extension (builtins 1
 
 ## Fused element-wise expressions (FR-COMP-031, ast.ridgun) (lines 5288-5472)
 
-`NHadamard (1000 + kinds) slot off len`: the leaves are in the slots from `slot` on, the text at `off` is the program, and `kinds` holds the element kind of each tensor it reads, one digit of 3 bits per tensor, the first lowest (1 N, 2 R, 3 B, 4 H, 5 W: src/main/runtime/core/fuse.ll). The functions here find those kinds from the facts of the type checker, find the kind of the result, and mark leaves that can be moved into the expression. Since 1.0.87 the leaf of a tensor the loop writes (`a_i = e`) is lent to it (`fuse lend leaves`).
+`NFused kinds slot off len`: the leaves are in the slots from `slot` on, the text at `off` is the program, and `kinds` holds the element kind of each tensor it reads, one digit of 3 bits per tensor, the first lowest (1 N, 2 R, 3 B, 4 H, 5 W: src/main/runtime/core/fuse.ll). The functions here find those kinds from the facts of the type checker, find the kind of the result, and mark leaves that can be moved into the expression. Since 1.0.87 the leaf of a tensor the loop writes (`a_i = e`) is lent to it (`fuse lend leaves`).
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
@@ -868,7 +868,7 @@ A tensor sent to an agent or a channel, or given as an agent's initial state, is
 | `lower slot index read` | 5686 | With the base in slot `b` (borrowed) and the indices in `i0`, `i0 + 1`: for "G" and "L" emits the list read; for any other kind emits a run-time test `NIsList` that chooses between the list read and `NIndex`. | |
 | `lower gen read` | 5679 | Emits the read of a GenTensor: `NListGet` for one index; for two, reads the row, reads the element of the row and drops the row. | No bounds check is emitted here. |
 | `lower gen bounds` | 5726 | Emits a stop with a runtime error unless 0 <= slot `is` < the length of the List in slot `b` (FR-COMP-020 §8). Slot `t` is scratch. Calls `lower dim bounds` with field -1. | |
-| `lower dim bounds` | 4584 | Emits the same check against `NAdtField b field`: -1 is the length of a List, `-10 - k` dimension k of a numeric tensor (row and column slices). On failure the code writes the message to file descriptor 2 and calls `sys_exit 1`. | Uses two labels. |
+| `lower dim bounds` | 4584 | Emits the same check against the length or the dimension: `NWord1Len b` is the length of a List, `NTensorDim b k` dimension k of a numeric tensor (row and column slices). On failure the code writes the message to file descriptor 2 and calls `sys_exit 1`. | Uses two labels. |
 
 ## `@` on Real tensors (libs report 2026-11-07, 2026-11-08) (lines 5591-5788)
 
@@ -887,9 +887,9 @@ The runtime contraction multiplies Int words, so on `Tensor[Real]` operands it m
 | `ein src op` | 5495 | Gives the number of the first operand whose subscript holds the letter; 0 when none does. | |
 | `ein dslot` | 5510 | Gives the slot of the dimension of a letter: `sp + n + position`. | |
 | `ein islot` | 5524 | Gives the slot of the index of a letter: `sp + n + letters + position`. | |
-| `lower real einsum` | 5590 | Emits the contraction: the operands into slots, `NEinsumReal` with the text of the subscripts and a jump past the loops when it gives non-zero, the dimension reads, the zero result tensor, the loops, the drop of the operands, the result into acc. | Reserves slots up to `r + 14`. The last three instructions are `NJump (fast + 1), NLabel fast, NLabel (fast + 1)`: a jump to the next instruction. |
-| `ein dim ins` | 5501 | Gives the instructions that read the dimension of each letter from its first operand (`NAdtField (sp + k) (-10 - p)`) into the letter's dimension slot. | Not a tail call. |
-| `ein result ins` | 5519 | Gives the instructions that make the zero result tensor: `NGtConv` mode 4 on the list [0, d1, ..., dn]; [0, 1] when no letter stays. | |
+| `lower real einsum` | 5590 | Emits the contraction: the operands into slots, `NTryEinsumReal` with the text of the subscripts and a jump past the loops when it gives non-zero, the dimension reads, the zero result tensor, the loops, the drop of the operands, the result into acc. | Reserves slots up to `r + 14`. The last three instructions are `NJump (fast + 1), NLabel fast, NLabel (fast + 1)`: a jump to the next instruction. |
+| `ein dim ins` | 5501 | Gives the instructions that read the dimension of each letter from its first operand (`NTensorDim (sp + k) p`) into the letter's dimension slot. | Not a tail call. |
+| `ein result ins` | 5519 | Gives the instructions that make the zero result tensor: `NGtConv GtShapeTensor` on the list [0, d1, ..., dn]; [0, 1] when no letter stays. | |
 | `ein dim copies` | 5513 | Gives the instructions that copy the dimension slots of the letters of `ls` to the slots from `dst`. | Not a tail call. |
 | `ein idx ins` | 5527 | Gives the instructions that copy the index slots of the letters of `ls` to the slots from `dst`. | Not a tail call. |
 | `ein loop head` | 5532 | Gives the head of the loop of one letter: index = 0, label `top`, exit to `top + 1` when the index is not less than the dimension. | |

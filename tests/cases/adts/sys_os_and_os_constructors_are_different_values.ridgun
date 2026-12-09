@@ -1,6 +1,7 @@
 -- @tests TS-COMP-015
 -- case: the constructors `Linux`, `MacOS` and `Windows` written as values keep their own value; only `sys os` reads the system (`sys os` has its own marker that Windows and macOS images rewrite)
 -- source: FR-COMP-015; Solstice report sysos-literal-rewritten (2026-11-12)
+-- needs-host-system
 -- expect-output:
 --   Linux -> linux
 --   MacOS -> macos

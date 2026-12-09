@@ -6,7 +6,12 @@
 -- @implements FR-COMP-006
 -- ============================================================
 
-type RNativeInstr = NLabel Int | NRealFromBits | NRealToBits | NIsList Int | NIsGen Int | NListSet Int Int | NListGet Int Int | NSortBy Int Int | NGtConv Int Int | NJump Int | NJumpIfZero Int | NJumpIfNonZero Int | NLoadImmInt Int | NLoadImmRaw Int | NLoadRealLit Int Int | NLoadStrLit Int Int | NLoadAdt0 Int Int | NCloneSlot Int | NMoveSlot Int | NPeekSlot Int | NForgetSlot Int | NStoreSlot Int | NRebindSlot Int | NCmmDropSlot Int | NDropVal | NClearLocals Int Int | NMatchInt Int Int | NMatchReal Int Int Int | NMatchStr Int Int Int | NMatchBool Int Int | NMatchEmpty Int | NMatchNonEmpty Int | NMatchTuple Int Int | NMatchAdt Int Int Int Int | NListHead Int | NListTail Int | NTupleGet Int Int | NAdtField Int Int | NPackSeq Int | NAsBool | NNot | NOut | NBinOp Int Int | NAdtSet Int Int | NMakeList Int Int | NMakeTuple Int Int | NMakeTensor Int Int | NMakeAdt Int Int Int Int | NEcho Int Int | NStrInterp Int Int | NIndex Int Int Int | NIndexSet Int Int Int | NSeqSelect Int Int | NEinsum Int Int Int Int | NEinsumReal Int Int Int Int | NHadamard Int Int Int Int | NEnterRegion | NExitRegion Int | NCallFn Int Int Int | NCallBuiltin Int Int Int | NCallIndirect1 Int Int | NCallIndirect2 Int Int | NTailCall Int Int | NTailCallFn Int Int Int Int | NReturn | NSysOs | NSysArch
+-- The primitive types a value is tested for (`NIsPrim`), and the conversions of `NGtConv`.
+type RPrimType = PrimInt | PrimBool | PrimText | PrimReal | PrimTensor
+
+type RGtConv = GtListCopy | GtListTensor | GtTensorInts | GtTensorReals | GtShapeTensor | GtRepeat
+
+type RNativeInstr = NLabel Int | NRealFromBits | NRealToBits | NIsList Int | NIsGen Int | NListSet Int Int | NListGet Int Int | NSortBy Int Int | NGtConv Int RGtConv | NJump Int | NJumpIfZero Int | NJumpIfNonZero Int | NLoadImmInt Int | NLoadImmRaw Int | NLoadRealLit Int Int | NLoadStrLit Int Int | NLoadAdt0 Int Int | NCloneSlot Int | NMoveSlot Int | NPeekSlot Int | NForgetSlot Int | NStoreSlot Int | NRebindSlot Int | NCmmDropSlot Int | NDropVal | NClearLocals Int Int | NMatchInt Int Int | NMatchReal Int Int Int | NMatchStr Int Int Int | NMatchBool Int Int | NMatchEmpty Int | NMatchNonEmpty Int | NMatchTuple Int Int | NMatchAdt Int Int Int Int | NListHead Int | NListTail Int | NTupleGet Int Int | NAdtField Int Int | NPackSeq Int | NAsBool | NNot | NOut | NBinOp Int Int | NAdtSet Int Int | NMakeList Int Int | NMakeTuple Int Int | NMakeTensor Int Int | NMakeAdt Int Int Int Int | NEcho Int Int | NStrInterp Int Int | NIndex Int Int Int | NIndexSet Int Int Int | NSeqSelect Int Int | NEinsum Int Int Int Int | NTryEinsumReal Int Int Int Int | NHadamard Int Int Int Int | NEnterRegion | NExitRegion Int | NCallFn Int Int Int | NCallBuiltin Int Int Int | NCallIndirect1 Int Int | NCallIndirect2 Int Int | NTailCall Int Int | NTailCallFn Int Int Int Int | NReturn | NSysOs | NSysArch | NIsPrim Int RPrimType | NWord1Len Int | NWord2Len Int | NTensorDim Int Int | NIndexBorrowed Int Int Int | NTryCpuOp Int Int Int | NFused Int Int Int Int | NCallRuntime Int Int Int
 
 type RNativeFn = NativeFn Int String Int Int [RNativeInstr]
 
@@ -164,3 +169,56 @@ fn :: write elf64 executable String     [Int]     => Int
       write elf64 executable output_bin elf_bytes =
         write bytes output_bin elf_bytes
         sys chmod output_bin 493 -> check chmod status
+
+-- ── The codes the runtime routines read (ADR-0032 rule 3) ──────────────────
+-- A native instruction means one operation. Up to 1.1.30 several operations were one instruction
+-- chosen by a negative or large argument (`NMatchAdt _ _ _ -3`, `NAdtField _ -10`, `NHadamard
+-- 1000+k`), and every back end decoded the numbers again. Now each is its own instruction; where a
+-- routine of a runtime takes several operations under one entry, the code it reads for each is
+-- written here, once, for the back ends that call that entry.
+fn :: prim match code RPrimType => Int
+      prim match code PrimInt    =  0 - 1
+      prim match code PrimBool   =  0 - 2
+      prim match code PrimText   =  0 - 3
+      prim match code PrimReal   =  0 - 4
+      prim match code PrimTensor =  0 - 5
+
+-- The primitive type of a number of `prim type tag id` (compiler.ridgun): 1 Int, 2 Bool, 3 String,
+-- 4 Real, 5 Tensor.
+fn :: prim type of tag Int => RPrimType
+      prim type of tag 1 =  PrimInt
+      prim type of tag 2 =  PrimBool
+      prim type of tag 3 =  PrimText
+      prim type of tag 4 =  PrimReal
+      prim type of tag _ =  PrimTensor
+
+-- `NWord1Len`: the length of the block word 1 points to (a text's length, a tensor's rank);
+-- `NWord2Len`: of the block word 2 points to (a list's length); `NTensorDim k`: dimension k.
+fn :: word1 len code => Int
+      word1 len code =  0 - 1
+
+fn :: word2 len code => Int
+      word2 len code =  0 - 2
+
+fn :: tensor dim code Int => Int
+      tensor dim code k =  0 - 10 - k
+
+-- A read of a tensor that does not take it (the tensor stays in its slot), with k indices.
+fn :: borrowed index code Int => Int
+      borrowed index code k =  0 - k
+
+-- The element-wise entry of the runtime runs an operator, a fused program with the kinds of its
+-- tensors (src/main/runtime/core/fuse.ll), or a processor operation (FR-COMP-034).
+fn :: fused op code Int => Int
+      fused op code kinds =  1000 + kinds
+
+fn :: cpu op code Int => Int
+      cpu op code unit =  0 - 1 - unit
+
+fn :: gt conv number RGtConv => Int
+      gt conv number GtListCopy    =  0
+      gt conv number GtListTensor  =  1
+      gt conv number GtTensorInts  =  2
+      gt conv number GtTensorReals =  3
+      gt conv number GtShapeTensor =  4
+      gt conv number GtRepeat      =  5

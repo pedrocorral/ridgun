@@ -223,10 +223,14 @@ fn :: wasm instr RNativeInstr Int Int WasmCtx => [Int]
       wasm instr (NMatchTuple s ar) _ _ ctx =  (wasm peek s) :: (wasm c ar) :: (wasm rt acc 29 ctx)
       -- A negative arity names a fixed check (as on x86_64); the runtime does it.
       wasm instr (NMatchAdt s off len ar) _ ro ctx =  (wasm peek s) :: (wasm c (ro + off)) :: (wasm c len) :: (wasm c ar) :: (wasm rt acc 31 ctx)
+      wasm instr (NIsPrim s p) _ ro ctx =  (wasm peek s) :: (wasm c ro) :: (wasm c 0) :: (wasm c (prim match code p)) :: (wasm rt acc 31 ctx)
       wasm instr (NListHead s) _ _ ctx =  (wasm peek s) :: (wasm rt acc 27 ctx)
       wasm instr (NListTail s) _ _ ctx =  (wasm peek s) :: (wasm rt acc 28 ctx)
       wasm instr (NTupleGet s i) _ _ ctx =  (wasm peek s) :: (wasm c i) :: (wasm rt acc 30 ctx)
       wasm instr (NAdtField s i) _ _ ctx =  (wasm peek s) :: (wasm c i) :: (wasm rt acc 32 ctx)
+      wasm instr (NWord1Len s) _ _ ctx =  (wasm peek s) :: (wasm c (word1 len code)) :: (wasm rt acc 32 ctx)
+      wasm instr (NWord2Len s) _ _ ctx =  (wasm peek s) :: (wasm c (word2 len code)) :: (wasm rt acc 32 ctx)
+      wasm instr (NTensorDim s k) _ _ ctx =  (wasm peek s) :: (wasm c (tensor dim code k)) :: (wasm rt acc 32 ctx)
       wasm instr (NPackSeq ar) _ _ ctx =  wasm fp64 :: (wasm c ar) :: (wasm rt acc 19 ctx)
       wasm instr NRealFromBits _ _ ctx =  wasm acc :: (wasm rt acc 62 ctx)
       wasm instr NRealToBits _ _ ctx =  wasm acc :: (wasm rt acc 63 ctx)
@@ -235,9 +239,9 @@ fn :: wasm instr RNativeInstr Int Int WasmCtx => [Int]
       wasm instr (NListSet b i) _ _ ctx =  (wasm peek b) :: (wasm peek i) :: wasm acc :: (wasm rt acc 58 ctx)
       wasm instr (NListGet b i) _ _ ctx =  (wasm peek b) :: (wasm peek i) :: (wasm rt acc 59 ctx)
       wasm instr (NSortBy s mode) _ _ ctx =  (wasm peek s) :: (wasm peek (s + 1)) :: (wasm c mode) :: (wasm rt acc 60 ctx)
-      wasm instr (NGtConv s mode) _ _ ctx =  (wasm peek s) :: (wasm c mode) :: wasm acc :: (wasm rt acc 61 ctx)
+      wasm instr (NGtConv s mode) _ _ ctx =  (wasm peek s) :: (wasm c (gt conv number mode)) :: wasm acc :: (wasm rt acc 61 ctx)
       -- `@` on Real tensors: no fast path; 0 makes the loops run (as on x86_64).
-      wasm instr (NEinsumReal _ _ _ _) _ _ ctx =  (wasm c 0) :: (w local set 2)
+      wasm instr (NTryEinsumReal _ _ _ _) _ _ ctx =  (wasm c 0) :: (w local set 2)
       wasm instr NAsBool _ _ ctx =  wasm acc :: (wasm rt acc 20 ctx)
       -- `not` of a tagged Int flips its bits and keeps the tag; others go to the runtime.
       wasm instr NNot _ _ ctx =
@@ -253,10 +257,13 @@ fn :: wasm instr RNativeInstr Int Int WasmCtx => [Int]
       wasm instr (NStrInterp s n) _ _ ctx =  (wasm frame s) :: (wasm c n) :: (wasm rt acc 18 ctx)
       -- A negative count is a borrowed base (as on x86_64); the runtime does it.
       wasm instr (NIndex b i n) _ _ ctx =  (wasm frame b) :: (wasm frame i) :: (wasm c n) :: (wasm rt acc 38 ctx)
+      wasm instr (NIndexBorrowed b i k) _ _ ctx =  (wasm frame b) :: (wasm frame i) :: (wasm c (borrowed index code k)) :: (wasm rt acc 38 ctx)
       wasm instr (NIndexSet b i n) _ _ ctx =  (wasm frame b) :: (wasm frame i) :: (wasm c n) :: wasm acc :: (wasm rt acc 39 ctx)
       wasm instr (NSeqSelect off len) _ ro ctx =  wasm acc :: (wasm c (ro + off)) :: (wasm c len) :: (wasm rt acc 40 ctx)
       wasm instr (NEinsum s n off len) _ ro ctx =  (wasm frame s) :: (wasm c n) :: (wasm c (ro + off)) :: (wasm c len) :: (wasm rt acc 41 ctx)
       wasm instr (NHadamard o lhs off len) _ ro ctx =  (wasm c o) :: (wasm frame lhs) :: wasm acc :: (wasm c (ro + off)) :: (wasm c len) :: (wasm rt acc 42 ctx)
+      wasm instr (NFused kinds lhs off len) _ ro ctx =  (wasm c (fused op code kinds)) :: (wasm frame lhs) :: wasm acc :: (wasm c (ro + off)) :: (wasm c len) :: (wasm rt acc 42 ctx)
+      wasm instr (NTryCpuOp unit lhs count) _ ro ctx =  (wasm c (cpu op code unit)) :: (wasm frame lhs) :: wasm acc :: (wasm c ro) :: (wasm c count) :: (wasm rt acc 42 ctx)
       wasm instr NEnterRegion _ _ ctx =  wasm rt acc 47 ctx
       wasm instr (NExitRegion quota) _ _ ctx =  (wasm c quota) :: wasm acc :: (wasm rt acc 48 ctx)
       wasm instr (NCallFn fid s _) _ _ (WasmCtx _ _ fns _ _) =

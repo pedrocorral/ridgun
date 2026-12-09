@@ -184,6 +184,11 @@ fn :: expr map kids RExpr (RExpr => RExpr) => RExpr
       expr map kids (EWithRegion q e) f      =  EWithRegion q (f e)
       expr map kids e _                      =  e
 
+-- Concatenation, the flat join and the product of matrices take their left operand: the LLVM
+-- back end moves it out of its slot before the call (ADR-0032 rule 6: one copy of the rule).
+fn :: binop id moves left Int => Bool
+      binop id moves left id =  id == (binop id OpConcat) or id == (binop id OpFlatJoin) or id == (binop id OpMatMul)
+
 fn :: binop id RBinOp     => Int
       binop id OpAdd      =  0
       binop id OpSub      =  1

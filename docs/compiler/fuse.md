@@ -377,7 +377,7 @@ Inside the walk a value's element type is an `RType`; a number that has not met 
 
 ### Fused element-wise expressions (FR-COMP-031, ast.ridgun)
 
-`NHadamard (1000 + kinds) slot off len`: the leaves are in the slots from `slot` on, the text at `off` is the program, and `kinds` holds the element kind of each tensor it reads, one digit of 3 bits per tensor, the first lowest (1 N, 2 R, 3 B, 4 H, 5 W: src/main/runtime/core/fuse.ll). The functions here find those kinds from the facts of the type checker, find the kind of the result, and mark leaves that can be moved into the expression. Since 1.0.87 the leaf of a tensor the loop writes (`a_i = e`) is lent to it (`fuse lend leaves`).
+`NFused kinds slot off len`: the leaves are in the slots from `slot` on, the text at `off` is the program, and `kinds` holds the element kind of each tensor it reads, one digit of 3 bits per tensor, the first lowest (1 N, 2 R, 3 B, 4 H, 5 W: src/main/runtime/core/fuse.ll). The functions here find those kinds from the facts of the type checker, find the kind of the result, and mark leaves that can be moved into the expression. Since 1.0.87 the leaf of a tensor the loop writes (`a_i = e`) is lent to it (`fuse lend leaves`).
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
