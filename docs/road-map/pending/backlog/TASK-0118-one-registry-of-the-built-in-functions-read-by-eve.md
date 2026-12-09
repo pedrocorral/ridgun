@@ -30,11 +30,12 @@ A new built-in is written in several of them, and they disagree already: parser.
 ## Plan
 - [x] An ADR: what the registry holds, where it lives, how each phase reads it, and whether the internal forms become constructors of the AST; options and why not.
 - [x] Measure: one row per built-in from every table, and the disagreements between them.
-- [ ] Move the tables one phase at a time, each step with its gate.
+- [x] Move the tables one phase at a time, each step with its gate (parser 1.1.29; type checker and lowering 1.1.30; the backends are TASK-0122).
 
 ## Progress log (append-only, newest last)
 - 2026-12-08: created; ADR-0029 point 9 leaves this out of the inference.
 - 2026-12-09: ADR-0033 written (the registry, the last tier, internal forms by spelling, the words of the grammar, `_` in built-in names). Phase 1, the parser (ADR-0031 step 3, 1.1.29): src/main/ridgun/lib/builtins.ridgun holds the 153 functions with their arities, the built-in types and constructors and the words of the grammar; the parser's lists are gone (names-inventory 4.1-4.3, 2.5). Measured before: `is std builtin` 146 names (127 functions, 19 internal forms), `std builtin arity` 125, `builtin arity entries` 153; the arities agree where two lists hold a name. Next: the type checker (`builtin fn types`, `pure builtin names`), then the lowering (`builtin call id` and the flags).
+- 2026-12-09: phases 2 and 3 (1.1.30): the type checker and the lowering read the registry (ADR-0033, Progress). Measured: `builtin fn types` 144 entries for 137 names (7 with several types; the 16 functions without one are typed by rules of the type checker); `builtin call id` 130 names, 127 of them built-ins, and `mailbox`, `channel`, `__rg_field_put`; `is heavy call name` 26 names, 13 of which no phase makes. A signature left without its clauses by the move built and failed when the compiler ran: FINDINGS A75, now refused. Left: the backends (TASK-0122, ADR-0032 rule 1).
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

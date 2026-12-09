@@ -10,6 +10,7 @@
 -- A function is spelled with the words of its name joined by `_` (`str len` is "str_len"), the
 -- spelling the reading gives a name of several words. The facts of the other phases (its type,
 -- how it is lowered) are added to its row when that phase moves here (TASK-0118).
+import ast
 import names
 
 type RBuiltinFn = BuiltinFn String Int
@@ -163,3 +164,260 @@ fn :: begins statement String =>  Bool
       begins statement "send"   =  True
       begins statement "ask"    =  True
       begins statement _        =  False
+
+-- The types of the two kinds of agent, built-in declared types with two parameters
+-- (`builtin typedefs`): `Agent M R` takes messages `M` and gives `R`; `SinkAgent M S` takes
+-- messages `M` and keeps a state `S`. A built-in that takes either kind has one signature for
+-- each, and the call takes the one its argument meets (`collect matching sigs`).
+-- The collection combinators (docs/lang/spec.md): their collection may come before them, and they
+-- are read in a chain (`xs map f -> filter g -> fold (a b => a + b) 0`).
+fn :: is combinator builtin String => Bool
+      is combinator builtin "map"      =  True
+      is combinator builtin "||map"    =  True
+      is combinator builtin "filter"   =  True
+      is combinator builtin "||filter" =  True
+      is combinator builtin "fold"     =  True
+      is combinator builtin _          =  False
+
+-- Types the rows of the built-ins are written with.
+fn :: u8 elem ty => RType
+      u8 elem ty =  TyVar "U8"
+
+fn :: u8 tensor ty => RType
+      u8 tensor ty =  TyTensor u8 elem ty []
+
+fn :: make option type RType     => RType
+      make option type t =  TyCon "Maybe" [t]
+
+
+fn :: agent ty RType RType => RType
+      agent ty msg out =  TyCon "Agent" [msg, out]
+
+fn :: sink agent ty RType RType => RType
+      sink agent ty msg st =  TyCon "SinkAgent" [msg, st]
+
+fn :: any agent ty => RType
+      any agent ty =  agent ty (TyVar "A") (TyVar "B")
+
+fn :: any sink agent ty => RType
+      any sink agent ty =  sink agent ty (TyVar "A") (TyVar "B")
+
+fn :: builtin fn types => [RTypeBind]
+      builtin fn types =
+        [TypeBind "cli_args" (TyFun [] (TyList TyString)), TypeBind "new_mailbox" (TyFun [] TyInt), TypeBind "new_channel" (TyFun [] (TyVar "Channel")), TypeBind "stop" (TyFun [any agent ty] TyUnit), TypeBind "stop" (TyFun [any sink agent ty] TyUnit), TypeBind "agent_alive" (TyFun [any agent ty] TyBool), TypeBind "agent_alive" (TyFun [any sink agent ty] TyBool), TypeBind "agent_dropped" (TyFun [any agent ty] TyInt), TypeBind "agent_dropped" (TyFun [any sink agent ty] TyInt), TypeBind "agent_flush" (TyFun [any agent ty] TyUnit), TypeBind "agent_flush" (TyFun [any sink agent ty] TyUnit), TypeBind "agent_state" (TyFun [any agent ty] (TyVar "B")), TypeBind "agent_state" (TyFun [any sink agent ty] (TyVar "B")), TypeBind "send_to" (TyFun [TyVar "A", any agent ty] TyUnit), TypeBind "ask_to" (TyFun [TyVar "A", any agent ty] (TyVar "B")), TypeBind "new_bounded_channel" (TyFun [TyInt] (TyVar "Channel")), TypeBind "send_through" (TyFun [TyVar "A", TyVar "Channel"] TyUnit), TypeBind "chan_send" (TyFun [TyVar "A", TyVar "Channel"] TyUnit), TypeBind "receive_from" (TyFun [any agent ty] (TyVar "B")), TypeBind "receive_from" (TyFun [TyVar "_chan_or_agent"] (TyVar "A")), TypeBind "chan_recv" (TyFun [TyVar "Channel"] (TyVar "A")), TypeBind "try_receive_from" (TyFun [any agent ty] (make option type (TyVar "B"))), TypeBind "try_receive_from" (TyFun [TyVar "_chan_or_agent"] (TyVar "Maybe")), TypeBind "chan_try_recv" (TyFun [TyVar "Channel"] (TyVar "Maybe")), TypeBind "receive_from_timeout" (TyFun [TyVar "Channel", TyInt] (TyVar "Maybe")), TypeBind "str_len" (TyFun [TyString] TyInt), TypeBind "sort_by_ints" (TyFun [TyList (TyVar "A"), TyList TyInt] (TyList (TyVar "A"))), TypeBind "sort_by_texts" (TyFun [TyList (TyVar "A"), TyList TyString] (TyList (TyVar "A"))), TypeBind "str_char_at" (TyFun [TyString, TyInt] TyInt), TypeBind "str_slice" (TyFun [TyString, TyInt, TyInt] TyString), TypeBind "char_from_code" (TyFun [TyInt] TyString), TypeBind "str_concat" (TyFun [TyString, TyString] TyString), TypeBind "int_to_str" (TyFun [TyInt] TyString), TypeBind "str_to_int" (TyFun [TyString] TyInt), TypeBind "int_to_real" (TyFun [TyInt] TyReal), TypeBind "real_to_bits" (TyFun [TyReal] TyInt), TypeBind "real_from_bits" (TyFun [TyInt] TyReal), TypeBind "real_to_int" (TyFun [TyReal] TyInt), TypeBind "real_round" (TyFun [TyReal] TyInt), TypeBind "real_floor" (TyFun [TyReal] TyInt), TypeBind "tensor_sum" (TyFun [TyTensor (TyVar "_any") []] TyInt), TypeBind "tensor_bytes" (TyFun [TyTensor (TyVar "_any") []] u8 tensor ty), TypeBind "tensor_put_le16" (TyFun [u8 tensor ty, TyInt, TyInt, TyTensor (TyVar "U16") []] TyUnit), TypeBind "tensor_put_le32" (TyFun [u8 tensor ty, TyInt, TyInt, TyTensor (TyVar "U32") []] TyUnit), TypeBind "tensor_put_le64" (TyFun [u8 tensor ty, TyInt, TyInt, TyTensor (TyInt) []] TyUnit), TypeBind "tensor_put_be16" (TyFun [u8 tensor ty, TyInt, TyInt, TyTensor (TyVar "U16") []] TyUnit), TypeBind "tensor_put_be32" (TyFun [u8 tensor ty, TyInt, TyInt, TyTensor (TyVar "U32") []] TyUnit), TypeBind "tensor_put_be64" (TyFun [u8 tensor ty, TyInt, TyInt, TyTensor (TyInt) []] TyUnit), TypeBind "tensor_get_le16" (TyFun [u8 tensor ty, TyInt, TyInt, TyInt] (TyTensor (TyVar "U16") [])), TypeBind "tensor_get_le32" (TyFun [u8 tensor ty, TyInt, TyInt, TyInt] (TyTensor (TyVar "U32") [])), TypeBind "tensor_get_le64" (TyFun [u8 tensor ty, TyInt, TyInt, TyInt] (TyTensor (TyInt) [])), TypeBind "tensor_get_be16" (TyFun [u8 tensor ty, TyInt, TyInt, TyInt] (TyTensor (TyVar "U16") [])), TypeBind "tensor_get_be32" (TyFun [u8 tensor ty, TyInt, TyInt, TyInt] (TyTensor (TyVar "U32") [])), TypeBind "tensor_get_be64" (TyFun [u8 tensor ty, TyInt, TyInt, TyInt] (TyTensor (TyInt) [])), TypeBind "tensor_u16_from_bytes" (TyFun [u8 tensor ty] (TyTensor (TyVar "U16") [])), TypeBind "tensor_u32_from_bytes" (TyFun [u8 tensor ty] (TyTensor (TyVar "U32") [])), TypeBind "tensor_interleave" (TyFun [TyList (TyTensor (TyVar "_any") [])] (TyTensor (TyVar "_any") [])), TypeBind "tensor_min" (TyFun [TyTensor (TyVar "_any") []] TyInt), TypeBind "tensor_max" (TyFun [TyTensor (TyVar "_any") []] TyInt), TypeBind "real_ceil" (TyFun [TyReal] TyInt), TypeBind "str_starts_with" (TyFun [TyString, TyString] TyBool), TypeBind "str_contains" (TyFun [TyString, TyString] TyBool), TypeBind "read_file" (TyFun [TyString] TyString), TypeBind "load_rg_source" (TyFun [TyString] TyString), TypeBind "read_bytes" (TyFun [TyString] u8 tensor ty), TypeBind "write_bytes" (TyFun [TyString, TyVar "_u8_or_ints"] TyUnit), TypeBind "write_file" (TyFun [TyString, TyString] TyUnit), TypeBind "shell_exec" (TyFun [TyString] TyInt), TypeBind "map" (TyFun [TyFun [TyVar "A"] (TyVar "B"), TyList (TyVar "A")] (TyList (TyVar "B"))), TypeBind "seq_map" (TyFun [TyFun [TyVar "A"] (TyVar "B"), TyList (TyVar "A")] (TyList (TyVar "B"))), TypeBind "||map" (TyFun [TyFun [TyVar "A"] (TyVar "B"), TyList (TyVar "A")] (TyList (TyVar "B"))), TypeBind "par_map" (TyFun [TyFun [TyVar "A"] (TyVar "B"), TyList (TyVar "A")] (TyList (TyVar "B"))), TypeBind "filter" (TyFun [TyFun [TyVar "A"] TyBool, TyList (TyVar "A")] (TyList (TyVar "A"))), TypeBind "seq_filter" (TyFun [TyFun [TyVar "A"] TyBool, TyList (TyVar "A")] (TyList (TyVar "A"))), TypeBind "||filter" (TyFun [TyFun [TyVar "A"] TyBool, TyList (TyVar "A")] (TyList (TyVar "A"))), TypeBind "par_filter" (TyFun [TyFun [TyVar "A"] TyBool, TyList (TyVar "A")] (TyList (TyVar "A"))), TypeBind "fold" (TyFun [TyFun [TyVar "B", TyVar "A"] (TyVar "B"), TyVar "B", TyList (TyVar "A")] (TyVar "B")), TypeBind "list_dir" (TyFun [TyString] (TyList TyString)), TypeBind "file_lstat" (TyFun [TyString] (TyTuple [TyBool, TyString, TyInt, TyInt, TyInt, TyString, TyString, TyInt, TyString])), TypeBind "sys_os" (TyFun [] (TyVar "adt:SysOs")), TypeBind "sys_arch" (TyFun [] (TyVar "adt:SysArch")), TypeBind "sys_mkdir" (TyFun [TyString, TyInt] TyInt), TypeBind "sys_chmod" (TyFun [TyString, TyInt] TyInt), TypeBind "sys_exec" (TyFun [TyString, TyList TyString, TyList TyString] TyInt), TypeBind "sys_chdir" (TyFun [TyString] TyInt), TypeBind "sys_getcwd" (TyFun [] TyString), TypeBind "sys_getenv" (TyFun [TyString] TyString), TypeBind "sys_hasenv" (TyFun [TyString] TyBool), TypeBind "sys_setenv" (TyFun [TyString, TyString] TyInt), TypeBind "sys_exit" (TyFun [TyInt] TyUnit), TypeBind "sys_getuid" (TyFun [] TyInt), TypeBind "sys_getgid" (TyFun [] TyInt), TypeBind "sys_getpid" (TyFun [] TyInt), TypeBind "sys_time_ms" (TyFun [] TyInt), TypeBind "sys_time_ns" (TyFun [] TyInt), TypeBind "sys_wall_time_ms" (TyFun [] TyInt), TypeBind "crc32_range" (TyFun [TyVar "_u8_data", TyInt, TyInt, TyInt] TyInt), TypeBind "siphash13_range" (TyFun [TyVar "_u8_data", TyVar "_u8_data", TyInt, TyInt] TyInt), TypeBind "siphash13_range_low" (TyFun [TyVar "_u8_data", TyVar "_u8_data", TyInt, TyInt] TyInt), TypeBind "tensor_from_str" (TyFun [TyString] u8 tensor ty), TypeBind "tensor_u8_from_list" (TyFun [TyList TyInt] u8 tensor ty), TypeBind "tensor_to_str" (TyFun [u8 tensor ty] TyString), TypeBind "sys_read_into" (TyFun [TyInt, u8 tensor ty, TyInt, TyInt] TyInt), TypeBind "sys_write_from" (TyFun [TyInt, u8 tensor ty, TyInt, TyInt] TyInt), TypeBind "sys_deadline_ms" (TyFun [] TyInt), TypeBind "sys_remaining_ms" (TyFun [] TyInt), TypeBind "sys_sleep_ms" (TyFun [TyInt] TyUnit), TypeBind "sys_open_mode" (TyFun [TyString, TyString] TyInt), TypeBind "sys_open" (TyFun [TyString, TyInt, TyInt] TyInt), TypeBind "sys_close" (TyFun [TyInt] TyInt), TypeBind "sys_read_fd" (TyFun [TyInt, TyInt] TyString), TypeBind "sys_write_fd" (TyFun [TyInt, TyString] TyInt), TypeBind "sys_poll" (TyFun [TyInt, TyInt, TyInt] TyInt), TypeBind "sys_terminate" (TyFun [TyInt, TyBool] TyInt), TypeBind "sys_kill" (TyFun [TyInt, TyInt] TyInt), TypeBind "sys_call" (TyFun [TyInt, TyVariadic (TyVar "_int_or_u8")] TyInt), TypeBind "sys_pipe" (TyFun [] (TyTuple [TyInt, TyInt])), TypeBind "sys_waitpid" (TyFun [TyInt, TyInt] (TyTuple [TyInt, TyInt])), TypeBind "sys_username" (TyFun [TyInt] TyString), TypeBind "sys_user_groups" (TyFun [TyString] (TyList TyString)), TypeBind "sys_lookup_uid_gid" (TyFun [TyString] (TyTuple [TyInt, TyInt])), TypeBind "sys_setresgid" (TyFun [TyInt] TyInt), TypeBind "sys_setgroups" (TyFun [TyList TyInt] TyInt), TypeBind "sys_setresuid" (TyFun [TyInt] TyInt), TypeBind "sys_execve" (TyFun [TyString, TyList TyString, TyList TyString] TyInt), TypeBind "remove_file" (TyFun [TyString] TyInt), TypeBind "remove_dir" (TyFun [TyString] TyInt), TypeBind "rename_path" (TyFun [TyString, TyString] TyInt), TypeBind "net_connect" (TyFun [TyString, TyInt, TyInt] TyInt), TypeBind "net_listen" (TyFun [TyString, TyInt, TyInt] TyInt), TypeBind "net_accept" (TyFun [TyInt, TyInt] TyInt), TypeBind "net_send" (TyFun [TyInt, TyVar "_u8_data", TyInt] TyInt), TypeBind "net_recv_into" (TyFun [TyInt, u8 tensor ty, TyInt, TyInt, TyInt] TyInt), TypeBind "net_recv" (TyFun [TyInt, TyInt, TyInt] TyString), TypeBind "net_shutdown" (TyFun [TyInt, TyInt] TyInt), TypeBind "net_option" (TyFun [TyInt, TyString, TyInt] TyInt), TypeBind "net_local_port" (TyFun [TyInt] TyInt), TypeBind "net_peer_ip" (TyFun [TyInt] TyString), TypeBind "net_resolve" (TyFun [TyString] TyString), TypeBind "sys_read_pass" (TyFun [TyString] TyString), TypeBind "cmm_live_blocks" (TyFun [] TyInt), TypeBind "cmm_cond_spared" (TyFun [] TyInt), TypeBind "cmm_cond_freed" (TyFun [] TyInt), TypeBind "cmm_same_ptr" (TyFun [TyVar "A", TyVar "A"] TyBool)]
+
+-- Words in a tensor of bytes (FR-COMP-031): `tensor put le32 dst off stride src` and
+-- `tensor get be64 src off stride n`. The bits of the word, 0 for another name.
+fn :: word builtin bits String => Int
+      word builtin bits "tensor_put_le16" =  16
+      word builtin bits "tensor_put_le32" =  32
+      word builtin bits "tensor_put_le64" =  64
+      word builtin bits "tensor_put_be16" =  16
+      word builtin bits "tensor_put_be32" =  32
+      word builtin bits "tensor_put_be64" =  64
+      word builtin bits "tensor_get_le16" =  16
+      word builtin bits "tensor_get_le32" =  32
+      word builtin bits "tensor_get_le64" =  64
+      word builtin bits "tensor_get_be16" =  16
+      word builtin bits "tensor_get_be32" =  32
+      word builtin bits "tensor_get_be64" =  64
+      word builtin bits _ =  0
+
+-- The built-in functions that only give a value: a line of a block that calls one and is not the
+-- last line does nothing (the type checker refuses it). A built-in not in this list counts as
+-- acting, so a list too short never refuses a line that acts.
+fn :: pure builtin names => [String]
+      pure builtin names =  ["str_len", "str_char_at", "str_slice", "str_contains", "str_starts_with", "int_to_str", "str_to_int", "int_to_real", "real_to_bits", "real_from_bits", "real_to_int", "real_round", "real_floor", "real_ceil", "tensor_sum", "tensor_bytes", "tensor_get_le16", "tensor_get_le32", "tensor_get_le64", "tensor_get_be16", "tensor_get_be32", "tensor_get_be64", "tensor_u16_from_bytes", "tensor_u32_from_bytes", "tensor_interleave", "tensor_min", "tensor_max", "char_from_code", "trim_str", "list_str_len", "map", "filter", "fold", "||map", "||filter", "tensor_from_str", "tensor_u8_from_list", "tensor_to_str", "crc32_range", "siphash13_range", "siphash13_range_low", "group_pick", "group_pick_two", "group_as_u8", "group_as_u16", "group_as_u32", "group_as_u64", "group_u8", "group_u16", "group_u32", "group_u64", "tensor_from_list", "tensor_to_list", "sort_by_ints", "sort_by_texts"]
+
+fn :: builtin call id String             => Int
+      builtin call id "cli_args"         =  0
+      builtin call id "new_mailbox"      =  1
+      builtin call id "new_channel"      =  1
+      builtin call id "sys_getcwd"       =  2
+      builtin call id "sys_getuid"       =  3
+      builtin call id "sys_getgid"       =  4
+      builtin call id "cmm_live_blocks"  =  5
+      builtin call id "cmm_cond_spared"  =  6
+      builtin call id "cmm_cond_freed"   =  7
+      builtin call id "str_len"          =  10
+      builtin call id "char_from_code"   =  11
+      builtin call id "int_to_str"       =  12
+      builtin call id "str_to_int"       =  13
+      builtin call id "read_file"        =  14
+      builtin call id "load_rg_source"   =  15
+      builtin call id "read_bytes"       =  112
+      builtin call id "shell_exec"       =  17
+      builtin call id "list_dir"         =  18
+      builtin call id "file_lstat"       =  19
+      builtin call id "sys_chdir"        =  22
+      builtin call id "sys_getenv"       =  23
+      builtin call id "sys_hasenv"       =  169
+      builtin call id "sys_exit"         =  24
+      builtin call id "sys_username"     =  25
+      builtin call id "sys_lookup_uid_gid" = 26
+      builtin call id "sys_user_groups"  =  27
+      builtin call id "sys_setresgid"    =  28
+      builtin call id "sys_setgroups"    =  29
+      builtin call id "sys_setresuid"    =  30
+      builtin call id "sys_read_pass"    =  31
+      builtin call id "receive_from"     =  32
+      builtin call id "chan_recv"        =  32
+      builtin call id "try_receive_from" =  33
+      builtin call id "chan_try_recv"    =  33
+      builtin call id "new_bounded_channel" = 35
+      builtin call id "str_char_at"      =  40
+      builtin call id "str_concat"       =  41
+      builtin call id "str_starts_with"  =  42
+      builtin call id "str_contains"     =  43
+      builtin call id "write_bytes"      =  113
+      builtin call id "write_file"       =  45
+      builtin call id "sys_mkdir"        =  46
+      builtin call id "sys_chmod"        =  47
+      builtin call id "sys_setenv"       =  48
+      builtin call id "cmm_same_ptr"     =  49
+      builtin call id "send_through"     =  50
+      builtin call id "chan_send"        =  50
+      builtin call id "receive_from_timeout" = 51
+      builtin call id "map"              =  53
+      builtin call id "seq_map"          =  53
+      builtin call id "||map"            =  54
+      builtin call id "par_map"          =  54
+      builtin call id "filter"           =  55
+      builtin call id "seq_filter"       =  55
+      builtin call id "||filter"         =  56
+      builtin call id "par_filter"       =  56
+      builtin call id "str_slice"        =  60
+      builtin call id "fold"             =  61
+      builtin call id "sys_exec"         =  62
+      builtin call id "sys_execve"       =  120
+      builtin call id "remove_file"       =  122
+      builtin call id "remove_dir"        =  123
+      builtin call id "rename_path"       =  124
+      builtin call id "net_connect" = 125
+      builtin call id "net_listen" = 126
+      builtin call id "net_accept" = 127
+      builtin call id "net_send" = 128
+      builtin call id "net_recv_into" = 129
+      builtin call id "net_recv" = 130
+      builtin call id "net_shutdown" = 131
+      builtin call id "net_option" = 132
+      builtin call id "net_local_port" = 133
+      builtin call id "net_peer_ip" = 134
+      builtin call id "net_resolve" = 135
+      -- FR-COMP-027: conversions between Int and Real
+      -- @implements FR-COMP-027
+      builtin call id "int_to_real" = 136
+      builtin call id "real_to_int" = 137
+      builtin call id "real_round" = 138
+      builtin call id "real_floor" = 139
+      builtin call id "real_ceil" = 140
+      builtin call id "sys_getpid"       =  70
+      builtin call id "sys_time_ms"      =  102
+      builtin call id "sys_time_ns"      =  100
+      builtin call id "sys_wall_time_ms" =  101
+      builtin call id "crc32_range"      =  103
+      builtin call id "siphash13_range"  =  148
+      builtin call id "group_pick" =  150
+      builtin call id "group_pick_two" =  151
+      builtin call id "group_as_u8" =  152
+      builtin call id "group_as_u16" =  153
+      builtin call id "group_as_u32" =  154
+      -- 157 is what makes `group as u64` a builtin for the passes that ask (`builtin call id` >= 0).
+      -- `lower expr` lowers its calls to builtin 161, which also takes the kind of the group; the
+      -- runtime keeps 157 for a packed group (docs/compiler/FINDINGS.md, C8).
+      builtin call id "group_as_u64" =  157
+      builtin call id "siphash13_range_low" =  149
+      builtin call id "tensor_from_str"  =  108
+      builtin call id "tensor_u8_from_list"  =  119
+      builtin call id "tensor_bytes"  =  142
+      builtin call id "tensor_put_le16"  =  146
+      builtin call id "tensor_put_le32"  =  146
+      builtin call id "tensor_put_le64"  =  146
+      builtin call id "tensor_put_be16"  =  146
+      builtin call id "tensor_put_be32"  =  146
+      builtin call id "tensor_put_be64"  =  146
+      builtin call id "tensor_get_le16"  =  147
+      builtin call id "tensor_get_le32"  =  147
+      builtin call id "tensor_get_le64"  =  147
+      builtin call id "tensor_get_be16"  =  147
+      builtin call id "tensor_get_be32"  =  147
+      builtin call id "tensor_get_be64"  =  147
+      builtin call id "tensor_u16_from_bytes"  =  143
+      builtin call id "tensor_interleave"  =  144
+      builtin call id "tensor_u32_from_bytes"  =  145
+      builtin call id "tensor_to_str"    =  109
+      builtin call id "sys_read_into"    =  114
+      builtin call id "sys_write_from"   =  115
+      builtin call id "sys_deadline_ms"  =  72
+      builtin call id "sys_remaining_ms" =  73
+      builtin call id "sys_sleep_ms"     =  74
+      builtin call id "sys_open_mode"    =  75
+      builtin call id "sys_open"         =  76
+      builtin call id "sys_close"        =  77
+      builtin call id "sys_read_fd"      =  78
+      builtin call id "sys_write_fd"     =  79
+      builtin call id "sys_poll"         =  80
+      builtin call id "sys_terminate"    =  81
+      builtin call id "sys_kill"         =  82
+      builtin call id "sys_call"         =  83
+      builtin call id "sys_pipe"         =  86
+      builtin call id "sys_waitpid"      =  87
+      builtin call id _                  =  -1
+
+fn :: builtin zero arg id String             => Int
+      builtin zero arg id "cli_args"         =  0
+      builtin zero arg id "new_mailbox"      =  1
+      builtin zero arg id "new_channel"      =  1
+      builtin zero arg id "sys_getcwd"       =  2
+      builtin zero arg id "sys_getuid"       =  3
+      builtin zero arg id "sys_getgid"       =  4
+      builtin zero arg id "sys_getpid"       =  70
+      builtin zero arg id "sys_time_ms"      =  102
+      builtin zero arg id "sys_time_ns"      =  100
+      builtin zero arg id "sys_wall_time_ms" =  101
+      builtin zero arg id "sys_deadline_ms"  =  72
+      builtin zero arg id "sys_remaining_ms" =  73
+      builtin zero arg id "sys_pipe"         =  86
+      builtin zero arg id "cmm_live_blocks"  =  5
+      builtin zero arg id "cmm_cond_spared"  =  6
+      builtin zero arg id "cmm_cond_freed"   =  7
+      builtin zero arg id _                  =  -1
+
+-- The built-ins that may wait (on the clock, a file, a process, a mailbox): a call of one is not
+-- moved or run twice by the lowering.
+fn :: is heavy builtin String => Bool
+      is heavy builtin "sys_sleep_ms" =  True
+      is heavy builtin "sys_poll" =  True
+      is heavy builtin "sys_read_fd" =  True
+      is heavy builtin "sys_write_fd" =  True
+      is heavy builtin "sys_call" =  True
+      is heavy builtin "sys_waitpid" =  True
+      is heavy builtin "sys_pipe" =  True
+      is heavy builtin "shell_exec" =  True
+      is heavy builtin "send_to" =  True
+      is heavy builtin "receive_from" =  True
+      is heavy builtin "try_receive_from" =  True
+      is heavy builtin "ask_to" =  True
+      is heavy builtin _ =  False
+
+-- The built-ins of the agent model: they read or change an agent or its mailbox.
+fn :: is agent builtin String => Bool
+      is agent builtin "send_to" =  True
+      is agent builtin "ask_to" =  True
+      is agent builtin "receive_from" =  True
+      is agent builtin "try_receive_from" =  True
+      is agent builtin "stop" =  True
+      is agent builtin "agent_alive" =  True
+      is agent builtin "agent_dropped" =  True
+      is agent builtin "agent_flush" =  True
+      is agent builtin "agent_state" =  True
+      is agent builtin _ =  False
+
+-- The type of a built-in of no operand used as a value: the result of its type (`sys os`, `cli args`).
+fn :: builtin value types => [RTypeBind]
+      builtin value types =  value types of builtin fn types
+
+fn :: value types of [RTypeBind] => [RTypeBind]
+      value types of [] =  []
+      value types of ((TypeBind k (TyFun [] r)):rest) =  [TypeBind k r] :: (value types of rest)
+      value types of (_:rest) =  value types of rest

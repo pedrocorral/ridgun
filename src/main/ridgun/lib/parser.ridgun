@@ -3918,15 +3918,10 @@ fn :: drop first expr [RExpr] => [RExpr]
       drop first expr (_:xs) = xs
       drop first expr [] = []
 
+-- A head read in a chain after an operand (`xs map f -> filter g`): a collection combinator of the
+-- registry, or `send` and `ask` of the grammar, whose message comes before them.
 fn :: is infix comb word String => Bool
-      is infix comb word "map"      = True
-      is infix comb word "||map"    = True
-      is infix comb word "filter"   = True
-      is infix comb word "||filter" = True
-      is infix comb word "fold"     = True
-      is infix comb word "send"     = True
-      is infix comb word "ask"      = True
-      is infix comb word _          = False
+      is infix comb word w =  (is combinator builtin w) or w == "send" or w == "ask"
 
 fn :: is infix comb start [RExpr] => Bool
       is infix comb start ((EVar w):_) = is infix comb word w

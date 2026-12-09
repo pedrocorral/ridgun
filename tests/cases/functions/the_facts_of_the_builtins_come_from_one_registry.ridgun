@@ -1,0 +1,22 @@
+-- @tests TS-COMP-005
+-- aspect: neighbours, targets, result
+-- case: each fact of a built-in read from the registry by another phase gives the same program on every back end: the width of a word read (`tensor get le32`, `word builtin bits`), the type of a built-in of no operand used as a value (`sys os`, `builtin value types`), a chain of collection combinators (`is combinator builtin`), a built-in that may wait (`sys sleep ms`, `is heavy builtin`) and the lowering number of a plain call (`str len`, `builtin call id`)
+-- source: ADR-0033 rule 1 and its Progress (1.1.30); TASK-0118
+-- expect-output:
+--   le32: Tensor(shape=[2], data=[1684234849, 1751606885])
+--   Linux
+--   12
+--   slept
+--   4
+
+fn :: main => ()
+      main =
+        b = tensor from str "abcdefgh"
+        echo "le32:" (tensor get le32 b 0 4 2)
+        os = sys os
+        echo os
+        total = [1, 2, 3, 4] map (x => x * 2) -> filter (x => x > 2) -> fold (a x => a + x) 0
+        echo (total - 6)
+        sys sleep ms 1
+        echo "slept"
+        echo (str len "abcd")

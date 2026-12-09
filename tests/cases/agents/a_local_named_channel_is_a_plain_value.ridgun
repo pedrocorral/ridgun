@@ -1,0 +1,14 @@
+-- @tests TS-COMP-005
+-- aspect: context, result
+-- case: a local named `channel` or `mailbox` is a value of the program: up to 1.1.29 the bare words were kept as aliases of `new channel` and `new mailbox` in the tables of the compiler (in no case and not in docs/lang/spec.md), and the check of agents took a variable `channel` for a channel; the registry has `new channel` and `new mailbox` only
+-- source: ADR-0033 rule 1; TASK-0118
+-- expect-output:
+--   12
+--   5
+
+fn :: main => ()
+      main =
+        channel = 7
+        mailbox = 5
+        echo (channel + mailbox)
+        echo mailbox

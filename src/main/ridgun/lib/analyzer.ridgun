@@ -536,16 +536,12 @@ fn :: check stmt list safety tuple [RStmt] String [String] (RNameMap RFnSummary)
 
 fn :: is channel or agent expr RExpr [String] => Bool
       is channel or agent expr (ECall "new_channel" _) _ = True
-      is channel or agent expr (ECall "channel" _) _ = True
       is channel or agent expr (ECall "new_mailbox" _) _ = True
-      is channel or agent expr (ECall "mailbox" _) _ = True
       is channel or agent expr (ECall "new_bounded_channel" _) _ = True
       is channel or agent expr (ECall "agent" _) _ = True
       is channel or agent expr (ECall "agent_sink" _) _ = True
       is channel or agent expr (EVar "new_channel") _ = True
-      is channel or agent expr (EVar "channel") _ = True
       is channel or agent expr (EVar "new_mailbox") _ = True
-      is channel or agent expr (EVar "mailbox") _ = True
       is channel or agent expr (EVar v) mut_vars = list contains mut_vars ("chan:" + v)
       is channel or agent expr _ _ = False
 

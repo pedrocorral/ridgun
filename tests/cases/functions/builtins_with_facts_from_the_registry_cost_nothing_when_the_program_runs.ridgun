@@ -1,0 +1,20 @@
+-- @tests TS-COMP-005
+-- aspect: speed, memory
+-- case: built-ins whose facts the lowering reads from the registry are lowered as before: a million word reads (`tensor get le32` of one word) and lengths take little time and leave the memory where it was (each turn adds the word 1684234849 mod 7, which is 3, and the length 4)
+-- source: ADR-0033 Progress (1.1.30); TASK-0118
+-- max-rss-mb: 20
+-- max-ms: 4000
+-- expect-output:
+--   7000000
+
+fn :: turns Tensor[U8] Int Int => Int
+      turns b i acc =
+        | i <= 0 => acc
+        | otherwise =>
+          w = tensor get le32 b 0 4 1
+          turns b (i - 1) (acc + (w_(0) % 7) + (str len "abcd"))
+
+fn :: main => ()
+      main =
+        b = tensor from str "abcdefgh"
+        echo (turns b 1000000 0)

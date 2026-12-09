@@ -1,0 +1,14 @@
+-- @tests TS-COMP-005
+-- aspect: errors
+-- case: a signature with no clause stops the build and names the declaration (up to 1.1.29 it built, and the program stopped when it ran, with "no clause of function 'count_up'", the name of a caller); found when a moved table left its signature behind
+-- source: FINDINGS A75
+-- expect-build-error: 'some names' is declared with its signature but has no clause
+
+fn :: some names => [String]
+
+fn :: count up [String] Int => Int
+      count up [] n =  n
+      count up (_:r) n =  count up r (n + 1)
+
+fn :: main => ()
+      main =  echo (count up some names 0)

@@ -37,8 +37,9 @@ Option 2. These are the rules.
    only `ast` and `names`. It holds the built-in functions (one row each: the spelling of the name,
    its words joined by `_`, and its arity), the built-in types, the built-in constructors and the
    words of the grammar. The facts of the other phases (the type, the lowering, whether it is heavy
-   or pure) are added to the row of each function when that phase moves to the registry (TASK-0118);
-   the backends read it after that (ADR-0032 rule 1, TASK-0122).
+   or pure) are kept in the same module, one table for each fact, keyed by the spelling of the
+   function (a list literal does not go across lines in Ridgun, so one row with every fact would be a
+   line of thousands of characters); the backends read it after that (ADR-0032 rule 1, TASK-0122).
 2. **The last tier.** A built-in is a name of the last tier of every scope (ADR-0031 rule 1): its
    words are read by the same rules as any name, the longer name first, and a name of the program
    (own, imported) comes before it. A type or a constructor of the program is found before a
@@ -72,3 +73,7 @@ Option 2. These are the rules.
   all of them; a task of its own after TASK-0118.
 - A list of words of the grammar kept by each form that reads it: the same word (`to`, `in`) is read
   by several forms, and the forms would have to agree.
+
+## Progress
+- 1.1.29 (2026-12-09): the parser reads the registry (ADR-0031 step 3): the functions with their arities, the types, the constructors, the words of the grammar.
+- 1.1.30 source (2026-12-09): the type checker and the lowering read it too. Moved into `builtins`: the types of the built-ins (`builtin fn types`, with the types they are written with), the built-ins that only give a value (`pure builtin names`), the widths of the word reads and writes (`word builtin bits`), the lowering numbers (`builtin call id`, `builtin zero arg id`), and which built-ins may wait or belong to the agent model (`is heavy builtin`, `is agent builtin`), and the collection combinators the parser reads in a chain (`is combinator builtin`). The types of the built-ins of no operand used as values are the results of their types (`builtin value types`), no longer a second list. The facts of the internal forms stay with the phase that makes them (rule 3): `pure form names`, `call id of` for `__rg_field_put`, the forms `ask`, `agent`, `agent sink`. Gone: the aliases `mailbox` and `channel` (in no case and not in docs/lang/spec.md; the check of agents took a variable named `channel` for a channel), and 13 names of `is heavy call name` that no phase makes and no program can call (`posix_read`, `socket_send`, ...).

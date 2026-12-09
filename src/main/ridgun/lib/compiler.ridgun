@@ -1995,165 +1995,13 @@ fn :: shadow fndefs [RFnDef] (RNameMap Bool) => [RFnDef]
       shadow fndefs []                         _     =  []
       shadow fndefs ((FnDef n tps r cs):fs)    names =  [FnDef (shadow name n names []) tps r (shadow cases cs names)] :: (shadow fndefs fs names)
 
-fn :: builtin call id String             => Int
-      builtin call id "cli_args"         =  0
-      builtin call id "__rg_field_put"   =  168
-      builtin call id "new_mailbox"      =  1
-      builtin call id "mailbox"          =  1
-      builtin call id "new_channel"      =  1
-      builtin call id "channel"          =  1
-      builtin call id "sys_getcwd"       =  2
-      builtin call id "sys_getuid"       =  3
-      builtin call id "sys_getgid"       =  4
-      builtin call id "cmm_live_blocks"  =  5
-      builtin call id "cmm_cond_spared"  =  6
-      builtin call id "cmm_cond_freed"   =  7
-      builtin call id "str_len"          =  10
-      builtin call id "char_from_code"   =  11
-      builtin call id "int_to_str"       =  12
-      builtin call id "str_to_int"       =  13
-      builtin call id "read_file"        =  14
-      builtin call id "load_rg_source"   =  15
-      builtin call id "read_bytes"       =  112
-      builtin call id "shell_exec"       =  17
-      builtin call id "list_dir"         =  18
-      builtin call id "file_lstat"       =  19
-      builtin call id "sys_chdir"        =  22
-      builtin call id "sys_getenv"       =  23
-      builtin call id "sys_hasenv"       =  169
-      builtin call id "sys_exit"         =  24
-      builtin call id "sys_username"     =  25
-      builtin call id "sys_lookup_uid_gid" = 26
-      builtin call id "sys_user_groups"  =  27
-      builtin call id "sys_setresgid"    =  28
-      builtin call id "sys_setgroups"    =  29
-      builtin call id "sys_setresuid"    =  30
-      builtin call id "sys_read_pass"    =  31
-      builtin call id "receive_from"     =  32
-      builtin call id "chan_recv"        =  32
-      builtin call id "try_receive_from" =  33
-      builtin call id "chan_try_recv"    =  33
-      builtin call id "new_bounded_channel" = 35
-      builtin call id "str_char_at"      =  40
-      builtin call id "str_concat"       =  41
-      builtin call id "str_starts_with"  =  42
-      builtin call id "str_contains"     =  43
-      builtin call id "write_bytes"      =  113
-      builtin call id "write_file"       =  45
-      builtin call id "sys_mkdir"        =  46
-      builtin call id "sys_chmod"        =  47
-      builtin call id "sys_setenv"       =  48
-      builtin call id "cmm_same_ptr"     =  49
-      builtin call id "send_through"     =  50
-      builtin call id "chan_send"        =  50
-      builtin call id "receive_from_timeout" = 51
-      builtin call id "map"              =  53
-      builtin call id "seq_map"          =  53
-      builtin call id "||map"            =  54
-      builtin call id "par_map"          =  54
-      builtin call id "filter"           =  55
-      builtin call id "seq_filter"       =  55
-      builtin call id "||filter"         =  56
-      builtin call id "par_filter"       =  56
-      builtin call id "str_slice"        =  60
-      builtin call id "fold"             =  61
-      builtin call id "sys_exec"         =  62
-      builtin call id "sys_execve"       =  120
-      builtin call id "remove_file"       =  122
-      builtin call id "remove_dir"        =  123
-      builtin call id "rename_path"       =  124
-      builtin call id "net_connect" = 125
-      builtin call id "net_listen" = 126
-      builtin call id "net_accept" = 127
-      builtin call id "net_send" = 128
-      builtin call id "net_recv_into" = 129
-      builtin call id "net_recv" = 130
-      builtin call id "net_shutdown" = 131
-      builtin call id "net_option" = 132
-      builtin call id "net_local_port" = 133
-      builtin call id "net_peer_ip" = 134
-      builtin call id "net_resolve" = 135
-      -- FR-COMP-027: conversions between Int and Real
-      -- @implements FR-COMP-027
-      builtin call id "int_to_real" = 136
-      builtin call id "real_to_int" = 137
-      builtin call id "real_round" = 138
-      builtin call id "real_floor" = 139
-      builtin call id "real_ceil" = 140
-      builtin call id "sys_getpid"       =  70
-      builtin call id "sys_time_ms"      =  102
-      builtin call id "sys_time_ns"      =  100
-      builtin call id "sys_wall_time_ms" =  101
-      builtin call id "crc32_range"      =  103
-      builtin call id "siphash13_range"  =  148
-      builtin call id "group_pick" =  150
-      builtin call id "group_pick_two" =  151
-      builtin call id "group_as_u8" =  152
-      builtin call id "group_as_u16" =  153
-      builtin call id "group_as_u32" =  154
-      -- 157 is what makes `group as u64` a builtin for the passes that ask (`builtin call id` >= 0).
-      -- `lower expr` lowers its calls to builtin 161, which also takes the kind of the group; the
-      -- runtime keeps 157 for a packed group (docs/compiler/FINDINGS.md, C8).
-      builtin call id "group_as_u64" =  157
-      builtin call id "siphash13_range_low" =  149
-      builtin call id "tensor_from_str"  =  108
-      builtin call id "tensor_u8_from_list"  =  119
-      builtin call id "tensor_bytes"  =  142
-      builtin call id "tensor_put_le16"  =  146
-      builtin call id "tensor_put_le32"  =  146
-      builtin call id "tensor_put_le64"  =  146
-      builtin call id "tensor_put_be16"  =  146
-      builtin call id "tensor_put_be32"  =  146
-      builtin call id "tensor_put_be64"  =  146
-      builtin call id "tensor_get_le16"  =  147
-      builtin call id "tensor_get_le32"  =  147
-      builtin call id "tensor_get_le64"  =  147
-      builtin call id "tensor_get_be16"  =  147
-      builtin call id "tensor_get_be32"  =  147
-      builtin call id "tensor_get_be64"  =  147
-      builtin call id "tensor_u16_from_bytes"  =  143
-      builtin call id "tensor_interleave"  =  144
-      builtin call id "tensor_u32_from_bytes"  =  145
-      builtin call id "tensor_to_str"    =  109
-      builtin call id "sys_read_into"    =  114
-      builtin call id "sys_write_from"   =  115
-      builtin call id "sys_deadline_ms"  =  72
-      builtin call id "sys_remaining_ms" =  73
-      builtin call id "sys_sleep_ms"     =  74
-      builtin call id "sys_open_mode"    =  75
-      builtin call id "sys_open"         =  76
-      builtin call id "sys_close"        =  77
-      builtin call id "sys_read_fd"      =  78
-      builtin call id "sys_write_fd"     =  79
-      builtin call id "sys_poll"         =  80
-      builtin call id "sys_terminate"    =  81
-      builtin call id "sys_kill"         =  82
-      builtin call id "sys_call"         =  83
-      builtin call id "sys_pipe"         =  86
-      builtin call id "sys_waitpid"      =  87
-      builtin call id _                  =  -1
-
 -- ── Agents (FR-COMP-009) ────────────────────────────────────
-
-fn :: is agent call name String             => Bool
-      is agent call name "agent"            =  True
-      is agent call name "agent_sink"       =  True
-      is agent call name "send_to"          =  True
-      is agent call name "ask_to"           =  True
-      is agent call name "receive_from"     =  True
-      is agent call name "try_receive_from" =  True
-      is agent call name "stop"             =  True
-      is agent call name "agent_alive"      =  True
-      is agent call name "agent_dropped"    =  True
-      is agent call name "agent_flush"      =  True
-      is agent call name "agent_state"      =  True
-      is agent call name _                  =  False
 
 -- ADR-0008: a user definition shadows a builtin of the same name. A program that defines a function named like a
 -- builtin (`sys rename` in a library, `stop` in a test) gets its own function: the definition and every call to that
 -- name are renamed before lowering, so no builtin path sees them. Programs without such a name are left as they are.
 fn :: is shadowable builtin name String => Bool
-      is shadowable builtin name name =  (builtin call id name) >= 0 or (is builtin fn name) or (is agent call name name)
+      is shadowable builtin name name =  (call id of name) >= 0 or (is builtin fn name) or (is agent call name name)
 
 fn :: shadowed builtin names [RFnDef] => [String]
       shadowed builtin names []                     =  []
@@ -2618,13 +2466,29 @@ fn :: field entry names [RFieldEntry] (RNameMap Bool) => RNameMap Bool
 fn :: collect typedef fields [RTypeDef] [RFieldEntry] => [RFieldEntry]
       collect typedef fields tys acc =  collect fields walk [] 0 tys (field entry names acc NameMapEmpty) acc
 
+-- The lowering number of a call: a built-in's (`builtin call id`, the registry, ADR-0033), or that of
+-- the one internal form lowered as a call of the runtime (`__rg_field_put`, rule 3).
+fn :: call id of String => Int
+      call id of "__rg_field_put" =  168
+      call id of name =  builtin call id name
+
+-- A call that may wait: a heavy built-in (the registry), or the form `ask` the parser leaves when the
+-- reply is read in place.
+fn :: is heavy call name String => Bool
+      is heavy call name name =  name == "ask" or (is heavy builtin name)
+
+-- A call of the agent model: the forms `agent` and `agent sink`, or a built-in of agents (the registry).
+fn :: is agent call name String => Bool
+      is agent call name name =  name == "agent" or name == "agent_sink" or (is agent builtin name)
+
+
 fn :: collect fn names [RFnDef] => [String]
       collect fn names []       =  []
       collect fn names ((FnDef name _ _ _):fs) = [name] :: (collect fn names fs)
 
 fn :: is wrapable builtin fn String => Bool
       is wrapable builtin fn name =
-        bid = builtin call id name
+        bid = call id of name
         ar = builtin fn arity name
         bid >= 10 and bid != 53 and bid != 54 and bid != 55 and bid != 56 and bid != 61 and ar >= 1 and ar <= 3
 
@@ -3280,35 +3144,6 @@ fn :: build fn arity map [RFnEntry] (RNameMap Int) => RNameMap Int
       build fn arity map ((FnEntry k _ arity):rest) mp =
         build fn arity map rest (str int map insert mp k arity)
 
-fn :: is heavy call name String               => Bool
-      is heavy call name "sys_sleep_ms"       =  True
-      is heavy call name "poll_fd_ms"         =  True
-      is heavy call name "wait_fd"            =  True
-      is heavy call name "sys_poll"           =  True
-      is heavy call name "sys_read"           =  True
-      is heavy call name "sys_read_fd"        =  True
-      is heavy call name "sys_write"          =  True
-      is heavy call name "sys_write_fd"       =  True
-      is heavy call name "sys_syscall6"       =  True
-      is heavy call name "sys_call"           =  True
-      is heavy call name "sys_waitpid"        =  True
-      is heavy call name "sys_pipe"           =  True
-      is heavy call name "shell_exec"         =  True
-      is heavy call name "shell_capture"      =  True
-      is heavy call name "posix_read"         =  True
-      is heavy call name "posix_write"        =  True
-      is heavy call name "posix_pipe"         =  True
-      is heavy call name "socket_accept"      =  True
-      is heavy call name "socket_recv"        =  True
-      is heavy call name "socket_send"        =  True
-      is heavy call name "socket_connect"     =  True
-      is heavy call name "send_to"            =  True
-      is heavy call name "receive_from"       =  True
-      is heavy call name "try_receive_from"   =  True
-      is heavy call name "ask_to"             =  True
-      is heavy call name "ask"                =  True
-      is heavy call name _                    =  False
-
 fn :: expr list has heavy ops [RExpr] => Bool
       expr list has heavy ops [] = False
       expr list has heavy ops (e:es) =
@@ -3372,7 +3207,7 @@ fn :: cases have heavy ops [RFnCase] => Bool
 fn :: collect direct heavy fns [RFnDef] => [String]
       collect direct heavy fns []       =  []
       collect direct heavy fns ((FnDef name _ _ cases):fs) =
-        | ((builtin call id name) < 0 and (count case calls name cases) > 0) or (cases have heavy ops cases) =>
+        | ((call id of name) < 0 and (count case calls name cases) > 0) or (cases have heavy ops cases) =>
           [name] :: (collect direct heavy fns fs)
         | otherwise => collect direct heavy fns fs
 
@@ -4518,27 +4353,6 @@ fn :: show tensor expr list RNativeEnv [RExpr] => [RExpr]
       show tensor expr list _ [] =  []
       show tensor expr list env (e:es) =  [show tensor expr env e] :: (show tensor expr list env es)
 
-fn :: builtin zero arg id String             => Int
-      builtin zero arg id "cli_args"         =  0
-      builtin zero arg id "new_mailbox"      =  1
-      builtin zero arg id "mailbox"          =  1
-      builtin zero arg id "new_channel"      =  1
-      builtin zero arg id "channel"          =  1
-      builtin zero arg id "sys_getcwd"       =  2
-      builtin zero arg id "sys_getuid"       =  3
-      builtin zero arg id "sys_getgid"       =  4
-      builtin zero arg id "sys_getpid"       =  70
-      builtin zero arg id "sys_time_ms"      =  102
-      builtin zero arg id "sys_time_ns"      =  100
-      builtin zero arg id "sys_wall_time_ms" =  101
-      builtin zero arg id "sys_deadline_ms"  =  72
-      builtin zero arg id "sys_remaining_ms" =  73
-      builtin zero arg id "sys_pipe"         =  86
-      builtin zero arg id "cmm_live_blocks"  =  5
-      builtin zero arg id "cmm_cond_spared"  =  6
-      builtin zero arg id "cmm_cond_freed"   =  7
-      builtin zero arg id _                  =  -1
-
 fn :: lower var expr RNativeEnv String [String] Int RNativeCode => RNativeCode
       lower var expr env name bound_locals sp st =
         | (lookup local bound_locals name) >= 0 =>
@@ -5344,7 +5158,7 @@ fn :: select par collection builtin RNativeEnv String [RExpr] [String] => Int
       select par collection builtin env fname v bound_locals =  v ->
         | (EVar callee_fn):(_:[]) and (fname == "||map" or fname == "par_map") and (lookup local bound_locals callee_fn) < 0 and (env fn arity env callee_fn) > 0 and (not (env fn is heavy env callee_fn)) => 53
         | (EVar callee_fn):(_:[]) and (fname == "||filter" or fname == "par_filter") and (lookup local bound_locals callee_fn) < 0 and (env fn arity env callee_fn) > 0 and (not (env fn is heavy env callee_fn)) => 55
-        | otherwise => builtin call id fname
+        | otherwise => call id of fname
 
 fn :: lower map or closure map RNativeEnv String [RExpr] [String] Int RNativeCode => RNativeCode
       lower map or closure map env fname (fn_e:list_e:[]) bound_locals sp st =  fn_e ->
@@ -5616,7 +5430,7 @@ fn :: lower call expr RNativeEnv String [RExpr] [String] Int RNativeCode => RNat
                     pargs = pad syscall args args
                     st1 = lower expr list to slots env pargs bound_locals sp 0 st
                     nc emit st1 (NCallBuiltin 116 sp 7) (sp + 8)
-                  | (builtin call id fname) >= 0 and (not ((is wrapable builtin fn fname) and (list len args) > 0 and (list len args) < (builtin fn arity fname))) =>
+                  | (call id of fname) >= 0 and (not ((is wrapable builtin fn fname) and (list len args) > 0 and (list len args) < (builtin fn arity fname))) =>
                     count = list len args
                     bid = select par collection builtin env fname args bound_locals
                     st1 = lower expr list to slots env args bound_locals sp 0 st
@@ -6091,7 +5905,7 @@ fn :: can par eval expr RNativeEnv RExpr [String] => Bool
       can par eval expr env (ECall fname args) bound_locals =
         arity = env fn arity env fname
         nargs = list len args
-        (lookup local bound_locals fname) < 0 and (not (is upper ident fname)) and (builtin call id fname) < 0 and (not (is agent call name fname)) and fname != "sys_os" and fname != "sys_arch" and fname != "__record_update__" and fname != "__unpack2__" and arity >= 0 and arity <= 3 and nargs == arity and (env fn is heavy env fname)
+        (lookup local bound_locals fname) < 0 and (not (is upper ident fname)) and (call id of fname) < 0 and (not (is agent call name fname)) and fname != "sys_os" and fname != "sys_arch" and fname != "__record_update__" and fname != "__unpack2__" and arity >= 0 and arity <= 3 and nargs == arity and (env fn is heavy env fname)
       can par eval expr _ _ _ = False
 
 fn :: lower par eval arg RNativeEnv [RExpr] [String] Int RNativeCode => RNativeCode
@@ -6388,7 +6202,7 @@ fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
         | (fname, (a:(b:(c:(d:[]))))) and (word builtin mode fname) > 0 =>
           -- builtins 146 and 147 (bytes, place, step, words or their number, mode)
           st1 = lower expr list to slots env [a, b, c, d] bound_locals sp 0 st
-          nc emit list st1 [NLoadImmInt (word builtin mode fname), NStoreSlot (sp + 4), NCallBuiltin (builtin call id fname) sp 5] (sp + 6)
+          nc emit list st1 [NLoadImmInt (word builtin mode fname), NStoreSlot (sp + 4), NCallBuiltin (call id of fname) sp 5] (sp + 6)
         -- Groups of 64-bit elements (numeric tensors) and `group as u64`: builtins 161 to 163 take
         -- the kind of the group from here, because the runtime cannot tell the two kinds apart.
         | (fname, (g:[])) and ((group as lg fname) == 3 or ((group as lg fname) >= 0 and (group is wide env g))) =>
@@ -6636,7 +6450,7 @@ fn :: is gt pseudo name String => Bool
 -- position as `NTailCallFn` (OPT-019).
 fn :: is plain call target RNativeEnv String [RExpr] [String] => Bool
       is plain call target env fname args bound_locals =
-        (lookup local bound_locals fname) < 0 and (not (is upper ident fname)) and (builtin call id fname) < 0 and (not (is agent call name fname)) and (not (is tensor helper name fname)) and (not (is gt pseudo name fname)) and fname != "sys_os" and fname != "sys_arch" and fname != "__record_update__" and fname != "__unpack2__" and fname != "__chain__" and (list len args) == (env fn arity env fname) and (not ((env has field env fname) and (env fn arity env fname) == 1 and (list len args) > 1))
+        (lookup local bound_locals fname) < 0 and (not (is upper ident fname)) and (call id of fname) < 0 and (not (is agent call name fname)) and (not (is tensor helper name fname)) and (not (is gt pseudo name fname)) and fname != "sys_os" and fname != "sys_arch" and fname != "__record_update__" and fname != "__unpack2__" and fname != "__chain__" and (list len args) == (env fn arity env fname) and (not ((env has field env fname) and (env fn arity env fname) == 1 and (list len args) > 1))
 
 fn :: is direct call target RNativeEnv String [RExpr] [String] => Bool
       is direct call target env fname args bound_locals =
@@ -6787,7 +6601,7 @@ fn :: lower tail return cmm RNativeEnv RExpr [String] [String] Int RNativeCode =
       lower tail return cmm env (EWhere body binds) bound_locals scope_vars sp st =
         lower tail where cmm env binds body bound_locals scope_vars sp st
       lower tail return cmm env expr bound_locals scope_vars sp st =  expr ->
-        | ECall fname args and (builtin call id fname) < 0 and fname == (env fn name env) and (list len args) == (env arity env) and (lookup local bound_locals fname) < 0 =>
+        | ECall fname args and (call id of fname) < 0 and fname == (env fn name env) and (list len args) == (env arity env) and (lookup local bound_locals fname) < 0 =>
           arity = env arity env
           deferred = tco deferred vars env args bound_locals scope_vars []
           st0 = lower tco args deferred env args deferred [] bound_locals scope_vars sp 0 st
@@ -7668,7 +7482,7 @@ fn :: borrow callee owns String => Bool
         | (str len f) == 0 => False
         | (str starts with f "#") or (str starts with f "__") or (str starts with f ":") => False
         | is upper ident f => False
-        | otherwise => (builtin call id f) < 0
+        | otherwise => (call id of f) < 0
 
 fn :: borrow expr gives RExpr [String] (RNameMap Int) => Bool
       borrow expr gives (EBin OpConcat l r) parts masks =

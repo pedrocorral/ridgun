@@ -90,11 +90,14 @@ fn :: names to set [String] (RNameMap Bool) => RNameMap Bool
 -- does nothing else: it stops the build. A builtin that is not in the list of pure ones counts
 -- as acting, so a list too short misses a case and never refuses a line that acts.
 
-fn :: pure builtin names => [String]
-      pure builtin names =  ["str_len", "str_char_at", "str_slice", "str_contains", "str_starts_with", "int_to_str", "str_to_int", "int_to_real", "real_to_bits", "real_from_bits", "real_to_int", "real_round", "real_floor", "real_ceil", "tensor_sum", "tensor_bytes", "tensor_get_le16", "tensor_get_le32", "tensor_get_le64", "tensor_get_be16", "tensor_get_be32", "tensor_get_be64", "tensor_u16_from_bytes", "tensor_u32_from_bytes", "tensor_interleave", "tensor_min", "tensor_max", "char_from_code", "trim_str", "list_str_len", "map", "filter", "fold", "||map", "||filter", "tensor_from_str", "tensor_u8_from_list", "tensor_to_str", "crc32_range", "siphash13_range", "siphash13_range_low", "group_pick", "group_pick_two", "group_as_u8", "group_as_u16", "group_as_u32", "group_as_u64", "group_u8", "group_u16", "group_u32", "group_u64", "tensor_from_list", "tensor_to_list", "sort_by_ints", "sort_by_texts", "__record_update__", ":tensor-zeros:", ":typed-tensor:", ":gt-new:", ":gt-no-default:", ":tensor-with:", ":char-zero:", ":tensor-clone:", ":tensor-row-slice:", ":tensor-col-slice:", ":tensor-map-rows:", ":tensor-map-cols:", ":tensor-map-elems:", "__pipe__", "__alternatives__", "__alternative__", "__lambda__", "#move"]
+
+-- The internal forms that only give a value (ADR-0033 rule 3: the forms are the compiler's, the
+-- built-ins are in the registry, `pure builtin names`).
+fn :: pure form names => [String]
+      pure form names =  ["__record_update__", ":tensor-zeros:", ":typed-tensor:", ":gt-new:", ":gt-no-default:", ":tensor-with:", ":char-zero:", ":tensor-clone:", ":tensor-row-slice:", ":tensor-col-slice:", ":tensor-map-rows:", ":tensor-map-cols:", ":tensor-map-elems:", "__pipe__", "__alternatives__", "__alternative__", "__lambda__", "#move"]
 
 fn :: pure builtin set => RNameMap Bool
-      pure builtin set =  names to set pure builtin names NameMapEmpty
+      pure builtin set =  names to set pure form names (names to set pure builtin names NameMapEmpty)
 
 fn :: stmts write in place [RStmt] => Bool
       stmts write in place [] =  False
@@ -249,9 +252,6 @@ fn :: ends with ellipsis String => Bool
 fn :: tensor elem any => RType
       tensor elem any =  TyVar "_any"
 
-fn :: u8 elem ty => RType
-      u8 elem ty =  TyVar "U8"
-
 -- ── Packed byte tensors (FR-COMP-022) ─────────────────────────
 -- In element position `U8` and `Byte` are their own type, `TyVar "U8"`:
 -- a `Tensor[U8]` stores one byte per element, so it is compatible only
@@ -382,9 +382,6 @@ fn :: rtype to str RType              => String
 fn :: rtype args text [RType] => String
       rtype args text [] =  ""
       rtype args text (t:ts) =  " " + (rtype to str t) + (rtype args text ts)
-
-fn :: make option type RType     => RType
-      make option type t =  TyCon "Maybe" [t]
 
 -- The entry of a declared type: its name, with its marks after a `|`. The entries are kept
 -- by the name in a tree. They were a list read from its start for every type named in a
@@ -527,43 +524,20 @@ fn :: register typedef list (RNameMap String) [RTypeDef] [RTypeBind] [RTypeBind]
         r1 = register typedef tnames t locals fns seen
         register typedef list cont tnames ts r1
 
-fn :: builtin local types => [RTypeBind]
-      builtin local types =
-        [TypeBind "new_mailbox" TyInt, TypeBind "mailbox" TyInt, TypeBind "new_channel" (TyVar "Channel"), TypeBind "channel" (TyVar "Channel"), TypeBind "cli_args" (TyList TyString), TypeBind "sys_os" (TyVar "adt:SysOs"), TypeBind "sys_arch" (TyVar "adt:SysArch"), TypeBind "sys_getcwd" TyString, TypeBind "sys_getuid" TyInt, TypeBind "sys_getgid" TyInt, TypeBind "sys_getpid" TyInt, TypeBind "sys_pipe" (TyTuple [TyInt, TyInt]), TypeBind "sys_time_ms" TyInt, TypeBind "sys_time_ns" TyInt, TypeBind "sys_wall_time_ms" TyInt, TypeBind "sys_deadline_ms" TyInt, TypeBind "sys_remaining_ms" TyInt, TypeBind "cmm_live_blocks" TyInt, TypeBind "cmm_cond_spared" TyInt, TypeBind "cmm_cond_freed" TyInt]
-
-fn :: u8 tensor ty => RType
-      u8 tensor ty =  TyTensor u8 elem ty []
-
--- The types of the two kinds of agent, built-in declared types with two parameters
--- (`builtin typedefs`): `Agent M R` takes messages `M` and gives `R`; `SinkAgent M S` takes
--- messages `M` and keeps a state `S`. A built-in that takes either kind has one signature for
--- each, and the call takes the one its argument meets (`collect matching sigs`).
-fn :: agent ty RType RType => RType
-      agent ty msg out =  TyCon "Agent" [msg, out]
-
-fn :: sink agent ty RType RType => RType
-      sink agent ty msg st =  TyCon "SinkAgent" [msg, st]
-
-fn :: any agent ty => RType
-      any agent ty =  agent ty (TyVar "A") (TyVar "B")
-
-fn :: any sink agent ty => RType
-      any sink agent ty =  sink agent ty (TyVar "A") (TyVar "B")
-
-fn :: builtin fn types => [RTypeBind]
-      builtin fn types =
-        [TypeBind "cli_args" (TyFun [] (TyList TyString)), TypeBind "new_mailbox" (TyFun [] TyInt), TypeBind "new_channel" (TyFun [] (TyVar "Channel")), TypeBind "stop" (TyFun [any agent ty] TyUnit), TypeBind "stop" (TyFun [any sink agent ty] TyUnit), TypeBind "agent_alive" (TyFun [any agent ty] TyBool), TypeBind "agent_alive" (TyFun [any sink agent ty] TyBool), TypeBind "agent_dropped" (TyFun [any agent ty] TyInt), TypeBind "agent_dropped" (TyFun [any sink agent ty] TyInt), TypeBind "agent_flush" (TyFun [any agent ty] TyUnit), TypeBind "agent_flush" (TyFun [any sink agent ty] TyUnit), TypeBind "agent_state" (TyFun [any agent ty] (TyVar "B")), TypeBind "agent_state" (TyFun [any sink agent ty] (TyVar "B")), TypeBind "send_to" (TyFun [TyVar "A", any agent ty] TyUnit), TypeBind "ask_to" (TyFun [TyVar "A", any agent ty] (TyVar "B")), TypeBind "new_bounded_channel" (TyFun [TyInt] (TyVar "Channel")), TypeBind "send_through" (TyFun [TyVar "A", TyVar "Channel"] TyUnit), TypeBind "chan_send" (TyFun [TyVar "A", TyVar "Channel"] TyUnit), TypeBind "receive_from" (TyFun [any agent ty] (TyVar "B")), TypeBind "receive_from" (TyFun [TyVar "_chan_or_agent"] (TyVar "A")), TypeBind "chan_recv" (TyFun [TyVar "Channel"] (TyVar "A")), TypeBind "try_receive_from" (TyFun [any agent ty] (make option type (TyVar "B"))), TypeBind "try_receive_from" (TyFun [TyVar "_chan_or_agent"] (TyVar "Maybe")), TypeBind "chan_try_recv" (TyFun [TyVar "Channel"] (TyVar "Maybe")), TypeBind "receive_from_timeout" (TyFun [TyVar "Channel", TyInt] (TyVar "Maybe")), TypeBind "str_len" (TyFun [TyString] TyInt), TypeBind "sort_by_ints" (TyFun [TyList (TyVar "A"), TyList TyInt] (TyList (TyVar "A"))), TypeBind "sort_by_texts" (TyFun [TyList (TyVar "A"), TyList TyString] (TyList (TyVar "A"))), TypeBind "str_char_at" (TyFun [TyString, TyInt] TyInt), TypeBind "str_slice" (TyFun [TyString, TyInt, TyInt] TyString), TypeBind "char_from_code" (TyFun [TyInt] TyString), TypeBind "str_concat" (TyFun [TyString, TyString] TyString), TypeBind "int_to_str" (TyFun [TyInt] TyString), TypeBind "str_to_int" (TyFun [TyString] TyInt), TypeBind "int_to_real" (TyFun [TyInt] TyReal), TypeBind "real_to_bits" (TyFun [TyReal] TyInt), TypeBind "real_from_bits" (TyFun [TyInt] TyReal), TypeBind "real_to_int" (TyFun [TyReal] TyInt), TypeBind "real_round" (TyFun [TyReal] TyInt), TypeBind "real_floor" (TyFun [TyReal] TyInt), TypeBind "tensor_sum" (TyFun [TyTensor (TyVar "_any") []] TyInt), TypeBind "tensor_bytes" (TyFun [TyTensor (TyVar "_any") []] u8 tensor ty), TypeBind "tensor_put_le16" (TyFun [u8 tensor ty, TyInt, TyInt, TyTensor (TyVar "U16") []] TyUnit), TypeBind "tensor_put_le32" (TyFun [u8 tensor ty, TyInt, TyInt, TyTensor (TyVar "U32") []] TyUnit), TypeBind "tensor_put_le64" (TyFun [u8 tensor ty, TyInt, TyInt, TyTensor (TyInt) []] TyUnit), TypeBind "tensor_put_be16" (TyFun [u8 tensor ty, TyInt, TyInt, TyTensor (TyVar "U16") []] TyUnit), TypeBind "tensor_put_be32" (TyFun [u8 tensor ty, TyInt, TyInt, TyTensor (TyVar "U32") []] TyUnit), TypeBind "tensor_put_be64" (TyFun [u8 tensor ty, TyInt, TyInt, TyTensor (TyInt) []] TyUnit), TypeBind "tensor_get_le16" (TyFun [u8 tensor ty, TyInt, TyInt, TyInt] (TyTensor (TyVar "U16") [])), TypeBind "tensor_get_le32" (TyFun [u8 tensor ty, TyInt, TyInt, TyInt] (TyTensor (TyVar "U32") [])), TypeBind "tensor_get_le64" (TyFun [u8 tensor ty, TyInt, TyInt, TyInt] (TyTensor (TyInt) [])), TypeBind "tensor_get_be16" (TyFun [u8 tensor ty, TyInt, TyInt, TyInt] (TyTensor (TyVar "U16") [])), TypeBind "tensor_get_be32" (TyFun [u8 tensor ty, TyInt, TyInt, TyInt] (TyTensor (TyVar "U32") [])), TypeBind "tensor_get_be64" (TyFun [u8 tensor ty, TyInt, TyInt, TyInt] (TyTensor (TyInt) [])), TypeBind "tensor_u16_from_bytes" (TyFun [u8 tensor ty] (TyTensor (TyVar "U16") [])), TypeBind "tensor_u32_from_bytes" (TyFun [u8 tensor ty] (TyTensor (TyVar "U32") [])), TypeBind "tensor_interleave" (TyFun [TyList (TyTensor (TyVar "_any") [])] (TyTensor (TyVar "_any") [])), TypeBind "tensor_min" (TyFun [TyTensor (TyVar "_any") []] TyInt), TypeBind "tensor_max" (TyFun [TyTensor (TyVar "_any") []] TyInt), TypeBind "real_ceil" (TyFun [TyReal] TyInt), TypeBind "str_starts_with" (TyFun [TyString, TyString] TyBool), TypeBind "str_contains" (TyFun [TyString, TyString] TyBool), TypeBind "read_file" (TyFun [TyString] TyString), TypeBind "load_rg_source" (TyFun [TyString] TyString), TypeBind "read_bytes" (TyFun [TyString] u8 tensor ty), TypeBind "write_bytes" (TyFun [TyString, TyVar "_u8_or_ints"] TyUnit), TypeBind "write_file" (TyFun [TyString, TyString] TyUnit), TypeBind "shell_exec" (TyFun [TyString] TyInt), TypeBind "map" (TyFun [TyFun [TyVar "A"] (TyVar "B"), TyList (TyVar "A")] (TyList (TyVar "B"))), TypeBind "seq_map" (TyFun [TyFun [TyVar "A"] (TyVar "B"), TyList (TyVar "A")] (TyList (TyVar "B"))), TypeBind "||map" (TyFun [TyFun [TyVar "A"] (TyVar "B"), TyList (TyVar "A")] (TyList (TyVar "B"))), TypeBind "par_map" (TyFun [TyFun [TyVar "A"] (TyVar "B"), TyList (TyVar "A")] (TyList (TyVar "B"))), TypeBind "filter" (TyFun [TyFun [TyVar "A"] TyBool, TyList (TyVar "A")] (TyList (TyVar "A"))), TypeBind "seq_filter" (TyFun [TyFun [TyVar "A"] TyBool, TyList (TyVar "A")] (TyList (TyVar "A"))), TypeBind "||filter" (TyFun [TyFun [TyVar "A"] TyBool, TyList (TyVar "A")] (TyList (TyVar "A"))), TypeBind "par_filter" (TyFun [TyFun [TyVar "A"] TyBool, TyList (TyVar "A")] (TyList (TyVar "A"))), TypeBind "fold" (TyFun [TyFun [TyVar "B", TyVar "A"] (TyVar "B"), TyVar "B", TyList (TyVar "A")] (TyVar "B")), TypeBind "list_dir" (TyFun [TyString] (TyList TyString)), TypeBind "file_lstat" (TyFun [TyString] (TyTuple [TyBool, TyString, TyInt, TyInt, TyInt, TyString, TyString, TyInt, TyString])), TypeBind "sys_os" (TyFun [] (TyVar "adt:SysOs")), TypeBind "sys_arch" (TyFun [] (TyVar "adt:SysArch")), TypeBind "sys_mkdir" (TyFun [TyString, TyInt] TyInt), TypeBind "sys_chmod" (TyFun [TyString, TyInt] TyInt), TypeBind "sys_exec" (TyFun [TyString, TyList TyString, TyList TyString] TyInt), TypeBind "sys_chdir" (TyFun [TyString] TyInt), TypeBind "sys_getcwd" (TyFun [] TyString), TypeBind "sys_getenv" (TyFun [TyString] TyString), TypeBind "sys_hasenv" (TyFun [TyString] TyBool), TypeBind "sys_setenv" (TyFun [TyString, TyString] TyInt), TypeBind "sys_exit" (TyFun [TyInt] TyUnit), TypeBind "sys_getuid" (TyFun [] TyInt), TypeBind "sys_getgid" (TyFun [] TyInt), TypeBind "sys_getpid" (TyFun [] TyInt), TypeBind "sys_time_ms" (TyFun [] TyInt), TypeBind "sys_time_ns" (TyFun [] TyInt), TypeBind "sys_wall_time_ms" (TyFun [] TyInt), TypeBind "crc32_range" (TyFun [TyVar "_u8_data", TyInt, TyInt, TyInt] TyInt), TypeBind "siphash13_range" (TyFun [TyVar "_u8_data", TyVar "_u8_data", TyInt, TyInt] TyInt), TypeBind "siphash13_range_low" (TyFun [TyVar "_u8_data", TyVar "_u8_data", TyInt, TyInt] TyInt), TypeBind "tensor_from_str" (TyFun [TyString] u8 tensor ty), TypeBind "tensor_u8_from_list" (TyFun [TyList TyInt] u8 tensor ty), TypeBind "tensor_to_str" (TyFun [u8 tensor ty] TyString), TypeBind "sys_read_into" (TyFun [TyInt, u8 tensor ty, TyInt, TyInt] TyInt), TypeBind "sys_write_from" (TyFun [TyInt, u8 tensor ty, TyInt, TyInt] TyInt), TypeBind "sys_deadline_ms" (TyFun [] TyInt), TypeBind "sys_remaining_ms" (TyFun [] TyInt), TypeBind "sys_sleep_ms" (TyFun [TyInt] TyUnit), TypeBind "sys_open_mode" (TyFun [TyString, TyString] TyInt), TypeBind "sys_open" (TyFun [TyString, TyInt, TyInt] TyInt), TypeBind "sys_close" (TyFun [TyInt] TyInt), TypeBind "sys_read_fd" (TyFun [TyInt, TyInt] TyString), TypeBind "sys_write_fd" (TyFun [TyInt, TyString] TyInt), TypeBind "sys_poll" (TyFun [TyInt, TyInt, TyInt] TyInt), TypeBind "sys_terminate" (TyFun [TyInt, TyBool] TyInt), TypeBind "sys_kill" (TyFun [TyInt, TyInt] TyInt), TypeBind "sys_call" (TyFun [TyInt, TyVariadic (TyVar "_int_or_u8")] TyInt), TypeBind "sys_pipe" (TyFun [] (TyTuple [TyInt, TyInt])), TypeBind "sys_waitpid" (TyFun [TyInt, TyInt] (TyTuple [TyInt, TyInt])), TypeBind "sys_username" (TyFun [TyInt] TyString), TypeBind "sys_user_groups" (TyFun [TyString] (TyList TyString)), TypeBind "sys_lookup_uid_gid" (TyFun [TyString] (TyTuple [TyInt, TyInt])), TypeBind "sys_setresgid" (TyFun [TyInt] TyInt), TypeBind "sys_setgroups" (TyFun [TyList TyInt] TyInt), TypeBind "sys_setresuid" (TyFun [TyInt] TyInt), TypeBind "sys_execve" (TyFun [TyString, TyList TyString, TyList TyString] TyInt), TypeBind "remove_file" (TyFun [TyString] TyInt), TypeBind "remove_dir" (TyFun [TyString] TyInt), TypeBind "rename_path" (TyFun [TyString, TyString] TyInt), TypeBind "net_connect" (TyFun [TyString, TyInt, TyInt] TyInt), TypeBind "net_listen" (TyFun [TyString, TyInt, TyInt] TyInt), TypeBind "net_accept" (TyFun [TyInt, TyInt] TyInt), TypeBind "net_send" (TyFun [TyInt, TyVar "_u8_data", TyInt] TyInt), TypeBind "net_recv_into" (TyFun [TyInt, u8 tensor ty, TyInt, TyInt, TyInt] TyInt), TypeBind "net_recv" (TyFun [TyInt, TyInt, TyInt] TyString), TypeBind "net_shutdown" (TyFun [TyInt, TyInt] TyInt), TypeBind "net_option" (TyFun [TyInt, TyString, TyInt] TyInt), TypeBind "net_local_port" (TyFun [TyInt] TyInt), TypeBind "net_peer_ip" (TyFun [TyInt] TyString), TypeBind "net_resolve" (TyFun [TyString] TyString), TypeBind "sys_read_pass" (TyFun [TyString] TyString), TypeBind "cmm_live_blocks" (TyFun [] TyInt), TypeBind "cmm_cond_spared" (TyFun [] TyInt), TypeBind "cmm_cond_freed" (TyFun [] TyInt), TypeBind "cmm_same_ptr" (TyFun [TyVar "A", TyVar "A"] TyBool)]
-
 fn :: type bind names [RTypeBind] (RNameMap Bool) => RNameMap Bool
       type bind names [] acc = acc
       type bind names ((TypeBind k _):rest) acc = type bind names rest (str set add acc k)
 
+-- The declarations of the program: a name declared twice, and a signature with no clause (up to
+-- 1.1.29 it built, and the program stopped when it ran, with the name of a caller: FINDINGS A75).
 fn :: check duplicate fndefs acc [RFnDef] (RNameMap Bool) [RTypeError] => [RTypeError]
       check duplicate fndefs acc []       _    acc =  rev type errs acc []
       check duplicate fndefs acc ((FnDef "__unresolved_import__" _ _ _):fs) seen acc =
         check duplicate fndefs acc fs seen acc
       check duplicate fndefs acc ((FnDef "__syntax_error__" _ _ _):fs) seen acc =
         check duplicate fndefs acc fs seen acc
+      check duplicate fndefs acc ((FnDef name _ _ []):fs) seen acc =
+        check duplicate fndefs acc fs (str set add seen name) ([TypeError name ("'" + (shown fn name name) + "' is declared with its signature but has no clause: write its body under the signature")] :: acc)
       check duplicate fndefs acc ((FnDef name _ _ _):fs) seen acc =
         | str set has seen name =>
           check duplicate fndefs acc fs seen ([TypeError name ("duplicate function definition '" + name + "'; function is already defined")] :: acc)
@@ -2446,23 +2420,6 @@ fn :: finish call check RTcEnv String ([RType], [RTypeError]) String [RTypeBind]
           | otherwise =>
             check call target env callee arg_tys arg_errs (resolve callee for args callee arg_tys locals env) fn_name
 
--- Words in a tensor of bytes (FR-COMP-031): `tensor put le32 dst off stride src` and
--- `tensor get be64 src off stride n`. The bits of the word, 0 for another name.
-fn :: word builtin bits String => Int
-      word builtin bits "tensor_put_le16" =  16
-      word builtin bits "tensor_put_le32" =  32
-      word builtin bits "tensor_put_le64" =  64
-      word builtin bits "tensor_put_be16" =  16
-      word builtin bits "tensor_put_be32" =  32
-      word builtin bits "tensor_put_be64" =  64
-      word builtin bits "tensor_get_le16" =  16
-      word builtin bits "tensor_get_le32" =  32
-      word builtin bits "tensor_get_le64" =  64
-      word builtin bits "tensor_get_be16" =  16
-      word builtin bits "tensor_get_be32" =  32
-      word builtin bits "tensor_get_be64" =  64
-      word builtin bits _ =  0
-
 fn :: word shown name String => String
       word shown name name =  decode literal underscores (shown fn name loop name 0 (str len name) "")
 
@@ -3255,7 +3212,7 @@ fn :: typecheck program found RProgram => [RTypeError]
       typecheck program found (Program fdefs tdefs) =
         all_tdefs = (builtin typedefs) :: tdefs
         tnames = typedef name map (collect typedef names all_tdefs) NameMapEmpty
-        env_pair = register typedef list tnames all_tdefs (builtin local types) (builtin fn types) (type bind names (builtin local types) NameMapEmpty)
+        env_pair = register typedef list tnames all_tdefs builtin value types (builtin fn types) (type bind names builtin value types NameMapEmpty)
         typecheck with typedef env tnames (Program fdefs tdefs) fdefs env_pair
 
 -- The errors of a program and, apart, the facts for lowering (ADR-0029 point 8).
