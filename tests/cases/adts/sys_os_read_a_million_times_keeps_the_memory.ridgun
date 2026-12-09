@@ -1,0 +1,24 @@
+-- @tests TS-COMP-005
+-- aspect: memory, speed
+-- case: `sys os` and `sys arch`, given the constructors of the target before the back end, are a load of a constructor: read a million times they keep the memory where it was and take little time
+-- source: ADR-0032 rule 4; backend-inventory row 7; TASK-0122
+-- max-rss-mb: 20
+-- max-ms: 4000
+-- expect-output:
+--   1000000
+
+fn :: on linux SysOs => Int
+      on linux Linux =  1
+      on linux _     =  0
+
+fn :: on x86 SysArch => Int
+      on x86 X86_64 =  1
+      on x86 _      =  0
+
+fn :: count Int Int => Int
+      count i acc =
+        | i <= 0 => acc
+        | otherwise => count (i - 1) (acc + (on linux (sys os)) * (on x86 (sys arch)))
+
+fn :: main => ()
+      main =  echo (count 1000000 0)

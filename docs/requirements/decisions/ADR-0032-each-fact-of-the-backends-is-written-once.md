@@ -64,3 +64,7 @@ designed path, not a patch: the x86-64 encoder is kept so that a program builds 
 installed (TASK-0096 keeps it on the IR runtime); FR-COMP-043 states it. The first text of this ADR (2026-12-08) listed it
 as a silent fallback and made a missing tool stop the build; that was wrong (the message is there,
 and the path is the reason the encoder exists) and was taken out the same day.
+
+## Progress
+- 1.1.31 source (2026-12-09), rule 7: row 15 cannot be reached (the build already refuses a 21st tensor of another kind); row 25 could (FINDINGS A76): a function of more than 512 values stops the ARM64 build and is named.
+- 1.1.31 source (2026-12-09), rule 4: `src/main/ridgun/lib/target.ridgun` describes each target once (system, processor, file, LLVM triple and layout). The build chooses its back end from it; `sys os` and `sys arch` are the instructions `NSysOs` and `NSysArch`, given the constructors of the target before any back end (`on target`). wasm32 answers `Wasi` and `Wasm32`, new values of `SysOs` and `SysArch` (FINDINGS A77). Gone: the four lists of target names, the sentinels `NLoadAdt0 -2 0` and `-1 0` in five back ends, the passes of Mach-O and PE that rewrote them, and the table of triples nothing called (rows 7, 18).

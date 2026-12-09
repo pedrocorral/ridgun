@@ -255,34 +255,9 @@ fn :: emit x8664 pe64 spec Int RNativeProg => [Int]
         binop_vaddr = lookup label offset fn_table binop_fid
         build win64 image chars main_vaddr spawn_vaddr call2_vaddr binop_vaddr rt_bytes rt_len code_bytes code_len rodata_str
 
--- ── Target-Specific Instruction Specialization (Windows) ─────
-
-fn :: specialize windows instr RNativeInstr     => RNativeInstr
-      -- `sys os` (marker -2) reads `Windows`; a `Linux` written in the program stays `Linux`.
-      specialize windows instr (NLoadAdt0 -2 0) =  NLoadAdt0 15 7
-      specialize windows instr ins              =  ins
-
-fn :: specialize windows instr list [RNativeInstr] [RNativeInstr] => [RNativeInstr]
-      specialize windows instr list [] acc = acc
-      specialize windows instr list (i:is) acc =
-        specialize windows instr list is (acc :: [specialize windows instr i])
-
-fn :: specialize windows fn RNativeFn => RNativeFn
-      specialize windows fn (NativeFn fid name arity nslots instrs) =
-        NativeFn fid name arity nslots (specialize windows instr list instrs [])
-
-fn :: specialize windows fn list [RNativeFn] [RNativeFn] => [RNativeFn]
-      specialize windows fn list [] acc = acc
-      specialize windows fn list (f:fs) acc =
-        specialize windows fn list fs (acc :: [specialize windows fn f])
-
-fn :: specialize nprog for windows RNativeProg => RNativeProg
-      specialize nprog for windows (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
-        NativeProg main_fid spawn_fid call2_fid binop_fid (specialize windows fn list fns []) rodata_str
-
 fn :: emit x8664 pe64 kind Int RNativeProg => [Int]
       emit x8664 pe64 kind chars nprog =
-        emit x8664 pe64 spec chars (specialize nprog for windows nprog)
+        emit x8664 pe64 spec chars nprog
 
 fn :: emit x8664 pe64 RNativeProg => [Int]
       emit x8664 pe64 nprog       =  emit x8664 pe64 kind 35 nprog
@@ -403,7 +378,7 @@ fn :: emit arm64 pe64 spec Int RNativeProg => [Int]
 
 fn :: emit arm64 pe64 kind Int RNativeProg => [Int]
       emit arm64 pe64 kind chars nprog =
-        emit arm64 pe64 spec chars (specialize nprog for windows nprog)
+        emit arm64 pe64 spec chars nprog
 
 fn :: emit arm64 pe64 RNativeProg => [Int]
       emit arm64 pe64 nprog       =  emit arm64 pe64 kind 34 nprog

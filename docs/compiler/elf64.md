@@ -9,7 +9,7 @@ Image layout that the functions build (all addresses fixed, no relocation): the 
 ## (top of file) (lines 1-24)
 The types of the native program and two accessors. The types are not functions; they are listed here because every back end file depends on them.
 
-- `RNativeInstr` (line 9): the native instructions, 65 constructors from `NLabel` to `NReturn`. Each back end has one encoder clause (and, for the pure encoders, one size clause) for each.
+- `RNativeInstr` (line 9): the native instructions, 65 constructors from `NLabel` to `NReturn`. Each back end has one encoder clause (and, for the pure encoders, one size clause) for each. `NSysOs` and `NSysArch` (1.1.31): `sys os` and `sys arch`, replaced by the target before any back end (`on target`).
 - `RNativeFn` (line 11): `NativeFn fid name arity num_slots instrs`.
 - `RNativeProg` (line 13): `NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata`.
 - `RLabelEntry` (line 15): `LabelEntry id address`.

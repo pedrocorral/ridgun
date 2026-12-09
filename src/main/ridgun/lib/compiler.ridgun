@@ -33,6 +33,8 @@ import typecheck
 import names
 import builtins
 
+import target
+
 import elf64
 
 import x86_64
@@ -2979,10 +2981,10 @@ fn :: collect field alts [RTypeDef] [RFieldAlt] => [RFieldAlt]
         collect field alts ts (field alts of fields (ident base name name) (list len fields) 0 acc)
 
 -- The pool starts with these strings, in this order, so their offsets are
--- fixed: the backends read "Linux" at 5, and `rest tag off` is the offset
--- of the closure-rest constructor `__rg_rest__`.
+-- fixed: `base pool off` finds a constructor of the target (`on target`) and
+-- `rest tag off` the closure-rest constructor `__rg_rest__`.
 fn :: base pool strs => [String]
-      base pool strs =  ["", "+", "-", "*", "/", "%", "Linux", "MacOS", "Windows", "X86_64", "Arm64", "Ok", "Some", "Nothing", "__rg_par_eval__", "ki,k", "i,j", "i,i", "ij,ij", "__rg_rest__", "__rg_more__"]
+      base pool strs =  ["", "+", "-", "*", "/", "%", "Linux", "MacOS", "Windows", "X86_64", "Arm64", "Wasi", "Wasm32", "Ok", "Some", "Nothing", "__rg_par_eval__", "ki,k", "i,j", "i,i", "ij,ij", "__rg_rest__", "__rg_more__"]
 
 -- ── String Pool (.rodata) Collection & Interning ─────────────
 
@@ -4358,9 +4360,9 @@ fn :: lower var expr RNativeEnv String [String] Int RNativeCode => RNativeCode
         | (lookup local bound_locals name) >= 0 =>
           nc emit st (NCloneSlot (env var slot env name)) sp
         | name == "sys_os" =>
-          nc emit st (NLoadAdt0 (0 - 2) 0) sp
+          nc emit st NSysOs sp
         | name == "sys_arch" =>
-          nc emit st (NLoadAdt0 (0 - 1) 0) sp
+          nc emit st NSysArch sp
         | is upper ident name =>
           c_tag = ident base name name
           off = env str off env c_tag
@@ -5386,9 +5388,9 @@ fn :: lower call expr RNativeEnv String [RExpr] [String] Int RNativeCode => RNat
             lower indirect call slots env (env var slot env fname) args bound_locals sp st
           | otherwise => args ->
             | [] and fname == "sys_os" =>
-              nc emit st (NLoadAdt0 (0 - 2) 0) sp
+              nc emit st NSysOs sp
             | [] and fname == "sys_arch" =>
-              nc emit st (NLoadAdt0 (0 - 1) 0) sp
+              nc emit st NSysArch sp
             | a1:[] and (prim type tag id fname) > 0 =>
               lower expr env a1 bound_locals sp st
             | rec_e:call_args and (env has field env fname) and (env fn arity env fname) == 1 and (list len call_args) >= 1 =>
@@ -7126,24 +7128,18 @@ fn :: write so bytes [Int] String String => Int
       write so bytes bytes output_so _ =
         write elf64 executable output_so bytes
 
-fn :: emit so elf for target RNativeProg String           => [Int]
-      emit so elf for target nprog       "x86_64-macos"   =  emit x8664 dylib macho64 nprog
-      emit so elf for target nprog       "macos-x86_64"   =  emit x8664 dylib macho64 nprog
-      emit so elf for target nprog       "macos"          =  emit x8664 dylib macho64 nprog
-      emit so elf for target nprog       "darwin"         =  emit x8664 dylib macho64 nprog
-      emit so elf for target nprog       "arm64-macos"    =  emit arm64 dylib macho64 nprog
-      emit so elf for target nprog       "macos-arm64"    =  emit arm64 dylib macho64 nprog
-      emit so elf for target nprog       "aarch64-macos"  =  emit arm64 dylib macho64 nprog
-      emit so elf for target nprog       "apple-silicon"  =  emit arm64 dylib macho64 nprog
-      emit so elf for target nprog       "x86_64-windows" =  emit x8664 dll pe64 nprog
-      emit so elf for target nprog       "windows-x86_64" =  emit x8664 dll pe64 nprog
-      emit so elf for target nprog       "windows"        =  emit x8664 dll pe64 nprog
-      emit so elf for target nprog       "win64"          =  emit x8664 dll pe64 nprog
-      emit so elf for target nprog       "pe64"           =  emit x8664 dll pe64 nprog
-      emit so elf for target nprog       "arm64-windows"  =  emit arm64 dll pe64 nprog
-      emit so elf for target nprog       "windows-arm64"  =  emit arm64 dll pe64 nprog
-      emit so elf for target nprog       "aarch64-windows" = emit arm64 dll pe64 nprog
-      emit so elf for target nprog       _                =  []
+fn :: emit so elf for target RNativeProg String => [Int]
+      emit so elf for target nprog t =  so for target (target named t) nprog
+
+fn :: so for target RTarget RNativeProg => [Int]
+      so for target tg nprog =  so for format (target format tg) (target arch tg) (on target tg nprog)
+
+fn :: so for format String String RNativeProg => [Int]
+      so for format "macho" "X86_64" nprog =  emit x8664 dylib macho64 nprog
+      so for format "macho" "Arm64" nprog  =  emit arm64 dylib macho64 nprog
+      so for format "pe" "X86_64" nprog    =  emit x8664 dll pe64 nprog
+      so for format "pe" "Arm64" nprog     =  emit arm64 dll pe64 nprog
+      so for format _ _ _                  =  []
 
 -- Only the Mach-O and PE targets still emit a shared library here. A Linux
 -- shared object was removed (ADR-0016): the ELF file had no dynamic section and
@@ -7780,49 +7776,48 @@ fn :: lower program to native RProgram [String] => RNativeProg
 
 -- The names `emit elf for target` knows, and the two of the pure x86-64 encoder. Up to 1.0.64
 -- any other word after `--target` gave an x86-64 ELF without a word.
-fn :: is other target String => Bool
-      is other target t =  list contains ["x86_64-elf", "x86_64-linux-pure", "arm64", "arm64-linux", "aarch64", "aarch64-linux", "x86_64-macos", "macos-x86_64", "macos", "darwin", "arm64-macos", "macos-arm64", "aarch64-macos", "apple-silicon", "x86_64-windows", "windows-x86_64", "windows", "win64", "pe64", "arm64-windows", "windows-arm64", "aarch64-windows", "wasm32", "wasm"] t
-
-fn :: emit elf for target RNativeProg String           => [Int]
-      emit elf for target nprog       "arm64"          =  emit arm64 elf nprog
-      emit elf for target nprog       "arm64-linux"    =  emit arm64 elf nprog
-      emit elf for target nprog       "aarch64"        =  emit arm64 elf nprog
-      emit elf for target nprog       "aarch64-linux"  =  emit arm64 elf nprog
-      emit elf for target nprog       "x86_64-macos"   =  emit x8664 macho64 nprog
-      emit elf for target nprog       "macos-x86_64"   =  emit x8664 macho64 nprog
-      emit elf for target nprog       "macos"          =  emit x8664 macho64 nprog
-      emit elf for target nprog       "darwin"         =  emit x8664 macho64 nprog
-      emit elf for target nprog       "arm64-macos"    =  emit arm64 macho64 nprog
-      emit elf for target nprog       "macos-arm64"    =  emit arm64 macho64 nprog
-      emit elf for target nprog       "aarch64-macos"  =  emit arm64 macho64 nprog
-      emit elf for target nprog       "apple-silicon"  =  emit arm64 macho64 nprog
-      emit elf for target nprog       "x86_64-windows" =  emit x8664 pe64 nprog
-      emit elf for target nprog       "windows-x86_64" =  emit x8664 pe64 nprog
-      emit elf for target nprog       "windows"        =  emit x8664 pe64 nprog
-      emit elf for target nprog       "win64"          =  emit x8664 pe64 nprog
-      emit elf for target nprog       "pe64"           =  emit x8664 pe64 nprog
-      emit elf for target nprog       "arm64-windows"  =  emit arm64 pe64 nprog
-      emit elf for target nprog       "windows-arm64"  =  emit arm64 pe64 nprog
-      emit elf for target nprog       "aarch64-windows" = emit arm64 pe64 nprog
-      emit elf for target nprog       "wasm32"         =  emit wasm module nprog
-      emit elf for target nprog       "wasm"           =  emit wasm module nprog
-      emit elf for target nprog       _                =  emit x8664 elf nprog
+fn :: file for format String String RNativeProg => [Int]
+      file for format "elf" "X86_64" nprog   =  emit x8664 elf nprog
+      file for format "elf" "Arm64" nprog    =  emit arm64 elf nprog
+      file for format "macho" "X86_64" nprog =  emit x8664 macho64 nprog
+      file for format "macho" "Arm64" nprog  =  emit arm64 macho64 nprog
+      file for format "pe" "X86_64" nprog    =  emit x8664 pe64 nprog
+      file for format "pe" "Arm64" nprog     =  emit arm64 pe64 nprog
+      file for format "wasm" _ nprog         =  emit wasm module nprog
+      file for format _ _ _                  =  []
 
 fn :: unknown target error String => Int
       unknown target error t =
-        echo ("[ridgunc build] Error: unknown target '" + t + "'. Targets: x86_64-linux, x86_64-elf, arm64-linux, x86_64-macos, arm64-macos, x86_64-windows, arm64-windows, wasm32")
+        echo ("[ridgunc build] Error: unknown target '" + t + "'. Targets: " + target names)
         1
 
 fn :: build native target for arch RNativeProg String String String => Int
-      build native target for arch nprog cpu_ir output_bin "x86_64" =
-        build llvm x8664 executable nprog cpu_ir output_bin
-      build native target for arch nprog cpu_ir output_bin "x86_64-linux" =
-        build llvm x8664 executable nprog cpu_ir output_bin
-      build native target for arch nprog cpu_ir output_bin "linux" =
-        build llvm x8664 executable nprog cpu_ir output_bin
-      build native target for arch nprog _ output_bin target_arch =
-        | is other target target_arch => emit elf for target nprog target_arch -> write elf64 executable output_bin _
-        | otherwise => unknown target error target_arch
+      build native target for arch nprog cpu_ir output_bin t =  build for target (target named t) nprog cpu_ir output_bin t
+
+-- The target decides the back end, and `sys os` and `sys arch` read it (ADR-0032 rule 4).
+fn :: build for target RTarget RNativeProg String String String => Int
+      build for target tg nprog cpu_ir output_bin t =
+        | (target format tg) == "llvm" => build llvm x8664 executable (on target tg nprog) cpu_ir output_bin
+        | (target format tg) == "" => unknown target error t
+        | otherwise => file for format (target format tg) (target arch tg) (on target tg nprog) -> write elf64 executable output_bin _
+
+-- `sys os` and `sys arch` are the constructors of the target: `NSysOs` and `NSysArch` become a
+-- load of that constructor, once, before any back end (ADR-0032 rules 3 and 4). Up to 1.1.30
+-- each back end read them at fixed places of the pool, so wasm32 answered `Linux` and `X86_64`.
+fn :: on target RTarget RNativeProg => RNativeProg
+      on target tg (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
+        NativeProg main_fid spawn_fid call2_fid binop_fid (map (f => on target fn tg f) fns) rodata_str
+
+fn :: on target fn RTarget RNativeFn => RNativeFn
+      on target fn tg (NativeFn fid name arity nslots instrs) =  NativeFn fid name arity nslots (map (i => on target instr tg i) instrs)
+
+fn :: on target instr RTarget RNativeInstr => RNativeInstr
+      on target instr tg NSysOs   =  base pool ctor (target os tg)
+      on target instr tg NSysArch =  base pool ctor (target arch tg)
+      on target instr _ i         =  i
+
+fn :: base pool ctor String => RNativeInstr
+      base pool ctor name =  NLoadAdt0 (base pool off (base pool strs) name 0) (str len name)
 
 fn :: build native target supported RNativeProg [String] String String String => Int
       build native target supported nprog [] cpu_ir output_bin target_arch =

@@ -36,28 +36,28 @@ Type declared here: `RBuiltinFn = BuiltinFn String Int` (line 15): the spelling 
 | `is runtime type` | 100 | `Unit`, `Actor`, `Agent`, `Tensor`, `Tensor_GPU`, `Maybe`, `Byte`, `Ptr`, `Channel`, `Fd`, `Socket`, `Pid`, `Any`, `SysOs`, `SysArch`. | |
 | `is builtin ctor` | 120 | A primitive type used as a conversion, or a constructor the runtime gives. | |
 | `is runtime ctor` | 125 | `True`, `False`, `Some`, `Nothing`, `Linux`, `MacOS`, `Windows`, `X86_64`, `Arm64`. | |
-| `is grammar word` | 144 | The words the grammar reads (ADR-0033 rule 4): `to`, `in`, `as`, `with`, `not`, `and`, `or`, `xor`, `out`, `otherwise`, `agent`, `send`, `ask`. Such a word heads its own form: it is never the operand moved before a name, and a word left alone is never taken as a name of a module not seen. | Clauses on the text. |
-| `begins statement` | 162 | `echo`, `send`, `ask`: a line that begins with one is a statement, never the head of a guard. | |
+| `is grammar word` | 146 | The words the grammar reads (ADR-0033 rule 4): `to`, `in`, `as`, `with`, `not`, `and`, `or`, `xor`, `out`, `otherwise`, `agent`, `send`, `ask`. Such a word heads its own form: it is never the operand moved before a name, and a word left alone is never taken as a name of a module not seen. | Clauses on the text. |
+| `begins statement` | 164 | `echo`, `send`, `ask`: a line that begins with one is a statement, never the head of a guard. | |
 
 ## The facts of the phases (lines 174-423)
 Moved from typecheck.ridgun and compiler.ridgun in 1.1.30 (TASK-0118): one table for each fact, keyed by the spelling of the built-in.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is combinator builtin` | 174 | Comment: the collection combinators (`map`, `||map`, `filter`, `||filter`, `fold`): their collection may come before them, and they are read in a chain (moved from the parser's `is infix comb word` in 1.1.30). | |
-| `u8 elem ty` | 183 | Gives `TyVar "U8"`. | |
-| `u8 tensor ty` | 186 | Gives the type `Tensor[U8]` without dimensions. | |
-| `make option type` | 189 | Gives `TyCon "Maybe" [t]` (since 1.1.26; it was the text `"Maybe T"`). | |
-| `agent ty` | 193 | `Agent M R`: the type of an agent taking messages M and giving R. | |
-| `sink agent ty` | 196 | `SinkAgent M S`: the type of a sink agent taking messages M and keeping a state S. | |
-| `any agent ty` | 199 | `Agent A B`, with the variables of a built-in signature. | |
-| `any sink agent ty` | 202 | `SinkAgent A B`, with the variables of a built-in signature. | |
-| `builtin fn types` | 205 | Gives the signatures of the builtin functions: the entries on one source line (agents and channels: a built-in that takes either kind of agent has one signature for each, `(Agent A B)` and `(SinkAgent A B)`, and `receive_from`, `try_receive_from`, `agent_state` give `B`; strings, tensors of bytes and words, files, `map`/`filter`/`fold` and their parallel forms, `sys_*`, `net_*`, `cmm_*`, `real_to_bits`, `real_from_bits`). | Builds the list at each call; called once, by `typecheck program all`. |
-| `word builtin bits` | 211 | 16, 32 or 64 for `tensor_put_le16/32/64`, `tensor_put_be16/32/64`, `tensor_get_le16/32/64`, `tensor_get_be16/32/64`; 0 for another name. The comment (FR-COMP-031): `tensor put le32 dst off stride src` and `tensor get be64 src off stride n`. | Up to 12 string comparisons for another name. `check expr` calls it for every call with four arguments, twice when it is a word builtin. |
-| `pure builtin names` | 229 | The built-ins that only give a value: a line of a block that calls one and is not the last does nothing, and the type checker refuses it. The internal forms of that kind are the type checker's (`pure form names`). | |
-| `builtin call id` | 232 | Maps the built-in functions to their lowering numbers (moved from compiler.ridgun in 1.1.30; `mailbox`, `channel` and the internal form `__rg_field_put` are no longer in it: `call id of`) between 0 and 157. Gives -1 for any other name. Line 1451: ids 136 to 140 are the Int and Real conversions (FR-COMP-027). | Several names share an id: the six `tensor_put_*` names give 146, the six `tensor_get_*` names give 147; `map`/`seq_map` 53, `par_map` 54, `filter`/`seq_filter` 55, `par_filter` 56; `receive_from`/`chan_recv` 32. Comment at `group_as_u64`: 157 is what makes `group as u64` a builtin for the passes that ask `builtin call id`; `lower expr` lowers its calls to builtin 161, and the runtime keeps 157 for a packed group (docs/compiler/FINDINGS.md, C8). Clauses are tried in order, so a name near the end costs about 128 string comparisons. |
-| `builtin zero arg id` | 367 | Maps the built-ins of no operand (moved from compiler.ridgun in 1.1.30, without `mailbox` and `channel`) that take no argument to builtin ids: 0 to 7, 70, 72, 73, 86, 100 to 102. Gives -1 for any other name. | `mailbox`, `new_mailbox`, `channel`, `new_channel` all give 1. |
-| `is heavy builtin` | 388 | The 12 built-ins that may wait (on the clock, a file, a process, a mailbox). Up to 1.1.29 the compiler's list also held 13 names no phase makes and no program can call, and the form `ask` (now `is heavy call name`). | |
-| `is agent builtin` | 404 | The 9 built-ins of the agent model. | |
-| `builtin value types` | 417 | Comment: the type of a built-in of no operand used as a value: the result of its type. Up to 1.1.29 a second list (`builtin local types`, typecheck.ridgun), with the aliases `mailbox` and `channel`. | |
-| `value types of` | 420 | The rows of the form `TyFun [] r`, as `r`. | |
+| `is combinator builtin` | 176 | Comment: the collection combinators (`map`, `||map`, `filter`, `||filter`, `fold`): their collection may come before them, and they are read in a chain (moved from the parser's `is infix comb word` in 1.1.30). | |
+| `u8 elem ty` | 185 | Gives `TyVar "U8"`. | |
+| `u8 tensor ty` | 188 | Gives the type `Tensor[U8]` without dimensions. | |
+| `make option type` | 191 | Gives `TyCon "Maybe" [t]` (since 1.1.26; it was the text `"Maybe T"`). | |
+| `agent ty` | 195 | `Agent M R`: the type of an agent taking messages M and giving R. | |
+| `sink agent ty` | 198 | `SinkAgent M S`: the type of a sink agent taking messages M and keeping a state S. | |
+| `any agent ty` | 201 | `Agent A B`, with the variables of a built-in signature. | |
+| `any sink agent ty` | 204 | `SinkAgent A B`, with the variables of a built-in signature. | |
+| `builtin fn types` | 207 | Gives the signatures of the builtin functions: the entries on one source line (agents and channels: a built-in that takes either kind of agent has one signature for each, `(Agent A B)` and `(SinkAgent A B)`, and `receive_from`, `try_receive_from`, `agent_state` give `B`; strings, tensors of bytes and words, files, `map`/`filter`/`fold` and their parallel forms, `sys_*`, `net_*`, `cmm_*`, `real_to_bits`, `real_from_bits`). | Builds the list at each call; called once, by `typecheck program all`. |
+| `word builtin bits` | 213 | 16, 32 or 64 for `tensor_put_le16/32/64`, `tensor_put_be16/32/64`, `tensor_get_le16/32/64`, `tensor_get_be16/32/64`; 0 for another name. The comment (FR-COMP-031): `tensor put le32 dst off stride src` and `tensor get be64 src off stride n`. | Up to 12 string comparisons for another name. `check expr` calls it for every call with four arguments, twice when it is a word builtin. |
+| `pure builtin names` | 231 | The built-ins that only give a value: a line of a block that calls one and is not the last does nothing, and the type checker refuses it. The internal forms of that kind are the type checker's (`pure form names`). | |
+| `builtin call id` | 234 | Maps the built-in functions to their lowering numbers (moved from compiler.ridgun in 1.1.30; `mailbox`, `channel` and the internal form `__rg_field_put` are no longer in it: `call id of`) between 0 and 157. Gives -1 for any other name. Line 1451: ids 136 to 140 are the Int and Real conversions (FR-COMP-027). | Several names share an id: the six `tensor_put_*` names give 146, the six `tensor_get_*` names give 147; `map`/`seq_map` 53, `par_map` 54, `filter`/`seq_filter` 55, `par_filter` 56; `receive_from`/`chan_recv` 32. Comment at `group_as_u64`: 157 is what makes `group as u64` a builtin for the passes that ask `builtin call id`; `lower expr` lowers its calls to builtin 161, and the runtime keeps 157 for a packed group (docs/compiler/FINDINGS.md, C8). Clauses are tried in order, so a name near the end costs about 128 string comparisons. |
+| `builtin zero arg id` | 369 | Maps the built-ins of no operand (moved from compiler.ridgun in 1.1.30, without `mailbox` and `channel`) that take no argument to builtin ids: 0 to 7, 70, 72, 73, 86, 100 to 102. Gives -1 for any other name. | `mailbox`, `new_mailbox`, `channel`, `new_channel` all give 1. |
+| `is heavy builtin` | 390 | The 12 built-ins that may wait (on the clock, a file, a process, a mailbox). Up to 1.1.29 the compiler's list also held 13 names no phase makes and no program can call, and the form `ask` (now `is heavy call name`). | |
+| `is agent builtin` | 406 | The 9 built-ins of the agent model. | |
+| `builtin value types` | 419 | Comment: the type of a built-in of no operand used as a value: the result of its type. Up to 1.1.29 a second list (`builtin local types`, typecheck.ridgun), with the aliases `mailbox` and `channel`. | |
+| `value types of` | 422 | The rows of the form `TyFun [] r`, as `r`. | |

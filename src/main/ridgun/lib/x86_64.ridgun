@@ -1083,11 +1083,6 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         (x86 mov imm64 rdi (rodata_vaddr + off)) :: (x86 mov imm64 rsi len) :: (x86 call rt 11 (cur_vaddr + 25))
       x8664 encode instr (NLoadStrLit off len) cur_vaddr _ _ rodata_vaddr _ _ =
         (x86 mov imm64 rdi (rodata_vaddr + off)) :: (x86 mov imm64 rsi len) :: (x86 call rt 12 (cur_vaddr + 25))
-      -- `sys os` on Linux: the constructor `Linux` (rodata offset 5).
-      x8664 encode instr (NLoadAdt0 -2 0) cur_vaddr _ _ rodata_vaddr _ _ =
-        (x86 mov imm64 rdi (rodata_vaddr + 5)) :: (x86 mov imm64 rsi 5) :: (x86 call rt 13 (cur_vaddr + 25))
-      x8664 encode instr (NLoadAdt0 -1 0) cur_vaddr _ _ rodata_vaddr _ _ =
-        (x86 mov imm64 rdi (rodata_vaddr + 22)) :: (x86 mov imm64 rsi 6) :: (x86 call rt 13 (cur_vaddr + 25))
       x8664 encode instr (NLoadAdt0 off len) cur_vaddr _ _ rodata_vaddr _ _ =
         (x86 mov imm64 rdi (rodata_vaddr + off)) :: (x86 mov imm64 rsi len) :: (x86 call rt 13 (cur_vaddr + 25))
       x8664 encode instr (NCloneSlot slot) cur_vaddr _ _ _ _ _ =

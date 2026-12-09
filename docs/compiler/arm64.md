@@ -50,10 +50,10 @@ Writes the bytes of each function: the prologue, then each instruction.
 | `arm64 frame size` | 399 | Gives the frame size in bytes: the number of slots rounded up to an even number, times 8. | |
 | `arm64 prologue` | 410 | Gives the 72 bytes that open a function: two fixed words (save `x29`, `x30` and set the frame pointer), `x9` = frame size, one fixed word (`sp` minus `x9`), `x1` = `x0` (the caller's argument pointer), `x0` = `sp`, `x2` = arity, `x3` = number of slots, `BL` rt 1 (init frame). | 72 is used by `arm64 scan fns`, `arm64 encode fns` and `NTailCall`. The meaning of the fixed words is read from their place, not from a comment. |
 | `arm64 encode instr` | 436 | Encodes one native instruction as ARM64 words. Takes the instruction, its address, the address of its function, the number of slots, the rodata address, the label table and the function table. See the table below. | 72 clauses. |
-| `arm64 encode instrs` | 593 | Encodes a list of instructions; the address grows by `arm64 instr size` of each one. | The address comes from the size table, not from the bytes written. |
-| `arm64 encode fns` | 606 | Comment: a function of more than `arm64 max slots` values stops the build (`arm64 too many slots`). Otherwise encodes it: looks up its address, scans its labels again, writes the prologue and the instructions. | |
-| `arm64 max slots` | 603 | 512: the 12-bit offset of ADD over 8 bytes a slot (ADR-0032 rule 7). | |
-| `arm64 too many slots` | 618 | Says the function, its number of values and the limit, and ends the build with status 1 (FINDINGS A76). | |
+| `arm64 encode instrs` | 589 | Encodes a list of instructions; the address grows by `arm64 instr size` of each one. | The address comes from the size table, not from the bytes written. |
+| `arm64 encode fns` | 602 | Comment: a function of more than `arm64 max slots` values stops the build (`arm64 too many slots`). Otherwise encodes it: looks up its address, scans its labels again, writes the prologue and the instructions. | |
+| `arm64 max slots` | 599 | 512: the 12-bit offset of ADD over 8 bytes a slot (ADR-0032 rule 7). | |
+| `arm64 too many slots` | 614 | Says the function, its number of values and the limit, and ends the build with status 1 (FINDINGS A76). | |
 
 ### `arm64 encode instr`: what each instruction becomes
 
@@ -63,7 +63,7 @@ Writes the bytes of each function: the prologue, then each instruction.
 | `NJump lid` | 438 | `B` to the label. |
 | `NJumpIfZero` / `NJumpIfNonZero` | 4 | `CBZ X0` / `CBNZ X0` to the label. |
 | `NLoadImmInt n` / `NLoadImmRaw raw` | 16 | `x0` = `2n + 1` / `x0` = raw. |
-| `NLoadRealLit` / `NLoadStrLit` / `NLoadAdt0` | 36 | `x0` = rodata address, `x1` = length, `BL` rt 11 / 12 / 13. `NLoadAdt0 -2 0` uses rodata offset 5, length 5; `NLoadAdt0 -1 0` uses offset 28, length 5 (x86-64 and LLVM use offset 22, length 6). |
+| `NLoadRealLit` / `NLoadStrLit` / `NLoadAdt0` | 36 | `x0` = rodata address, `x1` = length, `BL` rt 11 / 12 / 13. `sys os` and `sys arch` come as a plain `NLoadAdt0` (`on target`, compiler.ridgun; since 1.1.31). |
 | `NCloneSlot` | 317 | `x0` = slot value, `BL` rt 5. |
 | `NPeekSlot` | 319 | `x0` = slot value. |
 | `NForgetSlot` | 320 | One word that stores zero in the slot. |
@@ -194,7 +194,7 @@ Builds the Linux ELF image of a native program for ARM64.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `emit arm64 elf kind` | 627 | Gives the bytes of an ELF image of the given `e_type`: the runtime (`build arm64 rt kernel`), then the functions scanned and encoded from `4198400 + runtime length`, then the rodata right after the code; calls `build elf64 image kind` with machine 183 and the addresses of the main, spawn, call2 and binop functions. | No lock bytes between code and rodata (x86-64 has 16). |
-| `emit arm64 elf` | 643 | Gives the bytes of an ELF executable (`e_type` 2). | |
+| `emit arm64 elf kind` | 623 | Gives the bytes of an ELF image of the given `e_type`: the runtime (`build arm64 rt kernel`), then the functions scanned and encoded from `4198400 + runtime length`, then the rodata right after the code; calls `build elf64 image kind` with machine 183 and the addresses of the main, spawn, call2 and binop functions. | No lock bytes between code and rodata (x86-64 has 16). |
+| `emit arm64 elf` | 639 | Gives the bytes of an ELF executable (`e_type` 2). | |
 
 Functions documented: 55

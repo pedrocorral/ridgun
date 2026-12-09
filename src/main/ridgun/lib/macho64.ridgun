@@ -167,34 +167,9 @@ fn :: emit x8664 macho64 spec Int RNativeProg => [Int]
         -- CPU_TYPE_X86_64 = 16777223 (0x01000007), CPU_SUBTYPE_X86_64_ALL = 3
         build macho64 image kind filetype 16777223 3 main_vaddr spawn_vaddr call2_vaddr binop_vaddr rt_bytes rt_len code_bytes code_len rodata_str
 
--- ── Target-Specific Instruction Specialization (MacOS) ───────
-
-fn :: specialize macos instr RNativeInstr     => RNativeInstr
-      -- `sys os` (marker -2) reads `MacOS`; a `Linux` written in the program stays `Linux`.
-      specialize macos instr (NLoadAdt0 -2 0) =  NLoadAdt0 10 5
-      specialize macos instr ins              =  ins
-
-fn :: specialize macos instr list [RNativeInstr] [RNativeInstr] => [RNativeInstr]
-      specialize macos instr list [] acc = acc
-      specialize macos instr list (i:is) acc =
-        specialize macos instr list is (acc :: [specialize macos instr i])
-
-fn :: specialize macos fn RNativeFn => RNativeFn
-      specialize macos fn (NativeFn fid name arity nslots instrs) =
-        NativeFn fid name arity nslots (specialize macos instr list instrs [])
-
-fn :: specialize macos fn list [RNativeFn] [RNativeFn] => [RNativeFn]
-      specialize macos fn list [] acc = acc
-      specialize macos fn list (f:fs) acc =
-        specialize macos fn list fs (acc :: [specialize macos fn f])
-
-fn :: specialize nprog for macos RNativeProg => RNativeProg
-      specialize nprog for macos (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
-        NativeProg main_fid spawn_fid call2_fid binop_fid (specialize macos fn list fns []) rodata_str
-
 fn :: emit x8664 macho64 kind Int RNativeProg => [Int]
       emit x8664 macho64 kind filetype nprog =
-        emit x8664 macho64 spec filetype (specialize nprog for macos nprog)
+        emit x8664 macho64 spec filetype nprog
 
 fn :: emit x8664 macho64 RNativeProg => [Int]
       emit x8664 macho64 nprog       =  emit x8664 macho64 kind 2 nprog
@@ -221,7 +196,7 @@ fn :: emit arm64 macho64 spec Int RNativeProg => [Int]
 
 fn :: emit arm64 macho64 kind Int RNativeProg => [Int]
       emit arm64 macho64 kind filetype nprog =
-        emit arm64 macho64 spec filetype (specialize nprog for macos nprog)
+        emit arm64 macho64 spec filetype nprog
 
 fn :: emit arm64 macho64 RNativeProg => [Int]
       emit arm64 macho64 nprog       =  emit arm64 macho64 kind 2 nprog

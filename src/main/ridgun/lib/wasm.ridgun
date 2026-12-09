@@ -204,9 +204,6 @@ fn :: wasm instr RNativeInstr Int Int WasmCtx => [Int]
       wasm instr (NLoadImmRaw raw) _ _ ctx =  (wasm c raw) :: (w local set 2)
       wasm instr (NLoadRealLit off len) _ ro ctx =  (wasm c (ro + off)) :: (wasm c len) :: (wasm rt acc 11 ctx)
       wasm instr (NLoadStrLit off len) _ ro ctx =  (wasm c (ro + off)) :: (wasm c len) :: (wasm rt acc 12 ctx)
-      -- `sys os` and `sys arch`: the constructors `Linux` and `X86_64` of the rodata pool.
-      wasm instr (NLoadAdt0 -2 0) _ ro ctx =  (wasm c (ro + 5)) :: (wasm c 5) :: (wasm rt acc 13 ctx)
-      wasm instr (NLoadAdt0 -1 0) _ ro ctx =  (wasm c (ro + 22)) :: (wasm c 6) :: (wasm rt acc 13 ctx)
       wasm instr (NLoadAdt0 off len) _ ro ctx =  (wasm c (ro + off)) :: (wasm c len) :: (wasm rt acc 13 ctx)
       wasm instr (NCloneSlot s) _ _ ctx =  (wasm peek s) :: (wasm rt acc 5 ctx)
       wasm instr (NPeekSlot s) _ _ ctx =  (wasm peek s) :: (w local set 2)

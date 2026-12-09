@@ -22,7 +22,7 @@ The 18 rows of docs/compiler/backend-inventory.md that TASK-0096 and ADR-0009 do
 
 ## Plan
 - [x] Check first whether rows 15 (more than 20 fused leaves) and 25 (512 slots or more on ARM64) can be reached from a program; if they can, each is a wrong result: write it in FINDINGS and fix it first (rule 7).
-- [ ] Rule 4: one target description; `sys os` and `sys arch` true on every target (row 7, 18).
+- [x] Rule 4: one target description; `sys os` and `sys arch` true on every target (row 7, 18).
 - [ ] Rule 1: the backends read the registry of TASK-0118 (rows 1-3).
 - [ ] Rule 3: one operation per native instruction (rows 8, 13).
 - [ ] Rules 5 and 6: records instead of text read back; one copy of each rule; limits derived or measured (rows 9, 10, 14, 16, 17, 19, 26, 28).
@@ -31,6 +31,7 @@ The 18 rows of docs/compiler/backend-inventory.md that TASK-0096 and ADR-0009 do
 ## Progress log (append-only, newest last)
 - 2026-12-08: created from the backend inventory (ADR-0032).
 - 2026-12-09: rows 15 and 25 checked. Row 15 cannot be reached: the build refuses a 21st tensor of another kind ("reads at most 20 tensors"); two cases pin it. Row 25 can: a function of 600 locals built for `aarch64-macos` read other slots; FINDINGS A76, the build stops and names it (1.1.31).
+- 2026-12-09: rule 4 (rows 7, 18): target.ridgun; `sys os` on wasm32 answered `Linux` (FINDINGS A77), now `Wasi`.
 
 ## Exact next actions
 1. The first plan item (rows 15 and 25).

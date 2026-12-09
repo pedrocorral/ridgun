@@ -130,8 +130,10 @@ fn :: is runtime ctor String  =>  Bool
       is runtime ctor "Linux"   =  True
       is runtime ctor "MacOS"   =  True
       is runtime ctor "Windows" =  True
+      is runtime ctor "Wasi"    =  True
       is runtime ctor "X86_64"  =  True
       is runtime ctor "Arm64"   =  True
+      is runtime ctor "Wasm32"  =  True
       is runtime ctor _         =  False
 
 -- The words the grammar reads (ADR-0033 rule 4). Such a word heads its own form: it is never

@@ -27,6 +27,8 @@ import parser
 
 import names
 
+import target
+
 -- The module of a program: the declarations of the runtime and the inline
 -- helpers (abi/inline.ll, as text), one declaration for each helper that
 -- lives in the runtime object (abi/helpers.ll), then the functions. The
@@ -238,10 +240,6 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
         "  %p_{step} = getelementptr inbounds i8, " + (llvm text ref off len) + "\n  %r_{step} = call i64 @__rg_rt_load_real_lit(ptr %p_{step}, i64 {len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NLoadStrLit off len) step _ rodata_len =
         "  %p_{step} = getelementptr inbounds i8, " + (llvm text ref off len) + "\n  %r_{step} = call i64 @__rg_rt_load_str_lit(ptr %p_{step}, i64 {len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NLoadAdt0 -2 0) step _ rodata_len =
-        "  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 5\n  %r_{step} = call i64 @__rg_rt_load_adt0(ptr %p_{step}, i64 5)\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NLoadAdt0 -1 0) step _ rodata_len =
-        "  %p_{step} = getelementptr inbounds i8, ptr @__rg_rodata, i64 22\n  %r_{step} = call i64 @__rg_rt_load_adt0(ptr %p_{step}, i64 6)\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NLoadAdt0 off len) step _ rodata_len =
         "  %p_{step} = getelementptr inbounds i8, " + (llvm text ref off len) + "\n  %r_{step} = call i64 @__rg_rt_load_adt0(ptr %p_{step}, i64 {len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NCloneSlot slot) step _ _ =
@@ -588,23 +586,6 @@ fn :: emit llvm fn linked RNativeFn Int String => String
 
 fn :: emit llvm fn RNativeFn Int => String
       emit llvm fn nf rodata_len =  emit llvm fn linked nf rodata_len ""
-
-fn :: llvm target triple String           => String
-      llvm target triple "arm64"          =  "aarch64-unknown-linux-gnu"
-      llvm target triple "arm64-linux"    =  "aarch64-unknown-linux-gnu"
-      llvm target triple "aarch64"        =  "aarch64-unknown-linux-gnu"
-      llvm target triple "aarch64-linux"  =  "aarch64-unknown-linux-gnu"
-      llvm target triple "x86_64-macos"   =  "x86_64-apple-macosx11.0.0"
-      llvm target triple "macos-x86_64"   =  "x86_64-apple-macosx11.0.0"
-      llvm target triple "arm64-macos"    =  "arm64-apple-macosx11.0.0"
-      llvm target triple "macos-arm64"    =  "arm64-apple-macosx11.0.0"
-      llvm target triple "aarch64-macos"  =  "arm64-apple-macosx11.0.0"
-      llvm target triple "x86_64-windows" =  "x86_64-pc-windows-msvc"
-      llvm target triple "windows-x86_64" =  "x86_64-pc-windows-msvc"
-      llvm target triple "win64"          =  "x86_64-pc-windows-msvc"
-      llvm target triple "arm64-windows"  =  "aarch64-pc-windows-msvc"
-      llvm target triple "windows-arm64"  =  "aarch64-pc-windows-msvc"
-      llvm target triple _                =  "x86_64-unknown-linux-gnu"
 
 fn :: llvm rodata len String => Int
       llvm rodata len ""     =  1
@@ -1355,12 +1336,16 @@ fn :: emit llvm fn list [RNativeFn] Int [String] => [String]
         targets = llvm tail targets fns []
         emit llvm fn list linked fns rodata_len (sort by ints targets targets) acc
 
+-- The head of an LLVM module: the layout and the triple of the target (ADR-0032 rule 4).
+fn :: llvm module head RTarget => String
+      llvm module head tg =  "target datalayout = \"" + (target layout tg) + "\"\ntarget triple = \"" + (target triple tg) + "\"\n\n"
+
 fn :: emit llvm ir RNativeProg String => String
       emit llvm ir (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) cpu_ir =
         fns = x86 mark ir fns False fns0 []
         rlen = llvm rodata len rodata_str
         resc = llvm escape rodata rodata_str
-        mod_hdr = "target datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\ntarget triple = \"x86_64-unknown-linux-gnu\"\n\n@__rg_page0 = global {{ ptr, ptr, ptr, ptr, [3936 x i8] }} {{ ptr @__rg_fn_{main_fid}, ptr @__rg_fn_{spawn_fid}, ptr @__rg_fn_{call2_fid}, ptr @__rg_fn_{binop_fid}, [3936 x i8] zeroinitializer }}, section \".rg_page0\", align 8\n@__rg_rodata = private unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"
+        mod_hdr = (llvm module head llvm path target) + "@__rg_page0 = global {{ ptr, ptr, ptr, ptr, [3936 x i8] }} {{ ptr @__rg_fn_{main_fid}, ptr @__rg_fn_{spawn_fid}, ptr @__rg_fn_{call2_fid}, ptr @__rg_fn_{binop_fid}, [3936 x i8] zeroinitializer }}, section \".rg_page0\", align 8\n@__rg_rodata = private unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"
         fn_chunks = emit llvm fn list fns rlen []
         fuse_chunks = llvm fuse defs (llvm fuse progs fns [] []) rodata_str
         join str tree ([mod_hdr, join str tree (llvm inline helper lines), "\n", join str tree (llvm helper declaration lines), "\n"] :: fuse_chunks :: [cpu_ir, "\n"] :: fn_chunks :: ["!0 = !{{}}\n"])
@@ -1887,7 +1872,7 @@ fn :: write llvm ir files RNativeProg String String String => Int
         ids = llvm stable ids fns NameMapEmpty NameMapEmpty
         recs = emit llvm fn records fns rlen rodata_str 256 ids (sort by ints targets targets) []
         fuse_chunks = llvm fuse defs (llvm fuse progs fns [] []) rodata_str
-        triple = "target datalayout = \"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128\"\ntarget triple = \"x86_64-unknown-linux-gnu\"\n\n"
+        triple = llvm module head llvm path target
         page0 = "@__rg_page0 = global {{ ptr, ptr, ptr, ptr, [3936 x i8] }} {{ ptr @__rg_fn_{main_fid}, ptr @__rg_fn_{spawn_fid}, ptr @__rg_fn_{call2_fid}, ptr @__rg_fn_{binop_fid}, [3936 x i8] zeroinitializer }}, section \".rg_page0\", align 8\n"
         write llvm ir sized recs (llvm fn arity map fns ids NameMapEmpty) fuse_chunks cpu_ir triple page0 rlen resc ll_path dir (llvm records size recs 0)
 

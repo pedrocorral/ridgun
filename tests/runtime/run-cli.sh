@@ -15,6 +15,7 @@
 # Run from the repository root:  sh tests/runtime/run-cli.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
+repo=$PWD
 ridgunc=${RIDGUNC:-$PWD/bin/ridgunc}
 case $ridgunc in /*) ;; *) ridgunc=$PWD/$ridgunc ;; esac
 base=${XDG_CACHE_HOME:-$HOME/.cache}/ridgun-tests
@@ -173,6 +174,34 @@ if [ "$rc" -eq 1 ] && grep -q "the function 'wide' keeps 603 values; the ARM64 b
 wide 300
 timeout 300 "$ridgunc" build --so wide.ridgun -o wide.dylib --target aarch64-macos > arm.txt 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && [ -s wide.dylib ]; then ok "a function of 300 values builds for ARM64"; else bad "ARM64 300 values: status $rc, $(head -c 200 arm.txt)"; fi
+# targets, result: `sys os` and `sys arch` say the target the program was built for, read from the
+# one description of the targets (ADR-0032 rule 4; FINDINGS A77: up to 1.1.30 wasm32 answered
+# Linux and X86_64); a constructor written in the program keeps its own value. The Mach-O and PE
+# builds of the same program still give a file.
+cat > os.ridgun <<'OS'
+fn :: os name SysOs => String
+      os name Linux   =  "linux"
+      os name MacOS   =  "macos"
+      os name Windows =  "windows"
+      os name Wasi    =  "wasi"
+
+fn :: main => ()
+      main =
+        echo (os name (sys os)) (sys arch)
+        echo Linux X86_64
+OS
+for t in x86_64-linux x86_64-elf; do
+  rm -f os.bin; timeout 300 "$ridgunc" build os.ridgun -o os.bin --target $t --quiet > out.txt 2>&1
+  if [ "$(timeout 20 ./os.bin | tr '\n' ' ')" = "linux X86_64 Linux X86_64 " ]; then ok "sys os and sys arch on $t"; else bad "sys os on $t: $(head -c 200 out.txt)"; fi
+done
+if command -v wasm2c > /dev/null; then
+  rm -f os.bin; timeout 600 sh "$repo/tests/wasm/build-case.sh" "$ridgunc" os.bin os.ridgun --quiet > out.txt 2>&1
+  if [ "$(timeout 20 ./os.bin | tr '\n' ' ')" = "wasi Wasm32 Linux X86_64 " ]; then ok "sys os and sys arch on wasm32"; else bad "sys os on wasm32: $(tail -c 200 out.txt)"; fi
+else echo "not run: sys os on wasm32 (no wasm2c)"; fi
+for t in x86_64-macos arm64-macos x86_64-windows arm64-windows; do
+  rm -f os.bin; timeout 300 "$ridgunc" build os.ridgun -o os.bin --target $t --quiet > out.txt 2>&1
+  if [ -s os.bin ]; then ok "the $t build gives a file"; else bad "$t: $(head -c 200 out.txt)"; fi
+done
 cd ..
 
 cd /

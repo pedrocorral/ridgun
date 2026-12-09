@@ -14,7 +14,7 @@ run. Each row stands where a general rule should be. "T96" means TASK-0096 / ADR
 | 4 | Hand-assembled built-ins with their own size table | x86_64 718, 999, 1024, 1031 | Machine code by hand; a lock word before the rodata | T96 | 2 |
 | 5 | Runtime slot numbers kept by hand in each backend | x86_64 88; arm64 76 and the order of `build arm64 rt kernel`; wasm 29 (0..65, with gaps) | The same numbering in three or four places | T96 (x86, arm64); — (wasm) | 2 |
 | 6 | Fixed page0 and runtime addresses in the LLVM path | llvm 1362, 1890, 1902; elf64 105 | The runtime reads main, spawn, call2, binop at 0x400080 | — | 2 |
-| 7 | `sys os` / `sys arch` read at fixed offsets of the constant pool | compiler 3116-3120; llvm 240-243, 1527, 1887; wasm 207-209; arm64 455-458; macho64 172-174; pe64 260-262 | wasm32 answers `Linux`/`X86_64`; LLVM always answers `X86_64` | — | 4 |
+| 7 | `sys os` / `sys arch` read at fixed offsets of the constant pool | compiler 3116-3120; llvm 240-243, 1527, 1887; wasm 207-209; arm64 455-458; macho64 172-174; pe64 260-262 | wasm32 answers `Linux`/`X86_64`; LLVM always answers `X86_64` | Done 1.1.31: target.ridgun, `on target`; FINDINGS A77 | 4 |
 | 8 | Sentinel arguments that select another operation | `NMatchAdt` arity -1..-5; `NAdtField` -1, -2, ≤-10; `NIndex`/`NIndexSet` -1/-2/1/2; `NHadamard` op <0 or ≥1000; `NLoadAdt0`; `NGtConv` modes; `NBinOp` 14-16 | Every backend decodes the numbers again | — | 3 |
 | 9 | One condition written in seven places, and limits without a reason | llvm 76, 392, 445, 560, 570, 661, 1720 (`fid >= 5 and arity <= 16`); 64 slots at 219, 264, 440, 560; x86_64 743 (32 arguments) | Copies that must agree (FINDINGS A39: two copies diverged once) | — | 6 |
 | 10 | `noinline optnone` for functions 2 and 3 | llvm 537-540 | Decided by the function's number; no reason found | — | 6 |
@@ -25,7 +25,7 @@ run. Each row stands where a general rule should be. "T96" means TASK-0096 / ADR
 | 15 | Kinds of fused leaves packed in base 8 | llvm 1274 `fz kind digit` | A leaf after the 20th takes the 20th's kind, with no message | Checked 2026-12-09: the build already refuses it (`fuse many kinds errs`, "reads at most 20 tensors"); cases tensors/an_expression_of_more_than_twenty_tensors_of_other_types_fails and ..._of_twenty_one_tensors_of_the_same_last_type_runs. | 7 |
 | 16 | Declarations found by reading back the IR text | llvm 1743, 1766, 1677, 1609, 1622 | Decides declarations by the prefix of a name in its own output | — | 5 |
 | 17 | Sizes of the parts | llvm 1602 (48 functions, 8..128 parts), 1847 (3 000 000 characters), 1810 (303 lines) | No measured reason found | ADR-0015 does not name them | 6 |
-| 18 | A fixed triple, and a table of triples nothing calls | llvm 1362; 591 | Dead list | T96 in part | 4 |
+| 18 | A fixed triple, and a table of triples nothing calls | llvm 1362; 591 | Dead list | T96 in part; done 1.1.31: the triple and the layout come from target.ridgun, the table is gone | 4 |
 | 19 | The list of LLVM tools kept apart from the script | llvm 1386 | A unit test compares the two (FINDINGS A41) | — | 6 |
 | 20 | When LLVM is missing, the x86-64 encoder builds, with a message that names the tools | llvm 1942 | Not a patch: a designed path (ADR-0032, "Not changed") | — | — |
 | 21 | Two runtimes side by side (`RIDGUN_RUNTIME=old`) | x86_64 1373, 53 | | T96 | — |

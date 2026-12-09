@@ -1226,11 +1226,11 @@ Ridgun provides standard sequential collection combinators (`map`, `filter`, `fo
    - **Security & Privilege Separation**: `sys getuid`, `sys getgid`, `sys username`, `sys user groups`, `sys lookup uid gid`, `sys setresgid`, `sys setgroups`, `sys setresuid`, `sys execve`, `sys read pass`.
 3. **Cross-Platform PAL I/O, Polling, Process Primitives, Target ADTs & Declarative `with timeout` Quotas (`FR-COMP-007`)**:
    - **Pre-Declared Target Platform ADTs**:
-     - `type SysOs = Linux | MacOS | Windows` (`sys os => SysOs`, open to extension via `expand type SysOs = ...`)
-     - `type SysArch = X86_64 | Arm64` (`sys arch => SysArch`, open to extension via `expand type SysArch = ...`)
+     - `type SysOs = Linux | MacOS | Windows | Wasi` (`sys os => SysOs`, open to extension via `expand type SysOs = ...`)
+     - `type SysArch = X86_64 | Arm64 | Wasm32` (`sys arch => SysArch`, open to extension via `expand type SysArch = ...`)
    - **Duration Unit Literals**: Integer literals accept `_ms` (`* 1`), `_s` (`* 1000`), and `_min` (`* 60000`) suffixes (e.g., `500_ms`, `5_s`, `2_min`), complementing byte-unit suffixes (`_KB`, `_MB`, `_GB`).
    - **Layer 1 — Cross-Platform PAL Primitives for `.ridgunlib` System Libraries (`posix.ridgunlib` / `io.ridgunlib`)**:
-     - `sys os => SysOs` and `sys arch => SysArch` (compile-time target OS and architecture Sum ADTs)
+     - `sys os => SysOs` and `sys arch => SysArch` (compile-time target OS and architecture Sum ADTs); a program built for wasm32 answers `Wasi` and `Wasm32`
      - `sys open mode String String => Int` (`path`, portable mode `"r"`, `"w"`, `"a"`, `"rw"`, `"w+"`, `"a+"` -> descriptor/handle `>= 0` or `-errno`, translated per OS target)
      - `sys open String Int Int => Int` (`path`, Ridgun PAL normalized `flags` (`0` = read, `1` = write, `2` = rdwr, `64` = create, `512` = trunc, `1024` = append, `2048` = nonblock), `mode` -> `fd >= 0` or `-errno`)
      - `sys close Int => Int` (`fd` -> `0` or `-errno`)
