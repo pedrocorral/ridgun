@@ -1138,6 +1138,27 @@ printf 'module :: c\n\nfn :: the size Int => Int\n      the size n =  n * 10\n\n
 printf 'import lib/b\nimport lib/c\n\nfn :: main => ()\n      main =  echo (b val) (c val)\n' > main.ridgun
 refuses "the_size"
 
+new a_word_of_a_name_in_scope_is_no_call_of_a_module_not_seen
+mkdir -p lib
+printf 'module :: b\n\nfn :: helper Int => Int\n      helper n =  n + 1\n' > lib/b.ridgun
+printf 'module :: d\n\nfn :: run helper Int => Int\n      run helper n =  n * 2\n\nfn :: d val => Int\n      d val =  (run helper 3) + (helper 1)\n' > lib/d.ridgun
+printf 'import lib/b\nimport lib/d\n\nfn :: main => ()\n      main =  echo (d val)\n' > main.ridgun
+refuses "'helper' is in a module this one does not import"
+
+new a_field_of_a_module_not_seen_is_no_name_in_scope
+mkdir -p lib
+printf 'module :: b\n\ntype Box = size: Int\n\nfn :: mk => Box\n      mk =  Box 3\n' > lib/b.ridgun
+printf 'module :: d\n\nfn :: size of Int => Int\n      size of n =  n\n\nfn :: d val Int => Int\n      d val n =  size (size of n)\n' > lib/d.ridgun
+printf 'import lib/b\nimport lib/d\n\nfn :: main => ()\n      main =  echo (d val 2)\n' > main.ridgun
+refuses "'size' is in a module this one does not import"
+
+new a_module_that_imports_the_field_reads_it
+mkdir -p lib
+printf 'module :: b\n\ntype Box = size: Int\n\nfn :: mk => Box\n      mk =  Box 3\n' > lib/b.ridgun
+printf 'module :: d\nimport lib/b\n\nfn :: size of Int => Int\n      size of n =  n + 10\n\nfn :: d val Int => Int\n      d val n =  (size mk) + (size of n)\n' > lib/d.ridgun
+printf 'import lib/d\n\nfn :: main => ()\n      main =  echo (d val 2)\n' > main.ridgun
+runs "15"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

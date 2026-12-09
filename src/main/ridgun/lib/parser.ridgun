@@ -3203,22 +3203,7 @@ fn :: collect expr ident words set RExpr (RNameMap Bool) => RNameMap Bool
       collect expr ident words set (EVar v) acc = add ident words set v acc
       collect expr ident words set (ENot inner) acc = collect expr ident words set inner (str set add acc "not")
       collect expr ident words set (EOut inner) acc = collect expr ident words set inner (str set add acc "out")
-      collect expr ident words set (EBin OpAnd l r) acc = collect expr ident words set r (collect expr ident words set l (str set add acc "and"))
-      collect expr ident words set (EBin OpOr l r) acc = collect expr ident words set r (collect expr ident words set l (str set add acc "or"))
-      collect expr ident words set (EBin OpXor l r) acc = collect expr ident words set r (collect expr ident words set l (str set add acc "xor"))
-      collect expr ident words set (EBin OpShl l r) acc = collect expr ident words set r (collect expr ident words set l (str set add acc "shl"))
-      collect expr ident words set (EBin OpShr l r) acc = collect expr ident words set r (collect expr ident words set l (str set add acc "shr"))
-      collect expr ident words set (EBin OpRotl l r) acc = collect expr ident words set r (collect expr ident words set l (str set add acc "rotl"))
-      collect expr ident words set (EBin OpRotr l r) acc = collect expr ident words set r (collect expr ident words set l (str set add acc "rotr"))
-      collect expr ident words set (EBin OpMulHi l r) acc = collect expr ident words set r (collect expr ident words set l (str set add acc "mulhi"))
-      collect expr ident words set (EBin OpClmul l r) acc = collect expr ident words set r (collect expr ident words set l (str set add acc "clmul"))
-      collect expr ident words set (EBin OpClmulHi l r) acc = collect expr ident words set r (collect expr ident words set l (str set add acc "clmulhi"))
-      collect expr ident words set (EBin OpAdd l r) acc = collect expr ident words set r (collect expr ident words set l (str set add acc "+"))
-      collect expr ident words set (EBin OpSub l r) acc = collect expr ident words set r (collect expr ident words set l (str set add acc "-"))
-      collect expr ident words set (EBin OpMul l r) acc = collect expr ident words set r (collect expr ident words set l (str set add acc "*"))
-      collect expr ident words set (EBin OpDiv l r) acc = collect expr ident words set r (collect expr ident words set l (str set add acc "/"))
-      collect expr ident words set (EBin OpMod l r) acc = collect expr ident words set r (collect expr ident words set l (str set add acc "%"))
-      collect expr ident words set (EBin _ l r) acc = collect expr ident words set r (collect expr ident words set l acc)
+      collect expr ident words set (EBin bop l r) acc = collect expr ident words set r (collect expr ident words set l (add op word (op word bop) acc))
       collect expr ident words set (ECall fn_name args) acc =
         collect expr list ident words set args (add ident words set fn_name acc)
       collect expr ident words set (EIndexAssign t idxs v) acc = collect expr ident words set v (collect expr list ident words set idxs (add ident words set t acc))
@@ -4299,6 +4284,23 @@ fn :: norm call fast or cands String [RExpr] [RArityEntry] => RExpr
           cands = filter arity prefix loop arities fn_name (str len fn_name)
           norm call with cands fn_name args arities cands (lookup arity cands fn_name)
 
+-- A name the reading leaves as it is resolves in the scope of the body (ADR-0031 rule 1): when the
+-- body's table has no entry for it (no local, no function of a module it sees, no built-in) and a
+-- module it does not see has it (`seen entries`), it is that module's name, not imported: the
+-- error says so. Up to 1.1.27 such a word, left bare by the module pass as a word of a longer name in
+-- scope, was found later among the functions of the whole program (FINDINGS A73).
+fn :: scope checked RExpr [RArityEntry] => RExpr
+      scope checked (ECall k args) arities =
+        | unseen name k arities => ECall ("__unimported__." + k) args
+        | otherwise => ECall k args
+      scope checked (EVar k) arities =
+        | unseen name k arities => EVar ("__unimported__." + k)
+        | otherwise => EVar k
+      scope checked e _ =  e
+
+fn :: unseen name String [RArityEntry] => Bool
+      unseen name k arities =  ((lookup arity arities k) == (0 - 1)) and ((lookup arity arities ("__unseen__:" + k)) >= 0)
+
 fn :: norm call String  [RExpr] [RArityEntry] => RExpr
       norm call fn_name args    arities =
         | fn_name == "__lambda__" => ECall "__lambda__" args
@@ -4311,11 +4313,27 @@ fn :: norm call String  [RExpr] [RArityEntry] => RExpr
         | fn_name == "fold" and (not (has longer arity prefix arities "fold" args)) => norm fold call (collapse fn ref args args arities) arities
         | (is std builtin fn_name) and ((str contains fn_name "_") or (not (has longer arity prefix arities fn_name args))) => ECall fn_name (norm expr list (maybe collapse args args (std builtin arity fn_name) arities) arities)
         | fn_name == "__chain__" => norm call chain start args arities
-        | otherwise => norm call fast or cands fn_name args arities
+        | otherwise => scope checked (norm call fast or cands fn_name args arities) arities
 
 -- Operator words may be part of a function name (`mask xor`, `pred and`,
 -- `xor first`, `not empty`): a call is read as that function when the
 -- words form a known name with the right number of arguments.
+-- The word an operator is in a declared name, "" for none: the signs and words a header may hold
+-- (`scan op header`: `+ - * / %`, `and`, `or`, `xor`, and the words of the shifts and products).
+-- The words of a body (`collect expr ident words set`) take it from here, one rule for every
+-- operator (names-inventory 2.16).
+fn :: op word RBinOp => String
+      op word OpAdd =  "+"
+      op word OpSub =  "-"
+      op word OpMul =  "*"
+      op word OpDiv =  "/"
+      op word OpMod =  "%"
+      op word bop =  op name word bop
+
+fn :: add op word String (RNameMap Bool) => RNameMap Bool
+      add op word "" acc =  acc
+      add op word w acc =  str set add acc w
+
 fn :: op name word RBinOp => String
       op name word OpAnd  =  "and"
       op name word OpOr   =  "or"
@@ -4459,7 +4477,7 @@ fn :: norm expr RExpr              [RArityEntry] => RExpr
         | is upper ident name => EVar name
         | (lookup var arity arities name) == 0 => ECall name []
         | is subscript ident name => EVar (extract fst str (split subscript name))
-        | otherwise => EVar name
+        | otherwise => scope checked (EVar name) arities
       norm expr (ENot inner)       arities       =  not reading inner (words after not inner) arities
       norm expr (EOut inner)       arities       =  inner ->
         | EVar name and (lookup arity arities (name + "_out")) == 0 => ECall (name + "_out") []
@@ -4506,12 +4524,14 @@ fn :: seen arities RReadScopes String [RArityEntry] => [RArityEntry]
         | otherwise => seen entries decl (name map get vis (str map get decl fname) NameMapEmpty) entries
 
 -- An entry that is no function of the program (a built-in, a type, a field) is kept; a function
--- is kept when its module is one the reading module sees.
+-- is kept when its module is one the reading module sees. A function of a module not seen leaves a
+-- mark, `__unseen__:name`: a word the reading leaves alone with that name is no call of it
+-- (`scope checked`, FINDINGS A73).
 fn :: seen entries (RNameMap String) (RNameMap Bool) [RArityEntry] => [RArityEntry]
       seen entries _ _ [] =  []
       seen entries decl vs ((ArityEntry k n t):es) =
         | ((str map get decl k) == "") or (str set has vs (str map get decl k)) => [ArityEntry k n t] :: (seen entries decl vs es)
-        | otherwise => seen entries decl vs es
+        | otherwise => [ArityEntry ("__unseen__:" + k) 0 []] :: (seen entries decl vs es)
 
 fn :: norm fndef list acc [RFnDef] (RNameMap RPrepWord) RReadScopes [RFnDef] => [RFnDef]
       norm fndef list acc [] _ _ rev_acc = list reverse rev_acc
@@ -6503,6 +6523,20 @@ fn :: resolve scoped state finish ([RTypeDef], [RModCtxEntry]) [RScopedFn] RModC
         (Program (exp_errs :: fns_out) tys_out, read scopes s_fns collided_fns aliases init_ctx (ReadScopes NameMapEmpty NameMapEmpty))
 
 -- The module of each function and the keys each module sees, for the normalization (`RReadScopes`).
+-- The fields of each type in the module that declares it, by their name after the module pass, so
+-- that a body reads only the fields of the modules it sees (`seen entries`; FINDINGS A74: up to
+-- 1.1.27 a field of a module not seen was kept in every table).
+fn :: with field scopes [RScopedType] [String] (RProgram, RReadScopes) => RProgram RReadScopes
+      with field scopes s_tys collided (prog, ReadScopes decl vis) =  (prog, ReadScopes (field decls s_tys collided decl) vis)
+
+fn :: field decls [RScopedType] [String] (RNameMap String) => RNameMap String
+      field decls [] _ acc =  acc
+      field decls ((ScopedType m _ (TypeDef _ _ _ fs)):ts) collided acc =  field decls ts collided (field decl list fs m collided acc)
+
+fn :: field decl list [RField] String [String] (RNameMap String) => RNameMap String
+      field decl list [] _ _ acc =  acc
+      field decl list ((TypeField f _ _):fs) m collided acc =  field decl list fs m collided (name map put acc (canon scoped name m f collided) (mod key of m))
+
 fn :: read scopes [RScopedFn] [String] [RModAlias] RModCtx RReadScopes => RReadScopes
       read scopes [] _ _ _ acc =  acc
       read scopes ((ScopedFn m _ (FnDef fname _ _ _) _):fs) collided aliases ctx (ReadScopes decl vis) =
@@ -6552,7 +6586,7 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAl
         ty_res = rewrite and merge types cached s_tys tnames "__none__" init_ctx [] init_ctx collided_types collided_fields aliases [] NameMapEmpty
         opq = (opaque names opq_decls s_tys collided_types collided_ctors collided_fields) :: (writable field owners s_tys collided_fields)
         exp_errs = opaque expand errors s_tys opq aliases init_ctx
-        resolve scoped state finish ty_res s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs
+        with field scopes s_tys collided_fields (resolve scoped state finish ty_res s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs)
 
 fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] [RModAlias] => RProgram RReadScopes
       resolve scoped state split raw_s_fns s_tys opq_decls aliases =
