@@ -1,0 +1,17 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: with `empty` and `not empty` in scope, `not empty xs` and `(not empty) xs` call `not empty`; `not (empty xs)`, `not (empty) xs` and `(not) empty xs` are the negation of `empty xs` (a word in parentheses is no word of a name)
+-- source: ADR-0031 rules 3 and 4, `not` and `with` (the user, 2026-12-09); FINDINGS A70
+-- expect-output:
+--   7 7 True True True
+
+fn :: empty [Int] => Bool
+      empty xs =  xs == []
+
+fn :: not empty [Int] => Int
+      not empty xs =  7
+
+fn :: main => ()
+      main =
+        xs = [1]
+        echo (not empty xs) ((not empty) xs) (not (empty xs)) (not (empty) xs) ((not) empty xs)

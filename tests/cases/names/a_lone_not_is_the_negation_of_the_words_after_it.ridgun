@@ -1,0 +1,18 @@
+-- @tests TS-COMP-005
+-- aspect: result
+-- case: `(not) empty xs` with only `empty` in scope is the negation of `empty xs`; `not` with nothing after it is a word of a name (`loaded or not`), and `with region of 3` calls the function of that name, since no `with` form has that shape
+-- source: ADR-0031 rule 4, `not` and `with` (the user, 2026-12-09)
+-- expect-output:
+--   True False 1 4
+
+fn :: empty [Int] => Bool
+      empty xs =  xs == []
+
+fn :: loaded or not Int => Int
+      loaded or not n =  n
+
+fn :: with region of Int => Int
+      with region of n =  n + 1
+
+fn :: main => ()
+      main =  echo ((not) empty [1]) ((not) empty []) (loaded or not 1) (with region of 3)

@@ -1124,6 +1124,13 @@ printf 'module :: c\n\nfn :: base with Int => Int\n      base with k =  k + 1\n\
 printf 'import lib/b\nimport lib/c\n\nfn :: main => ()\n      main =  echo (b val) (c val)\n' > main.ridgun
 runs "5 5"
 
+new a_name_with_not_of_a_module_not_seen_does_not_change_the_reading
+mkdir -p lib
+printf 'module :: b\n\nfn :: empty [Int] => Bool\n      empty xs =  xs == []\n\nfn :: b full [Int] => Bool\n      b full xs =  not empty xs\n' > lib/b.ridgun
+printf 'module :: c\n\nfn :: not empty [Int] => Int\n      not empty xs =  7\n\nfn :: c val => Int\n      c val =  not empty [1]\n' > lib/c.ridgun
+printf 'import lib/b\nimport lib/c\n\nfn :: main => ()\n      main =  echo (b full [1]) (c val)\n' > main.ridgun
+runs "True 7"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

@@ -3516,7 +3516,7 @@ fn :: check strict tokens [RToken] => [RTypeError]
         -- written as functions. Up to 1.0.60 this pass read them raw; each `arch ::` function of a
         -- library was then parsed as something it is not, and a program on the crypto library took
         -- 1.2 GB more to check than to build (libs, 2026-11-22).
-        toks = soften name keywords (expand cpu ops raw_toks [] True)
+        toks = expand cpu ops raw_toks [] True
         hdr_errs = check strict hdr tokens (user src tokens toks)
         user_fns = parse strict user fns toks
         hdr_errs :: (strict fndef list errors user_fns hdr_errs []) :: (strict dropped errs user_fns)

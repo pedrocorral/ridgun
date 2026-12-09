@@ -1,0 +1,26 @@
+-- @tests TS-COMP-005
+-- aspect: speed, memory
+-- case: `not` read in scope costs nothing when the program runs: a million turns, each calling `not empty _`, the negation `(not) empty _` and `not (empty _)`, are plain calls and a plain negation, take little time and leave the memory where it was (sum: 999999 for the remainders, 999999 twice for the negations)
+-- source: ADR-0031 rule 4, `not` and `with` (the user, 2026-12-09)
+-- max-rss-mb: 20
+-- max-ms: 4000
+-- expect-output:
+--   2999997
+
+fn :: empty Int => Bool
+      empty n =  n == 0
+
+fn :: not empty Int => Int
+      not empty n =  n % 3
+
+fn :: one if Bool => Int
+      one if True =  1
+      one if False =  0
+
+fn :: turns Int Int Int => Int
+      turns i n acc =
+        | i >= n => acc
+        | otherwise => turns (i + 1) n (acc + (not empty i) + (one if ((not) empty i)) + (one if (not (empty i))))
+
+fn :: main => ()
+      main =  echo (turns 0 1000000 0)

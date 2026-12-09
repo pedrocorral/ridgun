@@ -1,4 +1,4 @@
--- Times the stages of the parser on one source file (docs/etc/testing_in_segments.md): soften,
+-- Times the stages of the parser on one source file (docs/etc/testing_in_segments.md): cpu ops,
 -- items, normalize, int-literal check, in ms. Build once; run with the path of a .ridgun file.
 -- To see the scaling, run it on a file with one function holding a list literal of n numbers,
 -- for n = 4000, 8000, 16000, 32000: every stage must about double each time (linear).
@@ -15,11 +15,12 @@ fn :: main => ()
         toks = tokenize src text
         n0 = list len toks
         t0 = sys time ns
-        soft = soften name keywords toks
+        soft = expand cpu ops toks [] True
         n1 = list len soft
         t1 = sys time ns
         raw = parse items soft [] []
-        n2 = count fn defs raw
+        prog, _, _ = raw
+        n2 = count fn defs prog
         t2 = sys time ns
         norm = normalize program raw
         n3 = count fn defs norm
@@ -27,4 +28,4 @@ fn :: main => ()
         errs = int lit errors toks TokNewline "" []
         n4 = list len errs
         t4 = sys time ns
-        echo "tokens" n0 "soften ms" (ms t0 t1) "| items ms" (ms t1 t2) "| normalize ms" (ms t2 t3) "| intlit ms" (ms t3 t4) "| fns" n3 n1 n4
+        echo "tokens" n0 "cpu ops ms" (ms t0 t1) "| items ms" (ms t1 t2) "| normalize ms" (ms t2 t3) "| intlit ms" (ms t3 t4) "| fns" n3 n1 n4

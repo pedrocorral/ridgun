@@ -1,0 +1,13 @@
+-- @tests TS-COMP-011
+-- aspect: errors
+-- case: `(not) empty [1]` where a name `_ empty _` is in scope is read two ways, the negation of `empty [1]` or the first operand of that name: the build stops and names the template
+-- source: ADR-0031 rule 4, `not` and `with` (the user, 2026-12-09)
+-- expect-build-error: is read two ways
+
+type Tag = Tag Int
+
+op :: Tag empty [Int] => Bool
+      t empty xs =  True
+
+fn :: main => ()
+      main =  echo ((not) empty [1])
