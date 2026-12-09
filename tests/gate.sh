@@ -22,7 +22,9 @@
 #      that is installed (tests/runtime/run-memory-of-texts.sh). The images that keep the old
 #      runtime read a text in its old form (tests/runtime/run-texts-in-the-old-runtime.sh).
 # It writes one line for each in <work folder>/gate.txt and ends with GATE-PASS or GATE-FAIL.
-# Exit status 0 only with GATE-PASS. k2 and stable of that folder are then copied to bin/.
+# Exit status 0 only with GATE-PASS. The gate installs nothing: after GATE-PASS, copy k2 and stable of
+# that folder to bin/ridgunc and bin/stable and commit them (`git add -f`: bin/ is in .gitignore, the
+# two files are tracked).
 # Every process has a bound of memory; RIDGUN_JOBS (default 8) bounds the parallel parts.
 # Do not edit the compiler sources while it runs.
 set -u
