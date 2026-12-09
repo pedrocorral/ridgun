@@ -1,0 +1,12 @@
+-- @tests TS-COMP-031
+-- aspect: errors
+-- case: an element-wise expression reading 21 tensors whose 21st has an element type other than the 20th is refused with a message that names the limit (the kinds of the tensors of a loop are kept for its first 20)
+-- source: ADR-0032 rule 7; backend-inventory row 15; TASK-0122
+-- expect-build-error: reads at most 20 tensors
+
+fn :: many Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U8 * n] Tensor[U32 * n] => Tensor[U32 * n]
+      many a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20 a21 =  (a1_i as U32) + (a2_i as U32) + (a3_i as U32) + (a4_i as U32) + (a5_i as U32) + (a6_i as U32) + (a7_i as U32) + (a8_i as U32) + (a9_i as U32) + (a10_i as U32) + (a11_i as U32) + (a12_i as U32) + (a13_i as U32) + (a14_i as U32) + (a15_i as U32) + (a16_i as U32) + (a17_i as U32) + (a18_i as U32) + (a19_i as U32) + (a20_i as U32) + (a21_i as U32)
+
+fn :: main => ()
+      main =
+        echo (many (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U8 * 2] with 1) (Tensor[U32 * 2] with 1))

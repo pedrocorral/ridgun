@@ -162,6 +162,17 @@ if [ "$rc1" -ne 0 ] && [ "$rc2" -ne 0 ] && [ ! -e p6 ] && [ "$(./p7)" = "403" ];
 # neighbours: another target of the same program is another build
 timeout 300 "$ridgunc" build prog.ridgun -o p8.wasm --target wasm32 --quiet > out.txt 2>&1
 if [ "$(head -c 4 p8.wasm | od -An -c | tr -d ' ')" = '\0asm' ]; then ok "another target of the same program is its own build"; else bad "the wasm32 build of the cached program is not a WebAssembly module"; fi
+
+# errors, targets: the ARM64 back end reaches a slot as sp + 8 * slot, the 12-bit offset of ADD, so
+# a function of more than 512 values stops the build and is named (ADR-0032 rule 7; FINDINGS A76;
+# up to 1.1.30 it gave a library whose function read other slots); one of 300 builds.
+wide() { { echo "fn :: wide Int => Int"; echo "      wide x ="; i=1; while [ $i -le $1 ]; do echo "        v$i = x + $i"; i=$((i + 1)); done; printf "        v1"; i=2; while [ $i -le $1 ]; do printf " + v$i"; i=$((i + 1)); done; echo; echo; echo "fn :: main => ()"; echo "      main =  echo (wide 1)"; } > wide.ridgun; }
+wide 600
+timeout 300 "$ridgunc" build --so wide.ridgun -o wide.dylib --target aarch64-macos > arm.txt 2>&1; rc=$?
+if [ "$rc" -eq 1 ] && grep -q "the function 'wide' keeps 603 values; the ARM64 back end reaches 512" arm.txt && [ ! -e wide.dylib ]; then ok "a function of too many values for ARM64 stops the build"; else bad "ARM64 slots: status $rc, $(head -c 200 arm.txt)"; fi
+wide 300
+timeout 300 "$ridgunc" build --so wide.ridgun -o wide.dylib --target aarch64-macos > arm.txt 2>&1; rc=$?
+if [ "$rc" -eq 0 ] && [ -s wide.dylib ]; then ok "a function of 300 values builds for ARM64"; else bad "ARM64 300 values: status $rc, $(head -c 200 arm.txt)"; fi
 cd ..
 
 cd /

@@ -22,7 +22,7 @@ run. Each row stands where a general rule should be. "T96" means TASK-0096 / ADR
 | 12 | `NIsList` / `NIsGen` | llvm, x86_64, wasm | Guess on the tensor kind | A9 row 2 | ADR-0009 |
 | 13 | `NEinsumReal`: "acc = 0 makes the loops run" | x86_64 1220, wasm 243, arm64 532 | A fast path, or 0 so that other code runs | — | 3 |
 | 14 | Fused programs sent back to the runtime by their shape | llvm 1297 `llvm fuse fn pick` | Three shapes go to `__rg_rt_hadamard(1000+kinds)` | — | 6 |
-| 15 | Kinds of fused leaves packed in base 8 | llvm 1274 `fz kind digit` | A leaf after the 20th takes the 20th's kind, with no message | — | 7 |
+| 15 | Kinds of fused leaves packed in base 8 | llvm 1274 `fz kind digit` | A leaf after the 20th takes the 20th's kind, with no message | Checked 2026-12-09: the build already refuses it (`fuse many kinds errs`, "reads at most 20 tensors"); cases tensors/an_expression_of_more_than_twenty_tensors_of_other_types_fails and ..._of_twenty_one_tensors_of_the_same_last_type_runs. | 7 |
 | 16 | Declarations found by reading back the IR text | llvm 1743, 1766, 1677, 1609, 1622 | Decides declarations by the prefix of a name in its own output | — | 5 |
 | 17 | Sizes of the parts | llvm 1602 (48 functions, 8..128 parts), 1847 (3 000 000 characters), 1810 (303 lines) | No measured reason found | ADR-0015 does not name them | 6 |
 | 18 | A fixed triple, and a table of triples nothing calls | llvm 1362; 591 | Dead list | T96 in part | 4 |
@@ -32,7 +32,7 @@ run. Each row stands where a general rule should be. "T96" means TASK-0096 / ADR
 | 22 | Relocation by byte patterns | x86_64 1320-1342 | Rewrites `mov rax, addr; call rax` runs | T96 | — |
 | 23 | Windows: system call sites and import order by hand | pe64 54, 61, 119 | Offsets that change with the bytes | T96 | — |
 | 24 | ARM64 runtime stubs | arm64 76-300; pe64 387 | `out`/`echo` print nothing; Real, GenTensor, sort do nothing | T96 | — |
-| 25 | ARM64 slot offset taken modulo 4096 | arm64 430-433 | A slot at 512 or more gives wrong code, with no message | — | 7 |
+| 25 | ARM64 slot offset taken modulo 4096 | arm64 430-433 | A slot at 512 or more gives wrong code, with no message | Reachable (a function of 600 locals, `--so --target aarch64-macos`): FINDINGS A76; the build stops (1.1.31). | 7 |
 | 26 | Size tables apart from the encoders | x86_64 748, 694, 718; arm64 307 | Must agree clause by clause | T96 in part | 6 |
 | 27 | Mach-O signature with a fixed digest | macho64 22 | The hash slots are not hashes of the pages | — | 7 |
 | 28 | wasm reads the runtime module by assumed shapes | wasm32 377, 390 | Assumes LLVM's exact encoding | — | 6 |
@@ -45,6 +45,5 @@ and headers).
 ## Open questions
 - ADR-0015 says the parts follow the call graph; the code splits them by a hash of the function
   name (llvm 1784), for build stability. No ADR supersedes ADR-0015.
-- Rows 15 and 25: whether the lowering can give more than 20 fused leaves or 512 slots on ARM64.
-  Not checked; if it can, each is a wrong result without a message.
+- Rows 15 and 25: checked on 2026-12-09 (see the rows).
 - Not read: the core runtime, `src/main/runtime/core/*.ll`.

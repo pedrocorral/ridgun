@@ -597,15 +597,30 @@ fn :: arm64 encode instrs [RNativeInstr] Int Int Int Int [RLabelEntry] [RLabelEn
         bytes = arm64 encode instr ins cur_vaddr fn_vaddr num_slots rodata_vaddr lbl_table fn_table
         arm64 encode instrs rest (cur_vaddr + sz) fn_vaddr num_slots rodata_vaddr lbl_table fn_table (acc :: bytes)
 
+-- A slot is reached as `sp + 8 * slot`, the 12-bit unsigned offset of ADD (`arm64 lea slot`): a
+-- function of more slots would read and write other slots, so the build stops and names it
+-- (ADR-0032 rule 7; backend-inventory row 25; FINDINGS A76).
+fn :: arm64 max slots => Int
+      arm64 max slots =  4096 / 8
+
 fn :: arm64 encode fns [RNativeFn] Int [RLabelEntry] [Int] => [Int]
       arm64 encode fns [] _ _ acc = acc
-      arm64 encode fns ((NativeFn fid _ arity num_slots instrs):rest) rodata_vaddr fn_table acc =
-        fn_vaddr = lookup label offset fn_table fid
-        sr = arm64 scan instrs instrs (fn_vaddr + 72) []
-        lbl_table = scan labels sr
-        pro = arm64 prologue fn_vaddr arity num_slots
-        fn_bytes = arm64 encode instrs instrs (fn_vaddr + 72) fn_vaddr num_slots rodata_vaddr lbl_table fn_table pro
-        arm64 encode fns rest rodata_vaddr fn_table (acc :: fn_bytes)
+      arm64 encode fns ((NativeFn fid name arity num_slots instrs):rest) rodata_vaddr fn_table acc =
+        | num_slots > arm64 max slots => arm64 too many slots name num_slots
+        | otherwise =>
+          fn_vaddr = lookup label offset fn_table fid
+          sr = arm64 scan instrs instrs (fn_vaddr + 72) []
+          lbl_table = scan labels sr
+          pro = arm64 prologue fn_vaddr arity num_slots
+          fn_bytes = arm64 encode instrs instrs (fn_vaddr + 72) fn_vaddr num_slots rodata_vaddr lbl_table fn_table pro
+          arm64 encode fns rest rodata_vaddr fn_table (acc :: fn_bytes)
+
+fn :: arm64 too many slots String Int => [Int]
+      arm64 too many slots name num_slots =
+        limit = arm64 max slots
+        echo "[ridgunc build] Error: the function '{name}' keeps {num_slots} values; the ARM64 back end reaches {limit} of a function (the 12-bit offset of ADD, 8 bytes each): split the function"
+        sys exit 1
+        []
 
 -- ── Public ARM64 ELF64 Image Builder ─────────────────────────
 
