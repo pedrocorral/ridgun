@@ -1114,6 +1114,16 @@ printf 'module :: d\nimport lib/b\nimport lib/c\n\nfn :: d both Int => Int\n    
 printf 'import lib/d\nimport lib/b\nimport lib/c\n\nfn :: main => ()\n      main =  echo (d both 2) (foo bar 3) (foo 3)\n' > main.ridgun
 runs "203 300 4"
 
+
+# FINDINGS A69: `base with count = 5` in `b` changes a field, although `c`, which `b` does not see,
+# declares `base with`; `c` calls its `base with 4`.
+new a_record_update_is_not_a_name_of_a_module_not_seen
+mkdir -p lib
+printf 'module :: b\n\ntype R = count: Int\n\nfn :: base => R\n      base =  R 0\n\nfn :: b val => Int\n      b val =\n        r = base with count = 5\n        count r\n' > lib/b.ridgun
+printf 'module :: c\n\nfn :: base with Int => Int\n      base with k =  k + 1\n\nfn :: c val => Int\n      c val =  base with 4\n' > lib/c.ridgun
+printf 'import lib/b\nimport lib/c\n\nfn :: main => ()\n      main =  echo (b val) (c val)\n' > main.ridgun
+runs "5 5"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

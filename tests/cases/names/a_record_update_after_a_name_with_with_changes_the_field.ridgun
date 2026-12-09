@@ -1,0 +1,24 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: `base with count = 5` in the middle of a line changes the field `count`, also when a function `base with` is declared; `base with 4` still calls that function, and a clause of a function that begins with `with` is still its clause (up to 1.1.27 a `with` that was not the first word of a declared name became a word of it, and the update did not build)
+-- source: FINDINGS A69; the record form of `field update not name` (parser.ridgun)
+-- expect-output:
+--   5 0 5
+--   7
+
+type R = count: Int
+
+fn :: base => R
+      base =  R 0
+
+fn :: base with Int => Int
+      base with k =  k + 1
+
+fn :: with twice Int => Int
+      with twice n =  n * 2
+
+fn :: main => ()
+      main =
+        r = base with count = 5
+        echo (count r) (count base) (base with 4)
+        echo ((with twice 3) + 1)

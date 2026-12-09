@@ -7637,6 +7637,22 @@ fn :: field update not name [RToken] [RToken] => Bool
       field update not name (TokWith:(TokIdent _):TokEquals:_) _ =  True
       field update not name _ _ =  False
 
+-- Whether one of the first `k` tokens is the `with` of the record form: the first one as
+-- `field update not name` says (at the start of a line it begins a clause), a later one always,
+-- since it is in the middle of a line. `base with count = 5` changes a field also when a function
+-- `base with` is declared (FINDINGS A69: up to 1.1.27 only a name that begins with `with` was
+-- checked, so a later `with` became a word of the name).
+fn :: record form in name [RToken] [RToken] Int => Bool
+      record form in name toks acc k =
+        | field update not name toks acc => True
+        | otherwise => record form later (list drop toks 1) (k - 1)
+
+fn :: record form later [RToken] Int => Bool
+      record form later _ 0 =  False
+      record form later [] _ =  False
+      record form later (TokWith:(TokIdent _):TokEquals:_) _ =  True
+      record form later (_:ts) k =  record form later ts (k - 1)
+
 fn :: rev onto [RToken] [RToken] => [RToken]
       rev onto acc [] =  acc
       rev onto acc (t:ts) =  rev onto ([t] :: acc) ts
@@ -7650,7 +7666,7 @@ fn :: soften window [RToken] => [RToken]
 fn :: soften at (RNameMap [[String]]) Int [RToken] [RToken] => [RToken]
       soften at names 0 (t:rest) acc =  soften scan names rest ([t] :: acc)
       soften at names k toks acc =  (k, toks) ->
-        | (2, (t:rest)) and field update not name ([t] :: rest) acc => soften scan names rest ([t] :: acc)
+        | (k, (t:rest)) and record form in name ([t] :: rest) acc k => soften scan names rest ([t] :: acc)
         | otherwise => soften scan names (list drop toks k) (rev onto acc (soften window (list take toks k)))
 
 fn :: tokens spell [String] [RToken] => Bool
