@@ -1,0 +1,18 @@
+-- @tests TS-COMP-042
+-- aspect: result, neighbours
+-- case: inside a lambda an Int goes where a `Num` (`Int Int | Real Real`) is expected, as it does outside one: the walk of the lambda knows the declared types (1.1.26 stopped the build with "two types that must be one: Num and Int", FINDINGS A67)
+-- source: ADR-0029 step 5 (TASK-0116): the walk of `infer` and `agree` read the same table of declarations
+-- expect-output:
+--   int 2, int 3
+--   int 7
+
+type Num = Int Int | Real Real
+
+fn :: show num Num => String
+      show num (Int n) =  "int " + (int to str n)
+      show num (Real r) =  "real"
+
+fn :: main => ()
+      main =
+        _ = echo (str join ([1, 2] map (n => show num (n + 1))) ", ")
+        echo (show num 7)

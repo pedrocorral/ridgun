@@ -1,0 +1,14 @@
+-- @tests TS-COMP-042
+-- aspect: errors
+-- case: a declared type takes only what its declaration embeds: a text given where a `Num` (`Int Int | Real Real`) is expected stops the build with both types
+-- source: ADR-0029 step 5 (TASK-0116): the table of declarations in `unify`
+-- expect-build-error: function 'show_num' arg #0 has type String, expected Num
+
+type Num = Int Int | Real Real
+
+fn :: show num Num => String
+      show num (Int n) =  "int " + (int to str n)
+      show num (Real r) =  "real"
+
+fn :: main => ()
+      main =  echo (show num "four")

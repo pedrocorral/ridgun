@@ -246,6 +246,7 @@ fn :: unify list [IType] [IType] ISolve => ISolve
 
 -- Two types after their unknowns were followed. Two types without arguments of different names are
 -- one when one embeds the other (`embeds`): a `Num` meets an `Int` when `type Num = Int Int | …`.
+-- A type with parameters written without them (`Agent`, `Box`) takes any arguments.
 fn :: unify walked IType IType ISolve => ISolve
       unify walked (IMeta j) (IMeta k) sol =
         | j == k => sol
@@ -259,6 +260,7 @@ fn :: unify walked IType IType ISolve => ISolve
         | otherwise => mismatch (IVar x) (IVar y) sol
       unify walked (ICon c xs) (ICon d ys) sol =
         | c == d and (list len xs) == (list len ys) => unify list xs ys sol
+        | c == d and ((list len xs) == 0 or (list len ys) == 0) => sol
         | (list len xs) == 0 and (list len ys) == 0 and ((embeds c d sol) or (embeds d c sol)) => sol
         | otherwise => mismatch (ICon c xs) (ICon d ys) sol
       unify walked (IFun ps r) (IFun qs q) sol =

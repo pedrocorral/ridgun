@@ -7435,8 +7435,8 @@ fn :: build native so loaded String String String String => Int
         1
       build native so loaded _ output_so target_arch raw_src =
         raw_src -> tokenize src -> parse tokens -> prog
-        all_errs = typecheck program all prog
-        build native so after check prog output_so target_arch (drop tensor infos all_errs []) (tensor infos of all_errs [])
+        errs, facts = typecheck program all prog
+        build native so after check prog output_so target_arch errs facts
 
 fn :: build native target so library String String String => Int
       build native target so library input_path output_so target_arch =
@@ -8108,12 +8108,12 @@ fn :: build native target loaded String String String String => Int
         t1 = timing now
         prog = parse tokens toks
         t2 = timing now
-        all_errs = typecheck program all prog
+        errs, facts = typecheck program all prog
         t3 = timing now
         timing report "tokenize" t0 t1
         timing report "parse" t1 t2
         timing report "typecheck and analysis" t2 t3
-        build native target after check prog output_bin target_arch (drop tensor infos all_errs []) (tensor infos of all_errs [])
+        build native target after check prog output_bin target_arch errs facts
 
 fn :: exe cache keep String String Int => Int
       exe cache keep cached output_bin 0 =

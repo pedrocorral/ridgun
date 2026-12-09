@@ -389,10 +389,10 @@ fn :: walk start ISolve => IWalk
       walk start sol =  WalkState sol NameMapEmpty [] 0 []
 
 -- Walks the clauses of a function with its signature `ps => r`, the lifted functions it calls with
--- them. The variables of the signature are unknowns here: in this step the checker still checks the
+-- them, in a solution that knows the declared types `decls` (what each embeds, `solution with decls`). The variables of the signature are unknowns here: in this step the checker still checks the
 -- body of a generic function with its own rules, so the walk is not stricter than it.
-fn :: infer function [IType] IType [RFnCase] (String Int => IType) (RNameMap [RFnCase]) => IWalk
-      infer function ps r cases look lifted =  infer function sig cases look lifted (winstantiate (IFun ps r) (walk start empty solution))
+fn :: infer function (RNameMap [String]) [IType] IType [RFnCase] (String Int => IType) (RNameMap [RFnCase]) => IWalk
+      infer function decls ps r cases look lifted =  infer function sig cases look lifted (winstantiate (IFun ps r) (walk start (solution with decls decls)))
 
 -- ── Which functions are walked ──
 

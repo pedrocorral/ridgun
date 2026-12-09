@@ -1,0 +1,34 @@
+-- @tests TS-COMP-042
+-- aspect: result, targets
+-- case: a declared type without parameters is a type of its own (`TyCon`), and the table of declarations says what it embeds: an Int goes where a `Num` (`Int Int | Real Real`) is expected; `Red`, a constructor of `Light` and of `Paint`, goes where either is expected; on both targets
+-- source: ADR-0029 step 5 (TASK-0116, parts 2 and 3): the texts `adt:…` and their marks are gone
+-- expect-output:
+--   int 4
+--   int 5
+--   red light
+--   red paint
+
+type Num = Int Int | Real Real
+
+type Light = Red | Green
+
+type Paint = Red | Blue
+
+fn :: show num Num => String
+      show num (Int n) =  "int " + (int to str n)
+      show num (Real r) =  "real"
+
+fn :: light name Light => String
+      light name Red =  "red light"
+      light name Green =  "green light"
+
+fn :: paint name Paint => String
+      paint name Red =  "red paint"
+      paint name Blue =  "blue paint"
+
+fn :: main => ()
+      main =
+        _ = echo (show num (Int 4))
+        _ = echo (show num 5)
+        _ = echo (light name Red)
+        echo (paint name Red)

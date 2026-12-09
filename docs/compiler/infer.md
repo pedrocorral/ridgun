@@ -56,7 +56,7 @@ Not chosen (header comment): an unknown bound to the first type that meets it, w
 | `bind kinds` | 227 | Binds an unknown with its list of types: with "any type", to anything; to another unknown, which takes the types both allow; to a type without arguments in the list or embedded by one of it; any other type is an error that names both. | |
 | `bind unknown` | 238 | Binds an unknown after the occurs check ("a type that contains itself"). | |
 | `unify list` | 243 | `unify` on two lists, pair by pair. | Stops at the shorter; the callers check the lengths first. |
-| `unify walked` | 249 | Two types without arguments of different names: one when one embeds the other (`embeds`). Two unknowns: the one of lower rank stands for the other (equal ranks: the first for the second, whose rank goes up). An unknown and a type: binds it. Two variables: one when the same name. Two types with arguments: the same name and as many arguments, then the arguments. Two functions: as many parameters, then the parameters and the results. Anything else is a mismatch. | |
+| `unify walked` | 249 | Two types without arguments of different names: one when one embeds the other (`embeds`). Two unknowns: the one of lower rank stands for the other (equal ranks: the first for the second, whose rank goes up). An unknown and a type: binds it. Two variables: one when the same name. Two types with arguments: the same name and as many arguments, then the arguments. Two functions: as many parameters, then the parameters and the results. A type with parameters written without them (`Agent`, `Box`) and the same type with arguments: one (1.1.27, the checker writes the bare name for "any arguments"). Anything else is a mismatch. | |
 | `unify` | 270 | States that two types are one. | |
 
 Functions documented: 41 (mod.ridgun)
@@ -165,7 +165,7 @@ The parameters `look` (`String Int => IType`, given by the checker), `lifted` (t
 | `walk clauses` | 379 | Each clause of a function. | |
 | `infer function sig` | 383 | Walks the clauses with the renewed signature, then `settle walk`. | |
 | `walk start` | 388 | A state with a solution and nothing walked. | |
-| `infer function` | 394 | The entry: walks the clauses of a function with its signature `ps => r` (its variables as unknowns), the lifted functions it calls with them. | One walk of the body; each lifted function once. |
+| `infer function` | 394 | The entry: walks the clauses of a function with its signature `ps => r` (its variables as unknowns), the lifted functions it calls with them, in a solution with the table of declared types (`decls`, since 1.1.27: without it an Int where a `Num` is expected inside a lambda was an error, FINDINGS A67). | One walk of the body; each lifted function once. |
 | `any mentions lifted` | 399 | Whether an expression of a list names a lifted function. | Stops at the first. |
 | `mentions lifted` | 405 | Whether an expression calls or names a lifted function. | Walks the expression until it finds one. |
 | `guards mention lifted` | 412 | Whether a guard names a lifted function. | |

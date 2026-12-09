@@ -51,14 +51,19 @@ type RProgram = Program [RFnDef] [RTypeDef]
 
 -- 11. Type System ADTs (for typecheck.ridgun)
 -- `TyCon name args` is a named type with its arguments (ADR-0029 point 2): `Maybe Int` is
--- `TyCon "Maybe" [TyInt]` (TASK-0116 step 4, first part; the other named types follow).
-type RType = TyInt | TyReal | TyChar | TyString | TyBool | TyUnit | TyList RType | TyTuple [RType] | TyTensor RType [String] | TyVariadic RType | TyFun [RType] RType | TyVar String | TyCon String [RType]
+-- `TyCon "Maybe" [TyInt]`; a declared type without parameters is `TyCon name []` (TASK-0116 step 5).
+-- `TyOneOf ts` is one of the types `ts`, not yet known which: a constructor two declared types
+-- have (ADR-0029 point 7).
+type RType = TyInt | TyReal | TyChar | TyString | TyBool | TyUnit | TyList RType | TyTuple [RType] | TyTensor RType [String] | TyVariadic RType | TyFun [RType] RType | TyVar String | TyCon String [RType] | TyOneOf [RType]
 
 type RTypeBind = TypeBind String RType
 
 type RDimBind = DimBind String String
 
-type RTypeError = TypeError String String
+-- What the checker finds: an error (the function, the message), or a fact for later passes
+-- (`TypeFact`, the text `fn|name|K` that lowering reads), which is not an error (ADR-0029 point 8,
+-- TASK-0116 step 5 part 5; up to 1.1.26 a fact was an error of the function ":tensor-elem:").
+type RTypeError = TypeError String String | TypeFact String
 
 -- 12. Static Analyzer ADTs (for analyzer.ridgun)
 type RParamEffect = EffReadOnly | EffMutates

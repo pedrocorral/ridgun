@@ -1,0 +1,25 @@
+-- @tests TS-COMP-042
+-- aspect: result, neighbours
+-- case: the same letter on both sides is one unknown, which an Int fills: `same` (`A => A`) goes where `(Int => Int)` is expected; next to it, a list of constructors that two declared types have (`Red` is a `Light` and a `Paint`) is a `[Light]`, as is `Green`
+-- source: ADR-0029 step 5 and point 7 (TASK-0116): `agree` reads each choice of a constructor two types have
+-- expect-output:
+--   3
+--   3
+
+type Light = Red | Green
+
+type Paint = Red | Blue
+
+fn :: count lights [Light] => Int
+      count lights xs =  list len xs
+
+fn :: same A => A
+      same x =  x
+
+fn :: apply num (Int => Int) Int => Int
+      apply num f n =  f n
+
+fn :: main => ()
+      main =
+        _ = echo (int to str (count lights [Red, Green, Red]))
+        echo (int to str (apply num same 3))

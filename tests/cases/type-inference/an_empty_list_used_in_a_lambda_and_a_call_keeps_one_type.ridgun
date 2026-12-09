@@ -1,0 +1,18 @@
+-- @tests TS-COMP-042
+-- aspect: result, neighbours
+-- case: a binding whose value leaves its type open takes it from the uses after it, inside a lambda (`[n * 10] :: start` in `map`) and in a call (`total` of `start :: [4, 5]`): the program builds and prints as before
+-- source: ADR-0029 point 3 (TASK-0116 step 5, part 4): the statements after the binding are walked with the lifted functions they call
+-- expect-output:
+--   9
+--   2
+
+fn :: total [Int] => Int
+      total xs =  xs fold 0 (s x => s + x)
+
+fn :: main => ()
+      main =
+        start = []
+        more = [1, 2] map (n => [n * 10] :: start)
+        ys = start :: [4, 5]
+        echo (int to str (total ys))
+        echo (int to str (list len more))

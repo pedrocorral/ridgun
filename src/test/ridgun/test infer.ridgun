@@ -151,7 +151,10 @@ fn :: main => ()
         e25 = assert true ((type text (IMeta 0) s25) == "Circle" and no errors s25) "a constructor of Num and Shape meets a Circle, which Shape embeds"
         s26 = unify (IMeta 0) tbool (restrict (IMeta 0) ["Num", "Shape"] (with unknowns 1 decls))
         e26 = assert true (has error s26 "Bool where one of Num, Shape is needed") "the same constructor where a Bool is used: an error"
-        errs = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26
+        -- a type with parameters written without them (`Box`) takes any arguments, either side first; not another name
+        e27 = assert true ((no errors (unify (ICon "Box" []) (ICon "Box" [tint]) empty solution)) and (no errors (unify (ICon "Box" [tstr]) (ICon "Box" []) empty solution))) "a Box without arguments meets a Box Int and a Box String"
+        e28 = assert true (has error (unify (ICon "Box" []) (ICon "Pair" [tint, tint]) empty solution) "Box and Pair") "a Box without arguments is not a Pair"
+        errs = e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28
         report errs
 
 fn :: report Int => ()

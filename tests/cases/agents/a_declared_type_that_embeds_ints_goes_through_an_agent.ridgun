@@ -1,0 +1,33 @@
+-- @tests TS-COMP-009
+-- aspect: context, result
+-- needs-threads
+-- case: in a program with agents, an agent whose messages are a `Num` (`Int Int | Real Real`) takes an Int sent to it, and its reply, a `Light` built from `Red` (a constructor `Paint` has too), reaches `receive from`
+-- source: ADR-0029 step 5 (TASK-0116): declared types without parameters are `TyCon`, the table of declarations where two types meet
+-- expect-output:
+--   red light
+--   green light
+
+type Num = Int Int | Real Real
+
+type Light = Red | Green
+
+type Paint = Red | Blue
+
+fn :: light of Num => Light
+      light of (Int n) =
+        | n > 3 => Red
+        | otherwise => Green
+      light of (Real _) =  Green
+
+fn :: light name Light => String
+      light name Red =  "red light"
+      light name Green =  "green light"
+
+fn :: main => ()
+      main =
+        ag = agent light of
+        send 7 to ag
+        echo (light name (receive from ag))
+        send (Int 2) to ag
+        echo (light name (receive from ag))
+        stop ag

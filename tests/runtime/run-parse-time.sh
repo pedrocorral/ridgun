@@ -42,6 +42,9 @@
 #      time, and the 4000 of 8 within 2000 ms (FINDINGS B27: the layout pass of the lexer put
 #      each end of a level under the line breaks written before it, and 1.1.19 spent 7.3 s on
 #      the 2000 of 8; the breaks are now held back, `lay newlines`).
+#  10. The phase "typecheck and analysis" of a family of functions where declared types meet an
+#      Int they embed and a constructor two types have (TASK-0116 step 5, `agree`): 1000 and 2000.
+#      The same bound of time, and of memory as in 5; the program prints the total.
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -302,6 +305,45 @@ checks_total() {
   awk -v n="$1" 'BEGIN { t = 0; for (i = 1; i <= n; i++) t += 2 + (i % 7); print t }'
 }
 
+# gen_meets <n> <file>: meet s0 .. meet sn; each gives an Int where a `Num` is expected, takes a
+# `Num` apart, and gives `Red` (a constructor of `Light` and of `Paint`) where a `Light` is
+# expected, then calls the one before with the Int i % 5. The program prints the total (meets_total).
+gen_meets() {
+  awk -v n="$1" 'BEGIN {
+    print "type Num = Int Int | Real Real"
+    print ""
+    print "type Light = Red | Green"
+    print ""
+    print "type Paint = Red | Blue"
+    print ""
+    print "fn :: num value Num => Int"
+    print "      num value (Int k) =  k"
+    print "      num value (Real _) =  0"
+    print ""
+    print "fn :: lit Light => Int"
+    print "      lit Red =  1"
+    print "      lit Green =  0"
+    print ""
+    print "fn :: meet s0 Num Light Int => Int"
+    print "      meet s0 _ _ acc =  acc"
+    for (i = 1; i <= n; i++) {
+      p = i - 1
+      print ""
+      print "fn :: meet s" i " Num Light Int => Int"
+      print "      meet s" i " x l acc =  meet s" p " " (i % 5) " Red (acc + (num value x) + (lit l))"
+    }
+    print ""
+    print "fn :: main => ()"
+    print "      main =  echo (int to str (meet s" n " 0 Red 0))"
+  }' > "$2"
+}
+
+# meets_total <n>: what the program of gen_meets <n> prints: step i adds 1 for `Red` and the Int
+# step i + 1 gave it, (i + 1) % 5, or 0 for step n.
+meets_total() {
+  awk -v n="$1" 'BEGIN { t = 0; for (i = 1; i <= n; i++) { t += 1; if (i < n) t += (i + 1) % 5 } print t }'
+}
+
 # parse_ms <dir> <file> <out> [<phase>]: the best of two builds run in <dir>, in ms, of the
 # phase (default "parse"); 0 when the build fails or prints no time. The whole output of the
 # last build stays in <dir>/<out>.log.
@@ -414,6 +456,18 @@ memory() {
   fi
 }
 memory "type check" 1000 2000 "$(peak_kb checks small.ridgun)" "$(peak_kb checks large.ridgun)"
+
+# 10. Where two types meet (TASK-0116 step 5, 1.1.27): each meeting of a declared type and an Int it
+# embeds, or of a constructor two types have and one of them, is one `unify` with the table of
+# declarations (`agree`); the phase "typecheck and analysis" grows with the program, as in 5.
+mkdir meets
+gen_meets 1000 meets/small.ridgun
+gen_meets 2000 meets/large.ridgun
+ts=$(parse_ms meets small.ridgun small "typecheck and analysis")
+tl=$(parse_ms meets large.ridgun large "typecheck and analysis")
+check "type check where declared types meet what they embed" 1000 2000 "$ts" "$tl" meets/small.log meets/large.log
+prints "type check where declared types meet what they embed" meets/large "$(meets_total 2000)"
+memory "where declared types meet" 1000 2000 "$(peak_kb meets small.ridgun)" "$(peak_kb meets large.ridgun)"
 
 gen_exports 200 exp200
 gen_exports 400 exp400
