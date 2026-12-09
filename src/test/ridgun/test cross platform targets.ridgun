@@ -18,6 +18,7 @@ import x86_64
 import llvm
 import arm64
 import wasm32
+import target
 
 fn :: byte at idx [Int]  Int => Int
       byte at idx []     _   =  0 - 1
@@ -33,10 +34,11 @@ fn :: test macho64 x8664 and arm64 headers => ()
       test macho64 x8664 and arm64 headers =
         echo "--- 1. Testing macOS Mach-O 64 (x86_64-macos & arm64-macos) Emission ---"
         src = "fn :: current os => SysOs\n      current os =  sys os\n\nfn :: main => ()\n      main =  echo (current os)\n"
+        -- `sys os` becomes the constructor of the target before any back end, as in the build.
         nprog = lower sample prog src
-        m_x86 = emit x8664 macho64 nprog
-        m_arm = emit arm64 macho64 nprog
-        m_dylib = emit x8664 dylib macho64 nprog
+        m_x86 = emit x8664 macho64 (on target (target named "x86_64-macos") nprog)
+        m_arm = emit arm64 macho64 (on target (target named "arm64-macos") nprog)
+        m_dylib = emit x8664 dylib macho64 (on target (target named "x86_64-macos") nprog)
         -- MH_MAGIC_64 = 0xFEEDFACF -> [207, 250, 237, 254]
         assert equals (byte at idx m_x86 0) 207
         assert equals (byte at idx m_x86 1) 250
@@ -59,10 +61,11 @@ fn :: test pe64 x8664 and arm64 headers => ()
       test pe64 x8664 and arm64 headers =
         echo "--- 2. Testing Windows PE32+ (.exe & .dll) (x86_64-windows & arm64-windows) Emission ---"
         src = "fn :: current os => SysOs\n      current os =  sys os\n\nfn :: main => ()\n      main =  echo (current os)\n"
+        -- `sys os` becomes the constructor of the target before any back end, as in the build.
         nprog = lower sample prog src
-        pe_x86 = emit x8664 pe64 nprog
-        pe_arm = emit arm64 pe64 nprog
-        pe_dll = emit x8664 dll pe64 nprog
+        pe_x86 = emit x8664 pe64 (on target (target named "x86_64-windows") nprog)
+        pe_arm = emit arm64 pe64 (on target (target named "arm64-windows") nprog)
+        pe_dll = emit x8664 dll pe64 (on target (target named "x86_64-windows") nprog)
         -- DOS 'MZ' magic [77, 90] at 0..2; e_lfanew = 1024 ([0, 4, 0, 0]) on x86_64 (ADR-0007), 256 on arm64
         assert equals (byte at idx pe_x86 0) 77
         assert equals (byte at idx pe_x86 1) 90
@@ -97,25 +100,30 @@ fn :: test pe64 x8664 and arm64 headers => ()
 fn :: test llvm triples and disk target builds => ()
       test llvm triples and disk target builds =
         echo "--- 3. Testing LLVM Target Triples & Cross-Platform Disk Emission ---"
-        assert equals (llvm target triple "x86_64-macos") "x86_64-apple-macosx11.0.0"
-        assert equals (llvm target triple "arm64-macos") "arm64-apple-macosx11.0.0"
-        assert equals (llvm target triple "x86_64-windows") "x86_64-pc-windows-msvc"
-        assert equals (llvm target triple "arm64-windows") "aarch64-pc-windows-msvc"
+        -- One description of each target (ADR-0032 rule 4): a triple only on the LLVM path.
+        assert equals (target triple (target named "x86_64-linux")) "x86_64-unknown-linux-gnu"
+        assert equals (target triple (target named "arm64-windows")) ""
+        assert equals (target format (target named "arm64-macos")) "macho"
+        assert equals (target format (target named "win64")) "pe"
+        assert true (target needs page hashes (target named "darwin"))
+        assert true (not (target needs page hashes (target named "arm64-windows")))
         tmp_rg = "/tmp/__rg_test_xplat.ridgun"
-        out_macos = "/tmp/__rg_test_xplat_macos"
+        -- arm64-windows, not arm64-macos: since 1.1.31 a macOS build stops (FINDINGS A78), checked in
+        -- tests/runtime/run-cli.sh; here the cross build of an ARM64 file is what is checked.
+        out_arm = "/tmp/__rg_test_xplat_arm.exe"
         out_win = "/tmp/__rg_test_xplat_win.exe"
         write file tmp_rg "fn :: main => ()\n      main =  echo \"hello cross-platform\"\n"
-        st_mac = build native target executable tmp_rg out_macos "arm64-macos"
+        st_arm = build native target executable tmp_rg out_arm "arm64-windows"
         st_win = build native target executable tmp_rg out_win "x86_64-windows"
-        assert equals st_mac 0
+        assert equals st_arm 0
         assert equals st_win 0
-        mac_bytes = read bytes out_macos
+        arm_bytes = read bytes out_arm
         win_bytes = read bytes out_win
-        assert equals mac_bytes_(0) 207
-        assert equals mac_bytes_(1) 250
+        assert equals arm_bytes_(0) 77
+        assert equals arm_bytes_(1) 90
         assert equals win_bytes_(0) 77
         assert equals win_bytes_(1) 90
-        shell exec ("rm -f \"" + tmp_rg + "\" \"" + out_macos + "\" \"" + out_win + "\"") -> ()
+        shell exec ("rm -f \"" + tmp_rg + "\" \"" + out_arm + "\" \"" + out_win + "\"") -> ()
 
 -- MOVZ/MOVK sequence for rd 5: halfword k of the two's complement of the value,
 -- MOVZ = 0xD2800000, MOVK = 0xF2800000, hw << 21, imm16 << 5 (Arm ARM C6.2).
@@ -174,12 +182,13 @@ fn :: adt0 offset RNativeInstr => Int
 -- (Solstice report sysos-literal-rewritten, 2026-11-12).
 fn :: test sys os specialization => ()
       test sys os specialization =
-        echo "--- 6. Testing sys os: only its marker is specialized ---"
-        assert equals (adt0 offset (specialize windows instr (NLoadAdt0 (0 - 2) 0))) 15
-        assert equals (adt0 offset (specialize macos instr (NLoadAdt0 (0 - 2) 0))) 10
-        assert equals (adt0 offset (specialize windows instr (NLoadAdt0 5 5))) 5
-        assert equals (adt0 offset (specialize macos instr (NLoadAdt0 5 5))) 5
-        assert equals (adt0 offset (specialize windows instr (NLoadAdt0 10 5))) 10
+        echo "--- 6. Testing sys os and sys arch: they read the description of the target ---"
+        assert equals (target os (target named "x86_64-windows")) "Windows"
+        assert equals (target os (target named "apple-silicon")) "MacOS"
+        assert equals (target arch (target named "apple-silicon")) "Arm64"
+        assert equals (target os (target named "wasm32")) "Wasi"
+        assert equals (target arch (target named "aarch64-linux")) "Arm64"
+        assert equals (target os (target named "no-such-target")) ""
 
 fn :: test x86 channel lock gap => ()
       test x86 channel lock gap =
@@ -193,7 +202,7 @@ fn :: test x86 channel lock gap => ()
         assert equals (x86 chan lock (x86 rodata vaddr 4096)) 4096
 
 fn :: arm64 sample instrs => [RNativeInstr]
-      arm64 sample instrs =  [NReturn, NTailCallFn 2 1 1 0, NTailCall 1 1, NCallFn 2 1 1, NJump 1, NJumpIfZero 1, NLoadImmInt 7, NLoadStrLit 5 5, NLoadAdt0 (0 - 1) 0, NLoadAdt0 (0 - 2) 0, NClearLocals 1 3, NMatchInt 1 7, NMatchStr 1 5 5, NMatchAdt 1 0 0 (0 - 1), NMatchAdt 1 0 0 (0 - 2), NMatchAdt 1 0 0 (0 - 3), NMatchAdt 1 0 0 (0 - 4), NMatchAdt 1 0 0 (0 - 5), NMatchAdt 1 5 5 1, NBinOp 0 1, NAdtSet 1 0, NMakeAdt 5 5 1 1, NIndex 1 2 1, NIndexSet 1 2 1, NSeqSelect 5 3, NEinsum 1 2 5 3, NHadamard 0 1 5 3, NExitRegion 0, NCallBuiltin 1 1 0, NCallIndirect1 1 2]
+      arm64 sample instrs =  [NReturn, NTailCallFn 2 1 1 0, NTailCall 1 1, NCallFn 2 1 1, NJump 1, NJumpIfZero 1, NLoadImmInt 7, NLoadStrLit 5 5, NLoadAdt0 (0 - 1) 0, NLoadAdt0 (0 - 2) 0, NClearLocals 1 3, NMatchInt 1 7, NMatchStr 1 5 5, NIsPrim 1 PrimInt, NIsPrim 1 PrimBool, NIsPrim 1 PrimText, NIsPrim 1 PrimReal, NIsPrim 1 PrimTensor, NMatchAdt 1 5 5 1, NBinOp 0 1, NAdtSet 1 0, NMakeAdt 5 5 1 1, NIndex 1 2 1, NIndexSet 1 2 1, NSeqSelect 5 3, NEinsum 1 2 5 3, NHadamard 0 1 5 3, NExitRegion 0, NCallBuiltin 1 1 0, NCallIndirect1 1 2]
 
 -- The size table of pass 1 against the bytes pass 2 writes: a difference
 -- moves every label after the instruction.
@@ -210,9 +219,9 @@ fn :: test arm64 sizes and runtime branches => ()
         check arm64 sizes (arm64 sample instrs)
         assert equals (arm64 instr size NReturn) 56
         assert equals (arm64 instr size (NTailCallFn 2 1 1 0)) 64
-        assert equals (arm64 instr size (NMatchAdt 1 0 0 (0 - 5))) 32
+        assert equals (arm64 instr size (NIsPrim 1 PrimTensor)) 32
         -- CMP X1, #5 = 0xF100143F is the seventh word of the heap tag 5 test
-        assert equals (byte at idx (arm64 encode instr (NMatchAdt 1 0 0 (0 - 5)) 0 0 16 0 [] []) 25) 20
+        assert equals (byte at idx (arm64 encode instr (NIsPrim 1 PrimTensor) 0 0 16 0 [] []) 25) 20
         -- the two routines are the last of the kernel; each slot branches to the first word of its own
         k_len = list len (build arm64 rt kernel)
         r54 = 4198400 + k_len - (list len (arm64 rt slot54 call indirect2))
