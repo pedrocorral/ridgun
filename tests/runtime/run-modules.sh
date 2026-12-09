@@ -1093,6 +1093,27 @@ printf 'module :: tally\n\nfn :: count of words String => Int\n      count of wo
 printf 'import lib/tally\n\nfn :: words String => Int\n      words s =  str len s\n\nfn :: pick Int String => Int\n      pick n s =  n ->\n        | 0 => count of words s\n        | k => (count of k) + (words s)\n\nfn :: main => ()\n      main =  echo (pick 0 "ab") (pick 5 "abc") (["x", "yz"] map (t => count of words t))\n' > main.ridgun
 runs "3 13 [2, 3]"
 
+
+# FINDINGS A68: a name of a module that this one does not see does not change how its bodies are
+# read (ADR-0031 rule 1). `b` does not import `c`: `foo bar` in `b`, `bar` a parameter, is `b`'s
+# `foo` given `bar`, in a clause and in a lambda; `c` reads its own `foo bar n`.
+new a_name_of_a_module_not_seen_does_not_change_the_reading
+mkdir -p lib
+printf 'module :: b\n\nfn :: foo Int => Int\n      foo x =  x + 1\n\nfn :: b total Int => Int\n      b total bar =  foo bar\n\nfn :: b each [Int] => [Int]\n      b each xs =  xs map (bar => foo bar)\n' > lib/b.ridgun
+printf 'module :: c\n\nfn :: foo bar Int => Int\n      foo bar n =  n * 100\n\nfn :: c sum Int => Int\n      c sum n =  foo bar n\n' > lib/c.ridgun
+printf 'import lib/b\nimport lib/c\n\nfn :: main => ()\n      main =  echo (b total 5) (b each [1, 2]) (c sum 7)\n' > main.ridgun
+runs "6 [2, 3] 700"
+
+# The neighbour: a module that sees both names reads the longer one first (rule 3), and the
+# shorter one where the call has no word after it.
+new a_module_that_sees_both_names_reads_the_longer_first
+mkdir -p lib
+printf 'module :: b\n\nfn :: foo Int => Int\n      foo x =  x + 1\n' > lib/b.ridgun
+printf 'module :: c\n\nfn :: foo bar Int => Int\n      foo bar n =  n * 100\n' > lib/c.ridgun
+printf 'module :: d\nimport lib/b\nimport lib/c\n\nfn :: d both Int => Int\n      d both n =  (foo bar n) + (foo n)\n' > lib/d.ridgun
+printf 'import lib/d\nimport lib/b\nimport lib/c\n\nfn :: main => ()\n      main =  echo (d both 2) (foo bar 3) (foo 3)\n' > main.ridgun
+runs "203 300 4"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

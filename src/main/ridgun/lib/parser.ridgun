@@ -74,6 +74,13 @@ type RModCtxEntry = ModCtxEntry String RModCtx
 -- collide, the aliases, the maps of constructors, functions and fields, the opaque names.
 type RRewriteEnv = RewriteEnv RModCtx [String] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName]
 
+-- The scopes in which the normalization reads the bodies (ADR-0031 rule 1, names-inventory 1.2):
+-- the module key of each function by its name after the module pass (a lifted lambda has the one
+-- of the function that holds it), the context of each module (`compute mod ctx`), the functions by
+-- module (`build fn map`) and the context of the program. Empty for a program of one module: its
+-- scope is the whole program.
+type RReadScopes = ReadScopes (RNameMap String) (RNameMap RModCtx) [RModAlias] RModCtx
+
 -- ── Opaque Types (FR-COMP-025, ADR-0006) ─────────────────────
 -- `opaque type T = ...` leaves a marker in the scoped type list. After names are resolved, a function of another
 -- module may not use T's constructors, accessors or `with` fields, and another module may not `expand type` T.
@@ -2605,9 +2612,16 @@ fn :: collapse fndef poly params [RFnDef] [RArityEntry] [RFnDef] => [RFnDef]
         params1 = collapse poly param list params pat_ar poly_arities
         collapse fndef poly params fs poly_arities ([FnDef name params1 ret_ty cases] :: rev_acc)
 
-fn :: lift fndef step String [String] String ([RFnCase], Int, [RFnDef]) [RFnDef] [RFnDef] => [RFnDef]
-      lift fndef step name params ret_ty (cs1, c1, l1) fs rev_acc =
-        lift fndef list lambdas fs c1 l1 ([FnDef name params ret_ty cs1] :: rev_acc)
+fn :: lift fndef step String [String] String Int ([RFnCase], Int, [RFnDef]) [RFnDef] [RFnDef] RReadScopes => [RFnDef] RReadScopes
+      lift fndef step name params ret_ty cnt (cs1, c1, l1) fs rev_acc scopes =
+        lift fndef list lambdas fs c1 l1 ([FnDef name params ret_ty cs1] :: rev_acc) (lambda scopes scopes name cnt c1)
+
+-- The lambdas lifted out of a function are numbered from `k` to `end`: each is read in the scope of
+-- the function that holds it.
+fn :: lambda scopes RReadScopes String Int Int => RReadScopes
+      lambda scopes (ReadScopes decl ctxs fn_map base) holder k end =
+        | (k >= end) or ((str map get decl holder) == "") => ReadScopes decl ctxs fn_map base
+        | otherwise => lambda scopes (ReadScopes (name map put decl ("__rg_lambda_" + (int to str k)) (str map get decl holder)) ctxs fn_map base) holder (k + 1) end
 
 fn :: alternative cond and RExpr RExpr => RExpr
       alternative cond and (EBool True) g =  g
@@ -3027,10 +3041,10 @@ fn :: clauses from param alternatives [RFnCase] => [RFnCase]
       clauses from param alternatives [] =  []
       clauses from param alternatives (c:cs) =  (case from param alternatives c) :: (clauses from param alternatives cs)
 
-fn :: lift fndef list lambdas [RFnDef] Int [RFnDef] [RFnDef] => [RFnDef]
-      lift fndef list lambdas [] _ lifted rev_acc = (list reverse rev_acc) :: lifted
-      lift fndef list lambdas ((FnDef name params ret_ty cases):fs) cnt lifted rev_acc =
-        lift fndef step name params ret_ty (lift case list lambdas (clauses from param alternatives cases) cnt lifted) fs rev_acc
+fn :: lift fndef list lambdas [RFnDef] Int [RFnDef] [RFnDef] RReadScopes => [RFnDef] RReadScopes
+      lift fndef list lambdas [] _ lifted rev_acc scopes = ((list reverse rev_acc) :: lifted, scopes)
+      lift fndef list lambdas ((FnDef name params ret_ty cases):fs) cnt lifted rev_acc scopes =
+        lift fndef step name params ret_ty cnt (lift case list lambdas (clauses from param alternatives cases) cnt lifted) fs rev_acc scopes
 
 -- Every name the language gives, with its arity: the last tier of every scope
 -- (ADR-0031 rule 1). The higher-order `map`, `filter`, `fold` are names too: a
@@ -4456,26 +4470,49 @@ fn :: norm case list [RFnCase] [RArityEntry] => [RFnCase]
         case_arities = bind pat list local arities pats fn_arities
         [FnCase pats (norm guard list guards case_arities) (norm case body body case_arities)] :: (norm case list cs fn_arities)
 
-fn :: norm fndef list acc [RFnDef] (RNameMap RPrepWord) [RFnDef] => [RFnDef]
-      norm fndef list acc [] _ rev_acc = list reverse rev_acc
-      norm fndef list acc ((FnDef name params ret_ty cases):fs) pmap rev_acc =
+-- The names a body is read with: those of the program whose words it has (`arities for wset`),
+-- less those the module pass does not let its module read (ADR-0031 rule 1; FINDINGS A68). The
+-- two readings ask one question (`module reads name`), so they cannot disagree.
+fn :: seen arities RReadScopes String [RArityEntry] => [RArityEntry]
+      seen arities (ReadScopes decl ctxs fn_map base) fname entries =
+        | not (name map has ctxs (str map get decl fname)) => entries
+        | otherwise => seen entries (name map get ctxs (str map get decl fname) base) fn_map entries
+
+fn :: seen entries RModCtx [RModAlias] [RArityEntry] => [RArityEntry]
+      seen entries _ _ [] =  []
+      seen entries ctx fn_map ((ArityEntry k n t):es) =
+        | module reads name ctx fn_map k => [ArityEntry k n t] :: (seen entries ctx fn_map es)
+        | otherwise => seen entries ctx fn_map es
+
+-- Whether a module may read a bare name: it is in scope, or no module of the program has it alone
+-- (a built-in, a constructor, a name of two modules), or a word of it is in scope. Else a call of
+-- it is not imported (`resolve lower ident`).
+fn :: module reads name RModCtx [RModAlias] String => Bool
+      module reads name ctx fn_map k =
+        | (str contains k ".") or ((lookup scoped fn or field ctx k ctx) != "") => True
+        | (str map get (ctx ff single ctx) k) == "" => True
+        | otherwise => scope has word part ctx ctx k fn_map
+
+fn :: norm fndef list acc [RFnDef] (RNameMap RPrepWord) RReadScopes [RFnDef] => [RFnDef]
+      norm fndef list acc [] _ _ rev_acc = list reverse rev_acc
+      norm fndef list acc ((FnDef name params ret_ty cases):fs) pmap scopes rev_acc =
         wset = collect cases words set cases NameMapEmpty
-        fn_arities = arities for wset wset pmap
-        norm fndef list acc fs pmap ([FnDef name params ret_ty (norm case list cases fn_arities)] :: rev_acc)
+        fn_arities = seen arities scopes name (arities for wset wset pmap)
+        norm fndef list acc fs pmap scopes ([FnDef name params ret_ty (norm case list cases fn_arities)] :: rev_acc)
 
-fn :: norm fndef list [RFnDef] (RNameMap RPrepWord) => [RFnDef]
-      norm fndef list fns pmap =
-        norm fndef list acc fns pmap []
+fn :: norm fndef list [RFnDef] (RNameMap RPrepWord) RReadScopes => [RFnDef]
+      norm fndef list fns pmap scopes =
+        norm fndef list acc fns pmap scopes []
 
-fn :: normalize fns RProgram (RNameMap [Bool]) => [RFnDef]
-      normalize fns (Program fns tys) tmap =
+fn :: normalize fns RProgram (RNameMap [Bool]) RReadScopes => [RFnDef]
+      normalize fns (Program fns tys) tmap scopes =
         poly_arities = collect poly type arities tys
         fns0 = collapse fndef poly params fns poly_arities []
-        fns1 = lift fndef list lambdas fns0 0 [] []
+        fns1, scopes1 = lift fndef list lambdas fns0 0 [] [] scopes
         raw_arities = (collect fn arities fns1 tmap) :: (collect type arities tys) :: (field marker arities tys (fn base name set fns1 NameMapEmpty))
         arities = (filter zero arities raw_arities) :: (filter nonzero arities raw_arities)
         pmap = build prep trie arities 0 NameMapEmpty
-        norm fndef list fns1 pmap
+        norm fndef list fns1 pmap scopes1
 
 -- `run` is where the characters not yet copied start: they are copied in one piece at each `_`
 -- and at the end. Up to 1.0.67 each character was cut out and joined on its own, for every name
@@ -6378,12 +6415,23 @@ fn :: rewrite and merge fns cached [RScopedFn] String RModCtx [RModCtxEntry] RRe
         | otherwise =>
           rewrite and merge fn step pair fs sf (rewrite env mod ctx (scoped fn mod sf) env cache) env rev_acc seen_fns
 
-fn :: resolve scoped state finish ([RTypeDef], [RModCtxEntry]) [RScopedFn] RModCtx [String] [String] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName] [RFnDef] => RProgram
+fn :: resolve scoped state finish ([RTypeDef], [RModCtxEntry]) [RScopedFn] RModCtx [String] [String] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName] [RFnDef] => RProgram RReadScopes
       resolve scoped state finish (tys_out, cache1) s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs =
         fns_out = rewrite and merge fns cached s_fns "__none__" init_ctx cache1 (RewriteEnv init_ctx collided_fns aliases ctor_map fn_map field_map opq) [] NameMapEmpty
-        Program (exp_errs :: fns_out) tys_out
+        (Program (exp_errs :: fns_out) tys_out, read scopes s_fns collided_fns aliases (ReadScopes NameMapEmpty NameMapEmpty fn_map init_ctx))
 
-fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAlias] => RProgram
+-- The module of each function and the context of each module, for the normalization (`RReadScopes`).
+fn :: read scopes [RScopedFn] [String] [RModAlias] RReadScopes => RReadScopes
+      read scopes [] _ _ acc =  acc
+      read scopes ((ScopedFn m _ (FnDef fname _ _ _) _):fs) collided aliases (ReadScopes decl ctxs fn_map base) =
+        read scopes fs collided aliases (ReadScopes (name map put decl (canon scoped name m fname collided) (mod key of m)) (module ctx once ctxs m aliases base) fn_map base)
+
+fn :: module ctx once (RNameMap RModCtx) String [RModAlias] RModCtx => RNameMap RModCtx
+      module ctx once ctxs m aliases base =
+        | name map has ctxs (mod key of m) => ctxs
+        | otherwise => name map put ctxs (mod key of m) (compute mod ctx m aliases base)
+
+fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAlias] => RProgram RReadScopes
       resolve scoped state encoded s_fns s_tys opq_decls aliases =
         tnames = scoped type names s_tys NameMapEmpty
         collided_types = collect collided types s_tys (type mod map s_tys NameMapEmpty) []
@@ -6413,11 +6461,11 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAl
         exp_errs = opaque expand errors s_tys opq aliases init_ctx
         resolve scoped state finish ty_res s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs
 
-fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] [RModAlias] => RProgram
+fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] [RModAlias] => RProgram RReadScopes
       resolve scoped state split raw_s_fns s_tys opq_decls aliases =
         | not (has any scoped mod raw_s_fns s_tys aliases) =>
           enc_s_fns = encode all scoped fns raw_s_fns s_tys
-          Program (merge plain scoped fns enc_s_fns []) (merge plain scoped types s_tys [] NameMapEmpty)
+          (Program (merge plain scoped fns enc_s_fns []) (merge plain scoped types s_tys [] NameMapEmpty), ReadScopes NameMapEmpty NameMapEmpty [] (ModCtx [] [] [] NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty [] [] NameMapEmpty))
         | otherwise =>
           enc_s_fns = encode all scoped fns raw_s_fns s_tys
           s_fns = prune unreachable lib fns enc_s_fns
@@ -6434,11 +6482,11 @@ fn :: opaque decls of [RScopedType] => [RModAlias]
         [ModAlias m tname] :: (opaque decls of ts)
       opaque decls of (_:ts) = opaque decls of ts
 
-fn :: resolve scoped state [RScopedFn] [RScopedType] [RModAlias] => RProgram
+fn :: resolve scoped state [RScopedFn] [RScopedType] [RModAlias] => RProgram RReadScopes
       resolve scoped state raw_s_fns all_tys aliases =
         resolve scoped state split raw_s_fns (without opaque markers all_tys) (opaque decls of all_tys) aliases
 
-fn :: finish parse items ([RScopedFn], [RScopedType], [RModAlias]) => RProgram
+fn :: finish parse items ([RScopedFn], [RScopedType], [RModAlias]) => RProgram RReadScopes
       finish parse items (s_fns, s_tys, aliases) =
         resolve scoped state s_fns s_tys aliases
 
@@ -7552,15 +7600,17 @@ fn :: tokens have user src marker [RToken] => Bool
       tokens have user src marker (TokAt:(TokIdent "__rg_user_src__"):_) = True
       tokens have user src marker (_:ts) = tokens have user src marker ts
 
-fn :: parse items [RToken] [RFnDef] [RTypeDef] => RProgram (RNameMap [Bool])
+fn :: parse items [RToken] [RFnDef] [RTypeDef] => RProgram (RNameMap [Bool]) RReadScopes
       parse items toks     _        _          =
         parse items templated (parse items mod toks [] [] [] [] (tokens have user src marker toks))
 
 -- The program and the templates of its declarations, by the name each has after the module pass
 -- (`mk.name` when two modules declare it, else `name`): the reading of calls needs both
 -- (ADR-0031 rule 2).
-fn :: parse items templated ([RScopedFn], [RScopedType], [RModAlias]) => RProgram (RNameMap [Bool])
-      parse items templated (s_fns, s_tys, aliases) =  (finish parse items (s_fns, s_tys, aliases), template map s_fns NameMapEmpty)
+fn :: parse items templated ([RScopedFn], [RScopedType], [RModAlias]) => RProgram (RNameMap [Bool]) RReadScopes
+      parse items templated (s_fns, s_tys, aliases) =
+        prog, scopes = finish parse items (s_fns, s_tys, aliases)
+        (prog, template map s_fns NameMapEmpty, scopes)
 
 fn :: template map [RScopedFn] (RNameMap [Bool]) => RNameMap [Bool]
       template map [] acc =  acc
@@ -7840,8 +7890,8 @@ fn :: steps report fns [RFnDef] [String] => [String]
 -- taken as one loop done n times, and the first reason when it is not (FR-COMP-036 point 8).
 -- The functions are read as `normalize program` reads them, up to the point where the rule
 -- is asked; the notes come from the rule itself (`fuse rep notes`).
-fn :: steps report (RProgram, (RNameMap [Bool])) => [String]
-      steps report ((Program fns tys), tmap) =  steps report fns (normalize fns (Program fns tys) tmap) []
+fn :: steps report (RProgram, (RNameMap [Bool]), RReadScopes) => [String]
+      steps report ((Program fns tys), tmap, scopes) =  steps report fns (normalize fns (Program fns tys) tmap scopes) []
 
 fn :: steps of tokens [RToken] => [String]
       steps of tokens toks =  steps report (parse items (soften name keywords (expand cpu ops (drop layout marks toks []) [] True)) [] [])
@@ -9099,9 +9149,9 @@ fn :: add int lit errors RProgram [RFnDef] => RProgram
       add int lit errors prog [] =  prog
       add int lit errors (Program fns tys) errs =  Program (errs :: fns) tys
 
-fn :: normalize program (RProgram, (RNameMap [Bool])) => RProgram
-      normalize program ((Program fns tys), tmap) =
-        Program (fuse late fns (normalize fns (Program fns tys) tmap)) tys
+fn :: normalize program (RProgram, (RNameMap [Bool]), RReadScopes) => RProgram
+      normalize program ((Program fns tys), tmap, scopes) =
+        Program (fuse late fns (normalize fns (Program fns tys) tmap scopes)) tys
 
 fn :: sig fn name [RToken] String => String
       sig fn name ((TokIdent w):rest) acc =

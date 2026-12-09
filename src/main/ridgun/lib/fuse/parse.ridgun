@@ -4,6 +4,8 @@
 
 import ast
 
+import parser
+
 module :: fuse
 
 fn :: fuse joined fits RExpr => Bool
