@@ -169,15 +169,17 @@ if [ "$(head -c 4 p8.wasm | od -An -c | tr -d ' ')" = '\0asm' ]; then ok "anothe
 # up to 1.1.30 it gave a library whose function read other slots); one of 300 builds.
 wide() { { echo "fn :: wide Int => Int"; echo "      wide x ="; i=1; while [ $i -le $1 ]; do echo "        v$i = x + $i"; i=$((i + 1)); done; printf "        v1"; i=2; while [ $i -le $1 ]; do printf " + v$i"; i=$((i + 1)); done; echo; echo; echo "fn :: main => ()"; echo "      main =  echo (wide 1)"; } > wide.ridgun; }
 wide 600
-timeout 300 "$ridgunc" build --so wide.ridgun -o wide.dylib --target aarch64-macos > arm.txt 2>&1; rc=$?
-if [ "$rc" -eq 1 ] && grep -q "the function 'wide' keeps 603 values; the ARM64 back end reaches 512" arm.txt && [ ! -e wide.dylib ]; then ok "a function of too many values for ARM64 stops the build"; else bad "ARM64 slots: status $rc, $(head -c 200 arm.txt)"; fi
+timeout 300 "$ridgunc" build --so wide.ridgun -o wide.dll --target arm64-windows > arm.txt 2>&1; rc=$?
+if [ "$rc" -eq 1 ] && grep -q "the function 'wide' keeps 603 values; the ARM64 back end reaches 512" arm.txt && [ ! -e wide.dll ]; then ok "a function of too many values for ARM64 stops the build"; else bad "ARM64 slots: status $rc, $(head -c 200 arm.txt)"; fi
 wide 300
-timeout 300 "$ridgunc" build --so wide.ridgun -o wide.dylib --target aarch64-macos > arm.txt 2>&1; rc=$?
-if [ "$rc" -eq 0 ] && [ -s wide.dylib ]; then ok "a function of 300 values builds for ARM64"; else bad "ARM64 300 values: status $rc, $(head -c 200 arm.txt)"; fi
+timeout 300 "$ridgunc" build --so wide.ridgun -o wide.dll --target arm64-windows > arm.txt 2>&1; rc=$?
+if [ "$rc" -eq 0 ] && [ -s wide.dll ]; then ok "a function of 300 values builds for ARM64"; else bad "ARM64 300 values: status $rc, $(head -c 200 arm.txt)"; fi
 # targets, result: `sys os` and `sys arch` say the target the program was built for, read from the
 # one description of the targets (ADR-0032 rule 4; FINDINGS A77: up to 1.1.30 wasm32 answered
-# Linux and X86_64); a constructor written in the program keeps its own value. The Mach-O and PE
-# builds of the same program still give a file.
+# Linux and X86_64); a constructor written in the program keeps its own value. The PE builds of
+# the same program give a file. errors: a macOS build, executable or library, stops and names the
+# SHA-256 of the pages it cannot write (ADR-0032 rule 7, backend-inventory row 27; up to 1.1.30 the
+# signature held one digest of a fixed text in every page slot).
 cat > os.ridgun <<'OS'
 fn :: os name SysOs => String
       os name Linux   =  "linux"
@@ -198,9 +200,15 @@ if command -v wasm2c > /dev/null; then
   rm -f os.bin; timeout 600 sh "$repo/tests/wasm/build-case.sh" "$ridgunc" os.bin os.ridgun --quiet > out.txt 2>&1
   if [ "$(timeout 20 ./os.bin | tr '\n' ' ')" = "wasi Wasm32 Linux X86_64 " ]; then ok "sys os and sys arch on wasm32"; else bad "sys os on wasm32: $(tail -c 200 out.txt)"; fi
 else echo "not run: sys os on wasm32 (no wasm2c)"; fi
-for t in x86_64-macos arm64-macos x86_64-windows arm64-windows; do
+for t in x86_64-windows arm64-windows; do
   rm -f os.bin; timeout 300 "$ridgunc" build os.ridgun -o os.bin --target $t --quiet > out.txt 2>&1
   if [ -s os.bin ]; then ok "the $t build gives a file"; else bad "$t: $(head -c 200 out.txt)"; fi
+done
+for t in x86_64-macos arm64-macos; do
+  rm -f os.bin; timeout 300 "$ridgunc" build os.ridgun -o os.bin --target $t > out.txt 2>&1; rc=$?
+  if [ "$rc" -eq 1 ] && grep -q "needs a code signature with the SHA-256 of each page" out.txt && [ ! -e os.bin ]; then ok "a $t build stops and names the page hashes"; else bad "$t: status $rc, $(head -c 200 out.txt)"; fi
+  rm -f os.dylib; timeout 300 "$ridgunc" build --so os.ridgun -o os.dylib --target $t > out.txt 2>&1; rc=$?
+  if [ "$rc" -eq 1 ] && grep -q "needs a code signature with the SHA-256 of each page" out.txt && [ ! -e os.dylib ]; then ok "a $t library stops and names the page hashes"; else bad "$t library: status $rc, $(head -c 200 out.txt)"; fi
 done
 # context: every helper the registry names (`builtin owner`, builtins.ridgun) is defined by the
 # runtime (abi/helpers.ll or abi/inline.ll), so the table and the runtime's exports agree

@@ -302,88 +302,11 @@ fn :: build arm64 rt kernel => [Int]
         jt = arm64 rt stub table 0 []
         jt :: arm64 rt start code :: arm64 rt slot1 init frame :: arm64 rt slot3 tco copy :: arm64 rt slot21 match int :: arm64 rt slot24 match bool :: arm64 rt slot37 binop :: arm64 rt slot55 pal dispatch :: arm64 rt slot22 match ptr eq :: arm64 rt slot25 match empty :: arm64 rt slot26 match nonempty :: arm64 rt slot38 index get :: arm64 rt slot39 index set :: arm64 rt slot53 call indirect1 :: arm64 rt slot54 call indirect2
 
--- ── Fixed-Width ARM64 Instruction Size Table (Pass 1) ────────
-
-fn :: arm64 instr size RNativeInstr       => Int
-      arm64 instr size (NLabel _)         =  0
-      arm64 instr size (NJump _)          =  4
-      arm64 instr size (NJumpIfZero _)    =  4
-      arm64 instr size (NJumpIfNonZero _) =  4
-      arm64 instr size (NLoadImmInt _)    =  16
-      arm64 instr size (NLoadImmRaw _)    =  16
-      arm64 instr size (NLoadRealLit _ _) =  36
-      arm64 instr size (NLoadStrLit _ _)  =  36
-      arm64 instr size (NLoadAdt0 _ _)    =  36
-      arm64 instr size (NCloneSlot _)     =  8
-      arm64 instr size (NMoveSlot _)      =  8
-      arm64 instr size (NPeekSlot _)      =  4
-      arm64 instr size (NForgetSlot _)    =  4
-      arm64 instr size (NStoreSlot _)     =  12
-      arm64 instr size (NRebindSlot _)    =  12
-      arm64 instr size (NCmmDropSlot _)   =  8
-      arm64 instr size NDropVal           =  4
-      arm64 instr size (NClearLocals _ _) =  40
-      arm64 instr size (NMatchInt _ _)    =  24
-      arm64 instr size (NMatchReal _ _ _) =  40
-      arm64 instr size (NMatchStr _ _ _)  =  40
-      arm64 instr size (NMatchBool _ _)   =  24
-      arm64 instr size (NMatchEmpty _)    =  8
-      arm64 instr size (NMatchNonEmpty _) =  8
-      arm64 instr size (NMatchTuple _ _)  =  24
-      arm64 instr size (NIsPrim _ PrimInt) = 8
-      arm64 instr size (NIsPrim _ PrimBool) = 16
-      arm64 instr size (NIsPrim _ PrimText) = 32
-      arm64 instr size (NIsPrim _ PrimReal) = 32
-      arm64 instr size (NIsPrim _ PrimTensor) = 32
-      arm64 instr size (NMatchAdt _ _ _ _) = 56
-      arm64 instr size (NListHead _)      =  8
-      arm64 instr size (NListTail _)      =  8
-      arm64 instr size (NTupleGet _ _)    =  24
-      arm64 instr size (NAdtField _ _)    =  24
-      arm64 instr size (NWord1Len _)      =  24
-      arm64 instr size (NWord2Len _)      =  24
-      arm64 instr size (NTensorDim _ _)   =  24
-      arm64 instr size (NPackSeq _)       =  24
-      arm64 instr size NRealFromBits      =  4
-      arm64 instr size NRealToBits        =  4
-      arm64 instr size (NIsList _)        =  4
-      arm64 instr size (NIsGen _)         =  4
-      arm64 instr size (NListSet _ _)     =  4
-      arm64 instr size (NListGet _ _)     =  4
-      arm64 instr size (NSortBy _ _)      =  4
-      arm64 instr size (NTryEinsumReal _ _ _ _) =  4
-      arm64 instr size (NGtConv _ _)      =  4
-      arm64 instr size NAsBool            =  4
-      arm64 instr size NNot               =  4
-      arm64 instr size NOut               =  4
-      arm64 instr size (NBinOp _ _)       =  28
-      arm64 instr size (NAdtSet _ _)      =  28
-      arm64 instr size (NMakeList _ _)    =  24
-      arm64 instr size (NMakeTuple _ _)   =  24
-      arm64 instr size (NMakeTensor _ _)  =  24
-      arm64 instr size (NMakeAdt _ _ _ _) =  56
-      arm64 instr size (NEcho _ _)        =  24
-      arm64 instr size (NStrInterp _ _)   =  24
-      arm64 instr size (NIndex _ _ _)     =  28
-      arm64 instr size (NIndexBorrowed _ _ _) = 28
-      arm64 instr size (NIndexSet _ _ _)  =  32
-      arm64 instr size (NSeqSelect _ _)   =  36
-      arm64 instr size (NEinsum _ _ _ _)  =  56
-      arm64 instr size (NHadamard _ _ _ _) = 60
-      arm64 instr size (NFused _ _ _ _)    = 60
-      arm64 instr size (NTryCpuOp _ _ _)   = 60
-      arm64 instr size NEnterRegion       =  4
-      arm64 instr size (NExitRegion _)    =  24
-      arm64 instr size (NCallFn _ _ _)    =  8
-      arm64 instr size (NCallBuiltin _ _ _) = 40
-      arm64 instr size (NCallIndirect1 _ _) = 12
-      arm64 instr size (NCallIndirect2 _ _) = 12
-      arm64 instr size (NTailCall _ _)    =  60
-      -- NTailCallFn is NCallFn (8) followed by NReturn (56).
-      arm64 instr size (NTailCallFn _ _ _ _) = 64
-      -- NReturn is 14 words: mov, mov, 4 for the slot count, bl, 4 for the
-      -- frame size, add sp, ldp, ret.
-      arm64 instr size NReturn            =  56
+-- The size of an instruction (pass 1): the length of its bytes, the instruction encoded at
+-- address 0 with every label and function at 0 (ADR-0032 rule 6, backend-inventory row 26; a
+-- table kept apart up to 1.1.30).
+fn :: arm64 instr size RNativeInstr => Int
+      arm64 instr size ins =  list len (arm64 encode instr ins 0 0 0 0 [AnyLabelAt 0] [AnyLabelAt 0])
 
 fn :: arm64 scan instrs [RNativeInstr] Int [RLabelEntry] => RScanResult
       arm64 scan instrs [] cur_off labels = ScanResult cur_off labels

@@ -77,6 +77,8 @@ Borrowed parameters, field reads and small calls:
 | `tests/cases/lists/function_that_reads_a_list_leaves_it_to_its_caller.ridgun` | A function that takes a list apart with a pattern reads the list of its caller. The caller has its list whole after the call. A million calls keep the memory of one (64 MB). |
 | `tests/cases/perf/reading_a_list_and_writing_a_real_cost_little.ridgun` | A loop that takes the first element of a list through a function costs at most 5 times a loop that only counts, plus 40 ms. 20 000 Reals written as text and read back are the same Reals (8 s, 64 MB). |
 | `tests/cases/perf/calls_with_eight_or_more_parameters_cost_like_seven.ridgun` | A turn of a self tail call, and of two functions that call each other, with 8, 12 and 16 parameters costs at most 4 times a turn with 7 parameters, plus 30 ms. |
+| `tests/cases/perf/tail_calls_of_any_number_of_parameters_keep_no_frame.ridgun` | Two functions of 20 parameters, and two of 40, calling each other at their end 3 000 000 times stay under 30 MB (no limit of arguments since 1.1.31, ADR-0032 rule 6). |
+| `tests/cases/perf/a_frame_of_many_values_and_many_tail_calls_give_the_same_answers.ridgun` | A function of 60 values with one tail call (written out) and one with four tail-call sites (through the runtime) give the same answers, within 6 s for 1 000 000 turns each. |
 
 Values that move at their last use:
 

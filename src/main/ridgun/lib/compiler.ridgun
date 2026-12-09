@@ -7129,10 +7129,12 @@ fn :: write so bytes [Int] String String => Int
         write elf64 executable output_so bytes
 
 fn :: emit so elf for target RNativeProg String => [Int]
-      emit so elf for target nprog t =  so for target (target named t) nprog
+      emit so elf for target nprog t =  so for target (target named t) nprog t
 
-fn :: so for target RTarget RNativeProg => [Int]
-      so for target tg nprog =  so for format (target format tg) (target arch tg) (on target tg nprog)
+fn :: so for target RTarget RNativeProg String => [Int]
+      so for target tg nprog t =
+        | target needs page hashes tg => unsigned target bytes t
+        | otherwise => so for format (target format tg) (target arch tg) (on target tg nprog)
 
 fn :: so for format String String RNativeProg => [Int]
       so for format "macho" "X86_64" nprog =  emit x8664 dylib macho64 nprog
@@ -7178,8 +7180,8 @@ fn :: lib with s2i helper [RFnDef] => [RFnDef]
         | otherwise => fns
 
 fn :: build lib entry wrapper Int       => RNativeFn
-      build lib entry wrapper 0         =  NativeFn 1 "__rg_entry_main" 0 2 [NLoadImmRaw 0, NReturn]
-      build lib entry wrapper entry_fid =  NativeFn 1 "__rg_entry_main" 0 2 [NCallFn entry_fid 0 (0 - 1), NReturn]
+      build lib entry wrapper 0         =  NativeFn (entry fid) "__rg_entry_main" 0 2 [NLoadImmRaw 0, NReturn]
+      build lib entry wrapper entry_fid =  NativeFn (entry fid) "__rg_entry_main" 0 2 [NCallFn entry_fid 0 (0 - 1), NReturn]
 
 fn :: lower library to native RProgram [String] => RNativeProg
       lower library to native (Program user_fns0 tys) infos =
@@ -7199,7 +7201,7 @@ fn :: lower library to native RProgram [String] => RNativeProg
         str_pool = build str pool fns (field_names :: (field alt strs field_alts) :: (no match msgs fns) :: [gen tensor oob msg])
         rodata_str = pool rodata str_pool
         str_map = pool str map str_pool
-        fn_tbl1 = build fn table fndefs fns 5 []
+        fn_tbl1 = build fn table fndefs fns (first program fid) []
         fn_tbl = build fn table fields field_tbl fn_name_set (5 + (list len fn_names)) (list reverse fn_tbl1)
         fn_id_map = build fn id map fn_tbl NameMapEmpty
         fn_arity_map = build fn arity map fn_tbl NameMapEmpty
@@ -7208,10 +7210,10 @@ fn :: lower library to native RProgram [String] => RNativeProg
         disp_set = str list to set field_names fn_name_set
         entry_fid = lookup fn id map fn_id_map "main"
         main_wrapper = build lib entry wrapper entry_fid
-        spawn_disp = NativeFn 2 "__rg_dispatch_spawn" 2 (spawn dispatch slots fn_tbl) (build spawn dispatch entry fn_tbl str_map disp_set)
+        spawn_disp = NativeFn (spawn dispatch fid) "__rg_dispatch_spawn" 2 (spawn dispatch slots fn_tbl) (build spawn dispatch entry fn_tbl str_map disp_set)
         call2_slots = max int 9 (4 + (highest entry arity fn_tbl))
-        call2_disp = NativeFn 3 "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set (fns giving functions fns (fields giving functions tys NameMapEmpty)) 1 [])
-        binop_disp = NativeFn 4 "__rg_dispatch_binop" 3 6 (build binop dispatch instrs fn_tbl str_map 1 [])
+        call2_disp = NativeFn (call2 dispatch fid) "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set (fns giving functions fns (fields giving functions tys NameMapEmpty)) 1 [])
+        binop_disp = NativeFn (binop dispatch fid) "__rg_dispatch_binop" 3 6 (build binop dispatch instrs fn_tbl str_map 1 [])
         user_native_fns = lower fndef list acc fns str_map fn_id_map (add unit marks fns (add getter marks field_tbl fn_name_set fn_arity_map)) heavy_set field_map infos []
         field_native_fns = lower field getter fns field_tbl fn_name_set fn_id_map str_map field_map []
         all_native_fns = [main_wrapper, spawn_disp, call2_disp, binop_disp] :: user_native_fns :: field_native_fns
@@ -7609,9 +7611,9 @@ fn :: build sink drain instrs [String] (RNameMap Int) Int => [RNativeInstr]
 
 fn :: build main wrapper with drains Int [String] (RNameMap Int) => RNativeFn
       build main wrapper with drains entry_fid [] _ =
-        NativeFn 1 "__rg_entry_main" 0 2 [NCallFn entry_fid 0 (0 - 1), NReturn]
+        NativeFn (entry fid) "__rg_entry_main" 0 2 [NCallFn entry_fid 0 (0 - 1), NReturn]
       build main wrapper with drains entry_fid names fn_id_map =
-        NativeFn 1 "__rg_entry_main" 0 20 ([NCallFn entry_fid 0 (0 - 1), NStoreSlot 0] :: (build sink drain instrs names fn_id_map 1) :: [NMoveSlot 0, NReturn])
+        NativeFn (entry fid) "__rg_entry_main" 0 20 ([NCallFn entry_fid 0 (0 - 1), NStoreSlot 0] :: (build sink drain instrs names fn_id_map 1) :: [NMoveSlot 0, NReturn])
 
 -- An `idem ::` function without arguments that gives a sink agent is the agent of the whole
 -- program (FR-COMP-035 point 2): when `main` ends, its messages are handled before the program
@@ -7648,7 +7650,7 @@ fn :: lower plain program to native RProgram [String] => RNativeProg
         str_pool = build str pool fns (field_names :: (field alt strs field_alts) :: (no match msgs fns) :: [gen tensor oob msg])
         rodata_str = pool rodata str_pool
         str_map = pool str map str_pool
-        fn_tbl1 = build fn table fndefs fns 5 []
+        fn_tbl1 = build fn table fndefs fns (first program fid) []
         fn_tbl = build fn table fields field_tbl fn_name_set (5 + (list len fn_names)) (list reverse fn_tbl1)
         fn_id_map = build fn id map fn_tbl NameMapEmpty
         fn_arity_map = build fn arity map fn_tbl NameMapEmpty
@@ -7660,10 +7662,10 @@ fn :: lower plain program to native RProgram [String] => RNativeProg
         fn_arity_map_b = add step form marks fns (add unit marks fns (add getter marks field_tbl fn_name_set (borrow masks fns borrow_excl fn_arity_map fn_arity_map)))
         entry_fid = lookup fn id map fn_id_map entry_name
         main_wrapper = build main wrapper with drains entry_fid (idem sink names fns fns []) fn_id_map
-        spawn_disp = NativeFn 2 "__rg_dispatch_spawn" 2 (spawn dispatch slots fn_tbl) (build spawn dispatch entry fn_tbl str_map disp_set)
+        spawn_disp = NativeFn (spawn dispatch fid) "__rg_dispatch_spawn" 2 (spawn dispatch slots fn_tbl) (build spawn dispatch entry fn_tbl str_map disp_set)
         call2_slots = max int 9 (4 + (highest entry arity fn_tbl))
-        call2_disp = NativeFn 3 "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set (fns giving functions fns (fields giving functions tys NameMapEmpty)) 1 [])
-        binop_disp = NativeFn 4 "__rg_dispatch_binop" 3 6 (build binop dispatch instrs fn_tbl str_map 1 [])
+        call2_disp = NativeFn (call2 dispatch fid) "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set (fns giving functions fns (fields giving functions tys NameMapEmpty)) 1 [])
+        binop_disp = NativeFn (binop dispatch fid) "__rg_dispatch_binop" 3 6 (build binop dispatch instrs fn_tbl str_map 1 [])
         user_native_fns = lower fndef list acc fns str_map fn_id_map fn_arity_map_b heavy_set field_map infos []
         field_native_fns = lower field getter fns field_tbl fn_name_set fn_id_map str_map field_map []
         all_native_fns = [main_wrapper, spawn_disp, call2_disp, binop_disp] :: user_native_fns :: field_native_fns
@@ -7786,6 +7788,18 @@ fn :: file for format String String RNativeProg => [Int]
       file for format "wasm" _ nprog         =  emit wasm module nprog
       file for format _ _ _                  =  []
 
+-- A target whose image needs page hashes the compiler cannot write (`target needs page hashes`).
+fn :: unsigned target error String => Int
+      unsigned target error t =
+        echo "[ridgunc build] Error: the target '{t}' needs a code signature with the SHA-256 of each page of the file, and the compiler has no SHA-256 (FR-COMP-034 AC-5): a signature it wrote would not match the pages. Build for another target"
+        sys exit 1
+        1
+
+fn :: unsigned target bytes String => [Int]
+      unsigned target bytes t =
+        unsigned target error t -> ()
+        []
+
 fn :: unknown target error String => Int
       unknown target error t =
         echo ("[ridgunc build] Error: unknown target '" + t + "'. Targets: " + target names)
@@ -7799,6 +7813,7 @@ fn :: build for target RTarget RNativeProg String String String => Int
       build for target tg nprog cpu_ir output_bin t =
         | (target format tg) == "llvm" => build llvm x8664 executable (on target tg nprog) cpu_ir output_bin
         | (target format tg) == "" => unknown target error t
+        | target needs page hashes tg => unsigned target error t
         | otherwise => file for format (target format tg) (target arch tg) (on target tg nprog) -> write elf64 executable output_bin _
 
 -- `sys os` and `sys arch` are the constructors of the target: `NSysOs` and `NSysArch` become a

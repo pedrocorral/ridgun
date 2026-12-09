@@ -374,20 +374,77 @@ fn :: wasm sleb read [Int] Int Int Int Int => Int
 fn :: wasm sleb at [Int] Int => Int
       wasm sleb at bs pos =  wasm sleb read bs pos 0 1 bs_(pos)
 
-fn :: wasm global skip [Int] Int Int => Int
-      wasm global skip c pos g =
-        | g == 0 => wasm sleb at c (pos + 3)
-        | otherwise => wasm global skip c (pos + 3 + (wasm uleb len c (pos + 3)) + 1) (g - 1)
+-- The runtime module is read as the WebAssembly format writes it, not by the shapes LLVM
+-- happens to write (ADR-0032 rule 6, backend-inventory row 28; up to 1.1.30 a global was read
+-- 3 bytes after its start and a table's minimum at byte 3, and a global's index was taken as
+-- its place in the section, which holds only when the module imports no global).
 
--- The value of the constant that initialises global `g` (an i32.const or an
--- i64.const, as LLVM writes them).
+-- The bytes of a name (a length, then the bytes) from `pos`.
+fn :: wasm name len [Int] Int => Int
+      wasm name len c pos =  (wasm uleb len c pos) + (wasm uleb at c pos)
+
+-- The bytes of limits from `pos`: a flag (1: a maximum follows), the minimum, the maximum.
+fn :: wasm limits len [Int] Int => Int
+      wasm limits len c pos =
+        | c_(pos) == 1 => 1 + (wasm uleb len c (pos + 1)) + (wasm uleb len c (pos + 1 + (wasm uleb len c (pos + 1))))
+        | otherwise => 1 + (wasm uleb len c (pos + 1))
+
+-- The number of imported globals among `n` imports from `pos`. Kinds: 0 function (a type),
+-- 1 table (a type and limits), 2 memory (limits), 3 global (a type and its mutability).
+fn :: wasm imported globals [Int] Int Int Int => Int
+      wasm imported globals _ _ 0 acc =  acc
+      wasm imported globals c pos n acc =
+        d = pos + (wasm name len c pos)
+        k = d + (wasm name len c d)
+        c_(k) ->
+          | 0 => wasm imported globals c (k + 1 + (wasm uleb len c (k + 1))) (n - 1) acc
+          | 1 => wasm imported globals c (k + 2 + (wasm limits len c (k + 2))) (n - 1) acc
+          | 2 => wasm imported globals c (k + 1 + (wasm limits len c (k + 1))) (n - 1) acc
+          | otherwise => wasm imported globals c (k + 3) (n - 1) (acc + 1)
+
+-- The end of a constant expression from `pos`: past its 0x0B. A global of the runtime is set by
+-- `i32.const`, `i64.const` or `global.get`; any other operation stops the build, named.
+fn :: wasm expr end [Int] Int => Int
+      wasm expr end c pos =  c_(pos) ->
+        | 11 => pos + 1
+        | 65 => wasm expr end c (pos + 1 + (wasm uleb len c (pos + 1)))
+        | 66 => wasm expr end c (pos + 1 + (wasm uleb len c (pos + 1)))
+        | 35 => wasm expr end c (pos + 1 + (wasm uleb len c (pos + 1)))
+        | otherwise => wasm bad op c_(pos)
+
+fn :: wasm bad op Int => Int
+      wasm bad op code =  wasm bad runtime "an operation {code} in the expression of a global"
+
+-- The value of a constant expression: `i32.const` or `i64.const`.
+fn :: wasm const value [Int] Int => Int
+      wasm const value c pos =
+        | c_(pos) == 65 or c_(pos) == 66 => wasm sleb at c (pos + 1)
+        | otherwise => wasm bad runtime "a global that is not set by a constant"
+
+fn :: wasm bad runtime String => Int
+      wasm bad runtime what =
+        echo "[ridgunc build] Error: the WebAssembly runtime module has {what}; it cannot be linked (src/main/runtime, wasm32)"
+        sys exit 1
+        0
+
+-- Global `g` of the section from `pos`, with `g` counted from the first global of the section:
+-- its type (value type, mutability), then its expression.
+fn :: wasm global at [Int] Int Int => Int
+      wasm global at c pos g =
+        | g == 0 => wasm const value c (pos + 2)
+        | otherwise => wasm global at c (wasm expr end c (pos + 2)) (g - 1)
+
+-- The value of the constant that initialises global `g` (its index: the imported globals first).
 fn :: wasm global init [WasmSection] Int => Int
       wasm global init secs g =
+        imp = wasm section of 2 secs
+        n_imp = wasm imported globals imp (wasm uleb len imp 0) (wasm count of imp) 0
         c = wasm section of 6 secs
-        wasm global skip c (wasm uleb len c 0) g
+        wasm global at c (wasm uleb len c 0) (g - n_imp)
 
--- The minimum size of the module's first table (0 when it has none).
+-- The minimum size of the module's first table (0 when it has none): after the count, the
+-- reference type, then its limits (a flag, the minimum).
 fn :: wasm table min [WasmSection] => Int
       wasm table min secs =  (wasm section of 4 secs) ->
         | [] => 0
-        | c => wasm uleb at c 3
+        | c => wasm uleb at c ((wasm uleb len c 0) + 2)

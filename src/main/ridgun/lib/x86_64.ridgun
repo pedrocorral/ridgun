@@ -678,13 +678,6 @@ fn :: build x8664 rt kernel => [Int]
 -- 4209847, rt 5 clone_slot, rt 15 make_list.
 -- Assembly source and how to rebuild the bytes: docs/etc/gentensor.md.
 
-fn :: x86 gt conv size Int => Int
-      x86 gt conv size 0 =  206
-      x86 gt conv size 1 =  253
-      x86 gt conv size 2 =  253
-      x86 gt conv size 3 =  223
-      x86 gt conv size 5 =  230
-      x86 gt conv size _ =  291
 
 -- ── Builtins 90-99 (tensor slices and bit operations, agent replies) ──
 -- LLVM implements these builtins as IR helpers in `llvm.ridgun`; the runtime
@@ -702,144 +695,23 @@ fn :: x86 gt conv size Int => Int
 --   98 `@__rg_builtin_chan_try_recv_tagged` 99 `@__rg_builtin_list_extract_tid`
 -- Assembly source and how to rebuild the bytes: docs/etc/gentensor.md.
 
-fn :: x86 builtin size Int => Int
-      x86 builtin size 90 = 373
-      x86 builtin size 91 = 124
-      x86 builtin size 191 = 124
-      x86 builtin size 92 = 282
-      x86 builtin size 93 = 133
-      x86 builtin size 94 = 263
-      x86 builtin size 95 = 136
-      x86 builtin size 96 = 12
-      x86 builtin size 97 = 128
-      x86 builtin size 98 = 781
-      x86 builtin size 99 = 628
-      x86 builtin size 50 = 85
-      x86 builtin size 32 = 208
-      x86 builtin size 57 = 181
-      x86 builtin size 58 = 77
-      x86 builtin size 59 = 110
-      x86 builtin size _ = 0
 
 -- OPT-019 tail call to another function (`NTailCallFn fid start count cs`):
 --   rg_tco_copy moves the arguments to slots 0..count-1 and drops every other
 --   slot; the arguments move to the base of a frame of the callee's size
 --   (rsp = rbp - frame size cs); slots count..cs-1 are zeroed (rep stosq);
 --   then a jump to the callee's body, after its 42-byte prologue. The callee
---   returns straight to our caller. Up to 32 arguments (rg_tco_copy).
+--   returns straight to our caller. Any number of arguments: each moves with 32-bit
+--   displacements (16 bytes), and rg_tco_copy takes the count. Up to 1.1.30 at most 32, a
+--   number with no reason found; above it the call kept its frame (ADR-0032 rule 6).
 fn :: x86 tail fn ok Int Int => Bool
-      x86 tail fn ok count cs =  count >= 0 and count <= 32 and cs >= count
+      x86 tail fn ok count cs =  count >= 0 and cs >= count
 
--- ── Fixed-Width Instruction Size Table (Pass 1) ──────────────
-
-fn :: x8664 instr size RNativeInstr       => Int
-      x8664 instr size (NLabel _)         =  0
-      x8664 instr size (NJump _)          =  5
-      x8664 instr size (NJumpIfZero _)    =  9
-      x8664 instr size (NJumpIfNonZero _) =  9
-      x8664 instr size (NLoadImmInt _)    =  10
-      x8664 instr size (NLoadImmRaw _)    =  10
-      x8664 instr size (NLoadRealLit _ _) =  25
-      x8664 instr size (NLoadStrLit _ _)  =  25
-      x8664 instr size (NLoadAdt0 _ _)    =  25
-      x8664 instr size (NCloneSlot _)     =  13
-      x8664 instr size (NMoveSlot _)      =  13
-      x8664 instr size (NPeekSlot _)      =  8
-      x8664 instr size (NForgetSlot _)    =  12
-      x8664 instr size (NStoreSlot _)     =  16
-      x8664 instr size (NRebindSlot _)    =  16
-      x8664 instr size (NCmmDropSlot _)   =  13
-      x8664 instr size NDropVal           =  8
-      x8664 instr size (NClearLocals _ _) =  28
-      x8664 instr size (NMatchInt _ _)    =  23
-      x8664 instr size (NMatchReal _ _ _) =  33
-      x8664 instr size (NMatchStr _ _ _)  =  33
-      x8664 instr size (NMatchBool _ _)   =  23
-      x8664 instr size (NMatchEmpty _)    =  13
-      x8664 instr size (NMatchNonEmpty _) =  13
-      x8664 instr size (NMatchTuple _ _)  =  23
-      x8664 instr size (NIsPrim _ PrimInt) = 13
-      x8664 instr size (NIsPrim _ PrimBool) = 21
-      x8664 instr size (NIsPrim _ PrimText) = 28
-      x8664 instr size (NIsPrim _ PrimReal) = 28
-      x8664 instr size (NIsPrim _ PrimTensor) = 28
-      x8664 instr size (NMatchAdt _ _ _ _) = 43
-      x8664 instr size (NListHead _)      =  13
-      x8664 instr size (NListTail _)      =  13
-      x8664 instr size (NTupleGet _ _)    =  23
-      x8664 instr size (NTensorDim _ _)  =  25
-      x8664 instr size (NWord1Len _)     =  23
-      x8664 instr size (NWord2Len _)     =  23
-      x8664 instr size (NAdtField _ _)   =  23
-      x8664 instr size (NPackSeq _)       =  18
-      x8664 instr size NRealFromBits      =  103
-      x8664 instr size NRealToBits        =  115
-      x8664 instr size (NIsList _)        =  34
-      x8664 instr size (NIsGen _)         =  38
-      x8664 instr size (NListSet _ _)     =  55
-      x8664 instr size (NListGet _ _)     =  185
-      x8664 instr size (NSortBy _ _)      =  1120
-      x8664 instr size (NGtConv _ mode)   =  8 + (x86 gt conv size (gt conv number mode))
-      x8664 instr size NAsBool            =  8
-      x8664 instr size NNot               =  18
-      x8664 instr size NOut               =  8
-      x8664 instr size (NBinOp _ _)       =  26
-      x8664 instr size (NAdtSet _ _)      =  26
-      x8664 instr size (NMakeList _ _)    =  23
-      x8664 instr size (NMakeTuple _ _)   =  23
-      x8664 instr size (NMakeTensor _ _)  =  23
-      x8664 instr size (NMakeAdt _ _ _ _) =  43
-      x8664 instr size (NEcho _ _)        =  23
-      x8664 instr size (NStrInterp _ _)   =  23
-      x8664 instr size (NIndexBorrowed _ _ k) =
-        | k <= 2 => 229
-        | otherwise => 209
-      x8664 instr size (NIndex _ _ _)     =  209
-      x8664 instr size (NIndexSet _ _ 1)  =  506
-      x8664 instr size (NIndexSet _ _ 2)  =  572
-      x8664 instr size (NIndexSet _ _ _)  =  353
-      x8664 instr size (NSeqSelect _ _)   =  28
-      x8664 instr size (NEinsum _ _ _ _)  =  43
-      x8664 instr size (NTryEinsumReal _ _ _ _) =  2
-      x8664 instr size (NHadamard _ _ _ _) = 46
-      x8664 instr size (NFused _ _ _ _)    = 46
-      x8664 instr size (NTryCpuOp _ _ _)   = 46
-      x8664 instr size NEnterRegion       =  5
-      x8664 instr size (NExitRegion _)    =  18
-      x8664 instr size (NCallFn _ _ _)    =  13
-      x8664 instr size (NCallBuiltin 88 _ _) = 303
-      x8664 instr size (NCallBuiltin 86 _ _) = 63
-      x8664 instr size (NCallBuiltin 87 _ _) = 113
-      x8664 instr size (NCallBuiltin 90 _ _) = 8 + (x86 builtin size 90)
-      x8664 instr size (NCallBuiltin 91 _ _) = 8 + (x86 builtin size 91)
-      x8664 instr size (NCallBuiltin 191 _ _) = 8 + (x86 builtin size 191)
-      x8664 instr size (NCallBuiltin 92 _ _) = 8 + (x86 builtin size 92)
-      x8664 instr size (NCallBuiltin 93 _ _) = 8 + (x86 builtin size 93)
-      x8664 instr size (NCallBuiltin 94 _ _) = 8 + (x86 builtin size 94)
-      x8664 instr size (NCallBuiltin 95 _ _) = 8 + (x86 builtin size 95)
-      x8664 instr size (NCallBuiltin 96 _ _) = x86 builtin size 96
-      x8664 instr size (NCallBuiltin 97 _ _) = 18 + (x86 builtin size 97)
-      x8664 instr size (NCallBuiltin 98 _ _) = 28 + (x86 builtin size 98)
-      x8664 instr size (NCallBuiltin 99 _ _) = 8 + (x86 builtin size 99)
-      x8664 instr size (NCallBuiltin 1 _ _) = 38 + (x86 builtin size 50)
-      x8664 instr size (NCallBuiltin 32 _ 0) = 38 + (x86 builtin size 50)
-      x8664 instr size (NCallBuiltin 32 _ _) = 18 + (x86 builtin size 32)
-      x8664 instr size (NCallBuiltin 33 _ _) = 38 + (x86 builtin size 50)
-      x8664 instr size (NCallBuiltin 50 _ _) = 38 + (x86 builtin size 50)
-      x8664 instr size (NCallBuiltin 57 _ _) = 18 + (x86 builtin size 57)
-      x8664 instr size (NCallBuiltin 58 _ _) = 8 + (x86 builtin size 58)
-      x8664 instr size (NCallBuiltin 59 _ _) = 8 + (x86 builtin size 59)
-      x8664 instr size (NCallRuntime _ _ _) = 33
-      x8664 instr size (NCallBuiltin b_id _ _) =
-        | b_id >= 70 => 40
-        | otherwise => 33
-      x8664 instr size (NCallIndirect1 _ _) = 21
-      x8664 instr size (NCallIndirect2 _ _) = 21
-      x8664 instr size (NTailCall _ _)    =  43
-      x8664 instr size (NTailCallFn _ _ count cs) =
-        | x86 tail fn ok count cs => 68 + (16 * count)
-        | otherwise => 43
-      x8664 instr size NReturn            =  30
+-- The size of an instruction (pass 1): the length of its bytes, the instruction encoded at
+-- address 0 with every label and function at 0. Up to 1.1.30 a table of 101 sizes kept apart from
+-- the encoder had to agree with it clause by clause (ADR-0032 rule 6, backend-inventory row 26).
+fn :: x8664 instr size RNativeInstr => Int
+      x8664 instr size ins =  list len (x8664 encode instr ins 0 0 0 0 [AnyLabelAt 0] [AnyLabelAt 0])
 
 fn :: x8664 scan instrs [RNativeInstr] Int [RLabelEntry] => RScanResult
       x8664 scan instrs [] cur_off labels = ScanResult cur_off labels
@@ -1245,7 +1117,7 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
       x8664 encode instr (NCallBuiltin 50 start_slot _) _ _ _ rodata_vaddr _ _ =
         x86 locked builtin 50 start_slot 2 rodata_vaddr
       x8664 encode instr (NCallBuiltin 57 start_slot _) _ _ _ _ _ fn_table =
-        (x86 lea slot rdi start_slot) :: (x86 mov imm64 rsi (lookup label offset fn_table 2)) :: (x86 builtin bytes 57)
+        (x86 lea slot rdi start_slot) :: (x86 mov imm64 rsi (lookup label offset fn_table spawn dispatch fid)) :: (x86 builtin bytes 57)
       x8664 encode instr (NCallBuiltin 58 start_slot _) _ _ _ _ _ _ =
         (x86 lea slot rdi start_slot) :: (x86 builtin bytes 58)
       x8664 encode instr (NCallBuiltin 59 start_slot _) _ _ _ _ _ _ =

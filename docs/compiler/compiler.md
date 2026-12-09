@@ -282,12 +282,12 @@ Lowers the agent operations. An agent value is a tuple of three: the step functi
 | `typed step mode` | 4680 | When the mode is 2, reads the form the type checker recorded as `:agstep:<name>:<k>` (RG-115) for a lambda or a function value; otherwise keeps the mode. | Reads the mark with `env tensor kind` (line 5256). |
 | `step mode of kind` | 4673 | Maps the text `7` to 7, `8` to 8, anything else to 2. | |
 | `known step mode` | 4685 | Keeps 7 and 8, gives 2 for anything else. | |
-| `add step form marks` | 7444 | Writes the marks `:stform:<k>:<name>` for every function: the state is parameter k and at least one message parameter follows (lines 2015-2016). | Walks the whole program; one mark for each parameter but the last. |
-| `add step form marks for` | 7436 | Writes the marks of one function, one for each parameter that has a parameter after it. | |
-| `step form of` | 7430 | Gives 8 when the return type equals the state type, 7 when the return type is a pair whose first part equals the state type, 2 otherwise. | |
-| `pair form of` | 7414 | Gives 7 when the list has exactly two parts and the first equals the state type; otherwise 2. | |
-| `type key` | 7411 | Trims a type text. The parser stores signatures normalised, so trimming is enough (line 2040). | |
-| `top level parts` | 7421 | Splits a text at the commas that are at bracket depth 0 (`(` and `[` open, `)` and `]` close). | One step for each character. |
+| `add step form marks` | 7446 | Writes the marks `:stform:<k>:<name>` for every function: the state is parameter k and at least one message parameter follows (lines 2015-2016). | Walks the whole program; one mark for each parameter but the last. |
+| `add step form marks for` | 7438 | Writes the marks of one function, one for each parameter that has a parameter after it. | |
+| `step form of` | 7432 | Gives 8 when the return type equals the state type, 7 when the return type is a pair whose first part equals the state type, 2 otherwise. | |
+| `pair form of` | 7416 | Gives 7 when the list has exactly two parts and the first equals the state type; otherwise 2. | |
+| `type key` | 7413 | Trims a type text. The parser stores signatures normalised, so trimming is enough (line 2040). | |
+| `top level parts` | 7423 | Splits a text at the commas that are at bracket depth 0 (`(` and `[` open, `)` and `]` close). | One step for each character. |
 | `stateful mode check` | 4704 | Gives instructions that jump to `ok_lbl` when the mode slot is 2, 7 or 8, and to `fail_lbl` otherwise. | 7 instructions. |
 | `step form branch` | 4714 | Gives instructions that jump to `split_lbl` for mode 7 and `same_lbl` for mode 8; mode 2 falls through to the run-time rule. | 4 instructions. |
 | `stateful agent mode` | 4664 | Gives 1 when the step is a heavy function that is not a local, otherwise 0. | |
@@ -325,10 +325,10 @@ A parameter is borrowed when every clause matches it with a pattern that only re
 | `borrow fixup ins` | 5322 | Gives, for each borrowed parameter: for a local, `NPeekSlot local, NStoreSlot sp+idx`; for another value, `NMoveSlot sp+idx, NStoreSlot scratch, NPeekSlot scratch, NStoreSlot sp+idx` with scratch = sp + count + idx. | Appends to acc. |
 | `borrow drop ins` | 5332 | Gives `NCmmDropSlot sp+count+idx` for each borrowed parameter whose argument is not a local. | Appends to acc. |
 | `lower borrow cleanup` | 5339 | When there are drops: emits `NStoreSlot res`, the drops, `NMoveSlot res`, so the result of the call is kept. Nothing otherwise. | |
-| `borrow pat ok` | 7551 | True for a pattern that only reads the value: a constructor that is not `:tensor-pat:`, not `:as:` and not a primitive type name, a tuple, `_`, `[]`, a string, and a cons pattern whose head and tail pass `borrow sub pat ok`. False for any other pattern. | |
-| `borrow sub pat ok` | 7545 | Inside a list pattern: True when no constructor pattern whose name starts with `:` (a rebuilt-list name, a tensor pattern) is there, at any depth of constructors, cons patterns and tuples. | |
-| `borrow sub pats ok` | 7540 | `borrow sub pat ok` for every pattern of a list. | Not a tail call (`and`). |
-| `borrow nth pat` | 7458 | Gives pattern i of a list, or `PatVar ""` when the list is shorter. | `PatVar ""` is not accepted by `borrow pat ok`, so a missing pattern means "not borrowed". |
+| `borrow pat ok` | 7553 | True for a pattern that only reads the value: a constructor that is not `:tensor-pat:`, not `:as:` and not a primitive type name, a tuple, `_`, `[]`, a string, and a cons pattern whose head and tail pass `borrow sub pat ok`. False for any other pattern. | |
+| `borrow sub pat ok` | 7547 | Inside a list pattern: True when no constructor pattern whose name starts with `:` (a rebuilt-list name, a tensor pattern) is there, at any depth of constructors, cons patterns and tuples. | |
+| `borrow sub pats ok` | 7542 | `borrow sub pat ok` for every pattern of a list. | Not a tail call (`and`). |
+| `borrow nth pat` | 7460 | Gives pattern i of a list, or `PatVar ""` when the list is shorter. | `PatVar ""` is not accepted by `borrow pat ok`, so a missing pattern means "not borrowed". |
 
 
 
@@ -340,31 +340,31 @@ A parameter is borrowed when every clause matches it with a pattern that only re
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `borrow param ok` | 7565 | Takes the clauses and a parameter index. Gives True when the pattern at that index passes `borrow pat ok` in every clause. | A clause with fewer patterns gives `PatVar ""`, so False. |
-| `borrow cases shape ok` | 7536 | Gives True when every clause has exactly `arity` patterns and no `PatSeqBind`. | |
-| `borrow has seq bind` | 7531 | Gives True when a pattern list holds a `PatSeqBind`. | |
-| `borrow mask of` | 7569 | Builds the mask of a function: adds `borrow pow i` for each parameter i that `borrow param ok` accepts. | Walks the clauses once for each parameter. |
-| `fn borrow mask` | 7575 | Gives the mask of one function, or 0. It is 0 when the name starts with `__`, is in the excluded set, is an overloadable operator, has an arity below 1 or above 20, has a clause of another shape, or refers to its own name (a recursive function never borrows). | Walks the clauses with `collect refs cases` (linear scan for each name). Looks the arity up to four times. |
-| `put borrow mask` | 7448 | Stores a mask above 0 in the map under `"#b " + name`; gives the map back otherwise. | |
-| `borrow tail targets` | 7395 | Collects the names called in tail position of an expression (a call, the last statement of a block, guard bodies, the body of a `where`). A borrowed call drops scratch values after the call, so it cannot be a jump; functions called in tail position therefore never borrow. | `acc :: [f]`; duplicates are kept. |
-| `borrow tail stmts` | 7380 | Same for a block: looks only at the last statement when it is an expression. | |
-| `borrow tail guards` | 7385 | Same for each guard body. | |
-| `borrow tail cases` | 7402 | Same for the guards and the body of each clause. | |
-| `borrow tail fns` | 7406 | Same for every function of the program. | Walks the whole program. |
-| `borrow masks` | 7600 | Gives the map with the mask of every function: the first masks (`borrow first masks`), settled until none changes (`borrow settle`), then stored in the map (`borrow put masks`). Functions in `excluded` (function values, partial application, dispatch by name, agents, entry points, tail-call targets) never borrow. A parameter is not borrowed either when a clause gives a part of it away. | Walks the whole program once for each round of the settling. |
-| `borrow first masks` | 7585 | Puts the first mask of every function (`fn borrow mask`) in a map by name; a mask of 0 is not put (`borrow keep mask`). | Walks the whole program. |
-| `borrow keep mask` | 7526 | Stores a mask above 0 under the name; gives the map back otherwise. | |
-| `borrow put masks` | 7453 | For every function: stores its settled mask in the result map with `put borrow mask`. | |
-| `borrow settle` | 7521 | Runs `borrow settle pass` again and again until a pass changes no mask: with 0 changes gives the masks, else settles the new masks. Comment: taking a borrow away changes who owns the arguments of the callers' callers; the masks only lose bits. | Each round walks all the functions. |
-| `borrow settle pass` | 7512 | One pass over the functions: `old` is read, `acc` takes the masks that lost a bit, `changed` counts them. A function with a mask above 0 has its kept bits worked out with `borrow kept bits`. | Looks the mask of a function up twice. |
-| `borrow settle step` | 7506 | Goes on with the pass: stores the kept bits and adds 1 to `changed` when they differ from the mask. | |
-| `borrow kept bits` | 7500 | Gives the bits of a mask that stay: bit `i` stays when no clause gives a part of parameter `i` away (`borrow cases give part`). | Stops at the first power of two above the mask. |
-| `borrow cases give part` | 7495 | True when a clause gives away a part of its parameter `i`: checks its guards and its body with the names the pattern of that parameter binds (`move part pat names`). | Not a tail call (`or`). |
-| `borrow exprs give` | 7490 | True when one expression of a list gives a part away (`borrow expr gives`). False for an empty list of parts. | |
-| `borrow expr gives` | 7483 | True when the expression gives a part away: a part is an operand of `::`, or an argument of a call that the callee owns (`borrow args give`, with the mask of the callee); also looks inside the operands, the arguments and the children. | Comment on `borrow masks`: the caller of a borrowing function keeps the value, so the part has two holders and a `::` on it copies the list each time (docs/compiler/FINDINGS.md, B26). |
-| `borrow callee owns` | 7476 | True for a call that can keep its arguments: a function of the program. False for an empty name, a name that starts with `#`, `__` or `:`, a constructor (upper-case name) and a builtin (`builtin call id` 0 or more). | Comment: a constructor only stores its arguments, a builtin only reads them. |
-| `borrow args give` | 7468 | True when an argument is a part (`borrow is part`) and the callee does not borrow that argument (its bit in the mask is 0). Always False when the callee does not own its arguments (last parameter False). | Not a tail call (`or`). |
-| `borrow is part` | 7464 | True for a variable whose name is in the list of parts. | `list contains`. |
+| `borrow param ok` | 7567 | Takes the clauses and a parameter index. Gives True when the pattern at that index passes `borrow pat ok` in every clause. | A clause with fewer patterns gives `PatVar ""`, so False. |
+| `borrow cases shape ok` | 7538 | Gives True when every clause has exactly `arity` patterns and no `PatSeqBind`. | |
+| `borrow has seq bind` | 7533 | Gives True when a pattern list holds a `PatSeqBind`. | |
+| `borrow mask of` | 7571 | Builds the mask of a function: adds `borrow pow i` for each parameter i that `borrow param ok` accepts. | Walks the clauses once for each parameter. |
+| `fn borrow mask` | 7577 | Gives the mask of one function, or 0. It is 0 when the name starts with `__`, is in the excluded set, is an overloadable operator, has an arity below 1 or above 20, has a clause of another shape, or refers to its own name (a recursive function never borrows). | Walks the clauses with `collect refs cases` (linear scan for each name). Looks the arity up to four times. |
+| `put borrow mask` | 7450 | Stores a mask above 0 in the map under `"#b " + name`; gives the map back otherwise. | |
+| `borrow tail targets` | 7397 | Collects the names called in tail position of an expression (a call, the last statement of a block, guard bodies, the body of a `where`). A borrowed call drops scratch values after the call, so it cannot be a jump; functions called in tail position therefore never borrow. | `acc :: [f]`; duplicates are kept. |
+| `borrow tail stmts` | 7382 | Same for a block: looks only at the last statement when it is an expression. | |
+| `borrow tail guards` | 7387 | Same for each guard body. | |
+| `borrow tail cases` | 7404 | Same for the guards and the body of each clause. | |
+| `borrow tail fns` | 7408 | Same for every function of the program. | Walks the whole program. |
+| `borrow masks` | 7602 | Gives the map with the mask of every function: the first masks (`borrow first masks`), settled until none changes (`borrow settle`), then stored in the map (`borrow put masks`). Functions in `excluded` (function values, partial application, dispatch by name, agents, entry points, tail-call targets) never borrow. A parameter is not borrowed either when a clause gives a part of it away. | Walks the whole program once for each round of the settling. |
+| `borrow first masks` | 7587 | Puts the first mask of every function (`fn borrow mask`) in a map by name; a mask of 0 is not put (`borrow keep mask`). | Walks the whole program. |
+| `borrow keep mask` | 7528 | Stores a mask above 0 under the name; gives the map back otherwise. | |
+| `borrow put masks` | 7455 | For every function: stores its settled mask in the result map with `put borrow mask`. | |
+| `borrow settle` | 7523 | Runs `borrow settle pass` again and again until a pass changes no mask: with 0 changes gives the masks, else settles the new masks. Comment: taking a borrow away changes who owns the arguments of the callers' callers; the masks only lose bits. | Each round walks all the functions. |
+| `borrow settle pass` | 7514 | One pass over the functions: `old` is read, `acc` takes the masks that lost a bit, `changed` counts them. A function with a mask above 0 has its kept bits worked out with `borrow kept bits`. | Looks the mask of a function up twice. |
+| `borrow settle step` | 7508 | Goes on with the pass: stores the kept bits and adds 1 to `changed` when they differ from the mask. | |
+| `borrow kept bits` | 7502 | Gives the bits of a mask that stay: bit `i` stays when no clause gives a part of parameter `i` away (`borrow cases give part`). | Stops at the first power of two above the mask. |
+| `borrow cases give part` | 7497 | True when a clause gives away a part of its parameter `i`: checks its guards and its body with the names the pattern of that parameter binds (`move part pat names`). | Not a tail call (`or`). |
+| `borrow exprs give` | 7492 | True when one expression of a list gives a part away (`borrow expr gives`). False for an empty list of parts. | |
+| `borrow expr gives` | 7485 | True when the expression gives a part away: a part is an operand of `::`, or an argument of a call that the callee owns (`borrow args give`, with the mask of the callee); also looks inside the operands, the arguments and the children. | Comment on `borrow masks`: the caller of a borrowing function keeps the value, so the part has two holders and a `::` on it copies the list each time (docs/compiler/FINDINGS.md, B26). |
+| `borrow callee owns` | 7478 | True for a call that can keep its arguments: a function of the program. False for an empty name, a name that starts with `#`, `__` or `:`, a constructor (upper-case name) and a builtin (`builtin call id` 0 or more). | Comment: a constructor only stores its arguments, a builtin only reads them. |
+| `borrow args give` | 7470 | True when an argument is a part (`borrow is part`) and the callee does not borrow that argument (its bit in the mask is 0). Always False when the callee does not own its arguments (last parameter False). | Not a tail call (`or`). |
+| `borrow is part` | 7466 | True for a variable whose name is in the list of parts. | `list contains`. |
 | `borrow forget ins` | 7031 | Gives `NForgetSlot i` for each borrowed parameter i. | |
 | `add borrow forgets` | 7021 | Callee side: puts the forget instructions before every `NReturn` and every `NTailCallFn`, and once more after the last instruction. | Walks the instructions of the function; builds a reversed list and reverses it once. |
 | `lower call expr` | 5374 | Lowers a call by name. In order: `__cpuvar__` gives unit; a name starting with `__cpu__` gives its first argument; `__chain__` and a local function value go to `lower indirect call slots`; agent calls and tensor helpers go to their own functions; `sys_os` and `sys_arch` give `NLoadAdt0 -2 0` and `NLoadAdt0 -1 0`; a primitive type name on one argument gives the argument; a record field with more arguments is a field call then an indirect call; a getter is a named field read; a function of one parameter (not a field, not a constructor) called with more arguments is called with the first, and its result is called with the others (through `__chain__`; docs/compiler/FINDINGS.md, A12); a capitalised name is a constructor; `map`, `filter`, `fold` and their `\|\|`, `seq_`, `par_` forms go to the closure-aware helpers; `str_to_int` goes to the helper `__rg_s2i_wide` when it exists; `send_through` and `chan_send` copy the message when `msg needs copy` says so; a builtin gives `NCallBuiltin id sp count`; any other call goes to `lower direct or partial call`. | Builtin ids: 91 (`str_char_at` on a local String, read from its slot with no argument copy), 116 (`sys_call`, padded to 7 arguments). A wrapable builtin with too few arguments is not a builtin call: it goes to the partial-call path. |
@@ -608,14 +608,14 @@ Finds which functions the entry point reaches, so that only those are lowered. T
 | `collect refs expr` | 2326 | Adds to the list every name an expression refers to: variables, called names, the tag of each binary operator. `:typed-tensor:` with a polymorphic element type also adds `__rg_gt_poly`. | `add unique str` scans the list for each name: square of the number of different names. |
 | `collect refs expr list` | 2320 | Same for a list of expressions. | |
 | `collect refs cases` | 2335 | Same for the guards and bodies of the clauses. | |
-| `fn refs map lookup` | 7302 | Gives the names stored for a key; `[]` when the key is absent (`name map get`). | One search. |
-| `fn refs map insert` | 7272 | Stores or replaces the names of a key (`name map put`). | Builds the path to the key again. |
-| `build fn refs map` | 7290 | Stores the references of every function. | Walks the whole program. |
-| `expand reachable worklist` | 7305 | Gives the set of names reached from the work list: takes a name, skips it when visited, otherwise adds it and puts its references on the work list. | |
-| `filter reachable fndefs` | 7313 | Keeps the functions whose name is in the set, in their order. | Prepends and reverses once. |
+| `fn refs map lookup` | 7304 | Gives the names stored for a key; `[]` when the key is absent (`name map get`). | One search. |
+| `fn refs map insert` | 7274 | Stores or replaces the names of a key (`name map put`). | Builds the path to the key again. |
+| `build fn refs map` | 7292 | Stores the references of every function. | Walks the whole program. |
+| `expand reachable worklist` | 7307 | Gives the set of names reached from the work list: takes a name, skips it when visited, otherwise adds it and puts its references on the work list. | |
+| `filter reachable fndefs` | 7315 | Keeps the functions whose name is in the set, in their order. | Prepends and reverses once. |
 | `collect fn names` | 2487 | Gives the names of the functions. | Not a tail call. |
-| `find entry fn name` | 7264 | Gives `main` or `demo_all`, whichever comes first in the list; otherwise the last function without parameters; otherwise the fallback. | |
-| `disp add name` | 7332 | Adds a name to the set of the functions that can be called by their name at run time, when the name is a function (`ar_map` has it) and is not a parameter of the clause. | Comment: the set is also the set of functions that do not borrow; a name bound inside the body still goes in (docs/compiler/FINDINGS.md, B12). `list contains` on the parameters. |
+| `find entry fn name` | 7266 | Gives `main` or `demo_all`, whichever comes first in the list; otherwise the last function without parameters; otherwise the fallback. | |
+| `disp add name` | 7334 | Adds a name to the set of the functions that can be called by their name at run time, when the name is a function (`ar_map` has it) and is not a parameter of the clause. | Comment: the set is also the set of functions that do not borrow; a name bound inside the body still goes in (docs/compiler/FINDINGS.md, B12). `list contains` on the parameters. |
 
 ## Dynamic Dispatch Target Collection (lines 4475-4680)
 
@@ -623,12 +623,12 @@ Finds the functions that can be called by name at run time and builds the three 
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `collect disp par items` | 7349 | Adds the name of each call in a parallel pipe to the set (`disp add name`), then looks inside its arguments. | |
-| `collect disp expr` | 7356 | Adds to the set, through `disp add name` (only the name of a function goes in): every string literal, every variable that is not a parameter of the clause, the target of `__unpack2__`, the name of a call with some but not all of its arguments, and what `where` and parallel pipes add. | Comment on `disp add name`: up to 1.0.68 every string and variable of the program went into the set (docs/compiler/FINDINGS.md, B12). |
-| `collect disp expr list` | 7338 | Same for a list of expressions. | |
-| `collect disp where` | 7342 | Adds the name of a call on the right side of each `where` binding (`disp add name`), then looks inside. | |
-| `collect disp cases` | 7369 | Same for the guards and bodies of the clauses, with the variables of the patterns of each clause as its parameters. | |
-| `collect disp fndefs` | 7375 | Same for every function. | Walks the whole program. |
+| `collect disp par items` | 7351 | Adds the name of each call in a parallel pipe to the set (`disp add name`), then looks inside its arguments. | |
+| `collect disp expr` | 7358 | Adds to the set, through `disp add name` (only the name of a function goes in): every string literal, every variable that is not a parameter of the clause, the target of `__unpack2__`, the name of a call with some but not all of its arguments, and what `where` and parallel pipes add. | Comment on `disp add name`: up to 1.0.68 every string and variable of the program went into the set (docs/compiler/FINDINGS.md, B12). |
+| `collect disp expr list` | 7340 | Same for a list of expressions. | |
+| `collect disp where` | 7344 | Adds the name of a call on the right side of each `where` binding (`disp add name`), then looks inside. | |
+| `collect disp cases` | 7371 | Same for the guards and bodies of the clauses, with the variables of the patterns of each clause as its parameters. | |
+| `collect disp fndefs` | 7377 | Same for every function. | Walks the whole program. |
 | `build spawn dispatch entry` | 3389 | Builds the start of `__rg_dispatch_spawn`: the case of the name `__rg_par_eval__` (a pair of name and argument is unpacked), the case of a closure (a tuple of 2, called with `NCallIndirect2`), then the alternatives of `build spawn dispatch instrs`. | |
 | `build spawn dispatch instrs` | 3356 | Adds one alternative for each function in the set: `NMatchStr` on the name, the argument unpacked from a tuple when needed, `NCallFn`, `NReturn`. A function of four parameters or more: `NMatchTuple 1 arity`, the items into the slots from 2 on (`build spawn unpack tuple`), `NCallFn`. The end returns unit. | At run time the names are compared one after the other. |
 | `build spawn unpack tuple` | 3350 | Gives the instructions that put item `idx` of the tuple in slot 1 into slot `2 + idx`, for every item up to `count`: the arguments of the call. | Not a tail call: `[...] :: (rec)`. |
@@ -652,9 +652,9 @@ Finds the functions that can be called by name at run time and builds the three 
 | `collect builtin val fndefs` | 2516 | Same for every function. | Walks the whole program. |
 | `call id of` | 2473 | Comment: the lowering number of a call: a built-in's (`builtin call id`, the registry), or 168 for the internal form `__rg_field_put`. Every phase of the lowering asks this. | |
 | `build builtin wrapper fndefs` | 2529 | Builds a wrapper for each collected builtin that no function of the program names. | Not a tail call. |
-| `build sink drain instrs` | 7604 | For each sink name: `NCallFn fid 1 0`, store in slot 1, the instructions of `emit sink flush or state False 1 label`, `NDropVal`. | Labels go up by 10 for each sink. Not a tail call. |
-| `idem sink names` | 7619 | Gives the `idem ::` functions without parameters whose return type starts with `SinkAgent`. FR-COMP-035 point 2: such an agent is the agent of the whole program; when `main` ends its messages are handled, the last one declared first. | `cpu has fn` scans all functions for each such function. |
-| `build main wrapper with drains` | 7610 | Builds `__rg_entry_main`: calls the entry function and returns; with sinks, keeps the result in slot 0, drains the sinks, then returns it. | The frame has 2 slots, or 20 with sinks. |
+| `build sink drain instrs` | 7606 | For each sink name: `NCallFn fid 1 0`, store in slot 1, the instructions of `emit sink flush or state False 1 label`, `NDropVal`. | Labels go up by 10 for each sink. Not a tail call. |
+| `idem sink names` | 7621 | Gives the `idem ::` functions without parameters whose return type starts with `SinkAgent`. FR-COMP-035 point 2: such an agent is the agent of the whole program; when `main` ends its messages are handled, the last one declared first. | `cpu has fn` scans all functions for each such function. |
+| `build main wrapper with drains` | 7612 | Builds `__rg_entry_main`: calls the entry function and returns; with sinks, keeps the result in slot 0, drains the sinks, then returns it. | The frame has 2 slots, or 20 with sinks. |
 
 ## 64-bit `str_to_int` (RG-113) (lines 4681-4808)
 
@@ -682,9 +682,9 @@ The runtime builtin (id 13) parses correctly but tags its result without heap-bo
 | `fndefs of program` | 2034 | Gives the functions of a `Program`. | |
 | `has fndef named` | 2340 | Gives True when a function of the list has the name. | |
 | `with s2i helper` | 2437 | Adds the helper functions unless `__rg_s2i_wide` is already there. | `fns :: helper` builds the list once. |
-| `add s2i ref` | 7287 | Stores in the references map that `str_to_int` refers to the helper, so that the helper is reached when `str_to_int` is used. | |
-| `fndefs call s2i` | 7169 | Gives True when a function refers to `str_to_int`. | Collects all the references of each function until one is found. |
-| `lib with s2i helper` | 7175 | For a library: adds the helper only when a function refers to `str_to_int`. | |
+| `add s2i ref` | 7289 | Stores in the references map that `str_to_int` refers to the helper, so that the helper is reached when `str_to_int` is used. | |
+| `fndefs call s2i` | 7171 | Gives True when a function refers to `str_to_int`. | Collects all the references of each function until one is found. |
+| `lib with s2i helper` | 7177 | For a library: adds the helper only when a function refers to `str_to_int`. | |
 | `is shadowable builtin name` | 2005 | Gives True when the name is a builtin (`builtin call id`), a built-in function of the registry (`is builtin fn`) or an agent call name. | |
 | `shadowed builtin names` | 2008 | Gives the functions of the program named like a builtin. ADR-0008: a user definition shadows a builtin of the same name. | Not a tail call. |
 | `shadow name` | 1925 | Gives `__user__` and the name when the name is in the set and is not a local of the clause; the name otherwise. | `list contains` on the locals. |
@@ -701,18 +701,18 @@ A processor operation `f` (parser.ridgun) becomes two functions: `f_cpuportable`
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `with cpu units` | 7745 | Replaces each processor operation by the two functions; other functions stay. The clauses of the portable form go through `cpu self calls` and then `cpu flat rows cases`, with the row sizes of the parameters (`cpu row sizes` of `cpu types of`). | `cpu index of` scans the operation names for each function, twice for an operation. Not a tail call. |
-| `cpu row sizes` | 7731 | For each parameter type: the size of its rows for a table of rows (`CtTbl` with a size of 64 or less); 0 for any other type. | Appends at the end (`acc :: [k]`). Tail call. |
-| `cpu flat rows cases` | 7711 | Applies `cpu flat rows` to the guards and to the body of each clause of the portable form, with the names of its patterns (`cpu pat names`). | Not a tail call. `cpu pat names` runs for each guard and once more for the body. |
-| `cpu flat rows` | 7705 | A row read `:tensor-row-slice:` or a row write `:tensor-set-row:` on a variable that is a parameter with a row size above 0 gets that size as one more argument (`EInt k`); its row and its value are rewritten inside. Every other expression is rebuilt with `expr map kids`. | Comment: the row says its size so that the runtime can take a table of one dimension too, as the vector code does (`rg_cpu_rows`). `lower tensor helper` lowers the forms with a size to builtins 164 and 165. |
-| `cpu row size of` | 7699 | Gives the row size at the place of the name `t` in the list of names; 0 when the name is not there. | Walks the two lists together. |
+| `with cpu units` | 7747 | Replaces each processor operation by the two functions; other functions stay. The clauses of the portable form go through `cpu self calls` and then `cpu flat rows cases`, with the row sizes of the parameters (`cpu row sizes` of `cpu types of`). | `cpu index of` scans the operation names for each function, twice for an operation. Not a tail call. |
+| `cpu row sizes` | 7733 | For each parameter type: the size of its rows for a table of rows (`CtTbl` with a size of 64 or less); 0 for any other type. | Appends at the end (`acc :: [k]`). Tail call. |
+| `cpu flat rows cases` | 7713 | Applies `cpu flat rows` to the guards and to the body of each clause of the portable form, with the names of its patterns (`cpu pat names`). | Not a tail call. `cpu pat names` runs for each guard and once more for the body. |
+| `cpu flat rows` | 7707 | A row read `:tensor-row-slice:` or a row write `:tensor-set-row:` on a variable that is a parameter with a row size above 0 gets that size as one more argument (`EInt k`); its row and its value are rewritten inside. Every other expression is rebuilt with `expr map kids`. | Comment: the row says its size so that the runtime can take a table of one dimension too, as the vector code does (`rg_cpu_rows`). `lower tensor helper` lowers the forms with a size to builtins 164 and 165. |
+| `cpu row size of` | 7701 | Gives the row size at the place of the name `t` in the list of names; 0 when the name is not there. | Walks the two lists together. |
 | `cpu portable name` | 4157 | Gives the name of the portable function named in `:cpu:`: the name of an `EVar` or the head of an `ECall`; "" for another expression. | Comment: the name of a function without parameters is read as a call of it by the time the form is lowered. |
-| `cpu self calls` | 7722 | Rewrites the clauses of the portable form so that it calls itself, not `:cpu:`. | Not a tail call. |
-| `cpu self call` | 7716 | A call of `name` becomes a call of `name_cpuportable`; other expressions are rewritten inside. | |
-| `cpu unit pats` | 7256 | Gives the patterns `cpu_p0`, `cpu_p1`, ... one for each parameter. | Not a tail call. |
-| `cpu unit vars` | 7260 | Gives the variables `cpu_p0`, `cpu_p1`, ... one for each parameter. | Not a tail call. |
-| `with cpu infos` | 7759 | Copies the facts of the type checker about `f` for `f_cpuportable`. | Each fact is tested against each operation name. The result is in reverse order. |
-| `cpu info copies` | 7752 | For a fact that starts with `name` and a bar, adds the same fact for `name_cpuportable`; stops at the first name that fits. | |
+| `cpu self calls` | 7724 | Rewrites the clauses of the portable form so that it calls itself, not `:cpu:`. | Not a tail call. |
+| `cpu self call` | 7718 | A call of `name` becomes a call of `name_cpuportable`; other expressions are rewritten inside. | |
+| `cpu unit pats` | 7258 | Gives the patterns `cpu_p0`, `cpu_p1`, ... one for each parameter. | Not a tail call. |
+| `cpu unit vars` | 7262 | Gives the variables `cpu_p0`, `cpu_p1`, ... one for each parameter. | Not a tail call. |
+| `with cpu infos` | 7761 | Copies the facts of the type checker about `f` for `f_cpuportable`. | Each fact is tested against each operation name. The result is in reverse order. |
+| `cpu info copies` | 7754 | For a fact that starts with `name` and a bar, adds the same fact for `name_cpuportable`; stops at the first name that fits. | |
 
 ## Idem functions (FR-COMP-035) (lines 4854-5026)
 
@@ -723,22 +723,22 @@ A processor operation `f` (parser.ridgun) becomes two functions: `f_cpuportable`
 | `idem names` | 374 | Gives the functions that have a marker `name_idemmark_v0`, in program order: each name that ends with that suffix (`name has suffix`) gives the name without it. | One walk. Comment: up to 1.0.66 each function asked the whole list for its marker. |
 | `name has suffix` | 361 | True when a name is longer than the suffix and ends with it. | |
 | `idem body name` | 4507 | Gives the name of the body function from a variable or a call; "" otherwise. | |
-| `with idem units` | 7672 | Replaces each idem function by `name_idembody` and the `:idem:` function; other functions stay. | `cpu index of` scans the names for each function. Not a tail call. |
-| `with idem infos` | 7686 | Copies the facts of the type checker about `f` for `f_idembody`. | Each fact is tested against each name. The result is in reverse order. |
-| `idem info copies` | 7679 | For a fact that starts with `name` and a bar, adds the same fact for `name_idembody`; stops at the first name that fits. | |
+| `with idem units` | 7674 | Replaces each idem function by `name_idembody` and the `:idem:` function; other functions stay. | `cpu index of` scans the names for each function. Not a tail call. |
+| `with idem infos` | 7688 | Copies the facts of the type checker about `f` for `f_idembody`. | Each fact is tested against each name. The result is in reverse order. |
+| `idem info copies` | 7681 | For a fact that starts with `name` and a bar, adds the same fact for `name_idembody`; stops at the first name that fits. | |
 | `idem errors` | 357 | Gives the error messages for the parameters of the idem functions. An argument of an idem function is compared by value: an agent or a function is not. | `cpu find fn` for each name. |
 | `idem param errors` | 350 | Adds a message for each parameter type that contains `Agent`, `=>` or `Channel`. | |
-| `lower program to native` | 7773 | Entry point for a program. Finds the processor operations (`cpu operation names`) and goes on with `lower cpu program to native`. | |
-| `lower cpu program to native` | 7763 | With no processor operation: `lower idem program to native`. Else finds the units (`cpu unit names`), replaces them (`with cpu units`), copies their facts (`with cpu infos`), and goes on with `lower idem program to native`. | |
-| `lower idem program to native` | 7695 | Finds the idem functions (`idem names`) and goes on with `lower idem program with`. | |
-| `lower idem program with` | 7690 | With no idem function: `lower plain program to native`. Else replaces the idem functions (`with idem units`), copies their facts (`with idem infos`), and goes on with `lower plain program to native`. | |
-| `lower plain program to native` | 7625 | Lowers a whole program to `NativeProg`. Steps: rename shadowed builtins; add the tensor and `str_to_int` helpers; find the entry; keep the reachable functions; add builtin wrappers; prepare and optimise (`prep fndef list`, `opt fndef list`); keep the reachable functions again; build the string pool, the function table (ids from 5; 1 to 4 are the entry wrapper and the three dispatch functions), the id, arity, heavy and field maps; find the dispatch set; compute the borrow masks and the unit, getter and step-form marks; lower every function and getter; fill the frame sizes of tail calls. | Walks the whole program many times. Builds the references map twice. `__rg_dispatch_spawn` has `spawn dispatch slots` slots; `__rg_dispatch_call2` has 9 slots or 4 + the highest arity, and gets the set of the functions and fields that can give a function (`fns giving functions`, `fields giving functions`). |
+| `lower program to native` | 7775 | Entry point for a program. Finds the processor operations (`cpu operation names`) and goes on with `lower cpu program to native`. | |
+| `lower cpu program to native` | 7765 | With no processor operation: `lower idem program to native`. Else finds the units (`cpu unit names`), replaces them (`with cpu units`), copies their facts (`with cpu infos`), and goes on with `lower idem program to native`. | |
+| `lower idem program to native` | 7697 | Finds the idem functions (`idem names`) and goes on with `lower idem program with`. | |
+| `lower idem program with` | 7692 | With no idem function: `lower plain program to native`. Else replaces the idem functions (`with idem units`), copies their facts (`with idem infos`), and goes on with `lower plain program to native`. | |
+| `lower plain program to native` | 7627 | Lowers a whole program to `NativeProg`. Steps: rename shadowed builtins; add the tensor and `str_to_int` helpers; find the entry; keep the reachable functions; add builtin wrappers; prepare and optimise (`prep fndef list`, `opt fndef list`); keep the reachable functions again; build the string pool, the function table (ids from 5; 1 to 4 are the entry wrapper and the three dispatch functions), the id, arity, heavy and field maps; find the dispatch set; compute the borrow masks and the unit, getter and step-form marks; lower every function and getter; fill the frame sizes of tail calls. | Walks the whole program many times. Builds the references map twice. `__rg_dispatch_spawn` has `spawn dispatch slots` slots; `__rg_dispatch_call2` has 9 slots or 4 + the highest arity, and gets the set of the functions and fields that can give a function (`fns giving functions`, `fields giving functions`). |
 | `tail callee slots` | 7120 | Stores the frame size of each native function under its id as text. OPT-019: `NTailCallFn` carries the callee's frame size, which the x86-64 encoder needs to resize the frame before the jump; callees are lowered after their callers, so it is filled in at the end. | |
 | `instrs have tail call fn` | 7100 | Gives True when the list holds an `NTailCallFn`. | |
 | `fill tail call instrs` | 7105 | Puts the callee's frame size into each `NTailCallFn`. | Prepends and reverses once. |
 | `fill tail call fns` | 7111 | Does that for each function that has an `NTailCallFn`; other functions stay as they are. | Walks all the instructions of the program once. |
-| `build lib entry wrapper` | 7180 | Builds `__rg_entry_main` for a library: returns unit when the id is 0, calls the entry function otherwise. | |
-| `lower library to native` | 7184 | Lowers a library to `NativeProg`. As for a program, but: no reachable-function filter (every function is kept), the helper for `str_to_int` only when used, every function and field name is a dispatch target, the entry is `main` when the library has one, no borrow masks and no step-form marks. | Walks the whole library many times. |
+| `build lib entry wrapper` | 7182 | Builds `__rg_entry_main` for a library: returns unit when the id is 0, calls the entry function otherwise. | |
+| `lower library to native` | 7186 | Lowers a library to `NativeProg`. As for a program, but: no reachable-function filter (every function is kept), the helper for `str_to_int` only when used, every function and field name is a dispatch target, the entry is `main` when the library has one, no borrow masks and no step-form marks. | Walks the whole library many times. |
 
 ## A tensor filled from a mutable value (FR-COMP-037, 1.1.0)
 
@@ -762,42 +762,43 @@ The build drivers. They load a source file, tokenize, parse and type-check it, l
 | `emit rglib file` | 193 | Loads the file's own source (`load rg own source`) and the source with its libraries (`load rg with libs`) and passes both to `emit rglib file loaded`. Gives the exit status. | Reads the source twice. |
 | `emit rglib file loaded` | 184 | With an empty own source: prints "empty or missing source file" and gives 1. Otherwise type-checks the full source, parses the own source and calls `emit rglib after check`. | Tokenizes and parses two texts: the full source for the check, the own source for the payload. |
 | `emit rglib after check` | 172 | With no type errors: gives 1 with a message when the program has no functions and no types, else writes the payload to the output path and gives 0. With type errors: prints them and gives 1. | |
-| `file for format` | 7779 | Comment: the back end of a format and a processor of the target (`target.ridgun`): elf, macho, pe for X86_64 or Arm64, wasm. Up to 1.1.30 `emit elf for target`, one clause for each of 23 names. | |
+| `file for format` | 7781 | Comment: the back end of a format and a processor of the target (`target.ridgun`): elf, macho, pe for X86_64 or Arm64, wasm. Up to 1.1.30 `emit elf for target`, one clause for each of 23 names. | |
 | `emit so elf for target` | 7131 | The shared library of a target name: `so for target` of its description. | |
 | `so for target` | 7134 | Applies the target (`on target`) and gives the bytes of `so for format`. | |
-| `so for format` | 7137 | A Mach-O dylib or a PE DLL for X86_64 or Arm64; nothing for any other format (the caller says shared libraries of it are not supported, ADR-0016). | |
+| `unsigned target error`, `unsigned target bytes` | 7792 | Print "[ridgunc build] Error: the target '<t>' needs a code signature with the SHA-256 of each page of the file, and the compiler has no SHA-256 (FR-COMP-034 AC-5): a signature it wrote would not match the pages. Build for another target" and exit with status 1. | ADR-0032 rule 7; called by `build for target` and `so for target` when `target needs page hashes`. |
+| `so for format` | 7139 | A Mach-O dylib or a PE DLL for X86_64 or Arm64; the Mach-O clauses are not reached since 1.1.31 (`so for target` stops a macOS build, `target needs page hashes`); nothing for any other format (the caller says shared libraries of it are not supported, ADR-0016). | |
 | `program fn defs` | 1908 | Gives the function definitions of a program. | |
 | `program build errors` | 1918 | Gives what stops the build of a program that has no type errors: `fn defs build errors` of its functions. | Comment: one place for these errors; the build of an executable, the build of a shared object and `ridgunc check` all ask here, so that `check` does not pass a program a build then refuses (FR-COMP-034 point 9). `report check built` (ridgunc/main.ridgun) calls this function; the two builds call `gen build errors` and `ops build errors`. |
 | `fn defs build errors` | 1911 | Finds the names of the processor operations (`cpu operation names`) and goes on with `ops build errors`. | |
 | `ops build errors` | 1897 | Writes the code of the processor operations (`cpu program gen`) and gives `gen build errors` on it. | Writes the vector code of every operation to find its errors. Called by `fn defs build errors` and by `build native so after check`. |
 | `gen build errors` | 385 | With the code of the operations already written (`gen`): gives the errors of the processor operations, one text for each error: the errors of the variants (`cpu variant errors`) and those of `gen`, `[]` when the program has no operation; then the errors of the `idem ::` functions (`idem errors` on `idem names`). | Comment: the build writes that code once and takes its errors from here and its text from `cpu gen ir`. A program with loops but no operation cannot exist (a loop must call an operation), so the early `[]` loses nothing. |
-| `build native target with cpu` | 7875 | With an empty error list, calls `build native target for arch` with the IR text of the processor operations. With errors, prints them joined by ", " in brackets and gives 1. Comment: the code of the processor operations goes to the LLVM back end as text; an error in it stops the build for every target, so a program does not build on one only. | |
-| `build native target for arch` | 7794 | Builds the executable of a target name: `build for target` of its description. | |
-| `build for target` | 7798 | Comment: the format of the target chooses the back end: "llvm" builds with LLVM, "" is an unknown target, any other writes the bytes of `file for format`. The program is given the target first (`on target`). | |
-| `on target` | 7807 | Comment: `NSysOs` and `NSysArch` become the load of the constructor of the target's system and processor, once, before any back end (ADR-0032 rules 3 and 4). Up to 1.1.30 each back end read them at fixed places of the pool (`NLoadAdt0 -2 0`, `-1 0`), and Mach-O and PE rewrote the first with passes of their own; wasm32 answered `Linux` and `X86_64` (FINDINGS A77). | One pass over the instructions. |
-| `on target fn` | 7811 | `on target` on the instructions of one function. | |
-| `on target instr` | 7814 | `NSysOs`, `NSysArch`: `base pool ctor` of the target's constructor; any other instruction is kept. | |
-| `base pool ctor` | 7819 | `NLoadAdt0` of a constructor of the base pool, at its offset (`base pool off`). | |
-| `unknown target error` | 7789 | Prints "[ridgunc build] Error: unknown target '<t>'. Targets: " and the names of `target names` (target.ridgun), and gives 1. | |
-| `build native so for arch` | 7147 | Writes the shared library of a native program for a target through `write so bytes`. Comment: only the Mach-O and PE targets still emit a shared library; the Linux shared object was removed (ADR-0016) because the ELF file had no dynamic section and exported nothing. | |
+| `build native target with cpu` | 7890 | With an empty error list, calls `build native target for arch` with the IR text of the processor operations. With errors, prints them joined by ", " in brackets and gives 1. Comment: the code of the processor operations goes to the LLVM back end as text; an error in it stops the build for every target, so a program does not build on one only. | |
+| `build native target for arch` | 7808 | Builds the executable of a target name: `build for target` of its description. | |
+| `build for target` | 7812 | Comment: the format of the target chooses the back end: "llvm" builds with LLVM, "" is an unknown target, any other writes the bytes of `file for format`. The program is given the target first (`on target`). | |
+| `on target` | 7822 | Comment: `NSysOs` and `NSysArch` become the load of the constructor of the target's system and processor, once, before any back end (ADR-0032 rules 3 and 4). Up to 1.1.30 each back end read them at fixed places of the pool (`NLoadAdt0 -2 0`, `-1 0`), and Mach-O and PE rewrote the first with passes of their own; wasm32 answered `Linux` and `X86_64` (FINDINGS A77). | One pass over the instructions. |
+| `on target fn` | 7826 | `on target` on the instructions of one function. | |
+| `on target instr` | 7829 | `NSysOs`, `NSysArch`: `base pool ctor` of the target's constructor; any other instruction is kept. | |
+| `base pool ctor` | 7834 | `NLoadAdt0` of a constructor of the base pool, at its offset (`base pool off`). | |
+| `unknown target error` | 7803 | Prints "[ridgunc build] Error: unknown target '<t>'. Targets: " and the names of `target names` (target.ridgun), and gives 1. | |
+| `build native so for arch` | 7149 | Writes the shared library of a native program for a target through `write so bytes`. Comment: only the Mach-O and PE targets still emit a shared library; the Linux shared object was removed (ADR-0016) because the ELF file had no dynamic section and exported nothing. | |
 | `write so bytes` | 7124 | With `[]`: prints "shared libraries for <target> are not supported (ADR-0016); use a .ridgunlib" and gives 1. Otherwise writes the bytes with `write elf64 executable`. | |
-| `build native target executable` | 7989 | Loads the source with its libraries, reports the time of "load source and imports" and calls `build native target keyed` with the file of the cache (`exe cache path`). | |
-| `build native target keyed` | 7947 | With no cache file name: `build native target loaded`. Else copies the kept executable to the output (a shell command: `test -s`, `cp`, `touch`) and gives 0; when that fails, builds and keeps the result (`exe cache keep`). | Comment: the executable of a build is kept under a name made of the whole text the build loads, the compiler itself, the target, `RIDGUN_RUNTIME` and whether the LLVM tools are there. What a build prints besides errors is not printed for a copy. |
-| `exe cache keep` | 7928 | After a build with status 0: copies the output into the cache under a temporary name and renames it, deletes the files of the folder not changed for 2880 minutes, and those not changed for 120 minutes when the folder holds more than 2048 MiB; gives 0. Any other status is given back. | One shell command (`mkdir`, `cp`, `mv`, `find`, `du`). |
-| `exe cache path` | 7981 | Gives the file of the cache for this build, or "" when the build does not use the cache: with `--timings`, with `RIDGUN_KEEP_IR` or `RIDGUN_NO_CACHE` set, or with an empty source. | Reads the file of the compiler itself (`/proc/self/exe`) at each build. |
-| `exe cache dir` | 7975 | Gives `$XDG_CACHE_HOME/ridgun/execache`, or `$HOME/.cache/ridgun/execache`; "" when both variables are empty. | |
-| `exe cache name` | 7969 | "" when the folder or the bytes of the compiler are empty. Else joins (`exe cache join`) two marks of the source under two keys and one mark of the compiler. | Three hashes: two of the whole source, one of the compiler. |
-| `exe cache join` | 7960 | "" when one mark is 0. Else `<dir>/<a>.<b>.<c>.<target>.<RIDGUN_RUNTIME><.llvm or .plain>`. | Comment: a mark of 0 is what the hash gives for a key or a range it does not take. |
-| `exe cache mark` | 7966 | 64 bits of a text under a key of 16 bytes (`siphash13 range`). | |
-| `exe cache tools` | 7954 | `.llvm` for True, `.plain` for False. | |
-| `build native target loaded` | 7911 | With an empty source: prints an error and gives 1. Otherwise tokenizes, parses and runs `typecheck program all`, reports the three times, splits the result into errors (`drop tensor infos`) and tensor facts (`tensor infos of`) and calls `build native target after check`. | Walks the error list twice to split it. |
-| `build native target after check` | 7892 | With no errors: gives 1 with a message when the program has no functions; else lowers the program (`lower program to native`), reports the time, writes the code of the processor operations once (`cpu program gen`), and calls `build native target with cpu` with the errors of `gen build errors` and the text of `cpu gen ir`. With errors: prints them and gives 1. | Comment: the code of the processor operations was written twice, once for the errors and once for the text. |
-| `build native target so library` | 7252 | Loads the source with its libraries and calls `build native so loaded`. | |
-| `build native so loaded` | 7243 | With an empty source: prints an error and gives 1. Otherwise tokenizes, parses, type-checks and calls `build native so after check` with the errors and the tensor facts. | No timing reports here. |
-| `build native so after check` | 7230 | With no type errors: gives 1 with a message when there are no functions and no types; else finds the processor operations and calls `build native so checked` with the build errors (`ops build errors`). With type errors: prints them and gives 1. | |
-| `build native so checked` | 7223 | With no error: lowers the library and builds the shared library (`build native so for arch`). With errors: prints them joined by ", " in brackets and gives 1. | Comment: the errors of the `arch ::` and `idem ::` declarations stop a shared library as they stop an executable (docs/compiler/FINDINGS.md, A10). |
-| `build native executable` | 7996 | Calls `build native target executable` with the target "x86_64-linux". | |
-| `build native fast executable` | 8000 | Calls `build native target executable` with the target "x86_64-linux". | Same body as `build native executable`. |
+| `build native target executable` | 8004 | Loads the source with its libraries, reports the time of "load source and imports" and calls `build native target keyed` with the file of the cache (`exe cache path`). | |
+| `build native target keyed` | 7962 | With no cache file name: `build native target loaded`. Else copies the kept executable to the output (a shell command: `test -s`, `cp`, `touch`) and gives 0; when that fails, builds and keeps the result (`exe cache keep`). | Comment: the executable of a build is kept under a name made of the whole text the build loads, the compiler itself, the target, `RIDGUN_RUNTIME` and whether the LLVM tools are there. What a build prints besides errors is not printed for a copy. |
+| `exe cache keep` | 7943 | After a build with status 0: copies the output into the cache under a temporary name and renames it, deletes the files of the folder not changed for 2880 minutes, and those not changed for 120 minutes when the folder holds more than 2048 MiB; gives 0. Any other status is given back. | One shell command (`mkdir`, `cp`, `mv`, `find`, `du`). |
+| `exe cache path` | 7996 | Gives the file of the cache for this build, or "" when the build does not use the cache: with `--timings`, with `RIDGUN_KEEP_IR` or `RIDGUN_NO_CACHE` set, or with an empty source. | Reads the file of the compiler itself (`/proc/self/exe`) at each build. |
+| `exe cache dir` | 7990 | Gives `$XDG_CACHE_HOME/ridgun/execache`, or `$HOME/.cache/ridgun/execache`; "" when both variables are empty. | |
+| `exe cache name` | 7984 | "" when the folder or the bytes of the compiler are empty. Else joins (`exe cache join`) two marks of the source under two keys and one mark of the compiler. | Three hashes: two of the whole source, one of the compiler. |
+| `exe cache join` | 7975 | "" when one mark is 0. Else `<dir>/<a>.<b>.<c>.<target>.<RIDGUN_RUNTIME><.llvm or .plain>`. | Comment: a mark of 0 is what the hash gives for a key or a range it does not take. |
+| `exe cache mark` | 7981 | 64 bits of a text under a key of 16 bytes (`siphash13 range`). | |
+| `exe cache tools` | 7969 | `.llvm` for True, `.plain` for False. | |
+| `build native target loaded` | 7926 | With an empty source: prints an error and gives 1. Otherwise tokenizes, parses and runs `typecheck program all`, reports the three times, splits the result into errors (`drop tensor infos`) and tensor facts (`tensor infos of`) and calls `build native target after check`. | Walks the error list twice to split it. |
+| `build native target after check` | 7907 | With no errors: gives 1 with a message when the program has no functions; else lowers the program (`lower program to native`), reports the time, writes the code of the processor operations once (`cpu program gen`), and calls `build native target with cpu` with the errors of `gen build errors` and the text of `cpu gen ir`. With errors: prints them and gives 1. | Comment: the code of the processor operations was written twice, once for the errors and once for the text. |
+| `build native target so library` | 7254 | Loads the source with its libraries and calls `build native so loaded`. | |
+| `build native so loaded` | 7245 | With an empty source: prints an error and gives 1. Otherwise tokenizes, parses, type-checks and calls `build native so after check` with the errors and the tensor facts. | No timing reports here. |
+| `build native so after check` | 7232 | With no type errors: gives 1 with a message when there are no functions and no types; else finds the processor operations and calls `build native so checked` with the build errors (`ops build errors`). With type errors: prints them and gives 1. | |
+| `build native so checked` | 7225 | With no error: lowers the library and builds the shared library (`build native so for arch`). With errors: prints them joined by ", " in brackets and gives 1. | Comment: the errors of the `arch ::` and `idem ::` declarations stop a shared library as they stop an executable (docs/compiler/FINDINGS.md, A10). |
+| `build native executable` | 8011 | Calls `build native target executable` with the target "x86_64-linux". | |
+| `build native fast executable` | 8015 | Calls `build native target executable` with the target "x86_64-linux". | Same body as `build native executable`. |
 
 ## Tensor element reads (lines 5221-5239)
 
@@ -918,19 +919,19 @@ Helper functions written in Ridgun source text and added to every program like t
 | `real bits leaves` | 5453 | Applies `real bits leaf` to each expression of a list. | |
 | `real bits leaf` | 5445 | Keeps an Int literal and a nested tensor literal; goes into a list; wraps any other expression in `ECall ":real-bits:"`. Comment: a tensor stores raw 64-bit words; a `Real` element of a tensor literal is stored as its bits (`NRealToBits`). | |
 | `lower sort by` | 4431 | Emits `sort by ints xs keys` (mode 0) and `sort by texts xs keys` (mode 1), FR-COMP-021: the two lists go to slots `sp` and `sp + 1` (borrowed by `NSortBy`), the sorted list to acc, then both slots are dropped. | |
-| `tensor show roots` | 7295 | Gives the names `__rg_tensor_show_real` and `__rg_tensor_show_int` when a fact text holds `\|:show\|`; else `[]`. | |
+| `tensor show roots` | 7297 | Gives the names `__rg_tensor_show_real` and `__rg_tensor_show_int` when a fact text holds `\|:show\|`; else `[]`. | |
 | `show tensor expr list` | 4354 | Applies `show tensor expr` to each expression of a list. | Not a tail call. |
 | `show tensor expr` | 4342 | Wraps a shown numeric tensor in its show helper by its kind: "R" in `__rg_tensor_show_real`, "N" in `__rg_tensor_show_int`, "B" in `__rg_tensor_show_int` on `:u8-words:`; any other kind leaves the expression. Leaves the expression when `__rg_tensor_show_real` was not kept (a library without GenTensor helpers keeps the runtime text). | |
 | `show tensor kind` | 4329 | Gives the kind of a shown expression: a variable's kind; the kind of the base of a clone, a row slice or a column slice; the kind of a literal; the kind of the first operand of an einsum; the fact `()f` of a call; "U" for the rest. | |
 | `literal show kind` | 4320 | Gives "N" when every leaf of a literal is an Int literal, "R" when every leaf is a Real literal, "U" otherwise. | |
 | `with gt helpers` | 2372 | Adds the helper definitions to a list of functions unless it already has `__rg_gt_new1`. | Calls `gt helper fndefs` (a tokenize and a parse). |
-| `lib with gt helpers` | 7164 | For a library: adds the helpers only when `fndefs call gt` is True. | |
-| `gt trigger names` | 7155 | Gives the names whose use needs the helpers: `:gt-new:`, `tensor_from_list`, `tensor_to_list` and the names of `msg send names`. | |
-| `fndefs call gt` | 7158 | True when the references of any function (`collect refs cases`) hold a trigger name. | Collects the references of each function until the first match. |
-| `any str in list` | 7151 | True when any text of the first list is in the second. | First list × second list. |
-| `add gt refs` | 7279 | Adds to the map of references: `:gt-new:` reaches `__rg_gt_new1`, `__rg_gt_new2`, `__rg_gt_shape`; `tensor_from_list` reaches `__rg_gt_from_list`, `__rg_gt_shape`; each send name reaches `__rg_gt_copy_any`; `tensor_to_list` reaches `__rg_gt_to_list`, `__rg_gt_to_list_real`. | Line 5906 is `m2 = m1`, a name with no effect. |
+| `lib with gt helpers` | 7166 | For a library: adds the helpers only when `fndefs call gt` is True. | |
+| `gt trigger names` | 7157 | Gives the names whose use needs the helpers: `:gt-new:`, `tensor_from_list`, `tensor_to_list` and the names of `msg send names`. | |
+| `fndefs call gt` | 7160 | True when the references of any function (`collect refs cases`) hold a trigger name. | Collects the references of each function until the first match. |
+| `any str in list` | 7153 | True when any text of the first list is in the second. | First list × second list. |
+| `add gt refs` | 7281 | Adds to the map of references: `:gt-new:` reaches `__rg_gt_new1`, `__rg_gt_new2`, `__rg_gt_shape`; `tensor_from_list` reaches `__rg_gt_from_list`, `__rg_gt_shape`; each send name reaches `__rg_gt_copy_any`; `tensor_to_list` reaches `__rg_gt_to_list`, `__rg_gt_to_list_real`. | Line 5906 is `m2 = m1`, a name with no effect. |
 | `msg send names` | 2290 | Gives `send_to`, `ask_to`, `send_through`, `chan_send`, `agent`, `agent_sink`. Comment: sends copy GenTensors with `__rg_gt_copy_any` (`lower msg copy`). | |
-| `add msg copy refs` | 7275 | Adds to the map, for each name of a list, the reference to `__rg_gt_copy_any`. | |
+| `add msg copy refs` | 7277 | Adds to the map, for each name of a list, the reference to `__rg_gt_copy_any`. | |
 
 ## Processor operations as LLVM vector code (FR-COMP-034, ADR-0017) (lines 5919-5954)
 
@@ -950,7 +951,7 @@ Finds the processor operations and their variants among the functions of the pro
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu marker name` | 8006 | Gives `<name>_cpuvariant_v0`. | |
+| `cpu marker name` | 8021 | Gives `<name>_cpuvariant_v0`. | |
 | `cpu variant name` | 205 | Gives `<name>_cpuvariant_v<k>`. | |
 | `cpu has fn` | 199 | True when the list of functions has one with this name. | Linear in the number of functions. |
 | `cpu operation names` | 1901 | Gives the names of the processor operations, in program order: each function name that ends with `_cpuvariant_v0` (`name has suffix`) gives the name without it. | One walk of the functions. Appends at the end. |
@@ -1311,8 +1312,8 @@ The entry points: the IR text and the errors of the processor operations of a pr
 | `cpu all units next` | 528 | Keeps the text of the unit just written in `parts` and goes on with `cpu all units` for the next unit, with an empty text (`cg fresh`). | `parts :: [text]`. |
 | `cpu program gen` | 1893 | Gives the code of every unit of the program (`cpu program gen units` with `cpu unit names`); a new empty state when the program has no operation. | Called once for a build of an executable (`build native target after check`); its result gives the errors (`gen build errors`) and the text (`cpu gen ir`). `ops build errors` calls it for the errors only (the path of a shared library, and `ridgunc check`). |
 | `cpu program gen units` | 1840 | Writes all the units from a new state (`cpu all units` from 0, with no part). | |
-| `cpu gen ir` | 7888 | Gives the LLVM IR of the processor operations of a program from what `cpu program gen` gave (`cpu units text`); "" when the program has no operation. | |
-| `cpu units text` | 7882 | Gives the full text: the `declare` lines of the runtime functions (`rg_cpu_has`, `rg_cpu_variants`, `rg_cpu_rows`, `rg_cpu_check`, `rg_cpu_open`, `rg_cpu_table` with two `i64`, `rg_cpu_new`, `rg_cpu_int`, `rg_cpu_drop`, `rg_cpu_tuple`), the collected declarations, and the code. | |
+| `cpu gen ir` | 7903 | Gives the LLVM IR of the processor operations of a program from what `cpu program gen` gave (`cpu units text`); "" when the program has no operation. | |
+| `cpu units text` | 7897 | Gives the full text: the `declare` lines of the runtime functions (`rg_cpu_has`, `rg_cpu_variants`, `rg_cpu_rows`, `rg_cpu_check`, `rg_cpu_open`, `rg_cpu_table` with two `i64`, `rg_cpu_new`, `rg_cpu_int`, `rg_cpu_drop`, `rg_cpu_tuple`), the collected declarations, and the code. | |
 
 
 Functions documented: 930

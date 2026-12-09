@@ -1,0 +1,29 @@
+-- @tests TS-COMP-011
+-- aspect: memory, result, targets
+-- case: two functions of 20 parameters, and two of 40, that call each other at their end keep no frame for each call: 3 000 000 rounds stay in a few MB (up to 1.1.30 the LLVM back end gave the register form to at most 16 parameters and the x86-64 one to 32; above, each call kept its frame, FINDINGS B23)
+-- source: ADR-0032 rules 6 and 7; backend-inventory row 9; TASK-0122
+-- max-rss-mb: 30
+-- expect-output:
+--   3000000
+--   3000000
+
+fn :: ping20 Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int => Int
+      ping20 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 n acc =
+        | n <= 0 => acc
+        | otherwise => pong20 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 (n - 1) (acc + 1)
+
+fn :: pong20 Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int => Int
+      pong20 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 n acc =  ping20 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 n acc
+
+fn :: ping40 Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int => Int
+      ping40 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 p19 p20 p21 p22 p23 p24 p25 p26 p27 p28 p29 p30 p31 p32 p33 p34 p35 p36 p37 p38 n acc =
+        | n <= 0 => acc
+        | otherwise => pong40 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 p19 p20 p21 p22 p23 p24 p25 p26 p27 p28 p29 p30 p31 p32 p33 p34 p35 p36 p37 p38 (n - 1) (acc + 1)
+
+fn :: pong40 Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int Int => Int
+      pong40 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 p19 p20 p21 p22 p23 p24 p25 p26 p27 p28 p29 p30 p31 p32 p33 p34 p35 p36 p37 p38 n acc =  ping40 p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17 p18 p19 p20 p21 p22 p23 p24 p25 p26 p27 p28 p29 p30 p31 p32 p33 p34 p35 p36 p37 p38 n acc
+
+fn :: main => ()
+      main =
+        echo (ping20 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 3000000 0)
+        echo (ping40 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 3000000 0)

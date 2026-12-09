@@ -65,7 +65,11 @@ type RFzSt = FzSt [String] [String] [(Int, String, String)] [String] [String] [S
 -- llvm-split at every build: 5 s for the 51 MB of a test of Vonkeep when no object had to
 -- be made again. And the parts were as many as the jobs (4), so a change in one function
 -- built a quarter of the program again.
-type RLlFn = LlFn Int String String Int [String]
+-- The record of one function of the IR: number, name, IR, length of the wrapper at its end (0 when
+-- it is not copied into other parts), texts, linkage prefix of its register form, the functions it
+-- calls and the fused loops and processor operations it runs. The writer of the parts declares
+-- from these, not from reading the IR again (ADR-0032 rule 5, backend-inventory row 16).
+type RLlFn = LlFn Int String String Int [String] String [Int] [String]
 
 fn :: llvm fn has tco [RNativeInstr] => Bool
       llvm fn has tco [] = False
@@ -73,13 +77,24 @@ fn :: llvm fn has tco [RNativeInstr] => Bool
         | (NTailCall _ _) => True
         | otherwise => llvm fn has tco rest
 
+-- A call that takes the register form (`@__rg_fn_<n>_reg`, `tailcc`, its arguments in registers and,
+-- past the registers of the machine, on the stack, which `tailcc` pops in the callee, so a tail
+-- call of any number of arguments keeps no frame): a function of the program with its count of
+-- arguments. Up to 1.1.30 also at most 16 arguments, a number with no reason found: above it a
+-- tail call kept the frame of each call (FINDINGS B23). A count below 0 is the call of the entry
+-- through its frame (`build lib entry wrapper`).
+fn :: llvm reg form Int Int => Bool
+      llvm reg form fid count =  (is program fid fid) and count >= 0
+
 -- A function that gets the register form (`@__rg_fn_<n>_reg`, with its wrapper after it):
 -- the first branch of `emit llvm fn linked` asks here, and so does `llvm fn wrap len`, which
 -- cuts the wrapper from the end of the IR. One condition: written twice (up to 1.0.82), a
 -- change of one copy alone cut the body at the wrong place with no message (FINDINGS A39).
+-- No limit of slots: LLVM's inliner weighs the size of the function (up to 1.1.30 also 64 slots
+-- or fewer, a number with no reason found; ADR-0032 rule 6).
 fn :: llvm fn hinted Int Int Int [RNativeInstr] => Bool
       llvm fn hinted fid arity num_slots instrs =
-        fid >= 5 and arity >= 0 and arity <= 16 and num_slots <= 64 and (not (llvm fn has tco instrs))
+        (llvm reg form fid arity) and (not (llvm fn has tco instrs))
 
 fn :: llvm alloc slots Int => Int
       llvm alloc slots n =
@@ -218,11 +233,55 @@ fn :: llvm unroll tco copy Int Int Int Int => String
         puts = llvm tco put args 0 arity step []
         takes + drops + puts
 
+-- A clear of locals and a tail call are written at each site. Each drops slots of the frame: the
+-- clear its range, a tail call every slot. Written out, the code of all the sites of a function
+-- grows as its slots times its sites; through the runtime's loop, by one call a site. They are
+-- written out while the slots they drop are no more than the instructions of the function, so
+-- the unrolled code never outgrows the body; else the runtime's loops run (ADR-0032 rule 6; up
+-- to 1.1.30 64 slots at each site, a number with no reason found).
+fn :: llvm unroll sites Int [RNativeInstr] => Bool
+      llvm unroll sites num_slots instrs =  (llvm site drops instrs num_slots 0) <= (list len instrs)
+
+fn :: llvm site drops [RNativeInstr] Int Int => Int
+      llvm site drops [] _ acc = acc
+      llvm site drops (ins:rest) num_slots acc =  ins ->
+        | NClearLocals a b and b > a => llvm site drops rest num_slots (acc + (b - a))
+        | NTailCall _ _ => llvm site drops rest num_slots (acc + num_slots)
+        | NTailCallFn f _ c _ and (llvm reg form f c) => llvm site drops rest num_slots (acc + num_slots)
+        | otherwise => llvm site drops rest num_slots acc
+
+-- The instructions of a site, written out or through the runtime as `llvm unroll sites` decided.
+fn :: llvm frame site RNativeInstr Int Int Int Bool => String
+      llvm frame site (NClearLocals a b) step _ _ unroll =  llvm clear locals a b step unroll
+      llvm frame site (NTailCall s ar) step num_slots _ unroll =  llvm self tail call s ar num_slots step unroll
+      llvm frame site (NTailCallFn fid s c _) step num_slots rodata_len unroll =  llvm tail call fn fid s c step num_slots rodata_len unroll
+      llvm frame site ins step num_slots rodata_len _ =  emit llvm instr ins step num_slots rodata_len
+
+fn :: llvm tail call fn Int Int Int Int Int Int Bool => String
+      llvm tail call fn fid start_slot count step num_slots rodata_len unroll =
+        | llvm reg form fid count =>
+          load_ir = llvm load call args start_slot 0 count step []
+          arg_list = llvm call arg list 0 count step []
+          load_ir + (llvm tail teardown num_slots step unroll) + "  %r_{step} = tail call tailcc i64 @__rg_fn_{fid}_reg(" + arg_list + ")\n  ret i64 %r_{step}\ndead_{step}:\n"
+        | otherwise =>
+          (emit llvm instr (NCallFn fid start_slot count) step num_slots rodata_len) + (emit llvm instr NReturn step num_slots rodata_len)
+
+fn :: llvm clear locals Int Int Int Bool => String
+      llvm clear locals start_slot end_slot step unroll =
+        | end_slot <= start_slot => ""
+        | unroll => llvm unroll clear locals start_slot end_slot step []
+        | otherwise => "  call void @__rg_rt_clear_locals(ptr %frame, i64 {start_slot}, i64 {end_slot})\n"
+
+fn :: llvm self tail call Int Int Int Int Bool => String
+      llvm self tail call start_slot arity num_slots step unroll =
+        | unroll and arity <= num_slots => llvm unroll tco copy start_slot arity num_slots step + "  br label %tco_entry\ndead_{step}:\n"
+        | otherwise => "  call void @__rg_rt_tco_copy(ptr %frame, i64 {start_slot}, i64 {arity}, i64 {num_slots})\n  br label %tco_entry\ndead_{step}:\n"
+
 -- OPT-019: before a tail call to another function, drop every slot of the
 -- frame (the arguments were already moved out), as the epilogue would.
-fn :: llvm tail teardown Int Int => String
-      llvm tail teardown num_slots step =
-        | num_slots <= 64 => llvm tco drop slots 0 num_slots step []
+fn :: llvm tail teardown Int Int Bool => String
+      llvm tail teardown num_slots step unroll =
+        | unroll => llvm tco drop slots 0 num_slots step []
         | otherwise => "  %te_{step} = call i64 @__rg_rt_epilogue(ptr %frame, i64 {num_slots}, i64 0)\n"
 
 -- A call of a built-in, as the registry says (`builtin owner`): a helper by its symbol and the
@@ -285,11 +344,7 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %r_{step} = call i64 @__rg_fast_cmm_drop_slot(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr NDropVal step _ _ =
         "  %a_{step} = load i64, ptr %acc, align 8\n  %r_{step} = call i64 @__rg_fast_drop_val(i64 %a_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NClearLocals start_slot end_slot) step _ _ =
-        | end_slot <= start_slot => ""
-        | (end_slot - start_slot) <= 64 => llvm unroll clear locals start_slot end_slot step []
-        | otherwise =>
-          "  call void @__rg_rt_clear_locals(ptr %frame, i64 {start_slot}, i64 {end_slot})\n"
+      emit llvm instr (NClearLocals start_slot end_slot) step _ _ =  llvm clear locals start_slot end_slot step False
       emit llvm instr (NMatchInt slot n) step _ _ =
         tagged = (n * 2) + 1
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %c_{step} = icmp eq i64 %v_{step}, {tagged}\n  %r_{step} = zext i1 %c_{step} to i64\n  store i64 %r_{step}, ptr %acc, align 8\n"
@@ -412,7 +467,7 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
       emit llvm instr (NExitRegion quota) step _ _ =
         "  %a_{step} = load i64, ptr %acc, align 8\n  %r_{step} = call i64 @__rg_rt_exit_region(i64 {quota}, i64 %a_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NCallFn fid start_slot count) step _ _ =
-        | fid >= 5 and count >= 0 and count <= 16 =>
+        | llvm reg form fid count =>
           load_ir = llvm load call args start_slot 0 count step []
           arg_list = llvm call arg list 0 count step []
           load_ir + "  %r_{step} = call tailcc i64 @__rg_fn_{fid}_reg(" + arg_list + ")\n  store i64 %r_{step}, ptr %acc, align 8\n"
@@ -428,18 +483,8 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
         "  %fs_{step} = getelementptr inbounds i64, ptr %frame, i64 {fn_slot}\n  %fv_{step} = load i64, ptr %fs_{step}, align 8\n  %as_{step} = getelementptr inbounds i64, ptr %frame, i64 {arg_slot}\n  %r_{step} = call i64 @__rg_rt_call_indirect1(i64 %fv_{step}, ptr %as_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NCallIndirect2 fn_slot start_slot) step _ _ =
         "  %fs_{step} = getelementptr inbounds i64, ptr %frame, i64 {fn_slot}\n  %fv_{step} = load i64, ptr %fs_{step}, align 8\n  %as_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_rt_call_indirect2(i64 %fv_{step}, ptr %as_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NTailCall start_slot arity) step num_slots _ =
-        | num_slots <= 64 and arity <= num_slots =>
-          llvm unroll tco copy start_slot arity num_slots step + "  br label %tco_entry\ndead_{step}:\n"
-        | otherwise =>
-          "  call void @__rg_rt_tco_copy(ptr %frame, i64 {start_slot}, i64 {arity}, i64 {num_slots})\n  br label %tco_entry\ndead_{step}:\n"
-      emit llvm instr (NTailCallFn fid start_slot count _) step num_slots rodata_len =
-        | fid >= 5 and count >= 0 and count <= 16 =>
-          load_ir = llvm load call args start_slot 0 count step []
-          arg_list = llvm call arg list 0 count step []
-          load_ir + (llvm tail teardown num_slots step) + "  %r_{step} = tail call tailcc i64 @__rg_fn_{fid}_reg(" + arg_list + ")\n  ret i64 %r_{step}\ndead_{step}:\n"
-        | otherwise =>
-          (emit llvm instr (NCallFn fid start_slot count) step num_slots rodata_len) + (emit llvm instr NReturn step num_slots rodata_len)
+      emit llvm instr (NTailCall start_slot arity) step num_slots _ =  llvm self tail call start_slot arity num_slots step False
+      emit llvm instr (NTailCallFn fid start_slot count _) step num_slots rodata_len =  llvm tail call fn fid start_slot count step num_slots rodata_len False
       emit llvm instr NReturn step _ _ =
         "  br label %epilogue_exit\ndead_{step}:\n"
 
@@ -464,9 +509,9 @@ fn :: llvm field len peek Int Int Int => String
       llvm field len peek r idx step =
         "  %fl_s_{step} = getelementptr inbounds i64, ptr %frame, i64 {r}\n  %fl_v_{step} = load i64, ptr %fl_s_{step}, align 8\n  %fl_f_{step} = call i64 @__rg_adt_field_peek(i64 %fl_v_{step}, i64 {idx})\n  %fl_t_{step} = call i1 @__rg_peek_is_text(i64 %fl_f_{step})\n  br i1 %fl_t_{step}, label %fl_fast_{step}, label %fl_slow_{step}\nfl_fast_{step}:\n  %fl_r_{step} = call i64 @__rg_peek_text_len(i64 %fl_f_{step})\n  store i64 %fl_r_{step}, ptr %acc, align 8\n  br label %fl_done_{step}\nfl_slow_{step}:\n  %fl_c_{step} = call i64 @__rg_adt_field_fast(i64 %fl_v_{step}, i64 {idx})\n  store i64 %fl_c_{step}, ptr %pk_tmp, align 8\n  %fl_sr_{step} = call i64 @__rg_builtin_str_len(ptr %pk_tmp)\n  store i64 %fl_sr_{step}, ptr %acc, align 8\n  br label %fl_done_{step}\nfl_done_{step}:\n"
 
-fn :: emit llvm instr list [RNativeInstr] Int Int Int [String] => [String]
-      emit llvm instr list [] _ _ _ acc = list reverse acc
-      emit llvm instr list (ins:rest) step num_slots rodata_len acc =  (ins, rest) ->
+fn :: emit llvm instr list [RNativeInstr] Int Int Int Bool [String] => [String]
+      emit llvm instr list [] _ _ _ _ acc = list reverse acc
+      emit llvm instr list (ins:rest) step num_slots rodata_len unroll acc =  (ins, rest) ->
         -- `str_len v` of a local (clone, store, builtin 10): the length is read from the local
         -- where it is. A value that is not a plain text goes to the builtin through `%pk_tmp`,
         -- a slot of its own: a pointer into `%frame` given to a call keeps the whole frame in
@@ -474,14 +519,14 @@ fn :: emit llvm instr list [RNativeInstr] Int Int Int [String] => [String]
         -- the clone and the drop inside the builtin were two calls of the runtime, 10 ns for a
         -- question that reads one number (Vonkeep, item 14, 2026-11-24).
         | ((NCloneSlot v), ((NStoreSlot t):((NCallBuiltin 10 t2 n):rest5))) and t == t2 =>
-          emit llvm instr list rest5 (step + 3) num_slots rodata_len ([llvm str len peek v step] :: acc)
+          emit llvm instr list rest5 (step + 3) num_slots rodata_len unroll ([llvm str len peek v step] :: acc)
         -- `a == b` and `a != b` of two locals (clone, store, clone, operation 5 or 6): two plain
         -- texts are compared where they are (`rg_equal` leaves both alone); any other pair
         -- takes the usual four steps. Why: the two clones and the two drops inside the
         -- operation cost 15 ns for two texts of 7 bytes (Vonkeep, item 14, 2026-11-24).
         | ((NCloneSlot a), ((NStoreSlot t):((NCloneSlot b):((NBinOp bop t2):rest4)))) and t == t2 and (bop == 5 or bop == 6) =>
           slow = (emit llvm instr (NCloneSlot a) step num_slots rodata_len) + (emit llvm instr (NStoreSlot t) (step + 1) num_slots rodata_len) + (emit llvm instr (NCloneSlot b) (step + 2) num_slots rodata_len) + (emit llvm instr (NBinOp bop t) (step + 3) num_slots rodata_len)
-          emit llvm instr list rest4 (step + 4) num_slots rodata_len ([llvm text eq peek a b bop step slow] :: acc)
+          emit llvm instr list rest4 (step + 4) num_slots rodata_len unroll ([llvm text eq peek a b bop step slow] :: acc)
         -- A field of a local record handed to a function that borrows its argument (the six
         -- steps of `borrow fixup ins`: field, store, move, park, peek, store): the field goes
         -- as it is in the record, which the caller keeps; no clone, and the parked copy that
@@ -490,15 +535,15 @@ fn :: emit llvm instr list [RNativeInstr] Int Int Int [String] => [String]
         -- of the same call on a local list; Vonkeep, item 14).
         | ((NAdtField r idx), ((NStoreSlot a):((NMoveSlot a2):((NStoreSlot scr):((NPeekSlot scr2):((NStoreSlot a3):rest3)))))) and a == a2 and a == a3 and scr == scr2 and idx >= 0 and r != a and r != scr =>
           slow = (emit llvm instr (NAdtField r idx) step num_slots rodata_len) + (emit llvm instr (NStoreSlot a) (step + 1) num_slots rodata_len) + (emit llvm instr (NMoveSlot a) (step + 2) num_slots rodata_len) + (emit llvm instr (NStoreSlot scr) (step + 3) num_slots rodata_len) + (emit llvm instr (NPeekSlot scr) (step + 4) num_slots rodata_len) + (emit llvm instr (NStoreSlot a) (step + 5) num_slots rodata_len)
-          emit llvm instr list rest3 (step + 6) num_slots rodata_len ([llvm field lend r idx a scr step slow] :: acc)
+          emit llvm instr list rest3 (step + 6) num_slots rodata_len unroll ([llvm field lend r idx a scr step slow] :: acc)
         -- `str_len (field r)` of a local record (field, store, builtin 10): the field is read
         -- without a new hold and its length where it is; a field that is not a plain text goes
         -- to the builtin through `%pk_tmp` (17 ns to the cost of a number field).
         | ((NAdtField r idx), ((NStoreSlot t):((NCallBuiltin 10 t2 n):rest2))) and t == t2 and idx >= 0 =>
-          emit llvm instr list rest2 (step + 3) num_slots rodata_len ([llvm field len peek r idx step] :: acc)
+          emit llvm instr list rest2 (step + 3) num_slots rodata_len unroll ([llvm field len peek r idx step] :: acc)
         | otherwise =>
-          line = emit llvm instr ins step num_slots rodata_len
-          emit llvm instr list rest (step + 1) num_slots rodata_len ([line] :: acc)
+          line = llvm frame site ins step num_slots rodata_len unroll
+          emit llvm instr list rest (step + 1) num_slots rodata_len unroll ([line] :: acc)
 
 fn :: llvm load wrapper args Int Int [String] => String
       llvm load wrapper args cur arity acc =
@@ -519,17 +564,10 @@ fn :: emit llvm reg wrapper Int Int => String
         arg_list = llvm wrapper arg list 0 arity []
         "define i64 @__rg_fn_{fid}(ptr %args) nounwind {{\nentry:\n" + load_ir + "  %r = call tailcc i64 @__rg_fn_{fid}_reg(" + arg_list + ")\n  ret i64 %r\n}}\n\n"
 
-fn :: llvm store reg args Int Int [String] => String
-      llvm store reg args cur arity acc =
-        | cur >= arity => join str tree acc
-        | otherwise =>
-          line = "  %fp_{cur} = getelementptr inbounds i64, ptr %frame, i64 {cur}\n  store i64 %arg_{cur}, ptr %fp_{cur}, align 8\n"
-          llvm store reg args (cur + 1) arity (acc :: [line])
-
 fn :: llvm fn attrs Int => String
-      llvm fn attrs 2   =  "noinline optnone nounwind"
-      llvm fn attrs 3   =  "noinline optnone nounwind"
-      llvm fn attrs _   =  "nounwind"
+      llvm fn attrs fid =
+        | dispatches over the program fid => "noinline optnone nounwind"
+        | otherwise => "nounwind"
 
 -- `lk` is the linkage prefix of the `_reg` definition: "" (external) or
 -- "weak_odr " for the targets of `NTailCallFn` (OPT-019). Without it LLVM
@@ -539,43 +577,30 @@ fn :: llvm fn attrs Int => String
 -- the function inlinable but stops that deduction.
 fn :: emit llvm fn linked RNativeFn Int String => String
       emit llvm fn linked (NativeFn fid _ arity num_slots instrs) rodata_len lk =
-        | llvm fn hinted fid arity num_slots instrs =>
+        | llvm reg form fid arity =>
+          -- the setup and the drop of the frame are written once a function: written out at any size
+          -- (up to 1.1.30 a frame of more than 64 slots was set with `memset` and dropped by the runtime)
           aslots = llvm alloc slots num_slots
           rparams = llvm reg param list 0 arity []
           init_ir = llvm unroll init frame reg 0 arity num_slots []
           epi_ir = llvm unroll epilogue 0 num_slots []
-          hdr = "define " + lk + "tailcc i64 @__rg_fn_{fid}_reg(" + rparams + ") inlinehint nounwind {{\nentry:\n  %acc = alloca i64, align 8\n  %pk_tmp = alloca i64, align 8\n  %frame = alloca [{aslots} x i64], align 8\n  store i64 0, ptr %acc, align 8\n" + init_ir + "  br label %tco_entry\ntco_entry:\n"
-          body_chunks = emit llvm instr list instrs 0 num_slots rodata_len []
+          hint = llvm hint attr (llvm fn hinted fid arity num_slots instrs)
+          hdr = "define " + lk + "tailcc i64 @__rg_fn_{fid}_reg(" + rparams + ") {hint}nounwind {{\nentry:\n  %acc = alloca i64, align 8\n  %pk_tmp = alloca i64, align 8\n  %frame = alloca [{aslots} x i64], align 8\n  store i64 0, ptr %acc, align 8\n" + init_ir + "  br label %tco_entry\ntco_entry:\n"
+          body_chunks = emit llvm instr list instrs 0 num_slots rodata_len (llvm unroll sites num_slots instrs) []
           ftr = "  br label %epilogue_exit\nepilogue_exit:\n  %a_end = load i64, ptr %acc, align 8\n" + epi_ir + "  ret i64 %a_end\n}}\n\n"
-          wrap = emit llvm reg wrapper fid arity
-          join str tree ([hdr] :: body_chunks :: [ftr, wrap])
-        | fid >= 5 and arity >= 0 and arity <= 16 and num_slots <= 64 =>
-          aslots = llvm alloc slots num_slots
-          rparams = llvm reg param list 0 arity []
-          init_ir = llvm unroll init frame reg 0 arity num_slots []
-          epi_ir = llvm unroll epilogue 0 num_slots []
-          hdr = "define " + lk + "tailcc i64 @__rg_fn_{fid}_reg(" + rparams + ") nounwind {{\nentry:\n  %acc = alloca i64, align 8\n  %pk_tmp = alloca i64, align 8\n  %frame = alloca [{aslots} x i64], align 8\n  store i64 0, ptr %acc, align 8\n" + init_ir + "  br label %tco_entry\ntco_entry:\n"
-          body_chunks = emit llvm instr list instrs 0 num_slots rodata_len []
-          ftr = "  br label %epilogue_exit\nepilogue_exit:\n  %a_end = load i64, ptr %acc, align 8\n" + epi_ir + "  ret i64 %a_end\n}}\n\n"
-          wrap = emit llvm reg wrapper fid arity
-          join str tree ([hdr] :: body_chunks :: [ftr, wrap])
-        | fid >= 5 and arity >= 0 and arity <= 16 =>
-          aslots = llvm alloc slots num_slots
-          fbytes = aslots * 8
-          rparams = llvm reg param list 0 arity []
-          init_ir = llvm store reg args 0 arity []
-          hdr = "define " + lk + "tailcc i64 @__rg_fn_{fid}_reg(" + rparams + ") nounwind {{\nentry:\n  %acc = alloca i64, align 8\n  %pk_tmp = alloca i64, align 8\n  %frame = alloca [{aslots} x i64], align 8\n  store i64 0, ptr %acc, align 8\n  call void @llvm.memset.p0.i64(ptr align 8 %frame, i8 0, i64 {fbytes}, i1 false)\n" + init_ir + "  br label %tco_entry\ntco_entry:\n"
-          body_chunks = emit llvm instr list instrs 0 num_slots rodata_len []
-          ftr = "  br label %epilogue_exit\nepilogue_exit:\n  %a_end = load i64, ptr %acc, align 8\n  %r_end = call i64 @__rg_rt_epilogue(ptr %frame, i64 {num_slots}, i64 %a_end)\n  ret i64 %r_end\n}}\n\n"
           wrap = emit llvm reg wrapper fid arity
           join str tree ([hdr] :: body_chunks :: [ftr, wrap])
         | otherwise =>
           aslots = llvm alloc slots num_slots
           fattrs = llvm fn attrs fid
           hdr = "define i64 @__rg_fn_{fid}(ptr %args) {fattrs} {{\nentry:\n  %acc = alloca i64, align 8\n  %pk_tmp = alloca i64, align 8\n  %frame = alloca [{aslots} x i64], align 8\n  store i64 0, ptr %acc, align 8\n  call void @__rg_rt_init_frame(ptr %frame, ptr %args, i64 {arity}, i64 {num_slots})\n  br label %tco_entry\ntco_entry:\n"
-          body_chunks = emit llvm instr list instrs 0 num_slots rodata_len []
+          body_chunks = emit llvm instr list instrs 0 num_slots rodata_len (llvm unroll sites num_slots instrs) []
           ftr = "  br label %epilogue_exit\nepilogue_exit:\n  %a_end = load i64, ptr %acc, align 8\n  %r_end = call i64 @__rg_rt_epilogue(ptr %frame, i64 {num_slots}, i64 %a_end)\n  ret i64 %r_end\n}}\n\n"
           join str tree ([hdr] :: body_chunks :: [ftr])
+
+fn :: llvm hint attr Bool => String
+      llvm hint attr True =  "inlinehint "
+      llvm hint attr False =  ""
 
 fn :: emit llvm fn RNativeFn Int => String
       emit llvm fn nf rodata_len =  emit llvm fn linked nf rodata_len ""
@@ -633,7 +658,7 @@ fn :: llvm escape rodata String => String
 fn :: llvm tail targets in [RNativeInstr] [Int] => [Int]
       llvm tail targets in [] acc = acc
       llvm tail targets in (nativeinstr:rest) acc =  nativeinstr ->
-        | NTailCallFn f _ c _ and f >= 5 and c >= 0 and c <= 16 => llvm tail targets in rest ([f] :: acc)
+        | NTailCallFn f _ c _ and (llvm reg form f c) => llvm tail targets in rest ([f] :: acc)
         | otherwise => llvm tail targets in rest acc
 
 fn :: llvm tail targets [RNativeFn] [Int] => [Int]
@@ -1220,7 +1245,7 @@ fn :: fz reduce id [RFz] => Int
 
 fn :: llvm fuse dispatch Int Int => String
       llvm fuse dispatch off kinds =
-        "define internal i64 @__rg_fuse_{off}_{kinds}(ptr %slots) nounwind {{\nentry:\n  %l = call i64 @rg_cpu_level()\n  switch i64 %l, label %b [ i64 3, label %x\n    i64 4, label %z ]\nb:\n  %rb = call i64 @__rg_fuse_{off}_{kinds}_b(ptr %slots)\n  ret i64 %rb\nx:\n  %rx = call i64 @__rg_fuse_{off}_{kinds}_x(ptr %slots)\n  ret i64 %rx\nz:\n  %rz = call i64 @__rg_fuse_{off}_{kinds}_z(ptr %slots)\n  ret i64 %rz\n}}\n\n"
+        "define i64 @__rg_fuse_{off}_{kinds}(ptr %slots) nounwind {{\nentry:\n  %l = call i64 @rg_cpu_level()\n  switch i64 %l, label %b [ i64 3, label %x\n    i64 4, label %z ]\nb:\n  %rb = call i64 @__rg_fuse_{off}_{kinds}_b(ptr %slots)\n  ret i64 %rb\nx:\n  %rx = call i64 @__rg_fuse_{off}_{kinds}_x(ptr %slots)\n  ret i64 %rx\nz:\n  %rz = call i64 @__rg_fuse_{off}_{kinds}_z(ptr %slots)\n  ret i64 %rz\n}}\n\n"
 
 -- The same loop for the plain instructions (b), AVX2 (x) and AVX-512 (z); the program calls the
 -- widest one the machine has (`rg_cpu_level`, fuse.ll).
@@ -1267,12 +1292,11 @@ fn :: fz model [RFz] => Int
       fz model (_:ts) =  fz model ts
       fz model [] =  0
 
--- A program that reads by index, gives one number or runs several times, and reads along rows at
--- once, runs in the runtime; so does one that runs several times and gives one number.
+-- A program outside the loop forms (`llvm fuse writes loops`) calls the runtime's interpreter.
 fn :: llvm fuse fn pick Int Int Int [RFz] Bool => String
       llvm fuse fn pick off len kinds _ True =
         opk = fused op code kinds
-        "define internal i64 @__rg_fuse_{off}_{kinds}(ptr %slots) nounwind {{\nentry:\n  %p = getelementptr inbounds i8, ptr @__rg_rodata, i64 {off}\n  %r = call i64 @__rg_rt_hadamard(i64 {opk}, ptr %slots, i64 0, ptr %p, i64 {len})\n  ret i64 %r\n}}\n\n"
+        "define i64 @__rg_fuse_{off}_{kinds}(ptr %slots) nounwind {{\nentry:\n  %p = getelementptr inbounds i8, ptr @__rg_rodata, i64 {off}\n  %r = call i64 @__rg_rt_hadamard(i64 {opk}, ptr %slots, i64 0, ptr %p, i64 {len})\n  ret i64 %r\n}}\n\n"
       llvm fuse fn pick off _ kinds toks False =
         llvm fuse fn of off kinds toks (fz leaf kinds toks kinds 0 []) (fz model toks) (fz nested toks)
 
@@ -1284,7 +1308,19 @@ fn :: fz reduces [RFz] => Bool
 fn :: llvm fuse fn Int Int Int String => String
       llvm fuse fn off len kinds prog =
         toks = fz scan prog 0 (str len prog) 0 []
-        llvm fuse fn pick off len kinds toks ((((fz gathers toks) or (fz reduces toks) or (fz count leaf toks) >= 0) and (fz nested toks)) or ((fz count leaf toks) >= 0 and (fz reduces toks)) or ((fz scatters toks) and ((fz count leaf toks) >= 0 or (fz reduces toks))))
+        llvm fuse fn pick off len kinds toks (not (llvm fuse writes loops toks))
+
+-- The programs the generator writes as loops. It has two loop forms (`llvm fuse loops pick`): the
+-- rows of a nested program, which maps element by element (no read or write by index, no
+-- reduction, no count), and the repeat of a counted program, which has no reduction; a program
+-- that writes by index has neither a count nor a reduction. Any other program runs in the
+-- runtime's interpreter of the same text, which every back end has (src/main/runtime/core/fuse.ll;
+-- ADR-0032 rule 6, backend-inventory row 14). One function: the shapes the forms cover.
+fn :: llvm fuse writes loops [RFz] => Bool
+      llvm fuse writes loops toks =
+        counted = (fz count leaf toks) >= 0
+        reduces = fz reduces toks
+        not ((((fz gathers toks) or reduces or counted) and (fz nested toks)) or (counted and reduces) or ((fz scatters toks) and (counted or reduces)))
 
 fn :: llvm fuse def list [RNativeInstr] String [String] => [String]
       llvm fuse def list ((NFused kinds _ off len):ps) rodata acc =
@@ -1357,13 +1393,22 @@ fn :: missing host llvm tools [String] [String] => [String]
         | check host llc fd (sys open t 0 0) => missing host llvm tools ts acc
         | otherwise => missing host llvm tools ts (acc :: [t])
 
--- Every program of LLVM and binutils that `ir build script text` runs by
--- its full path. A change of the script changes this list: a unit test compares the two
--- (`test llvm codegen`). From 1.0.77 to 1.0.82 the list still had `llvm-extract` and
+-- The programs of LLVM and binutils that `ir build script text` runs, by their full path: each
+-- path is written here once, the script names it through `llvm tool path` and `host llvm tools`
+-- is the list of all of them (ADR-0032 rule 6, backend-inventory row 19). From 1.0.77 to 1.0.82 the list still had `llvm-extract` and
 -- `llvm-split`, which the script had stopped running: a system without one of them lost the
 -- LLVM build for a tool the build did not use (docs/compiler/FINDINGS.md, A41).
+type RLlvmTool = ToolOpt | ToolLlc | ToolLd | ToolAs | ToolLink
+
+fn :: llvm tool path RLlvmTool => String
+      llvm tool path ToolOpt  =  "/usr/bin/opt"
+      llvm tool path ToolLlc  =  "/usr/bin/llc"
+      llvm tool path ToolLd   =  "/usr/bin/ld"
+      llvm tool path ToolAs   =  "/usr/bin/llvm-as"
+      llvm tool path ToolLink =  "/usr/bin/llvm-link"
+
 fn :: host llvm tools => [String]
-      host llvm tools =  ["/usr/bin/opt", "/usr/bin/llc", "/usr/bin/ld", "/usr/bin/llvm-as", "/usr/bin/llvm-link"]
+      host llvm tools =  [ToolOpt, ToolLlc, ToolLd, ToolAs, ToolLink] map llvm tool path
 
 -- True when every tool is there. With `llc` alone, as this tested before,
 -- a large program failed in the middle of the script on the first tool that
@@ -1401,21 +1446,26 @@ fn :: ir runtime object path => String
 -- (/tmp/__rg_llvm_<pid>.*, older than three hours).
 fn :: ir build script text => String
       ir build script text =
+        opt = llvm tool path ToolOpt
+        llc = llvm tool path ToolLlc
+        ld = llvm tool path ToolLd
+        las = llvm tool path ToolAs
+        lnk = llvm tool path ToolLink
         l0 = "# usage: LL OUT LDS RTOBJ BASE  (written by ridgunc, ADR-0015). A small program is the one file LL. A large one is the parts ridgunc wrote in BASE.d (part0, part1, ...) and BASE.d/inl.ll, the small functions any part may inline; each part is linked with them, and its object is kept by the hash of that.\n"
         l1 = "ll=$1; out=$2; lds=$3; rt=$4; base=$5\n"
         l2 = "if [ -z \"$RIDGUN_JOBS\" ]; then jobs=$(nproc); else jobs=$RIDGUN_JOBS; fi\n"
         l3 = "pre=\"$base.d/part0\"\n"
         l4 = "if [ ! -f \"$pre\" ]; then\n"
-        l5 = "  /usr/bin/opt -O2 \"$ll\" -o \"$base.bc\" && /usr/bin/llc -O2 -filetype=obj \"$base.bc\" -o \"$base.o\" && /usr/bin/ld -n --no-warn-rwx-segments -T \"$lds\" \"$base.o\" \"$rt\" -o \"$out\"\n"
+        l5 = "  {opt} -O2 \"$ll\" -o \"$base.bc\" && {llc} -O2 -filetype=obj \"$base.bc\" -o \"$base.o\" && {ld} -n --no-warn-rwx-segments -T \"$lds\" \"$base.o\" \"$rt\" -o \"$out\"\n"
         l6 = "  exit $?\n"
         l7 = "fi\n"
         l8 = "if [ -n \"$XDG_CACHE_HOME\" ]; then cache=$XDG_CACHE_HOME/ridgun/objcache; elif [ -n \"$HOME\" ]; then cache=$HOME/.cache/ridgun/objcache; else cache=/tmp/__rg_objcache; fi; export RG_CACHE=$cache\n"
         l9 = "mkdir -p \"$cache\" \"$base.d\" || exit 1\n"
         l10 = "find \"$cache\" -name '*.o*' -mmin +2880 -delete 2> /dev/null; if [ \"$(du -sm \"$cache\" 2> /dev/null | cut -f1)\" -gt 2048 ]; then find \"$cache\" -name '*.o*' -mmin +120 -delete 2> /dev/null; fi; find /tmp -maxdepth 1 -name '__rg_llvm_*' ! -name '__rg_llvm_rtobj_*' -mmin +180 -exec rm -rf {{}} + 2> /dev/null\n"
-        l11 = "export RG_LLVM=$(/usr/bin/llc --version | md5sum | cut -c1-12)\n"
-        l12 = "( cd \"$base.d\" && /usr/bin/llvm-as inl.ll -o inl.bc && rm inl.ll ) || exit 1\n"
-        l13 = "ls \"$base.d\"/part* | xargs -P \"$jobs\" -I X sh -c '/usr/bin/llvm-link X \"$(dirname X)/inl.bc\" --only-needed -o X.l || exit 1; k=$(md5sum < X.l | cut -c1-32)-$RG_LLVM; if [ -s \"$RG_CACHE/$k.o\" ]; then cp \"$RG_CACHE/$k.o\" X.o && touch -c \"$RG_CACHE/$k.o\"; else /usr/bin/opt -O2 X.l -o X.bc && /usr/bin/llc -O2 -filetype=obj X.bc -o X.o && cp X.o \"$RG_CACHE/$k.o.tmp$$\" && mv \"$RG_CACHE/$k.o.tmp$$\" \"$RG_CACHE/$k.o\"; fi' || { rm -rf \"$base.d\"; exit 1; }\n"
-        l14 = "/usr/bin/ld -n --no-warn-rwx-segments -T \"$lds\" \"$base.d\"/part*.o \"$rt\" -o \"$out\"\n"
+        l11 = "export RG_LLVM=$({llc} --version | md5sum | cut -c1-12)\n"
+        l12 = "( cd \"$base.d\" && {las} inl.ll -o inl.bc && rm inl.ll ) || exit 1\n"
+        l13 = "ls \"$base.d\"/part* | xargs -P \"$jobs\" -I X sh -c '{lnk} X \"$(dirname X)/inl.bc\" --only-needed -o X.l || exit 1; k=$(md5sum < X.l | cut -c1-32)-$RG_LLVM; if [ -s \"$RG_CACHE/$k.o\" ]; then cp \"$RG_CACHE/$k.o\" X.o && touch -c \"$RG_CACHE/$k.o\"; else {opt} -O2 X.l -o X.bc && {llc} -O2 -filetype=obj X.bc -o X.o && cp X.o \"$RG_CACHE/$k.o.tmp$$\" && mv \"$RG_CACHE/$k.o.tmp$$\" \"$RG_CACHE/$k.o\"; fi' || { rm -rf \"$base.d\"; exit 1; }\n"
+        l14 = "{ld} -n --no-warn-rwx-segments -T \"$lds\" \"$base.d\"/part*.o \"$rt\" -o \"$out\"\n"
         l15 = "rc=$?\n"
         l16 = "rm -rf \"$base.d\"\n"
         l17 = "exit $rc\n"
@@ -1477,7 +1527,7 @@ fn :: llvm free id Int (RNameMap Bool) => Int
 fn :: llvm stable ids [RNativeFn] (RNameMap Int) (RNameMap Bool) => RNameMap Int
       llvm stable ids [] ids _ =  ids
       llvm stable ids ((NativeFn fid nm _ _ _):fs) ids used =
-        | fid < 5 => llvm stable ids fs (str int map insert ids (int to str fid) fid) used
+        | not (is program fid fid) => llvm stable ids fs (str int map insert ids (int to str fid) fid) used
         | otherwise => llvm stable ids put fs ids used fid (llvm free id (1099511627776 + (llvm low bits (siphash13 range "ridgun fn names." nm 0 (str len nm)))) used)
 
 fn :: llvm stable or Int Int => Int
@@ -1494,10 +1544,28 @@ fn :: llvm fn wrap len Int Int Bool => Int
       llvm fn wrap len fid arity True =  str len (emit llvm reg wrapper fid arity)
       llvm fn wrap len _ _ False =  0
 
+-- The functions a function calls: `NCallFn` and `NTailCallFn` are the instructions that write
+-- `@__rg_fn_<n>` into its IR.
+fn :: llvm fn calls [RNativeInstr] [Int] => [Int]
+      llvm fn calls [] acc =  acc
+      llvm fn calls (ins:rest) acc =  ins ->
+        | NCallFn f _ _ => llvm fn calls rest ([f] :: acc)
+        | NTailCallFn f _ _ _ => llvm fn calls rest ([f] :: acc)
+        | otherwise => llvm fn calls rest acc
+
+-- The fused loops (`NFused`) and processor operations (`NTryCpuOp`) a function runs, by the
+-- names of their entries, each `i64 (ptr)`.
+fn :: llvm fn miscs [RNativeInstr] [String] => [String]
+      llvm fn miscs [] acc =  acc
+      llvm fn miscs (ins:rest) acc =  ins ->
+        | NFused kinds _ off _ => llvm fn miscs rest (["__rg_fuse_{off}_{kinds}"] :: acc)
+        | NTryCpuOp unit _ _ => llvm fn miscs rest (["__rg_cpu_unit_{unit}"] :: acc)
+        | otherwise => llvm fn miscs rest acc
+
 fn :: emit llvm fn record [RNativeFn] Int String Int (RNameMap Int) [Int] [RLlFn] Int String Int Int ([RNativeInstr], [String]) String => [RLlFn]
       emit llvm fn record fs rodata_len rodata base ids rest_t acc fid nm ar ns (ins, defs) lk =
         fn_ir = emit llvm fn linked (NativeFn fid nm ar ns ins) rodata_len lk
-        emit llvm fn records fs rodata_len rodata base ids rest_t ([LlFn fid nm fn_ir (llvm fn wrap len fid ar (llvm fn hinted fid ar ns ins)) defs] :: acc)
+        emit llvm fn records fs rodata_len rodata base ids rest_t ([LlFn fid nm fn_ir (llvm fn wrap len fid ar (llvm fn hinted fid ar ns ins)) defs lk (llvm fn calls ins []) (llvm fn miscs ins [])] :: acc)
 
 -- ── A text of the program has a name made of its content ──
 -- An instruction names a text by its place in the read-only data. In the IR of a large
@@ -1566,22 +1634,44 @@ fn :: llvm text defs of [String] (RNameMap Bool) [String] => (RNameMap Bool) [St
 -- The definitions of the texts of some functions, each once.
 fn :: llvm text defs [RLlFn] (RNameMap Bool) [String] => [String]
       llvm text defs [] _ acc =  acc
-      llvm text defs ((LlFn _ _ _ _ defs):rs) seen acc =  llvm text defs next rs (llvm text defs of defs seen acc)
+      llvm text defs ((LlFn _ _ _ _ defs _ _ _):rs) seen acc =  llvm text defs next rs (llvm text defs of defs seen acc)
 
 fn :: llvm fn texts [RLlFn] [String] => [String]
       llvm fn texts [] acc =  list reverse acc
-      llvm fn texts ((LlFn fid nm ir _ _):rs) acc =  llvm fn texts rs ([ir] :: (["; fn {fid}: " + nm + "\n"] :: acc))
+      llvm fn texts ((LlFn fid nm ir _ _ _ _ _):rs) acc =  llvm fn texts rs ([ir] :: (["; fn {fid}: " + nm + "\n"] :: acc))
 
 -- RIDGUN_KEEP_IR=<file> keeps a copy of the LLVM IR of the program, to read what a build made.
 fn :: keep llvm ir String String => ()
       keep llvm ir "" _ =  ()
       keep llvm ir path ir_text =  write file path ir_text -> ()
 
--- The number of parts for a program of n functions: a power of two near n / 48, from 8 to 128.
+-- The sizes of the parts of a large program, written once (ADR-0032 rule 6, backend-inventory
+-- row 17). No one of them was measured on its own; the scheme was measured with them on
+-- 2026-11-25 (1.0.77, a test program of 2968 functions in 64 parts, the LLVM step): no change
+-- 5.5 s to 1.2 s, one function changed about 10 s to 2.8 s, from nothing 22.9 s to 14.7 s; the
+-- compiler on itself with every object kept 11 s to 2.1 s.
+-- - `llvm one file limit`: below this many bytes of IR a program is one file (the size above
+--   which the script before 1.0.77 cut the file);
+-- - `llvm part fns size`: about this many functions in a part;
+-- - `llvm parts least` and `llvm parts most`: the number of parts, a power of two between them;
+-- - `llvm inl limit`: the lines of a function copied into the parts that call it.
+fn :: llvm one file limit => Int
+      llvm one file limit =  3000000
+
+fn :: llvm part fns size => Int
+      llvm part fns size =  48
+
+fn :: llvm parts least => Int
+      llvm parts least =  8
+
+fn :: llvm parts most => Int
+      llvm parts most =  128
+
+-- The number of parts for a program of n functions: a power of two near n / `llvm part fns size`.
 fn :: llvm part count Int Int => Int
       llvm part count n p =
-        | p >= 128 => 128
-        | (p * 48) >= n => p
+        | p >= llvm parts most => llvm parts most
+        | (p * llvm part fns size) >= n => p
         | otherwise => llvm part count n (p * 2)
 
 -- The inline helpers with `linkonce_odr`: every part has them, and the linker keeps one.
@@ -1596,78 +1686,7 @@ fn :: llvm fuse declares [String] => String
       llvm fuse declares [] =  ""
       llvm fuse declares (d:_) =  d
 
--- `define internal` is `define`, in the text of the fused loops and the processor operations:
--- a function of another part calls them.
-fn :: llvm open defines [String] [String] => [String]
-      llvm open defines [] acc =  list reverse acc
-      llvm open defines (l:ls) acc =
-        | str starts with l "define internal " => llvm open defines ls (["define " + (str slice l 16 (str len l))] :: acc)
-        | otherwise => llvm open defines ls ([l] :: acc)
 
-fn :: llvm split loop String Int Int Int Int [String] => [String]
-      llvm split loop text sep start pos len acc =
-        | pos >= len => list reverse ([str slice text start len] :: acc)
-        | (str char at text pos) == sep => llvm split loop text sep (pos + 1) (pos + 1) len ([str slice text start pos] :: acc)
-        | otherwise => llvm split loop text sep start (pos + 1) len acc
-
--- The pieces of a text between the characters `sep`.
-fn :: llvm split at String Int => [String]
-      llvm split at text sep =  llvm split loop text sep 0 0 (str len text) []
-
-fn :: llvm is name char Int => Bool
-      llvm is name char c =  (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or (c >= 48 and c <= 57) or c == 95 or c == 46
-
-fn :: llvm name end String Int Int => Int
-      llvm name end s pos len =
-        | pos < len and (llvm is name char (str char at s pos)) => llvm name end s (pos + 1) len
-        | otherwise => pos
-
-fn :: llvm name of piece String => String
-      llvm name of piece piece =  str slice piece 0 (llvm name end piece 0 (str len piece))
-
--- The name after the first `@` (64) of a line.
-fn :: llvm define name String => String
-      llvm define name line =  (llvm split at line 64) ->
-        | (_:x:_) => llvm name of piece x
-        | otherwise => llvm name of piece ""
-
-fn :: llvm decl head [String] String => String
-      llvm decl head [] acc =  acc
-      llvm decl head (w:ws) acc =
-        | w == "internal" or w == "private" or w == "weak_odr" or w == "linkonce_odr" or w == "hidden" or w == "dso_local" or w == "" => llvm decl head ws acc
-        | (str len acc) == 0 => llvm decl head ws w
-        | otherwise => llvm decl head ws (acc + " " + w)
-
-fn :: llvm decl arg type [String] String => String
-      llvm decl arg type [] acc =  acc
-      llvm decl arg type (w:ws) acc =
-        | (str len w) == 0 or (str char at w 0) == 37 => llvm decl arg type ws acc
-        | (str len acc) == 0 => llvm decl arg type ws w
-        | otherwise => llvm decl arg type ws (acc + " " + w)
-
-fn :: llvm decl args [String] String => String
-      llvm decl args [] acc =  acc
-      llvm decl args (a:as) acc =
-        | (str len acc) == 0 => llvm decl args as (llvm decl arg type (llvm split at a 32) "")
-        | otherwise => llvm decl args as (acc + ", " + (llvm decl arg type (llvm split at a 32) ""))
-
--- The declaration of a `define` line: no linkage word, no name of a parameter, nothing
--- after the parameters. 40 is `(`, 41 `)`, 44 `,`, 32 a space, 37 `%`.
-fn :: llvm decl of define String => String
-      llvm decl of define line =  (llvm split at (str slice line 7 (str len line)) 40) ->
-        | (head:params:_) =>
-          plist = (llvm split at params 41) ->
-            | [] => ""
-            | (x:_) => x
-          "declare " + (llvm decl head (llvm split at head 32) "") + "(" + (llvm decl args (llvm split at plist 44) "") + ")\n"
-        | otherwise => ""
-
--- name -> declaration, for every `define` of the lines; `names` gets the names.
-fn :: llvm misc decls [String] (RNameMap String) => RNameMap String
-      llvm misc decls [] acc =  acc
-      llvm misc decls (l:ls) acc =
-        | str starts with l "define " => llvm misc decls ls (str map put acc (llvm define name l) (llvm decl of define l))
-        | otherwise => llvm misc decls ls acc
 
 fn :: llvm text decls next [RLlFn] ((RNameMap Bool), [String]) => [String]
       llvm text decls next rs (seen, acc) =  llvm text decls rs seen acc
@@ -1681,7 +1700,7 @@ fn :: llvm text decls of [String] (RNameMap Bool) [String] => (RNameMap Bool) [S
 -- The declarations of the texts of some functions, each once.
 fn :: llvm text decls [RLlFn] (RNameMap Bool) [String] => [String]
       llvm text decls [] _ acc =  acc
-      llvm text decls ((LlFn _ _ _ _ defs):rs) seen acc =  llvm text decls next rs (llvm text decls of defs seen acc)
+      llvm text decls ((LlFn _ _ _ _ defs _ _ _):rs) seen acc =  llvm text decls next rs (llvm text decls of defs seen acc)
 
 fn :: llvm part join String String [RLlFn] [String] => String
       llvm part join head own fns decls =
@@ -1696,7 +1715,7 @@ fn :: llvm decl params Int String => String
 -- The declarations of the two symbols of a function, as `emit llvm fn linked` defines them.
 fn :: llvm fn decls Int Int => String
       llvm fn decls fid arity =
-        | fid >= 5 and arity >= 0 and arity <= 16 => "declare tailcc i64 @__rg_fn_{fid}_reg(" + (llvm decl params arity "") + ")\ndeclare i64 @__rg_fn_{fid}(ptr)\n"
+        | llvm reg form fid arity => "declare tailcc i64 @__rg_fn_{fid}_reg(" + (llvm decl params arity "") + ")\ndeclare i64 @__rg_fn_{fid}(ptr)\n"
         | otherwise => "declare i64 @__rg_fn_{fid}(ptr)\n"
 
 -- The declarations of the function of this number; "" when the program has no such function.
@@ -1705,60 +1724,40 @@ fn :: llvm decl of fn String Int => String
         | arity < 0 => ""
         | otherwise => llvm fn decls (str to int key) (arity - 100)
 
-fn :: llvm scan fn ref String Int Int Int (RNameMap Int) (RNameMap String) (RNameMap Bool) [String] => (RNameMap Bool) [String]
-      llvm scan fn ref text from to last fn_decls misc seen acc =  (str slice text from to) ->
-        | key and ((str len key) == 0 or (str set has seen key)) => llvm scan refs text to last fn_decls misc seen acc
-        | key => llvm scan refs text to last fn_decls misc (str set add seen key) ([llvm decl of fn key (str int map lookup fn_decls key)] :: acc)
-
-fn :: llvm digits end String Int Int => Int
-      llvm digits end s pos len =
-        | pos < len and (str char at s pos) >= 48 and (str char at s pos) <= 57 => llvm digits end s (pos + 1) len
-        | otherwise => pos
-
--- `@__rg_fu...` (a fused loop) or `@__rg_cp...` (a processor operation): the only other
--- names a part can need a declaration for. Every other `@__rg_` name is a helper that all
--- parts have; asking the set and the map for each of them took most of the time of writing
--- the IR (64% of the instructions of a build of 3000 functions).
-fn :: llvm scan is misc Int Int => Bool
-      llvm scan is misc 102 117 =  True
-      llvm scan is misc 99 112 =  True
-      llvm scan is misc _ _ =  False
-
-fn :: llvm scan name ref String Int Int Int (RNameMap Int) (RNameMap String) (RNameMap Bool) [String] => (RNameMap Bool) [String]
-      llvm scan name ref text from to last fn_decls misc seen acc =  (str slice text from to) ->
-        | name and ((str set has seen name) or (str map get misc name) == "") => llvm scan refs text to last fn_decls misc seen acc
-        | name => llvm scan refs text to last fn_decls misc (str set add seen name) ([str map get misc name] :: acc)
-
--- 64 is `@`, 95 `_`, 114 `r`, 103 `g`, 102 `f`, 110 `n`.
-fn :: llvm scan refs String Int Int (RNameMap Int) (RNameMap String) (RNameMap Bool) [String] => (RNameMap Bool) [String]
-      llvm scan refs text pos last fn_decls misc seen acc =
-        | pos >= last => (seen, acc)
-        | (str char at text pos) != 64 => llvm scan refs text (pos + 1) last fn_decls misc seen acc
-        | (str char at text (pos + 1)) != 95 or (str char at text (pos + 2)) != 95 or (str char at text (pos + 3)) != 114 or (str char at text (pos + 4)) != 103 or (str char at text (pos + 5)) != 95 => llvm scan refs text (pos + 1) last fn_decls misc seen acc
-        | (str char at text (pos + 6)) == 102 and (str char at text (pos + 7)) == 110 and (str char at text (pos + 8)) == 95 => llvm scan fn ref text (pos + 9) (llvm digits end text (pos + 9) (str len text)) last fn_decls misc seen acc
-        | (llvm scan is misc (str char at text (pos + 6)) (str char at text (pos + 7))) => llvm scan name ref text (pos + 1) (llvm name end text (pos + 1) (str len text)) last fn_decls misc seen acc
-        | otherwise => llvm scan refs text (pos + 6) last fn_decls misc seen acc
-
--- The declarations a text needs: one for each function `@__rg_fn_<n>` it mentions that
--- `seen` does not have, and one for each name of `misc` (`@__rg_fuse_...`, `@__rg_cpu_...`).
--- One walk over the characters of the text; `seen` grows.
-fn :: llvm needed decls String (RNameMap Int) (RNameMap String) (RNameMap Bool) [String] => (RNameMap Bool) [String]
-      llvm needed decls text fn_decls misc seen acc =  llvm scan refs text 0 ((str len text) - 9) fn_decls misc seen acc
-
-fn :: llvm part needs [RLlFn] (RNameMap Int) (RNameMap String) ((RNameMap Bool), [String]) => [String]
+-- The declarations the functions of a part need: each function they call that the part does not
+-- define, and each fused loop or processor operation they run, unless the part defines them all
+-- (`own_miscs`: part 0). Each once; `seen` grows.
+fn :: llvm part needs [RLlFn] (RNameMap Int) Bool ((RNameMap Bool), [String]) => [String]
       llvm part needs [] _ _ (_, acc) =  acc
-      llvm part needs ((LlFn _ _ ir _ _):rs) fn_decls misc (seen, acc) =
-        llvm part needs rs fn_decls misc (llvm needed decls ir fn_decls misc seen acc)
+      llvm part needs ((LlFn _ _ _ _ _ _ calls miscs):rs) fn_decls own_miscs (seen, acc) =
+        llvm part needs rs fn_decls own_miscs (llvm misc needs miscs own_miscs (llvm call needs calls fn_decls (seen, acc)))
+
+fn :: llvm call needs [Int] (RNameMap Int) ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
+      llvm call needs [] _ (seen, acc) =  (seen, acc)
+      llvm call needs (f:fs) fn_decls (seen, acc) =  llvm call needs fs fn_decls (llvm call need (int to str f) fn_decls seen acc)
+
+fn :: llvm call need String (RNameMap Int) (RNameMap Bool) [String] => (RNameMap Bool) [String]
+      llvm call need key fn_decls seen acc =
+        | str set has seen key => (seen, acc)
+        | otherwise => (str set add seen key, [llvm decl of fn key (str int map lookup fn_decls key)] :: acc)
+
+fn :: llvm misc needs [String] Bool ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
+      llvm misc needs _ True (seen, acc) =  (seen, acc)
+      llvm misc needs [] _ (seen, acc) =  (seen, acc)
+      llvm misc needs (m:ms) False (seen, acc) =
+        | str set has seen m => llvm misc needs ms False (seen, acc)
+        | otherwise => llvm misc needs ms False (str set add seen m, ["declare i64 @{m}(ptr)\n"] :: acc)
 
 fn :: llvm own seen [RLlFn] (RNameMap Bool) => RNameMap Bool
       llvm own seen [] seen =  seen
-      llvm own seen ((LlFn fid _ _ _ _):rs) seen =  llvm own seen rs (str set add seen (int to str fid))
+      llvm own seen ((LlFn fid _ _ _ _ _ _ _):rs) seen =  llvm own seen rs (str set add seen (int to str fid))
 
 -- The text of a part: `head` (what every part has, then what this part has before its
 -- functions), the declarations its functions need, the functions.
-fn :: llvm part text String String [RLlFn] (RNameMap Int) (RNameMap String) (RNameMap Bool) => String
-      llvm part text head own fns fn_decls misc seen0 =
-        llvm part join head own fns (llvm part needs fns fn_decls misc (llvm needed decls own fn_decls misc (llvm own seen fns seen0) []))
+-- `own_calls`: the functions the text `own` names (page 0 names the entry and the dispatchers).
+fn :: llvm part text String String [Int] [RLlFn] (RNameMap Int) Bool => String
+      llvm part text head own own_calls fns fn_decls own_miscs =
+        llvm part join head own fns (llvm part needs fns fn_decls own_miscs (llvm call needs own_calls fn_decls ((llvm own seen fns NameMapEmpty), [])))
 
 fn :: llvm part of String Int => Int
       llvm part of name parts =  (siphash13 range low "ridgun llvm part" name 0 (str len name)) % parts
@@ -1766,26 +1765,20 @@ fn :: llvm part of String Int => Int
 -- The records of part k, in their order.
 fn :: llvm part fns [RLlFn] Int Int [RLlFn] => [RLlFn]
       llvm part fns [] _ _ acc =  list reverse acc
-      llvm part fns ((LlFn fid nm ir hint defs):rs) k parts acc =
-        | (llvm part of nm parts) == k => llvm part fns rs k parts ([LlFn fid nm ir hint defs] :: acc)
+      llvm part fns ((LlFn fid nm ir hint defs lk calls miscs):rs) k parts acc =
+        | (llvm part of nm parts) == k => llvm part fns rs k parts ([LlFn fid nm ir hint defs lk calls miscs] :: acc)
         | otherwise => llvm part fns rs k parts acc
 
--- The names the lines define are not declared in part 0.
-fn :: llvm misc seen [String] (RNameMap Bool) => RNameMap Bool
-      llvm misc seen [] seen =  seen
-      llvm misc seen (l:ls) seen =
-        | str starts with l "define " => llvm misc seen ls (str set add seen (llvm define name l))
-        | otherwise => llvm misc seen ls seen
-
-fn :: write llvm parts [RLlFn] Int Int String (RNameMap Int) (RNameMap String) String => ()
-      write llvm parts recs k parts head fn_decls misc dir =
+fn :: write llvm parts [RLlFn] Int Int String (RNameMap Int) String => ()
+      write llvm parts recs k parts head fn_decls dir =
         | k >= parts => ()
         | otherwise =>
-          write file (dir + "/part" + (int to str k)) (llvm part text head "" (llvm part fns recs k parts []) fn_decls misc NameMapEmpty) -> ()
-          write llvm parts recs (k + 1) parts head fn_decls misc dir
+          write file (dir + "/part" + (int to str k)) (llvm part text head "" [] (llvm part fns recs k parts []) fn_decls False) -> ()
+          write llvm parts recs (k + 1) parts head fn_decls dir
 
--- The lines of IR of a function that is copied into the parts that call it: the header of
--- the function counts (the comments said 300 and the code 303 up to 1.0.82: FINDINGS D9).
+-- The lines of IR of a function that is copied into the parts that call it (see `llvm one file
+-- limit` for its measurement): the header of the function counts (the comments said 300 and
+-- the code 303 up to 1.0.82: FINDINGS D9).
 fn :: llvm inl limit => Int
       llvm inl limit =  303
 
@@ -1795,53 +1788,51 @@ fn :: llvm count lines String Int Int Int => Int
         | (str char at s pos) == 10 => llvm count lines s (pos + 1) len (n + 1)
         | otherwise => llvm count lines s (pos + 1) len n
 
+-- `rest` is the register form after `define <linkage>`: from `tailcc` to its `}`.
 fn :: llvm inl short String => String
-      llvm inl short body =
-        | (llvm count lines body 0 (str len body) 0) > llvm inl limit => ""
-        | str starts with body "define weak_odr tailcc" => "define available_externally tailcc" + (str slice body 22 (str len body))
-        | str starts with body "define tailcc" => "define available_externally tailcc" + (str slice body 13 (str len body))
-        | otherwise => ""
+      llvm inl short rest =
+        | (llvm count lines rest 0 (str len rest) 0) > llvm inl limit => ""
+        | otherwise => "define available_externally " + rest
 
 -- The register form of a function that may be inlined, as `available_externally`: its IR
 -- without the wrapper at its end, when it has `llvm inl limit` lines or fewer. "" for the others.
 fn :: llvm inl body RLlFn => String
-      llvm inl body (LlFn _ _ ir wrap _) =
-        | wrap > 0 => llvm inl short (str slice ir 0 ((str len ir) - wrap))
+      llvm inl body (LlFn _ _ ir wrap _ lk _ _) =
+        | wrap > 0 => llvm inl short (str slice ir (str len ("define " + lk)) ((str len ir) - wrap))
         | otherwise => ""
 
 fn :: llvm inl fns [RLlFn] [RLlFn] => [RLlFn]
       llvm inl fns [] acc =  list reverse acc
-      llvm inl fns ((LlFn fid nm ir hint defs):rs) acc =  (llvm inl body (LlFn fid nm ir hint defs)) ->
+      llvm inl fns ((LlFn fid nm ir hint defs lk calls miscs):rs) acc =  (llvm inl body (LlFn fid nm ir hint defs lk calls miscs)) ->
         | "" => llvm inl fns rs acc
-        | body => llvm inl fns rs ([LlFn fid nm body 1 defs] :: acc)
+        | body => llvm inl fns rs ([LlFn fid nm body 1 defs lk calls miscs] :: acc)
 
 -- The inline file declares the wrapper of each of its functions (a body can mention
 -- `@__rg_fn_<n>` of a function whose register form is here).
 fn :: llvm inl wrapper decls [RLlFn] [String] => [String]
       llvm inl wrapper decls [] acc =  acc
-      llvm inl wrapper decls ((LlFn fid _ _ _ _):rs) acc =  llvm inl wrapper decls rs (["declare i64 @__rg_fn_{fid}(ptr)\n"] :: acc)
+      llvm inl wrapper decls ((LlFn fid _ _ _ _ _ _ _):rs) acc =  llvm inl wrapper decls rs (["declare i64 @__rg_fn_{fid}(ptr)\n"] :: acc)
 
-fn :: write llvm ir sized [RLlFn] (RNameMap Int) [String] String String String Int String String String Int => Int
-      write llvm ir sized recs fn_decls fuse_chunks cpu_ir triple page0 rlen resc ll_path dir size =
-        | size < 3000000 or (sys getenv "RIDGUN_KEEP_IR") != "" or (sys getenv "RIDGUN_ONE_FILE") != "" =>
+fn :: write llvm ir sized [RLlFn] (RNameMap Int) [String] String String String [Int] Int String String String Int => Int
+      write llvm ir sized recs fn_decls fuse_chunks cpu_ir triple page0 page_fids rlen resc ll_path dir size =
+        | size < llvm one file limit or (sys getenv "RIDGUN_KEEP_IR") != "" or (sys getenv "RIDGUN_ONE_FILE") != "" =>
           ir_text = join str tree ([triple, page0, "@__rg_rodata = private unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"] :: (llvm text defs recs NameMapEmpty []) :: ["\n", join str tree (llvm inline helper lines), "\n", join str tree (llvm helper declaration lines), "\n"] :: fuse_chunks :: [cpu_ir, "\n"] :: (llvm fn texts recs []) :: ["!0 = !{{}}\n"])
           write file ll_path ir_text -> ()
           keep llvm ir (sys getenv "RIDGUN_KEEP_IR") ir_text
           0
         | otherwise =>
-          parts = llvm part count (list len recs) 8
+          parts = llvm part count (list len recs) llvm parts least
           common = join str tree ([triple] :: (llvm shared helper lines (llvm inline helper lines) []) :: ["\n"] :: (llvm helper declaration lines) :: ["\n", llvm fuse declares fuse_chunks])
-          misc_lines = llvm open defines (llvm split at (join str tree ((list drop fuse_chunks 1) :: [cpu_ir, "\n"])) 10) []
-          misc = llvm misc decls misc_lines NameMapEmpty
           shell exec ("mkdir -p \"" + dir + "\"") -> ()
           -- The data of the program is a part of its own: it changes with any text of the
           -- program, and it is small.
-          write file (dir + "/partdata") (llvm part text common (join str tree ([page0, "@__rg_rodata = unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"] :: (llvm text defs recs NameMapEmpty []))) [] fn_decls misc NameMapEmpty) -> ()
-          own0 = (str join misc_lines "\n") + "\n"
-          write file (dir + "/part0") (llvm part text (common + "@__rg_rodata = external constant [0 x i8]\n") own0 (llvm part fns recs 0 parts []) fn_decls misc (llvm misc seen misc_lines NameMapEmpty)) -> ()
-          write llvm parts recs 1 parts (common + "@__rg_rodata = external constant [0 x i8]\n") fn_decls misc dir
+          write file (dir + "/partdata") (llvm part text common (join str tree ([page0, "@__rg_rodata = unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"] :: (llvm text defs recs NameMapEmpty []))) page_fids [] fn_decls False) -> ()
+          -- the fused loops and processor operations: their entries are external as written
+          own0 = join str tree ((list drop fuse_chunks 1) :: [cpu_ir, "\n"])
+          write file (dir + "/part0") (llvm part text (common + "@__rg_rodata = external constant [0 x i8]\n") own0 [] (llvm part fns recs 0 parts []) fn_decls True) -> ()
+          write llvm parts recs 1 parts (common + "@__rg_rodata = external constant [0 x i8]\n") fn_decls dir
           inl = llvm inl fns recs []
-          write file (dir + "/inl.ll") (llvm part text (common + "@__rg_rodata = external constant [0 x i8]\n") (join str tree (llvm inl wrapper decls inl [])) inl fn_decls misc NameMapEmpty) -> ()
+          write file (dir + "/inl.ll") (llvm part text (common + "@__rg_rodata = external constant [0 x i8]\n") (join str tree (llvm inl wrapper decls inl [])) [] inl fn_decls False) -> ()
           parts
 
 -- The number of parameters of every function plus 100, by its number in the IR as a text (a
@@ -1852,7 +1843,7 @@ fn :: llvm fn arity map [RNativeFn] (RNameMap Int) (RNameMap Int) => RNameMap In
 
 fn :: llvm records size [RLlFn] Int => Int
       llvm records size [] acc =  acc
-      llvm records size ((LlFn _ _ ir _ _):rs) acc =  llvm records size rs (acc + (str len ir))
+      llvm records size ((LlFn _ _ ir _ _ _ _ _):rs) acc =  llvm records size rs (acc + (str len ir))
 
 -- Writes the IR of the program. A small program is one file, `ll_path`, and the answer is 0.
 -- A large one is the parts and `inl.ll` in the folder `dir`, and the answer is their number.
@@ -1867,7 +1858,7 @@ fn :: write llvm ir files RNativeProg String String String => Int
         fuse_chunks = llvm fuse defs (llvm fuse progs fns [] []) rodata_str
         triple = llvm module head llvm path target
         page0 = "@__rg_page0 = global {{ ptr, ptr, ptr, ptr, [3936 x i8] }} {{ ptr @__rg_fn_{main_fid}, ptr @__rg_fn_{spawn_fid}, ptr @__rg_fn_{call2_fid}, ptr @__rg_fn_{binop_fid}, [3936 x i8] zeroinitializer }}, section \".rg_page0\", align 8\n"
-        write llvm ir sized recs (llvm fn arity map fns ids NameMapEmpty) fuse_chunks cpu_ir triple page0 rlen resc ll_path dir (llvm records size recs 0)
+        write llvm ir sized recs (llvm fn arity map fns ids NameMapEmpty) fuse_chunks cpu_ir triple page0 [main_fid, spawn_fid, call2_fid, binop_fid] rlen resc ll_path dir (llvm records size recs 0)
 
 -- ── The IR runtime (ADR-0013) ────────────────────────────────
 -- An executable for Linux on x86-64 links the IR runtime in place of the old
@@ -1930,5 +1921,4 @@ fn :: build llvm x8664 executable RNativeProg String String => Int
       build llvm x8664 executable nprog       cpu_ir output_bin =
         | has host llvm toolchain => build llvm ir runtime executable nprog cpu_ir output_bin
         | otherwise => build x8664 without llvm (missing host llvm tools (host llvm tools) []) nprog cpu_ir output_bin
-
 

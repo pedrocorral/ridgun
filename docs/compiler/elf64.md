@@ -12,59 +12,59 @@ The types of the native program and two accessors. The types are not functions; 
 - `RNativeInstr` (line 9): the native instructions, 65 constructors from `NLabel` to `NReturn`. Each back end has one encoder clause (and, for the pure encoders, one size clause) for each. `NSysOs` and `NSysArch` (1.1.31): `sys os` and `sys arch`, replaced by the target before any back end (`on target`).
 - `RNativeFn` (line 11): `NativeFn fid name arity num_slots instrs`.
 - `RNativeProg` (line 13): `NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata`.
-- `RLabelEntry` (line 15): `LabelEntry id address`.
+- `RLabelEntry` (line 15): `LabelEntry id address`, or `AnyLabelAt address`: every label and function at that address, with which a back end measures an instruction by encoding it (since 1.1.31, ADR-0032 rule 6).
 - `RScanResult` (line 17): `ScanResult end_address labels`.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `scan offset` | 24 | Gives the end address of a scan result. | |
-| `scan labels` | 27 | Gives the list of label entries of a scan result. | |
+| `scan offset` | 26 | Gives the end address of a scan result. | |
+| `scan labels` | 29 | Gives the list of label entries of a scan result. | |
 
 ## Little-Endian Integer Encoders (lines 25-70)
 Every encoder gives the low bytes of the two's complement of v, each in 0..255, for any Int (`write bytes` rejects anything outside 0..255). Also the alignment helpers.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `u16 le` | 76 | Gives the 2 low bytes of v, low byte first. | A negative v goes through `le bytes`. |
-| `normalize u32` | 30 | Adds 2^32 to a negative v; gives other values unchanged. | Used by `u32 be` in `macho64.ridgun`. |
-| `u32 le` | 44 | Gives the 4 low bytes of v, low byte first. | |
-| `i32 le` | 49 | The same as `u32 le`. | |
-| `u64 le` | 81 | Gives the 8 bytes of v, low byte first: two `u32 le` halves for v >= 0. | |
-| `le bytes` | 37 | Gives the n low bytes of a negative v: v = -(m + 1) with m >= 0, and each byte of v is 255 minus the same byte of m. | |
-| `align up` | 52 | Rounds `val` up to a multiple of `align`: gives `val` when the remainder is 0, else `val + (align - rem)`. | |
+| `u16 le` | 79 | Gives the 2 low bytes of v, low byte first. | A negative v goes through `le bytes`. |
+| `normalize u32` | 32 | Adds 2^32 to a negative v; gives other values unchanged. | Used by `u32 be` in `macho64.ridgun`. |
+| `u32 le` | 46 | Gives the 4 low bytes of v, low byte first. | |
+| `i32 le` | 51 | The same as `u32 le`. | |
+| `u64 le` | 84 | Gives the 8 bytes of v, low byte first: two `u32 le` halves for v >= 0. | |
+| `le bytes` | 39 | Gives the n low bytes of a negative v: v = -(m + 1) with m >= 0, and each byte of v is 255 minus the same byte of m. | |
+| `align up` | 54 | Rounds `val` up to a multiple of `align`: gives `val` when the remainder is 0, else `val + (align - rem)`. | |
 
 ## Fast Label Lookup Table (lines 71-78)
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `lookup label offset` | 62 | Takes a list of label entries and an id; gives the address of the first entry with that id. An id that is not in the list: prints "[ridgunc] internal error: the code generator names the label or function <id>, which is not in the table. ..." and ends the program with status 70. | A linear walk of the list for each lookup. |
+| `lookup label offset` | 64 | Takes a list of label entries and an id; gives the address of the first entry with that id, or the address of an `AnyLabelAt` entry. An id that is not in the list: prints "[ridgunc] internal error: the code generator names the label or function <id>, which is not in the table. ..." and ends the program with status 70. | A linear walk of the list for each lookup. |
 
 ## Raw String Byte Converters (lines 79-112)
 Turn a string into its list of bytes, and make lists of zero bytes.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `str to bytes chunk` | 125 | Appends the bytes of a string from `pos` to `end` to an accumulator, four at a time when four are left, else one. | Line 89 (the recursive call of the four-byte case) is indented at the level of a clause, not of the body above it. |
-| `str to bytes range` | 137 | Gives the bytes of a string from `start` to `end`: ranges of 32 bytes or fewer go to `str to bytes chunk`, longer ranges are cut in two halves. | |
-| `str to bytes` | 145 | Gives the bytes of a whole string. | |
-| `zero bytes loop` | 101 | Appends `count` zero bytes to an accumulator, 16 at a time when 16 or more are left. | |
-| `zero bytes` | 107 | Gives a list of `count` zero bytes (empty for 0 or less). | |
+| `str to bytes chunk` | 128 | Appends the bytes of a string from `pos` to `end` to an accumulator, four at a time when four are left, else one. | Line 89 (the recursive call of the four-byte case) is indented at the level of a clause, not of the body above it. |
+| `str to bytes range` | 140 | Gives the bytes of a string from `start` to `end`: ranges of 32 bytes or fewer go to `str to bytes chunk`, longer ranges are cut in two halves. | |
+| `str to bytes` | 148 | Gives the bytes of a whole string. | |
+| `zero bytes loop` | 104 | Appends `count` zero bytes to an accumulator, 16 at a time when 16 or more are left. | |
+| `zero bytes` | 110 | Gives a list of `count` zero bytes (empty for 0 or less). | |
 
 ## ELF64 Header (64B) + Program Header (56B) + Page 0 (lines 113-164)
 Builds page 0 and the whole image, and writes the executable file.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `build elf64 ehdr kind` | 88 | Gives the 64 bytes of the ELF header: 64-bit, little-endian, the given `e_type` and machine, the given entry, program headers at offset 64, one program header of 56 bytes, no section header. | |
-| `build elf64 ehdr` | 93 | The same with `e_type` 2 (executable). | |
-| `build elf64 phdr` | 96 | Gives the 56 bytes of the one program header: type 1 (load), flags 7 (read, write, execute), file offset 0, address 0x400000, file size `total_filesz`, memory size `total_filesz + 131072`, alignment 4096. | The 131072 extra bytes (128 KiB) of zero memory follow the file in memory. |
-| `build elf64 page0 kind` | 110 | Gives the 4096 bytes of page 0: the ELF header with entry 4198400 (0x401000), the program header, 8 zero bytes, the four pointers (main, spawn, call2, binop), 3936 zero bytes. | The pointers are at file offset 128, address 0x400080. Must agree with `@__rg_page0` and the linker script in `llvm.ridgun`, and with the runtimes that read 0x400080. |
-| `build elf64 page0` | 119 | The same with `e_type` 2. | |
-| `build elf64 image kind` | 148 | Gives the bytes of the image: page 0, the runtime bytes, the code bytes, the rodata bytes. The file size written in the header is `4096 + rt_len + code_len + rodata length`. | `rt_len` and `code_len` are passed by the caller; `code_len` must be the length of `code_bytes` (for x86-64 it includes the 16 lock bytes). |
-| `build elf64 image` | 156 | The same with `e_type` 2 (executable). | |
-| `build elf64 shared image` | 160 | The same with `e_type` 3 (shared object). | Only `e_type` changes; the layout and the fixed addresses are the same. |
-| `check chmod status` | 164 | Gives 0 for status 0, else 1. | Also used by `finish llvm link` in `llvm.ridgun`. |
-| `write elf64 executable` | 168 | Writes the bytes to the output file with `write bytes`, sets its mode to 493 (0755) with `sys chmod`, and gives 0 or 1. | The result of `write bytes` is not checked. |
+| `build elf64 ehdr kind` | 91 | Gives the 64 bytes of the ELF header: 64-bit, little-endian, the given `e_type` and machine, the given entry, program headers at offset 64, one program header of 56 bytes, no section header. | |
+| `build elf64 ehdr` | 96 | The same with `e_type` 2 (executable). | |
+| `build elf64 phdr` | 99 | Gives the 56 bytes of the one program header: type 1 (load), flags 7 (read, write, execute), file offset 0, address 0x400000, file size `total_filesz`, memory size `total_filesz + 131072`, alignment 4096. | The 131072 extra bytes (128 KiB) of zero memory follow the file in memory. |
+| `build elf64 page0 kind` | 113 | Gives the 4096 bytes of page 0: the ELF header with entry 4198400 (0x401000), the program header, 8 zero bytes, the four pointers (main, spawn, call2, binop), 3936 zero bytes. | The pointers are at file offset 128, address 0x400080. Must agree with `@__rg_page0` and the linker script in `llvm.ridgun`, and with the runtimes that read 0x400080. |
+| `build elf64 page0` | 122 | The same with `e_type` 2. | |
+| `build elf64 image kind` | 151 | Gives the bytes of the image: page 0, the runtime bytes, the code bytes, the rodata bytes. The file size written in the header is `4096 + rt_len + code_len + rodata length`. | `rt_len` and `code_len` are passed by the caller; `code_len` must be the length of `code_bytes` (for x86-64 it includes the 16 lock bytes). |
+| `build elf64 image` | 159 | The same with `e_type` 2 (executable). | |
+| `build elf64 shared image` | 163 | The same with `e_type` 3 (shared object). | Only `e_type` changes; the layout and the fixed addresses are the same. |
+| `check chmod status` | 167 | Gives 0 for status 0, else 1. | Also used by `finish llvm link` in `llvm.ridgun`. |
+| `write elf64 executable` | 171 | Writes the bytes to the output file with `write bytes`, sets its mode to 493 (0755) with `sys chmod`, and gives 0 or 1. | The result of `write bytes` is not checked. |
 
 Functions documented: 25
 
@@ -73,12 +73,16 @@ Since 1.1.31 a native instruction means one operation. Up to 1.1.30 several oper
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `prim match code` | 179 | The code of a primitive type for the match entry of the runtimes: -1 Int, -2 Bool, -3 String, -4 Real, -5 Tensor. | |
-| `prim type of tag` | 188 | The primitive type of a number of `prim type tag id` (compiler.ridgun). | |
-| `word1 len code` | 197 | -1: the length of the block word 1 points to (a text's length, a tensor's rank). | |
-| `word2 len code` | 200 | -2: the length of the block word 2 points to (a list's length). | |
-| `tensor dim code` | 203 | `-10 - k`: dimension k. | |
-| `borrowed index code` | 207 | `-k`: a read of a tensor with k indices that leaves the tensor in its slot. | |
-| `fused op code` | 212 | `1000 + kinds`: a fused program with the element kinds of its tensors (src/main/runtime/core/fuse.ll). | |
-| `cpu op code` | 215 | `-1 - unit`: a processor operation (FR-COMP-034). | |
-| `gt conv number` | 218 | The number of each kind of `NGtConv`, 0 to 5. | |
+| `prim match code` | 182 | The code of a primitive type for the match entry of the runtimes: -1 Int, -2 Bool, -3 String, -4 Real, -5 Tensor. | |
+| `prim type of tag` | 191 | The primitive type of a number of `prim type tag id` (compiler.ridgun). | |
+| `word1 len code` | 200 | -1: the length of the block word 1 points to (a text's length, a tensor's rank). | |
+| `word2 len code` | 203 | -2: the length of the block word 2 points to (a list's length). | |
+| `tensor dim code` | 206 | `-10 - k`: dimension k. | |
+| `borrowed index code` | 210 | `-k`: a read of a tensor with k indices that leaves the tensor in its slot. | |
+| `fused op code` | 215 | `1000 + kinds`: a fused program with the element kinds of its tensors (src/main/runtime/core/fuse.ll). | |
+| `cpu op code` | 218 | `-1 - unit`: a processor operation (FR-COMP-034). | |
+| `gt conv number` | 247 | The number of each kind of `NGtConv`, 0 to 5. | |
+| `entry fid`, `spawn dispatch fid`, `call2 dispatch fid`, `binop dispatch fid` | 224 | The numbers 1 to 4 of the functions the compiler adds: the entry and the three dispatchers. | ADR-0032 rule 6: written once, the compiler and the back ends ask here. |
+| `first program fid` | 236 | 5: the first number of a function of the program. | |
+| `is program fid` | 239 | True for a function of the program. | |
+| `dispatches over the program` | 244 | True for the dispatchers with one arm for each function of the program (`spawn`, a call of two arguments). | The LLVM back end does not optimize them (`llvm fn attrs`). |

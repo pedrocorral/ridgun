@@ -76,3 +76,10 @@ fn :: target names => String
 -- The target of the LLVM path: the only one it builds (an ELF executable of x86-64 Linux).
 fn :: llvm path target => RTarget
       llvm path target =  target named "x86_64-linux"
+
+-- A macOS image carries a code signature with the SHA-256 of each page of the file. The
+-- compiler has no SHA-256 (FR-COMP-034 AC-5), so the signature it can write does not match the
+-- pages: the build stops and says so (ADR-0032 rule 7, backend-inventory row 27). Up to 1.1.30
+-- it wrote one digest of a fixed text in every page slot.
+fn :: target needs page hashes RTarget => Bool
+      target needs page hashes tg =  (target format tg) == "macho"

@@ -18,42 +18,42 @@ Encoders for single instructions. The ones that give `Int` give the instruction 
 |---|---|---|---|
 | `arm64 movz` | 34 | Gives the word of `MOVZ Xrd, #imm16, LSL #(16 * shift_idx)`. | Gives an `Int`, not bytes. |
 | `arm64 movk` | 52 | Gives the word of `MOVK Xrd, #imm16, LSL #(16 * shift_idx)`. | Gives an `Int`, not bytes. |
-| `arm64 mov imm64` | 56 | Gives 16 bytes that load a 64-bit value into `Xrd`: one `MOVZ` and three `MOVK`. | Always 4 instructions, also for small values; the size table depends on it. |
+| `arm64 mov imm64` | 56 | Gives 16 bytes that load a 64-bit value into `Xrd`: one `MOVZ` and three `MOVK`. | Always 4 instructions, also for small values. |
 | `arm64 imm16 at` | 47 | Gives halfword k (0..3) of the two's complement of v, in 0..65535, for any Int. | A negative v is -(m + 1): each halfword is 65535 minus the same halfword of m. |
 | `arm64 imm16 scale` | 38 | Gives 2^(16k) for k = 0, 1, 2; any other k gives 2^48. | |
 | `arm64 mov reg` | 29 | Gives the bytes of `MOV Xrd, Xrm`. | |
 | `arm64 mov sp to reg` | 64 | Gives the bytes of `MOV Xrd, SP` (`ADD Xrd, SP, #0`). | |
-| `arm64 ldr slot` | 436 | Gives the bytes of `LDR Xrd, [SP, #slot*8]`. | The slot number is taken modulo 4096. |
-| `arm64 lea slot` | 439 | Gives the bytes of `ADD Xrd, SP, #slot*8`. | The offset `slot * 8` is taken modulo 4096; no function reaches slot 512, since `arm64 encode fns` stops the build first (1.1.31). |
+| `arm64 ldr slot` | 359 | Gives the bytes of `LDR Xrd, [SP, #slot*8]`. | The slot number is taken modulo 4096. |
+| `arm64 lea slot` | 362 | Gives the bytes of `ADD Xrd, SP, #slot*8`. | The offset `slot * 8` is taken modulo 4096; no function reaches slot 512, since `arm64 encode fns` stops the build first (1.1.31). |
 | `arm64 norm imm26` | 11 | Brings a word offset into 0..2^26-1 (two's complement for a negative offset). | |
-| `arm64 norm imm19` | 421 | Brings a word offset into 0..2^19-1. | |
+| `arm64 norm imm19` | 344 | Brings a word offset into 0..2^19-1. | |
 | `arm64 b` | 16 | Gives the bytes of `B` from `cur_vaddr` to `target_vaddr`. | |
-| `arm64 bl` | 408 | Gives the bytes of `BL` from `cur_vaddr` to `target_vaddr`. | Unlike `x86 call rel`, the second argument is the address of the instruction itself. |
-| `arm64 bl rt` | 413 | Gives the bytes of `BL` to slot `rt_id` of the jump table (`4198400 + rt_id * 8`). | |
-| `arm64 cbz x0` | 426 | Gives the bytes of `CBZ X0, target`. | |
-| `arm64 cbnz x0` | 431 | Gives the bytes of `CBNZ X0, target`. | |
+| `arm64 bl` | 331 | Gives the bytes of `BL` from `cur_vaddr` to `target_vaddr`. | Unlike `x86 call rel`, the second argument is the address of the instruction itself. |
+| `arm64 bl rt` | 336 | Gives the bytes of `BL` to slot `rt_id` of the jump table (`4198400 + rt_id * 8`). | |
+| `arm64 cbz x0` | 349 | Gives the bytes of `CBZ X0, target`. | |
+| `arm64 cbnz x0` | 354 | Gives the bytes of `CBNZ X0, target`. | |
 
-## Fixed-Width ARM64 Instruction Size Table (Pass 1) (lines 88-175)
+## The size of an instruction (pass 1)
 The size in bytes of the code of each instruction, and the first pass that gives each label and each function its address.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `arm64 instr size` | 307 | Takes a native instruction and gives the number of bytes `arm64 encode instr` writes for it. `NLabel` is 0. `NMatchAdt` is 8, 16, 32 or 56 by its last argument (-1, -2, -3 to -5, other). `NCallBuiltin` is always 40. | Must agree, clause by clause, with `arm64 encode instr`. `NReturn` is 56 and `NTailCallFn` is 64 (the code of `NCallFn`, 8, and of `NReturn`). |
-| `arm64 scan instrs` | 388 | Walks the instructions of a function from an address; records each label with its address; gives the end address and the labels. | |
-| `arm64 scan fns` | 396 | Walks the functions from an address; records each fid with the address of its function; gives the end address and the table. | Each function starts with a 72-byte prologue (must agree with `arm64 prologue`). |
+| `arm64 instr size` | 308 | The length of the bytes of `arm64 encode instr` for the instruction, encoded at address 0 with every label and function at 0 (`AnyLabelAt 0`). | ADR-0032 rule 6, backend-inventory row 26: up to 1.1.30 a table kept apart from the encoder. The images of `stable` built for ARM64 Linux, macOS and Windows are the same bytes as with the table. |
+| `arm64 scan instrs` | 311 | Walks the instructions of a function from an address; records each label with its address; gives the end address and the labels. | |
+| `arm64 scan fns` | 319 | Walks the functions from an address; records each fid with the address of its function; gives the end address and the table. | Each function starts with a 72-byte prologue (must agree with `arm64 prologue`). |
 
 ## ARM64 Function Prologue & Instruction Encoder (Pass 2) (lines 176-354)
 Writes the bytes of each function: the prologue, then each instruction.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `arm64 frame size` | 405 | Gives the frame size in bytes: the number of slots rounded up to an even number, times 8. | |
-| `arm64 prologue` | 416 | Gives the 72 bytes that open a function: two fixed words (save `x29`, `x30` and set the frame pointer), `x9` = frame size, one fixed word (`sp` minus `x9`), `x1` = `x0` (the caller's argument pointer), `x0` = `sp`, `x2` = arity, `x3` = number of slots, `BL` rt 1 (init frame). | 72 is used by `arm64 scan fns`, `arm64 encode fns` and `NTailCall`. The meaning of the fixed words is read from their place, not from a comment. |
-| `arm64 encode instr` | 454 | Encodes one native instruction as ARM64 words. Takes the instruction, its address, the address of its function, the number of slots, the rodata address, the label table and the function table. See the table below. | 72 clauses. |
-| `arm64 encode instrs` | 610 | Encodes a list of instructions; the address grows by `arm64 instr size` of each one. | The address comes from the size table, not from the bytes written. |
-| `arm64 encode fns` | 623 | Comment: a function of more than `arm64 max slots` values stops the build (`arm64 too many slots`). Otherwise encodes it: looks up its address, scans its labels again, writes the prologue and the instructions. | |
-| `arm64 max slots` | 620 | 512: the 12-bit offset of ADD over 8 bytes a slot (ADR-0032 rule 7). | |
-| `arm64 too many slots` | 635 | Says the function, its number of values and the limit, and ends the build with status 1 (FINDINGS A76). | |
+| `arm64 frame size` | 328 | Gives the frame size in bytes: the number of slots rounded up to an even number, times 8. | |
+| `arm64 prologue` | 339 | Gives the 72 bytes that open a function: two fixed words (save `x29`, `x30` and set the frame pointer), `x9` = frame size, one fixed word (`sp` minus `x9`), `x1` = `x0` (the caller's argument pointer), `x0` = `sp`, `x2` = arity, `x3` = number of slots, `BL` rt 1 (init frame). | 72 is used by `arm64 scan fns`, `arm64 encode fns` and `NTailCall`. The meaning of the fixed words is read from their place, not from a comment. |
+| `arm64 encode instr` | 377 | Encodes one native instruction as ARM64 words. Takes the instruction, its address, the address of its function, the number of slots, the rodata address, the label table and the function table. See the table below. | 72 clauses. |
+| `arm64 encode instrs` | 533 | Encodes a list of instructions; the address grows by `arm64 instr size` of each one. | The address grows by the length of the encoding (`arm64 instr size`). |
+| `arm64 encode fns` | 546 | Comment: a function of more than `arm64 max slots` values stops the build (`arm64 too many slots`). Otherwise encodes it: looks up its address, scans its labels again, writes the prologue and the instructions. | |
+| `arm64 max slots` | 543 | 512: the 12-bit offset of ADD over 8 bytes a slot (ADR-0032 rule 7). | |
+| `arm64 too many slots` | 558 | Says the function, its number of values and the limit, and ends the build with status 1 (FINDINGS A76). | |
 
 ### `arm64 encode instr`: what each instruction becomes
 
@@ -194,7 +194,7 @@ Builds the Linux ELF image of a native program for ARM64.
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `emit arm64 elf kind` | 644 | Gives the bytes of an ELF image of the given `e_type`: the runtime (`build arm64 rt kernel`), then the functions scanned and encoded from `4198400 + runtime length`, then the rodata right after the code; calls `build elf64 image kind` with machine 183 and the addresses of the main, spawn, call2 and binop functions. | No lock bytes between code and rodata (x86-64 has 16). |
-| `emit arm64 elf` | 660 | Gives the bytes of an ELF executable (`e_type` 2). | |
+| `emit arm64 elf kind` | 567 | Gives the bytes of an ELF image of the given `e_type`: the runtime (`build arm64 rt kernel`), then the functions scanned and encoded from `4198400 + runtime length`, then the rodata right after the code; calls `build elf64 image kind` with machine 183 and the addresses of the main, spawn, call2 and binop functions. | No lock bytes between code and rodata (x86-64 has 16). |
+| `emit arm64 elf` | 583 | Gives the bytes of an ELF executable (`e_type` 2). | |
 
 Functions documented: 55

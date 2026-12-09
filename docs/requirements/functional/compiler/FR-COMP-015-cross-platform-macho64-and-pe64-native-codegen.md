@@ -66,7 +66,7 @@ To allow developers on Linux, macOS (Intel and Apple Silicon), and Windows to do
    ```
 
 ## Known gaps (status `approved`, not `implemented`)
-- **macOS:** Mach-O images still carry the Linux system call numbers; the `0x2000000` class and the Darwin ABI are not emitted yet. AC-1 checks only the headers.
+- **macOS:** Mach-O images still carry the Linux system call numbers; the `0x2000000` class and the Darwin ABI are not emitted yet. AC-1 checks only the headers. Since 1.1.31 (2026-12-09) a build for a macOS target, executable or `.dylib`, stops with a message: the image needs a code signature with the SHA-256 of each page, and the compiler has no SHA-256 (FR-COMP-034 AC-5); up to 1.1.30 the signature held one digest of a fixed text in every page slot (ADR-0032 rule 7, backend-inventory row 27). AC-1 and the macOS part of AC-4 wait for a way to write the page hashes; the Mach-O writer (`macho64.ridgun`) stays.
 - **arm64 Windows:** the image carries the Linux arm64 runtime; the system layer is x86_64 only.
 - **Windows `.dll`:** the image starts the runtime from its entry point, as an `.exe` does.
 - **Windows x86_64:** file mappings, signals and Linux socket calls through `sys call` are not in the layer (the PAL socket operations of FR-VM-003 are). AC-5 passes under Wine 10.0 (Debian trixie, 64-bit console), not yet on a Windows machine. Under Wine, `ridgunc.exe` builds and runs a Windows program.

@@ -118,8 +118,13 @@ The runtime is a linked wasm32 module built by LLVM. A program is linked to it b
 | `wasm export items` | 334 | Loop of `wasm read exports`: for each export reads the name length, the name bytes, the kind byte and the index. | |
 | `wasm export index` | 363 | Gives the index of the export with the given name; -1 when there is none. | The kind is not compared. |
 | `wasm export find` | 356 | Loop of `wasm export index`: compares the name bytes. | |
-| `wasm global init` | 384 | Gives the value of the constant that initialises global `g`, read from section 6. | The comment says: an `i32.const` or an `i64.const`, as LLVM writes them. |
-| `wasm global skip` | 377 | Loop of `wasm global init`: each global is taken as 2 bytes (type, mutable), 1 opcode byte, a LEB128 and 1 `end` byte. | The constant is read with `wasm sleb at`, the signed reader. |
-| `wasm table min` | 390 | Gives the minimum size of the module's first table: the LEB128 at byte 3 of the content of section 4; 0 when the content is empty. | Byte 3 assumes a one-byte count, the element type byte and a one-byte flag. |
+| `wasm global init` | 438 | Gives the value of the constant that initialises global `g`: its index counts the imported globals first (`wasm imported globals`), then `wasm global at` walks section 6. | Since 1.1.31 the module is decoded as the format defines it (ADR-0032 rule 6, backend-inventory row 28); up to 1.1.30 a global was read 3 bytes after its start, a table's minimum at byte 3, and the index was taken as a place in section 6. |
+| `wasm global at` | 432 | Global `g` of section 6 from `pos`: its type (2 bytes), then its expression (`wasm expr end`); the value by `wasm const value`. | |
+| `wasm expr end` | 407 | The end of a constant expression: `i32.const`, `i64.const` and `global.get` with their LEB128, up to `end` (0x0B). Any other operation stops the build with a message (`wasm bad op`). | |
+| `wasm const value` | 419 | The value of `i32.const` or `i64.const`; a global set by anything else stops the build with a message. | |
+| `wasm bad runtime`, `wasm bad op` | 424 | Print "[ridgunc build] Error: the WebAssembly runtime module has ...; it cannot be linked" and exit with status 1. | |
+| `wasm imported globals` | 394 | Counts the imported globals among the imports of section 2: each import is two names, a kind and its description (function: a type index; table: a type and limits; memory: limits; global: a type and its mutability). | |
+| `wasm name len`, `wasm limits len` | 383 | The bytes of a name (length and bytes) and of limits (flag, minimum, maximum when the flag is 1). | |
+| `wasm table min` | 447 | The minimum size of the module's first table: after the count, the reference type, the limits flag, then the minimum; 0 when there is no table. | |
 
 Functions documented: 76
