@@ -30,6 +30,8 @@ for f in "$libs"/src/main/ridgun/lib/*.ridgun; do
   cp "$f" "$tmp/.stable/deps/$(basename "$f" .ridgun).ridgunlib"
 done
 cd "$tmp" || exit 1
+# `sha256 bytes`: the crypto library dropped `sha256 raw`, which only called it (libs e521969,
+# 2026-12-06; the 1.1.28 gate found the program no longer built, with 1.1.27 too).
 cat > main.ridgun <<'EOF'
 import str
 import crypto
@@ -51,8 +53,8 @@ fn :: main => ()
         m4096 = str repeat "s" 4096
         k = sha256 bytes "key"
         echo (sha256 hex "abc")
-        echo (ns each (i => str len (sha256 raw m40)) 2000)
-        echo (ns each (i => str len (sha256 raw m4096)) 200)
+        echo (ns each (i => str len (sha256 bytes m40)) 2000)
+        echo (ns each (i => str len (sha256 bytes m4096)) 200)
         echo (ns each (i => str len (hmac sha256 k m40)) 1000)
 EOF
 failed=0
@@ -94,8 +96,8 @@ check() {
   fi
 }
 # Measured right on a Ryzen 7 8845HS: 400, 8500 and 800 ns. Wrong (1.0.58): 60000, 3650000, 220000.
-check 2 "sha256 raw of 40 bytes" 6000
-check 3 "sha256 raw of 4096 bytes" 100000
+check 2 "sha256 bytes of 40 bytes" 6000
+check 3 "sha256 bytes of 4096 bytes" 100000
 check 4 "hmac sha256 of 40 bytes" 12000
 # Memory of the compiler: the same program built with --strict takes about the memory it
 # takes without. Up to 1.0.60 the strict pass over the headers kept memory for each token it
