@@ -423,3 +423,49 @@ fn :: value types of [RTypeBind] => [RTypeBind]
       value types of [] =  []
       value types of ((TypeBind k (TyFun [] r)):rest) =  [TypeBind k r] :: (value types of rest)
       value types of (_:rest) =  value types of rest
+
+-- ── How the back ends call each lowering number (ADR-0032 rule 1) ─────────
+-- A number is called through a helper of the runtime object, by its symbol, with the arguments
+-- its shape says; or through the runtime's entry `__rg_rt_builtin`. `BuiltinRuntime True`: the
+-- runtime must run it itself (it takes the channel lock, starts the jobs, keeps the tagged
+-- replies), so an encoder with routines of its own calls the runtime for it too. The symbols are
+-- exports of src/main/runtime/abi/helpers.ll and inline.ll: tests/runtime/run-cli.sh checks each
+-- one is defined there, and a program that calls a missing one does not link. Up to 1.1.30 the
+-- LLVM back end had a clause for each helper and sent the others to three symbols by ranges of
+-- the number (two of them only called `__rg_rt_builtin`), and the x86-64 encoder kept its own
+-- list of the numbers the runtime owns.
+type RHelperShape = OnFrame | OnFrameCount | OnNothing | OnTextIndex
+
+type RBuiltinOwner = BuiltinHelper RHelperShape String | BuiltinRuntime Bool
+
+fn :: builtin owner Int => RBuiltinOwner
+      builtin owner 1   =  BuiltinRuntime True
+      builtin owner 10  =  BuiltinHelper OnFrame "__rg_builtin_str_len"
+      builtin owner 32  =  BuiltinRuntime True
+      builtin owner 33  =  BuiltinRuntime True
+      builtin owner 40  =  BuiltinHelper OnFrame "__rg_builtin_str_char_at"
+      builtin owner 50  =  BuiltinRuntime True
+      builtin owner 57  =  BuiltinRuntime True
+      builtin owner 58  =  BuiltinRuntime True
+      builtin owner 59  =  BuiltinRuntime True
+      builtin owner 86  =  BuiltinHelper OnNothing "__rg_builtin_sys_pipe"
+      builtin owner 87  =  BuiltinHelper OnFrame "__rg_builtin_sys_waitpid"
+      builtin owner 88  =  BuiltinHelper OnFrameCount "__rg_builtin_tensor_fill"
+      builtin owner 90  =  BuiltinHelper OnFrame "__rg_builtin_tensor_bitop"
+      builtin owner 91  =  BuiltinHelper OnTextIndex "__rg_str_char_at_fast"
+      builtin owner 92  =  BuiltinHelper OnFrame "__rg_builtin_tensor_row_slice"
+      builtin owner 93  =  BuiltinHelper OnFrame "__rg_builtin_tensor_set_row"
+      builtin owner 94  =  BuiltinHelper OnFrame "__rg_builtin_tensor_col_slice"
+      builtin owner 95  =  BuiltinHelper OnFrame "__rg_builtin_tensor_set_col"
+      builtin owner 96  =  BuiltinRuntime True
+      builtin owner 97  =  BuiltinRuntime True
+      builtin owner 98  =  BuiltinRuntime True
+      builtin owner 99  =  BuiltinRuntime True
+      builtin owner _   =  BuiltinRuntime False
+
+fn :: is runtime owned builtin Int => Bool
+      is runtime owned builtin id =  owner is runtime (builtin owner id)
+
+fn :: owner is runtime RBuiltinOwner => Bool
+      owner is runtime (BuiltinRuntime own) =  own
+      owner is runtime _ =  False

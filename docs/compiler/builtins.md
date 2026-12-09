@@ -61,3 +61,12 @@ Moved from typecheck.ridgun and compiler.ridgun in 1.1.30 (TASK-0118): one table
 | `is agent builtin` | 406 | The 9 built-ins of the agent model. | |
 | `builtin value types` | 419 | Comment: the type of a built-in of no operand used as a value: the result of its type. Up to 1.1.29 a second list (`builtin local types`, typecheck.ridgun), with the aliases `mailbox` and `channel`. | |
 | `value types of` | 422 | The rows of the form `TyFun [] r`, as `r`. | |
+
+## How the back ends call each lowering number
+ADR-0032 rule 1 (1.1.31). Types declared here: `RHelperShape = OnFrame | OnFrameCount | OnNothing | OnTextIndex` (the arguments of a helper) and `RBuiltinOwner = BuiltinHelper RHelperShape String | BuiltinRuntime Bool`. The symbols are exports of src/main/runtime/abi/helpers.ll and inline.ll; tests/runtime/run-cli.sh checks each one is defined there. Why a table keyed by the number and not by the spelling: the back ends see numbers, and most of the numbers here are internal operations of the lowering (the agent model, tensor rows and columns), which have no spelling of the language.
+
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `builtin owner` | 441 | How each number is called: 11 helpers by symbol, 11 numbers the runtime runs itself (channels, jobs, replies: `BuiltinRuntime True`), every other number through `__rg_rt_builtin`. | |
+| `is runtime owned builtin` | 466 | True for a number the runtime runs itself; the x86-64 encoder calls the runtime for it too. | |
+| `owner is runtime` | 469 | True for `BuiltinRuntime True`. | |

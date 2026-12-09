@@ -167,7 +167,9 @@ LDS
     echo "-- Entry points the hand-assembled routines of the encoder call by address."
     echo "fn :: x86 flat symbol Int => Int"
     k=0
-    for name in alloc_buf box_rc_vec box_rval pop_i64 alloc_str drop_slot pal_dispatch ext; do
+    # 7 and 8: the built-ins of the hand routines (they called __rg_rt_pal_dispatch and __rg_rt_ext,
+    # which only called __rg_rt_builtin, up to 1.1.30).
+    for name in alloc_buf box_rc_vec box_rval pop_i64 alloc_str drop_slot builtin builtin; do
       k=$((k + 1))
       echo "      x86 flat symbol $k =  $(addr __rg_rt_$name)"
     done

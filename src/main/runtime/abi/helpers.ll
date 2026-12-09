@@ -36,7 +36,7 @@
 ; FR-COMP-022: one-dimensional reads and writes of a `Tensor[U8]`
 ; (builtins 105 and 106 with one index) in line: an Int index in range and,
 ; for a write, an Int value in 0..255 go straight to the byte; anything else
-; goes to the shared runtime extension (`@__rg_rt_ext`), which stops with
+; goes to the runtime (`@__rg_rt_builtin`), which stops with
 ; the runtime error. Layout: data word 0 = rank, word 1 = length, bytes
 ; from word 2 (`docs/etc/runtime_ext.md`).
 
@@ -1868,7 +1868,7 @@ entry:
   %s1 = getelementptr inbounds [2 x i64], ptr %s, i64 0, i64 1
   store i64 %iv, ptr %s, align 8
   store i64 %t, ptr %s1, align 8
-  %r = call i64 @__rg_rt_ext(i64 105, ptr %s, i64 2)
+  %r = call i64 @__rg_rt_builtin(i64 105, ptr %s, i64 2)
   ret i64 %r
 }
 
@@ -1880,7 +1880,7 @@ entry:
   store i64 %iv, ptr %s, align 8
   store i64 %vv, ptr %s1, align 8
   store i64 %t, ptr %s2, align 8
-  %r = call i64 @__rg_rt_ext(i64 106, ptr %s, i64 3)
+  %r = call i64 @__rg_rt_builtin(i64 106, ptr %s, i64 3)
   ret void
 }
 

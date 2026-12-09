@@ -27,13 +27,14 @@ import parser
 
 import names
 
+import builtins
+
 import target
 
 -- The module of a program: the declarations of the runtime and the inline
 -- helpers (abi/inline.ll, as text), one declaration for each helper that
--- lives in the runtime object (abi/helpers.ll), then the functions. The
--- builtins the runtime owns (channels, jobs, replies) are marked first, as the
--- pure encoder does, and go through `__rg_rt_builtin`.
+-- lives in the runtime object (abi/helpers.ll), then the functions. A built-in
+-- is called as the registry says (`builtin owner`).
 -- ── Fused element-wise expressions (FR-COMP-031) ─────────────
 -- `NHadamard (1000 + kinds) slot off len` runs the program whose text is in the read-only data at
 -- `off`, on tensors of the element kinds in `kinds` (src/main/runtime/core/fuse.ll gives the format
@@ -222,6 +223,20 @@ fn :: llvm tail teardown Int Int => String
         | num_slots <= 64 => llvm tco drop slots 0 num_slots step []
         | otherwise => "  %te_{step} = call i64 @__rg_rt_epilogue(ptr %frame, i64 {num_slots}, i64 0)\n"
 
+-- A call of a built-in, as the registry says (`builtin owner`): a helper by its symbol and the
+-- shape of its arguments, or the runtime's entry `__rg_rt_builtin` with the number.
+fn :: llvm builtin call RBuiltinOwner Int Int Int Int => String
+      llvm builtin call (BuiltinHelper OnFrame sym) _ start_slot _ step =
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @{sym}(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+      llvm builtin call (BuiltinHelper OnFrameCount sym) _ start_slot count step =
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @{sym}(ptr %s_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+      llvm builtin call (BuiltinHelper OnNothing sym) _ _ _ step =
+        "  %r_{step} = call i64 @{sym}()\n  store i64 %r_{step}, ptr %acc, align 8\n"
+      llvm builtin call (BuiltinHelper OnTextIndex sym) _ s_slot _ step =
+        "  %ss_{step} = getelementptr inbounds i64, ptr %frame, i64 {s_slot}\n  %sv_{step} = load i64, ptr %ss_{step}, align 8\n  %iv_{step} = load i64, ptr %acc, align 8\n  %r_{step} = call i64 @{sym}(i64 %sv_{step}, i64 %iv_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+      llvm builtin call _ b_id start_slot count step =
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_rt_builtin(i64 {b_id}, ptr %s_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+
 fn :: emit llvm instr RNativeInstr Int Int Int => String
       emit llvm instr (NLabel lid) _ _ _ =
         "  br label %L_{lid}\nL_{lid}:\n"
@@ -394,43 +409,12 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
           load_ir + "  %r_{step} = call tailcc i64 @__rg_fn_{fid}_reg(" + arg_list + ")\n  store i64 %r_{step}, ptr %acc, align 8\n"
         | otherwise =>
           "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_fn_{fid}(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NCallBuiltin 10 start_slot _) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_builtin_str_len(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NCallBuiltin 40 start_slot _) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_builtin_str_char_at(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NCallBuiltin 86 _ _) step _ _ =
-        "  %r_{step} = call i64 @__rg_builtin_sys_pipe()\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NCallBuiltin 87 start_slot _) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_builtin_sys_waitpid(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NCallBuiltin 88 start_slot count) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_builtin_tensor_fill(ptr %s_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NCallBuiltin 90 start_slot _) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_builtin_tensor_bitop(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NCallBuiltin 91 s_slot _) step _ _ =
-        "  %ss_{step} = getelementptr inbounds i64, ptr %frame, i64 {s_slot}\n  %sv_{step} = load i64, ptr %ss_{step}, align 8\n  %iv_{step} = load i64, ptr %acc, align 8\n  %r_{step} = call i64 @__rg_str_char_at_fast(i64 %sv_{step}, i64 %iv_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NCallBuiltin 92 start_slot _) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_builtin_tensor_row_slice(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NCallBuiltin 93 start_slot _) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_builtin_tensor_set_row(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NCallBuiltin 94 start_slot _) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_builtin_tensor_col_slice(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NCallBuiltin 95 start_slot _) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_builtin_tensor_set_col(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NCallBuiltin 105 start_slot 2) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %t_{step} = getelementptr inbounds i64, ptr %s_{step}, i64 1\n  %iv_{step} = load i64, ptr %s_{step}, align 8\n  %tv_{step} = load i64, ptr %t_{step}, align 8\n  store i64 0, ptr %s_{step}, align 8\n  store i64 0, ptr %t_{step}, align 8\n  %r_{step} = call i64 @__rg_u8_get1(i64 %tv_{step}, i64 %iv_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NCallBuiltin 106 start_slot 3) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %v_{step} = getelementptr inbounds i64, ptr %s_{step}, i64 1\n  %t_{step} = getelementptr inbounds i64, ptr %s_{step}, i64 2\n  %iv_{step} = load i64, ptr %s_{step}, align 8\n  %vv_{step} = load i64, ptr %v_{step}, align 8\n  %tv_{step} = load i64, ptr %t_{step}, align 8\n  store i64 0, ptr %s_{step}, align 8\n  store i64 0, ptr %v_{step}, align 8\n  store i64 0, ptr %t_{step}, align 8\n  call void @__rg_u8_set1(i64 %tv_{step}, i64 %iv_{step}, i64 %vv_{step})\n  store i64 0, ptr %acc, align 8\n"
-      -- A builtin the runtime owns, marked (id + 10000) by `x86 mark ir fns` (none of the numbers above).
-      emit llvm instr (NCallBuiltin b_id start_slot count) step _ _ =
-        | b_id >= 10000 =>
-          rid = b_id - 10000
-          "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_rt_builtin(i64 {rid}, ptr %s_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-        | b_id >= 100 =>
-          "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_rt_ext(i64 {b_id}, ptr %s_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-        | b_id >= 70 =>
-          "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_rt_pal_dispatch(i64 {b_id}, ptr %s_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-        | otherwise =>
-          "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_rt_builtin(i64 {b_id}, ptr %s_{step}, i64 {count})\n  store i64 %r_{step}, ptr %acc, align 8\n"
+      -- The registry says how each number is called (`builtin owner`, ADR-0032 rule 1).
+      emit llvm instr (NCallBuiltin b_id start_slot count) step _ _ =  llvm builtin call (builtin owner b_id) b_id start_slot count step
       emit llvm instr (NCallIndirect1 fn_slot arg_slot) step _ _ =
         "  %fs_{step} = getelementptr inbounds i64, ptr %frame, i64 {fn_slot}\n  %fv_{step} = load i64, ptr %fs_{step}, align 8\n  %as_{step} = getelementptr inbounds i64, ptr %frame, i64 {arg_slot}\n  %r_{step} = call i64 @__rg_rt_call_indirect1(i64 %fv_{step}, ptr %as_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NCallIndirect2 fn_slot start_slot) step _ _ =
@@ -1342,7 +1326,7 @@ fn :: llvm module head RTarget => String
 
 fn :: emit llvm ir RNativeProg String => String
       emit llvm ir (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) cpu_ir =
-        fns = x86 mark ir fns False fns0 []
+        fns = fns0
         rlen = llvm rodata len rodata_str
         resc = llvm escape rodata rodata_str
         mod_hdr = (llvm module head llvm path target) + "@__rg_page0 = global {{ ptr, ptr, ptr, ptr, [3936 x i8] }} {{ ptr @__rg_fn_{main_fid}, ptr @__rg_fn_{spawn_fid}, ptr @__rg_fn_{call2_fid}, ptr @__rg_fn_{binop_fid}, [3936 x i8] zeroinitializer }}, section \".rg_page0\", align 8\n@__rg_rodata = private unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"
@@ -1865,7 +1849,7 @@ fn :: llvm records size [RLlFn] Int => Int
 -- A large one is the parts and `inl.ll` in the folder `dir`, and the answer is their number.
 fn :: write llvm ir files RNativeProg String String String => Int
       write llvm ir files (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) cpu_ir ll_path dir =
-        fns = x86 mark ir fns False fns0 []
+        fns = fns0
         rlen = llvm rodata len rodata_str
         resc = llvm escape rodata rodata_str
         targets = llvm tail targets fns []

@@ -7,7 +7,7 @@ The shared runtime is machine code at fixed addresses (`x86_64.ridgun`). Both ba
 - `x86 rt ext` in `x86_64.ridgun`: the machine code, appended after the runtime at `x86 rt ext addr` = `0x417290` (4289168). `build x8664 rt kernel` pads the runtime up to that address.
 - `win rt ext` in `pe64.ridgun`: the Windows build of the same source (`-DRG_WIN`), at the same address in Windows images. See *Windows build* below.
 - Entry point: `rg_rtx(id, slots, count)`, the first byte of the extension.
-- Callers: `NCallBuiltin id` with `id >= 100`. The x86-64 encoder emits `mov rdi, id; lea rsi, [slots]; mov rdx, count; call 0x417290`. The LLVM backend calls `@__rg_rt_ext(i64 id, ptr slots, i64 count)`; the linker script defines `__rg_rt_ext = 4289168`.
+- Callers: `NCallBuiltin id` with `id >= 100`. The x86-64 encoder emits `mov rdi, id; lea rsi, [slots]; mov rdx, count; call 0x417290`. The LLVM backend calls `@__rg_rt_builtin(i64 id, ptr slots, i64 count)`; the linker script defines `__rg_rt_ext = 4289168`.
 - The LLVM backend also has two inline fast paths, `@__rg_u8_get1` and `@__rg_u8_set1` (`llvm u8 helpers`): a one-dimensional read or write with an Int index in range (and a value in 0..255) touches the byte directly. Every other case calls the extension, which reports the error.
 
 ## Calling convention

@@ -281,8 +281,8 @@ No NIR instruction calls slots 49..52, and no LLVM symbol names them (`x86_64.ri
 
 | Symbol | Address | Signature | Use | Source |
 |---|---|---|---|---|
-| `@__rg_rt_pal_dispatch` | 4286080 (`0x416680`) | `(i64, ptr, i64)` | builtins 70..99 not done inline | `llvm.ridgun:92`, `:651`; `x86_64.ridgun:1099`; `runtime_ext.md:151`, `:158` |
-| `@__rg_rt_ext` | 4289168 (`0x417290`) | `(i64, ptr, i64)` | builtins >= 100 (`rg_rtx`) | `llvm.ridgun:92`, `:651`; `x86_64.ridgun:1115-1121` |
+| `@__rg_rt_pal_dispatch` | 4286080 (`0x416680`) | `(i64, ptr, i64)` | builtins 70..99 not done inline | `llvm.ridgun:92`, `:651`; `x86_64.ridgun:1099`; `runtime_ext.md:151`, `:158`  Old blob only: the IR runtime has no such name since 1.1.31 (`__rg_rt_builtin`). |
+| `@__rg_rt_ext` | 4289168 (`0x417290`) | `(i64, ptr, i64)` | builtins >= 100 (`rg_rtx`) | `llvm.ridgun:92`, `:651`; `x86_64.ridgun:1115-1121`  Old blob only: the IR runtime has no such name since 1.1.31 (`__rg_rt_builtin`). |
 | `@__rg_rt_drop_slot` | 4200437 | `void (ptr)` | clear a slot, drop its value | `llvm.ridgun:92`, `:651` |
 | `@__rg_rt_alloc_buf` | 4205566 | `noalias ptr (i64)` | raw buffer | `llvm.ridgun:92`, `:651`; `runtime_ext.md:145` |
 | `@__rg_rt_box_rc_vec` | 4208821 | `ptr (ptr)` | RcVec header from `{cap, data, len}` | `llvm.ridgun:92`, `:651`; `runtime_ext.md:146` |

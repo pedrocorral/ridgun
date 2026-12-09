@@ -202,6 +202,15 @@ for t in x86_64-macos arm64-macos x86_64-windows arm64-windows; do
   rm -f os.bin; timeout 300 "$ridgunc" build os.ridgun -o os.bin --target $t --quiet > out.txt 2>&1
   if [ -s os.bin ]; then ok "the $t build gives a file"; else bad "$t: $(head -c 200 out.txt)"; fi
 done
+# context: every helper the registry names (`builtin owner`, builtins.ridgun) is defined by the
+# runtime (abi/helpers.ll or abi/inline.ll), so the table and the runtime's exports agree
+# (ADR-0032 rule 1).
+missing=""
+for sym in $(grep -o 'BuiltinHelper On[A-Za-z]* "[A-Za-z0-9_]*"' "$repo/src/main/ridgun/lib/builtins.ridgun" | sed 's/.*"\(.*\)"/\1/'); do
+  grep -q "^define [^@]*@$sym(" "$repo/src/main/runtime/abi/helpers.ll" "$repo/src/main/runtime/abi/inline.ll" || missing="$missing $sym"
+done
+n=$(grep -c 'BuiltinHelper On[A-Za-z]* "' "$repo/src/main/ridgun/lib/builtins.ridgun")
+if [ -z "$missing" ] && [ "$n" -gt 0 ]; then ok "the $n helpers of the registry are defined by the runtime"; else bad "helpers the runtime does not define:$missing ($n named)"; fi
 cd ..
 
 cd /

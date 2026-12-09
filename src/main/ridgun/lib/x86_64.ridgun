@@ -10,32 +10,19 @@
 
 import elf64
 
+import builtins
+
 import x86rt
 
 import x86flat
 
-fn :: x86 ir builtin id Int => Bool
-      x86 ir builtin id 1  =  True
-      x86 ir builtin id 32 =  True
-      x86 ir builtin id 33 =  True
-      x86 ir builtin id 50 =  True
-      x86 ir builtin id 58 =  True
-      x86 ir builtin id 59 =  True
-      x86 ir builtin id 96 =  True
-      x86 ir builtin id 97 =  True
-      x86 ir builtin id 98 =  True
-      x86 ir builtin id 99 =  True
-      x86 ir builtin id _  =  False
-
--- With the IR runtime these builtins go through the runtime's own entry (it
--- takes the channel lock, starts the jobs and keeps the tagged replies): the
--- instruction is marked (id + 10000) and the encoder emits the generic call.
+-- With the IR runtime the builtins the runtime owns (`is runtime owned builtin`, the registry)
+-- go through the runtime's own entry: the instruction is marked (id + 10000) and the encoder emits the generic call.
 -- `pure` is True for the pure encoder, which has no vectorised helper for the element-wise operations
 -- of tensors (90): they go through the runtime. The LLVM backend keeps its own helper for them.
 fn :: x86 mark ir builtin Bool RNativeInstr => RNativeInstr
-      x86 mark ir builtin _ (NCallBuiltin 57 slot _) =  NCallBuiltin 10057 slot 2
       x86 mark ir builtin pure (NCallBuiltin b_id slot count) =
-        | (x86 ir builtin id b_id) or (pure and b_id == 90) => NCallBuiltin (b_id + 10000) slot count
+        | (is runtime owned builtin b_id) or (pure and b_id == 90) => NCallBuiltin (b_id + 10000) slot count
         | otherwise => NCallBuiltin b_id slot count
       x86 mark ir builtin _ ins =  ins
 
@@ -149,7 +136,7 @@ fn :: x86 call rel Int          Int        => [Int]
 -- 0x417290 (4289168): shared runtime extension (FR-COMP-022, FR-COMP-023):
 -- byte tensors, CRC-32, clocks through the vDSO, byte I/O, `sys call` with
 -- buffers. Entry `rg_rtx(id, slots, count)` at the first byte; builtin ids
--- 100 and up call it from both backends (LLVM symbol `__rg_rt_ext`).
+-- 100 and up call it (the LLVM back end calls `__rg_rt_builtin` for every number).
 -- Position-independent machine code built from `docs/etc/runtime_ext.md`.
 fn :: x86 rt ext addr => Int
       x86 rt ext addr =  4289168

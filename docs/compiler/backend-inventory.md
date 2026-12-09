@@ -8,9 +8,9 @@ run. Each row stands where a general rule should be. "T96" means TASK-0096 / ADR
 
 | # | Mechanism | Where | What it does | Covered | Instead (ADR-0032 rule) |
 |---|---|---|---|---|---|
-| 1 | Built-ins routed by ranges of their number | llvm 425-434; abi/llvm.ll 78-88 | Ids ≥10000, ≥100, ≥70 and the rest go to four symbols; in the IR runtime two of them only call `__rg_rt_builtin` | T96 in part | 1 |
-| 2 | Hand list of built-ins the IR runtime owns | x86_64 16-38 `x86 ir builtin id` | Some ids become id+10000; 57 with count 2; 90 only when pure | T96 in part | 1 |
-| 3 | Built-ins with a helper of their own | llvm 398-423 | Each id calls its helper; must agree with row 2 ("none of the numbers above") | — | 1 |
+| 1 | Built-ins routed by ranges of their number | llvm 425-434; abi/llvm.ll 78-88 | Ids ≥10000, ≥100, ≥70 and the rest go to four symbols; in the IR runtime two of them only call `__rg_rt_builtin` | T96 in part ; done 1.1.31: `builtin owner` (builtins.ridgun) | 1 |
+| 2 | Hand list of built-ins the IR runtime owns | x86_64 16-38 `x86 ir builtin id` | Some ids become id+10000; 57 with count 2; 90 only when pure | T96 in part ; done 1.1.31: `builtin owner` (builtins.ridgun) | 1 |
+| 3 | Built-ins with a helper of their own | llvm 398-423 | Each id calls its helper; must agree with row 2 ("none of the numbers above") | — ; done 1.1.31: `builtin owner` (builtins.ridgun) | 1 |
 | 4 | Hand-assembled built-ins with their own size table | x86_64 718, 999, 1024, 1031 | Machine code by hand; a lock word before the rodata | T96 | 2 |
 | 5 | Runtime slot numbers kept by hand in each backend | x86_64 88; arm64 76 and the order of `build arm64 rt kernel`; wasm 29 (0..65, with gaps) | The same numbering in three or four places | T96 (x86, arm64); — (wasm) | 2 |
 | 6 | Fixed page0 and runtime addresses in the LLVM path | llvm 1362, 1890, 1902; elf64 105 | The runtime reads main, spawn, call2, binop at 0x400080 | — | 2 |

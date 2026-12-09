@@ -74,14 +74,3 @@ define void @__rg_rt_drop_slot(i64 %slot) {
   %d = call i64 @__rg_rt_cmm_drop_slot(i64 %slot)
   ret void
 }
-
-; The builtin dispatcher under its older names (ids of every range).
-define i64 @__rg_rt_ext(i64 %id, i64 %slots, i64 %n) {
-  %r = call i64 @__rg_rt_builtin(i64 %id, i64 %slots, i64 %n)
-  ret i64 %r
-}
-
-define i64 @__rg_rt_pal_dispatch(i64 %id, i64 %slots, i64 %n) {
-  %r = call i64 @__rg_rt_builtin(i64 %id, i64 %slots, i64 %n)
-  ret i64 %r
-}
