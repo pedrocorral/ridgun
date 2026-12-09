@@ -28,12 +28,13 @@ Counted on 1.1.23 (2026-12-08), the facts of the built-ins are in at least 12 ta
 A new built-in is written in several of them, and they disagree already: parser.md records that `str_concat` and `chan_send` have an arity but are not std built-ins, and `sys_os` is one but has no arity. The same family: internal forms written as names (`:tensor-clone:`, `__record_update__`, `__field_put__`, `__mutable__`, `__alternatives__`) that each phase recognises by text.
 
 ## Plan
-- [ ] An ADR: what the registry holds, where it lives, how each phase reads it, and whether the internal forms become constructors of the AST; options and why not.
-- [ ] Measure: one row per built-in from every table, and the disagreements between them.
+- [x] An ADR: what the registry holds, where it lives, how each phase reads it, and whether the internal forms become constructors of the AST; options and why not.
+- [x] Measure: one row per built-in from every table, and the disagreements between them.
 - [ ] Move the tables one phase at a time, each step with its gate.
 
 ## Progress log (append-only, newest last)
 - 2026-12-08: created; ADR-0029 point 9 leaves this out of the inference.
+- 2026-12-09: ADR-0033 written (the registry, the last tier, internal forms by spelling, the words of the grammar, `_` in built-in names). Phase 1, the parser (ADR-0031 step 3, 1.1.29): src/main/ridgun/lib/builtins.ridgun holds the 153 functions with their arities, the built-in types and constructors and the words of the grammar; the parser's lists are gone (names-inventory 4.1-4.3, 2.5). Measured before: `is std builtin` 146 names (127 functions, 19 internal forms), `std builtin arity` 125, `builtin arity entries` 153; the arities agree where two lists hold a name. Next: the type checker (`builtin fn types`, `pure builtin names`), then the lowering (`builtin call id` and the flags).
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)

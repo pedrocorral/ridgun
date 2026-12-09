@@ -1,7 +1,7 @@
 -- @tests TS-COMP-005
--- case: --strict refuses "_" in a built-in function call (e.g. str_len instead of str len)
--- source: FR-COMP-005 §5 (--strict forbids "_" in all function and built-in calls)
--- expect-build-error: strict mode
+-- case: --strict refuses "_" in a built-in function call (str_len instead of str len) with the message of every mode: since 1.1.29 a built-in written with `_` names nothing, strict or not, and the message gives the name with spaces
+-- source: FR-COMP-005 §5; ADR-0033 rule 5
+-- expect-build-error: the built-in is written with spaces: 'str len'
 
 fn :: main => ()
       main =

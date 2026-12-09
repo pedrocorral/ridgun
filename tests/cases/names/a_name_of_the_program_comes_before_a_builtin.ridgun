@@ -1,0 +1,19 @@
+-- @tests TS-COMP-005
+-- aspect: context, result, targets
+-- case: a built-in is a name of the last tier: a function of the program with the words of a built-in (`str len`) is the one a call means, and the built-ins the program does not declare stay what they were (`str char at`, `sys os` with no operand, `map` and `fold` from a pipe)
+-- source: ADR-0033 rule 2; ADR-0031 rule 1
+-- expect-output:
+--   99
+--   98
+--   Linux
+--   12
+
+fn :: str len String => Int
+      str len s =  99
+
+fn :: main => ()
+      main =
+        echo (str len "abc")
+        echo (str char at "abc" 1)
+        echo (sys os)
+        echo ([1, 2, 3] map (x => x * 2) -> fold (a b => a + b) 0)

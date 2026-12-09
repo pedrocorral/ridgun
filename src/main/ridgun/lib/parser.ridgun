@@ -23,6 +23,7 @@ import ast
 import lexer
 
 import names
+import builtins
 
 import alternatives
 
@@ -1747,14 +1748,6 @@ fn :: is echo expr RExpr            => Bool
       is echo expr (ECall "report" _) = True
       is echo expr _                =  False
 
-fn :: is stmt only starter String     => Bool
-      is stmt only starter "echo"     =  True
-      is stmt only starter "send"     =  True
-      is stmt only starter "ask"      =  True
-      is stmt only starter "stop"     =  True
-      is stmt only starter "sys_exit" =  True
-      is stmt only starter _          =  False
-
 fn :: line followed by pipe [RToken]       => Bool
       line followed by pipe []             =  False
       line followed by pipe (TokEof:_)     =  False
@@ -1768,7 +1761,7 @@ fn :: line followed by pipe [RToken]       => Bool
 
 fn :: next line has guard clean [RToken] => Bool
       next line has guard clean ((TokIdent s):rest) =
-        | (is stmt only starter s) or (str contains s "_") => False
+        | (begins statement s) or (str contains s "_") => False
         | otherwise => line followed by pipe rest
       next line has guard clean _ = False
 
@@ -3058,12 +3051,14 @@ fn :: lift fndef list lambdas [RFnDef] Int [RFnDef] [RFnDef] RReadScopes => [RFn
       lift fndef list lambdas ((FnDef name params ret_ty cases):fs) cnt lifted rev_acc scopes =
         lift fndef step name params ret_ty cnt (lift case list lambdas (clauses from param alternatives cases) cnt lifted) fs rev_acc scopes
 
--- Every name the language gives, with its arity: the last tier of every scope
--- (ADR-0031 rule 1). The higher-order `map`, `filter`, `fold` are names too: a
--- word `map` is never an operand of a longer name (`raws -> map struct line of raw`).
-fn :: builtin arity entries => [RArityEntry]
-      builtin arity entries =
-        [ArityEntry "tensor_from_list" 1 [], ArityEntry "sort_by_ints" 2 [], ArityEntry "sort_by_texts" 2 [], ArityEntry "tensor_to_list" 1 [], ArityEntry "tensor_sum" 1 [], ArityEntry "tensor_bytes" 1 [], ArityEntry "tensor_put_le16" 4 [], ArityEntry "tensor_put_le32" 4 [], ArityEntry "tensor_put_le64" 4 [], ArityEntry "tensor_put_be16" 4 [], ArityEntry "tensor_put_be32" 4 [], ArityEntry "tensor_put_be64" 4 [], ArityEntry "tensor_get_le16" 4 [], ArityEntry "tensor_get_le32" 4 [], ArityEntry "tensor_get_le64" 4 [], ArityEntry "tensor_get_be16" 4 [], ArityEntry "tensor_get_be32" 4 [], ArityEntry "tensor_get_be64" 4 [], ArityEntry "tensor_u16_from_bytes" 1 [], ArityEntry "tensor_u32_from_bytes" 1 [], ArityEntry "tensor_interleave" 1 [], ArityEntry "tensor_min" 1 [], ArityEntry "tensor_max" 1 [], ArityEntry "assert_equals" 2 [], ArityEntry "assert_true" 1 [], ArityEntry "send_to" 2 [], ArityEntry "ask_to" 2 [], ArityEntry "send_through" 2 [], ArityEntry "receive_from" 1 [], ArityEntry "try_receive_from" 1 [], ArityEntry "receive_from_timeout" 2 [], ArityEntry "stop" 1 [], ArityEntry "agent_alive" 1 [], ArityEntry "agent_dropped" 1 [], ArityEntry "agent_flush" 1 [], ArityEntry "agent_state" 1 [], ArityEntry "new_mailbox" 0 [], ArityEntry "new_channel" 0 [], ArityEntry "new_bounded_channel" 1 [], ArityEntry "chan_send" 2 [], ArityEntry "chan_recv" 1 [], ArityEntry "chan_try_recv" 1 [], ArityEntry "str_len" 1 [], ArityEntry "str_char_at" 2 [], ArityEntry "str_slice" 3 [], ArityEntry "str_contains" 2 [], ArityEntry "str_starts_with" 2 [], ArityEntry "str_concat" 2 [], ArityEntry "int_to_str" 1 [], ArityEntry "str_to_int" 1 [], ArityEntry "int_to_real" 1 [], ArityEntry "real_to_bits" 1 [], ArityEntry "real_from_bits" 1 [], ArityEntry "real_to_int" 1 [], ArityEntry "real_round" 1 [], ArityEntry "real_floor" 1 [], ArityEntry "real_ceil" 1 [], ArityEntry "char_from_code" 1 [], ArityEntry "trim_str" 1 [], ArityEntry "read_file" 1 [], ArityEntry "load_rg_source" 1 [], ArityEntry "read_bytes" 1 [], ArityEntry "write_bytes" 2 [], ArityEntry "write_file" 2 [], ArityEntry "shell_exec" 1 [], ArityEntry "list_str_len" 1 [], ArityEntry "list_dir" 1 [], ArityEntry "file_lstat" 1 [], ArityEntry "sys_os" 0 [], ArityEntry "sys_arch" 0 [], ArityEntry "sys_mkdir" 2 [], ArityEntry "sys_chmod" 2 [], ArityEntry "sys_exec" 3 [], ArityEntry "sys_chdir" 1 [], ArityEntry "sys_getcwd" 0 [], ArityEntry "sys_getenv" 1 [], ArityEntry "sys_hasenv" 1 [], ArityEntry "sys_setenv" 2 [], ArityEntry "sys_exit" 1 [], ArityEntry "sys_getuid" 0 [], ArityEntry "sys_getgid" 0 [], ArityEntry "sys_getpid" 0 [], ArityEntry "sys_time_ms" 0 [], ArityEntry "sys_time_ns" 0 [], ArityEntry "sys_wall_time_ms" 0 [], ArityEntry "crc32_range" 4 [], ArityEntry "siphash13_range" 4 [], ArityEntry "group_pick" 2 [], ArityEntry "group_pick_two" 3 [], ArityEntry "group_as_u8" 1 [], ArityEntry "group_as_u16" 1 [], ArityEntry "group_as_u32" 1 [], ArityEntry "group_as_u64" 1 [], ArityEntry "group_u8" 1 [], ArityEntry "group_u16" 1 [], ArityEntry "group_u32" 1 [], ArityEntry "group_u64" 1 [], ArityEntry "siphash13_range_low" 4 [], ArityEntry "tensor_from_str" 1 [], ArityEntry "tensor_u8_from_list" 1 [], ArityEntry "tensor_to_str" 1 [], ArityEntry "sys_read_into" 4 [], ArityEntry "sys_write_from" 4 [], ArityEntry "sys_deadline_ms" 0 [], ArityEntry "sys_remaining_ms" 0 [], ArityEntry "sys_sleep_ms" 1 [], ArityEntry "sys_open_mode" 2 [], ArityEntry "sys_open" 3 [], ArityEntry "sys_close" 1 [], ArityEntry "sys_read_fd" 2 [], ArityEntry "sys_write_fd" 2 [], ArityEntry "sys_poll" 3 [], ArityEntry "sys_terminate" 2 [], ArityEntry "sys_kill" 2 [], ArityEntry "sys_call" 7 [], ArityEntry "sys_pipe" 0 [], ArityEntry "sys_waitpid" 2 [], ArityEntry "sys_username" 1 [], ArityEntry "sys_user_groups" 1 [], ArityEntry "sys_lookup_uid_gid" 1 [], ArityEntry "sys_setresgid" 1 [], ArityEntry "sys_setgroups" 1 [], ArityEntry "sys_setresuid" 1 [], ArityEntry "sys_execve" 3 [], ArityEntry "remove_file" 1 [], ArityEntry "remove_dir" 1 [], ArityEntry "rename_path" 2 [], ArityEntry "net_connect" 3 [], ArityEntry "net_listen" 3 [], ArityEntry "net_accept" 2 [], ArityEntry "net_send" 3 [], ArityEntry "net_recv_into" 5 [], ArityEntry "net_recv" 3 [], ArityEntry "net_shutdown" 2 [], ArityEntry "net_option" 3 [], ArityEntry "net_local_port" 1 [], ArityEntry "net_peer_ip" 1 [], ArityEntry "net_resolve" 1 [], ArityEntry "sys_read_pass" 1 [], ArityEntry "cli_args" 0 [], ArityEntry "cmm_live_blocks" 0 [], ArityEntry "cmm_cond_spared" 0 [], ArityEntry "cmm_cond_freed" 0 [], ArityEntry "cmm_same_ptr" 2 [], ArityEntry "seq_map" 2 [], ArityEntry "par_map" 2 [], ArityEntry "seq_filter" 2 [], ArityEntry "par_filter" 2 [], ArityEntry "map" 2 [], ArityEntry "||map" 2 [], ArityEntry "filter" 2 [], ArityEntry "||filter" 2 [], ArityEntry "fold" 3 []]
+-- The built-in functions as entries of the arity table: its last tier (ADR-0031 rule 1), read
+-- from the registry (ADR-0033). The higher-order `map`, `filter`, `fold` are names too: a word
+-- `map` is never an operand of a longer name (`raws -> map struct line of raw`).
+idem :: builtin arity entries => [RArityEntry]
+        builtin arity entries =  map (b => builtin arity entry b) builtin fn rows
+
+fn :: builtin arity entry RBuiltinFn => RArityEntry
+      builtin arity entry (BuiltinFn k ar) =  ArityEntry k ar []
 
 fn :: has variadic param [String] => Bool
       has variadic param []       =  False
@@ -3384,155 +3379,6 @@ fn :: filter arity prefix loop [RArityEntry] String Int => [RArityEntry]
         | v >= 0 and (str starts with k pref) and ((str len k) == plen or (str char at k plen) == 95) => [ArityEntry k v t] :: (filter arity prefix loop rest pref plen)
         | otherwise => filter arity prefix loop rest pref plen
 
-fn :: is std builtin String             => Bool
-      is std builtin "str_len"          =  True
-      is std builtin "str_char_at"      =  True
-      is std builtin "str_slice"        =  True
-      is std builtin "str_contains"     =  True
-      is std builtin "str_starts_with"  =  True
-      is std builtin "int_to_str"       =  True
-      is std builtin "str_to_int"       =  True
-      is std builtin "int_to_real"      =  True
-      is std builtin "real_to_bits"     =  True
-      is std builtin "real_from_bits"   =  True
-      is std builtin "real_to_int"      =  True
-      is std builtin "real_round"      =  True
-      is std builtin "real_floor"      =  True
-      is std builtin "tensor_sum"      =  True
-      is std builtin "tensor_bytes"      =  True
-      is std builtin "tensor_put_le16"      =  True
-      is std builtin "tensor_put_le32"      =  True
-      is std builtin "tensor_put_le64"      =  True
-      is std builtin "tensor_put_be16"      =  True
-      is std builtin "tensor_put_be32"      =  True
-      is std builtin "tensor_put_be64"      =  True
-      is std builtin "tensor_get_le16"      =  True
-      is std builtin "tensor_get_le32"      =  True
-      is std builtin "tensor_get_le64"      =  True
-      is std builtin "tensor_get_be16"      =  True
-      is std builtin "tensor_get_be32"      =  True
-      is std builtin "tensor_get_be64"      =  True
-      is std builtin "tensor_u16_from_bytes"      =  True
-      is std builtin "tensor_u32_from_bytes"      =  True
-      is std builtin "tensor_interleave"      =  True
-      is std builtin "tensor_min"      =  True
-      is std builtin "tensor_max"      =  True
-      is std builtin "real_ceil"      =  True
-      is std builtin "char_from_code"   =  True
-      is std builtin "trim_str"         =  True
-      is std builtin "read_file"        =  True
-      is std builtin "load_rg_source"   =  True
-      is std builtin "read_bytes"       =  True
-      is std builtin "write_bytes"      =  True
-      is std builtin "write_file"       =  True
-      is std builtin "shell_exec"       =  True
-      is std builtin "list_str_len"     =  True
-      is std builtin "map"              =  True
-      is std builtin "||map"            =  True
-      is std builtin "filter"           =  True
-      is std builtin "||filter"         =  True
-      is std builtin "fold"             =  True
-      is std builtin "list_dir"         =  True
-      is std builtin "file_lstat"       =  True
-      is std builtin "sys_os"           =  True
-      is std builtin "sys_arch"         =  True
-      is std builtin "sys_mkdir"        =  True
-      is std builtin "sys_chmod"        =  True
-      is std builtin "sys_exec"         =  True
-      is std builtin "sys_chdir"        =  True
-      is std builtin "sys_getcwd"       =  True
-      is std builtin "sys_getenv"       =  True
-      is std builtin "sys_hasenv"       =  True
-      is std builtin "sys_setenv"       =  True
-      is std builtin "sys_exit"         =  True
-      is std builtin "sys_getuid"       =  True
-      is std builtin "sys_getgid"       =  True
-      is std builtin "sys_getpid"       =  True
-      is std builtin "sys_time_ms"      =  True
-      is std builtin "sys_time_ns"      =  True
-      is std builtin "sys_wall_time_ms" =  True
-      is std builtin "tensor_from_str"  =  True
-      is std builtin "tensor_u8_from_list"  =  True
-      is std builtin "tensor_to_str"    =  True
-      is std builtin "sys_read_into"    =  True
-      is std builtin "sys_write_from"   =  True
-      is std builtin "crc32_range"      =  True
-      is std builtin "siphash13_range"  =  True
-      is std builtin "group_pick" =  True
-      is std builtin "group_pick_two" =  True
-      is std builtin "group_as_u8" =  True
-      is std builtin "group_as_u16" =  True
-      is std builtin "group_as_u32" =  True
-      is std builtin "group_as_u64" =  True
-      is std builtin "group_u8" =  True
-      is std builtin "group_u16" =  True
-      is std builtin "group_u32" =  True
-      is std builtin "group_u64" =  True
-      is std builtin "siphash13_range_low" =  True
-      is std builtin "sys_deadline_ms"  =  True
-      is std builtin "sys_remaining_ms" =  True
-      is std builtin "sys_sleep_ms"     =  True
-      is std builtin "sys_open_mode"    =  True
-      is std builtin "sys_open"         =  True
-      is std builtin "sys_close"        =  True
-      is std builtin "sys_read_fd"      =  True
-      is std builtin "sys_write_fd"     =  True
-      is std builtin "sys_poll"         =  True
-      is std builtin "sys_terminate"    =  True
-      is std builtin "sys_kill"         =  True
-      is std builtin "sys_call"         =  True
-      is std builtin "sys_pipe"         =  True
-      is std builtin "sys_waitpid"      =  True
-      is std builtin "sys_username"     =  True
-      is std builtin "sys_user_groups"  =  True
-      is std builtin "sys_lookup_uid_gid" = True
-      is std builtin "sys_setresgid"    =  True
-      is std builtin "sys_setgroups"    =  True
-      is std builtin "sys_setresuid"    =  True
-      is std builtin "sys_execve"       =  True
-      is std builtin "remove_file"       =  True
-      is std builtin "remove_dir"        =  True
-      is std builtin "rename_path"       =  True
-      is std builtin "net_connect" = True
-      is std builtin "net_listen" = True
-      is std builtin "net_accept" = True
-      is std builtin "net_send" = True
-      is std builtin "net_recv_into" = True
-      is std builtin "net_recv" = True
-      is std builtin "net_shutdown" = True
-      is std builtin "net_option" = True
-      is std builtin "net_local_port" = True
-      is std builtin "net_peer_ip" = True
-      is std builtin "net_resolve" = True
-      is std builtin "sys_read_pass"    =  True
-      is std builtin "agent_dropped"    =  True
-      is std builtin "agent_flush"      =  True
-      is std builtin "agent_state"      =  True
-      is std builtin "__record_update__" = True
-      is std builtin "__field_put__" = True
-      is std builtin ":tensor-zeros:"   =  True
-      is std builtin ":typed-tensor:"   =  True
-      is std builtin ":gt-new:"   =  True
-      is std builtin ":gt-no-default:"   =  True
-      is std builtin ":tensor-with:"   =  True
-      is std builtin ":char-zero:"   =  True
-      is std builtin "tensor_from_list"   =  True
-      is std builtin "sort_by_ints"       =  True
-      is std builtin "sort_by_texts"      =  True
-      is std builtin "tensor_to_list"   =  True
-      is std builtin ":tensor-clone:"   =  True
-      is std builtin ":tensor-row-slice:" = True
-      is std builtin ":tensor-col-slice:" = True
-      is std builtin ":tensor-set-row:" =  True
-      is std builtin ":tensor-set-col:" =  True
-      is std builtin ":tensor-map-rows:" = True
-      is std builtin ":tensor-map-rows-in:" = True
-      is std builtin ":tensor-map-cols:" = True
-      is std builtin ":tensor-map-cols-in:" = True
-      is std builtin ":tensor-map-elems:" = True
-      is std builtin ":tensor-map-elems-in:" = True
-      is std builtin _                  =  False
-
 fn :: join op word String String => String
       join op word ""     w      =  w
       join op word cur    w      =  cur + "_" + w
@@ -3647,7 +3493,7 @@ fn :: can complete op [RArityEntry] String [RExpr] => Bool
 
 fn :: extract mixfix start String [RExpr] [RArityEntry] [RArityEntry] [RExpr] [Bool] => String [RExpr] [Bool]
       extract mixfix start w rest arities w_cands operands sh =
-        | (not (str starts with w "__lambda_")) and (not ((is std builtin w) and (expr list count operands) > 0)) and (has arity prefix w_cands w) and (can complete op w_cands w rest) => extract mixfix call w rest w_cands operands (sh :: [False])
+        | (not (str starts with w "__lambda_")) and (not ((is builtin fn w) and (expr list count operands) > 0)) and (has arity prefix w_cands w) and (can complete op w_cands w rest) => extract mixfix call w rest w_cands operands (sh :: [False])
         | otherwise => extract mixfix call "" rest arities (operands :: [EVar w]) (sh :: [True])
 
 -- Joins the words of one name and keeps the shape of the call (see shape fits template).
@@ -3662,7 +3508,7 @@ fn :: extract mixfix call String [RExpr] [RArityEntry] [RExpr] [Bool] => String 
         w_cands = filter arity prefix loop arities w (str len w)
         extract mixfix start w rest arities w_cands operands sh
       extract mixfix call cur_name ((EVar w):rest) arities operands sh =
-        | (not ((is std builtin cur_name) and (expr list count operands) > 0)) and (has arity prefix arities (join op word cur_name w)) and (can complete op arities (join op word cur_name w) rest) =>
+        | (not ((is builtin fn cur_name) and (expr list count operands) > 0)) and (has arity prefix arities (join op word cur_name w)) and (can complete op arities (join op word cur_name w) rest) =>
           longer name or operand w rest arities operands sh cur_name (extract mixfix call (join op word cur_name w) rest arities operands (sh :: [False]))
         | otherwise => extract mixfix call cur_name rest arities (operands :: [EVar w]) (sh :: [True])
       extract mixfix call cur_name (arg:rest) arities operands sh =
@@ -3952,7 +3798,7 @@ fn :: reduce infix try op RExpr String [RExpr] [RArityEntry] [RArityEntry] => Bo
       reduce infix try op acc w rest w_cands arities =
         | has any arity entry w_cands =>
           reduce infix op step acc w rest w_cands (consume op words w rest w_cands [True, False]) arities
-        | is std builtin w =>
+        | is builtin fn w =>
           (True, ECall w ([acc] :: (norm expr list (collapse fn ref args rest arities) arities)))
         | otherwise => (False, EUnit)
 
@@ -4001,7 +3847,7 @@ fn :: norm pipe step RExpr RExpr [RArityEntry] => RExpr
           EEcho (fold echo args (collapse fn ref args (args :: [left_e]) arities) arities)
       norm pipe step left_e (EVar fn_name) arities =
         | is upper ident fn_name => ECall fn_name [norm expr left_e arities]
-        | ((lookup arity arities fn_name) >= 1) or (is std builtin fn_name) or ((lookup arity arities fn_name) == (0 - 2)) =>
+        | ((lookup arity arities fn_name) >= 1) or (is builtin fn fn_name) or ((lookup arity arities fn_name) == (0 - 2)) =>
           ECall fn_name [norm expr left_e arities]
         | otherwise =>
           EBlock [StmtLet fn_name (norm expr left_e arities)]
@@ -4072,134 +3918,6 @@ fn :: drop first expr [RExpr] => [RExpr]
       drop first expr (_:xs) = xs
       drop first expr [] = []
 
-fn :: std builtin arity String     => Int
-      std builtin arity "map"      =  2
-      std builtin arity "||map"    =  2
-      std builtin arity "filter"   =  2
-      std builtin arity "||filter" =  2
-      std builtin arity "fold"     =  3
-      std builtin arity "str_len"  =  1
-      std builtin arity "str_char_at" = 2
-      std builtin arity "str_slice" = 3
-      std builtin arity "tensor_from_str" = 1
-      std builtin arity "tensor_u8_from_list" = 1
-      std builtin arity "tensor_to_str" = 1
-      std builtin arity "sys_read_into" = 4
-      std builtin arity "sys_write_from" = 4
-      std builtin arity "crc32_range" = 4
-      std builtin arity "siphash13_range" = 4
-      std builtin arity "group_pick" = 2
-      std builtin arity "group_pick_two" = 3
-      std builtin arity "group_as_u8" = 1
-      std builtin arity "group_as_u16" = 1
-      std builtin arity "group_as_u32" = 1
-      std builtin arity "group_as_u64" = 1
-      std builtin arity "group_u8" = 1
-      std builtin arity "group_u16" = 1
-      std builtin arity "group_u32" = 1
-      std builtin arity "group_u64" = 1
-      std builtin arity "siphash13_range_low" = 4
-      std builtin arity "str_contains" = 2
-      std builtin arity "str_starts_with" = 2
-      std builtin arity "str_concat" = 2
-      std builtin arity "int_to_str" = 1
-      std builtin arity "str_to_int" = 1
-      std builtin arity "int_to_real" = 1
-      std builtin arity "real_to_bits" = 1
-      std builtin arity "real_from_bits" = 1
-      std builtin arity "real_to_int" = 1
-      std builtin arity "real_round" = 1
-      std builtin arity "real_floor" = 1
-      std builtin arity "tensor_sum" = 1
-      std builtin arity "tensor_bytes" = 1
-      std builtin arity "tensor_put_le16" = 4
-      std builtin arity "tensor_put_le32" = 4
-      std builtin arity "tensor_put_le64" = 4
-      std builtin arity "tensor_put_be16" = 4
-      std builtin arity "tensor_put_be32" = 4
-      std builtin arity "tensor_put_be64" = 4
-      std builtin arity "tensor_get_le16" = 4
-      std builtin arity "tensor_get_le32" = 4
-      std builtin arity "tensor_get_le64" = 4
-      std builtin arity "tensor_get_be16" = 4
-      std builtin arity "tensor_get_be32" = 4
-      std builtin arity "tensor_get_be64" = 4
-      std builtin arity "tensor_u16_from_bytes" = 1
-      std builtin arity "tensor_u32_from_bytes" = 1
-      std builtin arity "tensor_interleave" = 1
-      std builtin arity "tensor_min" = 1
-      std builtin arity "tensor_max" = 1
-      std builtin arity "real_ceil" = 1
-      std builtin arity "char_from_code" = 1
-      std builtin arity "trim_str" = 1
-      std builtin arity "read_file" = 1
-      std builtin arity "load_rg_source" = 1
-      std builtin arity "read_bytes" = 1
-      std builtin arity "write_bytes" = 2
-      std builtin arity "write_file" = 2
-      std builtin arity "shell_exec" = 1
-      std builtin arity "list_str_len" = 1
-      std builtin arity "list_dir" = 1
-      std builtin arity "file_lstat" = 1
-      std builtin arity "sys_mkdir" = 2
-      std builtin arity "sys_chmod" = 2
-      std builtin arity "sys_exec" = 3
-      std builtin arity "sys_chdir" = 1
-      std builtin arity "sys_getenv" = 1
-      std builtin arity "sys_hasenv" = 1
-      std builtin arity "sys_setenv" = 2
-      std builtin arity "sys_exit" = 1
-      std builtin arity "sys_sleep_ms" = 1
-      std builtin arity "sys_open_mode" = 2
-      std builtin arity "sys_open" = 3
-      std builtin arity "sys_close" = 1
-      std builtin arity "sys_read_fd" = 2
-      std builtin arity "sys_write_fd" = 2
-      std builtin arity "sys_poll" = 3
-      std builtin arity "sys_terminate" = 2
-      std builtin arity "sys_kill" = 2
-      std builtin arity "sys_call" = 7
-      std builtin arity "sys_waitpid" = 2
-      std builtin arity "sys_username" = 1
-      std builtin arity "sys_lookup_uid_gid" = 1
-      std builtin arity "sys_user_groups" = 1
-      std builtin arity "sys_setresgid" = 1
-      std builtin arity "sys_setgroups" = 1
-      std builtin arity "sys_setresuid" = 1
-      std builtin arity "sys_execve" = 3
-      std builtin arity "remove_file" = 1
-      std builtin arity "remove_dir" = 1
-      std builtin arity "rename_path" = 2
-      std builtin arity "net_connect" = 3
-      std builtin arity "net_listen" = 3
-      std builtin arity "net_accept" = 2
-      std builtin arity "net_send" = 3
-      std builtin arity "net_recv_into" = 5
-      std builtin arity "net_recv" = 3
-      std builtin arity "net_shutdown" = 2
-      std builtin arity "net_option" = 3
-      std builtin arity "net_local_port" = 1
-      std builtin arity "net_peer_ip" = 1
-      std builtin arity "net_resolve" = 1
-      std builtin arity "sys_read_pass" = 1
-      std builtin arity "new_bounded_channel" = 1
-      std builtin arity "chan_send" = 2
-      std builtin arity "chan_recv" = 1
-      std builtin arity "chan_try_recv" = 1
-      std builtin arity "send_through" = 2
-      std builtin arity "receive_from" = 1
-      std builtin arity "try_receive_from" = 1
-      std builtin arity "receive_from_timeout" = 2
-      std builtin arity "agent_dropped" = 1
-      std builtin arity "agent_flush" = 1
-      std builtin arity "agent_state" = 1
-      std builtin arity "cmm_same_ptr" = 2
-      std builtin arity "seq_map" = 2
-      std builtin arity "par_map" = 2
-      std builtin arity "seq_filter" = 2
-      std builtin arity "par_filter" = 2
-      std builtin arity _          =  -1
-
 fn :: is infix comb word String => Bool
       is infix comb word "map"      = True
       is infix comb word "||map"    = True
@@ -4263,7 +3981,7 @@ fn :: norm call infix or mixfix String [RExpr] [RArityEntry] (Bool, RExpr) => RE
 fn :: norm call with cands String [RExpr] [RArityEntry] [RArityEntry] Int => RExpr
       norm call with cands fn_name args arities cands ar =
         | ar >= 0 and (not (has longer arity prefix cands fn_name args)) => ECall fn_name (norm expr list (maybe collapse args args ar arities) arities)
-        | (not (is std builtin fn_name)) and (has arity prefix cands fn_name) and (can complete op cands fn_name args) => norm call mixfix fn_name args arities (extract mixfix call fn_name args cands [] [False])
+        | (not (is builtin fn fn_name)) and (has arity prefix cands fn_name) and (can complete op cands fn_name args) => norm call mixfix fn_name args arities (extract mixfix call fn_name args cands [] [False])
         | is infix comb start args => norm call infix or mixfix fn_name args arities (reduce infix steps (norm expr (EVar fn_name) arities) args arities)
         | otherwise => norm call mixfix fn_name args arities (extract mixfix call "" ([EVar fn_name] :: args) arities [] [])
 
@@ -4311,8 +4029,8 @@ fn :: norm call String  [RExpr] [RArityEntry] => RExpr
         | fn_name == "ask" => finish ask norm fn_name args arities (split send to args args [])
         | (fn_name == "map" or fn_name == "||map") and (not (has longer arity prefix arities fn_name args)) => norm map call fn_name (collapse fn ref args args arities) arities
         | fn_name == "fold" and (not (has longer arity prefix arities "fold" args)) => norm fold call (collapse fn ref args args arities) arities
-        | (is std builtin fn_name) and ((str contains fn_name "_") or (not (has longer arity prefix arities fn_name args))) => ECall fn_name (norm expr list (maybe collapse args args (std builtin arity fn_name) arities) arities)
         | fn_name == "__chain__" => norm call chain start args arities
+        | is internal form fn_name => ECall fn_name (norm expr list (collapse fn ref args args arities) arities)
         | otherwise => scope checked (norm call fast or cands fn_name args arities) arities
 
 -- Operator words may be part of a function name (`mask xor`, `pred and`,
@@ -4351,7 +4069,7 @@ fn :: flatten mixfix rhs RExpr [RArityEntry] => [RExpr]
       flatten mixfix rhs (ECall "__chain__" args) _ = args
       flatten mixfix rhs (ENot inner) _ =  [EVar "not"] :: (words or operand inner (words after not inner))
       flatten mixfix rhs other arities =  other ->
-        | ECall r_name r_args and (((lookup arity arities r_name) < 0 and (not (is std builtin r_name))) or (has longer arity prefix arities r_name r_args)) => [EVar r_name] :: r_args
+        | ECall r_name r_args and (((lookup arity arities r_name) < 0 and (not (is builtin fn r_name))) or (has longer arity prefix arities r_name r_args)) => [EVar r_name] :: r_args
         | otherwise => [other]
 
 fn :: can absorb mixfix verify String [RArityEntry] (String, [RExpr], [Bool]) => Bool
@@ -4397,7 +4115,7 @@ fn :: stmt list mentions var [RStmt] String => Bool
 
 fn :: is pipe var target String [RStmt] [RArityEntry] => Bool
       is pipe var target v ss arities =
-        (v != "echo") and (not (is upper ident v)) and (not (str contains v ".")) and (not (is std builtin v)) and (((lookup arity arities v) <= 0) or (stmt list mentions var ss v))
+        (v != "echo") and (not (is upper ident v)) and (not (str contains v ".")) and (not (is builtin fn v)) and (((lookup arity arities v) <= 0) or (stmt list mentions var ss v))
 
 fn :: extract fst expr (RExpr, [RToken]) => RExpr
       extract fst expr (e, _)            =  e
@@ -4594,24 +4312,6 @@ fn :: default if empty String String => String
       default if empty "" fallback = fallback
       default if empty val _ = val
 
-fn :: is prim type ctor String   => Bool
-      is prim type ctor "Int"    =  True
-      is prim type ctor "U8"     =  True
-      is prim type ctor "U16"    =  True
-      is prim type ctor "U32"    =  True
-      is prim type ctor "U64"    =  True
-      is prim type ctor "I8"     =  True
-      is prim type ctor "I16"    =  True
-      is prim type ctor "I32"    =  True
-      is prim type ctor "I64"    =  True
-      is prim type ctor "Usize"  =  True
-      is prim type ctor "Real"   =  True
-      is prim type ctor "Float"  =  True
-      is prim type ctor "String" =  True
-      is prim type ctor "Char"   =  True
-      is prim type ctor "Bool"   =  True
-      is prim type ctor _        =  False
-
 fn :: scoped types have name [RScopedType] String => Bool
       scoped types have name [] _ = False
       scoped types have name ((ScopedType _ _ (TypeDef tname _ _ _)):ts) target =
@@ -4639,18 +4339,6 @@ fn :: str int map lookup (RNameMap Int) String => Int
 
 fn :: str int map insert (RNameMap Int) String Int => RNameMap Int
       str int map insert t k v =  name map put t k v
-
-fn :: builtin arity map of [RArityEntry] (RNameMap Int) => RNameMap Int
-      builtin arity map of [] acc =  acc
-      builtin arity map of ((ArityEntry k v t):rest) acc =
-        | (v >= 0 or v == (0 - 2)) and (str int map lookup acc k) == (0 - 1) => builtin arity map of rest (str int map insert acc k v)
-        | otherwise => builtin arity map of rest acc
-
--- What `lookup arity (builtin arity entries) name` gives, in a tree made once. Why: the two
--- questions "is this name a builtin" read the list of about 300 entries from its start, and
--- the list was made again for each question: 9% of a check of a test of Vonkeep.
-idem :: builtin arity map => RNameMap Int
-        builtin arity map =  builtin arity map of (builtin arity entries) NameMapEmpty
 
 fn :: ident mod prefix String => String
       ident mod prefix s =
@@ -4680,29 +4368,22 @@ fn :: collect scoped fn base names [RScopedFn] (RNameMap Bool) => RNameMap Bool
       collect scoped fn base names ((ScopedFn _ _ (FnDef fname _ _ _) _):fs) acc =
         collect scoped fn base names fs (str set add acc (ident base name fname))
 
-fn :: is compiler builtin ident String => Bool
-      is compiler builtin ident "assert_equals" = False
-      is compiler builtin ident "assert_true"   = False
-      is compiler builtin ident s =
-        (is std builtin s) or ((str int map lookup (builtin arity map) s) >= 0)
-
-fn :: should encode base underscores String String [String] (RNameMap Bool) Bool => Bool
-      should encode base underscores v base locals fn_names encode_builtins =
+fn :: should encode base underscores String String [String] (RNameMap Bool) => Bool
+      should encode base underscores v base locals fn_names =
         | not (str contains base "_") => False
         | (str starts with base "__") or (str starts with base ":") => False
         | list contains locals (encode literal underscores v) => True
         | (is subscript ident v) and ((is upper ident v) or (is tensor base (extract fst str (split subscript v)) locals fn_names)) => False
-        | (not encode_builtins) and (is compiler builtin ident base) => False
         | otherwise => True
 
-fn :: should encode ident underscores String [String] (RNameMap Bool) Bool => Bool
-      should encode ident underscores v locals fn_names encode_builtins =
+fn :: should encode ident underscores String [String] (RNameMap Bool) => Bool
+      should encode ident underscores v locals fn_names =
         | v == "_" or v == "__" or v == "___" => False
         | is upper ident v => False
         | (str starts with v "__") or (str starts with v ":") => False
         | otherwise =>
           base = ident base name v
-          should encode base underscores v base locals fn_names encode_builtins
+          should encode base underscores v base locals fn_names
 
 -- A name bound by a pattern, a parameter, `=`, `mut`, `where` or `-> v`, and a field: a `_` written in
 -- it is part of its spelling, as in the name of a function (ADR-0031 rule 4). The joined name `the size`
@@ -4755,42 +4436,42 @@ fn :: bind spelling String [String] (RNameMap Bool) => String
         | (into split at v) > 0 and (not (str contains (str slice v 0 (into split at v)) "_")) and (is tensor base (str slice v 0 (into split at v)) locals fn_names) => v
         | otherwise => encode binder v
 
-fn :: encode ident underscores String [String] (RNameMap Bool) Bool => String
-      encode ident underscores v locals fn_names encode_builtins =
+fn :: encode ident underscores String [String] (RNameMap Bool) => String
+      encode ident underscores v locals fn_names =
         | list contains locals v => v
         | (one letter read at v locals fn_names) > 0 => (str slice v 0 (one letter read at v locals fn_names)) + "__S__" + (str slice v ((str len v) - 1) (str len v))
-        | not (should encode ident underscores v locals fn_names encode_builtins) => v
+        | not (should encode ident underscores v locals fn_names) => v
         | str contains v "." =>
           (ident mod prefix v) + "." + (encode literal underscores (ident base name v))
         | otherwise => encode literal underscores v
 
-fn :: encode lambda args underscores [RExpr] [String] (RNameMap Bool) (RNameMap Bool) Bool => [RExpr]
-      encode lambda args underscores [] _ _ _ _ = []
-      encode lambda args underscores (body_e:[]) locals field_names fn_names encode_builtins =
-        [encode expr underscores body_e locals field_names fn_names encode_builtins]
-      encode lambda args underscores ((EStr p):rest) locals field_names fn_names encode_builtins =
-        [EStr (encode binder p)] :: (encode lambda args underscores rest locals field_names fn_names encode_builtins)
-      encode lambda args underscores (p:rest) locals field_names fn_names encode_builtins =
-        [p] :: (encode lambda args underscores rest locals field_names fn_names encode_builtins)
+fn :: encode lambda args underscores [RExpr] [String] (RNameMap Bool) (RNameMap Bool) => [RExpr]
+      encode lambda args underscores [] _ _ _ = []
+      encode lambda args underscores (body_e:[]) locals field_names fn_names =
+        [encode expr underscores body_e locals field_names fn_names]
+      encode lambda args underscores ((EStr p):rest) locals field_names fn_names =
+        [EStr (encode binder p)] :: (encode lambda args underscores rest locals field_names fn_names)
+      encode lambda args underscores (p:rest) locals field_names fn_names =
+        [p] :: (encode lambda args underscores rest locals field_names fn_names)
 
-fn :: encode rec update args underscores [RExpr] [String] (RNameMap Bool) (RNameMap Bool) Bool => [RExpr]
-      encode rec update args underscores [] _ _ _ _ = []
-      encode rec update args underscores ((EStr fname):val_e:rest) locals field_names fn_names encode_builtins =
-        val1 = encode expr underscores val_e locals field_names fn_names encode_builtins
-        [EStr (encode binder fname), val1] :: (encode rec update args underscores rest locals field_names fn_names encode_builtins)
-      encode rec update args underscores (e:rest) locals field_names fn_names encode_builtins =
-        [encode expr underscores e locals field_names fn_names encode_builtins] :: (encode rec update args underscores rest locals field_names fn_names encode_builtins)
+fn :: encode rec update args underscores [RExpr] [String] (RNameMap Bool) (RNameMap Bool) => [RExpr]
+      encode rec update args underscores [] _ _ _ = []
+      encode rec update args underscores ((EStr fname):val_e:rest) locals field_names fn_names =
+        val1 = encode expr underscores val_e locals field_names fn_names
+        [EStr (encode binder fname), val1] :: (encode rec update args underscores rest locals field_names fn_names)
+      encode rec update args underscores (e:rest) locals field_names fn_names =
+        [encode expr underscores e locals field_names fn_names] :: (encode rec update args underscores rest locals field_names fn_names)
 
-fn :: encode expr list underscores [RExpr] [String] (RNameMap Bool) (RNameMap Bool) Bool => [RExpr]
-      encode expr list underscores es locals field_names fn_names encode_builtins =
-        map (e => encode expr underscores e locals field_names fn_names encode_builtins) es
+fn :: encode expr list underscores [RExpr] [String] (RNameMap Bool) (RNameMap Bool) => [RExpr]
+      encode expr list underscores es locals field_names fn_names =
+        map (e => encode expr underscores e locals field_names fn_names) es
 
 -- A statement `v = e`. When it is a write of the elements of a tensor (`into statement
 -- name` gave a mark), `v` is not a new name: what follows reads the tensor.
-fn :: encode let underscores String String RExpr [RStmt] [String] (RNameMap Bool) (RNameMap Bool) Bool => [RStmt]
-      encode let underscores name v e1 ss locals field_names fn_names encode_builtins =
-        | name == v => [StmtLet (bind spelling v locals fn_names) e1] :: (encode stmt list underscores ss ([bind spelling v locals fn_names] :: locals) field_names fn_names encode_builtins)
-        | otherwise => [StmtLet name e1] :: (encode stmt list underscores ss locals field_names fn_names encode_builtins)
+fn :: encode let underscores String String RExpr [RStmt] [String] (RNameMap Bool) (RNameMap Bool) => [RStmt]
+      encode let underscores name v e1 ss locals field_names fn_names =
+        | name == v => [StmtLet (bind spelling v locals fn_names) e1] :: (encode stmt list underscores ss ([bind spelling v locals fn_names] :: locals) field_names fn_names)
+        | otherwise => [StmtLet name e1] :: (encode stmt list underscores ss locals field_names fn_names)
 
 fn :: all subscript letters String Int Int => Bool
       all subscript letters v pos len =
@@ -4839,84 +4520,84 @@ fn :: into statement name String RExpr [String] => String
 
 fn :: is encode pipe var target String [RStmt] [String] (RNameMap Bool) (RNameMap Bool) => Bool
       is encode pipe var target v ss locals field_names fn_names =
-        | (v == "echo") or (is upper ident v) or (str contains v ".") or (is compiler builtin ident v) => False
+        | (v == "echo") or (is upper ident v) or (str contains v ".") or (is builtin fn v) => False
         | list contains locals (encode binder v) => True
         | (is subscript ident v) and ((is upper ident v) or (list contains locals (extract fst str (split subscript v)))) => True
         | (not (str set has field_names v)) and (not (str set has fn_names (encode literal underscores v))) => True
         | otherwise => stmt list mentions var ss v
 
-fn :: encode stmt list underscores [RStmt] [String] (RNameMap Bool) (RNameMap Bool) Bool => [RStmt]
-      encode stmt list underscores [] _ _ _ _ = []
-      encode stmt list underscores ((StmtLet v e):ss) locals field_names fn_names encode_builtins =
-        e1 = encode expr underscores e locals field_names fn_names encode_builtins
-        encode let underscores (into statement name v e1 locals) v e1 ss locals field_names fn_names encode_builtins
-      encode stmt list underscores ((StmtMut v e):ss) locals field_names fn_names encode_builtins =
-        e1 = encode expr underscores e locals field_names fn_names encode_builtins
-        [StmtMut (bind spelling v locals fn_names) e1] :: (encode stmt list underscores ss ([bind spelling v locals fn_names] :: locals) field_names fn_names encode_builtins)
-      encode stmt list underscores ((StmtExpr e):ss) locals field_names fn_names encode_builtins =  e ->
+fn :: encode stmt list underscores [RStmt] [String] (RNameMap Bool) (RNameMap Bool) => [RStmt]
+      encode stmt list underscores [] _ _ _ = []
+      encode stmt list underscores ((StmtLet v e):ss) locals field_names fn_names =
+        e1 = encode expr underscores e locals field_names fn_names
+        encode let underscores (into statement name v e1 locals) v e1 ss locals field_names fn_names
+      encode stmt list underscores ((StmtMut v e):ss) locals field_names fn_names =
+        e1 = encode expr underscores e locals field_names fn_names
+        [StmtMut (bind spelling v locals fn_names) e1] :: (encode stmt list underscores ss ([bind spelling v locals fn_names] :: locals) field_names fn_names)
+      encode stmt list underscores ((StmtExpr e):ss) locals field_names fn_names =  e ->
         | ECall "__pipe__" (left_e:((EVar v):[])) and is encode pipe var target v ss locals field_names fn_names =>
-          l1 = encode expr underscores left_e locals field_names fn_names encode_builtins
-          [StmtExpr (ECall "__pipe__" [l1, EVar (encode binder v)])] :: (encode stmt list underscores ss ([encode binder v] :: locals) field_names fn_names encode_builtins)
+          l1 = encode expr underscores left_e locals field_names fn_names
+          [StmtExpr (ECall "__pipe__" [l1, EVar (encode binder v)])] :: (encode stmt list underscores ss ([encode binder v] :: locals) field_names fn_names)
         | otherwise =>
-          [StmtExpr (encode expr underscores e locals field_names fn_names encode_builtins)] :: (encode stmt list underscores ss locals field_names fn_names encode_builtins)
-      encode stmt list underscores ((StmtIndexAssign t idxs e):ss) locals field_names fn_names encode_builtins =
-        [StmtIndexAssign (encode ident underscores t locals fn_names encode_builtins) (encode expr list underscores idxs locals field_names fn_names encode_builtins) (encode expr underscores e locals field_names fn_names encode_builtins)] :: (encode stmt list underscores ss locals field_names fn_names encode_builtins)
+          [StmtExpr (encode expr underscores e locals field_names fn_names)] :: (encode stmt list underscores ss locals field_names fn_names)
+      encode stmt list underscores ((StmtIndexAssign t idxs e):ss) locals field_names fn_names =
+        [StmtIndexAssign (encode ident underscores t locals fn_names) (encode expr list underscores idxs locals field_names fn_names) (encode expr underscores e locals field_names fn_names)] :: (encode stmt list underscores ss locals field_names fn_names)
 
-fn :: encode where list underscores [RWhereBind] [String] (RNameMap Bool) (RNameMap Bool) Bool => [RWhereBind]
-      encode where list underscores [] _ _ _ _ = []
-      encode where list underscores ((WhereBind e v idxs):wbs) locals field_names fn_names encode_builtins =
-        [WhereBind (encode expr underscores e locals field_names fn_names encode_builtins) (encode binder v) idxs] :: (encode where list underscores wbs locals field_names fn_names encode_builtins)
+fn :: encode where list underscores [RWhereBind] [String] (RNameMap Bool) (RNameMap Bool) => [RWhereBind]
+      encode where list underscores [] _ _ _ = []
+      encode where list underscores ((WhereBind e v idxs):wbs) locals field_names fn_names =
+        [WhereBind (encode expr underscores e locals field_names fn_names) (encode binder v) idxs] :: (encode where list underscores wbs locals field_names fn_names)
 
-fn :: encode expr underscores RExpr [String] (RNameMap Bool) (RNameMap Bool) Bool => RExpr
-      encode expr underscores (EVar v) locals field_names fn_names encode_builtins =
-        EVar (encode ident underscores v locals fn_names encode_builtins)
-      encode expr underscores (ECall "__lambda__" args) locals field_names fn_names encode_builtins =
+fn :: encode expr underscores RExpr [String] (RNameMap Bool) (RNameMap Bool) => RExpr
+      encode expr underscores (EVar v) locals field_names fn_names =
+        EVar (encode ident underscores v locals fn_names)
+      encode expr underscores (ECall "__lambda__" args) locals field_names fn_names =
         locals1 = map (p => encode binder p) (collect lambda param strs args locals)
-        ECall "__lambda__" (encode lambda args underscores args locals1 field_names fn_names encode_builtins)
+        ECall "__lambda__" (encode lambda args underscores args locals1 field_names fn_names)
       -- FR-COMP-038: the names an alternative's pattern binds are names of its condition and its result.
-      encode expr underscores (ECall "__alternative__" (pe:cond:body:[])) locals field_names fn_names encode_builtins =
+      encode expr underscores (ECall "__alternative__" (pe:cond:body:[])) locals field_names fn_names =
         locals1 = locals :: (collect pat list bound vars [expr as pattern (encode pat expr pe)] [])
-        ECall "__alternative__" [encode pat expr pe, encode expr underscores cond locals1 field_names fn_names encode_builtins, encode expr underscores body locals1 field_names fn_names encode_builtins]
-      encode expr underscores (ECall "__record_update__" (base_e:rest)) locals field_names fn_names encode_builtins =
-        base1 = encode expr underscores base_e locals field_names fn_names encode_builtins
-        ECall "__record_update__" ([base1] :: (encode rec update args underscores rest locals field_names fn_names encode_builtins))
-      encode expr underscores (ECall "__field_put__" (base_e:rest)) locals field_names fn_names encode_builtins =
-        base1 = encode expr underscores base_e locals field_names fn_names encode_builtins
-        ECall "__field_put__" ([base1] :: (encode rec update args underscores rest locals field_names fn_names encode_builtins))
-      encode expr underscores (ECall fn_name args) locals field_names fn_names encode_builtins =
-        ECall (encode ident underscores fn_name locals fn_names encode_builtins) (encode expr list underscores args locals field_names fn_names encode_builtins)
-      encode expr underscores (EBlock stmts) locals field_names fn_names encode_builtins =
-        EBlock (encode stmt list underscores stmts locals field_names fn_names encode_builtins)
-      encode expr underscores (EWhere body binds) locals field_names fn_names encode_builtins =
+        ECall "__alternative__" [encode pat expr pe, encode expr underscores cond locals1 field_names fn_names, encode expr underscores body locals1 field_names fn_names]
+      encode expr underscores (ECall "__record_update__" (base_e:rest)) locals field_names fn_names =
+        base1 = encode expr underscores base_e locals field_names fn_names
+        ECall "__record_update__" ([base1] :: (encode rec update args underscores rest locals field_names fn_names))
+      encode expr underscores (ECall "__field_put__" (base_e:rest)) locals field_names fn_names =
+        base1 = encode expr underscores base_e locals field_names fn_names
+        ECall "__field_put__" ([base1] :: (encode rec update args underscores rest locals field_names fn_names))
+      encode expr underscores (ECall fn_name args) locals field_names fn_names =
+        ECall (encode ident underscores fn_name locals fn_names) (encode expr list underscores args locals field_names fn_names)
+      encode expr underscores (EBlock stmts) locals field_names fn_names =
+        EBlock (encode stmt list underscores stmts locals field_names fn_names)
+      encode expr underscores (EWhere body binds) locals field_names fn_names =
         locals1 = map (v => encode binder v) (collect where bound vars binds locals)
-        EWhere (encode expr underscores body locals1 field_names fn_names encode_builtins) (encode where list underscores binds locals1 field_names fn_names encode_builtins)
-      encode expr underscores e locals field_names fn_names encode_builtins =
-        expr map kids e (x => encode expr underscores x locals field_names fn_names encode_builtins)
+        EWhere (encode expr underscores body locals1 field_names fn_names) (encode where list underscores binds locals1 field_names fn_names)
+      encode expr underscores e locals field_names fn_names =
+        expr map kids e (x => encode expr underscores x locals field_names fn_names)
 
-fn :: encode guard list underscores [RGuard] [String] (RNameMap Bool) (RNameMap Bool) Bool => [RGuard]
-      encode guard list underscores [] _ _ _ _ = []
-      encode guard list underscores ((GuardBranch c b):gs) locals field_names fn_names encode_builtins =
-        [GuardBranch (encode expr underscores c locals field_names fn_names encode_builtins) (encode expr underscores b locals field_names fn_names encode_builtins)] :: (encode guard list underscores gs locals field_names fn_names encode_builtins)
+fn :: encode guard list underscores [RGuard] [String] (RNameMap Bool) (RNameMap Bool) => [RGuard]
+      encode guard list underscores [] _ _ _ = []
+      encode guard list underscores ((GuardBranch c b):gs) locals field_names fn_names =
+        [GuardBranch (encode expr underscores c locals field_names fn_names) (encode expr underscores b locals field_names fn_names)] :: (encode guard list underscores gs locals field_names fn_names)
 
-fn :: encode fn cases underscores [RFnCase] (RNameMap Bool) (RNameMap Bool) Bool => [RFnCase]
-      encode fn cases underscores [] _ _ _ = []
-      encode fn cases underscores ((FnCase pats guards body):cs) field_names fn_names encode_builtins =
+fn :: encode fn cases underscores [RFnCase] (RNameMap Bool) (RNameMap Bool) => [RFnCase]
+      encode fn cases underscores [] _ _ = []
+      encode fn cases underscores ((FnCase pats guards body):cs) field_names fn_names =
         pats1 = map (p => encode pat p) pats
         locals = collect pat list bound vars pats1 []
-        guards1 = encode guard list underscores guards locals field_names fn_names encode_builtins
-        body1 = encode expr underscores body locals field_names fn_names encode_builtins
-        [FnCase pats1 guards1 body1] :: (encode fn cases underscores cs field_names fn_names encode_builtins)
+        guards1 = encode guard list underscores guards locals field_names fn_names
+        body1 = encode expr underscores body locals field_names fn_names
+        [FnCase pats1 guards1 body1] :: (encode fn cases underscores cs field_names fn_names)
 
-fn :: encode scoped fn list [RScopedFn] (RNameMap Bool) (RNameMap Bool) Bool => [RScopedFn]
-      encode scoped fn list [] _ _ _ = []
-      encode scoped fn list ((ScopedFn m in_lib (FnDef fname ps ret cs) tmpl):fs) field_names fn_names encode_builtins =
-        [ScopedFn m in_lib (FnDef fname ps ret (encode fn cases underscores cs field_names fn_names encode_builtins)) tmpl] :: (encode scoped fn list fs field_names fn_names encode_builtins)
+fn :: encode scoped fn list [RScopedFn] (RNameMap Bool) (RNameMap Bool) => [RScopedFn]
+      encode scoped fn list [] _ _ = []
+      encode scoped fn list ((ScopedFn m in_lib (FnDef fname ps ret cs) tmpl):fs) field_names fn_names =
+        [ScopedFn m in_lib (FnDef fname ps ret (encode fn cases underscores cs field_names fn_names)) tmpl] :: (encode scoped fn list fs field_names fn_names)
 
 fn :: encode all scoped fns [RScopedFn] [RScopedType] => [RScopedFn]
       encode all scoped fns raw_s_fns s_tys =
         field_names = collect scoped type field names s_tys NameMapEmpty
         fn_names = collect scoped fn base names raw_s_fns NameMapEmpty
-        encode scoped fn list raw_s_fns field_names fn_names False
+        encode scoped fn list raw_s_fns field_names fn_names
 
 -- The fields of the types, spelled as their uses are (`encode binder`).
 fn :: encode scoped types [RScopedType] => [RScopedType]
@@ -5086,11 +4767,10 @@ fn :: merge plain scoped types [RScopedType] [RTypeDef] (RNameMap Bool) => [RTyp
       merge plain scoped types ((ScopedType _ _ (TypeDef name tdps vs fs)):ts) acc seen =
         merge plain scoped types ts (merge type def seen acc seen (TypeDef name tdps vs fs)) (str set add seen name)
 
+-- `main`, the entry of a program, and the internal forms a parse error leaves
+-- (`__syntax_error__`, `__unresolved_import__`) are never collided names.
 fn :: is special top fn String => Bool
-      is special top fn "main" = True
-      is special top fn "__syntax_error__" = True
-      is special top fn "__unresolved_import__" = True
-      is special top fn _ = False
+      is special top fn name =  name == "main" or (is internal form name)
 
 fn :: has any user fn [RScopedFn] => Bool
       has any user fn [] = False
@@ -5663,13 +5343,6 @@ fn :: build fn word mod map [RScopedFn] (RNameMap String) => RNameMap String
         acc1 = add split ident word mod base 0 0 (str len base) mk acc
         build fn word mod map fs acc1
 
-fn :: is builtin or poly type String => Bool
-      is builtin or poly type s =
-        | (str len s) == 1 => True
-        | is prim type ctor s => True
-        | s == "Unit" or s == "Actor" or s == "Agent" or s == "Tensor" or s == "Tensor_GPU" or s == "Maybe" or s == "Byte" or s == "Ptr" or s == "Channel" or s == "Fd" or s == "Socket" or s == "Pid" or s == "Any" or s == "SysOs" or s == "SysArch" => True
-        | otherwise => False
-
 fn :: ctx type bst RModCtx => RNameMap String
       ctx type bst (ModCtx _ _ _ _ tb _ _ _ _ _ _ _ _ _ _ _) = tb
 
@@ -5730,15 +5403,32 @@ fn :: ctx type single RModCtx => RNameMap String
 
 fn :: resolve one type ident ctx String String RModCtx [RModAlias] => String
       resolve one type ident ctx tok cur_mod ctx aliases =
-        | (not (is upper ident tok)) or (is builtin or poly type tok) => tok
+        | (not (is upper ident tok)) or (is type var tok) => tok
         | otherwise => (expand mod alias tok cur_mod aliases) ->
           | t1 and (str contains t1 ".") => default if empty (str map get (ctx type bst ctx) t1) (default if empty (name through module t1 aliases (ctx type bst ctx)) t1)
           | t1 =>
             (str map get (ctx type single ctx) t1) ->
               | "" => t1
-              | "__multi__" => default if empty (lookup in ctx scope ctx t1 (ctx type bst ctx)) ("__unimported__." + t1)
+              | "__multi__" => default if empty (lookup in ctx scope ctx t1 (ctx type bst ctx)) (builtin tier type t1)
               | m0 and (str set has (ctx vis set ctx) m0) => t1
-              | otherwise => "__unimported__." + t1
+              | otherwise => builtin tier type t1
+
+-- A one-letter type is a type variable (the grammar).
+fn :: is type var String => Bool
+      is type var t =  (str len t) == 1
+
+-- A type name no module this one sees declares: a built-in type (the last tier, ADR-0033 rule 2),
+-- else the type of a module not imported.
+fn :: builtin tier type String => String
+      builtin tier type t =
+        | is builtin type t => t
+        | otherwise => "__unimported__." + t
+
+-- The same for a constructor.
+fn :: builtin tier ctor String => String
+      builtin tier ctor c =
+        | is builtin ctor c => c
+        | otherwise => "__unimported__." + c
 
 fn :: is type ident char Int => Bool
       is type ident char c =
@@ -5928,12 +5618,6 @@ fn :: opaque expand errors [RScopedType] [ROpaqueName] [RModAlias] RModCtx => [R
 fn :: scoped fn mod RScopedFn => String
       scoped fn mod (ScopedFn m _ _ _) =  m
 
-fn :: is builtin ctor ident String => Bool
-      is builtin ctor ident c =
-        | is prim type ctor c => True
-        | c == "True" or c == "False" or c == "Some" or c == "Nothing" or c == "Linux" or c == "MacOS" or c == "Windows" or c == "X86_64" or c == "Arm64" => True
-        | otherwise => False
-
 fn :: resolve ctor dot fallback String String String => String
       resolve ctor dot fallback c1 "" in_direct = default if empty in_direct c1
       resolve ctor dot fallback _ in_scope in_direct =
@@ -5948,15 +5632,14 @@ fn :: ctx ctor single RModCtx => RNameMap String
 
 fn :: resolve ctor ident ctx String String RModCtx [RModAlias] => String
       resolve ctor ident ctx c cur_mod ctx aliases =
-        | is builtin ctor ident c => c
-        | otherwise => (expand mod alias c cur_mod aliases) ->
+        (expand mod alias c cur_mod aliases) ->
           | c1 and (str contains c1 ".") => resolve ctor dot fallback c1 (lookup in ctx scope ctx c1 (ctx ctor bst ctx)) (default if empty (str map get (ctx ctor bst ctx) c1) (name through module c1 aliases (ctx ctor bst ctx)))
           | c1 =>
             (str map get (ctx ctor single ctx) c1) ->
               | "" => c1
-              | "__multi__" => default if empty (lookup in ctx scope ctx c1 (ctx ctor bst ctx)) ("__unimported__." + c1)
+              | "__multi__" => default if empty (lookup in ctx scope ctx c1 (ctx ctor bst ctx)) (builtin tier ctor c1)
               | m0 and (str set has (ctx vis set ctx) m0) => c1
-              | otherwise => "__unimported__." + c1
+              | otherwise => builtin tier ctor c1
 
 fn :: rewrite pat ctx RPattern String RModCtx [RModAlias] => RPattern
       rewrite pat ctx (PatCons h t) cur_mod ctx aliases =
@@ -5989,7 +5672,7 @@ fn :: ctx field bst RModCtx => RNameMap String
 
 fn :: lookup scoped ff t3 String String => String
       lookup scoped ff t3 base "" =
-        | (is std builtin base) or ((str int map lookup (builtin arity map) base) >= 0) => base
+        | (is builtin fn base) or (is internal form base) => base
         | otherwise => ""
       lookup scoped ff t3 _ hit = hit
 
@@ -6025,28 +5708,6 @@ fn :: lookup scoped fn or field ctx String RModCtx => String
         | m0 and (str set has (ctx vis set ctx) m0) => base
         | otherwise => lookup scoped ff t3 base ""
 
-fn :: is mixfix reserved word String => Bool
-      is mixfix reserved word "to" = True
-      is mixfix reserved word "in" = True
-      is mixfix reserved word "from" = True
-      is mixfix reserved word "through" = True
-      is mixfix reserved word "timeout" = True
-      is mixfix reserved word "alive" = True
-      is mixfix reserved word "out" = True
-      is mixfix reserved word "and" = True
-      is mixfix reserved word "or" = True
-      is mixfix reserved word "xor" = True
-      is mixfix reserved word "not" = True
-      is mixfix reserved word "with" = True
-      is mixfix reserved word "as" = True
-      is mixfix reserved word "otherwise" = True
-      is mixfix reserved word "agent" = True
-      is mixfix reserved word "send" = True
-      is mixfix reserved word "ask" = True
-      is mixfix reserved word "receive" = True
-      is mixfix reserved word "stop" = True
-      is mixfix reserved word _ = False
-
 fn :: ctx word mod RModCtx => RNameMap String
       ctx word mod (ModCtx _ _ _ _ _ _ _ _ _ _ _ _ wm _ _ _) = wm
 
@@ -6081,7 +5742,7 @@ fn :: resolve lower ident String String [String] RModCtx [RModAlias] [RModAlias]
             default if empty in_fn (default if empty in_fld (default if empty (name through module v1 aliases (ctx fn bst special_ff)) (default if empty (name through module v1 aliases (ctx field bst special_ff)) v1)))
           | v1 =>
             (lookup scoped fn or field ctx v1 special_ff) ->
-              | "" and (is mixfix reserved word v1) => v1
+              | "" and (is grammar word v1) => v1
               | "" and ((str map get (ctx ff single special_ff) v1) != "") and (not (scope has word part ctx special_ff v1 fn_map)) => "__unimported__." + v1
               | "" => v1
               | in_scope => in_scope
@@ -6179,7 +5840,7 @@ fn :: lookup any unimported ff String RModCtx => String
 
 fn :: finish scoped mod call String [RExpr] String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] (String, [RExpr], [RExpr]) => RExpr
       finish scoped mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map ("", _, _) =
-        | is mixfix reserved word fn1 =>
+        | is grammar word fn1 =>
           ECall fn1 (rewrite arg list orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map)
         | otherwise =>
           finish unimp mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map (unimported join fn1 orig_args special_ff)
@@ -6296,7 +5957,7 @@ fn :: scope join String [RExpr] [String] RModCtx => Bool String [RExpr]
 -- `agent`). It still begins a longer name (`not empty xs`, `to hex t 0 4`).
 fn :: head reading String (String, [RExpr], [Bool]) => String [RExpr] [Bool]
       head reading w (name, ops, (True:sh)) =
-        | is mixfix reserved word w => ("", [], [])
+        | is grammar word w => ("", [], [])
         | otherwise => (name, ops, [True] :: sh)
       head reading _ reading =  reading
 
@@ -6316,7 +5977,7 @@ fn :: scope join check [RArityEntry] RModCtx String Int [RExpr] [Bool] => Bool S
 fn :: is scoped pipe var target String [RStmt] [String] RModCtx => Bool
       is scoped pipe var target v ss locals ctx =
         | list contains locals v => True
-        | (v == "echo") or (is upper ident v) or (str contains v ".") or (is std builtin v) => False
+        | (v == "echo") or (is upper ident v) or (str contains v ".") or (is builtin fn v) => False
         | (lookup scoped fn or field ctx v ctx) == "" => True
         | otherwise => stmt list mentions var ss v
 
@@ -7303,7 +6964,7 @@ fn :: prepend variant RVariant ([RVariant], [RToken]) => [RVariant] [RToken]
 
 fn :: norm variant args String [String] => [String]
       norm variant args ctor   [] =
-        | is prim type ctor ctor => [ctor]
+        | is prim type ctor => [ctor]
         | otherwise => []
       norm variant args _      args     =  args
 
@@ -9081,7 +8742,7 @@ fn :: map has base ident [RModAlias] String => Bool
 
 fn :: resolve one type fallback String [RModAlias] String => String
       resolve one type fallback t1 type_map "" =
-        | is builtin or poly type t1 => t1
+        | (is builtin type t1) or (is type var t1) => t1
         | map has base ident type_map t1 => "__unimported__." + t1
         | otherwise => t1
       resolve one type fallback _ _ in_scope = in_scope
@@ -9095,7 +8756,7 @@ fn :: resolve one type step String String [RModAlias] [RModAlias] => String
 
 fn :: resolve one type ident String String [RModAlias] [RModAlias] => String
       resolve one type ident tok cur_mod aliases type_map =
-        | (not (is upper ident tok)) or (is builtin or poly type tok) => tok
+        | (not (is upper ident tok)) or (is type var tok) => tok
         | otherwise =>
           t1 = expand mod alias tok cur_mod aliases
           resolve one type step t1 cur_mod aliases type_map
@@ -9141,16 +8802,16 @@ fn :: collect fndef base names [RFnDef] (RNameMap Bool) => RNameMap Bool
       collect fndef base names ((FnDef fname _ _ _):fs) acc =
         collect fndef base names fs (str set add acc (ident base name fname))
 
-fn :: encode fndef list underscores loop [RFnDef] (RNameMap Bool) (RNameMap Bool) Bool => [RFnDef]
-      encode fndef list underscores loop [] _ _ _ = []
-      encode fndef list underscores loop ((FnDef fname ps ret cs):fs) field_names fn_names encode_builtins =
-        [FnDef fname ps ret (encode fn cases underscores cs field_names fn_names encode_builtins)] :: (encode fndef list underscores loop fs field_names fn_names encode_builtins)
+fn :: encode fndef list underscores loop [RFnDef] (RNameMap Bool) (RNameMap Bool) => [RFnDef]
+      encode fndef list underscores loop [] _ _ = []
+      encode fndef list underscores loop ((FnDef fname ps ret cs):fs) field_names fn_names =
+        [FnDef fname ps ret (encode fn cases underscores cs field_names fn_names)] :: (encode fndef list underscores loop fs field_names fn_names)
 
-fn :: encode fndef list underscores [RFnDef] [RTypeDef] Bool => [RFnDef]
-      encode fndef list underscores fns tys encode_builtins =
+fn :: encode fndef list underscores [RFnDef] [RTypeDef] => [RFnDef]
+      encode fndef list underscores fns tys =
         field_names = collect typedef field names tys NameMapEmpty
         fn_names = collect fndef base names fns NameMapEmpty
-        encode fndef list underscores loop fns field_names fn_names encode_builtins
+        encode fndef list underscores loop fns field_names fn_names
 
 fn :: skip to user src marker [RToken] => [RToken]
       skip to user src marker [] = []
@@ -9180,7 +8841,7 @@ fn :: finish strict user fns ([RScopedFn], [RScopedType], [RModAlias]) => [RFnDe
         -- only the functions of the program are encoded and checked: the names come from every
         -- module, the bodies of the libraries are not read again (up to 1.0.60 they were, all of
         -- them, before the unreached ones were dropped: 1.2 GB more for a program on five libraries)
-        enc_s_fns = encode scoped fn list (keep non lib scoped fns raw_s_fns) field_names fn_names True
+        enc_s_fns = encode scoped fn list (keep non lib scoped fns raw_s_fns) field_names fn_names
         (filter non lib scoped fns enc_s_fns, fn_names, collect scoped type field names (encode scoped types s_tys) NameMapEmpty)
 
 fn :: parse strict user fns [RToken] => [RFnDef] (RNameMap Bool) (RNameMap Bool)
@@ -9399,15 +9060,13 @@ fn :: count type defs RProgram        => Int
 
 fn :: resolve ctor ident String String [RModAlias] [RModAlias] => String
       resolve ctor ident c cur_mod aliases ctor_map =
-        | is builtin ctor ident c => c
-        | otherwise =>
-          c1 = expand mod alias c cur_mod aliases
-          (lookup in mod scope cur_mod c1 aliases ctor_map) ->
-            | in_scope and (str contains c1 ".") => resolve ctor dot fallback c1 in_scope (lookup str map ctor_map c1)
-            | "" and (is builtin ctor ident c1) => c1
-            | "" and (map has base ident ctor_map c1) => "__unimported__." + c1
-            | "" => c1
-            | in_scope => in_scope
+        c1 = expand mod alias c cur_mod aliases
+        (lookup in mod scope cur_mod c1 aliases ctor_map) ->
+          | in_scope and (str contains c1 ".") => resolve ctor dot fallback c1 in_scope (lookup str map ctor_map c1)
+          | "" and (is builtin ctor c1) => c1
+          | "" and (map has base ident ctor_map c1) => "__unimported__." + c1
+          | "" => c1
+          | in_scope => in_scope
 
 fn :: rewrite pat RPattern String [RModAlias] [RModAlias] => RPattern
       rewrite pat (PatCons h t) cur_mod aliases ctor_map =

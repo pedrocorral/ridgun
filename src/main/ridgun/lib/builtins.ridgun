@@ -1,0 +1,165 @@
+-- ════════════════════════════════════════════════════════════════════
+-- builtins.ridgun — the one registry of the built-ins (ADR-0033)
+-- ════════════════════════════════════════════════════════════════════
+--
+-- What the language gives without a declaration: the built-in functions, types and
+-- constructors, and the words of the grammar. Every phase reads them here, and nowhere else.
+-- A built-in is a name of the last tier of every scope (ADR-0031 rule 1): a name of the
+-- program, own or imported, comes before it.
+--
+-- A function is spelled with the words of its name joined by `_` (`str len` is "str_len"), the
+-- spelling the reading gives a name of several words. The facts of the other phases (its type,
+-- how it is lowered) are added to its row when that phase moves here (TASK-0118).
+import names
+
+type RBuiltinFn = BuiltinFn String Int
+
+-- One row for each built-in function: its spelling and its arity, by family.
+fn :: builtin fn rows => [RBuiltinFn]
+      builtin fn rows =  text fn rows :: tensor fn rows :: system fn rows :: net fn rows :: agent fn rows :: list fn rows :: check fn rows
+
+-- Texts and numbers.
+fn :: text fn rows => [RBuiltinFn]
+      text fn rows =  [BuiltinFn "str_len" 1, BuiltinFn "str_char_at" 2, BuiltinFn "str_slice" 3, BuiltinFn "str_contains" 2, BuiltinFn "str_starts_with" 2, BuiltinFn "str_concat" 2, BuiltinFn "int_to_str" 1, BuiltinFn "str_to_int" 1, BuiltinFn "int_to_real" 1, BuiltinFn "real_to_bits" 1, BuiltinFn "real_from_bits" 1, BuiltinFn "real_to_int" 1, BuiltinFn "real_round" 1, BuiltinFn "real_floor" 1, BuiltinFn "real_ceil" 1, BuiltinFn "char_from_code" 1, BuiltinFn "trim_str" 1, BuiltinFn "list_str_len" 1]
+
+-- Tensors, bytes, sorting and hashes.
+fn :: tensor fn rows => [RBuiltinFn]
+      tensor fn rows =  [BuiltinFn "tensor_from_list" 1, BuiltinFn "sort_by_ints" 2, BuiltinFn "sort_by_texts" 2, BuiltinFn "tensor_to_list" 1, BuiltinFn "tensor_sum" 1, BuiltinFn "tensor_bytes" 1, BuiltinFn "tensor_put_le16" 4, BuiltinFn "tensor_put_le32" 4, BuiltinFn "tensor_put_le64" 4, BuiltinFn "tensor_put_be16" 4, BuiltinFn "tensor_put_be32" 4, BuiltinFn "tensor_put_be64" 4, BuiltinFn "tensor_get_le16" 4, BuiltinFn "tensor_get_le32" 4, BuiltinFn "tensor_get_le64" 4, BuiltinFn "tensor_get_be16" 4, BuiltinFn "tensor_get_be32" 4, BuiltinFn "tensor_get_be64" 4, BuiltinFn "tensor_u16_from_bytes" 1, BuiltinFn "tensor_u32_from_bytes" 1, BuiltinFn "tensor_interleave" 1, BuiltinFn "tensor_min" 1, BuiltinFn "tensor_max" 1, BuiltinFn "crc32_range" 4, BuiltinFn "siphash13_range" 4, BuiltinFn "group_pick" 2, BuiltinFn "group_pick_two" 3, BuiltinFn "group_as_u8" 1, BuiltinFn "group_as_u16" 1, BuiltinFn "group_as_u32" 1, BuiltinFn "group_as_u64" 1, BuiltinFn "group_u8" 1, BuiltinFn "group_u16" 1, BuiltinFn "group_u32" 1, BuiltinFn "group_u64" 1, BuiltinFn "siphash13_range_low" 4, BuiltinFn "tensor_from_str" 1, BuiltinFn "tensor_u8_from_list" 1, BuiltinFn "tensor_to_str" 1]
+
+-- Files, processes, the clock and the command line.
+fn :: system fn rows => [RBuiltinFn]
+      system fn rows =  [BuiltinFn "read_file" 1, BuiltinFn "load_rg_source" 1, BuiltinFn "read_bytes" 1, BuiltinFn "write_bytes" 2, BuiltinFn "write_file" 2, BuiltinFn "shell_exec" 1, BuiltinFn "list_dir" 1, BuiltinFn "file_lstat" 1, BuiltinFn "sys_os" 0, BuiltinFn "sys_arch" 0, BuiltinFn "sys_mkdir" 2, BuiltinFn "sys_chmod" 2, BuiltinFn "sys_exec" 3, BuiltinFn "sys_chdir" 1, BuiltinFn "sys_getcwd" 0, BuiltinFn "sys_getenv" 1, BuiltinFn "sys_hasenv" 1, BuiltinFn "sys_setenv" 2, BuiltinFn "sys_exit" 1, BuiltinFn "sys_getuid" 0, BuiltinFn "sys_getgid" 0, BuiltinFn "sys_getpid" 0, BuiltinFn "sys_time_ms" 0, BuiltinFn "sys_time_ns" 0, BuiltinFn "sys_wall_time_ms" 0, BuiltinFn "sys_read_into" 4, BuiltinFn "sys_write_from" 4, BuiltinFn "sys_deadline_ms" 0, BuiltinFn "sys_remaining_ms" 0, BuiltinFn "sys_sleep_ms" 1, BuiltinFn "sys_open_mode" 2, BuiltinFn "sys_open" 3, BuiltinFn "sys_close" 1, BuiltinFn "sys_read_fd" 2, BuiltinFn "sys_write_fd" 2, BuiltinFn "sys_poll" 3, BuiltinFn "sys_terminate" 2, BuiltinFn "sys_kill" 2, BuiltinFn "sys_call" 7, BuiltinFn "sys_pipe" 0, BuiltinFn "sys_waitpid" 2, BuiltinFn "sys_username" 1, BuiltinFn "sys_user_groups" 1, BuiltinFn "sys_lookup_uid_gid" 1, BuiltinFn "sys_setresgid" 1, BuiltinFn "sys_setgroups" 1, BuiltinFn "sys_setresuid" 1, BuiltinFn "sys_execve" 3, BuiltinFn "remove_file" 1, BuiltinFn "remove_dir" 1, BuiltinFn "rename_path" 2, BuiltinFn "sys_read_pass" 1, BuiltinFn "cli_args" 0]
+
+-- The network.
+fn :: net fn rows => [RBuiltinFn]
+      net fn rows =  [BuiltinFn "net_connect" 3, BuiltinFn "net_listen" 3, BuiltinFn "net_accept" 2, BuiltinFn "net_send" 3, BuiltinFn "net_recv_into" 5, BuiltinFn "net_recv" 3, BuiltinFn "net_shutdown" 2, BuiltinFn "net_option" 3, BuiltinFn "net_local_port" 1, BuiltinFn "net_peer_ip" 1, BuiltinFn "net_resolve" 1]
+
+-- Agents and channels.
+fn :: agent fn rows => [RBuiltinFn]
+      agent fn rows =  [BuiltinFn "send_to" 2, BuiltinFn "ask_to" 2, BuiltinFn "send_through" 2, BuiltinFn "receive_from" 1, BuiltinFn "try_receive_from" 1, BuiltinFn "receive_from_timeout" 2, BuiltinFn "stop" 1, BuiltinFn "agent_alive" 1, BuiltinFn "agent_dropped" 1, BuiltinFn "agent_flush" 1, BuiltinFn "agent_state" 1, BuiltinFn "new_mailbox" 0, BuiltinFn "new_channel" 0, BuiltinFn "new_bounded_channel" 1, BuiltinFn "chan_send" 2, BuiltinFn "chan_recv" 1, BuiltinFn "chan_try_recv" 1]
+
+-- Functions of lists: `map`, `filter`, `fold` and their parallel forms.
+fn :: list fn rows => [RBuiltinFn]
+      list fn rows =  [BuiltinFn "seq_map" 2, BuiltinFn "par_map" 2, BuiltinFn "seq_filter" 2, BuiltinFn "par_filter" 2, BuiltinFn "map" 2, BuiltinFn "||map" 2, BuiltinFn "filter" 2, BuiltinFn "||filter" 2, BuiltinFn "fold" 3]
+
+-- Asserts and the counters of the memory manager.
+fn :: check fn rows => [RBuiltinFn]
+      check fn rows =  [BuiltinFn "assert_equals" 2, BuiltinFn "assert_true" 1, BuiltinFn "cmm_live_blocks" 0, BuiltinFn "cmm_cond_spared" 0, BuiltinFn "cmm_cond_freed" 0, BuiltinFn "cmm_same_ptr" 2]
+
+
+fn :: builtin fn map of [RBuiltinFn] (RNameMap Int) => RNameMap Int
+      builtin fn map of [] acc =  acc
+      builtin fn map of ((BuiltinFn k ar):rest) acc =  builtin fn map of rest (name map put acc k ar)
+
+idem :: builtin fn map => RNameMap Int
+        builtin fn map =  builtin fn map of builtin fn rows NameMapEmpty
+
+-- The arity of a built-in function, -1 for a name that is none.
+fn :: builtin fn arity String => Int
+      builtin fn arity name =  name map get builtin fn map name (0 - 1)
+
+fn :: is builtin fn String => Bool
+      is builtin fn name =  (builtin fn arity name) >= 0
+
+-- A form the compiler makes, never written by a program (`:tensor-clone:`, `__record_update__`,
+-- `__pipe__`): known by its spelling, a name between `:` and `:` or between `__` and `__`.
+-- It is no built-in and no name of a scope; a call of one keeps its arguments (ADR-0033 rule 3).
+fn :: is internal form String => Bool
+      is internal form s =
+        n = str len s
+        | n >= 3 and (str starts with s ":") and ((str slice s (n - 1) n) == ":") => True
+        | n >= 5 and (str starts with s "__") and ((str slice s (n - 2) n) == "__") => True
+        | otherwise => False
+
+-- The types of numbers, texts, characters and truth.
+fn :: is prim type String   => Bool
+      is prim type "Int"    =  True
+      is prim type "U8"     =  True
+      is prim type "U16"    =  True
+      is prim type "U32"    =  True
+      is prim type "U64"    =  True
+      is prim type "I8"     =  True
+      is prim type "I16"    =  True
+      is prim type "I32"    =  True
+      is prim type "I64"    =  True
+      is prim type "Usize"  =  True
+      is prim type "Real"   =  True
+      is prim type "Float"  =  True
+      is prim type "String" =  True
+      is prim type "Char"   =  True
+      is prim type "Bool"   =  True
+      is prim type _        =  False
+
+-- The built-in types: the primitive ones and those the runtime gives.
+fn :: is builtin type String => Bool
+      is builtin type s =
+        | is prim type s => True
+        | otherwise => is runtime type s
+
+fn :: is runtime type String  => Bool
+      is runtime type "Unit"      =  True
+      is runtime type "Actor"     =  True
+      is runtime type "Agent"     =  True
+      is runtime type "Tensor"    =  True
+      is runtime type "Tensor_GPU" = True
+      is runtime type "Maybe"     =  True
+      is runtime type "Byte"      =  True
+      is runtime type "Ptr"       =  True
+      is runtime type "Channel"   =  True
+      is runtime type "Fd"        =  True
+      is runtime type "Socket"    =  True
+      is runtime type "Pid"       =  True
+      is runtime type "Any"       =  True
+      is runtime type "SysOs"     =  True
+      is runtime type "SysArch"   =  True
+      is runtime type _           =  False
+
+-- The built-in constructors: a primitive type used as a conversion (`U8 x`), the truths,
+-- `Some` and `Nothing` of `Maybe`, and the values of `SysOs` and `SysArch`.
+fn :: is builtin ctor String => Bool
+      is builtin ctor c =
+        | is prim type c => True
+        | otherwise => is runtime ctor c
+
+fn :: is runtime ctor String  =>  Bool
+      is runtime ctor "True"    =  True
+      is runtime ctor "False"   =  True
+      is runtime ctor "Some"    =  True
+      is runtime ctor "Nothing" =  True
+      is runtime ctor "Linux"   =  True
+      is runtime ctor "MacOS"   =  True
+      is runtime ctor "Windows" =  True
+      is runtime ctor "X86_64"  =  True
+      is runtime ctor "Arm64"   =  True
+      is runtime ctor _         =  False
+
+-- The words the grammar reads (ADR-0033 rule 4). Such a word heads its own form: it is never
+-- the operand moved before a name, and a word left alone is never taken as a name of a module
+-- not seen. `to`: `send m to a`, `ask m to a`; `in`: `map f in xs`; `as`: `import m as k` and the
+-- width of a fused operation; `with`: the update of a field; `not`, `and`, `or`, `xor`, `out`:
+-- operators; `otherwise`: the last guard; `agent`, `send`, `ask`: the agent model. The other
+-- words of the agent model (`receive from`, `send through`, `agent alive`, `stop`) are words of
+-- built-in functions, read as any name.
+fn :: is grammar word String  =>  Bool
+      is grammar word "to"        =  True
+      is grammar word "in"        =  True
+      is grammar word "as"        =  True
+      is grammar word "with"      =  True
+      is grammar word "not"       =  True
+      is grammar word "and"       =  True
+      is grammar word "or"        =  True
+      is grammar word "xor"       =  True
+      is grammar word "out"       =  True
+      is grammar word "otherwise" =  True
+      is grammar word "agent"     =  True
+      is grammar word "send"      =  True
+      is grammar word "ask"       =  True
+      is grammar word _           =  False
+
+-- A line that begins with one of these words of the grammar is a statement, never the head of a
+-- guard.
+fn :: begins statement String =>  Bool
+      begins statement "echo"   =  True
+      begins statement "send"   =  True
+      begins statement "ask"    =  True
+      begins statement _        =  False

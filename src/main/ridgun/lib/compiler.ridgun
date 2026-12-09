@@ -31,6 +31,7 @@ import analyzer
 import typecheck
 
 import names
+import builtins
 
 import elf64
 
@@ -2152,7 +2153,7 @@ fn :: is agent call name String             => Bool
 -- builtin (`sys rename` in a library, `stop` in a test) gets its own function: the definition and every call to that
 -- name are renamed before lowering, so no builtin path sees them. Programs without such a name are left as they are.
 fn :: is shadowable builtin name String => Bool
-      is shadowable builtin name name =  (builtin call id name) >= 0 or (is std builtin name) or (is agent call name name)
+      is shadowable builtin name name =  (builtin call id name) >= 0 or (is builtin fn name) or (is agent call name name)
 
 fn :: shadowed builtin names [RFnDef] => [String]
       shadowed builtin names []                     =  []
@@ -2513,7 +2514,7 @@ fn :: gt helper src lists => String
 -- shape part (`Tensor(shape=[2, 3]`), and the data part is the list of
 -- elements with their type (`[1, 2]`, `[1.5, 2.5]`).
 fn :: gt helper src show => String
-      gt helper src show =  "fn :: __rg_tensor_show_real T => String\n      __rg_tensor_show_real t =\n        xs = __rg_gt_tensor_reals t\n        __rg_tensor_show_join \"{{t}}\" \"{{xs}}\"\nfn :: __rg_tensor_show_int T => String\n      __rg_tensor_show_int t =\n        xs = __rg_gt_tensor_ints t\n        __rg_tensor_show_join \"{{t}}\" \"{{xs}}\"\nfn :: __rg_tensor_show_join String String => String\n      __rg_tensor_show_join s data =  (str_slice s 0 (__rg_tensor_shape_end s 0 (str_len s))) + \", data=\" + data + \")\"\nfn :: __rg_tensor_shape_end String Int Int => Int\n      __rg_tensor_shape_end s i n =\n        | i >= n => n\n        | (str_char_at s i) == 93 => i + 1\n        | otherwise => __rg_tensor_shape_end s (i + 1) n\n"
+      gt helper src show =  "fn :: __rg_tensor_show_real T => String\n      __rg_tensor_show_real t =\n        xs = __rg_gt_tensor_reals t\n        __rg_tensor_show_join \"{{t}}\" \"{{xs}}\"\nfn :: __rg_tensor_show_int T => String\n      __rg_tensor_show_int t =\n        xs = __rg_gt_tensor_ints t\n        __rg_tensor_show_join \"{{t}}\" \"{{xs}}\"\nfn :: __rg_tensor_show_join String String => String\n      __rg_tensor_show_join s data =  (str slice s 0 (__rg_tensor_shape_end s 0 (str len s))) + \", data=\" + data + \")\"\nfn :: __rg_tensor_shape_end String Int Int => Int\n      __rg_tensor_shape_end s i n =\n        | i >= n => n\n        | (str char at s i) == 93 => i + 1\n        | otherwise => __rg_tensor_shape_end s (i + 1) n\n"
 
 fn :: gt helper fndefs => [RFnDef]
       gt helper fndefs =  fndefs of program (parse tokens (tokenize src ((gt helper src stubs) + (gt helper src alloc) + (gt helper src lists) + (gt helper src show))))
@@ -2536,7 +2537,7 @@ fn :: s2i helper name => String
       s2i helper name =  "__rg_s2i_wide"
 
 fn :: s2i src wide => String
-      s2i src wide =  "fn :: __rg_s2i_wide String => Int\n      __rg_s2i_wide s =\n        | (str_len s) <= 17 => str_to_int s\n        | otherwise => __rg_s2i_parse s\n"
+      s2i src wide =  "fn :: __rg_s2i_wide String => Int\n      __rg_s2i_wide s =\n        | (str len s) <= 17 => str to int s\n        | otherwise => __rg_s2i_parse s\n"
 
 fn :: s2i src min => String
       s2i src min =  "fn :: __rg_s2i_min => Int\n      __rg_s2i_min =  (0 - (4611686018427387903 * 2)) - 2\n"
@@ -2545,19 +2546,19 @@ fn :: s2i src space => String
       s2i src space =  "fn :: __rg_s2i_space Int => Bool\n      __rg_s2i_space c =  c == 32 or (c >= 9 and c <= 13)\n"
 
 fn :: s2i src lo => String
-      s2i src lo =  "fn :: __rg_s2i_lo String Int Int => Int\n      __rg_s2i_lo s i n =\n        | i < n and (__rg_s2i_space (str_char_at s i)) => __rg_s2i_lo s (i + 1) n\n        | otherwise => i\n"
+      s2i src lo =  "fn :: __rg_s2i_lo String Int Int => Int\n      __rg_s2i_lo s i n =\n        | i < n and (__rg_s2i_space (str char at s i)) => __rg_s2i_lo s (i + 1) n\n        | otherwise => i\n"
 
 fn :: s2i src hi => String
-      s2i src hi =  "fn :: __rg_s2i_hi String Int Int => Int\n      __rg_s2i_hi s lo j =\n        | j > lo and (__rg_s2i_space (str_char_at s (j - 1))) => __rg_s2i_hi s lo (j - 1)\n        | otherwise => j\n"
+      s2i src hi =  "fn :: __rg_s2i_hi String Int Int => Int\n      __rg_s2i_hi s lo j =\n        | j > lo and (__rg_s2i_space (str char at s (j - 1))) => __rg_s2i_hi s lo (j - 1)\n        | otherwise => j\n"
 
 fn :: s2i src skip => String
-      s2i src skip =  "fn :: __rg_s2i_skip String Int Int => Int\n      __rg_s2i_skip s i hi =\n        | i < hi and (str_char_at s i) == 95 => __rg_s2i_skip s (i + 1) hi\n        | otherwise => i\n"
+      s2i src skip =  "fn :: __rg_s2i_skip String Int Int => Int\n      __rg_s2i_skip s i hi =\n        | i < hi and (str char at s i) == 95 => __rg_s2i_skip s (i + 1) hi\n        | otherwise => i\n"
 
 fn :: s2i src digit => String
       s2i src digit =  "fn :: __rg_s2i_digit Int Int => Int\n      __rg_s2i_digit c base =\n        | c >= 48 and c <= 57 => c - 48\n        | base == 16 and c >= 65 and c <= 70 => c - 55\n        | base == 16 and c >= 97 and c <= 102 => c - 87\n        | otherwise => 0 - 1\n"
 
 fn :: s2i src acc => String
-      s2i src acc =  "fn :: __rg_s2i_acc String Int Int Int Int => Int\n      __rg_s2i_acc s i hi base acc =\n        | i >= hi => acc\n        | (str_char_at s i) == 95 => __rg_s2i_acc s (i + 1) hi base acc\n        | otherwise => __rg_s2i_step s i hi base acc (__rg_s2i_digit (str_char_at s i) base)\n"
+      s2i src acc =  "fn :: __rg_s2i_acc String Int Int Int Int => Int\n      __rg_s2i_acc s i hi base acc =\n        | i >= hi => acc\n        | (str char at s i) == 95 => __rg_s2i_acc s (i + 1) hi base acc\n        | otherwise => __rg_s2i_step s i hi base acc (__rg_s2i_digit (str char at s i) base)\n"
 
 fn :: s2i src step => String
       s2i src step =  "fn :: __rg_s2i_step String Int Int Int Int Int => Int\n      __rg_s2i_step s i hi base acc d =\n        | d < 0 => 1\n        | acc < ((__rg_s2i_min + d) / base) => 1\n        | otherwise => __rg_s2i_acc s (i + 1) hi base ((acc * base) - d)\n"
@@ -2566,16 +2567,16 @@ fn :: s2i src finish => String
       s2i src finish =  "fn :: __rg_s2i_finish Bool Int => Int\n      __rg_s2i_finish _ 1 = 0\n      __rg_s2i_finish True acc = acc\n      __rg_s2i_finish False acc =\n        | acc == __rg_s2i_min => 0\n        | otherwise => 0 - acc\n"
 
 fn :: s2i src signed => String
-      s2i src signed =  "fn :: __rg_s2i_signed String Int Int Int => Int\n      __rg_s2i_signed s i hi base =\n        | i < hi and (str_char_at s i) == 45 => __rg_s2i_finish True (__rg_s2i_acc s (__rg_s2i_skip s (i + 1) hi) hi base 0)\n        | i < hi and (str_char_at s i) == 43 => __rg_s2i_finish False (__rg_s2i_acc s (__rg_s2i_skip s (i + 1) hi) hi base 0)\n        | otherwise => __rg_s2i_finish False (__rg_s2i_acc s i hi base 0)\n"
+      s2i src signed =  "fn :: __rg_s2i_signed String Int Int Int => Int\n      __rg_s2i_signed s i hi base =\n        | i < hi and (str char at s i) == 45 => __rg_s2i_finish True (__rg_s2i_acc s (__rg_s2i_skip s (i + 1) hi) hi base 0)\n        | i < hi and (str char at s i) == 43 => __rg_s2i_finish False (__rg_s2i_acc s (__rg_s2i_skip s (i + 1) hi) hi base 0)\n        | otherwise => __rg_s2i_finish False (__rg_s2i_acc s i hi base 0)\n"
 
 fn :: s2i src is x => String
       s2i src is x =  "fn :: __rg_s2i_is_x Int => Bool\n      __rg_s2i_is_x c =  c == 120 or c == 88\n"
 
 fn :: s2i src body => String
-      s2i src body =  "fn :: __rg_s2i_body String Int Int => Int\n      __rg_s2i_body s p hi =\n        | p < hi and (str_char_at s p) == 48 and (__rg_s2i_skip s (p + 1) hi) < hi and (__rg_s2i_is_x (str_char_at s (__rg_s2i_skip s (p + 1) hi))) =>\n          __rg_s2i_signed s (__rg_s2i_skip s ((__rg_s2i_skip s (p + 1) hi) + 1) hi) hi 16\n        | otherwise => __rg_s2i_signed s p hi 10\n"
+      s2i src body =  "fn :: __rg_s2i_body String Int Int => Int\n      __rg_s2i_body s p hi =\n        | p < hi and (str char at s p) == 48 and (__rg_s2i_skip s (p + 1) hi) < hi and (__rg_s2i_is_x (str char at s (__rg_s2i_skip s (p + 1) hi))) =>\n          __rg_s2i_signed s (__rg_s2i_skip s ((__rg_s2i_skip s (p + 1) hi) + 1) hi) hi 16\n        | otherwise => __rg_s2i_signed s p hi 10\n"
 
 fn :: s2i src parse => String
-      s2i src parse =  "fn :: __rg_s2i_parse String => Int\n      __rg_s2i_parse s =\n        lo = __rg_s2i_lo s 0 (str_len s)\n        hi = __rg_s2i_hi s lo (str_len s)\n        __rg_s2i_body s (__rg_s2i_skip s lo hi) hi\n"
+      s2i src parse =  "fn :: __rg_s2i_parse String => Int\n      __rg_s2i_parse s =\n        lo = __rg_s2i_lo s 0 (str len s)\n        hi = __rg_s2i_hi s lo (str len s)\n        __rg_s2i_body s (__rg_s2i_skip s lo hi) hi\n"
 
 fn :: s2i helper src => String
       s2i helper src =  join str tree [(s2i src wide), (s2i src min), (s2i src space), (s2i src lo), (s2i src hi), (s2i src skip), (s2i src digit), (s2i src acc), (s2i src step), (s2i src finish), (s2i src signed), (s2i src is x), (s2i src body), (s2i src parse)]
@@ -2624,7 +2625,7 @@ fn :: collect fn names [RFnDef] => [String]
 fn :: is wrapable builtin fn String => Bool
       is wrapable builtin fn name =
         bid = builtin call id name
-        ar = std builtin arity name
+        ar = builtin fn arity name
         bid >= 10 and bid != 53 and bid != 54 and bid != 55 and bid != 56 and bid != 61 and ar >= 1 and ar <= 3
 
 fn :: collect builtin val expr list [RExpr] [String] => [String]
@@ -2636,7 +2637,7 @@ fn :: collect builtin val expr RExpr [String] => [String]
         | is wrapable builtin fn name => add unique str name acc
         | otherwise => acc
       collect builtin val expr (ECall fname args) acc =
-        | (is wrapable builtin fn fname) and (list len args) > 0 and (list len args) < (std builtin arity fname) =>
+        | (is wrapable builtin fn fname) and (list len args) > 0 and (list len args) < (builtin fn arity fname) =>
           collect builtin val expr list args (add unique str fname acc)
         | otherwise => collect builtin val expr list args acc
       collect builtin val expr e acc =  collect builtin val expr list (expr kids e) acc
@@ -2663,7 +2664,7 @@ fn :: build builtin wrapper fndefs [String] (RNameMap Bool) => [RFnDef]
       build builtin wrapper fndefs [] _ = []
       build builtin wrapper fndefs (b:bs) existing_set =
         | str set has existing_set b => build builtin wrapper fndefs bs existing_set
-        | otherwise => [make builtin wrapper fndef b (std builtin arity b)] :: (build builtin wrapper fndefs bs existing_set)
+        | otherwise => [make builtin wrapper fndef b (builtin fn arity b)] :: (build builtin wrapper fndefs bs existing_set)
 
 fn :: infer fndef arity [String] [RFnCase] => Int
       infer fndef arity params   ((FnCase ((PatSeqBind _):[]) _ _):_) = list len params
@@ -5615,7 +5616,7 @@ fn :: lower call expr RNativeEnv String [RExpr] [String] Int RNativeCode => RNat
                     pargs = pad syscall args args
                     st1 = lower expr list to slots env pargs bound_locals sp 0 st
                     nc emit st1 (NCallBuiltin 116 sp 7) (sp + 8)
-                  | (builtin call id fname) >= 0 and (not ((is wrapable builtin fn fname) and (list len args) > 0 and (list len args) < (std builtin arity fname))) =>
+                  | (builtin call id fname) >= 0 and (not ((is wrapable builtin fn fname) and (list len args) > 0 and (list len args) < (builtin fn arity fname))) =>
                     count = list len args
                     bid = select par collection builtin env fname args bound_locals
                     st1 = lower expr list to slots env args bound_locals sp 0 st

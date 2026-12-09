@@ -1,0 +1,20 @@
+-- @tests TS-COMP-005
+-- aspect: neighbours, result
+-- case: a type of the program named like a built-in type is the program's where it is declared, and the built-in one where it is not: `Box` of the program's `Maybe` and `Some` of the built-in `Maybe` in one body
+-- source: ADR-0033 rule 2
+-- expect-output:
+--   7
+--   3
+
+type Maybe = Box Int | NoBox
+
+fn :: unbox Maybe => Int
+      unbox (Box n) =  n
+      unbox NoBox =  0
+
+fn :: main => ()
+      main =
+        echo (unbox (Box 7))
+        (Some 3) ->
+          | Some k => echo k
+          | Nothing => echo 0

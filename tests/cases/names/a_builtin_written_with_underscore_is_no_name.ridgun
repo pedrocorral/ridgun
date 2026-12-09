@@ -1,0 +1,8 @@
+-- @tests TS-COMP-005
+-- aspect: errors
+-- case: a `_` written in a name is part of its spelling, in the names of the built-ins too: `str_len` names no declaration, and the message says the built-in is written with spaces (up to 1.1.28 a built-in written with `_` was the built-in, the one exception)
+-- source: ADR-0033 rule 5; ADR-0031 rule 4
+-- expect-build-error: the built-in is written with spaces: 'str len'
+
+fn :: main => ()
+      main =  echo (str_len "abc")

@@ -1,0 +1,16 @@
+-- @tests TS-COMP-005
+-- aspect: speed, memory
+-- case: the built-ins read from the registry, the last tier, are plain calls when the program runs: a million turns of `str len`, `str char at` and `int to str` take little time and leave the memory where it was (each turn adds 3 + 98 + 1)
+-- source: ADR-0033 rules 1 and 2
+-- max-rss-mb: 20
+-- max-ms: 4000
+-- expect-output:
+--   102000000
+
+fn :: turns Int Int => Int
+      turns i acc =
+        | i <= 0 => acc
+        | otherwise => turns (i - 1) (acc + (str len "abc") + (str char at "abc" 1) + (str len (int to str (i % 7))))
+
+fn :: main => ()
+      main =  echo (turns 1000000 0)

@@ -11,6 +11,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `lexer.md` | `src/main/ridgun/lib/lexer.ridgun` | 40 | Text to tokens |
 | `ast.md` | `src/main/ridgun/lib/ast.ridgun` | 12, and every type but `RFuseTok` | The types of the program tree, tokens, native instructions |
 | `alternatives.md` | `src/main/ridgun/lib/alternatives.ridgun` | 25 | Alternatives on the parameters of a function are its clauses: the one rule for the lowering, `--strict` and `stable format` (FR-COMP-038 Alternatives 12) |
+| `builtins.md` | `src/main/ridgun/lib/builtins.ridgun` | 21 | The one registry of the built-ins (ADR-0033): the functions with their arity, the types, the constructors, the internal forms and the words of the grammar |
 | `names.md` | `src/main/ridgun/lib/names.ridgun` | 13 | The one map from a name to a value (`RNameMap V`, a level tree in the order of the texts of the names): every set and map by name of the compiler |
 | `parser.md` | `src/main/ridgun/lib/parser.ridgun` | 1 291 | Tokens to the program: declarations, expressions, modules and imports, libraries, the prelude, `arch ::` and `idem ::`, the step that repeats and its report (`ridgunc steps`), the loops that write in place and ask |
 | `typecheck.md` | `src/main/ridgun/lib/typecheck.ridgun` | 436 | Types, the strict mode, tensor facts |

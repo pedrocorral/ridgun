@@ -22,123 +22,123 @@ Turns a type text into an `RType` and an `RType` back into text.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `trim leading spaces` | 268 | Gives the text from the first character that is not a space; `""` when there is none. | Tail call. |
-| `trim str` | 274 | Removes the spaces at the start of a text. | Spaces at the end stay. |
-| `split by comma loop` | 277 | Cuts a text at each comma that is not inside `()` or `[]`; each piece is trimmed at its start. | Tail call; `acc :: [piece]` on the carried accumulator. |
-| `split comma strs` | 285 | Gives the comma-separated pieces of a text; `""` gives `[]`. | |
-| `ends with ellipsis` | 237 | True when a text longer than 3 characters ends with `...`. | |
-| `parse type list strs` | 325 | Gives the `RType` of each type text of a list. | Not a tail call (`[x] :: (rest)`); the list is the parameters of one signature. |
-| `is int type name` | 187 | True for `Int`, `Byte`, `U8`, `U16`, `U32`, `U64`, `I8`, `I16`, `I32`, `I64`, `Usize`. | Up to 11 string comparisons. |
-| `embedded name` | 196 | The type a variant embeds, by the name `infer` gives it: a variant named as the type it holds (`Int Int`, `Circle Circle`) gives that type, the integer types `Int`, `Float` `Real`, `Char` `String`; any other variant `""`. | |
-| `decls of tdefs` | 207 | The table of declared types: for each declaration, the names its variants embed (`type Num = Int Int \| Real Real` gives `Num -> [Int, Real]`). | One pass over the declarations. Up to 1.1.26 the same facts were marks in the text of each type (`\|prim:Int`, `\|adt:X`), read with `str contains` (ADR-0029 step 5). |
-| `program decls` | 212 | The table of a program: its declarations and the built-in ones (`builtin typedefs`). | Made once per program, in `typecheck with typedef env`. |
-| `find fat arrow idx` | 319 | Gives the position of the first ` => ` in a text, or -1. | Makes a 4-character slice at each position. It does not look at the nesting of parentheses. |
-| `parse paren type inner` | 339 | Takes the text inside `( )`; gives a function type when it holds ` => `, else the type of its comma pieces (`parse paren type split`). | |
-| `parse paren type split` | 329 | No arrow: the comma pieces; one piece gives its type, the two pieces `Maybe` and a type an option type, else a `TyTuple` of the pieces. With an arrow: `TyFun` of the pieces before it and the type after it. | |
-| `parse type str` | 344 | Gives the `RType` of a type text: `T...` variadic; the integer names `TyInt`; `Real`/`Float` `TyReal`; `Char`, `String`, `Bool`; `Unit`/`()`; `Actor` gives `TyVar "Agent"`, which `qualify declared adt` makes `Agent` without arguments; `Tensor`/`Tensor_GPU` a tensor of unknown element; `Tensor:E...`, `Tensor(d1, d2)`, `Tensor[E]...`; `[T]` a list; `(...)` a tuple, option or function; any other text `TyVar text`. | No table of parsed types: the same text is parsed again at every use (signatures are parsed in `register fndef sigs acc`, `lambda ret bind` and `check all functions acc`). Up to about 25 string tests for a name that is none of the above. |
-| `rtype to str` | 362 | Gives the text of a type for messages. `TyCon name args` gives the name and each argument after a space (`Maybe Int`, `Shape`); `TyOneOf` gives its first type, so a constructor two types have is said as before (1.1.27); a function without parameters gives `(=> R)`. | |
-| `rtype list to str` | 228 | Joins the texts of types with `, `. | Not a tail call. |
+| `trim leading spaces` | 269 | Gives the text from the first character that is not a space; `""` when there is none. | Tail call. |
+| `trim str` | 275 | Removes the spaces at the start of a text. | Spaces at the end stay. |
+| `split by comma loop` | 278 | Cuts a text at each comma that is not inside `()` or `[]`; each piece is trimmed at its start. | Tail call; `acc :: [piece]` on the carried accumulator. |
+| `split comma strs` | 286 | Gives the comma-separated pieces of a text; `""` gives `[]`. | |
+| `ends with ellipsis` | 238 | True when a text longer than 3 characters ends with `...`. | |
+| `parse type list strs` | 326 | Gives the `RType` of each type text of a list. | Not a tail call (`[x] :: (rest)`); the list is the parameters of one signature. |
+| `is int type name` | 188 | True for `Int`, `Byte`, `U8`, `U16`, `U32`, `U64`, `I8`, `I16`, `I32`, `I64`, `Usize`. | Up to 11 string comparisons. |
+| `embedded name` | 197 | The type a variant embeds, by the name `infer` gives it: a variant named as the type it holds (`Int Int`, `Circle Circle`) gives that type, the integer types `Int`, `Float` `Real`, `Char` `String`; any other variant `""`. | |
+| `decls of tdefs` | 208 | The table of declared types: for each declaration, the names its variants embed (`type Num = Int Int \| Real Real` gives `Num -> [Int, Real]`). | One pass over the declarations. Up to 1.1.26 the same facts were marks in the text of each type (`\|prim:Int`, `\|adt:X`), read with `str contains` (ADR-0029 step 5). |
+| `program decls` | 213 | The table of a program: its declarations and the built-in ones (`builtin typedefs`). | Made once per program, in `typecheck with typedef env`. |
+| `find fat arrow idx` | 320 | Gives the position of the first ` => ` in a text, or -1. | Makes a 4-character slice at each position. It does not look at the nesting of parentheses. |
+| `parse paren type inner` | 340 | Takes the text inside `( )`; gives a function type when it holds ` => `, else the type of its comma pieces (`parse paren type split`). | |
+| `parse paren type split` | 330 | No arrow: the comma pieces; one piece gives its type, the two pieces `Maybe` and a type an option type, else a `TyTuple` of the pieces. With an arrow: `TyFun` of the pieces before it and the type after it. | |
+| `parse type str` | 345 | Gives the `RType` of a type text: `T...` variadic; the integer names `TyInt`; `Real`/`Float` `TyReal`; `Char`, `String`, `Bool`; `Unit`/`()`; `Actor` gives `TyVar "Agent"`, which `qualify declared adt` makes `Agent` without arguments; `Tensor`/`Tensor_GPU` a tensor of unknown element; `Tensor:E...`, `Tensor(d1, d2)`, `Tensor[E]...`; `[T]` a list; `(...)` a tuple, option or function; any other text `TyVar text`. | No table of parsed types: the same text is parsed again at every use (signatures are parsed in `register fndef sigs acc`, `lambda ret bind` and `check all functions acc`). Up to about 25 string tests for a name that is none of the above. |
+| `rtype to str` | 363 | Gives the text of a type for messages. `TyCon name args` gives the name and each argument after a space (`Maybe Int`, `Shape`); `TyOneOf` gives its first type, so a constructor two types have is said as before (1.1.27); a function without parameters gives `(=> R)`. | |
+| `rtype list to str` | 229 | Joins the texts of types with `, `. | Not a tail call. |
 
 ## Type Unification & Compatibility (lines 139-238)
 Decides whether two types go together. There is no substitution here: a type variable is compatible with everything.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `dims compatible` | 1169 | True when two lists of dimension names have the same length and each pair is equal, or one of the two is `_` or a lower-case name. | |
-| `tensor dims unify` | 1176 | True when one list is empty, or both have the same count and are `dims compatible`. | |
-| `is poly type var` | 1183 | True for `_empty`, `_any`, `Maybe`, `_chan_or_agent` and every name of one character. | Since 1.1.27 a declared type is a `TyCon`, never a `TyVar`, so no `adt:` text is asked about. |
-| `rtype args text` | 381 | The arguments of a named type as the source writes them, each after a space. | |
-| `make option type` | 385 | Gives `TyCon "Maybe" [t]` (since 1.1.26; it was the text `"Maybe T"`). | |
+| `dims compatible` | 1170 | True when two lists of dimension names have the same length and each pair is equal, or one of the two is `_` or a lower-case name. | |
+| `tensor dims unify` | 1177 | True when one list is empty, or both have the same count and are `dims compatible`. | |
+| `is poly type var` | 1184 | True for `_empty`, `_any`, `Maybe`, `_chan_or_agent` and every name of one character. | Since 1.1.27 a declared type is a `TyCon`, never a `TyVar`, so no `adt:` text is asked about. |
+| `rtype args text` | 382 | The arguments of a named type as the source writes them, each after a space. | |
+| `make option type` | 386 | Gives `TyCon "Maybe" [t]` (since 1.1.26; it was the text `"Maybe T"`). | |
 
 ## Type Environment Lookup & Registration (lines 240-393)
 Builds the two environments: the declared types, their constructors and field accessors, the builtins, and the signatures of all functions.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `poly tag for tdef` | 217 | Gives `\|poly` when the type has parameters (`TypeDef` keeps them; the built-in `Agent` and `SinkAgent` have no variants) or when the variants or the fields of a type hold type variables (`collect poly vars in variants`, `collect poly vars in fields`, parser.ridgun), else `""`. | |
-| `collect typedef names` | 223 | Gives one entry for each type declaration: its name, then `\|poly` when it has parameters. | Not a tail call (`[x] :: (rest)`), over all the type declarations of the program. What a type embeds is in the table of declarations (`decls of tdefs`) since 1.1.27, not in marks of the entry. |
-| `lookup declared adt entry` | 392 | Gives the entry of a type name in the map of `typedef name map`; `""` when there is none. | One search (`str map get`). |
-| `typedef name map` | 183 | Puts each entry of `collect typedef names` in a map under its type name (the text before the first `\|`, or the whole entry). The first entry of a name stays (`str map put`). | Tail call. |
-| `first bar idx` | 177 | Gives the place of the first bar (character code 124) of a text from `pos`, or -1. | Tail call. |
-| `typedef entry name` | 171 | Gives the text before the bar at the given place; the whole text when the place is below 0. | |
-| `qualify declared adt` | 401 | Rewrites a type so that each name of a declared type becomes `TyCon name []`; goes into options, lists, tuples, variadics and functions. A tuple whose first item is a declared type with `\|poly` becomes `TyCon name [its arguments]`; a declared type with `\|poly` written alone is `TyCon name []` (any arguments). | For a name that is a declared type, `lookup declared adt entry`. Up to 1.1.26 a type without parameters became the text `adt:<entry>` with its marks (TASK-0116 step 5). |
-| `qualify declared adt list` | 395 | `qualify declared adt` for each type of a list. | Not a tail call; one signature. |
-| `lookup type bind` | 415 | Looks a name up in an environment; gives (True, type) for the first entry with that name, else (False, `TyInt`). | Walks the list; one string comparison for each entry. `check all functions acc` gives each function short lists (only the names it refers to). |
-| `put type bind` | 421 | Gives the environment with a new entry in front. | `[bind] :: env`: when the caller still holds `env` (as the checks of blocks, `with` and where-blocks do), the whole list is copied (see docs/etc/lists_and_concatenation.md). |
-| `builtin local types` | 529 | Gives the 20 builtin values that are read without arguments (`cli_args`, `sys_os`, `sys_pipe`, `new_channel`, `cmm_live_blocks`, ...). | Builds the list at each call; called once, by `typecheck program all`. |
-| `builtin fn types` | 552 | Gives the signatures of the builtin functions: the entries on one source line (agents and channels: a built-in that takes either kind of agent has one signature for each, `(Agent A B)` and `(SinkAgent A B)`, and `receive_from`, `try_receive_from`, `agent_state` give `B`; strings, tensors of bytes and words, files, `map`/`filter`/`fold` and their parallel forms, `sys_*`, `net_*`, `cmm_*`, `real_to_bits`, `real_from_bits`). | Builds the list at each call; called once, by `typecheck program all`. |
-| `agent ty` | 540 | `Agent M R`: the type of an agent taking messages M and giving R. | |
-| `sink agent ty` | 543 | `SinkAgent M S`: the type of a sink agent taking messages M and keeping a state S. | |
-| `any agent ty` | 546 | `Agent A B`, with the variables of a built-in signature. | |
-| `any sink agent ty` | 549 | `SinkAgent A B`, with the variables of a built-in signature. | |
-| `join ctor types` | 427 | The type of a constructor that two declared types have: two different `TyCon n []` give `TyOneOf` of both; a `TyOneOf` takes one more type it does not hold; else the first type. | Took the place of `join adt ret ty` in 1.1.27, which joined two `adt:` texts with `\|` (ADR-0029 point 7). |
-| `put ctor local bind` | 445 | Binds a constructor without arguments in `locals`. `seen` is the set of the names bound in `locals`. A name of the set: the new type is joined to the old one (`lookup type bind`, `put ctor local step`). A new name: bound with `put type bind`. | One search in the set; a walk of `locals` only for a name bound before (docs/compiler/FINDINGS.md, B25). |
-| `type bind names` | 556 | Adds the name of every bind of an environment to a set. | Tail call. |
-| `put ctor local step` | 436 | Does the bind of `put ctor local bind` from the result of its lookup. | |
-| `register variants` | 452 | For each variant of a type: without arguments, binds `Ctor` and `Type.Ctor` in `locals` and adds both names to the set `seen`; with arguments, binds both names in `fns` as a function from the argument types to the type. Gives (locals, fns, seen). | Tail call. |
-| `collect field types` | 466 | Gives the qualified type of each record field. | Not a tail call; the fields of one record. |
-| `register field accessors` | 488 | For each record field: binds its name in `fns` as a function from the record to the field type. | Tail call. |
-| `put base field bind` | 471 | When a field name holds a `.`, also binds its base name (`ident base name`). | |
-| `declared type of` | 506 | The type a declaration gives its constructors. A declaration without parameters is `TyCon name []`; one with parameters is `TyCon name [its parameters as TyVar]` in their declared order, so `Full "x"` is a `Box String` and `Two 3 "a"` a `Pair Int String`. `Maybe` is one of these (`TyCon "Maybe" [A]`). | Up to 1.1.25 a generic declared type was its `adt:` text and up to 1.1.26 one without parameters too. |
-| `register typedef` | 510 | Registers one type declaration: its variants; for a record also `register record helpers`. Carries the set `seen` of the names bound in `locals` and gives (locals, fns, seen). | The type of the constructors comes from `declared type of`. |
-| `register record helpers` | 496 | Binds the record constructor (the type's name, from the field types to the type) and the field accessors; passes the set `seen` on. | |
-| `register typedef list` | 523 | Registers every type declaration, threading (locals, fns) and the set `seen`. | Tail call through `register typedef list cont`. |
-| `register typedef list cont` | 519 | Goes on with the next declarations from a (locals, fns, seen) triple. | |
-| `rev type binds` | 780 | Reverses a list of binds onto `acc`. | Tail call. |
-| `register fndef sigs acc` | 784 | For each function: parses and qualifies its parameter and return type texts and keeps `TypeBind name (TyFun params ret)`. | Tail call over all the functions of the program; `[bind] :: acc` on the carried accumulator. |
-| `register fndef sigs` | 791 | Gives `fns0` with the signatures of all functions in front, in source order. | Walks all functions, then one reverse. |
+| `poly tag for tdef` | 218 | Gives `\|poly` when the type has parameters (`TypeDef` keeps them; the built-in `Agent` and `SinkAgent` have no variants) or when the variants or the fields of a type hold type variables (`collect poly vars in variants`, `collect poly vars in fields`, parser.ridgun), else `""`. | |
+| `collect typedef names` | 224 | Gives one entry for each type declaration: its name, then `\|poly` when it has parameters. | Not a tail call (`[x] :: (rest)`), over all the type declarations of the program. What a type embeds is in the table of declarations (`decls of tdefs`) since 1.1.27, not in marks of the entry. |
+| `lookup declared adt entry` | 393 | Gives the entry of a type name in the map of `typedef name map`; `""` when there is none. | One search (`str map get`). |
+| `typedef name map` | 184 | Puts each entry of `collect typedef names` in a map under its type name (the text before the first `\|`, or the whole entry). The first entry of a name stays (`str map put`). | Tail call. |
+| `first bar idx` | 178 | Gives the place of the first bar (character code 124) of a text from `pos`, or -1. | Tail call. |
+| `typedef entry name` | 172 | Gives the text before the bar at the given place; the whole text when the place is below 0. | |
+| `qualify declared adt` | 402 | Rewrites a type so that each name of a declared type becomes `TyCon name []`; goes into options, lists, tuples, variadics and functions. A tuple whose first item is a declared type with `\|poly` becomes `TyCon name [its arguments]`; a declared type with `\|poly` written alone is `TyCon name []` (any arguments). | For a name that is a declared type, `lookup declared adt entry`. Up to 1.1.26 a type without parameters became the text `adt:<entry>` with its marks (TASK-0116 step 5). |
+| `qualify declared adt list` | 396 | `qualify declared adt` for each type of a list. | Not a tail call; one signature. |
+| `lookup type bind` | 416 | Looks a name up in an environment; gives (True, type) for the first entry with that name, else (False, `TyInt`). | Walks the list; one string comparison for each entry. `check all functions acc` gives each function short lists (only the names it refers to). |
+| `put type bind` | 422 | Gives the environment with a new entry in front. | `[bind] :: env`: when the caller still holds `env` (as the checks of blocks, `with` and where-blocks do), the whole list is copied (see docs/etc/lists_and_concatenation.md). |
+| `builtin local types` | 530 | Gives the 20 builtin values that are read without arguments (`cli_args`, `sys_os`, `sys_pipe`, `new_channel`, `cmm_live_blocks`, ...). | Builds the list at each call; called once, by `typecheck program all`. |
+| `builtin fn types` | 553 | Gives the signatures of the builtin functions: the entries on one source line (agents and channels: a built-in that takes either kind of agent has one signature for each, `(Agent A B)` and `(SinkAgent A B)`, and `receive_from`, `try_receive_from`, `agent_state` give `B`; strings, tensors of bytes and words, files, `map`/`filter`/`fold` and their parallel forms, `sys_*`, `net_*`, `cmm_*`, `real_to_bits`, `real_from_bits`). | Builds the list at each call; called once, by `typecheck program all`. |
+| `agent ty` | 541 | `Agent M R`: the type of an agent taking messages M and giving R. | |
+| `sink agent ty` | 544 | `SinkAgent M S`: the type of a sink agent taking messages M and keeping a state S. | |
+| `any agent ty` | 547 | `Agent A B`, with the variables of a built-in signature. | |
+| `any sink agent ty` | 550 | `SinkAgent A B`, with the variables of a built-in signature. | |
+| `join ctor types` | 428 | The type of a constructor that two declared types have: two different `TyCon n []` give `TyOneOf` of both; a `TyOneOf` takes one more type it does not hold; else the first type. | Took the place of `join adt ret ty` in 1.1.27, which joined two `adt:` texts with `\|` (ADR-0029 point 7). |
+| `put ctor local bind` | 446 | Binds a constructor without arguments in `locals`. `seen` is the set of the names bound in `locals`. A name of the set: the new type is joined to the old one (`lookup type bind`, `put ctor local step`). A new name: bound with `put type bind`. | One search in the set; a walk of `locals` only for a name bound before (docs/compiler/FINDINGS.md, B25). |
+| `type bind names` | 557 | Adds the name of every bind of an environment to a set. | Tail call. |
+| `put ctor local step` | 437 | Does the bind of `put ctor local bind` from the result of its lookup. | |
+| `register variants` | 453 | For each variant of a type: without arguments, binds `Ctor` and `Type.Ctor` in `locals` and adds both names to the set `seen`; with arguments, binds both names in `fns` as a function from the argument types to the type. Gives (locals, fns, seen). | Tail call. |
+| `collect field types` | 467 | Gives the qualified type of each record field. | Not a tail call; the fields of one record. |
+| `register field accessors` | 489 | For each record field: binds its name in `fns` as a function from the record to the field type. | Tail call. |
+| `put base field bind` | 472 | When a field name holds a `.`, also binds its base name (`ident base name`). | |
+| `declared type of` | 507 | The type a declaration gives its constructors. A declaration without parameters is `TyCon name []`; one with parameters is `TyCon name [its parameters as TyVar]` in their declared order, so `Full "x"` is a `Box String` and `Two 3 "a"` a `Pair Int String`. `Maybe` is one of these (`TyCon "Maybe" [A]`). | Up to 1.1.25 a generic declared type was its `adt:` text and up to 1.1.26 one without parameters too. |
+| `register typedef` | 511 | Registers one type declaration: its variants; for a record also `register record helpers`. Carries the set `seen` of the names bound in `locals` and gives (locals, fns, seen). | The type of the constructors comes from `declared type of`. |
+| `register record helpers` | 497 | Binds the record constructor (the type's name, from the field types to the type) and the field accessors; passes the set `seen` on. | |
+| `register typedef list` | 524 | Registers every type declaration, threading (locals, fns) and the set `seen`. | Tail call through `register typedef list cont`. |
+| `register typedef list cont` | 520 | Goes on with the next declarations from a (locals, fns, seen) triple. | |
+| `rev type binds` | 781 | Reverses a list of binds onto `acc`. | Tail call. |
+| `register fndef sigs acc` | 785 | For each function: parses and qualifies its parameter and return type texts and keeps `TypeBind name (TyFun params ret)`. | Tail call over all the functions of the program; `[bind] :: acc` on the carried accumulator. |
+| `register fndef sigs` | 792 | Gives `fns0` with the signatures of all functions in front, in source order. | Walks all functions, then one reverse. |
 
 ## Pattern Variable Binding (lines 395-503)
 Gives a type to each variable that a pattern of a case binds.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `rtype at` | 1141 | Gives the type at index `idx` of a list; `TyInt` past its end. | Walks to the index. |
-| `has seq bind pat` | 1093 | True when the patterns hold a `PatSeqBind`. | |
-| `ctor param types` | 1146 | Gives the parameter types of the first entry of `fns` with the constructor's name; `[]` when there is none or it is not a function. | |
-| `pat list arity` | 1279 | Counts the patterns of a list. | Not a tail call (`1 + ...`). Same body as `pat count` (line 2023). |
-| `lookup ctor for type` | 1263 | Finds the entry with the constructor's name, the given number of parameters and a return type that agrees with the expected type (`agree` with the environment); gives (found, parameters). | Walks the list of signatures. |
-| `lookup ctor by arity` | 1151 | Finds the entry with the constructor's name and the given number of parameters. | Walks `fns`. |
-| `ctor param types for` | 1271 | Gives the parameter types of a constructor: by expected type and arity; else by arity; else by name alone. | Up to three walks of `fns`. |
-| `tensor pat expected` | 1290 | A tensor type stays; any other type becomes a tensor of unknown element. | |
-| `bind int pats` | 1294 | Binds each pattern of a list with the type `Int`. | |
-| `bind pattern` | 1319 | Takes a pattern and the type expected for it; gives `locals` with its variables bound. A variable gets the expected type; `PatSeqBind` gets `Int`; a cons pattern binds head and tail from a list type; a tuple pattern from a tuple type; `:tensor-pat:` binds the tensor and its dimensions as `Int`; a constructor of a type with arguments (`Some x` on a `Maybe Int`, `Full s` on a `Box String`) binds its arguments from `con ctor params`; any other constructor binds its arguments from `ctor param types for`. A tuple or cons pattern on a type variable (a generic parameter, or the value of pattern alternatives, FR-COMP-038) binds its names with `_any`, so the uses decide. Other patterns bind nothing. | A cons pattern on another type that is not a list, and a tuple pattern on another type that is not a tuple, bind nothing (last clause). Up to 1.0.103 a generic `f (0, b) = b` gave "undefined variable 'b'". |
-| `con ctor params` | 1303 | The types of the arguments of constructor `c` of the generic type `tn` with the arguments `targs`: the parameters of the constructor's `TyFun` are replaced by the arguments (`con var binds`). `Full x` on a `Box String` gives `x` the type `String`. | Falls back to `ctor param types for` when the constructor is not found. |
-| `lookup con ctor` | 1308 | The type of constructor `c` in the functions, when it is a `TyFun` whose result is `TyCon tn _`. | One lookup. |
-| `con var binds` | 1315 | Pairs the parameters of a constructor's result `TyCon tn [TyVar p…]` with the arguments of the expected type, for `subst`. | |
-| `bind tuple pats` | 1283 | Binds each pattern of a list with the type at the same index. | `rtype at` walks from the start for each pattern. |
-| `bind case patterns` | 1347 | Binds the patterns of a case from the parameter types (a variadic parameter `T...` as a list `[T]`). When the case has a `PatSeqBind`: a lone one gets the tuple of all parameter types; otherwise every pattern is bound as `Int`. | |
+| `rtype at` | 1142 | Gives the type at index `idx` of a list; `TyInt` past its end. | Walks to the index. |
+| `has seq bind pat` | 1094 | True when the patterns hold a `PatSeqBind`. | |
+| `ctor param types` | 1147 | Gives the parameter types of the first entry of `fns` with the constructor's name; `[]` when there is none or it is not a function. | |
+| `pat list arity` | 1280 | Counts the patterns of a list. | Not a tail call (`1 + ...`). Same body as `pat count` (line 2023). |
+| `lookup ctor for type` | 1264 | Finds the entry with the constructor's name, the given number of parameters and a return type that agrees with the expected type (`agree` with the environment); gives (found, parameters). | Walks the list of signatures. |
+| `lookup ctor by arity` | 1152 | Finds the entry with the constructor's name and the given number of parameters. | Walks `fns`. |
+| `ctor param types for` | 1272 | Gives the parameter types of a constructor: by expected type and arity; else by arity; else by name alone. | Up to three walks of `fns`. |
+| `tensor pat expected` | 1291 | A tensor type stays; any other type becomes a tensor of unknown element. | |
+| `bind int pats` | 1295 | Binds each pattern of a list with the type `Int`. | |
+| `bind pattern` | 1320 | Takes a pattern and the type expected for it; gives `locals` with its variables bound. A variable gets the expected type; `PatSeqBind` gets `Int`; a cons pattern binds head and tail from a list type; a tuple pattern from a tuple type; `:tensor-pat:` binds the tensor and its dimensions as `Int`; a constructor of a type with arguments (`Some x` on a `Maybe Int`, `Full s` on a `Box String`) binds its arguments from `con ctor params`; any other constructor binds its arguments from `ctor param types for`. A tuple or cons pattern on a type variable (a generic parameter, or the value of pattern alternatives, FR-COMP-038) binds its names with `_any`, so the uses decide. Other patterns bind nothing. | A cons pattern on another type that is not a list, and a tuple pattern on another type that is not a tuple, bind nothing (last clause). Up to 1.0.103 a generic `f (0, b) = b` gave "undefined variable 'b'". |
+| `con ctor params` | 1304 | The types of the arguments of constructor `c` of the generic type `tn` with the arguments `targs`: the parameters of the constructor's `TyFun` are replaced by the arguments (`con var binds`). `Full x` on a `Box String` gives `x` the type `String`. | Falls back to `ctor param types for` when the constructor is not found. |
+| `lookup con ctor` | 1309 | The type of constructor `c` in the functions, when it is a `TyFun` whose result is `TyCon tn _`. | One lookup. |
+| `con var binds` | 1316 | Pairs the parameters of a constructor's result `TyCon tn [TyVar p…]` with the arguments of the expected type, for `subst`. | |
+| `bind tuple pats` | 1284 | Binds each pattern of a list with the type at the same index. | `rtype at` walks from the start for each pattern. |
+| `bind case patterns` | 1348 | Binds the patterns of a case from the parameter types (a variadic parameter `T...` as a list `[T]`). When the case has a `PatSeqBind`: a lone one gets the tuple of all parameter types; otherwise every pattern is bound as `Int`. | |
 
 ## Symbolic Tensor Dimension Unification (Einsum & Calls) (lines 505-560)
 Binds the symbolic dimension names of a parameter to the dimensions of the argument, and checks the operands of an einsum.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `lookup dim bind` | 1553 | Looks a dimension name up; gives (found, what it is bound to). | Walks the list. |
-| `bind or check dims` | 1559 | Pairs the argument's dimensions with the parameter's; gives (dimension bindings, errors). Each pair goes through `check single dim`; the pair `env1, errs1` it gives is bound by name. | Not a tail call: the errors of the rest are joined after it. |
-| `check single dim` | 1542 | A parameter dimension already bound to another name: error "tensor dimension mismatch in call to '<callee>': symbolic dim ...". `_` on either side: nothing. Not bound: binds it. | `[DimBind] :: dim_env` in front of the carried bindings. |
-| `merge dim errs` | 1539 | Gives (bindings of the second, first errors :: second errors). | |
-| `sub chars to strs` | 1566 | Gives each character of a text from `pos` as a one-character text. | Not a tail call; the subscripts of one operand. |
-| `check einsum terms` | 1578 | For each operand of an einsum with its subscripts: checks the expression and then `check einsum one`. | Not a tail call: the errors of the rest are joined after it. |
-| `check einsum one` | 1571 | A tensor whose elements are not numbers: the error of `numeric tensor arg errs` with "einsum (@)". A tensor whose dimension count is the number of subscripts: binds or checks each dimension against its subscript letter. Else nothing. | |
+| `lookup dim bind` | 1554 | Looks a dimension name up; gives (found, what it is bound to). | Walks the list. |
+| `bind or check dims` | 1560 | Pairs the argument's dimensions with the parameter's; gives (dimension bindings, errors). Each pair goes through `check single dim`; the pair `env1, errs1` it gives is bound by name. | Not a tail call: the errors of the rest are joined after it. |
+| `check single dim` | 1543 | A parameter dimension already bound to another name: error "tensor dimension mismatch in call to '<callee>': symbolic dim ...". `_` on either side: nothing. Not bound: binds it. | `[DimBind] :: dim_env` in front of the carried bindings. |
+| `merge dim errs` | 1540 | Gives (bindings of the second, first errors :: second errors). | |
+| `sub chars to strs` | 1567 | Gives each character of a text from `pos` as a one-character text. | Not a tail call; the subscripts of one operand. |
+| `check einsum terms` | 1579 | For each operand of an einsum with its subscripts: checks the expression and then `check einsum one`. | Not a tail call: the errors of the rest are joined after it. |
+| `check einsum one` | 1572 | A tensor whose elements are not numbers: the error of `numeric tensor arg errs` with "einsum (@)". A tensor whose dimension count is the number of subscripts: binds or checks each dimension against its subscript letter. Else nothing. | |
 
 ## Binary Operator Type Checking (lines 562-644)
 Small tests on operand types, operator names, and the check of element-wise operators between two tensors. The check of each operator (`check binop`) is in the next section of the source.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is poly tyvar` | 1480 | True for a `TyVar` whose name is a lower-case identifier or `is poly type var`. | |
-| `is int or poly` | 1484 | True for `TyInt` or a type variable. | |
-| `is real or poly` | 1698 | True for `TyReal` or a type variable. | |
-| `is str or poly` | 1702 | True for `TyString` or a type variable. | |
-| `binop symbol` | 990 | Gives the text of an operator: `+ - * / %`, `and`, `or`, `xor`, `shl`, `shr`, `rotr`, `rotl`, `mulhi`, `clmul`, `clmulhi`; `""` for the others (comparisons, `::`, `:`, `@`). | |
-| `check overloaded arith` | 1693 | Looks the operator's symbol up in `fns` (an operator the program declares). | Only the first entry with that symbol is tried. |
-| `check overload lookup` | 1687 | A found operator with two parameters compatible with the operands: its return type. Else error "arithmetic operator <sym> requires numeric or overloaded operands, got ...", with type `Int`. | |
-| `is int only op` | 1606 | True for `shl`, `shr`, `rotl`, `rotr`, `mulhi`, `clmul`, `clmulhi`. The comment (FR-COMP-030): each combination of operator and number either gives the right result or is an error here; none is left to fail when the program runs. | |
-| `is tensor int only op` | 1616 | True for `and`, `or`, `xor`, `%` and the `is int only op` operators. | |
-| `is real tensor` | 1623 | True for a tensor whose element type is `Real`. | |
-| `is int tensor` | 1627 | True for a tensor whose element type is `Int`. | |
-| `hadamard op errs` | 1633 | Adds to a result pair: "element-wise operator <op> needs tensors of integers, got a tensor of Real" (bit operations, shifts, rotations, `%`), or "element-wise operator <op> needs two tensors of the same element type" (one `Real`, one `Int`). | |
+| `is poly tyvar` | 1481 | True for a `TyVar` whose name is a lower-case identifier or `is poly type var`. | |
+| `is int or poly` | 1485 | True for `TyInt` or a type variable. | |
+| `is real or poly` | 1699 | True for `TyReal` or a type variable. | |
+| `is str or poly` | 1703 | True for `TyString` or a type variable. | |
+| `binop symbol` | 991 | Gives the text of an operator: `+ - * / %`, `and`, `or`, `xor`, `shl`, `shr`, `rotr`, `rotl`, `mulhi`, `clmul`, `clmulhi`; `""` for the others (comparisons, `::`, `:`, `@`). | |
+| `check overloaded arith` | 1694 | Looks the operator's symbol up in `fns` (an operator the program declares). | Only the first entry with that symbol is tried. |
+| `check overload lookup` | 1688 | A found operator with two parameters compatible with the operands: its return type. Else error "arithmetic operator <sym> requires numeric or overloaded operands, got ...", with type `Int`. | |
+| `is int only op` | 1607 | True for `shl`, `shr`, `rotl`, `rotr`, `mulhi`, `clmul`, `clmulhi`. The comment (FR-COMP-030): each combination of operator and number either gives the right result or is an error here; none is left to fail when the program runs. | |
+| `is tensor int only op` | 1617 | True for `and`, `or`, `xor`, `%` and the `is int only op` operators. | |
+| `is real tensor` | 1624 | True for a tensor whose element type is `Real`. | |
+| `is int tensor` | 1628 | True for a tensor whose element type is `Int`. | |
+| `hadamard op errs` | 1634 | Adds to a result pair: "element-wise operator <op> needs tensors of integers, got a tensor of Real" (bit operations, shifts, rotations, `%`), or "element-wise operator <op> needs two tensors of the same element type" (one `Real`, one `Int`). | |
 
 ## Fused element-wise expressions (FR-COMP-031) (lines 646-945)
 The section comment: every tensor read has the element type of the result; a number is an Int (a Real for tensors of Real); a tensor of Real takes `+ - * /` only; the subscripts of every read fit those of the result. An index (`t_(index)`) is an expression of its own: its tensors agree among themselves and are integers, and the tensor it reads has the type of the expression around it. The tokens (`RFuseTok`) are described in ast.md. From line 873 the section holds the checks of the plain binary operators.
@@ -147,86 +147,86 @@ Inside the walk a value's element type is an `RType`; a number that has not met 
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `poly operand type` | 1712 | The result of arithmetic on two operands of unknown type: the left one, or the right one when the left is `_any` (a variable of the signature before `_any`). | |
-| `check arith binop` | 1716 | Checks `+ - * / %`, shifts, rotations, `mulhi`, `clmul`, `clmulhi` on two operand types. (Up to 1.1.23 an operand `_lamv` gave `_lamv`; the lifted functions take their types from `infer` since 1.1.24.) Two tensors: always the error "operator <op> between two tensors needs subscripts, as in a_ij <op> b_ij" (after those of `numeric tensor errs`). An integer-only operator on Reals: "operator <op> needs Int operands, got ...". Two operands of types not known (variables, `_any`), except for an integer-only operator: the unknown, by `poly operand type` (since 1.1.26; it was `Int`). Two Ints: `Int`. Two Reals: `Real`. `+` on two Strings: `String`. Else `check overloaded arith`. | A type variable counts as Int, Real and String. |
-| `check matmul binop` | 1736 | Checks a matrix product: the errors of `numeric tensor errs` with "matrix product", then `check matmul dims`. | |
-| `check matmul dims` | 1727 | Two tensors with two dimensions each: gives a tensor of the first's element type with dimensions (rows of the first, columns of the second); when the inner names differ: error "tensor contraction dimension mismatch: A vs B". Two tensors where one has a known rank other than 2 (1.1.12): error "a matrix product (`@` without indices) takes two tensors of rank 2 ...". Any other operands: a tensor of unknown element without dimensions, no error of its own. | The inner dimension names are compared as texts (`!=`), not with `dims compatible`. |
-| `check concat binop` | 1746 | Checks `a :: b`. An empty list literal takes the other side's type. Different element types: "concatenation requires same list element types, got ...". A type variable on one side (a name that a lambda or pattern alternatives captured, a parameter of a generic function) is taken as a list: of the elements of the other side when that is a list (`concat with poly side`, 1.1.0, FR-COMP-038); two type variables give a list of `_any`. Otherwise not two lists: "concatenation (::) requires list operands, got ...". | Why: the parameters of a lifted lambda or alternatives have type variables; `acc :: [x]` on a captured list was refused. |
-| `check binop` | 1758 | Gives the result pair of a binary operator on two operand types. Arithmetic operators go to `check arith binop`; `@` to `check matmul binop`; `::` to `check concat binop`. Cons: "cons (:) requires element type compatible with list, got ...". `==`, `!=`: "equality comparison requires compatible types, got ...". `and`, `or`, `xor`: two Bools give `Bool`, two Ints give `Int`, two tensors give the error "operator <op> between two tensors needs subscripts, ...", else an operator the program declares. The other operators (`> < >= <=`): `Bool` when both sides are compatible with `Int`, `Real`, `Char` or `String`; else "comparison operator requires two Int, two Real, or two texts (Char or String), got ...". | The last message says "numeric" but `Char` and `String` operands pass. |
+| `poly operand type` | 1713 | The result of arithmetic on two operands of unknown type: the left one, or the right one when the left is `_any` (a variable of the signature before `_any`). | |
+| `check arith binop` | 1717 | Checks `+ - * / %`, shifts, rotations, `mulhi`, `clmul`, `clmulhi` on two operand types. (Up to 1.1.23 an operand `_lamv` gave `_lamv`; the lifted functions take their types from `infer` since 1.1.24.) Two tensors: always the error "operator <op> between two tensors needs subscripts, as in a_ij <op> b_ij" (after those of `numeric tensor errs`). An integer-only operator on Reals: "operator <op> needs Int operands, got ...". Two operands of types not known (variables, `_any`), except for an integer-only operator: the unknown, by `poly operand type` (since 1.1.26; it was `Int`). Two Ints: `Int`. Two Reals: `Real`. `+` on two Strings: `String`. Else `check overloaded arith`. | A type variable counts as Int, Real and String. |
+| `check matmul binop` | 1737 | Checks a matrix product: the errors of `numeric tensor errs` with "matrix product", then `check matmul dims`. | |
+| `check matmul dims` | 1728 | Two tensors with two dimensions each: gives a tensor of the first's element type with dimensions (rows of the first, columns of the second); when the inner names differ: error "tensor contraction dimension mismatch: A vs B". Two tensors where one has a known rank other than 2 (1.1.12): error "a matrix product (`@` without indices) takes two tensors of rank 2 ...". Any other operands: a tensor of unknown element without dimensions, no error of its own. | The inner dimension names are compared as texts (`!=`), not with `dims compatible`. |
+| `check concat binop` | 1747 | Checks `a :: b`. An empty list literal takes the other side's type. Different element types: "concatenation requires same list element types, got ...". A type variable on one side (a name that a lambda or pattern alternatives captured, a parameter of a generic function) is taken as a list: of the elements of the other side when that is a list (`concat with poly side`, 1.1.0, FR-COMP-038); two type variables give a list of `_any`. Otherwise not two lists: "concatenation (::) requires list operands, got ...". | Why: the parameters of a lifted lambda or alternatives have type variables; `acc :: [x]` on a captured list was refused. |
+| `check binop` | 1759 | Gives the result pair of a binary operator on two operand types. Arithmetic operators go to `check arith binop`; `@` to `check matmul binop`; `::` to `check concat binop`. Cons: "cons (:) requires element type compatible with list, got ...". `==`, `!=`: "equality comparison requires compatible types, got ...". `and`, `or`, `xor`: two Bools give `Bool`, two Ints give `Int`, two tensors give the error "operator <op> between two tensors needs subscripts, ...", else an operator the program declares. The other operators (`> < >= <=`): `Bool` when both sides are compatible with `Int`, `Real`, `Char` or `String`; else "comparison operator requires two Int, two Real, or two texts (Char or String), got ...". | The last message says "numeric" but `Char` and `String` operands pass. |
 
 ## Expression & Call Type Checking (lines 947-1450)
 Sequence masks, variables, calls (fixed, variadic, partial, tuple spread, polymorphic), record updates, and `check expr`, the function that gives the type of every expression.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `count char in str` | 2670 | Counts a character in a text from `pos`. | Not a tail call (`1 + ...`); the text is one mask. |
-| `seq select type` | 2682 | The type of a sequence select on a value of unknown type, from the mask's count of `+` and of spaces. | Walks the mask twice. |
-| `decide seq select type` | 2676 | More than one `+`, or no `+` and at least one space: `TyVar "_seq"`. Else `Int`. | |
-| `select positional mask tys` | 2600 | Gives the types at the positions where the mask has `+`, up to `limit`. | Not a tail call. `rtype at` walks from the start for each position. |
-| `select tail tys` | 2613 | Gives the types from `pos` to the end of the tuple. | Not a tail call. |
-| `wrap selected mask tys` | 2608 | No type: `Unit`. One: that type. Several: a tuple. | |
-| `check one index mask` | 2635 | An index outside the tuple: error "sequence mask index N is out of range for tuple of length L". Else the type at the index. | |
-| `scan index mask tys` | 2642 | Reads the space-separated indexes of a mask (`str to int`), collecting the type and the errors of each; gives the wrapped type. | Tail call; appends to carried accumulators. |
-| `check tuple spread mask` | 2619 | A mask that ends with ` +`: the selected leading positions, then the rest of the tuple. More leading positions than items: error "sequence spread mask has N leading position(s), expected at most L for tuple of type ...". | |
-| `check tuple pos mask` | 2627 | A mask without spaces: one position for each item. Another length: error "sequence mask has N position(s), expected L for tuple of type ...". | |
-| `check tuple seq mask` | 2659 | Chooses the form of a mask on a tuple: spread (ends with ` +`), positional (no space), or a list of indexes. | |
-| `check seq select` | 2688 | A tuple: `check tuple seq mask`. A `TyVar`: `seq select type`. Any other type: error "sequence mask requires a tuple, got ...". | |
-| `lookup var type` | 1675 | Gives the result pair of a variable name: looks in `locals`, then in `fns`. | Up to two walks. |
-| `lookup var step1` | 1669 | Found in `locals`: its type. Else looks in `fns`. | |
-| `lookup var step2` | 1661 | Found in `fns`: a function without parameters gives its return type, any other entry its type. Not found: a subscript name (`a_ij`) gives the type of its base; else error "undefined variable '<name>'". | |
-| `lookup subscript base` | 1656 | Looks the base of a subscript name up in `locals`. Found: the base's type. Not found: a tensor of unknown element, with no error. | A subscript name with an unknown base gives no "undefined variable" error here. |
-| `is last variadic` | 2181 | True when the last parameter type is a variadic. | |
-| `last variadic inner` | 2212 | Gives the element type of the last, variadic, parameter; `Int` when there is none. | |
-| `lambda tuple arity hint` | 2186 | For two function types where one has one parameter and the other several: gives a note for the message ("'(a b => ...)' has multiple parameters — use '((a b) => ...)' to destructure a tuple", or the reverse). Else `""`. | |
-| `check fixed args` | 2205 | Checks each argument against its parameter: "function '<callee>' arg #i has type X, expected Y" plus the hint. A compatible tensor argument goes on to the dimension check. | Not a tail call in the error branch. |
-| `check arg tensor dims` | 2199 | For a tensor argument and parameter with the same, non-zero, number of dimensions: binds or checks the symbolic dimensions. Then the next argument. | |
-| `check arg tensor dims step` | 2195 | Joins the dimension errors with those of the next arguments, with the new bindings. | |
-| `check variadic args` | 2217 | Each extra argument must be the variadic's element type or a list of it: "function '<callee>' variadic arg #i has type X, expected Y". | Not a tail call in the error branch. |
-| `is single poly var` | 2234 | True for a name of one character. | |
-| `is concrete for poly` | 2264 | False for `_empty` and `_any`, True for other types. | |
-| `bind or check poly` | 2269 | Looks a type variable up in the bindings of this call, with alternatives: bound to a compatible type, nothing; bound to another type, error "function '<callee>' type variable <v> unified with incompatible types: ..."; not bound, binds it to the argument's type when that is concrete. | |
-| `collect poly binds` | 2281 | Matches an argument type against a parameter type and binds the one-letter type variables it meets; goes into lists, tuples and function types. Gives (bindings, errors). | |
-| `collect poly binds after` | 2277 | After the parameters of a function type: goes on with its return type and joins the errors. | |
-| `collect poly binds list` | 2296 | `collect poly binds` for each pair of two lists. | Not a tail call (errors joined in `collect poly binds list step`). |
-| `collect poly binds list step` | 2260 | Goes on with the next pairs and joins the errors. | |
-| `merge poly res` | 2257 | Gives (bindings of the second, first errors :: second errors). | |
-| `subst poly type` | 2241 | Replaces each bound one-letter type variable of a type by its binding (an unbound one stays); goes into lists, tuples and function types. | Tensor element types and variadics are not entered. |
-| `subst poly type list` | 2237 | `subst poly type` for each type of a list. | Not a tail call. |
-| `finish poly call` | 2253 | Gives (return type with the type variables replaced, argument errors :: binding errors). | |
-| `check call sig` | 2314 | Checks the argument types of a call against a signature. A function of one parameter that returns a function, called with more arguments: the first argument is checked and the rest go to the returned function. A variadic signature: `check variadic call`. One argument for several parameters: `check tuple chain call`. Fewer arguments than parameters (more than one): a partial call, the type is a function of the remaining parameters. Another count: error "function '<callee>' called with N argument(s), expected M". Else the fixed check and the type variables. | The arguments are walked twice (`check fixed args`, `collect poly binds list`); `list len` runs several times on the same lists. |
-| `check variadic call` | 2228 | Splits a variadic signature into its fixed count and its element type. | |
-| `check variadic call counts` | 2223 | Fewer arguments than fixed parameters: error "function '<callee>' called with N argument(s), expected at least K". Else the fixed check and the variadic check. | No type variables are bound for a variadic call: the return type is given as written. |
-| `check tuple chain call` | 2302 | One argument for several parameters. A tuple with as many items as parameters: its items are the arguments. `_seq`: the return type, no check. An argument compatible with the first parameter: a partial call. Else the count error of `check call sig`. | |
-| `check call target` | 2332 | Takes the callee's (found, type). A function: `check call sig`. Of type `_any`: an unknown result, no error. Found but not a function: "'<callee>' is not a function". Not found, by name: `__with_agent_removed__` ("'with agent x = y do' was removed in 1.0.54 with 'agent ::' ..."); `__cpuvar__` (Unit, no error); `__cpu_in_portable__`, `__cpu_no_portable__`, `__cpu_bad_variant__` (messages on processor instructions and variants); a name that starts with `__cpu__` (the type of its first argument); `__ambiguous__.name` ("'<name>' is in more than one of the modules this one uses; ..."); `__unimported__.name` ("'<name>' is in a module this one does not import: ..."); `sha256` or `sha256_...` ("undefined function ...: SHA-256 left the compiler in 1.0.56 and is in the crypto library ('import crypto')"); else "undefined function '<callee>'". After every error the result is `_any`, so its uses say nothing more (since 1.1.26; it was `Int`). | |
-| `prepend type errs` | 1518 | Puts a list of errors in front of the errors of a result pair. | One list join. |
-| `lookup record field for type` | 1825 | Finds the accessor with the field's name whose record type agrees with the base type (`agree`). | Walks the list of signatures. |
-| `lookup record field bind` | 1833 | The accessor of a field for a base type; when none fits the type, the first entry with the field's name. | Up to two walks of `fns`. |
-| `check record update fields` | 1838 | Takes the base's result pair and the arguments of `__record_update__` as (field name, value) pairs; checks each value and field; gives the base type and all errors. | Tail call. An argument that is not at the start of such a pair is skipped. |
-| `check one record field` | 1815 | "record field '<f>' belongs to R, not B"; "record field '<f>' has type V, expected F"; for `__unimported__.f` the module message; else "unknown record field '<f>'". | |
-| `check expr list` | 1425 | Checks each expression of a list; gives (types, errors). | Not a tail call: each item waits for the rest. |
-| `check list elems uniform` | 2515 | Each item must be compatible with the first: "list elements have mixed types: A and B". | Not a tail call in the error branch. |
-| `finish list type` | 2521 | No items: a list of `_empty`. Else a list of the first item's type, with the mixed-type errors. | |
-| `finish tuple type` | 2527 | Gives a tuple type of the item types. | |
-| `check expr` | 2932 | Takes an expression, the function name, `locals` and `fns`; gives its result pair. One clause for each constructor, and for these calls: `:tbl:`, `:fuse:` (the leaves are checked, `fuse fn leaf facts` adds the fact of each tensor read under a name that is no local, then `fuse check`; 1.0.92), `:writes-apart:` and `:tensors-apart:` (1.0.95, the questions of a loop that writes in place: parser.md, `fuse run asked with` and `fuse rep apart`; the arguments are checked and the type is `Bool`), `:into-error:` (the parser's mark for `a_i = e` whose right side is not one element-wise value of those subscripts: the error of `into error text`, type `Unit`), `__record_update__`, `__missing_import__` ("unresolved import '<m>': module not found in project or .stable/deps", under the name `import`), `:typed-tensor:` (with `:gt-no-default:`: "a tensor of T has no default element value; give one with 'Tensor[T * n] with v'"), `:gt-new:` ("a tensor of non-numeric elements has one or two dimensions"), `:char-zero:`, `:tensor-with:`, `tensor_from_list`, the word builtins with four arguments, `group_pick`, `group_pick_two`, `group_as_u8/u16/u32/u64` (`group as result`), a call with one argument named `group_u8/u16/u32/u64` (a group written with its numbers: `group literal result`), `tensor_bytes`, `tensor_u16_from_bytes`, `tensor_u32_from_bytes`, `tensor_interleave`, `tensor_to_list`, `__syntax_error__` (the message, under the name `syntax`, with ` (in the function '<name>')` added by `syntax error where` unless the message names it already or the function is a lifted lambda), `agent` with two arguments. Any other call: checks the arguments, then `finish call check`, the message facts and the packed-tensor fact. `EOut` gives `TyVar "_out"`; `EWithRegion` gives `TyVar "Result"`; `EParPipe` gives a tuple; `EIndexAssign` gives `Unit`. | Walks the whole expression. Some parts are checked twice: the first operand of an einsum (`einsum elem`) and the fill value of `Tensor[T * n] with v` (`typed tensor with check`). `v + r` with `v` a variable has its own clause (line 1345) for the fact of `str add fact`. |
-| `fst ty` | 1653 | Gives the type of a result pair. | |
-| `infer index expr ty` | 2583 | The type of `base[idxs]`: a tuple with one literal Int index gives that item's type; a tensor gives `tensor index ty`; else `Int`. | |
+| `count char in str` | 2672 | Counts a character in a text from `pos`. | Not a tail call (`1 + ...`); the text is one mask. |
+| `seq select type` | 2684 | The type of a sequence select on a value of unknown type, from the mask's count of `+` and of spaces. | Walks the mask twice. |
+| `decide seq select type` | 2678 | More than one `+`, or no `+` and at least one space: `TyVar "_seq"`. Else `Int`. | |
+| `select positional mask tys` | 2602 | Gives the types at the positions where the mask has `+`, up to `limit`. | Not a tail call. `rtype at` walks from the start for each position. |
+| `select tail tys` | 2615 | Gives the types from `pos` to the end of the tuple. | Not a tail call. |
+| `wrap selected mask tys` | 2610 | No type: `Unit`. One: that type. Several: a tuple. | |
+| `check one index mask` | 2637 | An index outside the tuple: error "sequence mask index N is out of range for tuple of length L". Else the type at the index. | |
+| `scan index mask tys` | 2644 | Reads the space-separated indexes of a mask (`str to int`), collecting the type and the errors of each; gives the wrapped type. | Tail call; appends to carried accumulators. |
+| `check tuple spread mask` | 2621 | A mask that ends with ` +`: the selected leading positions, then the rest of the tuple. More leading positions than items: error "sequence spread mask has N leading position(s), expected at most L for tuple of type ...". | |
+| `check tuple pos mask` | 2629 | A mask without spaces: one position for each item. Another length: error "sequence mask has N position(s), expected L for tuple of type ...". | |
+| `check tuple seq mask` | 2661 | Chooses the form of a mask on a tuple: spread (ends with ` +`), positional (no space), or a list of indexes. | |
+| `check seq select` | 2690 | A tuple: `check tuple seq mask`. A `TyVar`: `seq select type`. Any other type: error "sequence mask requires a tuple, got ...". | |
+| `lookup var type` | 1676 | Gives the result pair of a variable name: looks in `locals`, then in `fns`. | Up to two walks. |
+| `lookup var step1` | 1670 | Found in `locals`: its type. Else looks in `fns`. | |
+| `lookup var step2` | 1662 | Found in `fns`: a function without parameters gives its return type, any other entry its type. Not found: a subscript name (`a_ij`) gives the type of its base; else error "undefined variable '<name>'". | |
+| `lookup subscript base` | 1657 | Looks the base of a subscript name up in `locals`. Found: the base's type. Not found: a tensor of unknown element, with no error. | A subscript name with an unknown base gives no "undefined variable" error here. |
+| `is last variadic` | 2182 | True when the last parameter type is a variadic. | |
+| `last variadic inner` | 2213 | Gives the element type of the last, variadic, parameter; `Int` when there is none. | |
+| `lambda tuple arity hint` | 2187 | For two function types where one has one parameter and the other several: gives a note for the message ("'(a b => ...)' has multiple parameters — use '((a b) => ...)' to destructure a tuple", or the reverse). Else `""`. | |
+| `check fixed args` | 2206 | Checks each argument against its parameter: "function '<callee>' arg #i has type X, expected Y" plus the hint. A compatible tensor argument goes on to the dimension check. | Not a tail call in the error branch. |
+| `check arg tensor dims` | 2200 | For a tensor argument and parameter with the same, non-zero, number of dimensions: binds or checks the symbolic dimensions. Then the next argument. | |
+| `check arg tensor dims step` | 2196 | Joins the dimension errors with those of the next arguments, with the new bindings. | |
+| `check variadic args` | 2218 | Each extra argument must be the variadic's element type or a list of it: "function '<callee>' variadic arg #i has type X, expected Y". | Not a tail call in the error branch. |
+| `is single poly var` | 2235 | True for a name of one character. | |
+| `is concrete for poly` | 2265 | False for `_empty` and `_any`, True for other types. | |
+| `bind or check poly` | 2270 | Looks a type variable up in the bindings of this call, with alternatives: bound to a compatible type, nothing; bound to another type, error "function '<callee>' type variable <v> unified with incompatible types: ..."; not bound, binds it to the argument's type when that is concrete. | |
+| `collect poly binds` | 2282 | Matches an argument type against a parameter type and binds the one-letter type variables it meets; goes into lists, tuples and function types. Gives (bindings, errors). | |
+| `collect poly binds after` | 2278 | After the parameters of a function type: goes on with its return type and joins the errors. | |
+| `collect poly binds list` | 2297 | `collect poly binds` for each pair of two lists. | Not a tail call (errors joined in `collect poly binds list step`). |
+| `collect poly binds list step` | 2261 | Goes on with the next pairs and joins the errors. | |
+| `merge poly res` | 2258 | Gives (bindings of the second, first errors :: second errors). | |
+| `subst poly type` | 2242 | Replaces each bound one-letter type variable of a type by its binding (an unbound one stays); goes into lists, tuples and function types. | Tensor element types and variadics are not entered. |
+| `subst poly type list` | 2238 | `subst poly type` for each type of a list. | Not a tail call. |
+| `finish poly call` | 2254 | Gives (return type with the type variables replaced, argument errors :: binding errors). | |
+| `check call sig` | 2315 | Checks the argument types of a call against a signature. A function of one parameter that returns a function, called with more arguments: the first argument is checked and the rest go to the returned function. A variadic signature: `check variadic call`. One argument for several parameters: `check tuple chain call`. Fewer arguments than parameters (more than one): a partial call, the type is a function of the remaining parameters. Another count: error "function '<callee>' called with N argument(s), expected M". Else the fixed check and the type variables. | The arguments are walked twice (`check fixed args`, `collect poly binds list`); `list len` runs several times on the same lists. |
+| `check variadic call` | 2229 | Splits a variadic signature into its fixed count and its element type. | |
+| `check variadic call counts` | 2224 | Fewer arguments than fixed parameters: error "function '<callee>' called with N argument(s), expected at least K". Else the fixed check and the variadic check. | No type variables are bound for a variadic call: the return type is given as written. |
+| `check tuple chain call` | 2303 | One argument for several parameters. A tuple with as many items as parameters: its items are the arguments. `_seq`: the return type, no check. An argument compatible with the first parameter: a partial call. Else the count error of `check call sig`. | |
+| `check call target` | 2333 | Takes the callee's (found, type). A function: `check call sig`. Of type `_any`: an unknown result, no error. Found but not a function: "'<callee>' is not a function". Not found, by name: `__with_agent_removed__` ("'with agent x = y do' was removed in 1.0.54 with 'agent ::' ..."); `__cpuvar__` (Unit, no error); `__cpu_in_portable__`, `__cpu_no_portable__`, `__cpu_bad_variant__` (messages on processor instructions and variants); a name that starts with `__cpu__` (the type of its first argument); `__ambiguous__.name` ("'<name>' is in more than one of the modules this one uses; ..."); `__unimported__.name` ("'<name>' is in a module this one does not import: ..."); `sha256` or `sha256_...` ("undefined function ...: SHA-256 left the compiler in 1.0.56 and is in the crypto library ('import crypto')"); else "undefined function '<callee>'". After every error the result is `_any`, so its uses say nothing more (since 1.1.26; it was `Int`). | |
+| `prepend type errs` | 1519 | Puts a list of errors in front of the errors of a result pair. | One list join. |
+| `lookup record field for type` | 1826 | Finds the accessor with the field's name whose record type agrees with the base type (`agree`). | Walks the list of signatures. |
+| `lookup record field bind` | 1834 | The accessor of a field for a base type; when none fits the type, the first entry with the field's name. | Up to two walks of `fns`. |
+| `check record update fields` | 1839 | Takes the base's result pair and the arguments of `__record_update__` as (field name, value) pairs; checks each value and field; gives the base type and all errors. | Tail call. An argument that is not at the start of such a pair is skipped. |
+| `check one record field` | 1816 | "record field '<f>' belongs to R, not B"; "record field '<f>' has type V, expected F"; for `__unimported__.f` the module message; else "unknown record field '<f>'". | |
+| `check expr list` | 1426 | Checks each expression of a list; gives (types, errors). | Not a tail call: each item waits for the rest. |
+| `check list elems uniform` | 2517 | Each item must be compatible with the first: "list elements have mixed types: A and B". | Not a tail call in the error branch. |
+| `finish list type` | 2523 | No items: a list of `_empty`. Else a list of the first item's type, with the mixed-type errors. | |
+| `finish tuple type` | 2529 | Gives a tuple type of the item types. | |
+| `check expr` | 2934 | Takes an expression, the function name, `locals` and `fns`; gives its result pair. One clause for each constructor, and for these calls: `:tbl:`, `:fuse:` (the leaves are checked, `fuse fn leaf facts` adds the fact of each tensor read under a name that is no local, then `fuse check`; 1.0.92), `:writes-apart:` and `:tensors-apart:` (1.0.95, the questions of a loop that writes in place: parser.md, `fuse run asked with` and `fuse rep apart`; the arguments are checked and the type is `Bool`), `:into-error:` (the parser's mark for `a_i = e` whose right side is not one element-wise value of those subscripts: the error of `into error text`, type `Unit`), `__record_update__`, `__missing_import__` ("unresolved import '<m>': module not found in project or .stable/deps", under the name `import`), `:typed-tensor:` (with `:gt-no-default:`: "a tensor of T has no default element value; give one with 'Tensor[T * n] with v'"), `:gt-new:` ("a tensor of non-numeric elements has one or two dimensions"), `:char-zero:`, `:tensor-with:`, `tensor_from_list`, the word builtins with four arguments, `group_pick`, `group_pick_two`, `group_as_u8/u16/u32/u64` (`group as result`), a call with one argument named `group_u8/u16/u32/u64` (a group written with its numbers: `group literal result`), `tensor_bytes`, `tensor_u16_from_bytes`, `tensor_u32_from_bytes`, `tensor_interleave`, `tensor_to_list`, `__syntax_error__` (the message, under the name `syntax`, with ` (in the function '<name>')` added by `syntax error where` unless the message names it already or the function is a lifted lambda), `agent` with two arguments. Any other call: checks the arguments, then `finish call check`, the message facts and the packed-tensor fact. `EOut` gives `TyVar "_out"`; `EWithRegion` gives `TyVar "Result"`; `EParPipe` gives a tuple; `EIndexAssign` gives `Unit`. | Walks the whole expression. Some parts are checked twice: the first operand of an einsum (`einsum elem`) and the fill value of `Tensor[T * n] with v` (`typed tensor with check`). `v + r` with `v` a variable has its own clause (line 1345) for the fact of `str add fact`. |
+| `fst ty` | 1654 | Gives the type of a result pair. | |
+| `infer index expr ty` | 2585 | The type of `base[idxs]`: a tuple with one literal Int index gives that item's type; a tensor gives `tensor index ty`; else `Int`. | |
 
 ## Tensor element types (FR-COMP-020 §2) (lines 1452-1518)
 The section comment: in `TyTensor e dims`, `e` is the element type, or `TyVar "_any"` when the source gives none (a bare `Tensor`, a literal, a slice). Reading an element of unknown type gives `Int`, as before element types existed.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `tensor elem any` | 248 | Gives `TyVar "_any"`, the unknown element type. | |
-| `tensor elem suffix` | 233 | Text of the element part of a tensor type: `""` for the unknown element, else `[E]`. | |
-| `tensor elem read ty` | 1940 | The type of one element when read: `Int` for the unknown element and for `U8`, `U16`, `U32`; else the element type. | |
-| `tc expr count` | 1878 | Counts the expressions of a list. | Not a tail call (`1 + ...`). |
-| `tc str count` | 2573 | Counts the strings of a list. | Not a tail call (`1 + ...`). |
-| `tensor index ty` | 2577 | The type of a tensor indexed with n indexes: fewer indexes than dimensions gives a tensor with the remaining dimensions; else (or without dimensions) the element read type. | |
-| `parse typed tensor str` | 296 | Takes `E` or `E@d1,d2` (the parser's `Tensor:E...` without `Tensor:`); gives the tensor type, built from the element text and the `@d1,d2` text (or `""`). | |
-| `tc find at sign` | 289 | Gives the position of the first `@`, or the length. | Tail call. |
-| `bracket tensor of` | 306 | Takes a text `Tensor[E]`, with or without the dimensions `(d1, d2)` right after it, and the position of its `]`; gives the tensor type, built from the element text and the `(d1, d2)` text (or `""`). The comment: this is the form `rtype to str` writes; types that travel as strings (for example inside `Maybe`) read back as tensors. | |
-| `tc find close bracket` | 313 | Gives the position of the first `]`, or the length. | Tail call. An element type that itself holds `]` (a list) ends at its first `]`. |
-| `typed tensor result` | 1860 | Gives the checked inner expression's tensor type with the written element type (dimensions kept); a non-tensor inner type gives a tensor without dimensions. | |
+| `tensor elem any` | 249 | Gives `TyVar "_any"`, the unknown element type. | |
+| `tensor elem suffix` | 234 | Text of the element part of a tensor type: `""` for the unknown element, else `[E]`. | |
+| `tensor elem read ty` | 1941 | The type of one element when read: `Int` for the unknown element and for `U8`, `U16`, `U32`; else the element type. | |
+| `tc expr count` | 1879 | Counts the expressions of a list. | Not a tail call (`1 + ...`). |
+| `tc str count` | 2575 | Counts the strings of a list. | Not a tail call (`1 + ...`). |
+| `tensor index ty` | 2579 | The type of a tensor indexed with n indexes: fewer indexes than dimensions gives a tensor with the remaining dimensions; else (or without dimensions) the element read type. | |
+| `parse typed tensor str` | 297 | Takes `E` or `E@d1,d2` (the parser's `Tensor:E...` without `Tensor:`); gives the tensor type, built from the element text and the `@d1,d2` text (or `""`). | |
+| `tc find at sign` | 290 | Gives the position of the first `@`, or the length. | Tail call. |
+| `bracket tensor of` | 307 | Takes a text `Tensor[E]`, with or without the dimensions `(d1, d2)` right after it, and the position of its `]`; gives the tensor type, built from the element text and the `(d1, d2)` text (or `""`). The comment: this is the form `rtype to str` writes; types that travel as strings (for example inside `Maybe`) read back as tensors. | |
+| `tc find close bracket` | 314 | Gives the position of the first `]`, or the length. | Tail call. An element type that itself holds `]` (a list) ends at its first `]`. |
+| `typed tensor result` | 1861 | Gives the checked inner expression's tensor type with the written element type (dimensions kept); a non-tensor inner type gives a tensor without dimensions. | |
 
 ## Packed byte tensors (FR-COMP-022) (lines 1520-1983)
 The section comment: in element position `U8` and `Byte` are their own type, `TyVar "U8"`: a `Tensor[U8]` stores one byte per element, so it is compatible only with another `Tensor[U8]` (not with `Tensor[Int]`, a bare `Tensor` or `Tensor[T]`). Lowering then always knows when a tensor is packed (element kind "B"). Reading an element gives an `Int`; writing takes one. `U16` and `U32` are packed in the same way (FR-COMP-031): two and four bytes per element, each its own type; the byte interfaces (strings, files, hashes) take `Tensor[U8]` only.
@@ -235,80 +235,80 @@ From line 1589 the section holds other checks: `not`, `with`, einsum and element
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `tensor elem type str` | 260 | The element type of an element type text: `U8` or `Byte` gives `TyVar "U8"`; `U16`, `U32` give `TyVar` of the name; else `parse type str`. | |
-| `u8 elem ty` | 251 | Gives `TyVar "U8"`. | |
-| `u8 tensor ty` | 533 | Gives the type `Tensor[U8]` without dimensions. | |
-| `packed elem name` | 1161 | `U8`, `U16` or `U32` for a packed element type; `""` for others. | |
-| `is packed elem` | 1432 | True when `packed elem name` is not `""`. | |
-| `is packed tensor` | 1443 | True for a tensor with a packed element type. | |
-| `packed tensor name` | 1447 | Text `Tensor[U8]` (or `U16`, `U32`) for messages; `Tensor` for a non-tensor. | |
-| `is u8 tensor` | 1189 | True for a tensor of `U8`. | |
-| `readings` | 1205 | The readings of a type that has choices (ADR-0029 point 7): a variadic `T...` is `T` or `[T]`; `_u8_data` a String or a `Tensor[U8]`; `_u8_or_ints` a `Tensor[U8]` or `[Int]`; `_int_or_u8` an Int or a `Tensor[U8]`; a `TyOneOf` each of its types. Inside lists, tuples, functions and named types each choice is read. A type without choices has one reading, itself. | The number of readings is the product of the choices; a signature has few. |
-| `fun of reading` | 1217 | A function type from a reading of its result followed by its parameters. | |
-| `readings with` | 1222 | Each choice of the first type before each reading of the rest. | |
-| `readings list` | 1226 | The readings of a list of types. | |
-| `tensor facts agree` | 1232 | The facts of tensors where two types meet: the same packing of the elements (`packed elem name`) and dimensions that unify (`tensor dims unify`); goes into lists, tuples, named types and functions; True for any other pair. | |
-| `tensor facts list agree` | 1240 | The same for two lists of types, item by item. | |
-| `agree unified` | 1244 | True when `unify` of both finds no error. | |
-| `agree instantiated` | 1247 | Makes and renews the second type. | |
-| `agree first` | 1250 | Passes the first type, made and renewed, on. | |
-| `agree reading` | 1254 | One reading of each type agrees: their tensors agree, and both made types of `infer` (each letter of a signature renewed as an unknown on its own side, `instantiate`) are one in `unify`, in a solution with the table of declarations. | Through `agree first`, `agree instantiated`, `agree unified`, which pass the results of `instantiate` along. |
-| `agree` | 1259 | Whether two types can be one type, with the declared types of the environment: two equal types do; else some reading of each agrees (`agree reading`). The one rule where two types meet, since 1.1.27 (57 calls). | Took the place of `types compatible` (TASK-0116 step 5), a second set of rules apart from `unify` that read the texts `adt:…`: it took a function `A => A` for an `Int => String` (FINDINGS A66). Equal types do not go through `unify`: the check of the compiler took 14 % more time without that rule. |
-| `check tensor elem write` | 2596 | For `t_(i) = v`: looks `t` up in `locals` and checks `v` against its element type. | One walk of `locals`. |
-| `tensor elem write errs` | 2588 | A packed tensor takes an Int; another tensor takes its element type; else error "cannot store V in an element of tensor '<t>' of E". A target that is not a tensor in `locals`: no error. | |
-| `snd errs` | 1523 | Gives the errors of a result pair. | |
-| `snd list errs` | 1596 | Gives the errors of a (types, errors) pair. | |
-| `discard tys return` | 1475 | Gives (the given type, the errors of a (types, errors) pair). | |
-| `check not inner` | 1511 | `not` on a Bool gives `Bool`; on an Int gives `Int`; on a tensor gives the tensor type (with the errors of `numeric tensor arg errs` for "not"); else error "NOT requires Bool or Int operand, got ...". | |
-| `check with ctx body` | 1526 | `with timeout` (`__rg_timeout_ms__`): the value must be an Int ("with timeout requires Int duration, got ..."); the body is checked. Any other context: binds the context name to the value's type and checks the body. | |
-| `einsum elem` | 1590 | The element type of an einsum result: that of its first operand when it is a tensor; else, and with no operand, the unknown element. The comment: `echo` and later reads of a `Real` contraction then see `Real`s. | Checks the first operand again (`check expr`); `check einsum terms` has already checked it. |
-| `finish einsum check` | 1585 | Gives a tensor of the element type without dimensions, with the errors of the operands. | |
-| `finish hadamard check` | 1649 | For `a op b` element-wise: gives the left tensor's type (or a tensor of unknown element when the left side is not a tensor), with both sides' errors and those of `numeric tensor errs` for "element-wise operator". | |
-| `str add fact` | 1683 | When `v + r` is a String: adds the fact `fn\|$v\|S`. The comment: in a tail position lowering then appends to `v` in place when it is its last use and has one owner (OPT-020). | |
-| `finish binop check` | 1803 | Checks the operator on the two operand types and puts the operands' errors in front. | |
-| `args match params` | 2366 | True when two lists of types have the same length and each argument is compatible with its parameter. | |
-| `collect matching sigs` | 2373 | Gives the entries of `fns` with the callee's name, the same number of parameters and compatible arguments. For a name that starts with an upper-case letter (a constructor): all of them. For other names: the first one only. | Walks `fns`. Not a tail call for constructors. |
-| `merge matching sigs` | 2357 | None: (False, `Int`). One: it. Several: the first, with the return types joined by `join ctor types`. | |
-| `resolve callee for args` | 2386 | Finds the type of a callee for the given argument types; gives (found, type). A local is the callee wherever it is in scope (ADR-0031 rule 1): a local with a function type, that type; a local of another type called without arguments, a function without parameters that returns it; a local of another type called with arguments, its type (`check call target` then says "'x' is not a function"). Only when no local has the name: a matching signature in `fns`, else `fns` by name. Up to 1.1.25 a local that was not a function fell through to the function of the same name while the lowering called the local (RG-127, FINDINGS A63). | `locals` by name, then `fns` by name and arguments, then `fns` by name. Up to three walks. |
-| `pack agent msg ty` | 2120 | The message type of an agent from its step's message parameters: none `Unit`, one that type, several a tuple. | |
-| `infer stateful agent out` | 2125 | The reply type of a stateful agent: when the step returns a pair whose first item is the state (and the pair itself is not the state), the second item; else the return type. | |
-| `with agent step fact` | 2041 | Adds the agent step fact to a result pair. The comment: the form of an agent's step comes from its type when the agent is made: 8 when the step returns the state, 7 when it returns (state, reply). Lowering reads the info `:agstep:<name>:<k>` for a lambda or a function value, whose form no signature string gives (RG-115). | |
-| `agent step info` | 2028 | For `agent f init` with `f` a function type: gives the step fact, or nothing. The key of the step (`name:0` for a variable, `name:<number of arguments>` for a call, `""` for others) is an alternative on `f`; the return type is that of the type of `f` (for a lifted function, its signature solved by `infer` since 1.1.24; up to 1.1.23 the `:lamret:` bind). | |
-| `agent state ty` | 2023 | The state type: the step's first parameter, or the initial value's type when that parameter is a type variable. | |
-| `agent step form info` | 2014 | No key, or a type variable as state or return: nothing. A return type compatible with the state: form `8`. A return type that is a pair whose first item is compatible with the state: form `7`. Else nothing. | |
-| `agent step mark` | 2011 | Builds the fact `fn\|:agstep:<key>\|<form>`. | |
-| `check agent create` | 2130 | The type of `agent f` and `agent f init`: `Agent M R` (`agent ty`), M the message type, R the reply type. An initial value incompatible with the state: "agent initial state has type X, expected S". Other arguments: "agent expects a function reference and optional initial state", with `Agent` without arguments. | Up to 1.1.25 the type was a tuple whose head was `TyVar "Agent"`, read by six clauses of `types compatible`. |
-| `check agent sink create` | 2142 | The type of `agent sink`: `SinkAgent M S` (`sink agent ty`), S the state type or `Unit`. Errors: "sink agent initial state has type X, expected S"; "sink agent step function returns R, expected state type S"; "agent sink expects a step function and optional initial state". | The stateless form has three arguments, the stateful form four. |
-| `check agent send` | 2157 | `send to`: the message must be compatible with the agent's message type: "agent message has type X, expected M" or "sink agent message has type X, expected M". An agent without its arguments, or anything else: no check. Gives `Unit`. | |
-| `check agent ask` | 2168 | `ask to`: a sink agent gives "cannot 'ask' a sink agent; sink agents are fire-and-forget and produce no output". An agent: the message check of `check agent send`, and the reply type. An agent without its arguments, or anything else: `TyVar "A"`. | |
-| `is sink agent arg` | 2177 | True when the first argument type is a `SinkAgent`, with or without its arguments. | |
-| `finish call check` | 2410 | Gives the result pair of a call from its callee name and (argument types, errors). `agent`, `agent_sink`, `send_to`, `ask_to` go to their checks. `receive_from`, `try_receive_from` on a sink agent: "cannot 'receive from' a sink agent; ..." / "cannot 'try receive from' a sink agent; ...". A tensor helper (`:tensor-clone:` and the like) on a tensor that is not of numbers: the errors of `numeric tensor arg errs`. The tensor helpers give their fixed types. `__chain__`: the first argument is the function, the rest its arguments. Any other callee: `resolve callee for args`, `check call target`, `specialize hof return`. | In the tensor-helper clause (line 1867) `numeric tensor arg errs` runs twice (guard and result). |
-| `check where binds` | 2726 | Checks the expression of each where-binding; gives (locals with the targets bound, errors). | Not a tail call (errors joined in `check where binds step`). |
-| `check where binds step` | 2715 | A binding without indexes: binds its target to the expression's type. With indexes: the target is not bound again, and `par write errs` checks the tensor it writes. | |
-| `merge env errs` | 2706 | Gives (environment of the second, first errors :: second errors). | |
-| `check where expr` | 2737 | Checks a where-block: its bindings, then its body with the targets bound. | |
-| `check where body` | 2732 | Checks the body and puts the bindings' errors in front. | |
-| `bind let var` | 2790 | Binds a name to a type; a subscript name (`a_ij`) binds its base too. | |
-| `bind subscript let` | 2786 | Binds the base and then the full subscript name to the type. | Two `put type bind`. |
-| `check guard expr` | 2765 | Checks a guard expression (`EGuard`): the first branch gives the type. No branch: `Unit`. | |
-| `check guard expr first` | 2759 | The first condition must be a Bool; the other branches are checked by `check case guards` against the first body's type, numbered from 1. | |
-| `check block stmts` | 2928 | Checks the statements of a block; gives the type of the last one. | |
-| `check block stmts scoped` | 2905 | Checks one statement and goes on: `mut x = e` and `x = e` (both with the check of `with tensor name errs`, `mut` since 1.0.86), an expression, or `t_(i) = v` (checked with `check tensor elem write`, type `Unit`). `immuts` and `muts` hold the names bound so far without and with `mut`. After `mut x = e` and `x = e` it binds the name and adds its tensor fact; `x = e` first checks the reassignment (`check immut reassign`) and adds `x` to `immuts`, `mut x = e` adds it to `muts`. | Not a tail call: each statement waits for the rest of the block (the errors are joined in the `check block after ...` functions). |
-| `with tensor name errs` | 2780 | For `x = e` and `mut x = e` whose name is `<a>_<subscript letters>` (`into split at`, parser.ridgun): when `<a>` is a tensor in `locals` and the name itself is not bound, adds the error of `into error text`. Else gives the pair as it came. | Comment: the parser takes the statement as a write when `e` is element-wise; with any other right side (`a_i = 5`, `a_i = f x`) it would bind a new name and leave `a` as it was, so it is an error. Up to two walks of `locals`. |
-| `is tensor found` | 2772 | True for a found bind whose type is a tensor. | |
-| `is any found` | 1958 | Gives the found flag of a lookup. | |
-| `into error text` | 1599 | Gives the message: "'<a>_<subs> = ...' writes the elements of the tensor '<a>' (a left side with an index writes the content of a tensor): the right side must be an element-wise expression with the subscripts '<subs>', such as '<a>_<subs> + 1'. To name a new value, use a name that is not '<a>' followed by subscript letters". | |
-| `check immut reassign` | 2820 | A name bound before without `mut` and bound again: error "cannot reassign immutable variable '<x>'; declare it with 'mut <x> = ...' first". `_` and names declared `mut` give nothing. | |
-| `is open var` | 2840 | True for `_any` and `_empty`, the parts of a type a value leaves open. | |
-| `is open type` | 2843 | True when a type holds an open part, in lists, tuples, named types and functions; a tensor is not looked into (its element type is the checker's). | |
-| `any open type` | 2851 | The same for a list of types. | |
-| `fill open` | 2859 | A type with each open part taken from a second type of the same form, where that one knows it (not `_any`); the other parts stay. | Keeps the dimensions of tensors and the choices of `TyOneOf`, which the walk does not hold. |
-| `fill open list` | 2875 | The same item by item. | |
-| `type bind key` | 2879 | The name of a bind. | |
-| `body look` | 2883 | `look` of a walk in a body: the binds of the name in the locals, then in the signatures of the environment, for a number of arguments (`infer pick`). | Filters both lists for each name the walk meets. |
-| `walked local type` | 2887 | Walks the statements after a binding with its name an unknown, settles the solution, and gives the solved type of the name. | |
-| `learned type` | 2894 | The type the checker gives `v = e` (and `mut v = e`): the type of `e`, its open parts filled with what the statements after it need of `v` (ADR-0029 point 3, TASK-0116 step 5 part 4): `acc = []` followed by `acc :: [1]` makes `acc` a `[Int]`, so `acc :: ["x"]` after it does not build. A type without open parts, or no statement after, is kept. | Only bindings with an open type walk, each over the statements after it. Not chosen: one walk of the whole function with each binding found by its place (a binding has no place in the tree). |
-| `check block after expr` | 2900 | Goes on with the rest of the block; the type of the expression is the block's type so far. | |
+| `tensor elem type str` | 261 | The element type of an element type text: `U8` or `Byte` gives `TyVar "U8"`; `U16`, `U32` give `TyVar` of the name; else `parse type str`. | |
+| `u8 elem ty` | 252 | Gives `TyVar "U8"`. | |
+| `u8 tensor ty` | 534 | Gives the type `Tensor[U8]` without dimensions. | |
+| `packed elem name` | 1162 | `U8`, `U16` or `U32` for a packed element type; `""` for others. | |
+| `is packed elem` | 1433 | True when `packed elem name` is not `""`. | |
+| `is packed tensor` | 1444 | True for a tensor with a packed element type. | |
+| `packed tensor name` | 1448 | Text `Tensor[U8]` (or `U16`, `U32`) for messages; `Tensor` for a non-tensor. | |
+| `is u8 tensor` | 1190 | True for a tensor of `U8`. | |
+| `readings` | 1206 | The readings of a type that has choices (ADR-0029 point 7): a variadic `T...` is `T` or `[T]`; `_u8_data` a String or a `Tensor[U8]`; `_u8_or_ints` a `Tensor[U8]` or `[Int]`; `_int_or_u8` an Int or a `Tensor[U8]`; a `TyOneOf` each of its types. Inside lists, tuples, functions and named types each choice is read. A type without choices has one reading, itself. | The number of readings is the product of the choices; a signature has few. |
+| `fun of reading` | 1218 | A function type from a reading of its result followed by its parameters. | |
+| `readings with` | 1223 | Each choice of the first type before each reading of the rest. | |
+| `readings list` | 1227 | The readings of a list of types. | |
+| `tensor facts agree` | 1233 | The facts of tensors where two types meet: the same packing of the elements (`packed elem name`) and dimensions that unify (`tensor dims unify`); goes into lists, tuples, named types and functions; True for any other pair. | |
+| `tensor facts list agree` | 1241 | The same for two lists of types, item by item. | |
+| `agree unified` | 1245 | True when `unify` of both finds no error. | |
+| `agree instantiated` | 1248 | Makes and renews the second type. | |
+| `agree first` | 1251 | Passes the first type, made and renewed, on. | |
+| `agree reading` | 1255 | One reading of each type agrees: their tensors agree, and both made types of `infer` (each letter of a signature renewed as an unknown on its own side, `instantiate`) are one in `unify`, in a solution with the table of declarations. | Through `agree first`, `agree instantiated`, `agree unified`, which pass the results of `instantiate` along. |
+| `agree` | 1260 | Whether two types can be one type, with the declared types of the environment: two equal types do; else some reading of each agrees (`agree reading`). The one rule where two types meet, since 1.1.27 (57 calls). | Took the place of `types compatible` (TASK-0116 step 5), a second set of rules apart from `unify` that read the texts `adt:…`: it took a function `A => A` for an `Int => String` (FINDINGS A66). Equal types do not go through `unify`: the check of the compiler took 14 % more time without that rule. |
+| `check tensor elem write` | 2598 | For `t_(i) = v`: looks `t` up in `locals` and checks `v` against its element type. | One walk of `locals`. |
+| `tensor elem write errs` | 2590 | A packed tensor takes an Int; another tensor takes its element type; else error "cannot store V in an element of tensor '<t>' of E". A target that is not a tensor in `locals`: no error. | |
+| `snd errs` | 1524 | Gives the errors of a result pair. | |
+| `snd list errs` | 1597 | Gives the errors of a (types, errors) pair. | |
+| `discard tys return` | 1476 | Gives (the given type, the errors of a (types, errors) pair). | |
+| `check not inner` | 1512 | `not` on a Bool gives `Bool`; on an Int gives `Int`; on a tensor gives the tensor type (with the errors of `numeric tensor arg errs` for "not"); else error "NOT requires Bool or Int operand, got ...". | |
+| `check with ctx body` | 1527 | `with timeout` (`__rg_timeout_ms__`): the value must be an Int ("with timeout requires Int duration, got ..."); the body is checked. Any other context: binds the context name to the value's type and checks the body. | |
+| `einsum elem` | 1591 | The element type of an einsum result: that of its first operand when it is a tensor; else, and with no operand, the unknown element. The comment: `echo` and later reads of a `Real` contraction then see `Real`s. | Checks the first operand again (`check expr`); `check einsum terms` has already checked it. |
+| `finish einsum check` | 1586 | Gives a tensor of the element type without dimensions, with the errors of the operands. | |
+| `finish hadamard check` | 1650 | For `a op b` element-wise: gives the left tensor's type (or a tensor of unknown element when the left side is not a tensor), with both sides' errors and those of `numeric tensor errs` for "element-wise operator". | |
+| `str add fact` | 1684 | When `v + r` is a String: adds the fact `fn\|$v\|S`. The comment: in a tail position lowering then appends to `v` in place when it is its last use and has one owner (OPT-020). | |
+| `finish binop check` | 1804 | Checks the operator on the two operand types and puts the operands' errors in front. | |
+| `args match params` | 2368 | True when two lists of types have the same length and each argument is compatible with its parameter. | |
+| `collect matching sigs` | 2375 | Gives the entries of `fns` with the callee's name, the same number of parameters and compatible arguments. For a name that starts with an upper-case letter (a constructor): all of them. For other names: the first one only. | Walks `fns`. Not a tail call for constructors. |
+| `merge matching sigs` | 2359 | None: (False, `Int`). One: it. Several: the first, with the return types joined by `join ctor types`. | |
+| `resolve callee for args` | 2388 | Finds the type of a callee for the given argument types; gives (found, type). A local is the callee wherever it is in scope (ADR-0031 rule 1): a local with a function type, that type; a local of another type called without arguments, a function without parameters that returns it; a local of another type called with arguments, its type (`check call target` then says "'x' is not a function"). Only when no local has the name: a matching signature in `fns`, else `fns` by name. Up to 1.1.25 a local that was not a function fell through to the function of the same name while the lowering called the local (RG-127, FINDINGS A63). | `locals` by name, then `fns` by name and arguments, then `fns` by name. Up to three walks. |
+| `pack agent msg ty` | 2121 | The message type of an agent from its step's message parameters: none `Unit`, one that type, several a tuple. | |
+| `infer stateful agent out` | 2126 | The reply type of a stateful agent: when the step returns a pair whose first item is the state (and the pair itself is not the state), the second item; else the return type. | |
+| `with agent step fact` | 2042 | Adds the agent step fact to a result pair. The comment: the form of an agent's step comes from its type when the agent is made: 8 when the step returns the state, 7 when it returns (state, reply). Lowering reads the info `:agstep:<name>:<k>` for a lambda or a function value, whose form no signature string gives (RG-115). | |
+| `agent step info` | 2029 | For `agent f init` with `f` a function type: gives the step fact, or nothing. The key of the step (`name:0` for a variable, `name:<number of arguments>` for a call, `""` for others) is an alternative on `f`; the return type is that of the type of `f` (for a lifted function, its signature solved by `infer` since 1.1.24; up to 1.1.23 the `:lamret:` bind). | |
+| `agent state ty` | 2024 | The state type: the step's first parameter, or the initial value's type when that parameter is a type variable. | |
+| `agent step form info` | 2015 | No key, or a type variable as state or return: nothing. A return type compatible with the state: form `8`. A return type that is a pair whose first item is compatible with the state: form `7`. Else nothing. | |
+| `agent step mark` | 2012 | Builds the fact `fn\|:agstep:<key>\|<form>`. | |
+| `check agent create` | 2131 | The type of `agent f` and `agent f init`: `Agent M R` (`agent ty`), M the message type, R the reply type. An initial value incompatible with the state: "agent initial state has type X, expected S". Other arguments: "agent expects a function reference and optional initial state", with `Agent` without arguments. | Up to 1.1.25 the type was a tuple whose head was `TyVar "Agent"`, read by six clauses of `types compatible`. |
+| `check agent sink create` | 2143 | The type of `agent sink`: `SinkAgent M S` (`sink agent ty`), S the state type or `Unit`. Errors: "sink agent initial state has type X, expected S"; "sink agent step function returns R, expected state type S"; "agent sink expects a step function and optional initial state". | The stateless form has three arguments, the stateful form four. |
+| `check agent send` | 2158 | `send to`: the message must be compatible with the agent's message type: "agent message has type X, expected M" or "sink agent message has type X, expected M". An agent without its arguments, or anything else: no check. Gives `Unit`. | |
+| `check agent ask` | 2169 | `ask to`: a sink agent gives "cannot 'ask' a sink agent; sink agents are fire-and-forget and produce no output". An agent: the message check of `check agent send`, and the reply type. An agent without its arguments, or anything else: `TyVar "A"`. | |
+| `is sink agent arg` | 2178 | True when the first argument type is a `SinkAgent`, with or without its arguments. | |
+| `finish call check` | 2412 | Gives the result pair of a call from its callee name and (argument types, errors). `agent`, `agent_sink`, `send_to`, `ask_to` go to their checks. `receive_from`, `try_receive_from` on a sink agent: "cannot 'receive from' a sink agent; ..." / "cannot 'try receive from' a sink agent; ...". A tensor helper (`:tensor-clone:` and the like) on a tensor that is not of numbers: the errors of `numeric tensor arg errs`. The tensor helpers give their fixed types. `__chain__`: the first argument is the function, the rest its arguments. Any other callee: `resolve callee for args`, `check call target`, `specialize hof return`. | In the tensor-helper clause (line 1867) `numeric tensor arg errs` runs twice (guard and result). |
+| `check where binds` | 2728 | Checks the expression of each where-binding; gives (locals with the targets bound, errors). | Not a tail call (errors joined in `check where binds step`). |
+| `check where binds step` | 2717 | A binding without indexes: binds its target to the expression's type. With indexes: the target is not bound again, and `par write errs` checks the tensor it writes. | |
+| `merge env errs` | 2708 | Gives (environment of the second, first errors :: second errors). | |
+| `check where expr` | 2739 | Checks a where-block: its bindings, then its body with the targets bound. | |
+| `check where body` | 2734 | Checks the body and puts the bindings' errors in front. | |
+| `bind let var` | 2792 | Binds a name to a type; a subscript name (`a_ij`) binds its base too. | |
+| `bind subscript let` | 2788 | Binds the base and then the full subscript name to the type. | Two `put type bind`. |
+| `check guard expr` | 2767 | Checks a guard expression (`EGuard`): the first branch gives the type. No branch: `Unit`. | |
+| `check guard expr first` | 2761 | The first condition must be a Bool; the other branches are checked by `check case guards` against the first body's type, numbered from 1. | |
+| `check block stmts` | 2930 | Checks the statements of a block; gives the type of the last one. | |
+| `check block stmts scoped` | 2907 | Checks one statement and goes on: `mut x = e` and `x = e` (both with the check of `with tensor name errs`, `mut` since 1.0.86), an expression, or `t_(i) = v` (checked with `check tensor elem write`, type `Unit`). `immuts` and `muts` hold the names bound so far without and with `mut`. After `mut x = e` and `x = e` it binds the name and adds its tensor fact; `x = e` first checks the reassignment (`check immut reassign`) and adds `x` to `immuts`, `mut x = e` adds it to `muts`. | Not a tail call: each statement waits for the rest of the block (the errors are joined in the `check block after ...` functions). |
+| `with tensor name errs` | 2782 | For `x = e` and `mut x = e` whose name is `<a>_<subscript letters>` (`into split at`, parser.ridgun): when `<a>` is a tensor in `locals` and the name itself is not bound, adds the error of `into error text`. Else gives the pair as it came. | Comment: the parser takes the statement as a write when `e` is element-wise; with any other right side (`a_i = 5`, `a_i = f x`) it would bind a new name and leave `a` as it was, so it is an error. Up to two walks of `locals`. |
+| `is tensor found` | 2774 | True for a found bind whose type is a tensor. | |
+| `is any found` | 1959 | Gives the found flag of a lookup. | |
+| `into error text` | 1600 | Gives the message: "'<a>_<subs> = ...' writes the elements of the tensor '<a>' (a left side with an index writes the content of a tensor): the right side must be an element-wise expression with the subscripts '<subs>', such as '<a>_<subs> + 1'. To name a new value, use a name that is not '<a>' followed by subscript letters". | |
+| `check immut reassign` | 2822 | A name bound before without `mut` and bound again: error "cannot reassign immutable variable '<x>'; declare it with 'mut <x> = ...' first". `_` and names declared `mut` give nothing. | |
+| `is open var` | 2842 | True for `_any` and `_empty`, the parts of a type a value leaves open. | |
+| `is open type` | 2845 | True when a type holds an open part, in lists, tuples, named types and functions; a tensor is not looked into (its element type is the checker's). | |
+| `any open type` | 2853 | The same for a list of types. | |
+| `fill open` | 2861 | A type with each open part taken from a second type of the same form, where that one knows it (not `_any`); the other parts stay. | Keeps the dimensions of tensors and the choices of `TyOneOf`, which the walk does not hold. |
+| `fill open list` | 2877 | The same item by item. | |
+| `type bind key` | 2881 | The name of a bind. | |
+| `body look` | 2885 | `look` of a walk in a body: the binds of the name in the locals, then in the signatures of the environment, for a number of arguments (`infer pick`). | Filters both lists for each name the walk meets. |
+| `walked local type` | 2889 | Walks the statements after a binding with its name an unknown, settles the solution, and gives the solved type of the name. | |
+| `learned type` | 2896 | The type the checker gives `v = e` (and `mut v = e`): the type of `e`, its open parts filled with what the statements after it need of `v` (ADR-0029 point 3, TASK-0116 step 5 part 4): `acc = []` followed by `acc :: [1]` makes `acc` a `[Int]`, so `acc :: ["x"]` after it does not build. A type without open parts, or no statement after, is kept. | Only bindings with an open type walk, each over the statements after it. Not chosen: one walk of the whole function with each binding found by its place (a binding has no place in the tree). |
+| `check block after expr` | 2902 | Goes on with the rest of the block; the type of the expression is the block's type so far. | |
 
 ## Function & Case Type Checking (lines 1985-2457)
 Checks each case of each function against its signature, builds the per-function environments, joins the analyzer's errors, formats errors, and holds the strict-mode checks (`check strict tokens`).
@@ -317,89 +317,90 @@ The binds by name are an `RNameMap [RTypeBind]` (names.ridgun): a map from a nam
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is empty list return compat` | 1416 | True for an empty list literal (`[_empty]`) where a list is expected. | |
-| `check case guards` | 2752 | Checks the condition and the body of each guard of a case against the return type; `idx` numbers the guards in messages. The errors of one guard, in order: condition, condition type, body, body type. | Not a tail call (`errs :: (rest)`); the guards of one case. |
-| `check guard cond ty` | 2742 | A condition whose type is not exactly `TyBool`: error "guard #i condition has type X, expected Bool". | A type variable is not accepted here. |
-| `is unit type` | 1410 | True for `TyUnit`. | |
-| `check guard body ty` | 2747 | A body incompatible with the return type: error "guard #i body has type X, expected R". A `Unit` return type accepts every body. | |
-| `check case body ty` | 1420 | A body incompatible with the return type: error "body has type X, expected R". A `Unit` return type accepts every body. | |
-| `pat count` | 1089 | Counts the patterns of a list. | Not a tail call. Same body as `pat list arity` (line 419). |
-| `has type bind` | 1102 | True when an environment holds the name. | Walks the list. |
-| `strip unimported pat ctor` | 1117 | Removes the prefix `__unimported__.` from a constructor name. | |
-| `is known pat ctor` | 1108 | True for `:tensor-pat:`, `True`, `False`, the primitive type names, and a name bound in `locals` or `fns`; False for an `__unimported__.` name. | |
-| `check pat ctors` | 1122 | Goes through a pattern; a constructor that is not known: error "unknown constructor '<c>' in pattern". | Not a tail call. |
-| `check pat list ctors` | 1134 | `check pat ctors` for each pattern of a list. | Not a tail call. |
-| `check one case` | 3085 | A case whose number of patterns is not the number of parameters (and has no `PatSeqBind`): error "case #i has N pattern(s), expected M", and nothing else is checked. Else the constructors; with constructor errors it gives them and stops. Else the tensor facts of the parameters, then, with the patterns bound, the body against the return type (a case without guards) or the guards. | For a case with guards the case's body expression is not checked here. |
-| `check fn cases` | 3099 | Checks each case of a function. | Not a tail call (`errs :: (rest)`); the cases of one function. |
-| `check sig syntax errs` | 973 | Finds the parser's markers in the parameter and return type texts: `__err_unit_fn_type__` gives "zero-parameter function type in signature uses '(=> Type)', not '(() => Type)'"; `__err_lower_fn_type__` gives "function type in signature must use uppercase type names (e.g. '(Conn => Conn)'), not lowercase lambda parameters". | Not a tail call in the error branches. |
-| `rev type errs` | 158 | Reverses a list of errors onto `acc`. | Tail call. |
-| `tbind map add` | 62 | Adds a bind to the map under its name: reads the list of the name (`name map get`, `[]` for a new name) and puts it back with the bind in front (`name map put`). | Two walks of the map for each bind: one search, one put. |
-| `env binds` | 49 | The signatures of the names a function refers to, from its environment (`TcEnv`). | The checker's environment in the body of a function since 1.1.27 (TASK-0116 step 5): the list of signatures and the table of declarations, so every place two types meet reads the table. |
-| `env decls` | 52 | The table of declared types of the environment: for each name, the types it embeds. | |
-| `env tnames` | 55 | The entries of the type names (`typedef name map`), from the environment. | |
-| `env lifted` | 58 | The lifted functions by name with their clauses, from the environment. | The environment holds them since 1.1.27 (`TcProg decls tnames lifted`, made once per program in `typecheck with typedef env`), for the walk of `learned type`. |
-| `tbind map get` | 805 | Gives the list of binds of a name, or `[]` (`name map get`). | One search. |
-| `build tbind map rev` | 65 | Adds each bind of a list to the tree. | Tail call. |
-| `build tbind map` | 795 | Builds the tree of an environment. The list is reversed first, so the binds of one name keep the order of the environment. | Walks the environment twice (reverse, insert). |
-| `tbind map add list` | 71 | Adds a list of binds to a map that is already built, the first of the list first (`build tbind map rev`). | |
-| `tc fst set` | 1008 | Gives the set of a (set, list) pair. | |
-| `tc snd list` | 987 | Gives the list of a (set, list) pair. | |
-| `tc add ref` | 1011 | Adds a name to the set and to the list when it is new; `""` is not added. | `[s] :: acc` on the carried list. |
-| `tc refs pat` | 1017 | Collects the constructor names of a pattern. | |
-| `tc refs pat list` | 1028 | `tc refs pat` over a list. | Tail call. |
-| `tc refs rec args` | 1034 | Collects the field names and the names in the values of a record update. | |
-| `tc refs expr` | 1050 | Collects every name an expression refers to: variables, callees, operator symbols (`binop symbol`), record fields; other nodes through `expr kids`. | Walks the whole expression. |
-| `tc refs expr list` | 1044 | `tc refs expr` over a list. | Tail call. |
-| `tc refs guard list` | 1068 | `tc refs expr` over the conditions and bodies of guards. | |
-| `tc refs cases` | 1075 | Collects the names in the patterns, guards and bodies of all cases of a function. | Walks the whole function. |
-| `collect fns for refs` | 1083 | For each referred name: joins its binds from the tree in front of `acc` (up to 1.1.23, for a lambda name also its `:lamret:` and `:lamval:` binds). | `xs :: acc` for each name, with `xs` a list the tree holds. Whether that copies `acc` each time is the runtime rule of docs/etc/lists_and_concatenation.md; it was not measured for this reference. |
-| `resolve fn ret ty` | 808 | Parses and qualifies a return type text. | |
-| `check all functions acc` | 3117 | For each function: `check one function` with the type of its signature; keeps the errors. | Tail call over all the functions of the program. Each function is walked twice (names, then check). One reverse at the end. |
-| `check one function` | 3111 | The check of one function against a given type of result: signature markers, its types, the names it refers to, its two short environments, its cases. `check all functions acc` gives it the type of the signature. Its part after the signature is `check function typed` (1.1.24), which `check lifted functions` calls with a solved signature. | Since 1.1.21, taken out of `check all functions acc`. |
-| `convert analysis errors` | 3137 | Makes type errors from the analyzer's errors: "CyclicWhereDependencyError on '<v>'", "ParallelMutationConflictError on '<v>'", "UseAfterChannelSendError on '<v>'". | Not a tail call (`[x] :: (rest)`), over all the analyzer's errors. |
-| `builtin typedefs` | 167 | Gives the builtin type declarations: `SysOs` (`Linux`, `MacOS`, `Windows`), `SysArch` (`X86_64`, `Arm64`), `Maybe A` (`Nothing`, `Some A`), and the two kinds of agent, `Agent A B` and `SinkAgent A B`, with parameters and no variants: their values are made by `agent` and `agent sink` only. | |
-| `typecheck program` | 3265 | Takes the program; gives its type errors, without the facts. | Runs `typecheck program found`, then one pass and one reverse over its result. |
-| `typecheck program found` | 3252 | Takes the program; gives what its check finds: the type errors and the facts for lowering, in one list. | |
-| `typecheck program all` | 3260 | The errors of a program and, apart, the texts of its facts (`drop tensor infos`, `tensor infos of`): what lowering takes (ADR-0029 point 8, TASK-0116 step 5 part 5). | Not chosen: a third result beside the type and the errors in each of the 180 functions that give errors; the facts travel with the errors, typed, and are parted once. |
-| `check duplicate fndefs acc` | 560 | A function name seen before: error "duplicate function definition '<name>'; function is already defined". The names `__unresolved_import__` and `__syntax_error__` are skipped. | Tail call over all functions; a string set for the names. |
-| `check duplicate fndefs` | 572 | Gives the duplicate errors of all functions, in order. | |
-| `typecheck with typedef env` | 3226 | (The errors of lifted functions are said in the function that holds them, `errors in holders`.) With the registered types: duplicates; the signatures of all functions; the maps of binds of `locals` and of the functions (`build tbind map`); the walk of each function that calls a lifted one (`infer lifted acc`, 1.1.24), whose solved signatures replace those of the lifted functions in the map (`put lifted binds`); the check of all functions except the lifted ones (`check all functions acc` with the two maps), then the lifted functions (`check lifted functions`); the analyzer's errors. Gives duplicates, then type errors and facts (the errors of the walk inside lifted clauses after those of the ordinary functions), then analyzer errors. Up to 1.1.23: `:lamret:` and `:lamval:` binds, then the lifted functions in the order of their numbers with the types their calls gave as `:lamargs:` facts. | Walks all the functions of the program four times here (duplicates, signatures, lambdas, check); `analyze program errors` walks them more times. Each map is built once. |
-| `lambda holders` | 3203 | For each lifted function (`__rg_lambda_<k>`), the function whose clauses name it (`tc refs cases`). | One walk of the clauses of each function. |
-| `holders of refs` | 3208 | Adds the lifted names among the references of one function, held by it. | |
-| `program holder` | 3215 | The function of the program that holds a lifted one, up through the lifted ones it is nested in; a bound on the steps. | |
-| `errors in holders` | 3221 | An error whose function is a lifted one is said in its `program holder` (FINDINGS A65: the program has no function `__rg_lambda_0`). | |
-| `type err count` | 3274 | Counts the errors of a list. | Not a tail call (`1 + ...`). In the source its two clauses (lines 2282-2283) start at column 0, not indented as the others. |
-| `format one syntax err` | 3278 | A message that starts with `at `: "syntax error <msg>". One that starts with `visibility: `: "visibility error: ...". Else "syntax error: <msg>". | |
-| `format type errors` | 3284 | Gives the text of each error: a `syntax` entry through `format one syntax err`; others as "type error in function '<fn>': <msg>". Names are shown with `decode literal underscores`. | Not a tail call (`[x] :: (rest)`), over all the errors given. It does not drop facts: the caller gives a list without them. |
-| `strict words errors` | 3297 | A word of a declared name that holds `_`: error "strict mode: '_' is forbidden in fn/op declaration '<name>' (token '<w>'); use spaces instead". | Stops at the first such word. |
-| `has arrow before rparen` | 3315 | True when `=>` or `->` comes before the `)` that closes the current group, on this line. | Walks one line of tokens. |
-| `has top comma before nl` | 3303 | True when a comma at depth 0 of `()` and `[]` comes before the end of the line. | Walks one line of tokens. |
-| `is bad strict return` | 3350 | True when the tokens after `=>` of a header are a tuple written with commas. The comment: `(Int, Int)` is the tuple with a comma; `(T3 A B C) Int` is a type with its arguments and then another type, which is the form asked for. | |
-| `paren group has comma` | 3326 | True when the group that starts here holds a comma at its own depth. | |
-| `paren group ends the line` | 3338 | True when the `)` that closes the group is the last token of the line. | |
-| `strict ret errors` | 3361 | A bad return: error "strict mode: tuple output in '<name>' must use space-separated types (e.g. '=> Int Int'), not '(Int, Int)'". | |
-| `check strict hdr` | 3366 | Takes what `scan op header` gives for one header; gives (the errors of its name words and of its return, the tokens left). | |
-| `check strict hdr tokens` | 3396 | Takes the tokens of the program; gives the strict errors of all `fn ::` and `op ::` headers. The comment (measured on 2026-11-22, libs' `test mail`, 121 000 tokens, 1 400 headers): `[tok] :: rest`, with `rest` a tail of a list the function does not own, makes a copy of all of `rest`; the header scan of the parser puts a token back at the end of a header and at each of its types, so reading one header from the list of all the tokens copied all the tokens after it: 2.5 s for the pass. Up to 1.0.60 the errors were joined after the call came back (`errs :: (pass rest)`), so every copy was kept until the last header: 1.3 GB. On a line of twenty tokens the copies cost nothing, and no call waits for another. | One pass over all the tokens, errors carried along. |
-| `strict hdr loop` | 3375 | Walks the tokens; at `fn ::` or `op ::` it cuts the rest of the line out (`toks to newline`, parser.ridgun) and gives it to `strict hdr line`. Stops at `TokEof`. | Tail call over the whole token list. |
-| `strict hdr line` | 3371 | Scans one header line (`scan op header`), checks it, appends its errors to `acc` and goes on after the line. | `acc :: errs` on the carried accumulator. |
-| `strict hdr line errors` | 3292 | Gives the errors of an (errors, tokens) pair. | |
-| `strict ident call err` | 3407 | A call of a function or a built-in written with `_`: a name that holds `__U__`, is not a name the function binds or a field (`RStrictNames`), and is a function of the program as written or with spaces (`report_build_status` for `report build status`), or a built-in. Error "strict mode: '_' is forbidden in function call '<name>'; use spaces instead". Since 1.1.28 locals and fields written with `_` are spelled `__U__` like functions (ADR-0031, FINDINGS A71, A72): they are told apart by what they are, not by the spelling. | |
-| `strict bound names` | 3482 | The names a function binds, added to a set: its patterns, `=`, `mut`, `where`, the parameters of its lambdas, the patterns of its alternatives, the names after `->`. | One walk of the function. |
-| `strict bound list` | 3487 | `strict bound expr` over a list. | |
-| `strict bound expr` | 3491 | The names bound inside one expression. | |
-| `strict bound stmts` | 3498 | The names bound by the statements of a block. | |
-| `where bound exprs` | 3506 | The expressions of the bindings of a `where`. | |
-| `strict expr errors` | 3434 | Adds to `acc` the strict errors in an expression: variables (a one-letter subscript read `a_i` is allowed, FR-COMP-031), callees, the arguments of lambdas and record updates; other nodes through `expr kids`. | Walks the whole expression. Carries the errors: `acc :: errs` at each name. |
+| `is empty list return compat` | 1417 | True for an empty list literal (`[_empty]`) where a list is expected. | |
+| `check case guards` | 2754 | Checks the condition and the body of each guard of a case against the return type; `idx` numbers the guards in messages. The errors of one guard, in order: condition, condition type, body, body type. | Not a tail call (`errs :: (rest)`); the guards of one case. |
+| `check guard cond ty` | 2744 | A condition whose type is not exactly `TyBool`: error "guard #i condition has type X, expected Bool". | A type variable is not accepted here. |
+| `is unit type` | 1411 | True for `TyUnit`. | |
+| `check guard body ty` | 2749 | A body incompatible with the return type: error "guard #i body has type X, expected R". A `Unit` return type accepts every body. | |
+| `check case body ty` | 1421 | A body incompatible with the return type: error "body has type X, expected R". A `Unit` return type accepts every body. | |
+| `pat count` | 1090 | Counts the patterns of a list. | Not a tail call. Same body as `pat list arity` (line 419). |
+| `has type bind` | 1103 | True when an environment holds the name. | Walks the list. |
+| `strip unimported pat ctor` | 1118 | Removes the prefix `__unimported__.` from a constructor name. | |
+| `is known pat ctor` | 1109 | True for `:tensor-pat:`, `True`, `False`, the primitive type names, and a name bound in `locals` or `fns`; False for an `__unimported__.` name. | |
+| `check pat ctors` | 1123 | Goes through a pattern; a constructor that is not known: error "unknown constructor '<c>' in pattern". | Not a tail call. |
+| `check pat list ctors` | 1135 | `check pat ctors` for each pattern of a list. | Not a tail call. |
+| `check one case` | 3087 | A case whose number of patterns is not the number of parameters (and has no `PatSeqBind`): error "case #i has N pattern(s), expected M", and nothing else is checked. Else the constructors; with constructor errors it gives them and stops. Else the tensor facts of the parameters, then, with the patterns bound, the body against the return type (a case without guards) or the guards. | For a case with guards the case's body expression is not checked here. |
+| `check fn cases` | 3101 | Checks each case of a function. | Not a tail call (`errs :: (rest)`); the cases of one function. |
+| `check sig syntax errs` | 974 | Finds the parser's markers in the parameter and return type texts: `__err_unit_fn_type__` gives "zero-parameter function type in signature uses '(=> Type)', not '(() => Type)'"; `__err_lower_fn_type__` gives "function type in signature must use uppercase type names (e.g. '(Conn => Conn)'), not lowercase lambda parameters". | Not a tail call in the error branches. |
+| `rev type errs` | 159 | Reverses a list of errors onto `acc`. | Tail call. |
+| `tbind map add` | 63 | Adds a bind to the map under its name: reads the list of the name (`name map get`, `[]` for a new name) and puts it back with the bind in front (`name map put`). | Two walks of the map for each bind: one search, one put. |
+| `env binds` | 50 | The signatures of the names a function refers to, from its environment (`TcEnv`). | The checker's environment in the body of a function since 1.1.27 (TASK-0116 step 5): the list of signatures and the table of declarations, so every place two types meet reads the table. |
+| `env decls` | 53 | The table of declared types of the environment: for each name, the types it embeds. | |
+| `env tnames` | 56 | The entries of the type names (`typedef name map`), from the environment. | |
+| `env lifted` | 59 | The lifted functions by name with their clauses, from the environment. | The environment holds them since 1.1.27 (`TcProg decls tnames lifted`, made once per program in `typecheck with typedef env`), for the walk of `learned type`. |
+| `tbind map get` | 806 | Gives the list of binds of a name, or `[]` (`name map get`). | One search. |
+| `build tbind map rev` | 66 | Adds each bind of a list to the tree. | Tail call. |
+| `build tbind map` | 796 | Builds the tree of an environment. The list is reversed first, so the binds of one name keep the order of the environment. | Walks the environment twice (reverse, insert). |
+| `tbind map add list` | 72 | Adds a list of binds to a map that is already built, the first of the list first (`build tbind map rev`). | |
+| `tc fst set` | 1009 | Gives the set of a (set, list) pair. | |
+| `tc snd list` | 988 | Gives the list of a (set, list) pair. | |
+| `tc add ref` | 1012 | Adds a name to the set and to the list when it is new; `""` is not added. | `[s] :: acc` on the carried list. |
+| `tc refs pat` | 1018 | Collects the constructor names of a pattern. | |
+| `tc refs pat list` | 1029 | `tc refs pat` over a list. | Tail call. |
+| `tc refs rec args` | 1035 | Collects the field names and the names in the values of a record update. | |
+| `tc refs expr` | 1051 | Collects every name an expression refers to: variables, callees, operator symbols (`binop symbol`), record fields; other nodes through `expr kids`. | Walks the whole expression. |
+| `tc refs expr list` | 1045 | `tc refs expr` over a list. | Tail call. |
+| `tc refs guard list` | 1069 | `tc refs expr` over the conditions and bodies of guards. | |
+| `tc refs cases` | 1076 | Collects the names in the patterns, guards and bodies of all cases of a function. | Walks the whole function. |
+| `collect fns for refs` | 1084 | For each referred name: joins its binds from the tree in front of `acc` (up to 1.1.23, for a lambda name also its `:lamret:` and `:lamval:` binds). | `xs :: acc` for each name, with `xs` a list the tree holds. Whether that copies `acc` each time is the runtime rule of docs/etc/lists_and_concatenation.md; it was not measured for this reference. |
+| `resolve fn ret ty` | 809 | Parses and qualifies a return type text. | |
+| `check all functions acc` | 3119 | For each function: `check one function` with the type of its signature; keeps the errors. | Tail call over all the functions of the program. Each function is walked twice (names, then check). One reverse at the end. |
+| `check one function` | 3113 | The check of one function against a given type of result: signature markers, its types, the names it refers to, its two short environments, its cases. `check all functions acc` gives it the type of the signature. Its part after the signature is `check function typed` (1.1.24), which `check lifted functions` calls with a solved signature. | Since 1.1.21, taken out of `check all functions acc`. |
+| `convert analysis errors` | 3139 | Makes type errors from the analyzer's errors: "CyclicWhereDependencyError on '<v>'", "ParallelMutationConflictError on '<v>'", "UseAfterChannelSendError on '<v>'". | Not a tail call (`[x] :: (rest)`), over all the analyzer's errors. |
+| `builtin typedefs` | 168 | Gives the builtin type declarations: `SysOs` (`Linux`, `MacOS`, `Windows`), `SysArch` (`X86_64`, `Arm64`), `Maybe A` (`Nothing`, `Some A`), and the two kinds of agent, `Agent A B` and `SinkAgent A B`, with parameters and no variants: their values are made by `agent` and `agent sink` only. | |
+| `typecheck program` | 3267 | Takes the program; gives its type errors, without the facts. | Runs `typecheck program found`, then one pass and one reverse over its result. |
+| `typecheck program found` | 3254 | Takes the program; gives what its check finds: the type errors and the facts for lowering, in one list. | |
+| `typecheck program all` | 3262 | The errors of a program and, apart, the texts of its facts (`drop tensor infos`, `tensor infos of`): what lowering takes (ADR-0029 point 8, TASK-0116 step 5 part 5). | Not chosen: a third result beside the type and the errors in each of the 180 functions that give errors; the facts travel with the errors, typed, and are parted once. |
+| `check duplicate fndefs acc` | 561 | A function name seen before: error "duplicate function definition '<name>'; function is already defined". The names `__unresolved_import__` and `__syntax_error__` are skipped. | Tail call over all functions; a string set for the names. |
+| `check duplicate fndefs` | 573 | Gives the duplicate errors of all functions, in order. | |
+| `typecheck with typedef env` | 3228 | (The errors of lifted functions are said in the function that holds them, `errors in holders`.) With the registered types: duplicates; the signatures of all functions; the maps of binds of `locals` and of the functions (`build tbind map`); the walk of each function that calls a lifted one (`infer lifted acc`, 1.1.24), whose solved signatures replace those of the lifted functions in the map (`put lifted binds`); the check of all functions except the lifted ones (`check all functions acc` with the two maps), then the lifted functions (`check lifted functions`); the analyzer's errors. Gives duplicates, then type errors and facts (the errors of the walk inside lifted clauses after those of the ordinary functions), then analyzer errors. Up to 1.1.23: `:lamret:` and `:lamval:` binds, then the lifted functions in the order of their numbers with the types their calls gave as `:lamargs:` facts. | Walks all the functions of the program four times here (duplicates, signatures, lambdas, check); `analyze program errors` walks them more times. Each map is built once. |
+| `lambda holders` | 3205 | For each lifted function (`__rg_lambda_<k>`), the function whose clauses name it (`tc refs cases`). | One walk of the clauses of each function. |
+| `holders of refs` | 3210 | Adds the lifted names among the references of one function, held by it. | |
+| `program holder` | 3217 | The function of the program that holds a lifted one, up through the lifted ones it is nested in; a bound on the steps. | |
+| `errors in holders` | 3223 | An error whose function is a lifted one is said in its `program holder` (FINDINGS A65: the program has no function `__rg_lambda_0`). | |
+| `type err count` | 3276 | Counts the errors of a list. | Not a tail call (`1 + ...`). In the source its two clauses (lines 2282-2283) start at column 0, not indented as the others. |
+| `format one syntax err` | 3280 | A message that starts with `at `: "syntax error <msg>". One that starts with `visibility: `: "visibility error: ...". Else "syntax error: <msg>". | |
+| `format type errors` | 3286 | Gives the text of each error: a `syntax` entry through `format one syntax err`; others as "type error in function '<fn>': <msg>". Names are shown with `decode literal underscores`. | Not a tail call (`[x] :: (rest)`), over all the errors given. It does not drop facts: the caller gives a list without them. |
+| `strict words errors` | 3299 | A word of a declared name that holds `_`: error "strict mode: '_' is forbidden in fn/op declaration '<name>' (token '<w>'); use spaces instead". | Stops at the first such word. |
+| `has arrow before rparen` | 3317 | True when `=>` or `->` comes before the `)` that closes the current group, on this line. | Walks one line of tokens. |
+| `has top comma before nl` | 3305 | True when a comma at depth 0 of `()` and `[]` comes before the end of the line. | Walks one line of tokens. |
+| `is bad strict return` | 3352 | True when the tokens after `=>` of a header are a tuple written with commas. The comment: `(Int, Int)` is the tuple with a comma; `(T3 A B C) Int` is a type with its arguments and then another type, which is the form asked for. | |
+| `paren group has comma` | 3328 | True when the group that starts here holds a comma at its own depth. | |
+| `paren group ends the line` | 3340 | True when the `)` that closes the group is the last token of the line. | |
+| `strict ret errors` | 3363 | A bad return: error "strict mode: tuple output in '<name>' must use space-separated types (e.g. '=> Int Int'), not '(Int, Int)'". | |
+| `check strict hdr` | 3368 | Takes what `scan op header` gives for one header; gives (the errors of its name words and of its return, the tokens left). | |
+| `check strict hdr tokens` | 3398 | Takes the tokens of the program; gives the strict errors of all `fn ::` and `op ::` headers. The comment (measured on 2026-11-22, libs' `test mail`, 121 000 tokens, 1 400 headers): `[tok] :: rest`, with `rest` a tail of a list the function does not own, makes a copy of all of `rest`; the header scan of the parser puts a token back at the end of a header and at each of its types, so reading one header from the list of all the tokens copied all the tokens after it: 2.5 s for the pass. Up to 1.0.60 the errors were joined after the call came back (`errs :: (pass rest)`), so every copy was kept until the last header: 1.3 GB. On a line of twenty tokens the copies cost nothing, and no call waits for another. | One pass over all the tokens, errors carried along. |
+| `strict hdr loop` | 3377 | Walks the tokens; at `fn ::` or `op ::` it cuts the rest of the line out (`toks to newline`, parser.ridgun) and gives it to `strict hdr line`. Stops at `TokEof`. | Tail call over the whole token list. |
+| `strict hdr line` | 3373 | Scans one header line (`scan op header`), checks it, appends its errors to `acc` and goes on after the line. | `acc :: errs` on the carried accumulator. |
+| `strict hdr line errors` | 3294 | Gives the errors of an (errors, tokens) pair. | |
+| `written builtin message` | 3403 | Comment: a built-in written with `_` names no declaration; the message gives the name with spaces (`shown fn name`; ADR-0033 rule 5). Read by `check call target` for an undefined name with `__U__` whose spelling with `_` is a built-in. | |
+| `strict ident call err` | 3414 | A call of a function written with `_` (a built-in written with `_` is refused in every mode, `written builtin message`): a name that holds `__U__`, is not a name the function binds or a field (`RStrictNames`), and is a function of the program as written or with spaces (`report_build_status` for `report build status`), or a built-in. Error "strict mode: '_' is forbidden in function call '<name>'; use spaces instead". Since 1.1.28 locals and fields written with `_` are spelled `__U__` like functions (ADR-0031, FINDINGS A71, A72): they are told apart by what they are, not by the spelling. | |
+| `strict bound names` | 3489 | The names a function binds, added to a set: its patterns, `=`, `mut`, `where`, the parameters of its lambdas, the patterns of its alternatives, the names after `->`. | One walk of the function. |
+| `strict bound list` | 3494 | `strict bound expr` over a list. | |
+| `strict bound expr` | 3498 | The names bound inside one expression. | |
+| `strict bound stmts` | 3505 | The names bound by the statements of a block. | |
+| `where bound exprs` | 3513 | The expressions of the bindings of a `where`. | |
+| `strict expr errors` | 3441 | Adds to `acc` the strict errors in an expression: variables (a one-letter subscript read `a_i` is allowed, FR-COMP-031), callees, the arguments of lambdas and record updates; other nodes through `expr kids`. | Walks the whole expression. Carries the errors: `acc :: errs` at each name. |
 | `strict lone otherwise err`, `strict lone alternative err` | — | A guard block, or alternatives, whose only line is `\| otherwise => e`: one strict error each (FR-COMP-038 Guards 7). | Looks at the first two elements of the list. |
 | `strict dropped errs` and its walk (`strict acting rets`, `strict dropped fndefs`, `strict dropped walk`, `strict dropped stmts`) | — | `--strict`: a line of a block, not the last one, that calls a function that acts and is declared to give a value other than `()`: an error that asks for `-> ()` (FR-COMP-040 point 3). A call that does nothing is left to `dropped value errs` (1.1.3). | The acting set of the user functions (`acting set`), one map of their declared results, one walk of every expression. |
 | `dropped value errs` and its helpers (`pure builtin names`, `act scan`, `fndef act scan`, `callers map`, `acting seeds`, `spread acting`, `acting set`, `expr acts`, `dropped walk`, `dropped stmts`, `dropped line message`) | — | FR-COMP-040: marks the functions that act (print, read or write outside, write in place, call a function given, `idem ::`, or use one that acts) from the call graph, and gives an error for each line of a block, not the last one, in which nothing acts. A builtin outside the pure list acts. Generated functions (`__rg_` but not lambdas) are not looked at. | One scan of each function; the mark spreads from the functions that act by themselves to their callers, each entered once. |
-| `strict expr list errors` | 3413 | `strict expr errors` over a list, with the carried errors. | Tail call. |
-| `strict case list errors` | 3461 | Adds the strict errors of the guards and the body of each case, and `strict param alternatives err`. | Tail call. |
+| `strict expr list errors` | 3420 | `strict expr errors` over a list, with the carried errors. | Tail call. |
+| `strict case list errors` | 3468 | Adds the strict errors of the guards and the body of each case, and `strict param alternatives err`. | Tail call. |
 | `strict param alternatives err` | — | A clause with no guards whose alternatives on its parameters can be written as clauses (`param alternatives groups` of the parser, the rule of `alternatives.ridgun`): one strict error that names the function and says that `stable format` writes the clauses (FR-COMP-038 Alternatives 12, 1.1.5). | One reading of the clause. |
-| `has strict err for fn` | 3466 | True when a list of errors holds one for the function name. | Walks the header errors. |
-| `strict bare decl err` | 3473 | A function name that holds `__U__` and has no header error yet: error "strict mode: '_' is forbidden in fn/op declaration '<name>'; use spaces instead". | |
-| `strict fndef list errors` | 3510 | For each function, the names that are no call are its bound names and the fields of the program (`strict bound names`). For each function: adds the bare declaration error and the errors of its cases to the carried errors. | Tail call over all the user functions of the program. |
-| `check strict tokens` | 3552 | Takes the raw tokens; gives all strict-mode errors: the header errors, then the errors inside the user functions. The comment: the tokens are read as the build reads them (`parse tokens`): `arch ::` and `idem ::` already written as functions. Up to 1.0.60 this pass read them raw; each `arch ::` function of a library was then parsed as something it is not, and a program on the crypto library took 1.2 GB more to check than to build (libs, 2026-11-22). | Walks the whole token list several times (`expand cpu ops`, `soften name keywords`, `user src tokens`, the header pass) and parses the user functions (`parse strict user fns`). |
+| `has strict err for fn` | 3473 | True when a list of errors holds one for the function name. | Walks the header errors. |
+| `strict bare decl err` | 3480 | A function name that holds `__U__` and has no header error yet: error "strict mode: '_' is forbidden in fn/op declaration '<name>'; use spaces instead". | |
+| `strict fndef list errors` | 3517 | For each function, the names that are no call are its bound names and the fields of the program (`strict bound names`). For each function: adds the bare declaration error and the errors of its cases to the carried errors. | Tail call over all the user functions of the program. |
+| `check strict tokens` | 3559 | Takes the raw tokens; gives all strict-mode errors: the header errors, then the errors inside the user functions. The comment: the tokens are read as the build reads them (`parse tokens`): `arch ::` and `idem ::` already written as functions. Up to 1.0.60 this pass read them raw; each `arch ::` function of a library was then parsed as something it is not, and a program on the crypto library took 1.2 GB more to check than to build (libs, 2026-11-22). | Walks the whole token list several times (`expand cpu ops`, `soften name keywords`, `user src tokens`, the header pass) and parses the user functions (`parse strict user fns`). |
 
 ## Tensor element facts for lowering (FR-COMP-020) (lines 2459-2533)
 The section comment: lowering is untyped, so the type checker reports the element kind of every tensor variable it binds, as a `TypeFact` whose text is `fn|var|K`: K is `N` (Int), `R` (Real), `G` (any other type: stored as a GenTensor) or `U` (unknown or a type variable). `typecheck program` drops these entries; `tensor infos of` keeps them. The code (`tensor elem kind`) also gives `B`, `H`, `W` and `L`, which this comment does not list.
@@ -408,13 +409,13 @@ Phase 4 of FR-COMP-020 (comment at line 2482): operations that only make sense o
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `tensor elem kind` | 1370 | The kind letter of an element type: `B` U8, `H` U16, `W` U32, `N` Int, `R` Real, `L` a list, `G` String, Bool, Char, Unit, tuple, tensor, function; `U` any other (`TyVar`, variadic). | |
-| `gen tensor ty` | 1493 | True for a tensor whose element type is known and not a number: a `TyVar` that is not a type variable (this includes `U8`, `U16`, `U32` and declared types), or kind `G` or `L`. | |
-| `gen tensor elem str` | 1499 | Text of a tensor's element type for messages; for a non-tensor, the text of the type. | |
-| `numeric tensor errs` | 1641 | For an operation on two operands: a packed tensor gives "<what> is not available on Tensor[U8]" (or U16, U32); a tensor of non-numbers gives "<what> needs tensors of numbers, got a tensor of E". The left operand is tested first; one error at most. | |
-| `numeric tensor arg errs` | 1503 | The same for a list of arguments, with "<what> needs a tensor of numbers, got a tensor of E". A packed tensor is allowed for "a tensor copy (t_)", "a row slice" and "a row write". | Stops at the first error. |
-| `numeric tensor helper name` | 2396 | The words for a tensor helper in messages (`:tensor-clone:` "a tensor copy (t_)", `:tensor-row-slice:` "a row slice", ...); `""` for other names. | Up to 11 string comparisons for every callee that is not a helper (called from `finish call check`). |
-| `par write errs` | 2709 | For a where-binding that writes into a tensor by index: a packed tensor gives "parallel writes into tensor '<t>' of E are not supported"; a tensor of non-numbers the same with ": its elements are not numbers". | |
+| `tensor elem kind` | 1371 | The kind letter of an element type: `B` U8, `H` U16, `W` U32, `N` Int, `R` Real, `L` a list, `G` String, Bool, Char, Unit, tuple, tensor, function; `U` any other (`TyVar`, variadic). | |
+| `gen tensor ty` | 1494 | True for a tensor whose element type is known and not a number: a `TyVar` that is not a type variable (this includes `U8`, `U16`, `U32` and declared types), or kind `G` or `L`. | |
+| `gen tensor elem str` | 1500 | Text of a tensor's element type for messages; for a non-tensor, the text of the type. | |
+| `numeric tensor errs` | 1642 | For an operation on two operands: a packed tensor gives "<what> is not available on Tensor[U8]" (or U16, U32); a tensor of non-numbers gives "<what> needs tensors of numbers, got a tensor of E". The left operand is tested first; one error at most. | |
+| `numeric tensor arg errs` | 1504 | The same for a list of arguments, with "<what> needs a tensor of numbers, got a tensor of E". A packed tensor is allowed for "a tensor copy (t_)", "a row slice" and "a row write". | Stops at the first error. |
+| `numeric tensor helper name` | 2398 | The words for a tensor helper in messages (`:tensor-clone:` "a tensor copy (t_)", `:tensor-row-slice:` "a row slice", ...); `""` for other names. | Up to 11 string comparisons for every callee that is not a helper (called from `finish call check`). |
+| `par write errs` | 2711 | For a where-binding that writes into a tensor by index: a packed tensor gives "parallel writes into tensor '<t>' of E are not supported"; a tensor of non-numbers the same with ": its elements are not numbers". | |
 
 ## Tensors in messages (FR-COMP-020) (lines 2535-2829)
 The section comment: a tensor sent to an agent or a channel (and the initial state of an agent) is copied: the receiver never gets the original. Lowering copies a message that is a tensor variable, a call that returns a tensor, or a tuple of those; it learns them from `:tensor-elem:` facts (`fn|v|K` for a variable, `fn|()f|K` for a call to `f`). Any other message that holds a tensor is a compile error.
@@ -423,94 +424,94 @@ From line 2612 the section also holds: the facts for shown tensors and packed re
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `msg arg pos` | 2053 | The position of the message among the arguments of a call, by callee and argument count: 0 for `send_to`, `ask_to`, `send_through`, `chan_send` with 2 arguments; 1 for `agent` with 2 and `agent_sink` with 4 (the initial state); -1 for others. | |
-| `nth rexpr` | 2106 | The expression at index `i`; `EInt 0` past the end. | |
-| `nth rtype` | 1984 | The type at index `i`; `TyUnit` past the end. | `rtype at` (line 397) does the same with `TyInt` past the end. |
-| `with msg copy facts` | 2111 | For a call that sends a message: adds the facts or the error of `msg copy errs` for the message argument. Other calls stay. | `msg arg pos` and `tc expr count` run twice (guard and body). |
-| `msg copy errs` | 2101 | When the message's type can hold a tensor: `msg tensor copy errs`. Else nothing. | |
-| `msg tensor copy errs` | 2091 | A tensor variable: its element fact. A tuple: each item. A tensor literal: nothing. A call that returns a tensor: the fact `fn\|()f\|K` (nothing for an internal `:` name or `tensor_from_list`). Any other expression: error "a message of type T holds a tensor that the receiver would share; send a tensor variable, a function result or a tuple of them, so that the tensor is copied". | |
-| `msg copy errs list` | 2087 | `msg copy errs` for each item of a tuple message. | Not a tail call. |
-| `ty has tensor` | 2077 | True when a value of the type can hold a tensor: directly, in a list or a tuple, in the arguments of a `TyCon`, or in a field of a declared type or record (found through its constructors). `seen` stops the search on a type already visited. | |
-| `tys have tensor` | 2062 | True when one type of a list can hold a tensor. | |
-| `adt has tensor` | 2068 | Looks in the list of signatures for the constructors (upper-case base name) that return the named type (a `TyCon`); True when one of their argument types can hold a tensor. | Walks the list once for each declared type the search meets. |
-| `with show tensor facts` | 1472 | Adds the facts of the shown tensors to a result pair. The comment: `echo` and string interpolation show a numeric tensor with its element type (FR-COMP-020 §10); each shown tensor gets a `:show` fact (so the show helpers are kept) and, for a call, the `()f` fact of its result. | |
-| `show tensor facts` | 1464 | `show tensor fact` for each shown expression with its type. | Not a tail call. |
-| `show tensor fact` | 1456 | A packed tensor that lowering cannot see (`u8 visible`): the error of `u8 use errs`. A call that gives a tensor: the facts `fn\|:show\|K` and `fn\|()f\|K`. Another tensor: `fn\|:show\|K`. Not a tensor: nothing. | |
-| `with u8 call fact` | 1918 | When a call (not an internal `:` name) gives a packed tensor: adds the fact `fn\|()callee\|K`. The comment: lowering then knows the tensor is packed wherever the call is used. | |
-| `u8 visible` | 1438 | True for the expressions whose element kind lowering can find: a variable; a call that is not an internal `:` name; `:typed-tensor:`, `:tensor-clone:`, `:fuse:`. | |
-| `u8 use errs` | 1451 | A packed tensor that is not visible: error "bind this Tensor[U8] to a variable before using it here" (or U16, U32). | |
-| `with u8 use errs` | 1913 | Adds `u8 use errs` to a result pair. | |
-| `call tensor fact` | 1809 | The fact `()f` of a call that gives a tensor (`tensor elem info` with the name `()f`); nothing for an expression that is not a call or for an internal call (`:...`). `check expr` of `a @ b` adds it for each operand, so the lowering knows that a call gives Reals (1.1.12). | |
-| `tensor elem info` | 1386 | For a tensor type: gives the fact `fn\|name\|K` with K from `tensor elem kind`. For other types: nothing. | |
-| `param tensor infos` | 1406 | The facts of the variables that the parameter patterns bind. The comment: every variable a parameter pattern binds records the element kind of its tensor type, wherever it sits: alone, in a shape pattern, a tuple, a list cons, `Some` or any constructor (lowering reads a packed Tensor[U8] by bytes only with that fact, FR-COMP-022). | Not a tail call. |
-| `pat tensor info` | 1390 | The facts of one pattern with its type; goes into `:tensor-pat:`, tuples, cons and constructors: on a type with arguments (`Some t` on a `Maybe Tensor[U8]`, `Full t` on a `Box Tensor[U8]`) the argument types come from `con ctor params`, on another type from `ctor param types for`. | Up to 1.1.25 only `Some` had its clause: `Full t` on a `Box Tensor[U8]` was read by words and the read went out of range (tensors/bytes_in_a_declared_type_with_arguments). |
-| `drop tensor infos` | 162 | Gives the errors without the facts (`TypeFact`), in order. | Tail call over the whole result list; one reverse. |
-| `tensor infos of` | 3563 | Adds the text of each fact (`TypeFact`) to `acc`. | Tail call over the whole result list. The facts come out in reverse order. |
-| `typed tensor with check` | 1873 | For `Tensor[T * dims] with v` (or the default value of `T`, FR-COMP-020 §6): checks `v`, checks the inner call, and gives the tensor type with element `T`. | `v` is checked twice: alone, and as the first argument of the inner call. |
-| `tensor with value errs` | 1865 | `v` must have the element type: error "cannot fill a tensor of T with V". | |
-| `tensor from list result` | 1882 | A list gives a tensor of its element type (unknown element for `[]`). Not a list: error "tensor from list expects a list, got ...". | |
-| `word builtin bits` | 2449 | 16, 32 or 64 for `tensor_put_le16/32/64`, `tensor_put_be16/32/64`, `tensor_get_le16/32/64`, `tensor_get_be16/32/64`; 0 for another name. The comment (FR-COMP-031): `tensor put le32 dst off stride src` and `tensor get be64 src off stride n`. | Up to 12 string comparisons for another name. `check expr` calls it for every call with four arguments, twice when it is a word builtin. |
-| `word elem ty` | 2477 | The element type of a word: 16 `U16`, 32 `U32`, else `Int`. | |
-| `word builtin result` | 2488 | With four argument types (bytes, offset, stride, last): a `put` gives `Unit` and checks the last as the source tensor; a `get` gives a tensor of the word type and checks the last as an Int. | |
-| `word shown name` | 2464 | The builtin's name as the user writes it, for messages (`shown fn name loop`, `decode literal underscores`, parser.ridgun). | |
-| `word bytes errs` | 2467 | The first argument must be a `Tensor[U8]`: error "<name> works on the bytes of a Tensor[U8], got ...". | |
-| `word int errs` | 2472 | An argument must be an Int: error "<name> takes Ints for the place, the step and the number of words, got ...". | |
-| `word src errs` | 2482 | The source of a `put` must be a tensor of the word's element class: error "<name> takes a tensor of U16, got ..." (or `U32`, `Int`). | |
-| `tensor bytes result` | 1924 | `tensor bytes` gives a `Tensor[U8]`; an argument that is not a packed tensor: error "tensor bytes expects a Tensor[U8], Tensor[U16] or Tensor[U32], got ...". | `builtin fn types` lists `tensor_bytes` with a tensor of any element; this clause is stricter. |
-| `is group elem` | 1891 | True for the element of a group: `Int` and `TyVar "U64"` (a group of 64-bit elements is a tensor of Int), and every packed element (`is packed elem`). | |
-| `group pick result` | 1896 | Groups (FR-COMP-034: a group is a tensor of U8, U16 or U32, or one of U64, which is a tensor of Int). `group pick` gives a group of the same elements (`is group elem`); a tensor of another element or a non-tensor: error "<what> needs a group of U8, U16, U32 or U64, got ...". | |
-| `group as result` | 1907 | `group as u8/u16/u32/u64` gives a tensor of that element (`group as elem`: `Int` for `u64`), the same bytes read with that width. The argument must be a tensor whose element is a group element (`is group elem`); else error "group as needs a group of U8, U16, U32 or U64, got ...". | `group as u64` is no longer only for the variant of a processor operation. |
-| `group literal elem` | 2495 | Maps `group_u8`, `group_u16`, `group_u32`, `group_u64` to "U8", "U16", "U32", "U64"; "" for another name. Comment: a group written in the source, `group u32 [1, 2, 3, 4]`. | `check expr` calls it for every call with one argument that no earlier clause takes, twice when the name is one of the four. |
-| `group literal result` | 2507 | The type of a group written with its numbers: a tensor of the element (`group as elem`). Errors: a list of fewer than 1 or more than 64 items ("a group written with its numbers has 1 to 64 of them"); an item that is not an Int literal ("... holds numbers written in the source, not names or other expressions"); an argument that is not a list in brackets ("... takes a list of them in brackets"). | `list len` runs twice on the list. |
-| `all int literals` | 2502 | True when every expression of a list is an `EInt`. | Tail call. |
-| `group as elem` | 1903 | The element type of a group by its name: `TyInt` for "U64", `TyVar e` for the others. | |
-| `tensor words result` | 1929 | `tensor u16 from bytes` / `tensor u32 from bytes` give a tensor of that element; the argument must be a `Tensor[U8]`: error "tensor <E> from bytes expects a Tensor[U8], got ...". | |
-| `tensor interleave result` | 1934 | A list of tensors gives a tensor of their element type; elements that are not numbers: "tensor interleave needs tensors of numbers, got tensors of E"; not a list of tensors: "tensor interleave expects a list of tensors, got ...". | |
-| `tensor to list result` | 1947 | A tensor gives a list of its element read type; else error "tensor to list expects a tensor, got ...". | |
-| `tensor literal errs` | 2562 | An item of a tensor literal that is not a number, a list of numbers, a `TyVar` or a tensor: error "a tensor literal holds numbers, not T; use 'tensor from list' for other element types". | Stops at the first error. |
-| `tensor literal elem` | 2546 | The element type of a literal: `Real` when all leaves are `Real` (also in its rows), `Int` when all are `Int`; else the unknown element (empty, or items of an open type). | Counts the leaves up to four times. |
-| `tensor literal mix errs` | 2568 | A literal with both `Int` and `Real` leaves: error "a tensor literal mixes Int and Real elements; write every element as a Real (1.0, not 1)". | Counts the leaves twice. |
-| `literal leaf count` | 2539 | Counts the items whose leaf type is the given one. | Not a tail call. |
-| `literal leaf is` | 2533 | 1 when the type, or the element of the list type, is the given one (`Int` or `Real`); else 0. | |
-| `tensor literal elem ok` | 2552 | True for `Int`, `Real`, a list of an allowed type, any `TyVar`, a tensor. | |
-| `fst list tys` | 2530 | Gives the types of a (types, errors) pair. | |
+| `msg arg pos` | 2054 | The position of the message among the arguments of a call, by callee and argument count: 0 for `send_to`, `ask_to`, `send_through`, `chan_send` with 2 arguments; 1 for `agent` with 2 and `agent_sink` with 4 (the initial state); -1 for others. | |
+| `nth rexpr` | 2107 | The expression at index `i`; `EInt 0` past the end. | |
+| `nth rtype` | 1985 | The type at index `i`; `TyUnit` past the end. | `rtype at` (line 397) does the same with `TyInt` past the end. |
+| `with msg copy facts` | 2112 | For a call that sends a message: adds the facts or the error of `msg copy errs` for the message argument. Other calls stay. | `msg arg pos` and `tc expr count` run twice (guard and body). |
+| `msg copy errs` | 2102 | When the message's type can hold a tensor: `msg tensor copy errs`. Else nothing. | |
+| `msg tensor copy errs` | 2092 | A tensor variable: its element fact. A tuple: each item. A tensor literal: nothing. A call that returns a tensor: the fact `fn\|()f\|K` (nothing for an internal `:` name or `tensor_from_list`). Any other expression: error "a message of type T holds a tensor that the receiver would share; send a tensor variable, a function result or a tuple of them, so that the tensor is copied". | |
+| `msg copy errs list` | 2088 | `msg copy errs` for each item of a tuple message. | Not a tail call. |
+| `ty has tensor` | 2078 | True when a value of the type can hold a tensor: directly, in a list or a tuple, in the arguments of a `TyCon`, or in a field of a declared type or record (found through its constructors). `seen` stops the search on a type already visited. | |
+| `tys have tensor` | 2063 | True when one type of a list can hold a tensor. | |
+| `adt has tensor` | 2069 | Looks in the list of signatures for the constructors (upper-case base name) that return the named type (a `TyCon`); True when one of their argument types can hold a tensor. | Walks the list once for each declared type the search meets. |
+| `with show tensor facts` | 1473 | Adds the facts of the shown tensors to a result pair. The comment: `echo` and string interpolation show a numeric tensor with its element type (FR-COMP-020 §10); each shown tensor gets a `:show` fact (so the show helpers are kept) and, for a call, the `()f` fact of its result. | |
+| `show tensor facts` | 1465 | `show tensor fact` for each shown expression with its type. | Not a tail call. |
+| `show tensor fact` | 1457 | A packed tensor that lowering cannot see (`u8 visible`): the error of `u8 use errs`. A call that gives a tensor: the facts `fn\|:show\|K` and `fn\|()f\|K`. Another tensor: `fn\|:show\|K`. Not a tensor: nothing. | |
+| `with u8 call fact` | 1919 | When a call (not an internal `:` name) gives a packed tensor: adds the fact `fn\|()callee\|K`. The comment: lowering then knows the tensor is packed wherever the call is used. | |
+| `u8 visible` | 1439 | True for the expressions whose element kind lowering can find: a variable; a call that is not an internal `:` name; `:typed-tensor:`, `:tensor-clone:`, `:fuse:`. | |
+| `u8 use errs` | 1452 | A packed tensor that is not visible: error "bind this Tensor[U8] to a variable before using it here" (or U16, U32). | |
+| `with u8 use errs` | 1914 | Adds `u8 use errs` to a result pair. | |
+| `call tensor fact` | 1810 | The fact `()f` of a call that gives a tensor (`tensor elem info` with the name `()f`); nothing for an expression that is not a call or for an internal call (`:...`). `check expr` of `a @ b` adds it for each operand, so the lowering knows that a call gives Reals (1.1.12). | |
+| `tensor elem info` | 1387 | For a tensor type: gives the fact `fn\|name\|K` with K from `tensor elem kind`. For other types: nothing. | |
+| `param tensor infos` | 1407 | The facts of the variables that the parameter patterns bind. The comment: every variable a parameter pattern binds records the element kind of its tensor type, wherever it sits: alone, in a shape pattern, a tuple, a list cons, `Some` or any constructor (lowering reads a packed Tensor[U8] by bytes only with that fact, FR-COMP-022). | Not a tail call. |
+| `pat tensor info` | 1391 | The facts of one pattern with its type; goes into `:tensor-pat:`, tuples, cons and constructors: on a type with arguments (`Some t` on a `Maybe Tensor[U8]`, `Full t` on a `Box Tensor[U8]`) the argument types come from `con ctor params`, on another type from `ctor param types for`. | Up to 1.1.25 only `Some` had its clause: `Full t` on a `Box Tensor[U8]` was read by words and the read went out of range (tensors/bytes_in_a_declared_type_with_arguments). |
+| `drop tensor infos` | 163 | Gives the errors without the facts (`TypeFact`), in order. | Tail call over the whole result list; one reverse. |
+| `tensor infos of` | 3570 | Adds the text of each fact (`TypeFact`) to `acc`. | Tail call over the whole result list. The facts come out in reverse order. |
+| `typed tensor with check` | 1874 | For `Tensor[T * dims] with v` (or the default value of `T`, FR-COMP-020 §6): checks `v`, checks the inner call, and gives the tensor type with element `T`. | `v` is checked twice: alone, and as the first argument of the inner call. |
+| `tensor with value errs` | 1866 | `v` must have the element type: error "cannot fill a tensor of T with V". | |
+| `tensor from list result` | 1883 | A list gives a tensor of its element type (unknown element for `[]`). Not a list: error "tensor from list expects a list, got ...". | |
+| `word builtin bits` | 2451 | 16, 32 or 64 for `tensor_put_le16/32/64`, `tensor_put_be16/32/64`, `tensor_get_le16/32/64`, `tensor_get_be16/32/64`; 0 for another name. The comment (FR-COMP-031): `tensor put le32 dst off stride src` and `tensor get be64 src off stride n`. | Up to 12 string comparisons for another name. `check expr` calls it for every call with four arguments, twice when it is a word builtin. |
+| `word elem ty` | 2479 | The element type of a word: 16 `U16`, 32 `U32`, else `Int`. | |
+| `word builtin result` | 2490 | With four argument types (bytes, offset, stride, last): a `put` gives `Unit` and checks the last as the source tensor; a `get` gives a tensor of the word type and checks the last as an Int. | |
+| `word shown name` | 2466 | The builtin's name as the user writes it, for messages (`shown fn name loop`, `decode literal underscores`, parser.ridgun). | |
+| `word bytes errs` | 2469 | The first argument must be a `Tensor[U8]`: error "<name> works on the bytes of a Tensor[U8], got ...". | |
+| `word int errs` | 2474 | An argument must be an Int: error "<name> takes Ints for the place, the step and the number of words, got ...". | |
+| `word src errs` | 2484 | The source of a `put` must be a tensor of the word's element class: error "<name> takes a tensor of U16, got ..." (or `U32`, `Int`). | |
+| `tensor bytes result` | 1925 | `tensor bytes` gives a `Tensor[U8]`; an argument that is not a packed tensor: error "tensor bytes expects a Tensor[U8], Tensor[U16] or Tensor[U32], got ...". | `builtin fn types` lists `tensor_bytes` with a tensor of any element; this clause is stricter. |
+| `is group elem` | 1892 | True for the element of a group: `Int` and `TyVar "U64"` (a group of 64-bit elements is a tensor of Int), and every packed element (`is packed elem`). | |
+| `group pick result` | 1897 | Groups (FR-COMP-034: a group is a tensor of U8, U16 or U32, or one of U64, which is a tensor of Int). `group pick` gives a group of the same elements (`is group elem`); a tensor of another element or a non-tensor: error "<what> needs a group of U8, U16, U32 or U64, got ...". | |
+| `group as result` | 1908 | `group as u8/u16/u32/u64` gives a tensor of that element (`group as elem`: `Int` for `u64`), the same bytes read with that width. The argument must be a tensor whose element is a group element (`is group elem`); else error "group as needs a group of U8, U16, U32 or U64, got ...". | `group as u64` is no longer only for the variant of a processor operation. |
+| `group literal elem` | 2497 | Maps `group_u8`, `group_u16`, `group_u32`, `group_u64` to "U8", "U16", "U32", "U64"; "" for another name. Comment: a group written in the source, `group u32 [1, 2, 3, 4]`. | `check expr` calls it for every call with one argument that no earlier clause takes, twice when the name is one of the four. |
+| `group literal result` | 2509 | The type of a group written with its numbers: a tensor of the element (`group as elem`). Errors: a list of fewer than 1 or more than 64 items ("a group written with its numbers has 1 to 64 of them"); an item that is not an Int literal ("... holds numbers written in the source, not names or other expressions"); an argument that is not a list in brackets ("... takes a list of them in brackets"). | `list len` runs twice on the list. |
+| `all int literals` | 2504 | True when every expression of a list is an `EInt`. | Tail call. |
+| `group as elem` | 1904 | The element type of a group by its name: `TyInt` for "U64", `TyVar e` for the others. | |
+| `tensor words result` | 1930 | `tensor u16 from bytes` / `tensor u32 from bytes` give a tensor of that element; the argument must be a `Tensor[U8]`: error "tensor <E> from bytes expects a Tensor[U8], got ...". | |
+| `tensor interleave result` | 1935 | A list of tensors gives a tensor of their element type; elements that are not numbers: "tensor interleave needs tensors of numbers, got tensors of E"; not a list of tensors: "tensor interleave expects a list of tensors, got ...". | |
+| `tensor to list result` | 1948 | A tensor gives a list of its element read type; else error "tensor to list expects a tensor, got ...". | |
+| `tensor literal errs` | 2564 | An item of a tensor literal that is not a number, a list of numbers, a `TyVar` or a tensor: error "a tensor literal holds numbers, not T; use 'tensor from list' for other element types". | Stops at the first error. |
+| `tensor literal elem` | 2548 | The element type of a literal: `Real` when all leaves are `Real` (also in its rows), `Int` when all are `Int`; else the unknown element (empty, or items of an open type). | Counts the leaves up to four times. |
+| `tensor literal mix errs` | 2570 | A literal with both `Int` and `Real` leaves: error "a tensor literal mixes Int and Real elements; write every element as a Real (1.0, not 1)". | Counts the leaves twice. |
+| `literal leaf count` | 2541 | Counts the items whose leaf type is the given one. | Not a tail call. |
+| `literal leaf is` | 2535 | 1 when the type, or the element of the list type, is the given one (`Int` or `Real`); else 0. | |
+| `tensor literal elem ok` | 2554 | True for `Int`, `Real`, a list of an allowed type, any `TyVar`, a tensor. | |
+| `fst list tys` | 2532 | Gives the types of a (types, errors) pair. | |
 
 ## The lifted lambdas and alternatives, typed by unification (ADR-0029 step 2, 1.1.24)
 Each function that calls or names a lifted function (`__rg_lambda_<k>`) is walked by `infer function` (docs/compiler/infer.md, `walk.ridgun`) with its signature. The solved types become the signatures of the lifted functions; a type still unknown keeps the letter of the parser. They replace, in 1.1.24, the `:lamret:`, `:lamval:` and `:lamargs:` entries, the type `_lamv` and the functions that made them (`lambda ret binds`, `lambda val bind`, `probe param types`, `with lambda ret`, `with lambda arg facts`, `lamarg facts`, `check lambdas typed`, `lambda order`, `lambda checked ret`, `first known type`, `cases result types`), where the first type known decided and the order of the branches changed the type (RG-125, FINDINGS A58).
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is sig letter` | 878 | A name of one capital letter: a variable of a signature. | |
-| `is name char` | 881 | A letter or a digit. | |
-| `plain name from` | 884 | Whether the text from a position holds letters and digits only. | |
-| `is plain type name` | 891 | A capital, then letters and digits (`Channel`, `Agent`). | |
-| `tyvar to itype` | 898 | A `TyVar` as an `IType`: a signature letter is `IVar`; a name of a type (`U8`, `Channel`) is `ICon name []`; `_any`, `_empty` and any other form are `IVar "_<place>"`, renewed as an unknown at each use. Declared types are `TyCon` and go through `rtype to itype`. | |
-| `rtypes to itypes` | 862 | `rtype to itype` on each type of a list, each with its own place. | |
-| `rtype to itype` | 906 | An `RType` as an `IType`: a `TyCon` is `ICon name args`, with or without arguments (a type with parameters written without them takes any, `unify`); a Char is a String; a tuple is `ICon "Tuple"`; a tensor is `ICon "Tensor" [element]` (its packing and dimensions stay with the checker, `tensor facts agree`); a variadic type and a `TyOneOf` are unknown. | Walks the whole type. |
-| `itypes to rtypes` | 814 | `itype to rtype` on each type of a list. | |
-| `itype to rtype` | 818 | Back: the same forms; a declared name without arguments through `qualify declared adt`; a name with arguments (`Maybe`, `Box`, `Pair`) is `TyCon name args`; a tensor without dimensions; an unknown or a variable left is `_any`. | |
-| `itype param or` | 834 | A parameter or result of a lifted function: the solved type, or the letter of the parser when the walk left it unknown. | |
-| `lifted params of` | 838 | `itype param or` on each parameter. | |
-| `bound rtype` | 802 | The type of a `(found, type)` pair. | |
-| `lifted sig of` | 842 | The solved signature of a lifted function, when the walk gave a function of as many parameters; else its signature with letters. | |
-| `lifted binds of` | 849 | The solved signature of each lifted function one walk reached, as binds. | |
-| `bind arity` | 928 | The number of parameters of a bind of a function; 0 for a value. | |
-| `bind rtype` | 921 | The type of a bind. | |
-| `infer pick one` | 924 | The type of the one bind of a name; with none or several, an unknown. | |
-| `infer pick` | 934 | The signature of a name for `n` arguments: the one bind of that arity, else the one bind of the name; else an unknown. | `filter` over the binds of one name. |
-| `infer look` | 941 | The `look` given to the walk: the binds of a name among the locals of the program, then among its functions. | Two map searches. |
-| `lifted clause map` | 959 | The lifted functions by name, with their clauses. | One pass over the functions. |
-| `infer one function` | 944 | Walks one function with its signature (`infer function`), with `infer look` as `look`. | |
-| `inner type errors` | 855 | The errors of the walk inside lifted clauses as type errors of the function walked: "the clauses of a lambda or of alternatives: two types that must be one: String and Int" (FINDINGS A59). | |
-| `add inferred` | 858 | Adds the binds and the errors of one walk. | |
-| `fndef mentions lifted` | 811 | Whether a clause of the function calls or names a lifted function (`cases mention lifted`). | Walks the body once. |
-| `infer lifted acc` | 951 | Walks each ordinary function that calls or names a lifted one; gives the solved binds and the errors. | Only those functions are walked. |
-| `inferred binds` | 970 | The binds of the result of `infer lifted acc`. | |
-| `inferred errors` | 3134 | The errors of the result of `infer lifted acc`. | |
-| `put lifted binds` | 966 | Each lifted function with its solved signature in place of the one with letters only. | One map put for each. |
-| `lifted function errs` | 3123 | The check of one lifted function with its signature in the map: the signature markers, then `check function typed`. | |
-| `check lifted functions` | 3128 | `lifted function errs` on each lifted function. | |
-| `check function typed` | 3104 | The check of one function with the types of its parameters and result given: the names it refers to, its two short environments, its cases. | Taken out of `check one function` in 1.1.24. |
+| `is sig letter` | 879 | A name of one capital letter: a variable of a signature. | |
+| `is name char` | 882 | A letter or a digit. | |
+| `plain name from` | 885 | Whether the text from a position holds letters and digits only. | |
+| `is plain type name` | 892 | A capital, then letters and digits (`Channel`, `Agent`). | |
+| `tyvar to itype` | 899 | A `TyVar` as an `IType`: a signature letter is `IVar`; a name of a type (`U8`, `Channel`) is `ICon name []`; `_any`, `_empty` and any other form are `IVar "_<place>"`, renewed as an unknown at each use. Declared types are `TyCon` and go through `rtype to itype`. | |
+| `rtypes to itypes` | 863 | `rtype to itype` on each type of a list, each with its own place. | |
+| `rtype to itype` | 907 | An `RType` as an `IType`: a `TyCon` is `ICon name args`, with or without arguments (a type with parameters written without them takes any, `unify`); a Char is a String; a tuple is `ICon "Tuple"`; a tensor is `ICon "Tensor" [element]` (its packing and dimensions stay with the checker, `tensor facts agree`); a variadic type and a `TyOneOf` are unknown. | Walks the whole type. |
+| `itypes to rtypes` | 815 | `itype to rtype` on each type of a list. | |
+| `itype to rtype` | 819 | Back: the same forms; a declared name without arguments through `qualify declared adt`; a name with arguments (`Maybe`, `Box`, `Pair`) is `TyCon name args`; a tensor without dimensions; an unknown or a variable left is `_any`. | |
+| `itype param or` | 835 | A parameter or result of a lifted function: the solved type, or the letter of the parser when the walk left it unknown. | |
+| `lifted params of` | 839 | `itype param or` on each parameter. | |
+| `bound rtype` | 803 | The type of a `(found, type)` pair. | |
+| `lifted sig of` | 843 | The solved signature of a lifted function, when the walk gave a function of as many parameters; else its signature with letters. | |
+| `lifted binds of` | 850 | The solved signature of each lifted function one walk reached, as binds. | |
+| `bind arity` | 929 | The number of parameters of a bind of a function; 0 for a value. | |
+| `bind rtype` | 922 | The type of a bind. | |
+| `infer pick one` | 925 | The type of the one bind of a name; with none or several, an unknown. | |
+| `infer pick` | 935 | The signature of a name for `n` arguments: the one bind of that arity, else the one bind of the name; else an unknown. | `filter` over the binds of one name. |
+| `infer look` | 942 | The `look` given to the walk: the binds of a name among the locals of the program, then among its functions. | Two map searches. |
+| `lifted clause map` | 960 | The lifted functions by name, with their clauses. | One pass over the functions. |
+| `infer one function` | 945 | Walks one function with its signature (`infer function`), with `infer look` as `look`. | |
+| `inner type errors` | 856 | The errors of the walk inside lifted clauses as type errors of the function walked: "the clauses of a lambda or of alternatives: two types that must be one: String and Int" (FINDINGS A59). | |
+| `add inferred` | 859 | Adds the binds and the errors of one walk. | |
+| `fndef mentions lifted` | 812 | Whether a clause of the function calls or names a lifted function (`cases mention lifted`). | Walks the body once. |
+| `infer lifted acc` | 952 | Walks each ordinary function that calls or names a lifted one; gives the solved binds and the errors. | Only those functions are walked. |
+| `inferred binds` | 971 | The binds of the result of `infer lifted acc`. | |
+| `inferred errors` | 3136 | The errors of the result of `infer lifted acc`. | |
+| `put lifted binds` | 967 | Each lifted function with its solved signature in place of the one with letters only. | One map put for each. |
+| `lifted function errs` | 3125 | The check of one lifted function with its signature in the map: the signature markers, then `check function typed`. | |
+| `check lifted functions` | 3130 | `lifted function errs` on each lifted function. | |
+| `check function typed` | 3106 | The check of one function with the types of its parameters and result given: the names it refers to, its two short environments, its cases. | Taken out of `check one function` in 1.1.24. |
 
 Functions documented: 410
 
