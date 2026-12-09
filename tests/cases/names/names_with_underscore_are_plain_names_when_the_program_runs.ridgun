@@ -1,0 +1,21 @@
+-- @tests TS-COMP-005
+-- aspect: speed, memory
+-- case: names written with `_` cost nothing when the program runs: a million turns with a parameter `the_i`, a field `the_size` and calls of `the size` (spelled `the__U__i`, `the__U__size` and `the_size` inside the compiler) are plain reads and calls, take little time and leave the memory where it was (the sum of i mod 7 for a million i is 2999997, and the field adds 5)
+-- source: FINDINGS A71, A72; ADR-0031 rule 4, `encode binder`
+-- max-rss-mb: 20
+-- max-ms: 4000
+-- expect-output:
+--   3000002
+
+type Box = the_size: Int
+
+fn :: the size Int => Int
+      the size n =  n % 7
+
+fn :: turns Int Int Int Box => Int
+      turns the_i n acc b =
+        | the_i >= n => acc + (the_size b)
+        | otherwise => turns (the_i + 1) n (acc + (the size the_i)) b
+
+fn :: main => ()
+      main =  echo (turns 0 1000000 0 (Box 5))

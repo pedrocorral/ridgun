@@ -1363,14 +1363,14 @@ fn :: is hadamard bop RBinOp => Bool
 fn :: one letter sub at String Int => Int
       one letter sub at v n =
         | n < 7 or (str contains v ".") => 0 - 1
-        | (str slice v (n - 6) (n - 1)) != "__U__" => 0 - 1
+        | (str slice v (n - 6) (n - 1)) != "__S__" => 0 - 1
         | (str char at v (n - 1)) < 105 or (str char at v (n - 1)) > 108 => 0 - 1
-        | str contains (str slice v 0 (n - 6)) "__U__" => 0 - 1
+        | str contains (str slice v 0 (n - 6)) "_" => 0 - 1
         | otherwise => n - 6
 
 -- ── Fused element-wise expressions (FR-COMP-031, ast.ridgun) ──
 -- An operand of an element-wise operator is a tensor read (`a_ij`, or `a_k`: a name that is not a
--- local and ends in one subscript letter reaches here as `a__U__k`), a fused node, an integer or
+-- local and ends in one subscript letter after a local reaches here as `a__S__k`, `one letter read at`), a fused node, an integer or
 -- any other expression, which is then a number.
 fn :: one letter sub String => Int
       one letter sub v =
@@ -3116,18 +3116,6 @@ fn :: collect type arities [RTypeDef] => [RArityEntry]
 fn :: str set has (RNameMap Bool) String => Bool
       str set has t s =  name map has t s
 
-fn :: field markers of [RField] (RNameMap Bool) => [RArityEntry]
-      field markers of [] _ = []
-      field markers of ((TypeField fname _ _):fs) fn_names =
-        | (str contains (ident base name fname) "_") and (not (str set has fn_names (ident base name fname))) =>
-          [ArityEntry ("." + (ident base name fname)) 1 []] :: (field markers of fs fn_names)
-        | otherwise => field markers of fs fn_names
-
-fn :: field marker arities [RTypeDef] (RNameMap Bool) => [RArityEntry]
-      field marker arities [] _ = []
-      field marker arities ((TypeDef _ _ _ fields):ts) fn_names =
-        (field markers of fields fn_names) :: (field marker arities ts fn_names)
-
 fn :: str set add (RNameMap Bool) String => RNameMap Bool
       str set add t s =  name map put first t s True
 
@@ -3387,20 +3375,13 @@ fn :: longest joined words [RExpr] [RArityEntry] (String => Int) Int String Int 
 fn :: joined fn ref words [RExpr] [RArityEntry] (String => Int) => Int
       joined fn ref words es arities found =  longest joined words es arities found 0 "" 0
 
--- The arity of a name made by joining words: a record field is not such a name (`has word prefix`).
-fn :: lookup word arity [RArityEntry] String => Int
-      lookup word arity arities name =
-        | (lookup arity arities ("." + name)) >= 0 => 0 - 1
-        | otherwise => lookup arity arities name
-
 -- The words of a function given as a value without parentheses (`xs map add one to the number`)
 -- are joined into its name: the longest declared name the words start with, of any length. Up to
 -- 1.1.3 only names of 2, 3 and 4 words were tried, and a name of 5 words or more stayed separate
--- words and broke the call. `collapse fn ref args` asks `lookup word arity` (a record field of
--- that name does not count), `take one fn ref` asks `lookup arity`.
+-- words and broke the call. A field is never such a name: its `_` is spelled `__U__` (`encode binder`).
 fn :: collapse fn ref args [RExpr] [RArityEntry] => [RExpr]
       collapse fn ref args [] _ = []
-      collapse fn ref args es arities =  collapse at es (joined fn ref words es arities (n => lookup word arity arities n)) arities
+      collapse fn ref args es arities =  collapse at es (joined fn ref words es arities (n => lookup arity arities n)) arities
 
 fn :: maybe collapse args [RExpr] Int [RArityEntry] => [RExpr]
       maybe collapse args args expected_ar arities =
@@ -3567,20 +3548,6 @@ fn :: is std builtin String             => Bool
       is std builtin ":tensor-map-elems-in:" = True
       is std builtin _                  =  False
 
-fn :: drop arity key [RArityEntry] String => [RArityEntry]
-      drop arity key [] _ = []
-      drop arity key ((ArityEntry k v t):rest) target =
-        | k == target and v >= 0 => drop arity key rest target
-        | otherwise => [ArityEntry k v t] :: (drop arity key rest target)
-
--- Words joined into one name (`v n` read as `v_n`) name a function, never a record field: a field is
--- written with its underscore (ColdGrid report 2026-11-19, case 4). A field that no function shares
--- its name with has a marker entry `.name`; the joined name is then looked for without that field.
-fn :: has word prefix [RArityEntry] String => Bool
-      has word prefix arities pref =
-        | (lookup arity arities ("." + pref)) < 0 => has arity prefix arities pref
-        | otherwise => has arity prefix (drop arity key arities pref) pref
-
 fn :: join op word String String => String
       join op word ""     w      =  w
       join op word cur    w      =  cur + "_" + w
@@ -3687,7 +3654,7 @@ fn :: can complete op [RArityEntry] String [RExpr] => Bool
       can complete op arities cand [] = (lookup arity arities cand) >= 0
       can complete op arities cand ((EVar w):rest) =
         | (lookup arity arities cand) >= 0 => True
-        | has word prefix arities (join op word cand w) => can complete op arities (join op word cand w) rest
+        | has arity prefix arities (join op word cand w) => can complete op arities (join op word cand w) rest
         | otherwise => can complete op arities cand rest
       can complete op arities cand (_:rest) =
         | (lookup arity arities cand) >= 0 => True
@@ -3710,7 +3677,7 @@ fn :: extract mixfix call String [RExpr] [RArityEntry] [RExpr] [Bool] => String 
         w_cands = filter arity prefix loop arities w (str len w)
         extract mixfix start w rest arities w_cands operands sh
       extract mixfix call cur_name ((EVar w):rest) arities operands sh =
-        | (not ((is std builtin cur_name) and (expr list count operands) > 0)) and (has word prefix arities (join op word cur_name w)) and (can complete op arities (join op word cur_name w) rest) =>
+        | (not ((is std builtin cur_name) and (expr list count operands) > 0)) and (has arity prefix arities (join op word cur_name w)) and (can complete op arities (join op word cur_name w) rest) =>
           longer name or operand w rest arities operands sh cur_name (extract mixfix call (join op word cur_name w) rest arities operands (sh :: [False]))
         | otherwise => extract mixfix call cur_name rest arities (operands :: [EVar w]) (sh :: [True])
       extract mixfix call cur_name (arg:rest) arities operands sh =
@@ -3762,7 +3729,7 @@ fn :: fold echo args [RExpr]  [RArityEntry] => [RExpr]
 fn :: has longer arity in rest [RArityEntry] String [RExpr] Int => Bool
       has longer arity in rest _ _ [] _ = False
       has longer arity in rest arities fn_name ((EVar w):rest) idx =
-        | (not (is upper ident w)) and (has word prefix arities (fn_name + "_" + w)) and (can complete op arities (fn_name + "_" + w) rest) and (idx == 0 or (expr list count rest) > 0 or (lookup arity arities (fn_name + "_" + w)) == idx) => True
+        | (not (is upper ident w)) and (has arity prefix arities (fn_name + "_" + w)) and (can complete op arities (fn_name + "_" + w) rest) and (idx == 0 or (expr list count rest) > 0 or (lookup arity arities (fn_name + "_" + w)) == idx) => True
         | otherwise => has longer arity in rest arities fn_name rest (idx + 1)
       has longer arity in rest arities fn_name (_:rest) idx =
         has longer arity in rest arities fn_name rest (idx + 1)
@@ -3992,7 +3959,7 @@ fn :: reduce infix op step RExpr String [RExpr] [RArityEntry] (String, [RExpr], 
 
 fn :: consume op words String [RExpr] [RArityEntry] [Bool] => String [RExpr] [Bool]
       consume op words cur rest arities sh =  rest ->
-        | (EVar w):rest2 and (not (str starts with w "__lambda_")) and (has word prefix arities (cur + "_" + w)) and (can complete op arities (cur + "_" + w) rest2) =>
+        | (EVar w):rest2 and (not (str starts with w "__lambda_")) and (has arity prefix arities (cur + "_" + w)) and (can complete op arities (cur + "_" + w) rest2) =>
           consume op words (cur + "_" + w) rest2 arities (sh :: [False])
         | otherwise => (cur, rest, sh)
 
@@ -4562,7 +4529,7 @@ fn :: normalize fns RProgram (RNameMap [Bool]) RReadScopes => [RFnDef]
         poly_arities = collect poly type arities tys
         fns0 = collapse fndef poly params fns poly_arities []
         fns1, scopes1 = lift fndef list lambdas fns0 0 [] [] scopes
-        raw_arities = (collect fn arities fns1 tmap) :: (collect type arities tys) :: (field marker arities tys (fn base name set fns1 NameMapEmpty))
+        raw_arities = (collect fn arities fns1 tmap) :: (collect type arities tys)
         arities = (filter zero arities raw_arities) :: (filter nonzero arities raw_arities)
         pmap = build prep trie arities 0 NameMapEmpty
         norm fndef list fns1 pmap scopes1
@@ -4700,27 +4667,79 @@ fn :: is compiler builtin ident String => Bool
         (is std builtin s) or ((str int map lookup (builtin arity map) s) >= 0)
 
 fn :: should encode base underscores String String [String] (RNameMap Bool) Bool => Bool
-      should encode base underscores v base locals field_names encode_builtins =
+      should encode base underscores v base locals fn_names encode_builtins =
         | not (str contains base "_") => False
         | (str starts with base "__") or (str starts with base ":") => False
-        | (list contains locals v) or (list contains locals base) => False
-        | (is subscript ident v) and ((is upper ident v) or (list contains locals (extract fst str (split subscript v)))) => False
-        | str set has field_names base => False
+        | list contains locals (encode literal underscores v) => True
+        | (is subscript ident v) and ((is upper ident v) or (is tensor base (extract fst str (split subscript v)) locals fn_names)) => False
         | (not encode_builtins) and (is compiler builtin ident base) => False
         | otherwise => True
 
 fn :: should encode ident underscores String [String] (RNameMap Bool) Bool => Bool
-      should encode ident underscores v locals field_names encode_builtins =
+      should encode ident underscores v locals fn_names encode_builtins =
         | v == "_" or v == "__" or v == "___" => False
         | is upper ident v => False
         | (str starts with v "__") or (str starts with v ":") => False
         | otherwise =>
           base = ident base name v
-          should encode base underscores v base locals field_names encode_builtins
+          should encode base underscores v base locals fn_names encode_builtins
+
+-- A name bound by a pattern, a parameter, `=`, `mut`, `where` or `-> v`, and a field: a `_` written in
+-- it is part of its spelling, as in the name of a function (ADR-0031 rule 4). The joined name `the size`
+-- is `the_size`; the local, the field or the function written `the_size` is `the__U__size`, so the two
+-- never meet (FINDINGS A71, A72). `_` alone is no name.
+fn :: encode binder String => String
+      encode binder s =
+        | s == "_" or s == "__" or s == "___" => s
+        | is upper ident s => s
+        | str starts with s "(" => "(" + (str join (map (p => encode binder p) (split raw comma strs (str slice s 1 ((str len s) - 1)))) ",") + ")"
+        | otherwise => encode literal underscores s
+
+fn :: encode pat RPattern => RPattern
+      encode pat (PatVar v) =  PatVar (encode binder v)
+      encode pat (PatSeqBind v) =  PatSeqBind (encode binder v)
+      encode pat (PatCons h t) =  PatCons (encode pat h) (encode pat t)
+      encode pat (PatTuple ps) =  PatTuple (map (p => encode pat p) ps)
+      encode pat (PatCtor c ps) =  PatCtor c (map (p => encode pat p) ps)
+      encode pat p =  p
+
+-- The pattern of an alternative, written as an expression (`expr as pattern`).
+fn :: encode pat expr RExpr => RExpr
+      encode pat expr (EVar v) =  EVar (encode binder v)
+      encode pat expr (ECall "__pctor__" (c:es)) =  ECall "__pctor__" ([c] :: (map (e => encode pat expr e) es))
+      encode pat expr (ECall "__pcons__" es) =  ECall "__pcons__" (map (e => encode pat expr e) es)
+      encode pat expr (ETuple es) =  ETuple (map (e => encode pat expr e) es)
+      encode pat expr e =  e
+
+-- What a subscript reads the elements of (FR-COMP-031): a local, or a function of the program with no
+-- parameters (`seed_i`).
+fn :: is tensor base String [String] (RNameMap Bool) => Bool
+      is tensor base b locals fn_names =  (list contains locals b) or (str set has fn_names b)
+
+-- `a_k`, one subscript letter after a tensor base `a` (no `_` in it) that is not itself a local: a read
+-- of the elements of `a`, spelled `a__S__k`. A local, a field and a function written `a_k` are
+-- `a__U__k`, and a joined name `a k` is `a_k`: the three never meet. The place of the `_`, or -1.
+fn :: one letter read at String [String] (RNameMap Bool) => Int
+      one letter read at v locals fn_names =
+        | (into split at v) != ((str len v) - 2) => 0 - 1
+        | str contains (str slice v 0 (into split at v)) "_" => 0 - 1
+        | not (is tensor base (str slice v 0 (into split at v)) locals fn_names) => 0 - 1
+        | (list contains locals v) or (list contains locals (encode binder v)) => 0 - 1
+        | otherwise => into split at v
+
+-- The name a statement `v = e` or `mut v = e` binds: `a_i` after a tensor base `a` keeps its spelling,
+-- so the type checker can say that it writes the elements of `a` (FR-COMP-031 point 16, `with tensor
+-- name errs`), and its later uses find it (`encode ident underscores`). Any other name: `encode binder`.
+fn :: bind spelling String [String] (RNameMap Bool) => String
+      bind spelling v locals fn_names =
+        | (into split at v) > 0 and (not (str contains (str slice v 0 (into split at v)) "_")) and (is tensor base (str slice v 0 (into split at v)) locals fn_names) => v
+        | otherwise => encode binder v
 
 fn :: encode ident underscores String [String] (RNameMap Bool) Bool => String
-      encode ident underscores v locals field_names encode_builtins =
-        | not (should encode ident underscores v locals field_names encode_builtins) => v
+      encode ident underscores v locals fn_names encode_builtins =
+        | list contains locals v => v
+        | (one letter read at v locals fn_names) > 0 => (str slice v 0 (one letter read at v locals fn_names)) + "__S__" + (str slice v ((str len v) - 1) (str len v))
+        | not (should encode ident underscores v locals fn_names encode_builtins) => v
         | str contains v "." =>
           (ident mod prefix v) + "." + (encode literal underscores (ident base name v))
         | otherwise => encode literal underscores v
@@ -4729,6 +4748,8 @@ fn :: encode lambda args underscores [RExpr] [String] (RNameMap Bool) (RNameMap 
       encode lambda args underscores [] _ _ _ _ = []
       encode lambda args underscores (body_e:[]) locals field_names fn_names encode_builtins =
         [encode expr underscores body_e locals field_names fn_names encode_builtins]
+      encode lambda args underscores ((EStr p):rest) locals field_names fn_names encode_builtins =
+        [EStr (encode binder p)] :: (encode lambda args underscores rest locals field_names fn_names encode_builtins)
       encode lambda args underscores (p:rest) locals field_names fn_names encode_builtins =
         [p] :: (encode lambda args underscores rest locals field_names fn_names encode_builtins)
 
@@ -4736,7 +4757,7 @@ fn :: encode rec update args underscores [RExpr] [String] (RNameMap Bool) (RName
       encode rec update args underscores [] _ _ _ _ = []
       encode rec update args underscores ((EStr fname):val_e:rest) locals field_names fn_names encode_builtins =
         val1 = encode expr underscores val_e locals field_names fn_names encode_builtins
-        [EStr fname, val1] :: (encode rec update args underscores rest locals field_names fn_names encode_builtins)
+        [EStr (encode binder fname), val1] :: (encode rec update args underscores rest locals field_names fn_names encode_builtins)
       encode rec update args underscores (e:rest) locals field_names fn_names encode_builtins =
         [encode expr underscores e locals field_names fn_names encode_builtins] :: (encode rec update args underscores rest locals field_names fn_names encode_builtins)
 
@@ -4748,7 +4769,7 @@ fn :: encode expr list underscores [RExpr] [String] (RNameMap Bool) (RNameMap Bo
 -- name` gave a mark), `v` is not a new name: what follows reads the tensor.
 fn :: encode let underscores String String RExpr [RStmt] [String] (RNameMap Bool) (RNameMap Bool) Bool => [RStmt]
       encode let underscores name v e1 ss locals field_names fn_names encode_builtins =
-        | name == v => [StmtLet v e1] :: (encode stmt list underscores ss ([v] :: locals) field_names fn_names encode_builtins)
+        | name == v => [StmtLet (bind spelling v locals fn_names) e1] :: (encode stmt list underscores ss ([bind spelling v locals fn_names] :: locals) field_names fn_names encode_builtins)
         | otherwise => [StmtLet name e1] :: (encode stmt list underscores ss locals field_names fn_names encode_builtins)
 
 fn :: all subscript letters String Int Int => Bool
@@ -4793,13 +4814,13 @@ fn :: into mark name String String => String
 -- statements after it read the elements of `a`.
 fn :: into statement name String RExpr [String] => String
       into statement name v e locals =
-        | (into split at v) > 0 and (list contains locals (str slice v 0 (into split at v))) and (not (list contains locals v)) and (expr reads elements e) => into mark name (str slice v 0 (into split at v)) (str slice v ((into split at v) + 1) (str len v))
+        | (into split at v) > 0 and (list contains locals (str slice v 0 (into split at v))) and (not (list contains locals (encode binder v))) and (expr reads elements e) => into mark name (str slice v 0 (into split at v)) (str slice v ((into split at v) + 1) (str len v))
         | otherwise => v
 
 fn :: is encode pipe var target String [RStmt] [String] (RNameMap Bool) (RNameMap Bool) => Bool
       is encode pipe var target v ss locals field_names fn_names =
         | (v == "echo") or (is upper ident v) or (str contains v ".") or (is compiler builtin ident v) => False
-        | list contains locals v => True
+        | list contains locals (encode binder v) => True
         | (is subscript ident v) and ((is upper ident v) or (list contains locals (extract fst str (split subscript v)))) => True
         | (not (str set has field_names v)) and (not (str set has fn_names (encode literal underscores v))) => True
         | otherwise => stmt list mentions var ss v
@@ -4811,31 +4832,31 @@ fn :: encode stmt list underscores [RStmt] [String] (RNameMap Bool) (RNameMap Bo
         encode let underscores (into statement name v e1 locals) v e1 ss locals field_names fn_names encode_builtins
       encode stmt list underscores ((StmtMut v e):ss) locals field_names fn_names encode_builtins =
         e1 = encode expr underscores e locals field_names fn_names encode_builtins
-        [StmtMut v e1] :: (encode stmt list underscores ss ([v] :: locals) field_names fn_names encode_builtins)
+        [StmtMut (bind spelling v locals fn_names) e1] :: (encode stmt list underscores ss ([bind spelling v locals fn_names] :: locals) field_names fn_names encode_builtins)
       encode stmt list underscores ((StmtExpr e):ss) locals field_names fn_names encode_builtins =  e ->
         | ECall "__pipe__" (left_e:((EVar v):[])) and is encode pipe var target v ss locals field_names fn_names =>
           l1 = encode expr underscores left_e locals field_names fn_names encode_builtins
-          [StmtExpr (ECall "__pipe__" [l1, EVar v])] :: (encode stmt list underscores ss ([v] :: locals) field_names fn_names encode_builtins)
+          [StmtExpr (ECall "__pipe__" [l1, EVar (encode binder v)])] :: (encode stmt list underscores ss ([encode binder v] :: locals) field_names fn_names encode_builtins)
         | otherwise =>
           [StmtExpr (encode expr underscores e locals field_names fn_names encode_builtins)] :: (encode stmt list underscores ss locals field_names fn_names encode_builtins)
       encode stmt list underscores ((StmtIndexAssign t idxs e):ss) locals field_names fn_names encode_builtins =
-        [StmtIndexAssign t (encode expr list underscores idxs locals field_names fn_names encode_builtins) (encode expr underscores e locals field_names fn_names encode_builtins)] :: (encode stmt list underscores ss locals field_names fn_names encode_builtins)
+        [StmtIndexAssign (encode ident underscores t locals fn_names encode_builtins) (encode expr list underscores idxs locals field_names fn_names encode_builtins) (encode expr underscores e locals field_names fn_names encode_builtins)] :: (encode stmt list underscores ss locals field_names fn_names encode_builtins)
 
 fn :: encode where list underscores [RWhereBind] [String] (RNameMap Bool) (RNameMap Bool) Bool => [RWhereBind]
       encode where list underscores [] _ _ _ _ = []
       encode where list underscores ((WhereBind e v idxs):wbs) locals field_names fn_names encode_builtins =
-        [WhereBind (encode expr underscores e locals field_names fn_names encode_builtins) v idxs] :: (encode where list underscores wbs locals field_names fn_names encode_builtins)
+        [WhereBind (encode expr underscores e locals field_names fn_names encode_builtins) (encode binder v) idxs] :: (encode where list underscores wbs locals field_names fn_names encode_builtins)
 
 fn :: encode expr underscores RExpr [String] (RNameMap Bool) (RNameMap Bool) Bool => RExpr
-      encode expr underscores (EVar v) locals field_names _ encode_builtins =
-        EVar (encode ident underscores v locals field_names encode_builtins)
+      encode expr underscores (EVar v) locals field_names fn_names encode_builtins =
+        EVar (encode ident underscores v locals fn_names encode_builtins)
       encode expr underscores (ECall "__lambda__" args) locals field_names fn_names encode_builtins =
-        locals1 = collect lambda param strs args locals
+        locals1 = map (p => encode binder p) (collect lambda param strs args locals)
         ECall "__lambda__" (encode lambda args underscores args locals1 field_names fn_names encode_builtins)
       -- FR-COMP-038: the names an alternative's pattern binds are names of its condition and its result.
       encode expr underscores (ECall "__alternative__" (pe:cond:body:[])) locals field_names fn_names encode_builtins =
-        locals1 = locals :: (collect pat list bound vars [expr as pattern pe] [])
-        ECall "__alternative__" [pe, encode expr underscores cond locals1 field_names fn_names encode_builtins, encode expr underscores body locals1 field_names fn_names encode_builtins]
+        locals1 = locals :: (collect pat list bound vars [expr as pattern (encode pat expr pe)] [])
+        ECall "__alternative__" [encode pat expr pe, encode expr underscores cond locals1 field_names fn_names encode_builtins, encode expr underscores body locals1 field_names fn_names encode_builtins]
       encode expr underscores (ECall "__record_update__" (base_e:rest)) locals field_names fn_names encode_builtins =
         base1 = encode expr underscores base_e locals field_names fn_names encode_builtins
         ECall "__record_update__" ([base1] :: (encode rec update args underscores rest locals field_names fn_names encode_builtins))
@@ -4843,11 +4864,11 @@ fn :: encode expr underscores RExpr [String] (RNameMap Bool) (RNameMap Bool) Boo
         base1 = encode expr underscores base_e locals field_names fn_names encode_builtins
         ECall "__field_put__" ([base1] :: (encode rec update args underscores rest locals field_names fn_names encode_builtins))
       encode expr underscores (ECall fn_name args) locals field_names fn_names encode_builtins =
-        ECall (encode ident underscores fn_name locals field_names encode_builtins) (encode expr list underscores args locals field_names fn_names encode_builtins)
+        ECall (encode ident underscores fn_name locals fn_names encode_builtins) (encode expr list underscores args locals field_names fn_names encode_builtins)
       encode expr underscores (EBlock stmts) locals field_names fn_names encode_builtins =
         EBlock (encode stmt list underscores stmts locals field_names fn_names encode_builtins)
       encode expr underscores (EWhere body binds) locals field_names fn_names encode_builtins =
-        locals1 = collect where bound vars binds locals
+        locals1 = map (v => encode binder v) (collect where bound vars binds locals)
         EWhere (encode expr underscores body locals1 field_names fn_names encode_builtins) (encode where list underscores binds locals1 field_names fn_names encode_builtins)
       encode expr underscores e locals field_names fn_names encode_builtins =
         expr map kids e (x => encode expr underscores x locals field_names fn_names encode_builtins)
@@ -4860,10 +4881,11 @@ fn :: encode guard list underscores [RGuard] [String] (RNameMap Bool) (RNameMap 
 fn :: encode fn cases underscores [RFnCase] (RNameMap Bool) (RNameMap Bool) Bool => [RFnCase]
       encode fn cases underscores [] _ _ _ = []
       encode fn cases underscores ((FnCase pats guards body):cs) field_names fn_names encode_builtins =
-        locals = collect pat list bound vars pats []
+        pats1 = map (p => encode pat p) pats
+        locals = collect pat list bound vars pats1 []
         guards1 = encode guard list underscores guards locals field_names fn_names encode_builtins
         body1 = encode expr underscores body locals field_names fn_names encode_builtins
-        [FnCase pats guards1 body1] :: (encode fn cases underscores cs field_names fn_names encode_builtins)
+        [FnCase pats1 guards1 body1] :: (encode fn cases underscores cs field_names fn_names encode_builtins)
 
 fn :: encode scoped fn list [RScopedFn] (RNameMap Bool) (RNameMap Bool) Bool => [RScopedFn]
       encode scoped fn list [] _ _ _ = []
@@ -4875,6 +4897,16 @@ fn :: encode all scoped fns [RScopedFn] [RScopedType] => [RScopedFn]
         field_names = collect scoped type field names s_tys NameMapEmpty
         fn_names = collect scoped fn base names raw_s_fns NameMapEmpty
         encode scoped fn list raw_s_fns field_names fn_names False
+
+-- The fields of the types, spelled as their uses are (`encode binder`).
+fn :: encode scoped types [RScopedType] => [RScopedType]
+      encode scoped types sts =  map (st => encode scoped type st) sts
+
+fn :: encode scoped type RScopedType => RScopedType
+      encode scoped type (ScopedType m in_lib (TypeDef tn tps vs fs)) =  ScopedType m in_lib (TypeDef tn tps vs (map (f => encode field f) fs))
+
+fn :: encode field RField => RField
+      encode field (TypeField f t m) =  TypeField (encode binder f) t m
 
 fn :: pat list adt ctor [RPattern] => String
       pat list adt ctor []         =  ""
@@ -5973,16 +6005,6 @@ fn :: lookup scoped fn or field ctx String RModCtx => String
         | m0 and (str set has (ctx vis set ctx) m0) => base
         | otherwise => lookup scoped ff t3 base ""
 
--- A name written with an underscore (`tk_name`) that another module has as a record field stays as
--- written by the encoding pass, which cannot know the scope. Here the scope is known: when the
--- field is not in scope and a function of that exact name is, the name is the function's
--- (ColdGrid report 2026-11-19, case 1). The result is the resolved name of the function.
-fn :: head as written String RModCtx => String
-      head as written v ctx =
-        | (not (str contains v "_")) or (str contains v "__") or (str contains v ".") => v
-        | (lookup scoped fn or field ctx v ctx) != "" => v
-        | otherwise => default if empty (lookup scoped fn or field ctx (encode literal underscores v) ctx) v
-
 fn :: is mixfix reserved word String => Bool
       is mixfix reserved word "to" = True
       is mixfix reserved word "in" = True
@@ -6037,7 +6059,6 @@ fn :: resolve lower ident String String [String] RModCtx [RModAlias] [RModAlias]
             in_fn = str map get (ctx fn bst special_ff) v1
             in_fld = str map get (ctx field bst special_ff) v1
             default if empty in_fn (default if empty in_fld (default if empty (name through module v1 aliases (ctx fn bst special_ff)) (default if empty (name through module v1 aliases (ctx field bst special_ff)) v1)))
-          | v1 and (head as written v1 special_ff) != v1 => head as written v1 special_ff
           | v1 =>
             (lookup scoped fn or field ctx v1 special_ff) ->
               | "" and (is mixfix reserved word v1) => v1
@@ -6175,8 +6196,6 @@ fn :: rewrite call lower String [RExpr] String [String] RModCtx [RModAlias] [RMo
           m = ident mod prefix fn1
           base = ident base name fn1
           finish qual mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map (try consume mod words m base [] orig_args special_ff)
-        | (head as written fn1 special_ff) != fn1 =>
-          ECall (head as written fn1 special_ff) (rewrite arg list orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map)
         | otherwise =>
           finish scoped mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map (lookup scoped fn or field ctx fn1 special_ff, [], orig_args)
 
@@ -6539,11 +6558,11 @@ fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] [RModAlia
       resolve scoped state split raw_s_fns s_tys opq_decls aliases =
         | not (has any scoped mod raw_s_fns s_tys aliases) =>
           enc_s_fns = encode all scoped fns raw_s_fns s_tys
-          (Program (merge plain scoped fns enc_s_fns []) (merge plain scoped types s_tys [] NameMapEmpty), ReadScopes NameMapEmpty NameMapEmpty)
+          (Program (merge plain scoped fns enc_s_fns []) (merge plain scoped types (encode scoped types s_tys) [] NameMapEmpty), ReadScopes NameMapEmpty NameMapEmpty)
         | otherwise =>
           enc_s_fns = encode all scoped fns raw_s_fns s_tys
           s_fns = prune unreachable lib fns enc_s_fns
-          resolve scoped state encoded s_fns s_tys opq_decls aliases
+          resolve scoped state encoded s_fns (encode scoped types s_tys) opq_decls aliases
 
 fn :: without opaque markers [RScopedType] => [RScopedType]
       without opaque markers [] = []
@@ -7544,12 +7563,12 @@ fn :: locate syntax err src String String String String => String
 fn :: decode literal underscores loop String Int Int String => String
       decode literal underscores loop s pos len acc =
         | pos >= len => acc
-        | (pos + 5) <= len and (str slice s pos (pos + 5)) == "__U__" => decode literal underscores loop s (pos + 5) len (acc + "_")
+        | (pos + 5) <= len and ((str slice s pos (pos + 5)) == "__U__" or (str slice s pos (pos + 5)) == "__S__") => decode literal underscores loop s (pos + 5) len (acc + "_")
         | otherwise => decode literal underscores loop s (pos + 1) len (acc + (str slice s pos (pos + 1)))
 
 fn :: decode literal underscores String => String
       decode literal underscores s =
-        | not (str contains s "__U__") => s
+        | (not (str contains s "__U__")) and (not (str contains s "__S__")) => s
         | otherwise => decode literal underscores loop s 0 (str len s) ""
 
 fn :: locate syntax err in file String String String => String
@@ -9120,7 +9139,7 @@ fn :: filter non lib scoped fns [RScopedFn] => [RFnDef]
       filter non lib scoped fns ((ScopedFn _ True _ _):fs) = filter non lib scoped fns fs
       filter non lib scoped fns ((ScopedFn _ False fdef _):fs) = [fdef] :: (filter non lib scoped fns fs)
 
-fn :: finish strict user fns ([RScopedFn], [RScopedType], [RModAlias]) => [RFnDef]
+fn :: finish strict user fns ([RScopedFn], [RScopedType], [RModAlias]) => [RFnDef] (RNameMap Bool) (RNameMap Bool)
       finish strict user fns (raw_s_fns, s_tys, _) =
         field_names = collect scoped type field names s_tys NameMapEmpty
         fn_names = collect scoped fn base names raw_s_fns NameMapEmpty
@@ -9128,9 +9147,9 @@ fn :: finish strict user fns ([RScopedFn], [RScopedType], [RModAlias]) => [RFnDe
         -- module, the bodies of the libraries are not read again (up to 1.0.60 they were, all of
         -- them, before the unreached ones were dropped: 1.2 GB more for a program on five libraries)
         enc_s_fns = encode scoped fn list (keep non lib scoped fns raw_s_fns) field_names fn_names True
-        filter non lib scoped fns enc_s_fns
+        (filter non lib scoped fns enc_s_fns, fn_names, collect scoped type field names (encode scoped types s_tys) NameMapEmpty)
 
-fn :: parse strict user fns [RToken] => [RFnDef]
+fn :: parse strict user fns [RToken] => [RFnDef] (RNameMap Bool) (RNameMap Bool)
       parse strict user fns toks =
         finish strict user fns (parse items mod toks [] [] [] [] (tokens have user src marker toks))
 

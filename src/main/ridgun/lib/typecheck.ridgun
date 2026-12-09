@@ -3396,16 +3396,24 @@ fn :: strict hdr loop [RToken] [RTypeError] => [RTypeError]
 fn :: check strict hdr tokens [RToken]   => [RTypeError]
       check strict hdr tokens toks       =  strict hdr loop toks []
 
-fn :: strict ident call err String String => [RTypeError]
-      strict ident call err fn_name ident =
-        | str contains ident "__U__" =>
+-- The names the strict check of calls reads: the functions of the program, and the names that are no
+-- call in the function being checked: what it binds and the fields of the program (`strict bound names`).
+type RStrictNames = StrictNames (RNameMap Bool) (RNameMap Bool)
+
+-- A call of a function or a built-in written with `_`: not a name the function binds or a field, and
+-- the name as written is a function of the program, or with spaces it is one (`report_build_status`
+-- for `report build status`), or a built-in. Since 1.1.28 a local and a field written with `_` are
+-- spelled `__U__` like a function; they are told apart by what they are, not by the spelling.
+fn :: strict ident call err String RStrictNames String => [RTypeError]
+      strict ident call err fn_name (StrictNames fns nots) ident =
+        | (str contains ident "__U__") and (not (name map has nots (ident base name ident))) and ((name map has fns (ident base name ident)) or (name map has fns (decode literal underscores (ident base name ident))) or (is std builtin (decode literal underscores ident))) =>
           [TypeError fn_name ("strict mode: '_' is forbidden in function call '" + (decode literal underscores ident) + "'; use spaces instead")]
         | otherwise => []
 
-fn :: strict expr list errors [RExpr] String [RTypeError] => [RTypeError]
-      strict expr list errors [] _ acc = acc
-      strict expr list errors (e:es) fn_name acc =
-        strict expr list errors es fn_name (strict expr errors e fn_name acc)
+fn :: strict expr list errors [RExpr] String RStrictNames [RTypeError] => [RTypeError]
+      strict expr list errors [] _ _ acc = acc
+      strict expr list errors (e:es) fn_name fns acc =
+        strict expr list errors es fn_name fns (strict expr errors e fn_name fns acc)
 
 fn :: strict lone alternative err String [RExpr] => [RTypeError]
       strict lone alternative err fn_name alternatives =  alternatives ->
@@ -3423,24 +3431,24 @@ fn :: strict lone otherwise err String [RGuard] => [RTypeError]
 -- every function of the program: joined after each call came back, the errors of one function
 -- were copied once for each function before it, and every call waited for the next one.
 -- The order of the errors is the order of the source.
-fn :: strict expr errors RExpr String [RTypeError] => [RTypeError]
-      strict expr errors (EVar v) fn_name acc =
+fn :: strict expr errors RExpr String RStrictNames [RTypeError] => [RTypeError]
+      strict expr errors (EVar v) fn_name fns acc =
         -- `a_i`: a tensor read with one subscript (FR-COMP-031); a name that is not one is undefined
         | (one letter sub v) > 0 => acc
-        | otherwise => acc :: (strict ident call err fn_name v)
-      strict expr errors (ECall "__lambda__" args) fn_name acc =
-        strict expr list errors args fn_name acc
-      strict expr errors (ECall "__record_update__" (base_e:rest)) fn_name acc =
-        strict expr list errors rest fn_name (strict expr errors base_e fn_name acc)
-      strict expr errors (ECall "__field_put__" (base_e:rest)) fn_name acc =
-        strict expr list errors rest fn_name (strict expr errors base_e fn_name acc)
-      strict expr errors (ECall "__alternatives__" alternatives) fn_name acc =
-        strict expr list errors alternatives fn_name (acc :: (strict lone alternative err fn_name alternatives))
-      strict expr errors (ECall callee args) fn_name acc =
-        strict expr list errors args fn_name (acc :: (strict ident call err fn_name callee))
-      strict expr errors (EGuard gs) fn_name acc =
-        strict expr list errors (guard kids gs []) fn_name (acc :: (strict lone otherwise err fn_name gs))
-      strict expr errors e fn_name acc =  strict expr list errors (expr kids e) fn_name acc
+        | otherwise => acc :: (strict ident call err fn_name fns v)
+      strict expr errors (ECall "__lambda__" args) fn_name fns acc =
+        strict expr list errors args fn_name fns acc
+      strict expr errors (ECall "__record_update__" (base_e:rest)) fn_name fns acc =
+        strict expr list errors rest fn_name fns (strict expr errors base_e fn_name fns acc)
+      strict expr errors (ECall "__field_put__" (base_e:rest)) fn_name fns acc =
+        strict expr list errors rest fn_name fns (strict expr errors base_e fn_name fns acc)
+      strict expr errors (ECall "__alternatives__" alternatives) fn_name fns acc =
+        strict expr list errors alternatives fn_name fns (acc :: (strict lone alternative err fn_name alternatives))
+      strict expr errors (ECall callee args) fn_name fns acc =
+        strict expr list errors args fn_name fns (acc :: (strict ident call err fn_name fns callee))
+      strict expr errors (EGuard gs) fn_name fns acc =
+        strict expr list errors (guard kids gs []) fn_name fns (acc :: (strict lone otherwise err fn_name gs))
+      strict expr errors e fn_name fns acc =  strict expr list errors (expr kids e) fn_name fns acc
 
 -- Alternatives on a tuple of the parameters that can be written as clauses are written so: the clauses say
 -- the same with less, and `stable format` writes them (FR-COMP-038 Alternatives 12, the owner, 2026-12-06).
@@ -3450,10 +3458,10 @@ fn :: strict param alternatives err String [RPattern] [RGuard] RExpr => [RTypeEr
         | Nothing => []
       strict param alternatives err _ _ _ _ =  []
 
-fn :: strict case list errors [RFnCase] String [RTypeError] => [RTypeError]
-      strict case list errors [] _ acc = acc
-      strict case list errors ((FnCase pats gs body):cs) fn_name acc =
-        strict case list errors cs fn_name (strict expr errors body fn_name (strict expr list errors (guard kids gs []) fn_name (acc :: (strict lone otherwise err fn_name gs) :: (strict param alternatives err fn_name pats gs body))))
+fn :: strict case list errors [RFnCase] String RStrictNames [RTypeError] => [RTypeError]
+      strict case list errors [] _ _ acc = acc
+      strict case list errors ((FnCase pats gs body):cs) fn_name fns acc =
+        strict case list errors cs fn_name fns (strict expr errors body fn_name fns (strict expr list errors (guard kids gs []) fn_name fns (acc :: (strict lone otherwise err fn_name gs) :: (strict param alternatives err fn_name pats gs body))))
 
 fn :: has strict err for fn [RTypeError] String => Bool
       has strict err for fn [] _ = False
@@ -3468,10 +3476,41 @@ fn :: strict bare decl err String [RTypeError] => [RTypeError]
           [TypeError fname ("strict mode: '_' is forbidden in fn/op declaration '" + (decode literal underscores fname) + "'; use spaces instead")]
         | otherwise => []
 
-fn :: strict fndef list errors [RFnDef] [RTypeError] [RTypeError] => [RTypeError]
-      strict fndef list errors [] _ acc = acc
-      strict fndef list errors ((FnDef fname _ _ cases):fs) hdr_errs acc =
-        strict fndef list errors fs hdr_errs (strict case list errors cases fname (acc :: (strict bare decl err fname hdr_errs)))
+-- The names a function binds, added to `acc`: its patterns, `=`, `mut`, `where`, the parameters of its
+-- lambdas, the patterns of its alternatives and the names after `->` (all of them, in any block: the
+-- strict check asks only whether a name is one).
+fn :: strict bound names [RFnCase] (RNameMap Bool) => RNameMap Bool
+      strict bound names [] acc =  acc
+      strict bound names ((FnCase pats gs body):cs) acc =
+        strict bound names cs (strict bound list ([body] :: (guard kids gs [])) (str list to set (collect pat list bound vars pats []) acc))
+
+fn :: strict bound list [RExpr] (RNameMap Bool) => RNameMap Bool
+      strict bound list [] acc =  acc
+      strict bound list (e:es) acc =  strict bound list es (strict bound expr e acc)
+
+fn :: strict bound expr RExpr (RNameMap Bool) => RNameMap Bool
+      strict bound expr (EBlock stmts) acc =  strict bound stmts stmts acc
+      strict bound expr (EWhere body binds) acc =  strict bound list ([body] :: (where bound exprs binds)) (str list to set (collect where bound vars binds []) acc)
+      strict bound expr (ECall "__lambda__" args) acc =  strict bound list args (str list to set (collect lambda param strs args []) acc)
+      strict bound expr (ECall "__alternative__" (pe:rest)) acc =  strict bound list rest (str list to set (collect pat bound vars (expr as pattern pe) []) acc)
+      strict bound expr e acc =  strict bound list (expr kids e) acc
+
+fn :: strict bound stmts [RStmt] (RNameMap Bool) => RNameMap Bool
+      strict bound stmts [] acc =  acc
+      strict bound stmts ((StmtLet v e):ss) acc =  strict bound stmts ss (strict bound expr e (str set add acc v))
+      strict bound stmts ((StmtMut v e):ss) acc =  strict bound stmts ss (strict bound expr e (str set add acc v))
+      strict bound stmts ((StmtExpr (ECall "__pipe__" (l:((EVar v):[])))):ss) acc =  strict bound stmts ss (strict bound expr l (str set add acc v))
+      strict bound stmts ((StmtExpr e):ss) acc =  strict bound stmts ss (strict bound expr e acc)
+      strict bound stmts ((StmtIndexAssign _ idxs e):ss) acc =  strict bound stmts ss (strict bound list ([e] :: idxs) acc)
+
+fn :: where bound exprs [RWhereBind] => [RExpr]
+      where bound exprs [] =  []
+      where bound exprs ((WhereBind e _ _):wbs) =  [e] :: (where bound exprs wbs)
+
+fn :: strict fndef list errors [RFnDef] RStrictNames [RTypeError] [RTypeError] => [RTypeError]
+      strict fndef list errors [] _ _ acc = acc
+      strict fndef list errors ((FnDef fname _ _ cases):fs) (StrictNames fns fields) hdr_errs acc =
+        strict fndef list errors fs (StrictNames fns fields) hdr_errs (strict case list errors cases fname (StrictNames fns (strict bound names cases fields)) (acc :: (strict bare decl err fname hdr_errs)))
 
 fn :: strict dropped stmts [RStmt] String (RNameMap String) [RTypeError] => [RTypeError]
       strict dropped stmts [] _ _ acc =  acc
@@ -3518,8 +3557,8 @@ fn :: check strict tokens [RToken] => [RTypeError]
         -- 1.2 GB more to check than to build (libs, 2026-11-22).
         toks = expand cpu ops raw_toks [] True
         hdr_errs = check strict hdr tokens (user src tokens toks)
-        user_fns = parse strict user fns toks
-        hdr_errs :: (strict fndef list errors user_fns hdr_errs []) :: (strict dropped errs user_fns)
+        user_fns, fns, fields = parse strict user fns toks
+        hdr_errs :: (strict fndef list errors user_fns (StrictNames fns fields) hdr_errs []) :: (strict dropped errs user_fns)
 
 fn :: tensor infos of [RTypeError] [String] => [String]
       tensor infos of [] acc =  acc

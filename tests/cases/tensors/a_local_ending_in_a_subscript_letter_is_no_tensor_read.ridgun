@@ -1,0 +1,23 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours
+-- case: a local `hn_k` used in a sum is a number, not a read of the elements of `hn`; next to it `a_k`, after a parameter `a`, is a read of the elements of `a` (the read is spelled `a__S__k` and the local `hn__U__k`: up to 1.1.27 locals kept their `_`, and the read was told by the spelling `a__U__k`)
+-- source: FINDINGS A72; `one letter read at` (parser.ridgun)
+-- expect-output:
+--   Tensor(shape=[3], data=[3, 5, 7]) 47
+
+fn :: line Tensor[U64 * n] => Tensor[U64 * n]
+      line a =  (a_k * 2) + 1
+
+fn :: offsets Int => Int
+      offsets n =
+        hn_k = n + 2
+        hn_s = hn_k + 40
+        hn_s + 1
+
+fn :: main => ()
+      main =
+        t = Tensor[U64 * 3]
+        t_(0) = 1
+        t_(1) = 2
+        t_(2) = 3
+        echo (line t) (offsets 4)

@@ -1,0 +1,28 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: with `fn :: the size`, a parameter, a statement name, a lambda parameter and a field written `the_size` (or `the_x`) are names of their own: `the size the_size` calls `the size` with the local, `the_size b` reads the field, `b with the_size = 9` changes it (up to 1.1.27 a local `the_size` was the joined name `the size`, and the call did not build)
+-- source: FINDINGS A72; ADR-0031 rule 4, `encode binder`
+-- expect-output:
+--   20 30 [10, 20] 3 9 90
+
+type Box = the_size: Int
+
+fn :: the size Int => Int
+      the size n =  n * 10
+
+fn :: f Int => Int
+      f the_size =  the size the_size
+
+fn :: g Int => Int
+      g n =
+        the_size = n + 1
+        the size the_size
+
+fn :: h [Int] => [Int]
+      h xs =  xs map (the_x => the size the_x)
+
+fn :: main => ()
+      main =
+        b = Box 3
+        b2 = b with the_size = 9
+        echo (f 2) (g 2) (h [1, 2]) (the_size b) (the_size b2) (the size (the_size b2))

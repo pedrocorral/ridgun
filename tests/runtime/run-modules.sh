@@ -1131,6 +1131,13 @@ printf 'module :: c\n\nfn :: not empty [Int] => Int\n      not empty xs =  7\n\n
 printf 'import lib/b\nimport lib/c\n\nfn :: main => ()\n      main =  echo (b full [1]) (c val)\n' > main.ridgun
 runs "True 7"
 
+new a_field_of_a_module_not_seen_does_not_change_a_name_with_underscore
+mkdir -p lib
+printf 'module :: b\n\ntype Box = the_size: Int\n\nfn :: b val => Int\n      b val =  the_size (Box 3)\n' > lib/b.ridgun
+printf 'module :: c\n\nfn :: the size Int => Int\n      the size n =  n * 10\n\nfn :: c val => Int\n      c val =  (the size 4) + (the_size 5)\n' > lib/c.ridgun
+printf 'import lib/b\nimport lib/c\n\nfn :: main => ()\n      main =  echo (b val) (c val)\n' > main.ridgun
+refuses "the_size"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"
