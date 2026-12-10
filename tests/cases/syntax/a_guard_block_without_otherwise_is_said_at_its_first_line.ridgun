@@ -1,0 +1,16 @@
+-- @tests TS-COMP-038
+-- aspect: neighbours
+-- case: an error of a whole guard block (it has no `| otherwise`) is said at the `|` of its first guard, inside a function after another one
+-- source: ADR-0034; FR-COMP-038 Guards 5
+-- expect-build-error: .ridgun:12:9: a guard block covers every case
+
+fn :: f Int => Int
+      f n =  n + 1
+
+fn :: g Int => Int
+      g n =
+        | n > 0 => 1
+        | n < 0 => 2
+
+fn :: main => ()
+      main =  echo (g (f 1))

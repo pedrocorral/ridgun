@@ -1096,6 +1096,23 @@ runs "42 2000"
 
 # context: a name not imported with an operand, inside an operator and parentheses, is said so with
 # its words (the reader of 1.1.32 source read `scale by two` as `scale` of `by` and `two`).
+# targets: a syntax error in an imported file says that file, and its own line and column (ADR-0034; up to
+# 1.1.32 an error inside a body had no place, and one at the top level was searched in the text).
+new a_syntax_error_in_an_imported_file_says_that_file_and_line
+mkdir -p lib
+printf 'module :: helper\n\nfn :: twice Int => Int\n      twice n =  n * 2\n\nfn :: bad Int => Int\n      bad n =  ((() => n))\n' > lib/helper.ridgun
+printf 'import lib/helper\n\nfn :: main => ()\n      main =  echo (twice 2) (bad 1)\n' > main.ridgun
+refuses "helper.ridgun:7:17: zero-parameter lambda"
+
+# context: the lines of a file after its imports keep their numbers, though the text of each module is
+# pasted where it is imported (the loader marks where the file goes on, `@__rg_at__`).
+new a_syntax_error_after_the_imports_has_its_own_line
+mkdir -p lib
+printf 'module :: other\n\nfn :: one => Int\n      one =  1\n\nfn :: two => Int\n      two =  2\n' > lib/other.ridgun
+printf 'module :: third\n\nfn :: three => Int\n      three =  3\n' > lib/third.ridgun
+printf 'import lib/other\nimport lib/third\n\nfn :: g Int => Int\n      g n =\n        | n > 0 => one\n        | n < 0 => two\n\nfn :: main => ()\n      main =  echo (g 1) three\n' > main.ridgun
+refuses "main.ridgun:6:9: a guard block covers every case"
+
 new a_name_not_imported_with_an_operand_inside_an_expression_is_said_so
 mkdir -p lib
 printf 'module :: deep\n\nfn :: scale by two Int => Int\n      scale by two n =  n * 2\n' > lib/deep.ridgun

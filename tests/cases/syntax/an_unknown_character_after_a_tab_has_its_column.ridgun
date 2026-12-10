@@ -1,0 +1,10 @@
+-- @tests TS-COMP-038
+-- aspect: result
+-- case: an unknown character on a line that starts with a tab is said at its line and column (a tab is one column, as editors count)
+-- source: ADR-0034; FINDINGS A16
+-- expect-build-error: .ridgun:9:8: unknown character
+fn :: main => ()
+      main =
+        s = 1
+	t = 1 $ 2
+        echo s

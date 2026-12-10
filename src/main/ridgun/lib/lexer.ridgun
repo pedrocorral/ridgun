@@ -24,9 +24,9 @@ fn :: ends with opener RToken => Bool
       ends with opener _ =  False
 
 fn :: last code [RToken] => RToken
-      last code (TokNewline:rest) =  last code rest
+      last code ((TokNewline _):rest) =  last code rest
       last code (t:_) =  t
-      last code [] =  TokNewline
+      last code [] =  made newline
 
 fn :: next pipe option [LayLevel] Int => Bool
       next pipe option ((LayPipe k False):_) c =  k == c
@@ -109,12 +109,12 @@ fn :: lay check indent Bool Int Int [RToken] => [RToken]
         | otherwise => out
       lay check indent False _ _ out =  out
 
-fn :: push newlines Int [RToken] => [RToken]
-      push newlines 0 out =  out
-      push newlines n out =  push newlines (n - 1) ([TokNewline] :: out)
+fn :: push newlines [RToken] [RToken] => [RToken]
+      push newlines [] out =  out
+      push newlines (h:hs) out =  [h] :: (push newlines hs out)
 
-fn :: lay with newlines Int ([LayLevel], [RToken]) => [LayLevel] [RToken]
-      lay with newlines n (levels, out) =  (levels, push newlines n out)
+fn :: lay with newlines [RToken] ([LayLevel], [RToken]) => [LayLevel] [RToken]
+      lay with newlines held (levels, out) =  (levels, push newlines held out)
 
 -- The ends of the levels a line closes go before the line breaks above it. The breaks are held back
 -- (`n`) until the first token of the line is known, so the ends are put on the tokens already
@@ -122,10 +122,10 @@ fn :: lay with newlines Int ([LayLevel], [RToken]) => [LayLevel] [RToken]
 -- put under them (`under newlines`), which copied every token written so far: the layout of the
 -- text of the compiler took 16 s of a build (FINDINGS B27). After a line that ends with an opener
 -- and a line not further right, the error token comes before the ends, as before.
-fn :: lay pop held [LayLevel] Int Int Bool Int Int [RToken] => [LayLevel] [RToken]
-      lay pop held levels c kind opener col n out =
-        | opener and (c <= col) => lay pop levels c kind (lay check indent opener c col (push newlines n out))
-        | otherwise => lay with newlines n (lay pop levels c kind out)
+fn :: lay pop held [LayLevel] Int Int Bool Int [RToken] [RToken] => [LayLevel] [RToken]
+      lay pop held levels c kind opener col held out =
+        | opener and (c <= col) => lay pop levels c kind (lay check indent opener c col (push newlines held out))
+        | otherwise => lay with newlines held (lay pop levels c kind out)
 
 fn :: pipe kind RToken => Int
       pipe kind TokPipe =  1
@@ -134,11 +134,11 @@ fn :: pipe kind RToken => Int
 
 -- The first token of a line, at column c, after n line breaks. A line at column 0 is a declaration:
 -- it ends every level; `type` starts a declaration whose `|` are variants.
-fn :: lay line RToken [RToken] [LayLevel] Int Int Bool Int [RToken] => [RToken]
-      lay line t rest levels col c intype n out =
+fn :: lay line RToken [RToken] [LayLevel] Int Int Bool [RToken] [RToken] => [RToken]
+      lay line t rest levels col c intype held out =
         intype2 = (c == 0 and (t == TokType)) or (c > 0 and intype)
         opener = ends with opener (last code out)
-        lay line kind t rest (lay pop held levels c (pipe kind t) opener col n out) c intype2 opener
+        lay line kind t rest (lay pop held levels c (pipe kind t) opener col held out) c intype2 opener
 
 fn :: lay close all [LayLevel] [RToken] => [RToken]
       lay close all [] out =  out
@@ -146,19 +146,20 @@ fn :: lay close all [LayLevel] [RToken] => [RToken]
       lay close all ((LayDouble _ _):rest) out =  lay close all rest ([TokDoublePipeDot] :: out)
       lay close all (LayParen:rest) out =  lay close all rest out
 
--- Line breaks: counted, and written with the first token of the next line (`lay line`).
-fn :: lay newlines Int [RToken] [LayLevel] Int Bool [RToken] => [RToken]
-      lay newlines n (TokNewline:rest) levels col intype out =  lay newlines (n + 1) rest levels col intype out
-      lay newlines n ((TokLine c):(t:rest)) levels col intype out =  lay line t rest levels col c intype n out
-      lay newlines n (TokEof:rest) levels col intype out =  lay go rest [] col intype ([TokEof] :: (push newlines n (lay close all levels out)))
-      lay newlines n rest levels col intype out =  lay go rest levels col intype (push newlines n out)
+-- Line breaks: held (each one carries the place of its line, ADR-0034), and written with the first token of
+-- the next line (`lay line`).
+fn :: lay newlines [RToken] [RToken] [LayLevel] Int Bool [RToken] => [RToken]
+      lay newlines held ((TokNewline p):rest) levels col intype out =  lay newlines ([TokNewline p] :: held) rest levels col intype out
+      lay newlines held ((TokLine c):(t:rest)) levels col intype out =  lay line t rest levels col c intype held out
+      lay newlines held (TokEof:rest) levels col intype out =  lay go rest [] col intype ([TokEof] :: (push newlines held (lay close all levels out)))
+      lay newlines held rest levels col intype out =  lay go rest levels col intype (push newlines held out)
 
 -- lay go tokens levels col intype out: col is the column of the line being read, intype True inside
 -- a `type` declaration (its `|` are variants).
 fn :: lay go [RToken] [LayLevel] Int Bool [RToken] => [RToken]
       lay go [] _ _ _ out =  list reverse out
-      lay go (TokNewline:rest) levels col intype out =  lay newlines 1 rest levels col intype out
-      lay go ((TokLine c):(t:rest)) levels col intype out =  lay line t rest levels col c intype 0 out
+      lay go ((TokNewline p):rest) levels col intype out =  lay newlines [TokNewline p] rest levels col intype out
+      lay go ((TokLine c):(t:rest)) levels col intype out =  lay line t rest levels col c intype [] out
       lay go (TokEof:rest) levels col intype out =  lay go rest [] col intype ([TokEof] :: (lay close all levels out))
       lay go (t:rest) levels col intype out =  lay mid t rest levels col intype out
 
@@ -181,9 +182,12 @@ fn :: skip ws String Int Int => Int
         | (str char at src pos) == 45 and (str char at src (pos + 1)) == 45 => skip ws src (skip to eol src (pos + 2) len) len
         | otherwise => pos
 
-fn :: lex step (RToken, Int) String Int [RToken] => [RToken]
-      lex step (tok, next_p) src len rev_acc =
-        lex loop at src (skip ws src next_p len) len ([tok] :: rev_acc)
+fn :: lex step (RToken, Int) Int String Int [RToken] LexAt => [RToken]
+      lex step ((TokNewline _), next_p) p src len rev_acc here =
+        tok, here1 = lex newline at here src p
+        lex loop at src (skip ws src next_p len) len ([tok] :: rev_acc) here1
+      lex step (tok, next_p) p src len rev_acc here =
+        lex loop at src (skip ws src next_p len) len ([tok] :: rev_acc) (lex token at here src p next_p tok len)
 
 fn :: is alpha Int => Bool
       is alpha c   =  (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95
@@ -443,7 +447,7 @@ fn :: tok ident String Int Int => RToken Int
 
 fn :: lex one tok String Int Int Int Int => RToken Int
       lex one tok src pos len c c2 =
-        | c == 10 => (TokNewline, pos + 1)
+        | c == 10 => (made newline, pos + 1)
         | c == 45 and c2 == 62 => (TokArrow, pos + 2)
         | c == 58 and c2 == 58 => (TokColonColon, pos + 2)
         | c == 61 and c2 == 62 => (TokFatArrow, pos + 2)
@@ -485,7 +489,7 @@ fn :: lex one tok String Int Int Int Int => RToken Int
 
 fn :: first on line [RToken] => Bool
       first on line [] =  True
-      first on line (TokNewline:_) =  True
+      first on line ((TokNewline _):_) =  True
       first on line _ =  False
 
 fn :: indent width String Int Int Int => Int
@@ -528,15 +532,123 @@ fn :: col mark String Int [RToken] => [RToken]
         | first on line acc => [TokLine (column at src p)] :: acc
         | otherwise => acc
 
-fn :: lex loop at String Int Int [RToken] => [RToken]
-      lex loop at src p len rev_acc =
+fn :: lex loop at String Int Int [RToken] LexAt => [RToken]
+      lex loop at src p len rev_acc here =
         | p >= len => list reverse ([TokEof] :: rev_acc)
-        | otherwise => lex step (lex one tok src p len (str char at src p) (str char at src (p + 1))) src len (col mark src p rev_acc)
+        | otherwise => lex step (lex one tok src p len (str char at src p) (str char at src (p + 1))) p src len (col mark src p rev_acc) here
 
 fn :: lex loop String Int Int [RToken] => [RToken]
       lex loop src pos len rev_acc =
         p = skip ws src pos len
-        lex loop at src p len rev_acc
+        lex loop at src p len rev_acc lex start at
 
 fn :: tokenize src String => [RToken]
       tokenize src src    =  layout (lex loop src 0 (str len src) [])
+
+-- ── The places of the lines (ADR-0034) ─────────────────────────────────
+-- The lexer knows where each token is; the parser does not, and up to 1.1.32 the place of a syntax
+-- error was searched in the text (the first line, after the last function, that started like the
+-- token), so it named other lines (RG-131). Each `TokNewline` now carries the place of its line: the
+-- file, and the line and column of each token of the line, the newline last. A token keeps its place
+-- through every pass that moves tokens, because the newline after it moves with it.
+-- The text the lexer reads is the program and the modules it imports, pasted by the loader. The
+-- markers of the loader say where the text of a file starts: `@__rg_file__ "path"` (the file built),
+-- `@__rg_mod_enter__ m "path"` or `@__rg_mod_enter__ m` (a module, pasted where it is imported; the
+-- library modules and the prelude have no path), `@__rg_mod_exit__` (back to the file that imports),
+-- and `@__rg_at__ n` (the next line is line n of the file being read: written after each `import`
+-- the loader replaced, since the text of the module took its place).
+-- LexAt file line line_start at_p at_col places entered next_file next_line: the place of the line
+-- being read; a column already counted (`at_p`, `at_col`: each token counts the characters since the
+-- last one); the places of its tokens, last first; the files entered, innermost first; what a marker
+-- gives the next line (`next_line` 0: the next number, the file `next_file` if it is not "").
+type LexAt = LexAt String Int Int Int Int [RPlace] [String] String Int
+
+fn :: lex start at => LexAt
+      lex start at =  LexAt "" 1 0 0 1 [] [] "" 0
+
+-- The characters from a to b: a byte that continues a UTF-8 character is not one; a tab is one, as
+-- editors count the columns of a message.
+fn :: chars from String Int Int Int => Int
+      chars from src a b acc =
+        | a >= b => acc
+        | (str char at src a) >= 128 and (str char at src a) < 192 => chars from src (a + 1) b acc
+        | otherwise => chars from src (a + 1) b (acc + 1)
+
+fn :: lex newline at LexAt String Int => RToken LexAt
+      lex newline at (LexAt f line _ ap ac places stack nf nl) src p =
+        col = ac + (chars from src ap p 0)
+        tok = TokNewline (LinePlace f (list reverse ([Place line col] :: places)))
+        | nl > 0 => (tok, LexAt nf nl (p + 1) (p + 1) 1 [] stack "" 0)
+        | nf != "" => (tok, LexAt nf (line + 1) (p + 1) (p + 1) 1 [] stack "" 0)
+        | otherwise => (tok, LexAt f (line + 1) (p + 1) (p + 1) 1 [] stack "" 0)
+
+fn :: lex token at LexAt String Int Int RToken Int => LexAt
+      lex token at (LexAt f line ls ap ac places stack nf nl) src p next_p tok len =
+        col = ac + (chars from src ap p 0)
+        at1 = LexAt f line ls p col ([Place line col] :: places) stack nf nl
+        tok ->
+          | TokAt => lex marker at1 (str slice src (p + 1) (skip to eol src p len))
+          | TokStr _ => lex across src p next_p at1
+          | TokRawStr _ => lex across src p next_p at1
+          | otherwise => at1
+
+-- A text of several lines: the lines it takes are counted, and the tokens after it on its last line
+-- have their columns on that line.
+fn :: lex across String Int Int LexAt => LexAt
+      lex across src a b (LexAt f line ls ap ac places stack nf nl) =
+        | a >= b => LexAt f line ls ap ac places stack nf nl
+        | (str char at src a) == 10 => lex across src (a + 1) b (LexAt f (line + 1) (a + 1) (a + 1) 1 places stack nf nl)
+        | otherwise => lex across src (a + 1) b (LexAt f line ls ap ac places stack nf nl)
+
+-- The text between the first two double quotes of a marker line ("" if there are none).
+fn :: marker path String => String
+      marker path s =  marker path from s 0 (str len s) (0 - 1)
+
+fn :: marker path from String Int Int Int => String
+      marker path from s i n open =
+        | i >= n => ""
+        | (str char at s i) == 34 and open < 0 => marker path from s (i + 1) n i
+        | (str char at s i) == 34 => str slice s (open + 1) i
+        | otherwise => marker path from s (i + 1) n open
+
+-- The words after `@` on a marker line of the loader; any other `@` line changes nothing.
+fn :: lex marker LexAt String => LexAt
+      lex marker (LexAt f line ls ap ac places stack nf nl) rest =
+        | str starts with rest "__rg_at__ " => LexAt f line ls ap ac places stack f (str to int (str slice rest 10 (str len rest)))
+        | str starts with rest "__rg_file__ " => LexAt f line ls ap ac places stack (marker path rest) 1
+        | str starts with rest "__rg_mod_enter__ " => LexAt f line ls ap ac places ([f] :: stack) (entered file rest) 1
+        | str starts with rest "__rg_mod_exit__" => lex exit at (LexAt f line ls ap ac places stack nf nl)
+        | otherwise => LexAt f line ls ap ac places stack nf nl
+
+fn :: entered file String => String
+      entered file rest =
+        path = marker path rest
+        | path != "" => path
+        | otherwise => "<module " + (str slice rest 17 (str len rest)) + ">"
+
+fn :: lex exit at LexAt => LexAt
+      lex exit at (LexAt f line ls ap ac places [] _ _) =  LexAt f line ls ap ac places [] "" 0
+      lex exit at (LexAt f line ls ap ac places (outer:stack) _ _) =  LexAt f line ls ap ac places stack outer 0
+
+-- The place of the first token of `ts`, as `file:line:column`: the tokens before the next newline are
+-- counted, and the place of that newline's line gives theirs. The ends of options the layout pass
+-- writes (`|.`, `||.`) are no tokens of the text. "" where no newline with a place follows (a token
+-- the compiler made, or the end of the input).
+fn :: place of tokens [RToken] => String
+      place of tokens ts =  place of tokens from ts 0
+
+fn :: place of tokens from [RToken] Int => String
+      place of tokens from [] _ =  ""
+      place of tokens from ((TokNewline (LinePlace "" _)):_) _ =  ""
+      place of tokens from ((TokNewline (LinePlace f places)):_) k =  place in line f places ((list len places) - 1 - k)
+      place of tokens from (TokPipeDot:rest) k =  place of tokens from rest k
+      place of tokens from (TokDoublePipeDot:rest) k =  place of tokens from rest k
+      place of tokens from (_:rest) k =  place of tokens from rest (k + 1)
+
+fn :: place in line String [RPlace] Int => String
+      place in line f places i =
+        | i < 0 => place text f (list nth or places 0 (Place 0 0))
+        | otherwise => place text f (list nth or places i (Place 0 0))
+
+fn :: place text String RPlace => String
+      place text f (Place line col) =  f + ":" + (int to str line) + ":" + (int to str col)

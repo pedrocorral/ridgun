@@ -141,7 +141,7 @@ fn :: finish tensor pat dims ([RPattern], [RToken]) Bool => RPattern [RToken]
 
 fn :: parse tensor pat dims [RToken]           => [RPattern] [RToken]
       parse tensor pat dims (TokRBracket:rest) =  ([], rest)
-      parse tensor pat dims (TokNewline:rest)  =  ([], rest)
+      parse tensor pat dims ((TokNewline _):rest)  =  ([], rest)
       parse tensor pat dims (TokEof:rest)      =  ([], rest)
       parse tensor pat dims []                 =  ([], [])
       parse tensor pat dims (TokStar:(TokInt n):rest) =
@@ -246,7 +246,7 @@ fn :: is paren lambda [RToken] Bool => Bool
 fn :: skip to rparen [RToken] Int => [RToken]
       skip to rparen [] _ = []
       skip to rparen (TokEof:rest) _ = [TokEof] :: rest
-      skip to rparen (TokNewline:rest) 0 = [TokNewline] :: rest
+      skip to rparen ((TokNewline nl):rest) 0 = [TokNewline nl] :: rest
       skip to rparen (TokLParen:rest) d = skip to rparen rest (d + 1)
       skip to rparen (TokRParen:rest) 0 = rest
       skip to rparen (TokRParen:rest) d = skip to rparen rest (d - 1)
@@ -397,7 +397,7 @@ fn :: join tensor dim String (String, [RToken]) => String [RToken]
 
 fn :: parse tensor dims [RToken]          => String [RToken]
       parse tensor dims (TokRParen:rest)  =  ("", rest)
-      parse tensor dims (TokNewline:rest) =  ("", rest)
+      parse tensor dims ((TokNewline _):rest) =  ("", rest)
       parse tensor dims (TokEof:rest)     =  ("", rest)
       parse tensor dims []                =  ("", [])
       parse tensor dims (TokComma:rest)   =  parse tensor dims rest
@@ -417,7 +417,7 @@ fn :: typed paren tensor type tok [RToken] => String [RToken]
 
 fn :: parse tensor bracket tail [RToken]           => String [RToken]
       parse tensor bracket tail (TokRBracket:rest) =  ("", rest)
-      parse tensor bracket tail (TokNewline:rest)  =  ("", rest)
+      parse tensor bracket tail ((TokNewline _):rest)  =  ("", rest)
       parse tensor bracket tail (TokEof:rest)      =  ("", rest)
       parse tensor bracket tail []                 =  ("", [])
       parse tensor bracket tail ((TokIdent "^"):(TokInt _):TokRBracket:rest) = ("", rest)
@@ -539,7 +539,7 @@ fn :: parse ctor subpats [RToken]          => [RPattern] [RToken]
       parse ctor subpats (TokColon:rest)   =  ([], [TokColon] :: rest)
       parse ctor subpats (TokFatArrow:rest) = ([], [TokFatArrow] :: rest)
       parse ctor subpats (TokAnd:rest)      = ([], [TokAnd] :: rest)
-      parse ctor subpats (TokNewline:rest) =  ([], rest)
+      parse ctor subpats ((TokNewline _):rest) =  ([], rest)
       parse ctor subpats (TokEof:rest)     =  ([], rest)
       parse ctor subpats []                =  ([], [])
       parse ctor subpats ts                =
@@ -632,7 +632,7 @@ fn :: parse case patterns cont (RPattern, [RToken]) => [RPattern] [RToken]
 
 fn :: parse case patterns [RToken]          => [RPattern] [RToken]
       parse case patterns (TokEquals:rest)  =  ([], [TokEquals] :: rest)
-      parse case patterns (TokNewline:rest) =  ([], [TokNewline] :: rest)
+      parse case patterns ((TokNewline nl):rest) =  ([], [TokNewline nl] :: rest)
       parse case patterns (TokEof:rest)     =  ([], [TokEof] :: rest)
       parse case patterns []                =  ([], [])
       parse case patterns ts                =
@@ -640,29 +640,42 @@ fn :: parse case patterns [RToken]          => [RPattern] [RToken]
         parse case patterns cont p1
 
 fn :: skip newlines [RToken]        => [RToken]
-      skip newlines (TokNewline:ts) =  skip newlines ts
+      skip newlines ((TokNewline _):ts) =  skip newlines ts
       skip newlines ts              =  ts
 
 fn :: no otherwise message => String
       no otherwise message =  "a guard block covers every case: end it with `| otherwise => result`; to go on to another case when a condition fails, write alternatives: `v ->` then `| pattern and condition => result` (FR-COMP-038)"
 
-fn :: missing otherwise [RGuard] => [RGuard]
-      missing otherwise ((GuardBranch (EBool True) _):[]) =  []
-      missing otherwise (_:(g:rest)) =  missing otherwise (g:rest)
-      missing otherwise _ =  [GuardBranch (EBool True) (ECall "__syntax_error__" [EStr no otherwise message])]
+fn :: missing otherwise String [RGuard] => [RGuard]
+      missing otherwise _ ((GuardBranch (EBool True) _):[]) =  []
+      missing otherwise at (_:(g:rest)) =  missing otherwise at (g:rest)
+      missing otherwise at _ =  [GuardBranch (EBool True) (ECall "__syntax_error__" [EStr (placed at no otherwise message)])]
 
 -- FR-COMP-038 (Guards 5): a guard block covers every case, so its last guard is `| otherwise =>`.
 -- A block without it gets a last guard whose result is the error; nothing falls to the next clause.
-fn :: complete guards [RGuard] => [RGuard]
-      complete guards gs =  gs :: (missing otherwise gs)
+fn :: complete guards String [RGuard] => [RGuard]
+      complete guards at gs =  gs :: (missing otherwise at gs)
 
-fn :: finish guard expr ([RGuard], [RToken]) => RExpr [RToken]
-      finish guard expr (guards, rest)       =  (EGuard (complete guards guards), rest)
+-- A guard block, from its first `|`: an error of the block has the place of that `|` (ADR-0034).
+fn :: parse guard block [RToken] => RExpr [RToken]
+      parse guard block ts =  finish guard expr (place of tokens ts) (parse guards ts)
+
+fn :: finish guard expr String ([RGuard], [RToken]) => RExpr [RToken]
+      finish guard expr at (guards, rest)       =  (EGuard (complete guards at guards), rest)
+
+-- A message of a syntax error with the place of its token, `at file:line:column: ...` ("" where the
+-- token has no place: one the compiler made).
+fn :: placed String String => String
+      placed "" msg =  msg
+      placed at msg =  "at " + at + ": " + msg
+
+fn :: syntax error at [RToken] String => RExpr
+      syntax error at ts msg =  ECall "__syntax_error__" [EStr (placed (place of tokens ts) msg)]
 
 fn :: line has arrow [RToken]       => Bool
       line has arrow []             =  False
       line has arrow (TokEof:_)     =  False
-      line has arrow (TokNewline:_) =  False
+      line has arrow ((TokNewline _):_) =  False
       line has arrow (TokArrow:_)   =  True
       line has arrow (_:ts)         =  line has arrow ts
 
@@ -809,7 +822,7 @@ fn :: parse tensor alloc dims cont (RExpr, [RToken]) => [RExpr] [RToken]
 
 fn :: parse tensor alloc dims [RToken]           => [RExpr] [RToken]
       parse tensor alloc dims (TokRBracket:rest) =  ([], rest)
-      parse tensor alloc dims (TokNewline:rest)  =  ([], rest)
+      parse tensor alloc dims ((TokNewline _):rest)  =  ([], rest)
       parse tensor alloc dims (TokEof:rest)      =  ([], rest)
       parse tensor alloc dims []                 =  ([], [])
       parse tensor alloc dims (TokStar:rest)     =
@@ -837,7 +850,7 @@ fn :: int lit range msg String => String
 fn :: skip to newline [RToken]        => [RToken]
       skip to newline []              =  []
       skip to newline (TokEof:_)      =  [TokEof]
-      skip to newline (TokNewline:ts) =  ts
+      skip to newline ((TokNewline _):ts) =  ts
       skip to newline (_:ts)          =  skip to newline ts
 
 fn :: finish tuple lit RExpr ([RExpr], [RToken]) => RExpr [RToken]
@@ -872,13 +885,16 @@ fn :: finish lambda expr [RExpr] (RExpr, [RToken]) => RExpr [RToken]
         (ECall "__lambda__" (params :: [body_e]), rest)
 
 fn :: parse lambda body [RExpr] [RToken] => RExpr [RToken]
-      parse lambda body params (TokNewline:rest) =
-        finish lambda expr params (parse case body ([TokNewline] :: rest))
+      parse lambda body params ((TokNewline nl):rest) =
+        finish lambda expr params (parse case body ([TokNewline nl] :: rest))
       parse lambda body params ts =
         finish lambda expr params (parse expr ts)
 
-fn :: finish alternatives ([RExpr], [RToken]) => RExpr [RToken]
-      finish alternatives (alternatives, rest) =  (ECall "__alternatives__" alternatives, rest)
+fn :: prepend alt RAlt ([RAlt], [RToken]) => [RAlt] [RToken]
+      prepend alt a (as, rest) =  ([a] :: as, rest)
+
+fn :: finish alternatives ([RAlt], [RToken]) => RExpr [RToken]
+      finish alternatives (alternatives, rest) =  (EAlts alternatives, rest)
 
 fn :: all take every value [RPattern] => Bool
       all take every value [] =  True
@@ -896,30 +912,15 @@ fn :: is true condition RExpr => Bool
       is true condition (EBool True) =  True
       is true condition _ =  False
 
-fn :: last alternative RExpr (Bool, [RToken]) => [RExpr] [RToken]
+fn :: last alternative RAlt (Bool, [RToken]) => [RAlt] [RToken]
       last alternative alternative (_, after) =  ([alternative], after)
-
--- A pattern written as an expression, so that it goes through the passes before the lifting
--- with the names of the result: a name is a variable, a constructor is a call.
-fn :: pattern as expr RPattern => RExpr
-      pattern as expr (PatInt n) =  EInt n
-      pattern as expr (PatReal r) =  EReal r
-      pattern as expr (PatStr s) =  EStr s
-      pattern as expr (PatBool b) =  EBool b
-      pattern as expr (PatVar v) =  EVar v
-      pattern as expr PatWild =  EVar "_"
-      pattern as expr PatEmpty =  EList []
-      pattern as expr (PatCons h t) =  ECall "__pcons__" [pattern as expr h, pattern as expr t]
-      pattern as expr (PatTuple ps) =  ETuple (ps map (q => pattern as expr q))
-      pattern as expr (PatCtor c ps) =  ECall "__pctor__" ([EStr c] :: (ps map (q => pattern as expr q)))
-      pattern as expr (PatSeqBind v) =  ECall "__pseq__" [EStr v]
 
 -- ── Guards, ParPipes, Blocks & Where Clauses ────────────────
 -- @implements FR-COMP-003
 
 fn :: strip optional pipe dot [RToken]          => Bool [RToken]
       strip optional pipe dot (TokPipeDot:rest) =  (True, rest)
-      strip optional pipe dot (TokNewline:rest) =  (skip newlines rest) ->
+      strip optional pipe dot ((TokNewline _):rest) =  (skip newlines rest) ->
         | TokPipeDot:after => (True, after)
         | otherwise => (False, rest)
       strip optional pipe dot ts                =  (False, ts)
@@ -927,20 +928,20 @@ fn :: strip optional pipe dot [RToken]          => Bool [RToken]
 -- ── Pattern alternatives (FR-COMP-038) ──────────────────────────────
 -- @implements FR-COMP-038
 -- `e ->` followed by `| pattern => result` lines, or `(| pattern => result ...)`. The alternatives are
--- kept as `__alternatives__`, each one `__alternative__ [the pattern written as an expression, the result]`,
+-- kept as `EAlts`, each one `Alt pattern condition result` (ADR-0034: the pattern stays a pattern),
 -- and `lift alternatives node` turns them into a function with one clause for each alternative, as a lambda.
 
 fn :: starts with pipe [RToken] => Bool
       starts with pipe (TokPipe:_) =  True
       starts with pipe _ =  False
 
-fn :: next alternatives (Bool, [RToken]) => [RExpr] [RToken]
+fn :: next alternatives (Bool, [RToken]) => [RAlt] [RToken]
       next alternatives (True, after_dot) =  ([], after_dot)
       next alternatives (False, rest) =
         | starts with pipe (skip newlines rest) => parse alternative list (skip newlines rest)
         | otherwise => ([], rest)
 
--- An alternative is kept as `__alternative__ [pattern, condition, result]`; an alternative without `and` has the condition True.
+-- An alternative is kept as `Alt pattern condition result`; an alternative without `and` has the condition True.
 -- FR-COMP-038 (Alternatives 11, 1.1.3): `| otherwise => e` takes every value, so no alternative can follow it:
 -- the alternatives end there, as if `|.` were written after it, and the next `|` line belongs to the
 -- block around them. A `|.` written after it is read and changes nothing. Guards end the same
@@ -949,12 +950,12 @@ fn :: next alternatives (Bool, [RToken]) => [RExpr] [RToken]
 -- condition: a name (`| hit => hit`, which keeps the value, as `otherwise` cannot), or a tuple of names
 -- and `_`. Up to 1.1.8 the alternatives went on after it: an alternative of the outer level written
 -- next was read as one of these, which nothing reaches.
-fn :: parse alternative after body RPattern RExpr (RExpr, [RToken]) => [RExpr] [RToken]
+fn :: parse alternative after body RPattern RExpr (RExpr, [RToken]) => [RAlt] [RToken]
       parse alternative after body p c (body, rest) =
-        | (takes every value p) and (is true condition c) => last alternative (ECall "__alternative__" [pattern as expr p, EBool True, body]) (strip optional pipe dot rest)
+        | (takes every value p) and (is true condition c) => last alternative (Alt p (EBool True) body) (strip optional pipe dot rest)
         | otherwise =>
           more = next alternatives (strip optional pipe dot rest)
-          prepend expr (ECall "__alternative__" [pattern as expr p, c, body]) more
+          prepend alt (Alt p c body) more
 
 fn :: alternative form message => String
       alternative form message =  "a pattern alternative is written `| pattern => result` or `| pattern and condition => result` (FR-COMP-038)"
@@ -971,7 +972,7 @@ fn :: split guard cond [RToken] Int [RToken] => [RToken] [RToken]
       split guard cond [] _ acc = (acc, [])
       split guard cond (TokEquals:rest) 0 acc = (acc, [TokEquals] :: rest)
       split guard cond (TokFatArrow:rest) 0 acc = (acc, [TokFatArrow] :: rest)
-      split guard cond (TokNewline:rest) 0 acc = (acc, [TokNewline] :: rest)
+      split guard cond ((TokNewline nl):rest) 0 acc = (acc, [TokNewline nl] :: rest)
       split guard cond (TokEof:rest) 0 acc = (acc, [TokEof] :: rest)
       split guard cond (TokLParen:rest) depth acc =
         split guard cond rest (depth + 1) (acc :: [TokLParen])
@@ -986,22 +987,22 @@ fn :: split guard cond [RToken] Int [RToken] => [RToken] [RToken]
       split guard cond (t:rest) depth acc =
         split guard cond rest depth (acc :: [t])
 
-fn :: parse alternative after pat (RPattern, [RToken]) => [RExpr] [RToken]
+fn :: parse alternative after pat (RPattern, [RToken]) => [RAlt] [RToken]
       parse alternative after pat (p, (TokFatArrow:rest)) =
         parse alternative after body p (EBool True) (parse case body rest)
       parse alternative after pat (p, (TokAnd:rest)) =  parse guard cond split (split guard cond rest 0 []) ->
         | (c, (TokFatArrow:after)) => parse alternative after body p c (parse case body after)
-        | (_, after) => ([ECall "__alternative__" [EVar "_", EBool True, ECall "__syntax_error__" [EStr alternative form message]]], skip to newline after)
+        | (_, after) => ([Alt PatWild (EBool True) (syntax error at after alternative form message)], skip to newline after)
       parse alternative after pat (_, rest) =
-        ([ECall "__alternative__" [EVar "_", EBool True, ECall "__syntax_error__" [EStr alternative form message]]], skip to newline rest)
+        ([Alt PatWild (EBool True) (syntax error at rest alternative form message)], skip to newline rest)
 
 fn :: wild alternative message => String
       wild alternative message =  "the alternative that takes every other value is written `| otherwise => result`, not `| _ => result` (FR-COMP-038)"
 
 -- FR-COMP-038 (Alternatives 3): the alternative that takes every other value is `| otherwise =>`; `| _ =>` is
 -- read (so the parser goes on after it) and its result is an error. `_` inside a pattern stays.
-fn :: wild alternative body (RExpr, [RToken]) => RExpr [RToken]
-      wild alternative body (_, rest) =  (ECall "__syntax_error__" [EStr wild alternative message], rest)
+fn :: wild alternative body String (RExpr, [RToken]) => RExpr [RToken]
+      wild alternative body at (_, rest) =  (ECall "__syntax_error__" [EStr (placed at wild alternative message)], rest)
 
 -- One pattern per line needs no parentheses: a constructor with arguments, `Some n`, and a list
 -- with a head, `x:rest` (`x:y:rest` is `x:(y:rest)`).
@@ -1010,11 +1011,12 @@ fn :: alternative pattern [RToken] => RPattern [RToken]
         | (h, (TokColon:rest)) => alternative pattern rest -> (| (t, after) => (PatCons h t, after))
         | done => done
 
-fn :: parse alternative list [RToken] => [RExpr] [RToken]
+fn :: parse alternative list [RToken] => [RAlt] [RToken]
       parse alternative list (TokPipe:TokOtherwise:TokFatArrow:rest) =
         parse alternative after pat (PatWild, [TokFatArrow] :: rest)
       parse alternative list (TokPipe:(TokIdent "_"):TokFatArrow:rest) =
-        parse alternative after body PatWild (EBool True) (wild alternative body (parse case body rest))
+        at = place of tokens ([TokPipe, TokIdent "_", TokFatArrow] :: rest)
+        parse alternative after body PatWild (EBool True) (wild alternative body at (parse case body rest))
       parse alternative list (TokPipe:rest) =  parse alternative after pat (alternative pattern rest)
       parse alternative list ts =  ([], ts)
 
@@ -1078,14 +1080,14 @@ fn :: parse atom base [RToken]           => RExpr [RToken]
         | otherwise => (EVar s, rest)
       parse atom base (TokMinus:(TokInt n):rest) = (EInt (0 - n), rest)
       parse atom base (TokMinus:(TokIntMin _):rest) = (EInt (int lit min), rest)
-      parse atom base ((TokIntMin s):rest) = (ECall "__syntax_error__" [EStr (int lit range msg s)], rest)
+      parse atom base ((TokIntMin s):rest) = (syntax error at ([TokIntMin s] :: rest) (int lit range msg s), rest)
       parse atom base ((TokBadInt _):rest) = (EInt 0, rest)
       parse atom base (TokMinus:(TokReal r):rest) = (EReal ("-" + r), rest)
       parse atom base (TokLParen:TokRParen:rest) = (EUnit, rest)
       parse atom base (TokLParen:TokLParen:TokRParen:TokFatArrow:rest) =
-        (ECall "__syntax_error__" [EStr "zero-parameter lambda uses '(=> expr)', not '(() => expr)'"], skip to rparen rest 0)
+        (syntax error at ([TokLParen, TokLParen, TokRParen, TokFatArrow] :: rest) "zero-parameter lambda uses '(=> expr)', not '(() => expr)'", skip to rparen rest 0)
       parse atom base (TokLParen:TokRParen:TokFatArrow:rest) =
-        (ECall "__syntax_error__" [EStr "zero-parameter lambda uses '(=> expr)', not '(() => expr)'"], skip to newline rest)
+        (syntax error at ([TokLParen, TokRParen, TokFatArrow] :: rest) "zero-parameter lambda uses '(=> expr)', not '(() => expr)'", skip to newline rest)
       parse atom base (TokLParen:TokFatArrow:rest) =
         parse lambda paren (parse lambda body [] rest)
       parse atom base (TokLParen:TokPipe:rest) =
@@ -1093,7 +1095,7 @@ fn :: parse atom base [RToken]           => RExpr [RToken]
       parse atom base (TokLParen:rest) =
         | is paren lambda rest False => parse lambda paren (parse lambda expr rest [])
         | is paren type arrow rest False =>
-          (ECall "__syntax_error__" [EStr "type signature '(Type => Type)' cannot be used as an expression; lambda parameters must start with a lowercase letter"], skip to rparen rest 0)
+          (syntax error at ([TokLParen] :: rest) "type signature '(Type => Type)' cannot be used as an expression; lambda parameters must start with a lowercase letter", skip to rparen rest 0)
         | otherwise =>
           p1 = parse expr rest
           parse paren expr p1
@@ -1668,7 +1670,7 @@ fn :: parse pipe chain (RExpr, [RToken]) => RExpr [RToken]
           | starts with pipe (skip newlines rest) => parse pipe stage left_e (parse alternatives (skip newlines rest))
           | otherwise => parse pipe stage left_e (parse logic expr (skip newlines rest))
       parse pipe chain res =  res ->
-        | (left_e, (TokNewline:rest)) and is arrow tok (skip newlines rest) =>
+        | (left_e, ((TokNewline _):rest)) and is arrow tok (skip newlines rest) =>
           parse pipe chain (left_e, skip newlines rest)
         | otherwise => res
 
@@ -1679,7 +1681,7 @@ fn :: parse expr [RToken] => RExpr [RToken]
 
 fn :: strip optional dpipe dot [RToken]          => Bool [RToken]
       strip optional dpipe dot (TokDoublePipeDot:rest) = (True, rest)
-      strip optional dpipe dot (TokNewline:rest) =  (skip newlines rest) ->
+      strip optional dpipe dot ((TokNewline _):rest) =  (skip newlines rest) ->
         | TokDoublePipeDot:after => (True, after)
         | otherwise => (False, rest)
       strip optional dpipe dot ts                =  (False, ts)
@@ -1792,7 +1794,7 @@ fn :: check trailing comma and where (RExpr, [RToken]) => RExpr [RToken]
 
 fn :: parse let rhs newline [RToken] [RToken] => RExpr [RToken]
       parse let rhs newline _ (TokPipe:rest) =
-        finish guard expr (parse guards ([TokPipe] :: rest))
+        parse guard block ([TokPipe] :: rest)
       parse let rhs newline _ (TokDoublePipe:rest) =
         finish par pipe (parse par pipe branches ([TokDoublePipe] :: rest))
       parse let rhs newline orig_rest _ =
@@ -1800,7 +1802,7 @@ fn :: parse let rhs newline [RToken] [RToken] => RExpr [RToken]
 
 fn :: has unparenthesized fat arrow [RToken] => Bool
       has unparenthesized fat arrow [] = False
-      has unparenthesized fat arrow (TokNewline:_) = False
+      has unparenthesized fat arrow ((TokNewline _):_) = False
       has unparenthesized fat arrow (TokEof:_) = False
       has unparenthesized fat arrow (TokLParen:_) = False
       has unparenthesized fat arrow (TokFatArrow:_) = True
@@ -1809,16 +1811,16 @@ fn :: has unparenthesized fat arrow [RToken] => Bool
         | otherwise => False
 
 fn :: parse let rhs [RToken]          => RExpr [RToken]
-      parse let rhs (TokNewline:rest) =
+      parse let rhs ((TokNewline _):rest) =
         clean = skip newlines rest
         parse let rhs newline rest clean
       parse let rhs (TokPipe:rest)    =
-        finish guard expr (parse guards ([TokPipe] :: rest))
+        parse guard block ([TokPipe] :: rest)
       parse let rhs (TokDoublePipe:rest) =
         finish par pipe (parse par pipe branches ([TokDoublePipe] :: rest))
       parse let rhs ts =
         | has unparenthesized fat arrow ts =>
-          (ECall "__syntax_error__" [EStr "lambda expression must be enclosed in parentheses: '(x => expr)'"], skip to newline ts)
+          (syntax error at ts "lambda expression must be enclosed in parentheses: '(x => expr)'", skip to newline ts)
         | otherwise =>
           check trailing comma and where (parse expr ts)
 
@@ -1869,7 +1871,7 @@ fn :: finish field write stmt String (RExpr, [RToken]) => [RStmt] [RToken]
 fn :: line has fat arrow depth [RToken] Int => Bool
       line has fat arrow depth [] _ = False
       line has fat arrow depth (TokEof:_) _ = False
-      line has fat arrow depth (TokNewline:_) _ = False
+      line has fat arrow depth ((TokNewline _):_) _ = False
       line has fat arrow depth (TokLParen:ts) d = line has fat arrow depth ts (d + 1)
       line has fat arrow depth (TokLBracket:ts) d = line has fat arrow depth ts (d + 1)
       line has fat arrow depth (TokIdxLBracket:ts) d = line has fat arrow depth ts (d + 1)
@@ -1899,7 +1901,7 @@ fn :: finish let stmt String (RExpr, [RToken]) => [RStmt] [RToken]
 fn :: line has equals depth [RToken] Int => Bool
       line has equals depth [] _ = False
       line has equals depth (TokEof:_) _ = False
-      line has equals depth (TokNewline:_) _ = False
+      line has equals depth ((TokNewline _):_) _ = False
       line has equals depth (TokLParen:ts) d = line has equals depth ts (d + 1)
       line has equals depth (TokLBracket:ts) d = line has equals depth ts (d + 1)
       line has equals depth (TokIdxLBracket:ts) d = line has equals depth ts (d + 1)
@@ -2120,7 +2122,7 @@ fn :: parse block safe dispatch [RToken]          => [RStmt] [RToken]
       parse block safe dispatch (TokPipe:rest)    =  ([], [TokPipe] :: rest)
       -- FR-COMP-041: options written further right than the lines of a block, after them, are part of that
       -- block (the layout pass marks their first `|`); their value is the value of the block there.
-      parse block safe dispatch (TokPipeInBlock:rest) =  finish expr stmt (finish guard expr (parse guards ([TokPipe] :: rest)))
+      parse block safe dispatch (TokPipeInBlock:rest) =  finish expr stmt (parse guard block ([TokPipe] :: rest))
       parse block safe dispatch (TokPipeDot:rest) =  ([], [TokPipeDot] :: rest)
       parse block safe dispatch (TokDoublePipeDot:rest) = ([], [TokDoublePipeDot] :: rest)
       parse block safe dispatch (TokMut:(TokIdent name):TokEquals:rest) =
@@ -2146,7 +2148,7 @@ fn :: parse block safe dispatch [RToken]          => [RStmt] [RToken]
         | otherwise => parse block line ident "with" rest
       parse block safe dispatch ts =  ts ->
         | TokDoublePipe:rest and line has arrow rest => finish dpipe stmt (parse case body dpipe ([TokDoublePipe] :: rest))
-        | TokLParen:_ and paren names bind ts => finish expr stmt (ECall "__syntax_error__" [EStr paren bind message], skip to newline ts)
+        | TokLParen:_ and paren names bind ts => finish expr stmt (syntax error at ts paren bind message, skip to newline ts)
         | otherwise =>
           | (is top decl start ts) or (line has fat arrow ts) => ([], ts)
           | otherwise => finish expr stmt (parse expr ts)
@@ -2176,7 +2178,7 @@ fn :: finish block body ([RStmt], [RToken]) => RExpr [RToken]
 
 fn :: parse case body newline [RToken] [RToken] => RExpr [RToken]
       parse case body newline _ (TokPipe:rest) =
-        finish guard expr (parse guards ([TokPipe] :: rest))
+        parse guard block ([TokPipe] :: rest)
       parse case body newline _ (TokDoublePipe:rest) =
         parse case body dpipe ([TokDoublePipe] :: rest)
       parse case body newline orig_rest _ =
@@ -2184,11 +2186,11 @@ fn :: parse case body newline [RToken] [RToken] => RExpr [RToken]
         finish block body stmts_res
 
 fn :: parse case body [RToken]          => RExpr [RToken]
-      parse case body (TokNewline:rest) =
+      parse case body ((TokNewline _):rest) =
         clean = skip newlines rest
         parse case body newline rest clean
       parse case body (TokPipe:rest)    =
-        finish guard expr (parse guards ([TokPipe] :: rest))
+        parse guard block ([TokPipe] :: rest)
       parse case body (TokDoublePipe:rest) =
         parse case body dpipe ([TokDoublePipe] :: rest)
       parse case body ts                =
@@ -2214,10 +2216,10 @@ fn :: old guard message => String
 
 -- FR-COMP-038: a guard gives its result with `=>`. A guard written with `=` is read (so the
 -- parser goes on after it) and its result is an error that says to write `=>`.
-fn :: old guard body (RExpr, [RToken]) => RExpr [RToken]
-      old guard body (b, rest) =
+fn :: old guard body String (RExpr, [RToken]) => RExpr [RToken]
+      old guard body at (b, rest) =
         | old guards allowed => (b, rest)
-        | otherwise => (ECall "__syntax_error__" [EStr old guard message], rest)
+        | otherwise => (ECall "__syntax_error__" [EStr (placed at old guard message)], rest)
 
 fn :: prepend guard RGuard ([RGuard], [RToken]) => [RGuard] [RToken]
       prepend guard g      (gs, rest)           =  ([g] :: gs, rest)
@@ -2241,7 +2243,7 @@ fn :: parse guard after cond (RExpr, [RToken]) => [RGuard] [RToken]
         parse guards cont cond b
       parse guard after cond (cond, (TokEquals:rest)) =
         b = parse case body rest
-        parse guards cont cond (old guard body b)
+        parse guards cont cond (old guard body (place of tokens ([TokEquals] :: rest)) b)
       parse guard after cond (cond, rest)      =
         b = parse case body rest
         parse guards cont cond b
@@ -2252,7 +2254,7 @@ fn :: parse guards [RToken]       => [RGuard] [RToken]
         finish otherwise guard b
       parse guards (TokPipe:TokOtherwise:TokEquals:rest) =
         b = parse case body rest
-        finish otherwise guard (old guard body b)
+        finish otherwise guard (old guard body (place of tokens ([TokPipe, TokOtherwise, TokEquals] :: rest)) b)
       parse guards (TokPipe:rest) =
         c = parse guard cond split (split guard cond rest 0 [])
         parse guard after cond c
@@ -2263,12 +2265,12 @@ fn :: guard without equals message => String
 
 -- FR-COMP-003 AC1: `=` precedes `|` in a function or operator clause. The guards that follow are
 -- read (so the parser goes on after them) and the clause is an error that says where the `=` goes.
-fn :: finish guards without equals case [RPattern] ([RGuard], [RToken]) => RFnCase [RToken]
-      finish guards without equals case pats (_, rest) =
-        (FnCase pats [] (ECall "__syntax_error__" [EStr (guard without equals message)]), rest)
+fn :: finish guards without equals case [RPattern] String ([RGuard], [RToken]) => RFnCase [RToken]
+      finish guards without equals case pats at (_, rest) =
+        (FnCase pats [] (ECall "__syntax_error__" [EStr (placed at (guard without equals message))]), rest)
 
-fn :: finish guarded case [RPattern] ([RGuard], [RToken]) => RFnCase [RToken]
-      finish guarded case pats       (guards, rest)       =  (FnCase pats (complete guards guards) EUnit, rest)
+fn :: finish guarded case [RPattern] String ([RGuard], [RToken]) => RFnCase [RToken]
+      finish guarded case pats at (guards, rest) =  (FnCase pats (complete guards at guards) EUnit, rest)
 
 fn :: finish body case [RPattern] (RExpr, [RToken]) => RFnCase [RToken]
       finish body case pats       (body, rest)      =  (FnCase pats [] body, rest)
@@ -2276,18 +2278,18 @@ fn :: finish body case [RPattern] (RExpr, [RToken]) => RFnCase [RToken]
 fn :: parse fn case after eq [RPattern] [RToken] [RToken] => RFnCase [RToken]
       parse fn case after eq pats _ (TokPipe:rest) =
         g_res = parse guards ([TokPipe] :: rest)
-        finish guarded case pats g_res
+        finish guarded case pats (place of tokens ([TokPipe] :: rest)) g_res
       parse fn case after eq pats orig_rest _ =
         b_res = parse case body orig_rest
         finish body case pats b_res
 
 fn :: parse fn case after pats ([RPattern], [RToken]) => RFnCase [RToken]
-      parse fn case after pats (pats, (TokNewline:TokPipe:rest)) =
+      parse fn case after pats (pats, ((TokNewline _):TokPipe:rest)) =
         g_res = parse guards ([TokPipe] :: rest)
-        finish guards without equals case pats g_res
-      parse fn case after pats (pats, (TokNewline:TokPipeInBlock:rest)) =
+        finish guards without equals case pats (place of tokens ([TokPipe] :: rest)) g_res
+      parse fn case after pats (pats, ((TokNewline _):TokPipeInBlock:rest)) =
         g_res = parse guards ([TokPipe] :: rest)
-        finish guards without equals case pats g_res
+        finish guards without equals case pats (place of tokens ([TokPipe] :: rest)) g_res
       parse fn case after pats (pats, (TokEquals:rest)) =
         parse fn case after eq pats rest (skip newlines rest)
       parse fn case after pats (pats, rest) = (FnCase pats [] EUnit, rest)
@@ -2402,27 +2404,12 @@ fn :: alternative spreads Int RPattern => Bool
       alternative spreads _ PatWild =  True
       alternative spreads _ _ =  False
 
-fn :: expr as pattern RExpr => RPattern
-      expr as pattern (EInt n) =  PatInt n
-      expr as pattern (EReal r) =  PatReal r
-      expr as pattern (EStr s) =  PatStr s
-      expr as pattern (EBool b) =  PatBool b
-      expr as pattern (EVar "_") =  PatWild
-      expr as pattern (EVar v) =  PatVar v
-      expr as pattern (EList _) =  PatEmpty
-      expr as pattern (ECall "__pcons__" (h:t:[])) =  PatCons (expr as pattern h) (expr as pattern t)
-      expr as pattern (ETuple es) =  PatTuple (es map (e => expr as pattern e))
-      expr as pattern (ECall "__pctor__" ((EStr c):es)) =  PatCtor c (es map (e => expr as pattern e))
-      expr as pattern (ECall "__pseq__" ((EStr v):[])) =  PatSeqBind v
-      expr as pattern _ =  PatWild
-
 -- FR-COMP-038: alternatives that take a tuple written in place, `(a, b) -> | (p, q) => r`, are a function
 -- of the elements, not of the tuple: no tuple is made, and the call costs what a call of a function
 -- with clauses costs. It holds when every alternative is a tuple pattern of that width or `otherwise`.
-fn :: alternatives spread Int [RExpr] => Bool
-      alternatives spread n ((ECall "__alternative__" (pe:_)):rest) =  (alternative spreads n (expr as pattern pe)) and (alternatives spread n rest)
+fn :: alternatives spread Int [RAlt] => Bool
+      alternatives spread n ((Alt p _ _):rest) =  (alternative spreads n p) and (alternatives spread n rest)
       alternatives spread _ [] =  True
-      alternatives spread _ _ =  False
 
 fn :: exprs width [RExpr] Int => Int
       exprs width [] k =  k
@@ -2480,11 +2467,10 @@ fn :: alternative has cond RExpr => Bool
       alternative has cond (EBool True) =  False
       alternative has cond _ =  True
 
-fn :: alternative shape [String] Int RExpr => AlternativeShape
-      alternative shape names n (ECall "__alternative__" (pe:cond:body:[])) =  AlternativeShape (pattern slots n (expr as pattern pe)) (alternative has cond cond) (collect expr free locals (EList [cond, body]) names [] [])
-      alternative shape _ _ _ =  AlternativeShape [SlotOther "?" []] True []
+fn :: alternative shape [String] Int RAlt => AlternativeShape
+      alternative shape names n (Alt p cond body) =  AlternativeShape (pattern slots n p) (alternative has cond cond) (collect expr free locals (EList [cond, body]) names [] [])
 
-fn :: alternative shapes [String] Int [RExpr] => [AlternativeShape]
+fn :: alternative shapes [String] Int [RAlt] => [AlternativeShape]
       alternative shapes names n alternatives =  alternatives map (a => alternative shape names n a)
 
 fn :: param name RPattern => String
@@ -2492,12 +2478,12 @@ fn :: param name RPattern => String
       param name PatWild =  "_"
       param name _ =  ""
 
-fn :: alternatives on tuple RExpr => [RExpr] [RExpr]
-      alternatives on tuple (ECall "__pipe__" ((ETuple es):(ECall "__alternatives__" alternatives):[])) =  (es, alternatives)
+fn :: alternatives on tuple RExpr => [RExpr] [RAlt]
+      alternatives on tuple (ECall "__pipe__" ((ETuple es):(EAlts alternatives):[])) =  (es, alternatives)
       alternatives on tuple (EBlock ((StmtExpr e):[])) =  alternatives on tuple e
       alternatives on tuple _ =  ([], [])
 
-fn :: param alternatives groups of [String] ([RExpr], [RExpr]) => Maybe [ClauseGroup]
+fn :: param alternatives groups of [String] ([RExpr], [RAlt]) => Maybe [ClauseGroup]
       param alternatives groups of names (elems, alternatives) =
         | (list contains names "") or not (alternatives spread (exprs width elems 0) alternatives) => Nothing
         | otherwise => alternative clause groups names (elems map elem name) (alternative shapes names (exprs width elems 0) alternatives)
@@ -2706,20 +2692,18 @@ fn :: finish lift alternatives [String] Int ([RFnCase], Int, [RFnDef]) => RExpr 
 fn :: finish lift alternative RFnCase ([RFnCase], Int, [RFnDef]) => [RFnCase] Int [RFnDef]
       finish lift alternative fc (fcs, c, l) =  ([fc] :: fcs, c, l)
 
-fn :: lift alternative step RPattern RExpr (RExpr, Int, [RFnDef]) [RExpr] [String] => [RFnCase] Int [RFnDef]
+fn :: lift alternative step RPattern RExpr (RExpr, Int, [RFnDef]) [RAlt] [String] => [RFnCase] Int [RFnDef]
       lift alternative step p c (b1, c1, l1) rest locals =
         finish lift alternative (alternative case [p] c b1) (lift alternative list rest locals c1 l1)
 
 -- Pattern alternatives (FR-COMP-038) become a function with one clause for each alternative: the names it
 -- captures come first, then the value. Each result is lifted with the names of its pattern.
-fn :: lift alternative list [RExpr] [String] Int [RFnDef] => [RFnCase] Int [RFnDef]
+fn :: lift alternative list [RAlt] [String] Int [RFnDef] => [RFnCase] Int [RFnDef]
       lift alternative list [] _ cnt lifted =  ([], cnt, lifted)
-      lift alternative list ((ECall "__alternative__" (pe:cond:body:[])):rest) locals cnt lifted =
-        p = expr as pattern pe
+      lift alternative list ((Alt p cond body):rest) locals cnt lifted =
         bound = collect pat list bound vars [p] []
         lift expr lambdas cond (locals :: bound) cnt lifted -> (| (c1, cn1, l1) =>
           lift alternative step p c1 (lift expr lambdas body (locals :: bound) cn1 l1) rest locals)
-      lift alternative list (_:rest) locals cnt lifted =  lift alternative list rest locals cnt lifted
 
 fn :: lift expr list built next [RExpr] [RExpr] [String] (RExpr, Int, [RFnDef]) => [RExpr] Int [RFnDef]
       lift expr list built next done es locals (e1, c1, l1) =  lift expr list built (done :: [e1]) es locals c1 l1
@@ -2904,11 +2888,11 @@ fn :: wrap lift region Int (RExpr, Int, [RFnDef]) => RExpr Int [RFnDef]
 fn :: lift expr lambdas RExpr [String] Int [RFnDef] => RExpr Int [RFnDef]
       lift expr lambdas (ECall "__lambda__" args) locals cnt lifted =
         lift lambda node (extract lambda params args) locals cnt lifted
-      lift expr lambdas (ECall "__alternatives__" alternatives) locals cnt lifted =
+      lift expr lambdas (EAlts alternatives) locals cnt lifted =
         finish lift alternatives locals cnt (lift alternative list alternatives locals (cnt + 1) lifted)
-      lift expr lambdas (ECall "__pipe__" ((ETuple es):(ECall "__alternatives__" alternatives):[])) locals cnt lifted =
+      lift expr lambdas (ECall "__pipe__" ((ETuple es):(EAlts alternatives):[])) locals cnt lifted =
         | alternatives spread (exprs width es 0) alternatives => lift spread alternatives locals cnt (lift alternative list alternatives locals (cnt + 1) lifted) es
-        | otherwise => wrap lift call "__pipe__" (lift expr list lambdas [ETuple es, ECall "__alternatives__" alternatives] locals cnt lifted)
+        | otherwise => wrap lift call "__pipe__" (lift expr list lambdas [ETuple es, EAlts alternatives] locals cnt lifted)
       lift expr lambdas (ENot inner) locals cnt lifted =
         wrap lift not (lift expr lambdas inner locals cnt lifted)
       lift expr lambdas (EOut inner) locals cnt lifted =
@@ -2977,37 +2961,36 @@ fn :: picks as pats [ClausePick] [RPattern] RPattern => [RPattern]
 
 -- The alternatives of one clause are its guards: each condition, and `| otherwise =>` for the last alternative,
 -- which has none (its condition is True).
-fn :: alternatives as guards [RExpr] => [RGuard]
+fn :: alternatives as guards [RAlt] => [RGuard]
       alternatives as guards [] =  []
-      alternatives as guards ((ECall "__alternative__" (_:cond:body:[])):rest) =  [GuardBranch cond body] :: (alternatives as guards rest)
-      alternatives as guards (_:rest) =  alternatives as guards rest
+      alternatives as guards ((Alt _ cond body):rest) =  [GuardBranch cond body] :: (alternatives as guards rest)
 
-fn :: group case [RPattern] [ClausePick] [RExpr] => RFnCase
-      group case pats picks ((ECall "__alternative__" (pe:cond:body:[])):[]) =  alternative case (picks as pats picks pats (expr as pattern pe)) cond body
-      group case pats picks ((ECall "__alternative__" (pe:cond:body:[])):more) =  FnCase (picks as pats picks pats (expr as pattern pe)) (alternatives as guards ([ECall "__alternative__" [pe, cond, body]] :: more)) EUnit
+fn :: group case [RPattern] [ClausePick] [RAlt] => RFnCase
+      group case pats picks ((Alt p cond body):[]) =  alternative case (picks as pats picks pats p) cond body
+      group case pats picks ((Alt p cond body):more) =  FnCase (picks as pats picks pats p) (alternatives as guards ([Alt p cond body] :: more)) EUnit
       group case pats _ _ =  FnCase pats [] EUnit
 
-fn :: cases of groups [RPattern] [RExpr] [ClauseGroup] => [RFnCase]
+fn :: cases of groups [RPattern] [RAlt] [ClauseGroup] => [RFnCase]
       cases of groups _ _ [] =  []
       cases of groups pats alternatives ((ClauseGroup picks first count):rest) =
         [group case pats picks (list take (list drop alternatives first) count)] :: (cases of groups pats alternatives rest)
 
 -- Each alternative is a clause of the function: where a parameter was, the alternative's pattern at that place of
 -- the tuple, or the parameter as it was written.
-fn :: cases of alternative picks [RPattern] [RExpr] [[ClausePick]] => [RFnCase]
-      cases of alternative picks pats ((ECall "__alternative__" (pe:cond:body:[])):alternatives) (picks:rest) =
-        [alternative case (picks as pats picks pats (expr as pattern pe)) cond body] :: (cases of alternative picks pats alternatives rest)
+fn :: cases of alternative picks [RPattern] [RAlt] [[ClausePick]] => [RFnCase]
+      cases of alternative picks pats ((Alt p cond body):alternatives) (picks:rest) =
+        [alternative case (picks as pats picks pats p) cond body] :: (cases of alternative picks pats alternatives rest)
       cases of alternative picks _ _ _ =  []
 
 -- Alternatives that can be written as clauses are lowered as those clauses: the same code as the clauses
 -- written by hand. Other alternatives that are clauses are one clause each, the next tried when the
 -- condition does not hold, as the alternatives are when they are a function of their own.
-fn :: lowered param alternatives RFnCase [RExpr] Maybe [ClauseGroup] Maybe [[ClausePick]] => [RFnCase]
+fn :: lowered param alternatives RFnCase [RAlt] Maybe [ClauseGroup] Maybe [[ClausePick]] => [RFnCase]
       lowered param alternatives (FnCase pats _ _) alternatives (Some groups) _ =  cases of groups pats alternatives groups
       lowered param alternatives (FnCase pats _ _) alternatives Nothing (Some picks) =  cases of alternative picks pats alternatives picks
       lowered param alternatives c _ _ _ =  [c]
 
-fn :: case from tuple alternatives RFnCase [String] ([RExpr], [RExpr]) => [RFnCase]
+fn :: case from tuple alternatives RFnCase [String] ([RExpr], [RAlt]) => [RFnCase]
       case from tuple alternatives (FnCase pats gs body) names (elems, alternatives) =
         | (list contains names "") or not (alternatives spread (exprs width elems 0) alternatives) => [FnCase pats gs body]
         | otherwise =>
@@ -3713,14 +3696,6 @@ fn :: encode pat RPattern => RPattern
       encode pat (PatCtor c ps) =  PatCtor c (ps map (p => encode pat p))
       encode pat p =  p
 
--- The pattern of an alternative, written as an expression (`expr as pattern`).
-fn :: encode pat expr RExpr => RExpr
-      encode pat expr (EVar v) =  EVar (encode binder v)
-      encode pat expr (ECall "__pctor__" (c:es)) =  ECall "__pctor__" ([c] :: (es map (e => encode pat expr e)))
-      encode pat expr (ECall "__pcons__" es) =  ECall "__pcons__" (es map (e => encode pat expr e))
-      encode pat expr (ETuple es) =  ETuple (es map (e => encode pat expr e))
-      encode pat expr e =  e
-
 -- What a subscript reads the elements of (FR-COMP-031): a local, or a function of the program with no
 -- parameters (`seed_i`).
 fn :: is tensor base String [String] (RNameMap Bool) => Bool
@@ -3857,16 +3832,22 @@ fn :: encode where list underscores [RWhereBind] [String] (RNameMap Bool) (RName
       encode where list underscores ((WhereBind e v idxs):wbs) locals field_names fn_names =
         [WhereBind (encode expr underscores e locals field_names fn_names) (encode binder v) idxs] :: (encode where list underscores wbs locals field_names fn_names)
 
+-- FR-COMP-038: the names an alternative's pattern binds are names of its condition and its result; they are
+-- encoded as the names of the head of a clause are (`encode pat`).
+fn :: encode alt underscores RAlt [String] (RNameMap Bool) (RNameMap Bool) => RAlt
+      encode alt underscores (Alt p cond body) locals field_names fn_names =
+        p1 = encode pat p
+        locals1 = locals :: (collect pat list bound vars [p1] [])
+        Alt p1 (encode expr underscores cond locals1 field_names fn_names) (encode expr underscores body locals1 field_names fn_names)
+
 fn :: encode expr underscores RExpr [String] (RNameMap Bool) (RNameMap Bool) => RExpr
       encode expr underscores (EVar v) locals field_names fn_names =
         EVar (encode ident underscores v locals fn_names)
       encode expr underscores (ECall "__lambda__" args) locals field_names fn_names =
         locals1 = (collect lambda param strs args locals) map (p => encode binder p)
         ECall "__lambda__" (encode lambda args underscores args locals1 field_names fn_names)
-      -- FR-COMP-038: the names an alternative's pattern binds are names of its condition and its result.
-      encode expr underscores (ECall "__alternative__" (pe:cond:body:[])) locals field_names fn_names =
-        locals1 = locals :: (collect pat list bound vars [expr as pattern (encode pat expr pe)] [])
-        ECall "__alternative__" [encode pat expr pe, encode expr underscores cond locals1 field_names fn_names, encode expr underscores body locals1 field_names fn_names]
+      encode expr underscores (EAlts alts) locals field_names fn_names =
+        EAlts (alts map (a => encode alt underscores a locals field_names fn_names))
       encode expr underscores (ECall "__record_update__" (base_e:rest)) locals field_names fn_names =
         base1 = encode expr underscores base_e locals field_names fn_names
         ECall "__record_update__" ([base1] :: (encode rec update args underscores rest locals field_names fn_names))
@@ -5895,17 +5876,20 @@ fn :: rewrite where list [RWhereBind] String [String] RModCtx [RModAlias] [RModA
       rewrite where list ((WhereBind e v idxs):wbs) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         [WhereBind (rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map) v idxs] :: (rewrite where list wbs cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
+fn :: rewrite alt RAlt String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] => RAlt
+      rewrite alt (Alt p cond body) cur_mod locals special_ff aliases ctor_map fn_map field_map =
+        p1 = rewrite pat ctx p cur_mod special_ff aliases
+        locals1 = collect pat list bound vars [p1] locals
+        Alt p1 (rewrite expr cond cur_mod locals1 special_ff aliases ctor_map fn_map field_map) (rewrite expr body cur_mod locals1 special_ff aliases ctor_map fn_map field_map)
+
 fn :: rewrite expr RExpr String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] => RExpr
       rewrite expr (EVar v) cur_mod locals special_ff aliases _ fn_map field_map =
         | is upper ident v => EVar (resolve ctor ident ctx v cur_mod special_ff aliases)
         | otherwise => EVar (resolve lower ident v cur_mod locals special_ff aliases fn_map field_map)
       -- The pattern of an alternative is a pattern, as the head of a clause is: its names bind, and the
-      -- condition and the result see them (RG-130: `| Box t =>` read `t` as the function `t` once the
-      -- operands of a constructor became names, ADR-0031; the pass read the pattern as an expression).
-      rewrite expr (ECall "__alternative__" (pe:cond:body:[])) cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        p1 = rewrite pat ctx (expr as pattern pe) cur_mod special_ff aliases
-        locals1 = collect pat list bound vars [p1] locals
-        ECall "__alternative__" [pattern as expr p1, rewrite expr cond cur_mod locals1 special_ff aliases ctor_map fn_map field_map, rewrite expr body cur_mod locals1 special_ff aliases ctor_map fn_map field_map]
+      -- condition and the result see them (RG-130, ADR-0034).
+      rewrite expr (EAlts alts) cur_mod locals special_ff aliases ctor_map fn_map field_map =
+        EAlts (alts map (a => rewrite alt a cur_mod locals special_ff aliases ctor_map fn_map field_map))
       rewrite expr (ECall fn_name args) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         rewrite call expr fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map
       rewrite expr (ESpine items) cur_mod locals special_ff aliases ctor_map fn_map field_map =
@@ -6385,7 +6369,7 @@ fn :: skip export dirs [RToken] => [RToken]
 fn :: parse import target toks [RToken] String => String
       parse import target toks [] last_spec = mod name of spec last_spec
       parse import target toks (TokEof:_) last_spec = mod name of spec last_spec
-      parse import target toks (TokNewline:_) last_spec = mod name of spec last_spec
+      parse import target toks ((TokNewline _):_) last_spec = mod name of spec last_spec
       parse import target toks ((TokIdent "as"):_) last_spec = mod name of spec last_spec
       parse import target toks ((TokIdent s):rest) _ = parse import target toks rest s
       parse import target toks ((TokStr s):rest) _ = parse import target toks rest s
@@ -6394,7 +6378,7 @@ fn :: parse import target toks [RToken] String => String
 fn :: parse import alias tok [RToken] => String
       parse import alias tok [] = ""
       parse import alias tok (TokEof:_) = ""
-      parse import alias tok (TokNewline:_) = ""
+      parse import alias tok ((TokNewline _):_) = ""
       parse import alias tok ((TokIdent "as"):(TokIdent al):_) = al
       parse import alias tok (_:rest) = parse import alias tok rest
 
@@ -6408,7 +6392,7 @@ fn :: parse inline import [RToken] String [RModAlias] => [RModAlias]
 fn :: has non eof tok [RToken] => Bool
       has non eof tok [] = False
       has non eof tok (TokEof:_) = False
-      has non eof tok (TokNewline:rest) = has non eof tok rest
+      has non eof tok ((TokNewline _):rest) = has non eof tok rest
       has non eof tok (_:_) = True
 
 fn :: continue after rem [RToken] ([RScopedFn], [RScopedType], [RModAlias]) [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
@@ -6449,7 +6433,7 @@ fn :: scan op header [RToken] [String] [String] [Bool] => [String] [String] [Boo
         -- newline first. Up to 1.0.61 the newline was taken off and put back (`[TokNewline] :: rest`),
         -- which makes a copy of all the tokens that are left; the strict pass does it once for each
         -- header of the program (1.3 GB when the copies were kept, 2.5 s when they were not).
-        | (tok head ts) == TokNewline or (tok head ts) == TokEof => (words, params, tmpl, ts)
+        | (is newline (tok head ts)) or (tok head ts) == TokEof => (words, params, tmpl, ts)
         | otherwise => ts ->
           | TokFatArrow:rest => (words, params, tmpl, rest)
           | TokArrow:rest => (words, params, tmpl, rest)
@@ -6510,7 +6494,7 @@ fn :: finish fn def String [String] String ([RFnCase], [RToken]) => RFnDef [RTok
 -- The clause that has the error says in which function it is, so that it can be found.
 fn :: name guard error String RFnCase => RFnCase
       name guard error fn_name c =  c ->
-        | FnCase pats [] (ECall "__syntax_error__" ((EStr msg):[])) and msg == (guard without equals message) => FnCase pats [] (ECall "__syntax_error__" [EStr (msg + " (in the function '" + fn_name + "')")])
+        | FnCase pats [] (ECall "__syntax_error__" ((EStr msg):[])) and str contains msg (guard without equals message) => FnCase pats [] (ECall "__syntax_error__" [EStr (msg + " (in the function '" + fn_name + "')")])
         | otherwise => c
 
 fn :: parse fn cases cont String [RFnCase] (RFnCase, [RToken]) => [RFnCase] [RToken]
@@ -6561,7 +6545,7 @@ fn :: parse param types cont (String, [RToken]) => [String] [RToken]
 fn :: parse param types [RToken]           => [String] [RToken]
       parse param types (TokFatArrow:rest) =  ([], [TokFatArrow] :: rest)
       parse param types (TokArrow:rest)    =  ([], [TokArrow] :: rest)
-      parse param types (TokNewline:rest)  =  ([], [TokNewline] :: rest)
+      parse param types ((TokNewline nl):rest)  =  ([], [TokNewline nl] :: rest)
       parse param types (TokEof:rest)      =  ([], [TokEof] :: rest)
       parse param types []                 =  ([], [])
       parse param types ts                 =
@@ -6618,8 +6602,8 @@ fn :: try parse op pat [Bool] [String] [RPattern] (RPattern, [RToken]) => Bool [
 fn :: try parse op template [Bool] [String] [RToken] [RPattern] => Bool [RPattern] [RToken]
       try parse op template [] _ ts pats = (True, pats, ts)
       try parse op template (True:_) [] (TokEquals:rest) pats = (True, pats, [TokEquals] :: rest)
-      try parse op template (True:_) [] (TokNewline:TokPipe:rest) pats = (True, pats, [TokNewline, TokPipe] :: rest)
-      try parse op template (True:_) [] (TokNewline:TokPipeInBlock:rest) pats = (True, pats, [TokNewline, TokPipe] :: rest)
+      try parse op template (True:_) [] ((TokNewline nl):TokPipe:rest) pats = (True, pats, [TokNewline nl, TokPipe] :: rest)
+      try parse op template (True:_) [] ((TokNewline nl):TokPipeInBlock:rest) pats = (True, pats, [TokNewline nl, TokPipe] :: rest)
       try parse op template (True:t_rest) kws ts pats =  (kws, ts) ->
         | ((kw:kw_rest), (tok:ts_rest)) and (pat list count pats) > 0 and (tok head ts_rest) != TokColonColon and (match op keyword tok kw) =>
           try parse op template (skip true slots t_rest) kw_rest ts_rest pats
@@ -6649,7 +6633,7 @@ fn :: finish op decl String [String] [String] [Bool] (String, [RToken]) => RFnDe
 -- until the memory was full (found on 2026-11-22 with a text that was not a program).
 fn :: finish op header ([String], [String], [Bool], [RToken]) => RFnDef [RToken]
       finish op header ([], _, _, rest)                        =
-        (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr "a declaration needs a name after '::', as in 'fn :: double Int => Int'"])], skip to newline rest)
+        (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at rest "a declaration needs a name after '::', as in 'fn :: double Int => Int'")], skip to newline rest)
       finish op header (words, params, tmpl, rest)            =
         mangled = join words underscore words
         rt_res = parse return types rest
@@ -6699,9 +6683,9 @@ fn :: split top decl chunk [RToken] [RToken] => [RToken] [RToken]
         (list reverse ([TokEof] :: rev_acc), [])
       split top decl chunk (TokEof:_) rev_acc =
         (list reverse ([TokEof] :: rev_acc), [])
-      split top decl chunk (TokNewline:rest) rev_acc =
+      split top decl chunk ((TokNewline nl):rest) rev_acc =
         after_nl = skip newlines rest
-        split top decl chunk nl after_nl ([TokNewline] :: rev_acc)
+        split top decl chunk nl after_nl ([TokNewline nl] :: rev_acc)
       split top decl chunk (t:rest) rev_acc =
         split top decl chunk rest ([t] :: rev_acc)
 
@@ -6728,7 +6712,7 @@ fn :: parse items after fndefs mod ([RFnDef], [RToken]) [RToken] [RScopedFn] [RS
         drain rem chunk rem_chunk after_chunk (add scoped fndefs new_fns cur_mod in_lib s_fns) s_tys aliases mod_stack in_lib
 
 fn :: skip hardware fields [RToken] => [RToken]
-      skip hardware fields (TokNewline:rest) =  skip hardware fields rest
+      skip hardware fields ((TokNewline _):rest) =  skip hardware fields rest
       skip hardware fields ((TokIdent _):TokColon:rest) =  skip hardware fields (skip to newline rest)
       skip hardware fields ts =  ts
 
@@ -6739,7 +6723,7 @@ fn :: skip hardware fields [RToken] => [RToken]
 -- no declaration is still reported. Up to 1.0.67 the rest was `[]` and such a line was dropped.
 fn :: parse hardware decl [RToken] => [RFnDef] [RToken]
       parse hardware decl ts =
-        ([FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr "'hardware ::' was removed in 1.0.52: write each address as a function that gives a number, as in 'fn :: uart0 => Int'"])]], skip hardware fields (skip to newline ts))
+        ([FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at ts "'hardware ::' was removed in 1.0.52: write each address as a function that gives a number, as in 'fn :: uart0 => Int'")]], skip hardware fields (skip to newline ts))
 
 fn :: parse chunk hw ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse chunk hw (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
@@ -6748,13 +6732,13 @@ fn :: parse chunk hw ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] 
 -- `cpu op ::` was the declaration of 1.0.47 to 1.0.51.
 fn :: parse chunk cpu op ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse chunk cpu op (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr "'cpu op ::' is 'arch ::' from 1.0.52, and from 1.0.53 a variant is written 'on x64' and an instruction 'cpu aesenc', without quotes"])], []) [] after_chunk s_fns s_tys aliases mod_stack in_lib
+        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "'cpu op ::' is 'arch ::' from 1.0.52, and from 1.0.53 a variant is written 'on x64' and an instruction 'cpu aesenc', without quotes")], []) [] after_chunk s_fns s_tys aliases mod_stack in_lib
 
 -- `agent :: name = ...` was removed in 1.0.54: an `idem ::` function without arguments gives the
 -- same agent every time it is called (FR-COMP-035).
 fn :: parse chunk agent ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse chunk agent (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr "'agent ::' was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', as in 'idem :: audit => SinkAgent Int [Int]'"])], []) [] after_chunk s_fns s_tys aliases mod_stack in_lib
+        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "'agent ::' was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', as in 'idem :: audit => SinkAgent Int [Int]'")], []) [] after_chunk s_fns s_tys aliases mod_stack in_lib
 
 fn :: parse items after type mod Bool (RTypeDef, [RToken]) [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse items after type mod is_exp (tdef, rem_chunk) after_chunk s_fns s_tys aliases mod_stack in_lib =
@@ -6811,7 +6795,7 @@ fn :: parse variant args cont (String, [RToken]) => [String] [RToken]
 
 fn :: parse variant args [RToken]          => [String] [RToken]
       parse variant args (TokPipe:rest)    =  ([], [TokPipe] :: rest)
-      parse variant args (TokNewline:rest) =  ([], [TokNewline] :: rest)
+      parse variant args ((TokNewline nl):rest) =  ([], [TokNewline nl] :: rest)
       parse variant args (TokEof:rest)     =  ([], [TokEof] :: rest)
       parse variant args []                =  ([], [])
       parse variant args ts                =
@@ -6835,7 +6819,7 @@ fn :: parse variants cont String ([String], [RToken]) => [RVariant] [RToken]
 -- ── Type Declarations (Sum Variants & Product Record Fields) ─
 
 fn :: parse variants [RToken]          => [RVariant] [RToken]
-      parse variants (TokNewline:rest) =  ([], rest)
+      parse variants ((TokNewline _):rest) =  ([], rest)
       parse variants (TokEof:rest)     =  ([], [TokEof] :: rest)
       parse variants []                =  ([], [])
       parse variants (TokPipe:rest)    =  parse variants rest
@@ -6886,19 +6870,19 @@ fn :: strip optional colon [RToken]        => [RToken]
       strip optional colon ts              =  ts
 
 fn :: parse record fields [RToken]          => [RField] [RToken]
-      parse record fields (TokNewline:TokMut:(TokIdent fname):TokColon:rest) =
+      parse record fields ((TokNewline _):TokMut:(TokIdent fname):TokColon:rest) =
         ty_res = parse field type tok rest
         parse record fields cont flag fname True ty_res
-      parse record fields (TokNewline:(TokIdent fname):TokColon:rest) =
+      parse record fields ((TokNewline _):(TokIdent fname):TokColon:rest) =
         ty_res = parse field type tok rest
         parse record fields cont fname ty_res
-      parse record fields (TokNewline:TokType:TokColon:rest) =
+      parse record fields ((TokNewline _):TokType:TokColon:rest) =
         ty_res = parse field type tok rest
         parse record fields cont "type" ty_res
-      parse record fields (TokNewline:TokWith:TokColon:rest) =
+      parse record fields ((TokNewline _):TokWith:TokColon:rest) =
         ty_res = parse field type tok rest
         parse record fields cont "with" ty_res
-      parse record fields (TokNewline:rest) =  ([], rest)
+      parse record fields ((TokNewline _):rest) =  ([], rest)
       parse record fields (TokEof:rest)     =  ([], [TokEof] :: rest)
       parse record fields []                =  ([], [])
       parse record fields (TokComma:rest)   =  parse record fields rest
@@ -6917,7 +6901,7 @@ fn :: parse record fields [RToken]          => [RField] [RToken]
       parse record fields (_:rest)          =  ([], skip to newline rest)
 
 fn :: parse type decl after params String ([String], [RToken]) => RTypeDef [RToken]
-      parse type decl after params name (tps, (TokEquals:TokNewline:rest)) =
+      parse type decl after params name (tps, (TokEquals:(TokNewline _):rest)) =
         parse type decl after params name (tps, [TokEquals] :: (skip newlines rest))
       parse type decl after params name (tps, (TokEquals:(TokIdent first_w):rest)) =
         | is upper ident first_w => apply tparams to tdef tps (finish sum type name (parse variants ([TokIdent first_w] :: rest)))
@@ -6952,7 +6936,7 @@ fn :: opaque marker String String => RScopedType
 fn :: line has colon colon [RToken]          => Bool
       line has colon colon []                =  False
       line has colon colon (TokEof:_)        =  False
-      line has colon colon (TokNewline:_)    =  False
+      line has colon colon ((TokNewline _):_)    =  False
       line has colon colon (TokColonColon:_) =  True
       line has colon colon (_:ts)            =  line has colon colon ts
 
@@ -6987,7 +6971,7 @@ fn :: tok to err str RToken => String
 
 fn :: syntax err tok preview [RToken] Int => String
       syntax err tok preview [] _ = ""
-      syntax err tok preview (TokNewline:_) _ = ""
+      syntax err tok preview ((TokNewline _):_) _ = ""
       syntax err tok preview (TokEof:_) _ = ""
       syntax err tok preview (t:rest) n =
         | n <= 0 => ""
@@ -7002,118 +6986,6 @@ fn :: skip line spaces String Int Int => Int
         | (str char at s p) == 32 or (str char at s p) == 9 => skip line spaces s (p + 1) end_p
         | otherwise => p
 
-fn :: is word boundary char Int => Bool
-      is word boundary char c =
-        c == 0 or c == 10 or c == 13 or c == 32 or c == 9 or c == 61 or c == 58 or c == 40 or c == 91
-
-fn :: line matches fn decl String Int Int String => Bool
-      line matches fn decl src line_start line_end fn_clean =
-        p = skip line spaces src line_start line_end
-        fl = str len fn_clean
-        ((p + 6 + fl) <= line_end and (str slice src p (p + 6 + fl)) == ("fn :: " + fn_clean) and (is word boundary char (str char at src (p + 6 + fl)))) or ((p + fl) <= line_end and (str slice src p (p + fl)) == fn_clean and (is word boundary char (str char at src (p + fl))))
-
-fn :: find fn start step String String Int Int Int Int => Int Int
-      find fn start step src fn_clean pos eol len cur_line =
-        | line matches fn decl src pos eol fn_clean => (pos, cur_line)
-        | eol >= len => (0, 1)
-        | otherwise => find fn start in src src fn_clean (eol + 1) len (cur_line + 1)
-
-fn :: find fn start in src String String Int Int Int => Int Int
-      find fn start in src _ "" _ _ _ = (0, 1)
-      find fn start in src src fn_clean pos len cur_line =
-        | pos >= len => (0, 1)
-        | otherwise =>
-          eol = skip to eol src pos len
-          find fn start step src fn_clean pos eol len cur_line
-
-fn :: is next fn decl line String Int Int Int => Bool
-      is next fn decl line src pos len start_pos =
-        | pos <= start_pos => False
-        | (pos + 6) <= len and (str slice src pos (pos + 6)) == "fn :: " => True
-        | (pos + 6) <= len and (str slice src pos (pos + 6)) == "op :: " => True
-        | (pos + 5) <= len and (str slice src pos (pos + 5)) == "type " => True
-        | (pos + 12) <= len and (str slice src pos (pos + 12)) == "opaque type " => True
-        | otherwise => False
-
-fn :: has any int [Int] => Bool
-      has any int (_:_) = True
-      has any int [] = False
-
-fn :: is top stack int [Int] Int => Bool
-      is top stack int (h:_) target = h == target
-      is top stack int [] _ = False
-
-fn :: pop int stack [Int] => [Int]
-      pop int stack (_:xs) = xs
-      pop int stack [] = []
-
-fn :: scan bracket mismatch String Int Int Int Int Int [Int] => Int Int
-      scan bracket mismatch src pos len start_pos cur_line cur_col bstack =
-        | pos >= len => (0, 0)
-        | cur_col == 1 and (is next fn decl line src pos len start_pos) and (has any int bstack) => (cur_line, 1)
-        | cur_col == 1 and (is next fn decl line src pos len start_pos) => (0, 0)
-        | (str char at src pos) == 10 =>
-          scan bracket mismatch src (pos + 1) len start_pos (cur_line + 1) 1 bstack
-        | (str char at src pos) == 45 and (str char at src (pos + 1)) == 45 =>
-          eol = skip to eol src (pos + 2) len
-          scan bracket mismatch src eol len start_pos cur_line (cur_col + (eol - pos)) bstack
-        | (str char at src pos) == 34 =>
-          end_q = scan string end src (pos + 1) len 34
-          scan bracket mismatch src (end_q + 1) len start_pos cur_line (cur_col + (end_q + 1 - pos)) bstack
-        | (str char at src pos) == 39 =>
-          end_q = scan raw string end src (pos + 1) len
-          scan bracket mismatch src (end_q + 1) len start_pos cur_line (cur_col + (end_q + 1 - pos)) bstack
-        | (str char at src pos) == 40 =>
-          scan bracket mismatch src (pos + 1) len start_pos cur_line (cur_col + 1) ([40] :: bstack)
-        | (str char at src pos) == 91 =>
-          scan bracket mismatch src (pos + 1) len start_pos cur_line (cur_col + 1) ([91] :: bstack)
-        | (str char at src pos) == 41 and (is top stack int bstack 40) =>
-          scan bracket mismatch src (pos + 1) len start_pos cur_line (cur_col + 1) (pop int stack bstack)
-        | (str char at src pos) == 41 => (cur_line, cur_col)
-        | (str char at src pos) == 93 and (is top stack int bstack 91) =>
-          scan bracket mismatch src (pos + 1) len start_pos cur_line (cur_col + 1) (pop int stack bstack)
-        | (str char at src pos) == 93 => (cur_line, cur_col)
-        | otherwise =>
-          scan bracket mismatch src (pos + 1) len start_pos cur_line (cur_col + 1) bstack
-
-fn :: find tok line step String String Int Int Int Int Int Int => Int Int
-      find tok line step src first_tok pos p eol len cur_line tl =
-        | (p + tl) <= eol and (str slice src p (p + tl)) == first_tok => (cur_line, (p - pos) + 1)
-        | eol >= len => (cur_line, 1)
-        | otherwise => find tok line in src src first_tok (eol + 1) len (cur_line + 1)
-
-fn :: find tok line in src String String Int Int Int => Int Int
-      find tok line in src _ "" _ _ start_line = (start_line, 1)
-      find tok line in src src first_tok pos len cur_line =
-        | pos >= len => (cur_line, 1)
-        | otherwise =>
-          eol = skip to eol src pos len
-          p = skip line spaces src pos eol
-          tl = str len first_tok
-          find tok line step src first_tok pos p eol len cur_line tl
-
-fn :: finish locate tok pair String (Int, Int) => String
-      finish locate tok pair cur_file (t_line, t_col) =
-        cur_file + ":" + (int to str t_line) + ":" + (int to str t_col)
-
-fn :: finish locate syntax err String String String Int Int (Int, Int) => String
-      finish locate syntax err cur_file src first_tok start_pos start_line v =  v ->
-        | (b_line, b_col) and b_line > 0 => cur_file + ":" + (int to str b_line) + ":" + (int to str b_col)
-        | otherwise =>
-          t_pair = find tok line in src src first_tok start_pos (str len src) start_line
-          finish locate tok pair cur_file t_pair
-
-fn :: locate syntax err with start String String String (Int, Int) => String
-      locate syntax err with start cur_file src first_tok (start_pos, start_line) =
-        b_res = scan bracket mismatch src start_pos (str len src) start_pos start_line 1 []
-        finish locate syntax err cur_file src first_tok start_pos start_line b_res
-
-fn :: locate syntax err src String String String String => String
-      locate syntax err src cur_file "" _ _ = cur_file + ":1:1"
-      locate syntax err src cur_file src fn_clean first_tok =
-        start_pair = find fn start in src src fn_clean 0 (str len src) 1
-        locate syntax err with start cur_file src first_tok start_pair
-
 fn :: decode literal underscores loop String Int Int String => String
       decode literal underscores loop s pos len acc =
         | pos >= len => acc
@@ -7124,12 +6996,6 @@ fn :: decode literal underscores String => String
       decode literal underscores s =
         | (not (str contains s "__U__")) and (not (str contains s "__S__")) => s
         | otherwise => decode literal underscores loop s 0 (str len s) ""
-
-fn :: locate syntax err in file String String String => String
-      locate syntax err in file "" _ _ = "<input>:1:1"
-      locate syntax err in file cur_file last_fn first_tok =
-        src = read file cur_file
-        locate syntax err src cur_file src (decode literal underscores last_fn) first_tok
 
 fn :: format syntax err plain String String String String => String
       format syntax err plain loc_str tok_prev "" "" =
@@ -7155,7 +7021,7 @@ fn :: tok tail [RToken] => [RToken]
 fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse items loop []                 s_fns s_tys aliases _         _      =  (s_fns, s_tys, aliases)
       parse items loop (TokEof:_)         s_fns s_tys aliases _         _      =  (s_fns, s_tys, aliases)
-      parse items loop (TokNewline:rest)  s_fns s_tys aliases mod_stack in_lib =  parse items loop rest s_fns s_tys aliases mod_stack in_lib
+      parse items loop ((TokNewline _):rest)  s_fns s_tys aliases mod_stack in_lib =  parse items loop rest s_fns s_tys aliases mod_stack in_lib
       parse items loop (TokAt:(TokIdent "__rg_user_src__"):rest) s_fns s_tys aliases _ _ =
         parse items loop (skip to newline rest) s_fns s_tys aliases [] False
       parse items loop (TokAt:(TokIdent "__rg_file__"):(TokStr fpath):rest) s_fns s_tys aliases mod_stack in_lib =
@@ -7231,7 +7097,7 @@ fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] B
             cur_file = cur file of stack mod_stack
             last_fn = last scoped fn in mod s_fns cur_mod ""
             tok_prev = syntax err tok preview ts 4
-            loc_str = locate syntax err in file cur_file last_fn (tok to err str (tok head ts))
+            loc_str = default if empty (place of tokens ts) cur_file
             err_msg = format syntax err loc loc_str tok_prev cur_mod last_fn
             err_fn = FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr err_msg])]
             parse items loop (skip to newline (tok tail ts)) ([ScopedFn cur_mod in_lib err_fn []] :: s_fns) s_tys aliases mod_stack in_lib
@@ -7300,16 +7166,16 @@ fn :: add cpu clause [RToken] [[RToken]] => [[RToken]]
 -- The clauses of the declaration: a clause starts at a line that begins with the words of the name.
 fn :: split cpu clauses [RToken] [String] [RToken] [[RToken]] => [[RToken]]
       split cpu clauses [] _ cur done =  add cpu clause cur done
-      split cpu clauses (TokNewline:rest) words cur done =
+      split cpu clauses ((TokNewline nl):rest) words cur done =
         | tokens spell words (skip newlines rest) => split cpu clauses (skip newlines rest) words [] (add cpu clause cur done)
-        | otherwise => split cpu clauses rest words ([TokNewline] :: cur) done
+        | otherwise => split cpu clauses rest words ([TokNewline nl] :: cur) done
       split cpu clauses (t:rest) words cur done =  split cpu clauses rest words ([t] :: cur) done
 
 -- Where `on` is in the head of a clause (before its `=`), or -1: a clause with it is a variant.
 fn :: cpu clause on at [RToken] Int => Int
       cpu clause on at [] _ =  0 - 1
       cpu clause on at (TokEquals:_) _ =  0 - 1
-      cpu clause on at (TokNewline:_) _ =  0 - 1
+      cpu clause on at ((TokNewline _):_) _ =  0 - 1
       cpu clause on at ((TokIdent "on"):_) i =  i
       cpu clause on at (_:rest) i =  cpu clause on at rest (i + 1)
 
@@ -7323,19 +7189,19 @@ fn :: cpu body calls [RToken] String => [RToken]
 fn :: cpu portable clauses [[RToken]] [RToken] => [RToken]
       cpu portable clauses [] acc =  acc
       cpu portable clauses (c:cs) acc =
-        | (cpu clause on at c 0) < 0 => cpu portable clauses cs (acc :: (cpu body calls c "__cpu_in_portable__") :: [TokNewline])
+        | (cpu clause on at c 0) < 0 => cpu portable clauses cs (acc :: (cpu body calls c "__cpu_in_portable__") :: [(made newline)])
         | otherwise => cpu portable clauses cs acc
 
 fn :: emit cpu portable [RToken] [RToken] [RToken] [RToken] => [RToken]
       emit cpu portable _ _ [] acc =  acc
       emit cpu portable name_toks type_toks portable acc =
-        rev onto acc ([TokFn, TokColonColon] :: name_toks :: type_toks :: [TokNewline] :: portable)
+        rev onto acc ([TokFn, TokColonColon] :: name_toks :: type_toks :: [(made newline)] :: portable)
 
 fn :: emit cpu variant body (String, String, Int, [RToken]) [RToken] => [RToken]
       emit cpu variant body (_, _, 0, body) acc =
-        rev onto acc ([TokIdent "__cpu_bad_variant__", TokInt 0, TokNewline] :: (cpu body calls (skip newlines body) "") :: [TokNewline])
+        rev onto acc ([TokIdent "__cpu_bad_variant__", TokInt 0, (made newline)] :: (cpu body calls (skip newlines body) "") :: [(made newline)])
       emit cpu variant body (proc, feats, n, body) acc =
-        rev onto acc ([TokIdent "__cpuvar__", TokStr proc, TokStr feats, TokInt n, TokNewline] :: (cpu body calls (skip newlines body) "") :: [TokNewline])
+        rev onto acc ([TokIdent "__cpuvar__", TokStr proc, TokStr feats, TokInt n, (made newline)] :: (cpu body calls (skip newlines body) "") :: [(made newline)])
 
 -- After `on`: the architecture (one word: `x64`, `arm64`), `by n`, `=` and the body. The features
 -- are not written: they come from the instructions the body names (compiler.ridgun).
@@ -7351,15 +7217,15 @@ fn :: emit cpu variants [[RToken]] [RToken] [RToken] Int [RToken] => [RToken]
         | otherwise =>
           tag = [TokIdent "cpuvariant", TokIdent ("v" + (int to str k))]
           head = list drop (list take c (cpu clause on at c 0)) (list len name_toks)
-          acc1 = rev onto acc ([TokFn, TokColonColon] :: name_toks :: tag :: type_toks :: [TokNewline] :: name_toks :: tag :: head :: [TokEquals, TokNewline])
+          acc1 = rev onto acc ([TokFn, TokColonColon] :: name_toks :: tag :: type_toks :: [(made newline)] :: name_toks :: tag :: head :: [TokEquals, (made newline)])
           acc2 = emit cpu variant body (cpu variant target (list drop c ((cpu clause on at c 0) + 1)) "") acc1
           emit cpu variants cs name_toks type_toks (k + 1) acc2
 
 fn :: emit cpu marker [RToken] Int Bool [RToken] => [RToken]
       emit cpu marker name_toks n True acc =
-        rev onto acc ([TokFn, TokColonColon] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokFatArrow, TokIdent "Int", TokNewline] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokEquals, TokInt n, TokNewline])
+        rev onto acc ([TokFn, TokColonColon] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokFatArrow, TokIdent "Int", (made newline)] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokEquals, TokInt n, (made newline)])
       emit cpu marker name_toks n False acc =
-        rev onto acc ([TokFn, TokColonColon] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokFatArrow, TokIdent "Int", TokNewline] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokEquals, TokIdent "__cpu_no_portable__", TokInt n, TokNewline])
+        rev onto acc ([TokFn, TokColonColon] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokFatArrow, TokIdent "Int", (made newline)] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokEquals, TokIdent "__cpu_no_portable__", TokInt n, (made newline)])
 
 fn :: cpu variant count [[RToken]] Int => Int
       cpu variant count [] n =  n
@@ -7385,7 +7251,7 @@ fn :: expand cpu op lines ([RToken], [RToken]) [RToken] [RToken] => [RToken]
 
 fn :: toks to newline [RToken] [RToken] => [RToken] [RToken]
       toks to newline [] acc =  (list reverse acc, [])
-      toks to newline (TokNewline:rest) acc =  (list reverse acc, rest)
+      toks to newline ((TokNewline _):rest) acc =  (list reverse acc, rest)
       toks to newline (t:rest) acc =  toks to newline rest ([t] :: acc)
 
 fn :: expand cpu op decl ([RToken], [RToken]) [RToken] => [RToken]
@@ -7414,14 +7280,14 @@ fn :: cpu op chunk ends [RToken] => Bool
 fn :: cpu op chunk [RToken] [RToken] => [RToken] [RToken]
       cpu op chunk [] acc =  (list reverse acc, [])
       cpu op chunk (TokEof:rest) acc =  (list reverse acc, [TokEof] :: rest)
-      cpu op chunk (TokNewline:rest) acc =
-        | cpu op chunk ends (skip newlines rest) => (list reverse acc, [TokNewline] :: rest)
-        | otherwise => cpu op chunk rest ([TokNewline] :: acc)
+      cpu op chunk ((TokNewline nl):rest) acc =
+        | cpu op chunk ends (skip newlines rest) => (list reverse acc, [TokNewline nl] :: rest)
+        | otherwise => cpu op chunk rest ([TokNewline nl] :: acc)
       cpu op chunk (t:rest) acc =  cpu op chunk rest ([t] :: acc)
 
 fn :: expand idem marked [RToken] [RToken] [RToken] [RToken] => [RToken]
       expand idem marked chunk name_toks rest acc =
-        expand cpu ops rest (rev onto acc ([TokFn, TokColonColon] :: chunk :: [TokNewline, TokFn, TokColonColon] :: name_toks :: [TokIdent "idemmark", TokIdent "v0", TokFatArrow, TokIdent "Int", TokNewline] :: name_toks :: [TokIdent "idemmark", TokIdent "v0", TokEquals, TokInt 0, TokNewline])) True
+        expand cpu ops rest (rev onto acc ([TokFn, TokColonColon] :: chunk :: [(made newline), TokFn, TokColonColon] :: name_toks :: [TokIdent "idemmark", TokIdent "v0", TokFatArrow, TokIdent "Int", (made newline)] :: name_toks :: [TokIdent "idemmark", TokIdent "v0", TokEquals, TokInt 0, (made newline)])) True
 
 -- `idem :: name Types => Type` (FR-COMP-035) is the function `name`, as written, and
 -- `name idemmark v0 => Int`, which marks it: its body runs once for each different arguments
@@ -7436,7 +7302,7 @@ fn :: expand cpu ops [RToken] [RToken] Bool => [RToken]
         expand cpu op decl (cpu op chunk rest []) acc
       expand cpu ops ((TokIdent "idem"):TokColonColon:rest) acc True =
         expand idem decl (cpu op chunk rest []) acc
-      expand cpu ops (TokNewline:rest) acc _ =  expand cpu ops rest ([TokNewline] :: acc) True
+      expand cpu ops ((TokNewline nl):rest) acc _ =  expand cpu ops rest ([TokNewline nl] :: acc) True
       expand cpu ops (t:rest) acc _ =  expand cpu ops rest ([t] :: acc) False
 
 -- FR-COMP-041: the layout pass of the lexer marks a written `|.` or `||.`, and a result that does not
@@ -7883,9 +7749,18 @@ fn :: append own rg import pair String String (String, String) String [String] =
           local_rg = read local rg module pdir clean_spec
           append own rg local pdir clean_spec alias local_rg acc seen
 
+-- After the text an `import` line became (the module, or its markers), the lines of this file go on
+-- with their own numbers: `@__rg_at__ n` says that the next line is line n (ADR-0034; the lexer reads it).
 fn :: scan own rg lines cont String String Int Int (String, [String]) => String [String]
       scan own rg lines cont pdir s next_pos len (acc2, seen2) =
-        scan own rg lines pdir s next_pos len next_pos next_pos acc2 seen2
+        acc3 = acc2 + "@__rg_at__ " + (int to str (line number at s next_pos 0 1)) + "\n"
+        scan own rg lines pdir s next_pos len next_pos next_pos acc3 seen2
+
+fn :: line number at String Int Int Int => Int
+      line number at s p i n =
+        | i >= p => n
+        | (str char at s i) == 10 => line number at s p (i + 1) (n + 1)
+        | otherwise => line number at s p (i + 1) n
 
 fn :: scan own rg lines String String Int Int Int Int String [String] => String [String]
       scan own rg lines pdir s pos len line_start chunk_start acc seen =
@@ -8660,21 +8535,21 @@ fn :: shown char Int => String
 
 -- A character the lexer does not know (`TokBadInt "char <code>"`): the message shows it when
 -- it can be printed, and always gives its code.
-fn :: unknown char error fndef String Int => RFnDef
-      unknown char error fndef fn_name code =
-        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr ("unknown character " + (shown char code) + "(code " + (int to str code) + ")" + (in fn text fn_name) + ": it is not part of the language outside a text in quotes or a comment")])]
+fn :: unknown char error fndef String Int String => RFnDef
+      unknown char error fndef fn_name code at =
+        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (placed at ("unknown character " + (shown char code) + "(code " + (int to str code) + ")" + (in fn text fn_name) + ": it is not part of the language outside a text in quotes or a comment"))])]
 
 fn :: layout message String String => String
       layout message "indent" cur =  "the line after one that ends with `=`, `=>` or `->` is its result: it starts further right than that line" + (in fn text cur) + " (FR-COMP-041)"
       layout message closer cur =  "`" + closer + "` is not part of the language" + (in fn text cur) + ": the column of a line ends options (a line further left than their first `|`, or at its column without `|`), so delete it (`stable format` does) (FR-COMP-041)"
 
-fn :: layout error fndef String String => RFnDef
-      layout error fndef cur s =
-        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (layout message (str slice s 7 (str len s)) cur)])]
+fn :: layout error fndef String String String => RFnDef
+      layout error fndef cur s at =
+        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (placed at (layout message (str slice s 7 (str len s)) cur))])]
 
-fn :: int lit error fndef String String => RFnDef
-      int lit error fndef fn_name text =
-        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr ((int lit range msg text) + (in fn text fn_name))])]
+fn :: int lit error fndef String String String => RFnDef
+      int lit error fndef fn_name text at =
+        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (placed at ((int lit range msg text) + (in fn text fn_name)))])]
 
 -- A tensor stores one 64-bit number per element, so its element type
 -- (`Tensor[T * n]`, `Tensor[T]`, `Tensor(T, n)`) must be numeric. Any
@@ -8699,27 +8574,27 @@ fn :: is bad tensor elem String RToken String RToken => Bool
 fn :: tensor elem msg String => String
       tensor elem msg el =  "Tensor_GPU element type '" + el + "' is not supported: a Tensor_GPU holds numbers only (Int, Byte, U8, U16, U32, U64, I8, I16, I32, I64, Usize, Real, Float)"
 
-fn :: tensor elem error fndef String String => RFnDef
-      tensor elem error fndef "" el =
-        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (tensor elem msg el)])]
-      tensor elem error fndef fn_name el =
-        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr ((tensor elem msg el) + " in function '" + fn_name + "'")])]
+fn :: tensor elem error fndef String String String => RFnDef
+      tensor elem error fndef "" el at =
+        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (placed at (tensor elem msg el))])]
+      tensor elem error fndef fn_name el at =
+        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (placed at ((tensor elem msg el) + " in function '" + fn_name + "'"))])]
 
 fn :: int lit errors [RToken] RToken String [RFnDef] => [RFnDef]
       int lit errors [] _ _ acc =  acc
       int lit errors (TokFn:TokColonColon:rest) _ _ acc =
         int lit errors rest TokColonColon (sig fn name rest "") acc
       int lit errors ((TokBadInt s):rest) _ cur acc =
-        | str starts with s "char " => int lit errors rest (TokBadInt s) cur (acc :: [unknown char error fndef cur (str to int (str slice s 5 (str len s)))])
-        | str starts with s "layout " => int lit errors rest (TokBadInt s) cur (acc :: [layout error fndef cur s])
-        | otherwise => int lit errors rest (TokBadInt s) cur (acc :: [int lit error fndef cur s])
+        | str starts with s "char " => int lit errors rest (TokBadInt s) cur (acc :: [unknown char error fndef cur (str to int (str slice s 5 (str len s))) (place of tokens ([TokBadInt s] :: rest))])
+        | str starts with s "layout " => int lit errors rest (TokBadInt s) cur (acc :: [layout error fndef cur s (place of tokens ([TokBadInt s] :: rest))])
+        | otherwise => int lit errors rest (TokBadInt s) cur (acc :: [int lit error fndef cur s (place of tokens ([TokBadInt s] :: rest))])
       int lit errors ((TokIntMin s):rest) TokMinus cur acc =
         int lit errors rest (TokIntMin s) cur acc
       int lit errors ((TokIntMin s):rest) _ cur acc =
-        int lit errors rest (TokIntMin s) cur (acc :: [int lit error fndef cur s])
+        int lit errors rest (TokIntMin s) cur (acc :: [int lit error fndef cur s (place of tokens ([TokIntMin s] :: rest))])
       int lit errors (t:rest) _ cur acc =  (t, rest) ->
         | ((TokIdent s), (open:((TokIdent el):(sep:rest2)))) and is bad tensor elem s open el sep =>
-          int lit errors rest2 sep cur (acc :: [tensor elem error fndef cur el])
+          int lit errors rest2 sep cur (acc :: [tensor elem error fndef cur el (place of tokens ([t] :: rest))])
         | otherwise => int lit errors rest t cur acc
 
 fn :: is one capital String => Bool
@@ -8729,33 +8604,33 @@ fn :: is one capital String => Bool
 fn :: skip to type body [RToken] => [RToken]
       skip to type body [] =  []
       skip to type body (TokEquals:rest) =  [TokEquals] :: rest
-      skip to type body (TokNewline:rest) =  [TokNewline] :: rest
+      skip to type body ((TokNewline nl):rest) =  [TokNewline nl] :: rest
       skip to type body (_:rest) =  skip to type body rest
 
 fn :: one letter message String String => String
       one letter message "type" name =  "the type '" + name + "' is named inside a type declaration, where a name of one capital letter is read as a type variable: give the type a longer name"
       one letter message kind name =  "the " + kind + " '" + name + "' has a name of one capital letter, which a pattern reads as a variable: give it a longer name"
 
-fn :: one letter name error fndef String String => RFnDef
-      one letter name error fndef kind name =
-        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (one letter message kind name)])]
+fn :: one letter name error fndef String String String => RFnDef
+      one letter name error fndef kind name at =
+        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (placed at (one letter message kind name))])]
 
 fn :: one letter errors loop [RToken] Bool Bool [String] [RFnDef] => [RFnDef]
       one letter errors loop [] _ _ _ acc =  acc
-      one letter errors loop (TokNewline:rest) _ in_type names acc =  one letter errors loop rest True in_type names acc
+      one letter errors loop ((TokNewline _):rest) _ in_type names acc =  one letter errors loop rest True in_type names acc
       -- the name that is declared, and its parameters up to `=`, are not uses
       one letter errors loop (TokType:(TokIdent n):rest) True _ names acc =  one letter errors loop (skip to type body rest) False True names acc
       one letter errors loop (TokColonColon:rest) _ _ names acc =  one letter errors loop rest False False names acc
       one letter errors loop (v:rest) _ in_type names acc =  (v, rest, in_type) ->
-        | (TokEquals, ((TokIdent c):rest3), True) and is one capital c => one letter errors loop rest3 False True names (acc :: [one letter name error fndef "constructor" c])
-        | (TokPipe, ((TokIdent c):rest2), True) and is one capital c => one letter errors loop rest2 False True names (acc :: [one letter name error fndef "constructor" c])
+        | (TokEquals, ((TokIdent c):rest3), True) and is one capital c => one letter errors loop rest3 False True names (acc :: [one letter name error fndef "constructor" c (place of tokens ([TokIdent c] :: rest3))])
+        | (TokPipe, ((TokIdent c):rest2), True) and is one capital c => one letter errors loop rest2 False True names (acc :: [one letter name error fndef "constructor" c (place of tokens ([TokIdent c] :: rest2))])
         | otherwise => (v, in_type) ->
-          | ((TokIdent c), True) and (is one capital c) and (list contains names c) => one letter errors loop rest False True names (acc :: [one letter name error fndef "type" c])
+          | ((TokIdent c), True) and (is one capital c) and (list contains names c) => one letter errors loop rest False True names (acc :: [one letter name error fndef "type" c (place of tokens ([TokIdent c] :: rest))])
           | otherwise => one letter errors loop rest False in_type names acc
 
 fn :: one letter type names [RToken] Bool [String] => [String]
       one letter type names [] _ acc =  acc
-      one letter type names (TokNewline:rest) _ acc =  one letter type names rest True acc
+      one letter type names ((TokNewline _):rest) _ acc =  one letter type names rest True acc
       one letter type names (v:rest) v2 acc =  (v, rest, v2) ->
         | (TokType, ((TokIdent n):rest2), True) and (is one capital n) and (not (list contains acc n)) => one letter type names rest2 False (acc :: [n])
         | otherwise => one letter type names rest False acc
@@ -8779,12 +8654,13 @@ fn :: one letter type errors [RToken] Bool Bool [RFnDef] => [RFnDef]
 fn :: old option name => String
       old option name =  "Opt" + "ion"
 
-fn :: names old option [RToken] => Bool
-      names old option [] =  False
-      names old option ((TokIdent n):rest) =
-        | n == old option name => True
-        | otherwise => names old option rest
-      names old option (_:rest) =  names old option rest
+-- Where the program first names `Option` ("" if it does not; "-" where that token has no place).
+fn :: old option use [RToken] => String
+      old option use [] =  ""
+      old option use ((TokIdent n):rest) =
+        | n == old option name => default if empty (place of tokens ([TokIdent n] :: rest)) "-"
+        | otherwise => old option use rest
+      old option use (_:rest) =  old option use rest
 
 fn :: declares old option [RToken] => Bool
       declares old option [] =  False
@@ -8793,16 +8669,21 @@ fn :: declares old option [RToken] => Bool
         | otherwise => declares old option rest
       declares old option (_:rest) =  declares old option rest
 
+fn :: old option place String => String
+      old option place "-" =  ""
+      old option place at =  at
+
 fn :: old option message => String
       old option message =  "the type '" + old option name + "' is now written 'Maybe', and '" + "No" + "ne' is 'Nothing' (FR-COMP-038)"
 
 fn :: old option errors [RToken] => [RFnDef]
-      old option errors toks =
-        | (names old option toks) and (not (declares old option toks)) => [FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr old option message])]]
+      old option errors toks =  (old option use toks) ->
+        | "" => []
+        | at and not (declares old option toks) => [FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (placed (old option place at) old option message)])]]
         | otherwise => []
 
 fn :: parse tokens [RToken] => RProgram
-      parse tokens toks     =  add int lit errors (normalize program (parse items (expand cpu ops (drop layout marks toks []) [] True) [] [])) ((int lit errors toks TokNewline "" []) :: (one letter type errors toks True False []) :: (old option errors toks))
+      parse tokens toks     =  add int lit errors (normalize program (parse items (expand cpu ops (drop layout marks toks []) [] True) [] [])) ((int lit errors toks (made newline) "" []) :: (one letter type errors toks True False []) :: (old option errors toks))
 
 fn :: count fndef list [RFnDef] => Int
       count fndef list []       =  0

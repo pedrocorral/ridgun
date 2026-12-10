@@ -45,6 +45,10 @@
 #  10. The phase "typecheck and analysis" of a family of functions where declared types meet an
 #      Int they embed and a constructor two types have (TASK-0116 step 5, `agree`): 1000 and 2000.
 #      The same bound of time, and of memory as in 5; the program prints the total.
+#  11. The phase "tokenize" of one line of N numbers in a list: 2000 and 4000 (ADR-0034: the lexer
+#      gives each token of a line its column, counted from the token before it, so a line costs
+#      its length and not its square; the newline keeps the places of its line). The same bound
+#      of time, and of memory as in 5; the program prints the sum.
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -308,6 +312,14 @@ checks_total() {
 # gen_meets <n> <file>: meet s0 .. meet sn; each gives an Int where a `Num` is expected, takes a
 # `Num` apart, and gives `Red` (a constructor of `Light` and of `Paint`) where a `Light` is
 # expected, then calls the one before with the Int i % 5. The program prints the total (meets_total).
+gen_long() {
+  awk -v n="$1" 'BEGIN {
+    printf "fn :: total [Int] Int => Int\n      total [] acc =  acc\n      total (x:xs) acc =  total xs (acc + x)\n\nfn :: main => ()\n      main =  echo (total [";
+    for (i = 1; i <= n; i++) { printf "%s%d", (i > 1 ? ", " : ""), i }
+    print "] 0)"
+  }' > "$2"
+}
+
 gen_meets() {
   awk -v n="$1" 'BEGIN {
     print "type Num = Int Int | Real Real"
@@ -510,6 +522,16 @@ fi
 ts=$(parse_ms family small.ridgun small tokenize)
 tl=$(parse_ms family large.ridgun large tokenize)
 check "tokenize, functions of one family (no options)" 2000 4000 "$ts" "$tl" family/small.log family/large.log
+
+# 11. One line of many tokens (ADR-0034).
+mkdir long
+gen_long 2000 long/small.ridgun
+gen_long 4000 long/large.ridgun
+ts=$(parse_ms long small.ridgun small tokenize)
+tl=$(parse_ms long large.ridgun large tokenize)
+check "tokenize, one line of many numbers" 2000 4000 "$ts" "$tl" long/small.log long/large.log
+prints "one line of many numbers" long/large "8002000"
+memory "one line of many numbers" 2000 4000 "$(peak_kb long small.ridgun)" "$(peak_kb long large.ridgun)"
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"

@@ -1,0 +1,22 @@
+-- @tests TS-COMP-038
+-- aspect: errors
+-- case: a syntax error says the line and the column of the token where it is, not the first line of the function that starts like it (RG-131: the `|` after `| otherwise` was said at the first `|` of the function, 13:9; it is at 19:13)
+-- source: ADR-0034
+-- expect-build-error: .ridgun:19:13: a `|` line that belongs to no block
+
+type St = st_busy: Int
+
+fn :: get it Int => Int
+      get it n =  n
+
+fn :: accept public St => St
+      accept public st =
+        | (st_busy st) >= 9 => st
+        | otherwise => get it 3 ->
+            | got and got == 0 =>
+              st
+            | got => st
+            | otherwise => st
+
+fn :: main => ()
+      main =  echo (st_busy (accept public (St 0)))

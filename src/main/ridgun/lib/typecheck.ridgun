@@ -94,7 +94,7 @@ fn :: names to set [String] (RNameMap Bool) => RNameMap Bool
 -- The internal forms that only give a value (ADR-0033 rule 3: the forms are the compiler's, the
 -- built-ins are in the registry, `pure builtin names`).
 fn :: pure form names => [String]
-      pure form names =  ["__record_update__", ":tensor-zeros:", ":typed-tensor:", ":gt-new:", ":gt-no-default:", ":tensor-with:", ":char-zero:", ":tensor-clone:", ":tensor-row-slice:", ":tensor-col-slice:", ":tensor-map-rows:", ":tensor-map-cols:", ":tensor-map-elems:", "__pipe__", "__alternatives__", "__alternative__", "__lambda__", "#move"]
+      pure form names =  ["__record_update__", ":tensor-zeros:", ":typed-tensor:", ":gt-new:", ":gt-no-default:", ":tensor-with:", ":char-zero:", ":tensor-clone:", ":tensor-row-slice:", ":tensor-col-slice:", ":tensor-map-rows:", ":tensor-map-cols:", ":tensor-map-elems:", "__pipe__", "__lambda__", "#move"]
 
 fn :: pure builtin set => RNameMap Bool
       pure builtin set =  names to set pure form names (names to set pure builtin names NameMapEmpty)
@@ -3281,7 +3281,7 @@ fn :: strict words errors [String] String    => [RTypeError]
 
 fn :: has top comma before nl [RToken] Int => Bool
       has top comma before nl [] _ = False
-      has top comma before nl (TokNewline:_) _ = False
+      has top comma before nl ((TokNewline _):_) _ = False
       has top comma before nl (TokEof:_) _ = False
       has top comma before nl (TokLParen:rest) d = has top comma before nl rest (d + 1)
       has top comma before nl (TokLBracket:rest) d = has top comma before nl rest (d + 1)
@@ -3293,7 +3293,7 @@ fn :: has top comma before nl [RToken] Int => Bool
 
 fn :: has arrow before rparen [RToken] Int => Bool
       has arrow before rparen [] _ = False
-      has arrow before rparen (TokNewline:_) _ = False
+      has arrow before rparen ((TokNewline _):_) _ = False
       has arrow before rparen (TokEof:_) _ = False
       has arrow before rparen (TokLParen:rest) d = has arrow before rparen rest (d + 1)
       has arrow before rparen (TokRParen:_) 0 = False
@@ -3304,7 +3304,7 @@ fn :: has arrow before rparen [RToken] Int => Bool
 
 fn :: paren group has comma [RToken] Int => Bool
       paren group has comma [] _ = False
-      paren group has comma (TokNewline:_) _ = False
+      paren group has comma ((TokNewline _):_) _ = False
       paren group has comma (TokEof:_) _ = False
       paren group has comma (TokComma:_) 0 = True
       paren group has comma (TokRParen:_) 0 = False
@@ -3316,9 +3316,9 @@ fn :: paren group has comma [RToken] Int => Bool
 
 fn :: paren group ends the line [RToken] Int => Bool
       paren group ends the line [] _ = True
-      paren group ends the line (TokNewline:_) _ = True
+      paren group ends the line ((TokNewline _):_) _ = True
       paren group ends the line (TokEof:_) _ = True
-      paren group ends the line (TokRParen:TokNewline:_) 0 = True
+      paren group ends the line (TokRParen:(TokNewline _):_) 0 = True
       paren group ends the line (TokRParen:TokEof:_) 0 = True
       paren group ends the line (TokRParen:[]) 0 = True
       paren group ends the line (TokRParen:_) 0 = False
@@ -3400,9 +3400,9 @@ fn :: strict expr list errors [RExpr] String RStrictNames [RTypeError] => [RType
       strict expr list errors (e:es) fn_name fns acc =
         strict expr list errors es fn_name fns (strict expr errors e fn_name fns acc)
 
-fn :: strict lone alternative err String [RExpr] => [RTypeError]
+fn :: strict lone alternative err String [RAlt] => [RTypeError]
       strict lone alternative err fn_name alternatives =  alternatives ->
-        | (ECall "__alternative__" ((EVar "_"):(EBool True):_)):[] => [TypeError fn_name "strict mode: alternatives whose only alternative is `| otherwise => e` always give e: write e alone"]
+        | (Alt PatWild (EBool True) _):[] => [TypeError fn_name "strict mode: alternatives whose only alternative is `| otherwise => e` always give e: write e alone"]
         | otherwise => []
 
 -- A guard block, or alternatives, whose only line is `| otherwise => e` always give `e`: the choice says
@@ -3427,8 +3427,8 @@ fn :: strict expr errors RExpr String RStrictNames [RTypeError] => [RTypeError]
         strict expr list errors rest fn_name fns (strict expr errors base_e fn_name fns acc)
       strict expr errors (ECall "__field_put__" (base_e:rest)) fn_name fns acc =
         strict expr list errors rest fn_name fns (strict expr errors base_e fn_name fns acc)
-      strict expr errors (ECall "__alternatives__" alternatives) fn_name fns acc =
-        strict expr list errors alternatives fn_name fns (acc :: (strict lone alternative err fn_name alternatives))
+      strict expr errors (EAlts alternatives) fn_name fns acc =
+        strict expr list errors (alts kids alternatives []) fn_name fns (acc :: (strict lone alternative err fn_name alternatives))
       strict expr errors (ECall callee args) fn_name fns acc =
         strict expr list errors args fn_name fns (acc :: (strict ident call err fn_name fns callee))
       strict expr errors (EGuard gs) fn_name fns acc =
@@ -3477,8 +3477,12 @@ fn :: strict bound expr RExpr (RNameMap Bool) => RNameMap Bool
       strict bound expr (EBlock stmts) acc =  strict bound stmts stmts acc
       strict bound expr (EWhere body binds) acc =  strict bound list ([body] :: (where bound exprs binds)) (str list to set (collect where bound vars binds []) acc)
       strict bound expr (ECall "__lambda__" args) acc =  strict bound list args (str list to set (collect lambda param strs args []) acc)
-      strict bound expr (ECall "__alternative__" (pe:rest)) acc =  strict bound list rest (str list to set (collect pat bound vars (expr as pattern pe) []) acc)
+      strict bound expr (EAlts alts) acc =  strict bound alts alts acc
       strict bound expr e acc =  strict bound list (expr kids e) acc
+
+fn :: strict bound alts [RAlt] (RNameMap Bool) => RNameMap Bool
+      strict bound alts [] acc =  acc
+      strict bound alts ((Alt p c e):as) acc =  strict bound alts as (strict bound list [c, e] (str list to set (collect pat bound vars p []) acc))
 
 fn :: strict bound stmts [RStmt] (RNameMap Bool) => RNameMap Bool
       strict bound stmts [] acc =  acc

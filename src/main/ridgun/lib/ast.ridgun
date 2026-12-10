@@ -10,7 +10,14 @@
 -- valid only after a unary minus (-9223372036854775808 is the Int minimum).
 -- TokLine (the column of the first token of a line) lives only between the lexer and its layout pass; TokPipeInBlock is a `|` that starts options after
 -- the lines of a block (FR-COMP-041).
-type RToken = TokFn | TokOp | TokType | TokImport | TokWith | TokDo | TokHardware | TokOtherwise | TokMut | TokTrue | TokFalse | TokAnd | TokOr | TokXor | TokNot | TokIdent String | TokInt Int | TokReal String | TokStr String | TokRawStr String | TokColonColon | TokColon | TokFatArrow | TokArrow | TokEquals | TokEqEq | TokNeq | TokGt | TokLt | TokGtEq | TokLtEq | TokPlus | TokMinus | TokStar | TokSlash | TokPercent | TokAt | TokPipe | TokPipeDot | TokDoublePipe | TokDoublePipeDot | TokLParen | TokRParen | TokLBracket | TokIdxLBracket | TokRBracket | TokComma | TokEllipsis | TokNewline | TokEof | TokBadInt String | TokIntMin String | TokLine Int | TokPipeInBlock
+type RToken = TokFn | TokOp | TokType | TokImport | TokWith | TokDo | TokHardware | TokOtherwise | TokMut | TokTrue | TokFalse | TokAnd | TokOr | TokXor | TokNot | TokIdent String | TokInt Int | TokReal String | TokStr String | TokRawStr String | TokColonColon | TokColon | TokFatArrow | TokArrow | TokEquals | TokEqEq | TokNeq | TokGt | TokLt | TokGtEq | TokLtEq | TokPlus | TokMinus | TokStar | TokSlash | TokPercent | TokAt | TokPipe | TokPipeDot | TokDoublePipe | TokDoublePipeDot | TokLParen | TokRParen | TokLBracket | TokIdxLBracket | TokRBracket | TokComma | TokEllipsis | TokNewline RLinePlace | TokEof | TokBadInt String | TokIntMin String | TokLine Int | TokPipeInBlock
+
+-- The place of a line (ADR-0034), carried by the `TokNewline` that ends it: the file, and the line and
+-- column of each token of the line in order, the newline last (a token of a text of several lines has the
+-- line where it starts). A syntax error finds the place of its token by the tokens left before the next
+-- newline. A newline the compiler makes (the variants of `arch ::`) has no place: `LinePlace "" []`.
+type RPlace = Place Int Int
+type RLinePlace = LinePlace String [RPlace]
 
 -- 2. Patterns in Function & Operator Cases
 type RPattern = PatInt Int | PatReal String | PatStr String | PatBool Bool | PatVar String | PatWild | PatEmpty | PatCons RPattern RPattern | PatTuple [RPattern] | PatCtor String [RPattern] | PatSeqBind String
@@ -29,10 +36,15 @@ type RWhereBind = WhereBind RExpr String [Int]
 type RGuard = GuardBranch RExpr RExpr
 
 -- 7. Expressions (Full Ridgun v0.9.0 AST)
-type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool Bool | EUnit | EVar String | ENot RExpr | EOut RExpr | EBin RBinOp RExpr RExpr | ECall String [RExpr] | EEcho [RExpr] | EList [RExpr] | ETuple [RExpr] | ETensor [RExpr] | EEinsum [RExpr] [String] | EHadamard RBinOp RExpr String RExpr String | EIndex RExpr [RExpr] | EIndexAssign String [RExpr] RExpr | ESeqSelect RExpr String | EBlock [RStmt] | EGuard [RGuard] | EWhere RExpr [RWhereBind] | EParPipe [RExpr] | EWithCtx String RExpr RExpr | EWithRegion Int RExpr | ESpine [RExpr] | EOpMark String
+type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool Bool | EUnit | EVar String | ENot RExpr | EOut RExpr | EBin RBinOp RExpr RExpr | ECall String [RExpr] | EEcho [RExpr] | EList [RExpr] | ETuple [RExpr] | ETensor [RExpr] | EEinsum [RExpr] [String] | EHadamard RBinOp RExpr String RExpr String | EIndex RExpr [RExpr] | EIndexAssign String [RExpr] RExpr | ESeqSelect RExpr String | EBlock [RStmt] | EGuard [RGuard] | EWhere RExpr [RWhereBind] | EParPipe [RExpr] | EWithCtx String RExpr RExpr | EWithRegion Int RExpr | ESpine [RExpr] | EOpMark String | EAlts [RAlt]
+-- `EAlts`: the alternatives `e -> | p => r` (FR-COMP-038), each `Alt pattern condition result` (the condition is
+-- `EBool True` without `and`). The pattern is a pattern, never an expression (ADR-0034): the walks over the kids
+-- of an expression give the conditions and the results, and a pass that binds names binds those of the pattern.
 -- `ESpine`: an expression as written, its operands, words and operators side by side, before its
 -- names are read (ADR-0031 rule 4); `EOpMark`: an operator in it, as written (`and`, `+`, `==`,
 -- `not`, `as U32`). The reading of names (parser.ridgun, `rd read expr`) leaves neither.
+
+type RAlt = Alt RPattern RExpr RExpr
 
 -- 8. Function Case & Function Definition
 type RFnCase = FnCase [RPattern] [RGuard] RExpr
@@ -101,6 +113,13 @@ fn :: guard kids [RGuard] [RExpr] => [RExpr]
       guard kids [] acc = acc
       guard kids ((GuardBranch c e):gs) acc =  guard kids gs (acc :: [c, e])
 
+fn :: alts kids [RAlt] [RExpr] => [RExpr]
+      alts kids [] acc = acc
+      alts kids ((Alt _ c e):as) acc =  alts kids as (acc :: [c, e])
+
+fn :: alt map exprs RAlt (RExpr => RExpr) => RAlt
+      alt map exprs (Alt p c e) f =  Alt p (f c) (f e)
+
 fn :: where kids [RWhereBind] [RExpr] => [RExpr]
       where kids [] acc = acc
       where kids ((WhereBind e _ _):ws) acc =  where kids ws (acc :: [e])
@@ -143,6 +162,7 @@ fn :: expr kids RExpr => [RExpr]
       expr kids (EWithCtx _ a b)       =  [a, b]
       expr kids (EWithRegion _ e)      =  [e]
       expr kids (ESpine es)            =  es
+      expr kids (EAlts alts)           =  alts kids alts []
       expr kids _                      =  []
 
 fn :: stmt map exprs one RStmt (RExpr => RExpr) => RStmt
@@ -191,6 +211,7 @@ fn :: expr map kids RExpr (RExpr => RExpr) => RExpr
       expr map kids (EWithCtx c a b) f       =  EWithCtx c (f a) (f b)
       expr map kids (EWithRegion q e) f      =  EWithRegion q (f e)
       expr map kids (ESpine es) f            =  ESpine (es map f)
+      expr map kids (EAlts alts) f           =  EAlts (alts map (a => alt map exprs a f))
       expr map kids e _                      =  e
 
 -- Concatenation, the flat join and the product of matrices take their left operand: the LLVM
@@ -223,3 +244,11 @@ fn :: binop id RBinOp     => Int
       binop id OpMulHi    =  21
       binop id OpClmul    =  22
       binop id OpClmulHi  =  23
+
+-- A newline the compiler makes (the variants of `arch ::`, a token before the first one): no place.
+fn :: made newline => RToken
+      made newline =  TokNewline (LinePlace "" [])
+
+fn :: is newline RToken => Bool
+      is newline (TokNewline _) =  True
+      is newline _ =  False
