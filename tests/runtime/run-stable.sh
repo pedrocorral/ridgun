@@ -18,7 +18,9 @@
 #   - `stable format` leaves `arch ::` and `idem ::` declarations as the project writes them and
 #     puts their clauses back under the name (it moved them to column 0);
 #   - `stable format` writes alternatives on the parameters of a clause as clauses where nothing can
-#     change (FR-COMP-038 Alternatives 12).
+#     change (FR-COMP-038 Alternatives 12);
+#   - `stable add` of a package already there keeps one, and a task of two words takes the words typed
+#     after its name.
 # Run from the repository root:  sh tests/runtime/run-stable.sh
 #   RIDGUNC=/path/to/ridgunc  STABLE=/path/to/stable
 set -u
@@ -180,6 +182,14 @@ if grep -q '^fn :: dependencies => \[String\]$' build.ridgun && grep -q '^      
 else
   bad "stable add did not write a dependencies declaration that can be read"; cat add2.txt; tail -4 build.ridgun; cat deps.txt
 fi
+# neighbours: a package added again is not written twice (`list contains`, 1.1.32: the alias
+# `list str contains` left libs); result: a task of two words takes the words typed after its name
+# (`list drop`, the same change)
+timeout 120 stable add gadget 2>&1 | plain > add3.txt
+if [ "$(grep -c 'gadget' build.ridgun)" -eq 1 ]; then ok "stable add of a package already there keeps one"; else bad "stable add wrote a package twice"; cat add3.txt; tail -4 build.ridgun; fi
+printf '\nfn :: task say hello => String\n      task say hello =  "echo said"\n' >> build.ridgun
+timeout 120 stable say hello there 2>&1 | plain > say.txt
+if grep -q "said there" say.txt; then ok "a task of two words takes the words after its name"; else bad "a task of two words did not take the words after its name"; cat say.txt; fi
 
 # result: the formatter and `arch ::` / `idem ::`; a pipe in a body is not a `where` binding
 cat > fmt.want <<'EOF'

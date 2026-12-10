@@ -260,7 +260,7 @@ op :: list rg files in String => [String]
       list rg files in dir =
         | not (is dir dir) => []
         | otherwise =>
-          ents = list str sort (list dir dir)
+          ents = list sort texts (list dir dir)
           (collect flat rg in dir entries ents) :: (collect sub rg in dir entries ents)
 
 op :: match list function clause (String, String) rest [String] named String => [String]
@@ -296,7 +296,7 @@ op :: resolve plugin path for String => String
 op :: append resolved plugin String to [String] => [String]
       append resolved plugin ""     to acc      =  acc
       append resolved plugin path   to acc =
-        | list str contains acc path => acc
+        | list contains acc path => acc
         | otherwise => [path] :: acc
 
 op :: resolve plugin list [String]   => [String]
@@ -337,7 +337,7 @@ op :: match task words String String String [String] Int against [String] => Boo
       match task words _ _ _ _ _ against [] = (False, 0, "", "", [])
       match task words key disp cmd t_words t_len against (first_w:rest_w) =
         | first_w == key => (True, 1, disp, cmd, rest_w)
-        | words ([first_w] :: rest_w) start with t_words => (True, t_len, disp, cmd, list str drop ([first_w] :: rest_w) t_len)
+        | words ([first_w] :: rest_w) start with t_words => (True, t_len, disp, cmd, list drop ([first_w] :: rest_w) t_len)
         | otherwise => (False, 0, "", "", [])
 
 op :: match task entry StableTask against [String] => Bool Int String String [String]
@@ -478,7 +478,7 @@ op :: collect exec entries in String entries [String] => [String]
 op :: list exec entries in String => [String]
       list exec entries in dir =
         | not (is dir dir) => []
-        | otherwise => collect exec entries in dir entries (list str sort (list dir dir))
+        | otherwise => collect exec entries in dir entries (list sort texts (list dir dir))
 
 op :: join words [String] with spaces => String
       join words ws       with spaces =  str join ws " "
@@ -512,7 +512,7 @@ op :: collect test files in String entries [String] => [String]
 op :: list test files in String => [String]
       list test files in dir =
         | not (is dir dir) => []
-        | otherwise => collect test files in dir entries (list str sort (list dir dir))
+        | otherwise => collect test files in dir entries (list sort texts (list dir dir))
 
 fn :: log section String => ()
       log section title  =  echo "=== {title} ==="
@@ -849,14 +849,14 @@ op :: copy tree String to String skipping [String] => ()
       copy tree src to dst skipping skip =
         | is dir src =>
           ensure folder dst
-          copy entries (list str sort (list dir src)) from src to dst skipping skip
+          copy entries (list sort texts (list dir src)) from src to dst skipping skip
         | is file src => copy file src to dst
         | otherwise => ()
 
 op :: rglib names in String => [String]
       rglib names in d =
         | not (is dir d) => []
-        | otherwise => list str sort (list dir d) -> filter (e => (is library file e) and (is file (d + "/" + e)))
+        | otherwise => list sort texts (list dir d) -> filter (e => (is library file e) and (is file (d + "/" + e)))
 
 -- The name of a bundle file without its extension. A `.rglib` beside a `.ridgunlib` of the same
 -- name is a build from before 1.0.10 that was left in `target`: it is not copied.
@@ -1092,7 +1092,7 @@ op :: write dependencies [String] => ()
 
 op :: add dep unique [String] String => [String]
       add dep unique deps new_dep =
-        | list str contains deps new_dep => deps
+        | list contains deps new_dep => deps
         | otherwise => deps :: [new_dep]
 
 -- build.ridgun gets the name only once it is synchronized, so a failed `stable add` leaves build.ridgun as it was.
@@ -1327,7 +1327,7 @@ op :: stamp entries [String] in String top Bool => [String]
 -- a change and `stable run` would start an old program. The cost is small: 162 files and
 -- 3.8 MB in Vonkeep add 70 ms to a `stable run`.
 op :: stamp files in String top Bool => [String]
-      stamp files in dir top at_top =  stamp entries (list str sort (list dir dir)) in dir top at_top
+      stamp files in dir top at_top =  stamp entries (list sort texts (list dir dir)) in dir top at_top
 
 op :: compiler stamp of String => String
       compiler stamp of rg_bin =
@@ -1455,7 +1455,7 @@ op :: install built binaries Int from String  => Int
         inst_dir = home + "/.local/bin"
         ensure folder inst_dir
         ensure folder "bin"
-        install files (list str sort (list dir out_dir)) from out_dir into inst_dir
+        install files (list sort texts (list dir out_dir)) from out_dir into inst_dir
         log success "Installed executable(s) from {out_dir}/ into {inst_dir}/ and bin/."
         0
       install built binaries st  from _       =  st
