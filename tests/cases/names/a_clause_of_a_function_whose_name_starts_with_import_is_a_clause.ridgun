@@ -1,0 +1,12 @@
+-- @tests TS-COMP-005
+-- aspect: result, errors
+-- case: `import line m = ...`, an indented clause of the function `import line`, is a clause, not an import: only a line at column 0 with no lone `=` is an import (RG-122; up to 1.1.33 the function had no clause)
+-- source: RG-122, FINDINGS A90
+-- expect-output:
+--   import str
+
+fn :: import line String => String
+      import line m =  "import " + m
+
+fn :: main => ()
+      main =  echo (import line "str")

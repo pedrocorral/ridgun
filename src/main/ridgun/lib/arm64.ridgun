@@ -583,4 +583,45 @@ fn :: emit arm64 elf kind Int RNativeProg => [Int]
 fn :: emit arm64 elf RNativeProg => [Int]
       emit arm64 elf nprog       =  emit arm64 elf kind 2 nprog
 
+-- ── What the ARM64 runtime does not have yet (TASK-0096) ──
+-- The operations whose runtime slot is a stub (`NOP ; RET`, `MOVZ X0, #0 ; RET`) or that the
+-- encoder writes as a NOP or a zero. A program that uses one is refused, and the build names them:
+-- a back end never writes a NOP for an operation it does not have (FINDINGS A98). Up to 1.1.33 the
+-- build gave a file, and the program ran and printed nothing.
+fn :: arm64 missing ops [RNativeFn] [String] => [String]
+      arm64 missing ops [] acc =  acc
+      arm64 missing ops ((NativeFn _ name _ _ instrs):fs) acc =
+        -- the dispatchers the build adds run only for a call of a function value, and a program that
+        -- makes one makes a tuple in its own code: it is what the program's code uses that is asked
+        | str starts with name "__rg_dispatch_" => arm64 missing ops fs acc
+        | otherwise => arm64 missing ops fs (arm64 missing in name instrs acc)
 
+-- Each operation once, with the first function that uses it: `echo (in 'show')`.
+fn :: arm64 missing in String [RNativeInstr] [String] => [String]
+      arm64 missing in _ [] acc =  acc
+      arm64 missing in name (i:is) acc =
+        op = arm64 missing op i
+        | op == "" or (list len (acc filter (a => str starts with a (op + " (in")))) > 0 => arm64 missing in name is acc
+        | otherwise => arm64 missing in name is (acc :: [op + " (in '" + name + "')"])
+
+fn :: arm64 missing op RNativeInstr => String
+      arm64 missing op (NEcho _ _) =  "echo"
+      arm64 missing op NOut =  "out"
+      arm64 missing op (NLoadStrLit _ _) =  "texts"
+      arm64 missing op (NLoadRealLit _ _) =  "Real numbers"
+      arm64 missing op NRealFromBits =  "Real numbers"
+      arm64 missing op NRealToBits =  "Real numbers"
+      arm64 missing op (NLoadAdt0 _ _) =  "constructors without fields"
+      arm64 missing op (NMakeList _ _) =  "lists"
+      arm64 missing op (NMakeTuple _ _) =  "tuples"
+      arm64 missing op (NMakeTensor _ _) =  "tensors"
+      arm64 missing op (NPackSeq _) =  "arguments taken as one tuple"
+      arm64 missing op (NSeqSelect _ _) =  "selections of a sequence"
+      arm64 missing op (NIsList _) =  "tensors"
+      arm64 missing op (NIsGen _) =  "tensors"
+      arm64 missing op (NGtConv _ _) =  "tensors"
+      arm64 missing op (NListGet _ _) =  "elements of a list"
+      arm64 missing op (NListSet _ _) =  "elements of a list"
+      arm64 missing op (NSortBy _ _) =  "sorting"
+      arm64 missing op (NTryEinsumReal _ _ _ _) =  "products of tensors"
+      arm64 missing op _ =  ""

@@ -1,0 +1,12 @@
+-- @tests TS-COMP-042
+-- aspect: errors, context
+-- case: the patterns a constructor holds fit the types of its fields: `Some "x"` for a `Maybe Int` does not build (up to 1.1.33 the literal under a constructor was not compared)
+-- source: FINDINGS A85
+-- expect-build-error: in function 'size': the pattern "x" is a String, and the value it is matched against is Int: the clause can never match
+
+fn :: size (Maybe Int) => Int
+      size (Some "x") =  1
+      size _ =  0
+
+fn :: main => ()
+      main =  echo (size (Some 3))

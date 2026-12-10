@@ -1,0 +1,21 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: `do` is the keyword only at the end of a quota (`with timeout 100 do`); elsewhere it is a word of a name, as `type` and `with` are: `fn :: do twice` is declared and called (up to 1.1.33 the call gave "'<expr>' is not a function")
+-- source: FINDINGS A105
+-- expect-output:
+--   5
+--   8
+--   7
+
+fn :: do Int => Int
+      do x =  x + 1
+
+fn :: do twice Int => Int
+      do twice x =  x * 2
+
+fn :: main => ()
+      main =
+        echo (do 4)
+        echo (do twice 4)
+        n = with timeout 1000 do (3 + 4)
+        echo n

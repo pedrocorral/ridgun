@@ -68,61 +68,22 @@ fn :: struct starts String String => Bool
         | (str len text) < (str len prefix) => False
         | otherwise => (str slice text 0 (str len prefix)) == prefix
 
-fn :: struct is fn start String => Bool
-      struct is fn start text =  (struct starts text "fn ::") or (struct starts text "op ::") or (struct starts text "arch ::") or (struct starts text "idem ::")
-
-fn :: struct is capital String => Bool
-      struct is capital word =  (str char at word 0) >= 65 and (str char at word 0) <= 90
-
-fn :: struct word end String Int Int => Int
-      struct word end text pos len =
-        | pos >= len => len
-        | (str char at text pos) == 32 => pos
-        | otherwise => struct word end text (pos + 1) len
-
-fn :: struct second word String => String
-      struct second word text =
-        at = (struct word end text 0 (str len text)) + 1
-        str slice text at (struct word end text at (str len text))
-
-fn :: struct first word String => String
-      struct first word text =  str slice text 0 (struct word end text 0 (str len text))
-
--- A clause may stand at column 0 too (`type err count [] = 0` in typecheck.ridgun): `type`
--- starts a declaration only before a name with a capital, `opaque` and `expand` only before
--- `type`, the others only before `::`.
-fn :: struct is other start String => Bool
-      struct is other start text =
-        | struct starts text "@" => True
-        | struct starts text "import " => True
-        | struct starts text "type " => struct is capital (struct second word text)
-        | struct starts text "opaque type " => True
-        | struct starts text "expand type " => True
-        | otherwise => (list contains ["agent", "global", "hardware", "context", "shared"] (struct first word text)) and ((struct second word text) == "::")
-
-fn :: struct is lone equals String Int => Bool
-      struct is lone equals text pos =  (not (list contains [61, 62] (str char at text (pos + 1)))) and (not (list contains [33, 60, 61, 62] (str char at text (pos - 1))))
-
-fn :: struct has lone equals String Int Int => Bool
-      struct has lone equals text pos len =
-        | pos >= len => False
-        | (str char at text pos) == 61 and (struct is lone equals text pos) => True
-        | otherwise => struct has lone equals text (pos + 1) len
-
--- A signature without `fn ::` has `=>` and no `=` of its own; a clause has one.
-fn :: struct is bare signature String => Bool
-      struct is bare signature text =  (str contains text "=>") and (not (struct has lone equals text 0 (str len text)))
-
 fn :: struct text kind String => Int
       struct text kind text =
         | struct is blank text 0 (str len text) => 0
         | struct is indented text => 5
         | struct starts text "--" => 1
-        | struct starts text "module " => 4
-        | struct is fn start text => 2
-        | struct is other start text => 3
-        | struct is bare signature text => 2
-        | otherwise => 5
+        | otherwise => struct decl kind (line decl kind text)
+
+-- The kinds of `line decl kind` (lexer.ridgun, the one rule of what a line starts) as the kinds of a
+-- line here: 2 a function, 3 another declaration, 4 a module, 5 the body of the one above.
+fn :: struct decl kind Int => Int
+      struct decl kind 2 =  2
+      struct decl kind 3 =  3
+      struct decl kind 4 =  4
+      struct decl kind 5 =  2
+      struct decl kind 6 =  3
+      struct decl kind _ =  5
 
 fn :: struct line of raw StructRaw => StructLine
       struct line of raw (StructRaw text True)  =  StructLine text 5

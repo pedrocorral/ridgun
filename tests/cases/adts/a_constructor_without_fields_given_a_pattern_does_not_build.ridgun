@@ -1,0 +1,14 @@
+-- @tests TS-COMP-042
+-- aspect: errors
+-- case: a constructor without fields takes no pattern: `paint (Red x)` for `Red` does not build (up to 1.1.33 the constructors without fields were not counted)
+-- source: FINDINGS A86
+-- expect-build-error: .ridgun:10:14 in function 'paint': constructor 'Red' has 0 fields, the pattern gives 1
+
+type Color = Red | Green
+
+fn :: paint Color => Int
+      paint (Red x) =  x
+      paint _ =  0
+
+fn :: main => ()
+      main =  echo (paint Green)

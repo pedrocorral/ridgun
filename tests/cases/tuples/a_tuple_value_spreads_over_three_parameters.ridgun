@@ -1,0 +1,26 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: one argument that is a tuple of as many items as the parameters spreads over them, for any number of parameters, also when the tuple is a name (up to 1.1.33 `sum3 t` with `t = (1, 2, 3)` printed a closure)
+-- source: FINDINGS A92
+-- expect-output:
+--   6
+--   10
+--   3
+
+fn :: sum3 Int Int Int => Int
+      sum3 a b c =  a + b + c
+
+fn :: sum4 Int Int Int Int => Int
+      sum4 a b c d =  a + b + c + d
+
+fn :: add Int Int => Int
+      add a b =  a + b
+
+fn :: main => ()
+      main =
+        t = (1, 2, 3)
+        echo (sum3 t)
+        u = (1, 2, 3, 4)
+        echo (sum4 u)
+        p = (1, 2)
+        echo (add p)

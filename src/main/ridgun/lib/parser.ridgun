@@ -522,7 +522,7 @@ fn :: parse cons tail cont (RPattern, [RToken]) => RPattern [RToken]
 
 fn :: parse cons tail [RToken] => RPattern [RToken]
       parse cons tail ts       =
-        p1 = parse pattern ts
+        p1 = parse inner pattern ts
         parse cons tail cont p1
 
 -- A constructor pattern keeps the tokens where its name is written, for the place of an error about it
@@ -552,9 +552,12 @@ fn :: tuple elem args (RPattern, [RToken]) => RPattern [RToken]
       tuple elem args ((PatCtor ctor [] ts), rest) =  finish ctor pat ctor ts (parse ctor subpats rest)
       tuple elem args res       =  res
 
--- A tuple element may be a constructor applied to sub-patterns: `(x, Ask n)`.
-fn :: parse tuple elem [RToken] => RPattern [RToken]
-      parse tuple elem ts       =  tuple elem args (parse pattern ts)
+-- Inside parentheses a constructor takes the patterns after it, up to `,`, `:` or `)`: the first
+-- item, an item of a tuple (`(x, Ask n)`), an item of a list taken apart (`(x : Some y : rest)`).
+-- One rule for every item: up to 1.1.33 an item after `:` was read without them, and the clause
+-- was refused with a wrong number of patterns (FINDINGS A94; RG-114 had added the first two).
+fn :: parse inner pattern [RToken] => RPattern [RToken]
+      parse inner pattern ts       =  tuple elem args (parse pattern ts)
 
 fn :: parse tuple pats cont (RPattern, [RToken]) => [RPattern] [RToken]
       parse tuple pats cont (p, (TokComma:rest)) =
@@ -565,7 +568,7 @@ fn :: parse tuple pats cont (RPattern, [RToken]) => [RPattern] [RToken]
 
 fn :: parse tuple pats [RToken] => [RPattern] [RToken]
       parse tuple pats ts       =
-        p1 = parse tuple elem ts
+        p1 = parse inner pattern ts
         parse tuple pats cont p1
 
 fn :: finish tuple pat RPattern ([RPattern], [RToken]) => RPattern [RToken]
@@ -3391,12 +3394,14 @@ fn :: norm pipe step RExpr RExpr [RArityEntry] => RExpr
           EEcho (norm expr list (replace placeholder arg args left_e) arities)
         | otherwise =>
           EEcho (norm expr list (args :: [left_e]) arities)
+      -- `e -> v` names the value only as the last stage of a statement, and the reading has made that
+      -- `v = e` (`rewrite stmt list`, FR-COMP-014 point 3); here it is in an expression, and calls `v`.
+      -- Up to 1.1.33 a name that no function has was made a binding here too, so `n = xs -> lenght`
+      -- built with no error and `n` was not what the line says (FINDINGS A95).
+      -- A local there is applied as a value (ADR-0031 rule 1, `rd apply`).
       norm pipe step left_e (EVar fn_name) arities =
-        | is upper ident fn_name => ECall fn_name [norm expr left_e arities]
-        | ((lookup arity arities fn_name) >= 1) or (is builtin fn fn_name) or ((lookup arity arities fn_name) == (0 - 2)) =>
-          ECall fn_name [norm expr left_e arities]
-        | otherwise =>
-          EBlock [StmtLet fn_name (norm expr left_e arities)]
+        | (lookup arity arities fn_name) == (0 - 2) => ECall "__chain__" [EVar fn_name, norm expr left_e arities]
+        | otherwise => ECall fn_name [norm expr left_e arities]
       -- A syntax error on the right of a pipe stays that error: it is no function, and the value on the left
       -- is no operand of it (up to 1.1.32 the value went in front of its message, and the error was said as
       -- "undefined function '__syntax_error__'").
@@ -3408,8 +3413,8 @@ fn :: norm pipe step RExpr RExpr [RArityEntry] => RExpr
           ECall fn_name ((norm expr list args arities) :: [norm expr left_e arities])
         | has placeholder arg args =>
           norm call fn_name (replace placeholder arg args left_e) arities
-        | is upper ident fn_name =>
-          ECall fn_name ([norm expr left_e arities] :: (norm expr list args arities))
+        | (lookup arity arities fn_name) == (0 - 2) =>
+          ECall "__chain__" ([EVar fn_name, norm expr left_e arities] :: (norm expr list args arities))
         | otherwise =>
           ECall fn_name ([norm expr left_e arities] :: (norm expr list args arities))
       norm pipe step left_e rhs_e arities =
@@ -5125,9 +5130,9 @@ fn :: rewrite call expr String [RExpr] String [String] RModCtx [RModAlias] [RMod
       rewrite call expr fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         | is upper ident fn_name =>
           ECall (resolve ctor ident ctx fn_name cur_mod special_ff aliases) (rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
-        | (is form head fn_name) and (rd form is name fn_name args locals special_ff) =>
+        | (rd is form fn_name locals) and (rd form is name fn_name args locals special_ff) =>
           rd read expr [ECall "__chain__" ([EVar fn_name] :: args)] locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
-        | is form head fn_name =>
+        | rd is form fn_name locals =>
           rd read form fn_name args locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
         | (rd word (EVar fn_name)) == "" =>
           rewrite call scoped fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map (False, "", [])
@@ -5147,7 +5152,7 @@ fn :: rewrite call scoped String [RExpr] String [String] RModCtx [RModAlias] [RM
         ECall name (rewrite expr list ops cur_mod locals special_ff aliases ctor_map fn_map field_map)
       rewrite call scoped fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map (False, _, _) =
         | list contains locals fn_name =>
-          ECall fn_name (rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
+          ECall "__chain__" ([EVar fn_name] :: (rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map))
         | otherwise =>
           fn1 = expand mod alias fn_name cur_mod aliases
           rewrite call lower fn1 args cur_mod locals special_ff aliases ctor_map fn_map field_map
@@ -5350,7 +5355,6 @@ fn :: rd hit declared String [String] [RExpr] [String] [RArityEntry] [RRdHit] =>
         nw = rd word count (e:es)
         | e == "" or e != (rd word it) => acc
         | nw == 1 and (not (rd has slot es)) => acc
-        | nw == 1 and (list contains locals e) => acc
         | otherwise => rd add hit k nw (e:es) (rd fit (e:es) (it:more) [] 0 tab) acc
       rd hit declared _ _ _ _ _ acc =  acc
 
@@ -5520,7 +5524,7 @@ fn :: rd read chain [RExpr] [RArityEntry] [String] [RRdOut] RRdHit => [RRdOut]
 
 fn :: rd read callee [RExpr] [RArityEntry] [String] [RRdOut] Int [RRdHit] => [RRdOut]
       rd read callee (it:more) tab locals acc whole [] =
-        | is form head (rd word it) => rd read form run (rd word it) more [] tab locals acc
+        | rd is form (rd word it) locals => rd read form run (rd word it) more [] tab locals acc
         | whole > 0 => rd read more tab locals ([RdItem it] :: acc)
         | (rd misplaced tab (it:more)) != "" => list reverse ([rd misplaced error (rd misplaced tab (it:more)) tab] :: acc)
         | otherwise => rd read more tab locals ([RdItem it] :: acc)
@@ -5582,29 +5586,39 @@ fn :: rd sub one RExpr (RExpr => RExpr) (String => String) => RExpr
       rd sub one e sub _ =  sub e
 
 -- Operands side by side are an application: a word applied to the others, or the first applied.
-fn :: rd units [RExpr] [RExpr] [RExpr] => [RExpr]
-      rd units [] cur acc =  list reverse (rd close run cur acc)
-      rd units (e:es) cur acc =
-        | rd is mark e => rd units es [] ([e] :: (rd close run cur acc))
-        | otherwise => rd units es ([e] :: cur) acc
+fn :: rd units [RExpr] [RExpr] [RExpr] [String] => [RExpr]
+      rd units [] cur acc locals =  list reverse (rd close run cur acc locals)
+      rd units (e:es) cur acc locals =
+        | rd is mark e => rd units es [] ([e] :: (rd close run cur acc locals)) locals
+        | otherwise => rd units es ([e] :: cur) acc locals
 
-fn :: rd close run [RExpr] [RExpr] => [RExpr]
-      rd close run [] acc =  acc
-      rd close run (e:[]) acc =  [e] :: acc
-      rd close run cur acc =  [rd apply (list reverse cur)] :: acc
+fn :: rd close run [RExpr] [RExpr] [String] => [RExpr]
+      rd close run [] acc _ =  acc
+      rd close run (e:[]) acc _ =  [e] :: acc
+      rd close run cur acc locals =  [rd apply (list reverse cur) locals] :: acc
 
-fn :: rd apply [RExpr] => RExpr
-      rd apply ((EVar w):args) =
-        | is lower ident w => ECall w args
+-- A local is the name wherever it is in scope (ADR-0031 rule 1): an application of a local is an
+-- application of a value (`__chain__`), never a call by its name. So no pass after the reading can
+-- take it for the function of the same name: up to 1.1.33 the lowering inlined the function
+-- `double` for a parameter `double` (`apply double n = double n` gave 10 for `apply (x => x + 1) 5`),
+-- and the fusion took a call of a parameter for a call of the function itself (FINDINGS A89).
+fn :: rd apply [RExpr] [String] => RExpr
+      rd apply ((EVar w):args) locals =
+        | (is lower ident w) and (not (list contains locals w)) => ECall w args
         | otherwise => ECall "__chain__" ([EVar w] :: args)
-      rd apply es =  ECall "__chain__" es
+      rd apply es _ =  ECall "__chain__" es
+
+-- A word of a form (`agent`, `send`, `ask` before what they take) is that form only where no local
+-- has its name (ADR-0031 rule 1): `relay send x = send x` calls the parameter `send`.
+fn :: rd is form String [String] => Bool
+      rd is form w locals =  (is form head w) and (not (list contains locals w))
 
 -- An application whose head is no name of the scope and no local, and whose head and following words
 -- make a name of a module this one does not import, is that name, not imported (`unimported join`):
 -- the type checker says so (`inner value` of a module not imported). The reader of 1.1.32 source
 -- built `inner` of `value` there, and the message became "undefined function 'inner'".
 fn :: rd known units [RExpr] [String] RModCtx => [RExpr]
-      rd known units xs locals ctx =  (rd units xs [] []) map (u => rd unimported head u locals ctx)
+      rd known units xs locals ctx =  (rd units xs [] [] locals) map (u => rd unimported head u locals ctx)
 
 fn :: rd unimported head RExpr [String] RModCtx => RExpr
       rd unimported head (ECall w args) locals ctx =
@@ -5715,7 +5729,7 @@ fn :: rd resolve String RModCtx => String
 -- of arity n the next n items (`fold echo args`, names-inventory 2.9).
 fn :: rd read echo [RExpr] [String] RModCtx (RExpr => RExpr) (String => String) => [RExpr]
       rd read echo items locals ctx sub resolve =
-        outs = (rd read (rd flatten items) (rd tab items ctx) locals []) map (o => rd finish o sub resolve)
+        outs = (rd read (rd flatten items) (rd tab items ctx locals) locals []) map (o => rd finish o sub resolve)
         | rd has mark outs => [rd prec (rd known units outs locals ctx)]
         | otherwise => outs
 
@@ -5739,7 +5753,7 @@ fn :: rd read form String [RExpr] [String] RModCtx (RExpr => RExpr) (String => S
 
 fn :: rd read agent parts [RExpr] [String] RModCtx (RExpr => RExpr) (String => String) => [RExpr]
       rd read agent parts [] _ _ _ _ =  []
-      rd read agent parts (it:more) locals ctx sub resolve =  (rd refs (rd tab (it:more) ctx) (it:more) []) ->
+      rd read agent parts (it:more) locals ctx sub resolve =  (rd refs (rd tab (it:more) ctx locals) (it:more) []) ->
         | [] => [rd value item it locals sub resolve] :: (rd read echo more locals ctx sub resolve)
         | refs => (rd best ref refs) ->
           | RdHit _ name _ k _ => [EVar (resolve name)] :: (rd read echo (list drop (it:more) k) locals ctx sub resolve)
@@ -5759,28 +5773,28 @@ fn :: rd split at word String [RExpr] [RExpr] => [RExpr] [RExpr]
 
 fn :: rd read expr [RExpr] [String] RModCtx (RExpr => RExpr) (String => String) => RExpr
       rd read expr items locals ctx sub resolve =
-        outs = rd read (rd flatten items) (rd tab items ctx) locals []
+        outs = rd read (rd flatten items) (rd tab items ctx locals) locals []
         rd prec (rd known units (outs map (o => rd finish o sub resolve)) locals ctx)
 
 -- `agent`, `send` and `ask` are forms of one word; a name in scope that starts with that word and
 -- fits here (`agent fn rows`, `agent step info f`) is longer, so it is the name (ADR-0031 rule 3).
 fn :: rd form is name String [RExpr] [String] RModCtx => Bool
       rd form is name w args locals ctx =
-        tab = rd tab ([EVar w] :: args) ctx
+        tab = rd tab ([EVar w] :: args) ctx locals
         (list len (rd decl hits tab ([EVar w] :: (args map (a => rd as mark a))) locals tab [])) > 0
 
 -- `x out` is the form `out` (the parser's `EOut`) unless a name in scope is written whole by
 -- those two words (`fn :: total out`): the longer name first (ADR-0031 rule 3). Up to 1.1.31 the
 -- normalizer looked for `x_out` among the functions of the whole program.
 fn :: rd out is name RExpr [String] RModCtx => Bool
-      rd out is name (EVar w) locals ctx =  (rd whole after [EVar w, EVar "out"] (rd tab [EVar w, EVar "out"] ctx) locals) == 2
+      rd out is name (EVar w) locals ctx =  (rd whole after [EVar w, EVar "out"] (rd tab [EVar w, EVar "out"] ctx locals) locals) == 2
       rd out is name _ _ _ =  False
 
 -- The operands of a call written one after another: what the reader takes, each one operand.
 fn :: rd read operands [RExpr] [String] RModCtx (RExpr => RExpr) (String => String) => [RExpr]
       rd read operands [] _ _ _ _ =  []
       rd read operands items locals ctx sub resolve =
-        (rd read items (rd tab items ctx) locals []) map (o => rd finish o sub resolve)
+        (rd read items (rd tab items ctx locals) locals []) map (o => rd finish o sub resolve)
 
 -- `a -> f x _`: the value of the pipe stands where `_` is (docs/lang/spec.md, pipelines), not
 -- before the template; the stage is read as written and `norm pipe step` puts the value there.
@@ -5794,7 +5808,7 @@ fn :: rd has placeholder [RExpr] => Bool
 fn :: rd read piped RExpr RExpr [String] RModCtx (RExpr => RExpr) (String => String) => RExpr
       rd read piped left_e rhs_e locals ctx sub resolve =
         items = rd flatten [rhs_e]
-        tab = rd tab [rhs_e] ctx
+        tab = rd tab [rhs_e] ctx locals
         | rd has placeholder items => ECall "__pipe__" [left_e, sub rhs_e]
         | otherwise => (rd piped hits tab items locals tab []) ->
           | [] => ECall "__pipe__" [left_e, sub rhs_e]
@@ -5819,7 +5833,6 @@ fn :: rd piped hit of String [String] [RExpr] [String] [RArityEntry] [RRdHit] =>
         es1 = rd drop first slot es
         | (not (rd has slot es)) or nw == 0 => acc
         | (rd es head es1) != (rd word it) or (rd es head es1) == "" => acc
-        | nw == 1 and (list contains locals (rd word it)) => acc
         | otherwise => rd add hit k nw es (rd fit es1 (it:more) [] 0 tab) acc
       rd piped hit of _ _ [] _ _ acc =  acc
 
@@ -5829,10 +5842,33 @@ fn :: rd piped hit of String [String] [RExpr] [String] [RArityEntry] [RRdHit] =>
 -- 1.1.32 source every reading went through the names of the whole body (`ctx for function`, made
 -- for FINDINGS B28): a body of n calls of n modules read n times a table of n names
 -- (the gate, names offered by export: 400 modules 39 s, 200 modules 10 s; 1.1.31: 5 s and 2 s).
-fn :: rd tab [RExpr] RModCtx => [RArityEntry]
-      rd tab items ctx =
+-- A local is the name wherever it is in scope (ADR-0031 rule 1): a name of one word that is a local
+-- is not in the table, so no way of reading finds the function it hides, the operand written before
+-- a name (`at_hash t`, with a function `t`) included. Up to 1.1.33 the local was looked at in one way
+-- of reading only (`rd hit declared`), and `at_hash t` was read as `t at_hash` (RG-130, FINDINGS A89).
+fn :: rd tab [RExpr] RModCtx [String] => [RArityEntry]
+      rd tab items ctx locals =
         ws = collect expr list ident words set items NameMapEmpty
-        (names in scope (arities for wset ws (ctx word trie ctx)) ctx) :: (arities for wset ws builtin arity trie)
+        ((names in scope (arities for wset ws (ctx word trie ctx)) ctx) :: (arities for wset ws builtin arity trie)) filter (e => not ((rd entry is local e locals) or (rd entry is overload e)))
+
+-- An overload of an operator (`op :: Vec * Int`, `op :: Complex + Complex`: docs/lang/spec.md,
+-- "Operator Overloading") is that operator for its types, not a name: the reading keeps the
+-- operator, and the types choose the overload (`check overloaded arith` in the type checker, the
+-- dispatch of the lowering). Up to 1.1.33 it was a name of the table, and every `a * k` of the
+-- program was read as a call of it, `2 * 3` and the `a * k` on Int of its own body included
+-- (FINDINGS A103).
+fn :: rd entry is overload RArityEntry => Bool
+      rd entry is overload (ArityEntry k v t) =  rd elems are one operator (rd elems k v t)
+
+fn :: rd elems are one operator [String] => Bool
+      rd elems are one operator es =  (es filter (e => e != "")) ->
+        | w:[] => is overloadable operator w
+        | otherwise => False
+
+fn :: rd entry is local RArityEntry [String] => Bool
+      rd entry is local (ArityEntry k v t) locals =
+        es = rd elems k v t
+        (rd word count es) == 1 and (list contains locals (rd first word es))
 
 fn :: ctx word trie RModCtx => RNameMap RPrepWord
       ctx word trie (ModCtx _ _ _ _ _ _ _ _ _ _ _ trie) = trie
@@ -5868,7 +5904,7 @@ fn :: word count [Bool] => Int
 -- statement, or not `echo` (names-inventory 3.4).
 fn :: rd pipe binds String [String] RModCtx => Bool
       rd pipe binds v locals ctx =
-        tab = rd tab [EVar v] ctx
+        tab = rd tab [EVar v] ctx locals
         | list contains locals v => True
         | (is upper ident v) or (str contains v ".") or (begins statement v) or (is grammar word v) => False
         | (lookup in ctx scope ctx v (ctx field bst ctx)) != "" => False
@@ -5945,8 +5981,10 @@ fn :: rewrite expr RExpr String [String] RModCtx [RModAlias] [RModAlias] [RModAl
         EEcho (rd read echo args locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff))
       rewrite expr (ENot inner) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         ENot (rewrite expr inner cur_mod locals special_ff aliases ctor_map fn_map field_map)
+      -- `x out` prints x, unless `out` is a local there (ADR-0031 rule 1: `dump out = flush out` applies
+      -- `flush` to the parameter `out`; up to 1.1.33 it printed "flush") or the words make a name.
       rewrite expr (EOut inner) cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        | rd out is name inner locals special_ff => rd read expr [ECall "__chain__" [inner, EVar "out"]] locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
+        | (list contains locals "out") or (rd out is name inner locals special_ff) => rd read expr [ECall "__chain__" [inner, EVar "out"]] locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
         | otherwise => EOut (rewrite expr inner cur_mod locals special_ff aliases ctor_map fn_map field_map)
       rewrite expr (EBlock stmts) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         EBlock (rewrite stmt list stmts cur_mod locals special_ff aliases ctor_map fn_map field_map)
@@ -6530,8 +6568,6 @@ fn :: scan op header [RToken] [String] [String] [Bool] => [String] [String] [Boo
             scan op header rest (words :: ["op"]) params (tmpl :: [False])
           | TokImport:rest =>
             scan op header rest (words :: ["import"]) params (tmpl :: [False])
-          | TokDo:rest =>
-            scan op header rest (words :: ["do"]) params (tmpl :: [False])
           | TokHardware:rest =>
             scan op header rest (words :: ["hardware"]) params (tmpl :: [False])
           | TokOtherwise:rest =>
@@ -6656,7 +6692,6 @@ fn :: match op keyword RToken       String => Bool
       match op keyword TokFn        kw     =  kw == "fn"
       match op keyword TokOp        kw     =  kw == "op"
       match op keyword TokImport    kw     =  kw == "import"
-      match op keyword TokDo        kw     =  kw == "do"
       match op keyword TokHardware  kw     =  kw == "hardware"
       match op keyword TokOtherwise kw     =  kw == "otherwise"
       match op keyword TokMut       kw     =  kw == "mut"
@@ -7011,8 +7046,13 @@ fn :: parse type decl [RToken] => RTypeDef [RToken]
       parse type decl []       =  (TypeDef "Unknown" [] [] [], [])
 
 fn :: parse chunk type Bool ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      parse chunk type is_exp (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after type mod is_exp (parse type decl chunk) after_chunk s_fns s_tys aliases mod_stack in_lib
+      parse chunk type is_exp (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =  (parse type decl chunk) ->
+        -- A type is a record or constructors (docs/lang/spec.md, "Algebraic Data Types"). Up to 1.1.33
+        -- anything else (`type Pair = (Int, Int)`, `type T`) became a type `Unknown` with no word, and
+        -- the uses of `Pair` said what did not fit (FINDINGS A104).
+        | (TypeDef "Unknown" _ _ _, _) =>
+          parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "a type is a record ('type Point = x: Int, y: Int') or constructors ('type Shape = Circle Int | Empty'), and this declaration is neither: a type has no other name (no alias), so write the record or the constructors")], []) [] chunk after_chunk s_fns s_tys aliases mod_stack in_lib
+        | res => parse items after type mod is_exp res after_chunk s_fns s_tys aliases mod_stack in_lib
 
 fn :: opaque marker String String => RScopedType
       opaque marker m tname =  ScopedType m True (TypeDef "__opaque__" [] [TypeVariant tname []] [])
@@ -7723,10 +7763,10 @@ fn :: rglib dir of String Int Int Int => String
 fn :: fst str seen (String, [String]) => String
       fst str seen (a, _)             =  a
 
+-- An import line, by the one rule of what a line starts (`line decl kind`, lexer.ridgun): at column 0,
+-- with no lone `=` (RG-122, FINDINGS A90: an indented clause `import line m = ...` was taken for one).
 fn :: line starts with import String Int Int => Bool
-      line starts with import s start end_p =
-        p = skip line spaces s start end_p
-        (end_p - p) > 7 and (str char at s p) == 105 and (str char at s (p + 1)) == 109 and (str char at s (p + 2)) == 112 and (str char at s (p + 3)) == 111 and (str char at s (p + 4)) == 114 and (str char at s (p + 5)) == 116 and (str char at s (p + 6)) == 32
+      line starts with import s start end_p =  (line decl kind (str slice s start end_p)) == 6
 
 fn :: try find candidate path [String] => String
       try find candidate path []       =  ""
@@ -7761,9 +7801,7 @@ fn :: add inline mod seen String [String] => [String]
       add inline mod seen m  seen = [m] :: seen
 
 fn :: line starts with module String Int Int => Bool
-      line starts with module s start end_p =
-        p = skip line spaces s start end_p
-        (end_p - p) > 9 and (str char at s p) == 109 and (str char at s (p + 1)) == 111 and (str char at s (p + 2)) == 100 and (str char at s (p + 3)) == 117 and (str char at s (p + 4)) == 108 and (str char at s (p + 5)) == 101 and (str char at s (p + 6)) == 32
+      line starts with module s start end_p =  (line decl kind (str slice s start end_p)) == 4
 
 fn :: extract line mod after String => String
       extract line mod after line =

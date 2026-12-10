@@ -2858,20 +2858,17 @@ fn :: is non tuple expr RExpr              => Bool
       is non tuple expr EUnit              =  True
       is non tuple expr _                  =  False
 
-fn :: is tuple unpack arg RExpr              => Bool
-      is tuple unpack arg (ESeqSelect _ _)   =  True
-      is tuple unpack arg (ETuple _)         =  True
-      is tuple unpack arg (EParPipe _)       =  True
-      is tuple unpack arg _                  =  False
-
 fn :: prep call String [RExpr]         (Bool, Int, Bool) => RExpr
       prep call fname  args            (True, arity, True) =
         | arity <= 1 => ECall fname [EList args]
         | otherwise => ECall fname ((list take args (arity - 1)) :: [EList (list drop args (arity - 1))])
+-- One argument for a function of more parameters (FR-COMP-003, `check tuple chain call` in the type
+-- checker): a tuple of as many items spreads over them, any other value is a partial application.
+-- One rule for every arity; `__unpack2__` asks the value (`NMatchTuple`). Up to 1.1.33 a function
+-- of three or more parameters spread only a tuple written there (`ETuple`, `ESeqSelect`,
+-- `EParPipe`): `sum3 t` with `t = (1, 2, 3)` gave a closure (FINDINGS A92).
       prep call fname args v =  (args, v) ->
-        | ((single_arg:[]), (True, 2, False)) and (not (is non tuple expr single_arg)) and (not (str starts with fname "__rg_lambda_")) =>
-          ECall "__unpack2__" [EVar fname, single_arg]
-        | ((single_arg:[]), (True, arity, False)) and arity > 2 and (is tuple unpack arg single_arg) and (not (str starts with fname "__rg_lambda_")) =>
+        | ((single_arg:[]), (True, arity, False)) and arity >= 2 and (not (is non tuple expr single_arg)) and (not (str starts with fname "__rg_lambda_")) =>
           ECall "__unpack2__" [EVar fname, single_arg]
         | otherwise => ECall fname args
 
@@ -3490,19 +3487,11 @@ fn :: fields giving functions [RTypeDef] (RNameMap Bool) => RNameMap Bool
       fields giving functions [] acc =  acc
       fields giving functions ((TypeDef _ _ _ fields):ts) acc =  fields giving functions ts (field list giving functions fields acc)
 
-fn :: is overloadable binop name String => Bool
-      is overloadable binop name "+"    =  True
-      is overloadable binop name "-"    =  True
-      is overloadable binop name "*"    =  True
-      is overloadable binop name "/"    =  True
-      is overloadable binop name "%"    =  True
-      is overloadable binop name _      =  False
-
 fn :: build binop dispatch instrs [RFnEntry] (RNameMap Int) Int [RNativeInstr] => [RNativeInstr]
       build binop dispatch instrs [] _ _ rev_acc =
         rev native instrs (rev native instrs [NLoadImmRaw 0, NReturn] rev_acc) []
       build binop dispatch instrs ((FnEntry name fid arity):rest) str_map lbl rev_acc =
-        | arity == 2 and (is overloadable binop name name) =>
+        | arity == 2 and (is overloadable operator name) =>
           off = lookup str off str_map name
           alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl, NMoveSlot 1, NStoreSlot 3, NMoveSlot 2, NStoreSlot 4, NCallFn fid 3 2, NReturn, NLabel lbl]
           build binop dispatch instrs rest str_map (lbl + 1) (rev native instrs alternative rev_acc)
@@ -4469,10 +4458,40 @@ fn :: lower field alt RNativeEnv String Int Int Int RNativeCode => RNativeCode
         base = nc lbl st
         st0 = nc set lbl st (base + n + 1)
         st1 = nc emit list st0 (field alt alternatives env fname rec_slot val_slot 0 n base) (scratch + 1)
+        lower field alt none env fname n base scratch st1
+
+-- No alternative matched: a run-time error that names the field, never another field.
+fn :: lower field alt none RNativeEnv String Int Int Int RNativeCode => RNativeCode
+      lower field alt none env fname n base scratch st1 =
         st2 = lower expr env (ECall "sys_write_fd" [EInt 2, EStr (field alt msg fname)]) [] scratch st1
         st3 = nc emit st2 NDropVal (scratch + 1)
         st4 = lower expr env (ECall "sys_exit" [EInt 1]) [] scratch st3
         nc emit list st4 [NLoadImmRaw 0, NLabel (base + n)] (scratch + 1)
+
+-- `s.f = e` (FR-COMP-037) writes the field in place (builtin 168, `rg_adt_put`): the record in `sp`,
+-- the position in `sp + 1`, the value in `sp + 2`. A field at other positions in other records is
+-- found by the constructor of the record, as a read and a `with` find it (`lower field alt`): up to
+-- 1.1.33 the position in the first record that has the field was written for every record, and
+-- `c.timeout_ms = 5` on a `Conn` wrote its `port` (FINDINGS A91).
+fn :: lower field put RNativeEnv String RExpr RExpr [String] Int RNativeCode => RNativeCode
+      lower field put env fname base_e val_e bound_locals sp st =
+        | env field is alt env fname =>
+          n = env field key env ("#fa " + fname)
+          base = nc lbl st
+          st0 = nc set lbl st (base + n + 1)
+          st1 = lower expr list to slots env [base_e, EInt 0, val_e] bound_locals sp 0 st0
+          lower field alt none env fname n base (sp + 3) (lower field put alternatives env fname sp 0 n base st1)
+        | otherwise => lower expr env (ECall "__rg_field_put" [base_e, EInt (env field idx env fname), val_e]) bound_locals sp st
+
+fn :: lower field put alternatives RNativeEnv String Int Int Int Int RNativeCode => RNativeCode
+      lower field put alternatives env fname sp k n base st =
+        | k >= n => st
+        | otherwise =>
+          key = " " + fname + " " + (int to str k)
+          st1 = nc emit list st [NMatchAdt sp (env field key env ("#fo" + key)) (env field key env ("#fl" + key)) (env field key env ("#fn" + key)), NJumpIfZero (base + k)] (sp + 3)
+          st2 = lower int lit (env field key env ("#fa" + key)) (sp + 3) st1
+          st3 = nc emit list st2 [NStoreSlot (sp + 1), NCallBuiltin (call id of "__rg_field_put") sp 3, NJump (base + n), NLabel (base + k)] (sp + 4)
+          lower field put alternatives env fname sp (k + 1) n base st3
 
 fn :: lower field set RNativeEnv String Int RNativeCode => RNativeCode
       lower field set env fname sp st =
@@ -6156,7 +6175,7 @@ fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
           | otherwise => lower expr env (ECall "__rg_gt_to_list" [x]) bound_locals sp st
       -- `s.f = e` (FR-COMP-037): builtin 168 writes the field in place, with no copy (`rg_adt_put`).
       lower expr env (ECall "__field_put__" (base_e:(EStr fname):val_e:_)) bound_locals sp st =
-        lower expr env (ECall "__rg_field_put" [base_e, EInt (env field idx env fname), val_e]) bound_locals sp st
+        lower field put env fname base_e val_e bound_locals sp st
       lower expr env (ECall "__record_update__" (base_e:rest_args)) bound_locals sp st =
         st1 = lower expr env base_e bound_locals sp st
         lower record updates env rest_args bound_locals sp st1
@@ -7143,7 +7162,7 @@ fn :: so for format String String RNativeProg => [Int]
       so for format "macho" "X86_64" nprog =  emit x8664 dylib macho64 nprog
       so for format "macho" "Arm64" nprog  =  emit arm64 dylib macho64 nprog
       so for format "pe" "X86_64" nprog    =  emit x8664 dll pe64 nprog
-      so for format "pe" "Arm64" nprog     =  emit arm64 dll pe64 nprog
+      so for format "pe" "Arm64" nprog     =  arm64 checked nprog (n => emit arm64 dll pe64 n)
       so for format _ _ _                  =  []
 
 -- Only the Mach-O and PE targets still emit a shared library here. A Linux
@@ -7267,13 +7286,6 @@ fn :: cpu unit vars [String] Int => [RExpr]
       cpu unit vars [] _ =  []
       cpu unit vars (_:ps) i =  [EVar ("cpu_p" + (int to str i))] :: (cpu unit vars ps (i + 1))
 
-fn :: find entry fn name [RFnDef] String => String
-      find entry fn name [] fallback = fallback
-      find entry fn name ((FnDef name params _ cases):fs) fallback =
-        | name == "main" => "main"
-        | name == "demo_all" => "demo_all"
-        | (infer fndef arity params cases) == 0 => find entry fn name fs name
-        | otherwise => find entry fn name fs fallback
 
 fn :: fn refs map insert (RNameMap [String]) String [String] => RNameMap [String]
       fn refs map insert t key val =  name map put t key val
@@ -7582,7 +7594,7 @@ fn :: fn borrow mask String [RFnCase] (RNameMap Bool) (RNameMap Int) => Int
       fn borrow mask name cases excluded ar_map =
         | (str len name) >= 2 and (str slice name 0 2) == "__" => 0
         | str set has excluded name => 0
-        | is overloadable binop name name => 0
+        | is overloadable operator name => 0
         | (str int map lookup ar_map name) < 1 or (str int map lookup ar_map name) > 20 => 0
         | not (borrow cases shape ok cases (str int map lookup ar_map name)) => 0
         | list contains (collect refs cases cases []) name => 0
@@ -7632,7 +7644,10 @@ fn :: lower plain program to native RProgram [String] => RNativeProg
       lower plain program to native (Program user_fns0 tys _) infos =
         user_fns = shadow builtins (with tensor copies user_fns0 tys)
         raw_fns = with gt helpers (with s2i helper user_fns)
-        entry_name = find entry fn name raw_fns "main"
+        -- the entry is `main` (docs/lang/spec.md: "the required entry point"); a program without it
+        -- is refused before (`build native target after check`). Up to 1.1.33 the last function of
+        -- no arguments became the entry, or `demo_all` (FINDINGS A97).
+        entry_name = "main"
         refs_map0 = add gt refs (add s2i ref (build fn refs map raw_fns NameMapEmpty))
         show_roots = tensor show roots infos
         reach_set0 = expand reachable worklist ([entry_name] :: show_roots) refs_map0 NameMapEmpty
@@ -7784,13 +7799,23 @@ fn :: lower program to native RProgram [String] => RNativeProg
 -- any other word after `--target` gave an x86-64 ELF without a word.
 fn :: file for format String String RNativeProg => [Int]
       file for format "elf" "X86_64" nprog   =  emit x8664 elf nprog
-      file for format "elf" "Arm64" nprog    =  emit arm64 elf nprog
+      file for format "elf" "Arm64" nprog    =  arm64 checked nprog (n => emit arm64 elf n)
       file for format "macho" "X86_64" nprog =  emit x8664 macho64 nprog
       file for format "macho" "Arm64" nprog  =  emit arm64 macho64 nprog
       file for format "pe" "X86_64" nprog    =  emit x8664 pe64 nprog
-      file for format "pe" "Arm64" nprog     =  emit arm64 pe64 nprog
+      file for format "pe" "Arm64" nprog     =  arm64 checked nprog (n => emit arm64 pe64 n)
       file for format "wasm" _ nprog         =  emit wasm module nprog
       file for format _ _ _                  =  []
+
+-- An ARM64 file is written only for a program that uses what the ARM64 runtime has
+-- (`arm64 missing ops`); otherwise the build stops and names what it lacks (FINDINGS A98).
+fn :: arm64 checked RNativeProg (RNativeProg => [Int]) => [Int]
+      arm64 checked (NativeProg m s c b fns r) emit =  (arm64 missing ops fns []) ->
+        | [] => emit (NativeProg m s c b fns r)
+        | missing =>
+          echo ("[ridgunc build] Error: the ARM64 runtime does not have " + (str join missing ", ") + " yet (TASK-0096): the program uses them, and a file built without them would run and do nothing in their place")
+          sys exit 1
+          []
 
 -- A target whose image needs page hashes the compiler cannot write (`target needs page hashes`).
 fn :: unsigned target error String => Int
@@ -7913,6 +7938,9 @@ fn :: build native target after check RProgram String String [RTypeError] [Strin
         | (count fn defs prog) == 0 =>
           echo "[ridgunc build] Error: no functions found in source"
           1
+        | not (has main fn (program fn defs prog)) =>
+          echo "[ridgunc build] Error: the program has no `main`: write `fn :: main => ()`, where the program starts (docs/lang/spec.md)"
+          1
         | otherwise =>
           t0 = timing now
           nprog = lower program to native prog infos
@@ -7926,6 +7954,10 @@ fn :: build native target after check RProgram String String [RTypeError] [Strin
       build native target after check _ _ _ errs _ =
         echo (format type errors errs)
         1
+
+fn :: has main fn [RFnDef] => Bool
+      has main fn [] =  False
+      has main fn ((FnDef name _ _ _):fs) =  name == "main" or (has main fn fs)
 
 fn :: build native target loaded String String String String => Int
       build native target loaded input_path _ _ "" =

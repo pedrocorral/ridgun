@@ -1,0 +1,16 @@
+-- @tests TS-COMP-040
+-- aspect: result, errors
+-- case: a line that gives a function it was given to `map` may act through it, and is kept (up to 1.1.33 `xs map f` was refused: "gives a value that nothing uses")
+-- source: FINDINGS A99
+-- expect-output:
+--   1
+--   2
+--   done
+
+fn :: each [Int] (Int => ()) => ()
+      each xs f =
+        xs map f
+        echo "done"
+
+fn :: main => ()
+      main =  each [1, 2] (x => echo x)

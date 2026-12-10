@@ -1,0 +1,24 @@
+-- @tests TS-COMP-005
+-- aspect: memory, speed
+-- case: a parameter that is a function, called as a value 2 000 000 times (an application of a local, `__chain__`, FINDINGS A89), keeps no memory per call: the sum is right and the program stays inside 64 MB and 3 s
+-- source: FINDINGS A89
+-- expect-output:
+--   2000000
+--   4000000
+-- max-rss-mb: 64
+-- max-ms: 3000
+
+fn :: count up (Int => Int) Int Int => Int
+      count up step n acc =
+        | n == 0 => acc
+        | otherwise => count up step (n - 1) (step acc)
+
+fn :: twice each (Int => Int) Int Int => Int
+      twice each step n acc =
+        | n == 0 => acc
+        | otherwise => twice each step (n - 1) (acc -> step -> step)
+
+fn :: main => ()
+      main =
+        echo (count up (x => x + 1) 2000000 0)
+        echo (twice each (x => x + 1) 2000000 0)

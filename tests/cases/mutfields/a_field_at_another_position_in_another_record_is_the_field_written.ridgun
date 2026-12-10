@@ -1,0 +1,19 @@
+-- @tests TS-COMP-037
+-- aspect: result, neighbours
+-- case: `c.timeout_ms = 5` writes the field `timeout_ms` of the record `c` is, where another record has that field at another position (up to 1.1.33 it wrote the position of the first record: `port`)
+-- source: FINDINGS A91
+-- expect-output:
+--   80 5
+--   7 a
+
+type Cfg = mut timeout_ms: Int, name: String
+type Conn = port: Int, mut timeout_ms: Int
+
+fn :: main => ()
+      main =
+        mut c = Conn 80 10
+        c.timeout_ms = 5
+        echo (port c) (timeout_ms c)
+        mut g = Cfg 1 "a"
+        g.timeout_ms = 7
+        echo (timeout_ms g) (name g)

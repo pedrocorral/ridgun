@@ -226,7 +226,7 @@ fn :: walk binop RBinOp ([IType], IWalk) => IType IWalk
       walk binop bop (ts, w) =  walk binop on bop ts w
 
 fn :: walk call named String [IType] (String Int => IType) IWalk => IType IWalk
-      walk call named "__chain__" (g:x:[]) _ w =  apply type (g, w) [x]
+      walk call named "__chain__" (g:xs) _ w =  apply type (g, w) xs
       walk call named "__pipe__" _ _ w =  wfresh w
       walk call named f ts look w =  apply type (winstantiate (look f (list len ts)) w) ts
 

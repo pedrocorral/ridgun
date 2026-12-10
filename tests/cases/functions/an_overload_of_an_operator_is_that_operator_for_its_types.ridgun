@@ -1,0 +1,22 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours, context
+-- case: `op :: Complex + Complex` (docs/lang/spec.md, "Operator Overloading") gives `+` a meaning for `Complex`, and `+` on numbers keeps its own, in the body of the overload and everywhere else (up to 1.1.33 every `+` of the program was read as a call of the overload, and the example of the spec did not build)
+-- source: FINDINGS A103
+-- expect-output:
+--   2.0 3.0 3 2.5
+
+type Complex = Complex Real Real
+
+fn :: real Complex => Real
+      real (Complex r _) =  r
+
+fn :: imaginary Complex => Real
+      imaginary (Complex _ i) =  i
+
+op :: Complex + Complex => Complex
+      a + b =  Complex ((real a) + (real b)) ((imaginary a) + (imaginary b))
+
+fn :: main => ()
+      main =
+        c = (Complex 1.5 2.0) + (Complex 0.5 1.0)
+        echo (real c) (imaginary c) (1 + 2) (1.5 + 1.0)

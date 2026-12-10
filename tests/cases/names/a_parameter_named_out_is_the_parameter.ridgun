@@ -1,0 +1,15 @@
+-- @tests TS-COMP-005
+-- aspect: result, context
+-- case: a parameter named `out` is the parameter: `dump out = flush out` applies `flush` to it (up to 1.1.33 the line printed "flush")
+-- source: FINDINGS A89
+-- expect-output:
+--   5
+
+fn :: flush Int => Int
+      flush n =  n + 1
+
+fn :: dump Int => Int
+      dump out =  flush out
+
+fn :: main => ()
+      main =  echo (dump 4)

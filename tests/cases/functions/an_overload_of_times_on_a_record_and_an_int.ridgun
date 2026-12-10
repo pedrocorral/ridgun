@@ -1,0 +1,19 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: `op :: Vec * Int` written with a constructor in its head: `Vec 1 2 * 3` calls it, and `a * k` on Int in its body and `2 * 3` in `main` are the product of numbers
+-- source: FINDINGS A103
+-- expect-output:
+--   6
+--   3 6
+
+type Vec = Vec Int Int
+
+op :: Vec * Int => Vec
+      (Vec a b) * k =  Vec (a * k) (b * k)
+
+fn :: main => ()
+      main =
+        echo (2 * 3)
+        v = (Vec 1 2) * 3
+        v ->
+          | Vec a b => echo a b

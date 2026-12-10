@@ -303,3 +303,15 @@ fn :: exprs have fuse [RExpr] => Bool
 fn :: expr has fuse RExpr => Bool
       expr has fuse (ECall ":fuse:" _) =  True
       expr has fuse e =  exprs have fuse (expr kids e)
+
+-- The operators a program may give a meaning for its own types (`op :: Vec * Int => Vec`,
+-- docs/lang/spec.md "Operator Overloading"): the reading keeps such an operator (`rd entry is
+-- overload`), the type checker finds the overload by the types of the operands, and the lowering
+-- calls it through the dispatch of operators. One list for the three (FINDINGS A103).
+fn :: is overloadable operator String => Bool
+      is overloadable operator "+" =  True
+      is overloadable operator "-" =  True
+      is overloadable operator "*" =  True
+      is overloadable operator "/" =  True
+      is overloadable operator "%" =  True
+      is overloadable operator _ =  False

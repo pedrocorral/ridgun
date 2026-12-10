@@ -443,7 +443,107 @@ fn :: tok ident String Int Int => RToken Int
       tok ident src    pos len =
         end_id = scan ident end src pos len
         word = str slice src pos end_id
-        (classify word word, end_id)
+        (classify placed word word src pos len, end_id)
+
+-- `import` is the keyword only on a line that is an import (`line decl kind`); anywhere else it is a
+-- word of a name, as `type` and `fn` are (RG-122: the clause `import line m = ...` of the function
+-- `import line` was read as an import, and the function had no clause).
+fn :: classify placed word String String Int Int => RToken
+      classify placed word w src pos len =
+        | w == "import" => (line decl kind (str slice src pos (line end at src pos len))) ->
+          | 6 and (pos == 0 or (str char at src (pos - 1)) == 10) => TokImport
+          | otherwise => TokIdent w
+        | w == "do" and (not (ends a quota header src pos)) => TokIdent w
+        | otherwise => classify word w
+
+-- `do` ends the header of a quota (`with timeout 500_ms do`, `with region 64_KB do`: docs/lang/spec.md,
+-- FR-COMP-007), and is the keyword only after `with` and a quota on its line. Elsewhere it is a word, as
+-- `type` and `with` are words of names: `fn :: do Int` is declared and `do 4` calls it (up to 1.1.33
+-- the call was read as the keyword and gave "'<expr>' is not a function", FINDINGS A105).
+fn :: ends a quota header String Int => Bool
+      ends a quota header src pos =
+        before = str slice src (line start at src pos) pos
+        (str contains before "with timeout") or (str contains before "with region") or (str contains before "with agent")
+
+fn :: line start at String Int => Int
+      line start at src pos =
+        | pos <= 0 => 0
+        | (str char at src (pos - 1)) == 10 => pos
+        | otherwise => line start at src (pos - 1)
+
+fn :: line end at String Int Int => Int
+      line end at src pos len =
+        | pos >= len => len
+        | (str char at src pos) == 10 => pos
+        | otherwise => line end at src (pos + 1) len
+
+-- ── What a line of a file starts (one rule for the lexer, the reader of imports, `ridgunc struct`
+-- and the formatter) ──
+-- A declaration starts at column 0 (docs/lang/spec.md: "starts at column 0"), and only in the
+-- shape of its declaration, because a clause may start with any word of a name, at column 0 too
+-- (`type err count [] = 0`, `import line m = ...`): `fn`, `op`, `arch`, `idem` before `::` (2);
+-- `type` before a name with a capital, `opaque type`, `expand type`, `@`, and `agent`, `global`,
+-- `hardware`, `context`, `shared` before `::` (3); `module ::` (4); `import` on a line with no lone
+-- `=` (6); a signature without its keyword, which has `=>` and no lone `=` (5). 0: no declaration.
+-- Up to 1.1.33 the reader of imports, the lexer, `ridgunc struct` and the formatter each kept their
+-- own copy, and they differed (FINDINGS A90): the reader took an indented clause `import line m = ...`
+-- for an import, and the formatter moved `module :: main` into the body above it.
+fn :: line decl kind String => Int
+      line decl kind text =
+        | line is indented text => 0
+        | (line starts text "module ") and (line second word text) == "::" => 4
+        | (line starts text "import ") and (not (line has lone equals text 0 (str len text))) => 6
+        | line is fn start text => 2
+        | line is other start text => 3
+        | (str contains text "=>") and (not (line has lone equals text 0 (str len text))) => 5
+        | otherwise => 0
+
+fn :: line is indented String => Bool
+      line is indented text =  (str char at text 0) == 32 or (str char at text 0) == 9
+
+fn :: line starts String String => Bool
+      line starts text prefix =
+        | (str len text) < (str len prefix) => False
+        | otherwise => (str slice text 0 (str len prefix)) == prefix
+
+fn :: line is fn start String => Bool
+      line is fn start text =  (list contains ["fn", "op", "arch", "idem"] (line first word text)) and (line second word text) == "::"
+
+fn :: line is other start String => Bool
+      line is other start text =
+        | line starts text "@" => True
+        | line starts text "type " => line is capital (line second word text)
+        | line starts text "opaque type " => True
+        | line starts text "expand type " => True
+        | otherwise => (list contains ["agent", "global", "hardware", "context", "shared"] (line first word text)) and (line second word text) == "::"
+
+fn :: line is capital String => Bool
+      line is capital word =  (str char at word 0) >= 65 and (str char at word 0) <= 90
+
+fn :: line word end String Int Int => Int
+      line word end text pos len =
+        | pos >= len => len
+        | (str char at text pos) == 32 or (str char at text pos) == 9 => pos
+        | otherwise => line word end text (pos + 1) len
+
+fn :: line first word String => String
+      line first word text =  str slice text 0 (line word end text 0 (str len text))
+
+fn :: line second word String => String
+      line second word text =
+        at = (line word end text 0 (str len text)) + 1
+        str slice text at (line word end text at (str len text))
+
+-- A lone `=` binds (a clause); `==`, `=>`, `>=`, `<=`, `!=` do not, nor one in the comment of the line.
+fn :: line is lone equals String Int => Bool
+      line is lone equals text pos =  (not (list contains [61, 62] (str char at text (pos + 1)))) and (not (list contains [33, 60, 61, 62] (str char at text (pos - 1))))
+
+fn :: line has lone equals String Int Int => Bool
+      line has lone equals text pos len =
+        | pos >= len => False
+        | (str char at text pos) == 45 and (str char at text (pos + 1)) == 45 => False
+        | (str char at text pos) == 61 and (line is lone equals text pos) => True
+        | otherwise => line has lone equals text (pos + 1) len
 
 fn :: lex one tok String Int Int Int Int => RToken Int
       lex one tok src pos len c c2 =

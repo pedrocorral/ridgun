@@ -1,0 +1,11 @@
+-- @tests TS-COMP-005
+-- aspect: errors
+-- case: in an expression `xs -> lenght` calls `lenght`, a name no function has, and the build stops; only the last stage of a statement names a value (up to 1.1.33 it built, and `n` was not what the line says)
+-- source: FINDINGS A95
+-- expect-build-error: in function 'main': undefined function 'lenght'
+
+fn :: main => ()
+      main =
+        xs = [1, 2]
+        n = xs -> lenght
+        echo n

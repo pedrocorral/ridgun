@@ -1,0 +1,22 @@
+-- @tests TS-COMP-042
+-- aspect: result, context
+-- case: inside parentheses a constructor takes the patterns after it in every item: the first, an item of a tuple, an item of a list taken apart after `:` (up to 1.1.33 `(x : Some y : rest)` was refused with 5 patterns)
+-- source: FINDINGS A94
+-- expect-output:
+--   7
+--   0
+--   9
+
+fn :: second [Maybe Int] => Int
+      second (x : Some y : rest) =  y
+      second _ =  0
+
+fn :: pair second (Int, Maybe Int) => Int
+      pair second (n, Some m) =  n + m
+      pair second _ =  0
+
+fn :: main => ()
+      main =
+        echo (second [Nothing, Some 7])
+        echo (second [Nothing, Nothing])
+        echo (pair second (4, Some 5))

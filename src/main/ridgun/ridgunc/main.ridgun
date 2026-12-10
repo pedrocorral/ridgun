@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/ridgunc/main.ridgun
--- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.1.33)
+-- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.1.34)
 -- Shared Library (`src/main/ridgun/lib/`): ast, lexer, parser,
 -- analyzer, typecheck, compiler, elf64, x86_64, arm64, llvm,
 -- macho64, pe64 (each a `.ridgun` file)
@@ -22,8 +22,14 @@ import compiler
 
 import structure
 
+-- The source of ridgunc itself, by the end of its path: `ridgunc.ridgun` or `ridgunc/main.ridgun`, after
+-- a `/` or alone. Up to 1.1.33 a part of the path was enough, and a program `myridgunc.ridgun` given
+-- to `ridgunc run` printed the help (FINDINGS A108).
 fn :: is ridgunc script String => Bool
-      is ridgunc script p =  (str contains p "ridgunc.ridgun") or (str contains p "ridgunc/main.ridgun") or (str contains p "ridgunc.rg") or (str contains p "ridgunc/main.rg")
+      is ridgunc script p =  (path ends with file p "ridgunc.ridgun") or (path ends with file p "ridgunc/main.ridgun") or (path ends with file p "ridgunc.rg") or (path ends with file p "ridgunc/main.rg")
+
+fn :: path ends with file String String => Bool
+      path ends with file p f =  p == f or (str ends with suffix p ("/" + f))
 
 fn :: strip script prefix [String]     => [String]
       strip script prefix []           =  []
@@ -85,7 +91,7 @@ fn :: host triple SysOs => String
 
 fn :: run cli version => ()
       run cli version =
-        echo "ridgunc 1.1.33 (self-hosted Ridgun compiler, {host triple (host os)})"
+        echo "ridgunc 1.1.34 (self-hosted Ridgun compiler, {host triple (host os)})"
 
 fn :: print error lines [String]    => ()
       print error lines []          =  ()
@@ -333,6 +339,53 @@ fn :: run cli build on SysOs Bool String String => ()
 fn :: run cli build Bool String String => ()
       run cli build strict_mode input_path output_bin = run cli build on (host os) strict_mode input_path output_bin
 
+-- The words of `build`, read in any order (FINDINGS A108). Up to 1.1.33 each order of the words was a
+-- clause of its own (20 clauses): an order not written took an option for the file (`build --target
+-- x86_64-linux --so lib.ridgun` built a file `--so`), and a word that is no option (`--stirct`) was
+-- taken for the file to build, with no word.
+type BuildWords = bw_kind: String, bw_target: String, bw_input: String, bw_output: String, bw_error: String
+
+fn :: read build words [String] BuildWords => BuildWords
+      read build words [] w =  w
+      read build words ("--lib":rest) w =  read build words rest (build kind w "lib")
+      read build words ("--so":rest) w =  read build words rest (build kind w "so")
+      read build words ("--target":t:rest) w =  read build words rest (w with bw_target = t)
+      read build words ("-o":out:rest) w =  read build words rest (w with bw_output = out)
+      read build words (word:rest) w =
+        | str starts with word "-" => w with bw_error = (build word error word)
+        | (bw_input w) != "" => w with bw_error = ("two files to build: '" + (bw_input w) + "' and '" + word + "'")
+        | otherwise => read build words rest (w with bw_input = word)
+
+fn :: build kind BuildWords String => BuildWords
+      build kind w k =
+        | (bw_kind w) == "" or (bw_kind w) == k => w with bw_kind = k
+        | otherwise => w with bw_error = "--lib and --so are two kinds of library: give one"
+
+fn :: build word error String => String
+      build word error "--target" =  "'--target' needs the name of a target, as in '--target arm64-linux'"
+      build word error "-o" =  "'-o' needs the name of the file to write"
+      build word error word =  "unknown option '" + word + "': the options of build are --lib, --so, --target <target>, -o <file>, --strict, --quiet and --timings"
+
+fn :: given or String String => String
+      given or "" d =  d
+      given or v _ =  v
+
+fn :: run cli build words Bool BuildWords => ()
+      run cli build words strict_mode w =
+        input = bw_input w
+        | (bw_error w) != "" => refuse build (bw_error w)
+        | input == "" => refuse build "give the file to build, as in 'ridgunc build main.ridgun -o main'"
+        | (bw_kind w) == "lib" => run cli build lib strict_mode input (given or (bw_output w) (strip rg ext input)) (given or (bw_target w) "x86_64-linux")
+        | (bw_kind w) == "so" => run cli build so strict_mode input (given or (bw_output w) ((strip rg ext input) + ".so")) (given or (bw_target w) "x86_64-linux")
+        | (bw_target w) != "" => run cli build target strict_mode input (given or (bw_output w) "a.out") (bw_target w)
+        | otherwise => run cli build strict_mode input (given or (bw_output w) "a.out")
+
+-- A line of build that cannot be read ends with status 2, as an unknown command does.
+fn :: refuse build String => ()
+      refuse build msg =
+        echo ("[ridgunc build] Error: " + msg)
+        sys exit 2
+
 fn :: dispatch cli Bool        [String]        => ()
       dispatch cli _           []              =  run cli help
       dispatch cli _           ("prelude":_)   =  echo (prelude source)
@@ -350,26 +403,7 @@ fn :: dispatch cli Bool        [String]        => ()
       dispatch cli _ ("struct":input_path:"--part":[]) = run cli struct part input_path ""
       dispatch cli _ ("struct":input_path:_) = run cli struct input_path
       dispatch cli _ ("struct":[]) = run cli struct ""
-      dispatch cli strict_mode ("build":"--lib":"--target":target_arch:input_path:"-o":output_out:_) = run cli build lib strict_mode input_path output_out target_arch
-      dispatch cli strict_mode ("build":"--lib":input_path:"-o":output_out:"--target":target_arch:_) = run cli build lib strict_mode input_path output_out target_arch
-      dispatch cli strict_mode ("build":"--lib":input_path:"-o":output_out:_) = run cli build lib strict_mode input_path output_out "x86_64-linux"
-      dispatch cli strict_mode ("build":"--lib":input_path:_) = run cli build lib strict_mode input_path (strip rg ext input_path) "x86_64-linux"
-      dispatch cli strict_mode ("build":input_path:"--lib":"-o":output_out:_) = run cli build lib strict_mode input_path output_out "x86_64-linux"
-      dispatch cli strict_mode ("build":input_path:"--lib":_) = run cli build lib strict_mode input_path (strip rg ext input_path) "x86_64-linux"
-      dispatch cli strict_mode ("build":"--so":"--target":target_arch:input_path:"-o":output_so:_) = run cli build so strict_mode input_path output_so target_arch
-      dispatch cli strict_mode ("build":"--so":input_path:"-o":output_so:"--target":target_arch:_) = run cli build so strict_mode input_path output_so target_arch
-      dispatch cli strict_mode ("build":"--so":input_path:"-o":output_so:_) = run cli build so strict_mode input_path output_so "x86_64-linux"
-      dispatch cli strict_mode ("build":"--so":input_path:_) = run cli build so strict_mode input_path ((strip rg ext input_path) + ".so") "x86_64-linux"
-      dispatch cli strict_mode ("build":input_path:"--so":"-o":output_so:"--target":target_arch:_) = run cli build so strict_mode input_path output_so target_arch
-      dispatch cli strict_mode ("build":input_path:"--so":"-o":output_so:_) = run cli build so strict_mode input_path output_so "x86_64-linux"
-      dispatch cli strict_mode ("build":input_path:"--so":_) = run cli build so strict_mode input_path ((strip rg ext input_path) + ".so") "x86_64-linux"
-      dispatch cli strict_mode ("build":"--target":target_arch:input_path:"-o":output_bin:_) = run cli build target strict_mode input_path output_bin target_arch
-      dispatch cli strict_mode ("build":"--target":target_arch:input_path:_) = run cli build target strict_mode input_path "a.out" target_arch
-      dispatch cli strict_mode ("build":input_path:"-o":output_bin:"--target":target_arch:_) = run cli build target strict_mode input_path output_bin target_arch
-      dispatch cli strict_mode ("build":input_path:"--target":target_arch:"-o":output_bin:_) = run cli build target strict_mode input_path output_bin target_arch
-      dispatch cli strict_mode ("build":input_path:"--target":target_arch:_) = run cli build target strict_mode input_path "a.out" target_arch
-      dispatch cli strict_mode ("build":input_path:"-o":output_bin:_) = run cli build strict_mode input_path output_bin
-      dispatch cli strict_mode ("build":input_path:_) = run cli build strict_mode input_path "a.out"
+      dispatch cli strict_mode ("build":words) = run cli build words strict_mode (read build words words (BuildWords "" "" "" "" ""))
       dispatch cli _           (word:_)        =
         -- a word that is no command: say so and end with status 2 (it printed the help and ended
         -- with status 0 up to 1.0.64, so a script could not tell)

@@ -38,6 +38,22 @@ timeout 120 "$ridgunc" bild main.ridgun > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 2 ] && grep -q "unknown command 'bild'" out.txt; then ok "an unknown command ends with status 2"; else bad "unknown command: status $rc, $(head -c 200 out.txt)"; fi
 timeout 120 "$ridgunc" > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && grep -q "^Usage:" out.txt; then ok "no command prints the help"; else bad "no command: status $rc"; fi
+# errors, result: the words of build are read in any order, and a word that is no option stops
+# the line with status 2 (FINDINGS A108: up to 1.1.33 each order was a clause of its own, and a
+# word not foreseen was taken for the file to build)
+timeout 120 "$ridgunc" build --stirct main.ridgun -o x > out.txt 2>&1; rc=$?
+if [ "$rc" -eq 2 ] && grep -q "unknown option '--stirct'" out.txt && [ ! -e x ]; then ok "an unknown option of build ends with status 2"; else bad "unknown option: status $rc, $(head -c 200 out.txt)"; fi
+timeout 120 "$ridgunc" build main.ridgun other.ridgun > out.txt 2>&1; rc=$?
+if [ "$rc" -eq 2 ] && grep -q "two files to build" out.txt; then ok "two files to build end with status 2"; else bad "two files: status $rc, $(head -c 200 out.txt)"; fi
+rm -f ord; timeout 120 "$ridgunc" build -o ord --quiet main.ridgun > out.txt 2>&1; rc=$?
+if [ "$rc" -eq 0 ] && [ -x ord ]; then ok "-o before the file builds"; else bad "-o before the file: status $rc, $(head -c 200 out.txt)"; fi
+rm -f ord; timeout 120 "$ridgunc" build --quiet main.ridgun -o ord --target x86_64-linux > out.txt 2>&1; rc=$?
+if [ "$rc" -eq 0 ] && [ -x ord ]; then ok "--target after -o builds"; else bad "--target after -o: status $rc, $(head -c 200 out.txt)"; fi
+# context: a program whose name ends like the source of ridgunc is a program (up to 1.1.33
+# `ridgunc run myridgunc.ridgun` printed the help)
+cp main.ridgun myridgunc.ridgun
+timeout 120 "$ridgunc" run myridgunc.ridgun > out.txt 2>&1; rc=$?
+if [ "$rc" -eq 0 ] && ! grep -q "^Usage:" out.txt && [ -s out.txt ]; then ok "a program named myridgunc.ridgun runs"; else bad "myridgunc.ridgun: status $rc, $(head -c 200 out.txt)"; fi
 
 # errors: `check` stops on what stops the build (up to 1.0.80 it passed a processor operation
 # with a parameter the build refuses, and an `idem ::` function the build refuses)
@@ -170,8 +186,10 @@ if [ "$(head -c 4 p8.wasm | od -An -c | tr -d ' ')" = '\0asm' ]; then ok "anothe
 
 # errors, targets: the ARM64 back end reaches a slot as sp + 8 * slot, the 12-bit offset of ADD, so
 # a function of more than 512 values stops the build and is named (ADR-0032 rule 7; FINDINGS A76;
-# up to 1.1.30 it gave a library whose function read other slots); one of 300 builds.
-wide() { { echo "fn :: wide Int => Int"; echo "      wide x ="; i=1; while [ $i -le $1 ]; do echo "        v$i = x + $i"; i=$((i + 1)); done; printf "        v1"; i=2; while [ $i -le $1 ]; do printf " + v$i"; i=$((i + 1)); done; echo; echo; echo "fn :: main => ()"; echo "      main =  echo (wide 1)"; } > wide.ridgun; }
+# up to 1.1.30 it gave a library whose function read other slots); one of 300 builds. The library
+# has no `main` with `echo`: the ARM64 runtime has no `echo` yet, and a library that exports one is
+# refused (FINDINGS A98).
+wide() { { echo "fn :: wide Int => Int"; echo "      wide x ="; i=1; while [ $i -le $1 ]; do echo "        v$i = x + $i"; i=$((i + 1)); done; printf "        v1"; i=2; while [ $i -le $1 ]; do printf " + v$i"; i=$((i + 1)); done; echo; } > wide.ridgun; }
 wide 600
 timeout 300 "$ridgunc" build --so wide.ridgun -o wide.dll --target arm64-windows > arm.txt 2>&1; rc=$?
 if [ "$rc" -eq 1 ] && grep -q "the function 'wide' keeps 603 values; the ARM64 back end reaches 512" arm.txt && [ ! -e wide.dll ]; then ok "a function of too many values for ARM64 stops the build"; else bad "ARM64 slots: status $rc, $(head -c 200 arm.txt)"; fi
@@ -204,9 +222,14 @@ if command -v wasm2c > /dev/null; then
   rm -f os.bin; timeout 600 sh "$repo/tests/wasm/build-case.sh" "$ridgunc" os.bin os.ridgun --quiet > out.txt 2>&1
   if [ "$(timeout 20 ./os.bin | tr '\n' ' ')" = "wasi Wasm32 Linux X86_64 " ]; then ok "sys os and sys arch on wasm32"; else bad "sys os on wasm32: $(tail -c 200 out.txt)"; fi
 else echo "not run: sys os on wasm32 (no wasm2c)"; fi
-for t in x86_64-windows arm64-windows; do
-  rm -f os.bin; timeout 300 "$ridgunc" build os.ridgun -o os.bin --target $t --quiet > out.txt 2>&1
-  if [ -s os.bin ]; then ok "the $t build gives a file"; else bad "$t: $(head -c 200 out.txt)"; fi
+rm -f os.bin; timeout 300 "$ridgunc" build os.ridgun -o os.bin --target x86_64-windows --quiet > out.txt 2>&1
+if [ -s os.bin ]; then ok "the x86_64-windows build gives a file"; else bad "x86_64-windows: $(head -c 200 out.txt)"; fi
+# errors, targets: the ARM64 runtime has no `echo` and no texts yet (TASK-0096): a program that
+# uses them stops the build, which names them (FINDINGS A98: up to 1.1.33 the build gave a file
+# that ran and printed nothing); the library of integer functions above builds.
+for t in arm64-windows arm64-linux; do
+  rm -f os.bin; timeout 300 "$ridgunc" build os.ridgun -o os.bin --target $t > out.txt 2>&1; rc=$?
+  if [ "$rc" -eq 1 ] && grep -q "the ARM64 runtime does not have .*echo" out.txt && [ ! -e os.bin ]; then ok "a $t build of a program that prints stops and names echo"; else bad "$t: status $rc, $(head -c 200 out.txt)"; fi
 done
 for t in x86_64-macos arm64-macos; do
   rm -f os.bin; timeout 300 "$ridgunc" build os.ridgun -o os.bin --target $t > out.txt 2>&1; rc=$?

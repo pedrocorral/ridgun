@@ -1,0 +1,13 @@
+-- @tests TS-COMP-042
+-- aspect: errors
+-- case: `type Pair = (Int, Int)` is neither a record nor constructors, and the build stops at it (up to 1.1.33 it was a type `Unknown` with no word, and the uses of `Pair` said what did not fit)
+-- source: FINDINGS A104
+-- expect-build-error: .ridgun:7:1: a type is a record ('type Point = x: Int, y: Int') or constructors
+
+type Pair = (Int, Int)
+
+fn :: swap Pair => Pair
+      swap (a, b) =  (b, a)
+
+fn :: main => ()
+      main =  echo (swap (1, 2))

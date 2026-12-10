@@ -221,8 +221,8 @@ fn :: fmt parse sig tokens Int String String [FmtToken] => FmtSig
         -- `arch ::` and `idem ::` are headers too. They fell to the rule of a signature without
         -- a keyword below, and their clauses went to column 0.
         | (_, ((FmtTok kind _):((FmtTok "::" _):rest))) and (kind == "fn" or kind == "op" or kind == "arch" or kind == "idem") => fmt finish sig parse clean cmt kind (fmt split sig arrow rest [])
-        | (0, ((FmtTok w _):_)) and (w == "type" or w == "expand" or w == "opaque" or w == "import" or w == "hardware" or (str starts with w "@") or (str starts with w "--") or (str starts with w "|")) => NoSig
-        | (0, (_:_)) => fmt finish bare sig parse clean cmt (fmt split sig arrow toks [])
+        -- what a line at column 0 starts is the one rule of the lexer (`line decl kind`, FINDINGS A90)
+        | (0, ((FmtTok w _):_)) and (not (str starts with w "--")) and (not (str starts with w "|")) and (line decl kind clean) == 5 => fmt finish bare sig parse clean cmt (fmt split sig arrow toks [])
         | otherwise => NoSig
 
 fn :: fmt parse sig line String => FmtSig
@@ -234,11 +234,6 @@ fn :: fmt parse sig line String => FmtSig
 
 -- ── Clause Recognition ───────────────────────────────────────
 
-fn :: fmt has fat arrow [FmtToken] => Bool
-      fmt has fat arrow []         =  False
-      fmt has fat arrow ((FmtTok "=>" _):_) = True
-      fmt has fat arrow (_:rest)   =  fmt has fat arrow rest
-
 fn :: fmt is top decl toks Int String [FmtToken] => Bool
       fmt is top decl toks v tr v2 =
         | str starts with tr "@" => True
@@ -248,8 +243,9 @@ fn :: fmt is top decl toks Int String [FmtToken] => Bool
             -- the column was not asked: a clause of a function whose name starts with `type`,
             -- `expand`, `import`, ... (`expand cpu ops toks ...`, `type err count ...`) was taken for a
             -- declaration and moved to column 1, which changes what the file means.
-            | v == 0 and (w == "fn" or w == "op" or w == "type" or w == "expand" or w == "opaque" or w == "import" or w == "hardware") => True
-            | v == 0 and (not (str starts with w "--")) and (not (str starts with w "|")) => fmt has fat arrow ([FmtTok w col] :: rest)
+            -- what a line at column 0 starts is the one rule of the lexer (`line decl kind`): up to 1.1.33
+            -- `module ::` was missing here, and `stable format` moved it into the body above (FINDINGS A90)
+            | v == 0 and (not (str starts with w "--")) and (not (str starts with w "|")) => (line decl kind (fmt strip comment tr)) != 0
             | otherwise => False
           | [] => False
 

@@ -10,6 +10,8 @@
 #      its speed (tests/runtime/run-dependents.sh);
 #   5. every acceptance case prints the same when all but `main` is a library in .stable/deps
 #      (tests/runtime/run-cases-as-dependency.sh);
+#      every case that must not build stops with its error (tests/runtime/run-build-errors.sh,
+#      FINDINGS A101: up to 1.1.33 no step of the gate built them);
 #   6. the command line of ridgunc (tests/runtime/run-cli.sh) and the build tool on a new
 #      project (tests/runtime/run-stable.sh).
 #   7. every `arch ::` case gives its output with the variant of this machine and with the
@@ -52,6 +54,8 @@ RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-dependents.sh > "$V/dependents.tx
 rc=$?; echo "dependents rc $rc : $(tail -1 "$V/dependents.txt")" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 LOGS=$V/asdep-logs timeout 1500 sh tests/runtime/run-cases-as-dependency.sh > "$V/asdep.txt" 2>&1
 rc=$?; echo "cases as a dependency rc $rc : $(tail -1 "$V/asdep.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-build-errors.sh > "$V/builderrors.txt" 2>&1
+rc=$?; echo "cases that must not build rc $rc : $(tail -1 "$V/builderrors.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 900 sh tests/runtime/run-cli.sh > "$V/cli.txt" 2>&1
 rc=$?; echo "command line rc $rc : $(tail -1 "$V/cli.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-build-time.sh > "$V/buildtime.txt" 2>&1

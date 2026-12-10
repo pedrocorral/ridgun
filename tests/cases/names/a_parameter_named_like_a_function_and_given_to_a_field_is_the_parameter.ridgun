@@ -1,0 +1,20 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: a name of the head of a clause (`t` in `(t:ts)`) given to a field (`at_hash t`) where a function `t` exists is the name: the program prints `y` (RG-130, second part: up to 1.1.33 "'t' is not a function")
+-- source: RG-130, FINDINGS A89
+-- expect-output:
+--   y
+
+type Tok = at_client: String, at_hash: String
+
+fn :: t String => String
+      t s =  s + "!"
+
+fn :: client of [Tok] String String => String
+      client of []     _ found =  found
+      client of (t:ts) h found =
+        | (at_hash t) == h => client of ts h (at_client t)
+        | otherwise        => client of ts h found
+
+fn :: main => ()
+      main =  echo (client of [Tok "x" "a", Tok "y" "b"] "b" "")
