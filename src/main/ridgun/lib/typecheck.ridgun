@@ -39,7 +39,9 @@ import infer
 -- What the checker knows of the whole program: the declared types, for each name the types it
 -- embeds (`decls of tdefs`); the entries of the type names (`typedef name map`); the lifted
 -- functions by name, with their clauses (`lifted clause map`). Made once per program.
-type RTcProg = TcProg (RNameMap [String]) (RNameMap String) (RNameMap [RFnCase])
+-- The declarations, the names of the types, the lifted clauses, and for each constructor the types
+-- that declare it (a constructor may be in two: `Red` of `Light` and of `Paint`).
+type RTcProg = TcProg (RNameMap [String]) (RNameMap String) (RNameMap [RFnCase]) (RNameMap [String])
 
 -- The checker's environment in the body of a function: the signatures of the names it refers to,
 -- and what it knows of the program. Every place two types meet reads the table of declared types
@@ -51,13 +53,31 @@ fn :: env binds RTcEnv => [RTypeBind]
       env binds (TcEnv b _) =  b
 
 fn :: env decls RTcEnv => RNameMap [String]
-      env decls (TcEnv _ (TcProg d _ _)) =  d
+      env decls (TcEnv _ (TcProg d _ _ _)) =  d
 
 fn :: env tnames RTcEnv => RNameMap String
-      env tnames (TcEnv _ (TcProg _ t _)) =  t
+      env tnames (TcEnv _ (TcProg _ t _ _)) =  t
 
 fn :: env lifted RTcEnv => RNameMap [RFnCase]
-      env lifted (TcEnv _ (TcProg _ _ l)) =  l
+      env lifted (TcEnv _ (TcProg _ _ l _)) =  l
+
+fn :: env ctor types RTcEnv => RNameMap [String]
+      env ctor types (TcEnv _ (TcProg _ _ _ c)) =  c
+
+-- For each constructor, the types whose declarations have it: the variants of a sum, the name of a
+-- record. Read from the declarations of the program and its libraries, not from the bindings,
+-- which keep one type for a constructor of a library (FINDINGS A85: the pattern `Red` of a `Paint`).
+fn :: ctor types of tdefs [RTypeDef] (RNameMap [String]) => RNameMap [String]
+      ctor types of tdefs [] m =  m
+      ctor types of tdefs ((TypeDef name _ [] _):ts) m =  ctor types of tdefs ts (ctor type add m name name)
+      ctor types of tdefs ((TypeDef name _ vars _):ts) m =  ctor types of tdefs ts (ctor types of variants vars name m)
+
+fn :: ctor types of variants [RVariant] String (RNameMap [String]) => RNameMap [String]
+      ctor types of variants [] _ m =  m
+      ctor types of variants ((TypeVariant c _):vs) tn m =  ctor types of variants vs tn (ctor type add m c tn)
+
+fn :: ctor type add (RNameMap [String]) String String => RNameMap [String]
+      ctor type add m c tn =  name map put m (ident base name c) ((name map get m (ident base name c) []) :: [ident base name tn])
 
 -- The bindings of a type by its name: the map of `names.ridgun`, the last binding first.
 fn :: tbind map add (RNameMap [RTypeBind]) String RTypeBind => RNameMap [RTypeBind]
@@ -243,6 +263,9 @@ fn :: decls of tdefs [RTypeDef] (RNameMap [String]) => RNameMap [String]
       decls of tdefs [] acc =  acc
       decls of tdefs ((TypeDef name _ vars _):ts) acc =
         decls of tdefs ts (name map put acc name (vars map (v => embedded name v) -> filter (n => n != "")))
+
+fn :: program ctor types RProgram => RNameMap [String]
+      program ctor types (Program _ tdefs _) =  ctor types of tdefs ((builtin typedefs) :: tdefs) NameMapEmpty
 
 fn :: program decls RProgram => RNameMap [String]
       program decls (Program _ tdefs _) =  decls of tdefs ((builtin typedefs) :: tdefs) NameMapEmpty
@@ -573,12 +596,9 @@ fn :: check duplicate fndefs [RFnDef] => [RTypeError]
       check duplicate fndefs fdefs =
         check duplicate fndefs acc fdefs NameMapEmpty []
 
--- The calls that take their arguments to another thread.
-fn :: is thread callee String => Bool
-      is thread callee c =  c == "||map" or c == "par_map" or c == "||filter" or c == "par_filter" or c == "agent" or c == "agent_sink" or c == "send_to" or c == "ask_to" or c == "send_through" or c == "chan_send" or (str starts with c "||")
 
 fn :: is thread arg String Int [String] => Bool
-      is thread arg callee j info =  (is thread callee callee) or (list contains info ("P:" + callee + ":" + (int to str j)))
+      is thread arg callee j info =  (thread call crosses callee) or (list contains info ("P:" + callee + ":" + (int to str j)))
 
 fn :: words meet [String] [String] => Bool
       words meet [] _ =  False
@@ -955,7 +975,15 @@ fn :: infer pick [RTypeBind] Int => IType
 
 -- `look` of the walk: the locals of the program, then its functions, as the checker reads them.
 fn :: infer look (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) String Int => IType
-      infer look lmap fmap name n =  infer pick ((tbind map get lmap name) :: (tbind map get fmap name)) n
+      infer look lmap fmap name n =  infer pick (scoped binds (tbind map get lmap name) (tbind map get fmap name)) n
+
+-- The binds of a name in a scope: those of the inner scope hide those of the outer one, whatever
+-- their arity, as the checker resolves a name (`resolve callee for args`, ADR-0031 rule 1). Up to
+-- 1.1.34 the walk joined both and the arity chose, so a function could win there over a local of
+-- the same name that the checker takes (FINDINGS E5).
+fn :: scoped binds [RTypeBind] [RTypeBind] => [RTypeBind]
+      scoped binds [] outer =  outer
+      scoped binds inner _ =  inner
 
 fn :: infer one function (RNameMap [String]) (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) (RNameMap [RFnCase]) RSigFn => IWalk
       infer one function decls lmap fmap lifted (SigFn (FnDef _ _ _ cases) param_tys ret_ty) =
@@ -1212,19 +1240,13 @@ fn :: pattern fit RPattern RType String RTcEnv [RTypeBind] => [RTypeError]
       pattern fit (PatCtor c args ts) (TyCon tn targs) fn_name env locals =  placed type errors ts (ctor fit c args tn targs (ctor type heads c locals env) fn_name env locals)
       pattern fit _ _ _ _ _ =  []
 
--- The declared types a constructor makes (more than one where two types have a constructor of that
--- name); none for a form of the language and for a name that `check pat ctors` says is unknown.
+-- The declared types a constructor makes, by the declarations (`env ctor types`): a constructor two
+-- types have (`Eof` of `IoError` and of `IoResult`, ADR-0029 point 7) makes each, and fits a value of
+-- either; none for a form of the language and for a name that `check pat ctors` says is unknown.
+-- Up to 1.1.34 they were read from the bindings, which keep one type for a constructor of a library:
+-- the gate of 1.1.34 refused `paint name Red` with `Red` of `Light` and of `Paint` in a library.
 fn :: ctor type heads String [RTypeBind] RTcEnv => [String]
-      ctor type heads c locals env =  (((env binds env) :: (locals filter (b => is ctor bind b))) map (b => ctor head of c b)) filter (h => h != "")
-
-fn :: ctor head of String RTypeBind => String
-      ctor head of c (TypeBind k (TyFun _ (TyCon n _))) =
-        | k == c => ident base name n
-        | otherwise => ""
-      ctor head of c (TypeBind k (TyCon n _)) =
-        | k == c => ident base name n
-        | otherwise => ""
-      ctor head of _ _ =  ""
+      ctor type heads c _ env =  name map get (env ctor types env) (ident base name c) []
 
 fn :: ctor fit String [RPattern] String [RType] [String] String RTcEnv [RTypeBind] => [RTypeError]
       ctor fit _ _ _ _ [] _ _ _ =  []
@@ -2252,15 +2274,6 @@ fn :: with agent step fact String RExpr RTcEnv ([RType], [RTypeError]) (RType, [
 -- a variable, `fn|()f|K` for a call to `f`). Any other message that holds a
 -- tensor is a compile error.
 
-fn :: msg arg pos String Int => Int
-      msg arg pos "send_to" 2 =  0
-      msg arg pos "ask_to" 2 =  0
-      msg arg pos "send_through" 2 =  0
-      msg arg pos "chan_send" 2 =  0
-      msg arg pos "agent" 2 =  1
-      msg arg pos "agent_sink" 4 =  1
-      msg arg pos _ _ =  0 - 1
-
 fn :: tys have tensor [RType] RTcEnv [String] => Bool
       tys have tensor [] _ _ =  False
       tys have tensor (t:ts) env seen =
@@ -2313,9 +2326,9 @@ fn :: nth rexpr [RExpr] Int => RExpr
 
 fn :: with msg copy facts String [RExpr] ([RType], [RTypeError]) String RTcEnv (RType, [RTypeError]) => RType [RTypeError]
       with msg copy facts callee args (tys, _) fn_name env (t, errs) =
-        | (msg arg pos callee (tc expr count args)) < 0 => (t, errs)
+        | (thread call message callee (tc expr count args)) < 0 => (t, errs)
         | otherwise =>
-          pos = msg arg pos callee (tc expr count args)
+          pos = thread call message callee (tc expr count args)
           (t, errs :: (msg copy errs fn_name (nth rexpr args pos) (nth rtype tys pos) env))
 
 -- ── Agents (create, send, ask), lambda result types, and the result of a call ──
@@ -3085,7 +3098,7 @@ fn :: type bind key RTypeBind => String
 
 -- `look` of the walk in a body: the locals, then the signatures the function refers to.
 fn :: body look [RTypeBind] RTcEnv String Int => IType
-      body look locals env n k =  infer pick ((locals filter (b => (type bind key b) == n)) :: ((env binds env) filter (b => (type bind key b) == n))) k
+      body look locals env n k =  infer pick (scoped binds (locals filter (b => (type bind key b) == n)) ((env binds env) filter (b => (type bind key b) == n))) k
 
 -- The type of `v`, which starts at `ty`, after the statements `ss` are walked.
 fn :: walked local type RTcEnv [RTypeBind] String [RStmt] (IType, IWalk) => RType
@@ -3458,7 +3471,7 @@ fn :: typecheck with typedef env (RNameMap String) RProgram [RTypeParts] [RFnDef
         dup_errs = check duplicate fndefs fdefs
         decls = program decls prog
         lifted = lifted clause map fdefs NameMapEmpty
-        tprog = TcProg decls tnames lifted
+        tprog = TcProg decls tnames lifted (program ctor types prog)
         info = mutable info of tnames prog parts fdefs
         fns0 = put type bind fns00 "__mutable__" (TyTuple (info map (n => TyVar n)))
         sfns = fdefs map (f => sig fn of tnames f)

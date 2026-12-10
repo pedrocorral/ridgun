@@ -1,0 +1,15 @@
+-- @tests TS-COMP-020
+-- aspect: result, neighbours, targets
+-- case: parallel writes at two indices (`-> out[0, 0]`, `-> out[0, 1]`) are two places when the indices differ at any position, as the spec writes `|| expr -> out[i, j]`; up to 1.1.34 only the first index was compared and these lines were said to conflict
+-- source: spec.md "Parallel tensor slice writes"; FINDINGS E20
+-- expect-output:
+--   Tensor(shape=[2, 2], data=[10, 20, 30, 0])
+
+fn :: fill out Tensor[Int * 2 * 2] => Tensor[Int * 2 * 2]
+      fill out out =  out
+        || 10 -> out[0, 0]
+        || 20 -> out[0, 1]
+        || 30 -> out[1, 0]
+
+fn :: main => ()
+      main =  echo (fill out (Tensor[Int * 2 * 2]))

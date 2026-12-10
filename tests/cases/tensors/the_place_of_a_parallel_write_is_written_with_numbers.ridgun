@@ -1,0 +1,13 @@
+-- @tests TS-COMP-020
+-- aspect: errors, context
+-- case: the place of a parallel write written with a name (`-> out[k]`) is said where it is written; up to 1.1.34 the indices ended there with no word and the rest of the line was misread
+-- source: FINDINGS E20
+-- expect-build-error: main.ridgun:9:22: the place of a parallel write is written with numbers
+
+fn :: fill out Tensor[Int * 3] Int => Tensor[Int * 3]
+      fill out out k =  out
+        || 10 -> out[k]
+        || 20 -> out[2]
+
+fn :: main => ()
+      main =  echo (fill out (Tensor[Int * 3]) 0)

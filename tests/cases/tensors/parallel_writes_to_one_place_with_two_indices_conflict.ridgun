@@ -1,0 +1,14 @@
+-- @tests TS-COMP-020
+-- aspect: errors
+-- case: two parallel writes to the same place with two indices (`out[0, 0]` twice) still conflict
+-- source: FINDINGS E20
+-- expect-build-error: ParallelMutationConflictError on 'out'
+
+fn :: fill out Tensor[Int * 2 * 2] => Tensor[Int * 2 * 2]
+      fill out out =  out
+        || 10 -> out[0, 0]
+        || 20 -> out[0, 1]
+        || 30 -> out[0, 0]
+
+fn :: main => ()
+      main =  echo (fill out (Tensor[Int * 2 * 2]))

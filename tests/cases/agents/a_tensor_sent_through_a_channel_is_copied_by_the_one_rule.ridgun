@@ -1,0 +1,20 @@
+-- @tests TS-COMP-020
+-- aspect: speed
+-- case: a tensor sent through a channel is copied by the same rule as a message to an agent (up to 1.1.34 `send through` and `chan send` had copies of their own in the lowering): 200000 sends and receives of a new tensor of 64 numbers take less than 1.5 s (measured 38 ms of CPU)
+-- source: FR-COMP-020; FINDINGS E2
+-- max-ms: 1500
+-- expect-output:
+--   400000
+
+fn :: pass Int Int => Int
+      pass 0 acc =  acc
+      pass n acc =
+        ch = new channel
+        m = Tensor[Int * 64]
+        m[0] = 2
+        send m through ch
+        got = chan recv ch
+        pass (n - 1) (acc + got[0])
+
+fn :: main => ()
+      main =  echo (pass 200000 0)

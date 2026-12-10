@@ -1,0 +1,16 @@
+-- @tests TS-COMP-009
+-- aspect: result
+-- case: a value that is not mutable is used after `ask` as before: only a mutable variable is moved
+-- source: FINDINGS E2
+-- expect-output:
+--   42 84
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: main => ()
+      main =
+        a = agent twice
+        v = 42
+        r = ask v to a
+        echo (int to str v) r

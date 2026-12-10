@@ -1,0 +1,9 @@
+-- @tests TS-COMP-001
+-- aspect: errors
+-- case: a line of the program that starts with `@` is no declaration and is said where it is; up to 1.1.34 it was skipped with no word
+-- source: FINDINGS E20
+-- expect-build-error: main.ridgun:7:1: a line that starts with '@' is no declaration
+
+@frobnicate
+fn :: main => ()
+      main =  echo 1

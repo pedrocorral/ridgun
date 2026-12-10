@@ -2286,10 +2286,6 @@ fn :: with tensor copies [RFnDef] [RTypeDef] => [RFnDef]
         | muts => copy types in fndefs fns muts tys [] -> (| [] => fns
                   | ts => copy finish fns (copy fns for ts muts tys (CopyState NameMapEmpty [] 0)))
 
--- Sends copy GenTensors with `__rg_gt_copy_any` (`lower msg copy`).
-fn :: msg send names => [String]
-      msg send names =  ["send_to", "ask_to", "send_through", "chan_send", "agent", "agent_sink"]
-
 fn :: binop op tag RBinOp => String
       binop op tag OpAdd  =  "+"
       binop op tag OpSub  =  "-"
@@ -2474,10 +2470,10 @@ fn :: call id of String => Int
       call id of "__rg_field_put" =  168
       call id of name =  builtin call id name
 
--- A call that may wait: a heavy built-in (the registry), or the form `ask` the parser leaves when the
--- reply is read in place.
+-- A call that may wait: the registry says it (`thread call waits`, with the form `ask` the parser
+-- leaves when the reply is read in place).
 fn :: is heavy call name String => Bool
-      is heavy call name name =  name == "ask" or (is heavy builtin name)
+      is heavy call name name =  thread call waits name
 
 -- A call of the agent model: the forms `agent` and `agent sink`, or a built-in of agents (the registry).
 fn :: is agent call name String => Bool
@@ -4765,7 +4761,7 @@ fn :: lower agent call RNativeEnv String [RExpr] [String] Int RNativeCode => RNa
         st_mode = typed step mode env fn_e (stateful step mode env fn_e bound_locals)
         st1 = lower expr env fn_e bound_locals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
-        st3 = lower expr env (msg copy expr env init_e) bound_locals (sp + 4) st2
+        st3 = lower expr env init_e bound_locals (sp + 4) st2
         ins = [NStoreSlot (sp + 4), NLoadImmInt st_flag, NStoreSlot (sp + 5), NMakeTuple (sp + 4) 2, NStoreSlot (sp + 4), NCallBuiltin 1 (sp + 1) 0, NStoreSlot (sp + 1), NCallBuiltin 1 (sp + 2) 0, NStoreSlot (sp + 2), NLoadImmInt st_mode, NStoreSlot (sp + 3), NMakeTuple (sp + 3) 2, NStoreSlot (sp + 3), NCloneSlot (sp + 1), NStoreSlot (sp + 4), NCallBuiltin 50 (sp + 3) 2, NDropVal, NMakeTuple sp 3]
         nc emit list st3 ins (sp + 6)
       lower agent call env "agent_sink" (fn_e:cap_e:drain_e:[]) bound_locals sp st =
@@ -4773,11 +4769,11 @@ fn :: lower agent call RNativeEnv String [RExpr] [String] Int RNativeCode => RNa
         ins = [NLoadImmRaw 0, NStoreSlot (sp + 5), NMakeList (sp + 6) 0, NStoreSlot (sp + 6), NMoveSlot (sp + 1), NStoreSlot (sp + 7), NLoadImmInt 0, NStoreSlot (sp + 8), NMakeTuple (sp + 5) 4, NStoreSlot (sp + 4), NLoadImmInt 5, NStoreSlot (sp + 3), NMakeTuple (sp + 3) 2, NStoreSlot (sp + 3), NCallBuiltin 1 (sp + 1) 0, NStoreSlot (sp + 1), NCloneSlot (sp + 1), NStoreSlot (sp + 4), NCallBuiltin 50 (sp + 3) 2, NDropVal, NClearLocals (sp + 3) (sp + 9), NMakeTuple sp 3]
         nc emit list st1 ins (sp + 9)
       lower agent call env "agent_sink" (fn_e:init_e:cap_e:drain_e:[]) bound_locals sp st =
-        st1 = lower expr list to slots env [fn_e, msg copy expr env init_e, cap_e, drain_e] bound_locals sp 0 st
+        st1 = lower expr list to slots env [fn_e, init_e, cap_e, drain_e] bound_locals sp 0 st
         ins = [NMoveSlot (sp + 1), NStoreSlot (sp + 5), NMakeList (sp + 6) 0, NStoreSlot (sp + 6), NMoveSlot (sp + 2), NStoreSlot (sp + 7), NLoadImmInt 0, NStoreSlot (sp + 8), NMakeTuple (sp + 5) 4, NStoreSlot (sp + 4), NMoveSlot (sp + 3), NStoreSlot (sp + 2), NLoadImmInt 6, NStoreSlot (sp + 3), NMakeTuple (sp + 3) 2, NStoreSlot (sp + 3), NCallBuiltin 1 (sp + 1) 0, NStoreSlot (sp + 1), NCloneSlot (sp + 1), NStoreSlot (sp + 4), NCallBuiltin 50 (sp + 3) 2, NDropVal, NClearLocals (sp + 3) (sp + 9), NMakeTuple sp 3]
         nc emit list st1 ins (sp + 9)
       lower agent call env "send_to" (msg_e:ag_e:[]) bound_locals sp st =
-        st1 = lower expr env (msg copy expr env msg_e) bound_locals sp st
+        st1 = lower expr env msg_e bound_locals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
         st3 = lower expr env ag_e bound_locals (sp + 1) st2
         st4 = nc emit st3 (NStoreSlot (sp + 1)) (sp + 2)
@@ -5298,6 +5294,20 @@ fn :: msg list needs copy RNativeEnv [RExpr] => Bool
         | msg needs copy env e => True
         | otherwise => msg list needs copy env es
 
+fn :: msg operand needs copy RNativeEnv String [RExpr] => Bool
+      msg operand needs copy env fname args =  (thread call message fname (list len args)) ->
+        | k and k >= 0 => msg needs copy env (list nth or args k EUnit)
+        | otherwise => False
+
+fn :: msg operand copied RNativeEnv String [RExpr] => [RExpr]
+      msg operand copied env fname args =  msg copied at env args (thread call message fname (list len args)) 0
+
+fn :: msg copied at RNativeEnv [RExpr] Int Int => [RExpr]
+      msg copied at _ [] _ _ =  []
+      msg copied at env (a:as) k i =
+        | i == k => [msg copy expr env a] :: as
+        | otherwise => [a] :: (msg copied at env as k (i + 1))
+
 fn :: msg needs copy RNativeEnv RExpr => Bool
       msg needs copy env (EVar v) =  env has tensor fact env v
       msg needs copy env (ETuple es) =  msg list needs copy env es
@@ -5403,6 +5413,11 @@ fn :: lower call expr RNativeEnv String [RExpr] [String] Int RNativeCode => RNat
       -- a name that starts with `__cpu__` is none of the names of the clauses above
       lower call expr env fname args bound_locals sp st =  args ->
         | first_e:_ and str starts with fname "__cpu__" => lower expr env first_e bound_locals sp st
+        -- the operand that goes to another thread is copied when it holds a tensor, for every call the
+        -- registry names (`thread call message`, FINDINGS E2); up to 1.1.34 the copy was written in
+        -- the lowering of each of `agent`, `agent sink`, `send to`, `send through` and `chan send`
+        | _:_ and (lookup local bound_locals fname) < 0 and (msg operand needs copy env fname args) =>
+          lower call expr env fname (msg operand copied env fname args) bound_locals sp st
         | otherwise =>
           | is agent call name fname => lower agent call env fname args bound_locals sp st
           | is tensor helper name fname => lower tensor helper env fname args bound_locals sp st
@@ -5447,8 +5462,6 @@ fn :: lower call expr RNativeEnv String [RExpr] [String] Int RNativeCode => RNat
                   nc emit st1 (NCallBuiltin 91 s_slot 0) sp
                 | ("str_to_int", (a1:[])) and (env fn name env) != (s2i helper name) and (env fn arity env (s2i helper name)) == 1 =>
                   lower call expr env (s2i helper name) [a1] bound_locals sp st
-                | ("send_through", (msg_e:(ch_e:[]))) and msg needs copy env msg_e => lower call expr env "send_through" [msg copy expr env msg_e, ch_e] bound_locals sp st
-                | ("chan_send", (msg_e:(ch_e:[]))) and msg needs copy env msg_e => lower call expr env "chan_send" [msg copy expr env msg_e, ch_e] bound_locals sp st
                 | otherwise =>
                   | fname == "sys_call" =>
                     pargs = pad syscall args args
@@ -7177,7 +7190,7 @@ fn :: any str in list [String] [String] => Bool
       any str in list (x:xs) ys =  (list contains ys x) or (any str in list xs ys)
 
 fn :: gt trigger names => [String]
-      gt trigger names =  [":gt-new:", "tensor_from_list", "tensor_to_list"] :: msg send names
+      gt trigger names =  [":gt-new:", "tensor_from_list", "tensor_to_list"] :: thread call senders
 
 fn :: fndefs call gt [RFnDef] => Bool
       fndefs call gt [] =  False
@@ -7299,7 +7312,7 @@ fn :: add gt refs (RNameMap [String]) => RNameMap [String]
         m1 = fn refs map insert mp ":gt-new:" ["__rg_gt_new1", "__rg_gt_new2", "__rg_gt_shape"]
         m2 = m1
         m3 = fn refs map insert m2 "tensor_from_list" ["__rg_gt_from_list", "__rg_gt_shape"]
-        m4 = add msg copy refs m3 msg send names
+        m4 = add msg copy refs m3 thread call senders
         fn refs map insert m4 "tensor_to_list" ["__rg_gt_to_list", "__rg_gt_to_list_real"]
 
 fn :: add s2i ref (RNameMap [String]) => RNameMap [String]

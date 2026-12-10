@@ -1,0 +1,23 @@
+-- @tests TS-COMP-020
+-- aspect: memory, targets
+-- case: a tensor given to `ask` is copied once for the agent (the one rule of the message operand, `thread call message`) and every copy is freed: 100000 agents asked with a new tensor of 64 numbers stay inside 20 MB (measured 6.3 MB on LLVM and on x86_64-elf); a copy kept would be more than 50 MB
+-- source: FR-COMP-020 (tensors in messages are copied); FINDINGS E2
+-- max-rss-mb: 20
+-- expect-output:
+--   300000
+
+fn :: first Tensor[Int * 64] => Int
+      first t =  t[0]
+
+fn :: asks Int Int => Int
+      asks 0 acc =  acc
+      asks n acc =
+        a = agent first
+        m = Tensor[Int * 64]
+        m[0] = 3
+        r = ask m to a
+        stop a
+        asks (n - 1) (acc + r)
+
+fn :: main => ()
+      main =  echo (asks 100000 0)

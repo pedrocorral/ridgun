@@ -1,0 +1,15 @@
+-- @tests TS-COMP-009
+-- aspect: errors
+-- case: a sink option with an unknown policy (`, mailbox 4 explode`) is said where it is written; up to 1.1.34 the word was skipped and the sink had no bound
+-- source: FR-COMP-009 (sink options); FINDINGS E20
+-- expect-build-error: the mailbox of a sink is written ', mailbox N drop' or ', mailbox N block'
+
+fn :: add Int Int => Int
+      add s m =  s + m
+
+fn :: main => ()
+      main =
+        a = agent sink add 0, mailbox 4 explode
+        send 5 to a
+        agent flush a
+        echo (agent state a)

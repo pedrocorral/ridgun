@@ -1,0 +1,33 @@
+-- @tests TS-COMP-042
+-- aspect: result, neighbours, targets
+-- case: a constructor two types declare (`Eof` and `Timeout Int` of `IoError` and of `IoResult`) fits a pattern of either type; the types of a constructor are read from the declarations (1.1.34 refused `format io result Eof` for an `IoResult`, and a library with that shape did not build; its gate said so)
+-- source: FINDINGS A85
+-- expect-output:
+--   err:unexpected end of file err:timeout after 5 ms
+--   eof timeout 7
+
+type IoError = Timeout Int | Eof | SysErr Int String | NotFound String
+type IoResult = String | Int | Timeout Int | Eof | SysErr Int String | NotFound String | IoErr IoError | IoOk String | IoTimeout | IoEof | IoError Int
+
+fn :: format io result IoResult           => String
+      format io result (String s)         =  "ok:str:{s}"
+      format io result (IoOk s)           =  "ok:str:{s}"
+      format io result (Int n)            =  "ok:int:{n}"
+      format io result (Timeout ms)       =  "err:timeout after {ms} ms"
+      format io result IoTimeout          =  "err:timeout"
+      format io result Eof                =  "err:unexpected end of file"
+      format io result IoEof              =  "err:unexpected end of file"
+      format io result (IoError c)        =  "err:io error {c}"
+      format io result (SysErr c op_name) =  "err:syscall error {c} in {op_name}"
+      format io result (NotFound path)    =  "err:file not found: {path}"
+      format io result (IoErr _)          =  "err"
+
+fn :: error name IoError => String
+      error name Eof =  "eof"
+      error name (Timeout ms) =  "timeout {ms}"
+      error name _ =  "other"
+
+fn :: main => ()
+      main =
+        echo (format io result Eof) (format io result (Timeout 5))
+        echo (error name Eof) (error name (Timeout 7))

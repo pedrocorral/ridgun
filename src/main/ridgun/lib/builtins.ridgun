@@ -396,22 +396,72 @@ fn :: builtin zero arg id String             => Int
       builtin zero arg id "cmm_cond_freed"   =  7
       builtin zero arg id _                  =  -1
 
--- The built-ins that may wait (on the clock, a file, a process, a mailbox): a call of one is not
--- moved or run twice by the lowering.
-fn :: is heavy builtin String => Bool
-      is heavy builtin "sys_sleep_ms" =  True
-      is heavy builtin "sys_poll" =  True
-      is heavy builtin "sys_read_fd" =  True
-      is heavy builtin "sys_write_fd" =  True
-      is heavy builtin "sys_call" =  True
-      is heavy builtin "sys_waitpid" =  True
-      is heavy builtin "sys_pipe" =  True
-      is heavy builtin "shell_exec" =  True
-      is heavy builtin "send_to" =  True
-      is heavy builtin "receive_from" =  True
-      is heavy builtin "try_receive_from" =  True
-      is heavy builtin "ask_to" =  True
-      is heavy builtin _ =  False
+-- ── The calls that take a value to another thread or wait for one (FINDINGS E2, E10) ──
+-- One row for each built-in or form that hands values to another thread, waits for another thread,
+-- a process, the clock or the network, or both. Every phase reads these facts here, and nowhere
+-- else. Up to 1.1.34 they were six lists in four files (`is channel send call` and `is yielding
+-- builtin` in the analysis, `is thread callee` and `msg arg pos` in the checker, `msg send names`
+-- and two copies by name in the lowering, `is heavy builtin` here), each without names the others
+-- had: a mutable message of `ask` was not moved, `chan_send` did not wait, `receive_from_timeout`,
+-- `chan_recv`, `sys_exec` and the network were not heavy.
+--
+-- `ThreadCall name operands message waits crosses`:
+--   `message`: the operand that goes to another thread by value when the call has `operands`
+--     operands (the message of a send, the first state of an agent); -1 for none. It is copied when
+--     it holds a tensor (the lowering), and a mutable variable given there is moved (the analysis).
+--   `waits`: a call may wait for another thread, a process, the clock or the network: the lowering
+--     neither moves it nor runs it twice, and a function that makes it runs on a thread of its own.
+--   `crosses`: the call hands its operands, functions and what they capture, to another thread.
+type RThreadCall = ThreadCall String Int Int Bool Bool
+
+fn :: thread call rows => [RThreadCall]
+      thread call rows =  thread message rows :: thread list rows :: thread system rows
+
+-- Messages and agents.
+fn :: thread message rows => [RThreadCall]
+      thread message rows =  [ThreadCall "send_to" 2 0 True True, ThreadCall "ask_to" 2 0 True True, ThreadCall "send_through" 2 0 True True, ThreadCall "chan_send" 2 0 True True, ThreadCall "agent" 2 1 False True, ThreadCall "agent_sink" 4 1 False True, ThreadCall "ask" 0 (0 - 1) True False, ThreadCall "receive_from" 0 (0 - 1) True False, ThreadCall "try_receive_from" 0 (0 - 1) True False, ThreadCall "receive_from_timeout" 0 (0 - 1) True False, ThreadCall "chan_recv" 0 (0 - 1) True False, ThreadCall "chan_try_recv" 0 (0 - 1) True False]
+
+-- The lists taken by other threads.
+fn :: thread list rows => [RThreadCall]
+      thread list rows =  [ThreadCall "par_map" 0 (0 - 1) False True, ThreadCall "par_filter" 0 (0 - 1) False True, ThreadCall "||map" 0 (0 - 1) False True, ThreadCall "||filter" 0 (0 - 1) False True, ThreadCall "||map_in" 0 (0 - 1) False True]
+
+-- The system and the network.
+fn :: thread system rows => [RThreadCall]
+      thread system rows =  [ThreadCall "sys_sleep_ms" 0 (0 - 1) True False, ThreadCall "sys_poll" 0 (0 - 1) True False, ThreadCall "sys_read_fd" 0 (0 - 1) True False, ThreadCall "sys_write_fd" 0 (0 - 1) True False, ThreadCall "sys_call" 0 (0 - 1) True False, ThreadCall "sys_waitpid" 0 (0 - 1) True False, ThreadCall "sys_pipe" 0 (0 - 1) True False, ThreadCall "shell_exec" 0 (0 - 1) True False, ThreadCall "sys_exec" 0 (0 - 1) True False, ThreadCall "net_connect" 0 (0 - 1) True False, ThreadCall "net_accept" 0 (0 - 1) True False, ThreadCall "net_send" 0 (0 - 1) True False, ThreadCall "net_recv" 0 (0 - 1) True False, ThreadCall "net_recv_into" 0 (0 - 1) True False]
+
+fn :: thread call row String => RThreadCall
+      thread call row name =  thread call in (thread call rows) name
+
+fn :: thread call in [RThreadCall] String => RThreadCall
+      thread call in [] name =  ThreadCall name 0 (0 - 1) False False
+      thread call in ((ThreadCall n k m w c):rs) name =
+        | n == name => ThreadCall n k m w c
+        | otherwise => thread call in rs name
+
+-- The operand of a call of `n` operands that goes to another thread by value; -1 for none.
+fn :: thread call message String Int => Int
+      thread call message name n =  (thread call row name) ->
+        | ThreadCall _ k m _ _ and k == n => m
+        | otherwise => 0 - 1
+
+fn :: thread call waits String => Bool
+      thread call waits name =  (thread call row name) ->
+        | ThreadCall _ _ _ w _ => w
+
+fn :: thread call crosses String => Bool
+      thread call crosses name =  (thread call row name) ->
+        | ThreadCall _ _ _ _ c => c
+
+-- The names of the calls that give a value to another thread, for the lowering, which copies what
+-- holds a tensor.
+fn :: thread call senders => [String]
+      thread call senders =  senders of rows (thread call rows)
+
+fn :: senders of rows [RThreadCall] => [String]
+      senders of rows [] =  []
+      senders of rows ((ThreadCall n _ m _ _):rs) =
+        | m >= 0 => [n] :: (senders of rows rs)
+        | otherwise => senders of rows rs
 
 -- The built-ins of the agent model: they read or change an agent or its mailbox.
 fn :: is agent builtin String => Bool

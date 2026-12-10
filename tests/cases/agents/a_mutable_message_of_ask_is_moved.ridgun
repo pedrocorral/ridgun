@@ -1,0 +1,16 @@
+-- @tests TS-COMP-009
+-- aspect: errors, neighbours
+-- case: a mutable variable given to `ask` is moved as one given to `send`: the message goes to another thread; the operand is read from the one table of the registry (`thread call message`), up to 1.1.34 a list of the analysis had the sends but not `ask`
+-- source: FINDINGS E2
+-- expect-build-error: UseAfterChannelSendError on 'v'
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: main => ()
+      main =
+        a = agent twice
+        mut v = 42
+        r = ask v to a
+        echo (int to str v)
+        echo r

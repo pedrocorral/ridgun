@@ -1,0 +1,15 @@
+-- @tests TS-COMP-009
+-- aspect: errors, context
+-- case: the drain of a sink is a number of milliseconds (`, drain soon` is said); up to 1.1.34 it was skipped
+-- source: FR-COMP-009 (sink options); FINDINGS E20
+-- expect-build-error: the drain of a sink is written ', drain D'
+
+fn :: add Int Int => Int
+      add s m =  s + m
+
+fn :: main => ()
+      main =
+        a = agent sink add 0, drain soon
+        send 5 to a
+        agent flush a
+        echo (agent state a)

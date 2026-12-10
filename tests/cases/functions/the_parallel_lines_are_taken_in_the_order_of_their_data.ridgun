@@ -1,0 +1,23 @@
+-- @tests TS-COMP-003
+-- aspect: result, context
+-- case: the `||` lines of a body are one graph by their data (docs/lang/spec.md, "Named Parallel DAG Bindings"): a line that uses the name another line gives may be written above it (up to 1.1.34 the type checker took them as written: "undefined variable 'a'")
+-- source: FINDINGS E4
+-- expect-output:
+--   5 12
+
+fn :: inc Int => Int
+      inc x =  x + 1
+
+fn :: f Int => Int
+      f n =  a + b
+        || inc a -> b
+        || inc n -> a
+
+fn :: g Int => Int
+      g n =  x + y + z
+        || x + y -> z
+        || n * 2 -> y
+        || n -> x
+
+fn :: main => ()
+      main =  echo (f 1) (g 2)

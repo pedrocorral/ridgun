@@ -16,6 +16,7 @@ import lexer
 import parser
 
 import names
+import builtins
 
 type RProducerEntry = ProducerEntry String Int
 
@@ -107,10 +108,6 @@ fn :: add unique str String [String] => [String]
         | list contains xs s => xs
         | otherwise => xs :: [s]
 
-fn :: is yielding builtin String => Bool
-      is yielding builtin callee =
-        callee == "recv" or callee == "receive_from" or callee == "try_receive_from" or callee == "receive_from_timeout" or callee == "send_to" or callee == "ask_to" or callee == "send_through" or callee == "agent" or callee == "stop"
-
 fn :: compute call cost String String Bool RCostTier RCostTier => RCostTier
       compute call cost callee cur_fn v v3 cost =
         | callee == cur_fn => max cost tier cost TierDynamicRecursive
@@ -133,7 +130,7 @@ fn :: collect mutated call args [RExpr] [RParamEffect] Int [String] => [String]
 
 fn :: apply callee summary String [RExpr] String (Bool, RFnSummary) [String] Bool RCostTier => [String] Bool RCostTier
       apply callee summary callee args cur_fn (found, (FnSummary _ effs s_yld s_cost _)) muts yld cost =
-        yld1 = yld or (is yielding builtin callee) or (found and s_yld)
+        yld1 = yld or (thread call waits callee) or (found and s_yld)
         cost1 = compute call cost callee cur_fn found s_cost cost
         muts1 = collect mutated call args args effs 0 muts
         (muts1, yld1, cost1)
@@ -320,10 +317,6 @@ fn :: check expr list safety [RExpr] String [String] (RNameMap RFnSummary) [Stri
 
 -- ── Affine Channel Ownership & Safety Verification ──────────
 
-fn :: is channel send call String => Bool
-      is channel send call callee =
-        callee == "send" or callee == "send_to" or callee == "send_through" or callee == "chan_send"
-
 fn :: mark sent expr list vars [RExpr] [String] [String] => [String]
       mark sent expr list vars [] _ moved = moved
       mark sent expr list vars (e:es) mut_vars moved =
@@ -338,12 +331,12 @@ fn :: mark sent expr vars RExpr [String] [String] => [String]
       mark sent expr vars (EAt _ e) mut_vars moved = mark sent expr vars e mut_vars moved
       mark sent expr vars _ _ moved = moved
 
--- The message is the first argument of every send: `send m through ch` is
--- `send_through m ch`, and `chan_send m ch` is the same builtin (the type
--- checker and the lowering read it the same way).
+-- What goes to another thread by value is moved: the message of a send (`send m to a`, `ask m to
+-- a`, `send m through ch`) and the first state of an agent, the operand the registry names
+-- (`thread call message`, FINDINGS E2). Up to 1.1.34 a list here had the sends but not `ask_to`.
 fn :: mark channel sent String [RExpr] [String] [String] => [String]
-      mark channel sent callee v mut_vars moved =  v ->
-        | msg_e:_ and is channel send call callee => mark sent expr vars msg_e mut_vars moved
+      mark channel sent callee v mut_vars moved =  (thread call message callee (list len v)) ->
+        | k and k >= 0 => mark sent expr vars (list nth or v k EUnit) mut_vars moved
         | otherwise => moved
 
 fn :: finish call safety String [RExpr] [String] ([String], [RAnalysisError]) => [String] [RAnalysisError]
@@ -460,10 +453,16 @@ fn :: union strs [String] [String] => [String]
 
 -- ── Disjoint Slice & Parallel Mutation Conflict Check ────────
 
+-- Two writes of `var` go to two places when their indices differ at some position they both have:
+-- `out[0, 0]` and `out[0, 1]` are two places; `out[0]` (a row) and `out[0, 1]` are not. Up to 1.1.34
+-- only the first index was compared, and `out[0, 0]` with `out[0, 1]` was said to conflict (FINDINGS
+-- E20; the spec writes `|| expr -> out[i, j]`).
 fn :: are disjoint slices String RWhereBind RWhereBind => Bool
-      are disjoint slices var wherebind v =  (wherebind, v) ->
-        | ((WhereBind _ t1 (i1:_)), (WhereBind _ t2 (i2:_))) and t1 == var and t2 == var and i1 != i2 => True
-        | otherwise => False
+      are disjoint slices var (WhereBind _ t1 is1) (WhereBind _ t2 is2) =  t1 == var and t2 == var and (indices differ is1 is2)
+
+fn :: indices differ [Int] [Int] => Bool
+      indices differ (a:as) (b:bs) =  a != b or (indices differ as bs)
+      indices differ _ _ =  False
 
 fn :: check vars conflict [String] String RWhereBind RWhereBind [String] [String] [String] [String] => [RAnalysisError]
       check vars conflict [] _ _ _ _ _ _ _ = []

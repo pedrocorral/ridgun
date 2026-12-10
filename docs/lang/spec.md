@@ -1032,7 +1032,7 @@ Ridgun provides typed actor-style agents (`Agent In Out` and fire-and-forget `Si
 |---|---|---|
 | `agent <fn>` | `(In => Out) => Agent In Out` | Spawn a stateless FIFO agent |
 | `agent <fn> <init_state>` | `(S In => S Out) S => Agent In Out` | Spawn a stateful agent whose step returns `(new_state, reply)` |
-| `agent sink <fn> <init_state> [bounded N drop\|block] [drain D]` | `(S In => S) S => SinkAgent In S` | Spawn a fire-and-forget sink agent with no output queue |
+| `agent sink <fn> <init_state> [, mailbox N drop\|block] [, drain D]` | `(S In => S) S => SinkAgent In S` | Spawn a fire-and-forget sink agent with no output queue |
 | `idem :: <name> => SinkAgent In S` | Top-level function without arguments (FR-COMP-035) | The one sink agent of the program: the body runs at the first call, every caller gets the same agent, and its messages are handled when `main` ends. `agent ::` and `with agent` were removed in 1.0.54 |
 | `send <msg> to <ag>` | `In (Agent In Out) => ()` | Enqueue a message asynchronously |
 | `ask <msg> to <ag>` | `In (Agent In Out) => Out` | Send a message and wait for this caller's reply |

@@ -1602,6 +1602,7 @@ fn :: mark binop String => RBinOp
       mark binop "<" =  OpLt
       mark binop ">=" =  OpGtEq
       mark binop "<=" =  OpLtEq
+      mark binop "+" =  OpAdd
       mark binop "-" =  OpSub
       mark binop "::" =  OpConcat
       mark binop "*" =  OpMul
@@ -1614,6 +1615,8 @@ fn :: mark binop String => RBinOp
       mark binop "mulhi" =  OpMulHi
       mark binop "clmul" =  OpClmul
       mark binop "clmulhi" =  OpClmulHi
+      -- not reached: the reading asks it only for the operators of levels 3 to 5 of `mark level`,
+      -- and each has its clause above (FINDINGS E20; up to 1.1.34 `+` was this clause)
       mark binop _ =  OpAdd
 
 fn :: finish with region Int RExpr (Bool, [RToken]) => RExpr [RToken]
@@ -1732,6 +1735,18 @@ fn :: parse par pipe branches [RToken] => [RExpr] [RToken]
 fn :: prepend int Int ([Int], [RToken]) => [Int] [RToken]
       prepend int n   (ns, rest)        =  ([n] :: ns, rest)
 
+fn :: indices are numbers [RToken] => Bool
+      indices are numbers (TokRBracket:_) =  True
+      indices are numbers (TokComma:rest) =  indices are numbers rest
+      indices are numbers ((TokInt _):rest) =  indices are numbers rest
+      indices are numbers _ =  False
+
+fn :: skip past rbracket [RToken] => [RToken]
+      skip past rbracket [] =  []
+      skip past rbracket (TokRBracket:rest) =  rest
+      skip past rbracket ((TokNewline nl):rest) =  [TokNewline nl] :: rest
+      skip past rbracket (_:rest) =  skip past rbracket rest
+
 fn :: parse int indices [RToken]           => [Int] [RToken]
       parse int indices (TokRBracket:rest) =  ([], rest)
       parse int indices (TokComma:rest)    =  parse int indices rest
@@ -1757,8 +1772,11 @@ fn :: parse pipe where indexed RExpr String ([Int], [RToken]) => [RWhereBind] [R
 
 fn :: parse pipe where target (RExpr, [RToken]) => [RWhereBind] [RToken]
       parse pipe where target (e, (TokArrow:(TokIdent v):TokIdxLBracket:rest)) =
-        idx_res = parse int indices rest
-        parse pipe where indexed e v idx_res
+        -- the places of parallel writes are numbers written in the program, so the analysis proves
+        -- that two lines write two places (FINDINGS E20); any other index is said here, where it is
+        -- written (up to 1.1.34 it ended the indices with no word, and the line was misread)
+        | indices are numbers rest => parse pipe where indexed e v (parse int indices rest)
+        | otherwise => parse pipe where indexed (syntax error at rest ("the place of a parallel write is written with numbers, as in '-> " + v + "[0, 1]': the build proves that two lines write two places")) v ([], skip past rbracket rest)
       parse pipe where target (e, (TokArrow:(TokIdent v):rest)) =
         dot_res = strip optional dpipe dot rest
         parse pipe where after dot (WhereBind e v []) dot_res
@@ -3436,20 +3454,28 @@ fn :: build sink call expr RExpr [RExpr] (Int, Int) [RArityEntry] => RExpr
       build sink call expr step_fn_e (first_a:more_a) (cap_code, drain_ms) arities =
         ECall "agent_sink" [norm expr step_fn_e arities, norm expr (ECall "__chain__" ([first_a] :: more_a)) arities, EInt cap_code, EInt drain_ms]
 
-fn :: parse sink opt atoms [RExpr] Int Int => Int Int
-      parse sink opt atoms [] cap_code drain_ms = (cap_code, drain_ms)
+-- The options of a sink (FR-COMP-009): `, mailbox N drop`, `, mailbox N block`, `, drain D`, with N
+-- and D numbers. Anything else is said, with what is written (FINDINGS E20): up to 1.1.34 a word it
+-- did not know was skipped, and `, mailbox 4 explode` built a sink without a bound.
+fn :: parse sink opt atoms [RExpr] Int Int => Int Int String
+      parse sink opt atoms [] cap_code drain_ms = (cap_code, drain_ms, "")
       parse sink opt atoms ((EVar "mailbox"):(EInt n):(EVar "drop"):rest) _ drain_ms =
         parse sink opt atoms rest n drain_ms
       parse sink opt atoms ((EVar "mailbox"):(EInt n):(EVar "block"):rest) _ drain_ms =
         parse sink opt atoms rest (0 - n) drain_ms
       parse sink opt atoms ((EVar "drain"):(EInt d):rest) cap_code _ =
         parse sink opt atoms rest cap_code d
-      parse sink opt atoms (_:rest) cap_code drain_ms =
-        parse sink opt atoms rest cap_code drain_ms
+      parse sink opt atoms ((EVar "mailbox"):_) cap_code drain_ms =
+        (cap_code, drain_ms, "the mailbox of a sink is written ', mailbox N drop' or ', mailbox N block', with N a number")
+      parse sink opt atoms ((EVar "drain"):_) cap_code drain_ms =
+        (cap_code, drain_ms, "the drain of a sink is written ', drain D', with D a number of milliseconds")
+      parse sink opt atoms _ cap_code drain_ms =
+        (cap_code, drain_ms, "the options of a sink are ', mailbox N drop', ', mailbox N block' and ', drain D'")
 
 fn :: norm agent sink finish RExpr ([RExpr], [RExpr]) [RArityEntry] => RExpr
-      norm agent sink finish step_fn_e (init_atoms, opt_atoms) arities =
-        build sink call expr step_fn_e init_atoms (parse sink opt atoms opt_atoms 0 5000) arities
+      norm agent sink finish step_fn_e (init_atoms, opt_atoms) arities =  (parse sink opt atoms opt_atoms 0 5000) ->
+        | (cap_code, drain_ms, "") => build sink call expr step_fn_e init_atoms (cap_code, drain_ms) arities
+        | (_, _, msg) => ECall "__syntax_error__" [EStr msg]
 
 fn :: is sink opt marker RExpr => Bool
       is sink opt marker (EVar "mailbox") = True
@@ -3588,11 +3614,59 @@ fn :: norm fndef list [RFnDef] (RNameMap RPrepWord) => [RFnDef]
       norm fndef list fns pmap =
         norm fndef list acc fns pmap []
 
+-- A constructor with fields given as a value (`xs map Some`, `g = Box`) is the function of its
+-- fields: `Box` is `(f0 => Box f0)`, made here before the lambdas are lifted, so it is lifted as any
+-- lambda (FINDINGS A109). Up to 1.1.34 the lowering made it a constructor without fields
+-- (`NLoadAdt0`): `[1, 2] map Some` printed `[(), ()]`, and `unbox (g 9)` stopped at run time. A
+-- constructor applied by the reading as a value (`__chain__` with all its fields) is the constructor
+-- applied. The patterns are not expressions here, so a pattern is not changed.
+fn :: ctor field counts [RTypeDef] => RNameMap Int
+      ctor field counts tys =  ctor field counts in tys (name map put NameMapEmpty "Some" 1)
+
+fn :: ctor field counts in [RTypeDef] (RNameMap Int) => RNameMap Int
+      ctor field counts in [] m =  m
+      -- a record is the constructor of its name, with its fields
+      ctor field counts in ((TypeDef name _ [] fields):ts) m =  ctor field counts in ts (name map put m name (list len fields))
+      ctor field counts in ((TypeDef _ _ variants _):ts) m =  ctor field counts in ts (ctor variant counts variants m)
+
+fn :: ctor variant counts [RVariant] (RNameMap Int) => RNameMap Int
+      ctor variant counts [] m =  m
+      ctor variant counts ((TypeVariant c fields):vs) m =  ctor variant counts vs (name map put m c (list len fields))
+
+fn :: ctor values in fndefs [RFnDef] (RNameMap Int) => [RFnDef]
+      ctor values in fndefs fns counts =  fns map (f => ctor values in fndef f counts)
+
+fn :: ctor values in fndef RFnDef (RNameMap Int) => RFnDef
+      ctor values in fndef (FnDef name params ret_ty cases) counts =
+        FnDef name params ret_ty (cases map (| FnCase ps gs b => FnCase ps (guards map exprs gs (e => ctor value expr counts e)) (ctor value expr counts b)))
+
+fn :: ctor value expr (RNameMap Int) RExpr => RExpr
+      ctor value expr counts (EVar c) =
+        n = name map get counts c 0
+        | n > 0 => ctor lambda c n
+        | otherwise => EVar c
+      ctor value expr counts (ECall "__chain__" ((EVar c):args)) =
+        n = name map get counts c 0
+        | n > 0 and (list len args) == n => ECall c (args map (a => ctor value expr counts a))
+        | otherwise => expr map kids (ECall "__chain__" ([EVar c] :: args)) (x => ctor value expr counts x)
+      ctor value expr counts e =  expr map kids e (x => ctor value expr counts x)
+
+fn :: ctor lambda String Int => RExpr
+      ctor lambda c n =
+        names = ctor lambda names 0 n
+        -- the parameters of a lambda are written as texts (`collect lambda param strs`)
+        ECall "__lambda__" ((names map (v => EStr v)) :: [ECall c (names map (v => EVar v))])
+
+fn :: ctor lambda names Int Int => [String]
+      ctor lambda names i n =
+        | i >= n => []
+        | otherwise => ["__rg_ctor_field_" + (int to str i)] :: (ctor lambda names (i + 1) n)
+
 fn :: normalize fns RProgram (RNameMap [Bool]) => [RFnDef]
       normalize fns (Program fns tys _) tmap =
         poly_arities = collect poly type arities tys
         fns0 = collapse fndef poly params fns poly_arities []
-        fns1 = lift fndef list lambdas fns0 0 [] []
+        fns1 = lift fndef list lambdas (ctor values in fndefs fns0 (ctor field counts tys)) 0 [] []
         arities = (collect fn arities fns1 tmap) :: (collect type arities tys)
         pmap = build prep trie arities 0 NameMapEmpty
         norm fndef list fns1 pmap
@@ -5990,9 +6064,40 @@ fn :: rewrite expr RExpr String [String] RModCtx [RModAlias] [RModAlias] [RModAl
         EBlock (rewrite stmt list stmts cur_mod locals special_ff aliases ctor_map fn_map field_map)
       rewrite expr (EWhere body binds) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         locals1 = collect where bound vars binds locals
-        EWhere (rewrite expr body cur_mod locals1 special_ff aliases ctor_map fn_map field_map) (rewrite where list binds cur_mod locals1 special_ff aliases ctor_map fn_map field_map)
+        EWhere (rewrite expr body cur_mod locals1 special_ff aliases ctor_map fn_map field_map) (wheres by dependencies (rewrite where list binds cur_mod locals1 special_ff aliases ctor_map fn_map field_map))
       rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map =
         expr map kids e (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map)
+
+-- The `||` lines of a body are one graph by their data (docs/lang/spec.md, "Named Parallel DAG
+-- Bindings"): a line that uses the name another line gives comes after it, whatever the order they
+-- are written in. The order is decided here, once, when the names are read, and every later pass
+-- (the type checker, the inference, the analysis of the waves, the lowering) takes the lines in it.
+-- Up to 1.1.34 the type checker and the inference took them as written, and `|| inc a -> b` above
+-- `|| inc n -> a` said "undefined variable 'a'" (FINDINGS E4). Lines that need one another (a
+-- cycle) keep their order, and the analysis says the cycle.
+fn :: wheres by dependencies [RWhereBind] => [RWhereBind]
+      wheres by dependencies binds =
+        -- `|| e` without a name is an item of the tuple of the lines, in the order written
+        | (list len (binds filter (| WhereBind _ v _ => v == ""))) > 0 => binds
+        | otherwise => wheres in order binds []
+
+fn :: wheres in order [RWhereBind] [RWhereBind] => [RWhereBind]
+      wheres in order [] done =  done
+      wheres in order left done =  (wheres first ready left left 0) ->
+        | k and k >= 0 => wheres in order ((list take left k) :: (list drop left (k + 1))) (done :: (list drop (list take left (k + 1)) k))
+        | otherwise => done :: left
+
+-- The place of the first line that uses no name another line still left gives, or -1.
+fn :: wheres first ready [RWhereBind] [RWhereBind] Int => Int
+      wheres first ready [] _ _ =  0 - 1
+      wheres first ready (b:bs) left k =
+        | where needs none b left => k
+        | otherwise => wheres first ready bs left (k + 1)
+
+fn :: where needs none RWhereBind [RWhereBind] => Bool
+      where needs none (WhereBind e own _) left =
+        used = expr refs e []
+        (list len (left filter (| WhereBind _ v _ => v != own and (list contains used ("e:" + v))))) == 0
 
 fn :: rewrite fn cases [RFnCase] String RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] => [RFnCase]
       rewrite fn cases [] _ _ _ _ _ _ = []
@@ -7074,25 +7179,6 @@ fn :: last scoped fn in mod [RScopedFn] String String => String
         | m == target and fname != "__syntax_error__" => fname
         | otherwise => last scoped fn in mod rest target acc
 
-fn :: tok to err str RToken => String
-      tok to err str (TokIdent s) = s
-      tok to err str (TokInt n) = int to str n
-      tok to err str (TokBadInt s) = s
-      tok to err str (TokIntMin s) = s
-      tok to err str (TokStr s) = "\"" + s + "\""
-      tok to err str TokLParen = "("
-      tok to err str TokRParen = ")"
-      tok to err str TokLBracket = "["
-      tok to err str TokRBracket = "]"
-      tok to err str TokComma = ","
-      tok to err str TokEquals = "="
-      tok to err str TokPipe = "|"
-      tok to err str TokArrow = "->"
-      tok to err str TokFatArrow = "=>"
-      tok to err str TokColon = ":"
-      tok to err str TokColonColon = "::"
-      tok to err str _ = "?"
-
 fn :: syntax err tok preview [RToken] Int => String
       syntax err tok preview [] _ = ""
       syntax err tok preview ((TokNewline _):_) _ = ""
@@ -7101,8 +7187,8 @@ fn :: syntax err tok preview [RToken] Int => String
         | n <= 0 => ""
         | otherwise =>
           (syntax err tok preview rest (n - 1)) ->
-            | "" => tok to err str t
-            | nxt => (tok to err str t) + " " + nxt
+            | "" => token text t
+            | nxt => (token text t) + " " + nxt
 
 fn :: skip line spaces String Int Int => Int
       skip line spaces s p end_p =
@@ -7177,8 +7263,14 @@ fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] B
         cur_mod = cur mod of stack mod_stack
         aliases1 = add scoped alias cur_mod al target (add mod import cur_mod target aliases)
         parse items loop (skip to newline rest) s_fns s_tys aliases1 mod_stack in_lib
-      parse items loop (TokAt:rest)       s_fns s_tys aliases mod_stack in_lib =
-        parse items loop (skip to newline rest) s_fns s_tys aliases mod_stack in_lib
+      -- the other marker lines of the loader (`@__rg_at__ n`) are read by the lexer for the places; a
+      -- line of the program that starts with `@` is no declaration, and is said where it is (up to
+      -- 1.1.34 it was skipped with no word, FINDINGS E20)
+      parse items loop (TokAt:rest)       s_fns s_tys aliases mod_stack in_lib =  rest ->
+        | (TokIdent w):_ and str starts with w "__rg_" => parse items loop (skip to newline rest) s_fns s_tys aliases mod_stack in_lib
+        | otherwise =>
+          err_fn = FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at ([TokAt] :: rest) "a line that starts with '@' is no declaration: a declaration starts with 'fn ::', 'op ::', 'type', 'import' or 'module ::'")]
+          parse items loop (skip to newline rest) ([ScopedFn (cur mod of stack mod_stack) in_lib err_fn [] []] :: s_fns) s_tys aliases mod_stack in_lib
       parse items loop ((TokIdent "RGC1"):rest) s_fns s_tys aliases mod_stack in_lib =
         parse items loop (skip to newline rest) s_fns s_tys aliases mod_stack in_lib
       parse items loop ((TokIdent "module"):TokColonColon:(TokIdent mname):rest) s_fns s_tys aliases mod_stack in_lib =
