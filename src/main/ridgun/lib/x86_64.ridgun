@@ -1012,8 +1012,10 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         (x86 mov slot rdi slot) :: [72, 139, 127, 8, 72, 139, 71, 16, 72, 1, 192, 72, 131, 200, 1]
       x8664 encode instr (NWord2Len slot) _ _ _ _ _ _ =
         (x86 mov slot rdi slot) :: [72, 139, 127, 16, 72, 139, 71, 16, 72, 1, 192, 72, 131, 200, 1]
+      -- the dimension k is read at [rdi + k * 8] with a displacement of 32 bits, as every slot is: a
+      -- displacement of one signed byte held k up to 15 only (FINDINGS E14)
       x8664 encode instr (NTensorDim slot k) _ _ _ _ _ _ =
-        (x86 mov slot rdi slot) :: [72, 139, 127, 8, 72, 139, 127, 8, 72, 139, 71, (k * 8), 72, 1, 192, 12, 1]
+        (x86 mov slot rdi slot) :: [72, 139, 127, 8, 72, 139, 127, 8, 72, 139, 135] :: (i32 le (k * 8)) :: [72, 1, 192, 12, 1]
       x8664 encode instr (NAdtField slot idx) vaddr _ _ _ _ _ =
         (x86 mov slot rdi slot) :: (x86 mov imm64 rsi idx) :: (x86 call rt 32 (vaddr + 23))
       x8664 encode instr (NPackSeq arity) cur_vaddr _ _ _ _ _ =

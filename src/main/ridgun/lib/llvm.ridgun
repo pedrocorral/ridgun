@@ -923,12 +923,16 @@ fn :: fz op String Int Int String String => String
       fz op "R" 0 n a b =  "  %x{n} = fadd double {a}, {b}\n"
       fz op "R" 1 n a b =  "  %x{n} = fsub double {a}, {b}\n"
       fz op "R" 2 n a b =  "  %x{n} = fmul double {a}, {b}\n"
+      fz op "R" 3 n a b =  "  %x{n} = fdiv double {a}, {b}\n"
+      -- not reached: the fusion gives a tensor of Real the operators 0 to 3 only (`fuse op real
+      -- errs`); up to 1.1.35 the division was this clause (FINDINGS E17)
       fz op "R" _ n a b =  "  %x{n} = fdiv double {a}, {b}\n"
       fz op k 0 n a b =  fz plain op k "add" n a b
       fz op k 1 n a b =  fz plain op k "sub" n a b
       fz op k 2 n a b =  fz plain op k "mul" n a b
       fz op k 11 n a b =  fz plain op k "and" n a b
       fz op k 12 n a b =  fz plain op k "or" n a b
+      fz op k 13 n a b =  fz plain op k "xor" n a b
       fz op k 17 n a b =  fz shift op k "shl" n a b
       fz op k 18 n a b =  fz shift op k "lshr" n a b
       fz op k 19 n a b =  fz rot op k "fshr" n a b
@@ -944,6 +948,8 @@ fn :: fz op String Int Int String String => String
         "  %dz{n} = icmp eq i64 {b}, 0\n  %dm{n} = icmp eq i64 {b}, -1\n  %ds{n} = select i1 %dz{n}, i64 1, i64 {b}\n  %dt{n} = select i1 %dm{n}, i64 1, i64 %ds{n}\n  %dq{n} = srem i64 {a}, %dt{n}\n  %db{n} = or i1 %dz{n}, %dm{n}\n  %x{n} = select i1 %db{n}, i64 0, i64 %dq{n}\n"
       fz op k 3 n a b =  fz udiv op k "udiv" n a b
       fz op k 4 n a b =  fz udiv op k "urem" n a b
+      -- not reached: every operator of `fuse op symbol` has its clause above; up to 1.1.35 `xor`
+      -- was this clause (FINDINGS E17)
       fz op k _ n a b =  fz plain op k "xor" n a b
 
 fn :: fz loc name [(Int, String, String)] Int => String

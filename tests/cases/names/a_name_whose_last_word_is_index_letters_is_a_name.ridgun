@@ -1,0 +1,24 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: a name of the program whose last word is made of index letters (`base jill`, `sys kill`) is that name as an operand of `+` and `*`, while `a_ij` of a tensor in scope still reads its elements
+-- source: FINDINGS E23; FR-COMP-031 (a read needs its tensor in scope)
+-- expect-output:
+--   40
+--   400
+--   0
+--   22
+
+fn :: base jill => Int
+      base jill =  20
+
+fn :: grow Tensor[Int * 2 * 2] => Tensor[Int * 2 * 2]
+      grow a =  a_ij + a_ij + base jill
+
+fn :: main => ()
+      main =
+        echo (base jill + base jill)
+        echo (base jill * base jill)
+        pid = sys getpid
+        echo (sys kill pid 0 + sys kill pid 0)
+        g = grow Tensor[Int * 2 * 2] with 1
+        echo g_(1, 1)

@@ -347,10 +347,14 @@ fn :: cpu variant errors [RFnDef] [String] [String] => [String]
       cpu variant errors _ [] acc =  acc
       cpu variant errors fns (n:ns) acc =  cpu variant errors fns ns (cpu variant errors of fns n 1 acc)
 
+-- A type is compared by value unless it holds a function (`=>`) or a type of another thread (`is
+-- thread type`, builtins.ridgun) as one of its words: `[Agent Int Int]` holds an agent, `AgentInfo` is
+-- a type of the program. Up to 1.1.35 a text test refused every type whose name holds `Agent` or
+-- `Channel` (FINDINGS E9).
 fn :: idem param errors String [String] [String] => [String]
       idem param errors _ [] acc =  acc
       idem param errors name (p:ps) acc =
-        | (str contains p "Agent") or (str contains p "=>") or (str contains p "Channel") => idem param errors name ps (acc :: ["idem function '" + name + "': a parameter of type " + p + " cannot be compared by value; an idem function takes numbers, texts, lists, tuples and values of a type"])
+        | (str contains p "=>") or (list len ((type words loop p 0 (str len p) "" []) filter (w => is thread type w))) > 0 => idem param errors name ps (acc :: ["idem function '" + name + "': a parameter of type " + p + " cannot be compared by value; an idem function takes numbers, texts, lists, tuples and values of a type"])
         | otherwise => idem param errors name ps acc
 
 -- An argument of an idem function is compared by value: an agent or a function is not.
@@ -4666,15 +4670,23 @@ fn :: msg copy expr RNativeEnv RExpr => RExpr
         | ECall f args and (not (str starts with f ":")) and (env has tensor fact env ("()" + f)) => ECall ":msg-copy:" [ECall f args]
         | otherwise => e
 
+-- The mode of an agent without a state, by the function of its step and the operands already given
+-- to it: a function that may wait runs on a thread of its own (3); one that takes two operands more
+-- takes a pair as its message, spread over them (4); any other takes the message as it is (1). A
+-- name, a partial call (`agent (triple 100)`) and a lambda (lifted, with its captures first) are
+-- one rule: up to 1.1.34 only the name counted the operands, and `agent (a b => k + a * 10 + b)`
+-- stopped at run time with "head of an empty sequence" (FINDINGS E6).
 fn :: agent fn mode RNativeEnv RExpr [String] => Int
-      agent fn mode env (EVar fname) bound_locals =
-        | (lookup local bound_locals fname) < 0 and (env fn is heavy env fname) => 3
-        | (lookup local bound_locals fname) < 0 and (env fn arity env fname) == 2 => 4
-        | otherwise => 1
-      agent fn mode env (ECall fname _) bound_locals =
-        | (lookup local bound_locals fname) < 0 and (env fn is heavy env fname) => 3
-        | otherwise => 1
+      agent fn mode env (EVar fname) bound_locals =  agent step mode env fname 0 bound_locals
+      agent fn mode env (ECall fname args) bound_locals =  agent step mode env fname (list len args) bound_locals
       agent fn mode _ _ _ = 1
+
+fn :: agent step mode RNativeEnv String Int [String] => Int
+      agent step mode env fname given bound_locals =
+        | (lookup local bound_locals fname) >= 0 => 1
+        | env fn is heavy env fname => 3
+        | ((env fn arity env fname) - given) == 2 => 4
+        | otherwise => 1
 
 fn :: stateful agent mode RNativeEnv RExpr [String] => Int
       stateful agent mode env (EVar fname) bound_locals =
@@ -4803,10 +4815,13 @@ fn :: lower agent call RNativeEnv String [RExpr] [String] Int RNativeCode => RNa
         sink1_plain_lbl = stopped_lbl + 25
         sink2_plain_lbl = stopped_lbl + 27
         st_mode_ok_lbl = stopped_lbl + 29
-        st5 = nc set lbl st4 (stopped_lbl + 30)
+        pair_plain_lbl = stopped_lbl + 30
+        st5 = nc set lbl st4 (stopped_lbl + 32)
         ins_unpack = [NMatchTuple (sp + 1) 3, NJumpIfZero raw_chan_lbl, NTupleGet (sp + 1) 0, NStoreSlot (sp + 2), NTupleGet (sp + 1) 1, NStoreSlot (sp + 3), NTupleGet (sp + 1) 2, NStoreSlot (sp + 4), NCloneSlot (sp + 3), NStoreSlot (sp + 5), NCallBuiltin 32 (sp + 5) 1, NStoreSlot (sp + 5), NTupleGet (sp + 5) 0, NStoreSlot (sp + 6), NTupleGet (sp + 5) 1, NStoreSlot (sp + 7)]
         ins_stateless = [NMatchInt (sp + 6) 1, NJumpIfZero stateless2_lbl, NCloneSlot sp, NStoreSlot (sp + 8)] :: (emit indirect1 call (sp + 2) (sp + 8) (sp + 13) call1_plain_lbl) :: [NStoreSlot (sp + 8), NCloneSlot (sp + 8), NStoreSlot (sp + 9), NCloneSlot (sp + 4), NStoreSlot (sp + 10), NCallBuiltin 97 (sp + 9) 2, NDropVal, NCloneSlot (sp + 5), NStoreSlot (sp + 9), NCloneSlot (sp + 3), NStoreSlot (sp + 10), NCallBuiltin 50 (sp + 9) 2, NDropVal, NJump done_lbl]
-        ins_stateless2 = [NLabel stateless2_lbl, NMatchInt (sp + 6) 4, NJumpIfZero stateful_lbl, NTupleGet sp 0, NStoreSlot (sp + 8), NTupleGet sp 1, NStoreSlot (sp + 9), NCallIndirect2 (sp + 2) (sp + 8), NStoreSlot (sp + 8), NCloneSlot (sp + 8), NStoreSlot (sp + 9), NCloneSlot (sp + 4), NStoreSlot (sp + 10), NCallBuiltin 97 (sp + 9) 2, NDropVal, NCloneSlot (sp + 5), NStoreSlot (sp + 9), NCloneSlot (sp + 3), NStoreSlot (sp + 10), NCallBuiltin 50 (sp + 9) 2, NDropVal, NJump done_lbl]
+        -- mode 4: the pair is spread over the two operands the step still takes; the step may be a
+        -- function or a closure (a partial call, a lambda with captures), as in mode 1 (FINDINGS E6)
+        ins_stateless2 = [NLabel stateless2_lbl, NMatchInt (sp + 6) 4, NJumpIfZero stateful_lbl, NTupleGet sp 0, NStoreSlot (sp + 8), NTupleGet sp 1, NStoreSlot (sp + 9)] :: (emit indirect2 call (sp + 2) (sp + 8) (sp + 13) pair_plain_lbl) :: [NStoreSlot (sp + 8), NCloneSlot (sp + 8), NStoreSlot (sp + 9), NCloneSlot (sp + 4), NStoreSlot (sp + 10), NCallBuiltin 97 (sp + 9) 2, NDropVal, NCloneSlot (sp + 5), NStoreSlot (sp + 9), NCloneSlot (sp + 3), NStoreSlot (sp + 10), NCallBuiltin 50 (sp + 9) 2, NDropVal, NJump done_lbl]
         ins_stateful = [NLabel stateful_lbl] :: (stateful mode check (sp + 6) heavy_lbl st_mode_ok_lbl) :: [NTupleGet (sp + 7) 0, NStoreSlot (sp + 8), NTupleGet (sp + 7) 1, NStoreSlot (sp + 9), NMatchInt (sp + 9) 0, NJumpIfZero st_async_lbl, NCloneSlot (sp + 8), NStoreSlot (sp + 9), NCloneSlot sp, NStoreSlot (sp + 10)] :: (emit indirect2 call (sp + 2) (sp + 9) (sp + 13) call2_plain_lbl) :: [NStoreSlot (sp + 10)] :: (step form branch (sp + 6) same_sync_lbl split_sync_lbl) :: [NMatchTuple (sp + 10) 2, NJumpIfZero same_sync_lbl, NMatchTuple (sp + 8) 2, NJumpIfZero split_sync_lbl, NLabel same_sync_lbl, NCloneSlot (sp + 10), NStoreSlot (sp + 8), NCloneSlot (sp + 10), NStoreSlot (sp + 11), NJump save_sync_lbl, NLabel split_sync_lbl, NTupleGet (sp + 10) 0, NStoreSlot (sp + 8), NTupleGet (sp + 10) 1, NStoreSlot (sp + 11), NLabel save_sync_lbl, NCloneSlot (sp + 4), NStoreSlot (sp + 12), NCallBuiltin 97 (sp + 11) 2, NDropVal, NLoadImmInt 0, NStoreSlot (sp + 9), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 9), NCloneSlot (sp + 6), NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 8), NCloneSlot (sp + 3), NStoreSlot (sp + 9), NCallBuiltin 50 (sp + 8) 2, NDropVal, NJump done_lbl, NLabel st_async_lbl, NMatchInt (sp + 9) 1, NJumpIfZero flush_prev_lbl, NJump spawn_stateful_lbl, NLabel flush_prev_lbl, NTupleGet (sp + 9) 0, NStoreSlot (sp + 12), NTupleGet (sp + 9) 1, NStoreSlot (sp + 9), NCallBuiltin 59 (sp + 9) 1, NStoreSlot (sp + 10)] :: (step form branch (sp + 6) same_res_lbl split_pair_lbl) :: [NMatchTuple (sp + 10) 2, NJumpIfZero same_res_lbl, NMatchTuple (sp + 8) 2, NJumpIfZero split_pair_lbl, NLabel same_res_lbl, NCloneSlot (sp + 10), NStoreSlot (sp + 8), NCloneSlot (sp + 10), NStoreSlot (sp + 11), NJump store_state_lbl, NLabel split_pair_lbl, NTupleGet (sp + 10) 0, NStoreSlot (sp + 8), NTupleGet (sp + 10) 1, NStoreSlot (sp + 11), NLabel store_state_lbl, NMoveSlot (sp + 12), NStoreSlot (sp + 10), NMakeTuple (sp + 10) 2, NStoreSlot (sp + 11), NCloneSlot (sp + 4), NStoreSlot (sp + 12), NCallBuiltin 50 (sp + 11) 2, NDropVal, NLabel spawn_stateful_lbl, NCloneSlot (sp + 8), NStoreSlot (sp + 10), NCloneSlot sp, NStoreSlot (sp + 11), NMakeTuple (sp + 10) 2, NStoreSlot (sp + 10), NCloneSlot (sp + 2), NStoreSlot (sp + 9), NCallBuiltin 57 (sp + 9) 2, NStoreSlot (sp + 10), NCallBuiltin 96 0 0, NStoreSlot (sp + 9), NMakeTuple (sp + 9) 2, NStoreSlot (sp + 9), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 9), NCloneSlot (sp + 6), NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 8), NCloneSlot (sp + 3), NStoreSlot (sp + 9), NCallBuiltin 50 (sp + 8) 2, NDropVal, NJump done_lbl]
         ins_heavy = [NLabel heavy_lbl, NMatchInt (sp + 6) 3, NJumpIfZero sink_lbl, NCloneSlot (sp + 2), NStoreSlot (sp + 8), NCloneSlot sp, NStoreSlot (sp + 9), NCallBuiltin 57 (sp + 8) 2, NStoreSlot (sp + 10), NCallBuiltin 96 0 0, NStoreSlot (sp + 9), NMakeTuple (sp + 9) 2, NStoreSlot (sp + 9), NMoveSlot (sp + 7), NStoreSlot (sp + 8), NMakeList (sp + 9) 1, NBinOp 14 (sp + 8), NStoreSlot (sp + 9), NLoadImmInt 3, NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 9), NCloneSlot (sp + 3), NStoreSlot (sp + 10), NCallBuiltin 50 (sp + 9) 2, NDropVal, NJump done_lbl]
         ins_sink = [NLabel sink_lbl, NMatchInt (sp + 6) 5, NJumpIfNonZero sink_unpack_lbl, NMatchInt (sp + 6) 6, NJumpIfZero stopped_lbl, NLabel sink_unpack_lbl, NTupleGet (sp + 7) 0, NStoreSlot (sp + 8), NTupleGet (sp + 7) 1, NStoreSlot (sp + 9), NTupleGet (sp + 7) 2, NStoreSlot (sp + 10), NTupleGet (sp + 7) 3, NStoreSlot (sp + 11), NCloneSlot (sp + 10), NStoreSlot (sp + 12), NLoadImmInt 0, NBinOp 7 (sp + 12), NAsBool, NJumpIfZero sink_exec_lbl, NWord1Len (sp + 9), NStoreSlot (sp + 12), NCloneSlot (sp + 10), NBinOp 9 (sp + 12), NAsBool, NJumpIfZero sink_enq_lbl, NMoveSlot (sp + 11), NStoreSlot (sp + 12), NLoadImmInt 1, NBinOp 0 (sp + 12), NStoreSlot (sp + 11), NJump sink_save_lbl, NLabel sink_enq_lbl, NCloneSlot sp, NStoreSlot (sp + 12), NMakeList (sp + 12) 1, NBinOp 14 (sp + 9), NStoreSlot (sp + 9), NJump sink_save_lbl, NLabel sink_exec_lbl, NMatchInt (sp + 6) 5, NJumpIfZero sink_exec6_lbl, NCloneSlot sp, NStoreSlot (sp + 12)] :: (emit indirect1 call (sp + 2) (sp + 12) (sp + 14) sink1_plain_lbl) :: [NDropVal, NJump sink_save_lbl, NLabel sink_exec6_lbl, NMoveSlot (sp + 8), NStoreSlot (sp + 12), NCloneSlot sp, NStoreSlot (sp + 13)] :: (emit indirect2 call (sp + 2) (sp + 12) (sp + 14) sink2_plain_lbl) :: [NStoreSlot (sp + 8), NLabel sink_save_lbl, NMakeTuple (sp + 8) 4, NStoreSlot (sp + 9), NMoveSlot (sp + 6), NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 8), NCloneSlot (sp + 3), NStoreSlot (sp + 9), NCallBuiltin 50 (sp + 8) 2, NDropVal, NJump done_lbl]

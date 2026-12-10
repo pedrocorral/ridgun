@@ -1,0 +1,19 @@
+-- @tests TS-COMP-035
+-- aspect: result, neighbours, targets
+-- case: an idem function takes a record of the program whose name holds `Agent` or `Channel` (`AgentInfo`, `Channelled`): the type is read by its words, and only a function, an agent, a sink or a channel is not compared by value; up to 1.1.35 a text test refused both; on LLVM and x86_64-elf
+-- source: FR-COMP-035; FINDINGS E9
+-- expect-output:
+--   42 8
+
+type AgentInfo = label: String, count: Int
+
+type Channelled = n: Int
+
+idem :: doubled AgentInfo => Int
+        doubled a =  (count a) * 2
+
+idem :: twice of Channelled => Int
+        twice of c =  (n c) * 2
+
+fn :: main => ()
+      main =  echo (doubled (AgentInfo "x" 21)) (twice of (Channelled 4))

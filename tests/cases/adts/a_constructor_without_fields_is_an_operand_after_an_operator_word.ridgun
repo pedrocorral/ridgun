@@ -1,0 +1,32 @@
+-- @tests TS-COMP-005
+-- aspect: result, context, neighbours
+-- case: a constructor without fields is one operand of a name with an operator word in it (`hue or Green 9`, `first or Nothing 9`), as it is of a name without one; a constructor with a field is written in parentheses there as anywhere
+-- source: FINDINGS A113 (`rd flat one`)
+-- expect-output:
+--   18
+--   9
+--   9
+--   4
+--   12
+
+type Color = Red | Green
+
+fn :: hue or Color Int => Int
+      hue or Red k =  k
+      hue or Green k =  k * 2
+
+fn :: first or Maybe Int Int => Int
+      first or (Some v) _ =  v
+      first or Nothing d =  d
+
+fn :: pick Maybe Int Int => Int
+      pick (Some v) _ =  v
+      pick Nothing d =  d
+
+fn :: main => ()
+      main =
+        echo (hue or Green 9)
+        echo (first or Nothing 9)
+        echo (pick Nothing 9)
+        echo (first or (Some 4) 9)
+        echo (hue or Red 3 + hue or Green 3 + 3)

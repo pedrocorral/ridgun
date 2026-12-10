@@ -128,6 +128,21 @@ fn :: is runtime type String  => Bool
       is runtime type "SysArch"   =  True
       is runtime type _           =  False
 
+-- The built-in types that take types, with the number they take: a parameter list reads
+-- `Maybe Int` and `Agent Int String` as one type each, as it reads a type of the program with
+-- parameters. Up to 1.1.35 the parser named `Maybe` alone, and `ask twice Agent Int Int Int`
+-- was read as four parameters (FINDINGS E23).
+fn :: generic runtime types => [(String, Int)]
+      generic runtime types =  [("Maybe", 1), ("Agent", 2), ("SinkAgent", 2)]
+
+-- The types of values that live on another thread: an agent, a sink, a channel. A value of one is not
+-- compared by value (an `idem` function does not take it).
+fn :: is thread type String => Bool
+      is thread type "Agent" =  True
+      is thread type "SinkAgent" =  True
+      is thread type "Channel" =  True
+      is thread type _ =  False
+
 -- The built-in constructors: a primitive type used as a conversion (`U8 x`), the truths,
 -- `Some` and `Nothing` of `Maybe`, and the values of `SysOs` and `SysArch`.
 fn :: is builtin ctor String => Bool
@@ -136,18 +151,24 @@ fn :: is builtin ctor String => Bool
         | otherwise => is runtime ctor c
 
 fn :: is runtime ctor String  =>  Bool
-      is runtime ctor "True"    =  True
-      is runtime ctor "False"   =  True
-      is runtime ctor "Some"    =  True
-      is runtime ctor "Nothing" =  True
-      is runtime ctor "Linux"   =  True
-      is runtime ctor "MacOS"   =  True
-      is runtime ctor "Windows" =  True
-      is runtime ctor "Wasi"    =  True
-      is runtime ctor "X86_64"  =  True
-      is runtime ctor "Arm64"   =  True
-      is runtime ctor "Wasm32"  =  True
-      is runtime ctor _         =  False
+      is runtime ctor c =  (runtime ctor fields c) >= 0
+
+-- The constructors of the built-in types with the number of their fields, -1 for a name that is
+-- none. The parser makes `xs map Some` the function of its field from here, as for a constructor of
+-- the program (`ctor field counts`); up to 1.1.35 it named `Some` itself (FINDINGS E23).
+fn :: runtime ctor fields String => Int
+      runtime ctor fields "True"    =  0
+      runtime ctor fields "False"   =  0
+      runtime ctor fields "Some"    =  1
+      runtime ctor fields "Nothing" =  0
+      runtime ctor fields "Linux"   =  0
+      runtime ctor fields "MacOS"   =  0
+      runtime ctor fields "Windows" =  0
+      runtime ctor fields "Wasi"    =  0
+      runtime ctor fields "X86_64"  =  0
+      runtime ctor fields "Arm64"   =  0
+      runtime ctor fields "Wasm32"  =  0
+      runtime ctor fields _         =  0 - 1
 
 -- The words the grammar reads (ADR-0033 rule 4). Such a word heads its own form: it is never
 -- the operand moved before a name, and a word left alone is never taken as a name of a module

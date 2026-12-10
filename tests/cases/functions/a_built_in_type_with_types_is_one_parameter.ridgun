@@ -1,0 +1,23 @@
+-- @tests TS-COMP-005
+-- aspect: result, context
+-- case: `Agent Int Int` and `Maybe Int` written without parentheses in a list of parameters are one parameter each, as a type of the program with parameters is
+-- source: FINDINGS E23 (`generic runtime types`)
+-- expect-output:
+--   20
+--   13
+
+fn :: ask twice Agent Int Int Int => Int
+      ask twice a n =  (ask n to a) + (ask n to a)
+
+fn :: first or Maybe Int Int => Int
+      first or (Some v) _ =  v
+      first or Nothing d =  d
+
+fn :: double Int => Int
+      double n =  n * 2
+
+fn :: main => ()
+      main =
+        a = agent double
+        echo (ask twice a 5)
+        echo (first or (Some 4) 9 + first or Nothing 9)

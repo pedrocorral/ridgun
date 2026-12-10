@@ -1,0 +1,21 @@
+-- @tests TS-COMP-005
+-- aspect: speed, memory
+-- case: an agent without a state whose step takes two operands answers 200 000 pairs, each spread over the two operands, in bounded time and memory (the pair is not kept after its answer)
+-- source: FINDINGS E6 (`agent step mode`, mode 4)
+-- max-rss-mb: 24
+-- max-ms: 2000
+-- expect-output:
+--   6199970
+
+fn :: pair Int Int => Int
+      pair a b =  a * 10 + b
+
+fn :: asks Agent (Int, Int) Int Int Int => Int
+      asks a i acc =
+        | i <= 0 => acc
+        | otherwise => asks a (i - 1) (acc + (ask (i % 7, 1) to a))
+
+fn :: main => ()
+      main =
+        a = agent pair
+        echo (asks a 200000 0)

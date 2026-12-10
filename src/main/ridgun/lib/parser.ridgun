@@ -490,7 +490,7 @@ fn :: check subscript parts String Int Int => Bool
         | u_idx <= 0 or (u_idx + 1) >= len => False
         | (find underscore s (u_idx + 1) len) >= 0 => False
         | is upper ident s => all lower ascii s (u_idx + 1) len
-        | (len - (u_idx + 1)) >= 2 and (len - (u_idx + 1)) <= 4 and (str slice s (u_idx + 1) len) != "kill" => all einstein idx chars s (u_idx + 1) len
+        | (len - (u_idx + 1)) >= 2 and (len - (u_idx + 1)) <= 4 => all einstein idx chars s (u_idx + 1) len
         | otherwise => False
 
 fn :: is subscript ident String => Bool
@@ -1527,29 +1527,16 @@ fn :: spine cast ty [RToken] => String
       spine cast ty _ =  ""
 
 -- The operator a token is, as written; "" for none.
+-- The operator a token is in an expression: its text when the table of operators gives it a level
+-- (`mark level`); a word (`shl`, `mulhi`) only at the level of the products. Up to 1.1.35 this was
+-- a list of its own of the tokens and their texts (FINDINGS E21).
 fn :: spine op RToken => String
-      spine op TokNot =  "not"
-      spine op TokAnd =  "and"
-      spine op TokOr =  "or"
-      spine op TokXor =  "xor"
-      spine op TokPlus =  "+"
-      spine op TokMinus =  "-"
-      spine op TokStar =  "*"
-      spine op TokSlash =  "/"
-      spine op TokPercent =  "%"
-      spine op TokAt =  "@"
-      spine op TokColonColon =  "::"
-      spine op TokColon =  ":"
-      spine op TokEqEq =  "=="
-      spine op TokNeq =  "!="
-      spine op TokGt =  ">"
-      spine op TokLt =  "<"
-      spine op TokGtEq =  ">="
-      spine op TokLtEq =  "<="
       spine op (TokIdent w) =
         | (mark level w) == 5 => w
         | otherwise => ""
-      spine op _ =  ""
+      spine op t =  (token text t) ->
+        | w and (mark level w) > 0 => w
+        | otherwise => ""
 
 -- The operators of the language as written: their level (5 binds tightest) and their operation,
 -- one table for the parser and the reader. `and`, `or`, `xor` 1; `not` 2, before an operand;
@@ -2588,8 +2575,11 @@ fn :: prepend poly arity String Int [RArityEntry] => [RArityEntry]
         | str contains name "." => [ArityEntry name n [], ArityEntry (ident base name name) n []] :: rest
         | otherwise => [ArityEntry name n []] :: rest
 
+fn :: generic arity entry (String, Int) => RArityEntry
+      generic arity entry (name, n) =  ArityEntry name n []
+
 fn :: collect poly type arities [RTypeDef] => [RArityEntry]
-      collect poly type arities [] = [ArityEntry "Maybe" 1 []]
+      collect poly type arities [] =  generic runtime types map (t => generic arity entry t)
       collect poly type arities ((TypeDef name tdps vars fields):ts) =
         pvars = collect poly vars in fields fields (collect poly vars in variants vars [])
         n = str list count pvars
@@ -3299,10 +3289,6 @@ fn :: expr list count [RExpr] => Int
       expr list count []      =  0
       expr list count (_:xs)  =  1 + (expr list count xs)
 
-fn :: join word on String String => String
-      join word on "" w =  w
-      join word on cur w =  cur + "_" + w
-
 fn :: template of [RArityEntry] String => [Bool]
       template of [] _ =  []
       template of ((ArityEntry k v t):rest) target =
@@ -3621,7 +3607,11 @@ fn :: norm fndef list [RFnDef] (RNameMap RPrepWord) => [RFnDef]
 -- constructor applied by the reading as a value (`__chain__` with all its fields) is the constructor
 -- applied. The patterns are not expressions here, so a pattern is not changed.
 fn :: ctor field counts [RTypeDef] => RNameMap Int
-      ctor field counts tys =  ctor field counts in tys (name map put NameMapEmpty "Some" 1)
+      ctor field counts tys =  ctor field counts in tys NameMapEmpty
+
+-- A constructor of the program, else one of the built-in types (`runtime ctor fields`).
+fn :: ctor field count (RNameMap Int) String => Int
+      ctor field count counts c =  name map get counts c (runtime ctor fields c)
 
 fn :: ctor field counts in [RTypeDef] (RNameMap Int) => RNameMap Int
       ctor field counts in [] m =  m
@@ -3642,11 +3632,11 @@ fn :: ctor values in fndef RFnDef (RNameMap Int) => RFnDef
 
 fn :: ctor value expr (RNameMap Int) RExpr => RExpr
       ctor value expr counts (EVar c) =
-        n = name map get counts c 0
+        n = ctor field count counts c
         | n > 0 => ctor lambda c n
         | otherwise => EVar c
       ctor value expr counts (ECall "__chain__" ((EVar c):args)) =
-        n = name map get counts c 0
+        n = ctor field count counts c
         | n > 0 and (list len args) == n => ECall c (args map (a => ctor value expr counts a))
         | otherwise => expr map kids (ECall "__chain__" ([EVar c] :: args)) (x => ctor value expr counts x)
       ctor value expr counts e =  expr map kids e (x => ctor value expr counts x)
@@ -4206,16 +4196,37 @@ fn :: str list to word set [String] (RNameMap Bool) => RNameMap Bool
 -- in `f_cpuvariant_v0`; an `idem ::` function has `f_idemmark_v0` (`expand cpu ops`). No body names
 -- those words, so they are in the set from the start: the variants and the marker stay when `f`
 -- does. Without them a library's `arch ::` function was built as its portable definition only,
--- and its `idem ::` function as an ordinary one (report of Vonkeep, 2026-11-22).
+-- and its `idem ::` function as an ordinary one (report of Vonkeep, 2026-11-22). The number of a
+-- variant is any `v<k>` after one of the two words (`word in set`): up to 1.1.35 the set held
+-- `v0` to `v16`, and the variants from the 17th on were left out (FINDINGS E23).
 fn :: marker words set => RNameMap Bool
-      marker words set =  str list to word set ["cpuvariant", "idemmark", "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", "v16"] NameMapEmpty
+      marker words set =  str list to word set ["cpuvariant", "idemmark"] NameMapEmpty
+
+fn :: word in set String Int Int (RNameMap Bool) => Bool
+      word in set s start stop wset =
+        | str set has wset (str slice s start stop) => True
+        | otherwise => (is variant number s start stop) and ((ends with word s start "cpuvariant") or (ends with word s start "idemmark"))
+
+-- `v` and digits, from `start` to `stop`.
+fn :: is variant number String Int Int => Bool
+      is variant number s start stop =  (stop - start) >= 2 and (str char at s start) == 118 and (all digits s (start + 1) stop)
+
+fn :: all digits String Int Int => Bool
+      all digits s i stop =
+        | i >= stop => True
+        | (str char at s i) >= 48 and (str char at s i) <= 57 => all digits s (i + 1) stop
+        | otherwise => False
+
+-- The word before `start` (after its `_`) is `w`.
+fn :: ends with word String Int String => Bool
+      ends with word s start w =  start > (str len w) and (str slice s (start - 1 - (str len w)) (start - 1)) == w
 
 fn :: ident words all in set loop String Int Int Int (RNameMap Bool) => Bool
       ident words all in set loop s start pos len wset =
         | pos >= len and start >= len => True
-        | pos >= len => str set has wset (str slice s start len)
+        | pos >= len => word in set s start len wset
         | (str char at s pos) == 95 and pos > start =>
-          (str set has wset (str slice s start pos)) and (ident words all in set loop s (pos + 1) (pos + 1) len wset)
+          (word in set s start pos wset) and (ident words all in set loop s (pos + 1) (pos + 1) len wset)
         | (str char at s pos) == 95 =>
           ident words all in set loop s (pos + 1) (pos + 1) len wset
         | otherwise =>
@@ -5327,10 +5338,14 @@ fn :: rd flatten [RExpr] => [RExpr]
       rd flatten [] =  []
       rd flatten (e:es) =  (rd flat one e) :: (rd flatten es)
 
+-- An application the tokens gave, not in parentheses, is items side by side: its head, a word or a
+-- constructor, and what follows it; the reader decides what takes what. Up to 1.1.35 a constructor
+-- head was kept with what followed it, and only after an operator word: `pick Nothing 9` was read,
+-- `first or Nothing 9` was `Nothing` applied to 9 (FINDINGS A113).
 fn :: rd flat one RExpr => [RExpr]
       rd flat one (ECall "__chain__" args) =  args map (a => rd as mark a)
       rd flat one (ECall w args) =
-        | (rd word (EVar w)) != "" => [EVar w] :: (args map (a => rd as mark a))
+        | (rd word (EVar w)) != "" or (is upper ident w) => [EVar w] :: (args map (a => rd as mark a))
         | otherwise => [ECall w args]
       rd flat one e =  [rd as mark e]
 
@@ -5692,7 +5707,26 @@ fn :: rd is form String [String] => Bool
 -- the type checker says so (`inner value` of a module not imported). The reader of 1.1.32 source
 -- built `inner` of `value` there, and the message became "undefined function 'inner'".
 fn :: rd known units [RExpr] [String] RModCtx => [RExpr]
-      rd known units xs locals ctx =  (rd units xs [] [] locals) map (u => rd unimported head u locals ctx)
+      rd known units xs locals ctx =  (rd units xs [] [] locals) map (u => rd name not read (rd unimported head u locals ctx) locals ctx)
+
+-- `x_i` reads the elements of `x` only where `x` is a name in scope and `x_i` is not one (FR-COMP-031):
+-- a local `rate_ii`, a name of the program `base jill` (its words joined `base_jill`) and a built-in
+-- are names. A name is held as an operand in parentheses is (`__group__`, which the normalizer takes
+-- off), so the operators do not take it for a read. Up to 1.1.35 the operators decided by the
+-- spelling alone: `rate_ii + 1` and `1 + base jill` were reads of `rate` and `base`, and `sys kill`
+-- was kept a name by a test of the word `kill` (FINDINGS E23).
+fn :: rd name not read RExpr [String] RModCtx => RExpr
+      rd name not read (EVar v) locals ctx =
+        | not (is subscript ident v) => EVar v
+        | rd is name in scope v locals ctx => ECall "__group__" [EVar v]
+        | rd is name in scope (extract fst str (split subscript v)) locals ctx => EVar v
+        | otherwise => ECall "__group__" [EVar v]
+      rd name not read u _ _ =  u
+
+-- A local is held as its statement binds it (`encode binder`: `rate_ii` is `rate__U__ii`).
+fn :: rd is name in scope String [String] RModCtx => Bool
+      rd is name in scope v locals ctx =
+        (list contains locals v) or (list contains locals (encode binder v)) or (is builtin fn v) or (lookup scoped fn or field ctx v ctx) != ""
 
 fn :: rd unimported head RExpr [String] RModCtx => RExpr
       rd unimported head (ECall w args) locals ctx =
@@ -6667,40 +6701,9 @@ fn :: scan op header [RToken] [String] [String] [Bool] => [String] [String] [Boo
           | [] => (words, params, tmpl, [])
           | (TokIdent s):rest and is upper ident s => scan op type slot words params tmpl (parse type tok ([TokIdent s] :: rest))
           | (TokIdent s):rest => scan op header rest (words :: [encode literal underscores s]) params (tmpl :: [False])
-          | TokFn:rest =>
-            scan op header rest (words :: ["fn"]) params (tmpl :: [False])
-          | TokOp:rest =>
-            scan op header rest (words :: ["op"]) params (tmpl :: [False])
-          | TokImport:rest =>
-            scan op header rest (words :: ["import"]) params (tmpl :: [False])
-          | TokHardware:rest =>
-            scan op header rest (words :: ["hardware"]) params (tmpl :: [False])
-          | TokOtherwise:rest =>
-            scan op header rest (words :: ["otherwise"]) params (tmpl :: [False])
-          | TokMut:rest =>
-            scan op header rest (words :: ["mut"]) params (tmpl :: [False])
-          | TokType:rest =>
-            scan op header rest (words :: ["type"]) params (tmpl :: [False])
-          | TokWith:rest =>
-            scan op header rest (words :: ["with"]) params (tmpl :: [False])
-          | TokAnd:rest =>
-            scan op header rest (words :: ["and"]) params (tmpl :: [False])
-          | TokOr:rest =>
-            scan op header rest (words :: ["or"]) params (tmpl :: [False])
-          | TokXor:rest =>
-            scan op header rest (words :: ["xor"]) params (tmpl :: [False])
-          | TokNot:rest =>
-            scan op header rest (words :: ["not"]) params (tmpl :: [False])
-          | TokPlus:rest =>
-            scan op header rest (words :: ["+"]) params (tmpl :: [False])
-          | TokMinus:rest =>
-            scan op header rest (words :: ["-"]) params (tmpl :: [False])
-          | TokStar:rest =>
-            scan op header rest (words :: ["*"]) params (tmpl :: [False])
-          | TokSlash:rest =>
-            scan op header rest (words :: ["/"]) params (tmpl :: [False])
-          | TokPercent:rest =>
-            scan op header rest (words :: ["%"]) params (tmpl :: [False])
+          -- a keyword or an operator of the template, by the one rule `op header word` (FINDINGS E21)
+          | t:rest and (op header word t) != "" =>
+            scan op header rest (words :: [op header word t]) params (tmpl :: [False])
           | TokLParen:rest =>
             scan op type slot words params tmpl (parse type tok ([TokLParen] :: rest))
           | TokLBracket:rest =>
@@ -6792,26 +6795,27 @@ fn :: parse op cases step [Bool] [String] [RFnCase] [RToken] (Bool, [RPattern], 
       parse op cases step tmpl kws acc _ (True, pats, after_pats) =
         parse op cases cont tmpl kws acc (parse fn case after pats (pats, after_pats))
 
+-- A token of a call is the word `kw` of an operator's template: a name spelled as it, or a keyword or an
+-- operator whose text it is (`op header word`, the rule the header is read with).
 fn :: match op keyword RToken       String => Bool
       match op keyword (TokIdent s) kw     =  (encode literal underscores s) == kw
-      match op keyword TokFn        kw     =  kw == "fn"
-      match op keyword TokOp        kw     =  kw == "op"
-      match op keyword TokImport    kw     =  kw == "import"
-      match op keyword TokHardware  kw     =  kw == "hardware"
-      match op keyword TokOtherwise kw     =  kw == "otherwise"
-      match op keyword TokMut       kw     =  kw == "mut"
-      match op keyword TokType      kw     =  kw == "type"
-      match op keyword TokWith      kw     =  kw == "with"
-      match op keyword TokAnd       kw     =  kw == "and"
-      match op keyword TokOr        kw     =  kw == "or"
-      match op keyword TokXor       kw     =  kw == "xor"
-      match op keyword TokNot       kw     =  kw == "not"
-      match op keyword TokPlus      kw     =  kw == "+"
-      match op keyword TokMinus     kw     =  kw == "-"
-      match op keyword TokStar      kw     =  kw == "*"
-      match op keyword TokSlash     kw     =  kw == "/"
-      match op keyword TokPercent   kw     =  kw == "%"
-      match op keyword _            _      =  False
+      match op keyword t            kw     =  (op header word t) != "" and (op header word t) == kw
+
+-- The words of an `op ::` template that are not names: a keyword written in lower-case letters
+-- (`fn`, `with`, `and`, `not`, ...) and an operator a program may overload (`+ - * / %`). Up to
+-- 1.1.35 the header and the matching of a call each had a list of these tokens and their texts.
+fn :: op header word RToken => String
+      op header word (TokIdent _) =  ""
+      op header word t =  (token text t) ->
+        | w and (is overloadable operator w) => w
+        | w and (str len w) > 0 and (is lower letters w 0 (str len w)) => w
+        | otherwise => ""
+
+fn :: is lower letters String Int Int => Bool
+      is lower letters w i n =
+        | i >= n => True
+        | (str char at w i) >= 97 and (str char at w i) <= 122 => is lower letters w (i + 1) n
+        | otherwise => False
 
 fn :: skip true slots [Bool]        => [Bool]
       skip true slots (True:t_rest) =  skip true slots t_rest

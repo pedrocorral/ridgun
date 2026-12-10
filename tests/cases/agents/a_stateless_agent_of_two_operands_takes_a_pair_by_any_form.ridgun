@@ -1,0 +1,24 @@
+-- @tests TS-COMP-009
+-- aspect: result, context, targets
+-- case: an agent without a state whose step takes two operands more takes a pair as its message, spread over them, whether the step is a name, a partial call or a lambda with a capture; up to 1.1.35 only the name was counted, and the other two stopped at run time ("head of an empty sequence"); on LLVM and x86_64-elf
+-- source: FR-COMP-009 §1; FINDINGS E6
+-- expect-output:
+--   12
+--   112
+--   112
+
+fn :: pair Int Int => Int
+      pair a b =  a * 10 + b
+
+fn :: triple Int Int Int => Int
+      triple k a b =  k + a * 10 + b
+
+fn :: main => ()
+      main =
+        k = 100
+        a = agent pair
+        b = agent (triple 100)
+        c = agent (x y => k + x * 10 + y)
+        echo (ask (1, 2) to a)
+        echo (ask (1, 2) to b)
+        echo (ask (1, 2) to c)
