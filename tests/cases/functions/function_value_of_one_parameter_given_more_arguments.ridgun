@@ -1,6 +1,6 @@
 -- @tests TS-COMP-011
 -- aspect: result, neighbours, targets
--- case: a function of one parameter held in a variable and called with more arguments takes the first, and the function it gives takes the rest: `k = adder` and `k 5 10` is `(adder 5) 10` (it printed `()` up to 1.0.68); the same with three arguments, with a function that gives a named function, a field that holds such a function read through a variable, and beside the usual calls of function values of three parameters and of closures
+-- case: a function of one parameter held in a variable and called with more arguments takes the first, and the function it gives takes the rest: `k = adder` and `k 5 10` is `(adder 5) 10` (it printed `()` up to 1.0.68); the same with three arguments, with a function that gives a named function, a field that holds such a function read through a variable, and beside the usual calls of function values of three parameters and of closures; the function given to the constructor is written `(adder)`, a value: a name after an operand takes it as its first (ADR-0031 rule 2, from 1.1.32)
 -- source: docs/compiler/FINDINGS.md A12
 -- expect-output:
 --   15
@@ -50,6 +50,6 @@ fn :: main => ()
         c = (x y z => x + y + z + n)
         echo (c 1 2 3)
         show pair (twice adder adder3)
-        h = Holder "x" adder
+        h = Holder "x" (adder)
         g = handler
         echo (g h 1 2)
