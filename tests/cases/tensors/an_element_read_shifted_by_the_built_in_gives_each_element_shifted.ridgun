@@ -1,0 +1,17 @@
+-- @tests TS-COMP-031
+-- aspect: result, targets
+-- case: with no function of the program named `shr`, `x_i shr 1` in a processor function is the built-in shift of each element (the neighbour of the A81 case, where the module's own `shr` takes `x_i`)
+-- source: docs/lang/spec.md, element-wise expressions; ADR-0033 point 2
+-- expect-output:
+--   1 2 3 4
+
+arch :: halve => Tensor[U32 * 4]
+        halve =
+          w = group u32 [2, 4, 6, 8]
+          x = group pick w [0, 1, 2, 3]
+          x_i shr 1
+
+fn :: main => ()
+      main =
+        h = halve
+        echo h_(0) h_(1) h_(2) h_(3)

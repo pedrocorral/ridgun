@@ -1650,7 +1650,33 @@ fn :: lookup var step2 String String (Bool, RType) [RTypeBind] => RType [RTypeEr
       lookup var step2 name fn_name (False, _) locals =
         | is subscript ident name => lookup subscript base (split subscript name) locals
         | name == "None" => (TyInt, [TypeError fn_name old none message])
+        | is element read of tensor name locals => (TyInt, [TypeError fn_name (element read outside message name)])
         | otherwise => (TyInt, [TypeError fn_name ("undefined variable '" + name + "'")])
+
+-- The name comes with its `_` encoded (`encode literal underscores`): the reader took it for a
+-- name, as it is not an operand of an element-wise operator.
+-- `x_i` with `x` a name in scope reads each element of `x` (spec, element-wise expressions; the same
+-- condition as the reader, `is tensor base`, which asks for the name and not its type). It is
+-- found here only where it is not an operand of the element-wise operators: an argument of a function
+-- of the program, for one (FINDINGS A81: a module that declares its own `shr` reads `x_i shr 3` as a
+-- call of it). Up to 1.1.32 source this said "undefined variable", which was false.
+fn :: is element read of tensor String [RTypeBind] => Bool
+      is element read of tensor coded locals =
+        name = decode literal underscores coded
+        n = str len name
+        | n < 3 => False
+        | (str char at name (n - 2)) != 95 => False
+        | (str char at name (n - 1)) < 105 or (str char at name (n - 1)) > 108 => False
+        | otherwise => extract bound (lookup type bind locals (str slice name 0 (n - 2)))
+
+fn :: extract bound (Bool, RType) => Bool
+      extract bound (b, _) =  b
+
+fn :: element read outside message String => String
+      element read outside message coded =
+        name = decode literal underscores coded
+        base = str slice name 0 ((str len name) - 2)
+        "'" + name + "' reads each element of the tensor '" + base + "': it is an operand of the element-wise operators (+ - * / %, and, or, xor, shl, shr, rotl, rotr, as) only, not an argument of a function of the program"
 
 fn :: lookup var step1 String String (Bool, RType) [RTypeBind] RTcEnv => RType [RTypeError]
       lookup var step1 _ _ (True, ty) _ _ = (ty, [])

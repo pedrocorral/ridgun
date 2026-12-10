@@ -1,0 +1,11 @@
+-- @tests TS-COMP-031
+-- aspect: errors, neighbours
+-- case: the message of an element read given to a function (A81) is only for a base in scope: `y_i` with no `y` is still an undefined variable
+-- source: docs/lang/spec.md, element-wise expressions; FINDINGS A81
+-- expect-build-error: undefined variable 'y_i'
+
+fn :: twice Int => Int
+      twice a =  a * 2
+
+fn :: main => ()
+      main =  echo (twice y_i)
