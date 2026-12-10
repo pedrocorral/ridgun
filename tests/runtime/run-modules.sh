@@ -1083,6 +1083,26 @@ printf 'module :: front\n\nfn :: front value Int => Int\n      front value n =  
 printf 'import lib/side\nimport lib/front\n\nfn :: main => ()\n      main =  echo (side value 1) (front value 2)\n' > main.ridgun
 refuses "'total of all' is in a module this one does not import"
 
+# neighbours: a name of the scope that fits wins over a longer name of a module not imported; the
+# name not imported does not change how the body is read (ADR-0031 rule 1). `inner` is imported,
+# `inner value` is only in `far`, which nothing here imports: `inner value` is `inner` of the local.
+new a_name_of_the_scope_wins_over_a_longer_name_not_imported
+mkdir -p lib
+printf 'module :: near\n\nfn :: inner Int => Int\n      inner n =  n + 1\n' > lib/near.ridgun
+printf 'module :: far\n\nfn :: inner value Int => Int\n      inner value n =  n * 1000\n' > lib/far.ridgun
+printf 'module :: side\nimport lib/far\n\nfn :: side Int => Int\n      side n =  inner value n\n' > lib/side.ridgun
+printf 'import lib/near\nimport lib/side\n\nfn :: main => ()\n      main =\n        value = 41\n        echo (inner value) (side 2)\n' > main.ridgun
+runs "42 2000"
+
+# context: a name not imported with an operand, inside an operator and parentheses, is said so with
+# its words (the reader of 1.1.32 source read `scale by two` as `scale` of `by` and `two`).
+new a_name_not_imported_with_an_operand_inside_an_expression_is_said_so
+mkdir -p lib
+printf 'module :: deep\n\nfn :: scale by two Int => Int\n      scale by two n =  n * 2\n' > lib/deep.ridgun
+printf 'module :: side\nimport lib/deep\n\nfn :: side Int => Int\n      side n =  scale by two n\n' > lib/side.ridgun
+printf 'import lib/side\n\nfn :: main => ()\n      main =  echo (1 + (scale by two 5)) (side 1)\n' > main.ridgun
+refuses "'scale by two' is in a module this one does not import"
+
 # Each function reads the names whose words it has (FINDINGS B28): an imported name of three words
 # inside alternatives and a lambda, a built-in of two words, and a name of the main file whose words
 # a module's name also has, each resolved in its function; the same words in another function of
