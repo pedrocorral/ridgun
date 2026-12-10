@@ -1113,11 +1113,111 @@ fn :: check pat ctors RPattern String [RTypeBind] RTcEnv => [RTypeError]
       check pat ctors (PatTuple ps) fn_name locals env =
         check pat list ctors ps fn_name locals env
       check pat ctors (PatCtor c args ts) fn_name locals env =
-        | is known pat ctor c locals env => check pat list ctors args fn_name locals env
+        | (is known pat ctor c locals env) and (ctor fields fit c (list len args) env) => check pat list ctors args fn_name locals env
+        | is known pat ctor c locals env => (placed type errors ts [TypeError fn_name (ctor fields message c (list len args) env)]) :: (check pat list ctors args fn_name locals env)
         | c == "None" => (placed type errors ts [TypeError fn_name old none message]) :: (check pat list ctors args fn_name locals env)
         | otherwise =>
           (placed type errors ts [TypeError fn_name ("unknown constructor '" + (strip unimported pat ctor c) + "' in pattern")]) :: (check pat list ctors args fn_name locals env)
       check pat ctors _ _ _ _ = []
+
+-- A constructor in a pattern takes as many patterns as its declaration has fields (FINDINGS A86: up
+-- to 1.1.32 `| Circle a b =>` for `Circle Int` built, and the run found no clause that matched).
+-- The forms the language makes (`True`, the names of number types, `:tensor-pat:`) and a name no
+-- declaration gives a number of fields to are not counted here.
+fn :: ctor fields fit String Int RTcEnv => Bool
+      ctor fields fit c n env =  (ctor arities (env binds env) c []) ->
+        | [] => True
+        | ars => list contains ars n
+
+fn :: ctor arities [RTypeBind] String [Int] => [Int]
+      ctor arities [] _ acc =  acc
+      ctor arities ((TypeBind k (TyFun ps _)):rest) c acc =
+        | k == c => ctor arities rest c ([list len ps] :: acc)
+        | otherwise => ctor arities rest c acc
+      ctor arities ((TypeBind k _):rest) c acc =
+        | k == c => ctor arities rest c ([0] :: acc)
+        | otherwise => ctor arities rest c acc
+
+fn :: ctor fields message String Int RTcEnv => String
+      ctor fields message c n env =
+        ars = ctor arities (env binds env) c []
+        "constructor '" + c + "' has " + (fields count text (list nth or ars 0 0)) + ", the pattern gives " + (int to str n)
+
+fn :: fields count text Int => String
+      fields count text 1 =  "1 field"
+      fields count text k =  (int to str k) + " fields"
+
+-- A literal in a pattern is of the type of the value it is matched against (FINDINGS A85: up to
+-- 1.1.32 `f "x" =` for an `Int` parameter built, a clause that can never match). Only a type
+-- that is known and is no other kind of value is said; a variable, an unknown, a choice of types
+-- and a declared type (that may embed the literal's type) are left to the uses.
+fn :: pattern fit errors [RPattern] [RType] Int String RTcEnv => [RTypeError]
+      pattern fit errors [] _ _ _ _ =  []
+      pattern fit errors (p:ps) tys idx fn_name env =
+        (pattern fit p (rtype at tys idx) fn_name env) :: (pattern fit errors ps tys (idx + 1) fn_name env)
+
+fn :: pattern fit RPattern RType String RTcEnv => [RTypeError]
+      pattern fit (PatInt k) t fn_name _ =  literal fit (int to str k) "Int" (int literal fits t) t fn_name
+      pattern fit (PatReal r) t fn_name _ =  literal fit r "Real" (real literal fits t) t fn_name
+      pattern fit (PatStr s) t fn_name _ =  literal fit ("\"" + s + "\"") "String" (string literal fits t) t fn_name
+      pattern fit (PatBool b) t fn_name _ =  literal fit (bool text b) "Bool" (bool literal fits t) t fn_name
+      pattern fit (PatTuple ps) (TyTuple ts) fn_name env =
+        | (list len ps) == (list len ts) => pattern fit errors ps ts 0 fn_name env
+        | otherwise => [TypeError fn_name ("a pattern of a tuple of " + (int to str (list len ps)) + " where the value is a tuple of " + (int to str (list len ts)))]
+      pattern fit (PatCons h t) (TyList e) fn_name env =  (pattern fit h e fn_name env) :: (pattern fit t (TyList e) fn_name env)
+      pattern fit _ _ _ _ =  []
+
+-- A clause that takes the arguments as one tuple (`(args)`) is not compared here.
+fn :: case fit errors [RPattern] [RType] String RTcEnv => [RTypeError]
+      case fit errors pats tys fn_name env =
+        | has seq bind pat pats => []
+        | otherwise => pattern fit errors pats (tys map (t => variadic list t)) 0 fn_name env
+
+fn :: variadic list RType => RType
+      variadic list (TyVariadic inner) =  TyList inner
+      variadic list t =  t
+
+fn :: bool text Bool => String
+      bool text True =  "True"
+      bool text False =  "False"
+
+fn :: literal fit String String Bool RType String => [RTypeError]
+      literal fit _ _ True _ _ =  []
+      literal fit shown kind False t fn_name =
+        [TypeError fn_name ("the pattern " + shown + " is " + (article of kind) + " " + kind + ", and the value it is matched against is " + (rtype to str t) + ": the clause can never match")]
+
+fn :: article of String => String
+      article of "Int" =  "an"
+      article of _ =  "a"
+
+-- The types that are no other kind of value than the one named.
+fn :: other kind RType => Bool
+      other kind TyString =  True
+      other kind TyBool =  True
+      other kind TyUnit =  True
+      other kind (TyList _) =  True
+      other kind (TyTuple _) =  True
+      other kind (TyTensor _ _) =  True
+      other kind (TyFun _ _) =  True
+      other kind TyInt =  True
+      other kind TyReal =  True
+      other kind _ =  False
+
+fn :: int literal fits RType => Bool
+      int literal fits TyInt =  True
+      int literal fits t =  not (other kind t)
+
+fn :: real literal fits RType => Bool
+      real literal fits TyReal =  True
+      real literal fits t =  not (other kind t)
+
+fn :: string literal fits RType => Bool
+      string literal fits TyString =  True
+      string literal fits t =  not (other kind t)
+
+fn :: bool literal fits RType => Bool
+      bool literal fits TyBool =  True
+      bool literal fits t =  not (other kind t)
 
 fn :: check pat list ctors [RPattern] String [RTypeBind] RTcEnv => [RTypeError]
       check pat list ctors [] _ _ _ = []
@@ -3102,7 +3202,7 @@ fn :: check one case RFnCase String [RType] RType Int [RTypeBind] RTcEnv => [RTy
       check one case (FnCase pats guards body) fn_name param_tys ret_ty case_idx locals env =
         | (pat count pats) != (list len param_tys) and (not (has seq bind pat pats)) => [TypeError fn_name ("case #" + (int to str case_idx) + " has " + (int to str (pat count pats)) + " pattern(s), expected " + (int to str (list len param_tys)))]
         | otherwise =>
-          pat_errs = check pat list ctors pats fn_name locals env
+          pat_errs = (check pat list ctors pats fn_name locals env) :: (case fit errors pats param_tys fn_name env)
           pat_errs ->
             | [] =>
               inner = bind case patterns pats param_tys (has seq bind pat pats) 0 locals env

@@ -1,0 +1,25 @@
+-- @tests TS-COMP-042
+-- aspect: result, neighbours
+-- case: literals, tuples, lists and constructors that fit the types of their parameters build and match: `0.0` on a `Real`, a tuple of two on `(Int, String)`, a constructor with its fields, `Some` and `Nothing`
+-- source: FINDINGS A85, A86
+-- expect-output:
+--   1
+--   9
+--   4 0
+
+type Shape = Circle Int | Empty
+
+fn :: f Shape Real (Int, String) [Int] => Int
+      f Empty 0.0 (1, "a") [] =  1
+      f (Circle r) 1.5 (k, s) (x:xs) =  r + k + x
+      f _ _ _ _ =  0
+
+fn :: g Maybe Int => Int
+      g (Some v) =  v
+      g Nothing =  0
+
+fn :: main => ()
+      main =
+        echo (f Empty 0.0 (1, "a") [])
+        echo (f (Circle 2) 1.5 (3, "b") [4])
+        echo (g (Some 4)) (g Nothing)

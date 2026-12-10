@@ -1,0 +1,15 @@
+-- @tests TS-COMP-042
+-- aspect: errors, context
+-- case: the same in an alternative: `| Circle a b =>` for `Circle Int` does not build (up to 1.1.32 it built and the run found no clause that matched)
+-- source: FINDINGS A86
+-- expect-build-error: .ridgun:11:11 in function 'f': constructor 'Circle' has 1 field, the pattern gives 2
+
+type Shape = Circle Int | Square Int
+
+fn :: f Shape => Int
+      f s =  s ->
+        | Circle a b => a
+        | Square a => a
+
+fn :: main => ()
+      main =  echo (f (Circle 2))

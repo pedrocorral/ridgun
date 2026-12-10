@@ -1,0 +1,13 @@
+-- @tests TS-COMP-042
+-- aspect: errors, neighbours
+-- case: a literal in a pattern is of the type of its parameter: `f "x" =` for an `Int`, and `f 0 =` for a `Real` (write `0.0`), can never match and do not build (up to 1.1.32 they built)
+-- source: FINDINGS A85
+-- expect-build-error: in function 'f': the pattern "x" is a String, and the value it is matched against is Int: the clause can never match
+
+fn :: f Int => Int
+      f 0 =  1
+      f "x" =  2
+      f n =  n
+
+fn :: main => ()
+      main =  echo (f 1)
