@@ -1,0 +1,29 @@
+-- @tests TS-COMP-038
+-- aspect: result, errors
+-- case: a call of the program written as a statement, then a name as the last line of the alternative, with more alternatives after it: the alternative ends at its last line and the function goes on (RG-131: 1.1.32 ended the alternative at the statement, read the name as a declaration and the next `|` as belonging to no block); the same in guards
+-- source: FR-COMP-041 (the column of a line ends a list of options); spec "Guards Always Follow `=`"
+-- expect-output:
+--   note 1
+--   5
+--   note 2
+--   7
+--   0
+
+fn :: note Int => ()
+      note n =  echo "note" n
+
+fn :: pick Int => Int
+      pick st =  st ->
+        | k and k == 1 =>
+          note k
+          st + 4
+        | k and k == 2 =>
+          note k
+          st + 5
+        | otherwise => 0
+
+fn :: main => ()
+      main =
+        echo (pick 1)
+        echo (pick 2)
+        echo (pick 9)

@@ -1,0 +1,24 @@
+-- @tests TS-COMP-038
+-- aspect: context
+-- case: names of a pattern that are the first word of a function of several words (`m` of `m pow loop`, `p` of `p sum`) bind in the alternative, in its condition and in a block of its result (RG-130 reported "undefined variable 'm'" in a program whose libraries have such names; this program built with 1.1.32 too, so it guards the rule, not that fault)
+-- source: FR-COMP-038 "Alternatives as a function" 1; ADR-0031 rule 1
+-- expect-output:
+--   7 12 8
+
+type Cost = Cost Int Int Int
+
+fn :: m pow loop Int Int => Int
+      m pow loop a b =  a * b
+
+fn :: p sum Int => Int
+      p sum n =  n + 1
+
+fn :: spend Cost => Int
+      spend c =  c ->
+        | Cost m t p and m > 10 =>
+          total = m + t
+          total + p
+        | Cost m _ p => m + p
+
+fn :: main => ()
+      main =  echo (spend (Cost 3 1 4)) (spend (Cost 11 0 1)) (m pow loop 2 4)

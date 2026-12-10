@@ -1,0 +1,28 @@
+-- @tests TS-COMP-038
+-- aspect: neighbours
+-- case: a `|` line further right than the lines of a block, after a statement and a name, starts guards inside that block; the alternatives around go on after it (FR-COMP-041); the statement that ends a block before such guards stays a statement
+-- source: FR-COMP-041 "A `|` line after lines of a block"
+-- expect-output:
+--   seen 3
+--   small
+--   seen 30
+--   big
+--   none
+
+fn :: seen Int => ()
+      seen n =  echo "seen" n
+
+fn :: size (Maybe Int) => String
+      size m =  m ->
+        | Some n =>
+          seen n
+          limit = 10
+            | n < limit => "small"
+            | otherwise => "big"
+        | Nothing => "none"
+
+fn :: main => ()
+      main =
+        echo (size (Some 3))
+        echo (size (Some 30))
+        echo (size Nothing)

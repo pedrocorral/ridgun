@@ -1758,60 +1758,18 @@ fn :: parse pipe where binds [RToken] => [RWhereBind] [RToken]
         clean = skip newlines ts
         parse pipe where step ts clean
 
-fn :: is echo expr RExpr            => Bool
-      is echo expr (EEcho _)        =  True
-      is echo expr (ECall "__pipe__" (_:(EVar _):[])) = True
-      is echo expr (ECall "send" _) =  True
-      is echo expr (ECall "send_to" _) = True
-      is echo expr (ECall "send_through" _) = True
-      is echo expr (ECall "stop" _) =  True
-      is echo expr (ECall "agent_flush" _) = True
-      is echo expr (ECall "write_file" _) = True
-      is echo expr (ECall "write_bytes" _) = True
-      is echo expr (ECall "shell_exec" _) = True
-      is echo expr (ECall "sys_mkdir" _) = True
-      is echo expr (ECall "remove_file" _) = True
-      is echo expr (ECall "remove_dir" _) = True
-      is echo expr (ECall "rename_path" _) = True
-      is echo expr (ECall "net_shutdown" _) = True
-      is echo expr (ECall "net_option" _) = True
-      is echo expr (ECall "sys_close" _) = True
-      is echo expr (ECall "log" _) = True
-      is echo expr (ECall "print" _) = True
-      is echo expr (ECall "verify" _) = True
-      is echo expr (ECall "ensure" _) = True
-      is echo expr (ECall "report" _) = True
-      is echo expr _                =  False
-
-fn :: line followed by pipe [RToken]       => Bool
-      line followed by pipe []             =  False
-      line followed by pipe (TokEof:_)     =  False
-      line followed by pipe (TokNewline:TokPipe:TokOtherwise:_) = False
-      line followed by pipe (TokNewline:TokPipe:_) = True
-      line followed by pipe (TokNewline:_) =  False
-      line followed by pipe (TokEquals:_)  =  False
-      line followed by pipe (TokArrow:_)   =  False
-      line followed by pipe (TokFatArrow:_) = False
-      line followed by pipe (_:ts)         =  line followed by pipe ts
-
-fn :: next line has guard clean [RToken] => Bool
-      next line has guard clean ((TokIdent s):rest) =
-        | (begins statement s) or (str contains s "_") => False
-        | otherwise => line followed by pipe rest
-      next line has guard clean _ = False
-
-fn :: next line has guard [RToken] => Bool
-      next line has guard ts       =
-        clean = skip newlines ts
-        next line has guard clean clean
-
 fn :: prepend stmt RStmt ([RStmt], [RToken]) => [RStmt] [RToken]
       prepend stmt s     (ss, rest)          =  ([s] :: ss, rest)
 
+-- A statement is followed by the next line of its block; the block ends at a `|` of the options
+-- around it (the layout pass, FR-COMP-041). Up to 1.1.32 a statement whose next line was a name
+-- followed by a `|` line ended the block there, as if that line were the head of a clause with
+-- guards (a form without `=` the language does not have: guards always follow `=`, spec "Guards
+-- Always Follow `=`"); a statement of the program as the line before the last line of an alternative
+-- followed by more alternatives ended the function (RG-131). Statements of the built-ins that write
+-- (`echo`, `sys_close`...) were listed as exceptions (`is echo expr`).
 fn :: finish expr stmt (RExpr, [RToken]) => [RStmt] [RToken]
-      finish expr stmt (e, rest) =
-        | (not (is echo expr e)) and (next line has guard rest) => ([StmtExpr e], rest)
-        | otherwise => prepend stmt (StmtExpr e) (parse block stmts safe rest)
+      finish expr stmt (e, rest) =  prepend stmt (StmtExpr e) (parse block stmts safe rest)
 
 fn :: finish where expr RExpr ([RWhereBind], [RToken]) => RExpr [RToken]
       finish where expr body  (binds, rest)            =  (EWhere body binds, rest)
@@ -5941,6 +5899,13 @@ fn :: rewrite expr RExpr String [String] RModCtx [RModAlias] [RModAlias] [RModAl
       rewrite expr (EVar v) cur_mod locals special_ff aliases _ fn_map field_map =
         | is upper ident v => EVar (resolve ctor ident ctx v cur_mod special_ff aliases)
         | otherwise => EVar (resolve lower ident v cur_mod locals special_ff aliases fn_map field_map)
+      -- The pattern of an alternative is a pattern, as the head of a clause is: its names bind, and the
+      -- condition and the result see them (RG-130: `| Box t =>` read `t` as the function `t` once the
+      -- operands of a constructor became names, ADR-0031; the pass read the pattern as an expression).
+      rewrite expr (ECall "__alternative__" (pe:cond:body:[])) cur_mod locals special_ff aliases ctor_map fn_map field_map =
+        p1 = rewrite pat ctx (expr as pattern pe) cur_mod special_ff aliases
+        locals1 = collect pat list bound vars [p1] locals
+        ECall "__alternative__" [pattern as expr p1, rewrite expr cond cur_mod locals1 special_ff aliases ctor_map fn_map field_map, rewrite expr body cur_mod locals1 special_ff aliases ctor_map fn_map field_map]
       rewrite expr (ECall fn_name args) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         rewrite call expr fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map
       rewrite expr (ESpine items) cur_mod locals special_ff aliases ctor_map fn_map field_map =
