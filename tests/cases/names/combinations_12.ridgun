@@ -1,0 +1,135 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: generated (tests/gen/names-combinations.sh, seed 12): 19 names made of the same words, among them `not`, `or`, `and` and `xor`; a name of 10 words, names that are pieces of it and other names; locals named with words that are no later word of a name; each call is read as the longest name written whole in its place, and each value says which function took which operands
+-- source: ADR-0031 rules 1 to 4; the user, 2026-12-09
+-- expect-output:
+--   11113
+--   12000
+--   13009
+--   14009
+--   15000
+--   16001
+--   17109
+--   18020
+--   19109
+--   20006
+--   21109
+--   61020
+--   23110
+--   24008
+--   25013
+--   26002
+--   27005
+--   46021
+--   29002
+--   11124
+--   131048
+--   47224
+--   103016
+--   50132
+--   94234
+--   103129
+--   124013
+--   192249
+--   115027
+--   77116
+--   124228
+--   84006
+--   84015
+--   166232
+
+op :: more xor glow Int deep under hold wide or Int xor rise => Int
+      more xor glow p1 deep under hold wide or p2 xor rise =  11000 + 1 * p1 + 2 * p2
+
+fn :: xor rise => Int
+      xor rise =  12000
+
+op :: under hold wide or Int xor rise => Int
+      under hold wide or p1 xor rise =  13000 + 1 * p1
+
+op :: more xor glow Int deep under hold => Int
+      more xor glow p1 deep under hold =  14000 + 1 * p1
+
+fn :: more xor glow => Int
+      more xor glow =  15000
+
+op :: more xor glow Int deep under hold wide or => Int
+      more xor glow p1 deep under hold wide or =  16000 + 1 * p1
+
+op :: wide or Int xor => Int
+      wide or p1 xor =  17000 + 1 * p1
+
+op :: xor glow Int deep under hold wide or Int => Int
+      xor glow p1 deep under hold wide or p2 =  18000 + 1 * p1 + 2 * p2
+
+op :: glow Int deep under hold => Int
+      glow p1 deep under hold =  19000 + 1 * p1
+
+op :: more xor glow Int deep under => Int
+      more xor glow p1 deep under =  20000 + 1 * p1
+
+op :: xor glow Int deep under hold wide => Int
+      xor glow p1 deep under hold wide =  21000 + 1 * p1
+
+op :: wide or Int xor rise => Int
+      wide or p1 xor rise =  22000 + 1 * p1
+
+op :: hold wide or Int => Int
+      hold wide or p1 =  23000 + 1 * p1
+
+op :: deep under hold wide or Int xor rise => Int
+      deep under hold wide or p1 xor rise =  24000 + 1 * p1
+
+op :: and wide Int over less Int => Int
+      and wide p1 over less p2 =  25000 + 1 * p1 + 2 * p2
+
+op :: glow Int more fall => Int
+      glow p1 more fall =  26000 + 1 * p1
+
+op :: Int not glow spin => Int
+      p1 not glow spin =  27000 + 1 * p1
+
+op :: Int over Int more fall => Int
+      p1 over p2 more fall =  28000 + 1 * p1 + 2 * p2
+
+op :: Int keep or deep spin => Int
+      p1 keep or deep spin =  29000 + 1 * p1
+
+fn :: main => ()
+      main =
+        keep = 109
+        turn = 110
+        echo (more xor glow keep deep under hold wide or 2 xor rise)
+        echo (xor rise)
+        echo (under hold wide or 9 xor rise)
+        echo (more xor glow 9 deep under hold)
+        echo (more xor glow)
+        echo (more xor glow 1 deep under hold wide or)
+        echo (wide or keep xor)
+        echo (xor glow 8 deep under hold wide or 6)
+        echo (glow keep deep under hold)
+        echo (more xor glow 6 deep under)
+        echo (xor glow keep deep under hold wide)
+        echo (wide or (more xor glow 6 deep under hold wide or (more xor glow 7 deep under hold) xor rise) xor rise)
+        echo (hold wide or turn)
+        echo (deep under hold wide or 8 xor rise)
+        echo (and wide 9 over less 2)
+        echo (glow 2 more fall)
+        echo (5 not glow spin)
+        echo ((xor glow 5 deep under hold wide or 7) over 1 more fall)
+        echo (2 keep or deep spin)
+        echo (more xor glow turn deep under hold wide or 7 xor rise)
+        echo (more xor glow 6 deep under hold wide or (xor glow 5 deep under hold wide or (xor glow 8 deep under hold wide)) xor rise)
+        echo (more xor glow (more xor glow (wide or 6 xor rise) deep under hold) deep under hold wide or keep xor rise)
+        echo (wide or (wide or (3 not glow spin) xor) xor rise + deep under hold wide or 5 xor rise + under hold wide or 8 xor rise)
+        echo (wide or 9 xor rise + more xor glow keep deep under hold wide or 5 xor rise + wide or 4 xor)
+        echo (more xor glow turn deep under hold wide or + hold wide or keep + glow 8 more fall + 7 keep or deep spin)
+        echo (wide or 8 xor rise + 6 not glow spin + xor rise + xor glow keep deep under hold wide + xor glow 6 deep under hold wide)
+        echo (xor rise + more xor glow + more xor glow + more xor glow (deep under hold wide or 4 xor rise) deep under hold wide or (xor rise) xor rise + hold wide or 9)
+        echo (glow 2 more fall + and wide 6 over less 1 + (more xor glow 4 deep under hold wide or) not glow spin + wide or (and wide 2 over less keep) xor rise + glow (and wide 5 over less 5) more fall)
+        echo ((xor glow 1 deep under hold wide or 4) over 5 more fall + glow 2 deep under hold + more xor glow + hold wide or 6 + xor rise)
+        echo (deep under hold wide or 1 xor rise + deep under hold wide or keep xor rise + 6 keep or deep spin)
+        echo (xor rise + keep not glow spin + xor glow (deep under hold wide or 8 xor rise) deep under hold wide + turn not glow spin + under hold wide or 1 xor rise)
+        echo (more xor glow 4 deep under hold + wide or 1 xor rise + wide or (glow 1 more fall) xor rise)
+        echo (glow 5 more fall + wide or 8 xor rise + more xor glow + xor glow 2 deep under hold wide)
+        echo (glow keep more fall + more xor glow 3 deep under hold + and wide (deep under hold wide or (more xor glow turn deep under hold) xor rise) over less (wide or 1 xor) + 8 keep or deep spin)

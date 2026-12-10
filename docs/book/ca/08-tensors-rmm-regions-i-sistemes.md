@@ -59,7 +59,7 @@ A més d'`RMM1` i `RMM2`, quan estàs processant un paquet de xarxa extern, un f
 processar trama String => Result
 processar trama cru    =
   with region 64_KB do
-    netes = map netejar linia (dividir linies cru)
+    netes = (dividir linies cru) map netejar linia
     comptar valids netes
 ```
 
@@ -211,7 +211,7 @@ fn :: sumar bytes Int Metriques => Int
 
 fn :: generar informe [String] => String
       generar informe rutes    =
-        metriques = ||map analitzar fitxer rutes
+        metriques = rutes ||map analitzar fitxer
         || map formatar metrica metriques -> files
         || fold sumar linies 0 metriques  -> total_l
         || fold sumar bytes 0 metriques   -> total_b

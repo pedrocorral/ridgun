@@ -7,7 +7,7 @@
 --   2
 
 fn :: total [Int] => Int
-      total xs =  xs fold 0 (s x => s + x)
+      total xs =  xs fold (s x => s + x) 0
 
 fn :: main => ()
       main =

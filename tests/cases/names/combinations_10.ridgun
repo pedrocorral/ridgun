@@ -1,0 +1,140 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: generated (tests/gen/names-combinations.sh, seed 10): 20 names made of the same words, among them `not`, `or`, `and` and `xor`; a name of 12 words, names that are pieces of it and other names; locals named with words that are no later word of a name; each call is read as the longest name written whole in its place, and each value says which function took which operands
+-- source: ADR-0031 rules 1 to 4; the user, 2026-12-09
+-- expect-output:
+--   129055
+--   12000
+--   13009
+--   14108
+--   15221
+--   16003
+--   17016
+--   120383
+--   19022
+--   20019
+--   21000
+--   22000
+--   23000
+--   80040
+--   25003
+--   26000
+--   27029
+--   28027
+--   29008
+--   94462
+--   92059
+--   11473
+--   74028
+--   177539
+--   75009
+--   121352
+--   267336
+--   216438
+--   416668
+--   64394
+--   107134
+--   162271
+--   67170
+--   234334
+--   91014
+
+op :: wide fall fall over or spin wide Int hold Int less Int fall fall Int over => Int
+      wide fall fall over or spin wide p1 hold p2 less p3 fall fall p4 over =  11000 + 1 * p1 + 2 * p2 + 3 * p3 + 4 * p4
+
+fn :: fall fall over or => Int
+      fall fall over or =  12000
+
+op :: over or spin wide Int hold Int => Int
+      over or spin wide p1 hold p2 =  13000 + 1 * p1 + 2 * p2
+
+op :: fall fall Int over => Int
+      fall fall p1 over =  14000 + 1 * p1
+
+op :: hold Int less Int fall fall Int over => Int
+      hold p1 less p2 fall fall p3 over =  15000 + 1 * p1 + 2 * p2 + 3 * p3
+
+op :: fall Int over => Int
+      fall p1 over =  16000 + 1 * p1
+
+op :: less Int fall fall Int over => Int
+      less p1 fall fall p2 over =  17000 + 1 * p1 + 2 * p2
+
+op :: hold Int less Int => Int
+      hold p1 less p2 =  18000 + 1 * p1 + 2 * p2
+
+op :: hold Int less Int fall => Int
+      hold p1 less p2 fall =  19000 + 1 * p1 + 2 * p2
+
+op :: fall over or spin wide Int hold Int => Int
+      fall over or spin wide p1 hold p2 =  20000 + 1 * p1 + 2 * p2
+
+fn :: wide fall fall => Int
+      wide fall fall =  21000
+
+fn :: wide fall fall over or => Int
+      wide fall fall over or =  22000
+
+fn :: fall over or spin => Int
+      fall over or spin =  23000
+
+op :: wide Int hold Int less => Int
+      wide p1 hold p2 less =  24000 + 1 * p1 + 2 * p2
+
+op :: fall over or spin wide Int hold Int less => Int
+      fall over or spin wide p1 hold p2 less =  25000 + 1 * p1 + 2 * p2
+
+fn :: turn more deep over => Int
+      turn more deep over =  26000
+
+op :: Int turn deep Int or Int => Int
+      p1 turn deep p2 or p3 =  27000 + 1 * p1 + 2 * p2 + 3 * p3
+
+op :: glow Int or more Int less glow => Int
+      glow p1 or more p2 less glow =  28000 + 1 * p1 + 2 * p2
+
+op :: deep keep more turn wide Int => Int
+      deep keep more turn wide p1 =  29000 + 1 * p1
+
+op :: under hold Int glow Int wide => Int
+      under hold p1 glow p2 wide =  30000 + 1 * p1 + 2 * p2
+
+fn :: main => ()
+      main =
+        under = 108
+        rise = 114
+        echo (wide fall fall over or spin wide (hold 9 less 7) hold (turn more deep over) less (fall 4 over) fall fall 5 over)
+        echo (fall fall over or)
+        echo (over or spin wide 7 hold 1)
+        echo (fall fall under over)
+        echo (hold 2 less under fall fall 1 over)
+        echo (fall 3 over)
+        echo (less 8 fall fall 4 over)
+        echo (hold (1 turn deep 4 or (fall over or spin wide rise hold 3 less)) less 7)
+        echo (hold 6 less 8 fall)
+        echo (fall over or spin wide 5 hold 7)
+        echo (wide fall fall)
+        echo (wide fall fall over or)
+        echo (fall over or spin)
+        echo (wide 6 hold (glow 3 or more 7 less glow) less)
+        echo (fall over or spin wide 1 hold 1 less)
+        echo (turn more deep over)
+        echo (4 turn deep 2 or 7)
+        echo (glow 9 or more 9 less glow)
+        echo (deep keep more turn wide 8)
+        echo (under hold (turn more deep over) glow (hold 3 less rise fall) wide)
+        echo (wide fall fall over or spin wide 1 hold 2 less (2 turn deep 1 or 2) fall fall 6 over)
+        echo (wide fall fall over or spin wide 6 hold 7 less 7 fall fall under over)
+        echo (wide fall fall over or spin wide 8 hold 2 less (wide fall fall) fall fall 4 over)
+        echo (fall over or spin wide rise hold under + wide 9 hold 8 less + fall over or spin wide rise hold 5 less + less 6 fall fall (fall 6 over) over + 7 turn deep (fall 4 over) or 9)
+        echo (fall fall over or + wide fall fall over or + wide fall fall + fall over or spin wide 5 hold 2)
+        echo (over or spin wide under hold 3 + fall fall 3 over + turn more deep over + fall over or spin + less 7 fall fall (fall fall rise over) over)
+        echo (hold 1 less 9 fall fall (wide fall fall over or) over + wide (hold (fall over or spin wide 6 hold 4) less 2 fall) hold 3 less + wide fall fall + 5 turn deep rise or (fall over or spin wide 8 hold 6 less))
+        echo (wide fall fall over or spin wide 8 hold 2 less (deep keep more turn wide 5) fall fall 4 over + fall fall over or + (deep keep more turn wide 5) turn deep 7 or 8 + under hold under glow rise wide + fall over or spin wide 8 hold 4)
+        echo (fall over or spin wide rise hold 1 + hold 6 less ((fall over or spin wide rise hold 4) turn deep (under hold 5 glow 9 wide) or (hold 1 less 6 fall fall 7 over)) fall fall (wide fall fall) over + fall fall 6 over)
+        echo (turn more deep over + 3 turn deep 9 or 2 + wide fall fall over or spin wide 5 hold 7 less under fall fall 6 over)
+        echo (fall over or spin wide 2 hold 9 + wide fall fall over or + fall over or spin + turn more deep over + fall rise over)
+        echo (wide 1 hold (fall over or spin wide (fall fall 2 over) hold 3 less) less + wide fall fall over or + hold 8 less rise fall fall 6 over + fall over or spin)
+        echo (less 9 fall fall 6 over + hold 8 less 6 fall fall 7 over + fall fall under over + wide fall fall)
+        echo ((fall over or spin) turn deep rise or 6 + wide fall fall + wide 1 hold (fall over or spin wide 6 hold (over or spin wide 6 hold 4)) less + wide 5 hold 7 less + fall over or spin)
+        echo (wide fall fall + hold 6 less 4 + turn more deep over + turn more deep over)

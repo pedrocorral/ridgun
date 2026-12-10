@@ -1,0 +1,133 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: generated (tests/gen/names-combinations.sh, seed 2): 19 names made of the same words, among them `not`, `or`, `and` and `xor`; a name of 20 words, names that are pieces of it and other names; locals named with words that are no later word of a name; each call is read as the longest name written whole in its place, and each value says which function took which operands
+-- source: ADR-0031 rules 1 to 4; the user, 2026-12-09
+-- expect-output:
+--   36057
+--   12016
+--   13006
+--   14002
+--   15000
+--   16000
+--   17000
+--   18008
+--   19000
+--   20000
+--   21005
+--   22006
+--   23015
+--   24009
+--   25000
+--   59000
+--   81021
+--   28005
+--   29000
+--   11029
+--   11052
+--   35043
+--   138014
+--   98040
+--   77062
+--   99015
+--   58030
+--   69010
+--   202023
+--   73000
+--   74070
+--   63044
+--   122026
+--   169088
+
+op :: deep Int not over glow Int rise less less turn deep or Int over Int rise fall under glow rise keep fall wide not => Int
+      deep p1 not over glow p2 rise less less turn deep or p3 over p4 rise fall under glow rise keep fall wide not =  11000 + 1 * p1 + 2 * p2 + 3 * p3 + 4 * p4
+
+op :: less turn deep or Int over Int rise => Int
+      less turn deep or p1 over p2 rise =  12000 + 1 * p1 + 2 * p2
+
+op :: over Int rise fall under glow rise keep => Int
+      over p1 rise fall under glow rise keep =  13000 + 1 * p1
+
+op :: over Int rise fall under => Int
+      over p1 rise fall under =  14000 + 1 * p1
+
+fn :: glow rise keep => Int
+      glow rise keep =  15000
+
+fn :: rise fall under glow rise keep fall wide => Int
+      rise fall under glow rise keep fall wide =  16000
+
+fn :: under glow rise keep fall wide not => Int
+      under glow rise keep fall wide not =  17000
+
+op :: deep or Int over Int rise => Int
+      deep or p1 over p2 rise =  18000 + 1 * p1 + 2 * p2
+
+fn :: rise fall under glow rise keep fall wide not => Int
+      rise fall under glow rise keep fall wide not =  19000
+
+fn :: rise fall under glow rise keep => Int
+      rise fall under glow rise keep =  20000
+
+op :: rise less less turn deep or Int => Int
+      rise less less turn deep or p1 =  21000 + 1 * p1
+
+op :: over Int rise fall under glow => Int
+      over p1 rise fall under glow =  22000 + 1 * p1
+
+op :: or Int over Int rise fall under => Int
+      or p1 over p2 rise fall under =  23000 + 1 * p1 + 2 * p2
+
+op :: glow Int rise less => Int
+      glow p1 rise less =  24000 + 1 * p1
+
+fn :: xor over fall => Int
+      xor over fall =  25000
+
+op :: deep keep Int spin => Int
+      deep keep p1 spin =  26000 + 1 * p1
+
+op :: Int turn glow Int hold Int less => Int
+      p1 turn glow p2 hold p3 less =  27000 + 1 * p1 + 2 * p2 + 3 * p3
+
+op :: glow xor Int more => Int
+      glow xor p1 more =  28000 + 1 * p1
+
+fn :: under more xor => Int
+      under more xor =  29000
+
+fn :: main => ()
+      main =
+        echo (deep (xor over fall) not over glow 8 rise less less turn deep or 3 over 8 rise fall under glow rise keep fall wide not)
+        echo (less turn deep or 8 over 4 rise)
+        echo (over 6 rise fall under glow rise keep)
+        echo (over 2 rise fall under)
+        echo (glow rise keep)
+        echo (rise fall under glow rise keep fall wide)
+        echo (under glow rise keep fall wide not)
+        echo (deep or 4 over 2 rise)
+        echo (rise fall under glow rise keep fall wide not)
+        echo (rise fall under glow rise keep)
+        echo (rise less less turn deep or 5)
+        echo (over 6 rise fall under glow)
+        echo (or 9 over 3 rise fall under)
+        echo (glow 9 rise less)
+        echo (xor over fall)
+        echo (deep keep (over (rise fall under glow rise keep) rise fall under glow rise keep) spin)
+        echo ((rise fall under glow rise keep) turn glow (under glow rise keep fall wide not) hold 7 less)
+        echo (glow xor 5 more)
+        echo (under more xor)
+        echo (deep 6 not over glow 6 rise less less turn deep or 1 over 2 rise fall under glow rise keep fall wide not)
+        echo (deep 3 not over glow 2 rise less less turn deep or 7 over 6 rise fall under glow rise keep fall wide not)
+        echo (deep (glow 2 rise less) not over glow 2 rise less less turn deep or 7 over 4 rise fall under glow rise keep fall wide not)
+        echo (over (deep keep 6 spin) rise fall under glow + rise fall under glow rise keep fall wide + under more xor + deep keep 8 spin + rise fall under glow rise keep fall wide not)
+        echo (over 5 rise fall under glow + glow rise keep + less turn deep or 3 over 5 rise + deep keep 6 spin + or 6 over 5 rise fall under)
+        echo (deep 9 not over glow 7 rise less less turn deep or 2 over 3 rise fall under glow rise keep fall wide not + over 9 rise fall under + deep keep 8 spin + deep keep 4 spin)
+        echo (rise fall under glow rise keep fall wide not + glow rise keep + or 3 over (rise less less turn deep or 6) rise fall under)
+        echo (rise fall under glow rise keep fall wide not + deep or 7 over 9 rise + rise less less turn deep or 5)
+        echo (glow 1 rise less + glow xor 9 more + under glow rise keep fall wide not)
+        echo (rise fall under glow rise keep fall wide not + deep or 2 over 5 rise + glow xor 3 more + (rise fall under glow rise keep fall wide not) turn glow 1 hold (glow 2 rise less) less + rise fall under glow rise keep fall wide not)
+        echo (rise fall under glow rise keep + glow rise keep + rise fall under glow rise keep fall wide not + rise fall under glow rise keep fall wide not)
+        echo (deep 1 not over glow 1 rise less less turn deep or 7 over 5 rise fall under glow rise keep fall wide not + rise fall under glow rise keep fall wide not + rise less less turn deep or 5 + or 5 over 8 rise fall under)
+        echo (less turn deep or 6 over 6 rise + rise fall under glow rise keep fall wide + or 1 over 3 rise fall under + less turn deep or 5 over 7 rise)
+        echo (over 5 rise fall under glow + over 2 rise fall under glow rise keep + deep keep (xor over fall) spin + less turn deep or (glow 9 rise less) over 5 rise)
+        echo (less turn deep or 4 over 5 rise + over 3 rise fall under glow + rise fall under glow rise keep fall wide not + deep 3 not over glow (glow xor 8 more) rise less less turn deep or 1 over 6 rise fall under glow rise keep fall wide not + over (7 turn glow 3 hold 4 less) rise fall under glow)

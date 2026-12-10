@@ -31,15 +31,15 @@ main => ()
 main =
   datos = [1, 2, 3, 4, 5, 6, 7, 8]
   -- Secuencial estrito de esquerda a dereita:
-  r1 = map custoso datos
+  r1 = datos map custoso
   -- Paralelo multicore co prefixo `||`:
-  r2 = ||map custoso datos
+  r2 = datos ||map custoso
   echo r1
   echo r2
 ```
 
 - Con **`map`**, Ridgun aplica a función elemento a elemento de esquerda a dereita no fío actual (ideal para listas pequenas ou funcións con efectos de entrada/saída ordenados).
-- Con **`||map`**, o runtime de Ridgun reparte os elementos de `datos` entre os fíos traballadores do teu procesador e reconstrúe a lista final **exactamente na mesma orde**, garantindo que `||map f xs == map f xs`.
+- Con **`||map`**, o runtime de Ridgun reparte os elementos de `datos` entre os fíos traballadores do teu procesador e reconstrúe a lista final **exactamente na mesma orde**, garantindo que `xs ||map f == xs map f`.
 
 ### 2. `filter` (secuencial) e `||filter` (paralelo): Quedar só cos que cumpran unha condición
 Pásaslle unha función que devolva `Bool` (un *predicado*) e unha lista:
@@ -50,8 +50,8 @@ e positivo n   =  n > 0
 
 main => ()
 main =
-  limpos = filter e positivo [-5, 10, 0, -2, 42]
-  limpos_par = ||filter e positivo [-5, 10, 0, -2, 42]
+  limpos = [-5, 10, 0, -2, 42] filter e positivo
+  limpos_par = [-5, 10, 0, -2, 42] ||filter e positivo
   echo limpos      -- Imprime [10, 42]
   echo limpos_par  -- Imprime [10, 42]
 ```
@@ -65,7 +65,7 @@ acumular produto acc x   =  acc * x
 
 main => ()
 main =
-  echo (fold acumular produto 1 [2, 3, 4, 5])  -- 1 * 2 * 3 * 4 * 5 = 120
+  echo ([2, 3, 4, 5] fold acumular produto 1)  -- 1 * 2 * 3 * 4 * 5 = 120
 ```
 
 ### Como escribo eu a miña propia función que reciba outra función?
@@ -77,7 +77,7 @@ executar duas veces f        x =  f (f x)
 ```
 
 ### 4. Tubaxes fluídas de esquerda a dereita (`->`) — O estilo 100% Ridgun!
-Cando encadeas varias transformacións (`map`, `filter`, `fold` ou as túas propias funcións e operadores `op ::`), aniñar parénteses de dereita a esquerda (`compact l (filter g (map f xs))`) obrígache a ler de dentro cara a fóra.
+Cando encadeas varias transformacións (`map`, `filter`, `fold` ou as túas propias funcións e operadores `op ::`), aniñar parénteses de dereita a esquerda (`compact l (filter (map xs f) g)`) obrígache a ler de dentro cara a fóra.
 
 En Ridgun, o **estilo idiomático recomendado (`2b`)** lese de esquerda a dereita co operador de tubaxe **`->`**, onde **o que vén da esquerda entra sempre como primeiro argumento** da función ou `op ::` seguinte:
 
@@ -101,10 +101,10 @@ fn :: procesar con sesion => [Int]
       procesar con sesion =
         base      = 10
         bono      = 3
-        sumados   = map (x => x + base) [1, 2, 3]
-        filtrados = filter (x => x >= bono) [1, 2, 3, 4]
-        total     = fold (acc x => acc + x + bono) 0 [1, 2, 3]
-        pares     = map ((a b) => a + b + base) [(1, 2), (3, 4)]
+        sumados   = [1, 2, 3] map (x => x + base)
+        filtrados = [1, 2, 3, 4] filter (x => x >= bono)
+        total     = [1, 2, 3] fold (acc x => acc + x + bono) 0
+        pares     = [(1, 2), (3, 4)] map ((a b) => a + b + base)
         sumados :: filtrados :: [total] :: pares
 ```
 
@@ -114,10 +114,10 @@ Cinco regras manteñen as lambdas limpas e sen ambigüidade:
 - **Varios parámetros fronte a tupla (`(a b => ...)` vs. `((a b) => ...)`)**: `(acc x => ...)` recibe dous parámetros separados; `((a b) => ...)` recibe unha soa tupla e desestrutúraa.
 - **Corpo de varias liñas**: se pos un salto de liña tras `=>`, podes escribir un bloque sangrado de varios pasos antes do `)` de peche:
   ```ridgun
-  dobres = map (x =>
+  dobres = [1, 2, 3] map (x =>
     paso = x * 2
     paso + base
-  ) [1, 2, 3]
+  )
   ```
 - **Maiúsculas fronte a minúsculas**: `(Conn => Conn)` é un tipo de función (inicial maiúscula) e `(conn => conn)` é un valor lambda (inicial minúscula).
 

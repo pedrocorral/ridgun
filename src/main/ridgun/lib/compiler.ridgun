@@ -1928,7 +1928,7 @@ fn :: shadow name String (RNameMap Bool) [String] => String
         | otherwise           => n
 
 fn :: shadow exprs [RExpr] (RNameMap Bool) [String] => [RExpr]
-      shadow exprs es names locals =  map (e => shadow expr e names locals) es
+      shadow exprs es names locals =  es map (e => shadow expr e names locals)
 
 fn :: shadow expr RExpr (RNameMap Bool) [String] => RExpr
       shadow expr (EVar v) names locals             =  EVar (shadow name v names locals)
@@ -2651,7 +2651,7 @@ fn :: inline leaf call check String [RExpr] [RInlineExprEntry] => RExpr
         | otherwise => ECall fname args1
 
 fn :: inline leaf expr list [RExpr] [RInlineExprEntry] => [RExpr]
-      inline leaf expr list es tbl = map (e => inline leaf expr e tbl) es
+      inline leaf expr list es tbl = es map (e => inline leaf expr e tbl)
 
 fn :: inline leaf expr RExpr              [RInlineExprEntry] => RExpr
       inline leaf expr (ECall fname args) tbl                =
@@ -2845,7 +2845,7 @@ fn :: bind pat list cg sigs [RPattern] (RNameMap RCgSig) => RNameMap RCgSig
       bind pat list cg sigs (p:ps) sigs = bind pat list cg sigs ps (bind pat cg sigs p sigs)
 
 fn :: prep expr list [RExpr] (RNameMap RCgSig) => [RExpr]
-      prep expr list es sigs =  map (e => prep expr e sigs) es
+      prep expr list es sigs =  es map (e => prep expr e sigs)
 
 fn :: is non tuple expr RExpr              => Bool
       is non tuple expr (EInt _)           =  True
@@ -3813,7 +3813,7 @@ fn :: take reads some [String] => Bool
         | otherwise => True
 
 fn :: take exprs [RExpr] String (RNameMap Int) (RNameMap Int) => [RExpr]
-      take exprs es r fam fm =  map (e => take expr e r fam fm) es
+      take exprs es r fam fm =  es map (e => take expr e r fam fm)
 
 -- The rewrite: `g r` for a takeable getter becomes `#take g` applied to r.
 fn :: take expr RExpr String (RNameMap Int) (RNameMap Int) => RExpr
@@ -3952,7 +3952,7 @@ fn :: move expr RExpr (RNameMap Bool) (RNameMap Int) => RExpr
         | move callee ok f (list len args) fam => ECall f (move args args (non neg int (str int map lookup fam ("#b " + f))) 0 once fam [])
         | otherwise => ECall f args
       move expr (EBin OpConcat l r) once fam =  EBin OpConcat (move own l once fam) (move own r once fam)
-      move expr (ETuple elems) once fam =  ETuple (map (e => move own e once fam) elems)
+      move expr (ETuple elems) once fam =  ETuple (elems map (e => move own e once fam))
       move expr e _ _ =  e
 
 fn :: move bump (RNameMap Int) String => RNameMap Int
@@ -4057,7 +4057,7 @@ fn :: move branch RGuard (RNameMap Bool) (RNameMap Int) => RGuard
       move branch (GuardBranch c b) once fam =  GuardBranch c (move body b once fam)
 
 fn :: move branches [RGuard] (RNameMap Bool) (RNameMap Int) => [RGuard]
-      move branches gs once fam =  map (g => move branch g once fam) gs
+      move branches gs once fam =  gs map (g => move branch g once fam)
 
 fn :: move body RExpr (RNameMap Bool) (RNameMap Int) => RExpr
       move body (EBlock stmts) once fam =  EBlock (move stmts stmts [] once fam)
@@ -4102,7 +4102,7 @@ fn :: move once case RFnCase String (RNameMap Int) => RFnCase
         cands = (move let names everything []) :: owned :: (move part names pats [])
         once = move pick once cands uses binders NameMapEmpty
         outside = move count uses [body] NameMapEmpty
-        FnCase pats (map (g => move fuse branch g cands binders outside once fam) guards) (move body body (move fuse once body cands binders once) fam)
+        FnCase pats (guards map (g => move fuse branch g cands binders outside once fam)) (move body body (move fuse once body cands binders once) fam)
 
 -- ── OPT-023: the only use of a name moves instead of cloning ──────────────
 -- `st1 = f st x` clones `st` into the argument, so the callee sees two owners and an in-place
@@ -4115,7 +4115,7 @@ fn :: move once case RFnCase String (RNameMap Int) => RFnCase
 -- constructors. Not rewritten: conditions of guards (a failed guard goes on to the next clause, which
 -- would read the name again), the right sides of `where`, and anything below a call.
 fn :: move once cases [RFnCase] String (RNameMap Int) => [RFnCase]
-      move once cases cs name fam =  map (c => move once case c name fam) cs
+      move once cases cs name fam =  cs map (c => move once case c name fam)
 
 -- ── Tensor element access by element kind (FR-COMP-020) ──────
 -- The type checker reports the element kind of each tensor variable
@@ -5155,16 +5155,19 @@ fn :: lower adt ctor call RNativeEnv [RExpr] [String] Int Int Int Int RNativeCod
         nc emit st1 (NMakeAdt off slen sp count) (sp + count + 1)
 
 -- ── Calls of a function value; map, filter, fold; partial calls ──
+-- `map`, `filter` and `fold` take the collection first, as declared (builtins.ridgun, `list fn
+-- rows`); the routines of the runtime keep the function in the first slot, so each lowering puts
+-- the operands into the slots the routine reads.
 
 fn :: select par collection builtin RNativeEnv String [RExpr] [String] => Int
       select par collection builtin env fname v bound_locals =  v ->
-        | (EVar callee_fn):(_:[]) and (fname == "||map" or fname == "par_map") and (lookup local bound_locals callee_fn) < 0 and (env fn arity env callee_fn) > 0 and (not (env fn is heavy env callee_fn)) => 53
-        | (EVar callee_fn):(_:[]) and (fname == "||filter" or fname == "par_filter") and (lookup local bound_locals callee_fn) < 0 and (env fn arity env callee_fn) > 0 and (not (env fn is heavy env callee_fn)) => 55
+        | _:((EVar callee_fn):[]) and (fname == "||map" or fname == "par_map") and (lookup local bound_locals callee_fn) < 0 and (env fn arity env callee_fn) > 0 and (not (env fn is heavy env callee_fn)) => 53
+        | _:((EVar callee_fn):[]) and (fname == "||filter" or fname == "par_filter") and (lookup local bound_locals callee_fn) < 0 and (env fn arity env callee_fn) > 0 and (not (env fn is heavy env callee_fn)) => 55
         | otherwise => call id of fname
 
 fn :: lower map or closure map RNativeEnv String [RExpr] [String] Int RNativeCode => RNativeCode
-      lower map or closure map env fname (fn_e:list_e:[]) bound_locals sp st =  fn_e ->
-        | EVar target_fn and (lookup local bound_locals target_fn) < 0 and (env fn arity env target_fn) == 1 and (select par collection builtin env fname [EVar target_fn, list_e] bound_locals) == 53 =>
+      lower map or closure map env fname (list_e:(fn_e:[])) bound_locals sp st =  fn_e ->
+        | EVar target_fn and (lookup local bound_locals target_fn) < 0 and (env fn arity env target_fn) == 1 and (select par collection builtin env fname [list_e, EVar target_fn] bound_locals) == 53 =>
           fid = env fn id env target_fn
           loop_lbl = nc lbl st
           done_lbl = loop_lbl + 1
@@ -5173,7 +5176,7 @@ fn :: lower map or closure map RNativeEnv String [RExpr] [String] Int RNativeCod
           ins = [NStoreSlot sp, NMakeList (sp + 1) 0, NStoreSlot (sp + 1), NLabel loop_lbl, NMatchNonEmpty sp, NJumpIfZero done_lbl, NListHead sp, NStoreSlot (sp + 2), NCallFn fid (sp + 2) 1, NStoreSlot (sp + 2), NMakeList (sp + 2) 1, NBinOp 14 (sp + 1), NStoreSlot (sp + 1), NListTail sp, NStoreSlot sp, NJump loop_lbl, NLabel done_lbl, NClearLocals sp (sp + 1), NClearLocals (sp + 2) (sp + 3), NMoveSlot (sp + 1)]
           nc emit list st1 ins (sp + 3)
         | otherwise =>
-          | (select par collection builtin env fname [fn_e, list_e] bound_locals) == 54 =>
+          | (select par collection builtin env fname [list_e, fn_e] bound_locals) == 54 =>
             par_off = env str off env "__rg_par_eval__"
             plain_lbl = nc lbl st
             loop_lbl = plain_lbl + 1
@@ -5184,7 +5187,7 @@ fn :: lower map or closure map RNativeEnv String [RExpr] [String] Int RNativeCod
             ins_par_clos = [NMatchTuple sp 2, NJumpIfZero plain_lbl, NMakeList (sp + 2) 0, NStoreSlot (sp + 2), NLabel loop_lbl, NMatchNonEmpty (sp + 1), NJumpIfZero done_lbl, NCloneSlot sp, NStoreSlot (sp + 3), NListHead (sp + 1), NStoreSlot (sp + 4), NMakeTuple (sp + 3) 2, NStoreSlot (sp + 3), NMakeList (sp + 3) 1, NBinOp 14 (sp + 2), NStoreSlot (sp + 2), NListTail (sp + 1), NStoreSlot (sp + 1), NJump loop_lbl, NLabel done_lbl, NLoadStrLit par_off 15, NStoreSlot (sp + 3), NMoveSlot (sp + 2), NStoreSlot (sp + 4), NCallBuiltin 54 (sp + 3) 2, NStoreSlot (sp + 2), NClearLocals sp (sp + 2), NClearLocals (sp + 3) (sp + 5), NMoveSlot (sp + 2), NJump after_lbl, NLabel plain_lbl, NCallBuiltin 54 sp 2, NLabel after_lbl]
             nc emit list st1 ins_par_clos (sp + 6)
           | otherwise =>
-            bid = select par collection builtin env fname [fn_e, list_e] bound_locals
+            bid = select par collection builtin env fname [list_e, fn_e] bound_locals
             plain_lbl = nc lbl st
             loop_lbl = plain_lbl + 1
             done_lbl = plain_lbl + 2
@@ -5200,8 +5203,8 @@ fn :: lower map or closure map RNativeEnv String [RExpr] [String] Int RNativeCod
         nc emit st1 (NCallBuiltin bid sp count) (sp + count + 1)
 
 fn :: lower filter or closure filter RNativeEnv String [RExpr] [String] Int RNativeCode => RNativeCode
-      lower filter or closure filter env fname (fn_e:list_e:[]) bound_locals sp st =  fn_e ->
-        | EVar target_fn and (lookup local bound_locals target_fn) < 0 and (env fn arity env target_fn) == 1 and (select par collection builtin env fname [EVar target_fn, list_e] bound_locals) == 55 =>
+      lower filter or closure filter env fname (list_e:(fn_e:[])) bound_locals sp st =  fn_e ->
+        | EVar target_fn and (lookup local bound_locals target_fn) < 0 and (env fn arity env target_fn) == 1 and (select par collection builtin env fname [list_e, EVar target_fn] bound_locals) == 55 =>
           fid = env fn id env target_fn
           loop_lbl = nc lbl st
           skip_lbl = loop_lbl + 1
@@ -5211,7 +5214,7 @@ fn :: lower filter or closure filter RNativeEnv String [RExpr] [String] Int RNat
           ins = [NStoreSlot sp, NMakeList (sp + 1) 0, NStoreSlot (sp + 1), NLabel loop_lbl, NMatchNonEmpty sp, NJumpIfZero done_lbl, NListHead sp, NStoreSlot (sp + 2), NCallFn fid (sp + 2) 1, NAsBool, NJumpIfZero skip_lbl, NListHead sp, NStoreSlot (sp + 2), NMakeList (sp + 2) 1, NBinOp 14 (sp + 1), NStoreSlot (sp + 1), NLabel skip_lbl, NListTail sp, NStoreSlot sp, NJump loop_lbl, NLabel done_lbl, NClearLocals sp (sp + 1), NClearLocals (sp + 2) (sp + 3), NMoveSlot (sp + 1)]
           nc emit list st1 ins (sp + 3)
         | otherwise =>
-          | (select par collection builtin env fname [fn_e, list_e] bound_locals) == 56 =>
+          | (select par collection builtin env fname [list_e, fn_e] bound_locals) == 56 =>
             par_off = env str off env "__rg_par_eval__"
             plain_lbl = nc lbl st
             pack_lbl = plain_lbl + 1
@@ -5225,7 +5228,7 @@ fn :: lower filter or closure filter RNativeEnv String [RExpr] [String] Int RNat
             ins_par_filt = [NMatchTuple sp 2, NJumpIfZero plain_lbl, NMakeList (sp + 2) 0, NStoreSlot (sp + 2), NCloneSlot (sp + 1), NStoreSlot (sp + 3), NLabel pack_lbl, NMatchNonEmpty (sp + 3), NJumpIfZero eval_lbl, NCloneSlot sp, NStoreSlot (sp + 4), NListHead (sp + 3), NStoreSlot (sp + 5), NMakeTuple (sp + 4) 2, NStoreSlot (sp + 4), NMakeList (sp + 4) 1, NBinOp 14 (sp + 2), NStoreSlot (sp + 2), NListTail (sp + 3), NStoreSlot (sp + 3), NJump pack_lbl, NLabel eval_lbl, NLoadStrLit par_off 15, NStoreSlot (sp + 4), NMoveSlot (sp + 2), NStoreSlot (sp + 5), NCallBuiltin 54 (sp + 4) 2, NStoreSlot (sp + 3), NMakeList (sp + 2) 0, NStoreSlot (sp + 2), NLabel zip_lbl, NMatchNonEmpty (sp + 1), NJumpIfZero done_lbl, NListHead (sp + 3), NAsBool, NJumpIfZero skip_lbl, NListHead (sp + 1), NStoreSlot (sp + 4), NMakeList (sp + 4) 1, NBinOp 14 (sp + 2), NStoreSlot (sp + 2), NLabel skip_lbl, NListTail (sp + 1), NStoreSlot (sp + 1), NListTail (sp + 3), NStoreSlot (sp + 3), NJump zip_lbl, NLabel done_lbl, NClearLocals sp (sp + 2), NClearLocals (sp + 3) (sp + 6), NMoveSlot (sp + 2), NJump after_lbl, NLabel plain_lbl, NCallBuiltin 56 sp 2, NLabel after_lbl]
             nc emit list st1 ins_par_filt (sp + 7)
           | otherwise =>
-            bid = select par collection builtin env fname [fn_e, list_e] bound_locals
+            bid = select par collection builtin env fname [list_e, fn_e] bound_locals
             plain_lbl = nc lbl st
             loop_lbl = plain_lbl + 1
             skip_lbl = plain_lbl + 2
@@ -5242,7 +5245,7 @@ fn :: lower filter or closure filter RNativeEnv String [RExpr] [String] Int RNat
         nc emit st1 (NCallBuiltin bid sp count) (sp + count + 1)
 
 fn :: lower fold or closure fold RNativeEnv [RExpr] [String] Int RNativeCode => RNativeCode
-      lower fold or closure fold env (fn_e:init_e:list_e:[]) bound_locals sp st =  fn_e ->
+      lower fold or closure fold env (list_e:(fn_e:(init_e:[]))) bound_locals sp st =  fn_e ->
         | EVar target_fn and (lookup local bound_locals target_fn) < 0 and (env fn arity env target_fn) == 2 =>
           fid = env fn id env target_fn
           loop_lbl = nc lbl st
@@ -5451,7 +5454,7 @@ fn :: real bits leaf RExpr => RExpr
 -- A tensor stores raw 64-bit words. A `Real` element of a tensor literal
 -- is stored as its bits (`NRealToBits`); an `Int` passes unchanged.
 fn :: real bits leaves [RExpr] => [RExpr]
-      real bits leaves es =  map (e => real bits leaf e) es
+      real bits leaves es =  es map (e => real bits leaf e)
 
 -- Every operand of an einsum is a tensor of Reals: a variable, or an expression whose kind
 -- `show tensor kind` knows (a product `a @ b` inside `a @ b @ c`, a call); up to 1.1.11 only
@@ -6001,8 +6004,8 @@ fn :: cmm last use wheres [RWhereBind] RExpr Int (RNameMap Int) => RNameMap Int
         cmm last use wheres wbs body (i + 1) (cmm last use names (cmm expr vars e [v]) i m)
 
 fn :: lower where cmm RNativeEnv [RWhereBind] RExpr [String] [String] Int RNativeCode => RNativeCode
-      lower where cmm env binds body bound_locals scope_vars sp st =
-        lower where cmm at env binds body (cmm last use wheres binds body 0 NameMapEmpty) 0 bound_locals scope_vars sp st
+      lower where cmm env wbinds body bound_locals scope_vars sp st =
+        lower where cmm at env wbinds body (cmm last use wheres wbinds body 0 NameMapEmpty) 0 bound_locals scope_vars sp st
 
 fn :: all exprs par eval RNativeEnv [RExpr] [String] => Bool
       all exprs par eval _ [] _ = True
@@ -6278,8 +6281,8 @@ fn :: lower expr RNativeEnv RExpr [String] Int RNativeCode => RNativeCode
         end_lbl = nc lbl st
         st1 = nc set lbl st (end_lbl + 1)
         lower expr guards env guards bound_locals end_lbl sp st1
-      lower expr env (EWhere body binds) bound_locals sp st =
-        lower where cmm env binds body bound_locals [] sp st
+      lower expr env (EWhere body wbinds) bound_locals sp st =
+        lower where cmm env wbinds body bound_locals [] sp st
       lower expr env (EParPipe branches) bound_locals sp st =
         | (list len branches) >= 2 and (all exprs par eval env branches bound_locals) =>
           count = list len branches
@@ -6391,8 +6394,8 @@ fn :: lower tail where cmm at RNativeEnv [RWhereBind] RExpr (RNameMap Int) Int [
         lower tail where cmm at env wbs body last_use (idx + 1) bound_locals scope_vars sp st3
 
 fn :: lower tail where cmm RNativeEnv [RWhereBind] RExpr [String] [String] Int RNativeCode => RNativeCode
-      lower tail where cmm env binds body bound_locals scope_vars sp st =
-        lower tail where cmm at env binds body (cmm last use wheres binds body 0 NameMapEmpty) 0 bound_locals scope_vars sp st
+      lower tail where cmm env wbinds body bound_locals scope_vars sp st =
+        lower tail where cmm at env wbinds body (cmm last use wheres wbinds body 0 NameMapEmpty) 0 bound_locals scope_vars sp st
 
 -- Self tail call: a parameter passed as a plain argument and read again by a
 -- later argument (`loop r (acc + field r)`) is moved into its argument slot
@@ -6600,8 +6603,8 @@ fn :: lower tail return expr RNativeEnv RExpr [String] [String] [String] Int RNa
 fn :: lower tail return cmm RNativeEnv RExpr [String] [String] Int RNativeCode => RNativeCode
       lower tail return cmm env (EBlock stmts) bound_locals scope_vars sp st =
         lower tail stmts cmm env stmts bound_locals scope_vars sp st
-      lower tail return cmm env (EWhere body binds) bound_locals scope_vars sp st =
-        lower tail where cmm env binds body bound_locals scope_vars sp st
+      lower tail return cmm env (EWhere body wbinds) bound_locals scope_vars sp st =
+        lower tail where cmm env wbinds body bound_locals scope_vars sp st
       lower tail return cmm env expr bound_locals scope_vars sp st =  expr ->
         | ECall fname args and (call id of fname) < 0 and fname == (env fn name env) and (list len args) == (env arity env) and (lookup local bound_locals fname) < 0 =>
           arity = env arity env
@@ -7717,7 +7720,7 @@ fn :: cpu flat rows cases [RFnCase] [Int] => [RFnCase]
 
 fn :: cpu self call RExpr String => RExpr
       cpu self call e name =  e ->
-        | ECall f args and f == name => ECall (name + "_cpuportable") (map (a => cpu self call a name) args)
+        | ECall f args and f == name => ECall (name + "_cpuportable") (args map (a => cpu self call a name))
         | otherwise => expr map kids e (x => cpu self call x name)
 
 -- The portable form of a loop repeats itself, not through `:cpu:`.
@@ -7821,10 +7824,10 @@ fn :: build for target RTarget RNativeProg String String String => Int
 -- each back end read them at fixed places of the pool, so wasm32 answered `Linux` and `X86_64`.
 fn :: on target RTarget RNativeProg => RNativeProg
       on target tg (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
-        NativeProg main_fid spawn_fid call2_fid binop_fid (map (f => on target fn tg f) fns) rodata_str
+        NativeProg main_fid spawn_fid call2_fid binop_fid (fns map (f => on target fn tg f)) rodata_str
 
 fn :: on target fn RTarget RNativeFn => RNativeFn
-      on target fn tg (NativeFn fid name arity nslots instrs) =  NativeFn fid name arity nslots (map (i => on target instr tg i) instrs)
+      on target fn tg (NativeFn fid name arity nslots instrs) =  NativeFn fid name arity nslots (instrs map (i => on target instr tg i))
 
 fn :: on target instr RTarget RNativeInstr => RNativeInstr
       on target instr tg NSysOs   =  base pool ctor (target os tg)

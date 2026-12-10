@@ -12,7 +12,7 @@ fn :: bump Counter => Int
         total c
 
 fn :: spread (Int => Int) [Int] => [Int]
-      spread f xs =  ||map f xs
+      spread f xs =  xs ||map f
 
 fn :: main => ()
       main =

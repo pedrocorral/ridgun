@@ -31,7 +31,7 @@ fn :: fastest [Int] Int => Int
 fn :: verdict [Int] => String
       verdict ts =
         | (slowest ts 0) <= (fastest ts 1000000) * 2 + 50 => "four agents: even"
-        | otherwise => "four agents: uneven, ms: " + (str join (map (t => int to str t) ts) " ")
+        | otherwise => "four agents: uneven, ms: " + (str join (ts map (t => int to str t)) " ")
 
 fn :: main => ()
       main =

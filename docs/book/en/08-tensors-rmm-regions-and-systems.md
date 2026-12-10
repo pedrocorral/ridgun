@@ -59,7 +59,7 @@ Alongside `RMM1` and `RMM2`, whenever you are parsing an external network packet
 process frame String => Result
 process frame raw    =
   with region 64_KB do
-    clean = map clean line (split lines raw)
+    clean = (split lines raw) map clean line
     count valid clean
 ```
 
@@ -207,7 +207,7 @@ fn :: sum bytes Int Metrics => Int
 
 fn :: generate report [String] => String
       generate report paths    =
-        metrics = ||map analyze file paths
+        metrics = paths ||map analyze file
         || map format metric metrics -> rows
         || fold sum lines 0 metrics  -> total_l
         || fold sum bytes 0 metrics  -> total_b

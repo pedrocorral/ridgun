@@ -1,0 +1,11 @@
+-- @tests TS-COMP-001
+-- aspect: errors
+-- case: the old order `map double [1, 2]` no longer builds: `double` takes the operand that follows it (`map (double [1, 2])`), so `map` has one operand of its two (up to 1.1.31 the function came first)
+-- source: ADR-0033 point 4; FR-COMP-014
+-- expect-build-error: function 'map' called with 1 argument(s), expected 2
+
+fn :: double Int => Int
+      double x =  x * 2
+
+fn :: main => ()
+      main =  echo (map double [1, 2])

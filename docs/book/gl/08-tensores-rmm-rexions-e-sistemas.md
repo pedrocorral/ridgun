@@ -59,7 +59,7 @@ Ademais de `RMM1` e `RMM2`, cando estás procesando un paquete de rede externo, 
 procesar trama String => Result
 procesar trama cru    =
   with region 64_KB do
-    limpas = map limpar lina (dividir linas cru)
+    limpas = (dividir linas cru) map limpar lina
     contar validos limpas
 ```
 
@@ -211,7 +211,7 @@ fn :: sumar bytes Int Metricas => Int
 
 fn :: xerar informe [String] => String
       xerar informe rutas    =
-        metricas = ||map analizar ficheiro rutas
+        metricas = rutas ||map analizar ficheiro
         || map formatar metrica metricas -> filas
         || fold sumar linas 0 metricas   -> total_l
         || fold sumar bytes 0 metricas   -> total_b

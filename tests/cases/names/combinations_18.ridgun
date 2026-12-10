@@ -1,0 +1,148 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: generated (tests/gen/names-combinations.sh, seed 18): 21 names made of the same words, among them `not`, `or`, `and` and `xor`; a name of 9 words, names that are pieces of it and other names; locals named with words that are no later word of a name; each call is read as the longest name written whole in its place, and each value says which function took which operands
+-- source: ADR-0031 rules 1 to 4; the user, 2026-12-09
+-- expect-output:
+--   55281
+--   12114
+--   33216
+--   14000
+--   15110
+--   16009
+--   17007
+--   18000
+--   19000
+--   20000
+--   21029
+--   22040
+--   23000
+--   24000
+--   25000
+--   26006
+--   27342
+--   28000
+--   29039
+--   30009
+--   31000
+--   11038
+--   68024
+--   31028
+--   160029
+--   70022
+--   98203
+--   118119
+--   144138
+--   159036
+--   161392
+--   92025
+--   75159
+--   97596
+--   76020
+--   97720
+
+op :: more Int xor Int keep Int more hold hold less wide wide => Int
+      more p1 xor p2 keep p3 more hold hold less wide wide =  11000 + 1 * p1 + 2 * p2 + 3 * p3
+
+op :: xor Int keep => Int
+      xor p1 keep =  12000 + 1 * p1
+
+op :: xor Int keep Int more hold => Int
+      xor p1 keep p2 more hold =  13000 + 1 * p1 + 2 * p2
+
+fn :: less wide wide => Int
+      less wide wide =  14000
+
+op :: keep Int more hold hold less wide => Int
+      keep p1 more hold hold less wide =  15000 + 1 * p1
+
+op :: keep Int more => Int
+      keep p1 more =  16000 + 1 * p1
+
+op :: xor Int keep Int more hold hold less => Int
+      xor p1 keep p2 more hold hold less =  17000 + 1 * p1 + 2 * p2
+
+fn :: hold less wide wide => Int
+      hold less wide wide =  18000
+
+fn :: hold hold less wide wide => Int
+      hold hold less wide wide =  19000
+
+fn :: wide wide => Int
+      wide wide =  20000
+
+op :: more Int xor Int keep Int more => Int
+      more p1 xor p2 keep p3 more =  21000 + 1 * p1 + 2 * p2 + 3 * p3
+
+op :: more Int xor Int keep Int more hold => Int
+      more p1 xor p2 keep p3 more hold =  22000 + 1 * p1 + 2 * p2 + 3 * p3
+
+fn :: more hold hold less wide wide => Int
+      more hold hold less wide wide =  23000
+
+fn :: more hold hold => Int
+      more hold hold =  24000
+
+fn :: more hold hold less => Int
+      more hold hold less =  25000
+
+op :: keep Int more hold hold less wide wide => Int
+      keep p1 more hold hold less wide wide =  26000 + 1 * p1
+
+op :: more Int xor over Int and Int wide => Int
+      more p1 xor over p2 and p3 wide =  27000 + 1 * p1 + 2 * p2 + 3 * p3
+
+fn :: over glow over keep => Int
+      over glow over keep =  28000
+
+op :: hold Int wide Int wide Int glow Int => Int
+      hold p1 wide p2 wide p3 glow p4 =  29000 + 1 * p1 + 2 * p2 + 3 * p3 + 4 * p4
+
+op :: more Int xor spin => Int
+      more p1 xor spin =  30000 + 1 * p1
+
+fn :: keep wide spin => Int
+      keep wide spin =  31000
+
+fn :: main => ()
+      main =
+        under = 108
+        turn = 110
+        rise = 114
+        fall = 115
+        deep = 116
+        echo (more 4 xor (more rise xor 4 keep 4 more hold) keep 3 more hold hold less wide wide)
+        echo (xor rise keep)
+        echo (xor (wide wide) keep under more hold)
+        echo (less wide wide)
+        echo (keep turn more hold hold less wide)
+        echo (keep 9 more)
+        echo (xor 5 keep 1 more hold hold less)
+        echo (hold less wide wide)
+        echo (hold hold less wide wide)
+        echo (wide wide)
+        echo (more 3 xor 4 keep 6 more)
+        echo (more 9 xor 8 keep 5 more hold)
+        echo (more hold hold less wide wide)
+        echo (more hold hold)
+        echo (more hold hold less)
+        echo (keep 6 more hold hold less wide wide)
+        echo (more 6 xor over 3 and turn wide)
+        echo (over glow over keep)
+        echo (hold 6 wide 9 wide 1 glow 3)
+        echo (more 9 xor spin)
+        echo (keep wide spin)
+        echo (more 2 xor 9 keep 6 more hold hold less wide wide)
+        echo (more 8 xor 8 keep (hold hold less wide wide) more hold hold less wide wide)
+        echo (more (wide wide) xor 2 keep 8 more hold hold less wide wide)
+        echo (keep deep more + more 7 xor turn keep (more (keep 1 more hold hold less wide) xor turn keep 1 more hold) more hold hold less wide wide + more 3 xor 4 keep 1 more)
+        echo (more hold hold less wide wide + less wide wide + keep 6 more + xor 8 keep 4 more hold hold less)
+        echo (xor 7 keep + less wide wide + keep deep more hold hold less wide wide + xor 1 keep 9 more hold hold less + hold 3 wide 5 wide 8 glow 6)
+        echo (wide wide + keep deep more hold hold less wide wide + xor 1 keep 1 more hold + over glow over keep + keep wide spin)
+        echo (more 5 xor spin + xor 5 keep + more hold hold + more deep xor 6 keep (hold hold less wide wide) more)
+        echo (keep 3 more hold hold less wide + xor 3 keep + more 3 xor over 8 and 2 wide + xor (keep 5 more hold hold less wide) keep (more hold hold) more hold hold less + more hold hold less)
+        echo (xor under keep 1 more hold hold less + xor 4 keep 5 more hold hold less + more 5 xor 1 keep 4 more hold hold less wide wide + hold less wide wide + more turn xor 2 keep (hold 8 wide 1 wide 9 glow 2) more hold hold less wide wide)
+        echo (hold hold less wide wide + hold less wide wide + xor 5 keep 8 more hold + more 1 xor spin + xor 3 keep)
+        echo (keep fall more hold hold less wide wide + xor 5 keep + keep 3 more + more 4 xor 4 keep 8 more)
+        echo (hold turn wide 4 wide 3 glow under + over glow over keep + hold hold less wide wide + more 8 xor 7 keep 5 more)
+        echo (xor 5 keep + more 7 xor spin + keep 8 more hold hold less wide + hold hold less wide wide)
+        echo (hold 5 wide 5 wide 5 glow 1 + hold (more hold hold less) wide under wide 2 glow deep + less wide wide)

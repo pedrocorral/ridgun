@@ -1,0 +1,156 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: generated (tests/gen/names-combinations.sh, seed 1): 23 names made of the same words, among them `not`, `or`, `and` and `xor`; a name of 20 words, names that are pieces of it and other names; locals named with words that are no later word of a name; each call is read as the longest name written whole in its place, and each value says which function took which operands
+-- source: ADR-0031 rules 1 to 4; the user, 2026-12-09
+-- expect-output:
+--   11238
+--   12009
+--   13009
+--   14025
+--   15115
+--   16000
+--   17009
+--   18000
+--   19001
+--   20009
+--   21000
+--   22000
+--   23000
+--   24003
+--   25000
+--   26000
+--   27000
+--   28008
+--   29019
+--   121194
+--   31016
+--   134489
+--   64478
+--   11567
+--   109057
+--   53344
+--   71046
+--   104013
+--   58240
+--   119272
+--   119668
+--   131711
+--   83920
+--   54010
+--   181768
+--   66592
+--   123223
+--   139388
+
+op :: deep less glow under rise Int rise glow under rise and Int deep under over spin hold and and wide under rise Int => Int
+      deep less glow under rise p1 rise glow under rise and p2 deep under over spin hold and and wide under rise p3 =  11000 + 1 * p1 + 2 * p2 + 3 * p3
+
+op :: deep less glow under rise Int rise glow => Int
+      deep less glow under rise p1 rise glow =  12000 + 1 * p1
+
+op :: hold and and wide under rise Int => Int
+      hold and and wide under rise p1 =  13000 + 1 * p1
+
+op :: rise Int rise glow under rise and Int => Int
+      rise p1 rise glow under rise and p2 =  14000 + 1 * p1 + 2 * p2
+
+op :: rise and Int deep under over => Int
+      rise and p1 deep under over =  15000 + 1 * p1
+
+fn :: and and wide under rise => Int
+      and and wide under rise =  16000
+
+op :: glow under rise Int rise glow under rise and => Int
+      glow under rise p1 rise glow under rise and =  17000 + 1 * p1
+
+fn :: over spin hold and => Int
+      over spin hold and =  18000
+
+op :: and Int deep under over spin hold and and => Int
+      and p1 deep under over spin hold and and =  19000 + 1 * p1
+
+op :: and Int deep under over => Int
+      and p1 deep under over =  20000 + 1 * p1
+
+fn :: spin hold and => Int
+      spin hold and =  21000
+
+fn :: rise glow under rise => Int
+      rise glow under rise =  22000
+
+fn :: under over spin hold and and => Int
+      under over spin hold and and =  23000
+
+op :: rise glow under rise and Int => Int
+      rise glow under rise and p1 =  24000 + 1 * p1
+
+fn :: deep under over spin hold and and => Int
+      deep under over spin hold and and =  25000
+
+fn :: and wide under => Int
+      and wide under =  26000
+
+fn :: deep less glow => Int
+      deep less glow =  27000
+
+op :: under rise Int rise glow under => Int
+      under rise p1 rise glow under =  28000 + 1 * p1
+
+op :: not less under Int wide Int => Int
+      not less under p1 wide p2 =  29000 + 1 * p1 + 2 * p2
+
+op :: Int glow Int wide under Int hold deep Int => Int
+      p1 glow p2 wide under p3 hold deep p4 =  30000 + 1 * p1 + 2 * p2 + 3 * p3 + 4 * p4
+
+op :: xor Int under Int hold => Int
+      xor p1 under p2 hold =  31000 + 1 * p1 + 2 * p2
+
+op :: under Int not rise Int or Int keep Int => Int
+      under p1 not rise p2 or p3 keep p4 =  32000 + 1 * p1 + 2 * p2 + 3 * p3 + 4 * p4
+
+op :: rise Int keep Int under Int rise Int rise Int => Int
+      rise p1 keep p2 under p3 rise p4 rise p5 =  33000 + 1 * p1 + 2 * p2 + 3 * p3 + 4 * p4 + 5 * p5
+
+fn :: main => ()
+      main =
+        more = 105
+        turn = 110
+        fall = 115
+        echo (deep less glow under rise 3 rise glow under rise and turn deep under over spin hold and and wide under rise 5)
+        echo (deep less glow under rise 9 rise glow)
+        echo (hold and and wide under rise 9)
+        echo (rise 9 rise glow under rise and 8)
+        echo (rise and fall deep under over)
+        echo (and and wide under rise)
+        echo (glow under rise 9 rise glow under rise and)
+        echo (over spin hold and)
+        echo (and 1 deep under over spin hold and and)
+        echo (and 9 deep under over)
+        echo (spin hold and)
+        echo (rise glow under rise)
+        echo (under over spin hold and and)
+        echo (rise glow under rise and 3)
+        echo (deep under over spin hold and and)
+        echo (and wide under)
+        echo (deep less glow)
+        echo (under rise 8 rise glow under)
+        echo (not less under 9 wide 5)
+        echo (1 glow 4 wide under (2 glow 8 wide under fall hold deep 7) hold deep 3)
+        echo (xor 8 under 4 hold)
+        echo (under fall not rise 4 or 6 keep (rise (deep less glow under rise 8 rise glow under rise and turn deep under over spin hold and and wide under rise fall) rise glow under rise and 7))
+        echo (rise (xor 8 under 6 hold) keep 4 under 5 rise more rise 3)
+        echo (deep less glow under rise 2 rise glow under rise and turn deep under over spin hold and and wide under rise fall)
+        echo (deep less glow under rise 9 rise glow under rise and 7 deep under over spin hold and and wide under rise (under 9 not rise turn or 3 keep turn))
+        echo (deep less glow under rise 3 rise glow under rise and 4 deep under over spin hold and and wide under rise (rise more rise glow under rise and 3))
+        echo (deep less glow + under 5 not rise 2 or 5 keep 5 + deep less glow under rise 2 rise glow)
+        echo (under rise 8 rise glow under + deep less glow + deep under over spin hold and and + rise glow under rise and 5)
+        echo (deep less glow under rise 3 rise glow under rise and turn deep under over spin hold and and wide under rise 3 + under rise 5 rise glow under + and 3 deep under over spin hold and and)
+        echo (and wide under + deep less glow under rise 2 rise glow under rise and turn deep under over spin hold and and wide under rise 6 + xor 2 under 5 hold + rise glow under rise + not less under 8 wide 6)
+        echo (deep less glow under rise 4 rise glow under rise and 3 deep under over spin hold and and wide under rise 5 + rise 6 keep 1 under 3 rise 8 rise fall + glow under rise 8 rise glow under rise and + and (rise 5 rise glow under rise and 3) deep under over spin hold and and + deep under over spin hold and and)
+        echo (deep less glow + and turn deep under over spin hold and and + hold and and wide under rise 6 + under (rise 2 rise glow under rise and more) not rise (hold and and wide under rise 3) or fall keep 8)
+        echo (spin hold and + rise 6 keep turn under 2 rise turn rise 4 + not less under 8 wide turn)
+        echo (under over spin hold and and + deep less glow under rise 3 rise glow + and 7 deep under over spin hold and and)
+        echo (rise glow under rise + rise fall keep more under 1 rise turn rise (rise glow under rise) + and and wide under rise)
+        echo (deep less glow under rise 6 rise glow + rise 3 keep 8 under 2 rise 9 rise more + spin hold and)
+        echo (under (and and wide under rise) not rise 1 or 2 keep 7 + deep under over spin hold and and + glow under rise 7 rise glow under rise and + rise fall keep 9 under 3 rise 7 rise 2)
+        echo (and 9 deep under over spin hold and and + deep under over spin hold and and + and wide under + deep less glow under rise 7 rise glow under rise and (not less under 9 wide 6) deep under over spin hold and and wide under rise turn)

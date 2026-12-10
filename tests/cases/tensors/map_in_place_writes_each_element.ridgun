@@ -1,0 +1,25 @@
+-- @tests TS-COMP-001
+-- aspect: result
+-- case: `map f in t_ij` and `||map f in t_ij` write each element of the tensor in place, with a function of one word and one of two (the template `map _ in _`)
+-- source: docs/lang/spec.md (collection combinators); builtins.ridgun `list fn rows`
+-- expect-output:
+--   2 8
+--   12 18
+
+fn :: double Int => Int
+      double x =  x * 2
+
+fn :: plus ten Int => Int
+      plus ten x =  x + 10
+
+fn :: main => ()
+      main =
+        m = Tensor[U64 * 2 * 2]
+        m_(0, 0) = 1
+        m_(0, 1) = 2
+        m_(1, 0) = 3
+        m_(1, 1) = 4
+        map double in m_ij
+        echo m_(0, 0) m_(1, 1)
+        ||map plus ten in m_ij
+        echo m_(0, 0) m_(1, 1)

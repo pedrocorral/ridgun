@@ -59,7 +59,7 @@ adibidea rmm2 cond =
 prozesatu bilbea String => Result
 prozesatu bilbea gordina =
   with region 64_KB do
-    garbiak = map garbitu lerroa (banatu lerroak gordina)
+    garbiak = (banatu lerroak gordina) map garbitu lerroa
     zenbatu baliozkoak garbiak
 ```
 
@@ -211,7 +211,7 @@ fn :: batu byteak Int Metrikak => Int
 
 fn :: sortu txostena [String] => String
       sortu txostena bideak   =
-        metrikak = ||map aztertu fitxategia bideak
+        metrikak = bideak ||map aztertu fitxategia
         || map formateatu metrika metrikak -> errenkadak
         || fold batu lerroak 0 metrikak    -> guztira_l
         || fold batu byteak 0 metrikak     -> guztira_b

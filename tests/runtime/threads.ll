@@ -42,7 +42,7 @@ declare i64 @__rg_rt_adt_field(i64, i64)
 
 declare i64 @rg_live_total()
 
-@drv_page0 = global { ptr, ptr, ptr, ptr, [3936 x i8] } { ptr @drv_main, ptr @drv_spawn, ptr @drv_main, ptr @drv_main, [3936 x i8] zeroinitializer }, section ".rg_page0", align 8
+@__rg_page0 = global { ptr, ptr, ptr, ptr } { ptr @drv_main, ptr @drv_spawn, ptr @drv_main, ptr @drv_main }, align 8
 
 ; Shared state of one test: [0] object, [1] done counter, [2] lock word,
 ; [3] total, [4] the slot table (9 words), [14] mailbox (64 words).

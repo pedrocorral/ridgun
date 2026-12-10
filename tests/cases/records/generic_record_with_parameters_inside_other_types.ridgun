@@ -31,6 +31,6 @@ fn :: step Int Int => Int Int
 
 fn :: main => ()
       main =
-        echo (n1 (W1 7 step))
+        echo (n1 (W1 7 (step)))
         echo (count (Box [1, 2, 3]))
         echo (slots (Holder 1 [Box [1], Box [2]]))

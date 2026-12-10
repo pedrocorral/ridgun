@@ -1,6 +1,6 @@
 -- @tests TS-UNIT-001
--- case: Non-terminal `expr -> name` binds a local variable when `name` is referenced later in the block, even if a record field or unary function shares `name`; terminal `expr -> name` invokes the getter/function (TASK-0045)
--- source: FR-COMP-014 §1 (pipeline local binding vs unary function/getter call)
+-- case: `e -> name` gives the name `name` to the value of `e` when `name` is no function or operator of the scope that takes arguments, and calls it otherwise (FR-COMP-014 point 3): a local named like a field (`mut target`) is the local, so `bump n -> target` writes it; `p -> target` with no such local calls the field `target`; `x + 2 -> tagged` names a value; `x + 2 -> tagval` calls the function `tagval`. Up to 1.1.31 a name used again later in the block was bound even when a function or field had it (names-inventory 3.4)
+-- source: FR-COMP-014 points 2 and 3; names-inventory 3.4; ADR-0031
 -- expect-output:
 --   4
 --   99
@@ -16,6 +16,7 @@ fn :: bump Int => Int
 
 fn :: run local target Int => Int
       run local target n =
+        mut target = 0
         bump n -> target
         target
 
@@ -28,8 +29,8 @@ fn :: tagval Int => Int
 
 fn :: run local unary Int => Int
       run local unary x =
-        x + 2 -> tagval
-        tagval * 3
+        x + 2 -> tagged
+        tagged * 3
 
 fn :: run terminal unary Int => Int
       run terminal unary x =

@@ -1,0 +1,161 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: generated (tests/gen/names-combinations.sh, seed 16): 24 names made of the same words, among them `not`, `or`, `and` and `xor`; a name of 12 words, names that are pieces of it and other names; locals named with words that are no later word of a name; each call is read as the longest name written whole in its place, and each value says which function took which operands
+-- source: ADR-0031 rules 1 to 4; the user, 2026-12-09
+-- expect-output:
+--   11204
+--   12116
+--   13002
+--   14000
+--   15003
+--   16009
+--   17000
+--   18005
+--   19005
+--   20009
+--   21000
+--   22009
+--   23114
+--   24005
+--   25225
+--   26324
+--   27016
+--   28006
+--   29237
+--   30116
+--   31108
+--   32035
+--   33009
+--   34004
+--   25052
+--   110064
+--   11932
+--   154380
+--   182300
+--   80121
+--   106233
+--   96037
+--   73129
+--   127031
+--   174270
+--   65007
+--   188931
+--   125126
+--   104155
+
+op :: turn Int hold Int less fall and Int hold hold spin Int keep keep turn hold Int => Int
+      turn p1 hold p2 less fall and p3 hold hold spin p4 keep keep turn hold p5 =  11000 + 1 * p1 + 2 * p2 + 3 * p3 + 4 * p4 + 5 * p5
+
+op :: keep turn hold Int => Int
+      keep turn hold p1 =  12000 + 1 * p1
+
+op :: hold hold spin Int keep keep => Int
+      hold hold spin p1 keep keep =  13000 + 1 * p1
+
+fn :: keep keep turn hold => Int
+      keep keep turn hold =  14000
+
+op :: hold Int less fall and => Int
+      hold p1 less fall and =  15000 + 1 * p1
+
+op :: hold hold spin Int keep keep turn => Int
+      hold hold spin p1 keep keep turn =  16000 + 1 * p1
+
+fn :: keep keep turn => Int
+      keep keep turn =  17000
+
+op :: spin Int keep keep => Int
+      spin p1 keep keep =  18000 + 1 * p1
+
+op :: less fall and Int hold hold spin => Int
+      less fall and p1 hold hold spin =  19000 + 1 * p1
+
+op :: spin Int keep keep turn hold => Int
+      spin p1 keep keep turn hold =  20000 + 1 * p1
+
+fn :: less fall and => Int
+      less fall and =  21000
+
+op :: hold spin Int keep keep => Int
+      hold spin p1 keep keep =  22000 + 1 * p1
+
+op :: turn hold Int => Int
+      turn hold p1 =  23000 + 1 * p1
+
+op :: less fall and Int hold hold => Int
+      less fall and p1 hold hold =  24000 + 1 * p1
+
+op :: less fall and Int hold hold spin Int keep => Int
+      less fall and p1 hold hold spin p2 keep =  25000 + 1 * p1 + 2 * p2
+
+op :: turn Int hold Int less fall => Int
+      turn p1 hold p2 less fall =  26000 + 1 * p1 + 2 * p2
+
+op :: fall and Int hold hold spin Int keep keep => Int
+      fall and p1 hold hold spin p2 keep keep =  27000 + 1 * p1 + 2 * p2
+
+op :: hold spin Int keep keep turn => Int
+      hold spin p1 keep keep turn =  28000 + 1 * p1
+
+op :: fall and Int hold hold spin Int keep => Int
+      fall and p1 hold hold spin p2 keep =  29000 + 1 * p1 + 2 * p2
+
+op :: glow keep Int or => Int
+      glow keep p1 or =  30000 + 1 * p1
+
+op :: spin Int not keep turn => Int
+      spin p1 not keep turn =  31000 + 1 * p1
+
+op :: Int more Int glow less Int => Int
+      p1 more p2 glow less p3 =  32000 + 1 * p1 + 2 * p2 + 3 * p3
+
+op :: Int rise and wide over more => Int
+      p1 rise and wide over more =  33000 + 1 * p1
+
+op :: Int turn more over and => Int
+      p1 turn more over and =  34000 + 1 * p1
+
+fn :: main => ()
+      main =
+        under = 108
+        rise = 114
+        deep = 116
+        echo (turn rise hold 3 less fall and 1 hold hold spin 9 keep keep turn hold 9)
+        echo (keep turn hold deep)
+        echo (hold hold spin 2 keep keep)
+        echo (keep keep turn hold)
+        echo (hold 3 less fall and)
+        echo (hold hold spin 9 keep keep turn)
+        echo (keep keep turn)
+        echo (spin 5 keep keep)
+        echo (less fall and 5 hold hold spin)
+        echo (spin 9 keep keep turn hold)
+        echo (less fall and)
+        echo (hold spin 9 keep keep)
+        echo (turn hold rise)
+        echo (less fall and 5 hold hold)
+        echo (less fall and 9 hold hold spin under keep)
+        echo (turn under hold under less fall)
+        echo (fall and 4 hold hold spin 6 keep keep)
+        echo (hold spin 6 keep keep turn)
+        echo (fall and 5 hold hold spin deep keep)
+        echo (glow keep deep or)
+        echo (spin under not keep turn)
+        echo (2 more 9 glow less 5)
+        echo (9 rise and wide over more)
+        echo (4 turn more over and)
+        echo (turn (keep keep turn hold) hold 3 less fall and 9 hold hold spin 1 keep keep turn hold 3)
+        echo (turn (spin (turn hold 2) not keep turn) hold 3 less fall and (hold 8 less fall and) hold hold spin 3 keep keep turn hold 4)
+        echo (turn 8 hold 4 less fall and under hold hold spin 3 keep keep turn hold deep)
+        echo (less fall and (3 rise and wide over more) hold hold spin 8 keep + 9 turn more over and + hold 5 less fall and + fall and rise hold hold spin deep keep keep + spin 1 keep keep turn hold)
+        echo (((hold spin 2 keep keep turn) more rise glow less 9) more 6 glow less 4 + hold hold spin 4 keep keep turn + keep keep turn + less fall and 5 hold hold spin (hold hold spin 5 keep keep turn) keep)
+        echo (less fall and 5 hold hold + keep keep turn + less fall and + spin deep keep keep)
+        echo (less fall and + fall and 7 hold hold spin under keep keep + glow keep 2 or + hold spin 8 keep keep turn)
+        echo (less fall and 1 hold hold spin 4 keep + turn 8 hold 8 less fall + less fall and 4 hold hold + less fall and)
+        echo (turn hold deep + less fall and + fall and 1 hold hold spin 6 keep)
+        echo (turn 7 hold 1 less fall + hold hold spin 5 keep keep turn + turn (fall and 2 hold hold spin 2 keep) hold 4 less fall + glow keep 3 or)
+        echo (fall and 8 hold hold spin 8 keep + fall and 6 hold hold spin (fall and (spin under keep keep turn hold) hold hold spin 4 keep keep) keep + hold spin 8 keep keep)
+        echo (keep keep turn + 7 turn more over and + keep keep turn hold)
+        echo (hold hold spin 5 keep keep + spin 4 keep keep turn hold + under more under glow less 1 + turn under hold 7 less fall and (keep turn hold (less fall and under hold hold spin under keep)) hold hold spin rise keep keep turn hold 9)
+        echo (8 turn more over and + less fall and + less fall and rise hold hold spin + less fall and + glow keep 4 or)
+        echo (turn deep hold 9 less fall + hold hold spin 9 keep keep + less fall and 5 hold hold + hold hold spin (less fall and 1 hold hold spin 3 keep) keep keep turn)

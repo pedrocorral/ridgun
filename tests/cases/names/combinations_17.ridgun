@@ -1,0 +1,171 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: generated (tests/gen/names-combinations.sh, seed 17): 26 names made of the same words, among them `not`, `or`, `and` and `xor`; a name of 7 words, names that are pieces of it and other names; locals named with words that are no later word of a name; each call is read as the longest name written whole in its place, and each value says which function took which operands
+-- source: ADR-0031 rules 1 to 4; the user, 2026-12-09
+-- expect-output:
+--   104106
+--   67265
+--   13012
+--   42225
+--   15105
+--   70812
+--   83143
+--   18114
+--   19007
+--   20027
+--   209767
+--   22212
+--   23008
+--   24004
+--   25003
+--   61235
+--   27046
+--   54440
+--   62237
+--   30014
+--   31118
+--   32006
+--   33013
+--   34275
+--   35219
+--   36021
+--   11241
+--   11369
+--   11254
+--   210064
+--   144217
+--   201562
+--   306504
+--   206958
+--   179735
+--   96024
+--   124154
+--   149527
+--   139658
+--   129116
+--   354309
+
+op :: hold Int wide Int xor turn keep Int deep Int rise => Int
+      hold p1 wide p2 xor turn keep p3 deep p4 rise =  11000 + 1 * p1 + 2 * p2 + 3 * p3 + 4 * p4
+
+op :: deep Int rise => Int
+      deep p1 rise =  12000 + 1 * p1
+
+op :: hold Int wide Int xor turn => Int
+      hold p1 wide p2 xor turn =  13000 + 1 * p1 + 2 * p2
+
+op :: turn keep Int deep Int rise => Int
+      turn keep p1 deep p2 rise =  14000 + 1 * p1 + 2 * p2
+
+op :: wide Int xor => Int
+      wide p1 xor =  15000 + 1 * p1
+
+op :: xor turn keep Int deep Int rise => Int
+      xor turn keep p1 deep p2 rise =  16000 + 1 * p1 + 2 * p2
+
+op :: wide Int xor turn keep Int deep Int rise => Int
+      wide p1 xor turn keep p2 deep p3 rise =  17000 + 1 * p1 + 2 * p2 + 3 * p3
+
+op :: xor turn keep Int deep Int => Int
+      xor turn keep p1 deep p2 =  18000 + 1 * p1 + 2 * p2
+
+op :: xor turn keep Int => Int
+      xor turn keep p1 =  19000 + 1 * p1
+
+op :: hold Int wide Int xor turn keep Int deep => Int
+      hold p1 wide p2 xor turn keep p3 deep =  20000 + 1 * p1 + 2 * p2 + 3 * p3
+
+op :: turn keep Int deep Int => Int
+      turn keep p1 deep p2 =  21000 + 1 * p1 + 2 * p2
+
+op :: hold Int wide Int => Int
+      hold p1 wide p2 =  22000 + 1 * p1 + 2 * p2
+
+op :: wide Int xor turn keep Int => Int
+      wide p1 xor turn keep p2 =  23000 + 1 * p1 + 2 * p2
+
+op :: turn keep Int => Int
+      turn keep p1 =  24000 + 1 * p1
+
+op :: wide Int xor turn => Int
+      wide p1 xor turn =  25000 + 1 * p1
+
+op :: keep Int deep Int rise => Int
+      keep p1 deep p2 rise =  26000 + 1 * p1 + 2 * p2
+
+op :: wide Int xor turn keep Int deep Int => Int
+      wide p1 xor turn keep p2 deep p3 =  27000 + 1 * p1 + 2 * p2 + 3 * p3
+
+op :: hold Int wide Int xor turn keep => Int
+      hold p1 wide p2 xor turn keep =  28000 + 1 * p1 + 2 * p2
+
+op :: hold Int wide Int xor => Int
+      hold p1 wide p2 xor =  29000 + 1 * p1 + 2 * p2
+
+op :: keep Int deep Int => Int
+      keep p1 deep p2 =  30000 + 1 * p1 + 2 * p2
+
+op :: xor wide Int less Int xor fall => Int
+      xor wide p1 less p2 xor fall =  31000 + 1 * p1 + 2 * p2
+
+op :: Int glow under fall => Int
+      p1 glow under fall =  32000 + 1 * p1
+
+op :: Int under keep under Int => Int
+      p1 under keep under p2 =  33000 + 1 * p1 + 2 * p2
+
+op :: less Int under Int xor Int hold Int turn => Int
+      less p1 under p2 xor p3 hold p4 turn =  34000 + 1 * p1 + 2 * p2 + 3 * p3 + 4 * p4
+
+op :: more deep wide deep Int and Int => Int
+      more deep wide deep p1 and p2 =  35000 + 1 * p1 + 2 * p2
+
+op :: hold Int over Int less Int rise => Int
+      hold p1 over p2 less p3 rise =  36000 + 1 * p1 + 2 * p2 + 3 * p3
+
+fn :: main => ()
+      main =
+        more = 105
+        spin = 112
+        glow = 113
+        echo (hold 7 wide 7 xor turn keep (xor wide 7 less 8 xor fall) deep 4 rise)
+        echo (deep (less (turn keep 9 deep glow) under 4 xor 2 hold 4 turn) rise)
+        echo (hold 6 wide 3 xor turn)
+        echo (turn keep (hold 3 wide 6 xor turn keep) deep more rise)
+        echo (wide more xor)
+        echo (xor turn keep (hold (less 4 under 4 xor 9 hold spin turn) wide 3 xor turn keep more deep) deep 2 rise)
+        echo (wide more xor turn keep (8 under keep under 1) deep 6 rise)
+        echo (xor turn keep spin deep 1)
+        echo (xor turn keep 7)
+        echo (hold 4 wide 7 xor turn keep 3 deep)
+        echo (turn keep 9 deep (less (deep 8 rise) under 1 xor (xor turn keep glow deep 1 rise) hold 6 turn))
+        echo (hold 2 wide more)
+        echo (wide 6 xor turn keep 1)
+        echo (turn keep 4)
+        echo (wide 3 xor turn)
+        echo (keep (more deep wide deep 9 and 8) deep more rise)
+        echo (wide 1 xor turn keep 9 deep 9)
+        echo (hold (keep 6 deep spin rise) wide more xor turn keep)
+        echo (hold (3 under keep under 5) wide spin xor)
+        echo (keep 8 deep 3)
+        echo (xor wide spin less 3 xor fall)
+        echo (6 glow under fall)
+        echo (1 under keep under 6)
+        echo (less 8 under spin xor 5 hold 7 turn)
+        echo (more deep wide deep 9 and more)
+        echo (hold 4 over 7 less 1 rise)
+        echo (hold 4 wide more xor turn keep 5 deep 3 rise)
+        echo (hold 5 wide 8 xor turn keep spin deep 3 rise)
+        echo (hold 9 wide more xor turn keep 5 deep 5 rise)
+        echo (more deep wide deep 4 and (turn keep 4) + xor turn keep 7 deep (more deep wide deep 6 and 3) + hold (keep 9 deep 5 rise) wide 1 xor turn)
+        echo (turn keep (turn keep 4 deep 3) deep 3 rise + hold 1 wide 6 xor turn + xor turn keep (less glow under 9 xor 5 hold 1 turn) deep 4 rise + hold 2 wide 7 xor turn keep + xor turn keep 6 deep 4)
+        echo (keep 8 deep more + xor turn keep 8 + xor wide 9 less (wide 1 xor turn keep (xor turn keep glow deep more rise) deep 2 rise) xor fall + hold 7 wide 7)
+        echo (xor turn keep 8 deep (hold glow wide (wide 8 xor turn keep 9)) + wide 3 xor turn + keep more deep 9 + wide 8 xor turn keep (keep 6 deep 1 rise) + hold 8 wide 4)
+        echo (wide 2 xor turn keep 1 deep (keep 9 deep spin) rise + hold (hold 3 wide 5 xor) wide 8 xor turn + keep 6 deep 1 rise + xor wide 8 less more xor fall)
+        echo (hold 8 wide 8 xor turn + xor wide 2 less (hold 5 wide 3 xor turn) xor fall + turn keep 2 deep 8 rise + xor wide 5 less (keep more deep glow rise) xor fall + deep 2 rise)
+        echo (xor turn keep 6 + xor wide 3 less (xor turn keep 1 deep 2 rise) xor fall + turn keep 1 deep 2 rise)
+        echo (xor turn keep 8 + keep 5 deep 3 rise + turn keep glow + 3 glow under fall + wide 1 xor turn keep 9)
+        echo (hold (xor turn keep (xor turn keep 8 deep more) deep 9 rise) wide (turn keep 9) xor + turn keep 6 deep glow + wide 2 xor turn keep 9 deep 7 rise)
+        echo (turn keep 6 + hold more wide (xor turn keep 4 deep more rise) xor + hold (wide more xor turn) wide 7 xor)
+        echo (xor turn keep 9 deep 3 + hold 4 wide 8 + turn keep 5 + hold 9 wide (xor turn keep 3 deep 2 rise) xor turn keep 7 deep 5 rise + hold 8 wide 2)
+        echo (more deep wide deep 6 and (hold 1 wide 3 xor turn keep (hold 2 wide 9 xor turn keep) deep) + wide 2 xor turn + deep 8 rise + xor turn keep more deep (hold 9 wide 9 xor) rise)

@@ -1,0 +1,164 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: generated (tests/gen/names-combinations.sh, seed 20): 25 names made of the same words, among them `not`, `or`, `and` and `xor`; a name of 13 words, names that are pieces of it and other names; locals named with words that are no later word of a name; each call is read as the longest name written whole in its place, and each value says which function took which operands
+-- source: ADR-0031 rules 1 to 4; the user, 2026-12-09
+-- expect-output:
+--   11001
+--   12109
+--   13000
+--   14006
+--   15007
+--   16000
+--   17000
+--   18000
+--   19109
+--   20000
+--   21000
+--   22000
+--   23000
+--   24000
+--   25000
+--   26009
+--   27000
+--   28000
+--   29000
+--   30000
+--   31027
+--   32115
+--   33327
+--   34015
+--   35000
+--   11109
+--   11001
+--   11109
+--   120117
+--   142024
+--   145374
+--   94000
+--   63007
+--   183372
+--   104029
+--   109018
+--   105035
+--   92014
+--   79223
+--   89000
+
+op :: over fall more Int hold over deep or under turn less or fall rise => Int
+      over fall more p1 hold over deep or under turn less or fall rise =  11000 + 1 * p1
+
+op :: over fall more Int hold over => Int
+      over fall more p1 hold over =  12000 + 1 * p1
+
+fn :: or fall rise => Int
+      or fall rise =  13000
+
+op :: more Int hold over deep or under => Int
+      more p1 hold over deep or under =  14000 + 1 * p1
+
+op :: over fall more Int => Int
+      over fall more p1 =  15000 + 1 * p1
+
+fn :: or under turn less => Int
+      or under turn less =  16000
+
+fn :: under turn less => Int
+      under turn less =  17000
+
+fn :: less or fall rise => Int
+      less or fall rise =  18000
+
+op :: fall more Int hold over => Int
+      fall more p1 hold over =  19000 + 1 * p1
+
+fn :: less or fall => Int
+      less or fall =  20000
+
+fn :: hold over deep or under turn less => Int
+      hold over deep or under turn less =  21000
+
+fn :: deep or under turn => Int
+      deep or under turn =  22000
+
+fn :: deep or under => Int
+      deep or under =  23000
+
+fn :: hold over deep or under => Int
+      hold over deep or under =  24000
+
+fn :: fall rise => Int
+      fall rise =  25000
+
+op :: more Int hold over deep or under turn less => Int
+      more p1 hold over deep or under turn less =  26000 + 1 * p1
+
+fn :: hold over deep or => Int
+      hold over deep or =  27000
+
+fn :: under turn less or fall => Int
+      under turn less or fall =  28000
+
+fn :: deep or under turn less or => Int
+      deep or under turn less or =  29000
+
+fn :: turn less or fall rise => Int
+      turn less or fall rise =  30000
+
+op :: fall fall Int glow Int over => Int
+      fall fall p1 glow p2 over =  31000 + 1 * p1 + 2 * p2
+
+op :: glow under Int wide spin more Int => Int
+      glow under p1 wide spin more p2 =  32000 + 1 * p1 + 2 * p2
+
+op :: xor or Int over Int => Int
+      xor or p1 over p2 =  33000 + 1 * p1 + 2 * p2
+
+op :: Int rise rise Int or => Int
+      p1 rise rise p2 or =  34000 + 1 * p1 + 2 * p2
+
+fn :: fall turn wide less => Int
+      fall turn wide less =  35000
+
+fn :: main => ()
+      main =
+        keep = 109
+        echo (over fall more 1 hold over deep or under turn less or fall rise)
+        echo (over fall more keep hold over)
+        echo (or fall rise)
+        echo (more 6 hold over deep or under)
+        echo (over fall more 7)
+        echo (or under turn less)
+        echo (under turn less)
+        echo (less or fall rise)
+        echo (fall more keep hold over)
+        echo (less or fall)
+        echo (hold over deep or under turn less)
+        echo (deep or under turn)
+        echo (deep or under)
+        echo (hold over deep or under)
+        echo (fall rise)
+        echo (more 9 hold over deep or under turn less)
+        echo (hold over deep or)
+        echo (under turn less or fall)
+        echo (deep or under turn less or)
+        echo (turn less or fall rise)
+        echo (fall fall 9 glow 9 over)
+        echo (glow under keep wide spin more 3)
+        echo (xor or keep over keep)
+        echo (3 rise rise 6 or)
+        echo (fall turn wide less)
+        echo (over fall more keep hold over deep or under turn less or fall rise)
+        echo (over fall more 1 hold over deep or under turn less or fall rise)
+        echo (over fall more keep hold over deep or under turn less or fall rise)
+        echo (hold over deep or under turn less + deep or under turn + deep or under turn + xor or keep over 4 + deep or under turn)
+        echo (fall turn wide less + under turn less or fall + xor or 5 over 8 + fall more 3 hold over + hold over deep or)
+        echo (glow under 4 wide spin more 7 + glow under 8 wide spin more 6 + fall fall 3 glow keep over + keep rise rise 3 or + or under turn less)
+        echo (hold over deep or + less or fall rise + hold over deep or + deep or under turn)
+        echo (or under turn less + fall turn wide less + over fall more 7 hold over)
+        echo (under turn less + fall fall keep glow 1 over + fall more 2 hold over + over fall more 7 + xor or 2 over (keep rise rise 8 or))
+        echo (or under turn less + 8 rise rise (over fall more 4 hold over deep or under turn less or fall rise) or + glow under 1 wide spin more 6)
+        echo (hold over deep or under turn less + glow under 2 wide spin more 8 + hold over deep or under turn less + fall turn wide less)
+        echo (fall fall 2 glow 6 over + hold over deep or under + under turn less + xor or 9 over 6)
+        echo (over fall more 6 hold over + more 7 hold over deep or under + fall rise + over fall more 1 hold over + deep or under turn less or)
+        echo (xor or 5 over keep + less or fall rise + over fall more (or under turn less) hold over)
+        echo (more (under turn less or fall) hold over deep or under + deep or under + hold over deep or under)

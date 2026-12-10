@@ -57,8 +57,8 @@ fn :: snd of (Int String) => String
 fn :: main => ()
       main =
         ps = scan 100000 0 []
-        echo (fold (a _ => a + 1) 0 ps) (first str ps) (last str ps)
+        echo (ps fold (a _ => a + 1) 0) (first str ps) (last str ps)
         xs = count up [] 100000
-        echo (fold (a _ => a + 1) 0 xs) (last of xs)
+        echo (xs fold (a _ => a + 1) 0) (last of xs)
         r = twice (1, "b") 2
         echo (first r) (snd of r)

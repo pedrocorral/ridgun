@@ -14,4 +14,4 @@ fn :: bump Counter => Int
 fn :: main => ()
       main =
         c = Counter 0 "a"
-        echo (||map (x => x + (bump c)) [1, 2, 3])
+        echo ([1, 2, 3] ||map (x => x + (bump c)))

@@ -1,0 +1,35 @@
+-- @tests TS-COMP-005
+-- aspect: errors, neighbours
+-- case: `import shapes as s` in module `maker` names `shapes` as `s` in `maker` only: module `other`, which imports `shapes` without that name, does not build with `s.Sq` (up to 1.1.31 an alias of any module was taken)
+-- source: names-inventory 5.5; ADR-0031 rule 1 (a name is read in the scope where it is written)
+-- expect-build-error: undefined function 's.Sq'
+
+module :: shapes
+
+type Shape = Sq Int
+
+fn :: side Shape => Int
+      side (Sq n) =  n
+
+module :: maker
+
+import shapes as s
+
+fn :: make one => Shape
+      make one =  s.Sq 2
+
+module :: other
+
+import shapes
+
+fn :: make two => Shape
+      make two =  s.Sq 3
+
+module :: main
+
+import shapes
+import maker
+import other
+
+fn :: main => ()
+      main =  echo (side make one) (side make two)

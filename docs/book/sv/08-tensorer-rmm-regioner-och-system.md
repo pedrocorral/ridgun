@@ -59,7 +59,7 @@ Utöver `RMM1` och `RMM2` kan du, när du bearbetar ett externt nätverkspaket, 
 bearbeta ram String => Result
 bearbeta ram radata =
   with region 64_KB do
-    rena = map rensa rad (dela rader radata)
+    rena = (dela rader radata) map rensa rad
     rakna giltiga rena
 ```
 
@@ -211,7 +211,7 @@ fn :: summera bytes Int Matvarden => Int
 
 fn :: generera rapport [String] => String
       generera rapport sokvagar =
-        matvarden = ||map analysera fil sokvagar
+        matvarden = sokvagar ||map analysera fil
         || map formatera matvarde matvarden -> rader_ut
         || fold summera rader 0 matvarden   -> total_r
         || fold summera bytes 0 matvarden   -> total_b

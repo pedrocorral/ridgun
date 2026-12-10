@@ -1,0 +1,157 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: generated (tests/gen/names-combinations.sh, seed 19): 23 names made of the same words, among them `not`, `or`, `and` and `xor`; a name of 13 words, names that are pieces of it and other names; locals named with words that are no later word of a name; each call is read as the longest name written whole in its place, and each value says which function took which operands
+-- source: ADR-0031 rules 1 to 4; the user, 2026-12-09
+-- expect-output:
+--   11254
+--   39116
+--   13020
+--   37000
+--   15009
+--   64231
+--   17021
+--   18003
+--   19243
+--   20002
+--   21000
+--   44828
+--   23000
+--   24009
+--   25004
+--   26110
+--   27004
+--   28009
+--   29002
+--   76003
+--   31002
+--   32008
+--   111026
+--   11075
+--   67042
+--   11464
+--   153270
+--   75469
+--   87015
+--   132604
+--   47133
+--   102036
+--   138344
+--   145073
+--   113714
+--   93150
+--   82366
+--   58114
+
+op :: fall wide rise wide and Int or and over spin keep Int not Int keep more Int => Int
+      fall wide rise wide and p1 or and over spin keep p2 not p3 keep more p4 =  11000 + 1 * p1 + 2 * p2 + 3 * p3 + 4 * p4
+
+op :: not Int keep more => Int
+      not p1 keep more =  12000 + 1 * p1
+
+op :: and Int or and over spin keep Int not => Int
+      and p1 or and over spin keep p2 not =  13000 + 1 * p1 + 2 * p2
+
+op :: fall wide rise wide and Int => Int
+      fall wide rise wide and p1 =  14000 + 1 * p1
+
+op :: keep Int not Int keep more => Int
+      keep p1 not p2 keep more =  15000 + 1 * p1 + 2 * p2
+
+op :: spin keep Int not Int keep => Int
+      spin keep p1 not p2 keep =  16000 + 1 * p1 + 2 * p2
+
+op :: over spin keep Int not Int keep more => Int
+      over spin keep p1 not p2 keep more =  17000 + 1 * p1 + 2 * p2
+
+op :: or and over spin keep Int => Int
+      or and over spin keep p1 =  18000 + 1 * p1
+
+op :: spin keep Int not Int keep more Int => Int
+      spin keep p1 not p2 keep more p3 =  19000 + 1 * p1 + 2 * p2 + 3 * p3
+
+op :: keep more Int => Int
+      keep more p1 =  20000 + 1 * p1
+
+fn :: or and over => Int
+      or and over =  21000
+
+op :: or and over spin keep Int not Int => Int
+      or and over spin keep p1 not p2 =  22000 + 1 * p1 + 2 * p2
+
+fn :: and over spin keep => Int
+      and over spin keep =  23000
+
+op :: wide and Int or and over spin => Int
+      wide and p1 or and over spin =  24000 + 1 * p1
+
+op :: wide rise wide and Int => Int
+      wide rise wide and p1 =  25000 + 1 * p1
+
+op :: over spin keep Int not => Int
+      over spin keep p1 not =  26000 + 1 * p1
+
+op :: and Int or and over => Int
+      and p1 or and over =  27000 + 1 * p1
+
+op :: wide rise wide and Int or and over spin => Int
+      wide rise wide and p1 or and over spin =  28000 + 1 * p1
+
+op :: wide Int rise hold over => Int
+      wide p1 rise hold over =  29000 + 1 * p1
+
+op :: Int glow Int spin Int spin Int and xor => Int
+      p1 glow p2 spin p3 spin p4 and xor =  30000 + 1 * p1 + 2 * p2 + 3 * p3 + 4 * p4
+
+op :: Int deep more hold wide => Int
+      p1 deep more hold wide =  31000 + 1 * p1
+
+op :: fall hold Int not wide wide => Int
+      fall hold p1 not wide wide =  32000 + 1 * p1
+
+op :: and Int less keep Int hold Int glow => Int
+      and p1 less keep p2 hold p3 glow =  33000 + 1 * p1 + 2 * p2 + 3 * p3
+
+fn :: main => ()
+      main =
+        under = 108
+        turn = 110
+        fall = 115
+        deep = 116
+        echo (fall wide rise wide and 2 or and over spin keep fall not 2 keep more 4)
+        echo (not (and deep or and over) keep more)
+        echo (and 4 or and over spin keep 8 not)
+        echo (fall wide rise wide and (and over spin keep))
+        echo (keep 1 not 4 keep more)
+        echo (spin keep 1 not (wide and fall or and over spin) keep)
+        echo (over spin keep 5 not 8 keep more)
+        echo (or and over spin keep 3)
+        echo (spin keep 5 not turn keep more 6)
+        echo (keep more 2)
+        echo (or and over)
+        echo (or and over spin keep deep not (fall wide rise wide and 1 or and over spin keep 1 not fall keep more 2))
+        echo (and over spin keep)
+        echo (wide and 9 or and over spin)
+        echo (wide rise wide and 4)
+        echo (over spin keep turn not)
+        echo (and 4 or and over)
+        echo (wide rise wide and 9 or and over spin)
+        echo (wide 2 rise hold over)
+        echo (5 glow deep spin 2 spin (fall wide rise wide and 1 or and over spin keep 2 not 1 keep more under) and xor)
+        echo (2 deep more hold wide)
+        echo (fall hold 8 not wide wide)
+        echo (and 2 less keep 6 hold (over spin keep 4 not) glow)
+        echo (fall wide rise wide and 8 or and over spin keep 8 not 5 keep more 9)
+        echo (fall wide rise wide and 4 or and over spin keep (wide rise wide and 2 or and over spin) not 6 keep more 4)
+        echo (fall wide rise wide and 5 or and over spin keep 5 not 3 keep more turn)
+        echo (spin keep under not 5 keep + 8 glow 3 spin (and over spin keep) spin 4 and xor + or and over spin keep 7 + keep more fall)
+        echo (or and over spin keep deep + 9 glow 1 spin turn spin 2 and xor + and 4 or and over)
+        echo (fall wide rise wide and (or and over spin keep 5) + wide rise wide and 5 or and over spin + and 5 or and over)
+        echo (fall wide rise wide and 1 or and over spin keep (wide deep rise hold over) not 3 keep more 4 + over spin keep fall not 1 keep more + wide 2 rise hold over + over spin keep 7 not turn keep more)
+        echo (over spin keep 4 not 5 keep more + spin keep 9 not 1 keep + fall wide rise wide and under)
+        echo (and (fall wide rise wide and 5 or and over spin keep 4 not turn keep more deep) or and over + or and over spin keep 4 not under + over spin keep 1 not (not 4 keep more) keep more)
+        echo (and 2 or and over spin keep turn not + and over spin keep + over spin keep fall not + or and over + wide rise wide and (and 7 or and over) or and over spin)
+        echo (and 4 less keep 4 hold 9 glow + wide 1 rise hold over + keep more (and 1 or and over spin keep 9 not) + or and over spin keep (wide rise wide and 2 or and over spin) not 6)
+        echo (wide 8 rise hold over + keep 9 not turn keep more + and fall less keep 4 hold fall glow + not 6 keep more + wide and 3 or and over spin)
+        echo (wide and fall or and over spin + fall wide rise wide and 2 + wide and (not 3 keep more) or and over spin + spin keep 8 not 2 keep more 6)
+        echo (fall wide rise wide and 8 + or and over + fall wide rise wide and 1 or and over spin keep 2 not (not fall keep more) keep more 2)
+        echo (or and over + wide rise wide and under + not 6 keep more)

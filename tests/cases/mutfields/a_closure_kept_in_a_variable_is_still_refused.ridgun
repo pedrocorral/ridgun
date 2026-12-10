@@ -15,4 +15,4 @@ fn :: main => ()
       main =
         c = Counter 0 "a"
         g = (x => x + (bump c))
-        echo (||map g [1, 2])
+        echo ([1, 2] ||map g)

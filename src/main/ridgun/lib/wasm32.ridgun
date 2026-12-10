@@ -97,7 +97,7 @@ fn :: wasm section Int [[Int]] => [Int]
 -- ── Section items ────────────────────────────────────────────
 
 fn :: wasm type item WasmType => [Int]
-      wasm type item (WasmType ps rs) =  [96] :: ((wasm vec (map (t => [t]) ps)) :: (wasm vec (map (t => [t]) rs)))
+      wasm type item (WasmType ps rs) =  [96] :: ((wasm vec (ps map (t => [t]))) :: (wasm vec (rs map (t => [t]))))
 
 -- A name: its byte length, then its UTF-8 bytes.
 fn :: wasm name String => [Int]
@@ -146,7 +146,7 @@ fn :: wasm runs [Int] => [(Int, Int)]
 -- A function body: its size, then the locals grouped into runs of one type, the code and `end`.
 fn :: wasm code item WasmFunc => [Int]
       wasm code item (WasmFunc _ locals code) =
-        body = (wasm vec (map (r => wasm local run r) (wasm runs locals))) :: (code :: [11])
+        body = (wasm vec ((wasm runs locals) map (r => wasm local run r))) :: (code :: [11])
         (wasm uleb (list len body)) :: body
 
 fn :: wasm data item WasmData => [Int]
@@ -160,14 +160,14 @@ fn :: wasm header => [Int]
 -- The binary module, sections in the order the format requires.
 fn :: wasm module bytes WasmModule => [Int]
       wasm module bytes (WasmModule types imports funcs mlo mhi globals exports datas) =
-        s1  = wasm section 1 (map (x => wasm type item x) types)
-        s2  = wasm section 2 (map (x => wasm import item x) imports)
-        s3  = wasm section 3 (map (x => wasm func index item x) funcs)
+        s1  = wasm section 1 (types map (x => wasm type item x))
+        s2  = wasm section 2 (imports map (x => wasm import item x))
+        s3  = wasm section 3 (funcs map (x => wasm func index item x))
         s5  = wasm section 5 (wasm memory items mlo mhi)
-        s6  = wasm section 6 (map (x => wasm global item x) globals)
-        s7  = wasm section 7 (map (x => wasm export item x) exports)
-        s10 = wasm section 10 (map (x => wasm code item x) funcs)
-        s11 = wasm section 11 (map (x => wasm data item x) datas)
+        s6  = wasm section 6 (globals map (x => wasm global item x))
+        s7  = wasm section 7 (exports map (x => wasm export item x))
+        s10 = wasm section 10 (funcs map (x => wasm code item x))
+        s11 = wasm section 11 (datas map (x => wasm data item x))
         wasm concat [wasm header, s1, s2, s3, s5, s6, s7, s10, s11]
 
 -- ── Instructions ─────────────────────────────────────────────
@@ -196,7 +196,7 @@ fn :: w br Int => [Int]
 
 -- `br_table`: the label depth for each value of the operand, then the default depth.
 fn :: w br table [Int] Int => [Int]
-      w br table targets default =  [14] :: ((wasm vec (map (t => wasm uleb t) targets)) :: (wasm uleb default))
+      w br table targets default =  [14] :: ((wasm vec (targets map (t => wasm uleb t))) :: (wasm uleb default))
 
 fn :: w return => [Int]
       w return =  [15]
@@ -282,7 +282,7 @@ fn :: wasm hex range String Int Int => [Int]
 
 -- The bytes written in hex by a list of strings.
 fn :: wasm hex bytes [String] => [Int]
-      wasm hex bytes lines =  wasm concat (map (l => wasm hex range l 0 (str len l)) lines)
+      wasm hex bytes lines =  wasm concat (lines map (l => wasm hex range l 0 (str len l)))
 
 fn :: wasm uleb step [Int] Int Int Int Int => Int
       wasm uleb step bs pos acc mul b =

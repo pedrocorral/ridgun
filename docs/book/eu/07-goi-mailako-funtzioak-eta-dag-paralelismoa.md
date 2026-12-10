@@ -31,15 +31,15 @@ main => ()
 main =
   datuak = [1, 2, 3, 4, 5, 6, 7, 8]
   -- Sekuentzial zorrotza ezkerretik eskuinera:
-  r1 = map garestia datuak
+  r1 = datuak map garestia
   -- Nukleo anitzeko paraleloa `||` aurrizkiarekin:
-  r2 = ||map garestia datuak
+  r2 = datuak ||map garestia
   echo r1
   echo r2
 ```
 
 - **`map`**-ekin, Ridgunek funtzioa elementuz elementu aplikatzen du ezkerretik eskuinera uneko harian (zerrenda txikietarako edo ordenatutako sarrera/irteera efektuak dituzten funtzioetarako bikaina).
-- **`||map`**-ekin, Ridgunen runtime-ak `datuak` zerrendako elementuak zure prozesadoreko hari langileen artean banatzen ditu eta azken zerrenda **zehazki ordena berean** berreraikitzen du, `||map f xs == map f xs` bermatuz.
+- **`||map`**-ekin, Ridgunen runtime-ak `datuak` zerrendako elementuak zure prozesadoreko hari langileen artean banatzen ditu eta azken zerrenda **zehazki ordena berean** berreraikitzen du, `xs ||map f == xs map f` bermatuz.
 
 ### 2. `filter` (sekuentziala) eta `||filter` (paraleloa): Baldintza bat betetzen dutenekin bakarrik geratzea
 `Bool` itzultzen duen funtzio bat (*predikatu* bat) eta zerrenda bat pasatzen dizkiozu:
@@ -50,8 +50,8 @@ positiboa da n   =  n > 0
 
 main => ()
 main =
-  garbiak = filter positiboa da [-5, 10, 0, -2, 42]
-  garbiak_par = ||filter positiboa da [-5, 10, 0, -2, 42]
+  garbiak = [-5, 10, 0, -2, 42] filter positiboa da
+  garbiak_par = [-5, 10, 0, -2, 42] ||filter positiboa da
   echo garbiak      -- [10, 42] inprimatzen du
   echo garbiak_par  -- [10, 42] inprimatzen du
 ```
@@ -65,7 +65,7 @@ metatu biderkadura acc x   =  acc * x
 
 main => ()
 main =
-  echo (fold metatu biderkadura 1 [2, 3, 4, 5])  -- 1 * 2 * 3 * 4 * 5 = 120
+  echo ([2, 3, 4, 5] fold metatu biderkadura 1)  -- 1 * 2 * 3 * 4 * 5 = 120
 ```
 
 ### Nola idazten dut nik beste funtzio bat jasotzen duen nire funtzio propioa?
@@ -77,7 +77,7 @@ exekutatu bi aldiz f        x =  f (f x)
 ```
 
 ### 4. Ezkerretik eskuinerako hodi arinak (`->`) — % 100 Ridgun estiloa!
-Hainbat eraldaketa kateatzen dituzunean (`map`, `filter`, `fold` edo zure funtzio eta `op ::` eragile propioak), parentesiak eskuinetik ezkerrera habiaratzeak (`compact l (filter g (map f xs))`) barrutik kanpora irakurtzera behartzen zaitu.
+Hainbat eraldaketa kateatzen dituzunean (`map`, `filter`, `fold` edo zure funtzio eta `op ::` eragile propioak), parentesiak eskuinetik ezkerrera habiaratzeak (`compact l (filter (map xs f) g)`) barrutik kanpora irakurtzera behartzen zaitu.
 
 Ridgunen, **gomendatutako estilo idiomatikoa (`2b`)** ezkerretik eskuinera irakurtzen da **`->`** hodi-eragilearekin, non **ezkerretik datorrena beti hurrengo funtzioaren edo `op ::`-aren lehen argumentu gisa sartzen den**:
 
@@ -101,10 +101,10 @@ fn :: prozesatu saioarekin => [Int]
       prozesatu saioarekin =
         oinarria    = 10
         hobaria     = 3
-        batuak      = map (x => x + oinarria) [1, 2, 3]
-        iragaziak   = filter (x => x >= hobaria) [1, 2, 3, 4]
-        guztira     = fold (acc x => acc + x + hobaria) 0 [1, 2, 3]
-        bikoteak    = map ((a b) => a + b + oinarria) [(1, 2), (3, 4)]
+        batuak      = [1, 2, 3] map (x => x + oinarria)
+        iragaziak   = [1, 2, 3, 4] filter (x => x >= hobaria)
+        guztira     = [1, 2, 3] fold (acc x => acc + x + hobaria) 0
+        bikoteak    = [(1, 2), (3, 4)] map ((a b) => a + b + oinarria)
         batuak :: iragaziak :: [guztira] :: bikoteak
 ```
 
@@ -114,10 +114,10 @@ Bost arauk mantentzen dituzte lambdak garbi eta anbiguotasunik gabe:
 - **Parametro anitz vs. tupla (`(a b => ...)` vs. `((a b) => ...)`)**: `(acc x => ...)`-k bi parametro bereiz jasotzen ditu; `((a b) => ...)`-k tupla bakar bat jasotzen du eta desegituratu egiten du.
 - **Lerro anitzeko gorputza**: `=>` ondoren lerro-jauzi bat jartzen baduzu, koskatutako urrats anitzeko bloke bat idatz dezakezu ixteko `)` aurretik:
   ```ridgun
-  bikoitzak = map (x =>
+  bikoitzak = [1, 2, 3] map (x =>
     urratsa = x * 2
     urratsa + oinarria
-  ) [1, 2, 3]
+  )
   ```
 - **Maiuskulak vs. minuskulak**: `(Conn => Conn)` funtzio-mota bat da (hasiera maiuskulaz) eta `(conn => conn)` lambda balio bat da (hasiera minuskulaz).
 

@@ -53,8 +53,14 @@ Option 2. These are the rules.
    and the words that begin a statement (`echo`, `send`, `ask`). The other words of the agent model
    (`receive from`, `send through`, `agent alive`, `stop`) are words of built-in functions and are read
    as any name; up to 1.1.28 they were reserved words too. `map`, `||map`, `filter`, `||filter` and
-   `fold` are built-in functions; their forms in docs/lang/spec.md (the collection from a pipe or
-   before the name, `map f in xs`, the two orders of the operands of `fold`) are read by the grammar.
+   `fold` are built-in operators declared as a name is (`BuiltinOp`, its template): the collection is
+   their first operand (`op :: [A] map (A => B)`, `op :: [A] fold (B A => B) B`), so `xs map f`,
+   `xs -> map f` and `map xs f` are one call by FR-COMP-014, with no rule of their own; `map f in x` is
+   the template `map _ in _`. Up to 1.1.31 they were functions with the function first, and a list of
+   them (`is combinator builtin`) let the reader turn their operands around when the collection came
+   first, with two orders for `fold`. That list was a rule for five names; the declaration is the
+   rule every name follows. The routines of the runtime still take the function first: the lowering
+   puts the operands in the slots they read (compiler.ridgun, `lower map or closure map`).
 5. **A `_` written in a name is part of its spelling, in the names of the built-ins too**
    (ADR-0031 rule 4 and its step 2): `str_len s` names no declaration; the name is `str len`. Up to
    1.1.28 a built-in written with `_` was the built-in, the one exception to the rule; strict mode
@@ -77,3 +83,4 @@ Option 2. These are the rules.
 ## Progress
 - 1.1.29 (2026-12-09): the parser reads the registry (ADR-0031 step 3): the functions with their arities, the types, the constructors, the words of the grammar.
 - 1.1.30 source (2026-12-09): the type checker and the lowering read it too. Moved into `builtins`: the types of the built-ins (`builtin fn types`, with the types they are written with), the built-ins that only give a value (`pure builtin names`), the widths of the word reads and writes (`word builtin bits`), the lowering numbers (`builtin call id`, `builtin zero arg id`), and which built-ins may wait or belong to the agent model (`is heavy builtin`, `is agent builtin`), and the collection combinators the parser reads in a chain (`is combinator builtin`). The types of the built-ins of no operand used as values are the results of their types (`builtin value types`), no longer a second list. The facts of the internal forms stay with the phase that makes them (rule 3): `pure form names`, `call id of` for `__rg_field_put`, the forms `ask`, `agent`, `agent sink`. Gone: the aliases `mailbox` and `channel` (in no case and not in docs/lang/spec.md; the check of agents took a variable named `channel` for a channel), and 13 names of `is heavy call name` that no phase makes and no program can call (`posix_read`, `socket_send`, ...).
+- 1.1.32 source (2026-12-10): `send v through ch` is the template `send _ through _` of the registry (`BuiltinOp "send_through" [False, True, False, True]`), as `map _ in _` is. It was a function of two operands, `send through _ _`, so the reading of 1.1.32 did not find `send v through ch` (cases agents/send_in_one_guard_branch_use_in_another, agents/receive_from_timeout_gives_ok_or_err_timeout). `send m to a` and `ask m to a` stay forms of the grammar: their message may come from a pipe (`-> send to ag`, FR-COMP-014 point 2), which a template that begins with a word does not take.

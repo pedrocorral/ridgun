@@ -1,0 +1,27 @@
+-- @tests TS-COMP-009
+-- aspect: result
+-- case: `agent prun s0` with a generic step `prun S (PMsg S J R) => S R` is an `Agent (PMsg S J R) R`: an agent with a state answers the second of the pair its step gives, whatever the state is, a type variable included (up to 1.1.31 the pair was taken for the reply when it agreed with the state, and a state `S` always did, so `Slot (agent prun s0)` did not build)
+-- source: spec, Native Agent Model (`(S In => S Out) S => Agent In Out`); ADR-0029
+-- expect-output:
+--   11
+--   13
+
+type PMsg S J R = PMsg (S J => (S, R)) J
+type Slot S J R = sa: (Agent (PMsg S J R) R)
+
+fn :: prun S (PMsg S J R) => S R
+      prun st (PMsg f job) =  f st job
+
+fn :: mk S => Slot S J R
+      mk s0 =  Slot (agent (prun) s0)
+
+fn :: add Int Int => Int Int
+      add st n =  (st + n, st + n)
+
+fn :: main => ()
+      main =
+        s = mk 10
+        a = sa s
+        echo (ask (PMsg (add) 1) to a)
+        echo (ask (PMsg (add) 2) to a)
+        stop a

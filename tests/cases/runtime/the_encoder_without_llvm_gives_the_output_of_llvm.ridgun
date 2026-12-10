@@ -20,7 +20,7 @@ fn :: main => ()
         s = "hello" + " " + "world"
         echo s (str len s)
         xs = [1, 2, 3] -> map (x => x * 2)
-        echo xs (fold (acc x => acc + x) 0 xs)
+        echo xs (xs fold (acc x => acc + x) 0)
         echo (5.0 / 2.0)
         echo (Pt 3 4)
         echo (fact 5)

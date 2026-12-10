@@ -1436,7 +1436,7 @@ fn :: fuse blocks case [String] RFnCase => RFnCase
 
 -- One rule decides which functions repeat: `fuse rep cases` (FR-COMP-036, ADR-0021).
 fn :: fuse blocks fn RFnDef => RFnDef
-      fuse blocks fn (FnDef name tys ret cs) =  FnDef name tys ret (fuse rep cases name tys (map (c => fuse blocks case tys c) cs) [])
+      fuse blocks fn (FnDef name tys ret cs) =  FnDef name tys ret (fuse rep cases name tys (cs map (c => fuse blocks case tys c)) [])
 
 fn :: fuse late leaves [RFuseTok] [RExpr] String [RExpr] => RExpr
       fuse late leaves [] _ code acc =  ECall ":fuse:" ([EStr code] :: acc)
@@ -1508,13 +1508,13 @@ fn :: fuse late case RFnCase => RFnCase
       fuse late case (FnCase pats guards body) =  FnCase pats (guards map exprs guards (x => fuse late expr x)) (fuse late expr body)
 
 fn :: fuse late cases [RFnCase] => [RFnCase]
-      fuse late cases cs =  map (c => fuse late case c) cs
+      fuse late cases cs =  cs map (c => fuse late case c)
 
 fn :: fuse late fn RFnDef => RFnDef
       fuse late fn (FnDef name ps ret cs) =  fuse blocks fn (FnDef name ps ret (fuse late cases cs))
 
 fn :: fuse late fns [RFnDef] => [RFnDef]
-      fuse late fns fns =  map (f => fuse late fn f) fns
+      fuse late fns fns =  fns map (f => fuse late fn f)
 
 fn :: fuse leaves one kind next [(String, String)] [RFuseTok] [RExpr] String String => String
       fuse leaves one kind next kinds ts ls kind k =

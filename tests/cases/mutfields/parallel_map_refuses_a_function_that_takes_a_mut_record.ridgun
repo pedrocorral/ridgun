@@ -12,4 +12,4 @@ fn :: bump Counter => Int
         total c
 
 fn :: main => ()
-      main =  echo (||map bump [Counter 0 "a", Counter 0 "b"])
+      main =  echo ([Counter 0 "a", Counter 0 "b"] ||map bump)

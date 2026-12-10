@@ -35,8 +35,9 @@ opt -O2 -mtriple=x86_64-unknown-linux-gnu "$tmp/helpers.ll" -o "$tmp/helpers.bc"
 llc -O2 -align-loops=64 -mtriple=x86_64-unknown-linux-gnu -relocation-model=pic -filetype=obj "$tmp/helpers.bc" -o "$tmp/helpers.o"
 ld -r "$tmp/core.o" "$tmp/helpers.o" -o "$out"
 # A symbol the runtime needs but no file defines would become address 0 in
-# the program: stop here instead.
-undefined=$(nm "$out" | grep " U " || true)
+# the program: stop here instead. The one symbol the image gives the runtime is
+# `__rg_page0`, the entry addresses of the program (pal/linux-x86_64.ll).
+undefined=$(nm "$out" | grep " U " | grep -v " U __rg_page0$" || true)
 if [ -n "$undefined" ]; then
   echo "undefined symbols in the runtime:" >&2
   echo "$undefined" >&2
@@ -100,7 +101,7 @@ if [ "$module" = yes ]; then
     echo "          (x86 rt hex range s start mid) :: (x86 rt hex range s mid end)"
     echo ""
     echo "fn :: x86 rt object bytes => [Int]"
-    echo "      x86 rt object bytes =  x86 rt concat (map (l => x86 rt hex range l 0 (str len l)) (x86 rt object hex))"
+    echo "      x86 rt object bytes =  x86 rt concat ((x86 rt object hex) map (l => x86 rt hex range l 0 (str len l)))"
     echo ""
     echo "fn :: x86 rt concat [[Int]] => [Int]"
     echo "      x86 rt concat []     =  []"
@@ -114,8 +115,11 @@ if [ "$module" = yes ]; then
 fi
 if [ "$flat" = yes ]; then
   base=4198848   # 0x4011c0: the jump table of 56 slots of 8 bytes comes first, at 0x401000
+  # __rg_page0 (below): the four entry addresses that `build elf64 page0 kind` (elf64.ridgun) writes after
+  # the ELF and program headers of the image, at 0x400080; the runtime reads them by this symbol.
   cat > "$tmp/flat.lds" <<LDS
 ENTRY(_start)
+__rg_page0 = 4194432;
 SECTIONS {
   . = $base;
   .text : ALIGN(16) { *(.text .text.*) }
@@ -176,7 +180,7 @@ LDS
     echo "      x86 flat symbol _ =  0"
     echo ""
     echo "fn :: x86 flat bytes => [Int]"
-    echo "      x86 flat bytes =  x86 rt concat (map (l => x86 rt hex range l 0 (str len l)) (x86 flat hex))"
+    echo "      x86 flat bytes =  x86 rt concat ((x86 flat hex) map (l => x86 rt hex range l 0 (str len l)))"
     echo ""
     echo "fn :: x86 flat hex => [String]"
     printf '      x86 flat hex =  ['

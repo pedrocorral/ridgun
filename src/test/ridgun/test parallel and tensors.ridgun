@@ -80,9 +80,9 @@ fn :: sum pair Int Int => Int
 
 fn :: apply hof (Int => Int) (Int Int => Int) [Int] => [Int] Int
       apply hof f            g                xs    =
-        mapped = ||map f xs
-        filtered = ||filter gt ten mapped
-        total = fold g 0 filtered
+        mapped = xs ||map f
+        filtered = mapped ||filter gt ten
+        total = filtered fold g 0
         (filtered, total)
 
 fn :: channel roundtrip String => String
@@ -263,7 +263,7 @@ fn :: run closure mem scope String => ()
         s1 = g "uno" "!"
         s2 = g "dos" "?"
         esc = make scaler 100 10
-        nums = map esc [1, 2, 3]
+        nums = [1, 2, 3] map esc
         assert equals (s1 + "|" + s2) "pre-ok:uno!|pre-ok:dos?"
         assert equals nums [110, 120, 130]
 
@@ -347,8 +347,8 @@ fn :: main => ()
         stop ag_sleep_st
         assert equals (parallel pipe heavy) (55, 720)
         assert equals (parallel pipe light) (12, 15)
-        assert equals (||map fib [8, 9, 10]) [21, 34, 55]
-        assert equals (||map fib [6, 7, 8, 9, 10, 11]) [8, 13, 21, 34, 55, 89]
+        assert equals ([8, 9, 10] ||map fib) [21, 34, 55]
+        assert equals ([6, 7, 8, 9, 10, 11] ||map fib) [8, 13, 21, 34, 55, 89]
         ag_fib = agent fib
         send 10 to ag_fib
         send 11 to ag_fib
@@ -419,7 +419,7 @@ fn :: main => ()
         assert equals w23_(0, 1) 2
         assert equals w23_(0, 2) 30
         assert equals w23_(1, 2) 40
-        m23Copy = map inc vec elem m23_(i,)
+        m23Copy = (m23_(i,)) map inc vec elem
         assert equals m23_(0, 0) 7
         assert equals m23Copy_(0, 0) 17
         assert equals m23Copy_(1, 0) 20

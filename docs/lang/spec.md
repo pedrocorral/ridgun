@@ -241,7 +241,7 @@ xs map (x => x * 2) -> filter (x => x > 6) -> compact limit 14 -> results
 -- Equivalent unified forms (all normalize to the exact same AST):
 xs -> map (x => x * 2) -> filter (x => x > 6) -> compact limit 14 -> results  -- (2) explicit -> from subject
 xs map (x => x * 2) filter (x => x > 6) compact limit 14 -> results           -- (1) contiguous infix chain
-map (x => x * 2) xs -> filter (x => x > 6) -> compact limit 14 -> results     -- (3) prefix start + -> chain
+map xs (x => x * 2) -> filter (x => x > 6) -> compact limit 14 -> results     -- (3) prefix start + -> chain
 ```
 
 Multi-stage pipelines can also be written across indented continuation lines starting with `->`:
@@ -249,7 +249,7 @@ Multi-stage pipelines can also be written across indented continuation lines sta
 ```ridgun
 raw_nums map (x => x * 3)
   -> filter (x => x >= 12)
-  -> fold 0 (acc x => acc + x)
+  -> fold (acc x => acc + x) 0
   -> total_sum
 ```
 
@@ -259,7 +259,7 @@ raw_nums map (x => x * 3)
   - `x -> f a b` $\equiv$ `x f a b` $\equiv$ `f x a b`
   - Works seamlessly for both `fn ::` declarations and `op ::` mixfix declarations without duplicating signatures.
   - If a downstream function needs the piped value at a non-first parameter position, an explicit `_` placeholder places the piped value at `_` (`payload -> write file output_path _`).
-- **Collection Combinators (`map`, `||map`, `filter`, `||filter`, `fold`)**: Accept the collection either in traditional prefix position (`map f xs`, `filter g xs`, `fold f init xs`) or from the left of an infix/pipeline stage (`xs map f`, `xs -> map f`, `xs filter g`, `xs -> filter g`, `xs fold init f`, `xs -> fold init f`).
+- **Collection Combinators (`map`, `||map`, `filter`, `||filter`, `fold`)**: They are operators whose first operand is the collection: `op :: [A] map (A => B) => [B]`, `op :: [A] filter (A => Bool) => [A]`, `op :: [A] fold (B A => B) B => B` (the function, then the initial value). By the universal rule the collection comes from the left of the name or of `->` (`xs map f`, `xs -> map f`, `xs filter g`, `xs fold f init`, `xs -> fold f init`); a name of one word written first takes its operands in that order too (`map xs f`, `fold xs f init`). `map f in x` writes the elements of a tensor in place. Up to 1.1.31 they were functions with the function first (`map f xs`, `fold f init xs`), and the reader turned the operands around when the collection came first; that exception is gone (ADR-0033 point 4).
 - **Agent Stages (`-> send to`, `-> ask to`)**: Piping into `-> send to ag` or `-> ask to ag` passes the left value as the message (`[5, 10, 15] -> sum int list -> send to worker_ag`).
 - **Terminal Variable Binding (`-> var`)**: When a pipeline statement in a sequential block ends with `-> var` (where `var` is a local variable name rather than a declared function), it binds `var` (`var = <pipeline_result>`) for the remainder of the block.
 
@@ -724,7 +724,7 @@ Anonymous functions (lambdas) are written inside parentheses with space-separate
 
 ```ridgun
 fn :: add offset Int [Int] => [Int]
-      add offset k   xs    =  map (x => x + k) xs
+      add offset k   xs    =  xs map (x => x + k)
 ```
 
 Five canonical rules govern anonymous functions:
@@ -1195,15 +1195,15 @@ fn :: main => ()
 
 ## Sequential & Parallel Higher-Order Collection Operations (`FR-COMP-001`, `FR-COMP-014`)
 
-Ridgun provides standard sequential collection combinators (`map`, `filter`, `fold`) alongside explicit multicore parallel combinators prefixed with `||` (`||map`, `||filter`). All five combinators support both **idiomatic left-to-right pipeline/infix syntax** (`xs map f -> filter g -> fold 0 h -> res`) and traditional prefix syntax (`map f xs`):
+Ridgun provides standard sequential collection combinators (`map`, `filter`, `fold`) alongside explicit multicore parallel combinators prefixed with `||` (`||map`, `||filter`). All five combinators support both **idiomatic left-to-right pipeline/infix syntax** (`xs map f -> filter g -> fold h 0 -> res`); the collection is their first operand, also when the name is written first (`map xs f`):
 
 | Built-in | Prefix & Pipeline Forms | Execution Model |
 |---|---|---|
-| `map` | `xs map f` / `xs -> map f` / `map f xs` | **Sequential**: evaluates `f x` strictly left-to-right on the calling thread. |
-| `||map` | `xs \|\|map f` / `xs -> \|\|map f` / `\|\|map f xs` | **Parallel (`\|\|`)**: evaluates `f x` across list elements concurrently on worker threads, preserving output order. |
-| `filter` | `xs filter p` / `xs -> filter p` / `filter p xs` | **Sequential**: evaluates predicate `p x` strictly left-to-right on the calling thread. |
-| `||filter` | `xs \|\|filter p` / `xs -> \|\|filter p` / `\|\|filter p xs` | **Parallel (`\|\|`)**: evaluates predicate `p x` concurrently on worker threads and retains matching elements in order. |
-| `fold` | `xs fold init f` / `xs -> fold init f` / `fold f init xs` | **Sequential left fold**: accumulates `acc = f acc x` from left to right starting from `init`. |
+| `map` | `xs map f` / `xs -> map f` / `map xs f` | **Sequential**: evaluates `f x` strictly left-to-right on the calling thread. |
+| `||map` | `xs \|\|map f` / `xs -> \|\|map f` / `\|\|map xs f` | **Parallel (`\|\|`)**: evaluates `f x` across list elements concurrently on worker threads, preserving output order. |
+| `filter` | `xs filter p` / `xs -> filter p` / `filter xs p` | **Sequential**: evaluates predicate `p x` strictly left-to-right on the calling thread. |
+| `||filter` | `xs \|\|filter p` / `xs -> \|\|filter p` / `\|\|filter xs p` | **Parallel (`\|\|`)**: evaluates predicate `p x` concurrently on worker threads and retains matching elements in order. |
+| `fold` | `xs fold f init` / `xs -> fold f init` / `fold xs f init` | **Sequential left fold**: accumulates `acc = f acc x` from left to right starting from `init`. |
 
 ---
 

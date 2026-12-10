@@ -22,5 +22,5 @@ fn :: run b (PoolMsgB Int Int Int) => ()
 
 fn :: main => ()
       main =
-        run (PoolMsg my worker 5 1 5)
-        run b (PoolMsgB my worker 5 1 5)
+        run (PoolMsg (my worker) 5 1 5)
+        run b (PoolMsgB (my worker) 5 1 5)

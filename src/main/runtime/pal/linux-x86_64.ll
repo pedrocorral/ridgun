@@ -8,7 +8,10 @@
 ; The program starts at `_start` (module assembly below): it keeps the
 ; initial stack pointer (for the arguments and the environment), maps the
 ; first heap chunk and calls `__rg_rt_start` with the four function addresses
-; that page 0 of the image holds at 0x400080 (main, spawn, call2, binop).
+; of the program, read from the symbol `__rg_page0` (main, spawn, call2,
+; binop) that the image defines: the LLVM back end as a global, the image of
+; the pure x86-64 encoder in its linker script (ADR-0032 rule 2; up to 1.1.31
+; this read the fixed address 0x400080).
 ; ============================================================
 
 module asm ".globl _start"
@@ -65,6 +68,7 @@ module asm "  ret"
 declare void @rg_copy(i64, i64, i64)
 declare void @rg_fill(i64, i8, i64)
 declare i64 @rg_ld(i64)
+@__rg_page0 = external global [4 x i64]
 declare void @rg_st(i64, i64)
 declare i64 @__rg_rt_start(i64, i64, i64, i64, i64)
 declare i64 @__rg_clone_thread(i64, i64, i64)
@@ -127,10 +131,14 @@ direct:
 
 ; Runs the program with its heap starting at `heap`.
 define i64 @rg_run_program(i64 %heap) {
-  %main = call i64 @rg_ld(i64 4194432)
-  %spawn = call i64 @rg_ld(i64 4194440)
-  %call2 = call i64 @rg_ld(i64 4194448)
-  %binop = call i64 @rg_ld(i64 4194456)
+  %p = ptrtoint ptr @__rg_page0 to i64
+  %main = call i64 @rg_ld(i64 %p)
+  %p1 = add i64 %p, 8
+  %spawn = call i64 @rg_ld(i64 %p1)
+  %p2 = add i64 %p, 16
+  %call2 = call i64 @rg_ld(i64 %p2)
+  %p3 = add i64 %p, 24
+  %binop = call i64 @rg_ld(i64 %p3)
   %r = call i64 @__rg_rt_start(i64 %heap, i64 %main, i64 %spawn, i64 %call2, i64 %binop)
   ret i64 %r
 }

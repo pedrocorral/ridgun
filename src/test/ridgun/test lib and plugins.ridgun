@@ -477,7 +477,7 @@ fn :: main => ()
         assert true (rc_lam_unparen != 0)
         assert ok (str contains (read file "target/test_lib_work/lam_unparen.txt") "lambda expression must be enclosed in parentheses: '(x => expr)'")
         lam_bad_type_expr = "target/test_lib_work/lam_bad_type_expr.ridgun"
-        write file lam_bad_type_expr "fn :: main => ()\n      main =\n        echo (map (Int => Int) [1, 2, 3])\n"
+        write file lam_bad_type_expr "fn :: main => ()\n      main =\n        echo ([1, 2, 3] map (Int => Int))\n"
         rc_lam_type_expr = shell exec ("\"" + ridgunc_bin + "\" check " + lam_bad_type_expr + " > target/test_lib_work/lam_type_expr.txt 2>&1")
         assert true (rc_lam_type_expr != 0)
         assert ok (str contains (read file "target/test_lib_work/lam_type_expr.txt") "type signature '(Type => Type)' cannot be used as an expression")
@@ -487,12 +487,12 @@ fn :: main => ()
         assert true (rc_lam_val_type != 0)
         assert ok (str contains (read file "target/test_lib_work/lam_val_type.txt") "function type in signature must use uppercase type names")
         lam_bad_tup = "target/test_lib_work/lam_bad_tup.ridgun"
-        write file lam_bad_tup "fn :: main => ()\n      main =\n        echo (map (a b => a + b) [(1, 2), (3, 4)])\n"
+        write file lam_bad_tup "fn :: main => ()\n      main =\n        echo ([(1, 2), (3, 4)] map (a b => a + b))\n"
         rc_lam_tup = shell exec ("\"" + ridgunc_bin + "\" check " + lam_bad_tup + " > target/test_lib_work/lam_tup.txt 2>&1")
         assert true (rc_lam_tup != 0)
         assert ok (str contains (read file "target/test_lib_work/lam_tup.txt") "use '((a b) => ...)' to destructure a tuple")
         lam_bad_multi = "target/test_lib_work/lam_bad_multi.ridgun"
-        write file lam_bad_multi "fn :: main => ()\n      main =\n        echo (fold ((acc x) => acc + x) 0 [1, 2, 3])\n"
+        write file lam_bad_multi "fn :: main => ()\n      main =\n        echo ([1, 2, 3] fold ((acc x) => acc + x) 0)\n"
         rc_lam_multi = shell exec ("\"" + ridgunc_bin + "\" check " + lam_bad_multi + " > target/test_lib_work/lam_multi.txt 2>&1")
         assert true (rc_lam_multi != 0)
         assert ok (str contains (read file "target/test_lib_work/lam_multi.txt") "use '(a b => ...)' for multiple parameters")

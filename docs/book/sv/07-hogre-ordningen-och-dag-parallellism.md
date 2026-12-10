@@ -31,15 +31,15 @@ main => ()
 main =
   data = [1, 2, 3, 4, 5, 6, 7, 8]
   -- Strikt sekventiell från vänster till höger:
-  r1 = map tung data
+  r1 = data map tung
   -- Parallell över flera kärnor med prefixet `||`:
-  r2 = ||map tung data
+  r2 = data ||map tung
   echo r1
   echo r2
 ```
 
 - Med **`map`** tillämpar Ridgun funktionen element för element från vänster till höger i den aktuella tråden (perfekt för små listor eller funktioner med ordnade in-/utmatningseffekter).
-- Med **`||map`** fördelar Ridguns körtidsmiljö elementen i `data` mellan arbetstrådarna i din processor och bygger upp slutlistan **i exakt samma ordning**, vilket garanterar att `||map f xs == map f xs`.
+- Med **`||map`** fördelar Ridguns körtidsmiljö elementen i `data` mellan arbetstrådarna i din processor och bygger upp slutlistan **i exakt samma ordning**, vilket garanterar att `xs ||map f == xs map f`.
 
 ### 2. `filter` (sekventiell) och `||filter` (parallell): Behåll bara dem som uppfyller ett villkor
 Du skickar in en funktion som returnerar `Bool` (ett *predikat*) och en lista:
@@ -50,8 +50,8 @@ ar positiv n   =  n > 0
 
 main => ()
 main =
-  rena = filter ar positiv [-5, 10, 0, -2, 42]
-  rena_par = ||filter ar positiv [-5, 10, 0, -2, 42]
+  rena = [-5, 10, 0, -2, 42] filter ar positiv
+  rena_par = [-5, 10, 0, -2, 42] ||filter ar positiv
   echo rena      -- Skriver ut [10, 42]
   echo rena_par  -- Skriver ut [10, 42]
 ```
@@ -65,7 +65,7 @@ ackumulera produkt acc x   =  acc * x
 
 main => ()
 main =
-  echo (fold ackumulera produkt 1 [2, 3, 4, 5])  -- 1 * 2 * 3 * 4 * 5 = 120
+  echo ([2, 3, 4, 5] fold ackumulera produkt 1)  -- 1 * 2 * 3 * 4 * 5 = 120
 ```
 
 ### Hur skriver jag en egen funktion som tar emot en annan funktion?
@@ -77,7 +77,7 @@ kor tva ganger f        x =  f (f x)
 ```
 
 ### 4. Idiomatiska pipelines från vänster till höger (`->`) — 100 % Ridgun-stil!
-När du kedjar ihop flera transformationer (`map`, `filter`, `fold` eller dina egna funktioner och `op ::`-operatorer) tvingar nästlade parenteser från höger till vänster (`compact l (filter g (map f xs))`) dig att läsa inifrån och ut.
+När du kedjar ihop flera transformationer (`map`, `filter`, `fold` eller dina egna funktioner och `op ::`-operatorer) tvingar nästlade parenteser från höger till vänster (`compact l (filter (map xs f) g)`) dig att läsa inifrån och ut.
 
 I Ridgun läses den **rekommenderade idiomatiska stilen (`2b`)** från vänster till höger med pipeline-operatorn **`->`**, där **det som kommer från vänster alltid går in som första argument** till nästa funktion eller `op ::`:
 
@@ -101,10 +101,10 @@ fn :: bearbeta med session => [Int]
       bearbeta med session =
         offset     = 10
         bonus      = 3
-        adderade   = map (x => x + offset) [1, 2, 3]
-        filtrerade = filter (x => x >= bonus) [1, 2, 3, 4]
-        total      = fold (acc x => acc + x + bonus) 0 [1, 2, 3]
-        par        = map ((a b) => a + b + offset) [(1, 2), (3, 4)]
+        adderade   = [1, 2, 3] map (x => x + offset)
+        filtrerade = [1, 2, 3, 4] filter (x => x >= bonus)
+        total      = [1, 2, 3] fold (acc x => acc + x + bonus) 0
+        par        = [(1, 2), (3, 4)] map ((a b) => a + b + offset)
         adderade :: filtrerade :: [total] :: par
 ```
 
@@ -114,10 +114,10 @@ Fem regler håller lambdauttryck rena och entydiga:
 - **Flera parametrar kontra tupel (`(a b => ...)` vs. `((a b) => ...)`)**: `(acc x => ...)` tar två separata parametrar, medan `((a b) => ...)` tar en enda tupel och destrukturerar den.
 - **Flerradig kropp**: om du lägger en radbrytning efter `=>` kan du skriva ett indenterat flerstegsblock före det avslutande `)`:
   ```ridgun
-  dubblade = map (x =>
+  dubblade = [1, 2, 3] map (x =>
     steg = x * 2
     steg + offset
-  ) [1, 2, 3]
+  )
   ```
 - **Versaler kontra gemener**: `(Conn => Conn)` är en funktionstyp (stor begynnelsebokstav) och `(conn => conn)` är ett lambdavärde (liten begynnelsebokstav).
 

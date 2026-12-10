@@ -31,15 +31,15 @@ main => ()
 main =
   data = [1, 2, 3, 4, 5, 6, 7, 8]
   -- Strict left-to-right sequential:
-  r1 = map expensive data
+  r1 = data map expensive
   -- Multicore parallel with the `||` prefix:
-  r2 = ||map expensive data
+  r2 = data ||map expensive
   echo r1
   echo r2
 ```
 
 - With **`map`**, Ridgun applies the function element by element from left to right on the current thread (ideal for small lists or functions with ordered I/O side effects).
-- With **`||map`**, the Ridgun runtime distributes the elements of `data` across your processor's worker threads and reassembles the final list **in the exact same order**, guaranteeing that `||map f xs == map f xs`.
+- With **`||map`**, the Ridgun runtime distributes the elements of `data` across your processor's worker threads and reassembles the final list **in the exact same order**, guaranteeing that `xs ||map f == xs map f`.
 
 ### 2. `filter` (sequential) and `||filter` (parallel): Keeping only elements that match a condition
 You pass a function that returns `Bool` (a *predicate*) and a list:
@@ -50,8 +50,8 @@ is positive n   =  n > 0
 
 main => ()
 main =
-  clean = filter is positive [-5, 10, 0, -2, 42]
-  clean_par = ||filter is positive [-5, 10, 0, -2, 42]
+  clean = [-5, 10, 0, -2, 42] filter is positive
+  clean_par = [-5, 10, 0, -2, 42] ||filter is positive
   echo clean      -- Prints [10, 42]
   echo clean_par  -- Prints [10, 42]
 ```
@@ -65,7 +65,7 @@ multiply acc acc x   =  acc * x
 
 main => ()
 main =
-  echo (fold multiply acc 1 [2, 3, 4, 5])  -- 1 * 2 * 3 * 4 * 5 = 120
+  echo ([2, 3, 4, 5] fold multiply acc 1)  -- 1 * 2 * 3 * 4 * 5 = 120
 ```
 
 ### How Do I Write My Own Function That Accepts Another Function?
@@ -77,7 +77,7 @@ run twice f        x =  f (f x)
 ```
 
 ### 4. Idiomatic Left-to-Right Pipelines (`->`) — The 100% Ridgun Way!
-When you chain several transformations (`map`, `filter`, `fold`, or your own functions and `op ::` operators), nesting parentheses from right to left (`compact l (filter g (map f xs))`) forces you to read inside-out.
+When you chain several transformations (`map`, `filter`, `fold`, or your own functions and `op ::` operators), nesting parentheses from right to left (`compact l (filter (map xs f) g)`) forces you to read inside-out.
 
 In Ridgun, the **recommended idiomatic style (`2b`)** reads from left to right using the pipeline operator **`->`**, where **whatever comes from the left always enters as the first argument** of the next function or `op ::`:
 
@@ -101,10 +101,10 @@ fn :: process with session => [Int]
       process with session =
         offset   = 10
         bonus    = 3
-        added    = map (x => x + offset) [1, 2, 3]
-        filtered = filter (x => x >= bonus) [1, 2, 3, 4]
-        total    = fold (acc x => acc + x + bonus) 0 [1, 2, 3]
-        pairs    = map ((a b) => a + b + offset) [(1, 2), (3, 4)]
+        added    = [1, 2, 3] map (x => x + offset)
+        filtered = [1, 2, 3, 4] filter (x => x >= bonus)
+        total    = [1, 2, 3] fold (acc x => acc + x + bonus) 0
+        pairs    = [(1, 2), (3, 4)] map ((a b) => a + b + offset)
         added :: filtered :: [total] :: pairs
 ```
 
@@ -114,10 +114,10 @@ Five rules keep lambdas clean and unambiguous:
 - **Multiple parameters vs. tuple (`(a b => ...)` vs. `((a b) => ...)`)**: `(acc x => ...)` takes two separate parameters, whereas `((a b) => ...)` takes a single tuple and destructures it.
 - **Multi-line bodies**: placing a newline after `=>` lets you write an indented multi-step block before the closing `)`:
   ```ridgun
-  doubled = map (x =>
+  doubled = [1, 2, 3] map (x =>
     step = x * 2
     step + offset
-  ) [1, 2, 3]
+  )
   ```
 - **Uppercase vs. lowercase**: `(Conn => Conn)` is a function type (uppercase initial) and `(conn => conn)` is a lambda value (lowercase initial).
 

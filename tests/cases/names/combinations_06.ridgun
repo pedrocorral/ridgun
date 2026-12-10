@@ -1,0 +1,130 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: generated (tests/gen/names-combinations.sh, seed 6): 18 names made of the same words, among them `not`, `or`, `and` and `xor`; a name of 14 words, names that are pieces of it and other names; locals named with words that are no later word of a name; each call is read as the longest name written whole in its place, and each value says which function took which operands
+-- source: ADR-0031 rules 1 to 4; the user, 2026-12-09
+-- expect-output:
+--   11221
+--   12000
+--   13000
+--   27000
+--   15009
+--   16001
+--   17009
+--   18000
+--   19003
+--   20001
+--   21001
+--   22001
+--   23000
+--   24003
+--   25105
+--   26015
+--   27007
+--   28002
+--   52119
+--   82006
+--   11009
+--   74113
+--   141109
+--   147231
+--   88032
+--   104030
+--   110020
+--   115035
+--   60005
+--   58005
+--   112458
+--   73013
+--   74118
+
+op :: more glow and turn Int hold xor rise under deep hold Int not keep or glow => Int
+      more glow and turn p1 hold xor rise under deep hold p2 not keep or glow =  11000 + 1 * p1 + 2 * p2
+
+fn :: keep or glow => Int
+      keep or glow =  12000
+
+fn :: not keep or glow => Int
+      not keep or glow =  13000
+
+op :: hold Int not keep => Int
+      hold p1 not keep =  14000 + 1 * p1
+
+op :: under deep hold Int not keep => Int
+      under deep hold p1 not keep =  15000 + 1 * p1
+
+op :: hold Int not keep or glow => Int
+      hold p1 not keep or glow =  16000 + 1 * p1
+
+op :: glow and turn Int hold xor => Int
+      glow and turn p1 hold xor =  17000 + 1 * p1
+
+fn :: hold xor rise under deep => Int
+      hold xor rise under deep =  18000
+
+op :: and turn Int => Int
+      and turn p1 =  19000 + 1 * p1
+
+op :: hold Int not => Int
+      hold p1 not =  20000 + 1 * p1
+
+op :: under deep hold Int => Int
+      under deep hold p1 =  21000 + 1 * p1
+
+op :: deep hold Int not keep => Int
+      deep hold p1 not keep =  22000 + 1 * p1
+
+fn :: rise under deep => Int
+      rise under deep =  23000
+
+op :: hold Int wide under less => Int
+      hold p1 wide under less =  24000 + 1 * p1
+
+op :: Int turn and glow fall => Int
+      p1 turn and glow fall =  25000 + 1 * p1
+
+op :: and spin Int less Int => Int
+      and spin p1 less p2 =  26000 + 1 * p1 + 2 * p2
+
+op :: over turn Int wide under hold => Int
+      over turn p1 wide under hold =  27000 + 1 * p1
+
+op :: glow deep wide turn Int => Int
+      glow deep wide turn p1 =  28000 + 1 * p1
+
+fn :: main => ()
+      main =
+        more = 105
+        over = 107
+        echo (more glow and turn 7 hold xor rise under deep hold over not keep or glow)
+        echo (keep or glow)
+        echo (not keep or glow)
+        echo (hold (not keep or glow) not keep)
+        echo (under deep hold 9 not keep)
+        echo (hold 1 not keep or glow)
+        echo (glow and turn 9 hold xor)
+        echo (hold xor rise under deep)
+        echo (and turn 3)
+        echo (hold 1 not)
+        echo (under deep hold 1)
+        echo (deep hold 1 not keep)
+        echo (rise under deep)
+        echo (hold 3 wide under less)
+        echo (more turn and glow fall)
+        echo (and spin 9 less 3)
+        echo (over turn 7 wide under hold)
+        echo (glow deep wide turn 2)
+        echo (more glow and turn (glow and turn (hold over wide under less) hold xor) hold xor rise under deep hold 6 not keep or glow)
+        echo (more glow and turn (and spin (and turn 2) less 2) hold xor rise under deep hold (not keep or glow) not keep or glow)
+        echo (more glow and turn 3 hold xor rise under deep hold 3 not keep or glow)
+        echo (not keep or glow + hold 1 not + and turn over + deep hold 5 not keep)
+        echo (more glow and turn (glow and turn 2 hold xor) hold xor rise under deep hold (hold (not keep or glow) not keep or glow) not keep or glow + under deep hold more not keep + hold (hold 2 not keep or glow) wide under less)
+        echo (glow deep wide turn 8 + deep hold over not keep + hold more not + over turn 4 wide under hold + and spin 7 less (keep or glow))
+        echo (deep hold 2 not keep + glow and turn 8 hold xor + more glow and turn 6 hold xor rise under deep hold 1 not keep or glow + over turn (more glow and turn 2 hold xor rise under deep hold 6 not keep or glow) wide under hold)
+        echo (more glow and turn 9 hold xor rise under deep hold 1 not keep or glow + deep hold 6 not keep + over turn (glow deep wide turn 9) wide under hold + hold 4 not keep or glow)
+        echo (3 turn and glow fall + under deep hold 6 + 9 turn and glow fall + under deep hold (hold 2 wide under less) not keep)
+        echo (more glow and turn 2 hold xor rise under deep hold (and spin 2 less 6) not keep or glow + keep or glow + keep or glow + glow deep wide turn 5)
+        echo (glow deep wide turn 3 + hold xor rise under deep + hold 2 not keep)
+        echo (deep hold 4 not keep + hold 1 wide under less + keep or glow)
+        echo (and spin 9 less over + 9 turn and glow fall + glow and turn 8 hold xor + hold xor rise under deep + and spin 4 less over)
+        echo (keep or glow + keep or glow + not keep or glow + under deep hold 8 + under deep hold 5 not keep)
+        echo (keep or glow + under deep hold more not keep + and spin 2 less 3 + under deep hold 5)

@@ -21,7 +21,7 @@ The Ridgun language and `ridgunc` compiler SHALL provide left-to-right operator/
 
 1. **Left-Operand Infix Invocation (`xs map f`, `st op args`)**:
    - Any function or operator `f` of arity $N \ge 2$ MAY be invoked with its first argument placed on the left (`x f a_2 ... a_N`), equivalent to `x -> f a_2 ... a_N` and `f x a_2 ... a_N`.
-   - For the collection combinators (`map`, `||map`, `filter`, `||filter`, `fold`), both the prefix form (`map f xs`, `filter g xs`, `fold f init xs`) and the left-operand / pipeline form (`xs map f`, `xs -> map f`, `xs filter g`, `xs -> filter g`, `xs fold init f` / `xs -> fold f init`) SHALL be accepted and normalized to the same call.
+   - The collection combinators (`map`, `||map`, `filter`, `||filter`, `fold`) are operators whose first operand is the collection (`op :: [A] map (A => B) => [B]`, `op :: [A] filter (A => Bool) => [A]`, `op :: [A] fold (B A => B) B => B`), so this point applies to them as to any name: `xs map f`, `xs -> map f` and `map xs f` SHALL be one call, and `xs fold f init`, `xs -> fold f init` and `fold xs f init` another. Up to 1.1.31 they took the function first (`map f xs`, `fold f init xs`) and the compiler turned their operands around when the collection came first; that exception is gone (ADR-0033 point 4).
 
 2. **`->` Pipeline Stage Chaining (`E1 -> stage2 -> stage3`)**:
    - In an expression `left_e -> rhs_e` (including multi-line pipelines where indented continuation lines begin with `->`), the result of `left_e` SHALL be passed into `rhs_e` as its leading input:
@@ -34,6 +34,7 @@ The Ridgun language and `ridgunc` compiler SHALL provide left-to-right operator/
 
 3. **Terminal `-> var` Variable Binding in Sequential and Parallel Blocks**:
    - When a pipeline statement in a sequential block ends with `-> var_name` where `var_name` is not a declared function/operator taking arguments (`xs map f -> filter g -> results`), `ridgunc` SHALL bind the result of the pipeline to the immutable local variable `var_name` (`StmtLet var_name <pipeline>`), managed identically by `RMM1`/`RMM2`.
+   - "A declared function/operator taking arguments" is a name of the scope of the block whose template begins with a slot followed by `var_name` (the reading `e -> f x` gets), or a field of the scope; a local is never one. Whether `var_name` is written again later in the block does not matter: `x + 2 -> tagval` calls the function `tagval`, and a later `tagval * 3` does not build (1.1.32, names-inventory 3.4; up to 1.1.31 the later mention made it a binding, and three passes guessed it apart).
    - Inside a `||` parallel DAG line (`|| xs map f -> filter g -> results`), intermediate `->` stages SHALL be evaluated within the branch expression while the terminal `-> results` binds the DAG output variable `results`.
 
 4. **Direct Side-Effect Statements Without `_ =`**:

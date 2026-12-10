@@ -84,7 +84,7 @@ fn :: report (Int, Int) Int => ()
 fn :: main => ()
       main =
         shared = agent conn step (St 0 0)
-        cs = map new client [1, 2, 3, 4, 5, 6, 7, 8]
+        cs = [1, 2, 3, 4, 5, 6, 7, 8] map new client
         send all cs (_ => shared) 1
         send mine shared 300
         mine = read mine shared 0 0

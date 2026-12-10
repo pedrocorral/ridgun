@@ -1,0 +1,138 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: generated (tests/gen/names-combinations.sh, seed 14): 19 names made of the same words, among them `not`, `or`, `and` and `xor`; a name of 7 words, names that are pieces of it and other names; locals named with words that are no later word of a name; each call is read as the longest name written whole in its place, and each value says which function took which operands
+-- source: ADR-0031 rules 1 to 4; the user, 2026-12-09
+-- expect-output:
+--   11000
+--   12000
+--   13000
+--   14000
+--   15000
+--   16000
+--   17000
+--   18000
+--   19000
+--   20000
+--   21000
+--   22000
+--   23000
+--   24000
+--   41010
+--   26003
+--   27008
+--   28007
+--   29335
+--   11000
+--   11000
+--   11000
+--   90018
+--   66116
+--   91017
+--   80000
+--   108013
+--   139003
+--   62113
+--   53000
+--   128019
+--   58003
+--   76006
+--   90321
+
+fn :: hold wide hold hold rise under fall => Int
+      hold wide hold hold rise under fall =  11000
+
+fn :: wide hold hold rise under => Int
+      wide hold hold rise under =  12000
+
+fn :: under fall => Int
+      under fall =  13000
+
+fn :: hold rise under fall => Int
+      hold rise under fall =  14000
+
+fn :: rise under fall => Int
+      rise under fall =  15000
+
+fn :: hold hold rise under fall => Int
+      hold hold rise under fall =  16000
+
+fn :: wide hold hold => Int
+      wide hold hold =  17000
+
+fn :: hold rise under => Int
+      hold rise under =  18000
+
+fn :: wide hold hold rise under fall => Int
+      wide hold hold rise under fall =  19000
+
+fn :: hold wide hold hold => Int
+      hold wide hold hold =  20000
+
+fn :: hold wide hold hold rise under => Int
+      hold wide hold hold rise under =  21000
+
+fn :: hold hold rise under => Int
+      hold hold rise under =  22000
+
+fn :: hold wide hold => Int
+      hold wide hold =  23000
+
+fn :: hold hold rise => Int
+      hold hold rise =  24000
+
+op :: wide not or more Int turn Int => Int
+      wide not or more p1 turn p2 =  25000 + 1 * p1 + 2 * p2
+
+op :: not or hold Int hold => Int
+      not or hold p1 hold =  26000 + 1 * p1
+
+op :: hold hold xor Int => Int
+      hold hold xor p1 =  27000 + 1 * p1
+
+op :: glow less Int fall => Int
+      glow less p1 fall =  28000 + 1 * p1
+
+op :: glow Int and xor Int => Int
+      glow p1 and xor p2 =  29000 + 1 * p1 + 2 * p2
+
+fn :: main => ()
+      main =
+        over = 107
+        keep = 109
+        spin = 112
+        glow = 113
+        deep = 116
+        echo (hold wide hold hold rise under fall)
+        echo (wide hold hold rise under)
+        echo (under fall)
+        echo (hold rise under fall)
+        echo (rise under fall)
+        echo (hold hold rise under fall)
+        echo (wide hold hold)
+        echo (hold rise under)
+        echo (wide hold hold rise under fall)
+        echo (hold wide hold hold)
+        echo (hold wide hold hold rise under)
+        echo (hold hold rise under)
+        echo (hold wide hold)
+        echo (hold hold rise)
+        echo (wide not or more (hold hold rise under fall) turn 5)
+        echo (not or hold 3 hold)
+        echo (hold hold xor 8)
+        echo (glow less 7 fall)
+        echo (glow keep and xor glow)
+        echo (hold wide hold hold rise under fall)
+        echo (hold wide hold hold rise under fall)
+        echo (hold wide hold hold rise under fall)
+        echo (under fall + hold wide hold hold + glow less 7 fall + glow 3 and xor 4)
+        echo (under fall + wide not or more spin turn 2 + hold wide hold hold rise under fall + wide hold hold)
+        echo (hold hold rise under fall + under fall + wide not or more 5 turn 6 + hold wide hold + hold rise under fall)
+        echo (hold hold rise under fall + hold rise under fall + hold wide hold + hold hold rise under fall + hold wide hold hold rise under fall)
+        echo (hold hold rise under fall + not or hold 8 hold + hold hold xor 5 + wide hold hold + hold hold rise under)
+        echo (not or hold (hold wide hold hold) hold + hold wide hold hold + not or hold 3 hold + hold hold rise + hold wide hold)
+        echo (not or hold glow hold + hold hold rise under + hold rise under fall)
+        echo (hold wide hold hold rise under + hold hold rise under fall + hold hold rise under fall)
+        echo (wide hold hold rise under + hold rise under + hold wide hold hold rise under + glow (hold wide hold) and xor 5 + wide not or more 5 turn 2)
+        echo (glow less 3 fall + wide hold hold rise under + hold rise under)
+        echo (glow less 1 fall + not or hold 5 hold + hold hold rise under)
+        echo (hold hold rise + hold rise under + glow over and xor over + wide hold hold rise under fall)

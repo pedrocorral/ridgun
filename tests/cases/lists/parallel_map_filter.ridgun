@@ -39,11 +39,11 @@ fn :: show rest [Int] => String
 fn :: main => ()
       main =
         xs = upto 0 2000 []
-        echo (show ints (||map square [1, 2, 3, 4]))
-        echo (show ints (||filter is even [1, 2, 3, 4]))
-        echo ("same map: " + (bool text (same (||map square xs) (map square xs))))
-        echo ("same filter: " + (bool text (same (||filter is even xs) (filter is even xs))))
-        echo ("first 3 of ||map: " + (show ints (take three (||map square xs))))
+        echo (show ints ([1, 2, 3, 4] ||map square))
+        echo (show ints ([1, 2, 3, 4] ||filter is even))
+        echo ("same map: " + (bool text (same (xs ||map square) (xs map square))))
+        echo ("same filter: " + (bool text (same (xs ||filter is even) (xs filter is even))))
+        echo ("first 3 of ||map: " + (show ints (take three (xs ||map square))))
 
 fn :: bool text Bool => String
       bool text True  =  "True"

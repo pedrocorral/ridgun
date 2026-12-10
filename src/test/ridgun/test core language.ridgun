@@ -544,11 +544,11 @@ fn :: main => ()
         assert equals "$\{VAR:-default\}" '${VAR:-default}'
         assert equals "setenv \{ ok \}" 'setenv { ok }'
         assert equals "{{double}}" '{double}'
-        assert equals (map double val [1, 2, 3, 4, 5]) [2, 4, 6, 8, 10]
-        assert equals (||map double val [1, 2, 3, 4, 5]) [2, 4, 6, 8, 10]
-        assert equals (filter is even [1, 2, 3, 4, 5, 6]) [2, 4, 6]
-        assert equals (||filter is even [1, 2, 3, 4, 5, 6]) [2, 4, 6]
-        assert equals (fold add pair 0 [1, 2, 3, 4, 5]) 15
+        assert equals ([1, 2, 3, 4, 5] map double val) [2, 4, 6, 8, 10]
+        assert equals ([1, 2, 3, 4, 5] ||map double val) [2, 4, 6, 8, 10]
+        assert equals ([1, 2, 3, 4, 5, 6] filter is even) [2, 4, 6]
+        assert equals ([1, 2, 3, 4, 5, 6] ||filter is even) [2, 4, 6]
+        assert equals ([1, 2, 3, 4, 5] fold add pair 0) 15
         echo "=== RMM2 Assignment & Cascaded Structure Counting ==="
         assert equals (cmm check ptr identity True) (True, False)
         assert equals (cmm check ptr identity False) (False, True)
@@ -654,15 +654,15 @@ fn :: main => ()
         prefix = "sess:"
         assert equals (apply twice (x => x + offset) 5) 25
         assert equals (with session check "alice" (u => prefix + u)) "sess:alice"
-        assert equals (map (x => x + offset) [1, 2, 3]) [11, 12, 13]
-        assert equals (filter (x => x >= bonus) [1, 2, 3, 4]) [3, 4]
-        assert equals (fold (acc x => acc + x + bonus) 0 [1, 2, 3]) 15
+        assert equals ([1, 2, 3] map (x => x + offset)) [11, 12, 13]
+        assert equals ([1, 2, 3, 4] filter (x => x >= bonus)) [3, 4]
+        assert equals ([1, 2, 3] fold (acc x => acc + x + bonus) 0) 15
         assert equals (run lazy thunk (=> offset + bonus)) 13
-        assert equals (map ((a b) => a + b + offset) [(1, 2), (3, 4)]) [13, 17]
-        multi_res = map (x =>
+        assert equals ([(1, 2), (3, 4)] map ((a b) => a + b + offset)) [13, 17]
+        multi_res = [1, 2, 3] map (x =>
           doubled = x * 2
           doubled + offset
-        ) [1, 2, 3]
+        )
         assert equals multi_res [12, 14, 16]
         echo "=== FR-COMP-014: Idiomatic Pipeline Chaining (->), Left-Operand Calls & _ = Free Blocks ==="
         raw_nums = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
@@ -673,7 +673,7 @@ fn :: main => ()
         -- Style 1: infix chain without intermediate ->
         raw_nums map (x => x * 2) filter (x => x > 6) compact limit 14 -> res_1
         -- Style 3: prefix start + -> stages
-        map (x => x * 2) raw_nums -> filter (x => x > 6) -> compact limit 14 -> res_3
+        raw_nums map (x => x * 2) -> filter (x => x > 6) -> compact limit 14 -> res_3
         assert equals res_2b [8, 10, 12, 14]
         assert equals res_2 [8, 10, 12, 14]
         assert equals res_1 [8, 10, 12, 14]
@@ -681,7 +681,7 @@ fn :: main => ()
         -- Multi-line pipeline + fold
         raw_nums map (x => x * 3)
           -> filter (x => x >= 12)
-          -> fold 0 (acc x => acc + x)
+          -> fold (acc x => acc + x) 0
           -> pipe_sum
         assert equals pipe_sum 147
         -- Sequence mask stage in pipeline unpacking into 2-arg function

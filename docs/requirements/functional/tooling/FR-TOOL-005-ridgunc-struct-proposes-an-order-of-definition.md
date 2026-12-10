@@ -85,7 +85,7 @@ Chosen here (the topological order is not unique; this is the tie-break):
 ### 3. The calls
 - The program is read like `ridgunc check` reads it: the file, its imports and the prelude, cut
   into tokens and parsed. A function **uses** a function of the file when its body names it in a
-  call or as a value (`map f xs`). The body of a `(x => …)` inside it counts as its body.
+  call or as a value (`xs map f`). The body of a `(x => …)` inside it counts as its body.
 - The order of the calls of a body is the order the parser holds them. In a pipeline
   `xs -> f -> g` the parser holds `g (f xs)`, so `g` comes before `f`.
 - Only the functions of the file are ordered. A call of a function of another file is not an edge.

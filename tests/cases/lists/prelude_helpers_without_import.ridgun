@@ -22,10 +22,10 @@ fn :: show pair (Int, String) => String
       show pair (n, t) =  "(" + (int to str n) + ", " + t + ")"
 
 fn :: show pairs [(Int, String)] => String
-      show pairs ps =  "[" + (str join (map show pair ps) ", ") + "]"
+      show pairs ps =  "[" + (str join (ps map show pair) ", ") + "]"
 
 fn :: show colours [Colour] => String
-      show colours cs =  "[" + (str join (map colour name cs) ", ") + "]"
+      show colours cs =  "[" + (str join (cs map colour name) ", ") + "]"
 
 fn :: main => ()
       main =

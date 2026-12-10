@@ -1,0 +1,157 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: generated (tests/gen/names-combinations.sh, seed 9): 23 names made of the same words, among them `not`, `or`, `and` and `xor`; a name of 10 words, names that are pieces of it and other names; locals named with words that are no later word of a name; each call is read as the longest name written whole in its place, and each value says which function took which operands
+-- source: ADR-0031 rules 1 to 4; the user, 2026-12-09
+-- expect-output:
+--   179386
+--   12001
+--   13009
+--   14000
+--   45359
+--   48007
+--   17016
+--   18000
+--   19001
+--   20000
+--   21116
+--   22002
+--   23116
+--   24010
+--   25000
+--   26001
+--   79324
+--   28109
+--   29025
+--   30035
+--   31008
+--   32109
+--   33001
+--   11025
+--   11018
+--   71385
+--   126121
+--   103344
+--   88335
+--   134171
+--   125141
+--   153065
+--   154732
+--   64019
+--   94135
+--   66119
+--   119481
+--   144040
+
+op :: turn Int more hold fall fall and fall Int rise xor Int over => Int
+      turn p1 more hold fall fall and fall p2 rise xor p3 over =  11000 + 1 * p1 + 2 * p2 + 3 * p3
+
+op :: xor Int over => Int
+      xor p1 over =  12000 + 1 * p1
+
+op :: rise xor Int => Int
+      rise xor p1 =  13000 + 1 * p1
+
+fn :: hold fall fall and fall => Int
+      hold fall fall and fall =  14000
+
+op :: rise xor Int over => Int
+      rise xor p1 over =  15000 + 1 * p1
+
+op :: more hold fall fall and fall Int rise xor => Int
+      more hold fall fall and fall p1 rise xor =  16000 + 1 * p1
+
+op :: fall fall and fall Int rise xor Int => Int
+      fall fall and fall p1 rise xor p2 =  17000 + 1 * p1 + 2 * p2
+
+fn :: more hold fall fall => Int
+      more hold fall fall =  18000
+
+op :: fall and fall Int rise xor => Int
+      fall and fall p1 rise xor =  19000 + 1 * p1
+
+fn :: hold fall fall => Int
+      hold fall fall =  20000
+
+op :: more hold fall fall and fall Int => Int
+      more hold fall fall and fall p1 =  21000 + 1 * p1
+
+op :: fall Int rise => Int
+      fall p1 rise =  22000 + 1 * p1
+
+op :: turn Int more => Int
+      turn p1 more =  23000 + 1 * p1
+
+op :: and fall Int rise xor Int => Int
+      and fall p1 rise xor p2 =  24000 + 1 * p1 + 2 * p2
+
+fn :: more hold fall fall and => Int
+      more hold fall fall and =  25000
+
+op :: fall and fall Int rise => Int
+      fall and fall p1 rise =  26000 + 1 * p1
+
+op :: fall Int rise xor Int over => Int
+      fall p1 rise xor p2 over =  27000 + 1 * p1 + 2 * p2
+
+op :: turn Int more hold fall fall and fall => Int
+      turn p1 more hold fall fall and fall =  28000 + 1 * p1
+
+op :: or glow xor Int over Int => Int
+      or glow xor p1 over p2 =  29000 + 1 * p1 + 2 * p2
+
+op :: Int more turn over less Int spin Int => Int
+      p1 more turn over less p2 spin p3 =  30000 + 1 * p1 + 2 * p2 + 3 * p3
+
+op :: and fall glow Int turn => Int
+      and fall glow p1 turn =  31000 + 1 * p1
+
+op :: Int hold more more => Int
+      p1 hold more more =  32000 + 1 * p1
+
+op :: glow rise more more Int => Int
+      glow rise more more p1 =  33000 + 1 * p1
+
+fn :: main => ()
+      main =
+        under = 108
+        keep = 109
+        deep = 116
+        wide = 117
+        echo (turn 3 more hold fall fall and fall 4 rise xor ((and fall keep rise xor 8) hold more more) over)
+        echo (xor 1 over)
+        echo (rise xor 9)
+        echo (hold fall fall and fall)
+        echo (rise xor (3 more turn over less 4 spin deep) over)
+        echo (more hold fall fall and fall (more hold fall fall and fall (more hold fall fall and fall 7 rise xor) rise xor) rise xor)
+        echo (fall fall and fall 4 rise xor 6)
+        echo (more hold fall fall)
+        echo (fall and fall 1 rise xor)
+        echo (hold fall fall)
+        echo (more hold fall fall and fall deep)
+        echo (fall 2 rise)
+        echo (turn deep more)
+        echo (and fall 8 rise xor 1)
+        echo (more hold fall fall and)
+        echo (fall and fall 1 rise)
+        echo (fall under rise xor (fall and fall under rise) over)
+        echo (turn keep more hold fall fall and fall)
+        echo (or glow xor 7 over 9)
+        echo (2 more turn over less 9 spin 5)
+        echo (and fall glow 8 turn)
+        echo (keep hold more more)
+        echo (glow rise more more 1)
+        echo (turn 1 more hold fall fall and fall 9 rise xor 2 over)
+        echo (turn 1 more hold fall fall and fall 1 rise xor 5 over)
+        echo (turn under more hold fall fall and fall (under more turn over less 1 spin 5) rise xor 9 over)
+        echo (turn deep more + more hold fall fall and fall (more hold fall fall and) + xor 3 over + fall and fall (fall and fall 2 rise xor) rise)
+        echo (fall fall and fall deep rise xor under + glow rise more more 6 + turn 4 more hold fall fall and fall 1 rise xor (hold fall fall and fall) over)
+        echo (fall and fall keep rise xor + and fall 7 rise xor under + turn 2 more + fall 1 rise)
+        echo (glow rise more more 9 + turn 4 more hold fall fall and fall 2 rise xor 8 over + under more turn over less 1 spin 4 + 2 hold more more + turn 6 more hold fall fall and fall)
+        echo (rise xor (more hold fall fall and fall 2) + fall fall and fall under rise xor 2 + rise xor 4 over + 5 hold more more + fall 4 rise xor 7 over)
+        echo (6 hold more more + turn 8 more + rise xor 1 over + or glow xor 8 over 9 + and fall 8 rise xor (rise xor 8 over))
+        echo (rise xor (fall fall and fall 3 rise xor 1) over + turn 8 more hold fall fall and fall (more hold fall fall and fall (turn 7 more hold fall fall and fall 3 rise xor keep over) rise xor) rise xor 6 over + hold fall fall + rise xor 4 + and fall 1 rise xor 8)
+        echo (hold fall fall and fall + fall fall and fall 3 rise xor 4 + more hold fall fall and fall 1 + xor 7 over)
+        echo (turn 4 more hold fall fall and fall 3 rise xor 5 over + hold fall fall + 2 hold more more + and fall glow under turn)
+        echo (fall and fall 9 rise xor + rise xor under over + 2 hold more more)
+        echo (fall 3 rise + wide more turn over less under spin 5 + turn 5 more hold fall fall and fall + turn wide more + more hold fall fall and fall 8 rise xor)
+        echo (fall 2 rise xor 2 over + fall 8 rise xor (fall and fall 4 rise) over + fall fall and fall (more hold fall fall and fall 6) rise xor 6)

@@ -29,8 +29,8 @@ fn :: wasm values program => String
         p_area = "fn :: area Shape => Int\n      area (Circle r) = 3 * r * r\n      area (Rect w h) = w * h\n      area Dot = 0\n\n"
         p_total = "fn :: total [Int] Int => Int\n      total [] acc = acc\n      total (x:xs) acc = total xs (acc + x)\n\n"
         p_greet = "fn :: greet String => String\n      greet name = \"hello, \" + name\n\n"
-        m1 = "fn :: main => ()\n      main =\n        shapes = [Circle 2, Rect 3 4, Dot]\n        echo (map (s => area s) shapes)\n        echo (total [1, 2, 3, 4] 0) (fold (a x => a * x) 1 [1, 2, 3, 4, 5])\n        k = 10\n"
-        m2 = "        echo (filter (x => x > k) [5, 15, 25]) (map (x => x + k) [1, 2])\n        echo (greet \"wasm\") (\"ab\" < \"b\") ([1, 2] == [1, 2]) ((1, \"x\") == (1, \"y\"))\n"
+        m1 = "fn :: main => ()\n      main =\n        shapes = [Circle 2, Rect 3 4, Dot]\n        echo (shapes map (s => area s))\n        echo (total [1, 2, 3, 4] 0) ([1, 2, 3, 4, 5] fold (a x => a * x) 1)\n        k = 10\n"
+        m2 = "        echo ([5, 15, 25] filter (x => x > k)) ([1, 2] map (x => x + k))\n        echo (greet \"wasm\") (\"ab\" < \"b\") ([1, 2] == [1, 2]) ((1, \"x\") == (1, \"y\"))\n"
         m3 = "        echo (1.5 * 4.0) (10.0 / 4.0) (Rect 1 2) shapes\n        t = (7, \"seven\", [7])\n        echo t \"\{k} items, \{1.25} each\"\n"
         m4 = "        echo (str len \"héllo\") (str slice \"abcdef\" 2 4) (int to str 99) (str to int \"  -5\")\n        echo ([1] :: [2, 3]) (str contains \"needle\" \"ed\")\n"
         p_ty + p_area + p_total + p_greet + m1 + m2 + m3 + m4

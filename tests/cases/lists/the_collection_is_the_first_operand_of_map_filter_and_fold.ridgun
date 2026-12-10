@@ -1,0 +1,29 @@
+-- @tests TS-COMP-001
+-- aspect: result, neighbours
+-- case: map, filter and fold are operators whose first operand is the collection: `xs map f`, `xs -> map f` and `map xs f` are one call (written first, a function of several words goes in parentheses: `xs twice of` is `twice of xs`); fold takes the function, then the initial value; a chain without arrows and one with them, with functions whose names have several words
+-- source: FR-COMP-014; ADR-0033 point 4; the user, 2026-12-09
+-- expect-output:
+--   [2, 4, 6] [2, 4, 6] [2, 4, 6]
+--   [2] [2] [2]
+--   106 106 106
+--   [3, 7] 10
+--   24 24
+
+fn :: twice of Int => Int
+      twice of x =  x * 2
+
+fn :: is even num Int => Bool
+      is even num x =  x % 2 == 0
+
+fn :: add up Int Int => Int
+      add up acc x =  acc + x
+
+fn :: main => ()
+      main =
+        xs = [1, 2, 3]
+        echo (xs map twice of) (xs -> map twice of) (map xs (twice of))
+        echo (xs filter is even num) (xs -> filter is even num) (filter xs (is even num))
+        echo (xs fold add up 100) (xs -> fold add up 100) (fold xs (add up) 100)
+        sums = [(1, 2), (3, 4)] map ((a b) => a + b)
+        echo sums (sums fold (a x => a + x) 0)
+        echo ([1, 2, 3, 4, 5, 6] filter is even num map twice of fold add up 0) ([1, 2, 3, 4, 5, 6] -> filter is even num -> map twice of -> fold add up 0)

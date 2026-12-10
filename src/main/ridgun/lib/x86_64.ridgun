@@ -45,7 +45,7 @@ fn :: x86 old layout instr RNativeInstr => RNativeInstr
 fn :: x86 old layout fns [RNativeFn] [RNativeFn] => [RNativeFn]
       x86 old layout fns [] acc = acc
       x86 old layout fns ((NativeFn fid name arity nslots instrs):fs) acc =
-        x86 old layout fns fs (acc :: [NativeFn fid name arity nslots (map x86 old layout instr instrs)])
+        x86 old layout fns fs (acc :: [NativeFn fid name arity nslots (instrs map (i => x86 old layout instr i))])
 
 fn :: x86 jmp rel Int          Int        => [Int]
       x86 jmp rel target_vaddr next_vaddr =  [233] :: (i32 le (target_vaddr - next_vaddr))

@@ -1,0 +1,140 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: generated (tests/gen/names-combinations.sh, seed 7): 20 names made of the same words, among them `not`, `or`, `and` and `xor`; a name of 8 words, names that are pieces of it and other names; locals named with words that are no later word of a name; each call is read as the longest name written whole in its place, and each value says which function took which operands
+-- source: ADR-0031 rules 1 to 4; the user, 2026-12-09
+-- expect-output:
+--   11564
+--   12011
+--   13002
+--   69019
+--   15000
+--   30008
+--   17000
+--   18005
+--   19009
+--   20111
+--   21007
+--   22002
+--   68008
+--   24000
+--   45221
+--   26017
+--   27013
+--   112134
+--   29003
+--   30005
+--   89689
+--   11031
+--   11016
+--   166158
+--   87258
+--   128025
+--   101052
+--   170247
+--   130032
+--   70033
+--   79124
+--   108237
+--   164585
+--   145145
+--   71010
+
+op :: under Int under Int less over over glow rise over Int => Int
+      under p1 under p2 less over over glow rise over p3 =  11000 + 1 * p1 + 2 * p2 + 3 * p3
+
+op :: under Int under Int less => Int
+      under p1 under p2 less =  12000 + 1 * p1 + 2 * p2
+
+op :: rise over Int => Int
+      rise over p1 =  13000 + 1 * p1
+
+op :: under Int less over => Int
+      under p1 less over =  14000 + 1 * p1
+
+fn :: over glow rise over => Int
+      over glow rise over =  15000
+
+op :: less over over glow rise over Int => Int
+      less over over glow rise over p1 =  16000 + 1 * p1
+
+fn :: less over over glow => Int
+      less over over glow =  17000
+
+op :: glow rise over Int => Int
+      glow rise over p1 =  18000 + 1 * p1
+
+op :: under Int under => Int
+      under p1 under =  19000 + 1 * p1
+
+op :: over over glow rise over Int => Int
+      over over glow rise over p1 =  20000 + 1 * p1
+
+op :: under Int less over over glow rise over => Int
+      under p1 less over over glow rise over =  21000 + 1 * p1
+
+op :: under Int less over over glow rise => Int
+      under p1 less over over glow rise =  22000 + 1 * p1
+
+op :: under Int less over over => Int
+      under p1 less over over =  23000 + 1 * p1
+
+fn :: less over over glow rise => Int
+      less over over glow rise =  24000
+
+op :: under Int under Int less over over glow rise => Int
+      under p1 under p2 less over over glow rise =  25000 + 1 * p1 + 2 * p2
+
+op :: rise rise fall Int wide Int more => Int
+      rise rise fall p1 wide p2 more =  26000 + 1 * p1 + 2 * p2
+
+op :: Int xor Int under rise spin => Int
+      p1 xor p2 under rise spin =  27000 + 1 * p1 + 2 * p2
+
+op :: not Int keep glow not and Int => Int
+      not p1 keep glow not and p2 =  28000 + 1 * p1 + 2 * p2
+
+op :: and rise xor Int deep glow => Int
+      and rise xor p1 deep glow =  29000 + 1 * p1
+
+op :: under and keep glow Int keep => Int
+      under and keep glow p1 keep =  30000 + 1 * p1
+
+fn :: main => ()
+      main =
+        turn = 110
+        hold = 111
+        echo (under 9 under hold less over over glow rise over hold)
+        echo (under 9 under 1 less)
+        echo (rise over 2)
+        echo (under (under and keep glow (under 5 under 7 less over over glow rise) keep) less over)
+        echo (over glow rise over)
+        echo (less over over glow rise over (under 8 less over))
+        echo (less over over glow)
+        echo (glow rise over 5)
+        echo (under 9 under)
+        echo (over over glow rise over hold)
+        echo (under 7 less over over glow rise over)
+        echo (under 2 less over over glow rise)
+        echo (under (less over over glow rise over (and rise xor 8 deep glow)) less over over)
+        echo (less over over glow rise)
+        echo (under (over over glow rise over 1) under turn less over over glow rise)
+        echo (rise rise fall 9 wide 4 more)
+        echo (9 xor 2 under rise spin)
+        echo (not (under (under turn less over) under (and rise xor 4 deep glow) less) keep glow not and 8)
+        echo (and rise xor 3 deep glow)
+        echo (under and keep glow 5 keep)
+        echo (under 8 under 3 less over over glow rise over (under (under 5 under turn less) less over))
+        echo (under 6 under 8 less over over glow rise over 3)
+        echo (under 5 under 1 less over over glow rise over 3)
+        echo (less over over glow rise + rise rise fall 5 wide (6 xor 5 under rise spin) more + over glow rise over + under turn less over over glow rise over + rise rise fall 7 wide 2 more)
+        echo (under 5 under + less over over glow rise over 5 + glow rise over 6 + under turn less over over + under hold under 6 less over over glow rise over 3)
+        echo (under 2 less over over glow rise over + 3 xor 8 under rise spin + over glow rise over + over glow rise over + rise over (under (glow rise over 4) under))
+        echo (5 xor 4 under rise spin + under 6 under 2 less over over glow rise over 5 + rise over 1 + and rise xor 4 deep glow + under 9 less over over glow rise over)
+        echo (under and keep glow (under (less over over glow rise) under hold less over over glow rise) keep + rise over (under and keep glow 1 keep) + under 9 less over over glow rise over + 5 xor 5 under rise spin)
+        echo (under and keep glow 8 keep + less over over glow rise over (and rise xor 6 deep glow) + rise over 9 + under 5 less over over + under 4 under)
+        echo (less over over glow + not 5 keep glow not and 8 + under 6 under 3 less over over glow rise)
+        echo (over glow rise over + not 6 keep glow not and 1 + under 6 less over over glow rise + under turn less over)
+        echo (under (and rise xor 2 deep glow) under 5 less over over glow rise + glow rise over turn + glow rise over 4 + glow rise over hold)
+        echo (and rise xor (under 1 under (under hold under 1 less) less over over glow rise over 8) deep glow + over glow rise over + less over over glow rise over (less over over glow) + glow rise over turn + under (under 2 less over over glow rise) under hold less)
+        echo (under 5 under (under 8 less over over glow rise) less over over glow rise + under 7 under + over over glow rise over 6 + less over over glow rise + rise over hold)
+        echo (under 1 less over over glow rise over + under and keep glow 6 keep + over over glow rise over 3)

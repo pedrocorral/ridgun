@@ -60,7 +60,7 @@ fn :: describe Shape => String
       describe (Square s) =  "square"
 
 fn :: step Int => Int
-      step n =  sum ints (map (x => (leaf x) + n) [1, 2])
+      step n =  sum ints ([1, 2] map (x => (leaf x) + n))
 
 fn :: helper Int => Int
       helper n =  leaf n
@@ -98,7 +98,7 @@ fn :: sum ints [Int] => Int
       sum ints (x:xs) =  x + (sum ints xs)
 
 fn :: step Int => Int
-      step n =  sum ints (map (x => (leaf x) + n) [1, 2])
+      step n =  sum ints ([1, 2] map (x => (leaf x) + n))
 
 -- total: uses step and helper
 fn :: total Int => Int

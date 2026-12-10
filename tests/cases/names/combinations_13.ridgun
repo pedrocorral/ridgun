@@ -1,0 +1,129 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: generated (tests/gen/names-combinations.sh, seed 13): 18 names made of the same words, among them `not`, `or`, `and` and `xor`; a name of 10 words, names that are pieces of it and other names; locals named with words that are no later word of a name; each call is read as the longest name written whole in its place, and each value says which function took which operands
+-- source: ADR-0031 rules 1 to 4; the user, 2026-12-09
+-- expect-output:
+--   11007
+--   12000
+--   13000
+--   14004
+--   15118
+--   16001
+--   17108
+--   18000
+--   19001
+--   20000
+--   21000
+--   22023
+--   23009
+--   24341
+--   38002
+--   48043
+--   268625
+--   52014
+--   11114
+--   11222
+--   39124
+--   143370
+--   58258
+--   77678
+--   90156
+--   133172
+--   106599
+--   75020
+--   118269
+--   125148
+--   168103
+--   134060
+--   114675
+
+op :: turn Int keep not fall Int glow not hold more over hold => Int
+      turn p1 keep not fall p2 glow not hold more over hold =  11000 + 1 * p1 + 2 * p2
+
+fn :: not hold more over hold => Int
+      not hold more over hold =  12000
+
+fn :: keep not fall => Int
+      keep not fall =  13000
+
+op :: keep not fall Int glow not hold more over => Int
+      keep not fall p1 glow not hold more over =  14000 + 1 * p1
+
+op :: turn Int keep not fall Int => Int
+      turn p1 keep not fall p2 =  15000 + 1 * p1 + 2 * p2
+
+op :: not fall Int glow not hold more over => Int
+      not fall p1 glow not hold more over =  16000 + 1 * p1
+
+op :: keep not fall Int glow => Int
+      keep not fall p1 glow =  17000 + 1 * p1
+
+fn :: over hold => Int
+      over hold =  18000
+
+op :: keep not fall Int glow not hold more => Int
+      keep not fall p1 glow not hold more =  19000 + 1 * p1
+
+fn :: glow not hold more over => Int
+      glow not hold more over =  20000
+
+fn :: hold more over hold => Int
+      hold more over hold =  21000
+
+op :: turn Int keep not fall Int glow not hold => Int
+      turn p1 keep not fall p2 glow not hold =  22000 + 1 * p1 + 2 * p2
+
+op :: keep not fall Int glow not hold => Int
+      keep not fall p1 glow not hold =  23000 + 1 * p1
+
+op :: Int less Int deep turn Int and => Int
+      p1 less p2 deep turn p3 and =  24000 + 1 * p1 + 2 * p2 + 3 * p3
+
+op :: rise Int and Int less => Int
+      rise p1 and p2 less =  25000 + 1 * p1 + 2 * p2
+
+op :: xor Int glow Int wide not Int spin => Int
+      xor p1 glow p2 wide not p3 spin =  26000 + 1 * p1 + 2 * p2 + 3 * p3
+
+op :: Int less rise more deep Int and Int => Int
+      p1 less rise more deep p2 and p3 =  27000 + 1 * p1 + 2 * p2 + 3 * p3
+
+op :: Int glow glow or Int more wide Int => Int
+      p1 glow glow or p2 more wide p3 =  28000 + 1 * p1 + 2 * p2 + 3 * p3
+
+fn :: main => ()
+      main =
+        under = 108
+        echo (turn 3 keep not fall 2 glow not hold more over hold)
+        echo (not hold more over hold)
+        echo (keep not fall)
+        echo (keep not fall 4 glow not hold more over)
+        echo (turn under keep not fall 5)
+        echo (not fall 1 glow not hold more over)
+        echo (keep not fall under glow)
+        echo (over hold)
+        echo (keep not fall 1 glow not hold more)
+        echo (glow not hold more over)
+        echo (hold more over hold)
+        echo (turn 5 keep not fall 9 glow not hold)
+        echo (keep not fall 9 glow not hold)
+        echo (5 less 6 deep turn under and)
+        echo (rise (keep not fall) and 1 less)
+        echo (xor (turn 5 keep not fall 9 glow not hold) glow 1 wide not 6 spin)
+        echo ((keep not fall 9 glow not hold more) less rise more deep (under glow glow or 8 more wide (turn 8 keep not fall under glow not hold)) and (turn 4 keep not fall 2 glow not hold more over hold))
+        echo (5 glow glow or (not hold more over hold) more wide 3)
+        echo (turn under keep not fall 3 glow not hold more over hold)
+        echo (turn 6 keep not fall under glow not hold more over hold)
+        echo (turn under keep not fall (keep not fall 8 glow not hold more over) glow not hold more over hold)
+        echo (rise 9 and 1 less + keep not fall (xor 3 glow 4 wide not (turn under keep not fall 4 glow not hold) spin) glow not hold more over + not hold more over hold)
+        echo (xor 2 glow 2 wide not 8 spin + turn 5 keep not fall under + keep not fall 7 glow)
+        echo (turn 8 keep not fall 7 glow not hold more over hold + under glow glow or under more wide under + keep not fall 4 glow not hold more + keep not fall 4 glow not hold more)
+        echo (glow not hold more over + hold more over hold + rise 8 and 8 less + under less 6 deep turn 4 and)
+        echo (under less (keep not fall 8 glow not hold) deep turn 6 and + glow not hold more over + 4 less rise more deep 2 and 7 + not fall 1 glow not hold more over)
+        echo (keep not fall 3 glow not hold more over + turn 8 keep not fall 2 glow not hold more over hold + turn under keep not fall under + under less rise more deep 5 and 8 + turn (keep not fall under glow) keep not fall 5 glow not hold)
+        echo (keep not fall 8 glow not hold more + rise 8 and 2 less + over hold + keep not fall)
+        echo (2 glow glow or 1 more wide 8 + keep not fall 3 glow not hold + keep not fall 7 glow + (turn 4 keep not fall 4 glow not hold) glow glow or under more wide 1)
+        echo (turn 3 keep not fall (keep not fall) + over hold + keep not fall 6 glow not hold + 9 less 8 deep turn 2 and + keep not fall under glow not hold more)
+        echo (rise 4 and (xor (over hold) glow 7 wide not 1 spin) less + 8 less rise more deep 6 and 8 + 4 glow glow or 7 more wide 1)
+        echo (4 less 3 deep turn 8 and + 5 less rise more deep 8 and (glow not hold more over) + keep not fall 5 glow not hold)
+        echo (hold more over hold + not fall 7 glow not hold more over + (keep not fall (xor under glow under wide not 4 spin) glow not hold) glow glow or 4 more wide under)

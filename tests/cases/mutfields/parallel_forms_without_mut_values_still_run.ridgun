@@ -16,7 +16,7 @@ fn :: twice (A => A) A => A
       twice f x =  f (f x)
 
 fn :: spread (Int => Int) [Int] => [Int]
-      spread f xs =  ||map f xs
+      spread f xs =  xs ||map f
 
 fn :: both Int => Int
       both k =  a + b
@@ -27,4 +27,4 @@ fn :: main => ()
       main =
         c = Counter 0 "a"
         k = 2
-        echo (bump c) (spread (x => x * k) [1, 2]) (map (x => x + (bump c)) [1, 2]) (||map (x => twice (y => y + 1) x) [1, 2]) (both 4)
+        echo (bump c) (spread (x => x * k) [1, 2]) ([1, 2] map (x => x + (bump c))) ([1, 2] ||map (x => twice (y => y + 1) x)) (both 4)

@@ -14,9 +14,7 @@ cat > "$tmp/lds" <<'LDS'
 ENTRY(_start)
 PHDRS { all PT_LOAD FILEHDR PHDRS FLAGS(7); }
 SECTIONS {
-  . = 0x400080;
-  .rg_page0 : { KEEP(*(.rg_page0)) } :all
-  . = 0x401000;
+  . = 0x400000 + SIZEOF_HEADERS;
   .text : ALIGN(16) { *(.text .text.*) } :all
   .rodata : ALIGN(16) { *(.rodata .rodata.*) } :all
   .data : ALIGN(16) { *(.data .data.*) } :all

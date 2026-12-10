@@ -1,0 +1,149 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: generated (tests/gen/names-combinations.sh, seed 5): 21 names made of the same words, among them `not`, `or`, `and` and `xor`; a name of 8 words, names that are pieces of it and other names; locals named with words that are no later word of a name; each call is read as the longest name written whole in its place, and each value says which function took which operands
+-- source: ADR-0031 rules 1 to 4; the user, 2026-12-09
+-- expect-output:
+--   11000
+--   12000
+--   13000
+--   14000
+--   15000
+--   16000
+--   17000
+--   18000
+--   19000
+--   20000
+--   21000
+--   22000
+--   23000
+--   24000
+--   25000
+--   26000
+--   27009
+--   28014
+--   29008
+--   30004
+--   31240
+--   11000
+--   11000
+--   11000
+--   109032
+--   83000
+--   113046
+--   109134
+--   75018
+--   78003
+--   135002
+--   98001
+--   98004
+--   39000
+--   83000
+--   111248
+
+fn :: rise xor glow glow fall hold xor less => Int
+      rise xor glow glow fall hold xor less =  11000
+
+fn :: glow fall hold xor less => Int
+      glow fall hold xor less =  12000
+
+fn :: xor glow glow fall hold xor less => Int
+      xor glow glow fall hold xor less =  13000
+
+fn :: hold xor less => Int
+      hold xor less =  14000
+
+fn :: glow fall hold => Int
+      glow fall hold =  15000
+
+fn :: xor less => Int
+      xor less =  16000
+
+fn :: glow glow fall hold xor less => Int
+      glow glow fall hold xor less =  17000
+
+fn :: fall hold xor less => Int
+      fall hold xor less =  18000
+
+fn :: rise xor glow => Int
+      rise xor glow =  19000
+
+fn :: glow fall hold xor => Int
+      glow fall hold xor =  20000
+
+fn :: xor glow glow fall hold xor => Int
+      xor glow glow fall hold xor =  21000
+
+fn :: rise xor glow glow => Int
+      rise xor glow glow =  22000
+
+fn :: rise xor glow glow fall hold xor => Int
+      rise xor glow glow fall hold xor =  23000
+
+fn :: xor glow glow fall => Int
+      xor glow glow fall =  24000
+
+fn :: glow glow fall => Int
+      glow glow fall =  25000
+
+fn :: xor glow glow fall hold => Int
+      xor glow glow fall hold =  26000
+
+op :: Int turn Int or fall => Int
+      p1 turn p2 or fall =  27000 + 1 * p1 + 2 * p2
+
+op :: Int over Int over less xor less => Int
+      p1 over p2 over less xor less =  28000 + 1 * p1 + 2 * p2
+
+op :: spin glow Int glow => Int
+      spin glow p1 glow =  29000 + 1 * p1
+
+op :: not keep Int turn less => Int
+      not keep p1 turn less =  30000 + 1 * p1
+
+op :: hold Int turn xor Int xor => Int
+      hold p1 turn xor p2 xor =  31000 + 1 * p1 + 2 * p2
+
+fn :: main => ()
+      main =
+        more = 105
+        under = 108
+        spin = 112
+        rise = 114
+        deep = 116
+        wide = 117
+        echo (rise xor glow glow fall hold xor less)
+        echo (glow fall hold xor less)
+        echo (xor glow glow fall hold xor less)
+        echo (hold xor less)
+        echo (glow fall hold)
+        echo (xor less)
+        echo (glow glow fall hold xor less)
+        echo (fall hold xor less)
+        echo (rise xor glow)
+        echo (glow fall hold xor)
+        echo (xor glow glow fall hold xor)
+        echo (rise xor glow glow)
+        echo (rise xor glow glow fall hold xor)
+        echo (xor glow glow fall)
+        echo (glow glow fall)
+        echo (xor glow glow fall hold)
+        echo (7 turn 1 or fall)
+        echo (8 over 3 over less xor less)
+        echo (spin glow 8 glow)
+        echo (not keep 4 turn less)
+        echo (hold 8 turn xor deep xor)
+        echo (rise xor glow glow fall hold xor less)
+        echo (rise xor glow glow fall hold xor less)
+        echo (rise xor glow glow fall hold xor less)
+        echo ((glow glow fall) over 4 over less xor less + 7 turn 7 or fall + spin glow 3 glow)
+        echo (xor glow glow fall hold + glow glow fall hold xor less + glow fall hold + glow glow fall)
+        echo (fall hold xor less + glow fall hold + xor glow glow fall hold xor + hold 9 turn xor 5 xor + 9 over 9 over less xor less)
+        echo (glow glow fall + glow glow fall hold xor less + wide turn 4 or fall + spin glow 9 glow + rise xor glow glow fall hold xor less)
+        echo (rise xor glow glow fall hold xor + xor glow glow fall + 2 over 8 over less xor less)
+        echo (1 turn 1 or fall + glow fall hold xor + glow glow fall hold xor less + hold xor less)
+        echo (glow glow fall + glow fall hold + xor glow glow fall + xor glow glow fall hold + (fall hold xor less) turn 1 or fall)
+        echo (glow fall hold xor + xor glow glow fall hold + glow fall hold xor less + spin glow 1 glow + rise xor glow glow fall hold xor less)
+        echo (glow glow fall + not keep 4 turn less + xor glow glow fall + rise xor glow)
+        echo (rise xor glow glow fall hold xor less + glow glow fall hold xor less + rise xor glow glow fall hold xor less)
+        echo (rise xor glow glow fall hold xor + glow glow fall + glow fall hold xor less + rise xor glow glow fall hold xor)
+        echo (8 turn 4 or fall + not keep deep turn less + rise xor glow glow fall hold xor + hold spin turn xor 2 xor)

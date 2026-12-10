@@ -1,0 +1,21 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: `total out` is the name `total out` when it is declared, written whole; `out` after a text or a local that starts no such name prints it (the form `out`): the longer name first, read in the scope of the body
+-- source: ADR-0031 rule 3; docs/lang/spec.md (`out`); up to 1.1.31 the normalizer looked for `x_out` among the functions of the whole program
+-- expect-output:
+--   42
+--   text
+--   local
+--   43
+
+fn :: total out => Int
+      total out =  42
+
+fn :: main => ()
+      main =
+        echo (total out)
+        s = "local"
+        "text" out
+        s out
+        n = total out
+        echo (n + 1)

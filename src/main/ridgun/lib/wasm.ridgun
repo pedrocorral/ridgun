@@ -345,28 +345,28 @@ fn :: emit wasm module RNativeProg => [Int]
         tbase = wasm table min secs
         nfns = list len fns
         fn_tbl = wasm fn table fns nir_base []
-        nir = map (f => wasm nir func f fn_tbl rts sp ro_base n_types) fns
+        nir = fns map (f => wasm nir func f fn_tbl rts sp ro_base n_types)
         main_idx = nir_base + nfns
-        e_of = map (fid => wasm c (tbase + (lookup label offset fn_tbl fid) - nir_base)) [main_fid, spawn_fid, call2_fid, binop_fid]
+        e_of = [main_fid, spawn_fid, call2_fid, binop_fid] map (fid => wasm c (tbase + (lookup label offset fn_tbl fid) - nir_base))
         boot = (wasm c heap_start) :: (wasm concat e_of) :: (wasm rt call (lookup label offset rts 0))
         f_main = WasmFunc (n_types + 1) [] boot
         f_start = WasmFunc (n_types + 2) [] ((w call main_idx) :: w drop)
         funcs = nir :: [f_main, f_start]
-        types = map (t => wasm type item t) (wasm types)
+        types = (wasm types) map (t => wasm type item t)
         s1 = wasm raw section 1 (n_types + 3) ((wasm body of (wasm section of 1 secs)) :: (wasm concat types))
         s2 = wasm raw section 2 n_imports (wasm body of (wasm section of 2 secs))
-        s3 = wasm raw section 3 (n_rtf + nfns + 2) ((wasm body of (wasm section of 3 secs)) :: (wasm concat (map (f => wasm func index item f) funcs)))
+        s3 = wasm raw section 3 (n_rtf + nfns + 2) ((wasm body of (wasm section of 3 secs)) :: (wasm concat (funcs map (f => wasm func index item f))))
         s4 = wasm raw section 4 1 ([112, 0] :: (wasm uleb (tbase + nfns)))
         s5 = wasm section 5 (wasm memory items pages 0)
         s6 = wasm raw section 6 (wasm count of (wasm section of 6 secs)) (wasm body of (wasm section of 6 secs))
         e_mem = WasmExport "memory" (wasm export memory) 0
         e_main = WasmExport "ridgun_main" (wasm export func) main_idx
         e_start = WasmExport "_start" (wasm export func) (main_idx + 1)
-        s7 = wasm section 7 (map (x => wasm export item x) [e_mem, e_main, e_start])
-        elem = [0] :: ((w i32 const tbase) :: (w end :: (wasm vec (map (i => wasm uleb i) (wasm range nir_base (nir_base + nfns) [])))))
+        s7 = wasm section 7 ([e_mem, e_main, e_start] map (x => wasm export item x))
+        elem = [0] :: ((w i32 const tbase) :: (w end :: (wasm vec ((wasm range nir_base (nir_base + nfns) []) map (i => wasm uleb i)))))
         n_elem = wasm count of (wasm section of 9 secs)
         s9 = wasm raw section 9 (n_elem + 1) ((wasm body of (wasm section of 9 secs)) :: elem)
-        s10 = wasm raw section 10 (n_rtf + nfns + 2) ((wasm body of (wasm section of 10 secs)) :: (wasm concat (map (f => wasm code item f) funcs)))
+        s10 = wasm raw section 10 (n_rtf + nfns + 2) ((wasm body of (wasm section of 10 secs)) :: (wasm concat (funcs map (f => wasm code item f))))
         n_data = wasm count of (wasm section of 11 secs)
         s11 = wasm raw section 11 (n_data + 1) ((wasm body of (wasm section of 11 secs)) :: (wasm data item (WasmData ro_base ro)))
         wasm concat [wasm header, s1, s2, s3, s4, s5, s6, s7, s9, s10, s11]

@@ -59,7 +59,7 @@ Oltre a `RMM1` e `RMM2`, quando stai elaborando un pacchetto di rete esterno, un
 elabora trama String => Result
 elabora trama grezzo =
   with region 64_KB do
-    pulite = map pulisci riga (dividi righe grezzo)
+    pulite = (dividi righe grezzo) map pulisci riga
     conta validi pulite
 ```
 
@@ -208,7 +208,7 @@ fn :: somma byte Int Metriche => Int
 
 fn :: genera rapporto [String] => String
       genera rapporto percorsi =
-        metriche = ||map analizza file percorsi
+        metriche = percorsi ||map analizza file
         || map formatta metrica metriche -> righe_fmt
         || fold somma righe 0 metriche   -> totale_r
         || fold somma byte 0 metriche    -> totale_b

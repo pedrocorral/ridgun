@@ -11,6 +11,6 @@
 fn :: main => ()
       main =
         [1, 2, 3] map int to str -> echo
-        map (int to str) [4, 5] -> echo
+        [4, 5] map (int to str) -> echo
         ["a", "bc", "def"] -> map (str len) -> echo
         ["a", "b", "c"] -> fold (str concat) "" -> echo

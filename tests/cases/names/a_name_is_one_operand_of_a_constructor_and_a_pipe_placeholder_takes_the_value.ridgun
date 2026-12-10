@@ -1,0 +1,34 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: the words of a name among the operands of a constructor are one operand; a name that starts with the word `agent`, and one with `or` and `agent` inside, are names, not the form or the operator; `a -> f x _` puts the value at `_`, `a -> f x` first
+-- source: ADR-0031 rules 2 and 3; docs/lang/spec.md (pipelines, `_`); the compiler's own `TyTensor u8 elem ty []` and `is chan or agent param ty`
+-- expect-output:
+--   (B B)
+--   2
+--   True False
+--   34 43
+
+type RT = TyVar String | TyPair RT RT
+
+fn :: base ty of => RT
+      base ty of =  TyVar "B"
+
+fn :: show RT => String
+      show (TyVar s) =  s
+      show (TyPair a b) =  "(" + (show a) + " " + (show b) + ")"
+
+fn :: agent count rows => [Int]
+      agent count rows =  [1, 2]
+
+fn :: is big or agent like Int => Bool
+      is big or agent like x =  x > 5
+
+fn :: add one Int Int => Int
+      add one a b =  a + b * 10
+
+fn :: main => ()
+      main =
+        echo (show (TyPair base ty of base ty of))
+        echo (list len agent count rows)
+        echo (is big or agent like 9) (is big or agent like 2)
+        echo (3 -> add one 4 _) (3 -> add one 4)

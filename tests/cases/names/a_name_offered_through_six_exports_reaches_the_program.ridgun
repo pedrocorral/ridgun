@@ -1,0 +1,51 @@
+-- @tests TS-COMP-005
+-- aspect: result
+-- case: names offered through a chain of six modules that each `export` the one before reach the program, unqualified (`depth`) and said with the last module (`m6.Deep`): the exports are followed to their end, a cycle ends by the modules already asked (up to 1.1.31 a name said with its module was looked for 3 steps deep, and `m6.Deep` did not build)
+-- source: names-inventory 5.4; FR-COMP-032 points 2 and 3; ADR-0031
+-- expect-output:
+--   6
+--   4
+
+module :: m1
+
+type Deep = Deep Int
+
+fn :: depth => Int
+      depth =  6
+
+fn :: show deep Deep => Int
+      show deep (Deep n) =  n
+
+module :: m2
+
+import m1
+export m1
+
+module :: m3
+
+import m2
+export m2
+
+module :: m4
+
+import m3
+export m3
+
+module :: m5
+
+import m4
+export m4
+
+module :: m6
+
+import m5
+export m5
+
+module :: main
+
+import m6
+
+fn :: main => ()
+      main =
+        echo depth
+        echo (show deep (m6.Deep 4))

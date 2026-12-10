@@ -31,15 +31,15 @@ main => ()
 main =
   datos = [1, 2, 3, 4, 5, 6, 7, 8]
   -- Secuencial estricto de izquierda a derecha:
-  r1 = map costoso datos
+  r1 = datos map costoso
   -- Paralelo multicore con el prefijo `||`:
-  r2 = ||map costoso datos
+  r2 = datos ||map costoso
   echo r1
   echo r2
 ```
 
 - Con **`map`**, Ridgun aplica la función elemento a elemento de izquierda a derecha en el hilo actual (ideal para listas pequeñas o funciones con efectos de entrada/salida ordenados).
-- Con **`||map`**, el runtime de Ridgun reparte los elementos de `datos` entre los hilos trabajadores de tu procesador y reconstruye la lista final **exactamente en el mismo orden**, garantizando que `||map f xs == map f xs`.
+- Con **`||map`**, el runtime de Ridgun reparte los elementos de `datos` entre los hilos trabajadores de tu procesador y reconstruye la lista final **exactamente en el mismo orden**, garantizando que `xs ||map f == xs map f`.
 
 ### 2. `filter` (secuencial) y `||filter` (paralelo): Quedarte solo con los que cumplan una condición
 Le pasas una función que devuelva `Bool` (un *predicado*) y una lista:
@@ -50,8 +50,8 @@ fn :: es positivo Int => Bool
 
 fn :: main => ()
       main =
-        limpios = filter es positivo [-5, 10, 0, -2, 42]
-        limpios_par = ||filter es positivo [-5, 10, 0, -2, 42]
+        limpios = [-5, 10, 0, -2, 42] filter es positivo
+        limpios_par = [-5, 10, 0, -2, 42] ||filter es positivo
         echo limpios      -- Imprime [10, 42]
         echo limpios_par  -- Imprime [10, 42]
 ```
@@ -65,7 +65,7 @@ fn :: acumular producto Int Int => Int
 
 fn :: main => ()
       main =
-        echo (fold acumular producto 1 [2, 3, 4, 5])  -- 1 * 2 * 3 * 4 * 5 = 120
+        echo ([2, 3, 4, 5] fold acumular producto 1)  -- 1 * 2 * 3 * 4 * 5 = 120
 ```
 
 ### ¿Cómo escribo yo mi propia función que reciba otra función?
@@ -84,10 +84,10 @@ fn :: procesar con sesion => [Int]
       procesar con sesion =
         base      = 10
         bono      = 3
-        sumados   = map (x => x + base) [1, 2, 3]
-        filtrados = filter (x => x >= bono) [1, 2, 3, 4]
-        total     = fold (acc x => acc + x + bono) 0 [1, 2, 3]
-        pares     = map ((a b) => a + b + base) [(1, 2), (3, 4)]
+        sumados   = [1, 2, 3] map (x => x + base)
+        filtrados = [1, 2, 3, 4] filter (x => x >= bono)
+        total     = [1, 2, 3] fold (acc x => acc + x + bono) 0
+        pares     = [(1, 2), (3, 4)] map ((a b) => a + b + base)
         sumados :: filtrados :: [total] :: pares
 ```
 
@@ -97,17 +97,17 @@ Cinco reglas mantienen las lambdas limpias y sin ambigüedad:
 - **Varios parámetros frente a tupla (`(a b => ...)` vs. `((a b) => ...)`)**: `(acc x => ...)` recibe dos parámetros separados; `((a b) => ...)` recibe una sola tupla y la desestructura.
 - **Cuerpo de varias líneas**: si pones un salto de línea tras `=>`, puedes escribir un bloque sangrado de varios pasos antes del `)` de cierre:
   ```ridgun
-  dobles = map (x =>
+  dobles = [1, 2, 3] map (x =>
     paso = x * 2
     paso + base
-  ) [1, 2, 3]
+  )
   ```
 - **Mayúsculas frente a minúsculas**: `(Conn => Conn)` es un tipo de función (inicial mayúscula) y `(conn => conn)` es un valor lambda (inicial minúscula).
 
 Las variables capturadas (`base`, `bono`) se empaquetan automáticamente con gestión determinista de memoria (`RMM1`/`RMM2`), sin fugas y sin pausas de recolector de basura.
 
 ### 5. El estilo más Ridgunero (recomendado): Tuberías fluidas con `->`, invocación por la izquierda y bloques sin `_ =` (`FR-COMP-014`)
-Escribir `map f xs` o asignar cada paso intermedio a una variable (`r1 = ...`, `r2 = ...`) está muy bien, pero donde Ridgun se disfruta al 100% es encadenando transformaciones de izquierda a derecha con **`->`** y ligando el resultado final directamente con **`-> variable`**:
+Escribir `map xs f` o asignar cada paso intermedio a una variable (`r1 = ...`, `r2 = ...`) está muy bien, pero donde Ridgun se disfruta al 100% es encadenando transformaciones de izquierda a derecha con **`->`** y ligando el resultado final directamente con **`-> variable`**:
 
 ```ridgun
 op :: [Int] compact limit Int => [Int]
@@ -129,14 +129,14 @@ Ridgun unifica las cuatro formas de escribir la cadena en el mismo árbol sintá
 1. **Estilo `2b` (recomendado)**: `xs map f -> filter g -> compact limit 14 -> results` (arranque infijo natural con el sujeto a la izquierda, `->` separando cada etapa y `-> results` al final).
 2. **Estilo `2` (`->` desde el valor inicial)**: `xs -> map f -> filter g -> compact limit 14 -> results`.
 3. **Estilo `1` (infijo continuo sin `->` intermedios)**: `xs map f filter g compact limit 14 -> results`.
-4. **Estilo `3` (arranque prefijo clásico + `->`)**: `map f xs -> filter g -> compact limit 14 -> results`.
+4. **Estilo `3` (arranque prefijo clásico + `->`)**: `map xs f -> filter g -> compact limit 14 -> results`.
 
 Y si la tubería es larga, puedes partirla en varias líneas sangradas que empiezan por `->`:
 
 ```ridgun
         xs map (x => x * 3)
           -> filter (x => x >= 12)
-          -> fold 0 (acc x => acc + x)
+          -> fold (acc x => acc + x) 0
           -> total
 ```
 

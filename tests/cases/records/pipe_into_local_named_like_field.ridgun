@@ -1,4 +1,4 @@
--- case: a local variable bound via -> with the same name as a record field is treated as a local binding when referenced in subsequent statements
+-- case: a local declared before (`mut target = 0`) is the name `look s -> target` writes, though a record field is named `target`: a local is never a name of the scope that takes the pipe as its operand (FR-COMP-014 point 3). Without the local, `-> target` calls the field (names-inventory 3.4; up to 1.1.31 the later mention of `target` made it a binding)
 -- source: FR-COMP-014 (pipeline local variable binding) and FR-COMP-005 (record field accessors)
 -- @tests TS-UNIT-001
 -- expect-output:
@@ -11,6 +11,7 @@ fn :: look String => Int
 
 fn :: use local String => Int
       use local s =
+        mut target = 0
         look s -> target
         target + 1
 

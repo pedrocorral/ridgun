@@ -54,6 +54,6 @@ fn :: second arg [String] => String
 fn :: main => ()
       main =
         n = str to int (second arg (cli args))
-        cs = map new client (upto 1 n)
+        cs = (upto 1 n) map new client
         send all cs 1
         echo ("n=" + (int to str n) + " wrong=" + (int to str (sum all cs)))

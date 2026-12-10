@@ -16,7 +16,7 @@ fn :: remove file String => String
       remove file path =  "removed " + path
 
 fn :: remove all [String] => [String]
-      remove all paths =  map remove file paths
+      remove all paths =  paths map remove file
 
 fn :: main => ()
       main =
