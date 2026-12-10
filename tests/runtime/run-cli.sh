@@ -108,6 +108,10 @@ if [ "$rcs" -eq 0 ] && grep -q "^twice: taken$" st.txt && grep -q "^clocked: not
 case $(uname -m) in aarch64|arm64) cpu=aarch64 ;; *) cpu=x86_64 ;; esac
 timeout 120 "$ridgunc" version > out.txt 2>&1
 if grep -q ", $cpu-" out.txt; then ok "the version names the processor of this machine ($cpu)"; else bad "the version does not name $cpu: $(head -c 200 out.txt)"; fi
+# result, neighbours: the version ridgunc says is the version of the project (build.ridgun); up to
+# 1.1.32 three steps were committed without raising it, and nothing said so.
+want=$(sed -n 's/^ *project version = *"\(.*\)"$/\1/p' "$OLDPWD/build.ridgun" 2>/dev/null | head -1)
+if [ -n "$want" ] && grep -q "^ridgunc $want " out.txt; then ok "the version is the one of build.ridgun ($want)"; else bad "the version is not the one of build.ridgun ('$want'): $(head -c 200 out.txt)"; fi
 
 # result: the flags anywhere
 for form in "build --timings main.ridgun -o t1" "build main.ridgun --timings -o t1" "build main.ridgun -o t1 --timings"; do
