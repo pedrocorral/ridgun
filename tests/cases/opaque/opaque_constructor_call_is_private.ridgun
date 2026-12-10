@@ -1,7 +1,7 @@
 -- @tests TS-COMP-025
 -- case: another module cannot call a constructor of an opaque type
 -- source: FR-COMP-025 §2.1 (AC2)
--- expect-build-error: visibility error: constructor 'UnsafeTenantScope' of opaque type 'TenantScope' is private to module 'store' (used in function 'peek')
+-- expect-build-error: .ridgun:37:35: constructor 'UnsafeTenantScope' of opaque type 'TenantScope' is private to module 'store' (used in function 'peek')
 
 module :: store
 

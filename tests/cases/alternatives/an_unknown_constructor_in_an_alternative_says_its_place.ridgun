@@ -1,0 +1,15 @@
+-- @tests TS-COMP-042
+-- aspect: errors, context
+-- case: a constructor no type declares, in the pattern of an alternative, is said at the line of that alternative
+-- source: ADR-0035 rule 3
+-- expect-build-error: .ridgun:12:11 in function 'f': unknown constructor 'Triangle' in pattern
+
+type Shape = Circle Int | Square Int
+
+fn :: f Shape => Int
+      f s =  s ->
+        | Circle a => a
+        | Triangle a => a
+
+fn :: main => ()
+      main =  echo (f (Circle 2))

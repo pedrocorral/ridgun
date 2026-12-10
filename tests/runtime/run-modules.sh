@@ -1112,6 +1112,14 @@ printf 'module :: helper\n\nop :: add Int to Int => Int\n      add a to b =  a +
 printf 'import lib/helper\n\nfn :: main => ()\n      main =  echo (twice 2)\n' > main.ridgun
 refuses "helper.ridgun:7:18: the words of 'add _ to _' stand where"
 
+# targets: a type error in an imported file says that file and the place of the expression it is
+# about (ADR-0035; up to 1.1.32 it said only the function).
+new a_type_error_in_an_imported_file_says_that_file_and_place
+mkdir -p lib
+printf 'module :: helper\n\nfn :: twice Int => Int\n      twice n =\n        s = "a"\n        n + s\n' > lib/helper.ridgun
+printf 'import lib/helper\n\nfn :: main => ()\n      main =  echo (twice 2)\n' > main.ridgun
+refuses "lib/helper.ridgun:6:9 in function 'twice'"
+
 # context: the lines of a file after its imports keep their numbers, though the text of each module is
 # pasted where it is imported (the loader marks where the file goes on, `@__rg_at__`).
 new a_syntax_error_after_the_imports_has_its_own_line

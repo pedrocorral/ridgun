@@ -18,6 +18,8 @@
 
 import ast
 
+import lexer
+
 import names
 
 module :: infer
@@ -305,6 +307,9 @@ fn :: walk expr RExpr (String Int => IType) (RNameMap [RFnCase]) (RNameMap IType
       walk expr (EBlock ss) look lifted env w =  walk stmts ss look lifted env w
       walk expr (EGuard gs) look lifted env w =  walk guards of gs look lifted env (wfresh w)
       walk expr (EWhere e ws) look lifted env w =  walk where ws e look lifted env w
+      walk expr (EAt ts e) look lifted env w =
+        before = list len (solution errors (walk solution w))
+        walk placed ts before (walk expr e look lifted env w)
       walk expr e look lifted env w =  wfresh (walked of (walk exprs (expr kids e) look lifted env w))
 
 -- Walks `e` and states that its type is `t`.
@@ -364,7 +369,9 @@ fn :: walk pattern RPattern IType (String Int => IType) (RNameMap IType) IWalk =
       walk pattern PatEmpty t _ env w =  walk pattern list t env (wfresh w)
       walk pattern (PatCons h rest) t look env w =  walk pattern cons h rest t look env (wfresh w)
       walk pattern (PatTuple ps) t look env w =  walk pattern tuple ps t look env (wfresh list (list len ps) w)
-      walk pattern (PatCtor c ps) t look env w =  walk pattern ctor ps t look env (winstantiate (look c (list len ps)) w)
+      walk pattern (PatCtor c ps ts) t look env w =
+        before = list len (solution errors (walk solution w))
+        walk pattern placed ts before (walk pattern ctor ps t look env (winstantiate (look c (list len ps)) w))
       walk pattern (PatSeqBind v) _ _ env w =  walk pattern seq v env (wfresh w)
       walk pattern _ _ _ env w =  (env, w)
 
@@ -421,3 +428,31 @@ fn :: cases mention lifted [RFnCase] => Bool
       cases mention lifted ((FnCase _ gs body):cs) =
         | (mentions lifted body) or (guards mention lifted gs) => True
         | otherwise => cases mention lifted cs
+
+-- An error found under an expression read where it is written says its place, unless one written
+-- deeper said it already (ADR-0035): the errors since `before` are looked at, the place is found only
+-- when one of them has none.
+fn :: walk placed [RToken] Int (IType, IWalk) => IType IWalk
+      walk placed ts before (t, w) =
+        s = walk solution w
+        | errors unplaced (items after (solution errors s) before) => (t, with solution w (with solution errors s (errors placed (place of tokens ts) before (solution errors s))))
+        | otherwise => (t, w)
+
+fn :: errors unplaced [String] => Bool
+      errors unplaced [] =  False
+      errors unplaced (m:ms) =  (not (str starts with m "at ")) or (errors unplaced ms)
+
+fn :: errors placed String Int [String] => [String]
+      errors placed _ _ [] =  []
+      errors placed at k (m:ms) =
+        | k > 0 => [m] :: (errors placed at (k - 1) ms)
+        | at == "" or (str starts with m "at ") => [m] :: (errors placed at 0 ms)
+        | otherwise => ["at " + at + ": " + m] :: (errors placed at 0 ms)
+
+-- An error found in a constructor pattern says the place of the pattern (ADR-0035).
+fn :: walk pattern placed [RToken] Int ((RNameMap IType), IWalk) => (RNameMap IType) IWalk
+      walk pattern placed [] _ (env, w) =  (env, w)
+      walk pattern placed ts before (env, w) =  (env, end of walk placed (walk placed ts before (tcon "()", w)))
+
+fn :: end of walk placed (IType, IWalk) => IWalk
+      end of walk placed (_, w) =  w

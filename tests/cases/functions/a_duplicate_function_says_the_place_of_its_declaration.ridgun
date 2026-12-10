@@ -1,0 +1,14 @@
+-- @tests TS-COMP-042
+-- aspect: errors, neighbours
+-- case: an error about a declaration and not about anything written in it (a second `f`) is said at the place of that declaration
+-- source: ADR-0035 rule 4
+-- expect-build-error: .ridgun:10:1 in function 'f': duplicate function definition 'f'
+
+fn :: f Int => Int
+      f n =  n
+
+fn :: f Int => Int
+      f n =  n + 1
+
+fn :: main => ()
+      main =  echo (f 1)

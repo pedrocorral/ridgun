@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: an error inside a lambda is said in the function the program wrote it in: the lambda given to `map` in `main` is `main`'s, the program has no function `__rg_lambda_0` (up to 1.1.26 the message named the lifted function, FINDINGS A65)
 -- source: FINDINGS A65 (found checking RG-127 on 1.1.26)
--- expect-build-error: type error in function 'main': undefined variable 'thing'
+-- expect-build-error: .ridgun:8:35 in function 'main': undefined variable 'thing'
 
 fn :: main => ()
       main =  echo ([1] map (x => undefined thing x))

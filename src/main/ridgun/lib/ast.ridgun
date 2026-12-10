@@ -20,7 +20,7 @@ type RPlace = Place Int Int
 type RLinePlace = LinePlace String [RPlace]
 
 -- 2. Patterns in Function & Operator Cases
-type RPattern = PatInt Int | PatReal String | PatStr String | PatBool Bool | PatVar String | PatWild | PatEmpty | PatCons RPattern RPattern | PatTuple [RPattern] | PatCtor String [RPattern] | PatSeqBind String
+type RPattern = PatInt Int | PatReal String | PatStr String | PatBool Bool | PatVar String | PatWild | PatEmpty | PatCons RPattern RPattern | PatTuple [RPattern] | PatCtor String [RPattern] [RToken] | PatSeqBind String
 
 -- 3. Binary Operators
 -- @implements FR-COMP-010
@@ -36,7 +36,7 @@ type RWhereBind = WhereBind RExpr String [Int]
 type RGuard = GuardBranch RExpr RExpr
 
 -- 7. Expressions (Full Ridgun v0.9.0 AST)
-type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool Bool | EUnit | EVar String | ENot RExpr | EOut RExpr | EBin RBinOp RExpr RExpr | ECall String [RExpr] | EEcho [RExpr] | EList [RExpr] | ETuple [RExpr] | ETensor [RExpr] | EEinsum [RExpr] [String] | EHadamard RBinOp RExpr String RExpr String | EIndex RExpr [RExpr] | EIndexAssign String [RExpr] RExpr | ESeqSelect RExpr String | EBlock [RStmt] | EGuard [RGuard] | EWhere RExpr [RWhereBind] | EParPipe [RExpr] | EWithCtx String RExpr RExpr | EWithRegion Int RExpr | ESpine [RToken] [RExpr] | EOpMark String | EAlts [RAlt]
+type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool Bool | EUnit | EVar String | ENot RExpr | EOut RExpr | EBin RBinOp RExpr RExpr | ECall String [RExpr] | EEcho [RExpr] | EList [RExpr] | ETuple [RExpr] | ETensor [RExpr] | EEinsum [RExpr] [String] | EHadamard RBinOp RExpr String RExpr String | EIndex RExpr [RExpr] | EIndexAssign String [RExpr] RExpr | ESeqSelect RExpr String | EBlock [RStmt] | EGuard [RGuard] | EWhere RExpr [RWhereBind] | EParPipe [RExpr] | EWithCtx String RExpr RExpr | EWithRegion Int RExpr | ESpine [RToken] [RExpr] | EOpMark String | EAlts [RAlt] | EAt [RToken] RExpr
 -- `EAlts`: the alternatives `e -> | p => r` (FR-COMP-038), each `Alt pattern condition result` (the condition is
 -- `EBool True` without `and`). The pattern is a pattern, never an expression (ADR-0034): the walks over the kids
 -- of an expression give the conditions and the results, and a pass that binds names binds those of the pattern.
@@ -46,6 +46,10 @@ type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool 
 -- A spine keeps the tokens where it is written (ADR-0034): the same list the parser read, not a copy;
 -- the place of a syntax error made when its names are read is found in them only then (`place of tokens`).
 -- A spine of one item is that item, kept so for an item whose names are read (`is read where written`).
+-- `EAt`: an expression read where it is written (ADR-0035): the reading of names gives it for each spine,
+-- with the tokens of the spine, and it stays through normalization, lifting and the checks; an error made
+-- under it, with no place of its own, has its place. The code is made from the tree without it
+-- (`program without places`). `bare e` is e without it, for a pass that looks at the shape of a kid.
 
 type RAlt = Alt RPattern RExpr RExpr
 
@@ -65,7 +69,10 @@ type RField = TypeField String String Bool
 type RTypeDef = TypeDef String [String] [RVariant] [RField]
 
 -- 10. Complete Parsed Program
-type RProgram = Program [RFnDef] [RTypeDef]
+-- The third list: the place of the declaration of each function, by the name the reading gives it (ADR-0035).
+type RProgram = Program [RFnDef] [RTypeDef] [RDeclPlace]
+
+type RDeclPlace = DeclPlace String [RToken]
 
 -- 11. Type System ADTs (for typecheck.ridgun)
 -- `TyCon name args` is a named type with its arguments (ADR-0029 point 2): `Maybe Int` is
@@ -96,7 +103,8 @@ type RExecStrategy = StratInlineSequential | StratKernelWorkerJob | StratLazySte
 
 type RFnSummary = FnSummary String [RParamEffect] Bool RCostTier RExecStrategy
 
-type RAnalysisError = ErrWhereCycle String String | ErrParallelMutation String String | ErrUseAfterSend String String
+-- `ErrAt`: an error of the analysis found under an expression read where it is written (ADR-0035).
+type RAnalysisError = ErrWhereCycle String String | ErrParallelMutation String String | ErrUseAfterSend String String | ErrAt [RToken] RAnalysisError
 
 -- 13. Self-Hosted Bytecode Instruction Set
 type RInstr = BPushInt Int | BPushReal String | BPushStr String | BStrInterp Int | BPushBool Bool | BPushUnit | BPushListEmpty | BListConcat Int | BListHead | BListTail | BMakeTuple Int | BTupleGet Int | BMakeAdt String Int | BAdtField Int | BMakeTensor Int | BTensorGet Int | BTensorSet Int | BTensorMatMul | BTensorEinsum [String] | BTensorHadamard RBinOp String String | BSeqFlatJoin | BPackSeq Int Int | BSeqSelectMask String | BLoadLocal Int | BStoreLocal Int | BPop | BAdd | BSub | BMul | BDiv | BMod | BCmpEq | BCmpNeq | BCmpGt | BCmpLt | BCmpGtEq | BCmpLtEq | BAnd | BOr | BXor | BNot | BEcho Int | BOut | BCall String Int | BPushCtx String | BPopCtx String | BEnterRegion Int | BExitRegion | BJump Int | BJumpIfFalse Int | BJumpIfNeq Int | BJumpIfEmpty Int | BJumpIfNotEmpty Int | BJumpIfNotAdt String Int | BReturn
@@ -166,6 +174,7 @@ fn :: expr kids RExpr => [RExpr]
       expr kids (EWithRegion _ e)      =  [e]
       expr kids (ESpine _ es)          =  es
       expr kids (EAlts alts)           =  alts kids alts []
+      expr kids (EAt _ e)              =  [e]
       expr kids _                      =  []
 
 fn :: stmt map exprs one RStmt (RExpr => RExpr) => RStmt
@@ -215,6 +224,7 @@ fn :: expr map kids RExpr (RExpr => RExpr) => RExpr
       expr map kids (EWithRegion q e) f      =  EWithRegion q (f e)
       expr map kids (ESpine ts es) f         =  ESpine ts (es map f)
       expr map kids (EAlts alts) f           =  EAlts (alts map (a => alt map exprs a f))
+      expr map kids (EAt ts e) f             =  EAt ts (f e)
       expr map kids e _                      =  e
 
 -- Concatenation, the flat join and the product of matrices take their left operand: the LLVM
@@ -255,3 +265,41 @@ fn :: made newline => RToken
 fn :: is newline RToken => Bool
       is newline (TokNewline _) =  True
       is newline _ =  False
+
+-- An expression without the place where it is written (ADR-0035), for a pass that looks at its shape.
+fn :: bare RExpr => RExpr
+      bare (EAt _ e) =  bare e
+      bare (ESpine _ (e:[])) =  bare e
+      bare e =  e
+
+-- The tree the code is made from (ADR-0035): the same tree without the places of what is written.
+fn :: expr without places RExpr => RExpr
+      expr without places (EAt _ e) =  expr without places e
+      expr without places e =  expr map kids e (x => expr without places x)
+
+fn :: case without places RFnCase => RFnCase
+      case without places (FnCase pats guards body) =
+        FnCase pats (guards map exprs guards (x => expr without places x)) (expr without places body)
+
+fn :: fn without places RFnDef => RFnDef
+      fn without places (FnDef name ps ret cs) =  FnDef name ps ret (cs map (c => case without places c))
+
+fn :: program without places RProgram => RProgram
+      program without places (Program fns tys dp) =  Program (fns map (f => fn without places f)) tys dp
+
+-- Whether a function holds code of the fusion of tensors (`:fuse:`): the loops of FR-COMP-036 are
+-- found only in such a function.
+fn :: fn has fuse RFnDef => Bool
+      fn has fuse (FnDef _ _ _ cs) =  cases have fuse cs
+
+fn :: cases have fuse [RFnCase] => Bool
+      cases have fuse [] =  False
+      cases have fuse ((FnCase _ guards body):cs) =  (exprs have fuse (guard kids guards [body])) or (cases have fuse cs)
+
+fn :: exprs have fuse [RExpr] => Bool
+      exprs have fuse [] =  False
+      exprs have fuse (e:es) =  (expr has fuse e) or (exprs have fuse es)
+
+fn :: expr has fuse RExpr => Bool
+      expr has fuse (ECall ":fuse:" _) =  True
+      expr has fuse e =  exprs have fuse (expr kids e)

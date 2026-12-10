@@ -1440,8 +1440,8 @@ fn :: fuse blocks fn RFnDef => RFnDef
 
 fn :: fuse late leaves [RFuseTok] [RExpr] String [RExpr] => RExpr
       fuse late leaves [] _ code acc =  ECall ":fuse:" ([EStr code] :: acc)
-      fuse late leaves ((FtTensor subs):ts) (leaf:ls) code acc =  fuse late leaves ts ls (fuse code add code ("t" + subs)) (acc :: [leaf])
-      fuse late leaves (FtScalar:ts) (leaf:ls) code acc =  leaf ->
+      fuse late leaves ((FtTensor subs):ts) (leaf:ls) code acc =  fuse late leaves ts ls (fuse code add code ("t" + subs)) (acc :: [bare leaf])
+      fuse late leaves (FtScalar:ts) (leaf:ls) code acc =  (bare leaf) ->
         | EVar v and (one letter sub v) > 0 => fuse late leaves ts ls (fuse code add code ("t" + (str slice v ((str len v) - 1) (str len v)))) (acc :: [EVar (str slice v 0 (one letter sub v))])
         | ECall ":fuse:" ((EStr inner):inner_leaves) and not (fuse gives a number (fuse toks inner)) => fuse late leaves ts ls (fuse code add code inner) (acc :: inner_leaves)
         | otherwise => fuse late leaves ts ls (fuse code add code "s") (acc :: [leaf])
@@ -1490,14 +1490,14 @@ fn :: fuse index node RExpr RExpr => RExpr
 fn :: fuse late node RExpr => RExpr
       fuse late node (ECall ":fuse:" ((EStr code):leaves)) =  fuse late leaves (fuse toks code) leaves "" []
       fuse late node (ECall ":as:" ((EStr ty):arg:[])) =
-        | is fuse read arg => fuse as wrap (fuse operand arg) ty
+        | is fuse read (bare arg) => fuse as wrap (fuse operand (bare arg)) ty
         | otherwise => fuse as number arg ty
-      fuse late node (ECall "tensor_sum" (arg:[])) =  fuse reduce node 0 (fuse reduce operand arg)
-      fuse late node (ECall "tensor_min" (arg:[])) =  fuse reduce node 30 (fuse reduce operand arg)
-      fuse late node (ECall "tensor_max" (arg:[])) =  fuse reduce node 31 (fuse reduce operand arg)
+      fuse late node (ECall "tensor_sum" (arg:[])) =  fuse reduce node 0 (fuse reduce operand (bare arg))
+      fuse late node (ECall "tensor_min" (arg:[])) =  fuse reduce node 30 (fuse reduce operand (bare arg))
+      fuse late node (ECall "tensor_max" (arg:[])) =  fuse reduce node 31 (fuse reduce operand (bare arg))
       fuse late node e =  e ->
-        | EBin bop left right and can fuse bop left right => fuse join bop (fuse operand left) (fuse operand right)
-        | EIndex (EVar base) (idx:[]) and is fuse read idx => fuse index node (EVar base) idx
+        | EBin bop left right and can fuse bop (bare left) (bare right) => fuse join bop (fuse operand (bare left)) (fuse operand (bare right))
+        | EIndex (EVar base) (idx:[]) and is fuse read (bare idx) => fuse index node (EVar base) (bare idx)
         | otherwise => e
 
 -- After names are resolved: the one-letter reads, which the parser could not tell from plain names.
@@ -1511,7 +1511,16 @@ fn :: fuse late cases [RFnCase] => [RFnCase]
       fuse late cases cs =  cs map (c => fuse late case c)
 
 fn :: fuse late fn RFnDef => RFnDef
-      fuse late fn (FnDef name ps ret cs) =  fuse blocks fn (FnDef name ps ret (fuse late cases cs))
+      fuse late fn (FnDef name ps ret cs) =  fuse blocks placed (FnDef name ps ret (fuse late cases cs))
+
+-- The loops of FR-COMP-036 are found in the tree without the places of what is written (ADR-0035): the
+-- patterns of the loops look at the shape of each statement. A function with code of the fusion is
+-- rewritten whole by the compiler, and an error of it has the place of its declaration; any other
+-- function keeps its places (no loop is found in it).
+fn :: fuse blocks placed RFnDef => RFnDef
+      fuse blocks placed f =
+        | fn has fuse f => fuse blocks fn (fn without places f)
+        | otherwise => fuse blocks fn f
 
 fn :: fuse late fns [RFnDef] => [RFnDef]
       fuse late fns fns =  fns map (f => fuse late fn f)

@@ -1,0 +1,14 @@
+-- @tests TS-COMP-042
+-- aspect: errors, context
+-- case: a constructor no type declares, in the pattern of a clause, is said at the place of the pattern, not of the declaration
+-- source: ADR-0035 rule 3
+-- expect-build-error: .ridgun:11:13 in function 'area': unknown constructor 'Triangle' in pattern
+
+type Shape = Circle Int | Square Int
+
+fn :: area Shape => Int
+      area (Circle r) =  r
+      area (Triangle r) =  r
+
+fn :: main => ()
+      main =  echo (area (Circle 2))

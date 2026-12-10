@@ -1,0 +1,13 @@
+-- @tests TS-COMP-042
+-- aspect: errors
+-- case: a type error says file:line:column of the expression it is about, before the function: `n + s` with `s` a text is said at its line
+-- source: ADR-0035 rule 1
+-- expect-build-error: .ridgun:10:9 in function 'f': arithmetic operator + requires numeric or overloaded operands
+
+fn :: f Int => Int
+      f n =
+        s = "a"
+        n + s
+
+fn :: main => ()
+      main =  echo (f 1)

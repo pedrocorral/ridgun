@@ -173,10 +173,11 @@ fn :: run cli check loaded Bool String String => ()
         sys exit 1
       run cli check loaded strict_mode input_path raw_src =
         raw_src -> tokenize src -> toks
-        toks -> parse tokens -> prog
+        checked_prog = parse tokens placed toks
+        prog = program without places checked_prog
         errs =
-          | strict_mode => (typecheck program prog) :: (check strict tokens toks)
-          | otherwise => typecheck program prog
+          | strict_mode => (typecheck program checked_prog) :: (check strict tokens toks)
+          | otherwise => typecheck program checked_prog
         report check result input_path prog errs
 
 fn :: run cli check Bool        String     => ()
@@ -211,11 +212,11 @@ fn :: run cli steps String => ()
         | otherwise => input_path -> load rg with libs -> run cli steps loaded input_path _
 
 fn :: run cli struct part of String RProgram String => ()
-      run cli struct part of prefix (Program fns gs) src =
+      run cli struct part of prefix (Program fns gs dp) src =
         | (list len (struct part seeds fns prefix)) == 0 =>
           echo ("[ridgunc struct] no function of the program is `" + prefix + "` or starts with `" + prefix + " `")
           sys exit 1
-        | otherwise => struct part report prefix (Program fns gs) src
+        | otherwise => struct part report prefix (Program fns gs dp) src
 
 fn :: run cli struct part loaded String String String => ()
       run cli struct part loaded input_path _ "" =

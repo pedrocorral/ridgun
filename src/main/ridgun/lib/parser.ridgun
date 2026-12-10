@@ -49,7 +49,7 @@ type RPrepWord = PrepWord [RPrepArity] (RNameMap RPrepWord)
 
 -- ── Scoped Module Namespace Resolution ──────────────────────
 
-type RScopedFn = ScopedFn String Bool RFnDef [Bool]
+type RScopedFn = ScopedFn String Bool RFnDef [Bool] [RToken]
 
 type RScopedType = ScopedType String Bool RTypeDef
 
@@ -111,8 +111,8 @@ fn :: is upper ident String => Bool
 -- element kind and the compiler reads the shape the right way (a packed
 -- Tensor[U8] keeps its dimensions inside its data, FR-COMP-022).
 fn :: name tensor pat binder String (RPattern, [RToken]) => RPattern [RToken]
-      name tensor pat binder elem ((PatCtor ":tensor-pat:" (PatWild:more)), rest) =
-        (PatCtor ":tensor-pat:" ((PatVar ("_tp_" + elem)):more), rest)
+      name tensor pat binder elem ((PatCtor ":tensor-pat:" (PatWild:more) _), rest) =
+        (PatCtor ":tensor-pat:" ((PatVar ("_tp_" + elem)):more) [], rest)
       name tensor pat binder _ r =  r
 
 fn :: strip rparen [RToken]         => [RToken]
@@ -121,11 +121,11 @@ fn :: strip rparen [RToken]         => [RToken]
 
 fn :: finish tensor pat with inner RPattern [RPattern] (RPattern, [RToken]) => RPattern [RToken]
       finish tensor pat with inner rank_pat dim_pats (t_pat, after_t) =
-        (PatCtor ":tensor-pat:" ([t_pat, rank_pat] :: dim_pats), strip rparen after_t)
+        (PatCtor ":tensor-pat:" ([t_pat, rank_pat] :: dim_pats) [], strip rparen after_t)
 
 fn :: finish tensor pat target RPattern [RPattern] [RToken] => RPattern [RToken]
       finish tensor pat target rank_pat dim_pats (TokRParen:rest) =
-        (PatCtor ":tensor-pat:" ([PatWild, rank_pat] :: dim_pats), rest)
+        (PatCtor ":tensor-pat:" ([PatWild, rank_pat] :: dim_pats) [], rest)
       finish tensor pat target rank_pat dim_pats ts =
         finish tensor pat with inner rank_pat dim_pats (parse pattern ts)
 
@@ -137,7 +137,7 @@ fn :: finish tensor pat dims ([RPattern], [RToken]) Bool => RPattern [RToken]
       finish tensor pat dims (dim_pats, after_rb) True =
         finish tensor pat target (PatInt (pat list count dim_pats)) dim_pats after_rb
       finish tensor pat dims (dim_pats, after_rb) False =
-        (PatCtor ":tensor-pat:" ([PatWild, PatInt (pat list count dim_pats)] :: dim_pats), after_rb)
+        (PatCtor ":tensor-pat:" ([PatWild, PatInt (pat list count dim_pats)] :: dim_pats) [], after_rb)
 
 fn :: parse tensor pat dims [RToken]           => [RPattern] [RToken]
       parse tensor pat dims (TokRBracket:rest) =  ([], rest)
@@ -156,17 +156,17 @@ fn :: parse tensor pat after elem (String, [RToken]) Bool => RPattern [RToken]
       parse tensor pat after elem (_, (TokRBracket:after_rb)) True =
         finish tensor pat target PatWild [] after_rb
       parse tensor pat after elem (_, (TokRBracket:after_rb)) False =
-        (PatCtor ":tensor-pat:" [PatWild, PatWild], after_rb)
+        (PatCtor ":tensor-pat:" [PatWild, PatWild] [], after_rb)
       parse tensor pat after elem (_, ((TokIdent "^"):(TokInt k):TokRBracket:after_rb)) True =
         finish tensor pat target (PatInt k) [] after_rb
       parse tensor pat after elem (_, ((TokIdent "^"):(TokInt k):TokRBracket:after_rb)) False =
-        (PatCtor ":tensor-pat:" [PatWild, PatInt k], after_rb)
+        (PatCtor ":tensor-pat:" [PatWild, PatInt k] [], after_rb)
       parse tensor pat after elem (_, ((TokIdent "^"):(TokIdent kv):TokRBracket:after_rb)) True =
         | kv == "_" => finish tensor pat target PatWild [] after_rb
         | otherwise => finish tensor pat target (PatVar kv) [] after_rb
       parse tensor pat after elem (_, ((TokIdent "^"):(TokIdent kv):TokRBracket:after_rb)) False =
-        | kv == "_" => (PatCtor ":tensor-pat:" [PatWild, PatWild], after_rb)
-        | otherwise => (PatCtor ":tensor-pat:" [PatWild, PatVar kv], after_rb)
+        | kv == "_" => (PatCtor ":tensor-pat:" [PatWild, PatWild] [], after_rb)
+        | otherwise => (PatCtor ":tensor-pat:" [PatWild, PatVar kv] [], after_rb)
       parse tensor pat after elem (_, (TokStar:after_star)) has_paren =
         finish tensor pat dims (parse tensor pat dims ([TokStar] :: after_star)) has_paren
       parse tensor pat after elem (_, rest) has_paren =
@@ -525,8 +525,10 @@ fn :: parse cons tail [RToken] => RPattern [RToken]
         p1 = parse pattern ts
         parse cons tail cont p1
 
-fn :: finish ctor pat String ([RPattern], [RToken]) => RPattern [RToken]
-      finish ctor pat ctor   (args, rest)           =  (PatCtor ctor args, rest)
+-- A constructor pattern keeps the tokens where its name is written, for the place of an error about it
+-- (ADR-0035).
+fn :: finish ctor pat String [RToken] ([RPattern], [RToken]) => RPattern [RToken]
+      finish ctor pat ctor ts (args, rest) =  (PatCtor ctor args ts, rest)
 
 fn :: parse ctor subpats tail (RPattern, [RToken]) => [RPattern] [RToken]
       parse ctor subpats tail (p, rest)            =
@@ -547,7 +549,7 @@ fn :: parse ctor subpats [RToken]          => [RPattern] [RToken]
         parse ctor subpats tail p1
 
 fn :: tuple elem args (RPattern, [RToken]) => RPattern [RToken]
-      tuple elem args ((PatCtor ctor []), rest) =  finish ctor pat ctor (parse ctor subpats rest)
+      tuple elem args ((PatCtor ctor [] ts), rest) =  finish ctor pat ctor ts (parse ctor subpats rest)
       tuple elem args res       =  res
 
 -- A tuple element may be a constructor applied to sub-patterns: `(x, Ask n)`.
@@ -577,20 +579,20 @@ fn :: after ctor pattern (RPattern, [RToken]) => RPattern [RToken]
       after ctor pattern (p, (TokRParen:rest)) = (p, rest)
       after ctor pattern (p, rest)            =  (p, rest)
 
-fn :: parse paren pattern (RPattern, [RToken]) => RPattern [RToken]
-      parse paren pattern (first_p, (TokColon:rest)) =
+fn :: parse paren pattern [RToken] (RPattern, [RToken]) => RPattern [RToken]
+      parse paren pattern _ (first_p, (TokColon:rest)) =
         p2 = parse cons tail rest
         finish cons pat first_p p2
-      parse paren pattern (first_p, (TokComma:rest)) =
+      parse paren pattern _ (first_p, (TokComma:rest)) =
         p_list = parse tuple pats rest
         finish tuple pat first_p p_list
-      parse paren pattern ((PatVar v), (TokRParen:rest)) = (PatSeqBind v, rest)
-      parse paren pattern (first_p, (TokRParen:rest)) = (first_p, rest)
-      parse paren pattern ((PatCtor ctor []), rest) =
-        after ctor pattern (finish ctor pat ctor (parse ctor subpats rest))
-      parse paren pattern ((PatVar ctor), rest) =
-        after ctor pattern (finish ctor pat ctor (parse ctor subpats rest))
-      parse paren pattern (first_p, rest)      =  (first_p, rest)
+      parse paren pattern _ ((PatVar v), (TokRParen:rest)) = (PatSeqBind v, rest)
+      parse paren pattern _ (first_p, (TokRParen:rest)) = (first_p, rest)
+      parse paren pattern _ ((PatCtor ctor [] cts), rest) =
+        after ctor pattern (finish ctor pat ctor cts (parse ctor subpats rest))
+      parse paren pattern ts ((PatVar ctor), rest) =
+        after ctor pattern (finish ctor pat ctor ts (parse ctor subpats rest))
+      parse paren pattern _ (first_p, rest)      =  (first_p, rest)
 
 fn :: parse pattern [RToken]           => RPattern [RToken]
       parse pattern ((TokInt n):rest)  =  (PatInt n, rest)
@@ -614,14 +616,14 @@ fn :: parse pattern [RToken]           => RPattern [RToken]
         | otherwise =>
           | s == "_" => (PatWild, rest)
           | is subscript ident s => (PatVar (extract fst str (split subscript s)), rest)
-          | (is upper ident s) and (str len s) > 1 => (PatCtor s [], rest)
+          | (is upper ident s) and (str len s) > 1 => (PatCtor s [] ((TokIdent s):rest), rest)
           | otherwise => (PatVar s, rest)
       parse pattern (TokLParen:rest)   =  rest ->
         | (TokIdent s):(TokIdxLBracket:rest3) and (s == "Tensor" or s == "Tensor_GPU") => parse tensor pat rest3 True
         | (TokIdent s):(TokLBracket:rest2) and (s == "Tensor" or s == "Tensor_GPU") => parse tensor pat rest2 True
         | otherwise =>
           p1 = parse pattern rest
-          parse paren pattern p1
+          parse paren pattern rest p1
       parse pattern (_:rest)           =  (PatWild, rest)
       parse pattern []                 =  (PatWild, [])
 
@@ -1464,11 +1466,13 @@ fn :: spine finish [RToken] ([RExpr], [RToken]) => RExpr [RToken]
       spine finish ts (items, rest) =  (ESpine ts items, rest)
 
 -- The items the module pass reads with the names in scope (`rewrite expr`, ADR-0031): an application
--- (one name and its operands, or words still to be joined, `__chain__`), `echo`, `out`, and an operator
--- alone. Only these can make an error of the reading, so only these need the place where they are
--- written; every other item (a literal, a name, a form of the language) is kept as it is.
+-- (one name and its operands, constructors and names of modules included, or words still to be joined,
+-- `__chain__`), a constructor alone, `echo`, `out`, and an operator alone. These are what an error of the
+-- reading, of the types or of visibility is about, so these keep the place where they are written
+-- (ADR-0035); every other item (a literal, a variable, a form of the language) is kept as it is.
 fn :: is read where written RExpr => Bool
-      is read where written (ECall w _) =  w == "__chain__" or ((is lower ident w) and (not (str starts with w "__")))
+      is read where written (ECall w _) =  w == "__chain__" or (is written name w)
+      is read where written (EVar w) =  (str len w) > 0 and (str char at w 0) >= 65 and (str char at w 0) <= 90
       is read where written (EEcho _) =  True
       is read where written (EOut _) =  True
       is read where written (EOpMark _) =  True
@@ -2448,7 +2452,7 @@ fn :: pattern key RPattern => String
       pattern key PatEmpty =  "[]"
       pattern key (PatCons h t) =  "(" + (pattern key h) + ":" + (pattern key t) + ")"
       pattern key (PatTuple ps) =  "(" + (pattern keys ps) + ")"
-      pattern key (PatCtor c ps) =  "(" + c + " " + (pattern keys ps) + ")"
+      pattern key (PatCtor c ps _) =  "(" + c + " " + (pattern keys ps) + ")"
       pattern key (PatSeqBind v) =  "@" + v
 
 fn :: collect pat list bound vars [RPattern] [String] => [String]
@@ -2460,7 +2464,7 @@ fn :: collect pat bound vars RPattern [String] => [String]
       collect pat bound vars (PatSeqBind v) acc = [v] :: acc
       collect pat bound vars (PatCons h t) acc = collect pat bound vars t (collect pat bound vars h acc)
       collect pat bound vars (PatTuple ps) acc = collect pat list bound vars ps acc
-      collect pat bound vars (PatCtor _ ps) acc = collect pat list bound vars ps acc
+      collect pat bound vars (PatCtor _ ps _) acc = collect pat list bound vars ps acc
       collect pat bound vars _ acc = acc
 
 fn :: pattern slot RPattern => AlternativeSlot
@@ -2895,6 +2899,9 @@ fn :: lift with ctx lambdas String (RExpr, Int, [RFnDef]) RExpr [String] => RExp
       lift with ctx lambdas c (v1, c1, l1) b locals =
         finish lift with ctx c v1 (lift expr lambdas b locals c1 l1)
 
+fn :: wrap lift at [RToken] (RExpr, Int, [RFnDef]) => RExpr Int [RFnDef]
+      wrap lift at ts (e1, c1, l1) = (EAt ts e1, c1, l1)
+
 fn :: wrap lift region Int (RExpr, Int, [RFnDef]) => RExpr Int [RFnDef]
       wrap lift region q (b1, c1, l1) = (EWithRegion q b1, c1, l1)
 
@@ -2943,6 +2950,8 @@ fn :: lift expr lambdas RExpr [String] Int [RFnDef] => RExpr Int [RFnDef]
         lift with ctx lambdas c (lift expr lambdas v locals cnt lifted) b ([c] :: locals)
       lift expr lambdas (EWithRegion q b) locals cnt lifted =
         wrap lift region q (lift expr lambdas b locals cnt lifted)
+      lift expr lambdas (EAt ts e) locals cnt lifted =
+        wrap lift at ts (lift expr lambdas e locals cnt lifted)
       lift expr lambdas e _ cnt lifted = (e, cnt, lifted)
 
 fn :: finish lift case RFnCase ([RFnCase], Int, [RFnDef]) => [RFnCase] Int [RFnDef]
@@ -3251,7 +3260,7 @@ fn :: bind pat local arities RPattern [RArityEntry] => [RArityEntry]
       bind pat local arities (PatSeqBind v) arities = [ArityEntry v (0 - 2) []] :: arities
       bind pat local arities (PatCons h t) arities = bind pat local arities t (bind pat local arities h arities)
       bind pat local arities (PatTuple ps) arities = bind pat list local arities ps arities
-      bind pat local arities (PatCtor _ ps) arities = bind pat list local arities ps arities
+      bind pat local arities (PatCtor _ ps _) arities = bind pat list local arities ps arities
       bind pat local arities _ arities = arities
 
 fn :: bind pat list local arities [RPattern] [RArityEntry] => [RArityEntry]
@@ -3371,6 +3380,8 @@ fn :: replace placeholder arg [RExpr] RExpr => [RExpr]
       replace placeholder arg (x:xs) rep = [x] :: (replace placeholder arg xs rep)
 
 fn :: norm pipe step RExpr RExpr [RArityEntry] => RExpr
+      -- The right side keeps its place (ADR-0035); its shape decides the step.
+      norm pipe step left_e (EAt ts rhs_e) arities =  EAt ts (norm pipe step left_e rhs_e arities)
       norm pipe step left_e EUnit arities =
         EBlock [StmtExpr (norm expr left_e arities), StmtExpr EUnit]
       norm pipe step left_e (EVar "echo") arities =
@@ -3573,7 +3584,7 @@ fn :: norm fndef list [RFnDef] (RNameMap RPrepWord) => [RFnDef]
         norm fndef list acc fns pmap []
 
 fn :: normalize fns RProgram (RNameMap [Bool]) => [RFnDef]
-      normalize fns (Program fns tys) tmap =
+      normalize fns (Program fns tys _) tmap =
         poly_arities = collect poly type arities tys
         fns0 = collapse fndef poly params fns poly_arities []
         fns1 = lift fndef list lambdas fns0 0 [] []
@@ -3635,7 +3646,7 @@ fn :: is single variant alias after RTypeDef [RScopedType] => Bool
 
 fn :: has any scoped mod [RScopedFn] [RScopedType] [RModAlias] => Bool
       has any scoped mod _ _ (_:_) = True
-      has any scoped mod ((ScopedFn m _ _ _):fs) tys aliases =
+      has any scoped mod ((ScopedFn m _ _ _ _):fs) tys aliases =
         | m != "" => True
         | otherwise => has any scoped mod fs tys aliases
       has any scoped mod [] ((ScopedType m _ tdef):ts) aliases =
@@ -3674,7 +3685,7 @@ fn :: collect scoped type field names [RScopedType] (RNameMap Bool) => RNameMap 
 
 fn :: collect scoped fn base names [RScopedFn] (RNameMap Bool) => RNameMap Bool
       collect scoped fn base names [] acc = acc
-      collect scoped fn base names ((ScopedFn _ _ (FnDef fname _ _ _) _):fs) acc =
+      collect scoped fn base names ((ScopedFn _ _ (FnDef fname _ _ _) _ _):fs) acc =
         collect scoped fn base names fs (str set add acc (ident base name fname))
 
 fn :: should encode base underscores String String [String] (RNameMap Bool) => Bool
@@ -3710,7 +3721,7 @@ fn :: encode pat RPattern => RPattern
       encode pat (PatSeqBind v) =  PatSeqBind (encode binder v)
       encode pat (PatCons h t) =  PatCons (encode pat h) (encode pat t)
       encode pat (PatTuple ps) =  PatTuple (ps map (p => encode pat p))
-      encode pat (PatCtor c ps) =  PatCtor c (ps map (p => encode pat p))
+      encode pat (PatCtor c ps ts) =  PatCtor c (ps map (p => encode pat p)) ts
       encode pat p =  p
 
 -- What a subscript reads the elements of (FR-COMP-031): a local, or a function of the program with no
@@ -3897,8 +3908,8 @@ fn :: encode fn cases underscores [RFnCase] (RNameMap Bool) (RNameMap Bool) => [
 
 fn :: encode scoped fn list [RScopedFn] (RNameMap Bool) (RNameMap Bool) => [RScopedFn]
       encode scoped fn list [] _ _ = []
-      encode scoped fn list ((ScopedFn m in_lib (FnDef fname ps ret cs) tmpl):fs) field_names fn_names =
-        [ScopedFn m in_lib (FnDef fname ps ret (encode fn cases underscores cs field_names fn_names)) tmpl] :: (encode scoped fn list fs field_names fn_names)
+      encode scoped fn list ((ScopedFn m in_lib (FnDef fname ps ret cs) tmpl decl_ts):fs) field_names fn_names =
+        [ScopedFn m in_lib (FnDef fname ps ret (encode fn cases underscores cs field_names fn_names)) tmpl decl_ts] :: (encode scoped fn list fs field_names fn_names)
 
 fn :: encode all scoped fns [RScopedFn] [RScopedType] => [RScopedFn]
       encode all scoped fns raw_s_fns s_tys =
@@ -3918,7 +3929,7 @@ fn :: encode field RField => RField
 
 fn :: pat list adt ctor [RPattern] => String
       pat list adt ctor []         =  ""
-      pat list adt ctor ((PatCtor ctor _):_) = ctor
+      pat list adt ctor ((PatCtor ctor _ _):_) = ctor
       pat list adt ctor (_:ps)     =  pat list adt ctor ps
 
 fn :: cases have any adt ctor [RFnCase] => Bool
@@ -4028,7 +4039,7 @@ fn :: merge plain scoped fns next [RScopedFn] ([RFnDef], (RNameMap Bool)) => [RF
 -- `rewrite and merge fn step`).
 fn :: merge plain scoped fns fast [RScopedFn] [RFnDef] (RNameMap Bool) => [RFnDef]
       merge plain scoped fns fast [] rev_acc _ = list reverse rev_acc
-      merge plain scoped fns fast ((ScopedFn _ _ fdef _):fs) rev_acc seen_fns =
+      merge plain scoped fns fast ((ScopedFn _ _ fdef _ _):fs) rev_acc seen_fns =
         merge plain scoped fns next fs (merge fn def scoped fast rev_acc seen_fns fdef)
 
 fn :: merge plain scoped fns [RScopedFn] [RFnDef] => [RFnDef]
@@ -4084,21 +4095,21 @@ fn :: is special top fn String => Bool
 
 fn :: has any user fn [RScopedFn] => Bool
       has any user fn [] = False
-      has any user fn ((ScopedFn _ False _ _):_) = True
+      has any user fn ((ScopedFn _ False _ _ _):_) = True
       has any user fn (_:sfs) = has any user fn sfs
 
 fn :: has any lib fn [RScopedFn] => Bool
       has any lib fn [] = False
-      has any lib fn ((ScopedFn _ True _ _):_) = True
+      has any lib fn ((ScopedFn _ True _ _ _):_) = True
       has any lib fn (_:sfs) = has any lib fn sfs
 
 fn :: is root scoped fn RScopedFn => Bool
-      is root scoped fn (ScopedFn _ False _ _) = True
-      is root scoped fn (ScopedFn _ True (FnDef fname _ _ _) _) =
+      is root scoped fn (ScopedFn _ False _ _ _) = True
+      is root scoped fn (ScopedFn _ True (FnDef fname _ _ _) _ _) =
         is special top fn fname
 
 fn :: collect root words set step RScopedFn [RScopedFn] (RNameMap Bool) => RNameMap Bool
-      collect root words set step (ScopedFn _ _ (FnDef _ _ _ cs) _) sfs acc =
+      collect root words set step (ScopedFn _ _ (FnDef _ _ _ cs) _ _) sfs acc =
         collect root words set sfs (collect cases words set cs acc)
 
 fn :: collect root words set [RScopedFn] (RNameMap Bool) => RNameMap Bool
@@ -4140,7 +4151,7 @@ fn :: ident words all in set String (RNameMap Bool) => Bool
 -- `list len` and the prelude's), and the calls of both are followed.
 fn :: expand reachable words set pass [RScopedFn] (RNameMap Bool) Bool (RNameMap Bool) => (RNameMap Bool) Bool (RNameMap Bool)
       expand reachable words set pass [] wset changed reached = (wset, changed, reached)
-      expand reachable words set pass ((ScopedFn m True (FnDef fname _ _ cs) _):sfs) wset changed reached =
+      expand reachable words set pass ((ScopedFn m True (FnDef fname _ _ cs) _ _):sfs) wset changed reached =
         | (not (str set has reached (m + ":" + fname))) and (ident words all in set fname wset) =>
           wset1 = collect cases words set cs wset
           expand reachable words set pass sfs wset1 True (str set add reached (m + ":" + fname))
@@ -4159,8 +4170,8 @@ fn :: filter reachable scoped fns [RScopedFn] (RNameMap Bool) => [RScopedFn]
       filter reachable scoped fns (sf:sfs) reached =
         | is root scoped fn sf => [sf] :: (filter reachable scoped fns sfs reached)
         | otherwise => sf ->
-          | ScopedFn m True (FnDef fname _ _ _) _ and str set has reached (m + ":" + fname) => [sf] :: (filter reachable scoped fns sfs reached)
-          | ScopedFn _ True _ _ => filter reachable scoped fns sfs reached
+          | ScopedFn m True (FnDef fname _ _ _) _ _ and str set has reached (m + ":" + fname) => [sf] :: (filter reachable scoped fns sfs reached)
+          | ScopedFn _ True _ _ _ => filter reachable scoped fns sfs reached
 
 fn :: prune unreachable lib fns [RScopedFn] => [RScopedFn]
       prune unreachable lib fns s_fns =
@@ -4232,7 +4243,7 @@ fn :: collect field fn collided [RScopedType] (RNameMap String) [String] => [Str
 -- program `fn :: items` replaced the accessor `items` inside a lib).
 fn :: fn mod map [RScopedFn] (RNameMap String) => RNameMap String
       fn mod map [] acc = acc
-      fn mod map ((ScopedFn m _ (FnDef fname _ _ _) _):fs) acc =
+      fn mod map ((ScopedFn m _ (FnDef fname _ _ _) _ _):fs) acc =
         fn mod map fs (fn mod map step (":" + m) fname (str map get acc fname) acc)
 
 fn :: field mod map fields [RField] String (RNameMap String) => RNameMap String
@@ -4265,7 +4276,7 @@ fn :: collect collided fns step [RScopedFn] String String String (RNameMap Strin
 
 fn :: collect collided fns fast [RScopedFn] (RNameMap String) (RNameMap Bool) [String] => [String]
       collect collided fns fast [] _ _ acc = acc
-      collect collided fns fast ((ScopedFn m _ (FnDef fname _ _ _) _):fs) seen_map col_set acc =
+      collect collided fns fast ((ScopedFn m _ (FnDef fname _ _ _) _ _):fs) seen_map col_set acc =
         | is special top fn fname => collect collided fns fast fs seen_map col_set acc
         | (mod key of m) == "prelude" => collect collided fns fast fs seen_map col_set acc
         | otherwise =>
@@ -4275,13 +4286,13 @@ fn :: collect collided fns fast [RScopedFn] (RNameMap String) (RNameMap Bool) [S
 
 fn :: prelude shadowed fns [RScopedFn] (RNameMap Bool) [String] => [String]
       prelude shadowed fns [] _ acc = acc
-      prelude shadowed fns ((ScopedFn m _ (FnDef fname _ _ _) _):fs) names acc =
+      prelude shadowed fns ((ScopedFn m _ (FnDef fname _ _ _) _ _):fs) names acc =
         | ((mod key of m) == "prelude") and (str set has names fname) => prelude shadowed fns fs names (["prelude:" + fname] :: acc)
         | otherwise => prelude shadowed fns fs names acc
 
 fn :: non prelude fn names [RScopedFn] (RNameMap Bool) => RNameMap Bool
       non prelude fn names [] acc = acc
-      non prelude fn names ((ScopedFn m _ (FnDef fname _ _ _) _):fs) acc =
+      non prelude fn names ((ScopedFn m _ (FnDef fname _ _ _) _ _):fs) acc =
         | (mod key of m) == "prelude" => non prelude fn names fs acc
         | otherwise => non prelude fn names fs (str set add acc fname)
 
@@ -4554,7 +4565,7 @@ fn :: build field map [RScopedType] [String] => [RModAlias]
 
 fn :: build fn map [RScopedFn] [String] => [RModAlias]
       build fn map [] _ = []
-      build fn map ((ScopedFn m _ (FnDef fname _ _ _) _):fs) collided_fns =
+      build fn map ((ScopedFn m _ (FnDef fname _ _ _) _ _):fs) collided_fns =
         canon_fn = canon scoped name m fname collided_fns
         mk = mod key of m
         [ModAlias (mk + "." + fname) canon_fn] :: (build fn map fs collided_fns)
@@ -4891,7 +4902,7 @@ fn :: opaque expand errors [RScopedType] [ROpaqueName] [RModAlias] RModCtx => [R
       opaque expand errors (_:ts) opq aliases ctx0 = opaque expand errors ts opq aliases ctx0
 
 fn :: scoped fn mod RScopedFn => String
-      scoped fn mod (ScopedFn m _ _ _) =  m
+      scoped fn mod (ScopedFn m _ _ _ _) =  m
 
 fn :: ctx ctor bst RModCtx => RNameMap String
       ctx ctor bst (ModCtx _ _ _ _ _ cb _ _ _ _ _ _) = cb
@@ -4910,8 +4921,8 @@ fn :: rewrite pat ctx RPattern String RModCtx [RModAlias] => RPattern
         PatCons (rewrite pat ctx h cur_mod ctx aliases) (rewrite pat ctx t cur_mod ctx aliases)
       rewrite pat ctx (PatTuple ps) cur_mod ctx aliases =
         PatTuple (rewrite pat list ctx ps cur_mod ctx aliases)
-      rewrite pat ctx (PatCtor c ps) cur_mod ctx aliases =
-        PatCtor (resolve ctor ident ctx c cur_mod ctx aliases) (rewrite pat list ctx ps cur_mod ctx aliases)
+      rewrite pat ctx (PatCtor c ps ts) cur_mod ctx aliases =
+        PatCtor (resolve ctor ident ctx c cur_mod ctx aliases) (rewrite pat list ctx ps cur_mod ctx aliases) ts
       rewrite pat ctx p _ _ _ = p
 
 fn :: rewrite pat list ctx [RPattern] String RModCtx [RModAlias] => [RPattern]
@@ -5105,7 +5116,7 @@ fn :: rewrite call expr String [RExpr] String [String] RModCtx [RModAlias] [RMod
       rewrite call expr "__chain__" args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         rd read expr [ECall "__chain__" args] locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
       rewrite call expr "__pipe__" (left_e:(rhs_e:[])) cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        placed errors (pipe tokens left_e rhs_e) (rd read piped (rewrite expr left_e cur_mod locals special_ff aliases ctor_map fn_map field_map) (written item rhs_e) locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff))
+        at pipe (pipe tokens rhs_e) (rd read piped (rewrite expr left_e cur_mod locals special_ff aliases ctor_map fn_map field_map) (written item rhs_e) locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff))
       rewrite call expr "__group__" args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         ECall "__group__" (rewrite expr list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
       rewrite call expr "__field_put__" (base_e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
@@ -5830,7 +5841,7 @@ fn :: ctx word trie RModCtx => RNameMap RPrepWord
 -- their arity and template.
 fn :: scope name entries [RScopedFn] => [RArityEntry]
       scope name entries [] =  []
-      scope name entries ((ScopedFn _ _ (FnDef fname ps _ _) tmpl):fs) =
+      scope name entries ((ScopedFn _ _ (FnDef fname ps _ _) tmpl _):fs) =
         [ArityEntry (ident base name fname) (fn def arity ps) tmpl] :: (scope name entries fs)
 
 -- The names a module sees: those that resolve from it (its own, its imports);
@@ -5899,38 +5910,16 @@ fn :: rewrite alt RAlt String [String] RModCtx [RModAlias] [RModAlias] [RModAlia
         locals1 = collect pat list bound vars [p1] locals
         Alt p1 (rewrite expr cond cur_mod locals1 special_ff aliases ctor_map fn_map field_map) (rewrite expr body cur_mod locals1 special_ff aliases ctor_map fn_map field_map)
 
--- A syntax error made when the names of an expression are read has the place where the expression is
--- written (ADR-0034); one that has a place already (a spine inside this one, an error of the parser)
--- keeps it. The tree is walked once to learn whether there is such an error, and rebuilt only then;
--- the place itself is found in the tokens only for an error.
-fn :: placed errors [RToken] RExpr => RExpr
-      placed errors ts e =
-        | has unplaced error e => place errors (place of tokens ts) e
-        | otherwise => e
+-- The reading of a pipe joins its right side with the value on its left: what it makes is written where
+-- its right side is (ADR-0035). A pipe into a name alone (`-> v`, which may bind it) stays as it is: the
+-- passes that bind its name look at its shape, and an error of it has the place of its function.
+fn :: pipe tokens RExpr => [RToken]
+      pipe tokens (ESpine ts _) =  ts
+      pipe tokens _ =  []
 
-fn :: place errors String RExpr => RExpr
-      place errors at (ECall "__syntax_error__" ((EStr msg):more)) =
-        | is placed msg msg => ECall "__syntax_error__" ([EStr msg] :: more)
-        | otherwise => ECall "__syntax_error__" ([EStr (placed at msg)] :: more)
-      place errors at e =  expr map kids e (x => place errors at x)
-
-fn :: has unplaced error RExpr => Bool
-      has unplaced error (ECall "__syntax_error__" ((EStr msg):_)) =  not (is placed msg msg)
-      has unplaced error e =  any unplaced error (expr kids e)
-
-fn :: any unplaced error [RExpr] => Bool
-      any unplaced error [] =  False
-      any unplaced error (e:es) =  (has unplaced error e) or (any unplaced error es)
-
-fn :: is placed msg String => Bool
-      is placed msg msg =  str starts with msg "at "
-
--- The reading of a pipe joins its right side with the value on its left: its errors are at the right
--- side, or at the left one when the right one is a name alone.
-fn :: pipe tokens RExpr RExpr => [RToken]
-      pipe tokens _ (ESpine ts _) =  ts
-      pipe tokens (ESpine ts _) _ =  ts
-      pipe tokens _ _ =  []
+fn :: at pipe [RToken] RExpr => RExpr
+      at pipe [] e =  e
+      at pipe ts e =  EAt ts e
 
 -- The right side of a pipe as the reading of pipes takes it: a spine of one item is that item.
 fn :: written item RExpr => RExpr
@@ -5947,11 +5936,11 @@ fn :: rewrite expr RExpr String [String] RModCtx [RModAlias] [RModAlias] [RModAl
         EAlts (alts map (a => rewrite alt a cur_mod locals special_ff aliases ctor_map fn_map field_map))
       rewrite expr (ECall fn_name args) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         rewrite call expr fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map
-      -- An error of the reading has the place where the expression is written (ADR-0034).
+      -- What is read keeps the place where it is written (ADR-0035): an error made under it has that place.
       rewrite expr (ESpine ts (e:[])) cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        placed errors ts (rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map)
+        EAt ts (rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map)
       rewrite expr (ESpine ts items) cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        placed errors ts (rd read expr items locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff))
+        EAt ts (rd read expr items locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff))
       rewrite expr (EEcho args) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         EEcho (rd read echo args locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff))
       rewrite expr (ENot inner) cur_mod locals special_ff aliases ctor_map fn_map field_map =
@@ -5991,17 +5980,19 @@ fn :: add opaque errors [String] ([RFnDef], (RNameMap Bool)) => [RFnDef] (RNameM
 
 -- A reference list holds "e:<name>" for a name used in an expression, "p:<ctor>" for a constructor pattern,
 -- "u:<field>" for a field set by `with` and "b:<name>" for a name the function binds itself.
-fn :: first opaque hit [ROpaqueName] [String] String => [String]
+-- The first use of a private name in a function: the reference that shows it (`e:`, `p:`, `u:`, `w:`, the
+-- name) and the message.
+fn :: first opaque hit [ROpaqueName] [String] String => [(String, String)]
       first opaque hit [] _ _ = []
       first opaque hit ((OpaqueName rn kind shown tname owner):os) refs fname =
         | kind == "constructor" and ((list contains refs ("e:" + rn)) or (list contains refs ("p:" + rn))) =>
-          ["constructor '" + shown + "' of opaque type '" + tname + "' is private to module '" + (shown mod owner) + "' (used in function '" + fname + "')"]
+          [(ctor ref key refs rn, "constructor '" + shown + "' of opaque type '" + tname + "' is private to module '" + (shown mod owner) + "' (used in function '" + fname + "')")]
         | kind == "mutfield" and (list contains refs ("w:" + rn)) =>
-          ["field '" + shown + "' of '" + tname + "' can be written only by module '" + (shown mod owner) + "' (in function '" + fname + "') (FR-COMP-037)"]
+          [("w:" + rn, "field '" + shown + "' of '" + tname + "' can be written only by module '" + (shown mod owner) + "' (in function '" + fname + "') (FR-COMP-037)")]
         | kind == "field" and (list contains refs ("u:" + rn)) =>
-          ["'with' on opaque type '" + tname + "' is private to module '" + (shown mod owner) + "' (field '" + shown + "', used in function '" + fname + "')"]
+          [("u:" + rn, "'with' on opaque type '" + tname + "' is private to module '" + (shown mod owner) + "' (field '" + shown + "', used in function '" + fname + "')")]
         | kind == "field" and (list contains refs ("e:" + rn)) and (not (list contains refs ("b:" + rn))) =>
-          ["field '" + shown + "' of opaque type '" + tname + "' is private to module '" + (shown mod owner) + "' (used in function '" + fname + "')"]
+          [("e:" + rn, "field '" + shown + "' of opaque type '" + tname + "' is private to module '" + (shown mod owner) + "' (used in function '" + fname + "')")]
         | otherwise => first opaque hit os refs fname
 
 fn :: update refs [RExpr] [String] => [String]
@@ -6043,7 +6034,7 @@ fn :: guard refs list [RGuard] [String] => [String]
       guard refs list ((GuardBranch c e):gs) acc = guard refs list gs (expr refs e (expr refs c acc))
 
 fn :: pat refs RPattern [String] => [String]
-      pat refs (PatCtor c ps) acc = pat refs list ps (["p:" + c] :: acc)
+      pat refs (PatCtor c ps _) acc = pat refs list ps (["p:" + c] :: acc)
       pat refs (PatCons h t) acc = pat refs t (pat refs h acc)
       pat refs (PatTuple ps) acc = pat refs list ps acc
       pat refs (PatVar v) acc = ["b:" + v] :: acc
@@ -6074,7 +6065,42 @@ fn :: shown fn name String => String
 fn :: opaque violations in [ROpaqueName] String [RFnCase] => [String]
       opaque violations in [] _ _ = []
       opaque violations in fopq fname cs =
-        first opaque hit fopq (case refs cs []) (shown fn name fname)
+        (first opaque hit fopq (case refs cs []) (shown fn name fname)) map (h => opaque hit placed h cs)
+
+-- A use of a private name says the place of the innermost expression read where it is written that holds
+-- it (ADR-0035); the place is looked for only for the one use the error names.
+fn :: opaque hit placed (String, String) [RFnCase] => String
+      opaque hit placed (key, msg) cs =  placed (place of tokens (cases ref tokens key cs)) msg
+
+fn :: ctor ref key [String] String => String
+      ctor ref key refs rn =
+        | list contains refs ("e:" + rn) => "e:" + rn
+        | otherwise => "p:" + rn
+
+fn :: cases ref tokens String [RFnCase] => [RToken]
+      cases ref tokens _ [] =  []
+      cases ref tokens key ((FnCase _ guards body):cs) =  (exprs ref tokens key (guard kids guards [body]) []) ->
+        | [] => cases ref tokens key cs
+        | ts => ts
+
+fn :: exprs ref tokens String [RExpr] [RToken] => [RToken]
+      exprs ref tokens _ [] _ =  []
+      exprs ref tokens key (e:es) cur =  (expr ref tokens key e cur) ->
+        | [] => exprs ref tokens key es cur
+        | ts => ts
+
+fn :: expr ref tokens String RExpr [RToken] => [RToken]
+      expr ref tokens key (EAt ts e) _ =  expr ref tokens key e ts
+      expr ref tokens key (ESpine ts items) cur =
+        | not (list contains (expr refs (ESpine ts items) []) key) => []
+        | otherwise => (exprs ref tokens key items ts) ->
+          | [] => spine ref tokens ts cur
+          | found => found
+      expr ref tokens key e cur =
+        | not (list contains (expr refs e []) key) => []
+        | otherwise => (exprs ref tokens key (expr kids e) cur) ->
+          | [] => cur
+          | ts => ts
 
 fn :: foreign opaque names String [ROpaqueName] => [ROpaqueName]
       foreign opaque names _ [] = []
@@ -6096,7 +6122,7 @@ fn :: rewrite and merge fns next [RScopedFn] String RModCtx [RModCtxEntry] RRewr
         rewrite and merge fns cached fs cached_m cached_sp cache env rev_acc seen_fns
 
 fn :: rewrite and merge fn step [RScopedFn] RScopedFn RModCtx [RModCtxEntry] RRewriteEnv [RFnDef] (RNameMap Bool) => [RFnDef]
-      rewrite and merge fn step fs (ScopedFn m in_lib (FnDef fname ps ret cs) tmpl) sp1 cache1 env rev_acc seen_fns =
+      rewrite and merge fn step fs (ScopedFn m in_lib (FnDef fname ps ret cs) tmpl _) sp1 cache1 env rev_acc seen_fns =
         fdef1 = rewrite scoped fn m fname ps ret cs sp1 env
         acc_pair0 = merge fn def scoped fast rev_acc seen_fns fdef1
         acc_pair = add opaque errors (opaque errors of fn m fname fdef1 env) acc_pair0
@@ -6121,7 +6147,7 @@ fn :: rewrite and merge fns cached [RScopedFn] String RModCtx [RModCtxEntry] RRe
 fn :: resolve scoped state finish ([RTypeDef], [RModCtxEntry]) [RScopedFn] RModCtx [String] [String] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName] [RFnDef] => RProgram
       resolve scoped state finish (tys_out, cache1) s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs =
         fns_out = rewrite and merge fns cached s_fns "__none__" init_ctx cache1 (RewriteEnv init_ctx collided_fns aliases ctor_map fn_map field_map opq) [] NameMapEmpty
-        Program (exp_errs :: fns_out) tys_out
+        Program (exp_errs :: fns_out) tys_out (decl places s_fns collided_fns [])
 
 fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAlias] => RProgram
       resolve scoped state encoded s_fns s_tys opq_decls aliases =
@@ -6476,10 +6502,10 @@ fn :: decl template [RToken] => [Bool]
       decl template (TokOp:TokColonColon:rest) =  header template (scan op header rest [] [] [])
       decl template ts =  header template (scan op header ts [] [] [])
 
-fn :: parse items after fn mod (RFnDef, [RToken]) [Bool] [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      parse items after fn mod (fdef, rem_chunk) tmpl after_chunk s_fns s_tys aliases mod_stack in_lib =
+fn :: parse items after fn mod (RFnDef, [RToken]) [Bool] [RToken] [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
+      parse items after fn mod (fdef, rem_chunk) tmpl chunk after_chunk s_fns s_tys aliases mod_stack in_lib =
         cur_mod = cur mod of stack mod_stack
-        drain rem chunk rem_chunk after_chunk ([ScopedFn cur_mod in_lib fdef tmpl] :: s_fns) s_tys aliases mod_stack in_lib
+        drain rem chunk rem_chunk after_chunk ([ScopedFn cur_mod in_lib fdef tmpl chunk] :: s_fns) s_tys aliases mod_stack in_lib
 
 fn :: scan op type slot [String] [String] [Bool] (String, [RToken]) => [String] [String] [Bool] [RToken]
       scan op type slot words params tmpl (ty_str, rest) =
@@ -6720,7 +6746,7 @@ fn :: parse fn decl [RToken] => RFnDef [RToken]
 
 fn :: parse chunk fn ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse chunk fn (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (parse fn decl chunk) (decl template chunk) after_chunk s_fns s_tys aliases mod_stack in_lib
+        parse items after fn mod (parse fn decl chunk) (decl template chunk) chunk after_chunk s_fns s_tys aliases mod_stack in_lib
 
 fn :: is top chunk boundary [RToken] => Bool
       is top chunk boundary [] = True
@@ -6757,12 +6783,12 @@ fn :: parse op decl [RToken] => RFnDef [RToken]
 
 fn :: parse chunk op ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse chunk op (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (parse op decl chunk) (decl template chunk) after_chunk s_fns s_tys aliases mod_stack in_lib
+        parse items after fn mod (parse op decl chunk) (decl template chunk) chunk after_chunk s_fns s_tys aliases mod_stack in_lib
 
 fn :: add scoped fndefs [RFnDef] String Bool [RScopedFn] => [RScopedFn]
       add scoped fndefs [] _ _ acc = acc
       add scoped fndefs (f:fs) cur_mod in_lib acc =
-        add scoped fndefs fs cur_mod in_lib ([ScopedFn cur_mod in_lib f []] :: acc)
+        add scoped fndefs fs cur_mod in_lib ([ScopedFn cur_mod in_lib f [] []] :: acc)
 
 fn :: parse items after fndefs mod ([RFnDef], [RToken]) [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse items after fndefs mod (new_fns, rem_chunk) after_chunk s_fns s_tys aliases mod_stack in_lib =
@@ -6790,13 +6816,13 @@ fn :: parse chunk hw ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] 
 -- `cpu op ::` was the declaration of 1.0.47 to 1.0.51.
 fn :: parse chunk cpu op ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse chunk cpu op (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "'cpu op ::' is 'arch ::' from 1.0.52, and from 1.0.53 a variant is written 'on x64' and an instruction 'cpu aesenc', without quotes")], []) [] after_chunk s_fns s_tys aliases mod_stack in_lib
+        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "'cpu op ::' is 'arch ::' from 1.0.52, and from 1.0.53 a variant is written 'on x64' and an instruction 'cpu aesenc', without quotes")], []) [] chunk after_chunk s_fns s_tys aliases mod_stack in_lib
 
 -- `agent :: name = ...` was removed in 1.0.54: an `idem ::` function without arguments gives the
 -- same agent every time it is called (FR-COMP-035).
 fn :: parse chunk agent ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse chunk agent (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "'agent ::' was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', as in 'idem :: audit => SinkAgent Int [Int]'")], []) [] after_chunk s_fns s_tys aliases mod_stack in_lib
+        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "'agent ::' was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', as in 'idem :: audit => SinkAgent Int [Int]'")], []) [] chunk after_chunk s_fns s_tys aliases mod_stack in_lib
 
 fn :: parse items after type mod Bool (RTypeDef, [RToken]) [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse items after type mod is_exp (tdef, rem_chunk) after_chunk s_fns s_tys aliases mod_stack in_lib =
@@ -7000,11 +7026,11 @@ fn :: line has colon colon [RToken]          => Bool
 
 fn :: parse chunk bare ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse chunk bare (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (parse bare decl chunk) (decl template chunk) after_chunk s_fns s_tys aliases mod_stack in_lib
+        parse items after fn mod (parse bare decl chunk) (decl template chunk) chunk after_chunk s_fns s_tys aliases mod_stack in_lib
 
 fn :: last scoped fn in mod [RScopedFn] String String => String
       last scoped fn in mod [] _ acc = acc
-      last scoped fn in mod ((ScopedFn m _ (FnDef fname _ _ _) _):rest) target acc =
+      last scoped fn in mod ((ScopedFn m _ (FnDef fname _ _ _) _ _):rest) target acc =
         | m == target and fname != "__syntax_error__" => fname
         | otherwise => last scoped fn in mod rest target acc
 
@@ -7158,13 +7184,13 @@ fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] B
             loc_str = default if empty (place of tokens ts) cur_file
             err_msg = format syntax err loc loc_str tok_prev cur_mod last_fn
             err_fn = FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr err_msg])]
-            parse items loop (skip to newline (tok tail ts)) ([ScopedFn cur_mod in_lib err_fn []] :: s_fns) s_tys aliases mod_stack in_lib
+            parse items loop (skip to newline (tok tail ts)) ([ScopedFn cur_mod in_lib err_fn [] []] :: s_fns) s_tys aliases mod_stack in_lib
 
 fn :: parse items mod [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
       parse items mod toks s_fns s_tys aliases mod_stack in_lib =
         finish parse items mod (parse items loop toks s_fns s_tys aliases mod_stack in_lib)
 
--- ── Top-Level Program Loop ──────────────────────────────────
+-- ── Top-Level Program Loop ────────────────────────────────── _
 
 fn :: tokens have user src marker [RToken] => Bool
       tokens have user src marker [] = False
@@ -7184,8 +7210,8 @@ fn :: parse items templated ([RScopedFn], [RScopedType], [RModAlias]) => RProgra
 
 fn :: template map [RScopedFn] (RNameMap [Bool]) => RNameMap [Bool]
       template map [] acc =  acc
-      template map ((ScopedFn _ _ _ []):fs) acc =  template map fs acc
-      template map ((ScopedFn m _ (FnDef fname _ _ _) tmpl):fs) acc =
+      template map ((ScopedFn _ _ _ [] _):fs) acc =  template map fs acc
+      template map ((ScopedFn m _ (FnDef fname _ _ _) tmpl _):fs) acc =
         template map fs (name map put (name map put acc ((mod key of m) + "." + fname) tmpl) fname tmpl)
 
 fn :: token word RToken => String
@@ -7402,7 +7428,7 @@ fn :: steps report fns [RFnDef] [String] => [String]
 -- The functions are read as `normalize program` reads them, up to the point where the rule
 -- is asked; the notes come from the rule itself (`fuse rep notes`).
 fn :: steps report (RProgram, (RNameMap [Bool])) => [String]
-      steps report ((Program fns tys), tmap) =  steps report fns (normalize fns (Program fns tys) tmap) []
+      steps report ((Program fns tys dp), tmap) =  steps report fns (normalize fns (Program fns tys dp) tmap) []
 
 fn :: steps of tokens [RToken] => [String]
       steps of tokens toks =  steps report (parse items (expand cpu ops (drop layout marks toks []) [] True) [] [])
@@ -8501,7 +8527,7 @@ fn :: load rg with libs String     => String
 
 fn :: other mod has fn [RScopedFn] String String => Bool
       other mod has fn [] _ _ = False
-      other mod has fn ((ScopedFn m2 _ (FnDef fname2 _ _ _) _):fs) m1 target =
+      other mod has fn ((ScopedFn m2 _ (FnDef fname2 _ _ _) _ _):fs) m1 target =
         | fname2 == target and m2 != m1 => True
         | otherwise => other mod has fn fs m1 target
 
@@ -8534,13 +8560,13 @@ fn :: user src tokens [RToken] => [RToken]
 
 fn :: keep non lib scoped fns [RScopedFn] => [RScopedFn]
       keep non lib scoped fns [] = []
-      keep non lib scoped fns ((ScopedFn _ True _ _):fs) = keep non lib scoped fns fs
+      keep non lib scoped fns ((ScopedFn _ True _ _ _):fs) = keep non lib scoped fns fs
       keep non lib scoped fns (sf:fs) = [sf] :: (keep non lib scoped fns fs)
 
 fn :: filter non lib scoped fns [RScopedFn] => [RFnDef]
       filter non lib scoped fns [] = []
-      filter non lib scoped fns ((ScopedFn _ True _ _):fs) = filter non lib scoped fns fs
-      filter non lib scoped fns ((ScopedFn _ False fdef _):fs) = [fdef] :: (filter non lib scoped fns fs)
+      filter non lib scoped fns ((ScopedFn _ True _ _ _):fs) = filter non lib scoped fns fs
+      filter non lib scoped fns ((ScopedFn _ False fdef _ _):fs) = [fdef] :: (filter non lib scoped fns fs)
 
 fn :: finish strict user fns ([RScopedFn], [RScopedType], [RModAlias]) => [RFnDef] (RNameMap Bool) (RNameMap Bool)
       finish strict user fns (raw_s_fns, s_tys, _) =
@@ -8569,11 +8595,11 @@ fn :: merge type def [RTypeDef] RTypeDef => [RTypeDef]
 
 fn :: add int lit errors RProgram [RFnDef] => RProgram
       add int lit errors prog [] =  prog
-      add int lit errors (Program fns tys) errs =  Program (errs :: fns) tys
+      add int lit errors (Program fns tys dp) errs =  Program (errs :: fns) tys dp
 
 fn :: normalize program (RProgram, (RNameMap [Bool])) => RProgram
-      normalize program ((Program fns tys), tmap) =
-        Program (fuse late fns (normalize fns (Program fns tys) tmap)) tys
+      normalize program ((Program fns tys dp), tmap) =
+        Program (fuse late fns (normalize fns (Program fns tys dp) tmap)) tys dp
 
 fn :: sig fn name [RToken] String => String
       sig fn name ((TokIdent w):rest) acc =
@@ -8740,19 +8766,44 @@ fn :: old option errors [RToken] => [RFnDef]
         | at and not (declares old option toks) => [FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (placed (old option place at) old option message)])]]
         | otherwise => []
 
+-- The program as the checks see it, with the place where each expression is written (ADR-0035), and
+-- the same program without the places, which the code is made from (`parse tokens`).
 fn :: parse tokens [RToken] => RProgram
-      parse tokens toks     =  add int lit errors (normalize program (parse items (expand cpu ops (drop layout marks toks []) [] True) [] [])) ((int lit errors toks (made newline) "" []) :: (one letter type errors toks True False []) :: (old option errors toks))
+      parse tokens toks =  program without places (parse tokens placed toks)
+
+fn :: parse tokens placed [RToken] => RProgram
+      parse tokens placed toks     =  add int lit errors (normalize program (parse items (expand cpu ops (drop layout marks toks []) [] True) [] [])) ((int lit errors toks (made newline) "" []) :: (one letter type errors toks True False []) :: (old option errors toks))
 
 fn :: count fndef list [RFnDef] => Int
       count fndef list []       =  0
       count fndef list (_:xs)   =  1 + (count fndef list xs)
 
 fn :: count fn defs RProgram        => Int
-      count fn defs (Program fns _) =  count fndef list fns
+      count fn defs (Program fns _ _) =  count fndef list fns
 
 fn :: count typedef list [RTypeDef] => Int
       count typedef list []         =  0
       count typedef list (_:xs)     =  1 + (count typedef list xs)
 
 fn :: count type defs RProgram        => Int
-      count type defs (Program _ tys) =  count typedef list tys
+      count type defs (Program _ tys _) =  count typedef list tys
+
+-- The place of the declaration of each function, by the name the module pass gives it
+-- (`canon scoped name`): the place an error falls back to when nothing written holds it (ADR-0035).
+fn :: decl places [RScopedFn] [String] [RDeclPlace] => [RDeclPlace]
+      decl places [] _ acc =  acc
+      decl places ((ScopedFn _ _ _ _ []):fs) collided acc =  decl places fs collided acc
+      decl places ((ScopedFn m _ (FnDef fname _ _ _) _ ts):fs) collided acc =
+        decl places fs collided ([DeclPlace (canon scoped name m fname collided) ts] :: acc)
+
+-- A spine of one item made by the reading has no tokens of its own: the holder's are its place.
+fn :: spine ref tokens [RToken] [RToken] => [RToken]
+      spine ref tokens [] cur =  cur
+      spine ref tokens ts _ =  ts
+
+-- A name as the program writes it starts with a letter; the forms the parser makes start with `__` or `:`.
+fn :: is written name String => Bool
+      is written name w =  (str len w) > 0 and (is letter code (str char at w 0))
+
+fn :: is letter code Int => Bool
+      is letter code c =  (c >= 97 and c <= 122) or (c >= 65 and c <= 90)

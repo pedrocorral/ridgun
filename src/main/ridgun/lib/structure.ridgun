@@ -466,7 +466,7 @@ fn :: struct proposal split ([String] [StructBlock]) [String] (RNameMap [String]
         struct non empty ([top] :: (struct fixed blocks named) :: fns :: [end_lines])
 
 fn :: struct proposal of ([StructBlock] [String]) RProgram => [[String]]
-      struct proposal of (blocks, end_lines) (Program fns _) =
+      struct proposal of (blocks, end_lines) (Program fns _ _) =
         refs = struct refs map fns NameMapEmpty
         -- The head of the file: a paragraph of comments at the top, followed by a blank line.
         head = blocks ->
@@ -634,7 +634,7 @@ fn :: struct print indented [String] => ()
 
 -- The measures of the part named by `prefix` in the program `prog`, whose text is `src`.
 fn :: struct part report String RProgram String => ()
-      struct part report prefix (Program fns _) src =
+      struct part report prefix (Program fns _ _) src =
         refs = struct refs map fns NameMapEmpty
         names = struct program names fns NameMapEmpty []
         edges = struct edges names refs (struct own set names NameMapEmpty) NameMapEmpty

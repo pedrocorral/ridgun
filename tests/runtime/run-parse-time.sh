@@ -53,6 +53,10 @@
 #      the tokens where it is written, and its place is found in them only for an error; a place
 #      found for each call would cost the rest of the line each time). The same bound of time, and
 #      of memory as in 5; the program prints the sum.
+#  13. The phase "typecheck and analysis" of N functions whose lines are applications, nested and
+#      side by side: 1000 and 2000 (ADR-0035: each one is checked inside the place where it is
+#      written, `EAt`, and the place is found only for an error). The same bound of time, and of
+#      memory as in 5; the program prints the total.
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -332,6 +336,23 @@ gen_calls() {
   }' > "$2"
 }
 
+gen_placed() {
+  awk -v n="$1" 'BEGIN {
+    printf "fn :: inc Int => Int\n      inc n =  n + 1\n\nfn :: add Int Int => Int\n      add a b =  a + b\n\n"
+    for (i = 1; i <= n; i++) {
+      printf "fn :: f%d Int => Int\n      f%d n =\n        a = inc (inc n)\n        b = add a (inc a)\n        add b (add a 1)\n\n", i, i
+    }
+    printf "fn :: main => ()\n      main =  echo (0"
+    for (i = 1; i <= n; i++) { printf " + (f%d %d)", i, i }
+    print ")"
+  }' > "$2"
+}
+
+# f i: a = i + 2, b = 2a + 1 = 2i + 5, result b + a + 1 = 3i + 8; the total of i = 1..n is 3n(n+1)/2 + 8n.
+placed_total() {
+  awk -v n="$1" 'BEGIN { printf "%d", 3 * n * (n + 1) / 2 + 8 * n }'
+}
+
 gen_meets() {
   awk -v n="$1" 'BEGIN {
     print "type Num = Int Int | Real Real"
@@ -554,6 +575,16 @@ tl=$(parse_ms calls large.ridgun large)
 check "one line of many calls" 2000 4000 "$ts" "$tl" calls/small.log calls/large.log
 prints "one line of many calls" calls/large "8006000"
 memory "one line of many calls" 2000 4000 "$(peak_kb calls small.ridgun)" "$(peak_kb calls large.ridgun)"
+
+# 13. Lines that keep the place where they are written (ADR-0035).
+mkdir placed
+gen_placed 1000 placed/small.ridgun
+gen_placed 2000 placed/large.ridgun
+ts=$(parse_ms placed small.ridgun small "typecheck and analysis")
+tl=$(parse_ms placed large.ridgun large "typecheck and analysis")
+check "type check of lines that keep their place" 1000 2000 "$ts" "$tl" placed/small.log placed/large.log
+prints "type check of lines that keep their place" placed/large "$(placed_total 2000)"
+memory "lines that keep their place" 1000 2000 "$(peak_kb placed small.ridgun)" "$(peak_kb placed large.ridgun)"
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"

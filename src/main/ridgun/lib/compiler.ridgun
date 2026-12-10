@@ -186,7 +186,7 @@ fn :: emit rglib file loaded String String String String => Int
         echo "[ridgunc build --lib] Error: empty or missing source file: {input_path}"
         1
       emit rglib file loaded _ output_path own_src full_src =
-        full_src -> tokenize src -> parse tokens -> typecheck program -> errs
+        full_src -> tokenize src -> parse tokens placed -> typecheck program -> errs
         own_src -> tokenize src -> parse tokens -> own_prog
         emit rglib after check own_prog own_src output_path errs
 
@@ -1906,7 +1906,7 @@ fn :: cpu operation names [RFnDef] [RFnDef] [String] => [String]
         | otherwise => cpu operation names fs all acc
 
 fn :: program fn defs RProgram => [RFnDef]
-      program fn defs (Program fns _) =  fns
+      program fn defs (Program fns _ _) =  fns
 
 fn :: fn defs build errors [RFnDef] => [String]
       fn defs build errors fns =  ops build errors fns (cpu operation names fns fns [])
@@ -1945,7 +1945,7 @@ fn :: collect pat vars RPattern         [String] => [String]
       collect pat vars (PatSeqBind v)   acc      =  add unique str v acc
       collect pat vars (PatCons h t)    acc      =  collect pat vars t (collect pat vars h acc)
       collect pat vars (PatTuple ps)    acc      =  collect pat list vars ps acc
-      collect pat vars (PatCtor _ args) acc      =  collect pat list vars args acc
+      collect pat vars (PatCtor _ args _) acc      =  collect pat list vars args acc
       collect pat vars _                acc      =  acc
 
 fn :: collect pat list vars [RPattern] [String] => [String]
@@ -2032,7 +2032,7 @@ fn :: copy rewrite case RFnCase (RNameMap String) => RFnCase
         FnCase pats (gs map (| GuardBranch c e => GuardBranch (copy rewrite expr c names) (copy rewrite expr e names))) (copy rewrite expr body names)
 
 fn :: fndefs of program RProgram => [RFnDef]
-      fndefs of program (Program fns _) =  fns
+      fndefs of program (Program fns _ _) =  fns
 
 fn :: copy helper src => String
       copy helper src =  "fn :: __rg_mfill1 (A => A) A Int [A] => [A]\n      __rg_mfill1 f v n acc =\n        | n <= 0 => acc\n        | otherwise => __rg_mfill1 f v (n - 1) (acc :: [(f v)])\nfn :: __rg_mfill2 (A => A) A Int Int [[A]] => [[A]]\n      __rg_mfill2 f v r c acc =\n        | r <= 0 => acc\n        | otherwise => __rg_mfill2 f v (r - 1) c (acc :: [(__rg_mfill1 f v c [])])\nfn :: __rg_mcopyl (A => A) [A] [A] => [A]\n      __rg_mcopyl f [] acc =  acc\n      __rg_mcopyl f (h:t) acc =  __rg_mcopyl f t (acc :: [(f h)])\n"
@@ -2132,12 +2132,12 @@ fn :: copy args [String] [String] [String] [RTypeDef] [RExpr] RCopyState => [REx
 fn :: copy variant cases [RVariant] [String] [String] [String] [RTypeDef] [RFnCase] RCopyState => [RFnCase] RCopyState
       copy variant cases [] _ _ _ _ acc st =  (acc, st)
       copy variant cases ((TypeVariant c []):vs) pvs targs muts tys acc st =
-        copy variant cases vs pvs targs muts tys (acc :: [FnCase [PatCtor c []] [] (EVar c)]) st
+        copy variant cases vs pvs targs muts tys (acc :: [FnCase [PatCtor c [] []] [] (EVar c)]) st
       copy variant cases ((TypeVariant c args):vs) pvs targs muts tys acc st =
         texts = args map (t => copy subst t pvs targs)
         vars = copy var names "__v" 0 (list len texts) []
         copy args texts vars muts tys [] st -> (| (cargs, st1) =>
-          copy variant cases vs pvs targs muts tys (acc :: [FnCase [PatCtor c (vars map (v => PatVar v))] [] (ECall c cargs)]) st1)
+          copy variant cases vs pvs targs muts tys (acc :: [FnCase [PatCtor c (vars map (v => PatVar v)) []] [] (ECall c cargs)]) st1)
 
 -- A record is made again with its constructor; a type with variants gets one case for each.
 fn :: copy def cases RTypeDef [String] [String] [RTypeDef] RCopyState => [RFnCase] RCopyState
@@ -2147,7 +2147,7 @@ fn :: copy def cases RTypeDef [String] [String] [RTypeDef] RCopyState => [RFnCas
         texts = (fs map (| TypeField _ t _ => t)) map (t => copy subst t (copy poly vars [] fs) targs)
         vars = copy var names "__f" 0 (list len texts) []
         copy args texts vars muts tys [] st -> (| (args, st1) =>
-          ([FnCase [PatCtor n (vars map (v => PatVar v))] [] (ECall n args)], st1))
+          ([FnCase [PatCtor n (vars map (v => PatVar v)) []] [] (ECall n args)], st1))
 
 fn :: copy tuple cases [RType] [String] [RTypeDef] RCopyState => [RFnCase] RCopyState
       copy tuple cases ts muts tys st =
@@ -2201,7 +2201,7 @@ fn :: copy cases by RType [String] [RTypeDef] RCopyState => [RFnCase] RCopyState
         | otherwise => copy tuple cases ([TyVar h] :: targs) muts tys st
       copy cases by (TyTuple ts) muts tys st =  copy tuple cases ts muts tys st
       copy cases by (TyCon "Maybe" (inner:[])) muts tys st =  copy args [rtype to str inner] ["__s"] muts tys [] st -> (| (args, st1) =>
-          ([FnCase [PatCtor "Nothing" []] [] (EVar "Nothing"), FnCase [PatCtor "Some" [PatVar "__s"]] [] (ECall "Some" args)], st1))
+          ([FnCase [PatCtor "Nothing" [] []] [] (EVar "Nothing"), FnCase [PatCtor "Some" [PatVar "__s"] []] [] (ECall "Some" args)], st1))
       copy cases by (TyVar s) muts tys st =
         copy adt cases (copy split top s) muts tys st
       copy cases by _ _ _ st =  (copy same case, st)
@@ -2837,7 +2837,7 @@ fn :: bind pat cg sigs RPattern (RNameMap RCgSig) => RNameMap RCgSig
       bind pat cg sigs (PatSeqBind v) sigs = cg sig map put sigs v (0 - 2) False
       bind pat cg sigs (PatCons h t) sigs = bind pat cg sigs t (bind pat cg sigs h sigs)
       bind pat cg sigs (PatTuple ps) sigs = bind pat list cg sigs ps sigs
-      bind pat cg sigs (PatCtor _ ps) sigs = bind pat list cg sigs ps sigs
+      bind pat cg sigs (PatCtor _ ps _) sigs = bind pat list cg sigs ps sigs
       bind pat cg sigs _ sigs = sigs
 
 fn :: bind pat list cg sigs [RPattern] (RNameMap RCgSig) => RNameMap RCgSig
@@ -3010,7 +3010,7 @@ fn :: collect pat strs RPattern         RStrPoolAcc => RStrPoolAcc
       collect pat strs (PatStr s)       acc      =  pool add str s acc
       collect pat strs (PatCons h t)    acc      =  collect pat strs t (collect pat strs h acc)
       collect pat strs (PatTuple ps)    acc      =  collect pat list strs ps acc
-      collect pat strs (PatCtor c args) acc      =  collect pat list strs args (add ctor str c acc)
+      collect pat strs (PatCtor c args _) acc      =  collect pat list strs args (add ctor str c acc)
       collect pat strs _                acc      =  acc
 
 fn :: collect pat list strs [RPattern] RStrPoolAcc => RStrPoolAcc
@@ -3598,9 +3598,9 @@ fn :: pat var names [RPattern] [String] => [String]
 fn :: cons head code RPattern => String
       cons head code (PatVar h) =  h
       cons head code (PatInt n) =  "#i" + (int to str n)
-      cons head code (PatCtor ":as:" _) =  ""
-      cons head code (PatCtor c []) =  "#" + c
-      cons head code (PatCtor c args) =  cons ctor code c (pat var names args []) (list len args)
+      cons head code (PatCtor ":as:" _ _) =  ""
+      cons head code (PatCtor c [] _) =  "#" + c
+      cons head code (PatCtor c args _) =  cons ctor code c (pat var names args []) (list len args)
       cons head code _ =  ""
 
 -- The heads of a cons node, in order, then the name of the tail; [] when a head is of a form
@@ -3623,7 +3623,7 @@ fn :: pat cons cands RPattern [[String]] => [[String]]
           | names => acc :: [names]
         pat cons cands t (pat cons cands h added)
       pat cons cands (PatTuple ps) acc =  pat list cons cands ps acc
-      pat cons cands (PatCtor _ args) acc =  pat list cons cands args acc
+      pat cons cands (PatCtor _ args _) acc =  pat list cons cands args acc
       pat cons cands _ acc =  acc
 
 fn :: pat list cons cands [RPattern] [[String]] => [[String]]
@@ -3670,13 +3670,13 @@ fn :: share cons expr RExpr [String] => RExpr
 fn :: share cons wrap [String] RPattern [String] => RPattern
       share cons wrap [] p _ =  p
       share cons wrap names p used =
-        | list contains used (share cons key names) => PatCtor ":as:" [PatVar (share cons key names), p]
+        | list contains used (share cons key names) => PatCtor ":as:" [PatVar (share cons key names), p] []
         | otherwise => p
 
 fn :: share cons pat RPattern [String] => RPattern
       share cons pat (PatCons h t) used =  share cons wrap (cons node names (PatCons h t) []) (PatCons (share cons pat h used) (share cons pat t used)) used
       share cons pat (PatTuple ps) used =  PatTuple (share cons pat list ps used)
-      share cons pat (PatCtor c args) used =  PatCtor c (share cons pat list args used)
+      share cons pat (PatCtor c args ts) used =  PatCtor c (share cons pat list args used) ts
       share cons pat p _ =  p
 
 fn :: share cons pat list [RPattern] [String] => [RPattern]
@@ -4024,7 +4024,7 @@ fn :: move part pat names RPattern [String] => [String]
       move part pat names (PatVar v) acc =  acc :: [v]
       move part pat names (PatCons h t) acc =  move part pat names t (move part pat names h acc)
       move part pat names (PatTuple ps) acc =  move part pat list names ps acc
-      move part pat names (PatCtor c args) acc =
+      move part pat names (PatCtor c args _) acc =
         | (str starts with c ":") or (prim type tag id c) > 0 => acc
         | otherwise => move part pat list names args acc
       move part pat names _ acc =  acc
@@ -6676,7 +6676,7 @@ fn :: pat has vars RPattern         => Bool
       pat has vars (PatSeqBind _)   =  True
       pat has vars (PatCons h t)    =  (pat has vars h) or (pat has vars t)
       pat has vars (PatTuple ps)    =  pat list has vars ps
-      pat has vars (PatCtor _ args) =  pat list has vars args
+      pat has vars (PatCtor _ args _) =  pat list has vars args
       pat has vars _                =  False
 
 fn :: lower pat cons bind RNativeEnv RPattern Int Bool Int RNativeCode => RNativeCode
@@ -6780,15 +6780,15 @@ fn :: lower pat binds RNativeEnv RPattern Int Bool Int RNativeCode => RNativeCod
       -- clause may empty it, as a plain variable does; the pattern inside then reads the
       -- list from the name. Why: with a clone the list had two holders (the slot and the
       -- name) for the whole clause, so a `::` on the name copied it.
-      lower pat binds env (PatCtor ":as:" ((PatVar v):p:[])) slot True sp st =
+      lower pat binds env (PatCtor ":as:" ((PatVar v):p:[]) _) slot True sp st =
         st1 = nc emit list st [NMoveSlot slot, NStoreSlot (env var slot env v)] sp
         lower pat binds env p (env var slot env v) False sp st1
-      lower pat binds env (PatCtor ":as:" ((PatVar v):p:[])) slot False sp st =
+      lower pat binds env (PatCtor ":as:" ((PatVar v):p:[]) _) slot False sp st =
         st1 = nc emit list st [NCloneSlot slot, NStoreSlot (env var slot env v)] sp
         lower pat binds env p slot False sp st1
-      lower pat binds env (PatCtor ":tensor-pat:" (t_pat:rank_pat:dim_pats)) slot move_ok sp st =
+      lower pat binds env (PatCtor ":tensor-pat:" (t_pat:rank_pat:dim_pats) _) slot move_ok sp st =
         lower tensor pat binds env (tensor pat mode env t_pat) t_pat rank_pat dim_pats slot move_ok sp st
-      lower pat binds env (PatCtor c args) slot move_ok sp st =  args ->
+      lower pat binds env (PatCtor c args _) slot move_ok sp st =  args ->
         | sub_p:[] and (prim type tag id c) > 0 =>
           lower pat binds env sub_p slot move_ok sp st
         | otherwise =>
@@ -6797,9 +6797,9 @@ fn :: lower pat binds RNativeEnv RPattern Int Bool Int RNativeCode => RNativeCod
 
 -- A tuple or constructor pattern that gives a name to a part of the value.
 fn :: pat takes apart RPattern => Bool
-      pat takes apart (PatCtor ":as:" _) =  False
-      pat takes apart (PatCtor ":tensor-pat:" _) =  False
-      pat takes apart (PatCtor c args) =  (pat list has vars args) and (prim type tag id c) <= 0
+      pat takes apart (PatCtor ":as:" _ _) =  False
+      pat takes apart (PatCtor ":tensor-pat:" _ _) =  False
+      pat takes apart (PatCtor c args _) =  (pat list has vars args) and (prim type tag id c) <= 0
       pat takes apart (PatTuple ps) =  pat list has vars ps
       pat takes apart _ =  False
 
@@ -6812,8 +6812,8 @@ fn :: lower pat list binds RNativeEnv [RPattern] Int Int Bool Int RNativeCode =>
         lower pat list binds env ps (idx + 1) arity True sp st1
       -- a parameter matched as a rebuilt list gives its value to the name of the list, when
       -- the clause may empty the parameters (the same condition as for a plain variable)
-      lower pat list binds env ((PatCtor ":as:" as_args):ps) idx arity True sp st =
-        st1 = lower pat binds env (PatCtor ":as:" as_args) idx True sp st
+      lower pat list binds env ((PatCtor ":as:" as_args _):ps) idx arity True sp st =
+        st1 = lower pat binds env (PatCtor ":as:" as_args []) idx True sp st
         lower pat list binds env ps (idx + 1) arity True sp st1
       lower pat list binds env (p:ps) idx arity move_args sp st =  move_args ->
         -- A parameter taken apart by a tuple or a constructor pattern is let go once its parts
@@ -6951,10 +6951,10 @@ fn :: lower pat cond RNativeEnv RPattern Int Int Int RNativeCode => RNativeCode
         arity = list len ps
         st1 = nc emit list st [NMatchTuple slot arity, NJumpIfZero fail_lbl] sp
         lower tuple pat conds env ps slot 0 fail_lbl sp st1
-      lower pat cond env (PatCtor ":as:" (_:p:[])) slot fail_lbl sp st =  lower pat cond env p slot fail_lbl sp st
-      lower pat cond env (PatCtor ":tensor-pat:" (t_pat:rank_pat:dim_pats)) slot fail_lbl sp st =
+      lower pat cond env (PatCtor ":as:" (_:p:[]) _) slot fail_lbl sp st =  lower pat cond env p slot fail_lbl sp st
+      lower pat cond env (PatCtor ":tensor-pat:" (t_pat:rank_pat:dim_pats) _) slot fail_lbl sp st =
         lower tensor pat cond env (tensor pat mode env t_pat) t_pat rank_pat dim_pats slot fail_lbl sp st
-      lower pat cond env (PatCtor c args) slot fail_lbl sp st =  args ->
+      lower pat cond env (PatCtor c args _) slot fail_lbl sp st =  args ->
         | sub_p:[] and (prim type tag id c) > 0 =>
           st1 = nc emit list st [NIsPrim slot (prim type of tag (prim type tag id c)), NJumpIfZero fail_lbl] sp
           lower pat cond env sub_p slot fail_lbl sp st1
@@ -7187,7 +7187,7 @@ fn :: build lib entry wrapper Int       => RNativeFn
       build lib entry wrapper entry_fid =  NativeFn (entry fid) "__rg_entry_main" 0 2 [NCallFn entry_fid 0 (0 - 1), NReturn]
 
 fn :: lower library to native RProgram [String] => RNativeProg
-      lower library to native (Program user_fns0 tys) infos =
+      lower library to native (Program user_fns0 tys _) infos =
         user_fns = shadow builtins (with tensor copies user_fns0 tys)
         raw_fns = lib with gt helpers (lib with s2i helper user_fns)
         field_tbl = collect typedef fields tys []
@@ -7250,8 +7250,9 @@ fn :: build native so loaded String String String String => Int
         echo "[ridgunc build --so] Error: empty or missing source file: {input_path}"
         1
       build native so loaded _ output_so target_arch raw_src =
-        raw_src -> tokenize src -> parse tokens -> prog
-        errs, facts = typecheck program all prog
+        checked_prog = raw_src -> tokenize src -> parse tokens placed
+        prog = program without places checked_prog
+        errs, facts = typecheck program all checked_prog
         build native so after check prog output_so target_arch errs facts
 
 fn :: build native target so library String String String => Int
@@ -7548,15 +7549,15 @@ fn :: borrow sub pats ok [RPattern] => Bool
 
 -- Inside a list pattern: no rebuilt-list name and no tensor pattern, at any depth.
 fn :: borrow sub pat ok RPattern => Bool
-      borrow sub pat ok (PatCtor c args) =  (not (str starts with c ":")) and (borrow sub pats ok args)
+      borrow sub pat ok (PatCtor c args _) =  (not (str starts with c ":")) and (borrow sub pats ok args)
       borrow sub pat ok (PatCons h t) =  (borrow sub pat ok h) and (borrow sub pat ok t)
       borrow sub pat ok (PatTuple ps) =  borrow sub pats ok ps
       borrow sub pat ok _ =  True
 
 fn :: borrow pat ok RPattern => Bool
-      borrow pat ok (PatCtor ":tensor-pat:" _) = False
-      borrow pat ok (PatCtor ":as:" _) = False
-      borrow pat ok (PatCtor c _) = (prim type tag id c) <= 0
+      borrow pat ok (PatCtor ":tensor-pat:" _ _) = False
+      borrow pat ok (PatCtor ":as:" _ _) = False
+      borrow pat ok (PatCtor c _ _) = (prim type tag id c) <= 0
       borrow pat ok (PatTuple _) = True
       -- A list pattern only reads the list: the head and the rest get their own holds. So a
       -- function that takes a list apart and is not called at the end of another (`first of
@@ -7628,7 +7629,7 @@ fn :: idem sink names [RFnDef] [RFnDef] [String] => [String]
         | otherwise => idem sink names fs all acc
 
 fn :: lower plain program to native RProgram [String] => RNativeProg
-      lower plain program to native (Program user_fns0 tys) infos =
+      lower plain program to native (Program user_fns0 tys _) infos =
         user_fns = shadow builtins (with tensor copies user_fns0 tys)
         raw_fns = with gt helpers (with s2i helper user_fns)
         entry_name = find entry fn name raw_fns "main"
@@ -7694,12 +7695,12 @@ fn :: with idem infos [String] [String] [String] => [String]
 
 fn :: lower idem program with RProgram [String] [String] => RNativeProg
       lower idem program with prog infos [] =  lower plain program to native prog infos
-      lower idem program with (Program fns tys) infos names =
-        lower plain program to native (Program (with idem units fns names) tys) (with idem infos infos names [])
+      lower idem program with (Program fns tys dp) infos names =
+        lower plain program to native (Program (with idem units fns names) tys dp) (with idem infos infos names [])
 
 fn :: lower idem program to native RProgram [String] => RNativeProg
-      lower idem program to native (Program fns tys) infos =
-        lower idem program with (Program fns tys) infos (idem names fns fns [])
+      lower idem program to native (Program fns tys dp) infos =
+        lower idem program with (Program fns tys dp) infos (idem names fns fns [])
 
 fn :: cpu row size of [String] [Int] String => Int
       cpu row size of (n:ns) (k:ks) t =
@@ -7767,17 +7768,17 @@ fn :: with cpu infos [String] [String] [String] => [String]
 
 fn :: lower cpu program to native RProgram [String] [String] => RNativeProg
       lower cpu program to native prog infos [] =  lower idem program to native prog infos
-      lower cpu program to native (Program fns tys) infos ops =
+      lower cpu program to native (Program fns tys dp) infos ops =
         units = cpu unit names fns ops
-        lower idem program to native (Program (with cpu units fns units) tys) (with cpu infos infos units [])
+        lower idem program to native (Program (with cpu units fns units) tys dp) (with cpu infos infos units [])
 
 -- The processor operations first (their numbers are those of the program as written), then
 -- the idem functions.
 -- The names of the operations, of the units and of the idem functions are each found once
 -- here and passed on: each is a walk over all the functions of the program.
 fn :: lower program to native RProgram [String] => RNativeProg
-      lower program to native (Program fns tys) infos =
-        lower cpu program to native (Program fns tys) infos (cpu operation names fns fns [])
+      lower program to native (Program fns tys dp) infos =
+        lower cpu program to native (Program fns tys dp) infos (cpu operation names fns fns [])
 
 -- The names `emit elf for target` knows, and the two of the pure x86-64 encoder. Up to 1.0.64
 -- any other word after `--target` gave an x86-64 ELF without a word.
@@ -7934,9 +7935,10 @@ fn :: build native target loaded String String String String => Int
         t0 = timing now
         toks = tokenize src raw_src
         t1 = timing now
-        prog = parse tokens toks
+        checked_prog = parse tokens placed toks
+        prog = program without places checked_prog
         t2 = timing now
-        errs, facts = typecheck program all prog
+        errs, facts = typecheck program all checked_prog
         t3 = timing now
         timing report "tokenize" t0 t1
         timing report "parse" t1 t2

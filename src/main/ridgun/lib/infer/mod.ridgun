@@ -48,6 +48,9 @@ fn :: embeds String String ISolve => Bool
 fn :: solution errors ISolve => [String]
       solution errors (Solve _ _ _ _ e _ _) =  e
 
+fn :: with solution errors ISolve [String] => ISolve
+      with solution errors (Solve n s a o _ r d) e =  Solve n s a o e r d
+
 -- The types an unknown may still be; [] when it may be any type.
 fn :: kinds of Int ISolve => [String]
       kinds of k (Solve _ _ a _ _ _ _) =  name map get a (int to str k) []

@@ -1,0 +1,22 @@
+-- @tests TS-COMP-042
+-- aspect: errors, targets
+-- case: a constructor of an opaque type written alone (no operands) in another module is said at the place where it is written
+-- source: ADR-0035 rule 1; FR-COMP-025
+-- expect-build-error: .ridgun:21:13: constructor 'Empty' of opaque type 'Box' is private to module 'shapes'
+
+module :: shapes
+
+opaque type Box = Box Int | Empty
+
+fn :: box Int => Box
+      box n =  Box n
+
+module :: main
+
+import shapes
+
+fn :: main => ()
+      main =
+        b = box 1
+        c = Empty
+        echo 1
