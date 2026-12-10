@@ -1,6 +1,6 @@
 #!/bin/sh
 # @tests TS-COMP-031, TS-COMP-036
-# aspect: result, neighbours, errors
+# aspect: result, neighbours, errors, context
 # A function that does one loop on its tensors and calls itself with one less in its counter
 # runs as that loop done that many times (FR-COMP-031 point 6). This checks that the step is
 # really taken, which no case does: a function that is not taken runs one loop for each call
@@ -170,6 +170,14 @@ form t8 1 "x = t8 (mk 3) (mk 5) 3 0 9223372036854775807"
 case_file=$OLDPWD/tests/cases/tensors/step_in_place_reads_a_table_by_index.ridgun
 form h1 1 "h1 (mk 3) (mk 7) p 3"
 form h2 1 "x = h2 (mk 3) (mk 5) (mk 1) (mk 2) p 3"
+# ADR-0035: every written application keeps the place where it is written (`EAt`), the call of the
+# function itself and the result of its stop included. The build and `ridgunc steps` find the step
+# in the function without those places (FINDINGS A88: in ddc4767 the build took every step and
+# `ridgunc steps` said "not taken" for each). The stop gives a call of another function.
+printf 'fn :: pair of Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n] Tensor[U32 * n]\n      pair of a b =  (a, b)\n\nfn :: w1 Tensor[U32 * n] Tensor[U32 * n] Int => Tensor[U32 * n] Tensor[U32 * n]\n      w1 a b k =\n        | k == 0 => pair of a b\n        | otherwise =>\n          a1 = a_i + b_i\n          b1 = (b_i xor a1_i) rotl 7\n          w1 a1 b1 (k - 1)\n\nfn :: mk Int => Tensor[U32 * 5]\n      mk v =  Tensor[U32 * 5] with v\n\nfn :: main => ()\n      main =\n        x, y = w1 (mk 3) (mk 5) 3\n        echo x_(0) y_(0)\n' > written.ridgun
+nw=$(blocks written)
+told_w=$(timeout 120 "$ridgunc" steps written.ridgun 2>&1 | grep '^w1:')
+if [ "$nw" -gt 0 ] && [ "$told_w" = "w1: taken" ]; then echo "ok    repeated steps: a step whose stop gives a call of another function is taken ($nw blocks), and \`ridgunc steps\` says so"; else echo "FAIL  repeated steps: a step whose stop gives a call of another function: $nw blocks, \`ridgunc steps\` says '$told_w'"; [ "$nw" -lt 0 ] && sed 's/^/      /' written.build.log; fail=1; fi
 [ -z "$taken" ] || echo "ok    repeated steps: taken, each way of writing alone:$taken"
 [ -z "$left" ] || echo "ok    repeated steps: not taken, as it must be:$left"
 

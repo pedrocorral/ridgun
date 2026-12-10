@@ -7421,7 +7421,7 @@ fn :: steps report lines String [String] [String] => [String]
 fn :: steps report fns [RFnDef] [String] => [String]
       steps report fns [] acc =  acc
       steps report fns ((FnDef name ps _ cs):fs) acc =
-        steps report fns fs (acc :: (steps report lines name (fuse rep notes name ps ((fuse late cases cs) map (c => fuse blocks case ps c)) [] []) []))
+        steps report fns fs (acc :: (steps report lines name (fuse rep notes name ps ((fuse late cases (cs map (c => case without places c))) map (c => fuse blocks case ps c)) [] []) []))
 
 -- `ridgunc steps`: for each function with a clause that is a step on tensors, whether it is
 -- taken as one loop done n times, and the first reason when it is not (FR-COMP-036 point 8).
