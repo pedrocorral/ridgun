@@ -869,10 +869,8 @@ fn :: parse paren expr (RExpr, [RToken]) => RExpr [RToken]
 -- What parentheses hold is one operand (ADR-0031 rule 3): an application in them keeps the mark, so
 -- its words are never read with the words around it.
 fn :: paren operand RExpr => RExpr
-      paren operand (ECall w args) =
-        | w == "__chain__" or ((is lower ident w) and (not (str starts with w "__"))) => ECall "__group__" [ECall w args]
-        | otherwise => ECall w args
-      paren operand (EOpMark w) =  ECall "__group__" [EVar w]
+      paren operand (ESpine _ ((EOpMark w):[])) =  ECall "__group__" [EVar w]
+      paren operand (ESpine ts ((ECall w args):[])) =  ECall "__group__" [ESpine ts [ECall w args]]
       paren operand e =  e
 
 fn :: parse lambda paren (RExpr, [RToken]) => RExpr [RToken]
@@ -1455,11 +1453,26 @@ fn :: make matmul or einsum RExpr RExpr => RExpr
 -- sections and typed getters`, `query c with s and ps`) was cut at that word and joined again
 -- afterwards only when the left part was no name (`can absorb mixfix conj`, names-inventory 2.6).
 fn :: parse logic expr [RToken] => RExpr [RToken]
-      parse logic expr ts =  spine finish (spine collect ts [])
+      parse logic expr ts =  spine finish ts (spine collect ts [])
 
-fn :: spine finish ([RExpr], [RToken]) => RExpr [RToken]
-      spine finish ((e:[]), rest) =  (e, rest)
-      spine finish (items, rest) =  (ESpine items, rest)
+-- The spine keeps the tokens where it starts (ADR-0034), for the place of an error made when its names
+-- are read; one item is kept in a spine only when its names are read (`is read where written`).
+fn :: spine finish [RToken] ([RExpr], [RToken]) => RExpr [RToken]
+      spine finish ts ((e:[]), rest) =
+        | is read where written e => (ESpine ts [e], rest)
+        | otherwise => (e, rest)
+      spine finish ts (items, rest) =  (ESpine ts items, rest)
+
+-- The items the module pass reads with the names in scope (`rewrite expr`, ADR-0031): an application
+-- (one name and its operands, or words still to be joined, `__chain__`), `echo`, `out`, and an operator
+-- alone. Only these can make an error of the reading, so only these need the place where they are
+-- written; every other item (a literal, a name, a form of the language) is kept as it is.
+fn :: is read where written RExpr => Bool
+      is read where written (ECall w _) =  w == "__chain__" or ((is lower ident w) and (not (str starts with w "__")))
+      is read where written (EEcho _) =  True
+      is read where written (EOut _) =  True
+      is read where written (EOpMark _) =  True
+      is read where written _ =  False
 
 -- `not` before an operand marks it; with nothing after it (`loaded or not`) it is the last item.
 fn :: spine collect [RToken] [RExpr] => [RExpr] [RToken]
@@ -3373,6 +3386,10 @@ fn :: norm pipe step RExpr RExpr [RArityEntry] => RExpr
           ECall fn_name [norm expr left_e arities]
         | otherwise =>
           EBlock [StmtLet fn_name (norm expr left_e arities)]
+      -- A syntax error on the right of a pipe stays that error: it is no function, and the value on the left
+      -- is no operand of it (up to 1.1.32 the value went in front of its message, and the error was said as
+      -- "undefined function '__syntax_error__'").
+      norm pipe step _ (ECall "__syntax_error__" args) _ =  ECall "__syntax_error__" args
       norm pipe step left_e (ECall fn_name args) arities =
         | str starts with fn_name "__rg_lambda_" =>
           -- a lambda or pattern alternatives that captured names (FR-COMP-038): the captures come
@@ -3506,7 +3523,7 @@ fn :: norm expr RExpr              [RArityEntry] => RExpr
         | (lookup var arity arities name) == 0 => ECall name []
         | is subscript ident name => EVar (extract fst str (split subscript name))
         | otherwise => EVar name
-      norm expr (ESpine _)         _             =  ECall "__syntax_error__" [EStr "internal: an expression reached the normalizer without its names read (ADR-0031 rule 4)"]
+      norm expr (ESpine _ _)       _             =  ECall "__syntax_error__" [EStr "internal: an expression reached the normalizer without its names read (ADR-0031 rule 4)"]
       norm expr (ENot inner)       arities       =  ENot (norm expr inner arities)
       norm expr (EOut inner)       arities       =  EOut (norm expr inner arities)
       norm expr (EBin bop l r)     arities       =  EBin bop (norm expr l arities) (norm expr r arities)
@@ -3788,7 +3805,7 @@ fn :: expr reads elements RExpr => Bool
       expr reads elements (ECall ":as:" (_:arg:[])) =  expr reads elements arg
       expr reads elements (ECall ":fuse:" _) =  True
       expr reads elements (EHadamard _ _ _ _ _) =  True
-      expr reads elements (ESpine (e:es)) =  (expr reads elements e) or (expr reads elements (ESpine es))
+      expr reads elements (ESpine ts (e:es)) =  (expr reads elements e) or (expr reads elements (ESpine ts es))
       expr reads elements _ =  False
 
 -- An expression not read yet (`ESpine`, ADR-0031 rule 4) reads elements when one of its items does.
@@ -5088,7 +5105,7 @@ fn :: rewrite call expr String [RExpr] String [String] RModCtx [RModAlias] [RMod
       rewrite call expr "__chain__" args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         rd read expr [ECall "__chain__" args] locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
       rewrite call expr "__pipe__" (left_e:(rhs_e:[])) cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        rd read piped (rewrite expr left_e cur_mod locals special_ff aliases ctor_map fn_map field_map) rhs_e locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
+        placed errors (pipe tokens left_e rhs_e) (rd read piped (rewrite expr left_e cur_mod locals special_ff aliases ctor_map fn_map field_map) (written item rhs_e) locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff))
       rewrite call expr "__group__" args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         ECall "__group__" (rewrite expr list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
       rewrite call expr "__field_put__" (base_e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
@@ -5882,6 +5899,44 @@ fn :: rewrite alt RAlt String [String] RModCtx [RModAlias] [RModAlias] [RModAlia
         locals1 = collect pat list bound vars [p1] locals
         Alt p1 (rewrite expr cond cur_mod locals1 special_ff aliases ctor_map fn_map field_map) (rewrite expr body cur_mod locals1 special_ff aliases ctor_map fn_map field_map)
 
+-- A syntax error made when the names of an expression are read has the place where the expression is
+-- written (ADR-0034); one that has a place already (a spine inside this one, an error of the parser)
+-- keeps it. The tree is walked once to learn whether there is such an error, and rebuilt only then;
+-- the place itself is found in the tokens only for an error.
+fn :: placed errors [RToken] RExpr => RExpr
+      placed errors ts e =
+        | has unplaced error e => place errors (place of tokens ts) e
+        | otherwise => e
+
+fn :: place errors String RExpr => RExpr
+      place errors at (ECall "__syntax_error__" ((EStr msg):more)) =
+        | is placed msg msg => ECall "__syntax_error__" ([EStr msg] :: more)
+        | otherwise => ECall "__syntax_error__" ([EStr (placed at msg)] :: more)
+      place errors at e =  expr map kids e (x => place errors at x)
+
+fn :: has unplaced error RExpr => Bool
+      has unplaced error (ECall "__syntax_error__" ((EStr msg):_)) =  not (is placed msg msg)
+      has unplaced error e =  any unplaced error (expr kids e)
+
+fn :: any unplaced error [RExpr] => Bool
+      any unplaced error [] =  False
+      any unplaced error (e:es) =  (has unplaced error e) or (any unplaced error es)
+
+fn :: is placed msg String => Bool
+      is placed msg msg =  str starts with msg "at "
+
+-- The reading of a pipe joins its right side with the value on its left: its errors are at the right
+-- side, or at the left one when the right one is a name alone.
+fn :: pipe tokens RExpr RExpr => [RToken]
+      pipe tokens _ (ESpine ts _) =  ts
+      pipe tokens (ESpine ts _) _ =  ts
+      pipe tokens _ _ =  []
+
+-- The right side of a pipe as the reading of pipes takes it: a spine of one item is that item.
+fn :: written item RExpr => RExpr
+      written item (ESpine _ (e:[])) =  e
+      written item e =  e
+
 fn :: rewrite expr RExpr String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] => RExpr
       rewrite expr (EVar v) cur_mod locals special_ff aliases _ fn_map field_map =
         | is upper ident v => EVar (resolve ctor ident ctx v cur_mod special_ff aliases)
@@ -5892,8 +5947,11 @@ fn :: rewrite expr RExpr String [String] RModCtx [RModAlias] [RModAlias] [RModAl
         EAlts (alts map (a => rewrite alt a cur_mod locals special_ff aliases ctor_map fn_map field_map))
       rewrite expr (ECall fn_name args) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         rewrite call expr fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map
-      rewrite expr (ESpine items) cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        rd read expr items locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
+      -- An error of the reading has the place where the expression is written (ADR-0034).
+      rewrite expr (ESpine ts (e:[])) cur_mod locals special_ff aliases ctor_map fn_map field_map =
+        placed errors ts (rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map)
+      rewrite expr (ESpine ts items) cur_mod locals special_ff aliases ctor_map fn_map field_map =
+        placed errors ts (rd read expr items locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff))
       rewrite expr (EEcho args) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         EEcho (rd read echo args locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff))
       rewrite expr (ENot inner) cur_mod locals special_ff aliases ctor_map fn_map field_map =

@@ -1,0 +1,11 @@
+-- @tests TS-COMP-038
+-- aspect: neighbours
+-- case: an operand missing at the end of an expression inside parentheses, after other statements, is said at the expression in the parentheses
+-- source: ADR-0034
+-- expect-build-error: .ridgun:11:15: an operand is missing at the end of the expression
+
+fn :: main => ()
+      main =
+        n = 3
+        m = n + 1
+        echo (m and)

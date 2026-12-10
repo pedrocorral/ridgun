@@ -36,13 +36,16 @@ type RWhereBind = WhereBind RExpr String [Int]
 type RGuard = GuardBranch RExpr RExpr
 
 -- 7. Expressions (Full Ridgun v0.9.0 AST)
-type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool Bool | EUnit | EVar String | ENot RExpr | EOut RExpr | EBin RBinOp RExpr RExpr | ECall String [RExpr] | EEcho [RExpr] | EList [RExpr] | ETuple [RExpr] | ETensor [RExpr] | EEinsum [RExpr] [String] | EHadamard RBinOp RExpr String RExpr String | EIndex RExpr [RExpr] | EIndexAssign String [RExpr] RExpr | ESeqSelect RExpr String | EBlock [RStmt] | EGuard [RGuard] | EWhere RExpr [RWhereBind] | EParPipe [RExpr] | EWithCtx String RExpr RExpr | EWithRegion Int RExpr | ESpine [RExpr] | EOpMark String | EAlts [RAlt]
+type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool Bool | EUnit | EVar String | ENot RExpr | EOut RExpr | EBin RBinOp RExpr RExpr | ECall String [RExpr] | EEcho [RExpr] | EList [RExpr] | ETuple [RExpr] | ETensor [RExpr] | EEinsum [RExpr] [String] | EHadamard RBinOp RExpr String RExpr String | EIndex RExpr [RExpr] | EIndexAssign String [RExpr] RExpr | ESeqSelect RExpr String | EBlock [RStmt] | EGuard [RGuard] | EWhere RExpr [RWhereBind] | EParPipe [RExpr] | EWithCtx String RExpr RExpr | EWithRegion Int RExpr | ESpine [RToken] [RExpr] | EOpMark String | EAlts [RAlt]
 -- `EAlts`: the alternatives `e -> | p => r` (FR-COMP-038), each `Alt pattern condition result` (the condition is
 -- `EBool True` without `and`). The pattern is a pattern, never an expression (ADR-0034): the walks over the kids
 -- of an expression give the conditions and the results, and a pass that binds names binds those of the pattern.
 -- `ESpine`: an expression as written, its operands, words and operators side by side, before its
 -- names are read (ADR-0031 rule 4); `EOpMark`: an operator in it, as written (`and`, `+`, `==`,
 -- `not`, `as U32`). The reading of names (parser.ridgun, `rd read expr`) leaves neither.
+-- A spine keeps the tokens where it is written (ADR-0034): the same list the parser read, not a copy;
+-- the place of a syntax error made when its names are read is found in them only then (`place of tokens`).
+-- A spine of one item is that item, kept so for an item whose names are read (`is read where written`).
 
 type RAlt = Alt RPattern RExpr RExpr
 
@@ -161,7 +164,7 @@ fn :: expr kids RExpr => [RExpr]
       expr kids (EParPipe es)          =  es
       expr kids (EWithCtx _ a b)       =  [a, b]
       expr kids (EWithRegion _ e)      =  [e]
-      expr kids (ESpine es)            =  es
+      expr kids (ESpine _ es)          =  es
       expr kids (EAlts alts)           =  alts kids alts []
       expr kids _                      =  []
 
@@ -210,7 +213,7 @@ fn :: expr map kids RExpr (RExpr => RExpr) => RExpr
       expr map kids (EParPipe es) f          =  EParPipe (es map f)
       expr map kids (EWithCtx c a b) f       =  EWithCtx c (f a) (f b)
       expr map kids (EWithRegion q e) f      =  EWithRegion q (f e)
-      expr map kids (ESpine es) f            =  ESpine (es map f)
+      expr map kids (ESpine ts es) f         =  ESpine ts (es map f)
       expr map kids (EAlts alts) f           =  EAlts (alts map (a => alt map exprs a f))
       expr map kids e _                      =  e
 

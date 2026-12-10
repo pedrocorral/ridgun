@@ -1,0 +1,15 @@
+-- @tests TS-COMP-038
+-- aspect: context
+-- case: an error of the reading in the body of a lambda on its own line is said at that line and column, not at the line where the function or the lambda starts
+-- source: ADR-0034
+-- expect-build-error: .ridgun:14:11: the words of 'add _ to _' stand where its declaration puts them
+
+op :: add Int to Int => Int
+      add a to b =  a + b
+
+fn :: main => ()
+      main =
+        xs = [1, 2]
+        ys = xs map (x =>
+          x add 3 to)
+        echo ys

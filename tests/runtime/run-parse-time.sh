@@ -49,6 +49,10 @@
 #      gives each token of a line its column, counted from the token before it, so a line costs
 #      its length and not its square; the newline keeps the places of its line). The same bound
 #      of time, and of memory as in 5; the program prints the sum.
+#  12. The phase "parse" of one line of N calls in a list: 2000 and 4000 (ADR-0034: each call keeps
+#      the tokens where it is written, and its place is found in them only for an error; a place
+#      found for each call would cost the rest of the line each time). The same bound of time, and
+#      of memory as in 5; the program prints the sum.
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -320,6 +324,14 @@ gen_long() {
   }' > "$2"
 }
 
+gen_calls() {
+  awk -v n="$1" 'BEGIN {
+    printf "fn :: inc Int => Int\n      inc n =  n + 1\n\nfn :: total [Int] Int => Int\n      total [] acc =  acc\n      total (x:xs) acc =  total xs (acc + x)\n\nfn :: main => ()\n      main =  echo (total [";
+    for (i = 1; i <= n; i++) { printf "%sinc %d", (i > 1 ? ", " : ""), i }
+    print "] 0)"
+  }' > "$2"
+}
+
 gen_meets() {
   awk -v n="$1" 'BEGIN {
     print "type Num = Int Int | Real Real"
@@ -532,6 +544,16 @@ tl=$(parse_ms long large.ridgun large tokenize)
 check "tokenize, one line of many numbers" 2000 4000 "$ts" "$tl" long/small.log long/large.log
 prints "one line of many numbers" long/large "8002000"
 memory "one line of many numbers" 2000 4000 "$(peak_kb long small.ridgun)" "$(peak_kb long large.ridgun)"
+
+# 12. One line of many calls (ADR-0034).
+mkdir calls
+gen_calls 2000 calls/small.ridgun
+gen_calls 4000 calls/large.ridgun
+ts=$(parse_ms calls small.ridgun small)
+tl=$(parse_ms calls large.ridgun large)
+check "one line of many calls" 2000 4000 "$ts" "$tl" calls/small.log calls/large.log
+prints "one line of many calls" calls/large "8006000"
+memory "one line of many calls" 2000 4000 "$(peak_kb calls small.ridgun)" "$(peak_kb calls large.ridgun)"
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"
