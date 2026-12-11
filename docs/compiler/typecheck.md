@@ -13,7 +13,7 @@ Names used in the rows:
 - Functions from parser.ridgun used here: `is lower ident`, `is upper ident`, `is subscript ident`, `split subscript`, `ident base name`, `decode literal underscores`, `str list count`, `str set has`, `str set add`, `str map put`, `scan op header`, `into split at`, `toks to newline`, `user src tokens`, `parse strict user fns`, `expand cpu ops`, `soften name keywords`.
 - Functions from names.ridgun used here: `name map get`, `name map put`. The sets and maps by name are the `RNameMap` of that file (see `names.md`).
 
-Entry points: `typecheck program` (line 2244), `typecheck program all` (2249), `format type errors` (2291), `check strict tokens` (2449), `tensor infos of` (2681).
+Entry points: `typecheck program` (line 2244), `typecheck program all` (2249), `format type errors` (2291), `check strict files` (4193), `tensor infos of` (2681).
 
 About the section titles: the source has 13 headings and several sections hold functions that their title does not name. "Fused element-wise expressions" also holds the checks of the plain binary operators (lines 873-945). "Packed byte tensors" also holds the checks of agents, calls, where-blocks and blocks (lines 1589-1983). "Tensors in messages" also holds the word, group and literal checks (lines 2686-2829). The rows follow the source.
 
@@ -302,7 +302,7 @@ From line 1589 the section holds other checks: `not`, `with`, einsum and element
 | `check block after expr` | 2859 | Goes on with the rest of the block; the type of the expression is the block's type so far. | |
 
 ## Function & Case Type Checking (lines 1985-2457)
-Checks each case of each function against its signature, builds the per-function environments, joins the analyzer's errors, formats errors, and holds the strict-mode checks (`check strict tokens`).
+Checks each case of each function against its signature, builds the per-function environments, joins the analyzer's errors, formats errors, and holds the strict-mode checks (`check strict files`).
 
 The binds by name are an `RNameMap [RTypeBind]` (names.ridgun): a map from a name to all the binds with that name, the last one added first. No type is declared here for it.
 
@@ -429,7 +429,7 @@ The binds by name are an `RNameMap [RTypeBind]` (names.ridgun): a map from a nam
 | `has strict err for fn` | 3431 | True when a list of errors holds one for the function name. | Walks the header errors. |
 | `strict bare decl err` | 3438 | A function name that holds `__U__` and has no header error yet: error "strict mode: '_' is forbidden in fn/op declaration '<name>'; use spaces instead". | |
 | `strict fndef list errors` | 3475 | For each function, the names that are no call are its bound names and the fields of the program (`strict bound names`). For each function: adds the bare declaration error and the errors of its cases to the carried errors. | Tail call over all the user functions of the program. |
-| `check strict tokens` | 3517 | Takes the raw tokens; gives all strict-mode errors: the header errors, then the errors inside the user functions. The comment: the tokens are read as the build reads them (`parse tokens`): `arch ::` and `idem ::` already written as functions. Up to 1.0.60 this pass read them raw; each `arch ::` function of a library was then parsed as something it is not, and a program on the crypto library took 1.2 GB more to check than to build (libs, 2026-11-22). | Walks the whole token list several times (`expand cpu ops`, `soften name keywords`, `user src tokens`, the header pass) and parses the user functions (`parse strict user fns`). |
+| `check strict files` | 4193 | Takes the files of the program (ADR-0036); gives all strict-mode errors: the header errors of the program's own files, then the errors inside the user functions (`parse strict user fns`). Up to 1.1.39 it took the tokens of the pasted text (`check strict tokens`). | |
 
 ## Tensor element facts for lowering (FR-COMP-020) (lines 2459-2533)
 The section comment: lowering is untyped, so the type checker reports the element kind of every tensor variable it binds, as a `TypeFact` whose text is `fn|var|K`: K is `N` (Int), `R` (Real), `G` (any other type: stored as a GenTensor) or `U` (unknown or a type variable). `typecheck program` drops these entries; `tensor infos of` keeps them. The code (`tensor elem kind`) also gives `B`, `H`, `W` and `L`, which this comment does not list.

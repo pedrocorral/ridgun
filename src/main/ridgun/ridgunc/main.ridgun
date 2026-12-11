@@ -1,6 +1,6 @@
 -- ============================================================
 -- src/main/ridgun/ridgunc/main.ridgun
--- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.1.39)
+-- Self-Hosted Ridgun Compiler CLI Driver (ridgunc v1.1.40)
 -- Shared Library (`src/main/ridgun/lib/`): ast, lexer, parser,
 -- analyzer, typecheck, compiler, elf64, x86_64, arm64, llvm,
 -- macho64, pe64 (each a `.ridgun` file)
@@ -91,7 +91,7 @@ fn :: host triple SysOs => String
 
 fn :: run cli version => ()
       run cli version =
-        echo "ridgunc 1.1.39 (self-hosted Ridgun compiler, {host triple (host os)})"
+        echo "ridgunc 1.1.40 (self-hosted Ridgun compiler, {host triple (host os)})"
 
 fn :: print error lines [String]    => ()
       print error lines []          =  ()
@@ -110,7 +110,7 @@ fn :: verify strict source String     [RTypeError] => ()
 fn :: verify strict if enabled Bool String => ()
       verify strict if enabled False _ = ()
       verify strict if enabled True input_path =
-        input_path -> load rg with libs -> tokenize src -> check strict tokens -> verify strict source input_path _
+        input_path -> load program -> check strict files -> verify strict source input_path _
 
 -- The program of `ridgunc run`, built for the system ridgunc runs on.
 fn :: run binary path SysOs => String
@@ -173,22 +173,21 @@ fn :: report check result String RProgram [RTypeError] => ()
         echo "[ridgunc check] {input_path}: {err_c} error(s) found."
         sys exit 1
 
-fn :: run cli check loaded Bool String String => ()
-      run cli check loaded _ input_path "" =
+fn :: run cli check loaded Bool String [RgFile] => ()
+      run cli check loaded _ input_path [] =
         echo "[ridgunc check] Error: empty or missing source file: {input_path}"
         sys exit 1
-      run cli check loaded strict_mode input_path raw_src =
-        raw_src -> tokenize src -> toks
-        checked_prog = parse tokens placed toks
+      run cli check loaded strict_mode input_path rgfs =
+        checked_prog = graph program placed rgfs
         prog = program without places checked_prog
         errs =
-          | strict_mode => (typecheck program checked_prog) :: (check strict tokens toks)
+          | strict_mode => (typecheck program checked_prog) :: (check strict files rgfs)
           | otherwise => typecheck program checked_prog
         report check result input_path prog errs
 
 fn :: run cli check Bool        String     => ()
       run cli check strict_mode input_path =
-        input_path -> load rg with libs -> run cli check loaded strict_mode input_path _
+        input_path -> load program -> run cli check loaded strict_mode input_path _
 
 fn :: steps path text String => String
       steps path text "" =  "(no file given: ridgunc steps <file.ridgun>)"
@@ -200,22 +199,18 @@ fn :: print steps lines String [String] => ()
       print steps lines _ lines =
         lines -> print error lines
 
-fn :: run cli steps loaded String String => ()
-      run cli steps loaded input_path "" =
+fn :: run cli steps loaded String [RgFile] => ()
+      run cli steps loaded input_path [] =
         echo ("[ridgunc steps] Error: empty or missing source file: " + (steps path text input_path))
         sys exit 1
-      run cli steps loaded input_path raw_src =
-        raw_src -> tokenize src -> toks
-        print steps lines input_path (steps of tokens toks)
+      run cli steps loaded input_path rgfs =
+        print steps lines input_path (steps of graph rgfs)
 
 -- `ridgunc steps <file>`: the functions that do one loop on tensors and call themselves, each
 -- with "taken" (it runs as that loop done n times) or "not taken" and the first reason
 -- (FR-COMP-036 point 8). Exit status 0; it builds nothing.
 fn :: run cli steps String => ()
-      run cli steps input_path =
-        -- the source alone: with its libraries a file that is not there is still the prelude
-        | (load rg own source input_path) == "" => run cli steps loaded input_path ""
-        | otherwise => input_path -> load rg with libs -> run cli steps loaded input_path _
+      run cli steps input_path =  run cli steps loaded input_path (load program input_path)
 
 fn :: run cli struct part of String RProgram String => ()
       run cli struct part of prefix (Program fns gs dp) src =
@@ -229,8 +224,8 @@ fn :: run cli struct part loaded String String String => ()
         echo ("[ridgunc struct] Error: empty or missing source file: " + input_path)
         sys exit 1
       run cli struct part loaded input_path prefix _ =
-        input_path -> load rg with libs -> src
-        run cli struct part of prefix (parse tokens (tokenize src src)) src
+        rgfs = load program input_path
+        run cli struct part of prefix (graph program rgfs) (graph texts rgfs)
 
 -- `ridgunc struct <file> --part <prefix>`: the measures of a part of the program of the file
 -- (FR-TOOL-005 rule 6, ADR-0026). Writes no file. Exit status 0.
@@ -240,11 +235,9 @@ fn :: run cli struct part String String => ()
         sys exit 1
       run cli struct part input_path prefix =  run cli struct part loaded input_path prefix (read file input_path)
 
-fn :: run cli struct program String String => ()
-      run cli struct program text program_src =
-        program_src -> tokenize src -> toks
-        prog = parse tokens toks
-        struct print blocks (struct proposal text prog) True
+fn :: run cli struct program String [RgFile] => ()
+      run cli struct program text rgfs =
+        struct print blocks (struct proposal text (graph program rgfs)) True
 
 fn :: run cli struct text String String => ()
       run cli struct text input_path "" =
@@ -254,7 +247,7 @@ fn :: run cli struct text String String => ()
         | struct bad module text =>
           echo ("[ridgunc struct] " + input_path + ": a `module ::` after a function, or a second one, is not ordered: a function moved across it would change module")
           sys exit 1
-        | otherwise => run cli struct program text (load rg with libs input_path)
+        | otherwise => run cli struct program text (load program input_path)
 
 -- `ridgunc struct <file>`: the text of the file with its functions in an order of definition
 -- (FR-TOOL-005). It reads the program as `check` does and writes no file. Exit status 0.
@@ -398,7 +391,7 @@ fn :: dispatch cli Bool        [String]        => ()
       dispatch cli strict_mode ("run":input_path:run_args) = run cli run strict_mode input_path run_args
       dispatch cli strict_mode ("check":input_path:_) = run cli check strict_mode input_path
       dispatch cli _ ("steps":input_path:_) = run cli steps input_path
-      dispatch cli _ ("steps":[]) = run cli steps loaded "" ""
+      dispatch cli _ ("steps":[]) = run cli steps loaded "" []
       dispatch cli _ ("struct":input_path:"--part":prefix:_) = run cli struct part input_path prefix
       dispatch cli _ ("struct":input_path:"--part":[]) = run cli struct part input_path ""
       dispatch cli _ ("struct":input_path:_) = run cli struct input_path

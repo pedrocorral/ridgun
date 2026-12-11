@@ -59,7 +59,7 @@ Tests and splits names that carry tensor subscripts after one underscore.
 | `pipe into name form` | 1691 | A statement `e -> v` whose last stage is one name: the name itself, as the readers of statements bind or call it (`pipe target may bind`). Used by `finish expr stmt` and `parse pipe where target` (1.1.37). | |
 | `finish tup destructure` | 1991 | `a, b, c = e`: the tuple named `:tup-a:3:` with the number of names, then a read of each item; the type checker says a result of another size (1.1.37, FINDINGS A117). | |
 | `type decl places` | 8940 | The place of each type declaration, by `type ` and its name after the module pass: an error about a type falls back to it (ADR-0035 rule 3). A `ScopedType` keeps the tokens of its declaration, as a `ScopedFn` does (1.1.37, FINDINGS A107). | |
-| `is fuse read`, `fuse base name` | 1400 | A read of elements for the fusion, seen through the place where it is written (`bare`); the name it is written with (1.1.37, FINDINGS E30). | |
+| `is fuse read` | 1370 | A read of elements for the fusion, seen through the place where it is written (`bare`) (1.1.37, FINDINGS E30). `fuse base name`, here from 1.1.37 to 1.1.39, is in lib/fuse/parse.ridgun since 1.1.40. | |
 | `fuse operand` (fuse/parse) | 45 | An operand of a fused expression through its place; a number keeps its place in its leaf. | |
 | `fuse reduction id` (fuse/parse) | 1511 | The reductions a fused loop runs and their ids in fuse.ll: one table (1.1.37, FINDINGS E29). | |
 | `rd flat one` | 5337 | An application the tokens gave, not in parentheses, becomes items side by side, its head a word (a name written with its module included, `rd is module word`) or a constructor (1.1.36, FINDINGS A113). | |
@@ -775,7 +775,6 @@ Rewrites the parsed program. It joins words into function names with the list of
 | `steps report lines` | 7604 | One note: one line `<name>: <note>`. No note, or several: `steps report numbered`. The name goes through `steps spaced`. | Comment: the name as it is written in the source: the parts of a name are kept with `_` between them. With more than one step clause, each line has its number. `steps spaced` runs for a function with no note too. |
 | `steps spaced` | 7591 | Gives the name with a space for each `_` (code 95). | One string join for each character. A `_` written in a name is kept as `__U__` (`encode literal underscores`) and is printed as two spaces, `U`, two spaces: `fn :: grow_all twice` gives the line `grow  U  all twice: taken` (ridgunc 1.0.95). |
 | `steps report numbered` | 7598 | Gives one line `<name> (step <i>): <note>` for each note, `i` from 1. | Append onto `acc`. `i` counts the notes, not the clauses of the function. |
-| `steps of tokens` | 7620 | Parses the tokens as `parse tokens` does (`expand cpu ops`, `parse items`) and gives the lines of `steps report`. | Called by `run cli steps loaded` (ridgunc/main.ridgun). The errors that `parse tokens` adds (`add int lit errors`) are not looked for. |
 | `normalize fns` | 4260 | The pass up to the functions (1.0.94). In order: the arities of polymorphic types; `collapse fndef poly params`; `lift fndef list lambdas`; the arity list (functions, types), entries with arity 0 first; the tree of words of their names (`build prep trie`); `norm fndef list`. Gives the functions. | Several full walks of the functions and of the arity list. The arity list is filtered twice (`filter zero arities`, `filter nonzero arities`), both waiting recursions over the whole list. Called by `normalize program` and `steps report`. |
 | `normalize program` | 8876 | The entry of the pass: `normalize fns`, then `fuse late fns` on the functions it gives. Gives the new `Program`. | Up to 1.0.93 it held the steps that are now in `normalize fns`. |
 
@@ -796,7 +795,6 @@ Finds the file of an import: file extensions, candidate paths for a local module
 | `with exts` | 7683 | Every stem with every extension, stem by stem: a nearer place wins over a farther one and, in one place, the first extension of the list wins. | Waits: `(paths of one stem) :: (rec)`. Depth = number of stems. |
 | `stem with exts` | 7677 | One stem with each extension. | Waits: `[s + e] :: (rec)`. |
 | `is prelude spec` | 6358 | True for `prelude`: `import prelude` names the prelude, which every program has already (FR-COMP-024), so it reads no file and does nothing. | Up to 1.1.22 this was `is core compiler mod`, a fixed list of the names of the files of the compiler, whose text was put into the root of the program; ADR-0027 ended it. |
-| `try read candidate paths` | 7846 | The text of `try read candidate`. | One file read for each path tried. |
 | `try read candidate` | 7834 | Reads each path in order (`read file`). Gives the first path whose text is not empty, with its text, or ("", ""). The one reader of candidates: the loader of libraries needs the file and its text (ADR-0030 point 6, 1.1.39), and `try read candidate paths` and `try find candidate path` take one of the two from it. | One file read for each path tried. |
 | `found path` | 7840 | The path of a (path, text) that a finder gave. |  |
 | `found text` | 7843 | The text of a (path, text) that a finder gave. |  |
@@ -808,10 +806,7 @@ Finds the file of an import: file extensions, candidate paths for a local module
 | `norm spec path` | 6481 | A spec with a module extension stays. Else each `.` becomes `/` (`pk.db.mod` gives `pk/db/mod`). | |
 | `with folder entries` | 7871 | Each stem, followed by the same stem with `/mod`: the entry file of a module folder at that place (1.1.17, FR-COMP-012 AC-8). | |
 | `local rg candidate paths` | 7878 | The paths where a local source module can be: 12 stems (`pdir/spec`, `pdir/spec/lib`, one, two and three folders up, `../lib`, `../../main/ridgun/lib`, `../../main/ridgun`, `src/main/ridgun/lib`, `src/main/ridgun`, `src/main/ridgun/spec/lib`, `spec`), each followed by its `/mod` (`with folder entries`, 1.1.17; up to 1.1.16 only `pdir/spec/mod`), each with the source extensions. An import that names its file with a source extension finds it under either name; a library extension is left as it is. | 48 paths. |
-| `read local rg module` | 7896 | The text of `find local rg module`. | Up to 96 file reads on a miss. |
 | `find local rg module` | 7891 | A module of the project: the first candidate path that has a text (`local rg candidate paths`), with the spec as written, then after `norm spec path`; its path and its text, or ("", ""). 1.1.39 joins `read local rg module raw`, `find local rg module raw` and the two fallbacks. | Up to 96 file reads on a miss. |
-| `find local rg module path` | 7967 | The path of `find local rg module`. | Reads the files as `find local rg module`. |
-| `has local rg module` | 7892 | True when `read local rg module` gives a text. | Reads the whole module to give a Bool. |
 | `dep subdir paths` | 7687 | For each package folder `d` under `deps_base`: a library spec gives `d/target/bundles`, `d/target`, `d` with the library extensions; any other spec gives those and `d/src/main/ridgun/lib`, `d/src/main/ridgun`, `d/src/main/ridgun/spec/lib` with the source extensions. | Waits: several `::` joins after the recursive call. Depth = number of package folders. 6 or 12 paths for each package. |
 | `first slash idx` | 7762 | Index of the first `/` from `pos`, or -1. | |
 | `spec root dir` | 7779 | Unclear: gives `ident mod prefix slice base sl`, where `base` is the spec without its extension and `sl` the index of its first `/`. `ident mod prefix slice` is declared outside this range. | |
@@ -851,9 +846,7 @@ A build is in a project when the current folder has a `build.ridgun`. In a proje
 | `every place paths` | 8099 | For each place: `place/spec` with the module extensions, then the paths in every folder of the place. | Waits: joins after the recursive call. One `list dir` for each place. |
 | `hidden message for` | 8080 | With a package: "module ... is in the package ..., which build.ridgun does not list in its dependencies; add it with 'stable add ...'". Without a package and without a path: "". With a path only: "module ... was found at ..., outside the dependencies of build.ridgun; ...". | |
 | `rglib bundle candidates` | 7849 | The places of the bundle or module of a package that a spec names. A library spec: local places first (the stem, `pdir`, `target/bundles`, `build`, `target`, `dist`, `lib`), then the packages. Another spec: the packages, then the local places. (Up to 1.1.38 `resolve rglib bundle raw`, which read them.) |  |
-| `resolve rglib bundle` | 7868 | The text of `find rglib bundle`. |  |
 | `find rglib bundle` | 7861 | A bundle or a module of a package: `try read candidate` over `rglib bundle candidates`, with the spec as written, then after `norm spec path`; ("", "") for `import prelude`. | One file read for each place tried. |
-| `resolve rglib clean` | 7896 | `import prelude`: "". A library spec: the bundle. A spec with a local source module: "". Else the bundle. | `has local rg module` reads the local module to decide. |
 | `rglib trim lead` | 7623 | Drops spaces, tabs and carriage returns at the start. | |
 | `rglib trim trail` | 7629 | Drops spaces, tabs and carriage returns at the end. | |
 | `rglib trim` | 7635 | Drops them at both ends. | |
@@ -864,16 +857,8 @@ A build is in a project when the current folder has a `build.ridgun`. In a proje
 | `last slash idx` | 6487 | Index of the last `/` from `pos`; gives `last_s` when there is none. | |
 | `mod name after slash` | 6493 | The text after index `sl`, or the whole text when `sl < 0`. | |
 | `mod name of spec` | 6498 | The module name of a spec: without its extension, dots read as slashes, the part after the last `/`. | |
-| `mod alias marker` | 7929 | The line `@__rg_mod_alias__ alias mname` between newlines; "" for an empty alias. Used for libraries. | |
-| `mod alias marker at` | 7992 | The same with the path of the file (`@__rg_mod_alias__ alias mname "path"`), for a file of the project; without a path, `mod alias marker` (ADR-0030, 1.1.25). | |
 | `resolve rglib for spec` | 7903 | Parses the spec of an import line and gives `resolve rglib clean` for it. | |
-| `append rglib resolved` | 8122 | Adds the text of a library to the text so far, between `@__rg_mod_enter__ name` and `@__rg_mod_exit__`. An empty text adds nothing. Up to 1.1.22 a module of the fixed list was added without the markers (ADR-0027). | Joins the whole text so far with `+`. |
-| `append rglib from pair` | 8202 | Takes (spec, alias). Adds the module when it was not seen (`append rglib if unseen`), then the alias marker. | |
-| `append rglib with alias` | 8198 | Adds the alias marker to the text of a pair (text, seen). | |
-| `append rglib from line` | 8208 | A line that starts with `import `: parses its spec and adds the module. Any other line: no change. | |
-| `append rglib after deps` | 8127 | Adds the library text after the texts of its own imports. | |
 | `has same dir rglib` | 7933 | True when a library bundle of the spec is in `pdir`. | Reads the whole bundle to give a Bool. |
-| `append rglib resolved mod` | 8131 | Scans the imports of the library first (their texts go before it), then adds the library. A text is always given (`append rglib found`); an import found nowhere goes to `append rglib not found`. | Recursion through `scan rglib imports state`: depth = depth of the import chain. |
 
 ## An import found in two packages (FR-COMP-028) (lines 5347-5646)
 `import util` that is not a module of the project is looked for in the installed packages. Written with its package first (`import pk.util`, or a package folder named as the module) it names one file. Written without it, every package folder is searched: when two of them have the module, the import is an error that names both, as in Haskell; the compiler does not pick one. The folders are those of the first place that has the module (the project's `.stable/deps` comes before `~/.omni/lib`). The section also has the scan of a source text for imports, the loading of a program with its modules and libraries, and the prelude.
@@ -886,54 +871,20 @@ The 11 declarations at lines 5595-5642 are text inside the string literal of `pr
 | `ambiguous in bases` | 8152 | For each base: when the module is found directly, in the package named as its root, or by its qualified path, gives [] (not ambiguous). Else lists the package folders that have it and decides with alternatives on that list: none tries the other bases, one gives [], two or more are given (1.1.12 joins `ambiguous in base`). | Up to three path searches for each base, then one search for each package folder; each search reads files. |
 | `packages with module` | 8087 | The package folders of a base that have the module. | Tail call; appends to an accumulator. One path search (file reads) for each package folder. |
 | `ambiguous import message` | 8140 | "import ... is ambiguous: the packages 'a' and 'b' both have it; write the package first, as in 'import a.spec'". With fewer than two names: "import ... is ambiguous". | |
-| `append rglib not found` | 8145 | An import found nowhere: no two packages have it, `append rglib unresolved` with the message of `hidden import message`; else adds the source of a function `__syntax_error__` that names the two packages. (Up to 1.1.38 `append rglib ambiguous or ext`, which also read the bundle.) |  |
-| `append rglib unresolved` | 8067 | No message: adds the source of `fn :: unresolved import => Int`, which calls `__missing_import__` with the spec. With a message: adds the source of a function `__syntax_error__` with it. | |
-| `append rglib if unseen` | 8202 | `import prelude`, or an import whose place (folder and spec) was read: no change. Else finds its file (`find rglib import`) and goes on in `append rglib found`. A module is known by its file (ADR-0030 point 6, 1.1.39): up to 1.1.38 it was known by its spec and by the names in `module ::` lines, so a module of a package read through the bundle and through its path was read twice (RG-132, FINDINGS A119). |  |
-| `find rglib import` | 8180 | The file of an import and its text, in the order of 1.1.38: a bundle beside the importer (`has same dir rglib`, then `find rglib bundle`), a module of the project (`find local rg module`), else `find rglib in package`. | File reads, as the finders. |
 | `find rglib in package` | 8187 | No two packages have the module: `find rglib bundle`. Else ("", ""): the import is ambiguous, said by `append rglib not found`. |  |
-| `append rglib found` | 8207 | Nothing found: a module of that name already read answers it, else `append rglib not found`. Found: its place and spec are marked; a file already read (`path key`) adds nothing; else the file is marked, a bundle marks the files it holds (`held file keys`) and leaves out those read before (`without held files`), and `append rglib resolved mod` adds it. |  |
 | `import place key` | 8216 | The key of the place of an import, its folder and its spec: the same place names the same file, so it is looked for once. |  |
 | `is bundle path` | 8224 | True for a path with the extension of a library (`library exts`). |  |
 | `bundle folder` | 8227 | The folder of the package of a bundle: `<dir>/<P>.ridgunlib` gives `<dir>/<P>`, where `stable deps` puts the package (FR-COMP-029 point 2). |  |
-| `held file keys` | 8230 | A bundle: adds the key of each file it holds (`@__rg_mod_enter__ <name> "<file>"`, the file `<bundle folder>/<file>`). Another file: nothing. | One pass over the text. |
-| `held file keys from` | 8235 | The lines of the text, from `pos`. | Tail call. |
-| `held file keys at` | 8240 | One line: its file (`held file of`) adds its key; "" adds nothing. | Tail call. |
-| `without held files` | 8246 | A bundle: its text without the files it holds that were read before (`cut held files`). Another file: its text. |  |
-| `cut held files` | 8253 | Walks the lines: `chunk` is the start of the text kept and not yet added, `depth` how deep the line is in a file left out. A file left out goes with the files entered inside it, which were read with it. | Tail call; one slice for each part kept, so a bundle with nothing to leave out costs no copy. |
-| `cut held line` | 8259 | One line of `cut held files`: an enter or exit marker changes the depth; an enter marker of a file read before starts a part left out. |  |
-| `held file of` | 8271 | The file of a line `@__rg_mod_enter__ <name> "<file>"` (`marker path`, the lexer's), else "". |  |
-| `next line start` | 8276 | The position after the line that ends at `e`, at most the length of the text. |  |
-| `path key` | 8283 | A path without its `.` and `..` parts and with `//` made one: one file is one key, whatever folders the import went through. |  |
+| `path key` | 7820 | The key of a file: its path made absolute from the working folder (`sys getcwd`), then `normal path`. One file is one key whether it was found by a path from the working folder or from the folder of the program (1.1.40). | One `sys getcwd` for a relative path. |
+| `normal path` | 7825 | A path without its `.` and `..` parts and with `//` made one. |  |
 | `path lead` | 8286 | "/" for an absolute path, else "". |  |
 | `path parts` | 8291 | The parts of a path between its `/`. | Appends to an accumulator. |
 | `kept path parts` | 8298 | The parts kept, the last first: `.` and empty parts go, `..` takes away the part before it (`path part up`). | Tail call. |
 | `path part up` | 8305 | `..` over the parts kept: the last part goes; with none, or a `..` last, the `..` is kept. |  |
 | `joined path` | 8311 | The parts joined with `/`. |  |
-| `fst str seen` | 7915 | The text of a pair (text, seen). | |
 | `skip line spaces` | 7135 | Index of the first character from `p` that is not a space or a tab, up to `end_p`. | |
-| `line starts with import` | 7918 | True when the line, after its spaces, starts with `import ` and has more than 7 characters. | Compares character codes; no slice. |
-| `line starts with module` | 7955 | True when the line, after its spaces, starts with `module ` and has more than 9 characters. | |
-| `extract line mod after` | 7960 | For a line that starts with `module ::`: the trimmed text after it. Else "". | |
-| `extract line module name` | 7965 | The module name of a `module ::` line between two indexes of the text, or "". | |
-| `add inline mod seen` | 7951 | Adds a module name to the seen list; "" adds nothing. | Put-back: `[m] :: seen` (a list from a parameter). |
-| `scan rglib line` | 8215 | An import line: `append rglib from line`. A `module ::` line: its name is added to the seen list. Any other line: no change. | |
-| `scan rglib imports state` | 8228 | Walks a source text character by character. At each newline and at the end it handles the line with `scan rglib line`. Gives (library texts so far, seen). | Walk of the whole source text. Tail call for each character and, through `scan rglib imports cont`, for each line. |
-| `scan rglib imports cont` | 8224 | Takes the pair of the line just handled and starts the next line. | |
-| `scan rglib imports` | 8238 | As `scan rglib imports state`, but gives only the text. | |
-| `format deferred import` | 7997 | The line `import "spec"`, with ` as alias` when there is an alias. | |
-| `mod import marker` | 7979 | The line `@__rg_mod_import__ mname` between newlines; "" for an empty name. | |
-| `mod import marker at` | 7985 | The import marker with the path of the file in quotes: two files of one base name in two folders (`store/db` and a library's `db`) are two modules, and the import is of that one alone. Without a path: `mod import marker`. | |
-| `append own rg after local` | 8001 | Ends the text of a local module that was put in place of its import: `@__rg_mod_exit__`, the import marker with the path, the alias marker and the comment line. | Joins the whole text so far with `+`. |
 | `child pdir for spec` | 7944 | The folder that the imports of an imported module are relative to: `pdir` and the folder part of the spec. | |
 | `child pdir step` | 7938 | `pdir` when the spec has no folder part (`sl <= 0`); else `pdir/` + the folder part. | |
-| `append own rg local` | 8005 | No local text: writes the import line back (`format deferred import`), for the library scan, and the spec is not marked as seen, so a later import that finds it reads it (A54, 1.1.25). Else marks the spec as seen. Else writes `@__rg_mod_enter__ name "path"`, puts its lines in place (its own imports are handled the same way), and ends with `append own rg after local`. From 1.1.19 to 1.1.22 a module of the fixed list was written inside `@__rg_root_enter__`, a frame of the root (FINDINGS A53); ADR-0027 removed the list and the frame. | `find local rg module path` searches the files again after `read local rg module` has read them. Recursion through `scan own rg lines`: depth = depth of the import chain. |
-| `append own rg import pair` | 8017 | A spec already seen: adds only the import marker and the alias marker, both with the path of the file (`mod alias marker at`, 1.1.25). A bundle in the same folder: writes the import line back and marks the spec as seen. Else reads the local module and goes on in `append own rg local`, which marks it as seen only when it was found (up to 1.1.24 it was marked here first, FINDINGS A54). | Put-back: `[clean_spec] :: seen` (a list from a parameter). The second parameter (the whole source text) is not used. |
-| `scan own rg lines cont` | 8028 | Takes the pair after an import line and starts the next line; the next chunk starts there. | |
-| `scan own rg lines` | 8032 | Walks the text of a source file character by character. Text between imports is copied in chunks. Each import line is replaced by what `append own rg import pair` gives. A `module ::` line adds its name to the seen list. Gives (new text, seen). | Walk of the whole source text. One `acc + (str slice ...)` for each import line and one at the end. `line starts with import` runs at each newline; a line that is not an import is checked a second time by `extract line module name`. Tail call for each character. |
-| `load rg own source raw` | 8055 | An empty file: "". Else the line `@__rg_file__ "path"` and the text of the file with its local modules in place. The seen list starts with the module name of the file. | |
-| `load rg own source` | 8062 | Reads the file and calls `load rg own source raw`. | |
-| `load rg with libs` | 8702 | Loads a program: its own source with the local modules in place, then a scan of that text for the imports that are left (library texts), then the prelude module, all joined: the library text, the line `@__rg_user_src__`, and the program text; an empty library text gives the program text alone (1.1.12 joins `join lib and base`). | Two walks of the whole program text, character by character (`scan own rg lines`, then `scan rglib imports`). The library part is never "" (the prelude is always added). |
-| `prelude module text` | 8699 | The prelude (FR-COMP-024, ADR-0004) as module text: `@__rg_mod_enter__ prelude`, the source, `@__rg_mod_exit__`. It is added to every program after its imports. A name is looked up there last, so any other definition of the name wins. `ridgunc prelude` prints it. | |
 | `prelude source` | 8242 | Gives the source text of the prelude as one string literal (lines 5593-5645). | |
 | `list reverse` | 8245 | Prelude text. The list in reverse order. | Not a function of the parser module (inside the string of `prelude source`). |
 | `prelude reverse onto` | 8248 | Prelude text. Puts each item of the first list in front of the accumulator. | Inside the string. Tail call. Prepends to an accumulator: `[x] :: acc`. |
@@ -1031,38 +982,12 @@ Keeps the module of each declaration while the joined source text is read. An en
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `strip pipe file` | 4285 | The text before the first `\|`; the whole text when there is none. | |
-| `extract pipe file` | 6343 | The text after the first `\|`; "" when there is none. | |
-| `strip enter colon` | 4291 | The module name of a stack entry: without a `:` at its start and without its `\|file` part. | |
-| `cur mod of stack` | 6329 | The module name of the top entry; "" for an empty stack. | |
-| `cur file of stack` | 6349 | The file of the nearest entry that has one; "" when none has. | `extract pipe file` runs twice on the entry that has the file. |
 | `mod key of` | 4296 | "" gives `__app__`; else the module name of the entry. | |
-| `pop mod stack` | 6333 | The stack without its top entry. | |
-| `attach opt file` | 6280 | `base` + `\|` + file; `base` alone for an empty file. | |
-| `set explicit mod` | 6407 | Sets the module name of the top entry and keeps its file. The names `main`, `root` and "" give an empty name. Empty stack: [] for those names, `[mname]` for any other. | Put-back: `[new entry] :: ms`, four clauses. The item is new, not the one the pattern took, so `::` runs (the module stack is short). |
-| `set file on stack` | 6284 | Sets the file of the top entry and keeps its name. Empty stack: `["\|" + file]`. | Put-back: `[new entry] :: ms` (new item; short list). |
 | `has alias pair` | 6315 | True when the list has the pair (key, value). | Walk of the alias list. |
 | `add alias unique` | 6321 | Adds the pair at the end when it is not there. | One walk, then an append (`aliases :: [pair]`). |
-| `add mod import` | 6366 | Records that the current module imports the target. Nothing for an empty target and for `import prelude`. From 1.1.15 to 1.1.22 an import of a module of the fixed list recorded the root (`__app__`), where its text was; since 1.1.23 every file is a module with its own key (FR-COMP-012 AC-7, ADR-0027). | |
-| `add mod import step` | 6361 | Nothing when the module imports itself. Else adds the pair (`__imp__:` + module key, target). | |
 | `add mod export` | 6433 | `export m` (FR-COMP-032): the module offers the names of `m`, a module it imports, to those that import it. Adds the pair (`__exp__:` + module key, target). | |
-| `add mod rename` | 6417 | Adds the two pairs (`__ren__:m1`, `m2`) and (`__ren__:m2`, `m1`). Nothing when a name is "" or both are the same. | |
-| `record enter rename` | 6424 | When the top entry of the stack starts with `:` and the new module name is not "": records a rename between the name of that entry and the new name. Since 1.1.25 the name of that entry is the key of its file (ADR-0030), so only that file is joined with the declared module; up to 1.1.24 it was the base name, and two files of one base name were joined (FINDINGS A60). | |
-| `record file module` | 6338 | Records the module a file of the project turned out to be (its `module ::` line, or its base name): the pair (`__file__:` + path, module). Nothing for an empty path or module. | |
 | `add file import` | 6388 | The import of a file whose module is known is of that module (the base name alone may be the name of files of other packages too). Without a known module: `add mod import`. | |
-| `free mod key` | 6297 | The first key `name__n` (n from 2) that no file has (ADR-0030). | One search of the alias list for each n tried. |
-| `pick file mod key` | 6304 | The key of a file: the one it has; its base name when no other file has that name; else `free mod key`. | |
-| `file mod key` | 6311 | The key of the file at a path whose base name is given (ADR-0030, 1.1.25): up to 1.1.24 the base name alone, so `app/router` and `forum/router` were one module (FINDINGS A60). Not chosen: the whole path as the key, which changes every canonical name, also those of bundles built before. | Two searches of the alias list. |
-| `record file key` | 6326 | Records the pairs (`__key__:` + path, key) and (`__base__:` + key, path). | |
-| `module of file` | 6384 | The module of the file at a path: the one recorded at its end (`__file__:`), else its key (a file still being read), else the name of the import. | |
-| `name imported file` | 6396 | An importer names a file without `module ::` by its base name: when the key of the file is not its base name, the pair (importer key + "." + base name, key), seen only in the importer's scope. | |
 | `export target` | 6438 | `export m` names the module the importer knows as `m`: its alias in the importer's scope, else `m`. | |
-| `has any str` | 6372 | True when the list is not empty. | |
-| `record exit import` | 6376 | When a module ends: records that the parent imports it, if the child name is not "" and (the text is not library text, or the stack still has entries). | |
-| `add scoped alias` | 6401 | For `import ... as al`: adds the pair (module key + `.` + `al`, target) at the front and the pair (`al`, target) at the end. Nothing for an empty alias. | Put-back: `[pair] :: (aliases :: [pair])` (the alias list, from a parameter): one item at each end. No check for a pair that is already there. |
-| `parse import target toks` | 6521 | Walks the tokens of an import line up to a newline, `TokEof` or `as`. The last identifier or string seen is the spec; gives its module name. | Tail call. Walks one line of tokens; puts nothing back. |
-| `parse import alias tok` | 6530 | The identifier after `as` on the line, or "". | Tail call. Walks one line of tokens. |
-| `parse inline import` | 6537 | Reads the target and the alias of an import from the tokens, records the import (`add mod import`) and the alias (`add scoped alias`). | Uses `ts` twice (two walks of the line). |
 
 
 
@@ -1078,16 +1003,11 @@ The section resolves names across modules. The alias list (`[RModAlias]`) holds 
 | `expand mod alias` | 5032 | Takes a name, the current module and the aliases. If the name has a dot, it replaces the first prefix by the module the alias names: it looks up `<module key>.<prefix>` first, then `<prefix>`. No alias: the name as it came; else `target + "." + rest` (1.1.12 joins `expand mod alias step`). | Two walks of the alias list for each dotted name. |
 | `is single variant alias` | 5008 | True when a type definition has exactly one variant without arguments and no fields, and the variant name has a dot or is in the set of the names of the scoped types. | One search in the set. Comment: with the list of the types every such declaration read the whole list (docs/compiler/FINDINGS.md, B25). |
 | `scoped type names` | 4858 | Adds the name of every scoped type to a set. | Tail call. |
-| `is single variant alias after` | 4317 | The question of `is single variant alias`, against a list of scoped types (`scoped types have name`): `has any scoped mod` asks it with the types after the one it reads. | Walks the list. |
-| `scoped types have name` | 4310 | True when a scoped type in the list has the given type name. | Walks the list. |
-| `has any scoped mod` | 4322 | True when the alias list is not empty, or a scoped function has a module name, or a scoped type has a module name or is a single variant alias (`is single variant alias after`). | The alias test for a type uses only the types after it in the list (`ts`), not all types. |
 | `add unique seen` | 4870 | Puts a string in front of a list when the list does not have it. | Put-back in front of the parameter list: `[s] :: seen`. `list contains` walks the list. |
 | `add unique seen end` | 5044 | Puts a string at the end of a list when the list does not have it. | `seen :: [s]`; `list contains` walks the list. |
 | `add all unique end` | 5060 | Adds each string of the first list to the end of the accumulator, without duplicates. | Tail call. One `list contains` for each item: the square of the length. |
 | `lookup all map vals` | 5049 | Gives all the values of the alias list whose key is the target, added to the accumulator without duplicates. | Walks the whole alias list. |
 | `own mods of` | 5055 | Gives the module key of the current module and the modules recorded under `__ren__:<key>`. | One walk of the alias list. |
-| `expand renames list` | 5070 | For each module of a list, adds the module and its `__ren__:` entries to the accumulator, without duplicates. | One walk of the alias list for each module. |
-| `collect imps for mods` | 5064 | For each module of a list, adds its `__imp__:` entries to the accumulator. | One walk of the alias list for each module. |
 | `filter out mods` | 5076 | Gives the modules of the first list that are not in the second. | Waits for the call: `[m] :: (filter out mods ms excl)`. Short list (modules). |
 | `direct imports of` | 5082 | Gives the modules the current module imports: imports of its own modules, renames expanded, own modules removed. | Several walks of the alias list. Not cached here; `compute mod ctx` stores the result. |
 | `expand imp hop` | 8711 | Gives a list of modules with their imports added, renames expanded. | |
@@ -1111,7 +1031,6 @@ The section resolves names across modules. The alias list (`[RModAlias]`) holds 
 | `field fn clash` | 4863 | True when the map has an entry for the field name and it is not the field's module. | |
 | `field fn collided from list` | 4903 | Collects the fields of one type whose name a function of another module has. | |
 | `collect field fn collided` | 4909 | Collects those fields over all scoped types. | |
-| `other mod has fn` | 8716 | True when a function of another module has the given name. | Walks the function list. |
 | `is special top fn` | 4767 | True for `main`, the entry of a program, and for an internal form (`__syntax_error__`, `__unresolved_import__`). | |
 | `collect collided fns fast` | 4951 | Collects the names of functions that two modules define. Skips the special names and the prelude's functions. Uses a map of names seen and a set of names collected. | One pass over the functions. |
 | `collect collided fns step` | 4942 | First time a name is seen: records its module. Seen in another module and not collected yet: adds the name. | `[fname] :: acc` in front of the accumulator (owned, passed in a tail call). |
@@ -1258,7 +1177,6 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 | `rewrite scoped fn` | 6034 | Rewrites one function: final name, parameter types, return type, clauses. | Called once for each function; it is not part of the chain of last calls. |
 | `opaque errors of fn` | 6145 | The opaque-type errors of the clauses of a rewritten function (`opaque violations`). | |
 | `rewrite env mod ctx` | 6164 | `get or compute mod ctx` with the aliases and the base context of the `RRewriteEnv`. | |
-| `scoped fn mod` | 5613 | The module of a scoped function. | |
 | `rewrite and merge fn step` | 6153 | Rewrites one function (`rewrite scoped fn`), merges it, adds the opaque-type errors of its clauses, and goes on with `rewrite and merge fns next`. | Its last act is a call, and every function of the walk has at most eight parameters, so no call waits for the next (a call to a function of more than eight parameters is not replaced by its callee: up to 1.0.67 the walk had one waiting level for each function of the program, each holding the list of the functions so far, and the list was copied at each function). `rev_acc` is a parameter of its own: a pair matched in the parameters holds its list while the body runs. |
 | `rewrite and merge fn step pair` | 6160 | `rewrite and merge fn step` with the `ModCtx` and the cache given as the pair `get or compute mod ctx` gives. | Its only act is that call. |
 | `rewrite and merge fns next` | 6149 | Takes the pair (functions so far, their names) apart and goes on with `rewrite and merge fns cached`. | Its only act is that call: the pair is gone before the list is used again. |
@@ -1371,14 +1289,13 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 
 ## Top-Level Program Loop (lines 7713-8263)
 
-The loop reads the token list one top-level item at a time. It follows the `@` markers the loader writes (`__rg_user_src__`, `__rg_file__`, `__rg_mod_enter__`, `__rg_mod_exit__`, `__rg_mod_import__`, `__rg_mod_alias__`), cuts each declaration out as its own chunk of tokens, parses it, and keeps the functions and types with their module. The section also builds the message and the place of a top-level syntax error, merges function and type definitions of one name, and holds the entry `parse tokens`.
+The loop reads the tokens of one file one top-level item at a time (ADR-0036: each file is parsed alone, with its scope `Scope module file from_a_library`), cuts each declaration out as before. Up to 1.1.39 it read the one pasted text of the program and followed the `@` markers the loader wrote (`__rg_user_src__`, `__rg_file__`, `__rg_mod_enter__`, `__rg_mod_exit__`, `__rg_mod_import__`, `__rg_mod_alias__`) with a stack of strings.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `tokens have user src marker` | 7381 | True when the tokens hold `@ __rg_user_src__`. | Walks the whole token list when the marker is absent. |
 | `line has colon colon` | 7088 | True when `::` comes before the end of the line. | One line. |
 | `add scoped fndefs` | 6856 | Adds each function definition, with the module and the library flag, in front of the accumulator. | `[ScopedFn ...] :: acc` in front of the accumulator. |
-| `is top chunk boundary` | 6819 | True at the end of the tokens, at `TokEof`, at `@`, at `RGC1`, or where `is top decl start` is True. | |
+| `is top chunk boundary` | 6820 | True at the end of the tokens, at `TokEof`, at `@`, or where `is top decl start` is True. | |
 | `split top decl chunk` | 6833 | Takes the tokens and a reversed accumulator. Gives the tokens of one declaration, ended with `TokEof`, and the tokens after it. At a newline it skips the following newlines and calls the `nl` step. | Carries the result (`[t] :: rev_acc`); `list reverse` once. Reads one declaration. `[TokNewline] :: rev_acc` and `[TokEof] :: rev_acc` go on the accumulator, not on the rest. |
 | `split top decl chunk nl` | 6826 | After a newline: ends the chunk when the next tokens are a top chunk boundary, else goes on. | |
 | `has non eof tok` | 6544 | True when the first token that is not a newline exists and is not `TokEof`. | |
@@ -1415,18 +1332,14 @@ The loop reads the token list one top-level item at a time. It follows the `@` m
 | `locate syntax err src` | 7247 | Empty source: `file:1:1`. Else finds the start of the last function and calls `locate syntax err with start`. | |
 | `format syntax err loc`, `format syntax err plain` | 9746 | When the tokens start with `| ` (a guard or an alternative after `otherwise`, which belongs to no block, FR-COMP-038 Alternatives 11), says so; else (`format syntax err plain`) gives the message `at <place>: unknown or invalid top-level declaration near '<tokens>'`, with `in module` and `after '<function>'` when they are known. | |
 | `finish parse items mod` | 6276 | Reverses the lists of functions and of types; the aliases stay. | `list reverse` on each list. |
-| `parse items mod` | 7375 | Runs `parse items loop` and gives the scoped functions and types in source order, and the aliases. | |
 | `skip export dirs` | 6517 | Skips the pairs `name /` at the start of the tokens (the directories of `export dir/sub/name`). | Tail call. No put-back. |
 | `parse export after dirs` | 6505 | After the directories of an `export` line: a text or a name is the module exported, and `parse items loop` goes on at the next line. Anything else: the line is read by `parse items loop` as `export` and what follows. | The put-back of `export` (not the token that sat there, so a copy of the tokens left) is now only in that last case, a line that is an error. Up to 1.0.67 it ran for each directory of each `export` line. |
-| `parse items loop` | 7291 | Reads the top-level items of the token list. Markers: `__rg_user_src__` empties the module stack and clears the library flag; `__rg_file__` sets the file; `__rg_mod_enter__` pushes a module under the key of its file (`file mod key`, ADR-0030, 1.1.25) (from 1.1.19 to 1.1.22 `__rg_root_enter__` pushed a frame of the root, ADR-0027 removed it); `__rg_mod_exit__` pops it and records the file's module and the import; `__rg_mod_import__` and `__rg_mod_alias__` add an import or an alias; with a path, of the module of that file (`module of file`), and an importer names a file without `module ::` whose key is not its base name by its base name (`name imported file`); any other `@` line and `RGC1` are skipped. `module :: name`, `export`, `import` change the aliases. `fn`, `op`, `hardware`, `type`, `expand type`, `opaque type` (adds a marker): the declaration is cut out with `split top decl chunk` and parsed. `cpu op ::` and `agent ::` give an error. A line without `::` and with `=>` is a bare declaration. Anything else: a `__syntax_error__` function with the place, and the line is skipped. Gives the reversed lists of functions and types and the aliases. | Runs over the whole token list of the program. An `export` with folders in front of the name (`a/b/name`) skips them (`skip export dirs`) and goes on with `parse export after dirs`: nothing is put back on the token list. `[...] :: mod_stack`, `[marker] :: s_tys` and `[ScopedFn ...] :: s_fns` are in front of parameter lists. The `__rg_mod_import__` clause with a path walks the alias list (`lookup str map`). |
-| `skip to user src marker` | 8811 | Gives the tokens after the line of `@ __rg_user_src__`; `[]` when there is no marker. | Walks the token list up to the marker. |
-| `user src tokens` | 8817 | Gives the tokens of the program (after the marker) when there is a marker, else all the tokens. | Two walks up to the marker. |
+| `parse items loop` | 7147 | Reads the top-level items of the tokens of one file, with its scope (`Scope module file from_a_library`, ADR-0036). `module :: name` is checked to be words (else a syntax error at its place); `import` lines are skipped, because the loader read them as the edges of the file; `export` adds an export of the file's module. `fn`, `op`, `hardware`, `type`, `expand type`, `opaque type` (adds a marker): the declaration is cut out with `split top decl chunk` and parsed. `cpu op ::` and `agent ::` give an error. A line that starts with `@` is an error. A line without `::` and with `=>` is a bare declaration. Anything else: a `__syntax_error__` function with the place, and the line is skipped. Gives the reversed lists of functions and types and the aliases. Up to 1.1.39 it read the pasted text of the program and followed the marker lines of the loader with a stack of modules, and a line that started with `RGC1` (the header of the payload of the Rust compiler, removed in 1.0) was skipped with no word. | Runs over the tokens of each file once. An `export` with folders in front of the name (`a/b/name`) skips them (`skip export dirs`). `[marker] :: s_tys` and `[ScopedFn ...] :: s_fns` are in front of parameter lists. |
 | `filter non lib scoped fns` | 8827 | Gives the function definitions of the scoped functions that are not from a library. | Waits for the call: `[fdef] :: (...)`. Depth: the number of functions of the program. |
 | `keep non lib scoped fns` | 8822 | Gives the scoped functions that are not from a library. | Waits for the call and puts the matched item back: `[sf] :: (keep non lib scoped fns fs)`. Depth: the number of functions of the program. |
 | `finish strict user fns` | 8832 | Encodes the underscores of the program's functions only and gives their definitions. Comment: the names come from every module, the bodies of the libraries are not read again; up to 1.0.60 all of them were, before the unreached ones were dropped: 1.2 GB more for a program on five libraries. Also gives the base names of the functions of every module, for the strict check of calls (`strict ident call err`). | |
 | `parse strict user fns` | 8842 | Parses the tokens and gives the function definitions of the program for the strict check. No name resolution. | Parses every declaration, the libraries' too. |
 | `finish parse items` | 6272 | Calls `resolve scoped state` on the three lists. | |
-| `parse items` | 7386 | Parses the tokens into scoped functions and types and resolves them into a `Program`, with the templates and the read scopes. | The second and third parameters are not used. |
 | `is catchall pat` | 4656 | True for a wildcard or a variable pattern. | |
 | `all catchall pats` | 4661 | True when every pattern of the list is a catch-all. | |
 | `is catchall case` | 4667 | True for a clause with patterns, no guard, and only catch-all patterns. | |
@@ -1456,6 +1369,116 @@ The loop reads the token list one top-level item at a time. It follows the `@` m
 | `merge type def seen` | 4755 | `merge type def` with the names of the type list in a set: a name of the set is updated (`update type def`); a new type is added at the end without reading the list. | `tys :: [TypeDef ...]`. Comment: 2000 types read the list 2000 times (docs/compiler/FINDINGS.md, B25). |
 | `parse tokens` | 9039 | The entry. Expands `arch ::` and `idem ::` (`expand cpu ops`), parses the items, normalizes the program, and adds the errors found in the original tokens: integer literals and unknown characters (`int lit errors`), names of one capital letter (`one letter type errors`). | Several passes over the whole token list: `expand cpu ops`, `keyword names in toks`, `soften scan` (when a declared name holds `not` or `with`), `tokens have user src marker`, `parse items loop`, `int lit errors`, `one letter type errors`. |
 
+
+
+## The program as a graph of files (ADR-0036, 1.1.40)
+
+The loader reads the file of the program and each file an import names, once, known by its path, and tokenizes each one alone. The module pass reads each file with its own scope and its own imports. A bundle of form 2 holds each file of a library with its path; a bundle of form 1 (1.1.39 and before) is read into the same files.
+
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `ctx expand alias` | 4419 | The module an alias of the file stands for, from the prefixes of the context of the file. |  |
+| `scoped fn scope` | 4975 | The scope of a function read by the module pass. |  |
+| `scope mod` | 6421 | The module of a scope. |  |
+| `scope file` | 6424 | The path of the file of a scope (the key of its imports and of its context). |  |
+| `module line words` | 6453 | The words of a `module ::` line, up to its newline. |  |
+| `module line is words` | 6462 | True when each token of a `module ::` line after `::` is a lower-case word (`pub` is allowed before them). |  |
+| `joined words` | 6465 | The words joined with `_`, as the words of a function name are. |  |
+| `module line name` | 6473 | The module a `module ::` line declares: all its words joined (`pub internals` is `pub_internals`); `main` and `root` are the program (""); `__none__` when the line is not words. | Up to 1.1.39 one word of the line was taken (RG-120, FINDINGS A102). |
+| `steps of graph` | 7436 | The report of `ridgunc steps`: the steps of each function of the files of the program. |  |
+| `rg file path` | 8348 | The path of a file of the graph. |  |
+| `rg file text` | 8354 | The text of a file of the graph. |  |
+| `prelude file` | 8364 | The prelude as a file: path `<module prelude>`, module `prelude`, from a library. |  |
+| `load program` | 8369 | Reads the program at a path as a graph: the prelude first, then each file after the files it imports. [] when the file is missing or empty. | Each file is read and tokenized once. |
+| `empty load` | 8374 | The state of the loader before any file. |  |
+| `loaded files` | 8377 | The files read, last first. |  |
+| `seen path` | 8381 | The path a file key was first read at, "" if none. |  |
+| `mark read as` | 8384 | Records that a file key was read at a path. |  |
+| `remember place` | 8387 | Records the result of the search for a spec from a folder, so one import read twice is searched once. |  |
+| `load file` | 8394 | Reads one file: its tokens with its path, its import lines, then the files they name. |  |
+| `load file after` | 8399 | Adds the file to the graph after the files of its imports. |  |
+| `add loaded file` | 8404 | The file with its module and its edges, added in front of the files read. |  |
+| `find module line` | 8409 | The first `module ::` line of the tokens, and the tokens after it. |  |
+| `module for file` | 8417 | The module of a file: its `module ::` line, else "" for the program, the stem of a bundle for its first file, else its key. |  |
+| `keyed module` | 8426 | The key of a file without `module ::`: its stem, else `stem__N` for the next free N. |  |
+| `free file key` | 8431 | The first key of a stem not taken yet. |  |
+| `numbered key` | 8436 | `stem__N`. |  |
+| `load imports` | 8442 | Reads the files the import lines name, in order. |  |
+| `load import next` | 8448 | Goes on with the next import line. |  |
+| `load import` | 8451 | Finds the file an import names from the folder of its importer. |  |
+| `load found` | 8456 | Reads the found file unless its path was read already; an edge either way. | A file reached twice is read once (RG-132). |
+| `load if new` | 8463 | Reads a file whose path was not read yet. |  |
+| `find import file` | 8476 | The file an import names: a bundle beside, else a module of the folder, else a package (FR-COMP-028 order). The Bool says it was found by the route of a library. |  |
+| `from a library` | 8483 | A found file of a library route. |  |
+| `not found message` | 8491 | The error of an import found nowhere: the two packages that have it, else the one that hides it, else "". |  |
+| `import specs` | 8501 | The import lines of the tokens of a file. |  |
+| `import lines of` | 8504 | The lines of the tokens that start with `import` at column 1. |  |
+| `line tokens` | 8514 | The tokens up to the next newline. |  |
+| `line place of` | 8521 | The place of the newline of a line. |  |
+| `add import line` | 8527 | One import line read into a spec. |  |
+| `specs of lines` | 8531 | The specs of the import lines. |  |
+| `spec of import line` | 8538 | The spec and the alias of one import line (`parse import spec line`). |  |
+| `load bundle` | 8553 | Reads a bundle: `-- RIDGUNLIB2`, `-- RIDGUNLIB1`, else one plain file. |  |
+| `load held files` | 8562 | Reads the files a bundle holds; the first is the bundle. |  |
+| `mark held` | 8569 | Records each held file's path as read before any of them is parsed. |  |
+| `load held each` | 8575 | Reads each held file. |  |
+| `edge to first` | 8581 | The edge from an importer to the first file of a bundle. |  |
+| `load held file` | 8585 | One held file: its tokens with its path. |  |
+| `load held after` | 8590 | Adds a held file after its imports. |  |
+| `load held imports` | 8594 | The imports of a held file: those that name a file of the bundle go to it, the others are searched. |  |
+| `load held next` | 8602 | Goes on with the next import of a held file. |  |
+| `quoted text` | 8606 | The text between the first two double quotes ("" if none). |  |
+| `quoted text from` | 8609 | The same from a position. |  |
+| `first word` | 8616 | The first word of a text. |  |
+| `after first word` | 8619 | The text after its first word. |  |
+| `first space at` | 8622 | The position of the first space, the length if none. |  |
+| `min int` | 8628 | The smaller of two integers. |  |
+| `bundle v1 files` | 8638 | The files of a bundle of form 1: each pasted text between its markers becomes the file of its path; `@__rg_at__ n` gives the file back its line numbers. | The only reader of the old markers. |
+| `v1 lines` | 8641 | Reads the lines of a bundle of form 1. |  |
+| `v1 line` | 8646 | One line of a bundle of form 1: a marker changes the open files, any other line is a line of the open file. |  |
+| `v1 root` | 8656 | Opens the first file of a bundle of form 1. |  |
+| `v1 entered path` | 8660 | The path of an entered file. |  |
+| `v1 held path` | 8665 | The path of a held file under the bundle's folder. |  |
+| `v1 alias edge` | 8669 | An edge for an alias marker. |  |
+| `v1 edge` | 8672 | Adds an edge to the open file. |  |
+| `v1 add line` | 8676 | Adds a line to the open file. |  |
+| `v1 at` | 8682 | Truncates or pads the lines of the open file to `n - 1`. |  |
+| `lines to count` | 8686 | The lines, cut or padded with empty lines to a count. |  |
+| `drop first` | 8692 | The list without its first n items. |  |
+| `v1 exit` | 8696 | Closes the open file. |  |
+| `v1 held` | 8700 | A held file from an open one. |  |
+| `v1 finish` | 8703 | The files of the bundle, the first one first. |  |
+| `bundle v2 files` | 8712 | The files of a bundle of form 2: `-- FILE <path>`, `-- IMPORT <spec>` with `-- AT <path>`, `-- TEXT <n>` and n bytes. | The length ends a text, so no line of a text is read as a line of the bundle. |
+| `v2 files` | 8715 | Reads the sections of a bundle of form 2. |  |
+| `v2 file line` | 8720 | One header line of a section. |  |
+| `v2 import` | 8727 | The `-- AT` line after an `-- IMPORT` line. |  |
+| `v2 text` | 8732 | The n bytes of a text. |  |
+| `bundle v2 text` | 8738 | Writes a bundle of form 2: the header, then each file with its path, its imports of files of the bundle and its text. | Used by `emit rglib payload`. |
+| `bundle paths` | 8741 | The paths of the files of a bundle, relative to its folder. |  |
+| `v2 section` | 8745 | The section of one file. |  |
+| `v2 import lines` | 8749 | The `-- IMPORT`/`-- AT` lines of a file. |  |
+| `graph decls` | 8758 | Runs the module pass on each file with its own scope and imports. |  |
+| `file modules` | 8762 | The module of each file, by path. |  |
+| `declared modules` | 8766 | The modules some file declares. |  |
+| `graph decls loop` | 8770 | The module pass of the files, in order. |  |
+| `graph decls next` | 8776 | Goes on with the next file. |  |
+| `file imports` | 8779 | Records the imports of a file under its path: `__imp__:<path>` and, when the bound word is not the module, `<path>.<word>`. |  |
+| `edge module` | 8786 | The module an edge leads to. |  |
+| `bind name` | 8792 | The word an import binds: its alias, else its last word. |  |
+| `import errors` | 8796 | The errors of the imports of a file found nowhere, at their lines, unless a module of that name is declared. |  |
+| `graph program placed` | 8805 | The program of the files, with the places of its declarations. |  |
+| `graph program` | 8808 | The same without the places. |  |
+| `graph token errors` | 8812 | The errors read from the tokens of every file: integer literals, one-letter names, and the old form of options. |  |
+| `each file token errors` | 8815 | The token errors of each file. |  |
+| `first old option use` | 8819 | The place of the first option written in the old form. |  |
+| `any declares old option` | 8825 | True when some file declares the old form. |  |
+| `graph tokens` | 8831 | The tokens of all the files, one `TokEof` at the end. | For the commands that read tokens (`steps`, strict headers). |
+| `tokens before eof` | 8835 | The tokens without the last `TokEof`. |  |
+| `program files` | 8841 | The files that do not come from a library. |  |
+| `graph source` | 8845 | The texts of the files, each after a line `-- file <path>`: the key of the cache of executables. |  |
+| `graph texts` | 8851 | The texts of the files, one after the other: what `struct --part` measures (no line of the loader between them, which `struct` would count as a comment of the next function). |  |
+| `lone file` | 8852 | One file of tokens, for a text read alone. |  |
+| `old option errors at` | 9075 | The error of the old form of options at its place, when nothing declares it. |  |
 
 ## Processor operations (FR-COMP-034, ADR-0017) (lines 8269-8499)
 

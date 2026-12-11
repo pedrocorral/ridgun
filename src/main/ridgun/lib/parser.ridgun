@@ -49,10 +49,14 @@ type RPrepWord = PrepWord [RPrepArity] (RNameMap RPrepWord)
 
 -- ── Scoped Module Namespace Resolution ──────────────────────
 
-type RScopedFn = ScopedFn String Bool RFnDef [Bool] [RToken]
+-- Where a declaration is written (ADR-0036 point 6): its module, its file (the scope of the imports
+-- it sees), and whether a library brought that file.
+type RScope = Scope String String Bool
+
+type RScopedFn = ScopedFn RScope RFnDef [Bool] [RToken]
 
 -- The tokens of the declaration: the place its errors fall back to, as a function's (ADR-0035).
-type RScopedType = ScopedType String Bool RTypeDef [RToken]
+type RScopedType = ScopedType RScope Bool RTypeDef [RToken]
 
 type RModAlias = ModAlias String String
 
@@ -1358,17 +1362,13 @@ fn :: one letter sub String => Int
         one letter sub at v n
 
 -- What looks at the shape of an expression of the checked program for the fusion looks through the
--- place where it is written (`bare`, ADR-0035): `is fuse read`, `fuse base name` and `fuse operand`.
+-- place where it is written (`bare`, ADR-0035): `is fuse read`, `fuse base name` and `fuse operand`
+-- (the last two in lib/fuse/parse.ridgun: a function named `fuse` is in the module `fuse`, ADR-0026;
+-- `fuse base name` was here from 1.1.37 to 1.1.39).
 -- Up to 1.1.36 some of these patterns looked at the node itself, and a read written at a known place
 -- was taken as a number (FINDINGS A88, E30).
 fn :: is fuse read RExpr => Bool
       is fuse read e =  is fuse read shape (bare e)
-
--- The name a read of elements is written with (`t` of `t_(k_i)`), through its place; "" for any other form.
-fn :: fuse base name RExpr => String
-      fuse base name e =  (bare e) ->
-        | EVar v => v
-        | otherwise => ""
 
 fn :: is fuse read shape RExpr => Bool
       is fuse read shape (EVar v) =  (is subscript ident v) or ((one letter sub v) > 0)
@@ -3665,20 +3665,10 @@ fn :: encode literal underscores String => String
         | (str starts with s "__") or (str starts with s ":") => s
         | otherwise => encode literal underscores loop s 0 (str len s) 0 ""
 
-fn :: strip pipe file String Int Int => String
-      strip pipe file s pos len =
-        | pos >= len => s
-        | (str char at s pos) == 124 => str slice s 0 pos
-        | otherwise => strip pipe file s (pos + 1) len
-
-fn :: strip enter colon String => String
-      strip enter colon s =
-        | str starts with s ":" => strip pipe file (str slice s 1 (str len s)) 0 ((str len s) - 1)
-        | otherwise => strip pipe file s 0 (str len s)
 
 fn :: mod key of String => String
       mod key of "" = "__app__"
-      mod key of m  = strip enter colon m
+      mod key of m  = m
 
 fn :: lookup str map [RModAlias] String => String
       lookup str map [] _ = ""
@@ -3689,28 +3679,6 @@ fn :: lookup str map [RModAlias] String => String
 fn :: default if empty String String => String
       default if empty "" fallback = fallback
       default if empty val _ = val
-
-fn :: scoped types have name [RScopedType] String => Bool
-      scoped types have name [] _ = False
-      scoped types have name ((ScopedType _ _ (TypeDef tname _ _ _) _):ts) target =
-        | tname == target => True
-        | otherwise => scoped types have name ts target
-
--- The same question against the types after this one only: `has any scoped mod` asks it so.
-fn :: is single variant alias after RTypeDef [RScopedType] => Bool
-      is single variant alias after (TypeDef _ _ ((TypeVariant vname []):[]) []) s_tys =
-        (str contains vname ".") or (scoped types have name s_tys vname)
-      is single variant alias after _ _ = False
-
-fn :: has any scoped mod [RScopedFn] [RScopedType] [RModAlias] => Bool
-      has any scoped mod _ _ (_:_) = True
-      has any scoped mod ((ScopedFn m _ _ _ _):fs) tys aliases =
-        | m != "" => True
-        | otherwise => has any scoped mod fs tys aliases
-      has any scoped mod [] ((ScopedType m _ tdef _):ts) aliases =
-        | m != "" or (is single variant alias after tdef ts) => True
-        | otherwise => has any scoped mod [] ts aliases
-      has any scoped mod [] [] [] = False
 
 fn :: str int map lookup (RNameMap Int) String => Int
       str int map lookup t s =  name map get t s (0 - 1)
@@ -3743,7 +3711,7 @@ fn :: collect scoped type field names [RScopedType] (RNameMap Bool) => RNameMap 
 
 fn :: collect scoped fn base names [RScopedFn] (RNameMap Bool) => RNameMap Bool
       collect scoped fn base names [] acc = acc
-      collect scoped fn base names ((ScopedFn _ _ (FnDef fname _ _ _) _ _):fs) acc =
+      collect scoped fn base names ((ScopedFn _ (FnDef fname _ _ _) _ _):fs) acc =
         collect scoped fn base names fs (str set add acc (ident base name fname))
 
 fn :: should encode base underscores String String [String] (RNameMap Bool) => Bool
@@ -3966,8 +3934,8 @@ fn :: encode fn cases underscores [RFnCase] (RNameMap Bool) (RNameMap Bool) => [
 
 fn :: encode scoped fn list [RScopedFn] (RNameMap Bool) (RNameMap Bool) => [RScopedFn]
       encode scoped fn list [] _ _ = []
-      encode scoped fn list ((ScopedFn m in_lib (FnDef fname ps ret cs) tmpl decl_ts):fs) field_names fn_names =
-        [ScopedFn m in_lib (FnDef fname ps ret (encode fn cases underscores cs field_names fn_names)) tmpl decl_ts] :: (encode scoped fn list fs field_names fn_names)
+      encode scoped fn list ((ScopedFn sc (FnDef fname ps ret cs) tmpl decl_ts):fs) field_names fn_names =
+        [ScopedFn sc (FnDef fname ps ret (encode fn cases underscores cs field_names fn_names)) tmpl decl_ts] :: (encode scoped fn list fs field_names fn_names)
 
 fn :: encode all scoped fns [RScopedFn] [RScopedType] => [RScopedFn]
       encode all scoped fns raw_s_fns s_tys =
@@ -3980,7 +3948,7 @@ fn :: encode scoped types [RScopedType] => [RScopedType]
       encode scoped types sts =  sts map (st => encode scoped type st)
 
 fn :: encode scoped type RScopedType => RScopedType
-      encode scoped type (ScopedType m in_lib (TypeDef tn tps vs fs) ts) =  ScopedType m in_lib (TypeDef tn tps vs (fs map (f => encode field f))) ts
+      encode scoped type (ScopedType sc is_exp (TypeDef tn tps vs fs) ts) =  ScopedType sc is_exp (TypeDef tn tps vs (fs map (f => encode field f))) ts
 
 fn :: encode field RField => RField
       encode field (TypeField f t m) =  TypeField (encode binder f) t m
@@ -4097,7 +4065,7 @@ fn :: merge plain scoped fns next [RScopedFn] ([RFnDef], (RNameMap Bool)) => [RF
 -- `rewrite and merge fn step`).
 fn :: merge plain scoped fns fast [RScopedFn] [RFnDef] (RNameMap Bool) => [RFnDef]
       merge plain scoped fns fast [] rev_acc _ = list reverse rev_acc
-      merge plain scoped fns fast ((ScopedFn _ _ fdef _ _):fs) rev_acc seen_fns =
+      merge plain scoped fns fast ((ScopedFn _ fdef _ _):fs) rev_acc seen_fns =
         merge plain scoped fns next fs (merge fn def scoped fast rev_acc seen_fns fdef)
 
 fn :: merge plain scoped fns [RScopedFn] [RFnDef] => [RFnDef]
@@ -4153,21 +4121,21 @@ fn :: is special top fn String => Bool
 
 fn :: has any user fn [RScopedFn] => Bool
       has any user fn [] = False
-      has any user fn ((ScopedFn _ False _ _ _):_) = True
+      has any user fn ((ScopedFn (Scope _ _ False) _ _ _):_) = True
       has any user fn (_:sfs) = has any user fn sfs
 
 fn :: has any lib fn [RScopedFn] => Bool
       has any lib fn [] = False
-      has any lib fn ((ScopedFn _ True _ _ _):_) = True
+      has any lib fn ((ScopedFn (Scope _ _ True) _ _ _):_) = True
       has any lib fn (_:sfs) = has any lib fn sfs
 
 fn :: is root scoped fn RScopedFn => Bool
-      is root scoped fn (ScopedFn _ False _ _ _) = True
-      is root scoped fn (ScopedFn _ True (FnDef fname _ _ _) _ _) =
+      is root scoped fn (ScopedFn (Scope _ _ False) _ _ _) = True
+      is root scoped fn (ScopedFn (Scope _ _ True) (FnDef fname _ _ _) _ _) =
         is special top fn fname
 
 fn :: collect root words set step RScopedFn [RScopedFn] (RNameMap Bool) => RNameMap Bool
-      collect root words set step (ScopedFn _ _ (FnDef _ _ _ cs) _ _) sfs acc =
+      collect root words set step (ScopedFn _ (FnDef _ _ _ cs) _ _) sfs acc =
         collect root words set sfs (collect cases words set cs acc)
 
 fn :: collect root words set [RScopedFn] (RNameMap Bool) => RNameMap Bool
@@ -4230,7 +4198,7 @@ fn :: ident words all in set String (RNameMap Bool) => Bool
 -- `list len` and the prelude's), and the calls of both are followed.
 fn :: expand reachable words set pass [RScopedFn] (RNameMap Bool) Bool (RNameMap Bool) => (RNameMap Bool) Bool (RNameMap Bool)
       expand reachable words set pass [] wset changed reached = (wset, changed, reached)
-      expand reachable words set pass ((ScopedFn m True (FnDef fname _ _ cs) _ _):sfs) wset changed reached =
+      expand reachable words set pass ((ScopedFn (Scope m _ True) (FnDef fname _ _ cs) _ _):sfs) wset changed reached =
         | (not (str set has reached (m + ":" + fname))) and (ident words all in set fname wset) =>
           wset1 = collect cases words set cs wset
           expand reachable words set pass sfs wset1 True (str set add reached (m + ":" + fname))
@@ -4249,8 +4217,8 @@ fn :: filter reachable scoped fns [RScopedFn] (RNameMap Bool) => [RScopedFn]
       filter reachable scoped fns (sf:sfs) reached =
         | is root scoped fn sf => [sf] :: (filter reachable scoped fns sfs reached)
         | otherwise => sf ->
-          | ScopedFn m True (FnDef fname _ _ _) _ _ and str set has reached (m + ":" + fname) => [sf] :: (filter reachable scoped fns sfs reached)
-          | ScopedFn _ True _ _ _ => filter reachable scoped fns sfs reached
+          | ScopedFn (Scope m _ True) (FnDef fname _ _ _) _ _ and str set has reached (m + ":" + fname) => [sf] :: (filter reachable scoped fns sfs reached)
+          | ScopedFn (Scope _ _ True) _ _ _ => filter reachable scoped fns sfs reached
 
 fn :: prune unreachable lib fns [RScopedFn] => [RScopedFn]
       prune unreachable lib fns s_fns =
@@ -4279,9 +4247,9 @@ fn :: add unique seen String [String] => [String]
 
 fn :: collect collided types [RScopedType] (RNameMap String) [String] => [String]
       collect collided types [] _ acc = acc
-      collect collided types ((ScopedType m True _ _):ts) tmap acc =
+      collect collided types ((ScopedType (Scope m _ _) True _ _):ts) tmap acc =
         collect collided types ts tmap acc
-      collect collided types ((ScopedType m False (TypeDef tname _ _ _) _):ts) tmap acc =
+      collect collided types ((ScopedType (Scope m _ _) False (TypeDef tname _ _ _) _):ts) tmap acc =
         | field fn clash (str map get tmap tname) (":" + m) =>
           collect collided types ts tmap (add unique seen tname acc)
         | otherwise => collect collided types ts tmap acc
@@ -4302,7 +4270,7 @@ fn :: fn mod map step String String String (RNameMap String) => RNameMap String
 fn :: type mod map [RScopedType] (RNameMap String) => RNameMap String
       type mod map [] acc = acc
       type mod map ((ScopedType _ True _ _):ts) acc = type mod map ts acc
-      type mod map ((ScopedType m False (TypeDef tname _ _ _) _):ts) acc =
+      type mod map ((ScopedType (Scope m _ _) False (TypeDef tname _ _ _) _):ts) acc =
         type mod map ts (fn mod map step (":" + m) tname (str map get acc tname) acc)
 
 fn :: field fn collided from list [RField] String (RNameMap String) [String] => [String]
@@ -4313,7 +4281,7 @@ fn :: field fn collided from list [RField] String (RNameMap String) [String] => 
 
 fn :: collect field fn collided [RScopedType] (RNameMap String) [String] => [String]
       collect field fn collided [] _ acc = acc
-      collect field fn collided ((ScopedType m _ (TypeDef _ _ _ fs) _):ts) fmap acc =
+      collect field fn collided ((ScopedType (Scope m _ _) _ (TypeDef _ _ _ fs) _):ts) fmap acc =
         collect field fn collided ts fmap (field fn collided from list fs (":" + m) fmap acc)
 
 -- A field of a type in module m clashes with a function of the same name
@@ -4322,7 +4290,7 @@ fn :: collect field fn collided [RScopedType] (RNameMap String) [String] => [Str
 -- program `fn :: items` replaced the accessor `items` inside a lib).
 fn :: fn mod map [RScopedFn] (RNameMap String) => RNameMap String
       fn mod map [] acc = acc
-      fn mod map ((ScopedFn m _ (FnDef fname _ _ _) _ _):fs) acc =
+      fn mod map ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ _):fs) acc =
         fn mod map fs (fn mod map step (":" + m) fname (str map get acc fname) acc)
 
 fn :: field mod map fields [RField] String (RNameMap String) => RNameMap String
@@ -4332,7 +4300,7 @@ fn :: field mod map fields [RField] String (RNameMap String) => RNameMap String
 
 fn :: field mod map [RScopedType] (RNameMap String) => RNameMap String
       field mod map [] acc = acc
-      field mod map ((ScopedType m _ (TypeDef _ _ _ fs) _):ts) acc =
+      field mod map ((ScopedType (Scope m _ _) _ (TypeDef _ _ _ fs) _):ts) acc =
         field mod map ts (field mod map fields fs (":" + m) acc)
 
 -- A field that a type of another module has too.
@@ -4355,7 +4323,7 @@ fn :: collect collided fns step [RScopedFn] String String String (RNameMap Strin
 
 fn :: collect collided fns fast [RScopedFn] (RNameMap String) (RNameMap Bool) [String] => [String]
       collect collided fns fast [] _ _ acc = acc
-      collect collided fns fast ((ScopedFn m _ (FnDef fname _ _ _) _ _):fs) seen_map col_set acc =
+      collect collided fns fast ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ _):fs) seen_map col_set acc =
         | is special top fn fname => collect collided fns fast fs seen_map col_set acc
         | (mod key of m) == "prelude" => collect collided fns fast fs seen_map col_set acc
         | otherwise =>
@@ -4365,13 +4333,13 @@ fn :: collect collided fns fast [RScopedFn] (RNameMap String) (RNameMap Bool) [S
 
 fn :: prelude shadowed fns [RScopedFn] (RNameMap Bool) [String] => [String]
       prelude shadowed fns [] _ acc = acc
-      prelude shadowed fns ((ScopedFn m _ (FnDef fname _ _ _) _ _):fs) names acc =
+      prelude shadowed fns ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ _):fs) names acc =
         | ((mod key of m) == "prelude") and (str set has names fname) => prelude shadowed fns fs names (["prelude:" + fname] :: acc)
         | otherwise => prelude shadowed fns fs names acc
 
 fn :: non prelude fn names [RScopedFn] (RNameMap Bool) => RNameMap Bool
       non prelude fn names [] acc = acc
-      non prelude fn names ((ScopedFn m _ (FnDef fname _ _ _) _ _):fs) acc =
+      non prelude fn names ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ _):fs) acc =
         | (mod key of m) == "prelude" => non prelude fn names fs acc
         | otherwise => non prelude fn names fs (str set add acc fname)
 
@@ -4392,7 +4360,7 @@ fn :: collect ctors collided from vars String [RVariant] (RNameMap String) [Stri
 fn :: collect collided ctors [RScopedType] (RNameMap String) [String] => [String]
       collect collided ctors [] _ acc = acc
       collect collided ctors ((ScopedType _ True _ _):ts) cmap acc = collect collided ctors ts cmap acc
-      collect collided ctors ((ScopedType m False (TypeDef _ _ vs _) _):ts) cmap acc =
+      collect collided ctors ((ScopedType (Scope m _ _) False (TypeDef _ _ vs _) _):ts) cmap acc =
         acc1 = collect ctors collided from vars m vs cmap acc
         collect collided ctors ts cmap acc1
 
@@ -4404,7 +4372,7 @@ fn :: ctor mod map vars [RVariant] String (RNameMap String) => RNameMap String
 fn :: ctor mod map [RScopedType] (RNameMap String) => RNameMap String
       ctor mod map [] acc = acc
       ctor mod map ((ScopedType _ True _ _):ts) acc = ctor mod map ts acc
-      ctor mod map ((ScopedType m False (TypeDef _ _ vs _) _):ts) acc =
+      ctor mod map ((ScopedType (Scope m _ _) False (TypeDef _ _ vs _) _):ts) acc =
         ctor mod map ts (ctor mod map vars vs (":" + m) acc)
 
 -- `type Name = Other`, with `Other` a type of the program or a qualified name, is another
@@ -4426,7 +4394,7 @@ fn :: canon scoped name String String [String] => String
 
 fn :: build base type map [RScopedType] (RNameMap Bool) [String] => [RModAlias]
       build base type map [] _ _ = []
-      build base type map ((ScopedType m _ tdef _):ts) all_ts collided_types =
+      build base type map ((ScopedType (Scope m _ _) _ tdef _):ts) all_ts collided_types =
         | is single variant alias tdef all_ts => build base type map ts all_ts collided_types
         | otherwise => tdef ->
           | TypeDef tname _ _ _ =>
@@ -4434,16 +4402,22 @@ fn :: build base type map [RScopedType] (RNameMap Bool) [String] => [RModAlias]
             mk = mod key of m
             [ModAlias (mk + "." + tname) canon_t] :: (build base type map ts all_ts collided_types)
 
+-- A name said with a prefix its file knows by an import (`as`, or the last word of the spec when it is
+-- not the module's name): the prefix made the module (`<file>.<prefix>`, `add file import`).
 fn :: expand mod alias String String [RModAlias] => String
-      expand mod alias s cur_mod aliases =
+      expand mod alias s f aliases =
         | not (str contains s ".") => s
-        | otherwise =>
-          pfx = ident first prefix s
-          rest = ident after first dot s
-          mk = mod key of cur_mod
-          (lookup str map aliases (mk + "." + pfx)) ->
-            | "" => s
-            | target => target + "." + rest
+        | otherwise => (lookup str map aliases (f + "." + (ident first prefix s))) ->
+          | "" => s
+          | target => target + "." + (ident after first dot s)
+
+-- The same through the context of the declaration being read, whose prefixes are those of its file.
+fn :: ctx expand alias RModCtx String => String
+      ctx expand alias ctx s =
+        | not (str contains s ".") => s
+        | otherwise => (str map get (ctx prefixes ctx) (ident first prefix s)) ->
+          | "" => s
+          | target => target + "." + (ident after first dot s)
 
 fn :: add unique seen end String [String] => [String]
       add unique seen end s seen =
@@ -4456,26 +4430,14 @@ fn :: lookup all map vals [RModAlias] String [String] => [String]
         | k == target_k => lookup all map vals rest target_k (add unique seen end v acc)
         | otherwise => lookup all map vals rest target_k acc
 
-fn :: own mods of String [RModAlias] => [String]
-      own mods of cur_mod aliases =
-        mk = mod key of cur_mod
-        lookup all map vals aliases ("__ren__:" + mk) [mk]
+-- The modules a declaration sees, by tier (ADR-0036 point 5): its own module; the modules the
+-- imports of its own file bring; what those offer with `export`, to its end.
+fn :: own mods of String => [String]
+      own mods of cur_mod =  [mod key of cur_mod]
 
 fn :: add all unique end [String] [String] => [String]
       add all unique end [] acc = acc
       add all unique end (x:xs) acc = add all unique end xs (add unique seen end x acc)
-
-fn :: collect imps for mods [String] [RModAlias] [String] => [String]
-      collect imps for mods [] _ acc = acc
-      collect imps for mods (m:ms) aliases acc =
-        imps = lookup all map vals aliases ("__imp__:" + m) []
-        collect imps for mods ms aliases (add all unique end imps acc)
-
-fn :: expand renames list [String] [RModAlias] [String] => [String]
-      expand renames list [] _ acc = acc
-      expand renames list (m:ms) aliases acc =
-        rens = lookup all map vals aliases ("__ren__:" + m) [m]
-        expand renames list ms aliases (add all unique end rens acc)
 
 fn :: filter out mods [String] [String] => [String]
       filter out mods [] _ = []
@@ -4483,12 +4445,9 @@ fn :: filter out mods [String] [String] => [String]
         | list contains excl m => filter out mods ms excl
         | otherwise => [m] :: (filter out mods ms excl)
 
-fn :: direct imports of String [RModAlias] => [String]
-      direct imports of cur_mod aliases =
-        own = own mods of cur_mod aliases
-        raw_imps = collect imps for mods own aliases []
-        exp_imps = expand renames list raw_imps aliases []
-        filter out mods exp_imps own
+fn :: direct imports of RScope [RModAlias] => [String]
+      direct imports of sc aliases =
+        filter out mods (lookup all map vals aliases ("__imp__:" + (scope file sc)) []) (own mods of (scope mod sc))
 
 -- What a module sees beyond its own names and those of the modules it imports (FR-COMP-032,
 -- as Haskell): the names those modules offer with `export`, and the ones the exported modules
@@ -4502,14 +4461,13 @@ fn :: collect exps for mods [String] [RModAlias] [String] => [String]
 -- yet seen, so a cycle of exports ends (names-inventory 5.4: up to 1.1.31 it stopped after 16 steps).
 fn :: exported from [String] [String] [RModAlias] => [String]
       exported from mods seen aliases =
-        (filter out mods (expand renames list (collect exps for mods mods aliases []) aliases []) seen) ->
+        (filter out mods (collect exps for mods mods aliases []) seen) ->
           | [] => seen
           | fresh => exported from fresh (add all unique end fresh seen) aliases
 
-fn :: trans imports of String [String] [RModAlias] => [String]
-      trans imports of cur_mod direct_imps aliases =
-        own = own mods of cur_mod aliases
-        filter out mods (exported from direct_imps direct_imps aliases) (own :: direct_imps)
+fn :: trans imports of RScope [String] [RModAlias] => [String]
+      trans imports of sc direct_imps aliases =
+        filter out mods (exported from direct_imps direct_imps aliases) ((own mods of (scope mod sc)) :: direct_imps)
 
 -- The last tier (FR-COMP-024): the prelude's definition, when no module in scope defines the name.
 fn :: prelude tier String String => String
@@ -4533,37 +4491,37 @@ fn :: lookup all mod keys [String] String [RModAlias] [String] => [String]
         found = lookup str map map (m + "." + ident)
         lookup all mod keys step ms ident map acc found
 
-fn :: lookup in mod scope String String [RModAlias] [RModAlias] => String
-      lookup in mod scope cur_mod ident aliases map =  (select tier hits (lookup all mod keys (own mods of cur_mod aliases) ident map []) ident) ->
+fn :: lookup in mod scope RScope String [RModAlias] [RModAlias] => String
+      lookup in mod scope sc ident aliases map =  (select tier hits (lookup all mod keys (own mods of (scope mod sc)) ident map []) ident) ->
         | hit and hit != "" => hit
         | otherwise =>
-          direct_imps = direct imports of cur_mod aliases
+          direct_imps = direct imports of sc aliases
           (select tier hits (lookup all mod keys direct_imps ident map []) ident) ->
             | "" =>
-              trans_imps = trans imports of cur_mod direct_imps aliases
+              trans_imps = trans imports of sc direct_imps aliases
               prelude tier (select tier hits (lookup all mod keys trans_imps ident map []) ident) (lookup str map map ("prelude." + ident))
             | hit => hit
 
-fn :: resolve target type step String String [RModAlias] [RModAlias] => String
-      resolve target type step m t1 aliases base_tmap =
+fn :: resolve target type step RScope String [RModAlias] [RModAlias] => String
+      resolve target type step sc t1 aliases base_tmap =
         | str contains t1 "." =>
           found = lookup str map base_tmap t1
           default if empty found t1
         | otherwise =>
-          found_s = lookup in mod scope m t1 aliases base_tmap
+          found_s = lookup in mod scope sc t1 aliases base_tmap
           default if empty found_s t1
 
-fn :: resolve target type alias String String [RModAlias] [RModAlias] => String
-      resolve target type alias m raw_target aliases base_tmap =
-        t1 = expand mod alias raw_target m aliases
-        resolve target type step m t1 aliases base_tmap
+fn :: resolve target type alias RScope String [RModAlias] [RModAlias] => String
+      resolve target type alias sc raw_target aliases base_tmap =
+        t1 = expand mod alias raw_target (scope file sc) aliases
+        resolve target type step sc t1 aliases base_tmap
 
 fn :: build alias type map [RScopedType] (RNameMap Bool) [String] [RModAlias] [RModAlias] => [RModAlias]
       build alias type map [] _ _ _ acc = acc
       build alias type map (scopedtype:ts) all_ts collided_types aliases acc =  scopedtype ->
-        | ScopedType m _ (TypeDef tname _ ((TypeVariant raw_target []):[]) []) _ and is single variant alias (TypeDef tname [] [TypeVariant raw_target []] []) all_ts =>
-          canon_target = resolve target type alias m raw_target aliases acc
-          mk = mod key of m
+        | ScopedType sc _ (TypeDef tname _ ((TypeVariant raw_target []):[]) []) _ and is single variant alias (TypeDef tname [] [TypeVariant raw_target []] []) all_ts =>
+          canon_target = resolve target type alias sc raw_target aliases acc
+          mk = mod key of (scope mod sc)
           acc1 = [ModAlias (mk + "." + tname) canon_target] :: acc
           build alias type map ts all_ts collided_types aliases acc1
         | otherwise =>
@@ -4606,7 +4564,7 @@ fn :: build variant ctor entries String String String [RVariant] (RNameMap Int) 
 
 fn :: build ctor map [RScopedType] (RNameMap Bool) (RNameMap Int) [String] [String] [RModAlias] => [RModAlias]
       build ctor map [] _ _ _ _ type_map = type_map
-      build ctor map ((ScopedType m _ tdef _):ts) all_ts counts collided_types collided_ctors type_map =
+      build ctor map ((ScopedType (Scope m _ _) _ tdef _):ts) all_ts counts collided_types collided_ctors type_map =
         | is single variant alias tdef all_ts => build ctor map ts all_ts counts collided_types collided_ctors type_map
         | otherwise => tdef ->
           | TypeDef tname _ vs _ =>
@@ -4627,7 +4585,7 @@ fn :: ctor count vars [RVariant] [String] String (RNameMap Int) => RNameMap Int
 fn :: ctor count map [RScopedType] (RNameMap Int) => RNameMap Int
       ctor count map [] acc = acc
       ctor count map ((ScopedType _ True _ _):ts) acc = ctor count map ts acc
-      ctor count map ((ScopedType m False (TypeDef _ _ vs _) _):ts) acc =
+      ctor count map ((ScopedType (Scope m _ _) False (TypeDef _ _ vs _) _):ts) acc =
         ctor count map ts (ctor count vars vs [] m acc)
 
 fn :: build field entries for mod String [RField] [String] => [RModAlias]
@@ -4639,12 +4597,12 @@ fn :: build field entries for mod String [RField] [String] => [RModAlias]
 
 fn :: build field map [RScopedType] [String] => [RModAlias]
       build field map [] _ = []
-      build field map ((ScopedType m _ (TypeDef _ _ _ fs) _):ts) collided_fields =
+      build field map ((ScopedType (Scope m _ _) _ (TypeDef _ _ _ fs) _):ts) collided_fields =
         (build field entries for mod m fs collided_fields) :: (build field map ts collided_fields)
 
 fn :: build fn map [RScopedFn] [String] => [RModAlias]
       build fn map [] _ = []
-      build fn map ((ScopedFn m _ (FnDef fname _ _ _) _ _):fs) collided_fns =
+      build fn map ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ _):fs) collided_fns =
         canon_fn = canon scoped name m fname collided_fns
         mk = mod key of m
         [ModAlias (mk + "." + fname) canon_fn] :: (build fn map fs collided_fns)
@@ -4693,7 +4651,7 @@ fn :: add ctor single variants String Bool [RVariant] [String] (RNameMap String)
 
 fn :: build ctor single map [RScopedType] (RNameMap Bool) [String] (RNameMap String) => RNameMap String
       build ctor single map [] _ _ acc = acc
-      build ctor single map ((ScopedType m is_exp tdef _):ts) all_ts collided_ctors acc =
+      build ctor single map ((ScopedType (Scope m _ _) is_exp tdef _):ts) all_ts collided_ctors acc =
         | is single variant alias tdef all_ts =>
           build ctor single map ts all_ts collided_ctors acc
         | otherwise => tdef ->
@@ -4750,7 +4708,7 @@ fn :: through hops [String] String [RModAlias] (RNameMap String) [String] => Str
       through hops mods ident aliases map seen =
         | str contains ident "." => ""
         | otherwise =>
-          (filter out mods (expand renames list (collect exps for mods mods aliases []) aliases []) seen) ->
+          (filter out mods (collect exps for mods mods aliases []) seen) ->
             | [] => ""
             | next_mods =>
               (select tier hits (lookup all mod keys bst next_mods ident map []) ident) ->
@@ -4816,7 +4774,7 @@ fn :: ctx type single RModCtx => RNameMap String
 fn :: resolve one type ident ctx String String RModCtx [RModAlias] => String
       resolve one type ident ctx tok cur_mod ctx aliases =
         | (not (is upper ident tok)) or (is type var tok) => tok
-        | otherwise => (expand mod alias tok cur_mod aliases) ->
+        | otherwise => (ctx expand alias ctx tok) ->
           | t1 and (str contains t1 ".") => default if empty (str map get (ctx type bst ctx) t1) (default if empty (name through module t1 aliases (ctx type bst ctx)) t1)
           | t1 => scope or diagnose (lookup in ctx scope ctx t1 (ctx type bst ctx)) t1 (is builtin type t1) (name map has (ctx type single ctx) t1)
 
@@ -4877,22 +4835,22 @@ fn :: str list to set [String] (RNameMap Bool) => RNameMap Bool
 -- The context of a module: what it sees. The names of the program are in a tree of words made
 -- once for the program (`init ctx`, last field); each function reads them through `ctx for
 -- function`.
-fn :: compute mod ctx String [RModAlias] RModCtx => RModCtx
-      compute mod ctx cur_mod aliases (ModCtx _ _ _ tb ts cb cs fb flb fls ffs trie _) =
-        own = own mods of cur_mod aliases
-        direct_imps = direct imports of cur_mod aliases
-        trans_imps = trans imports of cur_mod direct_imps aliases
-        ModCtx own direct_imps trans_imps tb ts cb cs fb flb fls ffs trie (module prefixes of ((mod key of cur_mod) + ".") aliases NameMapEmpty)
+fn :: compute mod ctx RScope [RModAlias] RModCtx => RModCtx
+      compute mod ctx sc aliases (ModCtx _ _ _ tb ts cb cs fb flb fls ffs trie _) =
+        direct_imps = direct imports of sc aliases
+        trans_imps = trans imports of sc direct_imps aliases
+        ModCtx (own mods of (scope mod sc)) direct_imps trans_imps tb ts cb cs fb flb fls ffs trie (module prefixes of ((scope file sc) + ".") aliases NameMapEmpty)
 
 -- The built-in names by the words of their names, made once.
 idem :: builtin arity trie => RNameMap RPrepWord
         builtin arity trie =  build prep trie (builtin arity entries) 0 NameMapEmpty
 
-fn :: get or compute mod ctx step String [RModAlias] RModCtx [RModCtxEntry] (Bool, RModCtx) => RModCtx [RModCtxEntry]
+-- The context of a scope is made once for its file, the first time a declaration of the file is read.
+fn :: get or compute mod ctx step RScope [RModAlias] RModCtx [RModCtxEntry] (Bool, RModCtx) => RModCtx [RModCtxEntry]
       get or compute mod ctx step _ _ _ cache (True, found_ctx) = (found_ctx, cache)
-      get or compute mod ctx step m aliases base_ctx cache (False, _) =
-        c1 = compute mod ctx m aliases base_ctx
-        (c1, [ModCtxEntry m c1] :: cache)
+      get or compute mod ctx step sc aliases base_ctx cache (False, _) =
+        c1 = compute mod ctx sc aliases base_ctx
+        (c1, [ModCtxEntry (scope file sc) c1] :: cache)
 
 fn :: lookup mod ctx cache String [RModCtxEntry] => Bool RModCtx
       lookup mod ctx cache _ [] =
@@ -4901,9 +4859,9 @@ fn :: lookup mod ctx cache String [RModCtxEntry] => Bool RModCtx
         | m == target => (True, ctx)
         | otherwise => lookup mod ctx cache target rest
 
-fn :: get or compute mod ctx String [RModAlias] RModCtx [RModCtxEntry] => RModCtx [RModCtxEntry]
-      get or compute mod ctx m aliases base_ctx cache =
-        get or compute mod ctx step m aliases base_ctx cache (lookup mod ctx cache m cache)
+fn :: get or compute mod ctx RScope [RModAlias] RModCtx [RModCtxEntry] => RModCtx [RModCtxEntry]
+      get or compute mod ctx sc aliases base_ctx cache =
+        get or compute mod ctx step sc aliases base_ctx cache (lookup mod ctx cache (scope file sc) cache)
 
 fn :: rewrite variants ctx [RVariant] String RModCtx [RModAlias] => [RVariant]
       rewrite variants ctx [] _ _ _ = []
@@ -4916,29 +4874,31 @@ fn :: rewrite fields ctx [RField] String RModCtx [String] [RModAlias] => [RField
         canon_f = canon scoped name cur_mod fname collided_fields
         [TypeField canon_f (rewrite type str ctx fty cur_mod ctx aliases) fm] :: (rewrite fields ctx fs cur_mod ctx collided_fields aliases)
 
-fn :: rewrite and merge types step [RScopedType] (RNameMap Bool) Bool String String [String] [RVariant] [RField] (RModCtx, [RModCtxEntry]) RModCtx [String] [String] [RModAlias] [RTypeDef] (RNameMap Bool) => [RTypeDef] [RModCtxEntry]
-      rewrite and merge types step ts all_ts True m tname tdps vs fs (ctx, cache1) base_ctx collided_types collided_fields aliases acc seen =
+fn :: rewrite and merge types step [RScopedType] (RNameMap Bool) Bool RScope String [String] [RVariant] [RField] (RModCtx, [RModCtxEntry]) RModCtx [String] [String] [RModAlias] [RTypeDef] (RNameMap Bool) => [RTypeDef] [RModCtxEntry]
+      rewrite and merge types step ts all_ts True sc tname tdps vs fs (ctx, cache1) base_ctx collided_types collided_fields aliases acc seen =
+        m = scope mod sc
         canon_t = resolve one type ident ctx tname m ctx aliases
         vs1 = rewrite variants ctx vs m ctx aliases
         fs1 = rewrite fields ctx fs m ctx collided_fields aliases
-        rewrite and merge types cached ts all_ts m ctx cache1 base_ctx collided_types collided_fields aliases (merge type def seen acc seen (TypeDef canon_t tdps vs1 fs1)) (str set add seen canon_t)
-      rewrite and merge types step ts all_ts False m tname tdps vs fs (ctx, cache1) base_ctx collided_types collided_fields aliases acc seen =
+        rewrite and merge types cached ts all_ts (scope file sc) ctx cache1 base_ctx collided_types collided_fields aliases (merge type def seen acc seen (TypeDef canon_t tdps vs1 fs1)) (str set add seen canon_t)
+      rewrite and merge types step ts all_ts False sc tname tdps vs fs (ctx, cache1) base_ctx collided_types collided_fields aliases acc seen =
+        m = scope mod sc
         canon_t = canon scoped name m tname collided_types
         vs1 = rewrite variants ctx vs m ctx aliases
         fs1 = rewrite fields ctx fs m ctx collided_fields aliases
-        rewrite and merge types cached ts all_ts m ctx cache1 base_ctx collided_types collided_fields aliases (merge type def seen acc seen (TypeDef canon_t tdps vs1 fs1)) (str set add seen canon_t)
+        rewrite and merge types cached ts all_ts (scope file sc) ctx cache1 base_ctx collided_types collided_fields aliases (merge type def seen acc seen (TypeDef canon_t tdps vs1 fs1)) (str set add seen canon_t)
 
 fn :: rewrite and merge types cached [RScopedType] (RNameMap Bool) String RModCtx [RModCtxEntry] RModCtx [String] [String] [RModAlias] [RTypeDef] (RNameMap Bool) => [RTypeDef] [RModCtxEntry]
       rewrite and merge types cached [] _ _ _ cache _ _ _ _ acc _ = (acc, cache)
-      rewrite and merge types cached ((ScopedType m is_exp tdef _):ts) all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases acc seen =
+      rewrite and merge types cached ((ScopedType sc is_exp tdef _):ts) all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases acc seen =
         | is single variant alias tdef all_ts =>
           rewrite and merge types cached ts all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases acc seen
         | otherwise => tdef ->
-          | TypeDef tname tdps vs fs and m == cached_m =>
-            rewrite and merge types step ts all_ts is_exp m tname tdps vs fs (cached_ctx, cache) base_ctx collided_types collided_fields aliases acc seen
+          | TypeDef tname tdps vs fs and (scope file sc) == cached_m =>
+            rewrite and merge types step ts all_ts is_exp sc tname tdps vs fs (cached_ctx, cache) base_ctx collided_types collided_fields aliases acc seen
           | TypeDef tname tdps vs fs =>
-            c_pair = get or compute mod ctx m aliases base_ctx cache
-            rewrite and merge types step ts all_ts is_exp m tname tdps vs fs c_pair base_ctx collided_types collided_fields aliases acc seen
+            c_pair = get or compute mod ctx sc aliases base_ctx cache
+            rewrite and merge types step ts all_ts is_exp sc tname tdps vs fs c_pair base_ctx collided_types collided_fields aliases acc seen
 
 fn :: opaque ctor names String String String [RVariant] [String] => [ROpaqueName]
       opaque ctor names _ _ _ [] _ = []
@@ -4962,7 +4922,7 @@ fn :: opaque names of type String String [RTypeDef] [String] [String] [String] =
 fn :: find opaque def [RScopedType] String String => [RTypeDef]
       find opaque def [] _ _ = []
       find opaque def (scopedtype:ts) m tname =  scopedtype ->
-        | ScopedType m2 False (TypeDef t2 tdps vs fs) _ and m2 == m and t2 == tname => [TypeDef t2 tdps vs fs]
+        | ScopedType (Scope m2 _ _) False (TypeDef t2 tdps vs fs) _ and m2 == m and t2 == tname => [TypeDef t2 tdps vs fs]
         | otherwise => find opaque def ts m tname
 
 fn :: opaque names [RModAlias] [RScopedType] [String] [String] [String] => [ROpaqueName]
@@ -4979,7 +4939,7 @@ fn :: writable field owners of String String [RField] [String] => [ROpaqueName]
 -- Every `mut` field of every type, with the module that declares it: only that module may write it (FR-COMP-037).
 fn :: writable field owners [RScopedType] [String] => [ROpaqueName]
       writable field owners [] _ = []
-      writable field owners ((ScopedType m _ (TypeDef tname _ _ fs) _):ts) cf =
+      writable field owners ((ScopedType (Scope m _ _) _ (TypeDef tname _ _ fs) _):ts) cf =
         (writable field owners of m tname fs cf) :: (writable field owners ts cf)
 
 fn :: opaque error fn String => RFnDef
@@ -5002,13 +4962,14 @@ fn :: expand opaque hit [ROpaqueName] String String => [RFnDef]
 fn :: opaque expand errors [RScopedType] [ROpaqueName] [RModAlias] RModCtx => [RFnDef]
       opaque expand errors _ [] _ _ = []
       opaque expand errors [] _ _ _ = []
-      opaque expand errors ((ScopedType m True (TypeDef tname _ _ _) _):ts) opq aliases ctx0 =
-        resolved = resolve expand target (get or compute mod ctx m aliases ctx0 []) tname m aliases
+      opaque expand errors ((ScopedType sc True (TypeDef tname _ _ _) _):ts) opq aliases ctx0 =
+        m = scope mod sc
+        resolved = resolve expand target (get or compute mod ctx sc aliases ctx0 []) tname m aliases
         (expand opaque hit opq resolved m) :: (opaque expand errors ts opq aliases ctx0)
       opaque expand errors (_:ts) opq aliases ctx0 = opaque expand errors ts opq aliases ctx0
 
-fn :: scoped fn mod RScopedFn => String
-      scoped fn mod (ScopedFn m _ _ _ _) =  m
+fn :: scoped fn scope RScopedFn => RScope
+      scoped fn scope (ScopedFn sc _ _ _) =  sc
 
 fn :: ctx ctor bst RModCtx => RNameMap String
       ctx ctor bst (ModCtx _ _ _ _ _ cb _ _ _ _ _ _ _) = cb
@@ -5018,7 +4979,7 @@ fn :: ctx ctor single RModCtx => RNameMap String
 
 fn :: resolve ctor ident ctx String String RModCtx [RModAlias] => String
       resolve ctor ident ctx c cur_mod ctx aliases =
-        (expand mod alias c cur_mod aliases) ->
+        (ctx expand alias ctx c) ->
           | c1 and (str contains c1 ".") => default if empty (str map get (ctx ctor bst ctx) c1) (default if empty (name through module c1 aliases (ctx ctor bst ctx)) c1)
           | c1 => scope or diagnose (lookup in ctx scope ctx c1 (ctx ctor bst ctx)) c1 (is builtin ctor c1) (name map has (ctx ctor single ctx) c1)
 
@@ -5081,7 +5042,7 @@ fn :: lookup scoped fn or field ctx String RModCtx => String
 fn :: resolve lower ident String String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] => String
       resolve lower ident v cur_mod locals special_ff aliases fn_map _ =
         | list contains locals v => v
-        | otherwise => (expand mod alias v cur_mod aliases) ->
+        | otherwise => (ctx expand alias special_ff v) ->
           | v1 and (str contains v1 ".") =>
             in_fn = str map get (ctx fn bst special_ff) v1
             in_fld = str map get (ctx field bst special_ff) v1
@@ -5108,7 +5069,7 @@ fn :: ctx field single RModCtx => RNameMap String
       ctx field single (ModCtx _ _ _ _ _ _ _ _ _ fls _ _ _) = fls
 
 fn :: resolve field str String String RModCtx [RModAlias] => String
-      resolve field str fname cur_mod ctx aliases =  (expand mod alias fname cur_mod aliases) ->
+      resolve field str fname cur_mod ctx aliases =  (ctx expand alias ctx fname) ->
         | f1 and (str contains f1 ".") => default if empty (str map get (ctx field bst ctx) f1) f1
         | f1 => scope or diagnose (lookup in ctx scope ctx f1 (ctx field bst ctx)) f1 False (name map has (ctx field single ctx) f1)
 
@@ -5240,7 +5201,7 @@ fn :: rewrite call scoped String [RExpr] String [String] RModCtx [RModAlias] [RM
         | list contains locals fn_name =>
           ECall "__chain__" ([EVar fn_name] :: (rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map))
         | otherwise =>
-          fn1 = expand mod alias fn_name cur_mod aliases
+          fn1 = ctx expand alias special_ff fn_name
           rewrite call lower fn1 args cur_mod locals special_ff aliases ctor_map fn_map field_map
 
 -- ── One reading of names (ADR-0031 rules 2 to 4; TASK-0121) ──
@@ -6051,7 +6012,7 @@ fn :: ctx word trie RModCtx => RNameMap RPrepWord
 -- their arity and template.
 fn :: scope name entries [RScopedFn] => [RArityEntry]
       scope name entries [] =  []
-      scope name entries ((ScopedFn _ _ (FnDef fname ps _ _) tmpl _):fs) =
+      scope name entries ((ScopedFn _ (FnDef fname ps _ _) tmpl _):fs) =
         [ArityEntry (ident base name fname) (fn def arity ps) tmpl] :: (scope name entries fs)
 
 -- The names a module sees: those that resolve from it (its own, its imports);
@@ -6365,27 +6326,27 @@ fn :: rewrite and merge fns next [RScopedFn] String RModCtx [RModCtxEntry] RRewr
         rewrite and merge fns cached fs cached_m cached_sp cache env rev_acc seen_fns
 
 fn :: rewrite and merge fn step [RScopedFn] RScopedFn RModCtx [RModCtxEntry] RRewriteEnv [RFnDef] (RNameMap Bool) => [RFnDef]
-      rewrite and merge fn step fs (ScopedFn m in_lib (FnDef fname ps ret cs) tmpl _) sp1 cache1 env rev_acc seen_fns =
+      rewrite and merge fn step fs (ScopedFn (Scope m f _) (FnDef fname ps ret cs) tmpl _) sp1 cache1 env rev_acc seen_fns =
         fdef1 = rewrite scoped fn m fname ps ret cs sp1 env
         acc_pair0 = merge fn def scoped fast rev_acc seen_fns fdef1
         acc_pair = add opaque errors (opaque errors of fn m fname fdef1 env) acc_pair0
-        rewrite and merge fns next fs m sp1 cache1 env acc_pair
+        rewrite and merge fns next fs f sp1 cache1 env acc_pair
 
 fn :: rewrite and merge fn step pair [RScopedFn] RScopedFn (RModCtx, [RModCtxEntry]) RRewriteEnv [RFnDef] (RNameMap Bool) => [RFnDef]
       rewrite and merge fn step pair fs sf (sp1, cache1) env rev_acc seen_fns =
         rewrite and merge fn step fs sf sp1 cache1 env rev_acc seen_fns
 
-fn :: rewrite env mod ctx String RRewriteEnv [RModCtxEntry] => RModCtx [RModCtxEntry]
-      rewrite env mod ctx m (RewriteEnv base_ctx _ aliases _ _ _ _) cache =
-        get or compute mod ctx m aliases base_ctx cache
+fn :: rewrite env mod ctx RScope RRewriteEnv [RModCtxEntry] => RModCtx [RModCtxEntry]
+      rewrite env mod ctx sc (RewriteEnv base_ctx _ aliases _ _ _ _) cache =
+        get or compute mod ctx sc aliases base_ctx cache
 
 fn :: rewrite and merge fns cached [RScopedFn] String RModCtx [RModCtxEntry] RRewriteEnv [RFnDef] (RNameMap Bool) => [RFnDef]
       rewrite and merge fns cached [] _ _ _ _ rev_acc _ = list reverse rev_acc
       rewrite and merge fns cached (sf:fs) cached_m cached_sp cache env rev_acc seen_fns =
-        | (scoped fn mod sf) == cached_m =>
+        | (scope file (scoped fn scope sf)) == cached_m =>
           rewrite and merge fn step fs sf cached_sp cache env rev_acc seen_fns
         | otherwise =>
-          rewrite and merge fn step pair fs sf (rewrite env mod ctx (scoped fn mod sf) env cache) env rev_acc seen_fns
+          rewrite and merge fn step pair fs sf (rewrite env mod ctx (scoped fn scope sf) env cache) env rev_acc seen_fns
 
 fn :: resolve scoped state finish ([RTypeDef], [RModCtxEntry]) [RScopedFn] RModCtx [String] [String] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName] [RFnDef] [RDeclPlace] => RProgram
       resolve scoped state finish (tys_out, cache1) s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs type_places =
@@ -6436,7 +6397,7 @@ fn :: without opaque markers [RScopedType] => [RScopedType]
 
 fn :: opaque decls of [RScopedType] => [RModAlias]
       opaque decls of [] = []
-      opaque decls of ((ScopedType m True (TypeDef "__opaque__" _ ((TypeVariant tname _):_) _) _):ts) =
+      opaque decls of ((ScopedType (Scope m _ _) True (TypeDef "__opaque__" _ ((TypeVariant tname _):_) _) _):ts) =
         [ModAlias m tname] :: (opaque decls of ts)
       opaque decls of (_:ts) = opaque decls of ts
 
@@ -6452,40 +6413,12 @@ fn :: finish parse items mod ([RScopedFn], [RScopedType], [RModAlias]) => [RScop
       finish parse items mod (s_fns, s_tys, aliases) =
         (list reverse s_fns, list reverse s_tys, aliases)
 
-fn :: attach opt file String String => String
-      attach opt file base "" = base
-      attach opt file base f  = base + "|" + f
+-- ── The scope of a declaration (ADR-0036 point 6) ───────────
+fn :: scope mod RScope => String
+      scope mod (Scope m _ _) =  m
 
-fn :: set file on stack String [String] => [String]
-      set file on stack fpath []     =  ["|" + fpath]
-      set file on stack fpath (m:ms) =  [attach opt file (strip pipe file m 0 (str len m)) fpath] :: ms
-
--- The import of a file whose module is known is of that module; the base name alone (`db`) may
--- be the name of files of other packages too.
--- ── A module is known by its file (ADR-0030) ──
--- A file of the project is entered with a key of its own: its base name when no other file was
--- entered with it, else the base name with a number (`router__2`). Up to 1.1.24 the key was the
--- base name alone, so `app/router` and `forum/router` were one module, and the `module :: forum`
--- line of the second made the first one `forum` too (FINDINGS A60, RG-126). Not chosen: the whole
--- path as the key, which changes every canonical name, also those of the bundles built before.
-
-fn :: free mod key String Int [RModAlias] => String
-      free mod key mname n aliases =
-        cand = mname + "__" + (int to str n)
-        (lookup str map aliases ("__base__:" + cand)) ->
-          | "" => cand
-          | otherwise => free mod key mname (n + 1) aliases
-
-fn :: pick file mod key String String String String [RModAlias] => String
-      pick file mod key mname fpath known owner aliases =
-        | known != "" => known
-        | owner == "" or owner == fpath => mname
-        | otherwise => free mod key mname 2 aliases
-
--- The key of the file at `fpath`, whose base name is `mname`.
-fn :: file mod key String String [RModAlias] => String
-      file mod key mname fpath aliases =
-        pick file mod key mname fpath (lookup str map aliases ("__key__:" + fpath)) (lookup str map aliases ("__base__:" + mname)) aliases
+fn :: scope file RScope => String
+      scope file (Scope _ f _) =  f
 
 fn :: has alias pair [RModAlias] String String => Bool
       has alias pair [] _ _ = False
@@ -6498,120 +6431,68 @@ fn :: add alias unique String String [RModAlias] => [RModAlias]
         | has alias pair aliases tk tv => aliases
         | otherwise => aliases :: [ModAlias tk tv]
 
-fn :: record file key String String [RModAlias] => [RModAlias]
-      record file key key fpath aliases =  add alias unique ("__key__:" + fpath) key (add alias unique ("__base__:" + key) fpath aliases)
-
-fn :: cur mod of stack [String] => String
-      cur mod of stack []       =  ""
-      cur mod of stack (m:_)    =  strip enter colon m
-
-fn :: pop mod stack [String] => [String]
-      pop mod stack []       =  []
-      pop mod stack (_:ms)   =  ms
-
--- The module a file of the project turned out to be (its `module ::` line, or its base name).
-fn :: record file module String String [RModAlias] => [RModAlias]
-      record file module "" _ aliases = aliases
-      record file module _ "" aliases = aliases
-      record file module path m aliases =  add alias unique ("__file__:" + path) (strip enter colon m) aliases
-
-fn :: extract pipe file String Int Int => String
-      extract pipe file s pos len =
-        | pos >= len => ""
-        | (str char at s pos) == 124 => str slice s (pos + 1) len
-        | otherwise => extract pipe file s (pos + 1) len
-
-fn :: cur file of stack [String] => String
-      cur file of stack []      =  ""
-      cur file of stack (m:ms) =
-        | (extract pipe file m 0 (str len m)) != "" => extract pipe file m 0 (str len m)
-        | otherwise => cur file of stack ms
-
 -- `import prelude` names the prelude, which every program has already (FR-COMP-024): it reads no
 -- file and does nothing. Up to 1.1.22 a fixed list of the names of the files of the compiler was
 -- read like this, and their text was put into the root of the program (ADR-0027).
 fn :: is prelude spec String => Bool
       is prelude spec s =  s == "prelude"
 
-fn :: add mod import step String String [RModAlias] => [RModAlias]
-      add mod import step ikey tkey aliases =
-        | ikey == tkey => aliases
-        | otherwise => add alias unique ("__imp__:" + ikey) tkey aliases
+-- ── The name of a module (ADR-0036 point 3) ─────────────────
+-- The words of a `module ::` line (its tokens after `::`), or [] when one of them is not a word.
+-- The name of a module is words, as the name of a function is, and its words are joined as any
+-- name: `module :: pub internals` is `pub_internals`, the stem of its file. Up to 1.1.39 the module
+-- was the first word of the line and the others were not read: `module :: pub internals` was the
+-- module `pub` (RG-120, FINDINGS A102).
+fn :: module line words [RToken] [String] => [String]
+      module line words [] acc =  list reverse acc
+      module line words (TokEof:_) acc =  list reverse acc
+      module line words ((TokNewline _):_) acc =  list reverse acc
+      module line words ((TokIdent w):rest) acc =
+        | (w != "") and (not (str contains w ".")) => module line words rest ([w] :: acc)
+        | otherwise => []
+      module line words _ _ =  []
 
-fn :: add mod import String String [RModAlias] => [RModAlias]
-      add mod import _ "" aliases = aliases
-      add mod import cur_mod target aliases =
-        | is prelude spec target => aliases
-        | otherwise => add mod import step (mod key of cur_mod) (strip enter colon target) aliases
+fn :: module line is words [RToken] => Bool
+      module line is words ts =  (list len (module line words ts [])) > 0
 
-fn :: has any str [String] => Bool
-      has any str []    = False
-      has any str (_:_) = True
+fn :: joined words [String] => String
+      joined words [] =  ""
+      joined words (w:[]) =  w
+      joined words (w:ws) =  w + "_" + (joined words ws)
 
-fn :: record exit import Bool [String] String String [RModAlias] => [RModAlias]
-      record exit import in_lib rest_stack parent_mod child_mod aliases =
-        | ((not in_lib) or (has any str rest_stack)) and (child_mod != "") =>
-          add mod import parent_mod child_mod aliases
-        | otherwise => aliases
+-- The module a `module ::` line names; `main` and `root` name the root of the program (""); a line
+-- whose name is not words names none ("__none__": the file keeps its key, and the module pass says
+-- the line is wrong).
+fn :: module line name [RToken] => String
+      module line name ts =  (joined words (module line words ts [])) ->
+        | "" => "__none__"
+        | "main" => ""
+        | "root" => ""
+        | m => m
 
--- The module of the file at `path`: the one it turned out to be (`module ::`, recorded at its end),
--- else its key (a file still being read, in a cycle), else the name of the import.
-fn :: module of file String String [RModAlias] => String
-      module of file path target aliases =
-        default if empty (default if empty (lookup str map aliases ("__file__:" + path)) (lookup str map aliases ("__key__:" + path))) target
+-- ── The imports of a file (ADR-0036 point 5) ────────────────
+-- An import holds in the file where it is written: the file sees the module of each (`__imp__:` and
+-- the path of the file), and knows it by the name the import gives it (`as`, else the last word of
+-- the spec) when that name is not the module's (`<path>.<name>`). The imports of the other files of
+-- the module, and those of the modules imported, are not seen (decided by the user on 2026-12-11, as
+-- Scala does). Up to 1.1.39 the imports were kept under the name of the module, so each file of a
+-- module saw the imports of all of them (RG-120, FINDINGS A102).
+fn :: add file import String String String String [RModAlias] => [RModAlias]
+      add file import _ _ _ "" aliases =  aliases
+      add file import f own bind m aliases =
+        | m == own or (is prelude spec m) => aliases
+        | bind == "" or bind == m => add alias unique ("__imp__:" + f) m aliases
+        | otherwise => add alias unique (f + "." + bind) m (add alias unique ("__imp__:" + f) m aliases)
 
-fn :: add file import String String String [RModAlias] => [RModAlias]
-      add file import cur_mod target "" aliases =  add mod import cur_mod target aliases
-      add file import cur_mod _ m aliases =
-        | (mod key of cur_mod) == m => aliases
-        | otherwise => add alias unique ("__imp__:" + (mod key of cur_mod)) m aliases
-
--- An importer names a file without `module ::` by its base name: when the file's key is not its
--- base name, that name is an alias in the importer's scope only.
-fn :: name imported file String String String String [RModAlias] => [RModAlias]
-      name imported file cur_mod target m path aliases =
-        | m == (lookup str map aliases ("__key__:" + path)) and m != target => add alias unique ((mod key of cur_mod) + "." + target) m aliases
-        | otherwise => aliases
-
-fn :: add scoped alias String String String [RModAlias] => [RModAlias]
-      add scoped alias _ "" _ aliases = aliases
-      add scoped alias cur_mod al target aliases =
-        mk = mod key of cur_mod
-        [ModAlias (mk + "." + al) target] :: aliases
-
-fn :: set explicit mod String [String] => [String]
-      set explicit mod "main" []     =  []
-      set explicit mod "main" (m:ms) =  [attach opt file "" (extract pipe file m 0 (str len m))] :: ms
-      set explicit mod "root" []     =  []
-      set explicit mod "root" (m:ms) =  [attach opt file "" (extract pipe file m 0 (str len m))] :: ms
-      set explicit mod ""     []     =  []
-      set explicit mod ""     (m:ms) =  [attach opt file "" (extract pipe file m 0 (str len m))] :: ms
-      set explicit mod mname  []     =  [mname]
-      set explicit mod mname  (m:ms) =  [attach opt file mname (extract pipe file m 0 (str len m))] :: ms
-
-fn :: add mod rename String String [RModAlias] => [RModAlias]
-      add mod rename m1 m2 aliases =
-        | m1 == "" or m2 == "" or m1 == m2 => aliases
-        | otherwise =>
-          a1 = add alias unique ("__ren__:" + m1) m2 aliases
-          add alias unique ("__ren__:" + m2) m1 a1
-
-fn :: record enter rename [String] String [RModAlias] => [RModAlias]
-      record enter rename [] _ aliases = aliases
-      record enter rename (top_m:_) new_mod aliases =
-        | (str starts with top_m ":") and (new_mod != "") =>
-          add mod rename (strip enter colon top_m) new_mod aliases
-        | otherwise => aliases
-
--- `export m` (FR-COMP-032): the module offers the names of `m`, a module it imports, to those
--- that import it.
-fn :: add mod export String String [RModAlias] => [RModAlias]
+-- `export m` (FR-COMP-032): the module offers the names of `m`, a module its file imports, known in
+-- that file by that name.
+fn :: add mod export RScope String [RModAlias] => [RModAlias]
       add mod export _ "" aliases = aliases
-      add mod export cur_mod target aliases =  add alias unique ("__exp__:" + (mod key of cur_mod)) (strip enter colon target) aliases
+      add mod export sc target aliases =  add alias unique ("__exp__:" + (mod key of (scope mod sc))) (export target sc target aliases) aliases
 
--- `export m` names the module the importer knows as `m`: its alias in the importer's scope, if any.
-fn :: export target String String [RModAlias] => String
-      export target cur_mod base aliases =  default if empty (lookup str map aliases ((mod key of cur_mod) + "." + base)) base
+-- `export m` names the module the file knows as `m`: the module of its import of that name, if any.
+fn :: export target RScope String [RModAlias] => String
+      export target sc base aliases =  default if empty (lookup str map aliases ((scope file sc) + "." + base)) base
 
 fn :: ends with ext String String => Bool
       ends with ext s ext =  ((str len s) > (str len ext)) and ((str slice s ((str len s) - (str len ext)) (str len s)) == ext)
@@ -6677,14 +6558,14 @@ fn :: mod name of spec String => String
         sl = last slash idx s2 0 (str len s2) (0 - 1)
         mod name after slash s2 sl
 
-fn :: parse export after dirs [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      parse export after dirs ((TokStr spec):rest) s_fns s_tys aliases mod_stack in_lib =
-        parse items loop (skip to newline rest) s_fns s_tys (add mod export (cur mod of stack mod_stack) (export target (cur mod of stack mod_stack) (mod name of spec spec) aliases) aliases) mod_stack in_lib
-      parse export after dirs ((TokIdent target):rest) s_fns s_tys aliases mod_stack in_lib =
-        parse items loop (skip to newline rest) s_fns s_tys (add mod export (cur mod of stack mod_stack) (export target (cur mod of stack mod_stack) target aliases) aliases) mod_stack in_lib
+fn :: parse export after dirs [RToken] [RScopedFn] [RScopedType] [RModAlias] RScope => [RScopedFn] [RScopedType] [RModAlias]
+      parse export after dirs ((TokStr spec):rest) s_fns s_tys aliases scope =
+        parse items loop (skip to newline rest) s_fns s_tys (add mod export scope (mod name of spec spec) aliases) scope
+      parse export after dirs ((TokIdent target):rest) s_fns s_tys aliases scope =
+        parse items loop (skip to newline rest) s_fns s_tys (add mod export scope target aliases) scope
       -- no name after the directories: the line is read as before, as `export` and what follows
-      parse export after dirs ts s_fns s_tys aliases mod_stack in_lib =
-        parse items loop ([TokIdent "export"] :: ts) s_fns s_tys aliases mod_stack in_lib
+      parse export after dirs ts s_fns s_tys aliases scope =
+        parse items loop ([TokIdent "export"] :: ts) s_fns s_tys aliases scope
 
 -- `export dir/sub/name`: the directories are skipped and the name is read here. Up to 1.0.67
 -- `parse items loop` put the word `export` back in front of what was left for each directory:
@@ -6693,46 +6574,23 @@ fn :: skip export dirs [RToken] => [RToken]
       skip export dirs ((TokIdent _):TokSlash:rest) =  skip export dirs rest
       skip export dirs ts =  ts
 
-fn :: parse import target toks [RToken] String => String
-      parse import target toks [] last_spec = mod name of spec last_spec
-      parse import target toks (TokEof:_) last_spec = mod name of spec last_spec
-      parse import target toks ((TokNewline _):_) last_spec = mod name of spec last_spec
-      parse import target toks ((TokIdent "as"):_) last_spec = mod name of spec last_spec
-      parse import target toks ((TokIdent s):rest) _ = parse import target toks rest s
-      parse import target toks ((TokStr s):rest) _ = parse import target toks rest s
-      parse import target toks (_:rest) last_spec = parse import target toks rest last_spec
-
-fn :: parse import alias tok [RToken] => String
-      parse import alias tok [] = ""
-      parse import alias tok (TokEof:_) = ""
-      parse import alias tok ((TokNewline _):_) = ""
-      parse import alias tok ((TokIdent "as"):(TokIdent al):_) = al
-      parse import alias tok (_:rest) = parse import alias tok rest
-
-fn :: parse inline import [RToken] String [RModAlias] => [RModAlias]
-      parse inline import ts cur_mod aliases =
-        target = parse import target toks ts ""
-        al = parse import alias tok ts
-        a1 = add mod import cur_mod target aliases
-        add scoped alias cur_mod al target a1
-
 fn :: has non eof tok [RToken] => Bool
       has non eof tok [] = False
       has non eof tok (TokEof:_) = False
       has non eof tok ((TokNewline _):rest) = has non eof tok rest
       has non eof tok (_:_) = True
 
-fn :: continue after rem [RToken] ([RScopedFn], [RScopedType], [RModAlias]) [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      continue after rem after_chunk (s_fns1, s_tys1, aliases1) mod_stack in_lib =
-        parse items loop after_chunk s_fns1 s_tys1 aliases1 mod_stack in_lib
+fn :: continue after rem [RToken] ([RScopedFn], [RScopedType], [RModAlias]) RScope => [RScopedFn] [RScopedType] [RModAlias]
+      continue after rem after_chunk (s_fns1, s_tys1, aliases1) scope =
+        parse items loop after_chunk s_fns1 s_tys1 aliases1 scope
 
-fn :: drain rem chunk [RToken] [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      drain rem chunk rem_chunk after_chunk s_fns s_tys aliases mod_stack in_lib =
+fn :: drain rem chunk [RToken] [RToken] [RScopedFn] [RScopedType] [RModAlias] RScope => [RScopedFn] [RScopedType] [RModAlias]
+      drain rem chunk rem_chunk after_chunk s_fns s_tys aliases scope =
         | has non eof tok rem_chunk =>
-          rem_res = parse items loop rem_chunk s_fns s_tys aliases mod_stack in_lib
-          continue after rem after_chunk rem_res mod_stack in_lib
+          rem_res = parse items loop rem_chunk s_fns s_tys aliases scope
+          continue after rem after_chunk rem_res scope
         | otherwise =>
-          parse items loop after_chunk s_fns s_tys aliases mod_stack in_lib
+          parse items loop after_chunk s_fns s_tys aliases scope
 
 -- The template of a declaration: for each place of its header, False for a word of the name and
 -- True for an operand (`add Int to Int` gives [False, True, False, True]). A call matches it with
@@ -6744,11 +6602,6 @@ fn :: decl template [RToken] => [Bool]
       decl template (TokFn:TokColonColon:rest) =  header template (scan op header rest [] [] [])
       decl template (TokOp:TokColonColon:rest) =  header template (scan op header rest [] [] [])
       decl template ts =  header template (scan op header ts [] [] [])
-
-fn :: parse items after fn mod (RFnDef, [RToken]) [Bool] [RToken] [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      parse items after fn mod (fdef, rem_chunk) tmpl chunk after_chunk s_fns s_tys aliases mod_stack in_lib =
-        cur_mod = cur mod of stack mod_stack
-        drain rem chunk rem_chunk after_chunk ([ScopedFn cur_mod in_lib fdef tmpl chunk] :: s_fns) s_tys aliases mod_stack in_lib
 
 fn :: scan op type slot [String] [String] [Bool] (String, [RToken]) => [String] [String] [Bool] [RToken]
       scan op type slot words params tmpl (ty_str, rest) =
@@ -6948,15 +6801,18 @@ fn :: parse fn decl [RToken] => RFnDef [RToken]
       parse fn decl (_:rest) =  (FnDef "unknown" [] "()" [], rest)
       parse fn decl []       =  (FnDef "unknown" [] "()" [], [])
 
-fn :: parse chunk fn ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      parse chunk fn (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (parse fn decl chunk) (decl template chunk) chunk after_chunk s_fns s_tys aliases mod_stack in_lib
+fn :: parse items after fn mod (RFnDef, [RToken]) [Bool] [RToken] [RToken] [RScopedFn] [RScopedType] [RModAlias] RScope => [RScopedFn] [RScopedType] [RModAlias]
+      parse items after fn mod (fdef, rem_chunk) tmpl chunk after_chunk s_fns s_tys aliases scope =
+        drain rem chunk rem_chunk after_chunk ([ScopedFn scope fdef tmpl chunk] :: s_fns) s_tys aliases scope
+
+fn :: parse chunk fn ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] RScope => [RScopedFn] [RScopedType] [RModAlias]
+      parse chunk fn (chunk, after_chunk) s_fns s_tys aliases scope =
+        parse items after fn mod (parse fn decl chunk) (decl template chunk) chunk after_chunk s_fns s_tys aliases scope
 
 fn :: is top chunk boundary [RToken] => Bool
       is top chunk boundary [] = True
       is top chunk boundary (TokEof:_) = True
       is top chunk boundary (TokAt:_) = True
-      is top chunk boundary ((TokIdent "RGC1"):_) = True
       is top chunk boundary ts = is top decl start ts
 
 fn :: split top decl chunk nl [RToken] [RToken] => [RToken] [RToken]
@@ -6985,19 +6841,19 @@ fn :: parse op decl [RToken] => RFnDef [RToken]
         hdr = scan op header ts [] [] []
         finish op header hdr
 
-fn :: parse chunk op ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      parse chunk op (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (parse op decl chunk) (decl template chunk) chunk after_chunk s_fns s_tys aliases mod_stack in_lib
+fn :: parse chunk op ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] RScope => [RScopedFn] [RScopedType] [RModAlias]
+      parse chunk op (chunk, after_chunk) s_fns s_tys aliases scope =
+        parse items after fn mod (parse op decl chunk) (decl template chunk) chunk after_chunk s_fns s_tys aliases scope
 
-fn :: add scoped fndefs [RFnDef] String Bool [RScopedFn] => [RScopedFn]
-      add scoped fndefs [] _ _ acc = acc
-      add scoped fndefs (f:fs) cur_mod in_lib acc =
-        add scoped fndefs fs cur_mod in_lib ([ScopedFn cur_mod in_lib f [] []] :: acc)
+fn :: add scoped fndefs [RFnDef] RScope [RScopedFn] => [RScopedFn]
+      add scoped fndefs [] _ acc = acc
+      add scoped fndefs (f:fs) scope acc =
+        add scoped fndefs fs scope ([ScopedFn scope f [] []] :: acc)
 
-fn :: parse items after fndefs mod ([RFnDef], [RToken]) [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      parse items after fndefs mod (new_fns, rem_chunk) after_chunk s_fns s_tys aliases mod_stack in_lib =
-        cur_mod = cur mod of stack mod_stack
-        drain rem chunk rem_chunk after_chunk (add scoped fndefs new_fns cur_mod in_lib s_fns) s_tys aliases mod_stack in_lib
+fn :: parse items after fndefs mod ([RFnDef], [RToken]) [RToken] [RScopedFn] [RScopedType] [RModAlias] RScope => [RScopedFn] [RScopedType] [RModAlias]
+      parse items after fndefs mod (new_fns, rem_chunk) after_chunk s_fns s_tys aliases scope =
+        cur_mod = scope mod scope
+        drain rem chunk rem_chunk after_chunk (add scoped fndefs new_fns scope s_fns) s_tys aliases scope
 
 fn :: skip hardware fields [RToken] => [RToken]
       skip hardware fields ((TokNewline _):rest) =  skip hardware fields rest
@@ -7013,25 +6869,25 @@ fn :: parse hardware decl [RToken] => [RFnDef] [RToken]
       parse hardware decl ts =
         ([FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at ts "'hardware ::' was removed in 1.0.52: write each address as a function that gives a number, as in 'fn :: uart0 => Int'")]], skip hardware fields (skip to newline ts))
 
-fn :: parse chunk hw ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      parse chunk hw (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fndefs mod (parse hardware decl chunk) after_chunk s_fns s_tys aliases mod_stack in_lib
+fn :: parse chunk hw ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] RScope => [RScopedFn] [RScopedType] [RModAlias]
+      parse chunk hw (chunk, after_chunk) s_fns s_tys aliases scope =
+        parse items after fndefs mod (parse hardware decl chunk) after_chunk s_fns s_tys aliases scope
 
 -- `cpu op ::` was the declaration of 1.0.47 to 1.0.51.
-fn :: parse chunk cpu op ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      parse chunk cpu op (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "'cpu op ::' is 'arch ::' from 1.0.52, and from 1.0.53 a variant is written 'on x64' and an instruction 'cpu aesenc', without quotes")], []) [] chunk after_chunk s_fns s_tys aliases mod_stack in_lib
+fn :: parse chunk cpu op ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] RScope => [RScopedFn] [RScopedType] [RModAlias]
+      parse chunk cpu op (chunk, after_chunk) s_fns s_tys aliases scope =
+        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "'cpu op ::' is 'arch ::' from 1.0.52, and from 1.0.53 a variant is written 'on x64' and an instruction 'cpu aesenc', without quotes")], []) [] chunk after_chunk s_fns s_tys aliases scope
 
 -- `agent :: name = ...` was removed in 1.0.54: an `idem ::` function without arguments gives the
 -- same agent every time it is called (FR-COMP-035).
-fn :: parse chunk agent ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      parse chunk agent (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "'agent ::' was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', as in 'idem :: audit => SinkAgent Int [Int]'")], []) [] chunk after_chunk s_fns s_tys aliases mod_stack in_lib
+fn :: parse chunk agent ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] RScope => [RScopedFn] [RScopedType] [RModAlias]
+      parse chunk agent (chunk, after_chunk) s_fns s_tys aliases scope =
+        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "'agent ::' was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', as in 'idem :: audit => SinkAgent Int [Int]'")], []) [] chunk after_chunk s_fns s_tys aliases scope
 
-fn :: parse items after type mod Bool [RToken] (RTypeDef, [RToken]) [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      parse items after type mod is_exp chunk (tdef, rem_chunk) after_chunk s_fns s_tys aliases mod_stack in_lib =
-        cur_mod = cur mod of stack mod_stack
-        drain rem chunk rem_chunk after_chunk s_fns ([ScopedType cur_mod is_exp tdef chunk] :: s_tys) aliases mod_stack in_lib
+fn :: parse items after type mod Bool [RToken] (RTypeDef, [RToken]) [RToken] [RScopedFn] [RScopedType] [RModAlias] RScope => [RScopedFn] [RScopedType] [RModAlias]
+      parse items after type mod is_exp chunk (tdef, rem_chunk) after_chunk s_fns s_tys aliases scope =
+        cur_mod = scope mod scope
+        drain rem chunk rem_chunk after_chunk s_fns ([ScopedType scope is_exp tdef chunk] :: s_tys) aliases scope
 
 fn :: subst one tparam str String String String => String
       subst one tparam str ty_s tp letter =
@@ -7195,24 +7051,24 @@ fn :: parse type decl [RToken] => RTypeDef [RToken]
       parse type decl (_:rest) =  (TypeDef "Unknown" [] [] [], skip to newline rest)
       parse type decl []       =  (TypeDef "Unknown" [] [] [], [])
 
-fn :: parse chunk type Bool ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      parse chunk type is_exp (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =  (parse type decl chunk) ->
+fn :: parse chunk type Bool ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] RScope => [RScopedFn] [RScopedType] [RModAlias]
+      parse chunk type is_exp (chunk, after_chunk) s_fns s_tys aliases scope =  (parse type decl chunk) ->
         -- A type is a record or constructors (docs/lang/spec.md, "Algebraic Data Types"). Up to 1.1.33
         -- anything else (`type Pair = (Int, Int)`, `type T`) became a type `Unknown` with no word, and
         -- the uses of `Pair` said what did not fit (FINDINGS A104).
         | (TypeDef _ _ _ fields, _) and (syntax error of fields fields) != "" =>
-          parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (syntax error of fields fields)])], []) [] chunk after_chunk s_fns s_tys aliases mod_stack in_lib
+          parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (syntax error of fields fields)])], []) [] chunk after_chunk s_fns s_tys aliases scope
         | (TypeDef "Unknown" _ _ _, _) =>
-          parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "a type is a record ('type Point = x: Int, y: Int') or constructors ('type Shape = Circle Int | Empty'), and this declaration is neither: a type has no other name (no alias), so write the record or the constructors")], []) [] chunk after_chunk s_fns s_tys aliases mod_stack in_lib
-        | res => parse items after type mod is_exp chunk res after_chunk s_fns s_tys aliases mod_stack in_lib
+          parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "a type is a record ('type Point = x: Int, y: Int') or constructors ('type Shape = Circle Int | Empty'), and this declaration is neither: a type has no other name (no alias), so write the record or the constructors")], []) [] chunk after_chunk s_fns s_tys aliases scope
+        | res => parse items after type mod is_exp chunk res after_chunk s_fns s_tys aliases scope
 
 fn :: syntax error of fields [RField] => String
       syntax error of fields [] =  ""
       syntax error of fields ((TypeField "__syntax_error__" msg _):_) =  msg
       syntax error of fields (_:fs) =  syntax error of fields fs
 
-fn :: opaque marker String String => RScopedType
-      opaque marker m tname =  ScopedType m True (TypeDef "__opaque__" [] [TypeVariant tname []] []) []
+fn :: opaque marker RScope String => RScopedType
+      opaque marker scope tname =  ScopedType scope True (TypeDef "__opaque__" [] [TypeVariant tname []] []) []
 
 fn :: line has colon colon [RToken]          => Bool
       line has colon colon []                =  False
@@ -7221,13 +7077,13 @@ fn :: line has colon colon [RToken]          => Bool
       line has colon colon (TokColonColon:_) =  True
       line has colon colon (_:ts)            =  line has colon colon ts
 
-fn :: parse chunk bare ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      parse chunk bare (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
-        parse items after fn mod (parse bare decl chunk) (decl template chunk) chunk after_chunk s_fns s_tys aliases mod_stack in_lib
+fn :: parse chunk bare ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlias] RScope => [RScopedFn] [RScopedType] [RModAlias]
+      parse chunk bare (chunk, after_chunk) s_fns s_tys aliases scope =
+        parse items after fn mod (parse bare decl chunk) (decl template chunk) chunk after_chunk s_fns s_tys aliases scope
 
 fn :: last scoped fn in mod [RScopedFn] String String => String
       last scoped fn in mod [] _ acc = acc
-      last scoped fn in mod ((ScopedFn m _ (FnDef fname _ _ _) _ _):rest) target acc =
+      last scoped fn in mod ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ _):rest) target acc =
         | m == target and fname != "__syntax_error__" => fname
         | otherwise => last scoped fn in mod rest target acc
 
@@ -7280,110 +7136,65 @@ fn :: tok tail [RToken] => [RToken]
       tok tail (_:ts)   =  ts
       tok tail []       =  []
 
-fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      parse items loop []                 s_fns s_tys aliases _         _      =  (s_fns, s_tys, aliases)
-      parse items loop (TokEof:_)         s_fns s_tys aliases _         _      =  (s_fns, s_tys, aliases)
-      parse items loop ((TokNewline _):rest)  s_fns s_tys aliases mod_stack in_lib =  parse items loop rest s_fns s_tys aliases mod_stack in_lib
-      parse items loop (TokAt:(TokIdent "__rg_user_src__"):rest) s_fns s_tys aliases _ _ =
-        parse items loop (skip to newline rest) s_fns s_tys aliases [] False
-      parse items loop (TokAt:(TokIdent "__rg_file__"):(TokStr fpath):rest) s_fns s_tys aliases mod_stack in_lib =
-        parse items loop (skip to newline rest) s_fns s_tys aliases (set file on stack fpath mod_stack) in_lib
-      parse items loop (TokAt:(TokIdent "__rg_mod_enter__"):(TokIdent mname):(TokStr fpath):rest) s_fns s_tys aliases mod_stack in_lib =
-        key = file mod key mname fpath aliases
-        parse items loop (skip to newline rest) s_fns s_tys (record file key key fpath aliases) ([attach opt file (":" + key) fpath] :: mod_stack) in_lib
-      parse items loop (TokAt:(TokIdent "__rg_mod_enter__"):(TokIdent mname):rest) s_fns s_tys aliases mod_stack in_lib =
-        parse items loop (skip to newline rest) s_fns s_tys aliases ([":" + mname] :: mod_stack) in_lib
-      parse items loop (TokAt:(TokIdent "__rg_mod_exit__"):rest) s_fns s_tys aliases mod_stack in_lib =
-        child_mod = cur mod of stack mod_stack
-        rest_stack = pop mod stack mod_stack
-        parent_mod = cur mod of stack rest_stack
-        aliases1 = record file module (cur file of stack mod_stack) child_mod (record exit import in_lib rest_stack parent_mod child_mod aliases)
-        parse items loop (skip to newline rest) s_fns s_tys aliases1 rest_stack in_lib
-      parse items loop (TokAt:(TokIdent "__rg_mod_import__"):(TokIdent target):(TokStr path):rest) s_fns s_tys aliases mod_stack in_lib =
-        cur_mod = cur mod of stack mod_stack
-        m = module of file path target aliases
-        parse items loop (skip to newline rest) s_fns s_tys (add file import cur_mod target m (name imported file cur_mod target m path aliases)) mod_stack in_lib
-      parse items loop (TokAt:(TokIdent "__rg_mod_import__"):(TokIdent target):rest) s_fns s_tys aliases mod_stack in_lib =
-        cur_mod = cur mod of stack mod_stack
-        parse items loop (skip to newline rest) s_fns s_tys (add mod import cur_mod target aliases) mod_stack in_lib
-      parse items loop (TokAt:(TokIdent "__rg_mod_alias__"):(TokIdent al):(TokIdent target):(TokStr path):rest) s_fns s_tys aliases mod_stack in_lib =
-        cur_mod = cur mod of stack mod_stack
-        m = module of file path target aliases
-        aliases1 = add scoped alias cur_mod al m (add mod import cur_mod m aliases)
-        parse items loop (skip to newline rest) s_fns s_tys aliases1 mod_stack in_lib
-      parse items loop (TokAt:(TokIdent "__rg_mod_alias__"):(TokIdent al):(TokIdent target):rest) s_fns s_tys aliases mod_stack in_lib =
-        cur_mod = cur mod of stack mod_stack
-        aliases1 = add scoped alias cur_mod al target (add mod import cur_mod target aliases)
-        parse items loop (skip to newline rest) s_fns s_tys aliases1 mod_stack in_lib
-      -- the other marker lines of the loader (`@__rg_at__ n`) are read by the lexer for the places; a
-      -- line of the program that starts with `@` is no declaration, and is said where it is (up to
-      -- 1.1.34 it was skipped with no word, FINDINGS E20)
-      parse items loop (TokAt:rest)       s_fns s_tys aliases mod_stack in_lib =  rest ->
-        | (TokIdent w):_ and str starts with w "__rg_" => parse items loop (skip to newline rest) s_fns s_tys aliases mod_stack in_lib
+fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] RScope => [RScopedFn] [RScopedType] [RModAlias]
+      parse items loop []                 s_fns s_tys aliases _      =  (s_fns, s_tys, aliases)
+      parse items loop (TokEof:_)         s_fns s_tys aliases _      =  (s_fns, s_tys, aliases)
+      parse items loop ((TokNewline _):rest)  s_fns s_tys aliases scope =  parse items loop rest s_fns s_tys aliases scope
+      -- a line of the program that starts with `@` is no declaration, and is said where it is (up to
+      -- 1.1.34 it was skipped with no word, FINDINGS E20; up to 1.1.39 the lines `@__rg_...` of the
+      -- loader were skipped here, ADR-0036)
+      parse items loop (TokAt:rest)       s_fns s_tys aliases scope =
+        err_fn = FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at ([TokAt] :: rest) "a line that starts with '@' is no declaration: a declaration starts with 'fn ::', 'op ::', 'type', 'import' or 'module ::'")]
+        parse items loop (skip to newline rest) ([ScopedFn scope err_fn [] []] :: s_fns) s_tys aliases scope
+      -- The module of the file was read with its imports, before this pass (`file module`, ADR-0036
+      -- point 3): here the line is only said wrong when its name is not words.
+      parse items loop ((TokIdent "module"):TokColonColon:rest) s_fns s_tys aliases scope =
+        | module line is words rest => parse items loop (skip to newline rest) s_fns s_tys aliases scope
         | otherwise =>
-          err_fn = FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at ([TokAt] :: rest) "a line that starts with '@' is no declaration: a declaration starts with 'fn ::', 'op ::', 'type', 'import' or 'module ::'")]
-          parse items loop (skip to newline rest) ([ScopedFn (cur mod of stack mod_stack) in_lib err_fn [] []] :: s_fns) s_tys aliases mod_stack in_lib
-      parse items loop ((TokIdent "RGC1"):rest) s_fns s_tys aliases mod_stack in_lib =
-        parse items loop (skip to newline rest) s_fns s_tys aliases mod_stack in_lib
-      parse items loop ((TokIdent "module"):TokColonColon:(TokIdent mname):rest) s_fns s_tys aliases mod_stack in_lib =
-        new_stack = set explicit mod mname mod_stack
-        new_mod = cur mod of stack new_stack
-        aliases1 = record enter rename mod_stack new_mod aliases
-        parse items loop (skip to newline rest) s_fns s_tys aliases1 new_stack in_lib
-      parse items loop ((TokIdent "export"):(TokIdent _):TokSlash:rest) s_fns s_tys aliases mod_stack in_lib =
-        parse export after dirs (skip export dirs rest) s_fns s_tys aliases mod_stack in_lib
-      parse items loop ((TokIdent "export"):(TokStr spec):rest) s_fns s_tys aliases mod_stack in_lib =
-        parse items loop (skip to newline rest) s_fns s_tys (add mod export (cur mod of stack mod_stack) (export target (cur mod of stack mod_stack) (mod name of spec spec) aliases) aliases) mod_stack in_lib
-      parse items loop ((TokIdent "export"):(TokIdent target):rest) s_fns s_tys aliases mod_stack in_lib =
-        parse items loop (skip to newline rest) s_fns s_tys (add mod export (cur mod of stack mod_stack) target aliases) mod_stack in_lib
-      parse items loop (TokImport:rest)   s_fns s_tys aliases mod_stack in_lib =
-        cur_mod = cur mod of stack mod_stack
-        parse items loop (skip to newline rest) s_fns s_tys (parse inline import rest cur_mod aliases) mod_stack in_lib
-      parse items loop (TokFn:rest)       s_fns s_tys aliases mod_stack in_lib =
-        parse chunk fn (split top decl chunk rest [TokFn]) s_fns s_tys aliases mod_stack in_lib
-      parse items loop (TokOp:rest)       s_fns s_tys aliases mod_stack in_lib =
-        parse chunk op (split top decl chunk rest [TokOp]) s_fns s_tys aliases mod_stack in_lib
-      parse items loop (TokHardware:rest) s_fns s_tys aliases mod_stack in_lib =
-        parse chunk hw (split top decl chunk rest [TokHardware]) s_fns s_tys aliases mod_stack in_lib
-      parse items loop ((TokIdent "cpu"):(TokIdent "op"):TokColonColon:rest) s_fns s_tys aliases mod_stack in_lib =
-        parse chunk cpu op (split top decl chunk rest [TokColonColon]) s_fns s_tys aliases mod_stack in_lib
-      parse items loop ((TokIdent "agent"):TokColonColon:(TokIdent name):rest) s_fns s_tys aliases mod_stack in_lib =
-        parse chunk agent (split top decl chunk rest [TokIdent name, TokColonColon, TokIdent "agent"]) s_fns s_tys aliases mod_stack in_lib
-      parse items loop ts                 s_fns s_tys aliases mod_stack in_lib =  ts ->
+          err_fn = FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at ([TokIdent "module", TokColonColon] :: rest) "the name of a module is words, as the name of a function is: 'module :: app', 'module :: pub internals' (ADR-0036)")]
+          parse items loop (skip to newline rest) ([ScopedFn scope err_fn [] []] :: s_fns) s_tys aliases scope
+      parse items loop ((TokIdent "export"):(TokIdent _):TokSlash:rest) s_fns s_tys aliases scope =
+        parse export after dirs (skip export dirs rest) s_fns s_tys aliases scope
+      parse items loop ((TokIdent "export"):(TokStr spec):rest) s_fns s_tys aliases scope =
+        parse items loop (skip to newline rest) s_fns s_tys (add mod export scope (mod name of spec spec) aliases) scope
+      parse items loop ((TokIdent "export"):(TokIdent target):rest) s_fns s_tys aliases scope =
+        parse items loop (skip to newline rest) s_fns s_tys (add mod export scope target aliases) scope
+      -- The imports of the file are the edges of the graph, read and found by the loader and kept
+      -- before this pass (`file import aliases`, ADR-0036 point 5).
+      parse items loop (TokImport:rest)   s_fns s_tys aliases scope =
+        parse items loop (skip to newline rest) s_fns s_tys aliases scope
+      parse items loop (TokFn:rest)       s_fns s_tys aliases scope =
+        parse chunk fn (split top decl chunk rest [TokFn]) s_fns s_tys aliases scope
+      parse items loop (TokOp:rest)       s_fns s_tys aliases scope =
+        parse chunk op (split top decl chunk rest [TokOp]) s_fns s_tys aliases scope
+      parse items loop (TokHardware:rest) s_fns s_tys aliases scope =
+        parse chunk hw (split top decl chunk rest [TokHardware]) s_fns s_tys aliases scope
+      parse items loop ((TokIdent "cpu"):(TokIdent "op"):TokColonColon:rest) s_fns s_tys aliases scope =
+        parse chunk cpu op (split top decl chunk rest [TokColonColon]) s_fns s_tys aliases scope
+      parse items loop ((TokIdent "agent"):TokColonColon:(TokIdent name):rest) s_fns s_tys aliases scope =
+        parse chunk agent (split top decl chunk rest [TokIdent name, TokColonColon, TokIdent "agent"]) s_fns s_tys aliases scope
+      parse items loop ts                 s_fns s_tys aliases scope =  ts ->
         | TokType:((TokIdent name):rest) and (is upper ident name) and (has type params then eq rest) =>
-          parse chunk type False (split top decl chunk rest [TokIdent name, TokType]) s_fns s_tys aliases mod_stack in_lib
+          parse chunk type False (split top decl chunk rest [TokIdent name, TokType]) s_fns s_tys aliases scope
         | (TokIdent "expand"):(TokType:((TokIdent name):rest)) and (is upper ident name) and (has type params then eq rest) =>
-          parse chunk type True (split top decl chunk rest [TokIdent name, TokType]) s_fns s_tys aliases mod_stack in_lib
+          parse chunk type True (split top decl chunk rest [TokIdent name, TokType]) s_fns s_tys aliases scope
         | (TokIdent "opaque"):(TokType:((TokIdent name):rest)) and (is upper ident name) and (has type params then eq rest) =>
-          marker = opaque marker (cur mod of stack mod_stack) name
-          parse chunk type False (split top decl chunk rest [TokIdent name, TokType]) s_fns ([marker] :: s_tys) aliases mod_stack in_lib
+          marker = opaque marker scope name
+          parse chunk type False (split top decl chunk rest [TokIdent name, TokType]) s_fns ([marker] :: s_tys) aliases scope
         | otherwise =>
           | (not (line has colon colon ts)) and (line has fat arrow ts) =>
-            parse chunk bare (split top decl chunk ts []) s_fns s_tys aliases mod_stack in_lib
+            parse chunk bare (split top decl chunk ts []) s_fns s_tys aliases scope
           | otherwise =>
-            cur_mod = cur mod of stack mod_stack
-            cur_file = cur file of stack mod_stack
+            cur_mod = scope mod scope
+            cur_file = scope file scope
             last_fn = last scoped fn in mod s_fns cur_mod ""
             tok_prev = syntax err tok preview ts 4
             loc_str = default if empty (place of tokens ts) cur_file
             err_msg = format syntax err loc loc_str tok_prev cur_mod last_fn
             err_fn = FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr err_msg])]
-            parse items loop (skip to newline (tok tail ts)) ([ScopedFn cur_mod in_lib err_fn [] []] :: s_fns) s_tys aliases mod_stack in_lib
-
-fn :: parse items mod [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      parse items mod toks s_fns s_tys aliases mod_stack in_lib =
-        finish parse items mod (parse items loop toks s_fns s_tys aliases mod_stack in_lib)
+            parse items loop (skip to newline (tok tail ts)) ([ScopedFn scope err_fn [] []] :: s_fns) s_tys aliases scope
 
 -- ── Top-Level Program Loop ────────────────────────────────── _
-
-fn :: tokens have user src marker [RToken] => Bool
-      tokens have user src marker [] = False
-      tokens have user src marker (TokAt:(TokIdent "__rg_user_src__"):_) = True
-      tokens have user src marker (_:ts) = tokens have user src marker ts
-
-fn :: parse items [RToken] [RFnDef] [RTypeDef] => RProgram (RNameMap [Bool])
-      parse items toks     _        _          =
-        parse items templated (parse items mod toks [] [] [] [] (tokens have user src marker toks))
 
 -- The program and the templates of its declarations, by the name each has after the module pass
 -- (`mk.name` when two modules declare it, else `name`): the reading of calls needs both
@@ -7394,8 +7205,8 @@ fn :: parse items templated ([RScopedFn], [RScopedType], [RModAlias]) => RProgra
 
 fn :: template map [RScopedFn] (RNameMap [Bool]) => RNameMap [Bool]
       template map [] acc =  acc
-      template map ((ScopedFn _ _ _ [] _):fs) acc =  template map fs acc
-      template map ((ScopedFn m _ (FnDef fname _ _ _) tmpl _):fs) acc =
+      template map ((ScopedFn _ _ [] _):fs) acc =  template map fs acc
+      template map ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) tmpl _):fs) acc =
         template map fs (name map put (name map put acc ((mod key of m) + "." + fname) tmpl) fname tmpl)
 
 -- A word of a declared name: a name (`name of token`) or a keyword word. Up to 1.1.36 a list of its own
@@ -7611,8 +7422,8 @@ fn :: steps report fns [RFnDef] [String] => [String]
 fn :: steps report (RProgram, (RNameMap [Bool])) => [String]
       steps report ((Program fns tys dp), tmap) =  steps report fns (normalize fns (Program fns tys dp) tmap) []
 
-fn :: steps of tokens [RToken] => [String]
-      steps of tokens toks =  steps report (parse items (expand cpu ops (drop layout marks toks []) [] True) [] [])
+fn :: steps of graph [RgFile] => [String]
+      steps of graph rgfs =  steps report (parse items templated (graph decls rgfs))
 
 fn :: rglib trim lead String Int Int => String
       rglib trim lead s pos len =
@@ -7843,9 +7654,6 @@ fn :: found path (String, String) => String
 fn :: found text (String, String) => String
       found text (_, t) =  t
 
-fn :: try read candidate paths [String] => String
-      try read candidate paths ps =  found text (try read candidate ps)
-
 fn :: rglib bundle candidates String String => [String]
       rglib bundle candidates pdir spec =
         | is library spec spec =>
@@ -7864,9 +7672,6 @@ fn :: find rglib bundle String String => String String
         | otherwise => (try read candidate (rglib bundle candidates pdir spec)) ->
           | (_, "") => try read candidate (rglib bundle candidates pdir (norm spec path spec))
           | found => found
-
-fn :: resolve rglib bundle String String => String
-      resolve rglib bundle pdir spec =  found text (find rglib bundle pdir spec)
 
 -- Each place where a module file can be, and right after it the entry file of a module folder
 -- at that place (`<place>/mod`): a module that is a folder is found wherever a module that is
@@ -7893,20 +7698,6 @@ fn :: find local rg module String String => String String
         | (_, "") => try read candidate (local rg candidate paths pdir (norm spec path spec))
         | found => found
 
-fn :: read local rg module String String => String
-      read local rg module pdir spec =  found text (find local rg module pdir spec)
-
-fn :: has local rg module String String => Bool
-      has local rg module pdir spec =
-        (read local rg module pdir spec) != ""
-
-fn :: resolve rglib clean String String => String
-      resolve rglib clean pdir   spec =
-        | is prelude spec spec => ""
-        | is library spec spec => resolve rglib bundle pdir spec
-        | has local rg module pdir spec => ""
-        | otherwise => resolve rglib bundle pdir spec
-
 fn :: rglib dir of String Int Int Int => String
       rglib dir of fpath pos len last_slash =
         | pos >= len and last_slash < 0 => "."
@@ -7914,25 +7705,13 @@ fn :: rglib dir of String Int Int Int => String
         | (str char at fpath pos) == 47 => rglib dir of fpath (pos + 1) len pos
         | otherwise => rglib dir of fpath (pos + 1) len last_slash
 
-fn :: fst str seen (String, [String]) => String
-      fst str seen (a, _)             =  a
-
--- An import line, by the one rule of what a line starts (`line decl kind`, lexer.ridgun): at column 0,
--- with no lone `=` (RG-122, FINDINGS A90: an indented clause `import line m = ...` was taken for one).
-fn :: line starts with import String Int Int => Bool
-      line starts with import s start end_p =  (line decl kind (str slice s start end_p)) == 6
-
 fn :: try find candidate path [String] => String
       try find candidate path ps =  found path (try read candidate ps)
 
-fn :: mod alias marker String String => String
-      mod alias marker "" _ = ""
-      mod alias marker alias mname = "\n@__rg_mod_alias__ " + alias + " " + mname + "\n"
-
 fn :: has same dir rglib String String => Bool
       has same dir rglib pdir spec =
-        | is library spec spec => (try read candidate paths (stem with exts (pdir + "/" + (strip module ext spec)) (library exts))) != ""
-        | otherwise => (try read candidate paths (stem with exts (pdir + "/" + spec) (library exts))) != ""
+        | is library spec spec => (found text (try read candidate (stem with exts (pdir + "/" + (strip module ext spec)) (library exts)))) != ""
+        | otherwise => (found text (try read candidate (stem with exts (pdir + "/" + spec) (library exts)))) != ""
 
 fn :: child pdir step String String Int => String
       child pdir step pdir s2 sl =
@@ -7946,129 +7725,6 @@ fn :: child pdir for spec String String => String
         s2 = norm spec path s1
         sl = last slash idx s2 0 (str len s2) (0 - 1)
         child pdir step pdir s2 sl
-
-fn :: add inline mod seen String [String] => [String]
-      add inline mod seen "" seen = seen
-      add inline mod seen m  seen = [m] :: seen
-
-fn :: line starts with module String Int Int => Bool
-      line starts with module s start end_p =  (line decl kind (str slice s start end_p)) == 4
-
-fn :: extract line mod after String => String
-      extract line mod after line =
-        | str starts with line "module ::" => rglib trim (str slice line 9 (str len line))
-        | otherwise => ""
-
-fn :: extract line module name String Int Int => String
-      extract line module name s start end_p =
-        | not (line starts with module s start end_p) => ""
-        | otherwise => extract line mod after (rglib trim (str slice s start end_p))
-
-fn :: find local rg module path String String => String
-      find local rg module path pdir spec =  found path (find local rg module pdir spec)
-
-fn :: mod import marker String => String
-      mod import marker "" = ""
-      mod import marker mname = "\n@__rg_mod_import__ " + mname + "\n"
-
--- The import of a file of the project says which file: two files of one base name in two folders
--- (`store/db` and a library's `db`) are two modules, and the import is of that one alone.
-fn :: mod import marker at String String => String
-      mod import marker at "" _ = ""
-      mod import marker at mname "" = mod import marker mname
-      mod import marker at mname path = "\n@__rg_mod_import__ " + mname + " \"" + path + "\"\n"
-
--- The alias of an import of a file of the project, with its path: the alias names the module of
--- that file, not of another file of the same base name (ADR-0030).
-fn :: mod alias marker at String String String => String
-      mod alias marker at "" _ _ = ""
-      mod alias marker at alias mname "" = mod alias marker alias mname
-      mod alias marker at alias mname path = "\n@__rg_mod_alias__ " + alias + " " + mname + " \"" + path + "\"\n"
-
-fn :: format deferred import String String => String
-      format deferred import clean_spec "" = "import \"" + clean_spec + "\"\n"
-      format deferred import clean_spec alias = "import \"" + clean_spec + "\" as " + alias + "\n"
-
-fn :: append own rg after local String String String String (String, [String]) => String [String]
-      append own rg after local clean_spec mname mod_path alias (acc2, seen2) =
-        (acc2 + "\n@__rg_mod_exit__\n" + (mod import marker at mname mod_path) + (mod alias marker at alias mname mod_path) + "-- import " + clean_spec + "\n", seen2)
-
-fn :: append own rg local String String String String String [String] => String [String]
-      append own rg local _ clean_spec alias "" acc seen0 =
-        (acc + (format deferred import clean_spec alias), seen0)
-      append own rg local pdir clean_spec alias local_rg acc seen0 =
-        seen1 = [clean_spec] :: seen0
-        mname = mod name of spec clean_spec
-        mod_path = find local rg module path pdir clean_spec
-        sub_pdir = child pdir for spec pdir clean_spec
-        acc_enter = acc + "\n@__rg_mod_enter__ " + mname + " \"" + mod_path + "\"\n"
-        res = scan own rg lines sub_pdir local_rg 0 (str len local_rg) 0 0 acc_enter seen1
-        append own rg after local clean_spec mname mod_path alias res
-
-fn :: append own rg import pair String String (String, String) String [String] => String [String]
-      append own rg import pair pdir _ (clean_spec, alias) acc seen =
-        | list contains seen clean_spec =>
-          mname = mod name of spec clean_spec
-          mod_path = find local rg module path pdir clean_spec
-          (acc + (mod import marker at mname mod_path) + (mod alias marker at alias mname mod_path), seen)
-        | has same dir rglib pdir clean_spec => (acc + (format deferred import clean_spec alias), [clean_spec] :: seen)
-        | otherwise =>
-          local_rg = read local rg module pdir clean_spec
-          append own rg local pdir clean_spec alias local_rg acc seen
-
--- After the text an `import` line became (the module, or its markers), the lines of this file go on
--- with their own numbers: `@__rg_at__ n` says that the next line is line n (ADR-0034; the lexer reads it).
-fn :: scan own rg lines cont String String Int Int (String, [String]) => String [String]
-      scan own rg lines cont pdir s next_pos len (acc2, seen2) =
-        acc3 = acc2 + "@__rg_at__ " + (int to str (line number at s next_pos 0 1)) + "\n"
-        scan own rg lines pdir s next_pos len next_pos next_pos acc3 seen2
-
-fn :: line number at String Int Int Int => Int
-      line number at s p i n =
-        | i >= p => n
-        | (str char at s i) == 10 => line number at s p (i + 1) (n + 1)
-        | otherwise => line number at s p (i + 1) n
-
-fn :: scan own rg lines String String Int Int Int Int String [String] => String [String]
-      scan own rg lines pdir s pos len line_start chunk_start acc seen =
-        | pos >= len and line_start >= len =>
-          (acc + (str slice s chunk_start len), seen)
-        | pos >= len and (line starts with import s line_start len) =>
-          before = acc + (str slice s chunk_start line_start)
-          line = rglib trim (str slice s line_start len)
-          raw_spec = str slice line 7 (str len line)
-          append own rg import pair pdir s (parse import spec line raw_spec) before seen
-        | pos >= len =>
-          (acc + (str slice s chunk_start len), seen)
-        | (str char at s pos) == 10 and (line starts with import s line_start pos) =>
-          before = acc + (str slice s chunk_start line_start)
-          line = rglib trim (str slice s line_start pos)
-          raw_spec = str slice line 7 (str len line)
-          res = append own rg import pair pdir s (parse import spec line raw_spec) before seen
-          scan own rg lines cont pdir s (pos + 1) len res
-        | (str char at s pos) == 10 =>
-          seen_next = add inline mod seen (extract line module name s line_start pos) seen
-          scan own rg lines pdir s (pos + 1) len (pos + 1) chunk_start acc seen_next
-        | otherwise =>
-          scan own rg lines pdir s (pos + 1) len line_start chunk_start acc seen
-
-fn :: load rg own source raw String String => String
-      load rg own source raw _ "" = ""
-      load rg own source raw input_path raw_file =
-        pdir = rglib dir of input_path 0 (str len input_path) (0 - 1)
-        root_spec = mod name of spec input_path
-        "@__rg_file__ \"" + input_path + "\"\n" + (fst str seen (scan own rg lines pdir raw_file 0 (str len raw_file) 0 0 "" [root_spec]))
-
-fn :: load rg own source String => String
-      load rg own source input_path =
-        raw_file = read file input_path
-        load rg own source raw input_path raw_file
-
-fn :: append rglib unresolved String String String [String] => String [String]
-      append rglib unresolved clean_spec "" acc seen1 =
-        (acc + "\nfn :: unresolved import => Int\n      unresolved import = __missing_import__ \"" + clean_spec + "\"\n", seen1)
-      append rglib unresolved _ msg acc seen1 =
-        (acc + "\nfn :: __syntax_error__ => Int\n      __syntax_error__ = __syntax_error__ \"" + msg + "\"\n", seen1)
 
 -- `import pk.mod` where the folder `pk` has the module but is not declared: "pk", else "".
 fn :: hidden qualified package String Int => String
@@ -8119,34 +7775,10 @@ fn :: hidden import message String String => String
         | is prelude spec spec => ""
         | otherwise => hidden message of pdir (norm spec path (strip module ext spec))
 
-fn :: append rglib resolved String String String => String
-      append rglib resolved acc    _     ""      =  acc
-      append rglib resolved acc    mname lib_src =
-        acc + "\n@__rg_mod_enter__ " + mname + "\n" + lib_src + "\n@__rg_mod_exit__\n"
-
-fn :: append rglib after deps String String (String, [String]) => String [String]
-      append rglib after deps mname lib_src (acc2, seen2) =
-        (append rglib resolved acc2 mname lib_src, seen2)
-
-fn :: append rglib resolved mod String String String String [String] => String [String]
-      append rglib resolved mod pdir clean_spec lib_src acc seen1 =
-        mname = mod name of spec clean_spec
-        sub_pdir = child pdir for spec pdir clean_spec
-        res_deps = scan rglib imports state sub_pdir lib_src 0 (str len lib_src) 0 acc seen1
-        append rglib after deps mname lib_src res_deps
-
 fn :: ambiguous import message String [String] => String
       ambiguous import message spec (a:b:_) =
         "import '" + spec + "' is ambiguous: the packages '" + a + "' and '" + b + "' both have it; write the package first, as in 'import " + a + "." + spec + "'"
       ambiguous import message spec _ =  "import '" + spec + "' is ambiguous"
-
--- An import found nowhere: an error that names the two packages that have it, else the one that hides
--- it, else the import itself.
-fn :: append rglib not found String String [String] String [String] => String [String]
-      append rglib not found pdir clean_spec [] acc seen1 =
-        append rglib unresolved clean_spec (hidden import message pdir clean_spec) acc seen1
-      append rglib not found _ clean_spec pkgs acc seen1 =
-        (acc + "\nfn :: __syntax_error__ => Int\n      __syntax_error__ = __syntax_error__ \"" + (ambiguous import message clean_spec pkgs) + "\"\n", seen1)
 
 fn :: ambiguous in bases [String] String => [String]
       ambiguous in bases [] _ = []
@@ -8174,114 +7806,20 @@ fn :: ambiguous import packages String String => [String]
         | is prelude spec spec => []
         | otherwise => ambiguous in bases (stdlib deps bases pdir) (norm spec path (strip module ext spec))
 
--- The file an import of the library loader names, and its text, in the order of 1.1.38: a bundle
--- beside the importer, else a module of the project, else, when no two packages have it, a bundle or a
--- module of a package. ("", "") when it is nowhere, or in two packages.
-fn :: find rglib import String String => String String
-      find rglib import pdir clean_spec =
-        | has same dir rglib pdir clean_spec => find rglib bundle pdir clean_spec
-        | otherwise => (find local rg module pdir clean_spec) ->
-          | (_, "") => find rglib in package pdir clean_spec (ambiguous import packages pdir clean_spec)
-          | found => found
-
-fn :: find rglib in package String String [String] => String String
-      find rglib in package pdir clean_spec [] =  find rglib bundle pdir clean_spec
-      find rglib in package _ _ _ =  ("", "")
-
--- An import that the library loader reads is known by the file it names (ADR-0030 point 6): the path
--- of the file found, made one key (`path key`), and a bundle marks too each file it holds (`held file
--- keys`). A file already read is not read again, and a bundle leaves out the files it holds that were
--- read before (`without held files`). Up to 1.1.38 an import was known by its spec as written, so one
--- module of a package read through the package's bundle (`import kit`) and through its path (`import
--- kit/server/srv`, from the package's folder) was read twice, and each of its functions was a
--- duplicate (RG-132); in the other order the bundle was not read at all, because the file of the module
--- says `module :: kit`, and a name of a module was taken for its file. A spec found nowhere is
--- answered, as before, by a module of that name already read, else it is an error.
--- The place of an import (its folder and its spec) names one file: it is kept so that the file is
--- looked for once (`import place key`).
-fn :: append rglib if unseen String String String [String] => String [String]
-      append rglib if unseen pdir clean_spec acc seen =
-        | (is prelude spec clean_spec) or (list contains seen (import place key pdir clean_spec)) => (acc, seen)
-        | otherwise => append rglib found pdir clean_spec (find rglib import pdir clean_spec) acc seen
-
-fn :: append rglib found String String (String, String) String [String] => String [String]
-      append rglib found pdir clean_spec (_, "") acc seen =
-        | list contains seen clean_spec => (acc, seen)
-        | otherwise => append rglib not found pdir clean_spec (ambiguous import packages pdir clean_spec) acc seen
-      append rglib found pdir clean_spec (path, text) acc seen =
-        placed = [import place key pdir clean_spec, clean_spec] :: seen
-        | list contains seen (path key path) => (acc, placed)
-        | otherwise => append rglib resolved mod pdir clean_spec (without held files path text seen) acc ([path key path] :: (held file keys path text placed))
-
-fn :: import place key String String => String
-      import place key pdir clean_spec =  "import " + pdir + " " + clean_spec
-
--- ── The files a bundle holds (ADR-0030 point 6) ─────────────
--- A bundle keeps each file of its package between `@__rg_mod_enter__ <name> "<file>"` and
--- `@__rg_mod_exit__`, the file from the folder of the package. The folder of a bundle
--- `<dir>/<P>.ridgunlib` is `<dir>/<P>`, where `stable deps` puts the package beside it (FR-COMP-029
--- point 2), so a file the bundle holds and the same file read from the package's folder have one key.
-fn :: is bundle path String => Bool
-      is bundle path path =  (ext of (library exts) path) != ""
-
-fn :: bundle folder String => String
-      bundle folder path =  str slice path 0 ((str len path) - (str len (ext of (library exts) path)))
-
-fn :: held file keys String String [String] => [String]
-      held file keys path text seen =
-        | is bundle path path => held file keys from (bundle folder path) text 0 (str len text) seen
-        | otherwise => seen
-
-fn :: held file keys from String String Int Int [String] => [String]
-      held file keys from folder s pos len acc =
-        | pos >= len => acc
-        | otherwise => held file keys at folder s (line end at s pos len) len (held file of (str slice s pos (line end at s pos len))) acc
-
-fn :: held file keys at String String Int Int String [String] => [String]
-      held file keys at folder s e len "" acc =  held file keys from folder s (e + 1) len acc
-      held file keys at folder s e len file acc =  held file keys from folder s (e + 1) len ([path key (folder + "/" + file)] :: acc)
-
--- The text of a bundle without the files it holds that were read before: a file is left out with the
--- files entered inside it, which were read with it.
-fn :: without held files String String [String] => String
-      without held files path text seen =
-        | is bundle path path => cut held files (bundle folder path) text 0 (str len text) 0 0 "" seen
-        | otherwise => text
-
--- `pos` is the start of a line, `chunk` the start of the text kept and not yet added, `depth` how deep
--- the line is in a file left out (0: kept).
-fn :: cut held files String String Int Int Int Int String [String] => String
-      cut held files folder s pos len chunk depth acc seen =
-        | pos >= len and depth > 0 => acc
-        | pos >= len => acc + (str slice s chunk len)
-        | otherwise => cut held line folder s pos (line end at s pos len) len chunk depth acc seen
-
-fn :: cut held line String String Int Int Int Int Int String [String] => String
-      cut held line folder s pos e len chunk depth acc seen =
-        line = str slice s pos e
-        | depth > 0 and (str starts with line "@__rg_mod_enter__ ") => cut held files folder s (e + 1) len chunk (depth + 1) acc seen
-        | depth == 1 and (str starts with line "@__rg_mod_exit__") => cut held files folder s (e + 1) len (next line start e len) 0 acc seen
-        | depth > 0 and (str starts with line "@__rg_mod_exit__") => cut held files folder s (e + 1) len chunk (depth - 1) acc seen
-        | depth > 0 => cut held files folder s (e + 1) len chunk depth acc seen
-        | (held file of line) != "" and (list contains seen (path key (folder + "/" + (held file of line)))) =>
-          cut held files folder s (e + 1) len chunk 1 (acc + (str slice s chunk pos)) seen
-        | otherwise => cut held files folder s (e + 1) len chunk 0 acc seen
-
--- The file of a line `@__rg_mod_enter__ <name> "<file>"` (`marker path`, the lexer's), else "".
-fn :: held file of String => String
-      held file of line =
-        | str starts with line "@__rg_mod_enter__ " => marker path line
-        | otherwise => ""
-
-fn :: next line start Int Int => Int
-      next line start e len =
-        | e >= len => len
-        | otherwise => e + 1
-
--- A path without its `.` and `..` parts and with `//` made one: one file is one key, whatever folders
--- the import went through (`lib/kit/server/../../kit/base/words.ridgun` is `lib/kit/base/words.ridgun`).
+-- The key of a file: its path from the root of the disk, without its `.` and `..` parts and with `//`
+-- made one. One file is one key, whatever folders the import went through
+-- (`lib/kit/server/../../kit/base/words.ridgun` is `lib/kit/base/words.ridgun`) and whether it was
+-- found from the working folder (`src/main/ridgun/lib/names.ridgun`, a candidate of
+-- `local rg candidate paths`) or from the folder of the program (`/p/src/test/ridgun/../../main/
+-- ridgun/lib/names.ridgun`). Up to the first build of 1.1.40 a relative and an absolute path to one
+-- file were two keys, so a file without `module ::` was read twice, the second as `names__2`.
 fn :: path key String => String
-      path key p =  (path lead p) + (joined path (list reverse (kept path parts (path parts p 0 (str len p) 0 []) [])))
+      path key p =
+        | str starts with p "/" => normal path p
+        | otherwise => normal path ((sys getcwd) + "/" + p)
+
+fn :: normal path String => String
+      normal path p =  (path lead p) + (joined path (list reverse (kept path parts (path parts p 0 (str len p) 0 []) [])))
 
 fn :: path lead String => String
       path lead p =
@@ -8313,52 +7851,9 @@ fn :: joined path [String] => String
       joined path (p:[]) =  p
       joined path (p:ps) =  p + "/" + (joined path ps)
 
-fn :: append rglib with alias String String (String, [String]) => String [String]
-      append rglib with alias alias mname (acc2, seen2) =
-        (acc2 + (mod alias marker alias mname), seen2)
-
-fn :: append rglib from pair String (String, String) String [String] => String [String]
-      append rglib from pair pdir (clean_spec, alias) acc seen =
-        mname = mod name of spec clean_spec
-        r1 = append rglib if unseen pdir clean_spec acc seen
-        append rglib with alias alias mname r1
-
-fn :: append rglib from line String String String [String] => String [String]
-      append rglib from line pdir line acc seen =
-        | str starts with line "import " =>
-          raw_spec = str slice line 7 (str len line)
-          append rglib from pair pdir (parse import spec line raw_spec) acc seen
-        | otherwise => (acc, seen)
-
-fn :: scan rglib line String String Int Int String [String] => String [String]
-      scan rglib line pdir s line_start end_p acc seen =
-        | line starts with import s line_start end_p =>
-          line = rglib trim (str slice s line_start end_p)
-          append rglib from line pdir line acc seen
-        | line starts with module s line_start end_p =>
-          (acc, add inline mod seen (extract line module name s line_start end_p) seen)
-        | otherwise => (acc, seen)
-
-fn :: scan rglib imports cont String String Int Int (String, [String]) => String [String]
-      scan rglib imports cont pdir s next_pos len (acc2, seen2) =
-        scan rglib imports state pdir s next_pos len next_pos acc2 seen2
-
-fn :: scan rglib imports state String String Int Int Int String [String] => String [String]
-      scan rglib imports state pdir s pos len line_start acc seen =
-        | pos >= len =>
-          scan rglib line pdir s line_start len acc seen
-        | (str char at s pos) == 10 =>
-          res = scan rglib line pdir s line_start pos acc seen
-          scan rglib imports cont pdir s (pos + 1) len res
-        | otherwise =>
-          scan rglib imports state pdir s (pos + 1) len line_start acc seen
-
-fn :: scan rglib imports String String Int Int Int String [String] => String
-      scan rglib imports pdir s pos len line_start acc seen =
-        fst str seen (scan rglib imports state pdir s pos len line_start acc seen)
-
 fn :: prelude source => String
       prelude source =  '-- prelude: generic helpers every Ridgun program calls without `import` (FR-COMP-024).
+
 
 fn :: list reverse [A] => [A]
       list reverse xs =  prelude reverse onto xs []
@@ -8810,27 +8305,552 @@ fn :: prt science [Int] Int => String
       prt science [] d =  "0.0"
 '
 
--- The prelude (FR-COMP-024, ADR-0004): module `prelude`, added to every program after its imports. A name is
--- looked up here last, after the own module and every direct and transitive import (`prelude tier`), so any
--- other definition of the name wins. `ridgunc prelude` prints it.
+-- ── The program as a graph of files (ADR-0036) ──────────────
+-- The loader reads the file of the program and each file an import names, once, known by its path
+-- without `.` and `..` (`path key`). A file is parsed alone: its tokens carry its path for their
+-- places, its module is its own (`module ::`, else its key), and its imports are edges to the files
+-- they name. Up to 1.1.39 the loader pasted every file into one text between marker lines and one
+-- pass read that text with a stack of strings: a file read through a bundle and through its folder
+-- was pasted twice (RG-132, FINDINGS A119), and the imports of a file were seen by every file of its
+-- module (RG-120, FINDINGS A102). Not chosen: the file in the keys of the pasted text (ADR-0036
+-- option 1), which keeps every rule a rule about strings in one list.
+-- RgFile path module lib named text tokens imports: the path the file was first found at (its scope,
+-- and the file of its places); its module; whether a library brought it (a bundle, a package, the
+-- prelude); whether a `module ::` line names its module; its text; its tokens; its imports.
+type RgFile = RgFile String String Bool Bool String [RToken] [RgEdge]
+
+-- An import: its spec and its `as` name as written; the path of the file it names ("" when it names
+-- no file: then the module of that name, if a file of the program declares it, else the import is an
+-- error); the message when it is found nowhere because two packages have it or one hides it; the
+-- tokens of its line (the place of its errors).
+type RgEdge = RgEdge String String String String [RToken]
+
+-- An import line of a file: its spec, its `as` name, its tokens.
+type RgSpec = RgSpec String String [RToken]
+
+-- The number of an import line and its tokens.
+type RgLine = RgLine Int [RToken]
+
+-- The files read, the last first; the path each file read was first found at, by its key (`path key`);
+-- the paths of the files known by their key (no `module ::` line), by that key; the path each place of
+-- an import found (`import place key`), so that an import read again is not looked for again.
+type RgLoad = RgLoad [RgFile] (RNameMap String) (RNameMap String) (RNameMap String)
+
+-- A file a bundle holds: its path, its text, the imports the bundle writes for it (`-- RIDGUNLIB1`:
+-- its marker lines), and the files of the bundle its import lines name, by spec (`-- RIDGUNLIB2`).
+type RgHeld = RgHeld String String [RgEdge] [RModAlias]
+
+-- A file of a bundle of `-- RIDGUNLIB1` being read: its path, its lines (the last first), how many,
+-- its imports (the last first).
+type RgOpen = RgOpen String [String] Int [RgEdge]
+
+fn :: rg file path RgFile => String
+      rg file path (RgFile p _ _ _ _ _ _) =  p
+
+fn :: rg file text RgFile => String
+      rg file text (RgFile _ _ _ _ t _ _) =  t
+
+-- The prelude (FR-COMP-024, ADR-0004): module `prelude`, a file of every program. A name is looked up
+-- here last, after the own module and the imports (`prelude tier`), so any other definition of the
+-- name wins. `ridgunc prelude` prints it.
 -- @implements FR-COMP-024
-fn :: prelude module text => String
-      prelude module text =  "\n@__rg_mod_enter__ prelude\n" + prelude source + "\n@__rg_mod_exit__\n"
+fn :: prelude file => RgFile
+      prelude file =  RgFile "<module prelude>" "prelude" True True (prelude source) (tokenize file "<module prelude>" (prelude source)) []
 
-fn :: load rg with libs String     => String
-      load rg with libs input_path =
-        base_src = load rg own source input_path
-        pdir = rglib dir of input_path 0 (str len input_path) (0 - 1)
-        lib_prefix = scan rglib imports pdir base_src 0 (str len base_src) 0 "" []
-        (lib_prefix + (prelude module text)) ->
-          | "" => base_src
-          | lib_pr => lib_pr + "\n@__rg_user_src__\n" + base_src
+-- The program of the file at `path`: the prelude, then each file once, a file an import names before
+-- the file that imports it; [] when the file is not there or is empty.
+fn :: load program String => [RgFile]
+      load program path =  (read file path) ->
+        | "" => []
+        | text => [prelude file] :: (list reverse (loaded files (load file empty load path text (rglib dir of path 0 (str len path) (0 - 1)) False "")))
 
-fn :: other mod has fn [RScopedFn] String String => Bool
-      other mod has fn [] _ _ = False
-      other mod has fn ((ScopedFn m2 _ (FnDef fname2 _ _ _) _ _):fs) m1 target =
-        | fname2 == target and m2 != m1 => True
-        | otherwise => other mod has fn fs m1 target
+fn :: empty load => RgLoad
+      empty load =  RgLoad [] NameMapEmpty NameMapEmpty NameMapEmpty
+
+fn :: loaded files RgLoad => [RgFile]
+      loaded files (RgLoad fs _ _ _) =  fs
+
+-- The path the file of key `key` was first found at, "" when it was not read.
+fn :: seen path RgLoad String => String
+      seen path (RgLoad _ seen _ _) key =  name map get seen key ""
+
+fn :: mark read as RgLoad String String => RgLoad
+      mark read as (RgLoad fs seen keys places) p target =  RgLoad fs (name map put seen (path key p) target) keys places
+
+fn :: remember place RgLoad String String => RgLoad
+      remember place (RgLoad fs seen keys places) place p =  RgLoad fs seen keys (name map put places place p)
+
+-- Reads one file: first the files its imports name that were not read, then the file itself. `pdir`
+-- is the folder its imports are looked for from (`child pdir for spec`, as before 1.1.40); `dflt` its
+-- module when it has no `module ::` line: "" for the file of the program, the stem of the bundle for
+-- the first file of a bundle, `__key__` for the others (`keyed module`).
+fn :: load file RgLoad String String String Bool String => RgLoad
+      load file st path text pdir lib dflt =
+        toks = tokenize file path text
+        load file after (load imports (mark read as st path path) pdir (import specs toks text) []) path text toks lib dflt
+
+fn :: load file after (RgLoad, [RgEdge]) String String [RToken] Bool String => RgLoad
+      load file after (st, rev_edges) path text toks lib dflt =
+        named, rest = find module line (drop layout marks toks []) True
+        add loaded file (module for file st path named rest dflt) path text toks lib named (list reverse rev_edges)
+
+fn :: add loaded file (String, RgLoad) String String [RToken] Bool Bool [RgEdge] => RgLoad
+      add loaded file (m, RgLoad fs seen keys places) path text toks lib named edges =
+        RgLoad ([RgFile path m lib named text toks edges] :: fs) seen keys places
+
+-- The tokens after `module ::` of the first line that starts so, and whether there is one.
+fn :: find module line [RToken] Bool => Bool [RToken]
+      find module line [] _ =  (False, [])
+      find module line (TokEof:_) _ =  (False, [])
+      find module line ((TokNewline _):rest) _ =  find module line rest True
+      find module line ((TokIdent "module"):TokColonColon:rest) True =  (True, rest)
+      find module line (_:rest) _ =  find module line rest False
+
+-- The module of a file (ADR-0036 point 3): the name of its `module ::` line, else `dflt`, else its key.
+fn :: module for file RgLoad String Bool [RToken] String => String RgLoad
+      module for file st path True rest _ =  (module line name rest) ->
+        | "__none__" => keyed module st path
+        | m => (m, st)
+      module for file st path False _ "__key__" =  keyed module st path
+      module for file st _ False _ dflt =  (dflt, st)
+
+-- The key of a file that names no module: the stem of its path when no other file has it, else the
+-- stem with a number (`router__2`; ADR-0030 point 1, unchanged).
+fn :: keyed module RgLoad String => String RgLoad
+      keyed module (RgLoad fs seen keys places) path =
+        key = free file key (mod name of spec path) 1 keys
+        (key, RgLoad fs seen (name map put keys key path) places)
+
+fn :: free file key String Int (RNameMap String) => String
+      free file key stem n keys =
+        | name map has keys (numbered key stem n) => free file key stem (n + 1) keys
+        | otherwise => numbered key stem n
+
+fn :: numbered key String Int => String
+      numbered key stem 1 =  stem
+      numbered key stem n =  stem + "__" + (int to str n)
+
+-- The imports of a file, in order: each found (`find import file`) unless its place was found before,
+-- and the file it names read unless it was read before.
+fn :: load imports RgLoad String [RgSpec] [RgEdge] => RgLoad [RgEdge]
+      load imports st _ [] acc =  (st, acc)
+      load imports st pdir ((RgSpec spec alias line):rest) acc =
+        | is prelude spec spec => load imports st pdir rest acc
+        | otherwise => load import next (load import st pdir spec alias line) pdir rest acc
+
+fn :: load import next (RgLoad, RgEdge) String [RgSpec] [RgEdge] => RgLoad [RgEdge]
+      load import next (st, edge) pdir rest acc =  load imports st pdir rest ([edge] :: acc)
+
+fn :: load import RgLoad String String String [RToken] => RgLoad RgEdge
+      load import (RgLoad fs seen keys places) pdir spec alias line =  (name map get places (import place key pdir spec) "") ->
+        | "" => load found (RgLoad fs seen keys places) pdir spec alias line (find import file pdir spec)
+        | p => (RgLoad fs seen keys places, RgEdge spec alias p "" line)
+
+fn :: load found RgLoad String String String [RToken] (String, String, Bool) => RgLoad RgEdge
+      load found st pdir spec alias line (_, "", _) =  (st, RgEdge spec alias "" (not found message pdir spec) line)
+      load found st pdir spec alias line (p, text, lib) =
+        st1 = load if new st p text (child pdir for spec pdir spec) lib
+        first = default if empty (seen path st1 (path key p)) p
+        (remember place st1 (import place key pdir spec) first, RgEdge spec alias first "" line)
+
+fn :: load if new RgLoad String String String Bool => RgLoad
+      load if new st p text pdir lib =
+        | (seen path st (path key p)) != "" => st
+        | is bundle path p => load bundle st p text pdir
+        | otherwise => load file st p text pdir lib "__key__"
+
+fn :: import place key String String => String
+      import place key pdir spec =  "import " + pdir + " " + spec
+
+-- The file an import names, from the folder `pdir` of the file that writes it (ADR-0030 point 6 and
+-- FR-COMP-028, unchanged): a bundle beside, else a file of the project, else a bundle or a file of a
+-- package when no two packages have it. Its path, its text, and whether a library brings it;
+-- ("", "", False) when it is nowhere, or in two packages.
+fn :: find import file String String => String String Bool
+      find import file pdir spec =
+        | has same dir rglib pdir spec => from a library (find rglib bundle pdir spec)
+        | otherwise => (find local rg module pdir spec) ->
+          | (_, "") => from a library (find rglib in package pdir spec (ambiguous import packages pdir spec))
+          | (p, t) => (p, t, False)
+
+fn :: from a library (String, String) => String String Bool
+      from a library (p, t) =  (p, t, True)
+
+fn :: find rglib in package String String [String] => String String
+      find rglib in package pdir spec [] =  find rglib bundle pdir spec
+      find rglib in package _ _ _ =  ("", "")
+
+-- An import found nowhere: the two packages that have it, else the one that hides it, else "".
+fn :: not found message String String => String
+      not found message pdir spec =  (ambiguous import packages pdir spec) ->
+        | [] => hidden import message pdir spec
+        | pkgs => ambiguous import message spec pkgs
+
+-- ── The import lines of a file ──────────────────────────────
+-- A line whose first token is `import`, at column 1, read from the tokens of the file (ADR-0036
+-- point 1); its spec and its `as` name are read from the text of the line by `parse import spec line`,
+-- the one reader of an import line. Up to 1.1.39 the lines were found by scanning the text, so a line
+-- `import x` inside a text of several lines was taken for one.
+fn :: import specs [RToken] String => [RgSpec]
+      import specs toks text =  specs of lines (import lines of (drop layout marks toks []) True []) text 0 (str len text) 1 []
+
+fn :: import lines of [RToken] Bool [RgLine] => [RgLine]
+      import lines of [] _ acc =  list reverse acc
+      import lines of (TokEof:_) _ acc =  list reverse acc
+      import lines of ((TokNewline _):rest) _ acc =  import lines of rest True acc
+      import lines of (TokImport:rest) True acc =
+        line = [TokImport] :: (line tokens rest)
+        import lines of (skip to newline rest) True (add import line (line place of line) line acc)
+      import lines of (_:rest) _ acc =  import lines of rest False acc
+
+-- The tokens of a line up to its newline, which carries the places of the line.
+fn :: line tokens [RToken] => [RToken]
+      line tokens [] =  []
+      line tokens (TokEof:_) =  []
+      line tokens ((TokNewline p):_) =  [TokNewline p]
+      line tokens (t:ts) =  [t] :: (line tokens ts)
+
+-- The place of the first token of a line, from the newline that ends it.
+fn :: line place of [RToken] => RPlace
+      line place of [] =  Place 0 0
+      line place of ((TokNewline (LinePlace _ (p:_))):_) =  p
+      line place of ((TokNewline _):_) =  Place 0 0
+      line place of (_:ts) =  line place of ts
+
+fn :: add import line RPlace [RToken] [RgLine] => [RgLine]
+      add import line (Place n 1) toks acc =  [RgLine n toks] :: acc
+      add import line _ _ acc =  acc
+
+fn :: specs of lines [RgLine] String Int Int Int [RgSpec] => [RgSpec]
+      specs of lines [] _ _ _ _ acc =  list reverse acc
+      specs of lines ((RgLine n toks):ls) s pos len cur acc =
+        | pos >= len => list reverse acc
+        | cur < n => specs of lines ((RgLine n toks):ls) s ((line end at s pos len) + 1) len (cur + 1) acc
+        | otherwise => specs of lines ls s ((line end at s pos len) + 1) len (cur + 1) ([spec of import line (rglib trim (str slice s pos (line end at s pos len))) toks] :: acc)
+
+fn :: spec of import line String [RToken] => RgSpec
+      spec of import line ln toks =
+        spec, alias = parse import spec line (str slice ln 7 (str len ln))
+        RgSpec spec alias toks
+
+-- ── A bundle is a folder held in one file (ADR-0036 point 2) ──
+-- `<dir>/<P>.ridgunlib` holds files of `<dir>/<P>` (FR-COMP-029 point 2): each file it holds is the
+-- file of that path, so a file read through the bundle and through the folder of the package is one
+-- file (RG-132). A bundle that does not start with `-- RIDGUNLIB` is one file, the bundle itself.
+fn :: is bundle path String => Bool
+      is bundle path path =  (ext of (library exts) path) != ""
+
+fn :: bundle folder String => String
+      bundle folder path =  str slice path 0 ((str len path) - (str len (ext of (library exts) path)))
+
+fn :: load bundle RgLoad String String String => RgLoad
+      load bundle st p text pdir =
+        | str starts with text "-- RIDGUNLIB2" => load held files st p (bundle v2 files (bundle folder p) text) pdir
+        | str starts with text "-- RIDGUNLIB1" => load held files st p (bundle v1 files p (bundle folder p) text) pdir
+        | otherwise => load file st p text pdir True (mod name of spec p)
+
+-- The files of a bundle: each marked read first (an import of one by another names it), the bundle
+-- known as its first file, then each read that was not read before, the first with the stem of the
+-- bundle for its module when it has no `module ::` line.
+fn :: load held files RgLoad String [RgHeld] String => RgLoad
+      load held files st _ [] _ =  st
+      load held files st p ((RgHeld root text edges hmap):hs) pdir =
+        st1 = mark held st ((RgHeld root text edges hmap):hs)
+        st2 = mark read as st1 p (seen path st1 (path key root))
+        load held each st2 st ((RgHeld root text edges hmap):hs) pdir (mod name of spec p)
+
+fn :: mark held RgLoad [RgHeld] => RgLoad
+      mark held st [] =  st
+      mark held st ((RgHeld hp _ _ _):hs) =
+        | (seen path st (path key hp)) != "" => mark held st hs
+        | otherwise => mark held (mark read as st hp hp) hs
+
+fn :: load held each RgLoad RgLoad [RgHeld] String String => RgLoad
+      load held each st _ [] _ _ =  st
+      load held each st before ((RgHeld hp text edges hmap):hs) pdir dflt =
+        | (seen path before (path key hp)) != "" => load held each st before hs pdir "__key__"
+        | otherwise => load held each (load held file st hp text (edges map (e => edge to first st e)) hmap pdir dflt) before hs pdir "__key__"
+
+fn :: edge to first RgLoad RgEdge => RgEdge
+      edge to first _ (RgEdge spec alias "" msg line) =  RgEdge spec alias "" msg line
+      edge to first st (RgEdge spec alias p msg line) =  RgEdge spec alias (default if empty (seen path st (path key p)) p) msg line
+
+fn :: load held file RgLoad String String [RgEdge] [RModAlias] String String => RgLoad
+      load held file st hp text edges hmap pdir dflt =
+        toks = tokenize file hp text
+        load held after (load held imports st pdir (import specs toks text) hmap []) edges hp text toks dflt
+
+fn :: load held after (RgLoad, [RgEdge]) [RgEdge] String String [RToken] String => RgLoad
+      load held after (st, rev_edges) edges hp text toks dflt =
+        load file after (st, rev_edges :: (list reverse edges)) hp text toks True dflt
+
+fn :: load held imports RgLoad String [RgSpec] [RModAlias] [RgEdge] => RgLoad [RgEdge]
+      load held imports st _ [] _ acc =  (st, acc)
+      load held imports st pdir ((RgSpec spec alias line):rest) hmap acc =
+        | is prelude spec spec => load held imports st pdir rest hmap acc
+        | otherwise => (lookup str map hmap spec) ->
+          | "" => load held next (load import st pdir spec alias line) pdir rest hmap acc
+          | hp => load held imports st pdir rest hmap ([RgEdge spec alias (default if empty (seen path st (path key hp)) hp) "" line] :: acc)
+
+fn :: load held next (RgLoad, RgEdge) String [RgSpec] [RModAlias] [RgEdge] => RgLoad [RgEdge]
+      load held next (st, edge) pdir rest hmap acc =  load held imports st pdir rest hmap ([edge] :: acc)
+
+-- The text between the first two double quotes of a line ("" when there are none).
+fn :: quoted text String => String
+      quoted text s =  quoted text from s 0 (str len s) (0 - 1)
+
+fn :: quoted text from String Int Int Int => String
+      quoted text from s i n open =
+        | i >= n => ""
+        | (str char at s i) == 34 and open < 0 => quoted text from s (i + 1) n i
+        | (str char at s i) == 34 => str slice s (open + 1) i
+        | otherwise => quoted text from s (i + 1) n open
+
+fn :: first word String => String
+      first word s =  str slice s 0 (first space at s 0 (str len s))
+
+fn :: after first word String => String
+      after first word s =  str slice s (min int ((first space at s 0 (str len s)) + 1) (str len s)) (str len s)
+
+fn :: first space at String Int Int => Int
+      first space at s i n =
+        | i >= n => n
+        | (str char at s i) == 32 => i
+        | otherwise => first space at s (i + 1) n
+
+fn :: min int Int Int => Int
+      min int a b =
+        | a < b => a
+        | otherwise => b
+
+-- A bundle of `-- RIDGUNLIB1` (1.1.39 and before): the program of the library as the loader of then
+-- pasted it. `@__rg_file__ "p"` starts its first file; `@__rg_mod_enter__ m "p"` ... `@__rg_mod_exit__`
+-- holds a file; `@__rg_mod_import__ m "p"` is an import of a file of the bundle (with
+-- `@__rg_mod_alias__ a m "p"` for its `as` name); `@__rg_at__ n` says that the next line is line n of
+-- the file. Each file is read into its own text, with the numbers of its lines as written.
+fn :: bundle v1 files String String String => [RgHeld]
+      bundle v1 files p folder text =  v1 lines folder text 0 (str len text) ([RgOpen p [] 0 []], [])
+
+fn :: v1 lines String String Int Int ([RgOpen], [RgHeld]) => [RgHeld]
+      v1 lines folder s pos len (stack, done) =
+        | pos >= len => v1 finish stack done
+        | otherwise => v1 lines folder s ((line end at s pos len) + 1) len (v1 line folder (str slice s pos (line end at s pos len)) stack done)
+
+fn :: v1 line String String [RgOpen] [RgHeld] => [RgOpen] [RgHeld]
+      v1 line folder ln stack done =
+        | str starts with ln "@__rg_file__ " => (v1 root (folder + "/" + (quoted text ln)) stack, done)
+        | str starts with ln "@__rg_mod_enter__ " => ([RgOpen (v1 entered path folder ln) [] 0 []] :: stack, done)
+        | str starts with ln "@__rg_mod_exit__" => v1 exit stack done
+        | str starts with ln "@__rg_mod_import__ " => (v1 edge stack (RgEdge (first word (str slice ln 19 (str len ln))) "" (v1 held path folder (quoted text ln)) "" []), done)
+        | str starts with ln "@__rg_mod_alias__ " => (v1 edge stack (v1 alias edge folder (str slice ln 18 (str len ln)) (quoted text ln)), done)
+        | str starts with ln "@__rg_at__ " => (v1 at stack (str to int (str slice ln 11 (str len ln))), done)
+        | otherwise => (v1 add line stack ln, done)
+
+fn :: v1 root String [RgOpen] => [RgOpen]
+      v1 root path ((RgOpen _ _ _ _):[]) =  [RgOpen path [] 0 []]
+      v1 root _ stack =  stack
+
+fn :: v1 entered path String String => String
+      v1 entered path folder line =  (quoted text line) ->
+        | "" => folder + "/" + (rglib trim (str slice line 18 (str len line))) + ".ridgun"
+        | p => folder + "/" + p
+
+fn :: v1 held path String String => String
+      v1 held path _ "" =  ""
+      v1 held path folder p =  folder + "/" + p
+
+fn :: v1 alias edge String String String => RgEdge
+      v1 alias edge folder words p =  RgEdge (first word (after first word words)) (first word words) (v1 held path folder p) "" []
+
+fn :: v1 edge [RgOpen] RgEdge => [RgOpen]
+      v1 edge [] _ =  []
+      v1 edge ((RgOpen p lines n edges):rest) e =  [RgOpen p lines n ([e] :: edges)] :: rest
+
+fn :: v1 add line [RgOpen] String => [RgOpen]
+      v1 add line [] _ =  []
+      v1 add line ((RgOpen p lines n edges):rest) line =  [RgOpen p ([line] :: lines) (n + 1) edges] :: rest
+
+-- `@__rg_at__ n`: the lines the loader of then wrote around an import (an empty line, its marker lines,
+-- `-- import ...`) are taken away, or empty lines added, so that the next line is line n.
+fn :: v1 at [RgOpen] Int => [RgOpen]
+      v1 at [] _ =  []
+      v1 at ((RgOpen p lines n edges):rest) line_no =  [RgOpen p (lines to count lines n (line_no - 1)) (line_no - 1) edges] :: rest
+
+fn :: lines to count [String] Int Int => [String]
+      lines to count ls n want =
+        | n > want => lines to count (drop first ls) (n - 1) want
+        | n < want => lines to count ([""] :: ls) (n + 1) want
+        | otherwise => ls
+
+fn :: drop first [String] => [String]
+      drop first [] =  []
+      drop first (_:xs) =  xs
+
+fn :: v1 exit [RgOpen] [RgHeld] => [RgOpen] [RgHeld]
+      v1 exit ((RgOpen p lines _ edges):(parent:rest)) done =  ([parent] :: rest, [v1 held p lines edges] :: done)
+      v1 exit stack done =  (stack, done)
+
+fn :: v1 held String [String] [RgEdge] => RgHeld
+      v1 held p lines edges =  RgHeld p (str join (list reverse lines) "\n") (list reverse edges) []
+
+fn :: v1 finish [RgOpen] [RgHeld] => [RgHeld]
+      v1 finish [] done =  list reverse done
+      v1 finish ((RgOpen p lines _ edges):_) done =  [v1 held p lines edges] :: (list reverse done)
+
+-- A bundle of `-- RIDGUNLIB2` (`emit rglib file`, since 1.1.40): its header lines, then each file of
+-- the library once, the library's own file first: a line `-- FILE <path>`; for each import of the file
+-- that names a file of the bundle, a line `-- IMPORT <spec>` and a line `-- AT <path>`; a line
+-- `-- TEXT <n>`; the n bytes of the file as written, and a newline. Not chosen: lines that open and
+-- close a file, which a line of a text of several lines could look like.
+fn :: bundle v2 files String String => [RgHeld]
+      bundle v2 files folder text =  v2 files folder text 0 (str len text) "" [] []
+
+fn :: v2 files String String Int Int String [RModAlias] [RgHeld] => [RgHeld]
+      v2 files folder s pos len path hmap acc =
+        | pos >= len => list reverse acc
+        | otherwise => v2 file line folder s (line end at s pos len) len (str slice s pos (line end at s pos len)) path hmap acc
+
+fn :: v2 file line String String Int Int String String [RModAlias] [RgHeld] => [RgHeld]
+      v2 file line folder s e len line path hmap acc =
+        | str starts with line "-- FILE " => v2 files folder s (e + 1) len (folder + "/" + (str slice line 8 (str len line))) [] acc
+        | str starts with line "-- IMPORT " => v2 import folder s (e + 1) len path (str slice line 10 (str len line)) (hmap, acc)
+        | str starts with line "-- TEXT " => v2 text folder s (e + 1) len (str to int (str slice line 8 (str len line))) path (hmap, acc)
+        | otherwise => v2 files folder s (e + 1) len path hmap acc
+
+fn :: v2 import String String Int Int String String ([RModAlias], [RgHeld]) => [RgHeld]
+      v2 import folder s pos len path spec (hmap, acc) =
+        | str starts with (str slice s pos (line end at s pos len)) "-- AT " => v2 files folder s ((line end at s pos len) + 1) len path ([ModAlias spec (folder + "/" + (str slice s (pos + 6) (line end at s pos len)))] :: hmap) acc
+        | otherwise => v2 files folder s pos len path hmap acc
+
+fn :: v2 text String String Int Int Int String ([RModAlias], [RgHeld]) => [RgHeld]
+      v2 text folder s pos len n path (hmap, acc) =
+        v2 files folder s (pos + n + 1) len "" [] ([RgHeld path (str slice s pos (min int (pos + n) len)) [] (list reverse hmap)] :: acc)
+
+-- The text of a bundle of `-- RIDGUNLIB2` for the files no library brought (`program files`), each with
+-- the imports that name another of them.
+fn :: bundle v2 text String [RgFile] => String
+      bundle v2 text header rgfs =  header + (str join (rgfs map (f => v2 section f (bundle paths rgfs NameMapEmpty))) "")
+
+fn :: bundle paths [RgFile] (RNameMap Bool) => RNameMap Bool
+      bundle paths [] acc =  acc
+      bundle paths ((RgFile p _ _ _ _ _ _):fs) acc =  bundle paths fs (str set add acc p)
+
+fn :: v2 section RgFile (RNameMap Bool) => String
+      v2 section (RgFile p _ _ _ text _ edges) own =
+        "-- FILE " + p + "\n" + (str join (edges map (e => v2 import lines e own)) "") + "-- TEXT " + (int to str (str len text)) + "\n" + text + "\n"
+
+fn :: v2 import lines RgEdge (RNameMap Bool) => String
+      v2 import lines (RgEdge spec _ target _ _) own =
+        | target != "" and (str set has own target) => "-- IMPORT " + spec + "\n-- AT " + target + "\n"
+        | otherwise => ""
+
+-- ── The files parsed one by one (ADR-0036 point 3) ──────────
+-- Each file is read alone by the module pass, in its scope: its module, its path, whether a library
+-- brought it. Before it, its imports are kept as the aliases of its path (`file imports`), and an
+-- import found nowhere is an error at its line (`import errors`).
+fn :: graph decls [RgFile] => [RScopedFn] [RScopedType] [RModAlias]
+      graph decls rgfs =
+        finish parse items mod (graph decls loop rgfs (file modules rgfs NameMapEmpty) (declared modules rgfs NameMapEmpty) [] [] [])
+
+fn :: file modules [RgFile] (RNameMap String) => RNameMap String
+      file modules [] acc =  acc
+      file modules ((RgFile p m _ _ _ _ _):fs) acc =  file modules fs (name map put acc p m)
+
+fn :: declared modules [RgFile] (RNameMap Bool) => RNameMap Bool
+      declared modules [] acc =  acc
+      declared modules ((RgFile _ m _ _ _ _ _):fs) acc =  declared modules fs (str set add acc (mod key of m))
+
+fn :: graph decls loop [RgFile] (RNameMap String) (RNameMap Bool) [RScopedFn] [RScopedType] [RModAlias] => [RScopedFn] [RScopedType] [RModAlias]
+      graph decls loop [] _ _ s_fns s_tys aliases =  (s_fns, s_tys, aliases)
+      graph decls loop ((RgFile p m lib _ _ toks edges):fs) mods declared s_fns s_tys aliases =
+        sc = Scope m p lib
+        graph decls next fs mods declared (parse items loop (expand cpu ops (drop layout marks toks []) [] True) ((import errors sc edges declared) :: s_fns) s_tys (file imports p m edges mods declared aliases) sc)
+
+fn :: graph decls next [RgFile] (RNameMap String) (RNameMap Bool) ([RScopedFn], [RScopedType], [RModAlias]) => [RScopedFn] [RScopedType] [RModAlias]
+      graph decls next fs mods declared (s_fns, s_tys, aliases) =  graph decls loop fs mods declared s_fns s_tys aliases
+
+fn :: file imports String String [RgEdge] (RNameMap String) (RNameMap Bool) [RModAlias] => [RModAlias]
+      file imports _ _ [] _ _ aliases =  aliases
+      file imports p m ((RgEdge spec alias target _ _):es) mods declared aliases =
+        file imports p m es mods declared (add file import p m (bind name spec alias) (edge module spec target mods declared) aliases)
+
+-- The module an import brings: the one of the file it names, else the module of its name when a file
+-- of the program declares it (a module written inside another file), else none.
+fn :: edge module String String (RNameMap String) (RNameMap Bool) => String
+      edge module spec "" _ declared =
+        | str set has declared (mod name of spec spec) => mod name of spec spec
+        | otherwise => ""
+      edge module _ target mods _ =  name map get mods target ""
+
+fn :: bind name String String => String
+      bind name spec "" =  mod name of spec spec
+      bind name _ alias =  alias
+
+fn :: import errors RScope [RgEdge] (RNameMap Bool) => [RScopedFn]
+      import errors _ [] _ =  []
+      import errors sc ((RgEdge spec _ "" msg line):es) declared =
+        | str set has declared (mod name of spec spec) => import errors sc es declared
+        | msg != "" => [ScopedFn sc (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at line msg)]) [] line] :: (import errors sc es declared)
+        | otherwise => [ScopedFn sc (FnDef "__unresolved_import__" [] "Int" [FnCase [] [] (EAt line (ECall "__missing_import__" [EStr spec]))]) [] line] :: (import errors sc es declared)
+      import errors sc (_:es) declared =  import errors sc es declared
+
+-- The program of the files, as the checks see it (ADR-0035) and without the places.
+fn :: graph program placed [RgFile] => RProgram
+      graph program placed rgfs =  add int lit errors (normalize program (parse items templated (graph decls rgfs))) (graph token errors rgfs)
+
+fn :: graph program [RgFile] => RProgram
+      graph program rgfs =  program without places (graph program placed rgfs)
+
+-- The errors read from the tokens: of each file, and the old option of the whole program.
+fn :: graph token errors [RgFile] => [RFnDef]
+      graph token errors rgfs =  (each file token errors rgfs) :: (old option errors at (first old option use rgfs) (any declares old option rgfs))
+
+fn :: each file token errors [RgFile] => [RFnDef]
+      each file token errors [] =  []
+      each file token errors ((RgFile _ _ _ _ _ toks _):fs) =  (int lit errors toks (made newline) "" []) :: (one letter type errors toks True False []) :: (each file token errors fs)
+
+fn :: first old option use [RgFile] => String
+      first old option use [] =  ""
+      first old option use ((RgFile _ _ _ _ _ toks _):fs) =  (old option use toks) ->
+        | "" => first old option use fs
+        | at => at
+
+fn :: any declares old option [RgFile] => Bool
+      any declares old option [] =  False
+      any declares old option ((RgFile _ _ _ _ _ toks _):fs) =  (declares old option toks) or (any declares old option fs)
+
+-- All the tokens of the files, one file after the other, with one end (`ridgunc steps`, the strict
+-- headers).
+fn :: graph tokens [RgFile] => [RToken]
+      graph tokens [] =  [TokEof]
+      graph tokens ((RgFile _ _ _ _ _ toks _):fs) =  (tokens before eof toks) :: (graph tokens fs)
+
+fn :: tokens before eof [RToken] => [RToken]
+      tokens before eof [] =  []
+      tokens before eof (TokEof:_) =  []
+      tokens before eof (t:ts) =  [t] :: (tokens before eof ts)
+
+-- The files no library brought: the program, or the library being built, and its program files.
+fn :: program files [RgFile] => [RgFile]
+      program files [] =  []
+      program files ((RgFile _ _ True _ _ _ _):fs) =  program files fs
+      program files (f:fs) =  [f] :: (program files fs)
+
+-- The texts of the files with their paths: the key of the cache of executables (two programs whose
+-- files have one text at two paths are two programs).
+fn :: graph source [RgFile] => String
+      graph source rgfs =  str join (rgfs map (f => "-- file " + (rg file path f) + "\n" + (rg file text f) + "\n")) ""
+
+-- The texts of the files, one after the other: what `struct --part` measures. A line of the loader
+-- between them would be a line of the program to `struct`, which counts a comment before a function
+-- as the function's (the first build of 1.1.40 gave it `graph source`, and a part had one line more).
+fn :: graph texts [RgFile] => String
+      graph texts rgfs =  str join (rgfs map (f => (rg file text f) + "\n")) ""
+
+-- A program of one text and no file (the helpers the compiler writes for itself, `ridgunc struct`).
+fn :: lone file [RToken] => RgFile
+      lone file toks =  RgFile "" "" False False "" toks []
+
 
 fn :: variants have ctor [RVariant] String => Bool
       variants have ctor [] _ = False
@@ -8848,26 +8868,15 @@ fn :: collect fndef base names [RFnDef] (RNameMap Bool) => RNameMap Bool
       collect fndef base names ((FnDef fname _ _ _):fs) acc =
         collect fndef base names fs (str set add acc (ident base name fname))
 
-fn :: skip to user src marker [RToken] => [RToken]
-      skip to user src marker [] = []
-      skip to user src marker (TokAt:(TokIdent "__rg_user_src__"):rest) =  skip to newline rest
-      skip to user src marker (_:rest) =
-        skip to user src marker rest
-
-fn :: user src tokens [RToken] => [RToken]
-      user src tokens toks =
-        | tokens have user src marker toks => skip to user src marker toks
-        | otherwise => toks
-
 fn :: keep non lib scoped fns [RScopedFn] => [RScopedFn]
       keep non lib scoped fns [] = []
-      keep non lib scoped fns ((ScopedFn _ True _ _ _):fs) = keep non lib scoped fns fs
+      keep non lib scoped fns ((ScopedFn (Scope _ _ True) _ _ _):fs) = keep non lib scoped fns fs
       keep non lib scoped fns (sf:fs) = [sf] :: (keep non lib scoped fns fs)
 
 fn :: filter non lib scoped fns [RScopedFn] => [RFnDef]
       filter non lib scoped fns [] = []
-      filter non lib scoped fns ((ScopedFn _ True _ _ _):fs) = filter non lib scoped fns fs
-      filter non lib scoped fns ((ScopedFn _ False fdef _ _):fs) = [fdef] :: (filter non lib scoped fns fs)
+      filter non lib scoped fns ((ScopedFn (Scope _ _ True) _ _ _):fs) = filter non lib scoped fns fs
+      filter non lib scoped fns ((ScopedFn (Scope _ _ False) fdef _ _):fs) = [fdef] :: (filter non lib scoped fns fs)
 
 fn :: finish strict user fns ([RScopedFn], [RScopedType], [RModAlias]) => [RFnDef] (RNameMap Bool) (RNameMap Bool)
       finish strict user fns (raw_s_fns, s_tys, _) =
@@ -8879,9 +8888,9 @@ fn :: finish strict user fns ([RScopedFn], [RScopedType], [RModAlias]) => [RFnDe
         enc_s_fns = encode scoped fn list (keep non lib scoped fns raw_s_fns) field_names fn_names
         (filter non lib scoped fns enc_s_fns, fn_names, collect scoped type field names (encode scoped types s_tys) NameMapEmpty)
 
-fn :: parse strict user fns [RToken] => [RFnDef] (RNameMap Bool) (RNameMap Bool)
-      parse strict user fns toks =
-        finish strict user fns (parse items mod toks [] [] [] [] (tokens have user src marker toks))
+fn :: parse strict user fns [RgFile] => [RFnDef] (RNameMap Bool) (RNameMap Bool)
+      parse strict user fns rgfs =
+        finish strict user fns (graph decls rgfs)
 
 fn :: has type def [RTypeDef] String => Bool
       has type def []         _      =  False
@@ -9061,11 +9070,11 @@ fn :: old option place String => String
 fn :: old option message => String
       old option message =  "the type '" + old option name + "' is now written 'Maybe', and '" + "No" + "ne' is 'Nothing' (FR-COMP-038)"
 
-fn :: old option errors [RToken] => [RFnDef]
-      old option errors toks =  (old option use toks) ->
-        | "" => []
-        | at and not (declares old option toks) => [FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (placed (old option place at) old option message)])]]
-        | otherwise => []
+-- The first use of the old option in the program, and whether the program declares it.
+fn :: old option errors at String Bool => [RFnDef]
+      old option errors at "" _ =  []
+      old option errors at _ True =  []
+      old option errors at use False =  [FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (placed (old option place use) old option message)])]]
 
 -- The program as the checks see it, with the place where each expression is written (ADR-0035), and
 -- the same program without the places, which the code is made from (`parse tokens`).
@@ -9073,7 +9082,7 @@ fn :: parse tokens [RToken] => RProgram
       parse tokens toks =  program without places (parse tokens placed toks)
 
 fn :: parse tokens placed [RToken] => RProgram
-      parse tokens placed toks     =  add int lit errors (normalize program (parse items (expand cpu ops (drop layout marks toks []) [] True) [] [])) ((int lit errors toks (made newline) "" []) :: (one letter type errors toks True False []) :: (old option errors toks))
+      parse tokens placed toks     =  graph program placed [lone file toks]
 
 fn :: count fndef list [RFnDef] => Int
       count fndef list []       =  0
@@ -9093,8 +9102,8 @@ fn :: count type defs RProgram        => Int
 -- (`canon scoped name`): the place an error falls back to when nothing written holds it (ADR-0035).
 fn :: decl places [RScopedFn] [String] [RDeclPlace] => [RDeclPlace]
       decl places [] _ acc =  acc
-      decl places ((ScopedFn _ _ _ _ []):fs) collided acc =  decl places fs collided acc
-      decl places ((ScopedFn m _ (FnDef fname _ _ _) _ ts):fs) collided acc =
+      decl places ((ScopedFn _ _ _ []):fs) collided acc =  decl places fs collided acc
+      decl places ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ ts):fs) collided acc =
         decl places fs collided ([DeclPlace (canon scoped name m fname collided) ts] :: acc)
 
 -- The place of the declaration of each type, by `type ` and the name the module pass gives it: an error
@@ -9102,7 +9111,7 @@ fn :: decl places [RScopedFn] [String] [RDeclPlace] => [RDeclPlace]
 fn :: type decl places [RScopedType] [String] [RDeclPlace] => [RDeclPlace]
       type decl places [] _ acc =  acc
       type decl places ((ScopedType _ _ _ []):ts) collided acc =  type decl places ts collided acc
-      type decl places ((ScopedType m _ (TypeDef tname _ _ _) ts):rest) collided acc =
+      type decl places ((ScopedType (Scope m _ _) _ (TypeDef tname _ _ _) ts):rest) collided acc =
         type decl places rest collided ([DeclPlace ("type " + (canon scoped name m tname collided)) ts] :: acc)
 
 -- A spine of one item made by the reading has no tokens of its own: the holder's are its place.

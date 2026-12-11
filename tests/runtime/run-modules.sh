@@ -1120,8 +1120,9 @@ printf 'module :: helper\n\nfn :: twice Int => Int\n      twice n =\n        s =
 printf 'import lib/helper\n\nfn :: main => ()\n      main =  echo (twice 2)\n' > main.ridgun
 refuses "lib/helper.ridgun:6:9 in function 'twice'"
 
-# context: the lines of a file after its imports keep their numbers, though the text of each module is
-# pasted where it is imported (the loader marks where the file goes on, `@__rg_at__`).
+# context: the lines of a file after its imports keep their numbers. Up to 1.1.39 the text of each
+# module was pasted where it was imported, and the loader marked where the file went on
+# (`@__rg_at__`); since 1.1.40 each file is read alone (ADR-0036).
 new a_syntax_error_after_the_imports_has_its_own_line
 mkdir -p lib
 printf 'module :: other\n\nfn :: one => Int\n      one =  1\n\nfn :: two => Int\n      two =  2\n' > lib/other.ridgun
@@ -1316,8 +1317,8 @@ refuses "body has type (Int => Int), expected Int"
 
 # ── A module of a package is its file, read from the bundle or from the folder (ADR-0030 point 6) ──
 # `stable deps` and `stable dev link` put a package in `.stable/deps` twice: its bundle
-# `kit.ridgunlib` and its folder `kit/`. The bundle holds each file of the package between its
-# enter and exit markers, with the file's path in the package. `import kit` reads the bundle and
+# `kit.ridgunlib` and its folder `kit/`. The bundle holds each file of the package with the file's
+# path in the package (ADR-0036: `-- FILE`; up to 1.1.39 between enter and exit markers). `import kit` reads the bundle and
 # `import kit/server/srv` finds the file in the folder: one module, read once. Up to 1.1.38 the
 # loader knew an import by its spec, so `srv` and the files it imports were read twice (every
 # function a duplicate), and in the other order `import kit` was not read at all, because `srv`
@@ -1399,6 +1400,145 @@ fn :: main => ()
       main =  echo greeting (serve name "y") (shout "z")
 EOF
 runs "hello x! serving y! z!"
+
+# ── A program is a graph of files: each file has its own imports (ADR-0036) ──
+# Up to 1.1.39 the loader pasted every file into one text, and the parser kept a stack of the
+# modules and files it was in. An import held for every file of the module that came after it, and
+# `module :: pub internals` named the module `pub`, so the names of two modules were one (RG-120,
+# FINDINGS A102). Since 1.1.40 the loader reads each file once, known by its path, with its own
+# imports, and the scope of an import is the file where it is written (Scala's rule).
+
+# context: as reported. `pub internals` imports `one` and calls `ends here`; `app`, in another file,
+# imports `two`, which has an `ends here` too. Each file sees the imports it writes.
+new an_import_holds_in_the_file_that_writes_it_as_reported
+mkdir -p app
+printf 'module :: one\nfn :: ends here String String => Bool\n      ends here s p =  str starts with s p\n' > one.ridgun
+printf 'module :: two\nfn :: ends here String String => Bool\n      ends here s p =  False\n' > two.ridgun
+printf 'module :: app\nimport two\nfn :: never String => Bool\n      never s =  two.ends here s "?"\n' > app/other.ridgun
+printf 'module :: pub internals\nimport one\nimport app/pub\nfn :: starred String => Bool\n      starred s =  ends here s "*"\n' > app/pub_internals.ridgun
+printf 'module :: app\nimport one\nimport app/other\nimport app/pub_internals\nfn :: matches String => Bool\n      matches s =  starred s\n' > app/pub.ridgun
+printf 'import app/pub\n\nfn :: main => ()\n      main =  echo (matches "*x") (matches "x")\n' > main.ridgun
+runs "True False"
+
+# result: a name that only another file of the same module imports is not seen here.
+new a_file_does_not_see_what_another_file_of_its_module_imports
+printf 'module :: tools\nfn :: bump Int => Int\n      bump n =  n + 1\n' > tools.ridgun
+printf 'module :: app\nimport tools\nfn :: first Int => Int\n      first n =  bump n\n' > a.ridgun
+printf 'module :: app\nfn :: second Int => Int\n      second n =  bump n\n' > b.ridgun
+printf 'import a\nimport b\n\nfn :: main => ()\n      main =  echo (first 1) (second 1)\n' > main.ridgun
+refuses "bump"
+
+# neighbours: the same file, with its own import, builds.
+new a_file_sees_what_it_imports_though_another_file_of_its_module_imports_it_too
+printf 'module :: tools\nfn :: bump Int => Int\n      bump n =  n + 1\n' > tools.ridgun
+printf 'module :: app\nimport tools\nfn :: first Int => Int\n      first n =  bump n\n' > a.ridgun
+printf 'module :: app\nimport tools\nfn :: second Int => Int\n      second n =  (bump n) + 10\n' > b.ridgun
+printf 'import a\nimport b\n\nfn :: main => ()\n      main =  echo (first 1) (second 1)\n' > main.ridgun
+runs "2 12"
+
+# result: the name of a module is all its words. `pub` and `pub internals` are two modules, so each
+# `hidden` is its module's own, and the name of the module itself wins over the imported one.
+new the_name_of_a_module_is_all_its_words
+printf 'module :: pub internals\nfn :: hidden => Int\n      hidden =  7\n\nfn :: deep => Int\n      deep =  hidden * 10\n' > pub_internals.ridgun
+printf 'module :: pub\nimport pub_internals\nfn :: hidden => Int\n      hidden =  1\n\nfn :: total => Int\n      total =  hidden + deep\n' > pub.ridgun
+printf 'import pub\n\nfn :: main => ()\n      main =  echo total\n' > main.ridgun
+runs "71"
+
+# errors: the name of a module is words, as the name of a function is.
+new a_module_name_that_is_not_words_is_a_syntax_error
+printf 'module :: my-tools\nfn :: bump Int => Int\n      bump n =  n + 1\n' > tools.ridgun
+printf 'import tools\n\nfn :: main => ()\n      main =  echo (bump 1)\n' > main.ridgun
+refuses "tools.ridgun:1:1: the name of a module is words"
+
+# errors: an import found nowhere is said at its line, in the file that writes it.
+new an_import_found_nowhere_is_said_in_the_file_that_writes_it
+mkdir -p lib
+printf 'module :: helper\n\nimport lib/absent\n\nfn :: twice Int => Int\n      twice n =  n * 2\n' > lib/helper.ridgun
+printf 'import lib/helper\n\nfn :: main => ()\n      main =  echo (twice 2)\n' > main.ridgun
+refuses "lib/helper.ridgun:3:1"
+
+# errors: the same in the program's own file (1.1.39 built both without a word).
+new an_import_found_nowhere_in_the_program_does_not_build
+printf 'import lib/absent\n\nfn :: main => ()\n      main =  echo 1\n' > main.ridgun
+refuses "main.ridgun:1:1"
+
+# context: a file imported by two files is read once (no function twice), and the import of a file
+# that imports the program back ends (a cycle is no loop of the loader).
+new a_file_imported_by_two_files_and_a_cycle_are_read_once
+printf 'module :: base\nfn :: unit => Int\n      unit =  1\n' > base.ridgun
+printf 'module :: left\nimport base\nimport right\nfn :: l => Int\n      l =  unit + 10\n' > left.ridgun
+printf 'module :: right\nimport base\nimport left\nfn :: r => Int\n      r =  unit + 20\n' > right.ridgun
+printf 'import left\nimport right\n\nfn :: main => ()\n      main =  echo l r\n' > main.ridgun
+runs "11 21"
+
+# context: one file reached by a path from the working folder and by a path from the folder of the
+# program is one file. The program is in `src/test/ridgun` and built by its absolute path; `inf/walk`
+# finds `names` through `src/main/ridgun/lib/` from the working folder, the program through
+# `../../main/ridgun/lib/`. `names` has no `module ::` line, so its module is its key. The first build
+# of 1.1.40 keyed a file by its path as found, read `names` twice and said that `unbox` takes a
+# `names__2.Box` (as `run-infer.sh` showed with `names.RNameMap`).
+new a_file_found_from_the_working_folder_and_from_the_program_folder_is_read_once
+mkdir -p src/main/ridgun/lib/inf src/test/ridgun
+printf 'type Box = Box Int\n\nfn :: box of Int => Box\n      box of n =  Box n\n' > src/main/ridgun/lib/names.ridgun
+printf 'module :: inf\n\nimport names\nimport inf.walk\n\nfn :: inf ready => Bool\n      inf ready =  True\n' > src/main/ridgun/lib/inf/mod.ridgun
+printf 'module :: inf\n\nimport names\n\nfn :: unbox Box => Int\n      unbox (Box n) =  n\n' > src/main/ridgun/lib/inf/walk.ridgun
+printf 'import inf\nimport names\n\nfn :: main => ()\n      main =  echo (unbox (box of 3))\n' > src/test/ridgun/t.ridgun
+if "$ridgunc" build "$PWD/src/test/ridgun/t.ridgun" -o prog --quiet > build.log 2>&1 && [ "$(./prog 2>&1)" = "3" ]; then
+  echo "ok    $name"
+else
+  echo "FAIL  $name: it did not build and print 3"; cat build.log; failed=1
+fi
+
+# errors: a line of the program that starts with a word that is no declaration is an error at its
+# place; up to 1.1.39 a line that started with `RGC1` (the header of the Rust compiler's payload)
+# was skipped with no word (FINDINGS A123).
+new a_line_that_starts_with_rgc1_is_no_declaration
+printf 'RGC1 anything\n\nfn :: main => ()\n      main =  echo 1\n' > main.ridgun
+refuses "main.ridgun:1:1"
+
+# neighbours: one program reads a bundle written by 1.1.39 (`-- RIDGUNLIB1`, the files between
+# markers) and one written by the compiler under test (`-- RIDGUNLIB2`).
+new a_bundle_of_1_1_39_and_a_bundle_of_this_compiler_are_read_by_one_program
+kit_package "$PWD"
+mkdir -p .stable/deps
+cat > .stable/deps/old.ridgunlib <<'EOF'
+-- RIDGUNLIB1
+-- SELF_HOSTED_COMPILER: ridgunc
+-- FUNCTIONS: 2
+-- TYPES: 0
+-- SUMMARY: old_part:InlineSequential
+-- SUMMARY: old_greet:InlineSequential
+@__rg_file__ "src/main/ridgun/lib/old.ridgun"
+module :: old
+
+
+@__rg_mod_enter__ part "src/main/ridgun/lib/old/part.ridgun"
+module :: old
+
+fn :: old part String => String
+      old part s =  s + "?"
+
+@__rg_mod_exit__
+
+@__rg_mod_import__ part "src/main/ridgun/lib/old/part.ridgun"
+-- import old/part
+@__rg_at__ 4
+
+export old/part
+
+fn :: old greet String => String
+      old greet s =  "old " + (old part s)
+EOF
+printf 'fn :: project name => String\n      project name =  "app"\n\nfn :: dependencies => [String]\n      dependencies =  ["kit", "old"]\n' > build.ridgun
+head -1 .stable/deps/kit.ridgunlib | grep -qx -- '-- RIDGUNLIB2' || { echo "FAIL  $name: the bundle of kit is not of the form 2"; failed=1; }
+cat > main.ridgun <<'EOF'
+import kit
+import old
+
+fn :: main => ()
+      main =  echo (kit greet "x") (old greet "y") (old part "z")
+EOF
+runs "hello x! old y? z?"
 
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"

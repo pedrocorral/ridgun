@@ -91,7 +91,11 @@ neighbour); A54 in both orders of the imports (the order with `util` first does 
 - What a file sees no longer depends on the names of files in other folders.
 - A canonical name changes only where two files share a base name, and then only for the second.
 - The loader keeps a map from base names to files (one entry for each file imported).
-- Not decided here: the graph of separately parsed modules (option 4).
+- Not decided here: the graph of separately parsed modules (option 4). Decided by ADR-0036 (1.1.40):
+  each file is read once, known by its path, and parsed alone; the keys of points 1 and 3 are the
+  stems of the files (`stem__N` for a second file of one stem), the aliases of point 2 are recorded
+  under the importing file, and point 4 (a spec seen only when found) no longer depends on the order
+  of the imports, because every import of every file is found before any file is parsed.
 
 ## Progress
 - Accepted by the user on 2026-12-08. Built in 1.1.25 (TASK-0119): `file mod key`, `record file key`,

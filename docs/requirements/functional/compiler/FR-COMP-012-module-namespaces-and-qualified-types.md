@@ -8,7 +8,7 @@ updated: 2026-12-08
 depends_on:
   - FR-COMP-005
   - FR-COMP-006
-related: [ADR-0026, ADR-0027, ADR-0028, ADR-0030, ADR-0031]
+related: [ADR-0026, ADR-0027, ADR-0028, ADR-0030, ADR-0031, ADR-0036]
 verified_by: []
 ---
 # FR-COMP-012 — Module Namespaces, Qualified Types/Constructors/Functions, and Aliased Imports
@@ -26,7 +26,8 @@ The Ridgun language and `ridgunc` compiler SHALL support module-scoped namespace
    - Inside any module `M` (including the root application module), unqualified references to types, constructors, record fields (including `with field = val`), and functions (including multi-word calls) SHALL resolve strictly according to `M`'s import graph in three priority tiers:
      1. **Tier 1 (Own module `M`)**: Declarations defined in `M` itself (across all files belonging to `module :: M`).
      2. **Tier 2 (Direct imports of `M`)**: Declarations defined in modules directly imported by `M` (`import D`). If a single direct import `D` of `M` defines the name, it resolves unambiguously to `D`'s declaration even if other modules in the program (not directly imported by `M`, such as transitive dependencies or the root application) also define the same name. If two or more direct imports of `M` define the same name and `M` does not define it, an unqualified reference in `M` SHALL be rejected as ambiguous unless qualified (`d1.Name` vs `d2.Name`).
-     3. **Tier 3 (Transitive imports of `M`)**: Declarations defined in modules transitively imported through `M`'s direct imports, consulted only when neither Tier 1 nor Tier 2 defines the name.
+     3. **Tier 3 (What the direct imports offer)**: Declarations that the modules of Tier 2 offer with `export`, followed to their end (FR-COMP-032 point 2), consulted only when neither Tier 1 nor Tier 2 defines the name. What a module imports for its own use is not here (FR-COMP-032 point 1, since 1.0.41).
+     The imports of Tiers 2 and 3 are those of the file the reference is written in, not of every file of `M` (ADR-0036 point 5).
    - Declarations in unimported sibling modules (and declarations in the root application module when `M` is an imported library module) SHALL NOT be visible unqualified inside `M`.
      They SHALL NOT change how a multi-word call inside `M` is read either: in `is ok err = err kind eq (kind err) KNone`, `err kind eq` is `M`'s function even when the program defines `kind` and the first word `err` is a parameter (since 0.9.51, Solstice report 2026-11-10).
      The words of a body SHALL be read as names once, in the scope of `M` (locals, then the three tiers, then the built-ins), before a name is resolved; the whole name then resolves by the tiers. Two declarations of one name in one tier, the own tier included, SHALL be an error (ADR-0031).

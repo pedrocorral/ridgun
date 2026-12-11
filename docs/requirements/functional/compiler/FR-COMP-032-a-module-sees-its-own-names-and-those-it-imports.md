@@ -8,18 +8,18 @@ updated: 2026-11-19
 depends_on:
   - FR-COMP-024
   - FR-COMP-028
-related: []
+related: [ADR-0036]
 verified_by: [TS-COMP-032]
 ---
 # FR-COMP-032 — A module sees its own names and those of the modules it imports
 
 ## Statement
-1. **What a module sees.** A module sees its own names, the names of the modules it imports, the names those modules offer with `export`, and the prelude, in that order. What a module imports for its own use is not seen from the modules that import it.
+1. **What a module sees.** A file sees the names of its module, the names of the modules its own lines import, the names those modules offer with `export`, and the prelude, in that order. What a module imports for its own use is not seen from the modules that import it, and what one file of a module imports is not seen from the other files of the module (ADR-0036 point 5, as Scala does).
 2. **`export m`.** A module that imports `m` and writes `export m` offers the names of `m` to the modules that import it. `m` is written as in the import: `export abs_schema`, `export web/router`.
 3. **A name said with its module.** `abstract.TableDef` names what `abstract` defines or offers with `export`.
 4. **One name in two modules.** A name that two of the modules a module uses offer does not build: `'X' is in more than one of the modules this one uses; write the module first, as in 'module.X'`.
 5. **A name that does not arrive.** A name of a module that is not imported does not build: `'X' is in a module this one does not import: import that module, or the module you import must offer it with 'export'`.
-6. **A file is one module.** Two files of one base name in two folders (`store/db` and a library's `db`) are two modules. `import store/db` imports that file alone.
+6. **A file is one module.** Two files of one base name in two folders (`store/db` and a library's `db`) are two modules. `import store/db` imports that file alone. A file is read once, known by its path, whether it is found in a bundle or in a folder (ADR-0036 point 1). The name of a module is all the words of its `module ::` line (`module :: pub internals` is `pub_internals`); a name that is not words is a syntax error. An import found nowhere does not build, with the place of its line in the file that writes it (up to 1.1.39 it was dropped without a word when no package had it).
 7. **A function and a record field.** A function written with an underscore (`tk_name`) is found in its own module and in the modules that import it, also when a module that is not in scope has a record field of that name.
 8. **Words and underscores.** Words are joined into a name only for a function. Two arguments `v n` are never read as a record field `v_n`.
 9. **Words of one name among arguments.** Words that together name a function in scope (`Pool "x" vkd capabilities [] 0`) are that name; none of the words is looked up alone, so a function or a field `capabilities` of another module does not split it.

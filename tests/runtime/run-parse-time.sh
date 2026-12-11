@@ -38,14 +38,15 @@
 #      by the column of the next line, one line leaving two levels at once (FR-COMP-041,
 #      1.1.11): 1000 and 2000. The lexer reads the column of every line. The same bound of time
 #      on the phase "parse", and of memory as in 5; the program prints the sum.
-#   9. The phase "tokenize" of the programs of 8 at 2000 and 4000, and of 1: the same bound of
+#   9. The lexer (phase "load source and imports", which tokenizes each file since 1.1.40, ADR-0036;
+#      "tokenize" up to 1.1.39) of the programs of 8 at 2000 and 4000, and of 1: the same bound of
 #      time, and the 4000 of 8 within 2000 ms (FINDINGS B27: the layout pass of the lexer put
 #      each end of a level under the line breaks written before it, and 1.1.19 spent 7.3 s on
 #      the 2000 of 8; the breaks are now held back, `lay newlines`).
 #  10. The phase "typecheck and analysis" of a family of functions where declared types meet an
 #      Int they embed and a constructor two types have (TASK-0116 step 5, `agree`): 1000 and 2000.
 #      The same bound of time, and of memory as in 5; the program prints the total.
-#  11. The phase "tokenize" of one line of N numbers in a list: 2000 and 4000 (ADR-0034: the lexer
+#  11. The lexer ("load source and imports") on one line of N numbers in a list: 2000 and 4000 (ADR-0034: the lexer
 #      gives each token of a line its column, counted from the token before it, so a line costs
 #      its length and not its square; the newline keeps the places of its line). The same bound
 #      of time, and of memory as in 5; the program prints the sum.
@@ -623,11 +624,12 @@ check "options ended by the column of a line" 1000 2000 "$ts" "$tl" layout/small
 prints "options ended by the column of a line" layout/large "$(layout_total 2000)"
 memory "options ended by the column of a line" 1000 2000 "$(peak_kb layout small.ridgun)" "$(peak_kb layout large.ridgun)"
 
-# 9. The phase "tokenize" (FINDINGS B27): the cases above measure "parse" only, and up to 1.1.19
-# the layout pass of the lexer took 7.3 s of "tokenize" for the 2000 functions of 8.
+# 9. The lexer (FINDINGS B27): the cases above measure "parse" only, and up to 1.1.19 the layout
+# pass of the lexer took 7.3 s of "tokenize" for the 2000 functions of 8. Since 1.1.40 each file is
+# tokenized by the loader (ADR-0036), so the lexer is in the phase "load source and imports".
 gen_layout 4000 layout/huge.ridgun
-ts=$(parse_ms layout large.ridgun large tokenize)
-tl=$(parse_ms layout huge.ridgun huge tokenize)
+ts=$(parse_ms layout large.ridgun large "load source and imports")
+tl=$(parse_ms layout huge.ridgun huge "load source and imports")
 check "tokenize, options ended by the column of a line" 2000 4000 "$ts" "$tl" layout/large.log layout/huge.log
 if [ "$tl" -gt 0 ] && [ "$tl" -le 2000 ]; then
   echo "ok    parse time, tokenize of 4000 functions with options: $tl ms (at most 2000)"
@@ -635,16 +637,16 @@ else
   echo "FAIL  parse time, tokenize of 4000 functions with options: $tl ms (at most 2000)"
   failed=1
 fi
-ts=$(parse_ms family small.ridgun small tokenize)
-tl=$(parse_ms family large.ridgun large tokenize)
+ts=$(parse_ms family small.ridgun small "load source and imports")
+tl=$(parse_ms family large.ridgun large "load source and imports")
 check "tokenize, functions of one family (no options)" 2000 4000 "$ts" "$tl" family/small.log family/large.log
 
 # 11. One line of many tokens (ADR-0034).
 mkdir long
 gen_long 2000 long/small.ridgun
 gen_long 4000 long/large.ridgun
-ts=$(parse_ms long small.ridgun small tokenize)
-tl=$(parse_ms long large.ridgun large tokenize)
+ts=$(parse_ms long small.ridgun small "load source and imports")
+tl=$(parse_ms long large.ridgun large "load source and imports")
 check "tokenize, one line of many numbers" 2000 4000 "$ts" "$tl" long/small.log long/large.log
 prints "one line of many numbers" long/large "8002000"
 memory "one line of many numbers" 2000 4000 "$(peak_kb long small.ridgun)" "$(peak_kb long large.ridgun)"

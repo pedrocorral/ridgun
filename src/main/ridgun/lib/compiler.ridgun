@@ -162,39 +162,40 @@ fn :: join summaries [String] => String
       join summaries []       =  ""
       join summaries (s:ss)   =  "-- SUMMARY: {s}\n" + (join summaries ss)
 
-fn :: emit rglib payload RProgram String  => String
-      emit rglib payload prog     raw_src =
+-- A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2,
+-- `bundle v2 text`): the files no library brought, the file built first. Up to 1.1.39 it held the
+-- text of the library as the loader pasted it, with marker lines (`-- RIDGUNLIB1`), which the loader
+-- still reads.
+fn :: emit rglib payload RProgram [RgFile]  => String
+      emit rglib payload prog     own =
         prog -> count fn defs -> fn_count
         prog -> count type defs -> ty_count
         prog -> analyze rprogram -> join summaries -> summaries
-        "-- RIDGUNLIB1\n-- SELF_HOSTED_COMPILER: ridgunc\n-- FUNCTIONS: {fn_count}\n-- TYPES: {ty_count}\n{summaries}{raw_src}"
+        bundle v2 text "-- RIDGUNLIB2\n-- SELF_HOSTED_COMPILER: ridgunc\n-- FUNCTIONS: {fn_count}\n-- TYPES: {ty_count}\n{summaries}" own
 
-fn :: emit rglib after check RProgram String String [RTypeError] => Int
-      emit rglib after check prog raw_src output_path [] =
+fn :: emit rglib after check RProgram [RgFile] String [RTypeError] => Int
+      emit rglib after check prog own output_path [] =
         | ((count fn defs prog) == 0) and ((count type defs prog) == 0) =>
           echo "[ridgunc build --lib] Error: no functions or types found in source"
           1
         | otherwise =>
-          prog -> emit rglib payload raw_src -> write file output_path _
+          prog -> emit rglib payload own -> write file output_path _
           0
       emit rglib after check _ _ _ errs =
         echo (format type errors errs)
         1
 
-fn :: emit rglib file loaded String String String String => Int
-      emit rglib file loaded input_path _ "" _ =
+fn :: emit rglib file loaded String String [RgFile] => Int
+      emit rglib file loaded input_path _ [] =
         echo "[ridgunc build --lib] Error: empty or missing source file: {input_path}"
         1
-      emit rglib file loaded _ output_path own_src full_src =
-        full_src -> tokenize src -> parse tokens placed -> typecheck program -> errs
-        own_src -> tokenize src -> parse tokens -> own_prog
-        emit rglib after check own_prog own_src output_path errs
+      emit rglib file loaded _ output_path rgfs =
+        rgfs -> graph program placed -> typecheck program -> errs
+        own = program files rgfs
+        emit rglib after check (graph program own) own output_path errs
 
 fn :: emit rglib file String     String      => Int
-      emit rglib file input_path output_path =
-        input_path -> load rg own source -> own_src
-        input_path -> load rg with libs -> full_src
-        emit rglib file loaded input_path output_path own_src full_src
+      emit rglib file input_path output_path =  emit rglib file loaded input_path output_path (load program input_path)
 
 fn :: cpu has fn [RFnDef] String => Bool
       cpu has fn [] _ =  False
@@ -7224,19 +7225,19 @@ fn :: build native so after check RProgram String String [RTypeError] [String] =
         echo (format type errors errs)
         1
 
-fn :: build native so loaded String String String String => Int
-      build native so loaded input_path _ _ "" =
+fn :: build native so loaded String String String [RgFile] => Int
+      build native so loaded input_path _ _ [] =
         echo "[ridgunc build --so] Error: empty or missing source file: {input_path}"
         1
-      build native so loaded _ output_so target_arch raw_src =
-        checked_prog = raw_src -> tokenize src -> parse tokens placed
+      build native so loaded _ output_so target_arch rgfs =
+        checked_prog = graph program placed rgfs
         prog = program without places checked_prog
         errs, facts = typecheck program all checked_prog
         build native so after check prog output_so target_arch errs facts
 
 fn :: build native target so library String String String => Int
       build native target so library input_path output_so target_arch =
-        input_path -> load rg with libs -> build native so loaded input_path output_so target_arch _
+        input_path -> load program -> build native so loaded input_path output_so target_arch _
 
 fn :: cpu unit pats [String] Int => [RPattern]
       cpu unit pats [] _ =  []
@@ -7944,20 +7945,19 @@ fn :: has main fn [RFnDef] => Bool
       has main fn [] =  False
       has main fn ((FnDef name _ _ _):fs) =  name == "main" or (has main fn fs)
 
-fn :: build native target loaded String String String String => Int
-      build native target loaded input_path _ _ "" =
+fn :: build native target loaded String String String [RgFile] => Int
+      build native target loaded input_path _ _ [] =
         echo "[ridgunc build] Error: empty or missing source file: {input_path}"
         1
-      build native target loaded _ output_bin target_arch raw_src =
-        t0 = timing now
-        toks = tokenize src raw_src
+      build native target loaded _ output_bin target_arch rgfs =
+        -- the files were read and each tokenized by the loader (phase "load source and imports",
+        -- ADR-0036): up to 1.1.39 the pasted text was tokenized here (phase "tokenize")
         t1 = timing now
-        checked_prog = parse tokens placed toks
+        checked_prog = graph program placed rgfs
         prog = program without places checked_prog
         t2 = timing now
         errs, facts = typecheck program all checked_prog
         t3 = timing now
-        timing report "tokenize" t0 t1
         timing report "parse" t1 t2
         timing report "typecheck and analysis" t2 t3
         build native target after check prog output_bin target_arch errs facts
@@ -7969,8 +7969,9 @@ fn :: exe cache keep String String Int => Int
       exe cache keep _ _ status =  status
 
 -- ── A program that did not change is not built again (Vonkeep, item 5) ──
--- The executable of a build is kept under a name made of: the whole text the build loads
--- (the program, the modules it imports, the libraries of .stable/deps, the prelude), the
+-- The executable of a build is kept under a name made of: the texts of the files the build loads
+-- with their paths (the program, the modules it imports, the libraries of .stable/deps, the
+-- prelude; `graph source`), the
 -- compiler itself (the bytes of its own file), the target, RIDGUN_RUNTIME and whether the
 -- LLVM tools are there. The next build with the same name copies that executable: 0.1 s in
 -- place of the whole build (12 s for a test of Vonkeep). A project whose engine did not
@@ -7981,12 +7982,12 @@ fn :: exe cache keep String String Int => Int
 -- The files are in $XDG_CACHE_HOME/ridgun/execache or ~/.cache/ridgun/execache; a build
 -- removes the ones not used for two days, and the ones not used for two hours when the
 -- folder passes 2 GiB.
-fn :: build native target keyed String String String String String => Int
-      build native target keyed input_path output_bin target_arch raw_src "" =
-        build native target loaded input_path output_bin target_arch raw_src
-      build native target keyed input_path output_bin target_arch raw_src cached =
+fn :: build native target keyed String String String [RgFile] String => Int
+      build native target keyed input_path output_bin target_arch rgfs "" =
+        build native target loaded input_path output_bin target_arch rgfs
+      build native target keyed input_path output_bin target_arch rgfs cached =
         | (shell exec ("test -s \"" + cached + "\" && cp -f --remove-destination \"" + cached + "\" \"" + output_bin + "\" 2> /dev/null && touch -c \"" + cached + "\"")) == 0 => 0
-        | otherwise => exe cache keep cached output_bin (build native target loaded input_path output_bin target_arch raw_src)
+        | otherwise => exe cache keep cached output_bin (build native target loaded input_path output_bin target_arch rgfs)
 
 fn :: exe cache tools Bool => String
       exe cache tools True =  ".llvm"
@@ -8026,9 +8027,9 @@ fn :: exe cache path String String => String
 fn :: build native target executable String String String => Int
       build native target executable input_path output_bin target_arch =
         t0 = timing now
-        raw_src = load rg with libs input_path
+        rgfs = load program input_path
         timing report "load source and imports" t0 timing now
-        build native target keyed input_path output_bin target_arch raw_src (exe cache path raw_src target_arch)
+        build native target keyed input_path output_bin target_arch rgfs (exe cache path (graph source rgfs) target_arch)
 
 fn :: build native executable String     String     => Int
       build native executable input_path output_bin =

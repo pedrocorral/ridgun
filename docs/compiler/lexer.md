@@ -68,9 +68,10 @@ The section comment: digits are accumulated with 64-bit arithmetic, never with t
 | `tok dpipe ident` | 204 | For `\|\|` followed by a letter: gives one `TokIdent` that holds `\|\|` and the name (as in `\|\|map`). | |
 | `lex one tok` | 444 | Takes the position, its character `c` and the next one `c2`; gives one token and the position after it. Two-character operators are tested before one-character ones. A `[` that follows a letter, digit, `_` or `]` is `TokIdxLBracket`; `^` is `TokIdent "^"`. | A character that no clause knows gives `TokBadInt "char <code>"` (the last clause); the parser makes it the error "unknown character". Up to about 35 tests for a digit or a letter, which are tested last. |
 | `lex step` | 184 | Puts the token in front of the reversed accumulator, skips spaces and comments, and goes on with `lex loop at`. | `[tok] :: rev_acc` on the accumulator carried in tail calls. |
-| `lex loop` | 536 | Skips spaces and comments, then calls `lex loop at`. | |
+| `lex loop` | 783 | Skips spaces and comments, then calls `lex loop at` with the place of the file's first line. | |
 | `lex loop at` | 531 | At the end of the source: adds `TokEof` and reverses the accumulator. Else reads one token (`lex one tok`) and calls `lex step`. | Walks the whole source; one `list reverse` over all the tokens at the end. Mutual tail calls with `lex step`. |
-| `tokenize src` | 541 | Takes a source text; gives all its tokens, `TokEof` last, after the `layout` pass (from 1.1.11). | Walks the whole source once, then the tokens once. |
+| `tokenize src` | 793 | Takes a source text; gives all its tokens, `TokEof` last, after the `layout` pass (from 1.1.11): `tokenize file` with no path. | Walks the whole source once, then the tokens once. |
+| `tokenize file` | 798 | The tokens of one file, each place with its path (ADR-0036: the loader reads each file alone; up to 1.1.39 the lexer read the pasted text and followed its marker lines). | As `tokenize src`. |
 
 
 ## Layout: the column of a line ends options (FR-COMP-041, 1.1.11) (lines 340-520)

@@ -23,6 +23,13 @@
 #      A million texts and small objects kept stay under the bounds of the step of FR-VM-004
 #      that is installed (tests/runtime/run-memory-of-texts.sh). The images that keep the old
 #      runtime read a text in its old form (tests/runtime/run-texts-in-the-old-runtime.sh).
+#   8. the groups no gate ran up to 1.1.39: `ridgunc struct` (run-struct.sh), the module `infer`
+#      (run-infer.sh), the module `fuse` and its levels (run-fuse-module.sh, run-fuse-levels.sh),
+#      `sys hasenv` (run-hasenv.sh), the count of aspects (run-check-aspects.sh), the prompt of
+#      `stable` (run-stable-history.sh) and the threads (run-threads.sh). One of them failed from
+#      1.1.37 to 1.1.39 and nobody saw it (FINDINGS A126); together they take about 2 minutes.
+#   9. every group of tests/runtime is run by this gate: a new group that is not added here
+#      makes the gate fail.
 # It writes one line for each in <work folder>/gate.txt and ends with GATE-PASS or GATE-FAIL.
 # Exit status 0 only with GATE-PASS. The gate installs nothing: after GATE-PASS, copy k2 and stable of
 # that folder to bin/ridgunc and bin/stable and commit them (`git add -f`: bin/ is in .gitignore, the
@@ -80,6 +87,18 @@ RIDGUNC=$V/k2 timeout 1500 sh tests/runtime/run-internal-errors.sh > "$V/interna
 rc=$?; echo "internal errors rc $rc : $(tail -1 "$V/internal.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
 RIDGUNC=$V/k2 STABLE=$V/stable timeout 1500 sh tests/runtime/run-stable.sh > "$V/stabletool.txt" 2>&1
 rc=$?; echo "build tool rc $rc : $(tail -1 "$V/stabletool.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+for g in struct infer fuse-module fuse-levels hasenv check-aspects threads; do
+  RIDGUNC=$V/k2 timeout 900 sh "tests/runtime/run-$g.sh" > "$V/$g.txt" 2>&1
+  rc=$?; echo "$g rc $rc : $(tail -1 "$V/$g.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+done
+RIDGUNC=$V/k2 STABLE=$V/stable timeout 900 sh tests/runtime/run-stable-history.sh > "$V/stablehistory.txt" 2>&1
+rc=$?; echo "prompt of stable rc $rc : $(tail -1 "$V/stablehistory.txt" | cut -c1-80)" >> "$ST"; [ "$rc" -eq 0 ] || ok=0
+missing=""
+for f in tests/runtime/run-*.sh; do
+  b=$(basename "$f" .sh); g=${b#run-}
+  grep -q "sh tests/runtime/$b.sh" tests/gate.sh || grep -qE "for g in .*(^| )$g( |;|$)" tests/gate.sh || missing="$missing $b.sh"
+done
+if [ -n "$missing" ]; then echo "groups of tests/runtime the gate does not run:$missing" >> "$ST"; ok=0; else echo "every group of tests/runtime is run" >> "$ST"; fi
 changed=$(src_stamp "$V/start.mark")
 if [ -n "$changed" ]; then echo "sources changed while the gate ran: $changed" >> "$ST"; ok=0; fi
 rm -f "$V/k1" "$V/k3"

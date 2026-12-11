@@ -47,7 +47,9 @@ hand-kept lists, orders that decide, fallbacks and limits.
 Option 3. These are the rules.
 
 1. **Scope.** A body sees, in this order: its locals; its module's own names; the names of the
-   modules it imports directly; those of the modules they import in turn (transitive); the built-ins,
+   modules its file imports directly; those the modules offer with `export`, followed to their end
+   (FR-COMP-032 points 1 and 2; up to 1.1.39 this rule said "the modules they import in turn", which
+   FR-COMP-032 had not meant since 1.0.41; the imports are the file's since ADR-0036); the built-ins,
    as one more tier with one table. A name that the module cannot see does not change how a body is
    read, nor does any other declaration in the program.
 2. **Templates.** A declaration with several lower-case words has a template: its words and its
@@ -85,7 +87,7 @@ Option 3. These are the rules.
    `with` in a body (FINDINGS A69, A70).
 5. **Fields** are names of their own kind in the same scope. A joined name is a function or an
    operator, never a field.
-6. **No limits and no order.** The transitive tiers are the full closure. A second definition of
+6. **No limits and no order.** The tier of `export` is the full closure. A second definition of
    one name in one module is an error, not dropped. The result does not depend on the order of the
    declarations or of the imports.
 

@@ -785,13 +785,18 @@ fn :: lex loop at String Int Int [RToken] LexAt => [RToken]
         | p >= len => list reverse ([TokEof] :: rev_acc)
         | otherwise => lex step (lex one tok src p len (str char at src p) (str char at src (p + 1))) p src len (col mark src p rev_acc) here
 
-fn :: lex loop String Int Int [RToken] => [RToken]
-      lex loop src pos len rev_acc =
+fn :: lex loop String Int Int [RToken] String => [RToken]
+      lex loop src pos len rev_acc path =
         p = skip ws src pos len
-        lex loop at src p len rev_acc lex start at
+        lex loop at src p len rev_acc (lex start at path)
 
 fn :: tokenize src String => [RToken]
-      tokenize src src    =  layout (lex loop src 0 (str len src) [])
+      tokenize src src    =  tokenize file "" src
+
+-- The tokens of the file at `path`, whose text is `src`: each place says that file (ADR-0036: the
+-- loader reads each file of the program alone).
+fn :: tokenize file String String => [RToken]
+      tokenize file path src =  layout (lex loop src 0 (str len src) [] path)
 
 -- ── The places of the lines (ADR-0034) ─────────────────────────────────
 -- The lexer knows where each token is; the parser does not, and up to 1.1.32 the place of a syntax
@@ -799,20 +804,16 @@ fn :: tokenize src String => [RToken]
 -- token), so it named other lines (RG-131). Each `TokNewline` now carries the place of its line: the
 -- file, and the line and column of each token of the line, the newline last. A token keeps its place
 -- through every pass that moves tokens, because the newline after it moves with it.
--- The text the lexer reads is the program and the modules it imports, pasted by the loader. The
--- markers of the loader say where the text of a file starts: `@__rg_file__ "path"` (the file built),
--- `@__rg_mod_enter__ m "path"` or `@__rg_mod_enter__ m` (a module, pasted where it is imported; the
--- library modules and the prelude have no path), `@__rg_mod_exit__` (back to the file that imports),
--- and `@__rg_at__ n` (the next line is line n of the file being read: written after each `import`
--- the loader replaced, since the text of the module took its place).
--- LexAt file line line_start at_p at_col places entered next_file next_line: the place of the line
--- being read; a column already counted (`at_p`, `at_col`: each token counts the characters since the
--- last one); the places of its tokens, last first; the files entered, innermost first; what a marker
--- gives the next line (`next_line` 0: the next number, the file `next_file` if it is not "").
-type LexAt = LexAt String Int Int Int Int [RPlace] [String] String Int
+-- The text the lexer reads is one file of the program (ADR-0036). Up to 1.1.39 it was the program
+-- and the modules it imports, pasted by the loader, and the marker lines of the loader said where the
+-- text of each file started (`@__rg_file__`, `@__rg_mod_enter__`, `@__rg_mod_exit__`, `@__rg_at__`).
+-- LexAt file line line_start at_p at_col places: the place of the line being read; a column already
+-- counted (`at_p`, `at_col`: each token counts the characters since the last one); the places of its
+-- tokens, last first.
+type LexAt = LexAt String Int Int Int Int [RPlace]
 
-fn :: lex start at => LexAt
-      lex start at =  LexAt "" 1 0 0 1 [] [] "" 0
+fn :: lex start at String => LexAt
+      lex start at path =  LexAt path 1 0 0 1 []
 
 -- The characters from a to b: a byte that continues a UTF-8 character is not one; a tab is one, as
 -- editors count the columns of a message.
@@ -823,19 +824,15 @@ fn :: chars from String Int Int Int => Int
         | otherwise => chars from src (a + 1) b (acc + 1)
 
 fn :: lex newline at LexAt String Int => RToken LexAt
-      lex newline at (LexAt f line _ ap ac places stack nf nl) src p =
+      lex newline at (LexAt f line _ ap ac places) src p =
         col = ac + (chars from src ap p 0)
-        tok = TokNewline (LinePlace f (list reverse ([Place line col] :: places)))
-        | nl > 0 => (tok, LexAt nf nl (p + 1) (p + 1) 1 [] stack "" 0)
-        | nf != "" => (tok, LexAt nf (line + 1) (p + 1) (p + 1) 1 [] stack "" 0)
-        | otherwise => (tok, LexAt f (line + 1) (p + 1) (p + 1) 1 [] stack "" 0)
+        (TokNewline (LinePlace f (list reverse ([Place line col] :: places))), LexAt f (line + 1) (p + 1) (p + 1) 1 [])
 
 fn :: lex token at LexAt String Int Int RToken Int => LexAt
-      lex token at (LexAt f line ls ap ac places stack nf nl) src p next_p tok len =
+      lex token at (LexAt f line ls ap ac places) src p next_p tok len =
         col = ac + (chars from src ap p 0)
-        at1 = LexAt f line ls p col ([Place line col] :: places) stack nf nl
+        at1 = LexAt f line ls p col ([Place line col] :: places)
         tok ->
-          | TokAt => lex marker at1 (str slice src (p + 1) (skip to eol src p len))
           | TokStr _ => lex across src p next_p at1
           | TokRawStr _ => lex across src p next_p at1
           | otherwise => at1
@@ -843,40 +840,10 @@ fn :: lex token at LexAt String Int Int RToken Int => LexAt
 -- A text of several lines: the lines it takes are counted, and the tokens after it on its last line
 -- have their columns on that line.
 fn :: lex across String Int Int LexAt => LexAt
-      lex across src a b (LexAt f line ls ap ac places stack nf nl) =
-        | a >= b => LexAt f line ls ap ac places stack nf nl
-        | (str char at src a) == 10 => lex across src (a + 1) b (LexAt f (line + 1) (a + 1) (a + 1) 1 places stack nf nl)
-        | otherwise => lex across src (a + 1) b (LexAt f line ls ap ac places stack nf nl)
-
--- The text between the first two double quotes of a marker line ("" if there are none).
-fn :: marker path String => String
-      marker path s =  marker path from s 0 (str len s) (0 - 1)
-
-fn :: marker path from String Int Int Int => String
-      marker path from s i n open =
-        | i >= n => ""
-        | (str char at s i) == 34 and open < 0 => marker path from s (i + 1) n i
-        | (str char at s i) == 34 => str slice s (open + 1) i
-        | otherwise => marker path from s (i + 1) n open
-
--- The words after `@` on a marker line of the loader; any other `@` line changes nothing.
-fn :: lex marker LexAt String => LexAt
-      lex marker (LexAt f line ls ap ac places stack nf nl) rest =
-        | str starts with rest "__rg_at__ " => LexAt f line ls ap ac places stack f (str to int (str slice rest 10 (str len rest)))
-        | str starts with rest "__rg_file__ " => LexAt f line ls ap ac places stack (marker path rest) 1
-        | str starts with rest "__rg_mod_enter__ " => LexAt f line ls ap ac places ([f] :: stack) (entered file rest) 1
-        | str starts with rest "__rg_mod_exit__" => lex exit at (LexAt f line ls ap ac places stack nf nl)
-        | otherwise => LexAt f line ls ap ac places stack nf nl
-
-fn :: entered file String => String
-      entered file rest =
-        path = marker path rest
-        | path != "" => path
-        | otherwise => "<module " + (str slice rest 17 (str len rest)) + ">"
-
-fn :: lex exit at LexAt => LexAt
-      lex exit at (LexAt f line ls ap ac places [] _ _) =  LexAt f line ls ap ac places [] "" 0
-      lex exit at (LexAt f line ls ap ac places (outer:stack) _ _) =  LexAt f line ls ap ac places stack outer 0
+      lex across src a b (LexAt f line ls ap ac places) =
+        | a >= b => LexAt f line ls ap ac places
+        | (str char at src a) == 10 => lex across src (a + 1) b (LexAt f (line + 1) (a + 1) (a + 1) 1 places)
+        | otherwise => lex across src (a + 1) b (LexAt f line ls ap ac places)
 
 -- The place of the first token of `ts`, as `file:line:column`: the tokens before the next newline are
 -- counted, and the place of that newline's line gives theirs. The ends of options the layout pass

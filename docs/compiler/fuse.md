@@ -70,6 +70,7 @@ Builds `ECall ":fuse:"` nodes: a small program in a string (tokens separated by 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `fuse gives a number` | 29 | True when the tokens of a program have a reduction (`FtReduce`): the program gives one number. | Tail call. Stops at the first reduction. |
+| `fuse base name` | 12 | The name a read of elements is written with (`t` of `t_(k_i)`), seen through its place (`bare`); "" for any other form. In the parser from 1.1.37 to 1.1.39, against the rule that a function named `fuse` is in this module (ADR-0026; `run-fuse-module.sh` said so, and no gate ran it). | |
 | `fuse operand` | 41 | Gives the (code, leaves) of an operand: a `:fuse:` node that gives elements gives its own; a `:fuse:` node that gives a number gives `s` with the node as its leaf (1.0.88); an integer `c<n>`; a subscript name `t<subs>` with its base as leaf; an indexed read goes to `fuse index operand`; anything else `s` with the expression as leaf. | `one letter sub` is computed twice in the clause of a name. `fuse toks` for each `:fuse:` node. |
 | `fuse width digit` | 17 | Gives the width code of a type name: `U8`/`Byte` 3, `U16` 4, `U32` 5, `U64`/`Int` 1, else 0. | |
 | `fuse as node` | 52 | `e as T`: for a fuse read, a `:fuse:` node with ` k<digit>` added; otherwise `ECall ":as:" [EStr ty, e]` (comment: FR-COMP-031, an integer at another width). | |

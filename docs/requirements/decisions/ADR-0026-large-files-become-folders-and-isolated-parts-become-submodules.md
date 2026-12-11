@@ -71,7 +71,8 @@ What the language already offers (FR-COMP-012). Each point was checked with a pr
 5. **A by default, and B for a part whose measures show it is isolated.**
 
 ## Decision
-Option 5.
+Option 5. (Since ADR-0036, 1.1.40, each file of a module writes the imports it uses: an import holds
+in the file where it is written.)
 - **By default (A):** a large module becomes a folder. Its files are cut by topic, each with
   the module's own `module ::` line, and an entry file `<module>/mod.ridgun` imports the
   others. Callers keep `import <module>`.

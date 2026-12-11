@@ -4190,15 +4190,15 @@ fn :: strict dropped errs [RFnDef] => [RTypeError]
         acting = acting set fdefs users pure builtin set
         strict dropped fndefs fdefs (strict acting rets fdefs acting NameMapEmpty) []
 
-fn :: check strict tokens [RToken] => [RTypeError]
-      check strict tokens raw_toks =
+fn :: check strict files [RgFile] => [RTypeError]
+      check strict files rgfs =
         -- the tokens as the build reads them (`parse tokens`): `arch ::` and `idem ::` already
         -- written as functions. Up to 1.0.60 this pass read them raw; each `arch ::` function of a
         -- library was then parsed as something it is not, and a program on the crypto library took
-        -- 1.2 GB more to check than to build (libs, 2026-11-22).
-        toks = expand cpu ops raw_toks [] True
-        hdr_errs = check strict hdr tokens (user src tokens toks)
-        user_fns, fns, fields = parse strict user fns toks
+        -- 1.2 GB more to check than to build (libs, 2026-11-22). The headers are those of the files no
+        -- library brought (ADR-0036 point 6; up to 1.1.39, the tokens after a marker line).
+        hdr_errs = check strict hdr tokens (expand cpu ops (graph tokens (program files rgfs)) [] True)
+        user_fns, fns, fields = parse strict user fns rgfs
         hdr_errs :: (strict fndef list errors user_fns (StrictNames fns fields) hdr_errs []) :: (strict dropped errs user_fns)
 
 fn :: tensor infos of [RTypeError] [String] => [String]

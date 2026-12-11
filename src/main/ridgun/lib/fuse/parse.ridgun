@@ -8,6 +8,12 @@ import parser
 
 module :: fuse
 
+-- The name a read of elements is written with (`t` of `t_(k_i)`), through its place; "" for any other form.
+fn :: fuse base name RExpr => String
+      fuse base name e =  (bare e) ->
+        | EVar v => v
+        | otherwise => ""
+
 fn :: fuse joined fits RExpr => Bool
       fuse joined fits (ECall ":fuse:" ((EStr code):_)) =
         toks = fuse toks code
