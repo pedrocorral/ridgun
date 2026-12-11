@@ -1,0 +1,36 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: a value before a name that takes it as its first operand is that operand whatever follows the name, the value of a call included, so names read left to right: `w low up`, `low w up`, `w low up low`, a field then a function `d title low`, a literal `"y" low up`, a name of two operands after a call `low w glue "-y"`; a constructor before a call is its callee (`Box low "z"`); a parameter before a name without operands is its callee (`k seven`); two calls side by side are two values in parentheses (FINDINGS A138; up to 1.1.42 `w low up` was `w (low up)`)
+-- source: FR-COMP-014 point 1; ADR-0031 rule 2; docs/lang/spec.md (universal first-argument rule)
+-- expect-output:
+--   x!? x!? x!?! a! y!?
+--   x!-y z! 7 x! y?
+
+type Doc = title: String, pages: Int
+
+type Box = Box String
+
+fn :: low String => String
+      low s =  s + "!"
+
+fn :: up String => String
+      up s =  s + "?"
+
+fn :: glue String String => String
+      glue a b =  a + b
+
+fn :: unbox Box => String
+      unbox (Box s) =  s
+
+fn :: seven => Int
+      seven =  7
+
+fn :: call (Int => Int) => Int
+      call k =  k seven
+
+fn :: main => ()
+      main =
+        w = "x"
+        d = Doc "a" 3
+        echo (w low up) (low w up) (w low up low) (d title low) ("y" low up)
+        echo (low w glue "-y") (unbox (Box low "z")) (call (n => n)) (low w) (up "y")

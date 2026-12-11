@@ -165,3 +165,19 @@ The reading of names is about 1 500 lines of parser.ridgun (the normalization, 2
   those in parentheses, which their own reading reads (FINDINGS B29: a line of N calls in parentheses
   joined by `+` cost the square of N). Not chosen: a table for each module made when its context is
   made (every module would walk every declaration of the program, the cost B28 removed).
+- 1.1.43 source (2026-12-11), rule 2 at the head of a call (FINDINGS A138). A value before a name that
+  takes it as its first operand is that operand whatever follows the name: `w low up` is `low w`, then
+  `up` takes it. Two places of the reader read otherwise. (1) A value followed by a name written whole
+  was its callee (`w (low up)`), unless the template with the value first was longer; that is the
+  first reading of rule 2, a template with its first word here, for a head that has one, and a local,
+  a literal or a value in parentheses has none: only a constructor, whose fields are its operands and
+  which the table does not hold, keeps it (`rd callee by form`). (2) After a call, a name took the
+  operands written after it, or was the function as a value; the chain of FR-COMP-014 point 1
+  (`x f a2 ... aN` is `x -> f a2 ... aN`) now comes first when its name has as many words or more
+  (`rd read named`): `w low up low` is `low (up (low w))`, and two calls side by side are two values
+  only in parentheses, `echo (f x) (g y)`. Everywhere else the reader already read so:
+  `k x low` was `k (low x)`. Kept: a value before a name with no operands is its callee (`on the
+  answer`, case `a_parameter_before_a_name_alone_is_its_callee`), since no name takes it. Not chosen:
+  the declared type of a parameter to tell a function from a value (a local bound by `=` has none, and
+  the reading does not use types); the error "read two ways" for every local head (it would stop
+  `w low up`, which FR-COMP-014 reads one way).

@@ -5530,10 +5530,12 @@ fn :: rd misplaced error String [RArityEntry] => RRdOut
         | ECall _ ops => RdCall "__syntax_error__" ops
         | otherwise => RdCall "__syntax_error__" []
 
--- The items read left to right. At each place: a template with its first word here; else, when
--- what follows is a name whole, the head is its callee, unless a template with the head before
--- it is as long (read two ways, an error) or longer; else a template with the head before it;
--- else an error when the words of a template are all here out of place; else an operand.
+-- The items read left to right. At each place: a template with its first word here, unless a name of
+-- as many words takes what was read just before as its first operand (`rd read named`); else, when the head is
+-- a constructor and what follows is a name whole, the head is its callee, unless a template with the
+-- head before it is as long (read two ways, an error) or longer (`rd callee by form`); else a
+-- template with the head before it; else an error when the words of a template are all here out of
+-- place; else an operand.
 -- An operator written as a word (`not`, `shl`) is a word like any other: the first word of a name
 -- declared with it, written whole here (`not empty xs` with `not empty _` in scope), else the
 -- operator. In parentheses, `(not)`, it is never a word of a name (rule 4).
@@ -5555,7 +5557,21 @@ fn :: rd read at [RExpr] [RArityEntry] [String] [RRdOut] [RRdHit] => [RRdOut]
         chained = rd chained hits acc (it:more) tab
         | (list len chained) > 0 => rd read chain (it:more) tab locals acc (rd pick chained)
         | otherwise => rd read callee (it:more) tab locals acc (rd whole after more tab locals) (rd before hits tab (it:more) tab [])
-      rd read at items tab locals acc hits =  rd read taken items tab locals acc (rd pick hits)
+      rd read at items tab locals acc hits =  rd read named items tab locals acc (rd pick hits) (rd chained hits acc items tab)
+
+-- What was read just before is the first operand of a name written after it that takes it, as
+-- FR-COMP-014 point 1 says: `x f a2 ... aN` is `x -> f a2 ... aN`. So the chain comes before the name
+-- read with its operands after it, unless that one has more words (ADR-0031 rule 2: the longer name
+-- first). `low w up`, `w low up` and `w low up low` read left to right, `low (up (low w))`; the result
+-- of a call is applied to a value only in parentheses, `(low w) up`, and two calls side by side are
+-- two values in parentheses, `echo (f x) (g y)`. Up to 1.1.42 the name with its operands after it won,
+-- or the name without them as a function value, and `low w up` applied the text `low w` to `up`
+-- (FINDINGS A138).
+fn :: rd read named [RExpr] [RArityEntry] [String] [RRdOut] RRdHit [RRdHit] => [RRdOut]
+      rd read named items tab locals acc (RdHit nw name ops k w) (c:cs) =  (rd pick (c:cs)) ->
+        | RdHit cw cname _ _ _ and name != "__syntax_error__" and cname != "__syntax_error__" and cw >= nw => rd read chain items tab locals acc (rd pick (c:cs))
+        | otherwise => rd read taken items tab locals acc (RdHit nw name ops k w)
+      rd read named items tab locals acc hit _ =  rd read taken items tab locals acc hit
 
 -- What is read just before is the first operand of a name whose words start here (FR-COMP-014
 -- point 1; names-inventory 2.8): `rows of t map f`, `xs map f filter g`. The operand read is held by
@@ -5587,9 +5603,21 @@ fn :: rd read callee [RExpr] [RArityEntry] [String] [RRdOut] Int [RRdHit] => [RR
         | RdHit _ "__syntax_error__" ops _ _ and (rd paren op it) != "" => list reverse ([RdCall "__syntax_error__" ops] :: acc)
         | RdHit _ name _ _ _ and (rd paren op it) != "" and (rd slot first name tab) => list reverse ([rd two ways name] :: acc)
         | RdHit _ _ _ _ _ and (rd paren op it) != "" => rd read more tab locals ([RdMark (rd paren op it)] :: acc)
-        | RdHit nw name _ _ _ and whole > 0 and whole == nw and name != "__syntax_error__" and (rd slot first name tab) => list reverse ([rd two ways name] :: acc)
-        | RdHit nw _ _ _ _ and whole > 0 and whole >= nw => rd read callee (it:more) tab locals acc whole []
+        | RdHit nw name _ _ _ and whole > 0 and whole == nw and name != "__syntax_error__" and (rd slot first name tab) and (rd callee by form it) => list reverse ([rd two ways name] :: acc)
+        | RdHit nw _ _ _ _ and whole > 0 and whole >= nw and (rd callee by form it) => rd read callee (it:more) tab locals acc whole []
         | hit => rd read taken (it:more) tab locals acc hit
+
+-- A value is the callee of the name written whole after it only when it is a constructor: a name of
+-- the program whose fields are its operands (FR-COMP-005, FR-COMP-012), which the table of the
+-- reading does not hold. A local, a literal, a value in parentheses is a value: written before a name
+-- that takes it as its first operand, it is that operand, whatever follows the name (FR-COMP-014
+-- point 1, ADR-0031 rule 2), as it already was in every other place (`k x low` is `k (low x)`). It
+-- is applied to what follows only when no name after it takes it (`on the answer`); a local function
+-- is applied to a call in parentheses, `k (low up)`. Up to 1.1.42 every value was the callee when what
+-- followed it was a name whole, so `w low up` was `w (low up)` (FINDINGS A138).
+fn :: rd callee by form RExpr => Bool
+      rd callee by form (EVar w) =  is upper ident w
+      rd callee by form _ =  False
 
 -- `agent`, `send` or `ask` that no name takes is that form, with what follows it up to an operator
 -- (`is chan or agent param ty pty` is one name; `agent step 0` is the form).

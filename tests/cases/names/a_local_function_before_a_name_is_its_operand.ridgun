@@ -1,0 +1,14 @@
+-- @tests TS-COMP-005
+-- aspect: errors
+-- case: a local function before a name that takes it as its first operand is that operand, also when the name and what follows it are a whole call: `k low s` is `low k` given `s`, and the type check stops it; a local function is applied to a call in parentheses, `k (low s)` (FINDINGS A138; up to 1.1.42 it was `k (low s)`)
+-- source: FR-COMP-014 point 1; ADR-0031 rule 2
+-- expect-build-error: function 'low' arg #0 has type (String => String), expected String
+
+fn :: low String => String
+      low s =  s + "!"
+
+fn :: twice (String => String) String => String
+      twice k s =  k low s
+
+fn :: main => ()
+      main =  echo (twice low "a")

@@ -1844,6 +1844,29 @@ fn :: main => ()
 EOF
 runs "b? mine"
 
+# Names of one operand of another module read left to right after a value (FR-COMP-014 point 1):
+# `w low up` is `up (low w)`, `low w up` too, with `low` and `up` imported. Up to 1.1.42 the value
+# before a name written whole was its callee, `w (low up)` (FINDINGS A138).
+new names_of_an_imported_module_read_left_to_right_after_a_value
+cat > txt.ridgun <<'EOF'
+module :: txt
+
+fn :: low String => String
+      low s =  s + "!"
+
+fn :: up String => String
+      up s =  s + "?"
+EOF
+cat > main.ridgun <<'EOF'
+import txt
+
+fn :: main => ()
+      main =
+        w = "x"
+        echo (w low up) (low w up) (w low up low)
+EOF
+runs "x!? x!? x!?!"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"
