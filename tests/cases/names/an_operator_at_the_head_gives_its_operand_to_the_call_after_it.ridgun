@@ -1,0 +1,14 @@
+-- @tests TS-COMP-005
+-- aspect: errors
+-- case: an operator of the program at the head of a call is the callee of the name written whole after it, so that name takes the operand written after it: `plus double "a" 4` is `plus (double "a") 4`, and the type of `double` stops it (FINDINGS A139; 1.1.43 read it as `double plus` and said "'<expr>' is not a function")
+-- source: FR-COMP-014 point 1; ADR-0031 rule 2; ADR-0033 point 4
+-- expect-build-error: function 'double' arg #0 has type String, expected Int
+
+op :: Int plus Int => Int
+      a plus b =  a + b
+
+fn :: double Int => Int
+      double x =  x * 2
+
+fn :: main => ()
+      main =  echo (plus double "a" 4)

@@ -64,7 +64,8 @@ Tests and splits names that carry tensor subscripts after one underscore.
 | `fuse reduction id` (fuse/parse) | 1511 | The reductions a fused loop runs and their ids in fuse.ll: one table (1.1.37, FINDINGS E29). | |
 | `rd flat one` | 5322 | An application the tokens gave, not in parentheses, becomes items side by side, its head a word (a name written with its module included, `rd is module word`) or a constructor (1.1.36, FINDINGS A113). | |
 | `rd read named` | 5568 | The name that starts at a place, unless a name of as many words or more takes what was read just before as its first operand: then the chain (FR-COMP-014 point 1, `x f a2 ... aN` is `x -> f a2 ... aN`). `w low up low` is `low (up (low w))`. Up to 1.1.42 the name with its operands after it won (FINDINGS A138). | |
-| `rd callee by form` | 5616 | True for a constructor: the only value the reader makes the callee of a name written whole after it. A local, a literal, a value in parentheses before a name that takes it is its operand (FINDINGS A138). | |
+| `rd callee by form` | 5626 | True for a head that takes operands: a constructor, or a name of the table, not a local, whose template has an operand (`rd name takes operands`). A value (a local, a literal, a value in parentheses, a name without operands) before a name that takes it is its operand (FINDINGS A138, A139). | |
+| `rd name takes operands` | 5634 | True for a name of the table whose template has an operand: `map`, `plus`, a function of one operand or more; False for a name without operands (FINDINGS A139). | |
 | `rd word` | 5293 | The word of an item: a lower-case name (not a subscript read, not dotted, not internal), a name written with its module (`rd is module word`, 1.1.38), or an operator mark. | |
 | `rd is module word` | 5305 | A name written with its module, `m.scale`, `geo.clamp` (docs/lang/spec.md, qualified access): a word of the reader, the first word of the names of that module. Up to 1.1.37 it was no word, and a pass of its own joined the words after it, locals included, with no template (`try consume mod words`, FINDINGS E18), and an operator of several parts was not found (A57). | |
 | `rd name words`, `rd words with module` | 5299 | The words of a name in their order (a `_` joins two words; `__U__` stays in a word). A name written with its module keeps the module with its first word: `geo.clamp_between_and` is `geo.clamp`, `between`, `and`. | Tail call. |
@@ -1602,4 +1603,4 @@ The lexer marks a decimal literal above the Int maximum as `TokBadInt` and the l
 | `drop layout marks` | 7410 | Removes the `TokBadInt "layout ..."` marks of the lexer before the items are read, so the grammar never sees them. | One pass over the tokens. |
 | `layout error fndef`, `layout message` | 10492 | The error of a mark, read by `int lit errors`: a result that does not start further right than its `=`, `=>` or `->` line, or a written `\|.` or `\|\|.` (the message says to delete it and that `stable format` does). | |
 
-Functions documented: 1476
+Functions documented: 1477

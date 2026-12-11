@@ -5596,28 +5596,46 @@ fn :: rd read chain [RExpr] [RArityEntry] [String] [RRdOut] RRdHit => [RRdOut]
 fn :: rd read callee [RExpr] [RArityEntry] [String] [RRdOut] Int [RRdHit] => [RRdOut]
       rd read callee (it:more) tab locals acc whole [] =
         | rd is form (rd word it) locals => rd read form run (rd word it) more [] tab locals acc
-        | whole > 0 => rd read more tab locals ([RdItem it] :: acc)
+        | whole > 0 => (list reverse ([RdItem it] :: acc)) :: (rd read more tab locals [])
         | (rd misplaced tab (it:more)) != "" => list reverse ([rd misplaced error (rd misplaced tab (it:more)) tab] :: acc)
         | otherwise => rd read more tab locals ([RdItem it] :: acc)
       rd read callee (it:more) tab locals acc whole hits =  (rd pick hits) ->
         | RdHit _ "__syntax_error__" ops _ _ and (rd paren op it) != "" => list reverse ([RdCall "__syntax_error__" ops] :: acc)
         | RdHit _ name _ _ _ and (rd paren op it) != "" and (rd slot first name tab) => list reverse ([rd two ways name] :: acc)
         | RdHit _ _ _ _ _ and (rd paren op it) != "" => rd read more tab locals ([RdMark (rd paren op it)] :: acc)
-        | RdHit nw name _ _ _ and whole > 0 and whole == nw and name != "__syntax_error__" and (rd slot first name tab) and (rd callee by form it) => list reverse ([rd two ways name] :: acc)
-        | RdHit nw _ _ _ _ and whole > 0 and whole >= nw and (rd callee by form it) => rd read callee (it:more) tab locals acc whole []
+        | RdHit nw name _ _ _ and whole > 0 and whole == nw and name != "__syntax_error__" and (rd slot first name tab) and (rd callee by form it tab locals) => list reverse ([rd two ways name] :: acc)
+        | RdHit nw _ _ _ _ and whole > 0 and whole >= nw and (rd callee by form it tab locals) => rd read callee (it:more) tab locals acc whole []
         | hit => rd read taken (it:more) tab locals acc hit
 
--- A value is the callee of the name written whole after it only when it is a constructor: a name of
--- the program whose fields are its operands (FR-COMP-005, FR-COMP-012), which the table of the
--- reading does not hold. A local, a literal, a value in parentheses is a value: written before a name
--- that takes it as its first operand, it is that operand, whatever follows the name (FR-COMP-014
--- point 1, ADR-0031 rule 2), as it already was in every other place (`k x low` is `k (low x)`). It
--- is applied to what follows only when no name after it takes it (`on the answer`); a local function
--- is applied to a call in parentheses, `k (low up)`. Up to 1.1.42 every value was the callee when what
--- followed it was a name whole, so `w low up` was `w (low up)` (FINDINGS A138).
-fn :: rd callee by form RExpr => Bool
-      rd callee by form (EVar w) =  is upper ident w
-      rd callee by form _ =  False
+-- The head of a call is the callee of the name written whole after it when the head is a name that
+-- takes operands: a constructor (a word with a capital, FR-COMP-005), whose fields are its operands,
+-- or a name of the table whose template has an operand, a function or an operator of the program or a
+-- built-in written at the head of its call (ADR-0033 point 4: `map double [1, 2]` is
+-- `map (double [1, 2])`; `plus double 3 4` is `plus (double 3) 4`). A value is not: a local, a
+-- literal, a value in parentheses, a name without operands. Written before a name that takes it as
+-- its first operand, a value is that operand whatever follows the name (FR-COMP-014 point 1,
+-- ADR-0031 rule 2), as it already was in every other place (`k x low` is `k (low x)`): `w low up` is
+-- `up (low w)`, `greeting low up` is `up (low greeting)`. A value is applied to what follows only
+-- when no name after it takes it (`on the answer`); a local function is applied to a call in
+-- parentheses, `k (low up)`. Up to 1.1.42 every head was the callee when what followed it was a name
+-- whole (FINDINGS A138); 1.1.43 kept only the constructor and read `map double [1, 2]` as
+-- `double map` (FINDINGS A139). What follows the callee is its operands, read as a reading of their
+-- own (`rd read callee`, `whole > 0`): none of them takes the callee as its first operand, so the
+-- chain of FR-COMP-014 (`rd read named`) does not reach it; in 1.1.43 it did, and `plus` as the
+-- callee was still `double plus`.
+fn :: rd callee by form RExpr [RArityEntry] [String] => Bool
+      rd callee by form (EVar w) tab locals =
+        | list contains locals w => False
+        | is upper ident w => True
+        | otherwise => rd name takes operands w tab
+      rd callee by form _ _ _ =  False
+
+-- A name of the table, not a local, whose template has an operand.
+fn :: rd name takes operands String [RArityEntry] => Bool
+      rd name takes operands _ [] =  False
+      rd name takes operands w ((ArityEntry k v t):rest) =
+        | k == w and v != (0 - 2) and (rd has slot (rd elems k v t)) => True
+        | otherwise => rd name takes operands w rest
 
 -- `agent`, `send` or `ask` that no name takes is that form, with what follows it up to an operator
 -- (`is chan or agent param ty pty` is one name; `agent step 0` is the form).

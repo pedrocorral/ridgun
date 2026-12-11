@@ -181,3 +181,16 @@ The reading of names is about 1 500 lines of parser.ridgun (the normalization, 2
   the declared type of a parameter to tell a function from a value (a local bound by `=` has none, and
   the reading does not use types); the error "read two ways" for every local head (it would stop
   `w low up`, which FR-COMP-014 reads one way).
+- 1.1.44 source (2026-12-11), the head of a call by what it is (FINDINGS A139, found by the gate of
+  1.1.43). Point (1) of 1.1.43 kept only the constructor as the callee of a name written whole after
+  it, so a name whose template has an operand, read at the head as its call (ADR-0033 point 4), became
+  that name's operand: `map double [1, 2]` was `double map`, and `plus double 3 4`, 10 in 1.1.42, did
+  not build. The head is the callee when it is a name that takes operands: a constructor, or a name
+  of the table of the reading, not a local, whose template has an operand (`rd name takes operands`).
+  What follows the callee is its operands, read as a reading of their own (`rd read callee`): point
+  (2) of 1.1.43 let the next name take the callee as its first operand, so the first cause alone
+  did not explain `double plus`.
+  It is an operand when it is a value: a local, a literal, a value in parentheses, a name without
+  operands (`greeting low up` is `up (low greeting)`; 1.1.42 read `greeting (low up)`). Not chosen: a
+  list of the built-in operators that may stand at the head (the rule is what the name takes, for
+  the program's names as for the built-ins).

@@ -1,0 +1,26 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: a name that takes operands at the head of a call is the callee of the name written whole after it: an operator of the program, `plus double 3 4` is `plus (double 3) 4`; its neighbours are values, which are the first operand of that name: a name without operands, `greeting low up` is `up (low greeting)`, a local, `w low up` is `up (low w)`, a value in parentheses (FINDINGS A139; 1.1.43 read `plus double 3 4` as `double plus`, 1.1.42 read `greeting low up` as `greeting (low up)`)
+-- source: FR-COMP-014 point 1; ADR-0031 rule 2; ADR-0033 point 4
+-- expect-output:
+--   10 hi!? x!? 7
+
+op :: Int plus Int => Int
+      a plus b =  a + b
+
+fn :: double Int => Int
+      double x =  x * 2
+
+fn :: low String => String
+      low s =  s + "!"
+
+fn :: up String => String
+      up s =  s + "?"
+
+fn :: greeting => String
+      greeting =  "hi"
+
+fn :: main => ()
+      main =
+        w = "x"
+        echo (plus double 3 4) (greeting low up) (w low up) ((plus 3 4) plus 0)

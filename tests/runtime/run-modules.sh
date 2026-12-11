@@ -1867,6 +1867,37 @@ fn :: main => ()
 EOF
 runs "x!? x!? x!?!"
 
+# A name that takes operands, imported from another module, at the head of a call is the callee of
+# the name written whole after it, and an imported name without operands is a value (FR-COMP-014
+# point 1, ADR-0033 point 4): `plus double 3 4` is `plus (double 3) 4`, `greeting low up` is
+# `up (low greeting)`. 1.1.43 read `plus double 3 4` as `double plus` (FINDINGS A139).
+new a_name_of_an_imported_module_at_the_head_is_the_callee_of_the_call_after_it
+cat > ar.ridgun <<'EOF'
+module :: ar
+
+op :: Int plus Int => Int
+      a plus b =  a + b
+
+fn :: double Int => Int
+      double x =  x * 2
+
+fn :: greeting => String
+      greeting =  "hi"
+
+fn :: low String => String
+      low s =  s + "!"
+
+fn :: up String => String
+      up s =  s + "?"
+EOF
+cat > main.ridgun <<'EOF'
+import ar
+
+fn :: main => ()
+      main =  echo (plus double 3 4) (greeting low up)
+EOF
+runs "10 hi!?"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"
