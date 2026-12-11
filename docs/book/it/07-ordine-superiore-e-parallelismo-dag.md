@@ -267,7 +267,7 @@ Proprio come in Go o Erlang, oltre agli agenti puoi anche creare tubi espliciti 
 - `send through valore canale` (o `chan send valore canale`): mette un messaggio nel tubo.
 - `receive from canale` (o `chan recv canale`): estrae il messaggio successivo dal tubo.
 - `try receive from canale`: guarda se c'è un messaggio senza restare in attesa; restituisce `Some valore` o `Nothing`.
-- `receive from timeout canale tick`: attende un limite di tempo e restituisce `Ok valore` o `Err Timeout`.
+- `receive from timeout canale tick`: attende un limite di tempo e restituisce un `Result T ChanErr`: `Ok valore`, oppure `Err Timeout` se il tempo scade prima. `ChanErr` è un'unione di tipi dichiarati (`type ChanErr = Timeout`), quindi un `Result T ChanErr` vale anche dove si attende un `Result T AppErr`, con `type AppErr = ChanErr | FileErr`.
 
 ```ridgun
 fn :: main => ()

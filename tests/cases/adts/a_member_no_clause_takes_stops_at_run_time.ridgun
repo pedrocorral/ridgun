@@ -1,0 +1,23 @@
+-- @tests TS-COMP-045
+-- aspect: errors
+-- case: a function over `AppErr` without a clause for `NotFound` builds, as for any type, and a `NotFound` given to it stops the program with the run-time error of FR-COMP-017
+-- source: FR-COMP-045 point 5, AC-7; ADR-0039 rule 5; FR-COMP-017
+-- expect-output:
+--   timeout
+--   runtime error: no clause of function 'cause' matches its arguments
+-- expect-exit: 1
+
+type NotFound = NotFound String
+type FileErr = NotFound
+type AppErr = ChanErr | FileErr
+
+fn :: cause AppErr => String
+      cause Timeout =  "timeout"
+
+fn :: open err String => AppErr
+      open err p =  NotFound p
+
+fn :: main => ()
+      main =
+        echo (cause Timeout)
+        echo (cause (open err "z"))

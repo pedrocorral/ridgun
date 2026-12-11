@@ -1,0 +1,19 @@
+-- @tests TS-COMP-045
+-- aspect: errors, neighbours
+-- case: a union holds the values of its members, so a union whose member holds a mut field holds one too, and a value of it is not sent to another thread
+-- source: FR-COMP-045 point 2; ADR-0039 "Implementation", copies; FR-COMP-037
+-- expect-build-error: 'send through' cannot take a value of type 'Got' to another thread: it holds a mut field
+
+type Counter = mut total: Int
+type Bad = Bad String
+type Got = Counter | Bad
+
+fn :: pick Int => Got
+      pick 0 =  Bad "none"
+      pick n =  Counter n
+
+fn :: main => ()
+      main =
+        ch = new channel
+        send (pick 3) through ch
+        echo 1

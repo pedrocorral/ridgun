@@ -726,6 +726,32 @@ type Pair A B   = fst: A, snd: B
 - Parametric type applications (`Result Int String`, `Page User`, `[Box Int]`) can be used in `fn ::` / `op ::` signatures, nested record fields, and ADT constructor payloads.
 - Constructors (`Ok 42`, `Ok "hello"`, `Page [1, 2] 2`), pattern matching, field accessors (`items p`, `total p`), and functional record updates (`p with total = 10`) instantiate fresh type variables at each call site.
 - `type Maybe A = Some A | Nothing` is pre-registered as a built-in polymorphic ADT when not already declared by the user, so `try receive from ag` returns `Some v` or `Nothing` without requiring boilerplate declarations (`FR-COMP-013`).
+- `type Result T E = Ok T | Err E`, `type Timeout = Timeout` and `type ChanErr = Timeout` are built in the same way (ADR-0039 rule 7): `receive from timeout ch n` gives a `Result T ChanErr`. A built-in type is the last tier of every scope (ADR-0031 rule 1): a module that declares its own `Ok`, `Err`, `Timeout` or `Some` uses its own where it writes the name alone, and writes the built-in one with its type (`Result.Ok`, `Timeout.Timeout`, `Maybe.Some`).
+
+#### Unions of Declared Types (`FR-COMP-045`, ADR-0039)
+
+A member of a sum type written as the name alone of a declared type that the module sees, without type parameters, is that type: the sum type is a **union** of its members. A value of a member is a value of the union, with nothing around it; a match over the union takes the constructors of its members and its own. This is the rule of the bare type-name variants (`type Res = String | Int | Gone`, `FR-COMP-005`) for declared types.
+
+```ridgun
+type NotFound = NotFound String
+type FileErr  = NotFound
+type AppErr   = ChanErr | FileErr
+
+fn :: cause AppErr       => String
+      cause Timeout      =  "timeout"
+      cause (NotFound p) =  "not found {p}"
+
+fn :: show Result Int AppErr => String
+      show (Ok v)  =  "ok {v}"
+      show (Err e) =  "err " + (cause e)
+```
+
+- A value of a member holds where its union is expected: a parameter, a result, a field, an operand of a constructor. Not the other way: an `AppErr` given where a `ChanErr` is expected does not build.
+- A type parameter that stands only in the fields of the constructors, not in a function type, follows its member: `Result Int ChanErr` (what `receive from timeout` gives) holds where `Result Int AppErr` is expected. Lists and tuples follow the same way.
+- Only named: a signature does not write `A | B`, and values of two types that meet where no declared type is expected (alternatives that give a local) stop the build with "two types that must be one".
+- A member with the name of the type it declares is its constructor (`type Timeout = Timeout`). A member written with its module (`type L = m.T`) alone is an alias of that type (`FR-COMP-012`).
+- These do not build, with an error at the declaration: a member that is a type with parameters, a union with type parameters, a union that holds itself through its members, and a union with two constructors of one name and number of fields from two types (a value keeps only the name of its constructor and its number of fields).
+- A match does not have to take every constructor; a value no clause takes stops the program with the run-time error of `FR-COMP-017`, as for any type.
 
 #### Anonymous Functions & Lexical Closures (`(x => expr)`, `(a b => expr)` — `FR-COMP-013`)
 
@@ -1035,6 +1061,7 @@ For streaming data and producer-consumer topologies across green threads, Ridgun
 | `send through` | `T Channel => ()` | Send a value into a channel (blocks if bounded and full) |
 | `receive from` | `Channel => T` | Receive the next value from a channel |
 | `try receive from` | `Channel => Maybe` | Non-blocking poll returning `Some v` or `Nothing` |
+| `receive from timeout` | `Channel Int => Result T ChanErr` | Waits up to `n` ms: `Ok v`, or `Err Timeout` when the time passes first (`FR-COMP-045`) |
 
 ### Native Agent Model (`agent`, `agent sink` — `FR-COMP-009`)
 

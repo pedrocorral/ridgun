@@ -1,0 +1,18 @@
+-- @tests TS-COMP-045
+-- aspect: result, targets
+-- case: `receive from timeout` gives a `Result Int ChanErr`: a function over that type takes `Err Timeout` from an empty channel and `Ok 5` after `send 5 through ch`
+-- source: FR-COMP-045 point 8, AC-4; ADR-0039 rule 8; FINDINGS A80
+-- expect-output:
+--   timed out
+--   got 5
+
+fn :: say Result Int ChanErr => String
+      say (Ok v) =  "got {v}"
+      say (Err Timeout) =  "timed out"
+
+fn :: main => ()
+      main =
+        ch = new channel
+        echo (say (receive from timeout ch 10))
+        send 5 through ch
+        echo (say (receive from timeout ch 10))

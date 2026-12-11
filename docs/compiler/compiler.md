@@ -1307,4 +1307,9 @@ The entry points: the IR text and the errors of the processor operations of a pr
 | `cpu units text` | 7897 | Gives the full text: the `declare` lines of the runtime functions (`rg_cpu_has`, `rg_cpu_variants`, `rg_cpu_rows`, `rg_cpu_check`, `rg_cpu_open`, `rg_cpu_table` with two `i64`, `rg_cpu_new`, `rg_cpu_int`, `rg_cpu_drop`, `rg_cpu_tuple`), the collected declarations, and the code. | |
 
 
-Functions documented: 935
+## The copy of a value of a union (ADR-0039, 1.1.46)
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `member variants` | 2176 | The variants of a member of a union: those of its type, or its fields for a record. `copy variant cases` copies a member by them, and `copy variant texts` gives the member as a part (a union holds a `mut` field when a member does). | A member has no type parameters, so its variants are copied as written. |
+
+Functions documented: 936

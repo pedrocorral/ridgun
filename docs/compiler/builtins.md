@@ -80,3 +80,10 @@ ADR-0032 rule 1 (1.1.31). Types declared here: `RHelperShape = OnFrame | OnFrame
 | `call number` | 592 | The lowering number of a spelling: a built-in function's (`builtin call id`) or a call the compiler makes itself (`runtime call id`). The compiler writes its calls, and the back ends tell them apart, by it. | The spellings of the two tables differ. |
 | `is runtime owned builtin` | 466 | True for a number the runtime runs itself; the x86-64 encoder calls the runtime for it too. | |
 | `owner is runtime` | 469 | True for `BuiltinRuntime True`. | |
+
+## Built-in types of errors (ADR-0039 rule 7, 1.1.46)
+`Result T E = Ok T | Err E`, `Timeout = Timeout` and `ChanErr = Timeout` are built-in types, as `Maybe`: in `is runtime type`, `generic runtime types` (`Result`, 2), `runtime ctor fields` (`Ok` 1, `Err` 1, `Timeout` 0), and in `builtin typedefs` of the checker. `receive_from_timeout` is `Channel Int => Result A ChanErr`.
+
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `builtin ctor type` | 179 | The built-in type of a built-in constructor with a type declaration (`Some` → `Maybe`, `Ok` → `Result`, `Timeout` → `Timeout`, `Linux` → `SysOs`), or "". | The module pass writes a built-in constructor that a type of the program also has with this type (`ctor in scope`). |

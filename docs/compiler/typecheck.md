@@ -68,7 +68,7 @@ Builds the two environments: the declared types, their constructors and field ac
 | `put ctor local bind` | 443 | Binds a constructor without arguments in `locals`. `seen` is the set of the names bound in `locals`. A name of the set: the new type is joined to the old one (`lookup type bind`, `put ctor local step`). A new name: bound with `put type bind`. | One search in the set; a walk of `locals` only for a name bound before (docs/compiler/FINDINGS.md, B25). |
 | `type bind names` | 527 | Adds the name of every bind of an environment to a set. | Tail call. |
 | `put ctor local step` | 434 | Does the bind of `put ctor local bind` from the result of its lookup. | |
-| `register variants` | 450 | For each variant of a type: without arguments, binds each spelling of the constructor (`ctor spellings`: `Ctor` and `Type.Ctor`) in `locals` and adds it to the set `seen` (`put ctor local binds`); with arguments, binds each spelling in `fns` as a function from the argument types to the type (`put ctor fn binds`). Gives (locals, fns, seen). | Tail call. |
+| `register variants` | 450 | For each variant of a type (a member, `TypeMember`, binds nothing: ADR-0039): without arguments, binds each spelling of the constructor (`ctor spellings`: `Ctor` and `Type.Ctor`) in `locals` and adds it to the set `seen` (`put ctor local binds`); with arguments, binds each spelling in `fns` as a function from the argument types to the type (`put ctor fn binds`). Gives (locals, fns, seen). | Tail call. |
 | `put ctor local binds` | 518 | Binds each spelling of a constructor without fields as a value of the type, and adds it to `seen`. | |
 | `put ctor fn binds` | 523 | Binds each spelling of a constructor with fields as a function. | |
 | `collect field types` | 464 | Gives the qualified type of each record field. | Not a tail call; the fields of one record. |
@@ -92,7 +92,7 @@ Gives a type to each variable that a pattern of a case binds.
 | `has seq bind pat` | 1068 | True when the patterns hold a `PatSeqBind`. | |
 | `ctor param types` | 1121 | Gives the parameter types of the first entry of `fns` with the constructor's name; `[]` when there is none or it is not a function. | |
 | `pat list arity` | 1254 | Counts the patterns of a list. | Not a tail call (`1 + ...`). Same body as `pat count` (line 2023). |
-| `lookup ctor for type` | 1238 | Finds the entry with the constructor's name, the given number of parameters and a return type that agrees with the expected type (`agree` with the environment); gives (found, parameters). | Walks the list of signatures. |
+| `lookup ctor for type` | 1238 | Finds the entry with the constructor's name, the given number of parameters and a return type that holds where the expected type is (`holds` with the environment, since 1.1.46: a constructor of a member holds where its union is expected); gives (found, parameters). | Walks the list of signatures. |
 | `lookup ctor by arity` | 1126 | Finds the entry with the constructor's name and the given number of parameters. | Walks `fns`. |
 | `ctor param types for` | 1246 | Gives the parameter types of a constructor: by expected type and arity; else by arity; else by name alone. | Up to three walks of `fns`. |
 | `tensor pat expected` | 1265 | A tensor type stays; any other type becomes a tensor of unknown element. | |
@@ -542,7 +542,64 @@ Each function that calls or names a lifted function (`__rg_lambda_<k>`) is walke
 | `check lifted functions` | 3087 | `lifted function errs` on each lifted function. | |
 | `check function typed` | 3063 | The check of one function with the types of its parameters and result given: the names it refers to, its two short environments, its cases. | Taken out of `check one function` in 1.1.24. |
 
-Functions documented: 411
+## Unions of declared types (ADR-0039, FR-COMP-045, 1.1.46)
+A union is a declared type with members (`TypeMember`, made by the module pass, `with members`). Its values are those of its members, so nothing of a union is lowered. The checker adds: the constructors of a union (`union ctor types`), the table of unions and of the parameters that follow (`program unions`, for `hold`), the limits of a union (`union errs`), the agreement with a direction where a declared type is expected (`holds`), and the hiding of a built-in constructor by one of the program (`builtin typedefs hidden by`). `register variants` binds nothing for a member; `variant arg strs` gives a member as the part a union holds (the search of `mut` fields); `variant type texts` gives none (a member is a type already found).
+
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `env unions` | 71 | The unions of the program in the environment of a body (`TcProg`, sixth field). |  |
+| `direct members` | 280 | The names of the members of a list of variants (`TypeMember`). |  |
+| `typedef map` | 286 | The declared types by their names. | Made once per use; a member is found without reading the list. |
+| `typedef named` | 290 | The declared type of a name, or an empty one. | One lookup in the map. |
+| `members of named` | 293 | The direct members of the type of a name. |  |
+| `typedef members` | 296 | The direct members of a declaration. |  |
+| `reached members` | 302 | The types a union reaches through its members, each once, also through a member that is a union, in the order they are reached. | A set of the types seen; one reversal at the end. |
+| `ctor names of` | 309 | The constructors of a declaration: its variants, or its name for a record; none for a built-in type without constructors. |  |
+| `variant ctor names` | 314 | The constructors among variants; a member is none. |  |
+| `ctors of members` | 319 | The constructors of a list of types. |  |
+| `union ctor types` | 325 | Adds each union to the types of the constructors of the types it reaches (ADR-0039 rule 5): the pattern `Timeout` fits a value of `AppErr` (`ctor fit`). | Once per program (`program ctor types`). |
+| `add union to ctors` | 331 | Adds a union to the types of a list of constructors. |  |
+| `union members table` | 335 | For each union, the types it reaches (`is member of`, infer). |  |
+| `program unions` | 342 | The unions of the program and the parameters that follow (`IUnions`), for `hold`. | Once per program. |
+| `follows table` | 351 | Whether each parameter of a declared type follows its members (ADR-0039 rule 4): it stands in the fields of the constructors and not in a function type, a tensor, or an argument of a type whose parameter does not follow. A type without constructors (`Agent M R`) has none. | Rounds from all following until the number that follow stays the same; each round reads each type once. |
+| `follow defs` | 356 | The declared types with parameters and constructors, with the types of their parts. |  |
+| `follows start` | 362 | Every parameter follows at first. |  |
+| `follows rounds` | 366 | One round, then the next while something changed (`follows next`). |  |
+| `follows next` | 369 | Stops when the count of parameters that follow is the same. |  |
+| `follows count` | 374 | How many parameters follow. |  |
+| `follows round` | 378 | For each type, whether each parameter stands only where it follows (`param follows in`). |  |
+| `param follows in` | 384 | Whether a parameter stands in a type only where it follows: not in a function type or a tensor; in an argument of a declared type only where its parameter follows. |  |
+| `args follow in` | 392 | The same for the arguments of a type. |  |
+| `type mentions var` | 398 | Whether a type names a type variable. |  |
+| `union errs` | 415 | The limits of each union (ADR-0039 rules 1 and 6), said at its declaration. | Added to `typedef type errs` in `typecheck with typedef env`. |
+| `one union errs` | 423 | A union with type parameters, a member with type parameters, a union that holds itself, two constructors of one tag. |  |
+| `union param errs` | 428 | "the union 'U' has type parameters (A): a union has none". |  |
+| `member param errs` | 432 | "the member 'Box' of the union 'U' is a type with parameters". |  |
+| `union cycle errs` | 435 | "the union 'Ping' holds itself through its members: Ping, Pong, Ping". |  |
+| `typedef params count` | 439 | The number of parameters of a declaration. |  |
+| `path back of` | 444 | The way from the members of a union back to it, or none. |  |
+| `path back first` | 447 | The way, without the set of the types seen. |  |
+| `path back to` | 450 | Looks for the union among its members and theirs. | Each type is read once: the set of the types seen goes on from one member to the next. |
+| `path back step` | 457 | After a member: its way, or the next member. |  |
+| `union tags` | 463 | The constructors of a union with their number of fields and the type that declares each: its own, then those of the types it reaches. |  |
+| `variant tags` | 466 | The tags of the variants of a type. |  |
+| `member tags` | 471 | The tags of the types a union reaches. |  |
+| `typedef tags` | 475 | The tags of a declaration; a record is its name. |  |
+| `clashes with` | 480 | Whether two tags are one name and number of fields of two types. |  |
+| `tag type` | 483 | The type of a tag. |  |
+| `tag clash errs` | 486 | "the union 'Col' holds two constructors 'Red' with 0 field(s), of 'Light' and of 'Paint'" (ADR-0039 rule 6). | Each tag against those before it; a union has few. |
+| `holds` | 1700 | Whether a value of a type holds where a declared type is expected: as `agree`, with a member where its union is expected (`hold`, infer). Asked at the 15 places where a declared type is expected (ADR-0039 "Implementation"). | `a` is what is found, `b` what is expected. |
+| `hold reading` | 1705 | One reading of each: tensors agree, then `hold`. |  |
+| `hold first` | 1708 | Instantiates the expected type in the solution. |  |
+| `hold unified` | 1711 | No error in the solution. |  |
+| `builtin typedefs hidden by` | 4094 | The built-in types with each constructor that a type of the program also has bound by its spelling with its type only (`Timeout.Timeout`): the program's hides it (ADR-0039 rule 7, ADR-0031 rule 1). | The constructors of the program are read once. |
+| `builtin typedefs hidden in` | 4097 | The same with the set of the constructors of the program. |  |
+| `typedef hidden by` | 4100 | A built-in type with its hidden constructors written with its type. |  |
+| `variant hidden by` | 4103 | One variant. |  |
+| `program ctor names` | 4109 | The constructors of the types of the program, by their base names. |  |
+| `names into set` | 4113 | Adds names to a set. |  |
+
+Functions documented: 462
 
 ## The names before 1.1.0 (FR-COMP-038)
 `None` as a value, a call or a pattern, when the program declares no constructor of that name, gives `old none message`: write `Nothing`, and the type `Option` is `Maybe`. The built-in optional type is `Maybe` (type text `"Maybe " + inner`, cut with `str slice … 6`), with `Nothing` and `Some`.

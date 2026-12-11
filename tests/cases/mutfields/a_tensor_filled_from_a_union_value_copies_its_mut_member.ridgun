@@ -1,0 +1,29 @@
+-- @tests TS-COMP-045
+-- aspect: result, neighbours
+-- case: a tensor filled from a value of a union whose member holds a mut field gets a copy in each element, made by the constructors of the member: a write through the first value changes neither element
+-- source: FR-COMP-045 point 2; ADR-0039 "Implementation", copies; FR-COMP-037 "A tensor filled from a mutable value"
+-- expect-output:
+--   1 1 2 2
+
+type Counter = mut total: Int, name: String
+type Bad = Bad String
+type Got = Counter | Bad
+
+fn :: bump counter Counter => ()
+      bump counter c =
+        c.total = (total c) + 1
+
+fn :: count Got => Int
+      count (Counter t _) =  t
+      count (Bad _) =  0 - 1
+
+fn :: as got Got => Got
+      as got g =  g
+
+fn :: main => ()
+      main =
+        c = Counter 1 "c"
+        g = as got c
+        t = Tensor[Got * 2] with g
+        bump counter c
+        echo (count (t_(0))) (count (t_(1))) (count g) (total c)

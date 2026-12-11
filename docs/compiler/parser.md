@@ -1628,4 +1628,14 @@ The lexer marks a decimal literal above the Int maximum as `TokBadInt` and the l
 | `drop layout marks` | 7410 | Removes the `TokBadInt "layout ..."` marks of the lexer before the items are read, so the grammar never sees them. | One pass over the tokens. |
 | `layout error fndef`, `layout message` | 10492 | The error of a mark, read by `int lit errors`: a result that does not start further right than its `=`, `=>` or `->` line, or a written `\|.` or `\|\|.` (the message says to delete it and that `stable format` does). | |
 
-Functions documented: 1499
+## Members of unions (ADR-0039, FR-COMP-045, 1.1.46)
+The reading of a file gives every variant as a constructor. The module pass decides which are members of a union, by the scope of the declaration, before the tables of the constructors, which take no member (the functions over variants have a clause for `TypeMember` that skips it: arities, collisions, maps, opaque names). `is single variant alias` takes only `type L = m.T` (FR-COMP-012 point 2); up to 1.1.45 it took an unqualified `type A = B` too, and `type Late = Late` was an alias of itself (FINDINGS A143).
+
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `ctor in scope` | 4998 | A constructor the scope does not have and that is built in: written with its built-in type (`Timeout.Timeout`, `builtin ctor type`) when a type of the program also has it, so the checker tells them apart (ADR-0039 rule 7); else as `scope or diagnose`. | Called by `resolve ctor ident ctx` for expressions and patterns. |
+| `with members` | 6533 | Makes the members of each union (ADR-0039 rule 1): a variant written as a name alone, without fields, that names a type the module of the declaration sees is a `TypeMember`. Called by `resolve scoped state encoded` after the table of the types (`tb`, `ts`) and before those of the constructors. | The context of each file once (`get or compute mod ctx`). |
+| `member or variant` | 6539 | One variant: the name of its own type is its constructor (`type Timeout = Timeout`); a name with its module is a constructor (alone, an alias: `is single variant alias`); else a member when the scope has the type (`lookup in ctx scope`). |  |
+| `member of found` | 6546 | A member by the name the scope gives, or a built-in type (`is runtime type`), or a constructor. |  |
+
+Functions documented: 1503

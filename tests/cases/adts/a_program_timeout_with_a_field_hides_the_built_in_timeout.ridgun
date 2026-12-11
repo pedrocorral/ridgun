@@ -1,0 +1,21 @@
+-- @tests TS-COMP-045
+-- aspect: neighbours, result
+-- case: a type of the program with a constructor `Timeout Int` hides the built-in `Timeout`, which the program then writes `Timeout.Timeout` (1.1.46 before this rule: "'Timeout' is not a function")
+-- source: FR-COMP-045 point 7; ADR-0039 rule 7; ADR-0031 rule 1
+-- expect-output:
+--   late 3 done timeout Timeout
+
+type Status = Done | Timeout Int
+
+fn :: show Status => String
+      show Done =  "done"
+      show (Timeout n) =  "late {n}"
+
+fn :: chan said Result Int ChanErr => String
+      chan said (Ok v) =  "ok {v}"
+      chan said (Err Timeout.Timeout) =  "timeout"
+
+fn :: main => ()
+      main =
+        ch = new channel
+        echo (show (Timeout 3)) (show Done) (chan said (receive from timeout ch 5)) Timeout.Timeout

@@ -2587,6 +2587,7 @@ fn :: collect poly vars in variants [RVariant] [String] => [String]
       collect poly vars in variants [] acc = acc
       collect poly vars in variants ((TypeVariant _ args):vs) acc =
         collect poly vars in variants vs (collect poly vars in strs args acc)
+      collect poly vars in variants ((TypeMember _):vs) acc =  collect poly vars in variants vs acc
 
 fn :: prepend poly arity String Int [RArityEntry] => [RArityEntry]
       prepend poly arity _ 0 rest = rest
@@ -3094,6 +3095,8 @@ fn :: collect fn arities [RFnDef] (RNameMap [Bool]) => [RArityEntry]
 fn :: collect variant arities String [RVariant] => [RArityEntry]
       collect variant arities _         []         =  []
       collect variant arities tdef_name ((TypeVariant _ []):vs) =
+        collect variant arities tdef_name vs
+      collect variant arities tdef_name ((TypeMember _):vs) =
         collect variant arities tdef_name vs
       collect variant arities tdef_name ((TypeVariant ctor args):vs) =
         n = str list count args
@@ -3613,6 +3616,7 @@ fn :: ctor field counts in [RTypeDef] (RNameMap Int) => RNameMap Int
 fn :: ctor variant counts String [RVariant] (RNameMap Int) => RNameMap Int
       ctor variant counts _ [] m =  m
       ctor variant counts tname ((TypeVariant c fields):vs) m =  ctor variant counts tname vs (put counts (ctor spellings tname c) (list len fields) m)
+      ctor variant counts tname ((TypeMember _):vs) m =  ctor variant counts tname vs m
 
 fn :: put counts [String] Int (RNameMap Int) => RNameMap Int
       put counts [] _ m =  m
@@ -4066,12 +4070,16 @@ fn :: has variant ctor [RVariant] String => Bool
       has variant ctor ((TypeVariant ctor _):vs) target =
         | ctor == target => True
         | otherwise => has variant ctor vs target
+      has variant ctor ((TypeMember _):vs) target =  has variant ctor vs target
 
 fn :: filter new variants [RVariant] [RVariant] => [RVariant]
       filter new variants _          []         =  []
       filter new variants old_vs     ((TypeVariant ctor args):vs) =
         | has variant ctor old_vs ctor => filter new variants old_vs vs
         | otherwise => [TypeVariant ctor args] :: (filter new variants old_vs vs)
+      filter new variants old_vs     ((TypeMember m):vs) =
+        | list contains old_vs (TypeMember m) => filter new variants old_vs vs
+        | otherwise => [TypeMember m] :: (filter new variants old_vs vs)
 
 fn :: has field name [RField] String => Bool
       has field name []       _      =  False
@@ -4345,6 +4353,7 @@ fn :: collect ctors collided from vars String [RVariant] (RNameMap String) [Stri
         | field fn clash (str map get cmap c) (":" + m) =>
           collect ctors collided from vars m vs cmap (add unique seen c acc)
         | otherwise => collect ctors collided from vars m vs cmap acc
+      collect ctors collided from vars m ((TypeMember _):vs) cmap acc =  collect ctors collided from vars m vs cmap acc
 
 fn :: collect collided ctors [RScopedType] (RNameMap String) [String] => [String]
       collect collided ctors [] _ acc = acc
@@ -4357,6 +4366,7 @@ fn :: ctor mod map vars [RVariant] String (RNameMap String) => RNameMap String
       ctor mod map vars [] _ acc = acc
       ctor mod map vars ((TypeVariant c _):vs) mk acc =
         ctor mod map vars vs mk (fn mod map step mk c (str map get acc c) acc)
+      ctor mod map vars ((TypeMember _):vs) mk acc =  ctor mod map vars vs mk acc
 
 fn :: ctor mod map [RScopedType] (RNameMap String) => RNameMap String
       ctor mod map [] acc = acc
@@ -4368,8 +4378,7 @@ fn :: ctor mod map [RScopedType] (RNameMap String) => RNameMap String
 -- name for that type. The names of the types come in a set: with the list of the types every
 -- such declaration read the whole list (docs/compiler/FINDINGS.md, B25).
 fn :: is single variant alias RTypeDef (RNameMap Bool) => Bool
-      is single variant alias (TypeDef _ _ ((TypeVariant vname []):[]) []) tnames =
-        (str contains vname ".") or (str set has tnames vname)
+      is single variant alias (TypeDef _ _ ((TypeVariant vname []):[]) []) _ =  str contains vname "."
       is single variant alias _ _ = False
 
 fn :: canon scoped name String String [String] => String
@@ -4550,6 +4559,8 @@ fn :: build variant ctor entries String String String [RVariant] (RNameMap Int) 
         c_canon = canon variant ctor c canon_t collided_ctors
         e_base = [ModAlias (canon_t + "." + c) (canon_t + "." + c)]
         build variant mod entries m tname canon_t c c_canon (count ctor in mod all_ts m c) (e_base :: rest)
+      build variant ctor entries m tname canon_t ((TypeMember _):vs) all_ts collided_ctors =
+        build variant ctor entries m tname canon_t vs all_ts collided_ctors
 
 fn :: build ctor map [RScopedType] (RNameMap Bool) (RNameMap Int) [String] [String] [RModAlias] => [RModAlias]
       build ctor map [] _ _ _ _ type_map = type_map
@@ -4568,6 +4579,7 @@ fn :: ctor count vars [RVariant] [String] String (RNameMap Int) => RNameMap Int
         | otherwise =>
           key = c + "\n" + m
           ctor count vars vs ([c] :: seen) m (str int map insert acc key (1 + (count or zero (str int map lookup acc key))))
+      ctor count vars ((TypeMember _):vs) seen m acc =  ctor count vars vs seen m acc
 
 -- How many types of one module have a constructor: the key is the constructor, a line
 -- break and the module.
@@ -4637,6 +4649,8 @@ fn :: add ctor single variants String Bool [RVariant] [String] (RNameMap String)
           add ctor single variants mk False vs collided_ctors (str map set acc c "__multi__")
         | otherwise =>
           add ctor single variants mk False vs collided_ctors (add single mod entry mk c c acc)
+      add ctor single variants mk any_tier ((TypeMember _):vs) collided_ctors acc =
+        add ctor single variants mk any_tier vs collided_ctors acc
 
 fn :: build ctor single map [RScopedType] (RNameMap Bool) [String] (RNameMap String) => RNameMap String
       build ctor single map [] _ _ acc = acc
@@ -4856,6 +4870,8 @@ fn :: rewrite variants ctx [RVariant] String RModCtx [RModAlias] => [RVariant]
       rewrite variants ctx [] _ _ _ = []
       rewrite variants ctx ((TypeVariant c args):vs) cur_mod ctx aliases =
         [TypeVariant c (rewrite type str list ctx args cur_mod ctx aliases)] :: (rewrite variants ctx vs cur_mod ctx aliases)
+      rewrite variants ctx ((TypeMember m):vs) cur_mod ctx aliases =
+        [TypeMember m] :: (rewrite variants ctx vs cur_mod ctx aliases)
 
 fn :: rewrite fields ctx [RField] String RModCtx [String] [RModAlias] => [RField]
       rewrite fields ctx [] _ _ _ _ = []
@@ -4893,6 +4909,7 @@ fn :: opaque ctor names String String String [RVariant] [String] => [ROpaqueName
       opaque ctor names _ _ _ [] _ = []
       opaque ctor names m tname canon_t ((TypeVariant c _):vs) cc =
         [OpaqueName (canon variant ctor c canon_t cc) "constructor" c tname m] :: (opaque ctor names m tname canon_t vs cc)
+      opaque ctor names m tname canon_t ((TypeMember _):vs) cc =  opaque ctor names m tname canon_t vs cc
 
 fn :: opaque field names String String [RField] [String] => [ROpaqueName]
       opaque field names _ _ [] _ = []
@@ -4971,7 +4988,18 @@ fn :: resolve ctor ident ctx String String RModCtx [RModAlias] => String
       resolve ctor ident ctx c cur_mod ctx aliases =
         (ctx expand alias ctx c) ->
           | c1 and (str contains c1 ".") => default if empty (str map get (ctx ctor bst ctx) c1) (default if empty (name through module c1 aliases (ctx ctor bst ctx)) c1)
-          | c1 => scope or diagnose (lookup in ctx scope ctx c1 (ctx ctor bst ctx)) c1 (is builtin ctor c1) (name map has (ctx ctor single ctx) c1)
+          | c1 => ctor in scope (lookup in ctx scope ctx c1 (ctx ctor bst ctx)) c1 (name map has (ctx ctor single ctx) c1)
+
+-- A built-in constructor that a type of the program also has (`Timeout`, `Ok`) is written with its type
+-- (`Timeout.Timeout`, `Result.Ok`, its spelling of FR-COMP-012 AC-3), as a name two modules declare:
+-- the checker binds the constructors of the whole program, and the one of the program keeps the name
+-- alone (ADR-0039 rule 7, ADR-0031 rule 1). Up to 1.1.45 both were the name alone; with `Maybe` only
+-- the order of the bindings chose, and a `Timeout` without fields hid the `Timeout Int` of a program.
+fn :: ctor in scope String String Bool => String
+      ctor in scope "" c True =
+        | (is builtin ctor c) and (builtin ctor type c) != "" => (builtin ctor type c) + "." + c
+        | otherwise => scope or diagnose "" c (is builtin ctor c) True
+      ctor in scope found c declared =  scope or diagnose found c (is builtin ctor c) declared
 
 fn :: rewrite pat ctx RPattern String RModCtx [RModAlias] => RPattern
       rewrite pat ctx (PatCons h t) cur_mod ctx aliases =
@@ -6463,19 +6491,20 @@ fn :: resolve scoped state finish ([RTypeDef], [RModCtxEntry]) [RScopedFn] RModC
         Program (exp_errs :: fns_out) tys_out (decl places s_fns collided_fns type_places)
 
 fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAlias] => RProgram
-      resolve scoped state encoded s_fns s_tys opq_decls aliases =
-        tnames = scoped type names s_tys NameMapEmpty
-        collided_types = collect collided types s_tys (type mod map s_tys NameMapEmpty) []
+      resolve scoped state encoded s_fns c_tys opq_decls aliases =
+        tnames = scoped type names c_tys NameMapEmpty
+        collided_types = collect collided types c_tys (type mod map c_tys NameMapEmpty) []
+        base_tmap = build base type map c_tys tnames collided_types
+        type_map = build alias type map c_tys tnames collided_types aliases base_tmap
+        tb = aliases to str map type_map NameMapEmpty
+        ts = mark collided multi collided_types (build single mod map type_map NameMapEmpty)
+        s_tys = with members c_tys aliases (ModCtx [] [] [] tb ts NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty (DeclEntries NameMapEmpty NameMapEmpty)) []
         collided_fields = collect field fn collided s_tys (fn mod map s_fns NameMapEmpty) (collect collided fields s_tys [])
         collided_fns = collect collided fns s_fns s_fns []
         collided_ctors = collect collided ctors s_tys (ctor mod map s_tys NameMapEmpty) []
-        base_tmap = build base type map s_tys tnames collided_types
-        type_map = build alias type map s_tys tnames collided_types aliases base_tmap
         ctor_map = build ctor map s_tys tnames (ctor count map s_tys NameMapEmpty) collided_types collided_ctors type_map
         field_map = build field map s_tys collided_fields
         fn_map = build fn map s_fns collided_fns
-        tb = aliases to str map type_map NameMapEmpty
-        ts = mark collided multi collided_types (build single mod map type_map NameMapEmpty)
         cb = aliases to str map ctor_map NameMapEmpty
         cs = build ctor single map s_tys tnames collided_ctors ts
         fb = aliases to str map fn_map NameMapEmpty
@@ -6489,6 +6518,36 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAl
         opq = (opaque names opq_decls s_tys collided_types collided_ctors collided_fields) :: (writable field owners s_tys collided_fields)
         exp_errs = opaque expand errors s_tys opq aliases init_ctx
         resolve scoped state finish ty_res s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs (type decl places s_tys collided_types [])
+
+-- ── The members of a union (ADR-0039 rule 1, FR-COMP-045 point 1) ──
+-- A variant written as a name alone, without fields, that names a type the module of the declaration
+-- sees is a member of the union: that type, not a constructor. The scope is the one of every name
+-- (ADR-0031 rule 1): the own modules, the direct imports, the others, the prelude, then the built-in
+-- types (`is runtime type`; the primitive ones are already `Int Int`, FR-COMP-005). A variant with the
+-- name of the type it declares is its constructor (`type Timeout = Timeout`); one written with its
+-- module is a constructor as before, and alone it is an alias (FR-COMP-012 point 2). Decided once
+-- here, after the table of the types and before those of the constructors, which take no member.
+-- Not chosen: the reading of the file, which has no scope; the checker, after the tables of the
+-- constructors took the member for one (`type FileErr = NotFound` would be a second constructor
+-- `NotFound`, without fields).
+fn :: with members [RScopedType] [RModAlias] RModCtx [RModCtxEntry] => [RScopedType]
+      with members [] _ _ _ =  []
+      with members ((ScopedType sc opq (TypeDef tname tdps vs fs) toks):ts) aliases base_ctx cache =
+        ctx, cache1 = get or compute mod ctx sc aliases base_ctx cache
+        [ScopedType sc opq (TypeDef tname tdps (vs map (v => member or variant ctx tname v)) fs) toks] :: (with members ts aliases base_ctx cache1)
+
+fn :: member or variant RModCtx String RVariant => RVariant
+      member or variant ctx tname (TypeVariant c []) =
+        | c == tname => TypeVariant c []
+        | str contains c "." => TypeVariant c []
+        | otherwise => member of found c (lookup in ctx scope ctx c (ctx type bst ctx))
+      member or variant _ _ v =  v
+
+fn :: member of found String String => RVariant
+      member of found c "" =
+        | is runtime type c => TypeMember c
+        | otherwise => TypeVariant c []
+      member of found _ hit =  TypeMember hit
 
 fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] [RModAlias] => RProgram
       resolve scoped state split raw_s_fns s_tys opq_decls aliases =
@@ -7047,6 +7106,8 @@ fn :: subst tparams in variants [RVariant] [String] => [RVariant]
       subst tparams in variants [] _ = []
       subst tparams in variants ((TypeVariant c args):vs) tps =
         [TypeVariant c (subst tparams in strs args tps)] :: (subst tparams in variants vs tps)
+      subst tparams in variants ((TypeMember m):vs) tps =
+        [TypeMember m] :: (subst tparams in variants vs tps)
 
 fn :: subst tparams in fields [RField] [String] => [RField]
       subst tparams in fields [] _ = []
@@ -9433,6 +9494,7 @@ fn :: variants have ctor [RVariant] String => Bool
       variants have ctor ((TypeVariant c _):vs) target =
         | c == target => True
         | otherwise => variants have ctor vs target
+      variants have ctor ((TypeMember _):vs) target =  variants have ctor vs target
 
 fn :: collect typedef field names [RTypeDef] (RNameMap Bool) => RNameMap Bool
       collect typedef field names [] acc = acc

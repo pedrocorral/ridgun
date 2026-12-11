@@ -1,6 +1,7 @@
 #!/bin/sh
 # @tests TS-COMP-013
 # aspect: speed, result, neighbours, context, targets, memory, errors
+# @tests TS-COMP-045
 # The time of a build grows with the size of the program, not with its square.
 # A program of N small functions, with one `idem ::` and one `arch ::` function among them,
 # is built for N = 1500 and N = 3000. The phase "lower to native code" of the second takes at
@@ -156,6 +157,86 @@ sed 's/^        | x > 3000 => (base x xs) + 5$/        | x > 3000 => (base x xs)
 rm -f bad
 timeout 600 "$ridgunc" build bad.ridgun -o bad --quiet > be.log 2>&1; rce=$?
 if [ "$rce" -ne 0 ] && grep -q "step3000" be.log && [ ! -e bad ]; then echo "ok    build in parts: a type error in one function stops the build and names it"; else echo "FAIL  build in parts: the build with a type error ended with status $rce: $(head -c 200 be.log)"; failed=1; fi
+
+# ── Unions of declared types (ADR-0039, FR-COMP-045; 1.1.46) ──
+# speed, memory, result. n unions of two levels (`Pw = Pu | Pc | ChanErr`, `Pu = Pa | Pb`), each
+# matched by one function, against the same functions over n sum types with the same constructors.
+# The members, their constructors, their limits and the parameters that follow are made once, by
+# maps (`typedef map`, `with members`): the check with unions takes at most 1.5 times (+300 ms) the
+# check without them, and its peak memory at most 64 MB more. Measured 2026-12-11 with 800: 878 and
+# 675 ms; with 1600: 2946 and 2984 ms (both grow faster than the size: FINDINGS A144).
+gen_unions() {
+  awk -v n="$1" -v plain="${3:-}" 'BEGIN {
+    for (i = 0; i < n; i++) {
+      if (plain == "") {
+        print "type Pa" i " = Pa" i " Int"; print "type Pb" i " = Pb" i; print "type Pc" i " = Pc" i " String"
+        print "type Pu" i " = Pa" i " | Pb" i; print "type Pw" i " = Pu" i " | Pc" i " | ChanErr"
+      } else { print "type Pw" i " = Pa" i " Int | Pb" i " | Pc" i " String | Late" i }
+      print ""; print "fn :: w" i " Pw" i " => Int"; print "      w" i " (Pa" i " k) =  k"; print "      w" i " Pb" i " =  1"
+      print "      w" i " (Pc" i " s) =  str len s"
+      if (plain == "") print "      w" i " Timeout =  0"; else print "      w" i " Late" i " =  0"
+      print ""
+    }
+    print "fn :: main => ()"; print "      main ="; print "        t0 = 0"
+    for (i = 0; i < n; i++) print "        t" (i + 1) " = t" i " + (w" i " (Pa" i " 1))"
+    print "        echo t" n " (w0 Pb0) (w0 (Pc0 \"abc\"))"
+  }' > "$2"
+}
+# check_ms <file> <out>: the best of two checks, in ms; 0 when the build fails
+check_ms() {
+  best=0
+  for try in 1 2; do
+    timeout 600 "$ridgunc" build "$1" -o "$2" --quiet --timings > check.log 2>&1 || { echo 0; return; }
+    t=$(sed -n 's/.*typecheck and analysis: \([0-9]*\) ms.*/\1/p' check.log | head -1)
+    case $t in ''|*[!0-9]*) echo 0; return ;; esac
+    if [ "$best" -eq 0 ] || [ "$t" -lt "$best" ]; then best=$t; fi
+  done
+  echo "$best"
+}
+# peak_kb <file> <out>: the peak resident memory of the build and of every process it starts
+descendants() { for c in $(pgrep -P "$1" 2> /dev/null); do echo "$c"; descendants "$c"; done; }
+peak_kb() {
+  timeout 600 "$ridgunc" build "$1" -o "$2" --quiet > /dev/null 2>&1 &
+  pid=$!
+  top=0
+  while kill -0 "$pid" 2> /dev/null; do
+    for p in $pid $(descendants "$pid"); do
+      v=$(awk '/VmHWM/{print $2}' "/proc/$p/status" 2> /dev/null)
+      case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
+    done
+    sleep 0.02
+  done
+  wait "$pid"
+  echo "$top"
+}
+gen_unions 800 unions.ridgun
+gen_unions 800 sums.ridgun plain
+tu=$(check_ms unions.ridgun unions)
+tp=$(check_ms sums.ridgun sums)
+if [ "$tu" -eq 0 ] || [ "$tp" -eq 0 ]; then
+  echo "FAIL  unions: a build failed or printed no time (unions: $tu ms, sums: $tp ms)"; head -c 400 check.log; echo
+  failed=1
+elif [ "$tu" -le $((tp * 3 / 2 + 300)) ]; then
+  echo "ok    unions: the check of 800 functions over unions takes $tu ms, over sum types $tp ms"
+else
+  echo "FAIL  unions: the check of 800 functions over unions takes $tu ms, over 1.5 times the $tp ms over sum types"
+  failed=1
+fi
+mu=$(peak_kb unions.ridgun unions2)
+mp=$(peak_kb sums.ridgun sums2)
+if [ "$mu" -gt 0 ] && [ "$mp" -gt 0 ] && [ "$mu" -le $((mp + 65536)) ]; then
+  echo "ok    unions: the build with unions peaks at $mu KB, without them at $mp KB"
+else
+  echo "FAIL  unions: the build with unions peaks at $mu KB, without them at $mp KB (at most 65536 KB more)"
+  failed=1
+fi
+ou=$(timeout 30 ./unions 2>&1); op=$(timeout 30 ./sums 2>&1)
+if [ "$ou" = "800 1 3" ] && [ "$op" = "800 1 3" ]; then
+  echo "ok    unions: both programs print 800 1 3"
+else
+  echo "FAIL  unions: the programs printed '$ou' and '$op' (800 1 3)"
+  failed=1
+fi
 
 cd /
 [ "$failed" -eq 0 ] && echo "the build time grows with the size of the program"

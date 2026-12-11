@@ -56,10 +56,20 @@ Not chosen (header comment): an unknown bound to the first type that meets it, w
 | `bind kinds` | 227 | Binds an unknown with its list of types: with "any type", to anything; to another unknown, which takes the types both allow; to a type without arguments in the list or embedded by one of it; any other type is an error that names both. | |
 | `bind unknown` | 238 | Binds an unknown after the occurs check ("a type that contains itself"). | |
 | `unify list` | 243 | `unify` on two lists, pair by pair. | Stops at the shorter; the callers check the lengths first. |
-| `unify walked` | 249 | Two types without arguments of different names: one when one embeds the other (`embeds`). Two unknowns: the one of lower rank stands for the other (equal ranks: the first for the second, whose rank goes up). An unknown and a type: binds it. Two variables: one when the same name. Two types with arguments: the same name and as many arguments, then the arguments. Two functions: as many parameters, then the parameters and the results. A type with parameters written without them (`Agent`, `Box`) and the same type with arguments: one (1.1.27, the checker writes the bare name for "any arguments"). Anything else is a mismatch. | |
+| `unify walked` | 249 | Two types without arguments of different names: one when one embeds the other (`embeds`; a member of a union is not an embedding: it holds one way, `hold`). Two unknowns: the one of lower rank stands for the other (equal ranks: the first for the second, whose rank goes up). An unknown and a type: binds it. Two variables: one when the same name. Two types with arguments: the same name and as many arguments, then the arguments. Two functions: as many parameters, then the parameters and the results. A type with parameters written without them (`Agent`, `Box`) and the same type with arguments: one (1.1.27, the checker writes the bare name for "any arguments"). Anything else is a mismatch. | |
 | `unify` | 270 | States that two types are one. | |
 
-Functions documented: 41 (mod.ridgun)
+`IUnions` (line 281): for each union the types it reaches, for each declared type with parameters whether each follows (ADR-0039, 1.1.46).
+
+| `no unions` | 283 | A table without unions. |  |
+| `is member of` | 286 | Whether a type is one the union reaches. | One lookup. |
+| `follows of` | 291 | Whether each argument of a type follows its member: all for a list and a tuple, the table for a declared type, none for any other (a tensor, `Agent`, `Channel`). |  |
+| `bools of` | 296 | A list of n truths. |  |
+| `hold` | 308 | What a value of `a` holds where `b` is expected (ADR-0039 rule 4): `unify`, or `a` is a member of the union `b`; the arguments of a type follow where its parameter follows. | The checker asks it only where a declared type is expected (`holds`); `unify` is unchanged, so two values of two types where none is expected are one type or an error (rule 3). |
+| `hold walked` | 311 | `hold` on two walked types: a member and its union; a type with its arguments (`hold args`); anything else `unify walked`. |  |
+| `hold args` | 320 | The arguments pair by pair: `hold` where the parameter follows, `unify` where not. |  |
+
+Functions documented: 48 (mod.ridgun)
 
 ## How the checker uses it (step 2 of TASK-0116, designed and built 2026-12-08, 1.1.24)
 What the code does now:

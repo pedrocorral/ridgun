@@ -62,7 +62,11 @@ type RFnCase = FnCase [RPattern] [RGuard] RExpr
 type RFnDef = FnDef String [String] String [RFnCase]
 
 -- 9. Type Declarations (Sum Variants & Product Record Fields)
-type RVariant = TypeVariant String [String]
+-- A variant is a constructor with the types of its fields, or a member: a declared type written by its
+-- name alone in a union (`type AppErr = ChanErr | FileErr`), whose values are values of the union with
+-- nothing around them (ADR-0039 rule 1, FR-COMP-045). The module pass makes the members, by the scope
+-- of the declaration (`with members`); the reading of the file gives constructors only.
+type RVariant = TypeVariant String [String] | TypeMember String
 
 -- The Bool is True for a field declared `mut` (FR-COMP-037).
 type RField = TypeField String String Bool

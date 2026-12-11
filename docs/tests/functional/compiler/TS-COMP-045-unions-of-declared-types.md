@@ -1,0 +1,51 @@
+---
+id: TS-COMP-045
+title: Unions of declared types; receive from timeout gives Result T ChanErr
+level: functional
+covers: [FR-COMP-045]
+status: automated
+automated_in:
+  - tests/cases/adts/
+  - tests/cases/mutfields/ (the two cases of unions)
+  - tests/cases/agents/receive_from_timeout_gives_a_result_of_chan_err.ridgun
+  - tests/runtime/run-build-time.sh
+---
+# TS-COMP-045 — Unions of declared types
+
+## Preconditions / fixtures
+- `bin/ridgunc`; run with `./bin/ridgunc run tests/run.ridgun adts` (each case on LLVM and on the pure
+  x86-64 encoder); the gate runs them also as a dependency of a project.
+
+## Steps / inputs
+Each case is one program with its expected output, exit status or build error.
+
+## Expected results (map to acceptance criteria)
+- AC-1 → `a_union_holds_the_values_of_its_member_types` (result, targets).
+- AC-2 → `a_result_of_a_member_holds_where_a_result_of_its_union_is_expected` (result).
+- AC-3 → `alternatives_of_two_member_types_without_a_declared_type_do_not_build` (errors).
+- AC-4 → `agents/receive_from_timeout_gives_a_result_of_chan_err` (result, targets); the printed values
+  of `agents/receive_from_timeout_gives_ok_or_err_timeout` stay as they were.
+- AC-5 → `a_member_with_type_parameters_does_not_build` (the place of the union),
+  `a_union_that_holds_itself_does_not_build`, `a_union_with_type_parameters_does_not_build` (errors).
+- AC-6 → `a_module_with_its_own_ok_writes_the_built_in_one_with_its_type` (neighbours, result).
+- AC-7 → `a_member_no_clause_takes_stops_at_run_time` (errors: exit status 1 and the message of
+  FR-COMP-017).
+- AC-8 → `two_constructors_of_one_name_in_a_union_do_not_build`,
+  `a_program_timeout_with_a_field_hides_the_built_in_timeout` (neighbours).
+- Point 1, the scope: `a_member_is_read_in_the_scope_of_its_union` (context: a member of an imported
+  module; a value of a union through a channel; `expand type` adds a member);
+  `a_type_whose_constructor_has_its_name_builds` (FINDINGS A143).
+- Point 3, one way only: `a_union_value_does_not_hold_where_a_member_is_expected`,
+  `a_result_of_a_union_does_not_hold_where_a_result_of_a_member_is_expected` (errors).
+- Speed and memory → tests/runtime/run-build-time.sh, block "Unions of declared types": 800 unions
+  of two levels are checked in at most 1.5 times (+300 ms) the check of the same functions over sum
+  types, with at most 64 MB more peak memory, and both programs print `800 1 3`.
+
+- A record as a member: `a_record_is_a_member_of_a_union` (result, context).
+- A member with a `mut` field: `mutfields/a_union_whose_member_holds_a_mut_field_stays_on_its_thread`
+  (errors) and `mutfields/a_tensor_filled_from_a_union_value_copies_its_mut_member` (result: the copy
+  by the constructors of the member, `member variants`).
+
+## Not covered
+- WebAssembly: the cases run on LLVM and on the pure x86-64 encoder; a union has nothing of its own to
+  lower (a value keeps the constructor of its member), so the wasm32 back end gets the same native IR.

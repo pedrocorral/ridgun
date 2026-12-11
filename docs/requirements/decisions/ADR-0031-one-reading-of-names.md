@@ -194,3 +194,10 @@ The reading of names is about 1 500 lines of parser.ridgun (the normalization, 2
   operands (`greeting low up` is `up (low greeting)`; 1.1.42 read `greeting (low up)`). Not chosen: a
   list of the built-in operators that may stand at the head (the rule is what the name takes, for
   the program's names as for the built-ins).
+- 1.1.46 (2026-12-11): rule 1 for built-in constructors. A built-in type is the last tier, and the
+  checker binds the constructors of the whole program by their spellings, so a built-in constructor
+  that a type of the program also has is written with its type by the module pass (`ctor in scope`:
+  `Timeout.Timeout`, `Maybe.Some`), and the checker binds the built-in one by that spelling only
+  (`builtin typedefs hidden by`). Up to 1.1.45 both were the name alone and the order of the bindings
+  chose (ADR-0039 rule 7, FR-COMP-013 point 3, FR-COMP-045 point 7). The members of a union are read
+  in the scope of its declaration by the same tiers (`with members`, ADR-0039 rule 1).

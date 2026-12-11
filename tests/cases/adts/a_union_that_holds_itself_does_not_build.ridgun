@@ -1,0 +1,11 @@
+-- @tests TS-COMP-045
+-- aspect: errors
+-- case: two unions each of which is the member of the other do not build, and the message names the way round
+-- source: FR-COMP-045 point 1, AC-5; ADR-0039 rule 1
+-- expect-build-error: the union 'Ping' holds itself through its members: Ping, Pong, Ping
+
+type Ping = Pong
+type Pong = Ping
+
+fn :: main => ()
+      main =  echo 1

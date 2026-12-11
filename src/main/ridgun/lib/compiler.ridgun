@@ -2044,6 +2044,9 @@ fn :: copy args [String] [String] [String] [RTypeDef] [RExpr] RCopyState => [REx
 
 fn :: copy variant cases [RVariant] [String] [String] [String] [RTypeDef] [RFnCase] RCopyState => [RFnCase] RCopyState
       copy variant cases [] _ _ _ _ acc st =  (acc, st)
+      -- a member is copied as a value of its type: by the constructors of that type (ADR-0039 rule 2)
+      copy variant cases ((TypeMember m):vs) pvs targs muts tys acc st =
+        copy variant cases ((member variants m tys) :: vs) pvs targs muts tys acc st
       copy variant cases ((TypeVariant c []):vs) pvs targs muts tys acc st =
         copy variant cases vs pvs targs muts tys (acc :: [FnCase [PatCtor c [] []] [] (EVar c)]) st
       copy variant cases ((TypeVariant c args):vs) pvs targs muts tys acc st =
@@ -2166,6 +2169,16 @@ fn :: copy texts mutable [String] [String] [RTypeDef] => Bool
 fn :: copy variant texts [RVariant] [String] => [String]
       copy variant texts [] acc =  acc
       copy variant texts ((TypeVariant _ args):vs) acc =  copy variant texts vs (acc :: args)
+      copy variant texts ((TypeMember m):vs) acc =  copy variant texts vs (acc :: [m])
+
+-- The variants of the member `m` of a union: those of its type, or its fields for a record. A member
+-- has no type parameters (ADR-0039 rule 1), so its variants are copied as they are written.
+fn :: member variants String [RTypeDef] => [RVariant]
+      member variants _ [] =  []
+      member variants m ((TypeDef n _ vs fs):ds) =
+        | n != m => member variants m ds
+        | (list len vs) == 0 => [TypeVariant n (fs map (| TypeField _ t _ => t))]
+        | otherwise => vs
 
 fn :: copy mut step [RTypeDef] [RTypeDef] [String] [String] => [String]
       copy mut step _ [] _ acc =  acc

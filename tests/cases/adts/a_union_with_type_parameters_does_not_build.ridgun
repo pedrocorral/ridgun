@@ -1,0 +1,11 @@
+-- @tests TS-COMP-045
+-- aspect: errors
+-- case: a union with a type parameter does not build
+-- source: FR-COMP-045 point 1; ADR-0039 rule 1
+-- expect-build-error: the union 'Either2' has type parameters (A): a union has none
+
+type NotFound = NotFound String
+type Either2 A = NotFound | Other A
+
+fn :: main => ()
+      main =  echo 1

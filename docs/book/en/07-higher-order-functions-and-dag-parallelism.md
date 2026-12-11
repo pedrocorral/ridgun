@@ -242,7 +242,7 @@ Just like in Go or Erlang, in addition to agents you can also create explicit th
 - `send through value channel` (or `chan send value channel`): puts a message into the pipe.
 - `receive from channel` (or `chan recv channel`): pulls the next message from the pipe.
 - `try receive from channel`: checks whether a message is waiting without blocking; returns `Some value` or `Nothing`.
-- `receive from timeout channel ticks`: waits up to a time limit and returns `Ok value` or `Err Timeout`.
+- `receive from timeout channel ticks`: waits up to a time limit and returns a `Result T ChanErr`: `Ok value`, or `Err Timeout` when the time passes first. `ChanErr` is a union of declared types (`type ChanErr = Timeout`), so a `Result T ChanErr` also goes where a `Result T AppErr` is expected, with `type AppErr = ChanErr | FileErr`.
 
 ```ridgun
 fn :: main => ()

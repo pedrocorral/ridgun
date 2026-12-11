@@ -42,7 +42,7 @@ import infer
 -- The declarations, the names of the types, the lifted clauses, and for each constructor the types
 -- that declare it (a constructor may be in two: `Red` of `Light` and of `Paint`).
 -- The last: the declared types that have no text (`textless type names`).
-type RTcProg = TcProg (RNameMap [String]) (RNameMap String) (RNameMap [RFnCase]) (RNameMap [String]) [String]
+type RTcProg = TcProg (RNameMap [String]) (RNameMap String) (RNameMap [RFnCase]) (RNameMap [String]) [String] IUnions
 
 -- The checker's environment in the body of a function: the signatures of the names it refers to,
 -- and what it knows of the program. Every place two types meet reads the table of declared types
@@ -54,19 +54,22 @@ fn :: env binds RTcEnv => [RTypeBind]
       env binds (TcEnv b _) =  b
 
 fn :: env decls RTcEnv => RNameMap [String]
-      env decls (TcEnv _ (TcProg d _ _ _ _)) =  d
+      env decls (TcEnv _ (TcProg d _ _ _ _ _)) =  d
 
 fn :: env tnames RTcEnv => RNameMap String
-      env tnames (TcEnv _ (TcProg _ t _ _ _)) =  t
+      env tnames (TcEnv _ (TcProg _ t _ _ _ _)) =  t
 
 fn :: env lifted RTcEnv => RNameMap [RFnCase]
-      env lifted (TcEnv _ (TcProg _ _ l _ _)) =  l
+      env lifted (TcEnv _ (TcProg _ _ l _ _ _)) =  l
 
 fn :: env ctor types RTcEnv => RNameMap [String]
-      env ctor types (TcEnv _ (TcProg _ _ _ c _)) =  c
+      env ctor types (TcEnv _ (TcProg _ _ _ c _ _)) =  c
 
 fn :: env textless RTcEnv => [String]
-      env textless (TcEnv _ (TcProg _ _ _ _ x)) =  x
+      env textless (TcEnv _ (TcProg _ _ _ _ x _)) =  x
+
+fn :: env unions RTcEnv => IUnions
+      env unions (TcEnv _ (TcProg _ _ _ _ _ u)) =  u
 
 -- For each constructor, the types whose declarations have it: the variants of a sum, the name of a
 -- record. Read from the declarations of the program and its libraries, not from the bindings,
@@ -79,6 +82,7 @@ fn :: ctor types of tdefs [RTypeDef] (RNameMap [String]) => RNameMap [String]
 fn :: ctor types of variants [RVariant] String (RNameMap [String]) => RNameMap [String]
       ctor types of variants [] _ m =  m
       ctor types of variants ((TypeVariant c _):vs) tn m =  ctor types of variants vs tn (ctor type add m c tn)
+      ctor types of variants ((TypeMember _):vs) tn m =  ctor types of variants vs tn m
 
 fn :: ctor type add (RNameMap [String]) String String => RNameMap [String]
       ctor type add m c tn =  name map put m (ident base name c) ((name map get m (ident base name c) []) :: [ident base name tn])
@@ -221,7 +225,7 @@ fn :: drop tensor infos [RTypeError] [RTypeError] => [RTypeError]
 -- its constructor and a type by its text).
 fn :: builtin typedefs => [RTypeDef]
       builtin typedefs =
-        [TypeDef "Channel" [] [] [], TypeDef "SysOs" [] [TypeVariant "Linux" [], TypeVariant "MacOS" [], TypeVariant "Windows" [], TypeVariant "Wasi" []] [], TypeDef "SysArch" [] [TypeVariant "X86_64" [], TypeVariant "Arm64" [], TypeVariant "Wasm32" []] [], TypeDef "Maybe" ["A"] [TypeVariant "Nothing" [], TypeVariant "Some" ["A"]] [], TypeDef "Agent" ["A", "B"] [] [], TypeDef "SinkAgent" ["A", "B"] [] []]
+        [TypeDef "Channel" [] [] [], TypeDef "SysOs" [] [TypeVariant "Linux" [], TypeVariant "MacOS" [], TypeVariant "Windows" [], TypeVariant "Wasi" []] [], TypeDef "SysArch" [] [TypeVariant "X86_64" [], TypeVariant "Arm64" [], TypeVariant "Wasm32" []] [], TypeDef "Maybe" ["A"] [TypeVariant "Nothing" [], TypeVariant "Some" ["A"]] [], TypeDef "Result" ["T", "E"] [TypeVariant "Ok" ["T"], TypeVariant "Err" ["E"]] [], TypeDef "Timeout" [] [TypeVariant "Timeout" []] [], TypeDef "ChanErr" [] [TypeMember "Timeout"] [], TypeDef "Agent" ["A", "B"] [] [], TypeDef "SinkAgent" ["A", "B"] [] []]
 
 fn :: typedef entry name String Int => String
       typedef entry name e bar =
@@ -265,7 +269,225 @@ fn :: decls of tdefs [RTypeDef] (RNameMap [String]) => RNameMap [String]
         decls of tdefs ts (name map put acc name (vars map (v => embedded name v) -> filter (n => n != "")))
 
 fn :: program ctor types RProgram => RNameMap [String]
-      program ctor types (Program _ tdefs _) =  ctor types of tdefs ((builtin typedefs) :: tdefs) NameMapEmpty
+      program ctor types (Program _ tdefs _) =  union ctor types ((builtin typedefs) :: tdefs) (typedef map ((builtin typedefs) :: tdefs) NameMapEmpty) (ctor types of tdefs ((builtin typedefs) :: tdefs) NameMapEmpty)
+
+-- ── Unions (ADR-0039, FR-COMP-045) ──────────────────────────
+-- A union is a declared type with members (`TypeMember`, made by the module pass). Its values are the
+-- values of its members, with nothing around them, so nothing of a union is lowered: a value keeps
+-- the constructor of its member type, and a match over the union takes the constructors of its
+-- members (rule 5).
+
+fn :: direct members [RVariant] => [String]
+      direct members [] =  []
+      direct members ((TypeMember m):vs) =  [m] :: (direct members vs)
+      direct members (_:vs) =  direct members vs
+
+-- The declared types by their names, made once: a member is found without reading the list.
+fn :: typedef map [RTypeDef] (RNameMap RTypeDef) => RNameMap RTypeDef
+      typedef map [] acc =  acc
+      typedef map ((TypeDef n tps vs fs):ds) acc =  typedef map ds (name map put acc n (TypeDef n tps vs fs))
+
+fn :: typedef named String (RNameMap RTypeDef) => RTypeDef
+      typedef named m tmap =  name map get tmap m (TypeDef m [] [] [])
+
+fn :: members of named String (RNameMap RTypeDef) => [String]
+      members of named m all =  typedef members (typedef named m all)
+
+fn :: typedef members RTypeDef => [String]
+      typedef members (TypeDef _ _ vs _) =  direct members vs
+
+-- The types a union reaches through its members, each once, also through a member that is a union,
+-- in the order they are reached (so an error names them in the order of the declaration); `seen` ends
+-- a cycle, which `union errs` says.
+fn :: reached members [String] (RNameMap RTypeDef) (RNameMap Bool) [String] => [String]
+      reached members [] _ _ acc =  list reverse acc
+      reached members (m:ms) all seen acc =
+        | str set has seen m => reached members ms all seen acc
+        | otherwise => reached members ((members of named m all) :: ms) all (str set add seen m) ([m] :: acc)
+
+-- The constructors of a declared type: those of its variants, or its name for a record.
+fn :: ctor names of RTypeDef => [String]
+      ctor names of (TypeDef _ _ [] []) =  []
+      ctor names of (TypeDef n _ [] _) =  [n]
+      ctor names of (TypeDef _ _ vs _) =  variant ctor names vs
+
+fn :: variant ctor names [RVariant] => [String]
+      variant ctor names [] =  []
+      variant ctor names ((TypeVariant c _):vs) =  [c] :: (variant ctor names vs)
+      variant ctor names ((TypeMember _):vs) =  variant ctor names vs
+
+fn :: ctors of members [String] (RNameMap RTypeDef) => [String]
+      ctors of members [] _ =  []
+      ctors of members (m:ms) all =  (ctor names of (typedef named m all)) :: (ctors of members ms all)
+
+-- A constructor of a member is one of its union too (rule 5): the pattern `Timeout` fits a value of
+-- `AppErr`, whose members reach `Timeout` (`ctor fit`).
+fn :: union ctor types [RTypeDef] (RNameMap RTypeDef) (RNameMap [String]) => RNameMap [String]
+      union ctor types [] _ m =  m
+      union ctor types ((TypeDef n _ vs _):ds) all m =
+        | (list len (direct members vs)) == 0 => union ctor types ds all m
+        | otherwise => union ctor types ds all (add union to ctors n (ctors of members (reached members (direct members vs) all (str set add NameMapEmpty n) []) all) m)
+
+fn :: add union to ctors String [String] (RNameMap [String]) => RNameMap [String]
+      add union to ctors _ [] m =  m
+      add union to ctors u (c:cs) m =  add union to ctors u cs (ctor type add m c u)
+
+fn :: union members table [RTypeDef] (RNameMap RTypeDef) (RNameMap [String]) => RNameMap [String]
+      union members table [] _ acc =  acc
+      union members table ((TypeDef n _ vs _):ds) all acc =
+        | (list len (direct members vs)) == 0 => union members table ds all acc
+        | otherwise => union members table ds all (name map put acc n (reached members (direct members vs) all (str set add NameMapEmpty n) []))
+
+-- The unions of the program and the parameters that follow their members, made once (`hold`).
+fn :: program unions (RNameMap String) RProgram => IUnions
+      program unions tnames (Program _ tdefs _) =  Unions (union members table ((builtin typedefs) :: tdefs) (typedef map ((builtin typedefs) :: tdefs) NameMapEmpty) NameMapEmpty) (follows table tnames ((builtin typedefs) :: tdefs))
+
+-- Whether each parameter of a declared type follows its members (ADR-0039 rule 4): it stands in the
+-- fields of the constructors, and not in a function type, a tensor, or an argument of a type whose
+-- parameter does not follow. A type without constructors (`Agent M R`) has none that follows. A type
+-- that holds itself is read with what is known so far, all following at first, until nothing changes.
+type RFollowDef = FollowDef String [String] [RType]
+
+fn :: follows table (RNameMap String) [RTypeDef] => RNameMap [Bool]
+      follows table tnames all =
+        fds = follow defs tnames all
+        follows rounds fds (follows start fds NameMapEmpty)
+
+fn :: follow defs (RNameMap String) [RTypeDef] => [RFollowDef]
+      follow defs _ [] =  []
+      follow defs tnames ((TypeDef _ [] _ _):ds) =  follow defs tnames ds
+      follow defs tnames ((TypeDef _ _ [] []):ds) =  follow defs tnames ds
+      follow defs tnames ((TypeDef n tdps vs fs):ds) =  [FollowDef n tdps (all part types (type parts of tnames (TypeDef n tdps vs fs)))] :: (follow defs tnames ds)
+
+fn :: follows start [RFollowDef] (RNameMap [Bool]) => RNameMap [Bool]
+      follows start [] acc =  acc
+      follows start ((FollowDef n ps _):ds) acc =  follows start ds (name map put acc n (bools of (list len ps) True))
+
+fn :: follows rounds [RFollowDef] (RNameMap [Bool]) => RNameMap [Bool]
+      follows rounds defs t =  follows next defs t (follows round defs t t)
+
+fn :: follows next [RFollowDef] (RNameMap [Bool]) (RNameMap [Bool]) => RNameMap [Bool]
+      follows next defs t t1 =
+        | (follows count defs t1) == (follows count defs t) => t1
+        | otherwise => follows rounds defs t1
+
+fn :: follows count [RFollowDef] (RNameMap [Bool]) => Int
+      follows count [] _ =  0
+      follows count ((FollowDef n _ _):ds) t =  (list len ((name map get t n []) filter (b => b))) + (follows count ds t)
+
+fn :: follows round [RFollowDef] (RNameMap [Bool]) (RNameMap [Bool]) => RNameMap [Bool]
+      follows round [] _ acc =  acc
+      follows round ((FollowDef n ps parts):ds) t acc =
+        follows round ds t (name map put acc n (ps map (p => (list len (parts filter (x => not (param follows in p x t)))) == 0)))
+
+-- Whether the parameter `p` stands in the type `x` only where it follows.
+fn :: param follows in String RType (RNameMap [Bool]) => Bool
+      param follows in p (TyFun ps r) _ =  not (type mentions var p (TyFun ps r))
+      param follows in p (TyTensor e d) _ =  not (type mentions var p (TyTensor e d))
+      param follows in p (TyList e) t =  param follows in p e t
+      param follows in p (TyTuple xs) t =  (list len (xs filter (x => not (param follows in p x t)))) == 0
+      param follows in p (TyCon c args) t =  args follow in p args (follows of c (list len args) (Unions NameMapEmpty t)) t
+      param follows in _ _ _ =  True
+
+fn :: args follow in String [RType] [Bool] (RNameMap [Bool]) => Bool
+      args follow in _ [] _ _ =  True
+      args follow in p (a:as) (True:fs) t =  (param follows in p a t) and (args follow in p as fs t)
+      args follow in p (a:as) (_:fs) t =  (not (type mentions var p a)) and (args follow in p as fs t)
+      args follow in p (a:as) [] t =  (not (type mentions var p a)) and (args follow in p as [] t)
+
+fn :: type mentions var String RType => Bool
+      type mentions var p (TyVar v) =  v == p
+      type mentions var p (TyList e) =  type mentions var p e
+      type mentions var p (TyTuple xs) =  (list len (xs filter (x => type mentions var p x))) > 0
+      type mentions var p (TyFun ps r) =  (type mentions var p r) or ((list len (ps filter (x => type mentions var p x))) > 0)
+      type mentions var p (TyCon _ xs) =  (list len (xs filter (x => type mentions var p x))) > 0
+      type mentions var p (TyTensor e _) =  type mentions var p e
+      type mentions var p (TyVariadic e) =  type mentions var p e
+      type mentions var _ _ =  False
+
+-- The limits of a union (ADR-0039 rules 1 and 6, FR-COMP-045 points 1 and 6), said at its declaration:
+-- a union has no type parameters, a member is a type without them, a union does not hold itself,
+-- and no two of its constructors have one tag at run time. A value keeps the name of its constructor
+-- and its number of fields (`NMatchAdt`), and two types of a module may share a constructor
+-- (FR-COMP-005), so two such constructors in one union could not be told apart.
+-- Not chosen: a tag with the name of the type, which every match would compare and the runtime of
+-- agents would write (`Ok`, `Err`, `Timeout`), for unions that hold two types of one name only.
+fn :: union errs (RNameMap RTypeDef) [RTypeDef] [RTypeError] => [RTypeError]
+      union errs _ [] acc =  acc
+      union errs all ((TypeDef n tps vs fs):ds) acc =
+        | (list len (direct members vs)) == 0 => union errs all ds acc
+        | otherwise => union errs all ds (acc :: (one union errs all n tps vs))
+
+type RCtorTag = CtorTag String Int String
+
+fn :: one union errs (RNameMap RTypeDef) String [String] [RVariant] => [RTypeError]
+      one union errs all n tps vs =
+        here = "type " + n
+        (union param errs here n tps) :: (member param errs here n (direct members vs) all) :: (union cycle errs here n (path back of n (direct members vs) all)) :: (tag clash errs n (union tags n vs all) [])
+
+fn :: union param errs String String [String] => [RTypeError]
+      union param errs _ _ [] =  []
+      union param errs here n tps =  [TypeError here ("the union '" + n + "' has type parameters (" + (str join tps " ") + "): a union has none (ADR-0039 rule 1)")]
+
+fn :: member param errs String String [String] (RNameMap RTypeDef) => [RTypeError]
+      member param errs here n ms all =  (ms filter (m => (typedef params count (typedef named m all)) > 0)) map (m => TypeError here ("the member '" + m + "' of the union '" + n + "' is a type with parameters: a member is a type without them (ADR-0039 rule 1)"))
+
+fn :: union cycle errs String String [String] => [RTypeError]
+      union cycle errs _ _ [] =  []
+      union cycle errs here n p =  [TypeError here ("the union '" + n + "' holds itself through its members: " + (str join ([n] :: p) ", ") + " (ADR-0039 rule 1)")]
+
+fn :: typedef params count RTypeDef => Int
+      typedef params count (TypeDef _ tps _ _) =  list len tps
+
+-- A way from the members of a union back to it, or none. Each type is read once: `seen` goes on from
+-- one member to the next.
+fn :: path back of String [String] (RNameMap RTypeDef) => [String]
+      path back of n ms all =  path back first (path back to n ms all NameMapEmpty)
+
+fn :: path back first ([String], (RNameMap Bool)) => [String]
+      path back first (p, _) =  p
+
+fn :: path back to String [String] (RNameMap RTypeDef) (RNameMap Bool) => [String] (RNameMap Bool)
+      path back to _ [] _ seen =  ([], seen)
+      path back to n (m:ms) all seen =
+        | m == n => ([n], seen)
+        | str set has seen m => path back to n ms all seen
+        | otherwise => path back step n m ms all (path back to n (members of named m all) all (str set add seen m))
+
+fn :: path back step String String [String] (RNameMap RTypeDef) ([String], (RNameMap Bool)) => [String] (RNameMap Bool)
+      path back step n _ ms all ([], seen) =  path back to n ms all seen
+      path back step _ m _ _ (p, seen) =  ([m] :: p, seen)
+
+-- The constructors of a union with their number of fields and the type that declares each: its own
+-- and those of the types it reaches. A constructor reached through two members is one (rule 5).
+fn :: union tags String [RVariant] (RNameMap RTypeDef) => [RCtorTag]
+      union tags n vs all =  (variant tags n vs) :: (member tags (reached members (direct members vs) all (str set add NameMapEmpty n) []) all)
+
+fn :: variant tags String [RVariant] => [RCtorTag]
+      variant tags _ [] =  []
+      variant tags t ((TypeVariant c args):vs) =  [CtorTag (ident base name c) (list len args) t] :: (variant tags t vs)
+      variant tags t ((TypeMember _):vs) =  variant tags t vs
+
+fn :: member tags [String] (RNameMap RTypeDef) => [RCtorTag]
+      member tags [] _ =  []
+      member tags (m:ms) all =  (typedef tags (typedef named m all)) :: (member tags ms all)
+
+fn :: typedef tags RTypeDef => [RCtorTag]
+      typedef tags (TypeDef _ _ [] []) =  []
+      typedef tags (TypeDef n _ [] fs) =  [CtorTag (ident base name n) (list len fs) n]
+      typedef tags (TypeDef n _ vs _) =  variant tags n vs
+
+fn :: clashes with String Int String RCtorTag => Bool
+      clashes with c k t (CtorTag c2 k2 t2) =  c2 == c and k2 == k and t2 != t
+
+fn :: tag type RCtorTag => String
+      tag type (CtorTag _ _ t) =  t
+
+fn :: tag clash errs String [RCtorTag] [RCtorTag] => [RTypeError]
+      tag clash errs _ [] _ =  []
+      tag clash errs n ((CtorTag c k t):rest) seen =  (seen filter (x => clashes with c k t x)) ->
+        | [] => tag clash errs n rest (seen :: [CtorTag c k t])
+        | (other:_) => [TypeError ("type " + n) ("the union '" + n + "' holds two constructors '" + c + "' with " + (int to str k) + " field(s), of '" + (tag type other) + "' and of '" + t + "': a value keeps only the name of its constructor and its number of fields, so nothing tells them apart at run time (ADR-0039 rule 6)")] :: (tag clash errs n rest seen)
 
 fn :: program typedefs RProgram => [RTypeDef]
       program typedefs (Program _ tdefs _) =  tdefs
@@ -508,6 +730,8 @@ fn :: put ctor local bind [RTypeBind] String RType (RNameMap Bool) => [RTypeBind
 fn :: register variants String [RVariant] [[RType]] RType [RTypeBind] [RTypeBind] (RNameMap Bool) => [RTypeBind] [RTypeBind] (RNameMap Bool)
       register variants _ [] _ _ locals fns seen = (locals, fns, seen)
       register variants _ _ [] _ locals fns seen = (locals, fns, seen)
+      register variants tdef_name ((TypeMember _):vs) (_:vts) adt_ty locals fns seen =
+        register variants tdef_name vs vts adt_ty locals fns seen
       register variants tdef_name ((TypeVariant ctor []):vs) (_:vts) adt_ty locals fns seen =
         locals1, seen1 = put ctor local binds (ctor spellings tdef_name ctor) adt_ty locals seen
         register variants tdef_name vs vts adt_ty locals1 fns seen1
@@ -759,6 +983,8 @@ fn :: all part types RTypeParts => [RType]
 
 fn :: variant arg strs RVariant => [String]
       variant arg strs (TypeVariant _ args) =  args
+      -- a union holds the values of its member: the member is its part (the search of `mut` fields)
+      variant arg strs (TypeMember m) =  [m]
 
 fn :: parts mention [RType] [String] => Bool
       parts mention [] _ =  False
@@ -1466,10 +1692,28 @@ fn :: agree RTcEnv RType RType => Bool
       agree env a b =
         | a == b => True
         | otherwise => (list len ((readings a) filter (x => (list len ((readings b) filter (y => agree reading (env decls env) x y))) > 0))) > 0
+
+-- Whether a value of the type `a` holds where the declared type `b` is expected: a parameter, a
+-- result, a field, an operand of a constructor, what an agent takes or keeps (ADR-0039 rule 4,
+-- FR-COMP-045 point 3). As `agree`, with a member where its union is expected (`hold`, infer).
+-- `a` is what is found and `b` what is expected; the other places where two types meet ask `agree`.
+fn :: holds RTcEnv RType RType => Bool
+      holds env a b =
+        | a == b => True
+        | otherwise => (list len ((readings a) filter (x => (list len ((readings b) filter (y => hold reading env x y))) > 0))) > 0
+
+fn :: hold reading RTcEnv RType RType => Bool
+      hold reading env a b =  (tensor facts agree a b) and (hold first (instantiate (rtype to itype a "a") (solution with decls (env decls env))) b (env unions env))
+
+fn :: hold first (IType, ISolve) RType IUnions => Bool
+      hold first (ia, sol) b u =  hold unified ia (instantiate (rtype to itype b "b") sol) u
+
+fn :: hold unified IType (IType, ISolve) IUnions => Bool
+      hold unified ia (ib, sol) u =  (list len (solution errors (hold ia ib u sol))) == 0
 fn :: lookup ctor for type RTcEnv [RTypeBind] String RType Int => Bool [RType]
       lookup ctor for type _ [] _ _ _ = (False, [])
       lookup ctor for type env ((TypeBind k (TyFun params ret_ty)):rest) target expected arity =
-        | k == target and (list len params) == arity and (agree env ret_ty expected) => (True, params)
+        | k == target and (list len params) == arity and (holds env ret_ty expected) => (True, params)
         | otherwise => lookup ctor for type env rest target expected arity
       lookup ctor for type env (_:rest) target expected arity =
         lookup ctor for type env rest target expected arity
@@ -1626,7 +1870,7 @@ fn :: is empty list return compat RType RType => Bool
 
 fn :: check case body ty RTcEnv (RType, [RTypeError]) RType String => [RTypeError]
       check case body ty env (b_ty, b_errs) ret_ty fn_name =
-        | (is unit type ret_ty) or (agree env b_ty ret_ty) or (is empty list return compat b_ty ret_ty) => b_errs
+        | (is unit type ret_ty) or (holds env b_ty ret_ty) or (is empty list return compat b_ty ret_ty) => b_errs
         | otherwise => b_errs :: [TypeError fn_name ("body has type " + (rtype to str b_ty) + ", expected " + (rtype to str ret_ty))]
 
 fn :: check expr list [RExpr] String [RTypeBind] RTcEnv => [RType] [RTypeError]
@@ -2114,7 +2358,7 @@ fn :: call tensor fact String RExpr RType => [RTypeError]
 fn :: check one record field RTcEnv RType String (RType, [RTypeError]) String (Bool, RType) => [RTypeError]
       check one record field env base_ty fname (val_ty, val_errs) fn_name (True, (TyFun (rec_ty:[]) fty)) =
         | not (agree env base_ty rec_ty) => val_errs :: [TypeError fn_name ("record field '" + fname + "' belongs to " + (rtype to str rec_ty) + ", not " + (rtype to str base_ty))]
-        | not (agree env val_ty fty) => val_errs :: [TypeError fn_name ("record field '" + fname + "' has type " + (rtype to str val_ty) + ", expected " + (rtype to str fty))]
+        | not (holds env val_ty fty) => val_errs :: [TypeError fn_name ("record field '" + fname + "' has type " + (rtype to str val_ty) + ", expected " + (rtype to str fty))]
         | otherwise => val_errs
       check one record field env _ fname (_, val_errs) fn_name _ =
         | str starts with fname "__unimported__." =>
@@ -2427,7 +2671,7 @@ fn :: check agent create RTcEnv [RType] [RTypeError] String => RType [RTypeError
       check agent create env ((TyFun params ret_ty):[]) arg_errs _ =
         (agent ty (pack agent msg ty params) ret_ty, arg_errs)
       check agent create env ((TyFun (s_ty:msg_params) ret_ty):init_ty:[]) arg_errs fn_name =
-        | agree env init_ty s_ty =>
+        | holds env init_ty s_ty =>
           (agent ty (pack agent msg ty msg_params) (infer stateful agent out env s_ty ret_ty), arg_errs)
         | otherwise =>
           err = TypeError fn_name ("agent initial state has type " + (rtype to str init_ty) + ", expected " + (rtype to str s_ty))
@@ -2439,9 +2683,9 @@ fn :: check agent sink create RTcEnv [RType] [RTypeError] String => RType [RType
       check agent sink create env ((TyFun params _):_:_:[]) arg_errs _ =
         (sink agent ty (pack agent msg ty params) TyUnit, arg_errs)
       check agent sink create env ((TyFun (s_ty:msg_params) ret_ty):init_ty:_:_:[]) arg_errs fn_name =
-        | (agree env init_ty s_ty) and (agree env ret_ty s_ty) =>
+        | (holds env init_ty s_ty) and (holds env ret_ty s_ty) =>
           (sink agent ty (pack agent msg ty msg_params) s_ty, arg_errs)
-        | not (agree env init_ty s_ty) =>
+        | not (holds env init_ty s_ty) =>
           err = TypeError fn_name ("sink agent initial state has type " + (rtype to str init_ty) + ", expected " + (rtype to str s_ty))
           (sink agent ty (pack agent msg ty msg_params) s_ty, arg_errs :: [err])
         | otherwise =>
@@ -2452,11 +2696,11 @@ fn :: check agent sink create RTcEnv [RType] [RTypeError] String => RType [RType
 
 fn :: check agent send RTcEnv [RType] [RTypeError] String => RType [RTypeError]
       check agent send env (msg_ty:(TyCon "Agent" (in_ty:_)):[]) arg_errs fn_name =
-        | agree env msg_ty in_ty => (TyUnit, arg_errs)
+        | holds env msg_ty in_ty => (TyUnit, arg_errs)
         | otherwise =>
           (TyUnit, arg_errs :: [TypeError fn_name ("agent message has type " + (rtype to str msg_ty) + ", expected " + (rtype to str in_ty))])
       check agent send env (msg_ty:(TyCon "SinkAgent" (in_ty:_)):[]) arg_errs fn_name =
-        | agree env msg_ty in_ty => (TyUnit, arg_errs)
+        | holds env msg_ty in_ty => (TyUnit, arg_errs)
         | otherwise =>
           (TyUnit, arg_errs :: [TypeError fn_name ("sink agent message has type " + (rtype to str msg_ty) + ", expected " + (rtype to str in_ty))])
       -- The target is an agent (the registry: `send_to (A, Agent)`). Only a target whose type the uses
@@ -2469,7 +2713,7 @@ fn :: check agent ask RTcEnv [RType] [RTypeError] String => RType [RTypeError]
       check agent ask env (_:(TyCon "SinkAgent" _):[]) arg_errs fn_name =
         (TyUnit, arg_errs :: [TypeError fn_name "cannot 'ask' a sink agent; sink agents are fire-and-forget and produce no output"])
       check agent ask env (msg_ty:(TyCon "Agent" (in_ty:out_ty:[])):[]) arg_errs fn_name =
-        | agree env msg_ty in_ty => (out_ty, arg_errs)
+        | holds env msg_ty in_ty => (out_ty, arg_errs)
         | otherwise =>
           (out_ty, arg_errs :: [TypeError fn_name ("agent message has type " + (rtype to str msg_ty) + ", expected " + (rtype to str in_ty))])
       check agent ask env (_:t:[]) arg_errs fn_name =  (TyVar "A", arg_errs :: (agent target errs "ask" t fn_name))
@@ -2513,7 +2757,7 @@ fn :: check fixed args RTcEnv [RType] [RType] String String Int [RDimBind] => [R
       check fixed args env [] _ _ _ _ _ = []
       check fixed args env _ [] _ _ _ _ = []
       check fixed args env (arg:args) (param:params) callee fn_name idx dim_env =
-        | not (agree env arg param) => [TypeError fn_name ("function '" + callee + "' arg #" + (int to str idx) + " has type " + (rtype to str arg) + ", expected " + (rtype to str param) + (lambda tuple arity hint arg param))] :: (check fixed args env args params callee fn_name (idx + 1) dim_env)
+        | not (holds env arg param) => [TypeError fn_name ("function '" + callee + "' arg #" + (int to str idx) + " has type " + (rtype to str arg) + ", expected " + (rtype to str param) + (lambda tuple arity hint arg param))] :: (check fixed args env args params callee fn_name (idx + 1) dim_env)
         | otherwise => check arg tensor dims env arg param args params callee fn_name idx dim_env
 
 fn :: last variadic inner [RType] => RType
@@ -2524,7 +2768,7 @@ fn :: last variadic inner [RType] => RType
 fn :: check variadic args RTcEnv [RType] RType String String Int => [RTypeError]
       check variadic args env [] _ _ _ _ = []
       check variadic args env (arg:args) var_ty callee fn_name idx =
-        | (agree env arg var_ty) or (agree env arg (TyList var_ty)) => check variadic args env args var_ty callee fn_name (idx + 1)
+        | (holds env arg var_ty) or (holds env arg (TyList var_ty)) => check variadic args env args var_ty callee fn_name (idx + 1)
         | otherwise => [TypeError fn_name ("function '" + callee + "' variadic arg #" + (int to str idx) + " has type " + (rtype to str arg) + ", expected " + (rtype to str var_ty))] :: (check variadic args env args var_ty callee fn_name (idx + 1))
 
 fn :: check variadic call counts RTcEnv String [RType] [RType] RType String Int RType => RType [RTypeError]
@@ -2610,7 +2854,7 @@ fn :: check tuple chain call RTcEnv String RType [RType] [RType] RType String =>
       check tuple chain call env callee first_arg arg_tys param_tys ret_ty fn_name =  first_arg ->
         | TyTuple elems and (list len elems) == (list len param_tys) => finish poly call ret_ty (check fixed args env elems param_tys callee fn_name 0 []) (collect poly binds list env elems param_tys callee fn_name [])
         | otherwise =>
-          | agree env first_arg (rtype at param_tys 0) =>
+          | holds env first_arg (rtype at param_tys 0) =>
             taken_params = list take param_tys 1
             rem_params = list drop param_tys 1
             finish poly call (TyFun rem_params ret_ty) (check fixed args env arg_tys taken_params callee fn_name 0 []) (collect poly binds list env arg_tys taken_params callee fn_name [])
@@ -2619,7 +2863,7 @@ fn :: check tuple chain call RTcEnv String RType [RType] [RType] RType String =>
 
 fn :: check call sig RTcEnv String [RType] [RType] RType String => RType [RTypeError]
       check call sig env callee arg_tys param_tys ret_ty fn_name =  (arg_tys, param_tys, ret_ty) ->
-        | ((first_arg:rest_args), (rec_param:[]), (TyFun inner_params inner_ret)) and (list len rest_args) >= 1 and (agree env first_arg rec_param) =>
+        | ((first_arg:rest_args), (rec_param:[]), (TyFun inner_params inner_ret)) and (list len rest_args) >= 1 and (holds env first_arg rec_param) =>
           check call sig env callee rest_args inner_params inner_ret fn_name
         | otherwise =>
           | is last variadic param_tys => check variadic call env callee arg_tys param_tys ret_ty fn_name
@@ -2673,7 +2917,7 @@ fn :: merge matching sigs [RType] => Bool RType
 fn :: args match params RTcEnv [RType] [RType] => Bool
       args match params env []      []      =  True
       args match params env (a:as)  (p:ps) =
-        | agree env a p => args match params env as ps
+        | holds env a p => args match params env as ps
         | otherwise => False
       args match params env _       _       =  False
 
@@ -3052,7 +3296,7 @@ fn :: check guard cond ty RTcEnv RType String Int => [RTypeError]
 
 fn :: check guard body ty RTcEnv RType RType String Int => [RTypeError]
       check guard body ty env b_ty ret_ty fn_name idx =
-        | (is unit type ret_ty) or (agree env b_ty ret_ty) or (is empty list return compat b_ty ret_ty) => []
+        | (is unit type ret_ty) or (holds env b_ty ret_ty) or (is empty list return compat b_ty ret_ty) => []
         | otherwise => [TypeError fn_name ("guard #" + (int to str idx) + " body has type " + (rtype to str b_ty) + ", expected " + (rtype to str ret_ty))]
 
 fn :: check case guards [RGuard] String RType Int [RTypeBind] RTcEnv => [RTypeError]
@@ -3627,7 +3871,7 @@ fn :: typecheck with typedef env (RNameMap String) RProgram [RTypeParts] [RFnDef
         dup_errs = check duplicate fndefs fdefs
         decls = program decls prog
         lifted = lifted clause map fdefs NameMapEmpty
-        tprog = TcProg decls tnames lifted (program ctor types prog) (textless type names ((builtin typedefs) :: (program typedefs prog)) parts)
+        tprog = TcProg decls tnames lifted (program ctor types prog) (textless type names ((builtin typedefs) :: (program typedefs prog)) parts) (program unions tnames prog)
         info = mutable info of tnames prog parts fdefs
         fns0 = put type bind fns00 "__mutable__" (TyTuple (info map (n => TyVar n)))
         sfns = fdefs map (f => sig fn of tnames f)
@@ -3645,7 +3889,7 @@ fn :: typecheck with typedef env (RNameMap String) RProgram [RTypeParts] [RFnDef
         ty_errs = errors in holders (lambda holders fdefs NameMapEmpty) (ty_errs0 :: (inferred errors inferred) :: lam_errs)
         an_errs = convert analysis errors (analyze program errors prog)
         idem_errs = idem mutable errs sfns (fndef name set fdefs NameMapEmpty) info
-        sig_errs = signature errs of fdefs tnames fdefs (typedef type errs tnames (program typedefs prog) [])
+        sig_errs = signature errs of fdefs tnames fdefs (union errs (typedef map ((builtin typedefs) :: (program typedefs prog)) NameMapEmpty) (program typedefs prog) (typedef type errs tnames (program typedefs prog) []))
         sig_errs :: dup_errs :: ty_errs :: an_errs :: idem_errs :: (dropped value errs fdefs)
 
 -- Every name of a type in a signature is a type: one capital letter (a type variable), a built-in type
@@ -3673,6 +3917,7 @@ fn :: typedef type errs (RNameMap String) [RTypeDef] [RTypeError] => [RTypeError
 fn :: variant type texts [RVariant] [String] => [String]
       variant type texts [] acc =  acc
       variant type texts ((TypeVariant _ tys):vs) acc =  variant type texts vs (acc :: tys)
+      variant type texts ((TypeMember _):vs) acc =  variant type texts vs acc
 
 fn :: field type texts [RField] [String] => [String]
       field type texts [] acc =  acc
@@ -3840,8 +4085,34 @@ fn :: typecheck program found RProgram => [RTypeError]
         all_tdefs = (builtin typedefs) :: tdefs
         tnames = typedef name map (collect typedef names all_tdefs) NameMapEmpty
         parts = all_tdefs map (d => type parts of tnames d)
-        env_pair = register typedef list tnames all_tdefs parts builtin value types (builtin fn types) (type bind names builtin value types NameMapEmpty)
+        env_pair = register typedef list tnames ((builtin typedefs hidden by tdefs) :: tdefs) parts builtin value types (builtin fn types) (type bind names builtin value types NameMapEmpty)
         (typecheck with typedef env tnames (Program fdefs tdefs dp) parts fdefs env_pair) map (e => at declaration dp e)
+
+-- The built-in types, with each constructor that a type of the program also has bound by its spelling
+-- with its type only (`Timeout.Timeout`, `Result.Ok`): the program's hides the built-in one, which the
+-- module pass writes so (`ctor in scope`; ADR-0039 rule 7, ADR-0031 rule 1).
+fn :: builtin typedefs hidden by [RTypeDef] => [RTypeDef]
+      builtin typedefs hidden by tdefs =  builtin typedefs hidden in (program ctor names tdefs NameMapEmpty)
+
+fn :: builtin typedefs hidden in (RNameMap Bool) => [RTypeDef]
+      builtin typedefs hidden in own =  (builtin typedefs) map (d => typedef hidden by own d)
+
+fn :: typedef hidden by (RNameMap Bool) RTypeDef => RTypeDef
+      typedef hidden by own (TypeDef n tps vs fs) =  TypeDef n tps (vs map (v => variant hidden by own n v)) fs
+
+fn :: variant hidden by (RNameMap Bool) String RVariant => RVariant
+      variant hidden by own n (TypeVariant c args) =
+        | str set has own c => TypeVariant (n + "." + c) args
+        | otherwise => TypeVariant c args
+      variant hidden by _ _ v =  v
+
+fn :: program ctor names [RTypeDef] (RNameMap Bool) => RNameMap Bool
+      program ctor names [] acc =  acc
+      program ctor names ((TypeDef _ _ vs _):ds) acc =  program ctor names ds (names into set ((variant ctor names vs) map (c => ident base name c)) acc)
+
+fn :: names into set [String] (RNameMap Bool) => RNameMap Bool
+      names into set [] acc =  acc
+      names into set (n:ns) acc =  names into set ns (str set add acc n)
 
 -- An error nothing written holds says the place of the declaration of its function (ADR-0035).
 fn :: at declaration [RDeclPlace] RTypeError => RTypeError

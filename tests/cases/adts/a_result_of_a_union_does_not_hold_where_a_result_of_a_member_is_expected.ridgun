@@ -1,0 +1,19 @@
+-- @tests TS-COMP-045
+-- aspect: errors
+-- case: the argument of `Result` follows its member in one way only: a `Result Int AppErr` given where a `Result Int ChanErr` is expected does not build
+-- source: FR-COMP-045 point 3; ADR-0039 rule 4
+-- expect-build-error: has type Result Int AppErr, expected Result Int ChanErr
+
+type NotFound = NotFound String
+type FileErr = NotFound
+type AppErr = ChanErr | FileErr
+
+fn :: only chan Result Int ChanErr => String
+      only chan (Ok v) =  "ok"
+      only chan (Err Timeout) =  "t"
+
+fn :: wide => Result Int AppErr
+      wide =  Err (NotFound "q")
+
+fn :: main => ()
+      main =  echo (only chan wide)

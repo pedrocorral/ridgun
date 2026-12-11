@@ -1,0 +1,31 @@
+-- @tests TS-COMP-045
+-- aspect: result
+-- case: the `Result Int ChanErr` that `receive from timeout` gives holds where a `Result Int AppErr` is expected, since the parameter `E` of `Result` stands only in a field; a `ChanErr` holds where an `AppErr` is expected
+-- source: FR-COMP-045 point 3, AC-2; ADR-0039 rule 4
+-- expect-output:
+--   err timeout
+--   ok 5
+--   timeout
+
+type NotFound = NotFound String
+type FileErr = NotFound
+type AppErr = ChanErr | FileErr
+
+fn :: cause AppErr => String
+      cause Timeout =  "timeout"
+      cause (NotFound p) =  "not found {p}"
+
+fn :: show Result Int AppErr => String
+      show (Ok v) =  "ok {v}"
+      show (Err e) =  "err " + (cause e)
+
+fn :: late => ChanErr
+      late =  Timeout
+
+fn :: main => ()
+      main =
+        ch = new channel
+        echo (show (receive from timeout ch 10))
+        send 5 through ch
+        echo (show (receive from timeout ch 10))
+        echo (cause late)

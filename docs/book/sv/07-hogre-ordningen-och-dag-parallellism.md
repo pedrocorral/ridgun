@@ -242,7 +242,7 @@ Precis som i Go eller Erlang kan du utöver agenter även skapa uttryckliga rör
 - `send through varde kanal` (eller `chan send varde kanal`): lägger in ett meddelande i röret.
 - `receive from kanal` (eller `chan recv kanal`): hämtar nästa meddelande ur röret.
 - `try receive from kanal`: tittar efter om det finns ett meddelande utan att bli stående och vänta; returnerar `Some varde` eller `Nothing`.
-- `receive from timeout kanal ticks`: väntar upp till en tidsgräns och returnerar `Ok varde` eller `Err Timeout`.
+- `receive from timeout kanal ticks`: väntar upp till en tidsgräns och returnerar ett `Result T ChanErr`: `Ok varde`, eller `Err Timeout` om tiden går ut först. `ChanErr` är en union av deklarerade typer (`type ChanErr = Timeout`), så ett `Result T ChanErr` duger också där ett `Result T AppErr` väntas, med `type AppErr = ChanErr | FileErr`.
 
 ```ridgun
 fn :: main => ()

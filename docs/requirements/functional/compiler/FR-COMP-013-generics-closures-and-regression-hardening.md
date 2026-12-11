@@ -4,7 +4,7 @@ title: User-Defined Generic Types, Lexical Closures, and Production Regression H
 status: implemented
 priority: must
 created: 2026-10-26
-updated: 2026-10-29
+updated: 2026-12-11
 depends_on:
   - FR-COMP-001
   - FR-COMP-002
@@ -43,7 +43,7 @@ The Ridgun language, `ridgunc` compiler, and `ridgun-libs` standard library SHAL
 
 3. **Leak-Free Cross-Thread / Agent Arena Reclamation (`RG-069`) and Built-in `Maybe` (`RG-062`/`RG-063`)**:
    - The native `RMM` 16-arena sharded heap allocator (`x86_64.ridgun`) SHALL reclaim freed blocks across producer/consumer threads (via cross-arena free-list stealing before slab bump-allocation) so that stateful agents (`S M => S`, `S M => S R`) and multi-argument stateless agents (`A B => R`) exchanging heap messages across threads operate in bounded constant memory without accumulating `mmap` slabs.
-   - `type Maybe A = Some A | Nothing` SHALL be pre-registered as a built-in polymorphic ADT whenever no user-defined `Some`/`Nothing` constructors are declared, allowing `try receive from ag` to return `Some val` or `Nothing` directly without requiring manual `Maybe` boilerplate.
+   - `type Maybe A = Some A | Nothing` SHALL be a built-in polymorphic ADT, allowing `try receive from ag` to return `Some val` or `Nothing` directly without requiring manual `Maybe` boilerplate. It is the last tier of every scope: a module that declares its own `Some` or `Nothing` SHALL use its own where it writes the name alone, and SHALL write the built-in ones with their type, `Maybe.Some` and `Maybe.Nothing` (ADR-0039 rule 7, FR-COMP-045 point 7; up to 1.1.45 the order of the bindings of the checker chose).
 
 4. **Transitive Relative Module Imports in Subdirectories (`RG-025`) and Tail-Recursive `str split` (`RG-091`)**:
    - When a file imports a module from a subdirectory (`import "sub/a"` or `import sub/a`) and that module imports a sibling or nested module (`import b` or `import "b"`), `ridgunc` SHALL resolve transitive imports relative to the importing module's own directory first, falling back to the project root directory.

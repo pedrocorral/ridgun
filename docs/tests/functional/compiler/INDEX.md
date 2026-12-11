@@ -42,3 +42,4 @@
 | `TS-COMP-040-a-line-whose-value-nothing-uses.md` | A dropped line that does nothing does not build; one that acts does; `--strict` asks for `-> ()` | FR-COMP-040 |
 | `TS-COMP-041-the-column-of-a-line-ends-guards-and-alternatives.md` | The column of a line ends guards and alternatives; `\|.` and `\|\|.` do not build; `stable format` removes them | FR-COMP-041 |
 | `TS-COMP-042-a-type-not-written-is-found-from-its-uses.md` | Types not written are found from their uses, in any order: 14 cases at three levels and two errors | FR-COMP-042 |
+| `TS-COMP-045-unions-of-declared-types.md` | Unions of declared types: a member holds where its union is expected, one way; their limits; `receive from timeout` gives `Result T ChanErr`; speed and memory | FR-COMP-045 |

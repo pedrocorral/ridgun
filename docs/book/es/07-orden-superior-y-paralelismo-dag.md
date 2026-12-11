@@ -267,7 +267,7 @@ Igual que en Go o Erlang, además de agentes también puedes crear tubos explíc
 - `send through valor canal` (o `chan send valor canal`): mete un mensaje en el tubo.
 - `receive from canal` (o `chan recv canal`): saca el siguiente mensaje del tubo.
 - `try receive from canal`: mira si hay mensaje sin quedarse esperando; devuelve `Some valor` o `Nothing`.
-- `receive from timeout canal ticks`: espera un límite de tiempo y devuelve `Ok valor` o `Err Timeout`.
+- `receive from timeout canal ticks`: espera un límite de tiempo y devuelve un `Result T ChanErr`: `Ok valor`, o `Err Timeout` si el tiempo pasa antes. `ChanErr` es una unión de tipos declarados (`type ChanErr = Timeout`), así que un `Result T ChanErr` también vale donde se espera un `Result T AppErr`, con `type AppErr = ChanErr | FileErr`.
 
 ```ridgun
 fn :: main => ()

@@ -242,7 +242,7 @@ Go edo Erlangen bezalaxe, agenteez gain hodi esplizituak ere sor ditzakezu etapa
 - `send through balioa kanala` (edo `chan send balioa kanala`): mezu bat hodian sartzen du.
 - `receive from kanala` (edo `chan recv kanala`): hurrengo mezua hoditik ateratzen du.
 - `try receive from kanala`: mezurik dagoen begiratzen du zain geratu gabe; `Some balioa` edo `Nothing` itzultzen du.
-- `receive from timeout kanala ticks`: denbora-muga bat itxaroten du eta `Ok balioa` edo `Err Timeout` itzultzen du.
+- `receive from timeout kanala ticks`: denbora-muga bat itxaroten du eta `Result T ChanErr` bat itzultzen du: `Ok balioa`, edo `Err Timeout` denbora lehenago igarotzen bada. `ChanErr` mota deklaratuen batasun bat da (`type ChanErr = Timeout`); beraz, `Result T ChanErr` batek `Result T AppErr` bat espero den tokian ere balio du, `type AppErr = ChanErr | FileErr` denean.
 
 ```ridgun
 fn :: main => ()

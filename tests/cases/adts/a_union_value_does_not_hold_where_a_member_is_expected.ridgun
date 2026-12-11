@@ -1,0 +1,18 @@
+-- @tests TS-COMP-045
+-- aspect: errors
+-- case: a member holds where its union is expected, not the other way: an `AppErr` given where a `ChanErr` is expected does not build
+-- source: FR-COMP-045 point 3; ADR-0039 rule 4
+-- expect-build-error: function 'only_chan' arg #0 has type AppErr, expected ChanErr
+
+type NotFound = NotFound String
+type FileErr = NotFound
+type AppErr = ChanErr | FileErr
+
+fn :: wait err => AppErr
+      wait err =  Timeout
+
+fn :: only chan ChanErr => String
+      only chan Timeout =  "t"
+
+fn :: main => ()
+      main =  echo (only chan wait err)

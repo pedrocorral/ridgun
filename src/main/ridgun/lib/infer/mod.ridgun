@@ -274,3 +274,50 @@ fn :: unify walked IType IType ISolve => ISolve
 -- States that `a` and `b` are one type.
 fn :: unify IType IType ISolve => ISolve
       unify a b sol =  unify walked (walk unknown a sol) (walk unknown b sol) sol
+
+-- The unions of the program (ADR-0039, FR-COMP-045): for each union, the types it holds, also through
+-- a member that is itself a union; for each declared type with parameters, whether each one follows
+-- its members (`follows table`, typecheck).
+type IUnions = Unions (RNameMap [String]) (RNameMap [Bool])
+
+fn :: no unions => IUnions
+      no unions =  Unions NameMapEmpty NameMapEmpty
+
+fn :: is member of String String IUnions => Bool
+      is member of c d (Unions m _) =  list contains (name map get m d []) c
+
+-- A list and a tuple hold their elements as fields, so they follow; a tensor is written in place, and
+-- `Agent` and `Channel` take what is sent to them, so theirs do not.
+fn :: follows of String Int IUnions => [Bool]
+      follows of "List" n _ =  bools of n True
+      follows of "Tuple" n _ =  bools of n True
+      follows of c n (Unions _ f) =  name map get f c (bools of n False)
+
+fn :: bools of Int Bool => [Bool]
+      bools of n b =
+        | n <= 0 => []
+        | otherwise => [b] :: (bools of (n - 1) b)
+
+-- What a value of `a` holds where `b` is expected (ADR-0039 rule 4, FR-COMP-045 point 3): the types
+-- are one (`unify`), or `a` is a member of the union `b`. The arguments of a type follow their members
+-- where its parameter follows (`follows of`): `Result T ChanErr` holds where `Result T AppErr` is
+-- expected. In a function type the types are one. The checker asks it only where a declared type is
+-- expected (`holds`); where values of two types meet otherwise they are one type (rule 3), by `unify`.
+-- Not chosen: the members in the table of `embeds`, which `unify` reads both ways: an `AppErr` would
+-- hold where a `ChanErr` is expected, and two alternatives of a local would be a member and its union.
+fn :: hold IType IType IUnions ISolve => ISolve
+      hold a b u sol =  hold walked (walk unknown a sol) (walk unknown b sol) u sol
+
+fn :: hold walked IType IType IUnions ISolve => ISolve
+      hold walked (ICon c []) (ICon d []) u sol =
+        | c != d and (is member of c d u) => sol
+        | otherwise => unify walked (ICon c []) (ICon d []) sol
+      hold walked (ICon c xs) (ICon d ys) u sol =
+        | c == d and (list len xs) == (list len ys) => hold args xs ys (follows of c (list len xs) u) u sol
+        | otherwise => unify walked (ICon c xs) (ICon d ys) sol
+      hold walked a b _ sol =  unify walked a b sol
+
+fn :: hold args [IType] [IType] [Bool] IUnions ISolve => ISolve
+      hold args (x:xs) (y:ys) (True:fs) u sol =  hold args xs ys fs u (hold x y u sol)
+      hold args (x:xs) (y:ys) (_:fs) u sol =  hold args xs ys fs u (unify x y sol)
+      hold args _ _ _ _ sol =  sol

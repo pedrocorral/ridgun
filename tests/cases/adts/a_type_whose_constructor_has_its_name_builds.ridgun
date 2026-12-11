@@ -1,0 +1,20 @@
+-- @tests TS-COMP-045
+-- aspect: result
+-- case: `type Late = Late` is a type whose constructor has its name, not an alias of itself, and a union of `Late` and `Gone` holds both (1.1.45 said "the type 'Late' is declared nowhere")
+-- source: FR-COMP-045 point 1; ADR-0039 rule 1; FINDINGS A143
+-- expect-output:
+--   late gone x late Late (Gone y)
+
+type Late = Late
+type Gone = Gone String
+type Bad = Late | Gone
+
+fn :: show Bad => String
+      show Late =  "late"
+      show (Gone p) =  "gone {p}"
+
+fn :: one => Late
+      one =  Late
+
+fn :: main => ()
+      main =  echo (show one) (show (Gone "x")) (show Late) one (Gone "y")

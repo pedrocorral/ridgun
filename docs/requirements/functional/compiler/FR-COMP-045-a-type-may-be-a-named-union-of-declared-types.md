@@ -1,7 +1,7 @@
 ---
 id: FR-COMP-045
 title: A type may be a named union of declared types; receive from timeout gives Result T ChanErr
-status: draft
+status: implemented
 priority: must
 created: 2026-12-11
 updated: 2026-12-11
@@ -13,7 +13,7 @@ related:
   - ADR-0029
   - ADR-0031
   - ADR-0033
-verified_by: []
+verified_by: [TS-COMP-045]
 ---
 # FR-COMP-045 — A named union of declared types
 
@@ -21,7 +21,9 @@ verified_by: []
 1. **Members.** In `type U = M1 | M2 | ...`, a member written as the name alone of a type that the
    module sees, without type parameters, SHALL be that type. Any other member SHALL be a constructor
    of `U`, as before. A member that names a type with parameters, a union with type parameters and
-   a cycle of unions SHALL stop the build with an error that names the declaration.
+   a cycle of unions SHALL stop the build with an error that names the declaration. A member with
+   the name of the type it declares SHALL be its constructor (`type Timeout = Timeout`). A member
+   written with its module (`type L = m.T`) SHALL stay an alias of that type (FR-COMP-012 point 2).
 2. **Values.** A value of a member type SHALL be a value of the union, with no constructor around
    it, also through a member that is itself a union.
 3. **Where a type is expected.** Where a parameter, a result, a field or an operand of a
@@ -33,11 +35,14 @@ verified_by: []
 5. **Matches.** A match over a value of a union SHALL take the constructors of its members and its
    own; a cause reached through two members is one constructor. A value no clause takes SHALL give
    the run-time error of FR-COMP-017.
-6. **Tags.** Within a union no two constructors SHALL have the same tag at run time.
+6. **Tags.** Within a union no two constructors SHALL have the same tag at run time (the name of the
+   constructor and its number of fields): a union whose constructors would have two with one tag SHALL
+   stop the build with an error that names both types.
 7. **Built-ins.** `type Result T E = Ok T | Err E`, `type Timeout = Timeout` and
    `type ChanErr = Timeout` SHALL be built-in types, in the last tier of every scope (ADR-0033). A
    module that declares its own `Result`, `Ok`, `Err` or `Timeout` SHALL use its own, and SHALL
-   write the built-in constructors with their type (`Result.Ok`, `Timeout.Timeout`).
+   write the built-in constructors with their type (`Result.Ok`, `Timeout.Timeout`). The same SHALL
+   hold for every built-in constructor (`Maybe.Some`).
 8. **`receive from timeout ch n`** SHALL have the type `Result T ChanErr`, where `T` is what
    `receive from ch` gives: `Ok v` when a value came within `n` ms, `Err Timeout` otherwise.
 
@@ -56,9 +61,16 @@ a program could only print it (FINDINGS A80).
 - **AC-4:** `receive from timeout ch 10` on an empty channel gives `Err Timeout`, and after
   `send 5 through ch` it gives `Ok 5`; a match on both prints
   each case.
-- **AC-5:** `type U = Box` with `type Box A = Box A` stops the build and names `Box`; `type A = B`
-  with `type B = A` stops the build and names the cycle.
+- **AC-5:** `type Unit2 = Box` with `type Box A = Box A` stops the build and names `Box`;
+  `type Ping = Pong` with `type Pong = Ping` stops the build and names the way round,
+  `Ping, Pong, Ping` (a name of one capital letter is a type variable, so not `type A = B`).
+- **AC-8:** a union of `Light` and `Paint`, two types that share the constructor `Red`, stops the
+  build and names both types; a type of the program with a constructor `Timeout Int` builds beside
+  the built-in `Timeout`, which it writes `Timeout.Timeout`.
 - **AC-6:** a module that declares `type Res = Ok Int | Bad` matches the result of
   `receive from timeout` with `Result.Ok v` and `Result.Err Timeout.Timeout`.
 - **AC-7:** a match over `AppErr` that has no clause for `NotFound` builds, and a `NotFound` value
   gives the run-time error of FR-COMP-017.
+
+## Implementation
+1.1.46 (2026-12-11), as ADR-0039 "Implementation" says. Cases: TS-COMP-045.
