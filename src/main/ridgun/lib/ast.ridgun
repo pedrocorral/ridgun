@@ -16,7 +16,10 @@ type RToken = TokFn | TokOp | TokType | TokImport | TokWith | TokDo | TokHardwar
 -- column of each token of the line in order, the newline last (a token of a text of several lines has the
 -- line where it starts). A syntax error finds the place of its token by the tokens left before the next
 -- newline. A newline the compiler makes (the variants of `arch ::`) has no place: `LinePlace "" []`.
-type RPlace = Place Int Int
+-- `Place line column start end`: the line and the column of a token, and the bytes of the file where
+-- it starts and where it ends (the byte after it). The bytes say which text a token is, so a tool can
+-- take or change exactly a value the parser read (`file values`, FR-TOOL-007, ADR-0038).
+type RPlace = Place Int Int Int Int
 type RLinePlace = LinePlace String [RPlace]
 
 -- 2. Patterns in Function & Operator Cases

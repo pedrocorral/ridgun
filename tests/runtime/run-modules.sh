@@ -2,6 +2,7 @@
 # @tests TS-COMP-032
 # @tests TS-COMP-012
 # @tests TS-COMP-028
+# @tests TS-TOOL-007
 # aspect: context, result, errors, neighbours, targets
 # Programs of several files: what a module sees of the others (FR-COMP-032).
 # The case suite builds one file at a time, so these projects are written here,
@@ -1688,6 +1689,29 @@ fn :: main => ()
 EOF
 name=a_package_with_its_bundle_in_target_bundles_read_in_the_other_order
 runs "hello x! serving y!"
+
+# The packages a build may see are the entries of `dependencies` as the parser reads it (FR-COMP-029
+# point 2, ADR-0038): here a list on the line after its name, under an `idem ::` header, with a
+# comment after it. Up to 1.1.44 ridgunc looked for the text `fn :: dependencies` and the first `[`
+# and `]` after it, so this build saw no package (FINDINGS E33).
+cat > build.ridgun <<'EOF'
+fn :: project name => String
+      project name =  "app"
+
+idem :: dependencies => [String]
+        dependencies =
+          ["old", "pk"]  -- pk: the folder of kit
+EOF
+name=the_packages_of_a_dependencies_list_on_the_next_line_under_idem_are_seen
+runs "hello x! serving y!"
+# errors: a package the list does not hold is not seen
+printf 'fn :: project name => String\n      project name =  "app"\n\nidem :: dependencies => [String]\n        dependencies =\n          ["old"]\n' > build.ridgun
+name=a_package_left_out_of_a_dependencies_list_on_the_next_line_is_not_seen
+if "$ridgunc" build main.ridgun -o prog --quiet > build.log 2>&1; then
+  echo "FAIL  $name: the build saw the package pk, which build.ridgun does not list"; failed=1
+else
+  echo "ok    $name"
+fi
 
 # A constructor that two modules declare, one imported and one reached through another module:
 # the module pass writes it `DbVal.Foo`, and every table of constructors knows that spelling

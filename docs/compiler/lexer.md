@@ -95,4 +95,19 @@ Why a pass and not the column on every token: the parser has hundreds of functio
 | `lay pop` | 97 | Ends every level whose line is further right than the new line, or at its column when the new line is not its next option (or the list started in the middle of a line); puts the closer on the output. | Since 1.1.20 no break stands at the head of the output when a level ends (`lay newlines`): the closer is put on it. `under newlines`, which put the closer under the breaks, is gone (FINDINGS B27). |
 | `lay newlines` | 150 | Counts the line breaks that come together and holds them back; at the first token of the next line gives their number to `lay line`; at `TokEof` writes the closers of every open level, then the breaks. | Since 1.1.20 (FINDINGS B27). |
 | `lay pop held`, `lay with newlines`, `push newlines` | 124 | Writes the closers of the levels the new line ends on the tokens already written, then the held breaks: the closers stand before the breaks, as the parser reads them. After an opener and a line not further right, the breaks, then the error mark, then the closers (the order of 1.1.11). | Each closer and each break is one cell put on the head of the output. Up to 1.1.19 the breaks were written first and each closer was put under them (`under newlines`): the runtime copied the output for each closer, so the pass grew with the square of the text (16 s of the 31 s build of the compiler). Not chosen: keeping `under newlines` and changing how the runtime takes a list apart (a change of every program, for one use). |
-Functions documented: 76
+## Places (ADR-0036, ADR-0038) (lines 829-886)
+Each `TokNewline` holds `LinePlace file [Place ...]`: the place of every token of its line, the newline last. A token's place is found from the newline after it by counting the tokens between them. `Place line column start end`: the line and the column, and the bytes of the file the token takes (since 1.1.45, for `ridgunc values`).
+
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `lex last line` | 829 | At the end of a file whose last line has tokens and no newline: a newline with the places of that line (`lex newline at`). | Up to 1.1.44 those places were dropped, and an error on that line was at `1:1` (FINDINGS A141). |
+| `lex newline at` | 835 | The newline token with the places of its line, its own place last (`Place line col p (p + 1)`), and the place of the next line. | |
+| `lex token at` | 840 | Adds the place of a token (`Place line col p next_p`); a text goes across the lines it takes (`lex across`). | |
+| `lex across` | 851 | Counts the lines a text of several lines takes, so the tokens after it have their columns on its last line. | Character by character over the text. |
+| `place of tokens` | 861 | The place of the first token as `file:line:column`, or "" where no newline with places follows. | |
+| `place of found` | 864 | `place text` of a file and a place, or "" for no file. | |
+| `token place`, `token place from` | 870 | The file and the place of the first token: counts the tokens up to the next newline, past the ends the layout writes (`\|.`, `\|\|.`), and takes that place of its line. | `("", Place 0 0 0 0)` where none. |
+| `place in line` | 880 | The place at an index of a line, `Place 0 0 0 0` past its end. | |
+| `place text` | 885 | `file:line:column`. | |
+
+Functions documented: 86

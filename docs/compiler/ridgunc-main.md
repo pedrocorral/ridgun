@@ -18,6 +18,7 @@ This part is a summary of `main` (line 316) and `dispatch cli` (line 277). `main
 | `check <file>` | Type checks the file and prints the result. |
 | `steps <file>` | Prints one line for each function with a clause that is a step on tensors: `taken`, or `not taken: ` and the first reason (1.0.94, FR-COMP-036 point 8). Builds nothing. `--strict` is not read. |
 | `struct <file>` | Prints the file with its functions in an order of definition: a function before every function that calls it (1.0.100, FR-TOOL-005, `structure.md`). Writes no file. Status 1 for a missing file, no file, or a `module ::` after a function or a second one (one `module ::` above every function is ordered, 1.1.16). `struct <file> --part <prefix>` prints the measures of a part of the program (1.1.16, FR-TOOL-005 rule 6). `--strict` is not read. |
+| `values <file> [-o <out>]` | Prints one line for each declaration without operands, in the order of the file: `<start>-<end> <name> = <literal>`, or `<start>-<end> <name> is code at <file>:<line>:<column>` (1.1.45, FR-TOOL-007, ADR-0038). With `-o` the lines go to `<out>` and nothing is printed. No file, a file that is not there, or a declaration the parser cannot read: each error and status 1. |
 | `build --lib --target <arch> <file> -o <out>` | Library, with a target. |
 | `build --lib <file> -o <out> --target <arch>` | Library, with a target. |
 | `build --lib <file> -o <out>` | Library; target `x86_64-linux`. |
@@ -78,6 +79,12 @@ The source has no section heading. All functions are here.
 | `run cli struct part` | — | Command `ridgunc struct <file> --part <prefix>` (1.1.16, FR-TOOL-005 rule 6). No prefix: a message and status 1. Else reads the file and goes on with `run cli struct part loaded`. | Message: "[ridgunc struct] Error: --part needs a prefix: ridgunc struct <file.ridgun> --part <prefix>". |
 | `run cli struct part loaded` | — | An empty or missing file: a message and status 1. Else loads the file with its libraries, parses it and goes on with `run cli struct part of`. | |
 | `run cli struct part of` | — | A prefix that names no function of the program (`struct part seeds`): a message and status 1. Else prints the measures (`struct part report`, structure.md section 8). | |
+| `run cli values` | — | Command `ridgunc values <file> [-o <out>]` (1.1.45, FR-TOOL-007). No file: a message and status 1. Else asks `file lstat` whether the file is there and goes on with `values of file`. | |
+| `values of file` | — | A file that is not there: a message and status 1. Else reads it and gives its values (`file values` of the parser) to `values report`. | |
+| `values report` | — | Errors (`FileValueError`): each one as `[ridgunc values] Error: ...`, then status 1. Else the lines of the values (`file value line`) to `values written`. | |
+| `values written` | — | The lines to standard output, or to `<out>` (the only file the command writes). | `stable` reads them from `<out>`: `sys exec` gives it the status, not the output. |
+| `is file value error`, `file value error text` | — | Whether a value is an error, and its message. | |
+| `file value line` | — | `<start>-<end> <name> = <literal>` (`literal text` of the parser), or `<start>-<end> <name> is code at <place>`. | |
 | `run cli check loaded` | 170 | For an empty source prints an error and ends with status 1. Else tokenizes, parses, runs `typecheck program`, adds the errors of `check strict tokens` when `--strict` is given (a guard on the flag), and reports. | Message: "[ridgunc check] Error: empty or missing source file: <path>". |
 | `report check result` | 162 | With no type error: asks for what would stop the build (`program build errors`, compiler.ridgun) and goes on with `report check built`. With errors: prints them and a count line, and ends with status 1. | Message: "[ridgunc check] <path>: N error(s) found." |
 | `report check built` | 147 | With no build error: if the program has 0 functions and 0 types, prints an error and ends with status 1; else counts them, runs `analyze rprogram` and prints the pass lines (`report check passed`). With build errors (those of `arch ::` and of `idem ::` functions): prints them and a count line, and ends with status 1. | Messages: "[ridgunc check] <path>: Error: 0 function(s), 0 type(s) found." and "[ridgunc check] <path>: N error(s) found." Comment: what would stop the build stops the check too. |
@@ -107,4 +114,4 @@ The source has no section heading. All functions are here.
 | `dispatch cli` | 335 | Takes the strict flag and the cleaned arguments and starts the command. See the table "Command line accepted" above. | Words in another order than the forms fall to a shorter form. `steps` with no file is no form: it falls to the last clause, which calls it an unknown command. A first word that is no command: prints "ridgunc: unknown command '<word>'", the help, and ends with status 2. |
 | `main` | 379 | Strips the runner arguments, reads the strict flag, removes `--strict`, `--quiet` and `--timings`, and dispatches. | |
 
-Functions documented: 40
+Functions documented: 47

@@ -2,7 +2,8 @@
 # @tests TS-COMP-034
 # @tests TS-TOOL-001
 # @tests TS-TOOL-002
-# aspect: result, errors, neighbours, speed
+# @tests TS-TOOL-007
+# aspect: result, errors, neighbours, speed, memory
 # The build tool on a project made with `stable new`:
 #   - `stable run` after `stable build` runs what was built: `stable build` writes the stamp
 #     of the sources (up to 1.0.64 only `stable run` did, and the first run built again);
@@ -22,7 +23,11 @@
 #   - `stable format` keeps a body line that starts like a clause head in the body (since 1.1.37,
 #     FINDINGS E26);
 #   - `stable add` of a package already there keeps one, and a task of two words takes the words typed
-#     after its name.
+#     after its name;
+#   - every value comes from `ridgunc values` (FR-TOOL-007, TS-TOOL-007): values on the next line, a
+#     task under `op ::` with quotes and braces, the bytes of a value, `stable add` changing only the
+#     bytes of the list, a value that is code and a file that does not parse stopping stable;
+#     `ridgunc values` on `parser.ridgun` of the compiler in bounded time and memory.
 # Run from the repository root:  sh tests/runtime/run-stable.sh
 #   RIDGUNC=/path/to/ridgunc  STABLE=/path/to/stable
 set -u
@@ -192,6 +197,96 @@ if [ "$(grep -c 'gadget' build.ridgun)" -eq 1 ]; then ok "stable add of a packag
 printf '\nfn :: task say hello => String\n      task say hello =  "echo said"\n' >> build.ridgun
 timeout 120 stable say hello there 2>&1 | plain > say.txt
 if grep -q "said there" say.txt; then ok "a task of two words takes the words after its name"; else bad "a task of two words did not take the words after its name"; cat say.txt; fi
+
+# E33 (FR-TOOL-007, ADR-0038): stable reads a build file through `ridgunc values`, the parser of the
+# compiler, and never by its lines. Up to 1.1.44 it took the line that started with a name for its
+# value, and a value written on the line after its name was taken for missing. The build.ridgun of
+# the project comes back at the end: the cases after these need it.
+cp build.ridgun "$tmp/build.before"
+# result: values on the line after their names (AC-1); a task under `op ::` with its command on the
+# next line, with doubled braces, quotes and a backslash, runs the command Ridgun reads in it (AC-5)
+cat > build.ridgun <<'EOF'
+fn :: project name => String
+      project name =
+        "other"
+
+fn :: target dir => String
+      target dir =
+        "out2"
+
+fn :: dependencies => [String]
+      dependencies =
+        ["one",  "two"]  -- kept
+
+op :: task quoted => String
+      task quoted =
+        "printf '%s|%s\n' \"a{{b}}\" 'c\\d'"
+EOF
+timeout 120 stable info 2>&1 | plain > info2.txt
+if grep -q "Project Name : other" info2.txt && grep -q "Target Dir   : out2/" info2.txt; then ok "values on the line after their names are read"; else bad "values on the line after their names were not read"; cat info2.txt; fi
+timeout 120 stable tasks 2>&1 | plain > tasks2.txt
+timeout 120 stable quoted 2>&1 | plain > quoted.txt
+if grep -q "quoted" tasks2.txt && grep -qxF 'a{b}|c\d' quoted.txt; then ok "a task under op with doubled braces, quotes and a backslash on the next line runs the command Ridgun reads"; else bad "a task under op on the next line was not listed or ran another command"; cat tasks2.txt quoted.txt; fi
+# result: `ridgunc values` gives each value with the bytes it takes in the file, and writes no file
+# but the one after `-o` (AC-2)
+ls -A > "$tmp/ls1.txt"
+timeout 60 ridgunc values build.ridgun > "$tmp/values.txt" 2>&1
+ls -A > "$tmp/ls2.txt"
+span=$(grep ' project name = "other"$' "$tmp/values.txt" | cut -d' ' -f1)
+from=${span%-*}; to=${span#*-}
+if [ -n "$span" ] && [ "$(tail -c +$((from + 1)) build.ridgun | head -c $((to - from)))" = '"other"' ] && [ "$(wc -l < "$tmp/values.txt")" -eq 4 ] && cmp -s "$tmp/ls1.txt" "$tmp/ls2.txt"; then ok "ridgunc values gives each value with its bytes and writes no file"; else bad "ridgunc values did not give the bytes of each value, or wrote a file"; cat "$tmp/values.txt"; diff "$tmp/ls1.txt" "$tmp/ls2.txt"; fi
+timeout 60 ridgunc values build.ridgun -o "$tmp/values2.txt" > "$tmp/values2.out" 2>&1
+if cmp -s "$tmp/values.txt" "$tmp/values2.txt" && [ ! -s "$tmp/values2.out" ]; then ok "ridgunc values -o writes the same lines to its file only"; else bad "ridgunc values -o wrote other lines or printed them"; cat "$tmp/values2.out"; diff "$tmp/values.txt" "$tmp/values2.txt"; fi
+# neighbours: `stable add` changes the bytes of the list the parser read, on the line after its
+# name, and nothing else (AC-3); the file of values stable reads is removed
+timeout 120 stable add gadget 2>&1 | plain > add4.txt
+cat > add4.want <<'EOF'
+fn :: project name => String
+      project name =
+        "other"
+
+fn :: target dir => String
+      target dir =
+        "out2"
+
+fn :: dependencies => [String]
+      dependencies =
+        ["one", "two", "gadget"]  -- kept
+
+op :: task quoted => String
+      task quoted =
+        "printf '%s|%s\n' \"a{{b}}\" 'c\\d'"
+EOF
+if cmp -s build.ridgun add4.want; then ok "stable add changes only the bytes of the list of dependencies"; else bad "stable add changed more than the list of dependencies"; cat add4.txt; diff add4.want build.ridgun; fi
+if ls -A .stable | grep -q '^values'; then bad "stable left its file of values in .stable"; ls -A .stable; else ok "stable leaves no file of values behind"; fi
+# errors: a value stable needs that is code stops it with its place (AC-4); a file that does not
+# parse stops it with the error of the parser (AC-7)
+printf '\nfn :: task braced => String\n      task braced =  "a{b}"\n' >> build.ridgun
+timeout 120 stable tasks > code.txt 2>&1; st=$?
+if [ "$st" -ne 0 ] && plain < code.txt | grep -q "build.ridgun:18:22: the value of 'task braced' is not a literal"; then ok "a task that is code stops stable with its place"; else bad "a task that is code did not stop stable with its place (status $st)"; cat code.txt; fi
+printf 'fn :: project name => String\n      project name =  "a" + "b"\n' > build.ridgun
+timeout 120 stable info > code2.txt 2>&1; st=$?
+if [ "$st" -ne 0 ] && plain < code2.txt | grep -q "build.ridgun:2:23: the value of 'project name' is not a literal"; then ok "a project name that is code stops stable with its place"; else bad "a project name that is code did not stop stable (status $st)"; cat code2.txt; fi
+printf 'fn :: project name => String\n      project name =  "other"\n\ndependencies [String]\n' > build.ridgun
+timeout 120 stable info > parse.txt 2>&1; st=$?
+if [ "$st" -ne 0 ] && plain < parse.txt | grep -q '^\[ridgunc values\] Error: at build.ridgun:4:' && plain < parse.txt | grep -q 'build.ridgun cannot be read'; then ok "a build.ridgun that does not parse stops stable with the error of the parser"; else bad "a build.ridgun that does not parse did not stop stable (status $st)"; cat parse.txt; fi
+cp "$tmp/build.before" build.ridgun
+# speed, memory: `ridgunc values` on a large file, `parser.ridgun` of the compiler (10 000 lines, 24
+# values), in at most 5 s and 512 MB of peak memory (375 ms and 90 MB measured on 2026-12-11)
+start=$(date +%s%N)
+ridgunc values "$repo/src/main/ridgun/lib/parser.ridgun" > "$tmp/pvalues.txt" 2>&1 &
+pid=$!
+top=0
+while kill -0 "$pid" 2> /dev/null; do
+  v=$(awk '/VmHWM/{print $2}' "/proc/$pid/status" 2> /dev/null)
+  case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
+  sleep 0.02
+done
+wait "$pid"; rc=$?
+ms=$(( ($(date +%s%N) - start) / 1000000 ))
+if [ "$rc" -eq 0 ] && grep -q '^[0-9]*-[0-9]* no otherwise message = "' "$tmp/pvalues.txt"; then ok "ridgunc values reads parser.ridgun"; else bad "ridgunc values did not read parser.ridgun (status $rc)"; head -5 "$tmp/pvalues.txt"; fi
+if [ "$ms" -le 5000 ]; then ok "ridgunc values on parser.ridgun in $ms ms (at most 5000)"; else bad "ridgunc values on parser.ridgun took $ms ms (at most 5000)"; fi
+if [ "$top" -gt 0 ] && [ "$top" -le 524288 ]; then ok "ridgunc values on parser.ridgun with $top KB of peak memory (at most 524288)"; else bad "ridgunc values on parser.ridgun: peak memory $top KB (at most 524288)"; fi
 
 # result: the formatter and `arch ::` / `idem ::`; a pipe in a body is not a `where` binding
 cat > fmt.want <<'EOF'

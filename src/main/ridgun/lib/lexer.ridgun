@@ -780,9 +780,12 @@ fn :: col mark String Int [RToken] => [RToken]
         | first on line acc => [TokLine (column at src p)] :: acc
         | otherwise => acc
 
+-- The last line of a file that does not end with a newline has the places of its tokens too: a
+-- newline is given for it before the end (`lex last line`). Up to 1.1.44 its places were dropped, so
+-- an error on it had no place and a value on it no bytes (FR-TOOL-007).
 fn :: lex loop at String Int Int [RToken] LexAt => [RToken]
       lex loop at src p len rev_acc here =
-        | p >= len => list reverse ([TokEof] :: rev_acc)
+        | p >= len => list reverse ([TokEof] :: (lex last line here src p rev_acc))
         | otherwise => lex step (lex one tok src p len (str char at src p) (str char at src (p + 1))) p src len (col mark src p rev_acc) here
 
 fn :: lex loop String Int Int [RToken] String => [RToken]
@@ -823,15 +826,21 @@ fn :: chars from String Int Int Int => Int
         | (str char at src a) >= 128 and (str char at src a) < 192 => chars from src (a + 1) b acc
         | otherwise => chars from src (a + 1) b (acc + 1)
 
+fn :: lex last line LexAt String Int [RToken] => [RToken]
+      lex last line (LexAt _ _ _ _ _ []) _ _ rev_acc =  rev_acc
+      lex last line here src p rev_acc =
+        tok, _ = lex newline at here src p
+        [tok] :: rev_acc
+
 fn :: lex newline at LexAt String Int => RToken LexAt
       lex newline at (LexAt f line _ ap ac places) src p =
         col = ac + (chars from src ap p 0)
-        (TokNewline (LinePlace f (list reverse ([Place line col] :: places))), LexAt f (line + 1) (p + 1) (p + 1) 1 [])
+        (TokNewline (LinePlace f (list reverse ([Place line col p (p + 1)] :: places))), LexAt f (line + 1) (p + 1) (p + 1) 1 [])
 
 fn :: lex token at LexAt String Int Int RToken Int => LexAt
       lex token at (LexAt f line ls ap ac places) src p next_p tok len =
         col = ac + (chars from src ap p 0)
-        at1 = LexAt f line ls p col ([Place line col] :: places)
+        at1 = LexAt f line ls p col ([Place line col p next_p] :: places)
         tok ->
           | TokStr _ => lex across src p next_p at1
           | TokRawStr _ => lex across src p next_p at1
@@ -850,23 +859,31 @@ fn :: lex across String Int Int LexAt => LexAt
 -- writes (`|.`, `||.`) are no tokens of the text. "" where no newline with a place follows (a token
 -- the compiler made, or the end of the input).
 fn :: place of tokens [RToken] => String
-      place of tokens ts =  place of tokens from ts 0
+      place of tokens ts =  place of found (token place from ts 0)
 
-fn :: place of tokens from [RToken] Int => String
-      place of tokens from [] _ =  ""
-      place of tokens from ((TokNewline (LinePlace "" _)):_) _ =  ""
-      place of tokens from ((TokNewline (LinePlace f places)):_) k =  place in line f places ((list len places) - 1 - k)
-      place of tokens from (TokPipeDot:rest) k =  place of tokens from rest k
-      place of tokens from (TokDoublePipeDot:rest) k =  place of tokens from rest k
-      place of tokens from (_:rest) k =  place of tokens from rest (k + 1)
+fn :: place of found (String, RPlace) => String
+      place of found (f, p) =
+        | f == "" => ""
+        | otherwise => place text f p
 
-fn :: place in line String [RPlace] Int => String
-      place in line f places i =
-        | i < 0 => place text f (list nth or places 0 (Place 0 0))
-        | otherwise => place text f (list nth or places i (Place 0 0))
+-- The file and the place of the first token of `ts` (`Place 0 0 0 0` and "" where none, as above).
+fn :: token place [RToken] => String RPlace
+      token place ts =  token place from ts 0
+
+fn :: token place from [RToken] Int => String RPlace
+      token place from [] _ =  ("", Place 0 0 0 0)
+      token place from ((TokNewline (LinePlace f places)):_) k =  (f, place in line places ((list len places) - 1 - k))
+      token place from (TokPipeDot:rest) k =  token place from rest k
+      token place from (TokDoublePipeDot:rest) k =  token place from rest k
+      token place from (_:rest) k =  token place from rest (k + 1)
+
+fn :: place in line [RPlace] Int => RPlace
+      place in line places i =
+        | i < 0 => list nth or places 0 (Place 0 0 0 0)
+        | otherwise => list nth or places i (Place 0 0 0 0)
 
 fn :: place text String RPlace => String
-      place text f (Place line col) =  f + ":" + (int to str line) + ":" + (int to str col)
+      place text f (Place line col _ _) =  f + ":" + (int to str line) + ":" + (int to str col)
 
 -- Every token as the source writes it, for what the compiler says about a line (a syntax error
 -- shows the tokens it stopped at). One clause for each token, so a token added to `RToken` is said

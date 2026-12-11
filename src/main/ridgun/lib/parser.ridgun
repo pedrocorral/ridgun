@@ -7491,9 +7491,18 @@ fn :: cpu op chunk [RToken] [RToken] => [RToken] [RToken]
         | otherwise => cpu op chunk rest ([TokNewline nl] :: acc)
       cpu op chunk (t:rest) acc =  cpu op chunk rest ([t] :: acc)
 
+-- The declaration keeps the newline that ends its last line, with the places of that line's tokens,
+-- and the marker comes after it: up to 1.1.44 a newline made without places ended it, and the last
+-- line of an `idem ::` declaration had no place (`ridgunc values` gave its value the bytes 0-0).
 fn :: expand idem marked [RToken] [RToken] [RToken] [RToken] => [RToken]
+      expand idem marked chunk name_toks ((TokNewline nl):rest) acc =
+        expand cpu ops rest (rev onto acc ([TokFn, TokColonColon] :: chunk :: [TokNewline nl] :: (idem marker toks name_toks))) True
       expand idem marked chunk name_toks rest acc =
-        expand cpu ops rest (rev onto acc ([TokFn, TokColonColon] :: chunk :: [(made newline), TokFn, TokColonColon] :: name_toks :: [TokIdent "idemmark", TokIdent "v0", TokFatArrow, TokIdent "Int", (made newline)] :: name_toks :: [TokIdent "idemmark", TokIdent "v0", TokEquals, TokInt 0, (made newline)])) True
+        expand cpu ops rest (rev onto acc ([TokFn, TokColonColon] :: chunk :: [(made newline)] :: (idem marker toks name_toks))) True
+
+fn :: idem marker toks [RToken] => [RToken]
+      idem marker toks name_toks =
+        [TokFn, TokColonColon] :: name_toks :: [TokIdent "idemmark", TokIdent "v0", TokFatArrow, TokIdent "Int", (made newline)] :: name_toks :: [TokIdent "idemmark", TokIdent "v0", TokEquals, TokInt 0, (made newline)]
 
 -- `idem :: name Types => Type` (FR-COMP-035) is the function `name`, as written, and
 -- `name idemmark v0 => Int`, which marks it: its body runs once for each different arguments
@@ -7628,6 +7637,153 @@ fn :: dep subdir paths String [String] String => [String]
         | otherwise =>
           (with exts [deps_base + "/" + d + "/target/bundles/" + spec, deps_base + "/" + d + "/target/" + spec, deps_base + "/" + d + "/" + spec] (library exts)) :: (with exts [deps_base + "/" + d + "/src/main/ridgun/lib/" + spec, deps_base + "/" + d + "/src/main/ridgun/" + spec, deps_base + "/" + d + "/src/main/ridgun/" + spec + "/lib"] (source exts)) :: (dep subdir paths deps_base ds spec)
 
+-- ── The values of a build file (FR-TOOL-007, ADR-0038) ──────────────
+-- A build file (`build.ridgun`, a plugin file, `omni.lock`) is read once, by this parser, as any
+-- Ridgun file: each declaration without operands is a value, its body a literal (a text, a whole
+-- number, `True`, `False`, or a list of these), with the bytes of the file it takes (`Place`).
+-- `ridgunc values` gives them, `stable` takes every value from there, and a build reads its
+-- `dependencies` by it. Up to 1.1.44 `stable` found a value by looking for a line that started with
+-- its name, and this compiler found `dependencies` by the text `fn :: dependencies` and the first
+-- `[` and `]` after it: a value written on the line after its name was not seen (FINDINGS E33).
+-- `FileValue name literal start end`: the name with its words apart (`project name`), and the bytes
+-- where the value starts and where it ends (the byte after it). `FileCode name start end place`: a
+-- declaration without operands whose body is code, not a literal (a plugin file holds functions);
+-- the tool that needs it as a value says so, with its place. `FileValueError`: the file does not parse.
+type RFileValue = FileValue String RExpr Int Int | FileCode String Int Int String | FileValueError String
+
+fn :: file values String String => [RFileValue]
+      file values path src =
+        s_fns, _, _ = parse items loop (declaration tokens (tokenize file path src)) [] [] [] (Scope "" "" False)
+        values of scoped (list reverse s_fns) []
+
+fn :: values of scoped [RScopedFn] [RFileValue] => [RFileValue]
+      values of scoped [] acc =  list reverse acc
+      values of scoped ((ScopedFn _ (FnDef name params _ cases) _ ts):rest) acc =
+        | name == "__syntax_error__" => values of scoped rest ([FileValueError (syntax error text cases)] :: acc)
+        | (list len params) > 0 => values of scoped rest acc
+        | is expanded declaration name => values of scoped rest acc
+        | otherwise => values of scoped rest ([value of declaration name (after clause equals ts)] :: acc)
+
+-- A function `expand cpu ops` makes for an `arch ::` or `idem ::` declaration (its marker
+-- `f_idemmark_v0`, `f_cpuvariant_v<k>`): the file does not declare it.
+fn :: is expanded declaration String => Bool
+      is expanded declaration name =  (str contains name "_idemmark_v") or (str contains name "_cpuvariant_v")
+
+fn :: syntax error text [RFnCase] => String
+      syntax error text ((FnCase _ _ (ECall "__syntax_error__" ((EStr m):_))):_) =  m
+      syntax error text _ =  "a syntax error"
+
+-- The tokens after the `=` of the clause: the header of a declaration has none.
+fn :: after clause equals [RToken] => [RToken]
+      after clause equals [] =  []
+      after clause equals (TokEquals:rest) =  rest
+      after clause equals (_:rest) =  after clause equals rest
+
+-- The value as the parser reads a body (`parse case body`): on the line of its name or on the next.
+-- Its bytes are those of its first token and of the last token the parser took for it.
+fn :: value of declaration String [RToken] => RFileValue
+      value of declaration name [] =  FileValueError ("'" + (decode literal underscores (rd spoken name)) + "' has no value")
+      value of declaration name vt =
+        e, rest = parse case body vt
+        lit = value literal e
+        start = first value place vt
+        end = last value place vt ((list len vt) - (list len rest)) start
+        spoken = decode literal underscores (rd spoken name)
+        file value of spoken lit (value syntax error lit) start end
+
+fn :: file value of String RExpr String (String, RPlace) (String, RPlace) => RFileValue
+      file value of spoken lit err (f, Place l c s0 _) (_, Place _ _ _ e1) =
+        | err != "" => FileValueError err
+        | is file literal lit => FileValue spoken lit s0 e1
+        | otherwise => FileCode spoken s0 e1 (place of found (f, Place l c s0 e1))
+
+-- A body is its expression: a block of one expression, a spine of one item, a place around it.
+fn :: value literal RExpr => RExpr
+      value literal (EAt _ e) =  value literal e
+      value literal (EBlock ((StmtExpr e):[])) =  value literal e
+      value literal (ESpine _ (e:[])) =  value literal e
+      value literal e =  e
+
+fn :: value syntax error RExpr => String
+      value syntax error (ECall "__syntax_error__" ((EStr m):_)) =  m
+      value syntax error _ =  ""
+
+fn :: is file literal RExpr => Bool
+      is file literal (EStr _) =  True
+      is file literal (EInt _) =  True
+      is file literal (EBool _) =  True
+      is file literal (EList xs) =  all file literals xs
+      is file literal _ =  False
+
+fn :: all file literals [RExpr] => Bool
+      all file literals [] =  True
+      all file literals (x:xs) =  (is file literal (value literal x)) and (all file literals xs)
+
+fn :: first value place [RToken] => String RPlace
+      first value place [] =  ("", Place 0 0 0 0)
+      first value place (t:more) =
+        | is value token t => token place (t:more)
+        | otherwise => first value place more
+
+-- The place of the last token among the first `n`: a newline and the ends the layout writes are no
+-- tokens of the value.
+fn :: last value place [RToken] Int (String, RPlace) => String RPlace
+      last value place [] _ found =  found
+      last value place (t:more) n found =
+        | n <= 0 => found
+        | is value token t => last value place more (n - 1) (token place (t:more))
+        | otherwise => last value place more (n - 1) found
+
+fn :: is value token RToken => Bool
+      is value token (TokNewline _) =  False
+      is value token TokPipeDot =  False
+      is value token TokDoublePipeDot =  False
+      is value token TokEof =  False
+      is value token _ =  True
+
+-- A literal as the lexer reads it back (`written texts`, `text token value`): a backslash, a double
+-- quote, a newline, a tab and a carriage return by their escapes, a brace doubled.
+fn :: literal text RExpr => String
+      literal text (EStr s) =  "\"" + (escaped text from s 0 (str len s) "") + "\""
+      literal text (EInt n) =  int to str n
+      literal text (EBool True) =  "True"
+      literal text (EBool False) =  "False"
+      literal text (EList xs) =  "[" + (str join (xs map (x => literal text (value literal x))) ", ") + "]"
+      literal text _ =  ""
+
+fn :: escaped text from String Int Int String => String
+      escaped text from s i n acc =
+        | i >= n => acc
+        | otherwise => escaped text from s (i + 1) n (acc + (escaped char (str char at s i) (str slice s i (i + 1))))
+
+fn :: escaped char Int String => String
+      escaped char 92 _ =  "\\\\"
+      escaped char 34 _ =  "\\\""
+      escaped char 10 _ =  "\\n"
+      escaped char 9 _ =  "\\t"
+      escaped char 13 _ =  "\\r"
+      escaped char 123 _ =  "{{{{"
+      escaped char 125 _ =  "}}}}"
+      escaped char _ c =  c
+
+-- The value of the declaration named `name` (its words apart), else `EUnit`.
+fn :: file value named String [RFileValue] => RExpr
+      file value named _ [] =  EUnit
+      file value named name ((FileValue n e _ _):rest) =
+        | n == name => e
+        | otherwise => file value named name rest
+      file value named name (_:rest) =  file value named name rest
+
+fn :: literal texts RExpr => [String]
+      literal texts (EList xs) =  (xs map (x => value literal x)) -> texts of literals
+      literal texts (EStr s) =  [s]
+      literal texts _ =  []
+
+fn :: texts of literals [RExpr] => [String]
+      texts of literals [] =  []
+      texts of literals ((EStr s):rest) =  [s] :: (texts of literals rest)
+      texts of literals (_:rest) =  texts of literals rest
+
 -- ── The packages a build may see (FR-COMP-029) ──────────────
 -- A build is in a project when the current folder has a `build.ridgun`. In a
 -- project only the packages that file lists in `dependencies` are visible, in
@@ -7662,15 +7818,11 @@ fn :: package name cut String Int => String
 fn :: package name of String => String
       package name of dep =  package name cut dep (find sub dep "@" 0)
 
--- The entries of the list of `fn :: dependencies` (a version after `@` is cut).
+-- The entries of the list `dependencies` as the parser reads it (`file values`, FR-COMP-029 point 2;
+-- a version after `@` is cut). Up to 1.1.44 they were found by the text `fn :: dependencies` and the
+-- first `[` and `]` after it (FINDINGS E33).
 fn :: declared entries in String => [String]
-      declared entries in src =
-        sig = find sub src "fn :: dependencies" 0
-        clause = find sub src "\n" sig
-        open = find sub src "[" clause
-        close = find sub src "]" open
-        | (open < 0) or (close <= (open + 1)) => []
-        | otherwise => (written texts (str slice src (open + 1) close)) map (d => package name of d)
+      declared entries in src =  (literal texts (file value named "dependencies" (file values "build.ridgun" src))) map (d => package name of d)
 
 idem :: declared entries => [String]
         declared entries =  declared entries in (project build file)
@@ -8646,7 +8798,7 @@ fn :: resolve each [RgPending] (RNameMap Bool) RgLoad (RNameMap RgEdge) => RgLoa
 
 fn :: resolved key String String [RToken] => String
       resolved key p spec line =  (line place of line) ->
-        | Place n _ => p + ":" + (int to str n) + ":" + spec
+        | Place n _ _ _ => p + ":" + (int to str n) + ":" + spec
 
 -- The modules of the files of the project: the module of each, and the modules its `module ::` lines name.
 fn :: project modules [RgFile] (RNameMap Bool) => RNameMap Bool
@@ -8776,13 +8928,13 @@ fn :: line tokens [RToken] => [RToken]
 
 -- The place of the first token of a line, from the newline that ends it.
 fn :: line place of [RToken] => RPlace
-      line place of [] =  Place 0 0
+      line place of [] =  Place 0 0 0 0
       line place of ((TokNewline (LinePlace _ (p:_))):_) =  p
-      line place of ((TokNewline _):_) =  Place 0 0
+      line place of ((TokNewline _):_) =  Place 0 0 0 0
       line place of (_:ts) =  line place of ts
 
 fn :: add import line RPlace [RToken] [RgLine] => [RgLine]
-      add import line (Place n 1) toks acc =  [RgLine n toks] :: acc
+      add import line (Place n 1 _ _) toks acc =  [RgLine n toks] :: acc
       add import line _ _ acc =  acc
 
 fn :: specs of lines [RgLine] String Int Int Int [RgSpec] => [RgSpec]
@@ -9094,8 +9246,15 @@ fn :: declared modules [[RgSection]] (RNameMap Bool) => RNameMap Bool
 -- then the tokens from each `module ::` line that starts a line to the next.
 fn :: file sections RgFile => [RgSection]
       file sections (RgFile p m _ _ _ toks _) =
-        parts = split sections (expand cpu ops (drop layout marks toks []) [] True) True [] []
+        parts = split sections (declaration tokens toks) True [] []
         name sections parts p m 0 []
+
+-- The tokens the declarations of a file are read from: without the marks of the layout pass, and
+-- with each `arch ::` and `idem ::` declaration written as the functions it stands for. A program
+-- and a build file are read from them alike (`file values`): a build file may declare a value with
+-- `idem ::`, and up to 1.1.44 `ridgunc values` took it for a syntax error.
+fn :: declaration tokens [RToken] => [RToken]
+      declaration tokens toks =  expand cpu ops (drop layout marks toks []) [] True
 
 fn :: split sections [RToken] Bool [RToken] [[RToken]] => [[RToken]]
       split sections [] _ cur acc =  list reverse ([list reverse cur] :: acc)
@@ -9121,7 +9280,7 @@ fn :: section module [RToken] String => String
 
 fn :: section line [RToken] => Int
       section line ts =  (line place of ts) ->
-        | Place n _ => n
+        | Place n _ _ _ => n
 
 -- The imports that hold in a section: those written before the first `module ::` line of the file
 -- (`top`; -1 when it has none), and those written in its lines, up to the first line of the next.
@@ -9130,7 +9289,7 @@ fn :: section edges [RgEdge] Int Int Int => [RgEdge]
 
 fn :: edge in lines RgEdge Int Int => Bool
       edge in lines (RgEdge _ _ _ _ line) from upto =  (line place of line) ->
-        | Place n _ => n >= from and (upto < 0 or n < upto)
+        | Place n _ _ _ => n >= from and (upto < 0 or n < upto)
 
 fn :: graph decls loop [RgFile] [[RgSection]] RgKnown [RScopedFn] [RScopedType] [RModAlias] => [RScopedFn] [RScopedType] [RModAlias]
       graph decls loop [] _ _ s_fns s_tys aliases =  (s_fns, s_tys, aliases)

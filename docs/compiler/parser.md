@@ -822,6 +822,29 @@ Finds the file of an import: file extensions, candidate paths for a local module
 | `all deps base paths` | 7618 | For each base folder: `base/spec` with the extensions; the package named as the root of the spec; for a spec that is not a library, the qualified paths; then every package folder of the base. | Waits: several `::` joins after the recursive call. `package folders base` runs for each base (a directory listing, or a read of `build.ridgun`). The list can be long: 12 paths for each package of each base. |
 | `resolve parser home dir` | 7626 | The environment variable `HOME`, else `USERPROFILE` when `HOME` is "" (1.1.12 joins `pick parser home dir`). | |
 
+## The values of a build file (FR-TOOL-007, ADR-0038, 1.1.45)
+A build file (`build.ridgun`, a plugin file, `omni.lock`) is read once, by this parser, as any Ridgun file: each declaration without operands is a value, its body a literal, with the bytes of the file it takes. `ridgunc values` gives them, `stable` takes every value from there, and `declared entries in` reads `dependencies` by them. Type `RFileValue`: `FileValue name literal start end`, `FileCode name start end place` (a body that is code), `FileValueError message` (the file does not parse).
+
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `file values` | 7654 | Parses a text as the file of a path (`parse items loop` on `declaration tokens`) and gives the value of each declaration (`values of scoped`). | One parse of the file. |
+| `values of scoped` | 7659 | A syntax error of a declaration: `FileValueError`. A declaration with operands, or one `expand cpu ops` made (`is expanded declaration`): nothing. Else the value of its body (`value of declaration`). | |
+| `is expanded declaration` | 7669 | True for the marker of an `idem ::` and the variants of an `arch ::` (`_idemmark_v`, `_cpuvariant_v` in the name). | |
+| `syntax error text` | 7672 | The message of the syntax error a declaration holds. | |
+| `after clause equals` | 7677 | The tokens after the first `=` of the tokens of a declaration. | |
+| `value of declaration` | 7684 | Reads the body with `parse case body` (on the line of the name or on the next), takes its literal (`value literal`) and the places of its first and last token (`first value place`, `last value place`), and names it with its words apart. | |
+| `file value of` | 7694 | A syntax error at the top of the body: `FileValueError`. A literal: `FileValue`. Else `FileCode` with the place of the body. | |
+| `value literal` | 7701 | The expression of a body: through a place (`EAt`), a block of one expression and a spine of one item. | |
+| `value syntax error` | 7707 | The message when the body is a syntax error, else "". | |
+| `is file literal`, `all file literals` | 7711 | True for a text, a whole number, a truth value and a list of these. | |
+| `first value place` | 7722 | The place of the first token of the body that is not a newline or a mark of the layout. | |
+| `last value place` | 7730 | The place of the last such token among the `n` tokens the parser took for the body. | |
+| `is value token` | 7737 | False for a newline, `TokPipeDot`, `TokDoublePipeDot` and `TokEof`. | |
+| `literal text` | 7746 | A literal as the lexer reads it back: a text in double quotes with its escapes (`escaped text from`), a number, `True`, `False`, a list as `[a, b]`. | |
+| `escaped text from`, `escaped char` | 7754 | Writes a backslash, a double quote, a newline, a tab and a carriage return by their escapes, and doubles each brace (`{{` reads `{`). | Character by character. |
+| `file value named` | 7770 | The literal of the value with that name, else `EUnit`. | |
+| `literal texts`, `texts of literals` | 7777 | The texts of a list literal, or the one text of a text. | |
+
 ## The packages a build may see (FR-COMP-029) (lines 5064-5346)
 A build is in a project when the current folder has a `build.ridgun`. In a project only the packages that file lists in `dependencies` are visible, in the project's `.stable/deps` (where `stable deps` puts them), as with the `build-depends` of Cabal. Outside a project every installed package is visible, as with plain `ghc`. The section also resolves a library bundle and adds the text of imported libraries in front of the program.
 
@@ -837,7 +860,7 @@ A build is in a project when the current folder has a `build.ridgun`. In a proje
 | `entry folder at` | 7642 | "." when the index of the slash is `<= 0`; else the text before it. | |
 | `declared path paths` | 7660 | Where a module is when its package was declared by path: inside the folder named, or the file named itself. Outside a project: []. | |
 | `entry path paths` | 7650 | An entry without `/` gives nothing. An entry that is a module file gives that file when its name without extension is the spec. A folder entry gives `dep subdir paths` and `qualified dep paths` for it. | Waits: `[e] :: (rec)` and joins after the recursive call. Depth = number of entries. |
-| `declared entries in` | 7559 | Finds `fn :: dependencies` in the text, the next newline, the next `[` and `]`, and gives the names of the texts between them (`written texts` of the lexer, then `package name of`: a version after `@` is cut). | Four `find sub` scans of the build file. A missing part gives []. Up to 1.1.37 a scan of its own read the texts (`declared names`, FINDINGS E25). |
+| `declared entries in` | 7824 | The entries of `dependencies` as the parser reads the text (`file values`, `file value named`, `literal texts`), each without the version after `@`. | Up to 1.1.44 it found the text `fn :: dependencies` and the first `[` and `]` after it (FINDINGS E33). |
 | `package name of` | 7555 | The entry without the version after `@`. | |
 | `package name cut` | 7550 | The text before index `at`, or the whole text when `at < 0`. | |
 | `package folders` | 7613 | The package folders of a place the build may look into: in a project the declared packages, else `list dir base`. | A read of `build.ridgun` (twice in a project), or a directory listing. |
@@ -1498,7 +1521,8 @@ The loader reads the file of the program and each file an import names, once, kn
 | `known module of` | 8937 | The module of a file, by its path. |  |
 | `known names its module` | 8940 | True when a `module ::` line of the file names its module. |  |
 | `declared modules` | 8947 | The modules some section of a file declares. |  |
-| `file sections` | 8954 | The sections of a file: the tokens before its first `module ::` line (the module of the file), then from each `module ::` line to the next (`split sections`), each with its module, its scope (`path`, `path#1`, ...) and its first line (`name sections`). |  |
+| `file sections` | 9247 | The sections of a file: the tokens before its first `module ::` line (the module of the file), then from each `module ::` line to the next (`split sections` on `declaration tokens`), each with its module, its scope (`path`, `path#1`, ...) and its first line (`name sections`). |  |
+| `declaration tokens` | 9256 | The tokens the declarations of a file are read from: without the marks of the layout pass (`drop layout marks`), with each `arch ::` and `idem ::` declaration written as its functions (`expand cpu ops`). | A program and a build file alike (`file values`): up to 1.1.44 `ridgunc values` read `idem ::` as a syntax error. |
 | `split sections` | 8959 | Cuts the tokens before each `module ::` that starts a line. |  |
 | `name sections` | 8968 | Each part with its module (`section module`), its scope and its first line (`section line`). |  |
 | `section module` | 8975 | The module a `module ::` line names; the module before when the name is not words. |  |
@@ -1541,7 +1565,8 @@ The loader reads the file of the program and each file an import names, once, kn
 | `is cpu op start` | 7370 | True when the tokens start with `arch ::` or `idem ::`. | |
 | `expand cpu ops` | 7398 | Walks the tokens with a reversed accumulator and a flag "at the start of a line". At the start of a line, `arch ::` and `idem ::` are expanded; every other token is copied. | Runs over the whole token list. Carries the result (`[t] :: acc`, `[TokNewline] :: acc`); `list reverse` once. |
 | `expand idem decl` | 7394 | Comment: `idem :: name Types => Type` (FR-COMP-035) is the function `name`, as written, and `name idemmark v0 => Int`, which marks it; its body runs once for each different arguments (compiler.ridgun, "Idem functions"). Takes the name tokens from the chunk and calls `expand idem marked`. | |
-| `expand idem marked` | 7387 | Puts on the accumulator: `fn ::` and the chunk, then `fn :: name idemmark v0 => Int` and `name idemmark v0 = 0`. Goes on with `expand cpu ops`. | Joins seven lists, then `rev onto`. One declaration. |
+| `expand idem marked` | 7497 | Puts on the accumulator: `fn ::` and the chunk, the newline that ends the declaration's last line (with its places; a made one when there is none), then the marker (`idem marker toks`). Goes on with `expand cpu ops`. | One declaration. Up to 1.1.44 a newline made without places ended the declaration, and its last line had no place (FINDINGS A141). |
+| `idem marker toks` | 7503 | The tokens of `fn :: name idemmark v0 => Int` and `name idemmark v0 = 0`. | |
 | `cpu op chunk ends` | 7375 | True at a top chunk boundary, at `arch ::` or `idem ::`, or at a line without `::` that has `=>`. | |
 | `cpu op chunk` | 7379 | Takes the tokens after `arch ::` or `idem ::` and a reversed accumulator. Gives the tokens of the declaration and the tokens after it. | Put-back on the rest of the whole token list: `[TokEof] :: rest` (line 8310) and `[TokNewline] :: rest` (line 8312). In both the item put back is the one the pattern took. The chunk itself is carried (`[t] :: acc`). Runs once for each `arch ::` or `idem ::` declaration. |
 | `toks to newline` | 7351 | Gives the tokens up to the first newline and the tokens after it. | Carries the result; `list reverse` once. |
@@ -1603,4 +1628,4 @@ The lexer marks a decimal literal above the Int maximum as `TokBadInt` and the l
 | `drop layout marks` | 7410 | Removes the `TokBadInt "layout ..."` marks of the lexer before the items are read, so the grammar never sees them. | One pass over the tokens. |
 | `layout error fndef`, `layout message` | 10492 | The error of a mark, read by `int lit errors`: a result that does not start further right than its `=`, `=>` or `->` line, or a written `\|.` or `\|\|.` (the message says to delete it and that `stable format` does). | |
 
-Functions documented: 1477
+Functions documented: 1499

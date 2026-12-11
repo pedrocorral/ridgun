@@ -70,6 +70,7 @@ fn :: run cli help => ()
         echo "  steps   <file.ridgun>                              The functions that do one loop on tensors and call themselves: taken as that loop done n times, or why not"
         echo "  struct  <file.ridgun>                              Print the file with its functions in an order of definition (each after what it calls); writes nothing"
         echo "  struct  <file.ridgun> --part <prefix>              Print the measures of a part: functions, lines, interface, what it uses from outside; writes nothing"
+        echo "  values  <file.ridgun> [-o out]                     The values the file declares (a build file), each with its bytes in the file; writes only <out>"
         echo "  prelude                                            Print the prelude: helpers every program calls without import"
         echo "  version | -v | --version                           Show compiler version"
         echo "  help    | -h | --help                              Show this help message"
@@ -91,7 +92,7 @@ fn :: host triple SysOs => String
 
 fn :: run cli version => ()
       run cli version =
-        echo "ridgunc 1.1.44 (self-hosted Ridgun compiler, {host triple (host os)})"
+        echo "ridgunc 1.1.45 (self-hosted Ridgun compiler, {host triple (host os)})"
 
 fn :: print error lines [String]    => ()
       print error lines []          =  ()
@@ -251,6 +252,53 @@ fn :: run cli struct text String String => ()
 
 -- `ridgunc struct <file>`: the text of the file with its functions in an order of definition
 -- (FR-TOOL-005). It reads the program as `check` does and writes no file. Exit status 0.
+-- `ridgunc values <file> [-o <out>]` (FR-TOOL-007, ADR-0038): the values the file declares, read by
+-- the parser (`file values`), one line each: `<start>-<end> <name> = <literal>`, the bytes of the
+-- file the value takes, its name with its words apart, its literal as the lexer reads it back; a
+-- body that is code, not a literal, is `<start>-<end> <name> is code at <place>`. They go to `<out>`
+-- when it is given (`stable` reads them there: `sys exec` gives it the status of a program, not what
+-- it prints), else to standard output; no other file is written. A file that does not parse stops it
+-- with each error and status 1.
+fn :: run cli values String String => ()
+      run cli values "" _ =
+        echo "[ridgunc values] Error: no file given: ridgunc values <file> [-o <out>]"
+        sys exit 1
+      run cli values path out =
+        present, _, _, _, _, _, _, _, _ = file lstat path
+        values of file present path out
+
+fn :: values of file Bool String String => ()
+      values of file False path _ =
+        echo ("[ridgunc values] Error: no file '" + path + "'")
+        sys exit 1
+      values of file True path out =  values report (file values path (read file path)) out
+
+fn :: values report [RFileValue] String => ()
+      values report vals out =  (vals filter (v => is file value error v)) ->
+        | [] => values written (str join (vals map (v => file value line v)) "\n") out
+        | errs =>
+          errs map (v => echo ("[ridgunc values] Error: " + (file value error text v))) -> ()
+          sys exit 1
+
+fn :: values written String String => ()
+      values written "" "" =  ()
+      values written text "" =  echo text
+      values written "" out =  write file out "" -> ()
+      values written text out =  write file out (text + "\n") -> ()
+
+fn :: is file value error RFileValue => Bool
+      is file value error (FileValueError _) =  True
+      is file value error _ =  False
+
+fn :: file value error text RFileValue => String
+      file value error text (FileValueError m) =  m
+      file value error text _ =  ""
+
+fn :: file value line RFileValue => String
+      file value line (FileValue name e s t) =  (int to str s) + "-" + (int to str t) + " " + name + " = " + (literal text e)
+      file value line (FileCode name s t at) =  (int to str s) + "-" + (int to str t) + " " + name + " is code at " + at
+      file value line _ =  ""
+
 fn :: run cli struct String => ()
       run cli struct "" =
         echo "[ridgunc struct] Error: no file given: ridgunc struct <file.ridgun>"
@@ -396,6 +444,9 @@ fn :: dispatch cli Bool        [String]        => ()
       dispatch cli _ ("struct":input_path:"--part":[]) = run cli struct part input_path ""
       dispatch cli _ ("struct":input_path:_) = run cli struct input_path
       dispatch cli _ ("struct":[]) = run cli struct ""
+      dispatch cli _ ("values":input_path:"-o":out_path:_) = run cli values input_path out_path
+      dispatch cli _ ("values":input_path:_) = run cli values input_path ""
+      dispatch cli _ ("values":[]) = run cli values "" ""
       dispatch cli strict_mode ("build":words) = run cli build words strict_mode (read build words words (BuildWords "" "" "" "" ""))
       dispatch cli _           (word:_)        =
         -- a word that is no command: say so and end with status 2 (it printed the help and ended

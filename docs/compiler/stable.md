@@ -12,7 +12,7 @@ This part is a summary of the rows below. It adds no fact that is not in the cod
 
 **Which `ridgunc` is started** (`resolve ridgunc binary`, line 331). In this order: the path in the environment variable `RIDGUNC` if that file exists; `ridgunc_candidate`, else `ridgunc`, in the folder of `stable` itself (only when the first command-line argument holds `/` or `\`); `bin/ridgunc`; `target/ridgunc`; the bare name `ridgunc`. On Windows the sibling names get `.exe`.
 
-**Strict mode.** When `build.ridgun` has the clause `strict mode = True` (or `"true"`), every call of `ridgunc` that `stable` makes (`check`, `build`, `build --lib`, test suites, plugins) gets `--strict`. The build file read for this is always `build.ridgun` (or `build.rg`) of the current folder.
+**Strict mode.** When `build.ridgun` has the value `strict mode = True` (or `"true"`), every call of `ridgunc` that `stable` makes (`check`, `build`, `build --lib`, test suites, plugins) gets `--strict`. The build file read for this is always `build.ridgun` (or `build.rg`) of the current folder.
 
 **Dependencies (`stable deps`, `stable add`, ADR-0003).**
 1. `build.ridgun` lists package names in `dependencies = [...]`, each `name` or `name@version`. A name that holds `/`, `\`, `:` or starts with `.` or `~` is refused: paths and URLs are not allowed.
@@ -108,7 +108,7 @@ Windows has no `sh`, so `stable` makes folders, removes and copies files and sta
 | `name _ is in _` | 835 | True when a name is in a list. | |
 
 ## `build.ridgun` Declarative Configuration & `ridgunc` CLI Bridge (lines 296-476)
-Path helpers, the search for the `ridgunc` program, the three ways `ridgunc build` is started, and the reader of `build.ridgun`. The reader does not compile `build.ridgun`: it looks for clause lines `name words = "text"` and takes the first quoted text.
+Path helpers, the search for the `ridgunc` program, the three ways `ridgunc build` is started, and the values of `build.ridgun`. `stable` reads no build file itself (since 1.1.45, ADR-0038): `ridgunc values <file> -o <out>` gives each value, read by the parser of the compiler, once for each file and text (`values of text`, `idem ::`); a value `stable` needs must be a literal of its kind. Up to 1.1.44 it looked for clause lines `name words = "text"` and took the first quoted text (FINDINGS E33).
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
@@ -125,19 +125,28 @@ Path helpers, the search for the `ridgunc` program, the three ways `ridgunc buil
 | `invoke ridgunc build _ into _` | 1233 | Removes the old output, then starts `ridgunc build --quiet [--strict] <entry> -o <out>` without a shell. Gives 0 or 1. | The exit code of `ridgunc` is reduced to 0 or 1. |
 | `invoke ridgunc build target _ into _ for _` | 1233 | Same, with `--target <arch>`: `ridgunc build --quiet --target <arch> [--strict] <entry> -o <out>`. | |
 | `invoke ridgunc rglib _ into _` | 1190 | Removes the old bundle, then starts `ridgunc build --quiet --lib [--strict] <entry> -o <out>`. Gives 0 or 1. | |
-| (`written texts`, lexer) | | The texts of a line of `build.ridgun` are read by the lexer of the compiler (`import lexer`): escapes read, `'…'` as written, `{code}` kept. Up to 1.1.37 `stable` had a scan of its own (`extract quoted strings`, `quoted strings in`) that kept the character after a `\` as it was (FINDINGS E25). It still finds the clauses by their lines (FINDINGS E33). | |
-| `is declaration header line _` | 67 | True when a (trimmed) line starts with `--`, `fn `, `fn::`, `op `, `op::`, `idem ::`, `idem::`, `arch ::`, `arch::`, `type `, `expand `, `opaque `, `import ` or `\|`. | |
-| `parse clause key and rhs _` | 92 | Takes a line. Gives ("", "") for a header line, else the pair made by `split clause at equals` at the first `=`. | |
-| `split clause at equals _ idx _` | 83 | Gives (the words before `=` joined with `_`, the trimmed text after `=`). Gives ("", "") when there is no `=` or it is the first character. | Example: `project name =  "x"` gives (`project_name`, `"x"`). |
+| (`written texts`, lexer) | | The literals `ridgunc values` gives are read by the lexer of the compiler (`import lexer`): escapes read, braces as Ridgun reads them. Up to 1.1.37 `stable` had a scan of its own (`extract quoted strings`, `quoted strings in`, FINDINGS E25); up to 1.1.44 it found the clauses by their lines (FINDINGS E33). | |
 | `first string or default _ default _` | 97 | Gives the first item of a list or the default. | |
-| `extract function body from _ named _ default _` | 126 | Searches the lines for a clause with the given key whose right side starts with `"`. Gives its first quoted text, or the default. | |
-| `match function clause _ rest _ named _ default _` | 120 | Step of the search above for one line. | |
-| `extract bool body from _ named _ default _` | 624 | Searches the lines for a clause with the given key and a Bool value. Gives it, or the default. | |
-| `match bool clause _ rest _ named _ default _` | 618 | Step of the search above: accepts `True`, `"true"`, `False`, `"false"`. A clause with the key and another value is passed over. | |
 | `strict flag for _` | 614 | Gives the text `--strict ` (with a space) for True and the empty text for False. | Only compared with the empty text by `strict args from`. |
-| `load strict flag from _` | 630 | Reads the build file and gives `--strict ` when it has `strict mode = True`, else empty. Empty when the file is missing. | Reads the file. |
-| `load build config from _` | 154 | Reads the build file and gives the project configuration. When the file is missing, gives a configuration with an empty name, version `0.1.0`, `src/main/ridgun`, `src/test/ridgun`, `target`. | An empty project name means "no project". |
-| `parse build config source _` | 141 | Builds the configuration from the text of the build file. Keys and defaults: `project name` (name of the current folder), `project version` (`0.1.0`), `main entry` (`src/main/ridgun/<name>/main.ridgun`), `source dir` (`src/main/ridgun`), `test dir` (`src/test/ridgun`), `target dir` (`target`). | Calls `sys getcwd`. |
+| `load strict flag from _` | 660 | Gives `--strict ` when `strict mode` of the build file is `True`, else empty (`bool value _ in _ default _`). |  |
+| `load build config from _` | 93 | Gives the project configuration from the values of the build file (`config of values _`). When the file is missing, gives a configuration with an empty name, version `0.1.0`, `src/main/ridgun`, `src/test/ridgun`, `target`. |  |
+| `config of values _` | 98 | Builds the configuration from the values of the build file. Keys and defaults: `project name` (name of the current folder), `project version` (`0.1.0`), `main entry` (`src/main/ridgun/<name>/main`), `source dir`, `test dir`, `target dir`. | |
+| `values of file _` | 121 | Gives the values of a file (`values of text _ _` with its text); `[]` when the file is missing. | Comment: stable reads no build file itself (ADR-0038). |
+| `values of text _ _` | 129 | `idem ::`: runs `ridgunc values <file> -o .stable/values-<pid>.txt` once for each file and text, and reads the lines (`values read _ _ _`). | `sys exec` gives the status, not the output: hence `-o`. One run per command (ADR-0038 point 2); a shell reads a file again when it changed. |
+| `values read _ _ _` | 137 | Status 0: reads the file of values, removes it, and gives its lines as values. Else removes it, says the file cannot be read and ends stable with status 1. | |
+| `stable values of lines _` | 148 | Gives the values of the lines. | Not a tail call. |
+| `stable value of line _ _` | 152 | Takes a line and the place of its first space: `[]` for an empty line, else the value of the span and the rest. | |
+| `stable value of span _ _` | 158 | Reads `<start>-<end>` into two numbers and finds ` = ` and ` is code at ` in the rest. | |
+| `stable value of parts _ _ _ _ _` | 161 | Gives `StableValue name literal start end`, or `StableCode name place`, or `[]`. | |
+| `find value _ in _` | 167 | Gives `[the value named so]`, or `[]`. | |
+| `stop on code` | 178 | Says `<place>: the value of '<name>' is not a literal` and ends stable with status 1. | FR-TOOL-007 point 4. |
+| `stop on kind` | 183 | Says the value of a name is not of the kind it needs and ends stable with status 1. | |
+| `text value _ in _ default _` | 188 | Gives the text of a value (`text of found`), or the default when there is none. | |
+| `text of found` | 191 | A literal that is a text: its text. Another literal: `stop on kind`. Code: `stop on code`. | |
+| `list value _ in _` | 203 | Gives a list of texts (`list of found`), or `[]`. | |
+| `list of found` | 206 | A list: its texts. A text: its words (`plugins = "web openapi"`). Another literal: `stop on kind`. Code: `stop on code`. | |
+| `bool value _ in _ default _` | 218 | Gives a truth value (`bool of found`), or the default. | |
+| `bool of found` | 221 | `True`, `False`, `"true"`, `"false"`; another literal: `stop on kind`; code: `stop on code`. | |
 | `project name of _` | 547 | Gives the name field of a configuration. | |
 | `target dir of _` | 1930 | Gives the output folder field (`target_dir`) of a configuration. | |
 | `no project loaded error` | 453 | Prints an error and gives 1. | Message: "No project found in current directory (missing build.ridgun). Run 'stable init' or 'stable new <name>'." |
@@ -160,7 +169,7 @@ Path helpers, the search for the `ridgunc` program, the three ways `ridgunc buil
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `load project kind from _` | 460 | Reads the build file and gives the value of `project kind`; `bin` when the clause or the file is missing. | Reads the file. |
+| `load project kind from _` | 506 | Gives the value of `project kind`; `bin` when the declaration or the file is missing. |  |
 | `resolve lib entry for _ in _ default _` | 1181 | Finds the source file of a library called `tname`. In order: `tname` itself as a path; `<sdir>/lib/<tname>`; `<sdir>/<tname>/lib`; `<sdir>/<tname>/main`; `<sdir>/<tname>` (each with `.ridgun`, else `.rg`); else the main entry. | |
 | `build library artifacts from _ into _ named _ version _` | 1204 | Makes the output folder and builds `<out dir>/<name>.ridgunlib` with `ridgunc build --lib`. | Prints "Building Ridgun library '...'". |
 | `report library build of _ status _` | 1196 | Prints "Built Ridgun library bundle: ..." and gives 0, or "Library build failed for ... (status N)" and gives 1. | |
@@ -276,9 +285,7 @@ Making a project, dependencies (ADR-0003, lines 1129-1131), developer links (ADR
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `extract list function body from _ named _` | 275 | Searches the lines for a clause with the given key whose right side is a list or a quoted text. Gives its items, or `[]`. | |
-| `match list function clause _ rest _ named _` | 266 | Step of the search above: a right side that starts with `[` gives its quoted texts; one that starts with `"` gives the words of the first quoted text. | The list must be on one line. |
-| `load dependencies from _` | 786 | Gives the items of `dependencies` of the build file; `[]` when the file is missing. | Reads the file. |
+| `load dependencies from _` | 812 | Gives the items of `dependencies` of the build file (`list value _ in _`); `[]` when the declaration or the file is missing. |  |
 | `gitattributes content` | 711 | Gives the text of `.gitattributes` for a new project: a comment and `* linguist-detectable=false`. | The comment says GitHub does not know Ridgun and labels a repository with another language (Rouge for `.rg`, Emacs Lisp); remove this when GitHub knows Ridgun. |
 | `write repo files in` | 715 | Writes `.gitignore` (`/target/` and `/.stable/`) and `.gitattributes` in a folder. | A file the folder already has is kept. |
 | `write file if missing` | 704 | Writes a file only when no file is at that path. | |
@@ -292,7 +299,7 @@ Making a project, dependencies (ADR-0003, lines 1129-1131), developer links (ADR
 | `dep name of _` | 799 | Gives the part of `name@version` before `@`, or the whole text. | |
 | `dep version of _` | 937 | Gives the part after `@`, or the empty text. | |
 | `find locked _ in _` | 942 | Finds the lock entry whose first field equals the name. Gives its fields (split at `\|`), or `[]`. | |
-| `omni lock entries` | 948 | Gives the items of `locked packages` in `omni.lock`; `[]` when the file is missing. | Reads `omni.lock` in the current folder. Format of an entry: `name\|product\|library\|version\|digest\|artifact`. |
+| `omni lock entries` | 970 | Gives the items of `locked packages` in `omni.lock` (`list value _ in _`); `[]` when the file is missing. | Reads `omni.lock` in the current folder. Format of an entry: `name\|product\|library\|version\|digest\|artifact`. |
 | `not installed _` | 804 | Prints an error and gives 1. | Message: "Dependency '<dep>' is not installed: run `omni install <dep>`." |
 | `sync locked dependency _ _ _ _` | 927 | Takes the dependency text, its name, the version asked and the lock entry. No entry: `not installed`. Version field `local`: error. Version asked and different from the locked one: `version mismatch`. Artifact is a library file: `sync locked library`. Else: `sync locked package`. | Message for `local`: "Dependency '<name>' is a local path in omni.lock; install it from ridgun.com: `omni install <dep>`." |
 | `version mismatch _ _ _` | 915 | Prints an error and gives 1. | Message: "build.ridgun asks for <dep>, omni.lock has <name> <version>: run `omni install <dep>`." |
@@ -314,7 +321,7 @@ Making a project, dependencies (ADR-0003, lines 1129-1131), developer links (ADR
 | `without dev link _ in _` | 1121 | Gives the link lines without the ones of the given name. | |
 | `has unsafe char _` | 967 | True when a text holds `"`, `$`, a backquote, `\`, `\|`, a newline or `'`. | The comment says these would let a folder name run shell code when the package is copied. |
 | `dev link problem _ _` | 974 | Gives the empty text when `name -> dir` is a valid link, else the reason: not a package name; a character that is not allowed; "the folder must be an absolute path"; "<dir> has no build.ridgun"; the build file names another project. | Reads the build file of the linked folder. |
-| `linked project name _` | 970 | Gives the `project name` of the build file of a folder. | Reads that file. |
+| `linked project name _` | 992 | Gives the `project name` of the build file of a folder (`text value _ in _ default _`). |  |
 | `absolute dir _` | 1136 | Makes a folder path absolute: kept when it starts with `/`; `.` gives the current folder; else the current folder is put before it (a leading `./` is dropped). | `..` is not resolved. |
 | `write dev links _` | 1116 | Makes `<HOME>/.stable` and writes the links file. | Writes `~/.stable/dev-links`. |
 | `dev links text _` | 1112 | Joins the link lines, each with a newline. | |
@@ -331,12 +338,9 @@ Making a project, dependencies (ADR-0003, lines 1129-1131), developer links (ADR
 | `finish task deps _` | 1039 | For 0 prints "Dependencies synchronized." and gives 0; else gives the status. | Also printed when the list is empty. |
 | `run task deps` | 1046 | Command `stable deps`. Reads `dependencies` of the build file and synchronizes them into `.stable/deps/`. | Prints "Synchronizing dependencies from build.ridgun into .stable/deps/ ...". The dispatcher refuses the command without a project. |
 | `format dep items _` | 1053 | Gives the items as text: each in double quotes, separated by `, `. | |
-| `is dependencies clause _` | 1070 | True when the key of the clause on a (trimmed) line is `dependencies` (`parse clause key and rhs _`). | Comment: so `stable add` changes the line `stable deps` reads, whatever the header is (`fn ::`, `op ::`, `idem ::`). |
-| `clause key is dependencies _` | 1063 | True when the first item of a (key, right side) pair is `dependencies`. | |
-| `any dependencies clause _` | 1075 | True when a line of a list is a `dependencies` clause. | Not a tail call (`or`). |
-| `replace dep line _ with _` | 1080 | Replaces every line that is a `dependencies` clause (`is dependencies clause _`) with `dependencies =  [<items>]`, behind the indentation the line had. | Not a tail call. |
 | `dependencies declaration _` | 1060 | Gives the text of a `fn :: dependencies => [String]` declaration with the items, for a build file that has none. | Comment: the line ends are written in a text in double quotes; in single quotes `\n` stays two characters. |
-| `write dependencies _` | 1086 | Writes the dependency list to the build file. No build file: writes a new one with only the declaration (`dependencies declaration _`). A file with a `dependencies` clause (`any dependencies clause _`): replaces that line (`replace dep line _ with _`). Else appends the declaration. | Rewrites `build.ridgun`. Reads the build file up to three times. |
+| `write dependencies _` | 1088 | Writes the dependency list to the build file. No build file: writes a new one with only the declaration (`dependencies declaration _`). Else `write dependencies over _ _` with the value `dependencies` of the file. | Comment: the bytes of the list change, whatever its header and layout (FR-TOOL-007 point 5); up to 1.1.44 the line that started with `dependencies` was written again. |
+| `write dependencies over _ _` | 1099 | With the value of `dependencies`: writes the file with the bytes from its start to its end replaced by `[<items>]`. With a body of code: stops (`stop on code`). With none: appends the declaration at the end of the file. | |
 | `add dep unique _ _` | 1093 | Appends a dependency to the list unless it is already there. | Compares the whole text, so `json` and `json@1.0` are two items. |
 | `finish task add _ _` | 1099 | After a synchronization that gave 0: writes the dependency to the build file, prints "Added dependency '<dep>'." and gives 0. Else gives the status. | The comment says a failed `stable add` leaves build.ridgun as it was. |
 | `run task add args _` | 1106 | Command `stable add <package>[@<version>]`. Synchronizes that one dependency, then records it. | No argument: "Usage: stable add <package>[@<version>]", gives 1. Not refused without a project. |
@@ -351,11 +355,9 @@ A custom task is a clause `task <name words> = "<shell command>"` in `build.ridg
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `task display name of _` | 203 | Gives a task key with `_` replaced by spaces. | |
-| `extract tasks from lines _ origin _` | 216 | Gives the task entries found in the lines of a file. | |
-| `match task clause _ rest _ origin _` | 207 | Step of the search above: a clause whose key starts with `task_` (and is longer) and whose right side starts with `"` gives an entry (key without `task_`, display name, first quoted text as the command, origin). | |
-| `load tasks from file _ origin _` | 222 | Gives the tasks of a file; `[]` when the file is missing. | Reads the file. |
-| `load declared plugins from _` | 281 | Gives the items of `plugins` of the build file; `[]` when the file is missing. | |
+| `load tasks from file _ origin _` | 278 | Gives the tasks of a file (`tasks of values _ _`); `[]` when the file is missing. |  |
+| `tasks of values _ _` | 282 | Takes the values of a file and its name. A value named `task <words>` whose literal is a text gives a task: key the words joined by `_`, display name the words, command the text (`written texts`). A task of another kind or of code stops stable (`stop on kind`, `stop on code`). | |
+| `load declared plugins from _` | 331 | Gives the items of `plugins` of the build file (`list value _ in _`): a list of texts, or the words of a text. |  |
 | `resolve plugin path for _` | 288 | Finds the file of a plugin name. In order: the name as a path; `plugins/<name>`; `.stable/plugins/<name>`; `.stable/deps/<name>/plugin` (each with `.ridgun`, else `.rg`); else the empty text. | |
 | `resolve plugin list _` | 302 | Gives the files of a list of plugin names, without the ones not found and without repeats. | |
 | `append resolved plugin _ to _` | 296 | Puts a path before the list unless it is empty or already there. | |
@@ -404,4 +406,4 @@ Turns the typed words into a `StableCommand`, runs it, and holds the interactive
 | `trd3` | 2025 | Gives the third item (the status) of the triple a command gives. | |
 | `main` | 2034 | Reads the build file of the current folder, takes the command-line arguments and dispatches. | The build file is read before the command is known. |
 
-Functions documented: 283
+Functions documented: 285

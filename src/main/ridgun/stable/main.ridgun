@@ -65,11 +65,6 @@ op :: filter non empty trimmed [String] into [String] => [String]
 op :: split lines of String => [String]
       split lines of s      =  filter non empty trimmed (str split s "\n") into []
 
--- `idem ::` and `arch ::` are headers like `fn ::`: build.ridgun may declare a value with them.
-op :: is declaration header line String => Bool
-      is declaration header line l      =
-        (str starts with l "--") or (str starts with l "fn ") or (str starts with l "fn::") or (str starts with l "op ") or (str starts with l "op::") or (str starts with l "idem ::") or (str starts with l "idem::") or (str starts with l "arch ::") or (str starts with l "arch::") or (str starts with l "type ") or (str starts with l "expand ") or (str starts with l "opaque ") or (str starts with l "import ") or (str starts with l "|")
-
 op :: char Int is whitespace => Bool
       char c   is whitespace =  is ascii space c
 
@@ -82,35 +77,9 @@ op :: split words loop String at Int of Int word String into [String] => [String
 op :: split words of String => [String]
       split words of s      =  split words loop s at 0 of (str len s) word "" into []
 
-op :: split clause at equals String idx Int    => String String
-      split clause at equals line   idx eq_idx =
-        | eq_idx <= 0 => ("", "")
-        | otherwise =>
-          lhs_words = split words of (str slice line 0 eq_idx)
-          lhs_key = str join lhs_words "_"
-          rhs_txt = str trim (str slice line (eq_idx + 1) (str len line))
-          (lhs_key, rhs_txt)
-
-op :: parse clause key and rhs String => String String
-      parse clause key and rhs line =
-        | is declaration header line line => ("", "")
-        | otherwise => split clause at equals line idx (str index of line "=")
-
 op :: first string or default [String] default String      => String
       first string or default []       default default_val =  default_val
       first string or default (s:_)    default _           =  s
-
-op :: match function clause (String, String) rest [String] named String default String => String
-      match function clause (k, rhs) rest ls named target default default_val =
-        | (k == target) and (str starts with rhs "\"") =>
-          first string or default (written texts rhs) default default_val
-        | otherwise => extract function body from ls named target default default_val
-
-op :: extract function body from [String] named String default String => String
-      extract function body from [] named _ default default_val = default_val
-      extract function body from (l:ls) named target default default_val =
-        pair = parse clause key and rhs l
-        match function clause pair rest ls named target default default_val
 
 fn :: pick source path String Bool Bool => String
       pick source path stem False True =  stem + ".rg"
@@ -121,23 +90,146 @@ fn :: pick source path String Bool Bool => String
 fn :: source path of String => String
       source path of stem =  pick source path stem (is file (stem + ".ridgun")) (is file (stem + ".rg"))
 
-op :: parse build config source String => StableConfig
-      parse build config source src    =
-        cwd = sys getcwd
-        def_name = base filename of cwd at 0 len (str len cwd) slash (0 - 1)
-        lines = split lines of src
-        name_str = extract function body from lines named "project_name" default def_name
-        ver = extract function body from lines named "project_version" default "0.1.0"
-        main_ep = extract function body from lines named "main_entry" default (source path of ("src/main/ridgun/" + name_str + "/main"))
-        sdir = extract function body from lines named "source_dir" default "src/main/ridgun"
-        tdir = extract function body from lines named "test_dir" default "src/test/ridgun"
-        out_dir = extract function body from lines named "target_dir" default "target"
-        ProjectConfig name_str ver main_ep sdir tdir out_dir
-
 op :: load build config from String     => StableConfig
       load build config from build_path =
         | not (file exists build_path) => ProjectConfig "" "0.1.0" "" "src/main/ridgun" "src/test/ridgun" "target"
-        | otherwise => parse build config source (read file build_path)
+        | otherwise => config of values (values of file build_path)
+
+op :: config of values [StableValue] => StableConfig
+      config of values vals =
+        cwd = sys getcwd
+        def_name = base filename of cwd at 0 len (str len cwd) slash (0 - 1)
+        name_str = text value "project name" in vals default def_name
+        ver = text value "project version" in vals default "0.1.0"
+        main_ep = text value "main entry" in vals default (source path of ("src/main/ridgun/" + name_str + "/main"))
+        sdir = text value "source dir" in vals default "src/main/ridgun"
+        tdir = text value "test dir" in vals default "src/test/ridgun"
+        out_dir = text value "target dir" in vals default "target"
+        ProjectConfig name_str ver main_ep sdir tdir out_dir
+
+-- ── The values of a build file (FR-TOOL-007, ADR-0038) ──────────────
+-- `stable` reads no build file itself (`build.ridgun`, a plugin file, `omni.lock`): `ridgunc values`
+-- reads it with the parser of the compiler and writes its values, one line each:
+-- `<start>-<end> <name> = <literal>`, the bytes of the file the value takes, its name with its words
+-- apart and its literal as the lexer reads it, which `stable` reads with the lexer (`written texts`);
+-- or `<start>-<end> <name> is code at <place>` for a body that is code. They go to a file of
+-- `.stable`: `sys exec` gives the status of a program, not what it prints. Up to 1.1.44 `stable`
+-- found a value by looking for a line that started with its name, and a value written on the line
+-- after its name, valid Ridgun, was taken for missing (FINDINGS E33).
+type StableValue = StableValue String String Int Int | StableCode String String
+
+op :: values of file String => [StableValue]
+      values of file path =
+        | not (file exists path) => []
+        | otherwise => values of text path (read file path)
+
+-- The values are those of the text of the file: `ridgunc values` runs once for each file and text
+-- (`idem ::`, FR-COMP-035), so a command reads a file once however many values it takes (ADR-0038
+-- point 2), and the shell of stable reads it again when it changed.
+idem :: values of text String String => [StableValue]
+        values of text path _ =
+          sys mkdir ".stable" 493
+          out = ".stable/values-" + (int to str (sys getpid)) + ".txt"
+          st = sys exec (resolve ridgunc binary) ["values", path, "-o", out] []
+          values read st out path
+
+-- A file that does not parse stops stable: `ridgunc values` has said each error and its place.
+op :: values read Int String String => [StableValue]
+      values read 0 out _ =
+        text = read file out
+        discard file out
+        stable values of lines (str split text "\n")
+      values read _ out path =
+        discard file out
+        log error "{path} cannot be read: its errors are above (ridgunc values)."
+        sys exit 1
+        []
+
+op :: stable values of lines [String] => [StableValue]
+      stable values of lines []     =  []
+      stable values of lines (l:ls) =  (stable value of line l (str index of l " ")) :: (stable values of lines ls)
+
+op :: stable value of line String Int => [StableValue]
+      stable value of line l sp =
+        | sp <= 0 => []
+        | otherwise => stable value of span (str slice l 0 sp) (str slice l (sp + 1) (str len l))
+
+-- `<start>-<end>`, then `<name> = <literal>` or `<name> is code at <place>`.
+op :: stable value of span String String => [StableValue]
+      stable value of span span rest =  stable value of parts (str to int (str slice span 0 (str index of span "-"))) (str to int (str slice span ((str index of span "-") + 1) (str len span))) rest (str index of rest " = ") (str index of rest " is code at ")
+
+op :: stable value of parts Int Int String Int Int => [StableValue]
+      stable value of parts start end rest eq code_at =
+        | eq > 0 => [StableValue (str slice rest 0 eq) (str slice rest (eq + 3) (str len rest)) start end]
+        | code_at > 0 => [StableCode (str slice rest 0 code_at) (str slice rest (code_at + 12) (str len rest))]
+        | otherwise => []
+
+op :: find value String in [StableValue] => [StableValue]
+      find value _ in [] =  []
+      find value name in ((StableValue n lit s e):rest) =
+        | n == name => [StableValue n lit s e]
+        | otherwise => find value name in rest
+      find value name in ((StableCode n p):rest) =
+        | n == name => [StableCode n p]
+        | otherwise => find value name in rest
+
+-- A value stable needs is a literal of its kind: a body that is code, or a literal of another
+-- kind, stops it with the place or the name (FR-TOOL-007 point 2).
+fn :: stop on code String String => ()
+      stop on code name place =
+        log error "{place}: the value of '{name}' is not a literal: a build file holds texts, whole numbers, True, False and lists of these (FR-TOOL-007)."
+        sys exit 1
+
+fn :: stop on kind String String => ()
+      stop on kind name kind =
+        log error "The value of '{name}' in the build file is not {kind}."
+        sys exit 1
+
+op :: text value String in [StableValue] default String => String
+      text value name in vals default d =  text of found name (find value name in vals) d
+
+fn :: text of found String [StableValue] String => String
+      text of found name ((StableValue _ lit _ _):_) d =
+        | str starts with lit "\"" => first string or default (written texts lit) default d
+        | otherwise =>
+          stop on kind name "a text"
+          d
+      text of found name ((StableCode _ p):_) d =
+        stop on code name p
+        d
+      text of found _ _ d =  d
+
+-- A list of texts; a text is the list of its words (`plugins = "web openapi"`), as before.
+op :: list value String in [StableValue] => [String]
+      list value name in vals =  list of found name (find value name in vals)
+
+fn :: list of found String [StableValue] => [String]
+      list of found name ((StableValue _ lit _ _):_) =
+        | str starts with lit "[" => written texts lit
+        | str starts with lit "\"" => split words of (first string or default (written texts lit) default "")
+        | otherwise =>
+          stop on kind name "a list of texts"
+          []
+      list of found name ((StableCode _ p):_) =
+        stop on code name p
+        []
+      list of found _ _ =  []
+
+op :: bool value String in [StableValue] default Bool => Bool
+      bool value name in vals default d =  bool of found name (find value name in vals) d
+
+fn :: bool of found String [StableValue] Bool => Bool
+      bool of found _ ((StableValue _ "True" _ _):_) _ =  True
+      bool of found _ ((StableValue _ "False" _ _):_) _ =  False
+      bool of found _ ((StableValue _ "\"true\"" _ _):_) _ =  True
+      bool of found _ ((StableValue _ "\"false\"" _ _):_) _ =  False
+      bool of found name ((StableValue _ _ _ _):_) d =
+        stop on kind name "True or False"
+        d
+      bool of found name ((StableCode _ p):_) d =
+        stop on code name p
+        d
+      bool of found _ _ d =  d
 
 fn :: build file => String
       build file =  source path of "build"
@@ -183,31 +275,25 @@ fn :: log info String => ()
 
 -- ── Task 9: Custom Tasks, Plugins, and Framework Extensions (`FR-TOOL-003`) ──
 
-op :: task display name of String   => String
-      task display name of raw_name =
-        str replace raw_name "_" " "
-
-op :: match task clause (String, String) rest [String] origin String => [StableTask]
-      match task clause (k, rhs) rest ls origin orig_label =
-        | (str starts with k "task_") and ((str len k) > 5) and (str starts with rhs "\"") =>
-          raw_key = str slice k 5 (str len k)
-          disp = task display name of raw_key
-          cmd = first string or default (written texts rhs) default ""
-          [TaskEntry raw_key disp cmd orig_label] :: (extract tasks from lines ls origin orig_label)
-        | otherwise => extract tasks from lines ls origin orig_label
-
-op :: extract tasks from lines [String] origin String     => [StableTask]
-      extract tasks from lines []       origin _          =  []
-      extract tasks from lines (l:ls)   origin orig_label =
-        pair = parse clause key and rhs l
-        match task clause pair rest ls origin orig_label
-
 op :: load tasks from file String origin String => [StableTask]
-      load tasks from file path   origin orig =
-        | not (file exists path) => []
-        | otherwise =>
-          lines = split lines of (read file path)
-          extract tasks from lines lines origin orig
+      load tasks from file path   origin orig =  tasks of values (values of file path) orig
+
+-- A value named `task <words>` is a task: its words are its name, its text the command.
+op :: tasks of values [StableValue] String => [StableTask]
+      tasks of values [] _ =  []
+      tasks of values ((StableValue n lit s e):rest) orig =
+        | (str starts with n "task ") and ((str len n) > 5) and (str starts with lit "\"") =>
+          disp = str slice n 5 (str len n)
+          [TaskEntry (str replace disp " " "_") disp (first string or default (written texts lit) default "") orig] :: (tasks of values rest orig)
+        | str starts with n "task " =>
+          stop on kind n "a text"
+          tasks of values rest orig
+        | otherwise => tasks of values rest orig
+      tasks of values ((StableCode n p):rest) orig =
+        | str starts with n "task " =>
+          stop on code n p
+          tasks of values rest orig
+        | otherwise => tasks of values rest orig
 
 -- Source and library extensions (ADR-0010): `.ridgun` and `.ridgunlib`; the
 -- names before 1.0.10, `.rg` and `.rglib`, are still read, after the new ones.
@@ -246,27 +332,10 @@ op :: list rg files in String => [String]
           ents = list sort texts (list dir dir)
           (collect flat rg in dir entries ents) :: (collect sub rg in dir entries ents)
 
-op :: match list function clause (String, String) rest [String] named String => [String]
-      match list function clause (k, rhs) rest ls named target =
-        | (k == target) and (str starts with rhs "[") => written texts rhs
-        | (k == target) and (str starts with rhs "\"") =>
-          split words of (first string or default (written texts rhs) default "")
-        | otherwise => extract list function body from ls named target
-
 -- ── Task 8: `new`, `init`, `deps`, `add`, and `install` (`FR-TOOL-002`) ──
 
-op :: extract list function body from [String] named String => [String]
-      extract list function body from []       named _      =  []
-      extract list function body from (l:ls)   named target =
-        pair = parse clause key and rhs l
-        match list function clause pair rest ls named target
-
 op :: load declared plugins from String     => [String]
-      load declared plugins from build_path =
-        | not (file exists build_path) => []
-        | otherwise =>
-          lines = split lines of (read file build_path)
-          extract list function body from lines named "plugins"
+      load declared plugins from build_path =  list value "plugins" in (values of file build_path)
 
 op :: resolve plugin path for String => String
       resolve plugin path for p =
@@ -441,11 +510,7 @@ op :: no project loaded error => Int
 -- ── Task 3: `build` / `built` (Executables & Reusable Libraries) ─
 
 op :: load project kind from String     => String
-      load project kind from build_path =
-        | not (file exists build_path) => "bin"
-        | otherwise =>
-          lines = split lines of (read file build_path)
-          extract function body from lines named "project_kind" default "bin"
+      load project kind from build_path =  text value "project kind" in (values of file build_path) default "bin"
 
 op :: append if file exists String to [String] => [String]
       append if file exists path   to rest =
@@ -598,24 +663,8 @@ op :: strict flag for Bool  => String
       strict flag for True  =  "--strict "
       strict flag for False =  ""
 
-op :: match bool clause (String, String) rest [String] named String default Bool => Bool
-      match bool clause (k, rhs) rest ls named target default default_val =
-        | (k == target) and ((rhs == "True") or (rhs == "\"true\"")) => True
-        | (k == target) and ((rhs == "False") or (rhs == "\"false\"")) => False
-        | otherwise => extract bool body from ls named target default default_val
-
-op :: extract bool body from [String] named String default Bool        => Bool
-      extract bool body from []       named _      default default_val =  default_val
-      extract bool body from (l:ls)   named target default default_val =
-        pair = parse clause key and rhs l
-        match bool clause pair rest ls named target default default_val
-
 op :: load strict flag from String     => String
-      load strict flag from build_path =
-        | not (file exists build_path) => ""
-        | otherwise =>
-          lines = split lines of (read file build_path)
-          strict flag for (extract bool body from lines named "strict_mode" default False)
+      load strict flag from build_path =  strict flag for (bool value "strict mode" in (values of file build_path) default False)
 
 op :: strict args from String => [String]
       strict args from build_path =
@@ -767,11 +816,7 @@ op :: run task init args [String]   => Int
           init current dir named pname lib (cli has flag extra_args "--lib" "-l")
 
 op :: load dependencies from String     => [String]
-      load dependencies from build_path =
-        | not (file exists build_path) => []
-        | otherwise =>
-          lines = split lines of (read file build_path)
-          extract list function body from lines named "dependencies"
+      load dependencies from build_path =  list value "dependencies" in (values of file build_path)
 
 -- Dependencies (ADR-0003): build.ridgun lists package names (`json`, `solstice@0.1.0`); omni installs them and
 -- records each one in the project's omni.lock as name|product|library|version|digest|artifact. stable never
@@ -931,7 +976,7 @@ op :: find locked String in [String] => [String]
 op :: omni lock entries => [String]
       omni lock entries =
         | not (file exists "omni.lock") => []
-        | otherwise => extract list function body from (split lines of (read file "omni.lock")) named "locked_packages"
+        | otherwise => list value "locked packages" in (values of file "omni.lock")
 
 fn :: log warn String => ()
       log warn msg    =
@@ -951,7 +996,7 @@ op :: has unsafe char String => Bool
       has unsafe char s =  (str contains s "\"") or (str contains s "$") or (str contains s "`") or (str contains s "\\") or (str contains s "|") or (str contains s "\n") or (str contains s "'")
 
 op :: linked project name String => String
-      linked project name dir =  extract function body from (split lines of (read file (build file in dir))) named "project_name" default ""
+      linked project name dir =  text value "project name" in (values of file (build file in dir)) default ""
 
 -- "" when name -> dir is a valid developer link, else the reason it is not.
 op :: dev link problem String String => String
@@ -1043,35 +1088,20 @@ op :: format dep items [String] => String
 op :: dependencies declaration [String] => String
       dependencies declaration deps =  "fn :: dependencies => [String]\n      dependencies =  [" + (format dep items deps) + "]\n"
 
-op :: clause key is dependencies (String, String) => Bool
-      clause key is dependencies (k, _) =  k == "dependencies"
-
--- The clause of `dependencies`, found the way the reader finds it (`parse clause key and rhs`),
--- so `stable add` changes the line `stable deps` reads, whatever the header is (`fn ::`, `op ::`,
--- `idem ::`). Up to 1.0.67 the header had to be the text "fn :: dependencies": under another
--- header a second declaration was added at the end of the file.
-op :: is dependencies clause String => Bool
-      is dependencies clause l =
-        pair = parse clause key and rhs (str trim l)
-        clause key is dependencies pair
-
-op :: any dependencies clause [String] => Bool
-      any dependencies clause []     =  False
-      any dependencies clause (l:ls) =  (is dependencies clause l) or (any dependencies clause ls)
-
--- The new clause keeps the indentation of the one it replaces.
-op :: replace dep line [String] with String => [String]
-      replace dep line []     with _     =  []
-      replace dep line (l:ls) with items =
-        | is dependencies clause l => [(str slice l 0 (fmt leading indent l)) + "dependencies =  [" + items + "]"] :: (replace dep line ls with items)
-        | otherwise => [l] :: (replace dep line ls with items)
-
+-- `stable add` changes the bytes of the list the parser read (FR-TOOL-007 point 4), whatever its
+-- header and its layout; a file without the list gets the declaration at its end. Up to 1.1.44 the
+-- line that started with `dependencies` was written again, and a list on the next line was not seen.
 op :: write dependencies [String] => ()
       write dependencies deps =
         | not (file exists (build file)) => write file (build file) (dependencies declaration deps) -> ()
-        | any dependencies clause (str split (read file (build file)) "\n") =>
-          write file (build file) (str join (replace dep line (str split (read file (build file)) "\n") with (format dep items deps)) "\n") -> ()
-        | otherwise => write file (build file) ((read file (build file)) + "\n" + (dependencies declaration deps)) -> ()
+        | otherwise => write dependencies over (find value "dependencies" in (values of file (build file))) deps
+
+op :: write dependencies over [StableValue] [String] => ()
+      write dependencies over ((StableValue _ _ s e):_) deps =
+        src = read file (build file)
+        write file (build file) ((str slice src 0 s) + "[" + (format dep items deps) + "]" + (str slice src e (str len src))) -> ()
+      write dependencies over ((StableCode n p):_) _ =  stop on code n p
+      write dependencies over _ deps =  write file (build file) ((read file (build file)) + "\n" + (dependencies declaration deps)) -> ()
 
 op :: add dep unique [String] String => [String]
       add dep unique deps new_dep =
