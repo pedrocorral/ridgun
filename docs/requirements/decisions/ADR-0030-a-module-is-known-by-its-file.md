@@ -9,6 +9,7 @@ affects:
   - FR-COMP-012 (point 1: the canonical name of a module)
   - FR-COMP-032 (point 6: a file is one module)
   - FINDINGS A54, A60 (RG-126)
+  - FINDINGS A119 (RG-132): point 6, the loader of libraries
   - TASK-0119
 ---
 # ADR-0030 — A module is known by its file, not by the last part of its path
@@ -60,6 +61,26 @@ Option 3.
 5. FR-COMP-012 point 1 changes: a module is its file, or the name its files declare; its base name
    is the name its importers use for it, not what it is.
 
+6. **The loader of libraries knows a module by its file too** (added on 2026-12-11, RG-132). Up to
+   1.1.38 it knew an import by its spec as written, and took a name in a `module ::` line of a file
+   it had read for a file: `import kit` (the bundle `kit.ridgunlib`) and `import kit/server/srv` (the
+   file in the package's folder `kit/`) read `srv` twice, and in the other order the bundle was not
+   read, because `srv` says `module :: kit`. Now:
+   - the loader finds the file of an import before it decides, in the order it had (a bundle beside
+     the importer, a module of the project, a bundle or a module of a package), and keys it by its
+     path without `.` and `..` parts;
+   - a bundle `<dir>/<P>.ridgunlib` holds the files of the package's folder `<dir>/<P>`, where
+     `stable deps` puts it (FR-COMP-029 point 2): each `@__rg_mod_enter__ <name> "<file>"` of the
+     bundle is the file `<dir>/<P>/<file>`, marked as read with the bundle; a bundle read after one
+     of its files leaves that file out, with the files entered inside it;
+   - a spec found nowhere is answered, as before, by a module of that name already read.
+   Options weighed: reading every module of a package from its bundle (an import of `kit/server/srv`
+   would read all of `kit` and enter it under the name `srv`, so the names of a module would depend
+   on which import came first); keying by the module a file declares (every file of Solstice declares
+   `module :: solstice`, so one file would stand for all). The file is what both reach.
+   Libraries are still entered by their base name (they carry their canonical names); a file of a
+   package read from its folder is entered as before.
+
 ## How it is checked
 Cases first, in `tests/runtime/run-modules.sh` (on 1.1.24: 2 of 5 pass): RG-126 as reported
 (prints `1021`; 1.1.24 prints 2003); the same with `import forum/router as forum` (1.1.24: does not
@@ -80,3 +101,7 @@ neighbour); A54 in both orders of the imports (the order with `util` first does 
   a spec as seen only when it was found. Libraries and bundles are entered as before, by their
   base name (they carry their canonical names). The 5 cases of `run-modules.sh` pass (2 on 1.1.24),
   and the other 34 module cases give what they gave.
+- Point 6 built in 1.1.39 (FINDINGS A119): `find rglib import`, `append rglib found`, `path key`,
+  `held file keys`, `without held files` and one reader of candidates, `try read candidate`, in
+  `parser.ridgun` (docs/compiler/parser.md). Three cases in `tests/runtime/run-modules.sh` (both
+  orders, and a module of the program that imports the package); on 1.1.38 none passes.

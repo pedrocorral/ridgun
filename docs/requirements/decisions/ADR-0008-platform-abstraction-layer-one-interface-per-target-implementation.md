@@ -80,3 +80,12 @@ Adopt **Option 3**.
   - the Windows trap sites list shrinks as builtins move;
   - `docs/etc/runtime_ext.md` and `docs/etc/runtime_windows.md`.
 - **For library teams:** libs `posix.rg` and `socket.rg` can replace `sys call` numbers with PAL operations as they appear; nothing breaks if they do not.
+
+## Progress
+
+- Point 5 in the type checker and the analyzer since 1.1.39 (FINDINGS A118, RG-133): `shadow builtins`
+  (typecheck.ridgun since 1.1.39, before in compiler.ridgun) renames the definitions named like
+  built-ins, and every call of them, in the program the type checker checks as in the program the
+  lowering lowers; `is shadowable builtin name` is in the registry (builtins.ridgun). Up to 1.1.38
+  only the lowering did, though the consequences above list `typecheck` too: a declared operator
+  `send _ to _` was checked as the operation of `send` and did not build.

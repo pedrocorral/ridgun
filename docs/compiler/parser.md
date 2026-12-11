@@ -66,6 +66,9 @@ Tests and splits names that carry tensor subscripts after one underscore.
 | `rd word` | 5328 | The word of an item: a lower-case name (not a subscript read, not dotted, not internal), a name written with its module (`rd is module word`, 1.1.38), or an operator mark. | |
 | `rd is module word` | 5374 | A name written with its module, `m.scale`, `geo.clamp` (docs/lang/spec.md, qualified access): a word of the reader, the first word of the names of that module. Up to 1.1.37 it was no word, and a pass of its own joined the words after it, locals included, with no template (`try consume mod words`, FINDINGS E18), and an operator of several parts was not found (A57). | |
 | `rd name words`, `rd words with module` | 5299 | The words of a name in their order (a `_` joins two words; `__U__` stays in a word). A name written with its module keeps the module with its first word: `geo.clamp_between_and` is `geo.clamp`, `between`, `and`. | Tail call. |
+| `rd read form` | 5645 | A form of one word of the grammar (`is form head`): `agent ...` as its parts; `send` and `ask` split at `to`: with `to`, the operation of the form (`form operation`: `send_to`, `ask_to`) with the message and the agent; without `to`, `rd form without to`. The reader decides form or name once (`rd form is name` takes a declared name that fits first, ADR-0031 rule 3), and no pass after it reads the word (1.1.39, RG-133, FINDINGS A118). |  |
+| `rd form message` | 5881 | The message of a form written with `to`: none for a stage of a pipe (`v -> send to ag`, whose value is the message and comes first, `norm pipe step`), one value, or a tuple of several (`pack send to msg`). |  |
+| `rd form without to` | 5891 | `ask <agent> <msg...>`, the prefix form of FR-COMP-009 point 2 (`form prefix operation`): `ask_to` with the message and the agent. Any other: a call of the word. |  |
 | `rd resolve` | 5877 | The name a reading gives, resolved: written with its module, in that module (`ctx module of`, `lookup mod fn or field ctx`); else in the scope (`lookup scoped fn or field ctx`). The name as written when nothing has it. | |
 | `rd tab` | 6005 | The table of a reading: the names in scope whose words are all among the items, the names of the modules written before them (`rd qualified entries`), the built-ins; without the one-word names of locals and the operator overloads. | One search of the tree of words for each word of the items. |
 | `rd qualified entries`, `rd module entries`, `rd entry of module`, `rd entry with module` | 6019 | For each name written with its module among the items: the names of the program whose first word follows the module and that the module has, each as the module as written, a dot and the name (`m.scale_by`). So `m.scale x by 2` reads by the template `scale _ by _` of `m`, and `geo.clamp 42 between 0 and 10` by `clamp _ between _ and _` (ADR-0031 rules 2 and 3, FR-COMP-012, FINDINGS A57). | One `lookup mod fn or field ctx` for each name whose words are written. |
@@ -544,7 +547,6 @@ Rewrites the parsed program. It joins words into function names with the list of
 | `str list count` | 224 | Number of strings. | Waits: `1 + (rec)`. |
 | `fold echo args` | 3552 | Walks the arguments of `echo`. A variable that names a function goes to `fold echo var`; every other argument is normalised. | Waits: `[x] :: (rec)`. Depth = number of arguments. |
 | `fold echo var` | 3546 | Arity > 0 and enough arguments follow: makes `ECall name` with the next arguments. Arity 0: `ECall name []`. Else the variable stays. Then goes on with the rest. | Waits: `[x] :: (fold echo args ...)`. Counts the rest (`expr list count`) and cuts it (`list take`, `list drop`) at each function name. |
-| `expr list count` | 3306 | Number of expressions. | Waits: `1 + (rec)`. Called in many guards. |
 | `join op word` | 3382 | Joins a name and a word with `_`; an empty name gives the word. | |
 | `can complete op` | 3484 | True when the candidate name has an arity, or gets one by joining words that follow. Words that do not extend the name are passed over. | For each item: `lookup arity` and `has word prefix`, each a walk of the arity list. |
 | `extract mixfix start` | 3494 | Decides whether the word `w` starts the function name. It does when `w` is not a lambda name, is not a std built-in after operands, has candidates and can be completed. Then the search goes on with the candidates of `w` as its arity list. Else `w` is an operand and the search goes on without a name. | Appends to an accumulator (`operands :: [EVar w]`). |
@@ -564,11 +566,7 @@ Rewrites the parsed program. It joins words into function names with the list of
 | `maybe collapse args` | 3366 | Leaves the arguments when the expected arity is `>= 0` and they are not more than it. Else `collapse fn ref args`. | |
 | `has longer arity in rest` | 3560 | True when a later lower word `w` makes `fn_name_w` a known prefix that can be completed, and one of these holds: `w` is the first argument, more arguments follow `w`, or the arity of `fn_name_w` is the index of `w`. | For each argument: `has word prefix`, `can complete op`, `expr list count`. |
 | `has longer arity prefix` | 3568 | False for an upper name. False when no known name is `fn_name` followed by `_`. Else `has longer arity in rest`. | |
-| `split send to args` | 3716 | Finds `to target` at the end of the arguments. Gives (True, the arguments before, the target), or (False, [], EUnit). | Tail call; appends to an accumulator. |
 | `pack send to msg` | 3650 | One message stays as it is; several become an `ETuple`. | |
-| `finish send to norm` | 3709 | With `to`: `ECall "send_to" [message, target]`. Without: reads the call as a mixfix call that starts with the name. | Put-back: `[EVar fn_name] :: args` (the arguments of one call). |
-| `finish ask prefix` | 3721 | `ask target message...` with one message or more: `ECall "ask_to" [message, target]`. Else `ECall "ask"` with the normalised arguments. | |
-| `finish ask norm` | 3729 | With `to`: `ECall "ask_to" [message, target]`. Without: when no longer function name starts with the word and the word has no arity, `finish ask prefix`; else a mixfix call. | Put-back: `[EVar fn_name] :: args` (the arguments of one call). |
 | `norm map in target` | 3574 | `map f in target`: a row slice gives `:tensor-map-rows-in:`, a column slice `:tensor-map-cols-in:`, a subscript name or any other target `:tensor-map-elems-in:`. | |
 | `norm map pure target` | 3584 | `map f target` without `in`: a row slice gives `:tensor-map-rows:`, a column slice `:tensor-map-cols:`, a subscript name `:tensor-map-elems:`; any other target gives the plain call `fn_name [f, target]`. | |
 | `norm map call` | 3594 | Three arguments with `in` in the middle: `norm map in target`. Two arguments: `norm map pure target`. Else the plain call with normalised arguments. | |
@@ -580,7 +578,6 @@ Rewrites the parsed program. It joins words into function names with the list of
 | `is infix comb start` | 3926 | True when the first expression is a variable that `is infix comb word` accepts. | |
 | `has placeholder arg` | 3823 | True when an argument is the variable `_`. | |
 | `replace placeholder arg` | 3828 | Replaces every `_` argument by the given expression. | Waits: `[x] :: (rec)`. Depth = number of arguments. |
-| `norm pipe ask` | 3739 | `x -> ask ... to t`: `finish ask norm`. Without `to`: `norm call "ask"` with `x` as the last argument. | |
 | `reduce infix map step` | 3602 | Fails on (EUnit, []). Else makes `norm map call w [f, acc]` and goes on with `reduce infix steps`. | |
 | `reduce infix filter step` | 3618 | Fails on (EUnit, []). Else makes `ECall w [f, acc]` and goes on. | |
 | `reduce infix fold step` | 3645 | Fails on (EUnit, []). Else takes the second argument of `fold` with `take one fn ref`. | |
@@ -799,8 +796,11 @@ Finds the file of an import: file extensions, candidate paths for a local module
 | `with exts` | 7683 | Every stem with every extension, stem by stem: a nearer place wins over a farther one and, in one place, the first extension of the list wins. | Waits: `(paths of one stem) :: (rec)`. Depth = number of stems. |
 | `stem with exts` | 7677 | One stem with each extension. | Waits: `[s + e] :: (rec)`. |
 | `is prelude spec` | 6358 | True for `prelude`: `import prelude` names the prelude, which every program has already (FR-COMP-024), so it reads no file and does nothing. | Up to 1.1.22 this was `is core compiler mod`, a fixed list of the names of the files of the compiler, whose text was put into the root of the program; ADR-0027 ended it. |
-| `try read candidate paths` | 7843 | Reads each path in order (`read file`). Gives the first text that is not empty, or "" (alternatives on `read file`; 1.1.12 joins `try read candidate step`). | One file read for each path tried. An empty file counts as not found. |
-| `try find candidate path` | 7923 | As `try read candidate paths`, but gives the path of the first file that is not empty, or "" (1.1.12 joins `try find candidate step`). | Reads the whole file to know that it is there. |
+| `try read candidate paths` | 7846 | The text of `try read candidate`. | One file read for each path tried. |
+| `try read candidate` | 7834 | Reads each path in order (`read file`). Gives the first path whose text is not empty, with its text, or ("", ""). The one reader of candidates: the loader of libraries needs the file and its text (ADR-0030 point 6, 1.1.39), and `try read candidate paths` and `try find candidate path` take one of the two from it. | One file read for each path tried. |
+| `found path` | 7840 | The path of a (path, text) that a finder gave. |  |
+| `found text` | 7843 | The text of a (path, text) that a finder gave. |  |
+| `try find candidate path` | 7925 | The path of `try read candidate`. | Reads the whole file to know that it is there. |
 | `rglib dir of` | 7908 | The folder part of a path (up to its last `/`); "." when the path has no `/`. | Walk of the path, character by character. |
 | `strip quotes len` | 7652 | When the string has 2 characters or more and starts with `"` or `'`: drops its first and last character. | The last character is not checked. |
 | `strip quotes` | 7657 | Calls `strip quotes len` with the length. | |
@@ -808,10 +808,9 @@ Finds the file of an import: file extensions, candidate paths for a local module
 | `norm spec path` | 6481 | A spec with a module extension stays. Else each `.` becomes `/` (`pk.db.mod` gives `pk/db/mod`). | |
 | `with folder entries` | 7871 | Each stem, followed by the same stem with `/mod`: the entry file of a module folder at that place (1.1.17, FR-COMP-012 AC-8). | |
 | `local rg candidate paths` | 7878 | The paths where a local source module can be: 12 stems (`pdir/spec`, `pdir/spec/lib`, one, two and three folders up, `../lib`, `../../main/ridgun/lib`, `../../main/ridgun`, `src/main/ridgun/lib`, `src/main/ridgun`, `src/main/ridgun/spec/lib`, `spec`), each followed by its `/mod` (`with folder entries`, 1.1.17; up to 1.1.16 only `pdir/spec/mod`), each with the source extensions. An import that names its file with a source extension finds it under either name; a library extension is left as it is. | 48 paths. |
-| `read local rg module raw` | 7883 | The text of the first candidate path that has one, or "". | Up to 48 file reads on a miss. |
-| `read local rg module` | 7887 | Reads the module with the spec as written; when that gives "", with the spec after `norm spec path` (alternatives on the first result; 1.1.12 joins `read local rg fallback`). | Up to 96 file reads on a miss. |
-| `find local rg module raw` | 7970 | The first candidate path that has a text, or "". | Reads files as `read local rg module raw`. |
-| `find local rg module path` | 7974 | The path of a local module: spec as written, then normalised when the first gives "" (1.1.12 joins `find local rg fallback`). | Reads the files again, also when `read local rg module` has just read them. |
+| `read local rg module` | 7896 | The text of `find local rg module`. | Up to 96 file reads on a miss. |
+| `find local rg module` | 7891 | A module of the project: the first candidate path that has a text (`local rg candidate paths`), with the spec as written, then after `norm spec path`; its path and its text, or ("", ""). 1.1.39 joins `read local rg module raw`, `find local rg module raw` and the two fallbacks. | Up to 96 file reads on a miss. |
+| `find local rg module path` | 7967 | The path of `find local rg module`. | Reads the files as `find local rg module`. |
 | `has local rg module` | 7892 | True when `read local rg module` gives a text. | Reads the whole module to give a Bool. |
 | `dep subdir paths` | 7687 | For each package folder `d` under `deps_base`: a library spec gives `d/target/bundles`, `d/target`, `d` with the library extensions; any other spec gives those and `d/src/main/ridgun/lib`, `d/src/main/ridgun`, `d/src/main/ridgun/spec/lib` with the source extensions. | Waits: several `::` joins after the recursive call. Depth = number of package folders. 6 or 12 paths for each package. |
 | `first slash idx` | 7762 | Index of the first `/` from `pos`, or -1. | |
@@ -851,8 +850,9 @@ A build is in a project when the current folder has a `build.ridgun`. In a proje
 | `undeclared entries` | 8093 | The entries that are not in the declared list. | Waits: `[e] :: (rec)`. One `list contains` walk for each entry. |
 | `every place paths` | 8099 | For each place: `place/spec` with the module extensions, then the paths in every folder of the place. | Waits: joins after the recursive call. One `list dir` for each place. |
 | `hidden message for` | 8080 | With a package: "module ... is in the package ..., which build.ridgun does not list in its dependencies; add it with 'stable add ...'". Without a package and without a path: "". With a path only: "module ... was found at ..., outside the dependencies of build.ridgun; ...". | |
-| `resolve rglib bundle raw` | 7849 | Gives the text of the library bundle of a spec, or "". `import prelude` gives "". A library spec: local places first (the stem, `pdir`, `target/bundles`, `build`, `target`, `dist`, `lib`), then the packages. Any other spec: the packages first, then the local places (also `pdir/lib`, `src/main/ridgun/lib`). | Builds the whole list of candidate paths (with `all deps base paths`) before it reads the first file. |
-| `resolve rglib bundle` | 7860 | Resolves the bundle with the spec as written; when that gives "", with the spec after `norm spec path` (1.1.12 joins `resolve rglib bundle fallback`). | |
+| `rglib bundle candidates` | 7849 | The places of the bundle or module of a package that a spec names. A library spec: local places first (the stem, `pdir`, `target/bundles`, `build`, `target`, `dist`, `lib`), then the packages. Another spec: the packages, then the local places. (Up to 1.1.38 `resolve rglib bundle raw`, which read them.) |  |
+| `resolve rglib bundle` | 7868 | The text of `find rglib bundle`. |  |
+| `find rglib bundle` | 7861 | A bundle or a module of a package: `try read candidate` over `rglib bundle candidates`, with the spec as written, then after `norm spec path`; ("", "") for `import prelude`. | One file read for each place tried. |
 | `resolve rglib clean` | 7896 | `import prelude`: "". A library spec: the bundle. A spec with a local source module: "". Else the bundle. | `has local rg module` reads the local module to decide. |
 | `rglib trim lead` | 7623 | Drops spaces, tabs and carriage returns at the start. | |
 | `rglib trim trail` | 7629 | Drops spaces, tabs and carriage returns at the end. | |
@@ -873,7 +873,7 @@ A build is in a project when the current folder has a `build.ridgun`. In a proje
 | `append rglib from line` | 8208 | A line that starts with `import `: parses its spec and adds the module. Any other line: no change. | |
 | `append rglib after deps` | 8127 | Adds the library text after the texts of its own imports. | |
 | `has same dir rglib` | 7933 | True when a library bundle of the spec is in `pdir`. | Reads the whole bundle to give a Bool. |
-| `append rglib resolved mod` | 8131 | No text: `append rglib unresolved` with the message of `hidden import message`. With a text: scans the imports of the library first (their texts go before it), then adds the library. | Recursion through `scan rglib imports state`: depth = depth of the import chain. |
+| `append rglib resolved mod` | 8131 | Scans the imports of the library first (their texts go before it), then adds the library. A text is always given (`append rglib found`); an import found nowhere goes to `append rglib not found`. | Recursion through `scan rglib imports state`: depth = depth of the import chain. |
 
 ## An import found in two packages (FR-COMP-028) (lines 5347-5646)
 `import util` that is not a module of the project is looked for in the installed packages. Written with its package first (`import pk.util`, or a package folder named as the module) it names one file. Written without it, every package folder is searched: when two of them have the module, the import is an error that names both, as in Haskell; the compiler does not pick one. The folders are those of the first place that has the module (the project's `.stable/deps` comes before `~/.omni/lib`). The section also has the scan of a source text for imports, the loading of a program with its modules and libraries, and the prelude.
@@ -886,10 +886,29 @@ The 11 declarations at lines 5595-5642 are text inside the string literal of `pr
 | `ambiguous in bases` | 8152 | For each base: when the module is found directly, in the package named as its root, or by its qualified path, gives [] (not ambiguous). Else lists the package folders that have it and decides with alternatives on that list: none tries the other bases, one gives [], two or more are given (1.1.12 joins `ambiguous in base`). | Up to three path searches for each base, then one search for each package folder; each search reads files. |
 | `packages with module` | 8087 | The package folders of a base that have the module. | Tail call; appends to an accumulator. One path search (file reads) for each package folder. |
 | `ambiguous import message` | 8140 | "import ... is ambiguous: the packages 'a' and 'b' both have it; write the package first, as in 'import a.spec'". With fewer than two names: "import ... is ambiguous". | |
-| `append rglib ambiguous or ext` | 8145 | No ambiguous packages: resolves the bundle and adds it (`append rglib resolved mod`). Else adds to the text the source of a function `__syntax_error__` that carries the message. | |
+| `append rglib not found` | 8145 | An import found nowhere: no two packages have it, `append rglib unresolved` with the message of `hidden import message`; else adds the source of a function `__syntax_error__` that names the two packages. (Up to 1.1.38 `append rglib ambiguous or ext`, which also read the bundle.) |  |
 | `append rglib unresolved` | 8067 | No message: adds the source of `fn :: unresolved import => Int`, which calls `__missing_import__` with the spec. With a message: adds the source of a function `__syntax_error__` with it. | |
-| `append rglib local or ext` | 8178 | No local source: `append rglib ambiguous or ext`. With a local source: scans its imports first, then adds its text. | Recursion through `scan rglib imports state`: depth = depth of the import chain. |
-| `append rglib if unseen` | 8187 | `import prelude` or a spec already seen: no change. Else marks the spec as seen. A bundle in the same folder: resolves and adds it. Else reads the local source and goes on in `append rglib local or ext`. | Put-back: `[clean_spec] :: seen` (the list of specs seen, from a parameter). `has same dir rglib` reads the bundle, then `resolve rglib bundle` reads it again. One `list contains` walk. |
+| `append rglib if unseen` | 8202 | `import prelude`, or an import whose place (folder and spec) was read: no change. Else finds its file (`find rglib import`) and goes on in `append rglib found`. A module is known by its file (ADR-0030 point 6, 1.1.39): up to 1.1.38 it was known by its spec and by the names in `module ::` lines, so a module of a package read through the bundle and through its path was read twice (RG-132, FINDINGS A119). |  |
+| `find rglib import` | 8180 | The file of an import and its text, in the order of 1.1.38: a bundle beside the importer (`has same dir rglib`, then `find rglib bundle`), a module of the project (`find local rg module`), else `find rglib in package`. | File reads, as the finders. |
+| `find rglib in package` | 8187 | No two packages have the module: `find rglib bundle`. Else ("", ""): the import is ambiguous, said by `append rglib not found`. |  |
+| `append rglib found` | 8207 | Nothing found: a module of that name already read answers it, else `append rglib not found`. Found: its place and spec are marked; a file already read (`path key`) adds nothing; else the file is marked, a bundle marks the files it holds (`held file keys`) and leaves out those read before (`without held files`), and `append rglib resolved mod` adds it. |  |
+| `import place key` | 8216 | The key of the place of an import, its folder and its spec: the same place names the same file, so it is looked for once. |  |
+| `is bundle path` | 8224 | True for a path with the extension of a library (`library exts`). |  |
+| `bundle folder` | 8227 | The folder of the package of a bundle: `<dir>/<P>.ridgunlib` gives `<dir>/<P>`, where `stable deps` puts the package (FR-COMP-029 point 2). |  |
+| `held file keys` | 8230 | A bundle: adds the key of each file it holds (`@__rg_mod_enter__ <name> "<file>"`, the file `<bundle folder>/<file>`). Another file: nothing. | One pass over the text. |
+| `held file keys from` | 8235 | The lines of the text, from `pos`. | Tail call. |
+| `held file keys at` | 8240 | One line: its file (`held file of`) adds its key; "" adds nothing. | Tail call. |
+| `without held files` | 8246 | A bundle: its text without the files it holds that were read before (`cut held files`). Another file: its text. |  |
+| `cut held files` | 8253 | Walks the lines: `chunk` is the start of the text kept and not yet added, `depth` how deep the line is in a file left out. A file left out goes with the files entered inside it, which were read with it. | Tail call; one slice for each part kept, so a bundle with nothing to leave out costs no copy. |
+| `cut held line` | 8259 | One line of `cut held files`: an enter or exit marker changes the depth; an enter marker of a file read before starts a part left out. |  |
+| `held file of` | 8271 | The file of a line `@__rg_mod_enter__ <name> "<file>"` (`marker path`, the lexer's), else "". |  |
+| `next line start` | 8276 | The position after the line that ends at `e`, at most the length of the text. |  |
+| `path key` | 8283 | A path without its `.` and `..` parts and with `//` made one: one file is one key, whatever folders the import went through. |  |
+| `path lead` | 8286 | "/" for an absolute path, else "". |  |
+| `path parts` | 8291 | The parts of a path between its `/`. | Appends to an accumulator. |
+| `kept path parts` | 8298 | The parts kept, the last first: `.` and empty parts go, `..` takes away the part before it (`path part up`). | Tail call. |
+| `path part up` | 8305 | `..` over the parts kept: the last part goes; with none, or a `..` last, the `..` is kept. |  |
+| `joined path` | 8311 | The parts joined with `/`. |  |
 | `fst str seen` | 7915 | The text of a pair (text, seen). | |
 | `skip line spaces` | 7135 | Index of the first character from `p` that is not a space or a tab, up to `end_p`. | |
 | `line starts with import` | 7918 | True when the line, after its spaces, starts with `import ` and has more than 7 characters. | Compares character codes; no slice. |

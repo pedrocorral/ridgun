@@ -166,17 +166,10 @@ Builds the tables the lowering reads: record fields and their positions, fields 
 
 ## Local Variable Collection & RMM2 Liveness Helpers (lines 1197-1296)
 Lists the names a function binds (its slots) and the names an expression mentions (for the memory manager: which locals are still used).
+The functions that list the names a function binds (`collect pat vars`, `collect cases all locals` and the others) are in `typecheck.ridgun` since 1.1.39, with the shadowing of built-ins that needs them (docs/compiler/typecheck.md); the lowering reaches them through its import of `typecheck`.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `collect pat vars` | 1943 | Adds the variables a pattern binds to a list without repeats. | `add unique str` for each name. |
-| `collect pat list vars` | 1951 | `collect pat vars` over a list. | |
-| `add bound var` | 1955 | Adds a name unless it is `_`. | |
-| `collect expr bound vars` | 1975 | Adds the names an expression binds: the target of an index assignment, the lets of a block, the names of a `where`; then visits the children. | Walks the expression. |
-| `collect expr list bound vars` | 1981 | The same over a list. | |
-| `collect stmt list bound vars` | 1959 | Adds the names bound by the statements of a block and inside their expressions. | |
-| `collect where list bound vars` | 1970 | Adds the names bound by `where` bindings. | |
-| `collect cases all locals` | 1985 | Gives every local of a function: pattern variables, names bound in guards and bodies, over all clauses. | Walks the function. The list has no repeats, so each addition walks it. |
 | `cmm expr vars` | 3531 | Adds every name an expression mentions: variables, call names, index-assignment targets. For `__record_update__` the call name is not added; for `__unpack2__` only the single argument is visited. | Walks the expression. |
 | `cmm expr list vars` | 3512 | The same over a list. | |
 | `cmm stmts vars` | 3516 | Adds the names mentioned by the values of statements, and the target of an index assignment. | The name bound by a let is not added. |
@@ -274,11 +267,11 @@ Names of internal helpers, and the lowering of the `:tensor-...:` helper calls a
 | `lower bitwise hadamard` | 5636 | Lowers both tensors to sp and sp+1, the code to sp+2, and emits the call `tensor_elem_op`. | |
 
 ## Agents (lines 1961-2256; the source has no section comment here)
+`is agent call name` and `is shadowable builtin name` are in the registry since 1.1.39 (docs/compiler/builtins.md); `shadow builtins` is in `typecheck.ridgun` (ADR-0008 point 5: the type checker reads the program with the same renaming as the lowering).
 Lowers the agent operations. An agent value is a tuple of three: the step function and two mailboxes (builtin 1 makes a mailbox). The state of the agent is a tuple (mode, data) kept in the second mailbox; each operation takes it out with builtin 32 (receive) and puts it back with builtin 50 (send). Modes seen in the code: 1 plain function, 3 heavy function run as a job, 4 function of arity 2, 5 sink without state, 6 sink with state, 2, 7 and 8 stateful, 0 stopped. Lines 1985-1988 (FR-COMP-009): mode 7 when the step returns (new state, reply), 8 when it returns the new state which is also the reply, 2 when the compiler cannot see the step (a lambda, a function passed as a value) and the result is read with the run-time rule. Other builtins used: 57 (start a job), 58 (job ready), 59 (wait for a job), 96, 97, 98, 99.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is agent call name` | 2483 | Comment: a call of the agent model: the forms `agent` and `agent sink`, or a built-in of agents (`is agent builtin`, the registry). | |
 | `agent fn mode` | 4654 | Gives the mode of a stateless agent from its function expression: 3 when the function is heavy and not a local; 4 when it is a named function of arity 2; otherwise 1. | |
 | `stateful step mode` | 4694 | Gives the mode of a stateful agent from the mark `:stform:<k>:<name>` of its step, k being the number of arguments already applied; 2 when the step is a local or another expression. | |
 | `typed step mode` | 4680 | When the mode is 2, reads the form the type checker recorded as `:agstep:<name>:<k>` (RG-115) for a lambda or a function value; otherwise keeps the mode. | Reads the mark with `env tensor kind` (line 5256). |
@@ -686,15 +679,6 @@ The runtime builtin (id 13) parses correctly but tags its result without heap-bo
 | `has fndef named` | 2340 | Gives True when a function of the list has the name. | |
 | `with s2i helper` | 2437 | Adds the helper functions unless `__rg_s2i_wide` is already there. | `fns :: helper` builds the list once. |
 | `add s2i ref` | 7289 | Stores in the references map that `str_to_int` refers to the helper, so that the helper is reached when `str_to_int` is used. | |
-| `is shadowable builtin name` | 2005 | Gives True when the name is a builtin (`builtin call id`), a built-in function of the registry (`is builtin fn`) or an agent call name. | |
-| `shadowed builtin names` | 2008 | Gives the functions of the program named like a builtin. ADR-0008: a user definition shadows a builtin of the same name. | Not a tail call. |
-| `shadow name` | 1925 | Gives `__user__` and the name when the name is in the set and is not a local of the clause; the name otherwise. | `list contains` on the locals. |
-| `shadow expr` | 1933 | Renames every variable and every called name of an expression with `shadow name`, with the locals of the clause. | Patterns and bound names are not renamed. |
-| `shadow exprs` | 1930 | Same for a list of expressions. | |
-| `shadow cases` | 1992 | Renames inside the guards and the body of each clause (`shadow case`, with all the locals of the clause from `collect cases all locals`); the patterns stay. | Not a tail call. |
-| `shadow case` | 1938 | Builds one clause with its guards and its body renamed (`shadow expr` with the set of names and the locals); the patterns stay. | |
-| `shadow fndefs` | 1996 | Renames each function and its clauses. | Walks the whole program. Not a tail call. |
-| `shadow builtins` | 2014 | Renames the definitions and every call of the shadowed names before lowering; with no shadowed name, gives the functions back as they are. | |
 
 ## Processor operations (FR-COMP-034, ADR-0017) (lines 4809-4853)
 

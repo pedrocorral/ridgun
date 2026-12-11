@@ -1314,6 +1314,92 @@ fn :: main => ()
 EOF
 refuses "body has type (Int => Int), expected Int"
 
+# ── A module of a package is its file, read from the bundle or from the folder (ADR-0030 point 6) ──
+# `stable deps` and `stable dev link` put a package in `.stable/deps` twice: its bundle
+# `kit.ridgunlib` and its folder `kit/`. The bundle holds each file of the package between its
+# enter and exit markers, with the file's path in the package. `import kit` reads the bundle and
+# `import kit/server/srv` finds the file in the folder: one module, read once. Up to 1.1.38 the
+# loader knew an import by its spec, so `srv` and the files it imports were read twice (every
+# function a duplicate), and in the other order `import kit` was not read at all, because `srv`
+# says `module :: kit` (RG-132, FINDINGS A119). The bundle is made by the compiler under test.
+
+# kit_package <case folder>: the bundle and the folder of the package `kit` in .stable/deps.
+kit_package() {
+  mkdir -p "$1/kitsrc/src/main/ridgun/lib/kit/base" "$1/kitsrc/src/main/ridgun/lib/kit/server" "$1/.stable/deps"
+  cat > "$1/kitsrc/src/main/ridgun/lib/kit.ridgun" <<'EOF'
+module :: kit
+
+import kit/base/words
+import kit/server/srv
+
+export kit/base/words
+export kit/server/srv
+
+fn :: kit greet String => String
+      kit greet s =  "hello " + (shout s)
+EOF
+  cat > "$1/kitsrc/src/main/ridgun/lib/kit/base/words.ridgun" <<'EOF'
+module :: kit
+
+fn :: shout String => String
+      shout s =  s + "!"
+EOF
+  cat > "$1/kitsrc/src/main/ridgun/lib/kit/server/srv.ridgun" <<'EOF'
+module :: kit
+
+import kit/base/words
+
+fn :: serve name String => String
+      serve name s =  "serving " + (shout s)
+EOF
+  printf 'fn :: project name => String\n      project name =  "app"\n\nfn :: dependencies => [String]\n      dependencies =  ["kit"]\n' > "$1/build.ridgun"
+  (cd "$1/kitsrc" && "$ridgunc" build --lib src/main/ridgun/lib/kit.ridgun -o "$1/.stable/deps/kit.ridgunlib" --quiet > "$1/lib.log" 2>&1) || { echo "FAIL  $name: the bundle of kit did not build"; cat "$1/lib.log"; failed=1; }
+  cp -r "$1/kitsrc" "$1/.stable/deps/kit"
+}
+
+new a_module_of_a_package_read_through_its_bundle_and_then_its_path_is_read_once
+kit_package "$PWD"
+cat > main.ridgun <<'EOF'
+import kit
+import kit/server/srv
+
+fn :: main => ()
+      main =  echo (kit greet "x") (serve name "y")
+EOF
+runs "hello x! serving y!"
+
+new a_module_of_a_package_read_through_its_path_and_then_its_bundle_is_read_once
+kit_package "$PWD"
+cat > main.ridgun <<'EOF'
+import kit/server/srv
+import kit
+
+fn :: main => ()
+      main =  echo (kit greet "x") (serve name "y")
+EOF
+runs "hello x! serving y!"
+
+# As reported: a module of the program imports the package too.
+new a_module_of_a_package_imported_by_path_beside_a_module_that_imports_the_package_is_read_once
+kit_package "$PWD"
+cat > m.ridgun <<'EOF'
+module :: m
+
+import kit
+
+fn :: greeting => String
+      greeting =  kit greet "x"
+EOF
+cat > main.ridgun <<'EOF'
+import kit
+import kit/server/srv
+import m
+
+fn :: main => ()
+      main =  echo greeting (serve name "y") (shout "z")
+EOF
+runs "hello x! serving y! z!"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

@@ -1,0 +1,13 @@
+-- @tests TS-COMP-005
+-- aspect: errors, neighbours
+-- case: a list written as a pattern (`["a", x]`) is a syntax error that names its `[`: a list is matched with `[]` and `(x:xs)`; up to 1.1.38 it said "case #0 has 5 pattern(s), expected 1" (RG-005)
+-- source: FINDINGS A120; docs/lang/spec.md (what binds is a name or a pattern; cons-pattern matching); ADR-0034
+-- expect-build-error: main.ridgun:10:9: '[' cannot be a pattern
+
+fn :: m [String] => Int
+      m []     =  0
+      m (_:xs) =  m xs
+      m ["a", x] =  1
+
+fn :: main => ()
+      main =  echo (m ["a", "b"])

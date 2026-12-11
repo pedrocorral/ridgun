@@ -11,18 +11,18 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `lexer.md` | `src/main/ridgun/lib/lexer.ridgun` | 51 | Text to tokens |
 | `ast.md` | `src/main/ridgun/lib/ast.ridgun` | 12, and every type but `RFuseTok` | The types of the program tree, tokens, native instructions |
 | `alternatives.md` | `src/main/ridgun/lib/alternatives.ridgun` | 25 | Alternatives on the parameters of a function are its clauses: the one rule for the lowering, `--strict` and `stable format` (FR-COMP-038 Alternatives 12) |
-| `builtins.md` | `src/main/ridgun/lib/builtins.ridgun` | 25 | The one registry of the built-ins (ADR-0033): the functions with their arity, the types, the constructors, the internal forms and the words of the grammar |
+| `builtins.md` | `src/main/ridgun/lib/builtins.ridgun` | 29 | The one registry of the built-ins (ADR-0033): the functions with their arity, the types, the constructors, the internal forms and the words of the grammar |
 | `target.md` | `src/main/ridgun/lib/target.ridgun` | 9 | The one description of each target (ADR-0032 rule 4): its system and processor (`sys os`, `sys arch`), the file the build writes, the LLVM triple and layout. |
 | `rtentries.md` | `src/main/ridgun/lib/rtentries.ridgun` | 17 | The numbers of the entries of the runtime that the back ends call: the slots of the jump table of x86-64 and ARM64, the exports of WebAssembly (FINDINGS E12) |
 | `names.md` | `src/main/ridgun/lib/names.ridgun` | 13 | The one map from a name to a value (`RNameMap V`, a level tree in the order of the texts of the names): every set and map by name of the compiler |
-| `parser.md` | `src/main/ridgun/lib/parser.ridgun` | 1 296 | Tokens to the program: declarations, expressions, modules and imports, libraries, the prelude, `arch ::` and `idem ::`, the step that repeats and its report (`ridgunc steps`), the loops that write in place and ask |
-| `typecheck.md` | `src/main/ridgun/lib/typecheck.ridgun` | 436 | Types, the strict mode, tensor facts |
+| `parser.md` | `src/main/ridgun/lib/parser.ridgun` | 1 315 | Tokens to the program: declarations, expressions, modules and imports, libraries, the prelude, `arch ::` and `idem ::`, the step that repeats and its report (`ridgunc steps`), the loops that write in place and ask |
+| `typecheck.md` | `src/main/ridgun/lib/typecheck.ridgun` | 457 | Types, the strict mode, tensor facts |
 | `infer.md` | `src/main/ridgun/lib/infer/mod.ridgun` | 41 | Types found by unification (ADR-0029): unknowns, unify, restrict, instantiate, the one default |
 | `type-inference-inventory.md` | `src/main/ridgun/lib/typecheck.ridgun` | – | The special cases of the type checker that ADR-0029 replaces with inference, one row each (2026-12-08, 1.1.23) |
 | `names-inventory.md` | `src/main/ridgun/lib/parser.ridgun` | – | The special cases of how the words of a body are read as names, one row each, and the three rules that replace them (2026-12-08, 1.1.25; FINDINGS A61, A62) |
 | `backend-inventory.md` | `src/main/ridgun/lib/llvm.ridgun` and the other backends | – | The special cases of the backends, one row each, and the ADR-0032 rule that replaces each (2026-12-08, 1.1.25) |
 | `analyzer.md` | `src/main/ridgun/lib/analyzer.ridgun` | 101 | Parallel safety, moves, cost tiers |
-| `compiler.md` | `src/main/ridgun/lib/compiler.ridgun` | 967 | Lowering to native instructions, memory passes (borrow, move, shared rebuilds), reachability, build drivers, fused loops, processor operations |
+| `compiler.md` | `src/main/ridgun/lib/compiler.ridgun` | 949 | Lowering to native instructions, memory passes (borrow, move, shared rebuilds), reachability, build drivers, fused loops, processor operations |
 | `fuse.md` | `src/main/ridgun/lib/fuse/` (5 files) | 291 | Fused loops over tensors (FR-COMP-031, FR-COMP-036): the module `fuse`, one file for each phase (1.1.18, ADR-0026) |
 | `llvm.md` | `src/main/ridgun/lib/llvm.ridgun` | 221 | Native instructions to LLVM IR; the build script and its cache of objects |
 | `x86_64.md` | `src/main/ridgun/lib/x86_64.ridgun` | 175 | The pure x86-64 encoder and the old runtime blob |

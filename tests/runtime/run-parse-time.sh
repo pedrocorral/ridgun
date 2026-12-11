@@ -62,6 +62,11 @@
 #      between 0 and 10`, `m.scale twice x`): 1000 and 2000 (1.1.38, FINDINGS E18, A57: the reader
 #      puts the names of the module written before a word in the table of each reading, `rd
 #      qualified entries`). The same bound of time, and of memory as in 5; the program prints the sum.
+#  15. The phase "load source and imports" of a program of N modules that each import the package
+#      `kit` (its bundle and its folder in .stable/deps) and its module `kit/server/srv` by path:
+#      100 and 200 modules (ADR-0030 point 6, 1.1.39: the loader finds the file of each import
+#      before it decides, and keeps the place of an import so that it looks for it once). The same
+#      bound of time, and of memory as in 5; the program prints the total.
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -438,6 +443,38 @@ EOF
   }'
 }
 
+# gen_pkg <n> <dir>: the package `kit` in <dir>/.stable/deps (its bundle, made by the compiler under
+# test, and its folder), and N modules that each import `kit` and `kit/server/srv`; `main` imports them.
+gen_pkg() {
+  mkdir -p "$2/kitsrc/src/main/ridgun/lib/kit/base" "$2/kitsrc/src/main/ridgun/lib/kit/server" "$2/.stable/deps"
+  printf 'module :: kit\n\nimport kit/base/words\nimport kit/server/srv\n\nexport kit/base/words\nexport kit/server/srv\n\nfn :: kit greet String => String\n      kit greet s =  "hello " + (shout s)\n' > "$2/kitsrc/src/main/ridgun/lib/kit.ridgun"
+  printf 'module :: kit\n\nfn :: shout String => String\n      shout s =  s + "!"\n' > "$2/kitsrc/src/main/ridgun/lib/kit/base/words.ridgun"
+  printf 'module :: kit\n\nimport kit/base/words\n\nfn :: serve name String => String\n      serve name s =  "serving " + (shout s)\n' > "$2/kitsrc/src/main/ridgun/lib/kit/server/srv.ridgun"
+  printf 'fn :: project name => String\n      project name =  "app"\n\nfn :: dependencies => [String]\n      dependencies =  ["kit"]\n' > "$2/build.ridgun"
+  (cd "$2/kitsrc" && timeout 300 "$ridgunc" build --lib src/main/ridgun/lib/kit.ridgun -o "../.stable/deps/kit.ridgunlib" --quiet > ../lib.log 2>&1)
+  cp -r "$2/kitsrc" "$2/.stable/deps/kit"
+  awk -v n="$1" -v d="$2" 'BEGIN {
+    for (i = 1; i <= n; i++) {
+      f = d "/m" i ".ridgun"
+      print "module :: m" i > f
+      print "" > f
+      print "import kit" > f
+      print "import kit/server/srv" > f
+      print "" > f
+      print "fn :: f" i " Int => Int" > f
+      print "      f" i " x =  x + (str len (kit greet \"a\")) + (str len (serve name \"b\"))" > f
+      close(f)
+    }
+    f = d "/main.ridgun"
+    for (i = 1; i <= n; i++) print "import m" i > f
+    print "" > f
+    line = "      main =  echo (0"
+    for (i = 1; i <= n; i++) line = line " + (f" i " 0)"
+    print "fn :: main => ()" > f
+    print line ")" > f
+  }'
+}
+
 parse_ms() {
   phase=${4:-parse}
   best=0
@@ -640,6 +677,15 @@ tl=$(parse_ms qual2000 main.ridgun prog)
 check "names written with their module" 1000 2000 "$ts" "$tl" qual1000/prog.log qual2000/prog.log
 prints "names written with their module" qual2000/prog 224000
 memory "names written with their module" 1000 2000 "$(peak_kb qual1000 main.ridgun)" "$(peak_kb qual2000 main.ridgun)"
+
+# 15. Many modules that import one package by its bundle and by a path (1.1.39, FINDINGS A119).
+gen_pkg 100 pkg100
+gen_pkg 200 pkg200
+ts=$(parse_ms pkg100 main.ridgun prog "load source and imports")
+tl=$(parse_ms pkg200 main.ridgun prog "load source and imports")
+check "imports of one package by its bundle and its path" 100 200 "$ts" "$tl" pkg100/prog.log pkg200/prog.log
+prints "imports of one package by its bundle and its path" pkg200/prog 3600
+memory "imports of one package by its bundle and its path" 100 200 "$(peak_kb pkg100 main.ridgun)" "$(peak_kb pkg200 main.ridgun)"
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"

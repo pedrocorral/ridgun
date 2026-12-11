@@ -1044,6 +1044,7 @@ Ridgun provides typed actor-style agents (`Agent In Out` and fire-and-forget `Si
 | `idem :: <name> => SinkAgent In S` | Top-level function without arguments (FR-COMP-035) | The one sink agent of the program: the body runs at the first call, every caller gets the same agent, and its messages are handled when `main` ends. `agent ::` and `with agent` were removed in 1.0.54 |
 | `send <msg> to <ag>` | `In (Agent In Out) => ()` | Enqueue a message asynchronously |
 | `ask <msg> to <ag>` | `In (Agent In Out) => Out` | Send a message and wait for this caller's reply |
+| `ask <ag> <msg...>` | `(Agent In Out) In => Out` | The same, the agent first (FR-COMP-009 point 2). A function or operator of the program that fits is called instead of a form: `ask "abc" 1` with a declared `ask String Int => Int` calls it |
 | `receive from <ag>` | `(Agent In Out) => Out` | Wait for and return the next reply for the calling thread |
 | `try receive from <ag>` | `(Agent In Out) => Maybe Out` | Non-blocking poll returning `Some v` or `Nothing` |
 | `stop <ag>` / `agent alive <ag>` | `Agent => ()` / `Agent => Bool` | Gracefully stop an agent or check if it is still running |

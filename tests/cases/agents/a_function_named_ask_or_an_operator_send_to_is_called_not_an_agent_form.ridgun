@@ -1,0 +1,32 @@
+-- @tests TS-COMP-009
+-- case: a function of the program named `ask` and an operator `send _ to _` are called where they fit; the forms of agents do not take them (up to 1.1.38 both were read as agent forms, RG-133)
+-- source: FINDINGS A118; ADR-0031 rule 3 (a declared name that fits wins over a form); FR-COMP-009 point 2
+-- aspect: result, context, neighbours
+-- what each aspect checks:
+--   result: `ask "abc" 1` gives 4 and `send 3 to 4` gives 12, what the program's functions give
+--   context: a prefix function of the one word `ask`, an operator of the words `send` and `to`, in `echo` and bound to a name
+--   neighbours: a function whose name begins with `ask` (`ask twice`) is its own name, the longer name that fits
+-- expect-output:
+--   4
+--   12
+--   8
+--   14
+
+fn :: ask String Int => Int
+      ask s n =  (str len s) + n
+
+op :: send Int to Int => Int
+      send a to b =  a * b
+
+fn :: ask twice Int => Int
+      ask twice n =  n * 2
+
+fn :: main => ()
+      main =
+        echo (ask "abc" 1)
+        echo (send 3 to 4)
+        x = ask twice 4
+        echo x
+        y = send 2 to 7
+        echo y
+

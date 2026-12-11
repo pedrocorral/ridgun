@@ -38,6 +38,8 @@ Type declared here: `RBuiltinFn = BuiltinFn String Int` (line 15): the spelling 
 | `is builtin ctor` | 120 | A primitive type used as a conversion, or a constructor the runtime gives. | |
 | `is runtime ctor` | 125 | `True`, `False`, `Some`, `Nothing`, `Linux`, `MacOS`, `Windows`, `X86_64`, `Arm64`. | |
 | `is grammar word` | 146 | The words the grammar reads (ADR-0033 rule 4): `to`, `in`, `as`, `with`, `not`, `and`, `or`, `xor`, `out`, `otherwise`, `agent`, `send`, `ask`. Such a word heads its own form: it is never the operand moved before a name, and a word left alone is never taken as a name of a module not seen. | Clauses on the text. |
+| `form operation` | 227 | The operation a form of one word is when written with `to`: `send` gives `send_to`, `ask` gives `ask_to`, any other word itself. The reader gives it (`rd read form`, 1.1.39, RG-133). |  |
+| `form prefix operation` | 234 | The operation of a form written with the agent first and no `to`: `ask` gives `ask_to` (FR-COMP-009 point 2), any other word "". |  |
 | `begins statement` | 164 | `echo`, `send`, `ask`: a line that begins with one is a statement, never the head of a guard. | |
 
 ## The facts of the phases (lines 174-423)
@@ -60,6 +62,8 @@ Moved from typecheck.ridgun and compiler.ridgun in 1.1.30 (TASK-0118): one table
 | `builtin zero arg id` | 369 | Maps the built-ins of no operand (moved from compiler.ridgun in 1.1.30, without `mailbox` and `channel`) that take no argument to builtin ids: 0 to 7, 70, 72, 73, 86, 100 to 102. Gives -1 for any other name. | `mailbox`, `new_mailbox`, `channel`, `new_channel` all give 1. |
 | `is heavy builtin` | 390 | The 12 built-ins that may wait (on the clock, a file, a process, a mailbox). Up to 1.1.29 the compiler's list also held 13 names no phase makes and no program can call, and the form `ask` (now `is heavy call name`). | |
 | `is agent builtin` | 406 | The 9 built-ins of the agent model. | |
+| `is agent call name` | 535 | A call of the agent model: the forms `agent` and `agent sink`, or a built-in of agents (`is agent builtin`, the registry). | |
+| `is shadowable builtin name` | 541 | True when the name is a call of the runtime (`builtin call id`), a function of the registry (`is builtin fn`) or a call of the agent model: a definition of the program with that name shadows it (ADR-0008 point 5, `shadow builtins`). Moved from compiler.ridgun in 1.1.39, where it asked `call id of`. |  |
 | `builtin value types` | 419 | Comment: the type of a built-in of no operand used as a value: the result of its type. Up to 1.1.29 a second list (`builtin local types`, typecheck.ridgun), with the aliases `mailbox` and `channel`. | |
 | `value types of` | 422 | The rows of the form `TyFun [] r`, as `r`. | |
 

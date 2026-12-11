@@ -3303,10 +3303,6 @@ fn :: lookup var arity [RArityEntry] String => Int
         | k == target => -1
         | otherwise => lookup var arity rest target
 
-fn :: expr list count [RExpr] => Int
-      expr list count []      =  0
-      expr list count (_:xs)  =  1 + (expr list count xs)
-
 fn :: template of [RArityEntry] String => [Bool]
       template of [] _ =  []
       template of ((ArityEntry k v t):rest) target =
@@ -3368,31 +3364,6 @@ fn :: norm map in call [RExpr] [RArityEntry] => RExpr
 fn :: pack send to msg [RExpr]     => RExpr
       pack send to msg (single:[]) =  single
       pack send to msg msgs        =  ETuple msgs
-
-fn :: finish send to norm String [RExpr] [RArityEntry] (Bool, [RExpr], RExpr) => RExpr
-      finish send to norm _ _ arities (True, msg_atoms, target) =
-        normed_msgs = norm expr list msg_atoms arities
-        ECall "send_to" [pack send to msg normed_msgs, norm expr target arities]
-      finish send to norm fn_name args arities (False, _, _) =  ECall fn_name (norm expr list args arities)
-
-fn :: split send to args [RExpr] [RExpr] => Bool [RExpr] RExpr
-      split send to args ((EVar "to"):target:[]) acc = (True, acc, target)
-      split send to args (x:xs) acc = split send to args xs (acc :: [x])
-      split send to args [] _ = (False, [], EUnit)
-
-fn :: finish ask prefix [RExpr]            [RArityEntry] => RExpr
-      finish ask prefix args               arities       =  args ->
-        | target:msg_atoms and (expr list count msg_atoms) > 0 =>
-          normed_msgs = norm expr list msg_atoms arities
-          ECall "ask_to" [pack send to msg normed_msgs, norm expr target arities]
-        | otherwise =>
-          ECall "ask" (norm expr list args arities)
-
-fn :: finish ask norm String [RExpr] [RArityEntry] (Bool, [RExpr], RExpr) => RExpr
-      finish ask norm _ _ arities (True, msg_atoms, target) =
-        normed_msgs = norm expr list msg_atoms arities
-        ECall "ask_to" [pack send to msg normed_msgs, norm expr target arities]
-      finish ask norm _ args arities (False, _, _) =  finish ask prefix args arities
 
 fn :: has placeholder arg [RExpr] => Bool
       has placeholder arg [] = False
@@ -3508,8 +3479,6 @@ fn :: norm call String  [RExpr] [RArityEntry] => RExpr
         | fn_name == "__pipe__" => norm pipe args args arities
         | fn_name == "agent" and (is sink arg start args) => norm agent sink (drop first expr args) arities
         | fn_name == "agent" => ECall "agent" (norm expr list args arities)
-        | fn_name == "send" => finish send to norm fn_name args arities (split send to args args [])
-        | fn_name == "ask" => finish ask norm fn_name args arities (split send to args args [])
         | fn_name == "map_in" or fn_name == "||map_in" => norm map in call args arities
         | fn_name == "map" or fn_name == "||map" => norm map call fn_name args arities
         | otherwise => ECall fn_name (norm expr list args arities)
@@ -5904,8 +5873,26 @@ fn :: rd read form String [RExpr] [String] RModCtx (RExpr => RExpr) (String => S
         ECall "agent" ([EVar "sink"] :: (rd read agent parts rest locals ctx sub resolve))
       rd read form "agent" items locals ctx sub resolve =  ECall "agent" (rd read agent parts items locals ctx sub resolve)
       rd read form name items locals ctx sub resolve =  (rd split at word "to" items []) ->
-        | (msg, []) => ECall name (rd read echo msg locals ctx sub resolve)
-        | (msg, target) => ECall name ((rd read echo msg locals ctx sub resolve) :: [EVar "to", rd read expr target locals ctx sub resolve])
+        | (msg, []) => rd form without to name (rd read echo msg locals ctx sub resolve)
+        | (msg, target) => ECall (form operation name) ((rd form message (rd read echo msg locals ctx sub resolve)) :: [rd read expr target locals ctx sub resolve])
+
+-- The message of a form written with `to`: none in a stage of a pipe (`v -> send to ag`), where the value
+-- of the pipe is the message and comes first (`norm pipe step`); one value, or a tuple of several.
+fn :: rd form message [RExpr] => [RExpr]
+      rd form message [] =  []
+      rd form message msgs =  [pack send to msg msgs]
+
+-- `send` and `ask` without `to`: `ask <agent> <msg...>` is the prefix form of `ask` (FR-COMP-009
+-- point 2), the agent first; anything else stays a call of the word, which no name has (the reader
+-- took a declared name that fits before the form, `rd form is name`). The form leaves the reader as
+-- its operation (`ask_to`, `send_to`), so no pass after it decides by the word: up to 1.1.38 the
+-- normalizer, which runs after the reading, made every call of `ask` an `ask_to`, a declared `ask`
+-- included ("'ask ... to' needs an agent, and the target is String", RG-133).
+fn :: rd form without to String [RExpr] => RExpr
+      rd form without to name (ag:msgs) =
+        | (form prefix operation name) != "" and (list len msgs) > 0 => ECall (form prefix operation name) [pack send to msg msgs, ag]
+        | otherwise => ECall name ([ag] :: msgs)
+      rd form without to name [] =  ECall name []
 
 fn :: rd read agent parts [RExpr] [String] RModCtx (RExpr => RExpr) (String => String) => [RExpr]
       rd read agent parts [] _ _ _ _ =  []
@@ -7841,27 +7828,45 @@ fn :: declared path paths String => [String]
         | not in project => []
         | otherwise => entry path paths declared entries spec
 
-fn :: try read candidate paths [String] => String
-      try read candidate paths []       =  ""
-      try read candidate paths (p:ps)   =  (read file p) ->
-        | "" => try read candidate paths ps
-        | content => content
+-- The first candidate that has a text: its path and its text, ("", "") when none has. The loader of
+-- libraries needs both (a module is known by its file, ADR-0030 point 6); the text alone and the path
+-- alone are taken from it, so there is one reader of candidates.
+fn :: try read candidate [String] => String String
+      try read candidate []     =  ("", "")
+      try read candidate (p:ps) =  (read file p) ->
+        | "" => try read candidate ps
+        | content => (p, content)
 
-fn :: resolve rglib bundle raw String String => String
-      resolve rglib bundle raw pdir spec =
-        | is prelude spec spec => ""
+fn :: found path (String, String) => String
+      found path (p, _) =  p
+
+fn :: found text (String, String) => String
+      found text (_, t) =  t
+
+fn :: try read candidate paths [String] => String
+      try read candidate paths ps =  found text (try read candidate ps)
+
+fn :: rglib bundle candidates String String => [String]
+      rglib bundle candidates pdir spec =
         | is library spec spec =>
           dep_paths = (all deps base paths (stdlib deps bases pdir) spec) :: (declared path paths (strip module ext spec))
           stem = strip module ext spec
-          try read candidate paths ((with exts [stem, pdir + "/" + stem, "target/bundles/" + stem, "build/" + stem, "target/" + stem, "dist/" + stem, "lib/" + stem] (library exts)) :: dep_paths)
+          ((with exts [stem, pdir + "/" + stem, "target/bundles/" + stem, "build/" + stem, "target/" + stem, "dist/" + stem, "lib/" + stem] (library exts)) :: dep_paths)
         | otherwise =>
           dep_paths = (all deps base paths (stdlib deps bases pdir) spec) :: (declared path paths spec)
-          try read candidate paths (dep_paths :: (with exts ["target/bundles/" + spec, "build/" + spec, pdir + "/" + spec, pdir + "/lib/" + spec, spec, "target/" + spec, "dist/" + spec, "lib/" + spec, "src/main/ridgun/lib/" + spec] (library exts)))
+          (dep_paths :: (with exts ["target/bundles/" + spec, "build/" + spec, pdir + "/" + spec, pdir + "/lib/" + spec, spec, "target/" + spec, "dist/" + spec, "lib/" + spec, "src/main/ridgun/lib/" + spec] (library exts)))
+
+-- A bundle or a module of a package: its file and its text, the spec as written first, then with its
+-- dots as folders.
+fn :: find rglib bundle String String => String String
+      find rglib bundle pdir spec =
+        | is prelude spec spec => ("", "")
+        | otherwise => (try read candidate (rglib bundle candidates pdir spec)) ->
+          | (_, "") => try read candidate (rglib bundle candidates pdir (norm spec path spec))
+          | found => found
 
 fn :: resolve rglib bundle String String => String
-      resolve rglib bundle pdir spec =  (resolve rglib bundle raw pdir spec) ->
-        | "" => resolve rglib bundle raw pdir (norm spec path spec)
-        | content => content
+      resolve rglib bundle pdir spec =  found text (find rglib bundle pdir spec)
 
 -- Each place where a module file can be, and right after it the entry file of a module folder
 -- at that place (`<place>/mod`): a module that is a folder is found wherever a module that is
@@ -7881,14 +7886,15 @@ fn :: local rg candidate paths String String => [String]
         spec = strip ext len full_spec (ext of (source exts) full_spec)
         with exts (with folder entries [pdir + "/" + spec, pdir + "/" + spec + "/lib", pdir + "/../" + spec, pdir + "/../../" + spec, pdir + "/../../../" + spec, pdir + "/../lib/" + spec, pdir + "/../../main/ridgun/lib/" + spec, pdir + "/../../main/ridgun/" + spec, "src/main/ridgun/lib/" + spec, "src/main/ridgun/" + spec, "src/main/ridgun/" + spec + "/lib", spec]) (source exts)
 
-fn :: read local rg module raw String String => String
-      read local rg module raw pdir spec =
-        try read candidate paths (local rg candidate paths pdir spec)
+-- A module of the project: its file and its text, the spec as written first, then with its dots as
+-- folders.
+fn :: find local rg module String String => String String
+      find local rg module pdir spec =  (try read candidate (local rg candidate paths pdir spec)) ->
+        | (_, "") => try read candidate (local rg candidate paths pdir (norm spec path spec))
+        | found => found
 
 fn :: read local rg module String String => String
-      read local rg module pdir spec =  (read local rg module raw pdir spec) ->
-        | "" => read local rg module raw pdir (norm spec path spec)
-        | content => content
+      read local rg module pdir spec =  found text (find local rg module pdir spec)
 
 fn :: has local rg module String String => Bool
       has local rg module pdir spec =
@@ -7917,10 +7923,7 @@ fn :: line starts with import String Int Int => Bool
       line starts with import s start end_p =  (line decl kind (str slice s start end_p)) == 6
 
 fn :: try find candidate path [String] => String
-      try find candidate path []       =  ""
-      try find candidate path (p:ps)   =  (read file p) ->
-        | "" => try find candidate path ps
-        | otherwise => p
+      try find candidate path ps =  found path (try read candidate ps)
 
 fn :: mod alias marker String String => String
       mod alias marker "" _ = ""
@@ -7961,14 +7964,8 @@ fn :: extract line module name String Int Int => String
         | not (line starts with module s start end_p) => ""
         | otherwise => extract line mod after (rglib trim (str slice s start end_p))
 
-fn :: find local rg module raw String String => String
-      find local rg module raw pdir spec =
-        try find candidate path (local rg candidate paths pdir spec)
-
 fn :: find local rg module path String String => String
-      find local rg module path pdir spec =  (find local rg module raw pdir spec) ->
-        | "" => find local rg module raw pdir (norm spec path spec)
-        | found_p => found_p
+      find local rg module path pdir spec =  found path (find local rg module pdir spec)
 
 fn :: mod import marker String => String
       mod import marker "" = ""
@@ -8132,8 +8129,6 @@ fn :: append rglib after deps String String (String, [String]) => String [String
         (append rglib resolved acc2 mname lib_src, seen2)
 
 fn :: append rglib resolved mod String String String String [String] => String [String]
-      append rglib resolved mod pdir clean_spec "" acc seen1 =
-        append rglib unresolved clean_spec (hidden import message pdir clean_spec) acc seen1
       append rglib resolved mod pdir clean_spec lib_src acc seen1 =
         mname = mod name of spec clean_spec
         sub_pdir = child pdir for spec pdir clean_spec
@@ -8145,11 +8140,12 @@ fn :: ambiguous import message String [String] => String
         "import '" + spec + "' is ambiguous: the packages '" + a + "' and '" + b + "' both have it; write the package first, as in 'import " + a + "." + spec + "'"
       ambiguous import message spec _ =  "import '" + spec + "' is ambiguous"
 
-fn :: append rglib ambiguous or ext String String [String] String [String] => String [String]
-      append rglib ambiguous or ext pdir clean_spec [] acc seen1 =
-        lib_src = resolve rglib bundle pdir clean_spec
-        append rglib resolved mod pdir clean_spec lib_src acc seen1
-      append rglib ambiguous or ext _ clean_spec pkgs acc seen1 =
+-- An import found nowhere: an error that names the two packages that have it, else the one that hides
+-- it, else the import itself.
+fn :: append rglib not found String String [String] String [String] => String [String]
+      append rglib not found pdir clean_spec [] acc seen1 =
+        append rglib unresolved clean_spec (hidden import message pdir clean_spec) acc seen1
+      append rglib not found _ clean_spec pkgs acc seen1 =
         (acc + "\nfn :: __syntax_error__ => Int\n      __syntax_error__ = __syntax_error__ \"" + (ambiguous import message clean_spec pkgs) + "\"\n", seen1)
 
 fn :: ambiguous in bases [String] String => [String]
@@ -8178,25 +8174,144 @@ fn :: ambiguous import packages String String => [String]
         | is prelude spec spec => []
         | otherwise => ambiguous in bases (stdlib deps bases pdir) (norm spec path (strip module ext spec))
 
-fn :: append rglib local or ext String String String String [String] => String [String]
-      append rglib local or ext pdir clean_spec "" acc seen1 =
-        append rglib ambiguous or ext pdir clean_spec (ambiguous import packages pdir clean_spec) acc seen1
-      append rglib local or ext pdir clean_spec local_rg acc seen1 =
-        mname = mod name of spec clean_spec
-        sub_pdir = child pdir for spec pdir clean_spec
-        res_deps = scan rglib imports state sub_pdir local_rg 0 (str len local_rg) 0 acc seen1
-        append rglib after deps mname local_rg res_deps
+-- The file an import of the library loader names, and its text, in the order of 1.1.38: a bundle
+-- beside the importer, else a module of the project, else, when no two packages have it, a bundle or a
+-- module of a package. ("", "") when it is nowhere, or in two packages.
+fn :: find rglib import String String => String String
+      find rglib import pdir clean_spec =
+        | has same dir rglib pdir clean_spec => find rglib bundle pdir clean_spec
+        | otherwise => (find local rg module pdir clean_spec) ->
+          | (_, "") => find rglib in package pdir clean_spec (ambiguous import packages pdir clean_spec)
+          | found => found
 
+fn :: find rglib in package String String [String] => String String
+      find rglib in package pdir clean_spec [] =  find rglib bundle pdir clean_spec
+      find rglib in package _ _ _ =  ("", "")
+
+-- An import that the library loader reads is known by the file it names (ADR-0030 point 6): the path
+-- of the file found, made one key (`path key`), and a bundle marks too each file it holds (`held file
+-- keys`). A file already read is not read again, and a bundle leaves out the files it holds that were
+-- read before (`without held files`). Up to 1.1.38 an import was known by its spec as written, so one
+-- module of a package read through the package's bundle (`import kit`) and through its path (`import
+-- kit/server/srv`, from the package's folder) was read twice, and each of its functions was a
+-- duplicate (RG-132); in the other order the bundle was not read at all, because the file of the module
+-- says `module :: kit`, and a name of a module was taken for its file. A spec found nowhere is
+-- answered, as before, by a module of that name already read, else it is an error.
+-- The place of an import (its folder and its spec) names one file: it is kept so that the file is
+-- looked for once (`import place key`).
 fn :: append rglib if unseen String String String [String] => String [String]
       append rglib if unseen pdir clean_spec acc seen =
-        | (is prelude spec clean_spec) or (list contains seen clean_spec) => (acc, seen)
-        | has same dir rglib pdir clean_spec =>
-          seen1 = [clean_spec] :: seen
-          append rglib resolved mod pdir clean_spec (resolve rglib bundle pdir clean_spec) acc seen1
-        | otherwise =>
-          seen1 = [clean_spec] :: seen
-          local_rg = read local rg module pdir clean_spec
-          append rglib local or ext pdir clean_spec local_rg acc seen1
+        | (is prelude spec clean_spec) or (list contains seen (import place key pdir clean_spec)) => (acc, seen)
+        | otherwise => append rglib found pdir clean_spec (find rglib import pdir clean_spec) acc seen
+
+fn :: append rglib found String String (String, String) String [String] => String [String]
+      append rglib found pdir clean_spec (_, "") acc seen =
+        | list contains seen clean_spec => (acc, seen)
+        | otherwise => append rglib not found pdir clean_spec (ambiguous import packages pdir clean_spec) acc seen
+      append rglib found pdir clean_spec (path, text) acc seen =
+        placed = [import place key pdir clean_spec, clean_spec] :: seen
+        | list contains seen (path key path) => (acc, placed)
+        | otherwise => append rglib resolved mod pdir clean_spec (without held files path text seen) acc ([path key path] :: (held file keys path text placed))
+
+fn :: import place key String String => String
+      import place key pdir clean_spec =  "import " + pdir + " " + clean_spec
+
+-- ── The files a bundle holds (ADR-0030 point 6) ─────────────
+-- A bundle keeps each file of its package between `@__rg_mod_enter__ <name> "<file>"` and
+-- `@__rg_mod_exit__`, the file from the folder of the package. The folder of a bundle
+-- `<dir>/<P>.ridgunlib` is `<dir>/<P>`, where `stable deps` puts the package beside it (FR-COMP-029
+-- point 2), so a file the bundle holds and the same file read from the package's folder have one key.
+fn :: is bundle path String => Bool
+      is bundle path path =  (ext of (library exts) path) != ""
+
+fn :: bundle folder String => String
+      bundle folder path =  str slice path 0 ((str len path) - (str len (ext of (library exts) path)))
+
+fn :: held file keys String String [String] => [String]
+      held file keys path text seen =
+        | is bundle path path => held file keys from (bundle folder path) text 0 (str len text) seen
+        | otherwise => seen
+
+fn :: held file keys from String String Int Int [String] => [String]
+      held file keys from folder s pos len acc =
+        | pos >= len => acc
+        | otherwise => held file keys at folder s (line end at s pos len) len (held file of (str slice s pos (line end at s pos len))) acc
+
+fn :: held file keys at String String Int Int String [String] => [String]
+      held file keys at folder s e len "" acc =  held file keys from folder s (e + 1) len acc
+      held file keys at folder s e len file acc =  held file keys from folder s (e + 1) len ([path key (folder + "/" + file)] :: acc)
+
+-- The text of a bundle without the files it holds that were read before: a file is left out with the
+-- files entered inside it, which were read with it.
+fn :: without held files String String [String] => String
+      without held files path text seen =
+        | is bundle path path => cut held files (bundle folder path) text 0 (str len text) 0 0 "" seen
+        | otherwise => text
+
+-- `pos` is the start of a line, `chunk` the start of the text kept and not yet added, `depth` how deep
+-- the line is in a file left out (0: kept).
+fn :: cut held files String String Int Int Int Int String [String] => String
+      cut held files folder s pos len chunk depth acc seen =
+        | pos >= len and depth > 0 => acc
+        | pos >= len => acc + (str slice s chunk len)
+        | otherwise => cut held line folder s pos (line end at s pos len) len chunk depth acc seen
+
+fn :: cut held line String String Int Int Int Int Int String [String] => String
+      cut held line folder s pos e len chunk depth acc seen =
+        line = str slice s pos e
+        | depth > 0 and (str starts with line "@__rg_mod_enter__ ") => cut held files folder s (e + 1) len chunk (depth + 1) acc seen
+        | depth == 1 and (str starts with line "@__rg_mod_exit__") => cut held files folder s (e + 1) len (next line start e len) 0 acc seen
+        | depth > 0 and (str starts with line "@__rg_mod_exit__") => cut held files folder s (e + 1) len chunk (depth - 1) acc seen
+        | depth > 0 => cut held files folder s (e + 1) len chunk depth acc seen
+        | (held file of line) != "" and (list contains seen (path key (folder + "/" + (held file of line)))) =>
+          cut held files folder s (e + 1) len chunk 1 (acc + (str slice s chunk pos)) seen
+        | otherwise => cut held files folder s (e + 1) len chunk 0 acc seen
+
+-- The file of a line `@__rg_mod_enter__ <name> "<file>"` (`marker path`, the lexer's), else "".
+fn :: held file of String => String
+      held file of line =
+        | str starts with line "@__rg_mod_enter__ " => marker path line
+        | otherwise => ""
+
+fn :: next line start Int Int => Int
+      next line start e len =
+        | e >= len => len
+        | otherwise => e + 1
+
+-- A path without its `.` and `..` parts and with `//` made one: one file is one key, whatever folders
+-- the import went through (`lib/kit/server/../../kit/base/words.ridgun` is `lib/kit/base/words.ridgun`).
+fn :: path key String => String
+      path key p =  (path lead p) + (joined path (list reverse (kept path parts (path parts p 0 (str len p) 0 []) [])))
+
+fn :: path lead String => String
+      path lead p =
+        | str starts with p "/" => "/"
+        | otherwise => ""
+
+fn :: path parts String Int Int Int [String] => [String]
+      path parts s pos len start acc =
+        | pos >= len => acc :: [str slice s start len]
+        | (str char at s pos) == 47 => path parts s (pos + 1) len (pos + 1) (acc :: [str slice s start pos])
+        | otherwise => path parts s (pos + 1) len start acc
+
+-- The parts kept, the last first: `..` takes away the part before it, when there is one to take.
+fn :: kept path parts [String] [String] => [String]
+      kept path parts [] acc =  acc
+      kept path parts (p:ps) acc =
+        | p == "" or p == "." => kept path parts ps acc
+        | p == ".." => kept path parts ps (path part up acc)
+        | otherwise => kept path parts ps ([p] :: acc)
+
+fn :: path part up [String] => [String]
+      path part up [] =  [".."]
+      path part up (k:rest) =
+        | k == ".." => [".."] :: ([k] :: rest)
+        | otherwise => rest
+
+fn :: joined path [String] => String
+      joined path [] =  ""
+      joined path (p:[]) =  p
+      joined path (p:ps) =  p + "/" + (joined path ps)
 
 fn :: append rglib with alias String String (String, [String]) => String [String]
       append rglib with alias alias mname (acc2, seen2) =

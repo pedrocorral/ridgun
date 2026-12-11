@@ -222,6 +222,19 @@ fn :: is form head String => Bool
       is form head "ask"   =  True
       is form head _       =  False
 
+-- The operation a form of one word is, written with `to` (`send x to ag`, `ask x to ag`): the reader
+-- gives it (`rd read form`). The word itself for any other.
+fn :: form operation String => String
+      form operation "send" =  "send_to"
+      form operation "ask"  =  "ask_to"
+      form operation w      =  w
+
+-- The operation of a form written with the agent first and no `to`: only `ask <agent> <msg...>` has that
+-- form (FR-COMP-009 point 2); "" for any other word.
+fn :: form prefix operation String => String
+      form prefix operation "ask" =  "ask_to"
+      form prefix operation _     =  ""
+
 -- A line that begins with one of these words of the grammar is a statement, never the head of a
 -- guard.
 fn :: begins statement String =>  Bool
@@ -517,6 +530,16 @@ fn :: is agent builtin String => Bool
       is agent builtin "agent_flush" =  True
       is agent builtin "agent_state" =  True
       is agent builtin _ =  False
+
+-- A call of the agent model: the forms `agent` and `agent sink`, or a built-in of agents (the registry).
+fn :: is agent call name String => Bool
+      is agent call name name =  name == "agent" or name == "agent_sink" or (is agent builtin name)
+
+-- A name of a built-in that a definition of the program shadows (ADR-0008 point 5): a call of the
+-- runtime, a function of the registry, or a call of the agent model. The type checker and the lowering
+-- both read the program with such a definition renamed (`shadow builtins`, typecheck.ridgun).
+fn :: is shadowable builtin name String => Bool
+      is shadowable builtin name name =  (builtin call id name) >= 0 or (is builtin fn name) or (is agent call name name)
 
 -- The type of a built-in of no operand used as a value: the result of its type (`sys os`, `cli args`).
 fn :: builtin value types => [RTypeBind]

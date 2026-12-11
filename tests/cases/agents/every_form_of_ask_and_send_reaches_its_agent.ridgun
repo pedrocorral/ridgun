@@ -1,0 +1,44 @@
+-- @tests TS-COMP-009
+-- case: every form of `ask` and `send` reaches its agent: `ask ag m`, `ask m to ag`, `m -> ask to ag`, `send m to ag`, `m -> send to ag`, a message of two values; the reader gives each form as its operation (RG-133)
+-- source: FR-COMP-009 point 2; FINDINGS A118
+-- aspect: result, context, neighbours
+-- what each aspect checks:
+--   result: each answer is what the step gives for the messages sent before it, in order
+--   context: the forms in `echo`, bound to a name, as the last stage of a pipe, and as a statement
+--   neighbours: a message of two values written before `to` is one message, for `send` and for `ask`
+-- expect-output:
+--   1 2
+--   3
+--   5
+--   11
+--   6
+--   26
+
+fn :: remember [Int] Int => [Int] Int
+      remember xs n =  ([n] :: xs, list len ([n] :: xs))
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: add Int Int => Int
+      add a b =  a + b
+
+fn :: accumulate Int (Int, Int) => Int Int
+      accumulate total (a, b) =  (total + a * b, total + a * b)
+
+fn :: main => ()
+      main =
+        r = agent remember []
+        echo (ask r 7) (ask 8 to r)
+        x = 9 -> ask to r
+        echo x
+        t = agent (add)
+        send 2 3 to t
+        echo (receive from t)
+        d = agent (twice)
+        5 -> send to d
+        echo ((receive from d) + 1)
+        p = agent accumulate 0
+        echo (ask 2 3 to p)
+        echo (ask 4 5 to p)
+

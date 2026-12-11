@@ -3458,8 +3458,27 @@ fn :: check expr RExpr String [RTypeBind] RTcEnv => RType [RTypeError]
       check expr (EBlock stmts) fn_name locals env =
         check block stmts stmts TyUnit fn_name locals env
 
+-- A syntax error in a pattern is said before the count of the patterns (ADR-0034): the token that
+-- cannot start a pattern is what was written wrong, and the count it makes is not what was written.
+-- Up to 1.1.38 `m ["a", x] = 1` said "case #0 has 5 pattern(s), expected 1", and not the `[` (RG-005).
 fn :: check one case RFnCase String [RType] RType Int [RTypeBind] RTcEnv => [RTypeError]
-      check one case (FnCase pats guards body) fn_name param_tys ret_ty case_idx locals env =
+      check one case (FnCase pats guards body) fn_name param_tys ret_ty case_idx locals env =  (pattern syntax errors pats fn_name) ->
+        | [] => check one case read (FnCase pats guards body) fn_name param_tys ret_ty case_idx locals env
+        | errs => errs
+
+fn :: pattern syntax errors [RPattern] String => [RTypeError]
+      pattern syntax errors [] _ =  []
+      pattern syntax errors (p:ps) fn_name =  (pattern syntax errors of p fn_name) :: (pattern syntax errors ps fn_name)
+
+fn :: pattern syntax errors of RPattern String => [RTypeError]
+      pattern syntax errors of (PatCtor "__syntax_error__" ((PatStr msg):_) _) fn_name =  [TypeError "syntax" (syntax error where msg fn_name)]
+      pattern syntax errors of (PatCons h t) fn_name =  pattern syntax errors [h, t] fn_name
+      pattern syntax errors of (PatTuple ps) fn_name =  pattern syntax errors ps fn_name
+      pattern syntax errors of (PatCtor _ args _) fn_name =  pattern syntax errors args fn_name
+      pattern syntax errors of _ _ =  []
+
+fn :: check one case read RFnCase String [RType] RType Int [RTypeBind] RTcEnv => [RTypeError]
+      check one case read (FnCase pats guards body) fn_name param_tys ret_ty case_idx locals env =
         | (pat count pats) != (list len param_tys) and (not (has seq bind pat pats)) => [TypeError fn_name ("case #" + (int to str case_idx) + " has " + (int to str (pat count pats)) + " pattern(s), expected " + (int to str (list len param_tys)))]
         | otherwise =>
           pat_errs = (check pat list ctors pats fn_name locals env) :: (case fit errors pats param_tys fn_name env locals)
@@ -3710,8 +3729,113 @@ fn :: list unique strs from [String] [String] => [String]
 
 -- What the check of a program finds: its errors and the facts (`TypeFact`) for lowering
 -- (FR-COMP-020), in one list.
+-- ── A definition of the program shadows a built-in (ADR-0008 point 5) ──
+-- A program that defines a function named like a built-in (`sys rename` in a library, `stop` in a
+-- test, an operator `send _ to _`) gets its own function: the definition and every call of that name
+-- that is no local are renamed (`__user__` before the name), so no path of a built-in sees them. The
+-- type checker, with the analyzer, reads the program so (`typecheck program found`), as the lowering
+-- does (compiler.ridgun calls `shadow builtins` before it lowers): up to 1.1.38 only the lowering did, and the type
+-- checker checked a declared `send _ to _` as the operation of `send` (RG-133, FINDINGS A118). A name
+-- renamed so is said as the program writes it (`shown names`). Programs without such a name are left
+-- as they are.
+fn :: shadow name String (RNameMap Bool) [String] => String
+      shadow name n names locals =
+        | (str set has names n) and (not (list contains locals n)) => "__user__" + n
+        | otherwise           => n
+
+fn :: shadow exprs [RExpr] (RNameMap Bool) [String] => [RExpr]
+      shadow exprs es names locals =  es map (e => shadow expr e names locals)
+
+fn :: shadow expr RExpr (RNameMap Bool) [String] => RExpr
+      shadow expr (EVar v) names locals             =  EVar (shadow name v names locals)
+      shadow expr (ECall f args) names locals       =  ECall (shadow name f names locals) (shadow exprs args names locals)
+      shadow expr e names locals                    =  expr map kids e (x => shadow expr x names locals)
+
+fn :: shadow case [RPattern] [RGuard] RExpr (RNameMap Bool) [String] => RFnCase
+      shadow case ps gs b names locals =  FnCase ps (guards map exprs gs (x => shadow expr x names locals)) (shadow expr b names locals)
+
+-- The names a case binds (its patterns, its lets, its `where`): a local of that name is not renamed.
+fn :: collect pat vars RPattern         [String] => [String]
+      collect pat vars (PatVar v)       acc      =  add unique str v acc
+      collect pat vars (PatSeqBind v)   acc      =  add unique str v acc
+      collect pat vars (PatCons h t)    acc      =  collect pat vars t (collect pat vars h acc)
+      collect pat vars (PatTuple ps)    acc      =  collect pat list vars ps acc
+      collect pat vars (PatCtor _ args _) acc      =  collect pat list vars args acc
+      collect pat vars _                acc      =  acc
+
+fn :: collect pat list vars [RPattern] [String] => [String]
+      collect pat list vars [] acc = acc
+      collect pat list vars (p:ps) acc = collect pat list vars ps (collect pat vars p acc)
+
+fn :: add bound var String [String] => [String]
+      add bound var "_"    acc      =  acc
+      add bound var v      acc      =  add unique str v acc
+
+fn :: collect stmt list bound vars [RStmt] [String] => [String]
+      collect stmt list bound vars [] acc = acc
+      collect stmt list bound vars ((StmtLet v e):ss) acc =
+        collect stmt list bound vars ss (add bound var v (collect expr bound vars e acc))
+      collect stmt list bound vars ((StmtMut v e):ss) acc =
+        collect stmt list bound vars ss (add bound var v (collect expr bound vars e acc))
+      collect stmt list bound vars ((StmtExpr e):ss) acc =
+        collect stmt list bound vars ss (collect expr bound vars e acc)
+      collect stmt list bound vars ((StmtIndexAssign t idxs e):ss) acc =
+        collect stmt list bound vars ss (collect expr bound vars e (collect expr list bound vars idxs (add bound var t acc)))
+
+fn :: collect where list bound vars [RWhereBind] [String] => [String]
+      collect where list bound vars [] acc = acc
+      collect where list bound vars ((WhereBind e v _):wbs) acc =
+        collect where list bound vars wbs (add bound var v (collect expr bound vars e acc))
+
+fn :: collect expr bound vars RExpr [String] => [String]
+      collect expr bound vars (EIndexAssign t idxs v) acc = collect expr bound vars v (collect expr list bound vars idxs (add bound var t acc))
+      collect expr bound vars (EBlock stmts) acc = collect stmt list bound vars stmts acc
+      collect expr bound vars (EWhere body binds) acc = collect where list bound vars binds (collect expr bound vars body acc)
+      collect expr bound vars e acc = collect expr list bound vars (expr kids e) acc
+
+fn :: collect expr list bound vars [RExpr] [String] => [String]
+      collect expr list bound vars [] acc = acc
+      collect expr list bound vars (e:es) acc = collect expr list bound vars es (collect expr bound vars e acc)
+
+fn :: collect cases all locals [RFnCase] [String] => [String]
+      collect cases all locals [] acc = acc
+      collect cases all locals ((FnCase pats guards body):cs) acc =
+        a1 = collect pat list vars pats acc
+        a2 = collect expr list bound vars (guard kids guards []) a1
+        collect cases all locals cs (collect expr bound vars body a2)
+
+fn :: shadow cases [RFnCase] (RNameMap Bool) => [RFnCase]
+      shadow cases []                       _     =  []
+      shadow cases ((FnCase ps gs b):cs)    names =  [shadow case ps gs b names (collect cases all locals [FnCase ps gs b] [])] :: (shadow cases cs names)
+
+fn :: shadow fndefs [RFnDef] (RNameMap Bool) => [RFnDef]
+      shadow fndefs []                         _     =  []
+      shadow fndefs ((FnDef n tps r cs):fs)    names =  [FnDef (shadow name n names []) tps r (shadow cases cs names)] :: (shadow fndefs fs names)
+
+fn :: shadowed builtin names [RFnDef] => [String]
+      shadowed builtin names []                     =  []
+      shadowed builtin names ((FnDef name _ _ _):fs) =
+        | is shadowable builtin name name => [name] :: (shadowed builtin names fs)
+        | otherwise                       => shadowed builtin names fs
+
+fn :: shadow builtins [RFnDef] => [RFnDef]
+      shadow builtins fns =  (shadowed builtin names fns) ->
+        | [] => fns
+        | names => shadow fndefs fns (str list to set names NameMapEmpty)
+
+-- A text with the names `shadow builtins` renamed said as the program writes them: `__user__` taken away.
+fn :: shown names String => String
+      shown names s =  shown names from s 0 (str len s) 0 ""
+
+fn :: shown names from String Int Int Int String => String
+      shown names from s i n chunk acc =
+        | i + 8 > n => acc + (str slice s chunk n)
+        | (str slice s i (i + 8)) == "__user__" => shown names from s (i + 8) n (i + 8) (acc + (str slice s chunk i))
+        | otherwise => shown names from s (i + 1) n chunk acc
+
 fn :: typecheck program found RProgram => [RTypeError]
-      typecheck program found (Program fdefs tdefs dp) =
+      typecheck program found (Program fdefs0 tdefs dp) =
+        fdefs = shadow builtins fdefs0
         all_tdefs = (builtin typedefs) :: tdefs
         tnames = typedef name map (collect typedef names all_tdefs) NameMapEmpty
         parts = all_tdefs map (d => type parts of tnames d)
@@ -3723,7 +3847,7 @@ fn :: at declaration [RDeclPlace] RTypeError => RTypeError
       at declaration dp (TypeError fn_name msg) =
         | str starts with msg "at " => TypeError fn_name msg
         | str starts with msg "visibility: at " => TypeError fn_name msg
-        | otherwise => TypeError fn_name (message at declaration (decl place of dp fn_name) msg)
+        | otherwise => TypeError fn_name (message at declaration (decl place of dp (shown names fn_name)) msg)
       at declaration _ fact =  fact
 
 fn :: message at declaration String String => String
@@ -3767,10 +3891,10 @@ fn :: format one syntax err String => String
 fn :: format type errors [RTypeError] => [String]
       format type errors []           =  []
       format type errors ((TypeError "syntax" msg):es) =
-        [format one syntax err (decode literal underscores msg)] :: (format type errors es)
+        [format one syntax err (decode literal underscores (shown names msg))] :: (format type errors es)
       format type errors ((TypeFact _):es) =  format type errors es
       format type errors ((TypeError fn_name msg):es) =
-        [type error text (decode literal underscores fn_name) (decode literal underscores msg)] :: (format type errors es)
+        [type error text (decode literal underscores (shown names fn_name)) (decode literal underscores (shown names msg))] :: (format type errors es)
 
 -- `type error at FILE:LINE:COLUMN in function 'f': message` (ADR-0035); the place is the text of the message up to
 -- its first ": " (a place has no space).
