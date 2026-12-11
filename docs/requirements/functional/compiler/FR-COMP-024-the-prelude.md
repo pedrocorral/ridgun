@@ -29,7 +29,7 @@ fn :: str join [String] String => String   -- the strings with the separator bet
 
 ## Requirements
 1. **Always there.** `ridgunc` adds the prelude to every program as the module `prelude`. A program SHALL NOT need `import prelude`; if it writes it anyway, the line does nothing.
-2. **Lowest priority.** A name is looked up in the prelude only when it is defined neither in the current module nor in any module the current module imports, directly or transitively. Any other definition of the same name wins, with no ambiguity error. Existing programs and libraries therefore keep their meaning.
+2. **Lowest priority.** A name is looked up in the prelude only when it is defined neither in the current module, nor in a module the current file imports, nor in what those modules offer with `export` (FR-COMP-032 point 1; up to 1.1.39 this said "directly or transitively"). Any other definition of the same name wins, with no ambiguity error. Existing programs and libraries therefore keep their meaning.
 3. **Generic.** Each helper works for any element type, including tuples, records and ADTs, with `==` as the equality of `list contains`.
 4. **Cost.** A prelude helper costs what a hand-written copy for one element type costs:
    - `list len`, `list reverse` and `str join` run in linear time, as tail calls;
@@ -48,7 +48,7 @@ fn :: str join [String] String => String   -- the strings with the separator bet
 
 ## Implementation status
 Implemented in 0.9.54 (TASK-0070).
-- The source is `prelude source` in `src/main/ridgun/lib/parser.ridgun`. `load rg with libs` appends it after the imports, between module markers.
+- The source is `prelude source` in `src/main/ridgun/lib/parser.ridgun`. Up to 1.1.39 `load rg with libs` appended it after the imports, between module markers; since 1.1.40 it is the first file of the graph of files (ADR-0036 point 1), and it is still found last.
 - The lowest-priority lookup is in the module resolver: the `prelude tier` functions after the transitive imports.
 - A prelude function never counts as a name collision. When another module defines the same name, that module keeps the plain name and the prelude's function is renamed `prelude.<name>`, found only in the last tier.
 - In 0.9.54 it counted as a collision, so `import list` from libs broke `list nth or`: the operator word `or` inside the name is matched against the plain name. Fixed in 0.9.55.

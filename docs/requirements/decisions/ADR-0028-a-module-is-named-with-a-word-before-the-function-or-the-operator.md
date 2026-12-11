@@ -70,6 +70,11 @@ Option 2. These are the rules.
    `'m4' is a module, and neither 'a' nor 'op' is in it`.
 7. **A module word after a module word is a submodule**: `modulo1 modulo2 my function x`, as
    `import modulo1 modulo2`. An alias is one word and counts as a module word.
+   (2026-12-11, decided by the user: a `module ::` line of several words declares that submodule.
+   `module :: my data` is the module `data` inside `my`, not refused as rule 1 first said; rule 1
+   stays for each word, and `my data f x` reads by this rule. Done for the module line and the
+   imports in 1.1.41, ADR-0036 point 3; the calls with module words come with this decision's
+   step 3.)
 8. **Imports are written with spaces**: `import fuse lower`, `import sub fz`,
    `import compiler as c`. `as` cannot be a module name.
 9. **The dot form stays for now**, in calls and in imports (`geo.area`, `import fuse.lower`).

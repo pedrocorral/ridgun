@@ -25,7 +25,7 @@ The `ridgunc` compiler (`src/main/ridgun/ridgunc/main.ridgun`, `src/main/ridgun/
    - `ridgunc build --lib <input.ridgun> [-o <output>]` SHALL compile a Ridgun module as a library without requiring a `fn :: main => ()` entry point.
    - During library compilation, call-graph reachability in `compiler.ridgun` SHALL treat **all top-level functions and operators (`fn ::`, `op ::`) and all type definitions (`type`, `expand type`)** in the module as public roots so that no exported library functions or record accessors are tree-shaken away.
    - Depending on the output path extension (or default when `-o` is omitted):
-     - If `-o <path>.ridgunlib` (or default `<stem>.ridgunlib`): emits a pre-verified, self-contained **Ridgun Library Bundle (`.ridgunlib`)** header + resolved module source (with all internal `import` statements expanded and type-checked, plus exported symbol/type manifest comments `-- RIDGUNLIB1`, `-- EXPORT_FN:`, `-- EXPORT_TYPE:`).
+     - If `-o <path>.ridgunlib` (or default `<stem>.ridgunlib`): emits a pre-verified, self-contained **Ridgun Library Bundle (`.ridgunlib`)**. Since 1.1.40 it is `-- RIDGUNLIB2`, each file of the library once, as written, with its imports (ADR-0036 point 2); a bundle of `-- RIDGUNLIB1` and a `.rglib` are still read. Up to 1.1.39 it held a header + resolved module source (with all internal `import` statements expanded and type-checked, plus exported symbol/type manifest comments `-- RIDGUNLIB1`, `-- EXPORT_FN:`, `-- EXPORT_TYPE:`).
      - If `-o <path>.so` (or `build --so`) for a Linux target: stops with a message that names ADR-0016 and writes nothing.
      - When `stable built lib` (or `stable build lib` / `project kind = "lib"` in `build.ridgun`) is executed, `stable` SHALL emit `target/<project_name>.ridgunlib`.
 
@@ -35,7 +35,7 @@ The `ridgunc` compiler (`src/main/ridgun/ridgunc/main.ridgun`, `src/main/ridgun/
    - `stable built lib` (or `stable built` when `project kind` is `"lib"` or `"both"`) SHALL bundle all modules in `src/main/ridgun/lib/*.ridgun` into `target/<name>.ridgunlib`.
 
 3. **Importing `.ridgunlib` and Library Packages Across Projects**:
-   - When a Ridgun source file writes `import <libname>`, module resolution SHALL search:
+   - When a Ridgun source file writes `import <libname>`, module resolution SHALL search (the order and the folders are those of FR-COMP-028 points 1 and 2, which came later and govern; this list is the first one):
      1. `<current_dir>/<libname>.ridgun` and `src/main/ridgun/lib/<libname>.ridgun`
      2. `target/lib<libname>.ridgunlib` and `.stable/deps/*/target/lib<libname>.ridgunlib`
      3. `.stable/deps/*/src/main/ridgun/lib/<libname>.ridgun`

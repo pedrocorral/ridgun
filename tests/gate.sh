@@ -96,7 +96,7 @@ rc=$?; echo "prompt of stable rc $rc : $(tail -1 "$V/stablehistory.txt" | cut -c
 missing=""
 for f in tests/runtime/run-*.sh; do
   b=$(basename "$f" .sh); g=${b#run-}
-  grep -q "sh tests/runtime/$b.sh" tests/gate.sh || grep -qE "for g in .*(^| )$g( |;|$)" tests/gate.sh || missing="$missing $b.sh"
+  grep -q "sh tests/runtime/$b.sh" tests/gate.sh || grep -qE "for g in (.* )?$g( |;|$)" tests/gate.sh || missing="$missing $b.sh"
 done
 if [ -n "$missing" ]; then echo "groups of tests/runtime the gate does not run:$missing" >> "$ST"; ok=0; else echo "every group of tests/runtime is run" >> "$ST"; fi
 changed=$(src_stamp "$V/start.mark")

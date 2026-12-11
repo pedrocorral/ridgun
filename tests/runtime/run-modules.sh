@@ -1436,13 +1436,131 @@ printf 'module :: app\nimport tools\nfn :: second Int => Int\n      second n =  
 printf 'import a\nimport b\n\nfn :: main => ()\n      main =  echo (first 1) (second 1)\n' > main.ridgun
 runs "2 12"
 
-# result: the name of a module is all its words. `pub` and `pub internals` are two modules, so each
-# `hidden` is its module's own, and the name of the module itself wins over the imported one.
-new the_name_of_a_module_is_all_its_words
+# context: a file may hold several modules, each from its `module ::` line to the next; an import
+# holds in the section where it is written. The first build of 1.1.40 read a file as one module, and
+# the cases of one file with an opaque type of another module built (FINDINGS A127).
+new an_import_holds_in_its_module_section_of_a_file
+printf 'module :: tools\nfn :: bump Int => Int\n      bump n =  n + 1\n' > tools.ridgun
+printf 'module :: first\nimport tools\nfn :: one => Int\n      one =  bump 0\n\nmodule :: main\nimport first\n\nfn :: main => ()\n      main =  echo one (bump 1)\n' > main.ridgun
+refuses "main.ridgun:10:25 in function 'main': 'bump' is in a module this one does not import"
+
+new a_module_section_of_a_file_sees_its_own_imports
+printf 'module :: tools\nfn :: bump Int => Int\n      bump n =  n + 1\n' > tools.ridgun
+printf 'module :: first\nimport tools\nfn :: one => Int\n      one =  bump 0\n\nmodule :: main\nimport first\nimport tools\n\nfn :: main => ()\n      main =  echo one (bump 1)\n' > main.ridgun
+runs "1 2"
+
+# result: a `module ::` line of two words declares a submodule (ADR-0028 rule 7): `pub internals` is
+# a module of its own, not `pub`, so each `hidden` is its module's own, and the name of the module
+# itself wins over the imported one.
+new a_module_line_of_two_words_declares_a_submodule
 printf 'module :: pub internals\nfn :: hidden => Int\n      hidden =  7\n\nfn :: deep => Int\n      deep =  hidden * 10\n' > pub_internals.ridgun
 printf 'module :: pub\nimport pub_internals\nfn :: hidden => Int\n      hidden =  1\n\nfn :: total => Int\n      total =  hidden + deep\n' > pub.ridgun
 printf 'import pub\n\nfn :: main => ()\n      main =  echo total\n' > main.ridgun
 runs "71"
+
+# errors: a message says a submodule as written. The first build of 1.1.40 said `pub_internals`.
+new a_message_says_a_submodule_as_written
+printf 'module :: pub internals\nopaque type Token = Token Int\nfn :: token => Token\n      token =  Token 1\n' > inner.ridgun
+printf 'import inner\n\nfn :: main => ()\n      main =  echo (Token 2)\n' > main.ridgun
+refuses "is private to module 'pub internals'"
+
+# result: an import names a submodule by its words, as a path, when a section of a file declares it.
+new an_import_names_a_submodule_by_its_words
+printf 'module :: pub internals\nfn :: deep => Int\n      deep =  7\n\nmodule :: main\nimport pub/internals\n\nfn :: main => ()\n      main =  echo deep\n' > main.ridgun
+runs "7"
+
+# errors: a submodule is not its parent: an import of `pub` does not bring `pub internals`.
+new a_submodule_is_not_its_parent
+printf 'module :: pub internals\nfn :: deep Int => Int\n      deep n =  n + 7\n' > inner.ridgun
+printf 'module :: pub\nimport inner\nfn :: top => Int\n      top =  deep 0\n' > pub.ridgun
+printf 'import pub\n\nfn :: main => ()\n      main =  echo top (deep 1)\n' > main.ridgun
+refuses "'deep' is in a module this one does not import"
+
+# result: the declarations before the first `module ::` line of the program's file are the root's
+# (FR-COMP-012 point 1, as 1.1.39 read them; the first build of 1.1.40 put them in the module of the
+# line after them).
+new the_declarations_before_the_first_module_line_are_the_roots
+printf 'fn :: a => Int\n      a =  1\n\nmodule :: store\nfn :: s => Int\n      s =  20\n\nmodule :: main\nimport store\n\nfn :: main => ()\n      main =  echo a s\n' > main.ridgun
+runs "1 20"
+
+# errors: so a module of a section does not see them without an import.
+new a_module_of_a_section_does_not_see_the_roots_declarations
+printf 'fn :: a => Int\n      a =  1\n\nmodule :: store\nfn :: s => Int\n      s =  a + 20\n\nmodule :: main\nimport store\n\nfn :: main => ()\n      main =  echo s\n' > main.ridgun
+refuses "in function 's'"
+
+# result: an import written before the first `module ::` line holds in the whole file, as an import
+# at the top of a Scala file (the compiler's own files: `import ast`, then `module :: fuse`).
+new an_import_before_the_first_module_line_holds_in_the_whole_file
+printf 'module :: tools\nfn :: bump Int => Int\n      bump n =  n + 1\n' > tools.ridgun
+printf 'import tools\n\nmodule :: first\nfn :: one => Int\n      one =  bump 0\n\nmodule :: main\nimport first\n\nfn :: main => ()\n      main =  echo one (bump 1)\n' > main.ridgun
+runs "1 2"
+
+# errors: a module a file declares is named by its name, not by the base name of its file (ADR-0030
+# point 2). 1.1.39 refused `router.entry`; the first build of 1.1.40 took it.
+new a_declared_module_is_not_named_by_the_base_name_of_its_file
+mkdir -p forum
+printf 'module :: forum\nfn :: entry => Int\n      entry =  21\n' > forum/router.ridgun
+printf 'import forum/router\n\nfn :: main => ()\n      main =  echo router.entry\n' > main.ridgun
+refuses "router.entry"
+
+# result: and by its name it is found.
+new a_declared_module_is_named_by_its_name
+mkdir -p forum
+printf 'module :: forum\nfn :: entry => Int\n      entry =  21\n' > forum/router.ridgun
+printf 'import forum/router\n\nfn :: main => ()\n      main =  echo forum.entry\n' > main.ridgun
+runs "21"
+
+# result: a file that declares no module is named by its base name, though its key has a number.
+new a_file_that_declares_no_module_is_named_by_its_base_name
+mkdir -p sub
+printf 'fn :: entry => Int\n      entry =  1\n' > router.ridgun
+printf 'fn :: entry => Int\n      entry =  2\n' > sub/router.ridgun
+printf 'module :: other\nimport sub/router\nfn :: second => Int\n      second =  router.entry\n' > other.ridgun
+printf 'import router\nimport other\n\nfn :: main => ()\n      main =  echo router.entry second\n' > main.ridgun
+runs "1 2"
+
+# result: `export` names a module as its import writes it (FR-COMP-032 point 2), also when the file
+# declares a module of another name: `export web/router` of `module :: web` offers `web`. A build of
+# 1.1.41 that named a declared module only by its name lost it (it read the last word, `router`).
+new an_export_names_a_module_as_its_import_writes_it
+mkdir -p web
+printf 'module :: web\nfn :: serve Int => Int\n      serve n =  n * 2\n' > web/router.ridgun
+printf 'module :: app\nimport web/router\nexport web/router\nfn :: start => Int\n      start =  serve 1\n' > app.ridgun
+printf 'import app\n\nfn :: main => ()\n      main =  echo start (serve 5)\n' > main.ridgun
+runs "2 10"
+
+# result: and by the module's own name.
+new an_export_names_a_module_by_its_name
+mkdir -p web
+printf 'module :: web\nfn :: serve Int => Int\n      serve n =  n * 2\n' > web/router.ridgun
+printf 'module :: app\nimport web/router\nexport web\nfn :: start => Int\n      start =  serve 1\n' > app.ridgun
+printf 'import app\n\nfn :: main => ()\n      main =  echo start (serve 5)\n' > main.ridgun
+runs "2 10"
+
+# result: a module of the project comes before any package (FR-COMP-028 point 4): a module that a
+# section of a file of the project declares answers its import, and the package of that name is not
+# read (a case of tests/cases met an old `socket.rglib` of ~/.omni/lib so; FINDINGS A132).
+new a_module_a_section_of_the_project_declares_comes_before_a_package
+mkdir -p .stable/deps
+printf 'this is not ridgun |.\n' > .stable/deps/socket.ridgunlib
+printf 'module :: socket\nfn :: port => Int\n      port =  5000\n\nmodule :: main\nimport socket\n\nfn :: main => ()\n      main =  echo port\n' > main.ridgun
+runs "5000"
+
+# result: the same when the section is in another file, read after the import line: the order of
+# the lines and of the files does not choose (1.1.39 took the module only when it was read first).
+new a_module_of_the_project_comes_before_a_package_whatever_the_order
+mkdir -p .stable/deps
+printf 'this is not ridgun |.\n' > .stable/deps/socket.ridgunlib
+printf 'module :: defs\nfn :: unused => Int\n      unused =  0\n\nmodule :: socket\nfn :: port => Int\n      port =  5000\n' > defs.ridgun
+printf 'import socket\nimport defs\n\nfn :: main => ()\n      main =  echo port\n' > main.ridgun
+runs "5000"
+
+# result: a package answers an import that no module of the project has.
+new a_package_answers_an_import_the_project_does_not_have
+mkdir -p .stable/deps
+printf 'module :: socket\nfn :: port => Int\n      port =  6000\n' > .stable/deps/socket.ridgunlib
+printf 'import socket\n\nfn :: main => ()\n      main =  echo port\n' > main.ridgun
+runs "6000"
 
 # errors: the name of a module is words, as the name of a function is.
 new a_module_name_that_is_not_words_is_a_syntax_error

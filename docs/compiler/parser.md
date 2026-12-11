@@ -10,199 +10,199 @@ Small helpers on the token list, the tests that say where a top-level declaratio
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `tok head` | 1273 | Gives the first token of the list, or `TokEof` for an empty list. | |
-| `tok tail` | 7287 | Gives the list without its first token, or `[]`. | |
-| `skip newlines` | 644 | Drops the `TokNewline` tokens at the front and gives the rest. | Tail call. Walks only the newlines. |
-| `skip to newline` | 842 | Drops tokens up to and with the next `TokNewline` and gives what follows. At `TokEof` it gives a new list `[TokEof]`. | Tail call. Walks one line. The `TokEof` clause drops whatever follows the `TokEof`. |
-| `is top keyword` | 2078 | True for `TokFn`, `TokOp`, `TokType`, `TokImport`, `TokHardware`, `TokAt`, `TokEof`. | |
-| `has type params then eq` | 2072 | True when the tokens are zero or more upper-case identifiers and then `TokEquals`. | Walks the type parameters only. |
-| `is top decl start` | 2088 | Says if the tokens start a top-level declaration: `fn ::`, `op ::`, `hardware ::`, `module ::`, `agent ::`, `type Name Params =` (also after `expand` or `opaque`). `fn`, `op`, `hardware`, `type` without that shape give False. Any other list: `is top keyword` of its first token. | Looks at a few tokens. |
-| `last dot idx` | 95 | Gives the index of the last `.` (code 46) in a string from `pos`, or the given default. | Walks the string. |
-| `first dot idx` | 1837 | Gives the index of the first `.` from `pos`, or -1. | Walks the string up to the dot. |
-| `ident base start` | 101 | Gives the index after the last dot of an identifier (0 when it has no dot). | Walks the string. |
-| `ident base slice` | 1861 | Gives the string after index `d`; gives the whole string when `d < 0`. | |
-| `ident base name` | 2528 | Gives the part of an identifier after its last dot. | Walks the string. |
-| `ident mod prefix slice` | 1851 | Gives the first `d` characters; gives `""` when `d <= 0`. | |
-| `ident mod prefix` | 4338 | Gives the part of an identifier before its last dot, or `""`. | Walks the string. |
-| `ident first prefix` | 1856 | Gives the part of an identifier before its first dot, or `""`. | |
-| `ident after first dot` | 1866 | Gives the part of an identifier after its first dot; the whole string when it has no dot. | |
-| `encode literal underscores loop` | 4273 | Copies the string into `acc`; each `_` (code 95) becomes `__U__`. `run` is where the characters not yet copied start. | Tail call. One string join for each `_` and one at the end: the characters between are copied in one piece. |
-| `encode literal underscores` | 4279 | Gives the string unchanged when it has no `_`, or starts with `__` or `:`; otherwise replaces each `_` with `__U__`. | Called for each identifier compared with a function name (`parse fn cases check`, `scan op header`, `match op keyword`). |
-| `decode literal underscores loop` | 7253 | Copies the string into `acc`; each `__U__` becomes `_`. | Tail call. One string join for each character. |
-| `decode literal underscores` | 7259 | Gives the string unchanged when it has no `__U__` and no `__S__`; otherwise the decoded string (both are a written `_`). | |
-| `is upper ident` | 106 | True when the first character after the last dot is `A` to `Z`. | Calls `ident base start` (walks the string). |
-| `is lower ident` | 215 | True when the first character after the last dot is `a` to `z` or `_`, or the string starts with two pipe characters. | Calls `ident base start`. |
+| `tok head` | 1256 | Gives the first token of the list, or `TokEof` for an empty list. | |
+| `tok tail` | 7157 | Gives the list without its first token, or `[]`. | |
+| `skip newlines` | 650 | Drops the `TokNewline` tokens at the front and gives the rest. | Tail call. Walks only the newlines. |
+| `skip to newline` | 849 | Drops tokens up to and with the next `TokNewline` and gives what follows. At `TokEof` it gives a new list `[TokEof]`. | Tail call. Walks one line. The `TokEof` clause drops whatever follows the `TokEof`. |
+| `is top keyword` | 2113 | True for `TokFn`, `TokOp`, `TokType`, `TokImport`, `TokHardware`, `TokAt`, `TokEof`. | |
+| `has type params then eq` | 2107 | True when the tokens are zero or more upper-case identifiers and then `TokEquals`. | Walks the type parameters only. |
+| `is top decl start` | 2123 | Says if the tokens start a top-level declaration: `fn ::`, `op ::`, `hardware ::`, `module ::`, `agent ::`, `type Name Params =` (also after `expand` or `opaque`). `fn`, `op`, `hardware`, `type` without that shape give False. Any other list: `is top keyword` of its first token. | Looks at a few tokens. |
+| `last dot idx` | 98 | Gives the index of the last `.` (code 46) in a string from `pos`, or the given default. | Walks the string. |
+| `first dot idx` | 1870 | Gives the index of the first `.` from `pos`, or -1. | Walks the string up to the dot. |
+| `ident base start` | 104 | Gives the index after the last dot of an identifier (0 when it has no dot). | Walks the string. |
+| `ident base slice` | 1894 | Gives the string after index `d`; gives the whole string when `d < 0`. | |
+| `ident base name` | 2543 | Gives the part of an identifier after its last dot. | Walks the string. |
+| `ident mod prefix slice` | 1884 | Gives the first `d` characters; gives `""` when `d <= 0`. | |
+| `ident mod prefix` | 3689 | Gives the part of an identifier before its last dot, or `""`. | Walks the string. |
+| `ident first prefix` | 1889 | Gives the part of an identifier before its first dot, or `""`. | |
+| `ident after first dot` | 1899 | Gives the part of an identifier after its first dot; the whole string when it has no dot. | |
+| `encode literal underscores loop` | 3656 | Copies the string into `acc`; each `_` (code 95) becomes `__U__`. `run` is where the characters not yet copied start. | Tail call. One string join for each `_` and one at the end: the characters between are copied in one piece. |
+| `encode literal underscores` | 3662 | Gives the string unchanged when it has no `_`, or starts with `__` or `:`; otherwise replaces each `_` with `__U__`. | Called for each identifier compared with a function name (`parse fn cases check`, `scan op header`, `match op keyword`). |
+| `decode literal underscores loop` | 7129 | Copies the string into `acc`; each `__U__` becomes `_`. | Tail call. One string join for each character. |
+| `decode literal underscores` | 7135 | Gives the string unchanged when it has no `__U__` and no `__S__`; otherwise the decoded string (both are a written `_`). | |
+| `is upper ident` | 109 | True when the first character after the last dot is `A` to `Z`. | Calls `ident base start` (walks the string). |
+| `is lower ident` | 218 | True when the first character after the last dot is `a` to `z` or `_`, or the string starts with two pipe characters. | Calls `ident base start`. |
 
 ## Subscript Extraction (A_ij -> ("A", "ij")) (lines 158-202)
 Tests and splits names that carry tensor subscripts after one underscore.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `all lower ascii` | 478 | True when every character from `pos` is `a` to `z`. | |
-| `is trailing underscore ident` | 1113 | True when the string is longer than one character and ends with `_`. | |
-| `is subscript ident` | 498 | False for a name with a dot; otherwise finds the first underscore and asks `check subscript parts`. | |
-| `check subscript parts` | 490 | False when the underscore is first, missing or last, or when there is a second underscore. For an upper-case name: True when the part after the underscore is all lower-case letters. For another name: True when that part has 2 to 4 characters made of `i j k l`. The spelling alone: whether the name is a read is decided by the reader with the scope (`rd name not read`, 1.1.36, FINDINGS E23; up to 1.1.35 `kill` was left out here by name). | Calls `find underscore` again and `is upper ident`. |
-| `rd name not read` | 5690 | A unit of the reader `x_ij`: a read of the elements of `x` only when `x` is in scope and `x_ij` is not (a local, a built-in, a name of the program: `rd is name in scope`); a name is held as an operand in parentheses (`__group__`), so the operators do not fuse it (1.1.36, FINDINGS E23). | |
-| `name of token` | 223 | The name a token gives where a name is read: a word, and `with` (the lexer cannot place it: `f with x = e` is a clause, `r with x = e` an update); "" for any other token. Every reader of a name takes it from here: patterns, lambda parameters, atoms, fields, updates, clauses, bare declarations, statements (1.1.37, FINDINGS E22). | |
-| `parse pattern` | 608 | A token that names nothing and cannot start a pattern is a syntax error that names it (`binder word message`), held as `PatCtor "__syntax_error__"` and said by `check pat ctors`; up to 1.1.36 it was `_` (1.1.37, FINDINGS E22). | |
-| `parse block safe dispatch` | 2140 | The left of `=` (and of `mut ... =`) is a name (`name of token`) or a syntax error that names the token at its place; one clause for every word, `with` included (1.1.37, FINDINGS E22). | |
-| `is paren lambda` | 243 | A parameter is a name, or a keyword everywhere, so that `(not => e)` is read as a lambda and its parameter named as no name by `parse lambda expr` (1.1.37, FINDINGS E22). | |
-| `to closing paren` | 866 | The tokens from the `)` that closes the group being read, which is kept; used to go past a lambda whose parameter is a keyword (1.1.37). | |
-| `syntax error of fields` | 7122 | The message of the first field that is a syntax error (`parse record fields`), so that the declaration of the type says it (1.1.37, FINDINGS E22). | |
+| `all lower ascii` | 483 | True when every character from `pos` is `a` to `z`. | |
+| `is trailing underscore ident` | 1108 | True when the string is longer than one character and ends with `_`. | |
+| `is subscript ident` | 497 | False for a name with a dot; otherwise finds the first underscore and asks `check subscript parts`. | |
+| `check subscript parts` | 489 | False when the underscore is first, missing or last, or when there is a second underscore. For an upper-case name: True when the part after the underscore is all lower-case letters. For another name: True when that part has 2 to 4 characters made of `i j k l`. The spelling alone: whether the name is a read is decided by the reader with the scope (`rd name not read`, 1.1.36, FINDINGS E23; up to 1.1.35 `kill` was left out here by name). | Calls `find underscore` again and `is upper ident`. |
+| `rd name not read` | 5695 | A unit of the reader `x_ij`: a read of the elements of `x` only when `x` is in scope and `x_ij` is not (a local, a built-in, a name of the program: `rd is name in scope`); a name is held as an operand in parentheses (`__group__`), so the operators do not fuse it (1.1.36, FINDINGS E23). | |
+| `name of token` | 228 | The name a token gives where a name is read: a word, and `with` (the lexer cannot place it: `f with x = e` is a clause, `r with x = e` an update); "" for any other token. Every reader of a name takes it from here: patterns, lambda parameters, atoms, fields, updates, clauses, bare declarations, statements (1.1.37, FINDINGS E22). | |
+| `parse pattern` | 601 | A token that names nothing and cannot start a pattern is a syntax error that names it (`binder word message`), held as `PatCtor "__syntax_error__"` and said by `check pat ctors`; up to 1.1.36 it was `_` (1.1.37, FINDINGS E22). | |
+| `parse block safe dispatch` | 2156 | The left of `=` (and of `mut ... =`) is a name (`name of token`) or a syntax error that names the token at its place; one clause for every word, `with` included (1.1.37, FINDINGS E22). | |
+| `is paren lambda` | 248 | A parameter is a name, or a keyword everywhere, so that `(not => e)` is read as a lambda and its parameter named as no name by `parse lambda expr` (1.1.37, FINDINGS E22). | |
+| `to closing paren` | 841 | The tokens from the `)` that closes the group being read, which is kept; used to go past a lambda whose parameter is a keyword (1.1.37). | |
+| `syntax error of fields` | 7087 | The message of the first field that is a syntax error (`parse record fields`), so that the declaration of the type says it (1.1.37, FINDINGS E22). | |
 | `classify placed word` | 454 | lexer: a keyword is the keyword only where its form starts: `fn`, `op`, `hardware`, `import`, `type` by `starts its declaration`, `do` by `ends a quota header`; anywhere else the word is a name (1.1.37, FINDINGS E22). | |
 | `starts its declaration` | 482 | lexer: the first word of a line that declares with it: `import` on an import line, `type` before a capital (also after `expand ` or `opaque `), `fn`/`op`/`hardware` before `::` (1.1.37). | |
 | `is keyword everywhere` | 462 | lexer: `not`, `and`, `or`, `xor`, `otherwise`, `mut`: the keywords that never name anything (1.1.37, docs/lang/spec.md). | |
 | `binder word message` | 472 | lexer: what is said of a token where a name is bound that is no name, one text for patterns, the left of `=`, lambda parameters and fields (1.1.37). | |
-| `einsum operand` | 1452 | The base and the indices of an operand of `@`: `a_ij`, `A_pq` (`is subscript ident`) or `a__S__k`, the spelling of a one-letter read (`one letter sub`); ("", "") for any other. `make matmul or einsum` takes both; up to 1.1.36 only the first, and `m_ij @ v_j` was refused (1.1.37, FINDINGS A114). | |
-| `keyword word` | 6812 | A keyword in lower-case letters, which may be a word of a declared name: the lexer gives this token for its text (`classify word`). `op header word` and `token word` read it; up to 1.1.36 `token word` had a list of its own (1.1.37, FINDINGS E21, E22). | |
-| `written at` | 1685 | An operand that the reading gives as one item, with the tokens where it is written: a spine of that item; a spine stays as it is. For a stage of a pipe and the value of `a, b, c = e` (1.1.37, FINDINGS A100). | |
-| `pipe into name form` | 1691 | A statement `e -> v` whose last stage is one name: the name itself, as the readers of statements bind or call it (`pipe target may bind`). Used by `finish expr stmt` and `parse pipe where target` (1.1.37). | |
-| `finish tup destructure` | 1991 | `a, b, c = e`: the tuple named `:tup-a:3:` with the number of names, then a read of each item; the type checker says a result of another size (1.1.37, FINDINGS A117). | |
-| `type decl places` | 8940 | The place of each type declaration, by `type ` and its name after the module pass: an error about a type falls back to it (ADR-0035 rule 3). A `ScopedType` keeps the tokens of its declaration, as a `ScopedFn` does (1.1.37, FINDINGS A107). | |
+| `einsum operand` | 1430 | The base and the indices of an operand of `@`: `a_ij`, `A_pq` (`is subscript ident`) or `a__S__k`, the spelling of a one-letter read (`one letter sub`); ("", "") for any other. `make matmul or einsum` takes both; up to 1.1.36 only the first, and `m_ij @ v_j` was refused (1.1.37, FINDINGS A114). | |
+| `keyword word` | 6747 | A keyword in lower-case letters, which may be a word of a declared name: the lexer gives this token for its text (`classify word`). `op header word` and `token word` read it; up to 1.1.36 `token word` had a list of its own (1.1.37, FINDINGS E21, E22). | |
+| `written at` | 1663 | An operand that the reading gives as one item, with the tokens where it is written: a spine of that item; a spine stays as it is. For a stage of a pipe and the value of `a, b, c = e` (1.1.37, FINDINGS A100). | |
+| `pipe into name form` | 1669 | A statement `e -> v` whose last stage is one name: the name itself, as the readers of statements bind or call it (`pipe target may bind`). Used by `finish expr stmt` and `parse pipe where target` (1.1.37). | |
+| `finish tup destructure` | 1973 | `a, b, c = e`: the tuple named `:tup-a:3:` with the number of names, then a read of each item; the type checker says a result of another size (1.1.37, FINDINGS A117). | |
+| `type decl places` | 9387 | The place of each type declaration, by `type ` and its name after the module pass: an error about a type falls back to it (ADR-0035 rule 3). A `ScopedType` keeps the tokens of its declaration, as a `ScopedFn` does (1.1.37, FINDINGS A107). | |
 | `is fuse read` | 1370 | A read of elements for the fusion, seen through the place where it is written (`bare`) (1.1.37, FINDINGS E30). `fuse base name`, here from 1.1.37 to 1.1.39, is in lib/fuse/parse.ridgun since 1.1.40. | |
 | `fuse operand` (fuse/parse) | 45 | An operand of a fused expression through its place; a number keeps its place in its leaf. | |
 | `fuse reduction id` (fuse/parse) | 1511 | The reductions a fused loop runs and their ids in fuse.ll: one table (1.1.37, FINDINGS E29). | |
-| `rd flat one` | 5337 | An application the tokens gave, not in parentheses, becomes items side by side, its head a word (a name written with its module included, `rd is module word`) or a constructor (1.1.36, FINDINGS A113). | |
-| `rd word` | 5328 | The word of an item: a lower-case name (not a subscript read, not dotted, not internal), a name written with its module (`rd is module word`, 1.1.38), or an operator mark. | |
-| `rd is module word` | 5374 | A name written with its module, `m.scale`, `geo.clamp` (docs/lang/spec.md, qualified access): a word of the reader, the first word of the names of that module. Up to 1.1.37 it was no word, and a pass of its own joined the words after it, locals included, with no template (`try consume mod words`, FINDINGS E18), and an operator of several parts was not found (A57). | |
+| `rd flat one` | 5322 | An application the tokens gave, not in parentheses, becomes items side by side, its head a word (a name written with its module included, `rd is module word`) or a constructor (1.1.36, FINDINGS A113). | |
+| `rd word` | 5293 | The word of an item: a lower-case name (not a subscript read, not dotted, not internal), a name written with its module (`rd is module word`, 1.1.38), or an operator mark. | |
+| `rd is module word` | 5305 | A name written with its module, `m.scale`, `geo.clamp` (docs/lang/spec.md, qualified access): a word of the reader, the first word of the names of that module. Up to 1.1.37 it was no word, and a pass of its own joined the words after it, locals included, with no template (`try consume mod words`, FINDINGS E18), and an operator of several parts was not found (A57). | |
 | `rd name words`, `rd words with module` | 5299 | The words of a name in their order (a `_` joins two words; `__U__` stays in a word). A name written with its module keeps the module with its first word: `geo.clamp_between_and` is `geo.clamp`, `between`, `and`. | Tail call. |
-| `rd read form` | 5645 | A form of one word of the grammar (`is form head`): `agent ...` as its parts; `send` and `ask` split at `to`: with `to`, the operation of the form (`form operation`: `send_to`, `ask_to`) with the message and the agent; without `to`, `rd form without to`. The reader decides form or name once (`rd form is name` takes a declared name that fits first, ADR-0031 rule 3), and no pass after it reads the word (1.1.39, RG-133, FINDINGS A118). |  |
-| `rd form message` | 5881 | The message of a form written with `to`: none for a stage of a pipe (`v -> send to ag`, whose value is the message and comes first, `norm pipe step`), one value, or a tuple of several (`pack send to msg`). |  |
-| `rd form without to` | 5891 | `ask <agent> <msg...>`, the prefix form of FR-COMP-009 point 2 (`form prefix operation`): `ask_to` with the message and the agent. Any other: a call of the word. |  |
-| `rd resolve` | 5877 | The name a reading gives, resolved: written with its module, in that module (`ctx module of`, `lookup mod fn or field ctx`); else in the scope (`lookup scoped fn or field ctx`). The name as written when nothing has it. | |
-| `rd tab` | 6005 | The table of a reading: the names in scope whose words are all among the items, the names of the modules written before them (`rd qualified entries`), the built-ins; without the one-word names of locals and the operator overloads. | One search of the tree of words for each word of the items. |
+| `rd read form` | 5833 | A form of one word of the grammar (`is form head`): `agent ...` as its parts; `send` and `ask` split at `to`: with `to`, the operation of the form (`form operation`: `send_to`, `ask_to`) with the message and the agent; without `to`, `rd form without to`. The reader decides form or name once (`rd form is name` takes a declared name that fits first, ADR-0031 rule 3), and no pass after it reads the word (1.1.39, RG-133, FINDINGS A118). |  |
+| `rd form message` | 5843 | The message of a form written with `to`: none for a stage of a pipe (`v -> send to ag`, whose value is the message and comes first, `norm pipe step`), one value, or a tuple of several (`pack send to msg`). |  |
+| `rd form without to` | 5853 | `ask <agent> <msg...>`, the prefix form of FR-COMP-009 point 2 (`form prefix operation`): `ask_to` with the message and the agent. Any other: a call of the word. |  |
+| `rd resolve` | 5808 | The name a reading gives, resolved: written with its module, in that module (`ctx module of`, `lookup mod fn or field ctx`); else in the scope (`lookup scoped fn or field ctx`). The name as written when nothing has it. | |
+| `rd tab` | 5954 | The table of a reading: the names in scope whose words are all among the items, the names of the modules written before them (`rd qualified entries`), the built-ins; without the one-word names of locals and the operator overloads. | One search of the tree of words for each word of the items. |
 | `rd qualified entries`, `rd module entries`, `rd entry of module`, `rd entry with module` | 6019 | For each name written with its module among the items: the names of the program whose first word follows the module and that the module has, each as the module as written, a dot and the name (`m.scale_by`). So `m.scale x by 2` reads by the template `scale _ by _` of `m`, and `geo.clamp 42 between 0 and 10` by `clamp _ between _ and _` (ADR-0031 rules 2 and 3, FR-COMP-012, FINDINGS A57). | One `lookup mod fn or field ctx` for each name whose words are written. |
-| `rd dotted words` | 6034 | The names written with their module among the items as the reader takes them (`rd flatten`: the head of an application is an item). | Tail call. |
-| `split subscript` | 510 | Gives the pair (text before the first underscore, text after it). | Does not check that an underscore exists. |
+| `rd dotted words` | 5983 | The names written with their module among the items as the reader takes them (`rd flatten`: the head of an application is an item). | Tail call. |
+| `split subscript` | 509 | Gives the pair (text before the first underscore, text after it). | Does not check that an underscore exists. |
 
 ## Type String Parsing (lines 203-460)
 Reads a type from the tokens and gives it as one string (for example `[Int]`, `(A, B)`, `(A => B)`, `Tensor:U8@n,m`) with the tokens that follow. Comments (lines 252-259, 300-302): `Tensor[E * d1 * d2]` keeps its element type as `Tensor:E@d1,d2` and `Tensor[E]` as `Tensor:E` (FR-COMP-020 §2); a bare `Tensor` has no element type; the element type may be any type (FR-COMP-020 §1). The comment at line 252 writes the form as `Tensor:E(d1,d2)`; the code at line 320 builds `Tensor:E@dims`.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `check variadic suffix` | 183 | When the tokens after a type start with `TokEllipsis`, adds `...` to the type string and drops the token. | |
-| `parse tensor dims` | 400 | Reads the dimensions of `Tensor(...)` up to `)`, a newline, `TokEof` or the end; gives them joined with commas. Identifiers and integers are dimensions; commas and other tokens are skipped. | Waits: `join tensor dim` runs after the recursive call. Depth: the number of dimensions. |
-| `parse tensor bracket tail` | 420 | Same for `Tensor[...]`: reads up to `]`; `^ Int ]` ends the list; `*` and `,` are skipped. | Waits (`join tensor dim` after the call). Depth: the number of dimensions. |
-| `parse tensor bracket dims` | 436 | Drops a leading identifier (an element type): `Ident ]` gives no dimensions; otherwise calls `parse tensor bracket tail`. | |
-| `join tensor dim` | 396 | Puts one dimension in front of the joined string, with a comma when the string is not empty. | |
-| `finish tensor type` | 387 | Gives `Tensor` for no dimensions, else `Tensor(dims)`. | |
-| `tensor elem prefix` | 378 | Reads the element type at the start of a tensor bracket. An upper-case identifier is the element type. A `[`, an index bracket or a `(` is parsed as a type with `parse type tok` and checked by `tensor elem check`. Gives `""` and the tokens unchanged when there is no element type. | Put-back (same token) at lines 264, 265, 267. Put-back (other) at line 266: after `TokIdxLBracket` it builds `[TokLBracket] :: rest` for `parse type tok`. Each of lines 265 to 267 builds the list twice (one for the parse, one as `orig`). |
-| `tensor elem check` | 362 | Accepts the parsed element type only when the next token is `*`, `]`, `,` or `)`; otherwise gives `""` and the original tokens. | Put-back (same token) at lines 271 to 274. |
-| `tensor elem accept` | 357 | Accepts the element type when `type words upper` is True; otherwise gives `""` and the original tokens. | |
-| `type words upper` | 350 | True when every word of the type string starts with an upper-case letter (comment: so `[x]` or `(a)` in a tensor literal is not taken for an element type). | The recursive call of the letter clause is the right side of `and`. Walks the string. |
-| `is ascii letter` | 339 | True for `A`-`Z` and `a`-`z`. | |
-| `is ascii upper` | 342 | True for `A`-`Z`. | |
-| `is ascii digit or us` | 345 | True for `0`-`9` and `_`. | |
-| `typed tensor type tok` | 444 | Reads the inside of `Tensor[...]` as a type string: element type first (`tensor elem prefix`), then dimensions. Alternatives on that result: without an element type, the old form through `parse tensor bracket dims`; with one, the dimensions through `parse tensor bracket tail`, then `finish typed tensor type` (1.1.12 joins `finish typed tensor elem`). | |
-| `typed paren tensor type tok` | 415 | Same as `typed tensor type tok` for `Tensor(...)`: the element type and the dimensions of `parse tensor dims` go to `finish typed tensor type`, which with no element type is `finish tensor type` (1.1.12 joins `finish typed paren tensor elem`). | |
-| `finish typed tensor type` | 391 | Builds `Tensor:E` or `Tensor:E@dims`; with an empty element type it calls `finish tensor type`. | |
-| `parse type tok` | 449 | Reads one type and gives (type string, tokens after it). `[` starts a list type, `(` a tuple or function type, `Tensor`/`Tensor_GPU` followed by `(` or a bracket a tensor type, an identifier a named type. Any other token gives `Int`; an empty list gives `()`. Each result goes through `check variadic suffix`. | Put-back (same token) at line 330 (`[TokLParen] :: rest` after a name that is not a tensor). Recursion depth: the nesting of the type. |
-| `parse type list rest` | 195 | Continues a list type after its first element: a comma, an upper-case identifier, `[` or `(` adds one more element; a lower-case identifier or any other token ends it; `]` is taken. | Put-back (same token) at lines 345, 346, 348, 351. Mutual recursion with `merge type list`, as tail calls. |
-| `merge type list` | 187 | Adds the next element to the string (`acc, next`) and continues with the tuple flag set. | |
-| `finish type list` | 191 | Gives `[acc]`, or `[(acc)]` when there was more than one element. | |
-| `parse type paren` | 326 | Reads what follows `(` in a type: `)` gives `()`; `=> T` a function type without parameters; `() => T` gives the marker `__err_unit_fn_type__`; a lower-case name that starts a lambda gives the marker `__err_lower_fn_type__` and skips to the closing `)`; otherwise the first type and `parse type tuple rest`. | Put-back (same token) at line 371, inside the guard. |
-| `skip to rparen` | 248 | Skips tokens to the `)` that closes the current depth and gives the tokens after it. Stops at `TokEof`, and at a newline at depth 0, and gives the list with that token first. | Put-back (same token) at lines 379 and 380. Tail call. |
-| `parse type tuple rest` | 292 | Continues a type in parentheses. An upper-case identifier, `[` or `(` adds a word to the item being read; a comma closes the item and starts another; `=>` or `->` makes a function type of all the words (`flat`), whose result is read with `parse return types` (`(S J => S R)` gives the pair, as a signature does, FR-COMP-008); `)` or anything else closes it with `type items text`. | Up to 1.1.25 words and commas made one list: `(Maybe String, Maybe Int)` was `(Maybe, String, Maybe, Int)`, read by the checker as one `Maybe` of three arguments (FINDINGS A64). |
-| `type items closed` | 312 | The items a comma closed, with one more: an item of several words in parentheses (`type item text`). | |
-| `type item text` | 316 | One item: a single word as it is, several words in parentheses (`(Maybe, String)`). | |
-| `type items text` | 322 | The text of a type in parentheses: without a comma all its words, one application (`(Box, Int)`); with one, its items (`((Maybe, String), (Maybe, Int))`). | |
-| `merge type fn` | 211 | Builds `(acc => ret)` and drops a following `)`. | |
-| `parse return types` | 280 | Reads the return types of a signature: one type gives itself, several give `(a, b)`. | |
-| `parse return types more` | 265 | Continues after the first return type: a comma, an upper-case identifier, `[` or `(` adds one; anything else ends. | Put-back (same token) at lines 425, 426, 428, 431. |
-| `merge return types` | 257 | Adds the next type to the string and continues with the tuple flag set. | |
-| `finish return types` | 261 | Gives `(acc)` for several types, `acc` for one. | |
-| `parse param types` | 6697 | Reads the parameter types of a signature up to `=>`, `->`, a newline or `TokEof` (not taken), and gives the list of type strings. | Put-back (same token) at lines 444 to 447; `rest` is all the tokens that are left. Waits through `parse param types cont`. Depth: the number of parameter types. |
-| `parse param types cont` | 6692 | Reads the remaining parameter types, then puts this one in front. | Waits: `prepend str` runs after the call to `parse param types` returns. |
-| `prepend str` | 6689 | Puts a string in front of the list of a (list, tokens) pair. | Prepend: `[s] :: xs`. |
+| `check variadic suffix` | 186 | When the tokens after a type start with `TokEllipsis`, adds `...` to the type string and drops the token. | |
+| `parse tensor dims` | 411 | Reads the dimensions of `Tensor(...)` up to `)`, a newline, `TokEof` or the end; gives them joined with commas. Identifiers and integers are dimensions; commas and other tokens are skipped. | Waits: `join tensor dim` runs after the recursive call. Depth: the number of dimensions. |
+| `parse tensor bracket tail` | 431 | Same for `Tensor[...]`: reads up to `]`; `^ Int ]` ends the list; `*` and `,` are skipped. | Waits (`join tensor dim` after the call). Depth: the number of dimensions. |
+| `parse tensor bracket dims` | 447 | Drops a leading identifier (an element type): `Ident ]` gives no dimensions; otherwise calls `parse tensor bracket tail`. | |
+| `join tensor dim` | 407 | Puts one dimension in front of the joined string, with a comma when the string is not empty. | |
+| `finish tensor type` | 398 | Gives `Tensor` for no dimensions, else `Tensor(dims)`. | |
+| `tensor elem prefix` | 389 | Reads the element type at the start of a tensor bracket. An upper-case identifier is the element type. A `[`, an index bracket or a `(` is parsed as a type with `parse type tok` and checked by `tensor elem check`. Gives `""` and the tokens unchanged when there is no element type. | Put-back (same token) at lines 264, 265, 267. Put-back (other) at line 266: after `TokIdxLBracket` it builds `[TokLBracket] :: rest` for `parse type tok`. Each of lines 265 to 267 builds the list twice (one for the parse, one as `orig`). |
+| `tensor elem check` | 373 | Accepts the parsed element type only when the next token is `*`, `]`, `,` or `)`; otherwise gives `""` and the original tokens. | Put-back (same token) at lines 271 to 274. |
+| `tensor elem accept` | 368 | Accepts the element type when `type words upper` is True; otherwise gives `""` and the original tokens. | |
+| `type words upper` | 361 | True when every word of the type string starts with an upper-case letter (comment: so `[x]` or `(a)` in a tensor literal is not taken for an element type). | The recursive call of the letter clause is the right side of `and`. Walks the string. |
+| `is ascii letter` | 350 | True for `A`-`Z` and `a`-`z`. | |
+| `is ascii upper` | 353 | True for `A`-`Z`. | |
+| `is ascii digit or us` | 356 | True for `0`-`9` and `_`. | |
+| `typed tensor type tok` | 455 | Reads the inside of `Tensor[...]` as a type string: element type first (`tensor elem prefix`), then dimensions. Alternatives on that result: without an element type, the old form through `parse tensor bracket dims`; with one, the dimensions through `parse tensor bracket tail`, then `finish typed tensor type` (1.1.12 joins `finish typed tensor elem`). | |
+| `typed paren tensor type tok` | 426 | Same as `typed tensor type tok` for `Tensor(...)`: the element type and the dimensions of `parse tensor dims` go to `finish typed tensor type`, which with no element type is `finish tensor type` (1.1.12 joins `finish typed paren tensor elem`). | |
+| `finish typed tensor type` | 402 | Builds `Tensor:E` or `Tensor:E@dims`; with an empty element type it calls `finish tensor type`. | |
+| `parse type tok` | 460 | Reads one type and gives (type string, tokens after it). `[` starts a list type, `(` a tuple or function type, `Tensor`/`Tensor_GPU` followed by `(` or a bracket a tensor type, an identifier a named type. Any other token gives `Int`; an empty list gives `()`. Each result goes through `check variadic suffix`. | Put-back (same token) at line 330 (`[TokLParen] :: rest` after a name that is not a tensor). Recursion depth: the nesting of the type. |
+| `parse type list rest` | 198 | Continues a list type after its first element: a comma, an upper-case identifier, `[` or `(` adds one more element; a lower-case identifier or any other token ends it; `]` is taken. | Put-back (same token) at lines 345, 346, 348, 351. Mutual recursion with `merge type list`, as tail calls. |
+| `merge type list` | 190 | Adds the next element to the string (`acc, next`) and continues with the tuple flag set. | |
+| `finish type list` | 194 | Gives `[acc]`, or `[(acc)]` when there was more than one element. | |
+| `parse type paren` | 337 | Reads what follows `(` in a type: `)` gives `()`; `=> T` a function type without parameters; `() => T` gives the marker `__err_unit_fn_type__`; a lower-case name that starts a lambda gives the marker `__err_lower_fn_type__` and skips to the closing `)`; otherwise the first type and `parse type tuple rest`. | Put-back (same token) at line 371, inside the guard. |
+| `skip to rparen` | 259 | Skips tokens to the `)` that closes the current depth and gives the tokens after it. Stops at `TokEof`, and at a newline at depth 0, and gives the list with that token first. | Put-back (same token) at lines 379 and 380. Tail call. |
+| `parse type tuple rest` | 303 | Continues a type in parentheses. An upper-case identifier, `[` or `(` adds a word to the item being read; a comma closes the item and starts another; `=>` or `->` makes a function type of all the words (`flat`), whose result is read with `parse return types` (`(S J => S R)` gives the pair, as a signature does, FR-COMP-008); `)` or anything else closes it with `type items text`. | Up to 1.1.25 words and commas made one list: `(Maybe String, Maybe Int)` was `(Maybe, String, Maybe, Int)`, read by the checker as one `Maybe` of three arguments (FINDINGS A64). |
+| `type items closed` | 323 | The items a comma closed, with one more: an item of several words in parentheses (`type item text`). | |
+| `type item text` | 327 | One item: a single word as it is, several words in parentheses (`(Maybe, String)`). | |
+| `type items text` | 333 | The text of a type in parentheses: without a comma all its words, one application (`(Box, Int)`); with one, its items (`((Maybe, String), (Maybe, Int))`). | |
+| `merge type fn` | 214 | Builds `(acc => ret)` and drops a following `)`. | |
+| `parse return types` | 291 | Reads the return types of a signature: one type gives itself, several give `(a, b)`. | |
+| `parse return types more` | 276 | Continues after the first return type: a comma, an upper-case identifier, `[` or `(` adds one; anything else ends. | Put-back (same token) at lines 425, 426, 428, 431. |
+| `merge return types` | 268 | Adds the next type to the string and continues with the tuple flag set. | |
+| `finish return types` | 272 | Gives `(acc)` for several types, `acc` for one. | |
+| `parse param types` | 6704 | Reads the parameter types of a signature up to `=>`, `->`, a newline or `TokEof` (not taken), and gives the list of type strings. | Put-back (same token) at lines 444 to 447; `rest` is all the tokens that are left. Waits through `parse param types cont`. Depth: the number of parameter types. |
+| `parse param types cont` | 6699 | Reads the remaining parameter types, then puts this one in front. | Waits: `prepend str` runs after the call to `parse param types` returns. |
+| `prepend str` | 6696 | Puts a string in front of the list of a (list, tokens) pair. | Prepend: `[s] :: xs`. |
 
 ## Pattern Parsing (lines 461-671)
 Reads the patterns of a clause: literals, variables, constructors, tuples, cons patterns, tensor patterns.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `extract fst str` | 507 | Gives the first string of a pair. | |
-| `pat list count` | 134 | Counts the patterns of a list. | Waits: `1 + (pat list count ps)`. Depth: the length of the list. |
-| `parse tensor pat dims` | 144 | Reads the dimensions of a tensor pattern (`* Int`, `* name`, `* _`) up to `]`, a newline or `TokEof`; gives a list of patterns. Other tokens are skipped. | Waits (`prepend pat` after the call). Depth: the number of dimensions. |
-| `strip rparen` | 120 | Drops a leading `)`. | |
-| `finish tensor pat with inner` | 124 | Builds `PatCtor ":tensor-pat:"` with the name pattern, the rank pattern and the dimension patterns; drops a closing `)`. | Prepend: `[t_pat, rank_pat] :: dim_pats`. |
-| `finish tensor pat target` | 128 | After the bracket of a parenthesised tensor pattern: `)` gives the pattern with no name; otherwise reads one pattern for the name. | Prepend: `[PatWild, rank_pat] :: dim_pats` (line 493). |
-| `finish tensor pat dims` | 138 | Makes the rank pattern from the number of dimensions; with parentheses it goes on to the name, without it gives the pattern. | Prepend at line 501. `pat list count` walks the dimensions. |
-| `parse tensor pat after elem` | 157 | Reads what follows the element type in a tensor pattern: `]` (no rank, no dimensions), `^ Int ]` or `^ name ]` (a rank), or `*` and the dimensions. | Put-back (same token) at line 519 (`[TokStar] :: after_star`). |
-| `parse tensor pat` | 466 | Reads a tensor pattern from the tokens after `Tensor[`: the element type with `parse type tok`, then the rest. | |
-| `parse tensor pat typed` | 177 | Calls `parse tensor pat after elem` and gives the result to `name tensor pat binder`. | |
-| `name tensor pat binder` | 115 | A tensor pattern without a name gets the hidden name `_tp_<elem>` (comment: so the type checker records the element kind and the compiler reads the shape the right way; a packed `Tensor[U8]` keeps its dimensions inside its data, FR-COMP-022). | |
-| `parse pattern` | 597 | Reads one pattern: an integer (also negative, also the lowest integer), a real, a string, `True`/`False`, `[]` (`PatEmpty`), `()` (`PatWild`), the keywords `type` and `with` as variable names, a tensor pattern, an identifier (`_` is `PatWild`; a subscript name gives a variable of its base; an upper-case name longer than one character gives `PatCtor` without arguments; else `PatVar`), or `(` and a pattern in parentheses. `TokIntMin` alone and `TokBadInt` give `PatInt 0`. Any other token gives `PatWild`. | Recursion depth: the nesting of the pattern. |
-| `parse paren pattern` | 582 | After the first pattern inside `(`: `:` makes a cons pattern, `,` a tuple, a variable then `)` a `PatSeqBind`, `)` the pattern itself; a constructor or a variable followed by more patterns becomes a constructor with arguments. | |
-| `after ctor pattern` | 576 | After a constructor with arguments: `,` opens a tuple, `:` a cons pattern, `)` ends (comment: `(End _, n)`, `(Ask n : rest)`, RG-114). | |
-| `parse cons tail` | 525 | Reads the next pattern of a cons pattern and continues. | Waits through `parse cons tail cont`. |
-| `parse cons tail cont` | 518 | `:` reads more and builds `PatCons`; `)` ends and is taken. | Waits: `finish cons pat` runs after the call to `parse cons tail`. Depth: the number of items in the cons pattern. |
-| `finish cons pat` | 515 | Builds `PatCons head tail`. | |
-| `parse tuple pats` | 566 | Reads the remaining elements of a tuple pattern. | Waits through `parse tuple pats cont`. |
+| `extract fst str` | 506 | Gives the first string of a pair. | |
+| `pat list count` | 137 | Counts the patterns of a list. | Waits: `1 + (pat list count ps)`. Depth: the length of the list. |
+| `parse tensor pat dims` | 147 | Reads the dimensions of a tensor pattern (`* Int`, `* name`, `* _`) up to `]`, a newline or `TokEof`; gives a list of patterns. Other tokens are skipped. | Waits (`prepend pat` after the call). Depth: the number of dimensions. |
+| `strip rparen` | 123 | Drops a leading `)`. | |
+| `finish tensor pat with inner` | 127 | Builds `PatCtor ":tensor-pat:"` with the name pattern, the rank pattern and the dimension patterns; drops a closing `)`. | Prepend: `[t_pat, rank_pat] :: dim_pats`. |
+| `finish tensor pat target` | 131 | After the bracket of a parenthesised tensor pattern: `)` gives the pattern with no name; otherwise reads one pattern for the name. | Prepend: `[PatWild, rank_pat] :: dim_pats` (line 493). |
+| `finish tensor pat dims` | 141 | Makes the rank pattern from the number of dimensions; with parentheses it goes on to the name, without it gives the pattern. | Prepend at line 501. `pat list count` walks the dimensions. |
+| `parse tensor pat after elem` | 160 | Reads what follows the element type in a tensor pattern: `]` (no rank, no dimensions), `^ Int ]` or `^ name ]` (a rank), or `*` and the dimensions. | Put-back (same token) at line 519 (`[TokStar] :: after_star`). |
+| `parse tensor pat` | 477 | Reads a tensor pattern from the tokens after `Tensor[`: the element type with `parse type tok`, then the rest. | |
+| `parse tensor pat typed` | 180 | Calls `parse tensor pat after elem` and gives the result to `name tensor pat binder`. | |
+| `name tensor pat binder` | 118 | A tensor pattern without a name gets the hidden name `_tp_<elem>` (comment: so the type checker records the element kind and the compiler reads the shape the right way; a packed `Tensor[U8]` keeps its dimensions inside its data, FR-COMP-022). | |
+| `parse pattern` | 601 | Reads one pattern: an integer (also negative, also the lowest integer), a real, a string, `True`/`False`, `[]` (`PatEmpty`), `()` (`PatWild`), the keywords `type` and `with` as variable names, a tensor pattern, an identifier (`_` is `PatWild`; a subscript name gives a variable of its base; an upper-case name longer than one character gives `PatCtor` without arguments; else `PatVar`), or `(` and a pattern in parentheses. `TokIntMin` alone and `TokBadInt` give `PatInt 0`. Any other token gives `PatWild`. | Recursion depth: the nesting of the pattern. |
+| `parse paren pattern` | 586 | After the first pattern inside `(`: `:` makes a cons pattern, `,` a tuple, a variable then `)` a `PatSeqBind`, `)` the pattern itself; a constructor or a variable followed by more patterns becomes a constructor with arguments. | |
+| `after ctor pattern` | 580 | After a constructor with arguments: `,` opens a tuple, `:` a cons pattern, `)` ends (comment: `(End _, n)`, `(Ask n : rest)`, RG-114). | |
+| `parse cons tail` | 524 | Reads the next pattern of a cons pattern and continues. | Waits through `parse cons tail cont`. |
+| `parse cons tail cont` | 517 | `:` reads more and builds `PatCons`; `)` ends and is taken. | Waits: `finish cons pat` runs after the call to `parse cons tail`. Depth: the number of items in the cons pattern. |
+| `finish cons pat` | 514 | Builds `PatCons head tail`. | |
+| `parse tuple pats` | 570 | Reads the remaining elements of a tuple pattern. | Waits through `parse tuple pats cont`. |
 | `parse tuple elem` | 556 | Reads one tuple element (comment: it may be a constructor applied to sub-patterns, `(x, Ask n)`). | |
-| `tuple elem args` | 551 | A constructor without arguments takes the sub-patterns that follow; other patterns are given back. | |
-| `parse tuple pats cont` | 559 | `,` reads more elements; `)` ends and is taken. | Waits: `prepend pat` after the call. Depth: the number of tuple elements. |
-| `finish tuple pat` | 571 | Builds `PatTuple` with the first pattern in front. | Prepend: `[p1] :: ps`. |
-| `parse ctor subpats` | 538 | Reads the sub-patterns of a constructor up to `)`, `,` or `:` (not taken), or a newline or `TokEof` (taken). | Put-back (same token) at lines 637 to 639. Waits through `parse ctor subpats tail`. |
-| `parse ctor subpats tail` | 533 | Reads the remaining sub-patterns, then puts this one in front. | Waits: `prepend pat` after the call. Depth: the number of sub-patterns. |
-| `finish ctor pat` | 530 | Builds `PatCtor name args`. | |
-| `prepend pat` | 92 | Puts a pattern in front of the list of a (list, tokens) pair. | Prepend: `[p] :: ps`. |
-| `parse case patterns` | 635 | Reads the patterns of a clause up to `=`, a newline or `TokEof` (not taken). | Put-back (same token) at lines 659 to 661; `rest` is all the tokens that are left. Waits through `parse case patterns cont`. Runs once for each clause of the program. |
-| `parse case patterns cont` | 630 | Reads the remaining patterns, then puts this one in front. | Waits: `prepend pat` after the call. Depth: the number of patterns of the clause. |
+| `tuple elem args` | 552 | A constructor without arguments takes the sub-patterns that follow; other patterns are given back. | |
+| `parse tuple pats cont` | 563 | `,` reads more elements; `)` ends and is taken. | Waits: `prepend pat` after the call. Depth: the number of tuple elements. |
+| `finish tuple pat` | 575 | Builds `PatTuple` with the first pattern in front. | Prepend: `[p1] :: ps`. |
+| `parse ctor subpats` | 539 | Reads the sub-patterns of a constructor up to `)`, `,` or `:` (not taken), or a newline or `TokEof` (taken). | Put-back (same token) at lines 637 to 639. Waits through `parse ctor subpats tail`. |
+| `parse ctor subpats tail` | 534 | Reads the remaining sub-patterns, then puts this one in front. | Waits: `prepend pat` after the call. Depth: the number of sub-patterns. |
+| `finish ctor pat` | 531 | Builds `PatCtor name args`. | |
+| `prepend pat` | 95 | Puts a pattern in front of the list of a (list, tokens) pair. | Prepend: `[p] :: ps`. |
+| `parse case patterns` | 641 | Reads the patterns of a clause up to `=`, a newline or `TokEof` (not taken). | Put-back (same token) at lines 659 to 661; `rest` is all the tokens that are left. Waits through `parse case patterns cont`. Runs once for each clause of the program. |
+| `parse case patterns cont` | 636 | Reads the remaining patterns, then puts this one in front. | Waits: `prepend pat` after the call. Depth: the number of patterns of the clause. |
 
 ## String Interpolation & Escaped Braces Parsing (lines 672-726)
 Turns the text of a string literal into `EStr`, or into `EStrInterp` when it holds `{expr}` parts. `{{` and `}}` are literal braces.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `find matching rbrace` | 709 | Gives the `}` that closes the code opened before `pos`, with the rule of the lexer (`code brace end`, FR-COMP-039): past the texts of the code; -1 when the `{` is a character. | One call. |
-| `flush lit part` | 720 | Adds `EStr lit` at the end of the parts when `lit` is not empty. | Append: `parts :: [EStr lit]`. |
-| `parse interp code` | 727 | Tokenizes the text between braces (`tokenize src`, from the lexer) and parses it as one expression; the tokens that are left are dropped. | A full tokenize and parse for each `{...}`. |
-| `extract expr fst` | 724 | Gives the expression of an (expression, tokens) pair. | |
-| `split interp loop` | 737 | Walks the string: literal text goes into `cur_lit`, doubled braces become one brace, a single `{` goes to `split interp at brace`. Gives the list of parts. | Tail call. One string join for each literal character. |
-| `split interp at brace` | 732 | With no closing brace, or an empty `{}`, the `{` is literal text. Otherwise the literal so far is flushed and the parsed expression is added. | Append: `(flush lit part ...) :: [expr]`. |
-| `build str expr` | 755 | Gives `EStr s` for a string without braces, `EStrInterp parts` for one with an interpolation, else `EStr` with the doubled braces unescaped. | Up to three walks of the string. |
+| `find matching rbrace` | 725 | Gives the `}` that closes the code opened before `pos`, with the rule of the lexer (`code brace end`, FR-COMP-039): past the texts of the code; -1 when the `{` is a character. | One call. |
+| `flush lit part` | 728 | Adds `EStr lit` at the end of the parts when `lit` is not empty. | Append: `parts :: [EStr lit]`. |
+| `parse interp code` | 735 | Tokenizes the text between braces (`tokenize src`, from the lexer) and parses it as one expression; the tokens that are left are dropped. | A full tokenize and parse for each `{...}`. |
+| `extract expr fst` | 732 | Gives the expression of an (expression, tokens) pair. | |
+| `split interp loop` | 745 | Walks the string: literal text goes into `cur_lit`, doubled braces become one brace, a single `{` goes to `split interp at brace`. Gives the list of parts. | Tail call. One string join for each literal character. |
+| `split interp at brace` | 740 | With no closing brace, or an empty `{}`, the `{` is literal text. Otherwise the literal so far is flushed and the parsed expression is added. | Append: `(flush lit part ...) :: [expr]`. |
+| `build str expr` | 753 | Gives `EStr s` for a string without braces, `EStrInterp parts` for one with an interpolation, else `EStr` with the doubled braces unescaped. | Up to three walks of the string. |
 
 ## Expression Parsing (Precedence Climbing) (lines 727-914)
 The top of the expression grammar: `with` blocks, the `->` pipe chain, `and`/`or`/`xor`, `not`, and comparisons. Each level calls the next one down.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `starts an argument` | 1281 | True when the tokens start one more argument of a call. `as U8` (and the other widths) after a value is not one: it is the conversion; `as` alone stays a plain name (comment). | |
-| `is atom tok` | 1248 | True for the tokens that can start an atom: literals, identifiers except `shl shr rotr rotl mulhi clmul clmulhi`, the keywords `fn op import hardware otherwise mut type with not`, `(` and `[`. | |
-| `is with block start` | 680 | True for the whole shapes of the `with` forms that `parse with expr` reads: `with region N`, `with region limit N`, `with timeout ...`, `with agent x =`. Any other `with` is a word (`with agent step fact f ...` is a call, `with region of 3` too). | Up to 1.1.27 the second word alone decided, and the softening turned the `with` of declared names into identifiers first. |
-| `is arrow tok` | 1620 | True when the first token is `TokArrow`. | |
-| `parse expr` | 1640 | Parses one expression: a `with` block, or a logic expression followed by its pipe chain. | Entry point of the expression grammar. |
-| `parse pipe chain` | 1624 | Continues after an expression. `-> name[` stops and gives the tokens back. `-> ()` and `-> expr` build `ECall "__pipe__" [left, right]` (`EUnit` for `()`). `-> (mask)` builds a sequence selection. A newline followed by `->` continues on the next line. | Put-back (same token) at line 775 (three tokens) and line 779 (in the guard). Line 784-785 calls `skip newlines rest` twice. Tail calls through `parse pipe stage`. |
-| `parse pipe stage` | 1616 | Builds the `__pipe__` call for one stage and continues the chain. | |
-| `skip opt dtok` | 1570 | Drops a leading `TokDo`. | |
-| `parse with region after` | 1588 | After `with region N`: with `, timeout expr` it builds a region around a timeout context; otherwise it reads the body (after an optional `do` and newlines) with `parse case body`. | |
-| `parse with timeout after` | 1596 | After `with timeout expr`: with `, region limit N` or `, region N` it builds a timeout context around a region; otherwise a timeout context with a body. | |
-| `parse with expr` | 1607 | Parses `with region limit N`, `with region N`, `with timeout expr`. `with agent name =` gives `ECall "__with_agent_removed__"` and skips the line. Any other shape is parsed as a logic expression with its first token. | |
-| `wrap with region` | 1565 | Drops an optional `TokPipeDot` after the body and builds the region node. | |
-| `finish with region` | 1562 | Builds `EWithRegion quota body`. | |
-| `parse with ctx body` | 1582 | Reads the body of a context block (after an optional `do` and newlines) and wraps it. | |
-| `wrap with ctx` | 1577 | Drops an optional `TokPipeDot` after the body and builds the context node. | |
-| `finish with ctx` | 1574 | Builds `EWithCtx name value body`. | |
-| `parse logic expr` | 1557 | Parses a `not` expression and then the `and`/`or`/`xor` loop. | |
+| `starts an argument` | 1264 | True when the tokens start one more argument of a call. `as U8` (and the other widths) after a value is not one: it is the conversion; `as` alone stays a plain name (comment). | |
+| `is atom tok` | 1237 | True for the tokens that can start an atom: literals, identifiers except `shl shr rotr rotl mulhi clmul clmulhi`, the keywords `fn op import hardware otherwise mut type with not`, `(` and `[`. | |
+| `is with block start` | 699 | True for the whole shapes of the `with` forms that `parse with expr` reads: `with region N`, `with region limit N`, `with timeout ...`, `with agent x =`. Any other `with` is a word (`with agent step fact f ...` is a call, `with region of 3` too). | Up to 1.1.27 the second word alone decided, and the softening turned the `with` of declared names into identifiers first. |
+| `is arrow tok` | 1677 | True when the first token is `TokArrow`. | |
+| `parse expr` | 1697 | Parses one expression: a `with` block, or a logic expression followed by its pipe chain. | Entry point of the expression grammar. |
+| `parse pipe chain` | 1681 | Continues after an expression. `-> name[` stops and gives the tokens back. `-> ()` and `-> expr` build `ECall "__pipe__" [left, right]` (`EUnit` for `()`). `-> (mask)` builds a sequence selection. A newline followed by `->` continues on the next line. | Put-back (same token) at line 775 (three tokens) and line 779 (in the guard). Line 784-785 calls `skip newlines rest` twice. Tail calls through `parse pipe stage`. |
+| `parse pipe stage` | 1673 | Builds the `__pipe__` call for one stage and continues the chain. | |
+| `skip opt dtok` | 1613 | Drops a leading `TokDo`. | |
+| `parse with region after` | 1631 | After `with region N`: with `, timeout expr` it builds a region around a timeout context; otherwise it reads the body (after an optional `do` and newlines) with `parse case body`. | |
+| `parse with timeout after` | 1639 | After `with timeout expr`: with `, region limit N` or `, region N` it builds a timeout context around a region; otherwise a timeout context with a body. | |
+| `parse with expr` | 1650 | Parses `with region limit N`, `with region N`, `with timeout expr`. `with agent name =` gives `ECall "__with_agent_removed__"` and skips the line. Any other shape is parsed as a logic expression with its first token. | |
+| `wrap with region` | 1608 | Drops an optional `TokPipeDot` after the body and builds the region node. | |
+| `finish with region` | 1605 | Builds `EWithRegion quota body`. | |
+| `parse with ctx body` | 1625 | Reads the body of a context block (after an optional `do` and newlines) and wraps it. | |
+| `wrap with ctx` | 1620 | Drops an optional `TokPipeDot` after the body and builds the context node. | |
+| `finish with ctx` | 1617 | Builds `EWithCtx name value body`. | |
+| `parse logic expr` | 1456 | Parses a `not` expression and then the `and`/`or`/`xor` loop. | |
 | `parse logic loop` | 1545 | Reads `and`, `or`, `xor` and the next `not` expression, left to right, all at one precedence. | Tail calls through `parse logic combine`. |
 | `parse logic combine` | 1541 | Joins left and right with `make add or hadamard` and continues the loop. | |
 | `parse not expr` | 1534 | `not` before an operand wraps it in `ENot`; an operand that starts with `(` is first marked as a group (`grouped`), so no reader joins `not` to the words inside. With no operand after it (`loaded or not`, `(not)`) it is the word `not` (ADR-0031 rule 4). Otherwise a comparison. | Waits (`wrap not` after the call). Depth: the number of `not` in a row. |
 | `wrap not` | 688 | Builds `ENot e`. | |
-| `grouped` | 691 | Wraps a parsed expression in `ECall "__group__"`. | |
+| `grouped` | 707 | Wraps a parsed expression in `ECall "__group__"`. | |
 | `parse cmp expr` | 1526 | Parses an additive expression and an optional comparison. | |
 | `parse cmp tail` | 1517 | Reads one of `==`, `!=`, `>`, `<`, `>=`, `<=` and the right side. | Reads one comparison only; it does not loop. |
 | `combine bin` | 1514 | Builds `EBin op left right`. | |
-| `is hadamard bop` | 1346 | True for the operators that work element by element: add, sub, mul, div, and, or, xor, mod, shl, shr, rotl, rotr, mulhi, clmul, clmulhi. | |
+| `is hadamard bop` | 1329 | True for the operators that work element by element: add, sub, mul, div, and, or, xor, mod, shl, shr, rotl, rotr, mulhi, clmul, clmulhi. | |
 
 ## Fused element-wise expressions (FR-COMP-031, ast.ridgun) (lines 915-1063)
 Builds `ECall ":fuse:"` nodes: a small program in a string (tokens separated by spaces) and the list of its leaves. Comment: an operand of an element-wise operator is a tensor read (`a_ij`, or `a_k`, which reaches here as `a__U__k` when the name is not a local and ends in one subscript letter), a fused node, an integer, or any other expression, which is then a number. `fuse toks`, `fuse out subs`, `fuse all fit`, `binop id`, `expr map kids` are not in this range.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `one letter sub` | 1376 | Gives the length of the base of a name of the form `base__U__k`, or -1. | |
-| `one letter sub at` | 1364 | Gives `n - 6` when the name has 7 characters or more, no dot, ends with `__S__` and one letter `i` to `l` (a read of a tensor marked by `one letter read at`), and has no `_` before; else -1. | Several `str slice` and `str contains` on the name. |
-| `is fuse read` | 1381 | True for a subscript name, a one-letter-subscript name, a `:fuse:` node that gives elements, or an index `v_(idx)` whose single index is itself a fuse read. A `:fuse:` node that gives one number (`fuse gives a number`) is not a read (1.0.88). | Comment: a loop that gives one number (`tensor sum e`) is a number; what is done with the number is done after the loop. Up to 1.0.87 it was taken as a read: `(tensor sum a) + k` became one program with the `+ k` after the total, which the LLVM back end left out and the runtime refused (FR-COMP-031 AC-35). Reads the tokens of the code (`fuse toks`) for each `:fuse:` node. |
-| `can fuse` | 1392 | True when the operator is element-wise, one side at least is a fuse read, and the joined node fits. | Builds the joined node only to test it; the caller builds it again. |
+| `one letter sub` | 1359 | Gives the length of the base of a name of the form `base__U__k`, or -1. | |
+| `one letter sub at` | 1347 | Gives `n - 6` when the name has 7 characters or more, no dot, ends with `__S__` and one letter `i` to `l` (a read of a tensor marked by `one letter read at`), and has no `_` before; else -1. | Several `str slice` and `str contains` on the name. |
+| `is fuse read` | 1370 | True for a subscript name, a one-letter-subscript name, a `:fuse:` node that gives elements, or an index `v_(idx)` whose single index is itself a fuse read. A `:fuse:` node that gives one number (`fuse gives a number`) is not a read (1.0.88). | Comment: a loop that gives one number (`tensor sum e`) is a number; what is done with the number is done after the loop. Up to 1.0.87 it was taken as a read: `(tensor sum a) + k` became one program with the `+ k` after the total, which the LLVM back end left out and the runtime refused (FR-COMP-031 AC-35). Reads the tokens of the code (`fuse toks`) for each `:fuse:` node. |
+| `can fuse` | 1384 | True when the operator is element-wise, one side at least is a fuse read, and the joined node fits. | Builds the joined node only to test it; the caller builds it again. |
 
 ## Several statements in one loop (FR-COMP-031) (lines 1064-1373)
 
@@ -213,13 +213,13 @@ A left side with an index writes the content of a tensor. `a_i = e`, with a vari
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `into mark name` | 4504 | Gives the mark `:into:<subs>:<base>`. | |
-| `into split at` | 4491 | Gives the place of the last `_` of a name as it is written, when one to four subscript letters (`i j k l`) follow it and something stands before it; -1 otherwise (`into split checked`). | |
-| `last underscore` | 4483 | Gives the place of the last `_` (code 95) at `pos` or before it; -1 when there is none. | Tail call. |
-| `into split checked` | 4477 | -1 when the `_` is at place 0 or absent, when fewer than 1 or more than 4 characters follow it, or when the name has a `.`. Else the place of the `_` when every character after it is a subscript letter; -1 otherwise. | |
-| `all subscript letters` | 4471 | True when every character from `pos` has a code from 105 to 108 (`i j k l`). | Tail call. |
-| `into statement name` | 4511 | Step 1, while names are resolved. For `<a>_<subs> = e`: gives the mark when `<a>` is in the locals, `<a>_<subs>` is not, and `e` reads a tensor element by element (`expr reads elements`). Else gives the name as it is. | `into split at` runs up to four times. `list contains` on the locals twice. |
-| `expr reads elements` | 4495 | True for an expression with a tensor read by subscripts somewhere outside a call: a subscript name or a name with a one-letter subscript; either side of a binary operator; the index of `v_(idx)`; the argument of `:as:`; a `:fuse:` node; an `EHadamard`. False for every other expression. | |
+| `into mark name` | 3849 | Gives the mark `:into:<subs>:<base>`. | |
+| `into split at` | 3834 | Gives the place of the last `_` of a name as it is written, when one to four subscript letters (`i j k l`) follow it and something stands before it; -1 otherwise (`into split checked`). | |
+| `last underscore` | 3826 | Gives the place of the last `_` (code 95) at `pos` or before it; -1 when there is none. | Tail call. |
+| `into split checked` | 3820 | -1 when the `_` is at place 0 or absent, when fewer than 1 or more than 4 characters follow it, or when the name has a `.`. Else the place of the `_` when every character after it is a subscript letter; -1 otherwise. | |
+| `all subscript letters` | 3814 | True when every character from `pos` has a code from 105 to 108 (`i j k l`). | Tail call. |
+| `into statement name` | 3856 | Step 1, while names are resolved. For `<a>_<subs> = e`: gives the mark when `<a>` is in the locals, `<a>_<subs>` is not, and `e` reads a tensor element by element (`expr reads elements`). Else gives the name as it is. | `into split at` runs up to four times. `list contains` on the locals twice. |
+| `expr reads elements` | 3838 | True for an expression with a tensor read by subscripts somewhere outside a call: a subscript name or a name with a one-letter subscript; either side of a binary operator; the index of `v_(idx)`; the argument of `:as:`; a `:fuse:` node; an `EHadamard`. False for every other expression. | |
 
 ## Small functions of the step that repeats (FR-COMP-036) (lines 1595-1708 of 1.0.92)
 
@@ -233,13 +233,13 @@ The source has no new heading after `fuse rep final arg`: the rows that follow (
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `make add or hadamard` | 1408 | Builds the node of a binary operator: a fused node when `can fuse`; an `EHadamard` when both sides are subscript names, or one side is an `EHadamard` and the other a subscript name, and the operator is element-wise; else `EBin`. | `can fuse` then `fuse join`: the join is built twice. |
-| `build hadamard node` | 1396 | Builds `EHadamard` from two (base, subscripts) pairs. | |
-| `build hadamard chain r` | 1400 | Builds `EHadamard` with a node on the left and a subscript name on the right. | |
-| `build hadamard chain l` | 1404 | Builds `EHadamard` with a subscript name on the left and a node on the right. | |
-| `make matmul or einsum` | 1429 | `@` between two subscript names builds `EEinsum`; an `EEinsum` followed by a subscript name gets one more term; else `EBin OpMatMul`. | |
-| `append einsum term` | 1421 | Adds one tensor and its subscripts to an `EEinsum`. | Append onto both lists. |
-| `build einsum pair` | 1425 | Builds `EEinsum` of two tensors. | |
+| `make add or hadamard` | 1400 | Builds the node of a binary operator: a fused node when `can fuse`; an `EHadamard` when both sides are subscript names, or one side is an `EHadamard` and the other a subscript name, and the operator is element-wise; else `EBin`. | `can fuse` then `fuse join`: the join is built twice. |
+| `build hadamard node` | 1388 | Builds `EHadamard` from two (base, subscripts) pairs. | |
+| `build hadamard chain r` | 1392 | Builds `EHadamard` with a node on the left and a subscript name on the right. | |
+| `build hadamard chain l` | 1396 | Builds `EHadamard` with a subscript name on the left and a node on the right. | |
+| `make matmul or einsum` | 1418 | `@` between two subscript names builds `EEinsum`; an `EEinsum` followed by a subscript name gets one more term; else `EBin OpMatMul`. | |
+| `append einsum term` | 1410 | Adds one tensor and its subscripts to an `EEinsum`. | Append onto both lists. |
+| `build einsum pair` | 1414 | Builds `EEinsum` of two tensors. | |
 | `parse add expr` | 1509 | Parses a multiplicative expression and then the additive loop. | |
 | `parse add loop` | 1494 | Reads `+`, `-`, `::` (`OpConcat`) and the next multiplicative expression, left to right; newlines after the operator are skipped. `:` reads the whole additive expression on its right and gives it to `parse colon combine`. | Tail calls through `parse add combine`, except the `:` clause, which waits. |
 | `parse colon combine` | 1486 | `x : [a, b]` gives the list with `x` in front; `x : ([a] :: t)` puts `x` in front of the list part; anything else gives `[x] :: right` as an `OpConcat` node. | Prepend: `[left] :: elems`. Runs after the recursive `parse add expr` returns. Depth: the number of `:` in a row. |
@@ -254,156 +254,156 @@ Recognises a sequence mask in parentheses and reads it into a string.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is seq mask tokens` | 1169 | True when the tokens are `(` then `+`; or `_`, `__` or `___` then `+`, an identifier or `)`; or two integers. | |
-| `scan seq mask` | 1181 | Reads the mask up to `)` into a string: `+`, the ellipsis (written ` +`), identifiers, integers (separated by a space). Any other token ends the mask and is dropped. | Tail call. One string join for each token. |
-| `finish seq select` | 1178 | Builds `ESeqSelect base mask`. | |
+| `is seq mask tokens` | 1164 | True when the tokens are `(` then `+`; or `_`, `__` or `___` then `+`, an identifier or `)`; or two integers. | |
+| `scan seq mask` | 1176 | Reads the mask up to `)` into a string: `+`, the ellipsis (written ` +`), identifiers, integers (separated by a space). Any other token ends the mask and is dropped. | Tail call. One string join for each token. |
+| `finish seq select` | 1173 | Builds `ESeqSelect base mask`. | |
 
 ## Application & Postfix (`out`, `s(+ _)`, calls) (lines 1758-1876)
 A function call by juxtaposition, the record update `r with f = v`, `echo`, `x out`, and the options of `agent sink`.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is record update start` | 1194 | True for `with name =`, `with type =`, `with with =`. | |
-| `extract field name` | 1200 | Reads `name =` (also `type =`, `with =`) and gives the field name and the tokens after `=`; `""` and the tokens unchanged otherwise. | |
-| `has next record field` | 1206 | True for `, name =` (also `type`, `with`). | |
-| `parse record update pairs` | 1225 | Reads one `field = value` and continues; the pairs go into `acc` as `EStr field, value`. | Tail calls through the two functions below. |
-| `parse record update val` | 1219 | Without a field name it ends; otherwise it reads the value with `parse logic expr`. | |
-| `parse record update more` | 1212 | After a value: a comma followed by another field continues; any other comma is left in place; otherwise it ends. | Put-back (same token) at lines 1791 (in the guard) and 1792. Append: `acc :: [EStr fname, val_e]`. |
-| `parse record update` | 1239 | After `with`: reads the pairs and builds the update; without `with` gives the base back. | |
-| `finish record update` | 1235 | Builds `ECall "__record_update__"` with the base in front of the pairs, then checks for another update. | Prepend: `[base] :: pairs`. |
-| `check record update tail` | 1230 | When another `with field =` follows, parses it on the result. | |
-| `parse app expr` | 1341 | Parses an atom and then its arguments or postfix forms. | |
-| `parse agent sink opt more` | 1306 | Joins the arguments read so far with the new ones and looks for more options. | Joins two lists: `acc_args :: more_args`. |
-| `parse agent sink comma after nl` | 1310 | After a comma and newlines: `mailbox` or `drain` starts more arguments; otherwise the comma is put back on the tokens. | Put-back (same token) at line 1823. Put-back (other) at line 1825: `[TokComma] :: orig_after_comma`; the comma was taken by `parse agent sink comma opts`. |
-| `parse agent sink comma opts` | 1317 | After the arguments of `agent sink`: a comma goes to the function above; otherwise the result is given back. | Holds the tokens twice (as they are, and after `skip newlines`). |
-| `is tok sink` | 1297 | True when the first token is the identifier `sink`. | |
-| `parse app tail` | 1327 | After an atom. A name followed by a sequence mask gives a selection. A record update is parsed. `echo` takes its arguments as `EEcho`. `agent sink` takes its arguments and its options. A name or an expression followed by arguments becomes a call (`ECall name` or `ECall "__chain__"`). Otherwise the atom is given back. | Put-back (same token) at line 1838, in the guard. |
-| `finish fn or out call` | 1301 | When the only argument is the name `out`, gives `EOut` of the first expression; otherwise `ECall name args`. | |
-| `finish chain or out` | 1322 | Same test for `out`; otherwise `ECall "__chain__"` with the first expression in front of the arguments. | Prepend: `[first_e] :: args`. |
-| `parse atom list` | 1291 | Reads atoms while the tokens start an argument and do not start a record update. | Waits through `parse atom list cont`. |
-| `parse atom list cont` | 1286 | Reads the remaining arguments, then puts this one in front. | Waits: `prepend expr` after the call. Depth: the number of arguments. |
-| `prepend expr` | 674 | Puts an expression in front of the list of a (list, tokens) pair. | Prepend: `[e] :: es`. |
-| `finish echo call` | 1245 | Builds `EEcho args`. | |
+| `is record update start` | 1189 | True for `with name =`, `with type =`, `with with =`. | |
+| `extract field name` | 1193 | Reads `name =` (also `type =`, `with =`) and gives the field name and the tokens after `=`; `""` and the tokens unchanged otherwise. | |
+| `has next record field` | 1197 | True for `, name =` (also `type`, `with`). | |
+| `parse record update pairs` | 1214 | Reads one `field = value` and continues; the pairs go into `acc` as `EStr field, value`. | Tail calls through the two functions below. |
+| `parse record update val` | 1208 | Without a field name it ends; otherwise it reads the value with `parse logic expr`. | |
+| `parse record update more` | 1201 | After a value: a comma followed by another field continues; any other comma is left in place; otherwise it ends. | Put-back (same token) at lines 1791 (in the guard) and 1792. Append: `acc :: [EStr fname, val_e]`. |
+| `parse record update` | 1228 | After `with`: reads the pairs and builds the update; without `with` gives the base back. | |
+| `finish record update` | 1224 | Builds `ECall "__record_update__"` with the base in front of the pairs, then checks for another update. | Prepend: `[base] :: pairs`. |
+| `check record update tail` | 1219 | When another `with field =` follows, parses it on the result. | |
+| `parse app expr` | 1324 | Parses an atom and then its arguments or postfix forms. | |
+| `parse agent sink opt more` | 1289 | Joins the arguments read so far with the new ones and looks for more options. | Joins two lists: `acc_args :: more_args`. |
+| `parse agent sink comma after nl` | 1293 | After a comma and newlines: `mailbox` or `drain` starts more arguments; otherwise the comma is put back on the tokens. | Put-back (same token) at line 1823. Put-back (other) at line 1825: `[TokComma] :: orig_after_comma`; the comma was taken by `parse agent sink comma opts`. |
+| `parse agent sink comma opts` | 1300 | After the arguments of `agent sink`: a comma goes to the function above; otherwise the result is given back. | Holds the tokens twice (as they are, and after `skip newlines`). |
+| `is tok sink` | 1280 | True when the first token is the identifier `sink`. | |
+| `parse app tail` | 1310 | After an atom. A name followed by a sequence mask gives a selection. A record update is parsed. `echo` takes its arguments as `EEcho`. `agent sink` takes its arguments and its options. A name or an expression followed by arguments becomes a call (`ECall name` or `ECall "__chain__"`). Otherwise the atom is given back. | Put-back (same token) at line 1838, in the guard. |
+| `finish fn or out call` | 1284 | When the only argument is the name `out`, gives `EOut` of the first expression; otherwise `ECall name args`. | |
+| `finish chain or out` | 1305 | Same test for `out`; otherwise `ECall "__chain__"` with the first expression in front of the arguments. | Prepend: `[first_e] :: args`. |
+| `parse atom list` | 1274 | Reads atoms while the tokens start an argument and do not start a record update. | Waits through `parse atom list cont`. |
+| `parse atom list cont` | 1269 | Reads the remaining arguments, then puts this one in front. | Waits: `prepend expr` after the call. Depth: the number of arguments. |
+| `prepend expr` | 693 | Puts an expression in front of the list of a (list, tokens) pair. | Prepend: `[e] :: es`. |
+| `finish echo call` | 1234 | Builds `EEcho args`. | |
 
 ## Atom & Postfix Indexing (`m[0, 1]`, `m[0][1]`) (lines 1877-2148)
 The atoms (literals, names, parentheses, lists, lambdas, tensor allocations and literals) and what can follow one: `[i, j]`, `name_(i)`, chained `_(...)`.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `parse atom` | 1162 | Parses a base atom and then its postfix indexes. | |
-| `parse atom base` | 1050 | Reads one atom: a literal; a keyword used as a name (`fn`, `op`, `import`, `hardware`, `otherwise`, `mut`, `type`, `with`, `not`, `and`, `or`, `xor`); `Tensor[...]` as an allocation or a literal; a name; a negative number; `()`; a lambda `(x => e)` or `(=> e)`; a parenthesised expression or tuple; a list. `(() => e)` and `(Type => Type)` give `ECall "__syntax_error__"` with a message and skip ahead. `TokIntMin` alone gives a syntax error node; `TokBadInt` gives `EInt 0`. Any other token gives `EUnit` and is dropped. | For a tensor allocation `tensor elem prefix rest` runs twice (in `is tensor alloc` and in the body). |
-| `is lambda param ident` | 220 | True for `_`, and for a lower-case name without a dot. | |
-| `scan lambda tuple params` | 228 | Reads `a, b)` into a list of names; gives (True when there are two or more, the names, the tokens after `)`). Another token gives (False, `[]`, the tokens). | Append onto `acc`. |
-| `is paren lambda` | 237 | True when the tokens after `(` are parameter names (also `type`, `with`, or a tuple of names in parentheses) and then `=>`. After `(`, alternatives on `scan lambda tuple params` go on after the tuple of names, or give False (1.1.12 joins `is paren lambda tuple`). | Lookahead over the parameters only. |
-| `is paren type arrow` | 1040 | True when the tokens after `(` are upper-case names (and commas) and then `=>`. | |
-| `parse lambda expr` | 1026 | Reads the parameters of a lambda into `params` as `EStr name`; a tuple of names becomes `EStr "(a,b)"`; then the body. | Append onto `params`. |
-| `parse lambda tup step` | 1020 | Adds a tuple parameter and continues; a failed tuple goes to the body. | |
-| `parse lambda body` | 870 | The body of a lambda: after a newline a block or guards (`parse case body`); otherwise an expression. | Put-back (same token) at line 1994. |
-| `parse lambda paren` | 861 | After the lambda: looks for the closing `)` past newlines: with `)` gives the lambda; otherwise gives it to `parse paren expr` on the original tokens (1.1.12 joins `finish lambda paren`). | Holds the tokens twice (as they are, and after `skip newlines`). |
-| `finish lambda expr` | 866 | Builds `ECall "__lambda__"` with the parameters and the body last. | Append: `params :: [body_e]`. |
-| `tensor zero fill` | 788 | Gives `EInt 0` for any element type. | |
-| `parse tensor alloc dims` | 815 | Reads the dimensions of `Tensor[E * d1 * d2]` as atoms up to `]`, a newline or `TokEof`. | Waits through `parse tensor alloc dims cont`. |
-| `parse tensor alloc dims cont` | 810 | Reads the remaining dimensions, then puts this one in front. | Waits: `prepend expr` after the call. Depth: the number of dimensions. |
-| `is tensor alloc` | 761 | True when the bracket starts with an element type followed by `*`: alternatives on the result of `tensor elem prefix` (1.1.12 joins `tensor alloc starts`). | |
-| `tensor alloc of` | 827 | Reads the dimensions and builds the allocation. | |
-| `finish tensor alloc` | 803 | Builds `ECall ":typed-tensor:" [EStr elem, ...]`: `:tensor-zeros:` for a numeric element type (`tensor elem type ok`, not in this range), `:gt-new:` with the default value of the type otherwise (comment: a GenTensor, FR-COMP-020 §6; a type without a default is a type error). `with v` after the bracket gives every element the value `v`. | Prepend: `[fill] :: dims`. |
-| `finish tensor alloc with` | 783 | Same with a given value: `:tensor-with:` or `:gt-new:`. | Prepend: `[v] :: dims`. |
-| `gen tensor default` | 791 | Gives the default value of an element type: `""` for `String`, `False` for `Bool`, `:char-zero:` for `Char`, `[]` for a list type, else `ECall ":gt-no-default:"`. | |
-| `finish tensor lit` | 830 | Builds `ETensor elems`. | |
-| `parse postfix index` | 1150 | A name followed by an index bracket collects the indexes into `EIndex` (alternatives: no index gives the name alone; 1.1.12 joins `finish index expr`). A name that ends with `_` followed by `(` is a subscript on the name without the underscore. Then `check chained subscript`. | Put-back (same token) at line 2071. |
-| `check chained subscript` | 1145 | While `_ (` follows, parses one more subscript on the result. | |
-| `parse subscript paren` | 1137 | Inside `name_(`: a leading comma is a column slice; otherwise the first index and what follows. | |
-| `finish col slice expr` | 1118 | Builds `ECall ":tensor-col-slice:" [base, col]` and drops a `)`. | |
-| `parse subscript after first` | 1126 | After the first index: `, )` is a row slice (`:tensor-row-slice:`); `,` and more indexes an `EIndex` of several; `)` one index through `fuse index node`; anything else `EIndex base [idx1]`. | |
-| `finish multi subscript expr` | 1122 | Builds `EIndex` with the first index in front of the others. | Prepend: `[idx1] :: more_idxs`. |
-| `collect bracket indices` | 1107 | Reads each `[...]` group that follows and joins all their indexes into one list. | Tail calls through `collect bracket more`. |
-| `collect bracket more` | 1103 | Adds the indexes of one bracket and continues. | Joins two lists: `acc :: idxs`. |
-| `parse paren expr` | 851 | After the first expression inside `(`: a comma makes a tuple; `)` is taken. A lowercase name alone in parentheses, `(end)`, is `ECall "__group__" [EVar end]`: an operand that is never a word of a name (ADR-0031 rule 3); the module pass keeps it and `norm expr` gives the name back. | |
-| `parse comma exprs` | 702 | Reads the expressions of a list, tuple or tensor literal up to its closing `)` or `]` (comment: built in order with an accumulator; a literal of n elements costs n steps). | |
-| `parse comma exprs cont` | 694 | A comma reads the next expression; `)` or `]` ends and is taken; anything else ends. | Tail call. Append: `acc :: [e]`. |
-| `finish list lit` | 1047 | Builds `EList elems`. | |
-| `finish tuple lit` | 848 | Builds `ETuple` with the first expression in front. | Prepend: `[e1] :: es`. |
+| `parse atom` | 1157 | Parses a base atom and then its postfix indexes. | |
+| `parse atom base` | 1049 | Reads one atom: a literal; a keyword used as a name (`fn`, `op`, `import`, `hardware`, `otherwise`, `mut`, `type`, `with`, `not`, `and`, `or`, `xor`); `Tensor[...]` as an allocation or a literal; a name; a negative number; `()`; a lambda `(x => e)` or `(=> e)`; a parenthesised expression or tuple; a list. `(() => e)` and `(Type => Type)` give `ECall "__syntax_error__"` with a message and skip ahead. `TokIntMin` alone gives a syntax error node; `TokBadInt` gives `EInt 0`. Any other token gives `EUnit` and is dropped. | For a tensor allocation `tensor elem prefix rest` runs twice (in `is tensor alloc` and in the body). |
+| `is lambda param ident` | 233 | True for `_`, and for a lower-case name without a dot. | |
+| `scan lambda tuple params` | 241 | Reads `a, b)` into a list of names; gives (True when there are two or more, the names, the tokens after `)`). Another token gives (False, `[]`, the tokens). | Append onto `acc`. |
+| `is paren lambda` | 248 | True when the tokens after `(` are parameter names (also `type`, `with`, or a tuple of names in parentheses) and then `=>`. After `(`, alternatives on `scan lambda tuple params` go on after the tuple of names, or give False (1.1.12 joins `is paren lambda tuple`). | Lookahead over the parameters only. |
+| `is paren type arrow` | 1039 | True when the tokens after `(` are upper-case names (and commas) and then `=>`. | |
+| `parse lambda expr` | 1029 | Reads the parameters of a lambda into `params` as `EStr name`; a tuple of names becomes `EStr "(a,b)"`; then the body. | Append onto `params`. |
+| `parse lambda tup step` | 1023 | Adds a tuple parameter and continues; a failed tuple goes to the body. | |
+| `parse lambda body` | 884 | The body of a lambda: after a newline a block or guards (`parse case body`); otherwise an expression. | Put-back (same token) at line 1994. |
+| `parse lambda paren` | 875 | After the lambda: looks for the closing `)` past newlines: with `)` gives the lambda; otherwise gives it to `parse paren expr` on the original tokens (1.1.12 joins `finish lambda paren`). | Holds the tokens twice (as they are, and after `skip newlines`). |
+| `finish lambda expr` | 880 | Builds `ECall "__lambda__"` with the parameters and the body last. | Append: `params :: [body_e]`. |
+| `tensor zero fill` | 786 | Gives `EInt 0` for any element type. | |
+| `parse tensor alloc dims` | 813 | Reads the dimensions of `Tensor[E * d1 * d2]` as atoms up to `]`, a newline or `TokEof`. | Waits through `parse tensor alloc dims cont`. |
+| `parse tensor alloc dims cont` | 808 | Reads the remaining dimensions, then puts this one in front. | Waits: `prepend expr` after the call. Depth: the number of dimensions. |
+| `is tensor alloc` | 759 | True when the bracket starts with an element type followed by `*`: alternatives on the result of `tensor elem prefix` (1.1.12 joins `tensor alloc starts`). | |
+| `tensor alloc of` | 825 | Reads the dimensions and builds the allocation. | |
+| `finish tensor alloc` | 801 | Builds `ECall ":typed-tensor:" [EStr elem, ...]`: `:tensor-zeros:` for a numeric element type (`tensor elem type ok`, not in this range), `:gt-new:` with the default value of the type otherwise (comment: a GenTensor, FR-COMP-020 §6; a type without a default is a type error). `with v` after the bracket gives every element the value `v`. | Prepend: `[fill] :: dims`. |
+| `finish tensor alloc with` | 781 | Same with a given value: `:tensor-with:` or `:gt-new:`. | Prepend: `[v] :: dims`. |
+| `gen tensor default` | 789 | Gives the default value of an element type: `""` for `String`, `False` for `Bool`, `:char-zero:` for `Char`, `[]` for a list type, else `ECall ":gt-no-default:"`. | |
+| `finish tensor lit` | 828 | Builds `ETensor elems`. | |
+| `parse postfix index` | 1145 | A name followed by an index bracket collects the indexes into `EIndex` (alternatives: no index gives the name alone; 1.1.12 joins `finish index expr`). A name that ends with `_` followed by `(` is a subscript on the name without the underscore. Then `check chained subscript`. | Put-back (same token) at line 2071. |
+| `check chained subscript` | 1140 | While `_ (` follows, parses one more subscript on the result. | |
+| `parse subscript paren` | 1132 | Inside `name_(`: a leading comma is a column slice; otherwise the first index and what follows. | |
+| `finish col slice expr` | 1113 | Builds `ECall ":tensor-col-slice:" [base, col]` and drops a `)`. | |
+| `parse subscript after first` | 1121 | After the first index: `, )` is a row slice (`:tensor-row-slice:`); `,` and more indexes an `EIndex` of several; `)` one index through `fuse index node`; anything else `EIndex base [idx1]`. | |
+| `finish multi subscript expr` | 1117 | Builds `EIndex` with the first index in front of the others. | Prepend: `[idx1] :: more_idxs`. |
+| `collect bracket indices` | 1102 | Reads each `[...]` group that follows and joins all their indexes into one list. | Tail calls through `collect bracket more`. |
+| `collect bracket more` | 1098 | Adds the indexes of one bracket and continues. | Joins two lists: `acc :: idxs`. |
+| `parse paren expr` | 858 | After the first expression inside `(`: a comma makes a tuple; `)` is taken. A lowercase name alone in parentheses, `(end)`, is `ECall "__group__" [EVar end]`: an operand that is never a word of a name (ADR-0031 rule 3); the module pass keeps it and `norm expr` gives the name back. | |
+| `parse comma exprs` | 718 | Reads the expressions of a list, tuple or tensor literal up to its closing `)` or `]` (comment: built in order with an accumulator; a literal of n elements costs n steps). | |
+| `parse comma exprs cont` | 710 | A comma reads the next expression; `)` or `]` ends and is taken; anything else ends. | Tail call. Append: `acc :: [e]`. |
+| `finish list lit` | 1046 | Builds `EList elems`. | |
+| `finish tuple lit` | 855 | Builds `ETuple` with the first expression in front. | Prepend: `[e1] :: es`. |
 
 ## Guards, ParPipes, Blocks & Where Clauses (lines 2149-2716)
 The body of a clause: guards (`TokPipe`), parallel branches (`TokDoublePipe`), `where` bindings (`TokDoublePipe ... -> name`), and blocks of statements (let, mut, tuple destructuring, index and subscript assignment, expression statements).
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `strip optional pipe dot` | 916 | Drops a `TokPipeDot`, also one that follows newlines; gives True when it found one. Without one, gives the tokens after the first newline (alternatives on the tokens after `skip newlines`; 1.1.12 joins `strip pipe dot after nl`). | Holds the tokens twice (as they are, and after `skip newlines`). |
-| `finish otherwise guard` | 2209 | The guard block ends at its otherwise branch: drops an optional `TokPipeDot` after its body and reads no more guards (FR-COMP-038 Alternatives 11). | |
-| `finish otherwise after dot` | 2205 | Gives the list with one guard: `GuardBranch (EBool True) body`. | |
-| `split guard cond` | 966 | Copies the tokens of a guard condition into `acc` up to `=`, a newline or `TokEof` at depth 0; gives (the condition tokens, the tokens from the stop token on). Depth counts `(` and `[`. | Put-back (same token) at lines 2171 to 2173; `rest` is all the tokens that are left. Append `acc :: [t]` for each token of the condition. Tail call. Runs once for each guard. |
-| `parse guard cond split` | 961 | Parses the condition tokens as one expression. | Tokens of the condition that the expression does not use are dropped. |
-| `finish guard cond split` | 958 | Gives the condition with the tokens after it. | |
-| `parse guards` | 2256 | Reads the guards of a clause: `TokPipe otherwise =` and its body ends the list; `TokPipe` reads a condition and a body; anything else ends. | Waits through `parse guards after dot`. |
-| `parse guard after cond` | 2245 | Takes the `=` when it is there and reads the body with `parse case body`. | |
-| `parse guards cont` | 2240 | Drops an optional `TokPipeDot` after the body. | |
-| `parse guards after dot` | 2232 | With a `TokPipeDot` the list ends with this guard; otherwise it reads the next guards and puts this one in front. | Waits: `prepend guard` after the call to `parse guards`. Depth: the number of guards. |
-| `prepend guard` | 2229 | Puts a guard in front of the list of a (list, tokens) pair. | Prepend: `[g] :: gs`. |
-| `finish guard expr` | 661 | Builds `EGuard guards`. | |
-| `line has equals` | 1925 | True when the line has `=` outside parentheses and brackets. | Walks the line. |
-| `line has equals depth` | 1906 | The walk of `line has equals`: counts `(`, `[` and index brackets; a `with` that starts a record update gives False. | Put-back (same token) at line 2248, in the guard. Tail call. |
+| `strip optional pipe dot` | 918 | Drops a `TokPipeDot`, also one that follows newlines; gives True when it found one. Without one, gives the tokens after the first newline (alternatives on the tokens after `skip newlines`; 1.1.12 joins `strip pipe dot after nl`). | Holds the tokens twice (as they are, and after `skip newlines`). |
+| `finish otherwise guard` | 2232 | The guard block ends at its otherwise branch: drops an optional `TokPipeDot` after its body and reads no more guards (FR-COMP-038 Alternatives 11). | |
+| `finish otherwise after dot` | 2228 | Gives the list with one guard: `GuardBranch (EBool True) body`. | |
+| `split guard cond` | 968 | Copies the tokens of a guard condition into `acc` up to `=`, a newline or `TokEof` at depth 0; gives (the condition tokens, the tokens from the stop token on). Depth counts `(` and `[`. | Put-back (same token) at lines 2171 to 2173; `rest` is all the tokens that are left. Append `acc :: [t]` for each token of the condition. Tail call. Runs once for each guard. |
+| `parse guard cond split` | 963 | Parses the condition tokens as one expression. | Tokens of the condition that the expression does not use are dropped. |
+| `finish guard cond split` | 960 | Gives the condition with the tokens after it. | |
+| `parse guards` | 2279 | Reads the guards of a clause: `TokPipe otherwise =` and its body ends the list; `TokPipe` reads a condition and a body; anything else ends. | Waits through `parse guards after dot`. |
+| `parse guard after cond` | 2268 | Takes the `=` when it is there and reads the body with `parse case body`. | |
+| `parse guards cont` | 2263 | Drops an optional `TokPipeDot` after the body. | |
+| `parse guards after dot` | 2255 | With a `TokPipeDot` the list ends with this guard; otherwise it reads the next guards and puts this one in front. | Waits: `prepend guard` after the call to `parse guards`. Depth: the number of guards. |
+| `prepend guard` | 2252 | Puts a guard in front of the list of a (list, tokens) pair. | Prepend: `[g] :: gs`. |
+| `finish guard expr` | 671 | Builds `EGuard guards`. | |
+| `line has equals` | 1958 | True when the line has `=` outside parentheses and brackets. | Walks the line. |
+| `line has equals depth` | 1939 | The walk of `line has equals`: counts `(`, `[` and index brackets; a `with` that starts a record update gives False. | Put-back (same token) at line 2248, in the guard. Tail call. |
 | `is echo expr` | 1726 | True for an expression that is done for its effect: `EEcho`, a pipe into a name, and calls of `send`, `send_to`, `send_through`, `stop`, `agent_flush`, `write_file`, `write_bytes`, `shell_exec`, `sys_mkdir`, `remove_file`, `remove_dir`, `rename_path`, `net_shutdown`, `net_option`, `sys_close`, `log`, `print`, `verify`, `ensure`, `report`. | |
 | `line followed by pipe` | 1751 | True when the line ends with a newline and the next token is `TokPipe` not followed by `otherwise`. False when the line has `=`, `->` or `=>`. | Walks the line. |
 | `next line has guard` | 1768 | Skips newlines and asks the function below. | |
 | `next line has guard clean` | 1762 | True when the next line starts with an identifier that does not begin a statement (`begins statement`, the registry), has no `_`, and the line is followed by a guard. | |
-| `line has arrow` | 664 | True when the line has `->`. | Walks the line. |
-| `line has fat arrow` | 1892 | True when the line has `=>` outside parentheses and brackets. | Walks the line. |
-| `line has fat arrow depth` | 1876 | The walk of `line has fat arrow`. | Tail call. |
-| `parse int indices` | 1678 | Reads integers and commas up to `]`; another token ends the list. | Waits (`prepend int` after the call). Depth: the number of integers. |
-| `prepend int` | 1675 | Puts an integer in front of the list of a (list, tokens) pair. | Prepend: `[n] :: ns`. |
-| `strip optional dpipe dot` | 1645 | Same as `strip optional pipe dot` for `TokDoublePipeDot` (1.1.12 joins `strip dpipe dot after nl`). | Holds the tokens twice. |
-| `parse pipe where binds` | 1721 | Skips newlines and reads one `where` binding when one follows. | Holds the tokens twice. Waits through `parse pipe where after dot`. |
-| `parse pipe where step` | 1716 | `TokDoublePipe` with `->` on the line: parses the expression. Otherwise gives no binding and the original tokens. | |
-| `parse pipe where target` | 1701 | Reads the target of a binding: `-> name[ints]`, `-> name`, or an expression that is already a pipe into a name or into `()` (bound to `_`). Gives a `WhereBind`. Otherwise no binding. | |
-| `parse pipe where indexed` | 1696 | Builds the binding with its integer indexes. | |
-| `parse pipe where after dot` | 1690 | With a `TokDoublePipeDot` the list ends; otherwise it reads the next bindings and puts this one in front. | Waits: `prepend where` after the call. Depth: the number of bindings. |
-| `prepend where` | 1687 | Puts a binding in front of the list of a (list, tokens) pair. | Prepend: `[wb] :: wbs`. |
-| `check trailing comma and where` | 1794 | A comma after the expression makes a tuple; then `check trailing where`. | |
-| `check trailing where` | 1789 | Looks past newlines for `where` bindings. | Holds the tokens twice. |
-| `check trailing where tok` | 1784 | `TokDoublePipe` with `->` on the line: reads the bindings and builds `EWhere`. Otherwise gives the body and the original tokens. | Put-back (same token) at line 2407. |
-| `finish where expr` | 1781 | Builds `EWhere body binds`. | |
-| `parse par pipe branches` | 1669 | Reads the branches that each start with `TokDoublePipe`. | Waits through `parse par pipe check`. |
-| `parse par pipe more` | 1664 | Drops an optional `TokDoublePipeDot` after a branch. | |
-| `parse par pipe after dot` | 1658 | With the dot the list ends; otherwise it looks past newlines for another branch. | Holds the tokens twice. |
-| `parse par pipe check` | 1652 | Another `TokDoublePipe` reads more branches and puts this one in front; otherwise the list ends with the original tokens. | Put-back (same token) at line 2432. Waits: `prepend expr` after the call. Depth: the number of branches. |
-| `finish par pipe` | 671 | Builds `EParPipe branches`. | |
-| `parse case body dpipe` | 2175 | A body that starts with `TokDoublePipe`: with `->` on the line, `where` bindings followed by a block; otherwise parallel branches. | Put-back (same token) at lines 2441 and 2442. |
-| `finish dpipe where block` | 2170 | Reads the block of statements that follows the bindings. | |
-| `wrap dpipe where stmts` | 2166 | Builds `EWhere (EBlock stmts) binds`. | |
-| `has unparenthesized fat arrow` | 1808 | True when the line is parameter names and then `=>`, with no `(` before. | |
-| `parse let rhs` | 1818 | Reads the right side of `name =`: after a newline, guards, parallel branches or an expression; `TokPipe` guards; `TokDoublePipe` parallel branches; a lambda without parentheses gives a `__syntax_error__` node and skips the line; otherwise an expression with an optional trailing tuple and `where`. | Put-back (same token) at lines 2469 and 2471. Holds the tokens twice at lines 2466-2467. |
-| `parse let rhs newline` | 1800 | The newline case of `parse let rhs`. | Put-back (same token) at lines 2480 and 2482. |
-| `wrap subscript let rhs` | 1896 | A right side that is one subscript name becomes `ECall ":tensor-clone:"` of its base. | |
-| `collect ident lhs list` | 1952 | Reads `b, c =` into the list of names; gives (True, names, tokens after `=`), or False. | Append onto `acc`. Tail call. |
-| `build tup unpack stmts` | 1928 | Gives one `StmtMut v (tmp_(idx))` for each name, in front of the statements that follow. `_` binds nothing (comment: binding it as a variable named `_` stored it outside its own slot and released a value other variables still held). | Waits: `[StmtMut ...] :: (recursive call)`. Depth: the number of names. |
-| `finish tup destructure` | 1940 | Names the temporary `:tup-<first name>:` and reads the rest of the block. | Waits for `parse block stmts safe`. |
-| `finish tup destructure more` | 1936 | Gives `StmtMut tmp rhs`, the unpack statements, then the rest of the block. | Prepend: `[StmtMut ...] :: (...)`. |
-| `parse tuple destructure stmt` | 1946 | With a list of names: a tuple destructuring. Without: the line is parsed again as an expression statement. | Put-back (other) at line 2521: `[TokIdent first_v, TokComma] :: orig_rest`; both tokens were taken by callers. |
-| `collect multi subscript lhs` | 1985 | Reads more targets `t_(idxs)` of a multiple subscript assignment. | |
-| `collect multi subscript one` | 1977 | Adds one target as `EIndexAssign t idxs EUnit`; a comma continues, `=` ends with True, anything else gives False. | Append onto `acc`. |
-| `build multi idx assign stmts` | 1993 | Gives one `StmtIndexAssign t idxs (tmp_(idx))` for each target, in front of the statements that follow. | Waits: `[Stmt...] :: (recursive call)`. Depth: the number of targets. |
-| `finish multi idx assign` | 2004 | Names the temporary `:idx-tup-<name>:` and reads the rest of the block. | Waits for `parse block stmts safe`. |
-| `finish multi idx assign more` | 2000 | Gives `StmtMut tmp rhs`, the assignments, then the rest of the block. | Prepend: `[StmtMut ...] :: (...)`. |
-| `parse subscript col assign` | 1970 | `t_(, col) = value` gives a statement that calls `:tensor-set-col:`. Otherwise the line is parsed again as an expression statement. | Put-back (other) at line 2561: `[TokIdent raw_name, TokLParen] :: orig_rest`. |
-| `finish slice set stmt` | 1965 | Builds `StmtExpr (ECall helper [t, idx, value])` and reads the rest of the block. | Waits: `prepend stmt` after `parse block stmts safe`. |
-| `parse subscript assign after first` | 2026 | After the first index of `t_(`: `, ) =` sets a row (`:tensor-set-row:`); `,` and more indexes go on; `) =` is an index assignment; `) ,` starts several targets; anything else is parsed again as an expression statement. | Put-back (other) at line 2582. |
-| `parse subscript assign after idxs` | 2016 | After several indexes: `=` is an index assignment; a comma starts several targets; anything else is parsed again as an expression statement. | Put-back (other) at line 2592. Prepend: `[idx1] :: more_idxs`. |
-| `finish multi subscript lhs` | 2010 | With all the targets read: the multiple assignment. Otherwise the line is parsed again as an expression statement. | Put-back (other) at line 2598. |
-| `parse subscript assign stmt` | 2042 | Starts a subscript assignment: a leading comma is a column assignment; otherwise parses the first index. | Put-back (same token) at line 2602. The first index is parsed here and parsed again when a fallback reads the line as an expression. |
-| `parse block line ident` | 2055 | A line of a block that starts with a name. `name =` is a `StmtLet` (a `StmtMut` of the base for a subscript name). `name, ... =` is a tuple destructuring. `name_( ... =` is a subscript assignment. `name[ ... =` is an index assignment. A line with `=` or `=>` that fits none of these ends the block. Otherwise an expression statement. | Put-back (other) at lines 2622 and 2623: `[TokIdent name] :: rest`; `name` is a parameter and the token was taken by `parse block safe dispatch`. Line 2623 runs for each expression statement that starts with a name; `rest` is all the tokens that are left. Put-back (same token) at line 2620, twice. `line has equals rest` can run up to four times on one line. |
-| `parse block idx assign` | 2048 | `name[idxs] = value` gives an index assignment (the value is read with `parse expr`). Otherwise the line is parsed again as an expression statement. | Put-back (other) at line 2630: `[TokIdent name] :: orig_rest`. |
-| `finish idx assign stmt` | 1960 | Builds `StmtIndexAssign` (through `fuse scatter stmt`) and reads the rest of the block. | Waits: `prepend stmt` after `parse block stmts safe`. |
-| `finish let stmt` | 1901 | Builds `StmtLet v e` and reads the rest of the block. | Waits: `prepend stmt` after `parse block stmts safe`. Depth: the number of statements left in the block. |
-| `finish mut stmt` | 1832 | Builds `StmtMut v e` and reads the rest of the block. | Waits, as `finish let stmt`. |
-| `finish dpipe stmt` | 2105 | Gives the list with one `StmtExpr e`; the block ends there. | |
-| `finish expr stmt` | 1776 | When the expression is not an effect (`is echo expr`) and the next line has a guard, the block ends with this statement. Otherwise it reads the rest of the block. | Waits: `prepend stmt` after `parse block stmts safe`. `next line has guard` walks the next line. |
-| `parse block stmts safe` | 2161 | Skips newlines and reads the statements of a block. | Each statement is read by a call that waits for the rest of the block: the depth is the number of statements of the block. |
-| `parse block safe dispatch` | 2124 | Chooses by the first token. `TokPipeInBlock` (a `\|` that starts guards after lines of a block, from 1.1.11: FR-COMP-041 point 8) is read as guards that are one statement. The block ends at the end of the tokens, at `)`, `TokPipe`, `TokPipeDot`, `TokDoublePipeDot`, at the start of a top-level declaration, and at a line with `=>`. `TokDoublePipe` with `->` on the line is one statement. `mut name =` is a `StmtMut`. A name goes to `parse block line ident`; `fn`, `op`, `type`, `with` that do not start a declaration or a `with` block are treated as names. Anything else is an expression statement. | Put-back (same token) at lines 2662 to 2665, 2667, 2672 (twice), 2675, 2678, 2681, 2684 (twice); `rest` is all the tokens that are left. Lines 2676, 2679, 2682, 2685 give a keyword as a name to `parse block line ident`, which then puts `TokIdent "fn"` (or `op`, `type`, `with`) in front: not the token that was taken. |
-| `prepend stmt` | 1773 | Puts a statement in front of the list of a (list, tokens) pair. | Prepend: `[s] :: ss`. |
-| `parse case body` | 2193 | Reads the body of a clause: after a newline, guards, a `TokDoublePipe` body or a block; `TokPipe` guards; `TokDoublePipe` a parallel or `where` body; otherwise an expression with an optional trailing tuple and `where`. | Put-back (same token) at lines 2698 and 2700. Holds the tokens twice at lines 2695-2696. |
-| `parse case body newline` | 2184 | The newline case of `parse case body`; a block gives `EBlock`. | Put-back (same token) at lines 2707 and 2709. |
-| `finish block body` | 2181 | Builds `EBlock stmts`. | |
+| `line has arrow` | 683 | True when the line has `->`. | Walks the line. |
+| `line has fat arrow` | 1925 | True when the line has `=>` outside parentheses and brackets. | Walks the line. |
+| `line has fat arrow depth` | 1909 | The walk of `line has fat arrow`. | Tail call. |
+| `parse int indices` | 1747 | Reads integers and commas up to `]`; another token ends the list. | Waits (`prepend int` after the call). Depth: the number of integers. |
+| `prepend int` | 1732 | Puts an integer in front of the list of a (list, tokens) pair. | Prepend: `[n] :: ns`. |
+| `strip optional dpipe dot` | 1702 | Same as `strip optional pipe dot` for `TokDoublePipeDot` (1.1.12 joins `strip dpipe dot after nl`). | Holds the tokens twice. |
+| `parse pipe where binds` | 1796 | Skips newlines and reads one `where` binding when one follows. | Holds the tokens twice. Waits through `parse pipe where after dot`. |
+| `parse pipe where step` | 1791 | `TokDoublePipe` with `->` on the line: parses the expression. Otherwise gives no binding and the original tokens. | |
+| `parse pipe where target` | 1770 | Reads the target of a binding: `-> name[ints]`, `-> name`, or an expression that is already a pipe into a name or into `()` (bound to `_`). Gives a `WhereBind`. Otherwise no binding. | |
+| `parse pipe where indexed` | 1765 | Builds the binding with its integer indexes. | |
+| `parse pipe where after dot` | 1759 | With a `TokDoublePipeDot` the list ends; otherwise it reads the next bindings and puts this one in front. | Waits: `prepend where` after the call. Depth: the number of bindings. |
+| `prepend where` | 1756 | Puts a binding in front of the list of a (list, tokens) pair. | Prepend: `[wb] :: wbs`. |
+| `check trailing comma and where` | 1827 | A comma after the expression makes a tuple; then `check trailing where`. | |
+| `check trailing where` | 1822 | Looks past newlines for `where` bindings. | Holds the tokens twice. |
+| `check trailing where tok` | 1817 | `TokDoublePipe` with `->` on the line: reads the bindings and builds `EWhere`. Otherwise gives the body and the original tokens. | Put-back (same token) at line 2407. |
+| `finish where expr` | 1814 | Builds `EWhere body binds`. | |
+| `parse par pipe branches` | 1726 | Reads the branches that each start with `TokDoublePipe`. | Waits through `parse par pipe check`. |
+| `parse par pipe more` | 1721 | Drops an optional `TokDoublePipeDot` after a branch. | |
+| `parse par pipe after dot` | 1715 | With the dot the list ends; otherwise it looks past newlines for another branch. | Holds the tokens twice. |
+| `parse par pipe check` | 1709 | Another `TokDoublePipe` reads more branches and puts this one in front; otherwise the list ends with the original tokens. | Put-back (same token) at line 2432. Waits: `prepend expr` after the call. Depth: the number of branches. |
+| `finish par pipe` | 690 | Builds `EParPipe branches`. | |
+| `parse case body dpipe` | 2198 | A body that starts with `TokDoublePipe`: with `->` on the line, `where` bindings followed by a block; otherwise parallel branches. | Put-back (same token) at lines 2441 and 2442. |
+| `finish dpipe where block` | 2193 | Reads the block of statements that follows the bindings. | |
+| `wrap dpipe where stmts` | 2189 | Builds `EWhere (EBlock stmts) binds`. | |
+| `has unparenthesized fat arrow` | 1841 | True when the line is parameter names and then `=>`, with no `(` before. | |
+| `parse let rhs` | 1851 | Reads the right side of `name =`: after a newline, guards, parallel branches or an expression; `TokPipe` guards; `TokDoublePipe` parallel branches; a lambda without parentheses gives a `__syntax_error__` node and skips the line; otherwise an expression with an optional trailing tuple and `where`. | Put-back (same token) at lines 2469 and 2471. Holds the tokens twice at lines 2466-2467. |
+| `parse let rhs newline` | 1833 | The newline case of `parse let rhs`. | Put-back (same token) at lines 2480 and 2482. |
+| `wrap subscript let rhs` | 1929 | A right side that is one subscript name becomes `ECall ":tensor-clone:"` of its base. | |
+| `collect ident lhs list` | 1987 | Reads `b, c =` into the list of names; gives (True, names, tokens after `=`), or False. | Append onto `acc`. Tail call. |
+| `build tup unpack stmts` | 1961 | Gives one `StmtMut v (tmp_(idx))` for each name, in front of the statements that follow. `_` binds nothing (comment: binding it as a variable named `_` stored it outside its own slot and released a value other variables still held). | Waits: `[StmtMut ...] :: (recursive call)`. Depth: the number of names. |
+| `finish tup destructure` | 1973 | Names the temporary `:tup-<first name>:` and reads the rest of the block. | Waits for `parse block stmts safe`. |
+| `finish tup destructure more` | 1969 | Gives `StmtMut tmp rhs`, the unpack statements, then the rest of the block. | Prepend: `[StmtMut ...] :: (...)`. |
+| `parse tuple destructure stmt` | 1981 | With a list of names: a tuple destructuring. Without: the line is parsed again as an expression statement. | Put-back (other) at line 2521: `[TokIdent first_v, TokComma] :: orig_rest`; both tokens were taken by callers. |
+| `collect multi subscript lhs` | 2020 | Reads more targets `t_(idxs)` of a multiple subscript assignment. | |
+| `collect multi subscript one` | 2012 | Adds one target as `EIndexAssign t idxs EUnit`; a comma continues, `=` ends with True, anything else gives False. | Append onto `acc`. |
+| `build multi idx assign stmts` | 2028 | Gives one `StmtIndexAssign t idxs (tmp_(idx))` for each target, in front of the statements that follow. | Waits: `[Stmt...] :: (recursive call)`. Depth: the number of targets. |
+| `finish multi idx assign` | 2039 | Names the temporary `:idx-tup-<name>:` and reads the rest of the block. | Waits for `parse block stmts safe`. |
+| `finish multi idx assign more` | 2035 | Gives `StmtMut tmp rhs`, the assignments, then the rest of the block. | Prepend: `[StmtMut ...] :: (...)`. |
+| `parse subscript col assign` | 2005 | `t_(, col) = value` gives a statement that calls `:tensor-set-col:`. Otherwise the line is parsed again as an expression statement. | Put-back (other) at line 2561: `[TokIdent raw_name, TokLParen] :: orig_rest`. |
+| `finish slice set stmt` | 2000 | Builds `StmtExpr (ECall helper [t, idx, value])` and reads the rest of the block. | Waits: `prepend stmt` after `parse block stmts safe`. |
+| `parse subscript assign after first` | 2061 | After the first index of `t_(`: `, ) =` sets a row (`:tensor-set-row:`); `,` and more indexes go on; `) =` is an index assignment; `) ,` starts several targets; anything else is parsed again as an expression statement. | Put-back (other) at line 2582. |
+| `parse subscript assign after idxs` | 2051 | After several indexes: `=` is an index assignment; a comma starts several targets; anything else is parsed again as an expression statement. | Put-back (other) at line 2592. Prepend: `[idx1] :: more_idxs`. |
+| `finish multi subscript lhs` | 2045 | With all the targets read: the multiple assignment. Otherwise the line is parsed again as an expression statement. | Put-back (other) at line 2598. |
+| `parse subscript assign stmt` | 2077 | Starts a subscript assignment: a leading comma is a column assignment; otherwise parses the first index. | Put-back (same token) at line 2602. The first index is parsed here and parsed again when a fallback reads the line as an expression. |
+| `parse block line ident` | 2090 | A line of a block that starts with a name. `name =` is a `StmtLet` (a `StmtMut` of the base for a subscript name). `name, ... =` is a tuple destructuring. `name_( ... =` is a subscript assignment. `name[ ... =` is an index assignment. A line with `=` or `=>` that fits none of these ends the block. Otherwise an expression statement. | Put-back (other) at lines 2622 and 2623: `[TokIdent name] :: rest`; `name` is a parameter and the token was taken by `parse block safe dispatch`. Line 2623 runs for each expression statement that starts with a name; `rest` is all the tokens that are left. Put-back (same token) at line 2620, twice. `line has equals rest` can run up to four times on one line. |
+| `parse block idx assign` | 2083 | `name[idxs] = value` gives an index assignment (the value is read with `parse expr`). Otherwise the line is parsed again as an expression statement. | Put-back (other) at line 2630: `[TokIdent name] :: orig_rest`. |
+| `finish idx assign stmt` | 1995 | Builds `StmtIndexAssign` (through `fuse scatter stmt`) and reads the rest of the block. | Waits: `prepend stmt` after `parse block stmts safe`. |
+| `finish let stmt` | 1934 | Builds `StmtLet v e` and reads the rest of the block. | Waits: `prepend stmt` after `parse block stmts safe`. Depth: the number of statements left in the block. |
+| `finish mut stmt` | 1865 | Builds `StmtMut v e` and reads the rest of the block. | Waits, as `finish let stmt`. |
+| `finish dpipe stmt` | 2137 | Gives the list with one `StmtExpr e`; the block ends there. | |
+| `finish expr stmt` | 1811 | When the expression is not an effect (`is echo expr`) and the next line has a guard, the block ends with this statement. Otherwise it reads the rest of the block. | Waits: `prepend stmt` after `parse block stmts safe`. `next line has guard` walks the next line. |
+| `parse block stmts safe` | 2184 | Skips newlines and reads the statements of a block. | Each statement is read by a call that waits for the rest of the block: the depth is the number of statements of the block. |
+| `parse block safe dispatch` | 2156 | Chooses by the first token. `TokPipeInBlock` (a `\|` that starts guards after lines of a block, from 1.1.11: FR-COMP-041 point 8) is read as guards that are one statement. The block ends at the end of the tokens, at `)`, `TokPipe`, `TokPipeDot`, `TokDoublePipeDot`, at the start of a top-level declaration, and at a line with `=>`. `TokDoublePipe` with `->` on the line is one statement. `mut name =` is a `StmtMut`. A name goes to `parse block line ident`; `fn`, `op`, `type`, `with` that do not start a declaration or a `with` block are treated as names. Anything else is an expression statement. | Put-back (same token) at lines 2662 to 2665, 2667, 2672 (twice), 2675, 2678, 2681, 2684 (twice); `rest` is all the tokens that are left. Lines 2676, 2679, 2682, 2685 give a keyword as a name to `parse block line ident`, which then puts `TokIdent "fn"` (or `op`, `type`, `with`) in front: not the token that was taken. |
+| `prepend stmt` | 1801 | Puts a statement in front of the list of a (list, tokens) pair. | Prepend: `[s] :: ss`. |
+| `parse case body` | 2216 | Reads the body of a clause: after a newline, guards, a `TokDoublePipe` body or a block; `TokPipe` guards; `TokDoublePipe` a parallel or `where` body; otherwise an expression with an optional trailing tuple and `where`. | Put-back (same token) at lines 2698 and 2700. Holds the tokens twice at lines 2695-2696. |
+| `parse case body newline` | 2207 | The newline case of `parse case body`; a block gives `EBlock`. | Put-back (same token) at lines 2707 and 2709. |
+| `finish block body` | 2204 | Builds `EBlock stmts`. | |
 
 ## Guards with `=>` and pattern alternatives (FR-COMP-038, ADR-0025)
 A guard is `| condition => result`. `split guard cond` stops the condition at the first `=` or `=>` outside parentheses; a lambda inside a condition is always in parentheses, so its `=>` is never taken. A guard written with `=` is read the same way (`old guard body`), and its result becomes `ECall "__syntax_error__"` with the message of FR-COMP-038, so the parser goes on after it. `old guards allowed` is the switch of the first step of 1.1.0: it was `True` only in the compiler that read the sources still written with `=`.
@@ -436,51 +436,51 @@ The clauses of a function and the `fn ::` declaration. `parse bare decl` is not 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `parse fn case for` | 2311 | Drops the first token (the name of the clause) and parses the clause. The name parameter is not used. | |
-| `parse fn case from` | 2304 | Parses a clause whose name token has been read: its patterns, then guards or `=` and the body (comment: callers that have just matched the name token call this with the tokens after it; no token is put back). | |
-| `parse fn case after pats` | 2291 | After the patterns: a newline and `TokPipe` is a syntax error (the guards must come after `=`, FR-COMP-003; the guards are read and dropped); `=` reads guards or a body; anything else gives a clause with no guard and `EUnit`. | Put-back (same token) at line 2732 (`[TokPipe] :: rest` after `TokNewline:TokPipe`). Holds the tokens twice at line 2735. |
-| `parse fn case after eq` | 2283 | After `=`: `TokPipe` past the newlines reads guards; otherwise the body with `parse case body`. | Put-back (same token) at line 2740. |
-| `finish guards without equals case` | 2273 | Reads the guards that came after a clause head with no `=` and gives a clause whose body is a syntax error: `a guard must come after '=': write `name patterns =` and then the guards on the lines below (FR-COMP-003)`. The guards are read so the parser goes on after them. | Since 1.0.99 (before, the guards were accepted). |
-| `guard without equals message` | 2268 | Gives the text of the error for a guard that does not come after `=`. | Since 1.0.99. |
-| `name guard error` | 6647 | Adds `(in the function 'NAME')` to that error in the clause that has it, so that it can be found. | Since 1.0.99. |
-| `finish guarded case` | 2277 | Builds `FnCase pats guards EUnit`. | |
-| `finish body case` | 2280 | Builds `FnCase pats [] body`. | |
-| `parse fn cases` | 6671 | Reads the clauses of one function, in order (comment: built with an accumulator; n clauses cost n steps). | |
-| `parse fn cases check` | 6655 | A clause starts when the next token is an identifier whose encoded text equals the function name (or the keyword token for the names `fn`, `op`, `type`, `with`). Otherwise the clauses end. | Put-back (same token) at lines 2759, 2761 and 2764 (the last two in guards); `rest` is all the tokens that are left. `encode literal underscores` runs for each clause. |
-| `parse fn cases cont` | 6652 | Adds the clause to `acc`, skips newlines and continues. | Tail call. Append: `acc :: [c]`. |
-| `parse fn decl` | 6809 | `fn ::` goes to `parse bare decl`. Any other start gives `FnDef "unknown" [] "()" []` and drops one token. | |
-| `parse fn decl ret` | 6679 | After the parameter types: `=>` or `->` reads the return types; without one the return type is `()`. | |
-| `parse fn decl cases` | 6674 | Reads the clauses of the function. | |
-| `finish fn def` | 6642 | Builds `FnDef name params ret cases`. | |
+| `parse fn case from` | 2327 | Parses a clause whose name token has been read: its patterns, then guards or `=` and the body (comment: callers that have just matched the name token call this with the tokens after it; no token is put back). | |
+| `parse fn case after pats` | 2314 | After the patterns: a newline and `TokPipe` is a syntax error (the guards must come after `=`, FR-COMP-003; the guards are read and dropped); `=` reads guards or a body; anything else gives a clause with no guard and `EUnit`. | Put-back (same token) at line 2732 (`[TokPipe] :: rest` after `TokNewline:TokPipe`). Holds the tokens twice at line 2735. |
+| `parse fn case after eq` | 2306 | After `=`: `TokPipe` past the newlines reads guards; otherwise the body with `parse case body`. | Put-back (same token) at line 2740. |
+| `finish guards without equals case` | 2296 | Reads the guards that came after a clause head with no `=` and gives a clause whose body is a syntax error: `a guard must come after '=': write `name patterns =` and then the guards on the lines below (FR-COMP-003)`. The guards are read so the parser goes on after them. | Since 1.0.99 (before, the guards were accepted). |
+| `guard without equals message` | 2291 | Gives the text of the error for a guard that does not come after `=`. | Since 1.0.99. |
+| `name guard error` | 6664 | Adds `(in the function 'NAME')` to that error in the clause that has it, so that it can be found. | Since 1.0.99. |
+| `finish guarded case` | 2300 | Builds `FnCase pats guards EUnit`. | |
+| `finish body case` | 2303 | Builds `FnCase pats [] body`. | |
+| `parse fn cases` | 6678 | Reads the clauses of one function, in order (comment: built with an accumulator; n clauses cost n steps). | |
+| `parse fn cases check` | 6672 | A clause starts when the next token is an identifier whose encoded text equals the function name (or the keyword token for the names `fn`, `op`, `type`, `with`). Otherwise the clauses end. | Put-back (same token) at lines 2759, 2761 and 2764 (the last two in guards); `rest` is all the tokens that are left. `encode literal underscores` runs for each clause. |
+| `parse fn cases cont` | 6669 | Adds the clause to `acc`, skips newlines and continues. | Tail call. Append: `acc :: [c]`. |
+| `parse fn decl` | 6820 | `fn ::` goes to `parse bare decl`. Any other start gives `FnDef "unknown" [] "()" []` and drops one token. | |
+| `parse fn decl ret` | 6686 | After the parameter types: `=>` or `->` reads the return types; without one the return type is `()`. | |
+| `parse fn decl cases` | 6681 | Reads the clauses of the function. | |
+| `finish fn def` | 6659 | Builds `FnDef name params ret cases`. | |
 
 ## Custom Operators (`op :: ...`) (lines 2800-2900)
 The header of an operator declaration (words and type slots) and the match of its clauses against that template. The section goes on after line 2900. `skip true slots` and `try parse op pat` are not in this range.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `join words underscore` | 6709 | Joins the words with `_`; gives `op` for no word. | Waits: `w + "_" + (recursive call)`. Depth: the number of words. |
-| `scan op header` | 6582 | Reads the header of an operator up to the end of the line, `=>` or `->`: a lower-case name, or a token whose `op header word` is not empty, is a word (a False slot); an upper-case name, `(` or `[` starts a type. Up to 1.1.35 it had one alternative for each keyword and sign. | Put-back (same token) at lines 2818, 2857, 2859, to parse a type; `rest` is all the tokens that are left. Append onto `words` and `tmpl`. Tail calls through `scan op type slot`. |
-| `scan op type slot` | 6578 | Adds a parameter type and a True slot and continues the scan. | Append onto `params` and `tmpl`. |
-| `match op keyword` | 6750 | True when the token is the given word: an identifier by its encoded text, any other token by `op header word`, the rule the header is read with (1.1.36, FINDINGS E21). | |
-| `op header word` | 6760 | The word of an `op ::` template a token is when it is not a name: its text (`token text`) when that is a keyword of lower-case letters or a sign a program may overload (`is overloadable operator`), else "". | |
-| `try parse op template` | 6754 | Matches the tokens of a clause against the slots and the words of an operator: a True slot reads a pattern, a word must match its token (not followed by `::`). Gives (True, patterns, tokens) when the template is used up, or at `=` or at a newline and `TokPipe` with no word left. Gives False when a pattern slot meets the start of a top-level declaration. | The body goes on after line 2900; only the clauses up to line 2900 are described. Put-back (same token) at lines 2891 and 2892. `pat list count pats` walks the patterns at line 2894. |
+| `join words underscore` | 6716 | Joins the words with `_`; gives `op` for no word. | Waits: `w + "_" + (recursive call)`. Depth: the number of words. |
+| `scan op header` | 6632 | Reads the header of an operator up to the end of the line, `=>` or `->`: a lower-case name, or a token whose `op header word` is not empty, is a word (a False slot); an upper-case name, `(` or `[` starts a type. Up to 1.1.35 it had one alternative for each keyword and sign. | Put-back (same token) at lines 2818, 2857, 2859, to parse a type; `rest` is all the tokens that are left. Append onto `words` and `tmpl`. Tail calls through `scan op type slot`. |
+| `scan op type slot` | 6628 | Adds a parameter type and a True slot and continues the scan. | Append onto `params` and `tmpl`. |
+| `match op keyword` | 6731 | True when the token is the given word: an identifier by its encoded text, any other token by `op header word`, the rule the header is read with (1.1.36, FINDINGS E21). | |
+| `op header word` | 6738 | The word of an `op ::` template a token is when it is not a name: its text (`token text`) when that is a keyword of lower-case letters or a sign a program may overload (`is overloadable operator`), else "". | |
+| `try parse op template` | 6769 | Matches the tokens of a clause against the slots and the words of an operator: a True slot reads a pattern, a word must match its token (not followed by `::`). Gives (True, patterns, tokens) when the template is used up, or at `=` or at a newline and `TokPipe` with no word left. Gives False when a pattern slot meets the start of a top-level declaration. | The body goes on after line 2900; only the clauses up to line 2900 are described. Put-back (same token) at lines 2891 and 2892. `pat list count pats` walks the patterns at line 2894. |
 
 ## Custom Operators (`op :: ...`) (lines 2800-2976; this part starts at line 2904)
 Reads an `op ::` declaration, and a declaration without a keyword: the header (words and type slots), then the clauses. The template is a `[Bool]` list: `True` is a pattern slot, `False` is a word of the name.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `skip true slots` | 6744 | Takes a template list. Drops the `True` items at its front and gives the rest. | |
-| `try parse op pat` | 6748 | Takes the pattern that `parse pattern` gave and the tokens after it. Adds the pattern to `pats` and goes on with `try parse op template`. After a `PatSeqBind` it first drops the next `True` slots. | Appends to an accumulator (`pats :: [pat]`). Tail call, mutual with `try parse op template` (line 2889). |
-| `parse op cases` | 6775 | Reads the clauses of one operator, in order. Skips newlines and starts `parse op cases next` with an empty accumulator (as `parse fn cases` does). | |
-| `parse op cases next` | 6770 | Tries the template on the tokens with `try parse op template` and gives the result to `parse op cases step`. | The token list `clean` goes to the template and is also kept for the step: it has two holders while the template is tried. |
-| `parse op cases step` | 6717 | Template failed: gives the clauses read so far and the tokens as they were before the try. Template matched: reads the rest of the clause with `parse fn case after pats`. | |
-| `parse op cases cont` | 6714 | Adds the clause to the accumulator, skips newlines, and loops to `parse op cases next`. | Appends to an accumulator (`acc :: [c]`). Tail call: the loop `next` → `step` → `cont` does not wait. |
-| `parse op decl` | 6844 | Parses an `op ::` declaration. Drops `op ::` when present, reads the header with `scan op header`, and ends with `finish op header`. | |
-| `is prefix fn tmpl` | 6638 | True when the template starts with a word (`False`) and the header has exactly one word, which is a lower identifier. | |
-| `parse bare decl` | 6804 | Parses a declaration that has no keyword. Scans the header and gives the tokens and the header to `dispatch bare decl`. | `ts` goes to `scan op header` and to `dispatch bare decl`: two holders while the header is scanned (`scan op header` puts tokens back, see the lists document, section 4). |
-| `dispatch bare decl` | 6794 | When the header has the form of a function with one word (an identifier, or `fn`, `op`, `type`, `with` used as a name), parses it as a function: `parse fn decl ret name (parse param types rest)`. An identifier name goes through `encode literal underscores`. In every other case: `finish op header`. | The header is read twice in the function case: once by `scan op header`, once by `parse param types`. |
-| `finish op header` | 6786 | Header without words: gives a `FnDef "__syntax_error__"` with the message "a declaration needs a name after '::'" and skips to the newline. The clauses of a function without words matched nothing and the parser read them without end until the memory was full (found on 2026-11-22). Header with words: joins the words (`join words underscore`), reads the return types, and calls `finish op decl`. | |
-| `finish op decl` | 6778 | Reads the clauses with `parse op cases` and builds the `FnDef` with `finish fn def`. | |
+| `skip true slots` | 6759 | Takes a template list. Drops the `True` items at its front and gives the rest. | |
+| `try parse op pat` | 6763 | Takes the pattern that `parse pattern` gave and the tokens after it. Adds the pattern to `pats` and goes on with `try parse op template`. After a `PatSeqBind` it first drops the next `True` slots. | Appends to an accumulator (`pats :: [pat]`). Tail call, mutual with `try parse op template` (line 2889). |
+| `parse op cases` | 6790 | Reads the clauses of one operator, in order. Skips newlines and starts `parse op cases next` with an empty accumulator (as `parse fn cases` does). | |
+| `parse op cases next` | 6785 | Tries the template on the tokens with `try parse op template` and gives the result to `parse op cases step`. | The token list `clean` goes to the template and is also kept for the step: it has two holders while the template is tried. |
+| `parse op cases step` | 6724 | Template failed: gives the clauses read so far and the tokens as they were before the try. Template matched: reads the rest of the clause with `parse fn case after pats`. | |
+| `parse op cases cont` | 6721 | Adds the clause to the accumulator, skips newlines, and loops to `parse op cases next`. | Appends to an accumulator (`acc :: [c]`). Tail call: the loop `next` → `step` → `cont` does not wait. |
+| `parse op decl` | 6858 | Parses an `op ::` declaration. Drops `op ::` when present, reads the header with `scan op header`, and ends with `finish op header`. | |
+| `is prefix fn tmpl` | 6655 | True when the template starts with a word (`False`) and the header has exactly one word, which is a lower identifier. | |
+| `parse bare decl` | 6815 | Parses a declaration that has no keyword. Scans the header and gives the tokens and the header to `dispatch bare decl`. | `ts` goes to `scan op header` and to `dispatch bare decl`: two holders while the header is scanned (`scan op header` puts tokens back, see the lists document, section 4). |
+| `dispatch bare decl` | 6809 | When the header has the form of a function with one word (an identifier, or `fn`, `op`, `type`, `with` used as a name), parses it as a function: `parse fn decl ret name (parse param types rest)`. An identifier name goes through `encode literal underscores`. In every other case: `finish op header`. | The header is read twice in the function case: once by `scan op header`, once by `parse param types`. |
+| `finish op header` | 6801 | Header without words: gives a `FnDef "__syntax_error__"` with the message "a declaration needs a name after '::'" and skips to the newline. The clauses of a function without words matched nothing and the parser read them without end until the memory was full (found on 2026-11-22). Header with words: joins the words (`join words underscore`), reads the return types, and calls `finish op decl`. | |
+| `finish op decl` | 6793 | Reads the clauses with `parse op cases` and builds the `FnDef` with `finish fn def`. | |
 
 ## Hardware MMIO Blocks (`hardware :: Name @ 0x...`) (lines 2977-2987)
 `hardware ::` was removed in 1.0.52: it only gave names to numbers, which functions that give a number do. The word stays known so that the build says so.
@@ -488,39 +488,39 @@ Reads an `op ::` declaration, and a declaration without a keyword: the header (w
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `prepend fndef` | 2317 | Takes a `FnDef` and a pair (list of `FnDef`, tokens). Puts the `FnDef` in front of the list. | Put-back: `[f] :: fs` (a list of declarations from a parameter). |
-| `parse hardware decl` | 6876 | Gives one `FnDef "__syntax_error__"` with the message "'hardware ::' was removed in 1.0.52 ..." and, as the rest, the tokens after the header line and after the lines `name : Type @ offset` that follow it (`skip hardware fields`). | It gets the tokens of one chunk. A line of that chunk that is no declaration is in the rest, so `parse items loop` reports it. |
-| `skip hardware fields` | 6866 | Skips newlines and the lines that start with a name and `:`; gives the tokens from the first other line. | Tail call. |
+| `parse hardware decl` | 6890 | Gives one `FnDef "__syntax_error__"` with the message "'hardware ::' was removed in 1.0.52 ..." and, as the rest, the tokens after the header line and after the lines `name : Type @ offset` that follow it (`skip hardware fields`). | It gets the tokens of one chunk. A line of that chunk that is no declaration is in the rest, so `parse items loop` reports it. |
+| `skip hardware fields` | 6880 | Skips newlines and the lines that start with a name and `:`; gives the tokens from the first other line. | Tail call. |
 
 ## Type Declarations (Sum Variants & Product Record Fields) (lines 2988-3165)
 Reads `type Name Params = ...`: a sum type (variants separated by `|`) or a record (fields with types). Long names of type parameters are replaced by letters.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `parse variants` | 6973 | Reads the variants of a sum type up to the newline. A newline ends the list (it is taken). `TokEof` ends it and stays. `\|` is skipped. An identifier is a constructor: its arguments are read, then `parse variants cont`. Any other token ends the list and skips to the newline. | Put-back: `[TokEof] :: rest`, same item (the rest is the token list of the program). Waits through `parse variants cont`: depth = number of variants. |
-| `parse variant args` | 6948 | Reads the argument types of one variant. Stops at `\|`, newline or `TokEof` (each stays) or at the end. Else reads one type with `parse type tok` and goes on in `parse variant args cont`. | Put-back, three clauses: `[TokPipe] :: rest`, `[TokNewline] :: rest`, `[TokEof] :: rest`, same item each (the rest is the token list of the program). |
-| `parse variant args cont` | 6943 | Reads the other arguments and puts the type just read in front (`prepend str`). | Waits: the join runs after `parse variant args` returns. Depth = number of arguments. |
-| `norm variant args` | 6960 | A variant without arguments whose constructor has the name of a primitive type gets that name as its one argument. Other variants are not changed. | |
-| `parse variants cont` | 6966 | Reads the other variants and puts `TypeVariant ctor args` in front (`prepend variant`). | Waits: the join runs after `parse variants` returns. Depth = number of variants. |
-| `prepend variant` | 6957 | Puts a variant in front of the list of a pair (variants, tokens). | Put-back: `[v] :: vs` (short list). |
-| `strip optional colon` | 7020 | Drops a `TokColon` at the front of the tokens. | |
-| `parse field type more` | 6990 | Goes on with a field type that has more parts. When the next token is an upper identifier not followed by `:`, or `[`, or `(`, it reads one more type (`parse type tok`) and joins it in `parse field type step`. Else it ends with `finish return types acc rest is_app`. | Put-back, four places: `[TokIdent s] :: rest` (twice), `[TokLBracket] :: rest`, `[TokLParen] :: rest`. Same item each, but the list pattern is inside a tuple pattern; unclear whether FR-COMP-024 covers that form. The rest is the token list of the program. |
-| `parse field type step` | 6986 | Joins the type text (`acc + ", " + next_ty`) and goes back to `parse field type more` with `is_app` True. | |
-| `parse field type tok` | 7004 | Reads the first type of a field and gives it to `parse field type more` with `is_app` False. | |
-| `parse record fields` | 7024 | Reads the fields of a record: `name : type` after a newline, or `name type` with an optional colon. `type` and `with` can be field names. Commas are skipped. A newline that no field follows ends the list. `TokEof` ends it and stays. Any other token ends it and skips to the newline. | Put-back: `[TokEof] :: rest`, same item (token list of the program). Waits through `parse record fields cont`: depth = number of fields. |
-| `parse record fields cont` | 7017 | Reads the other fields and puts `TypeField fname fty` in front (`prepend field`). | Waits: the join runs after `parse record fields` returns. |
-| `prepend field` | 7008 | Puts a field in front of the list of a pair (fields, tokens). | Put-back: `[f] :: fs` (short list). |
-| `collect type decl params` | 7069 | Collects the upper identifiers after the type name, up to `=`. Gives the parameters and the tokens from `=` on. | Put-back: `[TokEquals] :: rest`, same item (token list of the program). Appends to an accumulator (`acc :: [p]`). |
-| `subst one tparam str` | 6900 | Gives `letter` when the type text is the parameter `tp`, `[letter]` when it is `[tp]`, else the text as it is. | Only these two forms are replaced: a parameter inside a tuple, a deeper list or the arguments of another type stays. |
-| `subst tparams in str` | 6915 | For each type parameter longer than one character, replaces it in the type text by the letter with code 65 + its index (`A`, `B`, ...). Parameters of one character stay. | |
-| `subst tparams in strs` | 6921 | Applies `subst tparams in str` to each text of a list. | Waits: `[x] :: (rec)`. Depth = length of the list (short). |
-| `subst tparams in variants` | 6925 | Applies the replacement to the arguments of each variant. | Waits: `[x] :: (rec)`. Depth = number of variants. |
-| `subst tparams in fields` | 6930 | Applies the replacement to the type of each field. | Waits: `[x] :: (rec)`. Depth = number of fields. |
-| `apply tparams to tdef` | 6935 | No parameters: gives the pair (type, tokens) as it is. Else replaces the parameters in the variants and the fields and keeps their names in order (`tparam names`) in the `TypeDef`. | |
-| `tparam names` | 6909 | The names of the parameters of a type, in order. A one-letter parameter keeps its name; a longer one gets the letter of its place (`A`, `B`, …), the same letter `subst tparams` writes into the variants. | |
-| `parse type decl after params` | 7055 | Reads the part after the name and the parameters. `=` then a newline: skips the newlines and tries again. `=` then an upper identifier: a sum type. `=` then a lower identifier, `type` or `with`: a record. Anything else: `TypeDef "Unknown" [] []` and skip to the newline. | Put-back, new list: `[TokEquals] :: (skip newlines rest)` is not the matched list (the newlines are gone), so `::` runs on the rest of the token list of the program. Put-back, same item: `[TokIdent first_w] :: rest` (twice), `[TokType] :: rest`, `[TokWith] :: rest`; the list pattern is inside a tuple pattern. |
-| `parse type decl` | 7075 | `type Name ...`: collects the parameters and calls `parse type decl after params`. Any other start: `TypeDef "Unknown" [] []` and skip to the newline. No tokens: `Unknown` and `[]`. | |
-| `finish sum type` | 6940 | Builds `TypeDef name variants []` from a pair (variants, tokens). | |
-| `finish record type` | 6983 | Builds `TypeDef name [] fields` from a pair (fields, tokens). | |
+| `parse variants` | 6987 | Reads the variants of a sum type up to the newline. A newline ends the list (it is taken). `TokEof` ends it and stays. `\|` is skipped. An identifier is a constructor: its arguments are read, then `parse variants cont`. Any other token ends the list and skips to the newline. | Put-back: `[TokEof] :: rest`, same item (the rest is the token list of the program). Waits through `parse variants cont`: depth = number of variants. |
+| `parse variant args` | 6962 | Reads the argument types of one variant. Stops at `\|`, newline or `TokEof` (each stays) or at the end. Else reads one type with `parse type tok` and goes on in `parse variant args cont`. | Put-back, three clauses: `[TokPipe] :: rest`, `[TokNewline] :: rest`, `[TokEof] :: rest`, same item each (the rest is the token list of the program). |
+| `parse variant args cont` | 6957 | Reads the other arguments and puts the type just read in front (`prepend str`). | Waits: the join runs after `parse variant args` returns. Depth = number of arguments. |
+| `norm variant args` | 6974 | A variant without arguments whose constructor has the name of a primitive type gets that name as its one argument. Other variants are not changed. | |
+| `parse variants cont` | 6980 | Reads the other variants and puts `TypeVariant ctor args` in front (`prepend variant`). | Waits: the join runs after `parse variants` returns. Depth = number of variants. |
+| `prepend variant` | 6971 | Puts a variant in front of the list of a pair (variants, tokens). | Put-back: `[v] :: vs` (short list). |
+| `strip optional colon` | 7034 | Drops a `TokColon` at the front of the tokens. | |
+| `parse field type more` | 7004 | Goes on with a field type that has more parts. When the next token is an upper identifier not followed by `:`, or `[`, or `(`, it reads one more type (`parse type tok`) and joins it in `parse field type step`. Else it ends with `finish return types acc rest is_app`. | Put-back, four places: `[TokIdent s] :: rest` (twice), `[TokLBracket] :: rest`, `[TokLParen] :: rest`. Same item each, but the list pattern is inside a tuple pattern; unclear whether FR-COMP-024 covers that form. The rest is the token list of the program. |
+| `parse field type step` | 7000 | Joins the type text (`acc + ", " + next_ty`) and goes back to `parse field type more` with `is_app` True. | |
+| `parse field type tok` | 7018 | Reads the first type of a field and gives it to `parse field type more` with `is_app` False. | |
+| `parse record fields` | 7038 | Reads the fields of a record: `name : type` after a newline, or `name type` with an optional colon. `type` and `with` can be field names. Commas are skipped. A newline that no field follows ends the list. `TokEof` ends it and stays. Any other token ends it and skips to the newline. | Put-back: `[TokEof] :: rest`, same item (token list of the program). Waits through `parse record fields cont`: depth = number of fields. |
+| `parse record fields cont` | 7031 | Reads the other fields and puts `TypeField fname fty` in front (`prepend field`). | Waits: the join runs after `parse record fields` returns. |
+| `prepend field` | 7022 | Puts a field in front of the list of a pair (fields, tokens). | Put-back: `[f] :: fs` (short list). |
+| `collect type decl params` | 7064 | Collects the upper identifiers after the type name, up to `=`. Gives the parameters and the tokens from `=` on. | Put-back: `[TokEquals] :: rest`, same item (token list of the program). Appends to an accumulator (`acc :: [p]`). |
+| `subst one tparam str` | 6914 | Gives `letter` when the type text is the parameter `tp`, `[letter]` when it is `[tp]`, else the text as it is. | Only these two forms are replaced: a parameter inside a tuple, a deeper list or the arguments of another type stays. |
+| `subst tparams in str` | 6929 | For each type parameter longer than one character, replaces it in the type text by the letter with code 65 + its index (`A`, `B`, ...). Parameters of one character stay. | |
+| `subst tparams in strs` | 6935 | Applies `subst tparams in str` to each text of a list. | Waits: `[x] :: (rec)`. Depth = length of the list (short). |
+| `subst tparams in variants` | 6939 | Applies the replacement to the arguments of each variant. | Waits: `[x] :: (rec)`. Depth = number of variants. |
+| `subst tparams in fields` | 6944 | Applies the replacement to the type of each field. | Waits: `[x] :: (rec)`. Depth = number of fields. |
+| `apply tparams to tdef` | 6949 | No parameters: gives the pair (type, tokens) as it is. Else replaces the parameters in the variants and the fields and keeps their names in order (`tparam names`) in the `TypeDef`. | |
+| `tparam names` | 6923 | The names of the parameters of a type, in order. A one-letter parameter keeps its name; a longer one gets the letter of its place (`A`, `B`, …), the same letter `subst tparams` writes into the variants. | |
+| `parse type decl after params` | 7053 | Reads the part after the name and the parameters. `=` then a newline: skips the newlines and tries again. `=` then an upper identifier: a sum type. `=` then a lower identifier, `type` or `with`: a record. Anything else: `TypeDef "Unknown" [] []` and skip to the newline. | Put-back, new list: `[TokEquals] :: (skip newlines rest)` is not the matched list (the newlines are gone), so `::` runs on the rest of the token list of the program. Put-back, same item: `[TokIdent first_w] :: rest` (twice), `[TokType] :: rest`, `[TokWith] :: rest`; the list pattern is inside a tuple pattern. |
+| `parse type decl` | 7070 | `type Name ...`: collects the parameters and calls `parse type decl after params`. Any other start: `TypeDef "Unknown" [] []` and skip to the newline. No tokens: `Unknown` and `[]`. | |
+| `finish sum type` | 6954 | Builds `TypeDef name variants []` from a pair (variants, tokens). | |
+| `finish record type` | 6997 | Builds `TypeDef name [] fields` from a pair (fields, tokens). | |
 
 ## Post-Parse Normalization (echo folding, mixfix, postfix ops) (lines 3166-4856)
 Rewrites the parsed program. It joins words into function names with the list of known arities (mixfix calls), folds the arguments of `echo`, reads `->` pipes and the infix words `map`, `filter`, `fold`, `send`, `ask`, lifts lambdas to top-level functions, and joins the type-parameter lists of functions. The entry is `normalize program`. Since 1.0.94 the section also holds the report of `ridgunc steps` (`steps report`). An arity entry is `ArityEntry name n`: `n >= 0` is the number of parameters, 999 is a variadic function, `-2` is a local name, and a name that starts with `.` is the marker of a record field.
@@ -528,23 +528,23 @@ Rewrites the parsed program. It joins words into function names with the list of
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `lookup var arity` | 3299 | Looks at the first entry with the name: gives 0 when its arity is 0, else -1. Gives -1 when there is none. | Walk of the arity list. |
-| `lookup arity` | 2588 | Gives the value of the first entry with the name that is `-2` or `>= 0`. Gives -1 when there is none. | Walk of the arity list. Called very often. |
+| `lookup arity` | 2606 | Gives the value of the first entry with the name that is `-2` or `>= 0`. Gives -1 when there is none. | Walk of the arity list. Called very often. |
 | `has arity prefix shadowed` | 3325 | True when an entry with arity `>= 0` has a name that is `pref` followed by `_` and more. | Walk of the arity list. |
 | `has arity prefix loop` | 3331 | True when an entry with arity `>= 0` has the name `pref`, or `pref` followed by `_`. When it meets the entry (`pref`, `-2`), a local name, only longer names count from there on. | Walk of the arity list. |
 | `has arity prefix` | 3338 | Calls `has arity prefix loop` with the length of the prefix. | |
 | `fn base name set` | 3117 | Adds the base name of every function to a string set. | Tail call with an accumulator. Walk of all the functions. |
 | `filter arity prefix loop` | 3375 | Keeps the entry (`pref`, `-2`) and the entries with arity `>= 0` whose name is `pref` or `pref` followed by `_`. These are the candidates for a call that starts with the word `pref`. | Walk of the arity list. Waits: `[entry] :: (rec)` for every entry kept. Called for each call expression and each word tried as the start of a name. |
-| `has variadic param` | 3063 | True when a parameter type text has `...`. | |
-| `fn def arity` | 3069 | 999 for a variadic function, else the number of parameters. | The clause is written without indentation in the source. |
+| `has variadic param` | 3077 | True when a parameter type text has `...`. | |
+| `fn def arity` | 3083 | 999 for a variadic function, else the number of parameters. | The clause is written without indentation in the source. |
 | `arity matches` | 3371 | 999 matches every count of 1 or more. Any other arity must be `>= 0` and equal to the count. | |
 | `builtin arity entries` | 3057 | The built-in functions of the registry (`builtin fn rows`, src/main/ridgun/lib/builtins.ridgun, ADR-0033) as entries of the arity table, made once (`idem`): its last tier. Up to 1.1.28 three lists of the parser said what a built-in is, and they differed (names-inventory 4.1). | |
-| `builtin arity entry` | 3060 | One row of the registry as an entry, with no template. | |
-| `collect fn arities` | 3074 | One entry (name, `fn def arity`) for each function, then the built-in entries. | Waits: `[entry] :: (rec)`. Depth = number of functions of the program. |
-| `field list count` | 3087 | Number of fields. | Waits: `1 + (rec)`. |
-| `collect variant arities` | 3079 | For each variant with arguments: two entries, `Ctor` and `Type.Ctor`, with the number of arguments. Variants without arguments give nothing. | Waits: `[a, b] :: (rec)`. Depth = number of variants. |
-| `collect field arities` | 3091 | For each field: the entry (name, 1); when the name has a `.`, also the entry of its base name. | Waits: `[entry] :: (rec)`. Depth = number of fields. |
-| `collect type arities` | 3097 | For each type without fields: its variant entries. For each type with fields: the entry (type name, number of fields), its variant entries and its field entries. | Waits: several `::` joins after the recursive call. Depth = number of types of the program. |
-| `str list count` | 224 | Number of strings. | Waits: `1 + (rec)`. |
+| `builtin arity entry` | 3073 | One row of the registry as an entry, with no template. | |
+| `collect fn arities` | 3088 | One entry (name, `fn def arity`) for each function, then the built-in entries. | Waits: `[entry] :: (rec)`. Depth = number of functions of the program. |
+| `field list count` | 3101 | Number of fields. | Waits: `1 + (rec)`. |
+| `collect variant arities` | 3093 | For each variant with arguments: two entries, `Ctor` and `Type.Ctor`, with the number of arguments. Variants without arguments give nothing. | Waits: `[a, b] :: (rec)`. Depth = number of variants. |
+| `collect field arities` | 3105 | For each field: the entry (name, 1); when the name has a `.`, also the entry of its base name. | Waits: `[entry] :: (rec)`. Depth = number of fields. |
+| `collect type arities` | 3111 | For each type without fields: its variant entries. For each type with fields: the entry (type name, number of fields), its variant entries and its field entries. | Waits: several `::` joins after the recursive call. Depth = number of types of the program. |
+| `str list count` | 237 | Number of strings. | Waits: `1 + (rec)`. |
 | `fold echo args` | 3552 | Walks the arguments of `echo`. A variable that names a function goes to `fold echo var`; every other argument is normalised. | Waits: `[x] :: (rec)`. Depth = number of arguments. |
 | `fold echo var` | 3546 | Arity > 0 and enough arguments follow: makes `ECall name` with the next arguments. Arity 0: `ECall name []`. Else the variable stays. Then goes on with the rest. | Waits: `[x] :: (fold echo args ...)`. Counts the rest (`expr list count`) and cuts it (`list take`, `list drop`) at each function name. |
 | `join op word` | 3382 | Joins a name and a word with `_`; an empty name gives the word. | |
@@ -558,7 +558,7 @@ Rewrites the parsed program. It joins words into function names with the list of
 | `runs agree` | 3421 | The written runs are the declared ones, or stop before the last operands only (a partial application: every word written), or end with one more operand. | |
 | `runs same` | 3424 | Whether two lists of runs are the same (`head is callee`). | |
 | `shape fits name` | 3445 | Whether one declaration of a name takes the shape; a name not declared here, or a local, fits. | |
-| `template error` | 3479 | The syntax error of a call whose words are out of place; it names the template, as `add _ to _`. | |
+| `template error` | 3326 | The syntax error of a call whose words are out of place; it names the template, as `add _ to _`. | |
 | `reduce postfix spine` | 3662 | Walks the expressions with a stack. A variable with arity > 0, when the stack is not empty, becomes `ECall w stack` (it takes the whole stack). Every other item goes on the stack. Gives the stack. | Tail call; appends to an accumulator. `expr list count stack` at each function word. |
 | `collapse fn ref args`, `collapse at` | 4745 | Joins the variables that follow each other into one variable: the longest declared name they start with, of any length (`joined fn ref words` with `lookup word arity`, so a record field of that name does not count). Up to 1.1.3 only 4, 3 or 2 words were tried (FR-COMP-001, 1.1.4). | One pass over the arguments; at each one the words are read only while a declared name starts with them. |
 | `joined fn ref words`, `longest joined words`, `longest joined step` | 4766 | How many leading words name one function (2 or more), 0 when none: reads words while `has arity prefix` holds, and keeps the longest count for which the given lookup (`found`) knows the name. | Stops at the first word no declared name continues with. |
@@ -566,18 +566,18 @@ Rewrites the parsed program. It joins words into function names with the list of
 | `maybe collapse args` | 3366 | Leaves the arguments when the expected arity is `>= 0` and they are not more than it. Else `collapse fn ref args`. | |
 | `has longer arity in rest` | 3560 | True when a later lower word `w` makes `fn_name_w` a known prefix that can be completed, and one of these holds: `w` is the first argument, more arguments follow `w`, or the arity of `fn_name_w` is the index of `w`. | For each argument: `has word prefix`, `can complete op`, `expr list count`. |
 | `has longer arity prefix` | 3568 | False for an upper name. False when no known name is `fn_name` followed by `_`. Else `has longer arity in rest`. | |
-| `pack send to msg` | 3650 | One message stays as it is; several become an `ETuple`. | |
-| `norm map in target` | 3574 | `map f in target`: a row slice gives `:tensor-map-rows-in:`, a column slice `:tensor-map-cols-in:`, a subscript name or any other target `:tensor-map-elems-in:`. | |
-| `norm map pure target` | 3584 | `map f target` without `in`: a row slice gives `:tensor-map-rows:`, a column slice `:tensor-map-cols:`, a subscript name `:tensor-map-elems:`; any other target gives the plain call `fn_name [f, target]`. | |
-| `norm map call` | 3594 | Three arguments with `in` in the middle: `norm map in target`. Two arguments: `norm map pure target`. Else the plain call with normalised arguments. | |
+| `pack send to msg` | 3364 | One message stays as it is; several become an `ETuple`. | |
+| `norm map in target` | 3334 | `map f in target`: a row slice gives `:tensor-map-rows-in:`, a column slice `:tensor-map-cols-in:`, a subscript name or any other target `:tensor-map-elems-in:`. | |
+| `norm map pure target` | 3344 | `map f target` without `in`: a row slice gives `:tensor-map-rows:`, a column slice `:tensor-map-cols:`, a subscript name `:tensor-map-elems:`; any other target gives the plain call `fn_name [f, target]`. | |
+| `norm map call` | 3354 | Three arguments with `in` in the middle: `norm map in target`. Two arguments: `norm map pure target`. Else the plain call with normalised arguments. | |
 | `is fn arg` | 3624 | True for a lambda call (`__lambda__` or a name that starts with `__lambda_`), and for a variable with arity > 0 or a lambda name. | |
 | `norm fold call` | 3631 | With three arguments, puts the function argument first (when only the second is a function, the first two change places). Else the plain `fold` call. | |
 | `take one fn ref`, `take fn ref at` | 4797 | Takes one item from the front: the longest run of variables that names one function (`joined fn ref words` with `lookup arity`), of any length, as one variable; else the first item. Gives (item, rest); an empty list gives (EUnit, []). | |
 | `consume op words` | 3791 | Makes the name longer with the variables that follow, while the joined name is a known prefix that can be completed. Gives (name, rest, shape). | |
 | `is infix comb word` | 3923 | Comment: a head read in a chain after an operand: a collection combinator of the registry (`is combinator builtin`) or `send`, `ask` of the grammar. Up to 1.1.29 a list of seven words. |\|map`, `filter`, `\|\|filter`, `fold`, `send`, `ask`. | |
 | `is infix comb start` | 3926 | True when the first expression is a variable that `is infix comb word` accepts. | |
-| `has placeholder arg` | 3823 | True when an argument is the variable `_`. | |
-| `replace placeholder arg` | 3828 | Replaces every `_` argument by the given expression. | Waits: `[x] :: (rec)`. Depth = number of arguments. |
+| `has placeholder arg` | 3368 | True when an argument is the variable `_`. | |
+| `replace placeholder arg` | 3373 | Replaces every `_` argument by the given expression. | Waits: `[x] :: (rec)`. Depth = number of arguments. |
 | `reduce infix map step` | 3602 | Fails on (EUnit, []). Else makes `norm map call w [f, acc]` and goes on with `reduce infix steps`. | |
 | `reduce infix filter step` | 3618 | Fails on (EUnit, []). Else makes `ECall w [f, acc]` and goes on. | |
 | `reduce infix fold step` | 3645 | Fails on (EUnit, []). Else takes the second argument of `fold` with `take one fn ref`. | |
@@ -591,25 +591,25 @@ Rewrites the parsed program. It joins words into function names with the list of
 | `reduce infix try op` | 3797 | With candidates: `consume op words`, then `reduce infix op step`. Without, for a std built-in: `ECall w` with `acc` first and the normalised rest. Else fails. | Put-back: `[acc] :: (normalised rest)`. |
 | `reduce infix steps` | 3805 | Reads a chain `acc word args...` from the left: `map`, `filter`, `fold`, `send`, `ask`, or a word that starts a known function. Gives (True, expression) or (False, EUnit). | Put-back: `[acc] :: rest`, four places (twice for `send`, twice for `ask`). One `filter arity prefix loop` over the arity list for each function word. Recursion depth = number of stages of the chain. |
 | `finish pipe step` | 3833 | Takes the result of the infix try. True: gives it. False: `norm call fn_name` with the left side as first argument. | Put-back: `[l_norm] :: args` (the arguments of one call). |
-| `norm pipe step` | 3838 | Normalises `left -> rhs`. `rhs` unit: a block of `left` and unit. `echo`: `EEcho [left]`. `echo args`: `left` replaces `_` or goes last. A variable: an upper name or a known function (arity `>= 1`, std built-in, or local) is called with `left`; any other name becomes `EBlock [StmtLet name left]`. A call: `_` is replaced; an upper name gets `left` first; else the infix try, then the call with `left` first. Any other `rhs`: `ECall "__chain__" [rhs, left]`. | Put-back: `[norm left] :: (normalised args)` and `[EVar fn_name] :: args` (the arguments of one call). |
-| `norm pipe args` | 3869 | Two arguments: `norm pipe step`. Else `ECall "__pipe__"` with normalised arguments. | |
+| `norm pipe step` | 3378 | Normalises `left -> rhs`. `rhs` unit: a block of `left` and unit. `echo`: `EEcho [left]`. `echo args`: `left` replaces `_` or goes last. A variable: an upper name or a known function (arity `>= 1`, std built-in, or local) is called with `left`; any other name becomes `EBlock [StmtLet name left]`. A call: `_` is replaced; an upper name gets `left` first; else the infix try, then the call with `left` first. Any other `rhs`: `ECall "__chain__" [rhs, left]`. | Put-back: `[norm left] :: (normalised args)` and `[EVar fn_name] :: args` (the arguments of one call). |
+| `norm pipe args` | 3416 | Two arguments: `norm pipe step`. Else `ECall "__pipe__"` with normalised arguments. | |
 | `norm call with cands` | 3976 | Chooses how to read a call from its candidates. Arity `>= 0` and no longer name: the direct call. A known prefix that can be completed (not a std built-in): a mixfix call from the name. Arguments that start with an infix word: `reduce infix steps`, then mixfix. Else mixfix over the name and the arguments. | Put-back: `[EVar fn_name] :: args` (the arguments of one call). |
 | `norm call infix or mixfix` | 3971 | Infix try worked: gives its result. Else a mixfix call over the name and the arguments. | Put-back: `[EVar fn_name] :: args` (the arguments of one call). |
 | `norm call snake or cands` | 3983 | For a name with `_`: arity `>= 0` gives the direct call; else filters the candidates and calls `norm call with cands`. | |
 | `norm call fast or cands` | 3990 | An upper name: the direct constructor call. A name with `_`: `norm call snake or cands`. Else filters the candidates and calls `norm call with cands`. | One `filter arity prefix loop` over the arity list for each call with a plain name. |
 | `norm call chain start` | 3964 | For `__chain__`: when an infix word follows the first item, tries `reduce infix steps`; else `extract mixfix call` and `norm call chain`. | The pattern `(first_e:rest)` is built again as `(first_e:rest)` in the body (the matched list). |
 | `norm call chain infix` | 3959 | Infix try worked: gives its result. Else `extract mixfix call` and `norm call chain`. | |
-| `is sink opt marker` | 3900 | True for the variables `mailbox` and `drain`. | |
-| `split sink init and opts` | 3905 | Splits the arguments at the first marker. Gives (the arguments before, the marker and the rest). | Put-back: `[e] :: es`, same item (the arguments of one call). Appends to an accumulator. |
-| `parse sink opt atoms` | 3885 | Reads `mailbox N drop` (capacity N), `mailbox N block` (capacity -N) and `drain D` (milliseconds). Other items are passed over. Gives (capacity code, drain ms). | Tail call. |
-| `build sink call expr` | 3877 | Builds `ECall "agent_sink"`: without a start value [step, capacity, drain]; with one [step, start, capacity, drain]; several start items become one `__chain__` call. | Put-back: `[first_a] :: more_a`, same item. |
-| `norm agent sink finish` | 3896 | Reads the options with the defaults capacity 0 and drain 5000, and builds the call. | |
-| `norm agent sink` | 3911 | Takes the step function and splits the rest into start value and options. No arguments: `ECall "agent_sink" [EUnit, 0, 5000]`. | |
-| `is sink arg start` | 3873 | True when the first argument is the variable `sink`. | |
-| `drop first expr` | 3917 | Gives the list without its first item. | |
+| `is sink opt marker` | 3455 | True for the variables `mailbox` and `drain`. | |
+| `split sink init and opts` | 3460 | Splits the arguments at the first marker. Gives (the arguments before, the marker and the rest). | Put-back: `[e] :: es`, same item (the arguments of one call). Appends to an accumulator. |
+| `parse sink opt atoms` | 3435 | Reads `mailbox N drop` (capacity N), `mailbox N block` (capacity -N) and `drain D` (milliseconds). Other items are passed over. Gives (capacity code, drain ms). | Tail call. |
+| `build sink call expr` | 3424 | Builds `ECall "agent_sink"`: without a start value [step, capacity, drain]; with one [step, start, capacity, drain]; several start items become one `__chain__` call. | Put-back: `[first_a] :: more_a`, same item. |
+| `norm agent sink finish` | 3450 | Reads the options with the defaults capacity 0 and drain 5000, and builds the call. | |
+| `norm agent sink` | 3466 | Takes the step function and splits the rest into start value and options. No arguments: `ECall "agent_sink" [EUnit, 0, 5000]`. | |
+| `is sink arg start` | 3420 | True when the first argument is the variable `sink`. | |
+| `drop first expr` | 3472 | Gives the list without its first item. | |
 | `scope checked` | 4005 | Comment: a name the reading leaves as it is, with no entry in the body's table (no local, no function of a module it sees, no built-in) and the mark of a module not seen, becomes `__unimported__.name`, which the type checker reports. Read on the result of `norm call` and on a variable. | |
 | `unseen name` | 4014 | Whether a name has no entry and has the mark `__unseen__:`. | Two walks of the table of one body. |
-| `norm call` | 4017 | Normalises a call by its name, in this order: `__lambda__` stays; `__pipe__`; `agent sink ...`; `agent`; `send`; `ask`; `map` and `\|\|map`; `fold`; `__chain__`; an internal form (`is internal form`), kept with its arguments; else `norm call fast or cands`, whose result is checked in the scope of the body (`scope checked`). `agent`, `map`, `fold` and a std built-in without `_` are read this way only when no longer function name starts with the word. | Most branches call `has longer arity prefix` and `collapse fn ref args`, each with walks of the arity list. |
+| `norm call` | 3476 | Normalises a call by its name, in this order: `__lambda__` stays; `__pipe__`; `agent sink ...`; `agent`; `send`; `ask`; `map` and `\|\|map`; `fold`; `__chain__`; an internal form (`is internal form`), kept with its arguments; else `norm call fast or cands`, whose result is checked in the scope of the body (`scope checked`). `agent`, `map`, `fold` and a std built-in without `_` are read this way only when no longer function name starts with the word. | Most branches call `has longer arity prefix` and `collapse fn ref args`, each with walks of the arity list. |
 | `norm call chain` | 3951 | Takes (name, operands) from `extract mixfix call`. Looks up the arity, joins function references, and calls `norm call chain step`. | |
 | `norm call chain step` | 3945 | Arity matches: `ECall mangled operands`. Arity > 0 and no operands: `EVar mangled` (the function as a value). Else `norm call chain try infix`. | |
 | `norm call chain try infix` | 3939 | Tries `reduce infix steps` on the first item and the rest. An empty list goes to the fallback. | |
@@ -637,184 +637,185 @@ Rewrites the parsed program. It joins words into function names with the list of
 | `first place operand` | 4174 | Whether a template begins with an operand. | |
 | `words as call` | 4183 | One expression: a lone word, a call of the first word, or a chain. | |
 | `words or operand` | 4179 | The words after `not`, or the operand itself when it gives none. | |
-| `norm expr` | 4188 | Normalises one expression. A variable: an upper name stays; a name whose first entry has arity 0 becomes `ECall name []`; a subscript name becomes its base. `not` and the words after it go to `not reading`; `(not)` at the head of a chain goes to `lone not reading`. `EOut (EVar name)` with a function `name_out` of arity 0 becomes that call. A binary operator whose word can be part of a function name becomes that call. A call goes to `norm call`, `echo` to `fold echo args`, a block to `norm stmt list`. Every other form is rebuilt with `expr map kids`. | Recursion depth = depth of the expression. Put-back: `[EVar fn_name] :: args` (twice), `[EVar word] :: (flat right side)`, `args :: [EVar word] :: (flat right side)`. |
-| `norm expr list` | 3543 | Normalises each expression of a list with `map` and a lambda. | |
+| `norm expr` | 3535 | Normalises one expression. A variable: an upper name stays; a name whose first entry has arity 0 becomes `ECall name []`; a subscript name becomes its base. `not` and the words after it go to `not reading`; `(not)` at the head of a chain goes to `lone not reading`. `EOut (EVar name)` with a function `name_out` of arity 0 becomes that call. A binary operator whose word can be part of a function name becomes that call. A call goes to `norm call`, `echo` to `fold echo args`, a block to `norm stmt list`. Every other form is rebuilt with `expr map kids`. | Recursion depth = depth of the expression. Put-back: `[EVar fn_name] :: args` (twice), `[EVar word] :: (flat right side)`, `args :: [EVar word] :: (flat right side)`. |
+| `norm expr list` | 3331 | Normalises each expression of a list with `map` and a lambda. | |
 | `bind pat local arities` | 3287 | Adds the entry (`v`, `-2`) in front of the arity list for each variable the pattern binds (`PatVar`, `PatSeqBind`, `PatCons`, `PatTuple`, `PatCtor`). | Put-back on the arity list: `[ArityEntry v -2] :: arities`. `norm case list` gives the same list to every clause, so the list has more than one holder at the first variable of a clause (by the rule of the lists document, section 3, a copy of the arity list). |
 | `bind pat list local arities` | 3295 | Applies `bind pat local arities` to each pattern of a list. | Tail call. |
-| `bind where local arities` | 4214 | Adds the entry (`v`, `-2`) for each `where` binding that has a name. | Put-back on the arity list: `[ArityEntry v -2] :: arities`. Tail call. |
+| `bind where local arities` | 3556 | Adds the entry (`v`, `-2`) for each `where` binding that has a name. | Put-back on the arity list: `[ArityEntry v -2] :: arities`. Tail call. |
 | `is pipe var target` | 4111 | True when `x -> v` as a statement binds the variable `v`: `v` is not `echo`, not an upper name, has no `.`, is not a std built-in, and has arity `<= 0` or is used by a later statement (`stmt list mentions var`). | |
-| `norm stmt list` | 4127 | Normalises the statements of a block. After `let` or a mutable binding, the name is local (`-2`) for the statements that follow. A pipe into a variable goes to `norm pipe var stmt`. | Waits: `[stmt] :: (rec)`. Depth = number of statements of the block. Put-back on the arity list: `[ArityEntry v -2] :: arities` in a clause that also uses `arities` for `norm expr` (two holders: a copy of the arity list for each binding is possible). |
-| `extract fst expr` | 4115 | Gives the expression of a pair (expression, tokens). | |
+| `norm stmt list` | 3525 | Normalises the statements of a block. After `let` or a mutable binding, the name is local (`-2`) for the statements that follow. A pipe into a variable goes to `norm pipe var stmt`. | Waits: `[stmt] :: (rec)`. Depth = number of statements of the block. Put-back on the arity list: `[ArityEntry v -2] :: arities` in a clause that also uses `arities` for `norm expr` (two holders: a copy of the arity list for each binding is possible). |
+| `extract fst expr` | 3522 | Gives the expression of a pair (expression, tokens). | |
 | `norm pipe var stmt` | 4118 | A subscript target `v`: `StmtMut base` with the value from `wrap subscript let rhs`; the base and `v` become local. Else `StmtLet v`. Then the other statements. | Waits: `[stmt] :: (norm stmt list ...)`. Put-back on the arity list: `[entries] :: arities`. |
-| `norm guard list` | 4210 | Normalises the condition and the body of each guard. | Waits: `[guard] :: (rec)`. Depth = number of guards. |
+| `norm guard list` | 3552 | Normalises the condition and the body of each guard. | Waits: `[guard] :: (rec)`. Depth = number of guards. |
 | `rev str list` | 3131 | Reverses a list of strings onto an accumulator. | Tail call. Prepends to an accumulator: `[x] :: acc`. |
-| `str set has` | 3111 | True when the name is in the set (`name map has`, names.ridgun). A set of names is an `RNameMap Bool`: the value of each name is True. | One search. Depth = height of the map, which is kept level. |
-| `str set add` | 3114 | Adds a name to the set (`name map put first` with the value True). A name already there gives the set back as it is. | A name already there costs one search and builds no node. |
-| `str list to set` | 5459 | Adds every string of a list to a set. | Tail call with an accumulator. |
-| `str int map lookup` | 4332 | Gives the number of a name in an `RNameMap Int`; -1 when the name is not there (`name map get`). | One search. |
-| `str int map insert` | 4335 | Puts a name and a number (`name map put`); an existing name gets the new number. | Builds the path from the root again. |
-| `str map get` | 4867 | Gives the text of a name in an `RNameMap String`; "" when the name is not there (`name map get`). | One search. |
-| `str map put` | 4939 | Puts a name and a text (`name map put first`); an existing name **keeps its old value**. | An existing name costs one search and builds no node. |
-| `str map set` | 4884 | Puts a name and a text (`name map put`); an existing name gets the new value. | Builds the path from the root again. |
+| `str set has` | 3125 | True when the name is in the set (`name map has`, names.ridgun). A set of names is an `RNameMap Bool`: the value of each name is True. | One search. Depth = height of the map, which is kept level. |
+| `str set add` | 3128 | Adds a name to the set (`name map put first` with the value True). A name already there gives the set back as it is. | A name already there costs one search and builds no node. |
+| `str list to set` | 4831 | Adds every string of a list to a set. | Tail call with an accumulator. |
+| `str int map lookup` | 3683 | Gives the number of a name in an `RNameMap Int`; -1 when the name is not there (`name map get`). | One search. |
+| `str int map insert` | 3686 | Puts a name and a number (`name map put`); an existing name gets the new number. | Builds the path from the root again. |
+| `str map get` | 4240 | Gives the text of a name in an `RNameMap String`; "" when the name is not there (`name map get`). | One search. |
+| `str map put` | 4312 | Puts a name and a text (`name map put first`); an existing name **keeps its old value**. | An existing name costs one search and builds no node. |
+| `str map set` | 4257 | Puts a name and a text (`name map put`); an existing name gets the new value. | Builds the path from the root again. |
 | `split ident words list` | 3135 | Cuts a name at each `_`; empty parts are dropped. | Prepends to an accumulator (`[word] :: acc`): the words come out in reverse order. Tail call. |
 | `ident words list` | 3146 | The words of a name ("" gives []), through `split ident words list`. | Reverse order (see above). |
 | `prep trie add` | 3156 | Puts a prepared entry (`PrepArity entry place`) at the end of the path of the words of its name in the tree of words. At each depth the tree is an `RNameMap RPrepWord`, a map from a word to `PrepWord ends kids` (type `RPrepWord`): `ends` holds the entries whose name ends at this word, the last of the program first; `kids` holds the words that follow it in a longer name. Reads the `PrepWord` of the first word (an empty one for a new word), adds the other words to it with `prep word add`, and puts it back. A name without words is left out. | One `name map get` and one `name map put` for each word of the name. Not a tail call: depth = number of words of the name. |
 | `prep word add` | 3150 | No word left: adds the entry in front of `ends`. Else adds the entry under the other words in `kids` (`prep trie add`). | `[pa] :: ends`. |
 | `build prep trie` | 3162 | For each arity entry, with its place in the list: the words of its base name in order, added to the tree of words (`prep trie add`). | Tail call with an accumulator. Walk of the whole arity list, once for a program. |
-| `prep place` | 3220 | The place of a prepared entry in the arity list of the program. | |
-| `merge prep by place` | 3224 | Two lists that each have the entry of the highest place first, as one such list. | Waits: `[a] :: (rec)`. The lists are the entries one function matches under one first word: short. |
-| `prep kids fit` | 3233 | What is left of a number after one is taken for each word at one depth of the tree of words; -1 when there are more words. | Stops when the number is used up: never more steps than the number. |
-| `prep trie matches` | 3257 | Adds to the accumulator every entry below a depth of the tree whose following words the function all has. Few words at that depth (at most twice the words of the function): `prep trie walk`. More: `prep trie pick`. | The cost is bound by the words of the function, not by the names of the program. |
-| `prep trie walk` | 3239 | Visits each word of one depth; for a word the function has (`str set has` on its word set), takes its `ends` (`merge prep by place`) and goes down into its `kids`. | Waits on both sides; depth = height of the map of that depth. |
-| `prep trie pick` | 3247 | Visits each word of the function and looks it up at one depth (`prep trie at`). | Waits on both sides; depth = height of the word set. |
-| `prep trie at` | 3267 | Looks one word up at a depth (`name map get`, an empty `PrepWord` when the word is not there) and goes on with `prep trie under`. | One search in the map of that depth. |
-| `prep trie under` | 3263 | For the `PrepWord` of a word: merges its `ends` into the accumulator by place (`merge prep by place`), then adds the matches below it (`prep trie matches` on its `kids`). | |
+| `prep place` | 3221 | The place of a prepared entry in the arity list of the program. | |
+| `merge prep by place` | 3225 | Two lists that each have the entry of the highest place first, as one such list. | Waits: `[a] :: (rec)`. The lists are the entries one function matches under one first word: short. |
+| `prep kids fit` | 3234 | What is left of a number after one is taken for each word at one depth of the tree of words; -1 when there are more words. | Stops when the number is used up: never more steps than the number. |
+| `prep trie matches` | 3258 | Adds to the accumulator every entry below a depth of the tree whose following words the function all has. Few words at that depth (at most twice the words of the function): `prep trie walk`. More: `prep trie pick`. | The cost is bound by the words of the function, not by the names of the program. |
+| `prep trie walk` | 3240 | Visits each word of one depth; for a word the function has (`str set has` on its word set), takes its `ends` (`merge prep by place`) and goes down into its `kids`. | Waits on both sides; depth = height of the map of that depth. |
+| `prep trie pick` | 3248 | Visits each word of the function and looks it up at one depth (`prep trie at`). | Waits on both sides; depth = height of the word set. |
+| `prep trie at` | 3268 | Looks one word up at a depth (`name map get`, an empty `PrepWord` when the word is not there) and goes on with `prep trie under`. | One search in the map of that depth. |
+| `prep trie under` | 3264 | For the `PrepWord` of a word: merges its `ends` into the accumulator by place (`merge prep by place`), then adds the matches below it (`prep trie matches` on its `kids`). | |
 | `filter zero arities` | 3121 | Keeps the entries with arity 0. | Waits: `[entry] :: (rec)`. Runs on the whole arity list in `normalize program`. |
 | `filter nonzero arities` | 3126 | Keeps the entries with an arity that is not 0. | Waits: `[e] :: (rec)`. Depth = number of entries kept (nearly the whole arity list in `normalize program`). |
-| `prepend prep entries` | 3216 | Puts the entries of a list in front of the accumulator; the list has the highest place first, so the lowest ends in front. | Tail call. Prepends to an accumulator: `[ae] :: acc`. |
-| `collect arities from wset` | 3275 | Walks the word set in the order of the texts of its words. For each word, takes from the tree of words (`prep trie at`) the entries whose name starts with it and has only words of the set, in the order of the program. | Waits on the left side (the call for `l` must return first); depth = height of the word set. Comment: the order of the words (the order of their texts, ADR-0018) does not change what the compiler builds; checked on 2026-11-25 with three orders of the set, which gave the same compiler byte for byte (`docs/requirements/decisions/ADR-0018-every-table-of-names-of-the-compiler-is-one-level-tree-in-text-order.md`, "Decision"). |
-| `arities for wset` | 3282 | Gives the arity entries a function can use: those whose words all occur in the function (`collect arities from wset`, with the number of words of the set from `name map size`). The entries with arity 0 come first. | One walk of the word set for its size. Two filter passes over the result. Runs once for each function. |
-| `norm case list` | 4226 | For each clause: the variables of its patterns become local, then its guards and its body are normalised. | Waits: `[clause] :: (rec)`. Depth = number of clauses. Gives the same `fn_arities` to every clause. |
-| `norm where` | 3597 | A body with `where` (the `||` lines), wherever it stands: under a guard, in an alternative, at the top of a clause. Its names become locals of the body (`bind where local`), then the body and the bindings are normalised. Up to 1.1.37 only the top of a clause body bound them (`norm case body`, FINDINGS E19). | |
-| `norm fndef list acc` | 4249 | For each function: the set of the words of its clauses (`collect cases words set`), the arities for that set, less the functions of modules its module does not see (`seen arities`, ADR-0031 rule 1, FINDINGS A68), and the normalised clauses. | Tail call. Prepends to an accumulator (`[FnDef] :: rev_acc`), then `list reverse` at the end. Walk of all the functions. |
-| `norm fndef list` | 4256 | Starts `norm fndef list acc` with an empty accumulator. | |
+| `prepend prep entries` | 3217 | Puts the entries of a list in front of the accumulator; the list has the highest place first, so the lowest ends in front. | Tail call. Prepends to an accumulator: `[ae] :: acc`. |
+| `collect arities from wset` | 3276 | Walks the word set in the order of the texts of its words. For each word, takes from the tree of words (`prep trie at`) the entries whose name starts with it and has only words of the set, in the order of the program. | Waits on the left side (the call for `l` must return first); depth = height of the word set. Comment: the order of the words (the order of their texts, ADR-0018) does not change what the compiler builds; checked on 2026-11-25 with three orders of the set, which gave the same compiler byte for byte (`docs/requirements/decisions/ADR-0018-every-table-of-names-of-the-compiler-is-one-level-tree-in-text-order.md`, "Decision"). |
+| `arities for wset` | 3283 | Gives the arity entries a function can use: those whose words all occur in the function (`collect arities from wset`, with the number of words of the set from `name map size`). The entries with arity 0 come first. | One walk of the word set for its size. Two filter passes over the result. Runs once for each function. |
+| `norm case list` | 3569 | For each clause: the variables of its patterns become local, then its guards and its body are normalised. | Waits: `[clause] :: (rec)`. Depth = number of clauses. Gives the same `fn_arities` to every clause. |
+| `norm where` | 3566 | A body with `where` (the `||` lines), wherever it stands: under a guard, in an alternative, at the top of a clause. Its names become locals of the body (`bind where local`), then the body and the bindings are normalised. Up to 1.1.37 only the top of a clause body bound them (`norm case body`, FINDINGS E19). | |
+| `norm fndef list acc` | 3581 | For each function: the set of the words of its clauses (`collect cases words set`), the arities for that set, less the functions of modules its module does not see (`seen arities`, ADR-0031 rule 1, FINDINGS A68), and the normalised clauses. | Tail call. Prepends to an accumulator (`[FnDef] :: rev_acc`), then `list reverse` at the end. Walk of all the functions. |
+| `norm fndef list` | 3588 | Starts `norm fndef list acc` with an empty accumulator. | |
 | `seen arities` | 4234 | The entries of a body's table that its module sees: all of them when the function has no module (a program of one module), else `seen entries` with the module keys its module sees (FR-COMP-032). | Not chosen: the rule of `resolve lower ident` (a name that no one module has alone, or a word of which is in scope, is read), which is the leniency of the word map (inventory 1.6), not a scope. |
 | `seen entries` | 4243 | Keeps an entry that is no declaration of the program (a built-in, a type), or a function or field whose module the reading module sees. A function or field of a module not seen leaves the mark `__unseen__:name` (`scope checked`). | Waiting recursion over the entries of one body. |
-| `extract lambda params` | 2343 | Takes the arguments of `__lambda__`. The `EStr` items are the parameters; the last item is the body. Gives (parameters, body). An item before the last that is not an `EStr` is dropped. | Waits through `prepend str expr`. Depth = number of parameters. |
-| `prepend str expr` | 2340 | Puts a string in front of the list of a pair (strings, expression). | Put-back: `[s] :: xs` (short list). |
+| `extract lambda params` | 2359 | Takes the arguments of `__lambda__`. The `EStr` items are the parameters; the last item is the body. Gives (parameters, body). An item before the last that is not an `EStr` is dropped. | Waits through `prepend str expr`. Depth = number of parameters. |
+| `prepend str expr` | 2356 | Puts a string in front of the list of a pair (strings, expression). | Put-back: `[s] :: xs` (short list). |
 | `collect expr free locals` | 2397 | Collects the outer local names an expression uses and that are not shadowed (the names a lambda captures, the parameters alternatives use). A name counts with the tensor whose elements it reads (`read names of`). Handles a variable, a nested lambda, a call (its name counts as a variable), an index assignment, a block and `where`; every other form through `expr kids`. | Three `list contains` |
 | `collect free names` | 2417 | Adds each name of a list that is an outer local, not shadowed and not yet collected. | Tail call. |
 | `read names of` | 2428 | The locals a name may read: itself and the tensor whose elements it reads, `a_ij` (`elements read of`) or `a__S__k` (`one letter sub`). Up to 1.1.37 `(a, n) -> \| (_, 0) => tensor sum a_i` lost the parameter `a` (FINDINGS E24). | |
-| `split raw comma loop` | 2320 | Cuts a string at each comma. The parts are not trimmed. | Tail call; appends to an accumulator. |
-| `split raw comma strs` | 2326 | The parts of a string between commas; "" gives []. | |
-| `expand lambda param names` | 2330 | A parameter written `(a,b)` becomes its names; every other parameter stays. | Waits: `(names) :: (rec)` and `[p] :: (rec)`. Depth = number of parameters. |
-| `collect lambda free locals` | 2336 | Collects the free locals of a lambda body; the parameters of the lambda are added to the shadowed names. | Joins `(names) :: shadowed`. |
-| `collect expr list free locals` | 2350 | Applies `collect expr free locals` to each expression of a list. | Tail call. |
-| `collect stmt list free locals` | 2355 | Collects over the statements of a block. A name bound by `let` or a mutable binding is shadowed for the statements that follow. | Put-back: `[v] :: shadowed` (a list from a parameter). Tail call. |
-| `collect guard list free locals` | 2403 | Collects over the condition and the body of each guard. | Tail call. |
-| `collect where list free locals` | 2376 | Collects over the expression of each `where` binding. | Tail call. |
-| `make poly type vars` | 2663 | Gives the letters for the indexes `idx` to `count - 1` (code 65 + index modulo 26). | Waits: `[letter] :: (rec)`. The letters repeat after 26. |
-| `make lambda param ty vars` | 2671 | Gives one type variable for each parameter of a lifted lambda (a tuple parameter gets `(A, B)`), and the next free index. | Waits through `prepend ty var idx`. Depth = number of parameters. |
-| `prepend ty var idx` | 2668 | Puts a string in front of the list of a pair (strings, index). | Put-back: `[s] :: xs` (short list). |
-| `var to pat` | 2645 | `_` gives `PatWild`; `(a,b)` gives a `PatTuple`; every other name gives `PatVar`. | |
-| `vars to pat list` | 2651 | The pattern of each name. | Waits: `[pat] :: (rec)`. |
-| `vars to expr list` | 2655 | `EVar` of each name. | Waits: `[EVar v] :: (rec)`. |
-| `build lambda call expr` | 2659 | No captured names: `EVar lname`. Else `ECall lname` with the captured names as arguments. | |
-| `lift lambda node` | 2700 | Lifts the lambdas inside the body first (the parameters become locals; the counter goes up by 1, this lambda keeps the number `cnt`), then calls `finish lift lambda`. | Joins `locals :: bound_names`. |
-| `finish lift lambda` | 2689 | Finds the captured names of the lifted body. The parameters of the new function are the captured names, then the parameters of the lambda (`["_"]` when it has none; 1.1.12 joins `ensure non empty lambda params`). Its name is `__rg_lambda_` + the number. | `expand lambda param names` runs a second time on the same parameters. |
-| `finish lift lambda fn` | 2683 | Builds the `FnDef` of the lambda (type variables for the parameters, the next letter for the result). Gives (the expression that replaces the lambda, the counter, the lifted functions with this one added). | Appends to an accumulator (`lifted1 :: [lfn]`). |
-| `lift expr lambdas` | 2925 | Walks an expression. Each `__lambda__` becomes a top-level function and a reference to it. The counter and the list of lifted functions go through every sub-expression. Forms it enters: `ENot`, `EOut`, `EBin`, `ECall`, `EEcho`, `EStrInterp`, `EList`, `ETuple`, `ETensor`, `EIndex`, `EIndexAssign`, `ESeqSelect`, `EBlock`, `EGuard`, `EWhere`, `EParPipe`, `EWithCtx`, `EWithRegion`. Every other form stays. | Recursion depth = depth of the expression. Put-back: `[c] :: locals` for the name of a `with` context (a list from a parameter). |
-| `wrap lift not` | 2788 | Wraps the lifted expression of a triple in `ENot`. | |
-| `wrap lift out` | 2791 | Wraps the lifted expression in `EOut`. | |
-| `lift bin lambdas` | 2797 | Takes the lifted left side, lifts the right side with the counter and the list it gave. | |
-| `finish lift bin` | 2794 | Builds `EBin` from the two lifted sides. | |
-| `wrap lift call` | 2785 | Builds `ECall fn_name` from the lifted arguments. | |
-| `wrap lift echo` | 2801 | Builds `EEcho` from the lifted arguments. | |
-| `wrap lift interp` | 2804 | Builds `EStrInterp` from the lifted parts. | |
-| `wrap lift list` | 2807 | Builds `EList` from the lifted items. | |
-| `wrap lift tuple` | 2810 | Builds `ETuple` from the lifted items. | |
-| `wrap lift tensor` | 2813 | Builds `ETensor` from the lifted items. | |
-| `wrap lift parpipe` | 2912 | Builds `EParPipe` from the lifted branches. | |
-| `wrap lift seq` | 2830 | Builds `ESeqSelect` from the lifted base and the mask text. | |
-| `wrap lift block` | 2833 | Builds `EBlock` from the lifted statements. | |
-| `wrap lift guard` | 2874 | Builds `EGuard` from the lifted guards. | |
-| `wrap lift region` | 2922 | Builds `EWithRegion` from the number and the lifted body. | |
-| `lift index lambdas` | 2819 | Takes the lifted base of an index expression and lifts its indexes. | |
-| `finish lift index` | 2816 | Builds `EIndex` from the lifted base and indexes. | |
-| `lift idx assign lambdas` | 2826 | Takes the lifted indexes of an index assignment and lifts its value. | |
-| `finish lift idx assign` | 2823 | Builds `EIndexAssign` from the target, the lifted indexes and the lifted value. | |
-| `lift with ctx lambdas` | 2918 | Takes the lifted value of a `with` context and lifts its body. | |
-| `finish lift with ctx` | 2915 | Builds `EWithCtx` from the name, the lifted value and the lifted body. | |
-| `lift where lambdas` | 2908 | Takes the lifted body of a `where` expression and lifts its bindings. | |
-| `finish lift where` | 2893 | Builds `EWhere` from the lifted body and bindings. | |
-| `lift expr list lambdas` | 2755 | Lifts each expression of a list in turn; the counter and the lifted functions go from one to the next. Built in order with an accumulator: n expressions cost n steps. | |
-| `lift expr list built` | 2748 | The loop of `lift expr list lambdas`: lifts the next expression, or gives (done, counter, lifted) at the end. | Tail call, mutual with `lift expr list built next`. |
-| `lift expr list built next` | 2745 | Adds the lifted expression to the done list and goes back to the loop. | Appends to an accumulator (`done :: [e1]`). |
-| `lift stmt list lambdas` | 2861 | Lifts the statements of a block. The name of a `let`, of a mutable binding, or of a pipe into a variable is a local for the statements that follow. | Waits (through the step functions and `finish lift stmt`): depth = number of statements. Appends `locals :: [v]`. |
-| `lift stmt pipe var step` | 2847 | Rebuilds the pipe-into-variable statement with the lifted left side and lifts the other statements. | Waits: `finish lift stmt` runs after the recursive call. |
-| `lift stmt let step` | 2839 | Rebuilds `StmtLet` with the lifted value and lifts the other statements. | Waits: as above. |
-| `lift stmt mut step` | 2843 | Rebuilds `StmtMut` with the lifted value and lifts the other statements. | Waits: as above. |
-| `lift stmt expr step` | 2851 | Rebuilds `StmtExpr` with the lifted expression and lifts the other statements. | Waits: as above. |
-| `lift stmt idx step` | 2855 | Rebuilds `StmtIndexAssign` from a lifted `EIndexAssign` (any other result becomes a `StmtExpr`) and lifts the other statements. | Waits: as above. |
-| `finish lift stmt` | 2836 | Puts a statement in front of the lifted statements of a triple. | Put-back: `[s1] :: ss1` (a list just built). |
-| `lift guard list lambdas` | 2888 | Lifts the condition, then the body, of each guard. | Waits (through `lift guard step2` and `finish lift guard`): depth = number of guards. |
-| `lift guard step` | 2884 | Takes the lifted condition and lifts the body. | |
-| `lift guard step2` | 2880 | Builds the guard and lifts the other guards. | Waits: `finish lift guard` runs after the recursive call. |
-| `finish lift guard` | 2877 | Puts a guard in front of the lifted guards of a triple. | Put-back: `[g1] :: gs1` (a list just built). |
-| `lift where list lambdas` | 2903 | Lifts the expression of each `where` binding. | Waits (through `lift where step`): depth = number of bindings. |
-| `lift where step` | 2899 | Builds the binding and lifts the other bindings. | Waits: `finish lift where bind` runs after the recursive call. |
-| `finish lift where bind` | 2896 | Puts a binding in front of the lifted bindings of a triple. | Put-back: `[wb1] :: wbs1` (a list just built). |
-| `lift case list lambdas` | 2983 | For each clause: the locals are the variables its patterns bind (`collect pat list bound vars`); lifts its guards, then its body. | Waits (through `lift case step2` and `finish lift case`): depth = number of clauses. |
-| `lift case step` | 2979 | Takes the lifted guards and lifts the body. | |
-| `lift case step2` | 2975 | Builds the clause and lifts the other clauses. | Waits: `finish lift case` runs after the recursive call. |
-| `finish lift case` | 2972 | Puts a clause in front of the lifted clauses of a triple. | Put-back: `[fc1] :: cs1` (a list just built). |
-| `lift fndef list lambdas` | 3049 | Lifts the lambdas of every function; first turns alternatives on the parameters into clauses (`clauses from param alternatives`, 1.1.5). Gives the functions in their order, then the lifted functions, and the read scopes with each lifted lambda in the module of the function that holds it (`lambda scopes`). | Tail call (mutual with `lift fndef step`), reversed accumulator. At the end `(list reverse rev_acc) :: lifted`: one join of two lists of functions. |
-| `lift fndef step` | 2620 | Rebuilds the function with its lifted clauses and goes on with the other functions. | Prepends to an accumulator: `[FnDef] :: rev_acc`. |
+| `split raw comma loop` | 2336 | Cuts a string at each comma. The parts are not trimmed. | Tail call; appends to an accumulator. |
+| `split raw comma strs` | 2342 | The parts of a string between commas; "" gives []. | |
+| `expand lambda param names` | 2346 | A parameter written `(a,b)` becomes its names; every other parameter stays. | Waits: `(names) :: (rec)` and `[p] :: (rec)`. Depth = number of parameters. |
+| `collect lambda free locals` | 2352 | Collects the free locals of a lambda body; the parameters of the lambda are added to the shadowed names. | Joins `(names) :: shadowed`. |
+| `collect expr list free locals` | 2366 | Applies `collect expr free locals` to each expression of a list. | Tail call. |
+| `collect stmt list free locals` | 2371 | Collects over the statements of a block. A name bound by `let` or a mutable binding is shadowed for the statements that follow. | Put-back: `[v] :: shadowed` (a list from a parameter). Tail call. |
+| `collect guard list free locals` | 2434 | Collects over the condition and the body of each guard. | Tail call. |
+| `collect where list free locals` | 2392 | Collects over the expression of each `where` binding. | Tail call. |
+| `make poly type vars` | 2674 | Gives the letters for the indexes `idx` to `count - 1` (code 65 + index modulo 26). | Waits: `[letter] :: (rec)`. The letters repeat after 26. |
+| `make lambda param ty vars` | 2682 | Gives one type variable for each parameter of a lifted lambda (a tuple parameter gets `(A, B)`), and the next free index. | Waits through `prepend ty var idx`. Depth = number of parameters. |
+| `prepend ty var idx` | 2679 | Puts a string in front of the list of a pair (strings, index). | Put-back: `[s] :: xs` (short list). |
+| `var to pat` | 2656 | `_` gives `PatWild`; `(a,b)` gives a `PatTuple`; every other name gives `PatVar`. | |
+| `vars to pat list` | 2662 | The pattern of each name. | Waits: `[pat] :: (rec)`. |
+| `vars to expr list` | 2666 | `EVar` of each name. | Waits: `[EVar v] :: (rec)`. |
+| `build lambda call expr` | 2670 | No captured names: `EVar lname`. Else `ECall lname` with the captured names as arguments. | |
+| `lift lambda node` | 2711 | Lifts the lambdas inside the body first (the parameters become locals; the counter goes up by 1, this lambda keeps the number `cnt`), then calls `finish lift lambda`. | Joins `locals :: bound_names`. |
+| `finish lift lambda` | 2700 | Finds the captured names of the lifted body. The parameters of the new function are the captured names, then the parameters of the lambda (`["_"]` when it has none; 1.1.12 joins `ensure non empty lambda params`). Its name is `__rg_lambda_` + the number. | `expand lambda param names` runs a second time on the same parameters. |
+| `finish lift lambda fn` | 2694 | Builds the `FnDef` of the lambda (type variables for the parameters, the next letter for the result). Gives (the expression that replaces the lambda, the counter, the lifted functions with this one added). | Appends to an accumulator (`lifted1 :: [lfn]`). |
+| `lift expr lambdas` | 2937 | Walks an expression. Each `__lambda__` becomes a top-level function and a reference to it. The counter and the list of lifted functions go through every sub-expression. Forms it enters: `ENot`, `EOut`, `EBin`, `ECall`, `EEcho`, `EStrInterp`, `EList`, `ETuple`, `ETensor`, `EIndex`, `EIndexAssign`, `ESeqSelect`, `EBlock`, `EGuard`, `EWhere`, `EParPipe`, `EWithCtx`, `EWithRegion`. Every other form stays. | Recursion depth = depth of the expression. Put-back: `[c] :: locals` for the name of a `with` context (a list from a parameter). |
+| `wrap lift not` | 2797 | Wraps the lifted expression of a triple in `ENot`. | |
+| `wrap lift out` | 2800 | Wraps the lifted expression in `EOut`. | |
+| `lift bin lambdas` | 2806 | Takes the lifted left side, lifts the right side with the counter and the list it gave. | |
+| `finish lift bin` | 2803 | Builds `EBin` from the two lifted sides. | |
+| `wrap lift call` | 2794 | Builds `ECall fn_name` from the lifted arguments. | |
+| `wrap lift echo` | 2810 | Builds `EEcho` from the lifted arguments. | |
+| `wrap lift interp` | 2813 | Builds `EStrInterp` from the lifted parts. | |
+| `wrap lift list` | 2816 | Builds `EList` from the lifted items. | |
+| `wrap lift tuple` | 2819 | Builds `ETuple` from the lifted items. | |
+| `wrap lift tensor` | 2822 | Builds `ETensor` from the lifted items. | |
+| `wrap lift parpipe` | 2921 | Builds `EParPipe` from the lifted branches. | |
+| `wrap lift seq` | 2839 | Builds `ESeqSelect` from the lifted base and the mask text. | |
+| `wrap lift block` | 2842 | Builds `EBlock` from the lifted statements. | |
+| `wrap lift guard` | 2883 | Builds `EGuard` from the lifted guards. | |
+| `wrap lift region` | 2934 | Builds `EWithRegion` from the number and the lifted body. | |
+| `lift index lambdas` | 2828 | Takes the lifted base of an index expression and lifts its indexes. | |
+| `finish lift index` | 2825 | Builds `EIndex` from the lifted base and indexes. | |
+| `lift idx assign lambdas` | 2835 | Takes the lifted indexes of an index assignment and lifts its value. | |
+| `finish lift idx assign` | 2832 | Builds `EIndexAssign` from the target, the lifted indexes and the lifted value. | |
+| `lift with ctx lambdas` | 2927 | Takes the lifted value of a `with` context and lifts its body. | |
+| `finish lift with ctx` | 2924 | Builds `EWithCtx` from the name, the lifted value and the lifted body. | |
+| `lift where lambdas` | 2917 | Takes the lifted body of a `where` expression and lifts its bindings. | |
+| `finish lift where` | 2902 | Builds `EWhere` from the lifted body and bindings. | |
+| `lift expr list lambdas` | 2764 | Lifts each expression of a list in turn; the counter and the lifted functions go from one to the next. Built in order with an accumulator: n expressions cost n steps. | |
+| `lift expr list built` | 2757 | The loop of `lift expr list lambdas`: lifts the next expression, or gives (done, counter, lifted) at the end. | Tail call, mutual with `lift expr list built next`. |
+| `lift expr list built next` | 2754 | Adds the lifted expression to the done list and goes back to the loop. | Appends to an accumulator (`done :: [e1]`). |
+| `lift stmt list lambdas` | 2870 | Lifts the statements of a block. The name of a `let`, of a mutable binding, or of a pipe into a variable is a local for the statements that follow. | Waits (through the step functions and `finish lift stmt`): depth = number of statements. Appends `locals :: [v]`. |
+| `lift stmt pipe var step` | 2856 | Rebuilds the pipe-into-variable statement with the lifted left side and lifts the other statements. | Waits: `finish lift stmt` runs after the recursive call. |
+| `lift stmt let step` | 2848 | Rebuilds `StmtLet` with the lifted value and lifts the other statements. | Waits: as above. |
+| `lift stmt mut step` | 2852 | Rebuilds `StmtMut` with the lifted value and lifts the other statements. | Waits: as above. |
+| `lift stmt expr step` | 2860 | Rebuilds `StmtExpr` with the lifted expression and lifts the other statements. | Waits: as above. |
+| `lift stmt idx step` | 2864 | Rebuilds `StmtIndexAssign` from a lifted `EIndexAssign` (any other result becomes a `StmtExpr`) and lifts the other statements. | Waits: as above. |
+| `finish lift stmt` | 2845 | Puts a statement in front of the lifted statements of a triple. | Put-back: `[s1] :: ss1` (a list just built). |
+| `lift guard list lambdas` | 2897 | Lifts the condition, then the body, of each guard. | Waits (through `lift guard step2` and `finish lift guard`): depth = number of guards. |
+| `lift guard step` | 2893 | Takes the lifted condition and lifts the body. | |
+| `lift guard step2` | 2889 | Builds the guard and lifts the other guards. | Waits: `finish lift guard` runs after the recursive call. |
+| `finish lift guard` | 2886 | Puts a guard in front of the lifted guards of a triple. | Put-back: `[g1] :: gs1` (a list just built). |
+| `lift where list lambdas` | 2912 | Lifts the expression of each `where` binding. | Waits (through `lift where step`): depth = number of bindings. |
+| `lift where step` | 2908 | Builds the binding and lifts the other bindings. | Waits: `finish lift where bind` runs after the recursive call. |
+| `finish lift where bind` | 2905 | Puts a binding in front of the lifted bindings of a triple. | Put-back: `[wb1] :: wbs1` (a list just built). |
+| `lift case list lambdas` | 2997 | For each clause: the locals are the variables its patterns bind (`collect pat list bound vars`); lifts its guards, then its body. | Waits (through `lift case step2` and `finish lift case`): depth = number of clauses. |
+| `lift case step` | 2993 | Takes the lifted guards and lifts the body. | |
+| `lift case step2` | 2989 | Builds the clause and lifts the other clauses. | Waits: `finish lift case` runs after the recursive call. |
+| `finish lift case` | 2986 | Puts a clause in front of the lifted clauses of a triple. | Put-back: `[fc1] :: cs1` (a list just built). |
+| `lift fndef list lambdas` | 3062 | Lifts the lambdas of every function; first turns alternatives on the parameters into clauses (`clauses from param alternatives`, 1.1.5). Gives the functions in their order, then the lifted functions, and the read scopes with each lifted lambda in the module of the function that holds it (`lambda scopes`). | Tail call (mutual with `lift fndef step`), reversed accumulator. At the end `(list reverse rev_acc) :: lifted`: one join of two lists of functions. |
+| `lift fndef step` | 2638 | Rebuilds the function with its lifted clauses and goes on with the other functions. | Prepends to an accumulator: `[FnDef] :: rev_acc`. |
 | `lambda scopes` | 2626 | Puts the lambdas numbered from `k` to `end` (those lifted out of one function, nested ones included) in the module of the function that holds them. | |
-| `strip ty brackets` | 2523 | While the text has 2 characters or more and starts with `[`: drops its first and last character. | The last character is not checked. |
-| `collect poly vars in str` | 2557 | Collects the type variables of a type text: each word of one capital letter, wherever it is (inside a list, a tuple, a function type or the arguments of another type). | |
-| `collect poly vars scan` | 2547 | The loop of `collect poly vars in str`: finds each word and gives it to `collect poly var base`. | Tail call. Walk of the type text. |
-| `is type word char` | 2533 | True for a letter, a digit, `_`, `.` and `:`. | |
-| `type word end` | 2536 | Gives the index after the last character of the word that starts at `pos`. | |
-| `collect poly var base` | 2542 | Adds the word to the accumulator when it is one upper letter that is not there yet. | Appends to an accumulator; one `list contains` walk. |
-| `collect poly vars in strs` | 2565 | Collects over each text of a list. | Tail call. |
-| `collect poly vars in variants` | 2570 | Collects over the arguments of each variant. | Tail call. |
-| `collect poly vars in fields` | 2560 | Collects over the type of each field. | Tail call. |
-| `collect poly type arities` | 2581 | For each type: the number of different type variables in its variants and its fields. The list ends with the built-in types that take types, from `generic runtime types` (builtins.ridgun): `Maybe` 1, `Agent` 2, `SinkAgent` 2 (1.1.36, FINDINGS E23). | Waits: `prepend poly arity` runs after the recursive call. Depth = number of types of the program. |
-| `prepend poly arity` | 2575 | Count 0: gives the list as it is. Else puts the entry (name, count) in front; a name with `.` also gets the entry of its base name. | Put-back: `[entries] :: rest` (a list just built). |
-| `collapse poly param list` | 2603 | When a function has more parameter type texts than its first clause has patterns: joins a polymorphic type name with its arguments into one text `(T, a, b)`, until the count fits. | Put-back: `[p] :: ps`, same items (the matched list). `str list count ps` at each step. |
-| `collapse poly param step` | 2595 | The type has `k > 0` type variables and `k` texts follow: joins them (`str join`, `list take`, `list drop`). Else keeps the text. Then goes on with the rest. | Waits: `[text] :: (collapse poly param list ...)`. Depth = number of parameters. |
-| `collapse fndef poly params` | 2611 | Applies `collapse poly param list` to the parameters of every function, with the number of patterns of its first clause (0 without clauses; 1.1.12 joins `first case pat arity`). | Tail call. Prepends to an accumulator (`[FnDef] :: rev_acc`), then `list reverse`. |
+| `strip ty brackets` | 2538 | While the text has 2 characters or more and starts with `[`: drops its first and last character. | The last character is not checked. |
+| `collect poly vars in str` | 2572 | Collects the type variables of a type text: each word of one capital letter, wherever it is (inside a list, a tuple, a function type or the arguments of another type). | |
+| `collect poly vars scan` | 2562 | The loop of `collect poly vars in str`: finds each word and gives it to `collect poly var base`. | Tail call. Walk of the type text. |
+| `is type word char` | 2548 | True for a letter, a digit, `_`, `.` and `:`. | |
+| `type word end` | 2551 | Gives the index after the last character of the word that starts at `pos`. | |
+| `collect poly var base` | 2557 | Adds the word to the accumulator when it is one upper letter that is not there yet. | Appends to an accumulator; one `list contains` walk. |
+| `collect poly vars in strs` | 2580 | Collects over each text of a list. | Tail call. |
+| `collect poly vars in variants` | 2585 | Collects over the arguments of each variant. | Tail call. |
+| `collect poly vars in fields` | 2575 | Collects over the type of each field. | Tail call. |
+| `collect poly type arities` | 2599 | For each type: the number of different type variables in its variants and its fields. The list ends with the built-in types that take types, from `generic runtime types` (builtins.ridgun): `Maybe` 1, `Agent` 2, `SinkAgent` 2 (1.1.36, FINDINGS E23). | Waits: `prepend poly arity` runs after the recursive call. Depth = number of types of the program. |
+| `prepend poly arity` | 2590 | Count 0: gives the list as it is. Else puts the entry (name, count) in front; a name with `.` also gets the entry of its base name. | Put-back: `[entries] :: rest` (a list just built). |
+| `collapse poly param list` | 2621 | When a function has more parameter type texts than its first clause has patterns: joins a polymorphic type name with its arguments into one text `(T, a, b)`, until the count fits. | Put-back: `[p] :: ps`, same items (the matched list). `str list count ps` at each step. |
+| `collapse poly param step` | 2613 | The type has `k > 0` type variables and `k` texts follow: joins them (`str join`, `list take`, `list drop`). Else keeps the text. Then goes on with the rest. | Waits: `[text] :: (collapse poly param list ...)`. Depth = number of parameters. |
+| `collapse fndef poly params` | 2629 | Applies `collapse poly param list` to the parameters of every function, with the number of patterns of its first clause (0 without clauses; 1.1.12 joins `first case pat arity`). | Tail call. Prepends to an accumulator (`[FnDef] :: rev_acc`), then `list reverse`. |
 
 `ridgunc steps` (1.0.94): the rows from `steps report` to `steps of tokens`. Comment: for each function with a clause that is a step on tensors, whether it is taken as one loop done n times, and the first reason when it is not. The functions are read as `normalize program` reads them, up to the point where the rule is asked (`normalize fns`, taken out of `normalize program` for this); the notes come from the rule itself (`fuse rep notes`), so what is told is what the build does. The rule is FR-COMP-036 point 8 and AC-17; the reasons are in ADR-0021, section "As built (1.0.94)". The command is in ridgunc-main.md (`run cli steps`).
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `steps report` | 7617 | Gives the lines of `ridgunc steps` for a parsed program: the functions of `normalize fns`, then `steps report fns`. |  |
-| `steps report fns` | 7608 | For each function: its clauses through `fuse late cases` and `fuse blocks case` (what `fuse late fn` and `fuse blocks fn` do before the rule), then the notes of the rule (`fuse rep notes`), then their lines (`steps report lines`). | Append `acc :: (...)` for each function. The rule runs here apart from the build: `ridgunc steps` builds nothing. |
-| `steps report lines` | 7604 | One note: one line `<name>: <note>`. No note, or several: `steps report numbered`. The name goes through `steps spaced`. | Comment: the name as it is written in the source: the parts of a name are kept with `_` between them. With more than one step clause, each line has its number. `steps spaced` runs for a function with no note too. |
-| `steps spaced` | 7591 | Gives the name with a space for each `_` (code 95). | One string join for each character. A `_` written in a name is kept as `__U__` (`encode literal underscores`) and is printed as two spaces, `U`, two spaces: `fn :: grow_all twice` gives the line `grow  U  all twice: taken` (ridgunc 1.0.95). |
-| `steps report numbered` | 7598 | Gives one line `<name> (step <i>): <note>` for each note, `i` from 1. | Append onto `acc`. `i` counts the notes, not the clauses of the function. |
-| `normalize fns` | 4260 | The pass up to the functions (1.0.94). In order: the arities of polymorphic types; `collapse fndef poly params`; `lift fndef list lambdas`; the arity list (functions, types), entries with arity 0 first; the tree of words of their names (`build prep trie`); `norm fndef list`. Gives the functions. | Several full walks of the functions and of the arity list. The arity list is filtered twice (`filter zero arities`, `filter nonzero arities`), both waiting recursions over the whole list. Called by `normalize program` and `steps report`. |
-| `normalize program` | 8876 | The entry of the pass: `normalize fns`, then `fuse late fns` on the functions it gives. Gives the new `Program`. | Up to 1.0.93 it held the steps that are now in `normalize fns`. |
+| `steps report` | 7445 | Gives the lines of `ridgunc steps` for a parsed program: the functions of `normalize fns`, then `steps report fns`. |  |
+| `steps report fns` | 7436 | For each function: its clauses through `fuse late cases` and `fuse blocks case` (what `fuse late fn` and `fuse blocks fn` do before the rule), then the notes of the rule (`fuse rep notes`), then their lines (`steps report lines`). | Append `acc :: (...)` for each function. The rule runs here apart from the build: `ridgunc steps` builds nothing. |
+| `steps report lines` | 7432 | One note: one line `<name>: <note>`. No note, or several: `steps report numbered`. The name goes through `steps spaced`. | Comment: the name as it is written in the source: the parts of a name are kept with `_` between them. With more than one step clause, each line has its number. `steps spaced` runs for a function with no note too. |
+| `steps spaced` | 7419 | Gives the name with a space for each `_` (code 95). | One string join for each character. A `_` written in a name is kept as `__U__` (`encode literal underscores`) and is printed as two spaces, `U`, two spaces: `fn :: grow_all twice` gives the line `grow  U  all twice: taken` (ridgunc 1.0.95). |
+| `steps report numbered` | 7426 | Gives one line `<name> (step <i>): <note>` for each note, `i` from 1. | Append onto `acc`. `i` counts the notes, not the clauses of the function. |
+| `normalize fns` | 3644 | The pass up to the functions (1.0.94). In order: the arities of polymorphic types; `collapse fndef poly params`; `lift fndef list lambdas`; the arity list (functions, types), entries with arity 0 first; the tree of words of their names (`build prep trie`); `norm fndef list`. Gives the functions. | Several full walks of the functions and of the arity list. The arity list is filtered twice (`filter zero arities`, `filter nonzero arities`), both waiting recursions over the whole list. Called by `normalize program` and `steps report`. |
+| `normalize program` | 9186 | The entry of the pass: `normalize fns`, then `fuse late fns` on the functions it gives. Gives the new `Program`. | Up to 1.0.93 it held the steps that are now in `normalize fns`. |
 
 ## Library & Module Import Resolution (`.ridgunlib` / `.ridgun`) (lines 4857-5063)
 Finds the file of an import: file extensions, candidate paths for a local module and for a module of an installed package. The comment at line 4859 says the extension lists are "newest first" and that `.ridgun` and `.ridgunlib` are the names before 1.0.10 (ADR-0010), still read after the new names; the lists in the code put `.ridgun` and `.ridgunlib` first. Comment and code do not agree on the order.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `source exts` | 6458 | Gives `[".ridgun", ".rg"]`. | |
-| `library exts` | 6450 | Gives `[".ridgunlib", ".rglib"]`. | |
-| `module exts` | 6461 | The library extensions, then the source extensions. | |
-| `ends with ext` | 6441 | True when the string is longer than the extension and ends with it. | |
-| `ext of` | 6444 | The first extension of the list that the string ends with, or "". | |
-| `strip ext len` | 6464 | Cuts the length of the extension from the end of the string; an empty extension changes nothing. | |
-| `strip module ext` | 6469 | The path without its source or library extension. | |
-| `is library spec` | 7674 | True when the spec ends with a library extension. | |
-| `has module ext` | 6472 | True when the spec ends with a source or library extension. | |
-| `with exts` | 7683 | Every stem with every extension, stem by stem: a nearer place wins over a farther one and, in one place, the first extension of the list wins. | Waits: `(paths of one stem) :: (rec)`. Depth = number of stems. |
-| `stem with exts` | 7677 | One stem with each extension. | Waits: `[s + e] :: (rec)`. |
-| `is prelude spec` | 6358 | True for `prelude`: `import prelude` names the prelude, which every program has already (FR-COMP-024), so it reads no file and does nothing. | Up to 1.1.22 this was `is core compiler mod`, a fixed list of the names of the files of the compiler, whose text was put into the root of the program; ADR-0027 ended it. |
-| `try read candidate` | 7834 | Reads each path in order (`read file`). Gives the first path whose text is not empty, with its text, or ("", ""). The one reader of candidates: the loader of libraries needs the file and its text (ADR-0030 point 6, 1.1.39), and `try read candidate paths` and `try find candidate path` take one of the two from it. | One file read for each path tried. |
-| `found path` | 7840 | The path of a (path, text) that a finder gave. |  |
-| `found text` | 7843 | The text of a (path, text) that a finder gave. |  |
-| `try find candidate path` | 7925 | The path of `try read candidate`. | Reads the whole file to know that it is there. |
-| `rglib dir of` | 7908 | The folder part of a path (up to its last `/`); "." when the path has no `/`. | Walk of the path, character by character. |
-| `strip quotes len` | 7652 | When the string has 2 characters or more and starts with `"` or `'`: drops its first and last character. | The last character is not checked. |
-| `strip quotes` | 7657 | Calls `strip quotes len` with the length. | |
-| `dots to slashes loop` | 6475 | Copies the string and writes `/` for each `.`. | One `acc + character` for each character. |
-| `norm spec path` | 6481 | A spec with a module extension stays. Else each `.` becomes `/` (`pk.db.mod` gives `pk/db/mod`). | |
-| `with folder entries` | 7871 | Each stem, followed by the same stem with `/mod`: the entry file of a module folder at that place (1.1.17, FR-COMP-012 AC-8). | |
-| `local rg candidate paths` | 7878 | The paths where a local source module can be: 12 stems (`pdir/spec`, `pdir/spec/lib`, one, two and three folders up, `../lib`, `../../main/ridgun/lib`, `../../main/ridgun`, `src/main/ridgun/lib`, `src/main/ridgun`, `src/main/ridgun/spec/lib`, `spec`), each followed by its `/mod` (`with folder entries`, 1.1.17; up to 1.1.16 only `pdir/spec/mod`), each with the source extensions. An import that names its file with a source extension finds it under either name; a library extension is left as it is. | 48 paths. |
-| `find local rg module` | 7891 | A module of the project: the first candidate path that has a text (`local rg candidate paths`), with the spec as written, then after `norm spec path`; its path and its text, or ("", ""). 1.1.39 joins `read local rg module raw`, `find local rg module raw` and the two fallbacks. | Up to 96 file reads on a miss. |
-| `dep subdir paths` | 7687 | For each package folder `d` under `deps_base`: a library spec gives `d/target/bundles`, `d/target`, `d` with the library extensions; any other spec gives those and `d/src/main/ridgun/lib`, `d/src/main/ridgun`, `d/src/main/ridgun/spec/lib` with the source extensions. | Waits: several `::` joins after the recursive call. Depth = number of package folders. 6 or 12 paths for each package. |
-| `first slash idx` | 7762 | Index of the first `/` from `pos`, or -1. | |
-| `spec root dir` | 7779 | Unclear: gives `ident mod prefix slice base sl`, where `base` is the spec without its extension and `sl` the index of its first `/`. `ident mod prefix slice` is declared outside this range. | |
-| `spec root dir fallback` | 7785 | `spec root dir`, or the spec without its extension when that is "" (1.1.12 joins `spec root dir or strip`). | |
-| `qualified dep paths` | 7775 | `import pk.db.mod`: the paths of the module `db/mod` of the package in the folder `pk`, where a package keeps its modules (its bundles and its sources). | |
-| `qualified dep paths at` | 7768 | No `/` in the spec: []. Else `dep subdir paths` for the package before the first `/` (when `visible package` lets it) and the module after it. | |
-| `all deps base paths` | 7796 | For each base folder: `base/spec` with the extensions; the package named as the root of the spec; for a spec that is not a library, the qualified paths; then every package folder of the base. | Waits: several `::` joins after the recursive call. `package folders base` runs for each base (a directory listing, or a read of `build.ridgun`). The list can be long: 12 paths for each package of each base. |
-| `resolve parser home dir` | 7804 | The environment variable `HOME`, else `USERPROFILE` when `HOME` is "" (1.1.12 joins `pick parser home dir`). | |
+| `source exts` | 6531 | Gives `[".ridgun", ".rg"]`. | |
+| `library exts` | 6523 | Gives `[".ridgunlib", ".rglib"]`. | |
+| `module exts` | 6534 | The library extensions, then the source extensions. | |
+| `ends with ext` | 6514 | True when the string is longer than the extension and ends with it. | |
+| `ext of` | 6517 | The first extension of the list that the string ends with, or "". | |
+| `strip ext len` | 6537 | Cuts the length of the extension from the end of the string; an empty extension changes nothing. | |
+| `strip module ext` | 6542 | The path without its source or library extension. | |
+| `is library spec` | 7502 | True when the spec ends with a library extension. | |
+| `has module ext` | 6545 | True when the spec ends with a source or library extension. | |
+| `with exts` | 7511 | Every stem with every extension, stem by stem: a nearer place wins over a farther one and, in one place, the first extension of the list wins. | Waits: `(paths of one stem) :: (rec)`. Depth = number of stems. |
+| `stem with exts` | 7505 | One stem with each extension. | Waits: `[s + e] :: (rec)`. |
+| `is prelude spec` | 6438 | True for `prelude`: `import prelude` names the prelude, which every program has already (FR-COMP-024), so it reads no file and does nothing. | Up to 1.1.22 this was `is core compiler mod`, a fixed list of the names of the files of the compiler, whose text was put into the root of the program; ADR-0027 ended it. |
+| `try read candidate` | 7668 | Reads each path in order (`read file`). Gives the first path whose text is not empty, with its text, or ("", ""). The one reader of candidates: the loader of libraries needs the file and its text (ADR-0030 point 6, 1.1.39), and `try read candidate paths` and `try find candidate path` take one of the two from it. | One file read for each path tried. |
+| `found path` | 7674 | The path of a (path, text) that a finder gave. |  |
+| `found text` | 7677 | The text of a (path, text) that a finder gave. |  |
+| `try find candidate path` | 7731 | The path of `try read candidate`. | Reads the whole file to know that it is there. |
+| `rglib dir of` | 7724 | The folder part of a path (up to its last `/`); "." when the path has no `/`. | Walk of the path, character by character. |
+| `strip quotes len` | 7480 | When the string has 2 characters or more and starts with `"` or `'`: drops its first and last character. | The last character is not checked. |
+| `strip quotes` | 7485 | Calls `strip quotes len` with the length. | |
+| `norm spec path` | 6559 | A spec with a module extension stays. Else each `.` becomes `/` (`pk.db.mod` gives `pk/db/mod`). | |
+| `chars replaced` | 6550 | A text with each character of one code written as another text (`.` as `/` in a spec, `/` as a space in a shown submodule). |  |
+| `chars replaced loop` | 6553 | The loop of `chars replaced`; one `acc + character` for each character. |  |
+| `with folder entries` | 7705 | Each stem, followed by the same stem with `/mod`: the entry file of a module folder at that place (1.1.17, FR-COMP-012 AC-8). | |
+| `local rg candidate paths` | 7712 | The paths where a local source module can be: 12 stems (`pdir/spec`, `pdir/spec/lib`, one, two and three folders up, `../lib`, `../../main/ridgun/lib`, `../../main/ridgun`, `src/main/ridgun/lib`, `src/main/ridgun`, `src/main/ridgun/spec/lib`, `spec`), each followed by its `/mod` (`with folder entries`, 1.1.17; up to 1.1.16 only `pdir/spec/mod`), each with the source extensions. An import that names its file with a source extension finds it under either name; a library extension is left as it is. | 48 paths. |
+| `find local rg module` | 7719 | A module of the project: the first candidate path that has a text (`local rg candidate paths`), with the spec as written, then after `norm spec path`; its path and its text, or ("", ""). 1.1.39 joins `read local rg module raw`, `find local rg module raw` and the two fallbacks. | Up to 96 file reads on a miss. |
+| `dep subdir paths` | 7515 | For each package folder `d` under `deps_base`: a library spec gives `d/target/bundles`, `d/target`, `d` with the library extensions; any other spec gives those and `d/src/main/ridgun/lib`, `d/src/main/ridgun`, `d/src/main/ridgun/spec/lib` with the source extensions. | Waits: several `::` joins after the recursive call. Depth = number of package folders. 6 or 12 paths for each package. |
+| `first slash idx` | 7584 | Index of the first `/` from `pos`, or -1. | |
+| `spec root dir` | 7601 | Unclear: gives `ident mod prefix slice base sl`, where `base` is the spec without its extension and `sl` the index of its first `/`. `ident mod prefix slice` is declared outside this range. | |
+| `spec root dir fallback` | 7607 | `spec root dir`, or the spec without its extension when that is "" (1.1.12 joins `spec root dir or strip`). | |
+| `qualified dep paths` | 7597 | `import pk.db.mod`: the paths of the module `db/mod` of the package in the folder `pk`, where a package keeps its modules (its bundles and its sources). | |
+| `qualified dep paths at` | 7590 | No `/` in the spec: []. Else `dep subdir paths` for the package before the first `/` (when `visible package` lets it) and the module after it. | |
+| `all deps base paths` | 7618 | For each base folder: `base/spec` with the extensions; the package named as the root of the spec; for a spec that is not a library, the qualified paths; then every package folder of the base. | Waits: several `::` joins after the recursive call. `package folders base` runs for each base (a directory listing, or a read of `build.ridgun`). The list can be long: 12 paths for each package of each base. |
+| `resolve parser home dir` | 7626 | The environment variable `HOME`, else `USERPROFILE` when `HOME` is "" (1.1.12 joins `pick parser home dir`). | |
 
 ## The packages a build may see (FR-COMP-029) (lines 5064-5346)
 A build is in a project when the current folder has a `build.ridgun`. In a project only the packages that file lists in `dependencies` are visible, in the project's `.stable/deps` (where `stable deps` puts them), as with the `build-depends` of Cabal. Outside a project every installed package is visible, as with plain `ghc`. The section also resolves a library bundle and adds the text of imported libraries in front of the program.
@@ -822,43 +823,43 @@ A build is in a project when the current folder has a `build.ridgun`. In a proje
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `project build file` | 7706 | Gives `read file "build.ridgun"` (the current folder). | `idem ::`: the file is read at the first call, once for the build. |
-| `in project` | 7709 | True when `build.ridgun` has a text. | Calls `project build file`. Used by many functions of this section. |
-| `find sub` | 7715 | Index of the first place at or after `pos` where `sub` is in `s`; -1 when there is none or `pos < 0`. | One `str slice` and one comparison for each position. |
-| `declared packages` | 7752 | The names of the declared packages. An entry of `dependencies` is a name (`"libs"`, `"libs@0.3"`) or a path to a package folder or to one module file; the name is the last part of the path. | Reads and scans `build.ridgun` at each call. |
+| `in project` | 7537 | True when `build.ridgun` has a text. | Calls `project build file`. Used by many functions of this section. |
+| `find sub` | 7543 | Index of the first place at or after `pos` where `sub` is in `s`; -1 when there is none or `pos < 0`. | One `str slice` and one comparison for each position. |
+| `declared packages` | 7574 | The names of the declared packages. An entry of `dependencies` is a name (`"libs"`, `"libs@0.3"`) or a path to a package folder or to one module file; the name is the last part of the path. | Reads and scans `build.ridgun` at each call. |
 | `declared entries` | 7746 | The entries of `dependencies` of `build.ridgun`. | `idem ::`: the file is looked through at the first call, once for the build. |
-| `entry package name` | 7712 | The part of an entry after its last `/`. | |
-| `entry folder` | 7825 | The part of an entry before its last `/`. | |
-| `entry folder at` | 7820 | "." when the index of the slash is `<= 0`; else the text before it. | |
-| `declared path paths` | 7838 | Where a module is when its package was declared by path: inside the folder named, or the file named itself. Outside a project: []. | |
-| `entry path paths` | 7828 | An entry without `/` gives nothing. An entry that is a module file gives that file when its name without extension is the spec. A folder entry gives `dep subdir paths` and `qualified dep paths` for it. | Waits: `[e] :: (rec)` and joins after the recursive call. Depth = number of entries. |
-| `declared entries in` | 7738 | Finds `fn :: dependencies` in the text, the next newline, the next `[` and `]`, and gives the names of the texts between them (`written texts` of the lexer, then `package name of`: a version after `@` is cut). | Four `find sub` scans of the build file. A missing part gives []. Up to 1.1.37 a scan of its own read the texts (`declared names`, FINDINGS E25). |
-| `package name of` | 7727 | The entry without the version after `@`. | |
-| `package name cut` | 7722 | The text before index `at`, or the whole text when `at < 0`. | |
-| `package folders` | 7791 | The package folders of a place the build may look into: in a project the declared packages, else `list dir base`. | A read of `build.ridgun` (twice in a project), or a directory listing. |
-| `visible package` | 7756 | `[name]` when the build may see the package folder `name`, else []. | Reads `build.ridgun`; in a project also scans it. |
-| `stdlib deps bases` | 7815 | In a project: `[".stable/deps"]`. Else `all deps places`. | |
-| `all deps places` | 7810 | Every place a package can be installed in (the only places outside a project): `.stable/deps` in the current folder, in `pdir` and in up to four folders above it, `~/.omni/lib`, `~/.local/lib/ridgun`, `~/.stable/deps`. | 9 places. |
-| `hidden import message` | 8116 | For an import a project cannot see: the message that says where the module is (GHC: "it is a member of the hidden package ..."), or "" when it is nowhere. Outside a project and for `import prelude`: "". | |
-| `hidden message of` | 8108 | When the spec names its package first and that folder has the module: the message for that package. Else `hidden message scan`. | Calls `hidden qualified package` twice with the same arguments (the files are read twice). |
-| `hidden qualified package` | 8074 | `import pk.mod` where the folder `pk` of `.stable/deps` has the module: gives `pk`, else "". | File reads through `try find candidate path`. |
-| `hidden message scan` | 8104 | Looks for the module in the folders of `.stable/deps` that are not declared, and in every install place. Gives the message of `hidden message for`. | A directory listing of `.stable/deps` and of each of the 9 places; file reads for every candidate path. Runs only when an import is not found. |
-| `undeclared entries` | 8093 | The entries that are not in the declared list. | Waits: `[e] :: (rec)`. One `list contains` walk for each entry. |
-| `every place paths` | 8099 | For each place: `place/spec` with the module extensions, then the paths in every folder of the place. | Waits: joins after the recursive call. One `list dir` for each place. |
-| `hidden message for` | 8080 | With a package: "module ... is in the package ..., which build.ridgun does not list in its dependencies; add it with 'stable add ...'". Without a package and without a path: "". With a path only: "module ... was found at ..., outside the dependencies of build.ridgun; ...". | |
-| `rglib bundle candidates` | 7849 | The places of the bundle or module of a package that a spec names. A library spec: local places first (the stem, `pdir`, `target/bundles`, `build`, `target`, `dist`, `lib`), then the packages. Another spec: the packages, then the local places. (Up to 1.1.38 `resolve rglib bundle raw`, which read them.) |  |
-| `find rglib bundle` | 7861 | A bundle or a module of a package: `try read candidate` over `rglib bundle candidates`, with the spec as written, then after `norm spec path`; ("", "") for `import prelude`. | One file read for each place tried. |
-| `rglib trim lead` | 7623 | Drops spaces, tabs and carriage returns at the start. | |
-| `rglib trim trail` | 7629 | Drops spaces, tabs and carriage returns at the end. | |
-| `rglib trim` | 7635 | Drops them at both ends. | |
-| `strip inline comment loop` | 7640 | Cuts the string at its first `--`. | Does not look at quotes: `--` inside a quoted spec also cuts. |
-| `find import as kw` | 7646 | Index of the first ` as ` (with its spaces), or -1. | One `str slice` for each position. |
-| `split import as idx` | 7660 | Gives (spec, alias), each trimmed and without quotes; the alias is "" when the index is `< 0`. | |
-| `parse import spec line` | 7668 | Takes the text after `import `. Drops the comment, trims, and gives (spec, alias). | |
-| `last slash idx` | 6487 | Index of the last `/` from `pos`; gives `last_s` when there is none. | |
-| `mod name after slash` | 6493 | The text after index `sl`, or the whole text when `sl < 0`. | |
-| `mod name of spec` | 6498 | The module name of a spec: without its extension, dots read as slashes, the part after the last `/`. | |
+| `entry package name` | 7540 | The part of an entry after its last `/`. | |
+| `entry folder` | 7647 | The part of an entry before its last `/`. | |
+| `entry folder at` | 7642 | "." when the index of the slash is `<= 0`; else the text before it. | |
+| `declared path paths` | 7660 | Where a module is when its package was declared by path: inside the folder named, or the file named itself. Outside a project: []. | |
+| `entry path paths` | 7650 | An entry without `/` gives nothing. An entry that is a module file gives that file when its name without extension is the spec. A folder entry gives `dep subdir paths` and `qualified dep paths` for it. | Waits: `[e] :: (rec)` and joins after the recursive call. Depth = number of entries. |
+| `declared entries in` | 7559 | Finds `fn :: dependencies` in the text, the next newline, the next `[` and `]`, and gives the names of the texts between them (`written texts` of the lexer, then `package name of`: a version after `@` is cut). | Four `find sub` scans of the build file. A missing part gives []. Up to 1.1.37 a scan of its own read the texts (`declared names`, FINDINGS E25). |
+| `package name of` | 7555 | The entry without the version after `@`. | |
+| `package name cut` | 7550 | The text before index `at`, or the whole text when `at < 0`. | |
+| `package folders` | 7613 | The package folders of a place the build may look into: in a project the declared packages, else `list dir base`. | A read of `build.ridgun` (twice in a project), or a directory listing. |
+| `visible package` | 7578 | `[name]` when the build may see the package folder `name`, else []. | Reads `build.ridgun`; in a project also scans it. |
+| `stdlib deps bases` | 7637 | In a project: `[".stable/deps"]`. Else `all deps places`. | |
+| `all deps places` | 7632 | Every place a package can be installed in (the only places outside a project): `.stable/deps` in the current folder, in `pdir` and in up to four folders above it, `~/.omni/lib`, `~/.local/lib/ridgun`, `~/.stable/deps`. | 9 places. |
+| `hidden import message` | 7795 | For an import a project cannot see: the message that says where the module is (GHC: "it is a member of the hidden package ..."), or "" when it is nowhere. Outside a project and for `import prelude`: "". | |
+| `hidden message of` | 7787 | When the spec names its package first and that folder has the module: the message for that package. Else `hidden message scan`. | Calls `hidden qualified package` twice with the same arguments (the files are read twice). |
+| `hidden qualified package` | 7753 | `import pk.mod` where the folder `pk` of `.stable/deps` has the module: gives `pk`, else "". | File reads through `try find candidate path`. |
+| `hidden message scan` | 7783 | Looks for the module in the folders of `.stable/deps` that are not declared, and in every install place. Gives the message of `hidden message for`. | A directory listing of `.stable/deps` and of each of the 9 places; file reads for every candidate path. Runs only when an import is not found. |
+| `undeclared entries` | 7772 | The entries that are not in the declared list. | Waits: `[e] :: (rec)`. One `list contains` walk for each entry. |
+| `every place paths` | 7778 | For each place: `place/spec` with the module extensions, then the paths in every folder of the place. | Waits: joins after the recursive call. One `list dir` for each place. |
+| `hidden message for` | 7759 | With a package: "module ... is in the package ..., which build.ridgun does not list in its dependencies; add it with 'stable add ...'". Without a package and without a path: "". With a path only: "module ... was found at ..., outside the dependencies of build.ridgun; ...". | |
+| `rglib bundle candidates` | 7680 | The places of the bundle or module of a package that a spec names. A library spec: local places first (the stem, `pdir`, `target/bundles`, `build`, `target`, `dist`, `lib`), then the packages. Another spec: the packages, then the local places. (Up to 1.1.38 `resolve rglib bundle raw`, which read them.) |  |
+| `find rglib bundle` | 7692 | A bundle or a module of a package: `try read candidate` over `rglib bundle candidates`, with the spec as written, then after `norm spec path`; ("", "") for `import prelude`. | One file read for each place tried. |
+| `rglib trim lead` | 7451 | Drops spaces, tabs and carriage returns at the start. | |
+| `rglib trim trail` | 7457 | Drops spaces, tabs and carriage returns at the end. | |
+| `rglib trim` | 7463 | Drops them at both ends. | |
+| `strip inline comment loop` | 7468 | Cuts the string at its first `--`. | Does not look at quotes: `--` inside a quoted spec also cuts. |
+| `find import as kw` | 7474 | Index of the first ` as ` (with its spaces), or -1. | One `str slice` for each position. |
+| `split import as idx` | 7488 | Gives (spec, alias), each trimmed and without quotes; the alias is "" when the index is `< 0`. | |
+| `parse import spec line` | 7496 | Takes the text after `import `. Drops the comment, trims, and gives (spec, alias). | |
+| `last slash idx` | 6565 | Index of the last `/` from `pos`; gives `last_s` when there is none. | |
+| `mod name after slash` | 6571 | The text after index `sl`, or the whole text when `sl < 0`. | |
+| `mod name of spec` | 6576 | The module name of a spec: without its extension, dots read as slashes, the part after the last `/`. | |
 | `resolve rglib for spec` | 7903 | Parses the spec of an import line and gives `resolve rglib clean` for it. | |
-| `has same dir rglib` | 7933 | True when a library bundle of the spec is in `pdir`. | Reads the whole bundle to give a Bool. |
+| `has same dir rglib` | 7734 | True when a library bundle of the spec is in `pdir`. | Reads the whole bundle to give a Bool. |
 
 ## An import found in two packages (FR-COMP-028) (lines 5347-5646)
 `import util` that is not a module of the project is looked for in the installed packages. Written with its package first (`import pk.util`, or a package folder named as the module) it names one file. Written without it, every package folder is searched: when two of them have the module, the import is an error that names both, as in Haskell; the compiler does not pick one. The folders are those of the first place that has the module (the project's `.stable/deps` comes before `~/.omni/lib`). The section also has the scan of a source text for imports, the loading of a program with its modules and libraries, and the prelude.
@@ -867,127 +868,128 @@ The 11 declarations at lines 5595-5642 are text inside the string literal of `pr
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `ambiguous import packages` | 8173 | The packages that have the module of an import written without its package, when there are two or more. `import prelude` gives []. | |
-| `ambiguous in bases` | 8152 | For each base: when the module is found directly, in the package named as its root, or by its qualified path, gives [] (not ambiguous). Else lists the package folders that have it and decides with alternatives on that list: none tries the other bases, one gives [], two or more are given (1.1.12 joins `ambiguous in base`). | Up to three path searches for each base, then one search for each package folder; each search reads files. |
-| `packages with module` | 8087 | The package folders of a base that have the module. | Tail call; appends to an accumulator. One path search (file reads) for each package folder. |
-| `ambiguous import message` | 8140 | "import ... is ambiguous: the packages 'a' and 'b' both have it; write the package first, as in 'import a.spec'". With fewer than two names: "import ... is ambiguous". | |
-| `find rglib in package` | 8187 | No two packages have the module: `find rglib bundle`. Else ("", ""): the import is ambiguous, said by `append rglib not found`. |  |
-| `import place key` | 8216 | The key of the place of an import, its folder and its spec: the same place names the same file, so it is looked for once. |  |
-| `is bundle path` | 8224 | True for a path with the extension of a library (`library exts`). |  |
-| `bundle folder` | 8227 | The folder of the package of a bundle: `<dir>/<P>.ridgunlib` gives `<dir>/<P>`, where `stable deps` puts the package (FR-COMP-029 point 2). |  |
-| `path key` | 7820 | The key of a file: its path made absolute from the working folder (`sys getcwd`), then `normal path`. One file is one key whether it was found by a path from the working folder or from the folder of the program (1.1.40). | One `sys getcwd` for a relative path. |
-| `normal path` | 7825 | A path without its `.` and `..` parts and with `//` made one. |  |
-| `path lead` | 8286 | "/" for an absolute path, else "". |  |
-| `path parts` | 8291 | The parts of a path between its `/`. | Appends to an accumulator. |
-| `kept path parts` | 8298 | The parts kept, the last first: `.` and empty parts go, `..` takes away the part before it (`path part up`). | Tail call. |
-| `path part up` | 8305 | `..` over the parts kept: the last part goes; with none, or a `..` last, the `..` is kept. |  |
-| `joined path` | 8311 | The parts joined with `/`. |  |
-| `skip line spaces` | 7135 | Index of the first character from `p` that is not a space or a tab, up to `end_p`. | |
-| `child pdir for spec` | 7944 | The folder that the imports of an imported module are relative to: `pdir` and the folder part of the spec. | |
-| `child pdir step` | 7938 | `pdir` when the spec has no folder part (`sl <= 0`); else `pdir/` + the folder part. | |
-| `prelude source` | 8242 | Gives the source text of the prelude as one string literal (lines 5593-5645). | |
-| `list reverse` | 8245 | Prelude text. The list in reverse order. | Not a function of the parser module (inside the string of `prelude source`). |
-| `prelude reverse onto` | 8248 | Prelude text. Puts each item of the first list in front of the accumulator. | Inside the string. Tail call. Prepends to an accumulator: `[x] :: acc`. |
-| `list len` | 8252 | Prelude text. The number of items. | Inside the string. Walk. |
-| `prelude count onto` | 8255 | Prelude text. Counts the items onto `n`. | Inside the string. Tail call. |
-| `list take` | 8259 | Prelude text. The first `n` items. | Inside the string. Waits: `[x] :: (list take xs (n - 1))`. Depth = `n`. |
-| `list drop` | 8265 | Prelude text. The list without its first `n` items. | Inside the string. Tail call. |
-| `list nth or` | 8272 | Prelude text. The item at index `i`, or the default. | Inside the string. Walk up to `i`. |
-| `list last or` | 8278 | Prelude text. The last item, or the default for an empty list. | Inside the string. Walk. |
-| `list contains` | 8283 | Prelude text. True when an item of the list equals `y`. | Inside the string. Walk. |
-| `str join` | 8289 | Prelude text. The strings joined with a separator; [] gives "". | Inside the string. |
-| `prelude join onto` | 8293 | Prelude text. Adds separator and string to the accumulator for each item. | Inside the string. Tail call. One `acc + sep + s` for each item. |
+| `ambiguous import packages` | 7827 | The packages that have the module of an import written without its package, when there are two or more. `import prelude` gives []. | |
+| `ambiguous in bases` | 7806 | For each base: when the module is found directly, in the package named as its root, or by its qualified path, gives [] (not ambiguous). Else lists the package folders that have it and decides with alternatives on that list: none tries the other bases, one gives [], two or more are given (1.1.12 joins `ambiguous in base`). | Up to three path searches for each base, then one search for each package folder; each search reads files. |
+| `packages with module` | 7766 | The package folders of a base that have the module. | Tail call; appends to an accumulator. One path search (file reads) for each package folder. |
+| `ambiguous import message` | 7801 | "import ... is ambiguous: the packages 'a' and 'b' both have it; write the package first, as in 'import a.spec'". With fewer than two names: "import ... is ambiguous". | |
+| `find rglib in package` | 8636 | No two packages have the module: `find rglib bundle`. Else ("", ""): the import is ambiguous, said by `append rglib not found`. |  |
+| `import place key` | 8609 | The key of the place of an import, its folder and its spec: the same place names the same file, so it is looked for once. |  |
+| `is bundle path` | 8697 | True for a path with the extension of a library (`library exts`). |  |
+| `bundle folder` | 8700 | The folder of the package of a bundle: `<dir>/<P>.ridgunlib` gives `<dir>/<P>`, where `stable deps` puts the package (FR-COMP-029 point 2). |  |
+| `path key` | 7839 | The key of a file: its path made absolute from the working folder (`sys getcwd`), then `normal path`. One file is one key whether it was found by a path from the working folder or from the folder of the program (1.1.40). | One `sys getcwd` for a relative path. |
+| `normal path` | 7844 | A path without its `.` and `..` parts and with `//` made one. |  |
+| `path lead` | 7847 | "/" for an absolute path, else "". |  |
+| `path parts` | 7852 | The parts of a path between its `/`. | Appends to an accumulator. |
+| `kept path parts` | 7859 | The parts kept, the last first: `.` and empty parts go, `..` takes away the part before it (`path part up`). | Tail call. |
+| `path part up` | 7866 | `..` over the parts kept: the last part goes; with none, or a `..` last, the `..` is kept. |  |
+| `joined path` | 7872 | The parts joined with `/`. |  |
+| `skip line spaces` | 7123 | Index of the first character from `p` that is not a space or a tab, up to `end_p`. | |
+| `child pdir for spec` | 7745 | The folder that the imports of an imported module are relative to: `pdir` and the folder part of the spec. | |
+| `child pdir step` | 7739 | `pdir` when the spec has no folder part (`sl <= 0`); else `pdir/` + the folder part. | |
+| `prelude source` | 7877 | Gives the source text of the prelude as one string literal (lines 5593-5645). | |
+| `list reverse` | 7881 | Prelude text. The list in reverse order. | Not a function of the parser module (inside the string of `prelude source`). |
+| `prelude reverse onto` | 7884 | Prelude text. Puts each item of the first list in front of the accumulator. | Inside the string. Tail call. Prepends to an accumulator: `[x] :: acc`. |
+| `list len` | 7888 | Prelude text. The number of items. | Inside the string. Walk. |
+| `prelude count onto` | 7891 | Prelude text. Counts the items onto `n`. | Inside the string. Tail call. |
+| `list take` | 7895 | Prelude text. The first `n` items. | Inside the string. Waits: `[x] :: (list take xs (n - 1))`. Depth = `n`. |
+| `list drop` | 7901 | Prelude text. The list without its first `n` items. | Inside the string. Tail call. |
+| `list nth or` | 7908 | Prelude text. The item at index `i`, or the default. | Inside the string. Walk up to `i`. |
+| `list last or` | 7914 | Prelude text. The last item, or the default for an empty list. | Inside the string. Walk. |
+| `list contains` | 7919 | Prelude text. True when an item of the list equals `y`. | Inside the string. Walk. |
+| `str join` | 7925 | Prelude text. The strings joined with a separator; [] gives "". | Inside the string. |
+| `prelude join onto` | 7929 | Prelude text. Adds separator and string to the accumulator for each item. | Inside the string. Tail call. One `acc + sep + s` for each item. |
 
 ## Real and text, exact (prelude text, FR-COMP-024) (lines 5656-6014)
 Still inside the prelude string. The comment (asked by Vonkeep, 2026-11-17): `real to str x` is the shortest decimal that reads back to the same Real; `str to real s` is the Real nearest to the decimal of the text (a tie goes to the even one). Both work on big numbers, so no digit is lost: a big number is a list of limbs in base 1 000 000 000, the lowest first, with no zero limb at its high end (`[]` is zero). `prb` are the functions of big numbers, `prr` the reading of a text, `prt` the writing of one.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `prb mul` | 8304 | Prelude text. A big number times a small number `k`, plus a carry: limb by limb, lowest first. | Inside the string. Not a tail call: `[limb] :: (rec)`. Depth = number of limbs. |
-| `prb mul step` | 8309 | Prelude text. Gives the low limb of `v` (`v % 1000000000`) in front of the product of the other limbs with the carry `v / 1000000000`. | Inside the string. |
-| `prb from int` | 8312 | Prelude text. An Int as a big number; 0 or less gives `[]`. | Inside the string. Not a tail call. |
-| `prb cmp` | 8318 | Prelude text. Compares two big numbers: -1, 0 or 1. The longer one is the larger; with the same length, the highest limb that differs decides (`last` is the answer of the limbs read so far). | Inside the string. Tail call. Give 0 for `last`. |
-| `prb sub` | 8328 | Prelude text. `a - b` for `a >= b`: `prb sub loop`, then the zero limbs at the high end are dropped (`prb trim`). | Inside the string. Two `list reverse`. |
-| `prb sub loop` | 8331 | Prelude text. Subtracts limb by limb with a borrow; a `b` that is shorter counts as zeros. | Inside the string. |
-| `prb sub step` | 8336 | Prelude text. A limb below 0 gets 1 000 000 000 added and a borrow of 1 goes to the next limb; else no borrow. | Inside the string. `[limb] :: acc`. |
-| `prb trim` | 8342 | Prelude text. Takes the limbs highest first, drops the zeros in front, and gives the rest lowest first. | Inside the string. One `list reverse`. |
-| `prb pow2` | 8346 | Prelude text. 2 to the power `k`, as an Int (1 for `k <= 0`). | Inside the string. Not a tail call. Its callers give `k` below 30. |
-| `prb pow10` | 8351 | Prelude text. 10 to the power `k`, as an Int (1 for `k <= 0`). | Inside the string. Not a tail call. Its callers give `k` below 9. |
-| `prb times pow2` | 8356 | Prelude text. A big number times 2 to the power `k`: 30 powers at a time (`prb mul` by 1073741824), then the rest. | Inside the string. |
-| `prb times pow10` | 8362 | Prelude text. A big number times 10 to the power `k`: 9 powers at a time (`prb mul` by 1000000000), then the rest. | Inside the string. |
-| `prb floor ratio` | 8369 | Prelude text. The floor of `n * num / den` for `den > 0` and any `n` (a negative `n` rounds down, not to zero). | Inside the string. |
-| `prb digits of` | 8374 | Prelude text. The number of decimal digits of an Int above 0, added to `acc`. | Inside the string. Tail call. |
-| `prb bits of` | 8379 | Prelude text. The number of bits of an Int above 0, added to `acc`. | Inside the string. Tail call. |
-| `prb dec len` | 8385 | Prelude text. The number of decimal digits of a big number: 9 for each limb but the highest, plus the digits of the highest. 0 for zero. | Inside the string. |
-| `prr bits of ratio` | 8392 | Prelude text. The 64 bits of the Real nearest to `num / den` for `num > 0` (a tie goes to the even one). `est` is about the power of two of the ratio. | Inside the string. `prr scale up`, then `prr settle`. |
-| `prr scale up` | 8396 | Prelude text. Gives (num, den) with the ratio multiplied by 2 to the power `-est`: the power goes to `den` when `est >= 0`, to `num` otherwise. | Inside the string. |
-| `prr scaled` | 8401 | Prelude text. Takes the pair apart and goes on with `prr settle`. | Inside the string. |
-| `prr settle` | 8405 | Prelude text. Doubles `den` or `num` until `1 <= num / den < 2`; `e` is the power of two taken out. An `e` above 1023 gives the bits of infinity (9218868437227405312). Else takes 53 bits, fewer for a number below 2^-1022 (`prr lost bits`). | Inside the string. One or two `prb cmp` and one `prb mul` for each step. |
-| `prr lost bits` | 8413 | Prelude text. 0 for `e >= -1022`; else `-1022 - e`: the bits a number below 2^-1022 does not have. | Inside the string. |
-| `prr take bits` | 8418 | Prelude text. Takes `left` bits of `num / den`, one for each step (a bit is 1 when `num >= den`), into `m`. With no bit left: `prr round`. With `left` below 0: 0. | Inside the string. One `prb cmp`, and one `prb sub` and `prb mul` or one `prb mul`, for each bit. |
-| `prr round` | 8425 | Prelude text. Alternatives on the comparison of what is left with a half: more (1) adds 1 to `m`, exactly a half (0) adds `m % 2` (to the even one), less adds nothing; then packs the bits (`prr pack`) (1.1.12 joins `prr round up`). | Inside the string. |
-| `prr pack` | 8431 | Prelude text. The 64 bits from the power `e` and the 53 bits `m`: `(e + 1022) * 2^52 + m`, capped by `prr cap`. For `e` below -1022: `m` alone. | Inside the string. |
-| `prr cap` | 8436 | Prelude text. Gives the bits of infinity for a value at or above them. | Inside the string. |
-| `prr bits of decimal` | 8442 | Prelude text. The 64 bits of `digits * 10^e10` for a big number of digits: 0 for no digits; else `prr bits of ratio` with the power of ten on the side it belongs. | Inside the string. |
-| `prr est` | 8449 | Prelude text. About the base-2 logarithm of `digits * 10^e10`: the floor of (number of digits - 1 + e10) * 3321928 / 1000000. | Inside the string. |
-| `prr is digit` | 8452 | Prelude text. True for the character codes 48 to 57. | Inside the string. |
-| `prr read digits` | 8456 | Prelude text. Reads the digits of the text from `pos` into a big number; gives (number, how many digits, next place). | Inside the string. One `prb mul` of the whole number for each digit. |
-| `prr add digit` | 8461 | Prelude text. The number times 10 plus the digit (`prb mul acc 10 d`). | Inside the string. |
-| `prr read int` | 8464 | Prelude text. Reads the digits from `pos` as an Int; stops reading when the value is 100000 or more. | Inside the string. The cap keeps an exponent from overflowing. |
-| `str to real` | 8469 | Prelude text. Gives the Real nearest to the decimal of a text: cuts the spaces at both ends (`prr first mark`, `prr last mark`) and goes on with `prr parse`. A text that is not a number gives 0.0. | Inside the string. |
-| `prr first mark` | 8473 | Prelude text. The place of the first character with a code above 32. | Inside the string. |
-| `prr last mark` | 8478 | Prelude text. The place after the last character with a code above 32. | Inside the string. |
-| `prr parse` | 8483 | Prelude text. "" gives 0.0; `nan`, `inf`, `-inf` give those values (`real from bits`); a text that is not a whole number (`prr is number`) gives 0.0; a leading `-` or `+` is the sign; the rest goes to `prr parse unsigned`. | Inside the string. Comment on `prr is number`: as `str to int` gives 0 (FR-COMP-027, FR-COMP-016); up to 1.0.82 a number followed by anything was read as the number (`12abc` gave 12.0). |
-| `prr is number` | 8498 | Prelude text. True when the whole text is a number: a sign or none, digits with a point or without (one digit at least), and an exponent or none (`e` or `E`, a sign or none, one digit at least). | Inside the string. Through `prr after sign` and `prr number whole`. |
-| `prr after sign` | 8501 | Prelude text. Gives the place after a `-` or a `+` at `pos`; `pos` when there is none. | Inside the string. |
-| `prr after digits` | 8506 | Prelude text. Gives the place of the first character from `pos` that is not a digit. | Inside the string. Tail call. |
-| `prr number whole` | 8511 | Prelude text. Skips the digits before the point and goes on with `prr number frac`. | Inside the string. |
-| `prr number frac` | 8515 | Prelude text. With a `.` at `pos`: skips the digits after it and counts them with those before it. Goes on with `prr number exp` and the number of digits. | Inside the string. `prr after digits` runs twice on the digits after the point. |
-| `prr number exp` | 8521 | Prelude text. False with no digit. True at the end of the text. At `e` or `E`: `prr number exp digits` after an optional sign. Any other character: False. | Inside the string. |
-| `prr number exp digits` | 8528 | Prelude text. True when at least one digit stands at `pos` and the digits go to the end of the text. | Inside the string. `prr after digits` runs twice. |
-| `prr parse unsigned` | 8531 | Prelude text. Reads the digits before the point and goes on with `prr parse frac`. | Inside the string. |
-| `prr parse frac` | 8534 | Prelude text. With a `.`: reads the digits after it into the same big number and counts them. Then `prr parse exp`. | Inside the string. |
-| `prr parse exp` | 8539 | Prelude text. With `e` or `E`: reads the exponent (`prr exp value`). Gives `prr finish` of the digits and the exponent minus the number of digits after the point. | Inside the string. |
-| `prr exp value` | 8544 | Prelude text. The exponent as an Int, with an optional `-` or `+`. | Inside the string. |
-| `prr finish` | 8550 | Prelude text. No digits: 0.0. An exponent above 400: infinity. An exponent below -400 minus the number of digits: 0.0. Else `real from bits` of `prr bits of decimal`. | Inside the string. The number zero is the empty big number, so `0` and `0.0` take the first clause. `prr parse` lets only a whole number come here. |
-| `real to str` | 8559 | Prelude text. Gives the shortest decimal that reads back to the same Real: `nan`, `0.0`, a `-` for a negative number, then `prt positive`. | Inside the string. |
-| `prt positive` | 8566 | Prelude text. Takes the 64 bits of the number (`real to bits`) and goes on with `prt of bits`. | Inside the string. |
-| `prt of bits` | 8569 | Prelude text. Bits at or above those of infinity: `inf`. Else splits the bits into the 52-bit part `m` (with the hidden bit for a number of full precision) and the power of two `e2`, and goes on with `prt of parts`. | Inside the string. |
-| `prt of parts` | 8576 | Prelude text. The number is `m * 2^e2`. Estimates the power of ten of its first digit (`prb floor ratio` with 30103 / 100000) and goes on with `prt with est`. | Inside the string. |
-| `prt with est` | 8579 | Prelude text. Builds the big numbers `num` and `den` (`prt num`, `prt den`) and goes on with `prt settle`. | Inside the string. |
-| `prt num` | 8582 | Prelude text. `m` times the positive powers of two and the negative powers of ten. | Inside the string. |
-| `prt den` | 8585 | Prelude text. 1 times the negative powers of two and the positive powers of ten. | Inside the string. |
-| `prt settle` | 8589 | Prelude text. Multiplies `den` or `num` by 10 until `1 <= num / den < 10`; `d` is the power of ten of the first digit. Then takes 18 digits (`prt digits`) and starts the search of `prt try` at `prt first try`. | Inside the string. |
-| `prt digits` | 8596 | Prelude text. Gives `count` digits of `num / den`, the first one first, and a last item: 1 when something is left, 0 when nothing is. | Inside the string. `list reverse` once. |
-| `prt digit` | 8601 | Prelude text. Finds one digit by subtracting `den` from `num` until it is smaller, then goes on with `prt digits` on the rest times 10. | Inside the string. Up to 9 `prb sub` for a digit. |
-| `prt first try` | 8609 | Prelude text. The first number of digits to try: 1 for a number below 2^-1022 (bits below 4503599627370496), else 15. | Inside the string. Comment: a Real of full precision that has a decimal of 15 digits or fewer gets it back from its rounding to 15 digits. |
-| `prt try` | 8615 | Prelude text. Gives the text of the first number of digits `p` whose rounding reads back to the same bits (`prt reads back`); at 17 digits it does not ask. | Inside the string. `prt rounded` runs twice for the `p` that is taken. |
-| `prt reads back` | 8621 | Prelude text. True when the rounded digits, read as a decimal with `prr bits of decimal`, give the same 64 bits. | Inside the string. The digits are made an Int first (`prt digits value`): 17 digits at most. |
-| `prt digits value` | 8624 | Prelude text. The Int that a list of digits spells. | Inside the string. Tail call. |
-| `prt rounded` | 8630 | Prelude text. The first `p` digits rounded with what follows them (`prt round at`); gives the digits and 1 when the rounding made one more digit at the front (9.99 to 10.0). | Inside the string. |
-| `prt round at` | 8633 | Prelude text. Rounds up (`prt carry`) when `prt goes up`; else gives the kept digits and 0. | Inside the string. |
-| `prt goes up` | 8638 | Prelude text. True when the next digit is above 5, or is 5 with something that is not zero after it, or is 5 with only zeros after it and the last kept digit is odd (a tie to the even digit). | Inside the string. |
-| `prt any nonzero` | 8646 | Prelude text. True when a list of digits has a digit that is not 0. | Inside the string. |
-| `prt carry` | 8652 | Prelude text. Adds one to the last digit (the digits come last first), carrying over each 9. When every digit was 9: a 1 in front, the last zero dropped, and the answer 1. | Inside the string. |
-| `prt show` | 8657 | Prelude text. Drops the zeros at the end of the digits (`prt strip`) and lays the number out (`prt layout`) with the power of ten `d + carry`. | Inside the string. |
-| `prt strip` | 8661 | Prelude text. Takes the digits last first, drops the zeros in front but keeps one digit, and gives them first one first. | Inside the string. |
-| `prt layout` | 8665 | Prelude text. A power of ten from 0 to 16: plain digits with a point (`prt plain`). From -5 to -1: `0.`, zeros, the digits. Else `prt science`. | Inside the string. |
-| `prt plain` | 8672 | Prelude text. Writes `whole` digits before the point (zeros when the digits end), then `.` and the other digits, or `.0`. | Inside the string. `acc + ...` for each digit. |
-| `prt join` | 8680 | Prelude text. The digits of a list as one text, added to `acc`. | Inside the string. `acc + ...` for each digit. |
-| `prt zeros` | 8684 | Prelude text. `n` zeros added to `acc`. | Inside the string. |
-| `prt science` | 8689 | Prelude text. `<digit>.<digits>e<power>`; one digit alone gives `<digit>.0e<power>`. | Inside the string. |
+| `prb mul` | 7940 | Prelude text. A big number times a small number `k`, plus a carry: limb by limb, lowest first. | Inside the string. Not a tail call: `[limb] :: (rec)`. Depth = number of limbs. |
+| `prb mul step` | 7945 | Prelude text. Gives the low limb of `v` (`v % 1000000000`) in front of the product of the other limbs with the carry `v / 1000000000`. | Inside the string. |
+| `prb from int` | 7948 | Prelude text. An Int as a big number; 0 or less gives `[]`. | Inside the string. Not a tail call. |
+| `prb cmp` | 7954 | Prelude text. Compares two big numbers: -1, 0 or 1. The longer one is the larger; with the same length, the highest limb that differs decides (`last` is the answer of the limbs read so far). | Inside the string. Tail call. Give 0 for `last`. |
+| `prb sub` | 7964 | Prelude text. `a - b` for `a >= b`: `prb sub loop`, then the zero limbs at the high end are dropped (`prb trim`). | Inside the string. Two `list reverse`. |
+| `prb sub loop` | 7967 | Prelude text. Subtracts limb by limb with a borrow; a `b` that is shorter counts as zeros. | Inside the string. |
+| `prb sub step` | 7972 | Prelude text. A limb below 0 gets 1 000 000 000 added and a borrow of 1 goes to the next limb; else no borrow. | Inside the string. `[limb] :: acc`. |
+| `prb trim` | 7978 | Prelude text. Takes the limbs highest first, drops the zeros in front, and gives the rest lowest first. | Inside the string. One `list reverse`. |
+| `prb pow2` | 7982 | Prelude text. 2 to the power `k`, as an Int (1 for `k <= 0`). | Inside the string. Not a tail call. Its callers give `k` below 30. |
+| `prb pow10` | 7987 | Prelude text. 10 to the power `k`, as an Int (1 for `k <= 0`). | Inside the string. Not a tail call. Its callers give `k` below 9. |
+| `prb times pow2` | 7992 | Prelude text. A big number times 2 to the power `k`: 30 powers at a time (`prb mul` by 1073741824), then the rest. | Inside the string. |
+| `prb times pow10` | 7998 | Prelude text. A big number times 10 to the power `k`: 9 powers at a time (`prb mul` by 1000000000), then the rest. | Inside the string. |
+| `prb floor ratio` | 8005 | Prelude text. The floor of `n * num / den` for `den > 0` and any `n` (a negative `n` rounds down, not to zero). | Inside the string. |
+| `prb digits of` | 8010 | Prelude text. The number of decimal digits of an Int above 0, added to `acc`. | Inside the string. Tail call. |
+| `prb bits of` | 8015 | Prelude text. The number of bits of an Int above 0, added to `acc`. | Inside the string. Tail call. |
+| `prb dec len` | 8021 | Prelude text. The number of decimal digits of a big number: 9 for each limb but the highest, plus the digits of the highest. 0 for zero. | Inside the string. |
+| `prr bits of ratio` | 8028 | Prelude text. The 64 bits of the Real nearest to `num / den` for `num > 0` (a tie goes to the even one). `est` is about the power of two of the ratio. | Inside the string. `prr scale up`, then `prr settle`. |
+| `prr scale up` | 8032 | Prelude text. Gives (num, den) with the ratio multiplied by 2 to the power `-est`: the power goes to `den` when `est >= 0`, to `num` otherwise. | Inside the string. |
+| `prr scaled` | 8037 | Prelude text. Takes the pair apart and goes on with `prr settle`. | Inside the string. |
+| `prr settle` | 8041 | Prelude text. Doubles `den` or `num` until `1 <= num / den < 2`; `e` is the power of two taken out. An `e` above 1023 gives the bits of infinity (9218868437227405312). Else takes 53 bits, fewer for a number below 2^-1022 (`prr lost bits`). | Inside the string. One or two `prb cmp` and one `prb mul` for each step. |
+| `prr lost bits` | 8049 | Prelude text. 0 for `e >= -1022`; else `-1022 - e`: the bits a number below 2^-1022 does not have. | Inside the string. |
+| `prr take bits` | 8054 | Prelude text. Takes `left` bits of `num / den`, one for each step (a bit is 1 when `num >= den`), into `m`. With no bit left: `prr round`. With `left` below 0: 0. | Inside the string. One `prb cmp`, and one `prb sub` and `prb mul` or one `prb mul`, for each bit. |
+| `prr round` | 8061 | Prelude text. Alternatives on the comparison of what is left with a half: more (1) adds 1 to `m`, exactly a half (0) adds `m % 2` (to the even one), less adds nothing; then packs the bits (`prr pack`) (1.1.12 joins `prr round up`). | Inside the string. |
+| `prr pack` | 8067 | Prelude text. The 64 bits from the power `e` and the 53 bits `m`: `(e + 1022) * 2^52 + m`, capped by `prr cap`. For `e` below -1022: `m` alone. | Inside the string. |
+| `prr cap` | 8072 | Prelude text. Gives the bits of infinity for a value at or above them. | Inside the string. |
+| `prr bits of decimal` | 8078 | Prelude text. The 64 bits of `digits * 10^e10` for a big number of digits: 0 for no digits; else `prr bits of ratio` with the power of ten on the side it belongs. | Inside the string. |
+| `prr est` | 8085 | Prelude text. About the base-2 logarithm of `digits * 10^e10`: the floor of (number of digits - 1 + e10) * 3321928 / 1000000. | Inside the string. |
+| `prr is digit` | 8088 | Prelude text. True for the character codes 48 to 57. | Inside the string. |
+| `prr read digits` | 8092 | Prelude text. Reads the digits of the text from `pos` into a big number; gives (number, how many digits, next place). | Inside the string. One `prb mul` of the whole number for each digit. |
+| `prr add digit` | 8097 | Prelude text. The number times 10 plus the digit (`prb mul acc 10 d`). | Inside the string. |
+| `prr read int` | 8100 | Prelude text. Reads the digits from `pos` as an Int; stops reading when the value is 100000 or more. | Inside the string. The cap keeps an exponent from overflowing. |
+| `str to real` | 8105 | Prelude text. Gives the Real nearest to the decimal of a text: cuts the spaces at both ends (`prr first mark`, `prr last mark`) and goes on with `prr parse`. A text that is not a number gives 0.0. | Inside the string. |
+| `prr first mark` | 8109 | Prelude text. The place of the first character with a code above 32. | Inside the string. |
+| `prr last mark` | 8114 | Prelude text. The place after the last character with a code above 32. | Inside the string. |
+| `prr parse` | 8119 | Prelude text. "" gives 0.0; `nan`, `inf`, `-inf` give those values (`real from bits`); a text that is not a whole number (`prr is number`) gives 0.0; a leading `-` or `+` is the sign; the rest goes to `prr parse unsigned`. | Inside the string. Comment on `prr is number`: as `str to int` gives 0 (FR-COMP-027, FR-COMP-016); up to 1.0.82 a number followed by anything was read as the number (`12abc` gave 12.0). |
+| `prr is number` | 8134 | Prelude text. True when the whole text is a number: a sign or none, digits with a point or without (one digit at least), and an exponent or none (`e` or `E`, a sign or none, one digit at least). | Inside the string. Through `prr after sign` and `prr number whole`. |
+| `prr after sign` | 8137 | Prelude text. Gives the place after a `-` or a `+` at `pos`; `pos` when there is none. | Inside the string. |
+| `prr after digits` | 8142 | Prelude text. Gives the place of the first character from `pos` that is not a digit. | Inside the string. Tail call. |
+| `prr number whole` | 8147 | Prelude text. Skips the digits before the point and goes on with `prr number frac`. | Inside the string. |
+| `prr number frac` | 8151 | Prelude text. With a `.` at `pos`: skips the digits after it and counts them with those before it. Goes on with `prr number exp` and the number of digits. | Inside the string. `prr after digits` runs twice on the digits after the point. |
+| `prr number exp` | 8157 | Prelude text. False with no digit. True at the end of the text. At `e` or `E`: `prr number exp digits` after an optional sign. Any other character: False. | Inside the string. |
+| `prr number exp digits` | 8164 | Prelude text. True when at least one digit stands at `pos` and the digits go to the end of the text. | Inside the string. `prr after digits` runs twice. |
+| `prr parse unsigned` | 8167 | Prelude text. Reads the digits before the point and goes on with `prr parse frac`. | Inside the string. |
+| `prr parse frac` | 8170 | Prelude text. With a `.`: reads the digits after it into the same big number and counts them. Then `prr parse exp`. | Inside the string. |
+| `prr parse exp` | 8175 | Prelude text. With `e` or `E`: reads the exponent (`prr exp value`). Gives `prr finish` of the digits and the exponent minus the number of digits after the point. | Inside the string. |
+| `prr exp value` | 8180 | Prelude text. The exponent as an Int, with an optional `-` or `+`. | Inside the string. |
+| `prr finish` | 8186 | Prelude text. No digits: 0.0. An exponent above 400: infinity. An exponent below -400 minus the number of digits: 0.0. Else `real from bits` of `prr bits of decimal`. | Inside the string. The number zero is the empty big number, so `0` and `0.0` take the first clause. `prr parse` lets only a whole number come here. |
+| `real to str` | 8195 | Prelude text. Gives the shortest decimal that reads back to the same Real: `nan`, `0.0`, a `-` for a negative number, then `prt positive`. | Inside the string. |
+| `prt positive` | 8202 | Prelude text. Takes the 64 bits of the number (`real to bits`) and goes on with `prt of bits`. | Inside the string. |
+| `prt of bits` | 8205 | Prelude text. Bits at or above those of infinity: `inf`. Else splits the bits into the 52-bit part `m` (with the hidden bit for a number of full precision) and the power of two `e2`, and goes on with `prt of parts`. | Inside the string. |
+| `prt of parts` | 8212 | Prelude text. The number is `m * 2^e2`. Estimates the power of ten of its first digit (`prb floor ratio` with 30103 / 100000) and goes on with `prt with est`. | Inside the string. |
+| `prt with est` | 8215 | Prelude text. Builds the big numbers `num` and `den` (`prt num`, `prt den`) and goes on with `prt settle`. | Inside the string. |
+| `prt num` | 8218 | Prelude text. `m` times the positive powers of two and the negative powers of ten. | Inside the string. |
+| `prt den` | 8221 | Prelude text. 1 times the negative powers of two and the positive powers of ten. | Inside the string. |
+| `prt settle` | 8225 | Prelude text. Multiplies `den` or `num` by 10 until `1 <= num / den < 10`; `d` is the power of ten of the first digit. Then takes 18 digits (`prt digits`) and starts the search of `prt try` at `prt first try`. | Inside the string. |
+| `prt digits` | 8232 | Prelude text. Gives `count` digits of `num / den`, the first one first, and a last item: 1 when something is left, 0 when nothing is. | Inside the string. `list reverse` once. |
+| `prt digit` | 8237 | Prelude text. Finds one digit by subtracting `den` from `num` until it is smaller, then goes on with `prt digits` on the rest times 10. | Inside the string. Up to 9 `prb sub` for a digit. |
+| `prt first try` | 8245 | Prelude text. The first number of digits to try: 1 for a number below 2^-1022 (bits below 4503599627370496), else 15. | Inside the string. Comment: a Real of full precision that has a decimal of 15 digits or fewer gets it back from its rounding to 15 digits. |
+| `prt try` | 8251 | Prelude text. Gives the text of the first number of digits `p` whose rounding reads back to the same bits (`prt reads back`); at 17 digits it does not ask. | Inside the string. `prt rounded` runs twice for the `p` that is taken. |
+| `prt reads back` | 8257 | Prelude text. True when the rounded digits, read as a decimal with `prr bits of decimal`, give the same 64 bits. | Inside the string. The digits are made an Int first (`prt digits value`): 17 digits at most. |
+| `prt digits value` | 8260 | Prelude text. The Int that a list of digits spells. | Inside the string. Tail call. |
+| `prt rounded` | 8266 | Prelude text. The first `p` digits rounded with what follows them (`prt round at`); gives the digits and 1 when the rounding made one more digit at the front (9.99 to 10.0). | Inside the string. |
+| `prt round at` | 8269 | Prelude text. Rounds up (`prt carry`) when `prt goes up`; else gives the kept digits and 0. | Inside the string. |
+| `prt goes up` | 8274 | Prelude text. True when the next digit is above 5, or is 5 with something that is not zero after it, or is 5 with only zeros after it and the last kept digit is odd (a tie to the even digit). | Inside the string. |
+| `prt any nonzero` | 8282 | Prelude text. True when a list of digits has a digit that is not 0. | Inside the string. |
+| `prt carry` | 8288 | Prelude text. Adds one to the last digit (the digits come last first), carrying over each 9. When every digit was 9: a 1 in front, the last zero dropped, and the answer 1. | Inside the string. |
+| `prt show` | 8293 | Prelude text. Drops the zeros at the end of the digits (`prt strip`) and lays the number out (`prt layout`) with the power of ten `d + carry`. | Inside the string. |
+| `prt strip` | 8297 | Prelude text. Takes the digits last first, drops the zeros in front but keeps one digit, and gives them first one first. | Inside the string. |
+| `prt layout` | 8301 | Prelude text. A power of ten from 0 to 16: plain digits with a point (`prt plain`). From -5 to -1: `0.`, zeros, the digits. Else `prt science`. | Inside the string. |
+| `prt plain` | 8308 | Prelude text. Writes `whole` digits before the point (zeros when the digits end), then `.` and the other digits, or `.0`. | Inside the string. `acc + ...` for each digit. |
+| `prt join` | 8316 | Prelude text. The digits of a list as one text, added to `acc`. | Inside the string. `acc + ...` for each digit. |
+| `prt zeros` | 8320 | Prelude text. `n` zeros added to `acc`. | Inside the string. |
+| `prt science` | 8325 | Prelude text. `<digit>.<digits>e<power>`; one digit alone gives `<digit>.0e<power>`. | Inside the string. |
 
 ## Scoped Module Namespace Resolution (lines 5647-5800; the section goes on after this part)
 Keeps the module of each declaration while the joined source text is read. An entry of the module stack is a string `name|file`; a name that starts with `:` is used by `record enter rename`. The facts about modules (imports, exports, renames, files, aliases) are pairs `ModAlias key value` in one list, with the keys `__imp__:`, `__exp__:`, `__ren__:`, `__file__:`.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `mod key of` | 4296 | "" gives `__app__`; else the module name of the entry. | |
-| `has alias pair` | 6315 | True when the list has the pair (key, value). | Walk of the alias list. |
-| `add alias unique` | 6321 | Adds the pair at the end when it is not there. | One walk, then an append (`aliases :: [pair]`). |
-| `add mod export` | 6433 | `export m` (FR-COMP-032): the module offers the names of `m`, a module it imports, to those that import it. Adds the pair (`__exp__:` + module key, target). | |
-| `add file import` | 6388 | The import of a file whose module is known is of that module (the base name alone may be the name of files of other packages too). Without a known module: `add mod import`. | |
-| `export target` | 6438 | `export m` names the module the importer knows as `m`: its alias in the importer's scope, else `m`. | |
+| `mod key of` | 3669 | "" gives `__app__`; else the module name of the entry. | |
+| `has alias pair` | 6424 | True when the list has the pair (key, value). | Walk of the alias list. |
+| `add alias unique` | 6430 | Adds the pair at the end when it is not there. | One walk, then an append (`aliases :: [pair]`). |
+| `add mod export` | 6494 | `export m` (FR-COMP-032): the module offers the names of `m`, a module it imports, to those that import it. Adds the pair (`__exp__:` + module key, target). | |
+| `add file import` | 6485 | The import of a file whose module is known is of that module (the base name alone may be the name of files of other packages too). Without a known module: `add mod import`. | |
+| `export target` | 6503 | `export m` names a module as its import writes it (FR-COMP-032 point 2): the module the import of that spec brings in the file (`__spec__:`), else the module the file knows by the last word, else the module of that name. |  |
+| `export spec of` | 6509 | The spec of an `export` line written with directories, "" when no name ends it. |  |
 
 
 
@@ -999,69 +1001,69 @@ The section resolves names across modules. The alias list (`[RModAlias]`) holds 
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `lookup str map` | 4300 | Takes an alias list and a key. Gives the value of the first `ModAlias` with that key, or `""`. | Linear list: walks until the first hit. |
-| `expand mod alias` | 5032 | Takes a name, the current module and the aliases. If the name has a dot, it replaces the first prefix by the module the alias names: it looks up `<module key>.<prefix>` first, then `<prefix>`. No alias: the name as it came; else `target + "." + rest` (1.1.12 joins `expand mod alias step`). | Two walks of the alias list for each dotted name. |
-| `is single variant alias` | 5008 | True when a type definition has exactly one variant without arguments and no fields, and the variant name has a dot or is in the set of the names of the scoped types. | One search in the set. Comment: with the list of the types every such declaration read the whole list (docs/compiler/FINDINGS.md, B25). |
-| `scoped type names` | 4858 | Adds the name of every scoped type to a set. | Tail call. |
-| `add unique seen` | 4870 | Puts a string in front of a list when the list does not have it. | Put-back in front of the parameter list: `[s] :: seen`. `list contains` walks the list. |
-| `add unique seen end` | 5044 | Puts a string at the end of a list when the list does not have it. | `seen :: [s]`; `list contains` walks the list. |
-| `add all unique end` | 5060 | Adds each string of the first list to the end of the accumulator, without duplicates. | Tail call. One `list contains` for each item: the square of the length. |
-| `lookup all map vals` | 5049 | Gives all the values of the alias list whose key is the target, added to the accumulator without duplicates. | Walks the whole alias list. |
-| `own mods of` | 5055 | Gives the module key of the current module and the modules recorded under `__ren__:<key>`. | One walk of the alias list. |
-| `filter out mods` | 5076 | Gives the modules of the first list that are not in the second. | Waits for the call: `[m] :: (filter out mods ms excl)`. Short list (modules). |
-| `direct imports of` | 5082 | Gives the modules the current module imports: imports of its own modules, renames expanded, own modules removed. | Several walks of the alias list. Not cached here; `compute mod ctx` stores the result. |
+| `lookup str map` | 3673 | Takes an alias list and a key. Gives the value of the first `ModAlias` with that key, or `""`. | Linear list: walks until the first hit. |
+| `expand mod alias` | 4407 | Takes a name, the current module and the aliases. If the name has a dot, it replaces the first prefix by the module the alias names: it looks up `<module key>.<prefix>` first, then `<prefix>`. No alias: the name as it came; else `target + "." + rest` (1.1.12 joins `expand mod alias step`). | Two walks of the alias list for each dotted name. |
+| `is single variant alias` | 4381 | True when a type definition has exactly one variant without arguments and no fields, and the variant name has a dot or is in the set of the names of the scoped types. | One search in the set. Comment: with the list of the types every such declaration read the whole list (docs/compiler/FINDINGS.md, B25). |
+| `scoped type names` | 4231 | Adds the name of every scoped type to a set. | Tail call. |
+| `add unique seen` | 4243 | Puts a string in front of a list when the list does not have it. | Put-back in front of the parameter list: `[s] :: seen`. `list contains` walks the list. |
+| `add unique seen end` | 4422 | Puts a string at the end of a list when the list does not have it. | `seen :: [s]`; `list contains` walks the list. |
+| `add all unique end` | 4438 | Adds each string of the first list to the end of the accumulator, without duplicates. | Tail call. One `list contains` for each item: the square of the length. |
+| `lookup all map vals` | 4427 | Gives all the values of the alias list whose key is the target, added to the accumulator without duplicates. | Walks the whole alias list. |
+| `own mods of` | 4435 | Gives the module key of the current module and the modules recorded under `__ren__:<key>`. | One walk of the alias list. |
+| `filter out mods` | 4442 | Gives the modules of the first list that are not in the second. | Waits for the call: `[m] :: (filter out mods ms excl)`. Short list (modules). |
+| `direct imports of` | 4448 | Gives the modules the current module imports: imports of its own modules, renames expanded, own modules removed. | Several walks of the alias list. Not cached here; `compute mod ctx` stores the result. |
 | `expand imp hop` | 8711 | Gives a list of modules with their imports added, renames expanded. | |
-| `collect exps for mods` | 5092 | For each module of a list, adds its `__exp__:` entries to the accumulator. Comment (FR-COMP-032, as Haskell): a module sees the names the imported modules offer with `export`, and those the exported modules offer in turn; what a module imports for its own use is not seen from outside. | One walk of the alias list for each module. |
-| `exported from` | 5097 | Takes modules, the modules seen, the aliases and a count of steps left. Finds the modules the given ones export (renames expanded) that are not seen yet, and, with alternatives on them, gives `seen` when there is none, else adds them to `seen` and goes on from them with one step less (1.1.12 joins `exported from next`). Gives `seen` when no step is left. | Recursive: one call for each step. |
-| `trans imports of` | 5105 | Gives the modules seen through `export` from the direct imports, without the own modules and the direct imports. | Limit: 16 steps of `exported from`. |
-| `lookup all mod keys` | 5126 | For each module of a list, looks up `<module>.<ident>` in a linear map and collects the values found, without duplicates. | One walk of the map for each module. |
-| `lookup all mod keys step` | 5120 | Goes on with `lookup all mod keys`; adds the value found when it is not `""`. | |
-| `prelude tier` | 5111 | Gives the hit when there is one, else the prelude's definition. Comment: the last tier (FR-COMP-024). | |
-| `select tier hits` | 5115 | No hit: `""`. One hit: that hit. Two or more: `"__ambiguous__." + ident`. | |
-| `lookup in mod scope` | 5132 | Looks up an identifier in the own modules of the current module, then calls tier 1. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: An own hit: gives the first one. None: looks in the direct imports and calls tier 2. Then: No hit so far: looks in the transitive imports, then in `prelude.<ident>`. Else gives the hit. | Computes `own mods of` at each call (linear list). |
+| `collect exps for mods` | 4455 | For each module of a list, adds its `__exp__:` entries to the accumulator. Comment (FR-COMP-032, as Haskell): a module sees the names the imported modules offer with `export`, and those the exported modules offer in turn; what a module imports for its own use is not seen from outside. | One walk of the alias list for each module. |
+| `exported from` | 4462 | Takes modules, the modules seen, the aliases and a count of steps left. Finds the modules the given ones export (renames expanded) that are not seen yet, and, with alternatives on them, gives `seen` when there is none, else adds them to `seen` and goes on from them with one step less (1.1.12 joins `exported from next`). Gives `seen` when no step is left. | Recursive: one call for each step. |
+| `trans imports of` | 4468 | Gives the modules seen through `export` from the direct imports, without the own modules and the direct imports. | Limit: 16 steps of `exported from`. |
+| `lookup all mod keys` | 4488 | For each module of a list, looks up `<module>.<ident>` in a linear map and collects the values found, without duplicates. | One walk of the map for each module. |
+| `lookup all mod keys step` | 4482 | Goes on with `lookup all mod keys`; adds the value found when it is not `""`. | |
+| `prelude tier` | 4473 | Gives the hit when there is one, else the prelude's definition. Comment: the last tier (FR-COMP-024). | |
+| `select tier hits` | 4477 | No hit: `""`. One hit: that hit. Two or more: `"__ambiguous__." + ident`. | |
+| `lookup in mod scope` | 4494 | Looks up an identifier in the own modules of the current module, then calls tier 1. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: An own hit: gives the first one. None: looks in the direct imports and calls tier 2. Then: No hit so far: looks in the transitive imports, then in `prelude.<ident>`. Else gives the hit. | Computes `own mods of` at each call (linear list). |
 | `key has base ident` | 8728 | True when a key has a dot and its base name is the given one. | |
 | `map has base ident` | 8732 | True when a key of the linear map has the given base name. | Walks the map. |
-| `type mod map` | 4897 | Builds a map from the name of each scoped type whose Bool field (the `expand` flag) is False to `":" + module`, or `"__multi__"` when two modules declare the name (`fn mod map step`). | One walk of the types. Comment: up to 1.0.68 each type, field and constructor read the whole list of types to ask it (docs/compiler/FINDINGS.md, B25). |
-| `collect collided types` | 4875 | Collects the names of types (Bool field False) that another module also declares: the entry of the name in the map of `type mod map` is not the module of the type (`field fn clash`). | One search for each type. |
-| `field mod map` | 4928 | Builds the same map for the field names of every scoped type (`field mod map fields`). | One walk of the types. A type with the Bool field True is not left out here. |
-| `field mod map fields` | 4923 | Records each field name of one type with the module key (`fn mod map step`). | Tail call. |
-| `collect collided fields` | 4934 | Collects, over all scoped types, the field names that two modules have: builds the map of `field mod map` and runs `collect field fn collided` with it. | Two walks of the types and their fields. |
-| `fn mod map` | 4918 | Builds a map from function name to `":" + module`, or `"__multi__"` when two modules have the name. Comment: a field that clashes with a function of the same name in another module is qualified like two fields of one name (libs report 2026-11-08: a program `fn :: items` replaced the accessor `items` inside a lib). | One pass over the functions. |
-| `fn mod map step` | 4887 | Sets the entry for a name: the module when there was none, `"__multi__"` when the previous module is another one. | |
-| `field fn clash` | 4863 | True when the map has an entry for the field name and it is not the field's module. | |
-| `field fn collided from list` | 4903 | Collects the fields of one type whose name a function of another module has. | |
-| `collect field fn collided` | 4909 | Collects those fields over all scoped types. | |
-| `is special top fn` | 4767 | True for `main`, the entry of a program, and for an internal form (`__syntax_error__`, `__unresolved_import__`). | |
-| `collect collided fns fast` | 4951 | Collects the names of functions that two modules define. Skips the special names and the prelude's functions. Uses a map of names seen and a set of names collected. | One pass over the functions. |
-| `collect collided fns step` | 4942 | First time a name is seen: records its module. Seen in another module and not collected yet: adds the name. | `[fname] :: acc` in front of the accumulator (owned, passed in a tail call). |
-| `collect collided fns` | 4975 | Gives the collided function names plus a `prelude:<name>` mark for each prelude function that another module also defines. Comment (FR-COMP-024): a prelude function never collides; the other module keeps the plain name, the prelude's is renamed `prelude.<name>` and found only in the last tier. | The second parameter is not used. |
-| `non prelude fn names` | 4967 | Gives the set of names of the functions that are not in the prelude. | |
-| `prelude shadowed fns` | 4961 | Adds `"prelude:" + name` for each prelude function whose name is in the set. | `["prelude:" + fname] :: acc` in front of the accumulator. |
-| `variants have ctor` | 8722 | True when a variant list has the given constructor. | |
-| `ctor mod map` | 4999 | Builds the same map for the constructors of every scoped type whose Bool field is False (`ctor mod map vars`). | One walk of the types. |
-| `ctor mod map vars` | 4994 | Records each constructor of one type with the module key (`fn mod map step`). | Tail call. |
-| `ctor count map` | 5223 | Builds a map from the key `<constructor>`, a line break, `<module>` to the number of types of that module that have the constructor. A type with the Bool field True is left out. | One walk of the types. |
-| `ctor count vars` | 5213 | For each constructor of one type that was not seen yet in this type: adds 1 to the count of its key. | `list contains` on the constructors seen in the type. `[c] :: seen`. |
-| `count ctor in mod` | 5191 | Gives the number of types of one module that have the given constructor: reads the key `<constructor>`, a line break, `<module>` in the map of `ctor count map` (`count or zero`). | One search. |
-| `count or zero` | 5175 | Gives 0 for a number below 0 (a lookup that found nothing), else the number. | Comment: `max int` is of the analyzer, which the parser does not import. |
-| `collect ctors collided from vars` | 4980 | Collects the constructors of one type whose entry in the map of `ctor mod map` is not the module of the type. | One search for each constructor. |
-| `collect collided ctors` | 4987 | Collects those constructors over all scoped types with Bool field False. | One walk of the types. |
-| `canon scoped name` | 5013 | Gives the final name of a name of module `m`: `main` and the two error names stay; a prelude name marked `prelude:<name>` becomes `prelude.<name>`; a collided name becomes `<module key>.<name>`; else the name. | `list contains` on the collided list for each name. |
-| `build base type map` | 5022 | Builds `ModAlias "<module key>.<type>" <final name>` for each scoped type that is not a single variant alias. | Waits for the call: `[ModAlias ...] :: (build base type map ts ...)`. Depth: the number of types. |
-| `resolve target type alias` | 5152 | Resolves the target of a type alias: expands the module alias, then calls the step. | |
-| `resolve target type step` | 5143 | Dotted name: its entry in the base type map, or the name. Plain name: `lookup in mod scope`, or the name. | |
-| `default if empty` | 4306 | Gives the second string when the first is `""`. | |
-| `build alias type map` | 5157 | For each single variant alias type, adds `ModAlias "<module key>.<type>" <resolved target>` to the accumulator. | `[ModAlias ...] :: acc` in front of the accumulator. The target is resolved against the accumulator built so far. |
-| `build variant ctor entries` | 5195 | Builds the map entries for the constructors of one type: `<type>.<ctor>` and the two module entries of `build variant mod step`. | Makes its recursive call first and builds on the result. Depth: the number of variants. Counts with `count ctor in mod`: one search in the map of counts for each variant. |
-| `canon variant ctor` | 5168 | Gives `<type>.<ctor>` for a collided constructor, else the constructor. | |
-| `build variant mod entries` | 5186 | Computes the module key and calls `build variant mod step`. | |
-| `build variant mod step` | 5180 | Adds `<module>.<type>.<ctor>` and `<module>.<ctor>`. When the module has the constructor once, `<module>.<ctor>` maps to the canonical constructor; else to the plain one. | `[a, b] :: acc` in front of a parameter list. |
-| `build ctor map` | 5203 | Gives the constructor entries of every type that is not a single variant alias, followed by the type map given. Passes the map of counts (`ctor count map`) to `build variant ctor entries`. | Waits for the call: `v_entries :: (build ctor map ts ...)`. Depth: the number of types. |
-| `build field entries for mod` | 5229 | Builds `ModAlias "<module key>.<field>" <final name>` for each field of one type. | Waits for the call: `[ModAlias ...] :: (...)`. |
-| `build field map` | 5236 | Joins the field entries of all scoped types. | Waits for the call: `(entries) :: (build field map ts ...)`. Depth: the number of types. |
-| `build fn map` | 5241 | Builds `ModAlias "<module key>.<fn>" <final name>` for each scoped function. | Waits for the call: `[ModAlias ...] :: (build fn map fs ...)`. Depth: the number of functions of the program and its libraries. |
-| `is type ident char` | 5428 | True for a letter, a digit, `_` or `.` (character code). | |
-| `scan type ident end` | 5432 | Gives the position after the run of type identifier characters that starts at `pos`. | |
+| `type mod map` | 4270 | Builds a map from the name of each scoped type whose Bool field (the `expand` flag) is False to `":" + module`, or `"__multi__"` when two modules declare the name (`fn mod map step`). | One walk of the types. Comment: up to 1.0.68 each type, field and constructor read the whole list of types to ask it (docs/compiler/FINDINGS.md, B25). |
+| `collect collided types` | 4248 | Collects the names of types (Bool field False) that another module also declares: the entry of the name in the map of `type mod map` is not the module of the type (`field fn clash`). | One search for each type. |
+| `field mod map` | 4301 | Builds the same map for the field names of every scoped type (`field mod map fields`). | One walk of the types. A type with the Bool field True is not left out here. |
+| `field mod map fields` | 4296 | Records each field name of one type with the module key (`fn mod map step`). | Tail call. |
+| `collect collided fields` | 4307 | Collects, over all scoped types, the field names that two modules have: builds the map of `field mod map` and runs `collect field fn collided` with it. | Two walks of the types and their fields. |
+| `fn mod map` | 4291 | Builds a map from function name to `":" + module`, or `"__multi__"` when two modules have the name. Comment: a field that clashes with a function of the same name in another module is qualified like two fields of one name (libs report 2026-11-08: a program `fn :: items` replaced the accessor `items` inside a lib). | One pass over the functions. |
+| `fn mod map step` | 4260 | Sets the entry for a name: the module when there was none, `"__multi__"` when the previous module is another one. | |
+| `field fn clash` | 4236 | True when the map has an entry for the field name and it is not the field's module. | |
+| `field fn collided from list` | 4276 | Collects the fields of one type whose name a function of another module has. | |
+| `collect field fn collided` | 4282 | Collects those fields over all scoped types. | |
+| `is special top fn` | 4119 | True for `main`, the entry of a program, and for an internal form (`__syntax_error__`, `__unresolved_import__`). | |
+| `collect collided fns fast` | 4324 | Collects the names of functions that two modules define. Skips the special names and the prelude's functions. Uses a map of names seen and a set of names collected. | One pass over the functions. |
+| `collect collided fns step` | 4315 | First time a name is seen: records its module. Seen in another module and not collected yet: adds the name. | `[fname] :: acc` in front of the accumulator (owned, passed in a tail call). |
+| `collect collided fns` | 4348 | Gives the collided function names plus a `prelude:<name>` mark for each prelude function that another module also defines. Comment (FR-COMP-024): a prelude function never collides; the other module keeps the plain name, the prelude's is renamed `prelude.<name>` and found only in the last tier. | The second parameter is not used. |
+| `non prelude fn names` | 4340 | Gives the set of names of the functions that are not in the prelude. | |
+| `prelude shadowed fns` | 4334 | Adds `"prelude:" + name` for each prelude function whose name is in the set. | `["prelude:" + fname] :: acc` in front of the accumulator. |
+| `variants have ctor` | 9131 | True when a variant list has the given constructor. | |
+| `ctor mod map` | 4372 | Builds the same map for the constructors of every scoped type whose Bool field is False (`ctor mod map vars`). | One walk of the types. |
+| `ctor mod map vars` | 4367 | Records each constructor of one type with the module key (`fn mod map step`). | Tail call. |
+| `ctor count map` | 4585 | Builds a map from the key `<constructor>`, a line break, `<module>` to the number of types of that module that have the constructor. A type with the Bool field True is left out. | One walk of the types. |
+| `ctor count vars` | 4575 | For each constructor of one type that was not seen yet in this type: adds 1 to the count of its key. | `list contains` on the constructors seen in the type. `[c] :: seen`. |
+| `count ctor in mod` | 4553 | Gives the number of types of one module that have the given constructor: reads the key `<constructor>`, a line break, `<module>` in the map of `ctor count map` (`count or zero`). | One search. |
+| `count or zero` | 4537 | Gives 0 for a number below 0 (a lookup that found nothing), else the number. | Comment: `max int` is of the analyzer, which the parser does not import. |
+| `collect ctors collided from vars` | 4353 | Collects the constructors of one type whose entry in the map of `ctor mod map` is not the module of the type. | One search for each constructor. |
+| `collect collided ctors` | 4360 | Collects those constructors over all scoped types with Bool field False. | One walk of the types. |
+| `canon scoped name` | 4386 | Gives the final name of a name of module `m`: `main` and the two error names stay; a prelude name marked `prelude:<name>` becomes `prelude.<name>`; a collided name becomes `<module key>.<name>`; else the name. | `list contains` on the collided list for each name. |
+| `build base type map` | 4395 | Builds `ModAlias "<module key>.<type>" <final name>` for each scoped type that is not a single variant alias. | Waits for the call: `[ModAlias ...] :: (build base type map ts ...)`. Depth: the number of types. |
+| `resolve target type alias` | 4514 | Resolves the target of a type alias: expands the module alias, then calls the step. | |
+| `resolve target type step` | 4505 | Dotted name: its entry in the base type map, or the name. Plain name: `lookup in mod scope`, or the name. | |
+| `default if empty` | 3679 | Gives the second string when the first is `""`. | |
+| `build alias type map` | 4519 | For each single variant alias type, adds `ModAlias "<module key>.<type>" <resolved target>` to the accumulator. | `[ModAlias ...] :: acc` in front of the accumulator. The target is resolved against the accumulator built so far. |
+| `build variant ctor entries` | 4557 | Builds the map entries for the constructors of one type: `<type>.<ctor>` and the two module entries of `build variant mod step`. | Makes its recursive call first and builds on the result. Depth: the number of variants. Counts with `count ctor in mod`: one search in the map of counts for each variant. |
+| `canon variant ctor` | 4530 | Gives `<type>.<ctor>` for a collided constructor, else the constructor. | |
+| `build variant mod entries` | 4548 | Computes the module key and calls `build variant mod step`. | |
+| `build variant mod step` | 4542 | Adds `<module>.<type>.<ctor>` and `<module>.<ctor>`. When the module has the constructor once, `<module>.<ctor>` maps to the canonical constructor; else to the plain one. | `[a, b] :: acc` in front of a parameter list. |
+| `build ctor map` | 4565 | Gives the constructor entries of every type that is not a single variant alias, followed by the type map given. Passes the map of counts (`ctor count map`) to `build variant ctor entries`. | Waits for the call: `v_entries :: (build ctor map ts ...)`. Depth: the number of types. |
+| `build field entries for mod` | 4591 | Builds `ModAlias "<module key>.<field>" <final name>` for each field of one type. | Waits for the call: `[ModAlias ...] :: (...)`. |
+| `build field map` | 4598 | Joins the field entries of all scoped types. | Waits for the call: `(entries) :: (build field map ts ...)`. Depth: the number of types. |
+| `build fn map` | 4603 | Builds `ModAlias "<module key>.<fn>" <final name>` for each scoped function. | Waits for the call: `[ModAlias ...] :: (build fn map fs ...)`. Depth: the number of functions of the program and its libraries. |
+| `is type ident char` | 4800 | True for a letter, a digit, `_` or `.` (character code). | |
+| `scan type ident end` | 4804 | Gives the position after the run of type identifier characters that starts at `pos`. | |
 | `resolve one type ident` | 8752 | Resolves one type word against the linear maps. A word that does not start with a capital, or a type variable (`is type var`), stays; a built-in type is found after the scope. | Version on linear lists; the `ctx` version is at line 6558. |
 | `resolve one type step` | 8745 | Dotted name: its entry in the type map, or the name. Plain: `lookup in mod scope`, then the fallback. | |
 | `resolve one type fallback` | 8738 | No hit: a built-in type or a type variable stays; a name that some module has becomes `"__unimported__." + name`; else the name. A hit: the hit. | `map has base ident` walks the map. |
@@ -1072,37 +1074,37 @@ The section resolves names across modules. The alias list (`[RModAlias]`) holds 
 | `resolve ctor dot fallback` | 5616 | No scope hit: the direct entry, or the name. An `__ambiguous__.` scope hit: the direct entry when there is one. Else the scope hit. | |
 | `rewrite pat` | 9066 | Rewrites the constructor names inside a pattern (cons, tuple, constructor), with the linear maps. | Recursion on the pattern tree. |
 | `rewrite pat list` | 9075 | Rewrites each pattern of a list. | Waits for the call: `[...] :: (rewrite pat list ps ...)`. |
-| `collect pat bound vars` | 2472 | Adds the variables a pattern binds (`PatVar`, `PatSeqBind`, inside cons, tuple and constructor patterns) to the accumulator. | `[v] :: acc` in front of the accumulator. |
-| `collect pat list bound vars` | 2468 | Does the same for a list of patterns. | |
-| `collect where bound vars` | 2370 | Adds the names bound by `where` bindings (those with a name) to the accumulator. | `[v] :: acc` in front of the accumulator. |
-| `aliases to str map` | 5248 | Puts each `ModAlias key value` of a linear list into an `RNameMap String`. | One pass. |
-| `add single mod step` | 5258 | Sets the module of a base name: the module when none was set, `"__multi__"` when another module was set. | |
-| `add single mod entry` | 5264 | Marks the base name `"__multi__"` when the canonical name differs from the base; else calls the step. | |
-| `build single mod map` | 5271 | From a linear map with keys `<module>.<base>`, builds a map from base name to the one module that has it, or `"__multi__"`. | One pass. |
-| `mark collided multi` | 5253 | Sets each name of a list to `"__multi__"` in the map. | |
-| `add ctor single variants` | 5280 | Adds the constructors of one type to the single-module map. With the Bool True, or for a collided constructor, the entry is `"__multi__"`. | `list contains` on the collided list for each constructor. |
-| `build ctor single map` | 5290 | Builds the single-module map of constructors over all scoped types that are not single variant aliases. | `is single variant alias` reads the set of the type names: one search for each type. |
-| `add word mod step` | 5301 | Records a word of a function name: sets `<module>.<word>` to `"1"` and the word to the module, or to `"__multi__"` when another module has the word. A `"__builtin__"` word stays. | |
-| `add word mod one` | 5308 | Ignores the empty word. A built-in word is set to `"__builtin__"`. Else reads the previous entry and calls the step. | |
-| `add split ident word mod` | 5315 | Splits an identifier at each `_` and records each word with `add word mod one`. | Walks the characters of the name. |
+| `collect pat bound vars` | 2488 | Adds the variables a pattern binds (`PatVar`, `PatSeqBind`, inside cons, tuple and constructor patterns) to the accumulator. | `[v] :: acc` in front of the accumulator. |
+| `collect pat list bound vars` | 2484 | Does the same for a list of patterns. | |
+| `collect where bound vars` | 2386 | Adds the names bound by `where` bindings (those with a name) to the accumulator. | `[v] :: acc` in front of the accumulator. |
+| `aliases to str map` | 4610 | Puts each `ModAlias key value` of a linear list into an `RNameMap String`. | One pass. |
+| `add single mod step` | 4620 | Sets the module of a base name: the module when none was set, `"__multi__"` when another module was set. | |
+| `add single mod entry` | 4626 | Marks the base name `"__multi__"` when the canonical name differs from the base; else calls the step. | |
+| `build single mod map` | 4633 | From a linear map with keys `<module>.<base>`, builds a map from base name to the one module that has it, or `"__multi__"`. | One pass. |
+| `mark collided multi` | 4615 | Sets each name of a list to `"__multi__"` in the map. | |
+| `add ctor single variants` | 4642 | Adds the constructors of one type to the single-module map. With the Bool True, or for a collided constructor, the entry is `"__multi__"`. | `list contains` on the collided list for each constructor. |
+| `build ctor single map` | 4652 | Builds the single-module map of constructors over all scoped types that are not single variant aliases. | `is single variant alias` reads the set of the type names: one search for each type. |
+| `add word mod step` | 4663 | Records a word of a function name: sets `<module>.<word>` to `"1"` and the word to the module, or to `"__multi__"` when another module has the word. A `"__builtin__"` word stays. | |
+| `add word mod one` | 4670 | Ignores the empty word. A built-in word is set to `"__builtin__"`. Else reads the previous entry and calls the step. | |
+| `add split ident word mod` | 4677 | Splits an identifier at each `_` and records each word with `add word mod one`. | Walks the characters of the name. |
 | `build builtin word mod map` | 5327 | Records the words of every built-in name (from the arity entries) as `"__builtin__"`. | |
 | `build fn word mod map` | 5333 | Records the words of the base name of every scoped function with its module key. | One pass over the functions. |
-| `ctx own` | 5382 | Gives field 1 of `ModCtx`: the own modules. | |
-| `ctx direct` | 5379 | Gives field 2: the direct imports. | |
-| `ctx trans` | 5376 | Gives field 3: the transitive imports. | |
+| `ctx own` | 4760 | Gives field 1 of `ModCtx`: the own modules. | |
+| `ctx direct` | 4757 | Gives field 2: the direct imports. | |
+| `ctx trans` | 4754 | Gives field 3: the transitive imports. | |
 | `ctx vis set` | 5393 | Gives field 4: the set of visible modules. | |
-| `ctx type bst` | 5341 | Gives field 5: the type map. | |
-| `ctx type single` | 5396 | Gives field 6: the single-module map of types. | |
-| `ctx ctor bst` | 5622 | Gives field 7: the constructor map. | |
-| `ctx ctor single` | 5625 | Gives field 8: the single-module map of constructors. | |
-| `ctx fn bst` | 5662 | Gives field 9: the function map. | |
-| `ctx field bst` | 5665 | Gives field 10: the field map. | |
-| `ctx field single` | 5756 | Gives field 11: the single-module map of fields. | |
-| `ctx ff single` | 5653 | Gives field 12: the single-module map of functions and fields. | |
+| `ctx type bst` | 4689 | Gives field 5: the type map. | |
+| `ctx type single` | 4771 | Gives field 6: the single-module map of types. | |
+| `ctx ctor bst` | 4975 | Gives field 7: the constructor map. | |
+| `ctx ctor single` | 4978 | Gives field 8: the single-module map of constructors. | |
+| `ctx fn bst` | 5004 | Gives field 9: the function map. | |
+| `ctx field bst` | 5007 | Gives field 10: the field map. | |
+| `ctx field single` | 5069 | Gives field 11: the single-module map of fields. | |
+| `ctx ff single` | 5001 | Gives field 12: the single-module map of functions and fields. | |
 | `ctx word mod` | 5706 | Gives field 13: the word-to-module map. | |
-| `lookup all mod keys bst` | 5350 | Same as `lookup all mod keys`, with an `RNameMap String` in place of the linear map. | One map lookup for each module. |
-| `lookup all mod keys bst step` | 5344 | Goes on with `lookup all mod keys bst`; adds the value found when it is not `""`. | |
-| `lookup in ctx scope` | 5385 | Looks up an identifier in the own modules of a `ModCtx`, then calls tier 1. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: An own hit: gives the first one. None: looks in the direct imports and calls tier 2. Then: No hit so far: looks in the transitive imports, then in `prelude.<ident>`. Else gives the hit. | Uses the lists stored in the context; no walk of the alias list. |
+| `lookup all mod keys bst` | 4698 | Same as `lookup all mod keys`, with an `RNameMap String` in place of the linear map. | One map lookup for each module. |
+| `lookup all mod keys bst step` | 4692 | Goes on with `lookup all mod keys bst`; adds the value found when it is not `""`. | |
+| `lookup in ctx scope` | 4763 | Looks up an identifier in the own modules of a `ModCtx`, then calls tier 1. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: An own hit: gives the first one. None: looks in the direct imports and calls tier 2. Then: No hit so far: looks in the transitive imports, then in `prelude.<ident>`. Else gives the hit. | Uses the lists stored in the context; no walk of the alias list. |
 
 ## A name said with the module that brings it (FR-COMP-032) (lines 6529-7489)
 
@@ -1112,132 +1114,132 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `name through module` | 5372 | Takes a qualified name `<module>.<name>`, the aliases and a map. Gives the entry of the nearest module that `<module>` exports and that has the name, or `""`. | Limit: 3 steps. |
-| `through hops` | 5356 | Gives `""` when no step is left or the identifier has a dot. Else finds the modules the current ones export (renames expanded, current ones removed) and calls `through hop next`. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: No next module: `""`. Else looks up the identifier in the next modules and calls `through pick` with the tier result. Then: No hit: one more step from the next modules. A hit: the hit (it can be `__ambiguous__.<name>`). | Walks of the alias list for each step. |
-| `resolve one type ident ctx` | 5399 | Resolves one type word with a `ModCtx`. A word without a capital first letter, or a type variable, stays. A type that no module this one sees declares is a built-in type, else not imported (`builtin tier type`). In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Dotted name: its entry in the type map, else `name through module`, else the name. Plain: reads the single-module map and calls `resolve one type single dispatch`. Then: Takes a type name and its entry in the single-module map. No entry: the name. `"__multi__"`: the scope lookup, or `"__unimported__." + name`. One module: the name when the module is visible, else `"__unimported__." + name`. | `expand mod alias` walks the alias list for a dotted word. |
-| `is type var` | 5412 | A one-letter type is a type variable (the grammar). | |
+| `name through module` | 4723 | Takes a qualified name `<module>.<name>`, the aliases and a map. Gives the entry of the nearest module that `<module>` exports and that has the name, or `""`. | Limit: 3 steps. |
+| `through hops` | 4707 | Gives `""` when no step is left or the identifier has a dot. Else finds the modules the current ones export (renames expanded, current ones removed) and calls `through hop next`. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: No next module: `""`. Else looks up the identifier in the next modules and calls `through pick` with the tier result. Then: No hit: one more step from the next modules. A hit: the hit (it can be `__ambiguous__.<name>`). | Walks of the alias list for each step. |
+| `resolve one type ident ctx` | 4774 | Resolves one type word with a `ModCtx`. A word without a capital first letter, or a type variable, stays. A type that no module this one sees declares is a built-in type, else not imported (`builtin tier type`). In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Dotted name: its entry in the type map, else `name through module`, else the name. Plain: reads the single-module map and calls `resolve one type single dispatch`. Then: Takes a type name and its entry in the single-module map. No entry: the name. `"__multi__"`: the scope lookup, or `"__unimported__." + name`. One module: the name when the module is visible, else `"__unimported__." + name`. | `expand mod alias` walks the alias list for a dotted word. |
+| `is type var` | 4782 | A one-letter type is a type variable (the grammar). | |
 | `builtin tier type` | 5417 | Comment: a type name no module this one sees declares is a built-in type (the last tier, ADR-0033 rule 2), else the type of a module not imported. | |
 | `builtin tier ctor` | 5423 | The same for a constructor. | |
-| `rewrite type str loop ctx` | 5438 | Walks a type string and replaces each identifier by its resolved name (`ModCtx` version). | Tail call. Joins strings at each step, one character at a time outside identifiers. |
-| `rewrite type str ctx` | 5450 | Rewrites a type string from position 0. | |
-| `rewrite type str list ctx` | 5454 | Rewrites each type string of a list. | Waits for the call: `[...] :: (rewrite type str list ctx ts ...)`. Short list (parameter types). |
-| `resolve ctor ident ctx` | 5628 | Resolves a constructor name with a `ModCtx`: expands the module alias and looks it up in scope; a constructor that no module this one sees declares is a built-in one, else not imported (`builtin tier ctor`). In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Dotted name: scope lookup, direct entry, `name through module`, then `resolve ctor dot fallback`. Plain: the single-module map and `resolve ctor single dispatch`. Then: Same rule as `resolve one type single dispatch`, for a constructor and the constructor maps. | |
-| `rewrite pat ctx` | 5639 | Rewrites the constructor names inside a pattern (`ModCtx` version). | Recursion on the pattern tree. |
-| `rewrite pat list ctx` | 5648 | Rewrites each pattern of a list. | Waits for the call: `[...] :: (rewrite pat list ctx ps ...)`. |
-| `lookup mod fn or field ctx` | 5674 | Gives the entry of `<module>.<base>` in the function map, else in the field map, else `""`. | |
-| `lookup all mod fn or field ctx` | 5687 | Collects that entry for each module of a list, without duplicates. | |
-| `lookup all mod ff ctx step` | 5681 | Goes on with `lookup all mod fn or field ctx`; adds the value found when it is not `""`. | |
-| `lookup scoped fn or field ctx` | 5693 | Gives the name a function or field has in the scope of a `ModCtx`, or `""`. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Takes a base name and its entry in the function-or-field single map. No entry: tier 3. `"__multi__"`: the own modules, then tier 1. One module: the name when the module is visible, else tier 3. Then: An own hit: gives the first one. None: looks in the direct imports and calls tier 2. Then: No hit so far: looks in the transitive imports, then the prelude, then tier 3. Else gives the hit. | |
-| `lookup scoped ff t3` | 5668 | No hit: gives the name when it is a built-in function of the registry or an internal form, else `""`. A hit: the hit. | |
+| `rewrite type str loop ctx` | 4810 | Walks a type string and replaces each identifier by its resolved name (`ModCtx` version). | Tail call. Joins strings at each step, one character at a time outside identifiers. |
+| `rewrite type str ctx` | 4822 | Rewrites a type string from position 0. | |
+| `rewrite type str list ctx` | 4826 | Rewrites each type string of a list. | Waits for the call: `[...] :: (rewrite type str list ctx ts ...)`. Short list (parameter types). |
+| `resolve ctor ident ctx` | 4981 | Resolves a constructor name with a `ModCtx`: expands the module alias and looks it up in scope; a constructor that no module this one sees declares is a built-in one, else not imported (`builtin tier ctor`). In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Dotted name: scope lookup, direct entry, `name through module`, then `resolve ctor dot fallback`. Plain: the single-module map and `resolve ctor single dispatch`. Then: Same rule as `resolve one type single dispatch`, for a constructor and the constructor maps. | |
+| `rewrite pat ctx` | 4987 | Rewrites the constructor names inside a pattern (`ModCtx` version). | Recursion on the pattern tree. |
+| `rewrite pat list ctx` | 4996 | Rewrites each pattern of a list. | Waits for the call: `[...] :: (rewrite pat list ctx ps ...)`. |
+| `lookup mod fn or field ctx` | 5016 | Gives the entry of `<module>.<base>` in the function map, else in the field map, else `""`. | |
+| `lookup all mod fn or field ctx` | 5029 | Collects that entry for each module of a list, without duplicates. | |
+| `lookup all mod ff ctx step` | 5023 | Goes on with `lookup all mod fn or field ctx`; adds the value found when it is not `""`. | |
+| `lookup scoped fn or field ctx` | 5035 | Gives the name a function or field has in the scope of a `ModCtx`, or `""`. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Takes a base name and its entry in the function-or-field single map. No entry: tier 3. `"__multi__"`: the own modules, then tier 1. One module: the name when the module is visible, else tier 3. Then: An own hit: gives the first one. None: looks in the direct imports and calls tier 2. Then: No hit so far: looks in the transitive imports, then the prelude, then tier 3. Else gives the hit. | |
+| `lookup scoped ff t3` | 5010 | No hit: gives the name when it is a built-in function of the registry or an internal form, else `""`. A hit: the hit. | |
 | `ident has word part` | 8780 | True when `word` is the whole name or one of its words between underscores (start, middle or end). | |
 | `fn map has vis word part` | 8784 | True when a key of the linear function map belongs to a visible module and its base name has the word as a part. | Walks the whole function map. |
 | `mod list has word part` | 5709 | True when the word map has `<module>.<word>` for a module of the list. | |
 | `scope has word part dispatch` | 5715 | Takes the word's entry in the word map. No entry: False. `"__builtin__"`: True. `"__multi__"`: checks the own, direct, transitive and prelude modules. One module: True when it is visible. | The function map parameter is not used. |
 | `scope has word part ctx` | 5724 | True when a word is part of a function name that is in scope. | |
-| `compute mod ctx` | 4911 | Takes a module, the aliases and a base `ModCtx`. Gives a `ModCtx` with the module's own, direct and transitive modules, the nine maps of the base, the tree of words of the names of the program (`build prep trie`, made once in `init ctx`), and the modules its prefixes name (`module prefixes of`, 1.1.38). | |
-| `module prefixes of` | 4804 | The modules the prefixes written in a module name: its import aliases (`import inner as i`: `i` is `inner`), from the list `expand mod alias` reads (keys `<module>.<alias>`). The reader resolves `i.inner value` by it; up to 1.1.37 only the rewrite after the reading knew the alias (FINDINGS E18). | Tail call over the aliases, once a module. |
-| `ctx prefixes` | 4810 | The thirteenth field of `ModCtx`: those prefixes. | |
+| `compute mod ctx` | 4838 | Takes a module, the aliases and a base `ModCtx`. Gives a `ModCtx` with the module's own, direct and transitive modules, the nine maps of the base, the tree of words of the names of the program (`build prep trie`, made once in `init ctx`), and the modules its prefixes name (`module prefixes of`, 1.1.38). | |
+| `module prefixes of` | 4731 | The modules the prefixes written in a module name: its import aliases (`import inner as i`: `i` is `inner`), from the list `expand mod alias` reads (keys `<module>.<alias>`). The reader resolves `i.inner value` by it; up to 1.1.37 only the rewrite after the reading knew the alias (FINDINGS E18). | Tail call over the aliases, once a module. |
+| `ctx prefixes` | 4737 | The thirteenth field of `ModCtx`: those prefixes. | |
 | `ctx module of`, `module of first part` | 4815 | The module a written prefix names: its first part through the prefixes of the module, the rest as written; a prefix that is no alias is the module. | One map search. |
 | `ctx for function` | 5486 | The context of a module for one function: the names of the program whose words all are words of the function (`arities for wset` on the tree), read by `unimported join`; of those, the ones the module sees (`names in scope`), then the built-ins with words of the function (`builtin arity trie`), read by `scope join` and `scope name run`. | Up to the 1.1.26 source each call head was looked up in every name of the program and each module read every name to find its scope: 2 000 functions of one family took 14.5 s to parse (0.4 s on 1.1.25), 400 modules 5.8 s, 2 000 functions with alternatives 5.0 s (FINDINGS B28). |
 | `builtin arity trie` | 5475 | `idem ::`: the built-in names (`builtin arity entries`) by the words of their names, made once. | |
-| `lookup mod ctx cache` | 5500 | Looks for a module in the cache list. Gives `(True, ctx)` or `(False, an empty ModCtx)`. | Walks the cache (one entry for each module). |
-| `get or compute mod ctx step` | 5494 | Found: gives the context and the cache. Not found: computes the context and adds it to the cache. | Put-back in front of a parameter list: `[ModCtxEntry m c1] :: cache`. |
-| `get or compute mod ctx` | 5507 | Gives the `ModCtx` of a module and the cache, computing the context when the cache does not have it. | |
+| `lookup mod ctx cache` | 4855 | Looks for a module in the cache list. Gives `(True, ctx)` or `(False, an empty ModCtx)`. | Walks the cache (one entry for each module). |
+| `get or compute mod ctx step` | 4849 | Found: gives the context and the cache. Not found: computes the context and adds it to the cache. | Put-back in front of a parameter list: `[ModCtxEntry m c1] :: cache`. |
+| `get or compute mod ctx` | 4862 | Gives the `ModCtx` of a module and the cache, computing the context when the cache does not have it. | |
 | `is in ctx sp set` | 5656 | True when a name needs scope resolution: several modules have it, or one module that is not visible: alternatives on the entry of the function-or-field single map (`""`: False; `"__multi__"`: True; 1.1.12 joins `is in ctx sp step`). | |
-| `resolve lower ident` | 5729 | Resolves a lower-case name. A local stays. A name without a dot that does not need scope resolution stays. Else expands the module alias and calls the step. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Dotted name: the function map, the field map, `name through module` on each, else the name. A name that `head as written` changes: that result. Else the scope lookup and the plain fallback. Then: No hit: a reserved word stays; a name that some module has, and that is not a word of a name in scope, becomes `"__unimported__." + name`; else the name. A hit: the hit. | `list contains` on the locals. The last parameter is not used. |
-| `resolve field str` | 5759 | Resolves a field name: expands the module alias and calls the step. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Dotted name: its entry in the field map, or the name. Plain: the field single map and `resolve field single dispatch`. Then: Same rule as `resolve one type single dispatch`, for a field and the field maps. | |
-| `lookup any unimported ff` | 5831 | Gives `"__unimported__." + base` when some module has the name, else `""`. | |
-| `unimported join` | 5173 | A call whose name no module this one sees has: read with the functions of the program whose words are words of the function (the tree of words of the context), the longer name first, starting at the head; a name that a module not seen has gives `__unimported__.<name>`, an error that says the module is not imported. | |
-| `rewrite rec update args` | 5769 | Rewrites the arguments of a record update: each field name string is resolved, each value expression is rewritten. | Waits for the call: `[EStr f_canon, val_r] :: (...)` and `[...] :: (...)`. Short list. |
-| `collect lambda param strs` | 4343 | Adds the parameter names of a lambda (every `EStr` argument but the last argument) to the locals, through `expand lambda param names`. | `(names) :: acc` in front of the accumulator. |
-| `rewrite lambda args` | 5749 | Keeps the parameters of a lambda and rewrites its last argument, the body. | Waits for the call: `[p] :: (rewrite lambda args rest ...)`. Short list. |
-| `rewrite call expr` | 5878 | Rewrites a call. `__lambda__`: adds the parameters to the locals and rewrites the body. `__record_update__`: rewrites the base and the fields. A capital head: resolves the constructor. A local head: `local head call`. Else expands the module alias and calls `rewrite call lower`. | `[base_r] :: (rewrite rec update args ...)`. `list contains` on the locals. |
-| `rewrite call scoped` | 5903 | A call read in the scope where it is written (ADR-0031, FR-COMP-012 point 3): when `scope join` finds a name of several words in scope, the call is that whole name, resolved to its module, with its operands rewritten; else the earlier rules of the module pass. | |
+| `resolve lower ident` | 5043 | Resolves a lower-case name. A local stays. A name without a dot that does not need scope resolution stays. Else expands the module alias and calls the step. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Dotted name: the function map, the field map, `name through module` on each, else the name. A name that `head as written` changes: that result. Else the scope lookup and the plain fallback. Then: No hit: a reserved word stays; a name that some module has, and that is not a word of a name in scope, becomes `"__unimported__." + name`; else the name. A hit: the hit. | `list contains` on the locals. The last parameter is not used. |
+| `resolve field str` | 5072 | Resolves a field name: expands the module alias and calls the step. In one function with alternatives since 1.1.8 (FR-COMP-038 AC 17); its steps: Dotted name: its entry in the field map, or the name. Plain: the field single map and `resolve field single dispatch`. Then: Same rule as `resolve one type single dispatch`, for a field and the field maps. | |
+| `lookup any unimported ff` | 5129 | Gives `"__unimported__." + base` when some module has the name, else `""`. | |
+| `unimported join` | 5104 | A call whose name no module this one sees has: read with the functions of the program whose words are words of the function (the tree of words of the context), the longer name first, starting at the head; a name that a module not seen has gives `__unimported__.<name>`, an error that says the module is not imported. | |
+| `rewrite rec update args` | 5077 | Rewrites the arguments of a record update: each field name string is resolved, each value expression is rewritten. | Waits for the call: `[EStr f_canon, val_r] :: (...)` and `[...] :: (...)`. Short list. |
+| `collect lambda param strs` | 3694 | Adds the parameter names of a lambda (every `EStr` argument but the last argument) to the locals, through `expand lambda param names`. | `(names) :: acc` in front of the accumulator. |
+| `rewrite lambda args` | 5062 | Keeps the parameters of a lambda and rewrites its last argument, the body. | Waits for the call: `[p] :: (rewrite lambda args rest ...)`. Short list. |
+| `rewrite call expr` | 5162 | Rewrites a call. `__lambda__`: adds the parameters to the locals and rewrites the body. `__record_update__`: rewrites the base and the fields. A capital head: resolves the constructor. A local head: `local head call`. Else expands the module alias and calls `rewrite call lower`. | `[base_r] :: (rewrite rec update args ...)`. `list contains` on the locals. |
+| `rewrite call scoped` | 5197 | A call read in the scope where it is written (ADR-0031, FR-COMP-012 point 3): when `scope join` finds a name of several words in scope, the call is that whole name, resolved to its module, with its operands rewritten; else the earlier rules of the module pass. | |
 | `head reading` | 5953 | The reading of the module pass with a word of the language at the head (`agent`, `send`, `not`) taken as an operand is no reading: the word heads its own form. It still begins a longer name (`not empty`). | |
 | `scope join` | 5942 | Joins the words of a call with the names the module sees (`ctx scope names`, those of the function only: `ctx for function`) and its locals, by template; gives the resolved name and the operands when the name has two words or more, its arity matches and the shape fits. | One extraction over the names in scope. |
-| `names in scope` | 5926 | The functions of the program (`scope name entries`: base name, arity, template) that resolve from a module; kept in the last field of `ModCtx`, once per module. | |
-| `rewrite call lower` | 5221 | Rewrites a call with a lower-case head that the reader did not take (`rewrite call scoped`). Dotted head: the name in that module (`lookup mod fn or field ctx`, `finish qual mod call`); the reader has joined the words of a name of the module by its templates (`rd qualified entries`). Else the name in scope (`finish scoped mod call`). | |
-| `finish qual mod call` | 5848 | No name resolved: the call as written with rewritten arguments. Else a call of the resolved name with the arguments left, rewritten. | |
-| `finish scoped mod call` | 5836 | No name resolved: a reserved word keeps the call as written; else `try consume unimported words` and `finish unimp mod call`. A resolved name with a dot: a call of it with the arguments left. Without a dot: the head as written, the consumed words and the arguments left. | `consumed_words :: (rewrite arg list rem_args ...)`. |
-| `finish unimp mod call` | 5806 | No unimported name: the call as written. Else: the call as written when the head is a word of a name in scope; else a call of `__unimported__.<name>` with the arguments left. | |
-| `rewrite expr` | 6009 | Rewrites an expression with resolved names. A variable: constructor or lower-case resolution. A call: `rewrite call expr`. A block: `rewrite stmt list`. A `where`: adds the bound names to the locals. `not`: `rewrite not join`. Any other node: `expr map kids` with itself. | Recursion on the expression tree. |
+| `names in scope` | 6021 | The functions of the program (`scope name entries`: base name, arity, template) that resolve from a module; kept in the last field of `ModCtx`, once per module. | |
+| `rewrite call lower` | 5152 | Rewrites a call with a lower-case head that the reader did not take (`rewrite call scoped`). Dotted head: the name in that module (`lookup mod fn or field ctx`, `finish qual mod call`); the reader has joined the words of a name of the module by its templates (`rd qualified entries`). Else the name in scope (`finish scoped mod call`). | |
+| `finish qual mod call` | 5146 | No name resolved: the call as written with rewritten arguments. Else a call of the resolved name with the arguments left, rewritten. | |
+| `finish scoped mod call` | 5134 | No name resolved: a reserved word keeps the call as written; else `try consume unimported words` and `finish unimp mod call`. A resolved name with a dot: a call of it with the arguments left. Without a dot: the head as written, the consumed words and the arguments left. | `consumed_words :: (rewrite arg list rem_args ...)`. |
+| `finish unimp mod call` | 5094 | No unimported name: the call as written. Else: the call as written when the head is a word of a name in scope; else a call of `__unimported__.<name>` with the arguments left. | |
+| `rewrite expr` | 6101 | Rewrites an expression with resolved names. A variable: constructor or lower-case resolution. A call: `rewrite call expr`. A block: `rewrite stmt list`. A `where`: adds the bound names to the locals. `not`: `rewrite not join`. Any other node: `expr map kids` with itself. | Recursion on the expression tree. |
 | `rewrite not join` | 6003 | `not` and the words after it (`words after not`) joined in the scope of the module (`scope join`): a call of the name, else `ENot` of the rewritten operand. | |
-| `rewrite expr list` | 5745 | Rewrites each expression of a list with `map`. | |
-| `rewrite arg list` | 5797 | Comment (ColdGrid report 2026-11-19, case 3): words among the arguments that together name a function in scope (`vkd capabilities`) are that one name; none is looked up alone. The words stay as written; the later pass joins the name. Else rewrites each argument. | Waits for the call in both clauses: `([EVar w] :: (list take rest k)) :: (rewrite arg list (list drop rest k) ...)` and `[...] :: (rewrite arg list rest ...)`. Calls `arg name words` twice (guard and body). Short list. |
+| `rewrite expr list` | 5058 | Rewrites each expression of a list with `map`. | |
+| `rewrite arg list` | 5090 | Comment (ColdGrid report 2026-11-19, case 3): words among the arguments that together name a function in scope (`vkd capabilities`) are that one name; none is looked up alone. The words stay as written; the later pass joins the name. Else rewrites each argument. | Waits for the call in both clauses: `([EVar w] :: (list take rest k)) :: (rewrite arg list (list drop rest k) ...)` and `[...] :: (rewrite arg list rest ...)`. Calls `arg name words` twice (guard and body). Short list. |
 | `scope name run` | 5780 | How many words after a word make with it the longest name of a function in scope (ADR-0031 rule 3, no limit); 0 for none. Read by `rewrite arg list`. | One walk over the words, stopping when no name in scope starts with them. |
 | `is scoped pipe var target` | 5972 | True when the right side `v` of a pipe statement is a variable to bind: a local, or a name not in scope, or a name the later statements mention. False for `echo`, a capital name, a dotted name, a standard built-in. | `stmt list mentions var` walks the rest of the block. |
-| `rewrite stmt list` | 5979 | Rewrites the statements of a block. A `let`, a `mut` and a pipe into a variable add the name to the locals for the statements after. | Waits for the call: `[stmt] :: (rewrite stmt list ss ...)` in every clause. `[v] :: locals` in front of a parameter list. Depth: the number of statements. |
-| `rewrite where list` | 5996 | Rewrites the expression of each `where` binding. | Waits for the call: `[WhereBind ...] :: (...)`. |
-| `rewrite fn cases` | 6025 | Rewrites each clause of a function: the patterns, then the guards and the body with the pattern variables as locals. | Waits for the call: `[FnCase ...] :: (rewrite fn cases cs ...)`. Depth: the number of clauses. |
-| `rewrite variants ctx` | 5511 | Rewrites the argument types of each variant. | Waits for the call: `[TypeVariant ...] :: (...)`. |
-| `rewrite fields ctx` | 5516 | Gives each field its final name (`canon scoped name`) and its rewritten type. | Waits for the call: `[TypeField ...] :: (...)`. |
-| `rewrite and merge types step` | 5522 | Rewrites one type and merges it into the accumulator with `merge type def seen`, with the set `seen` of the names already merged; adds the name to the set. With the Bool True the type name is resolved as a type word; with False it gets its final name from the collided list. | Mutual tail recursion with `rewrite and merge types cached`. |
-| `rewrite and merge types cached` | 5534 | Walks the scoped types. Skips single variant aliases. Reuses the `ModCtx` of the previous type when the module is the same; else gets it from the cache. Gives the merged type definitions and the cache. | `is single variant alias` reads the set of the type names: one search for each type. |
-| `merge fn def scoped fast` | 4695 | Adds a function definition to a reversed list. A new name: added. A name seen, with constructor cases and an extensible definition: the definition is updated. A name seen, from a library (not the two error names): dropped. Else added. | `[FnDef ...] :: rev_acc` in front of a parameter list. `has extensible fn def` and `update fn def` take the whole list. |
-| `rewrite scoped fn` | 6034 | Rewrites one function: final name, parameter types, return type, clauses. | Called once for each function; it is not part of the chain of last calls. |
-| `opaque errors of fn` | 6145 | The opaque-type errors of the clauses of a rewritten function (`opaque violations`). | |
-| `rewrite env mod ctx` | 6164 | `get or compute mod ctx` with the aliases and the base context of the `RRewriteEnv`. | |
-| `rewrite and merge fn step` | 6153 | Rewrites one function (`rewrite scoped fn`), merges it, adds the opaque-type errors of its clauses, and goes on with `rewrite and merge fns next`. | Its last act is a call, and every function of the walk has at most eight parameters, so no call waits for the next (a call to a function of more than eight parameters is not replaced by its callee: up to 1.0.67 the walk had one waiting level for each function of the program, each holding the list of the functions so far, and the list was copied at each function). `rev_acc` is a parameter of its own: a pair matched in the parameters holds its list while the body runs. |
-| `rewrite and merge fn step pair` | 6160 | `rewrite and merge fn step` with the `ModCtx` and the cache given as the pair `get or compute mod ctx` gives. | Its only act is that call. |
-| `rewrite and merge fns next` | 6149 | Takes the pair (functions so far, their names) apart and goes on with `rewrite and merge fns cached`. | Its only act is that call: the pair is gone before the list is used again. |
-| `rewrite and merge fns cached` | 6168 | Walks the scoped functions. Reuses the `ModCtx` of the previous function when the module is the same; else gets it from the cache. Gives the merged definitions in source order. | `list reverse` once at the end. |
+| `rewrite stmt list` | 6057 | Rewrites the statements of a block. A `let`, a `mut` and a pipe into a variable add the name to the locals for the statements after. | Waits for the call: `[stmt] :: (rewrite stmt list ss ...)` in every clause. `[v] :: locals` in front of a parameter list. Depth: the number of statements. |
+| `rewrite where list` | 6074 | Rewrites the expression of each `where` binding. | Waits for the call: `[WhereBind ...] :: (...)`. |
+| `rewrite fn cases` | 6164 | Rewrites each clause of a function: the patterns, then the guards and the body with the pattern variables as locals. | Waits for the call: `[FnCase ...] :: (rewrite fn cases cs ...)`. Depth: the number of clauses. |
+| `rewrite variants ctx` | 4866 | Rewrites the argument types of each variant. | Waits for the call: `[TypeVariant ...] :: (...)`. |
+| `rewrite fields ctx` | 4871 | Gives each field its final name (`canon scoped name`) and its rewritten type. | Waits for the call: `[TypeField ...] :: (...)`. |
+| `rewrite and merge types step` | 4877 | Rewrites one type and merges it into the accumulator with `merge type def seen`, with the set `seen` of the names already merged; adds the name to the set. With the Bool True the type name is resolved as a type word; with False it gets its final name from the collided list. | Mutual tail recursion with `rewrite and merge types cached`. |
+| `rewrite and merge types cached` | 4891 | Walks the scoped types. Skips single variant aliases. Reuses the `ModCtx` of the previous type when the module is the same; else gets it from the cache. Gives the merged type definitions and the cache. | `is single variant alias` reads the set of the type names: one search for each type. |
+| `merge fn def scoped fast` | 4049 | Adds a function definition to a reversed list. A new name: added. A name seen, with constructor cases and an extensible definition: the definition is updated. A name seen, from a library (not the two error names): dropped. Else added. | `[FnDef ...] :: rev_acc` in front of a parameter list. `has extensible fn def` and `update fn def` take the whole list. |
+| `rewrite scoped fn` | 6173 | Rewrites one function: final name, parameter types, return type, clauses. | Called once for each function; it is not part of the chain of last calls. |
+| `opaque errors of fn` | 6321 | The opaque-type errors of the clauses of a rewritten function (`opaque violations`). | |
+| `rewrite env mod ctx` | 6340 | `get or compute mod ctx` with the aliases and the base context of the `RRewriteEnv`. | |
+| `rewrite and merge fn step` | 6329 | Rewrites one function (`rewrite scoped fn`), merges it, adds the opaque-type errors of its clauses, and goes on with `rewrite and merge fns next`. | Its last act is a call, and every function of the walk has at most eight parameters, so no call waits for the next (a call to a function of more than eight parameters is not replaced by its callee: up to 1.0.67 the walk had one waiting level for each function of the program, each holding the list of the functions so far, and the list was copied at each function). `rev_acc` is a parameter of its own: a pair matched in the parameters holds its list while the body runs. |
+| `rewrite and merge fn step pair` | 6336 | `rewrite and merge fn step` with the `ModCtx` and the cache given as the pair `get or compute mod ctx` gives. | Its only act is that call. |
+| `rewrite and merge fns next` | 6325 | Takes the pair (functions so far, their names) apart and goes on with `rewrite and merge fns cached`. | Its only act is that call: the pair is gone before the list is used again. |
+| `rewrite and merge fns cached` | 6344 | Walks the scoped functions. Reuses the `ModCtx` of the previous function when the module is the same; else gets it from the cache. Gives the merged definitions in source order. | `list reverse` once at the end. |
 | `add split ident words set` | 3168 | Splits an identifier at each `_` and adds each word to a set. | |
 | `add ident words set` | 3180 | Adds the words of the base name of an identifier to a set. The empty name adds nothing. | |
-| `ident words all in set loop` | 4808 | True when every word of an identifier (split at `_`) is in the set. | Not a tail call at each `_` (the recursive call is inside `and`). |
-| `ident words all in set` | 4819 | False for the empty name; else calls the loop from position 0. | |
+| `ident words all in set loop` | 4181 | True when every word of an identifier (split at `_`) is in the set. | Not a tail call at each `_` (the recursive call is inside `and`). |
+| `ident words all in set` | 4192 | False for the empty name; else calls the loop from position 0. | |
 | `collect expr ident words set` | 3197 | Adds to a set every word an expression names: the words of variables and call heads, and `not` and `out`, and for each operator the word it is in a declared name (`op word`). | Recursion on the expression tree. |
 | `collect expr list ident words set` | 3186 | Does that for a list of expressions. | |
 | `collect stmt list ident words set` | 3190 | Does that for the statements of a block. | |
-| `collect cases words set` | 3208 | Does that for the guards and the body of each clause. | |
-| `is root scoped fn` | 4780 | True for a scoped function with its Bool field False (not from a library), and for a library function with a special top name. | |
-| `collect root words set` | 4789 | Adds the words of the clauses of every root function to a set. | |
-| `collect root words set step` | 4785 | Adds the words of one function's clauses and goes on. | |
-| `expand reachable words set pass` | 4826 | One pass over the scoped functions. A library function not reached yet, whose name words are all in the set, is marked reached (`<module>:<name>`) and the words of its clauses are added. Gives the set, a flag "changed" and the reached set. Comment: `reached` holds module and name, since two modules may each have a function of one name. | One pass over all functions. |
-| `expand reachable words set fix` | 4837 | Repeats the pass until a pass changes nothing. Gives the reached set. | Each round walks all the functions; the number of rounds is not bounded in the code. |
-| `filter reachable scoped fns` | 4842 | Keeps the root functions and the library functions that are reached. | Waits for the call: `[sf] :: (filter reachable scoped fns sfs reached)` and `[ScopedFn ...] :: (...)`. Depth: the number of functions of the program and its libraries. |
-| `has any user fn` | 4770 | True when a scoped function has its Bool field False. | |
-| `has any lib fn` | 4775 | True when a scoped function has its Bool field True. | |
-| `marker words set` | 4805 | Gives the set of the words `cpuvariant` and `idemmark`; a variant number `v<k>` after one of them is in the set for any k (`word in set`, 1.1.36, FINDINGS E23; up to 1.1.35 the set held `v0` to `v16`). Comment (report of Vonkeep, 2026-11-22): an `arch ::` function `f` of a library has its variants in `f_cpuvariant_v<k>` and its marker in `f_cpuvariant_v0`; an `idem ::` function has `f_idemmark_v0`. No body names those words, so they are in the set from the start. Without them a library's `arch ::` function was built as its portable definition only, and its `idem ::` function as an ordinary one. | Limit: variants up to `v16`. |
-| `str list to word set` | 4796 | Adds each string of a list to a set. | |
-| `prune unreachable lib fns` | 4850 | When the list has both program and library functions, removes the library functions the program does not reach by the words of its names. Else gives the list as it came. | |
-| `merge plain scoped types` | 4760 | Merges the type definition of each scoped type into the accumulator with `merge type def seen`, with the set of the names merged so far. | |
-| `merge plain scoped fns fast` | 4714 | Merges each scoped function with `merge fn def scoped fast` and goes on through `merge plain scoped fns next`; gives the definitions in source order. | `list reverse` once at the end. The list and the set of names are two parameters. |
-| `merge plain scoped fns next` | 4706 | Takes the pair `merge fn def scoped fast` gives apart and goes on with `merge plain scoped fns fast`. | Its only act is that call. |
-| `merge plain scoped fns` | 4719 | Calls the fast version with an empty list and an empty set. | The second parameter is not used. |
-| `collect field base names` | 4351 | Adds the base name of each field to a set. | |
-| `collect typedef field names` | 8790 | Does that for every type definition of a list. | |
-| `collect scoped type field names` | 4356 | Does that for every scoped type of a list. | |
-| `collect fndef base names` | 8795 | Adds the base name of each function definition to a set. | |
-| `collect scoped fn base names` | 4361 | Adds the base name of each scoped function to a set. | |
-| `expr mentions var` | 4088 | True when an expression names the target: as a variable (or the base of a subscript name), a call head, the target of an index assignment, or inside its children. The right side of a pipe into a variable is not counted. | Recursion on the expression tree. |
-| `expr list mentions var` | 4082 | True when an expression of the list mentions the target. | |
-| `stmt list mentions var` | 4100 | True when a statement of the list mentions the target. | Not a tail call (the recursive call is inside `or`). Depth: the number of statements. |
-| `should encode base underscores` | 4366 | Whether the underscores of a base name are encoded at a use. False when: no underscore; starts with `__` or `:`; a subscript name (`a_ij`) on a capital name or a tensor base (`is tensor base`); since 1.1.29 a built-in is no exception (ADR-0033 rule 5). True for a local (spelled as its binder) and for every other name, a field too (up to 1.1.27 locals and the fields of any type kept their `_`: FINDINGS A71, A72). | |
-| `should encode ident underscores` | 4374 | False for `_`, `__`, `___`, a capital name, a name that starts with `__` or `:`. Else the rule of the base name. | |
-| `encode ident underscores` | 4434 | A local spelled as written (`bind spelling`) stays so. Gives the identifier with its literal underscores encoded (`encode literal underscores`) when the rule says so; a read of a tensor with one subscript after a local (`one letter read at`) is `a__S__k`. A dotted name keeps its module prefix. | |
-| `one letter read at` | 4418 | Comment: `a_k`, one subscript letter after a tensor base `a` with no `_` (`is tensor base`), that is not itself a local, is a read of the elements of `a`. Gives the place of the `_`, or -1. | |
-| `is tensor base` | 4412 | What a subscript reads the elements of: a local, or a function of the program (`seed_i`, a function with no parameters). | |
-| `bind spelling` | 4429 | Comment: the name `v = e` or `mut v = e` binds. `a_i` after a tensor base keeps its spelling, so the type checker can say that it writes the elements of `a` (`with tensor name errs`) and its uses find it; any other name is `encode binder`. | |
-| `encode binder` | 4387 | Comment: a name bound by a pattern, a parameter, `=`, `mut`, `where` or `-> v`, and a field: its written `_` is spelled `__U__`, as in a function name, so a joined name (`the size`, `the_size`) never meets it. `_` alone, a capital name and the internal names keep their spelling; `(a,b)` is encoded part by part. | |
-| `encode pat` | 4394 | Encodes the names a pattern binds (`encode binder`). | |
+| `collect cases words set` | 3209 | Does that for the guards and the body of each clause. | |
+| `is root scoped fn` | 4132 | True for a scoped function with its Bool field False (not from a library), and for a library function with a special top name. | |
+| `collect root words set` | 4141 | Adds the words of the clauses of every root function to a set. | |
+| `collect root words set step` | 4137 | Adds the words of one function's clauses and goes on. | |
+| `expand reachable words set pass` | 4199 | One pass over the scoped functions. A library function not reached yet, whose name words are all in the set, is marked reached (`<module>:<name>`) and the words of its clauses are added. Gives the set, a flag "changed" and the reached set. Comment: `reached` holds module and name, since two modules may each have a function of one name. | One pass over all functions. |
+| `expand reachable words set fix` | 4210 | Repeats the pass until a pass changes nothing. Gives the reached set. | Each round walks all the functions; the number of rounds is not bounded in the code. |
+| `filter reachable scoped fns` | 4215 | Keeps the root functions and the library functions that are reached. | Waits for the call: `[sf] :: (filter reachable scoped fns sfs reached)` and `[ScopedFn ...] :: (...)`. Depth: the number of functions of the program and its libraries. |
+| `has any user fn` | 4122 | True when a scoped function has its Bool field False. | |
+| `has any lib fn` | 4127 | True when a scoped function has its Bool field True. | |
+| `marker words set` | 4159 | Gives the set of the words `cpuvariant` and `idemmark`; a variant number `v<k>` after one of them is in the set for any k (`word in set`, 1.1.36, FINDINGS E23; up to 1.1.35 the set held `v0` to `v16`). Comment (report of Vonkeep, 2026-11-22): an `arch ::` function `f` of a library has its variants in `f_cpuvariant_v<k>` and its marker in `f_cpuvariant_v0`; an `idem ::` function has `f_idemmark_v0`. No body names those words, so they are in the set from the start. Without them a library's `arch ::` function was built as its portable definition only, and its `idem ::` function as an ordinary one. | Limit: variants up to `v16`. |
+| `str list to word set` | 4148 | Adds each string of a list to a set. | |
+| `prune unreachable lib fns` | 4223 | When the list has both program and library functions, removes the library functions the program does not reach by the words of its names. Else gives the list as it came. | |
+| `merge plain scoped types` | 4112 | Merges the type definition of each scoped type into the accumulator with `merge type def seen`, with the set of the names merged so far. | |
+| `merge plain scoped fns fast` | 4066 | Merges each scoped function with `merge fn def scoped fast` and goes on through `merge plain scoped fns next`; gives the definitions in source order. | `list reverse` once at the end. The list and the set of names are two parameters. |
+| `merge plain scoped fns next` | 4058 | Takes the pair `merge fn def scoped fast` gives apart and goes on with `merge plain scoped fns fast`. | Its only act is that call. |
+| `merge plain scoped fns` | 4071 | Calls the fast version with an empty list and an empty set. | The second parameter is not used. |
+| `collect field base names` | 3702 | Adds the base name of each field to a set. | |
+| `collect typedef field names` | 9137 | Does that for every type definition of a list. | |
+| `collect scoped type field names` | 3707 | Does that for every scoped type of a list. | |
+| `collect fndef base names` | 9142 | Adds the base name of each function definition to a set. | |
+| `collect scoped fn base names` | 3712 | Adds the base name of each scoped function to a set. | |
+| `expr mentions var` | 3499 | True when an expression names the target: as a variable (or the base of a subscript name), a call head, the target of an index assignment, or inside its children. The right side of a pipe into a variable is not counted. | Recursion on the expression tree. |
+| `expr list mentions var` | 3493 | True when an expression of the list mentions the target. | |
+| `stmt list mentions var` | 3511 | True when a statement of the list mentions the target. | Not a tail call (the recursive call is inside `or`). Depth: the number of statements. |
+| `should encode base underscores` | 3717 | Whether the underscores of a base name are encoded at a use. False when: no underscore; starts with `__` or `:`; a subscript name (`a_ij`) on a capital name or a tensor base (`is tensor base`); since 1.1.29 a built-in is no exception (ADR-0033 rule 5). True for a local (spelled as its binder) and for every other name, a field too (up to 1.1.27 locals and the fields of any type kept their `_`: FINDINGS A71, A72). | |
+| `should encode ident underscores` | 3725 | False for `_`, `__`, `___`, a capital name, a name that starts with `__` or `:`. Else the rule of the base name. | |
+| `encode ident underscores` | 3777 | A local spelled as written (`bind spelling`) stays so. Gives the identifier with its literal underscores encoded (`encode literal underscores`) when the rule says so; a read of a tensor with one subscript after a local (`one letter read at`) is `a__S__k`. A dotted name keeps its module prefix. | |
+| `one letter read at` | 3761 | Comment: `a_k`, one subscript letter after a tensor base `a` with no `_` (`is tensor base`), that is not itself a local, is a read of the elements of `a`. Gives the place of the `_`, or -1. | |
+| `is tensor base` | 3755 | What a subscript reads the elements of: a local, or a function of the program (`seed_i`, a function with no parameters). | |
+| `bind spelling` | 3772 | Comment: the name `v = e` or `mut v = e` binds. `a_i` after a tensor base keeps its spelling, so the type checker can say that it writes the elements of `a` (`with tensor name errs`) and its uses find it; any other name is `encode binder`. | |
+| `encode binder` | 3738 | Comment: a name bound by a pattern, a parameter, `=`, `mut`, `where` or `-> v`, and a field: its written `_` is spelled `__U__`, as in a function name, so a joined name (`the size`, `the_size`) never meets it. `_` alone, a capital name and the internal names keep their spelling; `(a,b)` is encoded part by part. | |
+| `encode pat` | 3745 | Encodes the names a pattern binds (`encode binder`). | |
 | `encode pat expr` | 4403 | The same for the pattern of an alternative, written as an expression. | |
-| `encode lambda args underscores` | 4443 | Encodes the parameters of a lambda (`encode binder`) and its last argument, the body. | Waits for the call: `[p] :: (encode lambda args underscores rest ...)`. Short list. |
-| `encode rec update args underscores` | 4452 | Encodes the value expressions of a record update; the field name strings stay. | Waits for the call: `[EStr fname, val1] :: (...)` and `[...] :: (...)`. Short list. |
+| `encode lambda args underscores` | 3786 | Encodes the parameters of a lambda (`encode binder`) and its last argument, the body. | Waits for the call: `[p] :: (encode lambda args underscores rest ...)`. Short list. |
+| `encode rec update args underscores` | 3795 | Encodes the value expressions of a record update; the field name strings stay. | Waits for the call: `[EStr fname, val1] :: (...)` and `[...] :: (...)`. Short list. |
 | `is encode pipe var target` | 4516 | True when the right side `v` of a pipe statement is a variable to bind, for the encoding pass: a local, a subscript on a local, a name that is neither a field nor a function, or a name the later statements mention. False for `echo`, a capital name, a dotted name, a compiler built-in. | `stmt list mentions var` walks the rest of the block. |
-| `encode expr underscores` | 4546 | Encodes the underscores of the names in an expression. Lambdas and `where` add their names to the locals. Any other node: `expr map kids` with itself. | Recursion on the expression tree. `[base1] :: (encode rec update args underscores ...)`. |
-| `encode expr list underscores` | 4460 | Encodes each expression of a list with `map`. | |
-| `encode let underscores` | 4466 | A statement `v = e`. When `into statement name` gave the name back: `v` is a new name of the block for the statements after. When it gave a mark: the statement gets the mark as its name, and `v` is not added to the locals. | Waits for the call: `[StmtLet ...] :: (encode stmt list underscores ...)`. Comment: what follows reads the tensor. |
-| `encode stmt list underscores` | 4524 | Encodes the statements of a block. A `mut` and a pipe into a variable add the name to the locals for the statements after. A `let` asks `into statement name` whether it is a write of the elements of a tensor and goes on with `encode let underscores`. | Waits for the call: `[stmt] :: (encode stmt list underscores ss ...)` in every clause. `[v] :: locals`. Depth: the number of statements. |
-| `encode guard list underscores` | 4572 | Encodes the condition and the body of each guard. | Waits for the call: `[GuardBranch ...] :: (...)`. |
-| `encode where list underscores` | 4541 | Encodes the expression of each `where` binding. | Waits for the call: `[WhereBind ...] :: (...)`. |
-| `encode fn cases underscores` | 4577 | Encodes the patterns (`encode pat`), then the guards and the body of each clause, with the pattern variables as locals. | Waits for the call: `[FnCase ...] :: (...)`. Depth: the number of clauses. |
+| `encode expr underscores` | 3897 | Encodes the underscores of the names in an expression. Lambdas and `where` add their names to the locals. Any other node: `expr map kids` with itself. | Recursion on the expression tree. `[base1] :: (encode rec update args underscores ...)`. |
+| `encode expr list underscores` | 3803 | Encodes each expression of a list with `map`. | |
+| `encode let underscores` | 3809 | A statement `v = e`. When `into statement name` gave the name back: `v` is a new name of the block for the statements after. When it gave a mark: the statement gets the mark as its name, and `v` is not added to the locals. | Waits for the call: `[StmtLet ...] :: (encode stmt list underscores ...)`. Comment: what follows reads the tensor. |
+| `encode stmt list underscores` | 3867 | Encodes the statements of a block. A `mut` and a pipe into a variable add the name to the locals for the statements after. A `let` asks `into statement name` whether it is a write of the elements of a tensor and goes on with `encode let underscores`. | Waits for the call: `[stmt] :: (encode stmt list underscores ss ...)` in every clause. `[v] :: locals`. Depth: the number of statements. |
+| `encode guard list underscores` | 3921 | Encodes the condition and the body of each guard. | Waits for the call: `[GuardBranch ...] :: (...)`. |
+| `encode where list underscores` | 3884 | Encodes the expression of each `where` binding. | Waits for the call: `[WhereBind ...] :: (...)`. |
+| `encode fn cases underscores` | 3926 | Encodes the patterns (`encode pat`), then the guards and the body of each clause, with the pattern variables as locals. | Waits for the call: `[FnCase ...] :: (...)`. Depth: the number of clauses. |
 | `encode fndef list underscores` | 8805 | Collects the field names of the types and the base names of the functions, then encodes every function definition. | |
 | `encode fndef list underscores loop` | 8800 | Encodes the clauses of each function definition. | Waits for the call: `[FnDef ...] :: (...)`. Depth: the number of functions. |
-| `encode scoped fn list` | 4586 | Encodes the clauses of each scoped function. | Waits for the call: `[ScopedFn ...] :: (...)`. Depth: the number of functions of the program and its libraries. |
-| `encode all scoped fns` | 4591 | Collects the field names of the scoped types and the base names of the scoped functions, then encodes every scoped function. | |
-| `encode scoped types` | 4598 | Encodes the fields of every scoped type (`encode scoped type`, `encode field`), spelled as their uses are. | |
-| `encode scoped type` | 4601 | Encodes the fields of one type. | |
-| `encode field` | 4604 | Encodes the name of one field (`encode binder`). | |
+| `encode scoped fn list` | 3935 | Encodes the clauses of each scoped function. | Waits for the call: `[ScopedFn ...] :: (...)`. Depth: the number of functions of the program and its libraries. |
+| `encode all scoped fns` | 3940 | Collects the field names of the scoped types and the base names of the scoped functions, then encodes every scoped function. | |
+| `encode scoped types` | 3947 | Encodes the fields of every scoped type (`encode scoped type`, `encode field`), spelled as their uses are. | |
+| `encode scoped type` | 3950 | Encodes the fields of one type. | |
+| `encode field` | 3953 | Encodes the name of one field (`encode binder`). | |
 
 ## Opaque Types (FR-COMP-025, ADR-0006) (lines 7490-7712)
 
@@ -1245,39 +1247,39 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `opaque marker` | 7085 | Gives the marker of an opaque type: `ScopedType m True (TypeDef "__opaque__" [TypeVariant tname []] [])`. | |
-| `without opaque markers` | 6257 | Gives the scoped types without the markers. | Waits for the call and puts the matched item back: `[t] :: (without opaque markers ts)`. Depth: the number of types. |
-| `opaque decls of` | 6262 | Gives `ModAlias module type_name` for each marker. | Waits for the call: `[ModAlias m tname] :: (opaque decls of ts)`. |
-| `find opaque def` | 5565 | Gives a list with the definition (Bool field False) of the type of that module and name, or `[]`. | Walks the types. |
-| `opaque names` | 5571 | Joins the `OpaqueName` entries of every opaque declaration. | Waits for the call: `(entries) :: (opaque names ds ...)`. One walk of the types for each declaration. |
-| `opaque names of type` | 5556 | No definition: `[]`. A type without fields: one "type" entry and one "constructor" entry for each variant. A type with fields: a "type" entry, a "constructor" entry under the type name, and one "field" entry for each field. | `[OpaqueName ...] :: (...)`. |
-| `opaque ctor names` | 5546 | Gives a "constructor" entry for each variant, with its canonical name. | Waits for the call: `[OpaqueName ...] :: (...)`. |
-| `opaque field names` | 5551 | Gives a "field" entry for each field, with its final name. | Waits for the call: `[OpaqueName ...] :: (...)`. |
-| `shown fn name loop` | 6118 | Walks an encoded function name: `__U__` stays, another `_` becomes a space. | Joins strings one character at a time. |
-| `shown fn name` | 6126 | Comment: a function name as its author wrote it; encoded word breaks become spaces again. | |
-| `shown mod` | 5591 | Gives `"main"` for the empty module name, else the name. | |
-| `opaque error fn` | 5588 | Gives a `__syntax_error__` function definition whose message is `"visibility: " + msg`. | |
-| `add opaque errors` | 6042 | Adds an error function for each message to the reversed list of the pair. | `[opaque error fn msg] :: rev_acc` in front of the accumulator. |
-| `foreign opaque names` | 6134 | Gives the entries that another module owns and whose kind is not "type". | Waits for the call: `[OpaqueName ...] :: (foreign opaque names m os)`. Runs once for each function when there are opaque names. |
-| `opaque violations` | 6140 | No opaque name: `[]`. Else the violations of one function, against the names it does not own. | |
-| `opaque violations in` | 6129 | No foreign name: `[]`. Else collects the references of the clauses and calls `first opaque hit`. | Builds the reference list of the whole function. |
-| `first opaque hit` | 6049 | Gives at most one message: a foreign constructor used in an expression or a pattern, a foreign field set by `with`, or a foreign field read that the function does not bind itself. Comment: the reference list holds `e:<name>` (used in an expression), `p:<ctor>` (constructor pattern), `u:<field>` (set by `with`), `b:<name>` (bound by the function). | Up to four `list contains` walks of the reference list for each opaque name. |
-| `case refs` | 6112 | Adds the references of the patterns, guards and body of each clause. | |
-| `pat refs` | 6100 | Adds `p:<ctor>` for a constructor pattern and `b:<name>` for a bound variable. | `[...] :: acc` in front of the accumulator. |
-| `pat refs list` | 6108 | Does that for a list of patterns. | |
-| `guard refs list` | 6096 | Adds the references of the condition and the body of each guard. | |
-| `stmt refs list` | 6075 | Adds the references of each statement; a `let` or `mut` adds `b:<name>`. | `["b:" + n] :: acc`. |
-| `where refs list` | 6082 | Adds `b:<name>` and the references of the expression of each `where` binding. | `["b:" + n] :: acc`. |
-| `update refs` | 6062 | Adds `u:<field>` and the references of the value for each field of a record update. | `["u:" + f] :: acc`. |
-| `lambda binder refs` | 6071 | Adds `b:<name>` for each lambda parameter. | `["b:" + p] :: acc`. |
-| `expr refs list` | 6067 | Adds the references of each expression of a list. | |
-| `expr refs` | 6086 | Adds `e:<name>` for a variable and for a call head, and the references inside record updates, lambdas, blocks, `where` and the other nodes (`expr kids`). | `["e:" + n] :: acc`. Recursion on the expression tree. |
-| `opaque expand errors` | 5605 | For each scoped type with its Bool field True (`expand type`), resolves the type name and gives an error function when it is an opaque type of another module. | Waits for the call: `(hit) :: (opaque expand errors ts ...)`. Calls `get or compute mod ctx` with an empty cache: the context is computed again for each such type. |
-| `resolve expand target` | 5595 | Resolves a type name with the context of the pair. | |
-| `expand opaque hit` | 5598 | Gives the error function `'expand type' on opaque type ... is private to module ...` when an entry of kind "type" has the resolved name and another owner. Else `[]`. | |
-| `resolve scoped state` | 6268 | Takes the scoped functions, the scoped types and the aliases. Removes the opaque markers, collects the opaque declarations and calls `resolve scoped state split`. Gives the `Program`. | |
-| `resolve scoped state split` | 6247 | No module name anywhere (`has any scoped mod` False): encodes the underscores of the functions and of the fields (`encode scoped types`) and merges the functions and types, with empty read scopes (the scope of a program of one module is the whole program). Else: encodes, removes the unreached library functions and calls `resolve scoped state encoded`. | |
-| `resolve scoped state finish` | 6176 | Rewrites and merges the functions, and gives `Program (exp_errs :: fns_out) tys_out` with the read scopes of the functions (`read scopes`). | |
+| `opaque marker` | 7092 | Gives the marker of an opaque type: `ScopedType m True (TypeDef "__opaque__" [TypeVariant tname []] [])`. | |
+| `without opaque markers` | 6394 | Gives the scoped types without the markers. | Waits for the call and puts the matched item back: `[t] :: (without opaque markers ts)`. Depth: the number of types. |
+| `opaque decls of` | 6399 | Gives `ModAlias module type_name` for each marker. | Waits for the call: `[ModAlias m tname] :: (opaque decls of ts)`. |
+| `find opaque def` | 4922 | Gives a list with the definition (Bool field False) of the type of that module and name, or `[]`. | Walks the types. |
+| `opaque names` | 4928 | Joins the `OpaqueName` entries of every opaque declaration. | Waits for the call: `(entries) :: (opaque names ds ...)`. One walk of the types for each declaration. |
+| `opaque names of type` | 4913 | No definition: `[]`. A type without fields: one "type" entry and one "constructor" entry for each variant. A type with fields: a "type" entry, a "constructor" entry under the type name, and one "field" entry for each field. | `[OpaqueName ...] :: (...)`. |
+| `opaque ctor names` | 4903 | Gives a "constructor" entry for each variant, with its canonical name. | Waits for the call: `[OpaqueName ...] :: (...)`. |
+| `opaque field names` | 4908 | Gives a "field" entry for each field, with its final name. | Waits for the call: `[OpaqueName ...] :: (...)`. |
+| `shown fn name loop` | 6259 | Walks an encoded function name: `__U__` stays, another `_` becomes a space. | Joins strings one character at a time. |
+| `shown fn name` | 6267 | Comment: a function name as its author wrote it; encoded word breaks become spaces again. | |
+| `shown mod` | 4949 | A module as a message says it: `main` for the root, a submodule as its words (`pub internals`). |  |
+| `opaque error fn` | 4945 | Gives a `__syntax_error__` function definition whose message is `"visibility: " + msg`. | |
+| `add opaque errors` | 6181 | Adds an error function for each message to the reversed list of the pair. | `[opaque error fn msg] :: rev_acc` in front of the accumulator. |
+| `foreign opaque names` | 6310 | Gives the entries that another module owns and whose kind is not "type". | Waits for the call: `[OpaqueName ...] :: (foreign opaque names m os)`. Runs once for each function when there are opaque names. |
+| `opaque violations` | 6316 | No opaque name: `[]`. Else the violations of one function, against the names it does not own. | |
+| `opaque violations in` | 6270 | No foreign name: `[]`. Else collects the references of the clauses and calls `first opaque hit`. | Builds the reference list of the whole function. |
+| `first opaque hit` | 6190 | Gives at most one message: a foreign constructor used in an expression or a pattern, a foreign field set by `with`, or a foreign field read that the function does not bind itself. Comment: the reference list holds `e:<name>` (used in an expression), `p:<ctor>` (constructor pattern), `u:<field>` (set by `with`), `b:<name>` (bound by the function). | Up to four `list contains` walks of the reference list for each opaque name. |
+| `case refs` | 6253 | Adds the references of the patterns, guards and body of each clause. | |
+| `pat refs` | 6241 | Adds `p:<ctor>` for a constructor pattern and `b:<name>` for a bound variable. | `[...] :: acc` in front of the accumulator. |
+| `pat refs list` | 6249 | Does that for a list of patterns. | |
+| `guard refs list` | 6237 | Adds the references of the condition and the body of each guard. | |
+| `stmt refs list` | 6216 | Adds the references of each statement; a `let` or `mut` adds `b:<name>`. | `["b:" + n] :: acc`. |
+| `where refs list` | 6223 | Adds `b:<name>` and the references of the expression of each `where` binding. | `["b:" + n] :: acc`. |
+| `update refs` | 6203 | Adds `u:<field>` and the references of the value for each field of a record update. | `["u:" + f] :: acc`. |
+| `lambda binder refs` | 6212 | Adds `b:<name>` for each lambda parameter. | `["b:" + p] :: acc`. |
+| `expr refs list` | 6208 | Adds the references of each expression of a list. | |
+| `expr refs` | 6227 | Adds `e:<name>` for a variable and for a call head, and the references inside record updates, lambdas, blocks, `where` and the other nodes (`expr kids`). | `["e:" + n] :: acc`. Recursion on the expression tree. |
+| `opaque expand errors` | 4963 | For each scoped type with its Bool field True (`expand type`), resolves the type name and gives an error function when it is an opaque type of another module. | Waits for the call: `(hit) :: (opaque expand errors ts ...)`. Calls `get or compute mod ctx` with an empty cache: the context is computed again for each such type. |
+| `resolve expand target` | 4953 | Resolves a type name with the context of the pair. | |
+| `expand opaque hit` | 4956 | Gives the error function `'expand type' on opaque type ... is private to module ...` when an entry of kind "type" has the resolved name and another owner. Else `[]`. | |
+| `resolve scoped state` | 6405 | Takes the scoped functions, the scoped types and the aliases. Removes the opaque markers, collects the opaque declarations and calls `resolve scoped state split`. Gives the `Program`. | |
+| `resolve scoped state split` | 6385 | No module name anywhere (`has any scoped mod` False): encodes the underscores of the functions and of the fields (`encode scoped types`) and merges the functions and types, with empty read scopes (the scope of a program of one module is the whole program). Else: encodes, removes the unreached library functions and calls `resolve scoped state encoded`. | |
+| `resolve scoped state finish` | 6352 | Rewrites and merges the functions, and gives `Program (exp_errs :: fns_out) tys_out` with the read scopes of the functions (`read scopes`). | |
 | `with field scopes` | 6185 | Comment: adds the fields of each type to the map of declarations, with the module of the type (`field decls`, `field decl list`), so that a body reads the fields of the modules it sees (FINDINGS A74). | |
 | `field decls` | 6188 | The fields of every scoped type, by their name after the module pass (`canon scoped name`), to its module key. | |
 | `field decl list` | 6192 | The same for the fields of one type. | |
@@ -1285,7 +1287,7 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 | `module sight` | 6201 | Adds the keys a module sees (`sight of`), once per module. | |
 | `sight of` | 6210 | The keys a module sees: its own, its imports, what they offer with `export`, the prelude (`ctx own`, `ctx direct`, `ctx trans` of `compute mod ctx`), each with the keys of its files (`renamed keys`). | |
 | `renamed keys` | 6213 | Each key with the other names of its module (`own mods of`): `module :: fuse` in the file `parse` makes both one module (ADR-0030). | |
-| `resolve scoped state encoded` | 6217 | Computes the collided types, fields, functions and constructors; builds the type, constructor, field and function maps (linear and `RNameMap String`), the single-module maps and the word map; builds the first `ModCtx`; rewrites and merges the types; collects the opaque names and the `expand type` errors; then calls the finish step. | Runs once for a program. Every collect and build function above runs here over all the types and functions. |
+| `resolve scoped state encoded` | 6357 | Computes the collided types, fields, functions and constructors; builds the type, constructor, field and function maps (linear and `RNameMap String`), the single-module maps and the word map; builds the first `ModCtx`; rewrites and merges the types; collects the opaque names and the `expand type` errors; then calls the finish step. | Runs once for a program. Every collect and build function above runs here over all the types and functions. |
 
 ## Top-Level Program Loop (lines 7713-8263)
 
@@ -1293,27 +1295,27 @@ The loop reads the tokens of one file one top-level item at a time (ADR-0036: ea
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `line has colon colon` | 7088 | True when `::` comes before the end of the line. | One line. |
-| `add scoped fndefs` | 6856 | Adds each function definition, with the module and the library flag, in front of the accumulator. | `[ScopedFn ...] :: acc` in front of the accumulator. |
-| `is top chunk boundary` | 6820 | True at the end of the tokens, at `TokEof`, at `@`, or where `is top decl start` is True. | |
-| `split top decl chunk` | 6833 | Takes the tokens and a reversed accumulator. Gives the tokens of one declaration, ended with `TokEof`, and the tokens after it. At a newline it skips the following newlines and calls the `nl` step. | Carries the result (`[t] :: rev_acc`); `list reverse` once. Reads one declaration. `[TokNewline] :: rev_acc` and `[TokEof] :: rev_acc` go on the accumulator, not on the rest. |
-| `split top decl chunk nl` | 6826 | After a newline: ends the chunk when the next tokens are a top chunk boundary, else goes on. | |
-| `has non eof tok` | 6544 | True when the first token that is not a newline exists and is not `TokEof`. | |
-| `continue after rem` | 6550 | Calls `parse items loop` on the tokens after the chunk with the three lists of the result. | |
-| `drain rem chunk` | 6554 | When the declaration parser left tokens of the chunk, parses them as items first; then goes on after the chunk. | The call on the left tokens is not a tail call. |
-| `parse items after fn mod` | 6573 | Adds the parsed function, with the current module, and goes on with `drain rem chunk`. | `[ScopedFn ...] :: s_fns` in front of a parameter list (the reversed list of functions). |
-| `parse items after fndefs mod` | 6861 | Adds a list of parsed functions and goes on. | |
-| `parse items after type mod` | 6895 | Adds the parsed type, with the current module and the `expand` flag, and goes on. | `[ScopedType ...] :: s_tys` in front of a parameter list. |
-| `parse chunk fn` | 6815 | Parses a chunk with `parse fn decl`. | |
-| `parse chunk op` | 6852 | Parses a chunk with `parse op decl`. | |
-| `parse chunk cpu op` | 6885 | Gives a syntax error function: `'cpu op ::'` is `'arch ::'` from 1.0.52, and from 1.0.53 a variant is written `on x64` and an instruction `cpu aesenc`, without quotes. Comment: `cpu op ::` was the declaration of 1.0.47 to 1.0.51. | The chunk is not parsed. |
-| `parse chunk hw` | 6880 | Parses a chunk with `parse hardware decl` (a list of functions). | |
-| `parse chunk type` | 7081 | Parses a chunk with `parse type decl`; the Bool is the `expand` flag. | |
-| `parse chunk bare` | 7095 | Parses a chunk with `parse bare decl`. | |
-| `parse chunk agent` | 6891 | Gives a syntax error function: `'agent ::'` was removed in 1.0.54; write the agent as the body of a function without arguments declared with `idem ::`. Comment: an `idem ::` function without arguments gives the same agent every time it is called (FR-COMP-035). | The chunk is not parsed. |
+| `line has colon colon` | 7095 | True when `::` comes before the end of the line. | One line. |
+| `add scoped fndefs` | 6870 | Adds each function definition, with the module and the library flag, in front of the accumulator. | `[ScopedFn ...] :: acc` in front of the accumulator. |
+| `is top chunk boundary` | 6834 | True at the end of the tokens, at `TokEof`, at `@`, or where `is top decl start` is True. | |
+| `split top decl chunk` | 6847 | Takes the tokens and a reversed accumulator. Gives the tokens of one declaration, ended with `TokEof`, and the tokens after it. At a newline it skips the following newlines and calls the `nl` step. | Carries the result (`[t] :: rev_acc`); `list reverse` once. Reads one declaration. `[TokNewline] :: rev_acc` and `[TokEof] :: rev_acc` go on the accumulator, not on the rest. |
+| `split top decl chunk nl` | 6840 | After a newline: ends the chunk when the next tokens are a top chunk boundary, else goes on. | |
+| `has non eof tok` | 6599 | True when the first token that is not a newline exists and is not `TokEof`. | |
+| `continue after rem` | 6605 | Calls `parse items loop` on the tokens after the chunk with the three lists of the result. | |
+| `drain rem chunk` | 6609 | When the declaration parser left tokens of the chunk, parses them as items first; then goes on after the chunk. | The call on the left tokens is not a tail call. |
+| `parse items after fn mod` | 6826 | Adds the parsed function, with the current module, and goes on with `drain rem chunk`. | `[ScopedFn ...] :: s_fns` in front of a parameter list (the reversed list of functions). |
+| `parse items after fndefs mod` | 6875 | Adds a list of parsed functions and goes on. | |
+| `parse items after type mod` | 6909 | Adds the parsed type, with the current module and the `expand` flag, and goes on. | `[ScopedType ...] :: s_tys` in front of a parameter list. |
+| `parse chunk fn` | 6830 | Parses a chunk with `parse fn decl`. | |
+| `parse chunk op` | 6866 | Parses a chunk with `parse op decl`. | |
+| `parse chunk cpu op` | 6899 | Gives a syntax error function: `'cpu op ::'` is `'arch ::'` from 1.0.52, and from 1.0.53 a variant is written `on x64` and an instruction `cpu aesenc`, without quotes. Comment: `cpu op ::` was the declaration of 1.0.47 to 1.0.51. | The chunk is not parsed. |
+| `parse chunk hw` | 6894 | Parses a chunk with `parse hardware decl` (a list of functions). | |
+| `parse chunk type` | 7076 | Parses a chunk with `parse type decl`; the Bool is the `expand` flag. | |
+| `parse chunk bare` | 7102 | Parses a chunk with `parse bare decl`. | |
+| `parse chunk agent` | 6905 | Gives a syntax error function: `'agent ::'` was removed in 1.0.54; write the agent as the body of a function without arguments declared with `idem ::`. Comment: an `idem ::` function without arguments gives the same agent every time it is called (FR-COMP-035). | The chunk is not parsed. |
 | `tok to err str` | 7105 | Gives the text of a token for an error message; `"?"` for a token it does not list. | |
-| `syntax err tok preview` | 7124 | Gives the text of at most `n` tokens of the line, joined with a space (1.1.12 joins `join syntax err tok`). | Waits for the call. Called with 4. |
-| `last scoped fn in mod` | 7099 | Gives the name of the first function of the list that is in the module and is not `__syntax_error__` (the list is reversed, so the last one parsed). | Walks the function list. |
+| `syntax err tok preview` | 7112 | Gives the text of at most `n` tokens of the line, joined with a space (1.1.12 joins `join syntax err tok`). | Waits for the call. Called with 4. |
+| `last scoped fn in mod` | 7106 | Gives the name of the first function of the list that is in the module and is not `__syntax_error__` (the list is reversed, so the last one parsed). | Walks the function list. |
 | `is word boundary char` | 7141 | True for the character codes 0, 10, 13, 32, 9, `=`, `:`, `(`, `[`. | |
 | `line matches fn decl` | 7145 | True when a source line starts (after spaces) with `fn :: <name>` or with `<name>`, followed by a word boundary. | |
 | `find fn start in src` | 7157 | Gives the position and the line number of the first line that declares or starts the function; `(0, 1)` when there is none or the name is empty. | Walks the source text line by line. |
@@ -1331,43 +1333,43 @@ The loop reads the tokens of one file one top-level item at a time (ADR-0036: ea
 | `locate syntax err in file` | 7264 | No file: `"<input>:1:1"`. Else reads the file and locates the error after the last function parsed. | Reads the source file from disk for each top-level syntax error. |
 | `locate syntax err src` | 7247 | Empty source: `file:1:1`. Else finds the start of the last function and calls `locate syntax err with start`. | |
 | `format syntax err loc`, `format syntax err plain` | 9746 | When the tokens start with `| ` (a guard or an alternative after `otherwise`, which belongs to no block, FR-COMP-038 Alternatives 11), says so; else (`format syntax err plain`) gives the message `at <place>: unknown or invalid top-level declaration near '<tokens>'`, with `in module` and `after '<function>'` when they are known. | |
-| `finish parse items mod` | 6276 | Reverses the lists of functions and of types; the aliases stay. | `list reverse` on each list. |
-| `skip export dirs` | 6517 | Skips the pairs `name /` at the start of the tokens (the directories of `export dir/sub/name`). | Tail call. No put-back. |
-| `parse export after dirs` | 6505 | After the directories of an `export` line: a text or a name is the module exported, and `parse items loop` goes on at the next line. Anything else: the line is read by `parse items loop` as `export` and what follows. | The put-back of `export` (not the token that sat there, so a copy of the tokens left) is now only in that last case, a line that is an error. Up to 1.0.67 it ran for each directory of each `export` line. |
-| `parse items loop` | 7147 | Reads the top-level items of the tokens of one file, with its scope (`Scope module file from_a_library`, ADR-0036). `module :: name` is checked to be words (else a syntax error at its place); `import` lines are skipped, because the loader read them as the edges of the file; `export` adds an export of the file's module. `fn`, `op`, `hardware`, `type`, `expand type`, `opaque type` (adds a marker): the declaration is cut out with `split top decl chunk` and parsed. `cpu op ::` and `agent ::` give an error. A line that starts with `@` is an error. A line without `::` and with `=>` is a bare declaration. Anything else: a `__syntax_error__` function with the place, and the line is skipped. Gives the reversed lists of functions and types and the aliases. Up to 1.1.39 it read the pasted text of the program and followed the marker lines of the loader with a stack of modules, and a line that started with `RGC1` (the header of the payload of the Rust compiler, removed in 1.0) was skipped with no word. | Runs over the tokens of each file once. An `export` with folders in front of the name (`a/b/name`) skips them (`skip export dirs`). `[marker] :: s_tys` and `[ScopedFn ...] :: s_fns` are in front of parameter lists. |
-| `filter non lib scoped fns` | 8827 | Gives the function definitions of the scoped functions that are not from a library. | Waits for the call: `[fdef] :: (...)`. Depth: the number of functions of the program. |
-| `keep non lib scoped fns` | 8822 | Gives the scoped functions that are not from a library. | Waits for the call and puts the matched item back: `[sf] :: (keep non lib scoped fns fs)`. Depth: the number of functions of the program. |
-| `finish strict user fns` | 8832 | Encodes the underscores of the program's functions only and gives their definitions. Comment: the names come from every module, the bodies of the libraries are not read again; up to 1.0.60 all of them were, before the unreached ones were dropped: 1.2 GB more for a program on five libraries. Also gives the base names of the functions of every module, for the strict check of calls (`strict ident call err`). | |
-| `parse strict user fns` | 8842 | Parses the tokens and gives the function definitions of the program for the strict check. No name resolution. | Parses every declaration, the libraries' too. |
-| `finish parse items` | 6272 | Calls `resolve scoped state` on the three lists. | |
-| `is catchall pat` | 4656 | True for a wildcard or a variable pattern. | |
-| `all catchall pats` | 4661 | True when every pattern of the list is a catch-all. | |
-| `is catchall case` | 4667 | True for a clause with patterns, no guard, and only catch-all patterns. | |
-| `filter specific cases` | 4672 | Gives the clauses that are not catch-all. | Waits for the call and puts the matched item back: `[c] :: (filter specific cases cs)`. |
-| `filter catchall cases` | 4678 | Gives the catch-all clauses. | Waits for the call: `[c] :: (filter catchall cases cs)`. |
-| `pat list adt ctor` | 4607 | Gives the constructor of the first constructor pattern of the list, or `""`. | |
-| `cases have adt ctor` | 4618 | True when a clause has that constructor as its first constructor pattern. | |
-| `filter new extension cases` | 4629 | Gives the new clauses whose constructor no old clause has. | Mutual recursion with the step. One walk of the old clauses for each new clause. |
-| `filter new extension step` | 4624 | Keeps the clause when it has a constructor that the old clauses do not have. | Waits for the call: `[c] :: (filter new extension cases old_cs cs)`. |
-| `merge fn cases` | 4684 | Gives the old specific clauses, the new specific ones, the new catch-all ones, then the old catch-all ones. | Four filters and three joins. |
-| `has variant ctor` | 4723 | True when a variant list has the constructor. | |
-| `filter new variants` | 4729 | Gives the new variants whose constructor the old list does not have. | Waits for the call: `[TypeVariant ...] :: (...)`. |
-| `has field name` | 4735 | True when a field list has the name. | |
-| `filter new fields` | 4741 | Gives the new fields whose name the old list does not have. | Waits for the call: `[TypeField ...] :: (...)`. |
-| `str list same` | 4635 | True when two string lists are equal. | |
-| `has any fn case` | 4642 | True when the clause list is not empty. | |
-| `is adt ext fndef` | 4646 | True when the parameter types and the return type are the same and the new definition brings a clause for a new constructor. | |
-| `has extensible fn def` | 4650 | True when the list has a definition of the same name that the new one extends. | Walks the function list. |
-| `update fn def` | 4689 | Gives the function list with the clauses of the new definition merged into the one of the same name. | Waits for the call and builds every item again: `[FnDef ...] :: (update fn def fs ...)`. Depth: the length of the function list. Does not stop at the match. |
-| `cases have any adt ctor` | 4612 | True when a clause has a constructor pattern. | |
+| `finish parse items mod` | 6413 | Reverses the lists of functions and of types; the aliases stay. | `list reverse` on each list. |
+| `skip export dirs` | 6595 | Skips the pairs `name /` at the start of the tokens (the directories of `export dir/sub/name`). | Tail call. No put-back. |
+| `parse export after dirs` | 6583 | After the directories of an `export` line: a text or a name is the module exported, and `parse items loop` goes on at the next line. Anything else: the line is read by `parse items loop` as `export` and what follows. | The put-back of `export` (not the token that sat there, so a copy of the tokens left) is now only in that last case, a line that is an error. Up to 1.0.67 it ran for each directory of each `export` line. |
+| `parse items loop` | 7161 | Reads the top-level items of the tokens of one file, with its scope (`Scope module file from_a_library`, ADR-0036). `module :: name` is checked to be words (else a syntax error at its place); `import` lines are skipped, because the loader read them as the edges of the file; `export` adds an export of the file's module. `fn`, `op`, `hardware`, `type`, `expand type`, `opaque type` (adds a marker): the declaration is cut out with `split top decl chunk` and parsed. `cpu op ::` and `agent ::` give an error. A line that starts with `@` is an error. A line without `::` and with `=>` is a bare declaration. Anything else: a `__syntax_error__` function with the place, and the line is skipped. Gives the reversed lists of functions and types and the aliases. Up to 1.1.39 it read the pasted text of the program and followed the marker lines of the loader with a stack of modules, and a line that started with `RGC1` (the header of the payload of the Rust compiler, removed in 1.0) was skipped with no word. | Runs over the tokens of each file once. An `export` with folders in front of the name (`a/b/name`) skips them (`skip export dirs`). `[marker] :: s_tys` and `[ScopedFn ...] :: s_fns` are in front of parameter lists. |
+| `filter non lib scoped fns` | 9152 | Gives the function definitions of the scoped functions that are not from a library. | Waits for the call: `[fdef] :: (...)`. Depth: the number of functions of the program. |
+| `keep non lib scoped fns` | 9147 | Gives the scoped functions that are not from a library. | Waits for the call and puts the matched item back: `[sf] :: (keep non lib scoped fns fs)`. Depth: the number of functions of the program. |
+| `finish strict user fns` | 9157 | Encodes the underscores of the program's functions only and gives their definitions. Comment: the names come from every module, the bodies of the libraries are not read again; up to 1.0.60 all of them were, before the unreached ones were dropped: 1.2 GB more for a program on five libraries. Also gives the base names of the functions of every module, for the strict check of calls (`strict ident call err`). | |
+| `parse strict user fns` | 9167 | Parses the tokens and gives the function definitions of the program for the strict check. No name resolution. | Parses every declaration, the libraries' too. |
+| `finish parse items` | 6409 | Calls `resolve scoped state` on the three lists. | |
+| `is catchall pat` | 4005 | True for a wildcard or a variable pattern. | |
+| `all catchall pats` | 4010 | True when every pattern of the list is a catch-all. | |
+| `is catchall case` | 4016 | True for a clause with patterns, no guard, and only catch-all patterns. | |
+| `filter specific cases` | 4021 | Gives the clauses that are not catch-all. | Waits for the call and puts the matched item back: `[c] :: (filter specific cases cs)`. |
+| `filter catchall cases` | 4027 | Gives the catch-all clauses. | Waits for the call: `[c] :: (filter catchall cases cs)`. |
+| `pat list adt ctor` | 3956 | Gives the constructor of the first constructor pattern of the list, or `""`. | |
+| `cases have adt ctor` | 3967 | True when a clause has that constructor as its first constructor pattern. | |
+| `filter new extension cases` | 3978 | Gives the new clauses whose constructor no old clause has. | Mutual recursion with the step. One walk of the old clauses for each new clause. |
+| `filter new extension step` | 3973 | Keeps the clause when it has a constructor that the old clauses do not have. | Waits for the call: `[c] :: (filter new extension cases old_cs cs)`. |
+| `merge fn cases` | 4033 | Gives the old specific clauses, the new specific ones, the new catch-all ones, then the old catch-all ones. | Four filters and three joins. |
+| `has variant ctor` | 4075 | True when a variant list has the constructor. | |
+| `filter new variants` | 4081 | Gives the new variants whose constructor the old list does not have. | Waits for the call: `[TypeVariant ...] :: (...)`. |
+| `has field name` | 4087 | True when a field list has the name. | |
+| `filter new fields` | 4093 | Gives the new fields whose name the old list does not have. | Waits for the call: `[TypeField ...] :: (...)`. |
+| `str list same` | 3984 | True when two string lists are equal. | |
+| `has any fn case` | 3991 | True when the clause list is not empty. | |
+| `is adt ext fndef` | 3995 | True when the parameter types and the return type are the same and the new definition brings a clause for a new constructor. | |
+| `has extensible fn def` | 3999 | True when the list has a definition of the same name that the new one extends. | Walks the function list. |
+| `update fn def` | 4038 | Gives the function list with the clauses of the new definition merged into the one of the same name. | Waits for the call and builds every item again: `[FnDef ...] :: (update fn def fs ...)`. Depth: the length of the function list. Does not stop at the match. |
+| `cases have any adt ctor` | 3961 | True when a clause has a constructor pattern. | |
 | `has fn def name` | 8846 | True when the list has a definition of that name. | Walks the function list. |
 | `merge fn def scoped` | 8852 | Adds a definition to a function list: extends the one of the same name, or drops a library definition whose name is taken (not the two error names), or adds it at the end. | `fns :: [FnDef ...]`. One or two walks of the list for each definition. `merge fn def scoped fast` (line 7107) does this with a set. |
 | `merge fn def` | 8858 | Calls `merge fn def scoped` with the library flag False. | |
-| `has type def` | 8861 | True when the list has a type of that name. | Walks the type list. |
-| `update type def` | 4747 | Gives the type list with the new variants and the new fields added to the type of the same name; the type keeps the parameters of its first declaration. | Waits for the call and builds every item again: `[TypeDef ...] :: (update type def ts ...)`. Depth: the number of types. |
-| `merge type def` | 8867 | Adds a type definition: updates the one of the same name, or adds it at the end. | `tys :: [TypeDef ...]`. One walk of the type list for each type: the square of the number of types over a program. |
-| `merge type def seen` | 4755 | `merge type def` with the names of the type list in a set: a name of the set is updated (`update type def`); a new type is added at the end without reading the list. | `tys :: [TypeDef ...]`. Comment: 2000 types read the list 2000 times (docs/compiler/FINDINGS.md, B25). |
-| `parse tokens` | 9039 | The entry. Expands `arch ::` and `idem ::` (`expand cpu ops`), parses the items, normalizes the program, and adds the errors found in the original tokens: integer literals and unknown characters (`int lit errors`), names of one capital letter (`one letter type errors`). | Several passes over the whole token list: `expand cpu ops`, `keyword names in toks`, `soften scan` (when a declared name holds `not` or `with`), `tokens have user src marker`, `parse items loop`, `int lit errors`, `one letter type errors`. |
+| `has type def` | 9171 | True when the list has a type of that name. | Walks the type list. |
+| `update type def` | 4099 | Gives the type list with the new variants and the new fields added to the type of the same name; the type keeps the parameters of its first declaration. | Waits for the call and builds every item again: `[TypeDef ...] :: (update type def ts ...)`. Depth: the number of types. |
+| `merge type def` | 9177 | Adds a type definition: updates the one of the same name, or adds it at the end. | `tys :: [TypeDef ...]`. One walk of the type list for each type: the square of the number of types over a program. |
+| `merge type def seen` | 4107 | `merge type def` with the names of the type list in a set: a name of the set is updated (`update type def`); a new type is added at the end without reading the list. | `tys :: [TypeDef ...]`. Comment: 2000 types read the list 2000 times (docs/compiler/FINDINGS.md, B25). |
+| `parse tokens` | 9357 | The entry. Expands `arch ::` and `idem ::` (`expand cpu ops`), parses the items, normalizes the program, and adds the errors found in the original tokens: integer literals and unknown characters (`int lit errors`), names of one capital letter (`one letter type errors`). | Several passes over the whole token list: `expand cpu ops`, `keyword names in toks`, `soften scan` (when a declared name holds `not` or `with`), `tokens have user src marker`, `parse items loop`, `int lit errors`, `one letter type errors`. |
 
 
 
@@ -1377,108 +1379,144 @@ The loader reads the file of the program and each file an import names, once, kn
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `ctx expand alias` | 4419 | The module an alias of the file stands for, from the prefixes of the context of the file. |  |
-| `scoped fn scope` | 4975 | The scope of a function read by the module pass. |  |
-| `scope mod` | 6421 | The module of a scope. |  |
-| `scope file` | 6424 | The path of the file of a scope (the key of its imports and of its context). |  |
-| `module line words` | 6453 | The words of a `module ::` line, up to its newline. |  |
-| `module line is words` | 6462 | True when each token of a `module ::` line after `::` is a lower-case word (`pub` is allowed before them). |  |
-| `joined words` | 6465 | The words joined with `_`, as the words of a function name are. |  |
-| `module line name` | 6473 | The module a `module ::` line declares: all its words joined (`pub internals` is `pub_internals`); `main` and `root` are the program (""); `__none__` when the line is not words. | Up to 1.1.39 one word of the line was taken (RG-120, FINDINGS A102). |
-| `steps of graph` | 7436 | The report of `ridgunc steps`: the steps of each function of the files of the program. |  |
-| `rg file path` | 8348 | The path of a file of the graph. |  |
-| `rg file text` | 8354 | The text of a file of the graph. |  |
-| `prelude file` | 8364 | The prelude as a file: path `<module prelude>`, module `prelude`, from a library. |  |
-| `load program` | 8369 | Reads the program at a path as a graph: the prelude first, then each file after the files it imports. [] when the file is missing or empty. | Each file is read and tokenized once. |
-| `empty load` | 8374 | The state of the loader before any file. |  |
-| `loaded files` | 8377 | The files read, last first. |  |
-| `seen path` | 8381 | The path a file key was first read at, "" if none. |  |
-| `mark read as` | 8384 | Records that a file key was read at a path. |  |
-| `remember place` | 8387 | Records the result of the search for a spec from a folder, so one import read twice is searched once. |  |
-| `load file` | 8394 | Reads one file: its tokens with its path, its import lines, then the files they name. |  |
-| `load file after` | 8399 | Adds the file to the graph after the files of its imports. |  |
-| `add loaded file` | 8404 | The file with its module and its edges, added in front of the files read. |  |
-| `find module line` | 8409 | The first `module ::` line of the tokens, and the tokens after it. |  |
-| `module for file` | 8417 | The module of a file: its `module ::` line, else "" for the program, the stem of a bundle for its first file, else its key. |  |
-| `keyed module` | 8426 | The key of a file without `module ::`: its stem, else `stem__N` for the next free N. |  |
-| `free file key` | 8431 | The first key of a stem not taken yet. |  |
-| `numbered key` | 8436 | `stem__N`. |  |
-| `load imports` | 8442 | Reads the files the import lines name, in order. |  |
-| `load import next` | 8448 | Goes on with the next import line. |  |
-| `load import` | 8451 | Finds the file an import names from the folder of its importer. |  |
-| `load found` | 8456 | Reads the found file unless its path was read already; an edge either way. | A file reached twice is read once (RG-132). |
-| `load if new` | 8463 | Reads a file whose path was not read yet. |  |
-| `find import file` | 8476 | The file an import names: a bundle beside, else a module of the folder, else a package (FR-COMP-028 order). The Bool says it was found by the route of a library. |  |
-| `from a library` | 8483 | A found file of a library route. |  |
-| `not found message` | 8491 | The error of an import found nowhere: the two packages that have it, else the one that hides it, else "". |  |
-| `import specs` | 8501 | The import lines of the tokens of a file. |  |
-| `import lines of` | 8504 | The lines of the tokens that start with `import` at column 1. |  |
-| `line tokens` | 8514 | The tokens up to the next newline. |  |
-| `line place of` | 8521 | The place of the newline of a line. |  |
-| `add import line` | 8527 | One import line read into a spec. |  |
-| `specs of lines` | 8531 | The specs of the import lines. |  |
-| `spec of import line` | 8538 | The spec and the alias of one import line (`parse import spec line`). |  |
-| `load bundle` | 8553 | Reads a bundle: `-- RIDGUNLIB2`, `-- RIDGUNLIB1`, else one plain file. |  |
-| `load held files` | 8562 | Reads the files a bundle holds; the first is the bundle. |  |
-| `mark held` | 8569 | Records each held file's path as read before any of them is parsed. |  |
-| `load held each` | 8575 | Reads each held file. |  |
-| `edge to first` | 8581 | The edge from an importer to the first file of a bundle. |  |
-| `load held file` | 8585 | One held file: its tokens with its path. |  |
-| `load held after` | 8590 | Adds a held file after its imports. |  |
-| `load held imports` | 8594 | The imports of a held file: those that name a file of the bundle go to it, the others are searched. |  |
-| `load held next` | 8602 | Goes on with the next import of a held file. |  |
-| `quoted text` | 8606 | The text between the first two double quotes ("" if none). |  |
-| `quoted text from` | 8609 | The same from a position. |  |
-| `first word` | 8616 | The first word of a text. |  |
-| `after first word` | 8619 | The text after its first word. |  |
-| `first space at` | 8622 | The position of the first space, the length if none. |  |
-| `min int` | 8628 | The smaller of two integers. |  |
-| `bundle v1 files` | 8638 | The files of a bundle of form 1: each pasted text between its markers becomes the file of its path; `@__rg_at__ n` gives the file back its line numbers. | The only reader of the old markers. |
-| `v1 lines` | 8641 | Reads the lines of a bundle of form 1. |  |
-| `v1 line` | 8646 | One line of a bundle of form 1: a marker changes the open files, any other line is a line of the open file. |  |
-| `v1 root` | 8656 | Opens the first file of a bundle of form 1. |  |
-| `v1 entered path` | 8660 | The path of an entered file. |  |
-| `v1 held path` | 8665 | The path of a held file under the bundle's folder. |  |
-| `v1 alias edge` | 8669 | An edge for an alias marker. |  |
-| `v1 edge` | 8672 | Adds an edge to the open file. |  |
-| `v1 add line` | 8676 | Adds a line to the open file. |  |
-| `v1 at` | 8682 | Truncates or pads the lines of the open file to `n - 1`. |  |
-| `lines to count` | 8686 | The lines, cut or padded with empty lines to a count. |  |
-| `drop first` | 8692 | The list without its first n items. |  |
-| `v1 exit` | 8696 | Closes the open file. |  |
-| `v1 held` | 8700 | A held file from an open one. |  |
-| `v1 finish` | 8703 | The files of the bundle, the first one first. |  |
-| `bundle v2 files` | 8712 | The files of a bundle of form 2: `-- FILE <path>`, `-- IMPORT <spec>` with `-- AT <path>`, `-- TEXT <n>` and n bytes. | The length ends a text, so no line of a text is read as a line of the bundle. |
-| `v2 files` | 8715 | Reads the sections of a bundle of form 2. |  |
-| `v2 file line` | 8720 | One header line of a section. |  |
-| `v2 import` | 8727 | The `-- AT` line after an `-- IMPORT` line. |  |
-| `v2 text` | 8732 | The n bytes of a text. |  |
-| `bundle v2 text` | 8738 | Writes a bundle of form 2: the header, then each file with its path, its imports of files of the bundle and its text. | Used by `emit rglib payload`. |
-| `bundle paths` | 8741 | The paths of the files of a bundle, relative to its folder. |  |
-| `v2 section` | 8745 | The section of one file. |  |
-| `v2 import lines` | 8749 | The `-- IMPORT`/`-- AT` lines of a file. |  |
-| `graph decls` | 8758 | Runs the module pass on each file with its own scope and imports. |  |
-| `file modules` | 8762 | The module of each file, by path. |  |
-| `declared modules` | 8766 | The modules some file declares. |  |
-| `graph decls loop` | 8770 | The module pass of the files, in order. |  |
-| `graph decls next` | 8776 | Goes on with the next file. |  |
-| `file imports` | 8779 | Records the imports of a file under its path: `__imp__:<path>` and, when the bound word is not the module, `<path>.<word>`. |  |
-| `edge module` | 8786 | The module an edge leads to. |  |
-| `bind name` | 8792 | The word an import binds: its alias, else its last word. |  |
-| `import errors` | 8796 | The errors of the imports of a file found nowhere, at their lines, unless a module of that name is declared. |  |
-| `graph program placed` | 8805 | The program of the files, with the places of its declarations. |  |
-| `graph program` | 8808 | The same without the places. |  |
-| `graph token errors` | 8812 | The errors read from the tokens of every file: integer literals, one-letter names, and the old form of options. |  |
-| `each file token errors` | 8815 | The token errors of each file. |  |
-| `first old option use` | 8819 | The place of the first option written in the old form. |  |
-| `any declares old option` | 8825 | True when some file declares the old form. |  |
-| `graph tokens` | 8831 | The tokens of all the files, one `TokEof` at the end. | For the commands that read tokens (`steps`, strict headers). |
-| `tokens before eof` | 8835 | The tokens without the last `TokEof`. |  |
-| `program files` | 8841 | The files that do not come from a library. |  |
-| `graph source` | 8845 | The texts of the files, each after a line `-- file <path>`: the key of the cache of executables. |  |
-| `graph texts` | 8851 | The texts of the files, one after the other: what `struct --part` measures (no line of the loader between them, which `struct` would count as a comment of the next function). |  |
-| `lone file` | 8852 | One file of tokens, for a text read alone. |  |
-| `old option errors at` | 9075 | The error of the old form of options at its place, when nothing declares it. |  |
+| `ctx expand alias` | 4415 | The module an alias of the file stands for, from the prefixes of the context of the file. |  |
+| `scoped fn scope` | 4972 | The scope of a function read by the module pass. |  |
+| `scope mod` | 6418 | The module of a scope. |  |
+| `scope file` | 6421 | The path of the file of a scope (the key of its imports and of its context). |  |
+| `module line words` | 6447 | The words of a `module ::` line, up to its newline. |  |
+| `module line is words` | 6456 | True when each token of a `module ::` line after `::` is a lower-case word (`pub` is allowed before them). |  |
+| `joined words` | 6459 | The words joined with a separator (`/` for the path of a submodule). |  |
+| `module line name` | 6471 | The module a `module ::` line declares: one word, or for several words the submodule they name, keyed by its path (`pub/internals`, ADR-0028 rule 7); `main` and `root` are the program (""); `__none__` when the line is not words. |  |
+| `steps of graph` | 7448 | The report of `ridgunc steps`: the steps of each function of the files of the program. |  |
+| `rg file path` | 8375 | The path of a file of the graph. |  |
+| `rg file text` | 8378 | The text of a file of the graph. |  |
+| `rg file edges` | 8381 | The imports of a file. |  |
+| `prelude file` | 8388 | The prelude as a file: path `<module prelude>`, module `prelude`, from a library. |  |
+| `load program` | 8403 | The program of a file: the prelude, then the files of the graph. The project is read first, its imports looked for in the project only (`load file`); the imports it does not have are then the modules the project declares, else files of the packages (`resolve pending`; FR-COMP-028 point 4); the files are put in the order of the graph (`graph order`). |  |
+| `empty load` | 8408 | The state of the loader before any file. |  |
+| `loaded files` | 8411 | The files read, last first. |  |
+| `seen path` | 8415 | The path a file key was first read at, "" if none. |  |
+| `mark read as` | 8418 | Records that a file key was read at a path. |  |
+| `remember place` | 8421 | Records the result of the search for a spec from a folder, so one import read twice is searched once. |  |
+| `load file` | 8431 | Reads one file: its tokens with its path, its import lines, then the files they name. |  |
+| `load file after` | 8436 | Adds the file to the graph after the files of its imports. |  |
+| `add loaded file` | 8441 | The file with its module and its edges, added in front of the files read. |  |
+| `find module line` | 8446 | The first `module ::` line of the tokens, and the tokens after it. |  |
+| `module for file` | 8456 | The module of a file: the root for the program's file; else its first `module ::` line; else the stem of a bundle for its first file; else its key. |  |
+| `keyed module` | 8466 | The key of a file without `module ::`: its stem, else `stem__N` for the next free N. |  |
+| `free file key` | 8471 | The first key of a stem not taken yet. |  |
+| `numbered key` | 8476 | `stem__N`. |  |
+| `load imports` | 8485 | The imports of a file, each with the file it names; for a file of the project only the project is looked into, and an import it does not have is left for later (`add pending`). |  |
+| `own modules` | 8495 | The modules the `module ::` lines of a file name. |  |
+| `load import next` | 8491 | Goes on with the next import line. |  |
+| `load import` | 8505 | An import of a file: the file found before for that place, else `load where`. |  |
+| `load where` | 8510 | A file of a library looks for its import everywhere (`find import file`); a file of the project in the project only (`find project file`), and an import not there is left for later. |  |
+| `load places` | 8516 | The places of imports already found. |  |
+| `add pending` | 8424 | Keeps an import of the project that no file of the project has. |  |
+| `resolve pending` | 8524 | Each import left for later: the module of that name when the project has one, else a file of the packages; again for what those leave. |  |
+| `resolve each` | 8532 | One round of `resolve pending`; what the packages answered is kept by file, line and spec (`resolved key`). |  |
+| `resolved key` | 8540 | The key of an import of a file: its path, its line and its spec. |  |
+| `project modules` | 8545 | The modules of the files of the project: the module of each and those its `module ::` lines name. |  |
+| `with resolved` | 8552 | The files with the edges the packages answered. |  |
+| `file with resolved` | 8555 | One file with the edges the packages answered. |  |
+| `edge resolved` | 8558 | An edge left for later, replaced by what the packages answered for it (a lookup by `resolved key`). |  |
+| `graph order` | 8566 | The files in the order of the graph: each after the files its imports name, by a walk in depth from the files in the order they were read. |  |
+| `files by path` | 8571 | The files by their path. |  |
+| `order visit all` | 8575 | The walk of `graph order` from each file. |  |
+| `order visit` | 8581 | One file of the walk: its imports first, then itself; a file seen is not walked again. |  |
+| `order visit edges` | 8588 | The files the edges of a file name, walked. |  |
+| `load found` | 8596 | Reads the found file unless its path was read already; an edge either way. | A file reached twice is read once (RG-132). |
+| `load if new` | 8603 | Reads a file whose path was not read yet. |  |
+| `find import file` | 8616 | The file of an import: in the project (`find project file`), else in the packages (`find package file`). |  |
+| `find project file` | 8622 | The file of an import in the project: a bundle beside the importer, else a module of the project. |  |
+| `find package file` | 8630 | The file of an import in the packages (FR-COMP-028 points 2 and 3). |  |
+| `from a library` | 8633 | A found file of a library route. |  |
+| `not found message` | 8641 | The error of an import found nowhere: the two packages that have it, else the one that hides it, else "". |  |
+| `import specs` | 8651 | The import lines of the tokens of a file. |  |
+| `import lines of` | 8654 | The lines of the tokens that start with `import` at column 1. |  |
+| `line tokens` | 8664 | The tokens up to the next newline. |  |
+| `line place of` | 8671 | The place of the newline of a line. |  |
+| `add import line` | 8677 | One import line read into a spec. |  |
+| `specs of lines` | 8681 | The specs of the import lines. |  |
+| `spec of import line` | 8688 | The spec and the alias of one import line (`parse import spec line`). |  |
+| `load bundle` | 8703 | Reads a bundle: `-- RIDGUNLIB2`, `-- RIDGUNLIB1`, else one plain file. |  |
+| `load held files` | 8712 | Reads the files a bundle holds; the first is the bundle. |  |
+| `mark held` | 8719 | Records each held file's path as read before any of them is parsed. |  |
+| `load held each` | 8725 | Reads each held file. |  |
+| `edge to first` | 8731 | The edge from an importer to the first file of a bundle. |  |
+| `load held file` | 8735 | One held file: its tokens with its path. |  |
+| `load held after` | 8740 | Adds a held file after its imports. |  |
+| `load held imports` | 8744 | The imports of a held file: those that name a file of the bundle go to it, the others are searched. |  |
+| `load held next` | 8752 | Goes on with the next import of a held file. |  |
+| `quoted text` | 8756 | The text between the first two double quotes ("" if none). |  |
+| `quoted text from` | 8759 | The same from a position. |  |
+| `first word` | 8766 | The first word of a text. |  |
+| `after first word` | 8769 | The text after its first word. |  |
+| `first space at` | 8772 | The position of the first space, the length if none. |  |
+| `min int` | 8778 | The smaller of two integers. |  |
+| `bundle v1 files` | 8788 | The files of a bundle of form 1: each pasted text between its markers becomes the file of its path; `@__rg_at__ n` gives the file back its line numbers. | The only reader of the old markers. |
+| `v1 lines` | 8791 | Reads the lines of a bundle of form 1. |  |
+| `v1 line` | 8796 | One line of a bundle of form 1: a marker changes the open files, any other line is a line of the open file. |  |
+| `v1 root` | 8806 | Opens the first file of a bundle of form 1. |  |
+| `v1 entered path` | 8810 | The path of an entered file. |  |
+| `v1 held path` | 8815 | The path of a held file under the bundle's folder. |  |
+| `v1 alias edge` | 8819 | An edge for an alias marker. |  |
+| `v1 edge` | 8822 | Adds an edge to the open file. |  |
+| `v1 add line` | 8826 | Adds a line to the open file. |  |
+| `v1 at` | 8832 | Truncates or pads the lines of the open file to `n - 1`. |  |
+| `lines to count` | 8836 | The lines, cut or padded with empty lines to a count. |  |
+| `drop first` | 8842 | The list without its first n items. |  |
+| `v1 exit` | 8846 | Closes the open file. |  |
+| `v1 held` | 8850 | A held file from an open one. |  |
+| `v1 finish` | 8853 | The files of the bundle, the first one first. |  |
+| `bundle v2 files` | 8862 | The files of a bundle of form 2: `-- FILE <path>`, `-- IMPORT <spec>` with `-- AT <path>`, `-- TEXT <n>` and n bytes. | The length ends a text, so no line of a text is read as a line of the bundle. |
+| `v2 files` | 8865 | Reads the sections of a bundle of form 2. |  |
+| `v2 file line` | 8870 | One header line of a section. |  |
+| `v2 import` | 8877 | The `-- AT` line after an `-- IMPORT` line. |  |
+| `v2 text` | 8882 | The n bytes of a text. |  |
+| `bundle v2 text` | 8888 | Writes a bundle of form 2: the header, then each file with its path, its imports of files of the bundle and its text. | Used by `emit rglib payload`. |
+| `bundle paths` | 8891 | The paths of the files of a bundle, relative to its folder. |  |
+| `v2 section` | 8895 | The section of one file. |  |
+| `v2 import lines` | 8899 | The `-- IMPORT`/`-- AT` lines of a file. |  |
+| `graph decls` | 8923 | Runs the module pass on each section of each file, with what it knows of the graph (`RgKnown`). |  |
+| `named files` | 8929 | The files whose module a `module ::` line names. |  |
+| `known declares` | 8934 | True when a section of the program declares the module. |  |
+| `known module of` | 8937 | The module of a file, by its path. |  |
+| `known names its module` | 8940 | True when a `module ::` line of the file names its module. |  |
+| `declared modules` | 8947 | The modules some section of a file declares. |  |
+| `file sections` | 8954 | The sections of a file: the tokens before its first `module ::` line (the module of the file), then from each `module ::` line to the next (`split sections`), each with its module, its scope (`path`, `path#1`, ...) and its first line (`name sections`). |  |
+| `split sections` | 8959 | Cuts the tokens before each `module ::` that starts a line. |  |
+| `name sections` | 8968 | Each part with its module (`section module`), its scope and its first line (`section line`). |  |
+| `section module` | 8975 | The module a `module ::` line names; the module before when the name is not words. |  |
+| `section line` | 8981 | The line a section starts at. |  |
+| `section edges` | 8987 | The imports that hold in a section: those before the first `module ::` line of the file, and those written in its lines (`edge in lines`). |  |
+| `edge in lines` | 8990 | True when the line of an import is in a range of lines. |  |
+| `graph decls loop` | 8994 | The module pass of the files, in order, each by its sections. |  |
+| `sections decls` | 9001 | The module pass of the sections of one file (`each section decls`). |  |
+| `each section decls` | 9004 | Each section with `Scope module key lib`, the imports that hold in it kept under its key (`file imports`), and the errors of the imports written in it that are found nowhere. |  |
+| `first module line` | 9014 | The line of the first `module ::` line of a file, -1 when it has none. |  |
+| `next section line` | 9018 | The first line of the next section, -1 for the last. |  |
+| `file modules` | 8943 | The module of each file, by path. |  |
+| `file imports` | 9022 | Records the imports of a file under its path: `__imp__:<path>` and, when the bound word is not the module, `<path>.<word>`. |  |
+| `edge module` | 9040 | The module an import brings: the module of its file, else the module its spec names when a section declares it (`spec module`). |  |
+| `spec module` | 9037 | The name of a module an import writes: its path of words (`store`, `pub/internals`). |  |
+| `bind name` | 9051 | The name a file knows an imported module by, beside its own (ADR-0030 point 2): the name after `as`; else the base name of a file that declares no module; else none. |  |
+| `add spec import` | 9029 | Keeps the module an import of a spec brings in a scope (`__spec__:<scope>:<spec>`), for `export`. |  |
+| `import errors` | 9057 | The errors of the imports of a file found nowhere, at their lines, unless a module of that name is declared. |  |
+| `graph program placed` | 9066 | The program of the files, with the places of its declarations. |  |
+| `graph program` | 9069 | The same without the places. |  |
+| `graph token errors` | 9073 | The errors read from the tokens of every file: integer literals, one-letter names, and the old form of options. |  |
+| `each file token errors` | 9076 | The token errors of each file. |  |
+| `first old option use` | 9080 | The place of the first option written in the old form. |  |
+| `any declares old option` | 9086 | True when some file declares the old form. |  |
+| `graph tokens` | 9092 | The tokens of all the files, one `TokEof` at the end. | For the commands that read tokens (`steps`, strict headers). |
+| `tokens before eof` | 9096 | The tokens without the last `TokEof`. |  |
+| `program files` | 9102 | The files that do not come from a library. |  |
+| `graph source` | 9113 | The key of the cache of executables: the text of each file after a line with its module and whether a library brought it (`graph key line`), not its path. |  |
+| `graph key line` | 9116 | The module of a file, and ` lib` when a library brought it. |  |
+| `graph texts` | 9123 | The texts of the files, one after the other: what `struct --part` measures (no line of the loader between them, which `struct` would count as a comment of the next function). |  |
+| `lone file` | 9127 | One file of tokens, for a text read alone. |  |
+| `old option errors at` | 9350 | The error of the old form of options at its place, when nothing declares it. |  |
 
 ## Processor operations (FR-COMP-034, ADR-0017) (lines 8269-8499)
 
@@ -1486,31 +1524,31 @@ The loader reads the file of the program and each file an import names, once, kn
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is cpu op start` | 7542 | True when the tokens start with `arch ::` or `idem ::`. | |
-| `expand cpu ops` | 7570 | Walks the tokens with a reversed accumulator and a flag "at the start of a line". At the start of a line, `arch ::` and `idem ::` are expanded; every other token is copied. | Runs over the whole token list. Carries the result (`[t] :: acc`, `[TokNewline] :: acc`); `list reverse` once. |
-| `expand idem decl` | 7566 | Comment: `idem :: name Types => Type` (FR-COMP-035) is the function `name`, as written, and `name idemmark v0 => Int`, which marks it; its body runs once for each different arguments (compiler.ridgun, "Idem functions"). Takes the name tokens from the chunk and calls `expand idem marked`. | |
-| `expand idem marked` | 7559 | Puts on the accumulator: `fn ::` and the chunk, then `fn :: name idemmark v0 => Int` and `name idemmark v0 = 0`. Goes on with `expand cpu ops`. | Joins seven lists, then `rev onto`. One declaration. |
-| `cpu op chunk ends` | 7547 | True at a top chunk boundary, at `arch ::` or `idem ::`, or at a line without `::` that has `=>`. | |
-| `cpu op chunk` | 7551 | Takes the tokens after `arch ::` or `idem ::` and a reversed accumulator. Gives the tokens of the declaration and the tokens after it. | Put-back on the rest of the whole token list: `[TokEof] :: rest` (line 8310) and `[TokNewline] :: rest` (line 8312). In both the item put back is the one the pattern took. The chunk itself is carried (`[t] :: acc`). Runs once for each `arch ::` or `idem ::` declaration. |
-| `toks to newline` | 7523 | Gives the tokens up to the first newline and the tokens after it. | Carries the result; `list reverse` once. |
-| `expand cpu op decl` | 7528 | Splits the chunk into the header line and the body, and calls `expand cpu op lines`. | |
-| `expand cpu op lines` | 7511 | Reads the name words and the types of the header, splits the body into clauses, and puts on the accumulator the portable function, the variants and the marker. Goes on with `expand cpu ops`. | One declaration. |
-| `has any tok` | 7507 | True when the token list is not empty. | |
-| `split cpu clauses` | 7438 | Comment: a clause starts at a line that begins with the words of the name. Gives the list of clauses. | Calls `tokens spell words (skip newlines rest)` in the guard and `skip newlines rest` again in the body. `[t] :: cur` and `[TokNewline] :: cur` go on the accumulator. |
-| `add cpu clause` | 7433 | Adds the current clause (reversed back) to the end of the list; an empty clause adds nothing. | `done :: [list reverse cur]`. |
-| `cpu clause on at` | 7446 | Comment: where `on` is in the head of a clause (before its `=`), or -1; a clause with it is a variant. | |
-| `cpu portable clauses` | 7460 | Joins the clauses without `on`, each followed by a newline, with `cpu <instruction>` changed to `__cpu_in_portable__ "<instruction>"`. | `acc :: (clause) :: [TokNewline]` at each clause. |
-| `cpu variant count` | 7501 | Counts the clauses that have `on`. | |
-| `emit cpu portable` | 7466 | No portable clause: the accumulator as it came. Else puts `fn :: name types`, a newline and the portable clauses on the accumulator. | Joins five lists, then `rev onto`. |
-| `emit cpu marker` | 7495 | Puts `fn :: name cpuvariant v0 => Int` and `name cpuvariant v0 = n` on the accumulator. Without a portable definition the body is `__cpu_no_portable__ n`. | Joins five lists, then `rev onto`. |
-| `emit cpu variants` | 7484 | For the k-th clause with `on`: puts `fn :: name cpuvariant v<k> types`, the clause head `name cpuvariant v<k> patterns =` and the variant body on the accumulator. | Calls `cpu clause on at c 0` three times for a variant. Joins ten lists, then `rev onto`. |
-| `cpu variant target` | 7479 | Comment: after `on`: the architecture (one word: `x64`, `arm64`), `by n`, `=` and the body; the features are not written, they come from the instructions the body names (compiler.ridgun). Gives `(architecture, "", n, body)`; `n` is 1 without `by`. Any other form: `(proc, "", 0, tokens)`. | |
-| `emit cpu variant body` | 7471 | `n` is 0: puts the statement `__cpu_bad_variant__ 0` and the body. Else puts `__cpuvar__ "<architecture>" "<features>" n` and the body. | |
-| `cpu body calls` | 7454 | Comment: `cpu <instruction>` as one name; in a portable definition (`bad` not empty) it is `bad`. Gives the tokens with `cpu s` changed to `__cpu__s`, or to `bad "s"`. | Waits for the call and puts every other token back: `[t] :: (cpu body calls rest bad)`. Depth: the number of tokens of one clause. |
-| `decl name words` | 7426 | Comment: the words of a declared name: every word token up to the first type (an upper-case identifier, `[` or `(`). | `acc :: [word]`. Calls `token word t` up to three times for a token. |
-| `token word` | 7404 | Gives the word of a token: an identifier's text, or `not`, `with`, `and`, `or`, `xor`, `type` for those keyword tokens; `""` for any other token. | |
-| `rev onto` | 7414 | Puts each token of the second list in front of the first: the second list reversed onto the accumulator. | `[t] :: acc` in front of a parameter list. |
-| `tokens spell` | 7418 | True when the tokens start with the given words, in order. | |
+| `is cpu op start` | 7370 | True when the tokens start with `arch ::` or `idem ::`. | |
+| `expand cpu ops` | 7398 | Walks the tokens with a reversed accumulator and a flag "at the start of a line". At the start of a line, `arch ::` and `idem ::` are expanded; every other token is copied. | Runs over the whole token list. Carries the result (`[t] :: acc`, `[TokNewline] :: acc`); `list reverse` once. |
+| `expand idem decl` | 7394 | Comment: `idem :: name Types => Type` (FR-COMP-035) is the function `name`, as written, and `name idemmark v0 => Int`, which marks it; its body runs once for each different arguments (compiler.ridgun, "Idem functions"). Takes the name tokens from the chunk and calls `expand idem marked`. | |
+| `expand idem marked` | 7387 | Puts on the accumulator: `fn ::` and the chunk, then `fn :: name idemmark v0 => Int` and `name idemmark v0 = 0`. Goes on with `expand cpu ops`. | Joins seven lists, then `rev onto`. One declaration. |
+| `cpu op chunk ends` | 7375 | True at a top chunk boundary, at `arch ::` or `idem ::`, or at a line without `::` that has `=>`. | |
+| `cpu op chunk` | 7379 | Takes the tokens after `arch ::` or `idem ::` and a reversed accumulator. Gives the tokens of the declaration and the tokens after it. | Put-back on the rest of the whole token list: `[TokEof] :: rest` (line 8310) and `[TokNewline] :: rest` (line 8312). In both the item put back is the one the pattern took. The chunk itself is carried (`[t] :: acc`). Runs once for each `arch ::` or `idem ::` declaration. |
+| `toks to newline` | 7351 | Gives the tokens up to the first newline and the tokens after it. | Carries the result; `list reverse` once. |
+| `expand cpu op decl` | 7356 | Splits the chunk into the header line and the body, and calls `expand cpu op lines`. | |
+| `expand cpu op lines` | 7339 | Reads the name words and the types of the header, splits the body into clauses, and puts on the accumulator the portable function, the variants and the marker. Goes on with `expand cpu ops`. | One declaration. |
+| `has any tok` | 7335 | True when the token list is not empty. | |
+| `split cpu clauses` | 7266 | Comment: a clause starts at a line that begins with the words of the name. Gives the list of clauses. | Calls `tokens spell words (skip newlines rest)` in the guard and `skip newlines rest` again in the body. `[t] :: cur` and `[TokNewline] :: cur` go on the accumulator. |
+| `add cpu clause` | 7261 | Adds the current clause (reversed back) to the end of the list; an empty clause adds nothing. | `done :: [list reverse cur]`. |
+| `cpu clause on at` | 7274 | Comment: where `on` is in the head of a clause (before its `=`), or -1; a clause with it is a variant. | |
+| `cpu portable clauses` | 7288 | Joins the clauses without `on`, each followed by a newline, with `cpu <instruction>` changed to `__cpu_in_portable__ "<instruction>"`. | `acc :: (clause) :: [TokNewline]` at each clause. |
+| `cpu variant count` | 7329 | Counts the clauses that have `on`. | |
+| `emit cpu portable` | 7294 | No portable clause: the accumulator as it came. Else puts `fn :: name types`, a newline and the portable clauses on the accumulator. | Joins five lists, then `rev onto`. |
+| `emit cpu marker` | 7323 | Puts `fn :: name cpuvariant v0 => Int` and `name cpuvariant v0 = n` on the accumulator. Without a portable definition the body is `__cpu_no_portable__ n`. | Joins five lists, then `rev onto`. |
+| `emit cpu variants` | 7312 | For the k-th clause with `on`: puts `fn :: name cpuvariant v<k> types`, the clause head `name cpuvariant v<k> patterns =` and the variant body on the accumulator. | Calls `cpu clause on at c 0` three times for a variant. Joins ten lists, then `rev onto`. |
+| `cpu variant target` | 7307 | Comment: after `on`: the architecture (one word: `x64`, `arm64`), `by n`, `=` and the body; the features are not written, they come from the instructions the body names (compiler.ridgun). Gives `(architecture, "", n, body)`; `n` is 1 without `by`. Any other form: `(proc, "", 0, tokens)`. | |
+| `emit cpu variant body` | 7299 | `n` is 0: puts the statement `__cpu_bad_variant__ 0` and the body. Else puts `__cpuvar__ "<architecture>" "<features>" n` and the body. | |
+| `cpu body calls` | 7282 | Comment: `cpu <instruction>` as one name; in a portable definition (`bad` not empty) it is `bad`. Gives the tokens with `cpu s` changed to `__cpu__s`, or to `bad "s"`. | Waits for the call and puts every other token back: `[t] :: (cpu body calls rest bad)`. Depth: the number of tokens of one clause. |
+| `decl name words` | 7254 | Comment: the words of a declared name: every word token up to the first type (an upper-case identifier, `[` or `(`). | `acc :: [word]`. Calls `token word t` up to three times for a token. |
+| `token word` | 7237 | Gives the word of a token: an identifier's text, or `not`, `with`, `and`, `or`, `xor`, `type` for those keyword tokens; `""` for any other token. | |
+| `rev onto` | 7242 | Puts each token of the second list in front of the first: the second list reversed onto the accumulator. | `[t] :: acc` in front of a parameter list. |
+| `tokens spell` | 7246 | True when the tokens start with the given words, in order. | |
 
 ## Out-of-range integer literals (RG-113) (lines 8500-8605)
 
@@ -1518,37 +1556,37 @@ The lexer marks a decimal literal above the Int maximum as `TokBadInt` and the l
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `int lit range msg` | 839 | Gives the message `integer literal '<text>' is out of range for Int (-9223372036854775808 .. 9223372036854775807)`. | |
-| `int lit error fndef` | 8910 | Gives a `__syntax_error__` function definition with that message, followed by ` in function '<name>'` when the function name is known (`in fn text`; 1.1.12 joins `int lit fn range msg`). | |
-| `unknown char error fndef` | 8898 | Gives a `__syntax_error__` function definition for a character the lexer does not know (`TokBadInt "char <code>"`): "unknown character '<c>' (code <n>) in function '<name>': it is not part of the language outside a text in quotes or a comment". | The character is shown only when it can be printed (`shown char`). |
-| `shown char` | 8891 | For a code from 33 to 126: the character in quotes and a space. Else "". | |
-| `in fn text` | 8887 | Gives ` in function '<name>'`, or "" when the name is not known. | |
-| `sig fn name` | 8880 | Joins the lower-case words at the start of the tokens with spaces: the name of the function a `fn ::` declares. | |
-| `one letter type errors` | 9007 | Gives the errors about names of one capital letter (such a name is a type variable): finds the types of the program with such a name (`one letter type names`) and runs `one letter errors loop`. | Two walks of the whole token list. Called by `parse tokens`. |
-| `one letter type names` | 8991 | Collects, without repeats, the names of one capital letter that follow `type` at the start of a line. | `acc :: [n]`; `list contains` on the names found. |
-| `one letter errors loop` | 8978 | Walks the tokens. Inside a `type` declaration, after its `=`: a constructor (after `=` or a bar) with a name of one capital letter is an error; a name of one capital letter that is the name of a type of the program is an error. A `::` ends the declaration. The declared name and its parameters are skipped (`skip to type body`). | `acc :: [error]` at each error. Tail call. |
-| `skip to type body` | 8964 | Drops the tokens up to the `=` of a type declaration, or up to the end of the line; gives the rest with that token in front. | Builds `[TokEquals] :: rest` again. |
-| `is one capital` | 8960 | True for a name of one character that is an upper-case identifier. | |
-| `one letter name error fndef` | 8974 | Gives a `__syntax_error__` function definition with `one letter message`. | |
-| `one letter message` | 8970 | For a type: "the type '<n>' is named inside a type declaration, where a name of one capital letter is read as a type variable: give the type a longer name". For a constructor: "the constructor '<n>' has a name of one capital letter, which a pattern reads as a variable: give it a longer name". | |
-| `int lit errors` | 8943 | Walks the tokens with the token before and the name of the current function. Adds an error for each `TokBadInt` (a character the lexer does not know when its text starts with `char `: `unknown char error fndef`; a mark of the layout pass when it starts with `layout `: `layout error fndef`; else an integer out of range), for each `TokIntMin` that does not follow a minus, and for each bad `Tensor_GPU` element type. | Runs over the whole token list; tail call. `acc :: [error]` at each error. |
-| `tensor open tok` | 8918 | True for `[`, the index `[` and `(`. | |
-| `tensor elem sep tok` | 8924 | True for `*`, `,` and `]`. | |
-| `tensor elem type ok` | 767 | True for Real, Float, Int, Byte, Usize, U8, U16, U32, U64, I8, I16, I32, I64. | |
-| `is bad tensor elem` | 8930 | True for `Tensor_GPU`, an opening token, an upper-case element name that is not a numeric type, and a separator. | Tests `Tensor_GPU` only. `tensor word` (`Tensor` or `Tensor_GPU`), which nothing called, was deleted in 1.1.12. |
-| `tensor elem msg` | 8934 | Gives the message `Tensor_GPU element type '<el>' is not supported: a Tensor_GPU holds numbers only (...)`. | |
-| `tensor elem error fndef` | 8937 | Gives a `__syntax_error__` function definition with that message, and the function name when it is known. | |
-| `add int lit errors` | 8872 | No error: the program as it came. Else puts the error functions in front of the program's functions. | `errs :: fns` joins the two lists. |
-| `count fndef list` | 9042 | Counts the function definitions of a list. | Waits for the call: `1 + (count fndef list xs)`. Depth: the number of functions. |
-| `count fn defs` | 9046 | Gives the number of functions of a program. | |
-| `count type defs` | 9053 | Gives the number of types of a program. | |
-| `count typedef list` | 9049 | Counts the type definitions of a list. | Waits for the call: `1 + (count typedef list xs)`. Depth: the number of types. |
+| `int lit range msg` | 837 | Gives the message `integer literal '<text>' is out of range for Int (-9223372036854775808 .. 9223372036854775807)`. | |
+| `int lit error fndef` | 9220 | Gives a `__syntax_error__` function definition with that message, followed by ` in function '<name>'` when the function name is known (`in fn text`; 1.1.12 joins `int lit fn range msg`). | |
+| `unknown char error fndef` | 9208 | Gives a `__syntax_error__` function definition for a character the lexer does not know (`TokBadInt "char <code>"`): "unknown character '<c>' (code <n>) in function '<name>': it is not part of the language outside a text in quotes or a comment". | The character is shown only when it can be printed (`shown char`). |
+| `shown char` | 9201 | For a code from 33 to 126: the character in quotes and a space. Else "". | |
+| `in fn text` | 9197 | Gives ` in function '<name>'`, or "" when the name is not known. | |
+| `sig fn name` | 9190 | Joins the lower-case words at the start of the tokens with spaces: the name of the function a `fn ::` declares. | |
+| `one letter type errors` | 9317 | Gives the errors about names of one capital letter (such a name is a type variable): finds the types of the program with such a name (`one letter type names`) and runs `one letter errors loop`. | Two walks of the whole token list. Called by `parse tokens`. |
+| `one letter type names` | 9301 | Collects, without repeats, the names of one capital letter that follow `type` at the start of a line. | `acc :: [n]`; `list contains` on the names found. |
+| `one letter errors loop` | 9288 | Walks the tokens. Inside a `type` declaration, after its `=`: a constructor (after `=` or a bar) with a name of one capital letter is an error; a name of one capital letter that is the name of a type of the program is an error. A `::` ends the declaration. The declared name and its parameters are skipped (`skip to type body`). | `acc :: [error]` at each error. Tail call. |
+| `skip to type body` | 9274 | Drops the tokens up to the `=` of a type declaration, or up to the end of the line; gives the rest with that token in front. | Builds `[TokEquals] :: rest` again. |
+| `is one capital` | 9270 | True for a name of one character that is an upper-case identifier. | |
+| `one letter name error fndef` | 9284 | Gives a `__syntax_error__` function definition with `one letter message`. | |
+| `one letter message` | 9280 | For a type: "the type '<n>' is named inside a type declaration, where a name of one capital letter is read as a type variable: give the type a longer name". For a constructor: "the constructor '<n>' has a name of one capital letter, which a pattern reads as a variable: give it a longer name". | |
+| `int lit errors` | 9253 | Walks the tokens with the token before and the name of the current function. Adds an error for each `TokBadInt` (a character the lexer does not know when its text starts with `char `: `unknown char error fndef`; a mark of the layout pass when it starts with `layout `: `layout error fndef`; else an integer out of range), for each `TokIntMin` that does not follow a minus, and for each bad `Tensor_GPU` element type. | Runs over the whole token list; tail call. `acc :: [error]` at each error. |
+| `tensor open tok` | 9228 | True for `[`, the index `[` and `(`. | |
+| `tensor elem sep tok` | 9234 | True for `*`, `,` and `]`. | |
+| `tensor elem type ok` | 765 | True for Real, Float, Int, Byte, Usize, U8, U16, U32, U64, I8, I16, I32, I64. | |
+| `is bad tensor elem` | 9240 | True for `Tensor_GPU`, an opening token, an upper-case element name that is not a numeric type, and a separator. | Tests `Tensor_GPU` only. `tensor word` (`Tensor` or `Tensor_GPU`), which nothing called, was deleted in 1.1.12. |
+| `tensor elem msg` | 9244 | Gives the message `Tensor_GPU element type '<el>' is not supported: a Tensor_GPU holds numbers only (...)`. | |
+| `tensor elem error fndef` | 9247 | Gives a `__syntax_error__` function definition with that message, and the function name when it is known. | |
+| `add int lit errors` | 9182 | No error: the program as it came. Else puts the error functions in front of the program's functions. | `errs :: fns` joins the two lists. |
+| `count fndef list` | 9363 | Counts the function definitions of a list. | Waits for the call: `1 + (count fndef list xs)`. Depth: the number of functions. |
+| `count fn defs` | 9367 | Gives the number of functions of a program. | |
+| `count type defs` | 9374 | Gives the number of types of a program. | |
+| `count typedef list` | 9370 | Counts the type definitions of a list. | Waits for the call: `1 + (count typedef list xs)`. Depth: the number of types. |
 
 
 ## Layout errors (FR-COMP-041, 1.1.11)
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `drop layout marks` | 7582 | Removes the `TokBadInt "layout ..."` marks of the lexer before the items are read, so the grammar never sees them. | One pass over the tokens. |
+| `drop layout marks` | 7410 | Removes the `TokBadInt "layout ..."` marks of the lexer before the items are read, so the grammar never sees them. | One pass over the tokens. |
 | `layout error fndef`, `layout message` | 10492 | The error of a mark, read by `int lit errors`: a result that does not start further right than its `=`, `=>` or `->` line, or a written `\|.` or `\|\|.` (the message says to delete it and that `stable format` does). | |
 
 Functions documented: 1462

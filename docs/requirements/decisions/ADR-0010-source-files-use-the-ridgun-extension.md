@@ -22,7 +22,7 @@ Ridgun source files used `.rg`, library bundles `.rglib`, and `ridgunc compile` 
 Option 3.
 
 - **Source files:** `.ridgun`. This includes `build.ridgun` and `plugins/*.ridgun`.
-- **Library bundles:** `.ridgunlib`. The bundle header is `-- RIDGUNLIB1`.
+- **Library bundles:** `.ridgunlib`. The bundle header is `-- RIDGUNLIB1`. (Since 1.1.40 the writer writes `-- RIDGUNLIB2`, each file as written; `-- RIDGUNLIB1` and `.rglib` are still read: ADR-0036 point 2.)
 - **`.rgc` is removed,** with `ridgunc compile`, `stable compile` and the bytecode VM. `ridgunc` with no arguments prints its help.
 
 `ridgunc` and `stable` SHALL still read the old names. In each place they look, the new name comes first, then the old one:

@@ -31,5 +31,5 @@ Before 1.0.30 an import was resolved by file name alone and the first file found
 5. **AC-5**: `import lib.db.paquete` finds `lib/db/paquete.ridgun` of the project.
 
 ## Not in scope
-- An import that names no existing module is still not reported by itself (only the use of an undefined name is).
+- An import that names no existing module is an error at its line, in the file that writes it, unless a file of the program declares a module of that name (since 1.1.40, ADR-0036 point 5; up to 1.1.39 it was not reported by itself, and a name it was meant to bring could be answered by the prelude or a built-in).
 - Which packages a build may see at all: FR-COMP-029 (in a project, only the declared ones).

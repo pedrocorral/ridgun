@@ -24,7 +24,7 @@ affects:
 ## Decision
 Adopt **Option 3**.
 - **The source:** `prelude source` in `src/main/ridgun/lib/parser.rg`. The text is part of the compiler, so it needs no file at run time.
-- **How it is added:** `load rg with libs` adds the prelude between module markers, after the imports.
+- **How it is added:** `load rg with libs` adds the prelude between module markers, after the imports. (Since 1.1.40 the prelude is the first file of the graph of files, ADR-0036 point 1; the lookup below is unchanged.)
 - **Lookup:** a name is looked up in the prelude only after the own module, the direct imports and the transitive imports (FR-COMP-012). That last tier is the `prelude tier` functions.
 - **Names that already exist:**
   - A name that libs, a program or a library already defines keeps its meaning, so nothing existing changes and nothing becomes ambiguous.

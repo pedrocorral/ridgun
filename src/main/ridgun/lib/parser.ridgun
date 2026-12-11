@@ -4945,9 +4945,10 @@ fn :: writable field owners [RScopedType] [String] => [ROpaqueName]
 fn :: opaque error fn String => RFnDef
       opaque error fn msg =  FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr ("visibility: " + msg)])]
 
+-- A module as a message says it: the root is `main`; a submodule is its words (`pub internals`).
 fn :: shown mod String => String
       shown mod "" =  "main"
-      shown mod m  =  m
+      shown mod m  =  chars replaced m 47 " "
 
 fn :: resolve expand target (RModCtx, [RModCtxEntry]) String String [RModAlias] => String
       resolve expand target (ctx, _) tname m aliases =  resolve one type ident ctx tname m ctx aliases
@@ -6455,16 +6456,20 @@ fn :: module line words [RToken] [String] => [String]
 fn :: module line is words [RToken] => Bool
       module line is words ts =  (list len (module line words ts [])) > 0
 
-fn :: joined words [String] => String
-      joined words [] =  ""
-      joined words (w:[]) =  w
-      joined words (w:ws) =  w + "_" + (joined words ws)
+fn :: joined words [String] String => String
+      joined words [] _ =  ""
+      joined words (w:[]) _ =  w
+      joined words (w:ws) sep =  w + sep + (joined words ws sep)
 
 -- The module a `module ::` line names; `main` and `root` name the root of the program (""); a line
 -- whose name is not words names none ("__none__": the file keeps its key, and the module pass says
--- the line is wrong).
+-- the line is wrong). A module name is one word (ADR-0028 rule 1); a line of several words names a
+-- submodule (ADR-0028 rule 7, decided by the user on 2026-12-11): `module :: pub internals` is the
+-- module `internals` inside `pub`, a module of its own (ADR-0026: its own names and imports), known
+-- by its path of words, `pub/internals`, as an import names it (`import pub/internals`). The first
+-- build of 1.1.40 joined the words as one name, `pub_internals` (FINDINGS A130).
 fn :: module line name [RToken] => String
-      module line name ts =  (joined words (module line words ts [])) ->
+      module line name ts =  (joined words (module line words ts []) "/") ->
         | "" => "__none__"
         | "main" => ""
         | "root" => ""
@@ -6490,9 +6495,21 @@ fn :: add mod export RScope String [RModAlias] => [RModAlias]
       add mod export _ "" aliases = aliases
       add mod export sc target aliases =  add alias unique ("__exp__:" + (mod key of (scope mod sc))) (export target sc target aliases) aliases
 
--- `export m` names the module the file knows as `m`: the module of its import of that name, if any.
+-- `export m` names a module as the import wrote it (FR-COMP-032 point 2: `export web/router`): the
+-- module the import of that spec brings in this file (`__spec__:`, kept by `add spec import`); else
+-- the module the file knows by the last word (`as`, or the base name of a file that declares no
+-- module); else the module of that name. Up to 1.1.40 only the last word was read, so `export
+-- web/router` of a file of `module :: web` worked only while the base name `router` named it.
 fn :: export target RScope String [RModAlias] => String
-      export target sc base aliases =  default if empty (lookup str map aliases ((scope file sc) + "." + base)) base
+      export target sc spec aliases =  (lookup str map aliases ("__spec__:" + (scope file sc) + ":" + (spec module spec))) ->
+        | "" => default if empty (lookup str map aliases ((scope file sc) + "." + (mod name of spec spec))) (mod name of spec spec)
+        | m => m
+
+-- The spec of an `export` line written with directories (`export web/router`), "" when no name ends it.
+fn :: export spec of [RToken] String => String
+      export spec of ((TokIdent w):TokSlash:rest) acc =  export spec of rest (acc + w + "/")
+      export spec of ((TokIdent w):_) acc =  acc + w
+      export spec of _ _ =  ""
 
 fn :: ends with ext String String => Bool
       ends with ext s ext =  ((str len s) > (str len ext)) and ((str slice s ((str len s) - (str len ext)) (str len s)) == ext)
@@ -6528,16 +6545,21 @@ fn :: strip module ext String => String
 fn :: has module ext String => Bool
       has module ext spec =  (ext of (module exts) spec) != ""
 
-fn :: dots to slashes loop String Int Int String => String
-      dots to slashes loop s pos len acc =
+-- A text with each character of code `c` written as `by` (`import a.b` is `a/b`; a submodule
+-- `pub/internals` is shown `pub internals`).
+fn :: chars replaced String Int String => String
+      chars replaced s c by =  chars replaced loop s c by 0 (str len s) ""
+
+fn :: chars replaced loop String Int String Int Int String => String
+      chars replaced loop s c by pos len acc =
         | pos >= len => acc
-        | (str char at s pos) == 46 => dots to slashes loop s (pos + 1) len (acc + "/")
-        | otherwise => dots to slashes loop s (pos + 1) len (acc + (str slice s pos (pos + 1)))
+        | (str char at s pos) == c => chars replaced loop s c by (pos + 1) len (acc + by)
+        | otherwise => chars replaced loop s c by (pos + 1) len (acc + (str slice s pos (pos + 1)))
 
 fn :: norm spec path String => String
       norm spec path spec =
         | has module ext spec => spec
-        | str contains spec "." => dots to slashes loop spec 0 (str len spec) ""
+        | str contains spec "." => chars replaced spec 46 "/"
         | otherwise => spec
 
 fn :: last slash idx String Int Int Int => Int
@@ -7153,10 +7175,11 @@ fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] RScope => 
         | otherwise =>
           err_fn = FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at ([TokIdent "module", TokColonColon] :: rest) "the name of a module is words, as the name of a function is: 'module :: app', 'module :: pub internals' (ADR-0036)")]
           parse items loop (skip to newline rest) ([ScopedFn scope err_fn [] []] :: s_fns) s_tys aliases scope
-      parse items loop ((TokIdent "export"):(TokIdent _):TokSlash:rest) s_fns s_tys aliases scope =
-        parse export after dirs (skip export dirs rest) s_fns s_tys aliases scope
+      parse items loop ((TokIdent "export"):(TokIdent w):TokSlash:rest) s_fns s_tys aliases scope =  (export spec of ([TokIdent w, TokSlash] :: rest) "") ->
+        | "" => parse export after dirs (skip export dirs rest) s_fns s_tys aliases scope
+        | spec => parse items loop (skip to newline rest) s_fns s_tys (add mod export scope spec aliases) scope
       parse items loop ((TokIdent "export"):(TokStr spec):rest) s_fns s_tys aliases scope =
-        parse items loop (skip to newline rest) s_fns s_tys (add mod export scope (mod name of spec spec) aliases) scope
+        parse items loop (skip to newline rest) s_fns s_tys (add mod export scope spec aliases) scope
       parse items loop ((TokIdent "export"):(TokIdent target):rest) s_fns s_tys aliases scope =
         parse items loop (skip to newline rest) s_fns s_tys (add mod export scope target aliases) scope
       -- The imports of the file are the edges of the graph, read and found by the loader and kept
@@ -8333,8 +8356,13 @@ type RgLine = RgLine Int [RToken]
 
 -- The files read, the last first; the path each file read was first found at, by its key (`path key`);
 -- the paths of the files known by their key (no `module ::` line), by that key; the path each place of
--- an import found (`import place key`), so that an import read again is not looked for again.
-type RgLoad = RgLoad [RgFile] (RNameMap String) (RNameMap String) (RNameMap String)
+-- an import found (`import place key`), so that an import read again is not looked for again; the
+-- imports of the project that no file of the project has, left for `resolve pending`.
+type RgLoad = RgLoad [RgFile] (RNameMap String) (RNameMap String) (RNameMap String) [RgPending]
+
+-- An import of a file of the project that no file of the project has: the path of the file that
+-- writes it, the folder its imports are looked for from, its spec, its `as` name, the tokens of its line.
+type RgPending = RgPending String String String String [RToken]
 
 -- A file a bundle holds: its path, its text, the imports the bundle writes for it (`-- RIDGUNLIB1`:
 -- its marker lines), and the files of the bundle its import lines name, by spec (`-- RIDGUNLIB2`).
@@ -8350,6 +8378,9 @@ fn :: rg file path RgFile => String
 fn :: rg file text RgFile => String
       rg file text (RgFile _ _ _ _ t _ _) =  t
 
+fn :: rg file edges RgFile => [RgEdge]
+      rg file edges (RgFile _ _ _ _ _ _ es) =  es
+
 -- The prelude (FR-COMP-024, ADR-0004): module `prelude`, a file of every program. A name is looked up
 -- here last, after the own module and the imports (`prelude tier`), so any other definition of the
 -- name wins. `ridgunc prelude` prints it.
@@ -8359,26 +8390,39 @@ fn :: prelude file => RgFile
 
 -- The program of the file at `path`: the prelude, then each file once, a file an import names before
 -- the file that imports it; [] when the file is not there or is empty.
+-- A module of the project comes before any package (FR-COMP-028 point 4; FR-COMP-029 point 2: the
+-- packages are looked into only for an import that is not a module of the project). The modules of
+-- the project are the modules of its files: of their `module ::` lines (a section of a file may
+-- declare one) or of their keys. So the project is read first (`load file`, which looks for the
+-- imports of its files only in the project); then each import of the project that no file of the
+-- project has is the module of that name when the project has one, else it is looked for in the
+-- packages (`resolve pending`), whatever the order of the lines and of the files. Up to 1.1.39 a module
+-- of the project answered such an import only when it was read before the import line, and the first
+-- build of 1.1.40 looked in the packages first (`module :: socket` ... `import socket` read
+-- `~/.omni/lib/socket.rglib`, FINDINGS A132). The files are then put in the order of the graph.
 fn :: load program String => [RgFile]
       load program path =  (read file path) ->
         | "" => []
-        | text => [prelude file] :: (list reverse (loaded files (load file empty load path text (rglib dir of path 0 (str len path) (0 - 1)) False "")))
+        | text => [prelude file] :: (graph order (loaded files (resolve pending (load file empty load path text (rglib dir of path 0 (str len path) (0 - 1)) False ""))))
 
 fn :: empty load => RgLoad
-      empty load =  RgLoad [] NameMapEmpty NameMapEmpty NameMapEmpty
+      empty load =  RgLoad [] NameMapEmpty NameMapEmpty NameMapEmpty []
 
 fn :: loaded files RgLoad => [RgFile]
-      loaded files (RgLoad fs _ _ _) =  fs
+      loaded files (RgLoad fs _ _ _ _) =  fs
 
 -- The path the file of key `key` was first found at, "" when it was not read.
 fn :: seen path RgLoad String => String
-      seen path (RgLoad _ seen _ _) key =  name map get seen key ""
+      seen path (RgLoad _ seen _ _ _) key =  name map get seen key ""
 
 fn :: mark read as RgLoad String String => RgLoad
-      mark read as (RgLoad fs seen keys places) p target =  RgLoad fs (name map put seen (path key p) target) keys places
+      mark read as (RgLoad fs seen keys places later) p target =  RgLoad fs (name map put seen (path key p) target) keys places later
 
 fn :: remember place RgLoad String String => RgLoad
-      remember place (RgLoad fs seen keys places) place p =  RgLoad fs seen keys (name map put places place p)
+      remember place (RgLoad fs seen keys places later) place p =  RgLoad fs seen keys (name map put places place p) later
+
+fn :: add pending RgLoad RgPending => RgLoad
+      add pending (RgLoad fs seen keys places later) o =  RgLoad fs seen keys places ([o] :: later)
 
 -- Reads one file: first the files its imports name that were not read, then the file itself. `pdir`
 -- is the folder its imports are looked for from (`child pdir for spec`, as before 1.1.40); `dflt` its
@@ -8387,7 +8431,7 @@ fn :: remember place RgLoad String String => RgLoad
 fn :: load file RgLoad String String String Bool String => RgLoad
       load file st path text pdir lib dflt =
         toks = tokenize file path text
-        load file after (load imports (mark read as st path path) pdir (import specs toks text) []) path text toks lib dflt
+        load file after (load imports (mark read as st path path) path pdir lib (import specs toks text) []) path text toks lib dflt
 
 fn :: load file after (RgLoad, [RgEdge]) String String [RToken] Bool String => RgLoad
       load file after (st, rev_edges) path text toks lib dflt =
@@ -8395,8 +8439,8 @@ fn :: load file after (RgLoad, [RgEdge]) String String [RToken] Bool String => R
         add loaded file (module for file st path named rest dflt) path text toks lib named (list reverse rev_edges)
 
 fn :: add loaded file (String, RgLoad) String String [RToken] Bool Bool [RgEdge] => RgLoad
-      add loaded file (m, RgLoad fs seen keys places) path text toks lib named edges =
-        RgLoad ([RgFile path m lib named text toks edges] :: fs) seen keys places
+      add loaded file (m, RgLoad fs seen keys places later) path text toks lib named edges =
+        RgLoad ([RgFile path m lib named text toks edges] :: fs) seen keys places later
 
 -- The tokens after `module ::` of the first line that starts so, and whether there is one.
 fn :: find module line [RToken] Bool => Bool [RToken]
@@ -8406,8 +8450,11 @@ fn :: find module line [RToken] Bool => Bool [RToken]
       find module line ((TokIdent "module"):TokColonColon:rest) True =  (True, rest)
       find module line (_:rest) _ =  find module line rest False
 
--- The module of a file (ADR-0036 point 3): the name of its `module ::` line, else `dflt`, else its key.
+-- The module of a file (ADR-0036 point 3): the root for the file of the program (`dflt` ""), whose
+-- `module ::` lines name the modules of its sections; else the name of its first `module ::` line,
+-- else `dflt`, else its key.
 fn :: module for file RgLoad String Bool [RToken] String => String RgLoad
+      module for file st _ _ _ "" =  ("", st)
       module for file st path True rest _ =  (module line name rest) ->
         | "__none__" => keyed module st path
         | m => (m, st)
@@ -8417,9 +8464,9 @@ fn :: module for file RgLoad String Bool [RToken] String => String RgLoad
 -- The key of a file that names no module: the stem of its path when no other file has it, else the
 -- stem with a number (`router__2`; ADR-0030 point 1, unchanged).
 fn :: keyed module RgLoad String => String RgLoad
-      keyed module (RgLoad fs seen keys places) path =
+      keyed module (RgLoad fs seen keys places later) path =
         key = free file key (mod name of spec path) 1 keys
-        (key, RgLoad fs seen (name map put keys key path) places)
+        (key, RgLoad fs seen (name map put keys key path) places later)
 
 fn :: free file key String Int (RNameMap String) => String
       free file key stem n keys =
@@ -8432,19 +8479,119 @@ fn :: numbered key String Int => String
 
 -- The imports of a file, in order: each found (`find import file`) unless its place was found before,
 -- and the file it names read unless it was read before.
-fn :: load imports RgLoad String [RgSpec] [RgEdge] => RgLoad [RgEdge]
-      load imports st _ [] acc =  (st, acc)
-      load imports st pdir ((RgSpec spec alias line):rest) acc =
-        | is prelude spec spec => load imports st pdir rest acc
-        | otherwise => load import next (load import st pdir spec alias line) pdir rest acc
+-- The imports of a file, each with the file it names. For a file of the project (`lib` False) only the
+-- project is looked into here; an import it does not have is left for later (`add pending`), with an
+-- edge to no file, for `resolve pending`. A file of a library looks for its imports everywhere at once.
+fn :: load imports RgLoad String String Bool [RgSpec] [RgEdge] => RgLoad [RgEdge]
+      load imports st _ _ _ [] acc =  (st, acc)
+      load imports st path pdir lib ((RgSpec spec alias line):rest) acc =
+        | is prelude spec spec => load imports st path pdir lib rest acc
+        | otherwise => load import next (load import st path pdir lib spec alias line) path pdir lib rest acc
 
-fn :: load import next (RgLoad, RgEdge) String [RgSpec] [RgEdge] => RgLoad [RgEdge]
-      load import next (st, edge) pdir rest acc =  load imports st pdir rest ([edge] :: acc)
+fn :: load import next (RgLoad, RgEdge) String String Bool [RgSpec] [RgEdge] => RgLoad [RgEdge]
+      load import next (st, edge) path pdir lib rest acc =  load imports st path pdir lib rest ([edge] :: acc)
 
-fn :: load import RgLoad String String String [RToken] => RgLoad RgEdge
-      load import (RgLoad fs seen keys places) pdir spec alias line =  (name map get places (import place key pdir spec) "") ->
-        | "" => load found (RgLoad fs seen keys places) pdir spec alias line (find import file pdir spec)
-        | p => (RgLoad fs seen keys places, RgEdge spec alias p "" line)
+-- The modules the `module ::` lines of a file name (not the root, not a line that is not words).
+fn :: own modules [RToken] Bool (RNameMap Bool) => RNameMap Bool
+      own modules [] _ acc =  acc
+      own modules (TokEof:_) _ acc =  acc
+      own modules ((TokNewline _):rest) _ acc =  own modules rest True acc
+      own modules ((TokIdent "module"):TokColonColon:rest) True acc =  (module line name rest) ->
+        | "__none__" => own modules rest False acc
+        | "" => own modules rest False acc
+        | m => own modules rest False (str set add acc m)
+      own modules (_:rest) _ acc =  own modules rest False acc
+
+fn :: load import RgLoad String String Bool String String [RToken] => RgLoad RgEdge
+      load import st path pdir lib spec alias line =  (name map get (load places st) (import place key pdir spec) "") ->
+        | "" => load where st path pdir lib spec alias line
+        | p => (st, RgEdge spec alias p "" line)
+
+fn :: load where RgLoad String String Bool String String [RToken] => RgLoad RgEdge
+      load where st _ pdir True spec alias line =  load found st pdir spec alias line (find import file pdir spec)
+      load where st path pdir False spec alias line =  (find project file pdir spec) ->
+        | (_, "", _) => (add pending st (RgPending path pdir spec alias line), RgEdge spec alias "" "" line)
+        | found => load found st pdir spec alias line found
+
+fn :: load places RgLoad => RNameMap String
+      load places (RgLoad _ _ _ places _) =  places
+
+-- ── The imports the project does not have (FR-COMP-028 point 4) ──
+-- Each is the module of its name when the project has one (its edge stays with no file, and the
+-- module pass takes that module, `edge module`), else it is looked for in the packages. A file that a
+-- package names in its own folder is read as a file of the project, as before 1.1.41, so what it
+-- leaves for later is resolved in a further round.
+fn :: resolve pending RgLoad => RgLoad
+      resolve pending (RgLoad fs seen keys places []) =  RgLoad fs seen keys places []
+      resolve pending (RgLoad fs seen keys places later) =
+        mods = project modules fs NameMapEmpty
+        st, found = resolve each (list reverse later) mods (RgLoad fs seen keys places []) NameMapEmpty
+        resolve pending (with resolved st found)
+
+-- What the packages answered, by the file, the line and the spec of each import (`resolved key`).
+fn :: resolve each [RgPending] (RNameMap Bool) RgLoad (RNameMap RgEdge) => RgLoad (RNameMap RgEdge)
+      resolve each [] _ st acc =  (st, acc)
+      resolve each ((RgPending path pdir spec alias line):os) mods st acc =
+        | str set has mods (spec module spec) => resolve each os mods st acc
+        | otherwise =>
+          st1, edge = load found st pdir spec alias line (find package file pdir spec)
+          resolve each os mods st1 (name map put acc (resolved key path spec line) edge)
+
+fn :: resolved key String String [RToken] => String
+      resolved key p spec line =  (line place of line) ->
+        | Place n _ => p + ":" + (int to str n) + ":" + spec
+
+-- The modules of the files of the project: the module of each, and the modules its `module ::` lines name.
+fn :: project modules [RgFile] (RNameMap Bool) => RNameMap Bool
+      project modules [] acc =  acc
+      project modules ((RgFile _ _ True _ _ _ _):fs) acc =  project modules fs acc
+      project modules ((RgFile _ "" False _ _ toks _):fs) acc =  project modules fs (own modules (drop layout marks toks []) True acc)
+      project modules ((RgFile _ m False _ _ toks _):fs) acc =  project modules fs (str set add (own modules (drop layout marks toks []) True acc) m)
+
+-- The files with the edges of their imports that the packages answered.
+fn :: with resolved RgLoad (RNameMap RgEdge) => RgLoad
+      with resolved (RgLoad fs seen keys places later) found =  RgLoad (fs map (f => file with resolved f found)) seen keys places later
+
+fn :: file with resolved RgFile (RNameMap RgEdge) => RgFile
+      file with resolved (RgFile p m lib named text toks edges) found =  RgFile p m lib named text toks (edges map (e => edge resolved p e found))
+
+fn :: edge resolved String RgEdge (RNameMap RgEdge) => RgEdge
+      edge resolved p (RgEdge spec alias "" "" line) found =  name map get found (resolved key p spec line) (RgEdge spec alias "" "" line)
+      edge resolved _ e _ =  e
+
+-- ── The order of the graph ──────────────────────────────────
+-- Each file after the files its imports name (a walk in depth; a cycle is walked once), starting from
+-- the files in the order they were read, so the packages read by `resolve pending` come before the
+-- files of the project that import them.
+fn :: graph order [RgFile] => [RgFile]
+      graph order fs =
+        seen, out = order visit all (list reverse fs) (files by path fs NameMapEmpty) NameMapEmpty []
+        list reverse out
+
+fn :: files by path [RgFile] (RNameMap [RgFile]) => RNameMap [RgFile]
+      files by path [] acc =  acc
+      files by path (f:fs) acc =  files by path fs (name map put acc (rg file path f) [f])
+
+fn :: order visit all [RgFile] (RNameMap [RgFile]) (RNameMap Bool) [RgFile] => (RNameMap Bool) [RgFile]
+      order visit all [] _ seen out =  (seen, out)
+      order visit all (f:fs) byp seen out =
+        seen1, out1 = order visit f byp seen out
+        order visit all fs byp seen1 out1
+
+fn :: order visit RgFile (RNameMap [RgFile]) (RNameMap Bool) [RgFile] => (RNameMap Bool) [RgFile]
+      order visit f byp seen out =
+        | str set has seen (rg file path f) => (seen, out)
+        | otherwise =>
+          seen1, out1 = order visit edges (rg file edges f) byp (str set add seen (rg file path f)) out
+          (seen1, [f] :: out1)
+
+fn :: order visit edges [RgEdge] (RNameMap [RgFile]) (RNameMap Bool) [RgFile] => (RNameMap Bool) [RgFile]
+      order visit edges [] _ seen out =  (seen, out)
+      order visit edges ((RgEdge _ _ t _ _):es) byp seen out =  (name map get byp t []) ->
+        | [] => order visit edges es byp seen out
+        | (g:_) =>
+          seen1, out1 = order visit g byp seen out
+          order visit edges es byp seen1 out1
 
 fn :: load found RgLoad String String String [RToken] (String, String, Bool) => RgLoad RgEdge
       load found st pdir spec alias line (_, "", _) =  (st, RgEdge spec alias "" (not found message pdir spec) line)
@@ -8467,11 +8614,21 @@ fn :: import place key String String => String
 -- package when no two packages have it. Its path, its text, and whether a library brings it;
 -- ("", "", False) when it is nowhere, or in two packages.
 fn :: find import file String String => String String Bool
-      find import file pdir spec =
+      find import file pdir spec =  (find project file pdir spec) ->
+        | (_, "", _) => find package file pdir spec
+        | found => found
+
+-- The file of an import in the project: a bundle beside the importer, else a module of the project.
+fn :: find project file String String => String String Bool
+      find project file pdir spec =
         | has same dir rglib pdir spec => from a library (find rglib bundle pdir spec)
         | otherwise => (find local rg module pdir spec) ->
-          | (_, "") => from a library (find rglib in package pdir spec (ambiguous import packages pdir spec))
+          | (_, "") => ("", "", False)
           | (p, t) => (p, t, False)
+
+-- The file of an import in the packages (FR-COMP-028 points 2 and 3).
+fn :: find package file String String => String String Bool
+      find package file pdir spec =  from a library (find rglib in package pdir spec (ambiguous import packages pdir spec))
 
 fn :: from a library (String, String) => String String Bool
       from a library (p, t) =  (p, t, True)
@@ -8589,7 +8746,7 @@ fn :: load held imports RgLoad String [RgSpec] [RModAlias] [RgEdge] => RgLoad [R
       load held imports st pdir ((RgSpec spec alias line):rest) hmap acc =
         | is prelude spec spec => load held imports st pdir rest hmap acc
         | otherwise => (lookup str map hmap spec) ->
-          | "" => load held next (load import st pdir spec alias line) pdir rest hmap acc
+          | "" => load held next (load import st "" pdir True spec alias line) pdir rest hmap acc
           | hp => load held imports st pdir rest hmap ([RgEdge spec alias (default if empty (seen path st (path key hp)) hp) "" line] :: acc)
 
 fn :: load held next (RgLoad, RgEdge) String [RgSpec] [RModAlias] [RgEdge] => RgLoad [RgEdge]
@@ -8748,51 +8905,162 @@ fn :: v2 import lines RgEdge (RNameMap Bool) => String
 -- Each file is read alone by the module pass, in its scope: its module, its path, whether a library
 -- brought it. Before it, its imports are kept as the aliases of its path (`file imports`), and an
 -- import found nowhere is an error at its line (`import errors`).
+-- A file may hold several modules: a `module ::` line sets the module of the declarations after it, up
+-- to the next one (FR-COMP-012 point 1; a case of one file writes `module :: store` ... `module ::
+-- main` with `import store`). So a file is cut into sections at its `module ::` lines, and each is
+-- read as a file: its module, its own scope (`path`, then `path#1`, `path#2`, ...) and its imports.
+-- The declarations before the first `module ::` line are in the module of the file (the root for the
+-- file of the program, as in 1.1.39). An import holds where it is written, as in Scala: one written
+-- before the first `module ::` line holds in the whole file (the compiler's own files import so,
+-- `import ast` then `module :: fuse`), one written in a section holds in that section. The first
+-- build of 1.1.40 read the whole file as its first module (FINDINGS A127).
+type RgSection = RgSection String String Int [RToken]
+
+-- What the module pass knows of the graph: the module of each file (by its path), the modules some
+-- section of a file declares, and the files whose module a `module ::` line names.
+type RgKnown = RgKnown (RNameMap String) (RNameMap Bool) (RNameMap Bool)
+
 fn :: graph decls [RgFile] => [RScopedFn] [RScopedType] [RModAlias]
       graph decls rgfs =
-        finish parse items mod (graph decls loop rgfs (file modules rgfs NameMapEmpty) (declared modules rgfs NameMapEmpty) [] [] [])
+        secs = rgfs map (f => file sections f)
+        known = RgKnown (file modules rgfs NameMapEmpty) (declared modules secs NameMapEmpty) (named files rgfs NameMapEmpty)
+        finish parse items mod (graph decls loop rgfs secs known [] [] [])
+
+fn :: named files [RgFile] (RNameMap Bool) => RNameMap Bool
+      named files [] acc =  acc
+      named files ((RgFile p _ _ True _ _ _):fs) acc =  named files fs (str set add acc p)
+      named files (_:fs) acc =  named files fs acc
+
+fn :: known declares RgKnown String => Bool
+      known declares (RgKnown _ declared _) m =  str set has declared m
+
+fn :: known module of RgKnown String => String
+      known module of (RgKnown mods _ _) path =  name map get mods path ""
+
+fn :: known names its module RgKnown String => Bool
+      known names its module (RgKnown _ _ named) path =  str set has named path
 
 fn :: file modules [RgFile] (RNameMap String) => RNameMap String
       file modules [] acc =  acc
       file modules ((RgFile p m _ _ _ _ _):fs) acc =  file modules fs (name map put acc p m)
 
-fn :: declared modules [RgFile] (RNameMap Bool) => RNameMap Bool
+fn :: declared modules [[RgSection]] (RNameMap Bool) => RNameMap Bool
       declared modules [] acc =  acc
-      declared modules ((RgFile _ m _ _ _ _ _):fs) acc =  declared modules fs (str set add acc (mod key of m))
+      declared modules ([]:fs) acc =  declared modules fs acc
+      declared modules (((RgSection m _ _ _):ss):fs) acc =  declared modules ([ss] :: fs) (str set add acc (mod key of m))
 
-fn :: graph decls loop [RgFile] (RNameMap String) (RNameMap Bool) [RScopedFn] [RScopedType] [RModAlias] => [RScopedFn] [RScopedType] [RModAlias]
+-- The sections of a file: the tokens before its first `module ::` line, in the module of the file,
+-- then the tokens from each `module ::` line that starts a line to the next.
+fn :: file sections RgFile => [RgSection]
+      file sections (RgFile p m _ _ _ toks _) =
+        parts = split sections (expand cpu ops (drop layout marks toks []) [] True) True [] []
+        name sections parts p m 0 []
+
+fn :: split sections [RToken] Bool [RToken] [[RToken]] => [[RToken]]
+      split sections [] _ cur acc =  list reverse ([list reverse cur] :: acc)
+      split sections ((TokNewline q):rest) _ cur acc =  split sections rest True ([TokNewline q] :: cur) acc
+      split sections ((TokIdent "module"):TokColonColon:rest) True cur acc =
+        split sections rest False [TokColonColon, TokIdent "module"] ([list reverse cur] :: acc)
+      split sections (t:rest) _ cur acc =  split sections rest False ([t] :: cur) acc
+
+-- Each part with its module, its scope and its first line; a `module ::` line whose name is not
+-- words leaves the module of the part before (its error is said by `parse items loop`).
+fn :: name sections [[RToken]] String String Int [RgSection] => [RgSection]
+      name sections [] _ _ _ acc =  list reverse acc
+      name sections (ts:rest) p m 0 acc =  name sections rest p m 1 ([RgSection m p 0 ts] :: acc)
+      name sections (ts:rest) p m n acc =
+        sm = section module ts m
+        name sections rest p sm (n + 1) ([RgSection sm (p + "#" + (int to str n)) (section line ts) ts] :: acc)
+
+fn :: section module [RToken] String => String
+      section module ((TokIdent "module"):TokColonColon:rest) before =  (module line name rest) ->
+        | "__none__" => before
+        | m => m
+      section module _ before =  before
+
+fn :: section line [RToken] => Int
+      section line ts =  (line place of ts) ->
+        | Place n _ => n
+
+-- The imports that hold in a section: those written before the first `module ::` line of the file
+-- (`top`; -1 when it has none), and those written in its lines, up to the first line of the next.
+fn :: section edges [RgEdge] Int Int Int => [RgEdge]
+      section edges es top from upto =  es filter (e => (top < 0) or (edge in lines e 0 top) or (edge in lines e from upto))
+
+fn :: edge in lines RgEdge Int Int => Bool
+      edge in lines (RgEdge _ _ _ _ line) from upto =  (line place of line) ->
+        | Place n _ => n >= from and (upto < 0 or n < upto)
+
+fn :: graph decls loop [RgFile] [[RgSection]] RgKnown [RScopedFn] [RScopedType] [RModAlias] => [RScopedFn] [RScopedType] [RModAlias]
       graph decls loop [] _ _ s_fns s_tys aliases =  (s_fns, s_tys, aliases)
-      graph decls loop ((RgFile p m lib _ _ toks edges):fs) mods declared s_fns s_tys aliases =
-        sc = Scope m p lib
-        graph decls next fs mods declared (parse items loop (expand cpu ops (drop layout marks toks []) [] True) ((import errors sc edges declared) :: s_fns) s_tys (file imports p m edges mods declared aliases) sc)
+      graph decls loop _ [] _ s_fns s_tys aliases =  (s_fns, s_tys, aliases)
+      graph decls loop ((RgFile _ _ lib _ _ _ edges):fs) (secs:more) known s_fns s_tys aliases =
+        s_fns1, s_tys1, aliases1 = sections decls secs edges lib known s_fns s_tys aliases
+        graph decls loop fs more known s_fns1 s_tys1 aliases1
 
-fn :: graph decls next [RgFile] (RNameMap String) (RNameMap Bool) ([RScopedFn], [RScopedType], [RModAlias]) => [RScopedFn] [RScopedType] [RModAlias]
-      graph decls next fs mods declared (s_fns, s_tys, aliases) =  graph decls loop fs mods declared s_fns s_tys aliases
+fn :: sections decls [RgSection] [RgEdge] Bool RgKnown [RScopedFn] [RScopedType] [RModAlias] => [RScopedFn] [RScopedType] [RModAlias]
+      sections decls secs edges lib known s_fns s_tys aliases =  each section decls secs (first module line secs) edges lib known s_fns s_tys aliases
 
-fn :: file imports String String [RgEdge] (RNameMap String) (RNameMap Bool) [RModAlias] => [RModAlias]
-      file imports _ _ [] _ _ aliases =  aliases
-      file imports p m ((RgEdge spec alias target _ _):es) mods declared aliases =
-        file imports p m es mods declared (add file import p m (bind name spec alias) (edge module spec target mods declared) aliases)
+fn :: each section decls [RgSection] Int [RgEdge] Bool RgKnown [RScopedFn] [RScopedType] [RModAlias] => [RScopedFn] [RScopedType] [RModAlias]
+      each section decls [] _ _ _ _ s_fns s_tys aliases =  (s_fns, s_tys, aliases)
+      each section decls ((RgSection m key from ts):rest) top edges lib known s_fns s_tys aliases =
+        sc = Scope m key lib
+        own = section edges edges top from (next section line rest)
+        written = own filter (e => (from == 0) or (not (edge in lines e 0 top)))
+        s_fns1, s_tys1, aliases1 = parse items loop ts ((import errors sc written known) :: s_fns) s_tys (file imports key m own known aliases) sc
+        each section decls rest top edges lib known s_fns1 s_tys1 aliases1
+
+-- The line of the first `module ::` line of a file, -1 when it has none.
+fn :: first module line [RgSection] => Int
+      first module line (_:(RgSection _ _ n _):_) =  n
+      first module line _ =  0 - 1
+
+fn :: next section line [RgSection] => Int
+      next section line [] =  0 - 1
+      next section line ((RgSection _ _ n _):_) =  n
+
+fn :: file imports String String [RgEdge] RgKnown [RModAlias] => [RModAlias]
+      file imports _ _ [] _ aliases =  aliases
+      file imports p m ((RgEdge spec alias target _ _):es) known aliases =
+        em = edge module spec target known
+        file imports p m es known (add spec import p spec em (add file import p m (bind name spec alias target known) em aliases))
+
+-- The module an import of `spec` brings in the scope `f`, for an `export` that writes that spec.
+fn :: add spec import String String String [RModAlias] => [RModAlias]
+      add spec import _ _ "" aliases =  aliases
+      add spec import f spec m aliases =  add alias unique ("__spec__:" + f + ":" + (spec module spec)) m aliases
 
 -- The module an import brings: the one of the file it names, else the module of its name when a file
 -- of the program declares it (a module written inside another file), else none.
-fn :: edge module String String (RNameMap String) (RNameMap Bool) => String
-      edge module spec "" _ declared =
-        | str set has declared (mod name of spec spec) => mod name of spec spec
+-- The name of a module an import writes is its path of words (`store`, `pub/internals` for
+-- `import pub/internals` or `import pub.internals`), as `module line name` keys a submodule.
+fn :: spec module String => String
+      spec module spec =  norm spec path (strip module ext spec)
+
+fn :: edge module String String RgKnown => String
+      edge module spec "" known =
+        | known declares known (spec module spec) => spec module spec
         | otherwise => ""
-      edge module _ target mods _ =  name map get mods target ""
+      edge module _ target known =  known module of known target
 
-fn :: bind name String String => String
-      bind name spec "" =  mod name of spec spec
-      bind name _ alias =  alias
+-- The name a file knows an imported module by, beside the module's own name (ADR-0030 point 2): the
+-- name after `as`; else, for a file that names no module, the base name of the file (its key may be
+-- `router__2`); else none, since a module that a file declares is named by its name and not by the
+-- name of its file (`import forum/router` of `module :: forum`: `forum.entry`, not `router.entry`).
+-- The first build of 1.1.40 gave every import the base name of its file (FINDINGS A129).
+fn :: bind name String String String RgKnown => String
+      bind name spec "" target known =
+        | target != "" and (not (known names its module known target)) => mod name of spec spec
+        | otherwise => ""
+      bind name _ alias _ _ =  alias
 
-fn :: import errors RScope [RgEdge] (RNameMap Bool) => [RScopedFn]
+fn :: import errors RScope [RgEdge] RgKnown => [RScopedFn]
       import errors _ [] _ =  []
-      import errors sc ((RgEdge spec _ "" msg line):es) declared =
-        | str set has declared (mod name of spec spec) => import errors sc es declared
-        | msg != "" => [ScopedFn sc (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at line msg)]) [] line] :: (import errors sc es declared)
-        | otherwise => [ScopedFn sc (FnDef "__unresolved_import__" [] "Int" [FnCase [] [] (EAt line (ECall "__missing_import__" [EStr spec]))]) [] line] :: (import errors sc es declared)
-      import errors sc (_:es) declared =  import errors sc es declared
+      import errors sc ((RgEdge spec _ "" msg line):es) known =
+        | known declares known (spec module spec) => import errors sc es known
+        | msg != "" => [ScopedFn sc (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at line msg)]) [] line] :: (import errors sc es known)
+        | otherwise => [ScopedFn sc (FnDef "__unresolved_import__" [] "Int" [FnCase [] [] (EAt line (ECall "__missing_import__" [EStr spec]))]) [] line] :: (import errors sc es known)
+      import errors sc (_:es) known =  import errors sc es known
 
 -- The program of the files, as the checks see it (ADR-0035) and without the places.
 fn :: graph program placed [RgFile] => RProgram
@@ -8836,10 +9104,18 @@ fn :: program files [RgFile] => [RgFile]
       program files ((RgFile _ _ True _ _ _ _):fs) =  program files fs
       program files (f:fs) =  [f] :: (program files fs)
 
--- The texts of the files with their paths: the key of the cache of executables (two programs whose
--- files have one text at two paths are two programs).
+-- The key of the cache of executables: the text of each file, in the order of the graph, after a line
+-- with its module and whether a library brought it. What a program does is fixed by those; the
+-- folder it sits in is not part of the executable (two builds of one program in two folders differ
+-- only in the bytes that differ between two builds in one folder). The first build of 1.1.40 put the
+-- absolute path of each file in the key, so a program built from another folder or checkout never
+-- found its executable in the cache: the fault ADR-0015 recorded for a name in the key (FINDINGS A133).
 fn :: graph source [RgFile] => String
-      graph source rgfs =  str join (rgfs map (f => "-- file " + (rg file path f) + "\n" + (rg file text f) + "\n")) ""
+      graph source rgfs =  str join (rgfs map (f => "-- file " + (graph key line f) + "\n" + (rg file text f) + "\n")) ""
+
+fn :: graph key line RgFile => String
+      graph key line (RgFile _ m True _ _ _ _) =  (mod key of m) + " lib"
+      graph key line (RgFile _ m False _ _ _ _) =  mod key of m
 
 -- The texts of the files, one after the other: what `struct --part` measures. A line of the loader
 -- between them would be a line of the program to `struct`, which counts a comment before a function

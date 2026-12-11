@@ -68,6 +68,11 @@
 #      100 and 200 modules (ADR-0030 point 6, 1.1.39: the loader finds the file of each import
 #      before it decides, and keeps the place of an import so that it looks for it once). The same
 #      bound of time, and of memory as in 5; the program prints the total.
+#  16. The phase "load source and imports" of a program of N files that each import a module one
+#      of their own sections declares: 100 and 200 files (1.1.41, FINDINGS A132: the loader reads the
+#      project, then answers each import the project has no file for by the module of its name, by a
+#      map, not by a walk of every answer for every import). The same bound of time, and of memory as
+#      in 5; the program prints the total.
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -476,6 +481,34 @@ gen_pkg() {
   }'
 }
 
+# Files whose imports a module of the project answers: each file imports a module that one of its
+# own sections declares, so no file of the project has it (1.1.41, FINDINGS A132).
+gen_sections() {
+  mkdir -p "$2"
+  awk -v n="$1" -v d="$2" 'BEGIN {
+    for (i = 1; i <= n; i++) {
+      f = d "/m" i ".ridgun"
+      print "import sec" i > f
+      print "" > f
+      print "module :: m" i > f
+      print "fn :: f" i " Int => Int" > f
+      print "      f" i " x =  x + (g" i " 1)" > f
+      print "" > f
+      print "module :: sec" i > f
+      print "fn :: g" i " Int => Int" > f
+      print "      g" i " x =  x * 2" > f
+      close(f)
+    }
+    f = d "/main.ridgun"
+    for (i = 1; i <= n; i++) print "import m" i > f
+    print "" > f
+    line = "      main =  echo (0"
+    for (i = 1; i <= n; i++) line = line " + (f" i " 0)"
+    print "fn :: main => ()" > f
+    print line ")" > f
+  }'
+}
+
 parse_ms() {
   phase=${4:-parse}
   best=0
@@ -688,6 +721,17 @@ tl=$(parse_ms pkg200 main.ridgun prog "load source and imports")
 check "imports of one package by its bundle and its path" 100 200 "$ts" "$tl" pkg100/prog.log pkg200/prog.log
 prints "imports of one package by its bundle and its path" pkg200/prog 3600
 memory "imports of one package by its bundle and its path" 100 200 "$(peak_kb pkg100 main.ridgun)" "$(peak_kb pkg200 main.ridgun)"
+
+# 16. Imports that modules of the project answer, declared in sections of the files that import them:
+# the loader reads the project, then answers each such import by the module of its name, with no
+# search in the packages (1.1.41, FINDINGS A132). Each file has two sections and one such import.
+gen_sections 100 sec100
+gen_sections 200 sec200
+ts=$(parse_ms sec100 main.ridgun prog "load source and imports")
+tl=$(parse_ms sec200 main.ridgun prog "load source and imports")
+check "imports that modules of sections answer" 100 200 "$ts" "$tl" sec100/prog.log sec200/prog.log
+prints "imports that modules of sections answer" sec200/prog 400
+memory "imports that modules of sections answer" 100 200 "$(peak_kb sec100 main.ridgun)" "$(peak_kb sec200 main.ridgun)"
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"

@@ -48,7 +48,8 @@ Option 3.
 1. **A file is entered with a key of its own**, as above. The loader keeps, for each base name, the
    files entered with it and their keys; the same file reached by two specs (`util` from the
    program's folder and `../lib/util` from `sub/`) is one file, by its found path.
-2. **An importer names an imported file by the module it declares, else by its base name, or by the
+2. (The first build of 1.1.40 broke this point, naming every module by the base name of its file too; 1.1.41 restores it, ADR-0036 point 5, FINDINGS A129.)
+   **An importer names an imported file by the module it declares, else by its base name, or by the
    name after `as`**: an alias in the importer's scope to the key of that file. In a file that
    writes `import forum/router`, `forum.entry` works, and `import forum/router as forum` gives
    `forum.entry` too (on 1.1.24 it gives "undefined function 'router.entry'"). As on 1.1.24, a
