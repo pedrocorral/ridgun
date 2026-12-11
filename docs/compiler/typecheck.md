@@ -68,7 +68,9 @@ Builds the two environments: the declared types, their constructors and field ac
 | `put ctor local bind` | 443 | Binds a constructor without arguments in `locals`. `seen` is the set of the names bound in `locals`. A name of the set: the new type is joined to the old one (`lookup type bind`, `put ctor local step`). A new name: bound with `put type bind`. | One search in the set; a walk of `locals` only for a name bound before (docs/compiler/FINDINGS.md, B25). |
 | `type bind names` | 527 | Adds the name of every bind of an environment to a set. | Tail call. |
 | `put ctor local step` | 434 | Does the bind of `put ctor local bind` from the result of its lookup. | |
-| `register variants` | 450 | For each variant of a type: without arguments, binds `Ctor` and `Type.Ctor` in `locals` and adds both names to the set `seen`; with arguments, binds both names in `fns` as a function from the argument types to the type. Gives (locals, fns, seen). | Tail call. |
+| `register variants` | 450 | For each variant of a type: without arguments, binds each spelling of the constructor (`ctor spellings`: `Ctor` and `Type.Ctor`) in `locals` and adds it to the set `seen` (`put ctor local binds`); with arguments, binds each spelling in `fns` as a function from the argument types to the type (`put ctor fn binds`). Gives (locals, fns, seen). | Tail call. |
+| `put ctor local binds` | 518 | Binds each spelling of a constructor without fields as a value of the type, and adds it to `seen`. | |
+| `put ctor fn binds` | 523 | Binds each spelling of a constructor with fields as a function. | |
 | `collect field types` | 464 | Gives the qualified type of each record field. | Not a tail call; the fields of one record. |
 | `register field accessors` | 486 | For each record field: binds its name in `fns` as a function from the record to the field type. | Tail call. |
 | `put base field bind` | 469 | When a field name holds a `.`, also binds its base name (`ident base name`). | |
@@ -349,7 +351,6 @@ The binds by name are an `RNameMap [RTypeBind]` (names.ridgun): a map from a nam
 | `tbind map get` | 780 | Gives the list of binds of a name, or `[]` (`name map get`). | One search. |
 | `build tbind map rev` | 66 | Adds each bind of a list to the tree. | Tail call. |
 | `build tbind map` | 770 | Builds the tree of an environment. The list is reversed first, so the binds of one name keep the order of the environment. | Walks the environment twice (reverse, insert). |
-| `tbind map add list` | 72 | Adds a list of binds to a map that is already built, the first of the list first (`build tbind map rev`). | |
 | `tc fst set` | 983 | Gives the set of a (set, list) pair. | |
 | `tc snd list` | 962 | Gives the list of a (set, list) pair. | |
 | `tc add ref` | 986 | Adds a name to the set and to the list when it is new; `""` is not added. | `[s] :: acc` on the carried list. |
@@ -541,7 +542,7 @@ Each function that calls or names a lifted function (`__rg_lambda_<k>`) is walke
 | `check lifted functions` | 3087 | `lifted function errs` on each lifted function. | |
 | `check function typed` | 3063 | The check of one function with the types of its parameters and result given: the names it refers to, its two short environments, its cases. | Taken out of `check one function` in 1.1.24. |
 
-Functions documented: 410
+Functions documented: 411
 
 ## The names before 1.1.0 (FR-COMP-038)
 `None` as a value, a call or a pattern, when the program declares no constructor of that name, gives `old none message`: write `Nothing`, and the type `Option` is `Maybe`. The built-in optional type is `Maybe` (type text `"Maybe " + inner`, cut with `str slice … 6`), with `Nothing` and `Some`.

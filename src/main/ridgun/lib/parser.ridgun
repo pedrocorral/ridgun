@@ -60,7 +60,11 @@ type RScopedType = ScopedType RScope Bool RTypeDef [RToken]
 
 type RModAlias = ModAlias String String
 
-type RModCtx = ModCtx [String] [String] [String] (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap RPrepWord) (RNameMap String)
+type RModCtx = ModCtx [String] [String] [String] (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap RPrepWord) (RNameMap String) RDeclEntries
+
+-- The entry of the reading of each declaration of the program: its functions, then its fields, each
+-- by the key of its module and its name (`m.name`, the keys of the maps of functions and of fields).
+type RDeclEntries = DeclEntries (RNameMap RArityEntry) (RNameMap RArityEntry)
 
 type RModCtxEntry = ModCtxEntry String RModCtx
 
@@ -703,9 +707,6 @@ fn :: is with block start [RToken] => Bool
         | TokWith:((TokIdent t):_) and t == "timeout" => True
         | TokWith:((TokIdent a):((TokIdent _):(TokEquals:_))) and a == "agent" => True
         | otherwise => False
-
-fn :: grouped (RExpr, [RToken]) => RExpr [RToken]
-      grouped (e, rest) =  (ECall "__group__" [e], rest)
 
 fn :: parse comma exprs cont [RExpr] (RExpr, [RToken]) => [RExpr] [RToken]
       parse comma exprs cont acc (e, (TokComma:rest)) =  parse comma exprs cont (acc :: [e]) (parse expr rest)
@@ -3096,7 +3097,7 @@ fn :: collect variant arities String [RVariant] => [RArityEntry]
         collect variant arities tdef_name vs
       collect variant arities tdef_name ((TypeVariant ctor args):vs) =
         n = str list count args
-        [ArityEntry ctor n [], ArityEntry (tdef_name + "." + ctor) n []] :: (collect variant arities tdef_name vs)
+        ((ctor spellings tdef_name ctor) map (c => ArityEntry c n [])) :: (collect variant arities tdef_name vs)
 
 fn :: field list count [RField] => Int
       field list count []       =  0
@@ -3606,11 +3607,16 @@ fn :: ctor field counts in [RTypeDef] (RNameMap Int) => RNameMap Int
       ctor field counts in [] m =  m
       -- a record is the constructor of its name, with its fields
       ctor field counts in ((TypeDef name _ [] fields):ts) m =  ctor field counts in ts (name map put m name (list len fields))
-      ctor field counts in ((TypeDef _ _ variants _):ts) m =  ctor field counts in ts (ctor variant counts variants m)
+      ctor field counts in ((TypeDef name _ variants _):ts) m =  ctor field counts in ts (ctor variant counts name variants m)
 
-fn :: ctor variant counts [RVariant] (RNameMap Int) => RNameMap Int
-      ctor variant counts [] m =  m
-      ctor variant counts ((TypeVariant c fields):vs) m =  ctor variant counts vs (name map put m c (list len fields))
+-- Each constructor by each of its spellings (`ctor spellings`).
+fn :: ctor variant counts String [RVariant] (RNameMap Int) => RNameMap Int
+      ctor variant counts _ [] m =  m
+      ctor variant counts tname ((TypeVariant c fields):vs) m =  ctor variant counts tname vs (put counts (ctor spellings tname c) (list len fields) m)
+
+fn :: put counts [String] Int (RNameMap Int) => RNameMap Int
+      put counts [] _ m =  m
+      put counts (k:ks) n m =  put counts ks n (name map put m k n)
 
 fn :: ctor values in fndefs [RFnDef] (RNameMap Int) => [RFnDef]
       ctor values in fndefs fns counts =  fns map (f => ctor values in fndef f counts)
@@ -4054,23 +4060,6 @@ fn :: merge fn def scoped fast [RFnDef] (RNameMap Bool) RFnDef => [RFnDef] (RNam
           (update fn def rev_acc (FnDef name ps ret cs), seen_fns)
         | otherwise =>
           ([FnDef name ps ret cs] :: rev_acc, seen_fns)
-
-fn :: merge plain scoped fns next [RScopedFn] ([RFnDef], (RNameMap Bool)) => [RFnDef]
-      merge plain scoped fns next fs (rev_acc, seen_fns) =
-        merge plain scoped fns fast fs rev_acc seen_fns
-
--- The list and the set are two parameters, and `merge plain scoped fns next` takes the pair of
--- the result apart in its last act: a pair matched in the parameters held the list while the
--- new function was put in front of it, and the list was copied for each function (see
--- `rewrite and merge fn step`).
-fn :: merge plain scoped fns fast [RScopedFn] [RFnDef] (RNameMap Bool) => [RFnDef]
-      merge plain scoped fns fast [] rev_acc _ = list reverse rev_acc
-      merge plain scoped fns fast ((ScopedFn _ fdef _ _):fs) rev_acc seen_fns =
-        merge plain scoped fns next fs (merge fn def scoped fast rev_acc seen_fns fdef)
-
-fn :: merge plain scoped fns [RScopedFn] [RFnDef] => [RFnDef]
-      merge plain scoped fns s_fns _ =
-        merge plain scoped fns fast s_fns [] NameMapEmpty
 
 fn :: has variant ctor [RVariant] String => Bool
       has variant ctor []         _      =  False
@@ -4687,7 +4676,7 @@ fn :: add split ident word mod String Int Int Int String (RNameMap String) => RN
           add split ident word mod s start (pos + 1) len mk acc
 
 fn :: ctx type bst RModCtx => RNameMap String
-      ctx type bst (ModCtx _ _ _ tb _ _ _ _ _ _ _ _ _) = tb
+      ctx type bst (ModCtx _ _ _ tb _ _ _ _ _ _ _ _ _ _) = tb
 
 fn :: lookup all mod keys bst step [String] String (RNameMap String) [String] String => [String]
       lookup all mod keys bst step ms ident map_bst acc "" =
@@ -4735,7 +4724,7 @@ fn :: module prefixes of String [RModAlias] (RNameMap String) => RNameMap String
         | otherwise => module prefixes of mk rest acc
 
 fn :: ctx prefixes RModCtx => RNameMap String
-      ctx prefixes (ModCtx _ _ _ _ _ _ _ _ _ _ _ _ p) =  p
+      ctx prefixes (ModCtx _ _ _ _ _ _ _ _ _ _ _ _ p _) =  p
 
 -- The module a written prefix names: its first part through the aliases of the module, the rest as
 -- written (`expand mod alias`).
@@ -4752,13 +4741,13 @@ fn :: module of first part String Int (RNameMap String) => String
           | target => target
 
 fn :: ctx trans RModCtx => [String]
-      ctx trans (ModCtx _ _ t _ _ _ _ _ _ _ _ _ _) = t
+      ctx trans (ModCtx _ _ t _ _ _ _ _ _ _ _ _ _ _) = t
 
 fn :: ctx direct RModCtx => [String]
-      ctx direct (ModCtx _ d _ _ _ _ _ _ _ _ _ _ _) = d
+      ctx direct (ModCtx _ d _ _ _ _ _ _ _ _ _ _ _ _) = d
 
 fn :: ctx own RModCtx => [String]
-      ctx own (ModCtx own _ _ _ _ _ _ _ _ _ _ _ _) = own
+      ctx own (ModCtx own _ _ _ _ _ _ _ _ _ _ _ _ _) = own
 
 fn :: lookup in ctx scope RModCtx String (RNameMap String) => String
       lookup in ctx scope ctx ident map_bst =  (select tier hits (lookup all mod keys bst (ctx own ctx) ident map_bst []) ident) ->
@@ -4769,7 +4758,7 @@ fn :: lookup in ctx scope RModCtx String (RNameMap String) => String
         | hit => hit
 
 fn :: ctx type single RModCtx => RNameMap String
-      ctx type single (ModCtx _ _ _ _ ts _ _ _ _ _ _ _ _) = ts
+      ctx type single (ModCtx _ _ _ _ ts _ _ _ _ _ _ _ _ _) = ts
 
 fn :: resolve one type ident ctx String String RModCtx [RModAlias] => String
       resolve one type ident ctx tok cur_mod ctx aliases =
@@ -4836,10 +4825,10 @@ fn :: str list to set [String] (RNameMap Bool) => RNameMap Bool
 -- once for the program (`init ctx`, last field); each function reads them through `ctx for
 -- function`.
 fn :: compute mod ctx RScope [RModAlias] RModCtx => RModCtx
-      compute mod ctx sc aliases (ModCtx _ _ _ tb ts cb cs fb flb fls ffs trie _) =
+      compute mod ctx sc aliases (ModCtx _ _ _ tb ts cb cs fb flb fls ffs trie _ decls) =
         direct_imps = direct imports of sc aliases
         trans_imps = trans imports of sc direct_imps aliases
-        ModCtx (own mods of (scope mod sc)) direct_imps trans_imps tb ts cb cs fb flb fls ffs trie (module prefixes of ((scope file sc) + ".") aliases NameMapEmpty)
+        ModCtx (own mods of (scope mod sc)) direct_imps trans_imps tb ts cb cs fb flb fls ffs trie (module prefixes of ((scope file sc) + ".") aliases NameMapEmpty) decls
 
 -- The built-in names by the words of their names, made once.
 idem :: builtin arity trie => RNameMap RPrepWord
@@ -4854,7 +4843,7 @@ fn :: get or compute mod ctx step RScope [RModAlias] RModCtx [RModCtxEntry] (Boo
 
 fn :: lookup mod ctx cache String [RModCtxEntry] => Bool RModCtx
       lookup mod ctx cache _ [] =
-        (False, ModCtx [] [] [] NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty)
+        (False, ModCtx [] [] [] NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty (DeclEntries NameMapEmpty NameMapEmpty))
       lookup mod ctx cache target ((ModCtxEntry m ctx):rest) =
         | m == target => (True, ctx)
         | otherwise => lookup mod ctx cache target rest
@@ -4973,10 +4962,10 @@ fn :: scoped fn scope RScopedFn => RScope
       scoped fn scope (ScopedFn sc _ _ _) =  sc
 
 fn :: ctx ctor bst RModCtx => RNameMap String
-      ctx ctor bst (ModCtx _ _ _ _ _ cb _ _ _ _ _ _ _) = cb
+      ctx ctor bst (ModCtx _ _ _ _ _ cb _ _ _ _ _ _ _ _) = cb
 
 fn :: ctx ctor single RModCtx => RNameMap String
-      ctx ctor single (ModCtx _ _ _ _ _ _ cs _ _ _ _ _ _) = cs
+      ctx ctor single (ModCtx _ _ _ _ _ _ cs _ _ _ _ _ _ _) = cs
 
 fn :: resolve ctor ident ctx String String RModCtx [RModAlias] => String
       resolve ctor ident ctx c cur_mod ctx aliases =
@@ -4999,13 +4988,13 @@ fn :: rewrite pat list ctx [RPattern] String RModCtx [RModAlias] => [RPattern]
         [rewrite pat ctx p cur_mod ctx aliases] :: (rewrite pat list ctx ps cur_mod ctx aliases)
 
 fn :: ctx ff single RModCtx => RNameMap String
-      ctx ff single (ModCtx _ _ _ _ _ _ _ _ _ _ ffs _ _) = ffs
+      ctx ff single (ModCtx _ _ _ _ _ _ _ _ _ _ ffs _ _ _) = ffs
 
 fn :: ctx fn bst RModCtx => RNameMap String
-      ctx fn bst (ModCtx _ _ _ _ _ _ _ fb _ _ _ _ _) = fb
+      ctx fn bst (ModCtx _ _ _ _ _ _ _ fb _ _ _ _ _ _) = fb
 
 fn :: ctx field bst RModCtx => RNameMap String
-      ctx field bst (ModCtx _ _ _ _ _ _ _ _ flb _ _ _ _) = flb
+      ctx field bst (ModCtx _ _ _ _ _ _ _ _ flb _ _ _ _ _) = flb
 
 fn :: lookup scoped ff t3 String String => String
       lookup scoped ff t3 base "" =
@@ -5067,7 +5056,7 @@ fn :: rewrite lambda args [RExpr] String [String] RModCtx [RModAlias] [RModAlias
         [p] :: (rewrite lambda args rest cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
 fn :: ctx field single RModCtx => RNameMap String
-      ctx field single (ModCtx _ _ _ _ _ _ _ _ _ fls _ _ _) = fls
+      ctx field single (ModCtx _ _ _ _ _ _ _ _ _ fls _ _ _ _) = fls
 
 fn :: resolve field str String String RModCtx [RModAlias] => String
       resolve field str fname cur_mod ctx aliases =  (ctx expand alias ctx fname) ->
@@ -5953,10 +5942,25 @@ fn :: rd piped hit of String [String] [RExpr] [String] [RArityEntry] [RRdHit] =>
 -- of reading only (`rd hit declared`), and `at_hash t` was read as `t at_hash` (RG-130, FINDINGS A89).
 fn :: rd tab [RExpr] RModCtx [String] => [RArityEntry]
       rd tab items ctx locals =
-        ws = collect expr list ident words set items NameMapEmpty
+        ws = rd words of items NameMapEmpty
         found = arities for wset ws (ctx word trie ctx)
         tab = (names in scope found ctx) :: (rd qualified entries (rd dotted words (rd flatten items) []) found ctx) :: (arities for wset ws builtin arity trie)
         tab filter (e => not ((rd entry is local e locals) or (rd entry is overload e)))
+
+-- The words of what a reading reads: those of its items, of the applications among them, and not
+-- those in parentheses, which are read by their own reading (ADR-0031 rule 3: a word in parentheses
+-- is never a word of a name outside them). Up to 1.1.41 the words inside the parentheses were taken
+-- too, so a line of N calls in parentheses joined by an operator (`0 + (f1 1) + (f2 2) ...`) had a
+-- table of N names for each of its 2N places: 1.1.41 spent 2.4 s on 1000 and 10.2 s on 2000 (FINDINGS
+-- B29). Inside another expression (a list, a function without a name) every word is still taken.
+fn :: rd words of [RExpr] (RNameMap Bool) => RNameMap Bool
+      rd words of [] acc =  acc
+      rd words of (e:es) acc =  rd words of es (rd words of one e acc)
+
+fn :: rd words of one RExpr (RNameMap Bool) => RNameMap Bool
+      rd words of one (ECall "__group__" _) acc =  acc
+      rd words of one (ECall w args) acc =  rd words of args (add ident words set w acc)
+      rd words of one e acc =  collect expr ident words set e acc
 
 -- A name written with its module reads by the templates of that module, as any name reads by the
 -- templates of its scope (ADR-0031 rules 2 and 3): `m.scale x by 2` is `scale _ by _` of `m` when
@@ -6007,22 +6011,80 @@ fn :: rd entry is local RArityEntry [String] => Bool
         (rd word count es) == 1 and (list contains locals (rd first word es))
 
 fn :: ctx word trie RModCtx => RNameMap RPrepWord
-      ctx word trie (ModCtx _ _ _ _ _ _ _ _ _ _ _ trie _) = trie
+      ctx word trie (ModCtx _ _ _ _ _ _ _ _ _ _ _ trie _ _) = trie
+
+fn :: ctx decl entries RModCtx => RDeclEntries
+      ctx decl entries (ModCtx _ _ _ _ _ _ _ _ _ _ _ _ _ d) = d
 
 -- The functions of the program by the name their module gives them, with
 -- their arity and template.
+-- The fields of the program are names of the reading, as its functions are: a field is a name whose
+-- getter takes the record (ADR-0031 rule 2 and its note of 1.1.32, FR-COMP-014), so `doc title` is
+-- `title doc` as `s low` is `low s` and as `doc -> title` is. The entries are those of the arities of
+-- the normalizer (`collect field arities`). Up to 1.1.41 the table of the reading held the functions
+-- alone, and a field written after its record was read as a call of the record (FINDINGS A136).
+fn :: scope field entries [RScopedType] => [RArityEntry]
+      scope field entries [] =  []
+      scope field entries ((ScopedType _ _ (TypeDef _ _ _ fs) _):ts) =  (collect field arities fs) :: (scope field entries ts)
+
 fn :: scope name entries [RScopedFn] => [RArityEntry]
       scope name entries [] =  []
       scope name entries ((ScopedFn _ (FnDef fname ps _ _) tmpl _):fs) =
         [ArityEntry (ident base name fname) (fn def arity ps) tmpl] :: (scope name entries fs)
 
--- The names a module sees: those that resolve from it (its own, its imports);
--- the built-ins follow them in `compute mod ctx`, the last tier (ADR-0031 rule 1).
+-- The names a module sees (ADR-0031 rule 1): of the declarations of the program, those its names
+-- resolve to (`resolved entries`); the built-ins follow them in `rd tab`, the last tier. Up to
+-- 1.1.41 an entry was kept when its name resolved to any declaration, so a declaration of a module
+-- the module does not see was read by the template of its name: with a function `capabilities` of
+-- no operand in the program and a field `capabilities` of a module it does not import,
+-- `(vkd pool 2) capabilities` was read as the getter of the field (1.1.42, with the fields in the
+-- table, FINDINGS A136).
 fn :: names in scope [RArityEntry] RModCtx => [RArityEntry]
       names in scope [] _ =  []
       names in scope ((ArityEntry k v t):rest) ctx =
-        | (lookup scoped fn or field ctx k ctx) != "" => [ArityEntry k v t] :: (names in scope rest ctx)
+        | has entry (resolved entries k ctx) v t => [ArityEntry k v t] :: (names in scope rest ctx)
         | otherwise => names in scope rest ctx
+
+fn :: has entry [RArityEntry] Int [Bool] => Bool
+      has entry [] _ _ =  False
+      has entry ((ArityEntry _ v t):es) n tp =  (v == n and t == tp) or (has entry es n tp)
+
+-- The entries of the declarations a name resolves to from a module, by the tiers of
+-- `lookup scoped fn or field ctx`: the first tier where a module declares it (its own modules, its
+-- direct imports, what they offer, the prelude), and in a module a function before a field, as
+-- `lookup mod fn or field ctx` resolves. Two modules of one tier give both: the name is ambiguous.
+fn :: resolved entries String RModCtx => [RArityEntry]
+      resolved entries base ctx =  first tier entries [ctx own ctx, ctx direct ctx, ctx trans ctx, ["prelude"]] base ctx
+
+fn :: first tier entries [[String]] String RModCtx => [RArityEntry]
+      first tier entries [] _ _ =  []
+      first tier entries (ms:tiers) base ctx =  (tier entries ms base (ctx decl entries ctx) []) ->
+        | [] => first tier entries tiers base ctx
+        | es => es
+
+fn :: tier entries [String] String RDeclEntries [RArityEntry] => [RArityEntry]
+      tier entries [] _ _ acc =  acc
+      tier entries (m:ms) base (DeclEntries fns flds) acc =
+        key = m + "." + base
+        | name map has fns key => tier entries ms base (DeclEntries fns flds) ([name map get fns key (ArityEntry "" 0 [])] :: acc)
+        | name map has flds key => tier entries ms base (DeclEntries fns flds) ([name map get flds key (ArityEntry "" 0 [])] :: acc)
+        | otherwise => tier entries ms base (DeclEntries fns flds) acc
+
+-- The entry of each function by the key of its module and its name, as `build fn map` keys it.
+fn :: fn decl entries [RScopedFn] (RNameMap RArityEntry) => RNameMap RArityEntry
+      fn decl entries [] m =  m
+      fn decl entries ((ScopedFn (Scope sm _ _) (FnDef fname ps _ _) tmpl _):fs) m =
+        fn decl entries fs (name map put m ((mod key of sm) + "." + fname) (ArityEntry (ident base name fname) (fn def arity ps) tmpl))
+
+-- The entry of each field by the key of its module and its name, as `build field entries for mod`
+-- keys it.
+fn :: field decl entries [RScopedType] (RNameMap RArityEntry) => RNameMap RArityEntry
+      field decl entries [] m =  m
+      field decl entries ((ScopedType (Scope sm _ _) _ (TypeDef _ _ _ fs) _):ts) m =  field decl entries ts (put field entries (mod key of sm) fs m)
+
+fn :: put field entries String [RField] (RNameMap RArityEntry) => RNameMap RArityEntry
+      put field entries _ [] m =  m
+      put field entries mk ((TypeField fname _ _):fs) m =  put field entries mk fs (name map put m (mk + "." + fname) (ArityEntry fname 1 []))
 
 fn :: word count [Bool] => Int
       word count [] =  0
@@ -6375,8 +6437,8 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAl
         fls = mark collided multi collided_fields (build single mod map field_map NameMapEmpty)
         ffs0 = build single mod map field_map (build single mod map fn_map NameMapEmpty)
         ffs = mark collided multi collided_fields (mark collided multi collided_fns ffs0)
-        all_scope = scope name entries s_fns
-        init_ctx = ModCtx [] [] [] tb ts cb cs fb flb fls ffs (build prep trie all_scope 0 NameMapEmpty) NameMapEmpty
+        all_scope = (scope name entries s_fns) :: (scope field entries s_tys)
+        init_ctx = ModCtx [] [] [] tb ts cb cs fb flb fls ffs (build prep trie all_scope 0 NameMapEmpty) NameMapEmpty (DeclEntries (fn decl entries s_fns NameMapEmpty) (field decl entries s_tys NameMapEmpty))
         ty_res = rewrite and merge types cached s_tys tnames "__none__" init_ctx [] init_ctx collided_types collided_fields aliases [] NameMapEmpty
         opq = (opaque names opq_decls s_tys collided_types collided_ctors collided_fields) :: (writable field owners s_tys collided_fields)
         exp_errs = opaque expand errors s_tys opq aliases init_ctx
@@ -6440,10 +6502,9 @@ fn :: is prelude spec String => Bool
 
 -- ── The name of a module (ADR-0036 point 3) ─────────────────
 -- The words of a `module ::` line (its tokens after `::`), or [] when one of them is not a word.
--- The name of a module is words, as the name of a function is, and its words are joined as any
--- name: `module :: pub internals` is `pub_internals`, the stem of its file. Up to 1.1.39 the module
--- was the first word of the line and the others were not read: `module :: pub internals` was the
--- module `pub` (RG-120, FINDINGS A102).
+-- One word names a module (ADR-0028 rule 1); several name a submodule (rule 7, `module line name`).
+-- Up to 1.1.39 the module was the first word of the line and the others were not read: `module ::
+-- pub internals` was the module `pub` (RG-120, FINDINGS A121).
 fn :: module line words [RToken] [String] => [String]
       module line words [] acc =  list reverse acc
       module line words (TokEof:_) acc =  list reverse acc
@@ -7173,7 +7234,7 @@ fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] RScope => 
       parse items loop ((TokIdent "module"):TokColonColon:rest) s_fns s_tys aliases scope =
         | module line is words rest => parse items loop (skip to newline rest) s_fns s_tys aliases scope
         | otherwise =>
-          err_fn = FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at ([TokIdent "module", TokColonColon] :: rest) "the name of a module is words, as the name of a function is: 'module :: app', 'module :: pub internals' (ADR-0036)")]
+          err_fn = FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at ([TokIdent "module", TokColonColon] :: rest) "the name of a module is words: one word, or several for a submodule ('module :: app', 'module :: pub internals' is the module 'internals' inside 'pub'; ADR-0028 rules 1 and 7)")]
           parse items loop (skip to newline rest) ([ScopedFn scope err_fn [] []] :: s_fns) s_tys aliases scope
       parse items loop ((TokIdent "export"):(TokIdent w):TokSlash:rest) s_fns s_tys aliases scope =  (export spec of ([TokIdent w, TokSlash] :: rest) "") ->
         | "" => parse export after dirs (skip export dirs rest) s_fns s_tys aliases scope
@@ -8691,14 +8752,48 @@ fn :: spec of import line String [RToken] => RgSpec
         RgSpec spec alias toks
 
 -- ── A bundle is a folder held in one file (ADR-0036 point 2) ──
--- `<dir>/<P>.ridgunlib` holds files of `<dir>/<P>` (FR-COMP-029 point 2): each file it holds is the
--- file of that path, so a file read through the bundle and through the folder of the package is one
--- file (RG-132). A bundle that does not start with `-- RIDGUNLIB` is one file, the bundle itself.
+-- A bundle holds the files of the project that built it (ADR-0030 point 6): each file it holds is
+-- the file of that path in that folder, so a file read through the bundle and through the folder of
+-- the package is one file (RG-132). A bundle that does not start with `-- RIDGUNLIB` is one file,
+-- the bundle itself.
 fn :: is bundle path String => Bool
       is bundle path path =  (ext of (library exts) path) != ""
 
+-- The folder whose files a bundle holds: the project above the build folder the bundle is in
+-- (`target/bundles`, `target`, `build`, `dist`: the folders where the search of a bundle looks in a
+-- project, `rglib bundle candidates`, and in a package, FR-COMP-028 point 2; `stable build lib`
+-- writes into `target`), else `<dir>/<P>`, the folder of its name beside it (where `stable deps`
+-- copies a bundle, FR-COMP-029 point 2). Up to 1.1.41 it was `<dir>/<P>` in
+-- every place, so `pk/target/bundles/kit.ridgunlib` held `pk/target/bundles/kit/src/...` and the
+-- files of `pk/src/...` that an import of a path reached were read a second time (FINDINGS A134).
 fn :: bundle folder String => String
-      bundle folder path =  str slice path 0 ((str len path) - (str len (ext of (library exts) path)))
+      bundle folder path =  bundle folder in path (path dir of path)
+
+fn :: bundle folder in String String => String
+      bundle folder in path dir =  (build folder of dir build folders) ->
+        | "" => str slice path 0 ((str len path) - (str len (ext of (library exts) path)))
+        | b => default if empty (str slice dir 0 ((str len dir) - (str len b))) "."
+
+-- The folder of a path as written ("" for a file of the working folder).
+fn :: path dir of String => String
+      path dir of p =  (last slash idx p 0 (str len p) (0 - 1)) ->
+        | n and n < 0 => ""
+        | n => str slice p 0 n
+
+fn :: build folders => [String]
+      build folders =  ["target/bundles", "target", "build", "dist"]
+
+-- The build folder a folder ends with, as it ends ("target/bundles" or "/target/bundles"), else "".
+fn :: build folder of String [String] => String
+      build folder of _ [] =  ""
+      build folder of dir (b:bs) =
+        | dir == b => b
+        | ends with ext dir ("/" + b) => "/" + b
+        | otherwise => build folder of dir bs
+
+-- A file of a bundle: its path in the folder of the bundle, written once (`normal path`).
+fn :: held file path String String => String
+      held file path folder p =  normal path (folder + "/" + p)
 
 fn :: load bundle RgLoad String String String => RgLoad
       load bundle st p text pdir =
@@ -8795,7 +8890,7 @@ fn :: v1 lines String String Int Int ([RgOpen], [RgHeld]) => [RgHeld]
 
 fn :: v1 line String String [RgOpen] [RgHeld] => [RgOpen] [RgHeld]
       v1 line folder ln stack done =
-        | str starts with ln "@__rg_file__ " => (v1 root (folder + "/" + (quoted text ln)) stack, done)
+        | str starts with ln "@__rg_file__ " => (v1 root (held file path folder (quoted text ln)) stack, done)
         | str starts with ln "@__rg_mod_enter__ " => ([RgOpen (v1 entered path folder ln) [] 0 []] :: stack, done)
         | str starts with ln "@__rg_mod_exit__" => v1 exit stack done
         | str starts with ln "@__rg_mod_import__ " => (v1 edge stack (RgEdge (first word (str slice ln 19 (str len ln))) "" (v1 held path folder (quoted text ln)) "" []), done)
@@ -8809,12 +8904,12 @@ fn :: v1 root String [RgOpen] => [RgOpen]
 
 fn :: v1 entered path String String => String
       v1 entered path folder line =  (quoted text line) ->
-        | "" => folder + "/" + (rglib trim (str slice line 18 (str len line))) + ".ridgun"
-        | p => folder + "/" + p
+        | "" => held file path folder ((rglib trim (str slice line 18 (str len line))) + ".ridgun")
+        | p => held file path folder p
 
 fn :: v1 held path String String => String
       v1 held path _ "" =  ""
-      v1 held path folder p =  folder + "/" + p
+      v1 held path folder p =  held file path folder p
 
 fn :: v1 alias edge String String String => RgEdge
       v1 alias edge folder words p =  RgEdge (first word (after first word words)) (first word words) (v1 held path folder p) "" []
@@ -8869,14 +8964,14 @@ fn :: v2 files String String Int Int String [RModAlias] [RgHeld] => [RgHeld]
 
 fn :: v2 file line String String Int Int String String [RModAlias] [RgHeld] => [RgHeld]
       v2 file line folder s e len line path hmap acc =
-        | str starts with line "-- FILE " => v2 files folder s (e + 1) len (folder + "/" + (str slice line 8 (str len line))) [] acc
+        | str starts with line "-- FILE " => v2 files folder s (e + 1) len (held file path folder (str slice line 8 (str len line))) [] acc
         | str starts with line "-- IMPORT " => v2 import folder s (e + 1) len path (str slice line 10 (str len line)) (hmap, acc)
         | str starts with line "-- TEXT " => v2 text folder s (e + 1) len (str to int (str slice line 8 (str len line))) path (hmap, acc)
         | otherwise => v2 files folder s (e + 1) len path hmap acc
 
 fn :: v2 import String String Int Int String String ([RModAlias], [RgHeld]) => [RgHeld]
       v2 import folder s pos len path spec (hmap, acc) =
-        | str starts with (str slice s pos (line end at s pos len)) "-- AT " => v2 files folder s ((line end at s pos len) + 1) len path ([ModAlias spec (folder + "/" + (str slice s (pos + 6) (line end at s pos len)))] :: hmap) acc
+        | str starts with (str slice s pos (line end at s pos len)) "-- AT " => v2 files folder s ((line end at s pos len) + 1) len path ([ModAlias spec (held file path folder (str slice s (pos + 6) (line end at s pos len)))] :: hmap) acc
         | otherwise => v2 files folder s pos len path hmap acc
 
 fn :: v2 text String String Int Int Int String ([RModAlias], [RgHeld]) => [RgHeld]
@@ -9167,17 +9262,6 @@ fn :: finish strict user fns ([RScopedFn], [RScopedType], [RModAlias]) => [RFnDe
 fn :: parse strict user fns [RgFile] => [RFnDef] (RNameMap Bool) (RNameMap Bool)
       parse strict user fns rgfs =
         finish strict user fns (graph decls rgfs)
-
-fn :: has type def [RTypeDef] String => Bool
-      has type def []         _      =  False
-      has type def ((TypeDef k _ _ _):ts) target =
-        | k == target => True
-        | otherwise => has type def ts target
-
-fn :: merge type def [RTypeDef] RTypeDef => [RTypeDef]
-      merge type def tys        (TypeDef name tdps vs fs) =
-        | has type def tys name => update type def tys (TypeDef name tdps vs fs)
-        | otherwise => tys :: [TypeDef name tdps vs fs]
 
 fn :: add int lit errors RProgram [RFnDef] => RProgram
       add int lit errors prog [] =  prog

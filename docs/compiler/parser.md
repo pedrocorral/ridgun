@@ -70,7 +70,9 @@ Tests and splits names that carry tensor subscripts after one underscore.
 | `rd form message` | 5843 | The message of a form written with `to`: none for a stage of a pipe (`v -> send to ag`, whose value is the message and comes first, `norm pipe step`), one value, or a tuple of several (`pack send to msg`). |  |
 | `rd form without to` | 5853 | `ask <agent> <msg...>`, the prefix form of FR-COMP-009 point 2 (`form prefix operation`): `ask_to` with the message and the agent. Any other: a call of the word. |  |
 | `rd resolve` | 5808 | The name a reading gives, resolved: written with its module, in that module (`ctx module of`, `lookup mod fn or field ctx`); else in the scope (`lookup scoped fn or field ctx`). The name as written when nothing has it. | |
-| `rd tab` | 5954 | The table of a reading: the names in scope whose words are all among the items, the names of the modules written before them (`rd qualified entries`), the built-ins; without the one-word names of locals and the operator overloads. | One search of the tree of words for each word of the items. |
+| `rd tab` | 5954 | The table of a reading: the names in scope whose words are all among the words of the items (`rd words of`), the names of the modules written before them (`rd qualified entries`), the built-ins; without the one-word names of locals and the operator overloads. | One search of the tree of words for each word of the items. |
+| `rd words of` | 5956 | The words of what a reading reads: those of its items and of the applications among them, not those in parentheses, which their own reading reads (ADR-0031 rule 3). Up to 1.1.41 every word inside the items (FINDINGS B29). | |
+| `rd words of one` | 5960 | `rd words of` for one item: nothing for a group, the head and the arguments of an application, every word of any other expression. | |
 | `rd qualified entries`, `rd module entries`, `rd entry of module`, `rd entry with module` | 6019 | For each name written with its module among the items: the names of the program whose first word follows the module and that the module has, each as the module as written, a dot and the name (`m.scale_by`). So `m.scale x by 2` reads by the template `scale _ by _` of `m`, and `geo.clamp 42 between 0 and 10` by `clamp _ between _ and _` (ADR-0031 rules 2 and 3, FR-COMP-012, FINDINGS A57). | One `lookup mod fn or field ctx` for each name whose words are written. |
 | `rd dotted words` | 5983 | The names written with their module among the items as the reader takes them (`rd flatten`: the head of an application is an item). | Tail call. |
 | `split subscript` | 509 | Gives the pair (text before the first underscore, text after it). | Does not check that an underscore exists. |
@@ -186,9 +188,7 @@ The top of the expression grammar: `with` blocks, the `->` pipe chain, `and`/`or
 | `parse logic expr` | 1456 | Parses a `not` expression and then the `and`/`or`/`xor` loop. | |
 | `parse logic loop` | 1545 | Reads `and`, `or`, `xor` and the next `not` expression, left to right, all at one precedence. | Tail calls through `parse logic combine`. |
 | `parse logic combine` | 1541 | Joins left and right with `make add or hadamard` and continues the loop. | |
-| `parse not expr` | 1534 | `not` before an operand wraps it in `ENot`; an operand that starts with `(` is first marked as a group (`grouped`), so no reader joins `not` to the words inside. With no operand after it (`loaded or not`, `(not)`) it is the word `not` (ADR-0031 rule 4). Otherwise a comparison. | Waits (`wrap not` after the call). Depth: the number of `not` in a row. |
 | `wrap not` | 688 | Builds `ENot e`. | |
-| `grouped` | 707 | Wraps a parsed expression in `ECall "__group__"`. | |
 | `parse cmp expr` | 1526 | Parses an additive expression and an optional comparison. | |
 | `parse cmp tail` | 1517 | Reads one of `==`, `!=`, `>`, `<`, `>=`, `<=` and the right side. | Reads one comparison only; it does not loop. |
 | `combine bin` | 1514 | Builds `EBin op left right`. | |
@@ -541,7 +541,9 @@ Rewrites the parsed program. It joins words into function names with the list of
 | `builtin arity entry` | 3073 | One row of the registry as an entry, with no template. | |
 | `collect fn arities` | 3088 | One entry (name, `fn def arity`) for each function, then the built-in entries. | Waits: `[entry] :: (rec)`. Depth = number of functions of the program. |
 | `field list count` | 3101 | Number of fields. | Waits: `1 + (rec)`. |
-| `collect variant arities` | 3093 | For each variant with arguments: two entries, `Ctor` and `Type.Ctor`, with the number of arguments. Variants without arguments give nothing. | Waits: `[a, b] :: (rec)`. Depth = number of variants. |
+| `collect variant arities` | 3093 | For each variant with arguments: an entry for each spelling of the constructor (`ctor spellings`: `Ctor` and `Type.Ctor`), with the number of arguments. Variants without arguments give nothing. | Waits: `[a, b] :: (rec)`. Depth = number of variants. |
+| `ctor variant counts` | 3613 | Puts the number of fields of each constructor of a type under each of its spellings (`ctor spellings`). Up to 1.1.41 the name alone (FINDINGS A135). | |
+| `put counts` | 3617 | Puts one number under each name of a list. | |
 | `collect field arities` | 3105 | For each field: the entry (name, 1); when the name has a `.`, also the entry of its base name. | Waits: `[entry] :: (rec)`. Depth = number of fields. |
 | `collect type arities` | 3111 | For each type without fields: its variant entries. For each type with fields: the entry (type name, number of fields), its variant entries and its field entries. | Waits: several `::` joins after the recursive call. Depth = number of types of the program. |
 | `str list count` | 237 | Number of strings. | Waits: `1 + (rec)`. |
@@ -875,7 +877,12 @@ The 11 declarations at lines 5595-5642 are text inside the string literal of `pr
 | `find rglib in package` | 8636 | No two packages have the module: `find rglib bundle`. Else ("", ""): the import is ambiguous, said by `append rglib not found`. |  |
 | `import place key` | 8609 | The key of the place of an import, its folder and its spec: the same place names the same file, so it is looked for once. |  |
 | `is bundle path` | 8697 | True for a path with the extension of a library (`library exts`). |  |
-| `bundle folder` | 8700 | The folder of the package of a bundle: `<dir>/<P>.ridgunlib` gives `<dir>/<P>`, where `stable deps` puts the package (FR-COMP-029 point 2). |  |
+| `bundle folder` | 8769 | The folder whose files a bundle holds (ADR-0030 point 6): the project above the build folder the bundle is in, else `<dir>/<P>`, where `stable deps` puts a package (FR-COMP-029 point 2). Up to 1.1.41 always `<dir>/<P>` (FINDINGS A134). | |
+| `bundle folder in` | 8772 | `bundle folder` with the folder of the path: the build folder it ends with is cut off (`.` when nothing is left), or the path loses its extension. | |
+| `path dir of` | 8778 | The folder of a path as written, `""` for a file of the working folder. | |
+| `build folders` | 8783 | `target/bundles`, `target`, `build`, `dist`: the folders of a project where the search of a bundle looks. | |
+| `build folder of` | 8787 | The build folder a folder ends with, as it ends (`target` or `/target`), else `""`. | First match in the order of `build folders`. |
+| `held file path` | 8795 | A file of a bundle: its path in the folder of the bundle, through `normal path`. The six places that read a path of a bundle use it. | |
 | `path key` | 7839 | The key of a file: its path made absolute from the working folder (`sys getcwd`), then `normal path`. One file is one key whether it was found by a path from the working folder or from the folder of the program (1.1.40). | One `sys getcwd` for a relative path. |
 | `normal path` | 7844 | A path without its `.` and `..` parts and with `//` made one. |  |
 | `path lead` | 7847 | "/" for an absolute path, else "". |  |
@@ -1098,6 +1105,7 @@ The section resolves names across modules. The alias list (`[RModAlias]`) holds 
 | `ctx ctor bst` | 4975 | Gives field 7: the constructor map. | |
 | `ctx ctor single` | 4978 | Gives field 8: the single-module map of constructors. | |
 | `ctx fn bst` | 5004 | Gives field 9: the function map. | |
+| `ctx decl entries` | 6016 | Gives field 14: the entries of the declarations of the program by module (`DeclEntries`). | |
 | `ctx field bst` | 5007 | Gives field 10: the field map. | |
 | `ctx field single` | 5069 | Gives field 11: the single-module map of fields. | |
 | `ctx ff single` | 5001 | Gives field 12: the single-module map of functions and fields. | |
@@ -1157,7 +1165,15 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 | `rewrite call scoped` | 5197 | A call read in the scope where it is written (ADR-0031, FR-COMP-012 point 3): when `scope join` finds a name of several words in scope, the call is that whole name, resolved to its module, with its operands rewritten; else the earlier rules of the module pass. | |
 | `head reading` | 5953 | The reading of the module pass with a word of the language at the head (`agent`, `send`, `not`) taken as an operand is no reading: the word heads its own form. It still begins a longer name (`not empty`). | |
 | `scope join` | 5942 | Joins the words of a call with the names the module sees (`ctx scope names`, those of the function only: `ctx for function`) and its locals, by template; gives the resolved name and the operands when the name has two words or more, its arity matches and the shape fits. | One extraction over the names in scope. |
-| `names in scope` | 6021 | The functions of the program (`scope name entries`: base name, arity, template) that resolve from a module; kept in the last field of `ModCtx`, once per module. | |
+| `scope field entries` | 6026 | The fields of the program as names of the reading: the entries of `collect field arities` for each type (ADR-0031 rule 2, FR-COMP-014 point 1; FINDINGS A136). | |
+| `names in scope` | 6042 | The entries of a reading that the module sees (ADR-0031 rule 1): of the functions (`scope name entries`) and fields (`scope field entries`) of the program found by the words, those whose entry is the entry of a declaration their name resolves to (`resolved entries`). Up to 1.1.41 an entry was kept when its name resolved to any declaration (FINDINGS A137). | One walk of the tiers for each entry found. |
+| `has entry` | 6048 | True when a list has an entry of that arity and template. | |
+| `resolved entries` | 6056 | The entries of the declarations a name resolves to from a module: the first tier where a module declares it (own, direct, what they offer, the prelude), as `lookup scoped fn or field ctx`. | |
+| `first tier entries` | 6059 | The entries of the first tier that has any. | |
+| `tier entries` | 6065 | The entries of the modules of one tier that declare the name: a function before a field of one module, as `lookup mod fn or field ctx`. | Two modules give two: the name is ambiguous. |
+| `fn decl entries` | 6074 | The entry of each function of the program by `m.name`, the key of `build fn map`. | Made once, in the context of the program. |
+| `field decl entries` | 6081 | The entry of each field of the program by `m.name`, the key of `build field entries for mod`. | Made once. |
+| `put field entries` | 6085 | Puts the entry of each field of a type, arity 1, under the key of its module. | |
 | `rewrite call lower` | 5152 | Rewrites a call with a lower-case head that the reader did not take (`rewrite call scoped`). Dotted head: the name in that module (`lookup mod fn or field ctx`, `finish qual mod call`); the reader has joined the words of a name of the module by its templates (`rd qualified entries`). Else the name in scope (`finish scoped mod call`). | |
 | `finish qual mod call` | 5146 | No name resolved: the call as written with rewritten arguments. Else a call of the resolved name with the arguments left, rewritten. | |
 | `finish scoped mod call` | 5134 | No name resolved: a reserved word keeps the call as written; else `try consume unimported words` and `finish unimp mod call`. A resolved name with a dot: a call of it with the arguments left. Without a dot: the head as written, the consumed words and the arguments left. | `consumed_words :: (rewrite arg list rem_args ...)`. |
@@ -1203,9 +1219,6 @@ Type declared here: `RRewriteEnv = RewriteEnv base_ctx collided_fns aliases ctor
 | `str list to word set` | 4148 | Adds each string of a list to a set. | |
 | `prune unreachable lib fns` | 4223 | When the list has both program and library functions, removes the library functions the program does not reach by the words of its names. Else gives the list as it came. | |
 | `merge plain scoped types` | 4112 | Merges the type definition of each scoped type into the accumulator with `merge type def seen`, with the set of the names merged so far. | |
-| `merge plain scoped fns fast` | 4066 | Merges each scoped function with `merge fn def scoped fast` and goes on through `merge plain scoped fns next`; gives the definitions in source order. | `list reverse` once at the end. The list and the set of names are two parameters. |
-| `merge plain scoped fns next` | 4058 | Takes the pair `merge fn def scoped fast` gives apart and goes on with `merge plain scoped fns fast`. | Its only act is that call. |
-| `merge plain scoped fns` | 4071 | Calls the fast version with an empty list and an empty set. | The second parameter is not used. |
 | `collect field base names` | 3702 | Adds the base name of each field to a set. | |
 | `collect typedef field names` | 9137 | Does that for every type definition of a list. | |
 | `collect scoped type field names` | 3707 | Does that for every scoped type of a list. | |
@@ -1365,10 +1378,8 @@ The loop reads the tokens of one file one top-level item at a time (ADR-0036: ea
 | `has fn def name` | 8846 | True when the list has a definition of that name. | Walks the function list. |
 | `merge fn def scoped` | 8852 | Adds a definition to a function list: extends the one of the same name, or drops a library definition whose name is taken (not the two error names), or adds it at the end. | `fns :: [FnDef ...]`. One or two walks of the list for each definition. `merge fn def scoped fast` (line 7107) does this with a set. |
 | `merge fn def` | 8858 | Calls `merge fn def scoped` with the library flag False. | |
-| `has type def` | 9171 | True when the list has a type of that name. | Walks the type list. |
 | `update type def` | 4099 | Gives the type list with the new variants and the new fields added to the type of the same name; the type keeps the parameters of its first declaration. | Waits for the call and builds every item again: `[TypeDef ...] :: (update type def ts ...)`. Depth: the number of types. |
-| `merge type def` | 9177 | Adds a type definition: updates the one of the same name, or adds it at the end. | `tys :: [TypeDef ...]`. One walk of the type list for each type: the square of the number of types over a program. |
-| `merge type def seen` | 4107 | `merge type def` with the names of the type list in a set: a name of the set is updated (`update type def`); a new type is added at the end without reading the list. | `tys :: [TypeDef ...]`. Comment: 2000 types read the list 2000 times (docs/compiler/FINDINGS.md, B25). |
+| `merge type def seen` | 4107 | Adds a type definition with the names of the type list in a set: a name of the set is updated (`update type def`); a new type is added at the end without reading the list. | `tys :: [TypeDef ...]`. Comment: 2000 types read the list 2000 times (docs/compiler/FINDINGS.md, B25). |
 | `parse tokens` | 9357 | The entry. Expands `arch ::` and `idem ::` (`expand cpu ops`), parses the items, normalizes the program, and adds the errors found in the original tokens: integer literals and unknown characters (`int lit errors`), names of one capital letter (`one letter type errors`). | Several passes over the whole token list: `expand cpu ops`, `keyword names in toks`, `soften scan` (when a declared name holds `not` or `with`), `tokens have user src marker`, `parse items loop`, `int lit errors`, `one letter type errors`. |
 
 
@@ -1589,4 +1600,4 @@ The lexer marks a decimal literal above the Int maximum as `TokBadInt` and the l
 | `drop layout marks` | 7410 | Removes the `TokBadInt "layout ..."` marks of the lexer before the items are read, so the grammar never sees them. | One pass over the tokens. |
 | `layout error fndef`, `layout message` | 10492 | The error of a mark, read by `int lit errors`: a result that does not start further right than its `=`, `=>` or `->` line, or a written `\|.` or `\|\|.` (the message says to delete it and that `stable format` does). | |
 
-Functions documented: 1462
+Functions documented: 1474

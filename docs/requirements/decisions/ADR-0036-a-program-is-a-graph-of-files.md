@@ -196,6 +196,9 @@ The compiler builds itself, so each step is built by the compiler of the step be
 2. The writer of bundles writes `-- RIDGUNLIB2`; the reader reads both.
 
 ## Progress
+- 2026-12-11, 1.1.42: a file of a bundle is the file of the project that built the bundle (ADR-0030
+  point 6 amended, FINDINGS A134), so point 1, a file is read once, holds for a package with its
+  bundle in `target/bundles/` and its sources in its folder.
 - 2026-12-11, 1.1.41: the earlier decisions above, read and kept; a file cut into sections at its
   `module ::` lines, with the imports written before the first one holding in the whole file
   (A127); the file of the program is the root; a declared module is named by its name only (A129);

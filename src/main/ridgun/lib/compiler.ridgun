@@ -8040,6 +8040,3 @@ fn :: build native fast executable String String => Int
         build native target executable input_path output_bin "x86_64-linux"
 
 -- ── The operations of a program ──────────────────────────────
-
-fn :: cpu marker name String => String
-      cpu marker name n =  n + "_cpuvariant_v0"

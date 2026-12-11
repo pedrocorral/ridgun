@@ -19,7 +19,6 @@ Why wasm32 answers `Wasi`: the module calls the WASI functions of its host (test
 | `target triple` | 32 | The LLVM triple; "" off the LLVM path. | |
 | `target layout` | 36 | The LLVM data layout; "" off the LLVM path. | |
 | `target named` | 39 | The description of a name: 26 names for 8 descriptions (x86-64 Linux by LLVM, x86-64 and ARM64 ELF, x86-64 and ARM64 Mach-O, x86-64 and ARM64 PE, wasm32). | |
-| `is target name` | 69 | True for a name of a target. | |
 | `target names` | 73 | The names the error of an unknown target lists, one for each description. | |
 | `target needs page hashes` | 84 | True for a target whose image carries a code signature with the SHA-256 of each page (the Mach-O format). The compiler has no SHA-256 (FR-COMP-034 AC-5), so `build for target` and `so for target` stop such a build with a message (ADR-0032 rule 7, backend-inventory row 27; FINDINGS A78). | |
 | `llvm path target` | 77 | The target of the LLVM path, the only one it builds: x86-64 Linux. | |

@@ -1658,6 +1658,192 @@ fn :: main => ()
 EOF
 runs "hello x! old y? z?"
 
+# A package keeps its bundle in `target/bundles/` and its sources in its folder (FR-COMP-028 point
+# 2). The bundle holds the files of the project that built it, the folder above its build folder
+# (ADR-0030 point 6, amended for 1.1.42): `import pk.kit` reads `srv` through the bundle and
+# `import pk.kit.server.srv` reads it from the folder, one file. Up to 1.1.41 the files of the
+# bundle were put under `pk/target/bundles/kit/`, so `srv` was read twice, in both orders
+# ("duplicate function definition 'shout'", FINDINGS A134).
+new a_package_with_its_bundle_in_target_bundles_and_its_sources_is_read_once
+kit_package "$PWD"
+rm -rf .stable/deps/kit .stable/deps/kit.ridgunlib
+mkdir -p .stable/deps/pk/target/bundles
+cp -r kitsrc/src .stable/deps/pk/src
+(cd .stable/deps/pk && "$ridgunc" build --lib src/main/ridgun/lib/kit.ridgun -o target/bundles/kit.ridgunlib --quiet > "$tmp/$name/lib2.log" 2>&1) || { echo "FAIL  $name: the bundle of pk was not built"; cat lib2.log; failed=1; }
+printf 'fn :: project name => String\n      project name =  "app"\n\nfn :: dependencies => [String]\n      dependencies =  ["pk"]\n' > build.ridgun
+cat > main.ridgun <<'EOF'
+import pk.kit
+import pk.kit.server.srv
+
+fn :: main => ()
+      main =  echo (kit greet "x") (serve name "y")
+EOF
+runs "hello x! serving y!"
+cat > main.ridgun <<'EOF'
+import pk.kit.server.srv
+import pk.kit
+
+fn :: main => ()
+      main =  echo (kit greet "x") (serve name "y")
+EOF
+name=a_package_with_its_bundle_in_target_bundles_read_in_the_other_order
+runs "hello x! serving y!"
+
+# A constructor that two modules declare, one imported and one reached through another module:
+# the module pass writes it `DbVal.Foo`, and every table of constructors knows that spelling
+# (`ctor spellings`, FR-COMP-012 AC-3). Up to 1.1.41 the fields of a constructor applied as a
+# value knew `Foo` alone, so `back 5 == Foo 5` built and stopped when it ran (FINDINGS A135),
+# while `back 5 == (Foo 5)` gave the right result.
+two_foos() {
+  cat > iox.ridgun <<'EOF'
+module :: iox
+
+type IoResult = Foo Int | Eof
+
+fn :: io first IoResult => Int
+      io first (Foo n) =  n
+      io first _ =  0
+EOF
+  cat > vk.ridgun <<'EOF'
+module :: vk
+
+import iox
+
+fn :: vk one => Int
+      vk one =  io first (Foo 1)
+EOF
+  cat > dbv.ridgun <<'EOF'
+module :: dbv
+
+type DbVal = DbNull | Foo Int
+
+fn :: pick DbVal => Int
+      pick (Foo n) =  n
+      pick _ =  0
+EOF
+}
+new a_constructor_two_modules_declare_compares_and_maps_as_written
+two_foos
+cat > main.ridgun <<'EOF'
+import dbv
+import vk
+
+fn :: back Int => DbVal
+      back n =  Foo n
+
+fn :: main => ()
+      main =
+        echo (back 5 == Foo 5) (Foo 5 == back 5) (back 5 != Foo 6) (back 5 == (Foo 5))
+        echo ((([1, 2] map Foo) map pick) fold (a b => a + b) 0) (vk one)
+EOF
+runs "True True True True
+3 1"
+
+# The same when the two types also have one name: the module pass writes `dbv.DbVal.Foo`.
+new a_constructor_of_two_types_of_one_name_compares_as_written
+two_foos
+sed -i 's/IoResult/DbVal/g' iox.ridgun
+cat > main.ridgun <<'EOF'
+import dbv
+import vk
+
+fn :: back Int => DbVal
+      back n =  Foo n
+
+fn :: main => ()
+      main =  echo (back 5 == Foo 5) (back 5 != Foo 5) (vk one)
+EOF
+runs "True False 1"
+
+# A field written after its record is the getter of the record (ADR-0031 rule 2, FR-COMP-014
+# point 1 amended for 1.1.42): `doc title` is `title doc`, as `s low` is `low s` and as
+# `doc -> title` is. Up to 1.1.41 the table of the reading held the functions of the program and
+# not its fields: "'doc' is not a function" (FINDINGS A136).
+new a_field_after_its_record_is_its_getter
+cat > main.ridgun <<'EOF'
+type Doc = title: String, pages: Int
+
+fn :: low String => String
+      low s =  s + "!"
+
+fn :: f1 String => String
+      f1 s =  s low
+
+fn :: f2 Doc => String
+      f2 doc =  doc title
+
+fn :: f3 Doc => String
+      f3 doc =  doc -> title
+
+fn :: main => ()
+      main =
+        d = Doc "a" 3
+        echo (f1 "x") (f2 d) (f3 d) ((d pages) + 1)
+EOF
+runs "x! a a 4"
+
+# The field of a type of another module, after a record that module gives.
+new a_field_of_an_imported_type_after_its_record
+cat > shapes.ridgun <<'EOF'
+module :: shapes
+
+type Box = width: Int, height: Int
+
+fn :: unit box => Box
+      unit box =  Box 2 3
+EOF
+cat > main.ridgun <<'EOF'
+import shapes
+
+fn :: area Box => Int
+      area b =  (b width) * (b height)
+
+fn :: main => ()
+      main =  echo (area (unit box)) ((unit box) width)
+EOF
+runs "6 2"
+
+# A field after a value that is not a record of its type stops the build with the type.
+new a_field_after_a_value_of_another_type_is_an_error
+cat > main.ridgun <<'EOF'
+type Doc = title: String, pages: Int
+
+fn :: main => ()
+      main =  echo (5 title)
+EOF
+refuses "Doc"
+
+# The table of a reading holds the declarations its names resolve to (ADR-0031 rule 1: a name the
+# module cannot see does not change how a body is read). `xm` declares `foo` of one operand and only
+# `va` imports it; the program declares `foo` of none. Up to 1.1.41 an entry was kept when its name
+# resolved to any declaration, so `echo (two) foo` was read as `foo (two)` by the template of `xm`
+# ("function '__app__.foo' called with 1 argument(s), expected 0", FINDINGS A137).
+new a_function_of_a_module_not_seen_does_not_change_the_reading
+cat > xm.ridgun <<'EOF'
+module :: xm
+
+fn :: foo String => String
+      foo s =  s + "?"
+EOF
+cat > va.ridgun <<'EOF'
+module :: va
+
+import xm
+
+fn :: two => String
+      two =  foo "b"
+EOF
+cat > main.ridgun <<'EOF'
+import va
+
+fn :: foo => String
+      foo =  "mine"
+
+fn :: main => ()
+      main =  echo (two) foo
+EOF
+runs "b? mine"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

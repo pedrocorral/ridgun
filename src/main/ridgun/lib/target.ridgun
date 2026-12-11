@@ -66,9 +66,6 @@ fn :: target named String => RTarget
       target named "wasm"              =  Target "Wasi" "Wasm32" "wasm" "" ""
       target named _                   =  Target "" "" "" "" ""
 
-fn :: is target name String => Bool
-      is target name t =  (target format (target named t)) != ""
-
 -- The names the error of an unknown target lists: one for each description.
 fn :: target names => String
       target names =  "x86_64-linux, x86_64-elf, arm64-linux, x86_64-macos, arm64-macos, x86_64-windows, arm64-windows, wasm32"

@@ -284,6 +284,15 @@ fn :: case without places RFnCase => RFnCase
 fn :: fn without places RFnDef => RFnDef
       fn without places (FnDef name ps ret cs) =  FnDef name ps ret (cs map (c => case without places c))
 
+-- The spellings of a constructor in every table of constructors (FR-COMP-012 AC-3): its name, and its
+-- name after the name of its type (`DbVal.Foo`), which the module pass writes for a constructor that
+-- two modules declare. Up to 1.1.41 the type checker (`register variants`) and the arities of the
+-- normalizer (`collect variant arities`) knew both and the fields of a constructor applied as a value
+-- (`ctor field counts`) the name alone, so `x == Foo 5` and `xs map Foo` built and stopped when they
+-- ran (FINDINGS A135).
+fn :: ctor spellings String String => [String]
+      ctor spellings tname c =  [c, tname + "." + c]
+
 fn :: program without places RProgram => RProgram
       program without places (Program fns tys dp) =  Program (fns map (f => fn without places f)) tys dp
 

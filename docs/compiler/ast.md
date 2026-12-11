@@ -61,5 +61,6 @@ The node of a fused expression, its code and the type `RFuseTok` are in the modu
 |---|---|---|---|
 | `binop id moves left` | 189 | True for concatenation, the flat join and the product of matrices: the operators that take their left operand; the LLVM back end moves it out of its slot (since 1.1.31 here, one copy; it was `op_id == 14 or ...` in llvm.ridgun). | |
 | `binop id` | 192 | Gives the number of an operator: `OpAdd` 0 ... `OpClmulHi` 23. | |
+| `ctor spellings` | 293 | The spellings of a constructor in every table of constructors: its name and `Type.Ctor` (FR-COMP-012 AC-3). The type checker, the arities and the fields of the normalizer use it (FINDINGS A135). | |
 
-Functions documented: 12
+Functions documented: 13

@@ -943,7 +943,6 @@ Finds the processor operations and their variants among the functions of the pro
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu marker name` | 8021 | Gives `<name>_cpuvariant_v0`. | |
 | `cpu variant name` | 205 | Gives `<name>_cpuvariant_v<k>`. | |
 | `cpu has fn` | 199 | True when the list of functions has one with this name. | Linear in the number of functions. |
 | `cpu operation names` | 1901 | Gives the names of the processor operations, in program order: each function name that ends with `_cpuvariant_v0` (`name has suffix`) gives the name without it. | One walk of the functions. Appends at the end. |
@@ -1308,4 +1307,4 @@ The entry points: the IR text and the errors of the processor operations of a pr
 | `cpu units text` | 7897 | Gives the full text: the `declare` lines of the runtime functions (`rg_cpu_has`, `rg_cpu_variants`, `rg_cpu_rows`, `rg_cpu_check`, `rg_cpu_open`, `rg_cpu_table` with two `i64`, `rg_cpu_new`, `rg_cpu_int`, `rg_cpu_drop`, `rg_cpu_tuple`), the collected declarations, and the code. | |
 
 
-Functions documented: 936
+Functions documented: 935

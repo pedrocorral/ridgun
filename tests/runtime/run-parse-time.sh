@@ -73,6 +73,14 @@
 #      project, then answers each import the project has no file for by the module of its name, by a
 #      map, not by a walk of every answer for every import). The same bound of time, and of memory as
 #      in 5; the program prints the total.
+#  17. The phase "parse" of N record types of two fields, each field written after its record in a
+#      function (`(r a1) + (r b1)`): 1000 and 2000 (1.1.42, FINDINGS A136: the fields of the program
+#      are names of the reading, in the table of every reading, `scope field entries`). The same
+#      bound of time, and of memory as in 5; the program prints the value of the last function.
+#  18. The phase "parse" of one line of N calls in parentheses joined by `+`: 1000 and 2000 (1.1.42,
+#      FINDINGS B29: a reading takes the words of its items and not those in parentheses, which are
+#      read by their own reading; 1.1.41 spent 2.4 s on 1000 and 10.2 s on 2000). The same bound of
+#      time, and of memory as in 5; the program prints the sum.
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -509,6 +517,43 @@ gen_sections() {
   }'
 }
 
+# Record types whose fields are written after their records (1.1.42, FINDINGS A136).
+gen_fields() {
+  mkdir -p "$2"
+  awk -v n="$1" -v d="$2" 'BEGIN {
+    f = d "/main.ridgun"
+    for (i = 1; i <= n; i++) {
+      print "type R" i " = a" i ": Int, b" i ": Int" > f
+      print "" > f
+      print "fn :: f" i " R" i " => Int" > f
+      print "      f" i " r =  (r a" i ") + (r b" i ")" > f
+      print "" > f
+    }
+    print "fn :: main => ()" > f
+    print "      main =  echo (f" n " (R" n " 1 2))" > f
+  }'
+}
+
+# One line of N calls in parentheses joined by `+` (1.1.42, FINDINGS B29).
+gen_paren_sum() {
+  mkdir -p "$2"
+  awk -v n="$1" -v d="$2" 'BEGIN {
+    f = d "/main.ridgun"
+    for (i = 1; i <= n; i++) {
+      print "fn :: f" i " Int => Int" > f
+      print "      f" i " x =  x + " i > f
+      print "" > f
+    }
+    line = "      total =  0"
+    for (i = 1; i <= n; i++) line = line " + (f" i " 1)"
+    print "fn :: total => Int" > f
+    print line > f
+    print "" > f
+    print "fn :: main => ()" > f
+    print "      main =  echo total" > f
+  }'
+}
+
 parse_ms() {
   phase=${4:-parse}
   best=0
@@ -732,6 +777,25 @@ tl=$(parse_ms sec200 main.ridgun prog "load source and imports")
 check "imports that modules of sections answer" 100 200 "$ts" "$tl" sec100/prog.log sec200/prog.log
 prints "imports that modules of sections answer" sec200/prog 400
 memory "imports that modules of sections answer" 100 200 "$(peak_kb sec100 main.ridgun)" "$(peak_kb sec200 main.ridgun)"
+
+# 17. Fields written after their records: every field is a name of the reading (1.1.42, FINDINGS A136).
+gen_fields 1000 fld1000
+gen_fields 2000 fld2000
+ts=$(parse_ms fld1000 main.ridgun prog)
+tl=$(parse_ms fld2000 main.ridgun prog)
+check "fields written after their records" 1000 2000 "$ts" "$tl" fld1000/prog.log fld2000/prog.log
+prints "fields written after their records" fld2000/prog 3
+memory "fields written after their records" 1000 2000 "$(peak_kb fld1000 main.ridgun)" "$(peak_kb fld2000 main.ridgun)"
+
+# 18. Calls in parentheses joined by an operator on one line: each group is read by its own reading,
+# and its words are not in the table of the line (1.1.42, FINDINGS B29).
+gen_paren_sum 1000 psum1000
+gen_paren_sum 2000 psum2000
+ts=$(parse_ms psum1000 main.ridgun prog)
+tl=$(parse_ms psum2000 main.ridgun prog)
+check "calls in parentheses joined by an operator" 1000 2000 "$ts" "$tl" psum1000/prog.log psum2000/prog.log
+prints "calls in parentheses joined by an operator" psum2000/prog 2003000
+memory "calls in parentheses joined by an operator" 1000 2000 "$(peak_kb psum1000 main.ridgun)" "$(peak_kb psum2000 main.ridgun)"
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"

@@ -70,10 +70,20 @@ Option 3.
    - the loader finds the file of an import before it decides, in the order it had (a bundle beside
      the importer, a module of the project, a bundle or a module of a package), and keys it by its
      path without `.` and `..` parts;
-   - a bundle `<dir>/<P>.ridgunlib` holds the files of the package's folder `<dir>/<P>`, where
-     `stable deps` puts it (FR-COMP-029 point 2): each `@__rg_mod_enter__ <name> "<file>"` of the
-     bundle is the file `<dir>/<P>/<file>`, marked as read with the bundle; a bundle read after one
-     of its files leaves that file out, with the files entered inside it;
+   - a bundle holds the files of the project that built it. In a build folder (`target/bundles`,
+     `target`, `build`, `dist`: where the search of a bundle looks in a project and in a package,
+     FR-COMP-028 point 2) that project is the folder above the build folder; elsewhere a bundle
+     `<dir>/<P>.ridgunlib` holds the folder `<dir>/<P>`, where `stable deps` puts the package
+     (FR-COMP-029 point 2). Each `@__rg_mod_enter__ <name> "<file>"` of the bundle is the file
+     `<file>` of that folder, marked as read with the bundle; a bundle read after one of its files
+     leaves that file out, with the files entered inside it. Amended on 2026-12-11 for 1.1.42
+     (FINDINGS A134): the first text said `<dir>/<P>` in every place, so a package with its bundle
+     in `target/bundles/` and its sources in its folder had each file under two paths, and an
+     import of the package and one of a path inside it read the file twice. The writer of a bundle
+     records each file by its path from the folder where the build ran, the folder of the project
+     when `stable build lib` builds it, which is why that folder, and not the place of the bundle,
+     is the base. Not chosen: copying the sources beside each bundle
+     (a second copy of every file, and the bundle no longer one file);
    - a spec found nowhere is answered, as before, by a module of that name already read.
    Options weighed: reading every module of a package from its bundle (an import of `kit/server/srv`
    would read all of `kit` and enter it under the name `srv`, so the names of a module would depend
@@ -106,6 +116,9 @@ neighbour); A54 in both orders of the imports (the order with `util` first does 
   a spec as seen only when it was found. Libraries and bundles are entered as before, by their
   base name (they carry their canonical names). The 5 cases of `run-modules.sh` pass (2 on 1.1.24),
   and the other 34 module cases give what they gave.
+- 1.1.42 (2026-12-11), point 6 amended (FINDINGS A134): `bundle folder` gives the project above
+  the build folder; one joiner of the paths of a bundle, `held file path`. A case in
+  `tests/runtime/run-modules.sh` (a package with its bundle in `target/bundles/`).
 - Point 6 built in 1.1.39 (FINDINGS A119): `find rglib import`, `append rglib found`, `path key`,
   `held file keys`, `without held files` and one reader of candidates, `try read candidate`, in
   `parser.ridgun` (docs/compiler/parser.md). Three cases in `tests/runtime/run-modules.sh` (both

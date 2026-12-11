@@ -92,10 +92,6 @@ fn :: build tbind map rev [RTypeBind] (RNameMap [RTypeBind]) => RNameMap [RTypeB
       build tbind map rev ((TypeBind k ty):rest) m =
         build tbind map rev rest (tbind map add m k (TypeBind k ty))
 
--- Adds binds to a tree that is already built: the first of the list first.
-fn :: tbind map add list (RNameMap [RTypeBind]) [RTypeBind] => RNameMap [RTypeBind]
-      tbind map add list m binds =  build tbind map rev binds m
-
 -- An `idem ::` function keeps its results for every caller and every thread: no mutable value.
 fn :: fndef name set [RFnDef] (RNameMap Bool) => RNameMap Bool
       fndef name set [] acc =  acc
@@ -513,15 +509,20 @@ fn :: register variants String [RVariant] [[RType]] RType [RTypeBind] [RTypeBind
       register variants _ [] _ _ locals fns seen = (locals, fns, seen)
       register variants _ _ [] _ locals fns seen = (locals, fns, seen)
       register variants tdef_name ((TypeVariant ctor []):vs) (_:vts) adt_ty locals fns seen =
-        full = tdef_name + "." + ctor
-        locals1 = put ctor local bind locals ctor adt_ty seen
-        seen1 = str set add seen ctor
-        locals2 = put ctor local bind locals1 full adt_ty seen1
-        register variants tdef_name vs vts adt_ty locals2 fns (str set add seen1 full)
+        locals1, seen1 = put ctor local binds (ctor spellings tdef_name ctor) adt_ty locals seen
+        register variants tdef_name vs vts adt_ty locals1 fns seen1
       register variants tdef_name ((TypeVariant ctor _):vs) (arg_tys:vts) adt_ty locals fns seen =
-        fns1 = put type bind fns ctor (TyFun arg_tys adt_ty)
-        fns2 = put type bind fns1 (tdef_name + "." + ctor) (TyFun arg_tys adt_ty)
-        register variants tdef_name vs vts adt_ty locals fns2 seen
+        register variants tdef_name vs vts adt_ty locals (put ctor fn binds (ctor spellings tdef_name ctor) (TyFun arg_tys adt_ty) fns) seen
+
+-- A constructor without fields is a value: each of its spellings (`ctor spellings`) is bound.
+fn :: put ctor local binds [String] RType [RTypeBind] (RNameMap Bool) => [RTypeBind] (RNameMap Bool)
+      put ctor local binds [] _ locals seen =  (locals, seen)
+      put ctor local binds (c:cs) adt_ty locals seen =  put ctor local binds cs adt_ty (put ctor local bind locals c adt_ty seen) (str set add seen c)
+
+-- A constructor with fields is a function: each of its spellings is bound.
+fn :: put ctor fn binds [String] RType [RTypeBind] => [RTypeBind]
+      put ctor fn binds [] _ fns =  fns
+      put ctor fn binds (c:cs) ty fns =  put ctor fn binds cs ty (put type bind fns c ty)
 
 fn :: put base field bind String RType RType [RTypeBind] => [RTypeBind]
       put base field bind fname adt_ty fty fns =

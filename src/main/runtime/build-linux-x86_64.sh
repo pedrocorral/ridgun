@@ -135,7 +135,6 @@ LDS
   objcopy -O binary --set-section-flags .bss=alloc,load,contents "$tmp/flat.elf" "$tmp/flat.bin"
   mod=src/main/ridgun/lib/x86flat.ridgun
   size=$(wc -c < "$tmp/flat.bin")
-  id=$(cksum < "$tmp/flat.bin" | cut -d' ' -f1)
   addr() { printf '%d' "0x$(nm "$tmp/flat.elf" | awk -v n="$1" '$3 == n { print $1 }')"; }
   {
     echo "-- ============================================================"
@@ -149,9 +148,6 @@ LDS
     echo "-- ============================================================"
     echo ""
     echo "import x86rt"
-    echo ""
-    echo "fn :: x86 flat id => Int"
-    echo "      x86 flat id =  $id"
     echo ""
     echo "fn :: x86 flat base => Int"
     echo "      x86 flat base =  $base"
