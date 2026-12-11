@@ -11,6 +11,8 @@ depends_on:
 related:
   - ADR-0001
   - ADR-0003
+  - ADR-0038
+  - FR-TOOL-007
 tests: []
 ---
 # FR-TOOL-002 — Project scaffolding (`new` / `init`), dependency management (`deps` / `add`), and binary installation (`install`) in `stable`
@@ -21,6 +23,7 @@ The `stable` project manager (`src/main/ridgun/stable/main.ridgun`) SHALL suppor
    - `stable new <name>` SHALL create a new project directory `<name>/` containing a canonical `build.ridgun` (`project_name = "<name>"`, `project_version = "0.1.0"`, `dependencies = []`), `src/main/ridgun/<name>/main.ridgun`, `src/test/ridgun/test_main.ridgun`, and `.gitignore`.
    - `stable init` SHALL initialize those files in the current working directory if `build.ridgun` does not already exist.
 2. **Dependency Management (`dependencies` in `build.ridgun`, `stable deps`, `stable add <dep>`)**:
+   - Every value of `build.ridgun` SHALL be read by `ridgunc values` (FR-TOOL-007, ADR-0038), never by looking at its lines; `stable add` replaces the list by its place.
    - `build.ridgun` MAY declare `fn :: dependencies => [String]` listing package names, each optionally with a version (`solstice`, `json`, `solstice@0.1.0`). omni installs them (ADR-0003).
    - `stable` SHALL reject an entry that is a path or a URL: one containing `/`, `\` or `:`, or starting with `.` or `~`. It SHALL NOT download anything, and SHALL NOT run git.
    - `stable deps` SHALL resolve each name through the project's `omni.lock`:

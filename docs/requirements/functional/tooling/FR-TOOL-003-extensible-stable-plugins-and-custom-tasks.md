@@ -11,6 +11,8 @@ depends_on:
   - FR-COMP-006
 related:
   - ADR-0001
+  - ADR-0038
+  - FR-TOOL-007
 tests: []
 ---
 # FR-TOOL-003 — Extensible `stable` Architecture (Custom Tasks, Plugins, and Open Command Extensions for Frameworks)
@@ -19,6 +21,7 @@ tests: []
 The `stable` build tool (`src/main/ridgun/stable/main.ridgun`) SHALL be designed as an open, extensible platform so that application frameworks (such as web frameworks, API generators, database migration runners, and deployment tools) can extend `stable` with custom commands, tasks, and plugins:
 
 1. **Custom Tasks Declared Directly in `build.ridgun` (`fn :: task <name> => String`)**:
+   - The tasks and `plugins` of `build.ridgun` and of a plugin file SHALL be read by `ridgunc values` (FR-TOOL-007, ADR-0038), whatever the header and the layout of the declaration.
    - Any Ridgun project MAY define custom `stable` commands directly in `build.ridgun` using natural-language spaces (`fn :: task <word1> <word2> ... => String`):
      ```ridgun
      fn :: task serve => String
