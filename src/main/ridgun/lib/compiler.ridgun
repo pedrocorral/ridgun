@@ -2488,11 +2488,21 @@ fn :: collect fn names [RFnDef] => [String]
       collect fn names []       =  []
       collect fn names ((FnDef name _ _ _):fs) = [name] :: (collect fn names fs)
 
+-- A built-in function that takes operands, named as a value or given fewer operands than it takes,
+-- is a function value: a function of the program of its name and parameters calls it with all of
+-- them (`make builtin wrapper fndef`), and the dispatchers call that function. Every built-in of the
+-- registry that takes one operand or more is one, whatever its number and its arity. Up to 1.1.37 a
+-- test of numbers left out `map`, `filter` and `fold` (53 to 56, 61) and every built-in of more
+-- than three operands, and `g = map double` then `g [1, 2, 3]` stopped with a segmentation fault
+-- (FINDINGS A79).
 fn :: is wrapable builtin fn String => Bool
-      is wrapable builtin fn name =
-        bid = call id of name
-        ar = builtin fn arity name
-        bid >= 10 and bid != 53 and bid != 54 and bid != 55 and bid != 56 and bid != 61 and ar >= 1 and ar <= 3
+      is wrapable builtin fn name =  (call id of name) >= 0 and (builtin fn arity name) >= 1
+
+-- A built-in given fewer operands than it takes: a partial call, lowered as one of a function of
+-- the program (`lower direct or partial call`), before any form of its own (`map`, `filter`, `fold`).
+-- A built-in whose last parameter takes any number of operands is called (`builtin takes any count`).
+fn :: is partial builtin call String Int => Bool
+      is partial builtin call fname count =  (is wrapable builtin fn fname) and (not (builtin takes any count fname)) and count > 0 and count < (builtin fn arity fname)
 
 fn :: collect builtin val expr list [RExpr] [String] => [String]
       collect builtin val expr list [] acc = acc
@@ -2503,7 +2513,7 @@ fn :: collect builtin val expr RExpr [String] => [String]
         | is wrapable builtin fn name => add unique str name acc
         | otherwise => acc
       collect builtin val expr (ECall fname args) acc =
-        | (is wrapable builtin fn fname) and (list len args) > 0 and (list len args) < (builtin fn arity fname) =>
+        | is partial builtin call fname (list len args) =>
           collect builtin val expr list args (add unique str fname acc)
         | otherwise => collect builtin val expr list args acc
       collect builtin val expr e acc =  collect builtin val expr list (expr kids e) acc
@@ -2518,13 +2528,22 @@ fn :: collect builtin val fndefs [RFnDef] [String] => [String]
       collect builtin val fndefs ((FnDef _ _ _ cases):fs) acc =
         collect builtin val fndefs fs (collect builtin val cases cases acc)
 
+-- The function of a built-in of `n` operands: `n` parameters, each a type variable, and one call of
+-- the built-in with all of them.
 fn :: make builtin wrapper fndef String Int => RFnDef
-      make builtin wrapper fndef name 1 =
-        FnDef name ["A"] "B" [FnCase [PatVar "__p0"] [] (ECall name [EVar "__p0"])]
-      make builtin wrapper fndef name 2 =
-        FnDef name ["A", "B"] "C" [FnCase [PatVar "__p0", PatVar "__p1"] [] (ECall name [EVar "__p0", EVar "__p1"])]
-      make builtin wrapper fndef name _ =
-        FnDef name ["A", "B", "C"] "D" [FnCase [PatVar "__p0", PatVar "__p1", PatVar "__p2"] [] (ECall name [EVar "__p0", EVar "__p1", EVar "__p2"])]
+      make builtin wrapper fndef name n =
+        ps = wrapper param names 0 n
+        FnDef name (wrapper type names 0 n) (char from code (65 + n)) [FnCase (ps map (p => PatVar p)) [] (ECall name (ps map (p => EVar p)))]
+
+fn :: wrapper param names Int Int => [String]
+      wrapper param names i n =
+        | i >= n => []
+        | otherwise => ["__p" + (int to str i)] :: (wrapper param names (i + 1) n)
+
+fn :: wrapper type names Int Int => [String]
+      wrapper type names i n =
+        | i >= n => []
+        | otherwise => [char from code (65 + i)] :: (wrapper type names (i + 1) n)
 
 fn :: build builtin wrapper fndefs [String] (RNameMap Bool) => [RFnDef]
       build builtin wrapper fndefs [] _ = []
@@ -2981,7 +3000,7 @@ fn :: collect field alts [RTypeDef] [RFieldAlt] => [RFieldAlt]
 -- fixed: `base pool off` finds a constructor of the target (`on target`) and
 -- `rest tag off` the closure-rest constructor `__rg_rest__`.
 fn :: base pool strs => [String]
-      base pool strs =  ["", "+", "-", "*", "/", "%", "Linux", "MacOS", "Windows", "X86_64", "Arm64", "Wasi", "Wasm32", "Ok", "Some", "Nothing", "__rg_par_eval__", "ki,k", "i,j", "i,i", "ij,ij", "__rg_rest__", "__rg_more__"]
+      base pool strs =  ["", "+", "-", "*", "/", "%", "Linux", "MacOS", "Windows", "X86_64", "Arm64", "Wasi", "Wasm32", "Ok", "Some", "Nothing", "__rg_par_eval__", "ki,k", "i,j", "i,i", "ij,ij", "__rg_rest__", "__rg_more__", dispatch fault text]
 
 -- ── String Pool (.rodata) Collection & Interning ─────────────
 
@@ -3350,9 +3369,22 @@ fn :: build spawn unpack tuple Int Int => [RNativeInstr]
         | otherwise =>
           [NTupleGet 1 idx, NStoreSlot (2 + idx)] :: (build spawn unpack tuple (idx + 1) count)
 
+-- The end of a dispatcher of function values: the value names no function it has. Every function
+-- named as a value is in it (`collect disp fndefs`), so this is a fault of the compiler: the program
+-- says so, with the value, and stops with status 70, as the build does for its own faults (`known fn
+-- id`). Up to 1.1.37 it gave unit, and the program went on with a value it never made (FINDINGS E8).
+-- Slots 3 and 4 are free there: a dispatcher has 6 slots or more (`spawn dispatch slots`, 9 for call2).
+fn :: dispatch fault instrs (RNameMap Int) => [RNativeInstr]
+      dispatch fault instrs str_map =
+        msg = dispatch fault text
+        [NLoadStrLit (lookup str off str_map msg) (str len msg), NStoreSlot 3, NCloneSlot 0, NStoreSlot 4, NEcho 3 2, NLoadImmInt 70, NStoreSlot 3, NCallBuiltin (call id of "sys_exit") 3 1, NLoadImmRaw (unit word), NReturn]
+
+fn :: dispatch fault text => String
+      dispatch fault text =  "[ridgun] internal error: a function value names no function of the program. Please report it with the source that gave it. The value:"
+
 fn :: build spawn dispatch instrs [RFnEntry] (RNameMap Int) (RNameMap Bool) Int [RNativeInstr] => [RNativeInstr]
-      build spawn dispatch instrs [] _ _ _ rev_acc =
-        rev native instrs (rev native instrs [NLoadImmRaw (unit word), NReturn] rev_acc) []
+      build spawn dispatch instrs [] str_map _ _ rev_acc =
+        rev native instrs (rev native instrs (dispatch fault instrs str_map) rev_acc) []
       build spawn dispatch instrs ((FnEntry name fid arity):rest) str_map disp_set lbl rev_acc =
         | not (str set has disp_set name) =>
           build spawn dispatch instrs rest str_map disp_set lbl rev_acc
@@ -3436,8 +3468,8 @@ fn :: build call2 unpack tuple Int Int => [RNativeInstr]
 -- function needs it (`chain_set`): a program of 24 000 record fields had 24 000 such alternatives for
 -- its accessors and the compiler ran out of memory writing them.
 fn :: build call2 dispatch instrs [RFnEntry] (RNameMap Int) (RNameMap Bool) (RNameMap Bool) Int [RNativeInstr] => [RNativeInstr]
-      build call2 dispatch instrs [] _ _ _ _ rev_acc =
-        rev native instrs (rev native instrs [NLoadImmRaw (unit word), NReturn] rev_acc) []
+      build call2 dispatch instrs [] str_map _ _ _ rev_acc =
+        rev native instrs (rev native instrs (dispatch fault instrs str_map) rev_acc) []
       build call2 dispatch instrs ((FnEntry name fid arity):rest) str_map disp_set chain_set lbl rev_acc =
         | not (str set has disp_set name) =>
           build call2 dispatch instrs rest str_map disp_set chain_set lbl rev_acc
@@ -4348,10 +4380,8 @@ fn :: lower var expr RNativeEnv String [String] Int RNativeCode => RNativeCode
       lower var expr env name bound_locals sp st =
         | (lookup local bound_locals name) >= 0 =>
           nc emit st (NCloneSlot (env var slot env name)) sp
-        | name == "sys_os" =>
-          nc emit st NSysOs sp
-        | name == "sys_arch" =>
-          nc emit st NSysArch sp
+        | is native zero arg name =>
+          nc emit list st (native zero arg name) sp
         | is upper ident name =>
           c_tag = ident base name name
           off = env str off env c_tag
@@ -4360,9 +4390,34 @@ fn :: lower var expr RNativeEnv String [String] Int RNativeCode => RNativeCode
           nc emit st (NCallBuiltin (builtin zero arg id name) sp 0) (sp + 1)
         | (env fn arity env name) == 0 =>
           nc emit st (NCallFn (env fn id env name) sp 0) (sp + 1)
-        | otherwise =>
+        -- a function of the program named as a value: the value is its name, which the dispatchers
+        -- call (`build call2 dispatch instrs`)
+        | (env fn arity env name) > 0 =>
           off = env str off env name
           nc emit st (NLoadStrLit off (str len name)) sp
+        | otherwise => unresolved name name st
+
+-- A name that is no local, constructor, built-in or function of the program reaches the lowering
+-- only by a fault of the compiler (the checker refuses an unknown name): the build stops and says
+-- which. Up to 1.1.37 it became the text of its name, and the program went on with a value nobody
+-- wrote (FINDINGS E8). Over the cases of tests/cases every name that reached that text was a
+-- function of the program of one parameter or more (148 names, checked on 1.1.38 source).
+fn :: unresolved name String RNativeCode => RNativeCode
+      unresolved name name st =
+        echo ("[ridgunc] internal error: the compiler lowers the name '" + name + "', which is no local, constructor, built-in or function of the program. Please report it with the source that gave it.")
+        sys exit 70
+        st
+
+-- The built-ins of no operand that are one native instruction: the system and the processor the
+-- program runs on. One table for the name read as a value and for its call without operands; up to
+-- 1.1.37 each of the two places compared the two names (FINDINGS E8).
+fn :: native zero arg String => [RNativeInstr]
+      native zero arg "sys_os" =  [NSysOs]
+      native zero arg "sys_arch" =  [NSysArch]
+      native zero arg _ =  []
+
+fn :: is native zero arg String => Bool
+      is native zero arg name =  (list len (native zero arg name)) > 0
 
 -- ── `@` on Real tensors (libs report 2026-11-07, 2026-11-08) ──
 -- The runtime contraction multiplies Int words, so on `Tensor[Real]`
@@ -5439,10 +5494,8 @@ fn :: lower call expr RNativeEnv String [RExpr] [String] Int RNativeCode => RNat
           | (lookup local bound_locals fname) >= 0 =>
             lower indirect call slots env (env var slot env fname) args bound_locals sp st
           | otherwise => args ->
-            | [] and fname == "sys_os" =>
-              nc emit st NSysOs sp
-            | [] and fname == "sys_arch" =>
-              nc emit st NSysArch sp
+            | [] and is native zero arg fname =>
+              nc emit list st (native zero arg fname) sp
             | a1:[] and (prim type tag id fname) > 0 =>
               lower expr env a1 bound_locals sp st
             | rec_e:call_args and (env has field env fname) and (env fn arity env fname) == 1 and (list len call_args) >= 1 =>
@@ -5458,6 +5511,8 @@ fn :: lower call expr RNativeEnv String [RExpr] [String] Int RNativeCode => RNat
             | rec_e:call_args and (not (env has field env fname)) and (env fn arity env fname) == 1 and (list len call_args) >= 1 and (not (is upper ident fname)) =>
               lower call expr env "__chain__" ([ECall fname [rec_e]] :: call_args) bound_locals sp st
             | otherwise =>
+              | is partial builtin call fname (list len args) =>
+                lower direct or partial call env fname args (list len args) (env fn arity env fname) bound_locals sp st
               | is upper ident fname =>
                 count = list len args
                 c_tag = ident base name fname
@@ -5482,7 +5537,7 @@ fn :: lower call expr RNativeEnv String [RExpr] [String] Int RNativeCode => RNat
                     pargs = pad syscall args args
                     st1 = lower expr list to slots env pargs bound_locals sp 0 st
                     nc emit st1 (NCallBuiltin (call number "sys_call_buffers") sp 7) (sp + 8)
-                  | (call id of fname) >= 0 and (not ((is wrapable builtin fn fname) and (list len args) > 0 and (list len args) < (builtin fn arity fname))) =>
+                  | (call id of fname) >= 0 =>
                     count = list len args
                     bid = select par collection builtin env fname args bound_locals
                     st1 = lower expr list to slots env args bound_locals sp 0 st

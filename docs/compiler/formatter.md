@@ -31,7 +31,7 @@ Trimming, and cutting the source into lines.
 | `fmt trim right loop` | 31 | Loop of `fmt trim right`. | |
 | `fmt trim right` | 37 | Gives a text without the spaces, tabs and carriage returns at its end. | |
 | `fmt trim` | 156 | Trims both ends. | |
-| `fmt split raw lines loop` | 45 | Walks the source one character at a time with a state: outside, inside `"..."`, inside `'...'`, or inside a `--` comment. Cuts a line at each newline that is outside a quoted text, and trims its right end. | A newline inside quotes stays in the line. A backslash skips the next character only inside `"..."`. A comment ends at the newline. |
+| `fmt split raw lines loop` | 46 | Walks the source one character at a time with a state: outside, or inside a `--` comment. A quote jumps to the end of its text (`text after`, lexer), so a newline inside a text stays in the line. Cuts a line at each newline outside a text, and trims its right end. | Up to 1.1.37 it kept a state for each kind of text and read a `\` as an escape in `'…'` too (FINDINGS E25). |
 | `fmt split raw lines` | 59 | Takes the source text. Gives its lines. | |
 | `fmt join lines` | 1154 | Joins lines with a newline after each one, the last included. An empty list gives the empty text. | |
 
@@ -40,8 +40,7 @@ Finds the `--` comment of a line without being fooled by `--` inside a quoted te
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `fmt skip quoted` | 64 | From a position inside a quoted text, gives the position after the closing quote. A backslash skips the next character. | Here the backslash rule applies to both quote kinds. |
-| `fmt find comment col` | 71 | Gives the column of the first `--` outside quotes; -1 when there is none. | |
+| `fmt find comment col` | 62 | Gives the column of the first `--` outside texts (`text after`, lexer); -1 when there is none. | |
 | `fmt strip comment` | 79 | Gives a line without its comment, right-trimmed: without a comment (column -1) the whole line; else the line cut at the column of `--`. | |
 | `fmt extract comment` | 85 | Gives the comment of a line (from `--`, right-trimmed), or the empty text when the line has none (column -1). | |
 
@@ -155,7 +154,7 @@ Indents the lines of a group that are not clauses: guards and body lines.
 | `fmt param alternatives elems`, `fmt param alternatives plan`, `fmt all names`, `fmt some alternative missing`, `fmt is name`, `fmt name chars`, `fmt small letter`, `fmt word char` | The elements and the parameters must be names (`_` for a parameter); any alternative that cannot be read keeps them all. | |
 | `fmt first code indent`, `fmt parse alternatives`, `fmt parse alternative here`, `fmt alternative with block`, `fmt alternative and block` | Each line of code at the column of the first alternative is an alternative; the deeper lines after it are its result; blank lines and comments before an alternative go with it (`FmtAlternative`). | |
 | `fmt parse alternative`, `fmt parse alternative sides`, `fmt top fat arrow`, `fmt split top commas`, `fmt split commas at`, `fmt wild texts` | `\| (p, q) and c => r`, `\| otherwise => r` and `\| (p, q) =>` (the result below): the patterns of the tuple, the condition, the result. Commas and `=>` are read outside parentheses, brackets and texts. Two functions since 1.1.8 (six up to 1.1.7): `fmt parse alternative` finds the `=>`, `fmt parse alternative sides` reads both sides with alternatives (FR-COMP-038 AC 17). | |
-| `fmt alternative shape`, `fmt alternative slot`, `fmt text words`, `fmt text word`, `fmt word end` | The description of an alternative: a slot per pattern (`_`, a name, or another pattern and the words it binds, outside texts); the names it uses are every word of its condition and result, texts included. | More names than are used only keeps the alternatives. |
+| `fmt alternative shape`, `fmt alternative slot`, `fmt text words`, `fmt text word`, `fmt word names`, `fmt word end` | The description of an alternative: a slot per pattern (`_`, a name, or another pattern and the words it binds, outside texts); the names it uses are every word of its condition and result, texts included. | More names than are used only keeps the alternatives. |
 | `fmt write groups`, `fmt write group`, `fmt write guards`, `fmt lead lines`, `fmt lead line`, `fmt moved block`, `fmt moved line`, `fmt pick texts`, `fmt str at`, `fmt head pattern`, `fmt join words` | One clause per group of the rule: `head =  result`, or `head =` and the result's lines, or `head =` and guards ending with `\| otherwise =>`. A pattern with a space, `:` or a sign first gets parentheses. A result below its alternative keeps the places of its lines against its first. | The column layout is done after, by the usual passes. |
 
 ## Top-Level File Partitioning into Groups (lines 590-627)
@@ -178,5 +177,7 @@ The one function other files call.
 | Function | Line | What it does | Notes |
 |---|---|---|---|
 | `format ridgun source _` | 1161 | Takes the text of a source file. Gives the formatted text: lines cut, formatted, and joined with a newline after each line. | Declared with `op ::`. Used by `stable format`. |
+
+`fmt word names` (788, 1.1.38): the names a word of a body names, the word and the tensor it reads when it is written as a read of elements (`elements read of`, lexer). Up to 1.1.37 the tensor was not seen, and `stable format` wrote `pick a n = (a, n) -> | (_, 0) => a_(0)` as `pick _ 0 = a_(0)`, which does not build (FINDINGS E24).
 
 Functions documented: 100, and the functions of "Alternatives on the parameters written as clauses" (1.1.5)

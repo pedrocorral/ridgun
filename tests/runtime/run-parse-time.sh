@@ -57,6 +57,11 @@
 #      side by side: 1000 and 2000 (ADR-0035: each one is checked inside the place where it is
 #      written, `EAt`, and the place is found only for an error). The same bound of time, and of
 #      memory as in 5; the program prints the total.
+#  14. The phase "parse" of N functions whose lines call names written with their module, an operator
+#      of several parts through the alias of its module included (`m.scale x by 2`, `g.clamp x
+#      between 0 and 10`, `m.scale twice x`): 1000 and 2000 (1.1.38, FINDINGS E18, A57: the reader
+#      puts the names of the module written before a word in the table of each reading, `rd
+#      qualified entries`). The same bound of time, and of memory as in 5; the program prints the sum.
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -392,6 +397,47 @@ meets_total() {
 # parse_ms <dir> <file> <out> [<phase>]: the best of two builds run in <dir>, in ms, of the
 # phase (default "parse"); 0 when the build fails or prints no time. The whole output of the
 # last build stays in <dir>/<out>.log.
+# gen_qual <n> <dir>: modules `m` (`scale _ by _`, `scale twice _`) and `geo` (`clamp _ between _
+# and _`), and a main.ridgun of q0 .. qn, each adding three calls written with their module to the
+# one before. `qn 3` gives 112 * n.
+gen_qual() {
+  mkdir -p "$2"
+  cat > "$2/m.ridgun" <<'EOF'
+module :: m
+
+op :: scale Int by Int => Int
+      scale x by k =  x * k
+
+fn :: scale twice Int => Int
+      scale twice k =  k + 100
+EOF
+  cat > "$2/geo.ridgun" <<'EOF'
+module :: geo
+
+op :: clamp Int between Int and Int => Int
+      clamp v between lo and hi =
+        | v < lo => lo
+        | v > hi => hi
+        | otherwise => v
+EOF
+  awk -v n="$1" -v d="$2" 'BEGIN {
+    f = d "/main.ridgun"
+    print "import m" > f
+    print "import geo as g" > f
+    print "" > f
+    print "fn :: q0 Int => Int" > f
+    print "      q0 x =  0" > f
+    for (i = 1; i <= n; i++) {
+      print "" > f
+      print "fn :: q" i " Int => Int" > f
+      print "      q" i " x =  (q" (i - 1) " x) + (m.scale x by 2) + (g.clamp x between 0 and 10) + (m.scale twice x)" > f
+    }
+    print "" > f
+    print "fn :: main => ()" > f
+    print "      main =  echo (q" n " 3)" > f
+  }'
+}
+
 parse_ms() {
   phase=${4:-parse}
   best=0
@@ -585,6 +631,15 @@ tl=$(parse_ms placed large.ridgun large "typecheck and analysis")
 check "type check of lines that keep their place" 1000 2000 "$ts" "$tl" placed/small.log placed/large.log
 prints "type check of lines that keep their place" placed/large "$(placed_total 2000)"
 memory "lines that keep their place" 1000 2000 "$(peak_kb placed small.ridgun)" "$(peak_kb placed large.ridgun)"
+
+# 14. Names written with their module (1.1.38, FINDINGS E18, A57).
+gen_qual 1000 qual1000
+gen_qual 2000 qual2000
+ts=$(parse_ms qual1000 main.ridgun prog)
+tl=$(parse_ms qual2000 main.ridgun prog)
+check "names written with their module" 1000 2000 "$ts" "$tl" qual1000/prog.log qual2000/prog.log
+prints "names written with their module" qual2000/prog 224000
+memory "names written with their module" 1000 2000 "$(peak_kb qual1000 main.ridgun)" "$(peak_kb qual2000 main.ridgun)"
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"

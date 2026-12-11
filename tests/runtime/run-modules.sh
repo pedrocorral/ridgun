@@ -1212,6 +1212,108 @@ printf 'module :: d\nimport lib/b\n\nfn :: size of Int => Int\n      size of n =
 printf 'import lib/d\n\nfn :: main => ()\n      main =  echo (d val 2)\n' > main.ridgun
 runs "15"
 
+# ── A name written with its module reads by the templates of that module (FINDINGS E18, A57) ──
+
+new a_qualified_operator_of_several_parts_is_called_with_its_module
+cat > geo.ridgun <<'EOF'
+module :: geo
+
+op :: clamp Int between Int and Int => Int
+      clamp v between lo and hi =
+        | v < lo => lo
+        | v > hi => hi
+        | otherwise => v
+
+fn :: area Int Int => Int
+      area w h =  w * h
+EOF
+cat > main.ridgun <<'EOF'
+import geo
+
+fn :: main => ()
+      main =
+        echo (geo.clamp 42 between 0 and 10)
+        echo (geo.clamp (0 - 3) between 0 and 10)
+        echo (geo.area 3 4)
+EOF
+runs "10
+0
+12"
+
+new a_qualified_operator_of_several_parts_is_called_with_the_alias_of_its_module
+cat > geo.ridgun <<'EOF'
+module :: geo
+
+op :: clamp Int between Int and Int => Int
+      clamp v between lo and hi =
+        | v < lo => lo
+        | v > hi => hi
+        | otherwise => v
+EOF
+cat > main.ridgun <<'EOF'
+import geo as g
+
+fn :: main => ()
+      main =  echo (g.clamp 7 between 0 and 10)
+EOF
+runs "7"
+
+new a_local_after_a_qualified_name_is_a_word_of_it_when_the_call_fits
+cat > m.ridgun <<'EOF'
+module :: m
+
+fn :: scale Int => Int
+      scale x =  x * 5
+
+fn :: scale twice Int => Int
+      scale twice k =  k * 100
+EOF
+cat > main.ridgun <<'EOF'
+import m
+
+fn :: g Int => Int
+      g twice =  m.scale (twice)
+
+fn :: h Int => Int
+      h k =  m.scale twice k
+
+fn :: p Int => Int
+      p twice =  m.scale twice twice
+
+fn :: main => ()
+      main =
+        echo (g 5)
+        echo (h 2)
+        echo (p 3)
+EOF
+runs "25
+200
+300"
+
+# The same rule with the name written without its module: one reading (ADR-0031 rule 3). A local
+# that makes the name longer is a word of it; the name then lacks its operand, and the type of the
+# call stops the build, as for `scale twice` written alone.
+new a_local_that_makes_a_qualified_name_longer_is_a_word_of_it
+cat > m.ridgun <<'EOF'
+module :: m
+
+fn :: scale Int => Int
+      scale x =  x * 5
+
+fn :: scale twice Int => Int
+      scale twice k =  k * 100
+EOF
+cat > main.ridgun <<'EOF'
+import m
+
+fn :: g Int => Int
+      g twice =  m.scale twice
+
+fn :: main => ()
+      main =  echo (g 5)
+EOF
+refuses "body has type (Int => Int), expected Int"
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

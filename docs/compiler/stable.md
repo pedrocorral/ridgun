@@ -125,8 +125,7 @@ Path helpers, the search for the `ridgunc` program, the three ways `ridgunc buil
 | `invoke ridgunc build _ into _` | 1233 | Removes the old output, then starts `ridgunc build --quiet [--strict] <entry> -o <out>` without a shell. Gives 0 or 1. | The exit code of `ridgunc` is reduced to 0 or 1. |
 | `invoke ridgunc build target _ into _ for _` | 1233 | Same, with `--target <arch>`: `ridgunc build --quiet --target <arch> [--strict] <entry> -o <out>`. | |
 | `invoke ridgunc rglib _ into _` | 1190 | Removes the old bundle, then starts `ridgunc build --quiet --lib [--strict] <entry> -o <out>`. Gives 0 or 1. | |
-| `extract quoted strings _ at _ len _ in quote _ cur _ into _` | 101 | Walks a text and collects the contents of its double-quoted parts. A backslash inside quotes keeps the next character as it is. | An open quote at the end of the text is kept as a string. Lines 383 and 385 are continuation lines at clause indentation. |
-| `quoted strings in _` | 117 | Gives the list of the double-quoted texts of a line. | Escapes such as `\n` are not decoded: the character after the backslash is kept. |
+| (`written texts`, lexer) | | The texts of a line of `build.ridgun` are read by the lexer of the compiler (`import lexer`): escapes read, `'…'` as written, `{code}` kept. Up to 1.1.37 `stable` had a scan of its own (`extract quoted strings`, `quoted strings in`) that kept the character after a `\` as it was (FINDINGS E25). It still finds the clauses by their lines (FINDINGS E33). | |
 | `is declaration header line _` | 67 | True when a (trimmed) line starts with `--`, `fn `, `fn::`, `op `, `op::`, `idem ::`, `idem::`, `arch ::`, `arch::`, `type `, `expand `, `opaque `, `import ` or `\|`. | |
 | `parse clause key and rhs _` | 92 | Takes a line. Gives ("", "") for a header line, else the pair made by `split clause at equals` at the first `=`. | |
 | `split clause at equals _ idx _` | 83 | Gives (the words before `=` joined with `_`, the trimmed text after `=`). Gives ("", "") when there is no `=` or it is the first character. | Example: `project name =  "x"` gives (`project_name`, `"x"`). |
@@ -405,4 +404,4 @@ Turns the typed words into a `StableCommand`, runs it, and holds the interactive
 | `trd3` | 2025 | Gives the third item (the status) of the triple a command gives. | |
 | `main` | 2034 | Reads the build file of the current folder, takes the command-line arguments and dispatches. | The build file is read before the command is known. |
 
-Functions documented: 285
+Functions documented: 283

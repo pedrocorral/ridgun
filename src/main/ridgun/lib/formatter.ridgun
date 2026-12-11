@@ -37,23 +37,21 @@ fn :: fmt trim right loop String Int => String
 fn :: fmt trim right String => String
       fmt trim right s      =  fmt trim right loop s (str len s)
 
--- A text written with `"` ends where the lexer says (`scan string end`, lexer.ridgun): the code in
+-- A text ends where the lexer says (`text after`, lexer.ridgun): the code in
 -- its braces may hold texts of its own, `{list nth or xs 9 "q\"uote"}` (FR-COMP-039). Up to 1.1.10
 -- the formatter closed the text at the first quote inside the braces, read `}"` as the start of a
 -- text that never ended, and took the rest of the file as one line: each run added a blank line at
--- the end. Not chosen: a second scanner of texts here, which would drift from the lexer's.
+-- the end. Not chosen: a second scanner of texts here, which would drift from the lexer's; up to
+-- 1.1.37 the other readers of a line here had one (`fmt skip quoted`, FINDINGS E25).
 fn :: fmt split raw lines loop String Int Int Int Int [String] => [String]
       fmt split raw lines loop s pos len line_start quote_st acc =
         | pos >= len and line_start == len => acc
         | pos >= len => acc :: [fmt trim right (str slice s line_start len)]
-        | quote_st == 39 and (str char at s pos) == 39 => fmt split raw lines loop s (pos + 1) len line_start 0 acc
-        | quote_st == 39 => fmt split raw lines loop s (pos + 1) len line_start 39 acc
         | quote_st == 45 and (str char at s pos) == 10 => fmt split raw lines loop s (pos + 1) len (pos + 1) 0 (acc :: [fmt trim right (str slice s line_start pos)])
         | quote_st == 45 => fmt split raw lines loop s (pos + 1) len line_start 45 acc
         | (str char at s pos) == 10 => fmt split raw lines loop s (pos + 1) len (pos + 1) 0 (acc :: [fmt trim right (str slice s line_start pos)])
         | (str char at s pos) == 45 and (pos + 1) < len and (str char at s (pos + 1)) == 45 => fmt split raw lines loop s (pos + 2) len line_start 45 acc
-        | (str char at s pos) == 34 => fmt split raw lines loop s ((scan string end s (pos + 1) len 34) + 1) len line_start 0 acc
-        | (str char at s pos) == 39 => fmt split raw lines loop s (pos + 1) len line_start 39 acc
+        | (str char at s pos) == 34 or (str char at s pos) == 39 => fmt split raw lines loop s (text after s pos len) len line_start 0 acc
         | otherwise => fmt split raw lines loop s (pos + 1) len line_start 0 acc
 
 fn :: fmt split raw lines String => [String]
@@ -61,18 +59,10 @@ fn :: fmt split raw lines String => [String]
 
 -- ── Quote-Aware Comment Splitting (`-- ...`) ─────────────────
 
-fn :: fmt skip quoted String Int Int Int => Int
-      fmt skip quoted s pos len quote_ch =
-        | pos >= len => len
-        | (str char at s pos) == 92 => fmt skip quoted s (pos + 2) len quote_ch
-        | (str char at s pos) == quote_ch => pos + 1
-        | otherwise => fmt skip quoted s (pos + 1) len quote_ch
-
 fn :: fmt find comment col String Int Int => Int
       fmt find comment col s pos len =
         | pos >= len => -1
-        | (str char at s pos) == 34 => fmt find comment col s (fmt skip quoted s (pos + 1) len 34) len
-        | (str char at s pos) == 39 => fmt find comment col s (fmt skip quoted s (pos + 1) len 39) len
+        | (str char at s pos) == 34 or (str char at s pos) == 39 => fmt find comment col s (text after s pos len) len
         | (pos + 1) < len and (str char at s pos) == 45 and (str char at s (pos + 1)) == 45 => pos
         | otherwise => fmt find comment col s (pos + 1) len
 
@@ -99,8 +89,7 @@ fn :: fmt skip hspace String Int Int => Int
 fn :: fmt scan group end String Int Int Int => Int
       fmt scan group end s pos len depth =
         | pos >= len => len
-        | (str char at s pos) == 34 => fmt scan group end s (fmt skip quoted s (pos + 1) len 34) len depth
-        | (str char at s pos) == 39 => fmt scan group end s (fmt skip quoted s (pos + 1) len 39) len depth
+        | (str char at s pos) == 34 or (str char at s pos) == 39 => fmt scan group end s (text after s pos len) len depth
         | (str char at s pos) == 40 or (str char at s pos) == 91 => fmt scan group end s (pos + 1) len (depth + 1)
         | ((str char at s pos) == 41 or (str char at s pos) == 93) and depth <= 1 => pos + 1
         | (str char at s pos) == 41 or (str char at s pos) == 93 => fmt scan group end s (pos + 1) len (depth - 1)
@@ -117,15 +106,14 @@ fn :: fmt scan word end String Int Int Int => Int
       fmt scan word end s pos len depth =
         | pos >= len => len
         | depth == 0 and (fmt is hspace (str char at s pos)) => pos
-        | (str char at s pos) == 34 => fmt scan word end s (fmt skip quoted s (pos + 1) len 34) len depth
-        | (str char at s pos) == 39 => fmt scan word end s (fmt skip quoted s (pos + 1) len 39) len depth
+        | (str char at s pos) == 34 or (str char at s pos) == 39 => fmt scan word end s (text after s pos len) len depth
         | (str char at s pos) == 40 or (str char at s pos) == 91 => fmt scan word end s (pos + 1) len (depth + 1)
         | (str char at s pos) == 41 or (str char at s pos) == 93 => fmt scan word end s (pos + 1) len (fmt max 0 (depth - 1))
         | otherwise => fmt scan word end s (pos + 1) len depth
 
 fn :: fmt scan token end String Int Int Int => Int
       fmt scan token end s pos len ch =
-        | ch == 34 or ch == 39 => fmt skip quoted s (pos + 1) len ch
+        | ch == 34 or ch == 39 => text after s pos len
         | ch == 40 or ch == 91 => fmt scan group end s (pos + 1) len 1
         | otherwise => fmt scan word end s pos len 0
 
@@ -632,7 +620,7 @@ fn :: fmt format sig line FmtSig => String
 fn :: fmt split commas at String Int Int Int Int [String] => [String]
       fmt split commas at t start pos len depth acc =
         | pos >= len => acc :: [fmt trim (str slice t start len)]
-        | (str char at t pos) == 34 or (str char at t pos) == 39 => fmt split commas at t start (fmt skip quoted t (pos + 1) len (str char at t pos)) len depth acc
+        | (str char at t pos) == 34 or (str char at t pos) == 39 => fmt split commas at t start (text after t pos len) len depth acc
         | (str char at t pos) == 40 or (str char at t pos) == 91 => fmt split commas at t start (pos + 1) len (depth + 1) acc
         | (str char at t pos) == 41 or (str char at t pos) == 93 => fmt split commas at t start (pos + 1) len (depth - 1) acc
         | (str char at t pos) == 44 and depth == 0 => fmt split commas at t (pos + 1) (pos + 1) len depth (acc :: [fmt trim (str slice t start pos)])
@@ -646,7 +634,7 @@ fn :: fmt split top commas String => [String]
 fn :: fmt top fat arrow String Int Int Int => Int
       fmt top fat arrow t pos len depth =
         | pos + 1 >= len => -1
-        | (str char at t pos) == 34 or (str char at t pos) == 39 => fmt top fat arrow t (fmt skip quoted t (pos + 1) len (str char at t pos)) len depth
+        | (str char at t pos) == 34 or (str char at t pos) == 39 => fmt top fat arrow t (text after t pos len) len depth
         | (str char at t pos) == 40 or (str char at t pos) == 91 => fmt top fat arrow t (pos + 1) len (depth + 1)
         | (str char at t pos) == 41 or (str char at t pos) == 93 => fmt top fat arrow t (pos + 1) len (depth - 1)
         | depth == 0 and (str char at t pos) == 61 and (str char at t (pos + 1)) == 62 => pos
@@ -791,7 +779,16 @@ fn :: fmt write groups [String] [String] Int [FmtAlternative] [ClauseGroup] => [
         (fmt write group head ind group) :: (fmt write groups names params ind alternatives rest)
 
 fn :: fmt text word String Int Int [String] Bool => [String]
-      fmt text word t start stop acc in_texts =  fmt text words t stop (acc :: [str slice t start stop]) in_texts
+      fmt text word t start stop acc in_texts =  fmt text words t stop (acc :: (fmt word names (str slice t start stop))) in_texts
+
+-- The names a word of a body names: the word, and the tensor it reads when it is written as a read
+-- of elements (`elements read of`, lexer). Up to 1.1.37 the tensor was not seen, and `stable format`
+-- wrote `pick a n = (a, n) -> | (_, 0) => a_(0)` as `pick _ 0 = a_(0)`, which does not build
+-- (FINDINGS E24).
+fn :: fmt word names String => [String]
+      fmt word names w =
+        | (elements read of w) != "" => [w, elements read of w]
+        | otherwise => [w]
 
 fn :: fmt word end String Int => Int
       fmt word end t pos =
@@ -804,7 +801,7 @@ fn :: fmt word end String Int => Int
 fn :: fmt text words String Int [String] Bool => [String]
       fmt text words t pos acc in_texts =
         | pos >= (str len t) => acc
-        | not in_texts and ((str char at t pos) == 34 or (str char at t pos) == 39) => fmt text words t (fmt skip quoted t (pos + 1) (str len t) (str char at t pos)) acc in_texts
+        | not in_texts and ((str char at t pos) == 34 or (str char at t pos) == 39) => fmt text words t (text after t pos (str len t)) acc in_texts
         | fmt small letter (str char at t pos) and (pos == 0 or not (fmt word char (str char at t (pos - 1)))) => fmt text word t pos (fmt word end t pos) acc in_texts
         | otherwise => fmt text words t (pos + 1) acc in_texts
 

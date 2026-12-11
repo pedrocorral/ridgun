@@ -99,29 +99,28 @@ fn :: struct last line String Int Int Bool [StructRaw] => [StructRaw]
         | start >= len => list reverse acc
         | otherwise => list reverse ([StructRaw (str slice src start len) in_text] :: acc)
 
-fn :: struct new line String Int Int Int [StructRaw] => [StructRaw]
-      struct new line src pos len next acc =  struct scan src (pos + 1) len (pos + 1) next (next == 1 or next == 2) acc
+-- A comment ends with its line.
+fn :: struct new line String Int Int [StructRaw] => [StructRaw]
+      struct new line src pos len acc =  struct scan src (pos + 1) len (pos + 1) 0 False acc
 
--- A comment ends with its line; a text goes on.
-fn :: struct state after line Int => Int
-      struct state after line 3 =  0
-      struct state after line st =  st
+-- A text opens at a quote and ends where the lexer says (`text after`): each line break inside it
+-- ends a line, and the next line starts inside a text. Up to 1.1.37 a scanner of its own closed a
+-- text at a quote inside its code (FINDINGS E25).
+fn :: struct text lines String Int Int Int Int Bool [StructRaw] => [StructRaw]
+      struct text lines src pos e len start in_text acc =
+        | pos >= e => struct scan src e len start 0 in_text acc
+        | (str char at src pos) == 10 => struct text lines src (pos + 1) e len (pos + 1) True ([StructRaw (str slice src start pos) in_text] :: acc)
+        | otherwise => struct text lines src (pos + 1) e len start in_text acc
 
 fn :: struct step char String Int Int Int Int Bool [StructRaw] Int => [StructRaw]
       struct step char src pos len start st in_text acc c =
-        | c == 10 => struct new line src pos len (struct state after line st) ([StructRaw (str slice src start pos) in_text] :: acc)
+        | c == 10 => struct new line src pos len ([StructRaw (str slice src start pos) in_text] :: acc)
         | st == 3 => struct scan src (pos + 1) len start 3 in_text acc
-        | st == 1 and c == 92 and (str char at src (pos + 1)) != 10 => struct scan src (pos + 2) len start 1 in_text acc
-        | st == 1 and c == 34 => struct scan src (pos + 1) len start 0 in_text acc
-        | st == 1 => struct scan src (pos + 1) len start 1 in_text acc
-        | st == 2 and c == 39 => struct scan src (pos + 1) len start 0 in_text acc
-        | st == 2 => struct scan src (pos + 1) len start 2 in_text acc
-        | c == 34 => struct scan src (pos + 1) len start 1 in_text acc
-        | c == 39 => struct scan src (pos + 1) len start 2 in_text acc
+        | c == 34 or c == 39 => struct text lines src (pos + 1) (text after src pos len) len start in_text acc
         | c == 45 and (str char at src (pos + 1)) == 45 => struct scan src (pos + 2) len start 3 in_text acc
         | otherwise => struct scan src (pos + 1) len start 0 in_text acc
 
--- State: 0 code, 1 inside "…", 2 inside '…', 3 inside a comment.
+-- State: 0 code, 3 inside a comment; a text is skipped whole (`struct text lines`).
 fn :: struct scan String Int Int Int Int Bool [StructRaw] => [StructRaw]
       struct scan src pos len start st in_text acc =
         | pos >= len => struct last line src start len in_text acc

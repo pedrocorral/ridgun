@@ -22,6 +22,7 @@ Type declared here: `RBuiltinFn = BuiltinFn String Int` (line 15): the spelling 
 | `list fn rows` | 43 | `map`, `filter`, `fold` and their parallel forms (9). | |
 | `check fn rows` | 47 | Asserts and the counters of the memory manager (6). | |
 | `builtin fn map of` | 51 | Puts each row in a map, spelling to arity. | Tail call over the 153 rows. |
+| `variadic builtin set`, `variadic names of`, `types have variadic`, `builtin takes any count` | 74 | The built-ins whose last parameter takes any number of operands (`TyVariadic` in their type, `builtin fn types`): given fewer operands than their arity they are called, never partial (`sys call 39` pads the rest with zeros, `pad syscall args`). Read from the types, not named (1.1.38, FINDINGS A79). | Made once (`idem`). |
 | `builtin fn map` | 55 | The map of every row, made once (`idem`). | |
 | `builtin fn arity` | 59 | The arity of a built-in function, -1 for a name that is none. | One search of the map. |
 | `is builtin fn` | 62 | Whether a name is a built-in function. | One search. |

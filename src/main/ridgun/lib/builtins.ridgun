@@ -68,6 +68,27 @@ fn :: builtin operand count [Bool] => Int
 idem :: builtin fn map => RNameMap Int
         builtin fn map =  builtin fn map of builtin fn rows NameMapEmpty
 
+-- The built-ins whose last parameter takes any number of operands (`TyVariadic` in their type,
+-- `builtin fn types`): given fewer operands than their arity they are called, never partial
+-- (`sys call 39 0` pads the rest with zeros, `pad syscall args`).
+idem :: variadic builtin set => RNameMap Bool
+        variadic builtin set =  variadic names of builtin fn types NameMapEmpty
+
+fn :: variadic names of [RTypeBind] (RNameMap Bool) => RNameMap Bool
+      variadic names of [] acc =  acc
+      variadic names of ((TypeBind k (TyFun ps _)):rest) acc =
+        | types have variadic ps => variadic names of rest (name map put acc k True)
+        | otherwise => variadic names of rest acc
+      variadic names of (_:rest) acc =  variadic names of rest acc
+
+fn :: types have variadic [RType] => Bool
+      types have variadic [] =  False
+      types have variadic ((TyVariadic _):_) =  True
+      types have variadic (_:ts) =  types have variadic ts
+
+fn :: builtin takes any count String => Bool
+      builtin takes any count name =  name map get variadic builtin set name False
+
 -- The arity of a built-in function, -1 for a name that is none.
 fn :: builtin fn arity String => Int
       builtin fn arity name =  name map get builtin fn map name (0 - 1)

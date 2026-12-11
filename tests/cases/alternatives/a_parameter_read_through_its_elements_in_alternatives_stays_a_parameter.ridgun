@@ -1,0 +1,34 @@
+-- case: a parameter read through its elements (`a_i`, `a_(0)`) in alternatives on the parameters is used, and the alternatives written as clauses keep it
+-- source: FINDINGS E24; docs/lang/spec.md (alternatives on the parameters are the clauses of the function); FR-COMP-031
+-- aspect: result, context, neighbours
+-- what each aspect checks:
+--   result: the reads give the elements of the parameter
+--   context: a read of each element (`a_i`) and a read of one (`a_(0)`), in the first alternative, with `_` where the parameter is
+--   neighbours: a lambda that reads the elements of a local captures it
+-- no-strict: `--strict` asks for these alternatives to be written as clauses, which is what is checked here
+-- expect-output:
+--   6
+--   4
+--   7
+--   5
+--   [8, 9]
+
+fn :: total Tensor[Int * 3] Int => Int
+      total a n =  (a, n) ->
+        | (_, 0) => tensor sum a_i
+        | (b, k) => k
+
+fn :: pick Tensor[Int * 2] Int => Int
+      pick a n =  (a, n) ->
+        | (_, 0) => a_(0)
+        | (_, k) => k
+
+fn :: main => ()
+      main =
+        t = Tensor[Int * 3] with 2
+        echo (total t 0)
+        echo (total t 4)
+        u = Tensor[Int * 2] with 7
+        echo (pick u 0)
+        echo (pick u 5)
+        echo ([1, 2] map (x => x + u_(0)))

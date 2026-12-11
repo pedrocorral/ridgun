@@ -13,11 +13,11 @@ How it works: the text is cut into lines, each marked when it starts inside `"�
 | Function | Line | What it does | Notes |
 |---|---|---|---|
 | `struct split lines` | 171 | Cuts the text into lines, each with whether it starts inside a text. | |
-| `struct scan` | 164 | Loop over the characters, with the state: 0 code, 1 in `"…"`, 2 in `'…'`, 3 in a comment. | Tail calls only. |
+| `struct scan` | 124 | Loop over the characters, with the state: code, or in a comment. | Tail calls only. |
 | `struct last line` | 136 | Adds the last line when the text does not end with a newline, and gives the lines in order. | |
-| `struct step char` | 149 | One character: a newline ends a line; `"`, `'` and `--` change the state; `\` in `"…"` skips the next character unless it is a newline. | Like the lexer, `{…}` inside `"…"` is not read: a `"` inside it ends the text. |
-| `struct new line` | 141 | Starts the next line with the state after the newline. | |
-| `struct state after line` | 145 | A comment ends with its line; a text goes on. | |
+| `struct step char` | 115 | One character: a newline ends a line; a quote jumps to the end of its text (`text after`, lexer: escapes and `{code "with quotes"}` in `"…"`, none in `'…'`); `--` starts a comment. | Up to 1.1.37 a scan of its own read the texts, and a `"` in the code of a text ended it (FINDINGS E25). |
+| `struct new line` | 103 | Starts the next line, in code: a comment ends with its line. | |
+| `struct text lines` | 109 | The lines a text covers: each newline in it ends a line, and the next line starts inside the text (kind 5, `struct line of raw`). | Tail call. |
 
 ## 2. Kinds
 

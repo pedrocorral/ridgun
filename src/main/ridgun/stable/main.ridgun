@@ -13,6 +13,8 @@
 -- ============================================================
 import formatter
 
+import lexer
+
 import str
 
 import io
@@ -98,29 +100,10 @@ op :: first string or default [String] default String      => String
       first string or default []       default default_val =  default_val
       first string or default (s:_)    default _           =  s
 
-op :: extract quoted strings String at Int len Int in quote Bool cur String into [String] => [String]
-      extract quoted strings s at pos len n in quote False cur _ into acc =
-        | pos >= n => acc
-        | (str char at s pos) == 34 => extract quoted strings s at (pos + 1) len n in quote True cur "" into acc
-        | otherwise => extract quoted strings s at (pos + 1) len n in quote False cur "" into acc
-      extract quoted strings s at pos len n in quote True cur buf into acc =
-        | pos >= n => acc :: [buf]
-        | ((str char at s pos) == 92) and ((pos + 1) < n) =>
-          esc_ch = str slice s (pos + 1) (pos + 2)
-          extract quoted strings s at (pos + 2) len n in quote True cur (buf + esc_ch) into acc
-        | (str char at s pos) == 34 =>
-          extract quoted strings s at (pos + 1) len n in quote False cur "" into (acc :: [buf])
-        | otherwise =>
-          ch = str slice s pos (pos + 1)
-          extract quoted strings s at (pos + 1) len n in quote True cur (buf + ch) into acc
-
-op :: quoted strings in String => [String]
-      quoted strings in s      =  extract quoted strings s at 0 len (str len s) in quote False cur "" into []
-
 op :: match function clause (String, String) rest [String] named String default String => String
       match function clause (k, rhs) rest ls named target default default_val =
         | (k == target) and (str starts with rhs "\"") =>
-          first string or default (quoted strings in rhs) default default_val
+          first string or default (written texts rhs) default default_val
         | otherwise => extract function body from ls named target default default_val
 
 op :: extract function body from [String] named String default String => String
@@ -209,7 +192,7 @@ op :: match task clause (String, String) rest [String] origin String => [StableT
         | (str starts with k "task_") and ((str len k) > 5) and (str starts with rhs "\"") =>
           raw_key = str slice k 5 (str len k)
           disp = task display name of raw_key
-          cmd = first string or default (quoted strings in rhs) default ""
+          cmd = first string or default (written texts rhs) default ""
           [TaskEntry raw_key disp cmd orig_label] :: (extract tasks from lines ls origin orig_label)
         | otherwise => extract tasks from lines ls origin orig_label
 
@@ -265,9 +248,9 @@ op :: list rg files in String => [String]
 
 op :: match list function clause (String, String) rest [String] named String => [String]
       match list function clause (k, rhs) rest ls named target =
-        | (k == target) and (str starts with rhs "[") => quoted strings in rhs
+        | (k == target) and (str starts with rhs "[") => written texts rhs
         | (k == target) and (str starts with rhs "\"") =>
-          split words of (first string or default (quoted strings in rhs) default "")
+          split words of (first string or default (written texts rhs) default "")
         | otherwise => extract list function body from ls named target
 
 -- ── Task 8: `new`, `init`, `deps`, `add`, and `install` (`FR-TOOL-002`) ──

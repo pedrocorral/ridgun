@@ -1,0 +1,36 @@
+-- case: a built-in given fewer operands than it takes is a function of the rest: `map`, `filter` and `fold` too, and a built-in of four operands
+-- source: FINDINGS A79; docs/lang/spec.md (a function given fewer arguments is a function of the rest)
+-- aspect: result, context, neighbours
+-- what each aspect checks:
+--   result: each partial built-in gives what the whole call gives
+--   context: `map`, `filter`, `fold`, a built-in of three operands and one of four, named as values and given fewer operands
+--   neighbours: `sys call` with fewer operands than seven is still a call (its last parameter takes any number)
+-- expect-output:
+--   [2, 4, 6]
+--   [3]
+--   6
+--   16
+--   el
+--   3
+--   abc
+--   4
+--   True
+
+fn :: main => ()
+      main =
+        g = map [1, 2, 3]
+        echo (g (x => x * 2))
+        keep = filter [1, 2, 3]
+        echo (keep (x => x > 2))
+        total = fold [1, 2, 3]
+        echo (total (a x => a + x) 0)
+        addup = fold [1, 2, 3] (a x => a + x)
+        echo (addup 10)
+        cut = str slice "hello"
+        echo (cut 1 3)
+        size = str len
+        echo (size "abc")
+        write = sys write from 1
+        n = write (tensor from str "abc\n") 0 4
+        echo n
+        echo ((sys call 39) > 0)

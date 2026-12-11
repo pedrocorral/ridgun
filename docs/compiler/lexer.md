@@ -16,6 +16,9 @@ Character classes, the scans that find where a piece of text ends, keywords, esc
 | `is hex digit` | 326 | True for `0`-`9`, `A`-`F`, `a`-`f`. | |
 | `is alpha` | 188 | True for a letter or `_`. | |
 | `is alnum` | 194 | True for `is alpha` or `is digit`. | |
+| `find underscore` | 202 | The index of the first `_` from `pos`, or -1. Moved from the parser in 1.1.38: the formatter reads the names of a body with it. | Walks the text. |
+| `is index letter`, `all einstein idx chars` | 211 | `i`, `j`, `k`, `l`: the index letters of a read of elements (FR-COMP-031), and whether every character from `pos` is one. Moved from the parser in 1.1.38. | |
+| `elements read of` | 226 | The name whose elements a word reads: `a` of `a_ij`, `a_k` and `a_` (the head of `a_(e)`), else "". The walks of the names a body uses count it: the formatter (`fmt word names`) and the parser (`read names of`). Up to 1.1.37 both missed it (FINDINGS E24). | |
 | `skip to eol` | 171 | Takes the source, a position and the length; gives the position of the next newline, or the length. | One character for each step; tail call. |
 | `skip ws` | 177 | Gives the first position that is not a space and not inside a `--` comment (the comment is skipped up to its newline, the newline is kept). | Tail call. |
 | `scan string end` | 239 | Gives the position of the closing quote character `quote_ch`; a `\` skips the character after it. Gives the length when no quote closes the string. In a double-quoted text, a `{` that opens code (FR-COMP-039) is skipped to its `}`, past the texts of the code. | Tail call; with `code brace end`, one recursion for each text inside braces. |
@@ -23,6 +26,12 @@ Character classes, the scans that find where a piece of text ends, keywords, esc
 | `code brace end` | 224 | The `}` that closes the code of a text, or -1 when the `{` is a character: the line or a `;` first, a quote first, a `\` outside a text of the code (FR-COMP-039 point 3). | Tail call; `seen` is set at the first character that is not a space. |
 | `code brace end after text` | 215 | Goes on after a text of the code; -1 when that text goes past its line. | Slices the text once to look for a newline. |
 | `scan raw string end` | 287 | Gives the position of the next `'`, or the length; no escapes. | Tail call. |
+| `text after`, `text close after` | 288 | The position after the text that starts at `pos` (its quote): a `"…"` text ends by `scan string end` (escapes, `{code "with quotes"}`), a `'…'` text by `scan raw string end`. The one reading of where a text ends for the formatter, `ridgunc struct` and the parser (1.1.38, FINDINGS E25). | Tail calls. |
+| `has interp brace` | 299 | True when the text has a `{` that opens code (`code brace end`). Moved from the parser in 1.1.38. | |
+| `unescape double braces` | 310 | Copies the text with `{{` as `{` and `}}` as `}`. Moved from the parser in 1.1.38. | Tail call. |
+| `text token value` | 320 | The value of a written text: as it is when it holds code, else with its doubled braces made single. | |
+| `written texts` | 329 | The texts written in a piece of source, in order, read by the lexer (`tokenize src`): a `"…"` text with its escapes read, a `'…'` text as written. `stable` reads the values of `build.ridgun` and the parser the dependencies with it (1.1.38, FINDINGS E25). | One tokenize of the piece. |
+| `texts of tokens` | 332 | The texts of a token list (`TokStr` through `text token value`, `TokRawStr` as written). | Tail call. |
 | `scan ident end` | 197 | Gives the end of an identifier: letters, digits, `_`, and a `.` when a letter or `_` follows it (a dotted name is one identifier). | Tail call. |
 | `scan hex end` | 329 | Gives the end of a run of hex digits; a `_` is taken when a hex digit follows. | Tail call. |
 | `scan dec end` | 336 | Gives the end of a run of decimal digits; a `_` is taken when a digit follows. | Tail call. |
@@ -85,4 +94,4 @@ Why a pass and not the column on every token: the parser has hundreds of functio
 | `lay pop` | 97 | Ends every level whose line is further right than the new line, or at its column when the new line is not its next option (or the list started in the middle of a line); puts the closer on the output. | Since 1.1.20 no break stands at the head of the output when a level ends (`lay newlines`): the closer is put on it. `under newlines`, which put the closer under the breaks, is gone (FINDINGS B27). |
 | `lay newlines` | 150 | Counts the line breaks that come together and holds them back; at the first token of the next line gives their number to `lay line`; at `TokEof` writes the closers of every open level, then the breaks. | Since 1.1.20 (FINDINGS B27). |
 | `lay pop held`, `lay with newlines`, `push newlines` | 124 | Writes the closers of the levels the new line ends on the tokens already written, then the held breaks: the closers stand before the breaks, as the parser reads them. After an opener and a line not further right, the breaks, then the error mark, then the closers (the order of 1.1.11). | Each closer and each break is one cell put on the head of the output. Up to 1.1.19 the breaks were written first and each closer was put under them (`under newlines`): the runtime copied the output for each closer, so the pass grew with the square of the text (16 s of the 31 s build of the compiler). Not chosen: keeping `under newlines` and changing how the runtime takes a list apart (a change of every program, for one use). |
-Functions documented: 65
+Functions documented: 76

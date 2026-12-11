@@ -56,7 +56,7 @@ type RScopedType = ScopedType String Bool RTypeDef [RToken]
 
 type RModAlias = ModAlias String String
 
-type RModCtx = ModCtx [String] [String] [String] (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap RPrepWord)
+type RModCtx = ModCtx [String] [String] [String] (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap RPrepWord) (RNameMap String)
 
 type RModCtxEntry = ModCtxEntry String RModCtx
 
@@ -476,28 +476,10 @@ fn :: parse tensor pat [RToken] Bool      => RPattern [RToken]
 
 -- ── Subscript Extraction (A_ij -> ("A", "ij")) ──────────────
 
-fn :: find underscore String Int Int => Int
-      find underscore s      pos len =
-        | pos >= len => -1
-        | (str char at s pos) == 95 => pos
-        | otherwise => find underscore s (pos + 1) len
-
 fn :: all lower ascii String Int Int => Bool
       all lower ascii s pos len =
         | pos >= len => True
         | (str char at s pos) >= 97 and (str char at s pos) <= 122 => all lower ascii s (pos + 1) len
-        | otherwise => False
-
--- The letters of the indices of a tensor read, `i`, `j`, `k`, `l` (FR-COMP-031): one rule for the reading
--- of names, the fusion and the type checker. Up to 1.1.36 the codes 105 to 108 were written in four
--- places (FINDINGS A114).
-fn :: is index letter Int => Bool
-      is index letter c =  c >= 105 and c <= 108
-
-fn :: all einstein idx chars String Int Int => Bool
-      all einstein idx chars s pos len =
-        | pos >= len => True
-        | is index letter (str char at s pos) => all einstein idx chars s (pos + 1) len
         | otherwise => False
 
 fn :: check subscript parts String Int Int => Bool
@@ -739,14 +721,6 @@ fn :: parse comma exprs [RToken] => [RExpr] [RToken]
 fn :: find matching rbrace String Int Int => Int
       find matching rbrace s pos len =  code brace end s pos len False
 
-fn :: has interp brace String Int Int => Bool
-      has interp brace s pos len =
-        | pos >= len => False
-        | (str char at s pos) == 123 and (str char at s (pos + 1)) == 123 => has interp brace s (pos + 2) len
-        | (str char at s pos) == 125 and (str char at s (pos + 1)) == 125 => has interp brace s (pos + 2) len
-        | (str char at s pos) == 123 and (find matching rbrace s (pos + 1) len) > (pos + 1) => True
-        | otherwise => has interp brace s (pos + 1) len
-
 fn :: flush lit part String [RExpr] => [RExpr]
       flush lit part ""     parts   =  parts
       flush lit part lit    parts   =  parts :: [EStr lit]
@@ -771,16 +745,6 @@ fn :: split interp loop String Int Int String [RExpr] => [RExpr]
         | (str char at s pos) == 125 and (str char at s (pos + 1)) == 125 => split interp loop s (pos + 2) len (cur_lit + (char from code 125)) parts
         | (str char at s pos) == 123 => split interp at brace s pos len cur_lit parts (find matching rbrace s (pos + 1) len)
         | otherwise => split interp loop s (pos + 1) len (cur_lit + (str slice s pos (pos + 1))) parts
-
--- `run` is where the characters not yet copied start. At a doubled brace the piece up to and
--- with its first brace is copied, and the second brace is skipped: one join for each doubled
--- brace, not one for each character.
-fn :: unescape double braces String Int Int Int String => String
-      unescape double braces s pos len run acc =
-        | pos >= len => acc + (str slice s run len)
-        | (str char at s pos) == 123 and (str char at s (pos + 1)) == 123 => unescape double braces s (pos + 2) len (pos + 2) (acc + (str slice s run (pos + 1)))
-        | (str char at s pos) == 125 and (str char at s (pos + 1)) == 125 => unescape double braces s (pos + 2) len (pos + 2) (acc + (str slice s run (pos + 1)))
-        | otherwise => unescape double braces s (pos + 1) len run acc
 
 fn :: build str expr String => RExpr
       build str expr s =
@@ -2431,9 +2395,7 @@ fn :: collect where list free locals [RWhereBind] [String] [String] [String] => 
         collect where list free locals wbs outer_locals shadowed (collect expr free locals e outer_locals shadowed acc)
 
 fn :: collect expr free locals RExpr [String] [String] [String] => [String]
-      collect expr free locals (EVar v) outer_locals shadowed acc =
-        | (list contains outer_locals v) and (not (list contains shadowed v)) and (not (list contains acc v)) => acc :: [v]
-        | otherwise => acc
+      collect expr free locals (EVar v) outer_locals shadowed acc =  collect free names (read names of v) outer_locals shadowed acc
       collect expr free locals (ECall "__lambda__" args) outer_locals shadowed acc =
         collect lambda free locals (extract lambda params args) outer_locals shadowed acc
       collect expr free locals (ECall fn_name args) outer_locals shadowed acc =
@@ -2451,6 +2413,23 @@ fn :: collect expr free locals RExpr [String] [String] [String] => [String]
         collect expr free locals b outer_locals sh1 a1
       collect expr free locals e outer_locals shadowed acc =
         collect expr list free locals (expr kids e) outer_locals shadowed acc
+
+fn :: collect free names [String] [String] [String] [String] => [String]
+      collect free names [] _ _ acc =  acc
+      collect free names (v:vs) outer_locals shadowed acc =
+        | (list contains outer_locals v) and (not (list contains shadowed v)) and (not (list contains acc v)) => collect free names vs outer_locals shadowed (acc :: [v])
+        | otherwise => collect free names vs outer_locals shadowed acc
+
+-- The locals a name may read: itself, and the tensor whose elements it reads, written `a_ij`, `a_k`
+-- (`elements read of`, lexer) or held as `a__S__k` after the reading (`one letter sub`). The walks of
+-- the locals a body uses (the captures of a lambda, the alternatives written as clauses) count both:
+-- up to 1.1.37 `(a, n) -> | (_, 0) => tensor sum a_i` lost the parameter `a` and did not build
+-- ("undefined variable 'a'", FINDINGS E24).
+fn :: read names of String => [String]
+      read names of v =
+        | (one letter sub v) > 0 => [v, str slice v 0 (one letter sub v)]
+        | (elements read of v) != "" => [v, elements read of v]
+        | otherwise => [v]
 
 fn :: collect guard list free locals [RGuard] [String] [String] [String] => [String]
       collect guard list free locals [] _ _ acc = acc
@@ -3598,6 +3577,7 @@ fn :: norm expr RExpr              [RArityEntry] => RExpr
       norm expr (ECall fn_name args) arities     =  norm call fn_name args arities
       norm expr (EEcho args)       arities       =  EEcho (norm expr list args arities)
       norm expr (EBlock stmts)     arities       =  EBlock (norm stmt list stmts arities)
+      norm expr (EWhere body binds) arities      =  norm where body binds (bind where local arities binds arities)
       norm expr e                  arities       =  expr map kids e (x => norm expr x arities)
 
 fn :: norm guard list [RGuard] [RArityEntry] => [RGuard]
@@ -3610,17 +3590,18 @@ fn :: bind where local arities [RWhereBind] [RArityEntry] => [RArityEntry]
         | v != "" => bind where local arities wbs ([ArityEntry v (0 - 2) []] :: arities)
         | otherwise => bind where local arities wbs arities
 
-fn :: norm case body RExpr [RArityEntry] => RExpr
-      norm case body (EWhere body binds) arities =
-        ar1 = bind where local arities binds arities
-        EWhere (norm expr body ar1) (wheres map exprs binds (x => norm expr x ar1))
-      norm case body body arities = norm expr body arities
+-- The names a `where` binds are locals of its body and of its binds, wherever it stands: at the top
+-- of a clause or under a guard. Up to 1.1.37 only a clause body bound them (`norm case body`), and
+-- under a guard a `where` name of no argument would have been a call of the function of that name
+-- (FINDINGS E19).
+fn :: norm where RExpr [RWhereBind] [RArityEntry] => RExpr
+      norm where body binds ar =  EWhere (norm expr body ar) (wheres map exprs binds (x => norm expr x ar))
 
 fn :: norm case list [RFnCase] [RArityEntry] => [RFnCase]
       norm case list []        _             =  []
       norm case list ((FnCase pats guards body):cs) fn_arities =
         case_arities = bind pat list local arities pats fn_arities
-        [FnCase pats (norm guard list guards case_arities) (norm case body body case_arities)] :: (norm case list cs fn_arities)
+        [FnCase pats (norm guard list guards case_arities) (norm expr body case_arities)] :: (norm case list cs fn_arities)
 
 -- The facts of the names a body uses, looked up by their canonical names: the module pass has
 -- resolved every name in the scope of the body (ADR-0031 rule 1), so a canonical name is one
@@ -4779,7 +4760,7 @@ fn :: add split ident word mod String Int Int Int String (RNameMap String) => RN
           add split ident word mod s start (pos + 1) len mk acc
 
 fn :: ctx type bst RModCtx => RNameMap String
-      ctx type bst (ModCtx _ _ _ tb _ _ _ _ _ _ _ _) = tb
+      ctx type bst (ModCtx _ _ _ tb _ _ _ _ _ _ _ _ _) = tb
 
 fn :: lookup all mod keys bst step [String] String (RNameMap String) [String] String => [String]
       lookup all mod keys bst step ms ident map_bst acc "" =
@@ -4816,14 +4797,41 @@ fn :: name through module String [RModAlias] (RNameMap String) => String
       name through module qualified aliases map =
         through hops [ident first prefix qualified] (ident after first dot qualified) aliases map [ident first prefix qualified]
 
+-- The modules the prefixes written in a module name: its import aliases (`import inner as i`: `i` is
+-- `inner`), from the list `expand mod alias` reads (keys `<module>.<alias>`). A prefix that is no
+-- alias is the module itself. The reader resolves `i.inner value` by it (`rd tab`, `rd resolve`):
+-- up to 1.1.37 the alias was known only to the rewrite after the reading (FINDINGS E18).
+fn :: module prefixes of String [RModAlias] (RNameMap String) => RNameMap String
+      module prefixes of _ [] acc =  acc
+      module prefixes of mk ((ModAlias k v):rest) acc =
+        | (str starts with k mk) and (str len k) > (str len mk) and (not (str contains (str slice k (str len mk) (str len k)) ".")) => module prefixes of mk rest (str map put acc (str slice k (str len mk) (str len k)) v)
+        | otherwise => module prefixes of mk rest acc
+
+fn :: ctx prefixes RModCtx => RNameMap String
+      ctx prefixes (ModCtx _ _ _ _ _ _ _ _ _ _ _ _ p) =  p
+
+-- The module a written prefix names: its first part through the aliases of the module, the rest as
+-- written (`expand mod alias`).
+fn :: ctx module of RModCtx String => String
+      ctx module of ctx m =  module of first part m (first dot idx m 0 (str len m)) (ctx prefixes ctx)
+
+fn :: module of first part String Int (RNameMap String) => String
+      module of first part m d prefixes =
+        | d > 0 => (str map get prefixes (str slice m 0 d)) ->
+          | "" => m
+          | target => target + (str slice m d (str len m))
+        | otherwise => (str map get prefixes m) ->
+          | "" => m
+          | target => target
+
 fn :: ctx trans RModCtx => [String]
-      ctx trans (ModCtx _ _ t _ _ _ _ _ _ _ _ _) = t
+      ctx trans (ModCtx _ _ t _ _ _ _ _ _ _ _ _ _) = t
 
 fn :: ctx direct RModCtx => [String]
-      ctx direct (ModCtx _ d _ _ _ _ _ _ _ _ _ _) = d
+      ctx direct (ModCtx _ d _ _ _ _ _ _ _ _ _ _ _) = d
 
 fn :: ctx own RModCtx => [String]
-      ctx own (ModCtx own _ _ _ _ _ _ _ _ _ _ _) = own
+      ctx own (ModCtx own _ _ _ _ _ _ _ _ _ _ _ _) = own
 
 fn :: lookup in ctx scope RModCtx String (RNameMap String) => String
       lookup in ctx scope ctx ident map_bst =  (select tier hits (lookup all mod keys bst (ctx own ctx) ident map_bst []) ident) ->
@@ -4834,7 +4842,7 @@ fn :: lookup in ctx scope RModCtx String (RNameMap String) => String
         | hit => hit
 
 fn :: ctx type single RModCtx => RNameMap String
-      ctx type single (ModCtx _ _ _ _ ts _ _ _ _ _ _ _) = ts
+      ctx type single (ModCtx _ _ _ _ ts _ _ _ _ _ _ _ _) = ts
 
 fn :: resolve one type ident ctx String String RModCtx [RModAlias] => String
       resolve one type ident ctx tok cur_mod ctx aliases =
@@ -4901,11 +4909,11 @@ fn :: str list to set [String] (RNameMap Bool) => RNameMap Bool
 -- once for the program (`init ctx`, last field); each function reads them through `ctx for
 -- function`.
 fn :: compute mod ctx String [RModAlias] RModCtx => RModCtx
-      compute mod ctx cur_mod aliases (ModCtx _ _ _ tb ts cb cs fb flb fls ffs trie) =
+      compute mod ctx cur_mod aliases (ModCtx _ _ _ tb ts cb cs fb flb fls ffs trie _) =
         own = own mods of cur_mod aliases
         direct_imps = direct imports of cur_mod aliases
         trans_imps = trans imports of cur_mod direct_imps aliases
-        ModCtx own direct_imps trans_imps tb ts cb cs fb flb fls ffs trie
+        ModCtx own direct_imps trans_imps tb ts cb cs fb flb fls ffs trie (module prefixes of ((mod key of cur_mod) + ".") aliases NameMapEmpty)
 
 -- The built-in names by the words of their names, made once.
 idem :: builtin arity trie => RNameMap RPrepWord
@@ -4919,7 +4927,7 @@ fn :: get or compute mod ctx step String [RModAlias] RModCtx [RModCtxEntry] (Boo
 
 fn :: lookup mod ctx cache String [RModCtxEntry] => Bool RModCtx
       lookup mod ctx cache _ [] =
-        (False, ModCtx [] [] [] NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty)
+        (False, ModCtx [] [] [] NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty)
       lookup mod ctx cache target ((ModCtxEntry m ctx):rest) =
         | m == target => (True, ctx)
         | otherwise => lookup mod ctx cache target rest
@@ -5034,10 +5042,10 @@ fn :: scoped fn mod RScopedFn => String
       scoped fn mod (ScopedFn m _ _ _ _) =  m
 
 fn :: ctx ctor bst RModCtx => RNameMap String
-      ctx ctor bst (ModCtx _ _ _ _ _ cb _ _ _ _ _ _) = cb
+      ctx ctor bst (ModCtx _ _ _ _ _ cb _ _ _ _ _ _ _) = cb
 
 fn :: ctx ctor single RModCtx => RNameMap String
-      ctx ctor single (ModCtx _ _ _ _ _ _ cs _ _ _ _ _) = cs
+      ctx ctor single (ModCtx _ _ _ _ _ _ cs _ _ _ _ _ _) = cs
 
 fn :: resolve ctor ident ctx String String RModCtx [RModAlias] => String
       resolve ctor ident ctx c cur_mod ctx aliases =
@@ -5060,13 +5068,13 @@ fn :: rewrite pat list ctx [RPattern] String RModCtx [RModAlias] => [RPattern]
         [rewrite pat ctx p cur_mod ctx aliases] :: (rewrite pat list ctx ps cur_mod ctx aliases)
 
 fn :: ctx ff single RModCtx => RNameMap String
-      ctx ff single (ModCtx _ _ _ _ _ _ _ _ _ _ ffs _) = ffs
+      ctx ff single (ModCtx _ _ _ _ _ _ _ _ _ _ ffs _ _) = ffs
 
 fn :: ctx fn bst RModCtx => RNameMap String
-      ctx fn bst (ModCtx _ _ _ _ _ _ _ fb _ _ _ _) = fb
+      ctx fn bst (ModCtx _ _ _ _ _ _ _ fb _ _ _ _ _) = fb
 
 fn :: ctx field bst RModCtx => RNameMap String
-      ctx field bst (ModCtx _ _ _ _ _ _ _ _ flb _ _ _) = flb
+      ctx field bst (ModCtx _ _ _ _ _ _ _ _ flb _ _ _ _) = flb
 
 fn :: lookup scoped ff t3 String String => String
       lookup scoped ff t3 base "" =
@@ -5128,7 +5136,7 @@ fn :: rewrite lambda args [RExpr] String [String] RModCtx [RModAlias] [RModAlias
         [p] :: (rewrite lambda args rest cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
 fn :: ctx field single RModCtx => RNameMap String
-      ctx field single (ModCtx _ _ _ _ _ _ _ _ _ fls _ _) = fls
+      ctx field single (ModCtx _ _ _ _ _ _ _ _ _ fls _ _ _) = fls
 
 fn :: resolve field str String String RModCtx [RModAlias] => String
       resolve field str fname cur_mod ctx aliases =  (expand mod alias fname cur_mod aliases) ->
@@ -5163,10 +5171,9 @@ fn :: finish unimp mod call String [RExpr] String [String] RModCtx [RModAlias] [
 -- is read with the functions of the whole program, the longer name first, the
 -- name starting at the head; a single name may also be a field.
 fn :: unimported join String [RExpr] RModCtx => String [RExpr] [RExpr]
-      unimported join fn1 args (ModCtx o d t tb ts cb cs fb flb fls ffs trie) =
-        ctx = ModCtx o d t tb ts cb cs fb flb fls ffs trie
+      unimported join fn1 args ctx =
         words = [fn1] :: (head words of args)
-        program = arities for wset (str list to set words NameMapEmpty) trie
+        program = arities for wset (str list to set words NameMapEmpty) (ctx word trie ctx)
         unimported longest words args (list len words) program ctx
 
 -- The words of plain names at the start of the operands: the rest of a name that begins with the head.
@@ -5211,27 +5218,13 @@ fn :: finish qual mod call String [RExpr] String [String] RModCtx [RModAlias] [R
       finish qual mod call _ _ cur_mod locals special_ff aliases ctor_map fn_map field_map (resolved_fn, _, rem_args) =
         ECall resolved_fn (rewrite arg list rem_args cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
-fn :: select mod words String String [RExpr] [RExpr] RModCtx (String, [RExpr], [RExpr]) => String [RExpr] [RExpr]
-      select mod words m acc_base consumed orig_args ctx ("", _, _) =
-        (lookup mod fn or field ctx m acc_base ctx, consumed, orig_args)
-      select mod words _ _ _ _ _ deeper_match = deeper_match
-
-fn :: try consume mod words String String [RExpr] [RExpr] RModCtx => String [RExpr] [RExpr]
-      try consume mod words m acc_base consumed args ctx =  args ->
-        | (EVar w):rest and (is lower ident w) and (not (str contains w ".")) =>
-          cand = acc_base + "_" + w
-          deeper = try consume mod words m cand (consumed :: [EVar w]) rest ctx
-          select mod words m acc_base consumed ((EVar w):rest) ctx deeper
-        | otherwise =>
-          resolved = lookup mod fn or field ctx m acc_base ctx
-          (resolved, consumed, args)
-
 fn :: rewrite call lower String [RExpr] String [String] RModCtx [RModAlias] [RModAlias] [RModAlias] [RModAlias] => RExpr
       rewrite call lower fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         | str contains fn1 "." =>
           m = ident mod prefix fn1
           base = ident base name fn1
-          finish qual mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map (try consume mod words m base [] orig_args special_ff)
+          -- the reader has joined the words of the name by the templates of `m` (`rd qualified entries`)
+          finish qual mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map (lookup mod fn or field ctx m base special_ff, [], orig_args)
         | otherwise =>
           finish scoped mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map (lookup scoped fn or field ctx fn1 special_ff, [], orig_args)
 
@@ -5304,7 +5297,13 @@ fn :: rd elems String Int [Bool] => [String]
 -- The words of a name in their order. A `_` joins two words; a `_` written in a word is spelled
 -- `__U__` (`encode literal underscores`) and stays in it: `ip_is_local` is one word, not three.
 fn :: rd name words String => [String]
-      rd name words k =  list reverse (rd name words at k 0 0 (str len k) [])
+      rd name words k =
+        | rd is module word k => rd words with module (ident mod prefix k) (rd name words (ident base name k))
+        | otherwise => list reverse (rd name words at k 0 0 (str len k) [])
+
+fn :: rd words with module String [String] => [String]
+      rd words with module _ [] =  []
+      rd words with module m (w:ws) =  [m + "." + w] :: ws
 
 fn :: rd name words at String Int Int Int [String] => [String]
       rd name words at s start pos len acc =
@@ -5362,10 +5361,18 @@ fn :: rd first word [String] => String
 -- operator as written; "" for an operand.
 fn :: rd word RExpr => String
       rd word (EVar w) =
+        | rd is module word w => w
         | (is lower ident w) and (not (is subscript ident w)) and (not (str contains w ".")) and (not (str starts with w "__")) => w
         | otherwise => ""
       rd word (EOpMark w) =  w
       rd word _ =  ""
+
+-- A name written with its module, `m.scale` or `geo.clamp` (docs/lang/spec.md, qualified access:
+-- a lower name after a dot is a function or a field of the module): a word of the reader, the first
+-- word of the names of that module (`rd qualified entries`). Up to 1.1.37 it was no word, and its
+-- words were joined by a pass of their own (FINDINGS E18, A57).
+fn :: rd is module word String => Bool
+      rd is module word w =  (str contains w ".") and (not (str starts with w "__")) and (is lower ident (ident base name w)) and (not (is subscript ident (ident base name w)))
 
 fn :: rd is mark RExpr => Bool
       rd is mark (EOpMark _) =  True
@@ -5868,7 +5875,9 @@ fn :: rd combine String RExpr (RExpr, [RExpr]) => RExpr [RExpr]
 -- The reading of one expression in the scope of `ctx`, with its locals.
 -- A name read whole goes to its declaration by the tiers of the scope (rule 4).
 fn :: rd resolve String RModCtx => String
-      rd resolve name ctx =  default if empty (lookup scoped fn or field ctx name ctx) name
+      rd resolve name ctx =
+        | rd is module word name => default if empty (lookup mod fn or field ctx (ctx module of ctx (ident mod prefix name)) (ident base name name) ctx) name
+        | otherwise => default if empty (lookup scoped fn or field ctx name ctx) name
 
 -- The arguments of `echo` are read as one run of items (rule 4): a name takes its operands where it
 -- stands, and each read item is one value printed (`echo f x y` prints `f x`, then `y`). With an
@@ -5996,7 +6005,38 @@ fn :: rd piped hit of String [String] [RExpr] [String] [RArityEntry] [RRdHit] =>
 fn :: rd tab [RExpr] RModCtx [String] => [RArityEntry]
       rd tab items ctx locals =
         ws = collect expr list ident words set items NameMapEmpty
-        ((names in scope (arities for wset ws (ctx word trie ctx)) ctx) :: (arities for wset ws builtin arity trie)) filter (e => not ((rd entry is local e locals) or (rd entry is overload e)))
+        found = arities for wset ws (ctx word trie ctx)
+        tab = (names in scope found ctx) :: (rd qualified entries (rd dotted words (rd flatten items) []) found ctx) :: (arities for wset ws builtin arity trie)
+        tab filter (e => not ((rd entry is local e locals) or (rd entry is overload e)))
+
+-- A name written with its module reads by the templates of that module, as any name reads by the
+-- templates of its scope (ADR-0031 rules 2 and 3): `m.scale x by 2` is `scale _ by _` of `m` when
+-- `m` has it, and `geo.clamp 42 between 0 and 10` is the operator `clamp _ between _ and _` of `geo`
+-- (FR-COMP-012, FINDINGS A57). Each name of the program whose first word follows the module, and
+-- that the module has, is in the table as the module, a dot and the name. Up to 1.1.37 the words
+-- after it were joined while the joined name was in the module, locals included, with no template
+-- (`try consume mod words`, FINDINGS E18), and an operator of several parts was not found (A57).
+fn :: rd qualified entries [String] [RArityEntry] RModCtx => [RArityEntry]
+      rd qualified entries [] _ _ =  []
+      rd qualified entries (w:ws) found ctx =  (rd module entries (ident mod prefix w) (ident base name w) found ctx) :: (rd qualified entries ws found ctx)
+
+fn :: rd module entries String String [RArityEntry] RModCtx => [RArityEntry]
+      rd module entries m first found ctx =  (found filter (e => rd entry of module e m first ctx)) map (e => rd entry with module e m)
+
+fn :: rd entry of module RArityEntry String String RModCtx => Bool
+      rd entry of module (ArityEntry k v t) m first ctx =  ((rd first word (rd elems k v t)) == first) and ((lookup mod fn or field ctx (ctx module of ctx m) k ctx) != "")
+
+fn :: rd entry with module RArityEntry String => RArityEntry
+      rd entry with module (ArityEntry k v t) m =  ArityEntry (m + "." + k) v t
+
+-- The names written with their module among the items of a reading as the reader takes them
+-- (`rd flatten`: the head of an application is an item): `m.scale`, `geo.clamp`.
+fn :: rd dotted words [RExpr] [String] => [String]
+      rd dotted words [] acc =  acc
+      rd dotted words ((EVar w):rest) acc =
+        | rd is module word w => rd dotted words rest (acc :: [w])
+        | otherwise => rd dotted words rest acc
+      rd dotted words (_:rest) acc =  rd dotted words rest acc
 
 -- An overload of an operator (`op :: Vec * Int`, `op :: Complex + Complex`: docs/lang/spec.md,
 -- "Operator Overloading") is that operator for its types, not a name: the reading keeps the
@@ -6018,7 +6058,7 @@ fn :: rd entry is local RArityEntry [String] => Bool
         (rd word count es) == 1 and (list contains locals (rd first word es))
 
 fn :: ctx word trie RModCtx => RNameMap RPrepWord
-      ctx word trie (ModCtx _ _ _ _ _ _ _ _ _ _ _ trie) = trie
+      ctx word trie (ModCtx _ _ _ _ _ _ _ _ _ _ _ trie _) = trie
 
 -- The functions of the program by the name their module gives them, with
 -- their arity and template.
@@ -6387,7 +6427,7 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAl
         ffs0 = build single mod map field_map (build single mod map fn_map NameMapEmpty)
         ffs = mark collided multi collided_fields (mark collided multi collided_fns ffs0)
         all_scope = scope name entries s_fns
-        init_ctx = ModCtx [] [] [] tb ts cb cs fb flb fls ffs (build prep trie all_scope 0 NameMapEmpty)
+        init_ctx = ModCtx [] [] [] tb ts cb cs fb flb fls ffs (build prep trie all_scope 0 NameMapEmpty) NameMapEmpty
         ty_res = rewrite and merge types cached s_tys tnames "__none__" init_ctx [] init_ctx collided_types collided_fields aliases [] NameMapEmpty
         opq = (opaque names opq_decls s_tys collided_types collided_ctors collided_fields) :: (writable field owners s_tys collided_fields)
         exp_errs = opaque expand errors s_tys opq aliases init_ctx
@@ -7694,13 +7734,6 @@ fn :: package name cut String Int => String
 fn :: package name of String => String
       package name of dep =  package name cut dep (find sub dep "@" 0)
 
-fn :: declared names String Int Int Int [String] => [String]
-      declared names src pos end start acc =
-        | (pos <= 0) or (end < 0) or (pos >= end) => acc
-        | ((str char at src pos) == 34) and (start >= 0) => declared names src (pos + 1) end (0 - 1) (acc :: [package name of (str slice src start pos)])
-        | (str char at src pos) == 34 => declared names src (pos + 1) end (pos + 1) acc
-        | otherwise => declared names src (pos + 1) end start acc
-
 -- The entries of the list of `fn :: dependencies` (a version after `@` is cut).
 fn :: declared entries in String => [String]
       declared entries in src =
@@ -7708,7 +7741,8 @@ fn :: declared entries in String => [String]
         clause = find sub src "\n" sig
         open = find sub src "[" clause
         close = find sub src "]" open
-        declared names src (open + 1) close (0 - 1) []
+        | (open < 0) or (close <= (open + 1)) => []
+        | otherwise => (written texts (str slice src (open + 1) close)) map (d => package name of d)
 
 idem :: declared entries => [String]
         declared entries =  declared entries in (project build file)
