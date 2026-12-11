@@ -23,7 +23,8 @@
 #   - speed and memory: `parser.ridgun` of the compiler in at most 10 s and 1 GB of peak
 #     resident memory, with the same lines as the file;
 #   - neighbours: a text in `'…'` spanning lines with `fn ::` at column 0 stays whole, a
-#     function declared twice moves as one, an `op ::` takes its place by its calls.
+#     function declared twice moves as one, an `op ::` takes its place by its calls; a local
+#     named as a function is not a call of it (since 1.1.37, FINDINGS E27).
 # Run from the repository root:  sh tests/runtime/run-struct.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -250,6 +251,24 @@ fn :: main => ()
 RIDGUN_NEAR_EXPECTED
 timeout 60 "$ridgunc" struct near.ridgun > near.out 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && cmp -s near.out near.expected; then ok "a text over lines stays whole, a function declared twice moves as one, op :: is ordered"; else bad "neighbours: status $rc, diff: $(diff near.expected near.out | head -20)"; fi
+
+# ── neighbours: a local named as a function is not a call of it (FINDINGS E27) ──
+# `other` binds a local `count`, and the function `count` is used by nobody: it is not ordered before
+# `other` (up to 1.1.36 the walk of struct counted the local as a call, and moved `count` up).
+cat > local.ridgun <<'RIDGUN_LOCAL'
+fn :: main => ()
+      main =  echo (other 3)
+
+fn :: other Int => Int
+      other n =
+        count = n + 1
+        count * 2
+
+fn :: count Int => Int
+      count n =  n + 1
+RIDGUN_LOCAL
+timeout 60 "$ridgunc" struct local.ridgun > local.out 2>&1; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(grep '^fn ::' local.out | tr '\n' '|')" = "fn :: other Int => Int|fn :: main => ()|fn :: count Int => Int|" ]; then ok "a local named as a function is not a call of it"; else bad "local named as a function: status $rc, $(grep '^fn ::' local.out | tr '\n' '|')"; fi
 
 # ── speed and memory: parser.ridgun ─────────────────────────
 src="$repo/src/main/ridgun/lib/parser.ridgun"

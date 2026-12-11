@@ -1,0 +1,16 @@
+-- @tests TS-COMP-042
+-- aspect: errors
+-- case: `a, b = three n` takes a result of 3 values apart as 2 names: the build stops at the place of `three n`; up to 1.1.36 it built and dropped the third value
+-- source: FINDINGS A117; docs/lang/spec.md (sequences: a fixed number of values)
+-- expect-build-error: main.ridgun:12:16 in function 'total': a result of 3 values is taken apart as 2 names
+
+fn :: three Int => Int Int Int
+      three n =  (n, n + 1, n + 2)
+
+fn :: total Int => Int
+      total n =
+        a, b = three n
+        a + b
+
+fn :: main => ()
+      main =  echo (total 1)

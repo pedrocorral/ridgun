@@ -1,0 +1,10 @@
+-- @tests TS-COMP-042
+-- aspect: errors
+-- case: `echo ch` with `ch = new channel`: a channel lives on other threads and has no text (up to 1.1.36 `echo` wrote an address of memory)
+-- source: FINDINGS A112; docs/lang/spec.md (`echo`, what has a text)
+-- expect-build-error: main.ridgun:10:9 in function 'main': a value of type 'Channel' has no text
+
+fn :: main => ()
+      main =
+        ch = new channel
+        echo ch

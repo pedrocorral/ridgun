@@ -1,0 +1,11 @@
+-- @tests TS-COMP-005
+-- aspect: errors, result
+-- case: `inc * = 1` has a sign where a parameter stands: a syntax error that names it; up to 1.1.36 the sign was read as `_` and the program built and printed 1
+-- source: FINDINGS E22; ADR-0034
+-- expect-build-error: main.ridgun:8:11: '*' cannot be a pattern
+
+fn :: inc Int => Int
+      inc * =  1
+
+fn :: main => ()
+      main =  echo (inc 4)

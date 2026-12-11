@@ -1,0 +1,22 @@
+-- @tests TS-COMP-042
+-- aspect: errors, context
+-- case: `shapes.Bx`, a type written with its module that the module does not declare, stops the build at the declaration of the function (up to 1.1.36 it built)
+-- source: FINDINGS A107
+-- expect-build-error: in function 'open': the type 'shapes.Bx' is declared nowhere
+
+module :: shapes
+
+type Box = Box Int
+
+fn :: unbox Box => Int
+      unbox (Box n) =  n
+
+module :: main
+
+import shapes
+
+fn :: open shapes.Bx => Int
+      open b =  unbox b
+
+fn :: main => ()
+      main =  echo (open (Box 2))

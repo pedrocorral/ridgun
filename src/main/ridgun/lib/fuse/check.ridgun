@@ -33,6 +33,9 @@ fn :: fuse check done [RFuseTok] String [String] (RType, [RTypeError]) [RTypeErr
           | fuse scatters toks => TyUnit
           | fuse reduces toks => elem ->
             | TyReal => TyReal
+            -- elements whose type is not known are said by the walk, and the result is not known
+            -- either: no second error where it is used (FINDINGS E29, A106)
+            | TyUnknown => TyUnknown
             | otherwise => TyInt
           | nout == 0 => tensor_ty
           | otherwise => TyTuple (fuse repeat ty tensor_ty nout [])
@@ -55,14 +58,30 @@ fn :: fuse result dims [RFuseTok] [RType] String => [String]
 -- The kind of number an element type is: "R" a Real, "N" an integer of 64 bits, the type name for the
 -- packed ones, "" when it is not a number. A number that has not met a tensor yet is `?i` (an Int),
 -- `?r` (a Real) or `#n` (the integer n written in the expression).
+-- A tensor whose element type is not known (a parameter typed `Tensor`) is in no class: the code of
+-- what reads its elements depends on that type, which a tensor does not carry at run time (FR-COMP-020
+-- §7). Up to 1.1.36 it was read as `N` (64-bit integers), and a tensor of `Real` gave the bits of its
+-- numbers (FINDINGS E29).
 fn :: fuse elem class RType => String
       fuse elem class TyReal =  "R"
       fuse elem class TyInt =  "N"
-      fuse elem class (TyUnknown) =  "N"
       fuse elem class (TyVar "U8") =  "U8"
       fuse elem class (TyVar "U16") =  "U16"
       fuse elem class (TyVar "U32") =  "U32"
       fuse elem class _ =  ""
+
+-- What needs tensors of numbers and got another one says which: a tensor whose element type is not
+-- known asks for that type (FR-COMP-020 §7, FINDINGS E29).
+fn :: numbers needed message String RType => String
+      numbers needed message what TyUnknown =  unknown elem message what
+      numbers needed message what e =  what + " needs tensors of numbers, got a tensor of " + (rtype to str e)
+
+fn :: unknown elem message String => String
+      unknown elem message what =  what + " needs the element type of the tensor, and it is not known here: write it in the type of the tensor, as in 'Tensor[Int * n]'"
+
+fn :: is unknown elem tensor RType => Bool
+      is unknown elem tensor (TyTensor TyUnknown _) =  True
+      is unknown elem tensor _ =  False
 
 -- The element type `as U8` and the like give (the digit of the kind: fuse.ll).
 fn :: fuse kind elem Int => RType
@@ -107,7 +126,7 @@ fn :: fuse number text RType => String
 fn :: fuse number errs RType RType String => [RTypeError]
       fuse number errs elem num fn_name =
         | (fuse elem class elem) == "R" and not (fuse number is real num) => [TypeError fn_name ("element-wise operator on a tensor of Real needs a Real, got " + (fuse number text num))]
-        | (fuse elem class elem) != "R" and (fuse number is real num) => [TypeError fn_name "element-wise operator on a tensor of integers needs an Int, got Real"]
+        | (fuse elem class elem) != "R" and (fuse elem class elem) != "" and (fuse number is real num) => [TypeError fn_name "element-wise operator on a tensor of integers needs an Int, got Real"]
         | otherwise => []
 
 fn :: fuse op symbol Int => String
@@ -154,7 +173,7 @@ fn :: fuse first res RType RType => RType
 fn :: fuse walk [RFuseTok] [RType] [RType] [(Int, RType)] RType String [RTypeError] => RType [RTypeError]
       fuse walk [] _ stack _ res _ errs =  (fuse walk result res stack, errs)
       fuse walk ((FtTensor subs):ts) ((TyTensor e d):tys) stack vals res fn_name errs =
-        | (fuse elem class e) == "" => fuse walk ts tys ([e] :: stack) vals res fn_name (errs :: [TypeError fn_name ("element-wise operator needs tensors of numbers, got a tensor of " + (rtype to str e))])
+        | (fuse elem class e) == "" => fuse walk ts tys ([e] :: stack) vals res fn_name (errs :: [TypeError fn_name (numbers needed message "element-wise operator" e)])
         | otherwise => fuse walk ts tys ([e] :: stack) vals res fn_name errs
       fuse walk ((FtTensor subs):ts) (ty:tys) stack vals res fn_name errs =
         fuse walk ts tys ([TyInt] :: stack) vals res fn_name (errs :: [TypeError fn_name ("subscripts '" + subs + "' need a tensor, got " + (rtype to str ty))])
@@ -167,13 +186,13 @@ fn :: fuse walk [RFuseTok] [RType] [RType] [(Int, RType)] RType String [RTypeErr
       fuse walk ((FtOp id):ts) tys (b:a:stack) vals res fn_name errs =
         fuse walk ts tys ([fuse op elem a b] :: stack) vals res fn_name (errs :: (fuse op errs id a b fn_name))
       fuse walk (FtGather:ts) ((TyTensor e d):tys) (idx:stack) vals res fn_name errs =
-        | (fuse elem class e) == "" => fuse walk ts tys ([e] :: stack) vals res fn_name (errs :: [TypeError fn_name ("element-wise operator needs tensors of numbers, got a tensor of " + (rtype to str e))])
+        | (fuse elem class e) == "" => fuse walk ts tys ([e] :: stack) vals res fn_name (errs :: [TypeError fn_name (numbers needed message "element-wise operator" e)])
         | (fuse elem class idx) == "R" or (fuse number is real idx) => fuse walk ts tys ([e] :: stack) vals res fn_name (errs :: [TypeError fn_name "an element-wise index needs tensors of integers, got a tensor of Real"])
         | otherwise => fuse walk ts tys ([e] :: stack) vals res fn_name errs
       fuse walk (FtGather:ts) (ty:tys) (_:stack) vals res fn_name errs =
         fuse walk ts tys ([TyInt] :: stack) vals res fn_name (errs :: [TypeError fn_name ("an element-wise index needs a tensor to read, got " + (rtype to str ty))])
       fuse walk (FtScatter:ts) ((TyTensor e d):tys) (idx:val:stack) vals res fn_name errs =
-        | (fuse elem class e) == "" => fuse walk ts tys stack vals res fn_name (errs :: [TypeError fn_name ("element-wise operator needs tensors of numbers, got a tensor of " + (rtype to str e))])
+        | (fuse elem class e) == "" => fuse walk ts tys stack vals res fn_name (errs :: [TypeError fn_name (numbers needed message "element-wise operator" e)])
         | (fuse elem class idx) == "R" or (fuse number is real idx) => fuse walk ts tys stack vals res fn_name (errs :: [TypeError fn_name "an element-wise index needs tensors of integers, got a tensor of Real"])
         | fuse is number val => fuse walk ts tys stack vals res fn_name (errs :: (fuse number errs e val fn_name))
         | (fuse elem class val) != (fuse elem class e) => fuse walk ts tys stack vals res fn_name (errs :: [TypeError fn_name ("cannot store elements of " + (rtype to str val) + " in a tensor of " + (rtype to str e) + " by index")])

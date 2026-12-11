@@ -158,9 +158,10 @@ fn :: llvm unroll clear locals Int Int Int [String] => String
 
 -- ── RNativeInstr => LLVM IR Instruction Emitter ─────────────
 
+-- The word of the Bool of a raw 0 (False) or other (True).
 fn :: llvm bool tag Int => Int
-      llvm bool tag 0   =  2
-      llvm bool tag _   =  6
+      llvm bool tag 0   =  false word
+      llvm bool tag _   =  true word
 
 -- ── Real tensor element reads (FR-COMP-020 §2) ───────────────
 -- A tensor element is a raw 64-bit word, and `NIndex` returns it as an
@@ -247,7 +248,7 @@ fn :: llvm site drops [RNativeInstr] Int Int => Int
       llvm site drops (ins:rest) num_slots acc =  ins ->
         | NClearLocals a b and b > a => llvm site drops rest num_slots (acc + (b - a))
         | NTailCall _ _ => llvm site drops rest num_slots (acc + num_slots)
-        | NTailCallFn f _ c _ and (llvm reg form f c) => llvm site drops rest num_slots (acc + num_slots)
+        | NTailCallFn _ _ _ _ => llvm site drops rest num_slots (acc + num_slots)
         | otherwise => llvm site drops rest num_slots acc
 
 -- The instructions of a site, written out or through the runtime as `llvm unroll sites` decided.
@@ -257,14 +258,14 @@ fn :: llvm frame site RNativeInstr Int Int Int Bool => String
       llvm frame site (NTailCallFn fid s c _) step num_slots rodata_len unroll =  llvm tail call fn fid s c step num_slots rodata_len unroll
       llvm frame site ins step num_slots rodata_len _ =  emit llvm instr ins step num_slots rodata_len
 
+-- `NTailCallFn`: the register form with `llvm tail teardown`. Which call jumps is decided once,
+-- before any back end (`tail call jumps`, FINDINGS E16): the callee is a function of the program,
+-- so it has the register form.
 fn :: llvm tail call fn Int Int Int Int Int Int Bool => String
-      llvm tail call fn fid start_slot count step num_slots rodata_len unroll =
-        | llvm reg form fid count =>
-          load_ir = llvm load call args start_slot 0 count step []
-          arg_list = llvm call arg list 0 count step []
-          load_ir + (llvm tail teardown num_slots step unroll) + "  %r_{step} = tail call tailcc i64 @__rg_fn_{fid}_reg(" + arg_list + ")\n  ret i64 %r_{step}\ndead_{step}:\n"
-        | otherwise =>
-          (emit llvm instr (NCallFn fid start_slot count) step num_slots rodata_len) + (emit llvm instr NReturn step num_slots rodata_len)
+      llvm tail call fn fid start_slot count step num_slots _ unroll =
+        load_ir = llvm load call args start_slot 0 count step []
+        arg_list = llvm call arg list 0 count step []
+        load_ir + (llvm tail teardown num_slots step unroll) + "  %r_{step} = tail call tailcc i64 @__rg_fn_{fid}_reg(" + arg_list + ")\n  ret i64 %r_{step}\ndead_{step}:\n"
 
 fn :: llvm clear locals Int Int Int Bool => String
       llvm clear locals start_slot end_slot step unroll =
@@ -318,7 +319,7 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
       emit llvm instr (NJumpIfNonZero lid) step _ _ =
         "  %a_{step} = load i64, ptr %acc, align 8\n  %c_{step} = icmp ne i64 %a_{step}, 0\n  br i1 %c_{step}, label %L_{lid}, label %next_{step}\nnext_{step}:\n"
       emit llvm instr (NLoadImmInt n) _ _ _ =
-        tagged = (n * 2) + 1
+        tagged = int word n
         "  store i64 {tagged}, ptr %acc, align 8\n"
       emit llvm instr (NLoadImmRaw raw) _ _ _ =
         "  store i64 {raw}, ptr %acc, align 8\n"
@@ -346,7 +347,7 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
         "  %a_{step} = load i64, ptr %acc, align 8\n  %r_{step} = call i64 @__rg_fast_drop_val(i64 %a_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NClearLocals start_slot end_slot) step _ _ =  llvm clear locals start_slot end_slot step False
       emit llvm instr (NMatchInt slot n) step _ _ =
-        tagged = (n * 2) + 1
+        tagged = int word n
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %c_{step} = icmp eq i64 %v_{step}, {tagged}\n  %r_{step} = zext i1 %c_{step} to i64\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NMatchReal slot off len) step _ rodata_len =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %p_{step} = getelementptr inbounds i8, " + (llvm text ref off len) + "\n  %r_{step} = call i64 @__rg_rt_match_real(i64 %v_{step}, ptr %p_{step}, i64 {len})\n  store i64 %r_{step}, ptr %acc, align 8\n"
@@ -362,15 +363,14 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
       emit llvm instr (NMatchTuple slot arity) step _ _ =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_rt_match_tuple(i64 %v_{step}, i64 {arity})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NIsPrim slot PrimInt) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = and i64 %v_{step}, 1\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = and i64 %v_{step}, {int tag mask}\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NIsPrim slot PrimBool) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %m_{step} = and i64 %v_{step}, -5\n  %c_{step} = icmp eq i64 %m_{step}, 2\n  %r_{step} = zext i1 %c_{step} to i64\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NIsPrim slot PrimText) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_match_heap_tag(i64 %v_{step}, i32 1)\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NIsPrim slot PrimReal) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_match_heap_tag(i64 %v_{step}, i32 0)\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NIsPrim slot PrimTensor) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_match_heap_tag(i64 %v_{step}, i32 5)\n  store i64 %r_{step}, ptr %acc, align 8\n"
+        keep = (0 - 1) - bool mask
+        f = false word
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %m_{step} = and i64 %v_{step}, {keep}\n  %c_{step} = icmp eq i64 %m_{step}, {f}\n  %r_{step} = zext i1 %c_{step} to i64\n  store i64 %r_{step}, ptr %acc, align 8\n"
+      -- A type on the heap: its heap tag (`heap tag of prim`).
+      emit llvm instr (NIsPrim slot p) step _ _ =
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %r_{step} = call i64 @__rg_match_heap_tag(i64 %v_{step}, i32 {heap tag of prim p})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NMatchAdt slot off len arity) step _ rodata_len =
         "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {slot}\n  %v_{step} = load i64, ptr %s_{step}, align 8\n  %p_{step} = getelementptr inbounds i8, " + (llvm text ref off len) + "\n  %r_{step} = call i64 @__rg_match_adt_fast(i64 %v_{step}, ptr %p_{step}, i64 {len}, i64 {arity})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NListHead slot) step _ _ =
@@ -473,12 +473,12 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
           load_ir + "  %r_{step} = call tailcc i64 @__rg_fn_{fid}_reg(" + arg_list + ")\n  store i64 %r_{step}, ptr %acc, align 8\n"
         | otherwise =>
           "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %r_{step} = call i64 @__rg_fn_{fid}(ptr %s_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NCallBuiltin 105 start_slot 2) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %t_{step} = getelementptr inbounds i64, ptr %s_{step}, i64 1\n  %iv_{step} = load i64, ptr %s_{step}, align 8\n  %tv_{step} = load i64, ptr %t_{step}, align 8\n  store i64 0, ptr %s_{step}, align 8\n  store i64 0, ptr %t_{step}, align 8\n  %r_{step} = call i64 @__rg_u8_get1(i64 %tv_{step}, i64 %iv_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
-      emit llvm instr (NCallBuiltin 106 start_slot 3) step _ _ =
-        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %v_{step} = getelementptr inbounds i64, ptr %s_{step}, i64 1\n  %t_{step} = getelementptr inbounds i64, ptr %s_{step}, i64 2\n  %iv_{step} = load i64, ptr %s_{step}, align 8\n  %vv_{step} = load i64, ptr %v_{step}, align 8\n  %tv_{step} = load i64, ptr %t_{step}, align 8\n  store i64 0, ptr %s_{step}, align 8\n  store i64 0, ptr %v_{step}, align 8\n  store i64 0, ptr %t_{step}, align 8\n  call void @__rg_u8_set1(i64 %tv_{step}, i64 %iv_{step}, i64 %vv_{step})\n  store i64 0, ptr %acc, align 8\n"
-      -- The registry says how each number is called (`builtin owner`, ADR-0032 rule 1).
-      emit llvm instr (NCallBuiltin b_id start_slot count) step _ _ =  llvm builtin call (builtin owner b_id) b_id start_slot count step
+      -- The registry says how each number is called (`builtin owner`, ADR-0032 rule 1); the byte of a
+      -- byte tensor read or written in place is written out (`llvm u8 get site`, `llvm u8 set site`).
+      emit llvm instr (NCallBuiltin b_id start_slot count) step _ _ =
+        | b_id == (call number "u8_tensor_get") and count == 2 => llvm u8 get site start_slot step
+        | b_id == (call number "u8_tensor_set") and count == 3 => llvm u8 set site start_slot step
+        | otherwise => llvm builtin call (builtin owner b_id) b_id start_slot count step
       emit llvm instr (NCallIndirect1 fn_slot arg_slot) step _ _ =
         "  %fs_{step} = getelementptr inbounds i64, ptr %frame, i64 {fn_slot}\n  %fv_{step} = load i64, ptr %fs_{step}, align 8\n  %as_{step} = getelementptr inbounds i64, ptr %frame, i64 {arg_slot}\n  %r_{step} = call i64 @__rg_rt_call_indirect1(i64 %fv_{step}, ptr %as_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
       emit llvm instr (NCallIndirect2 fn_slot start_slot) step _ _ =
@@ -488,13 +488,21 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
       emit llvm instr NReturn step _ _ =
         "  br label %epilogue_exit\ndead_{step}:\n"
 
-fn :: llvm eq answer Int Bool => Int
-      llvm eq answer 5 True =  6
-      llvm eq answer 5 False =  2
-      llvm eq answer _ True =  2
-      llvm eq answer _ False =  6
+-- The byte of a byte tensor in place: `u8_tensor_get` of one index, `u8_tensor_set` of one index and a
+-- value (up to 1.1.36 two clauses of `emit llvm instr` that named the numbers 105 and 106, FINDINGS E11).
+fn :: llvm u8 get site Int Int => String
+      llvm u8 get site start_slot step =
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %t_{step} = getelementptr inbounds i64, ptr %s_{step}, i64 1\n  %iv_{step} = load i64, ptr %s_{step}, align 8\n  %tv_{step} = load i64, ptr %t_{step}, align 8\n  store i64 0, ptr %s_{step}, align 8\n  store i64 0, ptr %t_{step}, align 8\n  %r_{step} = call i64 @__rg_u8_get1(i64 %tv_{step}, i64 %iv_{step})\n  store i64 %r_{step}, ptr %acc, align 8\n"
 
--- `yes` and `no`: the raw True (6) and False (2) in the order of the operation (5: ==, 6: !=).
+fn :: llvm u8 set site Int Int => String
+      llvm u8 set site start_slot step =
+        "  %s_{step} = getelementptr inbounds i64, ptr %frame, i64 {start_slot}\n  %v_{step} = getelementptr inbounds i64, ptr %s_{step}, i64 1\n  %t_{step} = getelementptr inbounds i64, ptr %s_{step}, i64 2\n  %iv_{step} = load i64, ptr %s_{step}, align 8\n  %vv_{step} = load i64, ptr %v_{step}, align 8\n  %tv_{step} = load i64, ptr %t_{step}, align 8\n  store i64 0, ptr %s_{step}, align 8\n  store i64 0, ptr %v_{step}, align 8\n  store i64 0, ptr %t_{step}, align 8\n  call void @__rg_u8_set1(i64 %tv_{step}, i64 %iv_{step}, i64 %vv_{step})\n  store i64 0, ptr %acc, align 8\n"
+
+fn :: llvm eq answer Int Bool => Int
+      llvm eq answer 5 b =  bool word b
+      llvm eq answer _ b =  bool word (not b)
+
+-- `yes` and `no`: the words of True and False in the order of the operation (5: ==, 6: !=).
 fn :: llvm text eq peek Int Int Int Int String => String
       llvm text eq peek a b bop step slow =
         yes = llvm eq answer bop True
@@ -512,13 +520,13 @@ fn :: llvm field len peek Int Int Int => String
 fn :: emit llvm instr list [RNativeInstr] Int Int Int Bool [String] => [String]
       emit llvm instr list [] _ _ _ _ acc = list reverse acc
       emit llvm instr list (ins:rest) step num_slots rodata_len unroll acc =  (ins, rest) ->
-        -- `str_len v` of a local (clone, store, builtin 10): the length is read from the local
+        -- `str_len v` of a local (clone, store, `str_len`): the length is read from the local
         -- where it is. A value that is not a plain text goes to the builtin through `%pk_tmp`,
         -- a slot of its own: a pointer into `%frame` given to a call keeps the whole frame in
         -- memory. Why:
         -- the clone and the drop inside the builtin were two calls of the runtime, 10 ns for a
         -- question that reads one number (Vonkeep, item 14, 2026-11-24).
-        | ((NCloneSlot v), ((NStoreSlot t):((NCallBuiltin 10 t2 n):rest5))) and t == t2 =>
+        | ((NCloneSlot v), ((NStoreSlot t):((NCallBuiltin len_b t2 n):rest5))) and t == t2 and len_b == (call number "str_len") =>
           emit llvm instr list rest5 (step + 3) num_slots rodata_len unroll ([llvm str len peek v step] :: acc)
         -- `a == b` and `a != b` of two locals (clone, store, clone, operation 5 or 6): two plain
         -- texts are compared where they are (`rg_equal` leaves both alone); any other pair
@@ -536,10 +544,10 @@ fn :: emit llvm instr list [RNativeInstr] Int Int Int Bool [String] => [String]
         | ((NAdtField r idx), ((NStoreSlot a):((NMoveSlot a2):((NStoreSlot scr):((NPeekSlot scr2):((NStoreSlot a3):rest3)))))) and a == a2 and a == a3 and scr == scr2 and idx >= 0 and r != a and r != scr =>
           slow = (emit llvm instr (NAdtField r idx) step num_slots rodata_len) + (emit llvm instr (NStoreSlot a) (step + 1) num_slots rodata_len) + (emit llvm instr (NMoveSlot a) (step + 2) num_slots rodata_len) + (emit llvm instr (NStoreSlot scr) (step + 3) num_slots rodata_len) + (emit llvm instr (NPeekSlot scr) (step + 4) num_slots rodata_len) + (emit llvm instr (NStoreSlot a) (step + 5) num_slots rodata_len)
           emit llvm instr list rest3 (step + 6) num_slots rodata_len unroll ([llvm field lend r idx a scr step slow] :: acc)
-        -- `str_len (field r)` of a local record (field, store, builtin 10): the field is read
+        -- `str_len (field r)` of a local record (field, store, `str_len`): the field is read
         -- without a new hold and its length where it is; a field that is not a plain text goes
         -- to the builtin through `%pk_tmp` (17 ns to the cost of a number field).
-        | ((NAdtField r idx), ((NStoreSlot t):((NCallBuiltin 10 t2 n):rest2))) and t == t2 and idx >= 0 =>
+        | ((NAdtField r idx), ((NStoreSlot t):((NCallBuiltin len_b t2 n):rest2))) and t == t2 and idx >= 0 and len_b == (call number "str_len") =>
           emit llvm instr list rest2 (step + 3) num_slots rodata_len unroll ([llvm field len peek r idx step] :: acc)
         | otherwise =>
           line = llvm frame site ins step num_slots rodata_len unroll
@@ -658,7 +666,7 @@ fn :: llvm escape rodata String => String
 fn :: llvm tail targets in [RNativeInstr] [Int] => [Int]
       llvm tail targets in [] acc = acc
       llvm tail targets in (nativeinstr:rest) acc =  nativeinstr ->
-        | NTailCallFn f _ c _ and (llvm reg form f c) => llvm tail targets in rest ([f] :: acc)
+        | NTailCallFn f _ _ _ => llvm tail targets in rest ([f] :: acc)
         | otherwise => llvm tail targets in rest acc
 
 fn :: llvm tail targets [RNativeFn] [Int] => [Int]

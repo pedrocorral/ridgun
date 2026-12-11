@@ -13,6 +13,7 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `alternatives.md` | `src/main/ridgun/lib/alternatives.ridgun` | 25 | Alternatives on the parameters of a function are its clauses: the one rule for the lowering, `--strict` and `stable format` (FR-COMP-038 Alternatives 12) |
 | `builtins.md` | `src/main/ridgun/lib/builtins.ridgun` | 21 | The one registry of the built-ins (ADR-0033): the functions with their arity, the types, the constructors, the internal forms and the words of the grammar |
 | `target.md` | `src/main/ridgun/lib/target.ridgun` | 9 | The one description of each target (ADR-0032 rule 4): its system and processor (`sys os`, `sys arch`), the file the build writes, the LLVM triple and layout. |
+| `rtentries.md` | `src/main/ridgun/lib/rtentries.ridgun` | 17 | The numbers of the entries of the runtime that the back ends call: the slots of the jump table of x86-64 and ARM64, the exports of WebAssembly (FINDINGS E12) |
 | `names.md` | `src/main/ridgun/lib/names.ridgun` | 13 | The one map from a name to a value (`RNameMap V`, a level tree in the order of the texts of the names): every set and map by name of the compiler |
 | `parser.md` | `src/main/ridgun/lib/parser.ridgun` | 1 291 | Tokens to the program: declarations, expressions, modules and imports, libraries, the prelude, `arch ::` and `idem ::`, the step that repeats and its report (`ridgunc steps`), the loops that write in place and ask |
 | `typecheck.md` | `src/main/ridgun/lib/typecheck.ridgun` | 436 | Types, the strict mode, tensor facts |
@@ -21,13 +22,13 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `names-inventory.md` | `src/main/ridgun/lib/parser.ridgun` | – | The special cases of how the words of a body are read as names, one row each, and the three rules that replace them (2026-12-08, 1.1.25; FINDINGS A61, A62) |
 | `backend-inventory.md` | `src/main/ridgun/lib/llvm.ridgun` and the other backends | – | The special cases of the backends, one row each, and the ADR-0032 rule that replaces each (2026-12-08, 1.1.25) |
 | `analyzer.md` | `src/main/ridgun/lib/analyzer.ridgun` | 101 | Parallel safety, moves, cost tiers |
-| `compiler.md` | `src/main/ridgun/lib/compiler.ridgun` | 961 | Lowering to native instructions, memory passes (borrow, move, shared rebuilds), reachability, build drivers, fused loops, processor operations |
+| `compiler.md` | `src/main/ridgun/lib/compiler.ridgun` | 959 | Lowering to native instructions, memory passes (borrow, move, shared rebuilds), reachability, build drivers, fused loops, processor operations |
 | `fuse.md` | `src/main/ridgun/lib/fuse/` (5 files) | 291 | Fused loops over tensors (FR-COMP-031, FR-COMP-036): the module `fuse`, one file for each phase (1.1.18, ADR-0026) |
 | `llvm.md` | `src/main/ridgun/lib/llvm.ridgun` | 221 | Native instructions to LLVM IR; the build script and its cache of objects |
-| `x86_64.md` | `src/main/ridgun/lib/x86_64.ridgun` | 164 | The pure x86-64 encoder and the old runtime blob |
-| `arm64.md` | `src/main/ridgun/lib/arm64.ridgun` | 55 | The ARM64 encoder |
-| `wasm.md`, `wasm32.md` | `src/main/ridgun/lib/wasm.ridgun`, `wasm32.ridgun` | 29, 78 | The WebAssembly back end |
-| `elf64.md`, `macho64.md`, `pe64.md` | the three writers of executables | 26, 30, 49 | The file an executable is written into |
+| `x86_64.md` | `src/main/ridgun/lib/x86_64.ridgun` | 175 | The pure x86-64 encoder and the old runtime blob |
+| `arm64.md` | `src/main/ridgun/lib/arm64.ridgun` | 76 | The ARM64 encoder |
+| `wasm.md`, `wasm32.md` | `src/main/ridgun/lib/wasm.ridgun`, `wasm32.ridgun` | 27, 78 | The WebAssembly back end |
+| `elf64.md`, `macho64.md`, `pe64.md` | the three writers of executables | 45, 30, 49 | The file an executable is written into |
 | `formatter.md` | `src/main/ridgun/lib/formatter.ridgun` | 97 | `stable format` |
 | `structure.md` | `src/main/ridgun/lib/structure.ridgun` | 99 | `ridgunc struct`: the functions of a file in an order of definition |
 | `timing.md` | `src/main/ridgun/lib/timing.ridgun` | 3 | `--timings` |

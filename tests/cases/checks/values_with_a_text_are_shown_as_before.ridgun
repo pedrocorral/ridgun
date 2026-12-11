@@ -1,0 +1,19 @@
+-- @tests TS-COMP-042
+-- aspect: neighbours, result
+-- case: what has a text is shown as before: the result of a call of a function, a list, a tuple, `Some`, a value of a declared type with a parameter, a string with a value in it
+-- source: FINDINGS A112
+-- expect-output:
+--   3 [1, 2] (1, a) (Some 3)
+--   (Box 4) n is 5
+
+type Box T = Box T
+
+fn :: add Int Int => Int
+      add a b =  a + b
+
+fn :: main => ()
+      main =
+        f = add 1
+        echo (f 2) [1, 2] (1, "a") (Some 3)
+        n = f 4
+        echo (Box 4) "n is {n}"

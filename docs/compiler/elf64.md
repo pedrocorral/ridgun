@@ -58,7 +58,8 @@ Builds page 0 and the whole image, and writes the executable file.
 | `build elf64 ehdr kind` | 91 | Gives the 64 bytes of the ELF header: 64-bit, little-endian, the given `e_type` and machine, the given entry, program headers at offset 64, one program header of 56 bytes, no section header. | |
 | `build elf64 ehdr` | 96 | The same with `e_type` 2 (executable). | |
 | `build elf64 phdr` | 99 | Gives the 56 bytes of the one program header: type 1 (load), flags 7 (read, write, execute), file offset 0, address 0x400000, file size `total_filesz`, memory size `total_filesz + 131072`, alignment 4096. | The 131072 extra bytes (128 KiB) of zero memory follow the file in memory. |
-| `build elf64 page0 kind` | 113 | Gives the 4096 bytes of page 0: the ELF header with entry 4198400 (0x401000), the program header, 8 zero bytes, the four pointers (main, spawn, call2, binop), 3936 zero bytes. | The pointers are at file offset 128, address 0x400080. Must agree with `@__rg_page0` and the linker script in `llvm.ridgun`, and with the runtimes that read 0x400080. |
+| `image text vaddr` | 116 | 4198400 (0x401000): the address of the first byte of the text of every image the compiler writes (ELF, PE, Mach-O): the jump table of the runtime begins there, and the program's code comes after the runtime. | Up to 1.1.36 the number was written in nine places of five files (FINDINGS E12). |
+| `build elf64 page0 kind` | 119 | Gives the 4096 bytes of page 0: the ELF header with entry 4198400 (0x401000), the program header, 8 zero bytes, the four pointers (main, spawn, call2, binop), 3936 zero bytes. | The pointers are at file offset 128, address 0x400080. Must agree with `@__rg_page0` and the linker script in `llvm.ridgun`, and with the runtimes that read 0x400080. |
 | `build elf64 page0` | 122 | The same with `e_type` 2. | |
 | `build elf64 image kind` | 151 | Gives the bytes of the image: page 0, the runtime bytes, the code bytes, the rodata bytes. The file size written in the header is `4096 + rt_len + code_len + rodata length`. | `rt_len` and `code_len` are passed by the caller; `code_len` must be the length of `code_bytes` (for x86-64 it includes the 16 lock bytes). |
 | `build elf64 image` | 159 | The same with `e_type` 2 (executable). | |
@@ -66,14 +67,38 @@ Builds page 0 and the whole image, and writes the executable file.
 | `check chmod status` | 167 | Gives 0 for status 0, else 1. | Also used by `finish llvm link` in `llvm.ridgun`. |
 | `write elf64 executable` | 171 | Writes the bytes to the output file with `write bytes`, sets its mode to 493 (0755) with `sys chmod`, and gives 0 or 1. | The result of `write bytes` is not checked. |
 
-Functions documented: 25
+Functions documented: 44
+
+## The words of the values (ADR-0032, FINDINGS E13)
+Every value is a 64-bit word: an Int n is 2n + 1, a Bool 2 or 6, Unit 0, any other word the address of a heap object whose first word holds its heap tag. The lowering and every back end write these words, and the immediates that test them, by these functions; the runtime of IR reads them (src/main/runtime/core/value.ll). Why: up to 1.1.36 each back end wrote the numbers, and the ARM64 back end read the wrong bit of a Bool (`as bool`, `not`) and compared the wrong register in its test of a type on the heap. Not chosen: a table of numbers in each back end (the fault), or the runtime as the only place (the encoders write immediates before any runtime runs).
+
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `word bit` | 199 | 2^k. | |
+| `int tag bit` | 203 | 0: the bit an Int sets in its word. | |
+| `int tag mask` | 206 | 1. | |
+| `int word` | 209 | The word of the Int n: 2n + 1. | |
+| `int not mask` | 213 | -2: every bit but the tag; the complement of an Int (`not`) is its word xor this mask, and keeps the tag. | |
+| `false word` | 216 | 2: the word of False. | |
+| `bool bit` | 219 | 2: the bit that tells True from False. | |
+| `bool mask` | 222 | 4 (2^`bool bit`). | |
+| `true word` | 225 | 6: `false word` + `bool mask`. | |
+| `bool word` | 228 | The word of a Bool. | |
+| `unit word` | 232 | 0: Unit, and a slot that holds nothing. | |
+| `heap pointer bits` | 235 | 3: the low bits that are clear in the address of a heap object. | |
+| `heap pointer mask` | 238 | 7. | |
+| `number heap tag` | 243 | 0: a Real, or an Int too large for a tagged word. | |
+| `text heap tag` | 246 | 1. | |
+| `list heap tag` | 249 | 2: a List (a GenTensor). | |
+| `tensor heap tag` | 252 | 5: a numeric tensor. | |
+| `heap tag of prim` | 256 | The heap tag of a primitive type on the heap (Text, Real, Tensor); -1 for another. | |
 
 ## The codes the runtime routines read (ADR-0032 rule 3)
 Since 1.1.31 a native instruction means one operation. Up to 1.1.30 several operations were one instruction chosen by a negative or large argument (`NMatchAdt _ _ _ -3`, `NAdtField _ -10`, `NIndex _ _ -1`, `NHadamard 1000+k`, `NCallBuiltin 10000+id`, `NLoadAdt0 -2 0`), and every back end decoded the numbers again. Now each is its own instruction: `NIsPrim slot kind`, `NWord1Len`, `NWord2Len`, `NTensorDim slot k`, `NIndexBorrowed base idx k`, `NTryCpuOp unit slot count`, `NFused kinds slot off len`, `NCallRuntime id slot count`, `NSysOs`, `NSysArch`; `NGtConv` takes a kind (`RGtConv`) and `NEinsumReal` is `NTryEinsumReal` (a try: 0 when the native contraction does not apply). Where a routine of a runtime takes several operations under one entry, the code it reads for each is written here, once. Types declared here: `RPrimType = PrimInt | PrimBool | PrimText | PrimReal | PrimTensor`, `RGtConv = GtListCopy | GtListTensor | GtTensorInts | GtTensorReals | GtShapeTensor | GtRepeat`. Not chosen: decoding the old codes in one function that every back end calls; the instruction would still mean several operations, and a new back end would decode them again.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `prim match code` | 182 | The code of a primitive type for the match entry of the runtimes: -1 Int, -2 Bool, -3 String, -4 Real, -5 Tensor. | |
+| `prim match code` | 262 | The code of a primitive type for the match entry of the runtimes: -1 Int, -2 Bool, -3 String, -4 Real, -5 Tensor. | |
 | `prim type of tag` | 191 | The primitive type of a number of `prim type tag id` (compiler.ridgun). | |
 | `word1 len code` | 200 | -1: the length of the block word 1 points to (a text's length, a tensor's rank). | |
 | `word2 len code` | 203 | -2: the length of the block word 2 points to (a list's length). | |

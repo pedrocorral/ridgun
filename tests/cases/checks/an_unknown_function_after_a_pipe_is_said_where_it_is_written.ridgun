@@ -1,0 +1,14 @@
+-- @tests TS-COMP-042
+-- aspect: errors, context
+-- case: a lone name after `->` that names no function is said at the place of that name, in a statement `m = xs -> lenght`; up to 1.1.36 at the line of `fn ::`
+-- source: FINDINGS A100; ADR-0035 rule 1
+-- expect-build-error: main.ridgun:10:19 in function 'count': undefined function 'lenght'
+
+fn :: count Int => Int
+      count n =
+        xs = [1, 2, 3]
+        m = xs -> lenght
+        m + n
+
+fn :: main => ()
+      main =  echo (count 1)

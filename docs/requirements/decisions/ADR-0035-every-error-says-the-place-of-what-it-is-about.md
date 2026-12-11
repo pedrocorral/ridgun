@@ -71,3 +71,5 @@ kept in step by hand through each pass that rebuilds the tree).
 - Cases: tests/cases/syntax, type-inference, adts, alternatives, functions and opaque, one per kind of error and
   place; tests/runtime/run-modules.sh, a type error in an imported file.
 - docs/compiler/typecheck.md: the text of a type error.
+- 1.1.37 source (2026-12-11): an operand that the reading gives as one item keeps its tokens where it is written: a stage of a pipe (`xs -> lenght`) and the value taken apart by `a, b, c = e` are spines of one item (`written at`), so their errors have their place, not the place of the declaration (FINDINGS A100).
+- 1.1.37 source (2026-12-11): a type declaration has its place, as a function has (rule 3): the reading keeps its tokens, and an error about a type is held by `type T` and says `in type 'T'` at that place (FINDINGS A107).

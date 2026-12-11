@@ -114,7 +114,9 @@ if [ "$module" = yes ]; then
   echo "wrote $mod ($size bytes of object)"
 fi
 if [ "$flat" = yes ]; then
-  base=4198848   # 0x4011c0: the jump table of 56 slots of 8 bytes comes first, at 0x401000
+  # 0x4011c0: the jump table of 56 slots of 8 bytes (rtentries.ridgun) comes first, at 0x401000;
+  # the encoder stops a build whose table has another size (`x86 flat placed`).
+  base=4198848
   # __rg_page0 (below): the four entry addresses that `build elf64 page0 kind` (elf64.ridgun) writes after
   # the ELF and program headers of the image, at 0x400080; the runtime reads them by this symbol.
   cat > "$tmp/flat.lds" <<LDS
@@ -157,27 +159,14 @@ LDS
     echo "fn :: x86 flat start => Int"
     echo "      x86 flat start =  $(addr _start)"
     echo ""
-    echo "-- The address of the IR function behind slot n of the jump table."
-    echo "fn :: x86 flat slot target Int => Int"
-    n=0
-    for name in init_frame epilogue tco_copy clear_locals clone_slot drop_val cmm_move store_slot rebind_slot cmm_drop_slot load_real_lit load_str_lit load_adt0 make_adt make_list make_tuple make_tensor str_interp pack_seq as_bool match_int match_real match_str match_bool match_empty match_nonempty list_head list_tail match_tuple tuple_get match_adt adt_field adt_set bool_inv out echo bin_op index index_set seq_select einsum hadamard - - - - enter_region exit_region - - - - call_indirect1 call_indirect2 builtin; do
-      n=$((n + 1))
-      if [ "$name" != "-" ]; then
-        echo "      x86 flat slot target $n =  $(addr __rg_rt_$name)"
-      fi
+    echo "-- The address of each function __rg_rt_<name> of the runtime, by its name: the"
+    echo "-- entries of the jump table (rtentries.ridgun) and the functions the hand-assembled"
+    echo "-- routines of the encoder call. 0 for a name the runtime does not define."
+    echo "fn :: x86 flat entry String => Int"
+    nm "$tmp/flat.elf" | awk '$2 == "T" && $3 ~ /^__rg_rt_/ { print $3, $1 }' | sed 's/^__rg_rt_//' | LC_ALL=C sort | while read -r name a; do
+      echo "      x86 flat entry \"$name\" =  $(printf '%d' "0x$a")"
     done
-    echo "      x86 flat slot target _ =  0"
-    echo ""
-    echo "-- Entry points the hand-assembled routines of the encoder call by address."
-    echo "fn :: x86 flat symbol Int => Int"
-    k=0
-    # 7 and 8: the built-ins of the hand routines (they called __rg_rt_pal_dispatch and __rg_rt_ext,
-    # which only called __rg_rt_builtin, up to 1.1.30).
-    for name in alloc_buf box_rc_vec box_rval pop_i64 alloc_str drop_slot builtin builtin; do
-      k=$((k + 1))
-      echo "      x86 flat symbol $k =  $(addr __rg_rt_$name)"
-    done
-    echo "      x86 flat symbol _ =  0"
+    echo "      x86 flat entry _ =  0"
     echo ""
     echo "fn :: x86 flat bytes => [Int]"
     echo "      x86 flat bytes =  x86 rt concat ((x86 flat hex) map (l => x86 rt hex range l 0 (str len l)))"

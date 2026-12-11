@@ -1,0 +1,27 @@
+-- @tests TS-COMP-020
+-- aspect: neighbours, result
+-- case: a tensor typed `Tensor` that is only passed on builds; with the element type written the same expressions compute, and `tensor sum`, `tensor min`, `tensor max` give their numbers (the reductions are one table, FINDINGS E29)
+-- source: FINDINGS E29; FR-COMP-031
+-- expect-output:
+--   Tensor(shape=[3], data=[3.75, 3.75, 3.75])
+--   6.75
+--   200 10 40
+
+fn :: pass Tensor => Tensor
+      pass t =  t
+
+fn :: plus Tensor[Real * n] Tensor[Real * n] => Tensor[Real * n]
+      plus a b =  a_i + b_i
+
+fn :: total Tensor[Real * n] => Real
+      total a =  tensor sum (a_i * a_i)
+
+fn :: main => ()
+      main =
+        x = Tensor[Real * 3] with 1.5
+        y = Tensor[Real * 3] with 2.25
+        z = pass x
+        echo (plus x y)
+        echo (total x)
+        t = Tensor [10, 20, 30, 40]
+        echo (tensor sum (t_i * 2)) (tensor min t) (tensor max t)

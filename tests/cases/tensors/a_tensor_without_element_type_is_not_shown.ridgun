@@ -1,0 +1,11 @@
+-- @tests TS-COMP-020
+-- aspect: errors
+-- case: `echo t` with `t` typed `Tensor`: showing a tensor writes its elements by their type, and the build stops (up to 1.1.36 a tensor of `Int` 4 was shown as 4.0, one of `Real` 1.5 as 4609434218613702656.0)
+-- source: FINDINGS E29; FR-COMP-020 §7, §10
+-- expect-build-error: main.ridgun:8:17 in function 'show': showing a tensor needs the element type of the tensor
+
+fn :: show Tensor => ()
+      show t =  echo t
+
+fn :: main => ()
+      main =  show (Tensor[Int * 2] with 4)

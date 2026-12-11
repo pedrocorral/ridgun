@@ -445,16 +445,56 @@ fn :: tok ident String Int Int => RToken Int
         word = str slice src pos end_id
         (classify placed word word src pos len, end_id)
 
--- `import` is the keyword only on a line that is an import (`line decl kind`); anywhere else it is a
--- word of a name, as `type` and `fn` are (RG-122: the clause `import line m = ...` of the function
--- `import line` was read as an import, and the function had no clause).
+-- A keyword is the keyword only where its form starts; anywhere else the word is a name (docs/lang/spec.md,
+-- keywords and names; ADR-0031). `fn`, `op`, `hardware`, `import` and `type` start a declaration
+-- (`starts its declaration`); `do` ends the header of a quota. Up to 1.1.36 only `import` and `do`
+-- were placed here: `fn`, `op`, `hardware` and `type` were keywords everywhere, and each place of the
+-- parser took some of them as names (`inc fn = fn + 1` was refused, `fn = 4` was a local: FINDINGS
+-- E22). RG-122: the clause `import line m = ...` of the function `import line` was read as an import.
 fn :: classify placed word String String Int Int => RToken
       classify placed word w src pos len =
-        | w == "import" => (line decl kind (str slice src pos (line end at src pos len))) ->
-          | 6 and (pos == 0 or (str char at src (pos - 1)) == 10) => TokImport
-          | otherwise => TokIdent w
+        | (is declaration word w) and (not (starts its declaration w src pos len)) => TokIdent w
         | w == "do" and (not (ends a quota header src pos)) => TokIdent w
         | otherwise => classify word w
+
+-- The keywords that are keywords everywhere and never name anything (docs/lang/spec.md, keywords and names):
+-- the operators of words and the words that start a form inside a body.
+fn :: is keyword everywhere RToken => Bool
+      is keyword everywhere TokNot =  True
+      is keyword everywhere TokAnd =  True
+      is keyword everywhere TokOr =  True
+      is keyword everywhere TokXor =  True
+      is keyword everywhere TokOtherwise =  True
+      is keyword everywhere TokMut =  True
+      is keyword everywhere _ =  False
+
+-- What is said of a token written where a name is bound and that is no name.
+fn :: binder word message RToken String => String
+      binder word message t what =
+        | is keyword everywhere t => "'" + (token text t) + "' is a keyword and names nothing: write another word for " + what
+        | otherwise => "'" + (token text t) + "' cannot be " + what
+
+fn :: is declaration word String => Bool
+      is declaration word w =  w == "fn" or w == "op" or w == "hardware" or w == "import" or w == "type"
+
+-- The word at `pos` is the first of a line that declares with it: `import m`; `type Name`, also after
+-- `expand` or `opaque`; `fn ::`, `op ::`, `hardware ::`.
+fn :: starts its declaration String String Int Int => Bool
+      starts its declaration "import" src pos len =
+        (pos == 0 or (str char at src (pos - 1)) == 10) and (line decl kind (str slice src pos (line end at src pos len))) == 6
+      starts its declaration "type" src pos len =
+        before = str slice src (line start at src pos) pos
+        (before == "" or before == "expand " or before == "opaque ") and (starts a capital src (skip blanks at src (pos + 4) len))
+      starts its declaration _ src pos len =
+        (pos == 0 or (str char at src (pos - 1)) == 10) and (line second word (str slice src pos (line end at src pos len))) == "::"
+
+fn :: skip blanks at String Int Int => Int
+      skip blanks at src pos len =
+        | pos < len and (str char at src pos) == 32 => skip blanks at src (pos + 1) len
+        | otherwise => pos
+
+fn :: starts a capital String Int => Bool
+      starts a capital src pos =  (str char at src pos) >= 65 and (str char at src pos) <= 90
 
 -- `do` ends the header of a quota (`with timeout 500_ms do`, `with region 64_KB do`: docs/lang/spec.md,
 -- FR-COMP-007), and is the keyword only after `with` and a quota on its line. Elsewhere it is a word, as

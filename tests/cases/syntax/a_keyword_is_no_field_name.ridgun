@@ -1,0 +1,10 @@
+-- @tests TS-COMP-005
+-- aspect: errors
+-- case: a field named `xor` is a syntax error that names it at its place; up to 1.1.36 it said that the declaration was neither a record nor constructors
+-- source: FINDINGS E22; docs/lang/spec.md (keywords and names)
+-- expect-build-error: main.ridgun:7:13: 'xor' is a keyword and names nothing: write another word for a field
+
+type Bits = xor: Int
+
+fn :: main => ()
+      main =  echo 1

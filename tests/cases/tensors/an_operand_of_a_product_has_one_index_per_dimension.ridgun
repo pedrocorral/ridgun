@@ -1,0 +1,11 @@
+-- @tests TS-COMP-020
+-- aspect: errors
+-- case: `m_ij @ v_jk` with `v` of rank 1 is a build error that says the two indices and the rank; up to 1.1.36 it built and gave an empty tensor of shape [2, 0]
+-- source: docs/lang/spec.md (tensor contraction: one index per dimension); FINDINGS A115
+-- expect-build-error: an operand of '@' is written with 2 indices ('_jk') and its tensor has rank 1: one index per dimension
+
+fn :: mv Tensor[Real * 2 * 3] Tensor[Real * 3] => Tensor[Real * 2]
+      mv m v =  m_ij @ v_jk
+
+fn :: main => ()
+      main =  echo (mv (Tensor [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]) (Tensor [1.0, 10.0, 100.0]))

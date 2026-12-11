@@ -472,10 +472,7 @@ fn :: fmt parse clause line FmtSig String Bool => FmtClause
           | tr and ((str starts with tr "|") or (str starts with tr "--") or (fmt is top decl line tr)) => NoClause
           | otherwise =>
             clause_lhs, has_eq, eq_col = fmt split clause eq (fmt scan tokens (fmt strip comment line)) []
-            -- A head never holds `->`: a line like `get value k ->` that starts with the first word of
-            -- the function is a value flowing into alternatives in the body, not another clause (libs, 2026-12-05).
             clause_lhs ->
-              | lhs and (list contains lhs "->") => NoClause
               | lhs and (fmt clause matches sig kind sig_lhs lhs) and has_eq => ClauseInfo lhs True (fmt trim (str slice line (eq_col + 1) (str len line)))
               | lhs and (fmt clause matches sig kind sig_lhs lhs) and next_is_guard => ClauseInfo lhs False ""
               | otherwise => NoClause
@@ -539,8 +536,23 @@ fn :: fmt scan group widths FmtSig [String] [Int] => [Int]
 fn :: fmt head lines at Int [String] => [String]
       fmt head lines at _ [] =  []
       fmt head lines at hc (l:ls) =
-        | (fmt leading indent l) > hc and (fmt trim l) != "" => fmt head lines at hc ls
+        | (fmt trim l) != "" and (not (fmt is head line hc l)) => fmt head lines at hc ls
         | otherwise => [l] :: (fmt head lines at hc ls)
+
+-- The one rule of the clause heads, for the widths of the columns and for the formatting of each line:
+-- a head is at the column of the first line of the group (`hc`) or left of it; a line further right is
+-- in a body (the lexer reads it so: FR-COMP-041). Up to 1.1.36 the formatting read every line as a
+-- possible head: `config = 5`, a local of `config`, was written as a head (`config =  5`), and a line
+-- with `->` was left out by a rule of its own (FINDINGS E26).
+fn :: fmt is head line Int String => Bool
+      fmt is head line hc l =  (fmt leading indent l) <= hc
+
+-- The column of the first line of a group that is not blank: the column of its clause heads.
+fn :: fmt head col [String] => Int
+      fmt head col [] =  0
+      fmt head col (l:ls) =
+        | (fmt trim l) == "" => fmt head col ls
+        | otherwise => fmt leading indent l
 
 -- The clause heads of a group are the lines at the column of its first line (or left of it). A line
 -- further right is in a body, even when it starts with the name of the function (a call of the
@@ -1088,33 +1100,35 @@ fn :: fmt kept dedent Int Int Int => Int
         | orig_indent < computed and orig_indent >= low_col => orig_indent
         | otherwise => computed
 
-fn :: fmt format group line FmtSig String String Int [String] Int String FmtClause => [String]
-      fmt format group line geom "" _ _ rest prev_indent prev_text _ =
-        [""] :: (fmt format group body geom rest prev_indent prev_text)
-      fmt format group line geom tr tr_clean orig_indent rest prev_indent prev_text cl =
-        | orig_indent == 0 and (str starts with tr "--") => [tr] :: (fmt format group body geom rest prev_indent prev_text)
+fn :: fmt format group line Int FmtSig String String Int [String] Int String FmtClause => [String]
+      fmt format group line hc geom "" _ _ rest prev_indent prev_text _ =
+        [""] :: (fmt format group body hc geom rest prev_indent prev_text)
+      fmt format group line hc geom tr tr_clean orig_indent rest prev_indent prev_text cl =
+        | orig_indent == 0 and (str starts with tr "--") => [tr] :: (fmt format group body hc geom rest prev_indent prev_text)
         | otherwise => cl ->
           | (ClauseInfo c_lhs has_eq rhs) =>
             f_line = fmt clause text geom tr c_lhs has_eq rhs
-            [f_line] :: (fmt format group body geom rest (fmt sig base col from geom) f_line)
+            [f_line] :: (fmt format group body hc geom rest (fmt sig base col from geom) f_line)
           | NoClause =>
-            | str starts with tr_clean "||" => [(fmt spaces ((fmt sig base col from geom) + 2)) + tr] :: (fmt format group body geom rest ((fmt sig base col from geom) + 2) tr)
+            | str starts with tr_clean "||" => [(fmt spaces ((fmt sig base col from geom) + 2)) + tr] :: (fmt format group body hc geom rest ((fmt sig base col from geom) + 2) tr)
             | str starts with tr_clean "|" =>
               g_ind = fmt guard indent ((fmt sig base col from geom) + 2) orig_indent prev_indent prev_text
-              [(fmt spaces g_ind) + tr] :: (fmt format group body geom rest g_ind tr)
-            | str starts with tr "--" => [fmt indent body line (fmt body floor geom) prev_indent prev_text tr] :: (fmt format group body geom rest prev_indent prev_text)
+              [(fmt spaces g_ind) + tr] :: (fmt format group body hc geom rest g_ind tr)
+            | str starts with tr "--" => [fmt indent body line (fmt body floor geom) prev_indent prev_text tr] :: (fmt format group body hc geom rest prev_indent prev_text)
             | otherwise =>
               b_ind = fmt kept dedent (fmt body floor geom) orig_indent (fmt next body indent (fmt body floor geom) prev_indent prev_text)
-              [(fmt spaces b_ind) + tr] :: (fmt format group body geom rest b_ind tr)
+              [(fmt spaces b_ind) + tr] :: (fmt format group body hc geom rest b_ind tr)
 
-fn :: fmt format group body FmtSig [String] Int String => [String]
-      fmt format group body _ [] _ _ = []
-      fmt format group body geom (line:rest) prev_indent prev_text =
+fn :: fmt format group body Int FmtSig [String] Int String => [String]
+      fmt format group body _ _ [] _ _ = []
+      fmt format group body hc geom (line:rest) prev_indent prev_text =
         tr = fmt trim line
         tr_clean = fmt trim (fmt strip comment line)
         orig_indent = fmt leading indent line
-        cl = fmt parse clause line geom line (fmt guards of head line rest)
-        fmt format group line geom tr tr_clean orig_indent rest prev_indent prev_text cl
+        cl =
+          | fmt is head line hc line => fmt parse clause line geom line (fmt guards of head line rest)
+          | otherwise => NoClause
+        fmt format group line hc geom tr tr_clean orig_indent rest prev_indent prev_text cl
 
 fn :: fmt run sig group FmtSig ([String], [String]) => [String]
       fmt run sig group raw_sig (grp_lines, rem_lines) =
@@ -1122,7 +1136,7 @@ fn :: fmt run sig group FmtSig ([String], [String]) => [String]
         geom = fmt compute group geometry raw_sig lifted
         sig_line = fmt format sig line geom
         body_in = fmt param alternatives as clauses raw_sig lifted
-        body_lines = fmt keep levels body_in (fmt format group body geom body_in (fmt sig base col from geom) "") []
+        body_lines = fmt keep levels body_in (fmt format group body (fmt head col body_in) geom body_in (fmt sig base col from geom) "") []
         [sig_line] :: body_lines :: (fmt format top lines rem_lines 0 "")
 
 fn :: fmt format non sig top String [String] Int String => [String]

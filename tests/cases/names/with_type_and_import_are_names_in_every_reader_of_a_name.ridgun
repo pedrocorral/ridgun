@@ -1,0 +1,22 @@
+-- @tests TS-COMP-005
+-- aspect: neighbours, context
+-- case: `with` is a parameter of a clause before another parameter, a field that a record update writes, and a lambda parameter; `type` and `import` are a field and a local; the update `p with with = 7` stays an update
+-- source: FINDINGS E22 (`name of token`); docs/lang/spec.md (keywords and names)
+-- expect-output:
+--   15
+--   8
+--   [7]
+
+type Pair = type: Int, with: Int
+
+fn :: scale Int Int => Int
+      scale with x =  with * x
+
+fn :: main => ()
+      main =
+        import = 3
+        p = Pair 1 2
+        q = p with with = 7
+        echo (scale import 5)
+        echo ((type q) + (with q))
+        echo ([4] map (with => with + import))

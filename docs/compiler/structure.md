@@ -72,12 +72,10 @@ How it works: the text is cut into lines, each marked when it starts inside `"�
 | Function | Line | What it does | Notes |
 |---|---|---|---|
 | `struct refs map` | 224 | For each function of the program, the names its body uses, in the order of the parser. | A name declared twice keeps the last; the file comes after its imports and the prelude. |
-| `struct cases refs` | 217 | The names of the guards and bodies of the clauses. | |
-| `struct guards refs` | 185 | The names of the conditions and bodies of the guards. | |
-| `struct stmts refs` | 178 | The names of the statements of a block. | |
-| `struct binds refs` | 189 | The names of `|| … -> x` bindings. | |
-| `struct exprs refs` | 174 | The names of a list of expressions. | |
-| `struct expr refs` | 193 | A call gives its name, a variable its name; every other expression the names of its parts. | A local variable named like a function of the file counts as a use. |
+| `struct cases refs` | 141 | The names a function names in a call or as a value, in the order of its body: the references of the one walk of the program (`expr refs`, `guard refs list`, `pat refs list` of the parser, every node with its places and alternatives), less the names the function binds. Up to 1.1.36 a walk of its own missed `EAt`, `ESpine`, `EAlts`, and counted a local named like a function as a use (FINDINGS E27). | |
+| `struct case refs list` | 147 | The references of the patterns, guards and body of each clause. | |
+| `struct bound set` | 152 | The names the references bind (`b:`), as a set. | |
+| `struct ref names` | 159 | The names of the references of one kind, in their order. | |
 | `struct is lambda` | 280 | True for a function made from `(x => …)` (`__rg_lambda_…`). | |
 | `struct uses` | 286 | The functions of the file a function uses, each once, in order; the uses of a `(x => …)` count as uses of the function that holds it; a call of itself is not a use. | |
 | `struct edges` | 294 | The uses of each function of the file. | |

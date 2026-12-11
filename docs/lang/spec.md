@@ -135,8 +135,13 @@ To guarantee zero lexical ambiguity between operator words and type parameters i
 - **Every type token in a signature starts with an uppercase letter** (or `[...]` / `(...)`):
   - **Single uppercase letters (`A`..`Z`)** denote **polymorphic type variables** (e.g., `[A]`, `(A, B)`, `(A => B)`, `swap A with B => (B, A)`). Repeated occurrences of a type variable across parameters are unified at each call site and substituted into the return type.
   - **Multi-character capitalized identifiers** (`Int`, `String`, `Bool`, `RExpr`, `Tensor`) denote concrete or user-defined types.
+  - **Every name of a type is a type.** A name of more than one letter in a signature, in a field or in a value of a constructor is a declared type (of this module or of one it imports, with its module or without), a built-in type, or, in a type declaration, one of its parameters (`type Page Item`). Any other name is a build error at the declaration that writes it: it is not read as a type variable.
 - **Every lowercase token** (or operator symbol `+`, `-`, `*`, `/`, `%`) in a top-level signature is part of the function or mixfix operator name.
-- **Contextual keywords `type` and `with`**: `type` only introduces a type declaration at the top level when followed by `UpperName =`. Everywhere else (`fn ::` and `op ::` signatures, operator words, parameter patterns, local variables, and record field names), `type` and `with` are valid identifiers/words without ambiguity.
+- **Keywords and names.** A keyword is the keyword only where its form starts; anywhere else the same word is a name (a word of a declared name, a parameter, a local, a field, a parameter of a lambda):
+  - `fn`, `op`, `hardware`, `import` and `type` start a declaration: each is the keyword only as the first word of a line that declares with it (`type` also after `expand` or `opaque`), with `::` after `fn`, `op` and `hardware`, and the name of the type after `type`.
+  - `with` is the keyword in its forms (`r with f = v`, `Tensor[...] with v`, `with timeout ... do`); `do` only at the end of the header of a quota.
+  - `not`, `and`, `or`, `xor`, `otherwise` and `mut` are keywords everywhere and never name anything. One written where a name is bound is a syntax error that names it.
+- **What binds is a name or a pattern.** A token that cannot start a pattern, written where a pattern stands (a parameter of a clause, an alternative), is a syntax error that names it; it is never read as `_`. The left of `=` in `x = e` and `mut x = e` is a name or a pattern; any other token there is a syntax error that names it.
 - A top-level signature with **one leading lowercase identifier** followed only by types before `=>` is a prefix function (`fn`); any signature with **two or more lowercase words** or operator symbols interleaved with types before `=>` is a mixfix/infix/postfix operator (`op`).
 
 The declaration and definition are separate:
@@ -489,13 +494,13 @@ cube = Tensor[Int * 2 * 3 * 4] with 7
 - **Reads and writes.** `t_(i)` and `t_(i, j)` read and write an element in place in constant time. A tensor is passed to and returned from functions by reference. An index outside the shape (`i < 0` or `i >= d`) stops the program with `runtime error: tensor index out of range` on stderr and exit status 1, on every tensor; this includes row and column slices (`m_(r,)`, `m_(,c)`). A negative index does not count from the end.
 - **Sending tensors.** A tensor sent to an agent (`send`, `ask`), through a channel (`send ... through`) or given as an agent's initial state is copied: writes on one side never reach the other. The message can be a tensor variable, a function result or a tuple of them; a tensor inside a list, an ADT or a record in a message is a compile error.
 - **Lists.** `tensor from list xs` copies a list into a one-dimensional tensor: a list of numbers gives a numeric tensor, any other list gives a tensor of its elements. `tensor to list t` copies a tensor into a list: a two-dimensional tensor of non-numeric elements gives a list of rows, a numeric tensor gives the list of all its elements in row order. Both run natively, without a Ridgun loop per element. A tensor literal (`Tensor [...]`) holds numbers only: all `Int` gives a `Tensor[Int]`, all `Real` a `Tensor[Real]`, and a literal that mixes `Int` and `Real` is a compile error (write `1.0`, not `1`).
-- **Showing and comparing.** `echo` shows a tensor of non-numeric elements as a list of its elements, and `==` compares the elements. `echo` and string interpolation show a numeric tensor with its element type: `Tensor(shape=[2, 2], data=[1, 2, 3, 4])` for `Int`, `Tensor(shape=[2], data=[1.5, 2.5])` for `Real`. A tensor whose element type is not known keeps the runtime text (`data=[1.0, 2.0]`).
+- **Showing and comparing.** `echo` shows a tensor of non-numeric elements as a list of its elements, and `==` compares the elements. `echo` and string interpolation show a numeric tensor with its element type: `Tensor(shape=[2, 2], data=[1, 2, 3, 4])` for `Int`, `Tensor(shape=[2], data=[1.5, 2.5])` for `Real`. A tensor whose element type is not known is not shown (see element typing below).
 - **Numbers only.** Einsum (`@`), arithmetic, matrix products, element-wise and bitwise operators, row and column helpers, and parallel writes (`|| expr -> out[i]`) need tensors of numbers. On a tensor of non-numeric elements they are compile errors, for example `einsum (@) needs a tensor of numbers, got a tensor of String`.
 - **Shape patterns.** `(Tensor[String * r * c] g)` and `(Tensor[String * n] v)` match by rank and bind the dimensions, as for numeric tensors.
 - **Not yet supported:** the ARM64 backend (its runtime has no `Real` or GenTensor support yet).
 
 
-**Element typing (`FR-COMP-020` §2):** reading `t_(i ...)` gives the element type of `t`. An element of a `Tensor[Real * n]` is a `Real`: `echo t_(0)` prints the number and `t_(0) + 1.0` type-checks. Writing a value of another type, such as `t_(0) = 1` on a `Real` tensor, is a compile error. A tensor whose element type is not known (for example a parameter typed `Tensor`) has `Int` elements.
+**Element typing (`FR-COMP-020` §2):** reading `t_(i ...)` gives the element type of `t`. An element of a `Tensor[Real * n]` is a `Real`: `echo t_(0)` prints the number and `t_(0) + 1.0` type-checks. Writing a value of another type, such as `t_(0) = 1` on a `Real` tensor, is a compile error. A tensor whose element type is not known (a parameter typed `Tensor`) takes a tensor of any element type, as `Tensor[A * n]` does, and its elements are not computed with: reading or writing an element, an element-wise expression, a reduction (`tensor sum`), a product (`@`) and showing it need the element type, and are build errors that ask for it (`Tensor[Int * n]`). The element type is known at compile time (FR-COMP-020); up to 1.1.36 such elements were read as `Int`, and a `Real` tensor passed to a `Tensor` parameter gave the bits of its numbers.
 
 **Literal syntax:** `Tensor` followed by nested brackets. The nesting depth determines the dimensionality.
 
@@ -526,6 +531,7 @@ m[0] = Tensor [10, 20]                   -- set entire row
 - An index that appears in more than one operand is summed.
 - An index that appears in one operand only survives in the result, in order of first appearance (`A_ki @ B_ij` has shape `(k, j)`).
 - When every index is summed, the result is a tensor of shape `[1]`.
+- An operand has one index per dimension, one letter or more (`M_ij @ V_j` is a matrix times a vector); a known rank that differs from the number of its indices is a build error.
 - The operands are `Tensor[Int]` or `Tensor[Real]`; the result has their element type.
 
 ```ridgun
@@ -666,6 +672,8 @@ seq1:seq2            -- seq(a, b, c, d)
 ```ridgun
 seq1, seq2           -- seq(seq(a, b), seq(c, d))
 ```
+
+**Taking a result apart (`a, b, c = e`)** — binds one name to each value of `e`, as many names as values; `_` stands for a value that is not kept (`a, _, c = three n`). A result of another number of values, or one value, is a build error at the place of `e`. To keep some positions of a longer result, use a sequence mask (`-> (+ _ +) ->`).
 
 ### Algebraic Data Types (ADTs)
 
@@ -1062,6 +1070,8 @@ echo "hello"                            -- prints: hello
 echo "hello" "world" "!"               -- prints: hello world !
 echo "result: {result}"                 -- prints: result: 42
 ```
+
+**What has a text.** `echo` and interpolation (`"{x}"`) show a value by its text: a number, a truth, a character, a string, a list, a tuple, a tensor, a value of a declared type (its constructor and fields). A function (a named one, a partial application `add 1`, a lambda), an agent, a sink and a channel have no text, and neither has a value that holds one (`[add 1]`, `(1, f)`, a field of a function type): showing one is a build error at the place where it is shown.
 
 ### `out`
 

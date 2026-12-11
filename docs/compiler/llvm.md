@@ -37,7 +37,7 @@ Turns each native instruction (`N...` constructor of `elf64.ridgun`) into LLVM I
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `llvm bool tag` | 161 | Gives the word of a Bool: 2 for 0 (False), 6 for any other number (True). | |
+| `llvm bool tag` | 161 | Gives the word of a Bool: `false word` for 0, `true word` for any other number. | |
 | `llvm reg param list` | 104 | Gives the parameter list `i64 %arg_0, i64 %arg_1, ...` for `arity` parameters. | |
 | `llvm unroll clear locals` | 150 | Gives IR that, for each slot from `cur` to `end_slot`, loads the slot, stores 0 in it and calls `@__rg_fast_drop_val` on the value. | Used by `llvm clear locals` when `llvm unroll sites` allows. |
 | `llvm unroll init frame reg` | 122 | Gives IR that fills the frame of a `_reg` function: slots below `arity` take `%arg_N`, the other slots take 0. | |
@@ -53,13 +53,14 @@ Turns each native instruction (`N...` constructor of `elf64.ridgun`) into LLVM I
 | `llvm tail teardown` | 282 | Gives IR that drops every slot of the frame before a tail call to another function: written out when `llvm unroll sites` allows, else one call of `@__rg_rt_epilogue`. | OPT-019. The arguments were moved out before. |
 | `llvm fn has tco` | 74 | True when a list of instructions holds an `NTailCall`. | `NTailCallFn` is not counted. Decides the `inlinehint` attribute in `emit llvm fn linked`. |
 | `llvm builtin call` | 289 | The IR of a call of a built-in, from its owner in the registry (`builtin owner`): a helper by its symbol and the shape of its arguments, or `__rg_rt_builtin` with the number (ADR-0032 rule 1). | |
+| `llvm u8 get site`, `llvm u8 set site` | 493 | The IR of the byte of a byte tensor read or written in place. | Up to 1.1.36 two clauses of `emit llvm instr` that named the numbers 105 and 106 (FINDINGS E11). |
 | `llvm field code` | 302 | `NWord1Len`, `NWord2Len`, `NTensorDim`: call `@__rg_adt_field_neg` with the code of the read (elf64.ridgun). | |
 | `llvm index call` | 307 | `NIndex` and `NIndexBorrowed` of more than two indices: the bounds check and `@__rg_rt_index` with the count or the code of a borrowed read. | |
 | `emit llvm instr` | 311 | Encodes one native instruction as LLVM IR text. Takes the instruction, `step`, the number of slots of the function and the length of the rodata. See the table below for each constructor. | One clause for each form of an instruction. The names in the IR end in `_<step>`. A text is named through `llvm text ref`. |
 | `emit llvm instr list` | 512 | Encodes a list of instructions with `emit llvm instr`; `step` grows by 1 for each instruction. Gives the list of IR texts in order. Four runs of instructions are written as one piece: `str_len v` of a local (clone, store, builtin 10) by `llvm str len peek`; `a == b` and `a != b` of two locals (clone, store, clone, operation 5 or 6) by `llvm text eq peek`; a field of a local record handed to a function that borrows its argument (the six steps of `borrow fixup ins`) by `llvm field lend`; `str_len (field r)` of a local record (field, store, builtin 10) by `llvm field len peek`. | The comments give the reason: the clones and drops around a question that only reads (Vonkeep, item 14, 2026-11-24). `step` grows by the number of instructions of the run. |
 | `llvm str len peek` | 141 | Gives the IR that puts the length of the text in slot `v` in `%acc` without a new hold: when the value is a pointer (not 0, low three bits 0) to a block with tag 1, reads the length from its header and tags it as an Int. Any other value is cloned into `%pk_tmp` and goes to `@__rg_builtin_str_len`. | One text with the blocks `pk_chk`, `pk_fast`, `pk_slow`, `pk_done` of this `step`. |
 | `llvm text eq peek` | 498 | Gives the IR that compares the values of two slots: when both are plain texts (`@__rg_peek_is_text`), calls `@rg_equal` on them where they are and puts the raw True or False of the operation in `%acc`. Any other pair runs `slow`, the IR of the usual four steps. | `llvm eq answer` gives the two raw values. |
-| `llvm eq answer` | 491 | The raw value of an answer: for operation 5 (`==`) 6 when equal and 2 when not; for the other operation (`!=`) 2 when equal and 6 when not. | |
+| `llvm eq answer` | 491 | The word of an answer: for operation 5 (`==`) `bool word` of it, for the other operation (`!=`) of its negation. | |
 | `llvm field lend` | 504 | Gives the IR that lends field `idx` of the record in slot `r`: reads the field where it is (`@__rg_adt_field_peek`); when it holds something, stores it in slot `a` (`@__rg_fast_store_slot`), drops slot `scr`, and puts it in `%acc`. Else runs `slow`, the IR of the six steps. | No clone of the field: the caller keeps the record. |
 | `llvm field len peek` | 508 | Gives the IR that puts the length of the text in field `idx` of the record in slot `r` in `%acc`: a field that is a plain text is read where it is (`@__rg_peek_text_len`); any other field is taken with `@__rg_adt_field_fast` into `%pk_tmp` and goes to `@__rg_builtin_str_len`. | |
 | `llvm alloc slots` | 99 | Gives the size of the frame array: the number of slots, or 1 when it is 0 or less. | |
@@ -72,7 +73,7 @@ Turns each native instruction (`N...` constructor of `elf64.ridgun`) into LLVM I
 | `llvm drop targets below` | 668 | Removes from the sorted list of targets those below `fid`. | |
 | `llvm target linkage` | 674 | Gives `weak_odr ` when the first target equals `fid`, else `""`. | |
 | `llvm tail targets` | 664 | Collects, over all functions, the fids that `NTailCallFn` instructions call. | |
-| `llvm tail targets in` | 658 | Collects, in one list of instructions, the fid of each `NTailCallFn` that takes the register form (`llvm reg form`). | The same function decides the call. |
+| `llvm tail targets in` | 658 | Collects, in one list of instructions, the fid of each `NTailCallFn`. | Every one takes the register form: the callee of a tail call that jumps is a function of the program (`tail call jumps`, FINDINGS E16). |
 
 ### `emit llvm instr`: what each instruction becomes
 
@@ -83,7 +84,7 @@ Each form ends by storing its result in `%acc` unless the row says otherwise. "s
 | `NLabel lid` | Branch to `L_<lid>` and open the block `L_<lid>`. |
 | `NJump lid` | Branch to `L_<lid>`; opens a block `dead_<step>`. |
 | `NJumpIfZero lid` / `NJumpIfNonZero lid` | Load `%acc`, compare with 0, branch to `L_<lid>` or to `next_<step>`. |
-| `NLoadImmInt n` | Store the tagged integer `2n + 1`. |
+| `NLoadImmInt n` | Store `int word n`. |
 | `NLoadImmRaw raw` | Store the raw word. |
 | `NLoadRealLit off len` / `NLoadStrLit off len` | Call `@__rg_rt_load_real_lit` / `@__rg_rt_load_str_lit` with the address of the text (`llvm text ref`: a place in `@__rg_rodata`, or the symbol `@__rg_t.<number>.<length>`) and its length. |
 | `NLoadAdt0 off len` | Call `@__rg_rt_load_adt0` with the address of the text (`llvm text ref`) and the length. |
@@ -95,13 +96,13 @@ Each form ends by storing its result in `%acc` unless the row says otherwise. "s
 | `NCmmDropSlot slot` | Call `@__rg_fast_cmm_drop_slot` with the slot address. |
 | `NDropVal` | Call `@__rg_fast_drop_val` on `%acc`. |
 | `NClearLocals a b` | `llvm clear locals`: nothing when b <= a; written-out drops when `llvm unroll sites` allows; else `@__rg_rt_clear_locals`. `%acc` is not changed. |
-| `NMatchInt slot n` | Compare the slot with the tagged `2n + 1`; store 0 or 1. |
+| `NMatchInt slot n` | Compare the slot with `int word n`; store 0 or 1. |
 | `NMatchReal` / `NMatchStr` | Call `@__rg_rt_match_real` / `@__rg_rt_match_str` with the slot value and the address of the text (`llvm text ref`) and its length. |
 | `NMatchBool slot b` | Compare the slot with `llvm bool tag b`; store 0 or 1. |
 | `NMatchEmpty` / `NMatchNonEmpty` / `NMatchTuple slot arity` | Call `@__rg_match_empty_fast` / `@__rg_match_nonempty_fast` / `@__rg_rt_match_tuple`. |
-| `NIsPrim slot PrimInt` | `and` the slot value with 1. |
-| `NIsPrim slot PrimBool` | `(value and -5) == 2`. |
-| `NIsPrim slot PrimText` / `PrimReal` / `PrimTensor` | Call `@__rg_match_heap_tag` with tag 1 / 0 / 5. |
+| `NIsPrim slot PrimInt` | `and` the slot value with `int tag mask`. |
+| `NIsPrim slot PrimBool` | `(value and not bool mask) == false word`. |
+| `NIsPrim slot p`, a type on the heap | Call `@__rg_match_heap_tag` with `heap tag of prim p` (one clause since 1.1.37). |
 | `NMatchAdt slot off len arity` | Call `@__rg_match_adt_fast` with the address of the name (`llvm text ref`) and the arity. |
 | `NListHead` / `NListTail` / `NTupleGet slot idx` | Call `@__rg_list_head_fast` / `@__rg_rt_list_tail` / `@__rg_rt_tuple_get`. |
 | `NAdtField slot idx` | Call `@__rg_adt_field_neg` when idx < 0, else `@__rg_adt_field_fast`. |
@@ -129,11 +130,11 @@ Each form ends by storing its result in `%acc` unless the row says otherwise. "s
 | `NEnterRegion` / `NExitRegion quota` | Call `@__rg_rt_enter_region` / `@__rg_rt_exit_region(quota, %acc)`. |
 | `NCallFn fid start count` | `llvm reg form fid count`: move the arguments out of the frame and `call tailcc @__rg_fn_<fid>_reg`. Else `call @__rg_fn_<fid>(slot address)`. |
 | `NCallBuiltin id` | As the registry says (`builtin owner`, builtins.ridgun; `llvm builtin call`): a helper by its symbol (`OnFrame`: the address of the arguments; `OnFrameCount`: and their number; `OnNothing`; `OnTextIndex`: the text and `%acc`), or `@__rg_rt_builtin(id, slots, count)`. Up to 1.1.30: a clause for each helper here, and `@__rg_rt_ext` for 100 and up, `@__rg_rt_pal_dispatch` for 70 to 99, both of which only called `@__rg_rt_builtin`, and ids marked with 10000 added by `x86 mark ir fns`. |
-| `NCallBuiltin 105` with 2 slots | Move both slots out, call `@__rg_u8_get1`. |
-| `NCallBuiltin 106` with 3 slots | Move the three slots out, call `@__rg_u8_set1`, store 0 in `%acc`. |
+| `NCallBuiltin` of `u8_tensor_get` with 2 slots | `llvm u8 get site`: move both slots out, call `@__rg_u8_get1`. |
+| `NCallBuiltin` of `u8_tensor_set` with 3 slots | `llvm u8 set site`: move the three slots out, call `@__rg_u8_set1`, store 0 in `%acc`. |
 | `NCallIndirect1` / `NCallIndirect2` | Call `@__rg_rt_call_indirect1` / `@__rg_rt_call_indirect2` with the function value and the argument slots. |
 | `NTailCall start arity` | `llvm self tail call`: when `llvm unroll sites` allows and arity <= slots, `llvm unroll tco copy`. Else `@__rg_rt_tco_copy`. Then branch to `tco_entry`. |
-| `NTailCallFn fid start count _` | `llvm tail call fn`: when `llvm reg form fid count` holds, move the arguments out, `llvm tail teardown`, `tail call tailcc @__rg_fn_<fid>_reg`, `ret`. Else the IR of `NCallFn` followed by the IR of `NReturn`. |
+| `NTailCallFn fid start count _` | `llvm tail call fn`: move the arguments out, `llvm tail teardown`, `tail call tailcc @__rg_fn_<fid>_reg`, `ret`. A tail call that does not jump reaches this back end as `NCallFn` then `NReturn` (`tail call jumps`, FINDINGS E16; up to 1.1.36 decided here by `llvm reg form`). |
 | `NReturn` | Branch to `epilogue_exit`. |
 
 ## Fused element-wise expressions (FR-COMP-031) (lines 576-1230)
@@ -282,7 +283,7 @@ The comment: an instruction names a text by its place in the read-only data. In 
 | `llvm frame site` | 254 | The IR of a clear or a tail call as `llvm unroll sites` decided; any other instruction through `emit llvm instr`. | Called by `emit llvm instr list`, which carries the decision. |
 | `llvm clear locals` | 269 | `NClearLocals`: written out or `@__rg_rt_clear_locals`. | |
 | `llvm self tail call` | 275 | `NTailCall`: `llvm unroll tco copy` or `@__rg_rt_tco_copy`, then the branch to `tco_entry`. | |
-| `llvm tail call fn` | 260 | `NTailCallFn`: the register form with `llvm tail teardown`, or a call and a return. | |
+| `llvm tail call fn` | 263 | `NTailCallFn`: the register form with `llvm tail teardown`. | |
 | `llvm hint attr` | 601 | `inlinehint ` or nothing. | |
 | `llvm fn hinted` | 95 | True for a function of the register form (`llvm reg form`) with no self tail call (`llvm fn has tco`): it gets `inlinehint`. No limit of slots: the inliner weighs the size (up to 1.1.30 64 slots or fewer, no reason found). | The one place of this condition: the first branch of `emit llvm fn linked` asks here, and so does the caller of `llvm fn wrap len`, which cuts the wrapper from the end of the IR (FINDINGS A39). |
 | `llvm fn decls` | 1716 | Gives the declarations of the symbols of a function: `@__rg_fn_<n>_reg` with its `i64` parameters and `@__rg_fn_<n>(ptr)` for a number of 5 or more with 0 to 16 parameters; `@__rg_fn_<n>(ptr)` alone otherwise. | |
@@ -379,4 +380,4 @@ A tensor of non-numeric elements is stored as a List value (tag 2). `__rg_is_lis
 | `llvm gt conv fn` | 178 | Gives the start of the call for the kind of `NGtConv`: `GtListCopy` `@__rg_gt_list_copy`, `GtListTensor` `@__rg_gt_list_tensor`, `GtShapeTensor` `@__rg_gt_shape_tensor`, 5 `@__rg_gt_repeat`, other (2, 3) `@__rg_gt_tensor_list`. The text ends in `(i64 %v_`; `emit llvm instr` appends the step. | Modes must agree with `x86 gt conv bytes` in `x86_64.ridgun`. |
 | `llvm gt conv extra` | 185 | Gives the extra argument of the call: `, i64 0` for mode 2, `, i64 1` for mode 3, nothing for the others. | Mode 2 gives a list of Ints, mode 3 a list of Reals. |
 
-Functions documented: 216
+Functions documented: 218

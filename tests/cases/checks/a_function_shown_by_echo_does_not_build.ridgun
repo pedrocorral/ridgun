@@ -1,0 +1,13 @@
+-- @tests TS-COMP-042
+-- aspect: errors
+-- case: `echo f` with `f = add 1`, a partial application: a function has no text, and the build stops at the `echo` that shows it (up to 1.1.36 it wrote `(add, [1])`, the compiler's form)
+-- source: FINDINGS A112; docs/lang/spec.md (`echo`, what has a text)
+-- expect-build-error: main.ridgun:13:9 in function 'main': a value of type '(Int => Int)' has no text
+
+fn :: add Int Int => Int
+      add a b =  a + b
+
+fn :: main => ()
+      main =
+        f = add 1
+        echo f

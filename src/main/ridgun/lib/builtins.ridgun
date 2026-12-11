@@ -520,30 +520,79 @@ type RHelperShape = OnFrame | OnFrameCount | OnNothing | OnTextIndex
 
 type RBuiltinOwner = BuiltinHelper RHelperShape String | BuiltinRuntime Bool
 
+-- One row for each number that is not called through `__rg_rt_builtin` alone, under the spelling of
+-- its call (`call number`). Up to 1.1.36 this table was keyed by the numbers themselves, a copy of
+-- the numbers of `builtin call id` (FINDINGS E11).
+type ROwnerRow = OwnerRow String RBuiltinOwner
+
+fn :: builtin owner rows => [ROwnerRow]
+      builtin owner rows =  (owner helper rows) :: (owner runtime rows)
+
+fn :: owner helper rows => [ROwnerRow]
+      owner helper rows =  [OwnerRow "str_len" (BuiltinHelper OnFrame "__rg_builtin_str_len"), OwnerRow "str_char_at" (BuiltinHelper OnFrame "__rg_builtin_str_char_at"), OwnerRow "sys_pipe" (BuiltinHelper OnNothing "__rg_builtin_sys_pipe"), OwnerRow "sys_waitpid" (BuiltinHelper OnFrame "__rg_builtin_sys_waitpid")] :: (owner tensor helper rows)
+
+fn :: owner tensor helper rows => [ROwnerRow]
+      owner tensor helper rows =  [OwnerRow "tensor_fill" (BuiltinHelper OnFrameCount "__rg_builtin_tensor_fill"), OwnerRow "tensor_elem_op" (BuiltinHelper OnFrame "__rg_builtin_tensor_bitop"), OwnerRow "str_char_at_fast" (BuiltinHelper OnTextIndex "__rg_str_char_at_fast"), OwnerRow "tensor_row_get" (BuiltinHelper OnFrame "__rg_builtin_tensor_row_slice"), OwnerRow "tensor_row_set" (BuiltinHelper OnFrame "__rg_builtin_tensor_set_row"), OwnerRow "tensor_col_get" (BuiltinHelper OnFrame "__rg_builtin_tensor_col_slice"), OwnerRow "tensor_col_set" (BuiltinHelper OnFrame "__rg_builtin_tensor_set_col")]
+
+fn :: owner runtime rows => [ROwnerRow]
+      owner runtime rows =  [OwnerRow "new_channel" (BuiltinRuntime True), OwnerRow "chan_recv" (BuiltinRuntime True), OwnerRow "chan_try_recv" (BuiltinRuntime True), OwnerRow "chan_send" (BuiltinRuntime True), OwnerRow "agent_spawn" (BuiltinRuntime True), OwnerRow "agent_poll" (BuiltinRuntime True), OwnerRow "agent_await" (BuiltinRuntime True), OwnerRow "thread_id" (BuiltinRuntime True), OwnerRow "chan_send_tagged" (BuiltinRuntime True), OwnerRow "chan_try_recv_tagged" (BuiltinRuntime True), OwnerRow "list_take_job" (BuiltinRuntime True)]
+
+fn :: owner map of [ROwnerRow] (RNameMap RBuiltinOwner) => RNameMap RBuiltinOwner
+      owner map of [] acc =  acc
+      owner map of ((OwnerRow k o):rest) acc =  owner map of rest (name map put acc (int to str (call number k)) o)
+
+idem :: builtin owner map => RNameMap RBuiltinOwner
+        builtin owner map =  owner map of builtin owner rows NameMapEmpty
+
 fn :: builtin owner Int => RBuiltinOwner
-      builtin owner 1   =  BuiltinRuntime True
-      builtin owner 10  =  BuiltinHelper OnFrame "__rg_builtin_str_len"
-      builtin owner 32  =  BuiltinRuntime True
-      builtin owner 33  =  BuiltinRuntime True
-      builtin owner 40  =  BuiltinHelper OnFrame "__rg_builtin_str_char_at"
-      builtin owner 50  =  BuiltinRuntime True
-      builtin owner 57  =  BuiltinRuntime True
-      builtin owner 58  =  BuiltinRuntime True
-      builtin owner 59  =  BuiltinRuntime True
-      builtin owner 86  =  BuiltinHelper OnNothing "__rg_builtin_sys_pipe"
-      builtin owner 87  =  BuiltinHelper OnFrame "__rg_builtin_sys_waitpid"
-      builtin owner 88  =  BuiltinHelper OnFrameCount "__rg_builtin_tensor_fill"
-      builtin owner 90  =  BuiltinHelper OnFrame "__rg_builtin_tensor_bitop"
-      builtin owner 91  =  BuiltinHelper OnTextIndex "__rg_str_char_at_fast"
-      builtin owner 92  =  BuiltinHelper OnFrame "__rg_builtin_tensor_row_slice"
-      builtin owner 93  =  BuiltinHelper OnFrame "__rg_builtin_tensor_set_row"
-      builtin owner 94  =  BuiltinHelper OnFrame "__rg_builtin_tensor_col_slice"
-      builtin owner 95  =  BuiltinHelper OnFrame "__rg_builtin_tensor_set_col"
-      builtin owner 96  =  BuiltinRuntime True
-      builtin owner 97  =  BuiltinRuntime True
-      builtin owner 98  =  BuiltinRuntime True
-      builtin owner 99  =  BuiltinRuntime True
-      builtin owner _   =  BuiltinRuntime False
+      builtin owner b =  name map get builtin owner map (int to str b) (BuiltinRuntime False)
+
+-- ── The calls of the runtime that the compiler makes itself (ADR-0032 rule 1, FINDINGS E11) ──
+-- No name of a program calls them, so they are not built-in functions: each has its number here,
+-- once, under the spelling of its operation (most are the labels of the runtime's switches,
+-- src/main/runtime/core/*.ll). The compiler writes them, and the back ends tell them apart, by that
+-- spelling (`call number`). Up to 1.1.36 each place wrote the number (`NCallBuiltin 57`, 105 sites
+-- in the lowering), and the x86-64 encoder, the PE writer, the WebAssembly and the LLVM back ends
+-- chose by it.
+type RRuntimeCall = RuntimeCall String Int
+
+fn :: runtime call rows => [RRuntimeCall]
+      runtime call rows =  (agent runtime call rows) :: (tensor runtime call rows) :: (group runtime call rows) :: (other runtime call rows)
+
+-- The jobs of agents, threads and tagged channels.
+fn :: agent runtime call rows => [RRuntimeCall]
+      agent runtime call rows =  [RuntimeCall "agent_spawn" 57, RuntimeCall "agent_poll" 58, RuntimeCall "agent_await" 59, RuntimeCall "thread_id" 96, RuntimeCall "chan_send_tagged" 97, RuntimeCall "chan_try_recv_tagged" 98, RuntimeCall "list_take_job" 99]
+
+-- Tensors, byte tensors and their rows and columns.
+fn :: tensor runtime call rows => [RRuntimeCall]
+      tensor runtime call rows =  [RuntimeCall "tensor_fill" 88, RuntimeCall "tensor_elem_op" 90, RuntimeCall "tensor_row_get" 92, RuntimeCall "tensor_row_set" 93, RuntimeCall "tensor_col_get" 94, RuntimeCall "tensor_col_set" 95, RuntimeCall "u8_tensor_new" 104, RuntimeCall "u8_tensor_get" 105, RuntimeCall "u8_tensor_set" 106, RuntimeCall "tensor_shape" 107, RuntimeCall "u8_tensor_to_list" 110, RuntimeCall "u8_tensor_words" 111, RuntimeCall "packed_tensor_new" 141]
+
+-- Groups (FR-COMP-034), the tables of rows, and the loops of several tensors (`fuse rep apart`).
+fn :: group runtime call rows => [RRuntimeCall]
+      group runtime call rows =  [RuntimeCall "packed_row_get" 155, RuntimeCall "packed_row_put" 156, RuntimeCall "group_as_wide" 161, RuntimeCall "group_pick_wide" 162, RuntimeCall "group_pick_two_wide" 163, RuntimeCall "rows_get" 164, RuntimeCall "rows_put" 165, RuntimeCall "fuse_apart" 166, RuntimeCall "fuse_write_apart" 167]
+
+-- Texts, contexts, the cache of `idem` functions, `sys call` with buffers, the update of a field, and
+-- `a + b` of texts written in place (the runtime's `append`).
+fn :: other runtime call rows => [RRuntimeCall]
+      other runtime call rows =  [RuntimeCall "str_char_at_fast" 91, RuntimeCall "context_enter" 84, RuntimeCall "context_exit" 85, RuntimeCall "idem_get" 158, RuntimeCall "idem_put" 159, RuntimeCall "idem_take" 160, RuntimeCall "sys_call_buffers" 116, RuntimeCall "field_put" 168, RuntimeCall "str_append" 121]
+
+fn :: runtime call map of [RRuntimeCall] (RNameMap Int) => RNameMap Int
+      runtime call map of [] acc =  acc
+      runtime call map of ((RuntimeCall k n):rest) acc =  runtime call map of rest (name map put acc k n)
+
+idem :: runtime call map => RNameMap Int
+        runtime call map =  runtime call map of runtime call rows NameMapEmpty
+
+-- The number of a call the compiler makes itself, -1 for a spelling that is none.
+fn :: runtime call id String => Int
+      runtime call id name =  name map get runtime call map name (0 - 1)
+
+-- The lowering number of a spelling: a built-in function's (`builtin call id`) or a call the
+-- compiler makes itself (`runtime call id`); -1 for none. The spellings of the two tables differ.
+fn :: call number String => Int
+      call number name =
+        | (builtin call id name) >= 0 => builtin call id name
+        | otherwise => runtime call id name
 
 fn :: is runtime owned builtin Int => Bool
       is runtime owned builtin id =  owner is runtime (builtin owner id)

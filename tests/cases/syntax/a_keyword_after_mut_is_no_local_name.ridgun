@@ -1,0 +1,10 @@
+-- @tests TS-COMP-005
+-- aspect: errors
+-- case: `mut otherwise = 1` is a syntax error that names `otherwise` at its place, as `otherwise = 1` is
+-- source: FINDINGS E22; docs/lang/spec.md (what binds is a name or a pattern)
+-- expect-build-error: main.ridgun:9:13: 'otherwise' is a keyword and names nothing: write another word for the left of '='
+
+fn :: main => ()
+      main =
+        mut otherwise = 1
+        echo 1

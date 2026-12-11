@@ -132,59 +132,42 @@ fn :: struct scan String Int Int Int Int Bool [StructRaw] => [StructRaw]
 fn :: struct split lines String => [StructRaw]
       struct split lines src =  struct scan src 0 (str len src) 0 0 False []
 
-fn :: struct exprs refs [RExpr] [String] => [String]
-      struct exprs refs [] acc =  acc
-      struct exprs refs (e:es) acc =  struct exprs refs es (struct expr refs e acc)
+-- The names a function names in a call or as a value, in the order of its body: the references the
+-- one walk of the program gives (`expr refs`, `guard refs list`, `pat refs list` of the parser: every
+-- node, its places and its alternatives included), less the names the function binds (its patterns,
+-- locals, lambda parameters, `where` names), which are not its calls. Up to 1.1.36 a walk of its own
+-- missed `EAt`, `ESpine` and `EAlts` and counted a local named as a function as a call of it
+-- (FINDINGS E27).
+fn :: struct cases refs [RFnCase] => [String]
+      struct cases refs cases =
+        refs = list reverse (struct case refs list cases [])
+        bound = struct bound set refs NameMapEmpty
+        (struct ref names refs "e:" []) filter (n => not (str set has bound n))
 
-fn :: struct stmts refs [RStmt] [String] => [String]
-      struct stmts refs [] acc =  acc
-      struct stmts refs ((StmtLet _ e):rest) acc =  struct stmts refs rest (struct expr refs e acc)
-      struct stmts refs ((StmtMut _ e):rest) acc =  struct stmts refs rest (struct expr refs e acc)
-      struct stmts refs ((StmtExpr e):rest) acc =  struct stmts refs rest (struct expr refs e acc)
-      struct stmts refs ((StmtIndexAssign _ es e):rest) acc =  struct stmts refs rest (struct expr refs e (struct exprs refs es acc))
+fn :: struct case refs list [RFnCase] [String] => [String]
+      struct case refs list [] acc =  acc
+      struct case refs list ((FnCase pats gs body):rest) acc =  struct case refs list rest (expr refs body (guard refs list gs (pat refs list pats acc)))
 
-fn :: struct guards refs [RGuard] [String] => [String]
-      struct guards refs [] acc =  acc
-      struct guards refs ((GuardBranch c e):rest) acc =  struct guards refs rest (struct expr refs e (struct expr refs c acc))
+-- The names the references bind (`b:`), as a set.
+fn :: struct bound set [String] (RNameMap Bool) => RNameMap Bool
+      struct bound set [] acc =  acc
+      struct bound set (r:rs) acc =
+        | str starts with r "b:" => struct bound set rs (str set add acc (str slice r 2 (str len r)))
+        | otherwise => struct bound set rs acc
 
-fn :: struct binds refs [RWhereBind] [String] => [String]
-      struct binds refs [] acc =  acc
-      struct binds refs ((WhereBind e _ _):rest) acc =  struct binds refs rest (struct expr refs e acc)
-
-fn :: struct expr refs RExpr [String] => [String]
-      struct expr refs (ECall n args) acc =  struct exprs refs args ([n] :: acc)
-      struct expr refs (EVar n) acc =  [n] :: acc
-      struct expr refs (EStrInterp es) acc =  struct exprs refs es acc
-      struct expr refs (ENot e) acc =  struct expr refs e acc
-      struct expr refs (EOut e) acc =  struct expr refs e acc
-      struct expr refs (EBin _ a b) acc =  struct expr refs b (struct expr refs a acc)
-      struct expr refs (EEcho es) acc =  struct exprs refs es acc
-      struct expr refs (EList es) acc =  struct exprs refs es acc
-      struct expr refs (ETuple es) acc =  struct exprs refs es acc
-      struct expr refs (ETensor es) acc =  struct exprs refs es acc
-      struct expr refs (EEinsum es _) acc =  struct exprs refs es acc
-      struct expr refs (EHadamard _ a _ b _) acc =  struct expr refs b (struct expr refs a acc)
-      struct expr refs (EIndex e es) acc =  struct exprs refs es (struct expr refs e acc)
-      struct expr refs (EIndexAssign _ es e) acc =  struct expr refs e (struct exprs refs es acc)
-      struct expr refs (ESeqSelect e _) acc =  struct expr refs e acc
-      struct expr refs (EBlock ss) acc =  struct stmts refs ss acc
-      struct expr refs (EGuard gs) acc =  struct guards refs gs acc
-      struct expr refs (EWhere e ws) acc =  struct binds refs ws (struct expr refs e acc)
-      struct expr refs (EParPipe es) acc =  struct exprs refs es acc
-      struct expr refs (EWithCtx _ a b) acc =  struct expr refs b (struct expr refs a acc)
-      struct expr refs (EWithRegion _ e) acc =  struct expr refs e acc
-      struct expr refs _ acc =  acc
-
-fn :: struct cases refs [RFnCase] [String] => [String]
-      struct cases refs [] acc =  acc
-      struct cases refs ((FnCase _ gs body):rest) acc =  struct cases refs rest (struct expr refs body (struct guards refs gs acc))
+-- The names of the references of one kind (`e:` a use, `b:` a binding), in their order.
+fn :: struct ref names [String] String [String] => [String]
+      struct ref names [] _ acc =  list reverse acc
+      struct ref names (r:rs) kind acc =
+        | str starts with r kind => struct ref names rs kind ([str slice r 2 (str len r)] :: acc)
+        | otherwise => struct ref names rs kind acc
 
 -- ── 5. What each function uses ──────────────────────────────
 
 -- Every name a function of the program names in a call or as a value, in the order of its body.
 fn :: struct refs map [RFnDef] (RNameMap [String]) => RNameMap [String]
       struct refs map [] acc =  acc
-      struct refs map ((FnDef n _ _ cases):rest) acc =  struct refs map rest (name map put acc n (list reverse (struct cases refs cases [])))
+      struct refs map ((FnDef n _ _ cases):rest) acc =  struct refs map rest (name map put acc n (struct cases refs cases))
 
 fn :: struct drop blank [String] => [String]
       struct drop blank [] =  []

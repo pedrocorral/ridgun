@@ -1,0 +1,10 @@
+-- @tests TS-COMP-005
+-- aspect: errors
+-- case: `and = 4` is a syntax error that names `and` at its place; up to 1.1.36 it stopped the compiler ("no clause of function 'check_expr'")
+-- source: FINDINGS E22; docs/lang/spec.md (what binds is a name or a pattern)
+-- expect-build-error: main.ridgun:9:9: 'and' is a keyword and names nothing: write another word for the left of '='
+
+fn :: main => ()
+      main =
+        and = 4
+        echo 1

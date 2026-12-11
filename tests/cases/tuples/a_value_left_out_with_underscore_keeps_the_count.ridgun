@@ -1,0 +1,14 @@
+-- @tests TS-COMP-042
+-- aspect: neighbours, result
+-- case: `a, _, c = (10, 20, 30)` names 3 values with one left out and builds; a statement `[3, 1, 2] -> ys` still binds `ys` (the place kept by a stage of a pipe does not change it)
+-- source: FINDINGS A100, A117
+-- expect-output:
+--   [3, 1, 2]
+--   40
+
+fn :: main => ()
+      main =
+        [3, 1, 2] -> ys
+        a, _, c = (10, 20, 30)
+        echo ys
+        echo (a + c)

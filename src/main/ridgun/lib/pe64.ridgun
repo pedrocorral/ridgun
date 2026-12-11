@@ -54,31 +54,12 @@ fn :: win rt ext => [Int]
 fn :: win rt sites => [Int]
       win rt sites =  [10023, 10072, 10262, 10286, 10301, 14651, 15654, 15732, 19034, 29856, 30186, 30429, 30622, 30796, 31064, 32682, 32869, 32896, 32999, 33131, 33288, 33301, 33337, 33395, 33427, 33440, 36884, 36912, 36937, 37795, 37814, 40515, 40525, 41657, 41685, 43700, 44636, 44661, 45048, 45232, 45402, 45758, 49400, 49822, 50102, 50370, 50815, 50837, 50892, 50943, 51311, 51398, 52039, 52096, 55420, 87771, 87934, 88080, 88767, 88859, 88924, 88976, 89048, 89179, 89317, 89551, 89633, 89838, 89869, 90192, 90220, 90240, 90360, 90733, 90743, 100832]
 
--- Offsets of the `syscall` instructions inside the encoding of an instruction
--- (prefix bytes + offset in the snippet: `x86 sort by` 720, `x86 list get` 97,
--- `x86 tensor bounds` 106, `x86 builtin bytes` 96: 5, 97: 23 82, 98: 43 76,
--- 99: 25, 50: 42, 32: 46 136, 57: 20 30 94).
+-- Offsets of the `syscall` instructions inside the encoding of an instruction: the encoder keeps them
+-- with its routines (`x86 syscall sites`). Up to 1.1.36 they were written here again, the sum of the
+-- bytes before each routine and the place in it, one clause for each instruction and built-in
+-- (FINDINGS E11).
 fn :: win sys sites RNativeInstr => [Int]
-      win sys sites (NSortBy _ _)          =  [741]
-      win sys sites (NListGet _ _)         =  [113]
-      win sys sites (NIndexBorrowed _ _ k) =
-        | k <= 2 => [148]
-        | otherwise => [132]
-      win sys sites (NIndex _ _ _)         =  [132]
-      win sys sites (NIndexSet _ _ _)      =  [132]
-      win sys sites (NCallBuiltin 86 _ _)  =  [18]
-      win sys sites (NCallBuiltin 87 _ _)  =  [42]
-      win sys sites (NCallBuiltin 96 _ _)  =  [5]
-      win sys sites (NCallBuiltin 97 _ _)  =  [41, 100]
-      win sys sites (NCallBuiltin 98 _ _)  =  [71, 104]
-      win sys sites (NCallBuiltin 99 _ _)  =  [33]
-      win sys sites (NCallBuiltin 1 _ _)   =  [80]
-      win sys sites (NCallBuiltin 32 _ 0)  =  [80]
-      win sys sites (NCallBuiltin 32 _ _)  =  [64, 154]
-      win sys sites (NCallBuiltin 33 _ _)  =  [80]
-      win sys sites (NCallBuiltin 50 _ _)  =  [80]
-      win sys sites (NCallBuiltin 57 _ _)  =  [38, 48, 112]
-      win sys sites _                      =  []
+      win sys sites ins =  x86 syscall sites ins
 
 -- `x8664 encode instrs` / `x8664 encode fns` with the sites of each instruction patched.
 fn :: win encode instrs [RNativeInstr] Int Int Int Int [RLabelEntry] [RLabelEntry] [Int] => [Int]
@@ -244,7 +225,7 @@ fn :: emit x8664 pe64 spec Int RNativeProg => [Int]
         fns = x86 old layout fns fns0 []
         rt_bytes = patch ud2 ((build x8664 rt base) :: win rt ext) (win rt sites)
         rt_len = list len rt_bytes
-        region2_vaddr = 4198400 + rt_len
+        region2_vaddr = (image text vaddr) + rt_len
         sr = x8664 scan fns fns region2_vaddr []
         rodata_vaddr = x86 rodata vaddr (scan offset sr)
         fn_table = scan labels sr
@@ -364,7 +345,7 @@ fn :: emit arm64 pe64 spec Int RNativeProg => [Int]
       emit arm64 pe64 spec chars (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
         rt_bytes = build arm64 rt kernel
         rt_len = list len rt_bytes
-        region2_vaddr = 4198400 + rt_len
+        region2_vaddr = (image text vaddr) + rt_len
         sr = arm64 scan fns fns region2_vaddr []
         rodata_vaddr = scan offset sr
         fn_table = scan labels sr

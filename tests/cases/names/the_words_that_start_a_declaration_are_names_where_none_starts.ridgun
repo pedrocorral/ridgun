@@ -1,0 +1,24 @@
+-- @tests TS-COMP-005
+-- aspect: result, context
+-- case: `fn`, `op` and `hardware` start a declaration only as the first word of a line with `::` after them; as a field, a parameter, a local and a parameter of a lambda they are names
+-- source: FINDINGS E22; docs/lang/spec.md (keywords and names)
+-- expect-output:
+--   5
+--   [3, 6]
+--   46
+
+type Box = fn: Int, op: Int, hardware: Int
+
+fn :: inc Int => Int
+      inc fn =  fn + 1
+
+fn :: total Box => Int
+      total b =  (fn b) + (op b) + (hardware b)
+
+fn :: main => ()
+      main =
+        op = 4
+        hardware = op * 10
+        echo (inc op)
+        echo ([1, 2] map (fn => fn * 3))
+        echo ((total (Box 1 2 3)) + hardware)

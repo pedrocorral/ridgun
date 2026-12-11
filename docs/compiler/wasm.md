@@ -23,9 +23,9 @@ Locals of a NIR function: 0 = the arguments address (i32), 1 = the frame address
 | `wasm fp64` | 151 | Gives the code that pushes the frame address as an i64. | |
 | `wasm peek` | 185 | Gives the code that pushes the value of slot s (`i64.load` at frame + 8s). | |
 | `wasm acc` | 178 | Gives the code that pushes the accumulator (`local.get 2`). | |
-| `wasm rt` | 156 | Gives the call of runtime function k, with the arguments already pushed. | The comment says a function the runtime does not have stops the program there. |
-| `wasm rt call` | 131 | Gives `unreachable` for a negative function index, else `call <index>`. | |
-| `wasm rt acc` | 182 | Gives the call of runtime function k followed by `local.set 2`: its result becomes the accumulator. | |
+| `wasm rt` | 35 | Gives the call of an entry of the runtime by its name (rtentries.ridgun), with the arguments already pushed. | |
+| `wasm rt call` | 72 | Gives `call <index>`; for an entry the runtime does not export (index -1), the build stops and names it. | Up to 1.1.36 it gave `unreachable`, and the program stopped where it called the entry (FINDINGS E12). |
+| `wasm rt acc` | 125 | Gives the call of an entry of the runtime by its name followed by `local.set 2`: its result becomes the accumulator. | Up to 1.1.36 by number, written at 64 calls. |
 | `wasm c` | 128 | Gives `i64.const v`. | |
 | `wasm goto` | 172 | Gives the code that continues at block j: sets local 3 to j and branches `d` labels out, to the dispatch loop. | |
 | `wasm label` | 175 | Gives the block index of a label id, from the context (`lookup label offset`). | |
@@ -40,10 +40,10 @@ Locals of a NIR function: 0 = the arguments address (i32), 1 = the frame address
 | `wasm nir func` | 310 | Takes a NIR function, the function table, the runtime table, the stack pointer global, the rodata base and a type index. Gives a `WasmFunc`: the prologue, a loop around a `br_table` on local 3 that selects the next block, the blocks, and `unreachable` at the end. | Locals declared: i32, i64, i32 (locals 1, 2, 3). The default of the `br_table` is the last block. |
 | `wasm fn table` | 119 | Gives the table fid -> function index, in the order of the functions, starting at `idx`. | |
 
-What `wasm instr` (line 82) gives for each NIR instruction. "rt k" is runtime function k (names in `wasm rt name`); the result goes to the accumulator unless said.
+What `wasm instr` (line 82) gives for each NIR instruction. "rt k" is the entry of number k of rtentries.ridgun, which the code calls by its name; the result goes to the accumulator unless said.
 
 - `NLabel`: nothing. `NJump`: goto the block of the label. `NJumpIfZero` / `NJumpIfNonZero`: tests the accumulator against 0 and goes to the block inside an `if`.
-- `NLoadImmInt n`: accumulator = 2n + 1. `NLoadImmRaw raw`: accumulator = raw.
+- `NLoadImmInt n`: accumulator = `int word n`. `NLoadImmRaw raw`: accumulator = raw.
 - `NLoadRealLit` rt 11, `NLoadStrLit` rt 12, `NLoadAdt0` rt 13: with the address (rodata base + offset) and the length. `sys os` and `sys arch` come as a plain `NLoadAdt0` (`on target`, compiler.ridgun; since 1.1.31: `Wasi` and `Wasm32`).
 - Slots: `NCloneSlot` rt 5, `NPeekSlot` (load, no runtime call), `NForgetSlot` (stores 0 in the slot, no runtime call), `NMoveSlot` rt 7, `NStoreSlot` rt 8, `NRebindSlot` rt 9, `NCmmDropSlot` rt 10, `NDropVal` rt 6, `NClearLocals` rt 4.
 - Matching: `NMatchInt` rt 21, `NMatchReal` rt 22, `NMatchStr` rt 23, `NMatchBool` rt 24, `NMatchEmpty` rt 25, `NMatchNonEmpty` rt 26, `NMatchTuple` rt 29, `NMatchAdt` rt 31 (the comment says a negative arity names a fixed check, as on x86_64; the runtime does it).
@@ -51,11 +51,11 @@ What `wasm instr` (line 82) gives for each NIR instruction. "rt k" is runtime fu
 - Making values: `NMakeAdt` rt 14, `NMakeList` rt 15, `NMakeTuple` rt 16, `NMakeTensor` rt 17, `NStrInterp` rt 18, `NPackSeq` rt 19.
 - Operations: `NAsBool` rt 20, `NBinOp` rt 37, `NOut` rt 35, `NEcho` rt 36, `NEinsum` rt 41, `NHadamard` rt 42, `NSortBy` rt 60, `NGtConv` rt 61, `NRealFromBits` rt 62, `NRealToBits` rt 63, `NIsList` rt 56, `NIsGen` rt 57.
 - `NTryEinsumReal`: sets the accumulator to 0: `@` on Real tensors has no fast path here, so the try gives 0 and the loops run. `NIsPrim`, `NWord1Len`, `NWord2Len`, `NTensorDim`, `NIndexBorrowed`, `NFused`, `NTryCpuOp`, `NGtConv`: the runtime entry of the operation with its code (elf64.ridgun).
-- `NNot`: for a tagged Int (low bit 1) flips its bits and keeps the tag (xor with -2), in line; other values go to rt 34.
+- `NNot`: for a tagged Int (`int tag mask` set) xor with `int not mask`, in line: its bits flip and the tag stays; other values go to rt 34.
 - Regions: `NEnterRegion` rt 47, `NExitRegion` rt 48 with the quota.
-- Calls: `NCallFn` calls the function directly with the address of slot s as the arguments address. `NCallBuiltin 91` (`str char at s i` on a local `s`) is rt 64. Any other `NCallBuiltin` is rt 55 with the builtin id; the comment says builtin ids with their own x86_64 routines are told apart by the runtime. `NCallIndirect1` rt 53, `NCallIndirect2` rt 54.
+- Calls: `NCallFn` calls the function directly with the address of slot s as the arguments address. `NCallBuiltin b` as the registry says (`builtin owner`, `wasm builtin call`; since 1.1.37, FINDINGS E11: up to 1.1.36 by the number 91): a helper on a text and an index (`str char at s i` on a local `s`) is rt 64. Any other `NCallBuiltin` is rt 55 with the builtin id; the comment says builtin ids with their own x86_64 routines are told apart by the runtime. `NCallIndirect1` rt 53, `NCallIndirect2` rt 54.
 - `NTailCall` (a self tail call): rt 3 (`tco_copy`) moves the arguments to slots 0.., then goto block 0.
-- `NTailCallFn` (a tail call to another function, OPT-019), when `n >= 0` and `cs >= n`: rt 3 moves the arguments to slots 0.. and drops every other slot; rt 65 (`tail_frame`) moves them to the base of a frame of the callee's size at the top of ours; the frame is given back (stack pointer global = frame + 8·ns); `return_call` jumps to the callee, which returns straight to our caller. Otherwise: an ordinary `NCallFn` followed by `NReturn`.
+- `NTailCallFn` (a tail call to another function, OPT-019) (which call jumps is decided once, before any back end: `tail call jumps`, FINDINGS E16; up to 1.1.36 here, when `n >= 0` and `cs >= n`): rt 3 moves the arguments to slots 0.. and drops every other slot; rt 65 (`tail_frame`) moves them to the base of a frame of the callee's size at the top of ours; the frame is given back (stack pointer global = frame + 8·ns); `return_call` jumps to the callee, which returns straight to our caller. Otherwise: an ordinary `NCallFn` followed by `NReturn`.
 - `NReturn`: rt 2 (`epilogue`) with the frame, `ns` and the accumulator; gives the frame back; returns the accumulator.
 
 ## Runtime (lines 236-312)
@@ -63,9 +63,7 @@ Runtime function k is the export `__rg_rt_<name>` of the runtime module, with th
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
-| `wasm rt name` | 29 | Gives the name of runtime function k: 0 `start`, 1 `init_frame`, 2 `epilogue`, 3 `tco_copy`, 4 `clear_locals`, 5 `clone_slot`, 6 `drop_val`, 7 `cmm_move`, 8 `store_slot`, 9 `rebind_slot`, 10 `cmm_drop_slot`, 11 `load_real_lit`, 12 `load_str_lit`, 13 `load_adt0`, 14 `make_adt`, 15 `make_list`, 16 `make_tuple`, 17 `make_tensor`, 18 `str_interp`, 19 `pack_seq`, 20 `as_bool`, 21 `match_int`, 22 `match_real`, 23 `match_str`, 24 `match_bool`, 25 `match_empty`, 26 `match_nonempty`, 27 `list_head`, 28 `list_tail`, 29 `match_tuple`, 30 `tuple_get`, 31 `match_adt`, 32 `adt_field`, 33 `adt_set`, 34 `bool_inv`, 35 `out`, 36 `echo`, 37 `bin_op`, 38 `index`, 39 `index_set`, 40 `seq_select`, 41 `einsum`, 42 `hadamard`, 47 `enter_region`, 48 `exit_region`, 53 `call_indirect1`, 54 `call_indirect2`, 55 `builtin`, 56 `is_list`, 57 `is_gen`, 58 `list_set`, 59 `list_get`, 60 `sort_by`, 61 `gt_conv`, 62 `real_from_bits`, 63 `real_to_bits`, 64 `char_at`, 65 `tail_frame`. Any other k gives the empty text. | The numbers 43-46 and 49-52 have no name. |
-| `wasm rt table` | 96 | Gives the table k -> function index for k from the start value to 65. | One search of the exports for each k, at every build. |
-| `wasm rt export` | 90 | Gives the function index of the export `__rg_rt_<name of k>`; -1 when k has no name or the runtime does not export it. | |
+| `wasm rt table` | 35 | Gives the table k -> function index of the export `__rg_rt_<name>` of entry k of rtentries.ridgun, for every entry; -1 for an entry the runtime does not export. | One search of the exports for each entry, at every build. Up to 1.1.36 the names were `wasm rt name`, a copy of the numbers. |
 
 ## Module (lines 313-366)
 Builds the final module.
@@ -75,4 +73,4 @@ Builds the final module.
 | `wasm align16` | 103 | Rounds a number up to a multiple of 16. | |
 | `emit wasm module` | 331 | Takes a NIR program (fids of main and of the spawn, call2 and binop dispatchers, the functions, the rodata text). Gives the bytes of the module, linked to the runtime. Steps: decodes the runtime module from its hex text (`wasm rt module hex`) and reads its exports; the program's functions follow the runtime's imports and functions; the rodata goes at the runtime's `__heap_base` rounded up to 16, the heap starts after it rounded up to 16; memory pages = heap start / 65536 + 1 + 16; the program's functions are added to the runtime's table after its own entries (function value of fid = table base + its position), so the runtime can call them (`call_indirect`); two functions are added: one that calls the runtime's `start` with the heap start and the function values of main and of the three dispatchers, and one that calls the first and drops the result. Sections written: 1, 2, 3, 4, 5, 6, 7, 9, 10, 11; the runtime's raw items are kept and the program's are appended. | Exports: `memory`, `ridgun_main` (runs main, gives its value) and `_start` (runs main). The runtime's own exports are not written again. The table section is written as one `funcref` table with minimum = table base + number of functions and no maximum. The hex text of the runtime is decoded at every build. |
 
-Functions documented: 29
+Functions documented: 27

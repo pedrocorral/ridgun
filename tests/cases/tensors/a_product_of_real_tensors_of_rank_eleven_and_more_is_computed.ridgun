@@ -1,0 +1,19 @@
+-- @tests TS-COMP-020
+-- aspect: result, targets
+-- case: a contraction of a Real tensor of rank 12 and of rank 17 over its last index (the dimension 16 of the second is read); up to 1.1.36 the loops had room for 8 indices and a rank of 11 or more stopped with a segmentation fault, on LLVM and on x86_64-elf
+-- source: docs/lang/spec.md (tensor contraction); FINDINGS E14, A116
+-- expect-output:
+--   Tensor(shape=[2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], data=[222.0, 222.0])
+--   Tensor(shape=[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], data=[777.0])
+
+fn :: twelve Tensor[Real * 2 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 3] Tensor[Real * 3] => Tensor[Real * 2 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1]
+      twelve T V =  T_abcdefghmnop @ V_p
+
+fn :: seventeen Tensor[Real * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 3] Tensor[Real * 3] => Tensor[Real * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1]
+      seventeen T V =  T_abcdefghmnopqrstu @ V_u
+
+fn :: main => ()
+      main =
+        v = Tensor [1.0, 10.0, 100.0]
+        echo (twelve (Tensor[Real * 2 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 3] with 2.0) v)
+        echo (seventeen (Tensor[Real * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 1 * 3] with 7.0) v)

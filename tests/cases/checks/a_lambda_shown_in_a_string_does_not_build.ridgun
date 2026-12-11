@@ -1,0 +1,11 @@
+-- @tests TS-COMP-042
+-- aspect: errors
+-- case: `"g is {g}"` with `g` a lambda: interpolation shows a value by its text as `echo` does, and a function has none (up to 1.1.36 it wrote the name of the lifted lambda, `__rg_lambda_0`)
+-- source: FINDINGS A112; docs/lang/spec.md (`echo`, what has a text)
+-- expect-build-error: main.ridgun:10:9 in function 'main': a value of type '(Int => Int)' has no text
+
+fn :: main => ()
+      main =
+        g = (x => x + 1)
+        echo "g is {g}"
+        echo (g 1)

@@ -89,7 +89,7 @@ fn :: build macho64 lc text Int Int Int => [Int]
       build macho64 lc text text_seg_vmsz text_seg_filesz payload_len =
         -- LC_SEGMENT_64 = 25, cmdsize = 152 (72B segment + 80B __text section)
         seg = (u32 le 25) :: (u32 le 152) :: (pad str bytes "__TEXT" 16) :: (u64 le 4194304) :: (u64 le text_seg_vmsz) :: (u64 le 0) :: (u64 le text_seg_filesz) :: (u32 le 7) :: (u32 le 7) :: (u32 le 1) :: (u32 le 0)
-        sect = (pad str bytes "__text" 16) :: (pad str bytes "__TEXT" 16) :: (u64 le 4198400) :: (u64 le payload_len) :: (u32 le 4096) :: (u32 le 4) :: (u32 le 0) :: (u32 le 0) :: (u32 le 2147484672) :: (u32 le 0) :: (u32 le 0) :: (u32 le 0)
+        sect = (pad str bytes "__text" 16) :: (pad str bytes "__TEXT" 16) :: (u64 le (image text vaddr)) :: (u64 le payload_len) :: (u32 le 4096) :: (u32 le 4) :: (u32 le 0) :: (u32 le 0) :: (u32 le 2147484672) :: (u32 le 0) :: (u32 le 0) :: (u32 le 0)
         seg :: sect
 
 fn :: build macho64 lc linkedit Int Int Int => [Int]
@@ -154,7 +154,7 @@ fn :: emit x8664 macho64 spec Int RNativeProg => [Int]
         fns = x86 old layout fns fns0 []
         rt_bytes = build x8664 rt kernel
         rt_len = list len rt_bytes
-        region2_vaddr = 4198400 + rt_len
+        region2_vaddr = (image text vaddr) + rt_len
         sr = x8664 scan fns fns region2_vaddr []
         rodata_vaddr = x86 rodata vaddr (scan offset sr)
         fn_table = scan labels sr
@@ -181,7 +181,7 @@ fn :: emit arm64 macho64 spec Int RNativeProg => [Int]
       emit arm64 macho64 spec filetype (NativeProg main_fid spawn_fid call2_fid binop_fid fns rodata_str) =
         rt_bytes = build arm64 rt kernel
         rt_len = list len rt_bytes
-        region2_vaddr = 4198400 + rt_len
+        region2_vaddr = (image text vaddr) + rt_len
         sr = arm64 scan fns fns region2_vaddr []
         rodata_vaddr = scan offset sr
         fn_table = scan labels sr

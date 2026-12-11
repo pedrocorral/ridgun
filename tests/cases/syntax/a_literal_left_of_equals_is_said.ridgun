@@ -1,0 +1,10 @@
+-- @tests TS-COMP-005
+-- aspect: errors
+-- case: `4 = 5` in a body is a syntax error that names `4` as no name; up to 1.1.36 it said "'<expr>' is not a function"
+-- source: FINDINGS E22; docs/lang/spec.md (what binds is a name or a pattern)
+-- expect-build-error: main.ridgun:9:9: '4' cannot be the left of '='
+
+fn :: main => ()
+      main =
+        4 = 5
+        echo 1

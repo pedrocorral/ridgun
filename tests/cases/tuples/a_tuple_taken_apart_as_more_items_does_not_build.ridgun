@@ -1,8 +1,8 @@
 -- @tests TS-COMP-042
 -- aspect: errors
--- case: `a, b, c = pair` takes a tuple of 2 apart as 3 items, and the build stops (up to 1.1.33 it built and stopped at run time: "tuple index out of range")
--- source: FINDINGS A93
--- expect-build-error: in function 'main': a tuple of 2 has no item 2 (counted from 0): it is taken apart as more items than it has
+-- case: `a, b, c = pair` takes a tuple of 2 apart as 3 items, and the build stops at the place of `pair` (up to 1.1.33 it built and stopped at run time: "tuple index out of range"; up to 1.1.36 the error had the place of the declaration)
+-- source: FINDINGS A93, A100, A117
+-- expect-build-error: main.ridgun:10:19 in function 'main': a result of 2 values is taken apart as 3 names
 
 fn :: main => ()
       main =

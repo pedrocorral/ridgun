@@ -40,15 +40,20 @@ fn :: fuse read operand (String, String) => String [RExpr]
 fn :: fuse index operand String (String, [RExpr]) => String [RExpr]
       fuse index operand base (code, leaves) =  ("b " + code + " g", leaves :: [EVar base])
 
+-- An operand of a fused expression: its program and its leaves, seen through its place (`is fuse
+-- read`); a number keeps its place in its leaf.
 fn :: fuse operand RExpr => String [RExpr]
-      fuse operand (ECall ":fuse:" ((EStr code):leaves)) =
+      fuse operand e =  fuse operand shape e (bare e)
+
+fn :: fuse operand shape RExpr RExpr => String [RExpr]
+      fuse operand shape _ (ECall ":fuse:" ((EStr code):leaves)) =
         | fuse gives a number (fuse toks code) => ("s", [ECall ":fuse:" ([EStr code] :: leaves)])
         | otherwise => (code, leaves)
-      fuse operand (EInt n) =  ("c" + (int to str n), [])
-      fuse operand e =  e ->
+      fuse operand shape _ (EInt n) =  ("c" + (int to str n), [])
+      fuse operand shape e b =  b ->
         | EVar v and is subscript ident v => fuse read operand (split subscript v)
         | EVar v and (one letter sub v) > 0 => ("t" + (str slice v ((str len v) - 1) (str len v)), [EVar (str slice v 0 (one letter sub v))])
-        | EIndex (EVar base) (idx:[]) and is fuse read idx => fuse index operand base (fuse operand idx)
+        | EIndex base (idx:[]) and (fuse base name base) != "" and is fuse read idx => fuse index operand (fuse base name base) (fuse operand idx)
         | otherwise => ("s", [e])
 
 fn :: fuse as node RExpr String => RExpr
@@ -1492,13 +1497,22 @@ fn :: fuse late node RExpr => RExpr
       fuse late node (ECall ":as:" ((EStr ty):arg:[])) =
         | is fuse read (bare arg) => fuse as wrap (fuse operand (bare arg)) ty
         | otherwise => fuse as number arg ty
-      fuse late node (ECall "tensor_sum" (arg:[])) =  fuse reduce node 0 (fuse reduce operand (bare arg))
-      fuse late node (ECall "tensor_min" (arg:[])) =  fuse reduce node 30 (fuse reduce operand (bare arg))
-      fuse late node (ECall "tensor_max" (arg:[])) =  fuse reduce node 31 (fuse reduce operand (bare arg))
+      fuse late node (ECall name (arg:[])) =
+        | (fuse reduction id name) >= 0 => fuse reduce node (fuse reduction id name) (fuse reduce operand (bare arg))
+        | otherwise => ECall name [arg]
       fuse late node e =  e ->
-        | EBin bop left right and can fuse bop (bare left) (bare right) => fuse join bop (fuse operand (bare left)) (fuse operand (bare right))
-        | EIndex (EVar base) (idx:[]) and is fuse read (bare idx) => fuse index node (EVar base) (bare idx)
+        | EBin bop left right and can fuse bop (bare left) (bare right) => fuse join bop (fuse operand left) (fuse operand right)
+        | EIndex b (idx:[]) and (fuse base name b) != "" and is fuse read idx => fuse index node (EVar (fuse base name b)) (bare idx)
         | otherwise => e
+
+-- The reductions a fused loop runs, each with its id in the program of fuse.ll (`r<id>`: 0 the sum, 30
+-- the smallest, 31 the largest): one table, read where a call of one is fused; -1 for any other
+-- function. Up to 1.1.36 three clauses wrote each name with its number (FINDINGS E29).
+fn :: fuse reduction id String => Int
+      fuse reduction id "tensor_sum" =  0
+      fuse reduction id "tensor_min" =  30
+      fuse reduction id "tensor_max" =  31
+      fuse reduction id _ =  0 - 1
 
 -- After names are resolved: the one-letter reads, which the parser could not tell from plain names.
 fn :: fuse late expr RExpr => RExpr

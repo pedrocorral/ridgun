@@ -1,0 +1,11 @@
+-- @tests TS-COMP-042
+-- aspect: errors, context
+-- case: `fn :: size Strng => Int` names a type that no module declares and that is not built in: the build stops at the declaration, once (up to 1.1.36 `Strng` was read as a type variable, and only the body said "expected Strng")
+-- source: FINDINGS A107; docs/lang/spec.md (polymorphic type variables)
+-- expect-build-error: main.ridgun:7:1 in function 'size': the type 'Strng' is declared nowhere
+
+fn :: size Strng => Int
+      size s =  str len s
+
+fn :: main => ()
+      main =  echo (size "abc")

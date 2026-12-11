@@ -19,6 +19,8 @@
 #     puts their clauses back under the name (it moved them to column 0);
 #   - `stable format` writes alternatives on the parameters of a clause as clauses where nothing can
 #     change (FR-COMP-038 Alternatives 12);
+#   - `stable format` keeps a body line that starts like a clause head in the body (since 1.1.37,
+#     FINDINGS E26);
 #   - `stable add` of a package already there keeps one, and a task of two words takes the words typed
 #     after its name.
 # Run from the repository root:  sh tests/runtime/run-stable.sh
@@ -264,6 +266,19 @@ timeout 120 stable format fmtarms.ridgun > fmtarms1.txt 2>&1
 cp fmtarms.want fmtarms2.ridgun
 timeout 120 stable format fmtarms2.ridgun > fmtarms2.txt 2>&1
 if cmp -s fmtarms.ridgun fmtarms.want && cmp -s fmtarms2.ridgun fmtarms.want; then ok "stable format keeps a body line that flows into alternatives in the body, and puts the alternatives two columns in"; else bad "stable format took a body line for a clause or put the alternatives at the wrong column"; diff fmtarms.want fmtarms.ridgun | head -8; fi
+
+# result: a line right of the clause heads is in a body, as the lexer reads it, even when it starts like
+# a head (FINDINGS E26): `config = 5`, a local of `config`, stays as it is written (up to 1.1.36 it was
+# written as a head, `config =  5`).
+cat > fmtlocal.ridgun <<'RIDGUN_FMTLOCAL'
+fn :: config => Int
+      config =
+        config = 5
+        config + 1
+RIDGUN_FMTLOCAL
+cp fmtlocal.ridgun fmtlocal.want
+timeout 120 stable format fmtlocal.ridgun > fmtlocal.txt 2>&1
+if cmp -s fmtlocal.ridgun fmtlocal.want; then ok "stable format keeps a body line that starts like a head in the body"; else bad "stable format read a body line as a head: $(diff fmtlocal.want fmtlocal.ridgun | tr '\n' ' ')"; fi
 
 # result: `|.` is not part of the language from 1.1.11 (FR-COMP-041), so `stable format` drops every one
 # (at the end of the line, a comment kept), after `otherwise` and after alternatives that end on a

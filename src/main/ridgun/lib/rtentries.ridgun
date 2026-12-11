@@ -1,0 +1,78 @@
+-- ════════════════════════════════════════════════════════════════════
+-- rtentries.ridgun — the numbers of the entries of the runtime (ADR-0032, FINDINGS E12)
+-- ════════════════════════════════════════════════════════════════════
+--
+-- The entries of the runtime that the back ends call by number, in the order of their
+-- numbers. The first `rt slot count` are the slots of the jump table at the start of the text
+-- of an x86-64 or ARM64 image (slot n at `rt index vaddr n`); the WebAssembly back end alone
+-- calls the rest by number (the native back ends have code of their own for them). An entry
+-- is the function `__rg_rt_<name>` of the runtime of IR (src/main/runtime/core); the eight
+-- slots of `context ::` and `shared ::` (43 to 46, 49 to 52) are routines of the old blob
+-- alone, which no back end calls.
+-- Each back end keeps its code or address of an entry under the entry's name (`x86 blob entry`,
+-- `x86 flat entry`, `arm64 rt entry`, the exports of the WebAssembly runtime) and calls it by
+-- the name (`x86 call rt`, `arm64 bl rt`, `wasm rt`); the number is written here alone. Up to
+-- 1.1.36 the WebAssembly back end, the generator of x86flat.ridgun and the ARM64 stubs each
+-- wrote the names by number, and 166 calls wrote the number.
+
+import names
+import elf64
+
+fn :: rt frame entries => [String]
+      rt frame entries =  ["start", "init_frame", "epilogue", "tco_copy", "clear_locals", "clone_slot", "drop_val", "cmm_move", "store_slot", "rebind_slot", "cmm_drop_slot", "load_real_lit", "load_str_lit", "load_adt0", "make_adt", "make_list", "make_tuple", "make_tensor", "str_interp", "pack_seq"]
+
+fn :: rt match entries => [String]
+      rt match entries =  ["as_bool", "match_int", "match_real", "match_str", "match_bool", "match_empty", "match_nonempty", "list_head", "list_tail", "match_tuple", "tuple_get", "match_adt", "adt_field", "adt_set", "bool_inv", "out", "echo", "bin_op", "index", "index_set"]
+
+fn :: rt value entries => [String]
+      rt value entries =  ["seq_select", "einsum", "hadamard", "push_ctx", "pop_ctx", "has_ctx", "get_ctx", "enter_region", "exit_region", "has_shared", "get_shared", "init_shared", "store_shared", "call_indirect1", "call_indirect2", "builtin"]
+
+-- Called by number by the WebAssembly back end alone.
+fn :: rt wasm entries => [String]
+      rt wasm entries =  ["is_list", "is_gen", "list_set", "list_get", "sort_by", "gt_conv", "real_from_bits", "real_to_bits", "char_at", "tail_frame"]
+
+-- The entries of the jump table, in the order of their slots.
+idem :: rt slot entries => [String]
+        rt slot entries =  rt frame entries :: rt match entries :: rt value entries
+
+idem :: rt entry names => [String]
+        rt entry names =  rt slot entries :: rt wasm entries
+
+-- The slots of the jump table.
+idem :: rt slot count => Int
+        rt slot count =  list len rt slot entries
+
+idem :: rt entry count => Int
+        rt entry count =  list len rt entry names
+
+fn :: rt entry map of [String] Int (RNameMap Int) => RNameMap Int
+      rt entry map of [] _ acc =  acc
+      rt entry map of (n:rest) k acc =  rt entry map of rest (k + 1) (name map put acc n k)
+
+idem :: rt entry map => RNameMap Int
+        rt entry map =  rt entry map of rt entry names 0 NameMapEmpty
+
+-- The number of an entry; -1 for a name that is none.
+fn :: rt slot String => Int
+      rt slot name =  name map get rt entry map name (0 - 1)
+
+-- The name of entry k; "" past the last.
+fn :: rt entry name Int => String
+      rt entry name k =
+        | k < 0 => ""
+        | k >= rt entry count => ""
+        | otherwise => rt entry at rt entry names k
+
+fn :: rt entry at [String] Int => String
+      rt entry at ns k =  ns_(k)
+
+-- The jump table is the first thing of the text.
+fn :: rt table vaddr => Int
+      rt table vaddr =  image text vaddr
+
+fn :: rt index vaddr Int => Int
+      rt index vaddr k =  (rt table vaddr) + (k * 8)
+
+-- The address of the slot of an entry.
+fn :: rt slot vaddr String => Int
+      rt slot vaddr name =  rt index vaddr (rt slot name)

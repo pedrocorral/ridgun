@@ -1,0 +1,29 @@
+-- @tests TS-COMP-042
+-- aspect: neighbours, result
+-- case: the rule leaves types that are written right: a parameter of more than one letter (`type Page Item`), `expand type`, a type variable of one letter in a signature, a built-in type with parameters (`Maybe Int`)
+-- source: FINDINGS A107; docs/lang/spec.md (generic sum ADTs and product records)
+-- expect-output:
+--   7 b 4 3
+
+type Page Item = items: [Item], total: Int
+
+type Color = Red | Green
+
+expand type Color = Blue
+
+fn :: count Page Int => Int
+      count p =  total p
+
+fn :: name Color => String
+      name Blue =  "b"
+      name _ =  "x"
+
+fn :: ident T => T
+      ident x =  x
+
+fn :: pick Maybe Int => Int
+      pick (Some v) =  v
+      pick Nothing =  0
+
+fn :: main => ()
+      main =  echo (count (Page [1, 2] 7)) (name Blue) (ident 4) (pick (Some 3))

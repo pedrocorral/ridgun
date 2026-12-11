@@ -1,0 +1,35 @@
+-- @tests TS-COMP-020
+-- aspect: result, context
+-- case: an operand of `@` with one index letter (`v_j`, `V_j`, `w_i`) is an operand of the contraction, not a read of each element: a matrix times a vector, in lower and upper case, of Reals and of Ints, a vector times a matrix and a dot product; up to 1.1.36 the one-letter operand was refused ("'v_j' reads each element of the tensor 'v'")
+-- source: docs/lang/spec.md (tensor contraction: the subscript indices on each operand define the contraction); FINDINGS A114
+-- expect-output:
+--   Tensor(shape=[2], data=[321.0, 654.0])
+--   Tensor(shape=[2], data=[321.0, 654.0])
+--   Tensor(shape=[2], data=[321, 654])
+--   Tensor(shape=[3], data=[41.0, 52.0, 63.0])
+--   Tensor(shape=[1], data=[10101.0])
+
+fn :: mv Tensor[Real * 2 * 3] Tensor[Real * 3] => Tensor[Real * 2]
+      mv m v =  m_ij @ v_j
+
+fn :: upper mv Tensor[Real * 2 * 3] Tensor[Real * 3] => Tensor[Real * 2]
+      upper mv M V =  M_ij @ V_j
+
+fn :: int mv Tensor[Int * 2 * 3] Tensor[Int * 3] => Tensor[Int * 2]
+      int mv m v =  m_ij @ v_j
+
+fn :: vm Tensor[Real * 2] Tensor[Real * 2 * 3] => Tensor[Real * 3]
+      vm w m =  w_i @ m_ij
+
+fn :: dot Tensor[Real * 3] => Tensor[Real * 1]
+      dot v =  v_i @ v_i
+
+fn :: main => ()
+      main =
+        m = Tensor [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]
+        v = Tensor [1.0, 10.0, 100.0]
+        echo (mv m v)
+        echo (upper mv m v)
+        echo (int mv (Tensor [[1, 2, 3], [4, 5, 6]]) (Tensor [1, 10, 100]))
+        echo (vm (Tensor [1.0, 10.0]) m)
+        echo (dot v)

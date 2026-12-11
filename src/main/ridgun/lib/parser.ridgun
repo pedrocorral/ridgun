@@ -51,7 +51,8 @@ type RPrepWord = PrepWord [RPrepArity] (RNameMap RPrepWord)
 
 type RScopedFn = ScopedFn String Bool RFnDef [Bool] [RToken]
 
-type RScopedType = ScopedType String Bool RTypeDef
+-- The tokens of the declaration: the place its errors fall back to, as a function's (ADR-0035).
+type RScopedType = ScopedType String Bool RTypeDef [RToken]
 
 type RModAlias = ModAlias String String
 
@@ -215,6 +216,16 @@ fn :: is lower ident String => Bool
         c = str char at s (ident base start s)
         (c >= 97 and c <= 122) or c == 95 or (str starts with s "||")
 
+-- The name a token gives where a name is read (docs/lang/spec.md, keywords and names): a word, and `with`,
+-- which the lexer cannot place (`f with x = e` is a clause of two parameters, `r with x = e` an update of a
+-- record; only the reading around it tells them apart), so every reader of a name takes it from here.
+-- "" for a token that names nothing. Up to 1.1.36 each reader had its own clause for `with` (and for
+-- `type`, `fn`, `op` in some of them: FINDINGS E22).
+fn :: name of token RToken => String
+      name of token (TokIdent w) =  w
+      name of token TokWith =  "with"
+      name of token _ =  ""
+
 fn :: is lambda param ident String => Bool
       is lambda param ident "_" = True
       is lambda param ident s = (is lower ident s) and (not (str contains s "."))
@@ -226,21 +237,19 @@ fn :: str list count [String] => Int
 fn :: scan lambda tuple params [RToken] [String] => Bool [String] [RToken]
       scan lambda tuple params (TokRParen:rest) acc = ((str list count acc) >= 2, acc, rest)
       scan lambda tuple params (TokComma:rest) acc = scan lambda tuple params rest acc
-      scan lambda tuple params (TokType:rest) acc = scan lambda tuple params rest (acc :: ["type"])
-      scan lambda tuple params (TokWith:rest) acc = scan lambda tuple params rest (acc :: ["with"])
       scan lambda tuple params ts acc =  ts ->
-        | (TokIdent p):rest and is lambda param ident p => scan lambda tuple params rest (acc :: [p])
+        | t:rest and (name of token t) != "" and is lambda param ident (name of token t) => scan lambda tuple params rest (acc :: [name of token t])
         | otherwise => (False, [], ts)
 
 fn :: is paren lambda [RToken] Bool => Bool
       is paren lambda (TokFatArrow:_) has_p = has_p
-      is paren lambda (TokType:rest) _ = is paren lambda rest True
-      is paren lambda (TokWith:rest) _ = is paren lambda rest True
       is paren lambda (TokLParen:rest) _ =  (scan lambda tuple params rest []) ->
         | (True, _, after_tup) => is paren lambda after_tup True
         | otherwise => False
+      -- a parameter is a name, or a keyword that the binder rule then names as no name (`(not => e)`)
       is paren lambda v _ =  v ->
-        | (TokIdent p):rest and is lambda param ident p => is paren lambda rest True
+        | t:rest and (name of token t) != "" and is lambda param ident (name of token t) => is paren lambda rest True
+        | t:rest and is keyword everywhere t => is paren lambda rest True
         | otherwise => False
 
 fn :: skip to rparen [RToken] Int => [RToken]
@@ -479,10 +488,16 @@ fn :: all lower ascii String Int Int => Bool
         | (str char at s pos) >= 97 and (str char at s pos) <= 122 => all lower ascii s (pos + 1) len
         | otherwise => False
 
+-- The letters of the indices of a tensor read, `i`, `j`, `k`, `l` (FR-COMP-031): one rule for the reading
+-- of names, the fusion and the type checker. Up to 1.1.36 the codes 105 to 108 were written in four
+-- places (FINDINGS A114).
+fn :: is index letter Int => Bool
+      is index letter c =  c >= 105 and c <= 108
+
 fn :: all einstein idx chars String Int Int => Bool
       all einstein idx chars s pos len =
         | pos >= len => True
-        | (str char at s pos) >= 105 and (str char at s pos) <= 108 => all einstein idx chars s (pos + 1) len
+        | is index letter (str char at s pos) => all einstein idx chars s (pos + 1) len
         | otherwise => False
 
 fn :: check subscript parts String Int Int => Bool
@@ -611,8 +626,6 @@ fn :: parse pattern [RToken]           => RPattern [RToken]
       parse pattern (TokFalse:rest)    =  (PatBool False, rest)
       parse pattern (TokLBracket:TokRBracket:rest) = (PatEmpty, rest)
       parse pattern (TokLParen:TokRParen:rest) = (PatWild, rest)
-      parse pattern (TokType:rest)     =  (PatVar "type", rest)
-      parse pattern (TokWith:rest)     =  (PatVar "with", rest)
       parse pattern ((TokIdent s):rest) =  rest ->
         | TokIdxLBracket:rest3 and (s == "Tensor" or s == "Tensor_GPU") => parse tensor pat rest3 False
         | TokLBracket:rest2 and (s == "Tensor" or s == "Tensor_GPU") => parse tensor pat rest2 False
@@ -627,7 +640,11 @@ fn :: parse pattern [RToken]           => RPattern [RToken]
         | otherwise =>
           p1 = parse pattern rest
           parse paren pattern rest p1
-      parse pattern (_:rest)           =  (PatWild, rest)
+      -- a token that cannot start a pattern is said where it is written (docs/lang/spec.md, what binds is a
+      -- name or a pattern; ADR-0034); up to 1.1.36 it was read as `_` (FINDINGS E22)
+      parse pattern (t:rest)           =
+        | (name of token t) != "" => (PatVar (name of token t), rest)
+        | otherwise => (PatCtor "__syntax_error__" [PatStr (placed (place of tokens ([t] :: rest)) (binder word message t "a pattern"))] [t], rest)
       parse pattern []                 =  (PatWild, [])
 
 fn :: parse case patterns cont (RPattern, [RToken]) => [RPattern] [RToken]
@@ -852,6 +869,15 @@ fn :: finish tensor lit ([RExpr], [RToken]) => RExpr [RToken]
 fn :: int lit range msg String => String
       int lit range msg text =  "integer literal '" + text + "' is out of range for Int (-9223372036854775808 .. 9223372036854775807)"
 
+-- The tokens from the `)` that closes the group being read (kept), past the groups inside it.
+fn :: to closing paren [RToken] Int => [RToken]
+      to closing paren [] _ =  []
+      to closing paren (TokEof:rest) _ =  [TokEof] :: rest
+      to closing paren (TokRParen:rest) 0 =  [TokRParen] :: rest
+      to closing paren (TokRParen:rest) d =  to closing paren rest (d - 1)
+      to closing paren (TokLParen:rest) d =  to closing paren rest (d + 1)
+      to closing paren (_:rest) d =  to closing paren rest d
+
 fn :: skip to newline [RToken]        => [RToken]
       skip to newline []              =  []
       skip to newline (TokEof:_)      =  [TokEof]
@@ -1035,16 +1061,12 @@ fn :: parse lambda tup step [RExpr] (Bool, [String], [RToken]) => RExpr [RToken]
 fn :: parse lambda expr [RToken] [RExpr] => RExpr [RToken]
       parse lambda expr (TokFatArrow:rest) params =
         parse lambda body params rest
-      parse lambda expr ((TokIdent p):rest) params =
-        parse lambda expr rest (params :: [EStr p])
-      parse lambda expr (TokType:rest) params =
-        parse lambda expr rest (params :: [EStr "type"])
-      parse lambda expr (TokWith:rest) params =
-        parse lambda expr rest (params :: [EStr "with"])
       parse lambda expr (TokLParen:rest) params =
         parse lambda tup step params (scan lambda tuple params rest [])
-      parse lambda expr ts params =
-        parse lambda body params ts
+      parse lambda expr ts params =  ts ->
+        | t:rest and (name of token t) != "" => parse lambda expr rest (params :: [EStr (name of token t)])
+        | t:rest and is keyword everywhere t => (syntax error at ts (binder word message t "a parameter"), to closing paren rest 0)
+        | otherwise => parse lambda body params ts
 
 fn :: is paren type arrow [RToken] Bool => Bool
       is paren type arrow (TokFatArrow:_) has_t = has_t
@@ -1063,14 +1085,8 @@ fn :: parse atom base [RToken]           => RExpr [RToken]
       parse atom base ((TokRawStr s):rest) = (EStr s, rest)
       parse atom base (TokTrue:rest)     =  (EBool True, rest)
       parse atom base (TokFalse:rest)    =  (EBool False, rest)
-      parse atom base (TokFn:rest)       =  (EVar "fn", rest)
-      parse atom base (TokOp:rest)       =  (EVar "op", rest)
-      parse atom base (TokImport:rest)   =  (EVar "import", rest)
-      parse atom base (TokHardware:rest) =  (EVar "hardware", rest)
       parse atom base (TokOtherwise:rest) = (EVar "otherwise", rest)
       parse atom base (TokMut:rest)      =  (EVar "mut", rest)
-      parse atom base (TokType:rest)     =  (EVar "type", rest)
-      parse atom base (TokWith:rest)     =  (EVar "with", rest)
       parse atom base (TokNot:rest)      =  (EVar "not", rest)
       parse atom base (TokAnd:rest)      =  (EVar "and", rest)
       parse atom base (TokOr:rest)       =  (EVar "or", rest)
@@ -1106,7 +1122,9 @@ fn :: parse atom base [RToken]           => RExpr [RToken]
       parse atom base (TokLBracket:rest) =
         elems_res = parse comma exprs rest
         finish list lit elems_res
-      parse atom base (_:rest)           =  (EUnit, rest)
+      parse atom base (t:rest)           =
+        | (name of token t) != "" => (EVar (name of token t), rest)
+        | otherwise => (EUnit, rest)
       parse atom base []                 =  (EUnit, [])
 
 fn :: collect bracket more [RExpr] ([RExpr], [RToken]) => [RExpr] [RToken]
@@ -1201,21 +1219,15 @@ fn :: scan seq mask [RToken]          String => String [RToken]
 -- ── Application & Postfix (`out`, `s(+ _)`, calls) ──────────
 
 fn :: is record update start [RToken] => Bool
-      is record update start (TokWith:(TokIdent _):TokEquals:_) = True
-      is record update start (TokWith:TokType:TokEquals:_) = True
-      is record update start (TokWith:TokWith:TokEquals:_) = True
+      is record update start (TokWith:t:TokEquals:_) =  (name of token t) != ""
       is record update start _        =  False
 
 fn :: extract field name [RToken] => String [RToken]
-      extract field name ((TokIdent f):TokEquals:rest) = (f, rest)
-      extract field name (TokType:TokEquals:rest) = ("type", rest)
-      extract field name (TokWith:TokEquals:rest) = ("with", rest)
+      extract field name (t:TokEquals:rest) =  (name of token t, rest)
       extract field name ts       =  ("", ts)
 
 fn :: has next record field [RToken] => Bool
-      has next record field (TokComma:(TokIdent _):TokEquals:_) = True
-      has next record field (TokComma:TokType:TokEquals:_) = True
-      has next record field (TokComma:TokWith:TokEquals:_) = True
+      has next record field (TokComma:t:TokEquals:_) =  (name of token t) != ""
       has next record field _        =  False
 
 fn :: parse record update more String (RExpr, [RToken]) [RExpr] => [RExpr] [RToken]
@@ -1264,18 +1276,12 @@ fn :: is atom tok RToken        => Bool
       is atom tok TokTrue       =  True
       is atom tok TokFalse      =  True
       is atom tok (TokIdent w)  =  w != "shl" and w != "shr" and w != "rotr" and w != "rotl" and w != "mulhi" and w != "clmul" and w != "clmulhi"
-      is atom tok TokFn         =  True
-      is atom tok TokOp         =  True
-      is atom tok TokImport     =  True
-      is atom tok TokHardware   =  True
       is atom tok TokOtherwise  =  True
       is atom tok TokMut        =  True
-      is atom tok TokType       =  True
-      is atom tok TokWith       =  True
       is atom tok TokNot        =  True
       is atom tok TokLParen     =  True
       is atom tok TokLBracket   =  True
-      is atom tok _             =  False
+      is atom tok t             =  (name of token t) != ""
 
 -- ── Token Stream Helpers ────────────────────────────────────
 
@@ -1374,7 +1380,7 @@ fn :: one letter sub at String Int => Int
       one letter sub at v n =
         | n < 7 or (str contains v ".") => 0 - 1
         | (str slice v (n - 6) (n - 1)) != "__S__" => 0 - 1
-        | (str char at v (n - 1)) < 105 or (str char at v (n - 1)) > 108 => 0 - 1
+        | not (is index letter (str char at v (n - 1))) => 0 - 1
         | str contains (str slice v 0 (n - 6)) "_" => 0 - 1
         | otherwise => n - 6
 
@@ -1387,16 +1393,29 @@ fn :: one letter sub String => Int
         n = str len v
         one letter sub at v n
 
+-- What looks at the shape of an expression of the checked program for the fusion looks through the
+-- place where it is written (`bare`, ADR-0035): `is fuse read`, `fuse base name` and `fuse operand`.
+-- Up to 1.1.36 some of these patterns looked at the node itself, and a read written at a known place
+-- was taken as a number (FINDINGS A88, E30).
 fn :: is fuse read RExpr => Bool
-      is fuse read (EVar v) =  (is subscript ident v) or ((one letter sub v) > 0)
+      is fuse read e =  is fuse read shape (bare e)
+
+-- The name a read of elements is written with (`t` of `t_(k_i)`), through its place; "" for any other form.
+fn :: fuse base name RExpr => String
+      fuse base name e =  (bare e) ->
+        | EVar v => v
+        | otherwise => ""
+
+fn :: is fuse read shape RExpr => Bool
+      is fuse read shape (EVar v) =  (is subscript ident v) or ((one letter sub v) > 0)
       -- a loop that gives one number (`tensor sum e`) is a number, not a read of elements:
       -- what is done with the number is done after the loop. (Up to 1.0.87 it was taken as
       -- a read: `(tensor sum a) + k` became one program with the `+ k` after the total, which
       -- the LLVM back end left out and the runtime refused.)
-      is fuse read (ECall ":fuse:" ((EStr code):_)) =  not (fuse gives a number (fuse toks code))
-      is fuse read (ECall ":fuse:" _) =  True
-      is fuse read (EIndex (EVar _) (idx:[])) =  is fuse read idx
-      is fuse read _ =  False
+      is fuse read shape (ECall ":fuse:" ((EStr code):_)) =  not (fuse gives a number (fuse toks code))
+      is fuse read shape (ECall ":fuse:" _) =  True
+      is fuse read shape (EIndex b (idx:[])) =  (fuse base name b) != "" and (is fuse read idx)
+      is fuse read shape _ =  False
 
 fn :: can fuse RBinOp RExpr RExpr => Bool
       can fuse bop left right =
@@ -1433,10 +1452,23 @@ fn :: build einsum pair (String, String) (String, String) => RExpr
         EEinsum [EVar b1, EVar b2] [s1, s2]
 
 fn :: make matmul or einsum RExpr RExpr => RExpr
-      make matmul or einsum left right =  (left, right) ->
-        | ((EEinsum es subs), (EVar v2)) and is subscript ident v2 => append einsum term es subs (split subscript v2)
-        | ((EVar v1), (EVar v2)) and (is subscript ident v1) and (is subscript ident v2) => build einsum pair (split subscript v1) (split subscript v2)
+      make matmul or einsum left right =  (left, einsum operand left, einsum operand right) ->
+        | ((EEinsum es subs), _, (b2, s2)) and b2 != "" => append einsum term es subs (b2, s2)
+        | (_, (b1, s1), (b2, s2)) and b1 != "" and b2 != "" => build einsum pair (b1, s1) (b2, s2)
         | otherwise => EBin OpMatMul left right
+
+-- An operand of `@` written with a subscript gives its indices (docs/lang/spec.md, tensor contraction:
+-- the subscript indices on each operand define the contraction), in either spelling the names have by
+-- then: `a_ij`, `A_pq` (`is subscript ident`), and `a_k`, one index letter after a tensor in scope,
+-- which the reading of names spelled `a__S__k` (`one letter read at`). Up to 1.1.36 only the first:
+-- `M_ij @ V_j`, a product of a matrix and a vector, read `V_j` as each element of `V` and was refused
+-- (FINDINGS A114). ("", "") for any other operand.
+fn :: einsum operand RExpr => String String
+      einsum operand (EVar v) =
+        | is subscript ident v => split subscript v
+        | (one letter sub v) > 0 => (str slice v 0 (one letter sub v), str slice v ((str len v) - 1) (str len v))
+        | otherwise => ("", "")
+      einsum operand _ =  ("", "")
 
 
 
@@ -1660,6 +1692,20 @@ fn :: parse with expr [RToken] => RExpr [RToken]
         | otherwise => parse logic expr ([v] :: rest)
       parse with expr []       =  (EUnit, [])
 
+-- What is written at a known place keeps its tokens (ADR-0035 rule 1): an operand that the reading gives
+-- as one item (a lone name, a literal) becomes a spine of that item, as an operand with operators is one.
+-- For a stage of a pipe (`xs -> lenght`) and the value taken apart by `a, b, c = e`; up to 1.1.36 their
+-- errors said the place of the declaration (FINDINGS A100).
+fn :: written at [RToken] (RExpr, [RToken]) => RExpr [RToken]
+      written at _ ((ESpine sts items), rest) =  (ESpine sts items, rest)
+      written at ts (e, rest) =  (ESpine ts [e], rest)
+
+-- A statement `e -> v` binds `v` or calls it (`pipe target may bind`), and the readers of statements see
+-- the name itself: the spine that keeps the place of a last stage that is one name is taken off there.
+fn :: pipe into name form RExpr => RExpr
+      pipe into name form (ECall "__pipe__" (l:(ESpine _ ((EVar v):[])):[])) =  ECall "__pipe__" [l, EVar v]
+      pipe into name form e =  e
+
 fn :: parse pipe stage RExpr (RExpr, [RToken]) => RExpr [RToken]
       parse pipe stage left_e (rhs_e, rest) =
         parse pipe chain (ECall "__pipe__" [left_e, rhs_e], rest)
@@ -1678,7 +1724,7 @@ fn :: parse pipe chain (RExpr, [RToken]) => RExpr [RToken]
           parse pipe chain (finish seq select left_e (scan seq mask rest2 ""))
         | otherwise =>
           | starts with pipe (skip newlines rest) => parse pipe stage left_e (parse alternatives (skip newlines rest))
-          | otherwise => parse pipe stage left_e (parse logic expr (skip newlines rest))
+          | otherwise => parse pipe stage left_e (written at (skip newlines rest) (parse logic expr (skip newlines rest)))
       parse pipe chain res =  res ->
         | (left_e, ((TokNewline _):rest)) and is arrow tok (skip newlines rest) =>
           parse pipe chain (left_e, skip newlines rest)
@@ -1758,22 +1804,25 @@ fn :: parse pipe where indexed RExpr String ([Int], [RToken]) => [RWhereBind] [R
         parse pipe where after dot (WhereBind e v idxs) dot_res
 
 fn :: parse pipe where target (RExpr, [RToken]) => [RWhereBind] [RToken]
-      parse pipe where target (e, (TokArrow:(TokIdent v):TokIdxLBracket:rest)) =
+      parse pipe where target (e, rest) =  parse pipe where bind (pipe into name form e, rest)
+
+fn :: parse pipe where bind (RExpr, [RToken]) => [RWhereBind] [RToken]
+      parse pipe where bind (e, (TokArrow:(TokIdent v):TokIdxLBracket:rest)) =
         -- the places of parallel writes are numbers written in the program, so the analysis proves
         -- that two lines write two places (FINDINGS E20); any other index is said here, where it is
         -- written (up to 1.1.34 it ended the indices with no word, and the line was misread)
         | indices are numbers rest => parse pipe where indexed e v (parse int indices rest)
         | otherwise => parse pipe where indexed (syntax error at rest ("the place of a parallel write is written with numbers, as in '-> " + v + "[0, 1]': the build proves that two lines write two places")) v ([], skip past rbracket rest)
-      parse pipe where target (e, (TokArrow:(TokIdent v):rest)) =
+      parse pipe where bind (e, (TokArrow:(TokIdent v):rest)) =
         dot_res = strip optional dpipe dot rest
         parse pipe where after dot (WhereBind e v []) dot_res
-      parse pipe where target ((ECall "__pipe__" (inner_e:(EVar v):[])), rest) =
+      parse pipe where bind ((ECall "__pipe__" (inner_e:(EVar v):[])), rest) =
         dot_res = strip optional dpipe dot rest
         parse pipe where after dot (WhereBind inner_e v []) dot_res
-      parse pipe where target ((ECall "__pipe__" (inner_e:EUnit:[])), rest) =
+      parse pipe where bind ((ECall "__pipe__" (inner_e:EUnit:[])), rest) =
         dot_res = strip optional dpipe dot rest
         parse pipe where after dot (WhereBind inner_e "_" []) dot_res
-      parse pipe where target (_, rest)         =  ([], rest)
+      parse pipe where bind (_, rest)         =  ([], rest)
 
 fn :: parse pipe where step [RToken] [RToken] => [RWhereBind] [RToken]
       parse pipe where step orig_ts v =  v ->
@@ -1796,7 +1845,7 @@ fn :: prepend stmt RStmt ([RStmt], [RToken]) => [RStmt] [RToken]
 -- followed by more alternatives ended the function (RG-131). Statements of the built-ins that write
 -- (`echo`, `sys_close`...) were listed as exceptions (`is echo expr`).
 fn :: finish expr stmt (RExpr, [RToken]) => [RStmt] [RToken]
-      finish expr stmt (e, rest) =  prepend stmt (StmtExpr e) (parse block stmts safe rest)
+      finish expr stmt (e, rest) =  prepend stmt (StmtExpr (pipe into name form e)) (parse block stmts safe rest)
 
 fn :: finish where expr RExpr ([RWhereBind], [RToken]) => RExpr [RToken]
       finish where expr body  (binds, rest)            =  (EWhere body binds, rest)
@@ -1959,13 +2008,15 @@ fn :: finish tup destructure more String [String] RExpr ([RStmt], [RToken]) => [
 
 fn :: finish tup destructure String [String] (RExpr, [RToken]) => [RStmt] [RToken]
       finish tup destructure first_v vars (rhs_e, after_rhs) =
-        tmp_name = ":tup-" + first_v + ":"
+        -- the tuple is named with the number of names (`:tup-a:3:`): the type checker says a value of
+        -- another size (`names taken errs`, FINDINGS A117)
+        tmp_name = ":tup-" + first_v + ":" + (int to str (list len vars)) + ":"
         more_res = parse block stmts safe after_rhs
         finish tup destructure more tmp_name vars rhs_e more_res
 
 fn :: parse tuple destructure stmt String (Bool, [String], [RToken]) [RToken] => [RStmt] [RToken]
       parse tuple destructure stmt first_v (True, vars, after_eq) _ =
-        finish tup destructure first_v vars (parse let rhs after_eq)
+        finish tup destructure first_v vars (written at after_eq (parse let rhs after_eq))
       parse tuple destructure stmt first_v (False, _, _) orig_rest =
         finish expr stmt (parse expr ([TokIdent first_v, TokComma] :: orig_rest))
 
@@ -2107,11 +2158,8 @@ fn :: is top keyword RToken      => Bool
 
 fn :: is top decl start [RToken]        => Bool
       is top decl start (TokFn:TokColonColon:_) = True
-      is top decl start (TokFn:_)       =  False
       is top decl start (TokOp:TokColonColon:_) = True
-      is top decl start (TokOp:_)       =  False
       is top decl start (TokHardware:TokColonColon:_) = True
-      is top decl start (TokHardware:_) =  False
       is top decl start ((TokIdent "module"):TokColonColon:_) = True
       is top decl start ((TokIdent "agent"):TokColonColon:_) = True
       is top decl start (TokType:v) =  v ->
@@ -2150,28 +2198,19 @@ fn :: parse block safe dispatch [RToken]          => [RStmt] [RToken]
       parse block safe dispatch (TokPipeInBlock:rest) =  finish expr stmt (parse guard block ([TokPipe] :: rest))
       parse block safe dispatch (TokPipeDot:rest) =  ([], [TokPipeDot] :: rest)
       parse block safe dispatch (TokDoublePipeDot:rest) = ([], [TokDoublePipeDot] :: rest)
-      parse block safe dispatch (TokMut:(TokIdent name):TokEquals:rest) =
-        e_res = parse let rhs rest
-        finish mut stmt name e_res
-      parse block safe dispatch ((TokIdent name):TokEquals:rest) =
-        | is field write name name => finish field write stmt name (parse let rhs rest)
-        | otherwise => parse block line ident name ([TokEquals] :: rest)
-      parse block safe dispatch ((TokIdent name):rest) =
-        | (name == "module" or name == "expand" or name == "opaque" or name == "agent") and (is top decl start ([TokIdent name] :: rest)) => ([], [TokIdent name] :: rest)
-        | otherwise => parse block line ident name rest
-      parse block safe dispatch (TokFn:rest) =
-        | is top decl start ([TokFn] :: rest) => ([], [TokFn] :: rest)
-        | otherwise => parse block line ident "fn" rest
-      parse block safe dispatch (TokOp:rest) =
-        | is top decl start ([TokOp] :: rest) => ([], [TokOp] :: rest)
-        | otherwise => parse block line ident "op" rest
-      parse block safe dispatch (TokType:rest) =
-        | is top decl start ([TokType] :: rest) => ([], [TokType] :: rest)
-        | otherwise => parse block line ident "type" rest
-      parse block safe dispatch (TokWith:rest) =
-        | is with block start ([TokWith] :: rest) => finish expr stmt (parse expr ([TokWith] :: rest))
-        | otherwise => parse block line ident "with" rest
+      -- the left of `=` is a name or a pattern (docs/lang/spec.md, what binds is a name or a pattern; FINDINGS
+      -- E22: up to 1.1.36 `not = 4` was read as an expression and stopped the type checker)
+      parse block safe dispatch (TokMut:t:TokEquals:rest) =
+        | (name of token t) != "" => finish mut stmt (name of token t) (parse let rhs rest)
+        | otherwise => finish expr stmt (syntax error at ([t, TokEquals] :: rest) (binder word message t "the left of '='"), skip to newline rest)
+      parse block safe dispatch (t:TokEquals:rest) =
+        | (name of token t) == "" => finish expr stmt (syntax error at ([t, TokEquals] :: rest) (binder word message t "the left of '='"), skip to newline rest)
+        | is field write name (name of token t) => finish field write stmt (name of token t) (parse let rhs rest)
+        | otherwise => parse block line ident (name of token t) ([TokEquals] :: rest)
       parse block safe dispatch ts =  ts ->
+        | TokWith:_ and is with block start ts => finish expr stmt (parse expr ts)
+        | (TokIdent name):_ and (name == "module" or name == "expand" or name == "opaque" or name == "agent") and (is top decl start ts) => ([], ts)
+        | t:rest and (name of token t) != "" => parse block line ident (name of token t) rest
         | TokDoublePipe:rest and line has arrow rest => finish dpipe stmt (parse case body dpipe ([TokDoublePipe] :: rest))
         | TokLParen:_ and paren names bind ts => finish expr stmt (syntax error at ts paren bind message, skip to newline ts)
         | otherwise =>
@@ -3703,7 +3742,7 @@ fn :: default if empty String String => String
 
 fn :: scoped types have name [RScopedType] String => Bool
       scoped types have name [] _ = False
-      scoped types have name ((ScopedType _ _ (TypeDef tname _ _ _)):ts) target =
+      scoped types have name ((ScopedType _ _ (TypeDef tname _ _ _) _):ts) target =
         | tname == target => True
         | otherwise => scoped types have name ts target
 
@@ -3718,7 +3757,7 @@ fn :: has any scoped mod [RScopedFn] [RScopedType] [RModAlias] => Bool
       has any scoped mod ((ScopedFn m _ _ _ _):fs) tys aliases =
         | m != "" => True
         | otherwise => has any scoped mod fs tys aliases
-      has any scoped mod [] ((ScopedType m _ tdef):ts) aliases =
+      has any scoped mod [] ((ScopedType m _ tdef _):ts) aliases =
         | m != "" or (is single variant alias after tdef ts) => True
         | otherwise => has any scoped mod [] ts aliases
       has any scoped mod [] [] [] = False
@@ -3749,7 +3788,7 @@ fn :: collect field base names [RField] (RNameMap Bool) => RNameMap Bool
 
 fn :: collect scoped type field names [RScopedType] (RNameMap Bool) => RNameMap Bool
       collect scoped type field names [] acc = acc
-      collect scoped type field names ((ScopedType _ _ (TypeDef _ _ _ fs)):ts) acc =
+      collect scoped type field names ((ScopedType _ _ (TypeDef _ _ _ fs) _):ts) acc =
         collect scoped type field names ts (collect field base names fs acc)
 
 fn :: collect scoped fn base names [RScopedFn] (RNameMap Bool) => RNameMap Bool
@@ -3857,7 +3896,7 @@ fn :: encode let underscores String String RExpr [RStmt] [String] (RNameMap Bool
 fn :: all subscript letters String Int Int => Bool
       all subscript letters v pos len =
         | pos >= len => True
-        | (str char at v pos) < 105 or (str char at v pos) > 108 => False
+        | not (is index letter (str char at v pos)) => False
         | otherwise => all subscript letters v (pos + 1) len
 
 fn :: into split checked String Int Int => Int
@@ -3991,7 +4030,7 @@ fn :: encode scoped types [RScopedType] => [RScopedType]
       encode scoped types sts =  sts map (st => encode scoped type st)
 
 fn :: encode scoped type RScopedType => RScopedType
-      encode scoped type (ScopedType m in_lib (TypeDef tn tps vs fs)) =  ScopedType m in_lib (TypeDef tn tps vs (fs map (f => encode field f)))
+      encode scoped type (ScopedType m in_lib (TypeDef tn tps vs fs) ts) =  ScopedType m in_lib (TypeDef tn tps vs (fs map (f => encode field f))) ts
 
 fn :: encode field RField => RField
       encode field (TypeField f t m) =  TypeField (encode binder f) t m
@@ -4154,7 +4193,7 @@ fn :: merge type def seen [RTypeDef] (RNameMap Bool) RTypeDef => [RTypeDef]
 
 fn :: merge plain scoped types [RScopedType] [RTypeDef] (RNameMap Bool) => [RTypeDef]
       merge plain scoped types [] acc _ = acc
-      merge plain scoped types ((ScopedType _ _ (TypeDef name tdps vs fs)):ts) acc seen =
+      merge plain scoped types ((ScopedType _ _ (TypeDef name tdps vs fs) _):ts) acc seen =
         merge plain scoped types ts (merge type def seen acc seen (TypeDef name tdps vs fs)) (str set add seen name)
 
 -- `main`, the entry of a program, and the internal forms a parse error leaves
@@ -4273,7 +4312,7 @@ fn :: prune unreachable lib fns [RScopedFn] => [RScopedFn]
 
 fn :: scoped type names [RScopedType] (RNameMap Bool) => RNameMap Bool
       scoped type names [] acc = acc
-      scoped type names ((ScopedType _ _ (TypeDef tname _ _ _)):ts) acc =
+      scoped type names ((ScopedType _ _ (TypeDef tname _ _ _) _):ts) acc =
         scoped type names ts (str set add acc tname)
 
 fn :: field fn clash String String => Bool
@@ -4290,9 +4329,9 @@ fn :: add unique seen String [String] => [String]
 
 fn :: collect collided types [RScopedType] (RNameMap String) [String] => [String]
       collect collided types [] _ acc = acc
-      collect collided types ((ScopedType m True _):ts) tmap acc =
+      collect collided types ((ScopedType m True _ _):ts) tmap acc =
         collect collided types ts tmap acc
-      collect collided types ((ScopedType m False (TypeDef tname _ _ _)):ts) tmap acc =
+      collect collided types ((ScopedType m False (TypeDef tname _ _ _) _):ts) tmap acc =
         | field fn clash (str map get tmap tname) (":" + m) =>
           collect collided types ts tmap (add unique seen tname acc)
         | otherwise => collect collided types ts tmap acc
@@ -4312,8 +4351,8 @@ fn :: fn mod map step String String String (RNameMap String) => RNameMap String
 -- grew with the square of their number (docs/compiler/FINDINGS.md, B25).
 fn :: type mod map [RScopedType] (RNameMap String) => RNameMap String
       type mod map [] acc = acc
-      type mod map ((ScopedType _ True _):ts) acc = type mod map ts acc
-      type mod map ((ScopedType m False (TypeDef tname _ _ _)):ts) acc =
+      type mod map ((ScopedType _ True _ _):ts) acc = type mod map ts acc
+      type mod map ((ScopedType m False (TypeDef tname _ _ _) _):ts) acc =
         type mod map ts (fn mod map step (":" + m) tname (str map get acc tname) acc)
 
 fn :: field fn collided from list [RField] String (RNameMap String) [String] => [String]
@@ -4324,7 +4363,7 @@ fn :: field fn collided from list [RField] String (RNameMap String) [String] => 
 
 fn :: collect field fn collided [RScopedType] (RNameMap String) [String] => [String]
       collect field fn collided [] _ acc = acc
-      collect field fn collided ((ScopedType m _ (TypeDef _ _ _ fs)):ts) fmap acc =
+      collect field fn collided ((ScopedType m _ (TypeDef _ _ _ fs) _):ts) fmap acc =
         collect field fn collided ts fmap (field fn collided from list fs (":" + m) fmap acc)
 
 -- A field of a type in module m clashes with a function of the same name
@@ -4343,7 +4382,7 @@ fn :: field mod map fields [RField] String (RNameMap String) => RNameMap String
 
 fn :: field mod map [RScopedType] (RNameMap String) => RNameMap String
       field mod map [] acc = acc
-      field mod map ((ScopedType m _ (TypeDef _ _ _ fs)):ts) acc =
+      field mod map ((ScopedType m _ (TypeDef _ _ _ fs) _):ts) acc =
         field mod map ts (field mod map fields fs (":" + m) acc)
 
 -- A field that a type of another module has too.
@@ -4402,8 +4441,8 @@ fn :: collect ctors collided from vars String [RVariant] (RNameMap String) [Stri
 
 fn :: collect collided ctors [RScopedType] (RNameMap String) [String] => [String]
       collect collided ctors [] _ acc = acc
-      collect collided ctors ((ScopedType _ True _):ts) cmap acc = collect collided ctors ts cmap acc
-      collect collided ctors ((ScopedType m False (TypeDef _ _ vs _)):ts) cmap acc =
+      collect collided ctors ((ScopedType _ True _ _):ts) cmap acc = collect collided ctors ts cmap acc
+      collect collided ctors ((ScopedType m False (TypeDef _ _ vs _) _):ts) cmap acc =
         acc1 = collect ctors collided from vars m vs cmap acc
         collect collided ctors ts cmap acc1
 
@@ -4414,8 +4453,8 @@ fn :: ctor mod map vars [RVariant] String (RNameMap String) => RNameMap String
 
 fn :: ctor mod map [RScopedType] (RNameMap String) => RNameMap String
       ctor mod map [] acc = acc
-      ctor mod map ((ScopedType _ True _):ts) acc = ctor mod map ts acc
-      ctor mod map ((ScopedType m False (TypeDef _ _ vs _)):ts) acc =
+      ctor mod map ((ScopedType _ True _ _):ts) acc = ctor mod map ts acc
+      ctor mod map ((ScopedType m False (TypeDef _ _ vs _) _):ts) acc =
         ctor mod map ts (ctor mod map vars vs (":" + m) acc)
 
 -- `type Name = Other`, with `Other` a type of the program or a qualified name, is another
@@ -4437,7 +4476,7 @@ fn :: canon scoped name String String [String] => String
 
 fn :: build base type map [RScopedType] (RNameMap Bool) [String] => [RModAlias]
       build base type map [] _ _ = []
-      build base type map ((ScopedType m _ tdef):ts) all_ts collided_types =
+      build base type map ((ScopedType m _ tdef _):ts) all_ts collided_types =
         | is single variant alias tdef all_ts => build base type map ts all_ts collided_types
         | otherwise => tdef ->
           | TypeDef tname _ _ _ =>
@@ -4572,7 +4611,7 @@ fn :: resolve target type alias String String [RModAlias] [RModAlias] => String
 fn :: build alias type map [RScopedType] (RNameMap Bool) [String] [RModAlias] [RModAlias] => [RModAlias]
       build alias type map [] _ _ _ acc = acc
       build alias type map (scopedtype:ts) all_ts collided_types aliases acc =  scopedtype ->
-        | ScopedType m _ (TypeDef tname _ ((TypeVariant raw_target []):[]) []) and is single variant alias (TypeDef tname [] [TypeVariant raw_target []] []) all_ts =>
+        | ScopedType m _ (TypeDef tname _ ((TypeVariant raw_target []):[]) []) _ and is single variant alias (TypeDef tname [] [TypeVariant raw_target []] []) all_ts =>
           canon_target = resolve target type alias m raw_target aliases acc
           mk = mod key of m
           acc1 = [ModAlias (mk + "." + tname) canon_target] :: acc
@@ -4617,7 +4656,7 @@ fn :: build variant ctor entries String String String [RVariant] (RNameMap Int) 
 
 fn :: build ctor map [RScopedType] (RNameMap Bool) (RNameMap Int) [String] [String] [RModAlias] => [RModAlias]
       build ctor map [] _ _ _ _ type_map = type_map
-      build ctor map ((ScopedType m _ tdef):ts) all_ts counts collided_types collided_ctors type_map =
+      build ctor map ((ScopedType m _ tdef _):ts) all_ts counts collided_types collided_ctors type_map =
         | is single variant alias tdef all_ts => build ctor map ts all_ts counts collided_types collided_ctors type_map
         | otherwise => tdef ->
           | TypeDef tname _ vs _ =>
@@ -4637,8 +4676,8 @@ fn :: ctor count vars [RVariant] [String] String (RNameMap Int) => RNameMap Int
 -- break and the module.
 fn :: ctor count map [RScopedType] (RNameMap Int) => RNameMap Int
       ctor count map [] acc = acc
-      ctor count map ((ScopedType _ True _):ts) acc = ctor count map ts acc
-      ctor count map ((ScopedType m False (TypeDef _ _ vs _)):ts) acc =
+      ctor count map ((ScopedType _ True _ _):ts) acc = ctor count map ts acc
+      ctor count map ((ScopedType m False (TypeDef _ _ vs _) _):ts) acc =
         ctor count map ts (ctor count vars vs [] m acc)
 
 fn :: build field entries for mod String [RField] [String] => [RModAlias]
@@ -4650,7 +4689,7 @@ fn :: build field entries for mod String [RField] [String] => [RModAlias]
 
 fn :: build field map [RScopedType] [String] => [RModAlias]
       build field map [] _ = []
-      build field map ((ScopedType m _ (TypeDef _ _ _ fs)):ts) collided_fields =
+      build field map ((ScopedType m _ (TypeDef _ _ _ fs) _):ts) collided_fields =
         (build field entries for mod m fs collided_fields) :: (build field map ts collided_fields)
 
 fn :: build fn map [RScopedFn] [String] => [RModAlias]
@@ -4704,7 +4743,7 @@ fn :: add ctor single variants String Bool [RVariant] [String] (RNameMap String)
 
 fn :: build ctor single map [RScopedType] (RNameMap Bool) [String] (RNameMap String) => RNameMap String
       build ctor single map [] _ _ acc = acc
-      build ctor single map ((ScopedType m is_exp tdef):ts) all_ts collided_ctors acc =
+      build ctor single map ((ScopedType m is_exp tdef _):ts) all_ts collided_ctors acc =
         | is single variant alias tdef all_ts =>
           build ctor single map ts all_ts collided_ctors acc
         | otherwise => tdef ->
@@ -4914,7 +4953,7 @@ fn :: rewrite and merge types step [RScopedType] (RNameMap Bool) Bool String Str
 
 fn :: rewrite and merge types cached [RScopedType] (RNameMap Bool) String RModCtx [RModCtxEntry] RModCtx [String] [String] [RModAlias] [RTypeDef] (RNameMap Bool) => [RTypeDef] [RModCtxEntry]
       rewrite and merge types cached [] _ _ _ cache _ _ _ _ acc _ = (acc, cache)
-      rewrite and merge types cached ((ScopedType m is_exp tdef):ts) all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases acc seen =
+      rewrite and merge types cached ((ScopedType m is_exp tdef _):ts) all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases acc seen =
         | is single variant alias tdef all_ts =>
           rewrite and merge types cached ts all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases acc seen
         | otherwise => tdef ->
@@ -4946,7 +4985,7 @@ fn :: opaque names of type String String [RTypeDef] [String] [String] [String] =
 fn :: find opaque def [RScopedType] String String => [RTypeDef]
       find opaque def [] _ _ = []
       find opaque def (scopedtype:ts) m tname =  scopedtype ->
-        | ScopedType m2 False (TypeDef t2 tdps vs fs) and m2 == m and t2 == tname => [TypeDef t2 tdps vs fs]
+        | ScopedType m2 False (TypeDef t2 tdps vs fs) _ and m2 == m and t2 == tname => [TypeDef t2 tdps vs fs]
         | otherwise => find opaque def ts m tname
 
 fn :: opaque names [RModAlias] [RScopedType] [String] [String] [String] => [ROpaqueName]
@@ -4963,7 +5002,7 @@ fn :: writable field owners of String String [RField] [String] => [ROpaqueName]
 -- Every `mut` field of every type, with the module that declares it: only that module may write it (FR-COMP-037).
 fn :: writable field owners [RScopedType] [String] => [ROpaqueName]
       writable field owners [] _ = []
-      writable field owners ((ScopedType m _ (TypeDef tname _ _ fs)):ts) cf =
+      writable field owners ((ScopedType m _ (TypeDef tname _ _ fs) _):ts) cf =
         (writable field owners of m tname fs cf) :: (writable field owners ts cf)
 
 fn :: opaque error fn String => RFnDef
@@ -4986,7 +5025,7 @@ fn :: expand opaque hit [ROpaqueName] String String => [RFnDef]
 fn :: opaque expand errors [RScopedType] [ROpaqueName] [RModAlias] RModCtx => [RFnDef]
       opaque expand errors _ [] _ _ = []
       opaque expand errors [] _ _ _ = []
-      opaque expand errors ((ScopedType m True (TypeDef tname _ _ _)):ts) opq aliases ctx0 =
+      opaque expand errors ((ScopedType m True (TypeDef tname _ _ _) _):ts) opq aliases ctx0 =
         resolved = resolve expand target (get or compute mod ctx m aliases ctx0 []) tname m aliases
         (expand opaque hit opq resolved m) :: (opaque expand errors ts opq aliases ctx0)
       opaque expand errors (_:ts) opq aliases ctx0 = opaque expand errors ts opq aliases ctx0
@@ -6321,10 +6360,10 @@ fn :: rewrite and merge fns cached [RScopedFn] String RModCtx [RModCtxEntry] RRe
         | otherwise =>
           rewrite and merge fn step pair fs sf (rewrite env mod ctx (scoped fn mod sf) env cache) env rev_acc seen_fns
 
-fn :: resolve scoped state finish ([RTypeDef], [RModCtxEntry]) [RScopedFn] RModCtx [String] [String] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName] [RFnDef] => RProgram
-      resolve scoped state finish (tys_out, cache1) s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs =
+fn :: resolve scoped state finish ([RTypeDef], [RModCtxEntry]) [RScopedFn] RModCtx [String] [String] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName] [RFnDef] [RDeclPlace] => RProgram
+      resolve scoped state finish (tys_out, cache1) s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs type_places =
         fns_out = rewrite and merge fns cached s_fns "__none__" init_ctx cache1 (RewriteEnv init_ctx collided_fns aliases ctor_map fn_map field_map opq) [] NameMapEmpty
-        Program (exp_errs :: fns_out) tys_out (decl places s_fns collided_fns [])
+        Program (exp_errs :: fns_out) tys_out (decl places s_fns collided_fns type_places)
 
 fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAlias] => RProgram
       resolve scoped state encoded s_fns s_tys opq_decls aliases =
@@ -6352,7 +6391,7 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] [RModAl
         ty_res = rewrite and merge types cached s_tys tnames "__none__" init_ctx [] init_ctx collided_types collided_fields aliases [] NameMapEmpty
         opq = (opaque names opq_decls s_tys collided_types collided_ctors collided_fields) :: (writable field owners s_tys collided_fields)
         exp_errs = opaque expand errors s_tys opq aliases init_ctx
-        resolve scoped state finish ty_res s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs
+        resolve scoped state finish ty_res s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs (type decl places s_tys collided_types [])
 
 fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] [RModAlias] => RProgram
       resolve scoped state split raw_s_fns s_tys opq_decls aliases =
@@ -6365,12 +6404,12 @@ fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] [RModAlia
 
 fn :: without opaque markers [RScopedType] => [RScopedType]
       without opaque markers [] = []
-      without opaque markers ((ScopedType _ True (TypeDef "__opaque__" _ _ _)):ts) = without opaque markers ts
+      without opaque markers ((ScopedType _ True (TypeDef "__opaque__" _ _ _) _):ts) = without opaque markers ts
       without opaque markers (t:ts) = [t] :: (without opaque markers ts)
 
 fn :: opaque decls of [RScopedType] => [RModAlias]
       opaque decls of [] = []
-      opaque decls of ((ScopedType m True (TypeDef "__opaque__" _ ((TypeVariant tname _):_) _)):ts) =
+      opaque decls of ((ScopedType m True (TypeDef "__opaque__" _ ((TypeVariant tname _):_) _) _):ts) =
         [ModAlias m tname] :: (opaque decls of ts)
       opaque decls of (_:ts) = opaque decls of ts
 
@@ -6729,18 +6768,8 @@ fn :: parse fn cases cont String [RFnCase] (RFnCase, [RToken]) => [RFnCase] [RTo
       parse fn cases cont fn_name acc (c, rest) =  parse fn cases check fn_name (acc :: [name guard error fn_name c]) (skip newlines rest)
 
 fn :: parse fn cases check String [RFnCase] [RToken] => [RFnCase] [RToken]
-      parse fn cases check fn_name acc ((TokIdent s):rest) =
-        | (encode literal underscores s) == fn_name => parse fn cases cont fn_name acc (parse fn case from rest)
-        | otherwise => (acc, [TokIdent s] :: rest)
-      parse fn cases check "type" acc (TokType:rest) =
-        parse fn cases cont "type" acc (parse fn case from rest)
-      parse fn cases check "with" acc (TokWith:rest) =
-        parse fn cases cont "with" acc (parse fn case from rest)
-      parse fn cases check v acc ts =  (v, ts) ->
-        | ("fn", (TokFn:rest)) and not (is top decl start ([TokFn] :: rest)) =>
-          parse fn cases cont "fn" acc (parse fn case from rest)
-        | ("op", (TokOp:rest)) and not (is top decl start ([TokOp] :: rest)) =>
-          parse fn cases cont "op" acc (parse fn case from rest)
+      parse fn cases check fn_name acc ts =  ts ->
+        | t:rest and (name of token t) != "" and (encode literal underscores (name of token t)) == fn_name => parse fn cases cont fn_name acc (parse fn case from rest)
         | otherwise => (acc, ts)
 
 -- The clauses of one function, in order, built with an accumulator: n clauses cost n steps.
@@ -6808,7 +6837,15 @@ fn :: op header word RToken => String
       op header word (TokIdent _) =  ""
       op header word t =  (token text t) ->
         | w and (is overloadable operator w) => w
-        | w and (str len w) > 0 and (is lower letters w 0 (str len w)) => w
+        | otherwise => keyword word t
+
+-- A keyword written in lower-case letters, which may be a word of a declared name (TS-COMP-005:
+-- `fn :: x not y`): the lexer gives this token for its text (`classify word`), so a text in quotes or a
+-- literal is no keyword word. "" for any other token.
+fn :: keyword word RToken => String
+      keyword word (TokIdent _) =  ""
+      keyword word t =  (token text t) ->
+        | w and (str len w) > 0 and (is lower letters w 0 (str len w)) and (classify word w) == t => w
         | otherwise => ""
 
 fn :: is lower letters String Int Int => Bool
@@ -6869,11 +6906,7 @@ fn :: finish op header ([String], [String], [Bool], [RToken]) => RFnDef [RToken]
 
 fn :: dispatch bare decl [RToken] ([String], [String], [Bool], [RToken]) => RFnDef [RToken]
       dispatch bare decl v hdr =  (v, hdr) ->
-        | (((TokIdent name):rest), (words, _, tmpl, _)) and is prefix fn tmpl tmpl words => parse fn decl ret (encode literal underscores name) (parse param types rest)
-        | ((TokFn:rest), (words, _, tmpl, _)) and is prefix fn tmpl tmpl words => parse fn decl ret "fn" (parse param types rest)
-        | ((TokOp:rest), (words, _, tmpl, _)) and is prefix fn tmpl tmpl words => parse fn decl ret "op" (parse param types rest)
-        | ((TokType:rest), (words, _, tmpl, _)) and is prefix fn tmpl tmpl words => parse fn decl ret "type" (parse param types rest)
-        | ((TokWith:rest), (words, _, tmpl, _)) and is prefix fn tmpl tmpl words => parse fn decl ret "with" (parse param types rest)
+        | ((t:rest), (words, _, tmpl, _)) and (name of token t) != "" and is prefix fn tmpl tmpl words => parse fn decl ret (encode literal underscores (name of token t)) (parse param types rest)
         | otherwise =>
           finish op header hdr
 
@@ -6968,10 +7001,10 @@ fn :: parse chunk agent ([RToken], [RToken]) [RScopedFn] [RScopedType] [RModAlia
       parse chunk agent (chunk, after_chunk) s_fns s_tys aliases mod_stack in_lib =
         parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "'agent ::' was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', as in 'idem :: audit => SinkAgent Int [Int]'")], []) [] chunk after_chunk s_fns s_tys aliases mod_stack in_lib
 
-fn :: parse items after type mod Bool (RTypeDef, [RToken]) [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
-      parse items after type mod is_exp (tdef, rem_chunk) after_chunk s_fns s_tys aliases mod_stack in_lib =
+fn :: parse items after type mod Bool [RToken] (RTypeDef, [RToken]) [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] Bool => [RScopedFn] [RScopedType] [RModAlias]
+      parse items after type mod is_exp chunk (tdef, rem_chunk) after_chunk s_fns s_tys aliases mod_stack in_lib =
         cur_mod = cur mod of stack mod_stack
-        drain rem chunk rem_chunk after_chunk s_fns ([ScopedType cur_mod is_exp tdef] :: s_tys) aliases mod_stack in_lib
+        drain rem chunk rem_chunk after_chunk s_fns ([ScopedType cur_mod is_exp tdef chunk] :: s_tys) aliases mod_stack in_lib
 
 fn :: subst one tparam str String String String => String
       subst one tparam str ty_s tp letter =
@@ -7098,35 +7131,19 @@ fn :: strip optional colon [RToken]        => [RToken]
       strip optional colon ts              =  ts
 
 fn :: parse record fields [RToken]          => [RField] [RToken]
-      parse record fields ((TokNewline _):TokMut:(TokIdent fname):TokColon:rest) =
-        ty_res = parse field type tok rest
-        parse record fields cont flag fname True ty_res
-      parse record fields ((TokNewline _):(TokIdent fname):TokColon:rest) =
-        ty_res = parse field type tok rest
-        parse record fields cont fname ty_res
-      parse record fields ((TokNewline _):TokType:TokColon:rest) =
-        ty_res = parse field type tok rest
-        parse record fields cont "type" ty_res
-      parse record fields ((TokNewline _):TokWith:TokColon:rest) =
-        ty_res = parse field type tok rest
-        parse record fields cont "with" ty_res
-      parse record fields ((TokNewline _):rest) =  ([], rest)
+      parse record fields ((TokNewline _):rest) =  rest ->
+        | TokMut:t:TokColon:_ and (name of token t) != "" => parse record fields rest
+        | t:TokColon:_ and (name of token t) != "" => parse record fields rest
+        | otherwise => ([], rest)
       parse record fields (TokEof:rest)     =  ([], [TokEof] :: rest)
       parse record fields []                =  ([], [])
       parse record fields (TokComma:rest)   =  parse record fields rest
-      parse record fields (TokMut:(TokIdent fname):rest) =
-        ty_res = parse field type tok (strip optional colon rest)
-        parse record fields cont flag fname True ty_res
-      parse record fields ((TokIdent fname):rest) =
-        ty_res = parse field type tok (strip optional colon rest)
-        parse record fields cont fname ty_res
-      parse record fields (TokType:rest)    =
-        ty_res = parse field type tok (strip optional colon rest)
-        parse record fields cont "type" ty_res
-      parse record fields (TokWith:rest)    =
-        ty_res = parse field type tok (strip optional colon rest)
-        parse record fields cont "with" ty_res
-      parse record fields (_:rest)          =  ([], skip to newline rest)
+      -- a token where a field is named that is no name is said, with its place (docs/lang/spec.md, keywords
+      -- and names); up to 1.1.36 the record ended there with no word (FINDINGS E22)
+      parse record fields ts                =  ts ->
+        | TokMut:t:rest and (name of token t) != "" => parse record fields cont flag (name of token t) True (parse field type tok (strip optional colon rest))
+        | t:rest and (name of token t) != "" => parse record fields cont (name of token t) (parse field type tok (strip optional colon rest))
+        | t:rest => ([TypeField "__syntax_error__" (placed (place of tokens ts) (binder word message t "a field")) False], skip to newline rest)
 
 fn :: parse type decl after params String ([String], [RToken]) => RTypeDef [RToken]
       parse type decl after params name (tps, (TokEquals:(TokNewline _):rest)) =
@@ -7134,12 +7151,9 @@ fn :: parse type decl after params String ([String], [RToken]) => RTypeDef [RTok
       parse type decl after params name (tps, (TokEquals:(TokIdent first_w):rest)) =
         | is upper ident first_w => apply tparams to tdef tps (finish sum type name (parse variants ([TokIdent first_w] :: rest)))
         | otherwise => apply tparams to tdef tps (finish record type name (parse record fields ([TokIdent first_w] :: rest)))
-      parse type decl after params name (tps, (TokEquals:TokMut:rest)) =
-        apply tparams to tdef tps (finish record type name (parse record fields ([TokMut] :: rest)))
-      parse type decl after params name (tps, (TokEquals:TokType:rest)) =
-        apply tparams to tdef tps (finish record type name (parse record fields ([TokType] :: rest)))
-      parse type decl after params name (tps, (TokEquals:TokWith:rest)) =
-        apply tparams to tdef tps (finish record type name (parse record fields ([TokWith] :: rest)))
+      parse type decl after params name (tps, (TokEquals:t:rest)) =
+        | (name of token t) != "" or (is keyword everywhere t) => apply tparams to tdef tps (finish record type name (parse record fields ([t] :: rest)))
+        | otherwise => (TypeDef "Unknown" [] [] [], skip to newline ([TokEquals, t] :: rest))
       parse type decl after params _ (_, rest) = (TypeDef "Unknown" [] [] [], skip to newline rest)
 
 fn :: collect type decl params [RToken] [String] => [String] [RToken]
@@ -7159,12 +7173,19 @@ fn :: parse chunk type Bool ([RToken], [RToken]) [RScopedFn] [RScopedType] [RMod
         -- A type is a record or constructors (docs/lang/spec.md, "Algebraic Data Types"). Up to 1.1.33
         -- anything else (`type Pair = (Int, Int)`, `type T`) became a type `Unknown` with no word, and
         -- the uses of `Pair` said what did not fit (FINDINGS A104).
+        | (TypeDef _ _ _ fields, _) and (syntax error of fields fields) != "" =>
+          parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (syntax error of fields fields)])], []) [] chunk after_chunk s_fns s_tys aliases mod_stack in_lib
         | (TypeDef "Unknown" _ _ _, _) =>
           parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "a type is a record ('type Point = x: Int, y: Int') or constructors ('type Shape = Circle Int | Empty'), and this declaration is neither: a type has no other name (no alias), so write the record or the constructors")], []) [] chunk after_chunk s_fns s_tys aliases mod_stack in_lib
-        | res => parse items after type mod is_exp res after_chunk s_fns s_tys aliases mod_stack in_lib
+        | res => parse items after type mod is_exp chunk res after_chunk s_fns s_tys aliases mod_stack in_lib
+
+fn :: syntax error of fields [RField] => String
+      syntax error of fields [] =  ""
+      syntax error of fields ((TypeField "__syntax_error__" msg _):_) =  msg
+      syntax error of fields (_:fs) =  syntax error of fields fs
 
 fn :: opaque marker String String => RScopedType
-      opaque marker m tname =  ScopedType m True (TypeDef "__opaque__" [] [TypeVariant tname []] [])
+      opaque marker m tname =  ScopedType m True (TypeDef "__opaque__" [] [TypeVariant tname []] []) []
 
 fn :: line has colon colon [RToken]          => Bool
       line has colon colon []                =  False
@@ -7297,7 +7318,7 @@ fn :: parse items loop [RToken] [RScopedFn] [RScopedType] [RModAlias] [String] B
         parse chunk op (split top decl chunk rest [TokOp]) s_fns s_tys aliases mod_stack in_lib
       parse items loop (TokHardware:rest) s_fns s_tys aliases mod_stack in_lib =
         parse chunk hw (split top decl chunk rest [TokHardware]) s_fns s_tys aliases mod_stack in_lib
-      parse items loop ((TokIdent "cpu"):TokOp:TokColonColon:rest) s_fns s_tys aliases mod_stack in_lib =
+      parse items loop ((TokIdent "cpu"):(TokIdent "op"):TokColonColon:rest) s_fns s_tys aliases mod_stack in_lib =
         parse chunk cpu op (split top decl chunk rest [TokColonColon]) s_fns s_tys aliases mod_stack in_lib
       parse items loop ((TokIdent "agent"):TokColonColon:(TokIdent name):rest) s_fns s_tys aliases mod_stack in_lib =
         parse chunk agent (split top decl chunk rest [TokIdent name, TokColonColon, TokIdent "agent"]) s_fns s_tys aliases mod_stack in_lib
@@ -7350,15 +7371,12 @@ fn :: template map [RScopedFn] (RNameMap [Bool]) => RNameMap [Bool]
       template map ((ScopedFn m _ (FnDef fname _ _ _) tmpl _):fs) acc =
         template map fs (name map put (name map put acc ((mod key of m) + "." + fname) tmpl) fname tmpl)
 
+-- A word of a declared name: a name (`name of token`) or a keyword word. Up to 1.1.36 a list of its own
+-- (`not`, `with`, `and`, `or`, `xor`, `type`), a third copy of which keywords are words (FINDINGS E21, E22).
 fn :: token word RToken => String
-      token word (TokIdent s) =  s
-      token word TokNot =  "not"
-      token word TokWith =  "with"
-      token word TokAnd =  "and"
-      token word TokOr =  "or"
-      token word TokXor =  "xor"
-      token word TokType =  "type"
-      token word _ =  ""
+      token word t =
+        | (name of token t) != "" => name of token t
+        | otherwise => keyword word t
 
 fn :: rev onto [RToken] [RToken] => [RToken]
       rev onto acc [] =  acc
@@ -8929,6 +8947,14 @@ fn :: decl places [RScopedFn] [String] [RDeclPlace] => [RDeclPlace]
       decl places ((ScopedFn _ _ _ _ []):fs) collided acc =  decl places fs collided acc
       decl places ((ScopedFn m _ (FnDef fname _ _ _) _ ts):fs) collided acc =
         decl places fs collided ([DeclPlace (canon scoped name m fname collided) ts] :: acc)
+
+-- The place of the declaration of each type, by `type ` and the name the module pass gives it: an error
+-- about a type, held by no function, says it (ADR-0035 rule 3; FINDINGS A107).
+fn :: type decl places [RScopedType] [String] [RDeclPlace] => [RDeclPlace]
+      type decl places [] _ acc =  acc
+      type decl places ((ScopedType _ _ _ []):ts) collided acc =  type decl places ts collided acc
+      type decl places ((ScopedType m _ (TypeDef tname _ _ _) ts):rest) collided acc =
+        type decl places rest collided ([DeclPlace ("type " + (canon scoped name m tname collided)) ts] :: acc)
 
 -- A spine of one item made by the reading has no tokens of its own: the holder's are its place.
 fn :: spine ref tokens [RToken] [RToken] => [RToken]

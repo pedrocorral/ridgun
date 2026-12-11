@@ -67,6 +67,11 @@ ADR-0032 rule 1 (1.1.31). Types declared here: `RHelperShape = OnFrame | OnFrame
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `builtin owner` | 441 | How each number is called: 11 helpers by symbol, 11 numbers the runtime runs itself (channels, jobs, replies: `BuiltinRuntime True`), every other number through `__rg_rt_builtin`. | |
+| `builtin owner` | 528 | How each number is called, from its row (`builtin owner rows`): 11 helpers by symbol, 11 numbers the runtime runs itself (channels, jobs, replies: `BuiltinRuntime True`), every other number through `__rg_rt_builtin`. | A map by number, made once (`idem :: builtin owner map`). Up to 1.1.36 its clauses were keyed by the numbers, a copy of the numbers of the other tables (FINDINGS E11). |
+| `builtin owner rows`, `owner helper rows`, `owner tensor helper rows`, `owner runtime rows` | 528 | One row for each number that is not called through `__rg_rt_builtin` alone, under the spelling of its call. | |
+| `owner map of`, `builtin owner map` | 540 | The owners by number (`call number` of each spelling). | |
+| `runtime call rows` and its four families | 559 | The calls of the runtime that the compiler makes itself, which no name of a program calls: one row each, the spelling of the operation (most are the labels of the switches of src/main/runtime/core/*.ll) and its number. | Up to 1.1.36 each place wrote the number: 110 sites of the lowering, and the x86-64 encoder, the PE writer, the WebAssembly and LLVM back ends chose by it (FINDINGS E11). |
+| `runtime call map of`, `runtime call map`, `runtime call id` | 579 | The number of a call the compiler makes itself, -1 for a spelling that is none; the map is made once. | |
+| `call number` | 592 | The lowering number of a spelling: a built-in function's (`builtin call id`) or a call the compiler makes itself (`runtime call id`). The compiler writes its calls, and the back ends tell them apart, by it. | The spellings of the two tables differ. |
 | `is runtime owned builtin` | 466 | True for a number the runtime runs itself; the x86-64 encoder calls the runtime for it too. | |
 | `owner is runtime` | 469 | True for `BuiltinRuntime True`. | |

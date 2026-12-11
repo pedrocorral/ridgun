@@ -1,0 +1,8 @@
+-- @tests TS-COMP-005
+-- aspect: errors
+-- case: `(or => 1)` is a lambda whose parameter is a keyword: a syntax error that names `or`; up to 1.1.36 it stopped the compiler
+-- source: FINDINGS E22; docs/lang/spec.md (what binds is a name or a pattern)
+-- expect-build-error: main.ridgun:8:33: 'or' is a keyword and names nothing: write another word for a parameter
+
+fn :: main => ()
+      main =  echo ([1, 2] map (or => 1))

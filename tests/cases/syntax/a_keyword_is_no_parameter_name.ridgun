@@ -1,0 +1,11 @@
+-- @tests TS-COMP-005
+-- aspect: errors
+-- case: `not` written as a parameter is a syntax error that names it at its place; up to 1.1.36 it was read as `_` and the body said "undefined variable 'not'"
+-- source: FINDINGS E22; docs/lang/spec.md (what binds is a name or a pattern)
+-- expect-build-error: main.ridgun:8:12: 'not' is a keyword and names nothing: write another word for a pattern
+
+fn :: flip Bool => Bool
+      flip not =  True
+
+fn :: main => ()
+      main =  echo (flip False)

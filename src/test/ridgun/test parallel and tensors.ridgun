@@ -39,7 +39,7 @@ fn :: tensor slice calc => Int
         m[0, 1] = 50
         m[0][1] + m[1][0]
 
-fn :: tensor einsum hadamard Tensor Tensor => Int Int
+fn :: tensor einsum hadamard Tensor[Int * n * n] Tensor[Int * n * n] => Int Int
       tensor einsum hadamard A      B      =
         c = A_ik @ B_kj
         h = A_ij + B_ij

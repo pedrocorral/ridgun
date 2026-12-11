@@ -1,0 +1,15 @@
+-- @tests TS-COMP-042
+-- aspect: errors, context
+-- case: a list of functions, a tuple with one, and a value of a declared type whose constructor holds one have no text: each `echo` of one stops the build, at its own place
+-- source: FINDINGS A112
+-- expect-build-error: main.ridgun:15:15 in function 'main': a value of type 'Op' has no text
+
+type Op = Op (Int => Int)
+
+fn :: inc Int => Int
+      inc n =  n + 1
+
+fn :: main => ()
+      main =
+        echo [inc]
+        echo (Op inc)

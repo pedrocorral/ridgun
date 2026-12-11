@@ -24,3 +24,4 @@ Option 3. `ridgunc build --lib` writes the `.ridgunlib` only; `ridgunc build --s
 - FR-COMP-006: statement item 1 and AC-2 and AC-3 lose the `.so`.
 - The old runtime blob is no longer needed by any library path; only the pure x86-64 encoder uses it (TASK-0096).
 - Dead code left for later removal: `elf64` image kind 3.
+- 1.1.37 source (2026-12-11, FINDINGS E7): the Mach-O and PE shared libraries are lowered by the pipeline of a program, with every function a root and reached from outside (`lower kind to native`); the copy of that pipeline, which left out the processor operations, the idem functions, the borrow marks, the step forms and the shown tensors, is gone.
