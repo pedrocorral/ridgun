@@ -51,10 +51,10 @@ fn :: values of scoped [RScopedItem] [RFileValue] => [RFileValue]
         | is expanded declaration name => values of scoped rest acc
         | otherwise => values of scoped rest ([value of declaration name (after clause equals ts)] :: acc)
 
--- A function `expand cpu ops` makes for an `arch ::` or `idem ::` declaration (its marker
--- `f_idemmark_v0`, `f_cpuvariant_v<k>`): the file does not declare it.
+-- A function `expand cpu ops` makes for an `arch ::` or `idem ::` declaration (a variant or a marker,
+-- `RFnRole`): the file does not declare it.
 fn :: is expanded declaration String => Bool
-      is expanded declaration name =  (str contains name "_idemmark_v") or (str contains name "_cpuvariant_v")
+      is expanded declaration name =  is written beside name
 
 
 -- The tokens after the `=` of the clause: the header of a declaration has none.

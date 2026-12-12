@@ -102,7 +102,7 @@ fn :: cpu has fn (RNameMap RFnDef) String => Bool
       cpu has fn fm target =  name map has fm target
 
 fn :: cpu variant name String Int => String
-      cpu variant name n k =  n + "_cpuvariant_v" + (int to str k)
+      cpu variant name n k =  part name n (PartVariant k)
 
 -- How many variants an operation has.
 fn :: cpu variant total (RNameMap RFnDef) String Int => Int

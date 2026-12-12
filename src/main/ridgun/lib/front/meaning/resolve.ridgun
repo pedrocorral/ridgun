@@ -1088,12 +1088,12 @@ fn :: collect root words set [RScopedFn] (RNameMap Bool) => RNameMap Bool
 -- variant is any `v<k>` after one of the two words (`word in set`): up to 1.1.35 the set held
 -- `v0` to `v16`, and the variants from the 17th on were left out (FINDINGS E23).
 fn :: marker words set => RNameMap Bool
-      marker words set =  name set of ["cpuvariant", "idemmark"] NameMapEmpty
+      marker words set =  name set of [cpu variant word, idem marker word] NameMapEmpty
 
 fn :: word in set String Int Int (RNameMap Bool) => Bool
       word in set s start stop wset =
         | name set has wset (str slice s start stop) => True
-        | otherwise => (is variant number s start stop) and ((ends with word s start "cpuvariant") or (ends with word s start "idemmark"))
+        | otherwise => (is variant number s start stop) and ((ends with word s start (cpu variant word)) or (ends with word s start (idem marker word)))
 
 -- `v` and digits, from `start` to `stop`.
 fn :: is variant number String Int Int => Bool

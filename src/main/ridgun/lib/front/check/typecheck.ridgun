@@ -239,7 +239,7 @@ fn :: fndef exprs [RFnCase] [RExpr] => [RExpr]
 fn :: fndef act scan RFnDef (RNameMap Bool) (RNameMap Bool) => String Bool [String]
       fndef act scan (FnDef name _ _ cases) users pures =
         acts, refs = act scan (fndef exprs cases []) users pures False []
-        (name, acts or (name map has users (name + "_idemmark_v0")), refs)
+        (name, acts or (name map has users (part name name PartIdemMarker)), refs)
 
 fn :: acting seeds [(String, Bool, [String])] [String] => [String]
       acting seeds [] acc =  acc
@@ -4043,7 +4043,7 @@ fn :: idem mutable errs [RSigFn] (RNameMap Bool) (RNameMap Bool) => [RTypeError]
       idem mutable errs _ _ NameMapEmpty =  []
       idem mutable errs [] _ _ =  []
       idem mutable errs ((SigFn (FnDef name _ _ _) ptys rty):fs) names info =
-        | (name map has names (name + "_idemmark_v0")) and (parts mention ([rty] :: ptys) info) => [tc error name ("an 'idem ::' function cannot take or give a value with a mut field: its result is shared by every thread (FR-COMP-037)")] :: (idem mutable errs fs names info)
+        | (name map has names (part name name PartIdemMarker)) and (parts mention ([rty] :: ptys) info) => [tc error name ("an 'idem ::' function cannot take or give a value with a mut field: its result is shared by every thread (FR-COMP-037)")] :: (idem mutable errs fs names info)
         | otherwise => idem mutable errs fs names info
 
 fn :: list any [String] (String => Bool) => Bool
@@ -4682,28 +4682,12 @@ fn :: holder text String => String
 -- `f idemmark v0`. An error in one of them is said in `f`, or in its variant k (FINDINGS A145); up to
 -- 1.1.47 the message named the function the compiler wrote, `mix_cpuvariant_v1`.
 fn :: function words String => String
-      function words h0 =
-        h = declared name h0
-        | (variant number h) == "" => "function '" + (written name h) + "'"
-        | otherwise => "variant " + (variant number h) + " of the function '" + (written name h) + "'"
+      function words h0 =  role words (fn role (declared name h0))
 
-fn :: written name String => String
-      written name h =  written name cut h (find sub h "_cpuvariant_v" 0) (find sub h "_idemmark_v" 0)
-
-fn :: written name cut String Int Int => String
-      written name cut h c i =
-        | c >= 0 => str slice h 0 c
-        | i >= 0 => str slice h 0 i
-        | otherwise => h
-
-fn :: variant number String => String
-      variant number h =  variant number cut h (find sub h "_cpuvariant_v" 0)
-
-fn :: variant number cut String Int => String
-      variant number cut h c =
-        | c < 0 => ""
-        | (str slice h (c + 13) (str len h)) == "0" => ""
-        | otherwise => str slice h (c + 13) (str len h)
+fn :: role words RFnRole => String
+      role words (RoleOf f (PartVariant k)) =  "variant " + (int to str k) + " of the function '" + f + "'"
+      role words (RoleOf f _) =  "function '" + f + "'"
+      role words (RoleOwn f) =  "function '" + f + "'"
 
 fn :: strict hdr line errors ([RTypeError], [RToken]) => [RTypeError]
       strict hdr line errors (errs, _) =  errs

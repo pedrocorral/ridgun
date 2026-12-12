@@ -173,7 +173,7 @@ fn :: cpu variant check String String Int [String] [String] => [String]
           | ("arm64", (i:is)) => cpu variant check name "arm64" by is acc
           | otherwise => acc :: ["processor operation '" + name + "': a variant is for x64 or arm64, not for '" + arch + "'"]
 
--- The errors of variant k are held by the variant, `name_cpuvariant_v<k>`: they are said at its clause.
+-- The errors of variant k are held by the variant (`PartVariant k` of `name`): they are said at its clause.
 fn :: cpu variant errors of (RNameMap RFnDef) String Int [RTypeError] => [RTypeError]
       cpu variant errors of fns name k acc =
         | k > (cpu variant total fns name 0) => acc
@@ -202,10 +202,6 @@ fn :: idem errors (RNameMap RFnDef) [String] [RTypeError] => [RTypeError]
       idem errors _ [] acc =  acc
       idem errors fns (n:ns) acc =  idem errors fns ns (idem param errors n (cpu fn params (cpu find fn fns n)) acc)
 
-fn :: name has suffix String String => Bool
-      name has suffix name suffix =
-        (str len name) > (str len suffix) and (str slice name ((str len name) - (str len suffix)) (str len name)) == suffix
-
 -- ── Idem functions (FR-COMP-035) ────────────────────────────
 -- `idem :: f` (parser.ridgun) is the function `f` and the marker `f_idemmark_v0`. Here `f` becomes:
 --   - `f_idembody`: the function as it was written (a call of `f` inside it is still a call of `f`,
@@ -220,8 +216,8 @@ fn :: idem names [RFnDef] [RFnDef] [String] => [String]
       -- one walk: a marker `f_idemmark_v0` stands right after `f` (`expand idem decl`), so the
       -- markers give the names in the order of the program. Up to 1.0.66 each function asked
       -- the whole list for its marker: the square of the number of functions, three times a build.
-      idem names ((FnDef name _ _ _):fs) all acc =
-        | name has suffix name "_idemmark_v0" => idem names fs all (acc :: [str slice name 0 ((str len name) - 12)])
+      idem names ((FnDef name _ _ _):fs) all acc =  (fn role name) ->
+        | RoleOf f PartIdemMarker => idem names fs all (acc :: [f])
         | otherwise => idem names fs all acc
 
 -- The same with the code of the operations already written (`gen`): the build writes that
@@ -1742,9 +1738,15 @@ fn :: cpu loop shape (RNameMap Int) RFnDef String [String] => Bool
       cpu loop shape ops (FnDef name ps ret cases) k pats =
         (list len pats) == (list len ps) and (not (list contains pats "")) and (cpu last str pats) == k and (cpu last str ps) == "Int" and (not (cpu any bad (cpu types of ps))) and (not (cpu any bad (cpu result types ret))) and (list len (cpu loop next name (cpu loop step (FnDef name ps ret cases)))) == (list len ps) and (cpu counts down (cpu last expr (cpu loop next name (cpu loop step (FnDef name ps ret cases)))) k) and (list len (cpu loop calls (cpu loop stmts (cpu loop step (FnDef name ps ret cases)) []) (cpu loop next name (cpu loop step (FnDef name ps ret cases))) ops)) > 0
 
+-- A variant or the marker of a processor operation: no loop of its own.
+fn :: is cpu part RFnRole => Bool
+      is cpu part (RoleOf _ (PartVariant _)) =  True
+      is cpu part (RoleOf _ PartCpuMarker) =  True
+      is cpu part _ =  False
+
 fn :: cpu is loop [RFnDef] (RNameMap Int) RFnDef => Bool
       cpu is loop fns ops (FnDef name ps ret cases) =
-        (cpu loop guard count (FnDef name ps ret cases)) != "" and (not (name map has ops name)) and (not (str contains name "_cpuvariant_v")) and (cpu loop shape ops (FnDef name ps ret cases) (cpu loop guard count (FnDef name ps ret cases)) (cpu loop pats (FnDef name ps ret cases)))
+        (cpu loop guard count (FnDef name ps ret cases)) != "" and (not (name map has ops name)) and (not (is cpu part (fn role name))) and (cpu loop shape ops (FnDef name ps ret cases) (cpu loop guard count (FnDef name ps ret cases)) (cpu loop pats (FnDef name ps ret cases)))
 
 fn :: cpu loop names [RFnDef] [RFnDef] (RNameMap Int) [String] => [String]
       cpu loop names [] _ _ acc =  acc
@@ -1770,8 +1772,8 @@ fn :: ops build errors [RFnDef] [String] => [RTypeError]
 fn :: cpu operation names [RFnDef] [RFnDef] [String] => [String]
       cpu operation names [] _ acc =  acc
       -- one walk over the markers `f_cpuvariant_v0`, as `idem names`
-      cpu operation names ((FnDef name _ _ _):fs) all acc =
-        | name has suffix name "_cpuvariant_v0" => cpu operation names fs all (acc :: [str slice name 0 ((str len name) - 14)])
+      cpu operation names ((FnDef name _ _ _):fs) all acc =  (fn role name) ->
+        | RoleOf f PartCpuMarker => cpu operation names fs all (acc :: [f])
         | otherwise => cpu operation names fs all acc
 
 fn :: program fn defs RProgram => [RFnDef]
@@ -1806,13 +1808,13 @@ fn :: with cpu units [RFnDef] (RNameMap Int) => [RFnDef]
       with cpu units [] _ =  []
       with cpu units ((FnDef name ps ret cases):fs) ops =
         | name map has ops name =>
-          [FnDef (name + "_cpuportable") ps ret (cpu flat rows cases (cpu self calls cases name) (cpu row sizes (cpu types of ps) [])), FnDef name ps ret [FnCase (cpu unit pats ps 0) [] (EForm (FCpuUnit (cpu op index ops name)) ([EVar (name + "_cpuportable")] :: (cpu unit vars ps 0)))]] :: (with cpu units fs ops)
+          [FnDef (part name name PartCpuPortable) ps ret (cpu flat rows cases (cpu self calls cases name) (cpu row sizes (cpu types of ps) [])), FnDef name ps ret [FnCase (cpu unit pats ps 0) [] (EForm (FCpuUnit (cpu op index ops name)) ([EVar (part name name PartCpuPortable)] :: (cpu unit vars ps 0)))]] :: (with cpu units fs ops)
         | otherwise => [FnDef name ps ret cases] :: (with cpu units fs ops)
 
 -- The facts of the type checker about `f` are those of `f_cpuportable` too.
 fn :: with cpu infos [String] (RNameMap Int) [String] => [String]
       with cpu infos [] _ acc =  acc
-      with cpu infos (i:is) ops acc =  with cpu infos is ops (info copies i ops "_cpuportable" ([i] :: acc))
+      with cpu infos (i:is) ops acc =  with cpu infos is ops (info copies i ops PartCpuPortable ([i] :: acc))
 
 fn :: lower cpu program to native RLowerKind RProgram [String] [String] => RNativeProg
       lower cpu program to native kind prog infos [] =  lower idem program to native kind prog infos

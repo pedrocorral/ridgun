@@ -1,0 +1,24 @@
+-- @tests TS-COMP-034
+-- @tests TS-COMP-035
+-- aspect: result, neighbours, targets
+-- case: an `arch ::` function and an `idem ::` function in one program: the variant, the marker of the processor operation, the marker and the body of the idem function and the portable definition are each a part of their function (`RFnPart`), named by `part name` and read by `fn role` (ADR-0046); the operation gives its value on every target and the idem function computes once for each argument. Up to 1.1.68 eight places wrote or cut the names with their own suffixes and offsets
+-- source: FR-COMP-034; FR-COMP-035; ADR-0046
+-- expect-output:
+--   Tensor(shape=[4], data=[42, 42, 42, 42])
+--   cube 2
+--   cube 3
+--   8 8 27
+
+arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
+        twice a        =  a_i + a_i
+        twice a on x64 =  a_i shl 1
+
+idem :: cube Int => Int
+        cube n =
+          echo "cube" n
+          n * n * n
+
+fn :: main => ()
+      main =
+        echo (twice (Tensor[U32 * 4] with 21))
+        echo (cube 2) (cube 2) (cube 3)

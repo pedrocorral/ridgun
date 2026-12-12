@@ -172,6 +172,65 @@ type RFnCase = FnCase [RPattern] [RGuard] RExpr
 
 type RFnDef = FnDef String [String] String [RFnCase]
 
+-- The functions the compiler writes for a declaration `f` (ADR-0046), each a part of `f`: its variant
+-- k (`PartVariant k`) and the marker of a processor operation (`PartCpuMarker`, which gives the number
+-- of variants), written by the expansion of `arch ::`; the marker of an idem function
+-- (`PartIdemMarker`), written by the expansion of `idem ::`; the body of an idem function as it was
+-- written (`PartIdemBody`) and the portable definition of a processor operation (`PartCpuPortable`),
+-- written by the lowering. A library keeps its functions by name, so the name is the link to `f`,
+-- spelled as a linker spells a mangled name: written by `part name` and read by `fn role`, here and
+-- nowhere else. Up to 1.1.68 eight places wrote or cut the spelling with their own suffixes and
+-- offsets (12, 13 and 14 characters).
+type RFnPart = PartVariant Int | PartCpuMarker | PartIdemMarker | PartIdemBody | PartCpuPortable
+
+-- What a function is: a function of its own, or a part of the function `f`.
+type RFnRole = RoleOwn String | RoleOf String RFnPart
+
+fn :: cpu variant word => String
+      cpu variant word =  "cpuvariant"
+
+fn :: idem marker word => String
+      idem marker word =  "idemmark"
+
+fn :: part name String RFnPart => String
+      part name f (PartVariant k) =  f + "_" + (cpu variant word) + "_v" + (int to str k)
+      part name f PartCpuMarker =  f + "_" + (cpu variant word) + "_v0"
+      part name f PartIdemMarker =  f + "_" + (idem marker word) + "_v0"
+      part name f PartIdemBody =  f + "_idembody"
+      part name f PartCpuPortable =  f + "_cpuportable"
+
+fn :: fn role String => RFnRole
+      fn role name =
+        c = role mark at name ("_" + (cpu variant word) + "_v") 0
+        i = role mark at name ("_" + (idem marker word) + "_v") 0
+        | c >= 0 => variant role (str slice name 0 c) (str to int (str slice name (c + 3 + (str len (cpu variant word))) (str len name)))
+        | i >= 0 => RoleOf (str slice name 0 i) PartIdemMarker
+        | role suffix at name "_idembody" => RoleOf (str slice name 0 ((str len name) - 9)) PartIdemBody
+        | role suffix at name "_cpuportable" => RoleOf (str slice name 0 ((str len name) - 12)) PartCpuPortable
+        | otherwise => RoleOwn name
+
+fn :: variant role String Int => RFnRole
+      variant role f 0 =  RoleOf f PartCpuMarker
+      variant role f k =  RoleOf f (PartVariant k)
+
+-- Where `pat` starts in `s`, from `i` on; -1 when it is not there.
+fn :: role mark at String String Int => Int
+      role mark at s pat i =
+        | (i + (str len pat)) > (str len s) => 0 - 1
+        | (str slice s i (i + (str len pat))) == pat => i
+        | otherwise => role mark at s pat (i + 1)
+
+fn :: role suffix at String String => Bool
+      role suffix at s pat =  (str len s) > (str len pat) and (str slice s ((str len s) - (str len pat)) (str len s)) == pat
+
+-- A function the compiler wrote beside a declaration (a part of it), not one of its own.
+fn :: is written beside String => Bool
+      is written beside name =  is part role (fn role name)
+
+fn :: is part role RFnRole => Bool
+      is part role (RoleOwn _) =  False
+      is part role (RoleOf _ _) =  True
+
 -- 9. Type Declarations (Sum Variants & Product Record Fields)
 -- A variant is a constructor with the types of its fields, or a member: a declared type written by its
 -- name alone in a union (`type AppErr = ChanErr | FileErr`), whose values are values of the union with

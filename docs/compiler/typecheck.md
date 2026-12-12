@@ -632,10 +632,7 @@ A syntax error in a type (a group not closed, a token that starts no type) is a 
 |---|---|---|---|
 | `function words` | 4359 | A function as the program writes it: "function 'f'", or "variant k of the function 'f'" for the k-th variant of an `arch ::` function; the marker of `arch ::` and of `idem ::` is `f` (FINDINGS A145). | `holder text` and `syntax error where`. |
 | `declared name` | 2561 | A name of the program as its declaration writes it: a key `module.name` (`canon scoped name`; `__app__.name` for the program) is said by its name, the place says where. Used by the holder of every error and by the messages about a call (arguments, count, `is not a function`, a duplicate). Up to 1.1.59 the key reached the message (FINDINGS A167). | |
-| `written name` | 4364 | The name before `_cpuvariant_v` or `_idemmark_v`. |  |
-| `written name cut` | 4367 | The same, by the places found. |  |
-| `variant number` | 4373 | The number of a variant, or "" (the marker, v0, is the function itself). |  |
-| `variant number cut` | 4376 | The same, by the place found. |  |
+| `role words` | 4364 | The words of a function by its role (`fn role`, ADR-0046): "variant k of the function 'f'" for `PartVariant k`, "function 'f'" for any other part and for a function of its own. Up to 1.1.68 `written name` and `variant number` cut the name at `_cpuvariant_v` and `_idemmark_v`. |  |
 | `decl place map` | 4286 | The tokens of the declaration of each function, by its name; the first declaration of a name is kept. `at declaration` reads the place of an error there (`decl place of`). `typecheck program found` and `build errors text` make it once. | One put for each declaration; one search for each error. Up to 1.1.50 `decl place of` walked the list of the places for each error (ADR-0018 note of 1.1.51). |
 | `build errors text` | 4328 | The errors found after the types, while the code is made (compiler.ridgun): a lambda is held by the function that holds it (`errors in holders`), each error takes the place of the declaration of its holder (`at declaration`, with the map of `decl place map`), and they are written as type errors (`format type errors`). FINDINGS A146. | One walk of the errors and one of the functions (`lambda holders`), only when there are errors. |
 

@@ -831,7 +831,7 @@ A build file (`build.ridgun`, a plugin file, `omni.lock`) is read once, by this 
 |---|---|---|---|
 | `file values` | 8052 | Parses a text as the file of a path (`parse items loop` on `declaration tokens`) and gives the value of each declaration (`values of scoped`). | One parse of the file. |
 | `values of scoped` | 8057 | A syntax error of a declaration: `FileValueError`. A declaration with operands, or one `expand cpu ops` made (`is expanded declaration`): nothing. Else the value of its body (`value of declaration`). | |
-| `is expanded declaration` | 8067 | True for the marker of an `idem ::` and the variants of an `arch ::` (`_idemmark_v`, `_cpuvariant_v` in the name). | |
+| `is expanded declaration` | 8067 | True for a part of a declaration (`is written beside`: a variant, a marker, ADR-0046). | |
 | `syntax error text` | 8070 | The message of the syntax error a declaration holds. | |
 | `after clause equals` | 8075 | The tokens after the first `=` of the tokens of a declaration. | |
 | `value of declaration` | 8082 | Reads the body with `parse case body` (on the line of the name or on the next), takes its literal (`value literal`) and the places of its first and last token (`first value place`, `last value place`), and names it with its words apart. | |

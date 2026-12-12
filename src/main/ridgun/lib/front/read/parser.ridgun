@@ -4112,7 +4112,7 @@ fn :: emit cpu variants [[RToken]] [RToken] [RToken] RToken Int [RToken] => [RTo
           eq = equals at c 0
           nk = list len name_toks
           nlq = first newline of c
-          tag = [TokIdent "cpuvariant", TokIdent ("v" + (int to str k))]
+          tag = [TokIdent (cpu variant word), TokIdent ("v" + (int to str k))]
           head = list drop (list take c on_at) nk
           sig_nl = newline from two nlq ([0, 0] :: (index range 0 nk) :: (repeat index on_at 2)) header_nl (index range (nk + 2) (nk + 2 + (list len type_toks)))
           head_nl = newline from nlq ((index range 0 nk) :: (repeat index on_at 2) :: (index range nk on_at) :: [eq])
@@ -4123,10 +4123,10 @@ fn :: emit cpu variants [[RToken]] [RToken] [RToken] RToken Int [RToken] => [RTo
 fn :: emit cpu marker [RToken] RToken Int Bool [RToken] => [RToken]
       emit cpu marker name_toks header_nl n True acc =
         nk = list len name_toks
-        rev onto acc ([TokFn, TokColonColon] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokFatArrow, TokIdent "Int", marker newline header_nl nk 2 4] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokEquals, TokInt n, marker newline header_nl nk 0 4])
+        rev onto acc ([TokFn, TokColonColon] :: name_toks :: [TokIdent (cpu variant word), TokIdent "v0", TokFatArrow, TokIdent "Int", marker newline header_nl nk 2 4] :: name_toks :: [TokIdent (cpu variant word), TokIdent "v0", TokEquals, TokInt n, marker newline header_nl nk 0 4])
       emit cpu marker name_toks header_nl n False acc =
         nk = list len name_toks
-        rev onto acc ([TokFn, TokColonColon] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokFatArrow, TokIdent "Int", marker newline header_nl nk 2 4] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokEquals, TokFault (Fault ErrType (newline place at header_nl 0) "a processor operation needs a portable definition: a clause without 'on'"), TokInt n, marker newline header_nl nk 0 5])
+        rev onto acc ([TokFn, TokColonColon] :: name_toks :: [TokIdent (cpu variant word), TokIdent "v0", TokFatArrow, TokIdent "Int", marker newline header_nl nk 2 4] :: name_toks :: [TokIdent (cpu variant word), TokIdent "v0", TokEquals, TokFault (Fault ErrType (newline place at header_nl 0) "a processor operation needs a portable definition: a clause without 'on'"), TokInt n, marker newline header_nl nk 0 5])
 
 -- The newline of a line of the marker (of `arch ::` and of `idem ::`): its first tokens (`fn ::` when
 -- `lead` is 2) and the name have the places of the header, `arch ::` (or `idem ::`) and the name; the `more` tokens it adds after the name have the
@@ -4294,7 +4294,7 @@ fn :: expand idem marked [RToken] [RToken] [RToken] [RToken] => [RToken]
 fn :: idem marker toks [RToken] RToken => [RToken]
       idem marker toks name_toks header_nl =
         nk = list len name_toks
-        [TokFn, TokColonColon] :: name_toks :: [TokIdent "idemmark", TokIdent "v0", TokFatArrow, TokIdent "Int", marker newline header_nl nk 2 4] :: name_toks :: [TokIdent "idemmark", TokIdent "v0", TokEquals, TokInt 0, marker newline header_nl nk 0 4]
+        [TokFn, TokColonColon] :: name_toks :: [TokIdent (idem marker word), TokIdent "v0", TokFatArrow, TokIdent "Int", marker newline header_nl nk 2 4] :: name_toks :: [TokIdent (idem marker word), TokIdent "v0", TokEquals, TokInt 0, marker newline header_nl nk 0 4]
 
 -- `idem :: name Types => Type` (FR-COMP-035) is the function `name`, as written, and
 -- `name idemmark v0 => Int`, which marks it: its body runs once for each different arguments

@@ -696,12 +696,11 @@ A processor operation `f` (parser.ridgun) becomes two functions: `f_cpuportable`
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `idem names` | 387 | Gives the functions that have a marker `name_idemmark_v0`, in program order: each name that ends with that suffix (`name has suffix`) gives the name without it. | One walk. Comment: up to 1.0.66 each function asked the whole list for its marker. |
-| `name has suffix` | 374 | True when a name is longer than the suffix and ends with it. | |
+| `idem names` | 387 | Gives the functions that have an idem marker, in program order: each function whose `fn role` is `RoleOf f PartIdemMarker` gives `f` (ADR-0046). | One walk. Comment: up to 1.0.66 each function asked the whole list for its marker. |
 | `idem body name` | 4581 | Gives the name of the body function from a variable or a call; "" otherwise. | |
 | `with idem units` | 7779 | Replaces each idem function by `name_idembody` and the `FIdemUnit` function; other functions stay. The idem functions are a map of the number of each by its name (`name places`). | One search of the map for each function, two for an idem function (`name map has`, `cpu op index`). Up to 1.1.50 `cpu index of` walked the names. Not a tail call. |
 | `info owner end` | 7789 | Gives the end of the name of a function of `ix` that the fact `i` is about (the fact starts with the name and `\|`), or -1 for none. Each `\|` of the fact ends a name that may be one; when several are, the one with the lowest number in `ix`, the one first in the list that `ix` numbers, as the walk of that list found it. | One search of the map for each `\|` of the fact. |
-| `info copies` | 7799 | When the fact `i` is about a function of `ix` (`info owner end`), adds the same fact for the function named with `suffix` (`_idembody` or `_cpuportable`). | Replaces `idem info copies` and `cpu info copies` of 1.1.50, which tested each fact against each name of a list (ADR-0018 note of 1.1.51). |
+| `info copies` | 7799 | When the fact `i` is about a function of `ix` (`info owner end`), adds the same fact for the part `part` of that function (`part name`: `PartIdemBody` or `PartCpuPortable`, ADR-0046). | Replaces `idem info copies` and `cpu info copies` of 1.1.50, which tested each fact against each name of a list (ADR-0018 note of 1.1.51). |
 | `with idem infos` | 7806 | Copies the facts of the type checker about `f` for `f_idembody` (`info copies` with the suffix `_idembody`). | Each bar of a fact is one search of the map of the idem functions. The result is in reverse order. |
 | `idem errors` | 370 | Gives the errors of the parameters of the idem functions, each held by its function (`TypeError name msg`). An argument of an idem function is compared by value: an agent or a function is not. | `cpu find fn` for each name: one search of the map of the functions (`cpu fn map`). |
 | `idem param errors` | 363 | Adds an error held by the function for each parameter type that holds `=>` or a type of another thread. |  |
@@ -944,10 +943,10 @@ Finds the processor operations and their variants among the functions of the pro
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu variant name` | 213 | Gives `<name>_cpuvariant_v<k>`. | |
+| `cpu variant name` | 213 | Gives the name of the variant k of `name` (`part name name (PartVariant k)`, ADR-0046). | |
 | `cpu fn map` | 206 | Puts the functions of the program in a map by name: the first function of a name stays (`name map put first`), the one a walk of the list found. | Made once for the program (`cpu program gen`, `gen build errors`). ADR-0018 note of 1.1.51: up to 1.1.50 each question walked the list of all the functions. |
 | `cpu has fn` | 210 | True when the map of the functions (`cpu fn map`) has this name. | One search. |
-| `cpu operation names` | 1942 | Gives the names of the processor operations, in program order: each function name that ends with `_cpuvariant_v0` (`name has suffix`) gives the name without it. | One walk of the functions. Appends at the end. |
+| `cpu operation names` | 1942 | Gives the names of the processor operations, in program order: each function whose `fn role` is `RoleOf f PartCpuMarker` gives `f` (ADR-0046). | One walk of the functions. Appends at the end. |
 | `cpu index of` | 419 | Gives the position of a text in a list, counted from `i`; -1 when it is not there. | Walks the list. Asked only of lists the compiler bounds: the sets of features of a unit (at most 3) and the keys of its profiles (at most 8). |
 | `cpu op index` | 426 | Gives the number of an operation from the map of the numbers of the operations (`name places`); -1 when it is not there. | One search. Up to 1.1.50 `cpu index of` on the list of the operations. |
 | `cpu find fn` | 273 | Gives the function with this name from the map of the functions (`name map get`); an empty `FnDef "" [] "" []` when there is none. | One search. |
@@ -1257,7 +1256,7 @@ A function that repeats itself with a count is one loop when its step is group c
 | `cpu last expr` | 1908 | Gives the last expression of a list; `EUnit` for an empty list. | |
 | `cpu counts down` | 1904 | True when an expression is `k - 1` for the name k. | |
 | `cpu loop calls` | 548 | Gives the processor operations the statements of a step and the next values call. | |
-| `cpu is loop` | 1917 | True when a function has the guard shape, is not an operation, is not a variant (its name does not hold `_cpuvariant_v`) and `cpu loop shape` is True. | Computes `cpu loop guard count` twice. |
+| `cpu is loop` | 1917 | True when a function has the guard shape, is not an operation, is not a variant nor the marker of an operation (`is cpu part`, ADR-0046) and `cpu loop shape` is True. | Computes `cpu loop guard count` twice. |
 | `cpu loop shape` | 1913 | True when: every parameter has a name; the last one is the count and its type is "Int"; no parameter or result type is bad; the call that repeats gives one value for each parameter and the last is `k - 1`; and the step calls at least one processor operation. | Computes `cpu loop step` and `cpu loop next` three times each. |
 | `cpu loop names` | 1921 | Gives the names of the functions that are loops, in program order. | Appends at the end. One `cpu is loop` for each function of the program. |
 | `cpu unit names` | 1929 | Gives every unit of the program from the names of the operations: the operations, then the loops (`cpu loop names`, with the operations as a map, `name places`). | |

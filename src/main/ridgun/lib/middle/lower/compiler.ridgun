@@ -5460,7 +5460,7 @@ fn :: build main wrapper with drains Int [String] (RNameMap Int) => RNativeFn
 fn :: idem sink names [RFnDef] (RNameMap Bool) [String] => [String]
       idem sink names [] _ acc =  acc
       idem sink names (v:fs) all acc =  v ->
-        | FnDef name [] ret _ and (str starts with ret "SinkAgent") and (name set has all (name + "_idembody")) => idem sink names fs all ([name] :: acc)
+        | FnDef name [] ret _ and (str starts with ret "SinkAgent") and (name set has all (part name name PartIdemBody)) => idem sink names fs all ([name] :: acc)
         | otherwise => idem sink names fs all acc
 
 -- What is lowered: a program, entered by `main`, or a shared library, whose every function a
@@ -5542,7 +5542,7 @@ fn :: with idem units [RFnDef] (RNameMap Int) => [RFnDef]
       with idem units [] _ =  []
       with idem units ((FnDef name ps ret cases):fs) names =
         | name map has names name =>
-          [FnDef (name + "_idembody") ps ret cases, FnDef name ps ret [FnCase (cpu unit pats ps 0) [] (EForm (FIdemUnit (cpu op index names name)) ([EVar (name + "_idembody")] :: (cpu unit vars ps 0)))]] :: (with idem units fs names)
+          [FnDef (part name name PartIdemBody) ps ret cases, FnDef name ps ret [FnCase (cpu unit pats ps 0) [] (EForm (FIdemUnit (cpu op index names name)) ([EVar (part name name PartIdemBody)] :: (cpu unit vars ps 0)))]] :: (with idem units fs names)
         | otherwise => [FnDef name ps ret cases] :: (with idem units fs names)
 
 -- The end of the name of `ix` that the fact `i` is about (`i` starts with the name and `|`), -1
@@ -5558,16 +5558,16 @@ fn :: info owner end String Int (RNameMap Int) Int Int => Int
           | otherwise => info owner end i (pos + 1) ix best_k best_end
 
 -- The fact `i` about a function of `ix` is a fact about the function named with `suffix` too.
-fn :: info copies String (RNameMap Int) String [String] => [String]
-      info copies i ix suffix acc =
+fn :: info copies String (RNameMap Int) RFnPart [String] => [String]
+      info copies i ix part acc =
         end = info owner end i 0 ix (0 - 1) (0 - 1)
         | end < 0 => acc
-        | otherwise => [(str slice i 0 end) + suffix + (str slice i end (str len i))] :: acc
+        | otherwise => [(part name (str slice i 0 end) part) + (str slice i end (str len i))] :: acc
 
 -- The facts of the type checker about `f` are those of `f_idembody` too.
 fn :: with idem infos [String] (RNameMap Int) [String] => [String]
       with idem infos [] _ acc =  acc
-      with idem infos (i:is) names acc =  with idem infos is names (info copies i names "_idembody" ([i] :: acc))
+      with idem infos (i:is) names acc =  with idem infos is names (info copies i names PartIdemBody ([i] :: acc))
 
 fn :: lower idem program with RLowerKind RProgram [String] [String] => RNativeProg
       lower idem program with kind prog infos [] =  lower plain program to native kind prog infos
@@ -5599,7 +5599,7 @@ fn :: cpu flat rows cases [RFnCase] [Int] => [RFnCase]
 
 fn :: cpu self call RExpr String => RExpr
       cpu self call e name =  e ->
-        | ECall f args and f == name => ECall (name + "_cpuportable") (args map (a => cpu self call a name))
+        | ECall f args and f == name => ECall (part name name PartCpuPortable) (args map (a => cpu self call a name))
         | otherwise => expr map kids e (x => cpu self call x name)
 
 -- The portable form of a loop repeats itself, not through `:cpu:`.
