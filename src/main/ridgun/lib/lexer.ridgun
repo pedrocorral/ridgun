@@ -891,6 +891,8 @@ fn :: place text String RPlace => String
 -- (`near '? n ? 2'` for `|| n * 2`, FINDINGS E32).
 fn :: token text RToken => String
       token text TokFn =  "fn"
+      -- an error put among the tokens by a rewriting of them (`arch ::`): no text of the program
+      token text (TokFault _) =  ""
       token text TokOp =  "op"
       token text TokType =  "type"
       token text TokImport =  "import"

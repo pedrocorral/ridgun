@@ -269,7 +269,7 @@ fn :: compute summaries pass [RFnDef] [RFnSummary]  => [RFnSummary]
         compute summaries pass acc fns smap []
 
 fn :: infer all summaries RProgram        => [RFnSummary]
-      infer all summaries (Program fns _ _) =
+      infer all summaries (Program fns _ _ _) =
         pass1 = filter nontrivial summaries (compute summaries pass fns [])
         compute summaries pass fns pass1
 
@@ -651,7 +651,7 @@ fn :: check all fns safety [RFnDef] [RFnSummary] => [RAnalysisError]
         check all fns safety acc fns (build summary map summaries NameMapEmpty) []
 
 fn :: check program with summaries RProgram [RFnSummary] => [RAnalysisError]
-      check program with summaries (Program fns _ _) summaries =
+      check program with summaries (Program fns _ _ _) summaries =
         check all fns safety fns summaries
 
 fn :: analyze program errors RProgram => [RAnalysisError]

@@ -5,6 +5,8 @@ level: functional
 covers: [FR-COMP-041]
 status: automated
 automated_in:
+  - tests/cases/adts/a_type_named_unknown_is_a_type_like_any_other.ridgun
+  - tests/cases/syntax/a_declaration_error_and_a_type_error_are_both_said.ridgun
   - tests/cases/syntax/a_group_that_does_not_close_is_said_at_its_own_opener.ridgun
   - tests/cases/layout/the_column_of_a_line_ends_guards_and_alternatives.ridgun
   - tests/cases/layout/options_indented_with_tabs_end_where_the_column_says.ridgun
@@ -43,6 +45,8 @@ automated_in:
 | `syntax/a_variant_that_starts_with_no_constructor_does_not_build`, `syntax/an_argument_of_a_constructor_that_starts_no_type_does_not_build` | AC 10 (errors, context) | a number where a variant starts; a comma among the arguments of a constructor, said in its type |
 | `syntax/a_list_pattern_of_elements_is_said_once` | AC 10 (errors, neighbours) | `[m]` in a constructor is one error; the next clause and the next function are read (FINDINGS A148) |
 | `syntax/the_forms_that_start_an_expression_a_type_and_a_variant_build` | AC 10 (result, neighbours, targets) | `()`, `[]`, tuples, lists, a lambda, a row of a tensor, the types `()`, `[Int]`, `(Int, Int)`, `(Int => Int)`, `Tensor[U32 * 4]`, `Maybe Int`, constructors with and without arguments give their values on both back ends |
+| `adts/a_type_named_unknown_is_a_type_like_any_other` | AC 11 (result, neighbours, targets, memory, speed) | A type `Unknown`, a constructor `Unknown` of another type and a function `unknown` are names like any other: built, matched a million times in 20 MB and 4 s, on LLVM and x86-64 (FINDINGS A166, ADR-0042) |
+| `syntax/a_declaration_error_and_a_type_error_are_both_said` | AC 11 (errors, neighbours) | A type declaration that cannot be read is an error of the file at its token; the functions after it are still checked and their errors said (ADR-0042 point 3) |
 | the dependents (by hand, 1.1.11) | AC 7 | the compiler, `stable`, libs and Solstice build after `stable format`; formatting the compiler sources gives the same compiler |
 
 ## Not covered

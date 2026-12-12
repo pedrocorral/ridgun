@@ -26,14 +26,14 @@ module :: infer
 
 -- The state of a walk: the solution, the type of each lifted function walked (by its name), their
 -- names, how deep the walk is inside clauses of lifted functions, and the errors found there.
-type IWalk = WalkState ISolve (RNameMap IType) [String] Int [String]
+type IWalk = WalkState ISolve (RNameMap IType) [String] Int [RError]
 
 -- The lifted functions walked, the last first.
 fn :: walk lifted names IWalk => [String]
       walk lifted names (WalkState _ _ ns _ _) =  ns
 
 -- The errors found inside the clauses of lifted functions, the first first.
-fn :: walk inner errors IWalk => [String]
+fn :: walk inner errors IWalk => [RError]
       walk inner errors (WalkState _ _ _ _ e) =  e
 
 fn :: tcon String => IType
@@ -438,16 +438,16 @@ fn :: walk placed [RToken] Int (IType, IWalk) => IType IWalk
         | errors unplaced (items after (solution errors s) before) => (t, with solution w (with solution errors s (errors placed (place of tokens ts) before (solution errors s))))
         | otherwise => (t, w)
 
-fn :: errors unplaced [String] => Bool
+fn :: errors unplaced [RError] => Bool
       errors unplaced [] =  False
-      errors unplaced (m:ms) =  (not (str starts with m "at ")) or (errors unplaced ms)
+      errors unplaced (f:fs) =  (fault place f) == "" or (errors unplaced fs)
 
-fn :: errors placed String Int [String] => [String]
+-- The errors after the first k take the place given when they have none (ast.ridgun `fault placed`).
+fn :: errors placed String Int [RError] => [RError]
       errors placed _ _ [] =  []
-      errors placed at k (m:ms) =
-        | k > 0 => [m] :: (errors placed at (k - 1) ms)
-        | at == "" or (str starts with m "at ") => [m] :: (errors placed at 0 ms)
-        | otherwise => ["at " + at + ": " + m] :: (errors placed at 0 ms)
+      errors placed at k (f:fs) =
+        | k > 0 => [f] :: (errors placed at (k - 1) fs)
+        | otherwise => [fault placed at f] :: (errors placed at 0 fs)
 
 -- An error found in a constructor pattern says the place of the pattern (ADR-0035).
 fn :: walk pattern placed [RToken] Int ((RNameMap IType), IWalk) => (RNameMap IType) IWalk

@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-028]
 status: automated
 automated_in:
+  - tests/cases/syntax/an_import_that_reaches_no_module_is_said_at_its_line.ridgun
   - src/test/ridgun/test lib and plugins.ridgun
   - tests/runtime/run-modules.sh
 ---
@@ -20,6 +21,7 @@ automated_in:
 |---|---|
 | `src/test/ridgun/test lib and plugins.ridgun` | `import util` with `util` in `pk1` and `pk2`: the build ends with a status that is not 0 and the output has `import 'util' is ambiguous: the packages 'pk1' and 'pk2' both have it` and `import pk1.util`. A program with `import pk2.util`, `import only` and `import pk3.bundled as b` builds and prints `237`: `answer` of `pk2` (2), `lonely` of `pk1` (3), `b.packed` of the bundle (7). |
 | `tests/runtime/run-modules.sh` | `export_of_a_module_in_a_folder`: `import web/router` finds `web/router.ridgun` of the project. `two_files_of_one_name_in_two_folders_are_two_modules`: `import px2/db` and `import vk/db` name two files. |
+| `syntax/an_import_that_reaches_no_module_is_said_at_its_line` | errors, context | An import of a module the project and its libraries do not have is a visibility error at the import line, held by no function (ADR-0042 point 3; up to 1.1.57 "in function 'import'") |
 
 ## Expected results (map to acceptance criteria)
 - FR-COMP-028 AC-1 → `test lib and plugins.ridgun`. The two parts of the message are checked as two texts; the words between them (`; write the package first, as in '`) are not.

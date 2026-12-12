@@ -10,7 +10,7 @@
 -- valid only after a unary minus (-9223372036854775808 is the Int minimum).
 -- TokLine (the column of the first token of a line) lives only between the lexer and its layout pass; TokPipeInBlock is a `|` that starts options after
 -- the lines of a block (FR-COMP-041).
-type RToken = TokFn | TokOp | TokType | TokImport | TokWith | TokDo | TokHardware | TokOtherwise | TokMut | TokTrue | TokFalse | TokAnd | TokOr | TokXor | TokNot | TokIdent String | TokInt Int | TokReal String | TokStr String | TokRawStr String | TokColonColon | TokColon | TokFatArrow | TokArrow | TokEquals | TokEqEq | TokNeq | TokGt | TokLt | TokGtEq | TokLtEq | TokPlus | TokMinus | TokStar | TokSlash | TokPercent | TokAt | TokPipe | TokPipeDot | TokDoublePipe | TokDoublePipeDot | TokLParen | TokRParen | TokLBracket | TokIdxLBracket | TokRBracket | TokComma | TokEllipsis | TokNewline RLinePlace | TokEof | TokBadInt String | TokIntMin String | TokLine Int | TokPipeInBlock
+type RToken = TokFn | TokOp | TokType | TokImport | TokWith | TokDo | TokHardware | TokOtherwise | TokMut | TokTrue | TokFalse | TokAnd | TokOr | TokXor | TokNot | TokIdent String | TokInt Int | TokReal String | TokStr String | TokFault RError | TokRawStr String | TokColonColon | TokColon | TokFatArrow | TokArrow | TokEquals | TokEqEq | TokNeq | TokGt | TokLt | TokGtEq | TokLtEq | TokPlus | TokMinus | TokStar | TokSlash | TokPercent | TokAt | TokPipe | TokPipeDot | TokDoublePipe | TokDoublePipeDot | TokLParen | TokRParen | TokLBracket | TokIdxLBracket | TokRBracket | TokComma | TokEllipsis | TokNewline RLinePlace | TokEof | TokBadInt String | TokIntMin String | TokLine Int | TokPipeInBlock
 
 -- The place of a line (ADR-0034), carried by the `TokNewline` that ends it: the file, and the line and
 -- column of each token of the line in order, the newline last (a token of a text of several lines has the
@@ -24,7 +24,7 @@ type RPlace = Place Int Int Int Int
 type RLinePlace = LinePlace String [RPlace]
 
 -- 2. Patterns in Function & Operator Cases
-type RPattern = PatInt Int | PatReal String | PatStr String | PatBool Bool | PatVar String | PatWild | PatEmpty | PatCons RPattern RPattern | PatTuple [RPattern] | PatCtor String [RPattern] [RToken] | PatSeqBind String
+type RPattern = PatInt Int | PatReal String | PatStr String | PatBool Bool | PatVar String | PatWild | PatEmpty | PatCons RPattern RPattern | PatTuple [RPattern] | PatCtor String [RPattern] [RToken] | PatSeqBind String | PatError RError
 
 -- 3. Binary Operators
 -- @implements FR-COMP-010
@@ -40,7 +40,7 @@ type RWhereBind = WhereBind RExpr String [Int]
 type RGuard = GuardBranch RExpr RExpr
 
 -- 7. Expressions (Full Ridgun v0.9.0 AST)
-type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool Bool | EUnit | EVar String | ENot RExpr | EOut RExpr | EBin RBinOp RExpr RExpr | ECall String [RExpr] | EEcho [RExpr] | EList [RExpr] | ETuple [RExpr] | ETensor [RExpr] | EEinsum [RExpr] [String] | EHadamard RBinOp RExpr String RExpr String | EIndex RExpr [RExpr] | EIndexAssign String [RExpr] RExpr | ESeqSelect RExpr String | EBlock [RStmt] | EGuard [RGuard] | EWhere RExpr [RWhereBind] | EParPipe [RExpr] | EWithCtx String RExpr RExpr | EWithRegion Int RExpr | ESpine [RToken] [RExpr] | EOpMark String | EAlts [RAlt] | EAt [RToken] RExpr
+type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool Bool | EUnit | EVar String | ENot RExpr | EOut RExpr | EBin RBinOp RExpr RExpr | ECall String [RExpr] | EEcho [RExpr] | EList [RExpr] | ETuple [RExpr] | ETensor [RExpr] | EEinsum [RExpr] [String] | EHadamard RBinOp RExpr String RExpr String | EIndex RExpr [RExpr] | EIndexAssign String [RExpr] RExpr | ESeqSelect RExpr String | EBlock [RStmt] | EGuard [RGuard] | EWhere RExpr [RWhereBind] | EParPipe [RExpr] | EWithCtx String RExpr RExpr | EWithRegion Int RExpr | ESpine [RToken] [RExpr] | EOpMark String | EAlts [RAlt] | EAt [RToken] RExpr | EError RError
 -- `EAlts`: the alternatives `e -> | p => r` (FR-COMP-038), each `Alt pattern condition result` (the condition is
 -- `EBool True` without `and`). The pattern is a pattern, never an expression (ADR-0034): the walks over the kids
 -- of an expression give the conditions and the results, and a pass that binds names binds those of the pattern.
@@ -78,7 +78,11 @@ type RTypeDef = TypeDef String [String] [RVariant] [RField]
 
 -- 10. Complete Parsed Program
 -- The third list: the place of the declaration of each function, by the name the reading gives it (ADR-0035).
-type RProgram = Program [RFnDef] [RTypeDef] [RDeclPlace]
+-- The fourth: the errors found while the declarations were read (a declaration that cannot be read, an
+-- import that reaches no module, a private name used where it is not seen), said before the errors of the
+-- functions. Up to 1.1.57 each was a function named `__syntax_error__` or `__unresolved_import__` among
+-- the functions, which every pass had to know by its name (FINDINGS E35).
+type RProgram = Program [RFnDef] [RTypeDef] [RDeclPlace] [RError]
 
 type RDeclPlace = DeclPlace String [RToken]
 
@@ -97,10 +101,41 @@ type RTypeBind = TypeBind String RType
 
 type RDimBind = DimBind String String
 
--- What the checker finds: an error (the function, the message), or a fact for later passes
--- (`TypeFact`, the text `fn|name|K` that lowering reads), which is not an error (ADR-0029 point 8,
--- TASK-0116 step 5 part 5; up to 1.1.26 a fact was an error of the function ":tensor-elem:").
-type RTypeError = TypeError String String | TypeFact String
+-- An error is a value: its kind, the place where it is written (`file:line:column`, "" until a pass
+-- that knows the place gives it) and its text. A pattern or an expression that could not be read is
+-- the node of its error (`PatError`, `EError`), at the place of the tree where it was found. Up to
+-- 1.1.57 the kind and the place were written into the text and read back from it (a text that began
+-- with `at ` was a placed error, `visibility: ` a visibility error, the holder "syntax" a syntax
+-- error), and the node was a call or a constructor named `__syntax_error__` that every pass had to
+-- know by its spelling (FINDINGS E34, E35).
+type RErrKind = ErrSyntax | ErrVisibility | ErrType
+
+type RError = Fault RErrKind String String
+
+-- What the checker finds: an error held by a function of the program (`TcError`, the function and the
+-- error), or a fact for later passes (`TypeFact`, the text `fn|name|K` that lowering reads), which is
+-- not an error (ADR-0029 point 8, TASK-0116 step 5 part 5; up to 1.1.26 a fact was an error of the
+-- function ":tensor-elem:").
+type RTypeError = TcError String RError | TypeFact String
+
+-- A type error of the function h, with no place yet.
+fn :: tc error String String => RTypeError
+      tc error h msg =  TcError h (Fault ErrType "" msg)
+
+-- A syntax error at a place ("" where the place is not known).
+fn :: syntax fault String String => RError
+      syntax fault at msg =  Fault ErrSyntax at msg
+
+-- The error with a place: the one it has, or the one given.
+fn :: fault placed String RError => RError
+      fault placed at (Fault k "" t) =  Fault k at t
+      fault placed _ f =  f
+
+fn :: fault text RError => String
+      fault text (Fault _ _ t) =  t
+
+fn :: fault place RError => String
+      fault place (Fault _ p _) =  p
 
 -- 12. Static Analyzer ADTs (for analyzer.ridgun)
 type RParamEffect = EffReadOnly | EffMutates
@@ -302,7 +337,7 @@ fn :: ctor spellings String String => [String]
       ctor spellings tname c =  [c, tname + "." + c]
 
 fn :: program without places RProgram => RProgram
-      program without places (Program fns tys dp) =  Program (fns map (f => fn without places f)) tys dp
+      program without places (Program fns tys dp faults) =  Program (fns map (f => fn without places f)) tys dp faults
 
 -- Whether a function holds code of the fusion of tensors (`:fuse:`): the loops of FR-COMP-036 are
 -- found only in such a function.

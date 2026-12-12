@@ -1,0 +1,13 @@
+-- @tests TS-COMP-041
+-- aspect: errors, neighbours
+-- case: a type declaration that cannot be read (a token that names no field) is an error of the file, said at that token, and the functions after it are still checked: the type error of one of them is said too; up to 1.1.57 the declaration was a function `__syntax_error__` among the others
+-- source: FINDINGS E35; FR-COMP-041 point 11
+-- expect-build-error: type error at main.ridgun:12:1 in function 'twice': body has type String, expected Int
+
+type Point = x: Int, 5: Int
+
+fn :: main => ()
+      main =  echo (twice 2)
+
+fn :: twice Int => Int
+      twice n =  "two"

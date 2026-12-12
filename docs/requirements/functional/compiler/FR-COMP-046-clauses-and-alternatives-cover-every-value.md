@@ -71,9 +71,9 @@ Built in 1.1.56 (2026-12-12).
 - A function with another error (a syntax error in it, or an error the other checks hold by it) is
   not checked: the reading drops or changes the clause the error is in, and a value "no clause takes"
   would only repeat that fault (one fault, one message). It is checked once it builds without it.
-- The whole check waits while a declaration could not be read or was refused (a `__syntax_error__`
-  declaration, an `expand type` of the opaque type of another module) or a type declaration has an
-  error: those add or drop constructors, and what the check says would follow from them.
+- The whole check waits while a declaration could not be read or was refused (an error of the file,
+  held in the fourth list of the program since 1.1.58, ADR-0042; an `expand type` of the opaque type of
+  another module) or a type declaration has an error: those add or drop constructors, and what the check says would follow from them.
 - The type of a column is its declared type when that type has every constructor the column writes;
   else the type that declares the constructor written (`of:<constructor>` in the table). A type of the
   program named like a built-in one (ADR-0033 rule 2) shares its name, not its constructors.

@@ -291,6 +291,7 @@ fn :: cover fresh text [String] String => String
 -- ── A pattern as the program writes it ──
 fn :: cover text RPattern => String
       cover text PatWild =  "_"
+      cover text (PatError _) =  "_"
       cover text (PatVar v) =  v
       cover text (PatSeqBind v) =  "(" + v + ")"
       cover text (PatInt n) =  int to str n
@@ -417,7 +418,6 @@ fn :: cover alternatives message [RPattern] => String
 -- typecheck.ridgun). Up to the first build of the check `flip and b` said the keyword and that no
 -- clause took `True` (FINDINGS A164).
 fn :: cover fn unread RFnDef => Bool
-      cover fn unread (FnDef "__syntax_error__" _ _ _) =  True
       cover fn unread (FnDef _ _ _ cases) =  cover cases unread cases
 
 fn :: cover cases unread [RFnCase] => Bool
@@ -429,7 +429,7 @@ fn :: cover pats unread [RPattern] => Bool
       cover pats unread (p:ps) =  (cover pat unread p) or (cover pats unread ps)
 
 fn :: cover pat unread RPattern => Bool
-      cover pat unread (PatCtor "__syntax_error__" _ _) =  True
+      cover pat unread (PatError _) =  True
       cover pat unread (PatCtor _ ps _) =  cover pats unread ps
       cover pat unread (PatCons h t) =  (cover pat unread h) or (cover pat unread t)
       cover pat unread (PatTuple ps) =  cover pats unread ps
@@ -440,7 +440,7 @@ fn :: cover guards unread [RGuard] => Bool
       cover guards unread ((GuardBranch c r):gs) =  (cover expr unread c) or (cover expr unread r) or (cover guards unread gs)
 
 fn :: cover expr unread RExpr => Bool
-      cover expr unread (ECall "__syntax_error__" _) =  True
+      cover expr unread (EError _) =  True
       cover expr unread e =  cover exprs unread (expr kids e)
 
 fn :: cover exprs unread [RExpr] => Bool

@@ -55,6 +55,28 @@ type RScope = Scope String String Bool
 
 type RScopedFn = ScopedFn RScope RFnDef [Bool] [RToken]
 
+-- What the reading of the declarations of a file gives, in their order: a function with its scope, or
+-- an error found there (a declaration that cannot be read, an import that reaches no module). An error
+-- is not a function: up to 1.1.57 it was a function named `__syntax_error__` (or
+-- `__unresolved_import__`) that every later pass had to know by its name (FINDINGS E35). The module
+-- pass takes the functions (`scoped fns of`); the errors go to the program as they are
+-- (`scoped faults of`, the errors of `RProgram`).
+type RScopedItem = ItemFn RScopedFn | ItemFault RError
+
+fn :: scoped fns of [RScopedItem] => [RScopedFn]
+      scoped fns of [] =  []
+      scoped fns of ((ItemFn sf):items) =  [sf] :: (scoped fns of items)
+      scoped fns of ((ItemFault _):items) =  scoped fns of items
+
+fn :: scoped faults of [RScopedItem] => [RError]
+      scoped faults of [] =  []
+      scoped faults of ((ItemFault f):items) =  [f] :: (scoped faults of items)
+      scoped faults of ((ItemFn _):items) =  scoped faults of items
+
+-- A syntax error at the place of the first of the tokens.
+fn :: fault at tokens [RToken] String => RError
+      fault at tokens ts msg =  syntax fault (place of tokens ts) msg
+
 -- The tokens of the declaration: the place its errors fall back to, as a function's (ADR-0035).
 type RScopedType = ScopedType RScope Bool RTypeDef [RToken]
 
@@ -190,7 +212,7 @@ fn :: parse tensor pat after elem [RToken] [RToken] (String, [RToken]) => RPatte
 
 fn :: parse tensor pat typed [RToken] [RToken] (String, [RToken]) => RPattern [RToken]
       parse tensor pat typed bopened popened (elem, rest) =
-        | (type syntax message elem) != "" => (PatCtor "__syntax_error__" [PatStr (type syntax message elem)] bopened, rest)
+        | (type syntax message elem) != "" => (PatError (syntax fault (type syntax place elem) (type syntax message elem)), rest)
         | otherwise => name tensor pat binder elem (parse tensor pat after elem bopened popened (elem, rest))
 
 -- ── Type String Parsing ─────────────────────────────────────
@@ -394,7 +416,7 @@ fn :: type items text String String Int String => String
 fn :: parse type paren [RToken] [RToken] => String [RToken]
       parse type paren _ (TokRParen:rest) =  ("()", rest)
       parse type paren opened (TokLParen:TokRParen:TokFatArrow:rest) =
-        merge type fn opened "__err_unit_fn_type__" (parse type tok rest)
+        merge type fn opened (type syntax text opened "zero-parameter function type in signature uses '(=> Type)', not '(() => Type)'") (parse type tok rest)
       parse type paren opened (TokFatArrow:rest) =
         merge type fn opened "()" (parse type tok rest)
       parse type paren opened ts =
@@ -404,7 +426,7 @@ fn :: parse type paren [RToken] [RToken] => String [RToken]
 fn :: parse type paren words [RToken] [RToken] => String [RToken]
       parse type paren words opened ts =  ts ->
         | (TokIdent s):rest and (is lower ident s) and (is paren lambda ([TokIdent s] :: rest) False) =>
-          ("__err_lower_fn_type__", skip to rparen rest 0)
+          (type syntax text ts "function type in signature must use uppercase type names (e.g. '(Conn => Conn)'), not lowercase lambda parameters", skip to rparen rest 0)
         | otherwise =>
           first_ty, rest2 = parse type tok ts
           parse type tuple rest opened "" first_ty 1 (first_ty, rest2)
@@ -677,7 +699,7 @@ fn :: parse pattern [RToken]           => RPattern [RToken]
       -- to its `]` on the line: the reader goes on after it, and the `]` is not said again (FINDINGS A148).
       parse pattern (t:rest)           =
         | (name of token t) != "" => (PatVar (name of token t), rest)
-        | otherwise => (PatCtor "__syntax_error__" [PatStr (placed (place of tokens ([t] :: rest)) (binder word message t "a pattern"))] [t], past refused group t rest)
+        | otherwise => (PatError (syntax fault (place of tokens ([t] :: rest)) (binder word message t "a pattern")), past refused group t rest)
       parse pattern []                 =  (PatWild, [])
 
 fn :: parse case patterns cont (RPattern, [RToken]) => [RPattern] [RToken]
@@ -704,7 +726,7 @@ fn :: no otherwise message => String
 fn :: missing otherwise String [RGuard] => [RGuard]
       missing otherwise _ ((GuardBranch (EBool True) _):[]) =  []
       missing otherwise at (_:(g:rest)) =  missing otherwise at (g:rest)
-      missing otherwise at _ =  [GuardBranch (EBool True) (ECall "__syntax_error__" [EStr (placed at no otherwise message)])]
+      missing otherwise at _ =  [GuardBranch (EBool True) (EError (syntax fault at no otherwise message))]
 
 -- FR-COMP-038 (Guards 5): a guard block covers every case, so its last guard is `| otherwise =>`.
 -- A block without it gets a last guard whose result is the error; nothing falls to the next clause.
@@ -725,7 +747,7 @@ fn :: placed String String => String
       placed at msg =  "at " + at + ": " + msg
 
 fn :: syntax error at [RToken] String => RExpr
-      syntax error at ts msg =  ECall "__syntax_error__" [EStr (placed (place of tokens ts) msg)]
+      syntax error at ts msg =  EError (syntax fault (place of tokens ts) msg)
 
 -- ── A group closes with its own closer (FR-COMP-041 point 10, FINDINGS A140) ──
 -- `opened` holds the tokens from the opener of a group: `(` closes with `)`, `[` with `]`. The reader
@@ -800,7 +822,7 @@ fn :: close expr group [RToken] (RExpr, [RToken]) => RExpr [RToken]
       close expr group opened (e, []) =  (kept group error e (open group error opened []), [])
 
 fn :: kept group error RExpr RExpr => RExpr
-      kept group error (ECall "__syntax_error__" args) _ =  ECall "__syntax_error__" args
+      kept group error (EError f) _ =  EError f
       kept group error _ err =  err
 
 -- The tokens after the closer of the group `opened` at its own level, or the end of the line when the
@@ -844,7 +866,7 @@ fn :: ends an item [RToken] => Bool
       ends an item _ =  False
 
 fn :: open pattern error [RToken] [RToken] => RPattern
-      open pattern error opened rest =  PatCtor "__syntax_error__" [PatStr (placed (place of tokens opened) (open group message opened rest))] opened
+      open pattern error opened rest =  PatError (syntax fault (place of tokens opened) (open group message opened rest))
 
 fn :: close pattern group [RToken] (RPattern, [RToken]) => RPattern [RToken]
       close pattern group [] res =  res
@@ -889,18 +911,29 @@ fn :: starts pattern RToken => Bool
 -- 11). The checker says it (`type syntax message`, `check sig syntax errs`, `typedef type errs`); the
 -- rest of the line is not read again.
 fn :: type syntax error [RToken] String [RToken] => String [RToken]
-      type syntax error at_ts msg rest =  ("__type_syntax__" + (placed (place of tokens at_ts) msg) + "__end_type_syntax__", line end of rest)
+      type syntax error at_ts msg rest =  (type syntax text at_ts msg, line end of rest)
+
+-- A type is a text (`FnDef`, `TypeVariant`, `TypeField`), so an error found while it is read is written
+-- in that text, its place and its message each in its own part, and read back by `type syntax place`
+-- and `type syntax message` (FINDINGS E38: the general rule is a type that is a value).
+fn :: type syntax text [RToken] String => String
+      type syntax text at_ts msg =  "__type_syntax__" + (place of tokens at_ts) + "__type_syntax_text__" + msg + "__end_type_syntax__"
 
 fn :: open type group [RToken] [RToken] => String [RToken]
       open type group opened rest =  type syntax error opened (open group message opened rest) rest
 
 fn :: type syntax message String => String
       type syntax message t =
-        | str contains t "__type_syntax__" => type syntax cut t (find sub t "__type_syntax__" 0)
+        | str contains t "__type_syntax__" => type syntax cut t (find sub t "__type_syntax_text__" 0)
         | otherwise => ""
 
 fn :: type syntax cut String Int => String
-      type syntax cut t at =  str slice t (at + 15) (find sub t "__end_type_syntax__" (at + 15))
+      type syntax cut t at =  str slice t (at + 20) (find sub t "__end_type_syntax__" (at + 20))
+
+fn :: type syntax place String => String
+      type syntax place t =
+        | str contains t "__type_syntax__" => str slice t ((find sub t "__type_syntax__" 0) + 15) (find sub t "__type_syntax_text__" 0)
+        | otherwise => ""
 
 -- ── A token starts what is read where it stands (FR-COMP-041 point 11, FINDINGS A147) ──
 -- A reader takes a token only when it starts what it reads: an expression, a type, a variant of a
@@ -1246,7 +1279,7 @@ fn :: wild alternative message => String
 -- FR-COMP-038 (Alternatives 3): the alternative that takes every other value is `| otherwise =>`; `| _ =>` is
 -- read (so the parser goes on after it) and its result is an error. `_` inside a pattern stays.
 fn :: wild alternative body String (RExpr, [RToken]) => RExpr [RToken]
-      wild alternative body at (_, rest) =  (ECall "__syntax_error__" [EStr (placed at wild alternative message)], rest)
+      wild alternative body at (_, rest) =  (EError (syntax fault at wild alternative message), rest)
 
 -- One pattern per line needs no parentheses: a constructor with arguments, `Some n`, and a list
 -- with a head, `x:rest` (`x:y:rest` is `x:(y:rest)`).
@@ -1300,6 +1333,8 @@ fn :: parse atom base [RToken]           => RExpr [RToken]
       parse atom base ((TokReal r):rest) =  (EReal r, rest)
       parse atom base ((TokStr s):rest)  =  (build str expr s, rest)
       parse atom base ((TokRawStr s):rest) = (EStr s, rest)
+      -- an error a rewriting of the tokens found (`arch ::`) is that error where it stands
+      parse atom base ((TokFault f):rest) = (EError f, rest)
       parse atom base (TokTrue:rest)     =  (EBool True, rest)
       parse atom base (TokFalse:rest)    =  (EBool False, rest)
       parse atom base (TokOtherwise:rest) = (EVar "otherwise", rest)
@@ -1895,7 +1930,7 @@ fn :: parse with expr [RToken] => RExpr [RToken]
         | (TokWith, ((TokIdent r_kw):((TokIdent l_kw):((TokInt quota):rest5)))) and r_kw == "region" and l_kw == "limit" => parse with region after quota rest5
         | (TokWith, ((TokIdent r_kw):((TokInt quota):rest4))) and r_kw == "region" => parse with region after quota rest4
         | (TokWith, ((TokIdent t_kw):rest3)) and t_kw == "timeout" => parse with timeout after (parse logic expr rest3)
-        | (TokWith, ((TokIdent a_kw):((TokIdent ag_name):(TokEquals:rest2)))) and a_kw == "agent" => (ECall "__with_agent_removed__" [EVar ag_name], skip to newline rest2)
+        | (TokWith, ((TokIdent a_kw):((TokIdent ag_name):(TokEquals:rest2)))) and a_kw == "agent" => (syntax error at ([v] :: rest) "'with agent x = y do' was removed in 1.0.54 with 'agent ::': give the agent to the function that sends to it", skip to newline rest2)
         | otherwise => parse logic expr ([v] :: rest)
       parse with expr []       =  (EUnit, [])
 
@@ -2486,7 +2521,7 @@ fn :: old guard message => String
 fn :: old guard body String (RExpr, [RToken]) => RExpr [RToken]
       old guard body at (b, rest) =
         | old guards allowed => (b, rest)
-        | otherwise => (ECall "__syntax_error__" [EStr (placed at old guard message)], rest)
+        | otherwise => (EError (syntax fault at old guard message), rest)
 
 fn :: prepend guard RGuard ([RGuard], [RToken]) => [RGuard] [RToken]
       prepend guard g      (gs, rest)           =  ([g] :: gs, rest)
@@ -2534,7 +2569,7 @@ fn :: guard without equals message => String
 -- read (so the parser goes on after them) and the clause is an error that says where the `=` goes.
 fn :: finish guards without equals case [RPattern] String ([RGuard], [RToken]) => RFnCase [RToken]
       finish guards without equals case pats at (_, rest) =
-        (FnCase pats [] (ECall "__syntax_error__" [EStr (placed at (guard without equals message))]), rest)
+        (FnCase pats [] (EError (syntax fault at (guard without equals message))), rest)
 
 fn :: finish guarded case [RPattern] String ([RGuard], [RToken]) => RFnCase [RToken]
       finish guarded case pats at (guards, rest) =  (FnCase pats (complete guards at guards) EUnit, rest)
@@ -2719,6 +2754,7 @@ fn :: pattern key RPattern => String
       pattern key (PatTuple ps) =  "(" + (pattern keys ps) + ")"
       pattern key (PatCtor c ps _) =  "(" + c + " " + (pattern keys ps) + ")"
       pattern key (PatSeqBind v) =  "@" + v
+      pattern key (PatError f) =  "(error " + (fault text f) + ")"
 
 fn :: collect pat list bound vars [RPattern] [String] => [String]
       collect pat list bound vars [] acc = acc
@@ -3586,7 +3622,7 @@ fn :: template word text [String] [Bool] => String
 fn :: template error [RArityEntry] String => RExpr
       template error arities mangled =
         tmpl_text = template text (list reverse (ident words list mangled)) (template of arities mangled)
-        ECall "__syntax_error__" [EStr ("the words of '" + tmpl_text + "' stand where its declaration puts them; this call puts them elsewhere")]
+        EError (syntax fault "" ("the words of '" + tmpl_text + "' stand where its declaration puts them; this call puts them elsewhere"))
 
 fn :: norm expr list [RExpr] (RNameMap [RArityEntry]) => [RExpr]
       norm expr list es arities =  es map (e => norm expr e arities)
@@ -3658,7 +3694,7 @@ fn :: norm pipe step RExpr RExpr (RNameMap [RArityEntry]) => RExpr
       -- A syntax error on the right of a pipe stays that error: it is no function, and the value on the left
       -- is no operand of it (up to 1.1.32 the value went in front of its message, and the error was said as
       -- "undefined function '__syntax_error__'").
-      norm pipe step _ (ECall "__syntax_error__" args) _ =  ECall "__syntax_error__" args
+      norm pipe step _ (EError f) _ =  EError f
       norm pipe step left_e (ECall fn_name args) arities =
         | str starts with fn_name "__rg_lambda_" =>
           -- a lambda or pattern alternatives that captured names (FR-COMP-038): the captures come
@@ -3710,7 +3746,7 @@ fn :: parse sink opt atoms [RExpr] Int Int => Int Int String
 fn :: norm agent sink finish RExpr ([RExpr], [RExpr]) (RNameMap [RArityEntry]) => RExpr
       norm agent sink finish step_fn_e (init_atoms, opt_atoms) arities =  (parse sink opt atoms opt_atoms 0 5000) ->
         | (cap_code, drain_ms, "") => build sink call expr step_fn_e init_atoms (cap_code, drain_ms) arities
-        | (_, _, msg) => ECall "__syntax_error__" [EStr msg]
+        | (_, _, msg) => EError (syntax fault "" msg)
 
 fn :: is sink opt marker RExpr => Bool
       is sink opt marker (EVar "mailbox") = True
@@ -3797,7 +3833,7 @@ fn :: norm expr RExpr              (RNameMap [RArityEntry]) => RExpr
         | (lookup var arity arities name) == 0 => ECall name []
         | is subscript ident name => EVar (extract fst str (split subscript name))
         | otherwise => EVar name
-      norm expr (ESpine _ _)       _             =  ECall "__syntax_error__" [EStr "internal: an expression reached the normalizer without its names read (ADR-0031 rule 4)"]
+      norm expr (ESpine _ _)       _             =  EError (syntax fault "" "internal: an expression reached the normalizer without its names read (ADR-0031 rule 4)")
       norm expr (ENot inner)       arities       =  ENot (norm expr inner arities)
       norm expr (EOut inner)       arities       =  EOut (norm expr inner arities)
       norm expr (EBin bop l r)     arities       =  EBin bop (norm expr l arities) (norm expr r arities)
@@ -3907,7 +3943,7 @@ fn :: ctor lambda names Int Int => [String]
         | otherwise => ["__rg_ctor_field_" + (int to str i)] :: (ctor lambda names (i + 1) n)
 
 fn :: normalize fns RProgram (RNameMap [Bool]) => [RFnDef]
-      normalize fns (Program fns tys _) tmap =
+      normalize fns (Program fns tys _ _) tmap =
         poly_arities = arity map of (collect poly type arities tys) NameMapEmpty
         fns0 = collapse fndef poly params fns poly_arities []
         fns1 = lift fndef list lambdas (ctor values in fndefs fns0 (ctor field counts tys)) 0 [] []
@@ -4377,7 +4413,6 @@ fn :: types in order [String] (RNameMap RTypeDef) [RTypeDef] => [RTypeDef]
       types in order (n:ns) defs acc =  types in order ns defs ([name map get defs n (TypeDef "" [] [] [])] :: acc)
 
 -- `main`, the entry of a program, and the internal forms a parse error leaves
--- (`__syntax_error__`, `__unresolved_import__`) are never collided names.
 fn :: is special top fn String => Bool
       is special top fn name =  name == "main" or (is internal form name)
 
@@ -4642,8 +4677,6 @@ fn :: is single variant alias RTypeDef (RNameMap Bool) => Bool
 
 fn :: canon scoped name String String (RNameMap Bool) => String
       canon scoped name "" "main" _ = "main"
-      canon scoped name _ "__syntax_error__" _ = "__syntax_error__"
-      canon scoped name _ "__unresolved_import__" _ = "__unresolved_import__"
       canon scoped name m name collided =
         | ((mod key of m) == "prelude") and (name set has collided ("prelude:" + name)) => "prelude." + name
         | name set has collided name => (mod key of m) + "." + name
@@ -5269,9 +5302,6 @@ fn :: writable field owners [RScopedType] (RNameMap Bool) => [ROpaqueName]
       writable field owners ((ScopedType (Scope m _ _) _ (TypeDef tname _ _ fs) _):ts) cf =
         (writable field owners of m tname fs cf) :: (writable field owners ts cf)
 
-fn :: opaque error fn String => RFnDef
-      opaque error fn msg =  FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr ("visibility: " + msg)])]
-
 -- A module as a message says it: the root is `main`; a submodule is its words (`pub internals`).
 fn :: shown mod String => String
       shown mod "" =  "main"
@@ -5280,11 +5310,11 @@ fn :: shown mod String => String
 fn :: resolve expand target (RModCtx, (RNameMap RModCtx)) String String RAliasTable => String
       resolve expand target (ctx, _) tname m aliases =  resolve one type ident ctx tname m ctx aliases
 
-fn :: expand opaque hit [ROpaqueName] String String => [RFnDef]
+fn :: expand opaque hit [ROpaqueName] String String => [RError]
       expand opaque hit [] _ _ = []
       expand opaque hit ((OpaqueName rn kind _ tname owner):os) resolved m =
         | kind == "type" and rn == resolved and owner != m =>
-          [opaque error fn ("'expand type' on opaque type '" + tname + "' is private to module '" + (shown mod owner) + "' (expanded in module '" + (shown mod m) + "')")]
+          [Fault ErrVisibility "" ("'expand type' on opaque type '" + tname + "' is private to module '" + (shown mod owner) + "' (expanded in module '" + (shown mod m) + "')")]
         | otherwise => expand opaque hit os resolved m
 
 -- The opaque types by their names, each with its entries in the order of the list (ADR-0018): up to
@@ -5295,7 +5325,7 @@ fn :: opaque type map [ROpaqueName] (RNameMap [ROpaqueName]) => RNameMap [ROpaqu
         | kind == "type" => opaque type map os (name map put acc rn ((name map get acc rn []) :: [OpaqueName rn kind shown tname owner]))
         | otherwise => opaque type map os acc
 
-fn :: opaque expand errors [RScopedType] (RNameMap [ROpaqueName]) RAliasTable RModCtx => [RFnDef]
+fn :: opaque expand errors [RScopedType] (RNameMap [ROpaqueName]) RAliasTable RModCtx => [RError]
       opaque expand errors _ NameMapEmpty _ _ = []
       opaque expand errors [] _ _ _ = []
       opaque expand errors ((ScopedType sc True (TypeDef tname _ _ _) _):ts) opq aliases ctx0 =
@@ -5561,9 +5591,12 @@ fn :: rewrite call scoped String [RExpr] String (RNameMap Bool) RModCtx RAliasTa
 
 -- A template that fits: its words, its name, its operands, the items it takes, and whether every
 -- operand is written (else a partial application).
-type RRdHit = RdHit Int String [RExpr] Int Bool
+-- A name that fits, or two names of one length that both fit (an error, with the length and the items
+-- the two take, ADR-0031 rule 2). Up to 1.1.57 the error was a hit of a name `__syntax_error__`, and a
+-- reading that could not go on a call of it (FINDINGS E35).
+type RRdHit = RdHit Int String [RExpr] Int Bool | RdBoth Int RError Int
 type RRdFit = RdNo | RdFit [RExpr] Int
-type RRdOut = RdCall String [RExpr] | RdItem RExpr | RdMark String | RdChain RRdOut String [RExpr]
+type RRdOut = RdCall String [RExpr] | RdItem RExpr | RdMark String | RdChain RRdOut String [RExpr] | RdFault RError
 
 -- The elements of a template: a word, or "" for an operand. A built-in keeps no template: its
 -- words come before its operands.
@@ -5714,6 +5747,7 @@ fn :: rd fit ref RRdHit [RRdHit] [String] [RExpr] [RExpr] Int [RArityEntry] => R
         (rd fit es (list drop items k) (ops :: [ECall name ref_ops]) (n + k) tab) ->
           | RdNo => rd fit refs (rd without ref name hits) es items ops n tab
           | fit => fit
+      rd fit ref (RdBoth _ _ _) _ _ _ _ _ _ =  RdNo
 
 fn :: rd best ref [RRdHit] => RRdHit
       rd best ref [] =  rd no hit "rd best ref"
@@ -5721,12 +5755,14 @@ fn :: rd best ref [RRdHit] => RRdHit
       rd best ref ((RdHit nw name ops k wh):rest) =  (rd best ref rest) ->
         | RdHit nw2 _ _ _ _ and nw2 > nw => rd best ref rest
         | otherwise => RdHit nw name ops k wh
+      rd best ref ((RdBoth nw f k):_) =  RdBoth nw f k
 
 fn :: rd without ref String [RRdHit] => [RRdHit]
       rd without ref _ [] =  []
       rd without ref name ((RdHit nw n2 ops k wh):rest) =
         | n2 == name => rd without ref name rest
         | otherwise => [RdHit nw n2 ops k wh] :: (rd without ref name rest)
+      rd without ref name ((RdBoth nw f k):rest) =  [RdBoth nw f k] :: (rd without ref name rest)
 
 -- The names written whole at the head of the items, as values: two words or more, all the words
 -- of a template whose words come first.
@@ -5810,12 +5846,12 @@ fn :: rd no hit String => RRdHit
       rd no hit who =
         echo ("[ridgunc] internal error: the reading of names asks '" + who + "' to choose among no name. Please report it with the source that gave it.")
         sys exit 70
-        RdHit 0 "__syntax_error__" [] 0 False
+        RdBoth 0 (syntax fault "" "no name to read") 0
 
 fn :: rd pick two RRdHit RRdHit => RRdHit
+      rd pick two (RdBoth nw f k) _ =  RdBoth nw f k
+      rd pick two _ (RdBoth nw f k) =  RdBoth nw f k
       rd pick two (RdHit nw1 n1 o1 k1 w1) (RdHit nw2 n2 o2 k2 w2) =
-        | n1 == "__syntax_error__" => RdHit nw1 n1 o1 k1 w1
-        | n2 == "__syntax_error__" => RdHit nw2 n2 o2 k2 w2
         | nw1 > nw2 => RdHit nw1 n1 o1 k1 w1
         | nw2 > nw1 => RdHit nw2 n2 o2 k2 w2
         | n1 != n2 => rd ambiguous n1 n2 nw1 (rd larger k1 k2)
@@ -5827,7 +5863,7 @@ fn :: rd spoken String => String
 
 fn :: rd ambiguous String String Int Int => RRdHit
       rd ambiguous n1 n2 nw k =
-        RdHit nw "__syntax_error__" [EStr ("'" + (rd spoken n1) + "' and '" + (rd spoken n2) + "' both fit this call with as many words (ADR-0031 rule 2): write it with parentheses or with the words of one of them")] k False
+        RdBoth nw (syntax fault "" ("'" + (rd spoken n1) + "' and '" + (rd spoken n2) + "' both fit this call with as many words (ADR-0031 rule 2): write it with parentheses or with the words of one of them")) k
 
 fn :: rd larger Int Int => Int
       rd larger a b =
@@ -5843,7 +5879,7 @@ fn :: rd whole after [RExpr] [RArityEntry] (RNameMap Bool) => Int
 fn :: rd whole of [RRdHit] => Int
       rd whole of [] =  0
       rd whole of hits =  (rd pick hits) ->
-        | RdHit nw name _ _ True and name != "__syntax_error__" => nw
+        | RdHit nw _ _ _ True => nw
         | otherwise => 0
 
 -- Every word of a template is written, in its order, from here, and its shape does not fit: the
@@ -5893,10 +5929,20 @@ fn :: rd words in order [String] [RExpr] => Bool
         | rd is mark it => False
         | otherwise => rd words in order (w:ws) more
 
+fn :: spine fault [RExpr] => Maybe RError
+      spine fault [] =  Nothing
+      spine fault ((EError f):_) =  Some f
+      spine fault (_:items) =  spine fault items
+
+-- What the reader holds of an error, as the node of the error (ast.ridgun `EError`).
+fn :: rd error expr [RExpr] => RExpr
+      rd error expr ((EError f):_) =  EError f
+      rd error expr _ =  EError (syntax fault "" "this expression could not be read")
+
 fn :: rd misplaced error String [RArityEntry] => RRdOut
       rd misplaced error k tab =  (template error tab k) ->
-        | ECall _ ops => RdCall "__syntax_error__" ops
-        | otherwise => RdCall "__syntax_error__" []
+        | EError f => RdFault f
+        | otherwise => RdFault (syntax fault "" "this expression could not be read")
 
 -- The items read left to right. At each place: a template with its first word here, unless a name of
 -- as many words takes what was read just before as its first operand (`rd read named`); else, when the head is
@@ -5937,7 +5983,7 @@ fn :: rd read at [RExpr] [RArityEntry] (RNameMap Bool) [RRdOut] [RRdHit] => [RRd
 -- (FINDINGS A138).
 fn :: rd read named [RExpr] [RArityEntry] (RNameMap Bool) [RRdOut] RRdHit [RRdHit] => [RRdOut]
       rd read named items tab locals acc (RdHit nw name ops k w) (c:cs) =  (rd pick (c:cs)) ->
-        | RdHit cw cname _ _ _ and name != "__syntax_error__" and cname != "__syntax_error__" and cw >= nw => rd read chain items tab locals acc (rd pick (c:cs))
+        | RdHit cw _ _ _ _ and cw >= nw => rd read chain items tab locals acc (rd pick (c:cs))
         | otherwise => rd read taken items tab locals acc (RdHit nw name ops k w)
       rd read named items tab locals acc hit _ =  rd read taken items tab locals acc hit
 
@@ -5951,13 +5997,14 @@ fn :: rd chained hits [RRdOut] [RExpr] [RArityEntry] => [RRdHit]
       rd chained hits [] _ _ =  []
 
 fn :: rd out operand RRdOut => Bool
-      rd out operand (RdCall name _) =  name != "__syntax_error__"
+      rd out operand (RdCall _ _) =  True
+      rd out operand (RdFault _) =  False
       rd out operand (RdItem _) =  True
       rd out operand (RdChain _ _ _) =  True
       rd out operand (RdMark _) =  False
 
 fn :: rd read chain [RExpr] [RArityEntry] (RNameMap Bool) [RRdOut] RRdHit => [RRdOut]
-      rd read chain _ _ _ acc (RdHit _ "__syntax_error__" ops _ _) =  list reverse ([RdCall "__syntax_error__" ops] :: acc)
+      rd read chain _ _ _ acc (RdBoth _ f _) =  list reverse ([RdFault f] :: acc)
       rd read chain items tab locals (p:acc) (RdHit _ name (_:ops) k _) =  rd read (list drop items (k - 1)) tab locals ([RdChain p name ops] :: acc)
       rd read chain items tab locals acc _ =  rd read callee items tab locals acc 0 []
 
@@ -5969,11 +6016,12 @@ fn :: rd read callee [RExpr] [RArityEntry] (RNameMap Bool) [RRdOut] Int [RRdHit]
         | (rd misplaced tab (it:more)) != "" => list reverse ([rd misplaced error (rd misplaced tab (it:more)) tab] :: acc)
         | otherwise => rd read more tab locals ([RdItem it] :: acc)
       rd read callee (it:more) tab locals acc whole hits =  (rd pick hits) ->
-        | RdHit _ "__syntax_error__" ops _ _ and (rd paren op it) != "" => list reverse ([RdCall "__syntax_error__" ops] :: acc)
+        | RdBoth _ f _ and (rd paren op it) != "" => list reverse ([RdFault f] :: acc)
         | RdHit _ name _ _ _ and (rd paren op it) != "" and (rd slot first name tab) => list reverse ([rd two ways name] :: acc)
         | RdHit _ _ _ _ _ and (rd paren op it) != "" => rd read more tab locals ([RdMark (rd paren op it)] :: acc)
-        | RdHit nw name _ _ _ and whole > 0 and whole == nw and name != "__syntax_error__" and (rd slot first name tab) and (rd callee by form it tab locals) => list reverse ([rd two ways name] :: acc)
+        | RdHit nw name _ _ _ and whole > 0 and whole == nw and (rd slot first name tab) and (rd callee by form it tab locals) => list reverse ([rd two ways name] :: acc)
         | RdHit nw _ _ _ _ and whole > 0 and whole >= nw and (rd callee by form it tab locals) => rd read callee (it:more) tab locals acc whole []
+        | RdBoth nw _ _ and whole > 0 and whole >= nw and (rd callee by form it tab locals) => rd read callee (it:more) tab locals acc whole []
         | hit => rd read taken (it:more) tab locals acc hit
 
 -- The head of a call is the callee of the name written whole after it when the head is a name that
@@ -6034,15 +6082,17 @@ fn :: rd paren op RExpr => String
 
 fn :: rd two ways String => RRdOut
       rd two ways name =
-        RdCall "__syntax_error__" [EStr ("the words before '" + (rd spoken name) + "' is read two ways: the callee of what follows, or the first operand of '" + (rd spoken name) + "' (ADR-0031 rules 2 and 3): write the operand or the call in parentheses")]
+        RdFault (syntax fault "" ("the words before '" + (rd spoken name) + "' is read two ways: the callee of what follows, or the first operand of '" + (rd spoken name) + "' (ADR-0031 rules 2 and 3): write the operand or the call in parentheses"))
 
 fn :: rd read taken [RExpr] [RArityEntry] (RNameMap Bool) [RRdOut] RRdHit => [RRdOut]
       rd read taken items tab locals acc (RdHit _ name ops k _) =
         rd read (list drop items k) tab locals ([RdCall name ops] :: acc)
+      rd read taken items tab locals acc (RdBoth _ f k) =
+        rd read (list drop items k) tab locals ([RdFault f] :: acc)
 
 -- A name read is resolved whole (`resolve`); every operand is read in turn (`sub`).
 fn :: rd finish RRdOut (RExpr => RExpr) (String => String) => RExpr
-      rd finish (RdCall "__syntax_error__" ops) _ _ =  ECall "__syntax_error__" ops
+      rd finish (RdFault f) _ _ =  EError f
       rd finish (RdCall name []) _ resolve =  EVar (resolve name)
       rd finish (RdCall name ops) sub resolve =  ECall (resolve name) (ops map (o => rd sub one o sub resolve))
       rd finish (RdItem e) sub _ =
@@ -6125,7 +6175,7 @@ fn :: rd unimported call String [RExpr] (String, [RExpr], [RExpr]) => RExpr
 fn :: rd prec [RExpr] => RExpr
       rd prec us =  (rd logic us) ->
         | (e, []) => e
-        | (_, ((EOpMark w):_)) => ECall "__syntax_error__" [EStr ("an operand is missing after '" + w + "'")]
+        | (_, ((EOpMark w):_)) => EError (syntax fault "" ("an operand is missing after '" + w + "'"))
         | (e, _) => e
 
 fn :: rd logic [RExpr] => RExpr [RExpr]
@@ -6196,10 +6246,10 @@ fn :: rd above level Int [RExpr] => RExpr [RExpr]
         | otherwise => rd unit us
 
 fn :: rd unit [RExpr] => RExpr [RExpr]
-      rd unit [] =  (ECall "__syntax_error__" [EStr "an operand is missing at the end of the expression"], [])
+      rd unit [] =  (EError (syntax fault "" "an operand is missing at the end of the expression"), [])
       rd unit ((EOpMark w):rest) =
         | mark prefix w => rd prefix w rest
-        | otherwise => (ECall "__syntax_error__" [EStr ("an operand is missing before '" + w + "'")], rest)
+        | otherwise => (EError (syntax fault "" ("an operand is missing before '" + w + "'")), rest)
       rd unit (u:rest) =  (u, rest)
 
 fn :: rd combine String RExpr (RExpr, [RExpr]) => RExpr [RExpr]
@@ -6266,6 +6316,7 @@ fn :: rd read agent parts [RExpr] (RNameMap Bool) RModCtx (RExpr => RExpr) (Stri
         | [] => [rd value item it locals sub resolve] :: (rd read echo more locals ctx sub resolve)
         | refs => (rd best ref refs) ->
           | RdHit _ name _ k _ => [EVar (resolve name)] :: (rd read echo (list drop (it:more) k) locals ctx sub resolve)
+          | RdBoth _ f _ => [EError f]
 
 -- An item that is a name as a value: a word not local is resolved whole, anything else read in turn.
 fn :: rd value item RExpr (RNameMap Bool) (RExpr => RExpr) (String => String) => RExpr
@@ -6324,7 +6375,7 @@ fn :: rd read piped RExpr RExpr (RNameMap Bool) RModCtx (RExpr => RExpr) (String
           | hits => rd read piped hit (rd pick hits) left_e items locals ctx tab sub resolve
 
 fn :: rd read piped hit RRdHit RExpr [RExpr] (RNameMap Bool) RModCtx [RArityEntry] (RExpr => RExpr) (String => String) => RExpr
-      rd read piped hit (RdHit _ "__syntax_error__" ops _ _) _ _ _ _ _ _ _ =  ECall "__syntax_error__" ops
+      rd read piped hit (RdBoth _ f _) _ _ _ _ _ _ _ =  EError f
       rd read piped hit (RdHit _ name ops k _) left_e items locals ctx tab sub resolve =
         call = ECall (resolve name) ([left_e] :: (ops map (o => rd sub one o sub resolve)))
         outs = rd read (list drop items k) tab locals []
@@ -6588,8 +6639,11 @@ fn :: rewrite expr RExpr String (RNameMap Bool) RModCtx RAliasTable [RModAlias] 
       -- What is read keeps the place where it is written (ADR-0035): an error made under it has that place.
       rewrite expr (ESpine ts (e:[])) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         EAt ts (rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map)
-      rewrite expr (ESpine ts items) cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        EAt ts (rd read expr items locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff))
+      -- An expression that holds an error the reading of its tokens found is that error: it is said where
+      -- it was found, and the rest of the expression is not read, so no second error follows from it.
+      rewrite expr (ESpine ts items) cur_mod locals special_ff aliases ctor_map fn_map field_map =  (spine fault items) ->
+        | Some f => EAt ts (EError f)
+        | Nothing => EAt ts (rd read expr items locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff))
       rewrite expr (EEcho args) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         EEcho (rd read echo args locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff))
       rewrite expr (ENot inner) cur_mod locals special_ff aliases ctor_map fn_map field_map =
@@ -6654,11 +6708,6 @@ fn :: rewrite scoped fn String String [String] String [RFnCase] RModCtx RRewrite
         ret1 = rewrite type str ctx ret m sp1 aliases
         cs1 = rewrite fn cases cs m sp1 aliases ctor_map fn_map field_map
         FnDef canon_fn ps1 ret1 cs1
-
-fn :: add opaque errors [String] ([String], (RNameMap [RFnDef]), (RNameMap Bool)) => [String] (RNameMap [RFnDef]) (RNameMap Bool)
-      add opaque errors [] acc = acc
-      add opaque errors (msg:ms) (order, defs, seen) =
-        add opaque errors ms ([kept fn name (opaque error fn msg)] :: order, fn defs add defs (opaque error fn msg), seen)
 
 -- A reference list holds "e:<name>" for a name used in an expression, "p:<ctor>" for a constructor pattern,
 -- "u:<field>" for a field set by `with` and "b:<name>" for a name the function binds itself.
@@ -6744,15 +6793,15 @@ fn :: shown fn name loop String Int Int String => String
 fn :: shown fn name String => String
       shown fn name s =  shown fn name loop s 0 (str len s) ""
 
-fn :: opaque violations in [ROpaqueName] String [RFnCase] => [String]
+fn :: opaque violations in [ROpaqueName] String [RFnCase] => [RError]
       opaque violations in [] _ _ = []
       opaque violations in fopq fname cs =
         (first opaque hit fopq (name set of (case refs cs []) NameMapEmpty) (shown fn name fname)) map (h => opaque hit placed h cs)
 
 -- A use of a private name says the place of the innermost expression read where it is written that holds
 -- it (ADR-0035); the place is looked for only for the one use the error names.
-fn :: opaque hit placed (String, String) [RFnCase] => String
-      opaque hit placed (key, msg) cs =  placed (place of tokens (cases ref tokens key cs)) msg
+fn :: opaque hit placed (String, String) [RFnCase] => RError
+      opaque hit placed (key, msg) cs =  Fault ErrVisibility (place of tokens (cases ref tokens key cs)) msg
 
 fn :: ctor ref key (RNameMap Bool) String => String
       ctor ref key refs rn =
@@ -6790,49 +6839,50 @@ fn :: foreign opaque names String [ROpaqueName] => [ROpaqueName]
         | owner != m and kind != "type" => [OpaqueName rn kind shown tname owner] :: (foreign opaque names m os)
         | otherwise => foreign opaque names m os
 
-fn :: opaque violations String String [RFnCase] [ROpaqueName] => [String]
+fn :: opaque violations String String [RFnCase] [ROpaqueName] => [RError]
       opaque violations _ _ _ [] = []
       opaque violations m fname cs opq =
         opaque violations in (foreign opaque names m opq) fname cs
 
-fn :: opaque errors of fn String String RFnDef RRewriteEnv => [String]
+fn :: opaque errors of fn String String RFnDef RRewriteEnv => [RError]
       opaque errors of fn m fname (FnDef _ _ _ cs1) (RewriteEnv _ _ _ _ _ _ opq) =
         opaque violations m fname cs1 opq
 
-fn :: rewrite and merge fns next [RScopedFn] String RModCtx (RNameMap RModCtx) RRewriteEnv ([String], (RNameMap [RFnDef]), (RNameMap Bool)) => [RFnDef]
-      rewrite and merge fns next fs cached_m cached_sp cache env (order, defs, seen_fns) =
-        rewrite and merge fns cached fs cached_m cached_sp cache env order defs seen_fns
+fn :: rewrite and merge fns next [RScopedFn] String RModCtx (RNameMap RModCtx) RRewriteEnv ([String], (RNameMap [RFnDef]), (RNameMap Bool)) [RError] => [RFnDef] [RError]
+      rewrite and merge fns next fs cached_m cached_sp cache env (order, defs, seen_fns) errs =
+        rewrite and merge fns cached fs cached_m cached_sp cache env order defs seen_fns errs
 
-fn :: rewrite and merge fn step [RScopedFn] RScopedFn RModCtx (RNameMap RModCtx) RRewriteEnv [String] (RNameMap [RFnDef]) (RNameMap Bool) => [RFnDef]
-      rewrite and merge fn step fs (ScopedFn (Scope m f _) (FnDef fname ps ret cs) tmpl _) sp1 cache1 env order defs seen_fns =
+fn :: rewrite and merge fn step [RScopedFn] RScopedFn RModCtx (RNameMap RModCtx) RRewriteEnv [String] (RNameMap [RFnDef]) (RNameMap Bool) [RError] => [RFnDef] [RError]
+      rewrite and merge fn step fs (ScopedFn (Scope m f _) (FnDef fname ps ret cs) tmpl _) sp1 cache1 env order defs seen_fns errs =
         fdef1 = rewrite scoped fn m fname ps ret cs sp1 env
-        acc0 = merge fn def scoped fast order defs seen_fns fdef1
-        acc = add opaque errors (opaque errors of fn m fname fdef1 env) acc0
-        rewrite and merge fns next fs f sp1 cache1 env acc
+        acc = merge fn def scoped fast order defs seen_fns fdef1
+        rewrite and merge fns next fs f sp1 cache1 env acc (errs :: (opaque errors of fn m fname fdef1 env))
 
-fn :: rewrite and merge fn step pair [RScopedFn] RScopedFn (RModCtx, (RNameMap RModCtx)) RRewriteEnv [String] (RNameMap [RFnDef]) (RNameMap Bool) => [RFnDef]
-      rewrite and merge fn step pair fs sf (sp1, cache1) env order defs seen_fns =
-        rewrite and merge fn step fs sf sp1 cache1 env order defs seen_fns
+fn :: rewrite and merge fn step pair [RScopedFn] RScopedFn (RModCtx, (RNameMap RModCtx)) RRewriteEnv [String] (RNameMap [RFnDef]) (RNameMap Bool) [RError] => [RFnDef] [RError]
+      rewrite and merge fn step pair fs sf (sp1, cache1) env order defs seen_fns errs =
+        rewrite and merge fn step fs sf sp1 cache1 env order defs seen_fns errs
 
 fn :: rewrite env mod ctx RScope RRewriteEnv (RNameMap RModCtx) => RModCtx (RNameMap RModCtx)
       rewrite env mod ctx sc (RewriteEnv base_ctx _ aliases _ _ _ _) cache =
         get or compute mod ctx sc aliases base_ctx cache
 
-fn :: rewrite and merge fns cached [RScopedFn] String RModCtx (RNameMap RModCtx) RRewriteEnv [String] (RNameMap [RFnDef]) (RNameMap Bool) => [RFnDef]
-      rewrite and merge fns cached [] _ _ _ _ order defs _ = fns in order order defs []
-      rewrite and merge fns cached (sf:fs) cached_m cached_sp cache env order defs seen_fns =
+fn :: rewrite and merge fns cached [RScopedFn] String RModCtx (RNameMap RModCtx) RRewriteEnv [String] (RNameMap [RFnDef]) (RNameMap Bool) [RError] => [RFnDef] [RError]
+      rewrite and merge fns cached [] _ _ _ _ order defs _ errs = (fns in order order defs [], errs)
+      rewrite and merge fns cached (sf:fs) cached_m cached_sp cache env order defs seen_fns errs =
         | (scope file (scoped fn scope sf)) == cached_m =>
-          rewrite and merge fn step fs sf cached_sp cache env order defs seen_fns
+          rewrite and merge fn step fs sf cached_sp cache env order defs seen_fns errs
         | otherwise =>
-          rewrite and merge fn step pair fs sf (rewrite env mod ctx (scoped fn scope sf) env cache) env order defs seen_fns
+          rewrite and merge fn step pair fs sf (rewrite env mod ctx (scoped fn scope sf) env cache) env order defs seen_fns errs
 
-fn :: resolve scoped state finish ([RTypeDef], (RNameMap RModCtx)) [RScopedFn] RModCtx (RNameMap Bool) (RNameMap Bool) RAliasTable [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName] [RFnDef] [RDeclPlace] => RProgram
-      resolve scoped state finish (tys_out, cache1) s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs type_places =
-        fns_out = rewrite and merge fns cached s_fns "__none__" init_ctx cache1 (RewriteEnv init_ctx collided_fns aliases ctor_map fn_map field_map opq) [] NameMapEmpty NameMapEmpty
-        Program (exp_errs :: fns_out) tys_out (decl places s_fns collided_fns type_places)
+-- The program: its functions, its types, the places of its declarations, and the errors found while
+-- they were read (the declarations, the imports, the private names used where they are not seen).
+fn :: resolve scoped state finish ([RTypeDef], (RNameMap RModCtx)) [RScopedFn] RModCtx (RNameMap Bool) (RNameMap Bool) RAliasTable [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName] [RError] [RDeclPlace] [RError] => RProgram
+      resolve scoped state finish (tys_out, cache1) s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs type_places faults =
+        fns_out, opq_errs = rewrite and merge fns cached s_fns "__none__" init_ctx cache1 (RewriteEnv init_ctx collided_fns aliases ctor_map fn_map field_map opq) [] NameMapEmpty NameMapEmpty []
+        Program fns_out tys_out (decl places s_fns collided_fns type_places) (faults :: exp_errs :: opq_errs)
 
-fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] RAliasTable => RProgram
-      resolve scoped state encoded s_fns c_tys opq_decls aliases =
+fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] RAliasTable [RError] => RProgram
+      resolve scoped state encoded s_fns c_tys opq_decls aliases faults =
         tnames = scoped type names c_tys NameMapEmpty
         collided_types = collect collided types c_tys (type mod map c_tys NameMapEmpty) NameMapEmpty
         base_tmap = build base type map c_tys tnames collided_types
@@ -6858,7 +6908,7 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] RAliasT
         ty_res = rewrite and merge types cached s_tys tnames "__none__" init_ctx NameMapEmpty init_ctx collided_types collided_fields aliases [] NameMapEmpty
         opq = (opaque names opq_decls (opaque defs of opq_decls s_tys) collided_types collided_ctors collided_fields) :: (writable field owners s_tys collided_fields)
         exp_errs = opaque expand errors s_tys (opaque type map opq NameMapEmpty) aliases init_ctx
-        resolve scoped state finish ty_res s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs (type decl places s_tys collided_types [])
+        resolve scoped state finish ty_res s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs (type decl places s_tys collided_types []) faults
 
 -- ── The members of a union (ADR-0039 rule 1, FR-COMP-045 point 1) ──
 -- A variant written as a name alone, without fields, that names a type the module of the declaration
@@ -6890,14 +6940,14 @@ fn :: member of found String String => RVariant
         | otherwise => TypeVariant c []
       member of found _ hit =  TypeMember hit
 
-fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] RAliasTable => RProgram
-      resolve scoped state split raw_s_fns s_tys opq_decls aliases =
+fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] RAliasTable [RError] => RProgram
+      resolve scoped state split raw_s_fns s_tys opq_decls aliases faults =
         -- Every program goes through the module pass, the one place where its names are read
         -- (ADR-0031 rule 4). Up to 1.1.31 a program without modules skipped it and was read by
         -- the normalizer only.
         enc_s_fns = encode all scoped fns raw_s_fns s_tys
         s_fns = prune unreachable lib fns enc_s_fns
-        resolve scoped state encoded s_fns (encode scoped types s_tys) opq_decls aliases
+        resolve scoped state encoded s_fns (encode scoped types s_tys) opq_decls aliases faults
 
 fn :: without opaque markers [RScopedType] => [RScopedType]
       without opaque markers [] = []
@@ -6910,15 +6960,15 @@ fn :: opaque decls of [RScopedType] => [RModAlias]
         [ModAlias m tname] :: (opaque decls of ts)
       opaque decls of (_:ts) = opaque decls of ts
 
-fn :: resolve scoped state [RScopedFn] [RScopedType] RAliasTable => RProgram
-      resolve scoped state raw_s_fns all_tys aliases =
-        resolve scoped state split raw_s_fns (without opaque markers all_tys) (opaque decls of all_tys) aliases
+fn :: resolve scoped state [RScopedFn] [RScopedType] RAliasTable [RError] => RProgram
+      resolve scoped state raw_s_fns all_tys aliases faults =
+        resolve scoped state split raw_s_fns (without opaque markers all_tys) (opaque decls of all_tys) aliases faults
 
-fn :: finish parse items ([RScopedFn], [RScopedType], RAliasTable) => RProgram
-      finish parse items (s_fns, s_tys, aliases) =
-        resolve scoped state s_fns s_tys aliases
+fn :: finish parse items ([RScopedItem], [RScopedType], RAliasTable) => RProgram
+      finish parse items (items, s_tys, aliases) =
+        resolve scoped state (scoped fns of items) s_tys aliases (scoped faults of items)
 
-fn :: finish parse items mod ([RScopedFn], [RScopedType], RAliasTable) => [RScopedFn] [RScopedType] RAliasTable
+fn :: finish parse items mod ([RScopedItem], [RScopedType], RAliasTable) => [RScopedItem] [RScopedType] RAliasTable
       finish parse items mod (s_fns, s_tys, aliases) =
         (list reverse s_fns, list reverse s_tys, aliases)
 
@@ -7088,7 +7138,7 @@ fn :: mod name of spec String => String
         sl = last slash idx s2 0 (str len s2) (0 - 1)
         mod name after slash s2 sl
 
-fn :: parse export after dirs [RToken] [RScopedFn] [RScopedType] RAliasTable RScope => [RScopedFn] [RScopedType] RAliasTable
+fn :: parse export after dirs [RToken] [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
       parse export after dirs ((TokStr spec):rest) s_fns s_tys aliases scope =
         parse items loop (skip to newline rest) s_fns s_tys (add mod export scope (mod name of spec spec) aliases) scope
       parse export after dirs ((TokIdent target):rest) s_fns s_tys aliases scope =
@@ -7110,11 +7160,11 @@ fn :: has non eof tok [RToken] => Bool
       has non eof tok ((TokNewline _):rest) = has non eof tok rest
       has non eof tok (_:_) = True
 
-fn :: continue after rem [RToken] ([RScopedFn], [RScopedType], RAliasTable) RScope => [RScopedFn] [RScopedType] RAliasTable
+fn :: continue after rem [RToken] ([RScopedItem], [RScopedType], RAliasTable) RScope => [RScopedItem] [RScopedType] RAliasTable
       continue after rem after_chunk (s_fns1, s_tys1, aliases1) scope =
         parse items loop after_chunk s_fns1 s_tys1 aliases1 scope
 
-fn :: drain rem chunk [RToken] [RToken] [RScopedFn] [RScopedType] RAliasTable RScope => [RScopedFn] [RScopedType] RAliasTable
+fn :: drain rem chunk [RToken] [RToken] [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
       drain rem chunk rem_chunk after_chunk s_fns s_tys aliases scope =
         | has non eof tok rem_chunk =>
           rem_res = parse items loop rem_chunk s_fns s_tys aliases scope
@@ -7171,7 +7221,7 @@ fn :: finish fn def String [String] String ([RFnCase], [RToken]) => RFnDef [RTok
 -- The clause that has the error says in which function it is, so that it can be found.
 fn :: name guard error String RFnCase => RFnCase
       name guard error fn_name c =  c ->
-        | FnCase pats [] (ECall "__syntax_error__" ((EStr msg):[])) and str contains msg (guard without equals message) => FnCase pats [] (ECall "__syntax_error__" [EStr (msg + " (in the function '" + fn_name + "')")])
+        | FnCase pats [] (EError (Fault k at msg)) and str contains msg (guard without equals message) => FnCase pats [] (EError (Fault k at (msg + " (in the function '" + fn_name + "')")))
         | otherwise => c
 
 fn :: parse fn cases cont String [RFnCase] (RFnCase, [RToken]) => [RFnCase] [RToken]
@@ -7303,12 +7353,11 @@ fn :: finish op decl String [String] [String] [Bool] (String, [RToken]) => RFnDe
         cs_res = parse op cases tmpl words rest
         finish fn def mangled params ret_ty cs_res
 
--- A declaration without a name (`fn ::` alone, `fn :: => Int`, `fn :: 5`) has no words: the
--- clauses of a function without words matched nothing and the parser read them without end,
--- until the memory was full (found on 2026-11-22 with a text that was not a program).
+-- A header without words names no function: its name is empty and it has no clause. The reading of
+-- the declarations never takes one (`decl named`, `parse items unnamed`); the tools that only ask
+-- the name of a declaration (`struct decl name`) get "".
 fn :: finish op header ([String], [String], [Bool], [RToken]) => RFnDef [RToken]
-      finish op header ([], _, _, rest)                        =
-        (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at rest "a declaration needs a name after '::', as in 'fn :: double Int => Int'")], skip to newline rest)
+      finish op header ([], _, _, rest)                        =  (FnDef "" [] "()" [], skip to newline rest)
       finish op header (words, params, tmpl, rest)            =
         mangled = join words underscore words
         rt_res = parse return types rest
@@ -7328,16 +7377,40 @@ fn :: parse bare decl [RToken] => RFnDef [RToken]
 fn :: parse fn decl [RToken] => RFnDef [RToken]
       parse fn decl (TokFn:TokColonColon:rest) =
         parse bare decl rest
-      parse fn decl (_:rest) =  (FnDef "unknown" [] "()" [], rest)
-      parse fn decl []       =  (FnDef "unknown" [] "()" [], [])
+      parse fn decl ts =  parse bare decl ts
 
-fn :: parse items after fn mod (RFnDef, [RToken]) [Bool] [RToken] [RToken] [RScopedFn] [RScopedType] RAliasTable RScope => [RScopedFn] [RScopedType] RAliasTable
+fn :: parse items after fn mod (RFnDef, [RToken]) [Bool] [RToken] [RToken] [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
       parse items after fn mod (fdef, rem_chunk) tmpl chunk after_chunk s_fns s_tys aliases scope =
-        drain rem chunk rem_chunk after_chunk ([ScopedFn scope fdef tmpl chunk] :: s_fns) s_tys aliases scope
+        drain rem chunk rem_chunk after_chunk ([ItemFn (ScopedFn scope fdef tmpl chunk)] :: s_fns) s_tys aliases scope
 
-fn :: parse chunk fn ([RToken], [RToken]) [RScopedFn] [RScopedType] RAliasTable RScope => [RScopedFn] [RScopedType] RAliasTable
+-- An error of a declaration is an item of its own, with the rest of the chunk read after it.
+fn :: parse items after fault RError [RToken] [RToken] [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
+      parse items after fault f rem_chunk after_chunk s_fns s_tys aliases scope =
+        drain rem chunk rem_chunk after_chunk ([ItemFault f] :: s_fns) s_tys aliases scope
+
+-- The tokens a declaration names itself with, after `fn ::` or `op ::` (`scan op header`).
+fn :: decl header [RToken] => [RToken]
+      decl header (TokFn:TokColonColon:rest) =  rest
+      decl header (TokOp:TokColonColon:rest) =  rest
+      decl header ts =  ts
+
+fn :: decl named [RToken] => Bool
+      decl named ts =  (scan op header ts [] [] []) ->
+        | ([], _, _, _) => False
+        | otherwise => True
+
+-- A declaration without a name (`fn ::` alone, `fn :: => Int`, `fn :: 5`) has no words: it is an
+-- error of the file, not a function (FINDINGS E35; up to 1.1.57 a function `__syntax_error__`). The
+-- clauses of a function without words matched nothing and the parser read them without end, until
+-- the memory was full (found on 2026-11-22 with a text that was not a program).
+fn :: parse items unnamed [RToken] [RToken] [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
+      parse items unnamed header after_chunk s_fns s_tys aliases scope =  (scan op header header [] [] []) ->
+        | (_, _, _, rest) => parse items after fault (fault at tokens rest "a declaration needs a name after '::', as in 'fn :: double Int => Int'") (skip to newline rest) after_chunk s_fns s_tys aliases scope
+
+fn :: parse chunk fn ([RToken], [RToken]) [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
       parse chunk fn (chunk, after_chunk) s_fns s_tys aliases scope =
-        parse items after fn mod (parse fn decl chunk) (decl template chunk) chunk after_chunk s_fns s_tys aliases scope
+        | decl named (decl header chunk) => parse items after fn mod (parse fn decl chunk) (decl template chunk) chunk after_chunk s_fns s_tys aliases scope
+        | otherwise => parse items unnamed (decl header chunk) after_chunk s_fns s_tys aliases scope
 
 fn :: is top chunk boundary [RToken] => Bool
       is top chunk boundary [] = True
@@ -7371,19 +7444,10 @@ fn :: parse op decl [RToken] => RFnDef [RToken]
         hdr = scan op header ts [] [] []
         finish op header hdr
 
-fn :: parse chunk op ([RToken], [RToken]) [RScopedFn] [RScopedType] RAliasTable RScope => [RScopedFn] [RScopedType] RAliasTable
+fn :: parse chunk op ([RToken], [RToken]) [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
       parse chunk op (chunk, after_chunk) s_fns s_tys aliases scope =
-        parse items after fn mod (parse op decl chunk) (decl template chunk) chunk after_chunk s_fns s_tys aliases scope
-
-fn :: add scoped fndefs [RFnDef] RScope [RScopedFn] => [RScopedFn]
-      add scoped fndefs [] _ acc = acc
-      add scoped fndefs (f:fs) scope acc =
-        add scoped fndefs fs scope ([ScopedFn scope f [] []] :: acc)
-
-fn :: parse items after fndefs mod ([RFnDef], [RToken]) [RToken] [RScopedFn] [RScopedType] RAliasTable RScope => [RScopedFn] [RScopedType] RAliasTable
-      parse items after fndefs mod (new_fns, rem_chunk) after_chunk s_fns s_tys aliases scope =
-        cur_mod = scope mod scope
-        drain rem chunk rem_chunk after_chunk (add scoped fndefs new_fns scope s_fns) s_tys aliases scope
+        | decl named (decl header chunk) => parse items after fn mod (parse op decl chunk) (decl template chunk) chunk after_chunk s_fns s_tys aliases scope
+        | otherwise => parse items unnamed (decl header chunk) after_chunk s_fns s_tys aliases scope
 
 fn :: skip hardware fields [RToken] => [RToken]
       skip hardware fields ((TokNewline _):rest) =  skip hardware fields rest
@@ -7395,26 +7459,23 @@ fn :: skip hardware fields [RToken] => [RToken]
 -- The rest it gives is what follows the header line and the lines `name : Type @ offset` of the
 -- old declaration: those lines are read by `parse items loop` like any other, so a line that is
 -- no declaration is still reported. Up to 1.0.67 the rest was `[]` and such a line was dropped.
-fn :: parse hardware decl [RToken] => [RFnDef] [RToken]
-      parse hardware decl ts =
-        ([FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at ts "'hardware ::' was removed in 1.0.52: write each address as a function that gives a number, as in 'fn :: uart0 => Int'")]], skip hardware fields (skip to newline ts))
 
-fn :: parse chunk hw ([RToken], [RToken]) [RScopedFn] [RScopedType] RAliasTable RScope => [RScopedFn] [RScopedType] RAliasTable
+fn :: parse chunk hw ([RToken], [RToken]) [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
       parse chunk hw (chunk, after_chunk) s_fns s_tys aliases scope =
-        parse items after fndefs mod (parse hardware decl chunk) after_chunk s_fns s_tys aliases scope
+        parse items after fault (fault at tokens chunk "'hardware ::' was removed in 1.0.52: write each address as a function that gives a number, as in 'fn :: uart0 => Int'") (skip hardware fields (skip to newline chunk)) after_chunk s_fns s_tys aliases scope
 
 -- `cpu op ::` was the declaration of 1.0.47 to 1.0.51.
-fn :: parse chunk cpu op ([RToken], [RToken]) [RScopedFn] [RScopedType] RAliasTable RScope => [RScopedFn] [RScopedType] RAliasTable
+fn :: parse chunk cpu op ([RToken], [RToken]) [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
       parse chunk cpu op (chunk, after_chunk) s_fns s_tys aliases scope =
-        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "'cpu op ::' is 'arch ::' from 1.0.52, and from 1.0.53 a variant is written 'on x64' and an instruction 'cpu aesenc', without quotes")], []) [] chunk after_chunk s_fns s_tys aliases scope
+        parse items after fault (fault at tokens chunk "'cpu op ::' is 'arch ::' from 1.0.52, and from 1.0.53 a variant is written 'on x64' and an instruction 'cpu aesenc', without quotes") [] after_chunk s_fns s_tys aliases scope
 
 -- `agent :: name = ...` was removed in 1.0.54: an `idem ::` function without arguments gives the
 -- same agent every time it is called (FR-COMP-035).
-fn :: parse chunk agent ([RToken], [RToken]) [RScopedFn] [RScopedType] RAliasTable RScope => [RScopedFn] [RScopedType] RAliasTable
+fn :: parse chunk agent ([RToken], [RToken]) [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
       parse chunk agent (chunk, after_chunk) s_fns s_tys aliases scope =
-        parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "'agent ::' was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', as in 'idem :: audit => SinkAgent Int [Int]'")], []) [] chunk after_chunk s_fns s_tys aliases scope
+        parse items after fault (fault at tokens chunk "'agent ::' was removed in 1.0.54: write the agent as the body of a function without arguments declared with 'idem ::', as in 'idem :: audit => SinkAgent Int [Int]'") [] after_chunk s_fns s_tys aliases scope
 
-fn :: parse items after type mod Bool [RToken] (RTypeDef, [RToken]) [RToken] [RScopedFn] [RScopedType] RAliasTable RScope => [RScopedFn] [RScopedType] RAliasTable
+fn :: parse items after type mod Bool [RToken] (RTypeDef, [RToken]) [RToken] [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
       parse items after type mod is_exp chunk (tdef, rem_chunk) after_chunk s_fns s_tys aliases scope =
         cur_mod = scope mod scope
         drain rem chunk rem_chunk after_chunk s_fns ([ScopedType scope is_exp tdef chunk] :: s_tys) aliases scope
@@ -7456,13 +7517,15 @@ fn :: subst tparams in fields [RField] [String] => [RField]
       subst tparams in fields ((TypeField fnm fty fm):fs) tps =
         [TypeField fnm (subst tparams in str fty tps 0) fm] :: (subst tparams in fields fs tps)
 
-fn :: apply tparams to tdef [String] (RTypeDef, [RToken]) => RTypeDef [RToken]
+fn :: apply tparams to tdef [String] (RTypeRead, [RToken]) => RTypeRead [RToken]
       apply tparams to tdef [] res = res
-      apply tparams to tdef tps ((TypeDef nm tdps vs fs), rest) =
-        (TypeDef nm (tparam names tps 0) (subst tparams in variants vs tps) (subst tparams in fields fs tps), rest)
+      apply tparams to tdef tps ((TypeRead (TypeDef nm tdps vs fs)), rest) =
+        (TypeRead (TypeDef nm (tparam names tps 0) (subst tparams in variants vs tps) (subst tparams in fields fs tps)), rest)
+      apply tparams to tdef _ res = res
 
-fn :: finish sum type String ([RVariant], [RToken]) => RTypeDef [RToken]
-      finish sum type name   (vars, rest)           =  (TypeDef name [] vars [], rest)
+fn :: finish sum type String (RVariantsRead, [RToken]) => RTypeRead [RToken]
+      finish sum type name   ((VariantsRead vars), rest) =  (TypeRead (TypeDef name [] vars []), rest)
+      finish sum type _      ((VariantsUnread f), rest)  =  (TypeUnread f, rest)
 
 fn :: parse variant args cont (String, [RToken]) => [String] [RToken]
       parse variant args cont (ty, rest)         =
@@ -7478,8 +7541,9 @@ fn :: parse variant args [RToken]          => [String] [RToken]
         t1 = parse type tok ts
         parse variant args cont t1
 
-fn :: prepend variant RVariant ([RVariant], [RToken]) => [RVariant] [RToken]
-      prepend variant v        (vs, rest)             =  ([v] :: vs, rest)
+fn :: prepend variant RVariant (RVariantsRead, [RToken]) => RVariantsRead [RToken]
+      prepend variant v        ((VariantsRead vs), rest) =  (VariantsRead ([v] :: vs), rest)
+      prepend variant _        ((VariantsUnread f), rest) =  (VariantsUnread f, rest)
 
 fn :: norm variant args String [String] => [String]
       norm variant args ctor   [] =
@@ -7487,25 +7551,26 @@ fn :: norm variant args String [String] => [String]
         | otherwise => []
       norm variant args _      args     =  args
 
-fn :: parse variants cont String ([String], [RToken]) => [RVariant] [RToken]
+fn :: parse variants cont String ([String], [RToken]) => RVariantsRead [RToken]
       parse variants cont ctor   (args, rest)         =
         more = parse variants rest
         prepend variant (TypeVariant ctor (norm variant args ctor args)) more
 
 -- ── Type Declarations (Sum Variants & Product Record Fields) ─
 
-fn :: parse variants [RToken]          => [RVariant] [RToken]
-      parse variants ((TokNewline _):rest) =  ([], rest)
-      parse variants (TokEof:rest)     =  ([], [TokEof] :: rest)
-      parse variants []                =  ([], [])
+fn :: parse variants [RToken]          => RVariantsRead [RToken]
+      parse variants ((TokNewline _):rest) =  (VariantsRead [], rest)
+      parse variants (TokEof:rest)     =  (VariantsRead [], [TokEof] :: rest)
+      parse variants []                =  (VariantsRead [], [])
       parse variants (TokPipe:rest)    =  parse variants rest
       parse variants ((TokIdent ctor):rest) =
         args_res = parse variant args rest
         parse variants cont ctor args_res
-      parse variants (t:rest)          =  ([TypeVariant "__syntax_error__" [placed (place of tokens ([t] :: rest)) (starts nothing message "a variant of a type" ([t] :: rest))]], line end of ([t] :: rest))
+      parse variants (t:rest)          =  (VariantsUnread (fault at tokens ([t] :: rest) (starts nothing message "a variant of a type" ([t] :: rest))), line end of ([t] :: rest))
 
-fn :: finish record type String ([RField], [RToken]) => RTypeDef [RToken]
-      finish record type name   (flds, rest)         =  (TypeDef name [] [] flds, rest)
+fn :: finish record type String (RFieldsRead, [RToken]) => RTypeRead [RToken]
+      finish record type name   ((FieldsRead flds), rest) =  (TypeRead (TypeDef name [] [] flds), rest)
+      finish record type _      ((FieldsUnread f), rest)  =  (TypeUnread f, rest)
 
 fn :: parse field type step String (String, [RToken]) => String [RToken]
       parse field type step acc (next_ty, rest) =
@@ -7529,29 +7594,30 @@ fn :: parse field type tok [RToken] => String [RToken]
       parse field type tok ts =
         parse field type more (parse type tok ts) False
 
-fn :: prepend field RField ([RField], [RToken]) => [RField] [RToken]
-      prepend field f      (fs, rest)           =  ([f] :: fs, rest)
+fn :: prepend field RField (RFieldsRead, [RToken]) => RFieldsRead [RToken]
+      prepend field f      ((FieldsRead fs), rest) =  (FieldsRead ([f] :: fs), rest)
+      prepend field _      ((FieldsUnread e), rest) =  (FieldsUnread e, rest)
 
 -- `mut total: Int`: the field can be written in place by its module (FR-COMP-037).
-fn :: parse record fields cont flag String Bool (String, [RToken]) => [RField] [RToken]
+fn :: parse record fields cont flag String Bool (String, [RToken]) => RFieldsRead [RToken]
       parse record fields cont flag fname is_mut (fty, rest) =
         more = parse record fields rest
         prepend field (TypeField fname fty is_mut) more
 
-fn :: parse record fields cont String (String, [RToken]) => [RField] [RToken]
+fn :: parse record fields cont String (String, [RToken]) => RFieldsRead [RToken]
       parse record fields cont fname ty_res =  parse record fields cont flag fname False ty_res
 
 fn :: strip optional colon [RToken]        => [RToken]
       strip optional colon (TokColon:rest) =  rest
       strip optional colon ts              =  ts
 
-fn :: parse record fields [RToken]          => [RField] [RToken]
+fn :: parse record fields [RToken]          => RFieldsRead [RToken]
       parse record fields ((TokNewline _):rest) =  rest ->
         | TokMut:t:TokColon:_ and (name of token t) != "" => parse record fields rest
         | t:TokColon:_ and (name of token t) != "" => parse record fields rest
-        | otherwise => ([], rest)
-      parse record fields (TokEof:rest)     =  ([], [TokEof] :: rest)
-      parse record fields []                =  ([], [])
+        | otherwise => (FieldsRead [], rest)
+      parse record fields (TokEof:rest)     =  (FieldsRead [], [TokEof] :: rest)
+      parse record fields []                =  (FieldsRead [], [])
       parse record fields (TokComma:rest)   =  parse record fields rest
       -- a token where a field is named that is no name is said, with its place (docs/lang/spec.md, keywords
       -- and names); up to 1.1.36 the record ended there with no word (FINDINGS E22)
@@ -7562,10 +7628,10 @@ fn :: parse record fields [RToken]          => [RField] [RToken]
         | (name of token t) != "" => parse record fields cont (name of token t) (parse field type tok (strip optional colon rest))
         | otherwise => field name error t rest
 
-fn :: field name error RToken [RToken] => [RField] [RToken]
-      field name error t rest =  ([TypeField "__syntax_error__" (placed (place of tokens ([t] :: rest)) (binder word message t "a field")) False], skip to newline rest)
+fn :: field name error RToken [RToken] => RFieldsRead [RToken]
+      field name error t rest =  (FieldsUnread (fault at tokens ([t] :: rest) (binder word message t "a field")), skip to newline rest)
 
-fn :: parse type decl after params String ([String], [RToken]) => RTypeDef [RToken]
+fn :: parse type decl after params String ([String], [RToken]) => RTypeRead [RToken]
       parse type decl after params name (tps, (TokEquals:(TokNewline _):rest)) =
         parse type decl after params name (tps, [TokEquals] :: (skip newlines rest))
       parse type decl after params name (tps, (TokEquals:(TokIdent first_w):rest)) =
@@ -7573,8 +7639,8 @@ fn :: parse type decl after params String ([String], [RToken]) => RTypeDef [RTok
         | otherwise => apply tparams to tdef tps (finish record type name (parse record fields ([TokIdent first_w] :: rest)))
       parse type decl after params name (tps, (TokEquals:t:rest)) =
         | (name of token t) != "" or (is keyword everywhere t) => apply tparams to tdef tps (finish record type name (parse record fields ([t] :: rest)))
-        | otherwise => (TypeDef "Unknown" [] [] [], skip to newline ([TokEquals, t] :: rest))
-      parse type decl after params _ (_, rest) = (TypeDef "Unknown" [] [] [], skip to newline rest)
+        | otherwise => (TypeNeither, skip to newline ([TokEquals, t] :: rest))
+      parse type decl after params _ (_, rest) = (TypeNeither, skip to newline rest)
 
 fn :: collect type decl params [RToken] [String] => [String] [RToken]
       collect type decl params (TokEquals:rest) acc = (acc, [TokEquals] :: rest)
@@ -7582,35 +7648,33 @@ fn :: collect type decl params [RToken] [String] => [String] [RToken]
         | (TokIdent p):rest and is upper ident p => collect type decl params rest (acc :: [p])
         | otherwise => (acc, ts)
 
-fn :: parse type decl [RToken] => RTypeDef [RToken]
+-- What the reading of a type declaration gives: the declaration, the error that stopped it (a token
+-- that starts no variant or names no field, FR-COMP-041 point 11), or nothing it could be (neither a
+-- record nor constructors, FINDINGS A104). Up to 1.1.57 the error was a variant or a field named
+-- `__syntax_error__`, and a declaration that was neither a type named `Unknown`, so a program could
+-- not declare a type `Unknown` (FINDINGS A166, E35).
+type RTypeRead = TypeRead RTypeDef | TypeUnread RError | TypeNeither
+
+-- The variants or the fields of a type as they are read, or the error that stopped them.
+type RVariantsRead = VariantsRead [RVariant] | VariantsUnread RError
+
+type RFieldsRead = FieldsRead [RField] | FieldsUnread RError
+
+fn :: parse type decl [RToken] => RTypeRead [RToken]
       parse type decl (TokType:(TokIdent name):rest) =
         parse type decl after params name (collect type decl params rest [])
-      parse type decl (_:rest) =  (TypeDef "Unknown" [] [] [], skip to newline rest)
-      parse type decl []       =  (TypeDef "Unknown" [] [] [], [])
+      parse type decl (_:rest) =  (TypeNeither, skip to newline rest)
+      parse type decl []       =  (TypeNeither, [])
 
-fn :: parse chunk type Bool ([RToken], [RToken]) [RScopedFn] [RScopedType] RAliasTable RScope => [RScopedFn] [RScopedType] RAliasTable
+fn :: parse chunk type Bool ([RToken], [RToken]) [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
       parse chunk type is_exp (chunk, after_chunk) s_fns s_tys aliases scope =  (parse type decl chunk) ->
         -- A type is a record or constructors (docs/lang/spec.md, "Algebraic Data Types"). Up to 1.1.33
         -- anything else (`type Pair = (Int, Int)`, `type T`) became a type `Unknown` with no word, and
         -- the uses of `Pair` said what did not fit (FINDINGS A104).
-        | (TypeDef _ _ _ fields, _) and (syntax error of fields fields) != "" =>
-          parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (syntax error of fields fields)])], []) [] chunk after_chunk s_fns s_tys aliases scope
-        | (TypeDef _ _ vs _, _) and (syntax error of variants vs) != "" =>
-          parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (syntax error of variants vs)])], []) [] chunk after_chunk s_fns s_tys aliases scope
-        | (TypeDef "Unknown" _ _ _, _) =>
-          parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "a type is a record ('type Point = x: Int, y: Int') or constructors ('type Shape = Circle Int | Empty'), and this declaration is neither: a type has no other name (no alias), so write the record or the constructors")], []) [] chunk after_chunk s_fns s_tys aliases scope
-        | res => parse items after type mod is_exp chunk res after_chunk s_fns s_tys aliases scope
-
--- A token that starts no variant (FR-COMP-041 point 11) is a variant `__syntax_error__` with the message.
-fn :: syntax error of variants [RVariant] => String
-      syntax error of variants [] =  ""
-      syntax error of variants ((TypeVariant "__syntax_error__" (msg:_)):_) =  msg
-      syntax error of variants (_:vs) =  syntax error of variants vs
-
-fn :: syntax error of fields [RField] => String
-      syntax error of fields [] =  ""
-      syntax error of fields ((TypeField "__syntax_error__" msg _):_) =  msg
-      syntax error of fields (_:fs) =  syntax error of fields fs
+        | (TypeUnread f, _) => parse items after fault f [] after_chunk s_fns s_tys aliases scope
+        | (TypeNeither, _) =>
+          parse items after fault (fault at tokens chunk "a type is a record ('type Point = x: Int, y: Int') or constructors ('type Shape = Circle Int | Empty'), and this declaration is neither: a type has no other name (no alias), so write the record or the constructors") [] after_chunk s_fns s_tys aliases scope
+        | (TypeRead tdef, rem_chunk) => parse items after type mod is_exp chunk (tdef, rem_chunk) after_chunk s_fns s_tys aliases scope
 
 fn :: opaque marker RScope String => RScopedType
       opaque marker scope tname =  ScopedType scope True (TypeDef "__opaque__" [] [TypeVariant tname []] []) []
@@ -7622,15 +7686,17 @@ fn :: line has colon colon [RToken]          => Bool
       line has colon colon (TokColonColon:_) =  True
       line has colon colon (_:ts)            =  line has colon colon ts
 
-fn :: parse chunk bare ([RToken], [RToken]) [RScopedFn] [RScopedType] RAliasTable RScope => [RScopedFn] [RScopedType] RAliasTable
+fn :: parse chunk bare ([RToken], [RToken]) [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
       parse chunk bare (chunk, after_chunk) s_fns s_tys aliases scope =
-        parse items after fn mod (parse bare decl chunk) (decl template chunk) chunk after_chunk s_fns s_tys aliases scope
+        | decl named chunk => parse items after fn mod (parse bare decl chunk) (decl template chunk) chunk after_chunk s_fns s_tys aliases scope
+        | otherwise => parse items unnamed chunk after_chunk s_fns s_tys aliases scope
 
-fn :: last scoped fn in mod [RScopedFn] String String => String
+fn :: last scoped fn in mod [RScopedItem] String String => String
       last scoped fn in mod [] _ acc = acc
-      last scoped fn in mod ((ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ _):rest) target acc =
-        | m == target and fname != "__syntax_error__" => fname
+      last scoped fn in mod ((ItemFn (ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ _)):rest) target acc =
+        | m == target => fname
         | otherwise => last scoped fn in mod rest target acc
+      last scoped fn in mod ((ItemFault _):rest) target acc =  last scoped fn in mod rest target acc
 
 fn :: syntax err tok preview [RToken] Int => String
       syntax err tok preview [] _ = ""
@@ -7660,28 +7726,28 @@ fn :: decode literal underscores String => String
         | (not (str contains s "__U__")) and (not (str contains s "__S__")) => s
         | otherwise => decode literal underscores loop s 0 (str len s) ""
 
-fn :: format syntax err plain String String String String => String
-      format syntax err plain loc_str tok_prev "" "" =
-        "at " + loc_str + ": unknown or invalid top-level declaration near '" + tok_prev + "' (check for unmatched ')' or ']')"
-      format syntax err plain loc_str tok_prev "" last_fn =
-        "at " + loc_str + ": unknown or invalid top-level declaration near '" + tok_prev + "' after '" + last_fn + "' (check for unmatched ')' or ']')"
-      format syntax err plain loc_str tok_prev cur_mod "" =
-        "at " + loc_str + ": unknown or invalid top-level declaration near '" + tok_prev + "' in module '" + cur_mod + "' (check for unmatched ')' or ']')"
-      format syntax err plain loc_str tok_prev cur_mod last_fn =
-        "at " + loc_str + ": unknown or invalid top-level declaration near '" + tok_prev + "' in module '" + cur_mod + "' after '" + last_fn + "' (check for unmatched ')' or ']')"
+fn :: format syntax err plain String String String => String
+      format syntax err plain tok_prev "" "" =
+        "unknown or invalid top-level declaration near '" + tok_prev + "' (check for unmatched ')' or ']')"
+      format syntax err plain tok_prev "" last_fn =
+        "unknown or invalid top-level declaration near '" + tok_prev + "' after '" + last_fn + "' (check for unmatched ')' or ']')"
+      format syntax err plain tok_prev cur_mod "" =
+        "unknown or invalid top-level declaration near '" + tok_prev + "' in module '" + cur_mod + "' (check for unmatched ')' or ']')"
+      format syntax err plain tok_prev cur_mod last_fn =
+        "unknown or invalid top-level declaration near '" + tok_prev + "' in module '" + cur_mod + "' after '" + last_fn + "' (check for unmatched ')' or ']')"
 
 -- FR-COMP-038 (Alternatives 11, 1.1.3; 13, 1.1.9): `| otherwise =>` ends its guards or alternatives, as an alternative that takes every value does, so a `|` line after it
 -- at the same level belongs to no block and lands here: the message says why.
-fn :: format syntax err loc String String String String => String
-      format syntax err loc loc_str tok_prev cur_mod last_fn =
-        | str starts with tok_prev "| " => "at " + loc_str + ": a `|` line that belongs to no block: `| otherwise =>` ends its guards or alternatives, as an alternative that takes every value does (a name, `| v =>`, or a tuple of names and `_`), so a guard or an alternative written after it is never reached (one at the same column; FR-COMP-038, FR-COMP-041)"
-        | otherwise => format syntax err plain loc_str tok_prev cur_mod last_fn
+fn :: format syntax err loc String String String => String
+      format syntax err loc tok_prev cur_mod last_fn =
+        | str starts with tok_prev "| " => "a `|` line that belongs to no block: `| otherwise =>` ends its guards or alternatives, as an alternative that takes every value does (a name, `| v =>`, or a tuple of names and `_`), so a guard or an alternative written after it is never reached (one at the same column; FR-COMP-038, FR-COMP-041)"
+        | otherwise => format syntax err plain tok_prev cur_mod last_fn
 
 fn :: tok tail [RToken] => [RToken]
       tok tail (_:ts)   =  ts
       tok tail []       =  []
 
-fn :: parse items loop [RToken] [RScopedFn] [RScopedType] RAliasTable RScope => [RScopedFn] [RScopedType] RAliasTable
+fn :: parse items loop [RToken] [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
       parse items loop []                 s_fns s_tys aliases _      =  (s_fns, s_tys, aliases)
       parse items loop (TokEof:_)         s_fns s_tys aliases _      =  (s_fns, s_tys, aliases)
       parse items loop ((TokNewline _):rest)  s_fns s_tys aliases scope =  parse items loop rest s_fns s_tys aliases scope
@@ -7689,15 +7755,15 @@ fn :: parse items loop [RToken] [RScopedFn] [RScopedType] RAliasTable RScope => 
       -- 1.1.34 it was skipped with no word, FINDINGS E20; up to 1.1.39 the lines `@__rg_...` of the
       -- loader were skipped here, ADR-0036)
       parse items loop (TokAt:rest)       s_fns s_tys aliases scope =
-        err_fn = FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at ([TokAt] :: rest) "a line that starts with '@' is no declaration: a declaration starts with 'fn ::', 'op ::', 'type', 'import' or 'module ::'")]
-        parse items loop (skip to newline rest) ([ScopedFn scope err_fn [] []] :: s_fns) s_tys aliases scope
+        err = fault at tokens ([TokAt] :: rest) "a line that starts with '@' is no declaration: a declaration starts with 'fn ::', 'op ::', 'type', 'import' or 'module ::'"
+        parse items loop (skip to newline rest) ([ItemFault err] :: s_fns) s_tys aliases scope
       -- The module of the file was read with its imports, before this pass (`file module`, ADR-0036
       -- point 3): here the line is only said wrong when its name is not words.
       parse items loop ((TokIdent "module"):TokColonColon:rest) s_fns s_tys aliases scope =
         | module line is words rest => parse items loop (skip to newline rest) s_fns s_tys aliases scope
         | otherwise =>
-          err_fn = FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at ([TokIdent "module", TokColonColon] :: rest) "the name of a module is words: one word, or several for a submodule ('module :: app', 'module :: pub internals' is the module 'internals' inside 'pub'; ADR-0028 rules 1 and 7)")]
-          parse items loop (skip to newline rest) ([ScopedFn scope err_fn [] []] :: s_fns) s_tys aliases scope
+          err = fault at tokens ([TokIdent "module", TokColonColon] :: rest) "the name of a module is words: one word, or several for a submodule ('module :: app', 'module :: pub internals' is the module 'internals' inside 'pub'; ADR-0028 rules 1 and 7)"
+          parse items loop (skip to newline rest) ([ItemFault err] :: s_fns) s_tys aliases scope
       parse items loop ((TokIdent "export"):(TokIdent w):TokSlash:rest) s_fns s_tys aliases scope =  (export spec of ([TokIdent w, TokSlash] :: rest) "") ->
         | "" => parse export after dirs (skip export dirs rest) s_fns s_tys aliases scope
         | spec => parse items loop (skip to newline rest) s_fns s_tys (add mod export scope spec aliases) scope
@@ -7736,18 +7802,17 @@ fn :: parse items loop [RToken] [RScopedFn] [RScopedType] RAliasTable RScope => 
             last_fn = last scoped fn in mod s_fns cur_mod ""
             tok_prev = syntax err tok preview ts 4
             loc_str = default if empty (place of tokens ts) cur_file
-            err_msg = format syntax err loc loc_str tok_prev cur_mod last_fn
-            err_fn = FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr err_msg])]
-            parse items loop (skip to newline (tok tail ts)) ([ScopedFn scope err_fn [] []] :: s_fns) s_tys aliases scope
+            err = syntax fault loc_str (format syntax err loc tok_prev cur_mod last_fn)
+            parse items loop (skip to newline (tok tail ts)) ([ItemFault err] :: s_fns) s_tys aliases scope
 
 -- ── Top-Level Program Loop ────────────────────────────────── _
 
 -- The program and the templates of its declarations, by the name each has after the module pass
 -- (`mk.name` when two modules declare it, else `name`): the reading of calls needs both
 -- (ADR-0031 rule 2).
-fn :: parse items templated ([RScopedFn], [RScopedType], RAliasTable) => RProgram (RNameMap [Bool])
-      parse items templated (s_fns, s_tys, aliases) =
-        (finish parse items (s_fns, s_tys, aliases), template map s_fns NameMapEmpty)
+fn :: parse items templated ([RScopedItem], [RScopedType], RAliasTable) => RProgram (RNameMap [Bool])
+      parse items templated (items, s_tys, aliases) =
+        (finish parse items (items, s_tys, aliases), template map (scoped fns of items) NameMapEmpty)
 
 fn :: template map [RScopedFn] (RNameMap [Bool]) => RNameMap [Bool]
       template map [] acc =  acc
@@ -7802,17 +7867,19 @@ fn :: cpu clause on at [RToken] Int => Int
       cpu clause on at ((TokIdent "on"):_) i =  i
       cpu clause on at (_:rest) i =  cpu clause on at rest (i + 1)
 
--- `cpu <instruction>` in a portable definition: the call `bad "<instruction>"`, two tokens for two, so
--- the tokens keep their places (a variant: `cpu variant calls`).
-fn :: cpu body calls [RToken] String => [RToken]
+-- `cpu <instruction>` in a portable definition is the error (`TokFault`) and the name of the
+-- instruction, two tokens for two, so the tokens keep their places (a variant: `cpu variant calls`).
+-- Up to 1.1.57 it was a call of a function `__cpu_in_portable__` the checker knew by its name
+-- (FINDINGS E35).
+fn :: cpu body calls [RToken] RError => [RToken]
       cpu body calls [] _ =  []
-      cpu body calls ((TokIdent "cpu"):(TokIdent s):rest) bad =  [TokIdent bad, TokStr s] :: (cpu body calls rest bad)
+      cpu body calls ((TokIdent "cpu"):(TokIdent s):rest) bad =  [TokFault bad, TokStr s] :: (cpu body calls rest bad)
       cpu body calls (t:rest) bad =  [t] :: (cpu body calls rest bad)
 
 fn :: cpu portable clauses [[RToken]] [RToken] => [RToken]
       cpu portable clauses [] acc =  acc
       cpu portable clauses (c:cs) acc =
-        | (cpu clause on at c 0) < 0 => cpu portable clauses cs (acc :: (cpu body calls c "__cpu_in_portable__"))
+        | (cpu clause on at c 0) < 0 => cpu portable clauses cs (acc :: (cpu body calls c (Fault ErrType "" "a processor instruction ('cpu <name>') is written in a variant ('on x64'), not in the portable definition")))
         | otherwise => cpu portable clauses cs acc
 
 fn :: emit cpu portable [RToken] [RToken] RToken [RToken] [RToken] => [RToken]
@@ -7822,7 +7889,7 @@ fn :: emit cpu portable [RToken] [RToken] RToken [RToken] [RToken] => [RToken]
 
 fn :: emit cpu variant body (String, String, Int, [RToken]) RToken Int Int [RToken] => [RToken]
       emit cpu variant body (_, _, 0, body) nlq on_at _ acc =
-        rev onto acc ([TokIdent "__cpu_bad_variant__", TokInt 0, newline from nlq [on_at, on_at]] :: (cpu variant calls (skip newlines body) (body start body (on_at + 1)) [] []))
+        rev onto acc ([TokFault (Fault ErrType "" "a variant is written 'name args on <architecture> [by <n>] = body', the architecture one word (x64, arm64)"), TokInt 0, newline from nlq [on_at, on_at]] :: (cpu variant calls (skip newlines body) (body start body (on_at + 1)) [] []))
       emit cpu variant body (proc, feats, n, body) nlq on_at eq acc =
         rev onto acc ([TokIdent "__cpuvar__", TokStr proc, TokStr feats, TokInt n, newline from nlq (repeat index (on_at + 1) 4)] :: (cpu variant calls (skip newlines body) (body start body (eq + 1)) [] []))
 
@@ -7856,7 +7923,7 @@ fn :: emit cpu marker [RToken] RToken Int Bool [RToken] => [RToken]
         rev onto acc ([TokFn, TokColonColon] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokFatArrow, TokIdent "Int", marker newline header_nl nk 2 4] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokEquals, TokInt n, marker newline header_nl nk 0 4])
       emit cpu marker name_toks header_nl n False acc =
         nk = list len name_toks
-        rev onto acc ([TokFn, TokColonColon] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokFatArrow, TokIdent "Int", marker newline header_nl nk 2 4] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokEquals, TokIdent "__cpu_no_portable__", TokInt n, marker newline header_nl nk 0 5])
+        rev onto acc ([TokFn, TokColonColon] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokFatArrow, TokIdent "Int", marker newline header_nl nk 2 4] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokEquals, TokFault (Fault ErrType (newline place at header_nl 0) "a processor operation needs a portable definition: a clause without 'on'"), TokInt n, marker newline header_nl nk 0 5])
 
 -- The newline of a line of the marker (of `arch ::` and of `idem ::`): its first tokens (`fn ::` when
 -- `lead` is 2) and the name have the places of the header, `arch ::` (or `idem ::`) and the name; the `more` tokens it adds after the name have the
@@ -7912,6 +7979,12 @@ fn :: expand cpu op decl ([RToken], [RToken]) [RToken] => [RToken]
 -- those of `arch ::` (of the clause, for a variant, which is declared there), the tag of a variant
 -- (`cpuvariant v1`) that of its `on`, the statement `__cpuvar__` that of the architecture. Up to 1.1.47 those lines ended with a newline made without
 -- places, and an error in an `arch ::` declaration had none ("type error in function 'twice'").
+-- The place of the token `i` of the line the newline ends ("" for a newline made without places): an
+-- error of a whole `arch ::` declaration is said at its `arch` (ADR-0035 rule 3).
+fn :: newline place at RToken Int => String
+      newline place at (TokNewline (LinePlace f ps)) i =  place text f (list nth or ps i (Place 0 0 0 0))
+      newline place at _ _ =  ""
+
 fn :: newline from RToken [Int] => RToken
       newline from (TokNewline (LinePlace f ps)) idxs =  TokNewline (LinePlace f ((places at ps idxs []) :: [list nth or ps ((list len ps) - 1) (Place 0 0 0 0)]))
       newline from _ _ =  made newline
@@ -8074,7 +8147,7 @@ fn :: steps report fns [RFnDef] [String] => [String]
 -- The functions are read as `normalize program` reads them, up to the point where the rule
 -- is asked; the notes come from the rule itself (`fuse rep notes`).
 fn :: steps report (RProgram, (RNameMap [Bool])) => [String]
-      steps report ((Program fns tys dp), tmap) =  steps report fns (normalize fns (Program fns tys dp) tmap) []
+      steps report ((Program fns tys dp faults), tmap) =  steps report fns (normalize fns (Program fns tys dp faults) tmap) []
 
 fn :: steps of graph [RgFile] => [String]
       steps of graph rgfs =  steps report (parse items templated (graph decls rgfs))
@@ -8171,10 +8244,10 @@ fn :: file values String String => [RFileValue]
         s_fns, _, _ = parse items loop (declaration tokens (tokenize file path src)) [] [] empty alias table (Scope "" "" False)
         values of scoped (list reverse s_fns) []
 
-fn :: values of scoped [RScopedFn] [RFileValue] => [RFileValue]
+fn :: values of scoped [RScopedItem] [RFileValue] => [RFileValue]
       values of scoped [] acc =  list reverse acc
-      values of scoped ((ScopedFn _ (FnDef name params _ cases) _ ts):rest) acc =
-        | name == "__syntax_error__" => values of scoped rest ([FileValueError (syntax error text cases)] :: acc)
+      values of scoped ((ItemFault f):rest) acc =  values of scoped rest ([FileValueError (placed (fault place f) (fault text f))] :: acc)
+      values of scoped ((ItemFn (ScopedFn _ (FnDef name params _ _) _ ts)):rest) acc =
         | (list len params) > 0 => values of scoped rest acc
         | is expanded declaration name => values of scoped rest acc
         | otherwise => values of scoped rest ([value of declaration name (after clause equals ts)] :: acc)
@@ -8184,9 +8257,6 @@ fn :: values of scoped [RScopedFn] [RFileValue] => [RFileValue]
 fn :: is expanded declaration String => Bool
       is expanded declaration name =  (str contains name "_idemmark_v") or (str contains name "_cpuvariant_v")
 
-fn :: syntax error text [RFnCase] => String
-      syntax error text ((FnCase _ _ (ECall "__syntax_error__" ((EStr m):_))):_) =  m
-      syntax error text _ =  "a syntax error"
 
 -- The tokens after the `=` of the clause: the header of a declaration has none.
 fn :: after clause equals [RToken] => [RToken]
@@ -8220,7 +8290,7 @@ fn :: value literal RExpr => RExpr
       value literal e =  e
 
 fn :: value syntax error RExpr => String
-      value syntax error (ECall "__syntax_error__" ((EStr m):_)) =  m
+      value syntax error (EError f) =  placed (fault place f) (fault text f)
       value syntax error _ =  ""
 
 fn :: is file literal RExpr => Bool
@@ -9710,7 +9780,7 @@ type RgSection = RgSection String String Int [RToken]
 -- section of a file declares, and the files whose module a `module ::` line names.
 type RgKnown = RgKnown (RNameMap String) (RNameMap Bool) (RNameMap Bool)
 
-fn :: graph decls [RgFile] => [RScopedFn] [RScopedType] RAliasTable
+fn :: graph decls [RgFile] => [RScopedItem] [RScopedType] RAliasTable
       graph decls rgfs =
         secs = rgfs map (f => file sections f)
         known = RgKnown (file modules rgfs NameMapEmpty) (declared modules secs NameMapEmpty) (named files rgfs NameMapEmpty)
@@ -9788,17 +9858,17 @@ fn :: edge in lines RgEdge Int Int => Bool
       edge in lines (RgEdge _ _ _ _ line) from upto =  (line place of line) ->
         | Place n _ _ _ => n >= from and (upto < 0 or n < upto)
 
-fn :: graph decls loop [RgFile] [[RgSection]] RgKnown [RScopedFn] [RScopedType] RAliasTable => [RScopedFn] [RScopedType] RAliasTable
+fn :: graph decls loop [RgFile] [[RgSection]] RgKnown [RScopedItem] [RScopedType] RAliasTable => [RScopedItem] [RScopedType] RAliasTable
       graph decls loop [] _ _ s_fns s_tys aliases =  (s_fns, s_tys, aliases)
       graph decls loop _ [] _ s_fns s_tys aliases =  (s_fns, s_tys, aliases)
       graph decls loop ((RgFile _ _ lib _ _ _ edges):fs) (secs:more) known s_fns s_tys aliases =
         s_fns1, s_tys1, aliases1 = sections decls secs edges lib known s_fns s_tys aliases
         graph decls loop fs more known s_fns1 s_tys1 aliases1
 
-fn :: sections decls [RgSection] [RgEdge] Bool RgKnown [RScopedFn] [RScopedType] RAliasTable => [RScopedFn] [RScopedType] RAliasTable
+fn :: sections decls [RgSection] [RgEdge] Bool RgKnown [RScopedItem] [RScopedType] RAliasTable => [RScopedItem] [RScopedType] RAliasTable
       sections decls secs edges lib known s_fns s_tys aliases =  each section decls secs (first module line secs) edges lib known s_fns s_tys aliases
 
-fn :: each section decls [RgSection] Int [RgEdge] Bool RgKnown [RScopedFn] [RScopedType] RAliasTable => [RScopedFn] [RScopedType] RAliasTable
+fn :: each section decls [RgSection] Int [RgEdge] Bool RgKnown [RScopedItem] [RScopedType] RAliasTable => [RScopedItem] [RScopedType] RAliasTable
       each section decls [] _ _ _ _ s_fns s_tys aliases =  (s_fns, s_tys, aliases)
       each section decls ((RgSection m key from ts):rest) top edges lib known s_fns s_tys aliases =
         sc = Scope m key lib
@@ -9851,12 +9921,14 @@ fn :: bind name String String String RgKnown => String
         | otherwise => ""
       bind name _ alias _ _ =  alias
 
-fn :: import errors RScope [RgEdge] RgKnown => [RScopedFn]
+fn :: import errors RScope [RgEdge] RgKnown => [RScopedItem]
       import errors _ [] _ =  []
       import errors sc ((RgEdge spec _ "" msg line):es) known =
         | known declares known (spec module spec) => import errors sc es known
-        | msg != "" => [ScopedFn sc (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at line msg)]) [] line] :: (import errors sc es known)
-        | otherwise => [ScopedFn sc (FnDef "__unresolved_import__" [] "Int" [FnCase [] [] (EAt line (ECall "__missing_import__" [EStr spec]))]) [] line] :: (import errors sc es known)
+        | msg != "" => [ItemFault (fault at tokens line msg)] :: (import errors sc es known)
+        -- an import that reaches no module is said as what a module sees (up to 1.1.57: a type error
+        -- of a function 'import', FINDINGS E35)
+        | otherwise => [ItemFault (Fault ErrVisibility (place of tokens line) ("unresolved import '" + spec + "': module not found in project or .stable/deps"))] :: (import errors sc es known)
       import errors sc (_:es) known =  import errors sc es known
 
 -- The program of the files, as the checks see it (ADR-0035) and without the places.
@@ -9867,10 +9939,10 @@ fn :: graph program [RgFile] => RProgram
       graph program rgfs =  program without places (graph program placed rgfs)
 
 -- The errors read from the tokens: of each file, and the old option of the whole program.
-fn :: graph token errors [RgFile] => [RFnDef]
+fn :: graph token errors [RgFile] => [RError]
       graph token errors rgfs =  (each file token errors rgfs) :: (old option errors at (first old option use rgfs) (any declares old option rgfs))
 
-fn :: each file token errors [RgFile] => [RFnDef]
+fn :: each file token errors [RgFile] => [RError]
       each file token errors [] =  []
       each file token errors ((RgFile _ _ _ _ _ toks _):fs) =  (int lit errors toks (made newline) "" []) :: (one letter type errors toks True False []) :: (each file token errors fs)
 
@@ -9945,8 +10017,9 @@ fn :: filter non lib scoped fns [RScopedFn] => [RFnDef]
       filter non lib scoped fns ((ScopedFn (Scope _ _ True) _ _ _):fs) = filter non lib scoped fns fs
       filter non lib scoped fns ((ScopedFn (Scope _ _ False) fdef _ _):fs) = [fdef] :: (filter non lib scoped fns fs)
 
-fn :: finish strict user fns ([RScopedFn], [RScopedType], RAliasTable) => [RFnDef] (RNameMap Bool) (RNameMap Bool)
-      finish strict user fns (raw_s_fns, s_tys, _) =
+fn :: finish strict user fns ([RScopedItem], [RScopedType], RAliasTable) => [RFnDef] (RNameMap Bool) (RNameMap Bool)
+      finish strict user fns (items, s_tys, _) =
+        raw_s_fns = scoped fns of items
         field_names = collect scoped type field names s_tys NameMapEmpty
         fn_names = collect scoped fn base names raw_s_fns NameMapEmpty
         -- only the functions of the program are encoded and checked: the names come from every
@@ -9959,13 +10032,13 @@ fn :: parse strict user fns [RgFile] => [RFnDef] (RNameMap Bool) (RNameMap Bool)
       parse strict user fns rgfs =
         finish strict user fns (graph decls rgfs)
 
-fn :: add int lit errors RProgram [RFnDef] => RProgram
+fn :: add int lit errors RProgram [RError] => RProgram
       add int lit errors prog [] =  prog
-      add int lit errors (Program fns tys dp) errs =  Program (errs :: fns) tys dp
+      add int lit errors (Program fns tys dp faults) errs =  Program fns tys dp (errs :: faults)
 
 fn :: normalize program (RProgram, (RNameMap [Bool])) => RProgram
-      normalize program ((Program fns tys dp), tmap) =
-        Program (fuse late fns (normalize fns (Program fns tys dp) tmap)) tys dp
+      normalize program ((Program fns tys dp faults), tmap) =
+        Program (fuse late fns (normalize fns (Program fns tys dp faults) tmap)) tys dp faults
 
 fn :: sig fn name [RToken] String => String
       sig fn name ((TokIdent w):rest) acc =
@@ -9985,21 +10058,21 @@ fn :: shown char Int => String
 
 -- A character the lexer does not know (`TokBadInt "char <code>"`): the message shows it when
 -- it can be printed, and always gives its code.
-fn :: unknown char error fndef String Int String => RFnDef
-      unknown char error fndef fn_name code at =
-        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (placed at ("unknown character " + (shown char code) + "(code " + (int to str code) + ")" + (in fn text fn_name) + ": it is not part of the language outside a text in quotes or a comment"))])]
+fn :: unknown char error fault String Int String => RError
+      unknown char error fault fn_name code at =
+        (syntax fault at ("unknown character " + (shown char code) + "(code " + (int to str code) + ")" + (in fn text fn_name) + ": it is not part of the language outside a text in quotes or a comment"))
 
 fn :: layout message String String => String
       layout message "indent" cur =  "the line after one that ends with `=`, `=>` or `->` is its result: it starts further right than that line" + (in fn text cur) + " (FR-COMP-041)"
       layout message closer cur =  "`" + closer + "` is not part of the language" + (in fn text cur) + ": the column of a line ends options (a line further left than their first `|`, or at its column without `|`), so delete it (`stable format` does) (FR-COMP-041)"
 
-fn :: layout error fndef String String String => RFnDef
-      layout error fndef cur s at =
-        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (placed at (layout message (str slice s 7 (str len s)) cur))])]
+fn :: layout error fault String String String => RError
+      layout error fault cur s at =
+        (syntax fault at (layout message (str slice s 7 (str len s)) cur))
 
-fn :: int lit error fndef String String String => RFnDef
-      int lit error fndef fn_name text at =
-        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (placed at ((int lit range msg text) + (in fn text fn_name)))])]
+fn :: int lit error fault String String String => RError
+      int lit error fault fn_name text at =
+        (syntax fault at ((int lit range msg text) + (in fn text fn_name)))
 
 -- A tensor stores one 64-bit number per element, so its element type
 -- (`Tensor[T * n]`, `Tensor[T]`, `Tensor(T, n)`) must be numeric. Any
@@ -10024,27 +10097,27 @@ fn :: is bad tensor elem String RToken String RToken => Bool
 fn :: tensor elem msg String => String
       tensor elem msg el =  "Tensor_GPU element type '" + el + "' is not supported: a Tensor_GPU holds numbers only (Int, Byte, U8, U16, U32, U64, I8, I16, I32, I64, Usize, Real, Float)"
 
-fn :: tensor elem error fndef String String String => RFnDef
-      tensor elem error fndef "" el at =
-        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (placed at (tensor elem msg el))])]
-      tensor elem error fndef fn_name el at =
-        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (placed at ((tensor elem msg el) + " in function '" + fn_name + "'"))])]
+fn :: tensor elem error fault String String String => RError
+      tensor elem error fault "" el at =
+        (syntax fault at (tensor elem msg el))
+      tensor elem error fault fn_name el at =
+        (syntax fault at ((tensor elem msg el) + " in function '" + fn_name + "'"))
 
-fn :: int lit errors [RToken] RToken String [RFnDef] => [RFnDef]
+fn :: int lit errors [RToken] RToken String [RError] => [RError]
       int lit errors [] _ _ acc =  acc
       int lit errors (TokFn:TokColonColon:rest) _ _ acc =
         int lit errors rest TokColonColon (sig fn name rest "") acc
       int lit errors ((TokBadInt s):rest) _ cur acc =
-        | str starts with s "char " => int lit errors rest (TokBadInt s) cur (acc :: [unknown char error fndef cur (str to int (str slice s 5 (str len s))) (place of tokens ([TokBadInt s] :: rest))])
-        | str starts with s "layout " => int lit errors rest (TokBadInt s) cur (acc :: [layout error fndef cur s (place of tokens ([TokBadInt s] :: rest))])
-        | otherwise => int lit errors rest (TokBadInt s) cur (acc :: [int lit error fndef cur s (place of tokens ([TokBadInt s] :: rest))])
+        | str starts with s "char " => int lit errors rest (TokBadInt s) cur (acc :: [unknown char error fault cur (str to int (str slice s 5 (str len s))) (place of tokens ([TokBadInt s] :: rest))])
+        | str starts with s "layout " => int lit errors rest (TokBadInt s) cur (acc :: [layout error fault cur s (place of tokens ([TokBadInt s] :: rest))])
+        | otherwise => int lit errors rest (TokBadInt s) cur (acc :: [int lit error fault cur s (place of tokens ([TokBadInt s] :: rest))])
       int lit errors ((TokIntMin s):rest) TokMinus cur acc =
         int lit errors rest (TokIntMin s) cur acc
       int lit errors ((TokIntMin s):rest) _ cur acc =
-        int lit errors rest (TokIntMin s) cur (acc :: [int lit error fndef cur s (place of tokens ([TokIntMin s] :: rest))])
+        int lit errors rest (TokIntMin s) cur (acc :: [int lit error fault cur s (place of tokens ([TokIntMin s] :: rest))])
       int lit errors (t:rest) _ cur acc =  (t, rest) ->
         | ((TokIdent s), (open:((TokIdent el):(sep:rest2)))) and is bad tensor elem s open el sep =>
-          int lit errors rest2 sep cur (acc :: [tensor elem error fndef cur el (place of tokens ([t] :: rest))])
+          int lit errors rest2 sep cur (acc :: [tensor elem error fault cur el (place of tokens ([t] :: rest))])
         | otherwise => int lit errors rest t cur acc
 
 fn :: is one capital String => Bool
@@ -10061,21 +10134,21 @@ fn :: one letter message String String => String
       one letter message "type" name =  "the type '" + name + "' is named inside a type declaration, where a name of one capital letter is read as a type variable: give the type a longer name"
       one letter message kind name =  "the " + kind + " '" + name + "' has a name of one capital letter, which a pattern reads as a variable: give it a longer name"
 
-fn :: one letter name error fndef String String String => RFnDef
-      one letter name error fndef kind name at =
-        FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (placed at (one letter message kind name))])]
+fn :: one letter name error fault String String String => RError
+      one letter name error fault kind name at =
+        (syntax fault at (one letter message kind name))
 
-fn :: one letter errors loop [RToken] Bool Bool [String] [RFnDef] => [RFnDef]
+fn :: one letter errors loop [RToken] Bool Bool [String] [RError] => [RError]
       one letter errors loop [] _ _ _ acc =  acc
       one letter errors loop ((TokNewline _):rest) _ in_type names acc =  one letter errors loop rest True in_type names acc
       -- the name that is declared, and its parameters up to `=`, are not uses
       one letter errors loop (TokType:(TokIdent n):rest) True _ names acc =  one letter errors loop (skip to type body rest) False True names acc
       one letter errors loop (TokColonColon:rest) _ _ names acc =  one letter errors loop rest False False names acc
       one letter errors loop (v:rest) _ in_type names acc =  (v, rest, in_type) ->
-        | (TokEquals, ((TokIdent c):rest3), True) and is one capital c => one letter errors loop rest3 False True names (acc :: [one letter name error fndef "constructor" c (place of tokens ([TokIdent c] :: rest3))])
-        | (TokPipe, ((TokIdent c):rest2), True) and is one capital c => one letter errors loop rest2 False True names (acc :: [one letter name error fndef "constructor" c (place of tokens ([TokIdent c] :: rest2))])
+        | (TokEquals, ((TokIdent c):rest3), True) and is one capital c => one letter errors loop rest3 False True names (acc :: [one letter name error fault "constructor" c (place of tokens ([TokIdent c] :: rest3))])
+        | (TokPipe, ((TokIdent c):rest2), True) and is one capital c => one letter errors loop rest2 False True names (acc :: [one letter name error fault "constructor" c (place of tokens ([TokIdent c] :: rest2))])
         | otherwise => (v, in_type) ->
-          | ((TokIdent c), True) and (is one capital c) and (list contains names c) => one letter errors loop rest False True names (acc :: [one letter name error fndef "type" c (place of tokens ([TokIdent c] :: rest))])
+          | ((TokIdent c), True) and (is one capital c) and (list contains names c) => one letter errors loop rest False True names (acc :: [one letter name error fault "type" c (place of tokens ([TokIdent c] :: rest))])
           | otherwise => one letter errors loop rest False in_type names acc
 
 fn :: one letter type names [RToken] Bool [String] => [String]
@@ -10094,7 +10167,7 @@ fn :: one letter type names [RToken] Bool [String] => [String]
 -- A record type named `R` that no other type names is right, and stays.
 -- `at_start`: the token is the first of its line. `in_type`: inside a `type` declaration.
 -- `names`: the types of the program whose name is one capital letter.
-fn :: one letter type errors [RToken] Bool Bool [RFnDef] => [RFnDef]
+fn :: one letter type errors [RToken] Bool Bool [RError] => [RError]
       one letter type errors toks at_start in_type acc =
         one letter errors loop toks at_start in_type (one letter type names toks True []) acc
 
@@ -10127,10 +10200,10 @@ fn :: old option message => String
       old option message =  "the type '" + old option name + "' is now written 'Maybe', and '" + "No" + "ne' is 'Nothing' (FR-COMP-038)"
 
 -- The first use of the old option in the program, and whether the program declares it.
-fn :: old option errors at String Bool => [RFnDef]
+fn :: old option errors at String Bool => [RError]
       old option errors at "" _ =  []
       old option errors at _ True =  []
-      old option errors at use False =  [FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (placed (old option place use) old option message)])]]
+      old option errors at use False =  [syntax fault (old option place use) old option message]
 
 -- The program as the checks see it, with the place where each expression is written (ADR-0035), and
 -- the same program without the places, which the code is made from (`parse tokens`).
@@ -10145,14 +10218,14 @@ fn :: count fndef list [RFnDef] => Int
       count fndef list (_:xs)   =  1 + (count fndef list xs)
 
 fn :: count fn defs RProgram        => Int
-      count fn defs (Program fns _ _) =  count fndef list fns
+      count fn defs (Program fns _ _ _) =  count fndef list fns
 
 fn :: count typedef list [RTypeDef] => Int
       count typedef list []         =  0
       count typedef list (_:xs)     =  1 + (count typedef list xs)
 
 fn :: count type defs RProgram        => Int
-      count type defs (Program _ tys _) =  count typedef list tys
+      count type defs (Program _ tys _ _) =  count typedef list tys
 
 -- The place of the declaration of each function, by the name the module pass gives it
 -- (`canon scoped name`): the place an error falls back to when nothing written holds it (ADR-0035).

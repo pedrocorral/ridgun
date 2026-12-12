@@ -19,6 +19,8 @@
 -- that call lifted lambdas and alternatives. Unit cases: src/test/ridgun/test infer.ridgun.
 module :: infer
 
+import ast
+
 import names
 
 import infer.walk
@@ -30,7 +32,7 @@ type IType = IMeta Int | IVar String | ICon String [IType] | IFun [IType] IType
 -- the errors, in the order they were found, the rank of each unknown, and the declared types: for
 -- each name, the set of the names of the types its variants embed (ADR-0029 step 5, TASK-0116). A
 -- set, asked by name (ADR-0018 note of 1.1.51); up to 1.1.50 a list, walked by each question.
-type ISolve = Solve Int (RNameMap IType) (RNameMap [String]) [Int] [String] (RNameMap Int) (RNameMap (RNameMap Bool))
+type ISolve = Solve Int (RNameMap IType) (RNameMap [String]) [Int] [RError] (RNameMap Int) (RNameMap (RNameMap Bool))
 
 fn :: empty solution => ISolve
       empty solution =  Solve 0 NameMapEmpty NameMapEmpty [] [] NameMapEmpty NameMapEmpty
@@ -46,10 +48,10 @@ fn :: solution with decls (RNameMap (RNameMap Bool)) => ISolve
 fn :: embeds String String ISolve => Bool
       embeds a b (Solve _ _ _ _ _ _ d) =  name map has (name map get d a NameMapEmpty) b
 
-fn :: solution errors ISolve => [String]
+fn :: solution errors ISolve => [RError]
       solution errors (Solve _ _ _ _ e _ _) =  e
 
-fn :: with solution errors ISolve [String] => ISolve
+fn :: with solution errors ISolve [RError] => ISolve
       with solution errors (Solve n s a o _ r d) e =  Solve n s a o e r d
 
 -- The types an unknown may still be; [] when it may be any type.
@@ -64,7 +66,7 @@ fn :: walk unknown IType ISolve => IType
       walk unknown t _ =  t
 
 fn :: add solution error ISolve String => ISolve
-      add solution error (Solve n s a o e r d) msg =  Solve n s a o (e :: [msg]) r d
+      add solution error (Solve n s a o e r d) msg =  Solve n s a o (e :: [Fault ErrType "" msg]) r d
 
 -- ── Texts for messages ──────────────────────────────────────
 

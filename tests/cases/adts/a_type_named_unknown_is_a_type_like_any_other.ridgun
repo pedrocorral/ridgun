@@ -1,0 +1,35 @@
+-- @tests TS-COMP-041
+-- aspect: result, neighbours, targets, memory, speed
+-- case: a type named `Unknown` and a function `unknown` beside it are names like any other: the type is declared, built and matched, a million times in little memory and time, on every target; up to 1.1.57 a declaration named `Unknown` was the mark of a type that could not be read, and refused
+-- source: FINDINGS A166, E35
+-- max-rss-mb: 20
+-- max-ms: 4000
+-- expect-output:
+--   1 2 3
+--   500000
+
+type Unknown = Lost | Found Int
+
+type Answer = Known Int | Unsure
+
+fn :: weight Unknown => Int
+      weight Lost =  0
+      weight (Found n) =  n
+
+fn :: unknown Answer => Int
+      unknown (Known n) =  n
+      unknown Unsure =  3
+
+fn :: count Int Int => Int
+      count 0 acc =  acc
+      count n acc =  count (n - 1) (acc + (weight (pick n)))
+
+fn :: pick Int => Unknown
+      pick n =
+        | n % 2 == 0 => Found 1
+        | otherwise => Lost
+
+fn :: main => ()
+      main =
+        echo (weight (Found 1)) (unknown (Known 2)) (unknown Unsure)
+        echo (count 1000000 0)

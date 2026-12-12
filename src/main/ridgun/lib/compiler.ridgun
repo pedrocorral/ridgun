@@ -349,7 +349,7 @@ fn :: cpu variant errors of (RNameMap RFnDef) String Int [RTypeError] => [RTypeE
         | otherwise =>
           vname = cpu variant name name k
           vf = cpu find fn fns vname
-          cpu variant errors of fns name (k + 1) (acc :: ((cpu variant check name (cpu head proc (cpu variant head vf)) (cpu variant by fns name k) (cpu body instrs (cpu fn body vf) []) []) map (m => TypeError vname m)))
+          cpu variant errors of fns name (k + 1) (acc :: ((cpu variant check name (cpu head proc (cpu variant head vf)) (cpu variant by fns name k) (cpu body instrs (cpu fn body vf) []) []) map (m => tc error vname m)))
 
 -- Every variant names an architecture there is and instructions the table has for it, at its width.
 fn :: cpu variant errors (RNameMap RFnDef) [String] [RTypeError] => [RTypeError]
@@ -363,7 +363,7 @@ fn :: cpu variant errors (RNameMap RFnDef) [String] [RTypeError] => [RTypeError]
 fn :: idem param errors String [String] [RTypeError] => [RTypeError]
       idem param errors _ [] acc =  acc
       idem param errors name (p:ps) acc =
-        | (str contains p "=>") or (list len ((type words loop p 0 (str len p) "" []) filter (w => is thread type w))) > 0 => idem param errors name ps (acc :: [TypeError name ("idem function '" + name + "': a parameter of type " + p + " cannot be compared by value; an idem function takes numbers, texts, lists, tuples and values of a type")])
+        | (str contains p "=>") or (list len ((type words loop p 0 (str len p) "" []) filter (w => is thread type w))) > 0 => idem param errors name ps (acc :: [tc error name ("idem function '" + name + "': a parameter of type " + p + " cannot be compared by value; an idem function takes numbers, texts, lists, tuples and values of a type")])
         | otherwise => idem param errors name ps acc
 
 -- An argument of an idem function is compared by value: an agent or a function is not.
@@ -620,7 +620,7 @@ fn :: cpu loop moves [String] [RExpr] Int Int [Int] => [Int]
       cpu loop moves (p:ps) (e:es) i last acc =  cpu loop moves ps es (i + 1) last (acc :: [cpu loop move p e (i == last)])
 
 fn :: cg err CpuGen String => CpuGen
-      cg err st e =  CpuGen (cg_code st) (cg_n st) ((cg_errs st) :: [TypeError "" e]) (cg_decls st)
+      cg err st e =  CpuGen (cg_code st) (cg_n st) ((cg_errs st) :: [tc error "" e]) (cg_decls st)
 
 -- The errors not yet held by a function are held by `h`: the function whose body was written (the
 -- portable definition or the variant chosen, `cpu operation fn`), then the unit (`cpu unit ir`).
@@ -628,7 +628,8 @@ fn :: hold gen errors CpuGen String => CpuGen
       hold gen errors st h =  CpuGen (cg_code st) (cg_n st) ((cg_errs st) map (e => held by h e)) (cg_decls st)
 
 fn :: held by String RTypeError => RTypeError
-      held by h (TypeError "" m) =  TypeError h m
+      held by h (TcError "" f) =  TcError h f
+      held by _ e =  e
       held by _ e =  e
 
 fn :: cpu sel key [Int] String => String
@@ -1947,7 +1948,7 @@ fn :: cpu operation names [RFnDef] [RFnDef] [String] => [String]
         | otherwise => cpu operation names fs all acc
 
 fn :: program fn defs RProgram => [RFnDef]
-      program fn defs (Program fns _ _) =  fns
+      program fn defs (Program fns _ _ _) =  fns
 
 fn :: fn defs build errors [RFnDef] => [RTypeError]
       fn defs build errors fns =  ops build errors fns (cpu operation names fns fns [])
@@ -1988,7 +1989,7 @@ fn :: copy rewrite case RFnCase (RNameMap String) => RFnCase
         FnCase pats (gs map (| GuardBranch c e => GuardBranch (copy rewrite expr c names) (copy rewrite expr e names))) (copy rewrite expr body names)
 
 fn :: fndefs of program RProgram => [RFnDef]
-      fndefs of program (Program fns _ _) =  fns
+      fndefs of program (Program fns _ _ _) =  fns
 
 fn :: copy helper src => String
       copy helper src =  "fn :: __rg_mfill1 (A => A) A Int [A] => [A]\n      __rg_mfill1 f v n acc =\n        | n <= 0 => acc\n        | otherwise => __rg_mfill1 f v (n - 1) (acc :: [(f v)])\nfn :: __rg_mfill2 (A => A) A Int Int [[A]] => [[A]]\n      __rg_mfill2 f v r c acc =\n        | r <= 0 => acc\n        | otherwise => __rg_mfill2 f v (r - 1) c (acc :: [(__rg_mfill1 f v c [])])\nfn :: __rg_mcopyl (A => A) [A] [A] => [A]\n      __rg_mcopyl f [] acc =  acc\n      __rg_mcopyl f (h:t) acc =  __rg_mcopyl f t (acc :: [(f h)])\n"
@@ -6437,6 +6438,7 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
       lower expr env (EOpMark w) _ _ st =  form not lowered ("the operator mark '" + w + "'") st
       lower expr env (EAlts _) _ _ st =  form not lowered "alternatives not made a function" st
       lower expr env (EAt _ _) _ _ st =  form not lowered "an expression with its place" st
+      lower expr env (EError _) _ _ st =  form not lowered "an expression that could not be read" st
 
 fn :: form not lowered String RNativeCode => RNativeCode
       form not lowered what st =
@@ -7061,6 +7063,7 @@ fn :: lower adt pat conds RNativeEnv [RPattern] Int Int Int Int RNativeCode => R
 
 fn :: lower pat cond RNativeEnv RPattern Int Int Int RNativeCode => RNativeCode
       lower pat cond _ PatWild _ _ _ st = st
+      lower pat cond _ (PatError _) _ _ _ st = form not lowered "a pattern that could not be read" st
       lower pat cond _ (PatVar _) _ _ _ st = st
       lower pat cond _ (PatSeqBind _) _ _ _ st = st
       lower pat cond _ (PatInt n) slot fail_lbl sp st =
@@ -7740,7 +7743,7 @@ fn :: lower entry wrapper RLowerKind Int [RFnDef] (RNameMap Bool) (RNameMap Int)
       lower entry wrapper LowerLibrary entry_fid _ _ _ =  build lib entry wrapper entry_fid
 
 fn :: lower plain program to native RLowerKind RProgram [String] => RNativeProg
-      lower plain program to native kind (Program user_fns0 tys _) infos =
+      lower plain program to native kind (Program user_fns0 tys _ _) infos =
         user_fns = shadow builtins (with tensor copies user_fns0 tys)
         raw_fns = with gt helpers (with s2i helper user_fns)
         refs_map0 = add gt refs (add s2i ref (build fn refs map raw_fns NameMapEmpty))
@@ -7822,13 +7825,13 @@ fn :: with idem infos [String] (RNameMap Int) [String] => [String]
 
 fn :: lower idem program with RLowerKind RProgram [String] [String] => RNativeProg
       lower idem program with kind prog infos [] =  lower plain program to native kind prog infos
-      lower idem program with kind (Program fns tys dp) infos names =
+      lower idem program with kind (Program fns tys dp faults) infos names =
         ix = name places names 0 NameMapEmpty
-        lower plain program to native kind (Program (with idem units fns ix) tys dp) (with idem infos infos ix [])
+        lower plain program to native kind (Program (with idem units fns ix) tys dp faults) (with idem infos infos ix [])
 
 fn :: lower idem program to native RLowerKind RProgram [String] => RNativeProg
-      lower idem program to native kind (Program fns tys dp) infos =
-        lower idem program with kind (Program fns tys dp) infos (idem names fns fns [])
+      lower idem program to native kind (Program fns tys dp faults) infos =
+        lower idem program with kind (Program fns tys dp faults) infos (idem names fns fns [])
 
 -- The size of the rows of each parameter by its name (`ks`, from `cpu row sizes`); a name given
 -- twice keeps the first, the one a walk of the two lists found.
@@ -7892,10 +7895,10 @@ fn :: with cpu infos [String] (RNameMap Int) [String] => [String]
 
 fn :: lower cpu program to native RLowerKind RProgram [String] [String] => RNativeProg
       lower cpu program to native kind prog infos [] =  lower idem program to native kind prog infos
-      lower cpu program to native kind (Program fns tys dp) infos ops =
+      lower cpu program to native kind (Program fns tys dp faults) infos ops =
         units = cpu unit names fns ops
         uix = name places units 0 NameMapEmpty
-        lower idem program to native kind (Program (with cpu units fns uix) tys dp) (with cpu infos infos uix [])
+        lower idem program to native kind (Program (with cpu units fns uix) tys dp faults) (with cpu infos infos uix [])
 
 -- The processor operations first (their numbers are those of the program as written), then
 -- the idem functions.
@@ -7905,8 +7908,8 @@ fn :: lower program to native RProgram [String] => RNativeProg
       lower program to native prog infos =  lower kind to native LowerProgram prog infos
 
 fn :: lower kind to native RLowerKind RProgram [String] => RNativeProg
-      lower kind to native kind (Program fns tys dp) infos =
-        lower cpu program to native kind (Program fns tys dp) infos (cpu operation names fns fns [])
+      lower kind to native kind (Program fns tys dp faults) infos =
+        lower cpu program to native kind (Program fns tys dp faults) infos (cpu operation names fns fns [])
 
 -- The names `emit elf for target` knows, and the two of the pure x86-64 encoder. Up to 1.0.64
 -- any other word after `--target` gave an x86-64 ELF without a word.
@@ -8014,7 +8017,7 @@ fn :: net calls in code [RNativeInstr] [String] => [String]
 
 fn :: net calls in fns [RNativeFn] [RTypeError] => [RTypeError]
       net calls in fns []                               acc =  acc
-      net calls in fns ((NativeFn _ name _ _ code):rest) acc =  net calls in fns rest (acc :: ((net calls in code code []) map (m => TypeError name m)))
+      net calls in fns ((NativeFn _ name _ _ code):rest) acc =  net calls in fns rest (acc :: ((net calls in code code []) map (m => tc error name m)))
 
 fn :: wasm builtin errors RNativeProg => [RTypeError]
       wasm builtin errors (NativeProg _ _ _ _ fns _) =  net calls in fns fns []
