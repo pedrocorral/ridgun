@@ -1,6 +1,6 @@
 -- @tests TS-COMP-031
 -- aspect: speed, result, neighbours
--- case: ten double rounds of ChaCha20 on sixteen tensors, 20 000 times, written with writes in place (`s0_i = s0_i + s4_i`) take no more time than written with new names that move (`s0v1 = s0_i + s4_i`), within a tenth, and give the same words. The two forms cost the same, so a bound with no margin failed about one run in three on a busy machine (1.1.4: 207 ms against 207 ms); the tenth still refuses the 1.9 times this case guards against. Up to 1.0.86 the form in place took 1.9 times the other: each destination was a second holder for the loop and came back in a tuple, and the function was not taken as a step that repeats
+-- case: ten double rounds of ChaCha20 on sixteen tensors, 20 000 times, written with writes in place (`s0_i = s0_i + s4_i`) take no more time than written with new names that move (`s0v1 = s0_i + s4_i`), within a tenth, and give the same words. The two forms cost the same, so a bound with no margin failed about one run in three on a busy machine (1.1.4: 207 ms against 207 ms); the tenth still refuses the 1.9 times this case guards against. Each form runs five times, the two in turn, and the best time of each is compared: a busy machine makes a time longer, never shorter. Up to 1.1.63 the form with new names copied its sixteen tensors at every step (they were taken apart from a tuple, FINDINGS B30: 22 ms against 9 ms in place). From 1.1.64 it moves them, and on LLVM the form in place took 1.13 times the other: the question whether the tensors written are apart read the block of each tensor again for every pair (FINDINGS B32); from 1.1.65 it reads each block once, 1.06 times. On x86_64-elf the two cost the same, and one run of each was decided by the load (1.1.65: 273 ms against 246 ms). Up to 1.0.86 the form in place took 1.9 times the other: each destination was a second holder for the loop and came back in a tuple, and the function was not taken as a step that repeats
 -- source: libs, 2026-11-25 (measured by Vonkeep on 1.0.86: in place was slower); FR-COMP-031 points 6 and 16, AC-31, AC-32; ADR-0020
 -- expect-output:
 --   same words: True
@@ -163,47 +163,45 @@ fn :: bench place Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n] Tensor[U32 * n
           rounds place s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 10
           bench place s0 s1 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 s12 s13 s14 s15 (m - 1) (acc + s0_(0) + s15_(0))
 
+fn :: new words Int => Int
+      new words n =  bench new (mk 77 0) (mk 78 0) (mk 79 0) (mk 80 0) (mk 81 0) (mk 82 0) (mk 83 0) (mk 84 0) (mk 85 0) (mk 86 0) (mk 87 0) (mk 88 0) (mk 89 0) (mk 90 0) (mk 91 0) (mk 92 0) n 0
+
+fn :: place words Int => Int
+      place words n =  bench place (mk 77 0) (mk 78 0) (mk 79 0) (mk 80 0) (mk 81 0) (mk 82 0) (mk 83 0) (mk 84 0) (mk 85 0) (mk 86 0) (mk 87 0) (mk 88 0) (mk 89 0) (mk 90 0) (mk 91 0) (mk 92 0) n 0
+
+fn :: time new Int => Int
+      time new n =
+        t0 = sys time ns
+        v = new words n
+        t1 = sys time ns
+        (t1 - t0) + (v - v)
+
+fn :: time place Int => Int
+      time place n =
+        t0 = sys time ns
+        w = place words n
+        t1 = sys time ns
+        (t1 - t0) + (w - w)
+
+-- `k` rounds, each form once in each, and the best time of each form: a busy machine makes a time
+-- longer, never shorter.
+fn :: best times Int Int Int Int => Int Int
+      best times 0 _ names place =  (names, place)
+      best times k n names place =
+        tn = time new n
+        tp = time place n
+        best times (k - 1) n (min of tn names) (min of tp place)
+
+fn :: min of Int Int => Int
+      min of a b =
+        | a <= b => a
+        | otherwise => b
+
 fn :: main => ()
       main =
-        a0 = mk (0 + 77) 0
-        b0 = mk (0 + 77) 0
-        a1 = mk (1 + 77) 0
-        b1 = mk (1 + 77) 0
-        a2 = mk (2 + 77) 0
-        b2 = mk (2 + 77) 0
-        a3 = mk (3 + 77) 0
-        b3 = mk (3 + 77) 0
-        a4 = mk (4 + 77) 0
-        b4 = mk (4 + 77) 0
-        a5 = mk (5 + 77) 0
-        b5 = mk (5 + 77) 0
-        a6 = mk (6 + 77) 0
-        b6 = mk (6 + 77) 0
-        a7 = mk (7 + 77) 0
-        b7 = mk (7 + 77) 0
-        a8 = mk (8 + 77) 0
-        b8 = mk (8 + 77) 0
-        a9 = mk (9 + 77) 0
-        b9 = mk (9 + 77) 0
-        a10 = mk (10 + 77) 0
-        b10 = mk (10 + 77) 0
-        a11 = mk (11 + 77) 0
-        b11 = mk (11 + 77) 0
-        a12 = mk (12 + 77) 0
-        b12 = mk (12 + 77) 0
-        a13 = mk (13 + 77) 0
-        b13 = mk (13 + 77) 0
-        a14 = mk (14 + 77) 0
-        b14 = mk (14 + 77) 0
-        a15 = mk (15 + 77) 0
-        b15 = mk (15 + 77) 0
-        t0 = sys time ns
-        v = bench new a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 20000 0
-        t1 = sys time ns
-        w = bench place b0 b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15 20000 0
-        t2 = sys time ns
-        echo "same words:" (v == w)
-        verdict (t1 - t0) (t2 - t1)
+        echo "same words:" ((new words 20000) == (place words 20000))
+        names, place = best times 5 20000 (1000000000000) (1000000000000)
+        verdict names place
 
 fn :: verdict Int Int => ()
       verdict names place =

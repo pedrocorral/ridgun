@@ -3350,12 +3350,18 @@ fn :: rev native instrs [RNativeInstr] [RNativeInstr] => [RNativeInstr]
       rev native instrs [] acc = acc
       rev native instrs (x:xs) acc = rev native instrs xs ([x] :: acc)
 
--- Item `idx` of the tuple in slot 1 goes to slot 2 + idx: the arguments of the call.
-fn :: build spawn unpack tuple Int Int => [RNativeInstr]
-      build spawn unpack tuple idx count =
+-- The items of the tuple in slot `from` go to the slots from `first` on, and the tuple is let go,
+-- so the slots hold the items alone when the callee gets them (FINDINGS B26, B31). Up to 1.1.64
+-- only a call given one tuple (`FUnpack2`) let it go; the dispatchers of jobs and of function
+-- values kept it until they returned, and the state an agent gives to the job of a heavy step had
+-- two holders: a step that grew it copied it at every message.
+fn :: unpack tuple ins Int Int Int => [RNativeInstr]
+      unpack tuple ins from first count =  (unpack tuple items from first 0 count) :: [NClearLocals from (from + 1)]
+
+fn :: unpack tuple items Int Int Int Int => [RNativeInstr]
+      unpack tuple items from first idx count =
         | idx >= count => []
-        | otherwise =>
-          [NTupleGet 1 idx, NStoreSlot (2 + idx)] :: (build spawn unpack tuple (idx + 1) count)
+        | otherwise => [NTupleGet from idx, NStoreSlot (first + idx)] :: (unpack tuple items from first (idx + 1) count)
 
 -- The end of a dispatcher of function values: the value names no function it has. Every function
 -- named as a value is in it (`collect disp fndefs`), so this is a fault of the compiler: the program
@@ -3386,19 +3392,19 @@ fn :: build spawn dispatch instrs [RFnEntry] (RNameMap Int) (RNameMap Bool) Int 
           build spawn dispatch instrs rest str_map disp_set (lbl + 1) (rev native instrs alternative rev_acc)
         | arity == 2 =>
           off = lookup str off str_map name
-          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl, NTupleGet 1 0, NStoreSlot 2, NTupleGet 1 1, NStoreSlot 3, NCallFn fid 2 2, NReturn, NLabel lbl]
+          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl] :: (unpack tuple ins 1 2 2) :: [NCallFn fid 2 2, NReturn, NLabel lbl]
           build spawn dispatch instrs rest str_map disp_set (lbl + 1) (rev native instrs alternative rev_acc)
         | arity == 3 =>
           off = lookup str off str_map name
           lbl2 = lbl + 1
-          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl2, NMatchTuple 1 2, NJumpIfZero lbl, NTupleGet 1 0, NStoreSlot 2, NTupleGet 1 1, NStoreSlot 5, NTupleGet 5 0, NStoreSlot 3, NTupleGet 5 1, NStoreSlot 4, NCallFn fid 2 3, NReturn, NLabel lbl, NTupleGet 1 0, NStoreSlot 2, NTupleGet 1 1, NStoreSlot 3, NTupleGet 1 2, NStoreSlot 4, NCallFn fid 2 3, NReturn, NLabel lbl2]
+          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl2, NMatchTuple 1 2, NJumpIfZero lbl, NTupleGet 1 0, NStoreSlot 2, NTupleGet 1 1, NStoreSlot 5, NClearLocals 1 2] :: (unpack tuple ins 5 3 2) :: [NCallFn fid 2 3, NReturn, NLabel lbl] :: (unpack tuple ins 1 2 3) :: [NCallFn fid 2 3, NReturn, NLabel lbl2]
           build spawn dispatch instrs rest str_map disp_set (lbl + 2) (rev native instrs alternative rev_acc)
         | arity >= 4 =>
           -- The argument is a tuple with one item for each parameter (the message of an agent
           -- of this function). There was no alternative above three parameters: the call gave ()
           -- without a word (docs/compiler/FINDINGS.md, A12). The frame has `spawn dispatch slots`.
           off = lookup str off str_map name
-          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl, NMatchTuple 1 arity, NJumpIfZero lbl] :: (build spawn unpack tuple 0 arity) :: [NCallFn fid 2 arity, NReturn, NLabel lbl]
+          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl, NMatchTuple 1 arity, NJumpIfZero lbl] :: (unpack tuple ins 1 2 arity) :: [NCallFn fid 2 arity, NReturn, NLabel lbl]
           build spawn dispatch instrs rest str_map disp_set (lbl + 1) (rev native instrs alternative rev_acc)
         | otherwise =>
           build spawn dispatch instrs rest str_map disp_set lbl rev_acc
@@ -3434,11 +3440,6 @@ fn :: build call2 unpack list Int Int => [RNativeInstr]
         | otherwise =>
           [NListHead 2, NStoreSlot (4 + idx), NListTail 2, NStoreSlot 2] :: (build call2 unpack list (idx + 1) count)
 
-fn :: build call2 unpack tuple Int Int => [RNativeInstr]
-      build call2 unpack tuple idx count =
-        | idx >= count => []
-        | otherwise =>
-          [NTupleGet 2 idx, NStoreSlot (4 + idx)] :: (build call2 unpack tuple (idx + 1) count)
 
 -- `__rg_dispatch_call2` gets (name, first argument, rest). The rest is one of:
 --   `__rg_rest__ list`  a closure call: the other arguments of the function, in a list;
@@ -3480,7 +3481,7 @@ fn :: build call2 dispatch instrs [RFnEntry] (RNameMap Int) (RNameMap Bool) (RNa
           lbl_next = lbl + 2
           lbl_list = lbl + 3
           unpack_list = build call2 unpack list 0 (arity - 1)
-          unpack_tup = build call2 unpack tuple 0 (arity - 1)
+          unpack_tup = unpack tuple ins 2 4 (arity - 1)
           alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl_next, NMoveSlot 1, NStoreSlot 3, NMatchAdt 2 (rest tag off) 11 1, NJumpIfNonZero lbl_list, NMatchAdt 2 (more tag off) 11 1, NJumpIfZero lbl_tuple, NLabel lbl_list, NAdtField 2 0, NStoreSlot 2] :: unpack_list :: [NJump lbl, NLabel lbl_tuple] :: unpack_tup :: [NLabel lbl, NCallFn fid 3 arity, NReturn, NLabel lbl_next]
           build call2 dispatch instrs rest str_map disp_set chain_set (lbl + 4) (rev native instrs alternative rev_acc)
         | otherwise =>
@@ -4585,12 +4586,6 @@ fn :: lower record updates RNativeEnv [RExpr] (RNameMap Bool) Int RNativeCode =>
         lower record updates env rest bound_locals sp st3
       lower record updates _ _ _ _ st = st
 
-fn :: build tuple unpack instrs Int Int Int => [RNativeInstr]
-      build tuple unpack instrs tup_slot count idx =
-        | idx >= count => []
-        | otherwise =>
-          [NTupleGet tup_slot idx, NStoreSlot (tup_slot + 1 + idx)] :: (build tuple unpack instrs tup_slot count (idx + 1))
-
 -- The kind of the tensors `tensor interleave` gets: that of the first one written in the list; for
 -- a list that comes from elsewhere, the kind the type checker found for the result (one per
 -- function).
@@ -4800,6 +4795,68 @@ fn :: emit indirect2 call Int Int Int Int => [RNativeInstr]
         done_lbl = plain_lbl + 1
         [NMatchTuple fn_slot 2, NJumpIfZero plain_lbl, NTupleGet fn_slot 0, NStoreSlot tmp_sp, NTupleGet fn_slot 1, NStoreSlot (tmp_sp + 1), NMakeList arg1_slot 2, NBinOp 14 (tmp_sp + 1), NStoreSlot (tmp_sp + 1), NListHead (tmp_sp + 1), NStoreSlot (tmp_sp + 2), NListTail (tmp_sp + 1), NStoreSlot (tmp_sp + 3), NMoveSlot (tmp_sp + 2), NStoreSlot (tmp_sp + 1), NMoveSlot (tmp_sp + 3), NStoreSlot (tmp_sp + 2), NMakeAdt (rest tag off) 11 (tmp_sp + 2) 1, NStoreSlot (tmp_sp + 2), NCallIndirect2 tmp_sp (tmp_sp + 1), NJump done_lbl, NLabel plain_lbl, NCallIndirect2 fn_slot arg1_slot, NLabel done_lbl]
 
+-- The state of a stateful agent goes to its step at its last mention, as any value does (FINDINGS
+-- B26, B30, B31): the pair the mailbox gave (slot sp + 5) and the pair of the state and its flag
+-- (sp + 7) are let go once their parts are read, and the state is moved into the call, so the step
+-- holds it alone and can grow it in place. Up to 1.1.64 the state was cloned with both pairs still
+-- holding it: a step that gave `held :: [i]` copied the list at every message. A step of mode 2
+-- (its form is not known before it runs) keeps a hold on the old state, which the run-time rule
+-- reads after the call; `kept_lbl` and the label after it are its two labels.
+fn :: give state ins Int Int Int Bool Int => [RNativeInstr]
+      give state ins m_slot from_slot to_slot keeps_place kept_lbl =
+        [NMatchInt m_slot 2, NJumpIfNonZero kept_lbl, NMoveSlot from_slot, NStoreSlot to_slot] :: (state place ins keeps_place from_slot) :: [NJump (kept_lbl + 1), NLabel kept_lbl, NCloneSlot from_slot, NStoreSlot to_slot, NLabel (kept_lbl + 1)]
+
+-- The state given to a job on another thread leaves `()` in its place in the payload until the
+-- job is settled (`settle step ins`); the step run here gives a new payload at once.
+fn :: state place ins Bool Int => [RNativeInstr]
+      state place ins False _ =  []
+      state place ins True slot =  [NLoadImmRaw (unit word), NStoreSlot slot]
+
+-- The job of a heavy step is settled here, and only here (FINDINGS A178): a payload whose flag is
+-- a job `(tid, handle)` (`(state, (tid, handle))`) has the job awaited, its result read by the form
+-- of the step (`step form branch`; mode 2 by the run-time rule, which looks at the old state), the
+-- reply sent on the reply channel `r_slot` tagged with the thread that sent the message, and the
+-- payload `p_slot` made `(new state, 1)`. A payload whose flag is 0 or 1 has no job and stays.
+-- `polls`: a job that is not over leaves the payload as it is and goes to `poll_lbl` (`try receive
+-- from`). Slots `b` to `b + 11` and labels `lbl` to `lbl + 4` are its own. Up to 1.1.64 send,
+-- receive and try receive each wrote this sequence, and `agent state` and `agent flush` had none:
+-- they gave the state from before the job and left it running.
+fn :: settle step ins Int Int Int Int Int Int Bool Int => [RNativeInstr]
+      settle step ins way m_slot r_slot p_slot b lbl polls poll_lbl =
+        end_lbl = lbl
+        same_lbl = lbl + 1
+        split_lbl = lbl + 2
+        save_lbl = lbl + 3
+        not_over_lbl = lbl + 4
+        ins_job = [NTupleGet p_slot 1, NStoreSlot (b + 1), NMatchInt (b + 1) 0, NJumpIfNonZero end_lbl, NMatchInt (b + 1) 1, NJumpIfNonZero end_lbl, NTupleGet p_slot 0, NStoreSlot b, NTupleGet (b + 1) 0, NStoreSlot (b + 2), NTupleGet (b + 1) 1, NStoreSlot (b + 1)]
+        ins_await = [NCallBuiltin (call number "agent_await") (b + 1) 1, NStoreSlot (b + 3)] :: (step form branch m_slot same_lbl split_lbl) :: [NMatchTuple (b + 3) 2, NJumpIfZero same_lbl, NMatchTuple b 2, NJumpIfZero split_lbl, NLabel same_lbl, NCloneSlot (b + 3), NStoreSlot (b + 4), NCloneSlot (b + 3), NStoreSlot (b + 5), NJump save_lbl, NLabel split_lbl, NTupleGet (b + 3) 0, NStoreSlot (b + 4), NTupleGet (b + 3) 1, NStoreSlot (b + 5), NLabel save_lbl]
+        ins_reply = (copy slot ins way (b + 5) (b + 10)) :: [NMoveSlot (b + 2), NStoreSlot (b + 6), NMoveSlot (b + 5), NStoreSlot (b + 7), NMakeTuple (b + 6) 2, NStoreSlot (b + 6), NCloneSlot r_slot, NStoreSlot (b + 7), NCallBuiltin (call number "chan_send") (b + 6) 2, NDropVal]
+        ins_state = [NMoveSlot (b + 4), NStoreSlot (b + 8), NLoadImmInt 1, NStoreSlot (b + 9), NMakeTuple (b + 8) 2, NStoreSlot p_slot, NClearLocals b (b + 12)]
+        ins_job :: (settle poll ins polls b not_over_lbl) :: ins_await :: ins_reply :: ins_state :: (settle end ins polls b end_lbl not_over_lbl poll_lbl)
+
+fn :: settle poll ins Bool Int Int => [RNativeInstr]
+      settle poll ins False _ _ =  []
+      settle poll ins True b not_over_lbl =  [NCloneSlot (b + 1), NStoreSlot (b + 3), NCallBuiltin (call number "agent_poll") (b + 3) 1, NAsBool, NJumpIfZero not_over_lbl]
+
+fn :: settle end ins Bool Int Int Int Int => [RNativeInstr]
+      settle end ins False _ end_lbl _ _ =  [NLabel end_lbl]
+      settle end ins True b end_lbl not_over_lbl poll_lbl =  [NJump end_lbl, NLabel not_over_lbl, NClearLocals b (b + 12), NJump poll_lbl, NLabel end_lbl]
+
+-- The labels and the slots of `emit sink flush or state`, counted from its first label and its
+-- first slot, for the callers that place what comes after it (up to 1.1.64 each caller wrote 11
+-- or 10: the drains of `main` stepped by 10 and the last label of one drain was the first of the
+-- next).
+fn :: sink flush labels => Int
+      sink flush labels =  16
+
+fn :: sink flush slots => Int
+      sink flush slots =  33
+
+-- The slots of a send to an agent, counted from its first slot: `ask` keeps its message and its
+-- agent above them. Up to 1.1.64 `ask` wrote 19 and 20, the bound of the send as it was then.
+fn :: send slots => Int
+      send slots =  32
+
 -- Reads a step result by the agent's static form; mode 2 falls through to the run-time rule.
 fn :: step form branch Int Int Int => [RNativeInstr]
       step form branch mode_slot same_lbl split_lbl =
@@ -4809,6 +4866,9 @@ fn :: emit sink state copy Bool Int Int => [RNativeInstr]
       emit sink state copy False _ _ = []
       emit sink state copy True way sp = [NCloneSlot (sp + 6), NStoreSlot (sp + 10)] :: (copy slot ins way (sp + 10) (sp + 18))
 
+-- `way`: the way of the copy of the replies of the agent, for the state `agent state` gives and for
+-- the reply of a job it settles (`settle step ins`): a stateful agent settles its job before its
+-- state is read or put back, as FR-COMP-009 point 7 asks of `agent state` and `agent flush`.
 fn :: emit sink flush or state Bool Int Int Int => [RNativeInstr]
       emit sink flush or state want_state way sp base_lbl =
         sink_lbl = base_lbl
@@ -4822,7 +4882,7 @@ fn :: emit sink flush or state Bool Int Int Int => [RNativeInstr]
         ins_open = [NTupleGet sp 0, NStoreSlot (sp + 1), NTupleGet sp 1, NStoreSlot (sp + 2), NCloneSlot (sp + 2), NStoreSlot (sp + 3), NCallBuiltin (call number "chan_recv") (sp + 3) 1, NStoreSlot (sp + 3), NTupleGet (sp + 3) 0, NStoreSlot (sp + 4), NTupleGet (sp + 3) 1, NStoreSlot (sp + 5), NLoadImmRaw (unit word), NStoreSlot (sp + 10), NMatchInt (sp + 4) 5, NJumpIfNonZero sink_lbl, NMatchInt (sp + 4) 6, NJumpIfZero st2_lbl]
         ins_unpack = [NLabel sink_lbl, NTupleGet (sp + 5) 0, NStoreSlot (sp + 6), NTupleGet (sp + 5) 1, NStoreSlot (sp + 7), NTupleGet (sp + 5) 2, NStoreSlot (sp + 8), NTupleGet (sp + 5) 3, NStoreSlot (sp + 9)]
         ins_loop = [NLabel loop_lbl, NMatchNonEmpty (sp + 7), NJumpIfZero save_lbl, NListHead (sp + 7), NStoreSlot (sp + 12), NListTail (sp + 7), NStoreSlot (sp + 7), NMatchInt (sp + 4) 5, NJumpIfZero step6_lbl] :: (emit indirect1 call (sp + 1) (sp + 12) (sp + 13) c1_lbl) :: [NDropVal, NJump loop_lbl, NLabel step6_lbl, NMoveSlot (sp + 6), NStoreSlot (sp + 11)] :: (emit indirect2 call (sp + 1) (sp + 11) (sp + 13) c2_lbl) :: [NStoreSlot (sp + 6), NJump loop_lbl]
-        ins_save = [NLabel save_lbl] :: (emit sink state copy want_state way sp) :: [NMakeTuple (sp + 6) 4, NStoreSlot (sp + 5), NMakeTuple (sp + 4) 2, NStoreSlot (sp + 3), NJump restore_lbl, NLabel st2_lbl] :: (stateful mode check (sp + 4) restore_lbl (base_lbl + 10)) :: [NTupleGet (sp + 5) 0, NStoreSlot (sp + 6)] :: (emit sink state copy want_state way sp) :: [NLabel restore_lbl, NMoveSlot (sp + 3), NStoreSlot (sp + 4), NCloneSlot (sp + 2), NStoreSlot (sp + 5), NCallBuiltin (call number "chan_send") (sp + 4) 2, NDropVal, NClearLocals sp (sp + 10), NClearLocals (sp + 11) (sp + 18), NMoveSlot (sp + 10)]
+        ins_save = [NLabel save_lbl] :: (emit sink state copy want_state way sp) :: [NMakeTuple (sp + 6) 4, NStoreSlot (sp + 5), NMakeTuple (sp + 4) 2, NStoreSlot (sp + 3), NJump restore_lbl, NLabel st2_lbl] :: (stateful mode check (sp + 4) restore_lbl (base_lbl + 10)) :: [NTupleGet sp 2, NStoreSlot (sp + 17)] :: (settle step ins way (sp + 4) (sp + 17) (sp + 5) (sp + 20) (base_lbl + 11) False 0) :: [NCloneSlot (sp + 4), NStoreSlot (sp + 6), NCloneSlot (sp + 5), NStoreSlot (sp + 7), NMakeTuple (sp + 6) 2, NStoreSlot (sp + 3), NTupleGet (sp + 5) 0, NStoreSlot (sp + 6)] :: (emit sink state copy want_state way sp) :: [NLabel restore_lbl, NMoveSlot (sp + 3), NStoreSlot (sp + 4), NCloneSlot (sp + 2), NStoreSlot (sp + 5), NCallBuiltin (call number "chan_send") (sp + 4) 2, NDropVal, NClearLocals sp (sp + 10), NClearLocals (sp + 11) (sp + 18), NMoveSlot (sp + 10)]
         ins_open :: ins_unpack :: ins_loop :: ins_save
 
 -- The way of the copy of the step of a new agent: a function of the program holds nothing; a partial
@@ -4868,14 +4928,9 @@ fn :: lower agent call RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode
         stopped_lbl = nc lbl st4
         stateful_lbl = stopped_lbl + 1
         heavy_lbl = stopped_lbl + 2
-        same_res_lbl = stopped_lbl + 3
-        split_pair_lbl = stopped_lbl + 4
-        store_state_lbl = stopped_lbl + 5
         done_lbl = stopped_lbl + 6
         stateless2_lbl = stopped_lbl + 7
         st_async_lbl = stopped_lbl + 8
-        flush_prev_lbl = stopped_lbl + 9
-        spawn_stateful_lbl = stopped_lbl + 10
         same_sync_lbl = stopped_lbl + 11
         split_sync_lbl = stopped_lbl + 12
         save_sync_lbl = stopped_lbl + 13
@@ -4892,24 +4947,27 @@ fn :: lower agent call RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode
         sink2_plain_lbl = stopped_lbl + 27
         st_mode_ok_lbl = stopped_lbl + 29
         pair_plain_lbl = stopped_lbl + 30
-        st5 = nc set lbl st4 (stopped_lbl + 32)
+        state_kept_lbl = stopped_lbl + 32
+        settle_lbl = stopped_lbl + 34
+        job_kept_lbl = stopped_lbl + 39
+        st5 = nc set lbl st4 (stopped_lbl + 41)
         ins_unpack = [NMatchTuple (sp + 1) 3, NJumpIfZero raw_chan_lbl, NTupleGet (sp + 1) 0, NStoreSlot (sp + 2), NTupleGet (sp + 1) 1, NStoreSlot (sp + 3), NTupleGet (sp + 1) 2, NStoreSlot (sp + 4), NCloneSlot (sp + 3), NStoreSlot (sp + 5), NCallBuiltin (call number "chan_recv") (sp + 5) 1, NStoreSlot (sp + 5), NTupleGet (sp + 5) 0, NStoreSlot (sp + 6), NTupleGet (sp + 5) 1, NStoreSlot (sp + 7)]
         ins_stateless = [NMatchInt (sp + 6) 1, NJumpIfZero stateless2_lbl, NCloneSlot sp, NStoreSlot (sp + 8)] :: (emit indirect1 call (sp + 2) (sp + 8) (sp + 13) call1_plain_lbl) :: [NStoreSlot (sp + 8)] :: (copy slot ins reply_way (sp + 8) (sp + 17)) :: [NCloneSlot (sp + 8), NStoreSlot (sp + 9), NCloneSlot (sp + 4), NStoreSlot (sp + 10), NCallBuiltin (call number "chan_send_tagged") (sp + 9) 2, NDropVal, NCloneSlot (sp + 5), NStoreSlot (sp + 9), NCloneSlot (sp + 3), NStoreSlot (sp + 10), NCallBuiltin (call number "chan_send") (sp + 9) 2, NDropVal, NJump done_lbl]
         -- mode 4: the pair is spread over the two operands the step still takes; the step may be a
         -- function or a closure (a partial call, a lambda with captures), as in mode 1 (FINDINGS E6)
         ins_stateless2 = [NLabel stateless2_lbl, NMatchInt (sp + 6) 4, NJumpIfZero stateful_lbl, NTupleGet sp 0, NStoreSlot (sp + 8), NTupleGet sp 1, NStoreSlot (sp + 9)] :: (emit indirect2 call (sp + 2) (sp + 8) (sp + 13) pair_plain_lbl) :: [NStoreSlot (sp + 8)] :: (copy slot ins reply_way (sp + 8) (sp + 17)) :: [NCloneSlot (sp + 8), NStoreSlot (sp + 9), NCloneSlot (sp + 4), NStoreSlot (sp + 10), NCallBuiltin (call number "chan_send_tagged") (sp + 9) 2, NDropVal, NCloneSlot (sp + 5), NStoreSlot (sp + 9), NCloneSlot (sp + 3), NStoreSlot (sp + 10), NCallBuiltin (call number "chan_send") (sp + 9) 2, NDropVal, NJump done_lbl]
-        ins_stateful = [NLabel stateful_lbl] :: (stateful mode check (sp + 6) heavy_lbl st_mode_ok_lbl) :: [NTupleGet (sp + 7) 0, NStoreSlot (sp + 8), NTupleGet (sp + 7) 1, NStoreSlot (sp + 9), NMatchInt (sp + 9) 0, NJumpIfZero st_async_lbl, NCloneSlot (sp + 8), NStoreSlot (sp + 9), NCloneSlot sp, NStoreSlot (sp + 10)] :: (emit indirect2 call (sp + 2) (sp + 9) (sp + 13) call2_plain_lbl) :: [NStoreSlot (sp + 10)] :: (step form branch (sp + 6) same_sync_lbl split_sync_lbl) :: [NMatchTuple (sp + 10) 2, NJumpIfZero same_sync_lbl, NMatchTuple (sp + 8) 2, NJumpIfZero split_sync_lbl, NLabel same_sync_lbl, NCloneSlot (sp + 10), NStoreSlot (sp + 8), NCloneSlot (sp + 10), NStoreSlot (sp + 11), NJump save_sync_lbl, NLabel split_sync_lbl, NTupleGet (sp + 10) 0, NStoreSlot (sp + 8), NTupleGet (sp + 10) 1, NStoreSlot (sp + 11), NLabel save_sync_lbl] :: (copy slot ins reply_way (sp + 11) (sp + 17)) :: [NCloneSlot (sp + 4), NStoreSlot (sp + 12), NCallBuiltin (call number "chan_send_tagged") (sp + 11) 2, NDropVal, NLoadImmInt 0, NStoreSlot (sp + 9), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 9), NCloneSlot (sp + 6), NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 8), NCloneSlot (sp + 3), NStoreSlot (sp + 9), NCallBuiltin (call number "chan_send") (sp + 8) 2, NDropVal, NJump done_lbl, NLabel st_async_lbl, NMatchInt (sp + 9) 1, NJumpIfZero flush_prev_lbl, NJump spawn_stateful_lbl, NLabel flush_prev_lbl, NTupleGet (sp + 9) 0, NStoreSlot (sp + 12), NTupleGet (sp + 9) 1, NStoreSlot (sp + 9), NCallBuiltin (call number "agent_await") (sp + 9) 1, NStoreSlot (sp + 10)] :: (step form branch (sp + 6) same_res_lbl split_pair_lbl) :: [NMatchTuple (sp + 10) 2, NJumpIfZero same_res_lbl, NMatchTuple (sp + 8) 2, NJumpIfZero split_pair_lbl, NLabel same_res_lbl, NCloneSlot (sp + 10), NStoreSlot (sp + 8), NCloneSlot (sp + 10), NStoreSlot (sp + 11), NJump store_state_lbl, NLabel split_pair_lbl, NTupleGet (sp + 10) 0, NStoreSlot (sp + 8), NTupleGet (sp + 10) 1, NStoreSlot (sp + 11), NLabel store_state_lbl] :: (copy slot ins reply_way (sp + 11) (sp + 17)) :: [NMoveSlot (sp + 12), NStoreSlot (sp + 10), NMakeTuple (sp + 10) 2, NStoreSlot (sp + 11), NCloneSlot (sp + 4), NStoreSlot (sp + 12), NCallBuiltin (call number "chan_send") (sp + 11) 2, NDropVal, NLabel spawn_stateful_lbl, NCloneSlot (sp + 8), NStoreSlot (sp + 10), NCloneSlot sp, NStoreSlot (sp + 11), NMakeTuple (sp + 10) 2, NStoreSlot (sp + 10), NCloneSlot (sp + 2), NStoreSlot (sp + 9), NCallBuiltin (call number "agent_spawn") (sp + 9) 2, NStoreSlot (sp + 10), NCallBuiltin (call number "thread_id") 0 0, NStoreSlot (sp + 9), NMakeTuple (sp + 9) 2, NStoreSlot (sp + 9), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 9), NCloneSlot (sp + 6), NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 8), NCloneSlot (sp + 3), NStoreSlot (sp + 9), NCallBuiltin (call number "chan_send") (sp + 8) 2, NDropVal, NJump done_lbl]
+        ins_stateful = [NLabel stateful_lbl] :: (stateful mode check (sp + 6) heavy_lbl st_mode_ok_lbl) :: [NTupleGet (sp + 7) 0, NStoreSlot (sp + 8), NTupleGet (sp + 7) 1, NStoreSlot (sp + 9), NMatchInt (sp + 9) 0, NJumpIfZero st_async_lbl, NCmmDropSlot (sp + 5), NCmmDropSlot (sp + 7)] :: (give state ins (sp + 6) (sp + 8) (sp + 9) False state_kept_lbl) :: [NCloneSlot sp, NStoreSlot (sp + 10)] :: (emit indirect2 call (sp + 2) (sp + 9) (sp + 13) call2_plain_lbl) :: [NStoreSlot (sp + 10)] :: (step form branch (sp + 6) same_sync_lbl split_sync_lbl) :: [NMatchTuple (sp + 10) 2, NJumpIfZero same_sync_lbl, NMatchTuple (sp + 8) 2, NJumpIfZero split_sync_lbl, NLabel same_sync_lbl, NCloneSlot (sp + 10), NStoreSlot (sp + 8), NCloneSlot (sp + 10), NStoreSlot (sp + 11), NJump save_sync_lbl, NLabel split_sync_lbl, NTupleGet (sp + 10) 0, NStoreSlot (sp + 8), NTupleGet (sp + 10) 1, NStoreSlot (sp + 11), NLabel save_sync_lbl] :: (copy slot ins reply_way (sp + 11) (sp + 17)) :: [NCloneSlot (sp + 4), NStoreSlot (sp + 12), NCallBuiltin (call number "chan_send_tagged") (sp + 11) 2, NDropVal, NLoadImmInt 0, NStoreSlot (sp + 9), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 9), NCloneSlot (sp + 6), NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 8), NCloneSlot (sp + 3), NStoreSlot (sp + 9), NCallBuiltin (call number "chan_send") (sp + 8) 2, NDropVal, NJump done_lbl, NLabel st_async_lbl] :: (settle step ins reply_way (sp + 6) (sp + 4) (sp + 7) (sp + 20) settle_lbl False 0) :: [NTupleGet (sp + 7) 0, NStoreSlot (sp + 8), NCmmDropSlot (sp + 5), NCmmDropSlot (sp + 7)] :: (give state ins (sp + 6) (sp + 8) (sp + 10) True job_kept_lbl) :: [NCloneSlot sp, NStoreSlot (sp + 11), NMakeTuple (sp + 10) 2, NStoreSlot (sp + 10), NCloneSlot (sp + 2), NStoreSlot (sp + 9), NCallBuiltin (call number "agent_spawn") (sp + 9) 2, NStoreSlot (sp + 10), NCallBuiltin (call number "thread_id") 0 0, NStoreSlot (sp + 9), NMakeTuple (sp + 9) 2, NStoreSlot (sp + 9), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 9), NCloneSlot (sp + 6), NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 8), NCloneSlot (sp + 3), NStoreSlot (sp + 9), NCallBuiltin (call number "chan_send") (sp + 8) 2, NDropVal, NJump done_lbl]
         ins_heavy = [NLabel heavy_lbl, NMatchInt (sp + 6) 3, NJumpIfZero sink_lbl, NCloneSlot (sp + 2), NStoreSlot (sp + 8), NCloneSlot sp, NStoreSlot (sp + 9), NCallBuiltin (call number "agent_spawn") (sp + 8) 2, NStoreSlot (sp + 10), NCallBuiltin (call number "thread_id") 0 0, NStoreSlot (sp + 9), NMakeTuple (sp + 9) 2, NStoreSlot (sp + 9), NMoveSlot (sp + 7), NStoreSlot (sp + 8), NMakeList (sp + 9) 1, NBinOp 14 (sp + 8), NStoreSlot (sp + 9), NLoadImmInt 3, NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 9), NCloneSlot (sp + 3), NStoreSlot (sp + 10), NCallBuiltin (call number "chan_send") (sp + 9) 2, NDropVal, NJump done_lbl]
         ins_sink = [NLabel sink_lbl, NMatchInt (sp + 6) 5, NJumpIfNonZero sink_unpack_lbl, NMatchInt (sp + 6) 6, NJumpIfZero stopped_lbl, NLabel sink_unpack_lbl, NTupleGet (sp + 7) 0, NStoreSlot (sp + 8), NTupleGet (sp + 7) 1, NStoreSlot (sp + 9), NTupleGet (sp + 7) 2, NStoreSlot (sp + 10), NTupleGet (sp + 7) 3, NStoreSlot (sp + 11), NCloneSlot (sp + 10), NStoreSlot (sp + 12), NLoadImmInt 0, NBinOp 7 (sp + 12), NAsBool, NJumpIfZero sink_exec_lbl, NWord1Len (sp + 9), NStoreSlot (sp + 12), NCloneSlot (sp + 10), NBinOp 9 (sp + 12), NAsBool, NJumpIfZero sink_enq_lbl, NMoveSlot (sp + 11), NStoreSlot (sp + 12), NLoadImmInt 1, NBinOp 0 (sp + 12), NStoreSlot (sp + 11), NJump sink_save_lbl, NLabel sink_enq_lbl, NCloneSlot sp, NStoreSlot (sp + 12), NMakeList (sp + 12) 1, NBinOp 14 (sp + 9), NStoreSlot (sp + 9), NJump sink_save_lbl, NLabel sink_exec_lbl, NMatchInt (sp + 6) 5, NJumpIfZero sink_exec6_lbl, NCloneSlot sp, NStoreSlot (sp + 12)] :: (emit indirect1 call (sp + 2) (sp + 12) (sp + 14) sink1_plain_lbl) :: [NDropVal, NJump sink_save_lbl, NLabel sink_exec6_lbl, NMoveSlot (sp + 8), NStoreSlot (sp + 12), NCloneSlot sp, NStoreSlot (sp + 13)] :: (emit indirect2 call (sp + 2) (sp + 12) (sp + 14) sink2_plain_lbl) :: [NStoreSlot (sp + 8), NLabel sink_save_lbl, NMakeTuple (sp + 8) 4, NStoreSlot (sp + 9), NMoveSlot (sp + 6), NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 8), NCloneSlot (sp + 3), NStoreSlot (sp + 9), NCallBuiltin (call number "chan_send") (sp + 8) 2, NDropVal, NJump done_lbl]
         ins_stopped = [NLabel stopped_lbl, NCloneSlot (sp + 5), NStoreSlot (sp + 9), NCloneSlot (sp + 3), NStoreSlot (sp + 10), NCallBuiltin (call number "chan_send") (sp + 9) 2, NDropVal, NJump done_lbl, NLabel raw_chan_lbl, NCloneSlot sp, NStoreSlot (sp + 8), NCloneSlot (sp + 1), NStoreSlot (sp + 9), NCallBuiltin (call number "chan_send") (sp + 8) 2, NDropVal, NLabel done_lbl, NClearLocals sp (sp + 18), NLoadImmRaw (unit word)]
-        nc emit list st5 (ins_unpack :: ins_stateless :: ins_stateless2 :: ins_stateful :: ins_heavy :: ins_sink :: ins_stopped) (sp + 19)
+        nc emit list st5 (ins_unpack :: ins_stateless :: ins_stateless2 :: ins_stateful :: ins_heavy :: ins_sink :: ins_stopped) (sp + send slots)
       -- the message and the agent are each made once, in their order, and wait in slots above those
       -- of the send: the send takes the message and one hold on the agent, the receive the other; up
       -- to 1.1.52 the agent was made again for the receive, and `ask 5 to (agent f)` sent to one
       -- agent and waited on another (FINDINGS A156)
       lower agent call env "ask_to" (msg_e:ag_e:[]) bound_locals sp st =
-        m = sp + 19
-        g = sp + 20
+        m = sp + send slots
+        g = m + 1
         st1 = lower expr env msg_e bound_locals m st
         st2 = nc emit st1 (NStoreSlot m) (m + 1)
         st3 = lower expr env ag_e bound_locals g st2
@@ -4926,19 +4984,15 @@ fn :: lower agent call RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode
         done_lbl = not_ag_lbl + 2
         check_st_lbl = not_ag_lbl + 3
         st_await_lbl = not_ag_lbl + 4
-        st_has_job_lbl = not_ag_lbl + 5
-        st_same_lbl = not_ag_lbl + 6
-        st_split_lbl = not_ag_lbl + 7
-        st_save_lbl = not_ag_lbl + 8
-        st_has_job_lbl2 = not_ag_lbl + 9
         fallback_chan_lbl = not_ag_lbl + 10
         unwrap_blk_lbl = not_ag_lbl + 11
-        st3 = nc set lbl st2 (not_ag_lbl + 13)
+        settle_lbl = not_ag_lbl + 13
+        st3 = nc set lbl st2 (not_ag_lbl + 18)
         ins_check = [NMatchTuple sp 3, NJumpIfZero not_ag_lbl, NTupleGet sp 1, NStoreSlot (sp + 1), NTupleGet sp 2, NStoreSlot sp, NCloneSlot (sp + 1), NStoreSlot (sp + 2), NCallBuiltin (call number "chan_recv") (sp + 2) 1, NStoreSlot (sp + 2), NTupleGet (sp + 2) 0, NStoreSlot (sp + 3), NTupleGet (sp + 2) 1, NStoreSlot (sp + 4), NMatchInt (sp + 3) 3, NJumpIfZero check_st_lbl, NMatchNonEmpty (sp + 4), NJumpIfZero no_job_lbl]
         ins_pop = [NCallBuiltin (call number "list_take_job") (sp + 4) 1, NStoreSlot (sp + 4), NTupleGet (sp + 4) 0, NStoreSlot (sp + 5), NTupleGet (sp + 4) 1, NStoreSlot (sp + 6), NLoadImmInt 3, NStoreSlot (sp + 7), NMoveSlot (sp + 6), NStoreSlot (sp + 8), NMakeTuple (sp + 7) 2, NStoreSlot (sp + 7), NCloneSlot (sp + 1), NStoreSlot (sp + 8), NCallBuiltin (call number "chan_send") (sp + 7) 2, NDropVal, NClearLocals sp (sp + 5), NCallBuiltin (call number "agent_await") (sp + 5) 1, NStoreSlot (sp + 5)] :: (copy slot ins reply_way (sp + 5) (sp + 13)) :: [NMoveSlot (sp + 5), NJump done_lbl]
-        ins_st = [NLabel check_st_lbl, NCloneSlot sp, NStoreSlot (sp + 5), NCallBuiltin (call number "chan_try_recv_tagged") (sp + 5) 0, NStoreSlot (sp + 5), NMatchTuple (sp + 5) 2, NJumpIfZero st_await_lbl, NMoveSlot (sp + 2), NStoreSlot (sp + 7), NCloneSlot (sp + 1), NStoreSlot (sp + 8), NCallBuiltin (call number "chan_send") (sp + 7) 2, NDropVal, NTupleGet (sp + 5) 1, NStoreSlot (sp + 6), NClearLocals sp (sp + 6), NMoveSlot (sp + 6), NJump done_lbl, NLabel st_await_lbl] :: (stateful mode check (sp + 3) fallback_chan_lbl (not_ag_lbl + 12)) :: [NTupleGet (sp + 4) 0, NStoreSlot (sp + 5), NTupleGet (sp + 4) 1, NStoreSlot (sp + 6), NMatchInt (sp + 6) 0, NJumpIfZero st_has_job_lbl, NJump fallback_chan_lbl, NLabel st_has_job_lbl, NMatchInt (sp + 6) 1, NJumpIfZero st_has_job_lbl2, NJump fallback_chan_lbl, NLabel st_has_job_lbl2, NTupleGet (sp + 6) 0, NStoreSlot (sp + 10), NTupleGet (sp + 6) 1, NStoreSlot (sp + 6), NCallBuiltin (call number "agent_await") (sp + 6) 1, NStoreSlot (sp + 7)] :: (step form branch (sp + 3) st_same_lbl st_split_lbl) :: [NMatchTuple (sp + 7) 2, NJumpIfZero st_same_lbl, NMatchTuple (sp + 5) 2, NJumpIfZero st_split_lbl, NLabel st_same_lbl, NCloneSlot (sp + 7), NStoreSlot (sp + 8), NCloneSlot (sp + 7), NStoreSlot (sp + 9), NJump st_save_lbl, NLabel st_split_lbl, NTupleGet (sp + 7) 0, NStoreSlot (sp + 8), NTupleGet (sp + 7) 1, NStoreSlot (sp + 9), NLabel st_save_lbl] :: (copy slot ins reply_way (sp + 9) (sp + 13)) :: [NMoveSlot (sp + 9), NStoreSlot (sp + 11), NMakeTuple (sp + 10) 2, NStoreSlot (sp + 10), NCloneSlot sp, NStoreSlot (sp + 11), NCallBuiltin (call number "chan_send") (sp + 10) 2, NDropVal, NLoadImmInt 1, NStoreSlot (sp + 9), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 9), NCloneSlot (sp + 3), NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 2), NLabel fallback_chan_lbl, NCloneSlot sp, NStoreSlot (sp + 5), NCallBuiltin (call number "chan_try_recv_tagged") (sp + 5) 1, NStoreSlot (sp + 5), NMatchTuple (sp + 5) 2, NJumpIfZero no_job_lbl, NMoveSlot (sp + 2), NStoreSlot (sp + 7), NCloneSlot (sp + 1), NStoreSlot (sp + 8), NCallBuiltin (call number "chan_send") (sp + 7) 2, NDropVal, NTupleGet (sp + 5) 1, NStoreSlot (sp + 6), NClearLocals sp (sp + 6), NMoveSlot (sp + 6), NJump done_lbl]
+        ins_st = [NLabel check_st_lbl, NCloneSlot sp, NStoreSlot (sp + 5), NCallBuiltin (call number "chan_try_recv_tagged") (sp + 5) 0, NStoreSlot (sp + 5), NMatchTuple (sp + 5) 2, NJumpIfZero st_await_lbl, NMoveSlot (sp + 2), NStoreSlot (sp + 7), NCloneSlot (sp + 1), NStoreSlot (sp + 8), NCallBuiltin (call number "chan_send") (sp + 7) 2, NDropVal, NTupleGet (sp + 5) 1, NStoreSlot (sp + 6), NClearLocals sp (sp + 6), NMoveSlot (sp + 6), NJump done_lbl, NLabel st_await_lbl] :: (stateful mode check (sp + 3) fallback_chan_lbl (not_ag_lbl + 12)) :: (settle step ins reply_way (sp + 3) sp (sp + 4) (sp + 15) settle_lbl False 0) :: [NCloneSlot (sp + 3), NStoreSlot (sp + 8), NCloneSlot (sp + 4), NStoreSlot (sp + 9), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 2), NLabel fallback_chan_lbl, NCloneSlot sp, NStoreSlot (sp + 5), NCallBuiltin (call number "chan_try_recv_tagged") (sp + 5) 1, NStoreSlot (sp + 5), NMatchTuple (sp + 5) 2, NJumpIfZero no_job_lbl, NMoveSlot (sp + 2), NStoreSlot (sp + 7), NCloneSlot (sp + 1), NStoreSlot (sp + 8), NCallBuiltin (call number "chan_send") (sp + 7) 2, NDropVal, NTupleGet (sp + 5) 1, NStoreSlot (sp + 6), NClearLocals sp (sp + 6), NMoveSlot (sp + 6), NJump done_lbl]
         ins_no_job = [NLabel no_job_lbl, NMoveSlot (sp + 2), NStoreSlot (sp + 7), NCloneSlot (sp + 1), NStoreSlot (sp + 8), NCallBuiltin (call number "chan_send") (sp + 7) 2, NDropVal, NClearLocals (sp + 1) (sp + 13), NCallBuiltin (call number "chan_recv") sp 1, NStoreSlot sp, NMatchTuple sp 2, NJumpIfZero unwrap_blk_lbl, NTupleGet sp 1, NStoreSlot (sp + 1), NClearLocals sp (sp + 1), NMoveSlot (sp + 1), NJump done_lbl, NLabel unwrap_blk_lbl, NMoveSlot sp, NJump done_lbl, NLabel not_ag_lbl, NCallBuiltin (call number "chan_recv") sp 1, NLabel done_lbl]
-        nc emit list st3 (ins_check :: ins_pop :: ins_st :: ins_no_job) (sp + 15)
+        nc emit list st3 (ins_check :: ins_pop :: ins_st :: ins_no_job) (sp + 27)
       lower agent call env "try_receive_from" (target_e:[]) bound_locals sp st =
         reply_way = cross way env "reply" target_e
         st1 = lower expr env target_e bound_locals sp st
@@ -4950,37 +5004,33 @@ fn :: lower agent call RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode
         done_lbl = not_ag_lbl + 4
         try_st_lbl = not_ag_lbl + 5
         try_st_poll_lbl = not_ag_lbl + 6
-        try_st_has_job_lbl = not_ag_lbl + 7
-        try_st_same_lbl = not_ag_lbl + 8
-        try_st_split_lbl = not_ag_lbl + 9
-        try_st_save_lbl = not_ag_lbl + 10
-        try_st_has_job_lbl2 = not_ag_lbl + 11
         try_fallback_lbl = not_ag_lbl + 12
-        st3 = nc set lbl st2 (not_ag_lbl + 14)
+        settle_lbl = not_ag_lbl + 14
+        st3 = nc set lbl st2 (not_ag_lbl + 19)
         ok_off = env str off env "Ok"
         some_off = env str off env "Some"
         none_off = env str off env "Nothing"
         ins_check = [NMatchTuple sp 3, NJumpIfZero not_ag_lbl, NTupleGet sp 1, NStoreSlot (sp + 1), NTupleGet sp 2, NStoreSlot sp, NCloneSlot (sp + 1), NStoreSlot (sp + 2), NCallBuiltin (call number "chan_recv") (sp + 2) 1, NStoreSlot (sp + 2), NTupleGet (sp + 2) 0, NStoreSlot (sp + 3), NTupleGet (sp + 2) 1, NStoreSlot (sp + 4), NMatchInt (sp + 3) 3, NJumpIfZero try_st_lbl, NMatchNonEmpty (sp + 4), NJumpIfZero not_ready_lbl, NCallBuiltin (call number "list_take_job") (sp + 4) 1, NStoreSlot (sp + 4), NTupleGet (sp + 4) 0, NStoreSlot (sp + 5), NTupleGet (sp + 4) 1, NStoreSlot (sp + 6), NCloneSlot (sp + 5), NStoreSlot (sp + 7), NCallBuiltin (call number "agent_poll") (sp + 7) 1, NAsBool, NJumpIfZero not_ready_lbl]
         ins_ready = [NLoadImmInt 3, NStoreSlot (sp + 7), NMoveSlot (sp + 6), NStoreSlot (sp + 8), NMakeTuple (sp + 7) 2, NStoreSlot (sp + 7), NCloneSlot (sp + 1), NStoreSlot (sp + 8), NCallBuiltin (call number "chan_send") (sp + 7) 2, NDropVal, NCallBuiltin (call number "agent_await") (sp + 5) 1, NStoreSlot (sp + 5)] :: (copy slot ins reply_way (sp + 5) (sp + 13)) :: [NMakeAdt some_off 4 (sp + 5) 1, NStoreSlot (sp + 5), NClearLocals sp (sp + 5), NMoveSlot (sp + 5), NJump done_lbl]
-        ins_try_st = [NLabel try_st_lbl, NCloneSlot sp, NStoreSlot (sp + 5), NCallBuiltin (call number "chan_try_recv_tagged") (sp + 5) 0, NStoreSlot (sp + 5), NMatchTuple (sp + 5) 2, NJumpIfZero try_st_poll_lbl, NMoveSlot (sp + 2), NStoreSlot (sp + 7), NCloneSlot (sp + 1), NStoreSlot (sp + 8), NCallBuiltin (call number "chan_send") (sp + 7) 2, NDropVal, NTupleGet (sp + 5) 1, NStoreSlot (sp + 6), NMakeAdt some_off 4 (sp + 6) 1, NStoreSlot (sp + 6), NClearLocals sp (sp + 6), NMoveSlot (sp + 6), NJump done_lbl, NLabel try_st_poll_lbl] :: (stateful mode check (sp + 3) try_fallback_lbl (not_ag_lbl + 13)) :: [NTupleGet (sp + 4) 0, NStoreSlot (sp + 5), NTupleGet (sp + 4) 1, NStoreSlot (sp + 6), NMatchInt (sp + 6) 0, NJumpIfZero try_st_has_job_lbl, NJump try_fallback_lbl, NLabel try_st_has_job_lbl, NMatchInt (sp + 6) 1, NJumpIfZero try_st_has_job_lbl2, NJump try_fallback_lbl, NLabel try_st_has_job_lbl2, NTupleGet (sp + 6) 0, NStoreSlot (sp + 10), NTupleGet (sp + 6) 1, NStoreSlot (sp + 6), NCloneSlot (sp + 6), NStoreSlot (sp + 7), NCallBuiltin (call number "agent_poll") (sp + 7) 1, NAsBool, NJumpIfZero not_ready_lbl, NCallBuiltin (call number "agent_await") (sp + 6) 1, NStoreSlot (sp + 7)] :: (step form branch (sp + 3) try_st_same_lbl try_st_split_lbl) :: [NMatchTuple (sp + 7) 2, NJumpIfZero try_st_same_lbl, NMatchTuple (sp + 5) 2, NJumpIfZero try_st_split_lbl, NLabel try_st_same_lbl, NCloneSlot (sp + 7), NStoreSlot (sp + 8), NCloneSlot (sp + 7), NStoreSlot (sp + 9), NJump try_st_save_lbl, NLabel try_st_split_lbl, NTupleGet (sp + 7) 0, NStoreSlot (sp + 8), NTupleGet (sp + 7) 1, NStoreSlot (sp + 9), NLabel try_st_save_lbl] :: (copy slot ins reply_way (sp + 9) (sp + 13)) :: [NMoveSlot (sp + 9), NStoreSlot (sp + 11), NMakeTuple (sp + 10) 2, NStoreSlot (sp + 10), NCloneSlot sp, NStoreSlot (sp + 11), NCallBuiltin (call number "chan_send") (sp + 10) 2, NDropVal, NLoadImmInt 1, NStoreSlot (sp + 9), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 9), NCloneSlot (sp + 3), NStoreSlot (sp + 8), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 2), NLabel try_fallback_lbl, NCloneSlot sp, NStoreSlot (sp + 5), NCallBuiltin (call number "chan_try_recv_tagged") (sp + 5) 1, NStoreSlot (sp + 5), NMatchTuple (sp + 5) 2, NJumpIfZero not_ready_lbl, NMoveSlot (sp + 2), NStoreSlot (sp + 7), NCloneSlot (sp + 1), NStoreSlot (sp + 8), NCallBuiltin (call number "chan_send") (sp + 7) 2, NDropVal, NTupleGet (sp + 5) 1, NStoreSlot (sp + 6), NMakeAdt some_off 4 (sp + 6) 1, NStoreSlot (sp + 6), NClearLocals sp (sp + 6), NMoveSlot (sp + 6), NJump done_lbl]
+        ins_try_st = [NLabel try_st_lbl, NCloneSlot sp, NStoreSlot (sp + 5), NCallBuiltin (call number "chan_try_recv_tagged") (sp + 5) 0, NStoreSlot (sp + 5), NMatchTuple (sp + 5) 2, NJumpIfZero try_st_poll_lbl, NMoveSlot (sp + 2), NStoreSlot (sp + 7), NCloneSlot (sp + 1), NStoreSlot (sp + 8), NCallBuiltin (call number "chan_send") (sp + 7) 2, NDropVal, NTupleGet (sp + 5) 1, NStoreSlot (sp + 6), NMakeAdt some_off 4 (sp + 6) 1, NStoreSlot (sp + 6), NClearLocals sp (sp + 6), NMoveSlot (sp + 6), NJump done_lbl, NLabel try_st_poll_lbl] :: (stateful mode check (sp + 3) try_fallback_lbl (not_ag_lbl + 13)) :: (settle step ins reply_way (sp + 3) sp (sp + 4) (sp + 15) settle_lbl True not_ready_lbl) :: [NCloneSlot (sp + 3), NStoreSlot (sp + 8), NCloneSlot (sp + 4), NStoreSlot (sp + 9), NMakeTuple (sp + 8) 2, NStoreSlot (sp + 2), NLabel try_fallback_lbl, NCloneSlot sp, NStoreSlot (sp + 5), NCallBuiltin (call number "chan_try_recv_tagged") (sp + 5) 1, NStoreSlot (sp + 5), NMatchTuple (sp + 5) 2, NJumpIfZero not_ready_lbl, NMoveSlot (sp + 2), NStoreSlot (sp + 7), NCloneSlot (sp + 1), NStoreSlot (sp + 8), NCallBuiltin (call number "chan_send") (sp + 7) 2, NDropVal, NTupleGet (sp + 5) 1, NStoreSlot (sp + 6), NMakeAdt some_off 4 (sp + 6) 1, NStoreSlot (sp + 6), NClearLocals sp (sp + 6), NMoveSlot (sp + 6), NJump done_lbl]
         ins_not_ready = [NLabel not_ready_lbl, NMoveSlot (sp + 2), NStoreSlot (sp + 7), NCloneSlot (sp + 1), NStoreSlot (sp + 8), NCallBuiltin (call number "chan_send") (sp + 7) 2, NDropVal, NClearLocals sp (sp + 13), NLoadAdt0 none_off 7, NJump done_lbl]
         ins_chan = [NLabel no_job_lbl, NMoveSlot (sp + 2), NStoreSlot (sp + 7), NCloneSlot (sp + 1), NStoreSlot (sp + 8), NCallBuiltin (call number "chan_send") (sp + 7) 2, NDropVal, NClearLocals (sp + 1) (sp + 13), NLabel not_ag_lbl, NCallBuiltin (call number "chan_try_recv") sp 1, NStoreSlot sp, NMatchAdt sp ok_off 2 1, NJumpIfZero chan_none_lbl, NAdtField sp 0, NStoreSlot (sp + 1), NMakeAdt some_off 4 (sp + 1) 1, NStoreSlot (sp + 1), NClearLocals sp (sp + 1), NMoveSlot (sp + 1), NJump done_lbl, NLabel chan_none_lbl, NClearLocals sp (sp + 2), NLoadAdt0 none_off 7, NLabel done_lbl]
-        nc emit list st3 (ins_check :: ins_ready :: ins_try_st :: ins_not_ready :: ins_chan) (sp + 15)
+        nc emit list st3 (ins_check :: ins_ready :: ins_try_st :: ins_not_ready :: ins_chan) (sp + 27)
       lower agent call env "stop" (ag_e:[]) bound_locals sp st =
         st1 = lower expr env ag_e bound_locals sp st
         flush_lbl = nc lbl st1
-        no_jobs_lbl = flush_lbl + 11
+        no_jobs_lbl = flush_lbl + sink flush labels
         loop_lbl = no_jobs_lbl + 1
         st_stop_lbl = no_jobs_lbl + 2
         st_stop_await_lbl = no_jobs_lbl + 3
         st_stop_await_lbl2 = no_jobs_lbl + 4
         st2 = nc set lbl st1 (no_jobs_lbl + 6)
-        ins_flush = [NStoreSlot sp, NCloneSlot sp, NStoreSlot (sp + 1)] :: (emit sink flush or state False 0 (sp + 1) flush_lbl) :: [NDropVal]
+        ins_flush = [NStoreSlot sp, NCloneSlot sp, NStoreSlot (sp + 1)] :: (emit sink flush or state False (cross way env "reply" ag_e) (sp + 1) flush_lbl) :: [NDropVal]
         ins_open = [NTupleGet sp 1, NStoreSlot (sp + 1), NCloneSlot (sp + 1), NStoreSlot (sp + 2), NCallBuiltin (call number "chan_recv") (sp + 2) 1, NStoreSlot (sp + 2), NTupleGet (sp + 2) 0, NStoreSlot (sp + 3), NTupleGet (sp + 2) 1, NStoreSlot (sp + 4), NMatchInt (sp + 3) 3, NJumpIfZero st_stop_lbl]
         ins_loop = [NLabel loop_lbl, NMatchNonEmpty (sp + 4), NJumpIfZero no_jobs_lbl, NListHead (sp + 4), NStoreSlot (sp + 5), NListTail (sp + 4), NStoreSlot (sp + 4), NTupleGet (sp + 5) 1, NStoreSlot (sp + 5), NCallBuiltin (call number "agent_await") (sp + 5) 1, NDropVal, NJump loop_lbl]
         ins_st_stop = [NLabel st_stop_lbl] :: (stateful mode check (sp + 3) no_jobs_lbl (no_jobs_lbl + 5)) :: [NTupleGet (sp + 4) 1, NStoreSlot (sp + 5), NMatchInt (sp + 5) 0, NJumpIfZero st_stop_await_lbl, NJump no_jobs_lbl, NLabel st_stop_await_lbl, NMatchInt (sp + 5) 1, NJumpIfZero st_stop_await_lbl2, NJump no_jobs_lbl, NLabel st_stop_await_lbl2, NTupleGet (sp + 5) 1, NStoreSlot (sp + 5), NCallBuiltin (call number "agent_await") (sp + 5) 1, NDropVal]
         ins_close = [NLabel no_jobs_lbl, NLoadImmInt 0, NStoreSlot (sp + 2), NLoadImmInt 0, NStoreSlot (sp + 3), NMakeTuple (sp + 2) 2, NStoreSlot (sp + 2), NCloneSlot (sp + 1), NStoreSlot (sp + 3), NCallBuiltin (call number "chan_send") (sp + 2) 2, NDropVal, NClearLocals sp (sp + 19), NLoadImmRaw (unit word)]
-        nc emit list st2 (ins_flush :: ins_open :: ins_loop :: ins_st_stop :: ins_close) (sp + 19)
+        nc emit list st2 (ins_flush :: ins_open :: ins_loop :: ins_st_stop :: ins_close) (sp + 1 + sink flush slots)
       lower agent call env "agent_alive" (ag_e:[]) bound_locals sp st =
         alive_lbl = nc lbl st
         done_lbl = alive_lbl + 1
@@ -4998,15 +5048,15 @@ fn :: lower agent call RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode
       lower agent call env "agent_flush" (ag_e:[]) bound_locals sp st =
         st1 = lower expr env ag_e bound_locals sp st
         base_lbl = nc lbl st1
-        st2 = nc set lbl st1 (base_lbl + 11)
-        ins = [NStoreSlot sp] :: (emit sink flush or state False 0 sp base_lbl)
-        nc emit list st2 ins (sp + 18)
+        st2 = nc set lbl st1 (base_lbl + sink flush labels)
+        ins = [NStoreSlot sp] :: (emit sink flush or state False (cross way env "reply" ag_e) sp base_lbl)
+        nc emit list st2 ins (sp + sink flush slots)
       lower agent call env "agent_state" (ag_e:[]) bound_locals sp st =
         st1 = lower expr env ag_e bound_locals sp st
         base_lbl = nc lbl st1
-        st2 = nc set lbl st1 (base_lbl + 11)
+        st2 = nc set lbl st1 (base_lbl + sink flush labels)
         ins = [NStoreSlot sp] :: (emit sink flush or state True (cross way env "reply" ag_e) sp base_lbl)
-        nc emit list st2 ins (sp + 20)
+        nc emit list st2 ins (sp + sink flush slots)
       lower agent call _ _ _ _ _ st = st
 
 fn :: lower make one dim tensor RNativeEnv RExpr RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
@@ -6306,8 +6356,8 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
         arity = max int (env fn arity env fn_target) 2
         off = env str off env fn_target
         slen = str len fn_target
-        unpack_ins = build tuple unpack instrs sp arity 0
-        ins_list = [NStoreSlot sp, NMatchTuple sp arity, NJumpIfZero part_lbl] :: unpack_ins :: [NClearLocals sp (sp + 1), NCallFn fid (sp + 1) arity, NJump done_lbl, NLabel part_lbl, NMoveSlot sp, NStoreSlot (sp + 1), NMakeList (sp + 1) 1, NStoreSlot (sp + 1), NLoadStrLit off slen, NStoreSlot sp, NMakeTuple sp 2, NLabel done_lbl]
+        unpack_ins = unpack tuple ins sp (sp + 1) arity
+        ins_list = [NStoreSlot sp, NMatchTuple sp arity, NJumpIfZero part_lbl] :: unpack_ins :: [NCallFn fid (sp + 1) arity, NJump done_lbl, NLabel part_lbl, NMoveSlot sp, NStoreSlot (sp + 1), NMakeList (sp + 1) 1, NStoreSlot (sp + 1), NLoadStrLit off slen, NStoreSlot sp, NMakeTuple sp 2, NLabel done_lbl]
         nc emit list st1 ins_list (sp + arity + 2)
       lower expr env (EForm FTable (e:[])) bound_locals sp st =
         lower expr env e bound_locals sp st
@@ -7706,13 +7756,13 @@ fn :: build sink drain instrs [String] (RNameMap Int) Int => [RNativeInstr]
       build sink drain instrs [] _ _ = []
       build sink drain instrs (name:rest) fn_id_map lbl_base =
         fid = lookup fn id map fn_id_map name
-        [NCallFn fid 1 0, NStoreSlot 1] :: (emit sink flush or state False 0 1 lbl_base) :: [NDropVal] :: (build sink drain instrs rest fn_id_map (lbl_base + 10))
+        [NCallFn fid 1 0, NStoreSlot 1] :: (emit sink flush or state False 2 1 lbl_base) :: [NDropVal] :: (build sink drain instrs rest fn_id_map (lbl_base + sink flush labels))
 
 fn :: build main wrapper with drains Int [String] (RNameMap Int) => RNativeFn
       build main wrapper with drains entry_fid [] _ =
         NativeFn (entry fid) "__rg_entry_main" 0 2 [NCallFn entry_fid 0 (0 - 1), NReturn]
       build main wrapper with drains entry_fid names fn_id_map =
-        NativeFn (entry fid) "__rg_entry_main" 0 20 ([NCallFn entry_fid 0 (0 - 1), NStoreSlot 0] :: (build sink drain instrs names fn_id_map 1) :: [NMoveSlot 0, NReturn])
+        NativeFn (entry fid) "__rg_entry_main" 0 (1 + sink flush slots) ([NCallFn entry_fid 0 (0 - 1), NStoreSlot 0] :: (build sink drain instrs names fn_id_map 1) :: [NMoveSlot 0, NReturn])
 
 -- An `idem ::` function without arguments that gives a sink agent is the agent of the whole
 -- program (FR-COMP-035 point 2): when `main` ends, its messages are handled before the program

@@ -1,6 +1,6 @@
 -- @tests TS-COMP-037
 -- aspect: speed, neighbours
--- case: three million writes of a `mut` field in place (`c.total = …`) take no more time than three million new records made with `with`, and give the same total. Measured on 1.0.103: 41 against 87 ms (LLVM), 114 against 136 ms (x86-64 encoder)
+-- case: three million writes of a `mut` field in place (`c.total = …`) take no more time than three million new records made with `with`, and give the same total. Measured on 1.0.103: 41 against 87 ms (LLVM), 114 against 136 ms (x86-64 encoder). Each form runs five times, the two in turn, and the best time of each is compared: one run of each let the load decide (tests/README.md)
 -- source: FR-COMP-037 point 2 (no copy is made)
 -- expect-output:
 --   same: True
@@ -18,17 +18,42 @@ fn :: bump with Counter Int => Int
       bump with c 0 = total c
       bump with c k = bump with (c with total = (total c) + k) (k - 1)
 
+fn :: run made => Int Int
+      run made =
+        t0 = sys time ns
+        v = bump with (Counter 0 "a") 3000000
+        t1 = sys time ns
+        d = t1 - t0
+        (v, d)
+
+fn :: run place => Int Int
+      run place =
+        t0 = sys time ns
+        v = bump place (Counter 0 "b") 3000000
+        t1 = sys time ns
+        d = t1 - t0
+        (v, d)
+
+fn :: smaller Int Int => Int
+      smaller x y =
+        | x <= y => x
+        | otherwise => y
+
+-- Each form runs five times, the two in turn, and the best time of each is compared: a busy
+-- machine makes a time longer, never shorter (tests/README.md, a case that says two forms cost
+-- the same).
+fn :: rounds Int Int Int Bool => Int Int Bool
+      rounds 0 best_made best_place same =  best_made, best_place, same
+      rounds k best_made best_place same =
+        a, t1 = run made
+        b, t2 = run place
+        rounds (k - 1) (smaller best_made t1) (smaller best_place t2) (same and a == b)
+
 fn :: main => ()
       main =
-        a = Counter 0 "a"
-        b = Counter 0 "b"
-        t0 = sys time ns
-        x = bump with a 3000000
-        t1 = sys time ns
-        y = bump place b 3000000
-        t2 = sys time ns
-        echo "same:" (x == y)
-        verdict (t1 - t0) (t2 - t1)
+        made, place, same = rounds 5 1000000000000000 1000000000000000 True
+        echo "same:" same
+        verdict made place
 
 fn :: verdict Int Int => ()
       verdict with_ns place_ns =

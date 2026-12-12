@@ -1,0 +1,30 @@
+-- @tests TS-COMP-009
+-- aspect: result, neighbours
+-- needs-threads
+-- case: `agent flush` on a stateful agent whose step is heavy waits for the job of the last message, so what the step prints is printed before the line after the flush, every time; a second flush with nothing left to wait for gives at once. Up to 1.1.64 the flush left the job running: the line after the flush came first, `agent state` gave 0, the state before the job, and the step printed last (FINDINGS A178)
+-- source: FR-COMP-009 points 6 and 7 (no criterion states it); FINDINGS A178
+-- expect-output:
+--   step 7
+--   after the flush
+--   7
+
+fn :: weight Int => Int
+      weight i =
+        t = Tensor [1.0, 2.0, 3.0]
+        u = t_k * 2.0
+        i + (real to int (tensor sum u)) - 12
+
+fn :: keep Int Int => Int Int
+      keep total i =
+        echo "step" (weight i)
+        (total + i, total + i)
+
+fn :: main => ()
+      main =
+        ag = agent keep 0
+        send 7 to ag
+        agent flush ag
+        echo "after the flush"
+        agent flush ag
+        echo (agent state ag)
+        stop ag

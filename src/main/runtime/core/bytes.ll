@@ -1729,6 +1729,89 @@ ok:
 
 ; ── Dispatch ─────────────────────────────────────────────────
 
+; 167 (k, t1, .., tn-1): the first k tensors are those a loop writes in place,
+; the others those it reads. True when each tensor written is on a block of
+; elements of its own among all that are listed (two tensors that are only
+; read may share one). One question for a loop of several statements
+; (FR-COMP-031 AC-37, ADR-0020 "As built (1.0.95)"). The tensors are lent:
+; their slots are emptied here, not dropped. The block of each tensor listed is
+; read once into %wblk (0 for a value that is no tensor); then each tensor written
+; is compared with those after it, a number with a number. Up to 1.1.64 the block
+; of the second tensor of each pair was read again for every pair: with sixteen
+; tensors written (120 pairs) a question took 2 312 instructions, 1 324 from
+; 1.1.65, and ten double rounds of ChaCha20 written in place took 1.13 times the
+; same rounds with new names on LLVM, 1.06 times from 1.1.65 (FINDINGS B32).
+define i64 @rg_write_apart(i64 %slots, i64 %n) {
+entry:
+  %wblk = alloca i64, i64 %n, align 8
+  %k167v = call i64 @rg_slot_at(i64 %slots, i64 0)
+  %k167 = call i64 @rg_int_arg(i64 %k167v)
+  br label %wb_l
+wb_l:
+  %wl = phi i64 [ 1, %entry ], [ %wl1, %wb_lnext ]
+  %wlmore = icmp slt i64 %wl, %n
+  br i1 %wlmore, label %wb_lbody, label %wa_i
+wb_lbody:
+  %wlv = call i64 @rg_slot_at(i64 %slots, i64 %wl)
+  %wlt = call i1 @rg_has_tag(i64 %wlv, i64 5)
+  br i1 %wlt, label %wb_ltensor, label %wb_lnext
+wb_ltensor:
+  %wld = call i64 @rg_w2(i64 %wlv)
+  br label %wb_lnext
+wb_lnext:
+  %wlb = phi i64 [ %wld, %wb_ltensor ], [ 0, %wb_lbody ]
+  %wlp = getelementptr inbounds i64, ptr %wblk, i64 %wl
+  store i64 %wlb, ptr %wlp, align 8
+  %wl1 = add i64 %wl, 1
+  br label %wb_l
+wa_i:
+  %wi = phi i64 [ 1, %wb_l ], [ %wi1, %wa_inext ]
+  %wimore = icmp sle i64 %wi, %k167
+  br i1 %wimore, label %wa_ibody, label %wa_yes
+wa_ibody:
+  %wap = getelementptr inbounds i64, ptr %wblk, i64 %wi
+  %wad = load i64, ptr %wap, align 8
+  %wat = icmp ne i64 %wad, 0
+  br i1 %wat, label %wa_j0, label %wa_inext
+wa_j0:
+  %wj0 = add i64 %wi, 1
+  br label %wa_j
+wa_j:
+  %wj = phi i64 [ %wj0, %wa_j0 ], [ %wj1, %wa_jnext ]
+  %wjmore = icmp slt i64 %wj, %n
+  br i1 %wjmore, label %wa_cmp, label %wa_inext
+wa_cmp:
+  %wbp = getelementptr inbounds i64, ptr %wblk, i64 %wj
+  %wbd = load i64, ptr %wbp, align 8
+  %wsame = icmp eq i64 %wad, %wbd
+  br i1 %wsame, label %wa_no, label %wa_jnext
+wa_jnext:
+  %wj1 = add i64 %wj, 1
+  br label %wa_j
+wa_inext:
+  %wi1 = add i64 %wi, 1
+  br label %wa_i
+wa_yes:
+  br label %wa_clear
+wa_no:
+  br label %wa_clear
+wa_clear:
+  %wres = phi i64 [ 6, %wa_yes ], [ 2, %wa_no ]
+  br label %wa_c
+wa_c:
+  %wc = phi i64 [ 1, %wa_clear ], [ %wc1, %wa_cbody ]
+  %wcmore = icmp slt i64 %wc, %n
+  br i1 %wcmore, label %wa_cbody, label %wa_done
+wa_cbody:
+  %wco = shl i64 %wc, 3
+  %wca = add i64 %slots, %wco
+  call void @rg_st(i64 %wca, i64 0)
+  %wc1 = add i64 %wc, 1
+  br label %wa_c
+wa_done:
+  ret i64 %wres
+}
+
 define i64 @rg_builtin_bytes(i64 %id, i64 %slots, i64 %n) {
 entry:
   switch i64 %id, label %none [ i64 103, label %crc
@@ -1818,63 +1901,7 @@ rowsget:
   call void @rg_drop_slots(i64 %slots, i64 %n)
   ret i64 %g164
 wapart:
-  ; 167 (k, t1, .., tn-1): the first k tensors are those a loop writes in place,
-  ; the others those it reads. True when each tensor written is on a block of
-  ; elements of its own among all that are listed (two tensors that are only
-  ; read may share one). One question for a loop of several statements
-  ; (FR-COMP-031 AC-37, ADR-0020 "As built (1.0.95)"). The tensors are lent:
-  ; their slots are emptied here, not dropped.
-  %k167v = call i64 @rg_slot_at(i64 %slots, i64 0)
-  %k167 = call i64 @rg_int_arg(i64 %k167v)
-  br label %wa_i
-wa_i:
-  %wi = phi i64 [ 1, %wapart ], [ %wi1, %wa_inext ]
-  %wimore = icmp sle i64 %wi, %k167
-  br i1 %wimore, label %wa_ibody, label %wa_yes
-wa_ibody:
-  %wa = call i64 @rg_slot_at(i64 %slots, i64 %wi)
-  %wat = call i1 @rg_has_tag(i64 %wa, i64 5)
-  br i1 %wat, label %wa_j0, label %wa_inext
-wa_j0:
-  %wad = call i64 @rg_w2(i64 %wa)
-  %wj0 = add i64 %wi, 1
-  br label %wa_j
-wa_j:
-  %wj = phi i64 [ %wj0, %wa_j0 ], [ %wj1, %wa_jnext ]
-  %wjmore = icmp slt i64 %wj, %n
-  br i1 %wjmore, label %wa_jbody, label %wa_inext
-wa_jbody:
-  %wb = call i64 @rg_slot_at(i64 %slots, i64 %wj)
-  %wbt = call i1 @rg_has_tag(i64 %wb, i64 5)
-  br i1 %wbt, label %wa_cmp, label %wa_jnext
-wa_cmp:
-  %wbd = call i64 @rg_w2(i64 %wb)
-  %wsame = icmp eq i64 %wad, %wbd
-  br i1 %wsame, label %wa_no, label %wa_jnext
-wa_jnext:
-  %wj1 = add i64 %wj, 1
-  br label %wa_j
-wa_inext:
-  %wi1 = add i64 %wi, 1
-  br label %wa_i
-wa_yes:
-  br label %wa_clear
-wa_no:
-  br label %wa_clear
-wa_clear:
-  %wres = phi i64 [ 6, %wa_yes ], [ 2, %wa_no ]
-  br label %wa_c
-wa_c:
-  %wc = phi i64 [ 1, %wa_clear ], [ %wc1, %wa_cbody ]
-  %wcmore = icmp slt i64 %wc, %n
-  br i1 %wcmore, label %wa_cbody, label %wa_done
-wa_cbody:
-  %wco = shl i64 %wc, 3
-  %wca = add i64 %slots, %wco
-  call void @rg_st(i64 %wca, i64 0)
-  %wc1 = add i64 %wc, 1
-  br label %wa_c
-wa_done:
+  %wres = call i64 @rg_write_apart(i64 %slots, i64 %n)
   ret i64 %wres
 apart:
   ; 166 (a, b): true when the two values are not two tensors on one block of

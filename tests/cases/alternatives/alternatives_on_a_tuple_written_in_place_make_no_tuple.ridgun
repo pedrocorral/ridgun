@@ -1,7 +1,7 @@
 -- @tests TS-COMP-038
 -- aspect: speed, result
 -- no-strict
--- case: a loop of 50 000 000 calls written as alternatives on a tuple of its parameters, `(n, acc, k) ->` then `| (0, a, _) => a` and alternatives with `and`, gives the same result as the loop written with clauses and guards, and takes no more than its time and a tenth: the alternatives are lowered as those clauses (FR-COMP-038 Alternatives 12, 1.1.5). Before the alternatives were spread each call made a tuple (9 times the time); from then to 1.1.4 the alternatives were a second function the loop went through at every call (1.5 to 1.65 times the time, and the bound of twice the time failed on a busy machine)
+-- case: a loop of 50 000 000 calls written as alternatives on a tuple of its parameters, `(n, acc, k) ->` then `| (0, a, _) => a` and alternatives with `and`, gives the same result as the loop written with clauses and guards, and takes no more than its time and a tenth: the alternatives are lowered as those clauses (FR-COMP-038 Alternatives 12, 1.1.5). Before the alternatives were spread each call made a tuple (9 times the time); from then to 1.1.4 the alternatives were a second function the loop went through at every call (1.5 to 1.65 times the time, and the bound of twice the time failed on a busy machine). Each form runs five times, the two in turn, and the best time of each is compared: one run of each let the load decide (tests/README.md)
 -- source: FR-COMP-038 "Pattern alternatives" 9 and Alternatives 12, AC 14; the owner, 2026-12-06
 -- expect-output:
 --   same: True
@@ -19,15 +19,42 @@ fn :: walk alternatives Int Int Int => Int
         | (m, a, j) and j > 3 => walk alternatives (m - 1) (a + 2) 0
         | (m, a, j) => walk alternatives (m - 1) (a + 1) (j + 1)
 
+fn :: run clauses => Int Int
+      run clauses =
+        t0 = sys time ns
+        v = walk 50000000 0 0
+        t1 = sys time ns
+        d = t1 - t0
+        (v, d)
+
+fn :: run alternatives => Int Int
+      run alternatives =
+        t0 = sys time ns
+        v = walk alternatives 50000000 0 0
+        t1 = sys time ns
+        d = t1 - t0
+        (v, d)
+
+fn :: smaller Int Int => Int
+      smaller x y =
+        | x <= y => x
+        | otherwise => y
+
+-- Each form runs five times, the two in turn, and the best time of each is compared: a busy
+-- machine makes a time longer, never shorter (tests/README.md, a case that says two forms cost
+-- the same).
+fn :: rounds Int Int Int Bool => Int Int Bool
+      rounds 0 best_clauses best_alternatives same =  best_clauses, best_alternatives, same
+      rounds k best_clauses best_alternatives same =
+        a, t1 = run clauses
+        b, t2 = run alternatives
+        rounds (k - 1) (smaller best_clauses t1) (smaller best_alternatives t2) (same and a == b)
+
 fn :: main => ()
       main =
-        t0 = sys time ns
-        a = walk 50000000 0 0
-        t1 = sys time ns
-        b = walk alternatives 50000000 0 0
-        t2 = sys time ns
-        echo "same:" (a == b)
-        verdict (t1 - t0) (t2 - t1)
+        clauses, alternatives, same = rounds 5 1000000000000000 1000000000000000 True
+        echo "same:" same
+        verdict clauses alternatives
 
 fn :: verdict Int Int => ()
       verdict clauses alternatives =

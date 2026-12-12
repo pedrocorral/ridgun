@@ -1,0 +1,31 @@
+-- @tests TS-COMP-009
+-- aspect: result, neighbours
+-- needs-threads
+-- case: a stateful agent whose step is heavy runs each message as a job on another thread; `agent state` waits for the job of the last message and gives the state after it, as FR-COMP-009 point 7 asks (`[1, 2, 3]`, then `[1, 2, 3, 4]` after an ask); the reply of the job it waited for is kept, so the ask after it still takes the first reply that was not taken (1). Up to 1.1.64 `agent state` gave the state from before the job (`[1, 2]`, then `[1, 2, 3]`) and `agent flush` did not wait for it (FINDINGS A178)
+-- source: FR-COMP-009 points 6 and 7 (no criterion states it); FINDINGS A178
+-- expect-output:
+--   [1, 2, 3]
+--   1
+--   [1, 2, 3, 4]
+
+fn :: weight Int => Int
+      weight i =
+        t = Tensor [1.0, 2.0, 3.0]
+        u = t_k * 2.0
+        i + (real to int (tensor sum u)) - 12
+
+fn :: keep [Int] Int => [Int] Int
+      keep held i =
+        ys = held :: [weight i]
+        (ys, list len ys)
+
+fn :: main => ()
+      main =
+        ag = agent keep []
+        send 1 to ag
+        send 2 to ag
+        send 3 to ag
+        echo (agent state ag)
+        echo (ask 4 to ag)
+        echo (agent state ag)
+        stop ag

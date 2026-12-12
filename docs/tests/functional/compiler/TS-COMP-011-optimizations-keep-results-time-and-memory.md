@@ -31,6 +31,7 @@ automated_in:
   - tests/cases/perf/list_taken_out_of_a_pair_grows_in_place.ridgun
   - tests/cases/perf/a_list_given_to_a_new_name_grows_in_place.ridgun
   - tests/cases/agents/a_list_given_to_a_new_name_grows_in_place_in_an_agent.ridgun
+  - tests/cases/agents/the_state_of_an_agent_grows_in_place.ridgun
   - tests/cases/perf/many_small_records_cost_the_same_in_each_round.ridgun
   - tests/cases/perf/reading_a_list_and_writing_a_real_cost_little.ridgun
   - tests/cases/perf/rebuilt_cons_pattern_is_the_matched_list.ridgun
@@ -91,7 +92,8 @@ Values that move at their last use:
 | `tests/cases/lists/record_fields_stay_intact_when_a_field_is_taken.ridgun` | A field moves out of a record only when nothing else sees the record. The record of the caller, a second name, a later read of the same field and a branch that returns the record whole keep their values. |
 | `tests/cases/perf/list_taken_out_of_a_pair_grows_in_place.ridgun` | A list taken out of a constructor or a tuple in the parameters and put back longer grows in place: 200 000 steps of four forms within 3 s and 200 MB. |
 | `tests/cases/perf/a_list_given_to_a_new_name_grows_in_place.ridgun` | A list given to a new name at its one mention grows in place: 200 000 steps of four forms (a tuple taken apart from an inlined call and from a call, a `mut` binding, a `let` of the name) end in 3 s and 60 MB; up to 1.1.63 each step copied the list (FINDINGS B30). Aspects: speed, memory, result. Not covered: a name given to a new name inside a `where` binding. |
-| `tests/cases/agents/a_list_given_to_a_new_name_grows_in_place_in_an_agent.ridgun` | The same four forms in the function an agent runs: three asks of 100 000 steps each end in 3 s (up to 1.1.63 about 63 s, FINDINGS B30). Aspects: context, speed, result. Not covered: the state of the agent itself, which is still copied at every message (FINDINGS B31, open). |
+| `tests/cases/agents/a_list_given_to_a_new_name_grows_in_place_in_an_agent.ridgun` | The same four forms in the function an agent runs: three asks of 100 000 steps each end in 3 s (up to 1.1.63 about 63 s, FINDINGS B30). Aspects: context, speed, result. The state of the agent itself: `agents/the_state_of_an_agent_grows_in_place.ridgun`. |
+| `tests/cases/agents/the_state_of_an_agent_grows_in_place.ridgun` | The state of a stateful agent goes to its step at its last mention and the step grows it in place: 80 000 asks to an agent whose light step puts the message at the end of its list, and 80 000 to one whose heavy step does it as a job on another thread, end in 3 s and 60 MB (1.1.64: 8.3 s; 1.1.65: 0.62 s on LLVM, FINDINGS B31). Aspects: speed, memory, context (a program with agents, both strategies), result. Not covered: a step the build cannot see (a lambda, a function passed as a value), whose old state is still held for the run-time rule (FINDINGS B31, mode 2). |
 | `tests/cases/variables/value_given_away_at_its_last_mention_is_still_the_callers.ridgun` | A callee that makes its list longer does not change the value the caller holds. Names mentioned in a condition and in branches, and guards that all fail, give the right values. |
 | `tests/cases/perf/state_chain_in_lets_is_linear.ridgun` | A state passed through a chain of `let`s grows its list in place: 32 000 steps within 2 s (OPT-023). |
 | `tests/cases/perf/string_append_in_tail_call.ridgun` | A `String` built with `acc + x` in a self tail call is linear (3 s, 64 MB). A `String` that is shared is never changed. Freed buffers are used again (OPT-020). |

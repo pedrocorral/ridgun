@@ -1,0 +1,40 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, context, result
+-- needs-threads
+-- case: the state of a stateful agent goes to its step at its last mention and the step grows it in place: 80 000 asks to an agent whose light step puts the message at the end of its list, and 80 000 to one whose heavy step does the same as a job on another thread, end in time. Up to 1.1.64 the state was cloned into the step with the pairs of the mailbox still holding it, and the dispatcher of jobs kept the pair of the state and the message during the call: every message copied the list (40 000 asks of the light step 866 ms, of the heavy one 1 334 ms, 4 times the time for twice the asks; FINDINGS B31)
+-- source: docs/compiler/FINDINGS.md B26, B30, B31
+-- expect-output:
+--   3200040000
+--   3200040000
+-- max-rss-mb: 60
+-- max-ms: 3000
+
+fn :: keep [Int] Int => [Int] Int
+      keep held i =
+        ys = held :: [i]
+        (ys, list len ys)
+
+fn :: weight Int => Int
+      weight i =
+        t = Tensor [1.0, 2.0, 3.0]
+        u = t_k * 2.0
+        i + (real to int (tensor sum u)) - 12
+
+fn :: keep heavy [Int] Int => [Int] Int
+      keep heavy held i =
+        ys = held :: [weight i]
+        (ys, list len ys)
+
+fn :: asked (Agent Int Int) Int Int => Int
+      asked ag i sum =
+        | i >= 80000 => sum
+        | otherwise  => asked ag (i + 1) (sum + (ask i to ag))
+
+fn :: main => ()
+      main =
+        light = agent keep []
+        echo (int to str (asked light 0 0))
+        stop light
+        heavy = agent keep heavy []
+        echo (int to str (asked heavy 0 0))
+        stop heavy

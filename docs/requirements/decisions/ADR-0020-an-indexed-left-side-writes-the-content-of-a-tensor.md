@@ -70,6 +70,8 @@ Options that lost:
 
 Cost, measured on the rounds of ChaCha20 of libs written in place (sixteen tensors of one element, ten double rounds in one loop): 421 ns before the question, 543 ns with it; with new names 1 190 ns.
 
+As built (1.1.65): the question is a function of the runtime of its own, `rg_write_apart`, which reads the block of each tensor once into a table on its stack and then compares numbers for the pairs. Up to 1.1.64 it read the slot, the tag and the block of the second tensor again for every pair: with sixteen tensors 2 312 instructions a question, now 1 324. Once B30 made the form with new names move its tensors (1.1.64), that cost made the rounds written in place 1.13 times the rounds with new names on LLVM; 1.06 times now (FINDINGS B32). The pairs stay, n(n-1)/2 for n tensors written: the tensors a loop writes are names in its source, a few. Not chosen: sorting the blocks, which needs its own loop and moves for those few.
+
 ## Consequences
 - FR-COMP-031 point 16 and AC-25 to AC-34, point 6; docs/lang/spec.md, the section of tensors.
 - The libs can write a quarter round as four writes, with no new names and no tensor reserved, also on tensors that come as parameters.
