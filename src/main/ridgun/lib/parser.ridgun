@@ -659,6 +659,8 @@ fn :: parse paren pattern [RToken] (RPattern, [RToken]) => RPattern [RToken]
       parse paren pattern ts (first_p, (TokComma:rest)) =
         p_list = parse tuple pats ([TokLParen] :: ts) rest
         finish tuple pat first_p p_list
+      -- a name in parentheses: a sequence binding where it is the whole list of patterns of a clause,
+      -- the name anywhere else (`clause patterns`, `grouped name`)
       parse paren pattern _ ((PatVar v), (TokRParen:rest)) = (PatSeqBind v, rest)
       parse paren pattern _ (first_p, (TokRParen:rest)) = (first_p, rest)
       parse paren pattern ts ((PatCtor ctor [] cts), rest) =
@@ -1074,8 +1076,8 @@ fn :: tensor elem type ok String => Bool
 
 fn :: finish tensor alloc with String [RExpr] (RExpr, [RToken]) => RExpr [RToken]
       finish tensor alloc with elem_ty dims (v, rest) =
-        | tensor elem type ok elem_ty => (ECall ":typed-tensor:" [EStr elem_ty, ECall ":tensor-with:" ([v] :: dims)], rest)
-        | otherwise => (ECall ":typed-tensor:" [EStr elem_ty, ECall ":gt-new:" ([v] :: dims)], rest)
+        | tensor elem type ok elem_ty => (EForm (FTypedTensor elem_ty) [EForm FTensorWith ([v] :: dims)], rest)
+        | otherwise => (EForm (FTypedTensor elem_ty) [EForm FGtNew ([v] :: dims)], rest)
 
 -- The zero of the element type: a tensor of Reals is made of `0.0`, so it keeps the kind R (FINDINGS A52).
 fn :: tensor zero fill String  => RExpr
@@ -1085,10 +1087,10 @@ fn :: tensor zero fill String  => RExpr
 fn :: gen tensor default String => RExpr
       gen tensor default "String" =  EStr ""
       gen tensor default "Bool" =  EBool False
-      gen tensor default "Char" =  ECall ":char-zero:" []
+      gen tensor default "Char" =  EForm FCharZero []
       gen tensor default e =
         | str starts with e "[" => EList []
-        | otherwise => ECall ":gt-no-default:" [EStr e]
+        | otherwise => EForm (FGtNoDefault e) []
 
 -- A numeric tensor is filled with zeros. A tensor of any other element
 -- type is a GenTensor (FR-COMP-020 §6): it starts with the default value
@@ -1098,8 +1100,8 @@ fn :: finish tensor alloc String  ([RExpr], [RToken]) => RExpr [RToken]
       finish tensor alloc elem_ty (dims, (TokWith:rest)) =
         finish tensor alloc with elem_ty dims (parse expr rest)
       finish tensor alloc elem_ty (dims, rest) =
-        | tensor elem type ok elem_ty => (ECall ":typed-tensor:" [EStr elem_ty, ECall ":tensor-zeros:" ([tensor zero fill elem_ty] :: dims)], rest)
-        | otherwise => (ECall ":typed-tensor:" [EStr elem_ty, ECall ":gt-new:" ([gen tensor default elem_ty] :: dims)], rest)
+        | tensor elem type ok elem_ty => (EForm (FTypedTensor elem_ty) [EForm FTensorZeros ([tensor zero fill elem_ty] :: dims)], rest)
+        | otherwise => (EForm (FTypedTensor elem_ty) [EForm FGtNew ([gen tensor default elem_ty] :: dims)], rest)
 
 fn :: parse tensor alloc dims cont (RExpr, [RToken]) => [RExpr] [RToken]
       parse tensor alloc dims cont (d_e, rest) =
@@ -1310,7 +1312,8 @@ fn :: parse alternative list [RToken] => [RAlt] [RToken]
       parse alternative list (TokPipe:(TokIdent "_"):TokFatArrow:rest) =
         at = place of tokens ([TokPipe, TokIdent "_", TokFatArrow] :: rest)
         parse alternative after body PatWild (EBool True) (wild alternative body at (parse case body rest))
-      parse alternative list (TokPipe:rest) =  parse alternative after pat (alternative pattern rest)
+      -- an alternative takes one value: a name in parentheses in its pattern is that name
+      parse alternative list (TokPipe:rest) =  parse alternative after pat (grouped pattern (alternative pattern rest))
       parse alternative list ts =  ([], ts)
 
 fn :: parse alternatives [RToken] => RExpr [RToken]
@@ -1407,7 +1410,7 @@ fn :: is trailing underscore ident String => Bool
         len > 1 and (str char at s (len - 1)) == 95
 
 fn :: finish col slice expr [RToken] RExpr (RExpr, [RToken]) => RExpr [RToken]
-      finish col slice expr opened base_e (col_e, rest) =  close expr group opened (ECall ":tensor-col-slice:" [base_e, col_e], rest)
+      finish col slice expr opened base_e (col_e, rest) =  close expr group opened (EForm FColSlice [base_e, col_e], rest)
 
 fn :: finish multi subscript expr RExpr RExpr ([RExpr], [RToken]) => RExpr [RToken]
       finish multi subscript expr base_e idx1 (more_idxs, rest) =
@@ -1415,7 +1418,7 @@ fn :: finish multi subscript expr RExpr RExpr ([RExpr], [RToken]) => RExpr [RTok
 
 fn :: parse subscript after first [RToken] RExpr (RExpr, [RToken]) => RExpr [RToken]
       parse subscript after first _ base_e (idx1, (TokComma:TokRParen:rest)) =
-        (ECall ":tensor-row-slice:" [base_e, idx1], rest)
+        (EForm FRowSlice [base_e, idx1], rest)
       parse subscript after first opened base_e (idx1, (TokComma:more_ts)) =
         more_res = parse comma exprs opened more_ts
         finish multi subscript expr base_e idx1 more_res
@@ -2219,7 +2222,7 @@ fn :: line has fat arrow [RToken] => Bool
 
 fn :: wrap subscript let rhs (RExpr, [RToken]) => RExpr [RToken]
       wrap subscript let rhs res               =  res ->
-        | ((EVar rhs_v), rest) and is subscript ident rhs_v => (ECall ":tensor-clone:" [EVar (extract fst str (split subscript rhs_v))], rest)
+        | ((EVar rhs_v), rest) and is subscript ident rhs_v => (EForm FTensorClone [EVar (extract fst str (split subscript rhs_v))], rest)
         | otherwise => res
 
 fn :: finish let stmt String (RExpr, [RToken]) => [RStmt] [RToken]
@@ -2288,15 +2291,15 @@ fn :: finish idx assign stmt String [RExpr] (RExpr, [RToken]) => [RStmt] [RToken
         more = parse block stmts safe rest
         prepend stmt (fuse scatter stmt (StmtIndexAssign name idxs val_e)) more
 
-fn :: finish slice set stmt String String RExpr (RExpr, [RToken]) => [RStmt] [RToken]
+fn :: finish slice set stmt RForm String RExpr (RExpr, [RToken]) => [RStmt] [RToken]
       finish slice set stmt helper t_name idx_e (val_e, after_rhs) =
         more = parse block stmts safe after_rhs
-        prepend stmt (StmtExpr (ECall helper [EVar t_name, idx_e, val_e])) more
+        prepend stmt (StmtExpr (EForm helper [EVar t_name, idx_e, val_e])) more
 
 fn :: parse subscript col assign String String [RToken] (RExpr, [RToken]) => [RStmt] [RToken]
       parse subscript col assign t_name _ _ (col_e, (TokRParen:TokEquals:after_eq)) =
         val_res = parse let rhs after_eq
-        finish slice set stmt ":tensor-set-col:" t_name col_e val_res
+        finish slice set stmt FSetCol t_name col_e val_res
       parse subscript col assign _ raw_name orig_rest _ =
         finish expr stmt (parse expr ([TokIdent raw_name, TokLParen] :: orig_rest))
 
@@ -2352,7 +2355,7 @@ fn :: parse subscript assign after idxs String String [RToken] RExpr ([RExpr], [
 fn :: parse subscript assign after first String String [RToken] (RExpr, [RToken]) => [RStmt] [RToken]
       parse subscript assign after first t_name _ _ (idx1, (TokComma:TokRParen:TokEquals:after_eq)) =
         val_res = parse let rhs after_eq
-        finish slice set stmt ":tensor-set-row:" t_name idx1 val_res
+        finish slice set stmt FSetRow t_name idx1 val_res
       parse subscript assign after first t_name raw_name orig_rest (idx1, (TokComma:more_ts)) =
         more_res = parse comma exprs ([TokLParen] :: orig_rest) more_ts
         parse subscript assign after idxs t_name raw_name orig_rest idx1 more_res
@@ -2602,23 +2605,44 @@ fn :: parse fn case after eq [RPattern] [RToken] [RToken] => RFnCase [RToken]
         b_res = parse case body orig_rest
         finish body case pats b_res
 
+-- The patterns of a clause, read by its name (`parse fn case from`) or by its template (`parse op cases
+-- step`). One name in parentheses that is the whole list, `(s)`, binds the parameters as one sequence
+-- (docs/lang/spec.md, "Seq binding"); anywhere else parentheses only group, and `(rest)` is `rest`.
+-- Up to 1.1.61 every name in parentheses was a sequence, which is an Int inside another pattern:
+-- `size (Box _ (rest)) = list len rest` did not build (FINDINGS A169).
 fn :: parse fn case after pats ([RPattern], [RToken]) => RFnCase [RToken]
-      parse fn case after pats (pats, ((TokNewline _):TokPipe:rest)) =
+      parse fn case after pats (pats, rest) =  parse fn case after clause (clause patterns pats, rest)
+
+fn :: clause patterns [RPattern] => [RPattern]
+      clause patterns ((PatSeqBind v):[]) =  [PatSeqBind v]
+      clause patterns ps =  ps map (p => grouped name p)
+
+-- A pattern with every name in parentheses read as that name, inside it too.
+fn :: grouped name RPattern => RPattern
+      grouped name (PatSeqBind v) =  PatVar v
+      grouped name (PatCtor c args ts) =  PatCtor c (args map (a => grouped name a)) ts
+      grouped name (PatCons h t) =  PatCons (grouped name h) (grouped name t)
+      grouped name (PatTuple ps) =  PatTuple (ps map (p => grouped name p))
+      grouped name p =  p
+
+fn :: grouped pattern (RPattern, [RToken]) => RPattern [RToken]
+      grouped pattern (p, rest) =  (grouped name p, rest)
+
+fn :: parse fn case after clause ([RPattern], [RToken]) => RFnCase [RToken]
+      parse fn case after clause (pats, ((TokNewline _):TokPipe:rest)) =
         g_res = parse guards ([TokPipe] :: rest)
         finish guards without equals case pats (place of tokens ([TokPipe] :: rest)) g_res
-      parse fn case after pats (pats, ((TokNewline _):TokPipeInBlock:rest)) =
+      parse fn case after clause (pats, ((TokNewline _):TokPipeInBlock:rest)) =
         g_res = parse guards ([TokPipe] :: rest)
         finish guards without equals case pats (place of tokens ([TokPipe] :: rest)) g_res
-      parse fn case after pats (pats, (TokEquals:rest)) =
+      parse fn case after clause (pats, (TokEquals:rest)) =
         parse fn case after eq pats rest (skip newlines rest)
-      parse fn case after pats (pats, rest) = (FnCase pats [] EUnit, rest)
+      parse fn case after clause (pats, rest) = (FnCase pats [] EUnit, rest)
 
 -- A clause whose name token has been read: its patterns, then guards or `=` and the body. Callers that
 -- have just matched the name token call this with the tokens after it (no token is put back).
 fn :: parse fn case from [RToken] => RFnCase [RToken]
-      parse fn case from rest =
-        pats_res = parse case patterns rest
-        parse fn case after pats pats_res
+      parse fn case from rest =  parse fn case after pats (parse case patterns rest)
 
 -- ── Top-Level Function, Operator, Scoped Global, Hardware & Type Decls ──
 
@@ -3650,22 +3674,22 @@ fn :: norm expr list [RExpr] (RNameMap [RArityEntry]) => [RExpr]
       norm expr list es arities =  es map (e => norm expr e arities)
 
 fn :: norm map in target RExpr RExpr (RNameMap [RArityEntry]) => RExpr
-      norm map in target fn_e (ECall ":tensor-row-slice:" (base_e:_)) arities =
-        ECall ":tensor-map-rows-in:" [fn_e, norm expr base_e arities]
-      norm map in target fn_e (ECall ":tensor-col-slice:" (base_e:_)) arities =
-        ECall ":tensor-map-cols-in:" [fn_e, norm expr base_e arities]
+      norm map in target fn_e (EForm FRowSlice (base_e:_)) arities =
+        EForm (FMapRows True) [fn_e, norm expr base_e arities]
+      norm map in target fn_e (EForm FColSlice (base_e:_)) arities =
+        EForm (FMapCols True) [fn_e, norm expr base_e arities]
       norm map in target fn_e target_e arities =  target_e ->
-        | EVar v and is subscript ident v => ECall ":tensor-map-elems-in:" [fn_e, EVar (extract fst str (split subscript v))]
+        | EVar v and is subscript ident v => EForm (FMapElems True) [fn_e, EVar (extract fst str (split subscript v))]
         | otherwise =>
-          ECall ":tensor-map-elems-in:" [fn_e, norm expr target_e arities]
+          EForm (FMapElems True) [fn_e, norm expr target_e arities]
 
 fn :: norm map pure target String RExpr RExpr (RNameMap [RArityEntry]) => RExpr
-      norm map pure target _ fn_e (ECall ":tensor-row-slice:" (base_e:_)) arities =
-        ECall ":tensor-map-rows:" [fn_e, norm expr base_e arities]
-      norm map pure target _ fn_e (ECall ":tensor-col-slice:" (base_e:_)) arities =
-        ECall ":tensor-map-cols:" [fn_e, norm expr base_e arities]
+      norm map pure target _ fn_e (EForm FRowSlice (base_e:_)) arities =
+        EForm (FMapRows False) [fn_e, norm expr base_e arities]
+      norm map pure target _ fn_e (EForm FColSlice (base_e:_)) arities =
+        EForm (FMapCols False) [fn_e, norm expr base_e arities]
       norm map pure target fn_name fn_e target_e arities =  target_e ->
-        | EVar v and is subscript ident v => ECall ":tensor-map-elems:" [fn_e, EVar (extract fst str (split subscript v))]
+        | EVar v and is subscript ident v => EForm (FMapElems False) [fn_e, EVar (extract fst str (split subscript v))]
         | otherwise =>
           ECall fn_name [norm expr target_e arities, fn_e]
 
@@ -5641,7 +5665,8 @@ fn :: rewrite call lower String [RExpr] String (RNameMap Bool) RModCtx RAliasTab
           finish scoped mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map (lookup scoped fn or field ctx fn1 special_ff, [], orig_args)
 
 -- A form is read by its kind (ADR-0043): a lambda binds its parameters, an application of a value and a
--- pipe stage are read with the names in scope, and the parts of the others are read as they are.
+-- pipe stage are read with the names in scope, parentheses hold one expression, and the parts of the
+-- others are operands.
 fn :: rewrite form RForm [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] => RExpr
       rewrite form FLambda args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         locals1 = name set of (collect lambda param strs args []) locals
@@ -5653,11 +5678,16 @@ fn :: rewrite form RForm [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RMo
         rd read expr [EForm FChain args] locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
       rewrite form FPipe (left_e:(rhs_e:[])) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         at pipe (pipe tokens rhs_e) (rd read piped (rewrite expr left_e cur_mod locals special_ff aliases ctor_map fn_map field_map) (written item rhs_e) locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff))
-      rewrite form k args cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        EForm k (rewrite expr list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
       rewrite form FFieldPut (base_e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         base_r = rewrite expr base_e cur_mod locals special_ff aliases ctor_map fn_map field_map
         fault or form FFieldPut ([base_r] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map))
+      -- what parentheses hold is one expression, read where it is written
+      rewrite form FGroup args cur_mod locals special_ff aliases ctor_map fn_map field_map =
+        EForm FGroup (rewrite expr list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
+      -- the parts of any other form are its operands, read as those of a call are (`rewrite arg list`),
+      -- as they were when the form was a call of a reserved name (up to 1.1.61)
+      rewrite form k args cur_mod locals special_ff aliases ctor_map fn_map field_map =
+        EForm k (rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
 fn :: rewrite call expr String [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] => RExpr
       rewrite call expr fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map =

@@ -9,6 +9,9 @@ automated_in:
   - tests/cases/tensors/a_tensor_of_ints_shows_ints_at_any_depth.ridgun
   - tests/cases/tensors/showing_tensors_in_a_list_many_times_keeps_memory_flat.ridgun
   - tests/cases/tensors/a_row_and_a_column_of_a_table_of_reals_are_read_and_written.ridgun
+  - tests/cases/tensors/a_row_written_into_a_value_that_is_no_tensor_does_not_build.ridgun
+  - tests/cases/tensors/a_column_read_with_an_index_that_is_no_integer_does_not_build.ridgun
+  - tests/cases/tensors/rows_and_columns_of_a_table_moved_a_million_times_keep_memory_and_time.ridgun
   - tests/cases/tensors/a_tensor_pattern_takes_a_tensor_of_any_kind.ridgun
   - tests/cases/tensors/a_tensor_keeps_every_dimension_whatever_its_rank.ridgun
   - tests/cases/perf/tensor_creation_of_any_element_type.ridgun
@@ -142,6 +145,8 @@ Each case expects `runtime error: tensor index out of range` and exit status 1.
 - FR-COMP-020 §12 (backends) → partly: the runner builds every case of this TS for LLVM and for the pure x86-64 encoder. No test runs on the ARM64 encoder, Mach-O 64 or PE32+. The requirement says that ARM64 emits placeholders.
 - FR-COMP-020 §13 (sending tensors, ADR-0041) → `tensor_sent_to_agent_is_copied.ridgun` and the six cases of `tests/cases/agents/` named above: tensors at any depth of a message, a first state, a captured operand and a reply are copied; values of types without mutable data are not. Not covered: the ARM64 back end (its runtime is stubs, TASK-0096).
 - beyond the criteria → `gen_tensor_shape_patterns.ridgun` proves the shape patterns that the Statement names. `gen_tensor_three_dims_fails.ridgun`, `tensor_literal_of_strings_fails.ridgun`, `generic_tensor_written_through_numeric_parameter.ridgun`, `real_tensor_contraction.ridgun` and `tensor_creation_of_any_element_type.ridgun` prove points of the section "Implementation status (0.9.45)" that no numbered requirement states: the limit of two dimensions, the message for a literal of non-numeric elements, writes to a generic tensor through a numeric parameter, `@` on `Real` tensors, and the speed of creation.
+
+- FR-COMP-020 §10, the parts of a form over tensors (1.1.62, FINDINGS A171, ADR-0043) → `a_row_written_into_a_value_that_is_no_tensor_does_not_build` (errors: a row write into a list says it needs a tensor and the type it got; its place is the function until A172), `a_column_read_with_an_index_that_is_no_integer_does_not_build` (errors, context: a column read with a text as its index inside the operand of a call is said at its place; the column read with an integer beside it builds), `rows_and_columns_of_a_table_moved_a_million_times_keep_memory_and_time` (memory, speed, result: a million row reads, row writes and column writes, and half a million tensors made with a value, under 20 MB and 4 s). Not covered: the maps over rows, columns and elements given a value that is no tensor (the same check, `form tensor part`).
 
 ## Not covered here (to avoid duplication)
 - `Tensor_GPU` element types and the numeric element types of `Tensor`: see TS-COMP-018.

@@ -168,7 +168,7 @@ fn :: fndef name set [RFnDef] (RNameMap Bool) => RNameMap Bool
 -- The internal forms that only give a value (ADR-0033 rule 3: the forms are the compiler's, the
 -- built-ins are in the registry, `pure builtin names`).
 fn :: pure form names => [String]
-      pure form names =  [":tensor-zeros:", ":typed-tensor:", ":gt-new:", ":gt-no-default:", ":tensor-with:", ":char-zero:", ":tensor-clone:", ":tensor-row-slice:", ":tensor-col-slice:", ":tensor-map-rows:", ":tensor-map-cols:", ":tensor-map-elems:", "#move"]
+      pure form names =  ["#move"]
 
 -- The pure built-ins and forms, each with whether it calls a function it is given (its type in the
 -- registry takes a function: `map`, `filter`, `fold`, `sort by`): such a call acts when the
@@ -209,10 +209,16 @@ fn :: stmts write in place [RStmt] => Bool
 -- What the expressions do: whether one of them acts by itself, and the functions of the
 -- program they use (called or given as a value).
 -- A form acts by itself (ADR-0043) when it applies a value, whose effects are not known here, or writes
--- a field in place; a lambda, a pipe, parentheses and a record update do not, their parts may.
+-- in place (a field, a row, a column, a map in place); a lambda, a pipe, parentheses, a record update,
+-- a new tensor, a copy, a slice and a map that gives a new tensor do not, their parts may.
 fn :: form acts RForm => Bool
       form acts FChain =  True
       form acts FFieldPut =  True
+      form acts FSetRow =  True
+      form acts FSetCol =  True
+      form acts (FMapRows in_place) =  in_place
+      form acts (FMapCols in_place) =  in_place
+      form acts (FMapElems in_place) =  in_place
       form acts _ =  False
 
 fn :: act scan [RExpr] (RNameMap Bool) (RNameMap Bool) Bool [String] => Bool [String]
@@ -1955,11 +1961,25 @@ fn :: is packed elem RType => Bool
 -- Lowering finds the element kind of a variable, of a call, of a typed
 -- tensor and of a copy `t_`. A `Tensor[U8]` read, shown, hashed or turned
 -- into a list must be one of those.
+-- A form whose packed tensor the lowering knows the kind of: a tensor made with its element type and a
+-- copy `t_` are, as the forms of the reading; a fill, a slice, a write and a map of one are bound to a
+-- name first (ADR-0043).
+fn :: u8 visible form RForm => Bool
+      u8 visible form FLambda =  True
+      u8 visible form FPipe =  True
+      u8 visible form FChain =  True
+      u8 visible form FGroup =  True
+      u8 visible form FRecordUpdate =  True
+      u8 visible form FFieldPut =  True
+      u8 visible form (FTypedTensor _) =  True
+      u8 visible form FTensorClone =  True
+      u8 visible form _ =  False
+
 fn :: u8 visible RExpr => Bool
       u8 visible (EAt _ e) =  u8 visible e
       u8 visible (EVar _) =  True
-      u8 visible (EForm _ _) =  True
-      u8 visible (ECall f _) =  (not (str starts with f ":")) or f == ":typed-tensor:" or f == ":tensor-clone:" or f == ":fuse:"
+      u8 visible (EForm k _) =  u8 visible form k
+      u8 visible (ECall f _) =  (not (str starts with f ":")) or f == ":fuse:"
       u8 visible _ =  False
 
 fn :: is packed tensor RType => Bool
@@ -2078,20 +2098,22 @@ fn :: gen tensor elem str RType => String
       gen tensor elem str (TyTensor e _) =  rtype to str e
       gen tensor elem str t              =  rtype to str t
 
-fn :: numeric tensor arg errs String [RType] String => [RTypeError]
-      numeric tensor arg errs _ [] _ =  []
-      numeric tensor arg errs what (t:ts) fn_name =
-        | is packed tensor t and (what == "a tensor copy (t_)" or what == "a row slice" or what == "a row write") => numeric tensor arg errs what ts fn_name
+-- `packed_ok`: the form also takes a packed tensor (a copy, a row, a write of a row; `form takes packed`).
+-- Up to 1.1.61 this was told by the text of the message (FINDINGS E36).
+fn :: numeric tensor arg errs String Bool [RType] String => [RTypeError]
+      numeric tensor arg errs _ _ [] _ =  []
+      numeric tensor arg errs what packed_ok (t:ts) fn_name =
+        | is packed tensor t and packed_ok => numeric tensor arg errs what packed_ok ts fn_name
         | is packed tensor t => [tc error fn_name (what + " is not available on " + (packed tensor name t))]
         | is unknown elem tensor t => [tc error fn_name (unknown elem message what)]
         | gen tensor ty t => [tc error fn_name (what + " needs a tensor of numbers, got a tensor of " + (gen tensor elem str t))]
-        | otherwise => numeric tensor arg errs what ts fn_name
+        | otherwise => numeric tensor arg errs what packed_ok ts fn_name
 
 fn :: check not inner RTcEnv (RType, [RTypeError]) String  => RType [RTypeError]
       check not inner env (inner_ty, errs)      fn_name =
         | agree env inner_ty TyBool => (TyBool, errs)
         | is int or poly inner_ty => (TyInt, errs)
-        | agree env inner_ty (TyTensor (tensor elem any) []) => (inner_ty, errs :: (numeric tensor arg errs "not" [inner_ty] fn_name))
+        | agree env inner_ty (TyTensor (tensor elem any) []) => (inner_ty, errs :: (numeric tensor arg errs "not" False [inner_ty] fn_name))
         | otherwise => (TyBool, errs :: [tc error fn_name ("NOT requires Bool or Int operand, got " + (rtype to str inner_ty))])
 
 fn :: prepend type errs [RTypeError] (RType, [RTypeError]) => RType [RTypeError]
@@ -2148,7 +2170,7 @@ fn :: sub chars to strs String Int Int => [String]
 
 fn :: check einsum one (RType, [RTypeError]) String String (RNameMap String) => (RNameMap String) [RTypeError]
       check einsum one ((TyTensor e dims), errs1) sub fn_name dim_env =
-        | (gen tensor ty (TyTensor e dims)) or (is unknown elem tensor (TyTensor e dims)) => (dim_env, errs1 :: (numeric tensor arg errs "einsum (@)" [TyTensor e dims] fn_name))
+        | (gen tensor ty (TyTensor e dims)) or (is unknown elem tensor (TyTensor e dims)) => (dim_env, errs1 :: (numeric tensor arg errs "einsum (@)" False [TyTensor e dims] fn_name))
         | (str list count dims) > 0 and (str list count dims) == (str len sub) => merge dim errs errs1 (bind or check dims dims (sub chars to strs sub 0 (str len sub)) "einsum" fn_name dim_env)
         -- an operand of `@` has one index per dimension (docs/lang/spec.md, tensor contraction); up to 1.1.36
         -- a known rank that differed gave no word, and `M_ij @ V_jk` with `V` of rank 1 built and gave an
@@ -3044,19 +3066,102 @@ fn :: resolve callee for args String [RType] (RNameMap [RTypeBind]) RTcEnv => Bo
             | (True, ty) => (True, ty)
             | otherwise => lookup type bind (env binds of env callee) callee
 
-fn :: numeric tensor helper name String => String
-      numeric tensor helper name ":tensor-clone:" =  "a tensor copy (t_)"
-      numeric tensor helper name ":tensor-row-slice:" =  "a row slice"
-      numeric tensor helper name ":tensor-col-slice:" =  "a column slice"
-      numeric tensor helper name ":tensor-set-row:" =  "a row write"
-      numeric tensor helper name ":tensor-set-col:" =  "a column write"
-      numeric tensor helper name ":tensor-map-rows:" =  "a map over rows"
-      numeric tensor helper name ":tensor-map-rows-in:" =  "a map over rows"
-      numeric tensor helper name ":tensor-map-cols:" =  "a map over columns"
-      numeric tensor helper name ":tensor-map-cols-in:" =  "a map over columns"
-      numeric tensor helper name ":tensor-map-elems:" =  "a map over tensor elements"
-      numeric tensor helper name ":tensor-map-elems-in:" =  "a map over tensor elements"
-      numeric tensor helper name _ =  ""
+-- The words of a form over tensors in a message, "" for a form with none.
+fn :: numeric form words RForm => String
+      numeric form words FTensorClone =  "a tensor copy (t_)"
+      numeric form words FRowSlice =  "a row slice"
+      numeric form words FColSlice =  "a column slice"
+      numeric form words FSetRow =  "a row write"
+      numeric form words FSetCol =  "a column write"
+      numeric form words (FMapRows _) =  "a map over rows"
+      numeric form words (FMapCols _) =  "a map over columns"
+      numeric form words (FMapElems _) =  "a map over tensor elements"
+      numeric form words _ =  ""
+
+-- A form over tensors that also takes a packed tensor (`numeric tensor arg errs`).
+fn :: form takes packed RForm => Bool
+      form takes packed FTensorClone =  True
+      form takes packed FRowSlice =  True
+      form takes packed FSetRow =  True
+      form takes packed _ =  False
+
+-- The type of a form over tensors (ADR-0043), from the types of its parts; one over a tensor that is not
+-- of numbers says so. Any other form that reaches here (a lambda, a pipe, parentheses, which the
+-- lifting and the normalizer take away) has a type not known here.
+fn :: check tensor form RForm ([RType], [RTypeError]) String => RType [RTypeError]
+      check tensor form k (arg_tys, arg_errs) fn_name =
+        words = numeric form words k
+        part_errs = form part errs words (form tensor part k) (form index part k) arg_tys fn_name
+        errs = numeric tensor arg errs words (form takes packed k) arg_tys fn_name
+        | words != "" and part_errs != [] => (TyTensor (tensor elem any) [], arg_errs :: part_errs)
+        | words != "" and errs != [] => (TyTensor (tensor elem any) [], arg_errs :: errs)
+        | otherwise => tensor form type k arg_tys arg_errs
+
+-- The part of a form over tensors that is its tensor, and the part that is its index (-1 for none): a
+-- copy, a row, a column and their writes take the tensor first and the index second; a map takes its
+-- function first and the tensor second (ast.ridgun, `RForm`). A part of another type is said with the
+-- words of the form. Up to 1.1.61 only the elements of the tensor were checked: `xs_(0,) = v` on a list
+-- built, and the program gave nothing (FINDINGS A171).
+fn :: form tensor part RForm => Int
+      form tensor part FTensorClone =  0
+      form tensor part FRowSlice =  0
+      form tensor part FColSlice =  0
+      form tensor part FSetRow =  0
+      form tensor part FSetCol =  0
+      form tensor part (FMapRows _) =  1
+      form tensor part (FMapCols _) =  1
+      form tensor part (FMapElems _) =  1
+      form tensor part _ =  0 - 1
+
+fn :: form index part RForm => Int
+      form index part FRowSlice =  1
+      form index part FColSlice =  1
+      form index part FSetRow =  1
+      form index part FSetCol =  1
+      form index part _ =  0 - 1
+
+fn :: form part errs String Int Int [RType] String => [RTypeError]
+      form part errs words tensor_at index_at tys fn_name =
+        t = form part type tys tensor_at
+        i = form part type tys index_at
+        | tensor_at >= 0 and not (is tensor or open t) => [tc error fn_name (words + " needs a tensor, got " + (rtype to str t))]
+        | index_at >= 0 and not (is integer or open i) => [tc error fn_name (words + " takes an integer as its index, got " + (rtype to str i))]
+        | otherwise => []
+
+fn :: form part type [RType] Int => RType
+      form part type tys at =
+        | at < 0 => TyUnknown
+        | otherwise => list nth or tys at TyUnknown
+
+fn :: is tensor or open RType => Bool
+      is tensor or open (TyTensor _ _) =  True
+      is tensor or open t =  is poly tyvar t
+
+fn :: is integer or open RType => Bool
+      is integer or open TyInt =  True
+      is integer or open (TyVar v) =  (is int type name v) or (is poly tyvar (TyVar v))
+      is integer or open t =  is poly tyvar t
+
+fn :: tensor form type RForm [RType] [RTypeError] => RType [RTypeError]
+      tensor form type FTensorZeros _ errs =  (TyTensor (tensor elem any) [], errs)
+      tensor form type FTensorClone ((TyTensor e d):_) errs =  (TyTensor e d, errs)
+      tensor form type FRowSlice ((TyTensor e _):_) errs =  (TyTensor e [], errs)
+      tensor form type FColSlice ((TyTensor e _):_) errs =  (TyTensor e [], errs)
+      tensor form type FTensorClone _ errs =  (TyTensor (tensor elem any) [], errs)
+      tensor form type FRowSlice _ errs =  (TyTensor (tensor elem any) [], errs)
+      tensor form type FColSlice _ errs =  (TyTensor (tensor elem any) [], errs)
+      tensor form type FSetRow _ errs =  (TyUnit, errs)
+      tensor form type FSetCol _ errs =  (TyUnit, errs)
+      tensor form type (FMapRows in_place) _ errs =  map form type in_place errs
+      tensor form type (FMapCols in_place) _ errs =  map form type in_place errs
+      tensor form type (FMapElems in_place) _ errs =  map form type in_place errs
+      tensor form type _ _ errs =  (TyUnknown, errs)
+
+-- A map over a tensor gives a new tensor, or works in place and gives what its function gives.
+fn :: map form type Bool [RTypeError] => RType [RTypeError]
+      map form type in_place errs =
+        | in_place => (TyUnknown, errs)
+        | otherwise => (TyTensor (tensor elem any) [], errs)
 
 fn :: finish call check RTcEnv String [RExpr] ([RType], [RTypeError]) String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError]
       finish call check env "agent" _ (arg_tys, arg_errs) fn_name _ _ = check agent create env arg_tys arg_errs fn_name
@@ -3074,25 +3179,7 @@ fn :: finish call check RTcEnv String [RExpr] ([RType], [RTypeError]) String (RN
         | otherwise =>
           check call target env "try_receive_from" arg_tys arg_errs (resolve callee for args "try_receive_from" arg_tys locals env) fn_name
       finish call check env callee args (arg_tys, arg_errs) fn_name locals env =
-        | (numeric tensor helper name callee) != "" and (numeric tensor arg errs (numeric tensor helper name callee) arg_tys fn_name) != [] => (TyTensor (tensor elem any) [], arg_errs :: (numeric tensor arg errs (numeric tensor helper name callee) arg_tys fn_name))
-        | otherwise => (callee, arg_tys) ->
-          | (":tensor-zeros:", _) => (TyTensor (tensor elem any) [], arg_errs)
-          | (":tensor-clone:", ((TyTensor e d):_)) => (TyTensor e d, arg_errs)
-          | (":tensor-row-slice:", ((TyTensor e _):_)) => (TyTensor e [], arg_errs)
-          | (":tensor-col-slice:", ((TyTensor e _):_)) => (TyTensor e [], arg_errs)
-          | (":tensor-clone:", _) => (TyTensor (tensor elem any) [], arg_errs)
-          | (":tensor-row-slice:", _) => (TyTensor (tensor elem any) [], arg_errs)
-          | (":tensor-col-slice:", _) => (TyTensor (tensor elem any) [], arg_errs)
-          | (":tensor-set-row:", _) => (TyUnit, arg_errs)
-          | (":tensor-set-col:", _) => (TyUnit, arg_errs)
-          | (":tensor-map-rows:", _) => (TyTensor (tensor elem any) [], arg_errs)
-          | (":tensor-map-rows-in:", _) => (TyUnknown, arg_errs)
-          | (":tensor-map-cols:", _) => (TyTensor (tensor elem any) [], arg_errs)
-          | (":tensor-map-cols-in:", _) => (TyUnknown, arg_errs)
-          | (":tensor-map-elems:", _) => (TyTensor (tensor elem any) [], arg_errs)
-          | (":tensor-map-elems-in:", _) => (TyUnknown, arg_errs)
-          | otherwise =>
-            check call target env callee arg_tys arg_errs (resolve callee for args callee arg_tys locals env) fn_name
+        check call target env callee arg_tys arg_errs (resolve callee for args callee arg_tys locals env) fn_name
 
 -- The name an application of a value is said by: the local it calls (`twice (twice + "!")` with
 -- a parameter `twice`: "'twice' is not a function"), or "<expr>" for a value that has no name.
@@ -3732,19 +3819,19 @@ fn :: check expr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError
       check expr (EForm FFieldPut (base_e:(EStr fname):val_e:_)) fn_name locals env =
         b_res = check expr base_e fn_name locals env
         check field put b_res fname (check expr val_e fn_name locals env) fn_name env
-      check expr (ECall ":typed-tensor:" ((EStr elem_ty):(ECall ":gt-new:" ((ECall ":gt-no-default:" _):_)):_)) fn_name _ _ =
+      check expr (EForm (FTypedTensor elem_ty) ((EForm FGtNew ((EForm (FGtNoDefault _) _):_)):_)) fn_name _ _ =
         (TyTensor (parse type str elem_ty) [], [tc error fn_name ("a tensor of " + elem_ty + " has no default element value; give one with 'Tensor[" + elem_ty + " * n] with v'")])
-      check expr (ECall ":typed-tensor:" ((EStr elem_ty):(ECall ":tensor-with:" (v:dims)):_)) fn_name locals env =
-        typed tensor with check elem_ty v (ECall ":tensor-with:" (v:dims)) fn_name locals env
-      check expr (ECall ":typed-tensor:" ((EStr elem_ty):(ECall ":gt-new:" (v:dims)):_)) fn_name locals env =
-        typed tensor with check elem_ty v (ECall ":gt-new:" (v:dims)) fn_name locals env
-      check expr (ECall ":typed-tensor:" ((EStr elem_ty):inner:_)) fn_name locals env =
+      check expr (EForm (FTypedTensor elem_ty) ((EForm FTensorWith (v:dims)):_)) fn_name locals env =
+        typed tensor with check elem_ty v (EForm FTensorWith (v:dims)) fn_name locals env
+      check expr (EForm (FTypedTensor elem_ty) ((EForm FGtNew (v:dims)):_)) fn_name locals env =
+        typed tensor with check elem_ty v (EForm FGtNew (v:dims)) fn_name locals env
+      check expr (EForm (FTypedTensor elem_ty) (inner:_)) fn_name locals env =
         typed tensor result elem_ty (check expr inner fn_name locals env)
-      check expr (ECall ":gt-new:" args) fn_name locals env =
+      check expr (EForm FGtNew args) fn_name locals env =
         | (tc expr count args) > 3 => (TyTensor (tensor elem any) [], [tc error fn_name "a tensor of non-numeric elements has one or two dimensions"])
         | otherwise => discard tys return (TyTensor (tensor elem any) []) (check expr list args fn_name locals env)
-      check expr (ECall ":char-zero:" []) _ _ _ =  (TyString, [])
-      check expr (ECall ":tensor-with:" args) fn_name locals env =
+      check expr (EForm FCharZero []) _ _ _ =  (TyString, [])
+      check expr (EForm FTensorWith args) fn_name locals env =
         discard tys return (TyTensor (tensor elem any) []) (check expr list args fn_name locals env)
       check expr (ECall "tensor_from_list" (xs:[])) fn_name locals env =
         tensor from list result (check expr xs fn_name locals env) fn_name
@@ -3799,9 +3886,9 @@ fn :: check expr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError
       check expr (EForm FChain args) fn_name locals env =  (check expr list args fn_name locals env) ->
         | ((fn_ty:rest_tys), arg_errs) => check call target env (applied shown name args) rest_tys arg_errs (True, fn_ty) fn_name
         | (_, arg_errs) => (TyUnknown, arg_errs)
-      -- a lambda, a pipe and parentheses are taken away before the checker (the lifting, the
-      -- normalizer); their parts are checked, and their type is not known here
-      check expr (EForm _ parts) fn_name locals env =  discard tys return TyUnknown (check expr list parts fn_name locals env)
+      -- a form over tensors has the type its kind gives its parts (`check tensor form`); a lambda, a
+      -- pipe and parentheses, which the lifting and the normalizer take away, a type not known here
+      check expr (EForm k parts) fn_name locals env =  check tensor form k (check expr list parts fn_name locals env) fn_name
       check expr (EEcho args) fn_name locals env =
         args_res = check expr list args fn_name locals env
         with show checks fn_name env args args_res (discard tys return TyUnit args_res)

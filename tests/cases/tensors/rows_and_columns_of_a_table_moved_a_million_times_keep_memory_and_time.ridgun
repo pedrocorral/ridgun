@@ -1,0 +1,33 @@
+-- @tests TS-COMP-020
+-- aspect: memory, speed, result
+-- case: the rows of a table swapped half a million times through a row read and a row write, a column written as many times, and a tensor made with a value as many times, keep the memory of the program and its time: the forms over tensors are nodes of their own since 1.1.62 (ADR-0043), lowered as the calls of reserved names they replaced
+-- source: ADR-0043 step 2; FINDINGS E36
+-- expect-output:
+--   Tensor(shape=[2, 3], data=[1.5, 0.5, 3.5, 4.5, 0.5, 6.5])
+--   250000.0
+-- max-rss-mb: 20
+-- max-ms: 4000
+
+fn :: turn Tensor[Real * 2 * 3] Tensor[Real * 2] Int Int => Tensor[Real * 2 * 3]
+      turn m col i n =
+        | i >= n => m
+        | otherwise =>
+          r = m_(0,)
+          m_(0,) = m_(1,)
+          m_(1,) = r
+          m_(,1) = col
+          turn m col (i + 1) n
+
+fn :: made Int Int Real => Real
+      made i n acc =
+        | i >= n => acc
+        | otherwise =>
+          t = Tensor[Real * 4] with 0.5
+          made (i + 1) n (acc + t[3])
+
+fn :: main => ()
+      main =
+        m = Tensor [[1.5, 2.5, 3.5], [4.5, 5.5, 6.5]]
+        col = Tensor[Real * 2] with 0.5
+        echo (turn m col 0 1000000)
+        echo (made 0 500000 0.0)

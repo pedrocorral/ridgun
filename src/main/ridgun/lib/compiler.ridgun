@@ -432,20 +432,15 @@ fn :: cpu calls in list [RExpr] (RNameMap Int) [String] => [String]
       cpu calls in list [] _ acc =  acc
       cpu calls in list (e:es) ops acc =  cpu calls in list es ops (cpu calls in e ops acc)
 
-fn :: cpu calls in stmts [RStmt] (RNameMap Int) [String] => [String]
-      cpu calls in stmts [] _ acc =  acc
-      cpu calls in stmts ((StmtLet _ e):ss) ops acc =  cpu calls in stmts ss ops (cpu calls in e ops acc)
-      cpu calls in stmts ((StmtMut _ e):ss) ops acc =  cpu calls in stmts ss ops (cpu calls in e ops acc)
-      cpu calls in stmts ((StmtExpr e):ss) ops acc =  cpu calls in stmts ss ops (cpu calls in e ops acc)
-      cpu calls in stmts (_:ss) ops acc =  cpu calls in stmts ss ops acc
-
+-- A call is found at any depth: inside a form, a condition, an operand, an alternative
+-- (`expr kids`, ast.ridgun 14). Up to 1.1.61 only calls, tuples and blocks were walked, and the
+-- parts of a form were not: a call inside `t_(r,) = f t_(r,) k` was not found once the row was a
+-- form (ADR-0043), and its unit was not built (FINDINGS A170).
 fn :: cpu calls in RExpr (RNameMap Int) [String] => [String]
       cpu calls in (ECall name args) ops acc =
         | name map has ops name => cpu calls in list args ops (acc :: [name])
         | otherwise => cpu calls in list args ops acc
-      cpu calls in (ETuple es) ops acc =  cpu calls in list es ops acc
-      cpu calls in (EBlock stmts) ops acc =  cpu calls in stmts stmts ops acc
-      cpu calls in _ _ acc =  acc
+      cpu calls in e ops acc =  cpu calls in list (expr kids e) ops acc
 
 fn :: cpu find char String Int Int Int => Int
       cpu find char s c pos len =
@@ -546,7 +541,7 @@ fn :: cpu loop stmts RExpr [RStmt] => [RStmt]
       cpu loop stmts _ acc =  acc
 
 fn :: cpu loop calls [RStmt] [RExpr] (RNameMap Int) => [String]
-      cpu loop calls stmts next ops =  cpu calls in list next ops (cpu calls in stmts stmts ops [])
+      cpu loop calls stmts next ops =  cpu calls in list next ops (cpu calls in (EBlock stmts) ops [])
 
 -- The state with an empty text: the start of a piece that is written apart.
 fn :: cg fresh CpuGen => CpuGen
@@ -1374,7 +1369,7 @@ fn :: cpu expr CpuCtx (RNameMap CpuVal) RExpr CpuGen => CpuVal CpuGen
       cpu expr ctx env (ECall "group_u16" ((EList xs):[])) st =  cpu literal 1 (cpu int list xs []) (list len xs) (cx_g ctx) st
       cpu expr ctx env (ECall "group_u32" ((EList xs):[])) st =  cpu literal 2 (cpu int list xs []) (list len xs) (cx_g ctx) st
       cpu expr ctx env (ECall "group_u64" ((EList xs):[])) st =  cpu literal 3 (cpu int list xs []) (list len xs) (cx_g ctx) st
-      cpu expr ctx env (ECall ":tensor-row-slice:" ((EVar t):r:[])) st =  cpu row (cpu lookup env t) (cx_g ctx) (cpu expr ctx env r st)
+      cpu expr ctx env (EForm FRowSlice ((EVar t):r:[])) st =  cpu row (cpu lookup env t) (cx_g ctx) (cpu expr ctx env r st)
       cpu expr ctx env (ECall name args) st =
         | str starts with name "__cpu__" => cpu instruction name (cx_g ctx) (cx_by ctx) (cpu args ctx env args [] st)
         | name map has (cx_ops ctx) name => cpu call ctx name (cpu args ctx env args [] st)
@@ -1516,7 +1511,7 @@ fn :: cpu step stmts CpuCtx (RNameMap CpuVal) [RStmt] [RExpr] CpuGen => CpuVal C
       cpu step stmts ctx env [] next st =  cpu tuple ctx env next [] st
       cpu step stmts ctx env ((StmtLet v e):ss) next st =  cpu step bound ctx env v ss next (cpu expr ctx env e st)
       cpu step stmts ctx env ((StmtMut v e):ss) next st =  cpu step bound ctx env v ss next (cpu expr ctx env e st)
-      cpu step stmts ctx env ((StmtExpr (ECall ":tensor-set-row:" ((EVar t):r:v:[]))):ss) next st =
+      cpu step stmts ctx env ((StmtExpr (EForm FSetRow ((EVar t):r:v:[]))):ss) next st =
         cpu step write ctx env ss next (cpu lookup env t) (cpu args ctx env [r, v] [] st)
       cpu step stmts _ _ _ _ st =  cpu bad st "a statement that is not group code in the step of a loop over rows"
 
@@ -1979,7 +1974,7 @@ fn :: copy fill call RExpr RExpr [RExpr] => RExpr
 
 fn :: copy rewrite expr RExpr (RNameMap String) => RExpr
       copy rewrite expr e names =  e ->
-        | ECall ":typed-tensor:" ((EStr t):((ECall ":gt-new:" (v:dims)):more)) and (name map get names t "") != "" => ECall ":typed-tensor:" ([EStr t, copy fill call (EVar (name map get names t "")) (copy rewrite expr v names) (dims map (x => copy rewrite expr x names))] :: more)
+        | EForm (FTypedTensor t) ((EForm FGtNew (v:dims)):more) and (name map get names t "") != "" => EForm (FTypedTensor t) ([copy fill call (EVar (name map get names t "")) (copy rewrite expr v names) (dims map (x => copy rewrite expr x names))] :: more)
         | otherwise => expr map kids e (x => copy rewrite expr x names)
 
 -- ── Rewriting the fills ──
@@ -2186,7 +2181,7 @@ fn :: copy fns for [String] (RNameMap Bool) RCopyTypes RCopyState => RCopyState
 
 fn :: copy types in expr RExpr (RNameMap Bool) RCopyTypes RNameSeq => RNameSeq
       copy types in expr e muts tys acc =  e ->
-        | ECall ":typed-tensor:" ((EStr t):((ECall ":gt-new:" args):_)) and (copy text mutable t muts tys) and (not (name seq has acc t)) => copy types in list args muts tys (name seq add acc t)
+        | EForm (FTypedTensor t) ((EForm FGtNew args):_) and (copy text mutable t muts tys) and (not (name seq has acc t)) => copy types in list args muts tys (name seq add acc t)
         | otherwise => copy types in list (expr kids e) muts tys acc
 
 fn :: copy types in list [RExpr] (RNameMap Bool) RCopyTypes RNameSeq => RNameSeq
@@ -2300,9 +2295,11 @@ fn :: collect refs expr list [RExpr] RNameSeq => RNameSeq
 fn :: collect refs expr RExpr              RNameSeq => RNameSeq
       collect refs expr (EVar name)        acc      =  name seq add acc name
       collect refs expr (EBin bop l r)     acc      =  collect refs expr r (collect refs expr l (name seq add acc (binop op tag bop)))
-      collect refs expr (ECall ":typed-tensor:" ((EStr ty):rest)) acc =
-        | is poly elem name ty => collect refs expr list rest (name seq add (name seq add acc ":typed-tensor:") "__rg_gt_poly")
-        | otherwise => collect refs expr list rest (name seq add acc ":typed-tensor:")
+      collect refs expr (EForm (FTypedTensor ty) rest) acc =
+        | is poly elem name ty => collect refs expr list rest (name seq add acc "__rg_gt_poly")
+        | otherwise => collect refs expr list rest acc
+      -- a tensor of other elements is made by the functions of the generic tensors
+      collect refs expr (EForm FGtNew parts) acc =  collect refs expr list parts (name seq add (name seq add (name seq add acc "__rg_gt_new1") "__rg_gt_new2") "__rg_gt_shape")
       collect refs expr (ECall fname args) acc      =  collect refs expr list args (name seq add acc fname)
       collect refs expr e                  acc      =  collect refs expr list (expr kids e) acc
 
@@ -4311,12 +4308,12 @@ fn :: expr tensor raw kind RNativeEnv RExpr => String
       expr tensor raw kind env (ECall ":fuse:" ((EStr code):leaves)) =  fuse leaves kind env (fuse toks code) leaves
       -- `Tensor[Real * n] with v` and `Tensor[Int * n] with v` written in place (in `echo`, in a
       -- text): their kind is their element type, as for a name bound to them
-      expr tensor raw kind _ (ECall ":typed-tensor:" ((EStr "Real"):_)) =  "R"
-      expr tensor raw kind _ (ECall ":typed-tensor:" ((EStr "Int"):_)) =  "N"
-      expr tensor raw kind _ (ECall ":typed-tensor:" ((EStr "U16"):_)) =  "H"
-      expr tensor raw kind _ (ECall ":typed-tensor:" ((EStr "U32"):_)) =  "W"
-      expr tensor raw kind env (ECall ":tensor-clone:" (b:_)) =  expr tensor raw kind env b
-      expr tensor raw kind env (ECall ":tensor-row-slice:" (g:_)) =  expr tensor raw kind env g
+      expr tensor raw kind _ (EForm (FTypedTensor "Real") _) =  "R"
+      expr tensor raw kind _ (EForm (FTypedTensor "Int") _) =  "N"
+      expr tensor raw kind _ (EForm (FTypedTensor "U16") _) =  "H"
+      expr tensor raw kind _ (EForm (FTypedTensor "U32") _) =  "W"
+      expr tensor raw kind env (EForm FTensorClone (b:_)) =  expr tensor raw kind env b
+      expr tensor raw kind env (EForm FRowSlice (g:_)) =  expr tensor raw kind env g
       expr tensor raw kind env (ECall "group_pick" (g:_)) =  expr tensor raw kind env g
       expr tensor raw kind env (ECall "group_pick_two" (g:_)) =  expr tensor raw kind env g
       expr tensor raw kind _ (ECall "group_as_u64" _) =  "N"
@@ -4328,7 +4325,7 @@ fn :: expr tensor raw kind RNativeEnv RExpr => String
       expr tensor raw kind _ (ECall "group_as_u16" _) =  "H"
       expr tensor raw kind _ (ECall "group_as_u32" _) =  "W"
       expr tensor raw kind env v =  v ->
-        | ECall ":typed-tensor:" ((EStr ty):_) and is u8 elem name ty => "B"
+        | EForm (FTypedTensor ty) _ and is u8 elem name ty => "B"
         | ECall f (g:_) and str starts with f "__cpu__" => expr tensor raw kind env g
         | ECall f _ and not (str starts with f ":") => env tensor raw kind env ("()" + f)
         | otherwise => "U"
@@ -4349,10 +4346,10 @@ fn :: literal show kind [RExpr] String => String
 
 fn :: show tensor kind RNativeEnv RExpr => String
       show tensor kind env (EVar v) =  env tensor kind env v
-      show tensor kind env (ECall ":typed-tensor:" args) =  expr tensor kind env (ECall ":typed-tensor:" args)
-      show tensor kind env (ECall ":tensor-clone:" (b:_)) =  show tensor kind env b
-      show tensor kind env (ECall ":tensor-row-slice:" (b:_)) =  show tensor kind env b
-      show tensor kind env (ECall ":tensor-col-slice:" (b:_)) =  show tensor kind env b
+      show tensor kind env (EForm (FTypedTensor ty) args) =  expr tensor kind env (EForm (FTypedTensor ty) args)
+      show tensor kind env (EForm FTensorClone (b:_)) =  show tensor kind env b
+      show tensor kind env (EForm FRowSlice (b:_)) =  show tensor kind env b
+      show tensor kind env (EForm FColSlice (b:_)) =  show tensor kind env b
       show tensor kind _ (ETensor es) =  literal show kind es ""
       show tensor kind env (EEinsum (e:_) _) =  show tensor kind env e
       show tensor kind env (EBin OpMatMul l _) =  show tensor kind env l
@@ -4999,22 +4996,6 @@ fn :: lower agent call RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode
         nc emit list st2 ins (sp + 20)
       lower agent call _ _ _ _ _ st = st
 
-fn :: is tensor helper name String             => Bool
-      is tensor helper name ":tensor-zeros:"   =  True
-      is tensor helper name ":typed-tensor:"   =  True
-      is tensor helper name ":tensor-clone:"   =  True
-      is tensor helper name ":tensor-row-slice:" = True
-      is tensor helper name ":tensor-col-slice:" = True
-      is tensor helper name ":tensor-set-row:" =  True
-      is tensor helper name ":tensor-set-col:" =  True
-      is tensor helper name ":tensor-map-rows:" = True
-      is tensor helper name ":tensor-map-rows-in:" = True
-      is tensor helper name ":tensor-map-cols:" = True
-      is tensor helper name ":tensor-map-cols-in:" = True
-      is tensor helper name ":tensor-map-elems:" = True
-      is tensor helper name ":tensor-map-elems-in:" = True
-      is tensor helper name _                  =  False
-
 fn :: lower make one dim tensor RNativeEnv RExpr RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
       lower make one dim tensor env lenE fillE boundLocals sp st =
         st1 = lower expr list to slots env [fillE, lenE] boundLocals sp 0 st
@@ -5066,13 +5047,20 @@ fn :: tensor map call instr RNativeEnv RExpr (RNameMap Bool) Int Int => RNativeI
       tensor map call instr _ _ _ fnSlot argSlot =
         NCallIndirect1 fnSlot argSlot
 
-fn :: lower tensor helper RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode => RNativeCode
-      lower tensor helper env ":typed-tensor:" (v:(inner:_)) boundLocals sp st =  (v, inner) ->
-        | ((EStr ty), (ECall f args)) and (is u8 elem name ty) and (f == ":tensor-zeros:" or f == ":tensor-with:") =>
+-- A form over tensors (ADR-0043), by its kind; up to 1.1.61 `lower tensor helper`, by the name of a call.
+-- A tensor of zeros and one filled with a value: the forms a packed tensor is made with.
+fn :: is fill form RForm => Bool
+      is fill form FTensorZeros =  True
+      is fill form FTensorWith =  True
+      is fill form _ =  False
+
+fn :: lower tensor form RNativeEnv RForm [RExpr] (RNameMap Bool) Int RNativeCode => RNativeCode
+      lower tensor form env (FTypedTensor ty) (inner:_) boundLocals sp st =  inner ->
+        | EForm k args and (is u8 elem name ty) and (is fill form k) =>
           count = list len args
           st1 = lower expr list to slots env args boundLocals sp 0 st
           nc emit st1 (NCallBuiltin (call number "u8_tensor_new") sp count) (sp + count + 1)
-        | ((EStr ty), (ECall f args)) and (ty == "U16" or ty == "U32") and (f == ":tensor-zeros:" or f == ":tensor-with:") =>
+        | EForm k args and (ty == "U16" or ty == "U32") and (is fill form k) =>
           count = list len args
           lg =
             | ty == "U16" => 1
@@ -5082,24 +5070,24 @@ fn :: lower tensor helper RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeC
           nc emit st2 (NCallBuiltin (call number "packed_tensor_new") sp (count + 1)) (sp + count + 2)
         | otherwise =>
           lower expr env inner boundLocals sp st
-      lower tensor helper env ":tensor-zeros:" (fillE:d1:[]) boundLocals sp st =
+      lower tensor form env FTensorZeros (fillE:d1:[]) boundLocals sp st =
         lower make one dim tensor env d1 fillE boundLocals sp st
-      lower tensor helper env ":tensor-zeros:" (fillE:d1:d2:[]) boundLocals sp st =
+      lower tensor form env FTensorZeros (fillE:d1:d2:[]) boundLocals sp st =
         lower make two dim tensor env d1 d2 fillE boundLocals sp st
-      lower tensor helper env ":tensor-zeros:" args boundLocals sp st =
+      lower tensor form env FTensorZeros args boundLocals sp st =
         lower shape tensor env args boundLocals sp st
-      lower tensor helper env ":tensor-clone:" (baseE:_) boundLocals sp st =
+      lower tensor form env FTensorClone (baseE:_) boundLocals sp st =
         lower tensor clone env baseE boundLocals sp st
       -- With the size of a row (the portable form of a loop over rows, `cpu flat rows`): builtins
       -- 164 and 165 take a table of two dimensions or one of one dimension, packed or of 64-bit
       -- elements.
-      lower tensor helper env ":tensor-row-slice:" (baseE:rowE:(EInt k):_) boundLocals sp st =
+      lower tensor form env FRowSlice (baseE:rowE:(EInt k):_) boundLocals sp st =
         st1 = lower expr list to slots env [baseE, rowE, EInt k, EInt (group wide flag env baseE)] boundLocals sp 0 st
         nc emit st1 (NCallBuiltin (call number "rows_get") sp 4) (sp + 5)
-      lower tensor helper env ":tensor-set-row:" ((EVar t):rowE:vecE:(EInt k):_) boundLocals sp st =
+      lower tensor form env FSetRow ((EVar t):rowE:vecE:(EInt k):_) boundLocals sp st =
         st1 = lower expr list to slots env [rowE, vecE] boundLocals sp 0 st
         nc emit list st1 [NPeekSlot (env var slot env t), NStoreSlot (sp + 2), NLoadImmInt (group wide flag env (EVar t)), NStoreSlot (sp + 3), NCallBuiltin (call number "rows_put") sp 4] (sp + 5)
-      lower tensor helper env ":tensor-row-slice:" (baseE:rowE:_) boundLocals sp st =
+      lower tensor form env FRowSlice (baseE:rowE:_) boundLocals sp st =
         | is packed raw kind (expr tensor raw kind env baseE) =>
           -- builtin 155 (table, row): a row of a packed table as a group (FR-COMP-034)
           st1 = lower expr list to slots env [baseE, rowE] boundLocals sp 0 st
@@ -5110,14 +5098,14 @@ fn :: lower tensor helper RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeC
           st3 = lower expr env rowE boundLocals (sp + 1) st2
           st4 = lower dim bounds env sp (0 - 10) (sp + 1) (sp + 2) (nc emit st3 (NStoreSlot (sp + 1)) (sp + 2))
           nc emit st4 (NCallBuiltin (call number "tensor_row_get") sp 2) (sp + 3)
-      lower tensor helper env ":tensor-col-slice:" (baseE:colE:_) boundLocals sp st =
+      lower tensor form env FColSlice (baseE:colE:_) boundLocals sp st =
         st1 = lower expr env baseE boundLocals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
         st3 = lower expr env colE boundLocals (sp + 1) st2
         st4 = lower dim bounds env sp (0 - 11) (sp + 1) (sp + 2) (nc emit st3 (NStoreSlot (sp + 1)) (sp + 2))
         st5 = lower tensor get col slots env sp (sp + 1) (sp + 2) st4
         nc emit list st5 [NStoreSlot (sp + 2), NClearLocals sp (sp + 2), NMoveSlot (sp + 2)] (sp + 3)
-      lower tensor helper env ":tensor-set-row:" (baseE:rowE:vecE:_) boundLocals sp st =  baseE ->
+      lower tensor form env FSetRow (baseE:rowE:vecE:_) boundLocals sp st =  baseE ->
         | EVar t and is packed raw kind (env tensor raw kind env t) =>
           -- builtin 156 (row, group, table): the table is borrowed and written in place
           st1 = lower expr list to slots env [rowE, vecE] boundLocals sp 0 st
@@ -5132,7 +5120,7 @@ fn :: lower tensor helper RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeC
           st7 = lower tensor set row slots sp (sp + 1) (sp + 2) (sp + 3) st6
           st8 = store back mutated tensor env baseE boundLocals sp (sp + 3) st7
           nc emit list st8 [NClearLocals sp (sp + 3), NLoadImmRaw (unit word)] (sp + 3)
-      lower tensor helper env ":tensor-set-col:" (baseE:colE:vecE:_) boundLocals sp st =
+      lower tensor form env FSetCol (baseE:colE:vecE:_) boundLocals sp st =
         st1 = lower expr env baseE boundLocals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
         st3 = lower expr env colE boundLocals (sp + 1) st2
@@ -5142,9 +5130,9 @@ fn :: lower tensor helper RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeC
         st7 = lower tensor set col slots sp (sp + 1) (sp + 2) (sp + 3) st6
         st8 = store back mutated tensor env baseE boundLocals sp (sp + 3) st7
         nc emit list st8 [NClearLocals sp (sp + 3), NLoadImmRaw (unit word)] (sp + 3)
-      lower tensor helper env ":tensor-map-rows:" (fnE:baseE:_) boundLocals sp st =
-        lower tensor helper env ":tensor-map-rows-in:" [fnE, ECall ":tensor-clone:" [baseE]] boundLocals sp st
-      lower tensor helper env ":tensor-map-rows-in:" (fnE:baseE:_) boundLocals sp st =
+      lower tensor form env (FMapRows False) (fnE:baseE:_) boundLocals sp st =
+        lower tensor form env (FMapRows True) [fnE, EForm FTensorClone [baseE]] boundLocals sp st
+      lower tensor form env (FMapRows True) (fnE:baseE:_) boundLocals sp st =
         st1 = lower expr env fnE boundLocals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
         st3 = lower expr env baseE boundLocals (sp + 1) st2
@@ -5163,9 +5151,9 @@ fn :: lower tensor helper RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeC
         st9 = store back mutated tensor env baseE boundLocals (sp + 1) (sp + 6) st8
         insPost = [NMoveSlot (sp + 1), NStoreSlot (sp + 5), NClearLocals sp (sp + 5), NMoveSlot (sp + 5)]
         nc emit list st9 insPost (sp + 6)
-      lower tensor helper env ":tensor-map-cols:" (fnE:baseE:_) boundLocals sp st =
-        lower tensor helper env ":tensor-map-cols-in:" [fnE, ECall ":tensor-clone:" [baseE]] boundLocals sp st
-      lower tensor helper env ":tensor-map-cols-in:" (fnE:baseE:_) boundLocals sp st =
+      lower tensor form env (FMapCols False) (fnE:baseE:_) boundLocals sp st =
+        lower tensor form env (FMapCols True) [fnE, EForm FTensorClone [baseE]] boundLocals sp st
+      lower tensor form env (FMapCols True) (fnE:baseE:_) boundLocals sp st =
         st1 = lower expr env fnE boundLocals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
         st3 = lower expr env baseE boundLocals (sp + 1) st2
@@ -5187,9 +5175,9 @@ fn :: lower tensor helper RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeC
         st11 = store back mutated tensor env baseE boundLocals (sp + 1) (sp + 6) st10
         insPost = [NMoveSlot (sp + 1), NStoreSlot (sp + 5), NClearLocals sp (sp + 5), NMoveSlot (sp + 5)]
         nc emit list st11 insPost (sp + 6)
-      lower tensor helper env ":tensor-map-elems:" (fnE:baseE:_) boundLocals sp st =
-        lower tensor helper env ":tensor-map-elems-in:" [fnE, ECall ":tensor-clone:" [baseE]] boundLocals sp st
-      lower tensor helper env ":tensor-map-elems-in:" (fnE:baseE:_) boundLocals sp st =
+      lower tensor form env (FMapElems False) (fnE:baseE:_) boundLocals sp st =
+        lower tensor form env (FMapElems True) [fnE, EForm FTensorClone [baseE]] boundLocals sp st
+      lower tensor form env (FMapElems True) (fnE:baseE:_) boundLocals sp st =
         st1 = lower expr env fnE boundLocals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
         st3 = lower expr env baseE boundLocals (sp + 1) st2
@@ -5209,7 +5197,7 @@ fn :: lower tensor helper RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeC
         st7 = store back mutated tensor env baseE boundLocals (sp + 1) (sp + 9) st6
         insDone = [NMoveSlot (sp + 1), NStoreSlot (sp + 6), NClearLocals sp (sp + 6), NMoveSlot (sp + 6)]
         nc emit list st7 insDone (sp + 9)
-      lower tensor helper _ _ _ _ _ st = st
+      lower tensor form _ _ _ _ _ st =  form not lowered "a form of the language the reading did not take away, or with parts it cannot have" st
 
 fn :: env has field RNativeEnv String => Bool
       env has field (NativeEnv _ _ _ _ _ _ _ field_map _) fname =
@@ -5510,7 +5498,6 @@ fn :: lower call expr RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode 
           lower call expr env fname (msg operand copied env fname args) bound_locals sp st
         | otherwise =>
           | is agent call name fname => lower agent call env fname args bound_locals sp st
-          | is tensor helper name fname => lower tensor helper env fname args bound_locals sp st
           | (name set has bound_locals fname) =>
             lower indirect call slots env (env var slot env fname) args bound_locals sp st
           | otherwise => args ->
@@ -6266,10 +6253,10 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
       -- a value already made, taken from its slot; the expression it was made from is kept for the
       -- facts of the checker (`cross way`)
       lower expr env (ECall ":slot:" ((EInt k):_)) _ sp st =  nc emit st (NMoveSlot k) (max int sp (k + 1))
-      lower expr env (ECall ":char-zero:" []) bound_locals sp st =  lower expr env (ECall "char_from_code" [EInt 0]) bound_locals sp st
-      lower expr env (ECall ":tensor-with:" args) bound_locals sp st =  lower shape tensor env args bound_locals sp st
-      lower expr env (ECall ":gt-new:" (d:n:[])) bound_locals sp st =  lower expr env (ECall "__rg_gt_new1" [d, n]) bound_locals sp st
-      lower expr env (ECall ":gt-new:" (d:r:c:_)) bound_locals sp st =  lower expr env (ECall "__rg_gt_new2" [d, r, c]) bound_locals sp st
+      lower expr env (EForm FCharZero []) bound_locals sp st =  lower expr env (ECall "char_from_code" [EInt 0]) bound_locals sp st
+      lower expr env (EForm FTensorWith args) bound_locals sp st =  lower shape tensor env args bound_locals sp st
+      lower expr env (EForm FGtNew (d:n:[])) bound_locals sp st =  lower expr env (ECall "__rg_gt_new1" [d, n]) bound_locals sp st
+      lower expr env (EForm FGtNew (d:r:c:_)) bound_locals sp st =  lower expr env (ECall "__rg_gt_new2" [d, r, c]) bound_locals sp st
       lower expr env (ECall "sort_by_ints" (xs:ks:_)) bound_locals sp st =  lower sort by env 0 xs ks bound_locals sp st
       lower expr env (ECall "sort_by_texts" (xs:ks:_)) bound_locals sp st =  lower sort by env 1 xs ks bound_locals sp st
       lower expr env (ECall "tensor_from_list" (x:_)) bound_locals sp st =  lower expr env (ECall "__rg_gt_from_list" [x]) bound_locals sp st
@@ -6445,7 +6432,7 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
       lower expr env (EAlts _) _ _ st =  form not lowered "alternatives not made a function" st
       lower expr env (EAt _ _) _ _ st =  form not lowered "an expression with its place" st
       lower expr env (EError _) _ _ st =  form not lowered "an expression that could not be read" st
-      lower expr env (EForm _ _) _ _ st =  form not lowered "a lambda, a pipe or parentheses the reading did not take away" st
+      lower expr env (EForm k parts) bound_locals sp st =  lower tensor form env k parts bound_locals sp st
 
 fn :: form not lowered String RNativeCode => RNativeCode
       form not lowered what st =
@@ -6595,7 +6582,7 @@ fn :: str add chain RNativeEnv RExpr => Bool
 -- ── Tensor helpers (the names the earlier passes write for tensor code) ──
 
 fn :: is gt pseudo name String => Bool
-      is gt pseudo name n =  list contains ["__rg_gt_is_gen", "__rg_gt_is_list", "__rg_gt_len", "__rg_gt_tlen", "__rg_gt_real_bits", "__rg_gt_list_copy", "__rg_gt_list_tensor", "__rg_gt_tensor_ints", "__rg_gt_tensor_reals", "__rg_gt_repeat", ":gt-new:", ":tensor-with:", ":msg-copy:", "tensor_from_list", "tensor_to_list", "sort_by_ints", "sort_by_texts"] n
+      is gt pseudo name n =  list contains ["__rg_gt_is_gen", "__rg_gt_is_list", "__rg_gt_len", "__rg_gt_tlen", "__rg_gt_real_bits", "__rg_gt_list_copy", "__rg_gt_list_tensor", "__rg_gt_tensor_ints", "__rg_gt_tensor_reals", "__rg_gt_repeat", ":msg-copy:", "tensor_from_list", "tensor_to_list", "sort_by_ints", "sort_by_texts"] n
 
 -- A call to a user function with all its arguments (no builtin, constructor,
 -- agent, tensor helper, record getter with extra arguments, local function
@@ -6603,7 +6590,7 @@ fn :: is gt pseudo name String => Bool
 -- position as `NTailCallFn` (OPT-019).
 fn :: is plain call target RNativeEnv String [RExpr] (RNameMap Bool) => Bool
       is plain call target env fname args bound_locals =
-        (not (name set has bound_locals fname)) and (not (is upper ident fname)) and (call id of fname) < 0 and (not (is agent call name fname)) and (not (is tensor helper name fname)) and (not (is gt pseudo name fname)) and fname != "sys_os" and fname != "sys_arch" and fname != "__unpack2__" and (list len args) == (env fn arity env fname) and (not ((env has field env fname) and (env fn arity env fname) == 1 and (list len args) > 1))
+        (not (name set has bound_locals fname)) and (not (is upper ident fname)) and (call id of fname) < 0 and (not (is agent call name fname)) and (not (is gt pseudo name fname)) and fname != "sys_os" and fname != "sys_arch" and fname != "__unpack2__" and (list len args) == (env fn arity env fname) and (not ((env has field env fname) and (env fn arity env fname) == 1 and (list len args) > 1))
 
 fn :: is direct call target RNativeEnv String [RExpr] (RNameMap Bool) => Bool
       is direct call target env fname args bound_locals =
@@ -7378,9 +7365,7 @@ fn :: fn refs map insert (RNameMap [String]) String [String] => RNameMap [String
 
 fn :: add gt refs (RNameMap [String]) => RNameMap [String]
       add gt refs mp =
-        m1 = fn refs map insert mp ":gt-new:" ["__rg_gt_new1", "__rg_gt_new2", "__rg_gt_shape"]
-        m2 = m1
-        m3 = fn refs map insert m2 "tensor_from_list" ["__rg_gt_from_list", "__rg_gt_shape"]
+        m3 = fn refs map insert mp "tensor_from_list" ["__rg_gt_from_list", "__rg_gt_shape"]
         fn refs map insert m3 "tensor_to_list" ["__rg_gt_to_list", "__rg_gt_to_list_real"]
 
 fn :: add s2i ref (RNameMap [String]) => RNameMap [String]
@@ -7848,8 +7833,8 @@ fn :: cpu row size map [String] [Int] (RNameMap Int) => RNameMap Int
 
 fn :: cpu flat rows RExpr (RNameMap Int) => RExpr
       cpu flat rows e sizes =  e ->
-        | ECall ":tensor-row-slice:" ((EVar t):(r:[])) and (name map get sizes t 0) > 0 => ECall ":tensor-row-slice:" [EVar t, cpu flat rows r sizes, EInt (name map get sizes t 0)]
-        | ECall ":tensor-set-row:" ((EVar t):(r:(v:[]))) and (name map get sizes t 0) > 0 => ECall ":tensor-set-row:" [EVar t, cpu flat rows r sizes, cpu flat rows v sizes, EInt (name map get sizes t 0)]
+        | EForm FRowSlice ((EVar t):(r:[])) and (name map get sizes t 0) > 0 => EForm FRowSlice [EVar t, cpu flat rows r sizes, EInt (name map get sizes t 0)]
+        | EForm FSetRow ((EVar t):(r:(v:[]))) and (name map get sizes t 0) > 0 => EForm FSetRow [EVar t, cpu flat rows r sizes, cpu flat rows v sizes, EInt (name map get sizes t 0)]
         | otherwise => expr map kids e (x => cpu flat rows x sizes)
 
 fn :: cpu flat rows cases [RFnCase] [Int] => [RFnCase]

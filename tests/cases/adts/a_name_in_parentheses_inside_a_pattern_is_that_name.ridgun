@@ -1,0 +1,24 @@
+-- @tests TS-COMP-017
+-- aspect: result, neighbours, targets
+-- case: a name in parentheses inside another pattern (a field of a constructor, the rest of a list) is that name, of the type of its place; one name in parentheses that is the whole list of patterns of a clause still binds the parameters as one sequence (`first of seq (s) = s(+ _)`); up to 1.1.61 every name in parentheses was a sequence, an Int inside another pattern, and `list len rest` did not build
+-- source: FINDINGS A169; docs/lang/spec.md ("Seq binding")
+-- expect-output:
+--   3 6 7 8
+
+type Box = Box String [Int]
+
+fn :: size Box => Int
+      size (Box _ (rest)) =  list len rest
+
+fn :: tail len [Int] => Int
+      tail len (x : (rest)) =  x + (list len rest)
+      tail len [] =  0
+
+fn :: first of seq Int Int => Int
+      first of seq (s) =  s(+ _)
+
+fn :: second of seq Int Int => Int
+      second of seq (s) =  s(_ +)
+
+fn :: main => ()
+      main =  echo (size (Box "a" [1, 2, 3])) (tail len [4, 5, 6]) (first of seq 7 8) (second of seq 7 8)

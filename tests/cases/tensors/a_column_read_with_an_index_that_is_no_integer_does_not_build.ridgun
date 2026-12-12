@@ -1,0 +1,14 @@
+-- @tests TS-COMP-020
+-- aspect: errors, context
+-- case: a column of a table read with a text as its index, inside the operand of a call, stops the build and says that the column takes an integer as its index and the type it got; a column read with an integer beside it builds (FINDINGS A171)
+-- source: FINDINGS A171; FR-COMP-020 point 10; ADR-0043
+-- expect-build-error: type error at main.ridgun:14:30 in function 'main': a column slice takes an integer as its index, got String
+
+fn :: total Tensor[Real * n] => Real
+      total v =  v[0] + v[1]
+
+fn :: main => ()
+      main =
+        m = Tensor [[1.5, 2.5], [4.5, 5.5]]
+        k = "1"
+        echo (total m_(,0)) (total m_(,k))

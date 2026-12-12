@@ -8,6 +8,8 @@ automated_in:
   - tests/cases/adts/rg114_constructor_in_tuple_pattern.ridgun
   - tests/cases/functions/clauses_that_leave_a_value_do_not_build.ridgun
   - tests/cases/guards/rg114_guards_without_otherwise_do_not_build.ridgun
+  - tests/cases/adts/a_name_in_parentheses_inside_a_pattern_is_that_name.ridgun
+  - tests/cases/adts/a_name_in_parentheses_inside_an_alternative_is_that_name.ridgun
 ---
 # TS-COMP-017 — Constructor patterns inside tuples, and the runtime error when no clause matches
 
@@ -26,6 +28,8 @@ automated_in:
 ## Expected results (map to acceptance criteria)
 - FR-COMP-017 AC-1 → `rg114_constructor_in_tuple_pattern.ridgun`
 - FR-COMP-017 AC-2 → `clauses_that_leave_a_value_do_not_build.ridgun` (no pattern for a value: a build error since 1.1.56), `rg114_guards_without_otherwise_do_not_build.ridgun` (a guard block without `otherwise` is refused by the build since 1.1.0)
+
+- A name in parentheses inside a pattern (1.1.62, FINDINGS A169) → `a_name_in_parentheses_inside_a_pattern_is_that_name` (result, neighbours, targets: `(rest)` inside a constructor and the tail of a cons pattern is that name; a clause whose whole list is `(s)` binds its arguments as one sequence, for a function named with several words too); `a_name_in_parentheses_inside_an_alternative_is_that_name` (context, result: inside an alternative, on a constructor of another module, inside a tuple; a sequence binding read by the template of a name of several words and by a name of one word). Not covered: a tensor pattern in parentheses.
 
 ## Not covered here (to avoid duplication)
 - Algebraic data types and pattern matching in general (FR-COMP-005): not here. `rg114_constructor_in_tuple_pattern.ridgun` names FR-COMP-005 as a source, but this TS does not claim a criterion of FR-COMP-005. TS-COMP-005 and TS-COMP-007 hold the tests of names that carry a marker and name FR-COMP-005; the other tests that name FR-COMP-005 have no marker yet.

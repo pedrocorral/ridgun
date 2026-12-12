@@ -1,0 +1,31 @@
+-- @tests TS-COMP-017
+-- aspect: context, result
+-- case: a name in parentheses is that name inside the pattern of an alternative, on a constructor of another module and inside a tuple; a clause whose whole list of patterns is one name in parentheses binds its arguments as one sequence, for a function named with one word and for one named with several words, whose clauses are read by the words of its name; up to 1.1.61 every name in parentheses was a sequence, an Int inside another pattern (FINDINGS A169)
+-- source: FINDINGS A169; docs/lang/spec.md "Seq binding"
+-- expect-output:
+--   2 5 9 15
+
+module :: boxes
+
+type Box = Box Int [Int]
+
+module :: main
+
+import boxes
+
+fn :: size of box Box => Int
+      size of box b =  b ->
+        | Box _ (rest) => list len rest
+
+fn :: second of (Int, Int) => Int
+      second of p =  p ->
+        | (_, (b)) => b
+
+fn :: third of Int Int Int => Int
+      third of (s) =  s(_ _ +)
+
+fn :: pick Int Int => Int
+      pick (s) =  s(_ +)
+
+fn :: main => ()
+      main =  echo (size of box (Box 1 [4, 5])) (second of (3, 5)) (third of 1 2 9) (pick 14 15)

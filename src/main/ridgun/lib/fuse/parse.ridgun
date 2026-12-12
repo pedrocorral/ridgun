@@ -959,7 +959,7 @@ fn :: fuse stmt kind (RNameMap String) [RFuseTok] [RExpr] [String] => String
 -- The element type of what an expression gives, when the text says it.
 fn :: fuse expr kind (RNameMap String) RExpr => String
       fuse expr kind kinds (ECall ":fuse:" ((EStr code):leaves)) =  fuse stmt kind kinds (fuse toks code) leaves []
-      fuse expr kind _ (ECall ":typed-tensor:" ((EStr ty):_)) =
+      fuse expr kind _ (EForm (FTypedTensor ty) _) =
         | ty == "Byte" => "U8"
         | otherwise => ty
       fuse expr kind _ _ =  ""
