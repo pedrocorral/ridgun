@@ -43,6 +43,7 @@ declare i64 @rg_ldb(i64)
 declare i64 @rg_list_alloc(i64, i64)
 declare i64 @rg_list_at(i64, i64)
 declare i64 @rg_list_len(i64)
+declare void @rg_vretain(i64)
 declare i64 @rg_box_int(i64)
 declare i64 @rg_bool(i1)
 declare i64 @rg_compare(i64, i64)
@@ -806,6 +807,172 @@ fdone:
   call void @rg_free(i64 %a)
   call void @rg_free(i64 %b)
   ret i64 %out
+}
+
+; ── What crosses to another agent (ADR-0041) ────────────────
+
+; msg_copy (v, way): v (taken) with every part that is or holds mutable data copied, at any
+; depth, for a value that goes to another agent. Way 1: a numeric tensor (tag 5) is copied, and a
+; list, a tuple or a constructor is new only when one of its parts is new. Way 2: every list is
+; copied too, for a type that may hold a tensor of other elements, which is a list at run time.
+; A text, a number, a channel or a job is shared. A value with nothing to copy is given back as it
+; is, with no allocation.
+define i64 @rg_msg_copy(i64 %v, i64 %way) {
+entry:
+  %c = call i64 @rg_msg_walk(i64 %v, i64 %way)
+  %same = icmp eq i64 %c, 0
+  br i1 %same, label %keep, label %new
+keep:
+  ret i64 %v
+new:
+  %d = call i64 @__rg_rt_drop_val(i64 %v)
+  ret i64 %c
+}
+
+; The copy of v (borrowed) for msg_copy, or 0 when v can be shared.
+define internal i64 @rg_msg_walk(i64 %v, i64 %way) {
+entry:
+  %h = call i1 @rg_is_heap(i64 %v)
+  br i1 %h, label %obj, label %share
+obj:
+  %t = call i64 @rg_tag(i64 %v)
+  switch i64 %t, label %share [ i64 2, label %list
+                                i64 3, label %tuple
+                                i64 4, label %adt
+                                i64 5, label %tensor ]
+share:
+  ret i64 0
+tensor:
+  %rank = call i64 @rg_t_rank(i64 %v)
+  %n = call i64 @rg_t_len(i64 %v)
+  %r = call i64 @rg_t_new(i64 %rank, i64 %n)
+  %tw = call i64 @rg_ld(i64 %v)
+  call void @rg_st(i64 %r, i64 %tw)
+  %rd = call i64 @rg_t_dims(i64 %r)
+  %vd = call i64 @rg_t_dims(i64 %v)
+  %rb = shl i64 %rank, 3
+  call void @rg_copy(i64 %rd, i64 %vd, i64 %rb)
+  %rw = call i64 @rg_t_data(i64 %r)
+  %vw = call i64 @rg_t_data(i64 %v)
+  %nb = shl i64 %n, 3
+  call void @rg_copy(i64 %rw, i64 %vw, i64 %nb)
+  ret i64 %r
+list:
+  %ln = call i64 @rg_list_len(i64 %v)
+  %la = call i64 @rg_list_at(i64 %v, i64 0)
+  %all = icmp eq i64 %way, 2
+  %lh = call i64 @rg_msg_items(i64 %la, i64 %ln, i64 %way, i1 %all)
+  %lz = icmp eq i64 %lh, 0
+  br i1 %lz, label %share, label %newlist
+newlist:
+  %lo = call i64 @rg_obj(i64 2, i64 %lh, i64 0)
+  ret i64 %lo
+tuple:
+  %th = call i64 @rg_w1(i64 %v)
+  %tz = icmp eq i64 %th, 0
+  br i1 %tz, label %share, label %tuple_items
+tuple_items:
+  %tn = call i64 @rg_vlen(i64 %th)
+  %ta = call i64 @rg_vdata(i64 %th)
+  %tn2 = call i64 @rg_msg_items(i64 %ta, i64 %tn, i64 %way, i1 false)
+  %tz2 = icmp eq i64 %tn2, 0
+  br i1 %tz2, label %share, label %newtuple
+newtuple:
+  %ttw = call i64 @rg_ld(i64 %v)
+  %to = call i64 @rg_obj(i64 %ttw, i64 %tn2, i64 0)
+  ret i64 %to
+adt:
+  %fh = call i64 @rg_w2(i64 %v)
+  %fz = icmp eq i64 %fh, 0
+  br i1 %fz, label %share, label %adt_items
+adt_items:
+  %fn = call i64 @rg_vlen(i64 %fh)
+  %fa = call i64 @rg_vdata(i64 %fh)
+  %fn2 = call i64 @rg_msg_items(i64 %fa, i64 %fn, i64 %way, i1 false)
+  %fz2 = icmp eq i64 %fn2, 0
+  br i1 %fz2, label %share, label %newadt
+newadt:
+  %nh = call i64 @rg_w1(i64 %v)
+  %nhz = icmp eq i64 %nh, 0
+  br i1 %nhz, label %mkadt, label %keepname
+keepname:
+  call void @rg_vretain(i64 %nh)
+  br label %mkadt
+mkadt:
+  %atw = call i64 @rg_ld(i64 %v)
+  %ao = call i64 @rg_obj(i64 %atw, i64 %nh, i64 %fn2)
+  ret i64 %ao
+}
+
+; The n values from address d (borrowed) for msg_copy: 0 when every one can be shared and `all` is
+; false; else a new vector of n values, each the copy of the value or one more reference to it. The
+; vector is made at the first value that is copied, with the values before it.
+define internal i64 @rg_msg_items(i64 %d, i64 %n, i64 %way, i1 %all) {
+entry:
+  br i1 %all, label %first, label %loop
+first:
+  %h0 = call i64 @rg_vec(i64 %n, i64 %n, i64 8)
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %entry ], [ 0, %first ], [ %i1, %next ]
+  %out = phi i64 [ 0, %entry ], [ %h0, %first ], [ %out2, %next ]
+  %more = icmp slt i64 %i, %n
+  br i1 %more, label %body, label %done
+body:
+  %off = shl i64 %i, 3
+  %ea = add i64 %d, %off
+  %e = call i64 @rg_ld(i64 %ea)
+  %c = call i64 @rg_msg_walk(i64 %e, i64 %way)
+  %cz = icmp eq i64 %c, 0
+  %oz = icmp eq i64 %out, 0
+  %skip = and i1 %oz, %cz
+  br i1 %skip, label %next, label %put
+put:
+  br i1 %oz, label %start, label %store
+start:
+  %h1 = call i64 @rg_vec(i64 %n, i64 %n, i64 8)
+  call void @rg_msg_clones(i64 %h1, i64 %d, i64 %i)
+  br label %store
+store:
+  %o = phi i64 [ %out, %put ], [ %h1, %start ]
+  br i1 %cz, label %clone, label %st
+clone:
+  %ce = call i64 @__rg_rt_clone_slot(i64 %e)
+  br label %st
+st:
+  %val = phi i64 [ %c, %store ], [ %ce, %clone ]
+  %od = call i64 @rg_vdata(i64 %o)
+  %oa = add i64 %od, %off
+  call void @rg_st(i64 %oa, i64 %val)
+  br label %next
+next:
+  %out2 = phi i64 [ %out, %body ], [ %o, %st ]
+  %i1 = add i64 %i, 1
+  br label %loop
+done:
+  ret i64 %out
+}
+
+; One more reference to each of the k values from address d, stored in the vector h from its start.
+define internal void @rg_msg_clones(i64 %h, i64 %d, i64 %k) {
+entry:
+  %hd = call i64 @rg_vdata(i64 %h)
+  br label %loop
+loop:
+  %i = phi i64 [ 0, %entry ], [ %i1, %body ]
+  %more = icmp slt i64 %i, %k
+  br i1 %more, label %body, label %done
+body:
+  %off = shl i64 %i, 3
+  %ea = add i64 %d, %off
+  %e = call i64 @rg_ld(i64 %ea)
+  %ce = call i64 @__rg_rt_clone_slot(i64 %e)
+  %oa = add i64 %hd, %off
+  call void @rg_st(i64 %oa, i64 %ce)
+  %i1 = add i64 %i, 1
+  br label %loop
+done:
+  ret void
 }
 
 ; ── gt_conv ──────────────────────────────────────────────────

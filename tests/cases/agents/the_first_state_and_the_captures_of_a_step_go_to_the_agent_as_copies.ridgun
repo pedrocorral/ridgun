@@ -1,0 +1,62 @@
+-- @tests TS-COMP-020
+-- aspect: result, neighbours
+-- case: the first state of an agent and of a sink, with a tensor in a field, and the tensor a partial call or a lambda captured for the step, go to the agent as copies: the creator writes its tensor after the agent is made and the agent does not see it; a message of numbers and texts, and a list of numbers, are given as they are (the agent answers from them)
+-- source: ADR-0041 point 1; FR-COMP-020 point 13
+-- expect-output:
+--   1
+--   0
+--   0
+--   5
+--   6
+--   [1, 2, 3]
+
+type Board = Board (Tensor[Int * 2]) Int
+
+fn :: bump Board Int => Board Int
+      bump (Board t n) x =
+        t_(0) = t_(0) + x
+        (Board t n, t_(0))
+
+fn :: give first Tensor[Int * 2] Int => Int
+      give first t _ =  t_(0)
+
+fn :: total Board Int => Board
+      total (Board t n) x =
+        t_(0) = t_(0) + x
+        Board t n
+
+fn :: first of Board => Int
+      first of (Board t _) =  t_(0)
+
+fn :: sum pair (Int, String) => Int
+      sum pair (n, s) =  n + (str len s)
+
+fn :: same [Int] => [Int]
+      same xs =  xs
+
+fn :: main => ()
+      main =
+        t = Tensor[Int * 2]
+        a = agent (bump) (Board t 0)
+        t_(0) = 77
+        echo (ask 1 to a)
+        base = Tensor[Int * 2]
+        g = agent (give first base)
+        base_(0) = 9
+        echo (ask 0 to g)
+        c = Tensor[Int * 2]
+        l = agent (x => c_(0) + x)
+        c_(0) = 40
+        echo (ask 0 to l)
+        st = Tensor[Int * 2]
+        s = agent sink (total) (Board st 0), mailbox 16 drop
+        st_(0) = 1000
+        send 5 to s
+        agent flush s
+        echo (first of (agent state s))
+        echo (ask (3, "abc") to (agent (sum pair)))
+        echo (ask [1, 2, 3] to (agent (same)))
+        stop a
+        stop g
+        stop l
+        stop s

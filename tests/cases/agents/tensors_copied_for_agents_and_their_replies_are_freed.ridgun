@@ -1,0 +1,44 @@
+-- @tests TS-COMP-020
+-- aspect: memory, targets
+-- case: every copy made for an agent is freed: 50000 asks of a list of two constructors that hold a new tensor of 64 numbers each, and 50000 replies that are the state of an agent (a constructor with a tensor of 64 numbers), stay inside 20 MB (measured 6.4 MB on LLVM and on x86_64-elf); a copy kept would be more than 50 MB
+-- source: ADR-0041; FR-COMP-020 point 13
+-- max-rss-mb: 20
+-- expect-output:
+--   150000
+--   50000
+
+type Board = Board (Tensor[Int * 64]) Int
+
+fn :: weigh [Board] => Int
+      weigh ((Board t n):((Board u k):_)) =
+        t_(0) = n
+        u_(0) = k
+        t_(0) + u_(0)
+      weigh _ =  0
+
+fn :: grow Board Int => Board
+      grow (Board t n) x =
+        t_(0) = t_(0) + x
+        Board t n
+
+fn :: first of Board => Int
+      first of (Board t _) =  t_(0)
+
+fn :: asks (Agent [Board] Int) Int Int => Int
+      asks _ 0 acc =  acc
+      asks a n acc =
+        m = [Board (Tensor[Int * 64]) 1, Board (Tensor[Int * 64]) 2]
+        asks a (n - 1) (acc + (ask m to a))
+
+fn :: replies (Agent Int Board) Int Int => Int
+      replies _ 0 last =  last
+      replies g n _ =  replies g (n - 1) (first of (ask 1 to g))
+
+fn :: main => ()
+      main =
+        a = agent (weigh)
+        echo (asks a 50000 0)
+        g = agent (grow) (Board (Tensor[Int * 64]) 0)
+        echo (replies g 50000 0)
+        stop a
+        stop g

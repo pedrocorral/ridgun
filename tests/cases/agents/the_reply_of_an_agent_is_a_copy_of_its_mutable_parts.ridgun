@@ -1,0 +1,136 @@
+-- @tests TS-COMP-020
+-- aspect: result, context
+-- needs-threads
+-- case: the reply of an agent is copied in its mutable parts, as a message is: a reply that is the state (a step that gives its state type), a reply that shares a tensor with the state (a step that gives a pair), a reply in a constructor, a reply taken by `try receive from`, the state of a sink given by `agent state`, the reply of an agent without a state that gives the tensor it captured, and the same from a step that waits, which runs on a thread of its own (taken by `ask` and by `try receive from`); the caller writes its copy, and the next reply shows the agent's values; up to 1.1.52 the caller got the agent's tensor
+-- source: ADR-0041 point 5; FR-COMP-020 point 13
+-- expect-output:
+--   5
+--   6
+--   5
+--   6
+--   5
+--   6
+--   3
+--   4
+--   11
+--   0
+--   0
+--   4
+--   4
+--   4
+
+type Board = Board (Tensor[Int * 2]) Int
+
+fn :: keep Tensor[Int * 2] Int => Tensor[Int * 2]
+      keep t x =
+        t_(0) = t_(0) + x
+        t
+
+fn :: pair Tensor[Int * 2] Int => Tensor[Int * 2] Tensor[Int * 2]
+      pair t x =
+        t_(0) = t_(0) + x
+        (t, t)
+
+fn :: bump Board Int => Board
+      bump (Board t n) x =
+        t_(0) = t_(0) + x
+        Board t n
+
+fn :: smash Board => Int
+      smash (Board t _) =
+        r = t_(0)
+        t_(0) = 500
+        r
+
+fn :: tally Tensor[Int * 1] Int => Tensor[Int * 1]
+      tally t x =
+        t_(0) = t_(0) + x
+        t
+
+fn :: give Tensor[Int * 2] Int => Tensor[Int * 2]
+      give t _ =  t
+
+fn :: slow give Tensor[Int * 2] Int => Tensor[Int * 2]
+      slow give t _ =
+        sys sleep ms 1
+        t
+
+fn :: slow polled (Agent Int (Tensor[Int * 2])) Int => Int
+      slow polled ag tries =  (try receive from ag) ->
+        | Some r =>
+          v = r_(0)
+          r_(0) = 900
+          v
+        | Nothing =>
+          | tries <= 0 => 0 - 1
+          | otherwise =>
+            sys sleep ms 10
+            slow polled ag (tries - 1)
+
+fn :: polled (Agent Int (Tensor[Int * 2])) Int => Int
+      polled ag tries =  (try receive from ag) ->
+        | Some r =>
+          v = r_(0)
+          r_(0) = 900
+          v
+        | Nothing =>
+          | tries <= 0 => 0 - 1
+          | otherwise =>
+            sys sleep ms 10
+            polled ag (tries - 1)
+
+fn :: main => ()
+      main =
+        a = agent (keep) (Tensor[Int * 2])
+        r1 = ask 5 to a
+        echo r1_(0)
+        r1_(0) = 1000
+        r2 = ask 1 to a
+        echo r2_(0)
+        p = agent (pair) (Tensor[Int * 2])
+        p1 = ask 5 to p
+        echo p1_(0)
+        p1_(0) = 1000
+        p2 = ask 1 to p
+        echo p2_(0)
+        b = agent (bump) (Board (Tensor[Int * 2]) 0)
+        echo (smash (ask 5 to b))
+        echo (smash (ask 1 to b))
+        q = agent (keep) (Tensor[Int * 2])
+        send 3 to q
+        echo (polled q 200)
+        q2 = ask 1 to q
+        echo q2_(0)
+        s = agent sink (tally) (Tensor[Int * 1]), mailbox 16 drop
+        send 5 to s
+        send 6 to s
+        agent flush s
+        st = agent state s
+        st_(0) = 999
+        st2 = agent state s
+        echo st2_(0)
+        base = Tensor[Int * 2]
+        g = agent (give base)
+        base_(0) = 9
+        g1 = ask 0 to g
+        echo g1_(0)
+        g1_(0) = 70
+        g2 = ask 0 to g
+        echo g2_(0)
+        late = Tensor[Int * 2]
+        late_(0) = 4
+        h = agent (slow give late)
+        h1 = ask 0 to h
+        echo h1_(0)
+        h1_(0) = 70
+        send 0 to h
+        echo (slow polled h 200)
+        h2 = ask 0 to h
+        echo h2_(0)
+        stop a
+        stop p
+        stop b
+        stop q
+        stop s
+        stop g
+        stop h

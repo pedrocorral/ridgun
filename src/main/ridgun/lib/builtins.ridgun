@@ -522,6 +522,29 @@ fn :: thread call message String Int => Int
         | ThreadCall _ k m _ _ and k == n => m
         | otherwise => 0 - 1
 
+-- The key of an expression that crosses to another agent, for the facts of the checker that the
+-- lowering reads (ADR-0041): its names and calls, without places and moves. A name with a bar is
+-- left out, so that the key has none (a fact is `function|key|way`); two expressions of one key
+-- share their facts, and facts that differ copy the most.
+fn :: msg site key RExpr => String
+      msg site key (EAt _ e) =  msg site key e
+      msg site key (ECall "#move" (e:[])) =  msg site key e
+      msg site key (EVar v) =  msg site name v
+      msg site key (ECall f args) =  (msg site name f) + "(" + (msg site keys args) + ")"
+      msg site key (ETuple es) =  "(" + (msg site keys es) + ")"
+      msg site key (EList es) =  "[" + (msg site keys es) + "]"
+      msg site key _ =  "?"
+
+fn :: msg site keys [RExpr] => String
+      msg site keys [] =  ""
+      msg site keys (e:[]) =  msg site key e
+      msg site keys (e:es) =  (msg site key e) + "," + (msg site keys es)
+
+fn :: msg site name String => String
+      msg site name n =
+        | str contains n "|" => "?"
+        | otherwise => n
+
 fn :: thread call waits String => Bool
       thread call waits name =  (thread call row name) ->
         | ThreadCall _ _ _ w _ => w
@@ -529,17 +552,6 @@ fn :: thread call waits String => Bool
 fn :: thread call crosses String => Bool
       thread call crosses name =  (thread call row name) ->
         | ThreadCall _ _ _ _ c => c
-
--- The names of the calls that give a value to another thread, for the lowering, which copies what
--- holds a tensor.
-fn :: thread call senders => [String]
-      thread call senders =  senders of rows (thread call rows)
-
-fn :: senders of rows [RThreadCall] => [String]
-      senders of rows [] =  []
-      senders of rows ((ThreadCall n _ m _ _):rs) =
-        | m >= 0 => [n] :: (senders of rows rs)
-        | otherwise => senders of rows rs
 
 -- The built-ins of the agent model: they read or change an agent or its mailbox.
 fn :: is agent builtin String => Bool
@@ -628,7 +640,7 @@ fn :: runtime call rows => [RRuntimeCall]
 
 -- The jobs of agents, threads and tagged channels.
 fn :: agent runtime call rows => [RRuntimeCall]
-      agent runtime call rows =  [RuntimeCall "agent_spawn" 57, RuntimeCall "agent_poll" 58, RuntimeCall "agent_await" 59, RuntimeCall "thread_id" 96, RuntimeCall "chan_send_tagged" 97, RuntimeCall "chan_try_recv_tagged" 98, RuntimeCall "list_take_job" 99]
+      agent runtime call rows =  [RuntimeCall "agent_spawn" 57, RuntimeCall "agent_poll" 58, RuntimeCall "agent_await" 59, RuntimeCall "thread_id" 96, RuntimeCall "chan_send_tagged" 97, RuntimeCall "chan_try_recv_tagged" 98, RuntimeCall "list_take_job" 99, RuntimeCall "msg_copy" 170]
 
 -- Tensors, byte tensors and their rows and columns.
 fn :: tensor runtime call rows => [RRuntimeCall]

@@ -2629,70 +2629,105 @@ fn :: with agent step fact String RExpr RTcEnv ([RType], [RTypeError]) (RType, [
       with agent step fact fn_name f env (arg_tys, _) (t, errs) =
         (t, errs :: (agent step info fn_name f env arg_tys))
 
--- ── Tensors in messages (FR-COMP-020) ─────────────────────────
--- A tensor sent to an agent or a channel (and the initial state of an
--- agent) is copied: the receiver never gets the original. Lowering copies
--- a message that is a tensor variable, a call that returns a tensor, or a
--- tuple of those; it learns them from `:tensor-elem:` facts (`fn|v|K` for
--- a variable, `fn|()f|K` for a call to `f`). Any other message that holds a
--- tensor is a compile error.
+-- ── What crosses to another agent (ADR-0041, FR-COMP-020 point 13) ──
+-- A value that goes to another agent (a message, a first state, the step of an agent and what it
+-- holds, a reply) is copied in every part that is or holds mutable data, at any depth. Its type gives
+-- the way of the copy (`ty copy way`), a fact for the lowering keyed by the function and the form of
+-- the expression (`fn|:cross:<key>|<way>` for what is sent, `fn|:reply:<key>|<way>` for the replies of
+-- the agent of that expression): 0 shares the value, 1 copies its numeric tensors and rebuilds what
+-- holds one, 2 copies every list too (a tensor of other elements is a list at run time). Up to 1.1.52 a
+-- message whose tensor was not a variable or the result of a call was a compile error (FINDINGS A155).
 
-fn :: tys have tensor [RType] RTcEnv (RNameMap Bool) => Bool
-      tys have tensor [] _ _ =  False
-      tys have tensor (t:ts) env seen =
-        | ty has tensor t env seen => True
-        | otherwise => tys have tensor ts env seen
+fn :: copy way max Int Int => Int
+      copy way max a b =
+        | a > b => a
+        | otherwise => b
 
-fn :: ctor args have tensor [[RType]] RTcEnv (RNameMap Bool) => Bool
-      ctor args have tensor [] _ _ =  False
-      ctor args have tensor (ts:more) env seen =
-        | tys have tensor ts env seen => True
-        | otherwise => ctor args have tensor more env seen
+-- The way for a tensor by the type of its elements: a tensor of numbers is a tensor at run time, a
+-- tensor of any other type (or of a type variable) a list.
+fn :: elem copy way RType => Int
+      elem copy way TyInt =  1
+      elem copy way TyReal =  1
+      elem copy way (TyVar v) =
+        | (is int type name v) or v == "Float" => 1
+        | otherwise => 2
+      elem copy way _ =  2
 
--- True when a value of type t can hold a tensor: directly, in a list or a tuple, or in a field of an
--- ADT or record, found through the constructors its declaration gives it (`env ctor args`; up to
--- 1.1.49 through the signatures of the names the function uses, FINDINGS A149).
-fn :: ty has tensor RType RTcEnv (RNameMap Bool) => Bool
-      ty has tensor (TyTensor _ _) _ _ =  True
-      ty has tensor (TyList t) env seen =  ty has tensor t env seen
-      ty has tensor (TyTuple ts) env seen =  tys have tensor ts env seen
-      ty has tensor (TyCon n ts) env seen =
-        | tys have tensor ts env seen => True
-        | name set has seen n => False
-        | otherwise => ctor args have tensor (name map get (env ctor args env) n []) env (name set add seen n)
-      ty has tensor _ _ _ =  False
+fn :: tys copy way [RType] Bool RTcEnv (RNameMap Bool) Int => Int
+      tys copy way [] _ _ _ acc =  acc
+      tys copy way (t:ts) inner env seen acc =  tys copy way ts inner env seen (copy way max acc (ty copy way t inner env seen))
 
-fn :: msg copy errs list String [RExpr] [RType] RTcEnv => [RTypeError]
-      msg copy errs list fn_name (e:es) (t:ts) env =  (msg copy errs fn_name e t env) :: (msg copy errs list fn_name es ts env)
-      msg copy errs list _ _ _ _ =  []
+fn :: ctor args copy way [[RType]] RTcEnv (RNameMap Bool) Int => Int
+      ctor args copy way [] _ _ acc =  acc
+      ctor args copy way (ts:more) env seen acc =  ctor args copy way more env seen (tys copy way ts True env seen acc)
 
-fn :: msg tensor copy errs String RExpr RType RTcEnv => [RTypeError]
-      msg tensor copy errs fn_name (EAt _ x) t env =  msg tensor copy errs fn_name x t env
-      msg tensor copy errs fn_name (EVar v) (TyTensor e d) _ =  tensor elem info fn_name v (TyTensor e d)
-      msg tensor copy errs fn_name (ETuple es) (TyTuple ts) env =  msg copy errs list fn_name es ts env
-      msg tensor copy errs _ (ETensor _) _ _ =  []
-      msg tensor copy errs fn_name (ECall f _) (TyTensor e d) _ =
-        | (str starts with f ":") or f == "tensor_from_list" => []
-        | otherwise => tensor elem info fn_name ("()" + f) (TyTensor e d)
-      msg tensor copy errs fn_name _ t _ =
-        [TypeError fn_name ("a message of type " + (rtype to str t) + " holds a tensor that the receiver would share; send a tensor variable, a function result or a tuple of them, so that the tensor is copied")]
+-- The way of the copy of a value of type t. Inside the fields of a declared type (`inner`), a type
+-- variable is a parameter of that type, whose arguments are walked with the type; anywhere else it may
+-- be any value, and so may a function (it holds what it captured). An agent and a channel are shared.
+fn :: ty copy way RType Bool RTcEnv (RNameMap Bool) => Int
+      ty copy way (TyTensor e _) _ _ _ =  elem copy way e
+      ty copy way (TyList t) inner env seen =  ty copy way t inner env seen
+      ty copy way (TyTuple ts) inner env seen =  tys copy way ts inner env seen 0
+      ty copy way (TyOneOf ts) inner env seen =  tys copy way ts inner env seen 0
+      ty copy way (TyVariadic t) inner env seen =  ty copy way t inner env seen
+      ty copy way (TyFun _ _) _ _ _ =  2
+      ty copy way TyUnknown _ _ _ =  2
+      ty copy way (TyVar v) inner _ _ =
+        | (is int type name v) or v == "Float" => 0
+        | inner => 0
+        | otherwise => 2
+      ty copy way (TyCon n ts) inner env seen =
+        | n == "Agent" or n == "SinkAgent" or n == "Channel" => 0
+        | name set has seen n => tys copy way ts inner env seen 0
+        | otherwise => ctor args copy way (name map get (env ctor args env) n []) env (name set add seen n) (tys copy way ts inner env seen 0)
+      ty copy way _ _ _ _ =  0
 
-fn :: msg copy errs String RExpr RType RTcEnv => [RTypeError]
-      msg copy errs fn_name e t env =
-        | ty has tensor t env NameMapEmpty => msg tensor copy errs fn_name e t env
+fn :: cross fact String String RExpr Int => RTypeError
+      cross fact fn_name kind e way =  TypeFact (fn_name + "|:" + kind + ":" + (msg site key e) + "|" + (int to str way))
+
+-- The way of the replies of an agent of type t; none when its type is not known.
+fn :: reply facts String RExpr RType RTcEnv => [RTypeError]
+      reply facts fn_name e (TyCon "Agent" (_:(out:[]))) env =  [cross fact fn_name "reply" e (ty copy way out False env NameMapEmpty)]
+      reply facts fn_name e (TyCon "SinkAgent" (_:(st:[]))) env =  [cross fact fn_name "reply" e (ty copy way st False env NameMapEmpty)]
+      reply facts _ _ _ _ =  []
+
+-- The operand that names the agent whose replies a call takes or makes; -1 for none.
+fn :: reply operand String Int => Int
+      reply operand "send_to" 2 =  1
+      reply operand "ask_to" 2 =  1
+      reply operand "receive_from" 1 =  0
+      reply operand "try_receive_from" 1 =  0
+      reply operand "agent_state" 1 =  0
+      reply operand _ _ =  0 - 1
+
+-- The step of an agent goes to it with what it holds.
+fn :: step cross facts String String [RExpr] [RType] RTcEnv => [RTypeError]
+      step cross facts fn_name callee (f:_) (t:_) env =
+        | callee == "agent" or callee == "agent_sink" => [cross fact fn_name "cross" f (ty copy way t False env NameMapEmpty)]
         | otherwise => []
+      step cross facts _ _ _ _ _ =  []
 
 fn :: nth rexpr [RExpr] Int => RExpr
       nth rexpr (e:_) 0 =  e
       nth rexpr (_:es) i =  nth rexpr es (i - 1)
       nth rexpr [] _ =  EInt 0
 
+fn :: sent facts String [RExpr] [RType] Int RTcEnv => [RTypeError]
+      sent facts fn_name args tys pos env =
+        | pos < 0 => []
+        | otherwise => [cross fact fn_name "cross" (nth rexpr args pos) (ty copy way (nth rtype tys pos) False env NameMapEmpty)]
+
+fn :: reply site facts String [RExpr] [RType] Int RTcEnv => [RTypeError]
+      reply site facts fn_name args tys pos env =
+        | pos < 0 => []
+        | otherwise => reply facts fn_name (nth rexpr args pos) (nth rtype tys pos) env
+
 fn :: with msg copy facts String [RExpr] ([RType], [RTypeError]) String RTcEnv (RType, [RTypeError]) => RType [RTypeError]
       with msg copy facts callee args (tys, _) fn_name env (t, errs) =
-        | (thread call message callee (tc expr count args)) < 0 => (t, errs)
-        | otherwise =>
-          pos = thread call message callee (tc expr count args)
-          (t, errs :: (msg copy errs fn_name (nth rexpr args pos) (nth rtype tys pos) env))
+        n = tc expr count args
+        sent = sent facts fn_name args tys (thread call message callee n) env
+        replies = reply site facts fn_name args tys (reply operand callee n) env
+        (t, errs :: sent :: replies :: (step cross facts fn_name callee args tys env))
 
 -- ── Agents (create, send, ask), lambda result types, and the result of a call ──
 

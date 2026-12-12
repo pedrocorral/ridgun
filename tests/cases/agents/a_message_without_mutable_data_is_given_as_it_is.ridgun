@@ -1,0 +1,41 @@
+-- @tests TS-COMP-020
+-- aspect: speed, neighbours
+-- case: a value whose type holds no mutable data is given to the agent as it is, with no copy and no walk: a list of 200000 numbers asked 2000 times answers in a time that does not grow with the list (measured 55 ms on LLVM and 61 ms on x86_64-elf; with a copy of the list, as for a message that also holds a tensor of texts, 820 and 870 ms; the step reads the head, as `list len` walks the list, FINDINGS A157); a value of a type that can hold a tensor is walked, and its list of numbers is shared, not copied
+-- source: ADR-0041 points 2 and 3; FR-COMP-020 point 13
+-- max-ms: 400
+-- expect-output:
+--   2000
+--   200
+
+type Msg = Nums [Int] | Work (Tensor[Int * 2])
+
+fn :: range Int Int [Int] => [Int]
+      range i n acc =
+        | i >= n => acc
+        | otherwise => range (i + 1) n (acc :: [i])
+
+fn :: count [Int] => Int
+      count [] =  0
+      count (x:_) =  x + 1
+
+fn :: count msg Msg => Int
+      count msg (Nums xs) =  count xs
+      count msg (Work _) =  0
+
+fn :: asks (Agent [Int] Int) [Int] Int Int => Int
+      asks _ _ 0 acc =  acc
+      asks a xs n acc =  asks a xs (n - 1) (acc + (ask xs to a))
+
+fn :: asks msg (Agent Msg Int) Msg Int Int => Int
+      asks msg _ _ 0 acc =  acc
+      asks msg a m n acc =  asks msg a m (n - 1) (acc + (ask m to a))
+
+fn :: main => ()
+      main =
+        xs = range 0 200000 []
+        a = agent (count)
+        echo (asks a xs 2000 0)
+        b = agent (count msg)
+        echo (asks msg b (Nums xs) 200 0)
+        stop a
+        stop b

@@ -1,0 +1,84 @@
+-- @tests TS-COMP-020
+-- aspect: result, context
+-- case: a tensor anywhere in a message goes to the agent as a copy: in a field of a declared type made in place or by another function, in a type that holds it through another (`Wrap Board`), in a list, in constructors inside a list, in a field of a record, and a tensor of texts in a field; the agent writes its copy and the sender's tensors keep their values; up to 1.1.52 each of these messages was a compile error
+-- source: ADR-0041; FR-COMP-020 point 13; FINDINGS A155
+-- expect-output:
+--   100
+--   0
+--   100
+--   100
+--   0
+--   198
+--   0 0
+--   198
+--   0 0
+--   99
+--   0
+--   agent
+--   [a, a]
+
+type Board = Board (Tensor[Int * 2]) Int
+type Wrap = Wrap Board
+type Cell = Cell (Tensor[Int * 2])
+type Grid = cells: Tensor[Int * 2], label: String
+type Names = Names (Tensor[String * 2])
+
+fn :: poke board Board => Int
+      poke board (Board t n) =
+        t_(0) = 99
+        t_(0) + n
+
+fn :: poke wrap Wrap => Int
+      poke wrap (Wrap b) =  poke board b
+
+fn :: poke list [Tensor[Int * 2]] => Int
+      poke list [] =  0
+      poke list (t:rest) =
+        t_(0) = 99
+        t_(0) + (poke list rest)
+
+fn :: poke cells [Cell] => Int
+      poke cells [] =  0
+      poke cells ((Cell t):rest) =
+        t_(0) = 99
+        t_(0) + (poke cells rest)
+
+fn :: poke grid Grid => Int
+      poke grid g =
+        t = cells g
+        t_(0) = 99
+        t_(0)
+
+fn :: poke names Names => String
+      poke names (Names t) =
+        t_(0) = "agent"
+        t_(0)
+
+fn :: first of Board => Int
+      first of (Board t _) =  t_(0)
+
+fn :: make board => Board
+      make board =  Board (Tensor[Int * 2]) 1
+
+fn :: main => ()
+      main =
+        t = Tensor[Int * 2]
+        b = Board t 1
+        echo (ask b to (agent (poke board)))
+        echo t_(0)
+        m = make board
+        echo (ask m to (agent (poke board)))
+        echo (ask (Wrap b) to (agent (poke wrap)))
+        echo (first of b)
+        l1 = Tensor[Int * 2]
+        l2 = Tensor[Int * 2]
+        echo (ask [l1, l2] to (agent (poke list)))
+        echo l1_(0) l2_(0)
+        echo (ask [Cell l1, Cell l2] to (agent (poke cells)))
+        echo l1_(0) l2_(0)
+        g = Tensor[Int * 2]
+        echo (ask (Grid g "g") to (agent (poke grid)))
+        echo g_(0)
+        n = Tensor[String * 2] with "a"
+        echo (ask (Names n) to (agent (poke names)))
+        echo n

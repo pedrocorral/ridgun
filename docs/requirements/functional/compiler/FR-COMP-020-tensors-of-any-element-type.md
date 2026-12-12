@@ -6,10 +6,10 @@ domain: compiler
 status: approved
 priority: must
 created: 2026-11-07
-updated: 2026-11-07
+updated: 2026-12-12
 depends_on:
   - FR-COMP-018
-related: [FR-COMP-019]
+related: [FR-COMP-019, ADR-0041]
 verified_by: [TS-COMP-020]
 ---
 # FR-COMP-020 — Tensors of Any Element Type
@@ -37,7 +37,7 @@ verified_by: [TS-COMP-020]
 9. **Lists.** `tensor from list xs` (one dimension, any element type) and `tensor to list t` SHALL be native operations, without a per-element cost in Ridgun code.
 10. **Showing and comparing.** `echo` and `==` on a tensor of non-numeric elements SHALL show and compare elements by their type. `echo` and string interpolation SHALL show a numeric tensor's elements by their type too (`data=[1, 2]` for `Int`, `data=[1.5, 2.5]` for `Real`). A tensor literal of `Real`s SHALL keep its values and have type `Tensor[Real]`; a literal mixing `Int` and `Real` SHALL be a compile error.
 11. **Parallel writes.** `|| ... -> out[i]` into a tensor of non-numeric elements SHALL be a compile error until a safe rule is defined (two parallel tasks can change the reference count of the same value).
-13. **Sending tensors.** A tensor sent to an agent (`send`, `ask`), sent through a channel (`send ... through`) or given as an agent's initial state SHALL be a copy: the receiver never gets the sender's tensor, so a write on one side never reaches the other. This holds for a tensor variable, a function result and a tuple of them. A message whose tensor is inside a list, an ADT or a record SHALL be a compile error until such values can be copied. Ridgun has no shared type (`shared ::` was removed by FR-COMP-009). Decided by the user (2026-11-07).
+13. **Sending tensors.** A tensor sent to an agent (`send`, `ask`), sent through a channel (`send ... through`) or given as an agent's initial state SHALL be a copy: the receiver never gets the sender's tensor, so a write on one side never reaches the other. Decided by the user (2026-11-07). From 1.1.53 (ADR-0041, decided by the user on 2026-12-12) this holds for every value that crosses to another agent, the reply included, and at any depth: every part that is or holds mutable data (a tensor of any element type) is copied, and a list, tuple, constructor or record that holds one is rebuilt; every other part is shared. The type of the value decides what is copied. Up to 1.1.52 a message whose tensor was inside a list, an ADT or a record was a compile error, and from 1.1.50 so was every message of a type that can hold a tensor, `Close` included (FINDINGS A155). Ridgun has no shared type (`shared ::` was removed by FR-COMP-009).
 12. **Backends.** Every requirement SHALL hold on LLVM, the pure x86-64 encoder and the ARM64 encoder (ELF64, Mach-O 64, PE32+).
 
 ## Phases
@@ -62,8 +62,7 @@ verified_by: [TS-COMP-020]
 - 1.1.12: `A @ B` without indices is the matrix product of two rank-2 tensors, compiled as `A_ik @ B_kj` (Int and Real, a chain, a call as operand). Before, it built and stopped at run time with "operator on values of wrong type" (FINDINGS A51). A known rank other than 2 is a build error.
 
 ## Open questions
-- Copying a tensor inside a list, an ADT or a record on send (today a compile error, §13).
-- Replies: a stateful agent that replies with a tensor from its own state gives the caller that tensor, not a copy.
+- Decided by ADR-0041 (2026-12-12): a tensor inside a list, an ADT or a record is copied on send, and the reply of an agent is copied as a message is (§13).
 
 ## Rationale
 An indexed collection of any type with constant-time access is a basic building block: memo tables, caches and hash maps with any value type, lookup tables, graph adjacency lists. Lists give linear-time access, and tensors held only numbers. The ridgun-libs team asked for this as a separate `Array A` type (2026-11-07). Ridgun provides it as `Tensor` instead, with one name and one syntax for every element type.

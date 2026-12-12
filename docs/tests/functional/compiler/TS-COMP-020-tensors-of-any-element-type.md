@@ -37,12 +37,16 @@ automated_in:
   - tests/cases/tensors/real_tensor_writes_keep_their_bits.ridgun
   - tests/cases/tensors/tensor_column_out_of_range_exits.ridgun
   - tests/cases/tensors/tensor_from_list_built_at_run_time.ridgun
-  - tests/cases/tensors/tensor_in_record_message_fails.ridgun
   - tests/cases/tensors/tensor_literal_mixing_int_and_real_fails.ridgun
   - tests/cases/tensors/tensor_literal_of_strings_fails.ridgun
   - tests/cases/tensors/tensor_sent_to_agent_is_copied.ridgun
   - tests/cases/tensors/tensor_with_wrong_value_type_fails.ridgun
-  - tests/cases/tensors/a_message_whose_type_holds_a_tensor_is_refused_when_the_sender_does_not_name_its_constructor.ridgun
+  - tests/cases/agents/a_tensor_at_any_depth_of_a_message_is_copied_for_the_agent.ridgun
+  - tests/cases/agents/a_message_of_a_type_that_can_hold_a_tensor_is_sent_when_it_holds_none.ridgun
+  - tests/cases/agents/the_reply_of_an_agent_is_a_copy_of_its_mutable_parts.ridgun
+  - tests/cases/agents/the_first_state_and_the_captures_of_a_step_go_to_the_agent_as_copies.ridgun
+  - tests/cases/agents/tensors_copied_for_agents_and_their_replies_are_freed.ridgun
+  - tests/cases/agents/a_message_without_mutable_data_is_given_as_it_is.ridgun
 ---
 # TS-COMP-020 — Tensors of any element type
 
@@ -103,7 +107,12 @@ Each case expects `runtime error: tensor index out of range` and exit status 1.
 
 ### Sending tensors
 - `tests/cases/tensors/tensor_sent_to_agent_is_copied.ridgun`: a tensor given to an agent with `ask` (alone, in a tuple, as a function result), given as the initial state, or sent through a channel is a copy. A write on the receiving side never reaches the tensor of the sender.
-- `tests/cases/tensors/tensor_in_record_message_fails.ridgun`: a message whose tensor is inside an ADT value is a compile error.
+- `tests/cases/agents/a_tensor_at_any_depth_of_a_message_is_copied_for_the_agent.ridgun` (result, context): a tensor in a field of a declared type (made in place or by another function), in a type that holds it through another, in a list, in constructors inside a list, in a record, and a tensor of texts in a field, go to the agent as copies; the agent writes them and the sender's tensors keep their values (ADR-0041).
+- `tests/cases/agents/a_message_of_a_type_that_can_hold_a_tensor_is_sent_when_it_holds_none.ridgun` (errors, neighbours): `Close` of a type that can hold a tensor is sent in place, from a function and from a name, and `Put (Bytes b)` copies its tensor of bytes; up to 1.1.52 the first three were a compile error (FINDINGS A155, the report of the libs team).
+- `tests/cases/agents/the_reply_of_an_agent_is_a_copy_of_its_mutable_parts.ridgun` (result, context): the reply is copied for every form of agent: a step that gives its state, a pair that shares a tensor with the state, a reply in a constructor, `try receive from`, `agent state` of a sink, and a step without state that gives a tensor it captured.
+- `tests/cases/agents/the_first_state_and_the_captures_of_a_step_go_to_the_agent_as_copies.ridgun` (result, neighbours): the first state of an agent and of a sink, and the tensor captured by a partial call or a lambda, go as copies; messages of numbers, texts and lists of numbers are answered as before.
+- `tests/cases/agents/tensors_copied_for_agents_and_their_replies_are_freed.ridgun` (memory, targets): 50000 asks of a list of two constructors with a tensor each, and 50000 replies of a state with a tensor, stay inside 20 MB on both back ends.
+- `tests/cases/agents/a_message_without_mutable_data_is_given_as_it_is.ridgun` (speed, neighbours): a list of 200000 numbers asked 2000 times takes no copy (400 ms limit; a copy of it takes 820 ms).
 
 ### Speed
 - `tests/cases/perf/tensor_creation_of_any_element_type.ridgun`: the creation of a tensor of `String` and of a tensor of a generic element type, 1 000 000 elements each, and a 120 x 120 `Real` matrix product, all end in under 1 000 ms.
@@ -121,7 +130,7 @@ Each case expects `runtime error: tensor index out of range` and exit status 1.
 - FR-COMP-020 §10 (showing and comparing) → `gen_tensor_of_strings_reads_and_writes.ridgun`, `real_tensor_literal_and_typed_echo.ridgun`, `tensor_literal_mixing_int_and_real_fails.ridgun`
 - FR-COMP-020 §11 (parallel writes) → `gen_tensor_parallel_write_fails.ridgun`
 - FR-COMP-020 §12 (backends) → partly: the runner builds every case of this TS for LLVM and for the pure x86-64 encoder. No test runs on the ARM64 encoder, Mach-O 64 or PE32+. The requirement says that ARM64 emits placeholders.
-- FR-COMP-020 §13 (sending tensors) → partly: `tensor_sent_to_agent_is_copied.ridgun`, `tensor_in_record_message_fails.ridgun`. No test uses a plain `send` to an agent. The compile error is tested for a tensor inside an ADT value only, not inside a list or a record.
+- FR-COMP-020 §13 (sending tensors, ADR-0041) → `tensor_sent_to_agent_is_copied.ridgun` and the six cases of `tests/cases/agents/` named above: tensors at any depth of a message, a first state, a captured operand and a reply are copied; values of types without mutable data are not. Not covered: the ARM64 back end (its runtime is stubs, TASK-0096).
 - beyond the criteria → `gen_tensor_shape_patterns.ridgun` proves the shape patterns that the Statement names. `gen_tensor_three_dims_fails.ridgun`, `tensor_literal_of_strings_fails.ridgun`, `generic_tensor_written_through_numeric_parameter.ridgun`, `real_tensor_contraction.ridgun` and `tensor_creation_of_any_element_type.ridgun` prove points of the section "Implementation status (0.9.45)" that no numbered requirement states: the limit of two dimensions, the message for a literal of non-numeric elements, writes to a generic tensor through a numeric parameter, `@` on `Real` tensors, and the speed of creation.
 
 ## Not covered here (to avoid duplication)
@@ -131,7 +140,6 @@ Each case expects `runtime error: tensor index out of range` and exit status 1.
 - Processor operations on tensors (the `arch_*` and `group_*` cases of `tests/cases/tensors/`): see TS-COMP-034.
 - The runtime error when no clause matches, which §8 takes as its model: see TS-COMP-017.
 - Sparse tensors (FR-COMP-019): no TS exists for them.
-- The two "Open questions" of the requirement (a tensor inside a list on send, replies with a tensor from the state of an agent): no test.
 
 ## Tests without a marker that belong here
 none
@@ -139,5 +147,5 @@ none
 ## What a type holds is read from its declaration (1.1.50, FINDINGS A149)
 | Test | What it checks |
 |---|---|
-| `tensors/a_message_whose_type_holds_a_tensor_is_refused_when_the_sender_does_not_name_its_constructor` | A `Board` made by another function, and a `Wrap` whose field is a `Board`, sent to an agent are refused as a `Board` built in place is; up to 1.1.49 both built (errors, context). |
+| `agents/a_tensor_at_any_depth_of_a_message_is_copied_for_the_agent` | From 1.1.53 (ADR-0041) the `Board` made by another function and the `Wrap` of a `Board` are sent, as copies; the case of 1.1.50 that refused them is removed with the error. |
 | `agents/a_message_of_a_declared_type_made_elsewhere_reaches_the_agent` (TS-COMP-009) | A message of a type without a tensor made elsewhere is sent and answered on both back ends (result, neighbours, targets). |

@@ -44,6 +44,7 @@ declare void @rg_buf_byte(i64, i64)
 declare void @rg_buf_u64(i64, i64)
 declare i64 @rg_buf_str(i64)
 declare void @rg_copy(i64, i64, i64)
+declare i64 @rg_msg_copy(i64, i64)
 
 declare i64 @rg_live_total()
 @rg_cond_spared = global i64 0
@@ -474,7 +475,8 @@ entry:
                                 i64 60, label %slice
                                 i64 61, label %fold
                                 i64 121, label %append
-                                i64 168, label %field_put ]
+                                i64 168, label %field_put
+                                i64 170, label %msg_copy ]
 live:
   %lv = call i64 @rg_live_total()
   %lr = call i64 @rg_int(i64 %lv)
@@ -487,6 +489,12 @@ freed:
   %fv = load i64, ptr @rg_cond_freed, align 8
   %fr = call i64 @rg_int(i64 %fv)
   ret i64 %fr
+msg_copy:
+  %v170 = call i64 @rg_arg(i64 %slots, i64 0)
+  %w170 = call i64 @rg_arg(i64 %slots, i64 1)
+  %k170 = call i64 @rg_int_of(i64 %w170)
+  %r170 = call i64 @rg_msg_copy(i64 %v170, i64 %k170)
+  ret i64 %r170
 field_put:
   %r168 = call i64 @rg_arg(i64 %slots, i64 0)
   %i168 = call i64 @rg_arg(i64 %slots, i64 1)

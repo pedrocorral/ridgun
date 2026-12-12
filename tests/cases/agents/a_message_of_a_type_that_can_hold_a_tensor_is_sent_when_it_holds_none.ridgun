@@ -1,0 +1,41 @@
+-- @tests TS-COMP-020
+-- aspect: errors, neighbours
+-- case: a message whose type can hold a tensor is sent whatever its value: `Close`, which holds none, written in place, given by another function or bound to a name, and `Put (Bytes b)`, whose tensor of bytes is copied; up to 1.1.52 the first three stopped the build with "a message of type Msg holds a tensor that the receiver would share", the second although it is a function result (the report of the libs team, `abstract`)
+-- source: ADR-0041; FINDINGS A155; FR-COMP-020 point 13
+-- expect-output:
+--   0
+--   1
+--   2
+--   7
+--   0
+--   4
+
+type Val = Plain Int | Bytes Tensor[U8]
+type Msg = Put Val | Close
+
+fn :: step Int Msg => Int Int
+      step n (Put (Bytes b)) =
+        b_(0) = 1
+        (n + 1, 7)
+      step n (Put (Plain k)) =  (n + 1, k)
+      step n Close =  (n + 1, n)
+
+fn :: make close => Msg
+      make close =  Close
+
+fn :: main => ()
+      main =
+        ag = agent (step) 0
+        send Close to ag
+        echo (receive from ag)
+        send (make close) to ag
+        echo (receive from ag)
+        m = Close
+        send m to ag
+        echo (receive from ag)
+        bs = Tensor[U8 * 2]
+        send (Put (Bytes bs)) to ag
+        echo (receive from ag)
+        echo bs_(0)
+        echo (ask Close to ag)
+        stop ag
