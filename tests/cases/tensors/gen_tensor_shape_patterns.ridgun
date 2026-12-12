@@ -1,5 +1,5 @@
 -- @tests TS-COMP-020
--- case: shape patterns match tensors of non-numeric elements by rank and bind their dimensions, also for list elements, generic element types and numeric tensors
+-- case: shape patterns match tensors of non-numeric elements by rank and bind their dimensions, also for list elements, generic element types and numeric tensors A function on a tensor whose rank its type does not write takes the other ranks with a clause of its own since 1.1.63 (FINDINGS A175: up to 1.1.62 it built, and a tensor of another rank stopped at run time).
 -- source: spec.md "Tensors" (element types); FR-COMP-020 Statement
 -- expect-output:
 --   grid 2x3 z
@@ -15,18 +15,22 @@
 fn :: describe Tensor[String] => String
       describe (Tensor[String * r * c] g) =  "grid " + (int to str r) + "x" + (int to str c) + " " + g_(r - 1, c - 1)
       describe (Tensor[String * n] v) =  "row " + (int to str n) + " " + v_(n - 1)
+      describe _ =  "other"
 
 fn :: count lists Tensor[[Int]] => Int
       count lists (Tensor[[Int] * n] v) =  n
       count lists (Tensor[[Int] * r * c] g) =  r * 100 + c
+      count lists _ =  0 - 1
 
 fn :: generic size Tensor[A] => Int
       generic size (Tensor[A * r * c] g) =  r * 10 + c
       generic size (Tensor[A * n] v) =  n
+      generic size _ =  0 - 1
 
 fn :: shape sum Tensor[Int] => Int
       shape sum (Tensor[Int * f * c] m) = f * 100 + c + m_(0, 0)
       shape sum (Tensor[Int * n] v) = n * 10 + v_(0)
+      shape sum _ = 0 - 1
 
 fn :: main => ()
       main =

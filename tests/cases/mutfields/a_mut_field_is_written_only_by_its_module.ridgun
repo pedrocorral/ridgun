@@ -2,7 +2,7 @@
 -- aspect: errors, context
 -- case: the module that declares the type writes its mut field; a function of another module that writes it does not build
 -- source: FR-COMP-037 "Who can write" 1, AC 4
--- expect-build-error: field 'total' of 'Counter' can be written only by module 'counter' (in function 'main') (FR-COMP-037)
+-- expect-build-error: visibility error at main.ridgun:26:9: field 'total' of 'Counter' can be written only by module 'counter' (in function 'main') (FR-COMP-037)
 
 module :: counter
 

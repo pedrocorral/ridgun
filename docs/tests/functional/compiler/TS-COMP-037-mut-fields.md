@@ -20,6 +20,7 @@ automated_in:
   - tests/cases/mutfields/an_idem_function_cannot_give_a_mut_record.ridgun
   - tests/cases/mutfields/parallel_forms_without_mut_values_still_run.ridgun
   - tests/cases/mutfields/a_generic_function_with_a_mut_record_is_refused_on_threads.ridgun
+  - tests/cases/mutfields/an_error_of_a_field_write_is_said_at_its_line.ridgun
 ---
 # TS-COMP-037 — mut fields
 
@@ -32,7 +33,8 @@ automated_in:
 |---|---|---|
 | `a_mut_field_is_written_in_place_and_every_name_sees_it` | AC 1, 2 | the write is seen through another name; a text field; `with` gives a separate record |
 | `a_field_that_is_not_mut_cannot_be_written` | AC 3 | the error for a field without `mut` |
-| `a_mut_field_is_written_only_by_its_module` | AC 4 | the error for a write from another module |
+| `a_mut_field_is_written_only_by_its_module` | AC 4 | the error for a write from another module, at the line of the write (1.1.63) |
+| `an_error_of_a_field_write_is_said_at_its_line` | AC 3 | a value of another type written into a field is said at the line of the write, not at the declaration (1.1.63, FINDINGS A172) |
 | `a_variable_named_like_a_module_writes_its_field` | AC 5 | `counter.total = 0` with a variable and a module both named `counter` |
 | `a_text_field_written_a_million_times_keeps_its_memory` | AC 6 | under 20 MB, and the live blocks at the end are those at the start |
 | `parallel_map_refuses_a_function_that_takes_a_mut_record` | AC 7 | a function and a list of mutable type |

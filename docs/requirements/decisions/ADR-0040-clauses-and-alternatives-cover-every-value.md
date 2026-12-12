@@ -49,7 +49,7 @@ affects:
    - says the two ways to write it: a clause or an alternative for that value, or one that covers every value.
 4. **The types decide.** The check runs on the checked program: the type of the matched value gives its constructors (ADR-0009, ADR-0029). A value of a type parameter (`A`) has no constructors, so only a pattern that covers every value covers it.
 5. **What is left at run time.** A program that builds cannot hold a value that no clause takes. The run-time check of FR-COMP-017 stays as a check of the compiler. If it is ever reached, it is an internal error, said as one, and it names the function of the program: the holder of the alternatives, as A65 does for the type errors.
-6. **Not included.** Clauses that are never taken (an alternative after others that already take all its values), beyond what FR-COMP-038 already refuses (a line after `otherwise`).
+6. **Not included.** Clauses that are never taken (an alternative after others that already take all its values), beyond what FR-COMP-038 already refuses (a line after `otherwise`). Superseded by ADR-0044 (2026-12-12): a clause or an alternative that no value reaches stops the build.
 
 ## Consequences
 - A function or alternatives that do not cover every value stop building. The program then writes one of these:

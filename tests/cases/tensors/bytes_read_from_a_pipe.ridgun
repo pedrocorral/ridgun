@@ -1,6 +1,6 @@
 -- needs-processes
 -- @tests TS-COMP-022
--- case: read bytes reads every byte of a file without a size: a pipe (which can be read only once) and a procfs file (libs report tensor-u8, 2026-11-09, item 6)
+-- case: read bytes reads every byte of a file without a size: a pipe (which can be read only once) and a procfs file (libs report tensor-u8, 2026-11-09, item 6) A function on a tensor whose rank its type does not write takes the other ranks with a clause of its own since 1.1.63 (FINDINGS A175: up to 1.1.62 it built, and a tensor of another rank stopped at run time).
 -- source: FR-COMP-022 §4
 -- expect-output:
 --   3000 97 122
@@ -18,6 +18,7 @@ fn :: bool text Bool => String
 
 fn :: size of Tensor[U8] => Int
       size of (Tensor[U8 * n] _) = n
+      size of _ = 0 - 1
 
 fn :: fd path Int => String
       fd path fd =  "/dev/fd/" + (int to str fd)

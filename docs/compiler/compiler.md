@@ -1322,7 +1322,7 @@ The checks of `arch ::` and `idem ::`, the errors of writing the code of the pro
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `hold gen errors` | 627 | The errors not yet held by a function are held by `h`. | One walk of the errors, which are few. |
-| `held by` | 630 | An error held by no function (`""`) is held by `h`; any other stays. |  |
+| `held by` | 630 | An error held by no function (`""`) is held by `h`; any other stays. Up to 1.1.62 it had a second clause `held by _ e = e` after the one that took every value, never reached (FINDINGS A174, found by FR-COMP-046 point 5). |  |
 | `cpu fn def name` | 1423 | The name of a function definition. |  |
 | `net on wasm message` | 7992 | The text of a `net` call on wasm32: the built-in and the target. The function is the holder of the error (up to 1.1.47 the text named it, `(in the function '__rg_lambda_0')` for a lambda). |  |
 | `net calls in code` | 7995 | The texts of the `net` calls of one lowered function, each once (`add new error`). | One walk of the code. |

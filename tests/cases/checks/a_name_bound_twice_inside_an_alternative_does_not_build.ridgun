@@ -2,7 +2,7 @@
 -- aspect: context, errors
 -- case: a name bound twice without mut inside the block of an alternative does not build
 -- source: FR-COMP-038 "When to write alternatives" AC 17; the type checker of 1.1.7 joins its helpers with alternatives and gives what 1.1.6 gave
--- expect-build-error: cannot reassign immutable variable 'k'; declare it with 'mut k = ...' first
+-- expect-build-error: main.ridgun:12:15 in function 'grow': cannot reassign immutable variable 'k'; declare it with 'mut k = ...' first
 
 fn :: grow Int => Int
       grow n =  (n % 2) ->

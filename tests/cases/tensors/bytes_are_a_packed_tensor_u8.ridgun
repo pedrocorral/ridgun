@@ -1,5 +1,5 @@
 -- @tests TS-COMP-022
--- case: a Tensor[U8] stores bytes: reads give 0..255, writes are in place, shape patterns, echo, tensor to list, equality, conversions with String, files, crc32 range and a write from a tensor (`sys call` with a tensor as its buffer is in `sys_call_takes_a_tensor_as_its_buffer.ridgun`, which WebAssembly does not run)
+-- case: a Tensor[U8] stores bytes: reads give 0..255, writes are in place, shape patterns, echo, tensor to list, equality, conversions with String, files, crc32 range and a write from a tensor (`sys call` with a tensor as its buffer is in `sys_call_takes_a_tensor_as_its_buffer.ridgun`, which WebAssembly does not run) A function on a tensor whose rank its type does not write takes the other ranks with a clause of its own since 1.1.63 (FINDINGS A175: up to 1.1.62 it built, and a tensor of another rank stopped at run time).
 -- source: FR-COMP-022 §1-8
 -- expect-output:
 --   3421780262
@@ -28,6 +28,7 @@ fn :: sum bytes Tensor[U8] Int Int Int => Int
 fn :: shape of Tensor[Byte] => Int
       shape of (Tensor[Byte * f * c] m) = f * 100 + c + m_(1, 2)
       shape of (Tensor[Byte * n] v) = n * 10 + v_(0)
+      shape of _ = 0 - 1
 
 fn :: fill frame Int => Tensor[U8]
       fill frame n =

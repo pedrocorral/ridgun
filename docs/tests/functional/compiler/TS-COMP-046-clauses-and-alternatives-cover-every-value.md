@@ -16,6 +16,12 @@ automated_in:
   - tests/cases/adts/a_constructor_no_type_declares_adds_no_coverage_error.ridgun
   - tests/cases/adts/a_type_named_like_a_builtin_one_is_read_by_its_constructors.ridgun
   - tests/cases/opaque/a_refused_expand_adds_no_coverage_error.ridgun
+  - tests/cases/functions/a_clause_after_those_that_take_its_values_does_not_build.ridgun
+  - tests/cases/alternatives/an_alternative_after_those_that_take_its_values_does_not_build.ridgun
+  - tests/cases/functions/a_clause_after_guards_or_a_condition_is_reached.ridgun
+  - tests/cases/tensors/a_function_on_tensors_of_any_rank_that_takes_one_rank_does_not_build.ridgun
+  - tests/cases/tensors/a_tensor_clause_after_one_of_its_rank_does_not_build.ridgun
+  - tests/cases/tensors/tensor_patterns_choose_by_rank.ridgun
 ---
 # TS-COMP-046 — Clauses and alternatives cover every value
 
@@ -58,6 +64,22 @@ Each case is one program with its expected output or its build error.
   `adts/a_type_named_like_a_builtin_one_is_read_by_its_constructors` (result: the error names `NoBox`
   of the program's `Maybe`) and `names/a_type_of_a_module_named_like_a_builtin_type` (neighbours:
   the built-in `Maybe` and the program's in one body build).
+- AC-9 (point 5, 1.1.63, ADR-0044) → `functions/a_clause_after_those_that_take_its_values_does_not_build`
+  (errors: held by `kname`, the patterns `KC n` as written, the two ways out),
+  `alternatives/an_alternative_after_those_that_take_its_values_does_not_build` (errors: at the place of
+  the first constructor, `(True, True)`, without the captured names) and
+  `functions/a_clause_after_guards_or_a_condition_is_reached` (neighbours, result, targets: an alternative
+  after one with the same pattern and a condition, a constructor after the constructors before it, a
+  literal after other literals, and a sequence binding are reached and run).
+- AC-10 (tensor patterns by rank, 1.1.63, FINDINGS A175) →
+  `tensors/a_function_on_tensors_of_any_rank_that_takes_one_rank_does_not_build` (errors: the value
+  `(Tensor[_ * _ * _] _)`, the first rank no clause takes), `tensors/a_tensor_clause_after_one_of_its_rank_does_not_build`
+  (errors, neighbours: a dimension written as a number after the pattern of its rank; the clause of
+  rank 2 before it does not hide it) and `tensors/tensor_patterns_choose_by_rank` (result, neighbours,
+  targets: ranks 1, 2 and 3 chosen by their clauses, a number before the pattern of its rank, a type
+  that writes its rank needs one clause).
+- Not covered by a case: a pattern `(Tensor[U8 ^ k] t)` beside patterns that write a rank (it takes
+  every tensor, as a name; the same row of `_`).
 - Not covered by a case: a function of a library in `.stable/deps` that leaves a value (the same check;
   `stable` reads it when it builds).
 - Point 4 (the run-time stop as an internal error that names the function of the program): not

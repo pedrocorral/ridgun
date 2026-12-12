@@ -35,12 +35,18 @@ type RCovType = CovType [String] [RCovCtor]
 -- own, `#i`, `#r` or `#s` and its text; a tuple is `()`, a List `[]` and `:`.
 type RCovHead = CovHead String [RPattern] | CovAny
 
--- A pattern as it covers: a name, `_` and a tensor pattern (whose dimensions the type gives) take
--- every value; `name@p` covers what `p` covers; a constructor is known by its name without its type or
--- module (`Result.Ok` is `Ok`), as the checker knows it (`ctor fit`).
+-- A pattern as it covers: a name and `_` take every value; `name@p` covers what `p` covers; a
+-- constructor is known by its name without its type or module (`Result.Ok` is `Ok`), as the checker
+-- knows it (`ctor fit`). A tensor pattern that writes its rank (`(Tensor[U8 * r * c] g)`) takes the
+-- tensors of that rank, whose dimensions its own patterns take: it is the constructor `#t<rank>` of the
+-- tensors, with one column of `Int` for each dimension (`cover ctors`); one with a rank not written
+-- (`(Tensor[U8] t)`, `(Tensor[U8 ^ k] t)`) takes every tensor. Up to 1.1.62 every tensor pattern was
+-- read as taking every value: `grid (Tensor[U8 * r * c] g) = ...` alone built, and a tensor of one
+-- dimension stopped at run time (FINDINGS A175).
 fn :: cover normal RPattern => RPattern
       cover normal (PatVar _) =  PatWild
       cover normal (PatSeqBind _) =  PatWild
+      cover normal (PatCtor ":tensor-pat:" (_:(PatInt k):dims) _) =  PatCtor ("#t" + (int to str k)) (dims map (d => cover normal d)) []
       cover normal (PatCtor ":tensor-pat:" _ _) =  PatWild
       cover normal (PatCtor ":as:" (_:p:[]) _) =  cover normal p
       cover normal (PatCons h t) =  PatCons (cover normal h) (cover normal t)
@@ -95,6 +101,10 @@ fn :: cover ctors (RNameMap RCovType) RType => Maybe [RCovCtor]
       cover ctors _ (TyList e) =  Some [CovCtor "[]" [], CovCtor ":" [e, TyList e]]
       cover ctors _ (TyTuple ts) =  Some [CovCtor "()" ts]
       cover ctors _ TyUnit =  Some [CovCtor "()" []]
+      -- a tensor of a rank the type writes has one shape, `#t<rank>`; one whose rank the type does not
+      -- write has ranks without end
+      cover ctors _ (TyTensor _ []) =  Nothing
+      cover ctors _ (TyTensor _ dims) =  Some [CovCtor ("#t" + (int to str (list len dims))) (dims map (d => TyInt))]
       cover ctors tab (TyCon n args) =  (cover type named tab n) ->
         | CovType _ [] => Nothing
         | CovType ps cs => Some (cs map (| CovCtor c fts => CovCtor c (fts map (t => cover subst ps args t))))
@@ -243,6 +253,51 @@ fn :: cover missing other (RNameMap RCovType) (RNameMap [String]) [RType] [[RPat
         | Some w => Some ([first] :: w)
         | Nothing => Nothing
 
+-- ── A row no value reaches ──
+-- Whether some value the row `q` takes is taken by none of `rows` (usefulness, Maranget, section 3):
+-- a constructor at the head of `q` keeps the rows that take it, with its fields as new columns; a
+-- pattern that takes every value is useful when, in a column whose rows write every constructor of
+-- its type, it is useful for one of them, else when it is useful among the rows that take every value.
+fn :: cover useful (RNameMap RCovType) (RNameMap [String]) [RType] [[RPattern]] [RPattern] => Bool
+      cover useful _ _ _ [] _ =  True
+      cover useful _ _ _ _ [] =  False
+      cover useful tab owners [] rows qs =  cover useful tab owners [TyUnknown] rows qs
+      cover useful tab owners (t0:ts) rows (q:qs) =
+        all_rows = rows :: [[q] :: qs]
+        t = cover tuple ctors (cover column type tab owners t0 (cover column heads all_rows [] NameMapEmpty)) all_rows
+        (cover head q) ->
+          | CovHead c args => cover useful ctor tab owners (cover ctor fields tab t c (list len args)) ts rows c args qs
+          | CovAny => cover useful any tab owners t ts rows (cover column heads rows [] NameMapEmpty) qs
+
+fn :: cover useful ctor (RNameMap RCovType) (RNameMap [String]) [RType] [RType] [[RPattern]] String [RPattern] [RPattern] => Bool
+      cover useful ctor tab owners fts ts rows c args qs =
+        n = list len fts
+        cover useful tab owners (fts :: ts) (cover specialize c n rows) ((cover fit args n) :: qs)
+
+fn :: cover useful any (RNameMap RCovType) (RNameMap [String]) RType [RType] [[RPattern]] [String] [RPattern] => Bool
+      cover useful any tab owners t ts rows heads qs =  (cover ctors tab t) ->
+        | Some cs and (heads != []) and (cover all named cs heads) => cover useful each tab owners cs ts rows qs
+        | otherwise => cover useful tab owners ts (cover default rows) qs
+
+fn :: cover useful each (RNameMap RCovType) (RNameMap [String]) [RCovCtor] [RType] [[RPattern]] [RPattern] => Bool
+      cover useful each _ _ [] _ _ _ =  False
+      cover useful each tab owners ((CovCtor c fts):cs) ts rows qs =
+        | cover useful tab owners (fts :: ts) (cover specialize c (list len fts) rows) ((cover wilds (list len fts)) :: qs) => True
+        | otherwise => cover useful each tab owners cs ts rows qs
+
+-- The types of the fields of the constructor `c` of `t`; `k` types not known when the type does not
+-- declare it (a literal, a tuple or a List whose type the walk did not find).
+fn :: cover ctor fields (RNameMap RCovType) RType String Int => [RType]
+      cover ctor fields tab t c k =  (cover ctors tab t) ->
+        | Some cs => cover fields named cs c k
+        | Nothing => cover blanks k
+
+fn :: cover fields named [RCovCtor] String Int => [RType]
+      cover fields named [] _ k =  cover blanks k
+      cover fields named ((CovCtor d fts):cs) c k =
+        | d == c => fts
+        | otherwise => cover fields named cs c k
+
 fn :: cover take [RPattern] Int => [RPattern]
       cover take _ 0 =  []
       cover take [] _ =  []
@@ -271,7 +326,14 @@ fn :: cover fresh literal [String] => RPattern
         | str starts with h "#i" => PatInt (cover fresh int ([h] :: hs) 0)
         | str starts with h "#r" => PatReal (cover fresh real ([h] :: hs) 0)
         | str starts with h "#s" => PatStr (cover fresh text ([h] :: hs) "")
+        | str starts with h "#t" => cover fresh rank ([h] :: hs) 1
         | otherwise => PatWild
+
+-- A tensor of the first rank from 1 that no tensor pattern writes, `(Tensor[_ * _ * _] _)` for 2.
+fn :: cover fresh rank [String] Int => RPattern
+      cover fresh rank heads k =
+        | cover in list heads ("#t" + (int to str k)) => cover fresh rank heads (k + 1)
+        | otherwise => PatCtor ("#t" + (int to str k)) (cover wilds k) []
 
 fn :: cover fresh int [String] Int => Int
       cover fresh int hs k =
@@ -302,8 +364,26 @@ fn :: cover text RPattern => String
       cover text PatEmpty =  "[]"
       cover text (PatCons h t) =  "(" + (cover text cons h t) + ")"
       cover text (PatTuple ps) =  "(" + (cover joined (ps map (p => cover text p)) ", ") + ")"
-      cover text (PatCtor c [] _) =  c
-      cover text (PatCtor c ps _) =  "(" + c + " " + (cover joined (ps map (p => cover text p)) " ") + ")"
+      cover text (PatCtor ":as:" ((PatVar v):p:[]) _) =  v + "@" + (cover text p)
+      cover text (PatCtor ":tensor-pat:" (b:rank:dims) _) =  "(Tensor[_" + (cover tensor dims text rank dims) + "] " + (cover tensor binder b) + ")"
+      cover text (PatCtor c [] _) =
+        | str starts with c "#t" => "(Tensor[_] _)"
+        | otherwise => c
+      cover text (PatCtor c ps _) =
+        | str starts with c "#t" => "(Tensor[_" + (cover tensor dims text (PatInt (list len ps)) ps) + "] _)"
+        | otherwise => "(" + c + " " + (cover joined (ps map (p => cover text p)) " ") + ")"
+
+-- The dimensions of a tensor pattern as written: ` * n * 2`, or ` ^ k` for a rank not written.
+fn :: cover tensor dims text RPattern [RPattern] => String
+      cover tensor dims text (PatInt _) dims =  cover joined ([""] :: (dims map (d => cover text d))) " * "
+      cover tensor dims text rank _ =  " ^ " + (cover text rank)
+
+-- The name a tensor pattern gives the tensor; `_` for the name the reader gives one written without it.
+fn :: cover tensor binder RPattern => String
+      cover tensor binder (PatVar v) =
+        | str starts with v "_tp_" => "_"
+        | otherwise => v
+      cover tensor binder p =  cover text p
 
 -- `(a:b:rest)`: the tail of a pattern of a List is written in the same parentheses.
 fn :: cover text cons RPattern RPattern => String
@@ -359,6 +439,43 @@ fn :: cover clauses missing (RNameMap RCovType) (RNameMap [String]) [RType] [RFn
           w = cover width cases (list len tys)
           rows = (cases filter (c => cover clause takes all c)) map (| FnCase ps _ _ => cover fit (ps map (p => cover normal p)) w)
           cover missing tab owners (cover types fit tys w) rows
+
+-- The clauses no value reaches (FR-COMP-046 point 5), each with its patterns as written: a clause
+-- none of whose values is left by the clauses before it that take every value they take (`cover
+-- clause takes all`). A clause with guards that do not end with `otherwise` takes nothing for the
+-- clauses after it, and is reached or not as any other. A clause that takes its arguments as one
+-- tuple (`f (args) = ...`) takes every value.
+fn :: cover clauses unreached (RNameMap RCovType) (RNameMap [String]) [RType] [RFnCase] => [[RPattern]]
+      cover clauses unreached tab owners tys cases =
+        w = cover width cases (list len tys)
+        cover unreached each tab owners (cover types fit tys w) w cases [] []
+
+fn :: cover unreached each (RNameMap RCovType) (RNameMap [String]) [RType] Int [RFnCase] [[RPattern]] [[RPattern]] => [[RPattern]]
+      cover unreached each _ _ _ _ [] _ acc =  acc
+      cover unreached each tab owners tys w ((FnCase ps gs b):cs) rows acc =
+        q = cover row ps w
+        cover unreached each tab owners tys w cs (cover rows after (FnCase ps gs b) rows q) (cover unreached add (cover useful tab owners tys rows q) ps acc)
+
+fn :: cover row [RPattern] Int => [RPattern]
+      cover row ((PatSeqBind _):[]) w =  cover wilds w
+      cover row ps w =  cover fit (ps map (p => cover normal p)) w
+
+fn :: cover rows after RFnCase [[RPattern]] [RPattern] => [[RPattern]]
+      cover rows after c rows q =
+        | cover clause takes all c => rows :: [q]
+        | otherwise => rows
+
+fn :: cover unreached add Bool [RPattern] [[RPattern]] => [[RPattern]]
+      cover unreached add True _ acc =  acc
+      cover unreached add False ps acc =  acc :: [ps]
+
+-- What the error of a clause or an alternative that no value reaches says (FR-COMP-046 point 5).
+fn :: cover unreached clause message [RPattern] => String
+      cover unreached clause message ps =  "the clause with the patterns '" + (cover joined (ps map (p => cover text p)) " ") + "' is never reached: the clauses before it take every value it takes; remove it, or write it before the clause that takes those values"
+
+fn :: cover unreached alternative message [RPattern] => String
+      cover unreached alternative message (p:[]) =  "the alternative '" + (cover text p) + "' is never reached: the alternatives before it take every value it takes; remove it, or write it before the alternative that takes those values"
+      cover unreached alternative message ps =  cover unreached alternative message [PatTuple ps]
 
 -- The names a lifted function of alternatives captures stand first, the same name in every clause
 -- (`with capture pats`): they are not part of the value the alternatives take.

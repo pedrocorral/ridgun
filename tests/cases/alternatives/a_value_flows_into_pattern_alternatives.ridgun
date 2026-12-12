@@ -18,7 +18,6 @@ fn :: describe (Maybe Int) => Int
         | (Some n)  =>
             | n > 100   => 1
             | otherwise => n
-        | otherwise => 1
 
 fn :: shape text Shape => String
       shape text s =  s ->

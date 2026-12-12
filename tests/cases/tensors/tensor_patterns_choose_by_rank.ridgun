@@ -1,0 +1,30 @@
+-- @tests TS-COMP-046
+-- aspect: result, neighbours, targets
+-- case: tensor patterns choose by rank: a function on a tensor type that does not write its rank takes ranks 1 and 2 with their own clauses and the others with `_`; a function on a type that writes its rank (`Tensor[Int * 2]`, rank 1) needs only the pattern of that rank; a dimension written as a number chooses before the pattern of its rank that takes every dimension (FINDINGS A175)
+-- source: FR-COMP-046 points 4 and 5; ADR-0040; ADR-0044
+-- expect-output:
+--   vector 4
+--   matrix 2x3
+--   higher
+--   three
+--   14
+
+fn :: rank of Tensor[Int] => String
+      rank of (Tensor[Int * 3] v) = "three"
+      rank of (Tensor[Int * n] v) = "vector " + (int to str n)
+      rank of (Tensor[Int * r * c] m) = "matrix " + (int to str r) + "x" + (int to str c)
+      rank of _ = "higher"
+
+fn :: total Tensor[Int * 2] => Int
+      total (Tensor[Int * n] v) = n + v_(0) + v_(1)
+
+fn :: main => ()
+      main =
+        echo (rank of (Tensor[Int * 4]))
+        echo (rank of (Tensor[Int * 2 * 3]))
+        echo (rank of (Tensor[Int * 2 * 3 * 4]))
+        echo (rank of (Tensor[Int * 3]))
+        t = Tensor[Int * 2]
+        t_(0) = 5
+        t_(1) = 7
+        echo (total t)

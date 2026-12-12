@@ -1,0 +1,30 @@
+-- @tests TS-COMP-046
+-- aspect: neighbours, result, targets, context
+-- case: clauses and alternatives that are reached build and run on every target: an alternative after one with the same pattern and a condition, a constructor after the constructors before it, a literal after other literals, and a function of a name and a sequence binding (ADR-0044)
+-- source: FR-COMP-046 points 2 and 5; ADR-0044
+-- expect-output:
+--   1 2 3 10 20 0 two some none 9
+
+type K = KA | KB | KC
+
+fn :: kind K => Int
+      kind KA =  1
+      kind KB =  2
+      kind k =  3
+
+fn :: step Int => Int
+      step 1 =  10
+      step 2 =  20
+      step n =  0
+
+fn :: named Maybe Int => String
+      named m =  m ->
+        | Some n and n == 2 => "two"
+        | Some n => "some"
+        | Nothing => "none"
+
+fn :: pick Int Int => Int
+      pick (s) =  s(_ +)
+
+fn :: main => ()
+      main =  echo (kind KA) (kind KB) (kind KC) (step 1) (step 2) (step 3) (named (Some 2)) (named (Some 5)) (named Nothing) (pick 8 9)

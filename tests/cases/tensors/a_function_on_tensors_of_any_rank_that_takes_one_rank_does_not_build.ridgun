@@ -1,0 +1,12 @@
+-- @tests TS-COMP-046
+-- aspect: errors, targets
+-- case: a tensor pattern that writes its rank takes only the tensors of that rank; a function on a tensor type that does not write its rank and whose clauses take some ranks stops the build, and says the first rank no clause takes; up to 1.1.62 every tensor pattern took every value, it built, and a tensor of rank 2 stopped at run time with "no clause of 'size_of' took the value" (FINDINGS A175)
+-- source: FR-COMP-046 point 4; ADR-0040; ADR-0044
+-- expect-build-error: type error at main.ridgun:7:1 in function 'size_of': the clauses do not take every value: no clause takes the value '(Tensor[_ * _ * _] _)'
+
+fn :: size of Tensor[U8] => Int
+      size of (Tensor[U8 * n] _) = n
+
+fn :: main => ()
+      main =
+        echo (size of (Tensor[U8 * 3]))

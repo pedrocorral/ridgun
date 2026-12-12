@@ -43,9 +43,9 @@ The Ridgun language and `ridgunc` compiler SHALL support constructor name reuse 
 
      fn :: format_err Error                => String
            format_err (AuthError user)     =  "Auth denied: {user}"
-           format_err (DbError   code msg) =  "DB [{code}]: {msg}"
      ```
-   - When merging clauses, specific pattern clauses (matching a constructor, literal, cons cell, or tuple) SHALL be ordered ahead of catch-all wildcard/variable clauses (`_` or bare variable) from the earlier declaration so extended variants are matched before default fallbacks.
+   - When merging clauses, specific pattern clauses (matching a constructor, literal, cons cell, or tuple) SHALL be ordered ahead of catch-all wildcard/variable clauses (`_` or bare variable) from the earlier declaration so extended variants are matched before default fallbacks. Above, `DbError` falls to `_`.
+   - A catch-all that the merged clauses leave nothing to take is never reached, and SHALL stop the build like any such clause (FR-COMP-046 point 5, ADR-0044, from 1.1.63). Clauses are merged only within one module (ADR-0030), so the declaration that wrote the catch-all can remove it. Up to 1.1.62 this example had a clause for `DbError` too, and its `_` was never reached.
 4. **Type-Name Variants Without Redundant Constructor Names (`type Something = String | Int | MyStruct Real Int`)**:
    - In `type` and `expand type` sum declarations, a variant whose name is a built-in type (`String`, `Int`, `Real`/`Float`, `Bool`, `Char`) or another declared `type` / record with no extra type arguments after it SHALL represent a direct member of that type without requiring a duplicate constructor name (such as `Int Int` or `String String`):
      ```ridgun

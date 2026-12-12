@@ -1,0 +1,15 @@
+-- @tests TS-COMP-046
+-- aspect: errors, context
+-- case: alternatives on a pair of Bools whose third takes only values the first two take: the third is never reached and stops the build, held by the function that holds the alternatives (not by the function they are made into), with its pattern as written (ADR-0044)
+-- source: FR-COMP-046 point 5, AC-9; ADR-0044
+-- expect-build-error: the alternative '(True, True)' is never reached: the alternatives before it take every value it takes; remove it, or write it before the alternative that takes those values
+
+fn :: either Bool Bool => Int
+      either a b =  (a, b) ->
+        | (True, _) => 1
+        | (_, True) => 2
+        | (True, True) => 3
+        | (False, False) => 0
+
+fn :: main => ()
+      main =  echo (either True False)

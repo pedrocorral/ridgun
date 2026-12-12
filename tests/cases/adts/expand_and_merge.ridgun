@@ -1,11 +1,12 @@
 -- @tests TS-COMP-005
--- case: expand type adds variants; a second fn :: declaration merges its clauses ahead of the first one's catch-all
+-- aspect: result, neighbours
+-- case: expand type adds variants; a second fn :: declaration merges its clauses ahead of the first one's catch-all, which takes the variant no clause names (`DbError`); up to 1.1.62 the example gave `DbError` a clause too, and its catch-all was never reached (ADR-0044)
 -- source: FR-COMP-005 §2-§3 and AC-2, AC-3 (format_err example, verbatim)
 -- expect-output:
 --   IO: disk
 --   Timeout: 5ms
 --   Auth denied: bob
---   DB [3]: down
+--   Unknown error
 
 type Error = IoError String | Timeout Int
 expand type Error = AuthError String | DbError Int String
@@ -17,7 +18,6 @@ fn :: format err Error         => String
 
 fn :: format err Error                => String
       format err (AuthError user)     =  "Auth denied: {user}"
-      format err (DbError   code msg) =  "DB [{code}]: {msg}"
 
 fn :: main => ()
       main =

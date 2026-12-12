@@ -3091,7 +3091,7 @@ fn :: form takes packed RForm => Bool
 fn :: check tensor form RForm ([RType], [RTypeError]) String => RType [RTypeError]
       check tensor form k (arg_tys, arg_errs) fn_name =
         words = numeric form words k
-        part_errs = form part errs words (form tensor part k) (form index part k) arg_tys fn_name
+        part_errs = (form part errs words (form tensor part k) (form index part k) arg_tys fn_name) :: (form value errs words (form value part k) arg_tys fn_name)
         errs = numeric tensor arg errs words (form takes packed k) arg_tys fn_name
         | words != "" and part_errs != [] => (TyTensor (tensor elem any) [], arg_errs :: part_errs)
         | words != "" and errs != [] => (TyTensor (tensor elem any) [], arg_errs :: errs)
@@ -3119,6 +3119,20 @@ fn :: form index part RForm => Int
       form index part FSetRow =  1
       form index part FSetCol =  1
       form index part _ =  0 - 1
+
+-- The value a write of a row or a column puts in the table: a tensor, the row or the column. Up to 1.1.62
+-- not checked: `m_(1,) = 3` and `m_(1,) = [7.5, 8.5, 9.5]` built, and the program stopped with no output
+-- and the exit status 0 (FINDINGS A171).
+fn :: form value part RForm => Int
+      form value part FSetRow =  2
+      form value part FSetCol =  2
+      form value part _ =  0 - 1
+
+fn :: form value errs String Int [RType] String => [RTypeError]
+      form value errs words at tys fn_name =
+        v = form part type tys at
+        | at >= 0 and not (is tensor or open v) => [tc error fn_name (words + " takes a tensor as its value, got " + (rtype to str v))]
+        | otherwise => []
 
 fn :: form part errs String Int Int [RType] String => [RTypeError]
       form part errs words tensor_at index_at tys fn_name =
@@ -3680,15 +3694,24 @@ fn :: check block stmts scoped [RStmt] RType String (RNameMap [RTypeBind]) RTcEn
         v_ty = learned type env locals name v_ty0 ss
         env1 = taint mark name val_e v_ty locals env
         more = check block stmts scoped ss v_ty fn_name (bind let var name v_ty locals) env1 (name set add immuts name) muts
-        prepend type errs (v_errs :: (check immut reassign name fn_name immuts muts) :: (tensor elem info fn_name name v_ty)) more
+        prepend type errs (v_errs :: (placed by value val_e (check immut reassign name fn_name immuts muts)) :: (tensor elem info fn_name name v_ty)) more
       check block stmts scoped ((StmtExpr e):ss) _ fn_name locals env immuts muts =
         e_res = check expr e fn_name locals env
         check block after expr ss fn_name locals env immuts muts e_res
       check block stmts scoped ((StmtIndexAssign tname idxs val_e):ss) _ fn_name locals env immuts muts =
         i_res = check expr list idxs fn_name locals env
         v_res = check expr val_e fn_name locals env
-        w_errs = check tensor elem write env tname (fst ty v_res) fn_name locals
+        w_errs = placed by value val_e (check tensor elem write env tname (fst ty v_res) fn_name locals)
         check block after expr ss fn_name locals env immuts muts (TyUnit, (snd list errs i_res) :: (snd errs v_res) :: w_errs)
+
+-- An error a statement makes itself (a name bound again that is not `mut`, an element that cannot hold
+-- the value written) is said at the place of the value it binds or writes, which is on its line, as a
+-- tuple of another size is (below). The statement keeps no place of its own (`RStmt`); a statement
+-- that is a form (`s.f = e`, a write of a row) is read where it is written (`finish field write stmt`).
+-- Up to 1.1.62 these errors were held by the function at the place of its declaration (FINDINGS A172).
+fn :: placed by value RExpr [RTypeError] => [RTypeError]
+      placed by value (EAt ts _) errs =  placed type errors ts errs
+      placed by value _ errs =  errs
 
 -- `a, b, c = e` binds as many names as `e` has values (docs/lang/spec.md, sequences: a fixed number of
 -- values; `_` for one not kept): the reading names the tuple with that number (`:tup-a:3:`, `finish tup
@@ -3909,7 +3932,7 @@ fn :: check expr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError
       check expr (EIndexAssign tname idxs val_e) fn_name locals env =
         i_res = check expr list idxs fn_name locals env
         v_res = check expr val_e fn_name locals env
-        w_errs = check tensor elem write env tname (fst ty v_res) fn_name locals
+        w_errs = placed by value val_e (check tensor elem write env tname (fst ty v_res) fn_name locals)
         (TyUnit, (snd list errs i_res) :: (snd errs v_res) :: w_errs)
       check expr (ESeqSelect base mask) fn_name locals env =
         b_res = check expr base fn_name locals env
@@ -4175,10 +4198,22 @@ fn :: cover param types String [RType] (RNameMap [RTypeBind]) => [RType]
         | otherwise => ptys map (t => variadic list t)
 
 fn :: cover fn errs (RNameMap RCovType) (RNameMap [String]) String [RType] [RFnCase] => [RTypeError]
-      cover fn errs tab owners name tys cases =  (cover clauses missing tab owners tys cases) ->
+      cover fn errs tab owners name tys cases =  (cover missing errs tab owners name tys cases) :: (cover unreached errs name (cover captured cases 0) (cover clauses unreached tab owners tys cases))
+
+fn :: cover missing errs (RNameMap RCovType) (RNameMap [String]) String [RType] [RFnCase] => [RTypeError]
+      cover missing errs tab owners name tys cases =  (cover clauses missing tab owners tys cases) ->
         | Nothing => []
         | Some w and str starts with name "__rg_lambda_" => [TcError name (Fault ErrType (cover place cases) (cover alternatives message (list drop w (cover captured cases 0))))]
         | Some w => [tc error name (cover clauses message w)]
+
+-- A clause or an alternative that no value reaches (FR-COMP-046 point 5, ADR-0044): held as the values
+-- no clause takes are, an alternative at the first constructor it writes; its patterns are written
+-- without the names a lifted function captures.
+fn :: cover unreached errs String Int [[RPattern]] => [RTypeError]
+      cover unreached errs _ _ [] =  []
+      cover unreached errs name k (ps:more) =
+        | str starts with name "__rg_lambda_" => [TcError name (Fault ErrType (cover pats place ps) (cover unreached alternative message (list drop ps k)))] :: (cover unreached errs name k more)
+        | otherwise => [tc error name (cover unreached clause message ps)] :: (cover unreached errs name k more)
 
 
 -- The constructors of every declared type, built-in or of the program, by its name: those of its

@@ -625,7 +625,6 @@ fn :: hold gen errors CpuGen String => CpuGen
 fn :: held by String RTypeError => RTypeError
       held by h (TcError "" f) =  TcError h f
       held by _ e =  e
-      held by _ e =  e
 
 fn :: cpu sel key [Int] String => String
       cpu sel key [] acc =  acc

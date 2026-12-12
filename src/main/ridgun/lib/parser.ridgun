@@ -1373,11 +1373,14 @@ fn :: parse atom base [RToken]           => RExpr [RToken]
       parse atom base ((TokIntMin s):rest) = (syntax error at ([TokIntMin s] :: rest) (int lit range msg s), rest)
       parse atom base ((TokBadInt _):rest) = (EInt 0, rest)
       parse atom base (TokMinus:(TokReal r):rest) = (EReal ("-" + r), rest)
+      -- `() => e` before `()`: up to 1.1.62 this clause came after the one of `()` and was never reached
+      -- (FINDINGS A174, ADR-0044); the forms `g = () => 5`, `f () => 5` and `(() => 5)` are said by the
+      -- readers before this one
+      parse atom base (TokLParen:TokRParen:TokFatArrow:rest) =
+        (syntax error at ([TokLParen, TokRParen, TokFatArrow] :: rest) "zero-parameter lambda uses '(=> expr)', not '(() => expr)'", skip to newline rest)
       parse atom base (TokLParen:TokRParen:rest) = (EUnit, rest)
       parse atom base (TokLParen:TokLParen:TokRParen:TokFatArrow:rest) =
         (syntax error at ([TokLParen, TokLParen, TokRParen, TokFatArrow] :: rest) "zero-parameter lambda uses '(=> expr)', not '(() => expr)'", skip to rparen rest 0)
-      parse atom base (TokLParen:TokRParen:TokFatArrow:rest) =
-        (syntax error at ([TokLParen, TokRParen, TokFatArrow] :: rest) "zero-parameter lambda uses '(=> expr)', not '(() => expr)'", skip to newline rest)
       parse atom base (TokLParen:TokFatArrow:rest) =
         parse lambda paren ([TokLParen, TokFatArrow] :: rest) (parse lambda body [] rest)
       parse atom base (TokLParen:TokPipe:rest) =
@@ -2195,10 +2198,13 @@ fn :: ident after first dot String => String
         d = first dot idx s 0 (str len s)
         ident base slice s d
 
-fn :: finish field write stmt String (RExpr, [RToken]) => [RStmt] [RToken]
-      finish field write stmt name (e, rest) =
+-- A statement the reader builds itself (`s.f = e`, a write of a row or a column) is read where it is
+-- written, from its first token (ADR-0035): an error of the write has the place of its line. Up to 1.1.62
+-- it was held by its function at the place of the declaration (FINDINGS A172).
+fn :: finish field write stmt [RToken] String (RExpr, [RToken]) => [RStmt] [RToken]
+      finish field write stmt ts name (e, rest) =
         more = parse block stmts safe rest
-        prepend stmt (StmtExpr (EForm FFieldPut [EVar (ident first prefix name), EStr (ident after first dot name), e])) more
+        prepend stmt (StmtExpr (ESpine ts [EForm FFieldPut [EVar (ident first prefix name), EStr (ident after first dot name), e]])) more
 
 fn :: line has fat arrow depth [RToken] Int => Bool
       line has fat arrow depth [] _ = False
@@ -2291,15 +2297,15 @@ fn :: finish idx assign stmt String [RExpr] (RExpr, [RToken]) => [RStmt] [RToken
         more = parse block stmts safe rest
         prepend stmt (fuse scatter stmt (StmtIndexAssign name idxs val_e)) more
 
-fn :: finish slice set stmt RForm String RExpr (RExpr, [RToken]) => [RStmt] [RToken]
-      finish slice set stmt helper t_name idx_e (val_e, after_rhs) =
+fn :: finish slice set stmt [RToken] RForm String RExpr (RExpr, [RToken]) => [RStmt] [RToken]
+      finish slice set stmt ts helper t_name idx_e (val_e, after_rhs) =
         more = parse block stmts safe after_rhs
-        prepend stmt (StmtExpr (EForm helper [EVar t_name, idx_e, val_e])) more
+        prepend stmt (StmtExpr (ESpine ts [EForm helper [EVar t_name, idx_e, val_e]])) more
 
 fn :: parse subscript col assign String String [RToken] (RExpr, [RToken]) => [RStmt] [RToken]
-      parse subscript col assign t_name _ _ (col_e, (TokRParen:TokEquals:after_eq)) =
+      parse subscript col assign t_name raw_name orig_rest (col_e, (TokRParen:TokEquals:after_eq)) =
         val_res = parse let rhs after_eq
-        finish slice set stmt FSetCol t_name col_e val_res
+        finish slice set stmt ([TokIdent raw_name, TokLParen] :: orig_rest) FSetCol t_name col_e val_res
       parse subscript col assign _ raw_name orig_rest _ =
         finish expr stmt (parse expr ([TokIdent raw_name, TokLParen] :: orig_rest))
 
@@ -2353,9 +2359,9 @@ fn :: parse subscript assign after idxs String String [RToken] RExpr ([RExpr], [
         finish expr stmt (parse expr ([TokIdent raw_name, TokLParen] :: orig_rest))
 
 fn :: parse subscript assign after first String String [RToken] (RExpr, [RToken]) => [RStmt] [RToken]
-      parse subscript assign after first t_name _ _ (idx1, (TokComma:TokRParen:TokEquals:after_eq)) =
+      parse subscript assign after first t_name raw_name orig_rest (idx1, (TokComma:TokRParen:TokEquals:after_eq)) =
         val_res = parse let rhs after_eq
-        finish slice set stmt FSetRow t_name idx1 val_res
+        finish slice set stmt ([TokIdent raw_name, TokLParen] :: orig_rest) FSetRow t_name idx1 val_res
       parse subscript assign after first t_name raw_name orig_rest (idx1, (TokComma:more_ts)) =
         more_res = parse comma exprs ([TokLParen] :: orig_rest) more_ts
         parse subscript assign after idxs t_name raw_name orig_rest idx1 more_res
@@ -2463,7 +2469,7 @@ fn :: parse block safe dispatch [RToken]          => [RStmt] [RToken]
         | otherwise => finish expr stmt (syntax error at ([t, TokEquals] :: rest) (binder word message t "the left of '='"), skip to newline rest)
       parse block safe dispatch (t:TokEquals:rest) =
         | (name of token t) == "" => finish expr stmt (syntax error at ([t, TokEquals] :: rest) (binder word message t "the left of '='"), skip to newline rest)
-        | is field write name (name of token t) => finish field write stmt (name of token t) (parse let rhs rest)
+        | is field write name (name of token t) => finish field write stmt ([t, TokEquals] :: rest) (name of token t) (parse let rhs rest)
         | otherwise => parse block line ident (name of token t) ([TokEquals] :: rest)
       parse block safe dispatch ts =  ts ->
         | TokWith:_ and is with block start ts => finish expr stmt (parse expr ts)

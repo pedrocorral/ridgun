@@ -1,0 +1,15 @@
+-- @tests TS-COMP-046
+-- aspect: errors, neighbours
+-- case: a tensor pattern with a dimension written as a number, after a pattern of the same rank that takes every dimension, is never reached and stops the build, said with the pattern as written; the clause of another rank before it does not hide it (FINDINGS A175, ADR-0044)
+-- source: FR-COMP-046 point 5, AC-9; ADR-0044
+-- expect-build-error: in function 'size_of': the clause with the patterns '(Tensor[_ * 3] v)' is never reached
+
+fn :: size of Tensor[Int] => Int
+      size of (Tensor[Int * r * c] m) = r * c
+      size of (Tensor[Int * n] v) = n
+      size of (Tensor[Int * 3] v) = 3
+      size of _ = 0
+
+fn :: main => ()
+      main =
+        echo (size of (Tensor[Int * 4]))

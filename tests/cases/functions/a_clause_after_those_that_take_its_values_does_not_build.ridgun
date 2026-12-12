@@ -1,0 +1,15 @@
+-- @tests TS-COMP-046
+-- aspect: errors
+-- case: a clause written after a clause that takes every value it takes is never reached, and stops the build, held by its function, with its patterns as written; up to 1.1.62 it built and `kname KC 1` gave `other` (ADR-0044, FINDINGS A173)
+-- source: FR-COMP-046 point 5, AC-9; ADR-0044
+-- expect-build-error: in function 'kname': the clause with the patterns 'KC n' is never reached: the clauses before it take every value it takes; remove it, or write it before the clause that takes those values
+
+type K = KA | KB | KC
+
+fn :: kname K Int => String
+      kname KA n =  "a"
+      kname k n =  "other"
+      kname KC n =  "c"
+
+fn :: main => ()
+      main =  echo (kname KC 1)
