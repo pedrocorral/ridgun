@@ -180,7 +180,7 @@ fn :: parse tensor pat after elem [RToken] [RToken] (String, [RToken]) => RPatte
 
 fn :: parse tensor pat typed [RToken] [RToken] (String, [RToken]) => RPattern [RToken]
       parse tensor pat typed bopened popened (elem, rest) =
-        | (open type group message elem) != "" => (PatCtor "__syntax_error__" [PatStr (open type group message elem)] bopened, rest)
+        | (type syntax message elem) != "" => (PatCtor "__syntax_error__" [PatStr (type syntax message elem)] bopened, rest)
         | otherwise => name tensor pat binder elem (parse tensor pat after elem bopened popened (elem, rest))
 
 -- ── Type String Parsing ─────────────────────────────────────
@@ -472,7 +472,7 @@ fn :: parse type tok [RToken]           => String [RToken]
         | TokLBracket:rest2 and (s == "Tensor" or s == "Tensor_GPU") => check variadic suffix (typed tensor type tok ([TokLBracket] :: rest2) rest2)
         | otherwise =>
           check variadic suffix (s, rest)
-      parse type tok (_:rest)           =  ("Int", rest)
+      parse type tok (t:rest)           =  type syntax error ([t] :: rest) (starts nothing message "a type" ([t] :: rest)) ([t] :: rest)
       parse type tok []                 =  ("()", [])
 
 fn :: parse tensor pat [RToken] [RToken] [RToken] => RPattern [RToken]
@@ -618,9 +618,11 @@ fn :: parse pattern [RToken]           => RPattern [RToken]
         | otherwise => parse paren pattern first rest
       -- a token that cannot start a pattern is said where it is written (docs/lang/spec.md, what binds is a
       -- name or a pattern; ADR-0034); up to 1.1.36 it was read as `_` (FINDINGS E22)
+      -- A `[` that starts no pattern (a list pattern is `[]` or `(x : rest)`) takes its group with it, up
+      -- to its `]` on the line: the reader goes on after it, and the `]` is not said again (FINDINGS A148).
       parse pattern (t:rest)           =
         | (name of token t) != "" => (PatVar (name of token t), rest)
-        | otherwise => (PatCtor "__syntax_error__" [PatStr (placed (place of tokens ([t] :: rest)) (binder word message t "a pattern"))] [t], rest)
+        | otherwise => (PatCtor "__syntax_error__" [PatStr (placed (place of tokens ([t] :: rest)) (binder word message t "a pattern"))] [t], past refused group t rest)
       parse pattern []                 =  (PatWild, [])
 
 fn :: parse case patterns cont (RPattern, [RToken]) => [RPattern] [RToken]
@@ -749,7 +751,21 @@ fn :: close items [RToken] [RExpr] [RToken] => [RExpr] [RToken]
 fn :: parse group item [RToken] [RToken] => RExpr [RToken]
       parse group item opened ts =
         | line ends ts => (open group error opened ts, ts)
+        | otherwise => parse item expr ts
+
+-- An item of a group or of a tuple: a comma or a closer where it starts says that the item is
+-- missing at that token, which is left to the group, so the group goes on and closes (FR-COMP-041
+-- point 11): `[1, , 2]` is one error, at the second comma.
+fn :: parse item expr [RToken] => RExpr [RToken]
+      parse item expr ts =
+        | ends an item ts => (syntax error at ts (starts nothing message "an expression" ts), ts)
         | otherwise => parse expr ts
+
+fn :: ends an item [RToken] => Bool
+      ends an item (TokComma:_) =  True
+      ends an item (TokRParen:_) =  True
+      ends an item (TokRBracket:_) =  True
+      ends an item _ =  False
 
 fn :: open pattern error [RToken] [RToken] => RPattern
       open pattern error opened rest =  PatCtor "__syntax_error__" [PatStr (placed (place of tokens opened) (open group message opened rest))] opened
@@ -792,19 +808,34 @@ fn :: starts pattern RToken => Bool
       starts pattern TokLBracket =  True
       starts pattern t =  (name of token t) != ""
 
--- The readers of types give texts, so a type group not closed is a text that holds the message with
--- its place; the checker says it (`open type group message`, `check sig syntax errs`, `typedef type
--- errs`).
-fn :: open type group [RToken] [RToken] => String [RToken]
-      open type group opened rest =  ("__open_group__" + (placed (place of tokens opened) (open group message opened rest)) + "__end_open_group__", line end of rest)
+-- The readers of types give texts, so a syntax error in a type is a text that holds the message with
+-- its place (`type syntax error`): a group not closed (point 10), a token that starts no type (point
+-- 11). The checker says it (`type syntax message`, `check sig syntax errs`, `typedef type errs`); the
+-- rest of the line is not read again.
+fn :: type syntax error [RToken] String [RToken] => String [RToken]
+      type syntax error at_ts msg rest =  ("__type_syntax__" + (placed (place of tokens at_ts) msg) + "__end_type_syntax__", line end of rest)
 
-fn :: open type group message String => String
-      open type group message t =
-        | str contains t "__open_group__" => open type group cut t (find sub t "__open_group__" 0)
+fn :: open type group [RToken] [RToken] => String [RToken]
+      open type group opened rest =  type syntax error opened (open group message opened rest) rest
+
+fn :: type syntax message String => String
+      type syntax message t =
+        | str contains t "__type_syntax__" => type syntax cut t (find sub t "__type_syntax__" 0)
         | otherwise => ""
 
-fn :: open type group cut String Int => String
-      open type group cut t at =  str slice t (at + 14) (find sub t "__end_open_group__" (at + 14))
+fn :: type syntax cut String Int => String
+      type syntax cut t at =  str slice t (at + 15) (find sub t "__end_type_syntax__" (at + 15))
+
+-- ── A token starts what is read where it stands (FR-COMP-041 point 11, FINDINGS A147) ──
+-- A reader takes a token only when it starts what it reads: an expression, a type, a variant of a
+-- type. Any other token there is a syntax error at its place that names it, and the end of the line
+-- or of the file says what is missing. Up to 1.1.48 `parse atom base` read such a token as `()`,
+-- `parse type tok` as `Int`, and `parse variants` dropped the rest of the line.
+fn :: starts nothing message String [RToken] => String
+      starts nothing message what ((TokNewline _):_) =  what + " is missing: the line ends (FR-COMP-041 point 11)"
+      starts nothing message what (TokEof:_) =  what + " is missing: the file ends (FR-COMP-041 point 11)"
+      starts nothing message what [] =  what + " is missing: the file ends (FR-COMP-041 point 11)"
+      starts nothing message what (t:_) =  "'" + (token text t) + "' cannot start " + what + " (FR-COMP-041 point 11)"
 
 -- An item of a group of types: the end of the line where one starts leaves the group open.
 fn :: parse type item [RToken] [RToken] => String [RToken]
@@ -845,7 +876,7 @@ fn :: is with block start [RToken] => Bool
 fn :: parse comma exprs cont [RToken] [RExpr] (RExpr, [RToken]) => [RExpr] [RToken]
       parse comma exprs cont opened acc (e, (TokComma:rest)) =
         | (in group opened) and (line ends rest) => (acc :: [e, open group error opened rest], rest)
-        | otherwise => parse comma exprs cont opened (acc :: [e]) (parse expr rest)
+        | otherwise => parse comma exprs cont opened (acc :: [e]) (parse item expr rest)
       parse comma exprs cont opened acc (e, rest) =  close items opened (acc :: [e]) rest
 
 -- The expressions of a list, tuple or tensor literal, up to the closer of `opened` (FR-COMP-041 point
@@ -854,7 +885,7 @@ fn :: parse comma exprs cont [RToken] [RExpr] (RExpr, [RToken]) => [RExpr] [RTok
 fn :: parse comma exprs [RToken] [RToken] => [RExpr] [RToken]
       parse comma exprs opened ts =
         | (in group opened) and (line ends ts) => close items opened [] ts
-        | otherwise => parse comma exprs cont opened [] (parse expr ts)
+        | otherwise => parse comma exprs cont opened [] (parse item expr ts)
 
 -- ── String Interpolation & Escaped Braces Parsing ───────────
 
@@ -1228,7 +1259,7 @@ fn :: parse atom base [RToken]           => RExpr [RToken]
         finish list lit elems_res
       parse atom base (t:rest)           =
         | (name of token t) != "" => (EVar (name of token t), rest)
-        | otherwise => (EUnit, rest)
+        | otherwise => (syntax error at ([t] :: rest) (starts nothing message "an expression" ([t] :: rest)), line end of ([t] :: rest))
       parse atom base []                 =  (EUnit, [])
 
 fn :: collect bracket more [RExpr] ([RExpr], [RToken]) => [RExpr] [RToken]
@@ -1871,6 +1902,10 @@ fn :: indices are numbers [RToken] => Bool
       indices are numbers (TokComma:rest) =  indices are numbers rest
       indices are numbers ((TokInt _):rest) =  indices are numbers rest
       indices are numbers _ =  False
+
+fn :: past refused group RToken [RToken] => [RToken]
+      past refused group TokLBracket rest =  skip past rbracket rest
+      past refused group _ rest =  rest
 
 fn :: skip past rbracket [RToken] => [RToken]
       skip past rbracket [] =  []
@@ -7293,7 +7328,7 @@ fn :: parse variants [RToken]          => [RVariant] [RToken]
       parse variants ((TokIdent ctor):rest) =
         args_res = parse variant args rest
         parse variants cont ctor args_res
-      parse variants (_:rest)          =  ([], skip to newline rest)
+      parse variants (t:rest)          =  ([TypeVariant "__syntax_error__" [placed (place of tokens ([t] :: rest)) (starts nothing message "a variant of a type" ([t] :: rest))]], line end of ([t] :: rest))
 
 fn :: finish record type String ([RField], [RToken]) => RTypeDef [RToken]
       finish record type name   (flds, rest)         =  (TypeDef name [] [] flds, rest)
@@ -7381,9 +7416,17 @@ fn :: parse chunk type Bool ([RToken], [RToken]) [RScopedFn] [RScopedType] [RMod
         -- the uses of `Pair` said what did not fit (FINDINGS A104).
         | (TypeDef _ _ _ fields, _) and (syntax error of fields fields) != "" =>
           parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (syntax error of fields fields)])], []) [] chunk after_chunk s_fns s_tys aliases scope
+        | (TypeDef _ _ vs _, _) and (syntax error of variants vs) != "" =>
+          parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (ECall "__syntax_error__" [EStr (syntax error of variants vs)])], []) [] chunk after_chunk s_fns s_tys aliases scope
         | (TypeDef "Unknown" _ _ _, _) =>
           parse items after fn mod (FnDef "__syntax_error__" [] "Int" [FnCase [] [] (syntax error at chunk "a type is a record ('type Point = x: Int, y: Int') or constructors ('type Shape = Circle Int | Empty'), and this declaration is neither: a type has no other name (no alias), so write the record or the constructors")], []) [] chunk after_chunk s_fns s_tys aliases scope
         | res => parse items after type mod is_exp chunk res after_chunk s_fns s_tys aliases scope
+
+-- A token that starts no variant (FR-COMP-041 point 11) is a variant `__syntax_error__` with the message.
+fn :: syntax error of variants [RVariant] => String
+      syntax error of variants [] =  ""
+      syntax error of variants ((TypeVariant "__syntax_error__" (msg:_)):_) =  msg
+      syntax error of variants (_:vs) =  syntax error of variants vs
 
 fn :: syntax error of fields [RField] => String
       syntax error of fields [] =  ""

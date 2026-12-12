@@ -600,12 +600,12 @@ A union is a declared type with members (`TypeMember`, made by the module pass, 
 | `names into set` | 4113 | Adds names to a set. |  |
 
 ## Type groups not closed (FR-COMP-041 point 10, 1.1.47)
-A type group not closed is a text that holds its message (`open type group`, parser). `check sig syntax errs` says it for a parameter or the result. `signature type errs` leaves such a text out, because it holds no types.
+A syntax error in a type (a group not closed, a token that starts no type) is a text that holds its message (`type syntax error`, parser). `check sig syntax errs` says it for a parameter or the result. `signature type errs` leaves such a text out, because it holds no types.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `typedef text errs` | 3925 | The names of the types a declaration writes, each declared; or, when a type group in it is not closed, that error alone. | |
-| `open type group errs` | 3931 | The errors of the type texts of a declaration with a group not closed. | |
+| `type syntax errs` | 3932 | The errors of the type texts of a declaration that hold a syntax error (a group not closed, a token that starts no type). Up to 1.1.48 `open type group errs`. | |
 
 ## A function as the program writes it (FINDINGS A145, 1.1.48)
 | Function | Line | What it does | Cost and notes |

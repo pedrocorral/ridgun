@@ -1,0 +1,61 @@
+-- @tests TS-COMP-041
+-- aspect: result, neighbours, targets
+-- case: every form that starts an expression, a type or a variant still builds and gives its value next to the errors of point 11: `()`, `[]`, a tuple, a list, a lambda, a row of a tensor `t_(1,)`, a negative number, a text; the types `()`, `[Int]`, `(Int, Int)`, `(Int => Int)`, `Tensor[U32 * 4]`, `Maybe Int`; constructors with and without arguments
+-- source: FR-COMP-041 point 11 (AC-10); FINDINGS A147
+-- expect-output:
+--   ()
+--   []
+--   (1, -2)
+--   [3, 4]
+--   6
+--   [5, 6]
+--   9
+--   7
+--   area 1
+--   none
+
+type Shape = Rect Int Int | Empty
+
+fn :: show unit () => ()
+      show unit u =  echo u
+
+fn :: empty ints Int => [Int]
+      empty ints _ =  []
+
+fn :: pair (Int, Int) => Int Int
+      pair (a, b) =  (a, 0 - 2)
+
+fn :: twice (Int => Int) Int => Int
+      twice f x =  f (f x)
+
+fn :: row of Tensor[U32 * 4] => [Int]
+      row of g =  [g_(0), g_(1)]
+
+fn :: maybe value (Maybe Int) => Int
+      maybe value (Some n) =  n
+      maybe value Nothing =  0
+
+fn :: area Shape => [Int] String
+      area (Rect w h) =  ([w * h], "area")
+      area Empty =  ([], "none")
+
+fn :: main => ()
+      main =
+        show unit ()
+        echo (empty ints 0)
+        echo (pair (1, 5))
+        echo [3, 4]
+        echo (twice (x => x + 3) 0)
+        t = Tensor[U32 * 4]
+        t_(0) = 5
+        t_(1) = 6
+        echo (row of t)
+        m = Tensor[Int * 2 * 2]
+        m_(1, 0) = 9
+        r = m_(1,)
+        echo r_(0)
+        echo (maybe value (Some 7))
+        ws, word = area (Rect 3 4)
+        echo "{word} {list len ws}"
+        _, none = area Empty
+        echo none

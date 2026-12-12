@@ -1,0 +1,11 @@
+-- @tests TS-COMP-041
+-- aspect: errors, context
+-- case: a token that cannot start a type in a signature is a syntax error at its place; up to 1.1.48 it was read as `Int`, and `fn :: f , => Int` built
+-- source: FR-COMP-041 point 11; FINDINGS A147
+-- expect-build-error: main.ridgun:7:9: ',' cannot start a type (FR-COMP-041 point 11) (in the function 'f')
+
+fn :: f , => Int
+      f x =  x
+
+fn :: main => ()
+      main =  echo (f 2)

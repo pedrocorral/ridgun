@@ -1,0 +1,8 @@
+-- @tests TS-COMP-041
+-- aspect: errors, neighbours
+-- case: a list with an item missing between two commas is one error, at the second comma: the comma is left to the list, which goes on and closes; the error list ends after it (no "the '[' is not closed"); up to 1.1.48 it said "'<expr>' is not a function"
+-- source: FR-COMP-041 points 10 and 11; FINDINGS A147
+-- expect-build-error: main.ridgun:8:24: ',' cannot start an expression (FR-COMP-041 point 11) (in the function 'main')]
+
+fn :: main => ()
+      main =  echo [1, , 2]

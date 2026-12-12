@@ -13,7 +13,7 @@ automated_in:
   - tests/cases/layout/a_result_at_the_column_of_its_arrow_does_not_build.ridgun
   - tests/cases/layout/a_body_at_the_column_of_its_head_does_not_build.ridgun
   - tests/cases/strict/options_ended_by_the_column_pass_strict_mode.ridgun
-  - tests/cases/syntax/ (the cases of point 10: groups)
+  - tests/cases/syntax/ (the cases of point 10: groups; of point 11: a token that starts nothing)
   - tests/runtime/run-stable.sh
   - tests/runtime/run-parse-time.sh
 ---
@@ -35,9 +35,16 @@ automated_in:
 | `syntax/a_group_closed_by_another_closer_does_not_build`, `syntax/a_pattern_group_left_open_does_not_build`, `syntax/a_type_group_left_open_does_not_build`, `syntax/a_tensor_type_with_a_word_it_does_not_take_does_not_build` | AC 9 (errors, context) | `(1 + 2]` names the `]`; a pattern `(Some n =` names the `=`; a type `(Maybe Int => Int` in a signature, and a tensor type with a `+`, stop at their opener; one error each |
 | `syntax/groups_that_go_on_where_their_expression_does_build` | AC 4, 9 (result, neighbours, targets) | groups that go on after an operator, after `=>` with a block, before a `->` line and before `\|` lines; lists, tuples, a list of lists; tuple, cons and constructor patterns in parentheses; a tensor type and a tensor pattern; a function type in a signature: every value printed on both back ends |
 | `tests/runtime/run-parse-time.sh` (19) | AC 9 (speed, memory, result) | 1000 and 2000 functions with groups in their signatures, patterns and bodies: the phase "parse" of 2000 at most 3 times that of 1000 plus 300 ms, the memory as in 5, the total printed (1.1.47: 1613 and 807 ms, as 1.1.46) |
+| `syntax/a_token_that_starts_no_expression_does_not_build` | AC 10 (errors, context) | `x = ]` is one error at the `]`, and the error list ends after it (1.1.49, FINDINGS A147) |
+| `syntax/a_missing_item_of_a_list_is_said_once_at_its_comma` | AC 10 (errors, neighbours) | `[1, , 2]` is one error at the second comma; the comma is left to the list, which closes |
+| `syntax/a_token_that_starts_no_type_does_not_build`, `syntax/a_result_type_that_is_a_number_does_not_build`, `syntax/a_signature_without_its_result_does_not_build` | AC 10 (errors, context) | a comma for a parameter type, a number for the result, the end of the line after `=>` |
+| `syntax/a_variant_that_starts_with_no_constructor_does_not_build`, `syntax/an_argument_of_a_constructor_that_starts_no_type_does_not_build` | AC 10 (errors, context) | a number where a variant starts; a comma among the arguments of a constructor, said in its type |
+| `syntax/a_list_pattern_of_elements_is_said_once` | AC 10 (errors, neighbours) | `[m]` in a constructor is one error; the next clause and the next function are read (FINDINGS A148) |
+| `syntax/the_forms_that_start_an_expression_a_type_and_a_variant_build` | AC 10 (result, neighbours, targets) | `()`, `[]`, tuples, lists, a lambda, a row of a tensor, the types `()`, `[Int]`, `(Int, Int)`, `(Int => Int)`, `Tensor[U32 * 4]`, `Maybe Int`, constructors with and without arguments give their values on both back ends |
 | the dependents (by hand, 1.1.11) | AC 7 | the compiler, `stable`, libs and Solstice build after `stable format`; formatting the compiler sources gives the same compiler |
 
 ## Not covered
+- Point 11 (1.1.49): an error outside a group may give a second one: `x = 1 + ]` says the operand missing and the `]`; a type whose variant is refused is not declared, so its uses say `undefined variable` too.
 - A `type` declared over several lines does not exist in the language (1.1.10 refuses it too); no case.
 - A group left open in a tensor pattern (`(Tensor[U8 * n t)`): the readers of tensor patterns ask for their closers (`parse tensor pat dims`, `finish tensor pat with inner`), with no case of their own.
 - The errors after the first one: a line cut inside a group leaves its next line, which is read as a statement of its own and may give one more error (`3)` gives "unknown or invalid top-level declaration near ')'").

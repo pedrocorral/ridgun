@@ -1,0 +1,11 @@
+-- @tests TS-COMP-041
+-- aspect: errors, context
+-- case: a number where the result type stands is said at its place; up to 1.1.48 `fn :: f Int => 3` built and ran
+-- source: FR-COMP-041 point 11; FINDINGS A147
+-- expect-build-error: main.ridgun:7:16: '3' cannot start a type (FR-COMP-041 point 11) (in the function 'f')
+
+fn :: f Int => 3
+      f x =  x
+
+fn :: main => ()
+      main =  echo (f 2)

@@ -1,0 +1,20 @@
+-- @tests TS-COMP-041
+-- aspect: errors, neighbours
+-- case: a list pattern of elements (`[m]`; a list is taken apart with `[]` and `(x : rest)`) inside a constructor is one error at its `[`: the `[` takes its group with it, so the `]` and the `)` after it, the next clause and the next function are read; the error list ends after it. Up to 1.1.48 the `]` also said "the '(' is not closed", and the next clauses were "unknown or invalid top-level declaration"
+-- source: FINDINGS A148, E22 rule 3; FR-COMP-041 point 10; the same pattern at the head of a clause: a_list_written_as_a_pattern_says_its_bracket (A120)
+-- expect-build-error: main.ridgun:11:27: '[' cannot be a pattern (in the function 'first_of')]
+
+type V = TVar String [String] | TMem String
+
+fn :: first of [V] => String
+      first of [] =  ""
+      first of ((TVar "s" [m]):_) =  m
+      first of (_:vs) =  first of vs
+
+fn :: other at Int String => String
+      other at n s =  s + "!"
+
+fn :: main => ()
+      main =
+        echo (other at 1 "a")
+        echo (first of [TMem "q"])

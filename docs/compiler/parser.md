@@ -44,7 +44,7 @@ Tests and splits names that carry tensor subscripts after one underscore.
 | `check subscript parts` | 489 | False when the underscore is first, missing or last, or when there is a second underscore. For an upper-case name: True when the part after the underscore is all lower-case letters. For another name: True when that part has 2 to 4 characters made of `i j k l`. The spelling alone: whether the name is a read is decided by the reader with the scope (`rd name not read`, 1.1.36, FINDINGS E23; up to 1.1.35 `kill` was left out here by name). | Calls `find underscore` again and `is upper ident`. |
 | `rd name not read` | 5695 | A unit of the reader `x_ij`: a read of the elements of `x` only when `x` is in scope and `x_ij` is not (a local, a built-in, a name of the program: `rd is name in scope`); a name is held as an operand in parentheses (`__group__`), so the operators do not fuse it (1.1.36, FINDINGS E23). | |
 | `name of token` | 228 | The name a token gives where a name is read: a word, and `with` (the lexer cannot place it: `f with x = e` is a clause, `r with x = e` an update); "" for any other token. Every reader of a name takes it from here: patterns, lambda parameters, atoms, fields, updates, clauses, bare declarations, statements (1.1.37, FINDINGS E22). | |
-| `parse pattern` | 601 | A token that names nothing and cannot start a pattern is a syntax error that names it (`binder word message`), held as `PatCtor "__syntax_error__"` and said by `check pat ctors`; up to 1.1.36 it was `_` (1.1.37, FINDINGS E22). | |
+| `parse pattern` | 601 | A token that names nothing and cannot start a pattern is a syntax error that names it (`binder word message`), held as `PatCtor "__syntax_error__"` and said by `check pat ctors`; up to 1.1.36 it was `_` (1.1.37, FINDINGS E22). A `[` that starts no pattern takes its group with it (`past refused group`, FINDINGS A148). | |
 | `parse block safe dispatch` | 2156 | The left of `=` (and of `mut ... =`) is a name (`name of token`) or a syntax error that names the token at its place; one clause for every word, `with` included (1.1.37, FINDINGS E22). | |
 | `is paren lambda` | 248 | A parameter is a name, or a keyword everywhere, so that `(not => e)` is read as a lambda and its parameter named as no name by `parse lambda expr` (1.1.37, FINDINGS E22). | |
 | `to closing paren` | 841 | The tokens from the `)` that closes the group being read, which is kept; used to go past a lambda whose parameter is a keyword (1.1.37). | |
@@ -101,7 +101,7 @@ Reads a type from the tokens and gives it as one string (for example `[Int]`, `(
 | `typed tensor type tok` | 455 | Reads the inside of `Tensor[...]` as a type string: element type first (`tensor elem prefix`), then dimensions. Alternatives on that result: without an element type, the old form through `parse tensor bracket dims`; with one, the dimensions through `parse tensor bracket tail`, then `finish typed tensor type` (1.1.12 joins `finish typed tensor elem`). | |
 | `typed paren tensor type tok` | 426 | Same as `typed tensor type tok` for `Tensor(...)`: the element type and the dimensions of `parse tensor dims` go to `finish typed tensor type`, which with no element type is `finish tensor type` (1.1.12 joins `finish typed paren tensor elem`). | |
 | `finish typed tensor type` | 402 | Builds `Tensor:E` or `Tensor:E@dims`; with an empty element type it calls `finish tensor type`. | |
-| `parse type tok` | 460 | Reads one type and gives (type string, tokens after it). `[` starts a list type, `(` a tuple or function type, `Tensor`/`Tensor_GPU` followed by `(` or a bracket a tensor type, an identifier a named type. Any other token gives `Int`; an empty list gives `()`. Each result goes through `check variadic suffix`. | Put-back (same token) at line 330 (`[TokLParen] :: rest` after a name that is not a tensor). Recursion depth: the nesting of the type. |
+| `parse type tok` | 460 | Reads one type and gives (type string, tokens after it). `[` starts a list type, `(` a tuple or function type, `Tensor`/`Tensor_GPU` followed by `(` or a bracket a tensor type, an identifier a named type. Any other token, and the end of the line, is a syntax error in the type text at its place (`type syntax error`, `starts nothing message`, FR-COMP-041 point 11; up to 1.1.48 it gave `Int`, FINDINGS A147); an empty list gives `()`. Each result goes through `check variadic suffix`. | Put-back (same token) at line 330 (`[TokLParen] :: rest` after a name that is not a tensor). Recursion depth: the nesting of the type. |
 | `parse type list rest` | 198 | Continues a list type after its first element: a comma, an upper-case identifier, `[` or `(` adds one more element; a lower-case identifier or any other token ends it; `]` is taken. | Put-back (same token) at lines 345, 346, 348, 351. Mutual recursion with `merge type list`, as tail calls. |
 | `merge type list` | 190 | Adds the next element to the string (`acc, next`) and continues with the tuple flag set. | |
 | `finish type list` | 194 | Gives `[acc]`, or `[(acc)]` when there was more than one element. | |
@@ -294,7 +294,7 @@ The atoms (literals, names, parentheses, lists, lambdas, tensor allocations and 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `parse atom` | 1157 | Parses a base atom and then its postfix indexes. | |
-| `parse atom base` | 1049 | Reads one atom: a literal; a keyword used as a name (`fn`, `op`, `import`, `hardware`, `otherwise`, `mut`, `type`, `with`, `not`, `and`, `or`, `xor`); `Tensor[...]` as an allocation or a literal; a name; a negative number; `()`; a lambda `(x => e)` or `(=> e)`; a parenthesised expression or tuple; a list. `(() => e)` and `(Type => Type)` give `ECall "__syntax_error__"` with a message and skip ahead. `TokIntMin` alone gives a syntax error node; `TokBadInt` gives `EInt 0`. Any other token gives `EUnit` and is dropped. | For a tensor allocation `tensor elem prefix rest` runs twice (in `is tensor alloc` and in the body). |
+| `parse atom base` | 1049 | Reads one atom: a literal; a keyword used as a name (`fn`, `op`, `import`, `hardware`, `otherwise`, `mut`, `type`, `with`, `not`, `and`, `or`, `xor`); `Tensor[...]` as an allocation or a literal; a name; a negative number; `()`; a lambda `(x => e)` or `(=> e)`; a parenthesised expression or tuple; a list. `(() => e)` and `(Type => Type)` give `ECall "__syntax_error__"` with a message and skip ahead. `TokIntMin` alone gives a syntax error node; `TokBadInt` gives `EInt 0`. Any other token is a syntax error at its place that names it, and the rest of its line is not read again (FR-COMP-041 point 11; up to 1.1.48 it gave `EUnit`, FINDINGS A147). | For a tensor allocation `tensor elem prefix rest` runs twice (in `is tensor alloc` and in the body). |
 | `is lambda param ident` | 233 | True for `_`, and for a lower-case name without a dot. | |
 | `scan lambda tuple params` | 241 | Reads `a, b)` into a list of names; gives (True when there are two or more, the names, the tokens after `)`). Another token gives (False, `[]`, the tokens). | Append onto `acc`. |
 | `is paren lambda` | 248 | True when the tokens after `(` are parameter names (also `type`, `with`, or a tuple of names in parentheses) and then `=>`. After `(`, alternatives on `scan lambda tuple params` go on after the tuple of names, or give False (1.1.12 joins `is paren lambda tuple`). | Lookahead over the parameters only. |
@@ -322,8 +322,8 @@ The atoms (literals, names, parentheses, lists, lambdas, tensor allocations and 
 | `collect bracket indices` | 1102 | Reads each `[...]` group that follows and joins all their indexes into one list. | Tail calls through `collect bracket more`. |
 | `collect bracket more` | 1098 | Adds the indexes of one bracket and continues. | Joins two lists: `acc :: idxs`. |
 | `parse paren expr` | 858 | After the first expression inside `(`: a comma makes a tuple; `)` is taken. A lowercase name alone in parentheses, `(end)`, is `ECall "__group__" [EVar end]`: an operand that is never a word of a name (ADR-0031 rule 3); the module pass keeps it and `norm expr` gives the name back. | |
-| `parse comma exprs` | 718 | Reads the expressions of a list, tuple or tensor literal up to its closing `)` or `]` (comment: built in order with an accumulator; a literal of n elements costs n steps). | |
-| `parse comma exprs cont` | 710 | A comma reads the next expression; `)` or `]` ends and is taken; anything else ends. | Tail call. Append: `acc :: [e]`. |
+| `parse comma exprs` | 718 | Reads the expressions of a list, tuple or tensor literal up to its closing `)` or `]` (comment: built in order with an accumulator; a literal of n elements costs n steps). Each item is read by `parse item expr` (FR-COMP-041 point 11). | |
+| `parse comma exprs cont` | 710 | A comma reads the next expression; `)` or `]` ends and is taken; anything else ends. Each item is read by `parse item expr` (FR-COMP-041 point 11). | Tail call. Append: `acc :: [e]`. |
 | `finish list lit` | 1046 | Builds `EList elems`. | |
 | `finish tuple lit` | 855 | Builds `ETuple` with the first expression in front. | Prepend: `[e1] :: es`. |
 
@@ -499,7 +499,7 @@ Reads `type Name Params = ...`: a sum type (variants separated by `|`) or a reco
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `parse variants` | 6987 | Reads the variants of a sum type up to the newline. A newline ends the list (it is taken). `TokEof` ends it and stays. `\|` is skipped. An identifier is a constructor: its arguments are read, then `parse variants cont`. Any other token ends the list and skips to the newline. | Put-back: `[TokEof] :: rest`, same item (the rest is the token list of the program). Waits through `parse variants cont`: depth = number of variants. |
+| `parse variants` | 6987 | Reads the variants of a sum type up to the newline. A newline ends the list (it is taken). `TokEof` ends it and stays. `\|` is skipped. An identifier is a constructor: its arguments are read, then `parse variants cont`. Any other token is a variant `__syntax_error__` with the message at its place, which `parse chunk type` says (`syntax error of variants`); the rest of the line is not read (FR-COMP-041 point 11; up to 1.1.48 the rest of the line was dropped without a word, FINDINGS A147). | Put-back: `[TokEof] :: rest`, same item (the rest is the token list of the program). Waits through `parse variants cont`: depth = number of variants. |
 | `parse variant args` | 6962 | Reads the argument types of one variant. Stops at `\|`, newline or `TokEof` (each stays) or at the end. Else reads one type with `parse type tok` and goes on in `parse variant args cont`. | Put-back, three clauses: `[TokPipe] :: rest`, `[TokNewline] :: rest`, `[TokEof] :: rest`, same item each (the rest is the token list of the program). |
 | `parse variant args cont` | 6957 | Reads the other arguments and puts the type just read in front (`prepend str`). | Waits: the join runs after `parse variant args` returns. Depth = number of arguments. |
 | `norm variant args` | 6974 | A variant without arguments whose constructor has the name of a primitive type gets that name as its one argument. Other variants are not changed. | |
@@ -1349,7 +1349,7 @@ The loop reads the tokens of one file one top-level item at a time (ADR-0036: ea
 | `parse chunk op` | 6866 | Parses a chunk with `parse op decl`. | |
 | `parse chunk cpu op` | 6899 | Gives a syntax error function: `'cpu op ::'` is `'arch ::'` from 1.0.52, and from 1.0.53 a variant is written `on x64` and an instruction `cpu aesenc`, without quotes. Comment: `cpu op ::` was the declaration of 1.0.47 to 1.0.51. | The chunk is not parsed. |
 | `parse chunk hw` | 6894 | Parses a chunk with `parse hardware decl` (a list of functions). | |
-| `parse chunk type` | 7076 | Parses a chunk with `parse type decl`; the Bool is the `expand` flag. | |
+| `parse chunk type` | 7412 | Parses a chunk with `parse type decl`; the Bool is the `expand` flag. A field or a variant that is a syntax error makes the chunk a syntax error at its place. | |
 | `parse chunk bare` | 7102 | Parses a chunk with `parse bare decl`. | |
 | `parse chunk agent` | 6905 | Gives a syntax error function: `'agent ::'` was removed in 1.0.54; write the agent as the body of a function without arguments declared with `idem ::`. Comment: an `idem ::` function without arguments gives the same agent every time it is called (FR-COMP-035). | The chunk is not parsed. |
 | `tok to err str` | 7105 | Gives the text of a token for an error message; `"?"` for a token it does not list. | |
@@ -1655,15 +1655,15 @@ Every reader of a group asks for its closer where the group can end. This covers
 | `line end of` | 727 | The tokens from the end of the line (kept): after an error of a group in an expression or a type, the rest of its line is not read again. |  |
 | `close expr group` | 734 | An expression in a group, then its closer. | `parse paren expr`, `finish col slice expr`. |
 | `close items` | 741 | The items of a group, then its closer; an error is one more item. | `parse comma exprs`: lists, tuples, tensor literals, indexes, subscripts. |
-| `parse group item` | 749 | The first item of a group: the end of the line right after the opener leaves it open. |  |
+| `parse group item` | 749 | The first item of a group (`parse item expr`): the end of the line right after the opener leaves it open. |  |
 | `open pattern error` | 754 | The error of a pattern group, as `PatCtor "__syntax_error__"`. |  |
 | `close pattern group` | 757 | A pattern in a group, then its closer; the rest is kept (the clause goes on with `=`). | `parse paren pattern`, `after ctor pattern`, `parse cons tail cont`, tensor patterns. |
 | `close pattern items` | 764 | The patterns of a group, then its closer. | `parse tuple pats cont`, `parse tensor pat dims`. |
 | `parse group pattern` | 771 | An item of a group of patterns (after `,` or `:`). |  |
 | `starts pattern` | 781 | Whether a token starts a pattern (the first tokens `parse pattern` reads): a constructor in parentheses takes patterns while one starts. | Up to 1.1.46 `parse ctor subpats` stopped at a list of tokens and took the end of the line away. |
-| `open type group` | 798 | A type group not closed: a text that holds the message with its place, for the checker. | The readers of types give texts. |
-| `open type group message` | 801 | The message in a type text, or "". | `str contains` first; `find sub` only for an error. |
-| `open type group cut` | 806 | The message between its marks. |  |
+| `open type group` | 818 | A type group not closed: `type syntax error` at its opener, for the checker. | The readers of types give texts. |
+| `type syntax message` | 821 | The message in a type text, or "" (a group not closed, point 10; a token that starts no type, point 11). Up to 1.1.48 `open type group message`. | `str contains` first; `find sub` only when it is there. |
+| `type syntax cut` | 826 | The message between its marks, `__type_syntax__` and `__end_type_syntax__`. |  |
 | `parse type item` | 810 | An item of a group of types. |  |
 | `parse type returns` | 816 | The result of a function type in parentheses, after its `=>`. |  |
 | `parse type paren words` | 349 | A type in parentheses after its first token: a lambda written as a type, or its items. | Split from `parse type paren`. |
@@ -1688,3 +1688,17 @@ The expansion of `arch ::` (`expand cpu op lines`) writes the portable function,
 | `marker newline` | 7642 | The newline of a line of the marker of an `arch ::` function: the places of `arch ::` and of the name. |  |
 
 Functions documented: 1540
+
+## A token starts what is read where it stands (FR-COMP-041 point 11, FINDINGS A147, A148, 1.1.49)
+A reader takes a token only when it starts what it reads. Any other token is a syntax error at its place that names it. Up to 1.1.48 `parse atom base` read it as `()`, `parse type tok` as `Int`, and `parse variants` dropped the rest of the line. A `[` that starts no pattern takes its group with it, so the `]` after it is not said again.
+
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `type syntax error` | 815 | A syntax error in a type: a text that holds the message with the place of the tokens given, and the rest of the line, which is not read again. |  |
+| `starts nothing message` | 834 | The message of a token where an expression, a type or a variant starts and that starts none: "'X' cannot start a type", or "a type is missing: the line ends" (or the file). |  |
+| `parse item expr` | 759 | An item of a group or of a tuple: a comma or a closer where it starts is a syntax error at that token, which is left to the group, so the group goes on and closes (`[1, , 2]` is one error). |  |
+| `ends an item` | 764 | True for `,`, `)` and `]`. |  |
+| `syntax error of variants` | 7426 | The message of the first variant that is a syntax error, or "". | One walk of the variants. |
+| `past refused group` | 1906 | After a token that cannot be a pattern: a `[` takes its group with it, up to its `]` on the line (FINDINGS A148); any other token is taken alone. |  |
+
+Functions documented: 1546
