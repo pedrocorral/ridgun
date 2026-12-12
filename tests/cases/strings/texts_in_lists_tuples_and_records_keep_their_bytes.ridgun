@@ -38,6 +38,7 @@ fn :: sum pairs [(String, String)] Int => Int
 fn :: sum lists [[String]] Int => Int
       sum lists [] total =  total
       sum lists ((k:v:[]):rest) total =  sum lists rest (total + (str len k) + (str len v))
+      sum lists (_:rest) total =  sum lists rest total
 
 fn :: main => ()
       main =

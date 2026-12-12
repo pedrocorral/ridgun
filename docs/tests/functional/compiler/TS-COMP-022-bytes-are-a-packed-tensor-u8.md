@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-022]
 status: automated
 automated_in:
+  - tests/cases/tensors/a_packed_tensor_in_a_list_shows_its_elements.ridgun
   - tests/cases/perf/bytes_crc32_and_conversions.ridgun
   - tests/cases/runtime/sys_call_numbers_buffers_and_errors.ridgun
   - tests/cases/tensors/bytes_are_a_packed_tensor_u8.ridgun
@@ -57,6 +58,7 @@ Eleven tests are functional. `bytes_crc32_and_conversions.ridgun` is a performan
 - `tests/cases/perf/bytes_crc32_and_conversions.ridgun`: `crc32 range` over 100 MB, 1 000 000 conversions of 4 bytes to a `String` and 10 000 000 byte reads end in under 1 500 ms in total.
 
 ## Expected results (map to acceptance criteria)
+- FR-COMP-020 §10 for packed tensors (1.1.56, FINDINGS A52) → `a_packed_tensor_in_a_list_shows_its_elements` (result, targets: a Tensor[U8] and a Tensor[U16] in a List and a tuple show their elements, on llvm and x86_64-elf).
 - FR-COMP-022 §1 (packed storage) → partly: `bytes_are_a_packed_tensor_u8.ridgun`, `bytes_u8_is_not_a_tensor_of_int_fails.ridgun`, `bytes_shape_pattern_without_name.ridgun`. The tests prove the behaviour of a byte tensor and that it is a type of its own. The buffer cases (`sys call` in `sys_call_takes_a_tensor_as_its_buffer.ridgun`, files) work only if the bytes are contiguous. `bytes_shape_pattern_without_name.ridgun` also has a `U8` tensor of two dimensions. No test measures the size of the storage.
 - FR-COMP-022 §2 (element values) → `bytes_are_a_packed_tensor_u8.ridgun`, `bytes_u8_write_out_of_range_fails.ridgun`, `bytes_in_constructor_pattern.ridgun`. No test proves that a write makes no allocation.
 - FR-COMP-022 §3 (conversions with `String`) → partly: `bytes_are_a_packed_tensor_u8.ridgun`, `bytes_from_list.ridgun`, `bytes_from_list_out_of_range_fails.ridgun`. They prove the results and the runtime error. No test counts the allocations or the copies of a conversion.

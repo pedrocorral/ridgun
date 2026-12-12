@@ -12,6 +12,7 @@ automated_in:
   - tests/cases/adts/expand_record.ridgun
   - tests/cases/adts/shared_constructors.ridgun
   - tests/cases/adts/type_name_variants.ridgun
+  - tests/cases/names/a_lambda_takes_with_as_a_parameter_name.ridgun
   - tests/cases/names/a_local_with_an_underscore_is_the_same_name_inside_a_lambda_and_a_parallel_block.ridgun
   - tests/cases/names/a_name_with_an_underscore_and_no_local_of_it_is_read_the_same_inside_a_lambda.ridgun
   - tests/cases/names/local_named_like_a_shadowed_builtin.ridgun

@@ -22,6 +22,8 @@ import compiler
 
 import structure
 
+import version
+
 -- The source of ridgunc itself, by the end of its path: `ridgunc.ridgun` or `ridgunc/main.ridgun`, after
 -- a `/` or alone. Up to 1.1.33 a part of the path was enough, and a program `myridgunc.ridgun` given
 -- to `ridgunc run` printed the help (FINDINGS A108).
@@ -92,7 +94,7 @@ fn :: host triple SysOs => String
 
 fn :: run cli version => ()
       run cli version =
-        echo "ridgunc 1.1.55 (self-hosted Ridgun compiler, {host triple (host os)})"
+        echo "ridgunc {toolchain version} (self-hosted Ridgun compiler, {host triple (host os)})"
 
 fn :: print error lines [String]    => ()
       print error lines []          =  ()

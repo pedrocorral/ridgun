@@ -59,6 +59,7 @@
 ; specialised and vectorised; it uses rg_fuse_take and the accessors below.
 ; ============================================================
 
+declare void @rg_t_set_kind(i64, i64)
 declare i64 @rg_ld(i64)
 declare void @rg_st(i64, i64)
 declare i64 @rg_ldb(i64)
@@ -333,12 +334,15 @@ take:
   call void @rg_st(i64 %a, i64 0)
   %after = add i64 %i, 1
   store i64 %after, ptr %from, align 8
+  call void @rg_t_set_kind(i64 %v, i64 %kr)
   ret i64 %v
 next:
   %i1 = add i64 %i, 1
   br label %loop
 fresh:
   %r = call i64 @rg_fuse_make(i64 %model, i64 %lgm, i64 %lg)
+  ; the result has the kind of the program (FINDINGS A52)
+  call void @rg_t_set_kind(i64 %r, i64 %kr)
   ret i64 %r
 }
 
@@ -696,7 +700,7 @@ define i64 @rg_fuse_kind_of(i64 %kinds, i64 %n) alwaysinline {
 }
 
 ; fuse (slots, program, length, kinds): run the program on its leaves.
-; Token tables (at most 2048 tokens and values, 96 results): type 0 e, 1 p,
+; Token tables (one word for each token, plen + 4): type 0 e, 1 p,
 ; 2 u, 8 g (arg: the address of the elements, len: their number), 3 a number
 ; (arg: its word), 4 an operator (arg: its id), 5 w, 6 l (arg: the value),
 ; 7 o (arg: the result). vk: the kind of the value the token makes (0: a
@@ -704,24 +708,29 @@ define i64 @rg_fuse_kind_of(i64 %kinds, i64 %n) alwaysinline {
 ; through the program.
 define i64 @rg_fuse(i64 %slots, i64 %prog, i64 %plen, i64 %kinds) {
 entry:
-  %types = alloca [2048 x i64], align 8
-  %args = alloca [2048 x i64], align 8
-  %lens = alloca [2048 x i64], align 8
-  %vks = alloca [2048 x i64], align 8
-  %locals = alloca [2048 x i64], align 8
-  %lockinds = alloca [2048 x i64], align 8
-  %leafkinds = alloca [2048 x i64], align 8
-  %stack = alloca [96 x i64], align 8
-  %kstack = alloca [96 x i64], align 8
-  %outs = alloca [96 x i64], align 8
-  %outd = alloca [96 x i64], align 8
-  %outk = alloca [96 x i64], align 8
+  ; every table holds one word for each token, and a program of plen bytes has fewer tokens than
+  ; bytes; up to 1.1.55 they had room for 2 048 tokens and 96 results and stopped reading there
+  ; (FINDINGS A161)
+  %troom = add i64 %plen, 4
+  %troom2 = sub i64 %troom, 2
+  %types = alloca i64, i64 %troom, align 8
+  %args = alloca i64, i64 %troom, align 8
+  %lens = alloca i64, i64 %troom, align 8
+  %vks = alloca i64, i64 %troom, align 8
+  %locals = alloca i64, i64 %troom, align 8
+  %lockinds = alloca i64, i64 %troom, align 8
+  %leafkinds = alloca i64, i64 %troom, align 8
+  %stack = alloca i64, i64 %troom, align 8
+  %kstack = alloca i64, i64 %troom, align 8
+  %outs = alloca i64, i64 %troom, align 8
+  %outd = alloca i64, i64 %troom, align 8
+  %outk = alloca i64, i64 %troom, align 8
   %endp = alloca i64, align 8
   %fromp = alloca i64, align 8
   store i64 0, ptr %fromp, align 8
-  %leaftoks = alloca [2048 x i64], align 8
-  %feeds = alloca [96 x i64], align 8
-  %dests = alloca [96 x i64], align 8
+  %leaftoks = alloca i64, i64 %troom, align 8
+  %feeds = alloca i64, i64 %troom, align 8
+  %dests = alloca i64, i64 %troom, align 8
   %repsp = alloca i64, align 8
   store i64 1, ptr %repsp, align 8
   %ltk = ptrtoint ptr %leaftoks to i64
@@ -764,8 +773,8 @@ scan:
   %more = icmp ult i64 %p, %end
   br i1 %more, label %tok, label %scanned
 tok:
-  %room = icmp ult i64 %nt, 2048
-  %kroom = icmp ult i64 %ksp, 94
+  %room = icmp ult i64 %nt, %troom
+  %kroom = icmp ult i64 %ksp, %troom2
   %rooms = and i1 %room, %kroom
   br i1 %rooms, label %tok1, label %bad
 tok1:
@@ -858,7 +867,7 @@ tf:
   %fv = call i64 @rg_fuse_num(i64 %p1, i64 %end, ptr %endp)
   %pf = load i64, ptr %endp, align 8
   %fhas = icmp uge i64 %no, 1
-  %fok = icmp ult i64 %fv, 2048
+  %fok = icmp ult i64 %fv, %troom
   %fboth = and i1 %fhas, %fok
   br i1 %fboth, label %tf1, label %bad
 tf1:
@@ -873,7 +882,7 @@ tdst:
   %zdv = call i64 @rg_fuse_num(i64 %p1, i64 %end, ptr %endp)
   %zpd = load i64, ptr %endp, align 8
   %zdhas = icmp uge i64 %no, 1
-  %zdok = icmp ult i64 %zdv, 2048
+  %zdok = icmp ult i64 %zdv, %troom
   %zdboth = and i1 %zdhas, %zdok
   br i1 %zdboth, label %tdst1, label %bad
 tdst1:
@@ -982,7 +991,7 @@ tx1:
 tw:
   %wv = call i64 @rg_fuse_num(i64 %p1, i64 %end, ptr %endp)
   %pw = load i64, ptr %endp, align 8
-  %wok = icmp ult i64 %wv, 2048
+  %wok = icmp ult i64 %wv, %troom
   %whas0 = icmp uge i64 %ksp, 1
   %wboth = and i1 %wok, %whas0
   br i1 %wboth, label %tw1, label %bad
@@ -998,7 +1007,7 @@ tw1:
 tl:
   %lv = call i64 @rg_fuse_num(i64 %p1, i64 %end, ptr %endp)
   %pl = load i64, ptr %endp, align 8
-  %lok = icmp ult i64 %lv, 2048
+  %lok = icmp ult i64 %lv, %troom
   br i1 %lok, label %tl1, label %bad
 tl1:
   %llo = shl i64 %lv, 3
@@ -1010,7 +1019,7 @@ tl1:
   %kspl = add i64 %ksp, 1
   br label %next
 to:
-  %ook = icmp ult i64 %no, 96
+  %ook = icmp ult i64 %no, %troom
   %ohas0 = icmp uge i64 %ksp, 1
   %oboth = and i1 %ook, %ohas0
   br i1 %oboth, label %to1, label %bad
@@ -1306,7 +1315,7 @@ olget:
   br label %push
 push:
   %pv = phi i64 [ %ve, %oe ], [ %vpv, %op_ ], [ %vu, %ou ], [ %oa, %on ], [ %vl, %olget ]
-  %full = icmp uge i64 %sp, 96
+  %full = icmp uge i64 %sp, %troom
   br i1 %full, label %bad, label %push1
 push1:
   %so = shl i64 %sp, 3

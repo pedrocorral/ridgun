@@ -12,7 +12,7 @@ automated_in:
   - tests/cases/alternatives/the_values_of_two_alternatives_join_as_texts.ridgun
   - tests/cases/alternatives/a_guard_written_with_equals_does_not_build.ridgun
   - tests/cases/alternatives/a_value_flows_into_pattern_alternatives.ridgun
-  - tests/cases/alternatives/alternatives_that_match_nothing_stop_the_program.ridgun
+  - tests/cases/alternatives/alternatives_that_leave_a_value_do_not_build.ridgun
   - tests/cases/alternatives/alternatives_inside_main_run_different_blocks.ridgun
   - tests/cases/alternatives/alternatives_in_parentheses_are_a_function.ridgun
   - tests/cases/alternatives/maybe_nothing_and_some_are_the_optional_type.ridgun
@@ -42,7 +42,7 @@ automated_in:
 | `guards_give_their_result_with_the_fat_arrow` | AC 1 | plain guards, a block result, nested guards ended by the column of the next line, guards in a binding |
 | `a_guard_written_with_equals_does_not_build` | AC 2 | the message for `\| c = e` |
 | `a_value_flows_into_pattern_alternatives` | AC 3, 4 | `Some n` and `(Some n)`, a literal, a constructor of two values, a tuple, a list, `otherwise`, `_` inside a pattern, the first alternative wins, an alternative whose result is guards |
-| `alternatives_that_match_nothing_stop_the_program` | AC 5 | the no-match error and status 1 |
+| `alternatives_that_leave_a_value_do_not_build` | AC 5 | since 1.1.56 (ADR-0040) the build stops, held by the function, and names `(Some _)`; up to 1.1.55 the program stopped with the no-match error and status 1 |
 | `alternatives_inside_main_run_different_blocks` | AC 6 | alternatives as statements, a `mut` field written in an alternative, the next statement goes back to the statements after them |
 | `alternatives_in_parentheses_are_a_function` | AC 7, 8 | a pipeline step on several lines, `map`, `filter`, a parameter, a captured name |
 | `maybe_nothing_and_some_are_the_optional_type` | AC 9 | signatures, clauses, a tensor of `Maybe`, equality, `echo` |

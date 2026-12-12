@@ -1,0 +1,39 @@
+-- @tests TS-COMP-020
+-- aspect: targets, result, errors
+-- case: a row and a column of a table of Reals are read into a name, used, and written back, on every target; up to 1.1.55 an x86-64 image stopped at `r = m[1]` with an illegal instruction, and showed the bits of a column
+-- source: FR-COMP-020 point 10; FINDINGS A160
+-- expect-output:
+--   Tensor(shape=[3], data=[4.5, 5.5, 6.5])
+--   3
+--   16.5
+--   Tensor(shape=[2], data=[2.5, 5.5])
+--   Tensor(shape=[2, 3], data=[0.25, 0.25, 0.25, 4.5, 5.5, 6.5])
+--   Tensor(shape=[2, 3], data=[0.25, 1.0, 0.25, 4.5, 1.0, 6.5])
+--   Tensor(shape=[2], data=[1.0, 1.0])
+--   runtime error: tensor index out of range
+-- expect-exit: 1
+
+fn :: count of Tensor[Real * n] => Int
+      count of (Tensor[Real * n] v) =  n
+
+fn :: total Tensor[Real * n] => Real
+      total v =  v[0] + v[1] + v[2]
+
+fn :: main => ()
+      main =
+        m = Tensor [[1.5, 2.5, 3.5], [4.5, 5.5, 6.5]]
+        r = m[1]
+        echo r
+        echo (count of r)
+        echo (total r)
+        c = m_(,1)
+        echo c
+        q = Tensor[Real * 3] with 0.25
+        m_(0,) = q
+        echo m
+        ones = Tensor[Real * 2] with 1.0
+        m_(,1) = ones
+        echo m
+        echo m_(,1)
+        m_(,3) = ones
+        echo "not reached"

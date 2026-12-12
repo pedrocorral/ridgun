@@ -43,6 +43,13 @@
 @__rg_tensor_oob_msg = private unnamed_addr constant [41 x i8] c"runtime error: tensor index out of range\0A"
 @__rg_sort_len_msg = private unnamed_addr constant [57 x i8] c"runtime error: sort by: the lists have different lengths\0A"
 
+declare i64 @rg_list_tensor(i64)
+declare i64 @rg_t_kind(i64)
+declare void @rg_t_set_kind(i64, i64)
+declare i64 @rg_value_kind(i64)
+declare i64 @rg_tensor_list(i64, i64)
+declare i64 @rg_shape_tensor(i64)
+
 define i64 @__rg_box_i64_slow(i64 %v) noinline nounwind {
 entry:
   %buf = alloca [3 x i64], align 8
@@ -301,11 +308,16 @@ entry:
   ret i64 %res
 }
 
+; A tensor made here keeps the kind of its elements in its tag word, as every maker of the core does
+; (`rg_t_set_kind`; FR-COMP-020 point 10, FINDINGS A52): a fill takes the kind of its value, a row, a
+; column and a bit operation the kind of their tensor, an einsum of Reals is a tensor of Reals.
 define i64 @__rg_builtin_tensor_fill(ptr %slots_ptr, i64 %count) noinline nounwind {
 entry:
   %vec_tmp = alloca [3 x i64], align 8
   %s0 = getelementptr inbounds i64, ptr %slots_ptr, i64 0
   %s1 = getelementptr inbounds i64, ptr %slots_ptr, i64 1
+  %fill_raw = load i64, ptr %s0, align 8
+  %kind = call i64 @rg_value_kind(i64 %fill_raw)
   %fill_val = call i64 @__rg_rt_pop_i64(ptr %s0)
   %d0 = call i64 @__rg_rt_pop_i64(ptr %s1)
   %is_2d = icmp sge i64 %count, 3
@@ -354,6 +366,7 @@ box_data:
   store i64 %shdr_int, ptr %vp1, align 8
   store i64 %dhdr_int, ptr %vp2, align 8
   %res = call i64 @__rg_rt_box_rval(ptr %vec_tmp)
+  call void @rg_t_set_kind(i64 %res, i64 %kind)
   ret i64 %res
 }
 
@@ -364,6 +377,7 @@ entry:
   %s1 = getelementptr inbounds i64, ptr %slots_ptr, i64 1
   %s2 = getelementptr inbounds i64, ptr %slots_ptr, i64 2
   %va = load i64, ptr %s0, align 8
+  %kind = call i64 @rg_t_kind(i64 %va)
   %vb = load i64, ptr %s1, align 8
   %vop = load i64, ptr %s2, align 8
   store i64 0, ptr %s2, align 8
@@ -682,6 +696,7 @@ done:
   store i64 %shdr_int, ptr %vp1, align 8
   store i64 %dhdr_int, ptr %vp2, align 8
   %res = call i64 @__rg_rt_box_rval(ptr %vec_tmp)
+  call void @rg_t_set_kind(i64 %res, i64 %kind)
   call void @__rg_rt_drop_slot(ptr %s0)
   call void @__rg_rt_drop_slot(ptr %s1)
   ret i64 %res
@@ -779,6 +794,7 @@ entry:
   %s0 = getelementptr inbounds i64, ptr %slots_ptr, i64 0
   %s1 = getelementptr inbounds i64, ptr %slots_ptr, i64 1
   %vm = load i64, ptr %s0, align 8
+  %kind = call i64 @rg_t_kind(i64 %vm)
   %vr = load i64, ptr %s1, align 8
   store i64 0, ptr %s1, align 8
   %r = ashr i64 %vr, 1
@@ -830,6 +846,7 @@ box_out:
   store i64 %shdr_int, ptr %vp1, align 8
   store i64 %dhdr_int, ptr %vp2, align 8
   %res = call i64 @__rg_rt_box_rval(ptr %vec_tmp)
+  call void @rg_t_set_kind(i64 %res, i64 %kind)
   call void @__rg_rt_drop_slot(ptr %s0)
   ret i64 %res
 }
@@ -887,6 +904,7 @@ entry:
   %s0 = getelementptr inbounds i64, ptr %slots_ptr, i64 0
   %s1 = getelementptr inbounds i64, ptr %slots_ptr, i64 1
   %vm = load i64, ptr %s0, align 8
+  %kind = call i64 @rg_t_kind(i64 %vm)
   %vc = load i64, ptr %s1, align 8
   store i64 0, ptr %s1, align 8
   %c = ashr i64 %vc, 1
@@ -940,6 +958,7 @@ box_out:
   store i64 %shdr_int, ptr %vp1, align 8
   store i64 %dhdr_int, ptr %vp2, align 8
   %res = call i64 @__rg_rt_box_rval(ptr %vec_tmp)
+  call void @rg_t_set_kind(i64 %res, i64 %kind)
   call void @__rg_rt_drop_slot(ptr %s0)
   ret i64 %res
 }
@@ -1154,6 +1173,7 @@ box_out:
   store i64 %shdr_int, ptr %vp1, align 8
   store i64 %dhdr_int, ptr %vp2, align 8
   %res = call i64 @__rg_rt_box_rval(ptr %vec_tmp)
+  call void @rg_t_set_kind(i64 %res, i64 1)
   call void @__rg_rt_drop_slot(ptr %s0)
   call void @__rg_rt_drop_slot(ptr %s1)
   ret i64 %res
@@ -1325,6 +1345,7 @@ box_out:
   store i64 %shdr_int, ptr %vp1, align 8
   store i64 %dhdr_int, ptr %vp2, align 8
   %res = call i64 @__rg_rt_box_rval(ptr %vec_tmp)
+  call void @rg_t_set_kind(i64 %res, i64 2)
   call void @__rg_rt_drop_slot(ptr %s0)
   call void @__rg_rt_drop_slot(ptr %s1)
   ret i64 %res
@@ -1563,136 +1584,22 @@ box:
   ret i64 %r
 }
 
+; The conversions of a List and of [v, d1, ..., dn] to a tensor, and of a
+; tensor to a List, are those of the runtime (tensor.ll), which give the tensor
+; the kind of its words (FINDINGS A52); up to 1.1.55 these helpers were copies
+; of them that did not.
 define i64 @__rg_gt_list_tensor(i64 %src) noinline nounwind {
-entry:
-  %lenp = alloca i64, align 8
-  %buf = call ptr @__rg_gt_vec_of(i64 %src, i64 8, ptr %lenp)
-  %len = load i64, ptr %lenp, align 8
-  %sb = call ptr @__rg_rt_alloc_buf(i64 8)
-  store i64 %len, ptr %sb, align 8
-  %sh = call i64 @__rg_gt_rcvec(ptr %sb, i64 1)
-  %bytes = shl i64 %len, 3
-  %bytes8 = add i64 %bytes, 8
-  %db = call ptr @__rg_rt_alloc_buf(i64 %bytes8)
-  %has = icmp sgt i64 %len, 0
-  br i1 %has, label %loop, label %box
-loop:
-  %i = phi i64 [ 0, %entry ], [ %inx, %next ]
-  %sip = getelementptr inbounds i64, ptr %buf, i64 %i
-  %v = load i64, ptr %sip, align 8
-  %b1 = and i64 %v, 1
-  %isint = icmp ne i64 %b1, 0
-  br i1 %isint, label %tagged, label %chk
-tagged:
-  %raw_t = ashr i64 %v, 1
-  br label %next
-chk:
-  %l3 = and i64 %v, 7
-  %nz = icmp ne i64 %v, 0
-  %isp = icmp eq i64 %l3, 0
-  %ptr_ok = and i1 %nz, %isp
-  br i1 %ptr_ok, label %boxed, label %next
-boxed:
-  %p = inttoptr i64 %v to ptr
-  %pp = getelementptr inbounds i8, ptr %p, i64 8
-  %raw_b = load i64, ptr %pp, align 8
-  br label %next
-next:
-  %w = phi i64 [ %raw_t, %tagged ], [ %raw_b, %boxed ], [ %v, %chk ]
-  %dip = getelementptr inbounds i64, ptr %db, i64 %i
-  store i64 %w, ptr %dip, align 8
-  %inx = add i64 %i, 1
-  %more = icmp slt i64 %inx, %len
-  br i1 %more, label %loop, label %box
-box:
-  %dh = call i64 @__rg_gt_rcvec(ptr %db, i64 %len)
-  %r = call i64 @__rg_gt_rval(i64 5, i64 %sh, i64 %dh)
+  %r = call i64 @rg_list_tensor(i64 %src)
   ret i64 %r
 }
 
 define i64 @__rg_gt_tensor_list(i64 %src, i64 %real) noinline nounwind {
-entry:
-  %lenp = alloca i64, align 8
-  %buf = call ptr @__rg_gt_vec_of(i64 %src, i64 16, ptr %lenp)
-  %len = load i64, ptr %lenp, align 8
-  %has = icmp sgt i64 %len, 0
-  br i1 %has, label %alloc, label %empty
-empty:
-  %e = call i64 @__rg_make_empty_list()
-  ret i64 %e
-alloc:
-  %bytes = shl i64 %len, 3
-  %nb = call ptr @__rg_rt_alloc_buf(i64 %bytes)
-  %isreal = icmp ne i64 %real, 0
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %alloc ], [ %inx, %next ]
-  %sip = getelementptr inbounds i64, ptr %buf, i64 %i
-  %w = load i64, ptr %sip, align 8
-  br i1 %isreal, label %mkreal, label %mkint
-mkreal:
-  %rv = call i64 @__rg_gt_rval(i64 0, i64 %w, i64 0)
-  br label %next
-mkint:
-  %iv = call i64 @__rg_box_i64(i64 %w)
-  br label %next
-next:
-  %c = phi i64 [ %rv, %mkreal ], [ %iv, %mkint ]
-  %dip = getelementptr inbounds i64, ptr %nb, i64 %i
-  store i64 %c, ptr %dip, align 8
-  %inx = add i64 %i, 1
-  %more = icmp slt i64 %inx, %len
-  br i1 %more, label %loop, label %box
-box:
-  %h = call i64 @__rg_gt_rcvec(ptr %nb, i64 %len)
-  %r = call i64 @__rg_gt_rval(i64 2, i64 %h, i64 0)
+  %r = call i64 @rg_tensor_list(i64 %src, i64 %real)
   ret i64 %r
 }
 
 define i64 @__rg_gt_shape_tensor(i64 %src) noinline nounwind {
-entry:
-  %lenp = alloca i64, align 8
-  %buf = call ptr @__rg_gt_vec_of(i64 %src, i64 8, ptr %lenp)
-  %len = load i64, ptr %lenp, align 8
-  %v0 = load i64, ptr %buf, align 8
-  %fill = call i64 @__rg_gt_raw_word(i64 %v0)
-  %rank = sub i64 %len, 1
-  %sbytes = shl i64 %len, 3
-  %sb = call ptr @__rg_rt_alloc_buf(i64 %sbytes)
-  br label %dims
-dims:
-  %i = phi i64 [ 1, %entry ], [ %inx, %dbody ]
-  %tot = phi i64 [ 1, %entry ], [ %tot2, %dbody ]
-  %more = icmp slt i64 %i, %len
-  br i1 %more, label %dbody, label %mkshape
-dbody:
-  %dp = getelementptr inbounds i64, ptr %buf, i64 %i
-  %dv = load i64, ptr %dp, align 8
-  %d = ashr i64 %dv, 1
-  %im1 = sub i64 %i, 1
-  %sp = getelementptr inbounds i64, ptr %sb, i64 %im1
-  store i64 %d, ptr %sp, align 8
-  %tot2 = mul i64 %tot, %d
-  %inx = add i64 %i, 1
-  br label %dims
-mkshape:
-  %sh = call i64 @__rg_gt_rcvec(ptr %sb, i64 %rank)
-  %dbytes = shl i64 %tot, 3
-  %dbytes8 = add i64 %dbytes, 8
-  %db = call ptr @__rg_rt_alloc_buf(i64 %dbytes8)
-  br label %fl
-fl:
-  %j = phi i64 [ 0, %mkshape ], [ %jn, %flbody ]
-  %fmore = icmp slt i64 %j, %tot
-  br i1 %fmore, label %flbody, label %box
-flbody:
-  %fp = getelementptr inbounds i64, ptr %db, i64 %j
-  store i64 %fill, ptr %fp, align 8
-  %jn = add i64 %j, 1
-  br label %fl
-box:
-  %dh = call i64 @__rg_gt_rcvec(ptr %db, i64 %tot)
-  %r = call i64 @__rg_gt_rval(i64 5, i64 %sh, i64 %dh)
+  %r = call i64 @rg_shape_tensor(i64 %src)
   ret i64 %r
 }
 

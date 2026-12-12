@@ -27,6 +27,7 @@ fn :: zero only Int Int => String
       zero only n k =  (n, k) ->
         | (0, _) => "zero"
         | (_, 5) => "five"
+        | otherwise => "neither"
 
 fn :: main => ()
       main =

@@ -1,0 +1,16 @@
+-- @tests TS-COMP-046
+-- aspect: errors
+-- case: `[]` and `(x:[])` leave the lists of two elements or more: the build names `(_:_:_)`; `[]` with `(x:rest)` covers a list (the function `size` builds)
+-- source: FR-COMP-046 point 2, AC-4; ADR-0040
+-- expect-build-error: main.ridgun:11:1 in function 'first_or_none': the clauses do not take every value: no clause takes the value '(_:_:_)'
+
+fn :: size [Int] => Int
+      size [] =  0
+      size (_:rest) =  1 + (size rest)
+
+fn :: first or none [Int] => Int
+      first or none [] =  0
+      first or none (x:[]) =  x
+
+fn :: main => ()
+      main =  echo (size [1, 2]) (first or none [1])

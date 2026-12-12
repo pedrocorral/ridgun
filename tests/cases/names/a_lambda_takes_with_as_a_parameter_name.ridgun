@@ -1,0 +1,14 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours
+-- case: `with` names a parameter of a lambda, alone, beside other names and in a tuple, as it names one in every reader of a name; up to 1.1.55 the reader of the head of a lambda took a word only, and `(with => with + 1)` was read as a group that is not closed
+-- source: docs/lang/spec.md (keywords and names); FINDINGS A162, E22
+-- expect-output:
+--   [5, 6]
+--   [12]
+--   [7]
+
+fn :: main => ()
+      main =
+        echo ([4, 5] map (with => with + 1))
+        echo ([3] map (with => with * 4))
+        echo ([(3, 4)] map ((with, b) => with + b))

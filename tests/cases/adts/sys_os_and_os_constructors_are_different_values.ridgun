@@ -14,6 +14,7 @@ fn :: name of SysOs => String
       name of Linux   =  "linux"
       name of MacOS   =  "macos"
       name of Windows =  "windows"
+      name of Wasi    =  "wasi"
 
 fn :: main => ()
       main =

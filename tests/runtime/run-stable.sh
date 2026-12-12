@@ -53,6 +53,12 @@ ok() { echo "ok    stable: $1"; }
 bad() { echo "FAIL  stable: $1"; failed=1; }
 plain() { sed 's/\x1b\[[0-9;]*m//g'; }
 
+# result, neighbours: stable says the version of the toolchain, the one of build.ridgun, as ridgunc does
+# (tests/runtime/run-cli.sh); up to 1.1.55 its main wrote 1.1.28 by hand, from 1.1.28 on (FINDINGS A163)
+want=$(sed -n 's/^ *project version = *"\(.*\)"$/\1/p' "$repo/build.ridgun" 2>/dev/null | head -1)
+timeout 60 stable --version 2>&1 | plain > ver.txt
+if [ -n "$want" ] && grep -q "^stable $want " ver.txt; then ok "the version is the one of build.ridgun ($want)"; else bad "the version is not the one of build.ridgun ('$want'): $(head -c 200 ver.txt)"; fi
+
 timeout 120 stable new demo > new.txt 2>&1 || { echo "FAIL  stable: 'stable new demo' failed"; cat new.txt; exit 1; }
 cd demo || exit 1
 

@@ -72,8 +72,8 @@ a program could only print it (FINDINGS A80).
 - **AC-6:** a module that declares `type Res = Ok Int | Bad` matches the result of
   `receive from timeout` with `Result.Ok v` and `Result.Err Timeout.Timeout`.
 - **AC-7:** a match over `AppErr` that has no clause for `NotFound` builds, and a `NotFound` value
-  gives the run-time error of FR-COMP-017. Replaced by FR-COMP-046 AC-3 when FR-COMP-046 is built: the
-  match stops the build and names `NotFound`.
+  gives the run-time error of FR-COMP-017. Replaced by FR-COMP-046 AC-3 since 1.1.56, which builds
+  FR-COMP-046: the match stops the build and names `(NotFound _)`.
 
 ## Implementation
 1.1.46 (2026-12-11), as ADR-0039 "Implementation" says. Cases: TS-COMP-045.

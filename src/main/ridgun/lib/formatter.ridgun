@@ -1003,6 +1003,11 @@ fn :: fmt format clause line FmtSig [String] Bool String => String
         base_pad = fmt spaces (fmt sig base col kind)
         lhs_out = fmt pad lhs tokens rest_toks sig_cols 1 (base_pad + first_tok)
         fmt finish clause rhs lhs_out has_eq rhs arrow_col ret_col
+      -- a clause with no signature to align on (`fmt parse clause line` reads none today) is written
+      -- at the column of a function with one space between its words (ADR-0040)
+      fmt format clause line NoSig (first_tok:rest_toks) has_eq rhs =
+        lhs_out = fmt pad lhs tokens rest_toks [] 1 ((fmt spaces (fmt sig base col from NoSig)) + first_tok)
+        fmt finish clause rhs lhs_out has_eq rhs 0 0
 
 -- A clause of `arch ::` or `idem ::` keeps its text and goes under the name. The project
 -- aligns the `=` of these clauses in two ways (on the `=>` of the header, or on the `=` of the

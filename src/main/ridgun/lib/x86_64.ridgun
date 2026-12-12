@@ -20,22 +20,39 @@ import rtentries
 
 -- With the IR runtime the builtins the runtime owns (`is runtime owned builtin`, the registry)
 -- go through the runtime's own entry: the instruction becomes `NCallRuntime`, the generic call.
--- `pure` is True for the pure encoder, which has no vectorised helper for the element-wise operations
--- of tensors (90): they go through the runtime. The LLVM backend keeps its own helper for them.
-fn :: x86 mark ir builtin Bool RNativeInstr => RNativeInstr
-      x86 mark ir builtin pure (NCallBuiltin b_id slot count) =
-        | (is runtime owned builtin b_id) or (pure and b_id == (call number "tensor_elem_op")) => NCallRuntime b_id slot count
+-- The builtins of tensors that LLVM gives to a helper of its own (`is tensor helper builtin`: a fill, the element-wise operations, a row and a column, read and
+-- written) go through the runtime too, which makes each tensor with the kind of its elements (FINDINGS
+-- A52). Up to 1.1.55 only the element-wise operations did; the other five were the routines of this
+-- file, written for the blob: they made a tensor with no kind, and a row of a table of Reals stopped
+-- the program (`r = m[1]`: an illegal instruction). Those routines stay for the images that keep the
+-- blob, which has no kinds (TASK-0096 removes them).
+fn :: x86 mark ir builtin RNativeInstr => RNativeInstr
+      x86 mark ir builtin (NCallBuiltin b_id slot count) =
+        | (is runtime owned builtin b_id) or (is tensor helper builtin b_id) => NCallRuntime b_id slot count
         | otherwise => NCallBuiltin b_id slot count
-      x86 mark ir builtin _ ins =  ins
+      x86 mark ir builtin (NGtConv slot mode) =  NCallRuntime (call number (x86 gt conv call mode)) slot 1
+      x86 mark ir builtin ins =  ins
 
-fn :: x86 mark ir instrs Bool [RNativeInstr] [RNativeInstr] => [RNativeInstr]
-      x86 mark ir instrs _ [] acc = acc
-      x86 mark ir instrs pure (i:is) acc =  x86 mark ir instrs pure is (acc :: [x86 mark ir builtin pure i])
+-- The conversions between Lists and tensors go through the runtime too (`gt conv runtime call rows`),
+-- which makes a tensor with the kind of its elements: up to 1.1.55 they were the routines of this file
+-- (`x86 gt conv bytes`), written for the blob, and `[Tensor[Real * 2] with 0.5]` showed the bits of the
+-- words (FINDINGS A52). The routines stay for the images that keep the blob.
+fn :: x86 gt conv call RGtConv => String
+      x86 gt conv call GtListCopy =  "gt_list_copy"
+      x86 gt conv call GtListTensor =  "gt_list_tensor"
+      x86 gt conv call GtTensorInts =  "gt_tensor_ints"
+      x86 gt conv call GtTensorReals =  "gt_tensor_reals"
+      x86 gt conv call GtShapeTensor =  "gt_shape_tensor"
+      x86 gt conv call GtRepeat =  "gt_repeat"
 
-fn :: x86 mark ir fns Bool [RNativeFn] [RNativeFn] => [RNativeFn]
-      x86 mark ir fns _ [] acc = acc
-      x86 mark ir fns pure ((NativeFn fid name arity nslots instrs):fs) acc =
-        x86 mark ir fns pure fs (acc :: [NativeFn fid name arity nslots (x86 mark ir instrs pure instrs [])])
+fn :: x86 mark ir instrs [RNativeInstr] [RNativeInstr] => [RNativeInstr]
+      x86 mark ir instrs [] acc = acc
+      x86 mark ir instrs (i:is) acc =  x86 mark ir instrs is (acc :: [x86 mark ir builtin i])
+
+fn :: x86 mark ir fns [RNativeFn] [RNativeFn] => [RNativeFn]
+      x86 mark ir fns [] acc = acc
+      x86 mark ir fns ((NativeFn fid name arity nslots instrs):fs) acc =
+        x86 mark ir fns fs (acc :: [NativeFn fid name arity nslots (x86 mark ir instrs instrs [])])
 
 -- An image that keeps the blob has Strings of the old form (three blocks): its `str char at` and
 -- its sort by texts are the routines written for that form (`x86 old char at`, sort modes 2 and 3).
@@ -786,6 +803,13 @@ fn :: x86 cmp rdi Int => [Int]
 fn :: x86 cmp at rdi Int => [Int]
       x86 cmp at rdi v =  [72, 131, 63, x86 imm8 v]
 
+-- The test of the tag of a type on the heap: the whole word for a number (0 is a Real, the high bit a
+-- boxed Int) and a text, the low half for a tensor, whose high half holds the kind of its elements
+-- (FINDINGS A52). The jumps around it are counted from its length.
+fn :: x86 prim tag cmp RPrimType => [Int]
+      x86 prim tag cmp PrimTensor =  [131, 63, x86 imm8 tensor heap tag]
+      x86 prim tag cmp p =  x86 cmp at rdi (heap tag of prim p)
+
 -- `cmp dword [rax], v`
 fn :: x86 cmp at eax Int => [Int]
       x86 cmp at eax v =  [131, 56, x86 imm8 v]
@@ -828,6 +852,28 @@ fn :: x86 real to int bits => [Int]
 -- A call of a fixed address through rax: the same bytes wherever the code sits.
 fn :: x86 call abs Int => [Int]
       x86 call abs addr =  (x86 mov imm64 rax addr) :: [255, 208]
+
+-- `NRealFromBits` (FR-COMP-020 section 2): acc holds the word of a tensor of Reals, a tagged Int or a
+-- boxed one (header 0x8000000000000000), and becomes the Real `[0, bits, 0]` (`box_rval`); 0 is the Real
+-- 0.0; any other value (a row of a table, read as `m[1]`) passes through. The jumps are counted from the
+-- lengths of the parts they skip (FINDINGS A160): up to 1.1.55 they were numbers written for a call of
+-- 5 bytes; `x86 call abs` is 12, so a value that passes through jumped into the middle of that call and
+-- the program stopped with an illegal instruction.
+fn :: x86 real from bits Int => [Int]
+      x86 real from bits cur_vaddr =
+        sub_sp = [72, 131, 236, 32]
+        int_test = (x86 test al (int tag mask)) :: [116, 5, 72, 209, 248, 235]
+        zero_test = [72, 133, 192, 116]
+        heap_test = (x86 test al (heap pointer mask)) :: [117]
+        u64_test = [72, 139, 8, 72, 186, 0, 0, 0, 0, 0, 0, 0, 128, 72, 57, 209, 117]
+        load = [72, 139, 72, 8, 72, 137, 76, 36, 24, 72, 137, 199]
+        drop_at = cur_vaddr + (list len sub_sp) + (list len int_test) + 1 + (list len zero_test) + 1 + (list len heap_test) + 1 + (list len u64_test) + 1 + (list len load)
+        unbox = load :: (x86 call rt "drop_val" (drop_at + 5)) :: [72, 139, 68, 36, 24]
+        box = [72, 137, 68, 36, 8, 72, 199, 4, 36, 0, 0, 0, 0, 72, 199, 68, 36, 16, 0, 0, 0, 0, 72, 137, 231] :: (x86 call abs 4209847)
+        to_end = (list len unbox) + (list len box)
+        to_box_after_zero = (list len heap_test) + 1 + (list len u64_test) + 1 + (list len unbox)
+        to_box_after_int = (list len zero_test) + 1 + to_box_after_zero
+        sub_sp :: int_test :: [to_box_after_int] :: zero_test :: [to_box_after_zero] :: heap_test :: [(list len u64_test) + 1 + to_end] :: u64_test :: [to_end] :: unbox :: box :: [72, 131, 196, 32]
 
 -- Mode 4 after its prologue: r12 points to [v, d1, ..., dn], r13 = n + 1.
 fn :: x86 shape fill body => [Int]
@@ -1145,7 +1191,9 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
         (x86 mov slot rdi slot) :: (x86 and rdi ((0 - 1) - (bool mask))) :: [49, 192] :: (x86 cmp rdi (false word)) :: [15, 148, 192]
       -- A type on the heap: a word that is an address (not 0, its low bits clear) whose heap tag is the type's.
       x8664 encode instr (NIsPrim slot p) _ _ _ _ _ _ =
-        (x86 mov slot rdi slot) :: [49, 192, 72, 133, 255, 116, 13] :: (x86 test dil (heap pointer mask)) :: [117, 7] :: (x86 cmp at rdi (heap tag of prim p)) :: [15, 148, 192]
+        cmp = x86 prim tag cmp p
+        test = x86 test dil (heap pointer mask)
+        (x86 mov slot rdi slot) :: [49, 192, 72, 133, 255, 116, (list len test) + 2 + (list len cmp) + 3] :: test :: [117, (list len cmp) + 3] :: cmp :: [15, 148, 192]
       x8664 encode instr (NMatchAdt slot off len arity) cur_vaddr _ _ rodata_vaddr _ _ =
         (x86 mov slot rdi slot) :: (x86 mov imm64 rsi (rodata_vaddr + off)) :: (x86 mov imm64 rdx len) :: (x86 mov imm64 rcx arity) :: (x86 call rt "match_adt" (cur_vaddr + 43))
       x8664 encode instr (NListHead slot) cur_vaddr _ _ _ _ _ =
@@ -1170,8 +1218,7 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
       -- Rebuild the Real RVal [0, bits, 0] with box_rval; pass other values through.
       -- FR-COMP-020: a Real in acc becomes the Int with the same 64 bits (tensor literals).
       x8664 encode instr NRealToBits _ _ _ _ _ _ =  x86 real to int bits
-      x8664 encode instr NRealFromBits cur_vaddr _ _ _ _ _ =
-        [72, 131, 236, 32] :: (x86 test al (int tag mask)) :: [116, 5, 72, 209, 248, 235, 49, 72, 133, 192, 116, 44] :: (x86 test al (heap pointer mask)) :: [117, 70, 72, 139, 8, 72, 186, 0, 0, 0, 0, 0, 0, 0, 128, 72, 57, 209, 117, 52, 72, 139, 72, 8, 72, 137, 76, 36, 24, 72, 137, 199] :: (x86 call rt "drop_val" (cur_vaddr + 57)) :: [72, 139, 68, 36, 24, 72, 137, 68, 36, 8, 72, 199, 4, 36, 0, 0, 0, 0, 72, 199, 68, 36, 16, 0, 0, 0, 0, 72, 137, 231] :: (x86 call abs 4209847) :: [72, 131, 196, 32]
+      x8664 encode instr NRealFromBits cur_vaddr _ _ _ _ _ =  x86 real from bits cur_vaddr
       -- FR-COMP-020: acc = True when slot holds a List RVal (`list heap tag`), else False.
       x8664 encode instr (NIsList slot) _ _ _ _ _ _ =
         [72, 139, 132, 36] :: (i32 le (slot * 8)) :: [72, 133, 192, 116, 16] :: (x86 test al (heap pointer mask)) :: [117, 12] :: (x86 cmp at eax (list heap tag)) :: [117, 7] :: (x86 mov eax (true word)) :: [235, 5] :: (x86 mov eax (false word))
@@ -1255,6 +1302,12 @@ fn :: x8664 encode instr RNativeInstr Int Int Int Int [RLabelEntry] [RLabelEntry
       x8664 encode instr NReturn cur_vaddr _ num_slots _ _ _ =
         fsz = x8664 frame size num_slots
         [72, 137, 231] :: (x86 mov imm64 rsi num_slots) :: [72, 137, 194] :: (x86 call rt "epilogue" (cur_vaddr + 21)) :: [72, 129, 196] :: (i32 le fsz) :: [93, 195]
+      x8664 encode instr NSysOs _ _ _ _ _ _ =
+        target not resolved "x86-64" "sys os"
+        []
+      x8664 encode instr NSysArch _ _ _ _ _ _ =
+        target not resolved "x86-64" "sys arch"
+        []
 
 fn :: x8664 encode instrs [RNativeInstr] Int Int Int Int [RLabelEntry] [RLabelEntry] [Int] => [Int]
       x8664 encode instrs [] _ _ _ _ _ _ acc = acc
@@ -1307,7 +1360,7 @@ fn :: x86 reloc code [Int] [Int] => [Int]
 fn :: emit x8664 elf with runtime Bool Int RNativeProg => [Int]
       emit x8664 elf with runtime ir e_type (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) =
         fns =
-          | ir => x86 mark ir fns True fns0 []
+          | ir => x86 mark ir fns fns0 []
           | otherwise => x86 old layout fns fns0 []
         rt_bytes =
           | ir => build x8664 ir image

@@ -1,0 +1,21 @@
+-- @tests TS-COMP-020
+-- aspect: result, neighbours
+-- case: a tensor of Ints shows Ints wherever it is: in a List, a tuple, as an element-wise result, a zero tensor, a matrix in a List; up to 1.1.55 a tensor of Ints in a List showed `2.0`
+-- source: FR-COMP-020 point 10; FINDINGS A52
+-- expect-output:
+--   [Tensor(shape=[2], data=[2, 3])]
+--   (Tensor(shape=[2], data=[2, 3]), 7)
+--   Tensor(shape=[2], data=[3, 4])
+--   [Tensor(shape=[2], data=[0, 0])]
+--   [Tensor(shape=[2, 2], data=[1, 2, 3, 4])]
+--   True
+
+fn :: main => ()
+      main =
+        k = Tensor [2, 3]
+        echo [k]
+        echo (k, 7)
+        echo (k_i + 1)
+        echo [Tensor[Int * 2]]
+        echo [Tensor [[1, 2], [3, 4]]]
+        echo ((k_i + 0) == k)

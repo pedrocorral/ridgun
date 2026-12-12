@@ -62,4 +62,11 @@ affects:
 - The compiler, `stable` and the libraries of `.stable/deps` must pass the check before the version is installed. The check itself counts what it refuses. Not counted on 2026-12-12.
 - FINDINGS A153 is closed by this decision. A program can no longer reach that message, and the internal error names the function of the program.
 - Requirement: FR-COMP-046, status approved.
-- Implementation: not started.
+- Implementation: built in 1.1.56 (FR-COMP-046 "Implementation": cover.ridgun, `cover errs` in the
+  checker, `no match msg` in the lowering). The cases of `affects` are the build-error cases of
+  TS-COMP-046: `functions/clauses_that_leave_a_value_do_not_build`,
+  `alternatives/alternatives_that_leave_a_value_do_not_build`,
+  `adts/a_member_no_clause_takes_does_not_build`; the last alternatives of
+  `alternatives/guards_under_an_alternative_end_with_otherwise` moved to
+  `alternatives/an_alternative_with_a_condition_covers_nothing`; `syntax/a_keyword_is_no_local_name` and
+  `functions/a_signature_without_a_clause_does_not_build` keep their own error and gain none.

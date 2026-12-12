@@ -26,14 +26,17 @@ fn :: setv Node Int => ()
 
 fn :: first [Counter] => Counter
       first (h:_) =  h
+      first [] =  Counter 0 ""
 
 fn :: some of (Maybe Counter) => Counter
       some of m =  m ->
         | Some c => c
+        | Nothing => Counter 0 ""
 
 fn :: full of (Box Counter) => Counter
       full of b =  b ->
         | Full c => c
+        | Empty => Counter 0 ""
 
 fn :: fst of (Counter, Int) => Counter
       fst of (c, _) =  c
@@ -41,6 +44,7 @@ fn :: fst of (Counter, Int) => Counter
 fn :: next of Node => Node
       next of n =  next n ->
         | Some m => m
+        | Nothing => n
 
 fn :: main => ()
       main =

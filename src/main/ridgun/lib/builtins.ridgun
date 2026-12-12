@@ -617,10 +617,14 @@ fn :: builtin owner rows => [ROwnerRow]
       builtin owner rows =  (owner helper rows) :: (owner runtime rows)
 
 fn :: owner helper rows => [ROwnerRow]
-      owner helper rows =  [OwnerRow "str_len" (BuiltinHelper OnFrame "__rg_builtin_str_len"), OwnerRow "str_char_at" (BuiltinHelper OnFrame "__rg_builtin_str_char_at"), OwnerRow "sys_pipe" (BuiltinHelper OnNothing "__rg_builtin_sys_pipe"), OwnerRow "sys_waitpid" (BuiltinHelper OnFrame "__rg_builtin_sys_waitpid")] :: (owner tensor helper rows)
+      owner helper rows =  [OwnerRow "str_len" (BuiltinHelper OnFrame "__rg_builtin_str_len"), OwnerRow "str_char_at" (BuiltinHelper OnFrame "__rg_builtin_str_char_at"), OwnerRow "sys_pipe" (BuiltinHelper OnNothing "__rg_builtin_sys_pipe"), OwnerRow "sys_waitpid" (BuiltinHelper OnFrame "__rg_builtin_sys_waitpid"), OwnerRow "str_char_at_fast" (BuiltinHelper OnTextIndex "__rg_str_char_at_fast")] :: (owner tensor helper rows)
 
+-- The builtins of tensors that the LLVM back end gives to a helper of its own (abi/helpers.ll). The
+-- runtime has each of them too (88 to 95, `rg_builtin_more`); an x86-64 image with the IR runtime calls
+-- the runtime's (`x86 mark ir builtin`), and only an image that keeps the blob writes the routines of
+-- x86_64.ridgun (TASK-0096).
 fn :: owner tensor helper rows => [ROwnerRow]
-      owner tensor helper rows =  [OwnerRow "tensor_fill" (BuiltinHelper OnFrameCount "__rg_builtin_tensor_fill"), OwnerRow "tensor_elem_op" (BuiltinHelper OnFrame "__rg_builtin_tensor_bitop"), OwnerRow "str_char_at_fast" (BuiltinHelper OnTextIndex "__rg_str_char_at_fast"), OwnerRow "tensor_row_get" (BuiltinHelper OnFrame "__rg_builtin_tensor_row_slice"), OwnerRow "tensor_row_set" (BuiltinHelper OnFrame "__rg_builtin_tensor_set_row"), OwnerRow "tensor_col_get" (BuiltinHelper OnFrame "__rg_builtin_tensor_col_slice"), OwnerRow "tensor_col_set" (BuiltinHelper OnFrame "__rg_builtin_tensor_set_col")]
+      owner tensor helper rows =  [OwnerRow "tensor_fill" (BuiltinHelper OnFrameCount "__rg_builtin_tensor_fill"), OwnerRow "tensor_elem_op" (BuiltinHelper OnFrame "__rg_builtin_tensor_bitop"), OwnerRow "tensor_row_get" (BuiltinHelper OnFrame "__rg_builtin_tensor_row_slice"), OwnerRow "tensor_row_set" (BuiltinHelper OnFrame "__rg_builtin_tensor_set_row"), OwnerRow "tensor_col_get" (BuiltinHelper OnFrame "__rg_builtin_tensor_col_slice"), OwnerRow "tensor_col_set" (BuiltinHelper OnFrame "__rg_builtin_tensor_set_col")]
 
 fn :: owner runtime rows => [ROwnerRow]
       owner runtime rows =  [OwnerRow "new_channel" (BuiltinRuntime True), OwnerRow "chan_recv" (BuiltinRuntime True), OwnerRow "chan_try_recv" (BuiltinRuntime True), OwnerRow "chan_send" (BuiltinRuntime True), OwnerRow "agent_spawn" (BuiltinRuntime True), OwnerRow "agent_poll" (BuiltinRuntime True), OwnerRow "agent_await" (BuiltinRuntime True), OwnerRow "thread_id" (BuiltinRuntime True), OwnerRow "chan_send_tagged" (BuiltinRuntime True), OwnerRow "chan_try_recv_tagged" (BuiltinRuntime True), OwnerRow "list_take_job" (BuiltinRuntime True)]
@@ -645,7 +649,14 @@ fn :: builtin owner Int => RBuiltinOwner
 type RRuntimeCall = RuntimeCall String Int
 
 fn :: runtime call rows => [RRuntimeCall]
-      runtime call rows =  (agent runtime call rows) :: (tensor runtime call rows) :: (group runtime call rows) :: (other runtime call rows)
+      runtime call rows =  (agent runtime call rows) :: (tensor runtime call rows) :: (group runtime call rows) :: (gt conv runtime call rows) :: (other runtime call rows)
+
+-- The conversions between Lists and tensors (`NGtConv`, FR-COMP-020 point 9) as calls of the runtime,
+-- one number for each mode: the value in the first slot is borrowed. An x86-64 image with the IR
+-- runtime calls them (`x86 mark ir builtin`); the other back ends write `NGtConv` with the helper of
+-- each mode (LLVM) or the runtime's `gt_conv` (WebAssembly).
+fn :: gt conv runtime call rows => [RRuntimeCall]
+      gt conv runtime call rows =  [RuntimeCall "gt_list_copy" 175, RuntimeCall "gt_list_tensor" 176, RuntimeCall "gt_tensor_ints" 177, RuntimeCall "gt_tensor_reals" 178, RuntimeCall "gt_shape_tensor" 179, RuntimeCall "gt_repeat" 180]
 
 -- The jobs of agents, threads and tagged channels.
 fn :: agent runtime call rows => [RRuntimeCall]
@@ -681,6 +692,15 @@ fn :: call number String => Int
       call number name =
         | (builtin call id name) >= 0 => builtin call id name
         | otherwise => runtime call id name
+
+fn :: is tensor helper builtin Int => Bool
+      is tensor helper builtin id =  any of rows (owner tensor helper rows) id
+
+fn :: any of rows [ROwnerRow] Int => Bool
+      any of rows [] _ =  False
+      any of rows ((OwnerRow k _):rest) id =
+        | call number k == id => True
+        | otherwise => any of rows rest id
 
 fn :: is runtime owned builtin Int => Bool
       is runtime owned builtin id =  owner is runtime (builtin owner id)

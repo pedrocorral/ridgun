@@ -487,6 +487,15 @@ fn :: emit llvm instr RNativeInstr Int Int Int => String
       emit llvm instr (NTailCallFn fid start_slot count _) step num_slots rodata_len =  llvm tail call fn fid start_slot count step num_slots rodata_len False
       emit llvm instr NReturn step _ _ =
         "  br label %epilogue_exit\ndead_{step}:\n"
+      emit llvm instr NSysOs _ _ _ =
+        target not resolved "LLVM" "sys os"
+        ""
+      emit llvm instr NSysArch _ _ _ =
+        target not resolved "LLVM" "sys arch"
+        ""
+      emit llvm instr (NCallRuntime _ _ _) _ _ _ =
+        runtime call not made "LLVM"
+        ""
 
 -- The byte of a byte tensor in place: `u8_tensor_get` of one index, `u8_tensor_set` of one index and a
 -- value (up to 1.1.36 two clauses of `emit llvm instr` that named the numbers 105 and 106, FINDINGS E11).

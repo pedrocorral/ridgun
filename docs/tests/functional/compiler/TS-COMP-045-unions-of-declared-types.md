@@ -28,7 +28,8 @@ Each case is one program with its expected output, exit status or build error.
 - AC-5 → `a_member_with_type_parameters_does_not_build` (the place of the union),
   `a_union_that_holds_itself_does_not_build`, `a_union_with_type_parameters_does_not_build` (errors).
 - AC-6 → `a_module_with_its_own_ok_writes_the_built_in_one_with_its_type` (neighbours, result).
-- AC-7 → `a_member_no_clause_takes_stops_at_run_time` (errors: exit status 1 and the message of
+- AC-7 → `a_member_no_clause_takes_does_not_build` (errors: since 1.1.56 the build stops and names
+  `(NotFound _)`, ADR-0040, TS-COMP-046; up to 1.1.55 the case read exit status 1 and the message of
   FR-COMP-017).
 - AC-8 → `two_constructors_of_one_name_in_a_union_do_not_build`,
   `a_program_timeout_with_a_field_hides_the_built_in_timeout` (neighbours).

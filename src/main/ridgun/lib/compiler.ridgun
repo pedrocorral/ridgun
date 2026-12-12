@@ -1969,6 +1969,12 @@ fn :: program build errors RProgram => [String]
 fn :: copy fill call RExpr RExpr [RExpr] => RExpr
       copy fill call k v (n:[]) =  ECall "__rg_mfill1" [k, v, n, EList []]
       copy fill call k v (r:c:_) =  ECall "__rg_mfill2" [k, v, r, c, EList []]
+      -- the parser writes a fill with its dimensions (`finish tensor alloc with`): one without them is
+      -- a fault of the compiler (ADR-0040 point 5)
+      copy fill call _ _ [] =
+        echo "[ridgunc] internal error: the compiler copies a fill of a tensor with no dimensions. Please report it with the source that gave it."
+        sys exit 70
+        EUnit
 
 fn :: copy rewrite expr RExpr (RNameMap String) => RExpr
       copy rewrite expr e names =  e ->
@@ -3103,14 +3109,18 @@ fn :: last case can fail [RFnCase] => Bool
 -- stderr and exits with status 1 instead of returning the zero value.
 -- The message string is added to the string pool by `no match msgs`.
 
+-- A program that builds holds no value that no clause takes (ADR-0040, FR-COMP-046 point 4): the build
+-- checks it (cover.ridgun). The stop stays as a check of the compiler, said as its internal error and
+-- naming the function of the program, the holder of alternatives (`program holder`). Up to 1.1.55 it
+-- was a run-time error of the program and named `__rg_lambda_0` for alternatives (FINDINGS A153).
 fn :: no match msg String => String
-      no match msg fname =  "runtime error: no clause of function '" + (decode literal underscores fname) + "' matches its arguments\n"
+      no match msg holder =  "internal error of the compiler: no clause of '" + (decode literal underscores holder) + "' took the value it was given, though the build checks that every value is taken (ADR-0040)\n"
 
-fn :: no match msgs [RFnDef] => [String]
-      no match msgs [] =  []
-      no match msgs ((FnDef fname _ _ cases):fs) =
-        | last case can fail cases => [no match msg fname] :: (no match msgs fs)
-        | otherwise => no match msgs fs
+fn :: no match msgs [RFnDef] (RNameMap String) => [String]
+      no match msgs [] _ =  []
+      no match msgs ((FnDef fname _ _ cases):fs) holders =
+        | last case can fail cases => [no match msg (program holder holders fname 1000)] :: (no match msgs fs holders)
+        | otherwise => no match msgs fs holders
 
 fn :: gen tensor oob msg => String
       gen tensor oob msg =  "runtime error: tensor index out of range\n"
@@ -5551,17 +5561,6 @@ fn :: lower call expr RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode 
                     fn_ar = env fn arity env fname
                     lower direct or partial call env fname args count fn_ar bound_locals sp st
 
-fn :: real bits leaf RExpr => RExpr
-      real bits leaf (EInt n) =  EInt n
-      real bits leaf (EList es) =  EList (real bits leaves es)
-      real bits leaf (ETensor es) =  ETensor es
-      real bits leaf e =  ECall ":real-bits:" [e]
-
--- A tensor stores raw 64-bit words. A `Real` element of a tensor literal
--- is stored as its bits (`NRealToBits`); an `Int` passes unchanged.
-fn :: real bits leaves [RExpr] => [RExpr]
-      real bits leaves es =  es map (e => real bits leaf e)
-
 -- Every operand of an einsum is a tensor of Reals: a variable, or an expression whose kind
 -- `show tensor kind` knows (a product `a @ b` inside `a @ b @ c`, a call); up to 1.1.11 only
 -- variables, since the indices could only be written on a name.
@@ -6261,9 +6260,6 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
       -- a value already made, taken from its slot; the expression it was made from is kept for the
       -- facts of the checker (`cross way`)
       lower expr env (ECall ":slot:" ((EInt k):_)) _ sp st =  nc emit st (NMoveSlot k) (max int sp (k + 1))
-      lower expr env (ECall ":real-bits:" (e:_)) bound_locals sp st =
-        st1 = lower expr env e bound_locals sp st
-        nc emit st1 NRealToBits sp
       lower expr env (ECall ":char-zero:" []) bound_locals sp st =  lower expr env (ECall "char_from_code" [EInt 0]) bound_locals sp st
       lower expr env (ECall ":tensor-with:" args) bound_locals sp st =  lower shape tensor env args bound_locals sp st
       lower expr env (ECall ":gt-new:" (d:n:[])) bound_locals sp st =  lower expr env (ECall "__rg_gt_new1" [d, n]) bound_locals sp st
@@ -6362,8 +6358,10 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
         count = list len elems
         st1 = lower expr list to slots env elems bound_locals sp 0 st
         nc emit st1 (NMakeTuple sp count) (sp + count + 1)
-      lower expr env (ETensor raw_elems) bound_locals sp st =
-        elems = real bits leaves raw_elems
+      -- The elements go as they are: the runtime takes the word of each (the bits of a Real) and
+      -- the kind of the words from them (`rg_value_kind`, FINDINGS A52). Up to 1.1.55 each Real
+      -- was turned into its bits here, and the tensor could not know it held Reals.
+      lower expr env (ETensor elems) bound_locals sp st =
         count = list len elems
         st1 = lower expr list to slots env elems bound_locals sp 0 st
         nc emit st1 (NMakeTensor sp count) (sp + count + 1)
@@ -6431,6 +6429,20 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
         st1 = nc emit st NEnterRegion sp
         st2 = lower expr env body bound_locals sp st1
         nc emit st2 (NExitRegion quota) sp
+      -- the reading of names makes every spine a call and every operator mark a name (ADR-0033), the
+      -- checker's pass makes the alternatives a function (FR-COMP-038), and the tree is without its
+      -- places before it is lowered (ADR-0035, `program without places`): one of them here is a fault
+      -- of the compiler, said as one (ADR-0040 point 5)
+      lower expr env (ESpine _ _) _ _ st =  form not lowered "an expression not yet read (a spine)" st
+      lower expr env (EOpMark w) _ _ st =  form not lowered ("the operator mark '" + w + "'") st
+      lower expr env (EAlts _) _ _ st =  form not lowered "alternatives not made a function" st
+      lower expr env (EAt _ _) _ _ st =  form not lowered "an expression with its place" st
+
+fn :: form not lowered String RNativeCode => RNativeCode
+      form not lowered what st =
+        echo ("[ridgunc] internal error: the compiler lowers " + what + ", which an earlier pass removes. Please report it with the source that gave it.")
+        sys exit 70
+        st
 
 fn :: nc max sp RNativeCode => Int
       nc max sp st = ncode_msp st
@@ -7140,9 +7152,9 @@ fn :: lower cases list RNativeEnv [RFnCase] Int RNativeCode => RNativeCode
         lower cases list env cs sp st1
 
 fn :: lower no match tail RNativeEnv String [RFnCase] Int RNativeCode => RNativeCode
-      lower no match tail env fname cases sp st =
+      lower no match tail env holder cases sp st =
         | last case can fail cases =>
-          st1 = lower expr env (ECall "sys_write_fd" [EInt 2, EStr (no match msg fname)]) NameMapEmpty sp st
+          st1 = lower expr env (ECall "sys_write_fd" [EInt 2, EStr (no match msg holder)]) NameMapEmpty sp st
           st2 = nc emit st1 NDropVal (sp + 1)
           st3 = lower expr env (ECall "sys_exit" [EInt 1]) NameMapEmpty sp st2
           nc emit list st3 [NLoadImmRaw (unit word), NReturn] (sp + 1)
@@ -7175,8 +7187,8 @@ fn :: borrow fn instrs Int Int [RNativeInstr] => [RNativeInstr]
 fn :: nc instrs RNativeCode => [RNativeInstr]
       nc instrs st = ncode_ins st
 
-fn :: lower fndef RFnDef (RNameMap Int) (RNameMap Int) (RNameMap Int) (RNameMap Bool) (RNameMap Int) (RNameMap [String]) => RNativeFn
-      lower fndef (FnDef name params ret raw_cases) str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl =
+fn :: lower fndef RFnDef (RNameMap Int) (RNameMap Int) (RNameMap Int) (RNameMap Bool) (RNameMap Int) (RNameMap [String]) String => RNativeFn
+      lower fndef (FnDef name params ret raw_cases) str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl holder =
         cases1 = share cons cases (maybe wrap unit cases name ret fn_arity_map raw_cases)
         cases2 = take field cases cases1 name fn_arity_map field_map
         cases = move once cases cases2 name fn_arity_map
@@ -7188,15 +7200,15 @@ fn :: lower fndef RFnDef (RNameMap Int) (RNameMap Int) (RNameMap Int) (RNameMap 
         env = NativeEnv name arity (name places all_locals 0 NameMapEmpty) str_map fn_id_map fn_arity_map heavy_set field_map elem_vars
         init_st = RNativeCode [] 1 (max int (base_sp + 1) 2)
         st1 = lower cases list env cases base_sp init_st
-        st2 = lower no match tail env name cases base_sp st1
+        st2 = lower no match tail env holder cases base_sp st1
         bmask = env borrow mask env name
         NativeFn fid name arity (nc max sp st2) (borrow fn instrs bmask arity (nc instrs st2))
 
-fn :: lower fndef list acc [RFnDef] (RNameMap Int) (RNameMap Int) (RNameMap Int) (RNameMap Bool) (RNameMap Int) (RNameMap [String]) [RNativeFn] => [RNativeFn]
-      lower fndef list acc [] _ _ _ _ _ _ acc = list reverse acc
-      lower fndef list acc (f:fs) str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl acc =
-        nf = lower fndef f str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl
-        lower fndef list acc fs str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl ([nf] :: acc)
+fn :: lower fndef list acc [RFnDef] (RNameMap Int) (RNameMap Int) (RNameMap Int) (RNameMap Bool) (RNameMap Int) (RNameMap [String]) (RNameMap String) [RNativeFn] => [RNativeFn]
+      lower fndef list acc [] _ _ _ _ _ _ _ acc = list reverse acc
+      lower fndef list acc ((FnDef name ps r cs):fs) str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl holders acc =
+        nf = lower fndef (FnDef name ps r cs) str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl (program holder holders name 1000)
+        lower fndef list acc fs str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl holders ([nf] :: acc)
 
 -- Marks unit functions in the arity map ("#u " + name), read by `unit tail call ok`.
 fn :: add unit marks [RFnDef] (RNameMap Int) => RNameMap Int
@@ -7750,7 +7762,8 @@ fn :: lower plain program to native RLowerKind RProgram [String] => RNativeProg
         fn_name_set = name set of fn_names NameMapEmpty
         field_names = collect field names field_tbl
         field_alts = ambiguous field alts (collect field alts tys [])
-        str_pool = build str pool fns (field_names :: (field alt strs field_alts) :: (no match msgs fns) :: [gen tensor oob msg])
+        holders = lambda holders fns NameMapEmpty
+        str_pool = build str pool fns (field_names :: (field alt strs field_alts) :: (no match msgs fns holders) :: [gen tensor oob msg])
         rodata_str = pool rodata str_pool
         str_map = pool str map str_pool
         fn_tbl1 = build fn table fndefs fns (first program fid) []
@@ -7770,7 +7783,7 @@ fn :: lower plain program to native RLowerKind RProgram [String] => RNativeProg
         call2_slots = max int 9 (4 + (highest entry arity fn_tbl))
         call2_disp = NativeFn (call2 dispatch fid) "__rg_dispatch_call2" 3 call2_slots (build call2 dispatch instrs fn_tbl str_map disp_set (fns giving functions fns (fields giving functions tys NameMapEmpty)) 1 [])
         binop_disp = NativeFn (binop dispatch fid) "__rg_dispatch_binop" 3 6 (build binop dispatch instrs fn_tbl str_map 1 [])
-        user_native_fns = lower fndef list acc fns str_map fn_id_map fn_arity_map_b heavy_set field_map (fn tensor elems map infos NameMapEmpty) []
+        user_native_fns = lower fndef list acc fns str_map fn_id_map fn_arity_map_b heavy_set field_map (fn tensor elems map infos NameMapEmpty) holders []
         field_native_fns = lower field getter fns field_tbl fn_name_set fn_id_map str_map field_map []
         all_native_fns = [main_wrapper, spawn_disp, call2_disp, binop_disp] :: user_native_fns :: field_native_fns
         NativeProg 1 2 3 4 (fill tail call fns all_native_fns (tail callee slots all_native_fns NameMapEmpty) []) rodata_str

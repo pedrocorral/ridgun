@@ -25,6 +25,7 @@ fn :: build list Int Int [Counter] => [Counter]
 
 fn :: first [Counter] => Counter
       first (h:_) =  h
+      first [] =  Counter 0 ""
 
 fn :: build times Int Int => Int
       build times 0 acc =  acc

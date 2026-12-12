@@ -5,6 +5,12 @@ level: functional
 covers: [FR-COMP-020]
 status: automated
 automated_in:
+  - tests/cases/tensors/a_tensor_of_reals_shows_its_values_at_any_depth.ridgun
+  - tests/cases/tensors/a_tensor_of_ints_shows_ints_at_any_depth.ridgun
+  - tests/cases/tensors/showing_tensors_in_a_list_many_times_keeps_memory_flat.ridgun
+  - tests/cases/tensors/a_row_and_a_column_of_a_table_of_reals_are_read_and_written.ridgun
+  - tests/cases/tensors/a_tensor_pattern_takes_a_tensor_of_any_kind.ridgun
+  - tests/cases/tensors/a_tensor_keeps_every_dimension_whatever_its_rank.ridgun
   - tests/cases/perf/tensor_creation_of_any_element_type.ridgun
   - tests/cases/tensors/gen_tensor_2d_read_out_of_range_exits.ridgun
   - tests/cases/tensors/gen_tensor_arithmetic_fails.ridgun
@@ -127,6 +133,10 @@ Each case expects `runtime error: tensor index out of range` and exit status 1.
 - FR-COMP-020 §7 (numeric-only operations) → partly: `gen_tensor_einsum_fails.ridgun`, `gen_tensor_arithmetic_fails.ridgun`, `gen_tensor_elementwise_fails.ridgun`. No test of this TS names a matrix product of tensors of non-numeric elements. The `Tensor_GPU` sentence is proven by `tensor_gpu_of_string_fails.ridgun` and `tensor_gpu_of_bool_in_signature_fails.ridgun` of TS-COMP-018.
 - FR-COMP-020 §8 (index out of range) → partly: `gen_tensor_read_out_of_range_exits.ridgun`, `gen_tensor_2d_read_out_of_range_exits.ridgun`, `gen_tensor_write_out_of_range_exits.ridgun`, `numeric_tensor_read_out_of_range_exits.ridgun`, `numeric_tensor_write_out_of_range_exits.ridgun`, `tensor_column_out_of_range_exits.ridgun`. No test of this TS takes a row slice (`m_(r,)`) out of range. An access with fewer indices than the rank was not seen in a case line.
 - FR-COMP-020 §9 (lists) → partly: `gen_tensor_list_conversion.ridgun`, `tensor_from_list_built_at_run_time.ridgun`. They prove the results. No test measures that the conversion has no per-element cost in Ridgun code.
+- FR-COMP-020 §10, the same text at any depth (1.1.56, FINDINGS A52) → `a_tensor_of_reals_shows_its_values_at_any_depth` (result, context: a List, a tuple, a constructor, a text, an element-wise result, a call in a List, a row, a column, a filled and a zero tensor), `a_tensor_of_ints_shows_ints_at_any_depth` (result, neighbours: the same for Ints, and `==` still ignores how a tensor was made), `showing_tensors_in_a_list_many_times_keeps_memory_flat` (memory, speed). WebAssembly and the images with the old runtime are not run here; the old runtime keeps its own text of a tensor (TASK-0096).
+- FR-COMP-020 §10 on every target (1.1.56, FINDINGS A160) → `a_row_and_a_column_of_a_table_of_reals_are_read_and_written` (targets, result, errors: a row bound to a name and passed to a function, a column read, a row and a column written, a column written out of range). Not covered: the images that keep the blob (Windows, macOS), which have no kind.
+- FR-COMP-020 §3 and §10, the type of a tensor whatever its kind (1.1.56) → `a_tensor_pattern_takes_a_tensor_of_any_kind` (neighbours, result: a pattern of a tensor on a literal of Reals and of Ints, a fill, a row, an element-wise result).
+- FR-COMP-020 §3 and §9, every rank (1.1.56, FINDINGS A161) → `a_tensor_keeps_every_dimension_whatever_its_rank` (result, targets, neighbours: a fill of Reals of rank 17, of Ints of rank 18, a literal of rank 17, bytes of rank 17, a fused sum of 1 100 terms). Not covered: a product of 17 operands or more (`__rg_rt_einsum`), packed tensors of rank 17 or more.
 - FR-COMP-020 §10 (showing and comparing) → `gen_tensor_of_strings_reads_and_writes.ridgun`, `real_tensor_literal_and_typed_echo.ridgun`, `tensor_literal_mixing_int_and_real_fails.ridgun`
 - FR-COMP-020 §11 (parallel writes) → `gen_tensor_parallel_write_fails.ridgun`
 - FR-COMP-020 §12 (backends) → partly: the runner builds every case of this TS for LLVM and for the pure x86-64 encoder. No test runs on the ARM64 encoder, Mach-O 64 or PE32+. The requirement says that ARM64 emits placeholders.

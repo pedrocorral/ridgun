@@ -116,12 +116,71 @@ bad:
 ; ── Tensor objects ───────────────────────────────────────────
 
 ; A new tensor of the given rank (dimensions not set) and n data words
-; (not set).
+; (not set), of kind N; a maker of another kind sets it (rg_t_set_kind).
 define i64 @rg_t_new(i64 %rank, i64 %n) {
   %sh = call i64 @rg_vec(i64 %rank, i64 %rank, i64 8)
   %dh = call i64 @rg_vec(i64 %n, i64 %n, i64 8)
-  %t = call i64 @rg_obj(i64 5, i64 %sh, i64 %dh)
+  %t = call i64 @rg_obj(i64 4294967301, i64 %sh, i64 %dh)
   ret i64 %t
+}
+
+; ── The kind of the words of a tensor (FINDINGS A52) ──
+; A tensor keeps what its words are, in the high half of its tag word (the
+; tag, 5, is the low half): 1 N (64-bit integers), 2 R (Reals, the IEEE-754
+; bits), 3 B, 4 H, 5 W (U8, U16, U32: packed, bytes.ll), the digits of the
+; fused programs (fuse.ll). Every maker sets it: from the values it is made
+; of (a literal, a List, a fill), from the tensor it is made from (an index,
+; a column, an element-wise result, a copy), or from what it computes (a
+; fused program gives its kind, an einsum Ints, a packed tensor its size).
+; The text of a tensor reads it at any depth (rg_buf_tensor). Up to 1.1.55 a
+; tensor did not know it, and a tensor of Reals shown inside a List, a tuple
+; or a constructor, or as an expression the lowering could not follow,
+; showed the bits of its words.
+define i64 @rg_t_kind(i64 %t) alwaysinline {
+  %w = call i64 @rg_ld(i64 %t)
+  %k = lshr i64 %w, 32
+  ret i64 %k
+}
+
+define void @rg_t_set_kind(i64 %t, i64 %k) alwaysinline {
+  %hi = shl i64 %k, 32
+  %w = or i64 %hi, 5
+  call void @rg_st(i64 %t, i64 %w)
+  ret void
+}
+
+; The kind of the words a value gives a tensor made of it: a Real 2, a
+; tensor its own, a List that of its first element, anything else 1.
+define i64 @rg_value_kind(i64 %v) {
+entry:
+  br label %walk
+walk:
+  %x = phi i64 [ %v, %entry ], [ %e, %first ]
+  %h = call i1 @rg_is_heap(i64 %x)
+  br i1 %h, label %obj, label %int
+obj:
+  %t = call i64 @rg_tag(i64 %x)
+  switch i64 %t, label %int [ i64 0, label %num
+                              i64 2, label %list
+                              i64 5, label %tensor ]
+num:
+  %w = call i64 @rg_ld(i64 %x)
+  %isr = icmp eq i64 %w, 0
+  %k = select i1 %isr, i64 2, i64 1
+  ret i64 %k
+list:
+  %n = call i64 @rg_list_len(i64 %x)
+  %has = icmp sgt i64 %n, 0
+  br i1 %has, label %first, label %int
+first:
+  %ea = call i64 @rg_list_at(i64 %x, i64 0)
+  %e = call i64 @rg_ld(i64 %ea)
+  br label %walk
+tensor:
+  %tk = call i64 @rg_t_kind(i64 %x)
+  ret i64 %tk
+int:
+  ret i64 1
 }
 
 define i64 @rg_t_rank(i64 %t) alwaysinline {
@@ -293,12 +352,53 @@ skip:
   ret i64 %r2
 }
 
+; The rank of a tensor literal of the n slot values: 1, one more for each level of the nested Lists of
+; its first element, and the rank of a tensor found there. The dimensions of a tensor are kept in a
+; buffer of that size: up to 1.1.55 every maker of a tensor had room for 16 and cut a tensor of rank 17
+; or more to 16 dimensions without a word (FINDINGS A161).
+define i64 @rg_literal_rank(i64 %slots, i64 %n) {
+entry:
+  %has = icmp sgt i64 %n, 0
+  br i1 %has, label %first, label %one
+one:
+  ret i64 1
+first:
+  %v0 = call i64 @rg_ld(i64 %slots)
+  br label %walk
+walk:
+  %v = phi i64 [ %v0, %first ], [ %vn, %next ]
+  %r = phi i64 [ 1, %first ], [ %r1, %next ]
+  %isl = call i1 @rg_has_tag(i64 %v, i64 2)
+  br i1 %isl, label %lst, label %tens
+lst:
+  %r1 = add i64 %r, 1
+  %ln = call i64 @rg_list_len(i64 %v)
+  %ne = icmp sgt i64 %ln, 0
+  br i1 %ne, label %next, label %stop
+next:
+  %ea = call i64 @rg_list_at(i64 %v, i64 0)
+  %vn = call i64 @rg_ld(i64 %ea)
+  br label %walk
+stop:
+  ret i64 %r1
+tens:
+  %ist = call i1 @rg_has_tag(i64 %v, i64 5)
+  br i1 %ist, label %trank, label %leaf
+trank:
+  %k = call i64 @rg_t_rank(i64 %v)
+  %rt = add i64 %r, %k
+  ret i64 %rt
+leaf:
+  ret i64 %r
+}
+
 ; make_tensor (slots, n): a tensor literal of the n slot values (taken).
 ; The shape is n, then the lengths of the first element's nested Lists,
 ; then the shape of a tensor found there.
 define i64 @__rg_rt_make_tensor(i64 %slots, i64 %n) {
 entry:
-  %dims = alloca [16 x i64], align 8
+  %rank_all = call i64 @rg_literal_rank(i64 %slots, i64 %n)
+  %dims = alloca i64, i64 %rank_all, align 8
   %dp = ptrtoint ptr %dims to i64
   call void @rg_word_set(i64 %dp, i64 0, i64 %n)
   %has = icmp sgt i64 %n, 0
@@ -310,7 +410,7 @@ walk:
   %v = phi i64 [ %v0, %first ], [ %vn, %next ]
   %r = phi i64 [ 1, %first ], [ %r1, %next ]
   %isl = call i1 @rg_has_tag(i64 %v, i64 2)
-  %room = icmp slt i64 %r, 16
+  %room = icmp slt i64 %r, %rank_all
   %go = and i1 %isl, %room
   br i1 %go, label %wbody, label %tens
 wbody:
@@ -336,7 +436,7 @@ tloop:
   %j = phi i64 [ 0, %tdims ], [ %j1, %tbody ]
   %rr = phi i64 [ %r, %tdims ], [ %rr1, %tbody ]
   %jm = icmp slt i64 %j, %tr
-  %rm = icmp slt i64 %rr, 16
+  %rm = icmp slt i64 %rr, %rank_all
   %tg = and i1 %jm, %rm
   br i1 %tg, label %tbody, label %shaped
 tbody:
@@ -364,6 +464,13 @@ fbody:
   %i1 = add i64 %i, 1
   br label %fl
 done:
+  br i1 %has, label %kinded, label %out
+kinded:
+  %k0 = call i64 @rg_ld(i64 %slots)
+  %k = call i64 @rg_value_kind(i64 %k0)
+  call void @rg_t_set_kind(i64 %t, i64 %k)
+  br label %out
+out:
   call void @rg_drop_slots(i64 %slots, i64 %n)
   ret i64 %t
 }
@@ -453,6 +560,8 @@ one:
 block:
   %sr = sub i64 %rank, %k
   %t = call i64 @rg_t_new(i64 %sr, i64 %blk)
+  %bk = call i64 @rg_t_kind(i64 %base)
+  call void @rg_t_set_kind(i64 %t, i64 %bk)
   %dims = call i64 @rg_t_dims(i64 %base)
   %ko = shl i64 %k, 3
   %from = add i64 %dims, %ko
@@ -1123,6 +1232,8 @@ entry:
   %dp = ptrtoint ptr %dims to i64
   %t = call i64 @rg_t_filled(i64 %dp, i64 1, i64 0)
   %d = call i64 @rg_t_data(i64 %t)
+  %lk = call i64 @rg_value_kind(i64 %xs)
+  call void @rg_t_set_kind(i64 %t, i64 %lk)
   br label %loop
 loop:
   %i = phi i64 [ 0, %entry ], [ %i1, %body ]
@@ -1192,10 +1303,10 @@ go:
   %v = call i64 @rg_ld(i64 %va)
   %fill = call i64 @rg_raw_word(i64 %v)
   %rank = sub i64 %l, 1
-  %dims = alloca [16 x i64], align 8
+  %r = add i64 %rank, 0
+  %room = select i1 %ok, i64 %l, i64 1
+  %dims = alloca i64, i64 %room, align 8
   %dp = ptrtoint ptr %dims to i64
-  %big = icmp sgt i64 %rank, 16
-  %r = select i1 %big, i64 16, i64 %rank
   br label %loop
 loop:
   %i = phi i64 [ 0, %go ], [ %i1, %body ]
@@ -1211,6 +1322,8 @@ body:
   br label %loop
 done:
   %t = call i64 @rg_t_filled(i64 %dp, i64 %r, i64 %fill)
+  %sk = call i64 @rg_value_kind(i64 %v)
+  call void @rg_t_set_kind(i64 %t, i64 %sk)
   ret i64 %t
 }
 
@@ -1375,10 +1488,8 @@ define i64 @rg_fill_builtin(i64 %slots, i64 %n) {
 entry:
   %v = call i64 @rg_ld(i64 %slots)
   %fill = call i64 @rg_raw_word(i64 %v)
-  %k0 = sub i64 %n, 1
-  %big = icmp sgt i64 %k0, 16
-  %k = select i1 %big, i64 16, i64 %k0
-  %dims = alloca [16 x i64], align 8
+  %k = sub i64 %n, 1
+  %dims = alloca i64, i64 %n, align 8
   %dp = ptrtoint ptr %dims to i64
   br label %loop
 loop:
@@ -1396,6 +1507,8 @@ body:
   br label %loop
 done:
   %t = call i64 @rg_t_filled(i64 %dp, i64 %k, i64 %fill)
+  %fk = call i64 @rg_value_kind(i64 %v)
+  call void @rg_t_set_kind(i64 %t, i64 %fk)
   call void @rg_drop_slots(i64 %slots, i64 %n)
   ret i64 %t
 }
@@ -1533,6 +1646,8 @@ go:
   %dims = call i64 @rg_t_dims(i64 %a)
   %len = call i64 @rg_t_len(i64 %a)
   %t = call i64 @rg_t_new(i64 %rank, i64 %len)
+  %ak = call i64 @rg_t_kind(i64 %a)
+  call void @rg_t_set_kind(i64 %t, i64 %ak)
   %td = call i64 @rg_t_dims(i64 %t)
   %db = shl i64 %rank, 3
   call void @rg_copy(i64 %td, i64 %dims, i64 %db)
@@ -1656,6 +1771,8 @@ tensor:
   store i64 %rows, ptr %dims, align 8
   %dp = ptrtoint ptr %dims to i64
   %t = call i64 @rg_t_filled(i64 %dp, i64 1, i64 0)
+  %mk = call i64 @rg_t_kind(i64 %m)
+  call void @rg_t_set_kind(i64 %t, i64 %mk)
   %td = call i64 @rg_t_data(i64 %t)
   %md = call i64 @rg_t_data(i64 %m)
   br label %tloop
@@ -2067,7 +2184,9 @@ entry:
   %seen = alloca [256 x i64], align 8
   %ords = alloca [64 x i64], align 8
   %outs = alloca [64 x i64], align 8
-  %starts = alloca [17 x i64], align 8
+  ; one start for each operand of the spec, and its end: at most one more than its commas
+  %stn = add i64 %len, 2
+  %starts = alloca i64, i64 %stn, align 8
   %odims = alloca [64 x i64], align 8
   %dim = ptrtoint ptr %dimt to i64
   %val = ptrtoint ptr %valt to i64
@@ -2097,7 +2216,7 @@ schar:
 sop:
   %o1a = add i64 %o, 1
   %ip1 = add i64 %i, 1
-  %oin = icmp slt i64 %o1a, 17
+  %oin = icmp slt i64 %o1a, %stn
   br i1 %oin, label %sopset, label %snext
 sopset:
   call void @rg_word_set(i64 %st, i64 %o1a, i64 %ip1)
@@ -2129,11 +2248,10 @@ scanned:
   %nops0 = add i64 %o, 1
   %fewer = icmp slt i64 %nops0, %n
   %nops1 = select i1 %fewer, i64 %nops0, i64 %n
-  %over = icmp sgt i64 %nops1, 16
-  %nops = select i1 %over, i64 16, i64 %nops1
+  %nops = add i64 %nops1, 0
   %endi = add i64 %len, 1
   %nopsx = add i64 %o, 1
-  %endok = icmp slt i64 %nopsx, 17
+  %endok = icmp slt i64 %nopsx, %stn
   br i1 %endok, label %setend, label %dims
 setend:
   call void @rg_word_set(i64 %st, i64 %nopsx, i64 %endi)

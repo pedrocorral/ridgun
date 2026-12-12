@@ -14,7 +14,8 @@ related:
   - ADR-0039
   - ADR-0035
   - ADR-0031
-verified_by: []
+verified_by:
+  - TS-COMP-046
 ---
 # FR-COMP-046 — Clauses and alternatives cover every value
 
@@ -48,4 +49,42 @@ See ADR-0040. Up to 1.1.52, a value that no clause or alternative takes builds, 
 - **AC-8:** the compiler and `stable` build with the check. The cases that read the run-time error (ADR-0040 `affects`) become cases of the build error.
 
 ## Implementation
-Not started (2026-12-12).
+Built in 1.1.56 (2026-12-12).
+- `src/main/ridgun/lib/cover.ridgun`: the patterns of the clauses are the rows of a matrix, one column for
+  each parameter; a value no row takes is found by the algorithm of usefulness of Maranget (ADR-0040)
+  and given back as patterns (`cover missing`). A column of a type with constructors is split by them
+  when every one stands at the head of some row; any other column (`Int`, `Real`, `String`, `Char`, a
+  tensor, a function, a type parameter) is covered only by a row that takes every value, and the value
+  it names is a literal no row writes (`0`, `""`) or `_`. A column whose type the checker did not find
+  takes the type that has every constructor its patterns write.
+- `typecheck.ridgun` (`cover errs`): every function and every function the alternatives were lifted to,
+  with the types of their parameters (the signature, or what the walk of the callers found for a lifted
+  one); the constructors of every declared type, built-in or of the program, a union with its own and
+  those of every type it reaches (`cover table of`). A clause covers what its patterns cover when it has
+  no guards or its guards end with `otherwise`; an alternative with a condition has it in every guard
+  (`alternative case`), so it covers nothing. The names a lifted function captures, the same name first
+  in every clause, are not part of the value the message writes (`cover captured`).
+- The error: held by the function (`errors in holders` gives alternatives to their holder), at the
+  place of its declaration, or for alternatives at the first constructor they write.
+- `compiler.ridgun` (`no match msg`): the stop that stays is "internal error of the compiler: no clause
+  of '<function of the program>' took the value it was given".
+- A function with another error (a syntax error in it, or an error the other checks hold by it) is
+  not checked: the reading drops or changes the clause the error is in, and a value "no clause takes"
+  would only repeat that fault (one fault, one message). It is checked once it builds without it.
+- The whole check waits while a declaration could not be read or was refused (a `__syntax_error__`
+  declaration, an `expand type` of the opaque type of another module) or a type declaration has an
+  error: those add or drop constructors, and what the check says would follow from them.
+- The type of a column is its declared type when that type has every constructor the column writes;
+  else the type that declares the constructor written (`of:<constructor>` in the table). A type of the
+  program named like a built-in one (ADR-0033 rule 2) shares its name, not its constructors.
+- AC-8: the check found fifteen places in the compiler's own source (FINDINGS A164), none in the
+  prelude, one in `stable` (`fmt format clause line`, formatter.ridgun) and four in `hashmap.ridgun`
+  of the library `stable` takes from `.stable/deps` (`hm vt`, `hm grow dense`, `hm put go`,
+  `hm add go`), which its own project changes. A value the language can give got its clause; a value an earlier pass removes
+  (a spine, an operator mark, alternatives or a place in the lowering, `sys os` and `NCallRuntime` in a
+  back end that never gets them, a choice among no name in the reading of names) got a clause that says
+  the internal error and stops with exit 70, the convention the compiler already had (`known fn id`).
+  Why not `_ => ...` with a default value: a default hides the fault the check is there to find.
+
+Why not other ways: forcing `otherwise` (ADR-0040 option 1), a warning (option 3) and only a better
+message (option 2) leave a program that builds and stops; see ADR-0040.

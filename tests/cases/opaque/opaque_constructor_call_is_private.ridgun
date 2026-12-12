@@ -1,7 +1,7 @@
 -- @tests TS-COMP-025
 -- case: another module cannot call a constructor of an opaque type
 -- source: FR-COMP-025 §2.1 (AC2)
--- expect-build-error: .ridgun:37:35: constructor 'UnsafeTenantScope' of opaque type 'TenantScope' is private to module 'store' (used in function 'peek')
+-- expect-build-error: .ridgun:38:35: constructor 'UnsafeTenantScope' of opaque type 'TenantScope' is private to module 'store' (used in function 'peek')
 
 module :: store
 
@@ -13,6 +13,7 @@ fn :: sign in String => TenantScope
 
 fn :: scope tenant TenantScope => String
       scope tenant (UnsafeTenantScope t) =  t
+      scope tenant Everyone =  "*"
 
 fn :: open session String TenantScope => Session
       open session u scope =  Session u scope

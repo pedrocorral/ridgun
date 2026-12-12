@@ -21,6 +21,8 @@
 ; @implements FR-COMP-023
 ; ============================================================
 
+declare i64 @rg_t_kind(i64)
+declare void @rg_t_set_kind(i64, i64)
 declare i64 @rg_ld(i64)
 declare i64 @rg_fuse_get(i64, i64, i64)
 declare i64 @rg_fuse_leaf(i64)
@@ -171,6 +173,9 @@ make:
   %lgs = shl i64 %lg, 32
   %hdr = or i64 %k, %lgs
   call void @rg_st(i64 %d, i64 %hdr)
+  ; kind 3 + lg: B, H or W (FINDINGS A52)
+  %pkk = add i64 %lg, 3
+  call void @rg_t_set_kind(i64 %t, i64 %pkk)
   br label %dl
 dl:
   %i = phi i64 [ 0, %make ], [ %i1, %dbody ]
@@ -322,14 +327,12 @@ bad:
 ; 104 (fill, d1 .. dk)
 define i64 @rg_u8_new_b(i64 %slots, i64 %n) {
 entry:
-  %dims = alloca [16 x i64], align 8
+  %dims = alloca i64, i64 %n, align 8
   %dp = ptrtoint ptr %dims to i64
   %fv = call i64 @rg_slot_at(i64 %slots, i64 0)
   %fill = call i64 @rg_int_arg(i64 %fv)
   call void @rg_u8_check(i64 %fill)
-  %k0 = sub i64 %n, 1
-  %big = icmp sgt i64 %k0, 16
-  %k = select i1 %big, i64 16, i64 %k0
+  %k = sub i64 %n, 1
   br label %loop
 loop:
   %j = phi i64 [ 0, %entry ], [ %j1, %body ]
@@ -350,16 +353,14 @@ done:
 ; 141 (lg, fill, d1 .. dk): a packed tensor of elements of 2^lg bytes.
 define i64 @rg_pk_new_b(i64 %slots, i64 %n) {
 entry:
-  %dims = alloca [16 x i64], align 8
+  %dims = alloca i64, i64 %n, align 8
   %dp = ptrtoint ptr %dims to i64
   %lv = call i64 @rg_slot_at(i64 %slots, i64 0)
   %lg = call i64 @rg_int_arg(i64 %lv)
   %fv = call i64 @rg_slot_at(i64 %slots, i64 1)
   %fill = call i64 @rg_int_arg(i64 %fv)
   call void @rg_pk_check(i64 %fill, i64 %lg)
-  %k0 = sub i64 %n, 2
-  %big = icmp sgt i64 %k0, 16
-  %k = select i1 %big, i64 16, i64 %k0
+  %k = sub i64 %n, 2
   br label %loop
 loop:
   %j = phi i64 [ 0, %entry ], [ %j1, %body ]
@@ -454,6 +455,9 @@ wd:
   %rw = call i64 @rg_t_new(i64 1, i64 %total)
   %rwd = call i64 @rg_t_dims(i64 %rw)
   call void @rg_st(i64 %rwd, i64 %total)
+  ; words side by side keep the kind of the first tensor (FINDINGS A52)
+  %fk = call i64 @rg_t_kind(i64 %f)
+  call void @rg_t_set_kind(i64 %rw, i64 %fk)
   br label %fill
 fill:
   %r = phi i64 [ %rp, %pk ], [ %rw, %wd ]

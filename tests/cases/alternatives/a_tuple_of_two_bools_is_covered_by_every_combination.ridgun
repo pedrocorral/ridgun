@@ -1,0 +1,13 @@
+-- @tests TS-COMP-046
+-- aspect: errors
+-- case: the alternatives `(True, _)` and `(_, True)` leave `(False, False)`: a tuple is covered when every combination of its elements is
+-- source: FR-COMP-046 point 2, AC-5; ADR-0040 (Maranget, usefulness)
+-- expect-build-error: main.ridgun:7:1 in function 'either': the alternatives do not take every value: no alternative takes '(False, False)'
+
+fn :: either Bool Bool => Int
+      either a b =  (a, b) ->
+        | (True, _) => 1
+        | (_, True) => 2
+
+fn :: main => ()
+      main =  echo (either True False)

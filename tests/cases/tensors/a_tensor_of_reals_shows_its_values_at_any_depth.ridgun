@@ -1,0 +1,36 @@
+-- @tests TS-COMP-020
+-- aspect: result, context
+-- case: a tensor of Reals shows its values wherever it is: in a List, a tuple, a constructor, a text, as an element-wise result, the result of a call in a List, a row and a column of a matrix, a filled and a zero tensor; up to 1.1.55 every one of these but the element-wise result showed the bits of its words
+-- source: FR-COMP-020 point 10; FINDINGS A52
+-- expect-output:
+--   [Tensor(shape=[2], data=[1.5, 2.5])]
+--   (Tensor(shape=[2], data=[1.5, 2.5]), 1)
+--   (Some Tensor(shape=[2], data=[1.5, 2.5]))
+--   Tensor(shape=[2], data=[2.25, 6.25])
+--   [Tensor(shape=[2], data=[2.25, 6.25])]
+--   [Tensor(shape=[1], data=[0.5]), Tensor(shape=[2], data=[0.5, 0.5])]
+--   Tensor(shape=[2], data=[3.5, 4.5])
+--   [Tensor(shape=[2], data=[2.5, 4.5])]
+--   [Tensor(shape=[2], data=[0.0, 0.0])]
+--   in a text [Tensor(shape=[2], data=[1.5, 2.5])]
+
+fn :: sq Tensor[Real * n] => Tensor[Real * n]
+      sq a =  a_i * a_i
+
+fn :: halves Int => Tensor[Real * n]
+      halves n =  Tensor[Real * n] with 0.5
+
+fn :: main => ()
+      main =
+        r = Tensor [1.5, 2.5]
+        m = Tensor [[1.5, 2.5], [3.5, 4.5]]
+        echo [r]
+        echo (r, 1)
+        echo (Some r)
+        echo (r_i * r_i)
+        echo [sq r]
+        echo ([1, 2] map (n => halves n))
+        echo m[1]
+        echo [m_(,1)]
+        echo [Tensor[Real * 2]]
+        echo "in a text {[r]}"

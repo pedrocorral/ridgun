@@ -12,7 +12,8 @@
 ;   2  List:   w1 = value vector header, w2 = index of the first element
 ;   3  Tuple:  w1 = value vector header
 ;   4  ADT:    w1 = name header (bytes), w2 = field vector header
-;   5  Tensor: w1 = shape header, w2 = data header (raw words)
+;   5  Tensor: w1 = shape header, w2 = data header (raw words); the high
+;      half of the tag word is the kind of the words (tensor.ll, rg_t_kind)
 ; A vector header is four words {cap, data, len, rc}. cap = 0 with data /= 0
 ; means the data is not owned (a name in the rodata).
 ;
@@ -943,7 +944,11 @@ ptag:
   %w45 = select i1 %is4, i64 0, i64 5
   %want = select i1 %is3, i64 1, i64 %w45
   %tp = inttoptr i64 %v to ptr
-  %tw = load i64, ptr %tp, align 8
+  %tw0 = load i64, ptr %tp, align 8
+  ; a tensor is told by the low half of its word, whose high half holds its kind (FINDINGS A52)
+  %twlo = and i64 %tw0, 4294967295
+  %istn = icmp eq i64 %want, 5
+  %tw = select i1 %istn, i64 %twlo, i64 %tw0
   %tc = icmp eq i64 %tw, %want
   %rt = zext i1 %tc to i64
   ret i64 %rt

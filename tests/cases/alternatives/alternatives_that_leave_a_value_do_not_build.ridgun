@@ -1,0 +1,13 @@
+-- @tests TS-COMP-046
+-- aspect: errors
+-- case: alternatives on a `Maybe Int` that take `Nothing` only stop the build, held by the function that holds them (not `__rg_lambda_0`), at the place of the constructor they write, with the value they leave (`(Some _)`); up to 1.1.55 they built and stopped the program with "no clause of function '__rg_lambda_0'" (FINDINGS A153)
+-- source: FR-COMP-046 points 1 to 3, AC-2; ADR-0040; FINDINGS A153
+-- expect-build-error: main.ridgun:12:13 in function 'main': the alternatives do not take every value: no alternative takes '(Some _)'; write an alternative for it, or one that takes every value ('| otherwise =>') (ADR-0040)
+
+fn :: main => ()
+      main =
+        echo "before"
+        v = Some 3
+        r = v ->
+          | Nothing => 0
+        echo r

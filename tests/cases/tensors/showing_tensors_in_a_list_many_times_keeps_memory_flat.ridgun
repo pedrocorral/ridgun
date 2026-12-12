@@ -1,0 +1,18 @@
+-- @tests TS-COMP-020
+-- aspect: memory, speed
+-- case: 20 000 texts of a List that holds a tensor of Reals and a Tensor[U8] stay inside 24 MB and 3 s: the widened copy of the packed tensor made for its text is freed each time
+-- source: FR-COMP-020 point 10; FINDINGS A52
+-- max-rss-mb: 24
+-- max-ms: 3000
+-- expect-output:
+--   1440000
+
+fn :: texts Tensor[Real] Tensor[U8] Int Int => Int
+      texts _ _ 0 acc =  acc
+      texts r b n acc =  texts r b (n - 1) (acc + (str len "{[r]} {[b]}"))
+
+fn :: main => ()
+      main =
+        r = Tensor [1.5, 2.5]
+        b = Tensor[U8 * 3] with 7
+        echo (texts r b 20000 0)

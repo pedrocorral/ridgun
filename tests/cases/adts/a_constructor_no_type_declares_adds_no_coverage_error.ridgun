@@ -1,0 +1,14 @@
+-- @tests TS-COMP-046
+-- aspect: errors, context
+-- case: a pattern with a constructor no type declares is said, and the function is not checked for the values its clauses leave: `Square` is taken by no clause only because `Sqare` is misspelt, and the build says the misspelling alone
+-- source: ADR-0040; FR-COMP-046 "Implementation"; FINDINGS A164
+-- expect-build-error: main.ridgun:11:13 in function 'area': unknown constructor 'Sqare' in pattern]
+
+type Shape = Circle Int | Square Int
+
+fn :: area Shape => Int
+      area (Circle r) =  r
+      area (Sqare s) =  s
+
+fn :: main => ()
+      main =  echo (area (Circle 2))

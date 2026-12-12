@@ -457,6 +457,8 @@ define void @rg_no_builtin(i64 %id) noreturn {
   unreachable
 }
 
+declare i64 @__rg_rt_gt_conv(i64, i64, i64)
+
 define i64 @__rg_rt_builtin(i64 %id, i64 %slots, i64 %n) {
 entry:
   switch i64 %id, label %none [ i64 5, label %live
@@ -484,7 +486,20 @@ entry:
                                 i64 171, label %list_len
                                 i64 172, label %list_nth_or
                                 i64 173, label %list_last_or
-                                i64 174, label %list_drop ]
+                                i64 174, label %list_drop
+                                i64 175, label %gt_conv
+                                i64 176, label %gt_conv
+                                i64 177, label %gt_conv
+                                i64 178, label %gt_conv
+                                i64 179, label %gt_conv
+                                i64 180, label %gt_conv ]
+; The conversions between Lists and tensors, mode id - 175 of `__rg_rt_gt_conv`; the value is
+; borrowed (`NGtConv` of an x86-64 image with this runtime, `x86 mark ir builtin`).
+gt_conv:
+  %gv = call i64 @rg_ld(i64 %slots)
+  %gm = sub i64 %id, 175
+  %gr = call i64 @__rg_rt_gt_conv(i64 %gv, i64 %gm, i64 0)
+  ret i64 %gr
 live:
   %lv = call i64 @rg_live_total()
   %lr = call i64 @rg_int(i64 %lv)

@@ -1,0 +1,28 @@
+-- @tests TS-COMP-020
+-- aspect: neighbours, result
+-- case: a pattern of a tensor takes the tensor whatever the kind of its elements and wherever it was made: a literal of Reals, of Ints, a fill, a row of a table, the element-wise result of a call; the kind kept in the tag word of 1.1.56 is not part of the test of the type
+-- source: FR-COMP-020 points 3 and 10; FINDINGS A52
+-- expect-output:
+--   2
+--   3
+--   2
+--   3
+--   4
+
+fn :: count of Tensor[Real * n] => Int
+      count of (Tensor[Real * n] v) =  n
+
+fn :: count ints Tensor[Int * n] => Int
+      count ints (Tensor[Int * n] v) =  n
+
+fn :: twice Tensor[Real * n] => Tensor[Real * n]
+      twice a =  a_i + a_i
+
+fn :: main => ()
+      main =
+        echo (count of (Tensor [1.5, 2.5]))
+        echo (count ints (Tensor [1, 2, 3]))
+        echo (count of (Tensor[Real * 2] with 0.5))
+        m = Tensor [[1.5, 2.5, 3.5], [4.5, 5.5, 6.5]]
+        echo (count of m[1])
+        echo (count of (twice (Tensor [1.0, 2.0, 3.0, 4.0])))

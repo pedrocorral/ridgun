@@ -1,0 +1,18 @@
+-- @tests TS-COMP-046
+-- aspect: result, neighbours
+-- case: a type of the program named like a built-in one (`type Maybe = Box Int | NoBox`) is covered by its own constructors: alternatives that write only `Box n` leave `NoBox`, and the error names `NoBox`, not a constructor of the built-in `Maybe`; the alternatives on `Some 3` in the same program are those of the built-in type and cover it
+-- source: ADR-0040; ADR-0033 rule 2; FINDINGS A164
+-- expect-build-error: in function 'unbox': the alternatives do not take every value: no alternative takes 'NoBox'
+
+type Maybe = Box Int | NoBox
+
+fn :: unbox Maybe => Int
+      unbox m =  m ->
+        | Box n => n
+
+fn :: main => ()
+      main =
+        k = (Some 3) ->
+          | Some j => j
+          | Nothing => 0
+        echo (unbox (Box 4)) k

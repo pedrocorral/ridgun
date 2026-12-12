@@ -36,6 +36,8 @@ import fuse
 
 import infer
 
+import cover
+
 -- What the checker knows of the whole program: the declared types, for each name the set of the
 -- types it embeds (`decls of tdefs`); the entries of the type names (`typedef name map`); the lifted
 -- functions by name, with their clauses (`lifted clause map`). Made once per program.
@@ -46,46 +48,62 @@ import infer
 -- sets`); the set `info` of what holds a mutable value (`mutable info of`). What is asked by name is
 -- a set (ADR-0018 note of 1.1.51; up to 1.1.50 the textless types and `info` were lists, and `info`
 -- a binding `__mutable__` made into a list again at each call of the body).
-type RTcProg = TcProg (RNameMap (RNameMap Bool)) (RNameMap String) (RNameMap [RFnCase]) (RNameMap [String]) (RNameMap Bool) IUnions (RNameMap [[RType]]) (RNameMap (RNameMap Bool)) (RNameMap Bool)
+type RTcProg = TcProg (RNameMap (RNameMap Bool)) (RNameMap String) (RNameMap [RFnCase]) (RNameMap [String]) (RNameMap Bool) IUnions (RNameMap [[RType]]) (RNameMap (RNameMap Bool)) (RNameMap Bool) (RNameMap [RTypeBind])
 
 -- The checker's environment in the body of a function: the signatures of the names it refers to,
 -- and what it knows of the program. Every place two types meet reads the table of declared types
 -- through it (`agree`), and a binding whose type is open walks the statements after it with it
 -- (`learned type`) (ADR-0029 step 5, TASK-0116).
-type RTcEnv = TcEnv (RNameMap [RTypeBind]) RTcProg
+-- The binds of the functions a function uses, the program, and the locals in scope whose value read
+-- a mutable one when they were bound (a closure that captured it, a List of such closures: `taint
+-- mark`). Up to 1.1.55 the last were binds of the map of the locals under the key `__mutfn__:<name>`
+-- (FINDINGS E37); a set of their own keeps the scope of the block, since the environment goes down
+-- into what the block holds and does not come back up.
+type RTcEnv = TcEnv (RNameMap [RTypeBind]) RTcProg (RNameMap Bool)
 
 fn :: env binds RTcEnv => RNameMap [RTypeBind]
-      env binds (TcEnv b _) =  b
+      env binds (TcEnv b _ _) =  b
+
+fn :: env tainted RTcEnv => RNameMap Bool
+      env tainted (TcEnv _ _ t) =  t
+
+fn :: env with taint RTcEnv String => RTcEnv
+      env with taint (TcEnv b p t) name =  TcEnv b p (name set add t name)
 
 fn :: env decls RTcEnv => RNameMap (RNameMap Bool)
-      env decls (TcEnv _ (TcProg d _ _ _ _ _ _ _ _)) =  d
+      env decls (TcEnv _ (TcProg d _ _ _ _ _ _ _ _ _) _) =  d
 
 fn :: env tnames RTcEnv => RNameMap String
-      env tnames (TcEnv _ (TcProg _ t _ _ _ _ _ _ _)) =  t
+      env tnames (TcEnv _ (TcProg _ t _ _ _ _ _ _ _ _) _) =  t
 
 fn :: env lifted RTcEnv => RNameMap [RFnCase]
-      env lifted (TcEnv _ (TcProg _ _ l _ _ _ _ _ _)) =  l
+      env lifted (TcEnv _ (TcProg _ _ l _ _ _ _ _ _ _) _) =  l
 
 fn :: env ctor types RTcEnv => RNameMap [String]
-      env ctor types (TcEnv _ (TcProg _ _ _ c _ _ _ _ _)) =  c
+      env ctor types (TcEnv _ (TcProg _ _ _ c _ _ _ _ _ _) _) =  c
 
 fn :: env textless RTcEnv => RNameMap Bool
-      env textless (TcEnv _ (TcProg _ _ _ _ x _ _ _ _)) =  x
+      env textless (TcEnv _ (TcProg _ _ _ _ x _ _ _ _ _) _) =  x
 
 fn :: env unions RTcEnv => IUnions
-      env unions (TcEnv _ (TcProg _ _ _ _ _ u _ _ _)) =  u
+      env unions (TcEnv _ (TcProg _ _ _ _ _ u _ _ _ _) _) =  u
 
 -- For each constructor, the set of the types that declare it (`ctor type sets`).
 fn :: env ctor type sets RTcEnv => RNameMap (RNameMap Bool)
-      env ctor type sets (TcEnv _ (TcProg _ _ _ _ _ _ _ s _)) =  s
+      env ctor type sets (TcEnv _ (TcProg _ _ _ _ _ _ _ s _ _) _) =  s
 
 -- What holds a mutable value (`mutable info of`): an empty set for a program without `mut` fields.
 fn :: env mutable info RTcEnv => RNameMap Bool
-      env mutable info (TcEnv _ (TcProg _ _ _ _ _ _ _ _ i)) =  i
+      env mutable info (TcEnv _ (TcProg _ _ _ _ _ _ _ _ i _) _) =  i
+
+-- The `mut` fields of the records, by the name of the field (FR-COMP-037): the binds `s.f = e`
+-- looks for.
+fn :: env writable binds of RTcEnv String => [RTypeBind]
+      env writable binds of (TcEnv _ (TcProg _ _ _ _ _ _ _ _ _ w) _) k =  tbind map get w k
 
 -- The argument types of the constructors of each declared type (`ctor args of types`).
 fn :: env ctor args RTcEnv => RNameMap [[RType]]
-      env ctor args (TcEnv _ (TcProg _ _ _ _ _ _ a _ _)) =  a
+      env ctor args (TcEnv _ (TcProg _ _ _ _ _ _ a _ _ _) _) =  a
 
 -- The argument types of the constructors of each declared type, from the bindings of the program:
 -- what a type holds is read from its declaration, whatever names a function uses (FINDINGS A149).
@@ -694,6 +712,7 @@ fn :: rtype to str RType              => String
       rtype to str (TyVar name) =  name
       rtype to str TyUnknown =  "an unknown type"
       rtype to str (TyOneOf (t:_)) =  rtype to str t
+      rtype to str (TyOneOf []) =  rtype to str TyUnknown
       rtype to str (TyCon name args) =  name + (rtype args text args)
 -- The arguments of a named type as the source writes them, each after a space.
 fn :: rtype args text [RType] => String
@@ -799,14 +818,14 @@ fn :: put base field bind String RType RType (RNameMap [RTypeBind]) => RNameMap 
 
 fn :: put writable base field bind String RType RType (RNameMap [RTypeBind]) => RNameMap [RTypeBind]
       put writable base field bind fname adt_ty fty fns =
-        | str contains fname "." => put type bind fns ("__mut__:" + (ident base name fname)) (TyFun [adt_ty] fty)
+        | str contains fname "." => put type bind fns (ident base name fname) (TyFun [adt_ty] fty)
         | otherwise => fns
 
--- A `mut` field leaves a second bind, `__mut__:<field>`, that `s.f = e` looks for (FR-COMP-037).
+-- A `mut` field leaves a bind in the map of the writable fields, that `s.f = e` looks for (FR-COMP-037).
 fn :: put writable field bind String Bool RType RType (RNameMap [RTypeBind]) => RNameMap [RTypeBind]
       put writable field bind _ False _ _ fns = fns
       put writable field bind fname True adt_ty fty fns =
-        fns1 = put type bind fns ("__mut__:" + fname) (TyFun [adt_ty] fty)
+        fns1 = put type bind fns fname (TyFun [adt_ty] fty)
         put writable base field bind fname adt_ty fty fns1
 
 -- The getters of the fields, with the types `collect field types` parsed for the constructor.
@@ -815,8 +834,22 @@ fn :: register field accessors [RField] [RType] RType (RNameMap [RTypeBind]) => 
       register field accessors _ [] _ fns = fns
       register field accessors ((TypeField fname _ fmut):fs) (fty:ftys) adt_ty fns =
         fns1 = put type bind fns fname (TyFun [adt_ty] fty)
-        fns2 = put base field bind fname adt_ty fty fns1
-        register field accessors fs ftys adt_ty (put writable field bind fname fmut adt_ty fty fns2)
+        register field accessors fs ftys adt_ty (put base field bind fname adt_ty fty fns1)
+
+-- The `mut` fields of the records of the program, in a map of their own (FINDINGS E37): the binds
+-- `s.f = e` looks for. Up to 1.1.55 they were binds of the map of the functions, under the key
+-- `__mut__:<field>`, so the check of each function had to name that key among the names it uses.
+fn :: writable field list (RNameMap String) [RTypeDef] [RTypeParts] (RNameMap [RTypeBind]) => RNameMap [RTypeBind]
+      writable field list _ [] _ w =  w
+      writable field list _ _ [] w =  w
+      writable field list tnames ((TypeDef name tdps _ fields):ts) ((TypeParts _ _ fts):ps) w =
+        writable field list tnames ts ps (writable fields of fields fts (declared type of tnames name tdps) w)
+
+fn :: writable fields of [RField] [RType] RType (RNameMap [RTypeBind]) => RNameMap [RTypeBind]
+      writable fields of [] _ _ w =  w
+      writable fields of _ [] _ w =  w
+      writable fields of ((TypeField fname _ fmut):fs) (fty:ftys) adt_ty w =
+        writable fields of fs ftys adt_ty (put writable field bind fname fmut adt_ty fty w)
 
 fn :: register record helpers String RType [RField] [RType] ((RNameMap [RTypeBind]), (RNameMap [RTypeBind])) => (RNameMap [RTypeBind]) (RNameMap [RTypeBind])
       register record helpers name adt_ty fields ctor_arg_tys (locals, fns) =
@@ -1395,8 +1428,7 @@ fn :: tc refs expr RExpr (RNameMap Bool) [String] => (RNameMap Bool) [String]
         r1 = tc refs expr base_e seen acc
         tc refs rec args rest_args (tc fst set r1) (tc snd list r1)
       tc refs expr (ECall "__field_put__" (base_e:(EStr fname):rest_args)) seen acc =
-        r0 = tc add ref ("__mut__:" + fname) seen acc
-        r1 = tc refs expr base_e (tc fst set r0) (tc snd list r0)
+        r1 = tc refs expr base_e seen acc
         tc refs rec args ([EStr fname] :: rest_args) (tc fst set r1) (tc snd list r1)
       tc refs expr (ECall callee args) seen acc =
         r1 = tc add ref callee seen acc
@@ -2445,7 +2477,7 @@ fn :: field put writable errors RType String String [RTypeError] (Bool, RType) =
 fn :: check field put (RType, [RTypeError]) String (RType, [RTypeError]) String RTcEnv => RType [RTypeError]
       check field put (base_ty, base_errs) fname v_res fn_name env =
         f_errs = check one record field env base_ty fname v_res fn_name (lookup record field for type env (env binds of env fname) fname base_ty)
-        m_errs = field put writable errors base_ty fname fn_name f_errs (lookup record field for type env (env binds of env ("__mut__:" + fname)) ("__mut__:" + fname) base_ty)
+        m_errs = field put writable errors base_ty fname fn_name f_errs (lookup record field for type env (env writable binds of env fname) fname base_ty)
         (TyUnit, base_errs :: f_errs :: m_errs)
 
 fn :: typed tensor result String (RType, [RTypeError]) => RType [RTypeError]
@@ -2550,50 +2582,50 @@ fn :: syntax error where String String => String
 fn :: is any found (Bool, RType) => Bool
       is any found (f, _) =  f
 
-fn :: var taint String (RNameMap [RTypeBind]) (RNameMap Bool) => String
-      var taint v locals info =
-        | is any found (scope lookup locals ("__mutfn__:" + v)) => v
+fn :: var taint String (RNameMap [RTypeBind]) (RNameMap Bool) (RNameMap Bool) => String
+      var taint v locals info tainted =
+        | name set has tainted v => v
         | otherwise => (scope lookup locals v) ->
           | (True, t) and (rtype mutable t info) => v
           | otherwise => ""
 
-fn :: taint of list [RExpr] (RNameMap [RTypeBind]) (RNameMap Bool) => String
-      taint of list [] _ _ =  ""
-      taint of list (e:es) locals info =  taint first (taint of e locals info) es locals info
+fn :: taint of list [RExpr] (RNameMap [RTypeBind]) (RNameMap Bool) (RNameMap Bool) => String
+      taint of list [] _ _ _ =  ""
+      taint of list (e:es) locals info tainted =  taint first (taint of e locals info tainted) es locals info tainted
 
-fn :: taint first String [RExpr] (RNameMap [RTypeBind]) (RNameMap Bool) => String
-      taint first "" args locals info =  taint of list args locals info
-      taint first t _ _ _ =  t
+fn :: taint first String [RExpr] (RNameMap [RTypeBind]) (RNameMap Bool) (RNameMap Bool) => String
+      taint first "" args locals info tainted =  taint of list args locals info tainted
+      taint first t _ _ _ _ =  t
 
 -- ── The checks ──
 -- A name in scope that holds a mutable value: a local of a mutable type, or a local marked when its
 -- value read one (a closure that captured it, a list of such closures).
-fn :: taint of RExpr (RNameMap [RTypeBind]) (RNameMap Bool) => String
-      taint of (EVar v) locals info =  var taint v locals info
-      taint of (ECall g args) locals info =  taint first (var taint g locals info) args locals info
-      taint of e locals info =  taint of list (expr kids e) locals info
+fn :: taint of RExpr (RNameMap [RTypeBind]) (RNameMap Bool) (RNameMap Bool) => String
+      taint of (EVar v) locals info tainted =  var taint v locals info tainted
+      taint of (ECall g args) locals info tainted =  taint first (var taint g locals info tainted) args locals info tainted
+      taint of e locals info tainted =  taint of list (expr kids e) locals info tainted
 
 fn :: nth rtype [RType] Int => RType
       nth rtype (t:_) 0 =  t
       nth rtype (_:ts) i =  nth rtype ts (i - 1)
       nth rtype [] _ =  TyUnit
 
-fn :: thread arg errs String RExpr RType String (RNameMap [RTypeBind]) (RNameMap Bool) Int => [RTypeError]
-      thread arg errs callee a ty fn_name locals info j =
+fn :: thread arg errs String RExpr RType String (RNameMap [RTypeBind]) (RNameMap Bool) (RNameMap Bool) Int => [RTypeError]
+      thread arg errs callee a ty fn_name locals info tainted j =
         | not (is thread arg callee j info) => []
         | rtype mutable ty info => [TypeError fn_name ("'" + (shown fn name callee) + "' cannot take a value of type '" + (rtype to str ty) + "' to another thread: it holds a mut field (FR-COMP-037)")]
-        | (taint of a locals info) != "" => [TypeError fn_name ("'" + (shown fn name callee) + "' cannot take '" + (shown fn name (taint of a locals info)) + "' to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)")]
+        | (taint of a locals info tainted) != "" => [TypeError fn_name ("'" + (shown fn name callee) + "' cannot take '" + (shown fn name (taint of a locals info tainted)) + "' to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)")]
         | otherwise => []
 
-fn :: thread errs of String [RExpr] [RType] String (RNameMap [RTypeBind]) (RNameMap Bool) Int => [RTypeError]
-      thread errs of _ [] _ _ _ _ _ =  []
-      thread errs of callee (a:as) tys fn_name locals info j =
-        (thread arg errs callee a (nth rtype tys j) fn_name locals info j) :: (thread errs of callee as tys fn_name locals info (j + 1))
+fn :: thread errs of String [RExpr] [RType] String (RNameMap [RTypeBind]) (RNameMap Bool) (RNameMap Bool) Int => [RTypeError]
+      thread errs of _ [] _ _ _ _ _ _ =  []
+      thread errs of callee (a:as) tys fn_name locals info tainted j =
+        (thread arg errs callee a (nth rtype tys j) fn_name locals info tainted j) :: (thread errs of callee as tys fn_name locals info tainted (j + 1))
 
 fn :: with thread errs String [RExpr] ([RType], [RTypeError]) String (RNameMap [RTypeBind]) RTcEnv (RType, [RTypeError]) => RType [RTypeError]
       with thread errs callee args (tys, _) fn_name locals env (t, errs) =  (env mutable info env) ->
         | NameMapEmpty => (t, errs)
-        | info => (t, errs :: (thread errs of callee args tys fn_name locals info 0))
+        | info => (t, errs :: (thread errs of callee args tys fn_name locals info (env tainted env) 0))
 
 fn :: agent step mark String String String => RTypeError
       agent step mark fn_name key form =  TypeFact (fn_name + "|:agstep:" + key + "|" + form)
@@ -3164,6 +3196,37 @@ fn :: literal leaf count [RType] RType => Int
 -- A literal whose elements are all `Real` (also in its rows) is a
 -- `Tensor[Real]`, all `Int` a `Tensor[Int]`; other literals (empty, or
 -- with elements of an open type) keep an open element type.
+-- The dimensions of a literal: the number of its elements, then the dimensions its rows share when
+-- each is a literal List (`Tensor [[1.5, 2.5], [3.5, 4.5]]` is 2 by 2); rows that are not all literal
+-- Lists of one shape leave the dimensions unknown. Up to 1.1.55 a literal had none, so `m[1]` of a table
+-- read as an element and had the type of one (spec.md "Indexing": `row = m[0]`; FINDINGS A160).
+fn :: tensor literal dims [RExpr] => [String]
+      tensor literal dims elems =  (tensor literal row dims elems) ->
+        | Some inner => [int to str (list len elems)] :: inner
+        | Nothing => []
+
+-- The dimensions every row has: `Some []` when no element is a literal List, `Nothing` when the rows
+-- differ or only some are Lists.
+fn :: tensor literal row dims [RExpr] => Maybe [String]
+      tensor literal row dims [] =  Some []
+      tensor literal row dims ((EList xs):rest) =  same row dims (tensor literal dims xs) rest
+      tensor literal row dims (e:rest) =
+        | any literal list rest => Nothing
+        | otherwise => Some []
+
+fn :: same row dims [String] [RExpr] => Maybe [String]
+      same row dims [] _ =  Nothing
+      same row dims d [] =  Some d
+      same row dims d ((EList xs):rest) =
+        | (tensor literal dims xs) == d => same row dims d rest
+        | otherwise => Nothing
+      same row dims _ (_:_) =  Nothing
+
+fn :: any literal list [RExpr] => Bool
+      any literal list [] =  False
+      any literal list ((EList _):_) =  True
+      any literal list (_:rest) =  any literal list rest
+
 fn :: tensor literal elem [RType] => RType
       tensor literal elem tys =
         | (literal leaf count tys TyReal) > 0 and (literal leaf count tys TyInt) == 0 => TyReal
@@ -3319,15 +3382,15 @@ fn :: check seq select (RType, [RTypeError]) String String => RType [RTypeError]
       check seq select (other_ty, b_errs) _ fn_name =
         (TyUnknown, b_errs :: [TypeError fn_name ("sequence mask requires a tuple, got " + (rtype to str other_ty))])
 
-fn :: branch errs with [RExpr] String (RNameMap [RTypeBind]) (RNameMap Bool) => [RTypeError]
-      branch errs with _ _ _ NameMapEmpty =  []
-      branch errs with [] _ _ _ =  []
-      branch errs with (e:es) fn_name locals info =
-        | (taint of e locals info) != "" => [TypeError fn_name ("a '||' branch cannot take '" + (shown fn name (taint of e locals info)) + "' to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)")] :: (branch errs with es fn_name locals info)
-        | otherwise => branch errs with es fn_name locals info
+fn :: branch errs with [RExpr] String (RNameMap [RTypeBind]) (RNameMap Bool) (RNameMap Bool) => [RTypeError]
+      branch errs with _ _ _ NameMapEmpty _ =  []
+      branch errs with [] _ _ _ _ =  []
+      branch errs with (e:es) fn_name locals info tainted =
+        | (taint of e locals info tainted) != "" => [TypeError fn_name ("a '||' branch cannot take '" + (shown fn name (taint of e locals info tainted)) + "' to another thread: it holds a mut field, or captured a value that does (FR-COMP-037)")] :: (branch errs with es fn_name locals info tainted)
+        | otherwise => branch errs with es fn_name locals info tainted
 
 fn :: with branch errs [RExpr] String (RNameMap [RTypeBind]) RTcEnv (RType, [RTypeError]) => RType [RTypeError]
-      with branch errs es fn_name locals env (t, errs) =  (t, errs :: (branch errs with es fn_name locals (env mutable info env)))
+      with branch errs es fn_name locals env (t, errs) =  (t, errs :: (branch errs with es fn_name locals (env mutable info env) (env tainted env)))
 
 fn :: merge env errs [RTypeError] ((RNameMap [RTypeBind]), [RTypeError]) => (RNameMap [RTypeBind]) [RTypeError]
       merge env errs errs1 (env2, errs2) = (env2, errs1 :: errs2)
@@ -3436,15 +3499,16 @@ fn :: can hide RType => Bool
       can hide TyUnknown =  True
       can hide _ =  False
 
-fn :: taint mark with String RExpr RType (RNameMap [RTypeBind]) (RNameMap Bool) => RNameMap [RTypeBind]
-      taint mark with _ _ _ locals NameMapEmpty =  locals
-      taint mark with name val_e ty locals info =
-        | (can hide ty) and ((taint of val_e locals info) != "") => put type bind locals ("__mutfn__:" + name) TyUnit
-        | otherwise => locals
+fn :: taint mark with String RExpr RType (RNameMap [RTypeBind]) (RNameMap Bool) RTcEnv => RTcEnv
+      taint mark with _ _ _ _ NameMapEmpty env =  env
+      taint mark with name val_e ty locals info env =
+        | (can hide ty) and ((taint of val_e locals info (env tainted env)) != "") => env with taint env name
+        | otherwise => env
 
--- `v = e` where e read a mutable value and v can hold a closure: v is marked.
-fn :: taint mark String RExpr RType (RNameMap [RTypeBind]) RTcEnv => RNameMap [RTypeBind]
-      taint mark name val_e ty locals env =  taint mark with name val_e ty locals (env mutable info env)
+-- `v = e` where e read a mutable value and v can hold a closure: v is marked in the environment of
+-- the rest of the block.
+fn :: taint mark String RExpr RType (RNameMap [RTypeBind]) RTcEnv => RTcEnv
+      taint mark name val_e ty locals env =  taint mark with name val_e ty locals (env mutable info env) env
 
 -- `immuts` and `muts`: the names the block bound before, a set each, asked by name (ADR-0018 note
 -- of 1.1.50); up to 1.1.50 two lists, and a block of n statements paid n x n.
@@ -3532,14 +3596,14 @@ fn :: check block stmts scoped [RStmt] RType String (RNameMap [RTypeBind]) RTcEn
         v_ty0 = names taken type n_errs v_ty1
         v_errs = v_errs1 :: n_errs
         v_ty = learned type env locals name v_ty0 ss
-        locals1 = bind let var name v_ty (taint mark name val_e v_ty locals env)
-        more = check block stmts scoped ss v_ty fn_name locals1 env immuts (name set add muts name)
+        env1 = taint mark name val_e v_ty locals env
+        more = check block stmts scoped ss v_ty fn_name (bind let var name v_ty locals) env1 immuts (name set add muts name)
         prepend type errs (v_errs :: (tensor elem info fn_name name v_ty)) more
       check block stmts scoped ((StmtLet name val_e):ss) _ fn_name locals env immuts muts =
         v_ty0, v_errs = with tensor name errs name fn_name locals (check expr val_e fn_name locals env)
         v_ty = learned type env locals name v_ty0 ss
-        locals1 = bind let var name v_ty (taint mark name val_e v_ty locals env)
-        more = check block stmts scoped ss v_ty fn_name locals1 env (name set add immuts name) muts
+        env1 = taint mark name val_e v_ty locals env
+        more = check block stmts scoped ss v_ty fn_name (bind let var name v_ty locals) env1 (name set add immuts name) muts
         prepend type errs (v_errs :: (check immut reassign name fn_name immuts muts) :: (tensor elem info fn_name name v_ty)) more
       check block stmts scoped ((StmtExpr e):ss) _ fn_name locals env immuts muts =
         e_res = check expr e fn_name locals env
@@ -3757,7 +3821,7 @@ fn :: check expr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError
       check expr (ETensor elems) fn_name locals env =
         args_res = check expr list elems fn_name locals env
         tys = fst list tys args_res
-        (TyTensor (tensor literal elem tys) [], (snd list errs args_res) :: (tensor literal errs tys fn_name) :: (tensor literal mix errs tys fn_name))
+        (TyTensor (tensor literal elem tys) (tensor literal dims elems), (snd list errs args_res) :: (tensor literal errs tys fn_name) :: (tensor literal mix errs tys fn_name))
       check expr (EIndex base idxs) fn_name locals env =
         b_res = check expr base fn_name locals env
         i_res = check expr list idxs fn_name locals env
@@ -3823,7 +3887,7 @@ fn :: check function typed RTcProg String [RType] RType [RFnCase] (RNameMap [RTy
         refs = tc snd list (tc refs cases cases NameMapEmpty [])
         loc_binds = scope of refs refs lmap NameMapEmpty
         fn_binds = scope of refs refs fmap NameMapEmpty
-        check fn cases cases name param_tys ret_ty 0 loc_binds (TcEnv fn_binds tprog)
+        check fn cases cases name param_tys ret_ty 0 loc_binds (TcEnv fn_binds tprog NameMapEmpty)
 
 fn :: check one function RTcProg RSigFn (RNameMap [RTypeBind]) (RNameMap [RTypeBind]) => [RTypeError]
       check one function tprog (SigFn (FnDef name param_strs ret_str cases) param_tys ret_ty) lmap fmap =
@@ -3943,14 +4007,14 @@ fn :: errors in holders (RNameMap String) [RTypeError] => [RTypeError]
         | TypeError f msg and str starts with f "__rg_lambda_" => TypeError (program holder holders f 1000) msg
         | otherwise => e)
 
-fn :: typecheck with typedef env (RNameMap String) RProgram [RTypeParts] [RFnDef] ((RNameMap [RTypeBind]), (RNameMap [RTypeBind])) => [RTypeError]
-      typecheck with typedef env tnames prog parts fdefs (locals, fns00) =
+fn :: typecheck with typedef env (RNameMap String) RProgram [RTypeParts] [RFnDef] (RNameMap [RTypeBind]) ((RNameMap [RTypeBind]), (RNameMap [RTypeBind])) => [RTypeError]
+      typecheck with typedef env tnames prog parts fdefs writable (locals, fns00) =
         dup_errs = check duplicate fndefs fdefs
         decls = program decls prog
         lifted = lifted clause map fdefs NameMapEmpty
         info = mutable info of tnames prog parts fdefs
         ctor_types = program ctor types prog
-        tprog = TcProg decls tnames lifted ctor_types (textless type names ((builtin typedefs) :: (program typedefs prog)) parts) (program unions tnames prog) (ctor args of types fns00 NameMapEmpty) (ctor type sets ctor_types NameMapEmpty) info
+        tprog = TcProg decls tnames lifted ctor_types (textless type names ((builtin typedefs) :: (program typedefs prog)) parts) (program unions tnames prog) (ctor args of types fns00 NameMapEmpty) (ctor type sets ctor_types NameMapEmpty) info writable
         sfns = fdefs map (f => sig fn of tnames f)
         fns1 = register fndef sigs sfns fns00
         -- each tree is built once, as the types are registered: the pass over the lambdas and the
@@ -3963,12 +4027,151 @@ fn :: typecheck with typedef env (RNameMap String) RProgram [RTypeParts] [RFnDef
         fmap = put lifted binds fmap1 (inferred binds inferred)
         ty_errs0 = check all functions acc tprog (sfns filter (sf => not (is lambda fndef (sig fn def sf)))) lmap fmap []
         lam_errs = check lifted functions tprog (sfns filter (sf => is lambda fndef (sig fn def sf))) lmap fmap []
-        ty_errs = errors in holders (lambda holders fdefs NameMapEmpty) (ty_errs0 :: (inferred errors inferred) :: lam_errs)
+        holders = lambda holders fdefs NameMapEmpty
+        held_errs = errors in holders holders (ty_errs0 :: (inferred errors inferred) :: lam_errs)
+        erred = cover erred fns holders fdefs (cover erred names held_errs NameMapEmpty)
+        tdmap = typedef map ((builtin typedefs) :: (program typedefs prog)) NameMapEmpty
+        td_errs = union errs tdmap (program typedefs prog) (typedef type errs tnames tdmap (program typedefs prog) [])
+        cov_all = (errors in holders holders (cover errs (cover table of ((builtin typedefs) :: (program typedefs prog)) parts) ctor_types sfns fmap [])) filter (e => cover kept erred e)
+        cov_errs = cover when declared (cover declarations read fdefs td_errs) cov_all
+        ty_errs = held_errs :: cov_errs
         an_errs = convert analysis errors (analyze program errors prog)
         idem_errs = idem mutable errs sfns (fndef name set fdefs NameMapEmpty) info
-        tdmap = typedef map ((builtin typedefs) :: (program typedefs prog)) NameMapEmpty
-        sig_errs = signature errs of fdefs tnames tdmap fdefs (union errs tdmap (program typedefs prog) (typedef type errs tnames tdmap (program typedefs prog) []))
+        sig_errs = signature errs of fdefs tnames tdmap fdefs td_errs
         sig_errs :: dup_errs :: ty_errs :: an_errs :: idem_errs :: (dropped value errs fdefs)
+
+-- ── The clauses and the alternatives cover every value (ADR-0040, FR-COMP-046) ──
+-- Each function, and each function the alternatives were lifted to, is read with the types of its
+-- parameters: those of its signature, or those the walk of its callers found for a lifted one (ADR-0029
+-- step 2). A value no clause takes stops the build, held by the function (`errors in holders` gives
+-- the alternatives to the function that holds them) at the place of the declaration, or for
+-- alternatives at the first constructor they write (cover.ridgun).
+fn :: cover errs (RNameMap RCovType) (RNameMap [String]) [RSigFn] (RNameMap [RTypeBind]) [RTypeError] => [RTypeError]
+      cover errs _ _ [] _ acc =  acc
+      cover errs tab owners ((SigFn (FnDef name ps r cases) ptys rty):fs) fmap acc =
+        cover errs tab owners fs fmap (acc :: (cover fn errs tab owners name (cover param types name ptys fmap) cases))
+
+-- The functions with another error, by the function of the program that holds them: what the other
+-- checks found, and what could not be read (`cover fn unread`). Their coverage is checked once they
+-- build without it (FR-COMP-046 "Implementation").
+fn :: cover erred names [RTypeError] (RNameMap Bool) => RNameMap Bool
+      cover erred names [] acc =  acc
+      cover erred names ((TypeError f _):es) acc =  cover erred names es (name set add acc f)
+      cover erred names (_:es) acc =  cover erred names es acc
+
+fn :: cover erred fns (RNameMap String) [RFnDef] (RNameMap Bool) => RNameMap Bool
+      cover erred fns _ [] acc =  acc
+      cover erred fns holders ((FnDef name ps r cases):fs) acc =
+        | cover fn unread (FnDef name ps r cases) => cover erred fns holders fs (name set add acc (program holder holders name 1000))
+        | otherwise => cover erred fns holders fs acc
+
+-- The constructors of the types are those declared: a declaration that could not be read or was
+-- refused (`__syntax_error__`, an `expand type` of another module's opaque type), or an error of a type
+-- declaration, may add or drop one, and the values "no clause takes" would follow from that fault.
+-- The check waits until the declarations are read (FR-COMP-046 "Implementation").
+fn :: cover declarations read [RFnDef] [RTypeError] => Bool
+      cover declarations read fdefs [] =  not (cover any unread decl fdefs)
+      cover declarations read _ _ =  False
+
+fn :: cover any unread decl [RFnDef] => Bool
+      cover any unread decl [] =  False
+      cover any unread decl ((FnDef "__syntax_error__" _ _ _):_) =  True
+      cover any unread decl (_:fs) =  cover any unread decl fs
+
+fn :: cover when declared Bool [RTypeError] => [RTypeError]
+      cover when declared True errs =  errs
+      cover when declared False _ =  []
+
+fn :: cover kept (RNameMap Bool) RTypeError => Bool
+      cover kept erred (TypeError f _) =  not (name set has erred f)
+      cover kept _ _ =  True
+
+fn :: cover param types String [RType] (RNameMap [RTypeBind]) => [RType]
+      cover param types name ptys fmap =
+        | str starts with name "__rg_lambda_" => (bound rtype (lookup type bind (tbind map get fmap name) name)) ->
+          | TyFun pts _ => pts map (t => variadic list t)
+          | otherwise => []
+        | otherwise => ptys map (t => variadic list t)
+
+fn :: cover fn errs (RNameMap RCovType) (RNameMap [String]) String [RType] [RFnCase] => [RTypeError]
+      cover fn errs tab owners name tys cases =  (cover clauses missing tab owners tys cases) ->
+        | Nothing => []
+        | Some w and str starts with name "__rg_lambda_" => [TypeError name (cover at (cover place cases) (cover alternatives message (list drop w (cover captured cases 0))))]
+        | Some w => [TypeError name (cover clauses message w)]
+
+fn :: cover at String String => String
+      cover at "" msg =  msg
+      cover at place msg =  "at " + place + ": " + msg
+
+-- The constructors of every declared type, built-in or of the program, by its name: those of its
+-- variants, or its name for a record; a union has its own and those of every type it reaches, each
+-- name once (FR-COMP-045 point 5); a member type without constructors (`Int`) is one constructor of
+-- the union, written `(Int n)`. A type without constructors (`Channel`) has values without end.
+fn :: cover table of [RTypeDef] [RTypeParts] => RNameMap RCovType
+      cover table of tdefs parts =
+        own = cover own table tdefs parts NameMapEmpty
+        cover union table tdefs (typedef map tdefs NameMapEmpty) own own
+
+fn :: cover own table [RTypeDef] [RTypeParts] (RNameMap RCovType) => RNameMap RCovType
+      cover own table ((TypeDef n tps vs fs):ds) ((TypeParts _ vtys ftys):ps) acc =
+        ct = CovType tps (cover own ctors n vs vtys ftys)
+        cover own table ds ps (cover ctor keys (cover table put acc n ct) ct (cover own ctors n vs vtys ftys))
+      cover own table _ _ acc =  acc
+
+-- Each constructor names the type that declares it, under `of:<constructor>`: the program's after the
+-- built-in ones, so a constructor of the program hides a built-in one of its name (ADR-0033 rule 2).
+fn :: cover ctor keys (RNameMap RCovType) RCovType [RCovCtor] => RNameMap RCovType
+      cover ctor keys acc _ [] =  acc
+      cover ctor keys acc ct ((CovCtor c _):cs) =  cover ctor keys (name map put acc ("of:" + c) ct) ct cs
+
+fn :: cover own ctors String [RVariant] [[RType]] [RType] => [RCovCtor]
+      cover own ctors _ [] _ [] =  []
+      cover own ctors n [] _ ftys =  [CovCtor (ident base name n) ftys]
+      cover own ctors _ vs vtys _ =  cover variant ctors vs vtys
+
+fn :: cover variant ctors [RVariant] [[RType]] => [RCovCtor]
+      cover variant ctors ((TypeVariant c _):vs) (tys:vtys) =  [CovCtor (ident base name c) tys] :: (cover variant ctors vs vtys)
+      cover variant ctors ((TypeMember _):vs) (_:vtys) =  cover variant ctors vs vtys
+      cover variant ctors _ _ =  []
+
+-- A type is found by the name the program gives it and by its name without its module, the first
+-- declared with that name.
+fn :: cover table put (RNameMap RCovType) String RCovType => RNameMap RCovType
+      cover table put acc n ct =
+        base = ident base name n
+        acc1 = name map put acc n ct
+        | base == n => acc1
+        | cover type empty (name map get acc1 base (CovType [] [])) => name map put acc1 base ct
+        | otherwise => acc1
+
+fn :: cover type empty RCovType => Bool
+      cover type empty (CovType [] []) =  True
+      cover type empty _ =  False
+
+fn :: cover union table [RTypeDef] (RNameMap RTypeDef) (RNameMap RCovType) (RNameMap RCovType) => RNameMap RCovType
+      cover union table [] _ _ acc =  acc
+      cover union table ((TypeDef n tps vs fs):ds) tdmap own acc =
+        | (direct members vs) == [] => cover union table ds tdmap own acc
+        | otherwise =>
+          reached = reached members (direct members vs) tdmap (name set add NameMapEmpty n) []
+          own_cs = (cover type named own n) -> (| CovType _ cs => cs)
+          cs = cover unique ctors (own_cs :: (cover member ctors reached tdmap own)) NameMapEmpty []
+          cover union table ds tdmap own (cover table put acc n (CovType tps cs))
+
+fn :: cover member ctors [String] (RNameMap RTypeDef) (RNameMap RCovType) => [RCovCtor]
+      cover member ctors [] _ _ =  []
+      cover member ctors (m:ms) tdmap own =
+        mine = (cover type named own m) -> (| CovType _ cs => cs)
+        rest = cover member ctors ms tdmap own
+        | mine != [] => mine :: rest
+        | (members of named m tdmap) != [] => rest
+        | otherwise => [CovCtor (ident base name m) [TyUnknown]] :: rest
+
+fn :: cover unique ctors [RCovCtor] (RNameMap Bool) [RCovCtor] => [RCovCtor]
+      cover unique ctors [] _ acc =  list reverse acc
+      cover unique ctors ((CovCtor c fts):cs) seen acc =
+        | name set has seen c => cover unique ctors cs seen acc
+        | otherwise => cover unique ctors cs (name set add seen c) ([CovCtor c fts] :: acc)
 
 -- Every name of a type in a signature is a type: one capital letter (a type variable), a built-in type
 -- (`is builtin type`), or a declared one, the program's and the built-in ones with constructors
@@ -4240,9 +4443,11 @@ fn :: typecheck program found RProgram => [RTypeError]
         all_tdefs = (builtin typedefs) :: tdefs
         tnames = typedef name map (collect typedef names all_tdefs) NameMapEmpty
         parts = all_tdefs map (d => type parts of tnames d)
-        env_pair = register typedef list tnames ((builtin typedefs hidden by tdefs) :: tdefs) parts (build tbind map builtin value types) (build tbind map (builtin fn types))
+        reg_tdefs = (builtin typedefs hidden by tdefs) :: tdefs
+        env_pair = register typedef list tnames reg_tdefs parts (build tbind map builtin value types) (build tbind map (builtin fn types))
+        writable = writable field list tnames reg_tdefs parts NameMapEmpty
         places = decl place map dp NameMapEmpty
-        (typecheck with typedef env tnames (Program fdefs tdefs dp) parts fdefs env_pair) map (e => at declaration places e)
+        (typecheck with typedef env tnames (Program fdefs tdefs dp) parts fdefs writable env_pair) map (e => at declaration places e)
 
 -- The built-in types, with each constructor that a type of the program also has bound by its spelling
 -- with its type only (`Timeout.Timeout`, `Result.Ok`): the program's hides the built-in one, which the

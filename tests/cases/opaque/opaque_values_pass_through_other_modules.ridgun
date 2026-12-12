@@ -17,6 +17,7 @@ fn :: sign in String => TenantScope
 
 fn :: scope tenant TenantScope => String
       scope tenant (UnsafeTenantScope t) =  t
+      scope tenant Everyone =  "*"
 
 fn :: open session String TenantScope => Session
       open session u scope =  Session u scope

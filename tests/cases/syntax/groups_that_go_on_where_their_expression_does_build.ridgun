@@ -25,6 +25,7 @@ fn :: sum pair (Int, Int) => Int
 fn :: head plus ([Int], Maybe Int) => Int
       head plus ((h:_), (Some k)) =  h + k
       head plus (_, Nothing) =  0
+      head plus ([], (Some k)) =  k
 
 fn :: count Tensor[Int * 3] => Int
       count t =  t_(0) + t_(1) + t_(2)

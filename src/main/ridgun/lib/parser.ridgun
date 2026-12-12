@@ -59,10 +59,17 @@ type RScopedFn = ScopedFn RScope RFnDef [Bool] [RToken]
 type RScopedType = ScopedType RScope Bool RTypeDef [RToken]
 
 type RModAlias = ModAlias String String
--- The aliases of the program by name (`add alias unique`): each name with its values in the order they
--- were added, and the set of the pairs (`<name>\n<value>`), so that a pair is added once (ADR-0018). Up
--- to 1.1.50 they were one list of pairs that every question walked (FINDINGS A144).
-type RAliasTable = AliasTable (RNameMap [String]) (RNameMap Bool)
+-- One relation of names to values (`add rel unique`): each name with its values in the order they were
+-- added, and the set of the pairs (`<name>\n<value>`), so that a pair is added once (ADR-0018). Up to
+-- 1.1.50 the aliases were one list of pairs that every question walked (FINDINGS A144).
+type RAliasRel = AliasRel (RNameMap [String]) (RNameMap Bool)
+
+-- The relations of the modules of the program, one for each (FINDINGS E37): the aliases (`<file>.<name>`
+-- to a module), the modules each file imports, the modules each module exports, and the module an
+-- import of a spec brings in a file (`<file>\n<spec module>`). Up to 1.1.55 the last three shared the map
+-- of the aliases, told apart by a prefix of the key (`__imp__:`, `__exp__:`, `__spec__:`), so every walk
+-- of the aliases also met them.
+type RAliasTable = AliasTable RAliasRel RAliasRel RAliasRel RAliasRel
 
 type RModCtx = ModCtx [String] [String] [String] (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap String) (RNameMap RPrepWord) (RNameMap String) RDeclEntries
 
@@ -288,10 +295,11 @@ fn :: closes lambda head [RToken] Int Bool => Bool
       closes lambda head _ 0 _ =  False
       closes lambda head rest d has_p =  is lambda head rest (d - 1) has_p
 
--- A token that may stand in the parameters of a lambda as written: a word, a literal, a `:` or a `-`
--- of a pattern. Which of them a lambda takes is said by `parse lambda expr`.
+-- A token that may stand in the parameters of a lambda as written: a name (`name of token`, so `with`
+-- too: up to 1.1.55 this reader took a word only, and `(with => with + 1)` was no lambda, FINDINGS
+-- A162), a literal, a `:` or a `-` of a pattern. Which of them a lambda takes is said by
+-- `parse lambda expr`.
 fn :: is lambda param token RToken => Bool
-      is lambda param token (TokIdent _) =  True
       is lambda param token (TokInt _) =  True
       is lambda param token (TokReal _) =  True
       is lambda param token (TokStr _) =  True
@@ -300,7 +308,7 @@ fn :: is lambda param token RToken => Bool
       is lambda param token TokFalse =  True
       is lambda param token TokColon =  True
       is lambda param token TokMinus =  True
-      is lambda param token t =  is keyword everywhere t
+      is lambda param token t =  (name of token t) != "" or (is keyword everywhere t)
 
 fn :: lambda param message => String
       lambda param message =  "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | _ => ...)'; a function type '(A => B)' is written in a signature"
@@ -1020,7 +1028,9 @@ fn :: finish tensor alloc with String [RExpr] (RExpr, [RToken]) => RExpr [RToken
         | tensor elem type ok elem_ty => (ECall ":typed-tensor:" [EStr elem_ty, ECall ":tensor-with:" ([v] :: dims)], rest)
         | otherwise => (ECall ":typed-tensor:" [EStr elem_ty, ECall ":gt-new:" ([v] :: dims)], rest)
 
+-- The zero of the element type: a tensor of Reals is made of `0.0`, so it keeps the kind R (FINDINGS A52).
 fn :: tensor zero fill String  => RExpr
+      tensor zero fill "Real"  =  EReal "0.0"
       tensor zero fill _       =  EInt 0
 
 fn :: gen tensor default String => RExpr
@@ -4461,13 +4471,15 @@ fn :: expand reachable words set fix [RScopedFn] ((RNameMap Bool), Bool, (RNameM
       expand reachable words set fix sfs (wset, True, reached) =
         expand reachable words set fix sfs (expand reachable words set pass sfs wset False reached)
 
+-- A function stays when it is a root or the walk reached it by its module and name.
 fn :: filter reachable scoped fns [RScopedFn] (RNameMap Bool) => [RScopedFn]
       filter reachable scoped fns [] _ = []
       filter reachable scoped fns (sf:sfs) reached =
-        | is root scoped fn sf => [sf] :: (filter reachable scoped fns sfs reached)
-        | otherwise => sf ->
-          | ScopedFn (Scope m _ True) (FnDef fname _ _ _) _ _ and name set has reached (m + ":" + fname) => [sf] :: (filter reachable scoped fns sfs reached)
-          | ScopedFn (Scope _ _ True) _ _ _ => filter reachable scoped fns sfs reached
+        | (is root scoped fn sf) or (scoped fn reached sf reached) => [sf] :: (filter reachable scoped fns sfs reached)
+        | otherwise => filter reachable scoped fns sfs reached
+
+fn :: scoped fn reached RScopedFn (RNameMap Bool) => Bool
+      scoped fn reached (ScopedFn (Scope m _ _) (FnDef fname _ _ _) _ _) reached =  name set has reached (m + ":" + fname)
 
 fn :: prune unreachable lib fns [RScopedFn] => [RScopedFn]
       prune unreachable lib fns s_fns =
@@ -4666,13 +4678,37 @@ fn :: ctx expand alias RModCtx String => String
 
 -- The values of an alias in the order they were added, each once (`add alias unique`).
 fn :: alias table values RAliasTable String => [String]
-      alias table values (AliasTable vals _) k =  name map get vals k []
+      alias table values (AliasTable names _ _ _) k =  rel values names k
+
+fn :: rel values RAliasRel String => [String]
+      rel values (AliasRel vals _) k =  name map get vals k []
+
+fn :: rel first RAliasRel String => String
+      rel first r k =  (rel values r k) ->
+        | v:_ => v
+        | otherwise => ""
+
+-- The modules the file `f` imports.
+fn :: file imports of RAliasTable String => [String]
+      file imports of (AliasTable _ imps _ _) f =  rel values imps f
+
+-- The modules the module of key `m` exports.
+fn :: mod exports of RAliasTable String => [String]
+      mod exports of (AliasTable _ _ exps _) m =  rel values exps m
+
+-- The module an import of the spec module `sm` brings in the file `f`, "" when none.
+fn :: spec import of RAliasTable String String => String
+      spec import of (AliasTable _ _ _ specs) f sm =  rel first specs (f + "\n" + sm)
+
+fn :: empty alias table => RAliasTable
+      empty alias table =  AliasTable empty alias rel empty alias rel empty alias rel empty alias rel
+
+fn :: empty alias rel => RAliasRel
+      empty alias rel =  AliasRel NameMapEmpty NameMapEmpty
 
 -- The first value of an alias, "" when it has none.
 fn :: alias table first RAliasTable String => String
-      alias table first (AliasTable vals _) k =  (name map get vals k []) ->
-        | v:_ => v
-        | otherwise => ""
+      alias table first (AliasTable names _ _ _) k =  rel first names k
 
 -- The modules a declaration sees, by tier (ADR-0036 point 5): its own module; the modules the
 -- imports of its own file bring; what those offer with `export`, to its end.
@@ -4696,7 +4732,7 @@ fn :: filter out mods [String] (RNameMap Bool) => [String]
 
 fn :: direct imports of RScope RAliasTable => [String]
       direct imports of sc aliases =
-        filter out mods (alias table values aliases ("__imp__:" + (scope file sc))) (name set of (own mods of (scope mod sc)) NameMapEmpty)
+        filter out mods (file imports of aliases (scope file sc)) (name set of (own mods of (scope mod sc)) NameMapEmpty)
 
 -- What a module sees beyond its own names and those of the modules it imports (FR-COMP-032,
 -- as Haskell): the names those modules offer with `export`, and the ones the exported modules
@@ -4705,7 +4741,7 @@ fn :: direct imports of RScope RAliasTable => [String]
 fn :: collect exps for mods [String] RAliasTable [String] (RNameMap Bool) => [String]
       collect exps for mods [] _ rev _ =  list reverse rev
       collect exps for mods (m:ms) aliases rev seen =
-        collect exps of mod (alias table values aliases ("__exp__:" + m)) ms aliases rev seen
+        collect exps of mod (mod exports of aliases m) ms aliases rev seen
 
 fn :: collect exps of mod [String] [String] RAliasTable [String] (RNameMap Bool) => [String]
       collect exps of mod [] ms aliases rev seen =  collect exps for mods ms aliases rev seen
@@ -4999,7 +5035,7 @@ fn :: name through module String RAliasTable (RNameMap String) => String
 -- then length: `rg_compare`), so the walk goes down only where that run is; each name gives its first
 -- value. Up to 1.1.50 every alias of the program was read for each file (ADR-0018).
 fn :: module prefixes of String RAliasTable (RNameMap String) => RNameMap String
-      module prefixes of mk (AliasTable vals _) acc =  module prefixes in mk vals acc
+      module prefixes of mk (AliasTable (AliasRel vals _) _ _ _) acc =  module prefixes in mk vals acc
 
 fn :: module prefixes in String (RNameMap [String]) (RNameMap String) => RNameMap String
       module prefixes in _ NameMapEmpty acc =  acc
@@ -5680,6 +5716,7 @@ fn :: rd fit ref RRdHit [RRdHit] [String] [RExpr] [RExpr] Int [RArityEntry] => R
           | fit => fit
 
 fn :: rd best ref [RRdHit] => RRdHit
+      rd best ref [] =  rd no hit "rd best ref"
       rd best ref (h:[]) =  h
       rd best ref ((RdHit nw name ops k wh):rest) =  (rd best ref rest) ->
         | RdHit nw2 _ _ _ _ and nw2 > nw => rd best ref rest
@@ -5761,9 +5798,19 @@ fn :: rd slot count [String] => Int
         | otherwise => rd slot count es
 
 -- The longest; of one name, the one that takes more items; two names of one length are an error.
+-- Every caller gives the pickers the hits it found, one or more (`rd read at`, `rd whole of`, `rd read
+-- callee` after its clause of none, `rd read agent parts`, `rd read piped`): none is a fault of the
+-- compiler, said as one (ADR-0040 point 5).
 fn :: rd pick [RRdHit] => RRdHit
+      rd pick [] =  rd no hit "rd pick"
       rd pick (h:[]) =  h
       rd pick (h:rest) =  rd pick two h (rd pick rest)
+
+fn :: rd no hit String => RRdHit
+      rd no hit who =
+        echo ("[ridgunc] internal error: the reading of names asks '" + who + "' to choose among no name. Please report it with the source that gave it.")
+        sys exit 70
+        RdHit 0 "__syntax_error__" [] 0 False
 
 fn :: rd pick two RRdHit RRdHit => RRdHit
       rd pick two (RdHit nw1 n1 o1 k1 w1) (RdHit nw2 n2 o2 k2 w2) =
@@ -5915,6 +5962,7 @@ fn :: rd read chain [RExpr] [RArityEntry] (RNameMap Bool) [RRdOut] RRdHit => [RR
       rd read chain items tab locals acc _ =  rd read callee items tab locals acc 0 []
 
 fn :: rd read callee [RExpr] [RArityEntry] (RNameMap Bool) [RRdOut] Int [RRdHit] => [RRdOut]
+      rd read callee [] _ _ acc _ _ =  list reverse acc
       rd read callee (it:more) tab locals acc whole [] =
         | rd is form (rd word it) locals => rd read form run (rd word it) more [] tab locals acc
         | whole > 0 => (list reverse ([RdItem it] :: acc)) :: (rd read more tab locals [])
@@ -6882,9 +6930,15 @@ fn :: scope file RScope => String
       scope file (Scope _ f _) =  f
 
 fn :: add alias unique String String RAliasTable => RAliasTable
-      add alias unique tk tv (AliasTable vals pairs) =
-        | name set has pairs (tk + "\n" + tv) => AliasTable vals pairs
-        | otherwise => AliasTable (name map put vals tk ((name map get vals tk []) :: [tv])) (name set add pairs (tk + "\n" + tv))
+      add alias unique tk tv (AliasTable names imps exps specs) =  AliasTable (add rel unique tk tv names) imps exps specs
+
+fn :: add rel unique String String RAliasRel => RAliasRel
+      add rel unique tk tv (AliasRel vals pairs) =
+        | name set has pairs (tk + "\n" + tv) => AliasRel vals pairs
+        | otherwise => AliasRel (name map put vals tk ((name map get vals tk []) :: [tv])) (name set add pairs (tk + "\n" + tv))
+
+fn :: add file import rel String String RAliasTable => RAliasTable
+      add file import rel f m (AliasTable names imps exps specs) =  AliasTable names (add rel unique f m imps) exps specs
 
 -- `import prelude` names the prelude, which every program has already (FR-COMP-024): it reads no
 -- file and does nothing. Up to 1.1.22 a fixed list of the names of the files of the compiler was
@@ -6929,8 +6983,8 @@ fn :: module line name [RToken] => String
         | m => m
 
 -- ── The imports of a file (ADR-0036 point 5) ────────────────
--- An import holds in the file where it is written: the file sees the module of each (`__imp__:` and
--- the path of the file), and knows it by the name the import gives it (`as`, else the last word of
+-- An import holds in the file where it is written: the file sees the module of each (the imports of
+-- the table, by the path of the file), and knows it by the name the import gives it (`as`, else the last word of
 -- the spec) when that name is not the module's (`<path>.<name>`). The imports of the other files of
 -- the module, and those of the modules imported, are not seen (decided by the user on 2026-12-11, as
 -- Scala does). Up to 1.1.39 the imports were kept under the name of the module, so each file of a
@@ -6939,22 +6993,23 @@ fn :: add file import String String String String RAliasTable => RAliasTable
       add file import _ _ _ "" aliases =  aliases
       add file import f own bind m aliases =
         | m == own or (is prelude spec m) => aliases
-        | bind == "" or bind == m => add alias unique ("__imp__:" + f) m aliases
-        | otherwise => add alias unique (f + "." + bind) m (add alias unique ("__imp__:" + f) m aliases)
+        | bind == "" or bind == m => add file import rel f m aliases
+        | otherwise => add alias unique (f + "." + bind) m (add file import rel f m aliases)
 
 -- `export m` (FR-COMP-032): the module offers the names of `m`, a module its file imports, known in
 -- that file by that name.
 fn :: add mod export RScope String RAliasTable => RAliasTable
       add mod export _ "" aliases = aliases
-      add mod export sc target aliases =  add alias unique ("__exp__:" + (mod key of (scope mod sc))) (export target sc target aliases) aliases
+      add mod export sc target aliases =  (aliases, export target sc target aliases) ->
+        | ((AliasTable names imps exps specs), m) => AliasTable names imps (add rel unique (mod key of (scope mod sc)) m exps) specs
 
 -- `export m` names a module as the import wrote it (FR-COMP-032 point 2: `export web/router`): the
--- module the import of that spec brings in this file (`__spec__:`, kept by `add spec import`); else
+-- module the import of that spec brings in this file (the spec imports of the table, kept by `add spec import`); else
 -- the module the file knows by the last word (`as`, or the base name of a file that declares no
 -- module); else the module of that name. Up to 1.1.40 only the last word was read, so `export
 -- web/router` of a file of `module :: web` worked only while the base name `router` named it.
 fn :: export target RScope String RAliasTable => String
-      export target sc spec aliases =  (alias table first aliases ("__spec__:" + (scope file sc) + ":" + (spec module spec))) ->
+      export target sc spec aliases =  (spec import of aliases (scope file sc) (spec module spec)) ->
         | "" => default if empty (alias table first aliases ((scope file sc) + "." + (mod name of spec spec))) (mod name of spec spec)
         | m => m
 
@@ -7500,10 +7555,15 @@ fn :: parse record fields [RToken]          => [RField] [RToken]
       parse record fields (TokComma:rest)   =  parse record fields rest
       -- a token where a field is named that is no name is said, with its place (docs/lang/spec.md, keywords
       -- and names); up to 1.1.36 the record ended there with no word (FINDINGS E22)
-      parse record fields ts                =  ts ->
-        | TokMut:t:rest and (name of token t) != "" => parse record fields cont flag (name of token t) True (parse field type tok (strip optional colon rest))
-        | t:rest and (name of token t) != "" => parse record fields cont (name of token t) (parse field type tok (strip optional colon rest))
-        | t:rest => ([TypeField "__syntax_error__" (placed (place of tokens ts) (binder word message t "a field")) False], skip to newline rest)
+      parse record fields (TokMut:t:rest)   =
+        | (name of token t) != "" => parse record fields cont flag (name of token t) True (parse field type tok (strip optional colon rest))
+        | otherwise => field name error TokMut ([t] :: rest)
+      parse record fields (t:rest)          =
+        | (name of token t) != "" => parse record fields cont (name of token t) (parse field type tok (strip optional colon rest))
+        | otherwise => field name error t rest
+
+fn :: field name error RToken [RToken] => [RField] [RToken]
+      field name error t rest =  ([TypeField "__syntax_error__" (placed (place of tokens ([t] :: rest)) (binder word message t "a field")) False], skip to newline rest)
 
 fn :: parse type decl after params String ([String], [RToken]) => RTypeDef [RToken]
       parse type decl after params name (tps, (TokEquals:(TokNewline _):rest)) =
@@ -8108,7 +8168,7 @@ type RFileValue = FileValue String RExpr Int Int | FileCode String Int Int Strin
 
 fn :: file values String String => [RFileValue]
       file values path src =
-        s_fns, _, _ = parse items loop (declaration tokens (tokenize file path src)) [] [] (AliasTable NameMapEmpty NameMapEmpty) (Scope "" "" False)
+        s_fns, _, _ = parse items loop (declaration tokens (tokenize file path src)) [] [] empty alias table (Scope "" "" False)
         values of scoped (list reverse s_fns) []
 
 fn :: values of scoped [RScopedFn] [RFileValue] => [RFileValue]
@@ -9059,6 +9119,12 @@ type RgPending = RgPending String String String String [RToken]
 -- 1.1.50 (ADR-0018).
 type RgHeld = RgHeld String String [RgEdge] (RNameMap String)
 
+-- The module a file takes when it has no `module ::` line (ADR-0036 point 3): the root, for the file
+-- of the program; the name given, the stem of a bundle for its first file; else the key of its path
+-- (`keyed module`). Up to 1.1.55 it was a String, "" for the root and `__key__` for the key, so a
+-- module named so would have been read as the key (FINDINGS E37).
+type RgDefaultMod = DefaultRoot | DefaultNamed String | DefaultKeyed
+
 -- A file of a bundle of `-- RIDGUNLIB1` being read: its path, its lines (the last first), how many,
 -- its imports (the last first).
 type RgOpen = RgOpen String [String] Int [RgEdge]
@@ -9094,7 +9160,7 @@ fn :: prelude file => RgFile
 fn :: load program String => [RgFile]
       load program path =  (read file path) ->
         | "" => []
-        | text => [prelude file] :: (graph order (loaded files (resolve pending (load file empty load path text (rglib dir of path 0 (str len path) (0 - 1)) False ""))))
+        | text => [prelude file] :: (graph order (loaded files (resolve pending (load file empty load path text (rglib dir of path 0 (str len path) (0 - 1)) False DefaultRoot))))
 
 fn :: empty load => RgLoad
       empty load =  RgLoad [] NameMapEmpty NameMapEmpty NameMapEmpty []
@@ -9117,14 +9183,13 @@ fn :: add pending RgLoad RgPending => RgLoad
 
 -- Reads one file: first the files its imports name that were not read, then the file itself. `pdir`
 -- is the folder its imports are looked for from (`child pdir for spec`, as before 1.1.40); `dflt` its
--- module when it has no `module ::` line: "" for the file of the program, the stem of the bundle for
--- the first file of a bundle, `__key__` for the others (`keyed module`).
-fn :: load file RgLoad String String String Bool String => RgLoad
+-- module when it has no `module ::` line (`RgDefaultMod`).
+fn :: load file RgLoad String String String Bool RgDefaultMod => RgLoad
       load file st path text pdir lib dflt =
         toks = tokenize file path text
         load file after (load imports (mark read as st path path) path pdir lib (import specs toks text) []) path text toks lib dflt
 
-fn :: load file after (RgLoad, [RgEdge]) String String [RToken] Bool String => RgLoad
+fn :: load file after (RgLoad, [RgEdge]) String String [RToken] Bool RgDefaultMod => RgLoad
       load file after (st, rev_edges) path text toks lib dflt =
         named, rest = find module line (drop layout marks toks []) True
         add loaded file (module for file st path named rest dflt) path text toks lib named (list reverse rev_edges)
@@ -9141,16 +9206,16 @@ fn :: find module line [RToken] Bool => Bool [RToken]
       find module line ((TokIdent "module"):TokColonColon:rest) True =  (True, rest)
       find module line (_:rest) _ =  find module line rest False
 
--- The module of a file (ADR-0036 point 3): the root for the file of the program (`dflt` ""), whose
--- `module ::` lines name the modules of its sections; else the name of its first `module ::` line,
--- else `dflt`, else its key.
-fn :: module for file RgLoad String Bool [RToken] String => String RgLoad
-      module for file st _ _ _ "" =  ("", st)
+-- The module of a file (ADR-0036 point 3): the root for the file of the program, whose `module ::`
+-- lines name the modules of its sections; else the name of its first `module ::` line, else the
+-- name given, else its key.
+fn :: module for file RgLoad String Bool [RToken] RgDefaultMod => String RgLoad
+      module for file st _ _ _ DefaultRoot =  ("", st)
       module for file st path True rest _ =  (module line name rest) ->
         | "__none__" => keyed module st path
         | m => (m, st)
-      module for file st path False _ "__key__" =  keyed module st path
-      module for file st _ False _ dflt =  (dflt, st)
+      module for file st path False _ DefaultKeyed =  keyed module st path
+      module for file st _ False _ (DefaultNamed m) =  (m, st)
 
 -- The key of a file that names no module: the stem of its path when no other file has it, else the
 -- stem with a number (`router__2`; ADR-0030 point 1, unchanged).
@@ -9295,7 +9360,7 @@ fn :: load if new RgLoad String String String Bool => RgLoad
       load if new st p text pdir lib =
         | (seen path st (path key p)) != "" => st
         | is bundle path p => load bundle st p text pdir
-        | otherwise => load file st p text pdir lib "__key__"
+        | otherwise => load file st p text pdir lib DefaultKeyed
 
 fn :: import place key String String => String
       import place key pdir spec =  "import " + pdir + " " + spec
@@ -9429,7 +9494,7 @@ fn :: load bundle RgLoad String String String => RgLoad
       load bundle st p text pdir =
         | str starts with text "-- RIDGUNLIB2" => load held files st p (bundle v2 files (bundle folder p) text) pdir
         | str starts with text "-- RIDGUNLIB1" => load held files st p (bundle v1 files p (bundle folder p) text) pdir
-        | otherwise => load file st p text pdir True (mod name of spec p)
+        | otherwise => load file st p text pdir True (DefaultNamed (mod name of spec p))
 
 -- The files of a bundle: each marked read first (an import of one by another names it), the bundle
 -- known as its first file, then each read that was not read before, the first with the stem of the
@@ -9439,7 +9504,7 @@ fn :: load held files RgLoad String [RgHeld] String => RgLoad
       load held files st p ((RgHeld root text edges hmap):hs) pdir =
         st1 = mark held st ((RgHeld root text edges hmap):hs)
         st2 = mark read as st1 p (seen path st1 (path key root))
-        load held each st2 st ((RgHeld root text edges hmap):hs) pdir (mod name of spec p)
+        load held each st2 st ((RgHeld root text edges hmap):hs) pdir (DefaultNamed (mod name of spec p))
 
 fn :: mark held RgLoad [RgHeld] => RgLoad
       mark held st [] =  st
@@ -9447,22 +9512,22 @@ fn :: mark held RgLoad [RgHeld] => RgLoad
         | (seen path st (path key hp)) != "" => mark held st hs
         | otherwise => mark held (mark read as st hp hp) hs
 
-fn :: load held each RgLoad RgLoad [RgHeld] String String => RgLoad
+fn :: load held each RgLoad RgLoad [RgHeld] String RgDefaultMod => RgLoad
       load held each st _ [] _ _ =  st
       load held each st before ((RgHeld hp text edges hmap):hs) pdir dflt =
-        | (seen path before (path key hp)) != "" => load held each st before hs pdir "__key__"
-        | otherwise => load held each (load held file st hp text (edges map (e => edge to first st e)) hmap pdir dflt) before hs pdir "__key__"
+        | (seen path before (path key hp)) != "" => load held each st before hs pdir DefaultKeyed
+        | otherwise => load held each (load held file st hp text (edges map (e => edge to first st e)) hmap pdir dflt) before hs pdir DefaultKeyed
 
 fn :: edge to first RgLoad RgEdge => RgEdge
       edge to first _ (RgEdge spec alias "" msg line) =  RgEdge spec alias "" msg line
       edge to first st (RgEdge spec alias p msg line) =  RgEdge spec alias (default if empty (seen path st (path key p)) p) msg line
 
-fn :: load held file RgLoad String String [RgEdge] (RNameMap String) String String => RgLoad
+fn :: load held file RgLoad String String [RgEdge] (RNameMap String) String RgDefaultMod => RgLoad
       load held file st hp text edges hmap pdir dflt =
         toks = tokenize file hp text
         load held after (load held imports st pdir (import specs toks text) hmap []) edges hp text toks dflt
 
-fn :: load held after (RgLoad, [RgEdge]) [RgEdge] String String [RToken] String => RgLoad
+fn :: load held after (RgLoad, [RgEdge]) [RgEdge] String String [RToken] RgDefaultMod => RgLoad
       load held after (st, rev_edges) edges hp text toks dflt =
         load file after (st, rev_edges :: (list reverse edges)) hp text toks True dflt
 
@@ -9649,7 +9714,7 @@ fn :: graph decls [RgFile] => [RScopedFn] [RScopedType] RAliasTable
       graph decls rgfs =
         secs = rgfs map (f => file sections f)
         known = RgKnown (file modules rgfs NameMapEmpty) (declared modules secs NameMapEmpty) (named files rgfs NameMapEmpty)
-        finish parse items mod (graph decls loop rgfs secs known [] [] (AliasTable NameMapEmpty NameMapEmpty))
+        finish parse items mod (graph decls loop rgfs secs known [] [] empty alias table)
 
 fn :: named files [RgFile] (RNameMap Bool) => RNameMap Bool
       named files [] acc =  acc
@@ -9760,7 +9825,7 @@ fn :: file imports String String [RgEdge] RgKnown RAliasTable => RAliasTable
 -- The module an import of `spec` brings in the scope `f`, for an `export` that writes that spec.
 fn :: add spec import String String String RAliasTable => RAliasTable
       add spec import _ _ "" aliases =  aliases
-      add spec import f spec m aliases =  add alias unique ("__spec__:" + f + ":" + (spec module spec)) m aliases
+      add spec import f spec m (AliasTable names imps exps specs) =  AliasTable names imps exps (add rel unique (f + "\n" + (spec module spec)) m specs)
 
 -- The module an import brings: the one of the file it names, else the module of its name when a file
 -- of the program declares it (a module written inside another file), else none.

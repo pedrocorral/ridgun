@@ -1,6 +1,6 @@
 -- @tests TS-COMP-020
 -- case: a tensor sent to an agent (alone, in a tuple, as a function result, as the initial state) or through a channel is a copy: writes on the receiving side never reach the sender's tensor
--- source: spec.md "Tensors" (sending tensors); FR-COMP-020 §13
+-- source: spec.md "Tensors" (sending tensors); FR-COMP-020 §13; up to 1.1.55 the last line read `[7.0, 7.0]`, the fill of Ints shown as Reals (FINDINGS A52)
 -- expect-output:
 --   5
 --   Tensor(shape=[2], data=[0, 5])
@@ -14,7 +14,7 @@
 --   3
 --   [one, two]
 --   7
---   Tensor(shape=[2], data=[7.0, 7.0])
+--   Tensor(shape=[2], data=[7, 7])
 
 fn :: poke Tensor[Int * n] => Int
       poke t =

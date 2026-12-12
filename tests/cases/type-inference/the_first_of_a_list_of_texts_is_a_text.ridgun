@@ -5,8 +5,9 @@
 -- expect-output:
 --   x!
 
-fn :: first [A] => A
-      first (x:_) =  x
+fn :: first [A] A => A
+      first (x:_) _ =  x
+      first [] d =  d
 
 fn :: main => ()
-      main =  echo ((first ["x", "y"]) + "!")
+      main =  echo ((first ["x", "y"] "") + "!")

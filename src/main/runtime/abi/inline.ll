@@ -94,8 +94,13 @@ entry:
 chk:
   %p = inttoptr i64 %val to ptr
   %t = load i64, ptr %p, align 8
+  ; A tensor keeps the kind of its elements in the high half of its tag word (FINDINGS A52): its tag is
+  ; the low half. A number's word is whole: 0 is a Real, the high bit a boxed Int.
+  %lo = and i64 %t, 4294967295
+  %is_t = icmp eq i32 %want_tag, 5
+  %tag = select i1 %is_t, i64 %lo, i64 %t
   %w64 = sext i32 %want_tag to i64
-  %m = icmp eq i64 %t, %w64
+  %m = icmp eq i64 %tag, %w64
   %r = zext i1 %m to i64
   ret i64 %r
 no:

@@ -1,0 +1,24 @@
+-- @tests TS-COMP-046
+-- aspect: errors, neighbours
+-- case: an `expand type` of another module's opaque type is refused, and that is the only error: the constructor it would add (`Forged`) is taken by no clause of `scope tenant`, and the check of coverage waits until the declarations are read; the message ends with the refusal
+-- source: ADR-0040; FR-COMP-046 "Implementation"; FR-COMP-025 §3; FINDINGS A164
+-- expect-build-error: 'expand type' on opaque type 'TenantScope' is private to module 'store' (expanded in module 'main')]
+
+module :: store
+
+opaque type TenantScope = UnsafeTenantScope String
+
+fn :: sign in String => TenantScope
+      sign in t =  UnsafeTenantScope t
+
+fn :: scope tenant TenantScope => String
+      scope tenant (UnsafeTenantScope t) =  t
+
+module :: main
+
+import store
+
+expand type TenantScope = Forged String
+
+fn :: main => ()
+      main =  echo (scope tenant (sign in "acme"))

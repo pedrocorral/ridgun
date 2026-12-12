@@ -25,6 +25,7 @@ fn :: count Visit => Int
 
 fn :: drop first [Int] => [Int]
       drop first (x:xs) =  xs
+      drop first [] =  []
 
 fn :: main => ()
       main =

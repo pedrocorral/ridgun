@@ -7,6 +7,8 @@
 ; constructor by its name, or (Name f1 f2) with fields.
 ; ============================================================
 
+declare i64 @rg_u8_to_words(i64)
+declare i64 @rg_t_kind(i64)
 declare i64 @rg_alloc(i64)
 declare void @rg_free(i64)
 declare void @rg_copy(i64, i64, i64)
@@ -555,24 +557,44 @@ done:
   ret i64 %s
 }
 
-; A numeric tensor: Tensor(shape=[d1, d2], data=[w1, w2, ...]), the words
-; as Ints (the show helpers of the compiler give Reals their own text).
+; A numeric tensor: Tensor(shape=[d1, d2], data=[w1, w2, ...]), the words as
+; the kind of the tensor says (rg_t_kind, FINDINGS A52): Ints, Reals, or the
+; elements of a packed tensor (B, H, W), each as an Int. The same text at any
+; depth: alone, in a List, a tuple, a constructor, a text. Up to 1.1.55 the
+; words were turned into Reals by value, so a tensor of Ints showed 2.0 and a
+; tensor of Reals the bits of its words, wherever the lowering did not wrap it
+; in a show helper of its type.
 define void @rg_buf_tensor(i64 %b, i64 %v) {
+entry:
+  %k = call i64 @rg_t_kind(i64 %v)
+  %pk = icmp uge i64 %k, 3
+  br i1 %pk, label %packed, label %words
+packed:
+  %w = call i64 @rg_u8_to_words(i64 %v)
+  call void @rg_buf_tensor_words(i64 %b, i64 %w, i1 false)
+  %dw = call i64 @__rg_rt_drop_val(i64 %w)
+  ret void
+words:
+  %isr = icmp eq i64 %k, 2
+  call void @rg_buf_tensor_words(i64 %b, i64 %v, i1 %isr)
+  ret void
+}
+
+define void @rg_buf_tensor_words(i64 %b, i64 %v, i1 %real) {
 entry:
   call void @rg_buf_lit(i64 %b, ptr @rg_s_tshape, i64 14)
   %sh = call i64 @rg_w1(i64 %v)
   call void @rg_buf_words(i64 %b, i64 %sh, i1 false)
   call void @rg_buf_lit(i64 %b, ptr @rg_s_tdata, i64 9)
   %dh = call i64 @rg_w2(i64 %v)
-  call void @rg_buf_words(i64 %b, i64 %dh, i1 true)
+  call void @rg_buf_words(i64 %b, i64 %dh, i1 %real)
   call void @rg_buf_byte(i64 %b, i64 93)
   call void @rg_buf_byte(i64 %b, i64 41)
   ret void
 }
 
-; The raw words of a vector, separated by ", ": as Ints, or (real) each
-; word converted to a Real. An untyped `echo` of a numeric tensor shows its
-; data that way (the typed echo goes through __rg_tensor_show_int/_real).
+; The raw words of a vector, separated by ", ": as Ints, or (real) as the
+; bits of Reals.
 define void @rg_buf_words(i64 %b, i64 %h, i1 %real) {
 entry:
   %n = call i64 @rg_vlen(i64 %h)
@@ -594,7 +616,7 @@ body:
   %w = call i64 @rg_ld(i64 %a)
   br i1 %real, label %asreal, label %asint
 asreal:
-  %f = sitofp i64 %w to double
+  %f = bitcast i64 %w to double
   call void @rg_buf_real(i64 %b, double %f)
   br label %next
 asint:

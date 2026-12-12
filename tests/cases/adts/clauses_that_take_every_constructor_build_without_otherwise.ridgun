@@ -1,0 +1,73 @@
+-- @tests TS-COMP-046
+-- aspect: result, neighbours
+-- case: what covers every value builds with no `otherwise`: each constructor of a declared type (with its fields covered in turn), `Nothing` and `Some`, `True` and `False`, `[]` and `(x:rest)`, every combination of a tuple, a union through its members, a name after literals, a clause whose guards end with `otherwise`, an alternative with a condition followed by one without
+-- source: FR-COMP-046 point 2, AC-1 (third clause), AC-2 (second half), AC-4; ADR-0040
+-- expect-output:
+--   3 1 0 9
+--   yes no
+--   2 0
+--   4 1 2 3
+--   timeout found
+--   one other
+--   big small
+--   none small big
+
+type Shape = Circle Int | Square Int | Pair Shape Shape
+
+type NotFound = NotFound String
+type FileErr = NotFound
+type AppErr = ChanErr | FileErr
+
+fn :: area Shape => Int
+      area (Circle r) =  3 * r
+      area (Square s) =  s
+      area (Pair (Circle _) _) =  0
+      area (Pair (Square a) b) =  a + (area b)
+      area (Pair (Pair _ _) _) =  9
+
+fn :: answer Bool => String
+      answer True =  "yes"
+      answer False =  "no"
+
+fn :: count [Int] => Int
+      count [] =  0
+      count (_:rest) =  1 + (count rest)
+
+fn :: pick (Bool, Bool) => Int
+      pick (True, True) =  4
+      pick (True, False) =  1
+      pick (False, True) =  2
+      pick (False, False) =  3
+
+fn :: cause AppErr => String
+      cause Timeout =  "timeout"
+      cause (NotFound _) =  "found"
+
+fn :: word Int => String
+      word 1 =  "one"
+      word n =  "other"
+
+fn :: size Int => String
+      size n =
+        | n > 9 => "big"
+        | otherwise => "small"
+
+fn :: kind (Maybe Int) => String
+      kind m =  m ->
+        | Some x and x < 10 => "small"
+        | Some _ => "big"
+        | Nothing => "none"
+
+fn :: open err String => AppErr
+      open err p =  NotFound p
+
+fn :: main => ()
+      main =
+        echo (area (Circle 1)) (area (Square 1)) (area (Pair (Circle 2) (Square 2))) (area (Pair (Pair (Circle 1) (Circle 1)) (Circle 1)))
+        echo (answer True) (answer False)
+        echo (count [5, 6]) (count [])
+        echo (pick (True, True)) (pick (True, False)) (pick (False, True)) (pick (False, False))
+        echo (cause Timeout) (cause (open err "z"))
+        echo (word 1) (word 2)
+        echo (size 10) (size 1)
+        echo (kind Nothing) (kind (Some 3)) (kind (Some 30))

@@ -1,12 +1,10 @@
 -- @tests TS-COMP-038
 -- aspect: result, errors
--- case: guards written under an alternative end with `| otherwise =>`, which ends them when more alternatives follow (FR-COMP-038 Alternatives 11); to try the next alternative when a condition fails the condition goes on the alternative (`| Some x and x < 10 =>`); alternatives where nothing matches still stop the program with the no-match error
+-- case: guards written under an alternative end with `| otherwise =>`, which ends them when more alternatives follow (FR-COMP-038 Alternatives 11); to try the next alternative when a condition fails the condition goes on the alternative (`| Some x and x < 10 =>`); alternatives that leave a value no longer build (ADR-0040; the case `an_alternative_with_a_condition_covers_nothing`)
 -- source: FR-COMP-038 "A condition on an alternative" 5, AC 13
 -- expect-output:
 --   small big none
 --   even small, odd small, large
---   runtime error: no clause of function '__rg_lambda_2' matches its arguments
--- expect-exit: 1
 
 fn :: size of (Maybe Int) => String
       size of m =  m ->
@@ -21,12 +19,7 @@ fn :: parity Int => String
           | otherwise => "odd small,"
         | otherwise => "large"
 
-fn :: only some (Maybe Int) => Int
-      only some m =  m ->
-        | Some x and x > 0 => x
-
 fn :: main => ()
       main =
         echo (size of (Some 3)) (size of (Some 30)) (size of Nothing)
         echo (parity 4) (parity 5) (parity 500)
-        echo (only some (Some 0))
