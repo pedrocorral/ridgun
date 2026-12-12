@@ -1,0 +1,42 @@
+-- @tests TS-COMP-012
+-- @tests TS-COMP-037
+-- aspect: result, neighbours, targets
+-- case: a field `w` at three positions in three records is read, set with `with` and written by the record of each value; beside it, a getter of a large field (a list) read once, and a unit function whose last call is another unit function. The lowering keeps the facts of the fields (`RFieldFacts`: position, large, alternatives) and of the functions (`RFnFacts`: arity, gives unit, getter, borrow mask) in one map for each relation; up to 1.1.68 each was one map of numbers with keys told apart by prefixes (`#fa`, `#fo`, `#fb`, `#u`, `#g`, `#b`)
+-- source: FR-COMP-001 (records); FR-COMP-037; OPT-019; OPT-022; FINDINGS A91, E37
+-- expect-output:
+--   1 2 3
+--   20 q
+--   30 s
+--   3
+--   7
+--   8
+
+type P = w: Int, a: String
+type Q = a: String, w: Int
+type R = a: String, b: String, mut w: Int
+type Bag = items: [Int], tag: String
+
+fn :: count of Bag => Int
+      count of g =  list len (items g)
+
+fn :: shout Int => ()
+      shout n =
+        echo n
+
+fn :: twice shout Int => ()
+      twice shout n =
+        echo n
+        shout (n + 1)
+
+fn :: main => ()
+      main =
+        p = P 1 "p"
+        q = Q "q" 2
+        mut r = R "r" "s" 3
+        echo (w p) (w q) (w r)
+        q2 = q with w = 20
+        echo (w q2) (a q2)
+        r.w = 30
+        echo (w r) (b r)
+        echo (count of (Bag [1, 2, 3] "t"))
+        twice shout 7

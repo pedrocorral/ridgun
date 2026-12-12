@@ -60,11 +60,11 @@ module :: moves
 -- place and the value has one holder. A record that is still shared is
 -- copied by the runtime, so a caller never sees the change.
 
--- Marks "#fb f" in the field map for a field whose type is a list or a String.
-fn :: add big field marks [RTypeDef] (RNameMap Int) => RNameMap Int
-      add big field marks [] mp =  mp
-      add big field marks ((TypeDef _ _ _ fields):ts) mp =
-        add big field marks ts (add big field marks of fields mp)
+-- The fields whose type is a list or a String (`field is big`).
+fn :: big field set [RTypeDef] (RNameMap Bool) => RNameMap Bool
+      big field set [] mp =  mp
+      big field set ((TypeDef _ _ _ fields):ts) mp =
+        big field set ts (big field set of fields mp)
 
 fn :: non neg int Int => Int
       non neg int v =
@@ -87,19 +87,12 @@ fn :: known place Int String String => Int
 fn :: lookup str off (RNameMap Int) String => Int
       lookup str off mp target = known place (str int map lookup mp target) "text" target
 
--- Keys in `field_map`: "#fa f" the number of alternatives; for alternative k, "#fa f k" the
--- position, "#fo f k" / "#fl f k" the constructor name (offset, length) and
--- "#fn f k" its field count.
-fn :: add field alts [RFieldAlt] (RNameMap Int) (RNameMap Int) => RNameMap Int
-      add field alts [] _ mp =  mp
-      add field alts ((FieldAlt f t a i):rest) str_map mp =
-        k = non neg int (str int map lookup mp ("#fa " + f))
-        key = " " + f + " " + (int to str k)
-        mp1 = str int map insert mp ("#fa " + f) (k + 1)
-        mp2 = str int map insert mp1 ("#fa" + key) i
-        mp3 = str int map insert mp2 ("#fo" + key) (lookup str off str_map t)
-        mp4 = str int map insert mp3 ("#fl" + key) (str len t)
-        add field alts rest str_map (str int map insert mp4 ("#fn" + key) a)
+-- The alternatives of each field at other positions in other records, in order (`RFieldAltAt`: the
+-- position, the constructor's name as offset and length in the pool, its number of fields).
+fn :: field alts map [RFieldAlt] (RNameMap Int) (RNameMap [RFieldAltAt]) => RNameMap [RFieldAltAt]
+      field alts map [] _ mp =  mp
+      field alts map ((FieldAlt f t a i):rest) str_map mp =
+        field alts map rest str_map (name map put mp f ((name map get mp f []) :: [FieldAltAt i (lookup str off str_map t) (str len t) a]))
 
 fn :: build field idx map [RFieldEntry] (RNameMap Int) => RNameMap Int
       build field idx map [] mp = mp
@@ -503,6 +496,6 @@ fn :: share cons case [RPattern] [RGuard] RExpr => RFnCase
 -- user functions with all their arguments (the arguments of the positions the callee owns), and
 -- constructors. Not rewritten: conditions of guards (a failed guard goes on to the next clause, which
 -- would read the name again), the right sides of `where`, and anything below a call.
-fn :: move once cases [RFnCase] String (RNameMap Int) => [RFnCase]
+fn :: move once cases [RFnCase] String RFnFacts => [RFnCase]
       move once cases cs name fam =  cs map (c => move once case c name fam)
 

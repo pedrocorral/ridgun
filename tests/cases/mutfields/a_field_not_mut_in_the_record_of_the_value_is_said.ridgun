@@ -1,0 +1,16 @@
+-- @tests TS-COMP-037
+-- aspect: errors, context
+-- case: `timeout_ms` is mut in `Cfg` (position 0) and not in `Conn` (position 1): writing it on a `Conn` is said with the record of the value, not with the first record that has the field
+-- source: FR-COMP-037; FINDINGS A91, E37
+-- expect-build-error: field 'timeout_ms' of 'Conn' is not mut: it cannot be written (FR-COMP-037)
+
+type Cfg = mut timeout_ms: Int, name: String
+type Conn = port: Int, timeout_ms: Int
+
+fn :: main => ()
+      main =
+        mut g = Cfg 1 "a"
+        g.timeout_ms = 7
+        mut c = Conn 80 10
+        c.timeout_ms = 5
+        echo (timeout_ms c) (timeout_ms g)

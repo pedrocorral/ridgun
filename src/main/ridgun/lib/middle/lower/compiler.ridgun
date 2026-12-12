@@ -78,7 +78,46 @@ type RFieldEntry = FieldEntry String Int
 
 -- Field 3: the place of each local of the function (`name places`); field 9: the kind of the
 -- elements of each tensor of the function (`tensor kind map`).
-type RNativeEnv = NativeEnv String Int (RNameMap Int) (RNameMap Int) (RNameMap Int) (RNameMap Int) (RNameMap Bool) (RNameMap Int) (RNameMap String)
+-- What the lowering knows of each function, one map for each relation (FINDINGS E37): its arity, whether
+-- it gives `()` (its call in the tail place of a unit function is a jump), whether it is the getter of
+-- a field, and the mask of the parameters it borrows. Up to 1.1.68 one map of numbers held the four,
+-- told apart by the prefixes "#u ", "#g " and "#b " of its keys.
+type RFnFacts = FnFacts (RNameMap Int) (RNameMap Bool) (RNameMap Bool) (RNameMap Int)
+
+-- What the lowering knows of each field: its position, whether its type is large (a list or a String,
+-- which a read may take out of its record), and for a field at other positions in other records its
+-- alternatives, in order (`FieldAltAt position name-offset name-length fields`: the position, the name
+-- of the constructor as its offset and length in the pool of texts, the number of its fields). Up to
+-- 1.1.68 one map of numbers held them, told apart by the prefixes "#fb ", "#fa ", "#fo ", "#fl " and
+-- "#fn " of its keys and by the number of the alternative at their end.
+type RFieldAltAt = FieldAltAt Int Int Int Int
+type RFieldFacts = FieldFacts (RNameMap Int) (RNameMap Bool) (RNameMap [RFieldAltAt])
+
+fn :: fact arity RFnFacts String => Int
+      fact arity (FnFacts a _ _ _) f =  str int map lookup a f
+
+fn :: fact gives unit RFnFacts String => Bool
+      fact gives unit (FnFacts _ u _ _) f =  name set has u f
+
+fn :: fact is getter RFnFacts String => Bool
+      fact is getter (FnFacts _ _ g _) f =  name set has g f
+
+fn :: fact borrow mask RFnFacts String => Int
+      fact borrow mask (FnFacts _ _ _ b) f =  str int map lookup b f
+
+fn :: no fn facts => RFnFacts
+      no fn facts =  FnFacts NameMapEmpty NameMapEmpty NameMapEmpty NameMapEmpty
+
+fn :: field position RFieldFacts String => Int
+      field position (FieldFacts p _ _) f =  str int map lookup p f
+
+fn :: field is big RFieldFacts String => Bool
+      field is big (FieldFacts _ b _) f =  name set has b f
+
+fn :: field alts RFieldFacts String => [RFieldAltAt]
+      field alts (FieldFacts _ _ a) f =  name map get a f []
+
+type RNativeEnv = NativeEnv String Int (RNameMap Int) (RNameMap Int) (RNameMap Int) RFnFacts (RNameMap Bool) RFieldFacts (RNameMap String)
 
 -- The code of one function while it is lowered: the instructions emitted so far (in order), the next
 -- label and the highest slot used. A record, because the instruction list is the one thing that grows
@@ -1456,11 +1495,11 @@ fn :: compute heavy fn set [RFnDef] => RNameMap Bool
 fn :: is big field type String => Bool
       is big field type ftype =  ftype == "String" or ((str len ftype) >= 2 and (str slice ftype 0 1) == "[")
 
-fn :: add big field marks of [RField] (RNameMap Int) => RNameMap Int
-      add big field marks of [] mp =  mp
-      add big field marks of ((TypeField fname ftype _):fs) mp =
-        | is big field type ftype => add big field marks of fs (str int map insert mp ("#fb " + fname) 1)
-        | otherwise => add big field marks of fs mp
+fn :: big field set of [RField] (RNameMap Bool) => RNameMap Bool
+      big field set of [] mp =  mp
+      big field set of ((TypeField fname ftype _):fs) mp =
+        | is big field type ftype => big field set of fs (name set add mp fname)
+        | otherwise => big field set of fs mp
 
 -- ── A rebuilt cons pattern is the matched list (FR-COMP-024) ──
 -- `f (a:b:rest) = ... (b:rest)`: the clause rebuilds a list its pattern
@@ -1504,15 +1543,15 @@ fn :: is unit ret String => Bool
 -- A unit function keeps a call in tail position as it is (no `()` after it)
 -- when it calls itself, or (OPT-019) another unit function with all its
 -- arguments: that call already returns `()`, and stays a tail call.
-fn :: unit tail call ok String (RNameMap Int) RExpr => Bool
+fn :: unit tail call ok String RFnFacts RExpr => Bool
       unit tail call ok name units (ECall fname args) =
         | fname == name => True
-        | otherwise => (str int map lookup units ("#u " + fname)) == 1 and (str int map lookup units fname) == (list len args) and (not (is agent call name fname))
+        | otherwise => (fact gives unit units fname) and (fact arity units fname) == (list len args) and (not (is agent call name fname))
       unit tail call ok name _ e = expr has self tail call name e
 
 -- ── A function that gives () drops the value of its last line ──
 
-fn :: wrap unit return stmts String (RNameMap Int) [RStmt] => [RStmt]
+fn :: wrap unit return stmts String RFnFacts [RStmt] => [RStmt]
       wrap unit return stmts _ _ [] = [StmtExpr EUnit]
       wrap unit return stmts _ _ ((StmtExpr EUnit):[]) = [StmtExpr EUnit]
       wrap unit return stmts name units ((StmtExpr e):[]) =
@@ -1521,12 +1560,12 @@ fn :: wrap unit return stmts String (RNameMap Int) [RStmt] => [RStmt]
       wrap unit return stmts _ _ (last_s:[]) = [last_s, StmtExpr EUnit]
       wrap unit return stmts name units (s:rest) = [s] :: (wrap unit return stmts name units rest)
 
-fn :: wrap unit return guards String (RNameMap Int) [RGuard] => [RGuard]
+fn :: wrap unit return guards String RFnFacts [RGuard] => [RGuard]
       wrap unit return guards _ _ [] = []
       wrap unit return guards name units ((GuardBranch c b):gs) =
         [GuardBranch c (wrap unit return expr name units b)] :: (wrap unit return guards name units gs)
 
-fn :: wrap unit return expr String (RNameMap Int) RExpr => RExpr
+fn :: wrap unit return expr String RFnFacts RExpr => RExpr
       wrap unit return expr _ _ EUnit = EUnit
       wrap unit return expr name units (EBlock stmts) =
         EBlock (wrap unit return stmts name units stmts)
@@ -1538,14 +1577,14 @@ fn :: wrap unit return expr String (RNameMap Int) RExpr => RExpr
         | unit tail call ok name units e => e
         | otherwise => EBlock [StmtExpr e, StmtExpr EUnit]
 
-fn :: wrap unit return cases String (RNameMap Int) [RFnCase] => [RFnCase]
+fn :: wrap unit return cases String RFnFacts [RFnCase] => [RFnCase]
       wrap unit return cases _ _ [] = []
       wrap unit return cases name units ((FnCase pats [] body):cs) =
         [FnCase pats [] (wrap unit return expr name units body)] :: (wrap unit return cases name units cs)
       wrap unit return cases name units ((FnCase pats guards body):cs) =
         [FnCase pats (wrap unit return guards name units guards) body] :: (wrap unit return cases name units cs)
 
-fn :: maybe wrap unit cases String String (RNameMap Int) [RFnCase] => [RFnCase]
+fn :: maybe wrap unit cases String String RFnFacts [RFnCase] => [RFnCase]
       maybe wrap unit cases name ret units cases =
         | is unit ret ret => wrap unit return cases name units cases
         | otherwise => cases
@@ -1559,8 +1598,8 @@ fn :: borrow bit Int Int => Bool
       borrow bit mask idx = ((mask / (borrow pow idx)) % 2) == 1
 
 -- A getter whose field can be taken: a plain accessor of a large field with one position.
-fn :: take field ok String (RNameMap Int) (RNameMap Int) => Bool
-      take field ok g fam fm =  (str int map lookup fam ("#g " + g)) == 1 and (str int map lookup fm ("#fb " + g)) == 1 and (non neg int (str int map lookup fm ("#fa " + g))) == 0
+fn :: take field ok String RFnFacts RFieldFacts => Bool
+      take field ok g fam fm =  (fact is getter fam g) and (field is big fm g) and (field alts fm g) == []
 
 -- True when no mention of r is outside a getter and no takeable field is read twice.
 fn :: take reads ok [String] (RNameMap Bool) => Bool
@@ -1577,26 +1616,26 @@ fn :: take reads some [String] => Bool
         | x == "#get" or x == "#other" => take reads some xs
         | otherwise => True
 
-fn :: take exprs [RExpr] String (RNameMap Int) (RNameMap Int) => [RExpr]
+fn :: take exprs [RExpr] String RFnFacts RFieldFacts => [RExpr]
       take exprs es r fam fm =  es map (e => take expr e r fam fm)
 
 -- The rewrite: `g r` for a takeable getter becomes `#take g` applied to r.
-fn :: take expr RExpr String (RNameMap Int) (RNameMap Int) => RExpr
+fn :: take expr RExpr String RFnFacts RFieldFacts => RExpr
       take expr (ECall f args) r fam fm =  args ->
         | (EVar r2):[] and r2 == r and (take field ok f fam fm) => EForm (FTakeField f) [EVar r]
         | otherwise => ECall f (take exprs args r fam fm)
       take expr e r fam fm =  expr map kids e (x => take expr x r fam fm)
 
-fn :: take body pick RExpr [String] String (RNameMap Int) (RNameMap Int) => RExpr
+fn :: take body pick RExpr [String] String RFnFacts RFieldFacts => RExpr
       take body pick e reads r fam fm =
         | (take reads ok reads NameMapEmpty) and (take reads some reads) => take expr e r fam fm
         | otherwise => e
 
-fn :: take reads exprs [RExpr] String (RNameMap Int) (RNameMap Int) [String] => [String]
+fn :: take reads exprs [RExpr] String RFnFacts RFieldFacts [String] => [String]
       take reads exprs [] _ _ _ acc =  acc
       take reads exprs (e:es) r fam fm acc =  take reads exprs es r fam fm (take reads expr e r fam fm acc)
 
-fn :: take reads stmts [RStmt] String (RNameMap Int) (RNameMap Int) [String] => [String]
+fn :: take reads stmts [RStmt] String RFnFacts RFieldFacts [String] => [String]
       take reads stmts [] _ _ _ acc =  acc
       take reads stmts ((StmtLet _ e):ss) r fam fm acc =  take reads stmts ss r fam fm (take reads expr e r fam fm acc)
       take reads stmts ((StmtMut v e):ss) r fam fm acc =
@@ -1610,13 +1649,13 @@ fn :: take reads stmts [RStmt] String (RNameMap Int) (RNameMap Int) [String] => 
 -- The reads of the variable r in an expression: the name of each takeable
 -- getter applied to r, "#get" for any other getter, and "#other" for every
 -- other mention of r (passed whole, matched, updated).
-fn :: take reads expr RExpr String (RNameMap Int) (RNameMap Int) [String] => [String]
+fn :: take reads expr RExpr String RFnFacts RFieldFacts [String] => [String]
       take reads expr (EVar r2) r _ _ acc =
         | r2 == r => acc :: ["#other"]
         | otherwise => acc
       take reads expr (ECall g args) r fam fm acc =  args ->
         | (EVar r2):[] and r2 == r and (take field ok g fam fm) => acc :: [g]
-        | (EVar r2):[] and r2 == r and (str int map lookup fam ("#g " + g)) == 1 => acc :: ["#get"]
+        | (EVar r2):[] and r2 == r and (fact is getter fam g) => acc :: ["#get"]
         | otherwise => take reads exprs args r fam fm acc
       take reads expr (EIndexAssign t idxs v) r fam fm acc =
         | t == r => acc :: ["#other"]
@@ -1624,10 +1663,10 @@ fn :: take reads expr RExpr String (RNameMap Int) (RNameMap Int) [String] => [St
       take reads expr (EBlock stmts) r fam fm acc =  take reads stmts stmts r fam fm acc
       take reads expr e r fam fm acc =  take reads exprs (expr kids e) r fam fm acc
 
-fn :: take body one RExpr String (RNameMap Int) (RNameMap Int) => RExpr
+fn :: take body one RExpr String RFnFacts RFieldFacts => RExpr
       take body one e r fam fm =  take body pick e (take reads expr e r fam fm []) r fam fm
 
-fn :: take branches [RGuard] String (RNameMap Int) (RNameMap Int) => [RGuard]
+fn :: take branches [RGuard] String RFnFacts RFieldFacts => [RGuard]
       take branches [] _ _ _ =  []
       take branches ((GuardBranch c b):gs) r fam fm =
         [GuardBranch c (take body one b r fam fm)] :: (take branches gs r fam fm)
@@ -1635,24 +1674,24 @@ fn :: take branches [RGuard] String (RNameMap Int) (RNameMap Int) => [RGuard]
 -- Each branch body of a clause, and the clause body, is looked at on its own:
 -- only one of them runs, so a branch that returns the record whole (`| done = acc`)
 -- does not stop the branch that rebuilds it. The conditions are not rewritten.
-fn :: take field var RFnCase String (RNameMap Int) (RNameMap Int) => RFnCase
+fn :: take field var RFnCase String RFnFacts RFieldFacts => RFnCase
       take field var (FnCase pats guards body) r fam fm =
         FnCase pats (take branches guards r fam fm) (take body one body r fam fm)
 
-fn :: take field params RFnCase [RPattern] Int Int (RNameMap Bool) (RNameMap Int) (RNameMap Int) => RFnCase
+fn :: take field params RFnCase [RPattern] Int Int (RNameMap Bool) RFnFacts RFieldFacts => RFnCase
       take field params c [] _ _ _ _ _ =  c
       take field params c ((PatVar r):ps) i mask rebound fam fm =
         | (borrow bit mask i) or (name set has rebound r) => take field params c ps (i + 1) mask rebound fam fm
         | otherwise => take field params (take field var c r fam fm) ps (i + 1) mask rebound fam fm
       take field params c (_:ps) i mask rebound fam fm =  take field params c ps (i + 1) mask rebound fam fm
 
-fn :: take field case RFnCase String (RNameMap Int) (RNameMap Int) => RFnCase
+fn :: take field case RFnCase String RFnFacts RFieldFacts => RFnCase
       take field case (FnCase pats guards body) name fam fm =
         rebound = name set of (collect expr list bound vars (guard kids guards []) (collect expr bound vars body [])) NameMapEmpty
-        mask = non neg int (str int map lookup fam ("#b " + name))
+        mask = non neg int (fact borrow mask fam name)
         take field params (FnCase pats guards body) pats 0 mask rebound fam fm
 
-fn :: take field cases [RFnCase] String (RNameMap Int) (RNameMap Int) => [RFnCase]
+fn :: take field cases [RFnCase] String RFnFacts RFieldFacts => [RFnCase]
       take field cases [] _ _ _ =  []
       take field cases (c:cs) name fam fm =  [take field case c name fam fm] :: (take field cases cs name fam fm)
 
@@ -1683,24 +1722,24 @@ fn :: move fuse leaves [RExpr] (RNameMap Bool) [RExpr] => [RExpr]
         | EVar u and ((name set has once u) or (name set has once ("#fz " + u))) => move fuse leaves ls once (acc :: [EForm FMove [EVar u]])
         | otherwise => move fuse leaves ls once (acc :: [leaf])
 
-fn :: move callee ok String Int (RNameMap Int) => Bool
+fn :: move callee ok String Int RFnFacts => Bool
       move callee ok f n fam =
         | (str len f) == 0 => False
         | str starts with f "__" => False
         | is upper ident f => True
-        | otherwise => (str int map lookup fam f) == n
+        | otherwise => (fact arity fam f) == n
 
 -- True when the name gives its value away at its one mention.
 fn :: move gives String (RNameMap Bool) => Bool
       move gives u once =  (name set has once u) or (name set has once ("#br " + u))
 
-fn :: move own RExpr (RNameMap Bool) (RNameMap Int) => RExpr
+fn :: move own RExpr (RNameMap Bool) RFnFacts => RExpr
       move own e once fam =  e ->
         | EVar u and move gives u once => EForm FMove [EVar u]
         | otherwise => move expr e once fam
 
 -- Only the arguments in the positions the callee owns: a borrowed position takes a plain variable as it is.
-fn :: move args [RExpr] Int Int (RNameMap Bool) (RNameMap Int) [RExpr] => [RExpr]
+fn :: move args [RExpr] Int Int (RNameMap Bool) RFnFacts [RExpr] => [RExpr]
       move args [] _ _ _ _ acc =  acc
       move args (a:as) mask i once fam acc =  a ->
         | EVar u and borrow bit mask i => move args as mask (i + 1) once fam (acc :: [EVar u])
@@ -1711,11 +1750,11 @@ fn :: move args [RExpr] Int Int (RNameMap Bool) (RNameMap Int) [RExpr] => [RExpr
 -- arguments of `v = f x` moved: a list named once inside the result of a clause
 -- (`Acc (add seen s) ([s] :: list)`, `[b] :: env`) was cloned, had two holders and the `::`
 -- copied it: the square of the length (docs/compiler/FINDINGS.md, B26).
-fn :: move expr RExpr (RNameMap Bool) (RNameMap Int) => RExpr
+fn :: move expr RExpr (RNameMap Bool) RFnFacts => RExpr
       move expr (EForm (FFuse code) leaves) once _ =  EForm (FFuse code) (move fuse leaves leaves once [])
       move expr (EForm (FTupleTaken n) (e:[])) once fam =  EForm (FTupleTaken n) [move expr e once fam]
       move expr (ECall f args) once fam =
-        | move callee ok f (list len args) fam => ECall f (move args args (non neg int (str int map lookup fam ("#b " + f))) 0 once fam [])
+        | move callee ok f (list len args) fam => ECall f (move args args (non neg int (fact borrow mask fam f)) 0 once fam [])
         | otherwise => ECall f args
       move expr (EBin OpConcat l r) once fam =  EBin OpConcat (move own l once fam) (move own r once fam)
       move expr (ETuple elems) once fam =  ETuple (elems map (e => move own e once fam))
@@ -1818,24 +1857,24 @@ fn :: move pick once [String] (RNameMap Int) (RNameMap Int) (RNameMap Bool) => R
 -- `let` was looked at, and not when it was one name: `ys = xs`, `mut ys = xs`, the binds of an
 -- inlined call (`:inl-grow:xs = xs`) and the tuple of `ys, j = grow xs k` cloned `xs`, the list
 -- had two holders, and `ys :: [k]` copied it every step: the square of the length (FINDINGS B30).
-fn :: move stmt RStmt (RNameMap Bool) (RNameMap Int) => RStmt
+fn :: move stmt RStmt (RNameMap Bool) RFnFacts => RStmt
       move stmt (StmtMut v (EForm (FFuse code) leaves)) once _ =  StmtMut v (EForm (FFuse code) (move fuse leaves leaves once []))
       move stmt (StmtMut v e) once fam =  StmtMut v (move own e once fam)
       move stmt (StmtLet v e) once fam =  StmtLet v (move own e once fam)
       move stmt s _ _ =  s
 
-fn :: move stmts [RStmt] [RStmt] (RNameMap Bool) (RNameMap Int) => [RStmt]
+fn :: move stmts [RStmt] [RStmt] (RNameMap Bool) RFnFacts => [RStmt]
       move stmts [] acc _ _ =  acc
       move stmts ((StmtExpr e):[]) acc once fam =  acc :: [StmtExpr (move body e once fam)]
       move stmts (s:ss) acc once fam =  move stmts ss (acc :: [move stmt s once fam]) once fam
 
-fn :: move branch RGuard (RNameMap Bool) (RNameMap Int) => RGuard
+fn :: move branch RGuard (RNameMap Bool) RFnFacts => RGuard
       move branch (GuardBranch c b) once fam =  GuardBranch c (move body b once fam)
 
-fn :: move branches [RGuard] (RNameMap Bool) (RNameMap Int) => [RGuard]
+fn :: move branches [RGuard] (RNameMap Bool) RFnFacts => [RGuard]
       move branches gs once fam =  gs map (g => move branch g once fam)
 
-fn :: move body RExpr (RNameMap Bool) (RNameMap Int) => RExpr
+fn :: move body RExpr (RNameMap Bool) RFnFacts => RExpr
       move body (EBlock stmts) once fam =  EBlock (move stmts stmts [] once fam)
       move body (EGuard gs) once fam =  EGuard (move branches gs once fam)
       move body (EWhere b binds) once fam =  EWhere (move body b once fam) binds
@@ -1863,14 +1902,14 @@ fn :: move branch pick [String] (RNameMap Int) (RNameMap Int) (RNameMap Int) (RN
 -- A name mentioned once in the branch that runs, and nowhere outside the guards, also gives
 -- its value away at that mention (`#br name` in the set): the conditions are over before the
 -- branch starts and the other branches do not run.
-fn :: move fuse branch RGuard [String] (RNameMap Int) (RNameMap Int) (RNameMap Bool) (RNameMap Int) => RGuard
+fn :: move fuse branch RGuard [String] (RNameMap Int) (RNameMap Int) (RNameMap Bool) RFnFacts => RGuard
       move fuse branch (GuardBranch c b) cands binders outside once fam =
         in_b = move count uses [b] NameMapEmpty
         GuardBranch c (move body b (move branch pick cands in_b binders outside (move fuse once b cands binders once)) fam)
 
-fn :: move once case RFnCase String (RNameMap Int) => RFnCase
+fn :: move once case RFnCase String RFnFacts => RFnCase
       move once case (FnCase pats guards body) name fam =
-        mask = non neg int (str int map lookup fam ("#b " + name))
+        mask = non neg int (fact borrow mask fam name)
         everything = (guard kids guards []) :: [body]
         uses = move count uses everything NameMapEmpty
         binders = move count binders everything (move count pat names (collect pat list vars pats []) NameMapEmpty)
@@ -2004,7 +2043,10 @@ fn :: env str off RNativeEnv String => Int
       env str off (NativeEnv _ _ _ str_map _ _ _ _ _) s = lookup str off str_map s
 
 fn :: env fn arity RNativeEnv String => Int
-      env fn arity (NativeEnv _ _ _ _ _ fn_arity_map _ _ _) fname = str int map lookup fn_arity_map fname
+      env fn arity (NativeEnv _ _ _ _ _ facts _ _ _) fname = fact arity facts fname
+
+fn :: env fn facts RNativeEnv => RFnFacts
+      env fn facts (NativeEnv _ _ _ _ _ facts _ _ _) =  facts
 
 fn :: packed as b String => String
       packed as b "H" =  "B"
@@ -2246,14 +2288,14 @@ fn :: env is real tensor RNativeEnv String => Bool
       env is real tensor env v =  (env tensor kind env v) == "R"
 
 fn :: env field idx RNativeEnv String => Int
-      env field idx (NativeEnv _ _ _ _ _ _ _ field_map _) fname =
-        known place (str int map lookup field_map fname) "field" fname
+      env field idx (NativeEnv _ _ _ _ _ _ _ fields _) fname =
+        known place (field position fields fname) "field" fname
 
-fn :: env field key RNativeEnv String => Int
-      env field key (NativeEnv _ _ _ _ _ _ _ field_map _) k =  str int map lookup field_map k
+fn :: env field alts RNativeEnv String => [RFieldAltAt]
+      env field alts (NativeEnv _ _ _ _ _ _ _ fields _) fname =  field alts fields fname
 
 fn :: env field is alt RNativeEnv String => Bool
-      env field is alt env fname =  (env field key env ("#fa " + fname)) > 0
+      env field is alt env fname =  (env field alts env fname) != []
 
 fn :: field alt access Int Int Int => [RNativeInstr]
       field alt access rec_slot val_slot idx =
@@ -2263,10 +2305,9 @@ fn :: field alt access Int Int Int => [RNativeInstr]
 fn :: field alt alternatives RNativeEnv String Int Int Int Int Int => [RNativeInstr]
       field alt alternatives env fname rec_slot val_slot k n base =
         | k >= n => []
-        | otherwise =>
-          key = " " + fname + " " + (int to str k)
-          tag_ins = NMatchAdt rec_slot (env field key env ("#fo" + key)) (env field key env ("#fl" + key)) (env field key env ("#fn" + key))
-          [tag_ins, NJumpIfZero (base + k)] :: (field alt access rec_slot val_slot (env field key env ("#fa" + key))) :: [NJump (base + n), NLabel (base + k)] :: (field alt alternatives env fname rec_slot val_slot (k + 1) n base)
+        | otherwise => (list nth or (env field alts env fname) k (FieldAltAt 0 0 0 0)) ->
+          | FieldAltAt pos off len cnt =>
+            [NMatchAdt rec_slot off len cnt, NJumpIfZero (base + k)] :: (field alt access rec_slot val_slot pos) :: [NJump (base + n), NLabel (base + k)] :: (field alt alternatives env fname rec_slot val_slot (k + 1) n base)
 
 -- The alternatives of a field with more than one position: the record in `rec_slot`
 -- is matched by constructor; a read leaves the field in the accumulator, a
@@ -2274,7 +2315,7 @@ fn :: field alt alternatives RNativeEnv String Int Int Int Int Int => [RNativeIn
 -- alternative matching is a run-time error, never another field.
 fn :: lower field alt RNativeEnv String Int Int Int RNativeCode => RNativeCode
       lower field alt env fname rec_slot val_slot scratch st =
-        n = env field key env ("#fa " + fname)
+        n = list len (env field alts env fname)
         base = nc lbl st
         st0 = nc set lbl st (base + n + 1)
         st1 = nc emit list st0 (field alt alternatives env fname rec_slot val_slot 0 n base) (scratch + 1)
@@ -2296,7 +2337,7 @@ fn :: lower field alt none RNativeEnv String Int Int Int RNativeCode => RNativeC
 fn :: lower field put RNativeEnv String RExpr RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
       lower field put env fname base_e val_e bound_locals sp st =
         | env field is alt env fname =>
-          n = env field key env ("#fa " + fname)
+          n = list len (env field alts env fname)
           base = nc lbl st
           st0 = nc set lbl st (base + n + 1)
           st1 = lower expr list to slots env [base_e, EInt 0, val_e] bound_locals sp 0 st0
@@ -2306,12 +2347,13 @@ fn :: lower field put RNativeEnv String RExpr RExpr (RNameMap Bool) Int RNativeC
 fn :: lower field put alternatives RNativeEnv String Int Int Int Int RNativeCode => RNativeCode
       lower field put alternatives env fname sp k n base st =
         | k >= n => st
-        | otherwise =>
-          key = " " + fname + " " + (int to str k)
-          st1 = nc emit list st [NMatchAdt sp (env field key env ("#fo" + key)) (env field key env ("#fl" + key)) (env field key env ("#fn" + key)), NJumpIfZero (base + k)] (sp + 3)
-          st2 = lower int lit (env field key env ("#fa" + key)) (sp + 3) st1
-          st3 = nc emit list st2 [NStoreSlot (sp + 1), NCallBuiltin (call id of "__rg_field_put") sp 3, NJump (base + n), NLabel (base + k)] (sp + 4)
-          lower field put alternatives env fname sp (k + 1) n base st3
+        | otherwise => (list nth or (env field alts env fname) k (FieldAltAt 0 0 0 0)) ->
+          | FieldAltAt pos off len cnt => lower field put alternative env fname sp k n base (lower int lit pos (sp + 3) (nc emit list st [NMatchAdt sp off len cnt, NJumpIfZero (base + k)] (sp + 3)))
+
+fn :: lower field put alternative RNativeEnv String Int Int Int Int RNativeCode => RNativeCode
+      lower field put alternative env fname sp k n base st2 =
+        st3 = nc emit list st2 [NStoreSlot (sp + 1), NCallBuiltin (call id of "__rg_field_put") sp 3, NJump (base + n), NLabel (base + k)] (sp + 4)
+        lower field put alternatives env fname sp (k + 1) n base st3
 
 fn :: lower field set RNativeEnv String Int RNativeCode => RNativeCode
       lower field set env fname sp st =
@@ -2988,8 +3030,8 @@ fn :: lower tensor form RNativeEnv RForm [RExpr] (RNameMap Bool) Int RNativeCode
       lower tensor form _ _ _ _ _ st =  form not lowered "a form of the language the reading did not take away, or with parts it cannot have" st
 
 fn :: env has field RNativeEnv String => Bool
-      env has field (NativeEnv _ _ _ _ _ _ _ field_map _) fname =
-        (str int map lookup field_map fname) >= 0
+      env has field (NativeEnv _ _ _ _ _ _ _ fields _) fname =
+        (field position fields fname) >= 0
 
 -- ── A name, and the fields of a record: read, set, update ───
 
@@ -3005,7 +3047,7 @@ fn :: lower field call fn RNativeEnv String Int RNativeCode => RNativeCode
 -- the same name as a field replaces the accessor (`build fn table fields`
 -- skips it), and then `fname x` must call that function.
 fn :: env is getter RNativeEnv String => Bool
-      env is getter env fname = (env fn arity env ("#g " + fname)) == 1
+      env is getter env fname = fact is getter (env fn facts env) fname
 
 fn :: lower field read RNativeEnv Int RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
       lower field read env fidx rec_e bound_locals sp st =  rec_e ->
@@ -3191,7 +3233,7 @@ fn :: pad syscall args [RExpr] => [RExpr]
 --     and dropped after the call.
 -- `borrow masks` decides which functions do this (bit i = parameter i).
 fn :: env borrow mask RNativeEnv String => Int
-      env borrow mask env fname = env fn arity env ("#b " + fname)
+      env borrow mask env fname = fact borrow mask (env fn facts env) fname
 
 fn :: borrow local arg RExpr (RNameMap Bool) => Bool
       borrow local arg (EVar v) bound_locals = (name set has bound_locals v)
@@ -4975,7 +5017,7 @@ fn :: borrow fn instrs Int Int [RNativeInstr] => [RNativeInstr]
 fn :: nc instrs RNativeCode => [RNativeInstr]
       nc instrs st = ncode_ins st
 
-fn :: lower fndef RFnDef (RNameMap Int) (RNameMap Int) (RNameMap Int) (RNameMap Bool) (RNameMap Int) (RNameMap [String]) String => RNativeFn
+fn :: lower fndef RFnDef (RNameMap Int) (RNameMap Int) RFnFacts (RNameMap Bool) RFieldFacts (RNameMap [String]) String => RNativeFn
       lower fndef (FnDef name params ret raw_cases) str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl holder =
         cases1 = share cons cases (maybe wrap unit cases name ret fn_arity_map raw_cases)
         cases2 = take field cases cases1 name fn_arity_map field_map
@@ -4992,24 +5034,25 @@ fn :: lower fndef RFnDef (RNameMap Int) (RNameMap Int) (RNameMap Int) (RNameMap 
         bmask = env borrow mask env name
         NativeFn fid name arity (nc max sp st2) (borrow fn instrs bmask arity (nc instrs st2))
 
-fn :: lower fndef list acc [RFnDef] (RNameMap Int) (RNameMap Int) (RNameMap Int) (RNameMap Bool) (RNameMap Int) (RNameMap [String]) (RNameMap String) [RNativeFn] => [RNativeFn]
+fn :: lower fndef list acc [RFnDef] (RNameMap Int) (RNameMap Int) RFnFacts (RNameMap Bool) RFieldFacts (RNameMap [String]) (RNameMap String) [RNativeFn] => [RNativeFn]
       lower fndef list acc [] _ _ _ _ _ _ _ acc = list reverse acc
       lower fndef list acc ((FnDef name ps r cs):fs) str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl holders acc =
         nf = lower fndef (FnDef name ps r cs) str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl (program holder holders name 1000)
         lower fndef list acc fs str_map fn_id_map fn_arity_map heavy_set field_map elem_tbl holders ([nf] :: acc)
 
--- Marks unit functions in the arity map ("#u " + name), read by `unit tail call ok`.
-fn :: add unit marks [RFnDef] (RNameMap Int) => RNameMap Int
-      add unit marks [] m = m
-      add unit marks ((FnDef name _ ret _):fs) m =
-        | is unit ret ret => add unit marks fs (str int map insert m ("#u " + name) 1)
-        | otherwise => add unit marks fs m
+-- The functions that give `()`, read by `unit tail call ok` (`fact gives unit`).
+fn :: unit fn set [RFnDef] (RNameMap Bool) => RNameMap Bool
+      unit fn set [] m = m
+      unit fn set ((FnDef name _ ret _):fs) m =
+        | is unit ret ret => unit fn set fs (name set add m name)
+        | otherwise => unit fn set fs m
 
-fn :: add getter marks [RFieldEntry] (RNameMap Bool) (RNameMap Int) => RNameMap Int
-      add getter marks [] _ m = m
-      add getter marks ((FieldEntry fname _):rest) fn_name_set m =
-        | name set has fn_name_set fname => add getter marks rest fn_name_set m
-        | otherwise => add getter marks rest fn_name_set (str int map insert m ("#g " + fname) 1)
+-- The fields read by a getter the compiler writes (no function of the program has the name).
+fn :: getter set [RFieldEntry] (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
+      getter set [] _ m = m
+      getter set ((FieldEntry fname _):rest) fn_name_set m =
+        | name set has fn_name_set fname => getter set rest fn_name_set m
+        | otherwise => getter set rest fn_name_set (name set add m fname)
 
 fn :: field getter fn Int String Int RNativeEnv => RNativeFn
       field getter fn fid fname idx env =
@@ -5018,13 +5061,13 @@ fn :: field getter fn Int String Int RNativeEnv => RNativeFn
           NativeFn fid fname 1 (nc max sp st) ((nc instrs st) :: [NReturn])
         | otherwise => NativeFn fid fname 1 2 [NAdtField 0 idx, NReturn]
 
-fn :: lower field getter fns [RFieldEntry] (RNameMap Bool) (RNameMap Int) (RNameMap Int) (RNameMap Int) [RNativeFn] => [RNativeFn]
+fn :: lower field getter fns [RFieldEntry] (RNameMap Bool) (RNameMap Int) (RNameMap Int) RFieldFacts [RNativeFn] => [RNativeFn]
       lower field getter fns [] _ _ _ _ acc = list reverse acc
       lower field getter fns ((FieldEntry fname idx):rest) fn_name_set fn_id_map str_map field_map acc =
         | name set has fn_name_set fname => lower field getter fns rest fn_name_set fn_id_map str_map field_map acc
         | otherwise =>
           fid = lookup fn id map fn_id_map fname
-          nf = field getter fn fid fname idx (NativeEnv fname 1 NameMapEmpty str_map fn_id_map NameMapEmpty NameMapEmpty field_map NameMapEmpty)
+          nf = field getter fn fid fname idx (NativeEnv fname 1 NameMapEmpty str_map fn_id_map no fn facts NameMapEmpty field_map NameMapEmpty)
           lower field getter fns rest fn_name_set fn_id_map str_map field_map ([nf] :: acc)
 
 fn :: instrs have tail call fn [RNativeInstr] => Bool
@@ -5285,7 +5328,7 @@ fn :: borrow tail fns [RFnDef] [String] => [String]
 
 fn :: put borrow mask (RNameMap Int) String Int => RNameMap Int
       put borrow mask m name mask =
-        | mask > 0 => str int map insert m ("#b " + name) mask
+        | mask > 0 => str int map insert m name mask
         | otherwise => m
 
 fn :: borrow put masks [RFnDef] (RNameMap Int) (RNameMap Int) => RNameMap Int
@@ -5520,12 +5563,12 @@ fn :: lower plain program to native RLowerKind RProgram [String] => RNativeProg
         fn_id_map = build fn id map fn_tbl NameMapEmpty
         fn_arity_map = build fn arity map fn_tbl NameMapEmpty
         heavy_set = compute heavy fn set fns
-        field_map = add big field marks tys (add field alts field_alts str_map (build field idx map field_tbl NameMapEmpty))
+        field_map = FieldFacts (build field idx map field_tbl NameMapEmpty) (big field set tys NameMapEmpty) (field alts map field_alts str_map NameMapEmpty)
         exported = lower exported kind fn_names
         disp_set0 = name set of field_names (name set of (b_val_names :: exported) NameMapEmpty)
         disp_set = collect disp fndefs fns fn_arity_map disp_set0
         borrow_excl = name set of (roots :: exported :: (borrow tail fns fns [])) disp_set
-        fn_arity_map_b = (add unit marks fns (add getter marks field_tbl fn_name_set (borrow masks fns borrow_excl fn_arity_map fn_arity_map)))
+        fn_arity_map_b = FnFacts fn_arity_map (unit fn set fns NameMapEmpty) (getter set field_tbl fn_name_set NameMapEmpty) (borrow masks fns borrow_excl fn_arity_map NameMapEmpty)
         entry_fid = lookup fn id map fn_id_map "main"
         main_wrapper = lower entry wrapper kind entry_fid fns fn_name_set fn_id_map
         spawn_disp = NativeFn (spawn dispatch fid) "__rg_dispatch_spawn" 2 (spawn dispatch slots fn_tbl) (build spawn dispatch entry fn_tbl str_map disp_set)

@@ -122,7 +122,7 @@ Collects every string the program needs (literals, Real literals, names of const
 | `collect fields base` | 2409 | A qualified field name (`m.f`) whose base name (`f`) is not in the set yet also adds an entry for the base name at the same position. Then goes on with the next field (`collect fields walk`). | `ident base name` up to three times for a qualified name. |
 
 ## Function & Record Field Tables (lines 941-1196)
-Builds the tables the lowering reads: record fields and their positions, fields whose position differs between records (`RFieldAlt`: field, constructor, field count, position), function ids and arities, and the set of "heavy" functions. Lines 971-974: a field with different positions in different records (`timeout_ms` is field 1 of `Cfg` and field 2 of `Conn`) is read, set and called by the record's constructor at run time, one alternative for each record. Lines 1014-1016: keys in the field map are `#fa f` (number of alternatives) and, for alternative k, `#fa f k` (position), `#fo f k` and `#fl f k` (constructor name offset and length), `#fn f k` (field count).
+Builds the tables the lowering reads: record fields and their positions, fields whose position differs between records (`RFieldAlt`: field, constructor, field count, position), function ids and arities, and the set of "heavy" functions. Lines 971-974: a field with different positions in different records (`timeout_ms` is field 1 of `Cfg` and field 2 of `Conn`) is read, set and called by the record's constructor at run time, one alternative for each record. The facts of the fields are `RFieldFacts`, one map for each relation: the position of each field, the large fields, and the alternatives of a field at other positions (`RFieldAltAt`: position, constructor name offset and length, field count); the facts of the functions are `RFnFacts`: arity, gives unit, getter, borrow mask (FINDINGS E37). Up to 1.1.68 each was one map of numbers with keys told apart by prefixes (`#fa f`, `#fa f k`, `#fo f k`, `#fl f k`, `#fn f k`, `#fb f`; `#u f`, `#g f`, `#b f`).
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
@@ -137,7 +137,7 @@ Builds the tables the lowering reads: record fields and their positions, fields 
 | `keep field alts of` | 2938 | Keeps the `FieldAlt` entries whose name is in the set. | Appends at the end (`acc :: [...]`). Tail call. |
 | `field alt strs` | 3067 | Gives, for each entry, the constructor name and the run-time error message, for the string pool. | Not a tail call. |
 | `field alt msg` | 3064 | Gives the text `runtime error: this record has no field '<name>'` with a newline. | |
-| `add field alts` | 3299 | Writes the keys `#fa`, `#fo`, `#fl`, `#fn` of each ambiguous entry into the field map. | Five map insertions and two string builds for each entry. |
+| `field alts map` | 3299 | `field alts map`: the alternatives of each field at other positions, in order, as `FieldAltAt position name-offset name-length fields` (FINDINGS E37; up to 1.1.68 the keys `#fa`, `#fo`, `#fl`, `#fn` of one map of numbers) | Five map insertions and two string builds for each entry. |
 | `collect field names` | 2934 | Gives the names of the field entries. | Not a tail call. |
 | `build field cg sigs` | 2540 | Gives `CgSig field 1 False` for each field that is not the name of a program function. | Not a tail call. |
 | `build fn table fndefs` | 3124 | Gives `FnEntry name id arity` for each function, ids counting up from a start. | Walks the whole program. Tail call; reverses once. |
@@ -229,12 +229,12 @@ Lowers a variable read, a record field read, set and update. Lines 1611-1614: a 
 | `unresolved name` | 4393 | A name that is no local, constructor, built-in or function of the program reaches the lowering only by a fault of the compiler: it says so and stops with status 70. Over the cases of tests/cases every name that reached the old text was a function of one parameter or more (148 names, 1.1.38 source). | |
 | `native zero arg`, `is native zero arg` | 4402 | The built-ins of no operand that are one native instruction (`NSysOs`, `NSysArch`): one table for the name as a value and for its call without operands (`lower call expr`). | |
 | `env is getter` | 5219 | True when the name is a generated field accessor (mark `#g <name>` equal to 1). Lines 1615-1617: a program function with the same name as a field replaces the accessor, and then `fname x` must call that function. | |
-| `add getter marks` | 7208 | Writes the mark `#g <field>` = 1 for each field that no program function replaces. | |
+| `getter set` | 7208 | `getter set`: the fields that no function of the program replaces, whose getter the compiler writes (`fact is getter`; up to 1.1.68 the mark `#g <field>` in the map of arities) | |
 | `lower named field read` | 5234 | Lowers a field read by name. Field with several positions on a bound local: the alternatives on the local's slot. Field with several positions on another expression: the record goes to sp, the alternatives run, then `NStoreSlot sp+1, NCmmDropSlot sp, NMoveSlot sp+1`. Otherwise `lower field read`. | |
 | `lower field alt` | 4510 | Emits the alternatives for a field with several positions: reserves n + 1 labels, emits the alternatives, then a write of the error message to file descriptor 2 (`sys_write_fd`), `sys_exit 1`, `NLoadImmRaw 0` and the end label. With `val_slot` >= 0 it is a set, otherwise a read. | About 5 instructions for each record that has the field, plus the error path, at every use of the field. |
 | `field alt alternatives` | 4498 | Gives, for alternative k: `NMatchAdt rec_slot offset length count`, `NJumpIfZero`, the access, `NJump end`, `NLabel`. | Four map lookups with built string keys for each alternative. Not a tail call. |
 | `field alt access` | 4493 | Gives `NAdtField rec idx` for a read, or `NMoveSlot val, NAdtSet rec idx` for a set. | |
-| `env field key` | 4487 | Gives the value of a key in the field map, not clamped (-1 when absent, by the `>= 0` test of `env has field`). | |
+| `env field alts` | 4487 | `env field alts`: the alternatives of a field (`field alts`); a field with any is read, set and called by the constructor of its record. Up to 1.1.68 `env field key` read any key of one map of numbers | |
 | `env field is alt` | 4490 | True when the field has more than one position (`#fa <name>` above 0). | Builds a string key and looks it up at every field use. |
 | `lower field read` | 5222 | Reads field `fidx`: from a bound local, `NAdtField slot fidx`; from another expression, `NStoreSlot sp, NAdtField sp fidx, NStoreSlot sp+1, NCmmDropSlot sp, NMoveSlot sp+1`. | |
 
@@ -333,7 +333,7 @@ A parameter is borrowed when every clause matches it with a pattern that only re
 | `borrow has seq bind` | 7610 | Gives True when a pattern list holds a `PatSeqBind`. | |
 | `borrow mask of` | 7648 | Builds the mask of a function: adds `borrow pow i` for each parameter i that `borrow param ok` accepts. | Walks the clauses once for each parameter. |
 | `fn borrow mask` | 7654 | Gives the mask of one function, or 0. It is 0 when the name starts with `__`, is in the excluded set, is an overloadable operator, has an arity below 1 or above 20, has a clause of another shape, or refers to its own name (a recursive function never borrows). | Walks the clauses once with `collect refs cases`, then asks the set of the names it found (`name seq has`). Looks the arity up to four times. |
-| `put borrow mask` | 7526 | Stores a mask above 0 in the map under `"#b " + name`; gives the map back otherwise. | |
+| `put borrow mask` | 7526 | Stores a mask above 0 under the name of the function, in the map of masks (`fact borrow mask`; up to 1.1.68 under `"#b " + name` in the map of arities); gives the map back otherwise | |
 | `borrow tail targets` | 7473 | Collects the names called in tail position of an expression (a call, the last statement of a block, guard bodies, the body of a `where`). A borrowed call drops scratch values after the call, so it cannot be a jump; functions called in tail position therefore never borrow. | `acc :: [f]`; duplicates are kept. |
 | `borrow tail stmts` | 7458 | Same for a block: looks only at the last statement when it is an expression. | |
 | `borrow tail guards` | 7463 | Same for each guard body. | |
@@ -465,7 +465,7 @@ A pattern such as `(Tensor[String * r * c] t)` checks the heap tag and the shape
 | `lower cases list` | 7135 | Lowers each clause in order; the last one with `is_last` True. | |
 | `wrap unit return stmts` | 3748 | Makes a block of a unit function end in `()`: keeps a last expression that `unit tail call ok` accepts, otherwise adds `StmtExpr EUnit` after the last statement. | `[s] :: (rest)`: not a tail call, one level for each statement. |
 | `wrap unit return guards` | 3757 | Wraps each guard body with `wrap unit return expr`. | Not a tail call. |
-| `unit tail call ok` | 3740 | Gives True for a call that a unit function keeps in tail position: a call of itself, or (OPT-019) a call of another unit function (mark `"#u " + name`) with all its arguments that is not an agent call. For another expression: `expr has self tail call`. | |
+| `unit tail call ok` | 3740 | Gives True for a call that a unit function keeps in tail position: a call of itself, or (OPT-019) a call of another unit function (`fact gives unit`) with all its arguments (`fact arity`) that is not an agent call. For another expression: `expr has self tail call` | |
 | `wrap unit return expr` | 3762 | Wraps a body: `()` stays; a block, guards and a `where` are wrapped inside; an accepted tail call stays; anything else becomes the block `e; ()`. | |
 | `wrap unit return cases` | 3774 | Wraps the body of a clause without guards, or the guard bodies of a clause with guards. | Not a tail call. |
 | `is unit ret` | 3734 | Gives True when the return type is `()` or `Unit`. | |
@@ -507,8 +507,8 @@ A pattern such as `(Tensor[String * r * c] t)` checks the heap tag and the shape
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `add big field marks` | 3270 | Adds the mark `"#fb " + field` to the field map for each field of each type whose type is a list or a String. | Walks all the type definitions. |
-| `add big field marks of` | 3253 | Same for the fields of one type. | |
+| `big field set` | 3270 | `big field set`: the fields of each type whose type is a list or a String (`field is big`; up to 1.1.68 the mark `"#fb " + field` in the map of positions) | Walks all the type definitions. |
+| `big field set of` | 3253 | Same for the fields of one type | |
 | `is big field type` | 3250 | Gives True when the type is `String` or starts with `[`. | |
 
 ## OPT-023: the only use of a name moves instead of cloning (lines 4046-4344)
@@ -550,7 +550,7 @@ A pattern such as `(Tensor[String * r * c] t)` checks the heap tag and the shape
 | `move stmt` | 4066 | A mutable binding of a `FFuse` call gets its leaves moved (`move fuse leaves`); any other binding, `let` or `mut`, has its value rewritten by `move own`: a value that is one name that gives its value away becomes `FMove` of it, any other goes to `move expr`. Up to 1.1.63 only a `let` was rewritten, and never when its value was one name: `ys = xs`, `mut ys = xs`, the binds of an inlined call and the tuple of `ys, j = grow xs k` cloned the list, and `::` copied it every step (FINDINGS B30). Any other statement is given back. | |
 | `move args` | 3936 | Rewrites the arguments: a variable in a position the callee borrows stays as it is; every other argument goes through `move own`. | `acc :: [a]`. An argument that is not a variable is rewritten also in a borrowed position. |
 | `move callee ok` | 3919 | Gives True for a constructor, or a user function called with all its arguments. False for an empty name and for names that start with `#` or `__`. | |
-| `take field ok` | 3795 | OPT-022. Gives True for a getter whose field can be taken: marked `"#g "` in the arity map, marked `"#fb "` in the field map, and with no `"#fa "` mark. | |
+| `take field ok` | 3795 | OPT-022. Gives True for a getter whose field can be taken: a getter the compiler writes (`fact is getter`), of a large field (`field is big`), with no alternatives (`field alts` empty) | |
 | `take field cases` | 3888 | Applies `take field case` to each clause. | Not a tail call. |
 | `take field case` | 3882 | Finds the names the clause binds again (a set, `name set of`) and the borrow mask, then tries each parameter. | Walks the clause for bound names. |
 | `take field params` | 3875 | For each parameter bound by a plain variable, not borrowed and not bound again, applies `take field var`. | Each such parameter walks the clause again. |
@@ -566,7 +566,7 @@ A pattern such as `(Tensor[String * r * c] t)` checks the heap tag and the shape
 | `take expr` | 3817 | The rewrite: `g r` for a getter that can be taken becomes the call `FTakeField g` on `r`. | |
 | `take exprs` | 3813 | Applies `take expr` to each expression. | |
 | `lower take field` | 4587 | Lowers the marker: `NAdtField slot idx`, store in `sp`, `NLoadImmRaw 0`, `NAdtSet slot idx`, store the record back, `NMoveSlot sp`. | |
-| `add unit marks` | 7202 | Adds `"#u " + name` to the arity map for each function that returns unit. Read by `unit tail call ok`. | Walks the whole program. |
+| `unit fn set` | 7202 | `unit fn set`: the functions that give unit, read by `unit tail call ok` (`fact gives unit`; up to 1.1.68 the mark `"#u " + name` in the map of arities) | Walks the whole program. |
 | `lower fndef` | 7178 | Lowers one function. The clauses go through `maybe wrap unit cases`, `share cons cases`, `take field cases`, `move once cases`, in that order. Then it builds the environment (the places of the locals, `name places`; the kinds of its tensors, `tensor kind map` of its facts, which it takes from the map of `fn tensor elems map`), lowers the clauses, adds the tail for no matching clause, and adds the forget instructions when the function borrows. Gives `NativeFn id name arity slots instructions`. | Walks the clauses of the function several times. |
 | `borrow fn instrs` | 7167 | Adds the forget instructions when the mask is above 0. | |
 

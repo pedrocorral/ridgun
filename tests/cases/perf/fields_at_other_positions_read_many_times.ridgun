@@ -1,0 +1,33 @@
+-- @tests TS-COMP-012
+-- aspect: speed, memory
+-- case: the field `timeout_ms` at two positions in two records, read once for each of 100 000 records of each: the alternatives of a field are a list read by its place (`RFieldFacts`), in little time and with the records of the program only
+-- source: FR-COMP-001 (records); FINDINGS E37
+-- max-rss-mb: 80
+-- max-ms: 3000
+-- expect-output:
+--   5000050000
+--   100000
+
+type Cfg = name: String, timeout_ms: Int
+type Conn = fd: Int, key: String, timeout_ms: Int
+
+fn :: cfgs Int [Cfg] => [Cfg]
+      cfgs 0 acc =  acc
+      cfgs n acc =  cfgs (n - 1) ([Cfg "x" n] :: acc)
+
+fn :: conns Int [Conn] => [Conn]
+      conns 0 acc =  acc
+      conns n acc =  conns (n - 1) ([Conn n "k" 1] :: acc)
+
+fn :: total cfg [Cfg] Int => Int
+      total cfg [] acc =  acc
+      total cfg (c:cs) acc =  total cfg cs (acc + (timeout_ms c))
+
+fn :: total conn [Conn] Int => Int
+      total conn [] acc =  acc
+      total conn (c:cs) acc =  total conn cs (acc + (timeout_ms c))
+
+fn :: main => ()
+      main =
+        echo (total cfg (cfgs 100000 []) 0)
+        echo (total conn (conns 100000 []) 0)
