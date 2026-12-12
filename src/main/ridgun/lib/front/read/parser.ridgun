@@ -1594,26 +1594,57 @@ fn :: is tok sink [RToken] => Bool
       is tok sink ((TokIdent "sink"):_) = True
       is tok sink _ = False
 
+-- `agent sink f init, mailbox N drop, drain D` (FR-COMP-009): the operands are atoms, read by the reader
+-- of names (`rd read form`); the options after the commas are read here, once, into the head of the call,
+-- `FSinkOptions cap drain`. A comma not followed by an option is left to what holds the call (a tuple).
+-- Up to 1.1.68 the options were kept as atoms and read back from their words in resolve.
+type RSinkRead = SinkRead Int Int [RToken] | SinkFault RExpr [RToken]
+
+fn :: parse agent sink [RToken] => RExpr [RToken]
+      parse agent sink (_:rest) =  finish agent sink (parse atom list rest)
+      parse agent sink [] =  finish agent sink ([], [])
+
+fn :: finish agent sink ([RExpr], [RToken]) => RExpr [RToken]
+      finish agent sink (args, rest) =  sink with options args (sink options next rest 0 5000)
+
+fn :: sink with options [RExpr] RSinkRead => RExpr [RToken]
+      sink with options args (SinkRead cap drain rest) =  (ECall "agent" ([EForm (FSinkOptions cap drain) []] :: args), rest)
+      sink with options _ (SinkFault e rest) =  (e, rest)
+
+fn :: is sink option start [RToken] => Bool
+      is sink option start ((TokIdent "mailbox"):_) =  True
+      is sink option start ((TokIdent "drain"):_) =  True
+      is sink option start _ =  False
+
+fn :: sink options next [RToken] Int Int => RSinkRead
+      sink options next (TokComma:rest) cap drain =
+        | is sink option start (skip newlines rest) => parse sink options (skip newlines rest) cap drain
+        | otherwise => SinkRead cap drain ([TokComma] :: rest)
+      sink options next rest cap drain =  SinkRead cap drain rest
+
+-- One option and what follows it. A wrong option is said at its first word, with what is written
+-- (FINDINGS E20); its atoms are passed over.
+fn :: parse sink options [RToken] Int Int => RSinkRead
+      parse sink options ((TokIdent "mailbox"):(TokInt n):(TokIdent "drop"):rest) _ drain =  sink options next rest n drain
+      parse sink options ((TokIdent "mailbox"):(TokInt n):(TokIdent "block"):rest) _ drain =  sink options next rest (0 - n) drain
+      parse sink options ((TokIdent "drain"):(TokInt d):rest) cap _ =  sink options next rest cap d
+      parse sink options ((TokIdent "mailbox"):rest) _ _ =
+        sink option fault ([TokIdent "mailbox"] :: rest) "the mailbox of a sink is written ', mailbox N drop' or ', mailbox N block', with N a number"
+      parse sink options ((TokIdent "drain"):rest) _ _ =
+        sink option fault ([TokIdent "drain"] :: rest) "the drain of a sink is written ', drain D', with D a number of milliseconds"
+      parse sink options ts _ _ =  sink option fault ts "the options of a sink are ', mailbox N drop', ', mailbox N block' and ', drain D'"
+
+fn :: sink option fault [RToken] String => RSinkRead
+      sink option fault (t:rest) msg =  SinkFault (EError (fault at tokens ([t] :: rest) msg)) (snd of atoms (parse atom list rest))
+      sink option fault [] msg =  SinkFault (EError (fault at tokens [] msg)) []
+
+fn :: snd of atoms ([RExpr], [RToken]) => [RToken]
+      snd of atoms (_, rest) =  rest
+
 fn :: finish fn or out call RExpr String ([RExpr], [RToken]) => RExpr [RToken]
       finish fn or out call first_e name (args, rest) =  args ->
         | (EVar w):[] and w == "out" => (EOut first_e, rest)
         | otherwise => (ECall name args, rest)
-
-fn :: parse agent sink opt more ([RExpr], [RToken]) ([RExpr], [RToken]) => [RExpr] [RToken]
-      parse agent sink opt more (acc_args, _) (more_args, rest2) =
-        parse agent sink comma opts (acc_args :: more_args, rest2)
-
-fn :: parse agent sink comma after nl [RExpr] [RToken] [RToken] => [RExpr] [RToken]
-      parse agent sink comma after nl args orig_after_comma v =  v ->
-        | (TokIdent kw):rest and (kw == "mailbox" or kw == "drain") =>
-          parse agent sink opt more (args, rest) (parse atom list ([TokIdent kw] :: rest))
-        | otherwise =>
-          (args, [TokComma] :: orig_after_comma)
-
-fn :: parse agent sink comma opts ([RExpr], [RToken]) => [RExpr] [RToken]
-      parse agent sink comma opts (args, (TokComma:after_comma)) =
-        parse agent sink comma after nl args after_comma (skip newlines after_comma)
-      parse agent sink comma opts res = res
 
 fn :: finish chain or out RExpr ([RExpr], [RToken]) => RExpr [RToken]
       finish chain or out first_e (args, rest) =  args ->
@@ -1626,7 +1657,7 @@ fn :: parse app tail (RExpr, [RToken]) => RExpr [RToken]
         | otherwise =>
           | is record update start rest => parse record update (EVar name) rest
           | name == "echo" => finish echo call (parse atom list rest)
-          | name == "agent" and (is tok sink rest) => check record update tail (finish fn or out call (EVar name) name (parse agent sink comma opts (parse atom list rest)))
+          | name == "agent" and (is tok sink rest) => check record update tail (parse agent sink rest)
           | starts an argument rest => check record update tail (finish fn or out call (EVar name) name (parse atom list rest))
           | otherwise => (EVar name, rest)
       parse app tail ((EForm (FCpuInstr s) []), rest) =

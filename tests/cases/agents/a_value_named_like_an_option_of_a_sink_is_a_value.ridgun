@@ -1,0 +1,24 @@
+-- @tests TS-COMP-009
+-- aspect: result, neighbours
+-- case: the options of a sink are read by the parser after the commas, into the head of the call (`FSinkOptions`): a first state held in a local named `drain` or `mailbox` is that value, and `, drain 50` after it is still the option; up to 1.1.68 the options were words among the operands, read back by their text, and the local `drain` was taken for an option
+-- source: FR-COMP-009; FINDINGS E20, E36
+-- expect-output:
+--   22
+--   3
+
+fn :: add Int Int => Int
+      add s m =  s + m
+
+fn :: main => ()
+      main =
+        drain = 10
+        a = agent sink add drain, mailbox 4 drop, drain 50
+        send 5 to a
+        send 7 to a
+        agent flush a
+        echo (agent state a)
+        mailbox = 1
+        b = agent sink add mailbox
+        send 2 to b
+        agent flush b
+        echo (agent state b)

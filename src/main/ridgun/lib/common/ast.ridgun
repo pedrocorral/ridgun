@@ -114,12 +114,17 @@ type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool 
 -- function, the tuple); `FIdemUnit k`, the result kept of idem function `k` (its body, the arguments);
 -- `FCpuUnit k`, the vector code of processor operation `k` or its portable function (the function, the
 -- arguments).
+-- `FSinkOptions cap drain`: the head of `agent sink f init, mailbox N drop|block, drain D` (FR-COMP-009),
+-- read by the parser with its options: `cap` N for `drop`, -N for `block`, 0 for none; `drain` the
+-- milliseconds, 5000 when not written. Up to 1.1.68 the parser kept `sink` and the options as words
+-- (`EVar "sink"`, `EVar "mailbox"`, ...) and resolve read them back by their text, so a value named
+-- `drain` or `mailbox` among the operands was taken for an option.
 -- The forms the expansion of `arch ::` writes into the tokens (FR-COMP-034, ADR-0017), carried by
 -- `TokForm` and read as nodes: `FCpuVariant arch feats by`, the first statement of a variant (its
 -- architecture, its features, its rows a turn); `FCpuInstr s`, the instruction `cpu s` of a variant (its
 -- operands). Up to 1.1.68 they were the names `__cpuvar__` and `__cpu__<s>`, told by their text in the
 -- checker, the lowering and the code of the variants.
-type RForm = FLambda | FPipe | FChain | FGroup | FRecordUpdate | FFieldPut | FTypedTensor String | FTensorZeros | FTensorWith | FGtNew | FGtNoDefault String | FCharZero | FTensorClone | FRowSlice | FColSlice | FSetRow | FSetCol | FMapRows Bool | FMapCols Bool | FMapElems Bool | FFuse String | FTable | FWritesApart Int | FTensorsApart | FInto String | FIntoError String String | FMove | FLend | FTakeField String | FSlot Int | FMsgCopy Int | FU8Words | FUnpack2 | FIdemUnit Int | FCpuUnit Int | FCpuVariant String String Int | FCpuInstr String | FAs String | FTupleTaken Int | FTupleItem Int
+type RForm = FLambda | FPipe | FChain | FGroup | FRecordUpdate | FFieldPut | FTypedTensor String | FTensorZeros | FTensorWith | FGtNew | FGtNoDefault String | FCharZero | FTensorClone | FRowSlice | FColSlice | FSetRow | FSetCol | FMapRows Bool | FMapCols Bool | FMapElems Bool | FFuse String | FTable | FWritesApart Int | FTensorsApart | FInto String | FIntoError String String | FMove | FLend | FTakeField String | FSlot Int | FMsgCopy Int | FU8Words | FUnpack2 | FIdemUnit Int | FCpuUnit Int | FCpuVariant String String Int | FCpuInstr String | FSinkOptions Int Int | FAs String | FTupleTaken Int | FTupleItem Int
 
 -- The word a form is said by in a key of the compiler (a message site, `msg site key`): never a name of
 -- the program, so no key of a form is the key of a call.
@@ -161,6 +166,7 @@ fn :: form word RForm => String
       form word (FCpuUnit _) =  "<processor operation>"
       form word (FCpuVariant a _ _) =  "<variant on " + a + ">"
       form word (FCpuInstr s) =  "<cpu " + s + ">"
+      form word (FSinkOptions _ _) =  "<options of a sink>"
       form word (FAs t) =  "<as " + t + ">"
       form word (FTupleTaken n) =  "<taken as " + (int to str n) + ">"
       form word (FTupleItem k) =  "<item " + (int to str k) + ">"

@@ -1,0 +1,15 @@
+-- @tests TS-COMP-009
+-- aspect: errors, context
+-- case: the options of a sink are read one after the other: after a right one (`, drain 50`), a mailbox without a number (`, mailbox four drop`) is said at its own word, with what is written
+-- source: FR-COMP-009; FINDINGS E20, E36
+-- expect-build-error: the mailbox of a sink is written ', mailbox N drop' or ', mailbox N block', with N a number
+
+fn :: add Int Int => Int
+      add s m =  s + m
+
+fn :: main => ()
+      main =
+        a = agent sink add 0, drain 50, mailbox four drop
+        send 5 to a
+        agent flush a
+        echo (agent state a)

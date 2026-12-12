@@ -348,7 +348,7 @@ fn :: norm pipe args [RExpr] (RNameMap [RArityEntry]) => RExpr
       norm pipe args args arities = EForm FPipe (norm expr list args arities)
 
 fn :: is sink arg start [RExpr] => Bool
-      is sink arg start ((EVar "sink"):_) = True
+      is sink arg start ((EForm (FSinkOptions _ _) []):_) = True
       is sink arg start _ = False
 
 fn :: build sink call expr RExpr [RExpr] (Int, Int) (RNameMap [RArityEntry]) => RExpr
@@ -359,53 +359,20 @@ fn :: build sink call expr RExpr [RExpr] (Int, Int) (RNameMap [RArityEntry]) => 
       build sink call expr step_fn_e (first_a:more_a) (cap_code, drain_ms) arities =
         ECall "agent_sink" [norm expr step_fn_e arities, norm expr (EForm FChain ([first_a] :: more_a)) arities, EInt cap_code, EInt drain_ms]
 
--- The options of a sink (FR-COMP-009): `, mailbox N drop`, `, mailbox N block`, `, drain D`, with N
--- and D numbers. Anything else is said, with what is written (FINDINGS E20): up to 1.1.34 a word it
--- did not know was skipped, and `, mailbox 4 explode` built a sink without a bound.
-fn :: parse sink opt atoms [RExpr] Int Int => Int Int String
-      parse sink opt atoms [] cap_code drain_ms = (cap_code, drain_ms, "")
-      parse sink opt atoms ((EVar "mailbox"):(EInt n):(EVar "drop"):rest) _ drain_ms =
-        parse sink opt atoms rest n drain_ms
-      parse sink opt atoms ((EVar "mailbox"):(EInt n):(EVar "block"):rest) _ drain_ms =
-        parse sink opt atoms rest (0 - n) drain_ms
-      parse sink opt atoms ((EVar "drain"):(EInt d):rest) cap_code _ =
-        parse sink opt atoms rest cap_code d
-      parse sink opt atoms ((EVar "mailbox"):_) cap_code drain_ms =
-        (cap_code, drain_ms, "the mailbox of a sink is written ', mailbox N drop' or ', mailbox N block', with N a number")
-      parse sink opt atoms ((EVar "drain"):_) cap_code drain_ms =
-        (cap_code, drain_ms, "the drain of a sink is written ', drain D', with D a number of milliseconds")
-      parse sink opt atoms _ cap_code drain_ms =
-        (cap_code, drain_ms, "the options of a sink are ', mailbox N drop', ', mailbox N block' and ', drain D'")
-
-fn :: norm agent sink finish RExpr ([RExpr], [RExpr]) (RNameMap [RArityEntry]) => RExpr
-      norm agent sink finish step_fn_e (init_atoms, opt_atoms) arities =  (parse sink opt atoms opt_atoms 0 5000) ->
-        | (cap_code, drain_ms, "") => build sink call expr step_fn_e init_atoms (cap_code, drain_ms) arities
-        | (_, _, msg) => EError (syntax fault "" msg)
-
-fn :: is sink opt marker RExpr => Bool
-      is sink opt marker (EVar "mailbox") = True
-      is sink opt marker (EVar "drain") = True
-      is sink opt marker _ = False
-
-fn :: split sink init and opts [RExpr] [RExpr] => [RExpr] [RExpr]
-      split sink init and opts [] init_acc = (init_acc, [])
-      split sink init and opts (e:es) init_acc =
-        | is sink opt marker e => (init_acc, [e] :: es)
-        | otherwise => split sink init and opts es (init_acc :: [e])
-
+-- The head of the call holds the options, read by the parser (`FSinkOptions`, FR-COMP-009); the
+-- operands are the function and the first state. Up to 1.1.68 the options were words among the
+-- operands, read back here (`parse sink opt atoms`).
 fn :: norm agent sink [RExpr] (RNameMap [RArityEntry]) => RExpr
-      norm agent sink (step_fn_e:rest) arities =
-        norm agent sink finish step_fn_e (split sink init and opts rest []) arities
-      norm agent sink [] _ =
+      norm agent sink ((EForm (FSinkOptions cap drain) []):step_fn_e:rest) arities =
+        build sink call expr step_fn_e rest (cap, drain) arities
+      norm agent sink ((EForm (FSinkOptions cap drain) []):[]) _ =
+        ECall "agent_sink" [EUnit, EInt cap, EInt drain]
+      norm agent sink _ _ =
         ECall "agent_sink" [EUnit, EInt 0, EInt 5000]
-
-fn :: drop first expr [RExpr] => [RExpr]
-      drop first expr (_:xs) = xs
-      drop first expr [] = []
 
 fn :: norm call String  [RExpr] (RNameMap [RArityEntry]) => RExpr
       norm call fn_name args    arities =
-        | fn_name == "agent" and (is sink arg start args) => norm agent sink (drop first expr args) arities
+        | fn_name == "agent" and (is sink arg start args) => norm agent sink args arities
         | fn_name == "agent" => ECall "agent" (norm expr list args arities)
         | fn_name == "map_in" or fn_name == "||map_in" => norm map in call args arities
         | fn_name == "map" or fn_name == "||map" => norm map call fn_name args arities
@@ -3012,8 +2979,8 @@ fn :: rd has mark [RExpr] => Bool
 -- echo`), the target after `to` one expression. Up to 1.1.31 the normalizer joined the words of
 -- the function over its table (`collapse fn ref args`, names-inventory 2.7).
 fn :: rd read form String [RExpr] (RNameMap Bool) RModCtx (RExpr => RExpr) (String => RNameRead) => RExpr
-      rd read form "agent" ((EVar "sink"):rest) locals ctx sub resolve =
-        ECall "agent" ([EVar "sink"] :: (rd read agent parts rest locals ctx sub resolve))
+      rd read form "agent" ((EForm (FSinkOptions cap drain) []):rest) locals ctx sub resolve =
+        ECall "agent" ([EForm (FSinkOptions cap drain) []] :: (rd read agent parts rest locals ctx sub resolve))
       rd read form "agent" items locals ctx sub resolve =  ECall "agent" (rd read agent parts items locals ctx sub resolve)
       rd read form name items locals ctx sub resolve =  (rd split at word "to" items []) ->
         | (msg, []) => rd form without to name (rd read echo msg locals ctx sub resolve)
