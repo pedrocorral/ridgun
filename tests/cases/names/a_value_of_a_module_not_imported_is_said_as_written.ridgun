@@ -1,0 +1,15 @@
+-- @tests TS-COMP-005
+-- aspect: errors, context
+-- case: a name without arguments that only a module not imported declares is said as the program writes it, at its place, as a call with arguments is (FR-COMP-032 point 5); up to 1.1.58 it was "undefined variable '__unimported__.seven'"
+-- source: FINDINGS A131, E35; ADR-0042 point 6
+-- expect-build-error: type error at main.ridgun:15:21 in function 'main': 'seven' is in a module this one does not import
+
+module :: numbers
+
+fn :: seven => Int
+      seven =  7
+
+module :: main
+
+fn :: main => ()
+      main =  echo (1 + seven)

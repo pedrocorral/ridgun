@@ -1,0 +1,23 @@
+-- @tests TS-COMP-005
+-- aspect: errors, context, neighbours
+-- case: a name two imported modules both declare is said at the place where it is written, in its function, and the line after it is still checked; up to 1.1.58 the reader wrote it `__ambiguous__.twice` and the checker found the error by that spelling
+-- source: ADR-0042 point 6; FINDINGS E35; FR-COMP-032
+-- expect-build-error: type error at main.ridgun:23:21 in function 'main': 'twice' is in more than one of the modules this one uses; write the module first, as in 'module.twice'
+
+module :: left
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+module :: right
+
+fn :: twice Int => Int
+      twice n =  n + n
+
+module :: main
+
+import left
+import right
+
+fn :: main => ()
+      main =  echo (twice 4)

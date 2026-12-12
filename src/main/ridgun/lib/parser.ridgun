@@ -211,9 +211,9 @@ fn :: parse tensor pat after elem [RToken] [RToken] (String, [RToken]) => RPatte
         finish tensor pat dims popened (parse tensor pat dims bopened rest)
 
 fn :: parse tensor pat typed [RToken] [RToken] (String, [RToken]) => RPattern [RToken]
-      parse tensor pat typed bopened popened (elem, rest) =
-        | (type syntax message elem) != "" => (PatError (syntax fault (type syntax place elem) (type syntax message elem)), rest)
-        | otherwise => name tensor pat binder elem (parse tensor pat after elem bopened popened (elem, rest))
+      parse tensor pat typed bopened popened (elem, rest) =  (type fault of elem) ->
+        | Some f => (PatError f, rest)
+        | Nothing => name tensor pat binder elem (parse tensor pat after elem bopened popened (elem, rest))
 
 -- ── Type String Parsing ─────────────────────────────────────
 
@@ -908,32 +908,48 @@ fn :: starts pattern RToken => Bool
 
 -- The readers of types give texts, so a syntax error in a type is a text that holds the message with
 -- its place (`type syntax error`): a group not closed (point 10), a token that starts no type (point
--- 11). The checker says it (`type syntax message`, `check sig syntax errs`, `typedef type errs`); the
+-- 11). The checker says it (`type fault of`, `check sig syntax errs`, `typedef type errs`); the
 -- rest of the line is not read again.
 fn :: type syntax error [RToken] String [RToken] => String [RToken]
       type syntax error at_ts msg rest =  (type syntax text at_ts msg, line end of rest)
 
--- A type is a text (`FnDef`, `TypeVariant`, `TypeField`), so an error found while it is read is written
--- in that text, its place and its message each in its own part, and read back by `type syntax place`
--- and `type syntax message` (FINDINGS E38: the general rule is a type that is a value).
+-- A type is a text (`FnDef`, `TypeVariant`, `TypeField`), so an error found while it is read, or
+-- while the names in it are read (ADR-0042 point 6), is written in that text: its kind, its place and its
+-- message, each in its own part, and read back whole by `type fault of` (FINDINGS E38: the general
+-- rule is a type that is a value). The reading of the names of a type passes over it
+-- (`rewrite type str loop ctx`).
+fn :: type fault text RError => String
+      type fault text (Fault k at t) =  "__type_fault__" + (kind mark k) + at + "__type_fault_text__" + t + "__end_type_fault__"
+
 fn :: type syntax text [RToken] String => String
-      type syntax text at_ts msg =  "__type_syntax__" + (place of tokens at_ts) + "__type_syntax_text__" + msg + "__end_type_syntax__"
+      type syntax text at_ts msg =  type fault text (syntax fault (place of tokens at_ts) msg)
+
+fn :: kind mark RErrKind => String
+      kind mark ErrSyntax =  "s"
+      kind mark ErrVisibility =  "v"
+      kind mark ErrType =  "t"
+
+fn :: kind of mark String => RErrKind
+      kind of mark "s" =  ErrSyntax
+      kind of mark "v" =  ErrVisibility
+      kind of mark _ =  ErrType
+
+fn :: has type fault String => Bool
+      has type fault t =  str contains t "__type_fault__"
+
+fn :: type fault of String => Maybe RError
+      type fault of t =
+        | has type fault t => Some (type fault from t ((find sub t "__type_fault__" 0) + 14))
+        | otherwise => Nothing
+
+fn :: type fault from String Int => RError
+      type fault from t s =
+        m = find sub t "__type_fault_text__" s
+        Fault (kind of mark (str slice t s (s + 1))) (str slice t (s + 1) m) (str slice t (m + 19) (find sub t "__end_type_fault__" (m + 19)))
 
 fn :: open type group [RToken] [RToken] => String [RToken]
       open type group opened rest =  type syntax error opened (open group message opened rest) rest
 
-fn :: type syntax message String => String
-      type syntax message t =
-        | str contains t "__type_syntax__" => type syntax cut t (find sub t "__type_syntax_text__" 0)
-        | otherwise => ""
-
-fn :: type syntax cut String Int => String
-      type syntax cut t at =  str slice t (at + 20) (find sub t "__end_type_syntax__" (at + 20))
-
-fn :: type syntax place String => String
-      type syntax place t =
-        | str contains t "__type_syntax__" => str slice t ((find sub t "__type_syntax__" 0) + 15) (find sub t "__type_syntax_text__" 0)
-        | otherwise => ""
 
 -- ── A token starts what is read where it stands (FR-COMP-041 point 11, FINDINGS A147) ──
 -- A reader takes a token only when it starts what it reads: an expression, a type, a variant of a
@@ -4800,14 +4816,84 @@ fn :: trans imports of RScope [String] RAliasTable => [String]
         filter out mods (exported from direct_imps direct_imps direct_set aliases) (name set of (own mods of (scope mod sc)) direct_set)
 
 -- The last tier (FR-COMP-024): the prelude's definition, when no module in scope defines the name.
-fn :: prelude tier String String => String
-      prelude tier "" in_prelude =  in_prelude
+fn :: prelude tier RNameRead String => RNameRead
+      prelude tier NameNone in_prelude =  key first in_prelude NameNone
       prelude tier hit _          =  hit
 
-fn :: select tier hits [String] String => String
-      select tier hits [] _ = ""
-      select tier hits (h:[]) _ = h
-      select tier hits (_:_:_) ident = "__ambiguous__." + ident
+-- ── What the reading of a name gives (ADR-0042 point 6) ──
+-- The key of one declaration, nothing (no module in scope has the name), or the error of the name:
+-- two modules of one tier offer it, or only a module that is not imported has it. Up to 1.1.58 the
+-- error was spelled into the name (`__ambiguous__.X`, `__unimported__.X`) and the checker looked for
+-- it in a callee, a record field, a constructor of a pattern and a type (FINDINGS E35).
+type RNameRead = NameKey String | NameNone | NameFault RError
+
+fn :: is name none RNameRead => Bool
+      is name none NameNone =  True
+      is name none _ =  False
+
+-- A key found in a table ("" where none) comes before the reading `r`.
+fn :: key first String RNameRead => RNameRead
+      key first "" r =  r
+      key first k _ =  NameKey k
+
+-- The reading `r`, or the next one where `r` found nothing.
+fn :: read or next RNameRead RNameRead => RNameRead
+      read or next NameNone r =  r
+      read or next r _ =  r
+
+-- Nothing found: the name as written.
+fn :: written if none RNameRead String => RNameRead
+      written if none NameNone w =  NameKey w
+      written if none r _ =  r
+
+-- The name as an expression: its key, the name as written where nothing has it, or its error.
+fn :: var of read RNameRead String => RExpr
+      var of read (NameKey k) _ =  EVar k
+      var of read NameNone w =  EVar w
+      var of read (NameFault f) _ =  EError f
+
+fn :: call of read RNameRead String [RExpr] => RExpr
+      call of read (NameKey k) _ args =  ECall k args
+      call of read NameNone w args =  ECall w args
+      call of read (NameFault f) _ _ =  EError f
+
+-- The name in the text of a type (a type is a text, FINDINGS E38): its key, the name as written, or
+-- its error written in the text (`type fault text`).
+fn :: type text of read RNameRead String => String
+      type text of read (NameKey k) _ =  k
+      type text of read NameNone w =  w
+      type text of read (NameFault f) _ =  type fault text f
+
+-- A constructor of a pattern: an error is said at the constructor.
+fn :: ctor pat of read RNameRead String [RPattern] [RToken] => RPattern
+      ctor pat of read (NameKey k) _ ps ts =  PatCtor k ps ts
+      ctor pat of read NameNone c ps ts =  PatCtor c ps ts
+      ctor pat of read (NameFault f) _ _ ts =  PatError (fault placed (place of tokens ts) f)
+
+-- The field of a record update or of `s.f = e`.
+fn :: field of read RNameRead String => RExpr
+      field of read (NameKey k) _ =  EStr k
+      field of read NameNone f =  EStr f
+      field of read (NameFault f) _ =  EError f
+
+-- A form whose parts hold an error is that error (ADR-0042 point 2).
+fn :: fault or call String [RExpr] => RExpr
+      fault or call name args =  (spine fault args) ->
+        | Some f => EError f
+        | Nothing => ECall name args
+
+fn :: ambiguous fault String => RError
+      ambiguous fault ident =  Fault ErrType "" ("'" + ident + "' is in more than one of the modules this one uses; write the module first, as in 'module." + ident + "'")
+
+-- A name only a module that is not imported has: a type, or a function, a field, a constructor.
+fn :: unseen fault String Bool => RError
+      unseen fault t True =  Fault ErrType "" ("the type '" + t + "' is in a module this one does not import: import that module, or the module you import must offer it with 'export'")
+      unseen fault name False =  Fault ErrType "" ("'" + (shown fn name name) + "' is in a module this one does not import: import that module, or the module you import must offer it with 'export'")
+
+fn :: select tier hits [String] String => RNameRead
+      select tier hits [] _ = NameNone
+      select tier hits (h:[]) _ = NameKey h
+      select tier hits (_:_:_) ident = NameFault (ambiguous fault ident)
 
 -- The hits of a tier, for `select tier hits`: a hit the list has is not added again, and two hits
 -- already say that the name is ambiguous, so the list never holds more than two (ADR-0018: up to
@@ -4819,16 +4905,16 @@ fn :: add tier hit String [String] => [String]
         | otherwise => [h, found]
       add tier hit _ hits =  hits
 
-fn :: lookup in mod scope RScope String RAliasTable (RNameMap String) => String
+fn :: lookup in mod scope RScope String RAliasTable (RNameMap String) => RNameRead
       lookup in mod scope sc ident aliases map =  (select tier hits (lookup all mod keys bst (own mods of (scope mod sc)) ident map []) ident) ->
-        | hit and hit != "" => hit
-        | otherwise =>
+        | NameNone =>
           direct_imps = direct imports of sc aliases
           (select tier hits (lookup all mod keys bst direct_imps ident map []) ident) ->
-            | "" =>
+            | NameNone =>
               trans_imps = trans imports of sc direct_imps aliases
               prelude tier (select tier hits (lookup all mod keys bst trans_imps ident map []) ident) (str map get map ("prelude." + ident))
             | hit => hit
+        | hit => hit
 
 fn :: resolve target type step RScope String RAliasTable (RNameMap String) => String
       resolve target type step sc t1 aliases base_tmap =
@@ -4836,8 +4922,7 @@ fn :: resolve target type step RScope String RAliasTable (RNameMap String) => St
           found = str map get base_tmap t1
           default if empty found t1
         | otherwise =>
-          found_s = lookup in mod scope sc t1 aliases base_tmap
-          default if empty found_s t1
+          type text of read (lookup in mod scope sc t1 aliases base_tmap) t1
 
 fn :: resolve target type alias RScope String RAliasTable (RNameMap String) => String
       resolve target type alias sc raw_target aliases base_tmap =
@@ -5040,15 +5125,15 @@ fn :: lookup all mod keys bst [String] String (RNameMap String) [String] => [Str
 -- A name offered through `export` by the modules of `mods`, step by step to the end of the exports;
 -- `seen` holds the modules already asked, so a cycle ends (names-inventory 5.4: up to 1.1.31 at most
 -- 3 steps, and a module could be asked again).
-fn :: through hops [String] String RAliasTable (RNameMap String) (RNameMap Bool) => String
+fn :: through hops [String] String RAliasTable (RNameMap String) (RNameMap Bool) => RNameRead
       through hops mods ident aliases map seen =
-        | str contains ident "." => ""
+        | str contains ident "." => NameNone
         | otherwise =>
           (filter out mods (collect exps for mods mods aliases [] NameMapEmpty) seen) ->
-            | [] => ""
+            | [] => NameNone
             | next_mods =>
               (select tier hits (lookup all mod keys bst next_mods ident map []) ident) ->
-                | "" => through hops next_mods ident aliases map (name set of next_mods seen)
+                | NameNone => through hops next_mods ident aliases map (name set of next_mods seen)
                 | hit => hit
 
 -- ── A name said with the module that brings it (FR-COMP-032) ──
@@ -5056,7 +5141,7 @@ fn :: through hops [String] String RAliasTable (RNameMap String) (RNameMap Bool)
 -- name is the one of the nearest module it exports that has it. Two at the same step: ambiguous.
 -- So a program names the library it imports, not the file inside it where the name is written.
 -- @implements FR-COMP-032
-fn :: name through module String RAliasTable (RNameMap String) => String
+fn :: name through module String RAliasTable (RNameMap String) => RNameRead
       name through module qualified aliases map =
         through hops [ident first prefix qualified] (ident after first dot qualified) aliases map (name set add NameMapEmpty (ident first prefix qualified))
 
@@ -5109,11 +5194,11 @@ fn :: ctx direct RModCtx => [String]
 fn :: ctx own RModCtx => [String]
       ctx own (ModCtx own _ _ _ _ _ _ _ _ _ _ _ _ _) = own
 
-fn :: lookup in ctx scope RModCtx String (RNameMap String) => String
+fn :: lookup in ctx scope RModCtx String (RNameMap String) => RNameRead
       lookup in ctx scope ctx ident map_bst =  (select tier hits (lookup all mod keys bst (ctx own ctx) ident map_bst []) ident) ->
-        | "" =>
+        | NameNone =>
           (select tier hits (lookup all mod keys bst (ctx direct ctx) ident map_bst []) ident) ->
-            | "" => prelude tier (select tier hits (lookup all mod keys bst (ctx trans ctx) ident map_bst []) ident) (str map get map_bst ("prelude." + ident))
+            | NameNone => prelude tier (select tier hits (lookup all mod keys bst (ctx trans ctx) ident map_bst []) ident) (str map get map_bst ("prelude." + ident))
             | hit => hit
         | hit => hit
 
@@ -5124,8 +5209,8 @@ fn :: resolve one type ident ctx String String RModCtx RAliasTable => String
       resolve one type ident ctx tok cur_mod ctx aliases =
         | (not (is upper ident tok)) or (is type var tok) => tok
         | otherwise => (ctx expand alias ctx tok) ->
-          | t1 and (str contains t1 ".") => default if empty (str map get (ctx type bst ctx) t1) (default if empty (name through module t1 aliases (ctx type bst ctx)) t1)
-          | t1 => scope or diagnose (lookup in ctx scope ctx t1 (ctx type bst ctx)) t1 (is builtin type t1) (name map has (ctx type single ctx) t1)
+          | t1 and (str contains t1 ".") => type text of read (key first (str map get (ctx type bst ctx) t1) (name through module t1 aliases (ctx type bst ctx))) t1
+          | t1 => type text of read (scope or diagnose (lookup in ctx scope ctx t1 (ctx type bst ctx)) t1 (is builtin type t1) (name map has (ctx type single ctx) t1) True) t1
 
 -- A one-letter type is a type variable (the grammar).
 fn :: is type var String => Bool
@@ -5137,14 +5222,15 @@ fn :: is type var String => Bool
 -- the lookup in the tiers, own, direct, transitive and the prelude, each one an error when two of its
 -- modules have the name (5.3). When the scope has no such name, the program decides only the message:
 -- a built-in is itself; a name some module of the program declares is that module's, not imported
--- (`__unimported__`); any other name is left for the error of the phase that needs it. Up to 1.1.31
--- a name that one module of the whole program declared was kept as written without the lookup, and
--- the first module of the own tier won.
-fn :: scope or diagnose String String Bool Bool => String
-      scope or diagnose "" name True _ =  name
-      scope or diagnose "" name False True =  "__unimported__." + name
-      scope or diagnose "" name False False =  name
-      scope or diagnose hit _ _ _ =  hit
+-- (`unseen fault`, said where the name is read, ADR-0042 point 6; `is_type` chooses its message); any
+-- other name is left for the error of the phase that needs it. Up to 1.1.31 a name that one module of
+-- the whole program declared was kept as written without the lookup, and the first module of the own
+-- tier won.
+fn :: scope or diagnose RNameRead String Bool Bool Bool => RNameRead
+      scope or diagnose NameNone name True _ _ =  NameKey name
+      scope or diagnose NameNone name False True is_type =  NameFault (unseen fault name is_type)
+      scope or diagnose NameNone name False False _ =  NameKey name
+      scope or diagnose hit _ _ _ _ =  hit
 
 fn :: is type ident char Int => Bool
       is type ident char c =
@@ -5159,6 +5245,9 @@ fn :: scan type ident end String Int Int => Int
 fn :: rewrite type str loop ctx String Int Int String RModCtx RAliasTable String => String
       rewrite type str loop ctx s pos len cur_mod ctx aliases acc =
         | pos >= len => acc
+        | (str slice s pos (pos + 14)) == "__type_fault__" =>
+          end_p = (find sub s "__end_type_fault__" pos) + 18
+          rewrite type str loop ctx s end_p len cur_mod ctx aliases (acc + (str slice s pos end_p))
         | is type ident char (str char at s pos) =>
           end_p = scan type ident end s pos len
           tok = str slice s pos end_p
@@ -5343,10 +5432,10 @@ fn :: ctx ctor bst RModCtx => RNameMap String
 fn :: ctx ctor single RModCtx => RNameMap String
       ctx ctor single (ModCtx _ _ _ _ _ _ cs _ _ _ _ _ _ _) = cs
 
-fn :: resolve ctor ident ctx String String RModCtx RAliasTable => String
+fn :: resolve ctor ident ctx String String RModCtx RAliasTable => RNameRead
       resolve ctor ident ctx c cur_mod ctx aliases =
         (ctx expand alias ctx c) ->
-          | c1 and (str contains c1 ".") => default if empty (str map get (ctx ctor bst ctx) c1) (default if empty (name through module c1 aliases (ctx ctor bst ctx)) c1)
+          | c1 and (str contains c1 ".") => key first (str map get (ctx ctor bst ctx) c1) (written if none (name through module c1 aliases (ctx ctor bst ctx)) c1)
           | c1 => ctor in scope (lookup in ctx scope ctx c1 (ctx ctor bst ctx)) c1 (name map has (ctx ctor single ctx) c1)
 
 -- A built-in constructor that a type of the program also has (`Timeout`, `Ok`) is written with its type
@@ -5354,11 +5443,11 @@ fn :: resolve ctor ident ctx String String RModCtx RAliasTable => String
 -- the checker binds the constructors of the whole program, and the one of the program keeps the name
 -- alone (ADR-0039 rule 7, ADR-0031 rule 1). Up to 1.1.45 both were the name alone; with `Maybe` only
 -- the order of the bindings chose, and a `Timeout` without fields hid the `Timeout Int` of a program.
-fn :: ctor in scope String String Bool => String
-      ctor in scope "" c True =
-        | (is builtin ctor c) and (builtin ctor type c) != "" => (builtin ctor type c) + "." + c
-        | otherwise => scope or diagnose "" c (is builtin ctor c) True
-      ctor in scope found c declared =  scope or diagnose found c (is builtin ctor c) declared
+fn :: ctor in scope RNameRead String Bool => RNameRead
+      ctor in scope NameNone c True =
+        | (is builtin ctor c) and (builtin ctor type c) != "" => NameKey ((builtin ctor type c) + "." + c)
+        | otherwise => scope or diagnose NameNone c (is builtin ctor c) True False
+      ctor in scope found c declared =  scope or diagnose found c (is builtin ctor c) declared False
 
 fn :: rewrite pat ctx RPattern String RModCtx RAliasTable => RPattern
       rewrite pat ctx (PatCons h t) cur_mod ctx aliases =
@@ -5366,7 +5455,7 @@ fn :: rewrite pat ctx RPattern String RModCtx RAliasTable => RPattern
       rewrite pat ctx (PatTuple ps) cur_mod ctx aliases =
         PatTuple (rewrite pat list ctx ps cur_mod ctx aliases)
       rewrite pat ctx (PatCtor c ps ts) cur_mod ctx aliases =
-        PatCtor (resolve ctor ident ctx c cur_mod ctx aliases) (rewrite pat list ctx ps cur_mod ctx aliases) ts
+        ctor pat of read (resolve ctor ident ctx c cur_mod ctx aliases) c (rewrite pat list ctx ps cur_mod ctx aliases) ts
       rewrite pat ctx p _ _ _ = p
 
 fn :: rewrite pat list ctx [RPattern] String RModCtx RAliasTable => [RPattern]
@@ -5383,10 +5472,10 @@ fn :: ctx fn bst RModCtx => RNameMap String
 fn :: ctx field bst RModCtx => RNameMap String
       ctx field bst (ModCtx _ _ _ _ _ _ _ _ flb _ _ _ _ _) = flb
 
-fn :: lookup scoped ff t3 String String => String
-      lookup scoped ff t3 base "" =
-        | (is builtin fn base) or (is internal form base) => base
-        | otherwise => ""
+fn :: lookup scoped ff t3 String RNameRead => RNameRead
+      lookup scoped ff t3 base NameNone =
+        | (is builtin fn base) or (is internal form base) => NameKey base
+        | otherwise => NameNone
       lookup scoped ff t3 _ hit = hit
 
 fn :: lookup mod fn or field ctx String String RModCtx => String
@@ -5408,27 +5497,27 @@ fn :: lookup all mod fn or field ctx [String] String RModCtx [String] => [String
         found = lookup mod fn or field ctx m base ctx
         lookup all mod ff ctx step ms base ctx acc found
 
-fn :: lookup scoped fn or field ctx String RModCtx => String
+fn :: lookup scoped fn or field ctx String RModCtx => RNameRead
       lookup scoped fn or field ctx base ctx =  (select tier hits (lookup all mod fn or field ctx (ctx own ctx) base ctx []) base) ->
-        | "" =>
+        | NameNone =>
           (select tier hits (lookup all mod fn or field ctx (ctx direct ctx) base ctx []) base) ->
-            | "" => lookup scoped ff t3 base (prelude tier (select tier hits (lookup all mod fn or field ctx (ctx trans ctx) base ctx []) base) (lookup mod fn or field ctx "prelude" base ctx))
+            | NameNone => lookup scoped ff t3 base (prelude tier (select tier hits (lookup all mod fn or field ctx (ctx trans ctx) base ctx []) base) (lookup mod fn or field ctx "prelude" base ctx))
             | hit => hit
         | hit => hit
 
-fn :: resolve lower ident String String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] => String
+fn :: resolve lower ident String String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] => RNameRead
       resolve lower ident v cur_mod locals special_ff aliases fn_map _ =
-        | name set has locals v => v
+        | name set has locals v => NameKey v
         | otherwise => (ctx expand alias special_ff v) ->
           | v1 and (str contains v1 ".") =>
             in_fn = str map get (ctx fn bst special_ff) v1
             in_fld = str map get (ctx field bst special_ff) v1
-            default if empty in_fn (default if empty in_fld (default if empty (name through module v1 aliases (ctx fn bst special_ff)) (default if empty (name through module v1 aliases (ctx field bst special_ff)) v1)))
+            key first in_fn (key first in_fld (written if none (read or next (name through module v1 aliases (ctx fn bst special_ff)) (name through module v1 aliases (ctx field bst special_ff))) v1))
           | v1 =>
             (lookup scoped fn or field ctx v1 special_ff) ->
-              | "" and (is grammar word v1) => v1
-              | "" and ((str map get (ctx ff single special_ff) v1) != "") => "__unimported__." + v1
-              | "" => v1
+              | NameNone and (is grammar word v1) => NameKey v1
+              | NameNone and ((str map get (ctx ff single special_ff) v1) != "") => NameFault (unseen fault v1 False)
+              | NameNone => NameKey v1
               | in_scope => in_scope
 
 fn :: rewrite expr list [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] => [RExpr]
@@ -5445,17 +5534,17 @@ fn :: rewrite lambda args [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RM
 fn :: ctx field single RModCtx => RNameMap String
       ctx field single (ModCtx _ _ _ _ _ _ _ _ _ fls _ _ _ _) = fls
 
-fn :: resolve field str String String RModCtx RAliasTable => String
+fn :: resolve field str String String RModCtx RAliasTable => RNameRead
       resolve field str fname cur_mod ctx aliases =  (ctx expand alias ctx fname) ->
-        | f1 and (str contains f1 ".") => default if empty (str map get (ctx field bst ctx) f1) f1
-        | f1 => scope or diagnose (lookup in ctx scope ctx f1 (ctx field bst ctx)) f1 False (name map has (ctx field single ctx) f1)
+        | f1 and (str contains f1 ".") => key first (str map get (ctx field bst ctx) f1) (NameKey f1)
+        | f1 => scope or diagnose (lookup in ctx scope ctx f1 (ctx field bst ctx)) f1 False (name map has (ctx field single ctx) f1) False
 
 fn :: rewrite rec update args [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] => [RExpr]
       rewrite rec update args [] _ _ _ _ _ _ _ = []
       rewrite rec update args ((EStr fname):val_e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         f_canon = resolve field str fname cur_mod special_ff aliases
         val_r = rewrite expr val_e cur_mod locals special_ff aliases ctor_map fn_map field_map
-        [EStr f_canon, val_r] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map)
+        [field of read f_canon fname, val_r] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map)
       rewrite rec update args (e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         [rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
@@ -5467,17 +5556,18 @@ fn :: rewrite arg list [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RModA
       rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         rd read operands args locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
 
-fn :: finish unimp mod call String [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] (String, [RExpr], [RExpr]) => RExpr
-      finish unimp mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map ("", _, _) =
+fn :: finish unimp mod call String [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] (RNameRead, [RExpr], [RExpr]) => RExpr
+      finish unimp mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map (NameNone, _, _) =
         ECall fn1 (rewrite arg list orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map)
-      finish unimp mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map (unimp_fn, _, rem_args) =
-        ECall unimp_fn (rewrite arg list rem_args cur_mod locals special_ff aliases ctor_map fn_map field_map)
+      finish unimp mod call _ _ _ _ _ _ _ _ _ ((NameFault f), _, _) =  EError f
+      finish unimp mod call _ _ cur_mod locals special_ff aliases ctor_map fn_map field_map ((NameKey k), _, rem_args) =
+        ECall k (rewrite arg list rem_args cur_mod locals special_ff aliases ctor_map fn_map field_map)
 
 -- A name that no module this one sees has, and a module not imported has, is
 -- not imported (ADR-0031: a name not found in scope is not imported). The call
 -- is read with the functions of the whole program, the longer name first, the
 -- name starting at the head; a single name may also be a field.
-fn :: unimported join String [RExpr] RModCtx => String [RExpr] [RExpr]
+fn :: unimported join String [RExpr] RModCtx => RNameRead [RExpr] [RExpr]
       unimported join fn1 args ctx =
         words = [fn1] :: (head words of args)
         program = arities for wset (name set of words NameMapEmpty) (ctx word trie ctx)
@@ -5494,26 +5584,27 @@ fn :: head words of [RExpr] => [String]
 -- The longest name of the program made of the first k words, not in scope: it is not imported, and
 -- takes k - 1 operands (up to 1.1.32 source only the head was looked up, after `ctx program names`
 -- left the context, and `inner value` of a module not imported read as `inner` of `value`).
-fn :: unimported longest [String] [RExpr] Int [RArityEntry] RModCtx => String [RExpr] [RExpr]
+fn :: unimported longest [String] [RExpr] Int [RArityEntry] RModCtx => RNameRead [RExpr] [RExpr]
       unimported longest words args k program ctx =
         | k <= 1 => (lookup any unimported ff (list nth or words 0 "") ctx, [], args)
         | otherwise =>
           name = str join (list take words k) "_"
-          | (lookup arity program name) >= 0 and (lookup scoped fn or field ctx name ctx) == "" => ("__unimported__." + name, [], list drop args (k - 1))
+          | (lookup arity program name) >= 0 and (is name none (lookup scoped fn or field ctx name ctx)) => (NameFault (unseen fault name False), [], list drop args (k - 1))
           | otherwise => unimported longest words args (k - 1) program ctx
 
-fn :: lookup any unimported ff String RModCtx => String
+fn :: lookup any unimported ff String RModCtx => RNameRead
       lookup any unimported ff base ctx =
-        | (str map get (ctx ff single ctx) base) != "" => "__unimported__." + base
-        | otherwise => ""
+        | (str map get (ctx ff single ctx) base) != "" => NameFault (unseen fault base False)
+        | otherwise => NameNone
 
-fn :: finish scoped mod call String [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] (String, [RExpr], [RExpr]) => RExpr
-      finish scoped mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map ("", _, _) =
+fn :: finish scoped mod call String [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] (RNameRead, [RExpr], [RExpr]) => RExpr
+      finish scoped mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map (NameNone, _, _) =
         | is grammar word fn1 =>
           ECall fn1 (rewrite arg list orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map)
         | otherwise =>
           finish unimp mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map (unimported join fn1 orig_args special_ff)
-      finish scoped mod call fn1 _ cur_mod locals special_ff aliases ctor_map fn_map field_map (resolved_fn, consumed_words, rem_args) =
+      finish scoped mod call _ _ _ _ _ _ _ _ _ ((NameFault f), _, _) =  EError f
+      finish scoped mod call fn1 _ cur_mod locals special_ff aliases ctor_map fn_map field_map ((NameKey resolved_fn), consumed_words, rem_args) =
         | str contains resolved_fn "." =>
           ECall resolved_fn (rewrite arg list rem_args cur_mod locals special_ff aliases ctor_map fn_map field_map)
         | otherwise =>
@@ -5541,7 +5632,7 @@ fn :: rewrite call expr String [RExpr] String (RNameMap Bool) RModCtx RAliasTabl
         ECall "__lambda__" (rewrite lambda args args cur_mod locals1 special_ff aliases ctor_map fn_map field_map)
       rewrite call expr "__record_update__" (base_e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         base_r = rewrite expr base_e cur_mod locals special_ff aliases ctor_map fn_map field_map
-        ECall "__record_update__" ([base_r] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map))
+        fault or call "__record_update__" ([base_r] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map))
       rewrite call expr "__chain__" args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         rd read expr [ECall "__chain__" args] locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
       rewrite call expr "__pipe__" (left_e:(rhs_e:[])) cur_mod locals special_ff aliases ctor_map fn_map field_map =
@@ -5550,10 +5641,10 @@ fn :: rewrite call expr String [RExpr] String (RNameMap Bool) RModCtx RAliasTabl
         ECall "__group__" (rewrite expr list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
       rewrite call expr "__field_put__" (base_e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         base_r = rewrite expr base_e cur_mod locals special_ff aliases ctor_map fn_map field_map
-        ECall "__field_put__" ([base_r] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map))
+        fault or call "__field_put__" ([base_r] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map))
       rewrite call expr fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         | is upper ident fn_name =>
-          ECall (resolve ctor ident ctx fn_name cur_mod special_ff aliases) (rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
+          call of read (resolve ctor ident ctx fn_name cur_mod special_ff aliases) fn_name (rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
         | (rd is form fn_name locals) and (rd form is name fn_name args locals special_ff) =>
           rd read expr [ECall "__chain__" ([EVar fn_name] :: args)] locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
         | rd is form fn_name locals =>
@@ -6091,18 +6182,18 @@ fn :: rd read taken [RExpr] [RArityEntry] (RNameMap Bool) [RRdOut] RRdHit => [RR
         rd read (list drop items k) tab locals ([RdFault f] :: acc)
 
 -- A name read is resolved whole (`resolve`); every operand is read in turn (`sub`).
-fn :: rd finish RRdOut (RExpr => RExpr) (String => String) => RExpr
+fn :: rd finish RRdOut (RExpr => RExpr) (String => RNameRead) => RExpr
       rd finish (RdFault f) _ _ =  EError f
-      rd finish (RdCall name []) _ resolve =  EVar (resolve name)
-      rd finish (RdCall name ops) sub resolve =  ECall (resolve name) (ops map (o => rd sub one o sub resolve))
+      rd finish (RdCall name []) _ resolve =  var of read (resolve name) name
+      rd finish (RdCall name ops) sub resolve =  call of read (resolve name) name (ops map (o => rd sub one o sub resolve))
       rd finish (RdItem e) sub _ =
         | (rd paren op e) != "" => EOpMark (rd paren op e)
         | otherwise => sub e
       rd finish (RdMark w) _ _ =  EOpMark w
-      rd finish (RdChain p name ops) sub resolve =  ECall (resolve name) ([rd finish p sub resolve] :: (ops map (o => rd sub one o sub resolve)))
+      rd finish (RdChain p name ops) sub resolve =  call of read (resolve name) name ([rd finish p sub resolve] :: (ops map (o => rd sub one o sub resolve)))
 
-fn :: rd sub one RExpr (RExpr => RExpr) (String => String) => RExpr
-      rd sub one (ECall name []) _ resolve =  EVar (resolve name)
+fn :: rd sub one RExpr (RExpr => RExpr) (String => RNameRead) => RExpr
+      rd sub one (ECall name []) _ resolve =  var of read (resolve name) name
       rd sub one e sub _ =  sub e
 
 -- Operands side by side are an application: a word applied to the others, or the first applied.
@@ -6157,19 +6248,20 @@ fn :: rd name not read RExpr (RNameMap Bool) RModCtx => RExpr
 -- A local is held as its statement binds it (`encode binder`: `rate_ii` is `rate__U__ii`).
 fn :: rd is name in scope String (RNameMap Bool) RModCtx => Bool
       rd is name in scope v locals ctx =
-        (name set has locals v) or (name set has locals (encode binder v)) or (is builtin fn v) or (lookup scoped fn or field ctx v ctx) != ""
+        (name set has locals v) or (name set has locals (encode binder v)) or (is builtin fn v) or (not (is name none (lookup scoped fn or field ctx v ctx)))
 
 fn :: rd unimported head RExpr (RNameMap Bool) RModCtx => RExpr
       rd unimported head (ECall w args) locals ctx =
         | (str contains w ".") or (str starts with w "__") or (name set has locals w) or (not (is lower ident w)) => ECall w args
-        | (lookup scoped fn or field ctx w ctx) != "" => ECall w args
+        | not (is name none (lookup scoped fn or field ctx w ctx)) => ECall w args
         | otherwise => rd unimported call w args (unimported join w args ctx)
       rd unimported head e _ _ =  e
 
-fn :: rd unimported call String [RExpr] (String, [RExpr], [RExpr]) => RExpr
-      rd unimported call w args ("", _, _) =  ECall w args
-      rd unimported call _ _ (name, _, []) =  EVar name
-      rd unimported call _ _ (name, _, rest) =  ECall name rest
+fn :: rd unimported call String [RExpr] (RNameRead, [RExpr], [RExpr]) => RExpr
+      rd unimported call w args (NameNone, _, _) =  ECall w args
+      rd unimported call _ _ ((NameFault f), _, _) =  EError f
+      rd unimported call _ _ ((NameKey name), _, []) =  EVar name
+      rd unimported call _ _ ((NameKey name), _, rest) =  ECall name rest
 
 -- The operators by their level.
 fn :: rd prec [RExpr] => RExpr
@@ -6259,16 +6351,16 @@ fn :: rd combine String RExpr (RExpr, [RExpr]) => RExpr [RExpr]
 
 -- The reading of one expression in the scope of `ctx`, with its locals.
 -- A name read whole goes to its declaration by the tiers of the scope (rule 4).
-fn :: rd resolve String RModCtx => String
+fn :: rd resolve String RModCtx => RNameRead
       rd resolve name ctx =
-        | rd is module word name => default if empty (lookup mod fn or field ctx (ctx module of ctx (ident mod prefix name)) (ident base name name) ctx) name
-        | otherwise => default if empty (lookup scoped fn or field ctx name ctx) name
+        | rd is module word name => key first (lookup mod fn or field ctx (ctx module of ctx (ident mod prefix name)) (ident base name name) ctx) NameNone
+        | otherwise => lookup scoped fn or field ctx name ctx
 
 -- The arguments of `echo` are read as one run of items (rule 4): a name takes its operands where it
 -- stands, and each read item is one value printed (`echo f x y` prints `f x`, then `y`). With an
 -- operator among them the run is one expression. Up to 1.1.31 the normalizer took for each word
 -- of arity n the next n items (`fold echo args`, names-inventory 2.9).
-fn :: rd read echo [RExpr] (RNameMap Bool) RModCtx (RExpr => RExpr) (String => String) => [RExpr]
+fn :: rd read echo [RExpr] (RNameMap Bool) RModCtx (RExpr => RExpr) (String => RNameRead) => [RExpr]
       rd read echo items locals ctx sub resolve =
         outs = (rd read (rd flatten items) (rd tab items ctx locals) locals []) map (o => rd finish o sub resolve)
         | rd has mark outs => [rd prec (rd known units outs locals ctx)]
@@ -6284,7 +6376,7 @@ fn :: rd has mark [RExpr] => Bool
 -- slot of any template), else the first item. The other parts are runs of operands (`rd read
 -- echo`), the target after `to` one expression. Up to 1.1.31 the normalizer joined the words of
 -- the function over its table (`collapse fn ref args`, names-inventory 2.7).
-fn :: rd read form String [RExpr] (RNameMap Bool) RModCtx (RExpr => RExpr) (String => String) => RExpr
+fn :: rd read form String [RExpr] (RNameMap Bool) RModCtx (RExpr => RExpr) (String => RNameRead) => RExpr
       rd read form "agent" ((EVar "sink"):rest) locals ctx sub resolve =
         ECall "agent" ([EVar "sink"] :: (rd read agent parts rest locals ctx sub resolve))
       rd read form "agent" items locals ctx sub resolve =  ECall "agent" (rd read agent parts items locals ctx sub resolve)
@@ -6310,18 +6402,18 @@ fn :: rd form without to String [RExpr] => RExpr
         | otherwise => ECall name ([ag] :: msgs)
       rd form without to name [] =  ECall name []
 
-fn :: rd read agent parts [RExpr] (RNameMap Bool) RModCtx (RExpr => RExpr) (String => String) => [RExpr]
+fn :: rd read agent parts [RExpr] (RNameMap Bool) RModCtx (RExpr => RExpr) (String => RNameRead) => [RExpr]
       rd read agent parts [] _ _ _ _ =  []
       rd read agent parts (it:more) locals ctx sub resolve =  (rd refs (rd tab (it:more) ctx locals) (it:more) []) ->
         | [] => [rd value item it locals sub resolve] :: (rd read echo more locals ctx sub resolve)
         | refs => (rd best ref refs) ->
-          | RdHit _ name _ k _ => [EVar (resolve name)] :: (rd read echo (list drop (it:more) k) locals ctx sub resolve)
+          | RdHit _ name _ k _ => [var of read (resolve name) name] :: (rd read echo (list drop (it:more) k) locals ctx sub resolve)
           | RdBoth _ f _ => [EError f]
 
 -- An item that is a name as a value: a word not local is resolved whole, anything else read in turn.
-fn :: rd value item RExpr (RNameMap Bool) (RExpr => RExpr) (String => String) => RExpr
+fn :: rd value item RExpr (RNameMap Bool) (RExpr => RExpr) (String => RNameRead) => RExpr
       rd value item it locals sub resolve =
-        | (rd word it) != "" and (not (rd is mark it)) and (not (name set has locals (rd word it))) => EVar (resolve (rd word it))
+        | (rd word it) != "" and (not (rd is mark it)) and (not (name set has locals (rd word it))) => var of read (resolve (rd word it)) (rd word it)
         | otherwise => sub it
 
 -- The items before the first word `w` of a form, and the items after it.
@@ -6331,7 +6423,7 @@ fn :: rd split at word String [RExpr] [RExpr] => [RExpr] [RExpr]
         | (rd word it) == w => (acc, more)
         | otherwise => rd split at word w more (acc :: [it])
 
-fn :: rd read expr [RExpr] (RNameMap Bool) RModCtx (RExpr => RExpr) (String => String) => RExpr
+fn :: rd read expr [RExpr] (RNameMap Bool) RModCtx (RExpr => RExpr) (String => RNameRead) => RExpr
       rd read expr items locals ctx sub resolve =
         outs = rd read (rd flatten items) (rd tab items ctx locals) locals []
         rd prec (rd known units (outs map (o => rd finish o sub resolve)) locals ctx)
@@ -6351,7 +6443,7 @@ fn :: rd out is name RExpr (RNameMap Bool) RModCtx => Bool
       rd out is name _ _ _ =  False
 
 -- The operands of a call written one after another: what the reader takes, each one operand.
-fn :: rd read operands [RExpr] (RNameMap Bool) RModCtx (RExpr => RExpr) (String => String) => [RExpr]
+fn :: rd read operands [RExpr] (RNameMap Bool) RModCtx (RExpr => RExpr) (String => RNameRead) => [RExpr]
       rd read operands [] _ _ _ _ =  []
       rd read operands items locals ctx sub resolve =
         (rd read items (rd tab items ctx locals) locals []) map (o => rd finish o sub resolve)
@@ -6365,7 +6457,7 @@ fn :: rd has placeholder [RExpr] => Bool
 
 -- A pipe stage reads its first operand from the pipe: a template without its first operand fits
 -- at its head. With none, the stage stays a pipe (`e -> v`, a lambda, `echo`).
-fn :: rd read piped RExpr RExpr (RNameMap Bool) RModCtx (RExpr => RExpr) (String => String) => RExpr
+fn :: rd read piped RExpr RExpr (RNameMap Bool) RModCtx (RExpr => RExpr) (String => RNameRead) => RExpr
       rd read piped left_e rhs_e locals ctx sub resolve =
         items = rd flatten [rhs_e]
         tab = rd tab [rhs_e] ctx locals
@@ -6374,10 +6466,10 @@ fn :: rd read piped RExpr RExpr (RNameMap Bool) RModCtx (RExpr => RExpr) (String
           | [] => ECall "__pipe__" [left_e, sub rhs_e]
           | hits => rd read piped hit (rd pick hits) left_e items locals ctx tab sub resolve
 
-fn :: rd read piped hit RRdHit RExpr [RExpr] (RNameMap Bool) RModCtx [RArityEntry] (RExpr => RExpr) (String => String) => RExpr
+fn :: rd read piped hit RRdHit RExpr [RExpr] (RNameMap Bool) RModCtx [RArityEntry] (RExpr => RExpr) (String => RNameRead) => RExpr
       rd read piped hit (RdBoth _ f _) _ _ _ _ _ _ _ =  EError f
       rd read piped hit (RdHit _ name ops k _) left_e items locals ctx tab sub resolve =
-        call = ECall (resolve name) ([left_e] :: (ops map (o => rd sub one o sub resolve)))
+        call = call of read (resolve name) name ([left_e] :: (ops map (o => rd sub one o sub resolve)))
         outs = rd read (list drop items k) tab locals []
         rd prec (rd known units ([call] :: (outs map (o => rd finish o sub resolve))) locals ctx)
 
@@ -6571,7 +6663,7 @@ fn :: rd pipe binds String (RNameMap Bool) RModCtx => Bool
         tab = rd tab [EVar v] ctx locals
         | name set has locals v => True
         | (is upper ident v) or (str contains v ".") or (begins statement v) or (is grammar word v) => False
-        | (lookup in ctx scope ctx v (ctx field bst ctx)) != "" => False
+        | not (is name none (lookup in ctx scope ctx v (ctx field bst ctx))) => False
         | otherwise => (rd piped hits tab [EVar v] locals tab []) ->
           | [] => True
           | otherwise => False
@@ -6628,8 +6720,8 @@ fn :: written item RExpr => RExpr
 
 fn :: rewrite expr RExpr String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] => RExpr
       rewrite expr (EVar v) cur_mod locals special_ff aliases _ fn_map field_map =
-        | is upper ident v => EVar (resolve ctor ident ctx v cur_mod special_ff aliases)
-        | otherwise => EVar (resolve lower ident v cur_mod locals special_ff aliases fn_map field_map)
+        | is upper ident v => var of read (resolve ctor ident ctx v cur_mod special_ff aliases) v
+        | otherwise => var of read (resolve lower ident v cur_mod locals special_ff aliases fn_map field_map) v
       -- The pattern of an alternative is a pattern, as the head of a clause is: its names bind, and the
       -- condition and the result see them (RG-130, ADR-0034).
       rewrite expr (EAlts alts) cur_mod locals special_ff aliases ctor_map fn_map field_map =
@@ -6934,11 +7026,12 @@ fn :: member or variant RModCtx String RVariant => RVariant
         | otherwise => member of found c (lookup in ctx scope ctx c (ctx type bst ctx))
       member or variant _ _ v =  v
 
-fn :: member of found String String => RVariant
-      member of found c "" =
+fn :: member of found String RNameRead => RVariant
+      member of found c NameNone =
         | is runtime type c => TypeMember c
         | otherwise => TypeVariant c []
-      member of found _ hit =  TypeMember hit
+      member of found _ (NameKey hit) =  TypeMember hit
+      member of found _ (NameFault f) =  TypeMember (type fault text f)
 
 fn :: resolve scoped state split [RScopedFn] [RScopedType] [RModAlias] RAliasTable [RError] => RProgram
       resolve scoped state split raw_s_fns s_tys opq_decls aliases faults =

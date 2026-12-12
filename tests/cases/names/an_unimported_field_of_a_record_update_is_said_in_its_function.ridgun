@@ -1,0 +1,29 @@
+-- @tests TS-COMP-005
+-- aspect: errors, context
+-- case: a field of a record update that only a module not imported declares is said in the function that writes the update (a record update has no place of its own: the place is its declaration); up to 1.1.58 the field was written `__unimported__.age` and the checker of record updates found it by that spelling
+-- source: ADR-0042 point 6; FINDINGS E35
+-- expect-build-error: type error at main.ridgun:22:1 in function 'older': 'age' is in a module this one does not import
+
+module :: people
+
+type Person = name: String, age: Int
+
+module :: maker
+
+import people
+
+fn :: person String Int => Person
+      person n a =  Person n a
+
+module :: main
+
+import maker
+
+fn :: older Int => Int
+      older n =
+        p = person "ana" n
+        q = p with age = n + 1
+        n
+
+fn :: main => ()
+      main =  echo (older 3)

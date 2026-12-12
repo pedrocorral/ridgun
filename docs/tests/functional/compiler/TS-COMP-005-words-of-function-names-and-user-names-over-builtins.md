@@ -5,6 +5,12 @@ level: functional
 covers: [FR-COMP-005, FR-COMP-007]
 status: automated
 automated_in:
+  - tests/cases/names/an_unimported_constructor_in_a_pattern_is_said_at_it.ridgun
+  - tests/cases/names/a_name_two_imported_modules_give_is_said_at_its_place.ridgun
+  - tests/cases/names/an_unimported_field_of_a_record_update_is_said_in_its_function.ridgun
+  - tests/cases/names/an_unimported_type_in_a_field_is_said_in_its_type.ridgun
+  - tests/cases/names/a_value_of_a_module_not_imported_is_said_as_written.ridgun
+  - tests/cases/names/names_read_through_the_tiers_call_their_declarations_a_million_times.ridgun
   - src/test/ridgun/test basics.ridgun
   - src/test/ridgun/test core language.ridgun
   - src/test/ridgun/test lib and plugins.ridgun
@@ -49,6 +55,12 @@ automated_in:
 | `src/test/ridgun/test core language.ridgun` | Unit suite (run by `bin/stable test`), section "FR-COMP-005": a constructor `Error` shared by two types (`describe parse`, `describe db`), `Var` and `Lit` shared by two types, a type extended with `expand type` (`format app err`), bare type variants (`describe something`), and function names of several words. |
 | `src/test/ridgun/test lib and plugins.ridgun` | Unit suite (run by `bin/stable test`), section "FR-COMP-007": `sys os`, `sys arch`, the duration literals, `sys open mode`, `sys open`, `sys write fd`, `sys read fd`, `sys close`, `sys getpid`, `sys call`, `sys kill`, `sys terminate`, `sys pipe`, `sys waitpid`, `sys poll`, and `with timeout` with `sys deadline ms` and `sys remaining ms` (an inner longer timeout takes the outer deadline). |
 | `src/test/ridgun/test basics.ridgun` | Unit suite (run by `bin/stable test`) with a file name of two words: functions with names of several words (`match real val`, `match list shape`, `sum tuple3`) and 26 calls of `assert equals` on arithmetic, patterns on `Int`, `Real`, `Bool`, lists and tuples, and `::` on lists. |
+| `tests/cases/names/an_unimported_constructor_in_a_pattern_is_said_at_it.ridgun` | A constructor of a pattern only a module not imported has is said at the constructor, as a name not imported (ADR-0042 point 6; up to 1.1.58 "unknown constructor") (errors, context) |
+| `tests/cases/names/a_name_two_imported_modules_give_is_said_at_its_place.ridgun` | A name two imported modules give is said at its place in its function (ADR-0042 point 6) (errors, context, neighbours) |
+| `tests/cases/names/an_unimported_field_of_a_record_update_is_said_in_its_function.ridgun` | A field of a record update only a module not imported has is said in the function of the update (ADR-0042 point 6) (errors, context) |
+| `tests/cases/names/an_unimported_type_in_a_field_is_said_in_its_type.ridgun` | A type of a field only a module not imported has is said by the type that writes it (ADR-0042 points 5 and 6) (errors, context) |
+| `tests/cases/names/a_value_of_a_module_not_imported_is_said_as_written.ridgun` | A name without arguments of a module not imported is said as written, at its place (FINDINGS A131) (errors, context) |
+| `tests/cases/names/names_read_through_the_tiers_call_their_declarations_a_million_times.ridgun` | Functions, constructors and fields of the module itself, of an imported module and of one it exports reach their declarations; a million calls in 20 MB and 4 s on LLVM and x86-64 (result, neighbours, targets, memory, speed) |
 
 ## Expected results (map to acceptance criteria)
 - FR-COMP-005 AC-1 → `tests/cases/adts/shared_constructors.ridgun` (two types share `Error`; calls and patterns take the one of the expected type). `test core language.ridgun` asserts the same for `Error`, `Var` and `Lit` (`describe parse`, `describe db`, `expr name`, `pat name`).

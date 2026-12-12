@@ -1,0 +1,46 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours, targets, memory, speed
+-- case: a function of the module itself, one of an imported module, one offered by an `export` of it, a constructor of each and a field are read to their declarations, and the program that calls them a million times keeps its memory and its time on every target; the reading of a name gives a value since 1.1.59 (ADR-0042 point 6), not a text with the error spelled in it
+-- source: ADR-0042 point 6; ADR-0031; FR-COMP-032
+-- max-rss-mb: 20
+-- max-ms: 4000
+-- expect-output:
+--   7 3 9
+--   1000000
+
+module :: base
+
+type Coin = Heads | Tails
+
+fn :: turned Coin => Coin
+      turned Heads =  Tails
+      turned Tails =  Heads
+
+module :: tools
+
+import base
+export base
+
+type Tally = heads: Int, tails: Int
+
+fn :: tallied Coin Tally => Tally
+      tallied Heads t =  t with heads = (heads t) + 1
+      tallied Tails t =  t with tails = (tails t) + 1
+
+module :: main
+
+import tools
+
+fn :: seven => Int
+      seven =  7
+
+fn :: toss Int Coin Tally => Tally
+      toss 0 _ t =  t
+      toss n c t =  toss (n - 1) (turned c) (tallied c t)
+
+fn :: main => ()
+      main =
+        t = toss 6 Heads (Tally 0 0)
+        echo seven (heads t) ((tails t) * 3)
+        u = toss 1000000 Tails (Tally 0 0)
+        echo ((heads u) + (tails u))

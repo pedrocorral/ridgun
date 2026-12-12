@@ -95,8 +95,10 @@ change how a multi-word call in M is read.
 
 ## 6. What reads the markers
 
-`__ambiguous__` and `__unimported__` are read only by the error messages of `typecheck.ridgun` (1064, 1069, 1757,
-2286-2287): G. `__none__` (6164, 6191) is the empty value of a cache, not a name.
+Since 1.1.59 there are no markers of names: the reading gives a value (`RNameRead`: the key of one
+declaration, nothing, or the error of the name), and the error is said where the name is read
+(ADR-0042 point 6). Up to 1.1.58 `__ambiguous__.X` and `__unimported__.X` were read by the error
+messages of `typecheck.ridgun` (FINDINGS E35, A131). `__none__` is the empty value of a cache, not a name.
 
 ## 7. Counts
 

@@ -1330,18 +1330,17 @@ fn :: put lifted binds (RNameMap [RTypeBind]) [RTypeBind] => RNameMap [RTypeBind
 fn :: inferred binds ([RTypeBind], [RTypeError]) => [RTypeBind]
       inferred binds (b, _) =  b
 
--- A syntax error in a parameter or the result, which the text of the type holds (`type syntax message`,
--- parser): a type group not closed (FR-COMP-041 point 10) at its opener, a token that starts no type
--- (point 11) at the token.
+-- An error in a parameter or the result, which the text of the type holds (`type fault of`, parser):
+-- a type group not closed (FR-COMP-041 point 10) at its opener, a token that starts no type (point
+-- 11) at the token, a type only a module not imported has (ADR-0042 point 6).
 fn :: check sig syntax errs [String] String String => [RTypeError]
-      check sig syntax errs [] ret_str fn_name =
-        | (type syntax message ret_str) != "" =>
-          [TcError fn_name (syntax fault (type syntax place ret_str) (syntax error where (type syntax message ret_str) fn_name))]
-        | otherwise => []
-      check sig syntax errs (p:ps) ret_str fn_name =
-        | (type syntax message p) != "" =>
-          [TcError fn_name (syntax fault (type syntax place p) (syntax error where (type syntax message p) fn_name))] :: (check sig syntax errs ps ret_str fn_name)
-        | otherwise => check sig syntax errs ps ret_str fn_name
+      check sig syntax errs [] ret_str fn_name =  sig text faults ret_str fn_name
+      check sig syntax errs (p:ps) ret_str fn_name =  (sig text faults p fn_name) :: (check sig syntax errs ps ret_str fn_name)
+
+fn :: sig text faults String String => [RTypeError]
+      sig text faults t fn_name =  (type fault of t) ->
+        | Some f => [found fault fn_name f]
+        | Nothing => []
 
 fn :: tc snd list ((RNameMap Bool), [String]) => [String]
       tc snd list (_, xs) = xs
@@ -1471,13 +1470,7 @@ fn :: is known pat ctor String (RNameMap [RTypeBind]) RTcEnv => Bool
       is known pat ctor "False" _ _ = True
       is known pat ctor c locals env =
         | (is int type name c) or c == "Real" or c == "Float" or c == "String" or c == "Char" or c == "Bool" => True
-        | str starts with c "__unimported__." => False
         | otherwise => (scope has locals c) or (has type bind (env binds of env c) c)
-
-fn :: strip unimported pat ctor String => String
-      strip unimported pat ctor s =
-        | str starts with s "__unimported__." => str slice s 15 (str len s)
-        | otherwise => s
 
 fn :: check pat ctors RPattern String (RNameMap [RTypeBind]) RTcEnv => [RTypeError]
       check pat ctors (PatCons h t) fn_name locals env =
@@ -1490,7 +1483,7 @@ fn :: check pat ctors RPattern String (RNameMap [RTypeBind]) RTcEnv => [RTypeErr
         | is known pat ctor c locals env => (placed type errors ts [tc error fn_name (ctor fields message c (list len args) locals env)]) :: (check pat list ctors args fn_name locals env)
         | c == "None" => (placed type errors ts [tc error fn_name old none message]) :: (check pat list ctors args fn_name locals env)
         | otherwise =>
-          (placed type errors ts [tc error fn_name ("unknown constructor '" + (strip unimported pat ctor c) + "' in pattern")]) :: (check pat list ctors args fn_name locals env)
+          (placed type errors ts [tc error fn_name ("unknown constructor '" + c + "' in pattern")]) :: (check pat list ctors args fn_name locals env)
       check pat ctors _ _ _ _ = []
 
 -- A constructor in a pattern takes as many patterns as its declaration has fields (FINDINGS A86: up
@@ -2428,10 +2421,7 @@ fn :: check one record field RTcEnv RType String (RType, [RTypeError]) String (B
         | not (agree env base_ty rec_ty) => val_errs :: [tc error fn_name ("record field '" + fname + "' belongs to " + (rtype to str rec_ty) + ", not " + (rtype to str base_ty))]
         | not (holds env val_ty fty) => val_errs :: [tc error fn_name ("record field '" + fname + "' has type " + (rtype to str val_ty) + ", expected " + (rtype to str fty))]
         | otherwise => val_errs
-      check one record field env _ fname (_, val_errs) fn_name _ =
-        | str starts with fname "__unimported__." =>
-          val_errs :: [tc error fn_name ("'" + (shown fn name (str slice fname 15 (str len fname))) + "' is in a module this one does not import: import that module, or the module you import must offer it with 'export'")]
-        | otherwise => val_errs :: [tc error fn_name ("unknown record field '" + fname + "'")]
+      check one record field env _ fname (_, val_errs) fn_name _ =  val_errs :: [tc error fn_name ("unknown record field '" + fname + "'")]
 
 fn :: lookup record field for type RTcEnv [RTypeBind] String RType => Bool RType
       lookup record field for type _ [] _ _ = (False, TyInt)
@@ -2994,8 +2984,6 @@ fn :: check call target RTcEnv String [RType] [RTypeError] (Bool, RType) String 
       check call target env callee v arg_errs (False, _) fn_name =  v ->
         | first_ty:_ and str starts with callee "__cpu__" => (first_ty, arg_errs)
         | otherwise =>
-          | str starts with callee "__ambiguous__." => (TyUnknown, arg_errs :: [tc error fn_name ("'" + (str slice callee 14 (str len callee)) + "' is in more than one of the modules this one uses; write the module first, as in 'module." + (str slice callee 14 (str len callee)) + "'")])
-          | str starts with callee "__unimported__." => (TyUnknown, arg_errs :: [tc error fn_name ("'" + (shown fn name (str slice callee 15 (str len callee))) + "' is in a module this one does not import: import that module, or the module you import must offer it with 'export'")])
           | callee == "sha256" or str starts with callee "sha256_" => (TyUnknown, arg_errs :: [tc error fn_name ("undefined function '" + callee + "': SHA-256 left the compiler in 1.0.56 and is in the crypto library ('import crypto')")])
           | (str contains callee "__U__") and (is builtin fn (decode literal underscores callee)) => (TyUnknown, arg_errs :: [tc error fn_name (written builtin message (decode literal underscores callee))])
           | callee == "None" => (TyUnknown, arg_errs :: [tc error fn_name old none message])
@@ -4187,14 +4175,20 @@ fn :: typedef text errs String [String] (RNameMap String) (RNameMap RTypeDef) [S
 
 fn :: type syntax errs String [String] [RTypeError] => [RTypeError]
       type syntax errs _ [] acc =  acc
-      type syntax errs tname (t:ts) acc =
-        | (type syntax message t) != "" => type syntax errs tname ts (acc :: [TcError ("type " + tname) (syntax fault (type syntax place t) ((type syntax message t) + " (in the type '" + tname + "')"))])
-        | otherwise => type syntax errs tname ts acc
+      type syntax errs tname (t:ts) acc =  (type fault of t) ->
+        | Some f => type syntax errs tname ts (acc :: [typedef fault tname f])
+        | Nothing => type syntax errs tname ts acc
+
+fn :: typedef fault String RError => RTypeError
+      typedef fault tname (Fault ErrSyntax at m) =  TcError ("type " + tname) (Fault ErrSyntax at (m + " (in the type '" + tname + "')"))
+      typedef fault tname f =  TcError ("type " + tname) f
 
 fn :: variant type texts [RVariant] [String] => [String]
       variant type texts [] acc =  acc
       variant type texts ((TypeVariant _ tys):vs) acc =  variant type texts vs (acc :: tys)
-      variant type texts ((TypeMember _):vs) acc =  variant type texts vs acc
+      variant type texts ((TypeMember m):vs) acc =
+        | has type fault m => variant type texts vs (acc :: [m])
+        | otherwise => variant type texts vs acc
 
 fn :: field type texts [RField] [String] => [String]
       field type texts [] acc =  acc
@@ -4203,7 +4197,7 @@ fn :: field type texts [RField] [String] => [String]
 -- A text with a type group not closed holds no types: `check sig syntax errs` says it.
 fn :: signature type errs (RNameMap String) (RNameMap RTypeDef) RFnDef => [RTypeError]
       signature type errs tnames tdmap (FnDef name ps r _) =
-        texts = (ps :: [r]) filter (t => (type syntax message t) == "")
+        texts = (ps :: [r]) filter (t => not (has type fault t))
         type arity errs name tdmap tnames texts (undeclared type errs name tnames (list unique strs (type name words of list texts [])) [])
 
 -- A declared type with parameters is written alone, for any value of it, or with as many arguments
@@ -4264,14 +4258,11 @@ fn :: undeclared type errs String (RNameMap String) [String] [RTypeError] => [RT
 fn :: is type of program (RNameMap String) String => Bool
       is type of program tnames w =
         | (str len w) == 1 => True
-        | str starts with w "__unimported__." => False
         | is builtin type w => True
         | otherwise => (lookup declared adt entry tnames w) != ""
 
 fn :: undeclared type message String => String
-      undeclared type message w =
-        | str starts with w "__unimported__." => "the type '" + (str slice w 15 (str len w)) + "' is in a module this one does not import: import that module, or the module you import must offer it with 'export'"
-        | otherwise => "the type '" + w + "' is declared nowhere: a type is declared, built in, or a variable (one capital letter, or a parameter of the type declaration that names it)"
+      undeclared type message w =  "the type '" + w + "' is declared nowhere: a type is declared, built in, or a variable (one capital letter, or a parameter of the type declaration that names it)"
 
 -- The names of types in the texts of types: the words whose last part starts with a capital (`[Item]`,
 -- `Result Int String`, `Tensor[Real * r * k]`, `shapes.Box` give `Item`, `Result`, `Int`, `String`,
