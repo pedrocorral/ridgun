@@ -699,6 +699,45 @@ define i64 @rg_fuse_kind_of(i64 %kinds, i64 %n) alwaysinline {
   ret i64 %r
 }
 
+; The largest number a `w`, `l`, `f` or `d` token of the program names (0 when none): every token is
+; a letter and its number, so each of these letters starts a token.
+define i64 @rg_fuse_max_index(i64 %prog, i64 %plen) {
+entry:
+  %end = add i64 %prog, %plen
+  %endp = alloca i64, align 8
+  br label %loop
+loop:
+  %p = phi i64 [ %prog, %entry ], [ %pn, %step ]
+  %m = phi i64 [ 0, %entry ], [ %mn, %step ]
+  %more = icmp ult i64 %p, %end
+  br i1 %more, label %look, label %done
+look:
+  %ch = call i64 @rg_ldb(i64 %p)
+  %p1 = add i64 %p, 1
+  %isw = icmp eq i64 %ch, 119
+  %isl = icmp eq i64 %ch, 108
+  %isf = icmp eq i64 %ch, 102
+  %isd = icmp eq i64 %ch, 100
+  %wl = or i1 %isw, %isl
+  %fd = or i1 %isf, %isd
+  %named = or i1 %wl, %fd
+  br i1 %named, label %num, label %skip
+num:
+  %v = call i64 @rg_fuse_num(i64 %p1, i64 %end, ptr %endp)
+  %pv = load i64, ptr %endp, align 8
+  %big = icmp sgt i64 %v, %m
+  %mv = select i1 %big, i64 %v, i64 %m
+  br label %step
+skip:
+  br label %step
+step:
+  %pn = phi i64 [ %pv, %num ], [ %p1, %skip ]
+  %mn = phi i64 [ %mv, %num ], [ %m, %skip ]
+  br label %loop
+done:
+  ret i64 %m
+}
+
 ; fuse (slots, program, length, kinds): run the program on its leaves.
 ; Token tables (one word for each token, plen + 4): type 0 e, 1 p,
 ; 2 u, 8 g (arg: the address of the elements, len: their number), 3 a number
@@ -708,10 +747,16 @@ define i64 @rg_fuse_kind_of(i64 %kinds, i64 %n) alwaysinline {
 ; through the program.
 define i64 @rg_fuse(i64 %slots, i64 %prog, i64 %plen, i64 %kinds) {
 entry:
-  ; every table holds one word for each token, and a program of plen bytes has fewer tokens than
-  ; bytes; up to 1.1.55 they had room for 2 048 tokens and 96 results and stopped reading there
-  ; (FINDINGS A161)
-  %troom = add i64 %plen, 4
+  ; every table holds one word for each token (a program of plen bytes has fewer tokens than bytes)
+  ; and one for each number a `w`, `l`, `f` or `d` token names (a local, a leaf from 1000 on, a
+  ; feed, a destination): the room is the larger. Up to 1.1.55 they had room for 2 048 tokens and
+  ; 96 results and stopped reading there (FINDINGS A161); 1.1.56 sized them by the tokens alone, and
+  ; `l1000` stopped every program that keeps a leaf on x86-64 (FINDINGS A165)
+  %tcount = add i64 %plen, 4
+  %imax = call i64 @rg_fuse_max_index(i64 %prog, i64 %plen)
+  %iroom = add i64 %imax, 1
+  %tbig = icmp ugt i64 %iroom, %tcount
+  %troom = select i1 %tbig, i64 %iroom, i64 %tcount
   %troom2 = sub i64 %troom, 2
   %types = alloca i64, i64 %troom, align 8
   %args = alloca i64, i64 %troom, align 8

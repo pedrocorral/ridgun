@@ -72,7 +72,7 @@ fn :: describe (Maybe Int) => Int
     ```
     The alternatives are those clauses only when nothing can change:
     1. every element of the tuple is a parameter of the clause, each once (any order); every parameter of the clause is a name or `_`, and the clause has no guards;
-    2. the last alternative takes every value (names and `_` only, no condition), so the error of alternatives that match nothing never becomes another error;
+    2. the last alternative takes every value (names and `_` only, no condition), so the clauses are those a person writes. Up to 1.1.55 this also kept the error of alternatives that match nothing from becoming another error; since 1.1.56 alternatives that leave a value do not build (ADR-0040);
     3. an alternative that uses a parameter by its name keeps it where the parameter was: the pattern there is that name, or `_` (the clause then writes the parameter's name);
     4. no name is bound twice in one clause.
 
