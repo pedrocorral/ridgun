@@ -1558,7 +1558,7 @@ The loader reads the file of the program and each file an import names, once, kn
 
 ## Processor operations (FR-COMP-034, ADR-0017) (lines 8269-8499)
 
-`arch :: name Types => Types` (a function with variants for a processor architecture; `cpu op ::` up to 1.0.51) becomes, before anything is parsed: `fn :: name Types => Types` with the clauses of the portable definition; for the k-th variant (`name pats on <architecture> [by n] = body`) a function `name cpuvariant v<k>` whose body starts with the statement `__cpuvar__ "<architecture>" "" n`; and `name cpuvariant v0 => Int`, the number of variants, which marks `name` as a processor operation. In a variant, `cpu <instruction>` is the call `__cpu__<instruction>`. The section also expands `idem ::` (FR-COMP-035) and holds the functions of the heading before it.
+`arch :: name Types => Types` (a function with variants for a processor architecture; `cpu op ::` up to 1.0.51) becomes, before anything is parsed: `fn :: name Types => Types` with the clauses of the portable definition; for the k-th variant (`name pats on <architecture> [by n] = body`) a function `name cpuvariant v<k>` whose body starts with the statement `__cpuvar__ "<architecture>" "" n`; and `name cpuvariant v0 => Int`, the number of variants, which marks `name` as a processor operation. In a variant, `cpu <instruction>` is the call `__cpu__<instruction>`. Every line it writes ends with a newline that has places (1.1.48, section "The places of the lines of `arch ::`"). The section also expands `idem ::` (FR-COMP-035) and holds the functions of the heading before it.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
@@ -1566,24 +1566,24 @@ The loader reads the file of the program and each file an import names, once, kn
 | `expand cpu ops` | 7398 | Walks the tokens with a reversed accumulator and a flag "at the start of a line". At the start of a line, `arch ::` and `idem ::` are expanded; every other token is copied. | Runs over the whole token list. Carries the result (`[t] :: acc`, `[TokNewline] :: acc`); `list reverse` once. |
 | `expand idem decl` | 7394 | Comment: `idem :: name Types => Type` (FR-COMP-035) is the function `name`, as written, and `name idemmark v0 => Int`, which marks it; its body runs once for each different arguments (compiler.ridgun, "Idem functions"). Takes the name tokens from the chunk and calls `expand idem marked`. | |
 | `expand idem marked` | 7497 | Puts on the accumulator: `fn ::` and the chunk, the newline that ends the declaration's last line (with its places; a made one when there is none), then the marker (`idem marker toks`). Goes on with `expand cpu ops`. | One declaration. Up to 1.1.44 a newline made without places ended the declaration, and its last line had no place (FINDINGS A141). |
-| `idem marker toks` | 7503 | The tokens of `fn :: name idemmark v0 => Int` and `name idemmark v0 = 0`. | |
+| `idem marker toks` | 7503 | The tokens of `fn :: name idemmark v0 => Int` and `name idemmark v0 = 0`; each line ends with a newline with the places of `idem ::` and of the name (`marker newline`, 1.1.48, FINDINGS A142). |  |
 | `cpu op chunk ends` | 7375 | True at a top chunk boundary, at `arch ::` or `idem ::`, or at a line without `::` that has `=>`. | |
 | `cpu op chunk` | 7379 | Takes the tokens after `arch ::` or `idem ::` and a reversed accumulator. Gives the tokens of the declaration and the tokens after it. | Put-back on the rest of the whole token list: `[TokEof] :: rest` (line 8310) and `[TokNewline] :: rest` (line 8312). In both the item put back is the one the pattern took. The chunk itself is carried (`[t] :: acc`). Runs once for each `arch ::` or `idem ::` declaration. |
-| `toks to newline` | 7351 | Gives the tokens up to the first newline and the tokens after it. | Carries the result; `list reverse` once. |
-| `expand cpu op decl` | 7356 | Splits the chunk into the header line and the body, and calls `expand cpu op lines`. | |
-| `expand cpu op lines` | 7339 | Reads the name words and the types of the header, splits the body into clauses, and puts on the accumulator the portable function, the variants and the marker. Goes on with `expand cpu ops`. | One declaration. |
+| `toks to newline` | 7351 | Gives the tokens up to the first newline, without it, and the tokens after it. Used by `strict hdr loop` (typecheck); the expansion of `arch ::` reads its header with `header line`, which keeps the newline (1.1.48). | Carries the result; `list reverse` once. |
+| `expand cpu op decl` | 7356 | Splits the chunk into the header line and the body, and calls `expand cpu op lines`. The newline after the declaration is kept as the end of its last line, as `expand idem marked` does (A141, A142). |  |
+| `expand cpu op lines` | 7339 | Reads the name words and the types of the header, splits the body into clauses, and puts on the accumulator the portable function, the variants and the marker, each line with a newline that has places. Goes on with `expand cpu ops`. | One declaration. |
 | `has any tok` | 7335 | True when the token list is not empty. | |
-| `split cpu clauses` | 7266 | Comment: a clause starts at a line that begins with the words of the name. Gives the list of clauses. | Calls `tokens spell words (skip newlines rest)` in the guard and `skip newlines rest` again in the body. `[t] :: cur` and `[TokNewline] :: cur` go on the accumulator. |
+| `split cpu clauses` | 7266 | Comment: a clause starts at a line that begins with the words of the name. Gives the list of clauses; each keeps the newline that ends its last line (1.1.48). | Calls `tokens spell words (skip newlines rest)` in the guard and `skip newlines rest` again in the body. `[t] :: cur` and `[TokNewline] :: cur` go on the accumulator. |
 | `add cpu clause` | 7261 | Adds the current clause (reversed back) to the end of the list; an empty clause adds nothing. | `done :: [list reverse cur]`. |
 | `cpu clause on at` | 7274 | Comment: where `on` is in the head of a clause (before its `=`), or -1; a clause with it is a variant. | |
-| `cpu portable clauses` | 7288 | Joins the clauses without `on`, each followed by a newline, with `cpu <instruction>` changed to `__cpu_in_portable__ "<instruction>"`. | `acc :: (clause) :: [TokNewline]` at each clause. |
+| `cpu portable clauses` | 7288 | Joins the clauses without `on`, each with the newline it keeps, with `cpu <instruction>` changed to `__cpu_in_portable__ "<instruction>"`. Up to 1.1.47 each was followed by a newline made without places. | `acc :: (clause)` at each clause. |
 | `cpu variant count` | 7329 | Counts the clauses that have `on`. | |
-| `emit cpu portable` | 7294 | No portable clause: the accumulator as it came. Else puts `fn :: name types`, a newline and the portable clauses on the accumulator. | Joins five lists, then `rev onto`. |
-| `emit cpu marker` | 7323 | Puts `fn :: name cpuvariant v0 => Int` and `name cpuvariant v0 = n` on the accumulator. Without a portable definition the body is `__cpu_no_portable__ n`. | Joins five lists, then `rev onto`. |
-| `emit cpu variants` | 7312 | For the k-th clause with `on`: puts `fn :: name cpuvariant v<k> types`, the clause head `name cpuvariant v<k> patterns =` and the variant body on the accumulator. | Calls `cpu clause on at c 0` three times for a variant. Joins ten lists, then `rev onto`. |
+| `emit cpu portable` | 7294 | No portable clause: the accumulator as it came. Else puts `fn :: name types`, the newline of the `arch ::` line (same tokens, same places) and the portable clauses on the accumulator. | Joins five lists, then `rev onto`. |
+| `emit cpu marker` | 7323 | Puts `fn :: name cpuvariant v0 => Int` and `name cpuvariant v0 = n` on the accumulator, each with a newline that has the places of `arch ::` and of the name (`marker newline`). Without a portable definition the body is `__cpu_no_portable__ n`. | Joins five lists, then `rev onto`. |
+| `emit cpu variants` | 7312 | For the k-th clause with `on`: puts `fn :: name cpuvariant v<k> types` (`fn ::`, the name and the tag at the clause, the types at the `arch ::` line: `newline from two`), the clause head `name cpuvariant v<k> patterns =` (the places of the clause head, the tag at its `on`) and the variant body on the accumulator. | Calls `cpu clause on at c 0` twice for a variant. Joins ten lists, then `rev onto`. |
 | `cpu variant target` | 7307 | Comment: after `on`: the architecture (one word: `x64`, `arm64`), `by n`, `=` and the body; the features are not written, they come from the instructions the body names (compiler.ridgun). Gives `(architecture, "", n, body)`; `n` is 1 without `by`. Any other form: `(proc, "", 0, tokens)`. | |
-| `emit cpu variant body` | 7299 | `n` is 0: puts the statement `__cpu_bad_variant__ 0` and the body. Else puts `__cpuvar__ "<architecture>" "<features>" n` and the body. | |
-| `cpu body calls` | 7282 | Comment: `cpu <instruction>` as one name; in a portable definition (`bad` not empty) it is `bad`. Gives the tokens with `cpu s` changed to `__cpu__s`, or to `bad "s"`. | Waits for the call and puts every other token back: `[t] :: (cpu body calls rest bad)`. Depth: the number of tokens of one clause. |
+| `emit cpu variant body` | 7299 | `n` is 0: puts the statement `__cpu_bad_variant__ 0` (the place of `on`) and the body. Else puts `__cpuvar__ "<architecture>" "<features>" n` (the place of the architecture) and the body, with `cpu variant calls`. |  |
+| `cpu body calls` | 7282 | Comment: `cpu <instruction>` in a portable definition is the call `bad "<instruction>"`, two tokens for two, so the tokens keep their places. A variant uses `cpu variant calls`. | Waits for the call and puts every other token back: `[t] :: (cpu body calls rest bad)`. Depth: the number of tokens of one clause. |
 | `decl name words` | 7254 | Comment: the words of a declared name: every word token up to the first type (an upper-case identifier, `[` or `(`). | `acc :: [word]`. Calls `token word t` up to three times for a token. |
 | `token word` | 7237 | Gives the word of a token: an identifier's text, or `not`, `with`, `and`, `or`, `xor`, `type` for those keyword tokens; `""` for any other token. | |
 | `rev onto` | 7242 | Puts each token of the second list in front of the first: the second list reversed onto the accumulator. | `[t] :: acc` in front of a parameter list. |
@@ -1669,4 +1669,22 @@ Every reader of a group asks for its closer where the group can end. This covers
 | `parse type paren words` | 349 | A type in parentheses after its first token: a lambda written as a type, or its items. | Split from `parse type paren`. |
 | `parse paren pattern first` | 573 | The first pattern in parentheses. |  |
 
-Functions documented: 1528
+## The places of the lines of `arch ::` (FINDINGS A142, ADR-0034, 1.1.48)
+The expansion of `arch ::` (`expand cpu op lines`) writes the portable function, the variants and the marker. A line it copies keeps its newline: the header (`arch ::` → `fn ::`, as many tokens), each clause (`split cpu clauses` keeps the newline that ends it), the last line (`expand cpu op decl` takes the newline after the declaration). A line it writes from parts of lines gets a newline with the places of the tokens it stands for. Up to 1.1.47 they all ended with `made newline`, and an error in the declaration had no place.
+
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `header line` | 7674 | The header of an `arch ::` declaration, the newline that ends it (kept: `fn ::` takes the places of `arch ::`), and the rest. | Replaces `toks to newline` here; that one stays for `strict hdr loop`. |
+| `newline from` | 7693 | A newline for a line the expansion writes: the places of the tokens it stands for, by their indexes in the line a newline ends, then the place of that newline. |  |
+| `newline from two` | 7700 | A newline from two lines of one file: indexes in the first, then in the second, then the place of the second. The signature of a variant: `fn ::`, the name and the tag at its clause, so the variant is declared there (its errors without an expression are said there); its types at the `arch ::` line. | |
+| `places at` | 7697 | The places at a list of indexes. |  |
+| `index range` | 7703 | The indexes from a to b, b excluded. |  |
+| `repeat index` | 7708 | One index n times. |  |
+| `first newline of` | 7713 | The newline that ends the first line of a clause. |  |
+| `equals at` | 7719 | Where the `=` of a clause is in its first line, or -1. |  |
+| `body start` | 7726 | The index in its line of the first token of a body. |  |
+| `cpu variant calls` | 7733 | `cpu <instruction>` in a variant as one name, `__cpu__<instruction>`; the newline of its line loses the place of the instruction, so every token keeps its own. | One walk of the body; `\|.` and `\|\|.` have no place and are not counted. |
+| `places without` | 7743 | The places of a line without the indexes given (in order). | One walk. |
+| `marker newline` | 7642 | The newline of a line of the marker of an `arch ::` function: the places of `arch ::` and of the name. |  |
+
+Functions documented: 1540

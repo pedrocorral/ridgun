@@ -1,0 +1,14 @@
+-- @tests TS-COMP-035
+-- aspect: errors, context
+-- case: the check of the parameters of an `idem ::` function is said at its declaration and in its name; up to 1.1.47 it had no place ("[idem function 'apply': ...]")
+-- source: FINDINGS A146; ADR-0035 rules 3 and 5; FR-COMP-035 point 3
+-- expect-build-error: main.ridgun:10:1 in function 'apply': idem function 'apply': a parameter of type (Int => Int) cannot be compared by value
+
+fn :: inc Int => Int
+      inc n =  n + 1
+
+idem :: apply (Int => Int) Int => Int
+        apply f n =  f n
+
+fn :: main => ()
+      main =  echo (apply inc 2)

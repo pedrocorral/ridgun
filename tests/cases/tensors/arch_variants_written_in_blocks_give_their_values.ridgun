@@ -1,0 +1,28 @@
+-- @tests TS-COMP-034
+-- aspect: result, targets
+-- case: the lines the expansion of `arch ::` writes keep the tokens of the declaration: a portable definition of two clauses and a variant whose body is a block of two lines give the same values
+-- source: FINDINGS A142; FR-COMP-034 points 1 to 3
+-- expect-output:
+--   [4, 6, 8, 10]
+--   [0, 0, 0, 0]
+
+arch :: sum4 Tensor[U32 * 4] Tensor[U32 * 4] => Tensor[U32 * 4]
+        sum4 a b =  a_i + b_i
+        sum4 a b on x64 =
+          s = a_i + b_i
+          s
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 4]
+        b = Tensor[U32 * 4]
+        a_(0) = 1
+        a_(1) = 2
+        a_(2) = 3
+        a_(3) = 4
+        b_(0) = 3
+        b_(1) = 4
+        b_(2) = 5
+        b_(3) = 6
+        echo (tensor to list (sum4 a b))
+        echo (tensor to list (sum4 (Tensor[U32 * 4] with 0) (Tensor[U32 * 4] with 0)))

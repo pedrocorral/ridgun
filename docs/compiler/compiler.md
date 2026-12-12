@@ -711,8 +711,8 @@ A processor operation `f` (parser.ridgun) becomes two functions: `f_cpuportable`
 | `with idem units` | 7674 | Replaces each idem function by `name_idembody` and the `:idem:` function; other functions stay. | `cpu index of` scans the names for each function. Not a tail call. |
 | `with idem infos` | 7688 | Copies the facts of the type checker about `f` for `f_idembody`. | Each fact is tested against each name. The result is in reverse order. |
 | `idem info copies` | 7681 | For a fact that starts with `name` and a bar, adds the same fact for `name_idembody`; stops at the first name that fits. | |
-| `idem errors` | 357 | Gives the error messages for the parameters of the idem functions. An argument of an idem function is compared by value: an agent or a function is not. | `cpu find fn` for each name. |
-| `idem param errors` | 350 | Adds a message for each parameter type that contains `Agent`, `=>` or `Channel`. | |
+| `idem errors` | 368 | Gives the errors of the parameters of the idem functions, each held by its function (`TypeError name msg`). An argument of an idem function is compared by value: an agent or a function is not. | `cpu find fn` for each name. |
+| `idem param errors` | 361 | Adds an error held by the function for each parameter type that holds `=>` or a type of another thread. |  |
 | `lower program to native` | 7818 | Entry point for a program: `lower kind to native LowerProgram`. | |
 | `lower kind to native` | 7821 | The one pipeline of a program and of a shared library: finds the processor operations (`cpu operation names`) and goes on with `lower cpu program to native`; the kind goes down to `lower plain program to native`. | FINDINGS E7. |
 | `lower cpu program to native` | 7808 | With no processor operation: `lower idem program to native`. Else finds the units (`cpu unit names`), replaces them (`with cpu units`), copies their facts (`with cpu infos`), and goes on with `lower idem program to native`. | Takes the kind (`RLowerKind`) and passes it on. |
@@ -760,11 +760,11 @@ The build drivers. They load a source file, tokenize, parse and type-check it, l
 | `unsigned target error`, `unsigned target bytes` | 7792 | Print "[ridgunc build] Error: the target '<t>' needs a code signature with the SHA-256 of each page of the file, and the compiler has no SHA-256 (FR-COMP-034 AC-5): a signature it wrote would not match the pages. Build for another target" and exit with status 1. | ADR-0032 rule 7; called by `build for target` and `so for target` when `target needs page hashes`. |
 | `so for format` | 7139 | A Mach-O dylib or a PE DLL for X86_64 or Arm64; the Mach-O clauses are not reached since 1.1.31 (`so for target` stops a macOS build, `target needs page hashes`); nothing for any other format (the caller says shared libraries of it are not supported, ADR-0016). | |
 | `program fn defs` | 1908 | Gives the function definitions of a program. | |
-| `program build errors` | 1918 | Gives what stops the build of a program that has no type errors: `fn defs build errors` of its functions. | Comment: one place for these errors; the build of an executable, the build of a shared object and `ridgunc check` all ask here, so that `check` does not pass a program a build then refuses (FR-COMP-034 point 9). `report check built` (ridgunc/main.ridgun) calls this function; the two builds call `gen build errors` and `ops build errors`. |
-| `fn defs build errors` | 1911 | Finds the names of the processor operations (`cpu operation names`) and goes on with `ops build errors`. | |
+| `program build errors` | 1942 | Gives what stops the build of a program that has no type errors: `fn defs build errors` of its functions, said by `build errors text` (typecheck), each at the place of the function that holds it (FINDINGS A146). | Comment: one place for these errors; the build of an executable, the build of a shared object and `ridgunc check` all ask here, so that `check` does not pass a program a build then refuses (FR-COMP-034 point 9). `report check built` (ridgunc/main.ridgun) calls this function; the two builds call `gen build errors` and `ops build errors`. |
+| `fn defs build errors` | 1934 | Finds the names of the processor operations (`cpu operation names`) and goes on with `ops build errors`. Gives the errors held by their functions. |  |
 | `ops build errors` | 1897 | Writes the code of the processor operations (`cpu program gen`) and gives `gen build errors` on it. | Writes the vector code of every operation to find its errors. Called by `fn defs build errors` and by `build native so after check`. |
-| `gen build errors` | 385 | With the code of the operations already written (`gen`): gives the errors of the processor operations, one text for each error: the errors of the variants (`cpu variant errors`) and those of `gen`, `[]` when the program has no operation; then the errors of the `idem ::` functions (`idem errors` on `idem names`). | Comment: the build writes that code once and takes its errors from here and its text from `cpu gen ir`. A program with loops but no operation cannot exist (a loop must call an operation), so the early `[]` loses nothing. |
-| `build native target with cpu` | 7890 | With an empty error list, calls `build native target for arch` with the IR text of the processor operations. With errors, prints them joined by ", " in brackets and gives 1. Comment: the code of the processor operations goes to the LLVM back end as text; an error in it stops the build for every target, so a program does not build on one only. | |
+| `gen build errors` | 396 | With the code of the operations already written (`gen`): gives the errors of the processor operations, each held by its function: the errors of the variants (`cpu variant errors`, held by the variant) and those of `gen` (held by the function whose code was written), `[]` when the program has no operation; then the errors of the `idem ::` functions. | Comment: the build writes that code once and takes its errors from here and its text from `cpu gen ir`. A program with loops but no operation cannot exist (a loop must call an operation), so the early `[]` loses nothing. |
+| `build native target with cpu` | 7938 | Takes the program with the places of its declarations. With an empty error list, checks the built-ins of the target (`target builtin errors`) and calls `build native target supported` with the IR text of the processor operations. With errors, prints them as `build errors text` says them and gives 1. |  |
 | `build native target for arch` | 7808 | Builds the executable of a target name: `build for target` of its description. | |
 | `build for target` | 7812 | Comment: the format of the target chooses the back end: "llvm" builds with LLVM, "" is an unknown target, any other writes the bytes of `file for format`. The program is given the target first (`on target`). | |
 | `on target` | 7822 | Comment: `NSysOs` and `NSysArch` become the load of the constructor of the target's system and processor, once, before any back end (ADR-0032 rules 3 and 4). Up to 1.1.30 each back end read them at fixed places of the pool (`NLoadAdt0 -2 0`, `-1 0`), and Mach-O and PE rewrote the first with passes of their own; wasm32 answered `Linux` and `X86_64` (FINDINGS A77). | One pass over the instructions. |
@@ -788,7 +788,7 @@ The build drivers. They load a source file, tokenize, parse and type-check it, l
 | `build native target so library` | 7238 | Loads the program as a graph of files and calls `build native so loaded`. | |
 | `build native so loaded` | 7228 | With no files: prints an error and gives 1. Otherwise parses the files, type-checks and calls `build native so after check` with the errors and the tensor facts. | No timing reports here. |
 | `build native so after check` | 7232 | With no type errors: gives 1 with a message when there are no functions and no types; else finds the processor operations and calls `build native so checked` with the build errors (`ops build errors`). With type errors: prints them and gives 1. | |
-| `build native so checked` | 7225 | With no error: lowers the library and builds the shared library (`build native so for arch`). With errors: prints them joined by ", " in brackets and gives 1. | Comment: the errors of the `arch ::` and `idem ::` declarations stop a shared library as they stop an executable (docs/compiler/FINDINGS.md, A10). |
+| `build native so checked` | 7240 | With no error: lowers the library and builds the shared library (`build native so for arch`). With errors: prints them as `build errors text` says them and gives 1. | Comment: the errors of the `arch ::` and `idem ::` declarations stop a shared library as they stop an executable (docs/compiler/FINDINGS.md, A10). |
 | `build native executable` | 8011 | Calls `build native target executable` with the target "x86_64-linux". | |
 | `build native fast executable` | 8015 | Calls `build native target executable` with the target "x86_64-linux". | Same body as `build native executable`. |
 
@@ -975,8 +975,8 @@ A library writes the name the maker of the processor gives an instruction (`cpu 
 | `cpu x64 name` | 1216 | Gives the LLVM name for an operand of 128, 256 or 512 bits (the base name, or the base name plus ".256" or ".512"); "" when there is no such form. | |
 | `cpu x64 feats` | 250 | Gives the features a variant made for `by` groups needs for an instruction: by 1 the 128-bit feature; by 2 the wide feature plus ",avx2"; by 4 the wide feature plus ",avx512f"; else "". | `by 8` always gives "". |
 | `cpu arm64 base` | 312 | Maps an arm64 instruction name to its LLVM name (`aese`, `aesd`, `aesmc`, `aesimc`, `sha256h`, `sha256h2`, `sha256su0`, `sha256su1` with the prefix `crypto.`; `pmull` to `neon.pmull64`); "" for a name that is not known. Comment: the names are declared so that a library may write its variants; this back end does not run them yet. | Used only by `cpu variant check`. |
-| `cpu variant errors` | 346 | Gives the error texts of the variants of every operation of a list. | |
-| `cpu variant errors of` | 340 | Checks each variant of one operation, from k on, with `cpu variant check`. | Calls `cpu variant total` at each step and walks the body of each variant. |
+| `cpu variant errors` | 353 | Gives the errors of the variants of every operation of a list, each held by its variant. |  |
+| `cpu variant errors of` | 344 | Checks each variant of one operation, from k on, with `cpu variant check`; its errors are held by the variant, `name_cpuvariant_v<k>`, which is declared at its clause. | Calls `cpu variant total` at each step and walks the body of each variant. |
 | `cpu variant check` | 324 | First, whatever the body names: a processor that is not "x64" or "arm64" gives the error "a variant is for x64 or arm64, not for '<arch>'"; a `by` that is not 1, 2 or 4 gives "a variant takes 1, 2 or 4 groups at once". Then for "x64": an error for each instruction that is not in the table, and for each one that has no form for `by` groups. For "arm64": an error for each instruction that is not in the table. | Appends at the end. Comment: up to 1.0.65 a variant without instructions passed with any processor name and any `by` (docs/compiler/FINDINGS.md, A6 and A7). |
 
 ## Types (lines 6148-6235)
@@ -1012,7 +1012,7 @@ The state of the generator (`CpuGen`): the code text, the counter of the `%c<n>`
 | `cg fresh` | 525 | Gives the state with an empty text and the same counters, errors and declarations: the start of a piece that is written apart. | |
 | `cg after` | 1639 | Gives the text of `st` followed by the text of the piece, with the counters, errors and declarations of the piece. | |
 | `cg line` | 632 | Adds one line of text and a newline to the code. | Builds a new text from the whole code so far by `+` at each line. |
-| `cg err` | 595 | Adds an error text at the end of the errors. | Appends at the end. |
+| `cg err` | 606 | Adds an error at the end of the errors, held by no function yet (`TypeError "" e`): `cpu operation fn` and `cpu unit ir` give it its holder. | Appends at the end. |
 | `cg decl` | 795 | Adds a declaration line unless the list already holds it. | Walks the declarations at each call. Appends at the end. |
 | `cg top` | 762 | Gives `%c<n>`: the name the next `cg def` defines. | |
 | `cg def` | 636 | Adds the line `  %c<n> = <rhs>` and adds 1 to the counter. The name is `cg top` of the state before. | Builds a new text from the whole code so far by `+`. |
@@ -1161,7 +1161,7 @@ Writes the body of one operation as an internal LLVM function for one profile.
 | `cpu param binds` | 1357 | Binds each parameter name to its value with the IR name `%a<i>`. `g` is the width the operation is written at: above 1 a number parameter is bound as a number for each row (`CvLanes %a<i> g`). | Comment: so that a loop may give it the row it is at (`ctr + at`). |
 | `cpu param texts` | 715 | Writes each parameter as `<ty> %a<i>`; at a width above 1 a number parameter is `<g x i64> %a<i>`. | Appends at the end. |
 | `cpu attrs` | 721 | Writes ` "target-features"="<feats>"`; "" when there are no features. | |
-| `cpu operation fn` | 1379 | Writes the function of one operation for the profile of the context: finds the body and its parameter names (those of a function of one clause without guards, `[]` for any other shape), widens the parameter and result types of the portable definition to the width, and calls `cpu operation checked` with `cx_by` set to the `by` of the chosen body. | Several `cpu find fn` walks. |
+| `cpu operation fn` | 1399 | Writes the function of one operation for the profile of the context: finds the body and the types, then `cpu operation checked`. The errors it adds are held by the function whose body it wrote: the portable definition or the variant chosen (`hold gen errors`). | Several `cpu find fn` walks. |
 | `cpu wide types` | 671 | At width g a group type holds g groups: multiplies the size of each group type by g. | Not a tail call. |
 | `cpu body by` | 1373 | Gives how many groups the body chosen for an operation was made for: 1 for the portable definition, else the `by` of the variant. | |
 | `cpu operation checked` | 1364 | Errors when a type is `CtBad`, or when the body is not one clause with a name for each parameter. Otherwise writes `define internal <ret> @<name>(<params>) alwaysinline nounwind <attrs> {`, the body, and the return. | The check does not refuse a table or an Int as a result type, though the message says "a result is a group"; `cpu operation ret` refuses it later with another message. The message for a bad type names a group as "a tensor of U8, U16, U32 or U64 of 64 elements at most". |
@@ -1203,7 +1203,7 @@ A unit is an operation, or a loop over rows, that the compiled program can call.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu unit ir` | 1816 | Writes unit `idx`. For an operation: its reach, the feature sets at width 1, then `cpu unit sized`. For a loop (idx past the operations): the reach of the calls of its step, the feature sets at the width of the loop, then `cpu unit sized`. | For a loop, `cpu loop width` is computed twice. The names of the units come as a parameter. |
+| `cpu unit ir` | 1839 | Writes unit `idx`. For an operation: its reach, the feature sets at width 1, then `cpu unit sized`. For a loop: its reach, the feature sets at its width, then `cpu unit sized`. The errors left without a holder are held by the unit (`hold gen errors`). | For a loop, `cpu loop width` is computed twice. The names of the units come as a parameter. |
 | `cpu unit sized` | 1760 | With more than 3 feature sets: the error "its variants name more than 3 sets of features". Otherwise writes the profiles and then the choice. | Runs the masks three times: in `cpu unit profiles`, `cpu profile keys` and `cpu profile of masks`. At most 8 masks. |
 | `cpu profile keys` | 1746 | Gives the distinct profile keys, in the order of the masks that give them. | One `cpu profile key` for each mask. |
 | `cpu profile of masks` | 1752 | Gives, for each mask, the number of its profile. | One `cpu profile key` for each mask. Appends at the end. |
@@ -1312,4 +1312,18 @@ The entry points: the IR text and the errors of the processor operations of a pr
 |---|---|---|---|
 | `member variants` | 2176 | The variants of a member of a union: those of its type, or its fields for a record. `copy variant cases` copies a member by them, and `copy variant texts` gives the member as a part (a union holds a `mut` field when a member does). | A member has no type parameters, so its variants are copied as written. |
 
-Functions documented: 936
+## Errors found while the code is made (FINDINGS A146, ADR-0035, 1.1.48)
+The checks of `arch ::` and `idem ::`, the errors of writing the code of the processor operations and the built-ins a target does not have are found after the types, on the program without places. Each is held by the function it is about (`TypeError holder msg`) and is said by `build errors text` (typecheck.ridgun) at the place of that function's declaration, as an error of the meaning (ADR-0035 rules 3 and 5). Up to 1.1.47 they were texts without a place: "[processor operation 'twice': ...]".
+
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `hold gen errors` | 611 | The errors not yet held by a function are held by `h`. | One walk of the errors, which are few. |
+| `held by` | 614 | An error held by no function (`""`) is held by `h`; any other stays. |  |
+| `cpu fn def name` | 1409 | The name of a function definition. |  |
+| `net on wasm message` | 7910 | The text of a `net` call on wasm32: the built-in and the target. The function is the holder of the error (up to 1.1.47 the text named it, `(in the function '__rg_lambda_0')` for a lambda). |  |
+| `net calls in code` | 7913 | The texts of the `net` calls of one lowered function, each once (`add new error`). | One walk of the code. |
+| `net calls in fns` | 7920 | The errors of the `net` calls of every lowered function, each held by the function (a lambda by the function that holds it, `build errors text`). |  |
+| `wasm builtin errors` | 7924 | The errors of the built-ins wasm32 does not have: the `net` calls. |  |
+| `target builtin errors` | 7931 | The errors of the built-ins a target does not have: those of wasm32, none for the others. |  |
+
+Functions documented: 944

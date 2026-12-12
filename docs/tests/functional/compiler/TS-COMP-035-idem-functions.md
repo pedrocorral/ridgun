@@ -31,6 +31,7 @@ automated_in:
 | `tests/cases/parallel/idem_runs_once_across_threads.ridgun` | Six calls from parallel workers with two different arguments run the body twice. Every call gets the right result. |
 | `tests/cases/functions/idem_that_calls_itself_with_the_same_arguments_stops.ridgun` | A function that calls itself with the arguments it is computing stops the program with the message of point 5 and exit status 1. |
 | `tests/cases/functions/idem_does_not_take_a_function.ridgun` | A parameter that cannot be compared by value stops the build. The message says `cannot be compared by value`. |
+| `tests/cases/functions/idem_a_parameter_that_cannot_be_compared_is_said_at_its_declaration.ridgun` | The check of the parameters is said at the declaration of the function and in its name (1.1.48, FINDINGS A146). |
 
 ## Expected results (map to acceptance criteria)
 - FR-COMP-035 AC-1 → partly: `idem_without_arguments_runs_once.ridgun` proves "prints once" and "the same agent to every caller". The case calls `agent flush` before it reads the state, so "its messages are handled when `main` ends" is not proven by an automated test of this TS.

@@ -7564,10 +7564,11 @@ fn :: add cpu clause [RToken] [[RToken]] => [[RToken]]
       add cpu clause cur done =  done :: [list reverse cur]
 
 -- The clauses of the declaration: a clause starts at a line that begins with the words of the name.
+-- Each clause keeps the newline that ends its last line, with the places of that line (FINDINGS A142).
 fn :: split cpu clauses [RToken] [String] [RToken] [[RToken]] => [[RToken]]
       split cpu clauses [] _ cur done =  add cpu clause cur done
       split cpu clauses ((TokNewline nl):rest) words cur done =
-        | tokens spell words (skip newlines rest) => split cpu clauses (skip newlines rest) words [] (add cpu clause cur done)
+        | tokens spell words (skip newlines rest) => split cpu clauses (skip newlines rest) words [] (add cpu clause ([TokNewline nl] :: cur) done)
         | otherwise => split cpu clauses rest words ([TokNewline nl] :: cur) done
       split cpu clauses (t:rest) words cur done =  split cpu clauses rest words ([t] :: cur) done
 
@@ -7579,29 +7580,29 @@ fn :: cpu clause on at [RToken] Int => Int
       cpu clause on at ((TokIdent "on"):_) i =  i
       cpu clause on at (_:rest) i =  cpu clause on at rest (i + 1)
 
--- `cpu <instruction>` as one name; in a portable definition (`bad` not empty) it is `bad`.
+-- `cpu <instruction>` in a portable definition: the call `bad "<instruction>"`, two tokens for two, so
+-- the tokens keep their places (a variant: `cpu variant calls`).
 fn :: cpu body calls [RToken] String => [RToken]
       cpu body calls [] _ =  []
-      cpu body calls ((TokIdent "cpu"):(TokIdent s):rest) "" =  [TokIdent ("__cpu__" + s)] :: (cpu body calls rest "")
       cpu body calls ((TokIdent "cpu"):(TokIdent s):rest) bad =  [TokIdent bad, TokStr s] :: (cpu body calls rest bad)
       cpu body calls (t:rest) bad =  [t] :: (cpu body calls rest bad)
 
 fn :: cpu portable clauses [[RToken]] [RToken] => [RToken]
       cpu portable clauses [] acc =  acc
       cpu portable clauses (c:cs) acc =
-        | (cpu clause on at c 0) < 0 => cpu portable clauses cs (acc :: (cpu body calls c "__cpu_in_portable__") :: [(made newline)])
+        | (cpu clause on at c 0) < 0 => cpu portable clauses cs (acc :: (cpu body calls c "__cpu_in_portable__"))
         | otherwise => cpu portable clauses cs acc
 
-fn :: emit cpu portable [RToken] [RToken] [RToken] [RToken] => [RToken]
-      emit cpu portable _ _ [] acc =  acc
-      emit cpu portable name_toks type_toks portable acc =
-        rev onto acc ([TokFn, TokColonColon] :: name_toks :: type_toks :: [(made newline)] :: portable)
+fn :: emit cpu portable [RToken] [RToken] RToken [RToken] [RToken] => [RToken]
+      emit cpu portable _ _ _ [] acc =  acc
+      emit cpu portable name_toks type_toks header_nl portable acc =
+        rev onto acc ([TokFn, TokColonColon] :: name_toks :: type_toks :: [header_nl] :: portable)
 
-fn :: emit cpu variant body (String, String, Int, [RToken]) [RToken] => [RToken]
-      emit cpu variant body (_, _, 0, body) acc =
-        rev onto acc ([TokIdent "__cpu_bad_variant__", TokInt 0, (made newline)] :: (cpu body calls (skip newlines body) "") :: [(made newline)])
-      emit cpu variant body (proc, feats, n, body) acc =
-        rev onto acc ([TokIdent "__cpuvar__", TokStr proc, TokStr feats, TokInt n, (made newline)] :: (cpu body calls (skip newlines body) "") :: [(made newline)])
+fn :: emit cpu variant body (String, String, Int, [RToken]) RToken Int Int [RToken] => [RToken]
+      emit cpu variant body (_, _, 0, body) nlq on_at _ acc =
+        rev onto acc ([TokIdent "__cpu_bad_variant__", TokInt 0, newline from nlq [on_at, on_at]] :: (cpu variant calls (skip newlines body) (body start body (on_at + 1)) [] []))
+      emit cpu variant body (proc, feats, n, body) nlq on_at eq acc =
+        rev onto acc ([TokIdent "__cpuvar__", TokStr proc, TokStr feats, TokInt n, newline from nlq (repeat index (on_at + 1) 4)] :: (cpu variant calls (skip newlines body) (body start body (eq + 1)) [] []))
 
 -- After `on`: the architecture (one word: `x64`, `arm64`), `by n`, `=` and the body. The features
 -- are not written: they come from the instructions the body names (compiler.ridgun).
@@ -7610,22 +7611,36 @@ fn :: cpu variant target [RToken] String => String String Int [RToken]
       cpu variant target ((TokIdent arch):TokEquals:body) _ =  (arch, "", 1, body)
       cpu variant target ts proc =  (proc, "", 0, ts)
 
-fn :: emit cpu variants [[RToken]] [RToken] [RToken] Int [RToken] => [RToken]
-      emit cpu variants [] _ _ _ acc =  acc
-      emit cpu variants (c:cs) name_toks type_toks k acc =
-        | (cpu clause on at c 0) < 0 => emit cpu variants cs name_toks type_toks k acc
+fn :: emit cpu variants [[RToken]] [RToken] [RToken] RToken Int [RToken] => [RToken]
+      emit cpu variants [] _ _ _ _ acc =  acc
+      emit cpu variants (c:cs) name_toks type_toks header_nl k acc =
+        | (cpu clause on at c 0) < 0 => emit cpu variants cs name_toks type_toks header_nl k acc
         | otherwise =>
+          on_at = cpu clause on at c 0
+          eq = equals at c 0
+          nk = list len name_toks
+          nlq = first newline of c
           tag = [TokIdent "cpuvariant", TokIdent ("v" + (int to str k))]
-          head = list drop (list take c (cpu clause on at c 0)) (list len name_toks)
-          acc1 = rev onto acc ([TokFn, TokColonColon] :: name_toks :: tag :: type_toks :: [(made newline)] :: name_toks :: tag :: head :: [TokEquals, (made newline)])
-          acc2 = emit cpu variant body (cpu variant target (list drop c ((cpu clause on at c 0) + 1)) "") acc1
-          emit cpu variants cs name_toks type_toks (k + 1) acc2
+          head = list drop (list take c on_at) nk
+          sig_nl = newline from two nlq ([0, 0] :: (index range 0 nk) :: (repeat index on_at 2)) header_nl (index range (nk + 2) (nk + 2 + (list len type_toks)))
+          head_nl = newline from nlq ((index range 0 nk) :: (repeat index on_at 2) :: (index range nk on_at) :: [eq])
+          acc1 = rev onto acc ([TokFn, TokColonColon] :: name_toks :: tag :: type_toks :: [sig_nl] :: name_toks :: tag :: head :: [TokEquals, head_nl])
+          acc2 = emit cpu variant body (cpu variant target (list drop c (on_at + 1)) "") nlq on_at eq acc1
+          emit cpu variants cs name_toks type_toks header_nl (k + 1) acc2
 
-fn :: emit cpu marker [RToken] Int Bool [RToken] => [RToken]
-      emit cpu marker name_toks n True acc =
-        rev onto acc ([TokFn, TokColonColon] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokFatArrow, TokIdent "Int", (made newline)] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokEquals, TokInt n, (made newline)])
-      emit cpu marker name_toks n False acc =
-        rev onto acc ([TokFn, TokColonColon] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokFatArrow, TokIdent "Int", (made newline)] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokEquals, TokIdent "__cpu_no_portable__", TokInt n, (made newline)])
+fn :: emit cpu marker [RToken] RToken Int Bool [RToken] => [RToken]
+      emit cpu marker name_toks header_nl n True acc =
+        nk = list len name_toks
+        rev onto acc ([TokFn, TokColonColon] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokFatArrow, TokIdent "Int", marker newline header_nl nk 2 4] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokEquals, TokInt n, marker newline header_nl nk 0 4])
+      emit cpu marker name_toks header_nl n False acc =
+        nk = list len name_toks
+        rev onto acc ([TokFn, TokColonColon] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokFatArrow, TokIdent "Int", marker newline header_nl nk 2 4] :: name_toks :: [TokIdent "cpuvariant", TokIdent "v0", TokEquals, TokIdent "__cpu_no_portable__", TokInt n, marker newline header_nl nk 0 5])
+
+-- The newline of a line of the marker (of `arch ::` and of `idem ::`): its first tokens (`fn ::` when
+-- `lead` is 2) and the name have the places of the header, `arch ::` (or `idem ::`) and the name; the `more` tokens it adds after the name have the
+-- place of the last word of the name.
+fn :: marker newline RToken Int Int Int => RToken
+      marker newline header_nl nk lead more =  newline from header_nl ((index range (2 - lead) (nk + 2)) :: (repeat index (nk + 1) more))
 
 fn :: cpu variant count [[RToken]] Int => Int
       cpu variant count [] n =  n
@@ -7637,26 +7652,108 @@ fn :: has any tok [RToken] => Bool
       has any tok [] =  False
       has any tok (_:_) =  True
 
-fn :: expand cpu op lines ([RToken], [RToken]) [RToken] [RToken] => [RToken]
-      expand cpu op lines (header, body) rest acc =
+fn :: expand cpu op lines ([RToken], RToken, [RToken]) [RToken] [RToken] => [RToken]
+      expand cpu op lines (header, header_nl, body) rest acc =
         words = decl name words header []
         name_toks = list take header (list len words)
         type_toks = list drop header (list len words)
         clauses = split cpu clauses (skip newlines body) words [] []
         portable = cpu portable clauses clauses []
-        acc1 = emit cpu portable name_toks type_toks portable acc
-        acc2 = emit cpu variants clauses name_toks type_toks 1 acc1
-        acc3 = emit cpu marker name_toks (cpu variant count clauses 0) (has any tok portable) acc2
+        acc1 = emit cpu portable name_toks type_toks header_nl portable acc
+        acc2 = emit cpu variants clauses name_toks type_toks header_nl 1 acc1
+        acc3 = emit cpu marker name_toks header_nl (cpu variant count clauses 0) (has any tok portable) acc2
         expand cpu ops rest acc3 True
 
+-- The tokens of a line, without its newline, and the rest (`strict hdr loop`, typecheck).
 fn :: toks to newline [RToken] [RToken] => [RToken] [RToken]
       toks to newline [] acc =  (list reverse acc, [])
       toks to newline ((TokNewline _):rest) acc =  (list reverse acc, rest)
       toks to newline (t:rest) acc =  toks to newline rest ([t] :: acc)
 
+-- The header of the declaration (after `arch ::`), the newline that ends it, and the rest.
+fn :: header line [RToken] [RToken] => [RToken] RToken [RToken]
+      header line [] acc =  (list reverse acc, made newline, [])
+      header line ((TokNewline nl):rest) acc =  (list reverse acc, TokNewline nl, rest)
+      header line (t:rest) acc =  header line rest ([t] :: acc)
+
+-- The declaration keeps the newline that ends its last line, as `expand idem marked` does (A141).
 fn :: expand cpu op decl ([RToken], [RToken]) [RToken] => [RToken]
+      expand cpu op decl (chunk, ((TokNewline nl):rest)) acc =
+        expand cpu op lines (header line (chunk :: [TokNewline nl]) []) rest acc
       expand cpu op decl (chunk, rest) acc =
-        expand cpu op lines (toks to newline chunk []) rest acc
+        expand cpu op lines (header line (chunk :: [made newline]) []) rest acc
+
+-- ── The places of the lines an expansion writes (FINDINGS A141, A142, ADR-0034) ──
+-- A token finds its place by the newline that ends its line: the places of the tokens of the line,
+-- in order, then that of the newline. A line the expansion copies keeps its newline. A line it
+-- writes from parts of lines gets a newline with the places of the tokens it stands for: `fn ::`
+-- those of `arch ::` (of the clause, for a variant, which is declared there), the tag of a variant
+-- (`cpuvariant v1`) that of its `on`, the statement `__cpuvar__` that of the architecture. Up to 1.1.47 those lines ended with a newline made without
+-- places, and an error in an `arch ::` declaration had none ("type error in function 'twice'").
+fn :: newline from RToken [Int] => RToken
+      newline from (TokNewline (LinePlace f ps)) idxs =  TokNewline (LinePlace f ((places at ps idxs []) :: [list nth or ps ((list len ps) - 1) (Place 0 0 0 0)]))
+      newline from _ _ =  made newline
+
+-- The same from two lines of one file: the indexes `ia` in the line `nla` ends, then the indexes `ib`
+-- in the line `nlb` ends, then the place of `nlb`. The signature of a variant: `fn ::`, the name and
+-- the tag at its clause, so the variant is declared there; its types at the `arch ::` line.
+fn :: newline from two RToken [Int] RToken [Int] => RToken
+      newline from two (TokNewline (LinePlace f pa)) ia (TokNewline (LinePlace _ pb)) ib =
+        TokNewline (LinePlace f ((places at pa ia []) :: (places at pb ib []) :: [list nth or pb ((list len pb) - 1) (Place 0 0 0 0)]))
+      newline from two _ _ nlb ib =  newline from nlb ib
+
+fn :: places at [RPlace] [Int] [RPlace] => [RPlace]
+      places at _ [] acc =  acc
+      places at ps (i:is) acc =
+        | i < 0 => places at ps is (acc :: [list nth or ps 0 (Place 0 0 0 0)])
+        | otherwise => places at ps is (acc :: [list nth or ps i (Place 0 0 0 0)])
+
+fn :: index range Int Int => [Int]
+      index range a b =
+        | a >= b => []
+        | otherwise => [a] :: (index range (a + 1) b)
+
+fn :: repeat index Int Int => [Int]
+      repeat index i n =
+        | n <= 0 => []
+        | otherwise => [i] :: (repeat index i (n - 1))
+
+fn :: first newline of [RToken] => RToken
+      first newline of [] =  made newline
+      first newline of ((TokNewline nl):_) =  TokNewline nl
+      first newline of (_:rest) =  first newline of rest
+
+-- Where the `=` of a clause is in its first line, or -1.
+fn :: equals at [RToken] Int => Int
+      equals at [] _ =  0 - 1
+      equals at ((TokNewline _):_) _ =  0 - 1
+      equals at (TokEquals:_) i =  i
+      equals at (_:rest) i =  equals at rest (i + 1)
+
+-- The index in its line of the first token of a body: 0 on a line of its own, else `k`.
+fn :: body start [RToken] Int => Int
+      body start ((TokNewline _):_) _ =  0
+      body start _ k =  k
+
+-- `cpu <instruction>` in a variant is one name, `__cpu__<instruction>`. The newline of its line loses
+-- the place of the instruction, so every token keeps its own; `i` counts the tokens of the line that
+-- have a place (not the ends of options the layout pass writes, `|.` and `||.`).
+fn :: cpu variant calls [RToken] Int [Int] [RToken] => [RToken]
+      cpu variant calls [] _ _ acc =  acc
+      cpu variant calls ((TokNewline (LinePlace f ps)):rest) _ dropped acc =
+        cpu variant calls rest 0 [] (acc :: [TokNewline (LinePlace f (places without ps dropped 0 []))])
+      cpu variant calls ((TokIdent "cpu"):(TokIdent s):rest) i dropped acc =
+        cpu variant calls rest (i + 2) (dropped :: [i + 1]) (acc :: [TokIdent ("__cpu__" + s)])
+      cpu variant calls (TokPipeDot:rest) i dropped acc =  cpu variant calls rest i dropped (acc :: [TokPipeDot])
+      cpu variant calls (TokDoublePipeDot:rest) i dropped acc =  cpu variant calls rest i dropped (acc :: [TokDoublePipeDot])
+      cpu variant calls (t:rest) i dropped acc =  cpu variant calls rest (i + 1) dropped (acc :: [t])
+
+fn :: places without [RPlace] [Int] Int [RPlace] => [RPlace]
+      places without [] _ _ acc =  acc
+      places without (p:ps) [] _ acc =  acc :: [p] :: ps
+      places without (p:ps) (d:ds) i acc =
+        | i == d => places without ps ds (i + 1) acc
+        | otherwise => places without ps ([d] :: ds) (i + 1) (acc :: [p])
 
 -- ── Processor operations (FR-COMP-034, ADR-0017) ────────────
 -- `arch :: name Types => Types` (a function with variants for a processor architecture; it was
@@ -7690,13 +7787,15 @@ fn :: cpu op chunk [RToken] [RToken] => [RToken] [RToken]
 -- line of an `idem ::` declaration had no place (`ridgunc values` gave its value the bytes 0-0).
 fn :: expand idem marked [RToken] [RToken] [RToken] [RToken] => [RToken]
       expand idem marked chunk name_toks ((TokNewline nl):rest) acc =
-        expand cpu ops rest (rev onto acc ([TokFn, TokColonColon] :: chunk :: [TokNewline nl] :: (idem marker toks name_toks))) True
+        expand cpu ops rest (rev onto acc ([TokFn, TokColonColon] :: chunk :: [TokNewline nl] :: (idem marker toks name_toks (first newline of chunk)))) True
       expand idem marked chunk name_toks rest acc =
-        expand cpu ops rest (rev onto acc ([TokFn, TokColonColon] :: chunk :: [(made newline)] :: (idem marker toks name_toks))) True
+        expand cpu ops rest (rev onto acc ([TokFn, TokColonColon] :: chunk :: [(made newline)] :: (idem marker toks name_toks (first newline of chunk)))) True
 
-fn :: idem marker toks [RToken] => [RToken]
-      idem marker toks name_toks =
-        [TokFn, TokColonColon] :: name_toks :: [TokIdent "idemmark", TokIdent "v0", TokFatArrow, TokIdent "Int", (made newline)] :: name_toks :: [TokIdent "idemmark", TokIdent "v0", TokEquals, TokInt 0, (made newline)]
+-- The two lines of the marker have the places of `idem ::` and of the name (`marker newline`, A142).
+fn :: idem marker toks [RToken] RToken => [RToken]
+      idem marker toks name_toks header_nl =
+        nk = list len name_toks
+        [TokFn, TokColonColon] :: name_toks :: [TokIdent "idemmark", TokIdent "v0", TokFatArrow, TokIdent "Int", marker newline header_nl nk 2 4] :: name_toks :: [TokIdent "idemmark", TokIdent "v0", TokEquals, TokInt 0, marker newline header_nl nk 0 4]
 
 -- `idem :: name Types => Type` (FR-COMP-035) is the function `name`, as written, and
 -- `name idemmark v0 => Int`, which marks it: its body runs once for each different arguments

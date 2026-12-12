@@ -142,7 +142,9 @@ type CpuBind = CpuBind String CpuVal
 -- The type of a parameter or of a result.
 type CpuTy = CtGrp Int Int | CtTbl Int Int | CtInt | CtBad
 
-type CpuGen = cg_code: String, cg_n: Int, cg_errs: [String], cg_decls: [String]
+-- cg_errs: the errors found while the code is written, each held by the function it is about
+-- (`hold gen errors`): "" until the operation or the unit that holds it is known (FINDINGS A146).
+type CpuGen = cg_code: String, cg_n: Int, cg_errs: [RTypeError], cg_decls: [String]
 
 -- What is fixed while one profile is written: the functions of the program, the operations, the
 -- variant chosen for each (0: the portable definition) and the prefix of the names.
@@ -338,13 +340,17 @@ fn :: cpu variant check String String Int [String] [String] => [String]
           | ("arm64", (i:is)) => cpu variant check name "arm64" by is acc
           | otherwise => acc :: ["processor operation '" + name + "': a variant is for x64 or arm64, not for '" + arch + "'"]
 
-fn :: cpu variant errors of [RFnDef] String Int [String] => [String]
+-- The errors of variant k are held by the variant, `name_cpuvariant_v<k>`: they are said at its clause.
+fn :: cpu variant errors of [RFnDef] String Int [RTypeError] => [RTypeError]
       cpu variant errors of fns name k acc =
         | k > (cpu variant total fns name 0) => acc
-        | otherwise => cpu variant errors of fns name (k + 1) (cpu variant check name (cpu head proc (cpu variant head (cpu find fn fns (cpu variant name name k)))) (cpu variant by fns name k) (cpu body instrs (cpu fn body (cpu find fn fns (cpu variant name name k))) []) acc)
+        | otherwise =>
+          vname = cpu variant name name k
+          vf = cpu find fn fns vname
+          cpu variant errors of fns name (k + 1) (acc :: ((cpu variant check name (cpu head proc (cpu variant head vf)) (cpu variant by fns name k) (cpu body instrs (cpu fn body vf) []) []) map (m => TypeError vname m)))
 
 -- Every variant names an architecture there is and instructions the table has for it, at its width.
-fn :: cpu variant errors [RFnDef] [String] [String] => [String]
+fn :: cpu variant errors [RFnDef] [String] [RTypeError] => [RTypeError]
       cpu variant errors _ [] acc =  acc
       cpu variant errors fns (n:ns) acc =  cpu variant errors fns ns (cpu variant errors of fns n 1 acc)
 
@@ -352,14 +358,14 @@ fn :: cpu variant errors [RFnDef] [String] [String] => [String]
 -- thread type`, builtins.ridgun) as one of its words: `[Agent Int Int]` holds an agent, `AgentInfo` is
 -- a type of the program. Up to 1.1.35 a text test refused every type whose name holds `Agent` or
 -- `Channel` (FINDINGS E9).
-fn :: idem param errors String [String] [String] => [String]
+fn :: idem param errors String [String] [RTypeError] => [RTypeError]
       idem param errors _ [] acc =  acc
       idem param errors name (p:ps) acc =
-        | (str contains p "=>") or (list len ((type words loop p 0 (str len p) "" []) filter (w => is thread type w))) > 0 => idem param errors name ps (acc :: ["idem function '" + name + "': a parameter of type " + p + " cannot be compared by value; an idem function takes numbers, texts, lists, tuples and values of a type"])
+        | (str contains p "=>") or (list len ((type words loop p 0 (str len p) "" []) filter (w => is thread type w))) > 0 => idem param errors name ps (acc :: [TypeError name ("idem function '" + name + "': a parameter of type " + p + " cannot be compared by value; an idem function takes numbers, texts, lists, tuples and values of a type")])
         | otherwise => idem param errors name ps acc
 
 -- An argument of an idem function is compared by value: an agent or a function is not.
-fn :: idem errors [RFnDef] [String] [String] => [String]
+fn :: idem errors [RFnDef] [String] [RTypeError] => [RTypeError]
       idem errors _ [] acc =  acc
       idem errors fns (n:ns) acc =  idem errors fns ns (idem param errors n (cpu fn params (cpu find fn fns n)) acc)
 
@@ -387,7 +393,7 @@ fn :: idem names [RFnDef] [RFnDef] [String] => [String]
 
 -- The same with the code of the operations already written (`gen`): the build writes that
 -- code once and takes its errors from here and its text from `cpu gen ir`.
-fn :: gen build errors [RFnDef] [String] CpuGen => [String]
+fn :: gen build errors [RFnDef] [String] CpuGen => [RTypeError]
       gen build errors fns ops gen =
         -- the processor operations: one text for each error, none without operations
         cpu_errs = ops ->
@@ -598,7 +604,16 @@ fn :: cpu loop moves [String] [RExpr] Int Int [Int] => [Int]
       cpu loop moves (p:ps) (e:es) i last acc =  cpu loop moves ps es (i + 1) last (acc :: [cpu loop move p e (i == last)])
 
 fn :: cg err CpuGen String => CpuGen
-      cg err st e =  CpuGen (cg_code st) (cg_n st) ((cg_errs st) :: [e]) (cg_decls st)
+      cg err st e =  CpuGen (cg_code st) (cg_n st) ((cg_errs st) :: [TypeError "" e]) (cg_decls st)
+
+-- The errors not yet held by a function are held by `h`: the function whose body was written (the
+-- portable definition or the variant chosen, `cpu operation fn`), then the unit (`cpu unit ir`).
+fn :: hold gen errors CpuGen String => CpuGen
+      hold gen errors st h =  CpuGen (cg_code st) (cg_n st) ((cg_errs st) map (e => held by h e)) (cg_decls st)
+
+fn :: held by String RTypeError => RTypeError
+      held by h (TypeError "" m) =  TypeError h m
+      held by _ e =  e
 
 fn :: cpu sel key [Int] String => String
       cpu sel key [] acc =  acc
@@ -1389,7 +1404,10 @@ fn :: cpu operation fn CpuCtx String String CpuGen => CpuGen
         names = body_fn ->
           | FnDef _ _ _ ((FnCase pats [] _):[]) => cpu pat names pats []
           | otherwise => []
-        cpu operation checked (CpuCtx (cx_fns ctx) (cx_ops ctx) (cx_sel ctx) (cx_tag ctx) (cx_g ctx) (cpu body by ctx name)) name feats ptys rtys names (cpu fn body body_fn) st
+        hold gen errors (cpu operation checked (CpuCtx (cx_fns ctx) (cx_ops ctx) (cx_sel ctx) (cx_tag ctx) (cx_g ctx) (cpu body by ctx name)) name feats ptys rtys names (cpu fn body body_fn) st) (cpu fn def name body_fn)
+
+fn :: cpu fn def name RFnDef => String
+      cpu fn def name (FnDef n _ _ _) =  n
 
 fn :: cpu operation fns CpuCtx [String] String CpuGen => CpuGen
       cpu operation fns _ [] _ st =  st
@@ -1823,12 +1841,12 @@ fn :: cpu unit ir [RFnDef] [String] [String] Int CpuGen => CpuGen
         | idx < (list len ops) =>
           name = list nth or ops idx ""
           reach = cpu reach fns ops [name] []
-          cpu unit sized fns ops idx name reach (cpu feature sets fns reach 1 []) 1 st
+          hold gen errors (cpu unit sized fns ops idx name reach (cpu feature sets fns reach 1 []) 1 st) name
         | otherwise =>
           name = list nth or units idx ""
           f = cpu find fn fns name
           reach = cpu reach fns ops (cpu loop calls (cpu loop stmts (cpu loop step f) []) (cpu loop next name (cpu loop step f)) ops) []
-          cpu unit sized fns ops idx name reach (cpu feature sets fns reach (cpu loop width fns f reach) []) (cpu loop width fns f reach) st
+          hold gen errors (cpu unit sized fns ops idx name reach (cpu feature sets fns reach (cpu loop width fns f reach) []) (cpu loop width fns f reach) st) name
 
 -- ── The whole program ────────────────────────────────────────
 
@@ -1899,7 +1917,7 @@ fn :: cpu program gen [RFnDef] [String] => CpuGen
       cpu program gen _ [] =  cpu gen new
       cpu program gen fns ops =  cpu program gen units fns ops (cpu unit names fns ops)
 
-fn :: ops build errors [RFnDef] [String] => [String]
+fn :: ops build errors [RFnDef] [String] => [RTypeError]
       ops build errors fns ops =  gen build errors fns ops (cpu program gen fns ops)
 
 -- The names of the processor operations, in the order the program has them.
@@ -1913,15 +1931,16 @@ fn :: cpu operation names [RFnDef] [RFnDef] [String] => [String]
 fn :: program fn defs RProgram => [RFnDef]
       program fn defs (Program fns _ _) =  fns
 
-fn :: fn defs build errors [RFnDef] => [String]
+fn :: fn defs build errors [RFnDef] => [RTypeError]
       fn defs build errors fns =  ops build errors fns (cpu operation names fns fns [])
 
 -- What stops the build of a program that has no type errors: the errors of its processor
 -- operations (`arch ::`) and of its `idem ::` functions. One place for them: the build of an
 -- executable, the build of a shared object and `ridgunc check` all ask here, so that `check`
--- does not pass a program a build then refuses (FR-COMP-034 point 9).
+-- does not pass a program a build then refuses (FR-COMP-034 point 9). Each is said at the place of
+-- the function that holds it (`build errors text`, FINDINGS A146).
 fn :: program build errors RProgram => [String]
-      program build errors prog =  fn defs build errors (program fn defs prog)
+      program build errors prog =  build errors text prog (fn defs build errors (program fn defs prog))
 
 -- `locals` are the names a clause binds (parameters, `x = ...`, `where`). Such a name is the
 -- local in that clause, not the function, and it keeps its name: the patterns and the bindings
@@ -7218,11 +7237,11 @@ fn :: lower library to native RProgram [String] => RNativeProg
 -- The errors of the `arch ::` and `idem ::` declarations stop a shared library as they stop an
 -- executable. This path did not ask for them: a declaration that `build` refuses made a
 -- library (docs/compiler/FINDINGS.md, A10).
-fn :: build native so checked RProgram String String [String] [String] => Int
+fn :: build native so checked RProgram String String [String] [RTypeError] => Int
       build native so checked prog output_so target_arch infos [] =
         build native so for arch (lower library to native prog infos) output_so target_arch
-      build native so checked _ _ _ _ errs =
-        echo ("[" + (str join errs ", ") + "]")
+      build native so checked prog _ _ _ errs =
+        echo (build errors text prog errs)
         1
 
 fn :: build native so after check RProgram String String [RTypeError] [String] => Int
@@ -7887,39 +7906,40 @@ fn :: net builtin name Int => String
       net builtin name 134 =  "net peer ip"
       net builtin name _   =  "net resolve"
 
-fn :: net on wasm message Int String => String
-      net on wasm message b fname =  "'" + (net builtin name b) + "' (in the function '" + fname + "') is not available for the target wasm32: WASI preview 1 has no sockets (FR-COMP-026)"
+-- Held by the function that calls it, which the place of the error names (FINDINGS A146).
+fn :: net on wasm message Int => String
+      net on wasm message b =  "'" + (net builtin name b) + "' is not available for the target wasm32: WASI preview 1 has no sockets (FR-COMP-026)"
 
-fn :: net calls in code [RNativeInstr] String [String] => [String]
-      net calls in code [] _ acc =  acc
-      net calls in code ((NCallBuiltin b _ _):rest) fname acc =
-        | b >= 125 and b <= 135 => net calls in code rest fname (add new error acc (net on wasm message b fname))
-        | otherwise             => net calls in code rest fname acc
-      net calls in code (_:rest) fname acc =  net calls in code rest fname acc
+fn :: net calls in code [RNativeInstr] [String] => [String]
+      net calls in code [] acc =  acc
+      net calls in code ((NCallBuiltin b _ _):rest) acc =
+        | b >= 125 and b <= 135 => net calls in code rest (add new error acc (net on wasm message b))
+        | otherwise             => net calls in code rest acc
+      net calls in code (_:rest) acc =  net calls in code rest acc
 
-fn :: net calls in fns [RNativeFn] [String] => [String]
+fn :: net calls in fns [RNativeFn] [RTypeError] => [RTypeError]
       net calls in fns []                               acc =  acc
-      net calls in fns ((NativeFn _ name _ _ code):rest) acc =  net calls in fns rest (net calls in code code name acc)
+      net calls in fns ((NativeFn _ name _ _ code):rest) acc =  net calls in fns rest (acc :: ((net calls in code code []) map (m => TypeError name m)))
 
-fn :: wasm builtin errors RNativeProg => [String]
+fn :: wasm builtin errors RNativeProg => [RTypeError]
       wasm builtin errors (NativeProg _ _ _ _ fns _) =  net calls in fns fns []
 
 -- The builtins a target does not have, found in the lowered program before it is written.
 -- WebAssembly (FR-COMP-026 point 7, AC5): WASI preview 1 has no sockets, so a call of `net …`
 -- stops the build and names the builtin, the function and the target. Up to 1.0.100 the
 -- program was built and stopped when it ran ("builtin 126 not available on this target").
-fn :: target builtin errors RNativeProg String => [String]
+fn :: target builtin errors RNativeProg String => [RTypeError]
       target builtin errors nprog t =
         | t == "wasm32" or t == "wasm" => wasm builtin errors nprog
         | otherwise => []
 
 -- The code of the processor operations (cpuop.ridgun) goes to the LLVM back end as text; an
 -- error in it stops the build for every target, so a program does not build on one only.
-fn :: build native target with cpu RNativeProg [String] String String String => Int
-      build native target with cpu nprog [] cpu_ir output_bin target_arch =
-        build native target supported nprog (target builtin errors nprog target_arch) cpu_ir output_bin target_arch
-      build native target with cpu _ errs _ _ _ =
-        echo ("[" + (str join errs ", ") + "]")
+fn :: build native target with cpu RProgram RNativeProg [RTypeError] String String String => Int
+      build native target with cpu prog nprog [] cpu_ir output_bin target_arch =
+        build native target supported nprog (build errors text prog (target builtin errors nprog target_arch)) cpu_ir output_bin target_arch
+      build native target with cpu prog _ errs _ _ _ =
+        echo (build errors text prog errs)
         1
 
 fn :: cpu units text CpuGen => String
@@ -7949,7 +7969,7 @@ fn :: build native target after check RProgram String String [RTypeError] [Strin
           fns = program fn defs prog
           ops = cpu operation names fns fns []
           gen = cpu program gen fns ops
-          build native target with cpu nprog (gen build errors fns ops gen) (cpu gen ir ops gen) output_bin target_arch
+          build native target with cpu prog nprog (gen build errors fns ops gen) (cpu gen ir ops gen) output_bin target_arch
       build native target after check _ _ _ errs _ =
         echo (format type errors errs)
         1

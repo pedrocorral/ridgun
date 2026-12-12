@@ -1,0 +1,12 @@
+-- @tests TS-COMP-034
+-- aspect: errors, context
+-- case: an error in the second clause of the portable definition of an `arch ::` function has the place of its expression; up to 1.1.47 it had none ("type error in function 'twice'")
+-- source: FINDINGS A142, A141; ADR-0034; FR-COMP-034
+-- expect-build-error: main.ridgun:9:20 in function 'twice': arithmetic operator + requires numeric or overloaded operands, got Int and String
+
+arch :: twice Int => Int
+        twice 0 =  0
+        twice x =  x + "a"
+
+fn :: main => ()
+      main =  echo (twice 2)

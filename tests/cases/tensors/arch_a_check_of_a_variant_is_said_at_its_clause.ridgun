@@ -1,0 +1,13 @@
+-- @tests TS-COMP-034
+-- aspect: errors, context
+-- case: the checks of the variants of an `arch ::` function are held by each variant and said at its clause: an instruction the compiler does not have in the second variant is said at the line of that variant, in "variant 2 of the function 'mix'"; up to 1.1.47 the message had no place ("[processor operation 'mix': ...]")
+-- source: FINDINGS A146; ADR-0035 rules 3 and 5; FR-COMP-034 point 6
+-- expect-build-error: main.ridgun:10:9 in variant 2 of the function 'mix': processor operation 'mix': 'aesnc' is not an instruction the compiler has for x64
+
+arch :: mix Tensor[U8 * 16] Tensor[U8 * 16] => Tensor[U8 * 16]
+        mix a b              =  a_i xor b_i
+        mix a b on x64       =  group as u8 (cpu aesenc (group as u64 a) (group as u64 b))
+        mix a b on x64 by 2  =  group as u8 (cpu aesnc (group as u64 a) (group as u64 b))
+
+fn :: main => ()
+      main =  echo (mix (Tensor[U8 * 16] with 3) (Tensor[U8 * 16] with 5))

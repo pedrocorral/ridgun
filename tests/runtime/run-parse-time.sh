@@ -1,6 +1,7 @@
 #!/bin/sh
 # @tests TS-COMP-013
 # @tests TS-COMP-041
+# @tests TS-COMP-034
 # aspect: speed, result, memory, neighbours
 # Six of these measures found FINDINGS B28 (the module pass read every name for each call and
 # each module) in the gate of 1.1.26: family 4 000 took 73.7 s, long names 4 000 took 301 s.
@@ -87,6 +88,10 @@
 #      patterns, a list, a tuple and calls in parentheses in the body: 1000 and 2000 (1.1.47,
 #      FR-COMP-041 point 10, FINDINGS A140: every reader of a group asks for its closer). The same
 #      bound of time, and of memory as in 5; the program prints the total.
+#  20. The phase "parse" of N `arch ::` functions, each with a portable definition and a variant whose
+#      body is a block of two lines: 200 and 400 (1.1.48, FINDINGS A142: every line the expansion
+#      writes has a newline with places, `newline from`, `cpu variant calls`). The same bound of time,
+#      and of memory as in 5; the program prints the total.
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -585,6 +590,38 @@ gen_groups() {
   }'
 }
 
+# gen_arch <n> <dir>: a1 .. an, `arch ::` functions of a portable definition and a variant whose body
+# is a block of two lines; `first of (ak t)` with t of ones is 1 + k (`arch_total`).
+gen_arch() {
+  mkdir -p "$2"
+  awk -v n="$1" -v d="$2" 'BEGIN {
+    f = d "/main.ridgun"
+    for (i = 1; i <= n; i++) {
+      print "arch :: a" i " Tensor[U32 * 4] => Tensor[U32 * 4]" > f
+      print "        a" i " g =  g_i + " i > f
+      print "        a" i " g on x64 =" > f
+      print "          h = g_i + " i > f
+      print "          h" > f
+      print "" > f
+    }
+    print "fn :: first of Tensor[U32 * 4] => Int" > f
+    print "      first of g =  g_(0)" > f
+    print "" > f
+    line = "      total =  0"
+    for (i = 1; i <= n; i++) line = line " + (first of (a" i " (Tensor[U32 * 4] with 1)))"
+    print "fn :: total => Int" > f
+    print line > f
+    print "" > f
+    print "fn :: main => ()" > f
+    print "      main =  echo total" > f
+  }'
+}
+
+# arch_total <n>: each a k gives 1 + k.
+arch_total() {
+  awk -v n="$1" 'BEGIN { print n + n * (n + 1) / 2 }'
+}
+
 # groups_total <n>: each g k gives 2 + 1 + (2 + 4 + k) = 9 + k.
 groups_total() {
   awk -v n="$1" 'BEGIN { print 9 * n + n * (n + 1) / 2 }'
@@ -842,6 +879,16 @@ tl=$(parse_ms grp2000 main.ridgun prog)
 check "groups that ask for their closers" 1000 2000 "$ts" "$tl" grp1000/prog.log grp2000/prog.log
 prints "groups that ask for their closers" grp2000/prog "$(groups_total 2000)"
 memory "groups that ask for their closers" 1000 2000 "$(peak_kb grp1000 main.ridgun)" "$(peak_kb grp2000 main.ridgun)"
+
+# 20. `arch ::` functions with a variant whose body is a block: the expansion gives every line it
+# writes a newline with places (1.1.48, FINDINGS A142, ADR-0034).
+gen_arch 200 arch200
+gen_arch 400 arch400
+ts=$(parse_ms arch200 main.ridgun prog)
+tl=$(parse_ms arch400 main.ridgun prog)
+check "arch functions whose lines have places" 200 400 "$ts" "$tl" arch200/prog.log arch400/prog.log
+prints "arch functions whose lines have places" arch400/prog "$(arch_total 400)"
+memory "arch functions whose lines have places" 200 400 "$(peak_kb arch200 main.ridgun)" "$(peak_kb arch400 main.ridgun)"
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"

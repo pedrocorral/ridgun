@@ -607,7 +607,17 @@ A type group not closed is a text that holds its message (`open type group`, par
 | `typedef text errs` | 3925 | The names of the types a declaration writes, each declared; or, when a type group in it is not closed, that error alone. | |
 | `open type group errs` | 3931 | The errors of the type texts of a declaration with a group not closed. | |
 
-Functions documented: 464
+## A function as the program writes it (FINDINGS A145, 1.1.48)
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `function words` | 4218 | A function as the program writes it: "function 'f'", or "variant k of the function 'f'" for the k-th variant of an `arch ::` function; the marker of `arch ::` and of `idem ::` is `f` (FINDINGS A145). | `holder text` and `syntax error where`. |
+| `written name` | 4223 | The name before `_cpuvariant_v` or `_idemmark_v`. |  |
+| `written name cut` | 4226 | The same, by the places found. |  |
+| `variant number` | 4232 | The number of a variant, or "" (the marker, v0, is the function itself). |  |
+| `variant number cut` | 4235 | The same, by the place found. |  |
+| `build errors text` | 4197 | The errors found after the types, while the code is made (compiler.ridgun): a lambda is held by the function that holds it (`errors in holders`), each error takes the place of the declaration of its holder (`at declaration`), and they are written as type errors (`format type errors`). FINDINGS A146. | One walk of the errors and one of the functions (`lambda holders`), only when there are errors. |
+
+Functions documented: 470
 
 ## The names before 1.1.0 (FR-COMP-038)
 `None` as a value, a call or a pattern, when the program declares no constructor of that name, gives `old none message`: write `Nothing`, and the type `Option` is `Maybe`. The built-in optional type is `Maybe` (type text `"Maybe " + inner`, cut with `str slice … 6`), with `Nothing` and `Some`.

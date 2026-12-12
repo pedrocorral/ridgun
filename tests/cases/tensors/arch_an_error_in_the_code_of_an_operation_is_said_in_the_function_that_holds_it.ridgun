@@ -1,0 +1,16 @@
+-- @tests TS-COMP-034
+-- aspect: errors, neighbours
+-- case: an error found while the code of an operation is written is held by the function whose body holds it, not by the operation it names: a call of `twice` with a group of another size, written in `wrong`, is said at the declaration of `wrong`
+-- source: FINDINGS A146, A9; ADR-0035 rule 3
+-- expect-build-error: main.ridgun:10:1 in function 'wrong': processor operation 'twice' is called with arguments that are not its parameters
+
+arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
+        twice a =  a_i + a_i
+
+arch :: wrong Tensor[U32 * 4] => Tensor[U32 * 4]
+        wrong b =  twice (group pick b [0, 1])
+
+fn :: main => ()
+      main =
+        t = Tensor[U32 * 4] with 3
+        echo (wrong t)

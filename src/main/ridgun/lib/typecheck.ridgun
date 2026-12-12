@@ -2503,7 +2503,7 @@ fn :: tensor to list result (RType, [RTypeError]) String => RType [RTypeError]
 fn :: syntax error where String String => String
       syntax error where msg fn_name =
         | (str contains msg "(in the function '") or (str contains msg "(in function '") or (str starts with fn_name "__") => msg
-        | otherwise => msg + " (in the function '" + fn_name + "')"
+        | otherwise => msg + " (in the " + (function words fn_name) + ")"
 
 fn :: is any found (Bool, RType) => Bool
       is any found (f, _) =  f
@@ -4189,6 +4189,15 @@ fn :: format type errors [RTypeError] => [String]
       format type errors ((TypeError fn_name msg):es) =
         [type error text (decode literal underscores (shown names fn_name)) (decode literal underscores (shown names msg))] :: (format type errors es)
 
+-- The errors found after the types, while the code is made: the checks of `arch ::` and `idem ::`,
+-- the code of the processor operations, the built-ins a target does not have. Each is held by the
+-- function it is about (a lifted lambda by the function that holds it) and is said as an error of
+-- the meaning is, at the place of the declaration of that function (ADR-0035 rules 3 and 5, FINDINGS
+-- A146). Up to 1.1.47 they had no place and no holder: "[processor operation 'twice': ...]".
+fn :: build errors text RProgram [RTypeError] => [String]
+      build errors text (Program fdefs _ dp) errs =
+        format type errors ((errors in holders (lambda holders fdefs NameMapEmpty) errs) map (e => at declaration dp e))
+
 -- `type error at FILE:LINE:COLUMN in function 'f': message` (ADR-0035); the place is the text of the message up to
 -- its first ": " (a place has no space).
 -- Where the place at the start of a message ends: the first ": " after `at `, or -1.
@@ -4209,7 +4218,34 @@ fn :: type error text String String => String
 fn :: holder text String => String
       holder text h =
         | str starts with h "type " => "in type '" + (str slice h 5 (str len h)) + "'"
-        | otherwise => "in function '" + h + "'"
+        | otherwise => "in " + (function words h)
+
+-- A function as the program writes it. The compiler writes the variants of an `arch ::` function as
+-- `f cpuvariant v<k>`, its marker as `f cpuvariant v0`, and the marker of an `idem ::` function as
+-- `f idemmark v0`. An error in one of them is said in `f`, or in its variant k (FINDINGS A145); up to
+-- 1.1.47 the message named the function the compiler wrote, `mix_cpuvariant_v1`.
+fn :: function words String => String
+      function words h =
+        | (variant number h) == "" => "function '" + (written name h) + "'"
+        | otherwise => "variant " + (variant number h) + " of the function '" + (written name h) + "'"
+
+fn :: written name String => String
+      written name h =  written name cut h (find sub h "_cpuvariant_v" 0) (find sub h "_idemmark_v" 0)
+
+fn :: written name cut String Int Int => String
+      written name cut h c i =
+        | c >= 0 => str slice h 0 c
+        | i >= 0 => str slice h 0 i
+        | otherwise => h
+
+fn :: variant number String => String
+      variant number h =  variant number cut h (find sub h "_cpuvariant_v" 0)
+
+fn :: variant number cut String Int => String
+      variant number cut h c =
+        | c < 0 => ""
+        | (str slice h (c + 13) (str len h)) == "0" => ""
+        | otherwise => str slice h (c + 13) (str len h)
 
 fn :: strict hdr line errors ([RTypeError], [RToken]) => [RTypeError]
       strict hdr line errors (errs, _) =  errs

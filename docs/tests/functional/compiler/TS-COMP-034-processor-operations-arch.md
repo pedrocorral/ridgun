@@ -85,6 +85,20 @@ All paths are under `tests/cases/tensors/`.
 | `tests/runtime/run-arch-wide-turns.sh` | An operation whose portable definition, `on x64 by 4` variant and `on x64` variant give three different results on purpose. In a loop of ten rows with a group that stays and a number that goes up with the row, rows 0 to 7 have the result of the `by 4` variant and rows 8 and 9 the result of the variant of one row, each with its own row and number. With `RIDGUN_CPU=2` every row has the portable result. A loop whose group goes round (each row needs the one before) takes one row at a time. |
 | `tests/runtime/run-dependents.sh` | A program that takes the crypto library of the libs repository as a bundle in `.stable/deps`: the processor units of its `arch ::` functions are in the IR, SHA-256 of `abc` is right, SHA-256 and HMAC run inside their bounds of time, and a build and a check with `--strict` stay near the memory and the time of the plain ones. |
 
+### Added on 2026-12-12 (1.1.48, FINDINGS A142, A145, A146)
+| Test file | What it checks |
+|---|---|
+| `arch_an_error_in_the_portable_definition_has_its_place.ridgun` | An error in the second clause of a portable definition has the place of its expression (errors, context). |
+| `arch_an_error_in_a_variant_has_its_place_and_its_name.ridgun` | An error in a variant has its place, and the message names "variant 1 of the function 'mix'", not `mix_cpuvariant_v1` (errors, context). |
+| `arch_an_error_before_an_instruction_keeps_its_column.ridgun` | A token before `cpu <instruction>` on its line keeps its own column: the newline of the line loses the place of the instruction, which became one name with `cpu` (errors, neighbours). |
+| `arch_a_block_in_a_variant_has_the_places_of_its_lines.ridgun` | An error in a block of a variant has the place of its line (errors, context). |
+| `arch_without_a_portable_definition_is_said_at_its_declaration.ridgun` | An operation without a portable definition is said at its `arch ::` line and in its own name (errors, context). |
+| `arch_variants_written_in_blocks_give_their_values.ridgun` | A portable definition of two clauses and a variant whose body is a block of two lines give the same values, on both back ends (result, targets). |
+| `arch_a_check_of_a_variant_is_said_at_its_clause.ridgun` | The check of the second variant (an instruction the compiler does not have) is said at the line of that variant, in "variant 2 of the function 'mix'" (errors, context; FINDINGS A146). |
+| `arch_an_error_in_the_code_of_an_operation_is_said_in_the_function_that_holds_it.ridgun` | An error found while the code is written is held by the function whose body holds it (`wrong`), not by the operation it names (`twice`) (errors, neighbours; A146). |
+| `tests/runtime/run-cli.sh` (A146 block) | A call of `net` in a lambda on wasm32 is said at the function that holds the lambda; the check of a variant is said at its clause by `check` and by `build --so` (errors, targets, context). |
+| `tests/runtime/run-parse-time.sh` (block 20) | 200 and 400 `arch ::` functions with a variant whose body is a block: the phase "parse" and the peak memory of the build stay within the bounds of the script, and the program prints the total (speed, memory, result). Measured on 2026-12-12: 1.1.48 307/156 ms and 166/109 MB, 1.1.47 301/148 ms and 167/109 MB. |
+
 ## Expected results (map to acceptance criteria)
 - FR-COMP-034 AC-1 → partly: `arch_sha256_matches_fips_180_4.ridgun` gives three digests of FIPS 180-4, in a case and not in a library. Its third message is the one of 448 bits (`abcdbcde...nopq`), not the 896-bit message the criterion names. "With and without `RIDGUN_CPU=2`" is proven by `tests/runtime/run-arch-functions.sh`.
 - FR-COMP-034 AC-2 → not proven by an automated test of this TS. The requirement gives measured times in its section "State"; no test compares with OpenSSL.
@@ -102,6 +116,8 @@ All paths are under `tests/cases/tensors/`.
 - beyond the criteria → `tests/runtime/run-dependents.sh`: the variants of an `arch ::` function are kept when the function comes from a library bundle in `.stable/deps`, and the program is as fast as the variant makes it (up to 1.0.58 the variants of a bundle were dropped). No criterion of FR-COMP-034 states it; its criteria AC-1 to AC-4 speak of the library, which is tested in the libs repository. The checks of the script on `--strict` (memory and time of a build and a check) belong to no requirement.
 
 ## Not covered here (to avoid duplication)
+- 1.1.48 (A142): the places of the two lines of the marker of `idem ::` and of `arch ::` with a portable definition are not shown by a case: no error is held by a marker that has a portable definition (its body is a number). The marker without a portable definition is: `arch_without_a_portable_definition_is_said_at_its_declaration.ridgun`.
+- 1.1.48 (A146): an error of the code of a loop over rows (held by its unit) has no case of its own; the holder is given the same way as for an operation (`cpu unit ir`).
 - see TS-COMP-031 for element-wise expressions outside an operation, `mulhi`, `clmul`, and bytes read as words.
 - see TS-COMP-033 for `siphash13 range`.
 - see TS-COMP-035 for `idem ::`.

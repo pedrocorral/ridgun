@@ -30,3 +30,11 @@ The column counts characters, not bytes; a tab is one column, as editors count. 
 - Tests to update: the cases of syntax errors that promise a message; new cases for the place of an error at the top level, inside a body and in an imported file.
 - Code to update: ast.ridgun (`EAlts`, `RAlt`, `TokNewline RLinePlace`), lexer.ridgun (places of the lines, the layout pass keeps the newlines it holds), parser.ridgun (every `__alternative__`, every `__syntax_error__`), typecheck.ridgun (strict checks of alternatives), ridgunc main (the places of errors).
 - 1.1.37 source (2026-12-10): a token that cannot start a pattern is a syntax error that names it (`parse pattern`); up to 1.1.36 it was read as `_`, and `inc mut = mut + 1` said "undefined variable 'mut'" at the use. The left of `=` in a statement is a name or a pattern (`parse block safe dispatch`). The type checker has a clause for every form of expression: up to 1.1.36 `not = 4` stopped the compiler ("no clause of function 'check_expr'") (FINDINGS E22).
+- 1.1.48 (2026-12-12): the lines the expansion of `arch ::` writes have places (FINDINGS A142). A line it
+  copies keeps its newline. A line it writes from parts of lines gets a newline with the places of the
+  tokens it stands for (`newline from`): `fn ::` has those of `arch ::`, the tag of a variant those of
+  its `on`, `__cpuvar__` that of the architecture. Where `cpu <instruction>` becomes one name, the
+  newline of its line loses the place of the instruction, so the tokens before it keep their columns
+  (`cpu variant calls`). This is the rule of A141 for `idem ::`: an expansion keeps the newline of
+  each line it copies. The messages name the function as written: "variant 1 of the function 'mix'"
+  and not `mix_cpuvariant_v1` (`function words`, typecheck; FINDINGS A145).

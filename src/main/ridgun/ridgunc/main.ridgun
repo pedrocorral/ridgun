@@ -92,7 +92,7 @@ fn :: host triple SysOs => String
 
 fn :: run cli version => ()
       run cli version =
-        echo "ridgunc 1.1.47 (self-hosted Ridgun compiler, {host triple (host os)})"
+        echo "ridgunc 1.1.48 (self-hosted Ridgun compiler, {host triple (host os)})"
 
 fn :: print error lines [String]    => ()
       print error lines []          =  ()

@@ -151,6 +151,36 @@ rm -f t4.wasm
 timeout 300 "$ridgunc" build main.ridgun -o t4.wasm --target wasm32 --quiet > out.txt 2>&1; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(head -c 4 t4.wasm | od -An -c | tr -d ' ')" = '\0asm' ]; then ok "target wasm32 gives a WebAssembly module"; else bad "target wasm32: status $rc, $(head -c 200 out.txt)"; fi
 
+# errors, targets, context: an error found while the code is made is said at the place of the
+# function that holds it (FINDINGS A146, ADR-0035 rule 3): a call of `net` in a lambda on wasm32 is
+# held by the function the lambda is written in; the check of a variant, in `check` and in
+# `build --so`, is held by the variant at its clause. Up to 1.1.47 they had no place, and the first
+# named `__rg_lambda_0`.
+cat > netl.ridgun <<'EOF'
+fn :: dial all [Int] => [Int]
+      dial all ports =
+        ports map (p => net connect "127.0.0.1" p 1000)
+
+fn :: main => ()
+      main =  echo (dial all [9])
+EOF
+rm -f netl.wasm
+timeout 300 "$ridgunc" build netl.ridgun -o netl.wasm --target wasm32 --quiet > out.txt 2>&1; rc=$?
+if [ "$rc" -ne 0 ] && [ ! -e netl.wasm ] && grep -q "type error at netl.ridgun:1:1 in function 'dial_all': 'net connect' is not available for the target wasm32" out.txt; then ok "net in a lambda on wasm32 is said at the function that holds it"; else bad "net in a lambda on wasm32: status $rc, $(head -c 300 out.txt)"; fi
+cat > by8.ridgun <<'EOF'
+arch :: twice Tensor[U32 * 4] => Tensor[U32 * 4]
+        twice a             =  a_i + a_i
+        twice a on x64 by 8 =  a_i shl 1
+
+fn :: main => ()
+      main =  echo (twice (Tensor[U32 * 4] with 21))
+EOF
+timeout 300 "$ridgunc" check by8.ridgun > out.txt 2>&1; rc=$?
+if [ "$rc" -ne 0 ] && grep -q "type error at by8.ridgun:3:9 in variant 1 of the function 'twice': processor operation 'twice': a variant takes 1, 2 or 4 groups at once, not 8" out.txt; then ok "check says the check of a variant at its clause"; else bad "check of a variant: status $rc, $(head -c 300 out.txt)"; fi
+rm -f by8.so
+timeout 300 "$ridgunc" build by8.ridgun --so -o by8.so > out.txt 2>&1; rc=$?
+if [ "$rc" -ne 0 ] && [ ! -e by8.so ] && grep -q "type error at by8.ridgun:3:9 in variant 1 of the function 'twice': processor operation 'twice': a variant takes 1, 2 or 4" out.txt; then ok "build --so says the check of a variant at its clause"; else bad "build --so of a variant: status $rc, $(head -c 300 out.txt)"; fi
+
 # ── A program that did not change is not built again (Vonkeep, item 5) ──
 # speed, result, context, errors. The cache of this test is a folder of its own.
 XDG_CACHE_HOME=$tmp/cache; export XDG_CACHE_HOME

@@ -15,7 +15,8 @@ type RToken = TokFn | TokOp | TokType | TokImport | TokWith | TokDo | TokHardwar
 -- The place of a line (ADR-0034), carried by the `TokNewline` that ends it: the file, and the line and
 -- column of each token of the line in order, the newline last (a token of a text of several lines has the
 -- line where it starts). A syntax error finds the place of its token by the tokens left before the next
--- newline. A newline the compiler makes (the variants of `arch ::`) has no place: `LinePlace "" []`.
+-- newline. A line the compiler writes (the expansion of `arch ::`) gets a newline with the places of the
+-- tokens it stands for (parser.ridgun, `newline from`); `made newline`, `LinePlace "" []`, has none.
 -- `Place line column start end`: the line and the column of a token, and the bytes of the file where
 -- it starts and where it ends (the byte after it). The bytes say which text a token is, so a tool can
 -- take or change exactly a value the parser read (`file values`, FR-TOOL-007, ADR-0038).

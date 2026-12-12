@@ -73,3 +73,14 @@ kept in step by hand through each pass that rebuilds the tree).
 - docs/compiler/typecheck.md: the text of a type error.
 - 1.1.37 source (2026-12-11): an operand that the reading gives as one item keeps its tokens where it is written: a stage of a pipe (`xs -> lenght`) and the value taken apart by `a, b, c = e` are spines of one item (`written at`), so their errors have their place, not the place of the declaration (FINDINGS A100).
 - 1.1.37 source (2026-12-11): a type declaration has its place, as a function has (rule 3): the reading keeps its tokens, and an error about a type is held by `type T` and says `in type 'T'` at that place (FINDINGS A107).
+- 1.1.48 (2026-12-12): the errors found while the code is made have the place of their holder (rule 3;
+  FINDINGS A146). Up to 1.1.47 they were texts without a place, made in compiler.ridgun: the checks of
+  the variants of `arch ::`, the errors of writing the code of the processor operations, the check of
+  the parameters of `idem ::` and a call of `net` on wasm32. Each is now held by the function it is
+  about (a variant, the function whose body was written, the unit, the idem function, the function
+  that calls `net`, a lambda by the function that holds it) and is said as a type error at the place
+  of that function's declaration (`build errors text`, typecheck.ridgun), in `build`, `build --so` and
+  `check` (rule 5: these are checks of the meaning, made after the types). A variant of `arch ::` is
+  declared at its clause. Not chosen: a fourth text, "build error at" (one more form for a tool that
+  reads the errors, for checks of the same kind); the place of the expression in a body (the code of
+  the operations is made from the program without places, rule 4).
