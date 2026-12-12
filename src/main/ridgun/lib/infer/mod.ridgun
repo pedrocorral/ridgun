@@ -28,8 +28,9 @@ type IType = IMeta Int | IVar String | ICon String [IType] | IFun [IType] IType
 -- The solution so far: the number of the next unknown, the type each solved unknown stands for
 -- (by its number), the types an unknown may still be, the unknowns that were given such a list,
 -- the errors, in the order they were found, the rank of each unknown, and the declared types: for
--- each name, the names of the types its variants embed (ADR-0029 step 5, TASK-0116).
-type ISolve = Solve Int (RNameMap IType) (RNameMap [String]) [Int] [String] (RNameMap Int) (RNameMap [String])
+-- each name, the set of the names of the types its variants embed (ADR-0029 step 5, TASK-0116). A
+-- set, asked by name (ADR-0018 note of 1.1.51); up to 1.1.50 a list, walked by each question.
+type ISolve = Solve Int (RNameMap IType) (RNameMap [String]) [Int] [String] (RNameMap Int) (RNameMap (RNameMap Bool))
 
 fn :: empty solution => ISolve
       empty solution =  Solve 0 NameMapEmpty NameMapEmpty [] [] NameMapEmpty NameMapEmpty
@@ -38,12 +39,12 @@ fn :: empty solution => ISolve
 -- variant named as the type it holds embeds that type: `type Num = Int Int | Real Real` embeds
 -- `Int` and `Real`; `type Shape = Circle Circle | Square Square` embeds `Circle` and `Square`.
 -- A value of an embedded type is a value of the declared one (`unify`).
-fn :: solution with decls (RNameMap [String]) => ISolve
+fn :: solution with decls (RNameMap (RNameMap Bool)) => ISolve
       solution with decls d =  Solve 0 NameMapEmpty NameMapEmpty [] [] NameMapEmpty d
 
 -- True when the declared type `a` embeds the type `b`.
 fn :: embeds String String ISolve => Bool
-      embeds a b (Solve _ _ _ _ _ _ d) =  list contains (name map get d a []) b
+      embeds a b (Solve _ _ _ _ _ _ d) =  name map has (name map get d a NameMapEmpty) b
 
 fn :: solution errors ISolve => [String]
       solution errors (Solve _ _ _ _ e _ _) =  e
@@ -81,7 +82,9 @@ fn :: no kind in both [String] [String] ISolve => ISolve
 -- ── Unification ─────────────────────────────────────────────
 
 -- The types of two lists, when both say which types they allow: the types in both. False when
--- no type is in both. [] stands for "any type".
+-- no type is in both. [] stands for "any type". The lists are written in the compiler (`restrict`:
+-- `+` takes an Int, a Real or a String), not by the program, and their order is the default (`settle
+-- one`): they stay lists (ADR-0018 note of 1.1.51).
 fn :: meet kinds [String] [String] => Bool [String]
       meet kinds [] b =  (True, b)
       meet kinds a [] =  (True, a)
@@ -275,16 +278,17 @@ fn :: unify walked IType IType ISolve => ISolve
 fn :: unify IType IType ISolve => ISolve
       unify a b sol =  unify walked (walk unknown a sol) (walk unknown b sol) sol
 
--- The unions of the program (ADR-0039, FR-COMP-045): for each union, the types it holds, also through
--- a member that is itself a union; for each declared type with parameters, whether each one follows
--- its members (`follows table`, typecheck).
-type IUnions = Unions (RNameMap [String]) (RNameMap [Bool])
+-- The unions of the program (ADR-0039, FR-COMP-045): for each union, the set of the types it holds,
+-- also through a member that is itself a union (asked by name, ADR-0018 note of 1.1.51; up to 1.1.50
+-- a list); for each declared type with parameters, whether each one follows its members (`follows
+-- table`, typecheck).
+type IUnions = Unions (RNameMap (RNameMap Bool)) (RNameMap [Bool])
 
 fn :: no unions => IUnions
       no unions =  Unions NameMapEmpty NameMapEmpty
 
 fn :: is member of String String IUnions => Bool
-      is member of c d (Unions m _) =  list contains (name map get m d []) c
+      is member of c d (Unions m _) =  name map has (name map get m d NameMapEmpty) c
 
 -- A list and a tuple hold their elements as fields, so they follow; a tensor is written in place, and
 -- `Agent` and `Channel` take what is sent to them, so theirs do not.

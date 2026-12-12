@@ -8,9 +8,11 @@ automated_in:
   - tests/cases/adts/function_type_in_a_type_gives_a_pair.ridgun
   - tests/cases/parallel/dag_values.ridgun
   - tests/cases/records/generic_record_with_parameters_inside_other_types.ridgun
+  - tests/cases/strict/an_output_that_is_a_type_with_arguments_is_written_without_parentheses.ridgun
   - tests/cases/strict/header_error_after_many_functions_is_reported.ridgun
   - tests/cases/strict/headers_of_every_form_pass_strict_mode.ridgun
   - tests/cases/strict/output_with_a_generic_type_in_parentheses.ridgun
+  - tests/cases/strict/the_output_alone_in_parentheses_is_said_as_written_in_parentheses.ridgun
   - tests/cases/strict/tuple_return_fails.ridgun
 ---
 # TS-COMP-008 — Space-separated types inside types and in strict headers
@@ -35,6 +37,8 @@ automated_in:
 - FR-COMP-008 AC-3 → partly: `function_type_in_a_type_gives_a_pair.ridgun` proves the exception of the statement, point 3: parentheses with `=>` are a function type, and its result `S R` is a pair. `generic_record_with_parameters_inside_other_types.ridgun` and `output_with_a_generic_type_in_parentheses.ridgun` prove that a generic type with its arguments in parentheses is not a tuple. Missing: the tuple types `(A B)` and `(Int [String String] String)` of the criterion, in a parameter, a result and a nested position.
 - FR-COMP-008 AC-4 → partly: `function_type_in_a_type_gives_a_pair.ridgun` and `generic_record_with_parameters_inside_other_types.ridgun` prove that the comma form `(S, R)` and the parameter type `(Int, Int)` keep working, inside a type and in a parameter. Missing: `stable check` and `stable test` on existing code, and a comma tuple as a result (strict mode refuses it, see below).
 - beyond the criteria → the three cases prove the rule for generic types: a type name with its arguments, in parentheses, is one type. FR-COMP-008 does not state it; the `source:` lines name the libs report of 2026-11-21.
+- `tests/cases/strict/the_output_alone_in_parentheses_is_said_as_written_in_parentheses.ridgun` → the strict pass over headers: an output alone in one group of parentheses is refused with the form to write, not as a tuple with commas (FINDINGS A150).
+- `tests/cases/strict/an_output_that_is_a_type_with_arguments_is_written_without_parentheses.ridgun` → FR-COMP-008 AC-3, partly: a type with its arguments, a list among them, written as the output without parentheses, alone and beside another type, under `--strict`.
 
 ## Not covered here (to avoid duplication)
 - see TS-COMP-009 for agents whose step has the form `S M => S R`.

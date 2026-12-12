@@ -1,0 +1,40 @@
+-- @tests TS-COMP-008
+-- aspect: result, neighbours
+-- case: in strict mode a type with its arguments is the output alone written without parentheses, also with a list among its arguments; beside another type it is in parentheses (FR-COMP-008)
+-- source: FR-COMP-008; FINDINGS A150
+-- expect-output:
+--   4
+--   3
+--   6 2
+
+type Box A = Box A
+
+type Page T =
+  items: [T]
+  total: Int
+
+fn :: wrap Int => Box Int
+      wrap n =  Box n
+
+fn :: page of [Int] => Page [Int]
+      page of xs =  Page [xs] (list len xs)
+
+fn :: counted [Int] => (Box [Int]) Int
+      counted xs =  (Box xs, list len xs)
+
+fn :: open (Box Int) => Int
+      open (Box n) =  n
+
+fn :: sum of [Int] => Int
+      sum of [] =  0
+      sum of (x:xs) =  x + (sum of xs)
+
+fn :: sum box (Box [Int]) => Int
+      sum box (Box xs) =  sum of xs
+
+fn :: main => ()
+      main =
+        echo (open (wrap 4))
+        echo (total (page of [1, 2, 3]))
+        b, n = counted [1, 5]
+        echo (sum box b) n

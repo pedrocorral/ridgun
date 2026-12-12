@@ -1524,11 +1524,11 @@ fn :: llvm low bits Int => Int
 
 fn :: llvm stable ids put [RNativeFn] (RNameMap Int) (RNameMap Bool) Int Int => RNameMap Int
       llvm stable ids put fs ids used fid id =
-        llvm stable ids fs (str int map insert ids (int to str fid) id) (str set add used (int to str id))
+        llvm stable ids fs (str int map insert ids (int to str fid) id) (name set add used (int to str id))
 
 fn :: llvm free id Int (RNameMap Bool) => Int
       llvm free id id used =
-        | str set has used (int to str id) => llvm free id (id + 1) used
+        | name set has used (int to str id) => llvm free id (id + 1) used
         | otherwise => id
 
 -- ── A function has a number made of its name ──
@@ -1641,8 +1641,8 @@ fn :: llvm text defs next [RLlFn] ((RNameMap Bool), [String]) => [String]
 
 fn :: llvm text defs of [String] (RNameMap Bool) [String] => (RNameMap Bool) [String]
       llvm text defs of (key:line:rest) seen acc =
-        | str set has seen key => llvm text defs of rest seen acc
-        | otherwise => llvm text defs of rest (str set add seen key) ([line] :: acc)
+        | name set has seen key => llvm text defs of rest seen acc
+        | otherwise => llvm text defs of rest (name set add seen key) ([line] :: acc)
       llvm text defs of _ seen acc =  (seen, acc)
 
 -- The definitions of the texts of some functions, each once.
@@ -1707,8 +1707,8 @@ fn :: llvm text decls next [RLlFn] ((RNameMap Bool), [String]) => [String]
 
 fn :: llvm text decls of [String] (RNameMap Bool) [String] => (RNameMap Bool) [String]
       llvm text decls of (key:_:rest) seen acc =
-        | str set has seen key => llvm text decls of rest seen acc
-        | otherwise => llvm text decls of rest (str set add seen key) (["@__rg_t." + key + " = external constant [0 x i8]\n"] :: acc)
+        | name set has seen key => llvm text decls of rest seen acc
+        | otherwise => llvm text decls of rest (name set add seen key) (["@__rg_t." + key + " = external constant [0 x i8]\n"] :: acc)
       llvm text decls of _ seen acc =  (seen, acc)
 
 -- The declarations of the texts of some functions, each once.
@@ -1752,19 +1752,19 @@ fn :: llvm call needs [Int] (RNameMap Int) ((RNameMap Bool), [String]) => (RName
 
 fn :: llvm call need String (RNameMap Int) (RNameMap Bool) [String] => (RNameMap Bool) [String]
       llvm call need key fn_decls seen acc =
-        | str set has seen key => (seen, acc)
-        | otherwise => (str set add seen key, [llvm decl of fn key (str int map lookup fn_decls key)] :: acc)
+        | name set has seen key => (seen, acc)
+        | otherwise => (name set add seen key, [llvm decl of fn key (str int map lookup fn_decls key)] :: acc)
 
 fn :: llvm misc needs [String] Bool ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
       llvm misc needs _ True (seen, acc) =  (seen, acc)
       llvm misc needs [] _ (seen, acc) =  (seen, acc)
       llvm misc needs (m:ms) False (seen, acc) =
-        | str set has seen m => llvm misc needs ms False (seen, acc)
-        | otherwise => llvm misc needs ms False (str set add seen m, ["declare i64 @{m}(ptr)\n"] :: acc)
+        | name set has seen m => llvm misc needs ms False (seen, acc)
+        | otherwise => llvm misc needs ms False (name set add seen m, ["declare i64 @{m}(ptr)\n"] :: acc)
 
 fn :: llvm own seen [RLlFn] (RNameMap Bool) => RNameMap Bool
       llvm own seen [] seen =  seen
-      llvm own seen ((LlFn fid _ _ _ _ _ _ _):rs) seen =  llvm own seen rs (str set add seen (int to str fid))
+      llvm own seen ((LlFn fid _ _ _ _ _ _ _):rs) seen =  llvm own seen rs (name set add seen (int to str fid))
 
 -- The text of a part: `head` (what every part has, then what this part has before its
 -- functions), the declarations its functions need, the functions.

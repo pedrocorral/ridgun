@@ -34,17 +34,6 @@
 
 import names
 
--- The names of a clause are sets by name (ADR-0018 note of 1.1.50): a lookup costs the logarithm of
--- their number, as everywhere in the compiler.
-fn :: name set of [String] (RNameMap Bool) => RNameMap Bool
-      name set of [] acc =  acc
-      name set of (n:ns) acc =  name set of ns (name map put first acc n True)
-
--- The place of each name in a list, the first place of a name.
-fn :: name places of [String] Int (RNameMap Int) => RNameMap Int
-      name places of [] _ acc =  acc
-      name places of (n:ns) i acc =  name places of ns (i + 1) (name map put first acc n i)
-
 -- What a pattern of the tuple is at one position: a name, `_`, or another pattern (its text, to
 -- tell two patterns apart, and the names it binds).
 type AlternativeSlot = SlotName String | SlotWild | SlotOther String [String]
@@ -145,13 +134,9 @@ fn :: slot at [AlternativeSlot] Int => AlternativeSlot
       slot at (_:rest) j =  slot at rest (j - 1)
       slot at [] _ =  SlotWild
 
-fn :: names meet (RNameMap Bool) [String] => Bool
-      names meet _ [] =  False
-      names meet names (n:ns) =  (name map has names n) or (names meet names ns)
-
 fn :: checked step [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] (RNameMap Bool) [String] => Maybe [ClausePick]
       checked step ps slots ms acc names fresh =
-        | names meet names fresh => Nothing
+        | any name in fresh names => Nothing
         | otherwise => checked picks ps slots ms acc (name set of fresh names)
 
 fn :: checked picks [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] (RNameMap Bool) => Maybe [ClausePick]
@@ -184,7 +169,7 @@ fn :: alternative picks [String] [String] AlternativeShape => Maybe [ClausePick]
       alternative picks params elems (AlternativeShape slots _ uses) =
         bound = name set of (slots names slots []) NameMapEmpty
         free = name set of (uses filter (u => not (name map has bound u))) NameMapEmpty
-        places = name places of elems 0 NameMapEmpty
+        places = name places elems 0 NameMapEmpty
         checked picks params slots (params map (p => param pick p (name map get places p (0 - 1)) slots free)) [] NameMapEmpty
 
 -- ── Conditions 3 and 4 ──────────────────────────────────────────────

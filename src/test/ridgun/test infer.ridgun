@@ -142,7 +142,7 @@ fn :: main => ()
         e20 = assert true ((ints up to n bw) and no errors bw) "the same backward: all are Int"
         -- the declared types (step 5): `type Num = Int Int | Real Real`, `type Shape = Circle Circle`, and a
         -- constructor that `Num` and `Shape` both have, an unknown restricted to the two
-        decls = solution with decls (name map put (name map put NameMapEmpty "Num" ["Int", "Real"]) "Shape" ["Circle"])
+        decls = solution with decls (name map put (name map put NameMapEmpty "Num" (name map put (name map put NameMapEmpty "Int" True) "Real" True)) "Shape" (name map put NameMapEmpty "Circle" True))
         e21 = assert true ((no errors (unify (ICon "Num" []) tint decls)) and (no errors (unify treal (ICon "Num" []) decls))) "a Num meets an Int and a Real, either side first"
         e22 = assert true (has error (unify (ICon "Num" []) tstr decls) "Num and String") "a Num and a String: an error that names both"
         e23 = assert true ((no errors (unify (ICon "Circle" []) (ICon "Shape" []) decls)) and (has error (unify (ICon "Circle" []) (ICon "Num" []) decls) "Circle and Num")) "a Circle is a Shape, not a Num"

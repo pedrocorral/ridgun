@@ -141,7 +141,7 @@ fn :: struct cases refs [RFnCase] => [String]
       struct cases refs cases =
         refs = list reverse (struct case refs list cases [])
         bound = struct bound set refs NameMapEmpty
-        (struct ref names refs "e:" []) filter (n => not (str set has bound n))
+        (struct ref names refs "e:" []) filter (n => not (name set has bound n))
 
 fn :: struct case refs list [RFnCase] [String] => [String]
       struct case refs list [] acc =  acc
@@ -151,7 +151,7 @@ fn :: struct case refs list [RFnCase] [String] => [String]
 fn :: struct bound set [String] (RNameMap Bool) => RNameMap Bool
       struct bound set [] acc =  acc
       struct bound set (r:rs) acc =
-        | str starts with r "b:" => struct bound set rs (str set add acc (str slice r 2 (str len r)))
+        | str starts with r "b:" => struct bound set rs (name set add acc (str slice r 2 (str len r)))
         | otherwise => struct bound set rs acc
 
 -- The names of the references of one kind (`e:` a use, `b:` a binding), in their order.
@@ -513,18 +513,13 @@ fn :: struct callers [String] (RNameMap [String]) (RNameMap [String]) => RNameMa
       struct callers [] _ acc =  acc
       struct callers (n:ns) edges acc =  struct callers ns edges (struct add caller n (name map get edges n []) acc)
 
-fn :: struct all in [String] (RNameMap Bool) => Bool
-      struct all in [] _ =  True
-      struct all in (n:ns) set =
-        | name map has set n => struct all in ns set
-        | otherwise => False
 
 -- The functions out of the part that some function calls and only the part calls.
 fn :: struct joiners [String] (RNameMap [String]) (RNameMap Bool) => [String]
       struct joiners [] _ _ =  []
       struct joiners (n:ns) callers members =
         | (name map has members n) or ((list len (name map get callers n [])) == 0) => struct joiners ns callers members
-        | struct all in (name map get callers n []) members => [n] :: (struct joiners ns callers members)
+        | all names in (name map get callers n []) members => [n] :: (struct joiners ns callers members)
         | otherwise => struct joiners ns callers members
 
 -- The part and the helpers only it calls, again and again until nothing joins.

@@ -67,4 +67,22 @@ Why not option 4: no evidence that it pays for a second structure with a rule of
   Not chosen: keeping the lists and making only the slow functions use maps. The cost is in the shape,
   not in a function: each list asked by name grows with some part of the program, and the next program
   with a large block or many types would find the next one.
+- 1.1.51 (2026-12-12, FINDINGS A144): the rule applied to every pass, not only the checker. The
+  lowering (`compiler.ridgun`: the locals of a function and the names in scope, the inline tables, the
+  units of `arch ::` and `idem ::`, the types copied with a tensor), the parser (the free locals of a
+  lambda, the arities of the normaliser, the collisions, the aliases, the merge of types and
+  functions), the analyzer, the inference, the fuse pass and `stable` ask a map or a set by name.
+  - One place for each word of a set, in `names.ridgun`: `name set has`, `name set add`,
+    `name set of` (a set made from a list), `name set union`, `name set meets`, `any name in`,
+    `all names in`, `name places` (the first place of each name of a list) and `RNameSeq` (names in
+    the order they came, each once, with their set). Up to 1.1.50 the parser had the set, and the
+    checker, the alternatives, the fuse pass and the lowering each wrote their own copy: four copies
+    of the set made from a list, three of the places, two of the names in order (with their
+    arguments in two orders), four of "a name of the list is in the set".
+  - A list stays where the rule keeps it, and each pass says which in its inventory: a list the
+    compiler bounds (the features of an `arch ::` variant, at most 3; the masks of a profile, at most
+    8; the tables of the processor operations), a list keyed by a number or a place, a list walked in
+    order and never asked by name, a question asked once of a list just made.
+  Not chosen: a set type of its own beside `RNameMap`. A set is the map of each name to True; a
+  second tree would be the tenth copy of the search that 1.0.80 made one.
 

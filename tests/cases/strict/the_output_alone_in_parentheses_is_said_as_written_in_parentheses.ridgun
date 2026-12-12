@@ -1,0 +1,16 @@
+-- @tests TS-COMP-008
+-- aspect: errors, context
+-- case: in strict mode an output that is one group of parentheses, a type with its arguments or a tuple of types without commas, is refused with the form to write; it is not called a tuple with commas
+-- source: FR-COMP-008; FINDINGS A150
+-- expect-build-error: strict mode: the output of 'wrap' is written in parentheses: write it without them (e.g. '=> Int Int', not '=> (Int Int)'; '=> Page Int', not '=> (Page Int)')
+
+type Box A = Box A
+
+fn :: wrap Int => (Box Int)
+      wrap n =  Box n
+
+fn :: open (Box Int) => Int
+      open (Box n) =  n
+
+fn :: main => ()
+      main =  echo (open (wrap 4))

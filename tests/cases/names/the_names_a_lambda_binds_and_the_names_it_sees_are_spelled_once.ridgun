@@ -1,0 +1,21 @@
+-- @tests TS-COMP-005
+-- aspect: result, neighbours, targets
+-- case: a lambda whose parameter has a `_` beside an outer name of its base, a lambda whose parameter is the base of an outer name with a `_`, and a lambda inside a lambda that sees a name with a `_` of the function
+-- source: ADR-0031 rule 4; FINDINGS A151
+-- expect-output:
+--   14
+--   8
+--   7
+
+fn :: main => ()
+      main =
+        a = 10
+        g = (a_i => a_i + a)
+        echo (g 4)
+        b_k = 7
+        h = (b => b + b_k)
+        echo (h 1)
+        n_x = 2
+        outer = (y => (z => z + y + n_x))
+        inner = outer 1
+        echo (inner 4)

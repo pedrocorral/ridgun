@@ -1,0 +1,21 @@
+-- @tests TS-COMP-005
+-- aspect: result, context
+-- case: `a_i`, a local or a parameter beside a local `a`, is the same name inside a lambda and inside a `||` block as outside them; it is not read as the elements of `a`
+-- source: ADR-0031 rule 4; FINDINGS A151, A71, A72
+-- expect-output:
+--   9
+--   13
+--   8
+
+fn :: sum of Int Int => Int
+      sum of a a_i =  b + a
+        || a_i * 2 -> b
+
+fn :: main => ()
+      main =
+        a = 3
+        a_i = 5
+        f = (x => x + a_i + a)
+        echo (f 1)
+        echo (sum of 3 5)
+        echo (a_i + a)

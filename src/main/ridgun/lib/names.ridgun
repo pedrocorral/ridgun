@@ -117,3 +117,77 @@ fn :: name map put first (RNameMap V) String V => RNameMap V
       name map put first t k v =
         | name map has t k => t
         | otherwise => name map put t k v
+
+-- ── Sets of names, places of names, names in order ──────────────────
+-- One place for each of these (ADR-0018 note of 1.1.51). Up to 1.1.50 the parser had the set
+-- (`str set has`, `str set add`, `str list to set`) and the checker, the alternatives, the fuse
+-- pass and the lowering each wrote their own copy of the set made from a list, of the place of
+-- each name, and of the names in order with their set: nine functions for three.
+
+-- A set of names is the map of each of its names to True.
+fn :: name set has (RNameMap Bool) String => Bool
+      name set has s n =  name map has s n
+
+fn :: name set add (RNameMap Bool) String => RNameMap Bool
+      name set add s n =  name map put first s n True
+
+-- Each name of a list put into a set.
+fn :: name set of [String] (RNameMap Bool) => RNameMap Bool
+      name set of [] acc =  acc
+      name set of (n:ns) acc =  name set of ns (name set add acc n)
+
+-- Each name of a set put into another; a set has no order to keep.
+fn :: name set union (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
+      name set union NameMapEmpty acc =  acc
+      name set union (NameMapNode _ k _ l r) acc =  name set union r (name set union l (name set add acc k))
+
+-- Whether a name of the list is in the set; whether all of them are.
+fn :: any name in [String] (RNameMap Bool) => Bool
+      any name in [] _ =  False
+      any name in (n:ns) set =  (name set has set n) or (any name in ns set)
+
+fn :: all names in [String] (RNameMap Bool) => Bool
+      all names in [] _ =  True
+      all names in (n:ns) set =  (name set has set n) and (all names in ns set)
+
+-- Whether two sets have a name in common: each name of the first is asked of the second.
+fn :: name set meets (RNameMap Bool) (RNameMap Bool) => Bool
+      name set meets NameMapEmpty _ =  False
+      name set meets (NameMapNode _ k _ l r) other =  (name set has other k) or (name set meets l other) or (name set meets r other)
+
+-- The place of each name of a list, counted from `i`: the first place of a name written twice,
+-- the one a walk of the list finds.
+fn :: name places [String] Int (RNameMap Int) => RNameMap Int
+      name places [] _ acc =  acc
+      name places (n:ns) i acc =  name places ns (i + 1) (name map put first acc n i)
+
+-- Names in the order they came, each once, with the set of them beside: the list for what is
+-- said or walked in that order, the set for the question whether a name is there. Up to 1.1.50
+-- a list alone, and each question walked it: n names cost n x n (FINDINGS A144).
+type RNameSeq = NameSeq [String] (RNameMap Bool)
+
+fn :: name seq empty => RNameSeq
+      name seq empty =  NameSeq [] NameMapEmpty
+
+-- A list as it is, with the set of its names: what a walk adds to it is checked against both.
+fn :: name seq of [String] => RNameSeq
+      name seq of xs =  NameSeq xs (name set of xs NameMapEmpty)
+
+fn :: name seq list RNameSeq => [String]
+      name seq list (NameSeq xs _) =  xs
+
+fn :: name seq set RNameSeq => RNameMap Bool
+      name seq set (NameSeq _ set) =  set
+
+fn :: name seq has RNameSeq String => Bool
+      name seq has (NameSeq _ set) n =  name set has set n
+
+-- The name goes at the end, when the set does not have it yet.
+fn :: name seq add RNameSeq String => RNameSeq
+      name seq add (NameSeq xs set) n =
+        | name set has set n => NameSeq xs set
+        | otherwise => NameSeq (xs :: [n]) (name set add set n)
+
+fn :: name seq add list RNameSeq [String] => RNameSeq
+      name seq add list s [] =  s
+      name seq add list s (n:ns) =  name seq add list (name seq add s n) ns

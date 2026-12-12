@@ -12,10 +12,13 @@ automated_in:
   - tests/cases/adts/expand_record.ridgun
   - tests/cases/adts/shared_constructors.ridgun
   - tests/cases/adts/type_name_variants.ridgun
+  - tests/cases/names/a_local_with_an_underscore_is_the_same_name_inside_a_lambda_and_a_parallel_block.ridgun
+  - tests/cases/names/a_name_with_an_underscore_and_no_local_of_it_is_read_the_same_inside_a_lambda.ridgun
   - tests/cases/names/local_named_like_a_shadowed_builtin.ridgun
   - tests/cases/names/not_and_with_in_function_names.ridgun
   - tests/cases/names/operator_words_in_function_names.ridgun
   - tests/cases/names/space_fn_called_with_underscore_fails.ridgun
+  - tests/cases/names/the_names_a_lambda_binds_and_the_names_it_sees_are_spelled_once.ridgun
   - tests/cases/names/underscore_fn_called_with_space_fails.ridgun
   - tests/cases/names/underscore_variables_allowed_in_strict.ridgun
   - tests/cases/names/user_function_shadows_builtin_of_same_name.ridgun
@@ -59,6 +62,7 @@ automated_in:
 - FR-COMP-007 AC-5 → `user_function_shadows_builtin_of_same_name.ridgun` (LLVM and x86-64, the two builds of the runner).
 - beyond the criteria → the two cases of name words prove that the same words keep their meaning as operators, as negation and as record update outside a name. No criterion states this; the `source:` lines name spec.md ("Every lowercase token in a top-level signature is part of the function name").
 - beyond the criteria → the generated cases (`combinations_*.ridgun`) prove the reading of ADR-0031 rules 2 to 4 at scale: the longest name written whole at each place, with operator words inside names and locals named with the same words (the user, 2026-12-09: a test names no operator except as a function of the compiler next to those of the program).
+- `tests/cases/names/a_local_with_an_underscore_is_the_same_name_inside_a_lambda_and_a_parallel_block.ridgun`, `tests/cases/names/the_names_a_lambda_binds_and_the_names_it_sees_are_spelled_once.ridgun`, `tests/cases/names/a_name_with_an_underscore_and_no_local_of_it_is_read_the_same_inside_a_lambda.ridgun` → ADR-0031 rule 4 (a `_` written in a bound name is part of its spelling, once): a name with a `_` is the same name inside a lambda and a `||` block as outside them (FINDINGS A151).
 
 ## Not covered here (to avoid duplication)
 - see TS-COMP-007 for a parameter whose name is the prefix of a function name with `_`.

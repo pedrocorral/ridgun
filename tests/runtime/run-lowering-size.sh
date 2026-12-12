@@ -1,15 +1,20 @@
 #!/bin/sh
 # @tests TS-COMP-013
-# aspect: speed, result
-# The time to lower a program grows with its size, not with its square, for two shapes that
+# aspect: speed, result, memory
+# The time to lower a program grows with its size, not with its square, for three shapes that
 # tests/runtime/run-build-time.sh does not have:
 #   - one function with a long block: N and 2N statements, each binds a name from the one before;
-#   - many record fields: N and 2N fields, four to a record, every name different.
-# For each shape the phase "lower to native code" of the second program takes at most 3 times
-# the first (twice the work, with room for noise), and the program prints the right value.
+#   - many record fields: N and 2N fields, four to a record, every name different;
+#   - one function with a block of 800 and 1600 calls, each binding a name, all added at the end.
+# For the first two the phase "lower to native code" of the second program takes at most 3 times
+# the first (twice the work, with room for noise); for the third, at most 2.5 times plus 60 ms,
+# and its build stays under 1 GB of peak resident memory. Each program prints the right value.
 # Why: at every statement of a block the compiler walked all the statements that were left to
 # find the names still in use, and it searched the table of fields from its start for every
-# field: both the square of the size (docs/compiler/FINDINGS.md, B9 and B14).
+# field: both the square of the size (docs/compiler/FINDINGS.md, B9 and B14). The block of calls:
+# up to 1.1.50 the lowering asked the locals and the names in scope of a function by walking
+# their lists (FINDINGS A144, ADR-0018 note of 1.1.51): 1600 calls took 3.2 times the 800, a
+# bound of 3 times plus 300 ms did not see it.
 # Run from the repository root:  sh tests/runtime/run-lowering-size.sh
 set -u
 ulimit -v 6000000
@@ -47,6 +52,24 @@ gen_fields() {
   }' > "$2"
 }
 
+# gen_calls <n> <file>: total is one block of n statements s<i> = g <i>, then their sum
+gen_calls() {
+  awk -v n="$1" 'BEGIN {
+    print "fn :: g Int => Int"
+    print "      g x =  x + 1"
+    print ""
+    print "fn :: total => Int"
+    print "      total ="
+    for (i = 1; i <= n; i++) print "        s" i " = g " i
+    line = "        0"
+    for (i = 1; i <= n; i++) line = line " + s" i
+    print line
+    print ""
+    print "fn :: main => ()"
+    print "      main =  echo total"
+  }' > "$2"
+}
+
 # lower_ms <file> <out>: the best of two builds, in ms; 0 when the build fails
 lower_ms() {
   best=0
@@ -61,9 +84,10 @@ lower_ms() {
 
 failed=0
 
-# shape <name> <generator> <n> <what the large program prints>
+# shape <name> <generator> <n> <what the large program prints> [<times> <tenths> <ms>]: the large
+# program lowers in at most <times>.<tenths> times the small one plus <ms> (3.0 and 300 by default)
 shape() {
-  name=$1; gen=$2; n=$3; want=$4
+  name=$1; gen=$2; n=$3; want=$4; times=${5:-3}; tenths=${6:-0}; slack=${7:-300}
   "$gen" "$n" small.ridgun
   "$gen" $((n * 2)) large.ridgun
   ts=$(lower_ms small.ridgun small)
@@ -73,10 +97,10 @@ shape() {
     failed=1
     return
   fi
-  if [ "$tl" -le $((ts * 3 + 300)) ]; then
+  if [ "$tl" -le $(((ts * (times * 10 + tenths)) / 10 + slack)) ]; then
     echo "ok    lowering size, $name: lowering $((n * 2)) takes $tl ms, $n takes $ts ms"
   else
-    echo "FAIL  lowering size, $name: lowering $((n * 2)) takes $tl ms, over 3 times the $ts ms of $n"
+    echo "FAIL  lowering size, $name: lowering $((n * 2)) takes $tl ms, over $times.$tenths times the $ts ms of $n plus $slack ms"
     failed=1
   fi
   out=$(timeout 30 ./large 2>&1)
@@ -93,7 +117,27 @@ shape "statements of a block" gen_block 1000 2000
 # and the binds of the type checker copied their list for each name (docs/compiler/FINDINGS.md
 # B26).
 shape "record fields" gen_fields 12000 3
+shape "calls of a block" gen_calls 800 1282400 2 5 60
+
+# The peak resident memory of the build of the block of 1600 calls.
+(RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build large.ridgun -o large3 --quiet > /dev/null 2>&1) &
+pid=$!
+top=0
+while kill -0 "$pid" 2> /dev/null; do
+  for p in $pid $(pgrep -P "$pid" 2> /dev/null); do
+    v=$(awk '/VmHWM/{print $2}' "/proc/$p/status" 2> /dev/null)
+    case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
+  done
+  sleep 0.02
+done
+wait "$pid"
+if [ "$top" -gt 0 ] && [ "$top" -le 1048576 ]; then
+  echo "ok    lowering size, calls of a block: the build of 1600 peaks at $top KB (at most 1048576)"
+else
+  echo "FAIL  lowering size, calls of a block: the build of 1600 peaks at $top KB (at most 1048576)"
+  failed=1
+fi
 
 cd /
-[ "$failed" -eq 0 ] && echo "the lowering time grows with the size of the block and with the number of fields"
+[ "$failed" -eq 0 ] && echo "the lowering time grows with the size of the block, with the number of fields and with the calls of a block"
 exit "$failed"

@@ -4,6 +4,7 @@
 
 import ast
 import compiler
+import names
 
 module :: fuse
 
@@ -118,22 +119,31 @@ fn :: fuse kinds code RNativeEnv [RFuseTok] [RExpr] Int Int => Int
       fuse kinds code env ((FtStep _):ts) (_:ls) place acc =  fuse kinds code env ts ls place acc
       fuse kinds code env (_:ts) ls place acc =  fuse kinds code env ts ls place acc
 
--- How many of the leaves mention a name (inside a number too).
-fn :: fuse leaf uses [RExpr] String Int => Int
-      fuse leaf uses [] _ n =  n
-      fuse leaf uses (leaf:ls) v n =
-        | list contains (cmm expr vars leaf []) v => fuse leaf uses ls v (n + 1)
-        | otherwise => fuse leaf uses ls v n
+-- How many of the leaves mention each name (inside a number too): each leaf counts once for each
+-- name it mentions. One walk of the leaves; asking each leaf again for each name cost n×n.
+fn :: fuse leaf uses [RExpr] (RNameMap Int) => RNameMap Int
+      fuse leaf uses [] counts =  counts
+      fuse leaf uses (leaf:ls) counts =  fuse leaf uses ls (fuse count names (name seq list (cmm expr vars leaf name seq empty)) counts)
 
-fn :: fuse move leaves [RExpr] [RExpr] [String] [RExpr] => [RExpr]
+fn :: fuse count names [String] (RNameMap Int) => RNameMap Int
+      fuse count names [] counts =  counts
+      fuse count names (v:vs) counts =  fuse count names vs (name map put counts v ((name map get counts v 0) + 1))
+
+-- `uses`: how many leaves mention each name (`fuse leaf uses`); `dead`: the names dropped after
+-- the statement, as a set.
+fn :: fuse move leaves [RExpr] (RNameMap Int) (RNameMap Bool) [RExpr] => [RExpr]
       fuse move leaves [] _ _ acc =  acc
-      fuse move leaves (leaf:ls) all dead acc =  leaf ->
-        | EVar v and (list contains dead v) and (fuse leaf uses all v 0) == 1 => fuse move leaves ls all dead (acc :: [ECall "#move" [EVar v]])
-        | otherwise => fuse move leaves ls all dead (acc :: [leaf])
+      fuse move leaves (leaf:ls) uses dead acc =  leaf ->
+        | EVar v and (name map has dead v) and (name map get uses v 0) == 1 => fuse move leaves ls uses dead (acc :: [ECall "#move" [EVar v]])
+        | otherwise => fuse move leaves ls uses dead (acc :: [leaf])
+
+fn :: fuse dead set [String] (RNameMap Bool) => RNameMap Bool
+      fuse dead set [] acc =  acc
+      fuse dead set (v:vs) acc =  fuse dead set vs (name map put acc v True)
 
 fn :: fuse with moves RExpr [String] => RExpr
       fuse with moves e [] =  e
-      fuse with moves (ECall ":fuse:" (code:leaves)) dead =  ECall ":fuse:" ([code] :: (fuse move leaves leaves leaves dead []))
+      fuse with moves (ECall ":fuse:" (code:leaves)) dead =  ECall ":fuse:" ([code] :: (fuse move leaves leaves (fuse leaf uses leaves NameMapEmpty) (fuse dead set dead NameMapEmpty) []))
       fuse with moves e _ =  e
 
 -- A tensor a fused expression reads for the last time is given to it, not shared with it: the
