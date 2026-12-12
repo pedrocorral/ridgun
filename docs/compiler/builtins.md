@@ -31,7 +31,6 @@ Type declared here: `RBuiltinFn = BuiltinFn String Int` (line 15): the spelling 
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `is internal form` | 102 | Whether a name is a form the compiler makes: between `:` and `:`, or between `__` and `__` (ADR-0033 rule 3). Such a name is no built-in and no name of a scope; a call of one keeps its arguments. | Two slices. |
 | `is prim type` | 110 | The types of numbers, texts, characters and truth (15). | Clauses on the text. |
 | `is builtin type` | 129 | A primitive type or a type the runtime gives. | |
 | `is runtime type` | 134 | `Unit`, `Actor`, `Agent`, `Tensor`, `Tensor_GPU`, `Maybe`, `Byte`, `Ptr`, `Channel`, `Fd`, `Socket`, `Pid`, `Any`, `SysOs`, `SysArch`. | |

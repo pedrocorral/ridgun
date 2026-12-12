@@ -1049,9 +1049,10 @@ fn :: types in order [String] (RNameMap RTypeDef) [RTypeDef] => [RTypeDef]
       types in order [] _ acc =  acc
       types in order (n:ns) defs acc =  types in order ns defs ([name map get defs n (TypeDef "" [] [] [])] :: acc)
 
--- `main`, the entry of a program, and the internal forms a parse error leaves
+-- `main`, the entry of a program. Up to 1.1.68 also a name between `__` and `__` or `:` and `:`, the
+-- internal forms a parse error left; an error is a value since ADR-0042, and no such function is made.
 fn :: is special top fn String => Bool
-      is special top fn name =  name == "main" or (is internal form name)
+      is special top fn name =  name == "main"
 
 fn :: has any user fn [RScopedFn] => Bool
       has any user fn [] = False
@@ -2096,7 +2097,7 @@ fn :: ctx field bst RModCtx => RNameMap String
 
 fn :: lookup scoped ff t3 String RNameRead => RNameRead
       lookup scoped ff t3 base NameNone =
-        | (is builtin fn base) or (is internal form base) => NameKey base
+        | is builtin fn base => NameKey base
         | otherwise => NameNone
       lookup scoped ff t3 _ hit = hit
 
@@ -2395,7 +2396,7 @@ fn :: rd first word [String] => String
 fn :: rd word RExpr => String
       rd word (EVar w) =
         | rd is module word w => w
-        | (is lower ident w) and (not (is subscript ident w)) and (not (str contains w ".")) and (not (str starts with w "__")) => w
+        | (is lower ident w) and (not (is subscript ident w)) and (not (str contains w ".")) => w
         | otherwise => ""
       rd word (EOpMark w) =  w
       rd word _ =  ""
@@ -2711,11 +2712,13 @@ fn :: rd read named [RExpr] [RArityEntry] (RNameMap Bool) [RRdOut] RRdHit [RRdHi
       rd read named items tab locals acc hit _ =  rd read taken items tab locals acc hit
 
 -- What is read just before is the first operand of a name whose words start here (FR-COMP-014
--- point 1; names-inventory 2.8): `rows of t map f`, `xs map f filter g`. The operand read is held by
--- the mark `__rd_prev__` while the template is fitted.
+-- point 1; names-inventory 2.8): `rows of t map f`, `xs map f filter g`. The operand read holds its
+-- slot while the template is fitted: a value that is no word and no mark (`EUnit`), dropped by its
+-- place in `rd read chain`. Up to 1.1.68 it was the name `__rd_prev__`, kept from being a word by its
+-- `__`.
 fn :: rd chained hits [RRdOut] [RExpr] [RArityEntry] => [RRdHit]
       rd chained hits (p:_) items tab =
-        | rd out operand p => rd before hits tab ([EVar "__rd_prev__"] :: items) tab []
+        | rd out operand p => rd before hits tab ([EUnit] :: items) tab []
         | otherwise => []
       rd chained hits [] _ _ =  []
 

@@ -1,0 +1,21 @@
+-- @tests TS-COMP-014
+-- aspect: result, neighbours
+-- case: `xs map double filter big` reads left to right: each name takes what was read before it as its first operand (FR-COMP-014 point 1); while a name is fitted, the operand read before holds its slot as a value that is no word (`EUnit`), no longer as the name `__rd_prev__`; the chain also goes on after a local and through three names
+-- source: FR-COMP-014 point 1; ADR-0031 rule 2; FINDINGS E36
+-- expect-output:
+--   [4, 6]
+--   [8, 12]
+--   [2, 4, 6]
+
+fn :: double Int => Int
+      double x =  x * 2
+
+fn :: big Int => Bool
+      big x =  x > 2
+
+fn :: main => ()
+      main =
+        xs = [1, 2, 3]
+        echo (xs map double filter big)
+        echo (xs map double filter big map double)
+        echo (xs map double)

@@ -619,7 +619,7 @@ Rewrites the parsed program. It joins words into function names with the list of
 | `is sink arg start` | 3613 | True when the first argument is the variable `sink`. | |
 | `drop first expr` | 3665 | Gives the list without its first item. | |
 | `unseen name` | 4014 | Whether a name has no entry and has the mark `__unseen__:`. | Two walks of the table of one body. |
-| `norm call` | 3669 | Normalises a call by its name, in this order: `agent sink ...`; `agent`; `send`; `ask`; `map` and `\|\|map`; `fold`; an internal form (`is internal form`), kept with its arguments; else `norm call fast or cands`, whose result is checked in the scope of the body (`scope checked`). `agent`, `map`, `fold` and a std built-in without `_` are read this way only when no longer function name starts with the word. | Most branches call `has longer arity prefix` and `collapse fn ref args`, each with walks of the arity list. |
+| `norm call` | 3669 | Normalises a call by its name, in this order: `agent sink ...`; `agent`; `send`; `ask`; `map` and `\|\|map`; `fold`; else `norm call fast or cands`, whose result is checked in the scope of the body (`scope checked`). `agent`, `map`, `fold` and a std built-in without `_` are read this way only when no longer function name starts with the word. | Most branches call `has longer arity prefix` and `collapse fn ref args`, each with walks of the arity list. |
 | `norm call chain` | 3951 | Takes (name, operands) from `extract mixfix call`. Looks up the arity, joins function references, and calls `norm call chain step`. | |
 | `norm call chain step` | 3945 | Arity matches: `ECall mangled operands`. Arity > 0 and no operands: `EVar mangled` (the function as a value). Else `norm call chain try infix`. | |
 | `norm call chain try infix` | 3939 | Tries `reduce infix steps` on the first item and the rest. An empty list goes to the fallback. | |
@@ -1065,7 +1065,7 @@ The section resolves names across modules. The alias table (`RAliasTable`) holds
 | `field fn clash` | 4428 | True when the map has an entry for the field name and it is not the field's module. | |
 | `field fn collided from list` | 4463 | Collects the fields of one type whose name a function of another module has. | |
 | `collect field fn collided` | 4469 | Collects those fields over all scoped types. | |
-| `is special top fn` | 4416 | True for `main`, the entry of a program, and for an internal form (`is internal form`, builtins.ridgun). | |
+| `is special top fn` | 4416 | True for `main`, the entry of a program (up to 1.1.68 also a name between `__` and `__` or `:` and `:`, `is internal form`). | |
 | `collect collided fns fast` | 4511 | Collects the names of functions that two modules define. Skips the special names and the prelude's functions. Uses a map of names seen and a set of names collected. | One pass over the functions. |
 | `collect collided fns step` | 4502 | First time a name is seen: records its module. Seen in another module: adds the name to the set of collided names. | Up to 1.1.50 the names were also a list in front of the set (ADR-0018 note of 1.1.51). |
 | `collect collided fns` | 4535 | Gives the set of the collided function names, with a `prelude:<name>` mark for each prelude function that another module also defines. Comment (FR-COMP-024): a prelude function never collides; the other module keeps the plain name, the prelude's is renamed `prelude.<name>` and found only in the last tier. | The second parameter is not used. |
