@@ -1,0 +1,23 @@
+-- @tests TS-COMP-009
+-- aspect: result, neighbours, targets
+-- case: a message of a declared type without a tensor, made by another function whose constructor the sender does not name, is sent and answered: the check of tensors in messages reads the declaration of the type (FINDINGS A149) and lets it pass, on both back ends
+-- source: FINDINGS A149; FR-COMP-020 §13; spec, Native Agent Model
+-- expect-output:
+--   7
+--   11
+
+type Pair = Pair Int Int
+
+fn :: add pair Pair => Int
+      add pair (Pair a b) =  a + b
+
+fn :: make pair Int => Pair
+      make pair n =  Pair n (n + 1)
+
+fn :: main => ()
+      main =
+        a = agent (add pair)
+        p = make pair 3
+        echo (ask p to a)
+        echo (ask (make pair 5) to a)
+        stop a

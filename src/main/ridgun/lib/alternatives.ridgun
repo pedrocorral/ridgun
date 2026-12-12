@@ -32,6 +32,19 @@
 -- pattern, the last of them without condition: those alternatives are one clause with guards ending in
 -- `| otherwise =>`, and guards cannot fall to the next clause (FR-COMP-038).
 
+import names
+
+-- The names of a clause are sets by name (ADR-0018 note of 1.1.50): a lookup costs the logarithm of
+-- their number, as everywhere in the compiler.
+fn :: name set of [String] (RNameMap Bool) => RNameMap Bool
+      name set of [] acc =  acc
+      name set of (n:ns) acc =  name set of ns (name map put first acc n True)
+
+-- The place of each name in a list, the first place of a name.
+fn :: name places of [String] Int (RNameMap Int) => RNameMap Int
+      name places of [] _ acc =  acc
+      name places of (n:ns) i acc =  name places of ns (i + 1) (name map put first acc n i)
+
 -- What a pattern of the tuple is at one position: a name, `_`, or another pattern (its text, to
 -- tell two patterns apart, and the names it binds).
 type AlternativeSlot = SlotName String | SlotWild | SlotOther String [String]
@@ -101,11 +114,11 @@ fn :: written groups [AlternativeShape] [[ClausePick]] Int [ClauseGroup] => Mayb
 
 -- ── Conditions 1 and 2 ──────────────────────────────────────────────
 
-fn :: elems are params [String] [String] [String] => Bool
+fn :: elems are params (RNameMap Bool) [String] (RNameMap Bool) => Bool
       elems are params _ [] _ =  True
       elems are params params (e:es) seen =
-        | e == "" or e == "_" or (list contains seen e) => False
-        | list contains params e => elems are params params es (seen :: [e])
+        | e == "" or e == "_" or (name map has seen e) => False
+        | name map has params e => elems are params params es (name map put first seen e True)
         | otherwise => False
 
 fn :: slots take all [AlternativeSlot] => Bool
@@ -132,16 +145,16 @@ fn :: slot at [AlternativeSlot] Int => AlternativeSlot
       slot at (_:rest) j =  slot at rest (j - 1)
       slot at [] _ =  SlotWild
 
-fn :: names meet [String] [String] => Bool
+fn :: names meet (RNameMap Bool) [String] => Bool
       names meet _ [] =  False
-      names meet names (n:ns) =  (list contains names n) or (names meet names ns)
+      names meet names (n:ns) =  (name map has names n) or (names meet names ns)
 
-fn :: checked step [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] [String] [String] => Maybe [ClausePick]
+fn :: checked step [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] (RNameMap Bool) [String] => Maybe [ClausePick]
       checked step ps slots ms acc names fresh =
         | names meet names fresh => Nothing
-        | otherwise => checked picks ps slots ms acc (names :: fresh)
+        | otherwise => checked picks ps slots ms acc (name set of fresh names)
 
-fn :: checked picks [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] [String] => Maybe [ClausePick]
+fn :: checked picks [String] [AlternativeSlot] [Maybe ClausePick] [ClausePick] (RNameMap Bool) => Maybe [ClausePick]
       checked picks [] _ [] acc _ =  Some acc
       checked picks (p:ps) slots ((Some k):ms) acc names =
         fresh = (p, k) ->
@@ -160,24 +173,19 @@ fn :: slot pick String Int AlternativeSlot Bool => Maybe ClausePick
       slot pick _ _ (SlotOther _ _) True =  Nothing
       slot pick _ j (SlotOther _ _) False =  Some (PickAlternative j)
 
-fn :: param pick String Int [AlternativeSlot] [String] => Maybe ClausePick
+fn :: param pick String Int [AlternativeSlot] (RNameMap Bool) => Maybe ClausePick
       param pick p j slots free =
         | j < 0 => Some PickParam
-        | otherwise => slot pick p j (slot at slots j) (list contains free p)
+        | otherwise => slot pick p j (slot at slots j) (name map has free p)
 
 -- ── Small helpers ───────────────────────────────────────────────────
 
-fn :: name index [String] String Int => Int
-      name index [] _ _ =  -1
-      name index (n:ns) want i =
-        | n == want => i
-        | otherwise => name index ns want (i + 1)
-
 fn :: alternative picks [String] [String] AlternativeShape => Maybe [ClausePick]
       alternative picks params elems (AlternativeShape slots _ uses) =
-        bound = slots names slots []
-        free = uses filter (u => not (list contains bound u))
-        checked picks params slots (params map (p => param pick p (name index elems p 0) slots free)) [] []
+        bound = name set of (slots names slots []) NameMapEmpty
+        free = name set of (uses filter (u => not (name map has bound u))) NameMapEmpty
+        places = name places of elems 0 NameMapEmpty
+        checked picks params slots (params map (p => param pick p (name map get places p (0 - 1)) slots free)) [] NameMapEmpty
 
 -- ── Conditions 3 and 4 ──────────────────────────────────────────────
 
@@ -192,7 +200,7 @@ fn :: all alternative picks [String] [String] [AlternativeShape] [[ClausePick]] 
 -- For each alternative, what each parameter becomes; Nothing when the alternatives must stay alternatives.
 fn :: alternative clause picks [String] [String] [AlternativeShape] => Maybe [[ClausePick]]
       alternative clause picks params elems alternatives =
-        | (elems are params params elems []) and (last alternative takes all alternatives) => all alternative picks params elems alternatives []
+        | (elems are params (name set of params NameMapEmpty) elems NameMapEmpty) and (last alternative takes all alternatives) => all alternative picks params elems alternatives []
         | otherwise => Nothing
 
 -- The clauses as they are written by hand; Nothing when the alternatives cannot be written so.

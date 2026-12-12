@@ -6,7 +6,7 @@ Source: `src/main/ridgun/lib/typecheck.ridgun` (3004 lines in 1.0.96). It import
 
 Names used in the rows:
 - "type text": a type as a String, as the parser leaves it in `FnDef`, `TypeVariant` and `TypeField`. `parse type str` makes an `RType` from it.
-- `locals`, `fns`: two type environments, lists of `TypeBind name type`. `locals` holds values (variables, constructors without arguments, builtin values); `fns` holds functions, constructors with arguments, field accessors and operators. A lookup walks the list and takes the first entry with the name. In the check of a body (since 1.1.27) the second is `env`, a `TcEnv` of that list and the table of declared types (`env binds`, `env decls`), so every place two types meet (`agree`) reads the table.
+- `locals`, `fns`: two type environments of `TypeBind name type`. `locals` holds values (variables, constructors without arguments, builtin values); `fns` holds functions, constructors with arguments, field accessors and operators. Since 1.1.50 each is a scope by name (`RNameMap [RTypeBind]`, the bindings of a name the last first); a lookup takes the first binding of the name (`scope lookup`). Up to 1.1.49 they were lists that each lookup walked (FINDINGS A144). In the check of a body (since 1.1.27) the second is `env`, a `TcEnv` of that list and the table of declared types (`env binds`, `env decls`), so every place two types meet (`agree`) reads the table.
 - "result pair": `(RType, [RTypeError])` = the type of an expression and the errors found in it. Most `check ...` functions give one.
 - "fact": a `TypeFact "fn|name|K"` entry (since 1.1.27; before it a `TypeError ":tensor-elem:"`). It is not an error: lowering reads it. The checker carries facts with the errors in its result lists; `typecheck program` drops them; `typecheck program all` gives the errors and the facts apart (see "Tensor element facts for lowering").
 - Declared types are `TyCon name [args]` (`Shape` is `TyCon "Shape" []`, `Maybe Int` is `TyCon "Maybe" [Int]`; since 1.1.27, before it a type without parameters was the text `adt:Name|marks`); a constructor two declared types have is `TyOneOf` of both. Internal type names in `TyVar`: `_empty` the element of `[]`; `_any` an unknown element or value; `_seq`, `_out`, `Result`, `Channel`; `?i`, `?r`, `#n`, `?` inside fused expressions.
@@ -62,14 +62,13 @@ Builds the two environments: the declared types, their constructors and field ac
 | `typedef entry name` | 175 | Gives the text before the bar at the given place; the whole text when the place is below 0. | |
 | `qualify declared adt` | 399 | Rewrites a type so that each name of a declared type becomes `TyCon name []`; goes into options, lists, tuples, variadics and functions. A tuple whose first item is a declared type with `\|poly` becomes `TyCon name [its arguments]`; a declared type with `\|poly` written alone is `TyCon name []` (any arguments). | For a name that is a declared type, `lookup declared adt entry`. Up to 1.1.26 a type without parameters became the text `adt:<entry>` with its marks (TASK-0116 step 5). |
 | `qualify declared adt list` | 393 | `qualify declared adt` for each type of a list. | Not a tail call; one signature. |
-| `lookup type bind` | 413 | Looks a name up in an environment; gives (True, type) for the first entry with that name, else (False, `TyInt`). | Walks the list; one string comparison for each entry. `check all functions acc` gives each function short lists (only the names it refers to). |
-| `put type bind` | 419 | Gives the environment with a new entry in front. | `[bind] :: env`: when the caller still holds `env` (as the checks of blocks, `with` and where-blocks do), the whole list is copied (see docs/etc/lists_and_concatenation.md). |
+| `lookup type bind` | 710 | The first entry of a list of bindings that has the name: (True, type), else (False, `TyInt`). Since 1.1.50 the list is the bindings of one name in a scope (`scope lookup`, `env binds of`). | Walks the bindings of one name. |
+| `put type bind` | 718 | Gives the scope with a binding of the name in front of the bindings it had (`tbind map add`). | A put in a map by name (ADR-0018 note of 1.1.50); up to 1.1.49 `[bind] :: env` in front of a list that every lookup walked (FINDINGS A144). |
 | `join ctor types` | 425 | The type of a constructor that two declared types have: two different `TyCon n []` give `TyOneOf` of both; a `TyOneOf` takes one more type it does not hold; else the first type. | Took the place of `join adt ret ty` in 1.1.27, which joined two `adt:` texts with `\|` (ADR-0029 point 7). |
-| `put ctor local bind` | 443 | Binds a constructor without arguments in `locals`. `seen` is the set of the names bound in `locals`. A name of the set: the new type is joined to the old one (`lookup type bind`, `put ctor local step`). A new name: bound with `put type bind`. | One search in the set; a walk of `locals` only for a name bound before (docs/compiler/FINDINGS.md, B25). |
-| `type bind names` | 527 | Adds the name of every bind of an environment to a set. | Tail call. |
+| `put ctor local bind` | 752 | Binds a constructor without arguments in `locals`: a name bound already joins the new type to the old one (`scope lookup`, `put ctor local step`). Up to 1.1.49 a set `seen` beside the list kept the new names from walking it (FINDINGS B25); the scope is a map now. | One lookup and one put. |
 | `put ctor local step` | 434 | Does the bind of `put ctor local bind` from the result of its lookup. | |
-| `register variants` | 450 | For each variant of a type (a member, `TypeMember`, binds nothing: ADR-0039): without arguments, binds each spelling of the constructor (`ctor spellings`: `Ctor` and `Type.Ctor`) in `locals` and adds it to the set `seen` (`put ctor local binds`); with arguments, binds each spelling in `fns` as a function from the argument types to the type (`put ctor fn binds`). Gives (locals, fns, seen). | Tail call. |
-| `put ctor local binds` | 518 | Binds each spelling of a constructor without fields as a value of the type, and adds it to `seen`. | |
+| `register variants` | 755 | For each variant of a type (a member, `TypeMember`, binds nothing: ADR-0039): without arguments, binds each spelling of the constructor (`ctor spellings`: `Ctor` and `Type.Ctor`) in `locals` (`put ctor local binds`); with arguments, in `fns` as a function. Both are scopes by name since 1.1.50. |  |
+| `put ctor local binds` | 766 | Binds each spelling of a constructor without fields as a value of the type. |  |
 | `put ctor fn binds` | 523 | Binds each spelling of a constructor with fields as a function. | |
 | `collect field types` | 464 | Gives the qualified type of each record field. | Not a tail call; the fields of one record. |
 | `register field accessors` | 486 | For each record field: binds its name in `fns` as a function from the record to the field type. | Tail call. |
@@ -81,7 +80,7 @@ Builds the two environments: the declared types, their constructors and field ac
 | `register typedef list cont` | 517 | Goes on with the next declarations from a (locals, fns, seen) triple. | |
 | `rev type binds` | 755 | Reverses a list of binds onto `acc`. | Tail call. |
 | `register fndef sigs acc` | 759 | For each function: parses and qualifies its parameter and return type texts and keeps `TypeBind name (TyFun params ret)`. | Tail call over all the functions of the program; `[bind] :: acc` on the carried accumulator. |
-| `register fndef sigs` | 766 | Gives `fns0` with the signatures of all functions in front, in source order. | Walks all functions, then one reverse. |
+| `register fndef sigs` | 1093 | Puts the signatures of all functions in front of the bindings of their names in `fns0`, the first function of a name first. | Walks all functions, then puts each. |
 
 ## Pattern Variable Binding (lines 395-503)
 Gives a type to each variable that a pattern of a case binds.
@@ -297,8 +296,7 @@ From line 1589 the section holds other checks: `not`, `with`, einsum and element
 | `any open type` | 2810 | The same for a list of types. | |
 | `fill open` | 2818 | A type with each open part taken from a second type of the same form, where that one knows it (not `_any`); the other parts stay. | Keeps the dimensions of tensors and the choices of `TyOneOf`, which the walk does not hold. |
 | `fill open list` | 2834 | The same item by item. | |
-| `type bind key` | 2838 | The name of a bind. | |
-| `body look` | 2842 | `look` of a walk in a body: the binds of the name in the locals, then in the signatures of the environment, for a number of arguments (`infer pick`). | Filters both lists for each name the walk meets. |
+| `body look` | 3456 | `look` of a walk in a body: the bindings of the name in the locals, else in the signatures of the environment, for a number of arguments (`infer pick`). | Two lookups by name. |
 | `walked local type` | 2846 | Walks the statements after a binding with its name an unknown, settles the solution, and gives the solved type of the name. | |
 | `learned type` | 2853 | The type the checker gives `v = e` (and `mut v = e`): the type of `e`, its open parts filled with what the statements after it need of `v` (ADR-0029 point 3, TASK-0116 step 5 part 4): `acc = []` followed by `acc :: [1]` makes `acc` a `[Int]`, so `acc :: ["x"]` after it does not build. A type without open parts, or no statement after, is kept. | Only bindings with an open type walk, each over the statements after it. Not chosen: one walk of the whole function with each binding found by its place (a binding has no place in the tree). |
 | `check block after expr` | 2859 | Goes on with the rest of the block; the type of the expression is the block's type so far. | |
@@ -317,7 +315,7 @@ The binds by name are an `RNameMap [RTypeBind]` (names.ridgun): a map from a nam
 | `check guard body ty` | 2706 | A body incompatible with the return type: error "guard #i body has type X, expected R". A `Unit` return type accepts every body. | |
 | `check case body ty` | 1395 | A body incompatible with the return type: error "body has type X, expected R". A `Unit` return type accepts every body. | |
 | `pat count` | 1064 | Counts the patterns of a list. | Not a tail call. Same body as `pat list arity` (line 419). |
-| `has type bind` | 1077 | True when an environment holds the name. | Walks the list. |
+| `has type bind` | 1425 | True when a list of bindings holds the name (the bindings of one name, `scope has`). | Walks the bindings of one name. |
 | `strip unimported pat ctor` | 1092 | Removes the prefix `__unimported__.` from a constructor name. | |
 | `is known pat ctor` | 1083 | True for `:tensor-pat:`, `True`, `False`, the primitive type names, and a name bound in `locals` or `fns`; False for an `__unimported__.` name. | |
 | `check pat ctors` | 1097 | Goes through a pattern; a constructor that is not known: error "unknown constructor '<c>' in pattern". A pattern `PatCtor "__syntax_error__"` (a token that cannot start a pattern, `parse pattern`) is said as a syntax error (1.1.37, FINDINGS E22). | Not a tail call. |
@@ -344,13 +342,13 @@ The binds by name are an `RNameMap [RTypeBind]` (names.ridgun): a map from a nam
 | `check sig syntax errs` | 948 | Finds the parser's markers in the parameter and return type texts: `__err_unit_fn_type__` gives "zero-parameter function type in signature uses '(=> Type)', not '(() => Type)'"; `__err_lower_fn_type__` gives "function type in signature must use uppercase type names (e.g. '(Conn => Conn)'), not lowercase lambda parameters". | Not a tail call in the error branches. |
 | `rev type errs` | 162 | Reverses a list of errors onto `acc`. | Tail call. |
 | `tbind map add` | 63 | Adds a bind to the map under its name: reads the list of the name (`name map get`, `[]` for a new name) and puts it back with the bind in front (`name map put`). | Two walks of the map for each bind: one search, one put. |
-| `env binds` | 50 | The signatures of the names a function refers to, from its environment (`TcEnv`). | The checker's environment in the body of a function since 1.1.27 (TASK-0116 step 5): the list of signatures and the table of declarations, so every place two types meet reads the table. |
+| `env binds` | 53 | The signatures of the names a function refers to, a scope by name, from its environment (`TcEnv`). | The checker's environment in the body of a function since 1.1.27 (TASK-0116 step 5): the signatures and the table of declarations, so every place two types meet reads the table. A map by name since 1.1.50 (FINDINGS A144). |
 | `env decls` | 53 | The table of declared types of the environment: for each name, the types it embeds. | |
 | `env tnames` | 56 | The entries of the type names (`typedef name map`), from the environment. | |
 | `env lifted` | 59 | The lifted functions by name with their clauses, from the environment. | The environment holds them since 1.1.27 (`TcProg decls tnames lifted`, made once per program in `typecheck with typedef env`), for the walk of `learned type`. |
 | `tbind map get` | 780 | Gives the list of binds of a name, or `[]` (`name map get`). | One search. |
 | `build tbind map rev` | 66 | Adds each bind of a list to the tree. | Tail call. |
-| `build tbind map` | 770 | Builds the tree of an environment. The list is reversed first, so the binds of one name keep the order of the environment. | Walks the environment twice (reverse, insert). |
+| `build tbind map` | 1097 | A scope of a list of bindings, the first of a name first (the list is reversed, then each is put in front). | Walks the list twice. |
 | `tc fst set` | 983 | Gives the set of a (set, list) pair. | |
 | `tc snd list` | 962 | Gives the list of a (set, list) pair. | |
 | `tc add ref` | 986 | Adds a name to the set and to the list when it is new; `""` is not added. | `[s] :: acc` on the carried list. |
@@ -361,7 +359,7 @@ The binds by name are an `RNameMap [RTypeBind]` (names.ridgun): a map from a nam
 | `tc refs expr list` | 1019 | `tc refs expr` over a list. | Tail call. |
 | `tc refs guard list` | 1043 | `tc refs expr` over the conditions and bodies of guards. | |
 | `tc refs cases` | 1050 | Collects the names in the patterns, guards and bodies of all cases of a function. | Walks the whole function. |
-| `collect fns for refs` | 1058 | For each referred name: joins its binds from the tree in front of `acc` (up to 1.1.23, for a lambda name also its `:lamret:` and `:lamval:` binds). | `xs :: acc` for each name, with `xs` a list the tree holds. Whether that copies `acc` each time is the runtime rule of docs/etc/lists_and_concatenation.md; it was not measured for this reference. |
+| `scope of refs` | 1406 | The bindings of the names a function refers to, from the bindings of the program: a scope by name. Up to 1.1.49 `collect fns for refs`, a list of them that every lookup walked (FINDINGS A144). | One get and one put for each name. |
 | `resolve fn ret ty` | 783 | Parses and qualifies a return type text. | |
 | `check all functions acc` | 3076 | For each function: `check one function` with the type of its signature; keeps the errors. | Tail call over all the functions of the program. Each function is walked twice (names, then check). One reverse at the end. |
 | `check one function` | 3070 | The check of one function against a given type of result: signature markers, its types, the names it refers to, its two short environments, its cases. `check all functions acc` gives it the type of the signature. Its part after the signature is `check function typed` (1.1.24), which `check lifted functions` calls with a solved signature. | Since 1.1.21, taken out of `check all functions acc`. |
@@ -391,7 +389,7 @@ The binds by name are an `RNameMap [RTypeBind]` (names.ridgun): a map from a nam
 | `check duplicate fndefs acc` | 533 | Comment: the declarations of the program. A signature with no clause: error "'<name>' is declared with its signature but has no clause" (FINDINGS A75). A function name seen before: error "duplicate function definition '<name>'; function is already defined". The names `__unresolved_import__` and `__syntax_error__` are skipped. | Tail call over all functions; a string set for the names. |
 | `pure form names` | 96 | The internal forms that only give a value (ADR-0033 rule 3); the built-ins of that kind are in the registry (`pure builtin names`). | |
 | `check duplicate fndefs` | 547 | Gives the duplicate errors of all functions, in order. | |
-| `typecheck with typedef env` | 3185 | (The errors of lifted functions are said in the function that holds them, `errors in holders`.) With the registered types: duplicates; the signatures of all functions; the maps of binds of `locals` and of the functions (`build tbind map`); the walk of each function that calls a lifted one (`infer lifted acc`, 1.1.24), whose solved signatures replace those of the lifted functions in the map (`put lifted binds`); the check of all functions except the lifted ones (`check all functions acc` with the two maps), then the lifted functions (`check lifted functions`); the analyzer's errors. Gives duplicates, then type errors and facts (the errors of the walk inside lifted clauses after those of the ordinary functions), then analyzer errors. Up to 1.1.23: `:lamret:` and `:lamval:` binds, then the lifted functions in the order of their numbers with the types their calls gave as `:lamargs:` facts. | Walks all the functions of the program four times here (duplicates, signatures, lambdas, check); `analyze program errors` walks them more times. Each map is built once. |
+| `typecheck with typedef env` | 3897 | (The errors of lifted functions are said in the function that holds them, `errors in holders`.) With the scopes of the registered types (`locals` and the functions, maps by name since 1.1.50): duplicates; the signatures of all functions; the lambdas typed by the walk; the check of every function; the analyzer; `idem ::`; the signatures and type declarations. | The table of the constructors of each type (`ctor args of types`) is made once here. |
 | `lambda holders` | 3162 | For each lifted function (`__rg_lambda_<k>`), the function whose clauses name it (`tc refs cases`). | One walk of the clauses of each function. |
 | `holders of refs` | 3167 | Adds the lifted names among the references of one function, held by it. | |
 | `program holder` | 3174 | The function of the program that holds a lifted one, up through the lifted ones it is nested in; a bound on the steps. | |
@@ -461,9 +459,9 @@ From line 2612 the section also holds: the facts for shown tensors and packed re
 | `msg copy errs` | 2076 | When the message's type can hold a tensor: `msg tensor copy errs`. Else nothing. | |
 | `msg tensor copy errs` | 2066 | A tensor variable: its element fact. A tuple: each item. A tensor literal: nothing. A call that returns a tensor: the fact `fn\|()f\|K` (nothing for an internal `:` name or `tensor_from_list`). Any other expression: error "a message of type T holds a tensor that the receiver would share; send a tensor variable, a function result or a tuple of them, so that the tensor is copied". | |
 | `msg copy errs list` | 2062 | `msg copy errs` for each item of a tuple message. | Not a tail call. |
-| `ty has tensor` | 2052 | True when a value of the type can hold a tensor: directly, in a list or a tuple, in the arguments of a `TyCon`, or in a field of a declared type or record (found through its constructors). `seen` stops the search on a type already visited. | |
-| `tys have tensor` | 2037 | True when one type of a list can hold a tensor. | |
-| `adt has tensor` | 2043 | Looks in the list of signatures for the constructors (upper-case base name) that return the named type (a `TyCon`); True when one of their argument types can hold a tensor. | Walks the list once for each declared type the search meets. |
+| `ty has tensor` | 2643 | True when a value of the type can hold a tensor: directly, in a list or a tuple, in the arguments of a `TyCon`, or in a field of a declared type or record, found through the constructors its declaration gives it (`env ctor args`). Up to 1.1.49 through the signatures of the names the function uses, so a function that did not name the constructor sent the tensor (FINDINGS A149). `seen` (a set) stops the search on a type already visited. |  |
+| `tys have tensor` | 2628 | True when one type of a list can hold a tensor. |  |
+| `ctor args have tensor` | 2634 | True when the arguments of one constructor of a type can hold a tensor. Up to 1.1.49 `adt has tensor`, a walk of the signatures of the function (FINDINGS A149). | |
 | `with show tensor facts` | 1447 | Adds the facts of the shown tensors to a result pair. The comment: `echo` and string interpolation show a numeric tensor with its element type (FR-COMP-020 §10); each shown tensor gets a `:show` fact (so the show helpers are kept) and, for a call, the `()f` fact of its result. | |
 | `show tensor facts` | 1439 | `show tensor fact` for each shown expression with its type. | Not a tail call. |
 | `show tensor fact` | 1431 | A packed tensor that lowering cannot see (`u8 visible`): the error of `u8 use errs`. A call that gives a tensor: the facts `fn\|:show\|K` and `fn\|()f\|K`. Another tensor: `fn\|:show\|K`. Not a tensor: nothing. | |
@@ -621,3 +619,15 @@ Functions documented: 470
 
 ## The names before 1.1.0 (FR-COMP-038)
 `None` as a value, a call or a pattern, when the program declares no constructor of that name, gives `old none message`: write `Nothing`, and the type `Option` is `Maybe`. The built-in optional type is `Maybe` (type text `"Maybe " + inner`, cut with `str slice … 6`), with `Nothing` and `Some`.
+
+## Scopes are maps by name (ADR-0018 note of 1.1.50, FINDINGS A144, A149)
+The locals of a function, the signatures of the names it uses, the type variables of a call and the bindings of the program while its types are registered are each an `RNameMap [RTypeBind]`: for each name its bindings, the last first, so the first binding of a name is the one the walk of a list found up to 1.1.49. A lookup costs the logarithm of the number of names; a function that named n things cost n times n (1600 declared types named by one function: 1 416 ms to check with 1.1.49, 283 ms with 1.1.50). What a declared type holds is a table of the program, not of a function (`ctor args of types`, A149).
+
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `scope lookup` | 721 | The first binding of a name in a scope, as `lookup type bind` gives it. |  |
+| `scope has` | 724 | True when a scope binds the name. |  |
+| `env binds of` | 728 | The signatures of one name the function refers to. |  |
+| `env ctor args` | 75 | The argument types of the constructors of each declared type, from the table of the program. |  |
+| `ctor args of types` | 80 | The table: for each declared type, the argument types of each of its constructors, from the bindings of the program (a walk of the map). | Once per program. |
+| `ctor args of binds` | 84 | Adds the constructors among the bindings of one name (upper-case base name, a function that gives a `TyCon`). |  |

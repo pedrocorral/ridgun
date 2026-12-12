@@ -50,3 +50,21 @@ Why not option 4: no evidence that it pays for a second structure with a rule of
 - Speed against 1.0.79 on `test_db`: parse 1.51 to 1.48 s, typecheck the same, lower 1.45 to 1.41 s. The gain is the guarantee and 77 lines fewer, not the time.
 - A walk of a set of names is in the order of the texts. Code that needs the order of the program must keep that order itself (as `arities for wset` does with the place of each entry).
 - Requirements to update: none (no behaviour of the language changes). Docs: `docs/compiler/names.md` and the rows of the functions that changed.
+
+## Notes
+- 1.1.50 (2026-12-12, FINDINGS A144): the decision covers every collection the compiler asks by name
+  whose size the program sets, not only the nine trees of 1.0.80. Up to 1.1.49 the scopes of the
+  checker stayed lists: the signatures of the names a function uses, its locals, the bindings of the
+  program while its types are registered. So were many sets of names of the other passes (the names
+  of a block, the names seen, the names to keep). A lookup walked the list, and a function that names
+  n things cost n times n: 1600 types matched by one function took 2 984 ms to check, 800 took 675 ms.
+  The rule, as written in the decision: a set or a map by name is an `RNameMap` (a set is
+  `RNameMap Bool`). A list stays only where it is walked in order and never asked by name. A literal
+  list written in the compiler (keywords, character codes) is a constant of the compiler, not a table
+  of the program, and stays. A scope keeps for each name its bindings, the last first, so the first
+  binding of a name is the one a list walk found before. A table that a pass needs in the order of the
+  program keeps that order beside the map (as `arities for wset` does).
+  Not chosen: keeping the lists and making only the slow functions use maps. The cost is in the shape,
+  not in a function: each list asked by name grows with some part of the program, and the next program
+  with a large block or many types would find the next one.
+

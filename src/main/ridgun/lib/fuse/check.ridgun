@@ -3,6 +3,7 @@
 -- feature in one module, with one file for each phase. The entry file is lib/fuse/mod.ridgun.
 
 import ast
+import names
 import typecheck
 
 module :: fuse
@@ -297,9 +298,9 @@ fn :: fuse check [RFuseTok] ([RType], [RTypeError]) String => RType [RTypeError]
 fn :: fuse is local (Bool, RType) => Bool
       fuse is local (found, _) =  found
 
-fn :: fuse fn leaf facts walk [RExpr] [RType] String [RTypeBind] [RTypeError] => [RTypeError]
+fn :: fuse fn leaf facts walk [RExpr] [RType] String (RNameMap [RTypeBind]) [RTypeError] => [RTypeError]
       fuse fn leaf facts walk (v2:ls) (t:ts) fn_name locals acc =  v2 ->
-        | EVar v and (is packed tensor t) and not (fuse is local (lookup type bind locals v)) => fuse fn leaf facts walk ls ts fn_name locals (acc :: (tensor elem info fn_name ("()" + v) t))
+        | EVar v and (is packed tensor t) and not (fuse is local (scope lookup locals v)) => fuse fn leaf facts walk ls ts fn_name locals (acc :: (tensor elem info fn_name ("()" + v) t))
         | otherwise => fuse fn leaf facts walk ls ts fn_name locals acc
       fuse fn leaf facts walk _ _ _ _ acc =  acc
 
@@ -313,5 +314,5 @@ fn :: fuse fn leaf facts walk [RExpr] [RType] String [RTypeBind] [RTypeError] =>
 -- call (`()seed`), which says of what its elements are. Without it the loop read the tensor
 -- as whole numbers of 64 bits: the LLVM back end did not build the program, the others gave
 -- wrong elements (up to 1.0.91; FINDINGS A48, A49).
-fn :: fuse fn leaf facts [RExpr] String [RTypeBind] ([RType], [RTypeError]) [RTypeError] => [RType] [RTypeError]
+fn :: fuse fn leaf facts [RExpr] String (RNameMap [RTypeBind]) ([RType], [RTypeError]) [RTypeError] => [RType] [RTypeError]
       fuse fn leaf facts leaves fn_name locals (tys, errs) acc =  (tys, errs :: (fuse fn leaf facts walk leaves tys fn_name locals acc))

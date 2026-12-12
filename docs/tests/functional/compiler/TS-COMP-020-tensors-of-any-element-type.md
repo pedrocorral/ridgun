@@ -42,6 +42,7 @@ automated_in:
   - tests/cases/tensors/tensor_literal_of_strings_fails.ridgun
   - tests/cases/tensors/tensor_sent_to_agent_is_copied.ridgun
   - tests/cases/tensors/tensor_with_wrong_value_type_fails.ridgun
+  - tests/cases/tensors/a_message_whose_type_holds_a_tensor_is_refused_when_the_sender_does_not_name_its_constructor.ridgun
 ---
 # TS-COMP-020 — Tensors of any element type
 
@@ -134,3 +135,9 @@ Each case expects `runtime error: tensor index out of range` and exit status 1.
 
 ## Tests without a marker that belong here
 none
+
+## What a type holds is read from its declaration (1.1.50, FINDINGS A149)
+| Test | What it checks |
+|---|---|
+| `tensors/a_message_whose_type_holds_a_tensor_is_refused_when_the_sender_does_not_name_its_constructor` | A `Board` made by another function, and a `Wrap` whose field is a `Board`, sent to an agent are refused as a `Board` built in place is; up to 1.1.49 both built (errors, context). |
+| `agents/a_message_of_a_declared_type_made_elsewhere_reaches_the_agent` (TS-COMP-009) | A message of a type without a tensor made elsewhere is sent and answered on both back ends (result, neighbours, targets). |

@@ -1,0 +1,42 @@
+-- @tests TS-COMP-042
+-- aspect: result, context
+-- case: the scopes of the checker are maps by name and give the binding a list gave, the last first: a parameter named as a function hides it in its body, a lambda's parameter hides a local of the same name, and a constructor two types have (`Red` of `Light` and of `Paint`) is taken by the type each use needs
+-- source: ADR-0018 note of 1.1.50, FINDINGS A144; ADR-0031 rule 1 (the inner scope hides the outer one, FINDINGS E5); ADR-0029 point 7
+-- expect-output:
+--   6
+--   11
+--   light red
+--   paint red
+--   105
+--   1
+--   2
+
+type Light = Red | Green
+type Paint = Red | Blue
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+fn :: light name Light => String
+      light name Red =  "light red"
+      light name Green =  "green"
+
+fn :: paint name Paint => String
+      paint name Red =  "paint red"
+      paint name Blue =  "blue"
+
+fn :: shadow Int => Int
+      shadow twice =  twice + 1
+
+fn :: main => ()
+      main =
+        echo (twice 3)
+        echo (shadow 10)
+        echo (light name Red)
+        echo (paint name Red)
+        x = 1
+        f = (x => x + 100)
+        echo (f 5)
+        echo x
+        x2 = x + 1
+        echo x2

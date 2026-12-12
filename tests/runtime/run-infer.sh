@@ -15,6 +15,9 @@
 #     function and once per lifted function; measured 2026-12-08: 128 and 245 ms with 1.1.24,
 #     393 and 1 435 ms with 1.1.23, whose ordering of the lifted functions was quadratic);
 #   - memory: the build of the 1600 stays under 1 GB of peak resident memory.
+# The scopes of the checker (ADR-0018 note of 1.1.50, FINDINGS A144):
+#   - speed: n declared types named by one function: 1600 take less than 3 times the check of 800;
+#   - memory: the build of the 1600 types stays under 1 GB of peak resident memory; it prints its sum.
 # Run from the repository root:  sh tests/runtime/run-infer.sh     RIDGUNC=/path/to/ridgunc
 set -u
 ulimit -v 6000000
@@ -102,6 +105,46 @@ wait "$pid"
 if [ "$top" -gt 0 ] && [ "$top" -le 1048576 ]; then ok "the build of 1600 functions with lifted alternatives: peak $top KB (at most 1048576)"; else bad "the build of 1600: peak $top KB (at most 1048576)"; fi
 out=$(timeout 30 "$tmp/n1600/p2" 2>&1)
 [ "$out" = "[z, n0]" ] && ok "the 1600 run" || bad "the 1600 printed: $out"
+
+# ── the scopes of the checker: speed and memory (ADR-0018 note of 1.1.50, FINDINGS A144) ──
+# n declared types, each matched by one function, and one function that names them all: the
+# signatures of the names a function uses and its locals are maps by name, so the check grows about
+# linearly. Up to 1.1.49 they were lists that each lookup walked (2026-12-12: 800 types 363 ms,
+# 1600 types 1 416 ms; with 1.1.50, 130 and 283 ms).
+gen_types() {
+  i=1
+  while [ "$i" -le "$1" ]; do
+    printf 'type T%d = A%d Int | B%d\n\nfn :: f%d T%d => Int\n      f%d (A%d x) =  x + %d\n      f%d B%d =  0\n\n' "$i" "$i" "$i" "$i" "$i" "$i" "$i" "$i" "$i" "$i"
+    i=$((i + 1))
+  done
+  printf 'fn :: total => Int\n      total =  0'
+  i=1
+  while [ "$i" -le "$1" ]; do printf ' + (f%d (A%d 1))' "$i" "$i"; i=$((i + 1)); done
+  printf '\n\nfn :: main => ()\n      main =  echo total\n'
+}
+check_types_ms() {
+  mkdir -p "$tmp/types$1"
+  gen_types "$1" > "$tmp/types$1/main.ridgun"
+  (cd "$tmp/types$1" && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build main.ridgun -o p --quiet --timings 2>&1 | grep 'typecheck' | grep -o '[0-9]* ms' | grep -o '[0-9]*')
+}
+u4=$(check_types_ms 800); u8=$(check_types_ms 1600)
+case "$u4$u8" in ''|*[!0-9]*) bad "no time of the check of declared types (800: $u4, 1600: $u8)" ;;
+  *) if [ "$u8" -lt $((3 * u4 + 30)) ]; then ok "the check of 1600 declared types named by one function: $u8 ms, of 800: $u4 ms"; else bad "the check of declared types grows faster than linear: 800 $u4 ms, 1600 $u8 ms"; fi ;;
+esac
+out=$(timeout 30 "$tmp/types1600/p" 2>&1)
+[ "$out" = "1282400" ] && ok "the program of 1600 declared types prints 1282400" || bad "the program of 1600 declared types printed: $out"
+(cd "$tmp/types1600" && RIDGUN_NO_CACHE=1 timeout 600 "$ridgunc" build main.ridgun -o p3 --quiet > /dev/null 2>&1) &
+pid=$!
+top=0
+while kill -0 "$pid" 2> /dev/null; do
+  for p in $pid $(pgrep -P "$pid" 2> /dev/null); do
+    v=$(awk '/VmHWM/{print $2}' "/proc/$p/status" 2> /dev/null)
+    case $v in ''|*[!0-9]*) ;; *) [ "$v" -gt "$top" ] && top=$v ;; esac
+  done
+  sleep 0.02
+done
+wait "$pid"
+if [ "$top" -gt 0 ] && [ "$top" -le 1048576 ]; then ok "the build of 1600 declared types: peak $top KB (at most 1048576)"; else bad "the build of 1600 declared types: peak $top KB (at most 1048576)"; fi
 
 [ "$failed" -eq 0 ] && echo "the module infer holds"
 exit $failed

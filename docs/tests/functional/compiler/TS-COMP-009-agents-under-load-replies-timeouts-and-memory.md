@@ -36,6 +36,7 @@ automated_in:
   - tests/cases/removed/global_declaration_fails.ridgun
   - tests/cases/removed/spawn_fails.ridgun
   - tests/runtime/run-threads.sh
+  - tests/cases/agents/a_message_of_a_declared_type_made_elsewhere_reaches_the_agent.ridgun
 ---
 # TS-COMP-009 — Agents under load: replies, timeouts and memory
 
@@ -102,3 +103,6 @@ These files proved a criterion of this TS, or a point of its requirement, and ca
 - `tests/cases/agents/use_after_chan_send_fails.ridgun`, `tests/cases/agents/use_after_send_in_guard_branch_fails.ridgun`, `tests/cases/agents/send_in_one_guard_branch_use_in_another.ridgun` → FR-COMP-009 statement point 7. Their `source:` lines name no requirement.
 - `tests/cases/functions/function_value_with_list_argument.ridgun` names FR-COMP-001 and FR-COMP-009; it is listed under TS-COMP-001.
 - `tests/cases/functions/syscall_variadic_padding_and_agent_dce.ridgun` names FR-COMP-007 and FR-COMP-009; it is listed under TS-COMP-005.
+
+## A message of a declared type made elsewhere (1.1.50, FINDINGS A149)
+`agents/a_message_of_a_declared_type_made_elsewhere_reaches_the_agent`: a `Pair` made by another function, whose constructor `main` does not name, is sent to an agent and answered (7, 11) on both back ends. The check of tensors in messages reads the declaration of the type (TS-COMP-020).

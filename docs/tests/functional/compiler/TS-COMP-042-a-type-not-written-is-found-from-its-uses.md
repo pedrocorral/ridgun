@@ -8,6 +8,7 @@ automated_in:
   - tests/cases/type-inference/
   - src/test/ridgun/test infer.ridgun
   - tests/runtime/run-infer.sh
+  - tests/cases/type-inference/a_scope_gives_the_last_binding_of_a_name.ridgun
 ---
 # TS-COMP-042 — Types not written are found from their uses
 
@@ -37,3 +38,11 @@ Each case of `tests/cases/type-inference/` is one program with its expected outp
 - high: the occurs check; `map (x => x > 1) [1, 2, 3]` gives `[Bool]`; a function that gives a function; the text of a type with arguments.
 - order and speed: 2 001 unknowns made one forward and backward, all Int; the whole run 22 ms (union by rank; 1.7 s without it).
 - `tests/runtime/run-infer.sh`: the unit checks on LLVM and on the pure x86-64 encoder; their peak memory under 64 MB (6.5 MB measured); without `import infer` its names are not seen. Since 1.1.24 also the walk: a program of alternatives and lambdas prints the same on both targets; the check of 1 600 functions with lifted alternatives takes less than 3 times that of 800 (245 and 128 ms); that build stays under 1 GB (85 MB measured).
+
+## Scopes as maps by name (1.1.50, ADR-0018 note, FINDINGS A144)
+| Test | What it checks |
+|---|---|
+| `type-inference/a_scope_gives_the_last_binding_of_a_name` | The scopes, now maps by name, give the binding the lists gave: a parameter named as a function hides it, a lambda's parameter hides a local, a constructor of two types is taken by the type its use needs (result, context). |
+| `tests/runtime/run-infer.sh` (the scopes of the checker) | 1600 declared types named by one function check in less than 3 times the check of 800 (1.1.49: 363 and 1 416 ms; 1.1.50: 130 and 283 ms); the build of the 1600 stays under 1 GB and prints 1282400 (speed, memory, result). |
+
+Not covered: a block of many statements (the names of the block, `immuts`/`muts`, are lists up to the next step of the note).
