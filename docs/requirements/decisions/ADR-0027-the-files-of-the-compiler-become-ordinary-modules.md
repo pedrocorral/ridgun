@@ -8,7 +8,7 @@ affects:
   - FR-COMP-012
   - FR-TOOL-005
   - ADR-0026
-  - src/main/ridgun/lib/parser.ridgun
+  - src/main/ridgun/lib/front/read/parser.ridgun
   - every file of src/main/ridgun/lib/ that is in the fixed list
 ---
 # ADR-0027 — The files of the compiler become ordinary modules; the fixed list ends

@@ -1,0 +1,110 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/out/emit.ridgun
+-- Library (.ridgunlib / .so) and executable emission for each target (phases 12-13).
+-- Split from `compiler.ridgun` (module `compiler`) by phase.
+-- ============================================================
+
+import common.ast
+
+import front.read.lexer
+
+import front.read.parser
+
+import front.check.analyzer
+
+import front.check.typecheck
+
+import common.names
+
+import common.builtins
+
+import common.target
+
+import back.out.elf64
+
+import back.gen.x86_64
+
+import back.gen.arm64
+
+import back.gen.llvm
+
+import common.timing
+
+import back.out.macho64
+
+import back.out.pe64
+
+import back.gen.wasm32
+
+import back.gen.wasm
+
+import middle.opt.fuse
+
+import middle.lower.compiler
+
+import back.gen.cpuops
+
+import middle.opt.moves
+
+module :: emit
+
+-- ── Library (.ridgunlib / .so) & ELF64 Emission ─
+
+fn :: join summaries [String] => String
+      join summaries []       =  ""
+      join summaries (s:ss)   =  "-- SUMMARY: {s}\n" + (join summaries ss)
+
+-- A bundle holds each file of the library once, as written (`-- RIDGUNLIB2`, ADR-0036 point 2,
+-- `bundle v2 text`): the files no library brought, the file built first. Up to 1.1.39 it held the
+-- text of the library as the loader pasted it, with marker lines (`-- RIDGUNLIB1`), which the loader
+-- still reads.
+fn :: emit rglib payload RProgram String [RgFile]  => String
+      emit rglib payload prog root own =
+        prog -> count fn defs -> fn_count
+        prog -> count type defs -> ty_count
+        prog -> analyze rprogram -> join summaries -> summaries
+        bundle v2 text "-- RIDGUNLIB2\n-- SELF_HOSTED_COMPILER: ridgunc\n-- FUNCTIONS: {fn_count}\n-- TYPES: {ty_count}\n{summaries}" root own
+
+fn :: emit rglib after check RProgram String [RgFile] String [RTypeError] => Int
+      emit rglib after check prog root own output_path [] =
+        | ((count fn defs prog) == 0) and ((count type defs prog) == 0) =>
+          echo "[ridgunc build --lib] Error: no functions or types found in source"
+          1
+        | otherwise =>
+          prog -> emit rglib payload root own -> write file output_path _
+          0
+      emit rglib after check _ _ _ _ errs =
+        echo (format type errors errs)
+        1
+
+fn :: emit rglib file loaded String String [RgFile] => Int
+      emit rglib file loaded input_path _ [] =
+        echo "[ridgunc build --lib] Error: empty or missing source file: {input_path}"
+        1
+      emit rglib file loaded input_path output_path rgfs =
+        rgfs -> graph program placed -> typecheck program -> errs
+        own = program files rgfs
+        emit rglib after check (graph program own) input_path own output_path errs
+
+fn :: emit rglib file String     String      => Int
+      emit rglib file input_path output_path =  emit rglib file loaded input_path output_path (load program input_path)
+
+-- The functions of the program by their name, for the code of the processor operations and the
+-- idem functions: the first function of a name, the one a walk of the list found (ADR-0018). Up to
+-- 1.1.50 each question walked the list of all the functions (FINDINGS A144).
+fn :: cpu fn map [RFnDef] (RNameMap RFnDef) => RNameMap RFnDef
+      cpu fn map [] acc =  acc
+      cpu fn map (f:fs) acc =  cpu fn map fs (name map put first acc (cpu fn def name f) f)
+
+fn :: cpu has fn (RNameMap RFnDef) String => Bool
+      cpu has fn fm target =  name map has fm target
+
+fn :: cpu variant name String Int => String
+      cpu variant name n k =  n + "_cpuvariant_v" + (int to str k)
+
+-- How many variants an operation has.
+fn :: cpu variant total (RNameMap RFnDef) String Int => Int
+      cpu variant total fns name k =
+        | cpu has fn fns (cpu variant name name (k + 1)) => cpu variant total fns name (k + 1)
+        | otherwise => k
+

@@ -10,13 +10,13 @@ The page uses only readable sources: Ridgun source, comments, LLVM IR text in `l
 
 | Short name | Path |
 |---|---|
-| `x86_64.ridgun` | `src/main/ridgun/lib/x86_64.ridgun` (x86-64 encoder and runtime image) |
-| `llvm.ridgun` | `src/main/ridgun/lib/llvm.ridgun` (LLVM IR backend) |
-| `elf64.ridgun` | `src/main/ridgun/lib/elf64.ridgun` (NIR types, ELF image) |
-| `compiler.ridgun` | `src/main/ridgun/lib/compiler.ridgun` (lowering to NIR) |
-| `arm64.ridgun` | `src/main/ridgun/lib/arm64.ridgun` (ARM64 encoder) |
-| `wasm.ridgun@HEAD` | `src/main/ridgun/lib/wasm.ridgun` as committed at `58b9b5b` (the working copy is being rewritten; its lines differ) |
-| `parser.ridgun` | `src/main/ridgun/lib/parser.ridgun` |
+| `x86_64.ridgun` | `src/main/ridgun/lib/back/gen/x86_64.ridgun` (x86-64 encoder and runtime image) |
+| `llvm.ridgun` | `src/main/ridgun/lib/back/gen/llvm.ridgun` (LLVM IR backend) |
+| `elf64.ridgun` | `src/main/ridgun/lib/back/out/elf64.ridgun` (NIR types, ELF image) |
+| `compiler.ridgun` | `src/main/ridgun/lib/middle/lower/compiler.ridgun` (lowering to NIR) |
+| `arm64.ridgun` | `src/main/ridgun/lib/back/gen/arm64.ridgun` (ARM64 encoder) |
+| `wasm.ridgun@HEAD` | `src/main/ridgun/lib/back/gen/wasm.ridgun` as committed at `58b9b5b` (the working copy is being rewritten; its lines differ) |
+| `parser.ridgun` | `src/main/ridgun/lib/front/read/parser.ridgun` |
 | `runtime_ext.md` | `docs/etc/runtime_ext.md` (runtime extension `rtx.c`, ids >= 100) |
 | `runtime_windows.md` | `docs/etc/runtime_windows.md` |
 | `gentensor.md` | `docs/etc/gentensor.md` |

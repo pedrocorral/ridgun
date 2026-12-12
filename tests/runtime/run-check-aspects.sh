@@ -15,7 +15,7 @@ mkdir -p "$work" || exit 2
 git -c safe.directory='*' clone -q --local --no-hardlinks "$here" "$work/repo" || exit 2
 cd "$work/repo" || exit 2
 cp "$here/tests/check-aspects.sh" tests/check-aspects.sh
-f=src/main/ridgun/lib/names.ridgun
+f=src/main/ridgun/lib/common/names.ridgun
 fails=0
 say() { echo "$1"; case $1 in FAIL*) fails=$((fails + 1)) ;; esac; }
 

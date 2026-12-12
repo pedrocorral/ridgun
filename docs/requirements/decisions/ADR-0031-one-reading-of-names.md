@@ -5,7 +5,7 @@ status: accepted
 date: 2026-12-08
 supersedes: []
 affects:
-  - src/main/ridgun/lib/parser.ridgun (the module pass `resolve scoped state`, the normalization `normalize fns`, `finish op header`)
+  - src/main/ridgun/lib/front/read/parser.ridgun (the module pass `resolve scoped state`, the normalization `normalize fns`, `finish op header`)
   - docs/lang/spec.md (natural-language names, operators)
   - FR-COMP-005 (point 5: names of several words)
   - FR-COMP-012 (point 3: names by tiers)

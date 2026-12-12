@@ -48,5 +48,5 @@ Exposing only raw Linux syscall numbers or Linux-specific `O_*` bitflags would b
 - **AC-5 (A user definition shadows a builtin)**: A program that defines `rename path` (returning `Bool`) and `remove file`, calls them and passes `remove file` to `map`, gets its own results on the LLVM and x86-64 backends (`tests/cases/names/user_function_shadows_builtin_of_same_name.ridgun`).
 
 ## Traceability
-- Implemented by: `src/main/ridgun/lib/lexer.ridgun`, `src/main/ridgun/lib/parser.ridgun`, `src/main/ridgun/lib/typecheck.ridgun`, `src/main/ridgun/lib/compiler.ridgun`, `src/main/ridgun/lib/x86_64.ridgun`, `src/main/ridgun/lib/arm64.ridgun`, `src/main/ridgun/lib/formatter.ridgun`, `src/main/ridgun/lib/vm.ridgun`
+- Implemented by: `src/main/ridgun/lib/front/read/lexer.ridgun`, `src/main/ridgun/lib/front/read/parser.ridgun`, `src/main/ridgun/lib/front/check/typecheck.ridgun`, `src/main/ridgun/lib/middle/lower/compiler.ridgun`, `src/main/ridgun/lib/back/gen/x86_64.ridgun`, `src/main/ridgun/lib/back/gen/arm64.ridgun`, `src/main/ridgun/lib/tools/formatter.ridgun`, `src/main/ridgun/lib/vm.ridgun`
 - Tested by: `src/test/ridgun/test lib and plugins.ridgun`

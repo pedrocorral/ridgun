@@ -1,0 +1,15 @@
+-- The module `fuse`: fused loops over tensors (FR-COMP-031). A chain of element-wise operations
+-- on tensors runs as one loop, without a tensor for each step. It is one feature that every phase
+-- of the compiler touches, so it is one module, with one file for each phase (ADR-0026):
+--   code.ridgun   the text of a fused loop, which every phase and every back end reads
+--   parse.ridgun  which expressions and statements become one fused loop
+--   check.ridgun  the types of the tensors of a fused loop
+--   lower.ridgun  the element kinds, the destinations and the moves when it is lowered
+-- `import fuse` brings the four files. The rest of the compiler calls about 25 functions of it.
+
+module :: fuse
+
+import middle.opt.fuse.code
+import middle.opt.fuse.parse
+import middle.opt.fuse.check
+import middle.opt.fuse.lower

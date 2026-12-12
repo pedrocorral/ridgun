@@ -5,12 +5,12 @@ status: accepted
 date: 2026-11-25
 supersedes: []
 affects:
-  - src/main/ridgun/lib/names.ridgun
-  - src/main/ridgun/lib/parser.ridgun
-  - src/main/ridgun/lib/typecheck.ridgun
-  - src/main/ridgun/lib/analyzer.ridgun
-  - src/main/ridgun/lib/compiler.ridgun
-  - src/main/ridgun/lib/llvm.ridgun
+  - src/main/ridgun/lib/common/names.ridgun
+  - src/main/ridgun/lib/front/read/parser.ridgun
+  - src/main/ridgun/lib/front/check/typecheck.ridgun
+  - src/main/ridgun/lib/front/check/analyzer.ridgun
+  - src/main/ridgun/lib/middle/lower/compiler.ridgun
+  - src/main/ridgun/lib/back/gen/llvm.ridgun
   - docs/compiler/names.md
 ---
 # ADR-0018 — Every table of names of the compiler is one map, a level tree in the order of the texts

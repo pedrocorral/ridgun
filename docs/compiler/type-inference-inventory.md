@@ -1,6 +1,6 @@
 # Inventory: the special cases of the type checker (for ADR-0029)
 
-Updated on 2026-12-08 for 1.1.24 (step 2): the rows marked gone. Taken on 2026-12-08 from `src/main/ridgun/lib/typecheck.ridgun` of 1.1.23 (3 347 lines, 446
+Updated on 2026-12-08 for 1.1.24 (step 2): the rows marked gone. Taken on 2026-12-08 from `src/main/ridgun/lib/front/check/typecheck.ridgun` of 1.1.23 (3 347 lines, 446
 functions). Each row is a mechanism that stands where a general rule should be, with the
 functions that use it, and what ADR-0029 puts in its place. The counts are occurrences in the text.
 

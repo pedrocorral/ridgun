@@ -1,4 +1,4 @@
-# src/main/ridgun/lib/structure.ridgun: function reference
+# src/main/ridgun/lib/tools/structure.ridgun: function reference
 
 Written with the source on 2026-11-30 (ridgunc 1.0.100); line numbers taken again and section 8 added with 1.1.16. One row for each function, in source order, with the line of its `fn ::` line in 1.1.51.
 

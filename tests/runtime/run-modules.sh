@@ -835,17 +835,17 @@ refuses "undefined function 'area'"
 # (ADR-0027) there is no list: each is an ordinary module, and each file imports what it uses.
 a53_layout() {
   mkdir -p src/main/ridgun/lib/fz
-  cat > src/main/ridgun/lib/elf64.ridgun <<'EOF'
+  cat > src/main/ridgun/lib/back/out/elf64.ridgun <<'EOF'
 type Shape = Square Int | Round Int
 EOF
-  cat > src/main/ridgun/lib/pe64.ridgun <<'EOF'
+  cat > src/main/ridgun/lib/back/out/pe64.ridgun <<'EOF'
 import elf64
 
 fn :: pe size Shape => Int
       pe size (Square n) =  n
       pe size (Round n) =  n + 1
 EOF
-  cat > src/main/ridgun/lib/compiler.ridgun <<'EOF'
+  cat > src/main/ridgun/lib/middle/lower/compiler.ridgun <<'EOF'
 import elf64
 
 import pe64
@@ -859,7 +859,7 @@ fn :: area Shape => Int
 fn :: lower all Int => Int
       lower all n =  fz twice n
 EOF
-  cat > src/main/ridgun/lib/parser.ridgun <<'EOF'
+  cat > src/main/ridgun/lib/front/read/parser.ridgun <<'EOF'
 import fz
 
 fn :: parse one Int => Int
@@ -1598,7 +1598,7 @@ runs "11 21"
 # `names__2.Box` (as `run-infer.sh` showed with `names.RNameMap`).
 new a_file_found_from_the_working_folder_and_from_the_program_folder_is_read_once
 mkdir -p src/main/ridgun/lib/inf src/test/ridgun
-printf 'type Box = Box Int\n\nfn :: box of Int => Box\n      box of n =  Box n\n' > src/main/ridgun/lib/names.ridgun
+printf 'type Box = Box Int\n\nfn :: box of Int => Box\n      box of n =  Box n\n' > src/main/ridgun/lib/common/names.ridgun
 printf 'module :: inf\n\nimport names\nimport inf.walk\n\nfn :: inf ready => Bool\n      inf ready =  True\n' > src/main/ridgun/lib/inf/mod.ridgun
 printf 'module :: inf\n\nimport names\n\nfn :: unbox Box => Int\n      unbox (Box n) =  n\n' > src/main/ridgun/lib/inf/walk.ridgun
 printf 'import inf\nimport names\n\nfn :: main => ()\n      main =  echo (unbox (box of 3))\n' > src/test/ridgun/t.ridgun

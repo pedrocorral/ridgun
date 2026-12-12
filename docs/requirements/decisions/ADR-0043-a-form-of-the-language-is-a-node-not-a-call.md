@@ -5,8 +5,8 @@ status: accepted
 date: 2026-12-12
 supersedes: []
 affects:
-  - src/main/ridgun/lib/ast.ridgun (`EForm`, `RForm`, `expr kids`, `expr map kids`)
-  - src/main/ridgun/lib/parser.ridgun, typecheck.ridgun, compiler.ridgun, analyzer.ridgun, builtins.ridgun, fuse/*.ridgun, infer/*.ridgun (every walk of an expression)
+  - src/main/ridgun/lib/common/ast.ridgun (`EForm`, `RForm`, `expr kids`, `expr map kids`)
+  - src/main/ridgun/lib/front/read/parser.ridgun, typecheck.ridgun, compiler.ridgun, analyzer.ridgun, builtins.ridgun, fuse/*.ridgun, infer/*.ridgun (every walk of an expression)
   - FINDINGS E36
 ---
 # ADR-0043 — A form of the language is a node, not a call

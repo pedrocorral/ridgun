@@ -4,7 +4,7 @@ title: No Linux shared object is emitted until a program can call it
 status: accepted
 date: 2026-11-17
 supersedes: []
-affects: [FR-COMP-006, src/main/ridgun/ridgunc/main.ridgun, src/main/ridgun/stable/main.ridgun, src/main/ridgun/lib/compiler.ridgun, src/main/ridgun/lib/llvm.ridgun, TASK-0096]
+affects: [FR-COMP-006, src/main/ridgun/ridgunc/main.ridgun, src/main/ridgun/stable/main.ridgun, src/main/ridgun/lib/middle/lower/compiler.ridgun, src/main/ridgun/lib/back/gen/llvm.ridgun, TASK-0096]
 ---
 # ADR-0016 — No Linux shared object is emitted until a program can call it
 

@@ -1,0 +1,949 @@
+-- ============================================================
+-- src/main/ridgun/lib/front/read/lexer.ridgun
+-- Self-Hosted Ridgun Lexer (Full v0.9.0 Spec Scanner)
+-- Supports: Keywords, Identifiers, Int, Hex (0x...), Byte Units
+-- (_KB/_MB/_GB/_ms/_s/_min), Real (f64), Interpolated Strings, Raw Strings,
+-- Attributes (@), Ellipsis (...), and Operators.
+-- @implements FR-COMP-007
+-- @implements FR-COMP-010
+-- @implements FR-COMP-012
+-- @implements FR-COMP-013
+-- @implements FR-COMP-016
+-- @implements FR-COMP-039
+-- ============================================================
+import common.ast
+module :: lexer
+
+-- An open level: options of `|` or of `||` with the column of their line, True when their first `|`
+-- is inside the line; or a parenthesis.
+type LayLevel = LayPipe Int Bool | LayDouble Int Bool | LayParen
+
+fn :: ends with opener RToken => Bool
+      ends with opener TokEquals =  True
+      ends with opener TokFatArrow =  True
+      ends with opener TokArrow =  True
+      ends with opener _ =  False
+
+fn :: last code [RToken] => RToken
+      last code ((TokNewline _):rest) =  last code rest
+      last code (t:_) =  t
+      last code [] =  made newline
+
+fn :: next pipe option [LayLevel] Int => Bool
+      next pipe option ((LayPipe k False):_) c =  k == c
+      next pipe option ((LayPipe _ True):_) _ =  True
+      next pipe option _ _ =  False
+
+fn :: next double option [LayLevel] Int => Bool
+      next double option ((LayDouble k False):_) c =  k == c
+      next double option ((LayDouble _ True):_) _ =  True
+      next double option _ _ =  False
+
+fn :: lay drop paren [LayLevel] => [LayLevel]
+      lay drop paren (LayParen:rest) =  rest
+      lay drop paren ((LayPipe _ _):rest) =  lay drop paren rest
+      lay drop paren ((LayDouble _ _):rest) =  lay drop paren rest
+      lay drop paren [] =  []
+
+fn :: lay close paren [LayLevel] [RToken] => [RToken]
+      lay close paren ((LayPipe _ _):rest) out =  lay close paren rest ([TokPipeDot] :: out)
+      lay close paren ((LayDouble _ _):rest) out =  lay close paren rest ([TokDoublePipeDot] :: out)
+      lay close paren _ out =  out
+
+-- Options start right after `=`, `=>`, `->` or an opening parenthesis; any other `|` is the next option.
+fn :: opens options [RToken] => Bool
+      opens options (TokEquals:_) =  True
+      opens options (TokFatArrow:_) =  True
+      opens options (TokArrow:_) =  True
+      opens options (TokLParen:_) =  True
+      opens options (TokLBracket:_) =  True
+      opens options (TokIdxLBracket:_) =  True
+      opens options _ =  False
+
+-- A token inside a line.
+fn :: lay mid RToken [RToken] [LayLevel] Int Bool [RToken] => [RToken]
+      lay mid TokLParen rest levels col intype out =  lay go rest ([LayParen] :: levels) col intype ([TokLParen] :: out)
+      lay mid TokLBracket rest levels col intype out =  lay go rest ([LayParen] :: levels) col intype ([TokLBracket] :: out)
+      lay mid TokIdxLBracket rest levels col intype out =  lay go rest ([LayParen] :: levels) col intype ([TokIdxLBracket] :: out)
+      lay mid TokRParen rest levels col intype out =  lay go rest (lay drop paren levels) col intype ([TokRParen] :: (lay close paren levels out))
+      lay mid TokRBracket rest levels col intype out =  lay go rest (lay drop paren levels) col intype ([TokRBracket] :: (lay close paren levels out))
+      lay mid TokPipe rest levels col intype out =
+        | (not intype) and (opens options out) => lay go rest ([LayPipe col True] :: levels) col intype ([TokPipe] :: out)
+        | otherwise => lay go rest levels col intype ([TokPipe] :: out)
+      lay mid TokDoublePipe rest levels col intype out =
+        | (not intype) and (opens options out) => lay go rest ([LayDouble col True] :: levels) col intype ([TokDoublePipe] :: out)
+        | otherwise => lay go rest levels col intype ([TokDoublePipe] :: out)
+      lay mid TokPipeDot rest levels col intype out =  lay go rest levels col intype ([TokBadInt "layout |."] :: out)
+      lay mid TokDoublePipeDot rest levels col intype out =  lay go rest levels col intype ([TokBadInt "layout ||."] :: out)
+      lay mid t rest levels col intype out =  lay go rest levels col intype ([t] :: out)
+
+-- A `|` at the start of a line: right after `=`, `=>` or `->` it starts options; at the column of
+-- options whose `|` starts their line, or further right than options that start inside a line, it is
+-- their next option; after the lines of a block it starts options inside that block.
+fn :: lay line kind RToken [RToken] ([LayLevel], [RToken]) Int Bool Bool => [RToken]
+      lay line kind TokPipe rest (levels, out) c intype opener =
+        | intype => lay go rest levels c intype ([TokPipe] :: out)
+        | opener => lay go rest ([LayPipe c False] :: levels) c intype ([TokPipe] :: out)
+        | next pipe option levels c => lay go rest levels c intype ([TokPipe] :: out)
+        | otherwise => lay go rest ([LayPipe c False] :: levels) c intype ([TokPipeInBlock] :: out)
+      lay line kind TokDoublePipe rest (levels, out) c intype opener =
+        | intype => lay go rest levels c intype ([TokDoublePipe] :: out)
+        | (not opener) and (next double option levels c) => lay go rest levels c intype ([TokDoublePipe] :: out)
+        | otherwise => lay go rest ([LayDouble c False] :: levels) c intype ([TokDoublePipe] :: out)
+      lay line kind t rest (levels, out) c intype _ =  lay mid t rest levels c intype out
+
+-- A line at column c ends options of a line further right, options that start inside a line at its
+-- column, and options that start a line at its column unless it is their next option. The ends go
+-- before the line break, at the end of the line above: the breaks are held back (`lay pop held`).
+fn :: lay pop [LayLevel] Int Int [RToken] => [LayLevel] [RToken]
+      lay pop ((LayPipe k inline):rest) c kind out =
+        | c < k or (c == k and (inline or kind != 1)) => lay pop rest c kind ([TokPipeDot] :: out)
+        | otherwise => ([LayPipe k inline] :: rest, out)
+      lay pop ((LayDouble k inline):rest) c kind out =
+        | c < k or (c == k and (inline or kind != 2)) => lay pop rest c kind ([TokDoublePipeDot] :: out)
+        | otherwise => ([LayDouble k inline] :: rest, out)
+      lay pop levels _ _ out =  (levels, out)
+
+fn :: lay check indent Bool Int Int [RToken] => [RToken]
+      lay check indent True c col out =
+        | c <= col => [TokBadInt "layout indent"] :: out
+        | otherwise => out
+      lay check indent False _ _ out =  out
+
+fn :: push newlines [RToken] [RToken] => [RToken]
+      push newlines [] out =  out
+      push newlines (h:hs) out =  [h] :: (push newlines hs out)
+
+fn :: lay with newlines [RToken] ([LayLevel], [RToken]) => [LayLevel] [RToken]
+      lay with newlines held (levels, out) =  (levels, push newlines held out)
+
+-- The ends of the levels a line closes go before the line breaks above it. The breaks are held back
+-- (`n`) until the first token of the line is known, so the ends are put on the tokens already
+-- written and the breaks after them. Up to 1.1.19 the breaks were written first and each end was
+-- put under them (`under newlines`), which copied every token written so far: the layout of the
+-- text of the compiler took 16 s of a build (FINDINGS B27). After a line that ends with an opener
+-- and a line not further right, the error token comes before the ends, as before.
+fn :: lay pop held [LayLevel] Int Int Bool Int [RToken] [RToken] => [LayLevel] [RToken]
+      lay pop held levels c kind opener col held out =
+        | opener and (c <= col) => lay pop levels c kind (lay check indent opener c col (push newlines held out))
+        | otherwise => lay with newlines held (lay pop levels c kind out)
+
+fn :: pipe kind RToken => Int
+      pipe kind TokPipe =  1
+      pipe kind TokDoublePipe =  2
+      pipe kind _ =  0
+
+-- The first token of a line, at column c, after n line breaks. A line at column 0 is a declaration:
+-- it ends every level; `type` starts a declaration whose `|` are variants.
+fn :: lay line RToken [RToken] [LayLevel] Int Int Bool [RToken] [RToken] => [RToken]
+      lay line t rest levels col c intype held out =
+        intype2 = (c == 0 and (t == TokType)) or (c > 0 and intype)
+        opener = ends with opener (last code out)
+        lay line kind t rest (lay pop held levels c (pipe kind t) opener col held out) c intype2 opener
+
+fn :: lay close all [LayLevel] [RToken] => [RToken]
+      lay close all [] out =  out
+      lay close all ((LayPipe _ _):rest) out =  lay close all rest ([TokPipeDot] :: out)
+      lay close all ((LayDouble _ _):rest) out =  lay close all rest ([TokDoublePipeDot] :: out)
+      lay close all (LayParen:rest) out =  lay close all rest out
+
+-- Line breaks: held (each one carries the place of its line, ADR-0034), and written with the first token of
+-- the next line (`lay line`).
+fn :: lay newlines [RToken] [RToken] [LayLevel] Int Bool [RToken] => [RToken]
+      lay newlines held ((TokNewline p):rest) levels col intype out =  lay newlines ([TokNewline p] :: held) rest levels col intype out
+      lay newlines held ((TokLine c):(t:rest)) levels col intype out =  lay line t rest levels col c intype held out
+      lay newlines held (TokEof:rest) levels col intype out =  lay go rest [] col intype ([TokEof] :: (push newlines held (lay close all levels out)))
+      lay newlines held rest levels col intype out =  lay go rest levels col intype (push newlines held out)
+
+-- lay go tokens levels col intype out: col is the column of the line being read, intype True inside
+-- a `type` declaration (its `|` are variants).
+fn :: lay go [RToken] [LayLevel] Int Bool [RToken] => [RToken]
+      lay go [] _ _ _ out =  list reverse out
+      lay go ((TokNewline p):rest) levels col intype out =  lay newlines [TokNewline p] rest levels col intype out
+      lay go ((TokLine c):(t:rest)) levels col intype out =  lay line t rest levels col c intype [] out
+      lay go (TokEof:rest) levels col intype out =  lay go rest [] col intype ([TokEof] :: (lay close all levels out))
+      lay go (t:rest) levels col intype out =  lay mid t rest levels col intype out
+
+fn :: layout [RToken] => [RToken]
+      layout toks =  lay go toks [] 0 False []
+
+fn :: is space Int => Bool
+      is space c   =  c == 32 or c == 9 or c == 13
+
+fn :: skip to eol String Int Int => Int
+      skip to eol src pos len =
+        | pos >= len => pos
+        | (str char at src pos) == 10 => pos
+        | otherwise => skip to eol src (pos + 1) len
+
+fn :: skip ws String Int Int => Int
+      skip ws src    pos len =
+        | pos >= len => pos
+        | is space (str char at src pos) => skip ws src (pos + 1) len
+        | (str char at src pos) == 45 and (str char at src (pos + 1)) == 45 => skip ws src (skip to eol src (pos + 2) len) len
+        | otherwise => pos
+
+fn :: lex step (RToken, Int) Int String Int [RToken] LexAt => [RToken]
+      lex step ((TokNewline _), next_p) p src len rev_acc here =
+        tok, here1 = lex newline at here src p
+        lex loop at src (skip ws src next_p len) len ([tok] :: rev_acc) here1
+      lex step (tok, next_p) p src len rev_acc here =
+        lex loop at src (skip ws src next_p len) len ([tok] :: rev_acc) (lex token at here src p next_p tok len)
+
+fn :: is alpha Int => Bool
+      is alpha c   =  (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95
+
+fn :: is digit Int => Bool
+      is digit c   =  c >= 48 and c <= 57
+
+fn :: is alnum Int => Bool
+      is alnum c   =  (is alpha c) or (is digit c)
+
+-- The place of the first `_` of a word from `pos`, or -1.
+fn :: find underscore String Int Int => Int
+      find underscore s      pos len =
+        | pos >= len => -1
+        | (str char at s pos) == 95 => pos
+        | otherwise => find underscore s (pos + 1) len
+
+-- The letters of the indices of a tensor read, `i`, `j`, `k`, `l` (FR-COMP-031): one rule for the reading
+-- of names, the fusion, the type checker and the formatter. Up to 1.1.36 the codes 105 to 108 were written in four
+-- places (FINDINGS A114).
+fn :: is index letter Int => Bool
+      is index letter c =  c >= 105 and c <= 108
+
+fn :: all einstein idx chars String Int Int => Bool
+      all einstein idx chars s pos len =
+        | pos >= len => True
+        | is index letter (str char at s pos) => all einstein idx chars s (pos + 1) len
+        | otherwise => False
+
+-- The name whose elements a word reads when it is written as such a read: `a` of `a_ij`, `a_k`
+-- and `a_` (the head of `a_(e)`): a name, `_`, then index letters or nothing (FR-COMP-031,
+-- `is index letter`); "" for any other word. Which such word is a read is decided by the scope
+-- (`rd name not read`); the walks of the names a body uses count the tensor too, since more names
+-- than are used is safe there: the formatter (`fmt word names`) and the parser (`read names of`).
+-- Up to 1.1.37 both missed it, and alternatives written as clauses lost the parameter (FINDINGS E24).
+fn :: elements read of String => String
+      elements read of w =
+        u = find underscore w 0 (str len w)
+        | u > 0 and (all einstein idx chars w (u + 1) (str len w)) => str slice w 0 u
+        | otherwise => ""
+
+fn :: scan ident end String Int Int => Int
+      scan ident end src pos len =
+        | pos >= len => pos
+        | is alnum (str char at src pos) => scan ident end src (pos + 1) len
+        | (str char at src pos) == 46 and (pos + 1) < len and (is alpha (str char at src (pos + 1))) => scan ident end src (pos + 1) len
+        | otherwise => pos
+
+fn :: tok dpipe ident String Int Int => RToken Int
+      tok dpipe ident src pos len =
+        end_id = scan ident end src (pos + 2) len
+        (TokIdent (str slice src pos end_id), end_id)
+
+fn :: scan string end after code String Int Int Int => Int
+      scan string end after code src pos len close =
+        | close < 0 => scan string end src (pos + 1) len 34
+        | otherwise => scan string end src (close + 1) len 34
+
+-- A text of the code ends on its line; one that does not was the end of the outer text.
+fn :: code brace end after text String Int Int Int => Int
+      code brace end after text src pos len q =
+        | q >= len => -1
+        | str contains (str slice src pos q) (char from code 10) => -1
+        | otherwise => code brace end src (q + 1) len True
+
+-- The `}` that closes the code of a text opened at `pos - 1`, or -1 when that `{` is a character
+-- of the text (see `scan string end`). A text inside the code is skipped whole, with its braces.
+-- `seen` is True after the first character of the code that is not a space.
+fn :: code brace end String Int Int Bool => Int
+      code brace end src pos len seen =
+        | pos >= len => -1
+        | (str char at src pos) == 125 => pos
+        | (str char at src pos) == 10 or (str char at src pos) == 59 or (str char at src pos) == 92 => -1
+        | (str char at src pos) == 34 and not seen => -1
+        | (str char at src pos) == 34 => code brace end after text src pos len (scan string end src (pos + 1) len 34)
+        | (str char at src pos) == 32 => code brace end src (pos + 1) len seen
+        | otherwise => code brace end src (pos + 1) len True
+
+-- A text in double quotes may hold code in braces, `{expr}`, and that code may hold texts of its
+-- own, `{list nth or xs 1 "x"}`: a quote inside the braces opens a text of the code, it does not
+-- close the outer text. `{{` is a brace. A `{` is a character of the text, not code, when the line
+-- or a `;` comes before its `}`, when its code starts with a quote (`"{" + name + "}"`), or when
+-- its code holds a `\` outside a text of its own (`"{\"key\": "`).
+fn :: scan string end String Int Int Int => Int
+      scan string end src pos len quote_ch =
+        | pos >= len => pos
+        | (str char at src pos) == 92 => scan string end src (pos + 2) len quote_ch
+        | (str char at src pos) == quote_ch => pos
+        | quote_ch == 34 and (str char at src pos) == 123 and (str char at src (pos + 1)) == 123 => scan string end src (pos + 2) len quote_ch
+        | quote_ch == 34 and (str char at src pos) == 123 => scan string end after code src pos len (code brace end src (pos + 1) len False)
+        | otherwise => scan string end src (pos + 1) len quote_ch
+
+-- The place right after the text that opens at `pos`, with `"` (escapes, and code in braces:
+-- `scan string end`) or with `'` (raw, up to the next `'`: `scan raw string end`), as the tokens
+-- read it; the end of the source when the text does not end. The formatter and `ridgunc struct`
+-- skip a text by it (FINDINGS E25): up to 1.1.37 each had a scanner of its own, which closed a
+-- text at a quote inside its code and read a `\` in a raw text as an escape.
+fn :: text after String Int Int => Int
+      text after src pos len =
+        | (str char at src pos) == 39 => text close after (scan raw string end src (pos + 1) len) len
+        | otherwise => text close after (scan string end src (pos + 1) len 34) len
+
+fn :: text close after Int Int => Int
+      text close after close len =
+        | close >= len => len
+        | otherwise => close + 1
+
+-- Whether a text the lexer gave (`TokStr`) holds code: a `{` that is not doubled and has its `}`.
+fn :: has interp brace String Int Int => Bool
+      has interp brace s pos len =
+        | pos >= len => False
+        | (str char at s pos) == 123 and (str char at s (pos + 1)) == 123 => has interp brace s (pos + 2) len
+        | (str char at s pos) == 125 and (str char at s (pos + 1)) == 125 => has interp brace s (pos + 2) len
+        | (str char at s pos) == 123 and (code brace end s (pos + 1) len False) > (pos + 1) => True
+        | otherwise => has interp brace s (pos + 1) len
+
+-- `run` is where the characters not yet copied start. At a doubled brace the piece up to and
+-- with its first brace is copied, and the second brace is skipped: one join for each doubled
+-- brace, not one for each character.
+fn :: unescape double braces String Int Int Int String => String
+      unescape double braces s pos len run acc =
+        | pos >= len => acc + (str slice s run len)
+        | (str char at s pos) == 123 and (str char at s (pos + 1)) == 123 => unescape double braces s (pos + 2) len (pos + 2) (acc + (str slice s run (pos + 1)))
+        | (str char at s pos) == 125 and (str char at s (pos + 1)) == 125 => unescape double braces s (pos + 2) len (pos + 2) (acc + (str slice s run (pos + 1)))
+        | otherwise => unescape double braces s (pos + 1) len run acc
+
+-- The value of a text the lexer gave (`TokStr`) that holds no code: each doubled brace is one
+-- brace. A text with code is given as the lexer holds it, its code in braces: only a program
+-- runs it.
+fn :: text token value String => String
+      text token value s =
+        | has interp brace s 0 (str len s) => s
+        | otherwise => unescape double braces s 0 (str len s) 0 ""
+
+-- The texts written in a piece of source, in their order, as the compiler reads them (`tokenize`):
+-- escapes, doubled braces, a raw text `'…'` as written. `stable` reads the values of build.ridgun
+-- by it, and the compiler the entries of `fn :: dependencies` (`declared entries in`); up to
+-- 1.1.37 each had a reader of its own, and stable's read `\n` as `n` (FINDINGS E25).
+fn :: written texts String => [String]
+      written texts s =  texts of tokens (tokenize src s) []
+
+fn :: texts of tokens [RToken] [String] => [String]
+      texts of tokens [] acc =  acc
+      texts of tokens ((TokStr t):rest) acc =  texts of tokens rest (acc :: [text token value t])
+      texts of tokens ((TokRawStr t):rest) acc =  texts of tokens rest (acc :: [t])
+      texts of tokens (_:rest) acc =  texts of tokens rest acc
+
+fn :: unescape char Int => String
+      unescape char c =
+        | c == 110 => char from code 10
+        | c == 116 => char from code 9
+        | c == 114 => char from code 13
+        | c == 92 => char from code 92
+        | c == 34 => char from code 34
+        | c == 123 => (char from code 123) + (char from code 123)
+        | c == 125 => (char from code 125) + (char from code 125)
+        | otherwise => char from code c
+
+fn :: unescape brace String Int Int String Int => String
+      unescape brace s pos len acc close =
+        | close < 0 => unescape loop s (pos + 1) len (acc + (char from code 123) + (char from code 123))
+        | otherwise => unescape loop s (close + 1) len (acc + (str slice s pos (close + 1)))
+
+-- The code of a text (`{expr}`) is copied as it is: its own texts keep their escapes, and the
+-- parser reads them again. A `{` that is a character of the text is given as `{{`, so the parser
+-- takes it as a brace and not as code.
+fn :: unescape loop String Int Int String => String
+      unescape loop s pos len acc =
+        | pos >= len => acc
+        | (str char at s pos) == 92 and (pos + 1) < len => unescape loop s (pos + 2) len (acc + (unescape char (str char at s (pos + 1))))
+        | (str char at s pos) == 123 and (str char at s (pos + 1)) == 123 => unescape loop s (pos + 2) len (acc + (str slice s pos (pos + 2)))
+        | (str char at s pos) == 123 => unescape brace s pos len acc (code brace end s (pos + 1) len False)
+        | otherwise => unescape loop s (pos + 1) len (acc + (str slice s pos (pos + 1)))
+
+fn :: unescape str String => String
+      unescape str s =
+        | (str contains s (char from code 92)) or (str contains s (char from code 123)) => unescape loop s 0 (str len s) ""
+        | otherwise => s
+
+fn :: tok dquote String Int Int => RToken Int
+      tok dquote src    pos len =
+        end_q = scan string end src (pos + 1) len 34
+        raw_lit = str slice src (pos + 1) end_q
+        lit = unescape str raw_lit
+        (TokStr lit, end_q + 1)
+
+fn :: scan raw string end String Int Int => Int
+      scan raw string end src pos len =
+        | pos >= len => pos
+        | (str char at src pos) == 39 => pos
+        | otherwise => scan raw string end src (pos + 1) len
+
+fn :: tok squote String Int Int => RToken Int
+      tok squote src    pos len =
+        end_q = scan raw string end src (pos + 1) len
+        lit = str slice src (pos + 1) end_q
+        (TokRawStr lit, end_q + 1)
+
+fn :: bad int tok String Int Int => RToken Int
+      bad int tok src pos end_lit =  (TokBadInt (str slice src pos end_lit), end_lit)
+
+fn :: hex lit digits String Int Int Int => Int
+      hex lit digits src pos end_h sig =
+        | pos >= end_h => sig
+        | (str char at src pos) == 95 => hex lit digits src (pos + 1) end_h sig
+        | sig == 0 and (str char at src pos) == 48 => hex lit digits src (pos + 1) end_h 0
+        | otherwise => hex lit digits src (pos + 1) end_h (sig + 1)
+
+fn :: hex digit val Int => Int
+      hex digit val c =
+        | c >= 48 and c <= 57 => c - 48
+        | c >= 65 and c <= 70 => c - 55
+        | otherwise => c - 87
+
+fn :: hex lit value String Int Int Int => Int
+      hex lit value src pos end_h acc =
+        | pos >= end_h => acc
+        | (str char at src pos) == 95 => hex lit value src (pos + 1) end_h acc
+        | otherwise => hex lit value src (pos + 1) end_h ((acc shl 4) or (hex digit val (str char at src pos)))
+
+fn :: tok hex number String Int Int => RToken Int
+      tok hex number src pos end_h =
+        | (hex lit digits src (pos + 2) end_h 0) > 16 => bad int tok src pos end_h
+        | otherwise => (TokInt (hex lit value src (pos + 2) end_h 0), end_h)
+
+fn :: is hex digit Int => Bool
+      is hex digit c   =  (c >= 48 and c <= 57) or (c >= 65 and c <= 70) or (c >= 97 and c <= 102)
+
+fn :: scan hex end String Int Int => Int
+      scan hex end src pos len =
+        | pos >= len => pos
+        | is hex digit (str char at src pos) => scan hex end src (pos + 1) len
+        | (str char at src pos) == 95 and is hex digit (str char at src (pos + 1)) => scan hex end src (pos + 1) len
+        | otherwise => pos
+
+fn :: scan dec end String Int Int => Int
+      scan dec end src pos len =
+        | pos >= len => pos
+        | is digit (str char at src pos) => scan dec end src (pos + 1) len
+        | (str char at src pos) == 95 and is digit (str char at src (pos + 1)) => scan dec end src (pos + 1) len
+        | otherwise => pos
+
+fn :: tok real frac String Int Int => RToken Int
+      tok real frac src pos end_frac =
+        (TokReal (str slice src pos end_frac), end_frac)
+
+-- The end of the exponent that starts at `pos`, or `pos` when no exponent starts there.
+fn :: scan exponent end String Int Int => Int
+      scan exponent end src pos len =
+        | pos >= len => pos
+        | (str char at src pos) != 101 and (str char at src pos) != 69 => pos
+        | ((str char at src (pos + 1)) == 43 or (str char at src (pos + 1)) == 45) and is digit (str char at src (pos + 2)) => scan dec end src (pos + 2) len
+        | is digit (str char at src (pos + 1)) => scan dec end src (pos + 1) len
+        | otherwise => pos
+
+-- ── Integer literals (RG-113) ───────────────────────────────
+-- Digits are accumulated with 64-bit arithmetic, never with the runtime
+-- `str to int`, so every literal keeps all 64 bits. A decimal value above
+-- 9223372036854775807 becomes TokBadInt (reported as a compile error);
+-- exactly 9223372036854775808 becomes TokIntMin, which the parser accepts
+-- only after a unary minus. Hexadecimal literals are 64-bit two's-complement
+-- bit patterns (up to 16 significant hex digits).
+
+fn :: int lit max => Int
+      int lit max =  (4611686018427387903 * 2) + 1
+
+fn :: int lit min => Int
+      int lit min =  (0 - (int lit max)) - 1
+
+fn :: dec lit token String Int Int Int (Int, Int) => RToken Int
+      dec lit token src pos end_n acc (mult, slen) =
+        | acc == 1 => bad int tok src pos (end_n + slen)
+        | slen == 0 and acc == (int lit min) => (TokIntMin (str slice src pos end_n), end_n)
+        | acc == (int lit min) => bad int tok src pos (end_n + slen)
+        | (0 - acc) > ((int lit max) / mult) => bad int tok src pos (end_n + slen)
+        | otherwise => (TokInt ((0 - acc) * mult), end_n + slen)
+
+fn :: dec lit step String Int Int Int Int => Int
+      dec lit step src pos end_n acc d =
+        | acc < (((int lit min) + d) / 10) => 1
+        | otherwise => dec lit sum src (pos + 1) end_n ((acc * 10) - d)
+
+-- Accumulates the decimal magnitude as a negative number so that the
+-- magnitude of the Int minimum (2^63) is representable. Returns 1 on overflow.
+fn :: dec lit sum String Int Int Int => Int
+      dec lit sum src pos end_n acc =
+        | pos >= end_n => acc
+        | (str char at src pos) == 95 => dec lit sum src (pos + 1) end_n acc
+        | otherwise => dec lit step src pos end_n acc ((str char at src pos) - 48)
+
+fn :: unit suffix String Int Int => Int Int
+      unit suffix src end_n len =
+        | (end_n + 3) <= len and (str slice src end_n (end_n + 3)) == "_KB" => (1024, 3)
+        | (end_n + 3) <= len and (str slice src end_n (end_n + 3)) == "_MB" => (1048576, 3)
+        | (end_n + 3) <= len and (str slice src end_n (end_n + 3)) == "_GB" => (1073741824, 3)
+        | (end_n + 4) <= len and (str slice src end_n (end_n + 4)) == "_min" => (60000, 4)
+        | (end_n + 3) <= len and (str slice src end_n (end_n + 3)) == "_ms" => (1, 3)
+        | (end_n + 2) <= len and (str slice src end_n (end_n + 2)) == "_s" and ((end_n + 2) == len or not (is alnum (str char at src (end_n + 2)))) => (1000, 2)
+        | otherwise => (1, 0)
+
+fn :: tok dec int String Int Int Int => RToken Int
+      tok dec int src pos end_n len =
+        dec lit token src pos end_n (dec lit sum src pos end_n 0) (unit suffix src end_n len)
+
+-- A Real is digits, a point and digits, an exponent or none (`1.5`, `1.0e30`, `2.5E-7`); or
+-- digits and an exponent (`1e9`). The exponent is `e` or `E`, a sign or none, and digits: the
+-- form `str to real` reads (FR-COMP-027), and the text the runtime reads at the literal.
+fn :: tok dec or real String Int Int Int => RToken Int
+      tok dec or real src pos end_n len =
+        | end_n < len and (str char at src end_n) == 46 and is digit (str char at src (end_n + 1)) => tok real frac src pos (scan exponent end src (scan dec end src (end_n + 1) len) len)
+        | (scan exponent end src end_n len) > end_n => tok real frac src pos (scan exponent end src end_n len)
+        | otherwise => tok dec int src pos end_n len
+
+fn :: tok number String Int Int => RToken Int
+      tok number src    pos len =
+        | (str char at src pos) == 48 and ((str char at src (pos + 1)) == 120 or (str char at src (pos + 1)) == 88) => tok hex number src pos (scan hex end src (pos + 2) len)
+        | otherwise => tok dec or real src pos (scan dec end src pos len) len
+
+fn :: classify word String => RToken
+      classify word w =
+        | w == "fn" => TokFn
+        | w == "op" => TokOp
+        | w == "type" => TokType
+        | w == "import" => TokImport
+        | w == "with" => TokWith
+        | w == "do" => TokDo
+        | w == "hardware" => TokHardware
+        | w == "otherwise" => TokOtherwise
+        | w == "mut" => TokMut
+        | w == "True" => TokTrue
+        | w == "False" => TokFalse
+        | w == "and" => TokAnd
+        | w == "or" => TokOr
+        | w == "xor" => TokXor
+        | w == "not" => TokNot
+        | otherwise => TokIdent w
+
+fn :: tok ident String Int Int => RToken Int
+      tok ident src    pos len =
+        end_id = scan ident end src pos len
+        word = str slice src pos end_id
+        (classify placed word word src pos len, end_id)
+
+-- A keyword is the keyword only where its form starts; anywhere else the word is a name (docs/lang/spec.md,
+-- keywords and names; ADR-0031). `fn`, `op`, `hardware`, `import` and `type` start a declaration
+-- (`starts its declaration`); `do` ends the header of a quota. Up to 1.1.36 only `import` and `do`
+-- were placed here: `fn`, `op`, `hardware` and `type` were keywords everywhere, and each place of the
+-- parser took some of them as names (`inc fn = fn + 1` was refused, `fn = 4` was a local: FINDINGS
+-- E22). RG-122: the clause `import line m = ...` of the function `import line` was read as an import.
+fn :: classify placed word String String Int Int => RToken
+      classify placed word w src pos len =
+        | (is declaration word w) and (not (starts its declaration w src pos len)) => TokIdent w
+        | w == "do" and (not (ends a quota header src pos)) => TokIdent w
+        | otherwise => classify word w
+
+-- The keywords that are keywords everywhere and never name anything (docs/lang/spec.md, keywords and names):
+-- the operators of words and the words that start a form inside a body.
+fn :: is keyword everywhere RToken => Bool
+      is keyword everywhere TokNot =  True
+      is keyword everywhere TokAnd =  True
+      is keyword everywhere TokOr =  True
+      is keyword everywhere TokXor =  True
+      is keyword everywhere TokOtherwise =  True
+      is keyword everywhere TokMut =  True
+      is keyword everywhere _ =  False
+
+-- What is said of a token written where a name is bound and that is no name.
+fn :: binder word message RToken String => String
+      binder word message t what =
+        | is keyword everywhere t => "'" + (token text t) + "' is a keyword and names nothing: write another word for " + what
+        | otherwise => "'" + (token text t) + "' cannot be " + what
+
+fn :: is declaration word String => Bool
+      is declaration word w =  w == "fn" or w == "op" or w == "hardware" or w == "import" or w == "type"
+
+-- The word at `pos` is the first of a line that declares with it: `import m`; `type Name`, also after
+-- `expand` or `opaque`; `fn ::`, `op ::`, `hardware ::`.
+fn :: starts its declaration String String Int Int => Bool
+      starts its declaration "import" src pos len =
+        (pos == 0 or (str char at src (pos - 1)) == 10) and (line decl kind (str slice src pos (line end at src pos len))) == 6
+      starts its declaration "type" src pos len =
+        before = str slice src (line start at src pos) pos
+        (before == "" or before == "expand " or before == "opaque ") and (starts a capital src (skip blanks at src (pos + 4) len))
+      starts its declaration _ src pos len =
+        (pos == 0 or (str char at src (pos - 1)) == 10) and (line second word (str slice src pos (line end at src pos len))) == "::"
+
+fn :: skip blanks at String Int Int => Int
+      skip blanks at src pos len =
+        | pos < len and (str char at src pos) == 32 => skip blanks at src (pos + 1) len
+        | otherwise => pos
+
+fn :: starts a capital String Int => Bool
+      starts a capital src pos =  (str char at src pos) >= 65 and (str char at src pos) <= 90
+
+-- `do` ends the header of a quota (`with timeout 500_ms do`, `with region 64_KB do`: docs/lang/spec.md,
+-- FR-COMP-007), and is the keyword only after `with` and a quota on its line. Elsewhere it is a word, as
+-- `type` and `with` are words of names: `fn :: do Int` is declared and `do 4` calls it (up to 1.1.33
+-- the call was read as the keyword and gave "'<expr>' is not a function", FINDINGS A105).
+fn :: ends a quota header String Int => Bool
+      ends a quota header src pos =
+        before = str slice src (line start at src pos) pos
+        (str contains before "with timeout") or (str contains before "with region") or (str contains before "with agent")
+
+fn :: line start at String Int => Int
+      line start at src pos =
+        | pos <= 0 => 0
+        | (str char at src (pos - 1)) == 10 => pos
+        | otherwise => line start at src (pos - 1)
+
+fn :: line end at String Int Int => Int
+      line end at src pos len =
+        | pos >= len => len
+        | (str char at src pos) == 10 => pos
+        | otherwise => line end at src (pos + 1) len
+
+-- ── What a line of a file starts (one rule for the lexer, the reader of imports, `ridgunc struct`
+-- and the formatter) ──
+-- A declaration starts at column 0 (docs/lang/spec.md: "starts at column 0"), and only in the
+-- shape of its declaration, because a clause may start with any word of a name, at column 0 too
+-- (`type err count [] = 0`, `import line m = ...`): `fn`, `op`, `arch`, `idem` before `::` (2);
+-- `type` before a name with a capital, `opaque type`, `expand type`, `@`, and `agent`, `global`,
+-- `hardware`, `context`, `shared` before `::` (3); `module ::` (4); `import` on a line with no lone
+-- `=` (6); a signature without its keyword, which has `=>` and no lone `=` (5). 0: no declaration.
+-- Up to 1.1.33 the reader of imports, the lexer, `ridgunc struct` and the formatter each kept their
+-- own copy, and they differed (FINDINGS A90): the reader took an indented clause `import line m = ...`
+-- for an import, and the formatter moved `module :: main` into the body above it.
+fn :: line decl kind String => Int
+      line decl kind text =
+        | line is indented text => 0
+        | (line starts text "module ") and (line second word text) == "::" => 4
+        | (line starts text "import ") and (not (line has lone equals text 0 (str len text))) => 6
+        | line is fn start text => 2
+        | line is other start text => 3
+        | (line has top fat arrow text 0 (str len text) 0) and (not (line has lone equals text 0 (str len text))) => 5
+        | otherwise => 0
+
+fn :: line is indented String => Bool
+      line is indented text =  (str char at text 0) == 32 or (str char at text 0) == 9
+
+fn :: line starts String String => Bool
+      line starts text prefix =
+        | (str len text) < (str len prefix) => False
+        | otherwise => (str slice text 0 (str len prefix)) == prefix
+
+fn :: line is fn start String => Bool
+      line is fn start text =  (list contains ["fn", "op", "arch", "idem"] (line first word text)) and (line second word text) == "::"
+
+fn :: line is other start String => Bool
+      line is other start text =
+        | line starts text "@" => True
+        | line starts text "type " => line is capital (line second word text)
+        | line starts text "opaque type " => True
+        | line starts text "expand type " => True
+        | otherwise => (list contains ["agent", "global", "hardware", "context", "shared"] (line first word text)) and (line second word text) == "::"
+
+fn :: line is capital String => Bool
+      line is capital word =  (str char at word 0) >= 65 and (str char at word 0) <= 90
+
+fn :: line word end String Int Int => Int
+      line word end text pos len =
+        | pos >= len => len
+        | (str char at text pos) == 32 or (str char at text pos) == 9 => pos
+        | otherwise => line word end text (pos + 1) len
+
+fn :: line first word String => String
+      line first word text =  str slice text 0 (line word end text 0 (str len text))
+
+fn :: line second word String => String
+      line second word text =
+        at = (line word end text 0 (str len text)) + 1
+        str slice text at (line word end text at (str len text))
+
+-- A lone `=` binds (a clause); `==`, `=>`, `>=`, `<=`, `!=` do not, nor one in the comment of the line.
+fn :: line is lone equals String Int => Bool
+      line is lone equals text pos =  (not (list contains [61, 62] (str char at text (pos + 1)))) and (not (list contains [33, 60, 61, 62] (str char at text (pos - 1))))
+
+-- The `=>` of a signature is outside brackets and texts (`name [Int] (Int => Int) => Int`); one
+-- inside them is a function type or a lambda of a body line (`xs -> map (x => x * 2) -> sum`). Up
+-- to 1.1.34 any `=>` made a line a signature, and `stable format` took that body line, written at
+-- column 0, for one (its gate said so).
+fn :: line has top fat arrow String Int Int Int => Bool
+      line has top fat arrow text pos len depth =
+        | pos >= len => False
+        | (str char at text pos) == 45 and (str char at text (pos + 1)) == 45 => False
+        | (str char at text pos) == 34 => line has top fat arrow text (line text end text (pos + 1) len) len depth
+        | (str char at text pos) == 40 or (str char at text pos) == 91 or (str char at text pos) == 123 => line has top fat arrow text (pos + 1) len (depth + 1)
+        | (str char at text pos) == 41 or (str char at text pos) == 93 or (str char at text pos) == 125 => line has top fat arrow text (pos + 1) len (depth - 1)
+        | depth == 0 and (str char at text pos) == 61 and (str char at text (pos + 1)) == 62 => True
+        | otherwise => line has top fat arrow text (pos + 1) len depth
+
+-- The position after the text that starts before `pos` (after its closing quote, or the end).
+fn :: line text end String Int Int => Int
+      line text end text pos len =
+        | pos >= len => len
+        | (str char at text pos) == 92 => line text end text (pos + 2) len
+        | (str char at text pos) == 34 => pos + 1
+        | otherwise => line text end text (pos + 1) len
+
+fn :: line has lone equals String Int Int => Bool
+      line has lone equals text pos len =
+        | pos >= len => False
+        | (str char at text pos) == 45 and (str char at text (pos + 1)) == 45 => False
+        | (str char at text pos) == 61 and (line is lone equals text pos) => True
+        | otherwise => line has lone equals text (pos + 1) len
+
+fn :: lex one tok String Int Int Int Int => RToken Int
+      lex one tok src pos len c c2 =
+        | c == 10 => (made newline, pos + 1)
+        | c == 45 and c2 == 62 => (TokArrow, pos + 2)
+        | c == 58 and c2 == 58 => (TokColonColon, pos + 2)
+        | c == 61 and c2 == 62 => (TokFatArrow, pos + 2)
+        | c == 61 and c2 == 61 => (TokEqEq, pos + 2)
+        | c == 33 and c2 == 61 => (TokNeq, pos + 2)
+        | c == 62 and c2 == 61 => (TokGtEq, pos + 2)
+        | c == 60 and c2 == 61 => (TokLtEq, pos + 2)
+        | c == 124 and c2 == 124 and (str char at src (pos + 2)) == 46 => (TokDoublePipeDot, pos + 3)
+        | c == 124 and c2 == 124 and (is alpha (str char at src (pos + 2))) => tok dpipe ident src pos len
+        | c == 124 and c2 == 124 => (TokDoublePipe, pos + 2)
+        | c == 124 and c2 == 46 => (TokPipeDot, pos + 2)
+        | c == 46 and c2 == 46 and (str char at src (pos + 2)) == 46 => (TokEllipsis, pos + 3)
+        | c == 58 => (TokColon, pos + 1)
+        | c == 61 => (TokEquals, pos + 1)
+        | c == 62 => (TokGt, pos + 1)
+        | c == 60 => (TokLt, pos + 1)
+        | c == 43 => (TokPlus, pos + 1)
+        | c == 45 => (TokMinus, pos + 1)
+        | c == 42 => (TokStar, pos + 1)
+        | c == 47 => (TokSlash, pos + 1)
+        | c == 37 => (TokPercent, pos + 1)
+        | c == 64 => (TokAt, pos + 1)
+        | c == 124 => (TokPipe, pos + 1)
+        | c == 40 => (TokLParen, pos + 1)
+        | c == 41 => (TokRParen, pos + 1)
+        | c == 91 and pos > 0 and ((is alnum (str char at src (pos - 1))) or ((str char at src (pos - 1)) == 93)) => (TokIdxLBracket, pos + 1)
+        | c == 91 => (TokLBracket, pos + 1)
+        | c == 93 => (TokRBracket, pos + 1)
+        | c == 94 => (TokIdent "^", pos + 1)
+        | c == 44 => (TokComma, pos + 1)
+        | c == 34 => tok dquote src pos len
+        | c == 39 => tok squote src pos len
+        | is digit c => tok number src pos len
+        | is alpha c => tok ident src pos len
+        -- a character that is not of the language. It was read as the end of the line up to
+        -- 1.0.66, and the message then spoke of what came after it. `parse tokens` turns this
+        -- token into a syntax error that names the character (docs/compiler/FINDINGS.md, A16).
+        | otherwise => (TokBadInt ("char " + (int to str c)), pos + 1)
+
+fn :: first on line [RToken] => Bool
+      first on line [] =  True
+      first on line ((TokNewline _):_) =  True
+      first on line _ =  False
+
+fn :: indent width String Int Int Int => Int
+      indent width src i p w =
+        | i >= p => w
+        | (str char at src i) == 9 => indent width src (i + 1) p (((w / 8) + 1) * 8)
+        | (str char at src i) >= 128 and (str char at src i) < 192 => indent width src (i + 1) p w
+        | otherwise => indent width src (i + 1) p (w + 1)
+
+fn :: line begin String Int => Int
+      line begin src i =
+        | i <= 0 => 0
+        | (str char at src (i - 1)) == 10 => i
+        | otherwise => line begin src (i - 1)
+
+-- A tab goes to the next multiple of 8, as in Haskell; a byte that continues a UTF-8 character
+-- takes no column.
+fn :: column at String Int => Int
+      column at src p =  indent width src (line begin src p) p 0
+
+-- ── Layout: the column of a line ends options (FR-COMP-041, 1.1.11) ─────
+-- @implements FR-COMP-041
+-- Options (`|` guards or alternatives, `||` branches) belong to the line where their first `|` is. A
+-- line further right than that line is part of them; a line that starts with `|` at the column of
+-- options whose `|` starts their line is their next option; any other line at that column or further
+-- left ends them. Several `|` on one line are options of the list that starts on that line. A `)` or
+-- `]` ends the options opened inside it. After a line that ends with `=`, `=>` or `->`, the next line
+-- is its result and starts further right.
+-- The lexer marks the column of the first token of each line (TokLine); `layout` turns the columns
+-- into the ends the parser reads (TokPipeDot, TokDoublePipeDot) and removes the marks. Written `|.`
+-- and `||.` are not part of the language: each is an error.
+-- Why the ends are tokens: the parser already ends a level at one, so it did not change; the columns
+-- are read in one place. Not chosen: a column on every token (every pattern of the parser would
+-- change); the column of the `|` itself for options inside a line (their result on the next line,
+-- written further right than the line but left of the `|`, would end them).
+
+fn :: col mark String Int [RToken] => [RToken]
+      col mark src p acc =
+        | (str char at src p) == 10 => acc
+        | first on line acc => [TokLine (column at src p)] :: acc
+        | otherwise => acc
+
+-- The last line of a file that does not end with a newline has the places of its tokens too: a
+-- newline is given for it before the end (`lex last line`). Up to 1.1.44 its places were dropped, so
+-- an error on it had no place and a value on it no bytes (FR-TOOL-007).
+fn :: lex loop at String Int Int [RToken] LexAt => [RToken]
+      lex loop at src p len rev_acc here =
+        | p >= len => list reverse ([TokEof] :: (lex last line here src p rev_acc))
+        | otherwise => lex step (lex one tok src p len (str char at src p) (str char at src (p + 1))) p src len (col mark src p rev_acc) here
+
+fn :: lex loop String Int Int [RToken] String => [RToken]
+      lex loop src pos len rev_acc path =
+        p = skip ws src pos len
+        lex loop at src p len rev_acc (lex start at path)
+
+fn :: tokenize src String => [RToken]
+      tokenize src src    =  tokenize file "" src
+
+-- The tokens of the file at `path`, whose text is `src`: each place says that file (ADR-0036: the
+-- loader reads each file of the program alone).
+fn :: tokenize file String String => [RToken]
+      tokenize file path src =  layout (lex loop src 0 (str len src) [] path)
+
+-- ── The places of the lines (ADR-0034) ─────────────────────────────────
+-- The lexer knows where each token is; the parser does not, and up to 1.1.32 the place of a syntax
+-- error was searched in the text (the first line, after the last function, that started like the
+-- token), so it named other lines (RG-131). Each `TokNewline` now carries the place of its line: the
+-- file, and the line and column of each token of the line, the newline last. A token keeps its place
+-- through every pass that moves tokens, because the newline after it moves with it.
+-- The text the lexer reads is one file of the program (ADR-0036). Up to 1.1.39 it was the program
+-- and the modules it imports, pasted by the loader, and the marker lines of the loader said where the
+-- text of each file started (`@__rg_file__`, `@__rg_mod_enter__`, `@__rg_mod_exit__`, `@__rg_at__`).
+-- LexAt file line line_start at_p at_col places: the place of the line being read; a column already
+-- counted (`at_p`, `at_col`: each token counts the characters since the last one); the places of its
+-- tokens, last first.
+type LexAt = LexAt String Int Int Int Int [RPlace]
+
+fn :: lex start at String => LexAt
+      lex start at path =  LexAt path 1 0 0 1 []
+
+-- The characters from a to b: a byte that continues a UTF-8 character is not one; a tab is one, as
+-- editors count the columns of a message.
+fn :: chars from String Int Int Int => Int
+      chars from src a b acc =
+        | a >= b => acc
+        | (str char at src a) >= 128 and (str char at src a) < 192 => chars from src (a + 1) b acc
+        | otherwise => chars from src (a + 1) b (acc + 1)
+
+fn :: lex last line LexAt String Int [RToken] => [RToken]
+      lex last line (LexAt _ _ _ _ _ []) _ _ rev_acc =  rev_acc
+      lex last line here src p rev_acc =
+        tok, _ = lex newline at here src p
+        [tok] :: rev_acc
+
+fn :: lex newline at LexAt String Int => RToken LexAt
+      lex newline at (LexAt f line _ ap ac places) src p =
+        col = ac + (chars from src ap p 0)
+        (TokNewline (LinePlace f (list reverse ([Place line col p (p + 1)] :: places))), LexAt f (line + 1) (p + 1) (p + 1) 1 [])
+
+fn :: lex token at LexAt String Int Int RToken Int => LexAt
+      lex token at (LexAt f line ls ap ac places) src p next_p tok len =
+        col = ac + (chars from src ap p 0)
+        at1 = LexAt f line ls p col ([Place line col p next_p] :: places)
+        tok ->
+          | TokStr _ => lex across src p next_p at1
+          | TokRawStr _ => lex across src p next_p at1
+          | otherwise => at1
+
+-- A text of several lines: the lines it takes are counted, and the tokens after it on its last line
+-- have their columns on that line.
+fn :: lex across String Int Int LexAt => LexAt
+      lex across src a b (LexAt f line ls ap ac places) =
+        | a >= b => LexAt f line ls ap ac places
+        | (str char at src a) == 10 => lex across src (a + 1) b (LexAt f (line + 1) (a + 1) (a + 1) 1 places)
+        | otherwise => lex across src (a + 1) b (LexAt f line ls ap ac places)
+
+-- The place of the first token of `ts`, as `file:line:column`: the tokens before the next newline are
+-- counted, and the place of that newline's line gives theirs. The ends of options the layout pass
+-- writes (`|.`, `||.`) are no tokens of the text. "" where no newline with a place follows (a token
+-- the compiler made, or the end of the input).
+fn :: place of tokens [RToken] => String
+      place of tokens ts =  place of found (token place from ts 0)
+
+fn :: place of found (String, RPlace) => String
+      place of found (f, p) =
+        | f == "" => ""
+        | otherwise => place text f p
+
+-- The file and the place of the first token of `ts` (`Place 0 0 0 0` and "" where none, as above).
+fn :: token place [RToken] => String RPlace
+      token place ts =  token place from ts 0
+
+fn :: token place from [RToken] Int => String RPlace
+      token place from [] _ =  ("", Place 0 0 0 0)
+      token place from ((TokNewline (LinePlace f places)):_) k =  (f, place in line places ((list len places) - 1 - k))
+      token place from (TokPipeDot:rest) k =  token place from rest k
+      token place from (TokDoublePipeDot:rest) k =  token place from rest k
+      token place from (_:rest) k =  token place from rest (k + 1)
+
+fn :: place in line [RPlace] Int => RPlace
+      place in line places i =
+        | i < 0 => list nth or places 0 (Place 0 0 0 0)
+        | otherwise => list nth or places i (Place 0 0 0 0)
+
+fn :: place text String RPlace => String
+      place text f (Place line col _ _) =  f + ":" + (int to str line) + ":" + (int to str col)
+
+-- Every token as the source writes it, for what the compiler says about a line (a syntax error
+-- shows the tokens it stopped at). One clause for each token, so a token added to `RToken` is said
+-- here; up to 1.1.34 the parser had its own list of 16 tokens and wrote `?` for the other 38
+-- (`near '? n ? 2'` for `|| n * 2`, FINDINGS E32).
+fn :: token text RToken => String
+      token text TokFn =  "fn"
+      -- an error put among the tokens by a rewriting of them (`arch ::`): no text of the program
+      token text (TokFault _) =  ""
+      token text TokOp =  "op"
+      token text TokType =  "type"
+      token text TokImport =  "import"
+      token text TokWith =  "with"
+      token text TokDo =  "do"
+      token text TokHardware =  "hardware"
+      token text TokOtherwise =  "otherwise"
+      token text TokMut =  "mut"
+      token text TokTrue =  "True"
+      token text TokFalse =  "False"
+      token text TokAnd =  "and"
+      token text TokOr =  "or"
+      token text TokXor =  "xor"
+      token text TokNot =  "not"
+      token text (TokIdent s) =  s
+      token text (TokInt n) =  int to str n
+      token text (TokReal s) =  s
+      token text (TokStr s) =  "\"" + s + "\""
+      token text (TokRawStr s) =  "'" + s + "'"
+      token text TokColonColon =  "::"
+      token text TokColon =  ":"
+      token text TokFatArrow =  "=>"
+      token text TokArrow =  "->"
+      token text TokEquals =  "="
+      token text TokEqEq =  "=="
+      token text TokNeq =  "!="
+      token text TokGt =  ">"
+      token text TokLt =  "<"
+      token text TokGtEq =  ">="
+      token text TokLtEq =  "<="
+      token text TokPlus =  "+"
+      token text TokMinus =  "-"
+      token text TokStar =  "*"
+      token text TokSlash =  "/"
+      token text TokPercent =  "%"
+      token text TokAt =  "@"
+      token text TokPipe =  "|"
+      token text TokPipeDot =  "|."
+      token text TokDoublePipe =  "||"
+      token text TokDoublePipeDot =  "||."
+      token text TokLParen =  "("
+      token text TokRParen =  ")"
+      token text TokLBracket =  "["
+      token text TokIdxLBracket =  "["
+      token text TokRBracket =  "]"
+      token text TokComma =  ","
+      token text TokEllipsis =  "..."
+      token text (TokNewline _) =  "the end of the line"
+      token text TokEof =  "the end of the file"
+      token text (TokBadInt s) =  s
+      token text (TokIntMin s) =  s
+      token text (TokLine _) =  ""
+      token text TokPipeInBlock =  "|"

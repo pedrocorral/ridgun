@@ -58,7 +58,7 @@ See ADR-0040. Up to 1.1.52, a value that no clause or alternative takes builds, 
 
 ## Implementation
 Built in 1.1.56 (2026-12-12).
-- `src/main/ridgun/lib/cover.ridgun`: the patterns of the clauses are the rows of a matrix, one column for
+- `src/main/ridgun/lib/front/check/cover.ridgun`: the patterns of the clauses are the rows of a matrix, one column for
   each parameter; a value no row takes is found by the algorithm of usefulness of Maranget (ADR-0040)
   and given back as patterns (`cover missing`). A column of a type with constructors is split by them
   when every one stands at the head of some row; any other column (`Int`, `Real`, `String`, `Char`, a

@@ -7,9 +7,9 @@ supersedes: []
 affects:
   - FR-COMP-012
   - FR-TOOL-005
-  - src/main/ridgun/lib/parser.ridgun
-  - src/main/ridgun/lib/compiler.ridgun
-  - src/main/ridgun/lib/typecheck.ridgun
+  - src/main/ridgun/lib/front/read/parser.ridgun
+  - src/main/ridgun/lib/middle/lower/compiler.ridgun
+  - src/main/ridgun/lib/front/check/typecheck.ridgun
 ---
 # ADR-0026 — A large module becomes a folder of files; a part with a small interface becomes a submodule
 

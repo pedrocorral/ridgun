@@ -5,8 +5,8 @@ status: accepted
 date: 2026-12-08
 supersedes: []
 affects:
-  - src/main/ridgun/lib/typecheck.ridgun
-  - src/main/ridgun/lib/ast.ridgun (RType)
+  - src/main/ridgun/lib/front/check/typecheck.ridgun
+  - src/main/ridgun/lib/common/ast.ridgun (RType)
   - docs/compiler/type-inference-inventory.md
   - docs/compiler/typecheck.md
   - FR-COMP-038 (the types of alternatives)
@@ -39,7 +39,7 @@ way round build. 1.1.20 printed `True`.
    branches, or of the code, does not change the result.
 
 ## Decision
-Option 3. The inference is a module of its own, `infer` (`src/main/ridgun/lib/infer/`), an
+Option 3. The inference is a module of its own, `infer` (`src/main/ridgun/lib/front/check/infer/`), an
 ordinary module since ADR-0027. The type checker asks it for the types; the checks of facts of
 the language (tensor dimensions, sink agents, `mut` fields, processor operations) stay in the
 checker and read those types.
@@ -119,14 +119,14 @@ each row as gone, with its version.
 - Cases first (2026-12-08): FR-COMP-042, TS-COMP-042 and 14 cases in `tests/cases/type-inference/`;
   on 1.1.23 11 pass, 3 fail (FINDINGS A58, and A59: alternatives given as a function whose
   branches give a text and an Int build and print `[one, 2]`).
-- Step 1 (2026-12-08): the module `infer` (`src/main/ridgun/lib/infer/mod.ridgun`, 41 functions,
+- Step 1 (2026-12-08): the module `infer` (`src/main/ridgun/lib/front/check/infer/mod.ridgun`, 41 functions,
   docs/compiler/infer.md) with 20 unit checks (`src/test/ridgun/test infer.ridgun`). Its own type,
   `IType`, stands beside `RType` until step 4. Two unknowns made one are joined by rank, so the
   way from an unknown to its type stays short: 2 001 unknowns made one in a chain took 1.7 s when
   the first always stood for the second, 22 ms by rank. No file of the compiler imports it yet, so
   the compiler is unchanged and has no new version.
 - Step 2 (2026-12-08, 1.1.24): the lifted lambdas and alternatives take their types from the walk
-  of `infer` (`src/main/ridgun/lib/infer/walk.ridgun`, docs/compiler/infer.md): each function that
+  of `infer` (`src/main/ridgun/lib/front/check/infer/walk.ridgun`, docs/compiler/infer.md): each function that
   calls or names a lifted one is walked with its signature, the clauses of the lifted function at
   its first use, after its parameters were made one with the arguments of that use (point 5: so
   `n % s` with `s` a text is named inside the clause, as before). The solved types are the

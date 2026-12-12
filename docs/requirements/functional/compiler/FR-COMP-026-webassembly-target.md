@@ -19,10 +19,10 @@ program, with no external tool. The module is written by `ridgunc` itself, runti
 native targets (ADR-0011).
 
 ## Terms
-- **Module writer:** `src/main/ridgun/lib/wasm32.ridgun`. It encodes a module description into the binary format
+- **Module writer:** `src/main/ridgun/lib/back/gen/wasm32.ridgun`. It encodes a module description into the binary format
   of WebAssembly (magic `\0asm`, version 1). The instructions are those of WebAssembly 1.0, plus `return_call`
   (tail calls, WebAssembly 3.0).
-- **Backend:** `src/main/ridgun/lib/wasm.ridgun`. It translates the NIR and the runtime into that description.
+- **Backend:** `src/main/ridgun/lib/back/gen/wasm.ridgun`. It translates the NIR and the runtime into that description.
 - **Host:** the code that runs the module and implements its imports: a WASI engine, or JavaScript in a browser.
   The test host is `tests/wasm/wasi-host.c` (wasm2c and cc; `tests/wasm/run-wasm.sh`).
 - **Frame:** the slots of one NIR function call, 8 bytes each, on a shadow stack in linear memory.

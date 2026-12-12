@@ -17,7 +17,7 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 # TASK-0086 — wasm32 module writer
 
 ## Goal (one sentence)
-`src/main/ridgun/lib/wasm32.ridgun` writes a valid WebAssembly binary module from lists of types, imports, functions, a memory, exports, code and data.
+`src/main/ridgun/lib/back/gen/wasm32.ridgun` writes a valid WebAssembly binary module from lists of types, imports, functions, a memory, exports, code and data.
 
 ## Plan
 - [x] Write a new FR for the wasm32 target (or extend FR-COMP-015) with acceptance criteria per task below.
@@ -31,7 +31,7 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 - 2026-11-14: FR-COMP-026 written. `wasm32.ridgun` encodes types, imports, functions, memory, globals, exports, code (locals grouped into runs) and data. `test wasm.ridgun` checks LEB128 and two whole modules byte for byte (AC1, AC2). `llvm-objdump` reads the full module and agrees section by section. A run test needs a wasm engine (none installed): first run test moves to TASK-0087.
 
 ## Verification performed (command → result, newest last)
-- `ridgunc check src/main/ridgun/lib/wasm32.ridgun` → 0 errors.
+- `ridgunc check src/main/ridgun/lib/back/gen/wasm32.ridgun` → 0 errors.
 - `test wasm.ridgun` → all 17 assertions ok.
 - `llvm-objdump -h -d -s full.wasm` → 8 sections parsed; `answer` with locals i64, i64, i32 and `i64.const 42`.
 

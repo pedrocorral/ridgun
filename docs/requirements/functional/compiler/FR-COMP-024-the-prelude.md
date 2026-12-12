@@ -54,7 +54,7 @@ fn :: str join [String] String => String   -- the strings with the separator bet
 
 ## Implementation status
 Implemented in 0.9.54 (TASK-0070).
-- The source is `prelude source` in `src/main/ridgun/lib/parser.ridgun`. Up to 1.1.39 `load rg with libs` appended it after the imports, between module markers; since 1.1.40 it is the first file of the graph of files (ADR-0036 point 1), and it is still found last.
+- The source is `prelude source` in `src/main/ridgun/lib/front/read/parser.ridgun`. Up to 1.1.39 `load rg with libs` appended it after the imports, between module markers; since 1.1.40 it is the first file of the graph of files (ADR-0036 point 1), and it is still found last.
 - The lowest-priority lookup is in the module resolver: the `prelude tier` functions after the transitive imports.
 - A prelude function never counts as a name collision. When another module defines the same name, that module keeps the plain name and the prelude's function is renamed `prelude.<name>`, found only in the last tier.
 - In 0.9.54 it counted as a collision, so `import list` from libs broke `list nth or`: the operator word `or` inside the name is matched against the plain name. Fixed in 0.9.55.

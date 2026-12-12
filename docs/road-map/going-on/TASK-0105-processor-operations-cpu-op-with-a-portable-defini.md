@@ -8,7 +8,7 @@ requirements: [FR-COMP-034]  # FR-*/NFR-* this task delivers or touches
 tests: []                   # TS-* to automate
 security: []                # VUL-* to address
 context_files: [docs/requirements/functional/compiler/FR-COMP-034-a-library-names-a-processor-instruction-for-an-operation.md, docs/requirements/decisions/ADR-0017-processor-operations-are-group-code-compiled-once-for-each-variant.md, docs/etc/fused_elementwise.md]  # THE ONLY files an agent must read to work on this task
-scope: [src/main/ridgun/lib/parser.ridgun, src/main/ridgun/lib/typecheck.ridgun, src/main/ridgun/lib/compiler.ridgun, src/main/ridgun/lib/llvm.ridgun, src/main/runtime/core/fuse.ll, src/main/runtime/core/bytes.ll, src/main/runtime/pal]  # paths/globs this task will change (aix task start warns when two going-on tasks overlap)
+scope: [src/main/ridgun/lib/front/read/parser.ridgun, src/main/ridgun/lib/front/check/typecheck.ridgun, src/main/ridgun/lib/middle/lower/compiler.ridgun, src/main/ridgun/lib/back/gen/llvm.ridgun, src/main/runtime/core/fuse.ll, src/main/runtime/core/bytes.ll, src/main/runtime/pal]  # paths/globs this task will change (aix task start warns when two going-on tasks overlap)
 owner: agent-001
 claimed: 2026-11-21T14:43:30Z
 claimed_by: claude claude@solarfall

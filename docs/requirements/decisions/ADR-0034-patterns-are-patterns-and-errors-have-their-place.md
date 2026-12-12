@@ -4,7 +4,7 @@ title: A pattern is a pattern in every pass, and a syntax error has the place of
 status: accepted
 date: 2026-12-10
 supersedes: []
-affects: [FR-COMP-038, FR-COMP-041, src/main/ridgun/lib/ast.ridgun, src/main/ridgun/lib/parser.ridgun, src/main/ridgun/lib/lexer.ridgun, src/main/ridgun/lib/typecheck.ridgun, src/main/ridgun/ridgunc/main.ridgun]
+affects: [FR-COMP-038, FR-COMP-041, src/main/ridgun/lib/common/ast.ridgun, src/main/ridgun/lib/front/read/parser.ridgun, src/main/ridgun/lib/front/read/lexer.ridgun, src/main/ridgun/lib/front/check/typecheck.ridgun, src/main/ridgun/ridgunc/main.ridgun]
 ---
 # ADR-0034 — A pattern is a pattern in every pass, and a syntax error has the place of its token
 

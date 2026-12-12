@@ -7,7 +7,7 @@ supersedes:
   - ADR-0040 decision 6 (clauses that are never taken were not included)
 affects:
   - FR-COMP-046 (point 5, AC-9), FR-COMP-038 (Alternatives 11 and 13 become cases of this rule), FR-COMP-005 point 3 (the example of merged clauses)
-  - src/main/ridgun/lib/cover.ridgun (`cover useful`, `cover clauses unreached`), src/main/ridgun/lib/typecheck.ridgun (`cover fn errs`, `cover unreached errs`)
+  - src/main/ridgun/lib/front/check/cover.ridgun (`cover useful`, `cover clauses unreached`), src/main/ridgun/lib/front/check/typecheck.ridgun (`cover fn errs`, `cover unreached errs`)
   - the clauses of the compiler, of `stable` and of the libraries of `.stable/deps` that no value reaches
   - docs/lang/spec.md (pattern matching), FINDINGS A173
 ---

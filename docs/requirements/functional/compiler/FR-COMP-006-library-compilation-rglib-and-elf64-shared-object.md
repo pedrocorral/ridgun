@@ -19,7 +19,7 @@ verified_by: []
 > 2026-11-17 (ADR-0016): the Linux ELF64 `.so` output was removed; it could not be loaded and exported nothing. A library is its `.ridgunlib`.
 
 ## Statement
-The `ridgunc` compiler (`src/main/ridgun/ridgunc/main.ridgun`, `src/main/ridgun/lib/compiler.ridgun`, `src/main/ridgun/lib/elf64.ridgun`) and the `stable` project manager (`src/main/ridgun/stable/main.ridgun`) SHALL support compiling Ridgun modules and projects as reusable libraries (in addition to standalone executables):
+The `ridgunc` compiler (`src/main/ridgun/ridgunc/main.ridgun`, `src/main/ridgun/lib/middle/lower/compiler.ridgun`, `src/main/ridgun/lib/back/out/elf64.ridgun`) and the `stable` project manager (`src/main/ridgun/stable/main.ridgun`) SHALL support compiling Ridgun modules and projects as reusable libraries (in addition to standalone executables):
 
 1. **Library Compilation Mode in `ridgunc` (`ridgunc build --lib <input.ridgun> [-o <out>]`)**:
    - `ridgunc build --lib <input.ridgun> [-o <output>]` SHALL compile a Ridgun module as a library without requiring a `fn :: main => ()` entry point.

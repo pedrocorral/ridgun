@@ -33,7 +33,7 @@ known="result errors context targets speed memory neighbours"
 
 is_source() {
   case $1 in
-    src/main/ridgun/lib/x86rt.ridgun|src/main/ridgun/lib/x86flat.ridgun|src/main/ridgun/lib/wasmrt.ridgun|src/main/ridgun/lib/llvminl.ridgun) return 1 ;;
+    src/main/ridgun/lib/back/runtime/x86rt.ridgun|src/main/ridgun/lib/back/gen/x86flat.ridgun|src/main/ridgun/lib/back/runtime/wasmrt.ridgun|src/main/ridgun/lib/back/runtime/llvminl.ridgun) return 1 ;;
     src/main/ridgun/*.ridgun|src/main/runtime/*.ll|src/main/runtime/*.sh) return 0 ;;
   esac
   return 1

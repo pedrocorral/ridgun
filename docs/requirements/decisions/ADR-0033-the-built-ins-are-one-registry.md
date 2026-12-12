@@ -5,7 +5,7 @@ status: accepted
 date: 2026-12-09
 supersedes: []
 affects:
-  - src/main/ridgun/lib/builtins.ridgun (new), parser.ridgun, typecheck.ridgun, compiler.ridgun
+  - src/main/ridgun/lib/common/builtins.ridgun (new), parser.ridgun, typecheck.ridgun, compiler.ridgun
   - docs/compiler/names-inventory.md rows 4.1, 4.2, 4.3, 2.5
   - ADR-0031 step 3, TASK-0118, ADR-0032 rule 1 (TASK-0122)
 ---
@@ -33,7 +33,7 @@ found. The words that the grammar reads are three more lists (`is mixfix reserve
 
 ## Decision
 Option 2. These are the rules.
-1. **One registry**: the module `builtins` (src/main/ridgun/lib/builtins.ridgun), which imports
+1. **One registry**: the module `builtins` (src/main/ridgun/lib/common/builtins.ridgun), which imports
    only `ast` and `names`. It holds the built-in functions (one row each: the spelling of the name,
    its words joined by `_`, and its arity), the built-in types, the built-in constructors and the
    words of the grammar. The facts of the other phases (the type, the lowering, whether it is heavy

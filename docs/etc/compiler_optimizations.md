@@ -1,7 +1,7 @@
 # Ridgun Compiler Optimization Catalog (`ridgunc`)
 
 **Requirement Traceability**: `FR-COMP-002`, `FR-COMP-004`, `FR-COMP-010`, `FR-COMP-011`
-**Primary Modules**: `src/main/ridgun/lib/compiler.ridgun`, `src/main/ridgun/lib/x86_64.ridgun`
+**Primary Modules**: `src/main/ridgun/lib/middle/lower/compiler.ridgun`, `src/main/ridgun/lib/back/gen/x86_64.ridgun`
 
 ## Overview
 `ridgunc` includes a dedicated optimization pipeline operating at three levels:
@@ -46,14 +46,14 @@ Every optimization in `ridgunc` is assigned a stable `OPT-NNN` identifier and do
 ## Detailed Pass Specifications
 
 ### `OPT-001` — Arithmetic Leaf & Tuple-Return Inlining
-- **Location**: `collect_inline_expr_fns`, `inline_leaf_fndef_list`, `collect_inline_tuple_fns`, `inline_tuple_fndef_list` in `src/main/ridgun/lib/compiler.ridgun`.
+- **Location**: `collect_inline_expr_fns`, `inline_leaf_fndef_list`, `collect_inline_tuple_fns`, `inline_tuple_fndef_list` in `src/main/ridgun/lib/middle/lower/compiler.ridgun`.
 - **Pattern**:
   1. Single-clause functions whose body is a compound pure arithmetic/bitwise expression (`+`, `-`, `*`, `/`, `%`, `and`, `or`, `xor`, `shl`, `shr`, `rotr`, `rotl`, `not`) called with variable or integer literal arguments.
   2. Single-clause functions consisting of pure arithmetic `StmtLet`/`StmtMut` bindings and returning a tuple `(e_1, ..., e_k)` whose call result is immediately destructured into variables (`a, b, c, d = f ...`) or tensor elements (`v_(0), v_(1), v_(2), v_(3) = f ...`).
 - **Transformation**: Substitutes the arithmetic expression or expands the renamed local bindings directly into the caller's statement list and assigns each return expression `e_i` directly to its target variable or `StmtIndexAssign` without constructing an intermediate `ETuple` on the heap.
 
 ### `OPT-002` — Self-Tail-Call Optimization (TCO) & Recursive Concatenation Move Lowering
-- **Location**: `lower_tail_return_cmm` (`ECall`, `EBin OpConcat`) in `src/main/ridgun/lib/compiler.ridgun`.
+- **Location**: `lower_tail_return_cmm` (`ECall`, `EBin OpConcat`) in `src/main/ridgun/lib/middle/lower/compiler.ridgun`.
 - **Pattern**:
   1. Direct self-recursive tail calls `f arg_1 ... arg_n` in any branch of a function body, guard, or block.
   2. Tail binary concatenation `lhs + rhs` / `lhs :: rhs` (`EBin OpConcat`) in recursive accumulators.
@@ -62,19 +62,19 @@ Every optimization in `ridgunc` is assigned a stable `OPT-NNN` identifier and do
   - Tail concatenations move local variables that are at their final use (`NMoveSlot`) before dropping remaining scope variables, avoiding redundant string/list clones across deep recursion (`RG-085`).
 
 ### `OPT-003` — RMM1 Static Liveness & Conditional Pointer-Identity Drop (`RCmmAlias`)
-- **Location**: `cmm_expr_vars`, `cmm_stmts_vars`, `lower_cmm_drops`, `lower_unused_let_drop` in `src/main/ridgun/lib/compiler.ridgun`.
+- **Location**: `cmm_expr_vars`, `cmm_stmts_vars`, `lower_cmm_drops`, `lower_unused_let_drop` in `src/main/ridgun/lib/middle/lower/compiler.ridgun`.
 - **Pattern**: Local variables bound in sequential blocks, guards, and `||` blocks.
 - **Transformation**: Computes the static live-after variable set at every statement boundary and emits `NCmmDropSlot` immediately after a variable's last use if it does not escape.
 
 ### `OPT-004` — $\mathcal{O}(N)$ Direct Contiguous `Tensor` Allocation (`:tensor-zeros:`)
-- **Location**: `lower_make_one_dim_tensor`, `lower_make_two_dim_tensor` in `src/main/ridgun/lib/compiler.ridgun` and `NCallBuiltin 88` in `src/main/ridgun/lib/x86_64.ridgun`.
+- **Location**: `lower_make_one_dim_tensor`, `lower_make_two_dim_tensor` in `src/main/ridgun/lib/middle/lower/compiler.ridgun` and `NCallBuiltin 88` in `src/main/ridgun/lib/back/gen/x86_64.ridgun`.
 - **Problem Addressed**: Constructing a 1D or 2D tensor previously built nested Ridgun lists using `NBinOp 14` (`++`) in a loop ($\mathcal{O}(d_1^2)$ list copies) before flattening them in `rg_make_tensor`. For `Tensor[U64 * 160000 * 16]` (`d1 = 160,000`), $\mathcal{O}(d_1^2)$ required $1.28 \times 10^{10}$ list node copies.
 - **Transformation**:
   - Emits `NCallBuiltin 88` with `(fill_val, d1)` (1D) or `(fill_val, d1, d2)` (2D).
   - Directly allocates the `shape` vector (`[d1]` or `[d1, d2]`) and the contiguous `data` buffer (`d1 * d2 * 8` bytes via `rg_alloc`, which uses `mmap` slabs for large buffers) and initializes all 64-bit elements in a single hardware `rep stosq` pass.
 
 ### `OPT-005` — Zero-Allocation `Tensor` Subscript Reads (`NIndex`), In-Place Mutation (`NIndexSet`), and Fast Bitwise Hadamard
-- **Location**: `lower_tensor_helper`, `lower_bitwise_hadamard` in `src/main/ridgun/lib/compiler.ridgun` and `NIndex`, `NIndexSet`, `NCallBuiltin 90` in `src/main/ridgun/lib/x86_64.ridgun`.
+- **Location**: `lower_tensor_helper`, `lower_bitwise_hadamard` in `src/main/ridgun/lib/middle/lower/compiler.ridgun` and `NIndex`, `NIndexSet`, `NCallBuiltin 90` in `src/main/ridgun/lib/back/gen/x86_64.ridgun`.
 - **Problem Addressed**:
   1. Scalar tensor reads `m_(i)` and `m_(i, j)` previously called `rg_index_get`, which allocated and freed 3 temporary heap `Vec`s (`slots`, `indices`, `strides`) on every access.
   2. Scalar tensor writes `m_(i) = v` and `m_(i, j) = v` previously called `rg_index_set`, which allocated 3 temporary heap `Vec`s AND cloned the entire tensor `data_box` (`Vec::from_slice`) into a newly allocated `RVal` box on every single element write. Aside from $\mathcal{O}(N)$ memory copying per element write, allocating a new `RVal` meant that mutating a `Tensor` passed as an argument to a function returning `()` or `Int` only updated the callee's local slot, leaving the caller's `Tensor` unmutated.
@@ -85,7 +85,7 @@ Every optimization in `ridgunc` is assigned a stable `OPT-NNN` identifier and do
   - **Direct Column Slice & Flat Bitwise Hadamard**: `:tensor-col-slice:` pre-allocates a 1D tensor via `:tensor-zeros:` (`OPT-004`) and fills it in-place; `EHadamard` (`xor`, `and`, `or`) operates directly across the flat `data_ptr` arrays of the two input tensors (`NCallBuiltin 90`).
 
 ### `OPT-006` — Direct Binary `sha256_raw` & Ephemeral Concatenation Fusion (`sha256_raw (a + b)`)
-- **Location**: `lower_call_expr` in `src/main/ridgun/lib/compiler.ridgun` and `NCallBuiltin 36`, `NCallBuiltin 89` in `src/main/ridgun/lib/x86_64.ridgun`.
+- **Location**: `lower_call_expr` in `src/main/ridgun/lib/middle/lower/compiler.ridgun` and `NCallBuiltin 36`, `NCallBuiltin 89` in `src/main/ridgun/lib/back/gen/x86_64.ridgun`.
 - **Problem Addressed**:
   1. `sha256_raw` (`NCallBuiltin 36`) previously delegated to `sha256_str` (`b_id = 21`), which copied the input into a heap `Vec<u8>`, formatted the 8 `u32` digest words into a 64-byte ASCII hex `String` via `core::fmt::write`, and then parsed the 64 ASCII hex characters back into 32 raw bytes.
   2. In HMAC-SHA256 and PBKDF2-HMAC-SHA256 (`sha256 raw (opad + (sha256 raw (ipad + u)))`), each iteration performed two heap string concatenations (`ipad + u` and `opad + inner`) and re-compressed the constant 64-byte `ipad` and `opad` blocks from scratch 1,200,000 times.
@@ -94,41 +94,41 @@ Every optimization in `ridgunc` is assigned a stable `OPT-NNN` identifier and do
   - **Ephemeral Concatenation Fusion (`sha256_raw (a + b)` -> `NCallBuiltin 89`)**: When `compiler.ridgun` lowers `ECall "sha256_raw" [EBin OpAdd a b]`, it evaluates `a` and `b` into adjacent slots without calling `NBinOp 0` (`rg_str_concat`). When `len(a) == 64` (the standard 512-bit block size used by HMAC `ipad`/`opad`), `NCallBuiltin 89` checks a 2-slot midstate cache keyed by the 64 bytes of `a`, reusing the post-block-0 SHA-256 state `H[0..7]` and compressing only the tail `b` on the stack with zero intermediate heap allocations.
 
 ### `OPT-007` — Right-Associative List Cons Chain Fusion (`a:b:c:xs`)
-- **Location**: `parse_add_loop`, `parse_colon_combine` in `src/main/ridgun/lib/parser.ridgun` and `check_binop` in `src/main/ridgun/lib/typecheck.ridgun`.
+- **Location**: `parse_add_loop`, `parse_colon_combine` in `src/main/ridgun/lib/front/read/parser.ridgun` and `check_binop` in `src/main/ridgun/lib/front/check/typecheck.ridgun`.
 - **Pattern**: Right-associative list constructor chains `a:b:c:xs` and `a:b:c:[]` in expressions (symmetric with `(a:b:c:xs)` in pattern matching).
 - **Transformation**: Rather than allocating $k$ intermediate 1-element lists and performing $k$ sequential list concatenations, `parse_colon_combine` folds contiguous `:` chains into a single prefix `EList [a, b, c]` concatenated once with `xs` (`EBin OpConcat (EList [a, b, c]) xs`), or directly into `EList [a, b, c]` when the tail is `[]`.
 
 ### `OPT-008` — Inline LLVM IR Register Fast-Paths (`NBinOp`, Slot Ops, 64-Bit `U64` Boxing, `str_char_at`)
-- **Location**: `lower_call_expr` (`str_char_at` -> `NCallBuiltin 91`) in `src/main/ridgun/lib/compiler.ridgun` and `@__rg_fast_bin_op`, `@__rg_fast_clone_slot`, `@__rg_fast_store_slot`, `@__rg_fast_rebind_slot`, `@__rg_fast_cmm_drop_slot`, `@__rg_fast_drop_val`, `@__rg_fast_as_bool`, `@__rg_box_i64`, `@__rg_str_char_at_fast`, `@__rg_builtin_str_char_at` in `src/main/ridgun/lib/llvm.ridgun`.
+- **Location**: `lower_call_expr` (`str_char_at` -> `NCallBuiltin 91`) in `src/main/ridgun/lib/middle/lower/compiler.ridgun` and `@__rg_fast_bin_op`, `@__rg_fast_clone_slot`, `@__rg_fast_store_slot`, `@__rg_fast_rebind_slot`, `@__rg_fast_cmm_drop_slot`, `@__rg_fast_drop_val`, `@__rg_fast_as_bool`, `@__rg_box_i64`, `@__rg_str_char_at_fast`, `@__rg_builtin_str_char_at` in `src/main/ridgun/lib/back/gen/llvm.ridgun`.
 - **Transformation**:
   1. **Register-Promoted `NBinOp` & Slot Fast-Paths**: Executes integer arithmetic/bitwise/rotate/comparison ops (`+`, `-`, `*`, `/`, `%`, `==`, `!=`, `>`, `<`, `>=`, `<=`, `and`, `or`, `xor`, `shl`, `shr`, `rotr` via `@llvm.fshr.i64`, `rotl` via `@llvm.fshl.i64`) and immediate slot loads/stores directly in LLVM IR, running `opt -O2` (SROA + Mem2Reg + CGSCC Inliner) before `llc -O2` so local slots `%frame[i]` and `%acc` are promoted to hardware registers (`2,000 x blamka p16` = 16,000 BlaMka G rounds in `13 ms`).
   2. **Full 64-Bit `U64` Heap Boxing (`@__rg_box_i64_slow`)**: Stores `-9223372036854775808` (`0x8000000000000000`) at offset 0 of the `RVal` buffer when boxing 64-bit integers with `bit 63 != bit 62` (`0x4000000000000000 .. 0xBFFFFFFFFFFFFFFF`), and unboxes heap `U64` operands in `@__rg_bin_op_u64_or_slow` and `@__rg_not_op` so `Tensor[U64 * ...]` supports all 64 bits without truncation.
   3. **Inline `str_char_at` Local Borrow (`NCallBuiltin 91`)**: When `str_char_at` is called on a local variable `s`, reads the byte directly from `%frame[s_slot]`'s `dptr` in LLVM IR (`@__rg_str_char_at_fast`) without cloning or dropping `s`.
 
 ### `OPT-009` — Unrolled Constant-Offset Frame Prologue/Epilogue (`SROA` Unlock) & Direct `NCallFn` Tensor Maps
-- **Location**: `tensor_map_call_instr` in `src/main/ridgun/lib/compiler.ridgun` and `llvm_unroll_init_frame`, `llvm_unroll_clear_locals`, `llvm_unroll_epilogue`, `emit_llvm_fn`, `@__rg_tensor_index_*_slow` in `src/main/ridgun/lib/llvm.ridgun`.
+- **Location**: `tensor_map_call_instr` in `src/main/ridgun/lib/middle/lower/compiler.ridgun` and `llvm_unroll_init_frame`, `llvm_unroll_clear_locals`, `llvm_unroll_epilogue`, `emit_llvm_fn`, `@__rg_tensor_index_*_slow` in `src/main/ridgun/lib/back/gen/llvm.ridgun`.
 - **Transformation**:
   1. Unrolls function prologue (`0..arity-1` from `%args`, `arity..num_slots-1` zeroed), `NClearLocals` (`<= 8` slots), and single-exit function epilogue (`epilogue_exit:`) into constant-offset `getelementptr` + `@__rg_fast_drop_val` calls for non-TCO functions with `num_slots <= 24`, and passes `i64` values by value to `@__rg_tensor_index_*_slow`. Because `ptr %frame` never escapes to external `.rt` functions, LLVM `SROA` splits `%frame` into individual SSA registers and `InstCombine` folds away `@__rg_fast_drop_val` on `0` or immediate `Int`/`Bool` values at compile time.
   2. Emits direct `NCallFn` instead of `NCallIndirect1` in `:tensor-map-rows-in:`, `:tensor-map-cols-in:`, and `:tensor-map-elems-in:` when the mapped function is a known top-level unary function, allowing LLVM's CGSCC inliner to inline the mapped body directly into the loop.
 
 ### `OPT-010` — `!invariant.load !0` on Immutable `Tensor` Metadata & `noalias` Buffer Allocation
-- **Location**: `@__rg_adt_field_neg`, `@__rg_tensor_index_1d`, `@__rg_tensor_index_2d`, `@__rg_tensor_index_set_1d`, `@__rg_tensor_index_set_2d`, `llvm_runtime_declarations` in `src/main/ridgun/lib/llvm.ridgun`.
+- **Location**: `@__rg_adt_field_neg`, `@__rg_tensor_index_1d`, `@__rg_tensor_index_2d`, `@__rg_tensor_index_set_1d`, `@__rg_tensor_index_set_2d`, `llvm_runtime_declarations` in `src/main/ridgun/lib/back/gen/llvm.ridgun`.
 - **Transformation**: Annotates all loads of immutable `Tensor` metadata (`tag`, `shdr`, `dhdr`, `sptr`, `rk`, `d0`, `d1`, `dptr`, `len`) with `!invariant.load !0` and marks `@__rg_rt_alloc_buf` / `@__rg_rt_box_rc_vec` return pointers `noalias`. `opt -O2` (`EarlyCSE` / `GVN` / `LICM`) deduplicates and hoists all pointer indirections and tag/rank/bounds checks even across stores to `dptr[idx]`.
 
 ### `OPT-011` — Hardware `rep movsb`/`rep stosb`/`rep stosq` & Zero-Boxing Row/Col Slice & Set Built-ins (`NCallBuiltin 92..95`)
-- **Location**: `lower_tensor_helper`, `lower_tensor_set_row_slots`, `lower_tensor_get_col_slots`, `lower_tensor_set_col_slots` in `src/main/ridgun/lib/compiler.ridgun` and `@__rg_memcpy`, `@__rg_memset`, `@__rg_builtin_tensor_fill`, `@__rg_builtin_tensor_row_slice`, `@__rg_builtin_tensor_set_row`, `@__rg_builtin_tensor_col_slice`, `@__rg_builtin_tensor_set_col` in `src/main/ridgun/lib/llvm.ridgun`.
+- **Location**: `lower_tensor_helper`, `lower_tensor_set_row_slots`, `lower_tensor_get_col_slots`, `lower_tensor_set_col_slots` in `src/main/ridgun/lib/middle/lower/compiler.ridgun` and `@__rg_memcpy`, `@__rg_memset`, `@__rg_builtin_tensor_fill`, `@__rg_builtin_tensor_row_slice`, `@__rg_builtin_tensor_set_row`, `@__rg_builtin_tensor_col_slice`, `@__rg_builtin_tensor_set_col` in `src/main/ridgun/lib/back/gen/llvm.ridgun`.
 - **Transformation**:
   1. Replaces byte-by-byte loops in `@__rg_memcpy` and `@__rg_memset` with `inlinehint` hardware `rep movsb` / `rep stosb` and uses `rep stosq` in `@__rg_builtin_tensor_fill`.
   2. Lowers 2D row slicing `m_(r,)` (`92`) and in-place row assignment `m_(r,) = v` (`93`) to contiguous `@__rg_memcpy` (`rep movsb` of `cols * 8` bytes, with zero heap allocations on `m_(r,) = v`), and lowers 2D column slicing `m_(,c)` (`94`) and in-place column assignment `m_(,c) = v` (`95`) to unboxed `i64` strided loops.
 
 ### `OPT-012` — SIMD-Vectorized Flat Hadamard (`+`, `-`, `*`, `and`, `or`, `xor`) & Cache-Friendly 2D `NEinsum` (`@__rg_fast_einsum`)
-- **Location**: `lower_expr` (`EHadamard`) in `src/main/ridgun/lib/compiler.ridgun` and `@__rg_builtin_tensor_bitop`, `@__rg_fast_einsum` in `src/main/ridgun/lib/llvm.ridgun`.
+- **Location**: `lower_expr` (`EHadamard`) in `src/main/ridgun/lib/middle/lower/compiler.ridgun` and `@__rg_builtin_tensor_bitop`, `@__rg_fast_einsum` in `src/main/ridgun/lib/back/gen/llvm.ridgun`.
 - **Transformation**:
   1. Routes flat (`s1 == s2`) arithmetic Hadamard (`+`, `-`, `*`) as well as bitwise Hadamard (`and`, `or`, `xor`) to `@__rg_builtin_tensor_bitop` (`NCallBuiltin 90`) and hoists `switch i64 %op_id` outside the loop into 6 branch-free loops so `opt -O2` (`LoopVectorize`) emits AVX2/SSE2 SIMD instructions (`vpaddq`, `vpsubq`, `vpmullq`, `vpand`, `vpor`, `vpxor`).
   2. Executes 2D matrix multiplication (`A_ik @ B_kj` / `A_ij @ B_jk`) in `@__rg_fast_einsum` using cache-friendly unit-stride `i-k-j` loop order over unboxed `i64` buffers.
 
 ### `OPT-013` — Direct SSA Register Calling Convention (`@__rg_fn_{fid}_reg`) & Caller Frame Escape Elimination
-- **Location**: `emit_llvm_fn`, `emit_llvm_instr` (`NCallFn`) in `src/main/ridgun/lib/llvm.ridgun`.
+- **Location**: `emit_llvm_fn`, `emit_llvm_instr` (`NCallFn`) in `src/main/ridgun/lib/back/gen/llvm.ridgun`.
 - **Problem Addressed**:
   1. Previously, every user function had a single entry signature `define i64 @__rg_fn_{fid}(ptr %args)`, and every direct call `NCallFn fid start_slot count` computed `%s = getelementptr [N x i64], ptr %frame, i64 0, i64 start_slot` and passed `ptr %s` to `@__rg_fn_{fid}(ptr %s)`.
   2. Passing a pointer into `%frame` to a function call caused LLVM's alias analysis to treat the caller's `%frame` array as **address-taken / escaped** across calls, preventing `SROA` / `Mem2Reg` from promoting caller local variables into SSA registers in non-leaf functions and forcing every argument pass through stack memory.
@@ -138,7 +138,7 @@ Every optimization in `ridgunc` is assigned a stable `OPT-NNN` identifier and do
   3. **Direct Register Calls at `NCallFn`**: When `NCallFn fid start_slot count` targets a user function with `fid >= 5` and `count <= 8` matching the function's arity, the caller loads `%av_0 .. %av_{count-1}` from `%frame[start_slot .. start_slot + count - 1]`, immediately zeroes those caller frame slots (`store i64 0, ptr %ap_i, align 8`), and calls `call i64 @__rg_fn_{fid}_reg(i64 %av_0, ...)`. Because `ptr %frame` never escapes to `NCallFn`, LLVM `SROA` promotes `%frame` to SSA registers across function calls and `CGSCC` inlines small helper functions directly into callers.
 
 ### `OPT-014` — AST-Level Higher-Order Function (`fold`, `map`, `filter`) Direct-Call Specialization
-- **Location**: `specialize_hof_fndef_list` in `src/main/ridgun/lib/compiler.ridgun`.
+- **Location**: `specialize_hof_fndef_list` in `src/main/ridgun/lib/middle/lower/compiler.ridgun`.
 - **Problem Addressed**: Standard list pipelines `xs map f -> filter p -> fold g init` previously lowered to runtime built-ins (`NCallBuiltin 4` / `5` / `6`) that invoked `f`, `p`, and `g` via indirect runtime dispatch (`NCallIndirect1` / `NCallIndirect2` through `@__rg_page0` and `ptr %args`) and allocated intermediate closures or list structures through generic runtime helpers.
 - **Transformation**:
   - When `fold f init xs`, `map f xs`, or `filter p xs` is called where the first argument `f`/`p` is an `EVar fn_name` referencing a known top-level function (including lifted lambdas `__rg_lambda_*` after lambda lifting), `compiler.ridgun` synthesizes a specialized recursive helper function (`__rg_spec_fold_{id}`, `__rg_spec_map_{id}`, `__rg_spec_filter_{id}`) that invokes `fn_name` via a direct `ECall` and replaces the HOF call site with a direct call to the specialized helper.
@@ -146,7 +146,7 @@ Every optimization in `ridgunc` is assigned a stable `OPT-NNN` identifier and do
 
 
 ### `OPT-015` — Inline Tail-Call Frame Copy & Epilogue for Small Frames
-- **Location**: `emit_llvm_fn`, `emit_llvm_instr` (`NTailCall`, `NClearLocals`), `llvm_unroll_tco_copy` in `src/main/ridgun/lib/llvm.ridgun`.
+- **Location**: `emit_llvm_fn`, `emit_llvm_instr` (`NTailCall`, `NClearLocals`), `llvm_unroll_tco_copy` in `src/main/ridgun/lib/back/gen/llvm.ridgun`.
 - **Problem Addressed**: `OPT-009` unrolls the prologue and epilogue only for functions without a self tail call. A loop (`OPT-002`) still called `@__rg_rt_tco_copy` on every turn (a 256-byte buffer clear plus a drop loop) and `@__rg_rt_epilogue` on exit. Passing `ptr %frame` to these calls kept the whole frame in memory. An empty three-argument loop cost about 20 ns per turn.
 - **Transformation**: For `fid >= 5`, `arity <= 8` and `num_slots <= 24`:
   1. The prologue stores the register arguments and zeroes the other slots one by one; the epilogue is `llvm_unroll_epilogue`.
@@ -155,7 +155,7 @@ Every optimization in `ridgunc` is assigned a stable `OPT-NNN` identifier and do
 - **Effect**: no call takes `%frame`, so `SROA` turns the frame into SSA values and the loop body into register code: 1 000 000 turns of an empty loop take 3 ms instead of 20 ms.
 
 ### `OPT-016` — Direct Record Field Reads & Inline ADT Match/Field Fast Paths
-- **Location**: `lower_field_read` (`lower_call_expr`) in `src/main/ridgun/lib/compiler.ridgun`; `@__rg_adt_field_fast`, `@__rg_match_adt_fast` in `src/main/ridgun/lib/llvm.ridgun`.
+- **Location**: `lower_field_read` (`lower_call_expr`) in `src/main/ridgun/lib/middle/lower/compiler.ridgun`; `@__rg_adt_field_fast`, `@__rg_match_adt_fast` in `src/main/ridgun/lib/back/gen/llvm.ridgun`.
 - **Problem Addressed**: `field r` called the accessor function. The caller cloned the record, the accessor read the field through the runtime and dropped the record: three runtime calls per read.
 - **Transformation**:
   1. `field r` with `r` a local variable lowers to `NAdtField (slot of r) k`: the record stays in its slot (borrowed), only the field is cloned. Any other record expression is computed into a scratch slot, read, and dropped (`NCmmDropSlot`).
@@ -164,12 +164,12 @@ Every optimization in `ridgunc` is assigned a stable `OPT-NNN` identifier and do
 - **ADT layout used** (same as `@__rg_rt_adt_field` and `@__rg_rt_match_adt`): `i32` tag 4 at `+0`; constructor name header at `+8` (data pointer at `+8`, length at `+16`); field vector header at `+16` (data pointer at `+8`, length at `+16`, one 8-byte word per field).
 
 ### `OPT-017` — Deferred Parameter Move in Self Tail Calls
-- **Location**: `tco_deferred_vars`, `lower_tco_args_deferred`, `lower_tco_deferred_moves` (`lower_tail_return_cmm`) in `src/main/ridgun/lib/compiler.ridgun`.
+- **Location**: `tco_deferred_vars`, `lower_tco_args_deferred`, `lower_tco_deferred_moves` (`lower_tail_return_cmm`) in `src/main/ridgun/lib/middle/lower/compiler.ridgun`.
 - **Problem Addressed**: `OPT-002` moves a parameter into its argument slot only when no later argument reads it. In `loop r (j + 1) (acc + field r)` the record `r` was cloned on every turn and the old copy dropped by the frame copy.
 - **Transformation**: A parameter passed as a plain argument and read by a later argument is skipped in the first pass; the other arguments are computed (they read it from its own slot, and cannot move it: it is added to the scope variables); then it is moved into its argument slot. Only parameters qualify: they cannot be reassigned, so the value is the same at both points.
 
 ### `OPT-018` — Borrowed Pattern Parameters
-- **Location**: `borrow_masks`, `fn_borrow_mask`, `lower_borrow_call`, `borrow_fn_instrs` in `src/main/ridgun/lib/compiler.ridgun`; `NPeekSlot`, `NForgetSlot` in `elf64.ridgun`, `llvm.ridgun`, `x86_64.ridgun`, `arm64.ridgun`.
+- **Location**: `borrow_masks`, `fn_borrow_mask`, `lower_borrow_call`, `borrow_fn_instrs` in `src/main/ridgun/lib/middle/lower/compiler.ridgun`; `NPeekSlot`, `NForgetSlot` in `elf64.ridgun`, `llvm.ridgun`, `x86_64.ridgun`, `arm64.ridgun`.
 - **Problem Addressed**: A small function that matches its record parameter (`get a (R a _ _) = a`) received a clone of the record and dropped it on return: two reference-count updates through the runtime per call.
 - **Which parameters are borrowed**: parameter `i` of function `f` when every clause matches it with a pattern that only reads it: a constructor (not a typed-tensor or primitive wrapper pattern), a tuple, `[]`, a string, or `_`. The value is never bound to a name, so the body cannot return, store or pass it. `f` must also: have arity 1..20 and the same number of patterns in every clause, have no sequence binding, not call itself, not start with `__`, not be an overloadable operator, and not be in the dispatch set (function values, partial application, names used as strings, agents, entry points, show roots, every function of a library). Those are exactly the functions that are only called through `lower_direct_or_partial_call`. The bit mask is stored in the function arity map under the key `"#b " + name`.
 - **Callee**: before every `NReturn` (and at the end of the instructions) it emits `NForgetSlot i` for each borrowed parameter: the slot is set to 0 without a drop, so the epilogue leaves the value alone. Argument slots are never in a `NClearLocals` range (those start at `arity`).
@@ -183,7 +183,7 @@ Every optimization in `ridgunc` is assigned a stable `OPT-NNN` identifier and do
 - **Effect**: 1 000 000 calls of `get a r` in a loop: 6 ms (62 ms on 0.9.45). x86-64: 80 ms (124 ms).
 
 ### `OPT-019` — Tail Calls Between Different Functions
-- **Location**: `is direct call target`, `lower tail return expr`, `guards have direct tail call`, `unit tail call ok`, `add unit marks`, `fill tail call fns` in `src/main/ridgun/lib/compiler.ridgun`; `NTailCallFn` in `elf64.ridgun`, `llvm.ridgun` (`llvm tail teardown`, `emit llvm fn list linked`), `x86_64.ridgun` (`x86 tail fn shift`), `arm64.ridgun`.
+- **Location**: `is direct call target`, `lower tail return expr`, `guards have direct tail call`, `unit tail call ok`, `add unit marks`, `fill tail call fns` in `src/main/ridgun/lib/middle/lower/compiler.ridgun`; `NTailCallFn` in `elf64.ridgun`, `llvm.ridgun` (`llvm tail teardown`, `emit llvm fn list linked`), `x86_64.ridgun` (`x86 tail fn shift`), `arm64.ridgun`.
 - **Problem Addressed**: Only self tail calls reused the frame (`OPT-002`). A call to another function in tail position was `NCallFn` then `NReturn`, and the epilogue ran after the call, so it was a real call. Two functions calling each other kept one frame per round: `loop tuple` <-> `step tuple` used 74 MB at 300 000 rounds and crashed at 2 000 000 (SIGSEGV on x86-64, SIGILL on LLVM). Guards without a self call were lowered as an ordinary expression, and a unit function added `()` after its last call, so neither kept the call in tail position.
 - **Transformation**:
   1. Compiler: a direct call (`is direct call target`: a user function with all its arguments, not a builtin, constructor, agent, tensor helper, local function value or borrowing callee) in tail position computes its arguments into `sp .. sp + count - 1`, drops the scope variables it uses, and emits `NTailCallFn fid sp count slots`. Guards with such a call in a branch take `lower tail guards cmm`. A unit function keeps its last call unwrapped when the callee is also a unit function (marked `"#u " + name` in the arity map). `slots` (the callee's frame size) is filled in after all functions are lowered (`fill tail call fns`). A borrowing function empties its borrowed slots before `NTailCallFn` as before `NReturn`.
@@ -193,7 +193,7 @@ Every optimization in `ridgunc` is assigned a stable `OPT-NNN` identifier and do
 - **Effect**: 3 000 000 rounds of `loop tuple` <-> `step tuple`: 8.6 MB on both backends (crash before). The self-built compiler's peak memory on `check compiler.ridgun` fell from 308 MB to 216 MB, because the lexer's and parser's mutual tail calls no longer keep frames. Regression test: `tests/cases/functions/mutual_tail_calls_3m.ridgun`.
 
 ### `OPT-020` — In-Place String Append in Tail Calls
-- **Location**: `str add fact` in `src/main/ridgun/lib/typecheck.ridgun`; the `EBin OpAdd` clause of `lower tco arg expr` and `str add chain` in `src/main/ridgun/lib/compiler.ridgun`; `str_append` (builtin 121) in the runtime extension (`docs/etc/runtime_ext.md`).
+- **Location**: `str add fact` in `src/main/ridgun/lib/front/check/typecheck.ridgun`; the `EBin OpAdd` clause of `lower tco arg expr` and `str add chain` in `src/main/ridgun/lib/middle/lower/compiler.ridgun`; `str_append` (builtin 121) in the runtime extension (`docs/etc/runtime_ext.md`).
 - **Problem Addressed**: `rep x n acc = rep x (n - 1) (acc + x)` cloned `acc` and the runtime's `+` always made a new String of the exact size, so each round copied the whole String: 100 000 rounds took 2.3 s (TASK-0068, found while fixing the Solstice report of 2026-11-10).
 - **Transformation**:
   1. The type checker records `fn|$v|S` for every `v + r` whose result is a String (the same channel as the tensor element facts; `$` keeps the keys apart).
@@ -203,7 +203,7 @@ Every optimization in `ridgunc` is assigned a stable `OPT-NNN` identifier and do
 - **Effect**: 100 000 rounds of `rep "a" n ""`: 2.3 s -> 3 ms on both backends; 200 rounds of a 1 MB String stay under 64 MB. Regression test: `tests/cases/perf/string_append_in_tail_call.ridgun`.
 
 ### `OPT-021` — A Rebuilt Cons Pattern Is the Matched List
-- **Location**: `share cons cases` and its helpers (`share cons expr`, `share cons pat`, `pat cons cands`) in `src/main/ridgun/lib/compiler.ridgun`, called by `lower fndef`; the `:as:` clauses of `lower pat cond`, `lower pat binds` and `borrow pat ok`.
+- **Location**: `share cons cases` and its helpers (`share cons expr`, `share cons pat`, `pat cons cands`) in `src/main/ridgun/lib/middle/lower/compiler.ridgun`, called by `lower fndef`; the `:as:` clauses of `lower pat cond`, `lower pat binds` and `borrow pat ok`.
 - **Problem Addressed**: The parser turns `(b:rest)` in an expression into `[b] :: rest`. In `ordered (a:b:rest) = (a <= b) and (ordered (b:rest))`, `rest` shares its vector with the matched list, so the concatenation copied `rest` on every round: quadratic time, and on wasm32 `sort_by_100k_elements` ran out of memory in its ordered check (TASK-0088).
 - **Transformation**:
   1. For each clause, every cons node of a pattern whose heads and tail are all variables, `(h1: ... :hk:r)`, is a candidate. Its key is `:as:h1 ... hk r`.
@@ -213,7 +213,7 @@ Every optimization in `ridgunc` is assigned a stable `OPT-NNN` identifier and do
 - **Effect**: a rebuild costs one reference count instead of a copy. 100 000-element walks run in linear time. Regression test: `tests/cases/perf/rebuilt_cons_pattern_is_the_matched_list.ridgun`.
 
 ### `OPT-022` — A Record Field Read at the Last Use of the Record Moves Out
-- **Location**: `take field cases` and its helpers (`take reads expr`, `take expr`, `take body one`) in `src/main/ridgun/lib/compiler.ridgun`, called by `lower fndef`; the marks `#fb f` of `add big field marks`; the `#take ` clause of `lower expr` (`lower take field`).
+- **Location**: `take field cases` and its helpers (`take reads expr`, `take expr`, `take body one`) in `src/main/ridgun/lib/middle/lower/compiler.ridgun`, called by `lower fndef`; the marks `#fb f` of `add big field marks`; the `#take ` clause of `lower expr` (`lower take field`).
 - **Problem Addressed**: `a_list acc` reads the field with a clone, so the list is held by the record and by the new value: its reference count is 2 and the prepend `[i] :: list` (or the append) copies it. Rebuilt at each step, a record made the cost of a step grow with the size of the list (quadratic in total).
 - **Transformation**:
   1. A field of a record type is large when its type is a list or `String` (`#fb`). A getter is takeable when it is the plain accessor of such a field with one position.
@@ -223,7 +223,7 @@ Every optimization in `ridgunc` is assigned a stable `OPT-NNN` identifier and do
 - **Effect**: Vonkeep reproducer (list in a record, 16 000 elements): 52 250 ns -> 1 125 ns per element; the bare list costs 625-1 000. Not covered: a `String` grown with `+` inside a constructor argument is not in tail position, so `+` still copies (OPT-020 only handles tail position).
 
 ### `OPT-023` — The Only Use of a Name Moves Instead of Cloning
-- **Location**: `move once cases` and its helpers (`move count uses`, `move count binders`, `move pick once`, `move body`, `move call`) in `src/main/ridgun/lib/compiler.ridgun`, called by `lower fndef` after `take field cases`; the `#move` clause of `lower expr`.
+- **Location**: `move once cases` and its helpers (`move count uses`, `move count binders`, `move pick once`, `move body`, `move call`) in `src/main/ridgun/lib/middle/lower/compiler.ridgun`, called by `lower fndef` after `take field cases`; the `#move` clause of `lower expr`.
 - **Problem Addressed**: a call argument that is a local variable is cloned (`NCloneSlot`), and the variable is dropped at the end of its scope. In a chain `st1 = f st x; st2 = g st1 y; ...` the callee therefore sees two owners of the state, and an in-place update inside it (`ins :: [one]`, a field taken by OPT-022) copies. A state that grows at every step cost the size of the state at every step: the lowering of the compiler (an instruction list built this way) took 10 s for a list literal of 32 000 numbers, and 59 s for 8 000 statements, mostly by this.
 - **Transformation**: in a clause, a name is *moved* when it is bound once (a parameter the function owns, bound by a plain variable pattern, or a `let`) and mentioned once in the whole clause, and that mention is a plain argument of a call written as a `let`. The argument becomes `#move name`; lowering emits `NMoveSlot` (load the slot, empty it). Only user functions called with all their arguments, and constructors; in a position the callee borrows the variable is passed as before (`NPeekSlot`).
 - **Not rewritten**: guard conditions (a failed guard goes on to the next clause, which would read the name again); the right sides of `where`; anything below a call; the last statement of a block (a tail call moves its arguments already); names mentioned twice or bound twice.

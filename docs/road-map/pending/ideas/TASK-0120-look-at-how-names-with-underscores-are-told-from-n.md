@@ -9,7 +9,7 @@ requirements: [FR-COMP-012]
 tests: []                   # TS-* to automate
 security: []                # VUL-* to address
 context_files: [docs/compiler/parser.md]
-scope: [src/main/ridgun/lib/parser.ridgun]
+scope: [src/main/ridgun/lib/front/read/parser.ridgun]
 owner:                      # the seat that holds it (agent-001 ...), signed by aix task start
 claimed:
 claimed_by:                 # tool user@host behind the seat at that moment (stays after the seat is released)
@@ -40,3 +40,4 @@ The parser has 16 functions `encode … underscores` / `decode … underscores` 
 ## Definition of done checklist
 - [ ] requirements referenced are `implemented`  - [ ] tests automated & green
 - [ ] security entries updated  - [ ] docs INDEX updated  - [ ] coverage matrix regenerated
+- 2026-12-08: closed. The encoding of `_` is a set of special cases (names-inventory 1.7, 2.14, 2.15); ADR-0031 rules 1 and 5 replace them by the reading of names in scope, and TASK-0121 does the work (step 2).

@@ -166,7 +166,7 @@ names in the text, and a word common in comments or texts added false calls.
 - Pure Ridgun, inside `ridgunc` (it needs the parser; `stable` does not see the compiler,
   ADR-0001).
 - `parser.ridgun` (about 10 000 lines) is ordered in a time and memory bounded by TS-TOOL-005.
-- The code is the module `structure` (`src/main/ridgun/lib/structure.ridgun`). It imports
+- The code is the module `structure` (`src/main/ridgun/lib/tools/structure.ridgun`). It imports
   `ast`, `lexer`, `parser` and `names`, the modules whose names it uses. Up to 1.1.22 it was in
   the fixed list of modules of the compiler (`is core compiler mod`), which shared one namespace;
   ADR-0027 ended the list in 1.1.23. A compiler older than 1.0.100 did not have `structure` in

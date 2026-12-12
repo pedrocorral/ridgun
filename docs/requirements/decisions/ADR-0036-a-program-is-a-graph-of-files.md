@@ -5,10 +5,10 @@ status: accepted
 date: 2026-12-11
 supersedes: [the pasted text with marker lines of ADR-0030 option 3 and of ADR-0034 (the keys of files, ADR-0030 points 1 to 4 and 6, stay); the bundle text of ADR-0010 point 2 and FR-COMP-006 point 1 (written as `-- RIDGUNLIB2`; `-- RIDGUNLIB1` and `.rglib` still read); FR-COMP-028 "an import that names no existing module is not reported by itself"]
 affects:
-  - src/main/ridgun/lib/parser.ridgun (the loader, `parse items loop`, the scope of a module)
-  - src/main/ridgun/lib/lexer.ridgun (the marker lines; `tokenize file`)
-  - src/main/ridgun/lib/typecheck.ridgun (`check strict files`)
-  - src/main/ridgun/lib/compiler.ridgun (`emit rglib file`, the key of the cache of executables)
+  - src/main/ridgun/lib/front/read/parser.ridgun (the loader, `parse items loop`, the scope of a module)
+  - src/main/ridgun/lib/front/read/lexer.ridgun (the marker lines; `tokenize file`)
+  - src/main/ridgun/lib/front/check/typecheck.ridgun (`check strict files`)
+  - src/main/ridgun/lib/middle/lower/compiler.ridgun (`emit rglib file`, the key of the cache of executables)
   - src/main/ridgun/ridgunc/main.ridgun (the commands that load a program)
   - FR-COMP-012 (points 1 to 3, AC-5), FR-COMP-024 (requirement 2), FR-COMP-028 (point 1), FR-COMP-032 (points 1 and 6), FR-COMP-006 (points 1 and 3)
   - ADR-0004, ADR-0010, ADR-0026, ADR-0028 (rules 1 and 7), ADR-0030, ADR-0031 (rule 1)

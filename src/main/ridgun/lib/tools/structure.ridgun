@@ -1,0 +1,591 @@
+-- ============================================================
+-- src/main/ridgun/lib/tools/structure.ridgun
+-- `ridgunc struct <file>`: the text of the file with its functions in an order of definition
+-- (FR-TOOL-005). A function stands before every function that calls it; the functions it
+-- calls stand before it. It reads and prints; it writes no file.
+-- @implements FR-TOOL-005
+-- ============================================================
+import common.ast
+import front.read.lexer
+import front.read.parser
+import common.names
+module :: structure
+
+-- A line of the file: its text, and whether it starts inside a text (`"…"` or `'…'`).
+type StructRaw = StructRaw String Bool
+
+-- A line with its kind: 0 blank, 1 comment at column 0, 2 start of a function, 3 start of
+-- another declaration, 4 `module ::`, 5 any other line.
+type StructLine = StructLine String Int
+
+-- A line with its kind and its place: 0 in the block above it, 1 above the next declaration
+-- (it moves with it), 2 in the tail of the file.
+type StructPlaced = StructPlaced String Int Int
+
+-- A block: its kind (2, 3 or 4 as for a line), the name of its function, its lines.
+type StructBlock = StructBlock Int String [String]
+
+-- The functions placed so far, and the order (the last placed first).
+type StructState = StructState (RNameMap Bool) [String]
+
+-- For each function met by the branches of one function: the first branch that meets it, and
+-- whether a second branch meets it too.
+type StructOwners = StructOwners (RNameMap Int) (RNameMap Bool)
+
+fn :: struct place of next Int => Int
+      struct place of next 0 =  2
+      struct place of next 1 =  1
+      struct place of next _ =  0
+
+-- `nxt`: what follows: 0 the end of the file, 1 a declaration, 2 another line.
+fn :: struct place lines [StructLine] Int [StructPlaced] => [StructPlaced]
+      struct place lines [] _ acc =  acc
+      struct place lines ((StructLine t k):rest) nxt acc =
+        | k == 0 or k == 1 => struct place lines rest nxt ([StructPlaced t k (struct place of next nxt)] :: acc)
+        | k == 5 => struct place lines rest 2 ([StructPlaced t k 0] :: acc)
+        | otherwise => struct place lines rest 1 ([StructPlaced t k 0] :: acc)
+
+-- ── 3. Blocks ────────────────────────────────────────────────
+
+-- Blank lines and comments at column 0 go with what follows them: the next declaration (1),
+-- the end of the file (2), or the body above when an indented line follows (0).
+fn :: struct places [StructLine] => [StructPlaced]
+      struct places lines =  struct place lines (list reverse lines) 0 []
+
+fn :: struct is blank String Int Int => Bool
+      struct is blank text pos len =
+        | pos >= len => True
+        | (str char at text pos) == 32 or (str char at text pos) == 9 or (str char at text pos) == 13 => struct is blank text (pos + 1) len
+        | otherwise => False
+
+fn :: struct is indented String => Bool
+      struct is indented text =  (str char at text 0) == 32 or (str char at text 0) == 9
+
+fn :: struct starts String String => Bool
+      struct starts text prefix =
+        | (str len text) < (str len prefix) => False
+        | otherwise => (str slice text 0 (str len prefix)) == prefix
+
+fn :: struct text kind String => Int
+      struct text kind text =
+        | struct is blank text 0 (str len text) => 0
+        | struct is indented text => 5
+        | struct starts text "--" => 1
+        | otherwise => struct decl kind (line decl kind text)
+
+-- The kinds of `line decl kind` (lexer.ridgun, the one rule of what a line starts) as the kinds of a
+-- line here: 2 a function, 3 another declaration, 4 a module, 5 the body of the one above.
+fn :: struct decl kind Int => Int
+      struct decl kind 2 =  2
+      struct decl kind 3 =  3
+      struct decl kind 4 =  4
+      struct decl kind 5 =  2
+      struct decl kind 6 =  3
+      struct decl kind _ =  5
+
+fn :: struct line of raw StructRaw => StructLine
+      struct line of raw (StructRaw text True)  =  StructLine text 5
+      struct line of raw (StructRaw text False) =  StructLine text (struct text kind text)
+
+-- ── 2. The kind of each line ────────────────────────────────
+
+fn :: struct classify [StructRaw] => [StructLine]
+      struct classify raws =  raws -> map struct line of raw
+
+fn :: struct last line String Int Int Bool [StructRaw] => [StructRaw]
+      struct last line src start len in_text acc =
+        | start >= len => list reverse acc
+        | otherwise => list reverse ([StructRaw (str slice src start len) in_text] :: acc)
+
+-- A comment ends with its line.
+fn :: struct new line String Int Int [StructRaw] => [StructRaw]
+      struct new line src pos len acc =  struct scan src (pos + 1) len (pos + 1) 0 False acc
+
+-- A text opens at a quote and ends where the lexer says (`text after`): each line break inside it
+-- ends a line, and the next line starts inside a text. Up to 1.1.37 a scanner of its own closed a
+-- text at a quote inside its code (FINDINGS E25).
+fn :: struct text lines String Int Int Int Int Bool [StructRaw] => [StructRaw]
+      struct text lines src pos e len start in_text acc =
+        | pos >= e => struct scan src e len start 0 in_text acc
+        | (str char at src pos) == 10 => struct text lines src (pos + 1) e len (pos + 1) True ([StructRaw (str slice src start pos) in_text] :: acc)
+        | otherwise => struct text lines src (pos + 1) e len start in_text acc
+
+fn :: struct step char String Int Int Int Int Bool [StructRaw] Int => [StructRaw]
+      struct step char src pos len start st in_text acc c =
+        | c == 10 => struct new line src pos len ([StructRaw (str slice src start pos) in_text] :: acc)
+        | st == 3 => struct scan src (pos + 1) len start 3 in_text acc
+        | c == 34 or c == 39 => struct text lines src (pos + 1) (text after src pos len) len start in_text acc
+        | c == 45 and (str char at src (pos + 1)) == 45 => struct scan src (pos + 2) len start 3 in_text acc
+        | otherwise => struct scan src (pos + 1) len start 0 in_text acc
+
+-- State: 0 code, 3 inside a comment; a text is skipped whole (`struct text lines`).
+fn :: struct scan String Int Int Int Int Bool [StructRaw] => [StructRaw]
+      struct scan src pos len start st in_text acc =
+        | pos >= len => struct last line src start len in_text acc
+        | otherwise => struct step char src pos len start st in_text acc (str char at src pos)
+
+-- ── 1. Lines, and whether each starts inside a text ─────────
+
+fn :: struct split lines String => [StructRaw]
+      struct split lines src =  struct scan src 0 (str len src) 0 0 False []
+
+-- The names a function names in a call or as a value, in the order of its body: the references the
+-- one walk of the program gives (`expr refs`, `guard refs list`, `pat refs list` of the parser: every
+-- node, its places and its alternatives included), less the names the function binds (its patterns,
+-- locals, lambda parameters, `where` names), which are not its calls. Up to 1.1.36 a walk of its own
+-- missed `EAt`, `ESpine` and `EAlts` and counted a local named as a function as a call of it
+-- (FINDINGS E27).
+fn :: struct cases refs [RFnCase] => [String]
+      struct cases refs cases =
+        refs = list reverse (struct case refs list cases [])
+        bound = struct bound set refs NameMapEmpty
+        (struct ref names refs "e:" []) filter (n => not (name set has bound n))
+
+fn :: struct case refs list [RFnCase] [String] => [String]
+      struct case refs list [] acc =  acc
+      struct case refs list ((FnCase pats gs body):rest) acc =  struct case refs list rest (expr refs body (guard refs list gs (pat refs list pats acc)))
+
+-- The names the references bind (`b:`), as a set.
+fn :: struct bound set [String] (RNameMap Bool) => RNameMap Bool
+      struct bound set [] acc =  acc
+      struct bound set (r:rs) acc =
+        | str starts with r "b:" => struct bound set rs (name set add acc (str slice r 2 (str len r)))
+        | otherwise => struct bound set rs acc
+
+-- The names of the references of one kind (`e:` a use, `b:` a binding), in their order.
+fn :: struct ref names [String] String [String] => [String]
+      struct ref names [] _ acc =  list reverse acc
+      struct ref names (r:rs) kind acc =
+        | str starts with r kind => struct ref names rs kind ([str slice r 2 (str len r)] :: acc)
+        | otherwise => struct ref names rs kind acc
+
+-- ── 5. What each function uses ──────────────────────────────
+
+-- Every name a function of the program names in a call or as a value, in the order of its body.
+fn :: struct refs map [RFnDef] (RNameMap [String]) => RNameMap [String]
+      struct refs map [] acc =  acc
+      struct refs map ((FnDef n _ _ cases):rest) acc =  struct refs map rest (name map put acc n (struct cases refs cases))
+
+fn :: struct drop blank [String] => [String]
+      struct drop blank [] =  []
+      struct drop blank (l:ls) =
+        | struct is blank l 0 (str len l) => struct drop blank ls
+        | otherwise => [l] :: ls
+
+-- Without the blank lines at both ends.
+fn :: struct trim [String] => [String]
+      struct trim lines =  lines -> struct drop blank -> list reverse -> struct drop blank -> list reverse
+
+fn :: struct known name String Int (RNameMap [String]) => String
+      struct known name n i refs =
+        | name map has refs n => n
+        | otherwise => "?block " + (int to str i)
+
+fn :: struct def name (RFnDef [RToken]) => String
+      struct def name ((FnDef n _ _ _), _) =  n
+
+fn :: struct decl name [RToken] => String
+      struct decl name (TokFn:TokColonColon:rest) =  struct def name (parse fn decl ([TokFn, TokColonColon] :: rest))
+      struct decl name (TokOp:TokColonColon:rest) =  struct def name (parse op decl ([TokOp, TokColonColon] :: rest))
+      struct decl name ((TokIdent "arch"):TokColonColon:rest) =  struct def name (parse fn decl ([TokFn, TokColonColon] :: rest))
+      struct decl name ((TokIdent "idem"):TokColonColon:rest) =  struct def name (parse fn decl ([TokFn, TokColonColon] :: rest))
+      struct decl name toks =  struct def name (parse bare decl toks)
+
+fn :: struct header name String => String
+      struct header name text =
+        text + "\n" -> tokenize src -> toks
+        struct decl name toks
+
+-- The first line that is not a comment and not blank.
+fn :: struct header line [String] => String
+      struct header line [] =  ""
+      struct header line (l:ls) =
+        | struct starts l "--" => struct header line ls
+        | struct is blank l 0 (str len l) => struct header line ls
+        | otherwise => l
+
+-- ── 4. Names of the blocks of functions ─────────────────────
+
+-- The name the parser gives to the first line of the declaration. A line the parser does not
+-- name, or a name the program does not have, gets a name of its own, so it moves alone.
+fn :: struct name blocks [StructBlock] Int (RNameMap [String]) [StructBlock] => [StructBlock]
+      struct name blocks [] _ _ acc =  list reverse acc
+      struct name blocks ((StructBlock 2 _ lines):rest) i refs acc =
+        struct name blocks rest (i + 1) refs ([StructBlock 2 (struct known name (struct header name (struct header line lines)) i refs) lines] :: acc)
+      struct name blocks (b:rest) i refs acc =  struct name blocks rest (i + 1) refs ([b] :: acc)
+
+fn :: struct own set [String] (RNameMap Bool) => RNameMap Bool
+      struct own set [] acc =  acc
+      struct own set (n:ns) acc =  struct own set ns (name map put acc n True)
+
+fn :: struct is lambda String => Bool
+      struct is lambda n =  struct starts n "__rg_lambda_"
+
+-- The functions of the file a function uses, each once, in the order of its body. The body of a
+-- `(x => …)` counts as the body of the function that holds it. `seen` starts with the function
+-- itself: a call of itself is no dependency.
+fn :: struct uses [String] (RNameMap [String]) (RNameMap Bool) (RNameMap Bool) [String] => [String]
+      struct uses [] _ _ _ acc =  list reverse acc
+      struct uses (r:rs) refs own seen acc =
+        | name map has seen r => struct uses rs refs own seen acc
+        | struct is lambda r => struct uses ((name map get refs r []) :: rs) refs own (name map put seen r True) acc
+        | name map has own r => struct uses rs refs own (name map put seen r True) ([r] :: acc)
+        | otherwise => struct uses rs refs own (name map put seen r True) acc
+
+fn :: struct edges [String] (RNameMap [String]) (RNameMap Bool) (RNameMap [String]) => RNameMap [String]
+      struct edges [] _ _ acc =  acc
+      struct edges (n:ns) refs own acc =
+        struct edges ns refs own (name map put acc n (struct uses (name map get refs n []) refs own (name map put NameMapEmpty n True) []))
+
+fn :: struct mark all [String] (RNameMap Bool) => RNameMap Bool
+      struct mark all [] acc =  acc
+      struct mark all (n:ns) acc =  struct mark all ns (name map put acc n True)
+
+-- Lines that wait for a declaration when none comes (a file without one) are a block that
+-- does not move.
+fn :: struct close Int [String] [String] [StructBlock] => [StructBlock]
+      struct close ck cur pend blocks =
+        | ck == (0 - 1) and (list len pend) == 0 => blocks
+        | ck == (0 - 1) => [StructBlock 3 "" (list reverse pend)] :: blocks
+        | otherwise => [StructBlock ck "" (struct trim (list reverse cur))] :: blocks
+
+-- The blocks of the file, and its tail. `ck` is the kind of the open block (-1: none yet),
+-- `cur` its lines and `pend` the lines waiting for the next declaration (both last first).
+fn :: struct group [StructPlaced] Int [String] [String] [StructBlock] [String] => [StructBlock] [String]
+      struct group [] ck cur pend blocks end_lines =  (list reverse (struct close ck cur pend blocks), list reverse end_lines)
+      struct group ((StructPlaced t k p):rest) ck cur pend blocks end_lines =
+        | p == 2 => struct group rest ck cur pend blocks ([t] :: end_lines)
+        | p == 1 => struct group rest ck cur ([t] :: pend) blocks end_lines
+        | k == 2 or k == 3 or k == 4 => struct group rest k ([t] :: pend) [] (struct close ck cur [] blocks) end_lines
+        | ck == (0 - 1) => struct group rest ck cur ([t] :: pend) blocks end_lines
+        | otherwise => struct group rest ck ([t] :: cur) pend blocks end_lines
+
+fn :: struct next is blank [String] => Bool
+      struct next is blank [] =  False
+      struct next is blank (l:_) =  struct is blank l 0 (str len l)
+
+fn :: struct head split Int [String] Int String [StructBlock] => [String] [StructBlock]
+      struct head split 0 lines k n rest =  ([], [StructBlock k n lines] :: rest)
+      struct head split c lines k n rest =
+        | struct next is blank (list drop lines c) => (list take lines c, [StructBlock k n (struct trim (list drop lines c))] :: rest)
+        | otherwise => ([], [StructBlock k n lines] :: rest)
+
+fn :: struct comment run [String] => Int
+      struct comment run [] =  0
+      struct comment run (l:ls) =
+        | struct starts l "--" => 1 + (struct comment run ls)
+        | otherwise => 0
+
+-- ── 7. The functions of the file and their blocks ───────────
+
+-- The names of the functions of the file, each once, in the order of the file.
+fn :: struct fn names [StructBlock] (RNameMap Bool) [String] => [String]
+      struct fn names [] _ acc =  list reverse acc
+      struct fn names ((StructBlock 2 n _):rest) seen acc =
+        | name map has seen n => struct fn names rest seen acc
+        | otherwise => struct fn names rest (name map put seen n True) ([n] :: acc)
+      struct fn names (_:rest) seen acc =  struct fn names rest seen acc
+
+fn :: struct unused [String] (RNameMap Bool) => [String]
+      struct unused [] _ =  []
+      struct unused (n:ns) used =
+        | name map has used n => struct unused ns used
+        | otherwise => [n] :: (struct unused ns used)
+
+fn :: struct used [String] (RNameMap [String]) (RNameMap Bool) => RNameMap Bool
+      struct used [] _ acc =  acc
+      struct used (n:ns) edges acc =  struct used ns edges (struct mark all (name map get edges n []) acc)
+
+-- The functions a branch reaches, not placed yet and not being placed, in the order of a walk
+-- in depth that takes the calls in the order of the body.
+fn :: struct walk [String] (RNameMap [String]) (RNameMap Bool) (RNameMap Bool) (RNameMap Bool) [String] => [String]
+      struct walk [] _ _ _ _ acc =  list reverse acc
+      struct walk (n:rest) edges placed vis seen acc =
+        | (name map has seen n) or (name map has placed n) or (name map has vis n) => struct walk rest edges placed vis seen acc
+        | otherwise => struct walk ((name map get edges n []) :: rest) edges placed vis (name map put seen n True) ([n] :: acc)
+
+fn :: struct walks [String] (RNameMap [String]) (RNameMap Bool) (RNameMap Bool) => [[String]]
+      struct walks [] _ _ _ =  []
+      struct walks (k:ks) edges placed vis =  [struct walk [k] edges placed vis NameMapEmpty []] :: (struct walks ks edges placed vis)
+
+fn :: struct mark owners [String] Int StructOwners => StructOwners
+      struct mark owners [] _ o =  o
+      struct mark owners (n:ns) i (StructOwners firsts common) =
+        | not (name map has firsts n) => struct mark owners ns i (StructOwners (name map put firsts n i) common)
+        | (name map get firsts n 0) == i => struct mark owners ns i (StructOwners firsts common)
+        | otherwise => struct mark owners ns i (StructOwners firsts (name map put common n True))
+
+fn :: struct owners [[String]] Int StructOwners => StructOwners
+      struct owners [] _ o =  o
+      struct owners (w:ws) i o =  struct owners ws (i + 1) (struct mark owners w i o)
+
+fn :: struct free [String] (RNameMap Bool) (RNameMap Bool) => [String]
+      struct free [] _ _ =  []
+      struct free (n:ns) placed vis =
+        | (name map has placed n) or (name map has vis n) => struct free ns placed vis
+        | otherwise => [n] :: (struct free ns placed vis)
+
+fn :: struct put in order String StructState => StructState
+      struct put in order f (StructState placed out) =
+        | name map has placed f => StructState placed out
+        | otherwise => StructState (name map put placed f True) ([f] :: out)
+
+fn :: struct order new String (RNameMap [String]) (RNameMap Bool) StructState => StructState
+      struct order new f edges vis (StructState placed out) =
+        branch_list = struct free (name map get edges f []) placed vis
+        struct put in order f (struct order kids branch_list edges vis (StructState placed out))
+
+-- ── 6. The order ─────────────────────────────────────────────
+
+-- Place `f`: first what it uses, branch by branch, then `f`. `vis` holds the functions being
+-- placed above it: a call back to one of them is a cycle and is not followed.
+fn :: struct order one String (RNameMap [String]) (RNameMap Bool) StructState => StructState
+      struct order one f edges vis (StructState placed out) =
+        | name map has placed f => StructState placed out
+        | otherwise => struct order new f edges (name map put vis f True) (StructState placed out)
+
+fn :: struct order common [String] Int StructOwners (RNameMap [String]) (RNameMap Bool) StructState => StructState
+      struct order common [] _ _ _ _ st =  st
+      struct order common (n:ns) i (StructOwners firsts common) edges vis st =
+        | (name map has common n) and ((name map get firsts n 0) == i) => struct order common ns i (StructOwners firsts common) edges vis (struct order one n edges vis st)
+        | otherwise => struct order common ns i (StructOwners firsts common) edges vis st
+
+fn :: struct branches [String] [[String]] Int StructOwners (RNameMap [String]) (RNameMap Bool) StructState => StructState
+      struct branches [] _ _ _ _ _ st =  st
+      struct branches (k:ks) (w:ws) i o edges vis st =
+        st1 = struct order common w i o edges vis st
+        struct branches ks ws (i + 1) o edges vis (struct order one k edges vis st1)
+      struct branches _ _ _ _ _ _ st =  st
+
+-- The branches `kids`, in turn. Before branch i: the functions that two branches or more meet
+-- and that branch i meets first, in the order a walk in depth of branch i meets them.
+fn :: struct order kids [String] (RNameMap [String]) (RNameMap Bool) StructState => StructState
+      struct order kids ks edges vis (StructState placed out) =
+        all_walks = struct walks ks edges placed vis
+        owners = struct owners all_walks 0 (StructOwners NameMapEmpty NameMapEmpty)
+        struct branches ks all_walks 0 owners edges vis (StructState placed out)
+
+fn :: struct state order StructState => [String]
+      struct state order (StructState _ out) =  list reverse out
+
+-- Functions no root reaches (they are only in cycles), in the order of the file.
+fn :: struct order rest [String] (RNameMap [String]) StructState => StructState
+      struct order rest [] _ st =  st
+      struct order rest (n:ns) edges st =  struct order rest ns edges (struct order one n edges NameMapEmpty st)
+
+fn :: struct ordered blocks [String] (RNameMap [[String]]) => [[String]]
+      struct ordered blocks [] _ =  []
+      struct ordered blocks (n:ns) by_name =  (name map get by_name n []) :: (struct ordered blocks ns by_name)
+
+-- The blocks of each function, in the order of the file.
+fn :: struct fn blocks [StructBlock] (RNameMap [[String]]) => RNameMap [[String]]
+      struct fn blocks [] acc =  acc
+      struct fn blocks ((StructBlock 2 n lines):rest) acc =  struct fn blocks rest (name map put acc n ((name map get acc n []) :: [lines]))
+      struct fn blocks (_:rest) acc =  struct fn blocks rest acc
+
+fn :: struct non empty [[String]] => [[String]]
+      struct non empty [] =  []
+      struct non empty (b:bs) =
+        | (list len b) == 0 => struct non empty bs
+        | otherwise => [b] :: (struct non empty bs)
+
+fn :: struct fixed blocks [StructBlock] => [[String]]
+      struct fixed blocks [] =  []
+      struct fixed blocks ((StructBlock 2 _ _):rest) =  struct fixed blocks rest
+      struct fixed blocks ((StructBlock _ _ lines):rest) =  [lines] :: (struct fixed blocks rest)
+
+fn :: struct proposal split ([String] [StructBlock]) [String] (RNameMap [String]) => [[String]]
+      struct proposal split (top, blocks) end_lines refs =
+        named = struct name blocks blocks 0 refs []
+        own_names = struct fn names named NameMapEmpty []
+        own = struct own set own_names NameMapEmpty
+        edges = struct edges own_names refs own NameMapEmpty
+        roots = struct unused own_names (struct used own_names edges NameMapEmpty)
+        st = struct order kids roots edges NameMapEmpty (StructState NameMapEmpty [])
+        ordered = struct state order (struct order rest own_names edges st)
+        fns = struct ordered blocks ordered (struct fn blocks named NameMapEmpty)
+        struct non empty ([top] :: (struct fixed blocks named) :: fns :: [end_lines])
+
+fn :: struct proposal of ([StructBlock] [String]) RProgram => [[String]]
+      struct proposal of (blocks, end_lines) (Program fns _ _ _) =
+        refs = struct refs map fns NameMapEmpty
+        -- The head of the file: a paragraph of comments at the top, followed by a blank line.
+        head = blocks ->
+          | ((StructBlock k n lines):rest) => struct head split (struct comment run lines) lines k n rest
+          | [] => ([], [])
+        struct proposal split head end_lines refs
+
+-- ── 8. The command ───────────────────────────────────────────
+
+-- The order of definition of the functions of the file `text`, in the program `prog`, and the
+-- blocks of the output: the head, the blocks that do not move, the functions, the tail.
+fn :: struct proposal String RProgram => [[String]]
+      struct proposal text prog =
+        text -> struct split lines -> struct classify -> struct places -> marked
+        struct proposal of (struct group marked (0 - 1) [] [] [] []) prog
+
+fn :: struct blocks only ([StructBlock] [String]) => [StructBlock]
+      struct blocks only (blocks, _) =  blocks
+
+-- True when a `module ::` comes after a function or after another `module ::`: moving a function
+-- across it would change its module. One `module ::` above every function stays above them all
+-- (FR-TOOL-005 rule 2, since 1.1.16: each file of a module in several files starts with it).
+fn :: struct module misplaced [StructBlock] Bool Bool => Bool
+      struct module misplaced [] _ _ =  False
+      struct module misplaced ((StructBlock k _ _):rest) seen_fn seen_mod =
+        | (k == 4) and (seen_fn or seen_mod) => True
+        | otherwise => struct module misplaced rest (seen_fn or (k == 2)) (seen_mod or (k == 4))
+
+fn :: struct bad module String => Bool
+      struct bad module text =
+        text -> struct split lines -> struct classify -> struct places -> marked
+        struct module misplaced (struct blocks only (struct group marked (0 - 1) [] [] [] [])) False False
+
+fn :: struct print gap Bool => ()
+      struct print gap True =  ()
+      struct print gap False =  echo ""
+
+fn :: struct print lines [String] => ()
+      struct print lines [] =  ()
+      struct print lines (l:ls) =
+        echo l
+        struct print lines ls
+
+-- The blocks, one blank line between two of them.
+fn :: struct print blocks [[String]] Bool => ()
+      struct print blocks [] _ =  ()
+      struct print blocks (b:bs) is_first =
+        struct print gap is_first
+        struct print lines b
+        struct print blocks bs False
+
+-- ── 9. The measures of a part (`--part`, FR-TOOL-005 rule 6) ──
+
+-- The functions of the program, each once, in its order. The body of a `(x => …)` is not a
+-- function of its own: `struct uses` counts it in the function that holds it.
+fn :: struct program names [RFnDef] (RNameMap Bool) [String] => [String]
+      struct program names [] _ acc =  list reverse acc
+      struct program names ((FnDef n _ _ _):rest) seen acc =
+        | (struct is lambda n) or (name map has seen n) => struct program names rest seen acc
+        | otherwise => struct program names rest (name map put seen n True) ([n] :: acc)
+
+-- The names of `ns` that are in `set` (`inside` True) or not in it (False), in their order.
+fn :: struct pick [String] (RNameMap Bool) Bool => [String]
+      struct pick [] _ _ =  []
+      struct pick (n:ns) set inside =
+        | (name map has set n) == inside => [n] :: (struct pick ns set inside)
+        | otherwise => struct pick ns set inside
+
+fn :: struct in part String String => Bool
+      struct in part prefix n =  (n == prefix) or (struct starts n (prefix + "_"))
+
+-- The functions named by the prefix: the prefix itself, or the prefix and a space.
+fn :: struct seed [String] String (RNameMap Bool) => RNameMap Bool
+      struct seed [] _ acc =  acc
+      struct seed (n:ns) prefix acc =
+        | struct in part prefix n => struct seed ns prefix (name map put acc n True)
+        | otherwise => struct seed ns prefix acc
+
+fn :: struct swap from String String String Int Int String => String
+      struct swap from text a b start pos acc =
+        | pos >= (str len text) => acc + (str slice text start pos)
+        | (str slice text pos (pos + 1)) == a => struct swap from text a b (pos + 1) (pos + 1) (acc + (str slice text start pos) + b)
+        | otherwise => struct swap from text a b start (pos + 1) acc
+
+-- `text` with each character `a` written `b`. The parser joins the words of a name with `_`
+-- (`fuse loop` is `fuse_loop`); the measures take and print the name with spaces.
+fn :: struct swap String String String => String
+      struct swap text a b =  struct swap from text a b 0 0 ""
+
+fn :: struct part seeds [RFnDef] String => [String]
+      struct part seeds fns prefix =
+        names = struct program names fns NameMapEmpty []
+        struct pick names (struct seed names (struct swap prefix " " "_") NameMapEmpty) True
+
+fn :: struct add caller String [String] (RNameMap [String]) => RNameMap [String]
+      struct add caller _ [] acc =  acc
+      struct add caller a (c:cs) acc =  struct add caller a cs (name map put acc c ([a] :: (name map get acc c [])))
+
+-- Who calls each function: the edges turned round. The callers stand last first.
+fn :: struct callers [String] (RNameMap [String]) (RNameMap [String]) => RNameMap [String]
+      struct callers [] _ acc =  acc
+      struct callers (n:ns) edges acc =  struct callers ns edges (struct add caller n (name map get edges n []) acc)
+
+
+-- The functions out of the part that some function calls and only the part calls.
+fn :: struct joiners [String] (RNameMap [String]) (RNameMap Bool) => [String]
+      struct joiners [] _ _ =  []
+      struct joiners (n:ns) callers members =
+        | (name map has members n) or ((list len (name map get callers n [])) == 0) => struct joiners ns callers members
+        | all names in (name map get callers n []) members => [n] :: (struct joiners ns callers members)
+        | otherwise => struct joiners ns callers members
+
+-- The part and the helpers only it calls, again and again until nothing joins.
+fn :: struct grow [String] (RNameMap [String]) (RNameMap Bool) => RNameMap Bool
+      struct grow names callers members =
+        struct joiners names callers members ->
+          | [] => members
+          | more => struct grow names callers (struct mark all more members)
+
+fn :: struct line counts [StructBlock] (RNameMap Int) => RNameMap Int
+      struct line counts [] acc =  acc
+      struct line counts ((StructBlock 2 n lines):rest) acc =  struct line counts rest (name map put acc n ((name map get acc n 0) + (list len lines)))
+      struct line counts (_:rest) acc =  struct line counts rest acc
+
+-- The names of `ns` that are not in the part.
+fn :: struct outside [String] (RNameMap Bool) => [String]
+      struct outside ns members =  struct pick ns members False
+
+-- The functions of the part that a function out of it calls.
+fn :: struct with outside [String] (RNameMap [String]) (RNameMap Bool) => [String]
+      struct with outside [] _ _ =  []
+      struct with outside (n:ns) callers members =
+        | (list len (struct outside (name map get callers n []) members)) > 0 => [n] :: (struct with outside ns callers members)
+        | otherwise => struct with outside ns callers members
+
+fn :: struct mark outside [String] (RNameMap [String]) (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
+      struct mark outside [] _ _ acc =  acc
+      struct mark outside (n:ns) edges members acc =  struct mark outside ns edges members (struct mark all (struct outside (name map get edges n []) members) acc)
+
+fn :: struct sum lines [String] (RNameMap Int) Int => Int
+      struct sum lines [] _ acc =  acc
+      struct sum lines (n:ns) counts acc =  struct sum lines ns counts (acc + (name map get counts n 0))
+
+-- The number of pairs (function of `ns`, function out of the part) in `graph`.
+fn :: struct count outside [String] (RNameMap [String]) (RNameMap Bool) Int => Int
+      struct count outside [] _ _ acc =  acc
+      struct count outside (n:ns) graph members acc =  struct count outside ns graph members (acc + (list len (struct outside (name map get graph n []) members)))
+
+fn :: struct print interface [String] (RNameMap [String]) (RNameMap Bool) => ()
+      struct print interface [] _ _ =  ()
+      struct print interface (n:ns) callers members =
+        echo (struct swap ("  " + n + " <- " + (str join (list reverse (struct outside (name map get callers n []) members)) ", ")) "_" " ")
+        struct print interface ns callers members
+
+fn :: struct print indented [String] => ()
+      struct print indented [] =  ()
+      struct print indented (n:ns) =
+        echo ("  " + (struct swap n "_" " "))
+        struct print indented ns
+
+-- The measures of the part named by `prefix` in the program `prog`, whose text is `src`.
+fn :: struct part report String RProgram String => ()
+      struct part report prefix (Program fns _ _ _) src =
+        refs = struct refs map fns NameMapEmpty
+        names = struct program names fns NameMapEmpty []
+        edges = struct edges names refs (struct own set names NameMapEmpty) NameMapEmpty
+        callers = struct callers names edges NameMapEmpty
+        seeds = struct seed names (struct swap prefix " " "_") NameMapEmpty
+        members = struct grow names callers seeds
+        inside = struct pick names members True
+        src -> struct split lines -> struct classify -> struct places -> marked
+        counts = struct line counts (struct name blocks (struct blocks only (struct group marked (0 - 1) [] [] [] [])) 0 refs []) NameMapEmpty
+        iface = struct with outside inside callers members
+        used = struct pick names (struct mark outside inside edges members NameMapEmpty) True
+        joined = struct pick inside seeds False
+        echo ("part " + prefix + ": " + (int to str (list len inside)) + " functions, " + (int to str (struct sum lines inside counts 0)) + " lines, " + (int to str (list len joined)) + " joined as helpers")
+        echo ("interface: " + (int to str (list len iface)) + " functions called from outside, " + (int to str (struct count outside iface callers members 0)) + " calls in")
+        struct print interface iface callers members
+        echo ("uses from outside: " + (int to str (list len used)) + " functions, " + (int to str (struct count outside inside edges members 0)) + " calls out")
+        struct print indented used
+        echo ("joined: " + (struct swap (str join joined "; ") "_" " "))

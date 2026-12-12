@@ -27,7 +27,7 @@ automated_in:
 | targets | the output of `order.ridgun` | It builds for `x86_64-linux` (LLVM) and `x86_64-elf` (pure x86-64), and prints what `order.ridgun` prints (`18`, `circle 4`). |
 | context | `app.ridgun` importing `helpers.ridgun` of its folder | The output has `import helpers` first, `quad` before `main`, and no function of `helpers.ridgun`. It builds with `--strict` and prints `20`. |
 | neighbours | `near.ridgun`: a text in `'…'` over three lines with `fn :: fake => Int` at column 0; an `op ::` calling `add one`; `add one` declared twice | The output is the expected text: the text whole, both blocks of `add one` together and before the `op ::`, `main` last. |
-| speed, memory | `src/main/ridgun/lib/parser.ridgun` (about 10 000 lines) | Status 0; the same non-blank lines in another order; at most 10 s; at most 1 GB of peak resident memory (VmHWM sampled every 50 ms). |
+| speed, memory | `src/main/ridgun/lib/front/read/parser.ridgun` (about 10 000 lines) | Status 0; the same non-blank lines in another order; at most 10 s; at most 1 GB of peak resident memory (VmHWM sampled every 50 ms). |
 
 ## Expected results (map to acceptance criteria)
 - AC1 → result, `main.ridgun`.

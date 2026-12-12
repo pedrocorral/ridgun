@@ -11,10 +11,8 @@
 -- @implements FR-TOOL-002
 -- @implements FR-TOOL-003
 -- ============================================================
-import formatter
-
-import lexer
-
+import tools.formatter
+import front.read.lexer
 import str
 
 import io
@@ -25,10 +23,8 @@ import cli
 
 import lineedit
 
-import names
-
-import version
-
+import common.names
+import common.version
 -- Project configuration loaded from `build.ridgun`
 type StableConfig = ProjectConfig String String String String String String
 

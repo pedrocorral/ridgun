@@ -7,8 +7,8 @@ supersedes: [the line readers of `stable` (`parse clause key and rhs`, `is decla
 affects:
   - src/main/ridgun/stable/main.ridgun (every value of `build.ridgun`, of a plugin file and of `omni.lock`; `stable add`)
   - src/main/ridgun/ridgunc/main.ridgun (the command `values`)
-  - src/main/ridgun/lib/parser.ridgun (`file values`, `declared entries in`, `declaration tokens`, `expand idem marked`)
-  - src/main/ridgun/lib/lexer.ridgun, src/main/ridgun/lib/ast.ridgun (a place holds its bytes; the last line of a file has its places)
+  - src/main/ridgun/lib/front/read/parser.ridgun (`file values`, `declared entries in`, `declaration tokens`, `expand idem marked`)
+  - src/main/ridgun/lib/front/read/lexer.ridgun, src/main/ridgun/lib/common/ast.ridgun (a place holds its bytes; the last line of a file has its places)
   - FR-TOOL-007 (new), FR-TOOL-002 (points 1 and 2), FR-TOOL-003 (points 1 and 2), FR-COMP-029 (point 2)
   - docs/compiler/stable.md, docs/compiler/parser.md
   - FINDINGS E33

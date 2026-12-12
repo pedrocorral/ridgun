@@ -280,7 +280,7 @@ cp "$tmp/build.before" build.ridgun
 # speed, memory: `ridgunc values` on a large file, `parser.ridgun` of the compiler (10 000 lines, 24
 # values), in at most 5 s and 512 MB of peak memory (375 ms and 90 MB measured on 2026-12-11)
 start=$(date +%s%N)
-ridgunc values "$repo/src/main/ridgun/lib/parser.ridgun" > "$tmp/pvalues.txt" 2>&1 &
+ridgunc values "$repo/src/main/ridgun/lib/front/read/parser.ridgun" > "$tmp/pvalues.txt" 2>&1 &
 pid=$!
 top=0
 while kill -0 "$pid" 2> /dev/null; do

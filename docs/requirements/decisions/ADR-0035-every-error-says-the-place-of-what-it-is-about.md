@@ -4,7 +4,7 @@ title: Every error of the compiler says the place of what it is about
 status: accepted
 date: 2026-12-10
 supersedes: []
-affects: [ADR-0034, src/main/ridgun/lib/ast.ridgun, src/main/ridgun/lib/parser.ridgun, src/main/ridgun/lib/typecheck.ridgun, src/main/ridgun/lib/analyzer.ridgun, src/main/ridgun/lib/compiler.ridgun, src/main/ridgun/ridgunc/main.ridgun, docs/compiler/typecheck.md]
+affects: [ADR-0034, src/main/ridgun/lib/common/ast.ridgun, src/main/ridgun/lib/front/read/parser.ridgun, src/main/ridgun/lib/front/check/typecheck.ridgun, src/main/ridgun/lib/front/check/analyzer.ridgun, src/main/ridgun/lib/middle/lower/compiler.ridgun, src/main/ridgun/ridgunc/main.ridgun, docs/compiler/typecheck.md]
 ---
 # ADR-0035 — Every error of the compiler says the place of what it is about
 

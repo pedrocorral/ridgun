@@ -1,8 +1,8 @@
-# src/main/ridgun/lib/alternatives.ridgun: function reference
+# src/main/ridgun/lib/front/meaning/alternatives.ridgun: function reference
 
 Written with the source on 2026-12-06 (ridgunc 1.1.5). One row for each function, in source order.
 
-Source: `src/main/ridgun/lib/alternatives.ridgun`. It imports `names`: its sets and places of names are the words of names.ridgun (`name set of`, `any name in`, `name places`; see `names.md`). `parser` (the lowering and, through `param alternatives groups`, `--strict` in `typecheck`) and `formatter` (`stable format`) import it.
+Source: `src/main/ridgun/lib/front/meaning/alternatives.ridgun`. It imports `names`: its sets and places of names are the words of names.ridgun (`name set of`, `any name in`, `name places`; see `names.md`). `parser` (the lowering and, through `param alternatives groups`, `--strict` in `typecheck`) and `formatter` (`stable format`) import it.
 
 ## (top of file)
 Alternatives on the parameters of a function are its clauses (FR-COMP-038 Alternatives 12). A clause whose whole body is alternatives on a tuple of its own parameters is the function written with clauses: each alternative puts its pattern where the parameter was. The rule is read from a description of the alternatives, not from the tree of the parser, because `stable format` reads text and has no parser: each tool builds the description from what it reads, and the three tools take the same decision.

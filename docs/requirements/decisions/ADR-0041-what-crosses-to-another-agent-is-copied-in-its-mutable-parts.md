@@ -8,10 +8,10 @@ supersedes:
   - FR-COMP-020 "Open questions": "Copying a tensor inside a list, an ADT or a record on send" and "Replies: a stateful agent that replies with a tensor from its own state gives the caller that tensor, not a copy"
 affects:
   - FR-COMP-020 (point 13, Open questions), FR-COMP-009 (agents)
-  - src/main/runtime/core (the copy of the mutable parts of a value, builtin 170 `msg_copy`), and the objects made from it: src/main/ridgun/lib/x86rt.ridgun, x86flat.ridgun, wasmrt.ridgun
-  - src/main/ridgun/lib/builtins.ridgun (`msg_copy` 170)
-  - src/main/ridgun/lib/typecheck.ridgun (the error of 1.1.50 is removed; a fact for each value that crosses: the way to copy it, from its type)
-  - src/main/ridgun/lib/compiler.ridgun (`msg copy expr`, `lower msg copy`, the places where the reply of an agent is taken)
+  - src/main/runtime/core (the copy of the mutable parts of a value, builtin 170 `msg_copy`), and the objects made from it: src/main/ridgun/lib/back/runtime/x86rt.ridgun, x86flat.ridgun, wasmrt.ridgun
+  - src/main/ridgun/lib/common/builtins.ridgun (`msg_copy` 170)
+  - src/main/ridgun/lib/front/check/typecheck.ridgun (the error of 1.1.50 is removed; a fact for each value that crosses: the way to copy it, from its type)
+  - src/main/ridgun/lib/middle/lower/compiler.ridgun (`msg copy expr`, `lower msg copy`, the places where the reply of an agent is taken)
   - FINDINGS A155
 ---
 # ADR-0041 — What crosses to another agent is copied in its mutable parts

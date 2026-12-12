@@ -10,12 +10,12 @@ security: []
 context_files:
   - docs/requirements/functional/compiler/FR-COMP-020-tensors-of-any-element-type.md
   - docs/requirements/functional/compiler/FR-COMP-018-tensor-element-types-are-numeric.md
-  - src/main/ridgun/lib/typecheck.ridgun
-  - src/main/ridgun/lib/parser.ridgun
-  - src/main/ridgun/lib/compiler.ridgun
-  - src/main/ridgun/lib/llvm.ridgun
-  - src/main/ridgun/lib/x86_64.ridgun
-  - src/main/ridgun/lib/arm64.ridgun
+  - src/main/ridgun/lib/front/check/typecheck.ridgun
+  - src/main/ridgun/lib/front/read/parser.ridgun
+  - src/main/ridgun/lib/middle/lower/compiler.ridgun
+  - src/main/ridgun/lib/back/gen/llvm.ridgun
+  - src/main/ridgun/lib/back/gen/x86_64.ridgun
+  - src/main/ridgun/lib/back/gen/arm64.ridgun
 scope:
   - src/main/ridgun/
   - build.ridgun
@@ -65,7 +65,7 @@ Let `Tensor` hold any element type with the same syntax as numeric tensors, as p
 
 ## Files changed (keep current)
 - `docs/requirements/functional/compiler/FR-COMP-020-tensors-of-any-element-type.md`, `INDEX.md`
-- `src/main/ridgun/lib/parser.ridgun`, `ast.ridgun`, `typecheck.ridgun`, `compiler.ridgun`, `elf64.ridgun`, `llvm.ridgun`, `x86_64.ridgun`, `arm64.ridgun`
+- `src/main/ridgun/lib/front/read/parser.ridgun`, `ast.ridgun`, `typecheck.ridgun`, `compiler.ridgun`, `elf64.ridgun`, `llvm.ridgun`, `x86_64.ridgun`, `arm64.ridgun`
 - `tests/cases/tensors/real_tensor_elements_are_reals.ridgun`, `int_into_real_tensor_fails.ridgun`; `docs/lang/spec.md` (Tensors: element typing)
 - Phases 2-4: `typecheck.ridgun`, `compiler.ridgun`, `parser.ridgun`, `elf64.ridgun`, `llvm.ridgun`, `x86_64.ridgun`, `arm64.ridgun`; `docs/etc/gentensor.md`, `docs/etc/INDEX.md`; `docs/lang/spec.md` (Tensors: element types); FR-COMP-018 narrowed to `Tensor_GPU`; FR-COMP-020 implementation status; `tests/README.md`
 - Tests: `tests/cases/tensors/gen_tensor_*.ridgun` (13 cases), `tensor_literal_of_strings_fails.ridgun`, `tensor_gpu_of_string_fails.ridgun` and `tensor_gpu_of_bool_in_signature_fails.ridgun` (renamed from the FR-COMP-018 cases)

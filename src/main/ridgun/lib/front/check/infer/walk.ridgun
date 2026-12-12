@@ -1,0 +1,461 @@
+-- The walk of a body: the equations of each expression, given to `unify` (ADR-0029 step 2, TASK-0116).
+-- It is a file of the module `infer` (lib/infer/); the entry file is lib/infer/mod.ridgun.
+--
+-- The checker walks each function that calls a lifted lambda or set of alternatives
+-- (`__rg_lambda_<k>`), with its signature: a call of a lifted function walks the clauses of that
+-- function there, once, with an unknown for each parameter and one for its result, in the same
+-- solution as the function that holds it. What the call gives, what the clauses do and what the
+-- result must be all meet in `unify`, so the order of the branches does not decide the type
+-- (RG-125, FINDINGS A58). The solved types become the signatures of the lifted functions.
+--
+-- The checker gives `look`: the signature of a top-level name for a number of arguments, with
+-- `IVar "_…"` where it does not know (renewed as an unknown at each use, so less is known and
+-- nothing wrong is said). A form the walk does not read has its children walked (`expr kids`), so
+-- no lifted call is missed, and is a fresh unknown.
+--
+-- Not chosen: walking every function of the program: only a function that calls a lifted one
+-- has something to give; the rest stays with the checker until step 3.
+
+import common.ast
+import front.read.lexer
+import common.names
+module :: infer
+
+-- The state of a walk: the solution, the type of each lifted function walked (by its name), their
+-- names, how deep the walk is inside clauses of lifted functions, and the errors found there.
+type IWalk = WalkState ISolve (RNameMap IType) [String] Int [RError]
+
+-- The lifted functions walked, the last first.
+fn :: walk lifted names IWalk => [String]
+      walk lifted names (WalkState _ _ ns _ _) =  ns
+
+-- The errors found inside the clauses of lifted functions, the first first.
+fn :: walk inner errors IWalk => [RError]
+      walk inner errors (WalkState _ _ _ _ e) =  e
+
+fn :: tcon String => IType
+      tcon c =  ICon c []
+
+-- The type of the lifted function `f` in the solution, all the way down.
+fn :: walk lifted type IWalk String => IType
+      walk lifted type (WalkState s m _ _ _) f =  solved (name map get m f (tcon "()")) s
+
+fn :: with solution IWalk ISolve => IWalk
+      with solution (WalkState _ m ns d e) s =  WalkState s m ns d e
+
+fn :: walk solution IWalk => ISolve
+      walk solution (WalkState s _ _ _ _) =  s
+
+fn :: wfresh end IWalk (IType, ISolve) => IType IWalk
+      wfresh end w (t, s) =  (t, with solution w s)
+
+fn :: winstantiate IType IWalk => IType IWalk
+      winstantiate t w =  wfresh end w (instantiate t (walk solution w))
+
+-- ── The entry: one function that calls lifted ones ──
+
+fn :: settle walk IWalk => IWalk
+      settle walk w =  with solution w (settle unknowns (walk solution w))
+
+fn :: wsolved IType IWalk => IType
+      wsolved t w =  walk unknown t (walk solution w)
+
+fn :: wunify IType IType IWalk => IWalk
+      wunify a b w =  with solution w (unify a b (walk solution w))
+
+fn :: wfresh list cons IType ([IType], IWalk) => [IType] IWalk
+      wfresh list cons t (ts, w) =  ([t] :: ts, w)
+
+fn :: wfresh IWalk => IType IWalk
+      wfresh w =  wfresh end w (fresh unknown (walk solution w))
+
+fn :: wfresh list more Int (IType, IWalk) => [IType] IWalk
+      wfresh list more n (t, w) =  wfresh list cons t (wfresh list (n - 1) w)
+
+-- n fresh unknowns.
+fn :: wfresh list Int IWalk => [IType] IWalk
+      wfresh list n w =
+        | n <= 0 => ([], w)
+        | otherwise => wfresh list more n (wfresh w)
+
+fn :: walk to end IType (IType, IWalk) => IWalk
+      walk to end t (u, w) =  wunify t u w
+
+fn :: walked of ([IType], IWalk) => IWalk
+      walked of (_, w) =  w
+
+-- ── Expressions ──
+
+fn :: walk exprs more [RExpr] (String Int => IType) (RNameMap [RFnCase]) (RNameMap IType) (IType, IWalk) => [IType] IWalk
+      walk exprs more es look lifted env (t, w) =  wfresh list cons t (walk exprs es look lifted env w)
+
+fn :: walk exprs [RExpr] (String Int => IType) (RNameMap [RFnCase]) (RNameMap IType) IWalk => [IType] IWalk
+      walk exprs [] _ _ _ w =  ([], w)
+      walk exprs (e:es) look lifted env w =  walk exprs more es look lifted env (walk expr e look lifted env w)
+
+fn :: wunify list [IType] [IType] IWalk => IWalk
+      wunify list xs ys w =  with solution w (unify list xs ys (walk solution w))
+
+fn :: items after [A] Int => [A]
+      items after xs n =
+        | n <= 0 => xs
+        | otherwise => xs ->
+          | [] => []
+          | (_:rest) => items after rest (n - 1)
+
+fn :: items upto [A] Int => [A]
+      items upto xs n =
+        | n <= 0 => []
+        | otherwise => xs ->
+          | [] => []
+          | (x:rest) => [x] :: (items upto rest (n - 1))
+
+-- As many arguments as parameters: the result; fewer: a function of the rest; more: the result
+-- is called with the rest.
+fn :: apply fun [IType] IType [IType] IWalk => IType IWalk
+      apply fun ps r ts w =
+        | (list len ps) == (list len ts) => (r, wunify list ps ts w)
+        | (list len ps) > (list len ts) => (IFun (items after ps (list len ts)) r, wunify list (items upto ps (list len ts)) ts w)
+        | otherwise => apply type (r, wunify list ps (items upto ts (list len ps)) w) (items after ts (list len ps))
+
+fn :: apply unknown end IType [IType] (IType, IWalk) => IType IWalk
+      apply unknown end u ts (r, w) =  (r, wunify u (IFun ts r) w)
+
+-- A call of something not known yet: it is a function of these arguments.
+fn :: apply unknown IType [IType] IWalk => IType IWalk
+      apply unknown u [] w =  (u, w)
+      apply unknown u ts w =  apply unknown end u ts (wfresh w)
+
+-- ── Applying a function type to the types of its arguments ──
+
+fn :: apply plain IType [IType] IWalk => IType IWalk
+      apply plain t [] w =  (t, w)
+      apply plain _ _ w =  wfresh w
+
+fn :: apply type (IType, IWalk) [IType] => IType IWalk
+      apply type (ft, w) ts =  (wsolved ft w) ->
+        | IFun ps r => apply fun ps r ts w
+        | IMeta k => apply unknown (IMeta k) ts w
+        | t => apply plain t ts w
+
+-- Out of the clauses of a lifted function; out of the outermost one, the errors found since
+-- `before` are errors inside lifted clauses.
+fn :: walk shallower Int IWalk => IWalk
+      walk shallower before (WalkState s m ns d e) =
+        | d == 1 => WalkState s m ns 0 (e :: (items after (solution errors s) before))
+        | otherwise => WalkState s m ns (d - 1) e
+
+fn :: remember lifted String IType IWalk => IWalk
+      remember lifted f t (WalkState s m ns d e) =  WalkState s (name map put m f t) ([f] :: ns) (d + 1) e
+
+-- The clauses of a lifted function, walked once, at its first use, after its parameters were
+-- made one with the arguments of that use: what the call gives goes down into the clauses (ADR-0029
+-- point 5), so a conflict is found inside the clause that makes it (`n % s` with `s` a text).
+-- Its type is recorded before its clauses are walked, so a use inside them finds it.
+fn :: walk lifted body String [RFnCase] [IType] IType (String Int => IType) (RNameMap [RFnCase]) (IType, IWalk) => IType IWalk
+      walk lifted body f cases ps r look lifted (res, w) =
+        before = list len (solution errors (walk solution w))
+        (res, walk shallower before (walk clauses cases ps r look lifted (remember lifted f (IFun ps r) w)))
+
+fn :: walk lifted sig end String [RFnCase] [IType] [IType] (String Int => IType) (RNameMap [RFnCase]) (IType, IWalk) => IType IWalk
+      walk lifted sig end f cases ps ts look lifted (r, w) =  walk lifted body f cases ps r look lifted (apply fun ps r ts w)
+
+fn :: walk lifted sig String [RFnCase] [IType] (String Int => IType) (RNameMap [RFnCase]) ([IType], IWalk) => IType IWalk
+      walk lifted sig f cases ts look lifted (ps, w) =  walk lifted sig end f cases ps ts look lifted (wfresh w)
+
+fn :: clause width [RFnCase] => Int
+      clause width ((FnCase pats _ _):_) =  list len pats
+      clause width [] =  0
+
+-- A use of a lifted function with the types of its arguments: its type applied to them.
+fn :: walk lifted String [IType] (String Int => IType) (RNameMap [RFnCase]) IWalk => IType IWalk
+      walk lifted f ts look lifted (WalkState s m ns d e) =  (name map find m f (tcon "()")) ->
+        | (True, t) => apply type (t, WalkState s m ns d e) ts
+        | otherwise =>
+          cases = name map get lifted f []
+          walk lifted sig f cases ts look lifted (wfresh list (clause width cases) (WalkState s m ns d e))
+
+-- ── Names and calls ──
+
+fn :: walk global String (String Int => IType) (RNameMap [RFnCase]) IWalk => IType IWalk
+      walk global v look lifted w =  (name map find lifted v []) ->
+        | (True, _) => walk lifted v [] look lifted w
+        | otherwise => apply type (winstantiate (look v 0) w) []
+
+fn :: walk var String (String Int => IType) (RNameMap [RFnCase]) (RNameMap IType) IWalk => IType IWalk
+      walk var v look lifted env w =  (name map find env v (tcon "()")) ->
+        | (True, t) => (t, w)
+        | otherwise => walk global v look lifted w
+
+-- ── Operators ──
+
+fn :: is compare op RBinOp => Bool
+      is compare op OpEq =  True
+      is compare op OpNeq =  True
+      is compare op OpGt =  True
+      is compare op OpLt =  True
+      is compare op OpGtEq =  True
+      is compare op OpLtEq =  True
+      is compare op _ =  False
+
+-- The operators whose two sides and result are one type (`+` on Ints, on texts, on tensors; `::`
+-- on lists; `and` on Bools or on Ints).
+fn :: is same type op RBinOp => Bool
+      is same type op OpAdd =  True
+      is same type op OpSub =  True
+      is same type op OpMul =  True
+      is same type op OpDiv =  True
+      is same type op OpMod =  True
+      is same type op OpConcat =  True
+      is same type op OpAnd =  True
+      is same type op OpOr =  True
+      is same type op OpXor =  True
+      is same type op _ =  False
+
+fn :: walk binop on RBinOp [IType] IWalk => IType IWalk
+      walk binop on bop (a:b:[]) w =
+        | is compare op bop => (tcon "Bool", wunify a b w)
+        | is same type op bop => (a, wunify a b w)
+        | otherwise => wfresh w
+      walk binop on _ _ w =  wfresh w
+
+fn :: walk binop RBinOp ([IType], IWalk) => IType IWalk
+      walk binop bop (ts, w) =  walk binop on bop ts w
+
+fn :: walk call named String [IType] (String Int => IType) IWalk => IType IWalk
+      walk call named f ts look w =  apply type (winstantiate (look f (list len ts)) w) ts
+
+-- A form (ADR-0043): an application of a value has the type its value gives to its operands; any other
+-- form has a type of its own, not known here.
+fn :: walk form RForm ([IType], IWalk) => IType IWalk
+      walk form FChain ((g:xs), w) =  apply type (g, w) xs
+      walk form (FTupleTaken _) ((t:[]), w) =  (t, w)
+      walk form _ (_, w) =  wfresh w
+
+fn :: walk call global String [IType] (String Int => IType) (RNameMap [RFnCase]) IWalk => IType IWalk
+      walk call global f ts look lifted w =  (name map find lifted f []) ->
+        | (True, _) => walk lifted f ts look lifted w
+        | otherwise => walk call named f ts look w
+
+fn :: walk call with String (String Int => IType) (RNameMap [RFnCase]) (RNameMap IType) ([IType], IWalk) => IType IWalk
+      walk call with f look lifted env (ts, w) =  (name map find env f (tcon "()")) ->
+        | (True, t) => apply type (t, w) ts
+        | otherwise => walk call global f ts look lifted w
+
+fn :: walk call String [RExpr] (String Int => IType) (RNameMap [RFnCase]) (RNameMap IType) IWalk => IType IWalk
+      walk call f args look lifted env w =  walk call with f look lifted env (walk exprs args look lifted env w)
+
+-- ── Lists, tuples ──
+
+fn :: unify all with [IType] IType IWalk => IWalk
+      unify all with [] _ w =  w
+      unify all with (t:ts) e w =  unify all with ts e (wunify e t w)
+
+fn :: walk list end [IType] (IType, IWalk) => IType IWalk
+      walk list end ts (e, w) =  (ICon "List" [e], unify all with ts e w)
+
+fn :: walk list of ([IType], IWalk) => IType IWalk
+      walk list of (ts, w) =  walk list end ts (wfresh w)
+
+fn :: walk tuple of ([IType], IWalk) => IType IWalk
+      walk tuple of (ts, w) =  (ICon "Tuple" ts, w)
+
+fn :: walk stmts bound String [RStmt] (String Int => IType) (RNameMap [RFnCase]) (RNameMap IType) (IType, IWalk) => IType IWalk
+      walk stmts bound v ss look lifted env (t, w) =  walk stmts ss look lifted (name map put env v t) w
+
+fn :: walked one (IType, IWalk) => IWalk
+      walked one (_, w) =  w
+
+-- A block: each `=` binds its name for the statements after it; the type is that of the last
+-- expression. `e -> v` with statements after it binds `v` (the parser's form of a pipe to a name).
+fn :: walk stmts [RStmt] (String Int => IType) (RNameMap [RFnCase]) (RNameMap IType) IWalk => IType IWalk
+      walk stmts [] _ _ _ w =  (tcon "()", w)
+      walk stmts ((StmtExpr e):[]) look lifted env w =  walk expr e look lifted env w
+      walk stmts ((StmtExpr (EForm FPipe (e:(EVar v):[]))):ss) look lifted env w =  walk stmts bound v ss look lifted env (walk expr e look lifted env w)
+      walk stmts ((StmtExpr e):ss) look lifted env w =  walk stmts ss look lifted env (walked one (walk expr e look lifted env w))
+      walk stmts ((StmtLet v e):ss) look lifted env w =  walk stmts bound v ss look lifted env (walk expr e look lifted env w)
+      walk stmts ((StmtMut v e):ss) look lifted env w =  walk stmts bound v ss look lifted env (walk expr e look lifted env w)
+      walk stmts ((StmtIndexAssign _ es e):ss) look lifted env w =  walk stmts ss look lifted env (walked of (walk exprs (es :: [e]) look lifted env w))
+
+fn :: walk guards [RGuard] IType (String Int => IType) (RNameMap [RFnCase]) (RNameMap IType) IWalk => IWalk
+      walk guards [] _ _ _ _ w =  w
+      walk guards ((GuardBranch c e):gs) r look lifted env w =
+        walk guards gs r look lifted env (walk to e r look lifted env (walk to c (tcon "Bool") look lifted env w))
+
+fn :: walk guards of [RGuard] (String Int => IType) (RNameMap [RFnCase]) (RNameMap IType) (IType, IWalk) => IType IWalk
+      walk guards of gs look lifted env (r, w) =  (r, walk guards gs r look lifted env w)
+
+fn :: walk where bound String [RWhereBind] RExpr (String Int => IType) (RNameMap [RFnCase]) (RNameMap IType) (IType, IWalk) => IType IWalk
+      walk where bound v ws e look lifted env (t, w) =  walk where ws e look lifted (name map put env v t) w
+
+fn :: walk where [RWhereBind] RExpr (String Int => IType) (RNameMap [RFnCase]) (RNameMap IType) IWalk => IType IWalk
+      walk where [] e look lifted env w =  walk expr e look lifted env w
+      walk where ((WhereBind b v _):ws) e look lifted env w =  walk where bound v ws e look lifted env (walk expr b look lifted env w)
+
+-- The type of an expression, with the equations its parts give.
+fn :: walk expr RExpr (String Int => IType) (RNameMap [RFnCase]) (RNameMap IType) IWalk => IType IWalk
+      walk expr (EInt _) _ _ _ w =  (tcon "Int", w)
+      walk expr (EReal _) _ _ _ w =  (tcon "Real", w)
+      walk expr (EStr _) _ _ _ w =  (tcon "String", w)
+      walk expr (EStrInterp es) look lifted env w =  (tcon "String", walked of (walk exprs es look lifted env w))
+      walk expr (EBool _) _ _ _ w =  (tcon "Bool", w)
+      walk expr EUnit _ _ _ w =  (tcon "()", w)
+      walk expr (EVar v) look lifted env w =  walk var v look lifted env w
+      walk expr (ENot e) look lifted env w =  (tcon "Bool", walk to e (tcon "Bool") look lifted env w)
+      walk expr (EBin bop a b) look lifted env w =  walk binop bop (walk exprs [a, b] look lifted env w)
+      walk expr (ECall f args) look lifted env w =  walk call f args look lifted env w
+      walk expr (EForm k args) look lifted env w =  walk form k (walk exprs args look lifted env w)
+      walk expr (EList es) look lifted env w =  walk list of (walk exprs es look lifted env w)
+      walk expr (ETuple es) look lifted env w =  walk tuple of (walk exprs es look lifted env w)
+      walk expr (EBlock ss) look lifted env w =  walk stmts ss look lifted env w
+      walk expr (EGuard gs) look lifted env w =  walk guards of gs look lifted env (wfresh w)
+      walk expr (EWhere e ws) look lifted env w =  walk where ws e look lifted env w
+      walk expr (EAt ts e) look lifted env w =
+        before = list len (solution errors (walk solution w))
+        walk placed ts before (walk expr e look lifted env w)
+      walk expr e look lifted env w =  wfresh (walked of (walk exprs (expr kids e) look lifted env w))
+
+-- Walks `e` and states that its type is `t`.
+fn :: walk to RExpr IType (String Int => IType) (RNameMap [RFnCase]) (RNameMap IType) IWalk => IWalk
+      walk to e t look lifted env w =  walk to end t (walk expr e look lifted env w)
+
+-- ── Clauses ──
+
+fn :: walk clause end [RGuard] RExpr IType (String Int => IType) (RNameMap [RFnCase]) ((RNameMap IType), IWalk) => IWalk
+      walk clause end [] body r look lifted (env, w) =  walk to body r look lifted env w
+      walk clause end gs _ r look lifted (env, w) =  walk guards gs r look lifted env w
+
+-- ── Patterns: the names they bind, with the type they match ──
+
+fn :: walk patterns more [RPattern] [IType] (String Int => IType) ((RNameMap IType), IWalk) => (RNameMap IType) IWalk
+      walk patterns more ps ts look (env, w) =  walk patterns ps ts look env w
+
+fn :: walk pattern list IType (RNameMap IType) (IType, IWalk) => (RNameMap IType) IWalk
+      walk pattern list t env (e, w) =  (env, wunify t (ICon "List" [e]) w)
+
+fn :: walk pattern then RPattern IType (String Int => IType) ((RNameMap IType), IWalk) => (RNameMap IType) IWalk
+      walk pattern then p t look (env, w) =  walk pattern p t look env w
+
+fn :: walk pattern cons RPattern RPattern IType (String Int => IType) (RNameMap IType) (IType, IWalk) => (RNameMap IType) IWalk
+      walk pattern cons h rest t look env (e, w) =
+        walk pattern then rest t look (walk pattern h e look env (wunify t (ICon "List" [e]) w))
+
+fn :: walk pattern tuple [RPattern] IType (String Int => IType) (RNameMap IType) ([IType], IWalk) => (RNameMap IType) IWalk
+      walk pattern tuple ps t look env (qs, w) =  walk patterns ps qs look env (wunify t (ICon "Tuple" qs) w)
+
+fn :: walk patterns loose end [RPattern] (String Int => IType) (RNameMap IType) ([IType], IWalk) => (RNameMap IType) IWalk
+      walk patterns loose end ps look env (qs, w) =  walk patterns ps qs look env w
+
+-- Patterns whose types are not known: each matches a fresh unknown.
+fn :: walk patterns loose [RPattern] (String Int => IType) (RNameMap IType) IWalk => (RNameMap IType) IWalk
+      walk patterns loose ps look env w =  walk patterns loose end ps look env (wfresh list (list len ps) w)
+
+fn :: ctor pattern on IType [RPattern] IType (String Int => IType) (RNameMap IType) IWalk => (RNameMap IType) IWalk
+      ctor pattern on (IFun qs r) ps t look env w =
+        | (list len qs) == (list len ps) => walk patterns ps qs look env (wunify t r w)
+        | otherwise => walk patterns loose ps look env w
+      ctor pattern on (ICon c xs) [] t _ env w =  (env, wunify t (ICon c xs) w)
+      ctor pattern on _ ps _ look env w =  walk patterns loose ps look env w
+
+fn :: walk pattern ctor [RPattern] IType (String Int => IType) (RNameMap IType) (IType, IWalk) => (RNameMap IType) IWalk
+      walk pattern ctor ps t look env (sig, w) =  ctor pattern on (wsolved sig w) ps t look env w
+
+fn :: walk pattern seq String (RNameMap IType) (IType, IWalk) => (RNameMap IType) IWalk
+      walk pattern seq v env (u, w) =  (name map put env v u, w)
+
+fn :: walk pattern RPattern IType (String Int => IType) (RNameMap IType) IWalk => (RNameMap IType) IWalk
+      walk pattern (PatInt _) t _ env w =  (env, wunify t (tcon "Int") w)
+      walk pattern (PatReal _) t _ env w =  (env, wunify t (tcon "Real") w)
+      walk pattern (PatStr _) t _ env w =  (env, wunify t (tcon "String") w)
+      walk pattern (PatBool _) t _ env w =  (env, wunify t (tcon "Bool") w)
+      walk pattern (PatVar v) t _ env w =  (name map put env v t, w)
+      walk pattern PatEmpty t _ env w =  walk pattern list t env (wfresh w)
+      walk pattern (PatCons h rest) t look env w =  walk pattern cons h rest t look env (wfresh w)
+      walk pattern (PatTuple ps) t look env w =  walk pattern tuple ps t look env (wfresh list (list len ps) w)
+      walk pattern (PatCtor c ps ts) t look env w =
+        before = list len (solution errors (walk solution w))
+        walk pattern placed ts before (walk pattern ctor ps t look env (winstantiate (look c (list len ps)) w))
+      walk pattern (PatSeqBind v) _ _ env w =  walk pattern seq v env (wfresh w)
+      walk pattern _ _ _ env w =  (env, w)
+
+fn :: walk patterns [RPattern] [IType] (String Int => IType) (RNameMap IType) IWalk => (RNameMap IType) IWalk
+      walk patterns (p:ps) (t:ts) look env w =  walk patterns more ps ts look (walk pattern p t look env w)
+      walk patterns _ _ _ env w =  (env, w)
+
+-- A clause: its patterns match the parameters, its body (or each guarded result) is the result.
+fn :: walk clause RFnCase [IType] IType (String Int => IType) (RNameMap [RFnCase]) IWalk => IWalk
+      walk clause (FnCase pats gs body) ps r look lifted w =  walk clause end gs body r look lifted (walk patterns pats ps look NameMapEmpty w)
+
+fn :: walk clauses [RFnCase] [IType] IType (String Int => IType) (RNameMap [RFnCase]) IWalk => IWalk
+      walk clauses [] _ _ _ _ w =  w
+      walk clauses (c:cs) ps r look lifted w =  walk clauses cs ps r look lifted (walk clause c ps r look lifted w)
+
+fn :: infer function sig [RFnCase] (String Int => IType) (RNameMap [RFnCase]) (IType, IWalk) => IWalk
+      infer function sig cases look lifted (sig, w) =  (wsolved sig w) ->
+        | IFun ps r => settle walk (walk clauses cases ps r look lifted w)
+        | otherwise => w
+
+fn :: walk start ISolve => IWalk
+      walk start sol =  WalkState sol NameMapEmpty [] 0 []
+
+-- Walks the clauses of a function with its signature `ps => r`, the lifted functions it calls with
+-- them, in a solution that knows the declared types `decls` (what each embeds, `solution with decls`). The variables of the signature are unknowns here: in this step the checker still checks the
+-- body of a generic function with its own rules, so the walk is not stricter than it.
+fn :: infer function (RNameMap (RNameMap Bool)) [IType] IType [RFnCase] (String Int => IType) (RNameMap [RFnCase]) => IWalk
+      infer function decls ps r cases look lifted =  infer function sig cases look lifted (winstantiate (IFun ps r) (walk start (solution with decls decls)))
+
+-- ── Which functions are walked ──
+
+fn :: any mentions lifted [RExpr] => Bool
+      any mentions lifted [] =  False
+      any mentions lifted (e:es) =
+        | mentions lifted e => True
+        | otherwise => any mentions lifted es
+
+fn :: mentions lifted RExpr => Bool
+      mentions lifted (EVar v) =  str starts with v "__rg_lambda_"
+      mentions lifted (ECall f args) =
+        | str starts with f "__rg_lambda_" => True
+        | otherwise => any mentions lifted args
+      mentions lifted e =  any mentions lifted (expr kids e)
+
+fn :: guards mention lifted [RGuard] => Bool
+      guards mention lifted [] =  False
+      guards mention lifted ((GuardBranch c e):gs) =
+        | (mentions lifted c) or (mentions lifted e) => True
+        | otherwise => guards mention lifted gs
+
+-- Whether a clause of the function calls or names a lifted function.
+fn :: cases mention lifted [RFnCase] => Bool
+      cases mention lifted [] =  False
+      cases mention lifted ((FnCase _ gs body):cs) =
+        | (mentions lifted body) or (guards mention lifted gs) => True
+        | otherwise => cases mention lifted cs
+
+-- An error found under an expression read where it is written says its place, unless one written
+-- deeper said it already (ADR-0035): the errors since `before` are looked at, the place is found only
+-- when one of them has none.
+fn :: walk placed [RToken] Int (IType, IWalk) => IType IWalk
+      walk placed ts before (t, w) =
+        s = walk solution w
+        | errors unplaced (items after (solution errors s) before) => (t, with solution w (with solution errors s (errors placed (place of tokens ts) before (solution errors s))))
+        | otherwise => (t, w)
+
+fn :: errors unplaced [RError] => Bool
+      errors unplaced [] =  False
+      errors unplaced (f:fs) =  (fault place f) == "" or (errors unplaced fs)
+
+-- The errors after the first k take the place given when they have none (ast.ridgun `fault placed`).
+fn :: errors placed String Int [RError] => [RError]
+      errors placed _ _ [] =  []
+      errors placed at k (f:fs) =
+        | k > 0 => [f] :: (errors placed at (k - 1) fs)
+        | otherwise => [fault placed at f] :: (errors placed at 0 fs)
+
+-- An error found in a constructor pattern says the place of the pattern (ADR-0035).
+fn :: walk pattern placed [RToken] Int ((RNameMap IType), IWalk) => (RNameMap IType) IWalk
+      walk pattern placed [] _ (env, w) =  (env, w)
+      walk pattern placed ts before (env, w) =  (env, end of walk placed (walk placed ts before (tcon "()", w)))
+
+fn :: end of walk placed (IType, IWalk) => IWalk
+      end of walk placed (_, w) =  w

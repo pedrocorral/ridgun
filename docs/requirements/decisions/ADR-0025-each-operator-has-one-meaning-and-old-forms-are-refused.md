@@ -8,9 +8,9 @@ affects:
   - FR-COMP-038
   - FR-COMP-003
   - FR-COMP-024
-  - src/main/ridgun/lib/parser.ridgun
-  - src/main/ridgun/lib/typecheck.ridgun
-  - src/main/ridgun/lib/compiler.ridgun
+  - src/main/ridgun/lib/front/read/parser.ridgun
+  - src/main/ridgun/lib/front/check/typecheck.ridgun
+  - src/main/ridgun/lib/middle/lower/compiler.ridgun
 ---
 # ADR-0025 — Each operator has one meaning; old forms are refused
 

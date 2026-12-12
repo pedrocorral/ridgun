@@ -1,6 +1,6 @@
 # Closing report: parser
 
-Items A17, B2, B3, B4, B5, B6, B7, B8, D6 of `docs/compiler/FINDINGS.md`. File changed: `src/main/ridgun/lib/parser.ridgun`. The rows of the changed functions in `docs/compiler/parser.md` were brought up to date.
+Items A17, B2, B3, B4, B5, B6, B7, B8, D6 of `docs/compiler/FINDINGS.md`. File changed: `src/main/ridgun/lib/front/read/parser.ridgun`. The rows of the changed functions in `docs/compiler/parser.md` were brought up to date.
 
 ## How it was checked
 

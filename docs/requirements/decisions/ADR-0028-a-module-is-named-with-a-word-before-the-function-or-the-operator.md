@@ -8,8 +8,8 @@ affects:
   - FR-COMP-012
   - TS-COMP-012
   - FINDINGS A57
-  - src/main/ridgun/lib/parser.ridgun
-  - src/main/ridgun/lib/typecheck.ridgun
+  - src/main/ridgun/lib/front/read/parser.ridgun
+  - src/main/ridgun/lib/front/check/typecheck.ridgun
   - every file of the compiler with a function whose name starts with the name of a module
 ---
 # ADR-0028 — A module is named with a word before the function or the operator

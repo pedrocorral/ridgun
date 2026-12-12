@@ -7,10 +7,10 @@ supersedes: []
 affects:
   - FR-COMP-031
   - docs/lang/spec.md
-  - src/main/ridgun/lib/parser.ridgun
-  - src/main/ridgun/lib/typecheck.ridgun
-  - src/main/ridgun/lib/compiler.ridgun
-  - src/main/ridgun/lib/llvm.ridgun
+  - src/main/ridgun/lib/front/read/parser.ridgun
+  - src/main/ridgun/lib/front/check/typecheck.ridgun
+  - src/main/ridgun/lib/middle/lower/compiler.ridgun
+  - src/main/ridgun/lib/back/gen/llvm.ridgun
   - src/main/runtime/core/fuse.ll
 ---
 # ADR-0020 — A left side with an index writes the content of a tensor; `a_i = e` writes every element

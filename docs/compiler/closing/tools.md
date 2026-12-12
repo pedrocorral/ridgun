@@ -1,7 +1,7 @@
 # Closing report: the build tool, the command line, the formatter
 
 Items of `docs/compiler/FINDINGS.md`: A30, A31, A32, B21, D7 (`stable`); A34 (`host triple`); A35, C6.
-Files changed: `src/main/ridgun/stable/main.ridgun`, `src/main/ridgun/ridgunc/main.ridgun`, `src/main/ridgun/lib/formatter.ridgun`, `tests/runtime/run-stable.sh`, `tests/runtime/run-cli.sh`.
+Files changed: `src/main/ridgun/stable/main.ridgun`, `src/main/ridgun/ridgunc/main.ridgun`, `src/main/ridgun/lib/tools/formatter.ridgun`, `tests/runtime/run-stable.sh`, `tests/runtime/run-cli.sh`.
 
 Checked: `bin/ridgunc check src/main/ridgun/stable/main.ridgun` (626 functions) and `bin/ridgunc check src/main/ridgun/ridgunc/main.ridgun` (3344 functions) pass with 0 errors after all the changes (two runs each; the first run of the second file showed two errors in `build native so after check` of `compiler.ridgun`, another agent's work, gone in the second run).
 

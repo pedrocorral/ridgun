@@ -8,7 +8,7 @@ requirements: [FR-COMP-026]
 tests: []                   # TS-* to automate
 security: []                # VUL-* to address
 context_files: [docs/requirements/decisions/ADR-0011-webassembly-is-a-native-backend.md]
-scope: [src/main/ridgun/lib/wasm.ridgun, src/main/ridgun/lib/wasm32.ridgun, src/main/ridgun/lib/compiler.ridgun, src/main/ridgun/lib/parser.ridgun]
+scope: [src/main/ridgun/lib/back/gen/wasm.ridgun, src/main/ridgun/lib/back/gen/wasm32.ridgun, src/main/ridgun/lib/middle/lower/compiler.ridgun, src/main/ridgun/lib/front/read/parser.ridgun]
 owner: agent-001
 claimed: 2026-11-14T17:31:47Z
 claimed_by: claude claude@solarfall
@@ -17,7 +17,7 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 # TASK-0087 — NIR to wasm instructions
 
 ## Goal (one sentence)
-`src/main/ridgun/lib/wasm.ridgun` translates each NIR function to wasm code.
+`src/main/ridgun/lib/back/gen/wasm.ridgun` translates each NIR function to wasm code.
 
 ## Plan
 - [x] Values are `i64`; addresses are `i32` (wrap at each load and store).
@@ -33,7 +33,7 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 - 2026-11-14: Open: `sys os` and `sys arch` give `Linux` and `X86_64` on wasm32; the language has no constructors for a wasm host yet.
 
 ## Verification performed (command → result, newest last)
-- `ridgunc check src/main/ridgun/lib/wasm.ridgun` → 0 errors.
+- `ridgunc check src/main/ridgun/lib/back/gen/wasm.ridgun` → 0 errors.
 - Bootstrap s1 → s2 → s3: s2 and s3 differ only in the stamp (4 bytes, a temporary file name).
 - `test wasm backend.ridgun` (AC7): fib 20, a 100 000-round tail call, collatz 27, Bool patterns and signed `%`; `wasm-validate` ok; `wasm-interp -r ridgun_main` → `i64:13530000321997` (tagged 6765000160998, the Linux value).
 - With s3: suite 310/310 (llvm 162, x86 148); 10 unit test files, 0 fails; libs 35/35.

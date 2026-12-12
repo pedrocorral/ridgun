@@ -9,8 +9,8 @@ supersedes:
   - FR-COMP-017 point 2 as a behaviour of a program that builds (it stays as a check of the compiler)
 affects:
   - FR-COMP-046 (new), FR-COMP-038, FR-COMP-017, FR-COMP-045, ADR-0039
-  - src/main/ridgun/lib/typecheck.ridgun or src/main/ridgun/lib/infer (the check runs on the checked types)
-  - src/main/ridgun/lib/compiler.ridgun (`no match msg`: what is left of the run-time error)
+  - src/main/ridgun/lib/front/check/typecheck.ridgun or src/main/ridgun/lib/infer (the check runs on the checked types)
+  - src/main/ridgun/lib/middle/lower/compiler.ridgun (`no match msg`: what is left of the run-time error)
   - tests/cases that read the run-time error today: functions/rg114_no_clause_matches_exits_with_error, alternatives/alternatives_that_match_nothing_stop_the_program, adts/a_member_no_clause_takes_stops_at_run_time, alternatives/guards_under_an_alternative_end_with_otherwise, syntax/a_keyword_is_no_local_name, functions/a_signature_without_a_clause_does_not_build
   - docs/lang/spec.md and docs/book (pattern matching), the note of the version that builds it
   - FINDINGS A153

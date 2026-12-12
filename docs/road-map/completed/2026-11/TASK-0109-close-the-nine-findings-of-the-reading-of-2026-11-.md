@@ -14,7 +14,7 @@ context_files:              # THE ONLY files an agent must read to work on this 
   - docs/requirements/decisions/ADR-0015-compilation-is-memoized-and-parallel-by-call-graph-chunks.md
   - docs/compiler/llvm.md
   - docs/compiler/stable.md
-scope: [src/main/ridgun/lib/llvm.ridgun, src/main/ridgun/lib/compiler.ridgun, src/main/ridgun/lib/ast.ridgun, src/main/ridgun/stable/main.ridgun, src/main/runtime/core/bytes.ll, docs/compiler, docs/requirements, tests]   # paths/globs this task will change (aix task start warns when two going-on tasks overlap)
+scope: [src/main/ridgun/lib/back/gen/llvm.ridgun, src/main/ridgun/lib/middle/lower/compiler.ridgun, src/main/ridgun/lib/common/ast.ridgun, src/main/ridgun/stable/main.ridgun, src/main/runtime/core/bytes.ll, docs/compiler, docs/requirements, tests]   # paths/globs this task will change (aix task start warns when two going-on tasks overlap)
 owner: agent-001
 claimed: 2026-11-25T18:42:38Z
 claimed_by: claude claude@solarfall
@@ -44,7 +44,7 @@ Read first, for each: its row in FINDINGS.md, the requirement of its area, the r
 - 2026-11-25: A40. Measured before the change: `str to real` gave 0.0 for `abc`, an empty text, `-`, `.`; and 12.0 for `12abc`, where `str to int "12abc"` gives 0. The second was not in the finding: it came out of measuring. `str to real` now takes a text only when the whole of it is a number. FR-COMP-027 has the four functions of 1.0.75, the rule and its reasons.
 
 ## Files changed (keep current)
-- src/main/ridgun/lib/llvm.ridgun, parser.ridgun (the prelude), compiler.ridgun (a comment), ast.ridgun (a comment), stable/main.ridgun
+- src/main/ridgun/lib/back/gen/llvm.ridgun, parser.ridgun (the prelude), compiler.ridgun (a comment), ast.ridgun (a comment), stable/main.ridgun
 - tests/cases/numbers/real_as_text_and_as_bits_is_exact.ridgun, tests/runtime/run-stable.sh, tests/runtime/run-build-time.sh (the time label), src/test/ridgun/test llvm codegen.ridgun
 - docs/requirements/functional/compiler/FR-COMP-027-*.md and its INDEX row; docs/compiler/ (llvm, parser, stable, compiler, ast, ridgunc-main, FINDINGS, INDEX)
 ## Verification performed (command → result, newest last)

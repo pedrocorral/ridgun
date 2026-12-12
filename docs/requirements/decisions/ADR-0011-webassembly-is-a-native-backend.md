@@ -4,7 +4,7 @@ title: WebAssembly is a native backend of ridgunc, and the playground runs ridgu
 status: accepted
 date: 2026-11-12
 supersedes: []
-affects: [FR-COMP-015, src/main/ridgun/lib/compiler.ridgun, src/main/ridgun/ridgunc/main.ridgun, src/main/ridgun/lib/wasm.ridgun, src/main/ridgun/lib/wasm32.ridgun, tests/run.ridgun]
+affects: [FR-COMP-015, src/main/ridgun/lib/middle/lower/compiler.ridgun, src/main/ridgun/ridgunc/main.ridgun, src/main/ridgun/lib/back/gen/wasm.ridgun, src/main/ridgun/lib/back/gen/wasm32.ridgun, tests/run.ridgun]
 ---
 # ADR-0011 — WebAssembly is a native backend
 
@@ -45,7 +45,7 @@ The playground then has three parts:
 Option 3 (emulator) is not taken: with option 5 it is no longer needed.
 
 ## Consequences
-- New files `src/main/ridgun/lib/wasm.ridgun` and `src/main/ridgun/lib/wasm32.ridgun`. `compiler.ridgun` and `ridgunc/main.ridgun` learn the target. FR-COMP-015 gains the wasm32 target, or a new FR covers it.
+- New files `src/main/ridgun/lib/back/gen/wasm.ridgun` and `src/main/ridgun/lib/back/gen/wasm32.ridgun`. `compiler.ridgun` and `ridgunc/main.ridgun` learn the target. FR-COMP-015 gains the wasm32 target, or a new FR covers it.
 - Testing needs a wasm engine on this machine. None is installed (no wasmtime, no Node). wasmtime is a download of about 20 MB and needs the user's approval before the first test.
 - `tests/run.ridgun` runs the promised behaviours on the wasm backend too, except network and true parallelism.
 - The playground page lives in www-ridgun. It is static: `ridgunc.wasm`, a JavaScript host and the editor.

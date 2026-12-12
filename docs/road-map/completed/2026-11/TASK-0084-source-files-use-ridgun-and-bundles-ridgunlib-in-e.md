@@ -36,7 +36,7 @@ Every Ridgun repository (except solstice, edtech and calipso) names its sources 
 - 2026-11-12: Fix: removing the compile section also removed `op :: sum ints` in `stable`; restored.
 
 ## Files changed (keep current)
-- `src/main/ridgun/lib/parser.ridgun`, `src/main/ridgun/lib/compiler.ridgun`, `src/main/ridgun/ridgunc/main.ridgun`, `src/main/ridgun/stable/main.ridgun`; `src/main/ridgun/lib/vm.rg` deleted.
+- `src/main/ridgun/lib/front/read/parser.ridgun`, `src/main/ridgun/lib/middle/lower/compiler.ridgun`, `src/main/ridgun/ridgunc/main.ridgun`, `src/main/ridgun/stable/main.ridgun`; `src/main/ridgun/lib/vm.rg` deleted.
 - `src/test/ridgun/test lib and plugins.ridgun`, `tests/run.ridgun`, `tests/toolchain/*.sh`, `tests/README.md`.
 - ADR-0010, `docs/lang/file-extensions.md`, FR-COMP-006 (AC-4), FR-TOOL-002 (AC8), README, book chapter 2 (8 languages), editors (VS Code, gedit, Emacs), `.gitattributes`.
 - All `*.rg` files renamed to `*.ridgun`; `build.rg` to `build.ridgun`.

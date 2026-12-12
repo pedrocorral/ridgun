@@ -1,8 +1,8 @@
-# src/main/ridgun/lib/rtentries.ridgun: function reference
+# src/main/ridgun/lib/back/runtime/rtentries.ridgun: function reference
 
 Written with the source on 2026-12-11 (ridgunc 1.1.37). One row for each function, in source order.
 
-Source: `src/main/ridgun/lib/rtentries.ridgun`. It imports `names` and `elf64`. `x86_64`, `arm64` and `wasm` import it.
+Source: `src/main/ridgun/lib/back/runtime/rtentries.ridgun`. It imports `names` and `elf64`. `x86_64`, `arm64` and `wasm` import it.
 
 ## (top of file)
 The numbers of the entries of the runtime (ADR-0032, FINDINGS E12). The back ends call an entry of the runtime by number: x86-64 and ARM64 through the slot of the jump table at the start of the text (slot n at 0x401000 + 8n), WebAssembly through a table of its exports. The entries are listed here in the order of their numbers; every back end keeps its code or its address of an entry under the entry's name, and calls it by the name.

@@ -1,8 +1,8 @@
-# src/main/ridgun/lib/builtins.ridgun: function reference
+# src/main/ridgun/lib/common/builtins.ridgun: function reference
 
 Written with the source on 2026-12-09 (ridgunc 1.1.29). One row for each function, in source order.
 
-Source: `src/main/ridgun/lib/builtins.ridgun` (423 lines). It imports `ast` and `names`. `parser`, `typecheck` and `compiler` import it.
+Source: `src/main/ridgun/lib/common/builtins.ridgun` (423 lines). It imports `ast` and `names`. `parser`, `typecheck` and `compiler` import it.
 
 ## (top of file) (lines 1-15)
 The one registry of the built-ins (ADR-0033): what the language gives without a declaration. Every phase reads it here. A built-in is a name of the last tier of every scope (ADR-0031 rule 1): a name of the program, own or imported, comes before it. A function is spelled with the words of its name joined by `_`, the spelling the reading gives a name of several words. The facts of the other phases (type, lowering) are added to the row of each function when that phase moves here (TASK-0118).

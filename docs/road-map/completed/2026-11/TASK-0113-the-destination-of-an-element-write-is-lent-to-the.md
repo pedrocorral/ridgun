@@ -32,7 +32,7 @@ Writing sixteen tensors in place costs no more than sixteen new names that move 
 ## Progress log (append-only, newest last)
 - 2026-11-25: 1.0.87 installed. Ten double rounds on sixteen tensors of one element: in place 2 120 ns (1.0.86) to 364 ns; new names 1 150 ns. Tensors 194 of 194 on LLVM and pure x86-64; WebAssembly with its 2 known POSIX failures; levels 2, 3, 4: 48 ok.
 ## Files changed (keep current)
-- src/main/ridgun/lib/parser.ridgun, compiler.ridgun, llvm.ridgun; src/main/runtime/core/fuse.ll (and the three generated runtime files)
+- src/main/ridgun/lib/front/read/parser.ridgun, compiler.ridgun, llvm.ridgun; src/main/runtime/core/fuse.ll (and the three generated runtime files)
 - tests/cases/tensors: lent_destination_keeps_its_holders, writes_in_place_repeated_by_a_counter, write_and_read_apart_are_two_loops, repeated_step_reads_a_tensor_after_a_moving_number; tests/cases/perf/sixteen_writes_in_place_against_sixteen_new_names; tests/runtime/run-fuse-levels.sh
 ## Verification performed (command → result, newest last)
 - fixed point k2 == k3; `sh tests/run-groups.sh tensors perf` → PASS 194 and 38; `FLAGS=--wasm` → 2 known failures; `run-fuse-levels.sh` → 48 ok

@@ -1,0 +1,504 @@
+-- ============================================================
+-- src/main/ridgun/lib/middle/opt/moves.ridgun
+-- Moves instead of clones: a field read at the last use, the only use of a name (OPT-022, OPT-023) (phase 8).
+-- Split from `compiler.ridgun` (module `compiler`) by phase.
+-- ============================================================
+
+import common.ast
+
+import front.read.lexer
+
+import front.read.parser
+
+import front.check.analyzer
+
+import front.check.typecheck
+
+import common.names
+
+import common.builtins
+
+import common.target
+
+import back.out.elf64
+
+import back.gen.x86_64
+
+import back.gen.arm64
+
+import back.gen.llvm
+
+import common.timing
+
+import back.out.macho64
+
+import back.out.pe64
+
+import back.gen.wasm32
+
+import back.gen.wasm
+
+import middle.opt.fuse
+
+import middle.lower.compiler
+
+import back.out.emit
+
+import back.gen.cpuops
+
+module :: moves
+
+-- ── OPT-022: a record field read at the last use of the record moves out ──
+-- `in_record i n acc = ... Acc ([i] :: (a_list acc)) ...` read the list with a
+-- field read, which clones it: the list was held twice (by the record and by
+-- the new value), so the prepend copied it at every step. When a parameter
+-- that the function owns is used in a clause only through field reads, and
+-- each field of a large type (a list or a String) is read once, the read
+-- takes the field out of the record: the record keeps a zero word in its
+-- place and the value has one holder. A record that is still shared is
+-- copied by the runtime, so a caller never sees the change.
+
+-- Marks "#fb f" in the field map for a field whose type is a list or a String.
+fn :: add big field marks [RTypeDef] (RNameMap Int) => RNameMap Int
+      add big field marks [] mp =  mp
+      add big field marks ((TypeDef _ _ _ fields):ts) mp =
+        add big field marks ts (add big field marks of fields mp)
+
+fn :: non neg int Int => Int
+      non neg int v =
+        | v >= 0 => v
+        | otherwise => 0
+
+-- A place the compiler recorded before the lowering: the offset of a text in the pool, the
+-- position of a field, the slot of a local. A name that was not recorded is a fault of the
+-- compiler (a pass made a name after the tables were built): the build stops and says which.
+-- The answer used to be 0, and the program read the first text of the pool, the first field
+-- or the first parameter without a word (docs/compiler/FINDINGS.md, A1).
+fn :: known place Int String String => Int
+      known place v what name =
+        | v >= 0 => v
+        | otherwise =>
+          echo ("[ridgunc] internal error: the compiler asks for the " + what + " '" + name + "', which it did not record. Please report it with the source that gave it.")
+          sys exit 70
+          0
+
+fn :: lookup str off (RNameMap Int) String => Int
+      lookup str off mp target = known place (str int map lookup mp target) "text" target
+
+-- Keys in `field_map`: "#fa f" the number of alternatives; for alternative k, "#fa f k" the
+-- position, "#fo f k" / "#fl f k" the constructor name (offset, length) and
+-- "#fn f k" its field count.
+fn :: add field alts [RFieldAlt] (RNameMap Int) (RNameMap Int) => RNameMap Int
+      add field alts [] _ mp =  mp
+      add field alts ((FieldAlt f t a i):rest) str_map mp =
+        k = non neg int (str int map lookup mp ("#fa " + f))
+        key = " " + f + " " + (int to str k)
+        mp1 = str int map insert mp ("#fa " + f) (k + 1)
+        mp2 = str int map insert mp1 ("#fa" + key) i
+        mp3 = str int map insert mp2 ("#fo" + key) (lookup str off str_map t)
+        mp4 = str int map insert mp3 ("#fl" + key) (str len t)
+        add field alts rest str_map (str int map insert mp4 ("#fn" + key) a)
+
+fn :: build field idx map [RFieldEntry] (RNameMap Int) => RNameMap Int
+      build field idx map [] mp = mp
+      build field idx map ((FieldEntry k idx):rest) mp =
+        build field idx map rest (str int map insert mp k idx)
+
+fn :: lookup fn id map (RNameMap Int) String => Int
+      lookup fn id map mp target = non neg int (str int map lookup mp target)
+
+fn :: highest entry arity [RFnEntry] => Int
+      highest entry arity []         =  0
+      highest entry arity ((FnEntry _ _ arity):rest) =
+        max int arity (highest entry arity rest)
+
+-- The slots of `__rg_dispatch_spawn`: six for the alternatives up to three parameters, and room for
+-- the arguments of the widest function from slot 2 on.
+fn :: spawn dispatch slots [RFnEntry] => Int
+      spawn dispatch slots fn_tbl =  max int 6 (3 + (highest entry arity fn_tbl))
+
+fn :: base pool off [String] String Int => Int
+      base pool off [] _ acc =  acc
+      base pool off (s:ss) target acc =
+        | s == target => acc
+        | otherwise => base pool off ss target (acc + (str len s))
+
+fn :: rest tag off => Int
+      rest tag off =  base pool off (base pool strs) "__rg_rest__" 0
+
+fn :: rev native instrs [RNativeInstr] [RNativeInstr] => [RNativeInstr]
+      rev native instrs [] acc = acc
+      rev native instrs (x:xs) acc = rev native instrs xs ([x] :: acc)
+
+-- The items of the tuple in slot `from` go to the slots from `first` on, and the tuple is let go,
+-- so the slots hold the items alone when the callee gets them (FINDINGS B26, B31). Up to 1.1.64
+-- only a call given one tuple (`FUnpack2`) let it go; the dispatchers of jobs and of function
+-- values kept it until they returned, and the state an agent gives to the job of a heavy step had
+-- two holders: a step that grew it copied it at every message.
+fn :: unpack tuple ins Int Int Int => [RNativeInstr]
+      unpack tuple ins from first count =  (unpack tuple items from first 0 count) :: [NClearLocals from (from + 1)]
+
+fn :: unpack tuple items Int Int Int Int => [RNativeInstr]
+      unpack tuple items from first idx count =
+        | idx >= count => []
+        | otherwise => [NTupleGet from idx, NStoreSlot (first + idx)] :: (unpack tuple items from first (idx + 1) count)
+
+-- The end of a dispatcher of function values: the value names no function it has. Every function
+-- named as a value is in it (`collect disp fndefs`), so this is a fault of the compiler: the program
+-- says so, with the value, and stops with status 70, as the build does for its own faults (`known fn
+-- id`). Up to 1.1.37 it gave unit, and the program went on with a value it never made (FINDINGS E8).
+-- Slots 3 and 4 are free there: a dispatcher has 6 slots or more (`spawn dispatch slots`, 9 for call2).
+fn :: dispatch fault instrs (RNameMap Int) => [RNativeInstr]
+      dispatch fault instrs str_map =
+        msg = dispatch fault text
+        [NLoadStrLit (lookup str off str_map msg) (str len msg), NStoreSlot 3, NCloneSlot 0, NStoreSlot 4, NEcho 3 2, NLoadImmInt 70, NStoreSlot 3, NCallBuiltin (call id of "sys_exit") 3 1, NLoadImmRaw (unit word), NReturn]
+
+fn :: dispatch fault text => String
+      dispatch fault text =  "[ridgun] internal error: a function value names no function of the program. Please report it with the source that gave it. The value:"
+
+fn :: build spawn dispatch instrs [RFnEntry] (RNameMap Int) (RNameMap Bool) Int [RNativeInstr] => [RNativeInstr]
+      build spawn dispatch instrs [] str_map _ _ rev_acc =
+        rev native instrs (rev native instrs (dispatch fault instrs str_map) rev_acc) []
+      build spawn dispatch instrs ((FnEntry name fid arity):rest) str_map disp_set lbl rev_acc =
+        | not (name set has disp_set name) =>
+          build spawn dispatch instrs rest str_map disp_set lbl rev_acc
+        | arity == 0 =>
+          off = lookup str off str_map name
+          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl, NCallFn fid 2 0, NReturn, NLabel lbl]
+          build spawn dispatch instrs rest str_map disp_set (lbl + 1) (rev native instrs alternative rev_acc)
+        | arity == 1 =>
+          off = lookup str off str_map name
+          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl, NMoveSlot 1, NStoreSlot 2, NCallFn fid 2 1, NReturn, NLabel lbl]
+          build spawn dispatch instrs rest str_map disp_set (lbl + 1) (rev native instrs alternative rev_acc)
+        | arity == 2 =>
+          off = lookup str off str_map name
+          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl] :: (unpack tuple ins 1 2 2) :: [NCallFn fid 2 2, NReturn, NLabel lbl]
+          build spawn dispatch instrs rest str_map disp_set (lbl + 1) (rev native instrs alternative rev_acc)
+        | arity == 3 =>
+          off = lookup str off str_map name
+          lbl2 = lbl + 1
+          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl2, NMatchTuple 1 2, NJumpIfZero lbl, NTupleGet 1 0, NStoreSlot 2, NTupleGet 1 1, NStoreSlot 5, NClearLocals 1 2] :: (unpack tuple ins 5 3 2) :: [NCallFn fid 2 3, NReturn, NLabel lbl] :: (unpack tuple ins 1 2 3) :: [NCallFn fid 2 3, NReturn, NLabel lbl2]
+          build spawn dispatch instrs rest str_map disp_set (lbl + 2) (rev native instrs alternative rev_acc)
+        | arity >= 4 =>
+          -- The argument is a tuple with one item for each parameter (the message of an agent
+          -- of this function). There was no alternative above three parameters: the call gave ()
+          -- without a word (docs/compiler/FINDINGS.md, A12). The frame has `spawn dispatch slots`.
+          off = lookup str off str_map name
+          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl, NMatchTuple 1 arity, NJumpIfZero lbl] :: (unpack tuple ins 1 2 arity) :: [NCallFn fid 2 arity, NReturn, NLabel lbl]
+          build spawn dispatch instrs rest str_map disp_set (lbl + 1) (rev native instrs alternative rev_acc)
+        | otherwise =>
+          build spawn dispatch instrs rest str_map disp_set lbl rev_acc
+
+fn :: build spawn dispatch entry [RFnEntry] (RNameMap Int) (RNameMap Bool) => [RNativeInstr]
+      build spawn dispatch entry fn_tbl str_map disp_set =
+        par_off = lookup str off str_map "__rg_par_eval__"
+        par_hdr = [NMatchStr 0 par_off 15, NJumpIfZero 1, NTupleGet 1 0, NStoreSlot 2, NTupleGet 1 1, NStoreSlot 1, NMoveSlot 2, NStoreSlot 0, NLabel 1]
+        clos_hdr = [NMatchTuple 0 2, NJumpIfZero 2, NTupleGet 0 0, NStoreSlot 2, NTupleGet 0 1, NStoreSlot 3, NMoveSlot 1, NStoreSlot 4, NMakeList 4 1, NBinOp 14 3, NStoreSlot 3, NListHead 3, NStoreSlot 4, NListTail 3, NStoreSlot 5, NMoveSlot 4, NStoreSlot 3, NMoveSlot 5, NStoreSlot 4, NMakeAdt (rest tag off) 11 4 1, NStoreSlot 4, NCallIndirect2 2 3, NReturn, NLabel 2]
+        init_rev = rev native instrs (par_hdr :: clos_hdr) []
+        build spawn dispatch instrs fn_tbl str_map disp_set 3 init_rev
+
+-- The constructor around the arguments after the first one, as a list, when a function value
+-- that is not a closure is called with three arguments or more (docs/compiler/FINDINGS.md, A12).
+fn :: more tag off => Int
+      more tag off =  base pool off (base pool strs) "__rg_more__" 0
+
+fn :: emit indirect1 call Int Int Int Int => [RNativeInstr]
+      emit indirect1 call fn_slot arg_slot tmp_sp plain_lbl =
+        done_lbl = plain_lbl + 1
+        [NMatchTuple fn_slot 2, NJumpIfZero plain_lbl, NTupleGet fn_slot 0, NStoreSlot tmp_sp, NTupleGet fn_slot 1, NStoreSlot (tmp_sp + 1), NMoveSlot arg_slot, NStoreSlot (tmp_sp + 2), NMakeList (tmp_sp + 2) 1, NBinOp 14 (tmp_sp + 1), NStoreSlot (tmp_sp + 1), NListHead (tmp_sp + 1), NStoreSlot (tmp_sp + 2), NListTail (tmp_sp + 1), NStoreSlot (tmp_sp + 3), NMoveSlot (tmp_sp + 2), NStoreSlot (tmp_sp + 1), NMoveSlot (tmp_sp + 3), NStoreSlot (tmp_sp + 2), NMakeAdt (rest tag off) 11 (tmp_sp + 2) 1, NStoreSlot (tmp_sp + 2), NCallIndirect2 tmp_sp (tmp_sp + 1), NJump done_lbl, NLabel plain_lbl, NCallIndirect1 fn_slot arg_slot, NLabel done_lbl]
+
+-- The value in slot 3 is called with each item of the list in slot 2, one at a time, and
+-- the last value is the answer. With an empty list the answer is the value itself: the
+-- usual call, where the function took every argument. Slots 4 to 8 and four labels.
+fn :: call2 apply rest Int => [RNativeInstr]
+      call2 apply rest lbl =
+        [NLabel lbl, NMatchNonEmpty 2, NJumpIfZero (lbl + 1), NListHead 2, NStoreSlot 4, NListTail 2, NStoreSlot 2] :: (emit indirect1 call 3 4 5 (lbl + 2)) :: [NStoreSlot 3, NJump lbl, NLabel (lbl + 1), NMoveSlot 3, NReturn]
+
+fn :: build call2 unpack list Int Int => [RNativeInstr]
+      build call2 unpack list idx count =
+        | idx >= count => []
+        | otherwise =>
+          [NListHead 2, NStoreSlot (4 + idx), NListTail 2, NStoreSlot 2] :: (build call2 unpack list (idx + 1) count)
+
+
+-- `__rg_dispatch_call2` gets (name, first argument, rest). The rest is one of:
+--   `__rg_rest__ list`  a closure call: the other arguments of the function, in a list;
+--   `__rg_more__ list`  a call of a function value with three arguments or more: the others;
+--   anything else       the second argument itself (a call with two arguments), or a tuple of
+--                       the others (a call the runtime makes).
+-- A list argument stays whole: it is never taken for a closure's rest (RG-115). Not a
+-- 1-tuple: a 1-element list matches one.
+-- A function of one parameter called with more arguments takes the first and the value it
+-- gives is called with the ones left (with two parameters or more the type checker refuses
+-- the call): `k = adder` and `k 5 10`, with `adder` of one
+-- parameter, is `(adder 5) 10`, as the type checker reads it. Up to 1.0.68 there was no alternative
+-- for a function of one parameter and the call gave `()` (docs/compiler/FINDINGS.md, A12).
+-- The alternative of a function of one parameter is long, and only a function that can give a
+-- function needs it (`chain_set`): a program of 24 000 record fields had 24 000 such alternatives for
+-- its accessors and the compiler ran out of memory writing them.
+fn :: build call2 dispatch instrs [RFnEntry] (RNameMap Int) (RNameMap Bool) (RNameMap Bool) Int [RNativeInstr] => [RNativeInstr]
+      build call2 dispatch instrs [] str_map _ _ _ rev_acc =
+        rev native instrs (rev native instrs (dispatch fault instrs str_map) rev_acc) []
+      build call2 dispatch instrs ((FnEntry name fid arity):rest) str_map disp_set chain_set lbl rev_acc =
+        | not (name set has disp_set name) =>
+          build call2 dispatch instrs rest str_map disp_set chain_set lbl rev_acc
+        | arity == 1 and (name set has chain_set name) =>
+          off = lookup str off str_map name
+          lbl_list = lbl
+          lbl_one = lbl + 1
+          lbl_next = lbl + 2
+          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl_next, NMoveSlot 1, NStoreSlot 3, NCallFn fid 3 1, NStoreSlot 3, NMatchAdt 2 (rest tag off) 11 1, NJumpIfNonZero lbl_list, NMatchAdt 2 (more tag off) 11 1, NJumpIfZero lbl_one, NLabel lbl_list, NAdtField 2 0, NStoreSlot 2] :: (call2 apply rest (lbl + 3)) :: [NLabel lbl_one, NMoveSlot 2, NStoreSlot 4] :: (emit indirect1 call 3 4 5 (lbl + 7)) :: [NReturn, NLabel lbl_next]
+          build call2 dispatch instrs rest str_map disp_set chain_set (lbl + 9) (rev native instrs alternative rev_acc)
+        | arity == 2 =>
+          off = lookup str off str_map name
+          lbl_plain = lbl + 1
+          lbl_next = lbl + 2
+          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl_next, NMoveSlot 1, NStoreSlot 3, NMatchAdt 2 (rest tag off) 11 1, NJumpIfZero lbl_plain, NAdtField 2 0, NStoreSlot 2, NListHead 2, NStoreSlot 4, NJump lbl, NLabel lbl_plain, NMoveSlot 2, NStoreSlot 4, NLabel lbl, NCallFn fid 3 2, NReturn, NLabel lbl_next]
+          build call2 dispatch instrs rest str_map disp_set chain_set (lbl + 3) (rev native instrs alternative rev_acc)
+        | arity >= 3 =>
+          off = lookup str off str_map name
+          lbl_tuple = lbl + 1
+          lbl_next = lbl + 2
+          lbl_list = lbl + 3
+          unpack_list = build call2 unpack list 0 (arity - 1)
+          unpack_tup = unpack tuple ins 2 4 (arity - 1)
+          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl_next, NMoveSlot 1, NStoreSlot 3, NMatchAdt 2 (rest tag off) 11 1, NJumpIfNonZero lbl_list, NMatchAdt 2 (more tag off) 11 1, NJumpIfZero lbl_tuple, NLabel lbl_list, NAdtField 2 0, NStoreSlot 2] :: unpack_list :: [NJump lbl, NLabel lbl_tuple] :: unpack_tup :: [NLabel lbl, NCallFn fid 3 arity, NReturn, NLabel lbl_next]
+          build call2 dispatch instrs rest str_map disp_set chain_set (lbl + 4) (rev native instrs alternative rev_acc)
+        | otherwise =>
+          build call2 dispatch instrs rest str_map disp_set chain_set lbl rev_acc
+
+fn :: type can be function String => Bool
+      type can be function ty =  (str len ty) < 2 or (str contains ty "=>")
+
+-- The functions of one parameter whose result can be a function: the declared result is a
+-- function type, a type variable, or not declared (a lambda). And the fields that hold one.
+fn :: fns giving functions [RFnDef] (RNameMap Bool) => RNameMap Bool
+      fns giving functions [] acc =  acc
+      fns giving functions ((FnDef name _ ret _):fs) acc =
+        | type can be function ret => fns giving functions fs (name set add acc name)
+        | otherwise => fns giving functions fs acc
+
+fn :: field list giving functions [RField] (RNameMap Bool) => RNameMap Bool
+      field list giving functions [] acc =  acc
+      field list giving functions ((TypeField fname fty _):fs) acc =
+        | type can be function fty => field list giving functions fs (name set add (name set add acc fname) (ident base name fname))
+        | otherwise => field list giving functions fs acc
+
+fn :: fields giving functions [RTypeDef] (RNameMap Bool) => RNameMap Bool
+      fields giving functions [] acc =  acc
+      fields giving functions ((TypeDef _ _ _ fields):ts) acc =  fields giving functions ts (field list giving functions fields acc)
+
+fn :: build binop dispatch instrs [RFnEntry] (RNameMap Int) Int [RNativeInstr] => [RNativeInstr]
+      build binop dispatch instrs [] _ _ rev_acc =
+        rev native instrs (rev native instrs [NLoadImmRaw (unit word), NReturn] rev_acc) []
+      build binop dispatch instrs ((FnEntry name fid arity):rest) str_map lbl rev_acc =
+        | arity == 2 and (is overloadable operator name) =>
+          off = lookup str off str_map name
+          alternative = [NMatchStr 0 off (str len name), NJumpIfZero lbl, NMoveSlot 1, NStoreSlot 3, NMoveSlot 2, NStoreSlot 4, NCallFn fid 3 2, NReturn, NLabel lbl]
+          build binop dispatch instrs rest str_map (lbl + 1) (rev native instrs alternative rev_acc)
+        | otherwise =>
+          build binop dispatch instrs rest str_map lbl rev_acc
+
+-- The names an expression mentions, each once, in the order the walk meets them: the list gives
+-- the order of the drops, the set answers whether a name is there. Up to 1.1.50 a list alone did
+-- both, and each name added walked it (FINDINGS A144).
+fn :: cmm expr list vars [RExpr] RNameSeq => RNameSeq
+      cmm expr list vars [] acc = acc
+      cmm expr list vars (e:es) acc = cmm expr list vars es (cmm expr vars e acc)
+
+fn :: cmm stmts vars [RStmt]            RNameSeq => RNameSeq
+      cmm stmts vars []                 acc      =  acc
+      cmm stmts vars ((StmtLet _ e):ss) acc      =  cmm stmts vars ss (cmm expr vars e acc)
+      cmm stmts vars ((StmtMut _ e):ss) acc      =  cmm stmts vars ss (cmm expr vars e acc)
+      cmm stmts vars ((StmtExpr e):ss)  acc      =  cmm stmts vars ss (cmm expr vars e acc)
+      cmm stmts vars ((StmtIndexAssign t idxs e):ss) acc =
+        cmm stmts vars ss (cmm expr vars e (cmm expr list vars idxs (name seq add acc t)))
+
+fn :: cmm where vars [RWhereBind] RExpr RNameSeq => RNameSeq
+      cmm where vars [] body acc = cmm expr vars body acc
+      cmm where vars ((WhereBind e _ []):wbs) body acc =
+        cmm where vars wbs body (cmm expr vars e acc)
+      cmm where vars ((WhereBind e v _):wbs) body acc =
+        cmm where vars wbs body (cmm expr vars e (name seq add acc v))
+
+fn :: cmm expr vars RExpr              RNameSeq => RNameSeq
+      cmm expr vars (EVar name)        acc      =  name seq add acc name
+      cmm expr vars (EForm FRecordUpdate (base_e:rest_args)) acc =
+        cmm expr list vars rest_args (cmm expr vars base_e acc)
+      cmm expr vars (EForm FFieldPut (base_e:rest_args)) acc =
+        cmm expr list vars rest_args (cmm expr vars base_e acc)
+      cmm expr vars (EForm FUnpack2 (_:single_arg:[])) acc =
+        cmm expr vars single_arg acc
+      cmm expr vars (ECall fname args) acc      =  cmm expr list vars args (name seq add acc fname)
+      cmm expr vars (EIndexAssign t idxs v) acc =  cmm expr vars v (cmm expr list vars idxs (name seq add acc t))
+      cmm expr vars (EBlock stmts)     acc      =  cmm stmts vars stmts acc
+      cmm expr vars (EWhere body binds) acc     =  cmm where vars binds body acc
+      cmm expr vars e                  acc      =  cmm expr list vars (expr kids e) acc
+
+fn :: cmm vars of RExpr => [String]
+      cmm vars of e =  name seq list (cmm expr vars e name seq empty)
+
+fn :: share cons join [String] => String
+      share cons join [] =  ""
+      share cons join (n:[]) =  n
+      share cons join (n:ns) =  n + " " + (share cons join ns)
+
+fn :: share cons key [String] => String
+      share cons key names =  ":as:" + (share cons join names)
+
+
+-- The names between `(` and `)` of a head code, split at the commas; `start` is where the name
+-- being read begins, -1 before the `(`.
+fn :: cons code arg names String Int Int Int [String] => [String]
+      cons code arg names code pos len start acc =
+        | pos >= len => acc
+        | (str char at code pos) == 40 => cons code arg names code (pos + 1) len (pos + 1) acc
+        | start < 0 => cons code arg names code (pos + 1) len start acc
+        | (str char at code pos) == 44 or (str char at code pos) == 41 => cons code arg names code (pos + 1) len (pos + 1) (acc :: [str slice code start pos])
+        | otherwise => cons code arg names code (pos + 1) len start acc
+
+-- The variables a head code names: `h` -> [h], `#C(a,b)` -> [a, b], `#C` and `#i5` -> [].
+fn :: cons code vars String => [String]
+      cons code vars code =
+        | not (str starts with code "#") => [code]
+        | otherwise => cons code arg names code 0 (str len code) (0 - 1) []
+
+fn :: cons names rebound [String] (RNameMap Bool) => Bool
+      cons names rebound [] _ =  False
+      cons names rebound (n:ns) bound =
+        | any name in (cons code vars n) bound => True
+        | otherwise => cons names rebound ns bound
+
+-- The keys of the candidates none of whose names the body binds again.
+fn :: share cons keys [[String]] (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
+      share cons keys [] _ acc =  acc
+      share cons keys (names:rest) bound acc =
+        | cons names rebound names bound => share cons keys rest bound acc
+        | otherwise => share cons keys rest bound (name set add acc (share cons key names))
+
+fn :: cons ctor code String [String] Int => String
+      cons ctor code c names count =
+        | (list len names) == count and count > 0 => "#" + c + "(" + (str join names ",") + ")"
+        | otherwise => ""
+
+fn :: pat var names [RPattern] [String] => [String]
+      pat var names [] acc =  acc
+      pat var names ((PatVar v):ps) acc =  pat var names ps (acc :: [v])
+      pat var names _ _ =  []
+
+fn :: cons head code RPattern => String
+      cons head code (PatVar h) =  h
+      cons head code (PatInt n) =  "#i" + (int to str n)
+      cons head code (PatCtor ":as:" _ _) =  ""
+      cons head code (PatCtor c [] _) =  "#" + c
+      cons head code (PatCtor c args _) =  cons ctor code c (pat var names args []) (list len args)
+      cons head code _ =  ""
+
+-- The heads of a cons node, in order, then the name of the tail; [] when a head is of a form
+-- this pass does not know. A head is a variable (its name), or a value the pattern fixes:
+-- a constructor without arguments (`#C`), a constructor on variables (`#C(a,b)`), a number
+-- (`#i5`). `f (TokNewline:rest) = ... [TokNewline] :: rest` gives the list back as it came, as
+-- `f (t:rest) = ... [t] :: rest` did: up to 1.0.62 only heads that were variables counted, and
+-- the parser, which puts a token back in front of the rest in many places, copied all the
+-- tokens that were left each time.
+fn :: cons node names RPattern [String] => [String]
+      cons node names v acc =  v ->
+        | PatCons h (PatVar r) and (cons head code h) != "" => acc :: [cons head code h, r]
+        | PatCons h t and (cons head code h) != "" => cons node names t (acc :: [cons head code h])
+        | otherwise => []
+
+fn :: pat cons cands RPattern [[String]] => [[String]]
+      pat cons cands (PatCons h t) acc =
+        added = (cons node names (PatCons h t) []) ->
+          | [] => acc
+          | names => acc :: [names]
+        pat cons cands t (pat cons cands h added)
+      pat cons cands (PatTuple ps) acc =  pat list cons cands ps acc
+      pat cons cands (PatCtor _ args _) acc =  pat list cons cands args acc
+      pat cons cands _ acc =  acc
+
+fn :: pat list cons cands [RPattern] [[String]] => [[String]]
+      pat list cons cands [] acc =  acc
+      pat list cons cands (p:ps) acc =  pat list cons cands ps (pat cons cands p acc)
+
+fn :: expr var names [RExpr] [String] => [String]
+      expr var names [] acc =  acc
+      expr var names ((EVar v):es) acc =
+        | is upper ident v => []
+        | otherwise => expr var names es (acc :: [v])
+      expr var names _ _ =  []
+
+-- The same code from an element of a rebuild `[e1, ..., ek] :: r`.
+fn :: cons elem code RExpr => String
+      cons elem code (EVar h) =
+        | is upper ident h => "#" + h
+        | otherwise => h
+      cons elem code (EInt n) =  "#i" + (int to str n)
+      cons elem code v =  v ->
+        | ECall c [] and is upper ident c => "#" + c
+        | ECall c args and is upper ident c => cons ctor code c (expr var names args []) (list len args)
+        | otherwise => ""
+
+-- The head codes of a rebuild `[e1, ..., ek] :: r`, then `r`; [] when an element has no code.
+fn :: rebuild names [RExpr] String [String] => [String]
+      rebuild names [] r acc =  acc :: [r]
+      rebuild names v r acc =  v ->
+        | e:es and (cons elem code e) != "" => rebuild names es r (acc :: [cons elem code e])
+        | otherwise => []
+
+fn :: rebuild key [RExpr] String => String
+      rebuild key [] _ =  ""
+      rebuild key elems r =  (rebuild names elems r []) ->
+        | [] => ""
+        | names => share cons key names
+
+fn :: share cons expr RExpr (RNameMap Bool) => RExpr
+      share cons expr (EBin bop l r) keys =  (bop, l, r) ->
+        | (OpConcat, (EList elems), (EVar r2)) and name set has keys (rebuild key elems r2) => EVar (rebuild key elems r2)
+        | otherwise => EBin bop (share cons expr l keys) (share cons expr r keys)
+      share cons expr e keys =  expr map kids e (x => share cons expr x keys)
+
+fn :: share cons wrap [String] RPattern (RNameMap Bool) => RPattern
+      share cons wrap [] p _ =  p
+      share cons wrap names p used =
+        | name set has used (share cons key names) => PatCtor ":as:" [PatVar (share cons key names), p] []
+        | otherwise => p
+
+fn :: share cons pat RPattern (RNameMap Bool) => RPattern
+      share cons pat (PatCons h t) used =  share cons wrap (cons node names (PatCons h t) []) (PatCons (share cons pat h used) (share cons pat t used)) used
+      share cons pat (PatTuple ps) used =  PatTuple (share cons pat list ps used)
+      share cons pat (PatCtor c args ts) used =  PatCtor c (share cons pat list args used) ts
+      share cons pat p _ =  p
+
+fn :: share cons pat list [RPattern] (RNameMap Bool) => [RPattern]
+      share cons pat list [] _ =  []
+      share cons pat list (p:ps) used =  [share cons pat p used] :: (share cons pat list ps used)
+
+fn :: share cons apply [RPattern] [RGuard] RExpr (RNameMap Bool) => RFnCase
+      share cons apply pats guards body NameMapEmpty =  FnCase pats guards body
+      share cons apply pats guards body keys =
+        guards2 = guards map exprs guards (x => share cons expr x keys)
+        body2 = share cons expr body keys
+        used = name seq set (cmm expr vars (EGuard guards2) (cmm expr vars body2 name seq empty))
+        FnCase (share cons pat list pats used) guards2 body2
+
+fn :: share cons case [RPattern] [RGuard] RExpr => RFnCase
+      share cons case pats guards body =
+        bound = name set of (collect expr list bound vars (guard kids guards []) (collect expr bound vars body [])) NameMapEmpty
+        keys = share cons keys (pat list cons cands pats []) bound NameMapEmpty
+        share cons apply pats guards body keys
+
+
+-- ── OPT-023: the only use of a name moves instead of cloning ──────────────
+-- `st1 = f st x` clones `st` into the argument, so the callee sees two owners and an in-place
+-- update inside it (`ins :: [one]`) copies. A chain of such states made every step cost the size of
+-- the state: lowering a list literal of 32 000 numbers took 10 s. Here, in a clause, a name that
+-- is bound once (a parameter the function owns, or a `let`) and mentioned once, as a plain
+-- argument of a call written as `let` (not the last statement: that call is a tail call and moves
+-- its arguments already), becomes `#move name`: lowering loads the slot and empties it. Only calls of
+-- user functions with all their arguments (the arguments of the positions the callee owns), and
+-- constructors. Not rewritten: conditions of guards (a failed guard goes on to the next clause, which
+-- would read the name again), the right sides of `where`, and anything below a call.
+fn :: move once cases [RFnCase] String (RNameMap Int) => [RFnCase]
+      move once cases cs name fam =  cs map (c => move once case c name fam)
+

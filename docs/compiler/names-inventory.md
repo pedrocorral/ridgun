@@ -1,6 +1,6 @@
 # Inventory: the special cases of how names are read
 
-Taken on 2026-12-08 from `src/main/ridgun/lib/parser.ridgun` of 1.1.25 (and the readers of its markers in
+Taken on 2026-12-08 from `src/main/ridgun/lib/front/read/parser.ridgun` of 1.1.25 (and the readers of its markers in
 `typecheck.ridgun`). It was made after FINDINGS A61 (RG-128) and A62 (RG-129). Each row is a mechanism
 that decides what the words of a body mean. Some rows follow a general rule (G). Others stand where a general
 rule should be (C): a rule for one case, a hand-kept list, an order that decides, or a fallback that tries another
@@ -79,7 +79,7 @@ change how a multi-word call in M is read.
 
 | # | Mechanism | Where | Kind | Instead |
 |---|---|---|---|---|
-| 4.1 | Three lists of built-ins that differ: `is std builtin` 3373 (about 144 names), `std builtin arity` 3928 (125 clauses), `builtin arity entries` 3016 (read by `builtin arity map of` 4394 and the word map). Read in about 10 guards. | parser | gone in 1.1.29 | One table of built-ins: the last tier. | The registry (src/main/ridgun/lib/builtins.ridgun, ADR-0033): 153 functions; the 19 internal forms that `is std builtin` held are known by their spelling. |
+| 4.1 | Three lists of built-ins that differ: `is std builtin` 3373 (about 144 names), `std builtin arity` 3928 (125 clauses), `builtin arity entries` 3016 (read by `builtin arity map of` 4394 and the word map). Read in about 10 guards. | parser | gone in 1.1.29 | One table of built-ins: the last tier. | The registry (src/main/ridgun/lib/common/builtins.ridgun, ADR-0033): 153 functions; the 19 internal forms that `is std builtin` held are known by their spelling. |
 | 4.2 | Names never resolved: `is builtin or poly type` 5352, `is builtin ctor ident` 5594, `is special top fn` 4776; a lookup that finds nothing gives the bare name when it is a built-in (`lookup scoped ff t3` 5653) | module pass | gone in 1.1.29 | Same. | A type or constructor is looked up in scope first, the built-in tier last (`builtin tier type`, `builtin tier ctor`); a one-letter type is a type variable (`is type var`); `is special top fn` is `main` or an internal form; `lookup scoped ff t3` is the last tier, read from the registry. |
 | 4.3 | `is mixfix reserved word` 5701 (19 words), `is infix comb word` 4056 (7 words, repeated inside `reduce infix steps` 3812), `is stmt only starter` 1712 | parser | gone in 1.1.29; the list of five combinators (`is combinator builtin`) went in 1.1.32, when they became declared operators | Words of the syntax come from the grammar; the rest are names. | One table, `is grammar word` (13 words a form reads), and `begins statement` (`echo`, `send`, `ask`), in the registry; `receive`, `stop`, `from`, `through`, `timeout`, `alive` are words of built-in names. `is infix comb word` reads the collection combinators from the registry (`is combinator builtin`, 1.1.30) and keeps `send` and `ask`, words of the grammar. |
 

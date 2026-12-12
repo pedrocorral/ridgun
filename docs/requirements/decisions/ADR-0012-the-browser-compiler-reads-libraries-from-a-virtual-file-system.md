@@ -4,7 +4,7 @@ title: The browser compiler reads libraries from a virtual file system, fetched 
 status: accepted
 date: 2026-11-14
 supersedes: []
-affects: [ADR-0011, FR-COMP-026, src/main/ridgun/lib/parser.ridgun, src/main/ridgun/ridgunc/main.ridgun]
+affects: [ADR-0011, FR-COMP-026, src/main/ridgun/lib/front/read/parser.ridgun, src/main/ridgun/ridgunc/main.ridgun]
 ---
 # ADR-0012 — The browser compiler reads libraries from a virtual file system
 

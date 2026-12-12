@@ -9,7 +9,7 @@ requirements: []            # FR-*/NFR-* this task delivers or touches
 tests: []                   # TS-* to automate
 security: []                # VUL-* to address
 context_files: [docs/requirements/decisions/ADR-0032-each-fact-of-the-backends-is-written-once.md, docs/compiler/backend-inventory.md]
-scope: [src/main/ridgun/lib/llvm.ridgun, src/main/ridgun/lib/x86_64.ridgun, src/main/ridgun/lib/arm64.ridgun, src/main/ridgun/lib/wasm.ridgun, src/main/ridgun/lib/wasm32.ridgun, src/main/ridgun/lib/macho64.ridgun, src/main/runtime/abi]
+scope: [src/main/ridgun/lib/back/gen/llvm.ridgun, src/main/ridgun/lib/back/gen/x86_64.ridgun, src/main/ridgun/lib/back/gen/arm64.ridgun, src/main/ridgun/lib/back/gen/wasm.ridgun, src/main/ridgun/lib/back/gen/wasm32.ridgun, src/main/ridgun/lib/back/out/macho64.ridgun, src/main/runtime/abi]
 owner:                      # the seat that holds it (agent-001 ...), signed by aix task start
 claimed:
 claimed_by:                 # tool user@host behind the seat at that moment (stays after the seat is released)

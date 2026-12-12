@@ -5,7 +5,7 @@ status: accepted
 date: 2026-11-12
 accepted: 2026-12-08
 supersedes: []
-affects: [FR-COMP-001, FR-COMP-009, FR-COMP-020, FR-COMP-022, src/main/ridgun/lib/typecheck.ridgun, src/main/ridgun/lib/compiler.ridgun, src/main/ridgun/lib/ast.ridgun, src/main/ridgun/lib/llvm.ridgun, TASK-0082]
+affects: [FR-COMP-001, FR-COMP-009, FR-COMP-020, FR-COMP-022, src/main/ridgun/lib/front/check/typecheck.ridgun, src/main/ridgun/lib/middle/lower/compiler.ridgun, src/main/ridgun/lib/common/ast.ridgun, src/main/ridgun/lib/back/gen/llvm.ridgun, TASK-0082]
 ---
 # ADR-0009 — The lowering reads the types of the checked program
 

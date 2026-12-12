@@ -1,8 +1,8 @@
-# src/main/ridgun/lib/infer/mod.ridgun: function reference
+# src/main/ridgun/lib/front/check/infer/mod.ridgun: function reference
 
 Written with the source on 2026-12-08 (ADR-0029 step 1, TASK-0116). One row for each function, in source order. Every row has the line number of its `fn ::` line in 1.1.51.
 
-Source: `src/main/ridgun/lib/infer/mod.ridgun` (327 lines in 1.1.51), `module :: infer`. It imports `names` and `infer.walk` (`walk.ridgun`, 458 lines in 1.1.51, the second file of the module, below). The checker imports it since 1.1.24 (step 2 of TASK-0116); its unit cases are `src/test/ridgun/test infer.ridgun` (20 checks).
+Source: `src/main/ridgun/lib/front/check/infer/mod.ridgun` (327 lines in 1.1.51), `module :: infer`. It imports `names` and `infer.walk` (`walk.ridgun`, 458 lines in 1.1.51, the second file of the module, below). The checker imports it since 1.1.24 (step 2 of TASK-0116); its unit cases are `src/test/ridgun/test infer.ridgun` (20 checks).
 
 ## (top of file)
 Types found by unification. A type not written is an unknown, `IMeta n`; each use says that two types are one (`unify`) or that an unknown is one of a list of types (`restrict`). The solution keeps what each unknown stands for, so what one use learns, every other use sees, and the order of the uses does not change the result.
@@ -90,7 +90,7 @@ As built (1.1.24): points 1 to 5 above, with these choices made while writing it
 - A lifted function is walked once, at its first use, and its type is recorded before its clauses are walked.
 Measured: see ADR-0029, Progress.
 
-# src/main/ridgun/lib/infer/walk.ridgun: function reference
+# src/main/ridgun/lib/front/check/infer/walk.ridgun: function reference
 
 Written with the source on 2026-12-08 (ADR-0029 step 2, TASK-0116, 1.1.24). One row for each function, in source order. `module :: infer`; it imports `ast` and `names`. The header comment says what it does and what was not chosen (walking every function of the program).
 

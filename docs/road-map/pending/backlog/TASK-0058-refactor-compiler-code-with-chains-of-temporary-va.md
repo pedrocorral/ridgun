@@ -8,9 +8,9 @@ requirements: []            # FR-*/NFR-* this task delivers or touches
 tests: []                   # TS-* to automate
 security: []                # VUL-* to address
 context_files:
-  - src/main/ridgun/lib/compiler.ridgun
-  - src/main/ridgun/lib/typecheck.ridgun
-  - src/main/ridgun/lib/parser.ridgun
+  - src/main/ridgun/lib/middle/lower/compiler.ridgun
+  - src/main/ridgun/lib/front/check/typecheck.ridgun
+  - src/main/ridgun/lib/front/read/parser.ridgun
 scope:
   - src/main/ridgun/lib/*.ridgun
 owner:                      # the seat that holds it (agent-001 ...), signed by aix task start

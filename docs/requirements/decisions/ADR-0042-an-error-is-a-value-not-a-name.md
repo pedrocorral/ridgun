@@ -5,9 +5,9 @@ status: accepted
 date: 2026-12-12
 supersedes: []
 affects:
-  - src/main/ridgun/lib/ast.ridgun (`RError`, `RErrKind`, `RTypeError`, `EError`, `PatError`, `TokFault`, the fourth list of `RProgram`)
-  - src/main/ridgun/lib/parser.ridgun (`RScopedItem`, `RTypeRead`, `RVariantsRead`, `RFieldsRead`, `RdBoth`, `RdFault`, the errors read from the tokens, `arch ::`)
-  - src/main/ridgun/lib/typecheck.ridgun (`format fault`, `format type errors`, `program faults`), cover.ridgun, compiler.ridgun, fuse/check.ridgun, infer
+  - src/main/ridgun/lib/common/ast.ridgun (`RError`, `RErrKind`, `RTypeError`, `EError`, `PatError`, `TokFault`, the fourth list of `RProgram`)
+  - src/main/ridgun/lib/front/read/parser.ridgun (`RScopedItem`, `RTypeRead`, `RVariantsRead`, `RFieldsRead`, `RdBoth`, `RdFault`, the errors read from the tokens, `arch ::`)
+  - src/main/ridgun/lib/front/check/typecheck.ridgun (`format fault`, `format type errors`, `program faults`), cover.ridgun, compiler.ridgun, fuse/check.ridgun, infer
   - FINDINGS E34, E35, A166; E38 (open)
 ---
 # ADR-0042 — An error is a value, not a name

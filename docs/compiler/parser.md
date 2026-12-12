@@ -545,7 +545,7 @@ Rewrites the parsed program. It joins words into function names with the list of
 | `has variadic param` | 3255 | True when a parameter type text has `...`. | |
 | `fn def arity` | 3261 | 999 for a variadic function, else the number of parameters. | The clause is written without indentation in the source. |
 | `arity matches` | 3371 | 999 matches every count of 1 or more. Any other arity must be `>= 0` and equal to the count. | |
-| `builtin arity entries` | 3057 | The built-in functions of the registry (`builtin fn rows`, src/main/ridgun/lib/builtins.ridgun, ADR-0033) as entries of the arity table, made once (`idem`): its last tier. Up to 1.1.28 three lists of the parser said what a built-in is, and they differed (names-inventory 4.1). | |
+| `builtin arity entries` | 3057 | The built-in functions of the registry (`builtin fn rows`, src/main/ridgun/lib/common/builtins.ridgun, ADR-0033) as entries of the arity table, made once (`idem`): its last tier. Up to 1.1.28 three lists of the parser said what a built-in is, and they differed (names-inventory 4.1). | |
 | `builtin arity entry` | 3251 | One row of the registry as an entry, with no template. | |
 | `collect fn arities` | 3266 | One entry (name, `fn def arity`) for each function, then the built-in entries. | Waits: `[entry] :: (rec)`. Depth = number of functions of the program. |
 | `field list count` | 3281 | Number of fields. | Waits: `1 + (rec)`. |

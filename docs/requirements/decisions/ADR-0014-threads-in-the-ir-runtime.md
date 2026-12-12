@@ -4,7 +4,7 @@ title: Threads live in the IR runtime: the runtime owns the worker pool, the PAL
 status: accepted
 date: 2026-11-16
 supersedes: []
-affects: [ADR-0013, ADR-0008, FR-COMP-009, FR-COMP-001, FR-COMP-026, TASK-0096, src/main/runtime/core/agents.ll, src/main/runtime/core/heap.ll, src/main/runtime/core/value.ll, src/main/runtime/pal/linux-x86_64.ll, src/main/ridgun/lib/llvm.ridgun, src/main/ridgun/lib/x86_64.ridgun]
+affects: [ADR-0013, ADR-0008, FR-COMP-009, FR-COMP-001, FR-COMP-026, TASK-0096, src/main/runtime/core/agents.ll, src/main/runtime/core/heap.ll, src/main/runtime/core/value.ll, src/main/runtime/pal/linux-x86_64.ll, src/main/ridgun/lib/back/gen/llvm.ridgun, src/main/ridgun/lib/back/gen/x86_64.ridgun]
 ---
 # ADR-0014 — Threads in the IR runtime
 

@@ -2,7 +2,7 @@
 
 ## 1. Executive Summary & Motivation
 
-With the completion of `TASK-0013` (`v0.9.11`), the self-hosted Ridgun compiler (`ridgunc`) emits 100% of its native ELF64 runtime kernel (`x86_64` and `arm64`) through symbolic Ridgun functions (`src/main/ridgun/lib/x86_64.ridgun` and `src/main/ridgun/lib/arm64.ridgun`), eliminating all legacy pre-assembled hex strings.
+With the completion of `TASK-0013` (`v0.9.11`), the self-hosted Ridgun compiler (`ridgunc`) emits 100% of its native ELF64 runtime kernel (`x86_64` and `arm64`) through symbolic Ridgun functions (`src/main/ridgun/lib/back/gen/x86_64.ridgun` and `src/main/ridgun/lib/back/gen/arm64.ridgun`), eliminating all legacy pre-assembled hex strings.
 
 However, maintaining two architecture-specific runtime emitters (~3,000 lines of `x86_64` and ~1,800 lines of `arm64` symbolic instruction builders) still requires implementing every runtime routine twice:
 1. Once in `x86_64` (`push rbp`, `mov rdi, ...`, `syscall`), and
@@ -53,7 +53,7 @@ Using Ridgun's natural space-separated syntax and space-separated tuple signatur
 
 ### 4.1 Example 1: Arena Bump Allocator & Frame Initialization (`Slot 0: rt init frame`)
 
-#### Current Symbolic `x86_64` (`src/main/ridgun/lib/x86_64.ridgun`)
+#### Current Symbolic `x86_64` (`src/main/ridgun/lib/back/gen/x86_64.ridgun`)
 ```ridgun
 fn :: x86 rt slot00 init frame (p) :: Bytes -> Bytes
 x86 rt slot00 init frame (p) = do
@@ -253,6 +253,6 @@ copy bytes (dst) (src) (idx) (count) =
 ## 6. Recommendation & Staged Roadmap
 
 1. **Short-Term (`v0.9.11` — Completed)**:
-   `src/main/ridgun/lib/x86_64.ridgun` and `src/main/ridgun/lib/arm64.ridgun` are now 100% symbolic, free of hex blobs, formatted with natural spaces, and verified at the 2-stage self-hosting fixed point (`cmp -s target/ridgunc_stage1 target/ridgunc_candidate`).
+   `src/main/ridgun/lib/back/gen/x86_64.ridgun` and `src/main/ridgun/lib/back/gen/arm64.ridgun` are now 100% symbolic, free of hex blobs, formatted with natural spaces, and verified at the 2-stage self-hosting fixed point (`cmp -s target/ridgunc_stage1 target/ridgunc_candidate`).
 2. **Medium-Term (`v0.10.x` Candidate)**:
    Introduce an internal unboxed/freestanding compilation mode for `src/main/ridgun/lib/runtime.ridgun` with the 6 low-level intrinsics (`ptr load i64`, `ptr store i64`, `ptr load u8`, `ptr store u8`, `atomic add i64`, `sys call`), migrating complex data-structure runtime routines (`Slot 37` JSON/TOML/YAML parser, `Slot 40` Einsum, `Slot 55` built-in string/collection helpers, and `PAL` services) into a single architecture-independent Ridgun module shared by `x86_64`, `arm64`, and future targets.

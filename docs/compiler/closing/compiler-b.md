@@ -1,6 +1,6 @@
 # compiler.ridgun, items B9 to B16: time and memory of the lowering
 
-File: `src/main/ridgun/lib/compiler.ridgun`. State after the changes: `bin/ridgunc check src/main/ridgun/ridgunc/main.ridgun` gives no error (4 of the 8 allowed runs used). Nothing was built and no suite was run. The new test `tests/runtime/run-lowering-size.sh` was written and passes `sh -n`; it was not run.
+File: `src/main/ridgun/lib/middle/lower/compiler.ridgun`. State after the changes: `bin/ridgunc check src/main/ridgun/ridgunc/main.ridgun` gives no error (4 of the 8 allowed runs used). Nothing was built and no suite was run. The new test `tests/runtime/run-lowering-size.sh` was written and passes `sh -n`; it was not run.
 
 Words used below: N statements of one block; V names the block mentions; F functions of the program; T record fields of the program (all records); L length of the text of the `arch ::` code; U units (`arch ::` operations and loops over rows).
 

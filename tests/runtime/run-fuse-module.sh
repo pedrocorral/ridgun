@@ -37,13 +37,13 @@ inside=$(cat "$lib"/fuse/*.ridgun | grep -cE '^(fn|op|arch|idem) :: fuse( |$)')
 if [ -z "$outside" ] && [ "$inside" -gt 0 ]; then ok "the $inside functions named fuse are all in lib/fuse/"; else bad "functions named fuse outside lib/fuse/: $outside (inside: $inside)"; fi
 missing=""
 for part in code parse check lower; do
-  grep -qx "import fuse.$part" "$lib/fuse/mod.ridgun" || missing="$missing entry:$part"
-  grep -qx 'module :: fuse' "$lib/fuse/$part.ridgun" || missing="$missing module:$part"
+  grep -qx "import fuse.$part" "$lib/middle/opt/fuse/mod.ridgun" || missing="$missing entry:$part"
+  grep -qx 'module :: fuse' "$lib/middle/opt/fuse/$part.ridgun" || missing="$missing module:$part"
 done
 if [ -z "$missing" ]; then ok "the entry file imports the four files, each is module :: fuse"; else bad "the folder:$missing"; fi
 
 # ── neighbours: the imports of each file ────────────────────
-if grep -qx 'import typecheck' "$lib/fuse/check.ridgun" && grep -qx 'import compiler' "$lib/fuse/lower.ridgun"; then ok "check imports typecheck, lower imports compiler"; else bad "the imports of lib/fuse/: $(grep -h '^import' "$lib"/fuse/*.ridgun | tr '\n' ' ')"; fi
+if grep -qx 'import typecheck' "$lib/middle/opt/fuse/check.ridgun" && grep -qx 'import compiler' "$lib/middle/opt/fuse/lower.ridgun"; then ok "check imports typecheck, lower imports compiler"; else bad "the imports of lib/fuse/: $(grep -h '^import' "$lib"/fuse/*.ridgun | tr '\n' ' ')"; fi
 
 # ── result: the part is whole and its interface small ───────
 timeout 120 "$ridgunc" struct "$repo/src/main/ridgun/ridgunc/main.ridgun" --part fuse > part.out 2>&1

@@ -4,7 +4,7 @@ title: Compilation is memoized by content and parallel by chunks of the call gra
 status: accepted
 date: 2026-11-17
 supersedes: []
-affects: [src/main/ridgun/lib/llvm.ridgun, src/main/ridgun/ridgunc/main.ridgun, tests/segments/run.sh, docs/etc/testing_in_segments.md, TASK-0099]
+affects: [src/main/ridgun/lib/back/gen/llvm.ridgun, src/main/ridgun/ridgunc/main.ridgun, tests/segments/run.sh, docs/etc/testing_in_segments.md, TASK-0099]
 ---
 # ADR-0015 — Compilation is memoized by content and parallel by chunks of the call graph
 

@@ -8,9 +8,9 @@ affects:
   - FR-COMP-037
   - FR-COMP-020
   - FR-COMP-035
-  - src/main/ridgun/lib/parser.ridgun
-  - src/main/ridgun/lib/typecheck.ridgun
-  - src/main/ridgun/lib/compiler.ridgun
+  - src/main/ridgun/lib/front/read/parser.ridgun
+  - src/main/ridgun/lib/front/check/typecheck.ridgun
+  - src/main/ridgun/lib/middle/lower/compiler.ridgun
   - src/main/runtime/core/value.ll
 ---
 # ADR-0024 — A `mut` field is kept on one thread by marks computed from the types

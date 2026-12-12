@@ -5,7 +5,7 @@ status: accepted
 date: 2026-12-08
 supersedes: []
 affects:
-  - src/main/ridgun/lib/parser.ridgun (the loader of imports, `parse items loop`)
+  - src/main/ridgun/lib/front/read/parser.ridgun (the loader of imports, `parse items loop`)
   - FR-COMP-012 (point 1: the canonical name of a module)
   - FR-COMP-032 (point 6: a file is one module)
   - FINDINGS A54, A60 (RG-126)

@@ -271,10 +271,10 @@ done
 # runtime (abi/helpers.ll or abi/inline.ll), so the table and the runtime's exports agree
 # (ADR-0032 rule 1).
 missing=""
-for sym in $(grep -o 'BuiltinHelper On[A-Za-z]* "[A-Za-z0-9_]*"' "$repo/src/main/ridgun/lib/builtins.ridgun" | sed 's/.*"\(.*\)"/\1/'); do
+for sym in $(grep -o 'BuiltinHelper On[A-Za-z]* "[A-Za-z0-9_]*"' "$repo/src/main/ridgun/lib/common/builtins.ridgun" | sed 's/.*"\(.*\)"/\1/'); do
   grep -q "^define [^@]*@$sym(" "$repo/src/main/runtime/abi/helpers.ll" "$repo/src/main/runtime/abi/inline.ll" || missing="$missing $sym"
 done
-n=$(grep -c 'BuiltinHelper On[A-Za-z]* "' "$repo/src/main/ridgun/lib/builtins.ridgun")
+n=$(grep -c 'BuiltinHelper On[A-Za-z]* "' "$repo/src/main/ridgun/lib/common/builtins.ridgun")
 if [ -z "$missing" ] && [ "$n" -gt 0 ]; then ok "the $n helpers of the registry are defined by the runtime"; else bad "helpers the runtime does not define:$missing ($n named)"; fi
 cd ..
 

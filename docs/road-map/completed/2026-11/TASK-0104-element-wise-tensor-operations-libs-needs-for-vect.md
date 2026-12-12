@@ -33,7 +33,7 @@ Give the libraries the tensor operations of their request `/tmp/ridgun-compiler/
 - 2026-11-19: points 1 to 5 in 1.0.37 as FR-COMP-031: the `:fuse:` node, `core/fuse.ll`, `llvm fuse fn`, packed `U16`/`U32`, joined statements, results in place, three vector versions. The eight repro files of the request build and give the expected values (`w1` now wraps at 2^32).
 - 2026-11-19: points 6, 7 and 8 and the reductions in 1.0.38. The element kinds left the program text: `NHadamard (1000 + kinds)`, one digit per tensor, so one expression can read tensors of several element types. `clmul` checked against a bit-by-bit reference written apart; the operator matrix has 373 rows (every integer operator on U8, U16, U32, U64).
 ## Files changed (keep current)
-- `src/main/ridgun/lib/ast.ridgun`, `parser.ridgun`, `typecheck.ridgun`, `analyzer.ridgun`, `compiler.ridgun`, `llvm.ridgun`; generated `x86rt.ridgun`, `x86flat.ridgun`, `wasmrt.ridgun`, `llvminl.ridgun`
+- `src/main/ridgun/lib/common/ast.ridgun`, `parser.ridgun`, `typecheck.ridgun`, `analyzer.ridgun`, `compiler.ridgun`, `llvm.ridgun`; generated `x86rt.ridgun`, `x86flat.ridgun`, `wasmrt.ridgun`, `llvminl.ridgun`
 - `src/main/runtime/core/fuse.ll` (new), `bytes.ll`, `tensor.ll`
 - `tests/cases/tensors/fused_*.ridgun`, `packed_u16_and_u32_*.ridgun`, `elementwise_*.ridgun`, `u32_element_out_of_range_exits.ridgun`; `tests/runtime/run-fuse-levels.sh`
 - `docs/requirements/functional/compiler/FR-COMP-031-*.md`, `docs/etc/fused_elementwise.md`, `docs/lang/spec.md`

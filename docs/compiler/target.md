@@ -1,8 +1,8 @@
-# src/main/ridgun/lib/target.ridgun: function reference
+# src/main/ridgun/lib/common/target.ridgun: function reference
 
 Written with the source on 2026-12-09 (ridgunc 1.1.31). One row for each function, in source order.
 
-Source: `src/main/ridgun/lib/target.ridgun` (78 lines). It imports nothing. `compiler` and `llvm` import it.
+Source: `src/main/ridgun/lib/common/target.ridgun` (78 lines). It imports nothing. `compiler` and `llvm` import it.
 
 ## (top of file)
 The one description of each target (ADR-0032 rule 4). A name of the command line (`--target aarch64-macos`) stands for one description: the system and the processor a program sees (`sys os`, `sys arch`), the file the build writes, and on the LLVM path the triple and the data layout. Up to 1.1.30 the names were listed in four places of compiler.ridgun, `sys os` was read at fixed places of the pool, and a table of triples was never called.

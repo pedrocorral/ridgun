@@ -1,0 +1,170 @@
+-- ============================================================
+-- src/main/ridgun/lib/tools/buildfile.ridgun
+-- The values of a build file (FR-TOOL-007, ADR-0038).
+-- Split from `parser.ridgun` (module `parser`) by phase.
+-- ============================================================
+
+import common.ast
+
+import front.read.lexer
+
+import common.names
+
+import common.builtins
+
+import front.meaning.alternatives
+
+import middle.opt.fuse
+
+import front.read.parser
+
+import front.meaning.resolve
+
+import front.meaning.modules
+
+module :: buildfile
+
+-- ── The values of a build file (FR-TOOL-007, ADR-0038) ──────────────
+-- A build file (`build.ridgun`, a plugin file, `omni.lock`) is read once, by this parser, as any
+-- Ridgun file: each declaration without operands is a value, its body a literal (a text, a whole
+-- number, `True`, `False`, or a list of these), with the bytes of the file it takes (`Place`).
+-- `ridgunc values` gives them, `stable` takes every value from there, and a build reads its
+-- `dependencies` by it. Up to 1.1.44 `stable` found a value by looking for a line that started with
+-- its name, and this compiler found `dependencies` by the text `fn :: dependencies` and the first
+-- `[` and `]` after it: a value written on the line after its name was not seen (FINDINGS E33).
+-- `FileValue name literal start end`: the name with its words apart (`project name`), and the bytes
+-- where the value starts and where it ends (the byte after it). `FileCode name start end place`: a
+-- declaration without operands whose body is code, not a literal (a plugin file holds functions);
+-- the tool that needs it as a value says so, with its place. `FileValueError`: the file does not parse.
+type RFileValue = FileValue String RExpr Int Int | FileCode String Int Int String | FileValueError String
+
+fn :: file values String String => [RFileValue]
+      file values path src =
+        s_fns, _, _ = parse items loop (declaration tokens (tokenize file path src)) [] [] empty alias table (Scope "" "" False)
+        values of scoped (list reverse s_fns) []
+
+fn :: values of scoped [RScopedItem] [RFileValue] => [RFileValue]
+      values of scoped [] acc =  list reverse acc
+      values of scoped ((ItemFault f):rest) acc =  values of scoped rest ([FileValueError (placed (fault place f) (fault text f))] :: acc)
+      values of scoped ((ItemFn (ScopedFn _ (FnDef name params _ _) _ ts)):rest) acc =
+        | (list len params) > 0 => values of scoped rest acc
+        | is expanded declaration name => values of scoped rest acc
+        | otherwise => values of scoped rest ([value of declaration name (after clause equals ts)] :: acc)
+
+-- A function `expand cpu ops` makes for an `arch ::` or `idem ::` declaration (its marker
+-- `f_idemmark_v0`, `f_cpuvariant_v<k>`): the file does not declare it.
+fn :: is expanded declaration String => Bool
+      is expanded declaration name =  (str contains name "_idemmark_v") or (str contains name "_cpuvariant_v")
+
+
+-- The tokens after the `=` of the clause: the header of a declaration has none.
+fn :: after clause equals [RToken] => [RToken]
+      after clause equals [] =  []
+      after clause equals (TokEquals:rest) =  rest
+      after clause equals (_:rest) =  after clause equals rest
+
+-- The value as the parser reads a body (`parse case body`): on the line of its name or on the next.
+-- Its bytes are those of its first token and of the last token the parser took for it.
+fn :: value of declaration String [RToken] => RFileValue
+      value of declaration name [] =  FileValueError ("'" + (decode literal underscores (rd spoken name)) + "' has no value")
+      value of declaration name vt =
+        e, rest = parse case body vt
+        lit = value literal e
+        start = first value place vt
+        end = last value place vt ((list len vt) - (list len rest)) start
+        spoken = decode literal underscores (rd spoken name)
+        file value of spoken lit (value syntax error lit) start end
+
+fn :: file value of String RExpr String (String, RPlace) (String, RPlace) => RFileValue
+      file value of spoken lit err (f, Place l c s0 _) (_, Place _ _ _ e1) =
+        | err != "" => FileValueError err
+        | is file literal lit => FileValue spoken lit s0 e1
+        | otherwise => FileCode spoken s0 e1 (place of found (f, Place l c s0 e1))
+
+-- A body is its expression: a block of one expression, a spine of one item, a place around it.
+fn :: value literal RExpr => RExpr
+      value literal (EAt _ e) =  value literal e
+      value literal (EBlock ((StmtExpr e):[])) =  value literal e
+      value literal (ESpine _ (e:[])) =  value literal e
+      value literal e =  e
+
+fn :: value syntax error RExpr => String
+      value syntax error (EError f) =  placed (fault place f) (fault text f)
+      value syntax error _ =  ""
+
+fn :: is file literal RExpr => Bool
+      is file literal (EStr _) =  True
+      is file literal (EInt _) =  True
+      is file literal (EBool _) =  True
+      is file literal (EList xs) =  all file literals xs
+      is file literal _ =  False
+
+fn :: all file literals [RExpr] => Bool
+      all file literals [] =  True
+      all file literals (x:xs) =  (is file literal (value literal x)) and (all file literals xs)
+
+fn :: first value place [RToken] => String RPlace
+      first value place [] =  ("", Place 0 0 0 0)
+      first value place (t:more) =
+        | is value token t => token place (t:more)
+        | otherwise => first value place more
+
+-- The place of the last token among the first `n`: a newline and the ends the layout writes are no
+-- tokens of the value.
+fn :: last value place [RToken] Int (String, RPlace) => String RPlace
+      last value place [] _ found =  found
+      last value place (t:more) n found =
+        | n <= 0 => found
+        | is value token t => last value place more (n - 1) (token place (t:more))
+        | otherwise => last value place more (n - 1) found
+
+fn :: is value token RToken => Bool
+      is value token (TokNewline _) =  False
+      is value token TokPipeDot =  False
+      is value token TokDoublePipeDot =  False
+      is value token TokEof =  False
+      is value token _ =  True
+
+-- A literal as the lexer reads it back (`written texts`, `text token value`): a backslash, a double
+-- quote, a newline, a tab and a carriage return by their escapes, a brace doubled.
+fn :: literal text RExpr => String
+      literal text (EStr s) =  "\"" + (escaped text from s 0 (str len s) "") + "\""
+      literal text (EInt n) =  int to str n
+      literal text (EBool True) =  "True"
+      literal text (EBool False) =  "False"
+      literal text (EList xs) =  "[" + (str join (xs map (x => literal text (value literal x))) ", ") + "]"
+      literal text _ =  ""
+
+fn :: escaped text from String Int Int String => String
+      escaped text from s i n acc =
+        | i >= n => acc
+        | otherwise => escaped text from s (i + 1) n (acc + (escaped char (str char at s i) (str slice s i (i + 1))))
+
+fn :: escaped char Int String => String
+      escaped char 92 _ =  "\\\\"
+      escaped char 34 _ =  "\\\""
+      escaped char 10 _ =  "\\n"
+      escaped char 9 _ =  "\\t"
+      escaped char 13 _ =  "\\r"
+      escaped char 123 _ =  "{{{{"
+      escaped char 125 _ =  "}}}}"
+      escaped char _ c =  c
+
+-- The value of the declaration named `name` (its words apart), else `EUnit`.
+fn :: file value named String [RFileValue] => RExpr
+      file value named _ [] =  EUnit
+      file value named name ((FileValue n e _ _):rest) =
+        | n == name => e
+        | otherwise => file value named name rest
+      file value named name (_:rest) =  file value named name rest
+
+fn :: literal texts RExpr => [String]
+      literal texts (EList xs) =  (xs map (x => value literal x)) -> texts of literals
+      literal texts (EStr s) =  [s]
+      literal texts _ =  []
+
+fn :: texts of literals [RExpr] => [String]
+      texts of literals [] =  []
+      texts of literals ((EStr s):rest) =  [s] :: (texts of literals rest)
+      texts of literals (_:rest) =  texts of literals rest
+

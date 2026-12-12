@@ -7,10 +7,10 @@ supersedes: []
 affects:
   - FR-COMP-034
   - FR-COMP-031
-  - src/main/ridgun/lib/parser.ridgun
-  - src/main/ridgun/lib/typecheck.ridgun
-  - src/main/ridgun/lib/compiler.ridgun
-  - src/main/ridgun/lib/llvm.ridgun
+  - src/main/ridgun/lib/front/read/parser.ridgun
+  - src/main/ridgun/lib/front/check/typecheck.ridgun
+  - src/main/ridgun/lib/middle/lower/compiler.ridgun
+  - src/main/ridgun/lib/back/gen/llvm.ridgun
   - src/main/runtime/core/fuse.ll
   - src/main/runtime/core/bytes.ll
 ---

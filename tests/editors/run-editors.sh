@@ -31,7 +31,7 @@ if need gjs scanner; then
   done
 
   # the names of the compiler: one list in the compiler, copied in both scanners
-  sed -n '/^      builtin fn types =/,+1p' src/main/ridgun/lib/typecheck.ridgun |
+  sed -n '/^      builtin fn types =/,+1p' src/main/ridgun/lib/front/check/typecheck.ridgun |
     grep -o 'TypeBind "[a-z_0-9]*"' | cut -d'"' -f2 > "$t/compiler.lst"
   [ "$(wc -l < "$t/compiler.lst")" -gt 100 ] || fail "builtins: the list of the compiler was not found"
   for f in editors/vscode/ridgun-scan.js editors/emacs/ridgun-scan.el; do
@@ -55,7 +55,7 @@ fi
 
 if need emacs "Emacs faces"; then
   if limit emacs -Q --batch -l tests/editors/emacs-faces.el -- "$t/prelude.ridgun" tests/editors/fixtures/*.ridgun \
-      src/main/ridgun/lib/names.ridgun src/main/ridgun/lib/lexer.ridgun src/main/ridgun/lib/parser.ridgun \
+      src/main/ridgun/lib/common/names.ridgun src/main/ridgun/lib/front/read/lexer.ridgun src/main/ridgun/lib/front/read/parser.ridgun \
       > "$t/faces" 2>&1; then ok "Emacs faces"; else cat "$t/faces"; fail "Emacs faces"; fi
 fi
 

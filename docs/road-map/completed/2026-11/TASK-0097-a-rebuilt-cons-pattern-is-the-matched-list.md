@@ -8,7 +8,7 @@ requirements: [FR-COMP-011]  # FR-*/NFR-* this task delivers or touches
 tests: [TS-COMP-011]        # TS-* to automate
 security: []                # VUL-* to address
 context_files: [docs/etc/compiler_optimizations.md]  # THE ONLY files an agent must read to work on this task
-scope: [src/main/ridgun/lib/compiler.ridgun, src/main/runtime/core/binop.ll]  # paths/globs this task will change (aix task start warns when two going-on tasks overlap)
+scope: [src/main/ridgun/lib/middle/lower/compiler.ridgun, src/main/runtime/core/binop.ll]  # paths/globs this task will change (aix task start warns when two going-on tasks overlap)
 owner: agent-001
 claimed: 2026-11-15T18:20:51Z
 claimed_by: claude claude@solarfall
@@ -31,7 +31,7 @@ A clause that rebuilds the list its cons pattern took apart (`(a:b:rest)` then `
 - 2026-11-15: The case uses 100 000 elements. With 200 000, `ordered` (not a tail call, because of `and`) passes the 8 MiB shadow stack of wasm32 (about 150 000 frames), while the native targets reach 1 000 000. That gap is a separate decision (shadow stack size against reserved memory in the browser), not part of this task.
 
 ## Files changed (keep current)
-- `src/main/ridgun/lib/compiler.ridgun`, `src/main/runtime/core/binop.ll`, `docs/etc/compiler_optimizations.md`, FR-COMP-011, the new case.
+- `src/main/ridgun/lib/middle/lower/compiler.ridgun`, `src/main/runtime/core/binop.ll`, `docs/etc/compiler_optimizations.md`, FR-COMP-011, the new case.
 
 ## Verification performed (command → result, newest last)
 - The case before the change (1 000 000 elements, compiler 1.0.12): 1.5 s on LLVM; after: 0.84 s, the rest being `count up` itself.

@@ -9,7 +9,7 @@ requirements: [FR-COMP-012]
 tests: []                   # TS-* to automate
 security: []                # VUL-* to address
 context_files: [docs/compiler/type-inference-inventory.md, docs/compiler/parser.md, docs/compiler/compiler.md, docs/compiler/typecheck.md]
-scope: [src/main/ridgun/lib/parser.ridgun, src/main/ridgun/lib/typecheck.ridgun, src/main/ridgun/lib/compiler.ridgun]
+scope: [src/main/ridgun/lib/front/read/parser.ridgun, src/main/ridgun/lib/front/check/typecheck.ridgun, src/main/ridgun/lib/middle/lower/compiler.ridgun]
 owner:                      # the seat that holds it (agent-001 ...), signed by aix task start
 claimed:
 claimed_by:                 # tool user@host behind the seat at that moment (stays after the seat is released)
@@ -34,7 +34,7 @@ A new built-in is written in several of them, and they disagree already: parser.
 
 ## Progress log (append-only, newest last)
 - 2026-12-08: created; ADR-0029 point 9 leaves this out of the inference.
-- 2026-12-09: ADR-0033 written (the registry, the last tier, internal forms by spelling, the words of the grammar, `_` in built-in names). Phase 1, the parser (ADR-0031 step 3, 1.1.29): src/main/ridgun/lib/builtins.ridgun holds the 153 functions with their arities, the built-in types and constructors and the words of the grammar; the parser's lists are gone (names-inventory 4.1-4.3, 2.5). Measured before: `is std builtin` 146 names (127 functions, 19 internal forms), `std builtin arity` 125, `builtin arity entries` 153; the arities agree where two lists hold a name. Next: the type checker (`builtin fn types`, `pure builtin names`), then the lowering (`builtin call id` and the flags).
+- 2026-12-09: ADR-0033 written (the registry, the last tier, internal forms by spelling, the words of the grammar, `_` in built-in names). Phase 1, the parser (ADR-0031 step 3, 1.1.29): src/main/ridgun/lib/common/builtins.ridgun holds the 153 functions with their arities, the built-in types and constructors and the words of the grammar; the parser's lists are gone (names-inventory 4.1-4.3, 2.5). Measured before: `is std builtin` 146 names (127 functions, 19 internal forms), `std builtin arity` 125, `builtin arity entries` 153; the arities agree where two lists hold a name. Next: the type checker (`builtin fn types`, `pure builtin names`), then the lowering (`builtin call id` and the flags).
 - 2026-12-09: phases 2 and 3 (1.1.30): the type checker and the lowering read the registry (ADR-0033, Progress). Measured: `builtin fn types` 144 entries for 137 names (7 with several types; the 16 functions without one are typed by rules of the type checker); `builtin call id` 130 names, 127 of them built-ins, and `mailbox`, `channel`, `__rg_field_put`; `is heavy call name` 26 names, 13 of which no phase makes. A signature left without its clauses by the move built and failed when the compiler ran: FINDINGS A75, now refused. Left: the backends (TASK-0122, ADR-0032 rule 1).
 ## Files changed (keep current)
 -

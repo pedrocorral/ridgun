@@ -5,11 +5,11 @@ status: accepted
 date: 2026-12-11
 supersedes: [the result `TyUnknown` of `receive from timeout` (FINDINGS A80, since 1.1.32)]
 affects:
-  - src/main/ridgun/lib/ast.ridgun (`TypeMember`, a member of a union)
-  - src/main/ridgun/lib/parser.ridgun (`with members`: a member is decided by the scope of its declaration; `ctor in scope`: a built-in constructor the program also has is written with its type)
-  - src/main/ridgun/lib/typecheck.ridgun and src/main/ridgun/lib/infer/mod.ridgun (`holds` and `hold`: a value of a member where its union is expected; the constructors and the limits of a union)
-  - src/main/ridgun/lib/builtins.ridgun (`Result`, `Timeout`, `ChanErr`; the type of `receive_from_timeout`)
-  - src/main/ridgun/lib/compiler.ridgun (the copy of a value of a union: by the constructors of its members)
+  - src/main/ridgun/lib/common/ast.ridgun (`TypeMember`, a member of a union)
+  - src/main/ridgun/lib/front/read/parser.ridgun (`with members`: a member is decided by the scope of its declaration; `ctor in scope`: a built-in constructor the program also has is written with its type)
+  - src/main/ridgun/lib/front/check/typecheck.ridgun and src/main/ridgun/lib/front/check/infer/mod.ridgun (`holds` and `hold`: a value of a member where its union is expected; the constructors and the limits of a union)
+  - src/main/ridgun/lib/common/builtins.ridgun (`Result`, `Timeout`, `ChanErr`; the type of `receive_from_timeout`)
+  - src/main/ridgun/lib/middle/lower/compiler.ridgun (the copy of a value of a union: by the constructors of its members)
   - FR-COMP-045 (new), FR-COMP-013 (built-in `Maybe`), FR-COMP-017 (a value no clause takes)
   - ADR-0029 (unification), ADR-0031 (rule 1, the tiers), ADR-0033 (the registry)
   - docs/lang/spec.md (sum types; the agent and channel built-ins), docs/book (chapter 7)

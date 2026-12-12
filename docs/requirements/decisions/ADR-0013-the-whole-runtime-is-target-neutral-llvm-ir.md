@@ -4,7 +4,7 @@ title: The whole runtime is written once, in target-neutral LLVM IR, and compile
 status: accepted
 date: 2026-11-15
 supersedes: []
-affects: [ADR-0011, ADR-0008, FR-COMP-026, FR-COMP-022, FR-COMP-023, TASK-0088, src/main/ridgun/lib/x86_64.ridgun, src/main/ridgun/lib/arm64.ridgun, src/main/ridgun/lib/llvm.ridgun, src/main/ridgun/lib/pe64.ridgun, src/main/ridgun/lib/wasm.ridgun, docs/etc/runtime_ext.md]
+affects: [ADR-0011, ADR-0008, FR-COMP-026, FR-COMP-022, FR-COMP-023, TASK-0088, src/main/ridgun/lib/back/gen/x86_64.ridgun, src/main/ridgun/lib/back/gen/arm64.ridgun, src/main/ridgun/lib/back/gen/llvm.ridgun, src/main/ridgun/lib/back/out/pe64.ridgun, src/main/ridgun/lib/back/gen/wasm.ridgun, docs/etc/runtime_ext.md]
 ---
 # ADR-0013 — The whole runtime is target-neutral LLVM IR
 

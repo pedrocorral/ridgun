@@ -33,7 +33,7 @@ A loop over rows written as a counter mode takes several rows a turn and runs th
 - 2026-11-25: measured after the change, AES-128 counter mode over 4 096 bytes, one core, three runs: 489 to 583 ns with the `by 4` variant, 496 to 502 ns with the one-block variant in turns of four (665 to 698 ns before, one row a turn). The `by 4` variant runs (the wrong-instruction check changes the result) and is not faster here than four one-block rounds.
 
 ## Files changed (keep current)
-- src/main/ridgun/lib/compiler.ridgun, src/main/runtime/core/fuse.ll and the generated runtime files
+- src/main/ridgun/lib/middle/lower/compiler.ridgun, src/main/runtime/core/fuse.ll and the generated runtime files
 - tests/runtime/run-arch-wide-turns.sh, tests/cases/tensors/arch_counter_loop_with_a_group_that_stays.ridgun, tests/gate.sh
 - docs: ADR-0017, FR-COMP-034, docs/compiler/compiler.md, FINDINGS.md
 

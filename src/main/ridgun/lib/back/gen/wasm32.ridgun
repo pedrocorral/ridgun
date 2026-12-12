@@ -1,0 +1,451 @@
+-- ============================================================
+-- src/main/ridgun/lib/back/gen/wasm32.ridgun
+-- Pure-Ridgun WebAssembly 1.0 binary module writer (ADR-0011)
+-- @implements FR-COMP-026
+-- ============================================================
+
+import back.out.elf64
+module :: wasm32
+
+-- A function type: parameter types, result types.
+type WasmType = WasmType [Int] [Int]
+
+-- An imported function: module, name, type index.
+type WasmImport = WasmImport String String Int
+
+-- A defined function: type index, the type of each local after the parameters, body
+-- (instructions without the final `end`).
+type WasmFunc = WasmFunc Int [Int] [Int]
+
+-- A global: value type, mutable, initial value (a constant instruction, without `end`).
+type WasmGlobal = WasmGlobal Int Bool [Int]
+
+-- An export: name, kind, index.
+type WasmExport = WasmExport String Int Int
+
+-- An active data segment of memory 0: offset, bytes.
+type WasmData = WasmData Int [Int]
+
+-- Types, imports, functions, memory minimum pages (0 = no memory), maximum pages (0 = none),
+-- globals, exports, data.
+type WasmModule = WasmModule [WasmType] [WasmImport] [WasmFunc] Int Int [WasmGlobal] [WasmExport] [WasmData]
+
+-- ── Linking a prebuilt module (ADR-0013) ─────────────────────
+-- The runtime is a linked wasm32 module built by LLVM. A program is linked to
+-- it by appending the program's items to the runtime's sections: no item of
+-- the runtime is decoded except its exports, globals and table.
+
+-- A section of a module: its id and its content (the bytes after the size).
+type WasmSection = WasmSection Int [Int]
+
+-- An export read from a module: its name (bytes), kind and index.
+type WasmLinkExport = WasmLinkExport [Int] Int Int
+
+-- ── Module description ───────────────────────────────────────
+
+-- Value types, as the binary format writes them.
+fn :: wasm i32 => Int
+      wasm i32 =  127
+
+fn :: wasm i64 => Int
+      wasm i64 =  126
+
+-- Export kinds.
+fn :: wasm export func => Int
+      wasm export func =  0
+
+fn :: wasm export memory => Int
+      wasm export memory =  2
+
+-- ── LEB128 ───────────────────────────────────────────────────
+
+-- Unsigned LEB128 of v >= 0.
+fn :: wasm uleb Int => [Int]
+      wasm uleb v =
+        | v < 128   => [v]
+        | otherwise => [(v % 128) + 128] :: (wasm uleb (v / 128))
+
+fn :: wasm concat [[Int]] => [Int]
+      wasm concat []     =  []
+      wasm concat (x:xs) =  x :: (wasm concat xs)
+
+-- ── Encoding helpers ─────────────────────────────────────────
+
+-- A vector: its length, then the bytes of its items.
+fn :: wasm vec [[Int]] => [Int]
+      wasm vec items =  (wasm uleb (list len items)) :: (wasm concat items)
+
+fn :: wasm sleb step Int Int => [Int]
+      wasm sleb step low rest =
+        | rest == 0 and low < 64    => [low]
+        | rest == 0 - 1 and low >= 64 => [low]
+        | otherwise                 => [low + 128] :: (wasm sleb rest)
+
+-- Signed LEB128 of any Int. `low` is v mod 128 in 0..127 for either sign, so v - low divides exactly.
+fn :: wasm sleb Int => [Int]
+      wasm sleb v =
+        low  = ((v % 128) + 128) % 128
+        rest = (v - low) / 128
+        wasm sleb step low rest
+
+-- A section: id, size, content. An empty vector of items gives no section at all.
+fn :: wasm section Int [[Int]] => [Int]
+      wasm section id []    =  []
+      wasm section id items =
+        body = wasm vec items
+        [id] :: ((wasm uleb (list len body)) :: body)
+
+-- ── Section items ────────────────────────────────────────────
+
+fn :: wasm type item WasmType => [Int]
+      wasm type item (WasmType ps rs) =  [96] :: ((wasm vec (ps map (t => [t]))) :: (wasm vec (rs map (t => [t]))))
+
+-- A name: its byte length, then its UTF-8 bytes.
+fn :: wasm name String => [Int]
+      wasm name s =
+        bs = str to bytes s
+        (wasm uleb (list len bs)) :: bs
+
+fn :: wasm import item WasmImport => [Int]
+      wasm import item (WasmImport m n ti) =  (wasm name m) :: ((wasm name n) :: ([0] :: (wasm uleb ti)))
+
+fn :: wasm func index item WasmFunc => [Int]
+      wasm func index item (WasmFunc ti _ _) =  wasm uleb ti
+
+fn :: wasm limits Int Int => [Int]
+      wasm limits lo 0  =  [0] :: (wasm uleb lo)
+      wasm limits lo hi =  [1] :: ((wasm uleb lo) :: (wasm uleb hi))
+
+fn :: wasm memory items Int Int => [[Int]]
+      wasm memory items 0  _  =  []
+      wasm memory items lo hi =  [wasm limits lo hi]
+
+fn :: wasm global item WasmGlobal => [Int]
+      wasm global item (WasmGlobal t is_mut init) =
+        mut_byte =
+          | is_mut => 1
+          | otherwise => 0
+        [t, mut_byte] :: (init :: [11])
+
+fn :: wasm export item WasmExport => [Int]
+      wasm export item (WasmExport n k i) =  (wasm name n) :: ([k] :: (wasm uleb i))
+
+fn :: wasm local run (Int, Int) => [Int]
+      wasm local run (n, t) =  (wasm uleb n) :: [t]
+
+fn :: wasm runs from Int Int [Int] => [(Int, Int)]
+      wasm runs from t n [] =  [(n, t)]
+      wasm runs from t n (u:us) =
+        | u == t    => wasm runs from t (n + 1) us
+        | otherwise => [(n, t)] :: (wasm runs from u 1 us)
+
+-- Consecutive equal types as (count, type) pairs.
+fn :: wasm runs [Int] => [(Int, Int)]
+      wasm runs []     =  []
+      wasm runs (t:ts) =  wasm runs from t 1 ts
+
+-- A function body: its size, then the locals grouped into runs of one type, the code and `end`.
+fn :: wasm code item WasmFunc => [Int]
+      wasm code item (WasmFunc _ locals code) =
+        body = (wasm vec ((wasm runs locals) map (r => wasm local run r))) :: (code :: [11])
+        (wasm uleb (list len body)) :: body
+
+fn :: wasm data item WasmData => [Int]
+      wasm data item (WasmData off bs) =  [0, 65] :: ((wasm sleb off) :: ([11] :: ((wasm uleb (list len bs)) :: bs)))
+
+-- ── Module ───────────────────────────────────────────────────
+
+fn :: wasm header => [Int]
+      wasm header =  [0, 97, 115, 109, 1, 0, 0, 0]
+
+-- The binary module, sections in the order the format requires.
+fn :: wasm module bytes WasmModule => [Int]
+      wasm module bytes (WasmModule types imports funcs mlo mhi globals exports datas) =
+        s1  = wasm section 1 (types map (x => wasm type item x))
+        s2  = wasm section 2 (imports map (x => wasm import item x))
+        s3  = wasm section 3 (funcs map (x => wasm func index item x))
+        s5  = wasm section 5 (wasm memory items mlo mhi)
+        s6  = wasm section 6 (globals map (x => wasm global item x))
+        s7  = wasm section 7 (exports map (x => wasm export item x))
+        s10 = wasm section 10 (funcs map (x => wasm code item x))
+        s11 = wasm section 11 (datas map (x => wasm data item x))
+        wasm concat [wasm header, s1, s2, s3, s5, s6, s7, s10, s11]
+
+-- ── Instructions ─────────────────────────────────────────────
+-- Each gives the bytes of one instruction. Block types are empty (0x40).
+
+fn :: w unreachable => [Int]
+      w unreachable =  [0]
+
+fn :: w block => [Int]
+      w block =  [2, 64]
+
+fn :: w loop => [Int]
+      w loop =  [3, 64]
+
+fn :: w if => [Int]
+      w if =  [4, 64]
+
+fn :: w else => [Int]
+      w else =  [5]
+
+fn :: w end => [Int]
+      w end =  [11]
+
+fn :: w br Int => [Int]
+      w br d =  [12] :: (wasm uleb d)
+
+-- `br_table`: the label depth for each value of the operand, then the default depth.
+fn :: w br table [Int] Int => [Int]
+      w br table targets default =  [14] :: ((wasm vec (targets map (t => wasm uleb t))) :: (wasm uleb default))
+
+fn :: w return => [Int]
+      w return =  [15]
+
+fn :: w call Int => [Int]
+      w call f =  [16] :: (wasm uleb f)
+
+-- `return_call` (tail calls, WebAssembly 3.0).
+fn :: w return call Int => [Int]
+      w return call f =  [18] :: (wasm uleb f)
+
+fn :: w drop => [Int]
+      w drop =  [26]
+
+fn :: w local get Int => [Int]
+      w local get i =  [32] :: (wasm uleb i)
+
+fn :: w local set Int => [Int]
+      w local set i =  [33] :: (wasm uleb i)
+
+fn :: w local tee Int => [Int]
+      w local tee i =  [34] :: (wasm uleb i)
+
+fn :: w global get Int => [Int]
+      w global get i =  [35] :: (wasm uleb i)
+
+fn :: w global set Int => [Int]
+      w global set i =  [36] :: (wasm uleb i)
+
+-- Loads and stores at the address on the stack plus `off`, naturally aligned.
+fn :: w i64 load Int => [Int]
+      w i64 load off =  [41, 3] :: (wasm uleb off)
+
+fn :: w i64 store Int => [Int]
+      w i64 store off =  [55, 3] :: (wasm uleb off)
+
+fn :: w i32 const Int => [Int]
+      w i32 const v =  [65] :: (wasm sleb v)
+
+fn :: w i64 const Int => [Int]
+      w i64 const v =  [66] :: (wasm sleb v)
+
+fn :: w i32 eqz => [Int]
+      w i32 eqz =  [69]
+
+fn :: w i64 eqz => [Int]
+      w i64 eqz =  [80]
+
+fn :: w i32 add => [Int]
+      w i32 add =  [106]
+
+fn :: w i32 sub => [Int]
+      w i32 sub =  [107]
+
+fn :: w i64 band => [Int]
+      w i64 band =  [131]
+
+fn :: w i64 bxor => [Int]
+      w i64 bxor =  [133]
+
+fn :: w i32 wrap => [Int]
+      w i32 wrap =  [167]
+
+fn :: w i64 extend u => [Int]
+      w i64 extend u =  [173]
+
+fn :: wasm hex value Int => Int
+      wasm hex value c =
+        | c <= 57 => c - 48
+        | otherwise => c - 87
+
+fn :: wasm hex chunk String Int Int [Int] => [Int]
+      wasm hex chunk s pos end acc =
+        | pos >= end => acc
+        | otherwise => wasm hex chunk s (pos + 2) end (acc :: [((wasm hex value (str char at s pos)) * 16) + (wasm hex value (str char at s (pos + 1)))])
+
+fn :: wasm hex range String Int Int => [Int]
+      wasm hex range s start end =
+        | (end - start) <= 64 => wasm hex chunk s start end []
+        | otherwise =>
+          mid = start + (((end - start) / 4) * 2)
+          (wasm hex range s start mid) :: (wasm hex range s mid end)
+
+-- The bytes written in hex by a list of strings.
+fn :: wasm hex bytes [String] => [Int]
+      wasm hex bytes lines =  wasm concat (lines map (l => wasm hex range l 0 (str len l)))
+
+fn :: wasm uleb step [Int] Int Int Int Int => Int
+      wasm uleb step bs pos acc mul b =
+        | b < 128 => acc + (b * mul)
+        | otherwise => wasm uleb step bs (pos + 1) (acc + ((b - 128) * mul)) (mul * 128) bs_(pos + 1)
+
+-- The value of the unsigned LEB128 at `pos`. `wasm uleb len` gives the
+-- number of bytes it takes.
+fn :: wasm uleb at [Int] Int => Int
+      wasm uleb at bs pos =  wasm uleb step bs pos 0 1 bs_(pos)
+
+-- The number of bytes of the LEB128 at `pos`, signed or unsigned.
+fn :: wasm uleb len [Int] Int => Int
+      wasm uleb len bs pos =
+        | bs_(pos) < 128 => 1
+        | otherwise => 1 + (wasm uleb len bs (pos + 1))
+
+-- The sections of a module, from the byte after the header.
+fn :: wasm sections [Int] Int [WasmSection] => [WasmSection]
+      wasm sections bs pos acc =
+        | pos >= (list len bs) => acc
+        | otherwise =>
+          size = wasm uleb at bs (pos + 1)
+          start = pos + 1 + (wasm uleb len bs (pos + 1))
+          content = list take (list drop bs start) size
+          wasm sections bs (start + size) (acc :: [WasmSection bs_(pos) content])
+
+fn :: wasm parse module [Int] => [WasmSection]
+      wasm parse module bs =  wasm sections bs 8 []
+
+fn :: wasm body of [Int] => [Int]
+      wasm body of [] = []
+      wasm body of c = list drop c (wasm uleb len c 0)
+
+-- A vector section from its count and raw items; none when the count is 0.
+fn :: wasm raw section Int Int [Int] => [Int]
+      wasm raw section _ 0 _ = []
+      wasm raw section id n items =
+        body = (wasm uleb n) :: items
+        [id] :: ((wasm uleb (list len body)) :: body)
+
+-- The content of section `id` ([] when the module has none).
+fn :: wasm section of Int [WasmSection] => [Int]
+      wasm section of _ [] = []
+      wasm section of id ((WasmSection i c):rest) =
+        | i == id => c
+        | otherwise => wasm section of id rest
+
+fn :: wasm export items [Int] Int Int [WasmLinkExport] => [WasmLinkExport]
+      wasm export items c pos n acc =
+        | n <= 0 => acc
+        | otherwise =>
+          nl = wasm uleb at c pos
+          p1 = pos + (wasm uleb len c pos)
+          k = p1 + nl
+          ip = k + 1
+          e = WasmLinkExport (list take (list drop c p1) nl) c_(k) (wasm uleb at c ip)
+          wasm export items c (ip + (wasm uleb len c ip)) (n - 1) (acc :: [e])
+
+-- The item count of a vector section and its items as raw bytes.
+fn :: wasm count of [Int] => Int
+      wasm count of [] = 0
+      wasm count of c = wasm uleb at c 0
+
+-- The exports of a module.
+fn :: wasm read exports [WasmSection] => [WasmLinkExport]
+      wasm read exports secs =
+        c = wasm section of 7 secs
+        wasm export items c (wasm uleb len c 0) (wasm count of c) []
+
+fn :: wasm export find [WasmLinkExport] [Int] => Int
+      wasm export find [] _ = 0 - 1
+      wasm export find ((WasmLinkExport n _ i):rest) want =
+        | n == want => i
+        | otherwise => wasm export find rest want
+
+-- The index of the export called `name` (-1 when there is none).
+fn :: wasm export index [WasmLinkExport] String => Int
+      wasm export index es name =  wasm export find es (str to bytes name)
+
+fn :: wasm sleb read [Int] Int Int Int Int => Int
+      wasm sleb read bs pos acc mul b =
+        | b >= 128 => wasm sleb read bs (pos + 1) (acc + ((b - 128) * mul)) (mul * 128) bs_(pos + 1)
+        | b >= 64 => acc + ((b - 128) * mul)
+        | otherwise => acc + (b * mul)
+
+-- The value of the signed LEB128 at `pos`: bit 6 of the last byte is the
+-- sign. The unsigned reader gives the same value only when it is not negative.
+fn :: wasm sleb at [Int] Int => Int
+      wasm sleb at bs pos =  wasm sleb read bs pos 0 1 bs_(pos)
+
+-- The runtime module is read as the WebAssembly format writes it, not by the shapes LLVM
+-- happens to write (ADR-0032 rule 6, backend-inventory row 28; up to 1.1.30 a global was read
+-- 3 bytes after its start and a table's minimum at byte 3, and a global's index was taken as
+-- its place in the section, which holds only when the module imports no global).
+
+-- The bytes of a name (a length, then the bytes) from `pos`.
+fn :: wasm name len [Int] Int => Int
+      wasm name len c pos =  (wasm uleb len c pos) + (wasm uleb at c pos)
+
+-- The bytes of limits from `pos`: a flag (1: a maximum follows), the minimum, the maximum.
+fn :: wasm limits len [Int] Int => Int
+      wasm limits len c pos =
+        | c_(pos) == 1 => 1 + (wasm uleb len c (pos + 1)) + (wasm uleb len c (pos + 1 + (wasm uleb len c (pos + 1))))
+        | otherwise => 1 + (wasm uleb len c (pos + 1))
+
+-- The number of imported globals among `n` imports from `pos`. Kinds: 0 function (a type),
+-- 1 table (a type and limits), 2 memory (limits), 3 global (a type and its mutability).
+fn :: wasm imported globals [Int] Int Int Int => Int
+      wasm imported globals _ _ 0 acc =  acc
+      wasm imported globals c pos n acc =
+        d = pos + (wasm name len c pos)
+        k = d + (wasm name len c d)
+        c_(k) ->
+          | 0 => wasm imported globals c (k + 1 + (wasm uleb len c (k + 1))) (n - 1) acc
+          | 1 => wasm imported globals c (k + 2 + (wasm limits len c (k + 2))) (n - 1) acc
+          | 2 => wasm imported globals c (k + 1 + (wasm limits len c (k + 1))) (n - 1) acc
+          | otherwise => wasm imported globals c (k + 3) (n - 1) (acc + 1)
+
+-- The end of a constant expression from `pos`: past its 0x0B. A global of the runtime is set by
+-- `i32.const`, `i64.const` or `global.get`; any other operation stops the build, named.
+fn :: wasm expr end [Int] Int => Int
+      wasm expr end c pos =  c_(pos) ->
+        | 11 => pos + 1
+        | 65 => wasm expr end c (pos + 1 + (wasm uleb len c (pos + 1)))
+        | 66 => wasm expr end c (pos + 1 + (wasm uleb len c (pos + 1)))
+        | 35 => wasm expr end c (pos + 1 + (wasm uleb len c (pos + 1)))
+        | otherwise => wasm bad op c_(pos)
+
+fn :: wasm bad op Int => Int
+      wasm bad op code =  wasm bad runtime "an operation {code} in the expression of a global"
+
+-- The value of a constant expression: `i32.const` or `i64.const`.
+fn :: wasm const value [Int] Int => Int
+      wasm const value c pos =
+        | c_(pos) == 65 or c_(pos) == 66 => wasm sleb at c (pos + 1)
+        | otherwise => wasm bad runtime "a global that is not set by a constant"
+
+fn :: wasm bad runtime String => Int
+      wasm bad runtime what =
+        echo "[ridgunc build] Error: the WebAssembly runtime module has {what}; it cannot be linked (src/main/runtime, wasm32)"
+        sys exit 1
+        0
+
+-- Global `g` of the section from `pos`, with `g` counted from the first global of the section:
+-- its type (value type, mutability), then its expression.
+fn :: wasm global at [Int] Int Int => Int
+      wasm global at c pos g =
+        | g == 0 => wasm const value c (pos + 2)
+        | otherwise => wasm global at c (wasm expr end c (pos + 2)) (g - 1)
+
+-- The value of the constant that initialises global `g` (its index: the imported globals first).
+fn :: wasm global init [WasmSection] Int => Int
+      wasm global init secs g =
+        imp = wasm section of 2 secs
+        n_imp = wasm imported globals imp (wasm uleb len imp 0) (wasm count of imp) 0
+        c = wasm section of 6 secs
+        wasm global at c (wasm uleb len c 0) (g - n_imp)
+
+-- The minimum size of the module's first table (0 when it has none): after the count, the
+-- reference type, then its limits (a flag, the minimum).
+fn :: wasm table min [WasmSection] => Int
+      wasm table min secs =  (wasm section of 4 secs) ->
+        | [] => 0
+        | c => wasm uleb at c ((wasm uleb len c 0) + 2)

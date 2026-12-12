@@ -7,8 +7,8 @@ completed:
 requirements: []            # FR-*/NFR-* this task delivers or touches
 tests: []                   # TS-* to automate
 security: []                # VUL-* to address
-context_files: [src/main/ridgun/lib/parser.ridgun, docs/road-map/completed/2026-11/TASK-0087-translate-the-nir-to-wasm-instructions.md]
-scope: [src/main/ridgun/lib/parser.ridgun]
+context_files: [src/main/ridgun/lib/front/read/parser.ridgun, docs/road-map/completed/2026-11/TASK-0087-translate-the-nir-to-wasm-instructions.md]
+scope: [src/main/ridgun/lib/front/read/parser.ridgun]
 owner:                      # the seat that holds it (agent-001 ...), signed by aix task start
 claimed:
 claimed_by:                 # tool user@host behind the seat at that moment (stays after the seat is released)

@@ -8,7 +8,7 @@ affects:
   - FR-COMP-036
   - FR-COMP-031
   - docs/etc/fused_elementwise.md
-  - src/main/ridgun/lib/parser.ridgun
+  - src/main/ridgun/lib/front/read/parser.ridgun
   - tests/runtime/run-repeated-steps.sh
 ---
 # ADR-0021 — A step that repeats runs its loop a safe number of times, then the function goes on as written
