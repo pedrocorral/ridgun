@@ -46,6 +46,8 @@ import back.out.emit
 
 import back.gen.cpuops
 
+
+import front.meaning.resolve
 module :: moves
 
 -- ── OPT-022: a record field read at the last use of the record moves out ──

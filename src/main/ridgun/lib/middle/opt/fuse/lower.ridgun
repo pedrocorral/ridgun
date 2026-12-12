@@ -5,6 +5,10 @@
 import common.ast
 import middle.lower.compiler
 import common.names
+
+import front.meaning.resolve
+
+import middle.opt.moves
 module :: fuse
 
 -- ── Fused element-wise expressions (FR-COMP-031, ast.ridgun) ──

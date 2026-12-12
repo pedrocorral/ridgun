@@ -46,6 +46,8 @@ import back.gen.cpuops
 
 import middle.opt.moves
 
+
+import front.meaning.modules
 module :: emit
 
 -- ── Library (.ridgunlib / .so) & ELF64 Emission ─

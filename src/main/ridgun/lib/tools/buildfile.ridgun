@@ -1,7 +1,7 @@
 -- ============================================================
 -- src/main/ridgun/lib/tools/buildfile.ridgun
 -- The values of a build file (FR-TOOL-007, ADR-0038).
--- Split from `parser.ridgun` (module `parser`) by phase.
+-- Split from `parser.ridgun` by phase (ADR-0045).
 -- ============================================================
 
 import common.ast
@@ -167,4 +167,3 @@ fn :: texts of literals [RExpr] => [String]
       texts of literals [] =  []
       texts of literals ((EStr s):rest) =  [s] :: (texts of literals rest)
       texts of literals (_:rest) =  texts of literals rest
-

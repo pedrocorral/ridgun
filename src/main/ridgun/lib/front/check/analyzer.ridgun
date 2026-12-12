@@ -14,6 +14,8 @@ import front.read.lexer
 import front.read.parser
 import common.names
 import common.builtins
+
+import front.meaning.resolve
 module :: analyzer
 
 type RDagEdge = DagEdge Int Int
@@ -601,7 +603,7 @@ fn :: check expr safety RExpr String (RNameMap Bool) (RNameMap RFnSummary) (RNam
         check expr safety inner fn_name mut_vars summaries moved
       check expr safety (EWithRegion _ inner) fn_name mut_vars summaries moved =
         check expr safety inner fn_name mut_vars summaries moved
-      check expr safety (EWithCtx _ v b) fn_name mut_vars summaries moved =
+      check expr safety (EWithTimeout v b) fn_name mut_vars summaries moved =
         r1 = check expr safety v fn_name mut_vars summaries moved
         check expr safety tuple b fn_name mut_vars summaries r1
       check expr safety (EStrInterp parts) fn_name mut_vars summaries moved =

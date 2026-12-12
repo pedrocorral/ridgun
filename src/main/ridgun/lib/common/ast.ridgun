@@ -43,7 +43,7 @@ type RWhereBind = WhereBind RExpr String [Int]
 type RGuard = GuardBranch RExpr RExpr
 
 -- 7. Expressions (Full Ridgun v0.9.0 AST)
-type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool Bool | EUnit | EVar String | ENot RExpr | EOut RExpr | EBin RBinOp RExpr RExpr | ECall String [RExpr] | EEcho [RExpr] | EList [RExpr] | ETuple [RExpr] | ETensor [RExpr] | EEinsum [RExpr] [String] | EHadamard RBinOp RExpr String RExpr String | EIndex RExpr [RExpr] | EIndexAssign String [RExpr] RExpr | ESeqSelect RExpr String | EBlock [RStmt] | EGuard [RGuard] | EWhere RExpr [RWhereBind] | EParPipe [RExpr] | EWithCtx String RExpr RExpr | EWithRegion Int RExpr | ESpine [RToken] [RExpr] | EOpMark String | EAlts [RAlt] | EAt [RToken] RExpr | EError RError | EForm RForm [RExpr]
+type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool Bool | EUnit | EVar String | ENot RExpr | EOut RExpr | EBin RBinOp RExpr RExpr | ECall String [RExpr] | EEcho [RExpr] | EList [RExpr] | ETuple [RExpr] | ETensor [RExpr] | EEinsum [RExpr] [String] | EHadamard RBinOp RExpr String RExpr String | EIndex RExpr [RExpr] | EIndexAssign String [RExpr] RExpr | ESeqSelect RExpr String | EBlock [RStmt] | EGuard [RGuard] | EWhere RExpr [RWhereBind] | EParPipe [RExpr] | EWithTimeout RExpr RExpr | EWithRegion Int RExpr | ESpine [RToken] [RExpr] | EOpMark String | EAlts [RAlt] | EAt [RToken] RExpr | EError RError | EForm RForm [RExpr]
 -- `EAlts`: the alternatives `e -> | p => r` (FR-COMP-038), each `Alt pattern condition result` (the condition is
 -- `EBool True` without `and`). The pattern is a pattern, never an expression (ADR-0034): the walks over the kids
 -- of an expression give the conditions and the results, and a pass that binds names binds those of the pattern.
@@ -300,7 +300,7 @@ fn :: expr kids RExpr => [RExpr]
       expr kids (EWhere e ws)          =  where kids ws [e]
       expr kids (EParPipe es)          =  es
       expr kids (EForm _ es)           =  es
-      expr kids (EWithCtx _ a b)       =  [a, b]
+      expr kids (EWithTimeout a b)     =  [a, b]
       expr kids (EWithRegion _ e)      =  [e]
       expr kids (ESpine _ es)          =  es
       expr kids (EAlts alts)           =  alts kids alts []
@@ -351,7 +351,7 @@ fn :: expr map kids RExpr (RExpr => RExpr) => RExpr
       expr map kids (EWhere e ws) f          =  EWhere (f e) (wheres map exprs ws f)
       expr map kids (EParPipe es) f          =  EParPipe (es map f)
       expr map kids (EForm k es) f           =  EForm k (es map f)
-      expr map kids (EWithCtx c a b) f       =  EWithCtx c (f a) (f b)
+      expr map kids (EWithTimeout a b) f     =  EWithTimeout (f a) (f b)
       expr map kids (EWithRegion q e) f      =  EWithRegion q (f e)
       expr map kids (ESpine ts es) f         =  ESpine ts (es map f)
       expr map kids (EAlts alts) f           =  EAlts (alts map (a => alt map exprs a f))

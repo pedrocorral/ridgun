@@ -1,0 +1,32 @@
+-- @tests TS-COMP-011
+-- aspect: result, context, neighbours
+-- case: `with timeout d body` is a node of its own (`EWithTimeout`, ADR-0043): it gives the value of its body; a lambda in its body is lifted with the names around it; with a region beside it both hold and the value is that of the region; up to 1.1.68 it was a context named `__rg_timeout_ms__`, known by the text of its name, and the lifting of lambdas took that name for a local
+-- source: ADR-0043; FINDINGS E36
+-- expect-output:
+--   7
+--   [2, 4, 6]
+--   15
+--   11
+
+type Result = Ok Int | QuotaExceeded
+
+fn :: said Result => ()
+      said (Ok n) =  echo n
+      said QuotaExceeded =  echo "over the quota"
+
+fn :: inside region => Result
+      inside region =
+        with timeout 1000, region 64_KB do
+          10 + 1
+
+fn :: main => ()
+      main =
+        n = with timeout 1000 do (3 + 4)
+        echo n
+        k = 2
+        xs = [1, 2, 3]
+        doubled = with timeout 1000 do (xs map (x => x * k))
+        echo doubled
+        total = with timeout 500 do (xs fold (acc x => acc + x) 9)
+        echo total
+        said inside region

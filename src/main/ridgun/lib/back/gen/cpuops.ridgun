@@ -46,6 +46,10 @@ import back.out.emit
 
 import middle.opt.moves
 
+
+import front.meaning.resolve
+
+import front.meaning.modules
 module :: cpuops
 
 -- ── The instructions a variant may name (ADR-0017, "As built") ──

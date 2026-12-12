@@ -5,6 +5,8 @@
 import common.ast
 import front.read.parser
 import common.names
+
+import front.meaning.resolve
 module :: fuse
 
 -- The name a read of elements is written with (`t` of `t_(k_i)`), through its place; "" for any other form.

@@ -1,7 +1,7 @@
 -- ============================================================
 -- src/main/ridgun/lib/front/meaning/modules.ridgun
--- Modules and imports: packages, the program as a graph of files, bundles, files parsed one by one (phase 3).
--- Split from `parser.ridgun` (module `parser`) by phase.
+-- Modules and imports: packages, the prelude, the program as a graph of files, bundles, files parsed one by one (phase 3).
+-- Split from `parser.ridgun` by phase (ADR-0045).
 -- ============================================================
 
 import common.ast
@@ -23,6 +23,305 @@ import front.meaning.resolve
 import tools.buildfile
 
 module :: modules
+
+-- ── The scope of a declaration (ADR-0036 point 6) ───────────
+fn :: scope mod RScope => String
+      scope mod (Scope m _ _) =  m
+
+fn :: scope file RScope => String
+      scope file (Scope _ f _) =  f
+
+fn :: add alias unique String String RAliasTable => RAliasTable
+      add alias unique tk tv (AliasTable names imps exps specs) =  AliasTable (add rel unique tk tv names) imps exps specs
+
+fn :: add rel unique String String RAliasRel => RAliasRel
+      add rel unique tk tv (AliasRel vals pairs) =
+        | name set has pairs (tk + "\n" + tv) => AliasRel vals pairs
+        | otherwise => AliasRel (name map put vals tk ((name map get vals tk []) :: [tv])) (name set add pairs (tk + "\n" + tv))
+
+fn :: add file import rel String String RAliasTable => RAliasTable
+      add file import rel f m (AliasTable names imps exps specs) =  AliasTable names (add rel unique f m imps) exps specs
+
+-- `import prelude` names the prelude, which every program has already (FR-COMP-024): it reads no
+-- file and does nothing. Up to 1.1.22 a fixed list of the names of the files of the compiler was
+-- read like this, and their text was put into the root of the program (ADR-0027).
+fn :: is prelude spec String => Bool
+      is prelude spec s =  s == "prelude"
+
+-- ── The name of a module (ADR-0036 point 3) ─────────────────
+-- The words of a `module ::` line (its tokens after `::`), or [] when one of them is not a word.
+-- One word names a module (ADR-0028 rule 1); several name a submodule (rule 7, `module line name`).
+-- Up to 1.1.39 the module was the first word of the line and the others were not read: `module ::
+-- pub internals` was the module `pub` (RG-120, FINDINGS A121).
+fn :: module line words [RToken] [String] => [String]
+      module line words [] acc =  list reverse acc
+      module line words (TokEof:_) acc =  list reverse acc
+      module line words ((TokNewline _):_) acc =  list reverse acc
+      module line words ((TokIdent w):rest) acc =
+        | (w != "") and (not (str contains w ".")) => module line words rest ([w] :: acc)
+        | otherwise => []
+      module line words _ _ =  []
+
+fn :: module line is words [RToken] => Bool
+      module line is words ts =  (list len (module line words ts [])) > 0
+
+fn :: joined words [String] String => String
+      joined words [] _ =  ""
+      joined words (w:[]) _ =  w
+      joined words (w:ws) sep =  w + sep + (joined words ws sep)
+
+-- The module a `module ::` line names; `main` and `root` name the root of the program (""); a line
+-- whose name is not words names none ("__none__": the file keeps its key, and the module pass says
+-- the line is wrong). A module name is one word (ADR-0028 rule 1); a line of several words names a
+-- submodule (ADR-0028 rule 7, decided by the user on 2026-12-11): `module :: pub internals` is the
+-- module `internals` inside `pub`, a module of its own (ADR-0026: its own names and imports), known
+-- by its path of words, `pub/internals`, as an import names it (`import pub/internals`). The first
+-- build of 1.1.40 joined the words as one name, `pub_internals` (FINDINGS A130).
+fn :: module line name [RToken] => String
+      module line name ts =  (joined words (module line words ts []) "/") ->
+        | "" => "__none__"
+        | "main" => ""
+        | "root" => ""
+        | m => m
+
+-- ── The imports of a file (ADR-0036 point 5) ────────────────
+-- An import holds in the file where it is written: the file sees the module of each (the imports of
+-- the table, by the path of the file), and knows it by the name the import gives it (`as`, else the last word of
+-- the spec) when that name is not the module's (`<path>.<name>`). The imports of the other files of
+-- the module, and those of the modules imported, are not seen (decided by the user on 2026-12-11, as
+-- Scala does). Up to 1.1.39 the imports were kept under the name of the module, so each file of a
+-- module saw the imports of all of them (RG-120, FINDINGS A102).
+fn :: add file import String String String String RAliasTable => RAliasTable
+      add file import _ _ _ "" aliases =  aliases
+      add file import f own bind m aliases =
+        | m == own or (is prelude spec m) => aliases
+        | bind == "" or bind == m => add file import rel f m aliases
+        | otherwise => add alias unique (f + "." + bind) m (add file import rel f m aliases)
+
+-- `export m` (FR-COMP-032): the module offers the names of `m`, a module its file imports, known in
+-- that file by that name.
+fn :: add mod export RScope String RAliasTable => RAliasTable
+      add mod export _ "" aliases = aliases
+      add mod export sc target aliases =  (aliases, export target sc target aliases) ->
+        | ((AliasTable names imps exps specs), m) => AliasTable names imps (add rel unique (mod key of (scope mod sc)) m exps) specs
+
+-- `export m` names a module as the import wrote it (FR-COMP-032 point 2: `export web/router`): the
+-- module the import of that spec brings in this file (the spec imports of the table, kept by `add spec import`); else
+-- the module the file knows by the last word (`as`, or the base name of a file that declares no
+-- module); else the module of that name. Up to 1.1.40 only the last word was read, so `export
+-- web/router` of a file of `module :: web` worked only while the base name `router` named it.
+fn :: export target RScope String RAliasTable => String
+      export target sc spec aliases =  (spec import of aliases (scope file sc) (spec module spec)) ->
+        | "" => default if empty (alias table first aliases ((scope file sc) + "." + (mod name of spec spec))) (mod name of spec spec)
+        | m => m
+
+-- The spec of an `export` line written with directories (`export web/router`), "" when no name ends it.
+fn :: export spec of [RToken] String => String
+      export spec of ((TokIdent w):TokSlash:rest) acc =  export spec of rest (acc + w + "/")
+      export spec of ((TokIdent w):_) acc =  acc + w
+      export spec of _ _ =  ""
+
+fn :: ends with ext String String => Bool
+      ends with ext s ext =  ((str len s) > (str len ext)) and ((str slice s ((str len s) - (str len ext)) (str len s)) == ext)
+
+fn :: ext of [String] String => String
+      ext of []     _ =  ""
+      ext of (e:es) s =
+        | ends with ext s e => e
+        | otherwise => ext of es s
+
+fn :: library exts => [String]
+      library exts =  [".ridgunlib", ".rglib"]
+
+-- ── Library & Module Import Resolution (`.ridgunlib` / `.ridgun`) ────
+
+-- Source and library file extensions, newest first. `.rg` and `.rglib` are
+-- the names before 1.0.10 (ADR-0010): they are still read, after the new
+-- names, so projects that have not renamed their files keep building.
+fn :: source exts => [String]
+      source exts =  [".ridgun", ".rg"]
+
+fn :: module exts => [String]
+      module exts =  (library exts) :: (source exts)
+
+fn :: strip ext len String String => String
+      strip ext len s "" =  s
+      strip ext len s e  =  str slice s 0 ((str len s) - (str len e))
+
+-- The path without its source or library extension.
+fn :: strip module ext String => String
+      strip module ext s =  strip ext len s (ext of (module exts) s)
+
+fn :: has module ext String => Bool
+      has module ext spec =  (ext of (module exts) spec) != ""
+
+-- A text with each character of code `c` written as `by` (`import a.b` is `a/b`; a submodule
+-- `pub/internals` is shown `pub internals`).
+fn :: chars replaced String Int String => String
+      chars replaced s c by =  chars replaced loop s c by 0 (str len s) ""
+
+fn :: chars replaced loop String Int String Int Int String => String
+      chars replaced loop s c by pos len acc =
+        | pos >= len => acc
+        | (str char at s pos) == c => chars replaced loop s c by (pos + 1) len (acc + by)
+        | otherwise => chars replaced loop s c by (pos + 1) len (acc + (str slice s pos (pos + 1)))
+
+fn :: norm spec path String => String
+      norm spec path spec =
+        | has module ext spec => spec
+        | str contains spec "." => chars replaced spec 46 "/"
+        | otherwise => spec
+
+fn :: last slash idx String Int Int Int => Int
+      last slash idx s pos len last_s =
+        | pos >= len => last_s
+        | (str char at s pos) == 47 => last slash idx s (pos + 1) len pos
+        | otherwise => last slash idx s (pos + 1) len last_s
+
+fn :: mod name after slash String Int => String
+      mod name after slash s sl =
+        | sl < 0 => s
+        | otherwise => str slice s (sl + 1) (str len s)
+
+fn :: mod name of spec String => String
+      mod name of spec spec =
+        s1 = strip module ext spec
+        s2 = norm spec path s1
+        sl = last slash idx s2 0 (str len s2) (0 - 1)
+        mod name after slash s2 sl
+
+fn :: parse export after dirs [RToken] [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
+      parse export after dirs ((TokStr spec):rest) s_fns s_tys aliases scope =
+        parse items loop (skip to newline rest) s_fns s_tys (add mod export scope (mod name of spec spec) aliases) scope
+      parse export after dirs ((TokIdent target):rest) s_fns s_tys aliases scope =
+        parse items loop (skip to newline rest) s_fns s_tys (add mod export scope target aliases) scope
+      -- no name after the directories: the line is read as before, as `export` and what follows
+      parse export after dirs ts s_fns s_tys aliases scope =
+        parse items loop ([TokIdent "export"] :: ts) s_fns s_tys aliases scope
+
+-- `export dir/sub/name`: the directories are skipped and the name is read here. Up to 1.0.67
+-- `parse items loop` put the word `export` back in front of what was left for each directory:
+-- that word is not the token that sat there, so all the tokens left of the program were copied.
+fn :: skip export dirs [RToken] => [RToken]
+      skip export dirs ((TokIdent _):TokSlash:rest) =  skip export dirs rest
+      skip export dirs ts =  ts
+
+fn :: has non eof tok [RToken] => Bool
+      has non eof tok [] = False
+      has non eof tok (TokEof:_) = False
+      has non eof tok ((TokNewline _):rest) = has non eof tok rest
+      has non eof tok (_:_) = True
+
+fn :: continue after rem [RToken] ([RScopedItem], [RScopedType], RAliasTable) RScope => [RScopedItem] [RScopedType] RAliasTable
+      continue after rem after_chunk (s_fns1, s_tys1, aliases1) scope =
+        parse items loop after_chunk s_fns1 s_tys1 aliases1 scope
+
+fn :: drain rem chunk [RToken] [RToken] [RScopedItem] [RScopedType] RAliasTable RScope => [RScopedItem] [RScopedType] RAliasTable
+      drain rem chunk rem_chunk after_chunk s_fns s_tys aliases scope =
+        | has non eof tok rem_chunk =>
+          rem_res = parse items loop rem_chunk s_fns s_tys aliases scope
+          continue after rem after_chunk rem_res scope
+        | otherwise =>
+          parse items loop after_chunk s_fns s_tys aliases scope
+
+-- The template of a declaration: for each place of its header, False for a word of the name and
+-- True for an operand (`add Int to Int` gives [False, True, False, True]). A call matches it with
+-- each word in its place (ADR-0031 rule 2); `finish op header` keeps only the joined name.
+fn :: header template ([String], [String], [Bool], [RToken]) => [Bool]
+      header template (_, _, tmpl, _) =  tmpl
+
+fn :: decl template [RToken] => [Bool]
+      decl template (TokFn:TokColonColon:rest) =  header template (scan op header rest [] [] [])
+      decl template (TokOp:TokColonColon:rest) =  header template (scan op header rest [] [] [])
+      decl template ts =  header template (scan op header ts [] [] [])
+
+fn :: scan op type slot [String] [String] [Bool] (String, [RToken]) => [String] [String] [Bool] [RToken]
+      scan op type slot words params tmpl (ty_str, rest) =
+        scan op header rest words (params :: [ty_str]) (tmpl :: [True])
+
+fn :: scan op header [RToken] [String] [String] [Bool] => [String] [String] [Bool] [RToken]
+      scan op header ts words params tmpl =
+        -- the header ends at the end of the line: the tokens are given back as they came, with the
+        -- newline first. Up to 1.0.61 the newline was taken off and put back (`[TokNewline] :: rest`),
+        -- which makes a copy of all the tokens that are left; the strict pass does it once for each
+        -- header of the program (1.3 GB when the copies were kept, 2.5 s when they were not).
+        | (is newline (tok head ts)) or (tok head ts) == TokEof => (words, params, tmpl, ts)
+        | otherwise => ts ->
+          | TokFatArrow:rest => (words, params, tmpl, rest)
+          | TokArrow:rest => (words, params, tmpl, rest)
+          | [] => (words, params, tmpl, [])
+          | (TokIdent s):rest and is upper ident s => scan op type slot words params tmpl (parse type tok ([TokIdent s] :: rest))
+          | (TokIdent s):rest => scan op header rest (words :: [encode literal underscores s]) params (tmpl :: [False])
+          -- a keyword or an operator of the template, by the one rule `op header word` (FINDINGS E21)
+          | t:rest and (op header word t) != "" =>
+            scan op header rest (words :: [op header word t]) params (tmpl :: [False])
+          | TokLParen:rest =>
+            scan op type slot words params tmpl (parse type tok ([TokLParen] :: rest))
+          | TokLBracket:rest =>
+            scan op type slot words params tmpl (parse type tok ([TokLBracket] :: rest))
+          | _:rest =>
+            scan op header rest words params tmpl
+
+fn :: is prefix fn tmpl [Bool] [String] => Bool
+      is prefix fn tmpl (False:_) (w:[]) = is lower ident w
+      is prefix fn tmpl _ _ = False
+
+fn :: finish fn def String [String] String ([RFnCase], [RToken]) => RFnDef [RToken]
+      finish fn def name params ret_ty (cases, rest) =
+        (FnDef name params ret_ty cases, rest)
+
+-- The clause that has the error says in which function it is, so that it can be found.
+fn :: name guard error String RFnCase => RFnCase
+      name guard error fn_name c =  c ->
+        | FnCase pats [] (EError (Fault k at msg)) and str contains msg (guard without equals message) => FnCase pats [] (EError (Fault k at (msg + " (in the function '" + fn_name + "')")))
+        | otherwise => c
+
+fn :: parse fn cases cont String [RFnCase] (RFnCase, [RToken]) => [RFnCase] [RToken]
+      parse fn cases cont fn_name acc (c, rest) =  parse fn cases check fn_name (acc :: [name guard error fn_name c]) (skip newlines rest)
+
+fn :: parse fn cases check String [RFnCase] [RToken] => [RFnCase] [RToken]
+      parse fn cases check fn_name acc ts =  ts ->
+        | t:rest and (name of token t) != "" and (encode literal underscores (name of token t)) == fn_name => parse fn cases cont fn_name acc (parse fn case from rest)
+        | otherwise => (acc, ts)
+
+-- The clauses of one function, in order, built with an accumulator: n clauses cost n steps.
+fn :: parse fn cases String [RToken] => [RFnCase] [RToken]
+      parse fn cases fn_name ts       =  parse fn cases check fn_name [] (skip newlines ts)
+
+fn :: parse fn decl cases String [String] (String, [RToken]) => RFnDef [RToken]
+      parse fn decl cases name params (ret_ty, rest) =
+        cs_res = parse fn cases name rest
+        finish fn def name params ret_ty cs_res
+
+fn :: parse fn decl ret String ([String], [RToken]) => RFnDef [RToken]
+      parse fn decl ret name (params, (TokFatArrow:rest)) =
+        rt_res = parse return types rest
+        parse fn decl cases name params rt_res
+      parse fn decl ret name (params, (TokArrow:rest)) =
+        rt_res = parse return types rest
+        parse fn decl cases name params rt_res
+      parse fn decl ret name (params, rest) =
+        parse fn decl cases name params ("()", rest)
+
+fn :: prepend str String ([String], [RToken]) => [String] [RToken]
+      prepend str s      (xs, rest)           =  ([s] :: xs, rest)
+
+fn :: parse param types cont (String, [RToken]) => [String] [RToken]
+      parse param types cont (ty, rest)         =
+        p_more = parse param types rest
+        prepend str ty p_more
+
+fn :: parse param types [RToken]           => [String] [RToken]
+      parse param types (TokFatArrow:rest) =  ([], [TokFatArrow] :: rest)
+      parse param types (TokArrow:rest)    =  ([], [TokArrow] :: rest)
+      parse param types ((TokNewline nl):rest)  =  ([], [TokNewline nl] :: rest)
+      parse param types (TokEof:rest)      =  ([], [TokEof] :: rest)
+      parse param types []                 =  ([], [])
+      parse param types ts                 =
+        p1 = parse type tok ts
+        parse param types cont p1
+
+
 
 -- ── The packages a build may see (FR-COMP-029) ──────────────
 -- A build is in a project when the current folder has a `build.ridgun`. In a
@@ -333,7 +632,7 @@ fn :: ambiguous import packages String String => [String]
 -- The key of a file: its path from the root of the disk, without its `.` and `..` parts and with `//`
 -- made one. One file is one key, whatever folders the import went through
 -- (`lib/kit/server/../../kit/base/words.ridgun` is `lib/kit/base/words.ridgun`) and whether it was
--- found from the working folder (`src/main/ridgun/lib/common/names.ridgun`, a candidate of
+-- found from the working folder (`src/main/ridgun/lib/names.ridgun`, a candidate of
 -- `local rg candidate paths`) or from the folder of the program (`/p/src/test/ridgun/../../main/
 -- ridgun/lib/names.ridgun`). Up to the first build of 1.1.40 a relative and an absolute path to one
 -- file were two keys, so a file without `module ::` was read twice, the second as `names__2`.
@@ -406,6 +705,403 @@ fn :: prelude join onto [String] String String => String
       prelude join onto []     _   acc =  acc
       prelude join onto (s:ss) sep acc =  prelude join onto ss sep (acc + sep + s)
 
+-- ── Real and text, exact (FR-COMP-024; asked by Vonkeep, 2026-11-17) ──
+-- `real to str x` is the shortest decimal that reads back to the same Real; `str to real s`
+-- is the Real nearest to the decimal of the text (a tie goes to the even one). Both work on
+-- big numbers, so no digit is lost: a big number is a list of limbs in base 1 000 000 000,
+-- the lowest first, with no zero limb at its high end ([] is zero). `prb` are the functions
+-- of big numbers, `prr` the reading of a text, `prt` the writing of one.
+
+fn :: prb mul [Int] Int Int => [Int]
+      prb mul [] _ 0 =  []
+      prb mul [] k carry =  [carry % 1000000000] :: (prb mul [] k (carry / 1000000000))
+      prb mul (x:xs) k carry =  prb mul step xs k ((x * k) + carry)
+
+fn :: prb mul step [Int] Int Int => [Int]
+      prb mul step xs k v =  [v % 1000000000] :: (prb mul xs k (v / 1000000000))
+
+fn :: prb from int Int => [Int]
+      prb from int n =
+        | n <= 0 => []
+        | otherwise => [n % 1000000000] :: (prb from int (n / 1000000000))
+
+-- a compared with b: -1, 0 or 1. `last` is the answer of the limbs read so far.
+fn :: prb cmp [Int] [Int] Int => Int
+      prb cmp [] [] last =  last
+      prb cmp [] _ _ =  0 - 1
+      prb cmp _ [] _ =  1
+      prb cmp (x:xs) (y:ys) last =
+        | x > y => prb cmp xs ys 1
+        | x < y => prb cmp xs ys (0 - 1)
+        | otherwise => prb cmp xs ys last
+
+-- a - b, for a >= b.
+fn :: prb sub [Int] [Int] => [Int]
+      prb sub a b =  prb trim (list reverse (prb sub loop a b 0 []))
+
+fn :: prb sub loop [Int] [Int] Int [Int] => [Int]
+      prb sub loop [] _ _ acc =  list reverse acc
+      prb sub loop (x:xs) [] borrow acc =  prb sub step xs [] (x - borrow) acc
+      prb sub loop (x:xs) (y:ys) borrow acc =  prb sub step xs ys ((x - y) - borrow) acc
+
+fn :: prb sub step [Int] [Int] Int [Int] => [Int]
+      prb sub step xs ys v acc =
+        | v < 0 => prb sub loop xs ys 1 ([v + 1000000000] :: acc)
+        | otherwise => prb sub loop xs ys 0 ([v] :: acc)
+
+-- The limbs from the highest, without the zeros at the high end, back in order.
+fn :: prb trim [Int] => [Int]
+      prb trim (0:rest) =  prb trim rest
+      prb trim rest =  list reverse rest
+
+fn :: prb pow2 Int => Int
+      prb pow2 k =
+        | k <= 0 => 1
+        | otherwise => 2 * (prb pow2 (k - 1))
+
+fn :: prb pow10 Int => Int
+      prb pow10 k =
+        | k <= 0 => 1
+        | otherwise => 10 * (prb pow10 (k - 1))
+
+fn :: prb times pow2 [Int] Int => [Int]
+      prb times pow2 a k =
+        | k <= 0 => a
+        | k >= 30 => prb times pow2 (prb mul a 1073741824 0) (k - 30)
+        | otherwise => prb mul a (prb pow2 k) 0
+
+fn :: prb times pow10 [Int] Int => [Int]
+      prb times pow10 a k =
+        | k <= 0 => a
+        | k >= 9 => prb times pow10 (prb mul a 1000000000 0) (k - 9)
+        | otherwise => prb mul a (prb pow10 k) 0
+
+-- floor (n * num / den) for den > 0 and any n.
+fn :: prb floor ratio Int Int Int => Int
+      prb floor ratio n num den =
+        | n >= 0 => (n * num) / den
+        | otherwise => 0 - ((((0 - n) * num) + den - 1) / den)
+
+fn :: prb digits of Int Int => Int
+      prb digits of n acc =
+        | n <= 0 => acc
+        | otherwise => prb digits of (n / 10) (acc + 1)
+
+fn :: prb bits of Int Int => Int
+      prb bits of n acc =
+        | n <= 0 => acc
+        | otherwise => prb bits of (n / 2) (acc + 1)
+
+-- The decimal digits of a big number (0 for zero).
+fn :: prb dec len [Int] Int => Int
+      prb dec len [] _ =  0
+      prb dec len (x:[]) acc =  acc + (prb digits of x 0)
+      prb dec len (_:xs) acc =  prb dec len xs (acc + 9)
+
+-- ── Text to Real ─────────────────────────────────────────────
+-- The Real nearest to num / den * 10^0, for num > 0 (a tie goes to the even one): its 64 bits.
+fn :: prr bits of ratio [Int] [Int] Int => Int
+      prr bits of ratio num den est =  prr scaled (prr scale up num den est) est
+
+-- (num, den) with num / den multiplied by 2^(-est).
+fn :: prr scale up [Int] [Int] Int => [Int] [Int]
+      prr scale up num den est =
+        | est >= 0 => (num, prb times pow2 den est)
+        | otherwise => (prb times pow2 num (0 - est), den)
+
+fn :: prr scaled ([Int], [Int]) Int => Int
+      prr scaled (num, den) e =  prr settle num den e
+
+-- Until 1 <= num / den < 2; e is the power of two taken out.
+fn :: prr settle [Int] [Int] Int => Int
+      prr settle num den e =
+        | (prb cmp num (prb mul den 2 0) 0) >= 0 => prr settle num (prb mul den 2 0) (e + 1)
+        | (prb cmp num den 0) < 0 => prr settle (prb mul num 2 0) den (e - 1)
+        | e > 1023 => 9218868437227405312
+        | otherwise => prr take bits num den e (53 - (prr lost bits e)) 0
+
+-- A number below 2^-1022 has fewer bits than 53.
+fn :: prr lost bits Int => Int
+      prr lost bits e =
+        | e >= (0 - 1022) => 0
+        | otherwise => (0 - 1022) - e
+
+fn :: prr take bits [Int] [Int] Int Int Int => Int
+      prr take bits num den e left m =
+        | left < 0 => 0
+        | left == 0 => prr round num den e m
+        | (prb cmp num den 0) >= 0 => prr take bits (prb mul (prb sub num den) 2 0) den e (left - 1) ((2 * m) + 1)
+        | otherwise => prr take bits (prb mul num 2 0) den e (left - 1) (2 * m)
+
+fn :: prr round [Int] [Int] Int Int => Int
+      prr round num den e m =  (prb cmp num den 0) ->
+        | 1 => prr pack e (m + 1)
+        | 0 => prr pack e (m + (m % 2))
+        | otherwise => prr pack e m
+
+fn :: prr pack Int Int => Int
+      prr pack e m =
+        | e >= (0 - 1022) => prr cap (((e + 1022) * 4503599627370496) + m)
+        | otherwise => m
+
+fn :: prr cap Int => Int
+      prr cap bits =
+        | bits >= 9218868437227405312 => 9218868437227405312
+        | otherwise => bits
+
+-- The bits of digits * 10^e10, for a big number of digits.
+fn :: prr bits of decimal [Int] Int => Int
+      prr bits of decimal [] _ =  0
+      prr bits of decimal d e10 =
+        | e10 >= 0 => prr bits of ratio (prb times pow10 d e10) [1] (prr est d e10)
+        | otherwise => prr bits of ratio d (prb times pow10 [1] (0 - e10)) (prr est d e10)
+
+-- About log2 of digits * 10^e10.
+fn :: prr est [Int] Int => Int
+      prr est d e10 =  prb floor ratio (((prb dec len d 0) - 1) + e10) 3321928 1000000
+
+fn :: prr is digit Int => Bool
+      prr is digit c =  c >= 48 and c <= 57
+
+-- The digits of the text from `pos` as a big number; gives (number, how many digits, next place).
+fn :: prr read digits String Int Int [Int] Int => [Int] Int Int
+      prr read digits s pos len acc count =
+        | pos < len and (prr is digit (str char at s pos)) => prr read digits s (pos + 1) len (prr add digit acc ((str char at s pos) - 48)) (count + 1)
+        | otherwise => (acc, count, pos)
+
+fn :: prr add digit [Int] Int => [Int]
+      prr add digit acc d =  prb mul acc 10 d
+
+fn :: prr read int String Int Int Int => Int
+      prr read int s pos len acc =
+        | pos < len and (prr is digit (str char at s pos)) and acc < 100000 => prr read int s (pos + 1) len ((acc * 10) + ((str char at s pos) - 48))
+        | otherwise => acc
+
+fn :: str to real String => Real
+      str to real s =  prr parse (str slice s (prr first mark s 0 (str len s)) (prr last mark s (str len s)))
+
+-- The place of the first character that is not a space, and the place after the last one.
+fn :: prr first mark String Int Int => Int
+      prr first mark s pos len =
+        | pos < len and (str char at s pos) <= 32 => prr first mark s (pos + 1) len
+        | otherwise => pos
+
+fn :: prr last mark String Int => Int
+      prr last mark s end =
+        | end > 0 and (str char at s (end - 1)) <= 32 => prr last mark s (end - 1)
+        | otherwise => end
+
+fn :: prr parse String => Real
+      prr parse "" =  0.0
+      prr parse "nan" =  real from bits 9221120237041090560
+      prr parse "inf" =  real from bits 9218868437227405312
+      prr parse "-inf" =  0.0 - (real from bits 9218868437227405312)
+      prr parse s =
+        | not (prr is number s) => 0.0
+        | (str char at s 0) == 45 => 0.0 - (prr parse unsigned s 1 (str len s))
+        | (str char at s 0) == 43 => prr parse unsigned s 1 (str len s)
+        | otherwise => prr parse unsigned s 0 (str len s)
+
+-- The whole text is a number: a sign or none, digits with a point or without (one digit at
+-- least), and an exponent or none (`e` or `E`, a sign or none, one digit at least). A text
+-- that is not gives 0.0, as `str to int` gives 0 (FR-COMP-027, FR-COMP-016): up to 1.0.82 a
+-- number followed by anything was read as the number (`12abc` gave 12.0).
+fn :: prr is number String => Bool
+      prr is number s =  prr number whole s (prr after sign s 0 (str len s)) (str len s)
+
+fn :: prr after sign String Int Int => Int
+      prr after sign s pos len =
+        | pos < len and ((str char at s pos) == 45 or (str char at s pos) == 43) => pos + 1
+        | otherwise => pos
+
+fn :: prr after digits String Int Int => Int
+      prr after digits s pos len =
+        | pos < len and (prr is digit (str char at s pos)) => prr after digits s (pos + 1) len
+        | otherwise => pos
+
+fn :: prr number whole String Int Int => Bool
+      prr number whole s start len =  prr number frac s start (prr after digits s start len) len
+
+-- `pos`: after the digits before the point. The digits so far are `pos - start`.
+fn :: prr number frac String Int Int Int => Bool
+      prr number frac s start pos len =
+        | pos < len and (str char at s pos) == 46 => prr number exp s ((pos - start) + ((prr after digits s (pos + 1) len) - (pos + 1))) (prr after digits s (pos + 1) len) len
+        | otherwise => prr number exp s (pos - start) pos len
+
+-- `count`: the digits of the number before its exponent.
+fn :: prr number exp String Int Int Int => Bool
+      prr number exp s count pos len =
+        | count < 1 => False
+        | pos >= len => True
+        | (str char at s pos) == 101 or (str char at s pos) == 69 => prr number exp digits s (prr after sign s (pos + 1) len) len
+        | otherwise => False
+
+fn :: prr number exp digits String Int Int => Bool
+      prr number exp digits s pos len =  (prr after digits s pos len) > pos and (prr after digits s pos len) == len
+
+fn :: prr parse unsigned String Int Int => Real
+      prr parse unsigned s pos len =  prr parse frac s len (prr read digits s pos len [] 0)
+
+fn :: prr parse frac String Int ([Int], Int, Int) => Real
+      prr parse frac s len (whole, _, pos) =
+        | pos < len and (str char at s pos) == 46 => prr parse exp s len (prr read digits s (pos + 1) len whole 0)
+        | otherwise => prr parse exp s len (whole, 0, pos)
+
+fn :: prr parse exp String Int ([Int], Int, Int) => Real
+      prr parse exp s len (digits, frac_count, pos) =
+        | pos < len and ((str char at s pos) == 101 or (str char at s pos) == 69) => prr finish digits ((prr exp value s (pos + 1) len) - frac_count)
+        | otherwise => prr finish digits (0 - frac_count)
+
+fn :: prr exp value String Int Int => Int
+      prr exp value s pos len =
+        | pos < len and (str char at s pos) == 45 => 0 - (prr read int s (pos + 1) len 0)
+        | pos < len and (str char at s pos) == 43 => prr read int s (pos + 1) len 0
+        | otherwise => prr read int s pos len 0
+
+fn :: prr finish [Int] Int => Real
+      prr finish [] _ =  0.0
+      prr finish digits e10 =
+        | e10 > 400 => real from bits 9218868437227405312
+        | e10 < (0 - 400) - (prb dec len digits 0) => 0.0
+        | otherwise => real from bits (prr bits of decimal digits e10)
+
+-- ── Real to text ─────────────────────────────────────────────
+-- The shortest decimal that reads back to the same Real.
+fn :: real to str Real => String
+      real to str x =
+        | x != x => "nan"
+        | x == 0.0 => "0.0"
+        | x < 0.0 => "-" + (prt positive (0.0 - x))
+        | otherwise => prt positive x
+
+fn :: prt positive Real => String
+      prt positive x =  prt of bits (real to bits x)
+
+fn :: prt of bits Int => String
+      prt of bits bits =
+        | bits >= 9218868437227405312 => "inf"
+        | (bits / 4503599627370496) == 0 => prt of parts bits (bits % 4503599627370496) (0 - 1074)
+        | otherwise => prt of parts bits ((bits % 4503599627370496) + 4503599627370496) ((bits / 4503599627370496) - 1075)
+
+-- The number is m * 2^e2.
+fn :: prt of parts Int Int Int => String
+      prt of parts bits m e2 =  prt with est bits m e2 (prb floor ratio (e2 + ((prb bits of m 0) - 1)) 30103 100000)
+
+fn :: prt with est Int Int Int Int => String
+      prt with est bits m e2 d =  prt settle bits (prt num m e2 d) (prt den e2 d) d
+
+fn :: prt num Int Int Int => [Int]
+      prt num m e2 d =  prb times pow10 (prb times pow2 (prb from int m) e2) (0 - d)
+
+fn :: prt den Int Int => [Int]
+      prt den e2 d =  prb times pow10 (prb times pow2 [1] (0 - e2)) d
+
+-- Until 1 <= num / den < 10; d is the power of ten of the first digit.
+fn :: prt settle Int [Int] [Int] Int => String
+      prt settle bits num den d =
+        | (prb cmp num (prb mul den 10 0) 0) >= 0 => prt settle bits num (prb mul den 10 0) (d + 1)
+        | (prb cmp num den 0) < 0 => prt settle bits (prb mul num 10 0) den (d - 1)
+        | otherwise => prt try bits (prt digits num den 18 []) d (prt first try bits)
+
+-- `count` digits of num / den, the first one first; a last item 1 when something is left.
+fn :: prt digits [Int] [Int] Int [Int] => [Int]
+      prt digits [] _ 0 acc =  list reverse ([0] :: acc)
+      prt digits _ _ 0 acc =  list reverse ([1] :: acc)
+      prt digits num den count acc =  prt digit num den count acc 0
+
+fn :: prt digit [Int] [Int] Int [Int] Int => [Int]
+      prt digit num den count acc q =
+        | (prb cmp num den 0) >= 0 => prt digit (prb sub num den) den count acc (q + 1)
+        | otherwise => prt digits (prb mul num 10 0) den (count - 1) ([q] :: acc)
+
+-- A Real of full precision that has a decimal of 15 digits or fewer gets it back from its
+-- rounding to 15 digits, so the search starts there. A number below 2^-1022 has fewer bits,
+-- and its shortest decimal can have any number of digits: the search starts at 1.
+fn :: prt first try Int => Int
+      prt first try bits =
+        | bits < 4503599627370496 => 1
+        | otherwise => 15
+
+-- The first number of digits whose rounding reads back to the same bits (17 always does).
+fn :: prt try Int [Int] Int Int => String
+      prt try bits digits d p =
+        | p >= 17 => prt show (prt rounded digits p) d
+        | (prt reads back bits (prt rounded digits p) d) => prt show (prt rounded digits p) d
+        | otherwise => prt try bits digits d (p + 1)
+
+fn :: prt reads back Int ([Int], Int) Int => Bool
+      prt reads back bits (ds, carry) d =  (prr bits of decimal (prb from int (prt digits value ds 0)) ((d + carry) - ((list len ds) - 1))) == bits
+
+fn :: prt digits value [Int] Int => Int
+      prt digits value [] acc =  acc
+      prt digits value (x:xs) acc =  prt digits value xs ((acc * 10) + x)
+
+-- The first p digits rounded (a tie to the even digit) with what follows them; gives the
+-- digits and 1 when the rounding made one more digit at the front (9.99 to 10.0).
+fn :: prt rounded [Int] Int => [Int] Int
+      prt rounded digits p =  prt round at (list take digits p) (list drop digits p)
+
+fn :: prt round at [Int] [Int] => [Int] Int
+      prt round at kept rest =
+        | prt goes up kept rest => prt carry (list reverse kept) []
+        | otherwise => (kept, 0)
+
+fn :: prt goes up [Int] [Int] => Bool
+      prt goes up _ [] =  False
+      prt goes up kept (next:after) =
+        | next > 5 => True
+        | next < 5 => False
+        | prt any nonzero after => True
+        | otherwise => ((list last or kept 0) % 2) == 1
+
+fn :: prt any nonzero [Int] => Bool
+      prt any nonzero [] =  False
+      prt any nonzero (0:rest) =  prt any nonzero rest
+      prt any nonzero _ =  True
+
+-- One more on the last digit (the digits come last first).
+fn :: prt carry [Int] [Int] => [Int] Int
+      prt carry [] acc =  ([1] :: (list take acc ((list len acc) - 1)), 1)
+      prt carry (9:rest) acc =  prt carry rest ([0] :: acc)
+      prt carry (x:rest) acc =  ((list reverse rest) :: ([x + 1] :: acc), 0)
+
+fn :: prt show ([Int], Int) Int => String
+      prt show (ds, carry) d =  prt layout (prt strip (list reverse ds)) (d + carry)
+
+-- The digits without the zeros at their end (at least one digit), first one first.
+fn :: prt strip [Int] => [Int]
+      prt strip (0:x:rest) =  prt strip ([x] :: rest)
+      prt strip rest =  list reverse rest
+
+fn :: prt layout [Int] Int => String
+      prt layout ds d =
+        | d >= 0 and d < 17 => prt plain ds (d + 1) ""
+        | d < 0 and d >= (0 - 5) => "0." + (prt zeros ((0 - d) - 1) "") + (prt join ds "")
+        | otherwise => prt science ds d
+
+-- `whole` digits before the point.
+fn :: prt plain [Int] Int String => String
+      prt plain [] whole acc =
+        | whole > 0 => prt plain [] (whole - 1) (acc + "0")
+        | otherwise => acc + ".0"
+      prt plain (x:xs) whole acc =
+        | whole > 0 => prt plain xs (whole - 1) (acc + (int to str x))
+        | otherwise => acc + "." + (prt join ([x] :: xs) "")
+
+fn :: prt join [Int] String => String
+      prt join [] acc =  acc
+      prt join (x:xs) acc =  prt join xs (acc + (int to str x))
+
+fn :: prt zeros Int String => String
+      prt zeros n acc =
+        | n <= 0 => acc
+        | otherwise => prt zeros (n - 1) (acc + "0")
+
+fn :: prt science [Int] Int => String
+      prt science (x:[]) d =  (int to str x) + ".0e" + (int to str d)
+      prt science (x:xs) d =  (int to str x) + "." + (prt join xs "") + "e" + (int to str d)
+      prt science [] d =  "0.0"
+'
 
 -- ── The program as a graph of files (ADR-0036) ──────────────
 -- The loader reads the file of the program and each file an import names, once, known by its path
@@ -1521,4 +2217,3 @@ fn :: is written name String => Bool
 
 fn :: is letter code Int => Bool
       is letter code c =  (c >= 97 and c <= 122) or (c >= 65 and c <= 90)
-

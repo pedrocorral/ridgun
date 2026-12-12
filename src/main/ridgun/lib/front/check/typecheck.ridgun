@@ -30,6 +30,10 @@ import common.builtins
 import middle.opt.fuse
 import front.check.infer
 import front.check.cover
+
+import front.meaning.resolve
+
+import front.meaning.modules
 module :: typecheck
 
 -- What the checker knows of the whole program: the declared types, for each name the set of the
@@ -2118,18 +2122,15 @@ fn :: prepend type errs [RTypeError] (RType, [RTypeError]) => RType [RTypeError]
 fn :: snd errs (RType, [RTypeError]) => [RTypeError]
       snd errs (_, errs)             =  errs
 
-fn :: check with ctx body String RExpr String (RNameMap [RTypeBind]) RTcEnv (RType, [RTypeError]) => RType [RTypeError]
-      check with ctx body "__rg_timeout_ms__" body fn_name locals env (val_ty, v_errs) =
+-- `with timeout d body`: the duration is an Int (milliseconds), the value is that of the body.
+fn :: check timeout body RExpr String (RNameMap [RTypeBind]) RTcEnv (RType, [RTypeError]) => RType [RTypeError]
+      check timeout body body fn_name locals env (val_ty, v_errs) =
         | agree env val_ty TyInt =>
           b_res = check expr body fn_name locals env
           prepend type errs v_errs b_res
         | otherwise =>
           b_res = check expr body fn_name locals env
           prepend type errs (v_errs :: [tc error fn_name ("with timeout requires Int duration, got " + (rtype to str val_ty))]) b_res
-      check with ctx body ctx_name body fn_name locals env (val_ty, v_errs) =
-        locals1 = put type bind locals ctx_name val_ty
-        b_res = check expr body fn_name locals1 env
-        prepend type errs v_errs b_res
 
 fn :: merge dim errs [RTypeError] ((RNameMap String), [RTypeError]) => (RNameMap String) [RTypeError]
       merge dim errs errs1 (dim_env2, errs2) = (dim_env2, errs1 :: errs2)
@@ -3784,9 +3785,9 @@ fn :: check expr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError
       check expr (EOut inner) fn_name locals env =
         r1 = check expr inner fn_name locals env
         prepend type errs (snd errs r1) (TyVar "_out", [])
-      check expr (EWithCtx ctx_name val_e body) fn_name locals env =
+      check expr (EWithTimeout val_e body) fn_name locals env =
         v_res = check expr val_e fn_name locals env
-        check with ctx body ctx_name body fn_name locals env v_res
+        check timeout body body fn_name locals env v_res
       check expr (EWithRegion _ body) fn_name locals env =
         b_res = check expr body fn_name locals env
         prepend type errs (snd errs b_res) (TyVar "Result", [])

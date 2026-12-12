@@ -44,6 +44,10 @@ import back.out.emit
 import back.gen.cpuops
 
 import middle.opt.moves
+
+import front.meaning.resolve
+
+import front.meaning.modules
 module :: compiler
 
 -- ── Pre-Codegen Normalization (Variadic Packing & Tuple-Chain Unpacking) ──
@@ -993,7 +997,7 @@ fn :: inline tuple expr RExpr             (RNameMap [RInlineTupleEntry]) => RExp
       inline tuple expr (EBlock stmts)    tbl                 =  EBlock (inline tuple stmt list stmts tbl)
       inline tuple expr (EGuard guards)   tbl                 =  EGuard (inline tuple guard list guards tbl)
       inline tuple expr (EWhere b wbs)    tbl                 =  EWhere (inline tuple expr b tbl) wbs
-      inline tuple expr (EWithCtx c v b)  tbl                 =  EWithCtx c (inline tuple expr v tbl) (inline tuple expr b tbl)
+      inline tuple expr (EWithTimeout v b) tbl                =  EWithTimeout (inline tuple expr v tbl) (inline tuple expr b tbl)
       inline tuple expr (EWithRegion q b) tbl                 =  EWithRegion q (inline tuple expr b tbl)
       inline tuple expr e                 _                   =  e
 
@@ -1223,7 +1227,7 @@ fn :: collect expr strs RExpr              RStrPoolAcc => RStrPoolAcc
       collect expr strs (EBin OpMatMul l r) acc     =  collect expr strs r (collect expr strs l (pool add str matmul spec acc))
       collect expr strs (EHadamard _ l s1 r s2) acc =  collect expr strs r (collect expr strs l (pool add str (s1 + "," + s2) acc))
       collect expr strs (ESeqSelect b m)   acc      =  collect expr strs b (pool add str m acc)
-      collect expr strs (EWithCtx c v b)   acc      =  collect expr strs b (collect expr strs v (pool add str c acc))
+      collect expr strs (EWithTimeout v b) acc      =  collect expr strs b (collect expr strs v acc)
       collect expr strs e                  acc      =  collect expr list strs (expr kids e) acc
 
 fn :: collect expr list strs [RExpr] RStrPoolAcc => RStrPoolAcc
@@ -1387,8 +1391,7 @@ fn :: expr has heavy ops RExpr             => Bool
       expr has heavy ops (EGuard guards)   =  guard list has heavy ops guards
       expr has heavy ops (EWhere body binds) = (expr has heavy ops body) or (where list has heavy ops binds)
       expr has heavy ops (EParPipe branches) = expr list has heavy ops branches
-      expr has heavy ops (EWithCtx "__rg_timeout_ms__" _ _) = True
-      expr has heavy ops (EWithCtx _ v b)  =  (expr has heavy ops v) or (expr has heavy ops b)
+      expr has heavy ops (EWithTimeout _ _) = True
       expr has heavy ops (EWithRegion _ b) =  expr has heavy ops b
       expr has heavy ops _                 =  False
 
@@ -4198,7 +4201,7 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
           count = list len branches
           st1 = lower expr list to slots env branches bound_locals sp 0 st
           nc emit st1 (NMakeTuple sp count) (sp + count + 1)
-      lower expr env (EWithCtx _ val_e body) bound_locals sp st =
+      lower expr env (EWithTimeout val_e body) bound_locals sp st =
         st1 = lower expr env val_e bound_locals sp st
         st2 = nc emit list st1 [NStoreSlot sp, NCallBuiltin (call number "context_enter") sp 1] (sp + 1)
         st3 = lower expr env body bound_locals sp st2

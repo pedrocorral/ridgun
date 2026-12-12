@@ -23,6 +23,8 @@ import common.names
 import common.ast
 import common.builtins
 import common.target
+
+import front.meaning.resolve
 module :: llvm
 
 -- The module of a program: the declarations of the runtime and the inline

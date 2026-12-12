@@ -40,7 +40,11 @@ moves, processor operations, emission). Nothing said which phase a file is, nor 
 Each file keeps `module :: <its file name>`; an import names the path (`import front.read.lexer`).
 
 ## Consequences
-- Step 1 (this change): every file is in its folder; `parser.ridgun` gave `resolve`, `modules` and
+- Step 1 (1.1.68.1, corrected after bf3bc78): the text of the prelude (`prelude source`, a text of
+  several lines) stays whole in `modules`; bf3bc78 had cut it at a heading inside it. The imports
+  of the module files go to `modules`. A file that imported `parser` or `compiler` imports the part
+  whose names it uses, and no other file gets a new import.
+- Step 1: every file is in its folder; `parser.ridgun` gave `resolve`, `modules` and
   `buildfile`; `compiler.ridgun` gave `emit`, `cpuops` and `moves`. Imports between the parts go both
   ways for now (a cycle of imports is read once, ADR-0036).
 - Still mixed, for the next steps: `parser` keeps the sugar (`normalize`, `lift lambdas`, the

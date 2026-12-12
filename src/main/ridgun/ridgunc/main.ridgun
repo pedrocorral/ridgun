@@ -16,6 +16,14 @@ import front.check.typecheck
 import middle.lower.compiler
 import tools.structure
 import common.version
+
+import front.meaning.modules
+
+import tools.buildfile
+
+import back.out.emit
+
+import back.gen.cpuops
 -- The source of ridgunc itself, by the end of its path: `ridgunc.ridgun` or `ridgunc/main.ridgun`, after
 -- a `/` or alone. Up to 1.1.33 a part of the path was enough, and a program `myridgunc.ridgun` given
 -- to `ridgunc run` printed the help (FINDINGS A108).

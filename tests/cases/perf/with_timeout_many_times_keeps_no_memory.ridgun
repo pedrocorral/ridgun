@@ -1,0 +1,19 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, targets
+-- case: a `with timeout` entered and left 200 000 times, on every target, keeps no memory and takes little time: each entry is undone at its exit
+-- source: ADR-0043; FINDINGS E36
+-- max-rss-mb: 20
+-- max-ms: 3000
+-- expect-output:
+--   200000
+
+fn :: steps Int Int => Int
+      steps n acc =
+        | n <= 0 => acc
+        | otherwise =>
+          one = with timeout 1000 do (acc + 1)
+          steps (n - 1) one
+
+fn :: main => ()
+      main =
+        echo (steps 200000 0)
