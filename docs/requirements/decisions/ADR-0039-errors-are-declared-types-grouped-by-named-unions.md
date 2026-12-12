@@ -63,7 +63,8 @@ Option 5, with these limits.
    two members is one constructor. A match over a value of the union may take any of them. A value
    that no clause takes gives the run-time error of FR-COMP-017, as for any type. Ridgun does not check
    at build time that a match takes every constructor (1.1.43: a function without a clause for
-   `Green` builds and stops at run time), and this decision does not add that check.
+   `Green` builds and stops at run time), and this decision does not add that check. ADR-0040 (2026-12-12)
+   adds it: a match that takes no clause for a constructor of the union will not build (FR-COMP-046).
 6. **At run time** a value keeps the tag of its constructor: its name and its number of fields.
    Within a union, no two constructors have the same tag: a union whose constructors would have two
    with one tag (two types of a module may share a constructor, FR-COMP-005) does not build, and the

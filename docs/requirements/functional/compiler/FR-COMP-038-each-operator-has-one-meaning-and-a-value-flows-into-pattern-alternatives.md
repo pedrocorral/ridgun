@@ -4,7 +4,7 @@ title: "Each operator has one meaning: `=` binds, `->` flows, `=>` gives; a valu
 status: approved
 priority: must
 created: 2026-12-05
-updated: 2026-12-06
+updated: 2026-12-12
 depends_on: [FR-COMP-003, FR-COMP-014, FR-COMP-017]
 related: [ADR-0025, FR-COMP-024, FR-COMP-041]
 verified_by: [TS-COMP-038]
@@ -162,4 +162,4 @@ fn :: size of (Maybe Int) => String
 19. The value of alternatives of several alternatives has the type of their results (Alternatives as a function 5, RG-123): two names given by text alternatives join with `+` as texts; with `and` conditions, Reals add to a Real and lists join with `::`; the value of text alternatives multiplied by a number, and alternatives that give a text and a number, do not build. The compiler and `stable` pass their check with the rule.
 
 ## Not included
-- A check at build time that the alternatives cover every case.
+- A check at build time that the alternatives cover every case: decided on 2026-12-12 by ADR-0040 and required by FR-COMP-046 (the clauses of a function and the alternatives on a value cover every value; `otherwise` is not forced where the constructors already cover every value). Not built yet.

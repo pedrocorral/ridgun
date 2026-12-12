@@ -4,7 +4,7 @@ title: A type may be a named union of declared types; receive from timeout gives
 status: implemented
 priority: must
 created: 2026-12-11
-updated: 2026-12-11
+updated: 2026-12-12
 depends_on:
   - FR-COMP-013
   - FR-COMP-017
@@ -13,6 +13,7 @@ related:
   - ADR-0029
   - ADR-0031
   - ADR-0033
+  - ADR-0040
 verified_by: [TS-COMP-045]
 ---
 # FR-COMP-045 — A named union of declared types
@@ -34,7 +35,8 @@ verified_by: [TS-COMP-045]
    no declared type is expected SHALL stop the build, as before.
 5. **Matches.** A match over a value of a union SHALL take the constructors of its members and its
    own; a cause reached through two members is one constructor. A value no clause takes SHALL give
-   the run-time error of FR-COMP-017.
+   the run-time error of FR-COMP-017. (Changed by ADR-0040 on 2026-12-12: from the version that builds
+   FR-COMP-046, a match that takes no clause for a constructor of the union does not build.)
 6. **Tags.** Within a union no two constructors SHALL have the same tag at run time (the name of the
    constructor and its number of fields): a union whose constructors would have two with one tag SHALL
    stop the build with an error that names both types.
@@ -70,7 +72,8 @@ a program could only print it (FINDINGS A80).
 - **AC-6:** a module that declares `type Res = Ok Int | Bad` matches the result of
   `receive from timeout` with `Result.Ok v` and `Result.Err Timeout.Timeout`.
 - **AC-7:** a match over `AppErr` that has no clause for `NotFound` builds, and a `NotFound` value
-  gives the run-time error of FR-COMP-017.
+  gives the run-time error of FR-COMP-017. Replaced by FR-COMP-046 AC-3 when FR-COMP-046 is built: the
+  match stops the build and names `NotFound`.
 
 ## Implementation
 1.1.46 (2026-12-11), as ADR-0039 "Implementation" says. Cases: TS-COMP-045.
