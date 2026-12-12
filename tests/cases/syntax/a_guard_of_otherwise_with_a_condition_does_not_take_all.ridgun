@@ -1,0 +1,13 @@
+-- @tests TS-COMP-038
+-- aspect: errors, context
+-- case: a last guard `| n > 5 and otherwise =>` is a condition like any other, not the guard `| otherwise =>`: the block does not cover every case and the build says so; `otherwise` alone is the value true (`EBool True`), not the variable "otherwise" up to 1.1.68
+-- source: FR-COMP-038 (Guards 5); FINDINGS E36
+-- expect-build-error: a guard block covers every case: end it with `| otherwise => result`
+
+fn :: size Int => String
+      size n =
+        | n < 0 => "below"
+        | n > 5 and otherwise => "big"
+
+fn :: main => ()
+      main =  echo (size 2)

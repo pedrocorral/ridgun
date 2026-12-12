@@ -1365,7 +1365,9 @@ fn :: parse atom base [RToken]           => RExpr [RToken]
       parse atom base ((TokForm k):rest) = (EForm k [], rest)
       parse atom base (TokTrue:rest)     =  (EBool True, rest)
       parse atom base (TokFalse:rest)    =  (EBool False, rest)
-      parse atom base (TokOtherwise:rest) = (EVar "otherwise", rest)
+      -- `otherwise` is true where a value is read (`| otherwise =>` is a guard of its own, `parse guards`); up to
+      -- 1.1.68 it was the variable "otherwise", which the cover read back by its text
+      parse atom base (TokOtherwise:rest) = (EBool True, rest)
       parse atom base (TokMut:rest)      =  (EVar "mut", rest)
       parse atom base (TokNot:rest)      =  (EVar "not", rest)
       parse atom base (TokAnd:rest)      =  (EVar "and", rest)

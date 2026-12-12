@@ -430,7 +430,6 @@ fn :: cover clause takes all RFnCase => Bool
 
 fn :: cover guard takes all RGuard => Bool
       cover guard takes all (GuardBranch (EBool True) _) =  True
-      cover guard takes all (GuardBranch (EVar "otherwise") _) =  True
       cover guard takes all _ =  False
 
 fn :: cover width [RFnCase] Int => Int

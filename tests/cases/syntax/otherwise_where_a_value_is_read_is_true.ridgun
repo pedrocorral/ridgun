@@ -1,0 +1,22 @@
+-- @tests TS-COMP-038
+-- aspect: result, neighbours
+-- case: `otherwise` where a value is read is true (`EBool True`): as a value, in a condition with `and`, beside the guard `| otherwise =>`; a pipe into `echo` prints the value of the pipe. Up to 1.1.68 `otherwise` as a value was the variable "otherwise", read back by the cover by its text
+-- source: FR-COMP-038; FR-COMP-014 point 3; FINDINGS E36
+-- expect-output:
+--   True
+--   big
+--   small
+--   7
+
+fn :: size Int => String
+      size n =
+        | n > 5 and otherwise => "big"
+        | otherwise => "small"
+
+fn :: main => ()
+      main =
+        flag = otherwise
+        echo flag
+        echo (size 9)
+        echo (size 2)
+        3 + 4 -> echo

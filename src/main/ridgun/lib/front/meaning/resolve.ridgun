@@ -303,8 +303,8 @@ fn :: norm pipe step RExpr RExpr (RNameMap [RArityEntry]) => RExpr
       norm pipe step left_e (EAt ts rhs_e) arities =  EAt ts (norm pipe step left_e rhs_e arities)
       norm pipe step left_e EUnit arities =
         EBlock [StmtExpr (norm expr left_e arities), StmtExpr EUnit]
-      norm pipe step left_e (EVar "echo") arities =
-        EEcho [norm expr left_e arities]
+      -- `-> echo` is `EEcho []` from the parser (`parse app tail`), the value of the pipe its operand;
+      -- up to 1.1.68 a clause here also took the variable "echo", which no reading makes
       norm pipe step left_e (EEcho args) arities =
         | has placeholder arg args =>
           EEcho (norm expr list (replace placeholder arg args left_e) arities)
