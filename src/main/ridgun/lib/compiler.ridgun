@@ -3191,6 +3191,7 @@ fn :: expr has heavy ops RExpr             => Bool
       expr has heavy ops (ECall fname args) =
         | is heavy call name fname => True
         | otherwise => expr list has heavy ops args
+      expr has heavy ops (EForm _ parts)   =  expr list has heavy ops parts
       expr has heavy ops (EList elems)     =  expr list has heavy ops elems
       expr has heavy ops (ETuple elems)    =  expr list has heavy ops elems
       expr has heavy ops (EBlock stmts)    =  stmt list has heavy ops stmts
@@ -3541,9 +3542,9 @@ fn :: cmm where vars [RWhereBind] RExpr RNameSeq => RNameSeq
 
 fn :: cmm expr vars RExpr              RNameSeq => RNameSeq
       cmm expr vars (EVar name)        acc      =  name seq add acc name
-      cmm expr vars (ECall "__record_update__" (base_e:rest_args)) acc =
+      cmm expr vars (EForm FRecordUpdate (base_e:rest_args)) acc =
         cmm expr list vars rest_args (cmm expr vars base_e acc)
-      cmm expr vars (ECall "__field_put__" (base_e:rest_args)) acc =
+      cmm expr vars (EForm FFieldPut (base_e:rest_args)) acc =
         cmm expr list vars rest_args (cmm expr vars base_e acc)
       cmm expr vars (ECall "__unpack2__" (_:single_arg:[])) acc =
         cmm expr vars single_arg acc
@@ -5487,13 +5488,17 @@ fn :: lower direct or partial call RNativeEnv String [RExpr] Int Int (RNameMap B
 
 -- ── Calls and expressions (`lower call expr`, `lower expr`) ──
 
-fn :: lower call expr RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode => RNativeCode
-      lower call expr env "__cpuvar__" _ bound_locals sp st =
-        lower expr env EUnit bound_locals sp st
-      lower call expr env "__chain__" (fn_e:call_args) bound_locals sp st =
+-- An application of a value (`EForm FChain`, ADR-0043): the value, then a call through it.
+fn :: lower chain RNativeEnv [RExpr] (RNameMap Bool) Int RNativeCode => RNativeCode
+      lower chain env (fn_e:call_args) bound_locals sp st =
         st1 = lower expr env fn_e bound_locals sp st
         st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
         lower indirect call slots env sp call_args bound_locals (sp + 1) st2
+      lower chain _ [] _ _ st =  form not lowered "an application with no value" st
+
+fn :: lower call expr RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode => RNativeCode
+      lower call expr env "__cpuvar__" _ bound_locals sp st =
+        lower expr env EUnit bound_locals sp st
       -- a name that starts with `__cpu__` is none of the names of the clauses above
       lower call expr env fname args bound_locals sp st =  args ->
         | first_e:_ and str starts with fname "__cpu__" => lower expr env first_e bound_locals sp st
@@ -5524,7 +5529,7 @@ fn :: lower call expr RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode 
             -- 1.0.67 the call was lowered with two arguments for a function of one, and the program
             -- printed the closure instead of 15 (docs/compiler/FINDINGS.md, A12).
             | rec_e:call_args and (not (env has field env fname)) and (env fn arity env fname) == 1 and (list len call_args) >= 1 and (not (is upper ident fname)) =>
-              lower call expr env "__chain__" ([ECall fname [rec_e]] :: call_args) bound_locals sp st
+              lower chain env ([ECall fname [rec_e]] :: call_args) bound_locals sp st
             | otherwise =>
               | is partial builtin call fname (list len args) =>
                 lower direct or partial call env fname args (list len args) (env fn arity env fname) bound_locals sp st
@@ -6034,7 +6039,7 @@ fn :: can par eval expr RNativeEnv RExpr (RNameMap Bool) => Bool
       can par eval expr env (ECall fname args) bound_locals =
         arity = env fn arity env fname
         nargs = list len args
-        (not (name set has bound_locals fname)) and (not (is upper ident fname)) and (call id of fname) < 0 and (not (is agent call name fname)) and fname != "sys_os" and fname != "sys_arch" and fname != "__record_update__" and fname != "__unpack2__" and arity >= 0 and arity <= 3 and nargs == arity and (env fn is heavy env fname)
+        (not (name set has bound_locals fname)) and (not (is upper ident fname)) and (call id of fname) < 0 and (not (is agent call name fname)) and fname != "sys_os" and fname != "sys_arch" and fname != "__unpack2__" and arity >= 0 and arity <= 3 and nargs == arity and (env fn is heavy env fname)
       can par eval expr _ _ _ = False
 
 fn :: lower par eval arg RNativeEnv [RExpr] (RNameMap Bool) Int RNativeCode => RNativeCode
@@ -6279,11 +6284,12 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
           | EVar v and env is real tensor env v => lower expr env (ECall "__rg_gt_to_list_real" [EVar v]) bound_locals sp st
           | otherwise => lower expr env (ECall "__rg_gt_to_list" [x]) bound_locals sp st
       -- `s.f = e` (FR-COMP-037): builtin 168 writes the field in place, with no copy (`rg_adt_put`).
-      lower expr env (ECall "__field_put__" (base_e:(EStr fname):val_e:_)) bound_locals sp st =
+      lower expr env (EForm FFieldPut (base_e:(EStr fname):val_e:_)) bound_locals sp st =
         lower field put env fname base_e val_e bound_locals sp st
-      lower expr env (ECall "__record_update__" (base_e:rest_args)) bound_locals sp st =
+      lower expr env (EForm FRecordUpdate (base_e:rest_args)) bound_locals sp st =
         st1 = lower expr env base_e bound_locals sp st
         lower record updates env rest_args bound_locals sp st1
+      lower expr env (EForm FChain args) bound_locals sp st =  lower chain env args bound_locals sp st
       lower expr env (ECall "__unpack2__" ((EVar fn_target):single_arg:[])) bound_locals sp st =
         part_lbl = nc lbl st
         done_lbl = part_lbl + 1
@@ -6439,6 +6445,7 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
       lower expr env (EAlts _) _ _ st =  form not lowered "alternatives not made a function" st
       lower expr env (EAt _ _) _ _ st =  form not lowered "an expression with its place" st
       lower expr env (EError _) _ _ st =  form not lowered "an expression that could not be read" st
+      lower expr env (EForm _ _) _ _ st =  form not lowered "a lambda, a pipe or parentheses the reading did not take away" st
 
 fn :: form not lowered String RNativeCode => RNativeCode
       form not lowered what st =
@@ -6596,7 +6603,7 @@ fn :: is gt pseudo name String => Bool
 -- position as `NTailCallFn` (OPT-019).
 fn :: is plain call target RNativeEnv String [RExpr] (RNameMap Bool) => Bool
       is plain call target env fname args bound_locals =
-        (not (name set has bound_locals fname)) and (not (is upper ident fname)) and (call id of fname) < 0 and (not (is agent call name fname)) and (not (is tensor helper name fname)) and (not (is gt pseudo name fname)) and fname != "sys_os" and fname != "sys_arch" and fname != "__record_update__" and fname != "__unpack2__" and fname != "__chain__" and (list len args) == (env fn arity env fname) and (not ((env has field env fname) and (env fn arity env fname) == 1 and (list len args) > 1))
+        (not (name set has bound_locals fname)) and (not (is upper ident fname)) and (call id of fname) < 0 and (not (is agent call name fname)) and (not (is tensor helper name fname)) and (not (is gt pseudo name fname)) and fname != "sys_os" and fname != "sys_arch" and fname != "__unpack2__" and (list len args) == (env fn arity env fname) and (not ((env has field env fname) and (env fn arity env fname) == 1 and (list len args) > 1))
 
 fn :: is direct call target RNativeEnv String [RExpr] (RNameMap Bool) => Bool
       is direct call target env fname args bound_locals =

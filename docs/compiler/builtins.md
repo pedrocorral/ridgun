@@ -93,6 +93,6 @@ The type checker writes a fact for each value that crosses to another agent, and
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `msg site key` | 529 | The key of an expression: its names and calls, its tuples and lists, without places (`EAt`) and moves (`#move`); any other form is `?`. | Two expressions of one key share their facts; facts that differ give the way that copies the most. |
+| `msg site key` | 529 | The key of an expression: its names and calls, its forms by `form word` (ADR-0043), its tuples and lists, without places (`EAt`) and moves (`#move`); any other form is `?`. | Two expressions of one key share their facts; facts that differ give the way that copies the most. |
 | `msg site keys` | 538 | The keys of a list of expressions, joined by commas. | |
 | `msg site name` | 543 | A name, or `?` for a name with a bar, so that a key has none (a fact is `function\|key\|way`). | |

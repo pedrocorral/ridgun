@@ -5,6 +5,9 @@ level: functional
 covers: [FR-COMP-001]
 status: automated
 automated_in:
+  - tests/cases/functions/a_value_piped_into_a_function_value_is_its_first_operand.ridgun
+  - tests/cases/functions/a_value_applied_that_is_no_function_is_said_by_its_name.ridgun
+  - tests/cases/functions/the_forms_of_the_language_made_a_million_times_keep_memory_and_time.ridgun
   - src/test/ridgun/test core language.ridgun
   - tests/cases/functions/builtin_passed_to_map.ridgun
   - tests/cases/functions/a_function_of_many_words_is_given_as_a_value.ridgun
@@ -28,6 +31,9 @@ automated_in:
 |---|---|
 | `tests/cases/functions/a_function_of_many_words_is_given_as_a_value.ridgun` | AC4: functions of 5, 6 and 7 words given by name to `map`, `filter` and `fold` give what a lambda gives; `add one` is still chosen beside `add one to the number`; a 4-word name as before. The suite builds it in strict mode, for WebAssembly, and with all but `main` in a library in `.stable/deps` (the gate). |
 | `tests/cases/functions/builtin_passed_to_map.ridgun` | A builtin function given by name to `map` and to `fold` runs: `int to str` and `str len` through `map`, `str concat` through `fold`. |
+| `tests/cases/functions/a_value_piped_into_a_function_value_is_its_first_operand.ridgun` | A value piped into an application of a function value is its first operand or goes at its `_`; a lambda as a stage takes it (FINDINGS A168) (result, targets, neighbours) |
+| `tests/cases/functions/a_value_applied_that_is_no_function_is_said_by_its_name.ridgun` | A parameter that is no function, applied in a pipe, is said by its name at its place (FINDINGS A168) (errors, context) |
+| `tests/cases/functions/the_forms_of_the_language_made_a_million_times_keep_memory_and_time.ridgun` | A lambda, a pipe into a function value, an application of a value, a record update and a field write, each a million times, within 20 MB and 4 s on every target (ADR-0043) (result, memory, speed, targets) |
 | `tests/cases/lists/parallel_map_and_filter_match_the_sequential_ones.ridgun` | `\|\|map` and `\|\|filter` give the same lists as `map` and `filter`, in the same order. The lists are empty, short, of exactly 8 elements, of odd length and of 1 000 elements. The functions are named functions, closures and a function that gives texts. A `\|\|map` runs inside a `\|\|map`. A list is used again after a `\|\|map`. |
 | `tests/cases/lists/the_collection_is_the_first_operand_of_map_filter_and_fold.ridgun` | The collection is the first operand (ADR-0033 point 4): `xs map f`, `xs -> map f` and `map xs f` give one list, and the same for `filter` and `fold`; `fold` takes the function, then the initial value; a chain without arrows and one with them give one total; functions of two and three words. |
 | `tests/cases/lists/map_with_the_function_first_is_a_type_error.ridgun` | The order of 1.1.31, `map double [1, 2]`, does not build: `double` takes the operand after it and `map` has one operand of its two. |

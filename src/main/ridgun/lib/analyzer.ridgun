@@ -564,6 +564,9 @@ fn :: check expr safety RExpr String (RNameMap Bool) (RNameMap RFnSummary) (RNam
       check expr safety (ECall callee args) fn_name mut_vars summaries moved =
         r_args = check expr list safety args fn_name mut_vars summaries moved
         finish call safety callee args mut_vars r_args
+      -- a form calls nothing (ADR-0043): its parts are checked
+      check expr safety (EForm _ parts) fn_name mut_vars summaries moved =
+        check expr list safety parts fn_name mut_vars summaries moved
       check expr safety (EEcho args) fn_name mut_vars summaries moved =
         check expr list safety args fn_name mut_vars summaries moved
       check expr safety (EList elems) fn_name mut_vars summaries moved =

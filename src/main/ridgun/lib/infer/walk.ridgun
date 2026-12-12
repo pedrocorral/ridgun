@@ -226,9 +226,13 @@ fn :: walk binop RBinOp ([IType], IWalk) => IType IWalk
       walk binop bop (ts, w) =  walk binop on bop ts w
 
 fn :: walk call named String [IType] (String Int => IType) IWalk => IType IWalk
-      walk call named "__chain__" (g:xs) _ w =  apply type (g, w) xs
-      walk call named "__pipe__" _ _ w =  wfresh w
       walk call named f ts look w =  apply type (winstantiate (look f (list len ts)) w) ts
+
+-- A form (ADR-0043): an application of a value has the type its value gives to its operands; any other
+-- form has a type of its own, not known here.
+fn :: walk form RForm ([IType], IWalk) => IType IWalk
+      walk form FChain ((g:xs), w) =  apply type (g, w) xs
+      walk form _ (_, w) =  wfresh w
 
 fn :: walk call global String [IType] (String Int => IType) (RNameMap [RFnCase]) IWalk => IType IWalk
       walk call global f ts look lifted w =  (name map find lifted f []) ->
@@ -269,7 +273,7 @@ fn :: walked one (IType, IWalk) => IWalk
 fn :: walk stmts [RStmt] (String Int => IType) (RNameMap [RFnCase]) (RNameMap IType) IWalk => IType IWalk
       walk stmts [] _ _ _ w =  (tcon "()", w)
       walk stmts ((StmtExpr e):[]) look lifted env w =  walk expr e look lifted env w
-      walk stmts ((StmtExpr (ECall "__pipe__" (e:(EVar v):[]))):ss) look lifted env w =  walk stmts bound v ss look lifted env (walk expr e look lifted env w)
+      walk stmts ((StmtExpr (EForm FPipe (e:(EVar v):[]))):ss) look lifted env w =  walk stmts bound v ss look lifted env (walk expr e look lifted env w)
       walk stmts ((StmtExpr e):ss) look lifted env w =  walk stmts ss look lifted env (walked one (walk expr e look lifted env w))
       walk stmts ((StmtLet v e):ss) look lifted env w =  walk stmts bound v ss look lifted env (walk expr e look lifted env w)
       walk stmts ((StmtMut v e):ss) look lifted env w =  walk stmts bound v ss look lifted env (walk expr e look lifted env w)
@@ -302,6 +306,7 @@ fn :: walk expr RExpr (String Int => IType) (RNameMap [RFnCase]) (RNameMap IType
       walk expr (ENot e) look lifted env w =  (tcon "Bool", walk to e (tcon "Bool") look lifted env w)
       walk expr (EBin bop a b) look lifted env w =  walk binop bop (walk exprs [a, b] look lifted env w)
       walk expr (ECall f args) look lifted env w =  walk call f args look lifted env w
+      walk expr (EForm k args) look lifted env w =  walk form k (walk exprs args look lifted env w)
       walk expr (EList es) look lifted env w =  walk list of (walk exprs es look lifted env w)
       walk expr (ETuple es) look lifted env w =  walk tuple of (walk exprs es look lifted env w)
       walk expr (EBlock ss) look lifted env w =  walk stmts ss look lifted env w

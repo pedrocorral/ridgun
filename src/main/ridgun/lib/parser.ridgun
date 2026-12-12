@@ -1157,15 +1157,15 @@ fn :: parse paren expr [RToken] (RExpr, [RToken]) => RExpr [RToken]
         finish tuple lit first_e more
       parse paren expr _ ((EVar v), (TokRParen:rest)) =
         | is upper ident v => (EVar v, rest)
-        | otherwise => (ECall "__group__" [EVar v], rest)
+        | otherwise => (EForm FGroup [EVar v], rest)
       parse paren expr _ (first_e, (TokRParen:rest)) = (paren operand first_e, rest)
       parse paren expr opened res =  close expr group opened res
 
 -- What parentheses hold is one operand (ADR-0031 rule 3): an application in them keeps the mark, so
 -- its words are never read with the words around it.
 fn :: paren operand RExpr => RExpr
-      paren operand (ESpine _ ((EOpMark w):[])) =  ECall "__group__" [EVar w]
-      paren operand (ESpine ts ((ECall w args):[])) =  ECall "__group__" [ESpine ts [ECall w args]]
+      paren operand (ESpine _ ((EOpMark w):[])) =  EForm FGroup [EVar w]
+      paren operand (ESpine ts ((ECall w args):[])) =  EForm FGroup [ESpine ts [ECall w args]]
       paren operand e =  e
 
 fn :: parse lambda paren [RToken] (RExpr, [RToken]) => RExpr [RToken]
@@ -1175,7 +1175,7 @@ fn :: parse lambda paren [RToken] (RExpr, [RToken]) => RExpr [RToken]
 
 fn :: finish lambda expr [RExpr] (RExpr, [RToken]) => RExpr [RToken]
       finish lambda expr params (body_e, rest) =
-        (ECall "__lambda__" (params :: [body_e]), rest)
+        (EForm FLambda (params :: [body_e]), rest)
 
 fn :: parse lambda body [RExpr] [RToken] => RExpr [RToken]
       parse lambda body params ((TokNewline nl):rest) =
@@ -1517,7 +1517,7 @@ fn :: check record update tail (RExpr, [RToken]) => RExpr [RToken]
 
 fn :: finish record update RExpr ([RExpr], [RToken]) => RExpr [RToken]
       finish record update base  (pairs, rest)       =
-        check record update tail (ECall "__record_update__" ([base] :: pairs), rest)
+        check record update tail (EForm FRecordUpdate ([base] :: pairs), rest)
 
 fn :: parse record update RExpr [RToken]       => RExpr [RToken]
       parse record update base  (TokWith:rest) =
@@ -1599,7 +1599,7 @@ fn :: parse agent sink comma opts ([RExpr], [RToken]) => [RExpr] [RToken]
 fn :: finish chain or out RExpr ([RExpr], [RToken]) => RExpr [RToken]
       finish chain or out first_e (args, rest) =  args ->
         | (EVar w):[] and w == "out" => (EOut first_e, rest)
-        | otherwise => (ECall "__chain__" ([first_e] :: args), rest)
+        | otherwise => (EForm FChain ([first_e] :: args), rest)
 
 fn :: parse app tail (RExpr, [RToken]) => RExpr [RToken]
       parse app tail ((EVar name), rest) =  rest ->
@@ -1760,11 +1760,12 @@ fn :: spine finish [RToken] ([RExpr], [RToken]) => RExpr [RToken]
 
 -- The items the module pass reads with the names in scope (`rewrite expr`, ADR-0031): an application
 -- (one name and its operands, constructors and names of modules included, or words still to be joined,
--- `__chain__`), a constructor alone, `echo`, `out`, and an operator alone. These are what an error of the
+-- an application of a value, `EForm FChain`), a constructor alone, `echo`, `out`, and an operator alone. These are what an error of the
 -- reading, of the types or of visibility is about, so these keep the place where they are written
 -- (ADR-0035); every other item (a literal, a variable, a form of the language) is kept as it is.
 fn :: is read where written RExpr => Bool
-      is read where written (ECall w _) =  w == "__chain__" or (is written name w)
+      is read where written (EForm FChain _) =  True
+      is read where written (ECall w _) =  is written name w
       is read where written (EVar w) =  (str len w) > 0 and (str char at w 0) >= 65 and (str char at w 0) <= 90
       is read where written (EEcho _) =  True
       is read where written (EOut _) =  True
@@ -1961,12 +1962,12 @@ fn :: written at [RToken] (RExpr, [RToken]) => RExpr [RToken]
 -- A statement `e -> v` binds `v` or calls it (`pipe target may bind`), and the readers of statements see
 -- the name itself: the spine that keeps the place of a last stage that is one name is taken off there.
 fn :: pipe into name form RExpr => RExpr
-      pipe into name form (ECall "__pipe__" (l:(ESpine _ ((EVar v):[])):[])) =  ECall "__pipe__" [l, EVar v]
+      pipe into name form (EForm FPipe (l:(ESpine _ ((EVar v):[])):[])) =  EForm FPipe [l, EVar v]
       pipe into name form e =  e
 
 fn :: parse pipe stage RExpr (RExpr, [RToken]) => RExpr [RToken]
       parse pipe stage left_e (rhs_e, rest) =
-        parse pipe chain (ECall "__pipe__" [left_e, rhs_e], rest)
+        parse pipe chain (EForm FPipe [left_e, rhs_e], rest)
 
 fn :: is arrow tok [RToken]     => Bool
       is arrow tok (TokArrow:_) =  True
@@ -1976,7 +1977,7 @@ fn :: parse pipe chain (RExpr, [RToken]) => RExpr [RToken]
       parse pipe chain (left_e, (TokArrow:(TokIdent v):TokIdxLBracket:rest)) =
         (left_e, [TokArrow, TokIdent v, TokIdxLBracket] :: rest)
       parse pipe chain (left_e, (TokArrow:TokLParen:TokRParen:rest)) =
-        parse pipe chain (ECall "__pipe__" [left_e, EUnit], rest)
+        parse pipe chain (EForm FPipe [left_e, EUnit], rest)
       parse pipe chain (left_e, (TokArrow:rest)) =  rest ->
         | TokLParen:rest2 and is seq mask tokens ([TokLParen] :: rest2) =>
           parse pipe chain (finish seq select left_e (scan seq mask rest2 ""))
@@ -2078,10 +2079,10 @@ fn :: parse pipe where bind (RExpr, [RToken]) => [RWhereBind] [RToken]
       parse pipe where bind (e, (TokArrow:(TokIdent v):rest)) =
         dot_res = strip optional dpipe dot rest
         parse pipe where after dot (WhereBind e v []) dot_res
-      parse pipe where bind ((ECall "__pipe__" (inner_e:(EVar v):[])), rest) =
+      parse pipe where bind ((EForm FPipe (inner_e:(EVar v):[])), rest) =
         dot_res = strip optional dpipe dot rest
         parse pipe where after dot (WhereBind inner_e v []) dot_res
-      parse pipe where bind ((ECall "__pipe__" (inner_e:EUnit:[])), rest) =
+      parse pipe where bind ((EForm FPipe (inner_e:EUnit:[])), rest) =
         dot_res = strip optional dpipe dot rest
         parse pipe where after dot (WhereBind inner_e "_" []) dot_res
       parse pipe where bind (_, rest)         =  ([], rest)
@@ -2194,7 +2195,7 @@ fn :: ident after first dot String => String
 fn :: finish field write stmt String (RExpr, [RToken]) => [RStmt] [RToken]
       finish field write stmt name (e, rest) =
         more = parse block stmts safe rest
-        prepend stmt (StmtExpr (ECall "__field_put__" [EVar (ident first prefix name), EStr (ident after first dot name), e])) more
+        prepend stmt (StmtExpr (EForm FFieldPut [EVar (ident first prefix name), EStr (ident after first dot name), e])) more
 
 fn :: line has fat arrow depth [RToken] Int => Bool
       line has fat arrow depth [] _ = False
@@ -2686,7 +2687,7 @@ fn :: collect where list free locals [RWhereBind] (RNameMap Bool) (RNameMap Bool
 
 fn :: collect expr free locals RExpr (RNameMap Bool) (RNameMap Bool) ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
       collect expr free locals (EVar v) outer_locals shadowed acc =  collect free names (read names of v) outer_locals shadowed acc
-      collect expr free locals (ECall "__lambda__" args) outer_locals shadowed acc =
+      collect expr free locals (EForm FLambda args) outer_locals shadowed acc =
         collect lambda free locals (extract lambda params args) outer_locals shadowed acc
       collect expr free locals (ECall fn_name args) outer_locals shadowed acc =
         acc1 = collect expr free locals (EVar fn_name) outer_locals shadowed acc
@@ -2817,7 +2818,7 @@ fn :: param name RPattern => String
       param name _ =  ""
 
 fn :: alternatives on tuple RExpr => [RExpr] [RAlt]
-      alternatives on tuple (ECall "__pipe__" ((ETuple es):(EAlts alternatives):[])) =  (es, alternatives)
+      alternatives on tuple (EForm FPipe ((ETuple es):(EAlts alternatives):[])) =  (es, alternatives)
       alternatives on tuple (EBlock ((StmtExpr e):[])) =  alternatives on tuple e
       alternatives on tuple _ =  ([], [])
 
@@ -3088,6 +3089,9 @@ fn :: lift spread alternatives (RNameMap Bool) Int ([RFnCase], Int, [RFnDef]) [R
         lift expr list lambdas es locals cnt1 lifted1 -> (| (es1, cnt2, lifted2) =>
           finish spread alternatives lname caps spread es1 cnt2 lifted2 (make lambda param ty vars (caps :: (spread names n [])) 0))
 
+fn :: wrap lift form RForm ([RExpr], Int, [RFnDef]) => RExpr Int [RFnDef]
+      wrap lift form k (es1, c1, l1) = (EForm k es1, c1, l1)
+
 fn :: wrap lift call String ([RExpr], Int, [RFnDef]) => RExpr Int [RFnDef]
       wrap lift call fn_name (es1, c1, l1) = (ECall fn_name es1, c1, l1)
 
@@ -3152,7 +3156,7 @@ fn :: lift stmt mut step String (RExpr, Int, [RFnDef]) [RStmt] (RNameMap Bool) =
 
 fn :: lift stmt pipe var step String (RExpr, Int, [RFnDef]) [RStmt] (RNameMap Bool) => [RStmt] Int [RFnDef]
       lift stmt pipe var step v (e1, c1, l1) ss locals =
-        finish lift stmt (StmtExpr (ECall "__pipe__" [e1, EVar v])) (lift stmt list lambdas ss locals c1 l1)
+        finish lift stmt (StmtExpr (EForm FPipe [e1, EVar v])) (lift stmt list lambdas ss locals c1 l1)
 
 fn :: lift stmt expr step (RExpr, Int, [RFnDef]) [RStmt] (RNameMap Bool) => [RStmt] Int [RFnDef]
       lift stmt expr step (e1, c1, l1) ss locals =
@@ -3170,7 +3174,7 @@ fn :: lift stmt list lambdas [RStmt] (RNameMap Bool) Int [RFnDef] => [RStmt] Int
         lift stmt let step v (lift expr lambdas e locals cnt lifted) ss (name set add locals v)
       lift stmt list lambdas ((StmtMut v e):ss) locals cnt lifted =
         lift stmt mut step v (lift expr lambdas e locals cnt lifted) ss (name set add locals v)
-      lift stmt list lambdas ((StmtExpr (ECall "__pipe__" (left_e:(EVar v):[]))):ss) locals cnt lifted =
+      lift stmt list lambdas ((StmtExpr (EForm FPipe (left_e:(EVar v):[]))):ss) locals cnt lifted =
         lift stmt pipe var step v (lift expr lambdas left_e locals cnt lifted) ss (name set add locals v)
       lift stmt list lambdas ((StmtExpr e):ss) locals cnt lifted =
         lift stmt expr step (lift expr lambdas e locals cnt lifted) ss locals
@@ -3232,13 +3236,15 @@ fn :: wrap lift region Int (RExpr, Int, [RFnDef]) => RExpr Int [RFnDef]
       wrap lift region q (b1, c1, l1) = (EWithRegion q b1, c1, l1)
 
 fn :: lift expr lambdas RExpr (RNameMap Bool) Int [RFnDef] => RExpr Int [RFnDef]
-      lift expr lambdas (ECall "__lambda__" args) locals cnt lifted =
+      lift expr lambdas (EForm FLambda args) locals cnt lifted =
         lift lambda node (extract lambda params args) locals cnt lifted
       lift expr lambdas (EAlts alternatives) locals cnt lifted =
         finish lift alternatives locals cnt (lift alternative list alternatives locals (cnt + 1) lifted)
-      lift expr lambdas (ECall "__pipe__" ((ETuple es):(EAlts alternatives):[])) locals cnt lifted =
+      lift expr lambdas (EForm FPipe ((ETuple es):(EAlts alternatives):[])) locals cnt lifted =
         | alternatives spread (exprs width es 0) alternatives => lift spread alternatives locals cnt (lift alternative list alternatives locals (cnt + 1) lifted) es
-        | otherwise => wrap lift call "__pipe__" (lift expr list lambdas [ETuple es, EAlts alternatives] locals cnt lifted)
+        | otherwise => wrap lift form FPipe (lift expr list lambdas [ETuple es, EAlts alternatives] locals cnt lifted)
+      lift expr lambdas (EForm k args) locals cnt lifted =
+        wrap lift form k (lift expr list lambdas args locals cnt lifted)
       lift expr lambdas (ENot inner) locals cnt lifted =
         wrap lift not (lift expr lambdas inner locals cnt lifted)
       lift expr lambdas (EOut inner) locals cnt lifted =
@@ -3705,12 +3711,19 @@ fn :: norm pipe step RExpr RExpr (RNameMap [RArityEntry]) => RExpr
       -- built with no error and `n` was not what the line says (FINDINGS A95).
       -- A local there is applied as a value (ADR-0031 rule 1, `rd apply`).
       norm pipe step left_e (EVar fn_name) arities =
-        | (lookup arity in arities fn_name) == (0 - 2) => ECall "__chain__" [EVar fn_name, norm expr left_e arities]
+        | (lookup arity in arities fn_name) == (0 - 2) => EForm FChain [EVar fn_name, norm expr left_e arities]
         | otherwise => ECall fn_name [norm expr left_e arities]
       -- A syntax error on the right of a pipe stays that error: it is no function, and the value on the left
       -- is no operand of it (up to 1.1.32 the value went in front of its message, and the error was said as
       -- "undefined function '__syntax_error__'").
       norm pipe step _ (EError f) _ =  EError f
+      -- an application of a value (a local applied, ADR-0031 rule 1) takes the piped value as its first
+      -- operand, or at its `_`, as a call does; the value stays its head. Up to 1.1.60 it was a call of
+      -- `__chain__`, and the piped value went in front of the value: `n -> g 10`, with `g` a parameter,
+      -- applied `n` to `g` and `10` ("'n' is not a function", FINDINGS A168).
+      norm pipe step left_e (EForm FChain (head_e:args)) arities =
+        | has placeholder arg args => norm expr (EForm FChain ([head_e] :: (replace placeholder arg args left_e))) arities
+        | otherwise => EForm FChain ([norm expr head_e arities, norm expr left_e arities] :: (norm expr list args arities))
       norm pipe step left_e (ECall fn_name args) arities =
         | str starts with fn_name "__rg_lambda_" =>
           -- a lambda or pattern alternatives that captured names (FR-COMP-038): the captures come
@@ -3719,15 +3732,15 @@ fn :: norm pipe step RExpr RExpr (RNameMap [RArityEntry]) => RExpr
         | has placeholder arg args =>
           norm call fn_name (replace placeholder arg args left_e) arities
         | (lookup arity in arities fn_name) == (0 - 2) =>
-          ECall "__chain__" ([EVar fn_name, norm expr left_e arities] :: (norm expr list args arities))
+          EForm FChain ([EVar fn_name, norm expr left_e arities] :: (norm expr list args arities))
         | otherwise =>
           ECall fn_name ([norm expr left_e arities] :: (norm expr list args arities))
       norm pipe step left_e rhs_e arities =
-        ECall "__chain__" [norm expr rhs_e arities, norm expr left_e arities]
+        EForm FChain [norm expr rhs_e arities, norm expr left_e arities]
 
 fn :: norm pipe args [RExpr] (RNameMap [RArityEntry]) => RExpr
       norm pipe args (left_e:rhs_e:[]) arities = norm pipe step left_e rhs_e arities
-      norm pipe args args arities = ECall "__pipe__" (norm expr list args arities)
+      norm pipe args args arities = EForm FPipe (norm expr list args arities)
 
 fn :: is sink arg start [RExpr] => Bool
       is sink arg start ((EVar "sink"):_) = True
@@ -3739,7 +3752,7 @@ fn :: build sink call expr RExpr [RExpr] (Int, Int) (RNameMap [RArityEntry]) => 
       build sink call expr step_fn_e (init_e:[]) (cap_code, drain_ms) arities =
         ECall "agent_sink" [norm expr step_fn_e arities, norm expr init_e arities, EInt cap_code, EInt drain_ms]
       build sink call expr step_fn_e (first_a:more_a) (cap_code, drain_ms) arities =
-        ECall "agent_sink" [norm expr step_fn_e arities, norm expr (ECall "__chain__" ([first_a] :: more_a)) arities, EInt cap_code, EInt drain_ms]
+        ECall "agent_sink" [norm expr step_fn_e arities, norm expr (EForm FChain ([first_a] :: more_a)) arities, EInt cap_code, EInt drain_ms]
 
 -- The options of a sink (FR-COMP-009): `, mailbox N drop`, `, mailbox N block`, `, drain D`, with N
 -- and D numbers. Anything else is said, with what is written (FINDINGS E20): up to 1.1.34 a word it
@@ -3787,8 +3800,6 @@ fn :: drop first expr [RExpr] => [RExpr]
 
 fn :: norm call String  [RExpr] (RNameMap [RArityEntry]) => RExpr
       norm call fn_name args    arities =
-        | fn_name == "__lambda__" => ECall "__lambda__" args
-        | fn_name == "__pipe__" => norm pipe args args arities
         | fn_name == "agent" and (is sink arg start args) => norm agent sink (drop first expr args) arities
         | fn_name == "agent" => ECall "agent" (norm expr list args arities)
         | fn_name == "map_in" or fn_name == "||map_in" => norm map in call args arities
@@ -3811,7 +3822,7 @@ fn :: expr list mentions var [RExpr] String => Bool
 fn :: expr mentions var RExpr String => Bool
       expr mentions var (EVar w) target =
         w == target or ((is subscript ident w) and (extract fst str (split subscript w)) == target)
-      expr mentions var (ECall "__pipe__" (left_e:(EVar _):[])) target =
+      expr mentions var (EForm FPipe (left_e:(EVar _):[])) target =
         expr mentions var left_e target
       expr mentions var (ECall fn_name args) target =
         fn_name == target or (expr list mentions var args target)
@@ -3853,7 +3864,10 @@ fn :: norm expr RExpr              (RNameMap [RArityEntry]) => RExpr
       norm expr (ENot inner)       arities       =  ENot (norm expr inner arities)
       norm expr (EOut inner)       arities       =  EOut (norm expr inner arities)
       norm expr (EBin bop l r)     arities       =  EBin bop (norm expr l arities) (norm expr r arities)
-      norm expr (ECall "__group__" (inner:_)) arities =  norm expr inner arities
+      norm expr (EForm FGroup (inner:_)) arities =  norm expr inner arities
+      -- a lambda is normalized when it is made a function (`lift expr lambdas`)
+      norm expr (EForm FLambda args) _ =  EForm FLambda args
+      norm expr (EForm FPipe args) arities =  norm pipe args args arities
       norm expr (ECall fn_name args) arities     =  norm call fn_name args arities
       norm expr (EEcho args)       arities       =  EEcho (norm expr list args arities)
       norm expr (EBlock stmts)     arities       =  EBlock (norm stmt list stmts arities)
@@ -3904,7 +3918,7 @@ fn :: norm fndef list [RFnDef] (RNameMap RPrepWord) => [RFnDef]
 -- fields: `Box` is `(f0 => Box f0)`, made here before the lambdas are lifted, so it is lifted as any
 -- lambda (FINDINGS A109). Up to 1.1.34 the lowering made it a constructor without fields
 -- (`NLoadAdt0`): `[1, 2] map Some` printed `[(), ()]`, and `unbox (g 9)` stopped at run time. A
--- constructor applied by the reading as a value (`__chain__` with all its fields) is the constructor
+-- constructor applied by the reading as a value (`EForm FChain` with all its fields) is the constructor
 -- applied. The patterns are not expressions here, so a pattern is not changed.
 fn :: ctor field counts [RTypeDef] => RNameMap Int
       ctor field counts tys =  ctor field counts in tys NameMapEmpty
@@ -3941,17 +3955,17 @@ fn :: ctor value expr (RNameMap Int) RExpr => RExpr
         n = ctor field count counts c
         | n > 0 => ctor lambda c n
         | otherwise => EVar c
-      ctor value expr counts (ECall "__chain__" ((EVar c):args)) =
+      ctor value expr counts (EForm FChain ((EVar c):args)) =
         n = ctor field count counts c
         | n > 0 and (list len args) == n => ECall c (args map (a => ctor value expr counts a))
-        | otherwise => expr map kids (ECall "__chain__" ([EVar c] :: args)) (x => ctor value expr counts x)
+        | otherwise => expr map kids (EForm FChain ([EVar c] :: args)) (x => ctor value expr counts x)
       ctor value expr counts e =  expr map kids e (x => ctor value expr counts x)
 
 fn :: ctor lambda String Int => RExpr
       ctor lambda c n =
         names = ctor lambda names 0 n
         -- the parameters of a lambda are written as texts (`collect lambda param strs`)
-        ECall "__lambda__" ((names map (v => EStr v)) :: [ECall c (names map (v => EVar v))])
+        EForm FLambda ((names map (v => EStr v)) :: [ECall c (names map (v => EVar v))])
 
 fn :: ctor lambda names Int Int => [String]
       ctor lambda names i n =
@@ -4184,9 +4198,9 @@ fn :: encode stmt list underscores [RStmt] (RNameMap Bool) (RNameMap Bool) (RNam
         e1 = encode expr underscores e locals field_names fn_names
         [StmtMut (bind spelling v locals fn_names) e1] :: (encode stmt list underscores ss (name set add locals (bind spelling v locals fn_names)) field_names fn_names)
       encode stmt list underscores ((StmtExpr e):ss) locals field_names fn_names =  e ->
-        | ECall "__pipe__" (left_e:((EVar v):[])) and pipe target may bind v =>
+        | EForm FPipe (left_e:((EVar v):[])) and pipe target may bind v =>
           l1 = encode expr underscores left_e locals field_names fn_names
-          [StmtExpr (ECall "__pipe__" [l1, EVar (encode binder v)])] :: (encode stmt list underscores ss (name set add locals (encode binder v)) field_names fn_names)
+          [StmtExpr (EForm FPipe [l1, EVar (encode binder v)])] :: (encode stmt list underscores ss (name set add locals (encode binder v)) field_names fn_names)
         | otherwise =>
           [StmtExpr (encode expr underscores e locals field_names fn_names)] :: (encode stmt list underscores ss locals field_names fn_names)
       encode stmt list underscores ((StmtIndexAssign t idxs e):ss) locals field_names fn_names =
@@ -4212,17 +4226,17 @@ fn :: encode expr underscores RExpr (RNameMap Bool) (RNameMap Bool) (RNameMap Bo
       -- they see from outside, which are spelled already. Up to 1.1.50 those were spelled again:
       -- `a_i`, a local beside a local `a`, was not found inside a lambda and read the elements of
       -- `a` (FINDINGS A151).
-      encode expr underscores (ECall "__lambda__" args) locals field_names fn_names =
+      encode expr underscores (EForm FLambda args) locals field_names fn_names =
         locals1 = name set of ((collect lambda param strs args []) map (p => encode binder p)) locals
-        ECall "__lambda__" (encode lambda args underscores args locals1 field_names fn_names)
+        EForm FLambda (encode lambda args underscores args locals1 field_names fn_names)
       encode expr underscores (EAlts alts) locals field_names fn_names =
         EAlts (alts map (a => encode alt underscores a locals field_names fn_names))
-      encode expr underscores (ECall "__record_update__" (base_e:rest)) locals field_names fn_names =
+      encode expr underscores (EForm FRecordUpdate (base_e:rest)) locals field_names fn_names =
         base1 = encode expr underscores base_e locals field_names fn_names
-        ECall "__record_update__" ([base1] :: (encode rec update args underscores rest locals field_names fn_names))
-      encode expr underscores (ECall "__field_put__" (base_e:rest)) locals field_names fn_names =
+        EForm FRecordUpdate ([base1] :: (encode rec update args underscores rest locals field_names fn_names))
+      encode expr underscores (EForm FFieldPut (base_e:rest)) locals field_names fn_names =
         base1 = encode expr underscores base_e locals field_names fn_names
-        ECall "__field_put__" ([base1] :: (encode rec update args underscores rest locals field_names fn_names))
+        EForm FFieldPut ([base1] :: (encode rec update args underscores rest locals field_names fn_names))
       encode expr underscores (ECall fn_name args) locals field_names fn_names =
         ECall (encode ident underscores fn_name locals fn_names) (encode expr list underscores args locals field_names fn_names)
       encode expr underscores (EBlock stmts) locals field_names fn_names =
@@ -4877,10 +4891,10 @@ fn :: field of read RNameRead String => RExpr
       field of read (NameFault f) _ =  EError f
 
 -- A form whose parts hold an error is that error (ADR-0042 point 2).
-fn :: fault or call String [RExpr] => RExpr
-      fault or call name args =  (spine fault args) ->
+fn :: fault or form RForm [RExpr] => RExpr
+      fault or form k args =  (spine fault args) ->
         | Some f => EError f
-        | Nothing => ECall name args
+        | Nothing => EForm k args
 
 fn :: ambiguous fault String => RError
       ambiguous fault ident =  Fault ErrType "" ("'" + ident + "' is in more than one of the modules this one uses; write the module first, as in 'module." + ident + "'")
@@ -5626,27 +5640,31 @@ fn :: rewrite call lower String [RExpr] String (RNameMap Bool) RModCtx RAliasTab
         | otherwise =>
           finish scoped mod call fn1 orig_args cur_mod locals special_ff aliases ctor_map fn_map field_map (lookup scoped fn or field ctx fn1 special_ff, [], orig_args)
 
-fn :: rewrite call expr String [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] => RExpr
-      rewrite call expr "__lambda__" args cur_mod locals special_ff aliases ctor_map fn_map field_map =
+-- A form is read by its kind (ADR-0043): a lambda binds its parameters, an application of a value and a
+-- pipe stage are read with the names in scope, and the parts of the others are read as they are.
+fn :: rewrite form RForm [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] => RExpr
+      rewrite form FLambda args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         locals1 = name set of (collect lambda param strs args []) locals
-        ECall "__lambda__" (rewrite lambda args args cur_mod locals1 special_ff aliases ctor_map fn_map field_map)
-      rewrite call expr "__record_update__" (base_e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
+        EForm FLambda (rewrite lambda args args cur_mod locals1 special_ff aliases ctor_map fn_map field_map)
+      rewrite form FRecordUpdate (base_e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         base_r = rewrite expr base_e cur_mod locals special_ff aliases ctor_map fn_map field_map
-        fault or call "__record_update__" ([base_r] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map))
-      rewrite call expr "__chain__" args cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        rd read expr [ECall "__chain__" args] locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
-      rewrite call expr "__pipe__" (left_e:(rhs_e:[])) cur_mod locals special_ff aliases ctor_map fn_map field_map =
+        fault or form FRecordUpdate ([base_r] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map))
+      rewrite form FChain args cur_mod locals special_ff aliases ctor_map fn_map field_map =
+        rd read expr [EForm FChain args] locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
+      rewrite form FPipe (left_e:(rhs_e:[])) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         at pipe (pipe tokens rhs_e) (rd read piped (rewrite expr left_e cur_mod locals special_ff aliases ctor_map fn_map field_map) (written item rhs_e) locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff))
-      rewrite call expr "__group__" args cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        ECall "__group__" (rewrite expr list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
-      rewrite call expr "__field_put__" (base_e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
+      rewrite form k args cur_mod locals special_ff aliases ctor_map fn_map field_map =
+        EForm k (rewrite expr list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
+      rewrite form FFieldPut (base_e:rest) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         base_r = rewrite expr base_e cur_mod locals special_ff aliases ctor_map fn_map field_map
-        fault or call "__field_put__" ([base_r] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map))
+        fault or form FFieldPut ([base_r] :: (rewrite rec update args rest cur_mod locals special_ff aliases ctor_map fn_map field_map))
+
+fn :: rewrite call expr String [RExpr] String (RNameMap Bool) RModCtx RAliasTable [RModAlias] [RModAlias] [RModAlias] => RExpr
       rewrite call expr fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map =
         | is upper ident fn_name =>
           call of read (resolve ctor ident ctx fn_name cur_mod special_ff aliases) fn_name (rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map)
         | (rd is form fn_name locals) and (rd form is name fn_name args locals special_ff) =>
-          rd read expr [ECall "__chain__" ([EVar fn_name] :: args)] locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
+          rd read expr [EForm FChain ([EVar fn_name] :: args)] locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
         | rd is form fn_name locals =>
           rd read form fn_name args locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
         | (rd word (EVar fn_name)) == "" =>
@@ -5667,7 +5685,7 @@ fn :: rewrite call scoped String [RExpr] String (RNameMap Bool) RModCtx RAliasTa
         ECall name (rewrite expr list ops cur_mod locals special_ff aliases ctor_map fn_map field_map)
       rewrite call scoped fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map (False, _, _) =
         | name set has locals fn_name =>
-          ECall "__chain__" ([EVar fn_name] :: (rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map))
+          EForm FChain ([EVar fn_name] :: (rewrite arg list args cur_mod locals special_ff aliases ctor_map fn_map field_map))
         | otherwise =>
           fn1 = ctx expand alias special_ff fn_name
           rewrite call lower fn1 args cur_mod locals special_ff aliases ctor_map fn_map field_map
@@ -5790,7 +5808,7 @@ fn :: rd flatten [RExpr] => [RExpr]
 -- head was kept with what followed it, and only after an operator word: `pick Nothing 9` was read,
 -- `first or Nothing 9` was `Nothing` applied to 9 (FINDINGS A113).
 fn :: rd flat one RExpr => [RExpr]
-      rd flat one (ECall "__chain__" args) =  args map (a => rd as mark a)
+      rd flat one (EForm FChain args) =  args map (a => rd as mark a)
       rd flat one (ECall w args) =
         | (rd word (EVar w)) != "" or (is upper ident w) => [EVar w] :: (args map (a => rd as mark a))
         | otherwise => [ECall w args]
@@ -6166,7 +6184,7 @@ fn :: rd slot first String [RArityEntry] => Bool
 -- An operator in parentheses, `(not)`, `(xor)`, `(+)`, is that operator and never a word of a name
 -- (rule 4); the same for every operator of the language, none named here. Its word, else "".
 fn :: rd paren op RExpr => String
-      rd paren op (ECall "__group__" ((EVar w):[])) =
+      rd paren op (EForm FGroup ((EVar w):[])) =
         | (mark level w) > 0 => w
         | otherwise => ""
       rd paren op _ =  ""
@@ -6209,15 +6227,15 @@ fn :: rd close run [RExpr] [RExpr] (RNameMap Bool) => [RExpr]
       rd close run cur acc locals =  [rd apply (list reverse cur) locals] :: acc
 
 -- A local is the name wherever it is in scope (ADR-0031 rule 1): an application of a local is an
--- application of a value (`__chain__`), never a call by its name. So no pass after the reading can
+-- application of a value (`EForm FChain`, ADR-0043), never a call by its name. So no pass after the reading can
 -- take it for the function of the same name: up to 1.1.33 the lowering inlined the function
 -- `double` for a parameter `double` (`apply double n = double n` gave 10 for `apply (x => x + 1) 5`),
 -- and the fusion took a call of a parameter for a call of the function itself (FINDINGS A89).
 fn :: rd apply [RExpr] (RNameMap Bool) => RExpr
       rd apply ((EVar w):args) locals =
         | (is lower ident w) and (not (name set has locals w)) => ECall w args
-        | otherwise => ECall "__chain__" ([EVar w] :: args)
-      rd apply es _ =  ECall "__chain__" es
+        | otherwise => EForm FChain ([EVar w] :: args)
+      rd apply es _ =  EForm FChain es
 
 -- A word of a form (`agent`, `send`, `ask` before what they take) is that form only where no local
 -- has its name (ADR-0031 rule 1): `relay send x = send x` calls the parameter `send`.
@@ -6233,16 +6251,16 @@ fn :: rd known units [RExpr] (RNameMap Bool) RModCtx => [RExpr]
 
 -- `x_i` reads the elements of `x` only where `x` is a name in scope and `x_i` is not one (FR-COMP-031):
 -- a local `rate_ii`, a name of the program `base jill` (its words joined `base_jill`) and a built-in
--- are names. A name is held as an operand in parentheses is (`__group__`, which the normalizer takes
+-- are names. A name is held as an operand in parentheses is (`EForm FGroup`, which the normalizer takes
 -- off), so the operators do not take it for a read. Up to 1.1.35 the operators decided by the
 -- spelling alone: `rate_ii + 1` and `1 + base jill` were reads of `rate` and `base`, and `sys kill`
 -- was kept a name by a test of the word `kill` (FINDINGS E23).
 fn :: rd name not read RExpr (RNameMap Bool) RModCtx => RExpr
       rd name not read (EVar v) locals ctx =
         | not (is subscript ident v) => EVar v
-        | rd is name in scope v locals ctx => ECall "__group__" [EVar v]
+        | rd is name in scope v locals ctx => EForm FGroup [EVar v]
         | rd is name in scope (extract fst str (split subscript v)) locals ctx => EVar v
-        | otherwise => ECall "__group__" [EVar v]
+        | otherwise => EForm FGroup [EVar v]
       rd name not read u _ _ =  u
 
 -- A local is held as its statement binds it (`encode binder`: `rate_ii` is `rate__U__ii`).
@@ -6461,9 +6479,9 @@ fn :: rd read piped RExpr RExpr (RNameMap Bool) RModCtx (RExpr => RExpr) (String
       rd read piped left_e rhs_e locals ctx sub resolve =
         items = rd flatten [rhs_e]
         tab = rd tab [rhs_e] ctx locals
-        | rd has placeholder items => ECall "__pipe__" [left_e, sub rhs_e]
+        | rd has placeholder items => EForm FPipe [left_e, sub rhs_e]
         | otherwise => (rd piped hits tab items locals tab []) ->
-          | [] => ECall "__pipe__" [left_e, sub rhs_e]
+          | [] => EForm FPipe [left_e, sub rhs_e]
           | hits => rd read piped hit (rd pick hits) left_e items locals ctx tab sub resolve
 
 fn :: rd read piped hit RRdHit RExpr [RExpr] (RNameMap Bool) RModCtx [RArityEntry] (RExpr => RExpr) (String => RNameRead) => RExpr
@@ -6516,7 +6534,7 @@ fn :: rd words of [RExpr] (RNameMap Bool) => RNameMap Bool
       rd words of (e:es) acc =  rd words of es (rd words of one e acc)
 
 fn :: rd words of one RExpr (RNameMap Bool) => RNameMap Bool
-      rd words of one (ECall "__group__" _) acc =  acc
+      rd words of one (EForm FGroup _) acc =  acc
       rd words of one (ECall w args) acc =  rd words of args (add ident words set w acc)
       rd words of one e acc =  collect expr ident words set e acc
 
@@ -6683,7 +6701,7 @@ fn :: rewrite stmt list [RStmt] String (RNameMap Bool) RModCtx RAliasTable [RMod
         e1 = rewrite expr e cur_mod locals special_ff aliases ctor_map fn_map field_map
         [StmtMut v e1] :: (rewrite stmt list ss cur_mod (name set add locals v) special_ff aliases ctor_map fn_map field_map)
       rewrite stmt list ((StmtExpr e):ss) cur_mod locals special_ff aliases ctor_map fn_map field_map =  e ->
-        | ECall "__pipe__" (left_e:((EVar v):[])) and rd pipe binds v locals special_ff =>
+        | EForm FPipe (left_e:((EVar v):[])) and rd pipe binds v locals special_ff =>
           l1 = rewrite expr left_e cur_mod locals special_ff aliases ctor_map fn_map field_map
           [pipe binding v l1] :: (rewrite stmt list ss cur_mod (name set add locals v) special_ff aliases ctor_map fn_map field_map)
         | otherwise =>
@@ -6726,6 +6744,8 @@ fn :: rewrite expr RExpr String (RNameMap Bool) RModCtx RAliasTable [RModAlias] 
       -- condition and the result see them (RG-130, ADR-0034).
       rewrite expr (EAlts alts) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         EAlts (alts map (a => rewrite alt a cur_mod locals special_ff aliases ctor_map fn_map field_map))
+      rewrite expr (EForm k args) cur_mod locals special_ff aliases ctor_map fn_map field_map =
+        rewrite form k args cur_mod locals special_ff aliases ctor_map fn_map field_map
       rewrite expr (ECall fn_name args) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         rewrite call expr fn_name args cur_mod locals special_ff aliases ctor_map fn_map field_map
       -- What is read keeps the place where it is written (ADR-0035): an error made under it has that place.
@@ -6743,7 +6763,7 @@ fn :: rewrite expr RExpr String (RNameMap Bool) RModCtx RAliasTable [RModAlias] 
       -- `x out` prints x, unless `out` is a local there (ADR-0031 rule 1: `dump out = flush out` applies
       -- `flush` to the parameter `out`; up to 1.1.33 it printed "flush") or the words make a name.
       rewrite expr (EOut inner) cur_mod locals special_ff aliases ctor_map fn_map field_map =
-        | (name set has locals "out") or (rd out is name inner locals special_ff) => rd read expr [ECall "__chain__" [inner, EVar "out"]] locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
+        | (name set has locals "out") or (rd out is name inner locals special_ff) => rd read expr [EForm FChain [inner, EVar "out"]] locals special_ff (x => rewrite expr x cur_mod locals special_ff aliases ctor_map fn_map field_map) (n => rd resolve n special_ff)
         | otherwise => EOut (rewrite expr inner cur_mod locals special_ff aliases ctor_map fn_map field_map)
       rewrite expr (EBlock stmts) cur_mod locals special_ff aliases ctor_map fn_map field_map =
         EBlock (rewrite stmt list stmts cur_mod locals special_ff aliases ctor_map fn_map field_map)
@@ -6844,9 +6864,9 @@ fn :: where refs list [RWhereBind] [String] => [String]
 
 fn :: expr refs RExpr [String] => [String]
       expr refs (EVar n) acc = ["e:" + n] :: acc
-      expr refs (ECall "__record_update__" (base:rest)) acc = update refs rest (expr refs base acc)
-      expr refs (ECall "__field_put__" (base:(EStr f):v:_)) acc = expr refs v (expr refs base (["w:" + f] :: acc))
-      expr refs (ECall "__lambda__" args) acc = expr refs list args (lambda binder refs (collect lambda param strs args []) acc)
+      expr refs (EForm FRecordUpdate (base:rest)) acc = update refs rest (expr refs base acc)
+      expr refs (EForm FFieldPut (base:(EStr f):v:_)) acc = expr refs v (expr refs base (["w:" + f] :: acc))
+      expr refs (EForm FLambda args) acc = expr refs list args (lambda binder refs (collect lambda param strs args []) acc)
       expr refs (ECall n args) acc = expr refs list args (["e:" + n] :: acc)
       expr refs (EBlock ss) acc = stmt refs list ss acc
       expr refs (EWhere e ws) acc = where refs list ws (expr refs e acc)

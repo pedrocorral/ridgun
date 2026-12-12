@@ -40,7 +40,7 @@ type RWhereBind = WhereBind RExpr String [Int]
 type RGuard = GuardBranch RExpr RExpr
 
 -- 7. Expressions (Full Ridgun v0.9.0 AST)
-type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool Bool | EUnit | EVar String | ENot RExpr | EOut RExpr | EBin RBinOp RExpr RExpr | ECall String [RExpr] | EEcho [RExpr] | EList [RExpr] | ETuple [RExpr] | ETensor [RExpr] | EEinsum [RExpr] [String] | EHadamard RBinOp RExpr String RExpr String | EIndex RExpr [RExpr] | EIndexAssign String [RExpr] RExpr | ESeqSelect RExpr String | EBlock [RStmt] | EGuard [RGuard] | EWhere RExpr [RWhereBind] | EParPipe [RExpr] | EWithCtx String RExpr RExpr | EWithRegion Int RExpr | ESpine [RToken] [RExpr] | EOpMark String | EAlts [RAlt] | EAt [RToken] RExpr | EError RError
+type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool Bool | EUnit | EVar String | ENot RExpr | EOut RExpr | EBin RBinOp RExpr RExpr | ECall String [RExpr] | EEcho [RExpr] | EList [RExpr] | ETuple [RExpr] | ETensor [RExpr] | EEinsum [RExpr] [String] | EHadamard RBinOp RExpr String RExpr String | EIndex RExpr [RExpr] | EIndexAssign String [RExpr] RExpr | ESeqSelect RExpr String | EBlock [RStmt] | EGuard [RGuard] | EWhere RExpr [RWhereBind] | EParPipe [RExpr] | EWithCtx String RExpr RExpr | EWithRegion Int RExpr | ESpine [RToken] [RExpr] | EOpMark String | EAlts [RAlt] | EAt [RToken] RExpr | EError RError | EForm RForm [RExpr]
 -- `EAlts`: the alternatives `e -> | p => r` (FR-COMP-038), each `Alt pattern condition result` (the condition is
 -- `EBool True` without `and`). The pattern is a pattern, never an expression (ADR-0034): the walks over the kids
 -- of an expression give the conditions and the results, and a pass that binds names binds those of the pattern.
@@ -54,6 +54,29 @@ type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool 
 -- with the tokens of the spine, and it stays through normalization, lifting and the checks; an error made
 -- under it, with no place of its own, has its place. The code is made from the tree without it
 -- (`program without places`). `bare e` is e without it, for a pass that looks at the shape of a kid.
+-- `EForm`: a form of the language that has parts and no name of its own (ADR-0043), with its kind and
+-- its parts. A form calls no function of the program: a walk goes through its parts (`expr kids`), and a
+-- pass that treats a form in its own way matches its kind, never a text.
+
+-- The kinds of form (ADR-0043): `FLambda`, a lambda `(x y => e)` (its parameters, as texts, then its
+-- body), until it is made a function (`lift expr lambdas`); `FPipe`, a stage `e -> f` that the reading
+-- did not make a call (the value, then the stage), until the normalizer makes it one; `FChain`, an
+-- application of a value (the value, then its operands: a local applied, ADR-0031 rule 1); `FGroup`,
+-- an operand in parentheses, until the normalizer takes it off; `FRecordUpdate`, `{r | f = v}` (the
+-- record, then each field as a text and its value); `FFieldPut`, `s.f = e` (the record, the field as a
+-- text, the value). Up to 1.1.60 each was a call of a reserved name (`__lambda__`, `__pipe__`,
+-- `__chain__`, `__group__`, `__record_update__`, `__field_put__`; FINDINGS E36).
+type RForm = FLambda | FPipe | FChain | FGroup | FRecordUpdate | FFieldPut
+
+-- The word a form is said by in a key of the compiler (a message site, `msg site key`): never a name of
+-- the program, so no key of a form is the key of a call.
+fn :: form word RForm => String
+      form word FLambda =  "<lambda>"
+      form word FPipe =  "<pipe>"
+      form word FChain =  "<apply>"
+      form word FGroup =  "<group>"
+      form word FRecordUpdate =  "<record update>"
+      form word FFieldPut =  "<field put>"
 
 type RAlt = Alt RPattern RExpr RExpr
 
@@ -213,6 +236,7 @@ fn :: expr kids RExpr => [RExpr]
       expr kids (EGuard gs)            =  guard kids gs []
       expr kids (EWhere e ws)          =  where kids ws [e]
       expr kids (EParPipe es)          =  es
+      expr kids (EForm _ es)           =  es
       expr kids (EWithCtx _ a b)       =  [a, b]
       expr kids (EWithRegion _ e)      =  [e]
       expr kids (ESpine _ es)          =  es
@@ -263,6 +287,7 @@ fn :: expr map kids RExpr (RExpr => RExpr) => RExpr
       expr map kids (EGuard gs) f            =  EGuard (guards map exprs gs f)
       expr map kids (EWhere e ws) f          =  EWhere (f e) (wheres map exprs ws f)
       expr map kids (EParPipe es) f          =  EParPipe (es map f)
+      expr map kids (EForm k es) f           =  EForm k (es map f)
       expr map kids (EWithCtx c a b) f       =  EWithCtx c (f a) (f b)
       expr map kids (EWithRegion q e) f      =  EWithRegion q (f e)
       expr map kids (ESpine ts es) f         =  ESpine ts (es map f)

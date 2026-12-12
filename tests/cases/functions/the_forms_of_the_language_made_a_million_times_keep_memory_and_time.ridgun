@@ -1,0 +1,31 @@
+-- @tests TS-COMP-001
+-- aspect: result, memory, speed, targets
+-- case: the forms of the language are nodes of their own since 1.1.61, not calls of reserved names (ADR-0043): a lambda, a pipe into a function value, an application of a value, a record update `r with f = v` and a write `s.f = e`, each made a million times, give their values and keep the memory and the time of the program on every target
+-- source: ADR-0043; FINDINGS E36, A168; FR-COMP-037
+-- max-rss-mb: 20
+-- max-ms: 4000
+-- expect-output:
+--   1000000 999999 1000000
+
+type Acc = n: Int, total: Int
+type Counter = mut hits: Int, name: String
+
+fn :: step (Int => Int) Acc Int => Acc
+      step g a i =  a with n = (n a) + 1, total = (total a) + (i -> g)
+
+fn :: hit Counter => ()
+      hit c =
+        c.hits = (hits c) + 1
+
+fn :: run (Int => Int) Acc Counter Int Int => Acc
+      run g a c i stop =
+        | i >= stop => a
+        | otherwise =>
+          hit c
+          run g (step g a i) c (i + 1) stop
+
+fn :: main => ()
+      main =
+        c = Counter 0 "c"
+        a = run (x => x % 2) (Acc 0 0) c 0 1000000
+        echo (n a) ((total a) * 2 - 1) (hits c)

@@ -101,8 +101,8 @@ fn :: builtin fn arity String => Int
 fn :: is builtin fn String => Bool
       is builtin fn name =  (builtin fn arity name) >= 0
 
--- A form the compiler makes, never written by a program (`:tensor-clone:`, `__record_update__`,
--- `__pipe__`): known by its spelling, a name between `:` and `:` or between `__` and `__`.
+-- A form the compiler makes, never written by a program (`:tensor-clone:`, `#move`; the forms the
+-- reading makes are nodes of their own, `EForm`, ADR-0043): known by its spelling, a name between `:` and `:` or between `__` and `__`.
 -- It is no built-in and no name of a scope; a call of one keeps its arguments (ADR-0033 rule 3).
 fn :: is internal form String => Bool
       is internal form s =
@@ -540,6 +540,7 @@ fn :: msg site key RExpr => String
       msg site key (ECall "#move" (e:[])) =  msg site key e
       msg site key (EVar v) =  msg site name v
       msg site key (ECall f args) =  (msg site name f) + "(" + (msg site keys args) + ")"
+      msg site key (EForm k args) =  (form word k) + "(" + (msg site keys args) + ")"
       msg site key (ETuple es) =  "(" + (msg site keys es) + ")"
       msg site key (EList es) =  "[" + (msg site keys es) + "]"
       msg site key _ =  "?"

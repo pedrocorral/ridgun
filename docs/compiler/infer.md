@@ -141,7 +141,8 @@ The parameters `look` (`String Int => IType`, given by the checker), `lifted` (t
 | `is same type op` | 206 | `+ - * / %`, `::`, `and`, `or`, `xor`: two sides and the result of one type. | |
 | `walk binop on` | 218 | An operator on two types: a comparison gives a Bool and makes them one; the operators of one type make them one and give it; any other gives an unknown. | |
 | `walk binop` | 225 | `walk binop on` on the walked sides. | |
-| `walk call named` | 228 | A call of a name of the program: `__chain__` applies its first argument to the second; `__pipe__` left by the parser is an unknown; any other name, the signature `look` gives for that number of arguments, renewed, applied. | |
+| `walk call named` | 228 | A call of a name of the program: the signature `look` gives for that number of arguments, renewed, applied. A form is no call: `walk form` (ADR-0043). | |
+| `walk form` | 233 | A form of the language (`EForm`, ADR-0043): an application of a value (`FChain`) applies the type of its value to its operands; any other form is a fresh unknown. Up to 1.1.60 the forms were calls named `__chain__` and `__pipe__` (FINDINGS E36). | |
 | `walk call global` | 233 | A call of a lifted function: `walk lifted` with the argument types; else `walk call named`. | |
 | `walk call with` | 238 | A call of a local name: its type applied; else `walk call global`. | |
 | `walk call` | 243 | Walks the arguments, then the call. | |
@@ -156,7 +157,7 @@ The parameters `look` (`String Int => IType`, given by the checker), `lifted` (t
 | `walk guards of` | 283 | Guards with a fresh unknown as their result. | |
 | `walk where bound` | 286 | Binds a name of `where` for the rest. | |
 | `walk where` | 289 | An expression with `where` binds: the binds in order, then the expression. | |
-| `walk expr` | 294 | The type of an expression with the equations of its parts: literals; names; `not`; operators; calls; lists; tuples; blocks; guards; `where`; any other form walks its children (`expr kids`) and is a fresh unknown. | |
+| `walk expr` | 294 | The type of an expression with the equations of its parts: literals; names; `not`; operators; calls; forms (`walk form`); lists; tuples; blocks; guards; `where`; any other form walks its children (`expr kids`) and is a fresh unknown. | |
 | `walk to` | 316 | Walks an expression and states that its type is a given type. | |
 | `walk clause end` | 321 | The body of a clause is its result, or each guarded result is. | |
 | `walk patterns more` | 327 | The rest of `walk patterns`. | |

@@ -168,7 +168,7 @@ fn :: fndef name set [RFnDef] (RNameMap Bool) => RNameMap Bool
 -- The internal forms that only give a value (ADR-0033 rule 3: the forms are the compiler's, the
 -- built-ins are in the registry, `pure builtin names`).
 fn :: pure form names => [String]
-      pure form names =  ["__record_update__", ":tensor-zeros:", ":typed-tensor:", ":gt-new:", ":gt-no-default:", ":tensor-with:", ":char-zero:", ":tensor-clone:", ":tensor-row-slice:", ":tensor-col-slice:", ":tensor-map-rows:", ":tensor-map-cols:", ":tensor-map-elems:", "__pipe__", "__lambda__", "#move"]
+      pure form names =  [":tensor-zeros:", ":typed-tensor:", ":gt-new:", ":gt-no-default:", ":tensor-with:", ":char-zero:", ":tensor-clone:", ":tensor-row-slice:", ":tensor-col-slice:", ":tensor-map-rows:", ":tensor-map-cols:", ":tensor-map-elems:", "#move"]
 
 -- The pure built-ins and forms, each with whether it calls a function it is given (its type in the
 -- registry takes a function: `map`, `filter`, `fold`, `sort by`): such a call acts when the
@@ -208,6 +208,13 @@ fn :: stmts write in place [RStmt] => Bool
 
 -- What the expressions do: whether one of them acts by itself, and the functions of the
 -- program they use (called or given as a value).
+-- A form acts by itself (ADR-0043) when it applies a value, whose effects are not known here, or writes
+-- a field in place; a lambda, a pipe, parentheses and a record update do not, their parts may.
+fn :: form acts RForm => Bool
+      form acts FChain =  True
+      form acts FFieldPut =  True
+      form acts _ =  False
+
 fn :: act scan [RExpr] (RNameMap Bool) (RNameMap Bool) Bool [String] => Bool [String]
       act scan [] _ _ acts refs =  (acts, refs)
       act scan (e:es) users pures acts refs =  e ->
@@ -217,6 +224,7 @@ fn :: act scan [RExpr] (RNameMap Bool) (RNameMap Bool) Bool [String] => Bool [St
         | ECall f args and name map has users f => act scan (args :: es) users pures acts (refs :: [f])
         | ECall f args and name map has pures f => act scan (args :: es) users pures (acts or ((name map get pures f False) and (gives unknown fn args users))) refs
         | ECall _ args => act scan (args :: es) users pures True refs
+        | EForm k parts => act scan (parts :: es) users pures (acts or (form acts k)) refs
         | EVar v and name map has users v => act scan es users pures acts (refs :: [v])
         | EBlock ss and stmts write in place ss => act scan ((expr kids e) :: es) users pures True refs
         | otherwise => act scan ((expr kids e) :: es) users pures acts refs
@@ -1411,10 +1419,10 @@ fn :: tc refs expr RExpr (RNameMap Bool) [String] => (RNameMap Bool) [String]
         r0 = tc add ref (binop symbol bop) seen acc
         r1 = tc refs expr l (tc fst set r0) (tc snd list r0)
         tc refs expr r (tc fst set r1) (tc snd list r1)
-      tc refs expr (ECall "__record_update__" (base_e:rest_args)) seen acc =
+      tc refs expr (EForm FRecordUpdate (base_e:rest_args)) seen acc =
         r1 = tc refs expr base_e seen acc
         tc refs rec args rest_args (tc fst set r1) (tc snd list r1)
-      tc refs expr (ECall "__field_put__" (base_e:(EStr fname):rest_args)) seen acc =
+      tc refs expr (EForm FFieldPut (base_e:(EStr fname):rest_args)) seen acc =
         r1 = tc refs expr base_e seen acc
         tc refs rec args ([EStr fname] :: rest_args) (tc fst set r1) (tc snd list r1)
       tc refs expr (ECall callee args) seen acc =
@@ -1950,6 +1958,7 @@ fn :: is packed elem RType => Bool
 fn :: u8 visible RExpr => Bool
       u8 visible (EAt _ e) =  u8 visible e
       u8 visible (EVar _) =  True
+      u8 visible (EForm _ _) =  True
       u8 visible (ECall f _) =  (not (str starts with f ":")) or f == ":typed-tensor:" or f == ":tensor-clone:" or f == ":fuse:"
       u8 visible _ =  False
 
@@ -3082,7 +3091,6 @@ fn :: finish call check RTcEnv String [RExpr] ([RType], [RTypeError]) String (RN
           | (":tensor-map-cols-in:", _) => (TyUnknown, arg_errs)
           | (":tensor-map-elems:", _) => (TyTensor (tensor elem any) [], arg_errs)
           | (":tensor-map-elems-in:", _) => (TyUnknown, arg_errs)
-          | ("__chain__", (fn_ty:rest_tys)) => check call target env (applied shown name args) rest_tys arg_errs (True, fn_ty) fn_name
           | otherwise =>
             check call target env callee arg_tys arg_errs (resolve callee for args callee arg_tys locals env) fn_name
 
@@ -3718,10 +3726,10 @@ fn :: check expr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError
         l_res = check expr l fn_name locals env
         r_res = check expr r fn_name locals env
         finish binop check bop l_res r_res env fn_name
-      check expr (ECall "__record_update__" (base_e:rest_args)) fn_name locals env =
+      check expr (EForm FRecordUpdate (base_e:rest_args)) fn_name locals env =
         b_res = check expr base_e fn_name locals env
         check record update fields b_res rest_args fn_name locals env
-      check expr (ECall "__field_put__" (base_e:(EStr fname):val_e:_)) fn_name locals env =
+      check expr (EForm FFieldPut (base_e:(EStr fname):val_e:_)) fn_name locals env =
         b_res = check expr base_e fn_name locals env
         check field put b_res fname (check expr val_e fn_name locals env) fn_name env
       check expr (ECall ":typed-tensor:" ((EStr elem_ty):(ECall ":gt-new:" ((ECall ":gt-no-default:" _):_)):_)) fn_name _ _ =
@@ -3787,6 +3795,13 @@ fn :: check expr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError
         | otherwise =>
           args_res = check expr list args fn_name locals env
           with thread errs callee args args_res fn_name locals env (with u8 call fact fn_name callee (with msg copy facts callee args args_res fn_name env (finish call check env callee args args_res fn_name locals env)))
+      -- an application of a value (ADR-0031 rule 1, ADR-0043): the value takes the operands
+      check expr (EForm FChain args) fn_name locals env =  (check expr list args fn_name locals env) ->
+        | ((fn_ty:rest_tys), arg_errs) => check call target env (applied shown name args) rest_tys arg_errs (True, fn_ty) fn_name
+        | (_, arg_errs) => (TyUnknown, arg_errs)
+      -- a lambda, a pipe and parentheses are taken away before the checker (the lifting, the
+      -- normalizer); their parts are checked, and their type is not known here
+      check expr (EForm _ parts) fn_name locals env =  discard tys return TyUnknown (check expr list parts fn_name locals env)
       check expr (EEcho args) fn_name locals env =
         args_res = check expr list args fn_name locals env
         with show checks fn_name env args args_res (discard tys return TyUnit args_res)
@@ -3925,7 +3940,7 @@ fn :: placed at line RExpr [RTypeError] => [RTypeError]
 
 fn :: dropped line message RExpr => String
       dropped line message e =  e ->
-        | ECall "__pipe__" ((ECall f _):_) => "the line `" + (shown fn name f) + " ... -> ()` drops a value, and the call does nothing else (it prints, writes, sends and changes nothing): use the value, or delete the line (FR-COMP-040)"
+        | EForm FPipe ((ECall f _):_) => "the line `" + (shown fn name f) + " ... -> ()` drops a value, and the call does nothing else (it prints, writes, sends and changes nothing): use the value, or delete the line (FR-COMP-040)"
         | ECall f _ => "the line that calls `" + (shown fn name f) + "` gives a value that nothing uses, and does nothing else (it prints, writes, sends and changes nothing): use the value (`echo`, a name), or delete the line (FR-COMP-040)"
         | otherwise => "a line gives a value that nothing uses, and does nothing else: use the value, or delete the line (FR-COMP-040)"
 
@@ -4713,11 +4728,11 @@ fn :: strict expr errors RExpr String RStrictNames [RTypeError] => [RTypeError]
         -- `a_i`: a tensor read with one subscript (FR-COMP-031); a name that is not one is undefined
         | (one letter sub v) > 0 => acc
         | otherwise => acc :: (strict ident call err fn_name fns v)
-      strict expr errors (ECall "__lambda__" args) fn_name fns acc =
+      strict expr errors (EForm FLambda args) fn_name fns acc =
         strict expr list errors args fn_name fns acc
-      strict expr errors (ECall "__record_update__" (base_e:rest)) fn_name fns acc =
+      strict expr errors (EForm FRecordUpdate (base_e:rest)) fn_name fns acc =
         strict expr list errors rest fn_name fns (strict expr errors base_e fn_name fns acc)
-      strict expr errors (ECall "__field_put__" (base_e:rest)) fn_name fns acc =
+      strict expr errors (EForm FFieldPut (base_e:rest)) fn_name fns acc =
         strict expr list errors rest fn_name fns (strict expr errors base_e fn_name fns acc)
       strict expr errors (EAlts alternatives) fn_name fns acc =
         strict expr list errors (alts kids alternatives []) fn_name fns (acc :: (strict lone alternative err fn_name alternatives))
@@ -4770,7 +4785,7 @@ fn :: strict bound list [RExpr] (RNameMap Bool) => RNameMap Bool
 fn :: strict bound expr RExpr (RNameMap Bool) => RNameMap Bool
       strict bound expr (EBlock stmts) acc =  strict bound stmts stmts acc
       strict bound expr (EWhere body binds) acc =  strict bound list ([body] :: (where bound exprs binds)) (name set of (collect where bound vars binds []) acc)
-      strict bound expr (ECall "__lambda__" args) acc =  strict bound list args (name set of (collect lambda param strs args []) acc)
+      strict bound expr (EForm FLambda args) acc =  strict bound list args (name set of (collect lambda param strs args []) acc)
       strict bound expr (EAlts alts) acc =  strict bound alts alts acc
       strict bound expr e acc =  strict bound list (expr kids e) acc
 
@@ -4782,7 +4797,7 @@ fn :: strict bound stmts [RStmt] (RNameMap Bool) => RNameMap Bool
       strict bound stmts [] acc =  acc
       strict bound stmts ((StmtLet v e):ss) acc =  strict bound stmts ss (strict bound expr e (name set add acc v))
       strict bound stmts ((StmtMut v e):ss) acc =  strict bound stmts ss (strict bound expr e (name set add acc v))
-      strict bound stmts ((StmtExpr (ECall "__pipe__" (l:((EVar v):[])))):ss) acc =  strict bound stmts ss (strict bound expr l (name set add acc v))
+      strict bound stmts ((StmtExpr (EForm FPipe (l:((EVar v):[])))):ss) acc =  strict bound stmts ss (strict bound expr l (name set add acc v))
       strict bound stmts ((StmtExpr e):ss) acc =  strict bound stmts ss (strict bound expr e acc)
       strict bound stmts ((StmtIndexAssign _ idxs e):ss) acc =  strict bound stmts ss (strict bound list ([e] :: idxs) acc)
 

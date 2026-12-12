@@ -1,0 +1,24 @@
+-- @tests TS-COMP-001
+-- aspect: result, targets, neighbours
+-- case: a value piped into an application of a function value (a parameter) is its first operand, or goes at its `_`, as for a call of a function; a lambda as a stage takes the value too; up to 1.1.60 `n -> g 10` put `n` in front of `g` and did not build ("'n' is not a function")
+-- source: FINDINGS A168; FR-COMP-001 §1; docs/lang/spec.md (pipelines: the piped value is the first operand, or goes at `_`); ADR-0043
+-- expect-output:
+--   -7 13 20 10
+--   -7 -7
+
+fn :: apply (Int Int => Int) Int => Int
+      apply g n =  n -> g 10
+
+fn :: apply at (Int Int => Int) Int => Int
+      apply at g n =  n -> g _ 7
+
+fn :: apply one (Int => Int) Int => Int
+      apply one g n =  n -> g
+
+fn :: minus Int Int => Int
+      minus a b =  a - b
+
+fn :: main => ()
+      main =
+        echo (apply minus 3) (apply at minus 20) (apply one (x => x * 5) 4) (9 -> (x => x + 1))
+        echo (3 -> minus 10) (minus 3 10)
