@@ -894,6 +894,7 @@ fn :: token text RToken => String
       token text TokFn =  "fn"
       -- an error put among the tokens by a rewriting of them (`arch ::`): no text of the program
       token text (TokFault _) =  ""
+      token text (TokForm k) =  form word k
       token text TokOp =  "op"
       token text TokType =  "type"
       token text TokImport =  "import"

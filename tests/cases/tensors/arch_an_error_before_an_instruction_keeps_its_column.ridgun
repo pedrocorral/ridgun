@@ -1,6 +1,6 @@
 -- @tests TS-COMP-034
 -- aspect: errors, neighbours
--- case: in a variant, `cpu <instruction>` becomes one name; a token before it on its line keeps its own column (the newline of the line loses the place of the instruction), and so does one after it
+-- case: in a variant, `cpu <instruction>` becomes one token, the form `FCpuInstr` (up to 1.1.68 the name `__cpu__<instruction>`); a token before it on its line keeps its own column (the newline of the line loses the place of the instruction), and so does one after it
 -- source: FINDINGS A142; ADR-0034 (a token finds its place by the newline of its line); FR-COMP-034
 -- expect-build-error: main.ridgun:9:27 in variant 1 of the function 'mix': undefined function 'nope'
 

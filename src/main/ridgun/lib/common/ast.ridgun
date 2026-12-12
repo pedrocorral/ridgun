@@ -13,7 +13,7 @@ module :: ast
 -- valid only after a unary minus (-9223372036854775808 is the Int minimum).
 -- TokLine (the column of the first token of a line) lives only between the lexer and its layout pass; TokPipeInBlock is a `|` that starts options after
 -- the lines of a block (FR-COMP-041).
-type RToken = TokFn | TokOp | TokType | TokImport | TokWith | TokDo | TokHardware | TokOtherwise | TokMut | TokTrue | TokFalse | TokAnd | TokOr | TokXor | TokNot | TokIdent String | TokInt Int | TokReal String | TokStr String | TokFault RError | TokRawStr String | TokColonColon | TokColon | TokFatArrow | TokArrow | TokEquals | TokEqEq | TokNeq | TokGt | TokLt | TokGtEq | TokLtEq | TokPlus | TokMinus | TokStar | TokSlash | TokPercent | TokAt | TokPipe | TokPipeDot | TokDoublePipe | TokDoublePipeDot | TokLParen | TokRParen | TokLBracket | TokIdxLBracket | TokRBracket | TokComma | TokEllipsis | TokNewline RLinePlace | TokEof | TokBadInt String | TokIntMin String | TokLine Int | TokPipeInBlock
+type RToken = TokFn | TokOp | TokType | TokImport | TokWith | TokDo | TokHardware | TokOtherwise | TokMut | TokTrue | TokFalse | TokAnd | TokOr | TokXor | TokNot | TokIdent String | TokInt Int | TokReal String | TokStr String | TokFault RError | TokForm RForm | TokRawStr String | TokColonColon | TokColon | TokFatArrow | TokArrow | TokEquals | TokEqEq | TokNeq | TokGt | TokLt | TokGtEq | TokLtEq | TokPlus | TokMinus | TokStar | TokSlash | TokPercent | TokAt | TokPipe | TokPipeDot | TokDoublePipe | TokDoublePipeDot | TokLParen | TokRParen | TokLBracket | TokIdxLBracket | TokRBracket | TokComma | TokEllipsis | TokNewline RLinePlace | TokEof | TokBadInt String | TokIntMin String | TokLine Int | TokPipeInBlock
 
 -- The place of a line (ADR-0034), carried by the `TokNewline` that ends it: the file, and the line and
 -- column of each token of the line in order, the newline last (a token of a text of several lines has the
@@ -114,7 +114,12 @@ type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool 
 -- function, the tuple); `FIdemUnit k`, the result kept of idem function `k` (its body, the arguments);
 -- `FCpuUnit k`, the vector code of processor operation `k` or its portable function (the function, the
 -- arguments).
-type RForm = FLambda | FPipe | FChain | FGroup | FRecordUpdate | FFieldPut | FTypedTensor String | FTensorZeros | FTensorWith | FGtNew | FGtNoDefault String | FCharZero | FTensorClone | FRowSlice | FColSlice | FSetRow | FSetCol | FMapRows Bool | FMapCols Bool | FMapElems Bool | FFuse String | FTable | FWritesApart Int | FTensorsApart | FInto String | FIntoError String String | FMove | FLend | FTakeField String | FSlot Int | FMsgCopy Int | FU8Words | FUnpack2 | FIdemUnit Int | FCpuUnit Int | FAs String | FTupleTaken Int | FTupleItem Int
+-- The forms the expansion of `arch ::` writes into the tokens (FR-COMP-034, ADR-0017), carried by
+-- `TokForm` and read as nodes: `FCpuVariant arch feats by`, the first statement of a variant (its
+-- architecture, its features, its rows a turn); `FCpuInstr s`, the instruction `cpu s` of a variant (its
+-- operands). Up to 1.1.68 they were the names `__cpuvar__` and `__cpu__<s>`, told by their text in the
+-- checker, the lowering and the code of the variants.
+type RForm = FLambda | FPipe | FChain | FGroup | FRecordUpdate | FFieldPut | FTypedTensor String | FTensorZeros | FTensorWith | FGtNew | FGtNoDefault String | FCharZero | FTensorClone | FRowSlice | FColSlice | FSetRow | FSetCol | FMapRows Bool | FMapCols Bool | FMapElems Bool | FFuse String | FTable | FWritesApart Int | FTensorsApart | FInto String | FIntoError String String | FMove | FLend | FTakeField String | FSlot Int | FMsgCopy Int | FU8Words | FUnpack2 | FIdemUnit Int | FCpuUnit Int | FCpuVariant String String Int | FCpuInstr String | FAs String | FTupleTaken Int | FTupleItem Int
 
 -- The word a form is said by in a key of the compiler (a message site, `msg site key`): never a name of
 -- the program, so no key of a form is the key of a call.
@@ -154,6 +159,8 @@ fn :: form word RForm => String
       form word FUnpack2 =  "<unpack>"
       form word (FIdemUnit _) =  "<idem>"
       form word (FCpuUnit _) =  "<processor operation>"
+      form word (FCpuVariant a _ _) =  "<variant on " + a + ">"
+      form word (FCpuInstr s) =  "<cpu " + s + ">"
       form word (FAs t) =  "<as " + t + ">"
       form word (FTupleTaken n) =  "<taken as " + (int to str n) + ">"
       form word (FTupleItem k) =  "<item " + (int to str k) + ">"

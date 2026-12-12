@@ -1360,6 +1360,9 @@ fn :: parse atom base [RToken]           => RExpr [RToken]
       parse atom base ((TokRawStr s):rest) = (EStr s, rest)
       -- an error a rewriting of the tokens found (`arch ::`) is that error where it stands
       parse atom base ((TokFault f):rest) = (EError f, rest)
+      -- a form the expansion of `arch ::` wrote (`TokForm`): the node itself; an instruction takes its operands
+      -- in `parse app tail`
+      parse atom base ((TokForm k):rest) = (EForm k [], rest)
       parse atom base (TokTrue:rest)     =  (EBool True, rest)
       parse atom base (TokFalse:rest)    =  (EBool False, rest)
       parse atom base (TokOtherwise:rest) = (EVar "otherwise", rest)
@@ -1555,6 +1558,7 @@ fn :: is atom tok RToken        => Bool
       is atom tok TokNot        =  True
       is atom tok TokLParen     =  True
       is atom tok TokLBracket   =  True
+      is atom tok (TokForm _)   =  True
       is atom tok t             =  (name of token t) != ""
 
 -- ── Token Stream Helpers ────────────────────────────────────
@@ -1576,6 +1580,9 @@ fn :: parse atom list cont (RExpr, [RToken]) => [RExpr] [RToken]
       parse atom list cont (e, rest)         =
         more = parse atom list rest
         prepend expr e more
+
+fn :: form with operands RForm ([RExpr], [RToken]) => RExpr [RToken]
+      form with operands k (args, rest) =  (EForm k args, rest)
 
 fn :: parse atom list [RToken] => [RExpr] [RToken]
       parse atom list ts =
@@ -1622,6 +1629,9 @@ fn :: parse app tail (RExpr, [RToken]) => RExpr [RToken]
           | name == "agent" and (is tok sink rest) => check record update tail (finish fn or out call (EVar name) name (parse agent sink comma opts (parse atom list rest)))
           | starts an argument rest => check record update tail (finish fn or out call (EVar name) name (parse atom list rest))
           | otherwise => (EVar name, rest)
+      parse app tail ((EForm (FCpuInstr s) []), rest) =
+        | starts an argument rest => form with operands (FCpuInstr s) (parse atom list rest)
+        | otherwise => (EForm (FCpuInstr s) [], rest)
       parse app tail (first_e, rest) =
         | is record update start rest => parse record update first_e rest
         | starts an argument rest => check record update tail (finish chain or out first_e (parse atom list rest))
@@ -4084,7 +4094,7 @@ fn :: emit cpu variant body (String, String, Int, [RToken]) RToken Int Int [RTok
       emit cpu variant body (_, _, 0, body) nlq on_at _ acc =
         rev onto acc ([TokFault (Fault ErrType "" "a variant is written 'name args on <architecture> [by <n>] = body', the architecture one word (x64, arm64)"), TokInt 0, newline from nlq [on_at, on_at]] :: (cpu variant calls (skip newlines body) (body start body (on_at + 1)) [] []))
       emit cpu variant body (proc, feats, n, body) nlq on_at eq acc =
-        rev onto acc ([TokIdent "__cpuvar__", TokStr proc, TokStr feats, TokInt n, newline from nlq (repeat index (on_at + 1) 4)] :: (cpu variant calls (skip newlines body) (body start body (eq + 1)) [] []))
+        rev onto acc ([TokForm (FCpuVariant proc feats n), newline from nlq (repeat index (on_at + 1) 1)] :: (cpu variant calls (skip newlines body) (body start body (eq + 1)) [] []))
 
 -- After `on`: the architecture (one word: `x64`, `arm64`), `by n`, `=` and the body. The features
 -- are not written: they come from the instructions the body names (compiler.ridgun).
@@ -4170,7 +4180,7 @@ fn :: expand cpu op decl ([RToken], [RToken]) [RToken] => [RToken]
 -- in order, then that of the newline. A line the expansion copies keeps its newline. A line it
 -- writes from parts of lines gets a newline with the places of the tokens it stands for: `fn ::`
 -- those of `arch ::` (of the clause, for a variant, which is declared there), the tag of a variant
--- (`cpuvariant v1`) that of its `on`, the statement `__cpuvar__` that of the architecture. Up to 1.1.47 those lines ended with a newline made without
+-- (`cpuvariant v1`) that of its `on`, the form `FCpuVariant` that of the architecture. Up to 1.1.47 those lines ended with a newline made without
 -- places, and an error in an `arch ::` declaration had none ("type error in function 'twice'").
 -- The place of the token `i` of the line the newline ends ("" for a newline made without places): an
 -- error of a whole `arch ::` declaration is said at its `arch` (ADR-0035 rule 3).
@@ -4223,7 +4233,8 @@ fn :: body start [RToken] Int => Int
       body start ((TokNewline _):_) _ =  0
       body start _ k =  k
 
--- `cpu <instruction>` in a variant is one name, `__cpu__<instruction>`. The newline of its line loses
+-- `cpu <instruction>` in a variant is one token, the form `FCpuInstr <instruction>` (`TokForm`, read
+-- as the node with its operands; up to 1.1.68 the name `__cpu__<instruction>`). The newline of its line loses
 -- the place of the instruction, so every token keeps its own; `i` counts the tokens of the line that
 -- have a place (not the ends of options the layout pass writes, `|.` and `||.`).
 fn :: cpu variant calls [RToken] Int [Int] [RToken] => [RToken]
@@ -4231,7 +4242,7 @@ fn :: cpu variant calls [RToken] Int [Int] [RToken] => [RToken]
       cpu variant calls ((TokNewline (LinePlace f ps)):rest) _ dropped acc =
         cpu variant calls rest 0 [] (acc :: [TokNewline (LinePlace f (places without ps dropped 0 []))])
       cpu variant calls ((TokIdent "cpu"):(TokIdent s):rest) i dropped acc =
-        cpu variant calls rest (i + 2) (dropped :: [i + 1]) (acc :: [TokIdent ("__cpu__" + s)])
+        cpu variant calls rest (i + 2) (dropped :: [i + 1]) (acc :: [TokForm (FCpuInstr s)])
       cpu variant calls (TokPipeDot:rest) i dropped acc =  cpu variant calls rest i dropped (acc :: [TokPipeDot])
       cpu variant calls (TokDoublePipeDot:rest) i dropped acc =  cpu variant calls rest i dropped (acc :: [TokDoublePipeDot])
       cpu variant calls (t:rest) i dropped acc =  cpu variant calls rest (i + 1) dropped (acc :: [t])
@@ -4250,9 +4261,9 @@ fn :: places without [RPlace] [Int] Int [RPlace] => [RPlace]
 --     function, so every back end runs it;
 --   - for the k-th variant (`name pats on <architecture> [by n] = body`), a function
 --     `name cpuvariant v<k>` of the same types whose body starts with the statement
---     `__cpuvar__ "<architecture>" "" n`;
+--     `FCpuVariant <architecture> "" n` (a `TokForm`);
 --   - `name cpuvariant v0 => Int`, the number of variants: it marks `name` as a processor operation.
--- In a variant, `cpu <instruction>` is the call `__cpu__<instruction>`.
+-- In a variant, `cpu <instruction>` is the form `FCpuInstr <instruction>` applied to its operands.
 fn :: is cpu op start [RToken] => Bool
       is cpu op start ((TokIdent "arch"):TokColonColon:_) = True
       is cpu op start ((TokIdent "idem"):TokColonColon:_) = True

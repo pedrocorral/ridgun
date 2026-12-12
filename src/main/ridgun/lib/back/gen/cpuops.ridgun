@@ -100,7 +100,7 @@ fn :: cpu head proc (String, String, Int) => String
 
 -- The processor, the features and the number of groups of variant k of an operation.
 fn :: cpu variant head RFnDef => String String Int
-      cpu variant head (FnDef _ _ _ ((FnCase _ _ (EBlock ((StmtExpr (ECall "__cpuvar__" ((EStr proc):(EStr feats):(EInt by):[]))):_))):_)) =  (proc, feats, by)
+      cpu variant head (FnDef _ _ _ ((FnCase _ _ (EBlock ((StmtExpr (EForm (FCpuVariant proc feats by) [])):_))):_)) =  (proc, feats, by)
       cpu variant head _ =  ("", "", 0)
 
 fn :: cpu find fn (RNameMap RFnDef) String => RFnDef
@@ -132,9 +132,7 @@ fn :: cpu body instrs stmts [RStmt] [String] => [String]
       cpu body instrs stmts (_:ss) acc =  cpu body instrs stmts ss acc
 
 fn :: cpu body instrs RExpr [String] => [String]
-      cpu body instrs (ECall name args) acc =
-        | str starts with name "__cpu__" => cpu body instrs list args (cpu add unique acc (str slice name 7 (str len name)))
-        | otherwise => cpu body instrs list args acc
+      cpu body instrs (EForm (FCpuInstr s) args) acc =  cpu body instrs list args (cpu add unique acc s)
       cpu body instrs (EBlock stmts) acc =  cpu body instrs stmts stmts acc
       cpu body instrs e acc =  cpu body instrs list (expr kids e) acc
 
@@ -866,7 +864,7 @@ fn :: cpu stmts bound CpuCtx (RNameMap CpuVal) String [RStmt] (CpuVal, CpuGen) =
 
 fn :: cpu stmts CpuCtx (RNameMap CpuVal) [RStmt] CpuGen => CpuVal CpuGen
       cpu stmts _ _ [] st =  cpu bad st "group code without a result"
-      cpu stmts ctx env ((StmtExpr (ECall "__cpuvar__" _)):ss) st =  cpu stmts ctx env ss st
+      cpu stmts ctx env ((StmtExpr (EForm (FCpuVariant _ _ _) [])):ss) st =  cpu stmts ctx env ss st
       cpu stmts ctx env ((StmtExpr e):[]) st =  cpu expr ctx env e st
       cpu stmts ctx env ((StmtLet v e):ss) st =  cpu stmts bound ctx env v ss (cpu expr ctx env e st)
       cpu stmts ctx env ((StmtMut v e):ss) st =  cpu stmts bound ctx env v ss (cpu expr ctx env e st)
@@ -1096,10 +1094,10 @@ fn :: cpu instr args [CpuVal] => [String]
 
 fn :: cpu instruction call String [CpuVal] CpuGen => CpuVal CpuGen
       cpu instruction call name ((CvGrp lg n a):more) st =
-        | (cpu x64 name (str slice name 7 (str len name)) (n * (8 shl lg))) == "" =>
-          cpu bad st ("the instruction '" + (str slice name 7 (str len name)) + "' does not take a group of " + (int to str (n * (8 shl lg))) + " bits")
+        | (cpu x64 name name (n * (8 shl lg))) == "" =>
+          cpu bad st ("the instruction '" + name + "' does not take a group of " + (int to str (n * (8 shl lg))) + " bits")
         | otherwise =>
-          fname = "@llvm.x86." + (cpu x64 name (str slice name 7 (str len name)) (n * (8 shl lg)))
+          fname = "@llvm.x86." + (cpu x64 name name (n * (8 shl lg)))
           ty = cpu vec ty lg n
           st1 = cg decl st ("declare " + ty + " " + fname + "(" + (str join (cpu instr tys ([CvGrp lg n a] :: more)) ", ") + ")")
           st2 = cg def st1 ("call " + ty + " " + fname + "(" + (str join (cpu instr args ([CvGrp lg n a] :: more)) ", ") + ")")
@@ -1204,8 +1202,8 @@ fn :: cpu expr CpuCtx (RNameMap CpuVal) RExpr CpuGen => CpuVal CpuGen
       cpu expr ctx env (ECall "group_u32" ((EList xs):[])) st =  cpu literal 2 (cpu int list xs []) (list len xs) (cx_g ctx) st
       cpu expr ctx env (ECall "group_u64" ((EList xs):[])) st =  cpu literal 3 (cpu int list xs []) (list len xs) (cx_g ctx) st
       cpu expr ctx env (EForm FRowSlice ((EVar t):r:[])) st =  cpu row (cpu lookup env t) (cx_g ctx) (cpu expr ctx env r st)
+      cpu expr ctx env (EForm (FCpuInstr s) args) st =  cpu instruction s (cx_g ctx) (cx_by ctx) (cpu args ctx env args [] st)
       cpu expr ctx env (ECall name args) st =
-        | str starts with name "__cpu__" => cpu instruction name (cx_g ctx) (cx_by ctx) (cpu args ctx env args [] st)
         | name map has (cx_ops ctx) name => cpu call ctx name (cpu args ctx env args [] st)
         | otherwise => cpu bad st ("'" + name + "' is called in group code: only processor operations, 'group pick', 'group as', a group written with its numbers and the element-wise operators are")
       cpu expr _ _ _ st =  cpu bad st "an expression that is not group code"

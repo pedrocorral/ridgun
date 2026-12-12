@@ -102,7 +102,7 @@ fn :: builtin fn arity String => Int
 fn :: is builtin fn String => Bool
       is builtin fn name =  (builtin fn arity name) >= 0
 
--- A name the compiler makes, never written by a program (`__cpuvar__`): known by its spelling, a name
+-- A name the compiler makes, never written by a program: known by its spelling, a name
 -- between `:` and `:` or between `__` and `__`. The forms are nodes of their own (`EForm`, ADR-0043: those
 -- of the reading from 1.1.61, of tensors from 1.1.62, of the fused loops and the marks of the code from
 -- 1.1.64); this goes when the last such name has gone (FINDINGS E36).

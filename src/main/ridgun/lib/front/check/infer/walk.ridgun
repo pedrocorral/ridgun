@@ -230,6 +230,7 @@ fn :: walk call named String [IType] (String Int => IType) IWalk => IType IWalk
 fn :: walk form RForm ([IType], IWalk) => IType IWalk
       walk form FChain ((g:xs), w) =  apply type (g, w) xs
       walk form (FTupleTaken _) ((t:[]), w) =  (t, w)
+      walk form (FCpuInstr _) ((t:_), w) =  (t, w)
       walk form _ (_, w) =  wfresh w
 
 fn :: walk call global String [IType] (String Int => IType) (RNameMap [RFnCase]) IWalk => IType IWalk

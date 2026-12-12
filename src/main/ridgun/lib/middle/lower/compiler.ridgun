@@ -2082,7 +2082,7 @@ fn :: expr tensor raw kind RNativeEnv RExpr => String
       expr tensor raw kind _ (ECall "group_as_u32" _) =  "W"
       expr tensor raw kind env v =  v ->
         | EForm (FTypedTensor ty) _ and is u8 elem name ty => "B"
-        | ECall f (g:_) and str starts with f "__cpu__" => expr tensor raw kind env g
+        | EForm (FCpuInstr _) (g:_) => expr tensor raw kind env g
         | ECall f _ => env tensor raw kind env ("()" + f)
         | otherwise => "U"
 
@@ -3273,11 +3273,7 @@ fn :: lower chain RNativeEnv [RExpr] (RNameMap Bool) Int RNativeCode => RNativeC
       lower chain _ [] _ _ st =  form not lowered "an application with no value" st
 
 fn :: lower call expr RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode => RNativeCode
-      lower call expr env "__cpuvar__" _ bound_locals sp st =
-        lower expr env EUnit bound_locals sp st
-      -- a name that starts with `__cpu__` is none of the names of the clauses above
       lower call expr env fname args bound_locals sp st =  args ->
-        | first_e:_ and str starts with fname "__cpu__" => lower expr env first_e bound_locals sp st
         -- the operand that goes to another thread is copied in its mutable parts, in the way its type
         -- gives (ADR-0041), for every call the registry names (`thread call message`, FINDINGS E2); up
         -- to 1.1.34 the copy was written in the lowering of each of `agent`, `agent sink`, `send to`,
@@ -4084,6 +4080,10 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
         unpack_ins = unpack tuple ins sp (sp + 1) arity
         ins_list = [NStoreSlot sp, NMatchTuple sp arity, NJumpIfZero part_lbl] :: unpack_ins :: [NCallFn fid (sp + 1) arity, NJump done_lbl, NLabel part_lbl, NMoveSlot sp, NStoreSlot (sp + 1), NMakeList (sp + 1) 1, NStoreSlot (sp + 1), NLoadStrLit off slen, NStoreSlot sp, NMakeTuple sp 2, NLabel done_lbl]
         nc emit list st1 ins_list (sp + arity + 2)
+      -- a variant lowered as a function of the program (no vector code for the target): its first
+      -- statement gives nothing, an instruction gives its first operand (ADR-0017, the portable path)
+      lower expr env (EForm (FCpuVariant _ _ _) []) bound_locals sp st =  lower expr env EUnit bound_locals sp st
+      lower expr env (EForm (FCpuInstr _) (first_e:_)) bound_locals sp st =  lower expr env first_e bound_locals sp st
       lower expr env (EForm FTable (e:[])) bound_locals sp st =
         lower expr env e bound_locals sp st
       lower expr env (ECall "tensor_interleave" (l:[])) bound_locals sp st =

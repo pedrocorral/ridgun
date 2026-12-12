@@ -1948,6 +1948,11 @@ fn :: check case body ty RTcEnv (RType, [RTypeError]) RType String => [RTypeErro
         | (is unit type ret_ty) or (holds env b_ty ret_ty) or (is empty list return compat b_ty ret_ty) => b_errs
         | otherwise => b_errs :: [tc error fn_name ("body has type " + (rtype to str b_ty) + ", expected " + (rtype to str ret_ty))]
 
+-- The type of the first of some checked expressions (unknown for none), with the errors of all.
+fn :: first type of ([RType], [RTypeError]) => RType [RTypeError]
+      first type of ((t:_), errs) =  (t, errs)
+      first type of ([], errs) =  (TyUnknown, errs)
+
 fn :: check expr list [RExpr] String (RNameMap [RTypeBind]) RTcEnv => [RType] [RTypeError]
       check expr list [] _ _ _ = ([], [])
       check expr list (e:es) fn_name locals env =
@@ -3032,9 +3037,7 @@ fn :: check call target RTcEnv String [RType] [RTypeError] (Bool, RType) String 
       check call target env _ _ arg_errs (True, (TyUnknown)) _ =  (TyUnknown, arg_errs)
       check call target env callee _ arg_errs (True, _) fn_name =
         (TyUnknown, arg_errs :: [tc error fn_name ("'" + (declared name callee) + "' is not a function")])
-      check call target env "__cpuvar__" _ arg_errs (False, _) _ =  (TyUnit, arg_errs)
       check call target env callee v arg_errs (False, _) fn_name =  v ->
-        | first_ty:_ and str starts with callee "__cpu__" => (first_ty, arg_errs)
         | otherwise =>
           | callee == "sha256" or str starts with callee "sha256_" => (TyUnknown, arg_errs :: [tc error fn_name ("undefined function '" + callee + "': SHA-256 left the compiler in 1.0.56 and is in the crypto library ('import crypto')")])
           | (str contains callee "__U__") and (is builtin fn (decode literal underscores callee)) => (TyUnknown, arg_errs :: [tc error fn_name (written builtin message (decode literal underscores callee))])
@@ -3912,6 +3915,10 @@ fn :: check expr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError
           args_res = check expr list args fn_name locals env
           with thread errs callee args args_res fn_name locals env (with u8 call fact fn_name callee (with msg copy facts callee args args_res fn_name env (finish call check env callee args args_res fn_name locals env)))
       -- an application of a value (ADR-0031 rule 1, ADR-0043): the value takes the operands
+      -- the first statement of a variant says where it runs and gives nothing; an instruction gives a group
+      -- of the shape of its first operand (ADR-0017)
+      check expr (EForm (FCpuVariant _ _ _) []) _ _ _ =  (TyUnit, [])
+      check expr (EForm (FCpuInstr _) args) fn_name locals env =  first type of (check expr list args fn_name locals env)
       check expr (EForm FChain args) fn_name locals env =  (check expr list args fn_name locals env) ->
         | ((fn_ty:rest_tys), arg_errs) => check call target env (applied shown name args) rest_tys arg_errs (True, fn_ty) fn_name
         | (_, arg_errs) => (TyUnknown, arg_errs)
