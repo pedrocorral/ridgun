@@ -1,0 +1,13 @@
+-- @tests TS-COMP-013
+-- aspect: errors, context
+-- case: an output `Box Int Int`, with `type Box A`, is a `Box` written with two arguments: the build stops at the signature and says the form beside another type, `(Box Int) Int`; up to 1.1.51 it was a `Box` of two and the error came from the body
+-- source: FR-COMP-013 point 1 (the number of arguments); FR-COMP-008; FINDINGS A152
+-- expect-build-error: main.ridgun:9:1 in function 'two': the type 'Box' has 1 parameter and is written with 2 arguments: 'Box Int Int'; beside another type it is in parentheses: '(Box Int) Int'
+
+type Box A = Box A
+
+fn :: two Int => Box Int Int
+      two n =  (Box n, n)
+
+fn :: main => ()
+      main =  echo 1

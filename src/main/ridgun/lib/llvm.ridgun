@@ -1346,18 +1346,19 @@ fn :: llvm fuse defs [RNativeInstr] String => [String]
       llvm fuse defs progs rodata =
         ["declare i64 @rg_cpu_level()\ndeclare i64 @rg_fuse_open(i64, i64, ptr)\ndeclare i64 @rg_fuse_data(i64, i64)\ndeclare i64 @rg_fuse_last(i64, i64)\ndeclare i64 @rg_fuse_take(i64, i64, i64, i64, i64, i64, ptr)\ndeclare i64 @rg_fuse_into(i64, i64, i64, i64, i64)\ndeclare void @rg_fuse_shapes() noreturn\ndeclare void @rg_oob() noreturn\ndeclare i64 @rg_real(double)\ndeclare i64 @rg_raw_word(i64)\ndeclare void @rg_drop_slots(i64, i64)\ndeclare i8 @llvm.fshl.i8(i8, i8, i8)\ndeclare i8 @llvm.fshr.i8(i8, i8, i8)\ndeclare i16 @llvm.fshl.i16(i16, i16, i16)\ndeclare i16 @llvm.fshr.i16(i16, i16, i16)\ndeclare i32 @llvm.fshl.i32(i32, i32, i32)\n!7001 = distinct !{{}}\n!7002 = distinct !{{!7002, !{{!\"llvm.loop.parallel_accesses\", !7001}}}}\n\n"] :: (llvm fuse def list progs rodata [])
 
-fn :: llvm fuse progs next [RNativeFn] ([String], [RNativeInstr]) => [RNativeInstr]
+fn :: llvm fuse progs next [RNativeFn] ((RNameMap Bool), [RNativeInstr]) => [RNativeInstr]
       llvm fuse progs next fs (seen, acc) =  llvm fuse progs fs seen acc
 
-fn :: llvm fuse progs in [RNativeInstr] [String] [RNativeInstr] => [String] [RNativeInstr]
+fn :: llvm fuse progs in [RNativeInstr] (RNameMap Bool) [RNativeInstr] => (RNameMap Bool) [RNativeInstr]
       llvm fuse progs in [] seen acc =  (seen, acc)
       llvm fuse progs in (nativeinstr:rest) seen acc =  nativeinstr ->
-        | NFused kinds slot off len and not (list contains seen ("{off}_{kinds}")) => llvm fuse progs in rest (seen :: ["{off}_{kinds}"]) (acc :: [NFused kinds slot off len])
+        | NFused kinds slot off len and not (name set has seen ("{off}_{kinds}")) => llvm fuse progs in rest (name set add seen ("{off}_{kinds}")) (acc :: [NFused kinds slot off len])
         | otherwise => llvm fuse progs in rest seen acc
 
 -- The programs of a module: one function for each place in the read-only data and each set of
--- kinds. `seen` holds "<off>_<kinds>".
-fn :: llvm fuse progs [RNativeFn] [String] [RNativeInstr] => [RNativeInstr]
+-- kinds. `seen` is the set of "<off>_<kinds>" (ADR-0018 note of 1.1.51): up to 1.1.51 a list that
+-- each fused statement walked, so a module of n fused loops cost n x n.
+fn :: llvm fuse progs [RNativeFn] (RNameMap Bool) [RNativeInstr] => [RNativeInstr]
       llvm fuse progs [] _ acc =  acc
       llvm fuse progs ((NativeFn _ _ _ _ ins):fs) seen acc =
         llvm fuse progs next fs (llvm fuse progs in ins seen acc)
@@ -1390,7 +1391,7 @@ fn :: emit llvm ir RNativeProg String => String
         resc = llvm escape rodata rodata_str
         mod_hdr = (llvm module head llvm path target) + "@__rg_page0 = global {{ ptr, ptr, ptr, ptr }} {{ ptr @__rg_fn_{main_fid}, ptr @__rg_fn_{spawn_fid}, ptr @__rg_fn_{call2_fid}, ptr @__rg_fn_{binop_fid} }}, align 8\n@__rg_rodata = private unnamed_addr constant [{rlen} x i8] c\"{resc}\", align 16\n\n"
         fn_chunks = emit llvm fn list fns rlen []
-        fuse_chunks = llvm fuse defs (llvm fuse progs fns [] []) rodata_str
+        fuse_chunks = llvm fuse defs (llvm fuse progs fns NameMapEmpty []) rodata_str
         join str tree ([mod_hdr, join str tree (llvm inline helper lines), "\n", join str tree (llvm helper declaration lines), "\n"] :: fuse_chunks :: [cpu_ir, "\n"] :: fn_chunks :: ["!0 = !{{}}\n"])
 
 fn :: check host llc fd Int => Bool
@@ -1869,7 +1870,7 @@ fn :: write llvm ir files RNativeProg String String String => Int
         targets = llvm tail targets fns []
         ids = llvm stable ids fns NameMapEmpty NameMapEmpty
         recs = emit llvm fn records fns rlen rodata_str 256 ids (sort by ints targets targets) []
-        fuse_chunks = llvm fuse defs (llvm fuse progs fns [] []) rodata_str
+        fuse_chunks = llvm fuse defs (llvm fuse progs fns NameMapEmpty []) rodata_str
         triple = llvm module head llvm path target
         page0 = "@__rg_page0 = global {{ ptr, ptr, ptr, ptr }} {{ ptr @__rg_fn_{main_fid}, ptr @__rg_fn_{spawn_fid}, ptr @__rg_fn_{call2_fid}, ptr @__rg_fn_{binop_fid} }}, align 8\n"
         write llvm ir sized recs (llvm fn arity map fns ids NameMapEmpty) fuse_chunks cpu_ir triple page0 [main_fid, spawn_fid, call2_fid, binop_fid] rlen resc ll_path dir (llvm records size recs 0)

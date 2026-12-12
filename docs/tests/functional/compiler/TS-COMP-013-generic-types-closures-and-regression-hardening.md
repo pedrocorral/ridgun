@@ -8,6 +8,9 @@ automated_in:
   - src/test/ridgun/test core language.ridgun
   - src/test/ridgun/test lib and plugins.ridgun
   - src/test/ridgun/test names.ridgun
+  - tests/cases/adts/a_type_with_parameters_is_written_alone_or_with_all_its_arguments.ridgun
+  - tests/cases/adts/a_type_written_with_fewer_arguments_than_its_parameters_stops_at_its_declaration.ridgun
+  - tests/cases/adts/a_type_written_with_more_arguments_than_its_parameters_stops_at_its_signature.ridgun
   - tests/cases/agents/answers_reach_the_asker_with_send_and_ask_mixed.ridgun
   - tests/cases/agents/no_leak_50k_messages.ridgun
   - tests/runtime/run-build-time.sh
@@ -42,6 +45,7 @@ automated_in:
 - FR-COMP-013 AC-5 → not proven by an automated test of this TS: it asks that the tests exist and pass. `python3 tests/run.py`, which it names, is not the runner any more (`tests/run.ridgun` is).
 - beyond the criteria → `test lib and plugins.ridgun` section 7 proves the messages of point 2 of the Statement (parentheses, `(=> expr)`, types against values, several parameters against a tuple). `test core language.ridgun` proves point 6 for TL-001, TL-002, TL-003, RG-100, RG-103, WR-002, WR-003, WR-005, and the speed assertion of point 5 (WR-004).
 - beyond the criteria → point 5 of the Statement (the passes of the compiler take time in N log N, not in the square of the program; "verified by an automated compilation-speed assertion") has no criterion. `run-parse-time.sh` holds it for the phase "parse", `run-build-time.sh` and `run-lowering-size.sh` for the phase "lower to native code", each as "twice the program, at most 3 times the time". `test names.ridgun` holds the property the point asks of its trees (balanced; ADR-0018) for the map of names of `names.ridgun`. The checks of `run-build-time.sh` on a build in parts (ADR-0015) belong to no requirement.
+- `tests/cases/adts/a_type_written_with_more_arguments_than_its_parameters_stops_at_its_signature.ridgun`, `tests/cases/adts/a_type_written_with_fewer_arguments_than_its_parameters_stops_at_its_declaration.ridgun`, `tests/cases/adts/a_type_with_parameters_is_written_alone_or_with_all_its_arguments.ridgun` → FR-COMP-013 point 1, the number of arguments: more or fewer than the parameters stop the build at the declaration that writes them; alone, with all of them, as inputs grouped by the patterns, and as an output in parentheses beside another type, they build (FINDINGS A152).
 
 ## Not covered here (to avoid duplication)
 - Point 5, the cached runtime image in `/tmp`: no test. Point 6: WR-001 (the arity message), CH-001 (the parse error with file and function) and RG-104 (direct dependencies before nested ones) have no test in this TS.

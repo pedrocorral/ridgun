@@ -1,0 +1,45 @@
+-- @tests TS-COMP-013
+-- aspect: result, neighbours, targets
+-- case: the forms a type with parameters is written in build: with all its arguments, alone for any value of it, as an input of more types than patterns (`two Box Int Int` with two patterns is a `Box Int` and an `Int`), as an output beside another type in parentheses, nested in a list and in itself, and the built-in `Maybe` and `Result`
+-- source: FR-COMP-013 point 1 (the number of arguments); FR-COMP-008; FINDINGS A152
+-- expect-output:
+--   2
+--   4 1
+--   7
+--   3 5
+
+type Box A = Box A
+
+type Pair A B = Two A B
+
+fn :: two Box Int Int => Int
+      two (Box a) n =  a + n - 1
+
+fn :: pair Int => (Box Int) Int
+      pair n =  (Box n, 1)
+
+fn :: count Box => Int
+      count _ =  1
+
+fn :: inner [Box (Box Int)] => Int
+      inner [] =  0
+      inner ((Box (Box x)):rest) =  x + (inner rest)
+
+fn :: first Pair Int String => Int
+      first (Two a _) =  a
+
+fn :: got Maybe Int => Int
+      got (Some x) =  x
+      got Nothing =  0
+
+fn :: ok of Result Int String => Int
+      ok of (Ok x) =  x
+      ok of (Err _) =  0
+
+fn :: main => ()
+      main =
+        echo (two (Box 1) 2)
+        b, n = pair 4
+        echo (inner [Box b]) (count b)
+        echo ((inner [Box (Box 3), Box (Box 4)]) + 0)
+        echo (first (Two 3 "a")) ((got (Some 2)) + (ok of (Ok 3)))
