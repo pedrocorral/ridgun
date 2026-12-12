@@ -372,8 +372,13 @@ entry:
 run:
   %cell = phi i64 [ %first, %entry ], [ %next, %got ]
   %r = call i64 @rg_job_run(i64 %cell)
-  call void @rg_job_done(i64 %cell, i64 %r)
+  ; idle before the waiter of the job wakes: a caller that asks again at once
+  ; finds this worker (`rg_job_post`) and starts no other thread. A job posted
+  ; meanwhile waits in the box and runs when `wait` sees its flag. Up to 1.1.54
+  ; the worker was marked idle after, and an agent asked in a loop started two
+  ; or three threads (FINDINGS A159).
   store atomic i32 1, ptr %stp release, align 4
+  call void @rg_job_done(i64 %cell, i64 %r)
   br label %wait
 wait:
   %fl = load atomic i32, ptr %flp acquire, align 4

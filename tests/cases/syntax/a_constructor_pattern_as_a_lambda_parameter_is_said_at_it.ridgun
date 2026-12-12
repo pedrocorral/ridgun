@@ -1,0 +1,10 @@
+-- @tests TS-COMP-013
+-- aspect: errors
+-- case: `((Some x) => x + 1)` is a lambda by its `=>`, and its parameter is a pattern a lambda does not take: the error is at the parameter and says to write alternatives; up to 1.1.54 it said "the '(' is not closed" at the `(` after `echo`, which is closed
+-- source: FR-COMP-013 (a lambda is known by its `=>`), ADR-0040 point 1; FINDINGS A154
+-- expect-build-error: main.ridgun:10:23: a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | _ => ...)'
+
+fn :: main => ()
+      main =
+        xs = [Some 1, Nothing]
+        echo (xs map ((Some x) => x + 1))

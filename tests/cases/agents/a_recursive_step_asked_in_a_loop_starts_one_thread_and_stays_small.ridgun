@@ -1,0 +1,22 @@
+-- @tests TS-COMP-009
+-- aspect: memory, speed, targets
+-- case: 50 000 asks to an agent whose step is recursive (so it runs on a worker) stay under 12 MB and 2 s: the worker is idle before the asker wakes, so the next ask finds it and no other thread starts; a stack and the heap of a thread make resident only the pages they touch; up to 1.1.54 the loop started three threads and the peak was 20 to 24 MB on llvm and x86_64-elf alike (5.4 MB with 1.1.55)
+-- source: FR-COMP-009 AC-5 (the worker pool), FR-COMP-002 (memory); FINDINGS A159
+-- max-rss-mb: 12
+-- max-ms: 2000
+-- expect-output:
+--   300000
+
+fn :: total [Int] => Int
+      total [] =  0
+      total (x:rest) =  x + (total rest)
+
+fn :: asks (Agent [Int] Int) Int Int => Int
+      asks _ 0 acc =  acc
+      asks a n acc =  asks a (n - 1) (acc + (ask [1, 2, 3] to a))
+
+fn :: main => ()
+      main =
+        a = agent (total)
+        echo (asks a 50000 0)
+        stop a

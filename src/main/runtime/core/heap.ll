@@ -140,6 +140,14 @@ define internal i64 @rg_block_size(i64 %c) alwaysinline {
 @rg_runs_empty = internal global [72 x i64] zeroinitializer, align 64
 @rg_run_tail = internal global [72 x i64] zeroinitializer, align 64
 @rg_run_tail_end = internal global [72 x i64] zeroinitializer, align 64
+; The runs of the last chunk not handed out yet: [fresh, fresh end). A run's
+; header is written when the run is first taken (`rg_small_next_run`), so the
+; heap touches no page it has not handed out. Up to 1.1.54 every run of a new
+; chunk got its header at once: one word in each MiB, and with transparent
+; huge pages each touched 2 MiB became resident (a program that allocated a
+; few blocks peaked at 6.3 MB, now 0.2 MB; FINDINGS A159).
+@rg_run_fresh = internal global [72 x i64] zeroinitializer, align 64
+@rg_run_fresh_end = internal global [72 x i64] zeroinitializer, align 64
 @rg_small_reserved = internal global [72 x i64] zeroinitializer, align 64
 ; The last 64 blocks freed of each small class, for each slot: a block freed is
 ; kept here first and given again from here, the newest first, so a value that
@@ -171,7 +179,8 @@ ok:
 }
 
 ; New runs for a slot: 5 MiB from the PAL, joined to what was left of the
-; chunk before when it is next to it; every whole MiB inside is a run.
+; chunk before when it is next to it; every whole MiB inside is a run, taken
+; one at a time from the fresh range (`rg_small_next_run`).
 define internal void @rg_small_grow(i64 %s) noinline {
 entry:
   %sl = shl i64 %s, 3
@@ -193,40 +202,14 @@ got:
   %a = and i64 %up, -1048576
   %room = sub i64 %end, %a
   %n = lshr i64 %room, 20
-  %allp = getelementptr inbounds [72 x i64], ptr @rg_runs_all, i64 0, i64 %sl
-  %empp = getelementptr inbounds [72 x i64], ptr @rg_runs_empty, i64 0, i64 %sl
-  br label %loop
-loop:
-  %i = phi i64 [ 0, %got ], [ %i1, %body ]
-  %more = icmp ult i64 %i, %n
-  br i1 %more, label %body, label %done
-body:
-  %off = shl i64 %i, 20
-  %r = add i64 %a, %off
-  %rp = inttoptr i64 %r to ptr
-  store i64 0, ptr %rp, align 8
-  %f1 = getelementptr inbounds i64, ptr %rp, i64 1
-  store i64 0, ptr %f1, align 8
-  %f2 = getelementptr inbounds i64, ptr %rp, i64 2
-  store i64 0, ptr %f2, align 8
-  %f3 = getelementptr inbounds i64, ptr %rp, i64 3
-  store i64 2, ptr %f3, align 8
-  %f4 = getelementptr inbounds i64, ptr %rp, i64 4
-  store i64 %s, ptr %f4, align 8
-  %all = load i64, ptr %allp, align 8
-  %f5 = getelementptr inbounds i64, ptr %rp, i64 5
-  store i64 %all, ptr %f5, align 8
-  store i64 %r, ptr %allp, align 8
-  %emp = load i64, ptr %empp, align 8
-  %f6 = getelementptr inbounds i64, ptr %rp, i64 6
-  store i64 %emp, ptr %f6, align 8
-  store i64 %r, ptr %empp, align 8
-  %f7 = getelementptr inbounds i64, ptr %rp, i64 7
-  store i64 0, ptr %f7, align 8
-  %i1 = add i64 %i, 1
-  br label %loop
-done:
   %used = shl i64 %n, 20
+  %fend = add i64 %a, %used
+  %frp = getelementptr inbounds [72 x i64], ptr @rg_run_fresh, i64 0, i64 %sl
+  %fep = getelementptr inbounds [72 x i64], ptr @rg_run_fresh_end, i64 0, i64 %sl
+  store i64 %a, ptr %frp, align 8
+  store i64 %fend, ptr %fep, align 8
+  br label %done
+done:
   %rest = add i64 %a, %used
   store i64 %rest, ptr %tsp, align 8
   store i64 %end, ptr %tep, align 8
@@ -306,7 +289,31 @@ leave:
 empties:
   %e = load i64, ptr %empp, align 8
   %noe = icmp eq i64 %e, 0
-  br i1 %noe, label %scan, label %pop
+  br i1 %noe, label %fresh, label %pop
+fresh:
+  %frp = getelementptr inbounds [72 x i64], ptr @rg_run_fresh, i64 0, i64 %sl
+  %fep = getelementptr inbounds [72 x i64], ptr @rg_run_fresh_end, i64 0, i64 %sl
+  %fr = load i64, ptr %frp, align 8
+  %fe = load i64, ptr %fep, align 8
+  %fr1 = add i64 %fr, 1048576
+  %fits = icmp ule i64 %fr1, %fe
+  %frnz = icmp ne i64 %fr, 0
+  %canfr = and i1 %fits, %frnz
+  br i1 %canfr, label %carve, label %scan
+carve:
+  store i64 %fr1, ptr %frp, align 8
+  %cvp = inttoptr i64 %fr to ptr
+  %cv4 = getelementptr inbounds i64, ptr %cvp, i64 4
+  store i64 %s, ptr %cv4, align 8
+  %cvall = load i64, ptr %allp, align 8
+  %cv5 = getelementptr inbounds i64, ptr %cvp, i64 5
+  store i64 %cvall, ptr %cv5, align 8
+  store i64 %fr, ptr %allp, align 8
+  %cv6 = getelementptr inbounds i64, ptr %cvp, i64 6
+  store i64 0, ptr %cv6, align 8
+  %cv7 = getelementptr inbounds i64, ptr %cvp, i64 7
+  store i64 0, ptr %cv7, align 8
+  br label %install
 pop:
   %ep = inttoptr i64 %e to ptr
   %enp = getelementptr inbounds i64, ptr %ep, i64 6
@@ -417,7 +424,7 @@ sweepnext:
   %wn = load i64, ptr %wnp, align 8
   br label %sweeploop
 install:
-  %x = phi i64 [ %e, %pop ], [ %r, %scanlook ]
+  %x = phi i64 [ %e, %pop ], [ %r, %scanlook ], [ %fr, %carve ]
   %xp = inttoptr i64 %x to ptr
   store i64 0, ptr %xp, align 8
   %x1 = getelementptr inbounds i64, ptr %xp, i64 1

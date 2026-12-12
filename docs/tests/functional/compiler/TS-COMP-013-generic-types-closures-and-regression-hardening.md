@@ -5,6 +5,10 @@ level: functional
 covers: [FR-COMP-013]
 status: automated
 automated_in:
+  - tests/cases/syntax/a_constructor_pattern_as_a_lambda_parameter_is_said_at_it.ridgun
+  - tests/cases/syntax/a_lambda_head_without_parentheses_is_said_whatever_its_parameters.ridgun
+  - tests/cases/syntax/after_a_parameter_a_lambda_does_not_take_the_reading_goes_on.ridgun
+  - tests/cases/functions/lambdas_of_names_tuples_and_no_parameter_read_as_before.ridgun
   - src/test/ridgun/test core language.ridgun
   - src/test/ridgun/test lib and plugins.ridgun
   - src/test/ridgun/test names.ridgun
@@ -38,6 +42,7 @@ automated_in:
 | `tests/runtime/run-parse-time.sh` | Four shapes at a size N and 2N (a family of functions that start with the same word; N import lines; N types in 20 modules; long names that differ only in the middle): the phase "parse" of the larger takes at most 3 times the smaller plus 300 ms, and each program prints the right number. A fifth shape, functions that go through the parts of the type checker joined in 1.1.7 (FR-COMP-038 AC 17), is measured on the phase "typecheck and analysis" with the same bound, and on the peak memory of the compiler (at most 3 times plus 100 MB). A sixth shape reaches the functions of N modules through a module that offers them with `export` (1.1.8), and a seventh is N functions whose alternatives end with an alternative that takes every value, followed by an outer alternative (FR-COMP-038 AC 18, 1.1.9): both on the phase "parse" and on the peak memory, with the same bounds. |
 
 ## Expected results (map to acceptance criteria)
+- Statement point 2, a lambda is known by its `=>` (1.1.55, FINDINGS A154) → `a_constructor_pattern_as_a_lambda_parameter_is_said_at_it` and `after_a_parameter_a_lambda_does_not_take_the_reading_goes_on` (errors, context: the error is at the parameter, for a constructor pattern, a literal, a type name and a list, and the reading goes on after each lambda), `a_lambda_head_without_parentheses_is_said_whatever_its_parameters` (errors: `f = Some x => x + 1` gives the error of the parentheses), `lambdas_of_names_tuples_and_no_parameter_read_as_before` (result, neighbours: tuples with and without a comma, `_`, two parameters, `(=> e)`, alternatives, a tuple and a group of an expression). `test lib and plugins.ridgun` section 7 checks `(Int => Int)` in an expression against the new message; no runner of the gate runs that file.
 - FR-COMP-013 AC-1 → `test core language.ridgun` (a generic sum type and a generic record, each with two instances in one program; the names are `GenericResult` and `GenericPage`). An update with `with` on a generic record is not in the suite.
 - FR-COMP-013 AC-2 → partly: `test core language.ridgun` proves lambdas that capture an `Int` and a `String` in `map`, `filter`, `fold` and functions of the program. A captured record is not proven. "Without memory leaks" is not proven for lambdas (the suite `test parallel and tensors.ridgun`, no marker of this TS, counts live blocks around partial applications only).
 - FR-COMP-013 AC-3 → partly: `no_leak_50k_messages.ridgun` proves 50 000 round trips inside 16 MB, with `Int` messages and a stateless agent of one parameter. Text and record messages, a stateful agent (`S M => S R`) and an agent of two arguments under the same bound are not proven. `answers_reach_the_asker_with_send_and_ask_mixed.ridgun` proves `try receive from` with `Some` / `Nothing` and no `type Maybe` in the program.

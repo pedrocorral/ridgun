@@ -15,6 +15,7 @@
 ; ============================================================
 
 declare i64 @__rg_pal_alloc_chunk(i64)
+declare i64 @__rg_pal_sparse(i64, i64)
 declare i64 @__rg_pal_thread_spawn(i64, i64, i64)
 declare i64 @__rg_pal_futex_wait(i64, i64, i64)
 declare i64 @__rg_pal_futex_wake(i64, i64)
@@ -201,6 +202,7 @@ region:
 nomem:
   ret i64 -12
 publish:
+  %msp = call i64 @__rg_pal_sparse(i64 %m, i64 536870912)
   %cx = cmpxchg ptr @rg_pool_base, i64 0, i64 %m seq_cst seq_cst
   br label %claim
 claim:

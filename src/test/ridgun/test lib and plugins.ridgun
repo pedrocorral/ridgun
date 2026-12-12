@@ -480,7 +480,7 @@ fn :: main => ()
         write file lam_bad_type_expr "fn :: main => ()\n      main =\n        echo ([1, 2, 3] map (Int => Int))\n"
         rc_lam_type_expr = shell exec ("\"" + ridgunc_bin + "\" check " + lam_bad_type_expr + " > target/test_lib_work/lam_type_expr.txt 2>&1")
         assert true (rc_lam_type_expr != 0)
-        assert ok (str contains (read file "target/test_lib_work/lam_type_expr.txt") "type signature '(Type => Type)' cannot be used as an expression")
+        assert ok (str contains (read file "target/test_lib_work/lam_type_expr.txt") "a function type '(A => B)' is written in a signature")
         lam_bad_val_type = "target/test_lib_work/lam_bad_val_type.ridgun"
         write file lam_bad_val_type "fn :: run handler (conn => conn) Int => Int\n      run handler f x = f x\nfn :: main => ()\n      main = echo 1\n"
         rc_lam_val_type = shell exec ("\"" + ridgunc_bin + "\" check " + lam_bad_val_type + " > target/test_lib_work/lam_val_type.txt 2>&1")

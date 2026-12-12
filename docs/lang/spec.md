@@ -765,7 +765,7 @@ fn :: add offset Int [Int] => [Int]
 
 Five canonical rules govern anonymous functions:
 
-1. **Mandatory parentheses**: Every lambda must be enclosed in parentheses `(... => ...)`. Unparenthesized `x => expr` (such as `f = x => x + 1`) is a compile-time error (`lambda expression must be enclosed in parentheses: '(x => expr)'`).
+1. **Mandatory parentheses**: Every lambda must be enclosed in parentheses `(... => ...)`. Unparenthesized `x => expr` (such as `f = x => x + 1`) is a compile-time error (`lambda expression must be enclosed in parentheses: '(x => expr)'`). A group is a lambda by its `=>`: its parameters are names, `_` and tuples of names, and any other parameter (`((Some x) => x)`, `(0 => 1)`) is a syntax error at it; to choose on a value, write alternatives `(| Some x => x | None => 0)` (FR-COMP-013, ADR-0040).
 2. **Zero-parameter lambdas (`(=> expr)`)**: Ridgun forbids `()` before `=>` in function signatures (`fn :: main => ()`). Consistently, a zero-parameter lambda is written `(=> expr)` (invoked as `thunk ()`), and its type in signatures is `(=> Type)`. Writing `(() => expr)` or `(() => Type)` is a compile-time error.
 3. **Multiple parameters vs. tuple destructuring (`(a b => expr)` vs. `((a b) => expr)`)**: `(a b => expr)` is a 2-parameter lambda (such as `fold (acc x => acc + x) 0 xs`), whereas `((a b) => expr)` is a 1-parameter lambda that destructures a tuple (`map ((a b) => a + b) [(1, 2), (3, 4)]`). Mixing them up produces a dedicated type error explaining the difference.
 4. **Multi-line lambda bodies**: When `=>` is at the end of the line, the indented block underneath forms a multi-statement (or `|` guard) body closed by `)`:

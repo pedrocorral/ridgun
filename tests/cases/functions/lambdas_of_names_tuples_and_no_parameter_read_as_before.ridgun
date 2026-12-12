@@ -1,0 +1,26 @@
+-- @tests TS-COMP-013
+-- aspect: result, neighbours
+-- case: the lambdas a program writes are read as before the lambda was known by its `=>`: a tuple with a comma and without, `_`, two parameters, no parameter; alternatives, a tuple and a group of an expression in parentheses are no lambda
+-- source: FR-COMP-013 (a lambda is known by its `=>`); FINDINGS A154
+-- expect-output:
+--   [3, 7]
+--   [2, 12]
+--   [7, 7]
+--   6
+--   5
+--   [1, 0]
+--   (1, 2)
+--   14
+
+fn :: main => ()
+      main =
+        xs = [(1, 2), (3, 4)]
+        echo (xs map ((a, b) => a + b))
+        echo (xs map ((a b) => a * b))
+        echo ([1, 2] map (_ => 7))
+        echo (fold [1, 2, 3] (acc x => acc + x) 0)
+        t = (=> 5)
+        echo (t ())
+        echo ([Some 1, Nothing] map (| Some x => x | Nothing => 0))
+        echo ((1, 2))
+        echo ((3 + 4) * 2)

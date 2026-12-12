@@ -1,0 +1,11 @@
+-- @tests TS-COMP-013
+-- aspect: errors, context
+-- case: three lambdas with parameters a lambda does not take (a literal, a type name, a list) on three lines: each is said at its parameter, so the reading went on after each lambda; the last one is checked here
+-- source: FR-COMP-013 (a lambda is known by its `=>`); FINDINGS A154
+-- expect-build-error: main.ridgun:10:27: a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1)
+
+fn :: main => ()
+      main =
+        echo ([1, 2] map (0 => 1))
+        echo ([1, 2] map (Conn => Conn))
+        echo ([[1]] map ([a] => a))

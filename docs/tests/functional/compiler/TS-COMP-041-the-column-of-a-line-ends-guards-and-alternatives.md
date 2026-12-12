@@ -5,6 +5,7 @@ level: functional
 covers: [FR-COMP-041]
 status: automated
 automated_in:
+  - tests/cases/syntax/a_group_that_does_not_close_is_said_at_its_own_opener.ridgun
   - tests/cases/layout/the_column_of_a_line_ends_guards_and_alternatives.ridgun
   - tests/cases/layout/options_indented_with_tabs_end_where_the_column_says.ridgun
   - tests/cases/layout/options_ended_by_the_column_keep_their_memory.ridgun
@@ -35,6 +36,7 @@ automated_in:
 | `syntax/a_group_closed_by_another_closer_does_not_build`, `syntax/a_pattern_group_left_open_does_not_build`, `syntax/a_type_group_left_open_does_not_build`, `syntax/a_tensor_type_with_a_word_it_does_not_take_does_not_build` | AC 9 (errors, context) | `(1 + 2]` names the `]`; a pattern `(Some n =` names the `=`; a type `(Maybe Int => Int` in a signature, and a tensor type with a `+`, stop at their opener; one error each |
 | `syntax/groups_that_go_on_where_their_expression_does_build` | AC 4, 9 (result, neighbours, targets) | groups that go on after an operator, after `=>` with a block, before a `->` line and before `\|` lines; lists, tuples, a list of lists; tuple, cons and constructor patterns in parentheses; a tensor type and a tensor pattern; a function type in a signature: every value printed on both back ends |
 | `tests/runtime/run-parse-time.sh` (19) | AC 9 (speed, memory, result) | 1000 and 2000 functions with groups in their signatures, patterns and bodies: the phase "parse" of 2000 at most 3 times that of 1000 plus 300 ms, the memory as in 5, the total printed (1.1.47: 1613 and 807 ms, as 1.1.46) |
+| `syntax/a_group_that_does_not_close_is_said_at_its_own_opener` | AC 9 (errors, context) | in `echo (id (1 + 2]))` the error is at the inner `(` and names the `]`; the outer `(` closes as written (1.1.55, FINDINGS A154: up to 1.1.54 the outer `(` was said, with "the line ends before its ')'") |
 | `syntax/a_token_that_starts_no_expression_does_not_build` | AC 10 (errors, context) | `x = ]` is one error at the `]`, and the error list ends after it (1.1.49, FINDINGS A147) |
 | `syntax/a_missing_item_of_a_list_is_said_once_at_its_comma` | AC 10 (errors, neighbours) | `[1, , 2]` is one error at the second comma; the comma is left to the list, which closes |
 | `syntax/a_token_that_starts_no_type_does_not_build`, `syntax/a_result_type_that_is_a_number_does_not_build`, `syntax/a_signature_without_its_result_does_not_build` | AC 10 (errors, context) | a comma for a parameter type, a number for the result, the end of the line after `=>` |

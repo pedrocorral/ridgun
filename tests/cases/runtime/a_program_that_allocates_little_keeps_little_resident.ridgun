@@ -1,0 +1,19 @@
+-- @tests TS-COMP-009
+-- aspect: memory
+-- case: a program without agents that allocates a few small blocks stays under 4 MB resident: the header of a run of the heap is written when the run is first taken, not for every run of a new chunk; up to 1.1.54 each of the five runs of a chunk got its header at once and the peak was 6.3 MB (0.2 MB with 1.1.55)
+-- source: FR-COMP-002 (memory); FINDINGS A159
+-- max-rss-mb: 4
+-- expect-output:
+--   300000
+
+fn :: total [Int] => Int
+      total [] =  0
+      total (x:rest) =  x + (total rest)
+
+fn :: loop Int Int => Int
+      loop 0 acc =  acc
+      loop n acc =  loop (n - 1) (acc + (total [1, 2, 3]))
+
+fn :: main => ()
+      main =
+        echo (loop 50000 0)

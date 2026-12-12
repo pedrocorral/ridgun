@@ -261,6 +261,50 @@ fn :: is paren lambda [RToken] Bool => Bool
         | t:rest and is keyword everywhere t => is paren lambda rest True
         | otherwise => False
 
+-- ── A lambda is known by its `=>`, not by its parameters (FINDINGS A154, ADR-0040 point 1) ──
+-- What comes before a `=>` at the level of the group, when it is a run of words, literals and groups
+-- with nothing else between them, is the parameters of a lambda; `parse lambda expr` reads them one
+-- by one, and a parameter it does not take (a constructor, a literal, a list) is a syntax error at
+-- that parameter. Up to 1.1.54 a group was a lambda only when every parameter was one it takes, so
+-- `xs map ((Some x) => x + 1)` was read as a group that holds an expression and the error named an
+-- outer `(` that was closed ("the line ends before its ')'"). A `,`, an operator or a `|` before the
+-- `=>` makes the group no lambda (a tuple, alternatives, a guard).
+fn :: is lambda head [RToken] Int Bool => Bool
+      is lambda head [] _ _ =  False
+      is lambda head (TokFatArrow:_) 0 has_p =  has_p
+      is lambda head ((TokNewline _):_) _ _ =  False
+      is lambda head (TokEof:_) _ _ =  False
+      is lambda head (TokLParen:rest) d _ =  is lambda head rest (d + 1) True
+      is lambda head (TokLBracket:rest) d _ =  is lambda head rest (d + 1) True
+      is lambda head (TokIdxLBracket:rest) d _ =  is lambda head rest (d + 1) True
+      is lambda head (TokRParen:rest) d has_p =  closes lambda head rest d has_p
+      is lambda head (TokRBracket:rest) d has_p =  closes lambda head rest d has_p
+      is lambda head (t:rest) d has_p =
+        | d > 0 => is lambda head rest d has_p
+        | is lambda param token t => is lambda head rest 0 True
+        | otherwise => False
+
+fn :: closes lambda head [RToken] Int Bool => Bool
+      closes lambda head _ 0 _ =  False
+      closes lambda head rest d has_p =  is lambda head rest (d - 1) has_p
+
+-- A token that may stand in the parameters of a lambda as written: a word, a literal, a `:` or a `-`
+-- of a pattern. Which of them a lambda takes is said by `parse lambda expr`.
+fn :: is lambda param token RToken => Bool
+      is lambda param token (TokIdent _) =  True
+      is lambda param token (TokInt _) =  True
+      is lambda param token (TokReal _) =  True
+      is lambda param token (TokStr _) =  True
+      is lambda param token (TokRawStr _) =  True
+      is lambda param token TokTrue =  True
+      is lambda param token TokFalse =  True
+      is lambda param token TokColon =  True
+      is lambda param token TokMinus =  True
+      is lambda param token t =  is keyword everywhere t
+
+fn :: lambda param message => String
+      lambda param message =  "a lambda takes names and tuples of names as its parameters, not a pattern (ADR-0040 point 1): to choose on a value, write alternatives '(| pattern => ... | _ => ...)'; a function type '(A => B)' is written in a signature"
+
 fn :: skip to rparen [RToken] Int => [RToken]
       skip to rparen [] _ = []
       skip to rparen (TokEof:rest) _ = [TokEof] :: rest
@@ -735,19 +779,40 @@ fn :: line end of [RToken] => [RToken]
       line end of [] =  []
       line end of (_:rest) =  line end of rest
 
--- An expression in a group, then its closer.
+-- An expression in a group, then its closer. When something else comes, the error is said at the opener,
+-- and the reading goes on after the group's own closer when it is on the line, so the groups around
+-- it close as written; an error the expression already is (a group inside it left open) is kept, since
+-- it names the first fault. Up to 1.1.54 the rest of the line went with the group, each group around
+-- it said "the line ends before its ')'", and only that message of the outermost was left
+-- (`echo (id (1 + 2]))`, FINDINGS A154).
 fn :: close expr group [RToken] (RExpr, [RToken]) => RExpr [RToken]
       close expr group opened (e, (t:rest)) =
         | closes group opened [t] => (e, rest)
-        | otherwise => (open group error opened ([t] :: rest), line end of ([t] :: rest))
-      close expr group opened (_, []) =  (open group error opened [], [])
+        | otherwise => (kept group error e (open group error opened ([t] :: rest)), after own closer opened ([t] :: rest) 0)
+      close expr group opened (e, []) =  (kept group error e (open group error opened []), [])
+
+fn :: kept group error RExpr RExpr => RExpr
+      kept group error (ECall "__syntax_error__" args) _ =  ECall "__syntax_error__" args
+      kept group error _ err =  err
+
+-- The tokens after the closer of the group `opened` at its own level, or the end of the line when the
+-- line does not close it.
+fn :: after own closer [RToken] [RToken] Int => [RToken]
+      after own closer _ ((TokNewline p):rest) _ =  [TokNewline p] :: rest
+      after own closer _ (TokEof:rest) _ =  [TokEof] :: rest
+      after own closer _ [] _ =  []
+      after own closer opened (t:rest) d =
+        | d == 0 and closes group opened [t] => rest
+        | t == TokLParen or t == TokLBracket or t == TokIdxLBracket => after own closer opened rest (d + 1)
+        | (t == TokRParen or t == TokRBracket) and d > 0 => after own closer opened rest (d - 1)
+        | otherwise => after own closer opened rest d
 
 -- The items of a group, then its closer; an error is one more item, which the checker says.
 fn :: close items [RToken] [RExpr] [RToken] => [RExpr] [RToken]
       close items [] es rest =  (es, rest)
       close items opened es (t:rest) =
         | closes group opened [t] => (es, rest)
-        | otherwise => (es :: [open group error opened ([t] :: rest)], line end of ([t] :: rest))
+        | otherwise => (es :: [open group error opened ([t] :: rest)], after own closer opened ([t] :: rest) 0)
       close items opened es [] =  (es :: [open group error opened []], [])
 
 -- The first item of a group: the end of the line right after its opener leaves the group open.
@@ -1192,28 +1257,30 @@ fn :: parse alternative list [RToken] => [RAlt] [RToken]
 fn :: parse alternatives [RToken] => RExpr [RToken]
       parse alternatives ts =  finish alternatives (parse alternative list ts)
 
-fn :: parse lambda tup step [RExpr] (Bool, [String], [RToken]) => RExpr [RToken]
-      parse lambda tup step params (True, tup_vars, after_tup) =
+fn :: parse lambda tup step [RExpr] [RToken] (Bool, [String], [RToken]) => RExpr [RToken]
+      parse lambda tup step params _ (True, tup_vars, after_tup) =
         parse lambda expr after_tup (params :: [EStr ("(" + (str join tup_vars ",") + ")")])
-      parse lambda tup step params (False, _, after_tup) =
-        parse lambda body params after_tup
+      parse lambda tup step _ at (False, _, _) =  bad lambda param at (skip to rparen (drop one at) 0)
+
+-- A parameter the lambda does not take: the error at it, and the reading goes on at the `)` of the lambda.
+fn :: bad lambda param [RToken] [RToken] => RExpr [RToken]
+      bad lambda param at after =  (syntax error at at lambda param message, to closing paren after 0)
+
+fn :: drop one [RToken] => [RToken]
+      drop one (_:rest) =  rest
+      drop one [] =  []
 
 fn :: parse lambda expr [RToken] [RExpr] => RExpr [RToken]
       parse lambda expr (TokFatArrow:rest) params =
         parse lambda body params rest
       parse lambda expr (TokLParen:rest) params =
-        parse lambda tup step params (scan lambda tuple params rest [])
+        parse lambda tup step params ([TokLParen] :: rest) (scan lambda tuple params rest [])
       parse lambda expr ts params =  ts ->
-        | t:rest and (name of token t) != "" => parse lambda expr rest (params :: [EStr (name of token t)])
+        | t:rest and (name of token t) != "" and is lambda param ident (name of token t) => parse lambda expr rest (params :: [EStr (name of token t)])
         | t:rest and is keyword everywhere t => (syntax error at ts (binder word message t "a parameter"), to closing paren rest 0)
+        | t:rest and is lambda param token t => bad lambda param ts rest
+        | t:rest and (t == TokLBracket or t == TokIdxLBracket) => bad lambda param ts rest
         | otherwise => parse lambda body params ts
-
-fn :: is paren type arrow [RToken] Bool => Bool
-      is paren type arrow (TokFatArrow:_) has_t = has_t
-      is paren type arrow (TokComma:rest) has_t = is paren type arrow rest has_t
-      is paren type arrow v _ =  v ->
-        | (TokIdent s):rest and is upper ident s => is paren type arrow rest True
-        | otherwise => False
 
 fn :: finish list lit ([RExpr], [RToken]) => RExpr [RToken]
       finish list lit (elems, rest)       =  (EList elems, rest)
@@ -1252,9 +1319,7 @@ fn :: parse atom base [RToken]           => RExpr [RToken]
       parse atom base (TokLParen:TokPipe:rest) =
         parse lambda paren ([TokLParen, TokPipe] :: rest) (parse alternatives ([TokPipe] :: rest))
       parse atom base (TokLParen:rest) =
-        | is paren lambda rest False => parse lambda paren ([TokLParen] :: rest) (parse lambda expr rest [])
-        | is paren type arrow rest False =>
-          (syntax error at ([TokLParen] :: rest) "type signature '(Type => Type)' cannot be used as an expression; lambda parameters must start with a lowercase letter", skip to rparen rest 0)
+        | is lambda head rest 0 False => parse lambda paren ([TokLParen] :: rest) (parse lambda expr rest [])
         | otherwise => parse paren expr ([TokLParen] :: rest) (parse group item ([TokLParen] :: rest) rest)
       parse atom base (TokLBracket:TokRBracket:rest) = (EList [], rest)
       parse atom base (TokLBracket:rest) =
@@ -2010,16 +2075,6 @@ fn :: parse let rhs newline [RToken] [RToken] => RExpr [RToken]
       parse let rhs newline orig_rest _ =
         check trailing comma and where (parse expr orig_rest)
 
-fn :: has unparenthesized fat arrow [RToken] => Bool
-      has unparenthesized fat arrow [] = False
-      has unparenthesized fat arrow ((TokNewline _):_) = False
-      has unparenthesized fat arrow (TokEof:_) = False
-      has unparenthesized fat arrow (TokLParen:_) = False
-      has unparenthesized fat arrow (TokFatArrow:_) = True
-      has unparenthesized fat arrow v =  v ->
-        | (TokIdent p):rest and is lambda param ident p => has unparenthesized fat arrow rest
-        | otherwise => False
-
 fn :: parse let rhs [RToken]          => RExpr [RToken]
       parse let rhs ((TokNewline _):rest) =
         clean = skip newlines rest
@@ -2029,7 +2084,9 @@ fn :: parse let rhs [RToken]          => RExpr [RToken]
       parse let rhs (TokDoublePipe:rest) =
         finish par pipe (parse par pipe branches ([TokDoublePipe] :: rest))
       parse let rhs ts =
-        | has unparenthesized fat arrow ts =>
+        -- a lambda as written, whatever its parameters: up to 1.1.54 only names were known, and
+        -- `f = Some x => x + 1` gave three errors about other things (FINDINGS A154)
+        | is lambda head ts 0 False =>
           (syntax error at ts "lambda expression must be enclosed in parentheses: '(x => expr)'", skip to newline ts)
         | otherwise =>
           check trailing comma and where (parse expr ts)

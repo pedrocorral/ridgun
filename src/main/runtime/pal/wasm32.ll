@@ -114,6 +114,11 @@ define i64 @__rg_pal_memory_end() {
 
 ; alloc chunk (bytes): a fresh zeroed region of at least `bytes` bytes, or 0
 ; when there is no memory left. On wasm32 it grows the memory at its end.
+; sparse (addr, len): WebAssembly has no pages to choose; nothing to do.
+define i64 @__rg_pal_sparse(i64 %addr, i64 %len) {
+  ret i64 0
+}
+
 define i64 @__rg_pal_alloc_chunk(i64 %bytes) {
 entry:
   %b = add i64 %bytes, 65535

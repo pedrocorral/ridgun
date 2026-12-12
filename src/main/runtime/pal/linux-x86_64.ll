@@ -119,6 +119,7 @@ ok:
   %stbad = icmp ult i64 %st, -4095
   br i1 %stbad, label %onstack, label %direct
 onstack:
+  %sts = call i64 @__rg_pal_sparse(i64 %st, i64 1073741824)
   %top = add i64 %st, 1073741824
   %r = call i64 @__rg_switch_stack(i64 %top, i64 ptrtoint (ptr @rg_run_program to i64), i64 %m)
   call void @__rg_pal_exit(i64 0)
@@ -163,6 +164,15 @@ define void @__rg_pal_exit(i64 %code) noreturn {
 define i64 @__rg_pal_memory_end() {
   %e = load i64, ptr @rg_heap_end, align 8
   ret i64 %e
+}
+
+; sparse (addr, len): a region the runtime touches here and there (a stack):
+; the system backs it with small pages. With transparent huge pages set to
+; `always`, each word written in a stack slot made 2 MiB resident (FINDINGS
+; A159). madvise(addr, len, MADV_NOHUGEPAGE); its result is not needed.
+define i64 @__rg_pal_sparse(i64 %addr, i64 %len) {
+  %r = call i64 @rg_sys(i64 28, i64 %addr, i64 %len, i64 15, i64 0, i64 0, i64 0)
+  ret i64 %r
 }
 
 ; alloc chunk (bytes): a fresh zeroed region of at least `bytes` bytes, or 0.

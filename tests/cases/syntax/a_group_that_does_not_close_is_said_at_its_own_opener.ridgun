@@ -1,0 +1,12 @@
+-- @tests TS-COMP-041
+-- aspect: errors, context
+-- case: in `echo (id (1 + 2]))` the inner `(` is closed by a `]`: the error is at the inner `(` and names the `]`, and the outer `(` closes as written; up to 1.1.54 the inner group took the rest of the line and the error was "the line ends before its ')'" at the outer `(`
+-- source: FR-COMP-041 point 10; FINDINGS A154
+-- expect-build-error: main.ridgun:12:18: the '(' is not closed: ']' comes before its ')'
+
+fn :: id Int => Int
+      id x =  x
+
+fn :: main => ()
+      main =
+        echo (id (1 + 2]))

@@ -5,6 +5,8 @@ level: functional
 covers: [FR-COMP-009]
 status: automated
 automated_in:
+  - tests/cases/agents/a_recursive_step_asked_in_a_loop_starts_one_thread_and_stays_small.ridgun
+  - tests/cases/runtime/a_program_that_allocates_little_keeps_little_resident.ridgun
   - src/test/ridgun/test core language.ridgun
   - tests/cases/agents/a_text_kept_as_the_state_of_an_agent_is_replaced_without_growth.ridgun
   - tests/cases/agents/agent_of_a_function_of_four_parameters.ridgun
@@ -65,6 +67,8 @@ automated_in:
 | `src/test/ridgun/test core language.ridgun` | Unit suite (run by `bin/stable test`), section "v0.9.30 Sink Agents": one channel given to three worker agents, `agent sink` with `agent state` and `agent dropped`, a sink agent declared with `idem ::`, and `ask` on an agent. |
 
 ## Expected results (map to acceptance criteria)
+- `tests/cases/agents/a_recursive_step_asked_in_a_loop_starts_one_thread_and_stays_small.ridgun` → FR-COMP-009 AC-5 (memory, speed, targets): 50 000 asks to an agent whose step is recursive stay under 12 MB and 2 s on llvm and x86_64-elf; the worker is idle before the asker wakes and the stacks make resident only what they touch (1.1.55, FINDINGS A159: 20 to 24 MB and three threads with 1.1.54). The count of threads is not read by the case; `strace -f` showed it once (3 with 1.1.54, 1 with 1.1.55).
+- `tests/cases/runtime/a_program_that_allocates_little_keeps_little_resident.ridgun` → ADR-0022 note of 1.1.55 (memory): a program without agents that allocates a few blocks stays under 4 MB (6.3 MB with 1.1.54). WebAssembly is not run: its peak does not follow the allocator (ADR-0022).
 - FR-COMP-009 AC-1 → `stateless_fifo.ridgun` (several messages to one stateless agent come back in FIFO order; a message of several arguments), `agent_of_a_function_of_four_parameters.ridgun` (a message of four arguments), `rg108_send_same_string_twice.ridgun` (two stateless agents, one message each).
 - FR-COMP-009 AC-2 → `stateful_and_ask.ridgun` (the two step forms `S M => S` and `S M => S R` keep their state across messages), `stateful_state_shaped_like_a_pair.ridgun` and `step_from_lambda_or_function_value.ridgun` (the form comes from the signature of the step, also for a lambda). `agent_replies_mixed_send_receive.ridgun`, `agent_replies_with_ask.ridgun` and `answers_reach_the_asker_with_send_and_ask_mixed.ridgun` prove right answers to many messages from several threads at once. Partly for "without memory leaks": `no_leak_50k_messages.ridgun` has the bound of 16 MB on a stateless agent; `a_text_kept_as_the_state_of_an_agent_is_replaced_without_growth.ridgun` has the bound of 60 MB on a stateful one.
 - FR-COMP-009 AC-3 → `try_receive_and_stop.ridgun` (`Nothing` when nothing is queued, `Some r` when ready, `stop`, `agent alive` from `True` to `False`), `try_receive_record.ridgun` (`Some r` when the reply is a record), `answers_reach_the_asker_with_send_and_ask_mixed.ridgun` (300 answers read with `try receive from`). "`stop` frees the state of the agent" is not checked.

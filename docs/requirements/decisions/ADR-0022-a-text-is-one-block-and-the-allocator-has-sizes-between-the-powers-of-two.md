@@ -149,3 +149,5 @@ Checks: the 24 cases of TS-VM-004 and every group of `tests/cases` on the three 
 - FR-VM-004 (new), TS-VM-004 (new).
 - ADR-0013 changes in two places when the steps are done: the sizes of the allocator, and the form of a text.
 - The answer to the team of Eterval gives these figures and says that a block of bytes with the places of the entries stays the right form for their store.
+
+**Note of 1.1.55 (FINDINGS A159): a run gets its header when it is first taken.** `rg_small_grow` keeps the runs of a new chunk as a fresh range (`rg_run_fresh`, `rg_run_fresh_end`), and `rg_small_next_run` takes the next one from there after the empty runs and before it scans the runs it holds; up to 1.1.54 every run of the chunk got its header at once. With transparent huge pages each header made 2 MiB resident: a program that allocated a few blocks peaked at 6.3 MB, now 0.2 MB. What does not change: the order in which runs are given (empty, fresh, then the scan and the allowance), the allowance of a slot (it counts the chunk when it is mapped), the sweep.
