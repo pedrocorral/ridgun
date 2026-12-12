@@ -8658,11 +8658,16 @@ fn :: declared path paths String => [String]
 -- The first candidate that has a text: its path and its text, ("", "") when none has. The loader of
 -- libraries needs both (a module is known by its file, ADR-0030 point 6); the text alone and the path
 -- alone are taken from it, so there is one reader of candidates.
+-- The first candidate that has a text: its path, written once (`normal path`: no `.` or `..` part,
+-- no `//`), and its text. Every file the loader finds comes through here, so a file has one spelling
+-- in the graph, in a bundle and in the errors, as it has one key (`path key`, ADR-0030 point 6). Up to
+-- 1.1.67 the path kept the folders the import went through, and a bundle wrote
+-- `./kit/base/../../kit/base/text_internals.ridgun` (RG-139).
 fn :: try read candidate [String] => String String
       try read candidate []     =  ("", "")
       try read candidate (p:ps) =  (read file p) ->
         | "" => try read candidate ps
-        | content => (p, content)
+        | content => (normal path p, content)
 
 fn :: found path (String, String) => String
       found path (p, _) =  p
@@ -8729,18 +8734,15 @@ fn :: has same dir rglib String String => Bool
         | is library spec spec => (found text (try read candidate (stem with exts (pdir + "/" + (strip module ext spec)) (library exts)))) != ""
         | otherwise => (found text (try read candidate (stem with exts (pdir + "/" + spec) (library exts)))) != ""
 
-fn :: child pdir step String String Int => String
-      child pdir step pdir s2 sl =
-        | sl <= 0 => pdir
-        | otherwise =>
-          pdir + "/" + (str slice s2 0 sl)
-
-fn :: child pdir for spec String String => String
-      child pdir for spec pdir spec =
-        s1 = strip module ext spec
-        s2 = norm spec path s1
-        sl = last slash idx s2 0 (str len s2) (0 - 1)
-        child pdir step pdir s2 sl
+-- The folder of a file: the folder of its path, where its imports are looked for from (ADR-0030
+-- point 6: beside the importer first). Up to 1.1.67 the folder of a file found by an import was the
+-- folder of the importer joined with the folders the spec writes (`child pdir for spec`): a file
+-- found under `lib/` by `import kit/base/slug` from `src/main/ridgun/main.ridgun` looked for its
+-- imports from `src/main/ridgun/kit/base`, a folder that is not its own, so its `import str` read the
+-- package `str`, while the same file built as the entry of its library read its sibling `str.ridgun`
+-- (RG-140: `stable check` passed, `stable build` failed).
+fn :: file folder String => String
+      file folder p =  rglib dir of p 0 (str len p) (0 - 1)
 
 -- `import pk.mod` where the folder `pk` has the module but is not declared: "pk", else "".
 fn :: hidden qualified package String Int => String
@@ -9379,7 +9381,7 @@ fn :: prelude file => RgFile
 fn :: load program String => [RgFile]
       load program path =  (read file path) ->
         | "" => []
-        | text => [prelude file] :: (graph order (loaded files (resolve pending (load file empty load path text (rglib dir of path 0 (str len path) (0 - 1)) False DefaultRoot))))
+        | text => [prelude file] :: (graph order (loaded files (resolve pending (load file empty load path text (file folder path) False DefaultRoot))))
 
 fn :: empty load => RgLoad
       empty load =  RgLoad [] NameMapEmpty NameMapEmpty NameMapEmpty []
@@ -9401,7 +9403,7 @@ fn :: add pending RgLoad RgPending => RgLoad
       add pending (RgLoad fs seen keys places later) o =  RgLoad fs seen keys places ([o] :: later)
 
 -- Reads one file: first the files its imports name that were not read, then the file itself. `pdir`
--- is the folder its imports are looked for from (`child pdir for spec`, as before 1.1.40); `dflt` its
+-- is the folder its imports are looked for from (`file folder`, the folder of its path); `dflt` its
 -- module when it has no `module ::` line (`RgDefaultMod`).
 fn :: load file RgLoad String String String Bool RgDefaultMod => RgLoad
       load file st path text pdir lib dflt =
@@ -9571,7 +9573,7 @@ fn :: order visit edges [RgEdge] (RNameMap [RgFile]) (RNameMap Bool) [RgFile] =>
 fn :: load found RgLoad String String String [RToken] (String, String, Bool) => RgLoad RgEdge
       load found st pdir spec alias line (_, "", _) =  (st, RgEdge spec alias "" (not found message pdir spec) line)
       load found st pdir spec alias line (p, text, lib) =
-        st1 = load if new st p text (child pdir for spec pdir spec) lib
+        st1 = load if new st p text (file folder p) lib
         first = default if empty (seen path st1 (path key p)) p
         (remember place st1 (import place key pdir spec) first, RgEdge spec alias first "" line)
 
@@ -9893,9 +9895,16 @@ fn :: v2 text String String Int Int Int String ((RNameMap String), [RgHeld]) => 
         v2 files folder s (pos + n + 1) len "" NameMapEmpty ([RgHeld path (str slice s pos (min int (pos + n) len)) [] hmap] :: acc)
 
 -- The text of a bundle of `-- RIDGUNLIB2` for the files no library brought (`program files`), each with
--- the imports that name another of them.
-fn :: bundle v2 text String [RgFile] => String
-      bundle v2 text header rgfs =  header + (str join (rgfs map (f => v2 section f (bundle paths rgfs NameMapEmpty))) "")
+-- the imports that name another of them, the library's own file (`root`, the file built) first, as
+-- the reader takes it (`load held files`: the bundle is known as its first file). The graph gives the
+-- files a file imports before it, so up to 1.1.67 the own file came last, and an app that imported
+-- the bundle saw the module of the file stored first (RG-139: `import kit` saw `text_internals`).
+-- Not chosen: a line naming the own file, which would change the format other bundles are read in.
+fn :: bundle v2 text String String [RgFile] => String
+      bundle v2 text header root rgfs =  header + (str join ((own file first root rgfs) map (f => v2 section f (bundle paths rgfs NameMapEmpty))) "")
+
+fn :: own file first String [RgFile] => [RgFile]
+      own file first root fs =  (fs filter (f => (path key (rg file path f)) == (path key root))) :: (fs filter (f => (path key (rg file path f)) != (path key root)))
 
 fn :: bundle paths [RgFile] (RNameMap Bool) => RNameMap Bool
       bundle paths [] acc =  acc

@@ -169,22 +169,22 @@ fn :: join summaries [String] => String
 -- `bundle v2 text`): the files no library brought, the file built first. Up to 1.1.39 it held the
 -- text of the library as the loader pasted it, with marker lines (`-- RIDGUNLIB1`), which the loader
 -- still reads.
-fn :: emit rglib payload RProgram [RgFile]  => String
-      emit rglib payload prog     own =
+fn :: emit rglib payload RProgram String [RgFile]  => String
+      emit rglib payload prog root own =
         prog -> count fn defs -> fn_count
         prog -> count type defs -> ty_count
         prog -> analyze rprogram -> join summaries -> summaries
-        bundle v2 text "-- RIDGUNLIB2\n-- SELF_HOSTED_COMPILER: ridgunc\n-- FUNCTIONS: {fn_count}\n-- TYPES: {ty_count}\n{summaries}" own
+        bundle v2 text "-- RIDGUNLIB2\n-- SELF_HOSTED_COMPILER: ridgunc\n-- FUNCTIONS: {fn_count}\n-- TYPES: {ty_count}\n{summaries}" root own
 
-fn :: emit rglib after check RProgram [RgFile] String [RTypeError] => Int
-      emit rglib after check prog own output_path [] =
+fn :: emit rglib after check RProgram String [RgFile] String [RTypeError] => Int
+      emit rglib after check prog root own output_path [] =
         | ((count fn defs prog) == 0) and ((count type defs prog) == 0) =>
           echo "[ridgunc build --lib] Error: no functions or types found in source"
           1
         | otherwise =>
-          prog -> emit rglib payload own -> write file output_path _
+          prog -> emit rglib payload root own -> write file output_path _
           0
-      emit rglib after check _ _ _ errs =
+      emit rglib after check _ _ _ _ errs =
         echo (format type errors errs)
         1
 
@@ -192,10 +192,10 @@ fn :: emit rglib file loaded String String [RgFile] => Int
       emit rglib file loaded input_path _ [] =
         echo "[ridgunc build --lib] Error: empty or missing source file: {input_path}"
         1
-      emit rglib file loaded _ output_path rgfs =
+      emit rglib file loaded input_path output_path rgfs =
         rgfs -> graph program placed -> typecheck program -> errs
         own = program files rgfs
-        emit rglib after check (graph program own) own output_path errs
+        emit rglib after check (graph program own) input_path own output_path errs
 
 fn :: emit rglib file String     String      => Int
       emit rglib file input_path output_path =  emit rglib file loaded input_path output_path (load program input_path)

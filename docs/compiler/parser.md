@@ -802,7 +802,7 @@ Finds the file of an import: file extensions, candidate paths for a local module
 | `with exts` | 8025 | Every stem with every extension, stem by stem: a nearer place wins over a farther one and, in one place, the first extension of the list wins. | Waits: `(paths of one stem) :: (rec)`. Depth = number of stems. |
 | `stem with exts` | 8019 | One stem with each extension. | Waits: `[s + e] :: (rec)`. |
 | `is prelude spec` | 6835 | True for `prelude`: `import prelude` names the prelude, which every program has already (FR-COMP-024), so it reads no file and does nothing. | Up to 1.1.22 this was `is core compiler mod`, a fixed list of the names of the files of the compiler, whose text was put into the root of the program; ADR-0027 ended it. |
-| `try read candidate` | 8325 | Reads each path in order (`read file`). Gives the first path whose text is not empty, with its text, or ("", ""). The one reader of candidates: the loader of libraries needs the file and its text (ADR-0030 point 6, 1.1.39), and `try read candidate paths` and `try find candidate path` take one of the two from it. | One file read for each path tried. |
+| `try read candidate` | 8666 | Reads each path in order (`read file`). Gives the first path whose text is not empty, written once (`normal path`: no `.` or `..` part; up to 1.1.67 as the candidate was written, FINDINGS A180), with its text, or ("", ""). The one reader of candidates: the loader of libraries needs the file and its text (ADR-0030 point 6, 1.1.39), and `try read candidate paths` and `try find candidate path` take one of the two from it. | One file read for each path tried. |
 | `found path` | 8331 | The path of a (path, text) that a finder gave. |  |
 | `found text` | 8334 | The text of a (path, text) that a finder gave. |  |
 | `try find candidate path` | 8388 | The path of `try read candidate`. | Reads the whole file to know that it is there. |
@@ -919,8 +919,7 @@ The 11 declarations at lines 5595-5642 are text inside the string literal of `pr
 | `path part up` | 8523 | `..` over the parts kept: the last part goes; with none, or a `..` last, the `..` is kept. |  |
 | `joined path` | 8529 | The parts joined with `/`. |  |
 | `skip line spaces` | 7529 | Index of the first character from `p` that is not a space or a tab, up to `end_p`. | |
-| `child pdir for spec` | 8402 | The folder that the imports of an imported module are relative to: `pdir` and the folder part of the spec. | |
-| `child pdir step` | 8396 | `pdir` when the spec has no folder part (`sl <= 0`); else `pdir/` + the folder part. | |
+| `file folder` | 8744 | The folder of a file: the folder of its path (`rglib dir of`). The imports of the program and of every file an import finds are looked for from it (ADR-0030 point 6). Up to 1.1.67 a file found by an import used `child pdir for spec`, the folder of its importer joined with the folder part of the spec, which is not the file's own folder when the file is found under `lib/` (FINDINGS A181). | |
 | `prelude source` | 8534 | Gives the source text of the prelude as one string literal (lines 5593-5645). | |
 | `list reverse` | 8538 | Prelude text. The list in reverse order. | Not a function of the parser module (inside the string of `prelude source`). |
 | `prelude reverse onto` | 8541 | Prelude text. Puts each item of the first list in front of the accumulator. | Inside the string. Tail call. Prepends to an accumulator: `[x] :: acc`. |
@@ -1515,7 +1514,8 @@ The loader reads the file of the program and each file an import names, once, kn
 | `v2 file line` | 9563 | One header line of a section. |  |
 | `v2 import` | 9570 | The `-- AT` line after an `-- IMPORT` line: puts the spec and its file into the map of the section (`str map put`: a spec written twice keeps its first file, as the walk of the list did up to 1.1.50). |  |
 | `v2 text` | 9575 | The n bytes of a text. |  |
-| `bundle v2 text` | 9581 | Writes a bundle of form 2: the header, then each file with its path, its imports of files of the bundle and its text. | Used by `emit rglib payload`. |
+| `bundle v2 text` | 9903 | Writes a bundle of form 2: the header, then each file with its path, its imports of files of the bundle and its text, the library's own file (the file built) first (`own file first`; up to 1.1.67 in the order of the graph, so last, FINDINGS A180). | Used by `emit rglib payload`. |
+| `own file first` | 9906 | The files with the file whose key is that of `root` first, then the others in their order. | Two passes over the files. |
 | `bundle paths` | 9584 | The paths of the files of a bundle, relative to its folder. |  |
 | `v2 section` | 9588 | The section of one file. |  |
 | `v2 import lines` | 9592 | The `-- IMPORT`/`-- AT` lines of a file. |  |

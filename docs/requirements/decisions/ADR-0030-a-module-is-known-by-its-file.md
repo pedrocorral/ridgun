@@ -116,6 +116,7 @@ neighbour); A54 in both orders of the imports (the order with `util` first does 
   a spec as seen only when it was found. Libraries and bundles are entered as before, by their
   base name (they carry their canonical names). The 5 cases of `run-modules.sh` pass (2 on 1.1.24),
   and the other 34 module cases give what they gave.
+- 1.1.68 (2026-12-12), point 6 as written, now built (FINDINGS A180, A181): the path of a file is written without `.` and `..` everywhere, not only in its key (`try read candidate`), and a file found by an import looks for its imports from its own folder (`file folder`), so "beside the importer" is beside the file that writes the import whatever program is built.
 - 1.1.42 (2026-12-11), point 6 amended (FINDINGS A134): `bundle folder` gives the project above
   the build folder; one joiner of the paths of a bundle, `held file path`. A case in
   `tests/runtime/run-modules.sh` (a package with its bundle in `target/bundles/`).

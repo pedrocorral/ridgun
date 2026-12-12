@@ -1922,6 +1922,61 @@ fn :: main => ()
 EOF
 runs "10 hi!?"
 
+# result, context: an app that imports a bundle sees the module the bundle is named after, whatever
+# file the bundle holds first. The own file of `tkit` imports `tkit/base/text`, which imports a file
+# of another module (`text_internals`); the graph gives that file first. Up to 1.1.67 the bundle
+# stored the files in the order of the graph, and the reader takes a bundle as its first file, so
+# `import tkit` saw `text_internals` and not `shout` (Solstice RG-139). The names of
+# `text_internals` stay inside the library.
+new importing_a_bundle_gives_the_module_it_is_named_after
+mkdir -p tsrc/src/main/ridgun/lib/tkit/base .stable/deps
+printf 'module :: text_internals\n\nfn :: bang => String\n      bang =  "!"\n' > tsrc/src/main/ridgun/lib/tkit/base/text_internals.ridgun
+printf 'module :: tkit\n\nimport tkit/base/text_internals\n\nfn :: shout String => String\n      shout s =  s + bang\n' > tsrc/src/main/ridgun/lib/tkit/base/text.ridgun
+printf 'module :: tkit\n\nimport tkit/base/text\nexport tkit/base/text\n' > tsrc/src/main/ridgun/lib/tkit.ridgun
+(cd tsrc && "$ridgunc" build --lib src/main/ridgun/lib/tkit.ridgun -o "$tmp/$name/.stable/deps/tkit.ridgunlib" --quiet > "$tmp/$name/lib.log" 2>&1) || { echo "FAIL  $name: the bundle of tkit did not build"; cat lib.log; failed=1; }
+printf 'fn :: project name => String\n      project name =  "app"\n\nfn :: dependencies => [String]\n      dependencies =  ["tkit"]\n' > build.ridgun
+printf 'import tkit\n\nfn :: main => ()\n      main =  echo (shout "a")\n' > main.ridgun
+runs "a!"
+printf 'import tkit\n\nfn :: main => ()\n      main =  echo bang\n' > main.ridgun
+name=the_names_of_a_file_of_another_module_stay_inside_the_bundle
+refuses "bang"
+
+# result: a bundle writes each file at one path, without `.` or `..` parts (ADR-0030 point 6), the
+# library's own file first. Up to 1.1.67 a file found from another folder kept the folders the
+# import went through (`./tkit/base/../../tkit/base/text_internals.ridgun`, Solstice RG-139).
+name=a_bundle_writes_each_file_at_one_path_and_its_own_file_first
+if grep -a '^-- FILE \|^-- AT ' .stable/deps/tkit.ridgunlib | grep -qF '..'; then
+  echo "FAIL  $name: a path of the bundle has '..'"; grep -a '^-- FILE \|^-- AT ' .stable/deps/tkit.ridgunlib; failed=1
+elif [ "$(grep -a -m1 '^-- FILE ' .stable/deps/tkit.ridgunlib)" != "-- FILE src/main/ridgun/lib/tkit.ridgun" ]; then
+  echo "FAIL  $name: the first file is not the library's own"; grep -a '^-- FILE ' .stable/deps/tkit.ridgunlib; failed=1
+else
+  echo "ok    $name"
+fi
+
+# context, result: an import is looked for from the folder of the file that writes it (ADR-0030
+# point 6: beside the importer, then the project, then a package), whatever program is built. `slug`
+# writes `import str`; beside it is `str.ridgun`, and the package `str` is a bundle of that name. From
+# `main.ridgun` at the root and from `run.ridgun` in `lib/sk/`, `slug` reads its sibling. Up to
+# 1.1.67 the folder of a file found by an import was the folder of the importer joined with the
+# folders of the spec (`./sk/base`, `lib/sk/sk/base`), so both read the package, and `slug` built as
+# the entry read its sibling (Solstice RG-140: `stable check` passed, `stable build` failed).
+new an_import_is_looked_for_from_the_folder_of_the_file_that_writes_it
+mkdir -p src/main/ridgun/lib/sk/base .stable/deps strsrc/src/main/ridgun/lib
+printf 'fn :: project name => String\n      project name =  "app"\n\nfn :: dependencies => [String]\n      dependencies =  ["str"]\n' > build.ridgun
+printf 'module :: str\n\nfn :: where from String => String\n      where from s =  s + " from the package"\n' > strsrc/src/main/ridgun/lib/str.ridgun
+(cd strsrc && "$ridgunc" build --lib src/main/ridgun/lib/str.ridgun -o "$tmp/$name/.stable/deps/str.ridgunlib" --quiet > "$tmp/$name/lib.log" 2>&1) || { echo "FAIL  $name: the bundle of str did not build"; cat lib.log; failed=1; }
+printf 'module :: sk\n\nfn :: where from String => String\n      where from s =  s + " from beside"\n' > src/main/ridgun/lib/sk/base/str.ridgun
+printf 'module :: sk\n\nimport str\n\nfn :: told String => String\n      told s =  where from s\n' > src/main/ridgun/lib/sk/base/slug.ridgun
+printf 'import sk/base/slug\n\nfn :: main => ()\n      main =  echo (told "x")\n' > main.ridgun
+runs "x from beside"
+name=an_import_is_looked_for_from_the_folder_of_its_file_from_another_entry
+printf 'import sk/base/slug\n\nfn :: main => ()\n      main =  echo (told "y")\n' > src/main/ridgun/lib/sk/run.ridgun
+if "$ridgunc" build src/main/ridgun/lib/sk/run.ridgun -o prog2 --quiet > build2.log 2>&1 && [ "$(./prog2 2>&1)" = "y from beside" ]; then
+  echo "ok    $name"
+else
+  echo "FAIL  $name: printed '$(./prog2 2>&1)', expected 'y from beside'"; cat build2.log; failed=1
+fi
+
 cd /
 [ "$failed" -eq 0 ] && echo "all module cases hold"
 exit "$failed"

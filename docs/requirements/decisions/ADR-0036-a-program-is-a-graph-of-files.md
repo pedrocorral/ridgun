@@ -196,6 +196,7 @@ The compiler builds itself, so each step is built by the compiler of the step be
 2. The writer of bundles writes `-- RIDGUNLIB2`; the reader reads both.
 
 ## Progress
+- 2026-12-12, 1.1.68 (FINDINGS A180, A181; Solstice RG-139, RG-140): two places did not do what points 1 and 2 say. The writer of a bundle took the files in the order of the graph, so the own file came last and an app saw the module of the file stored first; it writes the file built first now (`own file first`). A file found by an import looked for its imports from the folder of its importer joined with the folders of its spec; it looks from the folder of its own path now (`file folder`). Every path the loader finds is written once (`try read candidate` gives `normal path`). Five cases in `tests/runtime/run-modules.sh`, all failing on 1.1.67.
 - 2026-12-11, 1.1.42: a file of a bundle is the file of the project that built the bundle (ADR-0030
   point 6 amended, FINDINGS A134), so point 1, a file is read once, holds for a package with its
   bundle in `target/bundles/` and its sources in its folder.
