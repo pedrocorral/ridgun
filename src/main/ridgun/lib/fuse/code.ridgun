@@ -8,7 +8,7 @@ module :: fuse
 
 -- ── Fused element-wise expressions (FR-COMP-031) ─────────────
 -- @implements FR-COMP-031
--- `((a_ij + b_ij) xor d_ij) rotl 16` is one node, `ECall ":fuse:" ((EStr code):leaves)`, and one loop
+-- `((a_ij + b_ij) xor d_ij) rotl 16` is one node, `EForm (FFuse code) leaves`, and one loop
 -- when it runs. `code` is the expression in postfix, its tokens separated by one space:
 --   t<subs>   the next leaf: a tensor read with those subscripts
 --   s         the next leaf: a number, the same for every element
@@ -33,6 +33,15 @@ module :: fuse
 -- Leaves are taken in the order of their tokens. The parser builds the node, the type checker types
 -- it, lowering finds the element kind of each tensor and every back end reads the same text.
 type RFuseTok = FtTensor String | FtScalar | FtConst Int | FtOp Int | FtSet Int | FtGet Int | FtOut | FtIdx | FtGather | FtReduce Int | FtFeed Int | FtInto Int | FtCount | FtStep Int | FtKind Int | FtScatter
+
+-- A program writes a tensor it is given when it has `d<k>` (the elements of leaf k, `a_i = e` and the
+-- results written into their tensors) or `y` (an element of the next leaf); any other program reads its
+-- leaves and gives new values (`form acts`, typecheck.ridgun).
+fn :: fuse writes a leaf [RFuseTok] => Bool
+      fuse writes a leaf [] =  False
+      fuse writes a leaf ((FtInto _):_) =  True
+      fuse writes a leaf (FtScatter:_) =  True
+      fuse writes a leaf (_:ts) =  fuse writes a leaf ts
 
 -- A tensor read fits a result when its subscripts are the result's, their first ones (it is the same
 -- along the others) or their last ones.

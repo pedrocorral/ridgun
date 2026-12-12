@@ -33,3 +33,8 @@ Not taken: option 1 (the texts stay); option 2 (about 40 constructors, each one 
 - No walk compares the name of a call with a reserved name for these forms.
 - `is internal form` (builtins.ridgun) is gone when the last kind has moved.
 - The texts of the errors do not change.
+
+## Implementation
+- Step 1, 1.1.61: the six forms of the reading. Step 2, 1.1.62: the forms over tensors.
+- Step 3, 1.1.64: the forms of the fused loops (`FFuse code`, `FTable`, `FWritesApart k`, `FTensorsApart`, `FIntoError`, `FAs t`) and the marks of the code (`FMove`, `FLend`, `FTakeField f`, `FSlot k`, `FMsgCopy way`, `FU8Words`, `FUnpack2`, `FIdemUnit k`, `FCpuUnit k`); a tuple taken apart is `FTupleTaken n` and its items `FTupleItem k`, so no pass reads the role of a name of the compiler (`:tup-`, `:idx-tup-`). What a form does is said by its kind: `form acts` (a fused loop acts when its program writes a tensor it is given), `form word`. Two faults were found by the move: a line of a fused loop that only reads was dropped without a word (FINDINGS A176), and places taken from a result of another size built (FINDINGS A177).
+- Left for the next steps (FINDINGS E36, E37): the patterns `:as:` and `:tensor-pat:`, the tokens of the processor variants, the names `:into:` and `:intoval:` of the fused loops, the keys of the tables of the lowering, the values `__multi__` and `__builtin__`, the type `__opaque__`. `is internal form` stays until they are gone.

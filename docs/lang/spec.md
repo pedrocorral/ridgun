@@ -674,7 +674,7 @@ seq1:seq2            -- seq(a, b, c, d)
 seq1, seq2           -- seq(seq(a, b), seq(c, d))
 ```
 
-**Taking a result apart (`a, b, c = e`)** — binds one name to each value of `e`, as many names as values; `_` stands for a value that is not kept (`a, _, c = three n`). A result of another number of values, or one value, is a build error at the place of `e`. To keep some positions of a longer result, use a sequence mask (`-> (+ _ +) ->`).
+**Taking a result apart (`a, b, c = e`)** — binds one name to each value of `e`, as many names as values; `_` stands for a value that is not kept (`a, _, c = three n`). A result of another number of values, or one value, is a build error at the place of `e`. To keep some positions of a longer result, use a sequence mask (`-> (+ _ +) ->`). The same holds for places: `t_(0), u_(1) = two n` writes one place with each value, and a result of another number of values stops the build (from 1.1.64, FINDINGS A177).
 
 ### Algebraic Data Types (ADTs)
 

@@ -54,5 +54,5 @@ verified_by: [TS-COMP-035]
 
 ## Design
 - Parser (`expand idem decl`): the function as written, and a marker function `name idemmark v0`.
-- Compiler (`with idem units`, `:idem:` in `compiler.ridgun`): the function as written becomes `name_idembody`; `name` asks the runtime for the result of its arguments (builtin 158), takes it (160), or calls the body and gives its result to keep (159).
+- Compiler (`with idem units`, `FIdemUnit` in `compiler.ridgun`): the function as written becomes `name_idembody`; `name` asks the runtime for the result of its arguments (builtin 158), takes it (160), or calls the body and gives its result to keep (159).
 - Runtime (`src/main/runtime/core/idem.ll`): one table for the program, keyed by the number of the function and the arguments, under one lock.

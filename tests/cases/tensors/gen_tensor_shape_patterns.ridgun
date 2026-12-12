@@ -1,4 +1,5 @@
 -- @tests TS-COMP-020
+-- aspect: result, neighbours
 -- case: shape patterns match tensors of non-numeric elements by rank and bind their dimensions, also for list elements, generic element types and numeric tensors A function on a tensor whose rank its type does not write takes the other ranks with a clause of its own since 1.1.63 (FINDINGS A175: up to 1.1.62 it built, and a tensor of another rank stopped at run time).
 -- source: spec.md "Tensors" (element types); FR-COMP-020 Statement
 -- expect-output:

@@ -168,7 +168,7 @@ fn :: collect stmt list effects [RStmt] String (RNameMap RFnSummary) RNameSeq Bo
         collect stmt list effects tuple ss cur_fn summaries r_val
 
 fn :: collect expr effects RExpr String (RNameMap RFnSummary) RNameSeq Bool RCostTier => RNameSeq Bool RCostTier
-      collect expr effects (ECall ":fuse:" (_:leaves)) cur_fn summaries muts yld cost =
+      collect expr effects (EForm (FFuse _) leaves) cur_fn summaries muts yld cost =
         collect expr list effects leaves cur_fn summaries muts yld (max cost tier cost TierHeavyCPU)
       collect expr effects (ECall callee args) cur_fn summaries muts yld cost =
         after_call = apply callee summary callee args cur_fn (summary map get summaries callee) muts yld cost

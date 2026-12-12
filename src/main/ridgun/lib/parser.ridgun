@@ -1676,8 +1676,7 @@ fn :: is fuse read shape RExpr => Bool
       -- what is done with the number is done after the loop. (Up to 1.0.87 it was taken as
       -- a read: `(tensor sum a) + k` became one program with the `+ k` after the total, which
       -- the LLVM back end left out and the runtime refused.)
-      is fuse read shape (ECall ":fuse:" ((EStr code):_)) =  not (fuse gives a number (fuse toks code))
-      is fuse read shape (ECall ":fuse:" _) =  True
+      is fuse read shape (EForm (FFuse code) _) =  not (fuse gives a number (fuse toks code))
       is fuse read shape (EIndex b (idx:[])) =  (fuse base name b) != "" and (is fuse read idx)
       is fuse read shape _ =  False
 
@@ -2264,17 +2263,18 @@ fn :: build tup unpack stmts [String] String Int [RStmt] => [RStmt]
         -- `_` binds nothing: that part is released with the tuple. Binding it as a variable named `_`
         -- stored it outside its own slot and released a value other variables still held.
         | v == "_" => build tup unpack stmts vs tmp_name (idx + 1) tail_stmts
-        | otherwise => [StmtMut v (EIndex (EVar tmp_name) [EInt idx])] :: (build tup unpack stmts vs tmp_name (idx + 1) tail_stmts)
+        | otherwise => [StmtMut v (EForm (FTupleItem idx) [EVar tmp_name])] :: (build tup unpack stmts vs tmp_name (idx + 1) tail_stmts)
 
 fn :: finish tup destructure more String [String] RExpr ([RStmt], [RToken]) => [RStmt] [RToken]
       finish tup destructure more tmp_name vars rhs_e (more_stmts, rest) =
-        ([StmtMut tmp_name rhs_e] :: (build tup unpack stmts vars tmp_name 0 more_stmts), rest)
+        ([StmtMut tmp_name (EForm (FTupleTaken (list len vars)) [rhs_e])] :: (build tup unpack stmts vars tmp_name 0 more_stmts), rest)
 
 fn :: finish tup destructure String [String] (RExpr, [RToken]) => [RStmt] [RToken]
       finish tup destructure first_v vars (rhs_e, after_rhs) =
-        -- the tuple is named with the number of names (`:tup-a:3:`): the type checker says a value of
-        -- another size (`names taken errs`, FINDINGS A117)
-        tmp_name = ":tup-" + first_v + ":" + (int to str (list len vars)) + ":"
+        -- the value is given to as many names as are written (`FTupleTaken`): the type checker says a
+        -- value of another size (`names taken errs`, FINDINGS A117). Up to 1.1.63 the number was written
+        -- in the name of the tuple (`:tup-a:3:`) and read back from it.
+        tmp_name = ":tup-" + first_v
         more_res = parse block stmts safe after_rhs
         finish tup destructure more tmp_name vars rhs_e more_res
 
@@ -2328,13 +2328,13 @@ fn :: collect multi subscript lhs [RToken] [RExpr] => Bool [RExpr] [RToken]
 fn :: build multi idx assign stmts [RExpr] String Int [RStmt] => [RStmt]
       build multi idx assign stmts [] _ _ tail_stmts = tail_stmts
       build multi idx assign stmts ((EIndexAssign tk idxs _):ts) tmp_name idx tail_stmts =
-        [StmtIndexAssign tk idxs (EIndex (EVar tmp_name) [EInt idx])] :: (build multi idx assign stmts ts tmp_name (idx + 1) tail_stmts)
+        [StmtIndexAssign tk idxs (EForm (FTupleItem idx) [EVar tmp_name])] :: (build multi idx assign stmts ts tmp_name (idx + 1) tail_stmts)
       build multi idx assign stmts (_:ts) tmp_name idx tail_stmts =
         build multi idx assign stmts ts tmp_name (idx + 1) tail_stmts
 
 fn :: finish multi idx assign more String [RExpr] RExpr ([RStmt], [RToken]) => [RStmt] [RToken]
       finish multi idx assign more tmp_name targets rhs_e (more_stmts, rest) =
-        ([StmtMut tmp_name rhs_e] :: (build multi idx assign stmts targets tmp_name 0 more_stmts), rest)
+        ([StmtMut tmp_name (EForm (FTupleTaken (list len targets)) [rhs_e])] :: (build multi idx assign stmts targets tmp_name 0 more_stmts), rest)
 
 fn :: finish multi idx assign String [RExpr] (RExpr, [RToken]) => [RStmt] [RToken]
       finish multi idx assign t_name targets (rhs_e, after_rhs) =
@@ -4194,8 +4194,8 @@ fn :: expr reads elements RExpr => Bool
       expr reads elements (EVar v) =  (is subscript ident v) or ((one letter sub v) > 0)
       expr reads elements (EBin _ l r) =  (expr reads elements l) or (expr reads elements r)
       expr reads elements (EIndex (EVar _) (idx:[])) =  expr reads elements idx
-      expr reads elements (ECall ":as:" (_:arg:[])) =  expr reads elements arg
-      expr reads elements (ECall ":fuse:" _) =  True
+      expr reads elements (EForm (FAs _) (arg:[])) =  expr reads elements arg
+      expr reads elements (EForm (FFuse _) _) =  True
       expr reads elements (EHadamard _ _ _ _ _) =  True
       expr reads elements (ESpine ts (e:es)) =  (expr reads elements e) or (expr reads elements (ESpine ts es))
       expr reads elements _ =  False

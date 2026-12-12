@@ -1,0 +1,14 @@
+-- @tests TS-COMP-040
+-- aspect: errors, neighbours
+-- case: a line that is one element-wise value of tensors, a fused loop that only reads, gives a value nothing uses and stops the build as any such line does; the fused write `c_i = a_i * b_i` beside it acts and builds; up to 1.1.63 every fused loop was taken as acting and the line was dropped without a word (FINDINGS A176); the error is said at the function, as a value without a place of its own (FINDINGS A172)
+-- source: FR-COMP-040; FR-COMP-031
+-- expect-build-error: in function 'main': a line gives a value that nothing uses, and does nothing else
+
+fn :: main => ()
+      main =
+        a = Tensor [1.5, 2.5, 3.5]
+        b = Tensor [0.5, 0.5, 0.5]
+        c = Tensor [0.0, 0.0, 0.0]
+        a_i + b_i
+        c_i = a_i * b_i
+        echo c

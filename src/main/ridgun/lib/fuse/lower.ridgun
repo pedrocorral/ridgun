@@ -65,8 +65,8 @@ fn :: fuse kind lg String => Int
       fuse kind lg _ =  3
 
 fn :: fuse lend leaf RExpr Bool => RExpr
-      fuse lend leaf (EVar v) True =  ECall "#lend" [EVar v]
-      fuse lend leaf (ECall "#move" ((EVar v):[])) True =  ECall "#lend" [EVar v]
+      fuse lend leaf (EVar v) True =  EForm FLend [EVar v]
+      fuse lend leaf (EForm FMove ((EVar v):[])) True =  EForm FLend [EVar v]
       fuse lend leaf leaf _ =  leaf
 
 fn :: fuse int in [Int] Int => Bool
@@ -134,7 +134,7 @@ fn :: fuse count names [String] (RNameMap Int) => RNameMap Int
 fn :: fuse move leaves [RExpr] (RNameMap Int) (RNameMap Bool) [RExpr] => [RExpr]
       fuse move leaves [] _ _ acc =  acc
       fuse move leaves (leaf:ls) uses dead acc =  leaf ->
-        | EVar v and (name map has dead v) and (name map get uses v 0) == 1 => fuse move leaves ls uses dead (acc :: [ECall "#move" [EVar v]])
+        | EVar v and (name map has dead v) and (name map get uses v 0) == 1 => fuse move leaves ls uses dead (acc :: [EForm FMove [EVar v]])
         | otherwise => fuse move leaves ls uses dead (acc :: [leaf])
 
 fn :: fuse dead set [String] (RNameMap Bool) => RNameMap Bool
@@ -143,7 +143,7 @@ fn :: fuse dead set [String] (RNameMap Bool) => RNameMap Bool
 
 fn :: fuse with moves RExpr [String] => RExpr
       fuse with moves e [] =  e
-      fuse with moves (ECall ":fuse:" (code:leaves)) dead =  ECall ":fuse:" ([code] :: (fuse move leaves leaves (fuse leaf uses leaves NameMapEmpty) (fuse dead set dead NameMapEmpty) []))
+      fuse with moves (EForm (FFuse code) leaves) dead =  EForm (FFuse code) (fuse move leaves leaves (fuse leaf uses leaves NameMapEmpty) (fuse dead set dead NameMapEmpty) [])
       fuse with moves e _ =  e
 
 -- A tensor a fused expression reads for the last time is given to it, not shared with it: the

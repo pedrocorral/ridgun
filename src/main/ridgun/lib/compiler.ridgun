@@ -1356,8 +1356,10 @@ fn :: cpu expr CpuCtx (RNameMap CpuVal) RExpr CpuGen => CpuVal CpuGen
       cpu expr ctx env (EBin bop l r) st =  cpu scalar binop (binop id bop) (cpu args ctx env [l, r] [] st)
       cpu expr ctx env (ETuple es) st =  cpu tuple ctx env es [] st
       cpu expr _ env (EIndex (EVar t) ((EInt i):[])) st =  cpu component (cpu lookup env t) i st
+      cpu expr _ env (EForm (FTupleItem i) ((EVar t):[])) st =  cpu component (cpu lookup env t) i st
+      cpu expr ctx env (EForm (FTupleTaken _) (e:[])) st =  cpu expr ctx env e st
       cpu expr ctx env (EBlock stmts) st =  cpu stmts ctx env stmts st
-      cpu expr ctx env (ECall ":fuse:" ((EStr code):leaves)) st =  cpu fuse ctx env (fuse toks code) leaves [] NameMapEmpty [] st
+      cpu expr ctx env (EForm (FFuse code) leaves) st =  cpu fuse ctx env (fuse toks code) leaves [] NameMapEmpty [] st
       cpu expr ctx env (ECall "group_pick" (g:(EList idxs):[])) st =  cpu pick (cpu expr ctx env g st) (cpu int list idxs []) (list len idxs) (cx_g ctx)
       cpu expr ctx env (ECall "group_pick_two" (a:b:(EList idxs):[])) st =  cpu pick two a b ctx env (cpu int list idxs []) (list len idxs) st
       cpu expr ctx env (ECall "group_as_u8" (g:[])) st =  cpu cast (cpu expr ctx env g st) 0
@@ -2740,32 +2742,34 @@ fn :: build inline unpack assigns [RStmt] [RExpr] (RNameMap Bool) String => [RSt
       build inline unpack assigns (_:us) (_:rs) local_vars prefix =
         build inline unpack assigns us rs local_vars prefix
 
-fn :: finish expand inline tuple String String [RExpr] [RStmt] [String] [RStmt] [RExpr] (Bool, [RStmt], [RStmt]) (RNameMap [RInlineTupleEntry]) => [RStmt]
-      finish expand inline tuple _ fname args _ pnames init_stmts ret_es (True, unpack_stmts, after_unpack) tbl =
+fn :: finish expand inline tuple String RExpr String [RExpr] [RStmt] [String] [RStmt] [RExpr] (Bool, [RStmt], [RStmt]) (RNameMap [RInlineTupleEntry]) => [RStmt]
+      finish expand inline tuple _ _ fname args _ pnames init_stmts ret_es (True, unpack_stmts, after_unpack) tbl =
         prefix = ":inl-" + fname + ":"
         local_vars = collect inline local vars init_stmts (name set of pnames NameMapEmpty)
         bind_stmts = build inline param binds pnames args prefix
         body_stmts = rename inline stmts init_stmts local_vars prefix
         assign_stmts = build inline unpack assigns unpack_stmts ret_es local_vars prefix
         bind_stmts :: body_stmts :: assign_stmts :: (inline tuple stmt list after_unpack tbl)
-      finish expand inline tuple tmp_name fname args rest _ _ _ _ tbl =
-        [StmtMut tmp_name (ECall fname args)] :: (inline tuple stmt list rest tbl)
+      finish expand inline tuple tmp_name taken _ _ rest _ _ _ _ tbl =
+        [StmtMut tmp_name taken] :: (inline tuple stmt list rest tbl)
 
 fn :: match tup unpack stmts [RStmt] String Int Int [RStmt] => Bool [RStmt] [RStmt]
       match tup unpack stmts v tmp_name idx count acc =
         | idx >= count => (True, acc, v)
         | otherwise => v ->
-          | (StmtMut v2 (EIndex (EVar tv) ((EInt i):[]))):rest and tv == tmp_name and i == idx =>
+          | (StmtMut v2 (EForm (FTupleItem i) ((EVar tv):[]))):rest and tv == tmp_name and i == idx =>
             match tup unpack stmts rest tmp_name (idx + 1) count (acc :: [StmtMut v2 EUnit])
-          | (StmtIndexAssign tk is (EIndex (EVar tv) ((EInt i):[]))):rest and tv == tmp_name and i == idx =>
+          | (StmtIndexAssign tk is (EForm (FTupleItem i) ((EVar tv):[]))):rest and tv == tmp_name and i == idx =>
             match tup unpack stmts rest tmp_name (idx + 1) count (acc :: [StmtIndexAssign tk is EUnit])
           | otherwise => (False, [], [])
 
-fn :: try expand inline tuple String String [RExpr] [RStmt] (Bool, [String], [RStmt], [RExpr]) (RNameMap [RInlineTupleEntry]) => [RStmt]
-      try expand inline tuple tmp_name fname args rest (True, pnames, init_stmts, ret_es) tbl =
-        finish expand inline tuple tmp_name fname args rest pnames init_stmts ret_es (match tup unpack stmts rest tmp_name 0 (list len ret_es) []) tbl
-      try expand inline tuple tmp_name fname args rest _ tbl =
-        [StmtMut tmp_name (ECall fname args)] :: (inline tuple stmt list rest tbl)
+-- `taken`: the value as the reading gave it (`EForm (FTupleTaken n) [call]`), kept when the call is not
+-- inlined.
+fn :: try expand inline tuple String RExpr String [RExpr] [RStmt] (Bool, [String], [RStmt], [RExpr]) (RNameMap [RInlineTupleEntry]) => [RStmt]
+      try expand inline tuple tmp_name taken fname args rest (True, pnames, init_stmts, ret_es) tbl =
+        finish expand inline tuple tmp_name taken fname args rest pnames init_stmts ret_es (match tup unpack stmts rest tmp_name 0 (list len ret_es) []) tbl
+      try expand inline tuple tmp_name taken _ _ rest _ tbl =
+        [StmtMut tmp_name taken] :: (inline tuple stmt list rest tbl)
 
 -- The same for the functions that give a tuple (`collect inline tuple fns`).
 fn :: inline tuple table [RInlineTupleEntry] (RNameMap [RInlineTupleEntry]) => RNameMap [RInlineTupleEntry]
@@ -2787,8 +2791,8 @@ fn :: inline tuple stmt list [RStmt] (RNameMap [RInlineTupleEntry]) => [RStmt]
       inline tuple stmt list ((StmtLet v e):ss) tbl =
         [StmtLet v (inline tuple expr e tbl)] :: (inline tuple stmt list ss tbl)
       inline tuple stmt list ((StmtMut v e):ss) tbl =  e ->
-        | ECall fname args and ((str starts with v ":tup-") or (str starts with v ":idx-tup-")) =>
-          try expand inline tuple v fname args ss (lookup inline tuple tbl fname (list len args)) tbl
+        | EForm (FTupleTaken _) ((ECall fname args):[]) =>
+          try expand inline tuple v e fname args ss (lookup inline tuple tbl fname (list len args)) tbl
         | otherwise =>
           [StmtMut v (inline tuple expr e tbl)] :: (inline tuple stmt list ss tbl)
       inline tuple stmt list ((StmtExpr e):ss) tbl =
@@ -2872,7 +2876,7 @@ fn :: prep call String [RExpr]         (Bool, Int, Bool) => RExpr
 -- `EParPipe`): `sum3 t` with `t = (1, 2, 3)` gave a closure (FINDINGS A92).
       prep call fname args v =  (args, v) ->
         | ((single_arg:[]), (True, arity, False)) and arity >= 2 and (not (is non tuple expr single_arg)) and (not (str starts with fname "__rg_lambda_")) =>
-          ECall "__unpack2__" [EVar fname, single_arg]
+          EForm FUnpack2 [EVar fname, single_arg]
         | otherwise => ECall fname args
 
 fn :: cg sig found RCgSig => Bool Int Bool
@@ -3024,7 +3028,7 @@ fn :: collect expr strs RExpr              RStrPoolAcc => RStrPoolAcc
       collect expr strs (EReal r)          acc      =  pool add str r acc
       collect expr strs (EStr s)           acc      =  pool add str s acc
       collect expr strs (EVar v)           acc      =  add ctor str v acc
-      collect expr strs (ECall ":fuse:" ((EStr code):leaves)) acc =  collect expr list strs leaves (pool add str list (fuse programs code) acc)
+      collect expr strs (EForm (FFuse code) leaves) acc =  collect expr list strs leaves (pool add str list (fuse programs code) acc)
       collect expr strs (ECall fname args) acc      =  collect expr list strs args (add ctor str fname acc)
       collect expr strs (EEinsum es subs)  acc      =  collect expr list strs es (pool add str (str join subs ",") acc)
       collect expr strs (EBin OpMatMul l r) acc     =  collect expr strs r (collect expr strs l (pool add str matmul spec acc))
@@ -3179,7 +3183,7 @@ fn :: expr has heavy ops RExpr             => Bool
       expr has heavy ops (ETensor _)       =  True
       expr has heavy ops (EEinsum _ _)     =  True
       expr has heavy ops (EHadamard _ _ _ _ _) = True
-      expr has heavy ops (ECall ":fuse:" _) = True
+      expr has heavy ops (EForm (FFuse _) _) = True
       expr has heavy ops (EBin OpMatMul _ _) = True
       expr has heavy ops (EBin _ l r)      =  (expr has heavy ops l) or (expr has heavy ops r)
       expr has heavy ops (ENot inner)      =  expr has heavy ops inner
@@ -3542,7 +3546,7 @@ fn :: cmm expr vars RExpr              RNameSeq => RNameSeq
         cmm expr list vars rest_args (cmm expr vars base_e acc)
       cmm expr vars (EForm FFieldPut (base_e:rest_args)) acc =
         cmm expr list vars rest_args (cmm expr vars base_e acc)
-      cmm expr vars (ECall "__unpack2__" (_:single_arg:[])) acc =
+      cmm expr vars (EForm FUnpack2 (_:single_arg:[])) acc =
         cmm expr vars single_arg acc
       cmm expr vars (ECall fname args) acc      =  cmm expr list vars args (name seq add acc fname)
       cmm expr vars (EIndexAssign t idxs v) acc =  cmm expr vars v (cmm expr list vars idxs (name seq add acc t))
@@ -3824,7 +3828,7 @@ fn :: take exprs [RExpr] String (RNameMap Int) (RNameMap Int) => [RExpr]
 -- The rewrite: `g r` for a takeable getter becomes `#take g` applied to r.
 fn :: take expr RExpr String (RNameMap Int) (RNameMap Int) => RExpr
       take expr (ECall f args) r fam fm =  args ->
-        | (EVar r2):[] and r2 == r and (take field ok f fam fm) => ECall ("#take " + f) [EVar r]
+        | (EVar r2):[] and r2 == r and (take field ok f fam fm) => EForm (FTakeField f) [EVar r]
         | otherwise => ECall f (take exprs args r fam fm)
       take expr e r fam fm =  expr map kids e (x => take expr x r fam fm)
 
@@ -3921,13 +3925,13 @@ fn :: prim type tag id String       => Int
 fn :: move fuse leaves [RExpr] (RNameMap Bool) [RExpr] => [RExpr]
       move fuse leaves [] _ acc =  acc
       move fuse leaves (leaf:ls) once acc =  leaf ->
-        | EVar u and ((name set has once u) or (name set has once ("#fz " + u))) => move fuse leaves ls once (acc :: [ECall "#move" [EVar u]])
+        | EVar u and ((name set has once u) or (name set has once ("#fz " + u))) => move fuse leaves ls once (acc :: [EForm FMove [EVar u]])
         | otherwise => move fuse leaves ls once (acc :: [leaf])
 
 fn :: move callee ok String Int (RNameMap Int) => Bool
       move callee ok f n fam =
         | (str len f) == 0 => False
-        | (str starts with f "#") or (str starts with f "__") => False
+        | str starts with f "__" => False
         | is upper ident f => True
         | otherwise => (str int map lookup fam f) == n
 
@@ -3937,7 +3941,7 @@ fn :: move gives String (RNameMap Bool) => Bool
 
 fn :: move own RExpr (RNameMap Bool) (RNameMap Int) => RExpr
       move own e once fam =  e ->
-        | EVar u and move gives u once => ECall "#move" [EVar u]
+        | EVar u and move gives u once => EForm FMove [EVar u]
         | otherwise => move expr e once fam
 
 -- Only the arguments in the positions the callee owns: a borrowed position takes a plain variable as it is.
@@ -3953,7 +3957,8 @@ fn :: move args [RExpr] Int Int (RNameMap Bool) (RNameMap Int) [RExpr] => [RExpr
 -- (`Acc (add seen s) ([s] :: list)`, `[b] :: env`) was cloned, had two holders and the `::`
 -- copied it: the square of the length (docs/compiler/FINDINGS.md, B26).
 fn :: move expr RExpr (RNameMap Bool) (RNameMap Int) => RExpr
-      move expr (ECall ":fuse:" (code:leaves)) once _ =  ECall ":fuse:" ([code] :: (move fuse leaves leaves once []))
+      move expr (EForm (FFuse code) leaves) once _ =  EForm (FFuse code) (move fuse leaves leaves once [])
+      move expr (EForm (FTupleTaken n) (e:[])) once fam =  EForm (FTupleTaken n) [move expr e once fam]
       move expr (ECall f args) once fam =
         | move callee ok f (list len args) fam => ECall f (move args args (non neg int (str int map lookup fam ("#b " + f))) 0 once fam [])
         | otherwise => ECall f args
@@ -4008,16 +4013,19 @@ fn :: move owned params [RPattern] Int Int [String] => [String]
         | otherwise => move owned params ps (i + 1) mask (acc :: [r])
       move owned params (_:ps) i mask acc =  move owned params ps (i + 1) mask acc
 
+-- A `mut` binding is a binding as a `let` is: the binds of an inlined call and the tuple of
+-- `a, b = e` are `mut` bindings (FINDINGS B30).
 fn :: move let stmt names [RStmt] [String] => [String]
       move let stmt names [] acc =  acc
       move let stmt names ((StmtLet v _):ss) acc =  move let stmt names ss (acc :: [v])
+      move let stmt names ((StmtMut v _):ss) acc =  move let stmt names ss (acc :: [v])
       move let stmt names (_:ss) acc =  move let stmt names ss acc
 
 fn :: move let name expr RExpr [String] => [String]
       move let name expr (EBlock stmts) acc =  move let names (stmt kids stmts []) (move let stmt names stmts acc)
       move let name expr e acc =  move let names (expr kids e) acc
 
--- The names a `let` binds, in every block of the clause.
+-- The names a `let` or a `mut` binding binds, in every block of the clause.
 fn :: move let names [RExpr] [String] => [String]
       move let names [] acc =  acc
       move let names (e:es) acc =  move let names es (move let name expr e acc)
@@ -4049,9 +4057,15 @@ fn :: move pick once [String] (RNameMap Int) (RNameMap Int) (RNameMap Bool) => R
         | (str int map lookup uses n) == 1 and (str int map lookup binders n) == 1 => move pick once ns uses binders (name set add acc n)
         | otherwise => move pick once ns uses binders acc
 
+-- A binding, `let` or `mut`, gives its value to its name: a name that is all the value gives its
+-- value away there (`move own`), as an operand of `::` does. Up to 1.1.63 only the value of a
+-- `let` was looked at, and not when it was one name: `ys = xs`, `mut ys = xs`, the binds of an
+-- inlined call (`:inl-grow:xs = xs`) and the tuple of `ys, j = grow xs k` cloned `xs`, the list
+-- had two holders, and `ys :: [k]` copied it every step: the square of the length (FINDINGS B30).
 fn :: move stmt RStmt (RNameMap Bool) (RNameMap Int) => RStmt
-      move stmt (StmtMut v (ECall ":fuse:" (code:leaves))) once _ =  StmtMut v (ECall ":fuse:" ([code] :: (move fuse leaves leaves once [])))
-      move stmt (StmtLet v e) once fam =  StmtLet v (move expr e once fam)
+      move stmt (StmtMut v (EForm (FFuse code) leaves)) once _ =  StmtMut v (EForm (FFuse code) (move fuse leaves leaves once []))
+      move stmt (StmtMut v e) once fam =  StmtMut v (move own e once fam)
+      move stmt (StmtLet v e) once fam =  StmtLet v (move own e once fam)
       move stmt s _ _ =  s
 
 fn :: move stmts [RStmt] [RStmt] (RNameMap Bool) (RNameMap Int) => [RStmt]
@@ -4302,9 +4316,9 @@ fn :: expr tensor raw kind RNativeEnv RExpr => String
       expr tensor raw kind env (EVar v) =  (env tensor raw kind env v) ->
         | "U" => env tensor raw kind env ("()" + v)
         | kind => kind
-      expr tensor raw kind env (ECall "#move" ((EVar v):_)) =  env tensor raw kind env v
-      expr tensor raw kind env (ECall ":tbl:" (e:_)) =  expr tensor raw kind env e
-      expr tensor raw kind env (ECall ":fuse:" ((EStr code):leaves)) =  fuse leaves kind env (fuse toks code) leaves
+      expr tensor raw kind env (EForm FMove ((EVar v):_)) =  env tensor raw kind env v
+      expr tensor raw kind env (EForm FTable (e:_)) =  expr tensor raw kind env e
+      expr tensor raw kind env (EForm (FFuse code) leaves) =  fuse leaves kind env (fuse toks code) leaves
       -- `Tensor[Real * n] with v` and `Tensor[Int * n] with v` written in place (in `echo`, in a
       -- text): their kind is their element type, as for a name bound to them
       expr tensor raw kind _ (EForm (FTypedTensor "Real") _) =  "R"
@@ -4326,7 +4340,7 @@ fn :: expr tensor raw kind RNativeEnv RExpr => String
       expr tensor raw kind env v =  v ->
         | EForm (FTypedTensor ty) _ and is u8 elem name ty => "B"
         | ECall f (g:_) and str starts with f "__cpu__" => expr tensor raw kind env g
-        | ECall f _ and not (str starts with f ":") => env tensor raw kind env ("()" + f)
+        | ECall f _ => env tensor raw kind env ("()" + f)
         | otherwise => "U"
 
 fn :: expr tensor kind RNativeEnv RExpr => String
@@ -4353,7 +4367,7 @@ fn :: show tensor kind RNativeEnv RExpr => String
       show tensor kind env (EEinsum (e:_) _) =  show tensor kind env e
       show tensor kind env (EBin OpMatMul l _) =  show tensor kind env l
       show tensor kind env v =  v ->
-        | ECall f _ and not (str starts with f ":") => env tensor kind env ("()" + f)
+        | ECall f _ => env tensor kind env ("()" + f)
         | otherwise => "U"
 
 fn :: show tensor expr RNativeEnv RExpr => RExpr
@@ -4363,7 +4377,7 @@ fn :: show tensor expr RNativeEnv RExpr => RExpr
           (show tensor kind env e) ->
             | "R" => ECall "__rg_tensor_show_real" [e]
             | "N" => ECall "__rg_tensor_show_int" [e]
-            | "B" => ECall "__rg_tensor_show_int" [ECall ":u8-words:" [e]]
+            | "B" => ECall "__rg_tensor_show_int" [EForm FU8Words [e]]
             | otherwise => e
 
 -- Wraps a shown numeric tensor in its show helper. Only when the helper
@@ -4461,7 +4475,7 @@ fn :: copy slot ins Int Int Int => [RNativeInstr]
 -- ("reply"), from the facts of the checker; 2, the way that copies the most, with no fact or with
 -- facts that differ.
 fn :: cross way RNativeEnv String RExpr => Int
-      cross way env kind (ECall ":slot:" (_:(e:[]))) =  cross way env kind e
+      cross way env kind (EForm (FSlot _) (e:[])) =  cross way env kind e
       cross way env kind e =  copy way of (env tensor raw kind env (":" + kind + ":" + (msg site key e)))
 
 fn :: copy way of String => Int
@@ -4717,7 +4731,7 @@ fn :: msg copy expr RNativeEnv RExpr => RExpr
 
 fn :: msg copy wrap Int RExpr => RExpr
       msg copy wrap 0 e =  e
-      msg copy wrap way e =  ECall ":msg-copy:" [EInt way, e]
+      msg copy wrap way e =  EForm (FMsgCopy way) [e]
 
 -- The mode of an agent without a state, by the function of its step and the operands already given
 -- to it: a function that may wait runs on a thread of its own (3); one that takes two operands more
@@ -4900,9 +4914,9 @@ fn :: lower agent call RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode
         st2 = nc emit st1 (NStoreSlot m) (m + 1)
         st3 = lower expr env ag_e bound_locals g st2
         st4 = nc emit list st3 [NStoreSlot g, NCloneSlot g, NStoreSlot (g + 1)] (g + 2)
-        st5 = lower agent call env "send_to" [ECall ":slot:" [EInt m, msg_e], ECall ":slot:" [EInt g, ag_e]] bound_locals sp st4
+        st5 = lower agent call env "send_to" [EForm (FSlot m) [msg_e], EForm (FSlot g) [ag_e]] bound_locals sp st4
         st6 = nc emit st5 NDropVal sp
-        lower agent call env "receive_from" [ECall ":slot:" [EInt (g + 1), ag_e]] bound_locals sp st6
+        lower agent call env "receive_from" [EForm (FSlot (g + 1)) [ag_e]] bound_locals sp st6
       lower agent call env "receive_from" (target_e:[]) bound_locals sp st =
         reply_way = cross way env "reply" target_e
         st1 = lower expr env target_e bound_locals sp st
@@ -5383,7 +5397,7 @@ fn :: msg copied at RNativeEnv [RExpr] Int Int => [RExpr]
         | otherwise => [a] :: (msg copied at env as k (i + 1))
 
 fn :: msg needs copy RNativeEnv RExpr => Bool
-      msg needs copy _ (ECall ":msg-copy:" _) =  False
+      msg needs copy _ (EForm (FMsgCopy _) _) =  False
       msg needs copy env e =  (cross way env "cross" e) > 0
 
 fn :: pad syscall args [RExpr] => [RExpr]
@@ -6025,7 +6039,7 @@ fn :: can par eval expr RNativeEnv RExpr (RNameMap Bool) => Bool
       can par eval expr env (ECall fname args) bound_locals =
         arity = env fn arity env fname
         nargs = list len args
-        (not (name set has bound_locals fname)) and (not (is upper ident fname)) and (call id of fname) < 0 and (not (is agent call name fname)) and fname != "sys_os" and fname != "sys_arch" and fname != "__unpack2__" and arity >= 0 and arity <= 3 and nargs == arity and (env fn is heavy env fname)
+        (not (name set has bound_locals fname)) and (not (is upper ident fname)) and (call id of fname) < 0 and (not (is agent call name fname)) and fname != "sys_os" and fname != "sys_arch" and arity >= 0 and arity <= 3 and nargs == arity and (env fn is heavy env fname)
       can par eval expr _ _ _ = False
 
 fn :: lower par eval arg RNativeEnv [RExpr] (RNameMap Bool) Int RNativeCode => RNativeCode
@@ -6137,7 +6151,7 @@ fn :: unpack par list to slots Int Int Int RNativeCode => RNativeCode
           unpack par list to slots list_slot count (idx + 1) st1
 
 fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
-      lower expr env (ECall ":cpu:" ((EInt idx):pref:args)) bound_locals sp st =
+      lower expr env (EForm (FCpuUnit idx) (pref:args)) bound_locals sp st =
         -- the vector code of a processor operation, or its portable function (see `with cpu units`)
         portable = cpu portable name pref
         count = list len args
@@ -6148,22 +6162,29 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
       -- builtin 166 (a, b): the two tensors are on two blocks of elements (bytes.ll). Asked once
       -- when a step that writes in place and reads a table by index is entered (parser.ridgun,
       -- `fuse rep apart`).
-      lower expr env (ECall ":tensors-apart:" (a:b:[])) bound_locals sp st =
+      lower expr env (EForm FTensorsApart (a:b:[])) bound_locals sp st =
         st1 = lower expr list to slots env [a, b] bound_locals sp 0 st
         nc emit st1 (NCallBuiltin (call number "fuse_apart") sp 2) (sp + 3)
       -- builtin 167 (k, the tensors written, the tensors read): each tensor written is on a
       -- block of its own (bytes.ll). The question of a loop of several statements with a
       -- write in place (parser.ridgun, `fuse run asked`). The tensors are lent to it.
-      lower expr env (ECall ":writes-apart:" ((EInt k):names)) bound_locals sp st =
+      lower expr env (EForm (FWritesApart k) names) bound_locals sp st =
         st1 = lower expr list to slots env [EInt k] bound_locals sp 0 st
         st2 = lower lent to slots env names sp 1 st1
         nc emit st2 (NCallBuiltin (call number "fuse_write_apart") sp (1 + (list len names))) (sp + (list len names) + 2)
-      lower expr env (ECall "#move" ((EVar u):[])) _ sp st =
+      lower expr env (EForm FMove ((EVar u):[])) _ sp st =
         nc emit st (NMoveSlot (env var slot env u)) sp
       -- A tensor lent to a loop that writes it (`fuse lend leaves`): the value of the slot, with
       -- no new holder.
-      lower expr env (ECall "#lend" ((EVar u):[])) _ sp st =
+      lower expr env (EForm FLend ((EVar u):[])) _ sp st =
         nc emit st (NPeekSlot (env var slot env u)) sp
+      -- A field of a record taken from it once the record is dead (`take field ok`): the value of the
+      -- field, with no new holder.
+      lower expr env (EForm (FTakeField f) ((EVar tr):[])) _ sp st =  lower take field env f tr sp st
+      -- `a, b = e`: the value, then each name takes its item (up to 1.1.63 the item was an index of a
+      -- name that began with `:tup-` or `:idx-tup-`, and the lowering told it from an index by the name)
+      lower expr env (EForm (FTupleTaken _) (e:[])) bound_locals sp st =  lower expr env e bound_locals sp st
+      lower expr env (EForm (FTupleItem k) ((EVar v):[])) _ sp st =  nc emit st (NTupleGet (env var slot env v) k) sp
       lower expr _ (EInt n) _ sp st =
         lower int lit n sp st
       lower expr env (EReal r) _ sp st =
@@ -6248,10 +6269,10 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
       lower expr env (ECall "__rg_gt_real_bits" (e:_)) bound_locals sp st =
         st1 = lower expr env e bound_locals sp st
         nc emit st1 NRealFromBits sp
-      lower expr env (ECall ":msg-copy:" ((EInt way):(e:_))) bound_locals sp st =  lower msg copy env way e bound_locals sp st
+      lower expr env (EForm (FMsgCopy way) (e:_)) bound_locals sp st =  lower msg copy env way e bound_locals sp st
       -- a value already made, taken from its slot; the expression it was made from is kept for the
       -- facts of the checker (`cross way`)
-      lower expr env (ECall ":slot:" ((EInt k):_)) _ sp st =  nc emit st (NMoveSlot k) (max int sp (k + 1))
+      lower expr env (EForm (FSlot k) _) _ sp st =  nc emit st (NMoveSlot k) (max int sp (k + 1))
       lower expr env (EForm FCharZero []) bound_locals sp st =  lower expr env (ECall "char_from_code" [EInt 0]) bound_locals sp st
       lower expr env (EForm FTensorWith args) bound_locals sp st =  lower shape tensor env args bound_locals sp st
       lower expr env (EForm FGtNew (d:n:[])) bound_locals sp st =  lower expr env (ECall "__rg_gt_new1" [d, n]) bound_locals sp st
@@ -6259,7 +6280,7 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
       lower expr env (ECall "sort_by_ints" (xs:ks:_)) bound_locals sp st =  lower sort by env 0 xs ks bound_locals sp st
       lower expr env (ECall "sort_by_texts" (xs:ks:_)) bound_locals sp st =  lower sort by env 1 xs ks bound_locals sp st
       lower expr env (ECall "tensor_from_list" (x:_)) bound_locals sp st =  lower expr env (ECall "__rg_gt_from_list" [x]) bound_locals sp st
-      lower expr env (ECall ":u8-words:" (x:_)) bound_locals sp st =
+      lower expr env (EForm FU8Words (x:_)) bound_locals sp st =
         st1 = lower expr list to slots env [x] bound_locals sp 0 st
         nc emit st1 (NCallBuiltin (call number "u8_tensor_words") sp 1) (sp + 2)
       lower expr env (ECall "tensor_to_list" (x:_)) bound_locals sp st =
@@ -6276,7 +6297,7 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
         st1 = lower expr env base_e bound_locals sp st
         lower record updates env rest_args bound_locals sp st1
       lower expr env (EForm FChain args) bound_locals sp st =  lower chain env args bound_locals sp st
-      lower expr env (ECall "__unpack2__" ((EVar fn_target):single_arg:[])) bound_locals sp st =
+      lower expr env (EForm FUnpack2 ((EVar fn_target):single_arg:[])) bound_locals sp st =
         part_lbl = nc lbl st
         done_lbl = part_lbl + 1
         st0 = nc set lbl st (part_lbl + 2)
@@ -6288,13 +6309,13 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
         unpack_ins = build tuple unpack instrs sp arity 0
         ins_list = [NStoreSlot sp, NMatchTuple sp arity, NJumpIfZero part_lbl] :: unpack_ins :: [NClearLocals sp (sp + 1), NCallFn fid (sp + 1) arity, NJump done_lbl, NLabel part_lbl, NMoveSlot sp, NStoreSlot (sp + 1), NMakeList (sp + 1) 1, NStoreSlot (sp + 1), NLoadStrLit off slen, NStoreSlot sp, NMakeTuple sp 2, NLabel done_lbl]
         nc emit list st1 ins_list (sp + arity + 2)
-      lower expr env (ECall ":tbl:" (e:[])) bound_locals sp st =
+      lower expr env (EForm FTable (e:[])) bound_locals sp st =
         lower expr env e bound_locals sp st
       lower expr env (ECall "tensor_interleave" (l:[])) bound_locals sp st =
         -- builtin 144 (list, lg): the element size comes from the type the checker found
         st1 = lower expr env l bound_locals sp st
         nc emit list st1 [NStoreSlot sp, NLoadImmInt (fuse kind lg (interleave kind env l)), NStoreSlot (sp + 1), NCallBuiltin (call number "tensor_interleave") sp 2] (sp + 3)
-      lower expr env (ECall ":idem:" ((EInt idx):body_ref:args)) bound_locals sp st =
+      lower expr env (EForm (FIdemUnit idx) (body_ref:args)) bound_locals sp st =
         -- the result these arguments had, or the body and its result kept (see `with idem units`)
         body = idem body name body_ref
         count = list len args
@@ -6303,7 +6324,7 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
         st0 = nc set lbl st (compute_lbl + 2)
         st1 = lower expr list to slots env args bound_locals sp 0 st0
         nc emit list st1 [NLoadImmInt idx, NStoreSlot (sp + count), NCallBuiltin (call number "idem_get") sp (count + 1), NJumpIfZero compute_lbl, NCallBuiltin (call number "idem_take") sp 0, NJump done_lbl, NLabel compute_lbl, NCallFn (env fn id env body) sp count, NStoreSlot sp, NLoadImmInt idx, NStoreSlot (sp + 1), NCallBuiltin (call number "idem_put") sp 2, NLabel done_lbl] (sp + count + 2)
-      lower expr env (ECall ":fuse:" ((EStr code):leaves)) bound_locals sp st =
+      lower expr env (EForm (FFuse code) leaves) bound_locals sp st =
         count = list len leaves
         prog = fuse rt code code
         st1 = lower expr list to slots env (fuse lend leaves leaves (fuse dest leaves (fuse toks code) []) 0 []) bound_locals sp 0 st
@@ -6319,7 +6340,6 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
           st1 = lower expr env e bound_locals sp st
           nc emit st1 NRealFromBits sp
         -- the names these alternatives test are none of the names of the clauses above
-        | (fname, ((EVar tr):[])) and str starts with fname "#take " => lower take field env (str slice fname 6 (str len fname)) tr sp st
         | (fname, (a:(b:(c:(d:[]))))) and (word builtin mode fname) > 0 =>
           -- builtins 146 and 147 (bytes, place, step, words or their number, mode)
           st1 = lower expr list to slots env [a, b, c, d] bound_locals sp 0 st
@@ -6376,11 +6396,7 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
           st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
           st3 = lower expr env r bound_locals (sp + 1) st2
           nc emit st3 (NHadamard (binop id bop) sp off (str len subs)) (sp + 1)
-      lower expr env (EIndex (EVar v) idxs) bound_locals sp st =  idxs ->
-        | (EInt idx):[] and ((str starts with v ":tup-") or (str starts with v ":idx-tup-")) =>
-          nc emit st (NTupleGet (env var slot env v) idx) sp
-        | otherwise =>
-          lower var index read env v idxs bound_locals sp st
+      lower expr env (EIndex (EVar v) idxs) bound_locals sp st =  lower var index read env v idxs bound_locals sp st
       lower expr env (EIndex base idxs) bound_locals sp st =
         lower base index read env base idxs bound_locals sp st
       lower expr env (EIndexAssign target idxs val_e) bound_locals sp st =
@@ -6589,7 +6605,7 @@ fn :: is gt pseudo name String => Bool
 -- position as `NTailCallFn` (OPT-019).
 fn :: is plain call target RNativeEnv String [RExpr] (RNameMap Bool) => Bool
       is plain call target env fname args bound_locals =
-        (not (name set has bound_locals fname)) and (not (is upper ident fname)) and (call id of fname) < 0 and (not (is agent call name fname)) and (not (is gt pseudo name fname)) and fname != "sys_os" and fname != "sys_arch" and fname != "__unpack2__" and (list len args) == (env fn arity env fname) and (not ((env has field env fname) and (env fn arity env fname) == 1 and (list len args) > 1))
+        (not (name set has bound_locals fname)) and (not (is upper ident fname)) and (call id of fname) < 0 and (not (is agent call name fname)) and (not (is gt pseudo name fname)) and fname != "sys_os" and fname != "sys_arch" and (list len args) == (env fn arity env fname) and (not ((env has field env fname) and (env fn arity env fname) == 1 and (list len args) > 1))
 
 fn :: is direct call target RNativeEnv String [RExpr] (RNameMap Bool) => Bool
       is direct call target env fname args bound_locals =
@@ -7440,7 +7456,7 @@ fn :: collect disp par items [RExpr] (RNameMap Int) (RNameMap Bool) (RNameMap Bo
 fn :: collect disp expr RExpr (RNameMap Int) (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
       collect disp expr (EStr s) ar_map _ acc = disp add name s ar_map NameMapEmpty acc
       collect disp expr (EVar v) ar_map params acc = disp add name v ar_map params acc
-      collect disp expr (ECall "__unpack2__" ((EVar fn_target):args)) ar_map params acc =
+      collect disp expr (EForm FUnpack2 ((EVar fn_target):args)) ar_map params acc =
         collect disp expr list args ar_map params (disp add name fn_target ar_map NameMapEmpty acc)
       collect disp expr (ECall fname args) ar_map params acc =
         | (list len args) > 0 and (str int map lookup ar_map fname) > (list len args) =>
@@ -7561,7 +7577,7 @@ fn :: borrow args give [RExpr] Int Int (RNameMap Bool) Bool => Bool
 fn :: borrow callee owns String => Bool
       borrow callee owns f =
         | (str len f) == 0 => False
-        | (str starts with f "#") or (str starts with f "__") or (str starts with f ":") => False
+        | str starts with f "__" => False
         | is upper ident f => False
         | otherwise => (call id of f) < 0
 
@@ -7787,7 +7803,7 @@ fn :: with idem units [RFnDef] (RNameMap Int) => [RFnDef]
       with idem units [] _ =  []
       with idem units ((FnDef name ps ret cases):fs) names =
         | name map has names name =>
-          [FnDef (name + "_idembody") ps ret cases, FnDef name ps ret [FnCase (cpu unit pats ps 0) [] (ECall ":idem:" ([EInt (cpu op index names name), EVar (name + "_idembody")] :: (cpu unit vars ps 0)))]] :: (with idem units fs names)
+          [FnDef (name + "_idembody") ps ret cases, FnDef name ps ret [FnCase (cpu unit pats ps 0) [] (EForm (FIdemUnit (cpu op index names name)) ([EVar (name + "_idembody")] :: (cpu unit vars ps 0)))]] :: (with idem units fs names)
         | otherwise => [FnDef name ps ret cases] :: (with idem units fs names)
 
 -- The end of the name of `ix` that the fact `i` is about (`i` starts with the name and `|`), -1
@@ -7876,7 +7892,7 @@ fn :: with cpu units [RFnDef] (RNameMap Int) => [RFnDef]
       with cpu units [] _ =  []
       with cpu units ((FnDef name ps ret cases):fs) ops =
         | name map has ops name =>
-          [FnDef (name + "_cpuportable") ps ret (cpu flat rows cases (cpu self calls cases name) (cpu row sizes (cpu types of ps) [])), FnDef name ps ret [FnCase (cpu unit pats ps 0) [] (ECall ":cpu:" ([EInt (cpu op index ops name), EVar (name + "_cpuportable")] :: (cpu unit vars ps 0)))]] :: (with cpu units fs ops)
+          [FnDef (name + "_cpuportable") ps ret (cpu flat rows cases (cpu self calls cases name) (cpu row sizes (cpu types of ps) [])), FnDef name ps ret [FnCase (cpu unit pats ps 0) [] (EForm (FCpuUnit (cpu op index ops name)) ([EVar (name + "_cpuportable")] :: (cpu unit vars ps 0)))]] :: (with cpu units fs ops)
         | otherwise => [FnDef name ps ret cases] :: (with cpu units fs ops)
 
 -- The facts of the type checker about `f` are those of `f_cpuportable` too.

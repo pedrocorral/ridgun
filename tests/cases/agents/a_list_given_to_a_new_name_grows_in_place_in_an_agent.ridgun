@@ -1,0 +1,56 @@
+-- @tests TS-COMP-011
+-- aspect: context, speed, result
+-- needs-threads
+-- case: in a program with an agent, the function the agent runs gives a list to a new name at its one mention and the list grows in place: three asks of 100 000 steps of four forms each (a tuple taken apart from an inlined call and from a call, a `mut` binding, a `let` of the name) end in time on the thread of the agent. Up to 1.1.63 each step copied the list: the same program took about 63 s (FINDINGS B30)
+-- source: docs/compiler/FINDINGS.md B26, B30
+-- expect-output:
+--   2400000
+-- max-rss-mb: 60
+-- max-ms: 3000
+
+fn :: grow [Int] Int => [Int] Int
+      grow xs k =  (xs :: [k], k + 1)
+
+fn :: grow checked [Int] Int => [Int] Int
+      grow checked xs k =
+        | k < 0 => (xs, k)
+        | otherwise => (xs :: [k], k + 1)
+
+fn :: by inline Int [Int] Int => Int
+      by inline 0 xs k =  (list len xs) + k
+      by inline n xs k =
+        ys, j = grow xs k
+        by inline (n - 1) ys j
+
+fn :: by call Int [Int] Int => Int
+      by call 0 xs k =  (list len xs) + k
+      by call n xs k =
+        ys, j = grow checked xs k
+        by call (n - 1) ys j
+
+fn :: by mut Int [Int] Int => Int
+      by mut 0 xs k =  (list len xs) + k
+      by mut n xs k =
+        mut ys = xs
+        zs = ys :: [k]
+        by mut (n - 1) zs (k + 1)
+
+fn :: by name Int [Int] Int => Int
+      by name 0 xs k =  (list len xs) + k
+      by name n xs k =
+        ys = xs
+        zs = ys :: [k]
+        by name (n - 1) zs (k + 1)
+
+fn :: count Int => Int
+      count n =  (by inline n [] 0) + (by call n [] 0) + (by mut n [] 0) + (by name n [] 0)
+
+fn :: asked (Agent Int Int) Int Int => Int
+      asked _  0 sum =  sum
+      asked ag k sum =  asked ag (k - 1) (sum + (ask 100000 to ag))
+
+fn :: main => ()
+      main =
+        ag = agent count
+        echo (asked ag 3 0)
+        stop ag

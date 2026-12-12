@@ -9,6 +9,8 @@ automated_in:
   - src/test/ridgun/test infer.ridgun
   - tests/runtime/run-infer.sh
   - tests/cases/type-inference/a_scope_gives_the_last_binding_of_a_name.ridgun
+  - tests/cases/tuples/places_written_from_a_result_of_another_size_do_not_build.ridgun
+  - tests/cases/tuples/places_written_from_a_result_take_its_values.ridgun
 ---
 # TS-COMP-042 — Types not written are found from their uses
 
@@ -46,3 +48,8 @@ Each case of `tests/cases/type-inference/` is one program with its expected outp
 | `tests/runtime/run-infer.sh` (the scopes of the checker) | 1600 declared types named by one function check in less than 3 times the check of 800 (1.1.49: 363 and 1 416 ms; 1.1.50: 130 and 283 ms); the build of the 1600 stays under 1 GB and prints 1282400 (speed, memory, result). |
 
 Not covered: a block of many statements (the names of the block, `immuts`/`muts`, are lists up to the next step of the note).
+
+## Places taken from a result (1.1.64, FINDINGS A177)
+- `tuples/places_written_from_a_result_of_another_size_do_not_build` (errors, neighbours): `t_(0), t_(1) = three 5` stops the build at the place of the value, as names do (FINDINGS A117).
+- `tuples/places_written_from_a_result_take_its_values` (result, neighbours, targets): places of two tensors in one line, and names with `_` beside them.
+- Not covered: places of one tensor with indices of two dimensions (`t_(0, 1), t_(1, 0) = e`); the same statement, the same check.

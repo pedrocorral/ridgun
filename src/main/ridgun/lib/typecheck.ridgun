@@ -165,16 +165,11 @@ fn :: fndef name set [RFnDef] (RNameMap Bool) => RNameMap Bool
 -- as acting, so a list too short misses a case and never refuses a line that acts.
 
 
--- The internal forms that only give a value (ADR-0033 rule 3: the forms are the compiler's, the
--- built-ins are in the registry, `pure builtin names`).
-fn :: pure form names => [String]
-      pure form names =  ["#move"]
-
 -- The pure built-ins and forms, each with whether it calls a function it is given (its type in the
 -- registry takes a function: `map`, `filter`, `fold`, `sort by`): such a call acts when the
 -- function given may act (FINDINGS A99).
 fn :: pure builtin set => RNameMap Bool
-      pure builtin set =  mark calling builtins (builtin fn types) (names to false set (pure form names :: pure builtin names) NameMapEmpty)
+      pure builtin set =  mark calling builtins (builtin fn types) (names to false set pure builtin names NameMapEmpty)
 
 fn :: names to false set [String] (RNameMap Bool) => RNameMap Bool
       names to false set [] m =  m
@@ -209,8 +204,11 @@ fn :: stmts write in place [RStmt] => Bool
 -- What the expressions do: whether one of them acts by itself, and the functions of the
 -- program they use (called or given as a value).
 -- A form acts by itself (ADR-0043) when it applies a value, whose effects are not known here, or writes
--- in place (a field, a row, a column, a map in place); a lambda, a pipe, parentheses, a record update,
--- a new tensor, a copy, a slice and a map that gives a new tensor do not, their parts may.
+-- in place (a field, a row, a column, a map in place, a fused loop that writes a tensor it is given);
+-- a lambda, a pipe, parentheses, a record update, a new tensor, a copy, a slice, a map that gives a new
+-- tensor, a fused loop that gives new values, a table read and the questions of a fused loop do not,
+-- their parts may. Up to 1.1.63 the forms of the fused loops were calls of names no function has, and
+-- every call of such a name acted.
 fn :: form acts RForm => Bool
       form acts FChain =  True
       form acts FFieldPut =  True
@@ -219,6 +217,7 @@ fn :: form acts RForm => Bool
       form acts (FMapRows in_place) =  in_place
       form acts (FMapCols in_place) =  in_place
       form acts (FMapElems in_place) =  in_place
+      form acts (FFuse code) =  fuse writes a leaf (fuse toks code)
       form acts _ =  False
 
 fn :: act scan [RExpr] (RNameMap Bool) (RNameMap Bool) Bool [String] => Bool [String]
@@ -1973,13 +1972,14 @@ fn :: u8 visible form RForm => Bool
       u8 visible form FFieldPut =  True
       u8 visible form (FTypedTensor _) =  True
       u8 visible form FTensorClone =  True
+      u8 visible form (FFuse _) =  True
       u8 visible form _ =  False
 
 fn :: u8 visible RExpr => Bool
       u8 visible (EAt _ e) =  u8 visible e
       u8 visible (EVar _) =  True
       u8 visible (EForm k _) =  u8 visible form k
-      u8 visible (ECall f _) =  (not (str starts with f ":")) or f == ":fuse:"
+      u8 visible (ECall _ _) =  True
       u8 visible _ =  False
 
 fn :: is packed tensor RType => Bool
@@ -2000,7 +2000,7 @@ fn :: show tensor fact String RExpr RType => [RTypeError]
       show tensor fact fn_name v (TyTensor el d) =
         | (is packed elem el) and not (u8 visible v) => u8 use errs fn_name v (TyTensor el d)
         | otherwise => v ->
-          | ECall f _ and not (str starts with f ":") => (tensor elem info fn_name ":show" (TyTensor el d)) :: (tensor elem info fn_name ("()" + f) (TyTensor el d))
+          | ECall f _ => (tensor elem info fn_name ":show" (TyTensor el d)) :: (tensor elem info fn_name ("()" + f) (TyTensor el d))
           | otherwise => tensor elem info fn_name ":show" (TyTensor el d)
       show tensor fact _ _ _ =  []
 
@@ -2442,9 +2442,7 @@ fn :: finish binop check RBinOp (RType, [RTypeError]) (RType, [RTypeError]) RTcE
 -- The fact `()f` of a call that gives a tensor; nothing for any other expression.
 fn :: call tensor fact String RExpr RType => [RTypeError]
       call tensor fact fn_name (EAt _ e) t =  call tensor fact fn_name e t
-      call tensor fact fn_name (ECall f _) t =
-        | str starts with f ":" => []
-        | otherwise => tensor elem info fn_name ("()" + f) t
+      call tensor fact fn_name (ECall f _) t =  tensor elem info fn_name ("()" + f) t
       call tensor fact _ _ _ =  []
 
 fn :: check one record field RTcEnv RType String (RType, [RTypeError]) String (Bool, RType) => [RTypeError]
@@ -2549,7 +2547,7 @@ fn :: with u8 use errs String RExpr RType (RType, [RTypeError]) => RType [RTypeE
 -- lowering knows the tensor is packed wherever the call is used.
 fn :: with u8 call fact String String (RType, [RTypeError]) => RType [RTypeError]
       with u8 call fact fn_name callee (t, errs) =
-        | (is packed tensor t) and not (str starts with callee ":") => (t, errs :: (tensor elem info fn_name ("()" + callee) t))
+        | is packed tensor t => (t, errs :: (tensor elem info fn_name ("()" + callee) t))
         | otherwise => (t, errs)
 
 -- Bytes and words, and tensors side by side (FR-COMP-031).
@@ -3681,10 +3679,7 @@ fn :: check block after expr [RStmt] String (RNameMap [RTypeBind]) RTcEnv (RName
 fn :: check block stmts scoped [RStmt] RType String (RNameMap [RTypeBind]) RTcEnv (RNameMap Bool) (RNameMap Bool) => RType [RTypeError]
       check block stmts scoped [] last_ty _ _ _ _ _ = (last_ty, [])
       check block stmts scoped ((StmtMut name val_e):ss) _ fn_name locals env immuts muts =
-        v_ty1, v_errs1 = with tensor name errs name fn_name locals (check expr val_e fn_name locals env)
-        n_errs = names taken errs (names taken count name) val_e v_ty1 fn_name
-        v_ty0 = names taken type n_errs v_ty1
-        v_errs = v_errs1 :: n_errs
+        v_ty0, v_errs = with tensor name errs name fn_name locals (check expr val_e fn_name locals env)
         v_ty = learned type env locals name v_ty0 ss
         env1 = taint mark name val_e v_ty locals env
         more = check block stmts scoped ss v_ty fn_name (bind let var name v_ty locals) env1 immuts (name set add muts name)
@@ -3714,33 +3709,13 @@ fn :: placed by value RExpr [RTypeError] => [RTypeError]
       placed by value _ errs =  errs
 
 -- `a, b, c = e` binds as many names as `e` has values (docs/lang/spec.md, sequences: a fixed number of
--- values; `_` for one not kept): the reading names the tuple with that number (`:tup-a:3:`, `finish tup
--- destructure`). A tuple of another size, or one value, is said at the place of `e`, and the tuple is
--- then unknown, so its items say nothing more. Up to 1.1.36 only more names than values were said, by
+-- values; `_` for one not kept), and `t_(i), u_(j) = e` as many places: the reading gives the value
+-- with that number (`EForm (FTupleTaken n)`, `finish tup destructure`, `finish multi idx assign`; up to
+-- 1.1.63 the number was written in the name of the tuple, `:tup-a:3:`, and the places were not counted).
+-- A tuple of another size, or one value, is said at the place of `e`, and the tuple is then unknown,
+-- so its items say nothing more. Up to 1.1.36 only more names than values were said, by
 -- the read of the missing item and at the place of the declaration; fewer names dropped values (`a, b
 -- = three n`), and one value stopped at run time (FINDINGS A100, A117).
-fn :: names taken count String => Int
-      names taken count name =
-        | not (str starts with name ":tup-") or (str char at name ((str len name) - 1)) != 58 => 0
-        | otherwise => names taken digits (str slice name ((last colon before name ((str len name) - 2)) + 1) ((str len name) - 1))
-
-fn :: last colon before String Int => Int
-      last colon before name pos =
-        | pos < 0 => 0 - 1
-        | (str char at name pos) == 58 => pos
-        | otherwise => last colon before name (pos - 1)
-
-fn :: names taken digits String => Int
-      names taken digits d =
-        | (str len d) > 0 and (all digit chars d 0) => str to int d
-        | otherwise => 0
-
-fn :: all digit chars String Int => Bool
-      all digit chars d i =
-        | i >= (str len d) => True
-        | (str char at d i) < 48 or (str char at d i) > 57 => False
-        | otherwise => all digit chars d (i + 1)
-
 fn :: names taken errs Int RExpr RType String => [RTypeError]
       names taken errs 0 _ _ _ =  []
       names taken errs n val_e (TyTuple tys) fn_name =
@@ -3803,17 +3778,27 @@ fn :: check expr RExpr String (RNameMap [RTypeBind]) RTcEnv => RType [RTypeError
         finish einsum check (einsum elem es fn_name locals env) e_res
       -- the questions of a loop that writes in place (parser.ridgun: `fuse run asked with` for
       -- several statements, `fuse rep apart` for one statement with tables): a truth
-      check expr (ECall ":writes-apart:" args) fn_name locals env =
+      check expr (EForm (FWritesApart _) args) fn_name locals env =
         (TyBool, snd list errs (check expr list args fn_name locals env))
-      check expr (ECall ":tensors-apart:" args) fn_name locals env =
+      check expr (EForm FTensorsApart args) fn_name locals env =
         (TyBool, snd list errs (check expr list args fn_name locals env))
       -- `a_i = e` with a tensor `a` in scope writes the elements of `a` (FR-COMP-031 point 16); the
       -- parser gives this when the right side is not one element-wise value of those subscripts
-      check expr (ECall ":into-error:" ((EStr base):(EStr subs):[])) fn_name _ _ =
+      check expr (EForm (FIntoError base subs) []) fn_name _ _ =
         (TyUnit, [tc error fn_name (into error text base subs)])
-      check expr (ECall ":tbl:" (e:[])) fn_name locals env =
+      -- `a, b = e` and `t_(i), u_(j) = e`: the value given to `n` names or places, each the item of its
+      -- place (FINDINGS A117)
+      check expr (EForm (FTupleTaken n) (val_e:[])) fn_name locals env =
+        v_res = check expr val_e fn_name locals env
+        n_errs = names taken errs n val_e (fst ty v_res) fn_name
+        (names taken type n_errs (fst ty v_res), (snd errs v_res) :: n_errs)
+      check expr (EForm (FTupleItem k) (t:[])) fn_name locals env =
+        b_res = check expr t fn_name locals env
+        r_res = index read (fst ty b_res) [EInt k] fn_name
+        (fst ty r_res, (snd errs b_res) :: (snd errs r_res))
+      check expr (EForm FTable (e:[])) fn_name locals env =
         check expr e fn_name locals env
-      check expr (ECall ":fuse:" ((EStr code):leaves)) fn_name locals env =
+      check expr (EForm (FFuse code) leaves) fn_name locals env =
         fuse check (fuse toks code) (fuse fn leaf facts leaves fn_name locals (check expr list leaves fn_name locals env) []) fn_name
       check expr (EHadamard bop l _ r _) fn_name locals env =
         l_res = check expr l fn_name locals env

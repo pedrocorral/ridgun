@@ -1,0 +1,52 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result
+-- case: a list given to a new name at its one mention grows in place: 200 000 steps of each form end in time. The forms: a tuple taken apart from a call that is inlined (`ys, j = grow xs k`), from a call that is not (a guard in the helper), a `mut` binding of the list (`mut ys = xs`), a `let` of the list (`ys = xs`). Up to 1.1.63 each form cloned the list, the list had two holders and `::` copied it every step: 50 000 steps took 1.3 s, 200 000 about 21 s (FINDINGS B30)
+-- source: docs/compiler/FINDINGS.md B26, B30
+-- expect-output:
+--   400000
+--   400000
+--   400000
+--   400000
+-- max-rss-mb: 60
+-- max-ms: 3000
+
+fn :: grow [Int] Int => [Int] Int
+      grow xs k =  (xs :: [k], k + 1)
+
+fn :: grow checked [Int] Int => [Int] Int
+      grow checked xs k =
+        | k < 0 => (xs, k)
+        | otherwise => (xs :: [k], k + 1)
+
+fn :: by inline Int [Int] Int => Int
+      by inline 0 xs k =  (list len xs) + k
+      by inline n xs k =
+        ys, j = grow xs k
+        by inline (n - 1) ys j
+
+fn :: by call Int [Int] Int => Int
+      by call 0 xs k =  (list len xs) + k
+      by call n xs k =
+        ys, j = grow checked xs k
+        by call (n - 1) ys j
+
+fn :: by mut Int [Int] Int => Int
+      by mut 0 xs k =  (list len xs) + k
+      by mut n xs k =
+        mut ys = xs
+        zs = ys :: [k]
+        by mut (n - 1) zs (k + 1)
+
+fn :: by name Int [Int] Int => Int
+      by name 0 xs k =  (list len xs) + k
+      by name n xs k =
+        ys = xs
+        zs = ys :: [k]
+        by name (n - 1) zs (k + 1)
+
+fn :: main => ()
+      main =
+        echo (by inline 200000 [] 0)
+        echo (by call 200000 [] 0)
+        echo (by mut 200000 [] 0)
+        echo (by name 200000 [] 0)
