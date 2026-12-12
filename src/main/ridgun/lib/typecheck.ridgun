@@ -892,7 +892,7 @@ fn :: check duplicate fndefs acc [RFnDef] (RNameMap Bool) [RTypeError] => [RType
         check duplicate fndefs acc fs (name set add seen name) ([tc error name ("'" + (shown fn name name) + "' is declared with its signature but has no clause: write its body under the signature")] :: acc)
       check duplicate fndefs acc ((FnDef name _ _ _):fs) seen acc =
         | name set has seen name =>
-          check duplicate fndefs acc fs seen ([tc error name ("duplicate function definition '" + name + "'; function is already defined")] :: acc)
+          check duplicate fndefs acc fs seen ([tc error name ("duplicate function definition '" + (declared name name) + "'; function is already defined")] :: acc)
         | otherwise =>
           check duplicate fndefs acc fs (name set add seen name) acc
 
@@ -2112,7 +2112,7 @@ fn :: merge dim errs [RTypeError] ((RNameMap String), [RTypeError]) => (RNameMap
 fn :: check single dim String String String String (Bool, String) (RNameMap String) => (RNameMap String) [RTypeError]
       check single dim ad pd callee fn_name (True, bound) dim_env =
         | pd == "_" or ad == "_" => (dim_env, [])
-        | bound != ad => (dim_env, [tc error fn_name ("tensor dimension mismatch in call to '" + callee + "': symbolic dim '" + pd + "' bound to both '" + bound + "' and '" + ad + "'")])
+        | bound != ad => (dim_env, [tc error fn_name ("tensor dimension mismatch in call to '" + (declared name callee) + "': symbolic dim '" + pd + "' bound to both '" + bound + "' and '" + ad + "'")])
         | otherwise => (dim_env, [])
       check single dim ad pd _ _ (False, _) dim_env =
         | pd == "_" or ad == "_" => (dim_env, [])
@@ -2558,9 +2558,16 @@ fn :: found fault String RError => RTypeError
       found fault fn_name (Fault ErrSyntax at t) =  TcError fn_name (Fault ErrSyntax at (syntax error where t fn_name))
       found fault fn_name f =  TcError fn_name f
 
+-- A name of the program as its declaration writes it. A name two modules declare is keyed with its
+-- module (`module.name`, `canon scoped name`; `__app__.name` for the program), and the key is said by
+-- its name: the place of the message says where (ADR-0037 rule 3). Up to 1.1.59 the key reached the
+-- message ("in function '__app__.twice'", "function '__app__.twice' arg #0", FINDINGS A167).
+fn :: declared name String => String
+      declared name k =  ident base name k
+
 fn :: syntax error where String String => String
       syntax error where msg fn_name =
-        | (str contains msg "(in the function '") or (str contains msg "(in function '") or (str starts with fn_name "__") => msg
+        | (str contains msg "(in the function '") or (str contains msg "(in function '") or (str starts with (declared name fn_name) "__") => msg
         | otherwise => msg + " (in the " + (function words fn_name) + ")"
 
 fn :: is any found (Bool, RType) => Bool
@@ -2851,7 +2858,7 @@ fn :: check fixed args RTcEnv [RType] [RType] String String Int (RNameMap String
       check fixed args env [] _ _ _ _ _ = []
       check fixed args env _ [] _ _ _ _ = []
       check fixed args env (arg:args) (param:params) callee fn_name idx dim_env =
-        | not (holds env arg param) => [tc error fn_name ("function '" + callee + "' arg #" + (int to str idx) + " has type " + (rtype to str arg) + ", expected " + (rtype to str param) + (lambda tuple arity hint arg param))] :: (check fixed args env args params callee fn_name (idx + 1) dim_env)
+        | not (holds env arg param) => [tc error fn_name ("function '" + (declared name callee) + "' arg #" + (int to str idx) + " has type " + (rtype to str arg) + ", expected " + (rtype to str param) + (lambda tuple arity hint arg param))] :: (check fixed args env args params callee fn_name (idx + 1) dim_env)
         | otherwise => check arg tensor dims env arg param args params callee fn_name idx dim_env
 
 fn :: last variadic inner [RType] => RType
@@ -2863,11 +2870,11 @@ fn :: check variadic args RTcEnv [RType] RType String String Int => [RTypeError]
       check variadic args env [] _ _ _ _ = []
       check variadic args env (arg:args) var_ty callee fn_name idx =
         | (holds env arg var_ty) or (holds env arg (TyList var_ty)) => check variadic args env args var_ty callee fn_name (idx + 1)
-        | otherwise => [tc error fn_name ("function '" + callee + "' variadic arg #" + (int to str idx) + " has type " + (rtype to str arg) + ", expected " + (rtype to str var_ty))] :: (check variadic args env args var_ty callee fn_name (idx + 1))
+        | otherwise => [tc error fn_name ("function '" + (declared name callee) + "' variadic arg #" + (int to str idx) + " has type " + (rtype to str arg) + ", expected " + (rtype to str var_ty))] :: (check variadic args env args var_ty callee fn_name (idx + 1))
 
 fn :: check variadic call counts RTcEnv String [RType] [RType] RType String Int RType => RType [RTypeError]
       check variadic call counts env callee arg_tys param_tys ret_ty fn_name fixed var_ty =
-        | (list len arg_tys) < fixed => (ret_ty, [tc error fn_name ("function '" + callee + "' called with " + (int to str (list len arg_tys)) + " argument(s), expected at least " + (int to str fixed))])
+        | (list len arg_tys) < fixed => (ret_ty, [tc error fn_name ("function '" + (declared name callee) + "' called with " + (int to str (list len arg_tys)) + " argument(s), expected at least " + (int to str fixed))])
         | otherwise => (ret_ty, (check fixed args env (list take arg_tys fixed) (list take param_tys fixed) callee fn_name 0 NameMapEmpty) :: (check variadic args env (list drop arg_tys fixed) var_ty callee fn_name fixed))
 
 fn :: check variadic call RTcEnv String [RType] [RType] RType String => RType [RTypeError]
@@ -2913,7 +2920,7 @@ fn :: is concrete for poly RType            => Bool
 fn :: bind or check poly RTcEnv String RType String String (RNameMap [RTypeBind]) => (RNameMap [RTypeBind]) [RTypeError]
       bind or check poly env v arg callee fn_name poly_env =  (scope lookup poly_env v) ->
         | (True, bound_ty) and (agree env arg bound_ty) => (poly_env, [])
-        | (True, bound_ty) => (poly_env, [tc error fn_name ("function '" + callee + "' type variable " + v + " unified with incompatible types: " + (rtype to str bound_ty) + " and " + (rtype to str arg))])
+        | (True, bound_ty) => (poly_env, [tc error fn_name ("function '" + (declared name callee) + "' type variable " + v + " unified with incompatible types: " + (rtype to str bound_ty) + " and " + (rtype to str arg))])
         | otherwise =>
           | is concrete for poly arg => (put type bind poly_env v arg, [])
           | otherwise => (poly_env, [])
@@ -2953,7 +2960,7 @@ fn :: check tuple chain call RTcEnv String RType [RType] [RType] RType String =>
             rem_params = list drop param_tys 1
             finish poly call (TyFun rem_params ret_ty) (check fixed args env arg_tys taken_params callee fn_name 0 NameMapEmpty) (collect poly binds list env arg_tys taken_params callee fn_name NameMapEmpty)
           | otherwise =>
-            (ret_ty, [tc error fn_name ("function '" + callee + "' called with " + (int to str (list len arg_tys)) + " argument(s), expected " + (int to str (list len param_tys)))])
+            (ret_ty, [tc error fn_name ("function '" + (declared name callee) + "' called with " + (int to str (list len arg_tys)) + " argument(s), expected " + (int to str (list len param_tys)))])
 
 fn :: check call sig RTcEnv String [RType] [RType] RType String => RType [RTypeError]
       check call sig env callee arg_tys param_tys ret_ty fn_name =  (arg_tys, param_tys, ret_ty) ->
@@ -2967,7 +2974,7 @@ fn :: check call sig RTcEnv String [RType] [RType] RType String => RType [RTypeE
             taken_params = list take param_tys k
             rem_params = list drop param_tys k
             finish poly call (TyFun rem_params ret_ty) (check fixed args env arg_tys taken_params callee fn_name 0 NameMapEmpty) (collect poly binds list env arg_tys taken_params callee fn_name NameMapEmpty)
-          | (list len arg_tys) != (list len param_tys) => (ret_ty, [tc error fn_name ("function '" + callee + "' called with " + (int to str (list len arg_tys)) + " argument(s), expected " + (int to str (list len param_tys)))])
+          | (list len arg_tys) != (list len param_tys) => (ret_ty, [tc error fn_name ("function '" + (declared name callee) + "' called with " + (int to str (list len arg_tys)) + " argument(s), expected " + (int to str (list len param_tys)))])
           | otherwise => finish poly call ret_ty (check fixed args env arg_tys param_tys callee fn_name 0 NameMapEmpty) (collect poly binds list env arg_tys param_tys callee fn_name NameMapEmpty)
 
 -- A callee of unknown type is a function of the arguments to an unknown result;
@@ -2979,7 +2986,7 @@ fn :: check call target RTcEnv String [RType] [RTypeError] (Bool, RType) String 
         prepend type errs arg_errs sig_res
       check call target env _ _ arg_errs (True, (TyUnknown)) _ =  (TyUnknown, arg_errs)
       check call target env callee _ arg_errs (True, _) fn_name =
-        (TyUnknown, arg_errs :: [tc error fn_name ("'" + callee + "' is not a function")])
+        (TyUnknown, arg_errs :: [tc error fn_name ("'" + (declared name callee) + "' is not a function")])
       check call target env "__cpuvar__" _ arg_errs (False, _) _ =  (TyUnit, arg_errs)
       check call target env callee v arg_errs (False, _) fn_name =  v ->
         | first_ty:_ and str starts with callee "__cpu__" => (first_ty, arg_errs)
@@ -4513,7 +4520,7 @@ fn :: type error text String String String => String
 -- `type T` (`in type 'T'`, FINDINGS A107).
 fn :: holder text String => String
       holder text h =
-        | str starts with h "type " => "in type '" + (str slice h 5 (str len h)) + "'"
+        | str starts with h "type " => "in type '" + (declared name (str slice h 5 (str len h))) + "'"
         | otherwise => "in " + (function words h)
 
 -- A function as the program writes it. The compiler writes the variants of an `arch ::` function as
@@ -4521,7 +4528,8 @@ fn :: holder text String => String
 -- `f idemmark v0`. An error in one of them is said in `f`, or in its variant k (FINDINGS A145); up to
 -- 1.1.47 the message named the function the compiler wrote, `mix_cpuvariant_v1`.
 fn :: function words String => String
-      function words h =
+      function words h0 =
+        h = declared name h0
         | (variant number h) == "" => "function '" + (written name h) + "'"
         | otherwise => "variant " + (variant number h) + " of the function '" + (written name h) + "'"
 

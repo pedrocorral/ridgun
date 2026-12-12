@@ -1,0 +1,20 @@
+-- @tests TS-COMP-005
+-- aspect: errors, context
+-- case: an error inside a function that two modules declare is held by the name its declaration wrote, at the place of the error; up to 1.1.59 it said `in function '__app__.twice'`
+-- source: FINDINGS A167
+-- expect-build-error: type error at main.ridgun:17:18 in function 'twice': arithmetic operator + requires numeric or overloaded operands, got Int and String
+
+module :: tools
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+module :: main
+
+import tools
+
+fn :: twice Int => Int
+      twice n =  n + "x"
+
+fn :: main => ()
+      main =  echo (twice 2)

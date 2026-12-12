@@ -335,7 +335,7 @@ The binds by name are an `RNameMap [RTypeBind]` (names.ridgun): a map from a nam
 | `is type of program` | 4081 | A name of a type: one letter (a variable), a built-in type (`is builtin type`), or a declared one (`tnames`, the program's and `builtin typedefs`); a name of a module not imported is not. | |
 | `type name words` | 4101 | The names of types in the text of a type: the words whose last part starts with a capital (`shapes.Box` too), read as the module pass reads them (`is type ident char`). | |
 | `undeclared unknown` | 1089 | A name of a type said to be declared nowhere is the unknown type, in the signatures (`sig fn of`) and the parts of the types (`type parts of`): its uses say nothing more. | |
-| `holder text` | 4350 | What holds an error, in its text: `in function 'f'`, or `in type 'T'` for an error held by `type T`. | |
+| `holder text` | 4515 | What holds an error, in its text: `in function 'f'`, or `in type 'T'` for an error held by `type T`. A key of a name two modules declare is said by its name (`declared name`, 1.1.60, FINDINGS A167). | |
 | `with show checks` | 1977 | What showing a value (`echo`, `"{x}"`) adds: the facts of the tensors shown and an error for each value without a text, at its place (1.1.37, FINDINGS A112). | |
 | `is textless type` | 1990 | A type without a text: a function, a type of a value on another thread (`is thread type`), and one that holds one (list, tuple, arguments of a named type, a declared type of `textless type names`). | |
 | `textless type names` | 2005 | The declared types whose parts have no text, at any depth: a fixed point over the parts of the types, made once per program and kept in `TcProg` (`env textless`). | A set, asked by name (ADR-0018 note of 1.1.51); each round gives the list of the names it found. Up to 1.1.50 a list. |
@@ -624,6 +624,7 @@ A syntax error in a type (a group not closed, a token that starts no type) is a 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `function words` | 4359 | A function as the program writes it: "function 'f'", or "variant k of the function 'f'" for the k-th variant of an `arch ::` function; the marker of `arch ::` and of `idem ::` is `f` (FINDINGS A145). | `holder text` and `syntax error where`. |
+| `declared name` | 2561 | A name of the program as its declaration writes it: a key `module.name` (`canon scoped name`; `__app__.name` for the program) is said by its name, the place says where. Used by the holder of every error and by the messages about a call (arguments, count, `is not a function`, a duplicate). Up to 1.1.59 the key reached the message (FINDINGS A167). | |
 | `written name` | 4364 | The name before `_cpuvariant_v` or `_idemmark_v`. |  |
 | `written name cut` | 4367 | The same, by the places found. |  |
 | `variant number` | 4373 | The number of a variant, or "" (the marker, v0, is the function itself). |  |

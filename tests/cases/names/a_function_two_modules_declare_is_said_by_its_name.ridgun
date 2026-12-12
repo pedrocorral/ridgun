@@ -1,0 +1,20 @@
+-- @tests TS-COMP-005
+-- aspect: errors, context, neighbours
+-- case: a function that two modules declare is keyed with its module inside the compiler, and an error in it or in a call of it says the name its declaration wrote: `in function 'twice'` and `function 'twice' arg #0`; up to 1.1.59 the key reached the message (`'__app__.twice'`)
+-- source: FINDINGS A167; ADR-0035 (the place says where)
+-- expect-build-error: type error at main.ridgun:20:21 in function 'main': function 'twice' arg #0 has type String, expected Int
+
+module :: tools
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+module :: main
+
+import tools
+
+fn :: twice Int => Int
+      twice n =  n + 1
+
+fn :: main => ()
+      main =  echo (twice "x")

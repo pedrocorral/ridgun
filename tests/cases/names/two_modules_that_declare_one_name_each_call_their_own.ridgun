@@ -1,0 +1,21 @@
+-- @tests TS-COMP-005
+-- aspect: result, targets
+-- case: two modules declare `twice`; the program's own `twice` is called by its name and the other by its module (`tools.twice`), and each call reaches its declaration on every target; the key of such a name is said only by its name in a message (FINDINGS A167), and the calls go on to their keys
+-- source: FINDINGS A167; FR-COMP-032; ADR-0031
+-- expect-output:
+--   3 4
+
+module :: tools
+
+fn :: twice Int => Int
+      twice n =  n * 2
+
+module :: main
+
+import tools
+
+fn :: twice Int => Int
+      twice n =  n + 1
+
+fn :: main => ()
+      main =  echo (twice 2) (tools.twice 2)
