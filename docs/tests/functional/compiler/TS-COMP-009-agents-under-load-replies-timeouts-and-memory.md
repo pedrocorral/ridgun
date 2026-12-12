@@ -43,6 +43,9 @@ automated_in:
   - tests/cases/agents/agent_flush_waits_for_the_job_of_a_stateful_agent.ridgun
   - tests/cases/agents/the_first_state_of_an_agent_has_the_type_its_step_keeps.ridgun
   - tests/cases/agents/a_message_to_a_stateful_agent_has_the_type_its_step_takes.ridgun
+  - tests/cases/agents/the_state_an_agent_gives_has_the_type_of_its_state.ridgun
+  - tests/cases/agents/agent_state_needs_a_type_that_says_what_the_agent_keeps.ridgun
+  - tests/cases/agents/agent_state_gives_what_the_agent_keeps.ridgun
 ---
 # TS-COMP-009 — Agents under load: replies, timeouts and memory
 
@@ -71,6 +74,9 @@ automated_in:
 | `tests/cases/agents/agent_flush_waits_for_the_job_of_a_stateful_agent.ridgun` | `agent flush` on a stateful agent whose step is heavy waits for the job of the last message: what the step prints comes before the line after the flush, every time; a second flush with nothing to wait for gives at once (FINDINGS A178). Aspects: result, neighbours (a second flush, then `agent state`). |
 | `tests/cases/agents/the_first_state_of_an_agent_has_the_type_its_step_keeps.ridgun` | `agent keep "x"`, where `keep` keeps a list of numbers, stops the build at the agent: "agent initial state has type String, expected [Int]". Aspects: errors, neighbours. |
 | `tests/cases/agents/a_message_to_a_stateful_agent_has_the_type_its_step_takes.ridgun` | `send "one" to ag`, where the step of `ag` takes a number after its state, stops the build at the send: "agent message has type String, expected Int". Aspects: errors, neighbours. |
+| `tests/cases/agents/the_state_an_agent_gives_has_the_type_of_its_state.ridgun` | `s + 1` on the state of an agent that keeps a list stops the build; up to 1.1.65 it built and printed `()` (FINDINGS A179). Aspects: errors, neighbours. |
+| `tests/cases/agents/agent_state_needs_a_type_that_says_what_the_agent_keeps.ridgun` | `agent state` of a parameter of type `Agent Int Int` stops the build: the type does not say what the agent keeps. Aspects: errors, neighbours. |
+| `tests/cases/agents/agent_state_gives_what_the_agent_keeps.ridgun` | `agent state` gives a list for a step that keeps a list, the same through `(Agent Int Int [Int])`, and `()` for an agent without a state; the replies keep their type. Aspects: result, neighbours, context. |
 | `tests/cases/perf/large_texts_made_and_dropped_on_one_thread_reuse_their_blocks.ridgun` | The neighbour of the three cases above: one thread, no agent, makes and drops 300 000 texts of 5 000 to 10 994 bytes. A block freed by the thread that made it still goes to its own free list: the sum is right, the program stays inside 20 MB and 1.5 s (0.3 s with LLVM and 0.4 s with the pure encoder on 2026-12-01, as with 1.0.100). |
 | `src/test/ridgun/test core language.ridgun` | Unit suite (run by `bin/stable test`), section "v0.9.30 Sink Agents": one channel given to three worker agents, `agent sink` with `agent state` and `agent dropped`, a sink agent declared with `idem ::`, and `ask` on an agent. |
 

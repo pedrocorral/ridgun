@@ -38,6 +38,7 @@ The Ridgun language and `ridgunc` / `stable` toolchain SHALL replace legacy unst
 
 5. **Type Representation (`Agent`) & Retirement of `spawn`/`join`, `global ::`, `context ::`, `shared ::`, and `atomic`**:
    - Type signatures SHALL support `Agent` (both unparameterized `Agent` and parameterized `Agent In Out` / `(Agent In Out)`).
+   - The type of an agent holds what it takes, what it gives and what it keeps: `(Agent In Out S)`, where `S` is the state of a stateful agent and `()` for an agent made without one. Written `Agent In Out`, the type says nothing of what the agent keeps and holds an agent that keeps anything; `agent state` of such an agent does not build. `agent state <ag>` has the type `S` (1.1.66, FINDINGS A179: up to 1.1.65 it had the type of the replies).
    - Legacy unstructured `spawn` and `join` built-ins, as well as global/scoped state constructs (`global ::`, `context ::`, `shared ::`, `atomic`, and user `with <ctx> = <val> do`), SHALL be removed from the language, documentation, harnesses, and books in favor of explicit parameters, `||` / `||map` / `||filter` (for structured dataflow parallelism), and `agent` (for decoupled stateful/service processes).
 
 6. **True Background Concurrent Execution (`b_id 57` `async_spawn`, `b_id 58` `async_poll`, `b_id 59` `async_await`) & Smart Compile-Time Strategy Selection**:

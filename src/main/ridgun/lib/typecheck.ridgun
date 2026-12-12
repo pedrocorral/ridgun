@@ -2739,7 +2739,7 @@ fn :: cross fact String String RExpr Int => RTypeError
 
 -- The way of the replies of an agent of type t; none when its type is not known.
 fn :: reply facts String RExpr RType RTcEnv => [RTypeError]
-      reply facts fn_name e (TyCon "Agent" (_:(out:[]))) env =  [cross fact fn_name "reply" e (ty copy way out False env NameMapEmpty)]
+      reply facts fn_name e (TyCon "Agent" (_:(out:_))) env =  [cross fact fn_name "reply" e (ty copy way out False env NameMapEmpty)]
       reply facts fn_name e (TyCon "SinkAgent" (_:(st:[]))) env =  [cross fact fn_name "reply" e (ty copy way st False env NameMapEmpty)]
       reply facts _ _ _ _ =  []
 
@@ -2799,13 +2799,14 @@ fn :: infer stateful agent out RTcEnv RType RType => RType
 
 fn :: check agent create RTcEnv [RType] [RTypeError] String => RType [RTypeError]
       check agent create env ((TyFun params ret_ty):[]) arg_errs _ =
-        (agent ty (pack agent msg ty params) ret_ty, arg_errs)
+        (agent ty (pack agent msg ty params) ret_ty TyUnit, arg_errs)
       check agent create env ((TyFun (s_ty:msg_params) ret_ty):init_ty:[]) arg_errs fn_name =
+        kept = agent state ty s_ty init_ty
         | holds env init_ty s_ty =>
-          (agent ty (pack agent msg ty msg_params) (infer stateful agent out env s_ty ret_ty), arg_errs)
+          (agent ty (pack agent msg ty msg_params) (infer stateful agent out env s_ty ret_ty) kept, arg_errs)
         | otherwise =>
           err = tc error fn_name ("agent initial state has type " + (rtype to str init_ty) + ", expected " + (rtype to str s_ty))
-          (agent ty (pack agent msg ty msg_params) (infer stateful agent out env s_ty ret_ty), arg_errs :: [err])
+          (agent ty (pack agent msg ty msg_params) (infer stateful agent out env s_ty ret_ty) kept, arg_errs :: [err])
       check agent create env _ arg_errs fn_name =
         (TyCon "Agent" [], arg_errs :: [tc error fn_name "agent expects a function reference and optional initial state"])
 
@@ -2842,7 +2843,7 @@ fn :: check agent send RTcEnv [RType] [RTypeError] String => RType [RTypeError]
 fn :: check agent ask RTcEnv [RType] [RTypeError] String => RType [RTypeError]
       check agent ask env (_:(TyCon "SinkAgent" _):[]) arg_errs fn_name =
         (TyUnit, arg_errs :: [tc error fn_name "cannot 'ask' a sink agent; sink agents are fire-and-forget and produce no output"])
-      check agent ask env (msg_ty:(TyCon "Agent" (in_ty:out_ty:[])):[]) arg_errs fn_name =
+      check agent ask env (msg_ty:(TyCon "Agent" (in_ty:out_ty:_)):[]) arg_errs fn_name =
         | holds env msg_ty in_ty => (out_ty, arg_errs)
         | otherwise =>
           (out_ty, arg_errs :: [tc error fn_name ("agent message has type " + (rtype to str msg_ty) + ", expected " + (rtype to str in_ty))])
@@ -2858,6 +2859,12 @@ fn :: agent target errs String RType String => [RTypeError]
 fn :: is sink agent arg [RType] => Bool
       is sink agent arg ((TyCon "SinkAgent" _):_) = True
       is sink agent arg _ = False
+
+-- An agent whose type is written `Agent In Out` (FINDINGS A179): what it keeps is not said, so
+-- `agent state` of it has no type to give.
+fn :: keeps unsaid [RType] => Bool
+      keeps unsaid ((TyCon "Agent" (_:_:[])):[]) =  True
+      keeps unsaid _ =  False
 
 fn :: is last variadic [RType] => Bool
       is last variadic []      =  False
@@ -3185,6 +3192,11 @@ fn :: finish call check RTcEnv String [RExpr] ([RType], [RTypeError]) String (RN
           (TyUnit, arg_errs :: [tc error fn_name "cannot 'receive from' a sink agent; sink agents have no output queue (use 'agent state' to inspect state in tests)"])
         | otherwise =>
           check call target env "receive_from" arg_tys arg_errs (resolve callee for args "receive_from" arg_tys locals env) fn_name
+      finish call check env "agent_state" _ (arg_tys, arg_errs) fn_name locals env =
+        | keeps unsaid arg_tys =>
+          (TyUnknown, arg_errs :: [tc error fn_name ("'agent state' gives what the agent keeps, and its type " + (rtype list to str arg_tys) + " does not say it; write the type with it, as `(Agent In Out S)`")])
+        | otherwise =>
+          check call target env "agent_state" arg_tys arg_errs (resolve callee for args "agent_state" arg_tys locals env) fn_name
       finish call check env "try_receive_from" _ (arg_tys, arg_errs) fn_name locals env =
         | is sink agent arg arg_tys =>
           (TyUnit, arg_errs :: [tc error fn_name "cannot 'try receive from' a sink agent; sink agents have no output queue (use 'agent state' to inspect state in tests)"])
@@ -4352,7 +4364,9 @@ fn :: rtype list arity errs String (RNameMap RTypeDef) [RType] [RTypeError] => [
       rtype list arity errs _ _ [] acc =  acc
       rtype list arity errs holder tdmap (t:ts) acc =  rtype list arity errs holder tdmap ts (rtype arity errs holder tdmap t acc)
 
--- The number of the parameters of a declared type: 0 for a type without them, or not declared.
+-- The number of the parameters of a declared type: 0 for a type without them, or not declared. A
+-- type may also be written with the parameters that may be left out (`left out of`, infer): what
+-- an agent keeps, `(Agent Int Int [Int])` (FINDINGS A179).
 fn :: type param count (RNameMap RTypeDef) String => Int
       type param count tdmap n =  (name map find tdmap n (TypeDef n [] [] [])) ->
         | (True, (TypeDef _ tps _ _)) => list len tps
@@ -4360,7 +4374,7 @@ fn :: type param count (RNameMap RTypeDef) String => Int
 
 fn :: type args count errs String String [RType] Int => [RTypeError]
       type args count errs holder n args k =
-        | k == 0 or (list len args) == 0 or (list len args) == k => []
+        | k == 0 or (list len args) == 0 or (list len args) == k or (list len args) == k + (left out of n) => []
         | (list len args) > k => [tc error holder ((type args count message n args k) + "; beside another type it is in parentheses: '(" + (rtype to str (TyCon n (list take args k))) + ") " + (rtype list words (list drop args k)) + "'")]
         | otherwise => [tc error holder ((type args count message n args k) + "; write it with " + (int to str k) + ", or alone for any '" + n + "'")]
 

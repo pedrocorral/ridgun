@@ -1,0 +1,16 @@
+-- @tests TS-COMP-009
+-- aspect: errors, neighbours
+-- case: `agent state` gives what the agent keeps, with its type: the state of `agent keep []`, where `keep` keeps a list of numbers, is a list, and `s + 1` on it stops the build. Up to 1.1.65 `agent state` had the type of the replies (a number here), and the program built and printed `()` (FINDINGS A179)
+-- source: FR-COMP-009 point 7 (`agent state <ag> => S`); FINDINGS A179
+-- expect-build-error: arithmetic operator + requires numeric or overloaded operands, got [Int] and Int
+
+fn :: keep [Int] Int => [Int] Int
+      keep held i =  (held :: [i], i)
+
+fn :: main => ()
+      main =
+        ag = agent keep []
+        send 1 to ag
+        s = agent state ag
+        echo (s + 1)
+        stop ag

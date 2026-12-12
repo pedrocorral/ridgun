@@ -254,7 +254,8 @@ fn :: unify list [IType] [IType] ISolve => ISolve
 
 -- Two types after their unknowns were followed. Two types without arguments of different names are
 -- one when one embeds the other (`embeds`): a `Num` meets an `Int` when `type Num = Int Int | …`.
--- A type with parameters written without them (`Agent`, `Box`) takes any arguments.
+-- A type with parameters written without them (`Agent`, `Box`) takes any arguments, and one written
+-- without its last parameters that may be left out (`left out of`) takes any for them.
 fn :: unify walked IType IType ISolve => ISolve
       unify walked (IMeta j) (IMeta k) sol =
         | j == k => sol
@@ -269,12 +270,23 @@ fn :: unify walked IType IType ISolve => ISolve
       unify walked (ICon c xs) (ICon d ys) sol =
         | c == d and (list len xs) == (list len ys) => unify list xs ys sol
         | c == d and ((list len xs) == 0 or (list len ys) == 0) => sol
+        | c == d and (((list len xs) + (left out of c)) == (list len ys) or ((list len ys) + (left out of c)) == (list len xs)) => unify list xs ys sol
         | (list len xs) == 0 and (list len ys) == 0 and ((embeds c d sol) or (embeds d c sol)) => sol
         | otherwise => mismatch (ICon c xs) (ICon d ys) sol
       unify walked (IFun ps r) (IFun qs q) sol =
         | (list len ps) == (list len qs) => unify r q (unify list ps qs sol)
         | otherwise => mismatch (IFun ps r) (IFun qs q) sol
       unify walked a b sol =  mismatch a b sol
+
+-- The last parameters of a built-in type that a written type may leave out: what an agent keeps
+-- (`Agent In Out`, its state; builtins `agent ty`, FINDINGS A179). Such a type holds an agent that
+-- keeps anything; `unify list` stops at the shorter list. Not chosen: a new unknown for the state
+-- of each `Agent In Out` that is read, which would make an agent given as a parameter keep a type
+-- that agrees with any use of its state; and a third parameter that must be written, which would
+-- stop every program that writes `Agent In Out`.
+fn :: left out of String => Int
+      left out of "Agent" =  1
+      left out of _ =  0
 
 -- States that `a` and `b` are one type.
 fn :: unify IType IType ISolve => ISolve
