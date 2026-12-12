@@ -1,0 +1,24 @@
+-- @tests TS-COMP-009
+-- aspect: result, context
+-- case: a generic function that makes an agent from the step it is given (`started f s = agent f s`, the step of type `S Int => S Int`) reads the result of the step by its form at the call that gives the step: `bump` over a pair state gives (new state, reply), so the reply is 10 and the state (4, 8). In 1.1.66 such a step had no form (a variable type), and a rule read its result at run time from the old state: a pair result over a pair state was taken as the state and the reply both, so the first ask gave ((4, 8), 10) and the second (((), 11), ()) (FINDINGS B31)
+-- source: FR-COMP-009 points 1-2 (S M => S R); docs/compiler/FINDINGS.md B31
+-- no-strict: the step returns a nested tuple, which --strict rejects
+-- expect-output:
+--   10
+--   (4, 8)
+--   12
+--   (5, 9)
+
+fn :: bump (Int, Int) Int => (Int, Int) Int
+      bump (a, b) n =  ((a + n, b + n), a + b)
+
+fn :: started (S Int => S Int) S => (Agent Int Int S)
+      started f s =  agent f s
+
+fn :: main => ()
+      main =
+        p = started bump (3, 7)
+        echo (ask p 1)
+        echo (agent state p)
+        echo (ask p 1)
+        echo (agent state p)

@@ -1,0 +1,26 @@
+-- @tests TS-COMP-009
+-- aspect: result, context
+-- case: a step whose state is a type variable has its form from its own type: `S Int => S` gives its state, `S Int => S Int` gives (new state, reply), whatever state the agent keeps. In 1.1.66 the form of a named step was read from the text of its signature; since 1.1.67 it comes from the type the checker gives the step, for every step (FINDINGS B31)
+-- source: FR-COMP-009 points 1-2; docs/compiler/FINDINGS.md B31
+-- expect-output:
+--   [1, 2]
+--   [1, 2]
+--   1
+--   2
+--   x
+
+fn :: same S Int => S
+      same s _ =  s
+
+fn :: counted S Int => S Int
+      counted s i =  (s, i)
+
+fn :: main => ()
+      main =
+        s = agent same [1, 2]
+        echo (ask s 5)
+        echo (agent state s)
+        c = agent counted "x"
+        echo (ask c 1)
+        echo (ask c 2)
+        echo (agent state c)

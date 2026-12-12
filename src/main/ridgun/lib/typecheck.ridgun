@@ -2650,14 +2650,29 @@ fn :: with thread errs String [RExpr] ([RType], [RTypeError]) String (RNameMap [
 fn :: agent step mark String String String => RTypeError
       agent step mark fn_name key form =  TypeFact (fn_name + "|:agstep:" + key + "|" + form)
 
-fn :: agent step form info RTcEnv String String RType RType => [RTypeError]
-      agent step form info env fn_name key st ret =
-        | key == "" or (is poly tyvar st) or (is poly tyvar ret) => []
+-- The form of the step of a stateful agent, for every step: 8 when it gives its new state, 7 when
+-- it gives (new state, reply). `sig_st` is the state its own type writes and `st` the state the
+-- agent keeps (the first state when `sig_st` is a variable): a step `a Int => a` gives its state,
+-- whatever `a` is. A step that gives neither does not build. Up to 1.1.66 a step of a variable type,
+-- or one that is not a name or a call (no key), had no form, and the lowering read its result by a
+-- rule at run time that looked at the old state (mode 2, FINDINGS B31): a state shaped like a pair
+-- was split, and the old state was kept for the rule.
+fn :: agent step form info RTcEnv String String RType RType RType => [RTypeError]
+      agent step form info env fn_name key sig_st st ret =
+        | ret == TyUnknown or sig_st == TyUnknown => [agent step form err fn_name st ret]
+        | ret == sig_st => [agent step mark fn_name key "8"]
+        | (first of pair ty ret) == sig_st => [agent step mark fn_name key "7"]
+        | (is poly tyvar st) or (is poly tyvar ret) => [agent step form err fn_name st ret]
         | agree env ret st => [agent step mark fn_name key "8"]
-        | otherwise =>
-          ret ->
-            | TyTuple (r1:_:[]) and (not (is poly tyvar r1)) and (agree env r1 st) => [agent step mark fn_name key "7"]
-            | otherwise => []
+        | (not (is poly tyvar (first of pair ty ret))) and (agree env (first of pair ty ret) st) => [agent step mark fn_name key "7"]
+        | otherwise => [agent step form err fn_name st ret]
+
+fn :: first of pair ty RType => RType
+      first of pair ty (TyTuple (r1:_:[])) =  r1
+      first of pair ty _ =  TyUnknown
+
+fn :: agent step form err String RType RType => RTypeError
+      agent step form err fn_name st ret =  tc error fn_name ("the step of an agent gives its new state, or its new state and a reply: it keeps " + (rtype to str st) + " and gives " + (rtype to str ret))
 
 fn :: agent state ty RType RType => RType
       agent state ty s_ty init_ty =
@@ -2666,17 +2681,13 @@ fn :: agent state ty RType RType => RType
 
 fn :: agent step info String RExpr RTcEnv [RType] => [RTypeError]
       agent step info fn_name f env ((TyFun (s_ty:_) ret_ty):init_ty:[]) =
-        key = (bare f) ->
-          | EVar n => n + ":0"
-          | ECall n args => n + ":" + (int to str (list len args))
-          | otherwise => ""
-        agent step form info env fn_name key (agent state ty s_ty init_ty) ret_ty
+        agent step form info env fn_name (msg site key (bare f)) s_ty (agent state ty s_ty init_ty) ret_ty
       agent step info _ _ _ _ = []
 
 -- The form of an agent's step comes from its type when the agent is made:
 -- 8 when the step returns the state, 7 when it returns (state, reply).
--- Lowering reads the info ":agstep:<name>:<k>" for a lambda or a function
--- value, whose form no signature string gives (RG-115).
+-- Lowering reads the info ":agstep:<key>", the key of the expression of the step (`msg site key`,
+-- as the facts of what crosses), for every step (RG-115; up to 1.1.66 for a name or a call only).
 fn :: with agent step fact String RExpr RTcEnv ([RType], [RTypeError]) (RType, [RTypeError]) => RType [RTypeError]
       with agent step fact fn_name f env (arg_tys, _) (t, errs) =
         (t, errs :: (agent step info fn_name f env arg_tys))
