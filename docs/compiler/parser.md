@@ -1638,4 +1638,35 @@ The reading of a file gives every variant as a constructor. The module pass deci
 | `member or variant` | 6539 | One variant: the name of its own type is its constructor (`type Timeout = Timeout`); a name with its module is a constructor (alone, an alias: `is single variant alias`); else a member when the scope has the type (`lookup in ctx scope`). |  |
 | `member of found` | 6546 | A member by the name the scope gives, or a built-in type (`is runtime type`), or a constructor. |  |
 
-Functions documented: 1503
+## A group closes with its own closer (FR-COMP-041 point 10, 1.1.47)
+Every reader of a group asks for its closer where the group can end. This covers expressions (`parse paren expr`, `parse lambda paren`, `parse comma exprs`, `parse subscript paren`, `parse subscript after first`, `finish col slice expr`), patterns (`parse paren pattern`, `after ctor pattern`, `parse tuple pats`, `parse cons tail`, the tensor patterns) and types (`parse type paren`, `parse type tuple rest`, `merge type fn`, `parse type list rest`, `parse tensor dims`, `parse tensor bracket tail`). Each of them takes `opened`, the tokens from its opener. Anything else where the closer should be is a syntax error at the place of the opener, which names what came. Up to 1.1.46 each reader had a last clause that returned without its closer (FINDINGS A140). A tuple without parentheses (`check trailing comma and where`) has no group: `opened` is `[]`.
+
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `closer of` | 681 | The closer of an opener: `)` for `(`, `]` for `[`. |  |
+| `opener of` | 685 | The opener of a group, from its tokens. |  |
+| `in group` | 691 | Whether there is a group: an empty `opened` is a tuple without parentheses, which ends where its expression does. |  |
+| `closes group` | 695 | Whether the next token is the closer of the group. |  |
+| `line ends` | 700 | The end of a line or of the file. |  |
+| `line end hint` | 717 | After "the line ends": a group goes on to the next line only where its expression does, and a comma does not. |  |
+| `group came` | 706 | What came where the closer should be: the end of the line or of the file, or a token. |  |
+| `open group message` | 712 | "the '(' is not closed: ']' comes before its ')'". |  |
+| `open group error` | 721 | The syntax error at the place of the opener. | `place of tokens` on the tokens from the opener: found only for an error. |
+| `line end of` | 727 | The tokens from the end of the line (kept): after an error of a group in an expression or a type, the rest of its line is not read again. |  |
+| `close expr group` | 734 | An expression in a group, then its closer. | `parse paren expr`, `finish col slice expr`. |
+| `close items` | 741 | The items of a group, then its closer; an error is one more item. | `parse comma exprs`: lists, tuples, tensor literals, indexes, subscripts. |
+| `parse group item` | 749 | The first item of a group: the end of the line right after the opener leaves it open. |  |
+| `open pattern error` | 754 | The error of a pattern group, as `PatCtor "__syntax_error__"`. |  |
+| `close pattern group` | 757 | A pattern in a group, then its closer; the rest is kept (the clause goes on with `=`). | `parse paren pattern`, `after ctor pattern`, `parse cons tail cont`, tensor patterns. |
+| `close pattern items` | 764 | The patterns of a group, then its closer. | `parse tuple pats cont`, `parse tensor pat dims`. |
+| `parse group pattern` | 771 | An item of a group of patterns (after `,` or `:`). |  |
+| `starts pattern` | 781 | Whether a token starts a pattern (the first tokens `parse pattern` reads): a constructor in parentheses takes patterns while one starts. | Up to 1.1.46 `parse ctor subpats` stopped at a list of tokens and took the end of the line away. |
+| `open type group` | 798 | A type group not closed: a text that holds the message with its place, for the checker. | The readers of types give texts. |
+| `open type group message` | 801 | The message in a type text, or "". | `str contains` first; `find sub` only for an error. |
+| `open type group cut` | 806 | The message between its marks. |  |
+| `parse type item` | 810 | An item of a group of types. |  |
+| `parse type returns` | 816 | The result of a function type in parentheses, after its `=>`. |  |
+| `parse type paren words` | 349 | A type in parentheses after its first token: a lambda written as a type, or its items. | Split from `parse type paren`. |
+| `parse paren pattern first` | 573 | The first pattern in parentheses. |  |
+
+Functions documented: 1528

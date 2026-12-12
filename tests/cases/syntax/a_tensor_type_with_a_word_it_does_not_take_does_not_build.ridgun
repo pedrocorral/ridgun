@@ -1,0 +1,12 @@
+-- @tests TS-COMP-041
+-- aspect: errors, context
+-- case: the `[` of a tensor type takes its element type, `*`, sizes and `,` up to its `]`; another token is named at the place of the `[`; up to 1.1.46 the reader skipped it and `Tensor[Int * 3 + 1]` had the sizes 3 and 1
+-- source: FR-COMP-041 point 10, AC 9; FINDINGS A140
+-- expect-build-error: main.ridgun:7:19: the '[' is not closed: '+' comes before its ']'
+
+fn :: first Tensor[Int * 3 + 1] => Int
+      first t =  t_(0)
+
+fn :: main => ()
+      main =
+        echo 1

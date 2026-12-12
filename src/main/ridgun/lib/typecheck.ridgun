@@ -1262,14 +1262,20 @@ fn :: put lifted binds (RNameMap [RTypeBind]) [RTypeBind] => RNameMap [RTypeBind
 fn :: inferred binds ([RTypeBind], [RTypeError]) => [RTypeBind]
       inferred binds (b, _) =  b
 
+-- A type group not closed in a parameter or the result (FR-COMP-041 point 10) is said with the place of
+-- its opener, which the text of the type holds (`open type group message`, parser).
 fn :: check sig syntax errs [String] String String => [RTypeError]
       check sig syntax errs [] ret_str fn_name =
+        | (open type group message ret_str) != "" =>
+          [TypeError "syntax" (syntax error where (open type group message ret_str) fn_name)]
         | str contains ret_str "__err_unit_fn_type__" =>
           [TypeError fn_name "zero-parameter function type in signature uses '(=> Type)', not '(() => Type)'"]
         | str contains ret_str "__err_lower_fn_type__" =>
           [TypeError fn_name "function type in signature must use uppercase type names (e.g. '(Conn => Conn)'), not lowercase lambda parameters"]
         | otherwise => []
       check sig syntax errs (p:ps) ret_str fn_name =
+        | (open type group message p) != "" =>
+          [TypeError "syntax" (syntax error where (open type group message p) fn_name)] :: (check sig syntax errs ps ret_str fn_name)
         | str contains p "__err_unit_fn_type__" =>
           [TypeError fn_name "zero-parameter function type in signature uses '(=> Type)', not '(() => Type)'"] :: (check sig syntax errs ps ret_str fn_name)
         | str contains p "__err_lower_fn_type__" =>
@@ -3911,8 +3917,22 @@ fn :: signature errs of fdefs (RNameMap String) [RFnDef] [RTypeError] => [RTypeE
 fn :: typedef type errs (RNameMap String) [RTypeDef] [RTypeError] => [RTypeError]
       typedef type errs _ [] acc =  acc
       typedef type errs tnames ((TypeDef tname tdps vs fs):ds) acc =
-        words = (list unique strs (type name words of list ((variant type texts vs []) :: (field type texts fs [])) [])) filter (w => not (list contains tdps w))
-        typedef type errs tnames ds (undeclared type errs ("type " + tname) tnames words acc)
+        texts = (variant type texts vs []) :: (field type texts fs [])
+        typedef type errs tnames ds (typedef text errs tname tdps tnames texts (open type group errs tname texts []) acc)
+
+-- The names of the types a declaration writes, each declared; or, when a type group in it is not
+-- closed (FR-COMP-041 point 10), that error alone, since its text holds no types.
+fn :: typedef text errs String [String] (RNameMap String) [String] [RTypeError] [RTypeError] => [RTypeError]
+      typedef text errs tname tdps tnames texts [] acc =
+        words = (list unique strs (type name words of list texts [])) filter (w => not (list contains tdps w))
+        undeclared type errs ("type " + tname) tnames words acc
+      typedef text errs _ _ _ _ open_errs acc =  acc :: open_errs
+
+fn :: open type group errs String [String] [RTypeError] => [RTypeError]
+      open type group errs _ [] acc =  acc
+      open type group errs tname (t:ts) acc =
+        | (open type group message t) != "" => open type group errs tname ts (acc :: [TypeError "syntax" ((open type group message t) + " (in the type '" + tname + "')")])
+        | otherwise => open type group errs tname ts acc
 
 fn :: variant type texts [RVariant] [String] => [String]
       variant type texts [] acc =  acc
@@ -3924,9 +3944,10 @@ fn :: field type texts [RField] [String] => [String]
       field type texts ((TypeField "__syntax_error__" _ _):fs) acc =  field type texts fs acc
       field type texts ((TypeField _ ty _):fs) acc =  field type texts fs (acc :: [ty])
 
+-- A text with a type group not closed holds no types: `check sig syntax errs` says it.
 fn :: signature type errs (RNameMap String) RFnDef => [RTypeError]
       signature type errs tnames (FnDef name ps r _) =
-        undeclared type errs name tnames (list unique strs (type name words of list (ps :: [r]) [])) []
+        undeclared type errs name tnames (list unique strs (type name words of list ((ps :: [r]) filter (t => (open type group message t) == "")) [])) []
 
 fn :: undeclared type errs String (RNameMap String) [String] [RTypeError] => [RTypeError]
       undeclared type errs _ _ [] acc =  acc

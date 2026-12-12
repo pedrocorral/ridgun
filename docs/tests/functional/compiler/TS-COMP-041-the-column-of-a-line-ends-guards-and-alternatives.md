@@ -13,6 +13,7 @@ automated_in:
   - tests/cases/layout/a_result_at_the_column_of_its_arrow_does_not_build.ridgun
   - tests/cases/layout/a_body_at_the_column_of_its_head_does_not_build.ridgun
   - tests/cases/strict/options_ended_by_the_column_pass_strict_mode.ridgun
+  - tests/cases/syntax/ (the cases of point 10: groups)
   - tests/runtime/run-stable.sh
   - tests/runtime/run-parse-time.sh
 ---
@@ -30,7 +31,13 @@ automated_in:
 | `tests/runtime/run-stable.sh` (fmtdot, fmttotal, fmtlift) | AC 7 (result, errors, neighbours) | `stable format` drops every `\|.` (two on one line too), moves results written left of their `=>` or `->` with their lines, keeps the next option in place; a second run changes nothing; the text with `\|.` does not build and the formatted one gives the values |
 | `tests/runtime/run-parse-time.sh` (8) | AC 1 (speed, memory) | 2000 functions with guards of several lines, nested, after statements: the phase "parse" at most 3 times that of 1000 plus 300 ms; the memory at most 3 times plus 100 MB |
 | `tests/runtime/run-parse-time.sh` (9) | AC 8 (speed, neighbours) | the phase "tokenize": the functions of (8) at 2000 and 4000, the same bound, and 4000 within 2 s (1.1.19 took 7.3 s for 2000); the functions of one family of (1), without options, at 2000 and 4000, the same bound |
+| `syntax/a_group_left_open_at_the_end_of_its_line_does_not_build`, `syntax/a_list_cut_after_a_comma_does_not_build`, `syntax/a_call_cut_after_an_argument_does_not_build` | AC 9 (errors, context, neighbours) | a `(` or `[` whose line ends before its closer stops the build at the place of the opener: `echo ("x"`, a list cut after a comma, a call cut after an argument |
+| `syntax/a_group_closed_by_another_closer_does_not_build`, `syntax/a_pattern_group_left_open_does_not_build`, `syntax/a_type_group_left_open_does_not_build`, `syntax/a_tensor_type_with_a_word_it_does_not_take_does_not_build` | AC 9 (errors, context) | `(1 + 2]` names the `]`; a pattern `(Some n =` names the `=`; a type `(Maybe Int => Int` in a signature, and a tensor type with a `+`, stop at their opener; one error each |
+| `syntax/groups_that_go_on_where_their_expression_does_build` | AC 4, 9 (result, neighbours, targets) | groups that go on after an operator, after `=>` with a block, before a `->` line and before `\|` lines; lists, tuples, a list of lists; tuple, cons and constructor patterns in parentheses; a tensor type and a tensor pattern; a function type in a signature: every value printed on both back ends |
+| `tests/runtime/run-parse-time.sh` (19) | AC 9 (speed, memory, result) | 1000 and 2000 functions with groups in their signatures, patterns and bodies: the phase "parse" of 2000 at most 3 times that of 1000 plus 300 ms, the memory as in 5, the total printed (1.1.47: 1613 and 807 ms, as 1.1.46) |
 | the dependents (by hand, 1.1.11) | AC 7 | the compiler, `stable`, libs and Solstice build after `stable format`; formatting the compiler sources gives the same compiler |
 
 ## Not covered
 - A `type` declared over several lines does not exist in the language (1.1.10 refuses it too); no case.
+- A group left open in a tensor pattern (`(Tensor[U8 * n t)`): the readers of tensor patterns ask for their closers (`parse tensor pat dims`, `finish tensor pat with inner`), with no case of their own.
+- The errors after the first one: a line cut inside a group leaves its next line, which is read as a statement of its own and may give one more error (`3)` gives "unknown or invalid top-level declaration near ')'").

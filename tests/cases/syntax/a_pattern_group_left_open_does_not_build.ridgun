@@ -1,0 +1,13 @@
+-- @tests TS-COMP-041
+-- aspect: errors, context
+-- case: a `(` of a pattern closes with its `)` too: the `=` that comes first is named, at the place of the `(`; up to 1.1.46 it said "'=' cannot be a pattern"
+-- source: FR-COMP-041 point 10, AC 9; FINDINGS A140
+-- expect-build-error: main.ridgun:8:9: the '(' is not closed: '=' comes before its ')'
+
+fn :: f (Maybe Int) => Int
+      f (Some n =  n
+      f Nothing =  0
+
+fn :: main => ()
+      main =
+        echo (f (Some 2))

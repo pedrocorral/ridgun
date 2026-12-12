@@ -1,5 +1,6 @@
 #!/bin/sh
 # @tests TS-COMP-013
+# @tests TS-COMP-041
 # aspect: speed, result, memory, neighbours
 # Six of these measures found FINDINGS B28 (the module pass read every name for each call and
 # each module) in the gate of 1.1.26: family 4 000 took 73.7 s, long names 4 000 took 301 s.
@@ -81,6 +82,11 @@
 #      FINDINGS B29: a reading takes the words of its items and not those in parentheses, which are
 #      read by their own reading; 1.1.41 spent 2.4 s on 1000 and 10.2 s on 2000). The same bound of
 #      time, and of memory as in 5; the program prints the sum.
+#  19. The phase "parse" of N functions whose signatures, patterns and bodies are groups of every
+#      kind: a tuple and a list in a type, a tuple, a cons and a constructor in parentheses as
+#      patterns, a list, a tuple and calls in parentheses in the body: 1000 and 2000 (1.1.47,
+#      FR-COMP-041 point 10, FINDINGS A140: every reader of a group asks for its closer). The same
+#      bound of time, and of memory as in 5; the program prints the total.
 # Why (docs/compiler/FINDINGS.md B4, B5, B7), all in `parser.ridgun` up to 1.0.67:
 #   - The arities of the program were kept by the first word of their names, and each function
 #     tried every entry that started with one of its words: 4000 functions of one family spent
@@ -554,6 +560,36 @@ gen_paren_sum() {
   }'
 }
 
+# gen_groups <n> <dir>: g1 .. gn, each with groups in its signature, its patterns and its body;
+# `g k (1, [2, 3]) (Some 4)` is 9 + k (`groups_total`).
+gen_groups() {
+  mkdir -p "$2"
+  awk -v n="$1" -v d="$2" 'BEGIN {
+    f = d "/main.ridgun"
+    for (i = 1; i <= n; i++) {
+      print "fn :: g" i " (Int, [Int]) (Maybe Int) => Int" > f
+      print "      g" i " (a, (h:_)) (Some b) =  (list len [a, h]) + (fst of (a, b)) + (h + b + " i ")" > f
+      print "      g" i " (a, _) Nothing =  a" > f
+      print "" > f
+    }
+    print "fn :: fst of (Int, Int) => Int" > f
+    print "      fst of (a, _) =  a" > f
+    print "" > f
+    line = "      total =  0"
+    for (i = 1; i <= n; i++) line = line " + (g" i " (1, [2, 3]) (Some 4))"
+    print "fn :: total => Int" > f
+    print line > f
+    print "" > f
+    print "fn :: main => ()" > f
+    print "      main =  echo total" > f
+  }'
+}
+
+# groups_total <n>: each g k gives 2 + 1 + (2 + 4 + k) = 9 + k.
+groups_total() {
+  awk -v n="$1" 'BEGIN { print 9 * n + n * (n + 1) / 2 }'
+}
+
 parse_ms() {
   phase=${4:-parse}
   best=0
@@ -796,6 +832,16 @@ tl=$(parse_ms psum2000 main.ridgun prog)
 check "calls in parentheses joined by an operator" 1000 2000 "$ts" "$tl" psum1000/prog.log psum2000/prog.log
 prints "calls in parentheses joined by an operator" psum2000/prog 2003000
 memory "calls in parentheses joined by an operator" 1000 2000 "$(peak_kb psum1000 main.ridgun)" "$(peak_kb psum2000 main.ridgun)"
+
+# 19. Groups of every kind in signatures, patterns and bodies: each reader asks for its closer
+# (1.1.47, FR-COMP-041 point 10, FINDINGS A140).
+gen_groups 1000 grp1000
+gen_groups 2000 grp2000
+ts=$(parse_ms grp1000 main.ridgun prog)
+tl=$(parse_ms grp2000 main.ridgun prog)
+check "groups that ask for their closers" 1000 2000 "$ts" "$tl" grp1000/prog.log grp2000/prog.log
+prints "groups that ask for their closers" grp2000/prog "$(groups_total 2000)"
+memory "groups that ask for their closers" 1000 2000 "$(peak_kb grp1000 main.ridgun)" "$(peak_kb grp2000 main.ridgun)"
 
 cd /
 [ "$failed" -eq 0 ] && echo "the parse time grows with the size of the program"

@@ -90,9 +90,10 @@ Option 1.
 - `stable` needs `ridgunc` for every command that reads a build file. It already runs `ridgunc` for
   every build (FR-COMP-029 point 1). One run of `ridgunc values` on the build file of the compiler
   took 4 to 6 ms on 2026-12-11.
-- Ridgun has no list written over several lines: an expression goes on to the next line only on a
-  line that starts with `->` (docs/lang/spec.md). A list on the line after its name is read; a list cut over two lines is
-  not Ridgun, and the parser says so only badly (FINDINGS A140).
+- Ridgun has no list written over several lines: a group goes on to the next line only where its
+  expression does, and a comma does not take the next line (FR-COMP-041 points 7 and 10). A list on
+  the line after its name is read. A list cut over two lines is not Ridgun; up to 1.1.46 the parser
+  said so only badly, and since 1.1.47 it names the `[` and its place (FINDINGS A140).
 
 ## Progress
 - 1.1.45 (2026-12-11): implemented. `ridgunc values` in ridgunc/main.ridgun, `file values` in

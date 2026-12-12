@@ -1,0 +1,56 @@
+-- @tests TS-COMP-041
+-- aspect: result, neighbours, targets
+-- case: groups that close with their own closers build and give their values: a group that goes on to the next line after an operator, after `=>` with a block, before a `->` line and before `|` lines; a list, a tuple, a list of lists; tuple, cons and constructor patterns in parentheses; a tensor type and a tensor pattern; a subscript of a tensor and a function type in a signature
+-- source: FR-COMP-041 points 5, 6, 7 and 10, AC 4 and 9; FINDINGS A140
+-- expect-output:
+--   6
+--   [4, 6]
+--   6
+--   one few
+--   [[1, 2], [3]] 2
+--   7 2 0
+--   6 3
+--   10
+
+fn :: double Int => Int
+      double x =  x * 2
+
+fn :: name of Int => String
+      name of n =  n -> (| 1 => "one"
+        | otherwise => "few")
+
+fn :: sum pair (Int, Int) => Int
+      sum pair (a, b) =  a + b
+
+fn :: head plus ([Int], Maybe Int) => Int
+      head plus ((h:_), (Some k)) =  h + k
+      head plus (_, Nothing) =  0
+
+fn :: count Tensor[Int * 3] => Int
+      count t =  t_(0) + t_(1) + t_(2)
+
+fn :: size of (Tensor[Int * n]) => Int
+      size of (Tensor[Int * n] _) =  n
+
+fn :: apply (Int => Int) Int => Int
+      apply f x =  f x
+
+fn :: main => ()
+      main =
+        x = (1 +
+          2 + 3)
+        echo x
+        ys = [1, 2] map (x =>
+          y = x + 1
+          y * 2)
+        echo ys
+        z = (3
+          -> double)
+        echo z
+        echo (name of 1) (name of 5)
+        ls = [[1, 2], [3]]
+        echo ls (list len ls)
+        echo (sum pair (3, 4)) (head plus ([1, 9], Some 1)) (head plus ([], Nothing))
+        t = Tensor[1, 2, 3]
+        echo (count t) (size of t)
+        echo (apply (v => v + 4) 6)

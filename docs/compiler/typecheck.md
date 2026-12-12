@@ -599,7 +599,15 @@ A union is a declared type with members (`TypeMember`, made by the module pass, 
 | `program ctor names` | 4109 | The constructors of the types of the program, by their base names. |  |
 | `names into set` | 4113 | Adds names to a set. |  |
 
-Functions documented: 462
+## Type groups not closed (FR-COMP-041 point 10, 1.1.47)
+A type group not closed is a text that holds its message (`open type group`, parser). `check sig syntax errs` says it for a parameter or the result. `signature type errs` leaves such a text out, because it holds no types.
+
+| Function | Line | What it does | Cost and notes |
+|---|---|---|---|
+| `typedef text errs` | 3925 | The names of the types a declaration writes, each declared; or, when a type group in it is not closed, that error alone. | |
+| `open type group errs` | 3931 | The errors of the type texts of a declaration with a group not closed. | |
+
+Functions documented: 464
 
 ## The names before 1.1.0 (FR-COMP-038)
 `None` as a value, a call or a pattern, when the program declares no constructor of that name, gives `old none message`: write `Nothing`, and the type `Option` is `Maybe`. The built-in optional type is `Maybe` (type text `"Maybe " + inner`, cut with `str slice … 6`), with `Nothing` and `Some`.

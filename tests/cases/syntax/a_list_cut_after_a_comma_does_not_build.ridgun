@@ -1,0 +1,11 @@
+-- @tests TS-COMP-041
+-- aspect: errors, neighbours
+-- case: a comma does not take the next line, so a list cut after a comma is a `[` whose line ends before its `]`; up to 1.1.46 it said "'<expr>' is not a function" at the comma
+-- source: FR-COMP-041 point 10, AC 9; ADR-0038 ("a list cut over two lines is not Ridgun"); FINDINGS A140
+-- expect-build-error: main.ridgun:9:13: the '[' is not closed: the line ends before its ']'
+
+fn :: main => ()
+      main =
+        l = ["a",
+          "b"]
+        echo (str join l " ")

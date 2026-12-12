@@ -1,0 +1,10 @@
+-- @tests TS-COMP-041
+-- aspect: errors, context
+-- case: a `(` closed by a `]` stops the build at the `(` and names the `]`; up to 1.1.46 `(1 + 2]` was read as `(1 + 2)`
+-- source: FR-COMP-041 point 10, AC 9; FINDINGS A140
+-- expect-build-error: main.ridgun:9:13: the '(' is not closed: ']' comes before its ')'
+
+fn :: main => ()
+      main =
+        x = (1 + 2]
+        echo x

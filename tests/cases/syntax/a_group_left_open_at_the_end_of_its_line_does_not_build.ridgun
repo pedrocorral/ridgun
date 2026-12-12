@@ -1,0 +1,9 @@
+-- @tests TS-COMP-041
+-- aspect: errors, context
+-- case: a `(` whose line ends before its `)` stops the build at the place of the `(`; up to 1.1.46 `echo ("x"` built and printed x
+-- source: FR-COMP-041 point 10, AC 9; FINDINGS A140; ADR-0034
+-- expect-build-error: main.ridgun:9:14: the '(' is not closed: the line ends before its ')'
+
+fn :: main => ()
+      main =
+        echo ("x"

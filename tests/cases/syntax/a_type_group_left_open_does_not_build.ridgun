@@ -1,0 +1,12 @@
+-- @tests TS-COMP-041
+-- aspect: errors, context
+-- case: a `(` of a type in a signature closes with its `)` too; up to 1.1.46 `(Maybe Int => Int` was read as a function type, and the call said its argument had the wrong type
+-- source: FR-COMP-041 point 10, AC 9; FINDINGS A140
+-- expect-build-error: main.ridgun:7:9: the '(' is not closed: the line ends before its ')'
+
+fn :: f (Maybe Int => Int
+      f m =  0
+
+fn :: main => ()
+      main =
+        echo (f (Some 2))

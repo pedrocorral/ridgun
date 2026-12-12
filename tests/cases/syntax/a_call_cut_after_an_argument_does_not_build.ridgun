@@ -1,0 +1,14 @@
+-- @tests TS-COMP-041
+-- aspect: errors, neighbours
+-- case: an argument does not take the next line, so a call in parentheses cut after an argument is a `(` whose line ends before its `)`; up to 1.1.46 it said "unknown or invalid top-level declaration near ')'"
+-- source: FR-COMP-041 point 10, AC 9; FINDINGS A140
+-- expect-build-error: main.ridgun:12:13: the '(' is not closed: the line ends before its ')'
+
+fn :: add3 Int Int Int => Int
+      add3 a b c =  a + b + c
+
+fn :: main => ()
+      main =
+        x = (add3 1 2
+          3)
+        echo x
