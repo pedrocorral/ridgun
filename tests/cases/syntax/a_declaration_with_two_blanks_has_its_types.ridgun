@@ -1,0 +1,11 @@
+-- @tests TS-COMP-041
+-- aspect: errors, context
+-- case: `fn  ::  half Int => Int` (two spaces) declares `half` with its types: a call with a String is said with the argument of `half`; the kind of the line is `LineFn` (`RLineKind`), no longer the number 2 compared by each reader
+-- source: docs/lang/spec.md (keywords and names); FINDINGS A90
+-- expect-build-error: function 'half' arg #0 has type String, expected Int
+
+fn  ::  half Int => Int
+      half n =  n / 2
+
+fn :: main => ()
+      main =  echo (half "a")

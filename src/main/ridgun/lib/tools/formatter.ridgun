@@ -210,7 +210,7 @@ fn :: fmt parse sig tokens Int String String [FmtToken] => FmtSig
         -- a keyword below, and their clauses went to column 0.
         | (_, ((FmtTok kind _):((FmtTok "::" _):rest))) and (kind == "fn" or kind == "op" or kind == "arch" or kind == "idem") => fmt finish sig parse clean cmt kind (fmt split sig arrow rest [])
         -- what a line at column 0 starts is the one rule of the lexer (`line decl kind`, FINDINGS A90)
-        | (0, ((FmtTok w _):_)) and (not (str starts with w "--")) and (not (str starts with w "|")) and (line decl kind clean) == 5 => fmt finish bare sig parse clean cmt (fmt split sig arrow toks [])
+        | (0, ((FmtTok w _):_)) and (not (str starts with w "--")) and (not (str starts with w "|")) and (is sig kind (line decl kind clean)) => fmt finish bare sig parse clean cmt (fmt split sig arrow toks [])
         | otherwise => NoSig
 
 fn :: fmt parse sig line String => FmtSig
@@ -233,7 +233,7 @@ fn :: fmt is top decl toks Int String [FmtToken] => Bool
             -- declaration and moved to column 1, which changes what the file means.
             -- what a line at column 0 starts is the one rule of the lexer (`line decl kind`): up to 1.1.33
             -- `module ::` was missing here, and `stable format` moved it into the body above (FINDINGS A90)
-            | v == 0 and (not (str starts with w "--")) and (not (str starts with w "|")) => (line decl kind (fmt strip comment tr)) != 0
+            | v == 0 and (not (str starts with w "--")) and (not (str starts with w "|")) => not (is body kind (line decl kind (fmt strip comment tr)))
             | otherwise => False
           | [] => False
 

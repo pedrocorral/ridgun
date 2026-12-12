@@ -1,0 +1,18 @@
+-- @tests TS-COMP-041
+-- aspect: result, neighbours
+-- case: a declaration line is read by its words, split at any number of blanks: `type  Shape` and `fn  ::  area` (two spaces) declare a type and a function, beside a line written with one space; up to 1.1.68 the words were cut at one space, `fn  :: area` was the body of the line above and `type  Shape` no type
+-- source: docs/lang/spec.md (keywords and names); ADR-0031; FINDINGS A90, E22
+-- expect-output:
+--   9
+--   0
+
+type  Shape = Dot | Box Int
+
+fn  ::  area Shape => Int
+      area Dot =  0
+      area (Box n) =  n * n
+
+fn :: main => ()
+      main =
+        echo (area (Box 3))
+        echo (area Dot)

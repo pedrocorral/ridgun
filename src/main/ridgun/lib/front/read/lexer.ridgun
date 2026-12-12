@@ -568,16 +568,26 @@ fn :: is declaration word String => Bool
 -- `expand` or `opaque`; `fn ::`, `op ::`, `hardware ::`.
 fn :: starts its declaration String String Int Int => Bool
       starts its declaration "import" src pos len =
-        (pos == 0 or (str char at src (pos - 1)) == 10) and (line decl kind (str slice src pos (line end at src pos len))) == 6
+        (pos == 0 or (str char at src (pos - 1)) == 10) and (is import kind (line decl kind (str slice src pos (line end at src pos len))))
       starts its declaration "type" src pos len =
         before = str slice src (line start at src pos) pos
-        (before == "" or before == "expand " or before == "opaque ") and (starts a capital src (skip blanks at src (pos + 4) len))
+        (type may start after before) and (starts a capital src (line blanks end src (pos + 4) len))
       starts its declaration _ src pos len =
         (pos == 0 or (str char at src (pos - 1)) == 10) and (line second word (str slice src pos (line end at src pos len))) == "::"
 
-fn :: skip blanks at String Int Int => Int
-      skip blanks at src pos len =
-        | pos < len and (str char at src pos) == 32 => skip blanks at src (pos + 1) len
+-- What is before `type` on its line: nothing, or `expand` or `opaque` at column 0 and blanks (spaces or
+-- tabs, any number). Up to 1.1.68 it was compared with the texts "", "expand " and "opaque ", so
+-- `expand  type T` (two spaces) did not declare.
+fn :: type may start after String => Bool
+      type may start after "" =  True
+      type may start after before =
+        w = line first word before
+        (list contains ["expand", "opaque"] w) and (line blanks end before (str len w) (str len before)) == (str len before)
+
+-- The position after the blanks (spaces and tabs) from `pos`.
+fn :: line blanks end String Int Int => Int
+      line blanks end text pos len =
+        | pos < len and ((str char at text pos) == 32 or (str char at text pos) == 9) => line blanks end text (pos + 1) len
         | otherwise => pos
 
 fn :: starts a capital String Int => Bool
@@ -615,15 +625,34 @@ fn :: line end at String Int Int => Int
 -- Up to 1.1.33 the reader of imports, the lexer, `ridgunc struct` and the formatter each kept their
 -- own copy, and they differed (FINDINGS A90): the reader took an indented clause `import line m = ...`
 -- for an import, and the formatter moved `module :: main` into the body above it.
-fn :: line decl kind String => Int
+-- What a line starts, as a kind of its own: the body of the line above (`LineBody`, also an indented
+-- line), a function (`fn ::`, `op ::`, `arch ::`, `idem ::`), another declaration (`type`, `@`, `agent ::`,
+-- ...), `module ::`, a signature written without `fn ::` (`LineSig`), an import. The words of the line
+-- are split at any number of blanks. Up to 1.1.68 the kind was a number (0, 2 to 6) that each reader
+-- compared, and the words were cut at one space (`fn  :: f` was a body line).
+type RLineKind = LineBody | LineFn | LineDecl | LineModule | LineSig | LineImport
+
+fn :: line decl kind String => RLineKind
       line decl kind text =
-        | line is indented text => 0
-        | (line starts text "module ") and (line second word text) == "::" => 4
-        | (line starts text "import ") and (not (line has lone equals text 0 (str len text))) => 6
-        | line is fn start text => 2
-        | line is other start text => 3
-        | (line has top fat arrow text 0 (str len text) 0) and (not (line has lone equals text 0 (str len text))) => 5
-        | otherwise => 0
+        | line is indented text => LineBody
+        | (line first word text) == "module" and (line second word text) == "::" => LineModule
+        | (line first word text) == "import" and (not (line has lone equals text 0 (str len text))) => LineImport
+        | line is fn start text => LineFn
+        | line is other start text => LineDecl
+        | (line has top fat arrow text 0 (str len text) 0) and (not (line has lone equals text 0 (str len text))) => LineSig
+        | otherwise => LineBody
+
+fn :: is import kind RLineKind => Bool
+      is import kind LineImport =  True
+      is import kind _ =  False
+
+fn :: is sig kind RLineKind => Bool
+      is sig kind LineSig =  True
+      is sig kind _ =  False
+
+fn :: is body kind RLineKind => Bool
+      is body kind LineBody =  True
+      is body kind _ =  False
 
 fn :: line is indented String => Bool
       line is indented text =  (str char at text 0) == 32 or (str char at text 0) == 9
@@ -639,9 +668,8 @@ fn :: line is fn start String => Bool
 fn :: line is other start String => Bool
       line is other start text =
         | line starts text "@" => True
-        | line starts text "type " => line is capital (line second word text)
-        | line starts text "opaque type " => True
-        | line starts text "expand type " => True
+        | (line first word text) == "type" => line is capital (line second word text)
+        | (list contains ["opaque", "expand"] (line first word text)) and (line second word text) == "type" => True
         | otherwise => (list contains ["agent", "global", "hardware", "context", "shared"] (line first word text)) and (line second word text) == "::"
 
 fn :: line is capital String => Bool
@@ -658,7 +686,7 @@ fn :: line first word String => String
 
 fn :: line second word String => String
       line second word text =
-        at = (line word end text 0 (str len text)) + 1
+        at = line blanks end text (line word end text 0 (str len text)) (str len text)
         str slice text at (line word end text at (str len text))
 
 -- A lone `=` binds (a clause); `==`, `=>`, `>=`, `<=`, `!=` do not, nor one in the comment of the line.

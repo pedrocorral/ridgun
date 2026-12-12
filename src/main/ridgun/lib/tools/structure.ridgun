@@ -75,15 +75,15 @@ fn :: struct text kind String => Int
         | struct starts text "--" => 1
         | otherwise => struct decl kind (line decl kind text)
 
--- The kinds of `line decl kind` (lexer.ridgun, the one rule of what a line starts) as the kinds of a
--- line here: 2 a function, 3 another declaration, 4 a module, 5 the body of the one above.
-fn :: struct decl kind Int => Int
-      struct decl kind 2 =  2
-      struct decl kind 3 =  3
-      struct decl kind 4 =  4
-      struct decl kind 5 =  2
-      struct decl kind 6 =  3
-      struct decl kind _ =  5
+-- The kinds of `line decl kind` (lexer.ridgun, the one rule of what a line starts, `RLineKind`) as the
+-- kinds of a line here: 2 a function, 3 another declaration, 4 a module, 5 the body of the one above.
+fn :: struct decl kind RLineKind => Int
+      struct decl kind LineFn =  2
+      struct decl kind LineDecl =  3
+      struct decl kind LineModule =  4
+      struct decl kind LineSig =  2
+      struct decl kind LineImport =  3
+      struct decl kind LineBody =  5
 
 fn :: struct line of raw StructRaw => StructLine
       struct line of raw (StructRaw text True)  =  StructLine text 5
