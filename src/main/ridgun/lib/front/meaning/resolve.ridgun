@@ -195,6 +195,7 @@ fn :: bind pat local arities RPattern (RNameMap [RArityEntry]) => RNameMap [RAri
       bind pat local arities (PatCons h t) arities = bind pat local arities t (bind pat local arities h arities)
       bind pat local arities (PatTuple ps) arities = bind pat list local arities ps arities
       bind pat local arities (PatCtor _ ps _) arities = bind pat list local arities ps arities
+      bind pat local arities (PatForm _ ps) arities = bind pat list local arities ps arities
       bind pat local arities _ arities = arities
 
 fn :: bind pat list local arities [RPattern] (RNameMap [RArityEntry]) => RNameMap [RArityEntry]
@@ -677,6 +678,7 @@ fn :: encode pat RPattern => RPattern
       encode pat (PatCons h t) =  PatCons (encode pat h) (encode pat t)
       encode pat (PatTuple ps) =  PatTuple (ps map (p => encode pat p))
       encode pat (PatCtor c ps ts) =  PatCtor c (ps map (p => encode pat p)) ts
+      encode pat (PatForm k ps) =  PatForm k (ps map (p => encode pat p))
       encode pat p =  p
 
 -- What a subscript reads the elements of (FR-COMP-031): a local, or a function of the program with no
@@ -735,10 +737,10 @@ fn :: encode expr list underscores [RExpr] (RNameMap Bool) (RNameMap Bool) (RNam
 
 -- A statement `v = e`. When it is a write of the elements of a tensor (`into statement
 -- name` gave a mark), `v` is not a new name: what follows reads the tensor.
-fn :: encode let underscores String String RExpr [RStmt] (RNameMap Bool) (RNameMap Bool) (RNameMap Bool) => [RStmt]
-      encode let underscores name v e1 ss locals field_names fn_names =
-        | name == v => [StmtLet (bind spelling v locals fn_names) e1] :: (encode stmt list underscores ss (name set add locals (bind spelling v locals fn_names)) field_names fn_names)
-        | otherwise => [StmtLet name e1] :: (encode stmt list underscores ss locals field_names fn_names)
+fn :: encode let underscores String RExpr [RStmt] (RNameMap Bool) (RNameMap Bool) (RNameMap Bool) => [RStmt]
+      encode let underscores v e1 ss locals field_names fn_names =
+        | is into statement v e1 locals => [into statement v e1] :: (encode stmt list underscores ss locals field_names fn_names)
+        | otherwise => [StmtLet (bind spelling v locals fn_names) e1] :: (encode stmt list underscores ss (name set add locals (bind spelling v locals fn_names)) field_names fn_names)
 
 fn :: all subscript letters String Int Int => Bool
       all subscript letters v pos len =
@@ -771,21 +773,22 @@ fn :: expr reads elements RExpr => Bool
       expr reads elements (EForm (FAs _) (arg:[])) =  expr reads elements arg
       expr reads elements (EForm (FFuse _) _) =  True
       expr reads elements (EHadamard _ _ _ _ _) =  True
+      -- an expression not read yet (`ESpine`, ADR-0031 rule 4) reads elements when one of its items does
       expr reads elements (ESpine ts (e:es)) =  (expr reads elements e) or (expr reads elements (ESpine ts es))
       expr reads elements _ =  False
-
--- An expression not read yet (`ESpine`, ADR-0031 rule 4) reads elements when one of its items does.
-fn :: into mark name String String => String
-      into mark name base subs =  ":into:" + subs + ":" + base
 
 -- Step 1, while names are resolved (`encode stmt list underscores`, which knows the names in
 -- scope): `<a>_<subs> = e` is a write when `<a>` is in scope, `<a>_<subs>` is not, and `e` reads
 -- a tensor element by element. The name `<a>_<subs>` is then not a name of the block: the
 -- statements after it read the elements of `a`.
-fn :: into statement name String RExpr (RNameMap Bool) => String
-      into statement name v e locals =
-        | (into split at v) > 0 and (name set has locals (str slice v 0 (into split at v))) and (not (name set has locals (encode binder v))) and (expr reads elements e) => into mark name (str slice v 0 (into split at v)) (str slice v ((into split at v) + 1) (str len v))
-        | otherwise => v
+fn :: is into statement String RExpr (RNameMap Bool) => Bool
+      is into statement v e locals =  (into split at v) > 0 and (name set has locals (str slice v 0 (into split at v))) and (not (name set has locals (encode binder v))) and (expr reads elements e)
+
+-- The write is a form of the tree, `EForm (FInto subs) [EVar a, e]` (ADR-0043): the fusion takes it
+-- by its kind. Up to 1.1.68 it was a let of the name `:into:<subs>:<a>`, and the fusion read the
+-- tensor and the subscripts back from the text of the name.
+fn :: into statement String RExpr => RStmt
+      into statement v e =  StmtExpr (EForm (FInto (str slice v ((into split at v) + 1) (str len v))) [EVar (str slice v 0 (into split at v)), e])
 
 -- The spelling of the last stage of `e -> v` is the same whether it gives a name or calls (every
 -- `_` of a name is encoded, names-inventory 1.7); which it is, the module pass decides in the scope
@@ -797,7 +800,7 @@ fn :: encode stmt list underscores [RStmt] (RNameMap Bool) (RNameMap Bool) (RNam
       encode stmt list underscores [] _ _ _ = []
       encode stmt list underscores ((StmtLet v e):ss) locals field_names fn_names =
         e1 = encode expr underscores e locals field_names fn_names
-        encode let underscores (into statement name v e1 locals) v e1 ss locals field_names fn_names
+        encode let underscores v e1 ss locals field_names fn_names
       encode stmt list underscores ((StmtMut v e):ss) locals field_names fn_names =
         e1 = encode expr underscores e locals field_names fn_names
         [StmtMut (bind spelling v locals fn_names) e1] :: (encode stmt list underscores ss (name set add locals (bind spelling v locals fn_names)) field_names fn_names)
@@ -2074,6 +2077,7 @@ fn :: rewrite pat ctx RPattern String RModCtx RAliasTable => RPattern
         PatTuple (rewrite pat list ctx ps cur_mod ctx aliases)
       rewrite pat ctx (PatCtor c ps ts) cur_mod ctx aliases =
         ctor pat of read (resolve ctor ident ctx c cur_mod ctx aliases) c (rewrite pat list ctx ps cur_mod ctx aliases) ts
+      rewrite pat ctx (PatForm k ps) cur_mod ctx aliases =  PatForm k (rewrite pat list ctx ps cur_mod ctx aliases)
       rewrite pat ctx p _ _ _ = p
 
 fn :: rewrite pat list ctx [RPattern] String RModCtx RAliasTable => [RPattern]
@@ -3488,6 +3492,7 @@ fn :: guard refs list [RGuard] [String] => [String]
 
 fn :: pat refs RPattern [String] => [String]
       pat refs (PatCtor c ps _) acc = pat refs list ps (["p:" + c] :: acc)
+      pat refs (PatForm _ ps) acc = pat refs list ps acc
       pat refs (PatCons h t) acc = pat refs t (pat refs h acc)
       pat refs (PatTuple ps) acc = pat refs list ps acc
       pat refs (PatVar v) acc = ["b:" + v] :: acc

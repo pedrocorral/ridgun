@@ -340,86 +340,86 @@ fn :: cmm expr vars RExpr              RNameSeq => RNameSeq
 fn :: cmm vars of RExpr => [String]
       cmm vars of e =  name seq list (cmm expr vars e name seq empty)
 
-fn :: share cons join [String] => String
-      share cons join [] =  ""
-      share cons join (n:[]) =  n
-      share cons join (n:ns) =  n + " " + (share cons join ns)
+-- A head of a cons node that this pass can name again: a variable, a constructor on variables (none
+-- for a constant), a number. Up to 1.1.68 a head was a text (`h`, `#C`, `#C(a,b)`, `#i5`), and the
+-- names it holds were read back from its parentheses and commas (FINDINGS E36).
+type ConsHead = HeadVar String | HeadCtor String [String] | HeadInt Int
 
-fn :: share cons key [String] => String
-      share cons key names =  ":as:" + (share cons join names)
+-- The heads of a cons node, in order, and the name of its tail; `NoConsKey` when a head is of a form
+-- this pass does not know.
+type ConsKey = ConsKey [ConsHead] String | NoConsKey
 
+fn :: cons head vars ConsHead => [String]
+      cons head vars (HeadVar v) =  [v]
+      cons head vars (HeadCtor _ vs) =  vs
+      cons head vars (HeadInt _) =  []
 
--- The names between `(` and `)` of a head code, split at the commas; `start` is where the name
--- being read begins, -1 before the `(`.
-fn :: cons code arg names String Int Int Int [String] => [String]
-      cons code arg names code pos len start acc =
-        | pos >= len => acc
-        | (str char at code pos) == 40 => cons code arg names code (pos + 1) len (pos + 1) acc
-        | start < 0 => cons code arg names code (pos + 1) len start acc
-        | (str char at code pos) == 44 or (str char at code pos) == 41 => cons code arg names code (pos + 1) len (pos + 1) (acc :: [str slice code start pos])
-        | otherwise => cons code arg names code (pos + 1) len start acc
+fn :: cons head word ConsHead => String
+      cons head word (HeadVar v) =  v
+      cons head word (HeadCtor c []) =  "#" + c
+      cons head word (HeadCtor c vs) =  "#" + c + "(" + (str join vs ",") + ")"
+      cons head word (HeadInt n) =  "#" + (int to str n)
 
--- The variables a head code names: `h` -> [h], `#C(a,b)` -> [a, b], `#C` and `#i5` -> [].
-fn :: cons code vars String => [String]
-      cons code vars code =
-        | not (str starts with code "#") => [code]
-        | otherwise => cons code arg names code 0 (str len code) (0 - 1) []
+-- The name of the list a key matches: a local no program can write (a `:` begins it), never read back.
+fn :: share cons key ConsKey => String
+      share cons key (ConsKey heads tail) =  ":as:" + (str join (heads map (h => cons head word h)) " ") + " " + tail
+      share cons key NoConsKey =  ""
 
-fn :: cons names rebound [String] (RNameMap Bool) => Bool
-      cons names rebound [] _ =  False
-      cons names rebound (n:ns) bound =
-        | any name in (cons code vars n) bound => True
-        | otherwise => cons names rebound ns bound
+fn :: cons key rebound ConsKey (RNameMap Bool) => Bool
+      cons key rebound (ConsKey [] tail) bound =  name set has bound tail
+      cons key rebound (ConsKey (h:hs) tail) bound =  (any name in (cons head vars h) bound) or (cons key rebound (ConsKey hs tail) bound)
+      cons key rebound NoConsKey _ =  True
 
 -- The keys of the candidates none of whose names the body binds again.
-fn :: share cons keys [[String]] (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
+fn :: share cons keys [ConsKey] (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
       share cons keys [] _ acc =  acc
-      share cons keys (names:rest) bound acc =
-        | cons names rebound names bound => share cons keys rest bound acc
-        | otherwise => share cons keys rest bound (name set add acc (share cons key names))
-
-fn :: cons ctor code String [String] Int => String
-      cons ctor code c names count =
-        | (list len names) == count and count > 0 => "#" + c + "(" + (str join names ",") + ")"
-        | otherwise => ""
+      share cons keys (k:rest) bound acc =
+        | cons key rebound k bound => share cons keys rest bound acc
+        | otherwise => share cons keys rest bound (name set add acc (share cons key k))
 
 fn :: pat var names [RPattern] [String] => [String]
       pat var names [] acc =  acc
       pat var names ((PatVar v):ps) acc =  pat var names ps (acc :: [v])
       pat var names _ _ =  []
 
-fn :: cons head code RPattern => String
-      cons head code (PatVar h) =  h
-      cons head code (PatInt n) =  "#i" + (int to str n)
-      cons head code (PatCtor ":as:" _ _) =  ""
-      cons head code (PatCtor c [] _) =  "#" + c
-      cons head code (PatCtor c args _) =  cons ctor code c (pat var names args []) (list len args)
-      cons head code _ =  ""
-
--- The heads of a cons node, in order, then the name of the tail; [] when a head is of a form
--- this pass does not know. A head is a variable (its name), or a value the pattern fixes:
--- a constructor without arguments (`#C`), a constructor on variables (`#C(a,b)`), a number
--- (`#i5`). `f (TokNewline:rest) = ... [TokNewline] :: rest` gives the list back as it came, as
--- `f (t:rest) = ... [t] :: rest` did: up to 1.0.62 only heads that were variables counted, and
--- the parser, which puts a token back in front of the rest in many places, copied all the
--- tokens that were left each time.
-fn :: cons node names RPattern [String] => [String]
-      cons node names v acc =  v ->
-        | PatCons h (PatVar r) and (cons head code h) != "" => acc :: [cons head code h, r]
-        | PatCons h t and (cons head code h) != "" => cons node names t (acc :: [cons head code h])
+-- The head a pattern fixes, or none: `[]` when it is of a form this pass does not know.
+fn :: cons head of RPattern => [ConsHead]
+      cons head of (PatVar h) =  [HeadVar h]
+      cons head of (PatInt n) =  [HeadInt n]
+      cons head of (PatCtor c [] _) =  [HeadCtor c []]
+      cons head of (PatCtor c args _) =  (pat var names args []) ->
+        | [] => []
+        | vs and (list len vs) == (list len args) => [HeadCtor c vs]
         | otherwise => []
+      cons head of _ =  []
 
-fn :: pat cons cands RPattern [[String]] => [[String]]
+-- The key of a cons node: each head a variable or a value the pattern fixes, a constructor without
+-- arguments, a constructor on variables, a number. `f (TokNewline:rest) = ... [TokNewline] :: rest`
+-- gives the list back as it came, as `f (t:rest) = ... [t] :: rest` did: up to 1.0.62 only heads
+-- that were variables counted, and the parser, which puts a token back in front of the rest in many
+-- places, copied all the tokens that were left each time.
+fn :: cons node key RPattern [ConsHead] => ConsKey
+      cons node key v acc =  v ->
+        | PatCons h (PatVar r) => (cons head of h) ->
+          | k:[] => ConsKey (acc :: [k]) r
+          | _ => NoConsKey
+        | PatCons h t => (cons head of h) ->
+          | k:[] => cons node key t (acc :: [k])
+          | _ => NoConsKey
+        | otherwise => NoConsKey
+
+fn :: pat cons cands RPattern [ConsKey] => [ConsKey]
       pat cons cands (PatCons h t) acc =
-        added = (cons node names (PatCons h t) []) ->
-          | [] => acc
-          | names => acc :: [names]
+        added = (cons node key (PatCons h t) []) ->
+          | NoConsKey => acc
+          | k => acc :: [k]
         pat cons cands t (pat cons cands h added)
       pat cons cands (PatTuple ps) acc =  pat list cons cands ps acc
       pat cons cands (PatCtor _ args _) acc =  pat list cons cands args acc
+      pat cons cands (PatForm _ args) acc =  pat list cons cands args acc
       pat cons cands _ acc =  acc
 
-fn :: pat list cons cands [RPattern] [[String]] => [[String]]
+fn :: pat list cons cands [RPattern] [ConsKey] => [ConsKey]
       pat list cons cands [] acc =  acc
       pat list cons cands (p:ps) acc =  pat list cons cands ps (pat cons cands p acc)
 
@@ -430,29 +430,30 @@ fn :: expr var names [RExpr] [String] => [String]
         | otherwise => expr var names es (acc :: [v])
       expr var names _ _ =  []
 
--- The same code from an element of a rebuild `[e1, ..., ek] :: r`.
-fn :: cons elem code RExpr => String
-      cons elem code (EVar h) =
-        | is upper ident h => "#" + h
-        | otherwise => h
-      cons elem code (EInt n) =  "#i" + (int to str n)
-      cons elem code v =  v ->
-        | ECall c [] and is upper ident c => "#" + c
-        | ECall c args and is upper ident c => cons ctor code c (expr var names args []) (list len args)
-        | otherwise => ""
-
--- The head codes of a rebuild `[e1, ..., ek] :: r`, then `r`; [] when an element has no code.
-fn :: rebuild names [RExpr] String [String] => [String]
-      rebuild names [] r acc =  acc :: [r]
-      rebuild names v r acc =  v ->
-        | e:es and (cons elem code e) != "" => rebuild names es r (acc :: [cons elem code e])
+-- The same head from an element of a rebuild `[e1, ..., ek] :: r`.
+fn :: cons head of elem RExpr => [ConsHead]
+      cons head of elem (EVar h) =
+        | is upper ident h => [HeadCtor h []]
+        | otherwise => [HeadVar h]
+      cons head of elem (EInt n) =  [HeadInt n]
+      cons head of elem v =  v ->
+        | ECall c [] and is upper ident c => [HeadCtor c []]
+        | ECall c args and is upper ident c => (expr var names args []) ->
+          | [] => []
+          | vs and (list len vs) == (list len args) => [HeadCtor c vs]
+          | otherwise => []
         | otherwise => []
+
+-- The key of a rebuild `[e1, ..., ek] :: r`; `NoConsKey` when an element has no head.
+fn :: rebuild key of [RExpr] String [ConsHead] => ConsKey
+      rebuild key of [] r acc =  ConsKey acc r
+      rebuild key of (e:es) r acc =  (cons head of elem e) ->
+        | k:[] => rebuild key of es r (acc :: [k])
+        | _ => NoConsKey
 
 fn :: rebuild key [RExpr] String => String
       rebuild key [] _ =  ""
-      rebuild key elems r =  (rebuild names elems r []) ->
-        | [] => ""
-        | names => share cons key names
+      rebuild key elems r =  share cons key (rebuild key of elems r [])
 
 fn :: share cons expr RExpr (RNameMap Bool) => RExpr
       share cons expr (EBin bop l r) keys =  (bop, l, r) ->
@@ -460,16 +461,17 @@ fn :: share cons expr RExpr (RNameMap Bool) => RExpr
         | otherwise => EBin bop (share cons expr l keys) (share cons expr r keys)
       share cons expr e keys =  expr map kids e (x => share cons expr x keys)
 
-fn :: share cons wrap [String] RPattern (RNameMap Bool) => RPattern
-      share cons wrap [] p _ =  p
-      share cons wrap names p used =
-        | name set has used (share cons key names) => PatCtor ":as:" [PatVar (share cons key names), p] []
+fn :: share cons wrap ConsKey RPattern (RNameMap Bool) => RPattern
+      share cons wrap NoConsKey p _ =  p
+      share cons wrap k p used =
+        | name set has used (share cons key k) => PatForm PAs [PatVar (share cons key k), p]
         | otherwise => p
 
 fn :: share cons pat RPattern (RNameMap Bool) => RPattern
-      share cons pat (PatCons h t) used =  share cons wrap (cons node names (PatCons h t) []) (PatCons (share cons pat h used) (share cons pat t used)) used
+      share cons pat (PatCons h t) used =  share cons wrap (cons node key (PatCons h t) []) (PatCons (share cons pat h used) (share cons pat t used)) used
       share cons pat (PatTuple ps) used =  PatTuple (share cons pat list ps used)
       share cons pat (PatCtor c args ts) used =  PatCtor c (share cons pat list args used) ts
+      share cons pat (PatForm k args) used =  PatForm k (share cons pat list args used)
       share cons pat p _ =  p
 
 fn :: share cons pat list [RPattern] (RNameMap Bool) => [RPattern]

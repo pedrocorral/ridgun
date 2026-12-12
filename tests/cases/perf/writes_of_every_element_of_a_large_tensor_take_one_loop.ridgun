@@ -1,0 +1,22 @@
+-- @tests TS-COMP-031
+-- aspect: speed, memory
+-- case: the same writes on tensors of a million elements: one loop, the tensors of the program and no other, in little time
+-- source: FR-COMP-031 point 16; ADR-0043; FINDINGS E36
+-- max-rss-mb: 40
+-- max-ms: 3000
+-- expect-output:
+--   5000000
+
+fn :: step Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n]
+      step a b =
+        a_i = b_i + 1
+        a_i = a_i * 2
+        c = a_i + b_i
+        c
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 1000000] with 0
+        b = Tensor[U32 * 1000000] with 1
+        c = step a b
+        echo (tensor sum c)

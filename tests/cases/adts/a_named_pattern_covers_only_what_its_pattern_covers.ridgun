@@ -1,0 +1,14 @@
+-- @tests TS-COMP-046
+-- aspect: errors, context
+-- case: `all@(Box n)` covers the values of `Box n` and no other: a function with only that clause does not take `Dot`, and the build says so; the cover of a named pattern is that of its pattern (`PatForm PAs`), with the constructors kept by their kind (`KCtor`), no longer by the texts `#i`, `#C`
+-- source: ADR-0040; ADR-0043; FINDINGS E36
+-- expect-build-error: no clause takes the value 'Dot'
+
+type Shape = Dot | Box Int
+
+fn :: size Shape => Int
+      size all@(Box n) =  n
+
+fn :: main => ()
+      main =
+        echo (size (Box 2))

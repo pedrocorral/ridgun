@@ -129,7 +129,7 @@ Reads the patterns of a clause: literals, variables, constructors, tuples, cons 
 | `pat list count` | 144 | Counts the patterns of a list. | Waits: `1 + (pat list count ps)`. Depth: the length of the list. |
 | `parse tensor pat dims` | 154 | Reads the dimensions of a tensor pattern (`* Int`, `* name`, `* _`) up to `]`, a newline or `TokEof`; gives a list of patterns. Other tokens are skipped. | Waits (`prepend pat` after the call). Depth: the number of dimensions. |
 | `strip rparen` | 130 | Drops a leading `)`. | |
-| `finish tensor pat with inner` | 134 | Builds `PatCtor ":tensor-pat:"` with the name pattern, the rank pattern and the dimension patterns; drops a closing `)`. | Prepend: `[t_pat, rank_pat] :: dim_pats`. |
+| `finish tensor pat with inner` | 134 | Builds `PatForm PTensor` with the name pattern, the rank pattern and the dimension patterns; drops a closing `)`. | Prepend: `[t_pat, rank_pat] :: dim_pats`. |
 | `finish tensor pat target` | 138 | After the bracket of a parenthesised tensor pattern: `)` gives the pattern with no name; otherwise reads one pattern for the name. | Prepend: `[PatWild, rank_pat] :: dim_pats` (line 493). |
 | `finish tensor pat dims` | 148 | Makes the rank pattern from the number of dimensions; with parentheses it goes on to the name, without it gives the pattern. | Prepend at line 501. `pat list count` walks the dimensions. |
 | `parse tensor pat after elem` | 164 | Reads what follows the element type in a tensor pattern: `]` (no rank, no dimensions), `^ Int ]` or `^ name ]` (a rank), or `*` and the dimensions. | Put-back (same token) at line 519 (`[TokStar] :: after_star`). |

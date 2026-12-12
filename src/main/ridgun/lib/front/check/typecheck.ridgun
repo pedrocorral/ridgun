@@ -1016,6 +1016,7 @@ fn :: thread pat names RPattern [String] => [String]
       thread pat names (PatCons h t) acc =  thread pat names t (thread pat names h acc)
       thread pat names (PatTuple ps) acc =  thread pat names list ps acc
       thread pat names (PatCtor _ ps _) acc =  thread pat names list ps acc
+      thread pat names (PatForm _ ps) acc =  thread pat names list ps acc
       thread pat names _ acc =  acc
 
 fn :: params reaching [RPattern] Int String [(String, [String])] (RNameMap Bool) (RNameMap Bool) => RNameMap Bool
@@ -1389,6 +1390,7 @@ fn :: tc refs pat RPattern (RNameMap Bool) [String] => (RNameMap Bool) [String]
         tc refs pat t (tc fst set r1) (tc snd list r1)
       tc refs pat (PatTuple ps) seen acc =
         tc refs pat list ps seen acc
+      tc refs pat (PatForm _ args) seen acc =  tc refs pat list args seen acc
       tc refs pat (PatCtor c args _) seen acc =
         r1 = tc add ref c seen acc
         tc refs pat list args (tc fst set r1) (tc snd list r1)
@@ -1476,7 +1478,6 @@ fn :: has type bind [RTypeBind] String => Bool
         | otherwise => has type bind rest target
 
 fn :: is known pat ctor String (RNameMap [RTypeBind]) RTcEnv => Bool
-      is known pat ctor ":tensor-pat:" _ _ = True
       is known pat ctor "True" _ _ = True
       is known pat ctor "False" _ _ = True
       is known pat ctor c locals env =
@@ -1489,6 +1490,7 @@ fn :: check pat ctors RPattern String (RNameMap [RTypeBind]) RTcEnv => [RTypeErr
       check pat ctors (PatTuple ps) fn_name locals env =
         check pat list ctors ps fn_name locals env
       check pat ctors (PatError f) fn_name _ _ =  [found fault fn_name f]
+      check pat ctors (PatForm _ args) fn_name locals env =  check pat list ctors args fn_name locals env
       check pat ctors (PatCtor c args ts) fn_name locals env =
         | (is known pat ctor c locals env) and (ctor fields fit c (list len args) locals env) => check pat list ctors args fn_name locals env
         | is known pat ctor c locals env => (placed type errors ts [tc error fn_name (ctor fields message c (list len args) locals env)]) :: (check pat list ctors args fn_name locals env)
@@ -1848,9 +1850,10 @@ fn :: bind pattern RPattern RType (RNameMap [RTypeBind]) RTcEnv => RNameMap [RTy
         bind pattern t (TyList elem_ty) locals1 env
       bind pattern (PatTuple pats) (TyTuple tys) locals env =
         bind tuple pats pats tys 0 locals env
-      bind pattern (PatCtor ":tensor-pat:" (t_pat:dim_pats) _) expected locals env =
+      bind pattern (PatForm PTensor (t_pat:dim_pats)) expected locals env =
         locals1 = bind pattern t_pat (tensor pat expected expected) locals env
         bind int pats dim_pats locals1 env
+      bind pattern (PatForm PAs (as_var:p:[])) expected locals env =  bind pattern p expected (bind pattern as_var expected locals env) env
       bind pattern (PatCtor ctor_name args _) expected locals env =  (ctor_name, args, expected) ->
         | (_, _, (TyCon tn (targ:targs))) =>
           bind tuple pats args (con ctor params env ctor_name tn ([targ] :: targs) (pat list arity args)) 0 locals env
@@ -1912,13 +1915,13 @@ fn :: tensor elem info String String RType => [RTypeError]
 
 fn :: pat tensor info RPattern RType String RTcEnv => [RTypeError]
       pat tensor info (PatVar v) t fn_name _ =  tensor elem info fn_name v t
-      pat tensor info (PatCtor ":tensor-pat:" ((PatVar v):_) _) t fn_name _ =  tensor elem info fn_name v t
+      pat tensor info (PatForm PTensor ((PatVar v):_)) t fn_name _ =  tensor elem info fn_name v t
       pat tensor info (PatTuple ps) (TyTuple ts) fn_name env =  param tensor infos ps ts fn_name env
       pat tensor info (PatCons h tl) (TyList e) fn_name env =  (pat tensor info h e fn_name env) :: (pat tensor info tl (TyList e) fn_name env)
       pat tensor info v t fn_name env =  (v, t) ->
-        | ((PatCtor c args _), (TyCon tn (targ:targs))) and not (str starts with c ":") => param tensor infos args (con ctor params env c tn ([targ] :: targs) (pat list arity args)) fn_name env
+        | ((PatCtor c args _), (TyCon tn (targ:targs))) => param tensor infos args (con ctor params env c tn ([targ] :: targs) (pat list arity args)) fn_name env
         | otherwise => v ->
-          | PatCtor c args _ and not (str starts with c ":") => param tensor infos args (ctor param types for env c t (pat list arity args)) fn_name env
+          | PatCtor c args _ => param tensor infos args (ctor param types for env c t (pat list arity args)) fn_name env
           | otherwise => []
 
 -- Every variable a parameter pattern binds records the element kind of
@@ -3966,6 +3969,7 @@ fn :: pattern syntax errors of RPattern String => [RTypeError]
       pattern syntax errors of (PatCons h t) fn_name =  pattern syntax errors [h, t] fn_name
       pattern syntax errors of (PatTuple ps) fn_name =  pattern syntax errors ps fn_name
       pattern syntax errors of (PatCtor _ args _) fn_name =  pattern syntax errors args fn_name
+      pattern syntax errors of (PatForm _ args) fn_name =  pattern syntax errors args fn_name
       pattern syntax errors of _ _ =  []
 
 fn :: check one case read RFnCase String [RType] RType Int (RNameMap [RTypeBind]) RTcEnv => [RTypeError]
@@ -4238,15 +4242,15 @@ fn :: cover own table [RTypeDef] [RTypeParts] (RNameMap RCovType) => RNameMap RC
 -- built-in ones, so a constructor of the program hides a built-in one of its name (ADR-0033 rule 2).
 fn :: cover ctor keys (RNameMap RCovType) RCovType [RCovCtor] => RNameMap RCovType
       cover ctor keys acc _ [] =  acc
-      cover ctor keys acc ct ((CovCtor c _):cs) =  cover ctor keys (name map put acc ("of:" + c) ct) ct cs
+      cover ctor keys acc ct ((CovCtor k _):cs) =  cover ctor keys (name map put acc ("of:" + (cover ctor name k)) ct) ct cs
 
 fn :: cover own ctors String [RVariant] [[RType]] [RType] => [RCovCtor]
       cover own ctors _ [] _ [] =  []
-      cover own ctors n [] _ ftys =  [CovCtor (ident base name n) ftys]
+      cover own ctors n [] _ ftys =  [CovCtor (KCtor (ident base name n)) ftys]
       cover own ctors _ vs vtys _ =  cover variant ctors vs vtys
 
 fn :: cover variant ctors [RVariant] [[RType]] => [RCovCtor]
-      cover variant ctors ((TypeVariant c _):vs) (tys:vtys) =  [CovCtor (ident base name c) tys] :: (cover variant ctors vs vtys)
+      cover variant ctors ((TypeVariant c _):vs) (tys:vtys) =  [CovCtor (KCtor (ident base name c)) tys] :: (cover variant ctors vs vtys)
       cover variant ctors ((TypeMember _):vs) (_:vtys) =  cover variant ctors vs vtys
       cover variant ctors _ _ =  []
 
@@ -4281,13 +4285,13 @@ fn :: cover member ctors [String] (RNameMap RTypeDef) (RNameMap RCovType) => [RC
         rest = cover member ctors ms tdmap own
         | mine != [] => mine :: rest
         | (members of named m tdmap) != [] => rest
-        | otherwise => [CovCtor (ident base name m) [TyUnknown]] :: rest
+        | otherwise => [CovCtor (KCtor (ident base name m)) [TyUnknown]] :: rest
 
 fn :: cover unique ctors [RCovCtor] (RNameMap Bool) [RCovCtor] => [RCovCtor]
       cover unique ctors [] _ acc =  list reverse acc
-      cover unique ctors ((CovCtor c fts):cs) seen acc =
-        | name set has seen c => cover unique ctors cs seen acc
-        | otherwise => cover unique ctors cs (name set add seen c) ([CovCtor c fts] :: acc)
+      cover unique ctors ((CovCtor k fts):cs) seen acc =
+        | name set has seen (cover ctor name k) => cover unique ctors cs seen acc
+        | otherwise => cover unique ctors cs (name set add seen (cover ctor name k)) ([CovCtor k fts] :: acc)
 
 -- Every name of a type in a signature is a type: one capital letter (a type variable), a built-in type
 -- (`is builtin type`), or a declared one, the program's and the built-in ones with constructors
@@ -4473,6 +4477,7 @@ fn :: collect pat vars RPattern         RNameSeq => RNameSeq
       collect pat vars (PatCons h t)    acc      =  collect pat vars t (collect pat vars h acc)
       collect pat vars (PatTuple ps)    acc      =  collect pat seq vars ps acc
       collect pat vars (PatCtor _ args _) acc      =  collect pat seq vars args acc
+      collect pat vars (PatForm _ args) acc        =  collect pat seq vars args acc
       collect pat vars _                acc      =  acc
 
 fn :: collect pat seq vars [RPattern] RNameSeq => RNameSeq

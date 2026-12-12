@@ -498,7 +498,7 @@ A pattern such as `(Tensor[String * r * c] t)` checks the heap tag and the shape
 | `rebuild key` | 3656 | The key of a rebuild (`share cons key` of the names); "" for an empty element list or an element without a code. | |
 | `share cons pat` | 3674 | Rewrites a pattern: each cons node whose key is used is wrapped with `share cons wrap`; tuples and constructors are rewritten inside. | Calls `cons node names` at each node of a chain. |
 | `share cons pat list` | 3680 | Same for a list of patterns. | Not a tail call. |
-| `share cons wrap` | 3668 | Wraps a node as `PatCtor ":as:" [PatVar key, node]` when the key is in the set of the used names. | |
+| `share cons wrap` | 3668 | Wraps a node as `PatForm PAs [PatVar key, node]` when the key is in the set of the used names. | |
 | `share cons expr` | 3662 | Rewrites an expression: `[e1, ..., ek] :: r` with `r` a variable and a key in the set of the keys becomes the variable of that key. Other expressions are rewritten inside. | Does not apply when the right side is not a variable or the list is built in another function. |
 
 ## OPT-022: a record field read at the last use of the record moves out (lines 4020-4045)

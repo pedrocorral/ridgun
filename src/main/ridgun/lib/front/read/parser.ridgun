@@ -158,8 +158,8 @@ fn :: is upper ident String => Bool
 -- element kind and the compiler reads the shape the right way (a packed
 -- Tensor[U8] keeps its dimensions inside its data, FR-COMP-022).
 fn :: name tensor pat binder String (RPattern, [RToken]) => RPattern [RToken]
-      name tensor pat binder elem ((PatCtor ":tensor-pat:" (PatWild:more) _), rest) =
-        (PatCtor ":tensor-pat:" ((PatVar ("_tp_" + elem)):more) [], rest)
+      name tensor pat binder elem ((PatForm PTensor (PatWild:more)), rest) =
+        (PatForm PTensor ((PatVar ("_tp_" + elem)):more), rest)
       name tensor pat binder _ r =  r
 
 fn :: strip rparen [RToken]         => [RToken]
@@ -168,11 +168,11 @@ fn :: strip rparen [RToken]         => [RToken]
 
 fn :: finish tensor pat with inner [RToken] RPattern [RPattern] (RPattern, [RToken]) => RPattern [RToken]
       finish tensor pat with inner popened rank_pat dim_pats (t_pat, after_t) =
-        close pattern group popened (PatCtor ":tensor-pat:" ([t_pat, rank_pat] :: dim_pats) [], after_t)
+        close pattern group popened (PatForm PTensor ([t_pat, rank_pat] :: dim_pats), after_t)
 
 fn :: finish tensor pat target [RToken] RPattern [RPattern] [RToken] => RPattern [RToken]
       finish tensor pat target _ rank_pat dim_pats (TokRParen:rest) =
-        (PatCtor ":tensor-pat:" ([PatWild, rank_pat] :: dim_pats) [], rest)
+        (PatForm PTensor ([PatWild, rank_pat] :: dim_pats), rest)
       finish tensor pat target popened rank_pat dim_pats ts =
         finish tensor pat with inner popened rank_pat dim_pats (parse pattern ts)
 
@@ -182,7 +182,7 @@ fn :: pat list count [RPattern] => Int
 
 fn :: finish tensor pat dims [RToken] ([RPattern], [RToken]) => RPattern [RToken]
       finish tensor pat dims [] (dim_pats, after_rb) =
-        (PatCtor ":tensor-pat:" ([PatWild, PatInt (pat list count dim_pats)] :: dim_pats) [], after_rb)
+        (PatForm PTensor ([PatWild, PatInt (pat list count dim_pats)] :: dim_pats), after_rb)
       finish tensor pat dims popened (dim_pats, after_rb) =
         finish tensor pat target popened (PatInt (pat list count dim_pats)) dim_pats after_rb
 
@@ -198,16 +198,16 @@ fn :: parse tensor pat dims [RToken] [RToken] => [RPattern] [RToken]
 
 fn :: parse tensor pat after elem [RToken] [RToken] (String, [RToken]) => RPattern [RToken]
       parse tensor pat after elem _ [] (_, (TokRBracket:after_rb)) =
-        (PatCtor ":tensor-pat:" [PatWild, PatWild] [], after_rb)
+        (PatForm PTensor [PatWild, PatWild], after_rb)
       parse tensor pat after elem _ popened (_, (TokRBracket:after_rb)) =
         finish tensor pat target popened PatWild [] after_rb
       parse tensor pat after elem _ [] (_, ((TokIdent "^"):(TokInt k):TokRBracket:after_rb)) =
-        (PatCtor ":tensor-pat:" [PatWild, PatInt k] [], after_rb)
+        (PatForm PTensor [PatWild, PatInt k], after_rb)
       parse tensor pat after elem _ popened (_, ((TokIdent "^"):(TokInt k):TokRBracket:after_rb)) =
         finish tensor pat target popened (PatInt k) [] after_rb
       parse tensor pat after elem _ [] (_, ((TokIdent "^"):(TokIdent kv):TokRBracket:after_rb)) =
-        | kv == "_" => (PatCtor ":tensor-pat:" [PatWild, PatWild] [], after_rb)
-        | otherwise => (PatCtor ":tensor-pat:" [PatWild, PatVar kv] [], after_rb)
+        | kv == "_" => (PatForm PTensor [PatWild, PatWild], after_rb)
+        | otherwise => (PatForm PTensor [PatWild, PatVar kv], after_rb)
       parse tensor pat after elem _ popened (_, ((TokIdent "^"):(TokIdent kv):TokRBracket:after_rb)) =
         | kv == "_" => finish tensor pat target popened PatWild [] after_rb
         | otherwise => finish tensor pat target popened (PatVar kv) [] after_rb
@@ -2636,6 +2636,7 @@ fn :: clause patterns [RPattern] => [RPattern]
 fn :: grouped name RPattern => RPattern
       grouped name (PatSeqBind v) =  PatVar v
       grouped name (PatCtor c args ts) =  PatCtor c (args map (a => grouped name a)) ts
+      grouped name (PatForm k args) =  PatForm k (args map (a => grouped name a))
       grouped name (PatCons h t) =  PatCons (grouped name h) (grouped name t)
       grouped name (PatTuple ps) =  PatTuple (ps map (p => grouped name p))
       grouped name p =  p
@@ -2809,6 +2810,7 @@ fn :: pattern key RPattern => String
       pattern key (PatCons h t) =  "(" + (pattern key h) + ":" + (pattern key t) + ")"
       pattern key (PatTuple ps) =  "(" + (pattern keys ps) + ")"
       pattern key (PatCtor c ps _) =  "(" + c + " " + (pattern keys ps) + ")"
+      pattern key (PatForm k ps) =  "(" + (pat form word k) + " " + (pattern keys ps) + ")"
       pattern key (PatSeqBind v) =  "@" + v
       pattern key (PatError f) =  "(error " + (fault text f) + ")"
 
@@ -2822,6 +2824,7 @@ fn :: collect pat bound vars RPattern [String] => [String]
       collect pat bound vars (PatCons h t) acc = collect pat bound vars t (collect pat bound vars h acc)
       collect pat bound vars (PatTuple ps) acc = collect pat list bound vars ps acc
       collect pat bound vars (PatCtor _ ps _) acc = collect pat list bound vars ps acc
+      collect pat bound vars (PatForm _ ps) acc = collect pat list bound vars ps acc
       collect pat bound vars _ acc = acc
 
 fn :: pattern slot RPattern => AlternativeSlot

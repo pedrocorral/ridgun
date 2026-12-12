@@ -1,0 +1,23 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours, targets
+-- case: `a_i = e` is the statement `EForm (FInto "i") [a, e]` (ADR-0043): two writes of one tensor and a new name that reads it run as one loop, on every target, and give the elements worked out by hand; up to 1.1.68 the write was a let of the name `:into:i:a`, whose tensor and subscripts the fusion read back from the text
+-- source: FR-COMP-031 point 16; ADR-0020; ADR-0043; FINDINGS E36
+-- expect-output:
+--   [4, 6, 8] [5, 8, 11]
+
+fn :: step Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n]
+      step a b =
+        a_i = b_i + 1
+        a_i = a_i * 2
+        c = a_i + b_i
+        c
+
+fn :: main => ()
+      main =
+        a = Tensor[U32 * 3] with 0
+        b = Tensor[U32 * 3] with 0
+        b_(0) = 1
+        b_(1) = 2
+        b_(2) = 3
+        c = step a b
+        echo (tensor to list a) (tensor to list c)

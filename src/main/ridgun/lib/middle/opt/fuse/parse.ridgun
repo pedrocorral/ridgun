@@ -670,9 +670,20 @@ fn :: fuse rep single code [RFuseTok] String => String
 -- A statement that reads `a` at other places (`a_(p_i)`) is made in two: the value first, then
 -- the write (the loop writes element i while it reads, so only reads of element i are safe).
 
--- The mark is `:into:<subs>:<a>`.
-fn :: is into name String => Bool
-      is into name v =  str starts with v ":into:"
+-- The write is `EForm (FInto subs) [EVar a, e]` in a statement (ADR-0043); up to 1.1.68 it was a
+-- let of the name `:into:<subs>:<a>`, and each step below read the tensor and the subscripts back
+-- from the text.
+fn :: into stmt String String RExpr => RStmt
+      into stmt base subs e =  StmtExpr (EForm (FInto subs) [EVar base, e])
+
+fn :: is into stmt RStmt => Bool
+      is into stmt (StmtExpr (EForm (FInto _) ((EVar _):_:[]))) =  True
+      is into stmt _ =  False
+
+-- The name a statement gives a value to, or the tensor it writes.
+fn :: fuse stmt target RStmt => String
+      fuse stmt target (StmtExpr (EForm (FInto _) ((EVar a):_:[]))) =  a
+      fuse stmt target stmt =  fuse stmt var stmt
 
 fn :: fuse unpack names [RStmt] String [String] => [String]
       fuse unpack names v2 tmp acc =  v2 ->
@@ -721,7 +732,7 @@ fn :: fuse rep step String [RStmt] => String [RExpr] [String] [RExpr] Bool RExpr
       fuse rep step name v =  v ->
         | (StmtExpr (EForm (FFuse code) leaves)):((StmtExpr (ECall f args)):[]) and f == name => (fuse rep single code (fuse toks code) code, leaves, [], args, True, EBool True)
         | (StmtExpr (EGuard ((GuardBranch asks (EBlock ((StmtExpr (EForm (FFuse code) leaves)):((StmtExpr EUnit):[])))):_))):((StmtExpr (ECall f args)):[]) and f == name => (fuse rep single code (fuse toks code) code, leaves, [], args, True, asks)
-        | (StmtLet v2 (EForm (FFuse code) leaves)):((StmtExpr (ECall f args)):[]) and f == name and not (is into name v2) => (code + " w999 l999 o", leaves, [v2], args, True, EBool True)
+        | (StmtLet v2 (EForm (FFuse code) leaves)):((StmtExpr (ECall f args)):[]) and f == name => (code + " w999 l999 o", leaves, [v2], args, True, EBool True)
         | (StmtMut tmp (EForm (FFuse code) leaves)):rest and (fuse call name (list last or rest (StmtExpr EUnit))) == name and (list len (fuse unpack names rest tmp [])) == (list len rest) - 1 =>
           (code, leaves, fuse unpack names rest tmp [], fuse call args (list last or rest (StmtExpr EUnit)), True, EBool True)
         -- a loop that gives new names beside its writes, and asks (`fuse run two ways named`):
@@ -900,14 +911,6 @@ fn :: find char from String Int Int Int => Int
         | otherwise => find char from s c (pos + 1) len
 
 -- The tensor a marked statement writes; any other name is itself.
-fn :: into target String => String
-      into target v =
-        | is into name v => str slice v ((find char from v 58 6 (str len v)) + 1) (str len v)
-        | otherwise => v
-
-fn :: into subs String => String
-      into subs v =  str slice v 6 (find char from v 58 6 (str len v))
-
 fn :: fuse known kind String => String
       fuse known kind "?" =  ""
       fuse known kind k =  k
@@ -966,6 +969,7 @@ fn :: fuse expr kind (RNameMap String) RExpr => String
 fn :: fuse stmt expr RStmt => RExpr
       fuse stmt expr (StmtLet _ e) =  e
       fuse stmt expr (StmtMut _ e) =  e
+      fuse stmt expr (StmtExpr (EForm (FInto _) (_:e:[]))) =  e
       fuse stmt expr (StmtExpr e) =  e
       fuse stmt expr _ =  EUnit
 
@@ -974,17 +978,19 @@ fn :: fuse stmt expr RStmt => RExpr
 fn :: fuse stmt code RStmt => String
       fuse stmt code (StmtLet _ (EForm (FFuse code) _)) =  code
       fuse stmt code (StmtMut _ (EForm (FFuse code) _)) =  code
+      fuse stmt code (StmtExpr (EForm (FInto _) (_:(EForm (FFuse code) _):[]))) =  code
       fuse stmt code _ =  ""
 
 fn :: fuse stmt leaves RStmt => [RExpr]
       fuse stmt leaves (StmtLet _ (EForm (FFuse _) leaves)) =  leaves
       fuse stmt leaves (StmtMut _ (EForm (FFuse _) leaves)) =  leaves
+      fuse stmt leaves (StmtExpr (EForm (FInto _) (_:(EForm (FFuse _) leaves):[]))) =  leaves
       fuse stmt leaves _ =  []
 
 -- The names the statements of a loop bind (a write `a_i = e` binds none): a set, asked by name.
 fn :: fuse run local add RStmt (RNameMap Bool) => RNameMap Bool
       fuse run local add stmt acc =
-        | is into name (fuse stmt var stmt) => acc
+        | is into stmt stmt => acc
         | otherwise => name map put acc (fuse stmt var stmt) True
 
 fn :: fuse run local names [RStmt] (RNameMap Bool) => RNameMap Bool
@@ -993,14 +999,14 @@ fn :: fuse run local names [RStmt] (RNameMap Bool) => RNameMap Bool
 
 fn :: fuse run kinds (RNameMap String) [RStmt] => RNameMap String
       fuse run kinds kinds [] =  kinds
-      fuse run kinds kinds (stmt:ss) =  fuse run kinds (name map put kinds (into target (fuse stmt var stmt)) (fuse expr kind kinds (fuse stmt expr stmt))) ss
+      fuse run kinds kinds (stmt:ss) =  fuse run kinds (name map put kinds (fuse stmt target stmt) (fuse expr kind kinds (fuse stmt expr stmt))) ss
 
 -- A leaf for the tensor of each write: one that is not read yet is read once, for nothing
 -- (`t<subs> w<k>`: the value goes to a place no one reads), so that it has a slot.
 fn :: into dest leaves [RStmt] String RFuseLeaves => String RFuseLeaves
       into dest leaves [] code leaves =  (code, leaves)
       into dest leaves (stmt:ss) code leaves =
-        | (is into name (fuse stmt var stmt)) and (fuse leaf at leaves (into target (fuse stmt var stmt))) < 0 =>
+        | (is into stmt stmt) and (fuse leaf at leaves (fuse stmt target stmt)) < 0 =>
           into dest leaves ss (code + " t" + (fuse out subs (fuse toks (fuse stmt code stmt)) "") + " w" + (int to str (1000 + (fuse leaves count leaves)))) (fuse leaves add leaves (EVar (into target (fuse stmt var stmt))))
         | otherwise => into dest leaves ss code leaves
 
@@ -1028,14 +1034,14 @@ fn :: into single code String Int => String
       into single code code pos =  code + " o d" + (int to str pos)
 
 fn :: into single built (String, RFuseLeaves) String => RStmt
-      into single built (code, leaves) v =
-        StmtExpr (EForm (FFuse (into single code code (fuse leaf at leaves (into target v)))) (fuse leaves list leaves))
+      into single built (code, leaves) base =
+        StmtExpr (EForm (FFuse (into single code code (fuse leaf at leaves base))) (fuse leaves list leaves))
 
 -- A marked statement that is not part of a run: its loop with one result, written into the
 -- tensor; the statement gives nothing.
 fn :: into single stmt RStmt => RStmt
       into single stmt stmt =  stmt ->
-        | StmtLet v (EForm (FFuse code) leaves) and is into name v => into single built (into dest leaves [StmtLet v (EForm (FFuse code) leaves)] code (fuse leaves of leaves fuse no leaves)) v
+        | StmtExpr (EForm (FInto _) ((EVar base):(EForm (FFuse code) leaves):[])) => into single built (into dest leaves [stmt] code (fuse leaves of leaves fuse no leaves)) base
         | otherwise => stmt
 
 fn :: fuse toks count tables [RFuseTok] Int => Int
@@ -1052,15 +1058,15 @@ fn :: fuse rep apart [String] [String] RExpr => RExpr
       fuse rep apart [] _ holds =  holds
       fuse rep apart (d:ds) tables holds =  fuse rep apart ds tables (fuse rep apart one d tables holds)
 
-fn :: fuse into value first (RNameMap String) String String [RExpr] String => [RStmt]
-      fuse into value first kinds v code leaves tmp =
-        [fuse blocks stmt kinds (StmtLet tmp (EForm (FFuse code) leaves)), fuse blocks stmt kinds (into single stmt (StmtLet v (EForm (FFuse ("t" + (into subs v))) [EVar tmp])))]
+fn :: fuse into value first (RNameMap String) String String String [RExpr] String => [RStmt]
+      fuse into value first kinds base subs code leaves tmp =
+        [fuse blocks stmt kinds (StmtLet tmp (EForm (FFuse code) leaves)), fuse blocks stmt kinds (into single stmt (into stmt base subs (EForm (FFuse ("t" + subs)) [EVar tmp])))]
 
-fn :: fuse into asked (RNameMap String) String String [RExpr] [String] String => [RStmt]
-      fuse into asked kinds v code leaves tables tmp =
+fn :: fuse into asked (RNameMap String) String String String [RExpr] [String] String => [RStmt]
+      fuse into asked kinds base subs code leaves tables tmp =
         | (list len tables) == (fuse toks count tables (fuse toks code) 0) =>
-          [StmtExpr (EGuard [GuardBranch (fuse rep apart [into target v] tables (EBool True)) (EBlock [fuse blocks stmt kinds (into single stmt (StmtLet v (EForm (FFuse code) leaves))), StmtExpr EUnit]), GuardBranch (EBool True) (EBlock ((fuse into value first kinds v code leaves tmp) :: [StmtExpr EUnit]))])]
-        | otherwise => fuse into value first kinds v code leaves tmp
+          [StmtExpr (EGuard [GuardBranch (fuse rep apart [base] tables (EBool True)) (EBlock [fuse blocks stmt kinds (into single stmt (into stmt base subs (EForm (FFuse code) leaves))), StmtExpr EUnit]), GuardBranch (EBool True) (EBlock ((fuse into value first kinds base subs code leaves tmp) :: [StmtExpr EUnit]))])]
+        | otherwise => fuse into value first kinds base subs code leaves tmp
 
 -- The names of the tensors the loop reads by index.
 fn :: fuse rep tables [RFuseTok] [RExpr] [String] => [String]
@@ -1079,8 +1085,8 @@ fn :: fuse rep tables [RFuseTok] [RExpr] [String] => [String]
 -- gave one result and the runtime another, and neither was the value before the write.
 fn :: fuse into with tables (RNameMap String) RStmt Int => [RStmt]
       fuse into with tables kinds stmt place =  stmt ->
-        | StmtLet v (EForm (FFuse code) leaves) and (is into name v) and (fuse toks have a table (fuse toks code)) =>
-          fuse into asked kinds v code leaves (fuse rep tables (fuse toks code) leaves []) (":intoval:" + (into target v) + ":t" + (int to str place))
+        | StmtExpr (EForm (FInto subs) ((EVar base):(EForm (FFuse code) leaves):[])) and (fuse toks have a table (fuse toks code)) =>
+          fuse into asked kinds base subs code leaves (fuse rep tables (fuse toks code) leaves []) (":intoval:" + base + ":t" + (int to str place))
         | otherwise => [fuse blocks stmt kinds (into single stmt stmt)]
 
 -- The value a name of the loop has (the last statement that binds it gave it); -1 for none.
@@ -1089,24 +1095,24 @@ fn :: fuse local of (RNameMap Int) String => Int
 
 fn :: fuse all writes [RStmt] => Bool
       fuse all writes [] =  True
-      fuse all writes (stmt:ss) =  (is into name (fuse stmt var stmt)) and (fuse all writes ss)
+      fuse all writes (stmt:ss) =  (is into stmt stmt) and (fuse all writes ss)
 
-fn :: into dest text String RFuseLeaves => String
-      into dest text v leaves =
-        | is into name v => " d" + (int to str (fuse leaf at leaves (into target v)))
+fn :: into dest text RStmt RFuseLeaves => String
+      into dest text stmt leaves =
+        | is into stmt stmt => " d" + (int to str (fuse leaf at leaves (fuse stmt target stmt)))
         | otherwise => ""
 
 -- A result that is a write (`a_i = e`) names the leaf it goes into: `d<leaf>` after its `o`.
 fn :: fuse run out code [RStmt] (RNameMap Int) RFuseLeaves String => String
       fuse run out code [] _ _ code =  code
       fuse run out code (stmt:ss) locals leaves code =
-        fuse run out code ss locals leaves (code + " l" + (int to str (fuse local of locals (into target (fuse stmt var stmt)))) + " o" + (into dest text (fuse stmt var stmt) leaves))
+        fuse run out code ss locals leaves (code + " l" + (int to str (fuse local of locals (fuse stmt target stmt))) + " o" + (into dest text stmt leaves))
 
 fn :: fuse run unpack [RStmt] String Int [RStmt] => [RStmt]
       fuse run unpack [] _ _ acc =  acc
-      fuse run unpack ((StmtLet v _):ss) tmp idx acc =
-        | is into name v => fuse run unpack ss tmp (idx + 1) acc
-        | otherwise => fuse run unpack ss tmp (idx + 1) (acc :: [StmtLet v (EForm (FTupleItem idx) [EVar tmp])])
+      fuse run unpack ((StmtLet v _):ss) tmp idx acc =  fuse run unpack ss tmp (idx + 1) (acc :: [StmtLet v (EForm (FTupleItem idx) [EVar tmp])])
+      -- a write is a result with no name: its item is the tensor, which nothing takes
+      fuse run unpack ((StmtExpr (EForm (FInto _) _)):ss) tmp idx acc =  fuse run unpack ss tmp (idx + 1) acc
       fuse run unpack ((StmtMut v _):ss) tmp idx acc =  fuse run unpack ss tmp (idx + 1) (acc :: [StmtMut v (EForm (FTupleItem idx) [EVar tmp])])
       fuse run unpack (_:ss) tmp idx acc =  fuse run unpack ss tmp idx acc
 
@@ -1122,7 +1128,7 @@ fn :: fuse run emit (String, RFuseLeaves, (RNameMap Int)) [RStmt] String => [RSt
 
 fn :: fuse run code next [RStmt] RStmt (RNameMap Int) Int (String, RFuseLeaves) => String RFuseLeaves (RNameMap Int)
       fuse run code next rest stmt locals next (code, leaves) =
-        fuse run code rest (name map put locals (into target (fuse stmt var stmt)) next) (next + 1) (fuse code add code ("w" + (int to str next))) leaves
+        fuse run code rest (name map put locals (fuse stmt target stmt) next) (next + 1) (fuse code add code ("w" + (int to str next))) leaves
 
 fn :: fuse run stmt [RFuseTok] [RExpr] (RNameMap Int) String RFuseLeaves => String RFuseLeaves
       fuse run stmt [] _ _ code leaves =  (code, leaves)
@@ -1152,7 +1158,7 @@ fn :: fuse run code [RStmt] (RNameMap Int) Int String RFuseLeaves => String RFus
 fn :: fuse writes first [RStmt] [RStmt] [RStmt] => [RStmt]
       fuse writes first [] writes names =  writes :: names
       fuse writes first (stmt:ss) writes names =
-        | is into name (fuse stmt var stmt) => fuse writes first ss (writes :: [stmt]) names
+        | is into stmt stmt => fuse writes first ss (writes :: [stmt]) names
         | otherwise => fuse writes first ss writes (names :: [stmt])
 
 fn :: fuse last stmt [RStmt] => [RStmt]
@@ -1169,19 +1175,31 @@ fn :: fuse is mut RStmt => Bool
       fuse is mut _ =  False
 
 -- The results: each name of the loop that the statements after it read, or that is assigned (`v_i =`),
--- with its last value. When nothing reads any of them the last statement is the result.
+-- with its last value, and each tensor the loop writes (`a_i = e`), once. When nothing reads any of
+-- them the last statement is the result.
 -- The run is walked from its end (`fuse run merged` reverses it): `later` holds the names the
--- statements after this one bind, and `acc` gets each result in front, so in the order of the run.
-fn :: fuse run outs [RStmt] (RNameMap Bool) [RStmt] [RStmt] => [RStmt]
-      fuse run outs [] _ _ acc =  acc
-      fuse run outs (stmt:earlier) later rest acc =
-        | name map has later (fuse stmt var stmt) => fuse run outs earlier later rest acc
-        | (fuse is mut stmt) or (is into name (fuse stmt var stmt)) or (stmt list mentions var rest (fuse stmt var stmt)) => fuse run outs earlier (name map put later (fuse stmt var stmt) True) rest ([stmt] :: acc)
-        | otherwise => fuse run outs earlier (name map put later (fuse stmt var stmt) True) rest acc
+-- statements after this one bind, `written` the tensors they write, and `acc` gets each result in
+-- front, so in the order of the run.
+fn :: fuse run outs [RStmt] (RNameMap Bool) (RNameMap Bool) [RStmt] [RStmt] => [RStmt]
+      fuse run outs [] _ _ _ acc =  acc
+      fuse run outs (stmt:earlier) later written rest acc =
+        | is into stmt stmt => fuse run out write earlier later written rest acc stmt (fuse stmt target stmt)
+        | name map has later (fuse stmt var stmt) => fuse run outs earlier later written rest acc
+        | (fuse is mut stmt) or (stmt list mentions var rest (fuse stmt var stmt)) => fuse run outs earlier (name map put later (fuse stmt var stmt) True) written rest ([stmt] :: acc)
+        | otherwise => fuse run outs earlier (name map put later (fuse stmt var stmt) True) written rest acc
+
+-- A tensor is written once, by its last write: what a write puts is the last value of the tensor in
+-- the loop (`fuse run out code`), so an earlier write of the same tensor would put the same value.
+-- The statements of one loop have the same subscripts (`fuse take run`), so this is what the mark
+-- `:into:<subs>:<a>` gave up to 1.1.68, now told by the tensor and not by a name.
+fn :: fuse run out write [RStmt] (RNameMap Bool) (RNameMap Bool) [RStmt] [RStmt] RStmt String => [RStmt]
+      fuse run out write earlier later written rest acc stmt base =
+        | name map has written base => fuse run outs earlier later written rest acc
+        | otherwise => fuse run outs earlier later (name map put written base True) rest ([stmt] :: acc)
 
 fn :: fuse run merged [RStmt] [RStmt] => [RStmt]
       fuse run merged run rest =
-        fuse run emit (fuse run code run NameMapEmpty 0 "" fuse no leaves) (fuse writes first (fuse outs or last (fuse run outs (list reverse run) NameMapEmpty rest []) run) [] []) (":tup-fz" + (fuse stmt var (list nth or run 0 (StmtExpr EUnit))) + ":")
+        fuse run emit (fuse run code run NameMapEmpty 0 "" fuse no leaves) (fuse writes first (fuse outs or last (fuse run outs (list reverse run) NameMapEmpty NameMapEmpty rest []) run) [] []) (":tup-fz" + (fuse stmt target (list nth or run 0 (StmtExpr EUnit))) + ":")
 
 -- The statements of a loop, each its own loop, in their order.
 fn :: fuse run one by one (RNameMap String) [RStmt] Int [RStmt] => [RStmt]
@@ -1284,13 +1302,13 @@ fn :: fuse run asked (RNameMap String) [RStmt] [RStmt] Int ((RNameMap Bool), [St
 fn :: fuse run dests [RStmt] ((RNameMap Bool), [String]) => (RNameMap Bool) [String]
       fuse run dests [] acc =  acc
       fuse run dests (stmt:ss) (seen, acc) =
-        | (is into name (fuse stmt var stmt)) and not (name map has seen (into target (fuse stmt var stmt))) => fuse run dests ss (name map put seen (into target (fuse stmt var stmt)) True, acc :: [into target (fuse stmt var stmt)])
+        | (is into stmt stmt) and not (name map has seen (fuse stmt target stmt)) => fuse run dests ss (name map put seen (fuse stmt target stmt) True, acc :: [fuse stmt target stmt])
         | otherwise => fuse run dests ss (seen, acc)
 
 fn :: fuse blocks after run (RNameMap String) [RStmt] [RStmt] ([RStmt], [RStmt]) => [RStmt]
       fuse blocks after run kinds (stmt:others) acc (run, rest) =
         | (list len run) >= 2 => fuse blocks stmts (fuse run kinds kinds run) rest (acc :: (fuse run asked kinds run rest (list len acc) (fuse run dests run (NameMapEmpty, [])) (fuse run local names run NameMapEmpty)))
-        | otherwise => fuse blocks stmts (name map put kinds (into target (fuse stmt var stmt)) (fuse expr kind kinds (fuse stmt expr stmt))) others (acc :: (fuse into with tables kinds stmt (list len acc)))
+        | otherwise => fuse blocks stmts (name map put kinds (fuse stmt target stmt) (fuse expr kind kinds (fuse stmt expr stmt))) others (acc :: (fuse into with tables kinds stmt (list len acc)))
       fuse blocks after run _ [] acc _ =  acc
 
 -- A number a statement reads, and a tensor it reads by index, must not come from the statements
@@ -1352,7 +1370,7 @@ fn :: fuse stmts read anything apart [RStmt] => Bool
 
 fn :: fuse stmts write [RStmt] => Bool
       fuse stmts write [] =  False
-      fuse stmts write (stmt:ss) =  (is into name (fuse stmt var stmt)) or (fuse stmts write ss)
+      fuse stmts write (stmt:ss) =  (is into stmt stmt) or (fuse stmts write ss)
 
 -- A write `a_i = e` changes the tensor `a` for the statements after it, and a loop reads a
 -- tensor by index (`a_(p_i)`) or inside a number (`a_(0)`) apart from its elements: at any
@@ -1368,15 +1386,15 @@ fn :: fuse run reads apart [RStmt] (RNameMap Bool) RStmt => Bool
       fuse run reads apart run locals stmt =
         -- a write into a name that a statement of the loop gives: the name is a tensor only
         -- after the loop (up to 1.0.94 `t = a_i + 0` then `t_i = t_i + b_i` did not build)
-        | (is into name (fuse stmt var stmt)) and (name map has locals (into target (fuse stmt var stmt))) => True
-        | is into name (fuse stmt var stmt) => (fuse stmts read apart run [into target (fuse stmt var stmt)]) or (fuse stmts read anything apart run) or ((fuse stmt reads anything apart stmt) and (fuse stmts write run))
+        | (is into stmt stmt) and (name map has locals (fuse stmt target stmt)) => True
+        | is into stmt stmt => (fuse stmts read apart run [fuse stmt target stmt]) or (fuse stmts read anything apart run) or ((fuse stmt reads anything apart stmt) and (fuse stmts write run))
         | fuse stmt reads anything apart stmt => fuse stmts write run
         | otherwise => False
 
 fn :: fuse take run next (RNameMap String) RStmt [RStmt] String String [String] (RNameMap Bool) [RStmt] (String, String) => [RStmt] [RStmt]
       fuse take run next kinds stmt rest kind out vars locals run (k, o) =
         | k == "" or (kind != "" and (k != kind or o != out)) or (list len run) >= 150 or (fuse run too wide run stmt) or (fuse run reads apart run locals stmt) => (run, [stmt] :: rest)
-        | otherwise => fuse take run (name map put kinds (into target (fuse stmt var stmt)) k) rest k o (vars :: [into target (fuse stmt var stmt)]) (fuse run local add stmt locals) (run :: [stmt])
+        | otherwise => fuse take run (name map put kinds (fuse stmt target stmt) k) rest k o (vars :: [fuse stmt target stmt]) (fuse run local add stmt locals) (run :: [stmt])
 
 fn :: fuse all same subs [RFuseTok] String => Bool
       fuse all same subs [] _ =  True
@@ -1427,8 +1445,8 @@ fn :: into plain value [RFuseTok] => Bool
       into plain value (_:ts) =  into plain value ts
 
 -- The type checker says it (`:into-error:`).
-fn :: into error stmt String => RStmt
-      into error stmt v =  StmtExpr (EForm (FIntoError (into target v) (into subs v)) [])
+fn :: into error stmt String String => RStmt
+      into error stmt base subs =  StmtExpr (EForm (FIntoError base subs) [])
 
 fn :: into reads by index [RFuseTok] [RExpr] String => Bool
       into reads by index [] _ _ =  False
@@ -1446,16 +1464,16 @@ fn :: into first (String, String) => String
 
 -- `tmp` is the name of the value made first when the right side reads the destination at
 -- other places: one name for each statement of the block (its place in the block is in it).
-fn :: into prepared String RExpr String => [RStmt]
-      into prepared v (EForm (FFuse code) leaves) tmp =
-        | not ((into plain value (fuse toks code)) and (fuse out subs (fuse toks code) "") == (into subs v)) => [into error stmt v]
-        | into reads by index (fuse toks code) leaves (into target v) => [StmtLet tmp (EForm (FFuse code) leaves), StmtLet v (EForm (FFuse ("t" + (into subs v))) [EVar tmp])]
-        | otherwise => [StmtLet v (EForm (FFuse code) leaves)]
-      into prepared v v2 _ =  v2 ->
+fn :: into prepared String String RExpr String => [RStmt]
+      into prepared base subs (EForm (FFuse code) leaves) tmp =
+        | not ((into plain value (fuse toks code)) and (fuse out subs (fuse toks code) "") == subs) => [into error stmt base subs]
+        | into reads by index (fuse toks code) leaves base => [StmtLet tmp (EForm (FFuse code) leaves), into stmt base subs (EForm (FFuse ("t" + subs)) [EVar tmp])]
+        | otherwise => [into stmt base subs (EForm (FFuse code) leaves)]
+      into prepared base subs v2 _ =  v2 ->
         -- `a_i = b_i`: one read is not yet a loop
-        | EVar r and (one letter sub r) > 0 and (str slice r ((str len r) - 1) (str len r)) == (into subs v) => [StmtLet v (EForm (FFuse ("t" + (into subs v))) [EVar (str slice r 0 (one letter sub r))])]
-        | EVar r and (is subscript ident r) and (into second (split subscript r)) == (into subs v) => [StmtLet v (EForm (FFuse ("t" + (into subs v))) [EVar (into first (split subscript r))])]
-        | otherwise => [into error stmt v]
+        | EVar r and (one letter sub r) > 0 and (str slice r ((str len r) - 1) (str len r)) == subs => [into stmt base subs (EForm (FFuse ("t" + subs)) [EVar (str slice r 0 (one letter sub r))])]
+        | EVar r and (is subscript ident r) and (into second (split subscript r)) == subs => [into stmt base subs (EForm (FFuse ("t" + subs)) [EVar (into first (split subscript r))])]
+        | otherwise => [into error stmt base subs]
 
 -- Step 2, before the statements of a block are joined into loops: a mark whose expression
 -- became one element-wise value of the subscripts of the left side stays (in two statements
@@ -1463,7 +1481,7 @@ fn :: into prepared String RExpr String => [RStmt]
 fn :: into prepare stmts [RStmt] [RStmt] => [RStmt]
       into prepare stmts [] acc =  acc
       into prepare stmts (stmt:ss) acc =  stmt ->
-        | StmtLet v e and is into name v => into prepare stmts ss (acc :: (into prepared v e (":intoval:" + (int to str (list len acc)) + ":" + (into target v))))
+        | StmtExpr (EForm (FInto subs) ((EVar base):e:[])) => into prepare stmts ss (acc :: (into prepared base subs e (":intoval:" + (int to str (list len acc)) + ":" + base)))
         | otherwise => into prepare stmts ss (acc :: [stmt])
 
 fn :: fuse blocks expr (RNameMap String) RExpr => RExpr

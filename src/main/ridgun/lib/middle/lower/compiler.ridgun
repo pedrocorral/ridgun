@@ -1038,6 +1038,7 @@ fn :: bind pat cg sigs RPattern (RNameMap RCgSig) => RNameMap RCgSig
       bind pat cg sigs (PatCons h t) sigs = bind pat cg sigs t (bind pat cg sigs h sigs)
       bind pat cg sigs (PatTuple ps) sigs = bind pat list cg sigs ps sigs
       bind pat cg sigs (PatCtor _ ps _) sigs = bind pat list cg sigs ps sigs
+      bind pat cg sigs (PatForm _ ps) sigs = bind pat list cg sigs ps sigs
       bind pat cg sigs _ sigs = sigs
 
 fn :: bind pat list cg sigs [RPattern] (RNameMap RCgSig) => RNameMap RCgSig
@@ -1208,6 +1209,7 @@ fn :: collect pat strs RPattern         RStrPoolAcc => RStrPoolAcc
       collect pat strs (PatCons h t)    acc      =  collect pat strs t (collect pat strs h acc)
       collect pat strs (PatTuple ps)    acc      =  collect pat list strs ps acc
       collect pat strs (PatCtor c args _) acc      =  collect pat list strs args (add ctor str c acc)
+      collect pat strs (PatForm _ args) acc        =  collect pat list strs args acc
       collect pat strs _                acc      =  acc
 
 fn :: collect pat list strs [RPattern] RStrPoolAcc => RStrPoolAcc
@@ -1465,9 +1467,9 @@ fn :: add big field marks of [RField] (RNameMap Int) => RNameMap Int
 -- took apart. The parser makes `(b:rest)` the concatenation `[b] :: rest`,
 -- a new list built from `rest`. This pass names the list matched by every
 -- cons node `(h1: ... :hk:r)` (each head a variable or a value the pattern
--- fixes: a constructor, a number; see `cons node names`) whose rebuild
+-- fixes: a constructor, a number; see `cons node key`) whose rebuild
 -- `[h1, ..., hk] :: r` occurs in the clause: the node becomes the pattern
--- `:as:` (the name, then the node), and each rebuild becomes the name. The
+-- `PatForm PAs` (the name, then the node), and each rebuild becomes the name. The
 -- rebuild costs nothing and copies nothing. A clause that binds one of
 -- those names again in its body keeps the concatenation.
 -- @implements FR-COMP-024
@@ -1791,8 +1793,9 @@ fn :: move part pat names RPattern [String] => [String]
       move part pat names (PatVar v) acc =  acc :: [v]
       move part pat names (PatCons h t) acc =  move part pat names t (move part pat names h acc)
       move part pat names (PatTuple ps) acc =  move part pat list names ps acc
+      move part pat names (PatForm _ _) acc =  acc
       move part pat names (PatCtor c args _) acc =
-        | (str starts with c ":") or (prim type tag id c) > 0 => acc
+        | (prim type tag id c) > 0 => acc
         | otherwise => move part pat list names args acc
       move part pat names _ acc =  acc
 
@@ -4599,6 +4602,7 @@ fn :: pat has vars RPattern         => Bool
       pat has vars (PatCons h t)    =  (pat has vars h) or (pat has vars t)
       pat has vars (PatTuple ps)    =  pat list has vars ps
       pat has vars (PatCtor _ args _) =  pat list has vars args
+      pat has vars (PatForm _ args) =  pat list has vars args
       pat has vars _                =  False
 
 fn :: lower pat cons bind RNativeEnv RPattern Int Bool Int RNativeCode => RNativeCode
@@ -4702,13 +4706,13 @@ fn :: lower pat binds RNativeEnv RPattern Int Bool Int RNativeCode => RNativeCod
       -- clause may empty it, as a plain variable does; the pattern inside then reads the
       -- list from the name. Why: with a clone the list had two holders (the slot and the
       -- name) for the whole clause, so a `::` on the name copied it.
-      lower pat binds env (PatCtor ":as:" ((PatVar v):p:[]) _) slot True sp st =
+      lower pat binds env (PatForm PAs ((PatVar v):p:[])) slot True sp st =
         st1 = nc emit list st [NMoveSlot slot, NStoreSlot (env var slot env v)] sp
         lower pat binds env p (env var slot env v) False sp st1
-      lower pat binds env (PatCtor ":as:" ((PatVar v):p:[]) _) slot False sp st =
+      lower pat binds env (PatForm PAs ((PatVar v):p:[])) slot False sp st =
         st1 = nc emit list st [NCloneSlot slot, NStoreSlot (env var slot env v)] sp
         lower pat binds env p slot False sp st1
-      lower pat binds env (PatCtor ":tensor-pat:" (t_pat:rank_pat:dim_pats) _) slot move_ok sp st =
+      lower pat binds env (PatForm PTensor (t_pat:rank_pat:dim_pats)) slot move_ok sp st =
         lower tensor pat binds env (tensor pat mode env t_pat) t_pat rank_pat dim_pats slot move_ok sp st
       lower pat binds env (PatCtor c args _) slot move_ok sp st =  args ->
         | sub_p:[] and (prim type tag id c) > 0 =>
@@ -4719,8 +4723,8 @@ fn :: lower pat binds RNativeEnv RPattern Int Bool Int RNativeCode => RNativeCod
 
 -- A tuple or constructor pattern that gives a name to a part of the value.
 fn :: pat takes apart RPattern => Bool
-      pat takes apart (PatCtor ":as:" _ _) =  False
-      pat takes apart (PatCtor ":tensor-pat:" _ _) =  False
+      pat takes apart (PatForm PAs _) =  False
+      pat takes apart (PatForm PTensor _) =  False
       pat takes apart (PatCtor c args _) =  (pat list has vars args) and (prim type tag id c) <= 0
       pat takes apart (PatTuple ps) =  pat list has vars ps
       pat takes apart _ =  False
@@ -4734,8 +4738,8 @@ fn :: lower pat list binds RNativeEnv [RPattern] Int Int Bool Int RNativeCode =>
         lower pat list binds env ps (idx + 1) arity True sp st1
       -- a parameter matched as a rebuilt list gives its value to the name of the list, when
       -- the clause may empty the parameters (the same condition as for a plain variable)
-      lower pat list binds env ((PatCtor ":as:" as_args _):ps) idx arity True sp st =
-        st1 = lower pat binds env (PatCtor ":as:" as_args []) idx True sp st
+      lower pat list binds env ((PatForm PAs as_args):ps) idx arity True sp st =
+        st1 = lower pat binds env (PatForm PAs as_args) idx True sp st
         lower pat list binds env ps (idx + 1) arity True sp st1
       lower pat list binds env (p:ps) idx arity move_args sp st =  move_args ->
         -- A parameter taken apart by a tuple or a constructor pattern is let go once its parts
@@ -4874,8 +4878,8 @@ fn :: lower pat cond RNativeEnv RPattern Int Int Int RNativeCode => RNativeCode
         arity = list len ps
         st1 = nc emit list st [NMatchTuple slot arity, NJumpIfZero fail_lbl] sp
         lower tuple pat conds env ps slot 0 fail_lbl sp st1
-      lower pat cond env (PatCtor ":as:" (_:p:[]) _) slot fail_lbl sp st =  lower pat cond env p slot fail_lbl sp st
-      lower pat cond env (PatCtor ":tensor-pat:" (t_pat:rank_pat:dim_pats) _) slot fail_lbl sp st =
+      lower pat cond env (PatForm PAs (_:p:[])) slot fail_lbl sp st =  lower pat cond env p slot fail_lbl sp st
+      lower pat cond env (PatForm PTensor (t_pat:rank_pat:dim_pats)) slot fail_lbl sp st =
         lower tensor pat cond env (tensor pat mode env t_pat) t_pat rank_pat dim_pats slot fail_lbl sp st
       lower pat cond env (PatCtor c args _) slot fail_lbl sp st =  args ->
         | sub_p:[] and (prim type tag id c) > 0 =>
@@ -5378,14 +5382,15 @@ fn :: borrow sub pats ok [RPattern] => Bool
 
 -- Inside a list pattern: no rebuilt-list name and no tensor pattern, at any depth.
 fn :: borrow sub pat ok RPattern => Bool
-      borrow sub pat ok (PatCtor c args _) =  (not (str starts with c ":")) and (borrow sub pats ok args)
+      borrow sub pat ok (PatForm _ _) =  False
+      borrow sub pat ok (PatCtor _ args _) =  borrow sub pats ok args
       borrow sub pat ok (PatCons h t) =  (borrow sub pat ok h) and (borrow sub pat ok t)
       borrow sub pat ok (PatTuple ps) =  borrow sub pats ok ps
       borrow sub pat ok _ =  True
 
 fn :: borrow pat ok RPattern => Bool
-      borrow pat ok (PatCtor ":tensor-pat:" _ _) = False
-      borrow pat ok (PatCtor ":as:" _ _) = False
+      borrow pat ok (PatForm PTensor _) = False
+      borrow pat ok (PatForm PAs _) = False
       borrow pat ok (PatCtor c _ _) = (prim type tag id c) <= 0
       borrow pat ok (PatTuple _) = True
       -- A list pattern only reads the list: the head and the rest get their own holds. So a

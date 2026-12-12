@@ -376,7 +376,19 @@ fn :: walk pattern RPattern IType (String Int => IType) (RNameMap IType) IWalk =
         before = list len (solution errors (walk solution w))
         walk pattern placed ts before (walk pattern ctor ps t look env (winstantiate (look c (list len ps)) w))
       walk pattern (PatSeqBind v) _ _ env w =  walk pattern seq v env (wfresh w)
+      walk pattern (PatForm PTensor (b:ps)) t look env w =  walk pattern ints ps look (walk pattern b t look env w)
+      walk pattern (PatForm PAs (v:p:[])) t look env w =  walk pattern within p t look (walk pattern v t look env w)
+      walk pattern (PatForm (PRank _) ps) _ look env w =  walk pattern ints ps look (env, w)
       walk pattern _ _ _ env w =  (env, w)
+
+-- The dimensions and the rank of a tensor pattern are Ints (`PatForm`, since 1.1.69; up to 1.1.68 the
+-- constructor `:tensor-pat:` was looked up as any constructor).
+fn :: walk pattern ints [RPattern] (String Int => IType) ((RNameMap IType), IWalk) => (RNameMap IType) IWalk
+      walk pattern ints [] _ (env, w) =  (env, w)
+      walk pattern ints (p:ps) look (env, w) =  walk pattern ints ps look (walk pattern p (tcon "Int") look env w)
+
+fn :: walk pattern within RPattern IType (String Int => IType) ((RNameMap IType), IWalk) => (RNameMap IType) IWalk
+      walk pattern within p t look (env, w) =  walk pattern p t look env w
 
 fn :: walk patterns [RPattern] [IType] (String Int => IType) (RNameMap IType) IWalk => (RNameMap IType) IWalk
       walk patterns (p:ps) (t:ts) look env w =  walk patterns more ps ts look (walk pattern p t look env w)

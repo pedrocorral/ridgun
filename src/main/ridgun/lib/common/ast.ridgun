@@ -27,7 +27,21 @@ type RPlace = Place Int Int Int Int
 type RLinePlace = LinePlace String [RPlace]
 
 -- 2. Patterns in Function & Operator Cases
-type RPattern = PatInt Int | PatReal String | PatStr String | PatBool Bool | PatVar String | PatWild | PatEmpty | PatCons RPattern RPattern | PatTuple [RPattern] | PatCtor String [RPattern] [RToken] | PatSeqBind String | PatError RError
+-- The forms of a pattern that are no constructor of the program (ADR-0043, FINDINGS E36; up to 1.1.68
+-- constructors named `:tensor-pat:` and `:as:`, and `#t<k>` in the checker of cover, told from a
+-- constructor by their text): `PTensor`, a tensor taken apart (its binder, its rank, its dimensions);
+-- `PAs`, a name for the whole value and a pattern of it (the `PatVar`, the pattern); `PRank k`, a
+-- tensor of rank k in the checker of cover (its dimensions).
+type RPatForm = PTensor | PAs | PRank Int
+
+-- The word a pattern form is said by in a key of the compiler (`pattern key`): never a constructor of
+-- the program.
+fn :: pat form word RPatForm => String
+      pat form word PTensor =  "<tensor>"
+      pat form word PAs =  "<as>"
+      pat form word (PRank k) =  "<rank " + (int to str k) + ">"
+
+type RPattern = PatInt Int | PatReal String | PatStr String | PatBool Bool | PatVar String | PatWild | PatEmpty | PatCons RPattern RPattern | PatTuple [RPattern] | PatCtor String [RPattern] [RToken] | PatForm RPatForm [RPattern] | PatSeqBind String | PatError RError
 
 -- 3. Binary Operators
 -- @implements FR-COMP-010
@@ -82,8 +96,10 @@ type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool 
 -- with colons, ADR-0043 step 3): `FFuse code`, one fused loop, its program `code` (fuse/code.ridgun) and
 -- its leaves; `FTable`, a tensor read by index in a loop (the tensor); `FWritesApart k`, whether the `k`
 -- tensors written are each on a block of its own (the written, then the read); `FTensorsApart`, whether
--- two tensors are on two blocks (the two); `FIntoError target subs`, `a_i = e` that writes no element
--- (an error of the checker); `FAs t`, `e as t` before the late fusion makes it a loop or a mask of the
+-- two tensors are on two blocks (the two); `FInto subs`, the statement `a_<subs> = e` that writes every
+-- element of `a` (the tensor `EVar a`, the value; up to 1.1.68 a let of the name `:into:<subs>:<a>`,
+-- read back by the fusion); `FIntoError target subs`, `a_i = e` that writes no element (an error of the
+-- checker); `FAs t`, `e as t` before the late fusion makes it a loop or a mask of the
 -- number (the value; up to 1.1.63 a call of `:as:`).
 -- The values taken apart (`a, b = e`, `t_(i), u_(j) = e`, and the results of a fused loop of several):
 -- `FTupleTaken n`, the value given to `n` names or places (the value); `FTupleItem k`, its item `k` (the
@@ -98,7 +114,7 @@ type RExpr = EInt Int | EReal String | EStr String | EStrInterp [RExpr] | EBool 
 -- function, the tuple); `FIdemUnit k`, the result kept of idem function `k` (its body, the arguments);
 -- `FCpuUnit k`, the vector code of processor operation `k` or its portable function (the function, the
 -- arguments).
-type RForm = FLambda | FPipe | FChain | FGroup | FRecordUpdate | FFieldPut | FTypedTensor String | FTensorZeros | FTensorWith | FGtNew | FGtNoDefault String | FCharZero | FTensorClone | FRowSlice | FColSlice | FSetRow | FSetCol | FMapRows Bool | FMapCols Bool | FMapElems Bool | FFuse String | FTable | FWritesApart Int | FTensorsApart | FIntoError String String | FMove | FLend | FTakeField String | FSlot Int | FMsgCopy Int | FU8Words | FUnpack2 | FIdemUnit Int | FCpuUnit Int | FAs String | FTupleTaken Int | FTupleItem Int
+type RForm = FLambda | FPipe | FChain | FGroup | FRecordUpdate | FFieldPut | FTypedTensor String | FTensorZeros | FTensorWith | FGtNew | FGtNoDefault String | FCharZero | FTensorClone | FRowSlice | FColSlice | FSetRow | FSetCol | FMapRows Bool | FMapCols Bool | FMapElems Bool | FFuse String | FTable | FWritesApart Int | FTensorsApart | FInto String | FIntoError String String | FMove | FLend | FTakeField String | FSlot Int | FMsgCopy Int | FU8Words | FUnpack2 | FIdemUnit Int | FCpuUnit Int | FAs String | FTupleTaken Int | FTupleItem Int
 
 -- The word a form is said by in a key of the compiler (a message site, `msg site key`): never a name of
 -- the program, so no key of a form is the key of a call.
@@ -127,6 +143,7 @@ fn :: form word RForm => String
       form word FTable =  "<table>"
       form word (FWritesApart _) =  "<writes apart>"
       form word FTensorsApart =  "<tensors apart>"
+      form word (FInto s) =  "<write of the elements " + s + ">"
       form word (FIntoError _ _) =  "<write of no element>"
       form word FMove =  "<move>"
       form word FLend =  "<lend>"
