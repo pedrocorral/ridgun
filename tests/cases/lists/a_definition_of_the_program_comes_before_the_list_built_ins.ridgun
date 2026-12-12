@@ -1,0 +1,16 @@
+-- @tests TS-COMP-024
+-- aspect: neighbours
+-- case: `list len` and `list nth or` defined by the program are the ones called, with no ambiguity error, as when they were functions of the prelude; `list last or` and `list drop`, not defined, are the built-ins
+-- source: FR-COMP-024 point 2; ADR-0033 rule 2; FINDINGS A157
+-- expect-output:
+--   77 5 2 [2]
+
+fn :: list len [Int] => Int
+      list len _ =  77
+
+fn :: list nth or [Int] Int Int => Int
+      list nth or _ _ _ =  5
+
+fn :: main => ()
+      main =
+        echo (list len [1]) (list nth or [1] 0 0) (list last or [1, 2] 0) (list drop [1, 2] 1)

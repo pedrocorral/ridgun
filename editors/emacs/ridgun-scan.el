@@ -27,7 +27,7 @@
    (concat
     "cli_args new_mailbox new_channel stop agent_alive agent_dropped agent_flush "
     "agent_state send_to ask_to new_bounded_channel send_through chan_send receive_from chan_recv "
-    "try_receive_from chan_try_recv receive_from_timeout str_len sort_by_ints sort_by_texts "
+    "try_receive_from chan_try_recv receive_from_timeout str_len list_len list_nth_or list_last_or list_drop sort_by_ints sort_by_texts "
     "str_char_at str_slice char_from_code str_concat int_to_str str_to_int int_to_real real_to_bits "
     "real_from_bits real_to_int real_round real_floor tensor_sum tensor_bytes tensor_put_le16 "
     "tensor_put_le32 tensor_put_le64 tensor_put_be16 tensor_put_be32 tensor_put_be64 tensor_get_le16 "

@@ -1,0 +1,37 @@
+-- @tests TS-COMP-024
+-- aspect: result, targets
+-- case: the four reads of a list at their edges, on LLVM and x86_64-elf: an index below 0, at the length and past it, an empty list, a drop of 0, of less than 0, of the length and past it; a dropped list read again and dropped again, a list after a pattern `(_:t)`, a dropped list joined with another while the first is kept whole, and elements that are texts, tuples and constructors
+-- source: FR-COMP-024 points 3 and 4; FINDINGS A157
+-- expect-output:
+--   10 30 -1 7 9
+--   30 4 3 0
+--   [10, 20, 30] [10, 20, 30] [20, 30] [] []
+--   2 20 30 0 30
+--   [30] 1 [] True False
+--   2 30
+--   [20, 30, 40] [10, 20, 30]
+--   b (2, y) (Some 3) Nothing
+--   [[3]] 1
+
+fn :: is empty [Int] => Bool
+      is empty [] =  True
+      is empty _ =  False
+
+fn :: tail len [Int] => Int
+      tail len (_:t) =  list len t
+      tail len [] =  0
+
+fn :: main => ()
+      main =
+        xs = [10, 20, 30]
+        echo (list nth or xs 0 0) (list nth or xs 2 0) (list nth or xs 3 (0 - 1)) (list nth or xs (0 - 1) 7) (list nth or [] 5 9)
+        echo (list last or xs 0) (list last or [] 4) (list len xs) (list len [])
+        echo (list drop xs 0) (list drop xs (0 - 2)) (list drop xs 1) (list drop xs 3) (list drop xs 9)
+        ys = list drop xs 1
+        echo (list len ys) (list nth or ys 0 0) (list nth or ys 1 0) (list nth or ys 2 0) (list last or ys 0)
+        zs = list drop ys 1
+        echo zs (list len zs) (list drop zs 1) (is empty (list drop zs 1)) (is empty zs)
+        echo (tail len xs) (list last or (list drop xs 2) 0)
+        echo ((list drop xs 1) :: [40]) xs
+        echo (list nth or ["a", "b"] 1 "z") (list last or [(1, "x"), (2, "y")] (0, "")) (list nth or [Some 3, Nothing] 0 Nothing) (list last or [Some 3, Nothing] (Some 0))
+        echo (list drop [[1], [2, 2], [3]] 2) (list len (list nth or [[1], [2, 2]] 0 []))

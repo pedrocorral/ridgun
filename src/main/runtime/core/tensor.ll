@@ -44,6 +44,9 @@ declare i64 @rg_list_alloc(i64, i64)
 declare i64 @rg_list_at(i64, i64)
 declare i64 @rg_list_len(i64)
 declare void @rg_vretain(i64)
+declare i64 @rg_int(i64)
+declare i64 @rg_int_of(i64)
+declare i64 @__rg_rt_make_list(i64, i64)
 declare i64 @rg_box_int(i64)
 declare i64 @rg_bool(i1)
 declare i64 @rg_compare(i64, i64)
@@ -655,6 +658,79 @@ bad:
 }
 
 ; list_get (list, index): a clone of the element; out of range stops.
+; ── What the run time keeps of a list, read and not walked (FR-COMP-024 point 4, 1.1.54) ──
+; A list is a vector and the place of its first element (w1, w2), so its length, element i, its
+; last element and the list after n elements take a constant time. Each routine takes its operands
+; (the built-ins 171 to 174 give them owned) and gives a new reference. The type checker lets only
+; a list reach them. Up to 1.1.53 the prelude walked the list for each (FINDINGS A157).
+
+; list len xs
+define i64 @rg_list_count(i64 %xs) {
+entry:
+  %n = call i64 @rg_list_len(i64 %xs)
+  %d = call i64 @__rg_rt_drop_val(i64 %xs)
+  ret i64 %n
+}
+
+; list nth or xs i d: element i, or d when i is out of the list (a negative i included).
+define i64 @rg_list_nth_or(i64 %xs, i64 %iv, i64 %d) {
+entry:
+  %i = call i64 @rg_int_of(i64 %iv)
+  %di = call i64 @__rg_rt_drop_val(i64 %iv)
+  %n = call i64 @rg_list_len(i64 %xs)
+  %ok = icmp ult i64 %i, %n
+  br i1 %ok, label %get, label %dflt
+get:
+  %ea = call i64 @rg_list_at(i64 %xs, i64 %i)
+  %e = call i64 @rg_ld(i64 %ea)
+  %c = call i64 @__rg_rt_clone_slot(i64 %e)
+  %dx = call i64 @__rg_rt_drop_val(i64 %xs)
+  %dd = call i64 @__rg_rt_drop_val(i64 %d)
+  ret i64 %c
+dflt:
+  %dx2 = call i64 @__rg_rt_drop_val(i64 %xs)
+  ret i64 %d
+}
+
+; list last or xs d: the last element, or d when the list is empty.
+define i64 @rg_list_last_or(i64 %xs, i64 %d) {
+entry:
+  %n = call i64 @rg_list_len(i64 %xs)
+  %last = sub i64 %n, 1
+  %iv = call i64 @rg_int(i64 %last)
+  %r = call i64 @rg_list_nth_or(i64 %xs, i64 %iv, i64 %d)
+  ret i64 %r
+}
+
+; list drop xs n: the list after its first n elements; it shares the vector, as the tail of a
+; pattern (x:xs) does (`__rg_rt_list_tail`). xs itself when n <= 0; a new empty list when n is
+; the length or more, so the vector is not kept for an empty list.
+define i64 @rg_list_drop(i64 %xs, i64 %nv) {
+entry:
+  %k = call i64 @rg_int_of(i64 %nv)
+  %dn = call i64 @__rg_rt_drop_val(i64 %nv)
+  %none = icmp sle i64 %k, 0
+  br i1 %none, label %same, label %len
+same:
+  ret i64 %xs
+len:
+  %n = call i64 @rg_list_len(i64 %xs)
+  %all = icmp sge i64 %k, %n
+  br i1 %all, label %empty, label %share
+empty:
+  %dx = call i64 @__rg_rt_drop_val(i64 %xs)
+  %e = call i64 @__rg_rt_make_list(i64 0, i64 0)
+  ret i64 %e
+share:
+  %h = call i64 @rg_w1(i64 %xs)
+  call void @rg_vretain(i64 %h)
+  %s = call i64 @rg_w2(i64 %xs)
+  %s1 = add i64 %s, %k
+  %o = call i64 @rg_obj(i64 2, i64 %h, i64 %s1)
+  %dx3 = call i64 @__rg_rt_drop_val(i64 %xs)
+  ret i64 %o
+}
+
 define i64 @__rg_rt_list_get(i64 %xs, i64 %iv) {
 entry:
   %isl = call i1 @rg_has_tag(i64 %xs, i64 2)

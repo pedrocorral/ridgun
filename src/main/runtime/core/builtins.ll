@@ -45,6 +45,10 @@ declare void @rg_buf_u64(i64, i64)
 declare i64 @rg_buf_str(i64)
 declare void @rg_copy(i64, i64, i64)
 declare i64 @rg_msg_copy(i64, i64)
+declare i64 @rg_list_count(i64)
+declare i64 @rg_list_nth_or(i64, i64, i64)
+declare i64 @rg_list_last_or(i64, i64)
+declare i64 @rg_list_drop(i64, i64)
 
 declare i64 @rg_live_total()
 @rg_cond_spared = global i64 0
@@ -476,7 +480,11 @@ entry:
                                 i64 61, label %fold
                                 i64 121, label %append
                                 i64 168, label %field_put
-                                i64 170, label %msg_copy ]
+                                i64 170, label %msg_copy
+                                i64 171, label %list_len
+                                i64 172, label %list_nth_or
+                                i64 173, label %list_last_or
+                                i64 174, label %list_drop ]
 live:
   %lv = call i64 @rg_live_total()
   %lr = call i64 @rg_int(i64 %lv)
@@ -495,6 +503,28 @@ msg_copy:
   %k170 = call i64 @rg_int_of(i64 %w170)
   %r170 = call i64 @rg_msg_copy(i64 %v170, i64 %k170)
   ret i64 %r170
+; The four reads of a list the prelude walked up to 1.1.53 (FR-COMP-024 point 4).
+list_len:
+  %v171 = call i64 @rg_arg(i64 %slots, i64 0)
+  %n171 = call i64 @rg_list_count(i64 %v171)
+  %r171 = call i64 @rg_int(i64 %n171)
+  ret i64 %r171
+list_nth_or:
+  %v172 = call i64 @rg_arg(i64 %slots, i64 0)
+  %i172 = call i64 @rg_arg(i64 %slots, i64 1)
+  %d172 = call i64 @rg_arg(i64 %slots, i64 2)
+  %r172 = call i64 @rg_list_nth_or(i64 %v172, i64 %i172, i64 %d172)
+  ret i64 %r172
+list_last_or:
+  %v173 = call i64 @rg_arg(i64 %slots, i64 0)
+  %d173 = call i64 @rg_arg(i64 %slots, i64 1)
+  %r173 = call i64 @rg_list_last_or(i64 %v173, i64 %d173)
+  ret i64 %r173
+list_drop:
+  %v174 = call i64 @rg_arg(i64 %slots, i64 0)
+  %n174 = call i64 @rg_arg(i64 %slots, i64 1)
+  %r174 = call i64 @rg_list_drop(i64 %v174, i64 %n174)
+  ret i64 %r174
 field_put:
   %r168 = call i64 @rg_arg(i64 %slots, i64 0)
   %i168 = call i64 @rg_arg(i64 %slots, i64 1)

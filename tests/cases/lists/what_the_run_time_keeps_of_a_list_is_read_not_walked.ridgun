@@ -1,0 +1,24 @@
+-- @tests TS-COMP-024
+-- aspect: speed, result
+-- case: `list len`, `list nth or`, `list last or` and `list drop` take a constant time: 200 000 rounds of the four on a list of 200 000 numbers stay inside 2 s (up to 1.1.53 each walked the list, 2.5 ms a call for `list len` alone: more than 30 minutes in all)
+-- source: FR-COMP-024 point 4; FINDINGS A157
+-- max-ms: 2000
+-- expect-output:
+--   200000 199999 199999 100000
+--   119999800000
+
+fn :: count up Int Int [Int] => [Int]
+      count up i n acc =
+        | i >= n => acc
+        | otherwise => count up (i + 1) n (acc :: [i])
+
+fn :: rounds [Int] Int Int Int => Int
+      rounds xs i n acc =
+        | i >= n => acc
+        | otherwise => rounds xs (i + 1) n (acc + (list len xs) + (list nth or xs i 0) + (list last or xs 0) + (list len (list drop xs i)))
+
+fn :: main => ()
+      main =
+        xs = count up 0 200000 []
+        echo (list len xs) (list nth or xs 199999 0) (list last or xs 0) (list len (list drop xs 100000))
+        echo (rounds xs 0 200000 0)

@@ -1,0 +1,28 @@
+-- @tests TS-COMP-024
+-- aspect: memory
+-- case: the four reads give back what they take: 300 rounds that make a list of 100 000 numbers, read it with `list len`, `list nth or`, `list last or` and drop all of it, stay inside 40 MB (each list is 0.8 MB, so one kept per round would be 240 MB); a drop of all the elements is a new empty list that does not keep the vector
+-- source: FR-COMP-024 point 4; FINDINGS A157
+-- max-rss-mb: 40
+-- expect-output:
+--   30000000 300
+
+fn :: count up Int Int [Int] => [Int]
+      count up i n acc =
+        | i >= n => acc
+        | otherwise => count up (i + 1) n (acc :: [i])
+
+fn :: round Int => Int [Int]
+      round k =
+        xs = count up k (k + 100000) []
+        ((list len xs) + (list nth or xs 5 0) + (list last or xs 0) - (2 * k) - 99999 - 5, list drop xs 100000)
+
+fn :: rounds Int Int [[Int]] => Int [[Int]]
+      rounds 0 acc kept =  (acc, kept)
+      rounds n acc kept =
+        v, e = round n
+        rounds (n - 1) (acc + v) (kept :: [e])
+
+fn :: main => ()
+      main =
+        total, kept = rounds 300 0 []
+        echo total (list len kept)

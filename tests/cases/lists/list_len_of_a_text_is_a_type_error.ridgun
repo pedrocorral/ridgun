@@ -1,0 +1,9 @@
+-- @tests TS-COMP-024
+-- aspect: errors
+-- case: the built-in `list len` takes a list: a text is a type error at the build, as it was for the function of the prelude
+-- source: FR-COMP-024 point 3; FINDINGS A157
+-- expect-build-error: function 'list_len' arg #0 has type String, expected [A]
+
+fn :: main => ()
+      main =
+        echo (list len "abc")

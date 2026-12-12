@@ -14,13 +14,13 @@ Type declared here: `RBuiltinFn = BuiltinFn String Int` (line 15): the spelling 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `builtin fn rows` | 22 | Every row: the rows of the seven families below, joined. | Made once by the callers that read it (`builtin fn map`, the parser's `builtin arity entries`). |
-| `text fn rows` | 26 | Texts and numbers (18). | One line: a list literal does not go across lines. |
+| `text fn rows` | 26 | Texts and numbers (16; `list_str_len` and `trim_str`, rows with no type, are removed in 1.1.54, FINDINGS A158). | One line: a list literal does not go across lines. |
 | `tensor fn rows` | 30 | Tensors, bytes, sorting and hashes (39). | |
 | `system fn rows` | 34 | Files, processes, the clock and the command line (53). | |
 | `net fn rows` | 38 | The network (11). | |
 | `agent fn rows` | 42 | Agents and channels (17). | |
-| `list fn rows` | 50 | `map`, `filter`, `fold` and their parallel forms (9). | |
-| `check fn rows` | 54 | Asserts and the counters of the memory manager (6). | |
+| `list fn rows` | 50 | `map`, `filter`, `fold` and their parallel forms (9), and since 1.1.54 `list len`, `list nth or`, `list last or` and `list drop`, which read what the run time keeps of a list (built-ins 171 to 174, FR-COMP-024 point 4). | |
+| `check fn rows` | 54 | The counters of the memory manager (4). Up to 1.1.53 `assert_equals` and `assert_true` were rows too, with no type: the asserts are functions of the module `test` that stable writes (FINDINGS A158). | |
 | `builtin fn map of` | 58 | Puts each row in a map, spelling to arity. | Tail call over the 153 rows. |
 | `variadic builtin set`, `variadic names of`, `types have variadic`, `builtin takes any count` | 74 | The built-ins whose last parameter takes any number of operands (`TyVariadic` in their type, `builtin fn types`): given fewer operands than their arity they are called, never partial (`sys call 39` pads the rest with zeros, `pad syscall args`). Read from the types, not named (1.1.38, FINDINGS A79). | Made once (`idem`). |
 | `builtin fn map` | 55 | The map of every row, made once (`idem`). | |

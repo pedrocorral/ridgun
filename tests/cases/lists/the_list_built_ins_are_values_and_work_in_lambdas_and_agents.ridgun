@@ -1,0 +1,20 @@
+-- @tests TS-COMP-024
+-- aspect: context
+-- case: the four built-ins where a function of the prelude stood: as a function value given to `map`, inside a lambda, inside `||map`, and in the step of an agent
+-- source: FR-COMP-024 points 3 and 4; FINDINGS A157
+-- expect-output:
+--   [2, 1, 0] [2, 3, 0] [2, 1, 0] [[2], [], []]
+--   7
+
+fn :: lens [[Int]] => [Int]
+      lens xss =  xss map list len
+
+fn :: sizes [Int] => Int
+      sizes xs =  (list len xs) + (list nth or xs 0 0)
+
+fn :: main => ()
+      main =
+        xss = [[1, 2], [3], []]
+        echo (lens xss) (xss map (ys => list last or ys 0)) (xss ||map (ys => list len ys)) (xss map (ys => list drop ys 1))
+        a = agent (sizes)
+        echo (ask [4, 5, 6] to a)

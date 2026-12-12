@@ -8542,36 +8542,11 @@ fn :: prelude reverse onto [A] [A] => [A]
       prelude reverse onto []     acc =  acc
       prelude reverse onto (x:xs) acc =  prelude reverse onto xs ([x] :: acc)
 
-fn :: list len [A] => Int
-      list len xs =  prelude count onto xs 0
-
-fn :: prelude count onto [A] Int => Int
-      prelude count onto []     n =  n
-      prelude count onto (_:xs) n =  prelude count onto xs (n + 1)
-
 fn :: list take [A] Int => [A]
       list take []     _ =  []
       list take (x:xs) n =
         | n <= 0 => []
         | otherwise => [x] :: (list take xs (n - 1))
-
-fn :: list drop [A] Int => [A]
-      list drop xs n =
-        | n <= 0 => xs
-        | otherwise => xs ->
-          | [] => []
-          | _:xs => list drop xs (n - 1)
-
-fn :: list nth or [A] Int A => A
-      list nth or []     _ d =  d
-      list nth or (x:xs) i d =
-        | i == 0 => x
-        | otherwise => list nth or xs (i - 1) d
-
-fn :: list last or [A] A => A
-      list last or []     d =  d
-      list last or (x:[]) _ =  x
-      list last or (_:xs) d =  list last or xs d
 
 fn :: list contains [A] A => Bool
       list contains []     _ =  False
