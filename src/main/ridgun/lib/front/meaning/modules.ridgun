@@ -70,19 +70,24 @@ fn :: joined words [String] String => String
       joined words (w:[]) _ =  w
       joined words (w:ws) sep =  w + sep + (joined words ws sep)
 
--- The module a `module ::` line names; `main` and `root` name the root of the program (""); a line
--- whose name is not words names none ("__none__": the file keeps its key, and the module pass says
--- the line is wrong). A module name is one word (ADR-0028 rule 1); a line of several words names a
+-- What a `module ::` line names: the root of the program (`main`, `root`), a module by its path of
+-- words, or nothing, for a line whose name is not words (the file keeps its key, and the module pass
+-- says the line is wrong). Up to 1.1.68 the root was the text "" and nothing the text "__none__",
+-- which each reader compared. A module name is one word (ADR-0028 rule 1); a line of several words names a
 -- submodule (ADR-0028 rule 7, decided by the user on 2026-12-11): `module :: pub internals` is the
 -- module `internals` inside `pub`, a module of its own (ADR-0026: its own names and imports), known
 -- by its path of words, `pub/internals`, as an import names it (`import pub/internals`). The first
 -- build of 1.1.40 joined the words as one name, `pub_internals` (FINDINGS A130).
-fn :: module line name [RToken] => String
-      module line name ts =  (joined words (module line words ts []) "/") ->
-        | "" => "__none__"
-        | "main" => ""
-        | "root" => ""
-        | m => m
+type RModLine = ModRoot | ModNamed String | ModNotWords
+
+fn :: module line name [RToken] => RModLine
+      module line name ts =  module line of (joined words (module line words ts []) "/")
+
+fn :: module line of String => RModLine
+      module line of "" =  ModNotWords
+      module line of "main" =  ModRoot
+      module line of "root" =  ModRoot
+      module line of m =  ModNamed m
 
 -- ── The imports of a file (ADR-0036 point 5) ────────────────
 -- An import holds in the file where it is written: the file sees the module of each (the imports of
@@ -1238,8 +1243,9 @@ fn :: find module line [RToken] Bool => Bool [RToken]
 fn :: module for file RgLoad String Bool [RToken] RgDefaultMod => String RgLoad
       module for file st _ _ _ DefaultRoot =  ("", st)
       module for file st path True rest _ =  (module line name rest) ->
-        | "__none__" => keyed module st path
-        | m => (m, st)
+        | ModNotWords => keyed module st path
+        | ModRoot => ("", st)
+        | ModNamed m => (m, st)
       module for file st path False _ DefaultKeyed =  keyed module st path
       module for file st _ False _ (DefaultNamed m) =  (m, st)
 
@@ -1279,9 +1285,8 @@ fn :: own modules [RToken] Bool (RNameMap Bool) => RNameMap Bool
       own modules (TokEof:_) _ acc =  acc
       own modules ((TokNewline _):rest) _ acc =  own modules rest True acc
       own modules ((TokIdent "module"):TokColonColon:rest) True acc =  (module line name rest) ->
-        | "__none__" => own modules rest False acc
-        | "" => own modules rest False acc
-        | m => own modules rest False (name set add acc m)
+        | ModNamed m => own modules rest False (name set add acc m)
+        | otherwise => own modules rest False acc
       own modules (_:rest) _ acc =  own modules rest False acc
 
 fn :: load import RgLoad String String Bool String String [RToken] => RgLoad RgEdge
@@ -1804,8 +1809,9 @@ fn :: name sections [[RToken]] String String Int [RgSection] => [RgSection]
 
 fn :: section module [RToken] String => String
       section module ((TokIdent "module"):TokColonColon:rest) before =  (module line name rest) ->
-        | "__none__" => before
-        | m => m
+        | ModNotWords => before
+        | ModRoot => ""
+        | ModNamed m => m
       section module _ before =  before
 
 fn :: section line [RToken] => Int

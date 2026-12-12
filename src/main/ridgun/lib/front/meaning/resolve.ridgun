@@ -1934,22 +1934,22 @@ fn :: rewrite and merge types step [RScopedType] (RNameMap Bool) Bool RScope Str
         vs1 = rewrite variants ctx vs m ctx aliases
         fs1 = rewrite fields ctx fs m ctx collided_fields aliases
         order1, defs1 = merge type def order defs (TypeDef canon_t tdps vs1 fs1)
-        rewrite and merge types cached ts all_ts (scope file sc) ctx cache1 base_ctx collided_types collided_fields aliases order1 defs1
+        rewrite and merge types cached ts all_ts (Some (scope file sc)) ctx cache1 base_ctx collided_types collided_fields aliases order1 defs1
       rewrite and merge types step ts all_ts False sc tname tdps vs fs (ctx, cache1) base_ctx collided_types collided_fields aliases order defs =
         m = scope mod sc
         canon_t = canon scoped name m tname collided_types
         vs1 = rewrite variants ctx vs m ctx aliases
         fs1 = rewrite fields ctx fs m ctx collided_fields aliases
         order1, defs1 = merge type def order defs (TypeDef canon_t tdps vs1 fs1)
-        rewrite and merge types cached ts all_ts (scope file sc) ctx cache1 base_ctx collided_types collided_fields aliases order1 defs1
+        rewrite and merge types cached ts all_ts (Some (scope file sc)) ctx cache1 base_ctx collided_types collided_fields aliases order1 defs1
 
-fn :: rewrite and merge types cached [RScopedType] (RNameMap Bool) String RModCtx (RNameMap RModCtx) RModCtx (RNameMap Bool) (RNameMap Bool) RAliasTable [String] (RNameMap RTypeDef) => [RTypeDef] (RNameMap RModCtx)
+fn :: rewrite and merge types cached [RScopedType] (RNameMap Bool) (Maybe String) RModCtx (RNameMap RModCtx) RModCtx (RNameMap Bool) (RNameMap Bool) RAliasTable [String] (RNameMap RTypeDef) => [RTypeDef] (RNameMap RModCtx)
       rewrite and merge types cached [] _ _ _ cache _ _ _ _ order defs = (types in order order defs [], cache)
       rewrite and merge types cached ((ScopedType sc is_exp tdef _):ts) all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases order defs =
         | is single variant alias tdef all_ts =>
           rewrite and merge types cached ts all_ts cached_m cached_ctx cache base_ctx collided_types collided_fields aliases order defs
         | otherwise => tdef ->
-          | TypeDef tname tdps vs fs and (scope file sc) == cached_m =>
+          | TypeDef tname tdps vs fs and (is cached file cached_m (scope file sc)) =>
             rewrite and merge types step ts all_ts is_exp sc tname tdps vs fs (cached_ctx, cache) base_ctx collided_types collided_fields aliases order defs
           | TypeDef tname tdps vs fs =>
             c_pair = get or compute mod ctx sc aliases base_ctx cache
@@ -3570,7 +3570,7 @@ fn :: opaque errors of fn String String RFnDef RRewriteEnv => [RError]
       opaque errors of fn m fname (FnDef _ _ _ cs1) (RewriteEnv _ _ _ _ _ _ opq) =
         opaque violations m fname cs1 opq
 
-fn :: rewrite and merge fns next [RScopedFn] String RModCtx (RNameMap RModCtx) RRewriteEnv ([String], (RNameMap [RFnDef]), (RNameMap Bool)) [RError] => [RFnDef] [RError]
+fn :: rewrite and merge fns next [RScopedFn] (Maybe String) RModCtx (RNameMap RModCtx) RRewriteEnv ([String], (RNameMap [RFnDef]), (RNameMap Bool)) [RError] => [RFnDef] [RError]
       rewrite and merge fns next fs cached_m cached_sp cache env (order, defs, seen_fns) errs =
         rewrite and merge fns cached fs cached_m cached_sp cache env order defs seen_fns errs
 
@@ -3578,7 +3578,7 @@ fn :: rewrite and merge fn step [RScopedFn] RScopedFn RModCtx (RNameMap RModCtx)
       rewrite and merge fn step fs (ScopedFn (Scope m f _) (FnDef fname ps ret cs) tmpl _) sp1 cache1 env order defs seen_fns errs =
         fdef1 = rewrite scoped fn m fname ps ret cs sp1 env
         acc = merge fn def scoped fast order defs seen_fns fdef1
-        rewrite and merge fns next fs f sp1 cache1 env acc (errs :: (opaque errors of fn m fname fdef1 env))
+        rewrite and merge fns next fs (Some f) sp1 cache1 env acc (errs :: (opaque errors of fn m fname fdef1 env))
 
 fn :: rewrite and merge fn step pair [RScopedFn] RScopedFn (RModCtx, (RNameMap RModCtx)) RRewriteEnv [String] (RNameMap [RFnDef]) (RNameMap Bool) [RError] => [RFnDef] [RError]
       rewrite and merge fn step pair fs sf (sp1, cache1) env order defs seen_fns errs =
@@ -3588,10 +3588,16 @@ fn :: rewrite env mod ctx RScope RRewriteEnv (RNameMap RModCtx) => RModCtx (RNam
       rewrite env mod ctx sc (RewriteEnv base_ctx _ aliases _ _ _ _) cache =
         get or compute mod ctx sc aliases base_ctx cache
 
-fn :: rewrite and merge fns cached [RScopedFn] String RModCtx (RNameMap RModCtx) RRewriteEnv [String] (RNameMap [RFnDef]) (RNameMap Bool) [RError] => [RFnDef] [RError]
+-- Whether the context of names kept is that of the file `f`; `Nothing` before the first file (up to
+-- 1.1.68 the text "__none__", which no file is).
+fn :: is cached file (Maybe String) String => Bool
+      is cached file (Some m) f =  m == f
+      is cached file Nothing _ =  False
+
+fn :: rewrite and merge fns cached [RScopedFn] (Maybe String) RModCtx (RNameMap RModCtx) RRewriteEnv [String] (RNameMap [RFnDef]) (RNameMap Bool) [RError] => [RFnDef] [RError]
       rewrite and merge fns cached [] _ _ _ _ order defs _ errs = (fns in order order defs [], errs)
       rewrite and merge fns cached (sf:fs) cached_m cached_sp cache env order defs seen_fns errs =
-        | (scope file (scoped fn scope sf)) == cached_m =>
+        | is cached file cached_m (scope file (scoped fn scope sf)) =>
           rewrite and merge fn step fs sf cached_sp cache env order defs seen_fns errs
         | otherwise =>
           rewrite and merge fn step pair fs sf (rewrite env mod ctx (scoped fn scope sf) env cache) env order defs seen_fns errs
@@ -3600,7 +3606,7 @@ fn :: rewrite and merge fns cached [RScopedFn] String RModCtx (RNameMap RModCtx)
 -- they were read (the declarations, the imports, the private names used where they are not seen).
 fn :: resolve scoped state finish ([RTypeDef], (RNameMap RModCtx)) [RScopedFn] RModCtx (RNameMap Bool) (RNameMap Bool) RAliasTable [RModAlias] [RModAlias] [RModAlias] [RModAlias] [ROpaqueName] [RError] [RDeclPlace] [RError] => RProgram
       resolve scoped state finish (tys_out, cache1) s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs type_places faults =
-        fns_out, opq_errs = rewrite and merge fns cached s_fns "__none__" init_ctx cache1 (RewriteEnv init_ctx collided_fns aliases ctor_map fn_map field_map opq) [] NameMapEmpty NameMapEmpty []
+        fns_out, opq_errs = rewrite and merge fns cached s_fns Nothing init_ctx cache1 (RewriteEnv init_ctx collided_fns aliases ctor_map fn_map field_map opq) [] NameMapEmpty NameMapEmpty []
         Program fns_out tys_out (decl places s_fns collided_fns type_places) (faults :: exp_errs :: opq_errs)
 
 fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] RAliasTable [RError] => RProgram
@@ -3627,7 +3633,7 @@ fn :: resolve scoped state encoded [RScopedFn] [RScopedType] [RModAlias] RAliasT
         ffs = mark collided multi collided_fields (mark collided multi collided_fns ffs0)
         all_scope = (scope name entries s_fns) :: (scope field entries s_tys)
         init_ctx = ModCtx [] [] [] tb ts cb cs fb flb fls ffs (build prep trie all_scope 0 NameMapEmpty) NameMapEmpty (DeclEntries (fn decl entries s_fns NameMapEmpty) (field decl entries s_tys NameMapEmpty))
-        ty_res = rewrite and merge types cached s_tys tnames "__none__" init_ctx NameMapEmpty init_ctx collided_types collided_fields aliases [] NameMapEmpty
+        ty_res = rewrite and merge types cached s_tys tnames Nothing init_ctx NameMapEmpty init_ctx collided_types collided_fields aliases [] NameMapEmpty
         opq = (opaque names opq_decls (opaque defs of opq_decls s_tys) collided_types collided_ctors collided_fields) :: (writable field owners s_tys collided_fields)
         exp_errs = opaque expand errors s_tys (opaque type map opq NameMapEmpty) aliases init_ctx
         resolve scoped state finish ty_res s_fns init_ctx collided_fns collided_fields aliases type_map ctor_map fn_map field_map opq exp_errs (type decl places s_tys collided_types []) faults

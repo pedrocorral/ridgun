@@ -1,0 +1,19 @@
+-- @tests TS-COMP-028
+-- aspect: result, neighbours, context
+-- case: `module :: main` and `module :: root` name the root of the program: the file builds and runs as a program, with its type and its functions, in strict mode; what a `module ::` line names is a value with its kind (`ModRoot`, `ModNamed`, `ModNotWords`), no longer the texts "" and "__none__" compared by each reader
+-- source: ADR-0036 point 3; ADR-0028 rules 1 and 7; FINDINGS E37
+-- expect-output:
+--   12
+--   Two 3 4
+
+module :: main
+
+type Pair = Two Int Int
+
+fn :: area Pair => Int
+      area (Two a b) =  a * b
+
+fn :: main => ()
+      main =
+        echo (area (Two 3 4))
+        echo (Two 3 4)

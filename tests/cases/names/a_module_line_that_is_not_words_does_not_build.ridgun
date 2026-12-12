@@ -1,0 +1,11 @@
+-- @tests TS-COMP-028
+-- aspect: errors, context
+-- case: a `module ::` line whose name is not words names no module: the file keeps its key and the build stops at the line, said wrong once
+-- source: ADR-0028 rules 1 and 7; FINDINGS E37
+-- expect-build-error: the name of a module is words: one word, or several for a submodule
+
+module :: 3d
+
+fn :: main => ()
+      main =
+        echo 1
