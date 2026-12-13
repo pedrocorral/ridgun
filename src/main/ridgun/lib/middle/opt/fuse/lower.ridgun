@@ -29,13 +29,6 @@ fn :: fuse kind of two (Maybe RElemKind) (Maybe RElemKind) => Maybe RElemKind
       fuse kind of two Nothing b =  b
       fuse kind of two a _ =  a
 
--- The kind a digit of the runtime names (`as`, `FtKind`): 3 U8, 4 U16, 5 U32, else a 64-bit integer.
-fn :: fuse digit kind Int => RElemKind
-      fuse digit kind 3 =  KindU8
-      fuse digit kind 4 =  KindU16
-      fuse digit kind 5 =  KindU32
-      fuse digit kind _ =  KindInt
-
 fn :: fuse val kind [(Int, Maybe RElemKind)] Int => Maybe RElemKind
       fuse val kind [] _ =  Nothing
       fuse val kind ((k, kind):vs) want =
@@ -51,7 +44,7 @@ fn :: fuse result kind RNativeEnv [RFuseTok] [RExpr] [Maybe RElemKind] [(Int, Ma
       fuse result kind env ((FtStep _):ts) (_:ls) stack vals =  fuse result kind env ts ls ([Nothing] :: stack) vals
       fuse result kind env ((FtConst _):ts) ls stack vals =  fuse result kind env ts ls ([Nothing] :: stack) vals
       fuse result kind env ((FtOp _):ts) ls (b:a:stack) vals =  fuse result kind env ts ls ([fuse kind of two a b] :: stack) vals
-      fuse result kind env ((FtKind d):ts) ls (_:stack) vals =  fuse result kind env ts ls ([Some (fuse digit kind d)] :: stack) vals
+      fuse result kind env ((FtKind d):ts) ls (_:stack) vals =  fuse result kind env ts ls ([Some (kind of digit d)] :: stack) vals
       fuse result kind env (FtGather:ts) (leaf:ls) (_:stack) vals =  fuse result kind env ts ls ([Some (expr tensor raw kind env leaf)] :: stack) vals
       fuse result kind env ((FtSet k):ts) ls (top:stack) vals =  fuse result kind env ts ls stack ([(k, top)] :: vals)
       fuse result kind env ((FtGet k):ts) ls stack vals =  fuse result kind env ts ls ([fuse val kind vals k] :: stack) vals
@@ -63,13 +56,6 @@ fn :: fuse result kind RNativeEnv [RFuseTok] [RExpr] [Maybe RElemKind] [(Int, Ma
 -- Up to 1.1.68 a kind was a letter and a number the empty text (FINDINGS E38).
 fn :: fuse leaves kind RNativeEnv [RFuseTok] [RExpr] => RElemKind
       fuse leaves kind env toks leaves =  fuse result kind env toks leaves [] []
-
--- The size of an element of a kind as a power of two (3: a 64-bit word).
-fn :: fuse kind lg RElemKind => Int
-      fuse kind lg KindU8 =  0
-      fuse kind lg KindU16 =  1
-      fuse kind lg KindU32 =  2
-      fuse kind lg _ =  3
 
 fn :: fuse lend leaf RExpr Bool => RExpr
       fuse lend leaf (EVar v) True =  EForm FLend [EVar v]
@@ -103,17 +89,9 @@ fn :: fuse next place Int => Int
         | place >= 1152921504606846976 => 0
         | otherwise => place * 8
 
--- The digit of the runtime for a kind (fuse.ll): 1 a 64-bit integer, 2 Real, 3 U8, 4 U16, 5 U32.
-fn :: fuse kind digit RElemKind => Int
-      fuse kind digit KindReal =  2
-      fuse kind digit KindU8 =  3
-      fuse kind digit KindU16 =  4
-      fuse kind digit KindU32 =  5
-      fuse kind digit _ =  1
-
 fn :: fuse place digit Int RElemKind => Int
       fuse place digit 0 _ =  0
-      fuse place digit place kind =  place * (fuse kind digit kind)
+      fuse place digit place kind =  place * (kind digit kind)
 
 -- `place` is 8 to the number of tensors read so far; after the 20th the digits do not grow (a
 -- later tensor has the kind of the 20th: fuse.ll).

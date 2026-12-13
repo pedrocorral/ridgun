@@ -41,11 +41,16 @@ module :: llvm
 -- result.
 type RFz = FzT Int Int | FzS Int | FzC Int | FzX Int | FzW Int | FzL Int | FzO Int | FzG Int | FzR Int | FzN Int | FzF Int Int | FzV Int Int | FzK Int | FzY Int | FzD Int Int
 
+-- What a program gives: tensors of a kind each (`o`), one number that a reduction of that kind
+-- makes (`r`), or nothing, its writes by index being done in place (`y`). Up to 1.1.68 the texts
+-- `<kind letter>`, `=<kind letter>` and `!` (FINDINGS E38).
+type RFzOut = FzOutTensor RElemKind | FzOutReduced RElemKind | FzOutScattered
+
 -- The expression on element %e (%j inside its row). The state: the names and the kinds of the
--- values on the stack (the last one first; kind "" is a number that has not met a tensor yet: `#n`
--- an integer, else the word of a leaf), the values set by `w`, the kinds of the results, the
+-- values on the stack (the last one first; `Nothing` is a number that has not met a tensor yet:
+-- `#n` an integer, else the word of a leaf), the values set by `w`, what the program gives, the
 -- flags of the indices that were outside their tensor, and the lines.
-type RFzSt = FzSt [String] [String] [(Int, String, String)] [String] [String] [String]
+type RFzSt = FzSt [String] [Maybe RElemKind] [(Int, String, Maybe RElemKind)] [RFzOut] [String] [String]
 
 -- ── The IR of a large program, written in parts (Vonkeep, item 5) ──
 -- A program of 3 MB of IR or more is written as several files: its functions go to one of P
@@ -758,45 +763,31 @@ fn :: fz nested [RFz] => Bool
       fz nested ((FzT 2 _):_) =  True
       fz nested (_:ts) =  fz nested ts
 
--- The kinds: a letter for each leaf ("" for a number), from the digits of `kinds`.
-fn :: fz kind letter Int => String
-      fz kind letter 2 =  "R"
-      fz kind letter 3 =  "B"
-      fz kind letter 4 =  "H"
-      fz kind letter 5 =  "W"
-      fz kind letter _ =  "N"
-
-fn :: fz lg String => Int
-      fz lg "B" =  0
-      fz lg "H" =  1
-      fz lg "W" =  2
-      fz lg _ =  3
-
-fn :: fz kind num String => Int
-      fz kind num "R" =  2
-      fz kind num "B" =  3
-      fz kind num "H" =  4
-      fz kind num "W" =  5
-      fz kind num _ =  1
+-- The kind of leaf i (`fz leaf kinds`: `Nothing` for a number; a leaf that is no tensor is read
+-- as words).
+fn :: fz leaf kind [Maybe RElemKind] Int => RElemKind
+      fz leaf kind kinds i =  (list nth or kinds i Nothing) ->
+        | Some k => k
+        | Nothing => KindInt
 
 fn :: fz load tensor Int Int Int => String
       fz load tensor i lg tk =
         "  %sp{i} = getelementptr inbounds i64, ptr %slots, i64 {i}\n  %t{i} = load i64, ptr %sp{i}, align 8\n  %np{i} = alloca i64, align 8\n  %d{i} = call i64 @rg_fuse_open(i64 %t{i}, i64 {lg}, ptr %np{i})\n  %n{i} = load i64, ptr %np{i}, align 8\n  %p{i} = inttoptr i64 %d{i} to ptr\n  %z{i} = icmp eq i64 %n{i}, 0\n  %q{i} = select i1 %z{i}, i64 1, i64 %n{i}\n  %lka{i} = getelementptr inbounds i64, ptr %lk, i64 {i}\n  store i64 {tk}, ptr %lka{i}, align 8\n"
 
-fn :: fz take kind Int String Bool => Int
-      fz take kind 0 k True =  fz kind num k
+fn :: fz take kind Int RElemKind Bool => Int
+      fz take kind 0 k True =  kind digit k
       fz take kind _ _ _ =  0
 
 -- The leaves: a tensor gives its elements (%p) and their number (%n), a number its word (%w). %lk
 -- holds, for each leaf, its kind when it can take a result (a tensor read element by element).
-fn :: fz load leaves [RFz] [String] [Int] [String] => [String]
+fn :: fz load leaves [RFz] [Maybe RElemKind] [Int] [String] => [String]
       fz load leaves [] _ _ acc =  acc
       fz load leaves ((FzT mode i):ts) kinds elig acc =
-        fz load leaves ts kinds elig (acc :: [fz load tensor i (fz lg (list nth or kinds i "N")) (fz take kind mode (list nth or kinds i "N") ((list contains elig (0 - 1)) or (list contains elig i)))])
+        fz load leaves ts kinds elig (acc :: [fz load tensor i (kind lg (fz leaf kind kinds i)) (fz take kind mode (fz leaf kind kinds i) ((list contains elig (0 - 1)) or (list contains elig i)))])
       fz load leaves ((FzY i):ts) kinds elig acc =
         fz load leaves ([FzG i] :: ts) kinds elig acc
       fz load leaves ((FzG i):ts) kinds elig acc =
-        fz load leaves ts kinds elig (acc :: [fz load tensor i (fz lg (list nth or kinds i "N")) 0])
+        fz load leaves ts kinds elig (acc :: [fz load tensor i (kind lg (fz leaf kind kinds i)) 0])
       fz load leaves ((FzV i _):ts) kinds elig acc =
         fz load leaves ([FzN i] :: ts) kinds elig acc
       fz load leaves ((FzN i):ts) kinds elig acc =
@@ -838,80 +829,80 @@ fn :: fz empty tables [RFz] String [String] => String [String]
 
 -- The kind of the result of an operator: that of the operand that has one; two numbers are
 -- 64-bit integers.
-fn :: fz op kind String String => String
-      fz op kind "" "" =  "N"
-      fz op kind "" kb =  kb
-      fz op kind ka _ =  ka
+fn :: fz op kind (Maybe RElemKind) (Maybe RElemKind) => RElemKind
+      fz op kind Nothing Nothing =  KindInt
+      fz op kind Nothing (Some kb) =  kb
+      fz op kind (Some ka) _ =  ka
 
-fn :: fz ty String => String
-      fz ty "R" =  "double"
-      fz ty "B" =  "i8"
-      fz ty "H" =  "i16"
-      fz ty "W" =  "i32"
+fn :: fz ty RElemKind => String
+      fz ty KindReal =  "double"
+      fz ty KindU8 =  "i8"
+      fz ty KindU16 =  "i16"
+      fz ty KindU32 =  "i32"
       fz ty _ =  "i64"
 
-fn :: fz align String => Int
-      fz align "R" =  8
-      fz align "N" =  8
+fn :: fz align RElemKind => Int
+      fz align KindReal =  8
+      fz align KindInt =  8
       fz align _ =  1
 
-fn :: fz typed line String String String Int String => String
-      fz typed line v "" k n side =
-        | (str starts with v "#") or k == "N" => ""
-        | k == "R" => "  %t" + side + (int to str n) + " = bitcast i64 " + v + " to double\n"
+fn :: fz typed line String (Maybe RElemKind) RElemKind Int String => String
+      fz typed line v Nothing k n side =
+        | (str starts with v "#") or k == KindInt => ""
+        | k == KindReal => "  %t" + side + (int to str n) + " = bitcast i64 " + v + " to double\n"
         | otherwise => "  %t" + side + (int to str n) + " = trunc i64 " + v + " to " + (fz ty k) + "\n"
       fz typed line _ _ _ _ _ =  ""
 
 -- An integer as an element of the kind: wrapped to its width.
-fn :: fz const String Int => String
-      fz const "B" c =  int to str (((c % 256) + 256) % 256)
-      fz const "H" c =  int to str (((c % 65536) + 65536) % 65536)
-      fz const "W" c =  int to str (((c % 4294967296) + 4294967296) % 4294967296)
-      fz const "R" c =  (int to str c) + ".0"
+fn :: fz const RElemKind Int => String
+      fz const KindU8 c =  int to str (((c % 256) + 256) % 256)
+      fz const KindU16 c =  int to str (((c % 65536) + 65536) % 65536)
+      fz const KindU32 c =  int to str (((c % 4294967296) + 4294967296) % 4294967296)
+      fz const KindReal c =  (int to str c) + ".0"
       fz const _ c =  int to str c
 
 -- A value as an operand of kind k: a value that has a kind is of that kind already; an integer
 -- is written in that kind; the word of a leaf is cut to it (line) under a new name.
-fn :: fz typed name String String String Int String => String
-      fz typed name v "" k n side =
+fn :: fz typed name String (Maybe RElemKind) RElemKind Int String => String
+      fz typed name v Nothing k n side =
         | str starts with v "#" => fz const k (fz num v 1 (str len v))
-        | k == "N" => v
+        | k == KindInt => v
         | otherwise => "%t" + side + (int to str n)
       fz typed name v _ _ _ _ =  v
 
 -- A program without `o`: the value left is the one result.
 fn :: fz finish RFzSt Int => RFzSt
       fz finish (FzSt (top:names) (kt:ks) locs [] flags code) n =
-        k = fz op kind kt ""
+        k = fz op kind kt Nothing
         ty = fz ty k
         al = fz align k
-        FzSt names ks locs [k] flags (code :: [(fz typed line top kt k n "a") + "  %dst = getelementptr inbounds {ty}, ptr %rp0, i64 %e\n  store {ty} " + (fz typed name top kt k n "a") + ", ptr %dst, align {al}, !llvm.access.group !7001\n"])
+        FzSt names ks locs [FzOutTensor k] flags (code :: [(fz typed line top kt k n "a") + "  %dst = getelementptr inbounds {ty}, ptr %rp0, i64 %e\n  store {ty} " + (fz typed name top kt k n "a") + ", ptr %dst, align {al}, !llvm.access.group !7001\n"])
       fz finish st _ =  st
 
-fn :: fz bits String => Int
-      fz bits "B" =  8
-      fz bits "H" =  16
-      fz bits "W" =  32
+fn :: fz bits RElemKind => Int
+      fz bits KindU8 =  8
+      fz bits KindU16 =  16
+      fz bits KindU32 =  32
       fz bits _ =  64
 
-fn :: fz plain op String String Int String String => String
+fn :: fz plain op RElemKind String Int String String => String
       fz plain op k name n a b =
         ty = fz ty k
         "  %x{n} = {name} {ty} {a}, {b}\n"
 
-fn :: fz shift op String String Int String String => String
+fn :: fz shift op RElemKind String Int String String => String
       fz shift op k name n a b =
         ty = fz ty k
         m = (fz bits k) - 1
         "  %sc{n} = and {ty} {b}, {m}\n  %x{n} = {name} {ty} {a}, %sc{n}\n"
 
-fn :: fz rot op String String Int String String => String
+fn :: fz rot op RElemKind String Int String String => String
       fz rot op k name n a b =
         ty = fz ty k
         "  %x{n} = call {ty} @llvm.{name}.{ty}({ty} {a}, {ty} {a}, {ty} {b})\n"
 
 -- The high half of the product: both operands widened to twice the element.
-fn :: fz mulhi op String Int String String => String
+fn :: fz mulhi op RElemKind Int String String => String
       fz mulhi op k n a b =
         ty = fz ty k
         bits = fz bits k
@@ -920,24 +911,24 @@ fn :: fz mulhi op String Int String String => String
 
 -- The product without carries of two elements narrower than a word fits one: its low half is
 -- the word cut to the element, its high half the word shifted down by the width.
-fn :: fz clmul op String Int String String Int => String
+fn :: fz clmul op RElemKind Int String String Int => String
       fz clmul op k n a b shift =
         ty = fz ty k
         "  %ca{n} = zext {ty} {a} to i64\n  %cb{n} = zext {ty} {b} to i64\n  %cp{n} = call i64 @__rg_clmul(i64 %ca{n}, i64 %cb{n}, i64 0)\n  %cs{n} = lshr i64 %cp{n}, {shift}\n  %x{n} = trunc i64 %cs{n} to {ty}\n"
 
-fn :: fz udiv op String String Int String String => String
+fn :: fz udiv op RElemKind String Int String String => String
       fz udiv op k name n a b =
         ty = fz ty k
         "  %dz{n} = icmp eq {ty} {b}, 0\n  %ds{n} = select i1 %dz{n}, {ty} 1, {ty} {b}\n  %dq{n} = {name} {ty} {a}, %ds{n}\n  %x{n} = select i1 %dz{n}, {ty} 0, {ty} %dq{n}\n"
 
-fn :: fz op String Int Int String String => String
-      fz op "R" 0 n a b =  "  %x{n} = fadd double {a}, {b}\n"
-      fz op "R" 1 n a b =  "  %x{n} = fsub double {a}, {b}\n"
-      fz op "R" 2 n a b =  "  %x{n} = fmul double {a}, {b}\n"
-      fz op "R" 3 n a b =  "  %x{n} = fdiv double {a}, {b}\n"
+fn :: fz op RElemKind Int Int String String => String
+      fz op KindReal 0 n a b =  "  %x{n} = fadd double {a}, {b}\n"
+      fz op KindReal 1 n a b =  "  %x{n} = fsub double {a}, {b}\n"
+      fz op KindReal 2 n a b =  "  %x{n} = fmul double {a}, {b}\n"
+      fz op KindReal 3 n a b =  "  %x{n} = fdiv double {a}, {b}\n"
       -- not reached: the fusion gives a tensor of Real the operators 0 to 3 only (`fuse op real
       -- errs`); up to 1.1.35 the division was this clause (FINDINGS E17)
-      fz op "R" _ n a b =  "  %x{n} = fdiv double {a}, {b}\n"
+      fz op KindReal _ n a b =  "  %x{n} = fdiv double {a}, {b}\n"
       fz op k 0 n a b =  fz plain op k "add" n a b
       fz op k 1 n a b =  fz plain op k "sub" n a b
       fz op k 2 n a b =  fz plain op k "mul" n a b
@@ -949,13 +940,13 @@ fn :: fz op String Int Int String String => String
       fz op k 19 n a b =  fz rot op k "fshr" n a b
       fz op k 20 n a b =  fz rot op k "fshl" n a b
       fz op k 21 n a b =  fz mulhi op k n a b
-      fz op "N" 22 n a b =  "  %x{n} = call i64 @__rg_clmul(i64 {a}, i64 {b}, i64 0)\n"
-      fz op "N" 23 n a b =  "  %x{n} = call i64 @__rg_clmul(i64 {a}, i64 {b}, i64 1)\n"
+      fz op KindInt 22 n a b =  "  %x{n} = call i64 @__rg_clmul(i64 {a}, i64 {b}, i64 0)\n"
+      fz op KindInt 23 n a b =  "  %x{n} = call i64 @__rg_clmul(i64 {a}, i64 {b}, i64 1)\n"
       fz op k 22 n a b =  fz clmul op k n a b 0
       fz op k 23 n a b =  fz clmul op k n a b (fz bits k)
-      fz op "N" 3 n a b =
+      fz op KindInt 3 n a b =
         "  %dz{n} = icmp eq i64 {b}, 0\n  %dm{n} = icmp eq i64 {b}, -1\n  %ds{n} = select i1 %dz{n}, i64 1, i64 {b}\n  %dt{n} = select i1 %dm{n}, i64 1, i64 %ds{n}\n  %dq{n} = sdiv i64 {a}, %dt{n}\n  %dn{n} = sub i64 0, {a}\n  %dr{n} = select i1 %dm{n}, i64 %dn{n}, i64 %dq{n}\n  %x{n} = select i1 %dz{n}, i64 0, i64 %dr{n}\n"
-      fz op "N" 4 n a b =
+      fz op KindInt 4 n a b =
         "  %dz{n} = icmp eq i64 {b}, 0\n  %dm{n} = icmp eq i64 {b}, -1\n  %ds{n} = select i1 %dz{n}, i64 1, i64 {b}\n  %dt{n} = select i1 %dm{n}, i64 1, i64 %ds{n}\n  %dq{n} = srem i64 {a}, %dt{n}\n  %db{n} = or i1 %dz{n}, %dm{n}\n  %x{n} = select i1 %db{n}, i64 0, i64 %dq{n}\n"
       fz op k 3 n a b =  fz udiv op k "udiv" n a b
       fz op k 4 n a b =  fz udiv op k "urem" n a b
@@ -963,49 +954,49 @@ fn :: fz op String Int Int String String => String
       -- was this clause (FINDINGS E17)
       fz op k _ n a b =  fz plain op k "xor" n a b
 
-fn :: fz loc name [(Int, String, String)] Int => String
+fn :: fz loc name [(Int, String, Maybe RElemKind)] Int => String
       fz loc name [] _ =  "undef"
       fz loc name ((w, name, _):ls) want =
         | w == want => name
         | otherwise => fz loc name ls want
 
-fn :: fz loc kind [(Int, String, String)] Int => String
-      fz loc kind [] _ =  ""
+fn :: fz loc kind [(Int, String, Maybe RElemKind)] Int => Maybe RElemKind
+      fz loc kind [] _ =  Nothing
       fz loc kind ((w, _, kind):ls) want =
         | w == want => kind
         | otherwise => fz loc kind ls want
 
 -- A value as an index: a 64-bit integer.
-fn :: fz index name String String Int => String
-      fz index name v "" _ =
+fn :: fz index name String (Maybe RElemKind) Int => String
+      fz index name v Nothing _ =
         | str starts with v "#" => str slice v 1 (str len v)
         | otherwise => v
-      fz index name v "N" _ =  v
+      fz index name v (Some KindInt) _ =  v
       fz index name _ _ n =  "%gi" + (int to str n)
 
-fn :: fz index line String String Int => String
-      fz index line _ "" _ =  ""
-      fz index line _ "N" _ =  ""
-      fz index line v "R" n =  "  %gi" + (int to str n) + " = fptoui double " + v + " to i64\n"
-      fz index line v k n =  "  %gi" + (int to str n) + " = zext " + (fz ty k) + " " + v + " to i64\n"
+fn :: fz index line String (Maybe RElemKind) Int => String
+      fz index line _ Nothing _ =  ""
+      fz index line _ (Some KindInt) _ =  ""
+      fz index line v (Some KindReal) n =  "  %gi" + (int to str n) + " = fptoui double " + v + " to i64\n"
+      fz index line v (Some k) n =  "  %gi" + (int to str n) + " = zext " + (fz ty k) + " " + v + " to i64\n"
 
 -- `as U8` and the like: a value of kind `from` as one of kind `to`. A number takes the kind as it
 -- would with an operator; an integer of another width is cut, or widened with zeros.
-fn :: fz widened name String String String Int => String
-      fz widened name v "" to n =  fz typed name v "" to n "k"
-      fz widened name v from to n =
+fn :: fz widened name String (Maybe RElemKind) RElemKind Int => String
+      fz widened name v Nothing to n =  fz typed name v Nothing to n "k"
+      fz widened name v (Some from) to n =
         | from == to => v
         | otherwise => "%kv" + (int to str n)
 
-fn :: fz widened line String String String Int => String
-      fz widened line v "" to n =  fz typed line v "" to n "k"
-      fz widened line v from to n =
+fn :: fz widened line String (Maybe RElemKind) RElemKind Int => String
+      fz widened line v Nothing to n =  fz typed line v Nothing to n "k"
+      fz widened line v (Some from) to n =
         | from == to => ""
         | (fz bits from) > (fz bits to) => "  %kv" + (int to str n) + " = trunc " + (fz ty from) + " " + v + " to " + (fz ty to) + "\n"
         | otherwise => "  %kv" + (int to str n) + " = zext " + (fz ty from) + " " + v + " to " + (fz ty to) + "\n"
 
-fn :: fz join wide String String => String
-      fz join wide "N" v =  "  %jv = add i64 " + v + ", 0
+fn :: fz join wide RElemKind String => String
+      fz join wide KindInt v =  "  %jv = add i64 " + v + ", 0
 "
       fz join wide k v =  "  %jv = zext " + (fz ty k) + " " + v + " to i64
 "
@@ -1022,67 +1013,67 @@ fn :: fz join int Int => String
 
 -- `r<id>`: the value joined with those of the elements before (%acc), as a 64-bit integer or a
 -- double: %acc1.
-fn :: fz join lines String Int String => String
-      fz join lines "R" 30 v =  "  %jc = fcmp olt double " + v + ", %acc
+fn :: fz join lines RElemKind Int String => String
+      fz join lines KindReal 30 v =  "  %jc = fcmp olt double " + v + ", %acc
   %acc1 = select i1 %jc, double " + v + ", double %acc
 "
-      fz join lines "R" 31 v =  "  %jc = fcmp ogt double " + v + ", %acc
+      fz join lines KindReal 31 v =  "  %jc = fcmp ogt double " + v + ", %acc
   %acc1 = select i1 %jc, double " + v + ", double %acc
 "
-      fz join lines "R" _ v =  "  %acc1 = fadd double %acc, " + v + "
+      fz join lines KindReal _ v =  "  %acc1 = fadd double %acc, " + v + "
 "
       fz join lines k id v =  (fz join wide k v) + (fz join int id)
 
-fn :: fz body [RFz] [String] String Int RFzSt => RFzSt
+fn :: fz body [RFz] [Maybe RElemKind] String Int RFzSt => RFzSt
       fz body [] _ _ _ st =  st
       fz body ((FzT 0 i):ts) kinds pp n (FzSt names ks locs outs flags code) =
-        k = list nth or kinds i "N"
+        k = fz leaf kind kinds i
         ty = fz ty k
         al = fz align k
-        fz body ts kinds pp (n + 1) (FzSt (["%x{n}"] :: names) ([k] :: ks) locs outs flags (code :: ["  %a{n} = getelementptr inbounds {ty}, ptr {pp}{i}, i64 %e\n  %x{n} = load {ty}, ptr %a{n}, align {al}, !llvm.access.group !7001\n"]))
+        fz body ts kinds pp (n + 1) (FzSt (["%x{n}"] :: names) ([Some k] :: ks) locs outs flags (code :: ["  %a{n} = getelementptr inbounds {ty}, ptr {pp}{i}, i64 %e\n  %x{n} = load {ty}, ptr %a{n}, align {al}, !llvm.access.group !7001\n"]))
       fz body ((FzT 1 i):ts) kinds pp n (FzSt names ks locs outs flags code) =
-        fz body ts kinds pp (n + 1) (FzSt (["%pv{i}"] :: names) ([list nth or kinds i "N"] :: ks) locs outs flags code)
+        fz body ts kinds pp (n + 1) (FzSt (["%pv{i}"] :: names) ([Some (fz leaf kind kinds i)] :: ks) locs outs flags code)
       fz body ((FzT _ i):ts) kinds pp n (FzSt names ks locs outs flags code) =
-        k = list nth or kinds i "N"
+        k = fz leaf kind kinds i
         ty = fz ty k
         al = fz align k
-        fz body ts kinds pp (n + 1) (FzSt (["%x{n}"] :: names) ([k] :: ks) locs outs flags (code :: ["  %u{n} = add i64 %ub{i}, %j\n  %a{n} = getelementptr inbounds {ty}, ptr %p{i}, i64 %u{n}\n  %x{n} = load {ty}, ptr %a{n}, align {al}, !llvm.access.group !7001\n"]))
+        fz body ts kinds pp (n + 1) (FzSt (["%x{n}"] :: names) ([Some k] :: ks) locs outs flags (code :: ["  %u{n} = add i64 %ub{i}, %j\n  %a{n} = getelementptr inbounds {ty}, ptr %p{i}, i64 %u{n}\n  %x{n} = load {ty}, ptr %a{n}, align {al}, !llvm.access.group !7001\n"]))
       fz body ((FzS i):ts) kinds pp n (FzSt names ks locs outs flags code) =
-        fz body ts kinds pp (n + 1) (FzSt (["%w{i}"] :: names) ([""] :: ks) locs outs flags code)
+        fz body ts kinds pp (n + 1) (FzSt (["%w{i}"] :: names) ([Nothing] :: ks) locs outs flags code)
       fz body ((FzV i _):ts) kinds pp n (FzSt names ks locs outs flags code) =
-        fz body ts kinds pp (n + 1) (FzSt (["%wv{i}"] :: names) ([""] :: ks) locs outs flags code)
+        fz body ts kinds pp (n + 1) (FzSt (["%wv{i}"] :: names) ([Nothing] :: ks) locs outs flags code)
       fz body ((FzC c):ts) kinds pp n (FzSt names ks locs outs flags code) =
-        fz body ts kinds pp (n + 1) (FzSt (["#" + (int to str c)] :: names) ([""] :: ks) locs outs flags code)
+        fz body ts kinds pp (n + 1) (FzSt (["#" + (int to str c)] :: names) ([Nothing] :: ks) locs outs flags code)
       fz body ((FzX id):ts) kinds pp n (FzSt (b:a:names) (kb:ka:ks) locs outs flags code) =
         k = fz op kind ka kb
-        fz body ts kinds pp (n + 1) (FzSt (["%x{n}"] :: names) ([k] :: ks) locs outs flags (code :: [(fz typed line a ka k n "a") + (fz typed line b kb k n "b") + (fz op k id n (fz typed name a ka k n "a") (fz typed name b kb k n "b"))]))
+        fz body ts kinds pp (n + 1) (FzSt (["%x{n}"] :: names) ([Some k] :: ks) locs outs flags (code :: [(fz typed line a ka k n "a") + (fz typed line b kb k n "b") + (fz op k id n (fz typed name a ka k n "a") (fz typed name b kb k n "b"))]))
       fz body ((FzW w):ts) kinds pp n (FzSt (top:names) (kt:ks) locs outs flags code) =
         fz body ts kinds pp (n + 1) (FzSt names ks ([(w, top, kt)] :: locs) outs flags code)
       fz body ((FzL w):ts) kinds pp n (FzSt names ks locs outs flags code) =
         fz body ts kinds pp (n + 1) (FzSt ([fz loc name locs w] :: names) ([fz loc kind locs w] :: ks) locs outs flags code)
       fz body ((FzO o):ts) kinds pp n (FzSt (top:names) (kt:ks) locs outs flags code) =
-        k = fz op kind kt ""
+        k = fz op kind kt Nothing
         ty = fz ty k
         al = fz align k
-        fz body ts kinds pp (n + 1) (FzSt names ks locs (outs :: [k]) flags (code :: [(fz typed line top kt k n "a") + "  %dst{n} = getelementptr inbounds {ty}, ptr %rp{o}, i64 %e\n  store {ty} " + (fz typed name top kt k n "a") + ", ptr %dst{n}, align {al}, !llvm.access.group !7001\n"]))
+        fz body ts kinds pp (n + 1) (FzSt names ks locs (outs :: [FzOutTensor k]) flags (code :: [(fz typed line top kt k n "a") + "  %dst{n} = getelementptr inbounds {ty}, ptr %rp{o}, i64 %e\n  store {ty} " + (fz typed name top kt k n "a") + ", ptr %dst{n}, align {al}, !llvm.access.group !7001\n"]))
       fz body ((FzG i):ts) kinds pp n (FzSt (top:names) (kt:ks) locs outs flags code) =
-        k = list nth or kinds i "N"
+        k = fz leaf kind kinds i
         ty = fz ty k
         al = fz align k
         ix = fz index name top kt n
-        fz body ts kinds pp (n + 1) (FzSt (["%x{n}"] :: names) ([k] :: ks) locs outs (flags :: ["%gb{n}"]) (code :: [(fz index line top kt n) + "  %gb{n} = icmp uge i64 {ix}, %n{i}\n  %gs{n} = select i1 %gb{n}, i64 0, i64 {ix}\n  %ga{n} = getelementptr inbounds {ty}, ptr %p{i}, i64 %gs{n}\n  %x{n} = load {ty}, ptr %ga{n}, align {al}, !llvm.access.group !7001\n"]))
+        fz body ts kinds pp (n + 1) (FzSt (["%x{n}"] :: names) ([Some k] :: ks) locs outs (flags :: ["%gb{n}"]) (code :: [(fz index line top kt n) + "  %gb{n} = icmp uge i64 {ix}, %n{i}\n  %gs{n} = select i1 %gb{n}, i64 0, i64 {ix}\n  %ga{n} = getelementptr inbounds {ty}, ptr %p{i}, i64 %gs{n}\n  %x{n} = load {ty}, ptr %ga{n}, align {al}, !llvm.access.group !7001\n"]))
       fz body ((FzY i):ts) kinds pp n (FzSt (top:val:names) (kt:kv:ks) locs outs flags code) =
-        k = list nth or kinds i "N"
+        k = fz leaf kind kinds i
         ty = fz ty k
         al = fz align k
         ix = fz index name top kt n
-        fz body ts kinds pp (n + 1) (FzSt names ks locs ["!"] (flags :: ["%gb{n}"]) (code :: [(fz index line top kt n) + (fz typed line val kv k n "a") + "  %gb{n} = icmp uge i64 {ix}, %n{i}\n  %gs{n} = select i1 %gb{n}, i64 0, i64 {ix}\n  %ga{n} = getelementptr inbounds {ty}, ptr %p{i}, i64 %gs{n}\n  store {ty} " + (fz typed name val kv k n "a") + ", ptr %ga{n}, align {al}\n"]))
+        fz body ts kinds pp (n + 1) (FzSt names ks locs [FzOutScattered] (flags :: ["%gb{n}"]) (code :: [(fz index line top kt n) + (fz typed line val kv k n "a") + "  %gb{n} = icmp uge i64 {ix}, %n{i}\n  %gs{n} = select i1 %gb{n}, i64 0, i64 {ix}\n  %ga{n} = getelementptr inbounds {ty}, ptr %p{i}, i64 %gs{n}\n  store {ty} " + (fz typed name val kv k n "a") + ", ptr %ga{n}, align {al}\n"]))
       fz body ((FzK d):ts) kinds pp n (FzSt (top:names) (kt:ks) locs outs flags code) =
-        k = fz kind letter d
-        fz body ts kinds pp (n + 1) (FzSt ([fz widened name top kt k n] :: names) ([k] :: ks) locs outs flags (code :: [fz widened line top kt k n]))
+        k = kind of digit d
+        fz body ts kinds pp (n + 1) (FzSt ([fz widened name top kt k n] :: names) ([Some k] :: ks) locs outs flags (code :: [fz widened line top kt k n]))
       fz body ((FzR id):ts) kinds pp n (FzSt (top:names) (kt:ks) locs outs flags code) =
-        k = fz op kind kt ""
-        fz body ts kinds pp (n + 1) (FzSt names ks locs ["=" + k] flags (code :: [(fz typed line top kt k n "a") + (fz join lines k id (fz typed name top kt k n "a"))]))
+        k = fz op kind kt Nothing
+        fz body ts kinds pp (n + 1) (FzSt names ks locs [FzOutReduced k] flags (code :: [(fz typed line top kt k n "a") + (fz join lines k id (fz typed name top kt k n "a"))]))
       fz body (_:ts) kinds pp n st =  fz body ts kinds pp (n + 1) st
 
 fn :: fz ptr prefix Int => String
@@ -1115,20 +1106,20 @@ fn :: fz result line Int Int Int Int Int Int => String
 -- (`rg_fuse_into`); the others are a leaf that nothing else holds, or a new tensor
 -- (`rg_fuse_take`). The loop is the same for both: it reads element i of every leaf before it
 -- writes element i of a result.
-fn :: fz results [RFz] [String] Int Int Int Int String => String
+fn :: fz results [RFz] [RElemKind] Int Int Int Int String => String
       fz results _ [] _ _ _ _ acc =  acc
       fz results toks (k:ks) m lgm nl j acc =
-        kn = fz kind num k
-        lg = fz lg k
+        kn = kind digit k
+        lg = kind lg k
         fz results toks ks m lgm nl (j + 1) (acc + (fz result line (fz dest leaf toks j) j kn nl m lgm) + "  %rd{j} = call i64 @rg_fuse_data(i64 %res{j}, i64 {lg})\n  %rp{j} = inttoptr i64 %rd{j} to ptr\n")
 
--- A reduction has no result tensor: its one "result" is `=<kind>`.
-fn :: fz tensor outs [String] => [String]
-      fz tensor outs outs =  outs ->
-        | k:[] and ((str starts with k "=") or k == "!") => []
-        | otherwise => outs
+-- The kinds of the result tensors: a reduction and a program that writes by index have none.
+fn :: fz tensor outs [RFzOut] [RElemKind] => [RElemKind]
+      fz tensor outs [] acc =  acc
+      fz tensor outs ((FzOutTensor k):os) acc =  fz tensor outs os (acc :: [k])
+      fz tensor outs (_:os) acc =  fz tensor outs os acc
 
-fn :: fz st outs RFzSt => [String]
+fn :: fz st outs RFzSt => [RFzOut]
       fz st outs (FzSt _ _ _ outs _ _) =  outs
 
 fn :: fz chk code (String, [String]) => [String]
@@ -1161,11 +1152,11 @@ fn :: fz give Int [RFz] => String
         | fz all dests toks nout 0 => "  ret i64 0\n"
         | otherwise => "  %tp = alloca [{nout} x i64], align 8\n" + (fz give stores toks nout 0 "") + "  %tup = call i64 @__rg_rt_make_tuple(ptr %tp, i64 {nout})\n  ret i64 %tup\n"
 
-fn :: fz give or number [String] Int [RFz] => String
-      fz give or number strings nout toks =  strings ->
-        | k:[] and k == "!" => "  ret i64 0\n"
-        | k:[] and k == "=R" => "  %num = select i1 %empty, double 0.0, double %acc\n  %numv = call i64 @rg_real(double %num)\n  ret i64 %numv\n"
-        | k:[] and str starts with k "=" => "  %num = select i1 %empty, i64 0, i64 %acc\n  %numv = call i64 @__rg_box_i64(i64 %num)\n  ret i64 %numv\n"
+fn :: fz give or number [RFzOut] Int [RFz] => String
+      fz give or number outs nout toks =  outs ->
+        | FzOutScattered:[] => "  ret i64 0\n"
+        | (FzOutReduced KindReal):[] => "  %num = select i1 %empty, double 0.0, double %acc\n  %numv = call i64 @rg_real(double %num)\n  ret i64 %numv\n"
+        | (FzOutReduced _):[] => "  %num = select i1 %empty, i64 0, i64 %acc\n  %numv = call i64 @__rg_box_i64(i64 %num)\n  ret i64 %numv\n"
         | otherwise => fz give nout toks
 
 -- A program that writes by index runs its elements in their order: its loop does not say that
@@ -1177,17 +1168,17 @@ fn :: fz loop mark [RFz] => String
 
 -- What a row needs before its elements: the element of each tensor of the first dimensions, and
 -- where the row starts in each tensor of the last ones.
-fn :: fz row heads [RFz] [String] [String] => [String]
+fn :: fz row heads [RFz] [Maybe RElemKind] [String] => [String]
       fz row heads [] _ acc =  acc
       fz row heads ((FzT 1 i):ts) kinds acc =
-        ty = fz ty (list nth or kinds i "N")
-        al = fz align (list nth or kinds i "N")
+        ty = fz ty (fz leaf kind kinds i)
+        al = fz align (fz leaf kind kinds i)
         fz row heads ts kinds (acc :: ["  %pi{i} = udiv i64 %o, %per{i}\n  %pa{i} = getelementptr inbounds {ty}, ptr %p{i}, i64 %pi{i}\n  %pv{i} = load {ty}, ptr %pa{i}, align {al}\n"])
       fz row heads ((FzT 2 i):ts) kinds acc =
         fz row heads ts kinds (acc :: ["  %um{i} = urem i64 %o, %blk{i}\n  %ub{i} = mul i64 %um{i}, %inner\n"])
       fz row heads (_:ts) kinds acc =  fz row heads ts kinds acc
 
-fn :: llvm fuse loops Bool [RFz] [String] [String] String String String => [String]
+fn :: llvm fuse loops Bool [RFz] [Maybe RElemKind] [String] String String String => [String]
       llvm fuse loops False toks _ body pre bad accphi =
         ["  br label %head\nhead:\n  %e = phi i64 [ 0, %" + pre + " ], [ %e1, %body ]\n  %bad = phi i1 [ false, %" + pre + " ], [ %bad1, %body ]\n" + accphi + "  %more = icmp ult i64 %e, %total\n  br i1 %more, label %body, label %done\nbody:\n"] :: body :: [bad, "  %e1 = add nuw i64 %e, 1\n  br label %head" + (fz loop mark toks) + "\n"]
       llvm fuse loops True toks kinds body pre _ _ =
@@ -1224,7 +1215,7 @@ fn :: llvm fuse repeat loops Int [RFz] [RFz] [String] String [String] => [String
 fn :: fz repeat bad String => String
       fz repeat bad bad =  "  %bad = load i1, ptr %badp, align 1\n" + bad + "  store i1 %bad1, ptr %badp, align 1\n"
 
-fn :: llvm fuse loops pick Int Bool [RFz] [String] [String] String String String => [String]
+fn :: llvm fuse loops pick Int Bool [RFz] [Maybe RElemKind] [String] String String String => [String]
       llvm fuse loops pick cl nested toks kinds body pre bad accphi =
         | cl < 0 => llvm fuse loops nested toks kinds body pre bad accphi
         | otherwise => llvm fuse repeat loops cl toks toks (body :: [fz repeat bad bad]) pre []
@@ -1242,17 +1233,17 @@ fn :: fz st flags RFzSt => [String]
 
 -- Where a reduction starts: nothing for a sum; for the smallest and the largest, the value no
 -- element can pass.
-fn :: fz join start String Int => String
-      fz join start "R" 30 =  "double [ 0x7FF0000000000000"
-      fz join start "R" 31 =  "double [ 0xFFF0000000000000"
-      fz join start "R" _ =  "double [ 0.0"
+fn :: fz join start RElemKind Int => String
+      fz join start KindReal 30 =  "double [ 0x7FF0000000000000"
+      fz join start KindReal 31 =  "double [ 0xFFF0000000000000"
+      fz join start KindReal _ =  "double [ 0.0"
       fz join start _ 30 =  "i64 [ 9223372036854775807"
       fz join start _ 31 =  "i64 [ -9223372036854775808"
       fz join start _ _ =  "i64 [ 0"
 
-fn :: fz acc phi [String] Int => String
-      fz acc phi strings id =  strings ->
-        | k:[] and str starts with k "=" => "  %acc = phi " + (fz join start (str slice k 1 (str len k)) id) + ", %start ], [ %acc1, %body ]\n"
+fn :: fz acc phi [RFzOut] Int => String
+      fz acc phi outs id =  outs ->
+        | (FzOutReduced k):[] => "  %acc = phi " + (fz join start k id) + ", %start ], [ %acc1, %body ]\n"
         | otherwise => ""
 
 fn :: fz reduce id [RFz] => Int
@@ -1269,9 +1260,9 @@ fn :: llvm fuse dispatch Int Int => String
 fn :: llvm fuse head Int Int String String => String
       llvm fuse head off kinds v attrs =  "define internal i64 @__rg_fuse_{off}_{kinds}_{v}(ptr %slots) nounwind noinline" + attrs + " {{\nentry:\n"
 
-fn :: llvm fuse fn of Int Int [RFz] [String] Int Bool => String
+fn :: llvm fuse fn of Int Int [RFz] [Maybe RElemKind] Int Bool => String
       llvm fuse fn of off kinds toks lkinds m nested =
-        lgm = fz lg (list nth or lkinds m "N")
+        lgm = kind lg (fz leaf kind lkinds m)
         nl = list len lkinds
         nla = llvm alloc slots nl
         cl = fz count leaf toks
@@ -1283,7 +1274,7 @@ fn :: llvm fuse fn of Int Int [RFz] [String] Int Bool => String
         gat = fz gathers toks
         head = "  %lk = alloca [{nla} x i64], align 8\n  %lki = ptrtoint ptr %lk to i64\n  %from = alloca i64, align 8\n  store i64 0, ptr %from, align 8\n"
         shape = "  %si = ptrtoint ptr %slots to i64\n  %total = add i64 %n{m}, 0\n  %empty = icmp eq i64 %total, 0\n" + (fz row shape nested m lgm)
-        good = "  br i1 " + (fz chk name chk) + ", label %good, label %differ\ndiffer:\n  call void @rg_fuse_shapes()\n  unreachable\ngood:\n" + (fz results toks (fz tensor outs (fz st outs st)) m lgm nl 0 "") + (join str tree (fz chk code tabs)) + "  %full = xor i1 %empty, true\n  %gbad = and i1 " + (fz chk name tabs) + ", %full\n  br i1 %gbad, label %oob, label %start\noob:\n  call void @rg_oob()\n  unreachable\nstart:\n"
+        good = "  br i1 " + (fz chk name chk) + ", label %good, label %differ\ndiffer:\n  call void @rg_fuse_shapes()\n  unreachable\ngood:\n" + (fz results toks (fz tensor outs (fz st outs st) []) m lgm nl 0 "") + (join str tree (fz chk code tabs)) + "  %full = xor i1 %empty, true\n  %gbad = and i1 " + (fz chk name tabs) + ", %full\n  br i1 %gbad, label %oob, label %start\noob:\n  call void @rg_oob()\n  unreachable\nstart:\n"
         done = "done:\n" + (fz done check nested (cl >= 0)) + "  call void @rg_drop_slots(i64 %si, i64 {nl})\n" + (fz give or number (fz st outs st) nout toks) + "}}\n\n"
         rest = join str tree ([head] :: loads :: [shape] :: (fz chk code chk) :: [good] :: (llvm fuse loops pick cl nested toks lkinds (fz st code st) "start" (fz bad lines (fz st flags st) "%bad" 0 "") (fz acc phi (fz st outs st) (fz reduce id toks))) :: [done])
         (llvm fuse dispatch off kinds) + (llvm fuse head off kinds "b" "") + rest + (llvm fuse head off kinds "x" " \"target-features\"=\"+avx,+avx2\"") + rest + (llvm fuse head off kinds "z" " \"target-features\"=\"+avx,+avx2,+avx512f,+avx512bw,+avx512dq,+avx512vl\" \"prefer-vector-width\"=\"512\"") + rest
@@ -1294,14 +1285,14 @@ fn :: fz kind digit Int Int => Int
         | n <= 0 => kinds % 8
         | otherwise => fz kind digit (kinds / 8) (n - 1)
 
-fn :: fz leaf kinds [RFz] Int Int [String] => [String]
+fn :: fz leaf kinds [RFz] Int Int [Maybe RElemKind] => [Maybe RElemKind]
       fz leaf kinds [] _ _ acc =  acc
-      fz leaf kinds ((FzT _ _):ts) kinds n acc =  fz leaf kinds ts kinds (n + 1) (acc :: [fz kind letter (fz kind digit kinds n)])
-      fz leaf kinds ((FzY _):ts) kinds n acc =  fz leaf kinds ts kinds (n + 1) (acc :: [fz kind letter (fz kind digit kinds n)])
-      fz leaf kinds ((FzG _):ts) kinds n acc =  fz leaf kinds ts kinds (n + 1) (acc :: [fz kind letter (fz kind digit kinds n)])
-      fz leaf kinds ((FzS _):ts) kinds n acc =  fz leaf kinds ts kinds n (acc :: [""])
-      fz leaf kinds ((FzN _):ts) kinds n acc =  fz leaf kinds ts kinds n (acc :: [""])
-      fz leaf kinds ((FzV _ _):ts) kinds n acc =  fz leaf kinds ts kinds n (acc :: [""])
+      fz leaf kinds ((FzT _ _):ts) kinds n acc =  fz leaf kinds ts kinds (n + 1) (acc :: [Some (kind of digit (fz kind digit kinds n))])
+      fz leaf kinds ((FzY _):ts) kinds n acc =  fz leaf kinds ts kinds (n + 1) (acc :: [Some (kind of digit (fz kind digit kinds n))])
+      fz leaf kinds ((FzG _):ts) kinds n acc =  fz leaf kinds ts kinds (n + 1) (acc :: [Some (kind of digit (fz kind digit kinds n))])
+      fz leaf kinds ((FzS _):ts) kinds n acc =  fz leaf kinds ts kinds n (acc :: [Nothing])
+      fz leaf kinds ((FzN _):ts) kinds n acc =  fz leaf kinds ts kinds n (acc :: [Nothing])
+      fz leaf kinds ((FzV _ _):ts) kinds n acc =  fz leaf kinds ts kinds n (acc :: [Nothing])
       fz leaf kinds (_:ts) kinds n acc =  fz leaf kinds ts kinds n acc
 
 fn :: fz model [RFz] => Int

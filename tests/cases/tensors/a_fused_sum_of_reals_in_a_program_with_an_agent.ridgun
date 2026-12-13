@@ -1,0 +1,31 @@
+-- @tests TS-COMP-031
+-- aspect: context, result
+-- case: in strict mode, a program with an agent sums an element-wise product of Reals and writes the elements of a tensor of U8 by index; the fused loops take the kinds as values (`RElemKind`, `RFzOut`, FINDINGS E38)
+-- source: FR-COMP-031 AC-13, AC-23; FINDINGS E38
+-- expect-output:
+--   4.0
+--   Tensor(shape=[3], data=[0, 255, 0])
+--   [1]
+
+fn :: dot Tensor[Real * n] Tensor[Real * n] => Real
+      dot a b =  tensor sum (a_i * b_i)
+
+fn :: mark Tensor[U8 * m] Tensor[U64 * n] => ()
+      mark q p =
+        q_(p_i) = 255
+
+fn :: grow [Int] Int => [Int]
+      grow xs n =  [n] :: xs
+
+fn :: main => ()
+      main =
+        g = agent (grow) []
+        a = Tensor[Real * 2] with 2.0
+        b = Tensor[Real * 2] with 1.0
+        echo (dot a b)
+        q = Tensor[U8 * 3]
+        p = Tensor[U64 * 1] with 1
+        mark q p
+        echo q
+        echo (ask 1 to g)
+        stop g

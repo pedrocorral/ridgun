@@ -140,7 +140,7 @@ Each form ends by storing its result in `%acc` unless the row says otherwise. "s
 ## Fused element-wise expressions (FR-COMP-031) (lines 576-1230)
 `NFused kinds slot off len` runs the program whose text is in the rodata at `off`, on tensors of the element kinds in `kinds` (format and meaning: `src/main/runtime/core/fuse.ll`). Here each program with its kinds becomes a function `@__rg_fuse_<off>_<kinds>` of the module: one loop over untagged elements, with no call inside, so that `opt` can use vector instructions. The runtime keeps the general routine (`rg_fuse`) for the other back ends; both must give the same result. The section ends with `emit llvm ir`, which writes the whole module.
 
-Types: `RFz` is one token of a program (`FzT mode leaf`, `FzS leaf`, `FzC n`, `FzX op`, `FzW n`, `FzL n`, `FzO n`, `FzG leaf`, `FzR op`, `FzN leaf`, `FzF out leaf`, `FzV leaf n`, `FzK kind`, `FzY leaf`, `FzD out leaf`). `RFzSt` is the state of `fz body`: names on the stack, their kinds, the values set by `w`, the kinds of the results, the flags of indices outside their tensor, and the lines. Kind letters: `R` double, `B` i8, `H` i16, `W` i32, `N` i64, `""` a number that has not met a tensor yet.
+Types: `RFz` is one token of a program (`FzT mode leaf`, `FzS leaf`, `FzC n`, `FzX op`, `FzW n`, `FzL n`, `FzO n`, `FzG leaf`, `FzR op`, `FzN leaf`, `FzF out leaf`, `FzV leaf n`, `FzK kind`, `FzY leaf`, `FzD out leaf`). `RFzSt` is the state of `fz body`: names on the stack, their kinds (`Maybe RElemKind`: `Nothing` a number that has not met a tensor yet), the values set by `w`, what the program gives (`RFzOut`: `FzOutTensor k` for each `o`, `FzOutReduced k` for a reduction, `FzOutScattered` for writes by index), the flags of indices outside their tensor, and the lines. A kind is an `RElemKind` (`KindReal` double, `KindU8` i8, `KindU16` i16, `KindU32` i32, `KindInt` i64); up to 1.1.68 a letter, and the results texts (FINDINGS E38).
 
 | Function | Line | What it does | Notes |
 |---|---|---|---|
@@ -150,14 +150,12 @@ Types: `RFz` is one token of a program (`FzT mode leaf`, `FzS leaf`, `FzC n`, `F
 | `fz num end` | 703 | Gives the position of the first space at or after `pos`, or `len`. | |
 | `fz num` | 692 | Reads a decimal integer between `pos` and `end`, with an optional `-`. | |
 | `fz digits` | 687 | Reads decimal digits between `pos` and `end` into an accumulator. | |
-| `fz kind letter` | 759 | Gives the kind letter of a kind number: 2 `R`, 3 `B`, 4 `H`, 5 `W`, other `N`. | Inverse of `fz kind num`. |
-| `fz kind num` | 772 | Gives the kind number of a letter: `R` 2, `B` 3, `H` 4, `W` 5, other 1. | |
+| `fz leaf kind` | 759 | Gives the kind of leaf `i` from the kinds of the leaves (`fz leaf kinds`); a number (`Nothing`) or a leaf out of the list is read as 64-bit words (`KindInt`). Up to 1.1.68 the place of `fz kind letter`, which gave a letter from a digit; the digits are read by `kind of digit` (common/ast.ridgun, the one table of the format of fuse.ll). | Inverse of `fz kind num`. |
 | `fz kind digit` | 1288 | Gives digit `n` of `kinds` in base 8. | A leaf index above 19 reads digit 19. |
-| `fz leaf kinds` | 1294 | Gives, for each leaf in order, its kind letter: tensors (`FzT`, `FzY`, `FzG`) take the next digit of `kinds`; numbers (`FzS`, `FzN`, `FzV`) give `""`. | |
-| `fz ty` | 843 | Gives the LLVM type of a kind letter: `double`, `i8`, `i16`, `i32`, else `i64`. | |
-| `fz lg` | 766 | Gives log2 of the element size in bytes: `B` 0, `H` 1, `W` 2, other 3. | |
+| `fz leaf kinds` | 1294 | Gives, for each leaf in order, its kind: tensors (`FzT`, `FzY`, `FzG`) take the next digit of `kinds` (`Some (kind of digit d)`); numbers (`FzS`, `FzN`, `FzV`) give `Nothing`. | |
+| `fz ty` | 843 | Gives the LLVM type of a kind: `double`, `i8`, `i16`, `i32`, else `i64`. | |
 | `fz bits` | 888 | Gives the width in bits of a kind: 8, 16, 32 or 64. | |
-| `fz align` | 850 | Gives the alignment written on loads and stores: 8 for `R` and `N`, 1 for the others. | |
+| `fz align` | 850 | Gives the alignment written on loads and stores: 8 for `KindReal` and `KindInt`, 1 for the others. | |
 | `fz model` | 1304 | Gives the leaf index of the first tensor of mode 0 (the shape of the result), or 0. | |
 | `fz nested` | 752 | True when the program has a tensor of mode 1 or 2 (of the first or the last dimensions only). | |
 | `fz count leaf` | 736 | Gives the leaf that says how many times the program runs (`FzN`), or -1 when it runs once. | |
@@ -167,7 +165,7 @@ Types: `RFz` is one token of a program (`FzT mode leaf`, `FzS leaf`, `FzC n`, `F
 | `fz scatters` | 747 | True when the program writes by index (`FzY`). | |
 | `fz gathers` | 741 | True when the program reads or writes by index (`FzG` or `FzY`). | |
 | `fz load leaves` | 789 | Gives the IR that loads every leaf: a tensor gives its elements `%p<i>` and their number `%n<i>` (`fz load tensor`); a number gives its word `%w<i>` through `@rg_raw_word`. Also fills `%lk` with the kind of each leaf that can take a result. | `FzY` is loaded as `FzG`, `FzV` as `FzN`. |
-| `fz take kind` | 783 | Gives the kind number of a leaf that can take a result (mode 0 and eligible), else 0. | |
+| `fz take kind` | 783 | Gives the digit of the kind of a leaf that can take a result (mode 0 and eligible, `kind digit`), else 0. | |
 | `fz load tensor` | 779 | Gives the IR that opens tensor leaf `i` with `@rg_fuse_open`: `%p<i>`, `%n<i>`, `%z<i>` (empty), `%q<i>` (count, at least 1), and stores `tk` in `%lk`. | |
 | `fz checks` | 819 | Gives the name of the last check and the IR of the shape checks: a mode 0 tensor has `%total` elements; a mode 1 tensor divides the number of rows; a mode 2 tensor is a whole number of rows. | Also defines `%per<i>` and `%blk<i>` used by `fz row heads`. |
 | `fz empty tables` | 830 | Gives the name and IR of the flag "a tensor that is read by index has no elements". | Every index is then outside it. |
@@ -178,15 +176,15 @@ Types: `RFz` is one token of a program (`FzT mode leaf`, `FzS leaf`, `FzC n`, `F
 | `fz join int` | 1010 | Gives the IR of the integer join: signed minimum (30), signed maximum (31) or sum. | |
 | `fz join start` | 1242 | Gives the start of the `phi` of a reduction: 0 for a sum; for minimum and maximum the value no element can pass (+infinity, -infinity, largest and smallest i64). | |
 | `fz reduce id` | 1255 | Gives the operator of the first `FzR` token, or 0. | |
-| `fz op kind` | 838 | Gives the kind of the result of an operator: that of the operand that has one; two numbers give `N`. | |
-| `fz typed name` | 872 | Gives the name of a value as an operand of kind `k`: a constant `#n` is written in that kind (`fz const`); a leaf word is used as is for `N`, else under the new name `%t<side><n>`. | Pairs with `fz typed line`. |
-| `fz typed line` | 855 | Gives the IR line that makes `%t<side><n>`: `bitcast` to double for `R`, `trunc` for a narrow integer; nothing for a constant, for `N`, or for a value that has a kind. | Must agree with `fz typed name`. |
+| `fz op kind` | 838 | Gives the kind of the result of an operator: that of the operand that has one; two numbers (`Nothing`) give `KindInt`. | |
+| `fz typed name` | 872 | Gives the name of a value as an operand of kind `k`: a constant `#n` is written in that kind (`fz const`); a leaf word is used as is for `KindInt`, else under the new name `%t<side><n>`. | Pairs with `fz typed line`. |
+| `fz typed line` | 855 | Gives the IR line that makes `%t<side><n>`: `bitcast` to double for `KindReal`, `trunc` for a narrow integer; nothing for a constant, for `KindInt`, or for a value that has a kind. | Must agree with `fz typed name`. |
 | `fz widened name` | 991 | Gives the name of a value after `as <kind>`: the same name when the kind does not change, else `%kv<n>`. | Pairs with `fz widened line`. |
 | `fz widened line` | 997 | Gives the IR line of `as <kind>`: `trunc` to a narrower integer, `zext` to a wider one. | A number takes the kind as with an operator. |
 | `fz index name` | 976 | Gives the name of a value used as an index (an i64): the constant, the value itself, or `%gi<n>`. | Pairs with `fz index line`. |
 | `fz index line` | 983 | Gives the IR that makes `%gi<n>`: `fptoui` from a double, `zext` from a narrow integer. | |
 | `fz loc name` | 963 | Gives the name of the value that `w<n>` stored, or `undef`. | |
-| `fz loc kind` | 969 | Gives the kind of the value that `w<n>` stored, or `""`. | |
+| `fz loc kind` | 969 | Gives the kind of the value that `w<n>` stored, or `Nothing`. | |
 | `fz const` | 863 | Writes an integer as an element of a kind: wrapped to 8, 16 or 32 bits, with `.0` for a double, as is for i64. | |
 | `fz op` | 930 | Gives the IR of one operator on two operands of a kind. Doubles: 0 add, 1 sub, 2 mul, other div. Integers: 0 add, 1 sub, 2 mul, 3 div, 4 rem, 11 and, 12 or, 17 shl, 18 lshr, 19 rotate right, 20 rotate left, 21 high half of the product, 22 and 23 carry-less product (low and high half), other xor. | i64 division and remainder give 0 for a divisor of 0; a divisor of -1 gives the negation (division) or 0 (remainder). Narrow kinds use unsigned division (`fz udiv op`). |
 | `fz clmul op` | 920 | Gives the IR of the carry-less product of two narrow elements: widen both to i64, call `@__rg_clmul`, shift right by `shift`, cut to the element. | |
@@ -195,8 +193,8 @@ Types: `RFz` is one token of a program (`FzT mode leaf`, `FzS leaf`, `FzC n`, `F
 | `fz shift op` | 899 | Gives the IR of a shift with the count masked to the width minus 1. | |
 | `fz rot op` | 905 | Gives the IR of a rotation: a call of `@llvm.fshr.<type>` or `@llvm.fshl.<type>` with the value twice. | The declarations are in `llvm fuse defs` (line 1214): `fshl` for i8, i16, i32 and `fshr` for i8, i16 only. |
 | `fz udiv op` | 925 | Gives the IR of an unsigned division or remainder that gives 0 for a divisor of 0. | |
-| `fz finish` | 880 | For a program without `o`: stores the value left on the stack in `%rp0` and records its kind as the one result. Other states pass. | |
-| `fz st outs` | 1128 | Gives the kinds of the results of a state. | |
+| `fz finish` | 880 | For a program without `o`: stores the value left on the stack in `%rp0` and records the one result (`FzOutTensor k`). Other states pass. | |
+| `fz st outs` | 1128 | Gives what a state gives (`[RFzOut]`). | |
 | `fz st flags` | 1237 | Gives the bounds flags of a state. | |
 | `fz st code` | 1229 | Gives the IR lines of a state. | |
 | `fz results` | 1115 | Gives the IR that makes the result tensors; `%rp<j>` are their elements. For each result: `fz result line` (with its destination from `fz dest leaf`), then `@rg_fuse_data`. | Comment: the loop is the same for both kinds of result; it reads element i of every leaf before it writes element i of a result. |
@@ -221,9 +219,9 @@ Types: `RFz` is one token of a program (`FzT mode leaf`, `FzS leaf`, `FzC n`, `F
 | `llvm fuse writes loops` | 1333 | True for a program the generator writes as loops: its two loop forms are the rows of a nested program (element by element: no read or write by index, no reduction, no count) and the repeat of a counted program (no reduction); a program that writes by index has neither a count nor a reduction. Others run in the runtime's interpreter, which every back end has. | ADR-0032 rule 6, backend-inventory row 14: the condition is the coverage of the forms, written once. |
 | `llvm fuse fn pick` | 1310 | True case: gives a function `@__rg_fuse_<off>_<kinds>` that only calls `@__rg_rt_hadamard(1000 + kinds, ...)`. False case: `llvm fuse fn of`. | Runs in the runtime: a nested program that reads by index, reduces or repeats; a repeated reduction; a scatter that repeats or reduces. |
 | `llvm fuse fn of` | 1269 | Gives the IR of a fused program: the dispatch function and three copies of the same body (`_b` plain, `_x` AVX2, `_z` AVX-512). The body loads the leaves, checks the shapes (`@rg_fuse_shapes` on failure), makes the results, checks empty index tables (`@rg_oob`), runs the loop, drops the slots (`@rg_drop_slots`) and returns. | `fz finish` is called with n = 9000 for the names of the final store. |
-| `fz tensor outs` | 1123 | Gives the result kinds that need a result tensor: none for a reduction (`=<kind>`) or a scatter (`!`). | |
-| `fz acc phi` | 1250 | Gives the `phi` line of `%acc` for a reduction, else nothing. | |
-| `fz give or number` | 1161 | Gives the return IR: 0 for a scatter; a boxed double (`@rg_real`) or integer (`@__rg_box_i64`) for a reduction, 0 when there are no elements; else `fz give` with the tokens (a third parameter since 1.0.87). | |
+| `fz tensor outs` | 1123 | Gives the kinds of the results that need a result tensor (`FzOutTensor`): none for a reduction (`FzOutReduced`) or a program that writes by index (`FzOutScattered`). Up to 1.1.68 the results were texts, `=<kind>` and `!` for those two (FINDINGS E38). | |
+| `fz acc phi` | 1250 | Gives the `phi` line of `%acc` for a reduction (`FzOutReduced k`), else nothing. | |
+| `fz give or number` | 1161 | Gives the return IR: 0 for a program that writes by index (`FzOutScattered`); a boxed double (`@rg_real`) or integer (`@__rg_box_i64`) for a reduction (`FzOutReduced`), 0 when there are no elements; else `fz give` with the tokens (a third parameter since 1.0.87). | |
 | `fz done check` | 1135 | Gives the IR after the loop that jumps to `oob` when an index was outside its tensor. Nothing for a nested program. | A repeated program reads the flag from `%badp`. |
 | `llvm fuse head` | 1266 | Gives the first lines of one copy `@__rg_fuse_<off>_<kinds>_<v>` with `nounwind noinline` and the given target attributes. | |
 | `llvm fuse dispatch` | 1260 | Gives `@__rg_fuse_<off>_<kinds>`: calls `@rg_cpu_level` and calls `_x` for level 3, `_z` for level 4, `_b` otherwise. | `rg_cpu_level` is in `fuse.ll`. |

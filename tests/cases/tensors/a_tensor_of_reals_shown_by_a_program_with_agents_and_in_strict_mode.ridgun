@@ -1,11 +1,11 @@
 -- @tests TS-COMP-020
 -- aspect: context, result
--- case: in strict mode, a program with an agent shows a tensor of Real, reads an element of a tensor of U8 and matches a tensor of Int by shape, the kinds coming from the facts of the checker (`RElemKind`; up to 1.1.68 letters, FINDINGS E38)
+-- case: in strict mode, a program with an agent shows a tensor of Real, reads an element of a tensor of U8 and matches a tensor of Int by shape in the message it asks the agent to add to its state, the kinds coming from the facts of the checker (`RElemKind`; up to 1.1.68 letters, FINDINGS E38)
 -- source: FR-COMP-020; FR-COMP-022; FINDINGS E38
 -- expect-output:
 --   2.5
 --   9
---   21
+--   [21]
 
 fn :: ints size Tensor[Int] => Int
       ints size (Tensor[Int * n] v) =  n * 10 + v_(0)

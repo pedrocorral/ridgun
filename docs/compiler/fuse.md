@@ -386,14 +386,11 @@ Inside the walk a value's element type is an `RType`; a number that has not met 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `fuse programs` | 16 | Gives a list of one text: `fuse rt code` of the code. | Used by the string pool (line 870). |
-| `fuse kind lg` | 61 | Gives the size of an element of a kind as a power of two: `KindU8` 0, `KindU16` 1, `KindU32` 2, any other 3. | |
-| `fuse kind digit` | 99 | Gives the 3-bit digit of a kind for the runtime (fuse.ll): `KindReal` 2, `KindU8` 3, `KindU16` 4, `KindU32` 5, any other 1. | |
 | `fuse kinds code` | 112 | Walks the tokens of a fused program with its leaves and sums `place * digit` for each tensor leaf (`FtTensor`, `FtScatter`, `FtGather`). `FtScalar`, `FtCount` and `FtStep` use a leaf without a digit; other tokens use no leaf. | Calls `expr tensor raw kind` for each tensor leaf (one walk of the facts each). Comment: after the 20th tensor the digits do not grow; a later tensor has the kind of the 20th (fuse.ll). |
 | `fuse next place` | 94 | Gives `place * 8`, or 0 when `place` is 8^20 (1152921504606846976) or more. | |
-| `fuse place digit` | 106 | Gives 0 for place 0, else `place * (fuse kind digit kind)`. | |
+| `fuse place digit` | 106 | Gives 0 for place 0, else `place * (kind digit kind)` (common/ast.ridgun, the one table of the format of fuse.ll). | |
 | `fuse leaves kind` | 57 | Gives the kind of the tensor a fused expression gives: `fuse result kind` with an empty stack and no saved values. | |
 | `fuse result kind` | 39 | Runs the postfix tokens on a stack of kinds (`Nothing` for a number): a tensor pushes its raw kind, an operator keeps the kind of its tensor operand, `FtKind d` replaces the top with the kind of `d` (`fuse digit kind`), `FtGather` replaces the top with the kind of the table, `FtSet`/`FtGet` save and read a kind. At the end, or at `FtOut`, the top, a number being `KindInt` (`fuse kind or n`). Up to 1.1.68 a kind was a letter (FINDINGS E38). | A token with too few values on the stack falls to the last clause and is skipped. |
-| `fuse digit kind` | 27 | Maps the digits 3, 4, 5 to `KindU8`, `KindU16`, `KindU32`; any other to `KindInt`. Up to 1.1.68 `fuse digit letter`, which gave letters. | Digit 2 ("R") gives "N". |
 | `fuse kind of two` | 23 | Gives the second kind when the first is `Nothing`, else the first. | |
 | `fuse kind or n` | 19 | Gives `KindInt` for `Nothing` (a number), else the kind. | |
 | `fuse val kind` | 33 | Looks up the kind saved under a number in a list of pairs; `Nothing` when it is not there. | |

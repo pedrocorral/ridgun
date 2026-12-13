@@ -1,0 +1,16 @@
+-- @tests TS-COMP-031
+-- aspect: errors, targets
+-- case: an element-wise read by index outside a table of U16 stops the program with the error of an index out of range, on every target; the table is loaded with the width of its kind (`fz leaf kind`, `kind lg`, FINDINGS E38)
+-- source: FR-COMP-031 AC-23; FINDINGS E38
+-- expect-output:
+--   runtime error: tensor index out of range
+-- expect-exit: 1
+
+fn :: pick Tensor[U16 * m] Tensor[U64 * n] => Tensor[U16 * n]
+      pick t idx =  t_(idx_i) + 1
+
+fn :: main => ()
+      main =
+        t = Tensor[U16 * 3] with 10
+        idx = Tensor[U64 * 2] with 3
+        echo (pick t idx)

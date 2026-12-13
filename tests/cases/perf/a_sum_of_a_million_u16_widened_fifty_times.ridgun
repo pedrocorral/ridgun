@@ -1,0 +1,20 @@
+-- @tests TS-COMP-031
+-- aspect: speed, memory, result
+-- case: the sum of a million elements of U16 widened to 64 bits, fifty times, in little time and memory: the fused loop reads the elements with the width of their kind (`RElemKind`) and gives one number (`FzOutReduced`), up to 1.1.68 a letter and the text `=N` (FINDINGS E38)
+-- source: FR-COMP-031 AC-13, AC-22; FINDINGS E38
+-- max-rss-mb: 40
+-- max-ms: 4000
+-- expect-output:
+--   3000000
+
+fn :: total Tensor[U16 * n] => Int
+      total h =  tensor sum (h_i as U64)
+
+fn :: again Int Tensor[U16 * n] Int => Int
+      again 0 _ acc =  acc
+      again k h _ =  again (k - 1) h (total h)
+
+fn :: main => ()
+      main =
+        h = Tensor[U16 * 1000000] with 3
+        echo (again 50 h 0)

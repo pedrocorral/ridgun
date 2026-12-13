@@ -826,7 +826,7 @@ A `Tensor[U8]` (kind "B") is handled by the shared runtime extension (builtins 1
 |---|---|---|---|
 | `interleave kind` | 4575 | Gives the kind of the tensors `tensor interleave` gets: the raw kind of the first element of a written list; for any other expression the kind the checker found for the result of `tensor_interleave` (`env result raw kind`). From 1.1.68.12 to 1.1.68.16 it read the old key `()tensor_interleave` in the map of the names, which holds no such key, and so gave `KindUnknown` (FINDINGS E37, fixed in 1.1.68.17). | |
 | `word builtin mode` | 4595 | Maps `tensor_put_le16/32/64`, `tensor_put_be16/32/64` and the `tensor_get_` names to a mode: the size of the word as a power of two (1, 2, 3), plus 16 for the high byte first; 0 for another name (bytes.ll). | |
-| `is packed raw kind` | 5023 | True for `KindU8`, `KindU16` and `KindU32`. | The comment above it ("The size of an element of a kind as a power of two (3: a 64-bit word)") describes `fuse kind lg`, the next function. |
+| `is packed raw kind` | 5023 | True for `KindU8`, `KindU16` and `KindU32`. | |
 | `expr tensor kind` | 4324 | Gives the kind of an expression with `KindU16` and `KindU32` turned into `KindU8`. | |
 | `group as lg` | 4612 | Maps `group_as_u8`, `group_as_u16`, `group_as_u32`, `group_as_u64` to 0, 1, 2, 3 (the size of the elements it gives, as a power of two); -1 for another name. | |
 | `group literal lg` | 4628 | Maps `group_u8`, `group_u16`, `group_u32`, `group_u64` to 0, 1, 2, 3; -1 for another name. | |

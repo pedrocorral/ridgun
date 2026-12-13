@@ -4191,7 +4191,7 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
       lower expr env (ECall "tensor_interleave" (l:[])) bound_locals sp st =
         -- builtin 144 (list, lg): the element size comes from the type the checker found
         st1 = lower expr env l bound_locals sp st
-        nc emit list st1 [NStoreSlot sp, NLoadImmInt (fuse kind lg (interleave kind env l)), NStoreSlot (sp + 1), NCallBuiltin (call number "tensor_interleave") sp 2] (sp + 3)
+        nc emit list st1 [NStoreSlot sp, NLoadImmInt (kind lg (interleave kind env l)), NStoreSlot (sp + 1), NCallBuiltin (call number "tensor_interleave") sp 2] (sp + 3)
       lower expr env (EForm (FIdemUnit idx) (body_ref:args)) bound_locals sp st =
         -- the result these arguments had, or the body and its result kept (see `with idem units`)
         body = idem body name body_ref

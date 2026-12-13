@@ -303,9 +303,34 @@ type RCrossAt = CrossSends | CrossReplies
 -- (FR-COMP-020): an Int, a Real, a U8, a U16, a U32, a list (a GenTensor), any other type (a
 -- GenTensor), or not known (a type variable, or facts that differ). The checker finds it (`tensor
 -- elem kind`), the lowering reads it (`expr tensor raw kind`), and the fused loops write it as the
--- digit of the runtime (`fuse kind digit`, fuse.ll). Up to 1.1.68 it was a letter (`N`, `R`, `B`,
+-- digit of the runtime (`kind digit`, fuse.ll). Up to 1.1.68 it was a letter (`N`, `R`, `B`,
 -- `H`, `W`, `L`, `G`, `U`) and an empty text for no fact (FINDINGS E38).
 type RElemKind = KindInt | KindReal | KindU8 | KindU16 | KindU32 | KindList | KindOther | KindUnknown
+
+-- The kinds as the runtime writes them (src/main/runtime/core/fuse.ll), one digit of 3 bits each:
+-- 1 a 64-bit integer, 2 Real, 3 U8, 4 U16, 5 U32. The one place where the lowering, the fused loops
+-- and the LLVM back end read or write that format; up to 1.1.68 each had its own copy of the table,
+-- two of them with letters (`fuse kind digit`, `fuse digit letter`, `fz kind num`, `fz kind letter`).
+fn :: kind digit RElemKind => Int
+      kind digit KindReal =  2
+      kind digit KindU8 =  3
+      kind digit KindU16 =  4
+      kind digit KindU32 =  5
+      kind digit _ =  1
+
+fn :: kind of digit Int => RElemKind
+      kind of digit 2 =  KindReal
+      kind of digit 3 =  KindU8
+      kind of digit 4 =  KindU16
+      kind of digit 5 =  KindU32
+      kind of digit _ =  KindInt
+
+-- The size of an element of a kind as a power of two (3: a 64-bit word), as the runtime takes it.
+fn :: kind lg RElemKind => Int
+      kind lg KindU8 =  0
+      kind lg KindU16 =  1
+      kind lg KindU32 =  2
+      kind lg _ =  3
 
 -- A fact the checker finds for the lowering, one constructor for each relation (FINDINGS E37).
 -- `FactTensorKind name K`: a name of the function binds a tensor of elements of kind K (`RElemKind`).
