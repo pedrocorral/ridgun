@@ -7,6 +7,8 @@ type Modes   = Modes Int
 type Live    = Live Int
 type Shape   = Shape Int
 type Site    = Site Int Int Int
+type Owners  = Owners Int Int
+type Cost    = Cost Int Int
 
 fn :: functions Program  => [MFn]
       functions (Program fs) =  fs
@@ -16,6 +18,8 @@ fn :: components [Int Int] => [[Int]]
       components edges     =  [edges map ((a b) => a)]
 fn :: reachable from [Int] [Int Int] => [Int]
       reachable from roots edges     =  roots
+fn :: callers first [[Int]] => [[Int]]
+      callers first comps   =  comps fold (acc c => [c] :: acc) []
 
 -- level 2 (stub): an operation of M
 fn :: recursion shape MFn => Shape
@@ -44,8 +48,8 @@ fn :: join loops MFn => MFn
       join loops f   =  f
 fn :: guard in place MFn => MFn
       guard in place f   =  f
-fn :: as repeat MFn Shape => MFn
-      as repeat f   _     =  f
+fn :: entry and round MFn Shape => [MFn]
+      entry and round f   _     =  [f]
 fn :: roots Program => [Int]
       roots _       =  []
 fn :: keep Program [Int] => Program
@@ -66,6 +70,20 @@ fn :: reuse MFn => MFn
       reuse f   =  f
 fn :: cancel MFn => MFn
       cancel f   =  f
+fn :: all fresh Program => Owners
+      all fresh _       =  Owners 0 0
+fn :: fresh step Int Owners => Owners
+      fresh step _   o      =  o
+fn :: fresh count Owners       => Int
+      fresh count (Owners n _) =  n
+fn :: sole step Int Owners => Owners
+      sole step _   o      =  o
+fn :: sole count Owners       => Int
+      sole count (Owners _ n) =  n
+fn :: unasked MFn Owners => MFn
+      unasked f   _      =  f
+fn :: costs of a round MFn => [Cost]
+      costs of a round _   =  []
 
 -- combiners
 fn :: optimise Program => Program
@@ -89,16 +107,32 @@ fn :: inline Program => Program
       inline p       =  calls of p -> components -> fold (acc comp => comp fold (x f => inline into x f) acc) p
 
 fn :: fuse loops Program => Program
-      fuse loops p       =  functions p each fuse function -> Program
+      fuse loops p       =  functions p each fuse function -> flat -> Program
 
-fn :: fuse function MFn => MFn
-      fuse function f   =  f -> join loops -> guard in place -> (g => as repeat g (recursion shape g))
+fn :: fuse function MFn => [MFn]
+      fuse function f   =  f -> join loops -> guard in place -> (g => entry and round g (recursion shape g))
 
 fn :: reach Program => Program
       reach p       =  reachable from (roots p) (calls of p) -> keep p _
 
 fn :: own Program => Program
-      own p       =  modes p -> (m => functions p each (f => own function f m)) -> Program
+      own p       =  modes p -> (m => functions p each (f => own function f m)) -> Program -> known owners
+
+fn :: known owners Program => Program
+      known owners p       =  owners p -> (o => functions p each (f => unasked f o)) -> Program
+
+fn :: owners Program => Owners
+      owners p       =  calls of p -> components -> (comps => fresh results comps p -> sole parameters comps)
+
+fn :: fresh results [[Int]] Program => Owners
+      fresh results comps   p       =  comps settle over (all fresh p) with fresh step by fresh count
+
+fn :: sole parameters Owners [[Int]] => Owners
+      sole parameters fresh  comps   =  callers first comps settle over fresh with sole step by sole count
+
+-- read by the driver for `ridgunc steps`: no stage prints
+fn :: round costs Program => [[Cost]]
+      round costs p       =  functions p each costs of a round
 
 fn :: modes Program => Modes
       modes p       =  calls of p -> components -> settle over (all borrowed p) with mode step by owned count
@@ -110,3 +144,4 @@ fn :: main => ()
       main =
         p = optimise (Program [MFn 1 0])
         echo ((functions p) fold (n f => n + 1) 0)
+        echo ((round costs p) fold (n c => n + 1) 0)

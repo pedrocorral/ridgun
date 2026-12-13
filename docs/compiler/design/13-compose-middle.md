@@ -51,7 +51,7 @@ A point of a body is the variable its `Let` defines. `MVar` and `Label` are plac
 | 1 | The walk family: `map tree`, `sites`, `fold tree` | `plain form` on every node; finding every lambda; a decision tree to switches |
 | 2 | The matrix of patterns: `specialise`, `default` | `decide`: the same two functions as the cover check, so the two cannot disagree |
 | 2 | T with `kids`, `number nodes`; the symbols, with the `body` of each (source, inline operation, runtime entry) | `class of`, `rhs of` |
-| 2 | M with `fold body`, its verifier, **`live after`** (for each point, the variables used after it) and **`recursion shape`** (for a function that calls itself: which parameter counts, which is state, how many times it runs) | `place counts` and `as repeat` here; the slots and the jump of a tail call in stage 9 |
+| 2 | M with `fold body`, its verifier, **`live after`** (for each point, the variables used after it) and **`recursion shape`** (for a function that calls itself: which parameter counts, which is state, how many times it runs) and **`round costs`** (what a round pays beyond its work: 16) | `place counts` and `entry and round` here; the driver, for `ridgunc steps`; the slots and the jump of a tail call in stage 9 |
 | 2 | `common/repr` (which values are counted) | `rhs of`, `place counts` |
 
 **Shared inside stage 7:** `lower` (the knot), `in order`, `with exit`, `deliver`.
@@ -80,11 +80,15 @@ lower program                              beside, joined by flat
 optimise                                   line: open calls → fuse loops → reach → own
 ├─ open calls                              until stable: inline → simplify → specialise (16)
 │  └─ inline                               line: calls of L → components → fold, callees first: inline into L
-├─ fuse loops                              each function: line: join loops L → guard in place L → as repeat L (M.recursion shape)
+├─ fuse loops                              each function: line: join loops L → guard in place L → entry and round L (M.recursion shape); flat
 ├─ reach                                   line: roots L, calls of L → reachable from → keep L
-└─ own                                     line: modes → each function: own function
+└─ own                                     line: modes → each function: own function → known owners
    ├─ modes                                line: calls of L → components → settle over, with mode step L, by owned count
-   └─ own function                         line: M.live after → place counts L → take parts L → reuse L → cancel L
+   ├─ own function                         line: M.live after → place counts L → take parts L → reuse L → cancel L
+   └─ known owners                         line: owners → each function: unasked L
+      └─ owners                            line: calls of L → components → fresh results → sole parameters
+         ├─ fresh results                  settle over, with fresh step L, by fresh count
+         └─ sole parameters                callers first (common/graph) → settle over, with sole step L, by sole count
 ```
 
 ## 5. The combiners, as compiled
@@ -115,8 +119,10 @@ fn :: modes Program => Modes
       modes p       =  calls of p -> components -> settle over (all borrowed p) with mode step by owned count
 
 fn :: own function MFn Modes => MFn
-      own function f   m     =  live after f -> (live => place counts f live m) -> reuse -> cancel
+      own function f   m     =  live after f -> (live => place counts f live m) -> take parts -> reuse -> cancel
 ```
+The joining of `fuse loops`, of `own` with `known owners`, and `round costs` are in 16 §2, as
+compiled.
 In stage 7 the shape is `line`, written with the rest handed to each step, because the code of a step
 encloses the code of what follows it.
 
@@ -135,7 +141,7 @@ encloses the code of what follows it.
 | `function of` | a body, its piece | the `MFn` with the table of its variables and dense numbers | — |
 | `idem wrapper` | a symbol marked `idem` | the function that looks its arguments up, and calls and stores when they are new (FR-COMP-035) | — |
 | `inline into` | the program, a function | the program with each call of a small function that is not in a cycle replaced by its body, its `Ret` a jump to a join at the call | inlines by name; changes meaning |
-| `join loops`, `guard in place`, `as repeat` | a function (and its recursion shape) | two loops over one space joined; a write in place guarded by `Apart`; a self-call that counts, as a loop done `n` times (FR-COMP-036) | reads what another pass printed |
+| `join loops`, `guard in place`, `entry and round` | a function (and its recursion shape) | two loops over one space joined; a write in place guarded by `Apart`; a function that calls itself last, as its entry and its round (16, R12; FR-COMP-036, FR-COMP-047 point 14) | reads what another pass printed; reads a way of writing |
 | `roots`, `keep` | the program | the roots by the kind of build; the program with only what was reached | — |
 | `mode step` | a function, the modes so far | its parameters that must be owned: returned, stored, captured, written in place, or given to an owned parameter | loops |
 | `place counts` | a function, its liveness, the modes | `Inc` and `Dec` by rule 4 of 06: the one home of FR-COMP-002 | is helped by any other stage |
@@ -163,3 +169,6 @@ the atoms of M are `Var`, `Num`, `Real`, `Text`, `Unit`, `Global`, not `V`, `I`,
 - The catalog of optimizations and FR-COMP-011 are part of this stage. `16-optimizations.md` adds
   the passes they need: the line is now `open calls → fuse loops → reach → own`, with `simplify` and
   `specialise` inside `open calls`, `take parts` in `own function`, and one more line in `mode step`.
+- FR-COMP-047 points 14 to 16 are part of this stage too (16, R12 to R15): `as repeat` is
+  `entry and round` and gives one function or two; `own` ends with `known owners`; `round costs`
+  is an operation of M beside `recursion shape`. Their leaves and contracts are in 16 §2.

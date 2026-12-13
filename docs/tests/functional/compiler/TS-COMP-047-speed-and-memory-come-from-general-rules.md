@@ -35,7 +35,7 @@ One program for each row below. Each names `FR-COMP-047` and has the lines `aspe
 | AC-10 | `tests/cases/perf/a_million_*` and `tests/runtime/run-memory-of-texts.sh` (they exist) | as written | each inside its bound of bytes; nothing left by the cases that make and drop |
 | AC-11 | `a_step_on_tensors_costs_the_same_however_it_is_written` (six ways of writing); `a_wide_expression_and_a_long_step_are_one_loop` (40 tensors of two types; 300 statements) | 1 000 and 100 000 rounds | a round of every way within 1.3 times the fastest; the same peak memory at both sizes; a line of `ridgunc steps` for each |
 | AC-12 | `parallel_lines_and_a_parallel_map_run_in_parallel_at_every_size` (pieces of 100 ms: two `\|\|` lines, `\|\|map` over 2, 4, 64); `a_parallel_map_of_small_pieces_is_not_slower` (4 and 100 000 elements) | as written; at least 4 free processors | 1.5 times one call; 1.1 times `map` plus 1 ms; the results of `map`; memory by processor, not by piece |
-| AC-13 | `every_write_to_a_tensor_is_seen_by_every_holder` (one, two, three dimensions; an element, a row, a column, every element) | — | the second name and the caller read the new values; no block reserved |
+| AC-13 | `every_write_to_a_tensor_is_seen_by_every_holder` (one, two, three dimensions; an element, a row, a column, every element) | — | the second name and the caller read the new values; no block reserved by a write whose elements need only their own place |
 
 What the installed compiler (1.1.68) does with these today, checked on 2026-12-13: two `||` lines of
 `fib 36` take 365 ms against 183 ms for one call, and `||map` over 4 elements takes the time of

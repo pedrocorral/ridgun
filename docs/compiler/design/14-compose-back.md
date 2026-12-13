@@ -57,7 +57,7 @@ type Image      = the sections laid out, every symbol with its address
 No knot: the recursion over M is `fold body`; L is walked as a list by `each`.
 ```
 to words                                 beside: each function: layout function · pool of L
-└─ layout function                       line: fold body, node words → with slots L (M.live after)
+└─ layout function                       line: fold body, node words → with slots L (M.live after) → read once L
    └─ node words                         choose on the kind of piece of M
       ├─ Let        rhs words, then the rest
       │  └─ rhs words                    choose on the kind of right-hand side
@@ -84,7 +84,7 @@ write file                               line: link → file bytes
 ## 5. The combiners, as compiled
 ```ridgun
 fn :: layout function MFn Target => LFn
-      layout function f   t      =  fold body (body f) (n kids => node words n kids t) -> with slots f (live after f)
+      layout function f   t      =  fold body (body f) (n kids => node words n kids t) -> with slots f (live after f) -> read once
 
 fn :: rhs words MRhs Int Target => [LStmt]
       rhs words (Make s)   v _ =  make words v s
@@ -117,6 +117,7 @@ fn :: link [Object] Target => Out Image
 | `join block`, `jump words`, `switch words` | a piece of control with the words of its parts | `Block`, `Set` and `Leave`, nested `If` | makes a label from a counter: a label is its place |
 | `return words`, `tail words`, `stop words` | the end of a body | `Return`; `TailTo`, or to itself `Set` of the parameters and `Again`; `Trap` | — |
 | `with slots` | the words of a function, which variables are live together | the function with a slot for each variable, sharing where two are never live together; the size of the frame | counts by hand |
+| `read once` | a function of L | each `Fixed` load in a `Repeat`, from a `Ptr` slot the `Repeat` does not set, before the `Repeat` (16, R14) | moves a load whose slot is set inside; asks the target |
 | `pool of` | the functions | the texts and tables, each named by its number | — |
 | `statement ins` | a statement of L, the target | its instructions, by the `TargetCode`: for a `CallRt`, `put` each operand by the kinds of the entry's row, `call sym`, `take` | holds a value in a register across statements; knows a target by name |
 | `code of`, `object of` | assembled functions, the pool | the `Object` of the program | computes an address |

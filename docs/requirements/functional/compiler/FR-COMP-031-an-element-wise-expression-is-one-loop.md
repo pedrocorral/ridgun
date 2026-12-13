@@ -143,13 +143,13 @@ verified_by: [TS-COMP-031]
     - A name with the letters of a subscript after its last `_` (`r_ij`) is still a name of its own
       when no tensor `r` is in scope, or when a variable `r_ij` exists already (as for a read, point
       1): `r_ij = x_ij xor y_ij` with no `r` binds `r_ij`.
+    - **Deviation of the installed compiler** (1.1.68): with two indexes (`w_ij = w_ij + 5`) the
+      other holders and the caller do not see the write (FR-COMP-010, deviations).
 15. **Errors.** At compile time: tensors of different element types, a tensor of a type that is not
     a number, a `Real` tensor with an `Int` number or with an operator other than `+ - * /`,
     subscripts that do not fit. At run time: tensors whose numbers of elements differ stop the
     program with `runtime error: element-wise expression: the shapes differ`.
 
-    **Deviation of the installed compiler** (1.1.68): with two indexes (`w_ij = w_ij + 5`) the
-    other holders and the caller do not see the write (FR-COMP-010, deviations).
 ## Rationale
 The cryptography of the libraries used tensors as arrays and did every step element by element on
 `Int`, because an operator on tensors was a call that read two tensors and allocated a third, and

@@ -76,7 +76,7 @@ Each row: what is written, what is deleted, the adapter, how the step is known t
 | | |
 |---|---|
 | Write | `mir` (M), `lower`, `match`, `closure`, `own`, `inline`, `simplify`, `specialise`, `loops`, `reach` (the passes and their rules: 16); `lir` (L), `layout`, `repr`; verifiers and dumps of M and L |
-| Runtime | New entries: closures and `apply`; the count operations as `own` uses them; how each built-in takes its parameters, in its row (16, R3). The agent protocol and the tensor helpers as files of the runtime library. The values file generated from `repr` |
+| Runtime | New entries: closures and `apply`; the count operations as `own` uses them; how each built-in takes its parameters, in its row (16, R3). The agent protocol and the tensor helpers as files of the runtime library. The three entries of parallel work (`offer`, `finish`, `nothing on offer`) and `pieces` over them in the runtime library, in place of the choice by length of today (16, R15). The values file generated from `repr` |
 | Adapter A4 | `L → RNativeProg`: each `CallRt` becomes the old instruction of that entry, structured control becomes labels. The old encoders keep working unchanged |
 | Delete | `compiler.ridgun`, `moves.ridgun`, `fuse/lower.ridgun` and the rest of `fuse/parse.ridgun`, the lowering half of `cpuops.ridgun`, A3 |
 | Closed when | The comparison run is clean; the verifier of M (each owned value freed once on each path) passes on every function of the suites and of the compiler; the traces of FR-COMP-002 AC2 pass |

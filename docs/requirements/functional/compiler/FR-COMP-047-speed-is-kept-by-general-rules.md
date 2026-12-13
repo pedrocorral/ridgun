@@ -75,9 +75,10 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
       stop is written (a guard, an earlier clause, an alternative), new names or writes in place.
     - No number ends it silently: not a count of tensors in one expression, not a count of
       statements, not a count of element types.
-    - When a round cannot be run that way, the reason is one the program has (it reads what
-      another round writes, it calls what acts), and `ridgunc steps` says it for every such
-      function, with what to change. A function that gets no line does not exist.
+    - When a round pays more, the reason is one the program has: its own call is not its last
+      act; it calls a function that cannot be opened or is not known; it reads at other places
+      the tensor it replaces. `ridgunc steps` says it for every function that calls itself, with
+      what to change. A function that gets no line does not exist.
     - FR-COMP-031 and FR-COMP-036 state which functions the installed compiler takes. Their lists
       of forms taken and not taken are the floor; this point is the rule.
 15. **Parallel work runs in parallel, at every size.** `||` lines, `||map` and `||filter` put
@@ -91,7 +92,9 @@ nothing else (the design: `docs/compiler/design/16-optimizations.md`).
       of pieces.
 16. **Every write to a tensor writes the tensor.** A write of one element, of a row, of a column
     and of every element (`a_i = e`, `w_ij = e`, any number of indexes) changes the tensor
-    itself, for every holder and for the caller, and reserves no block (FR-COMP-002 point 7).
+    itself, for every holder and for the caller (FR-COMP-002 point 7). It reserves no block when
+    each element written needs only the elements of its own place; when the right side reads
+    the tensor at other places, the value is made once, then written (FR-COMP-031 point 16).
     The number of indexes changes neither who sees the write nor what it costs.
 
 ## Rationale
@@ -126,8 +129,8 @@ the data cannot be broken by a later pass.
    literals of 8 000 and 32 000 elements, when they are compiled, then the time grows by less than a
    factor of five for four times the size; and the self-build's time and peak memory are not above
    the installed compiler's.
-9. **AC-9 (growth)**: given the gate, when it runs, then each of points 1 to 7 and 14 to 16 has a case at two sizes
-   that names this requirement.
+9. **AC-9 (growth)**: given the gate, when it runs, then each of points 1 to 7 and 14 to 16 has a
+   case at two sizes that names this requirement.
 10. **AC-10 (memory)**: given the cases that keep a million texts, lists, tuples and records
     (`tests/cases/perf/a_million_*`, `tests/runtime/run-memory-of-texts.sh`), when they run, then
     each stays inside its bound of bytes, and the cases that make and drop values leave nothing.
@@ -148,7 +151,8 @@ the data cannot be broken by a later pass.
 13. **AC-13 (every write is seen)**: given a tensor of one, two and three dimensions with a
     second name and given to a function, when the function writes one element, a row, a column
     and every element (with one, two and three indexes), then the second name and the caller
-    read the new values, and no block is reserved by the write.
+    read the new values, and no block is reserved by a write whose elements need only their
+    own place.
 
 ## Out of scope
 How each rule is obtained (the design), and the form of a word in memory, which this requirement

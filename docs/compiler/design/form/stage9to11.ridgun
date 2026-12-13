@@ -50,6 +50,8 @@ fn :: return words Int => [LStmt]
       return words v   =  [Return v]
 fn :: with slots [LStmt] MFn [Int] => LFn
       with slots ss      f   live  =  LFn (sym f) 0 ss
+fn :: read once LFn => LFn
+      read once f   =  f
 fn :: pool of [MFn] => Pool
       pool of _     =  Pool []
 
@@ -89,7 +91,7 @@ fn :: to words [MFn] Target => Words
         Words fns pool
 
 fn :: layout function MFn Target => LFn
-      layout function f   t      =  fold body (body f) (n kids => node words n kids t) -> with slots f (live after f)
+      layout function f   t      =  fold body (body f) (n kids => node words n kids t) -> with slots f (live after f) -> read once
 
 fn :: node words MBody [[LStmt]] Target => [LStmt]
       node words (Let v rhs _)  kids t =  flat ([rhs words rhs v t] :: kids)

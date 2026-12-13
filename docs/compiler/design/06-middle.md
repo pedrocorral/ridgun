@@ -2,7 +2,7 @@
 id: DESIGN-COMP-06
 title: The middle — the typed tree to functions in normal form, ownership, loops, inlining
 status: accepted
-related: [ADR-0047, ADR-0009, FR-COMP-002, FR-COMP-009, FR-COMP-031, FR-COMP-034, FR-COMP-035, FR-COMP-036, FR-COMP-037, ADR-0021, ADR-0041]
+related: [ADR-0047, ADR-0009, FR-COMP-001, FR-COMP-002, FR-COMP-009, FR-COMP-031, FR-COMP-034, FR-COMP-035, FR-COMP-036, FR-COMP-037, FR-COMP-047, ADR-0021, ADR-0041]
 read_when: Before writing or changing the lowering, how patterns become tests, how a function value is called, where a value is copied or freed, how loops are fused, or what is inlined.
 ---
 # 06 — Stages 7 and 8: lower and optimise
@@ -68,8 +68,9 @@ sp 2` as "is a closure"; `__rg_rest__`; the hand lists for arity 0, 1, 2, 3, ≥
   them (`agent new`, `send`, `ask`, `receive`, `stop`) with the step function as a closure. What crosses is copied as ADR-0041 says, by the type of the value.
 - Whether a step may run on the caller's thread is decided by the mark `waits` of the step function.
 - `Par binds result`: order the binds by their dependencies; each group of independent binds is one
-  runtime call that takes closures and gives their results (FR-COMP-001, FR-COMP-003). Whether a group
-  is worth a thread is one function of the facts; both answers give the same values (rule A7).
+  runtime call that takes closures and gives their results (FR-COMP-001, FR-COMP-003). No function
+  decides whether a group is worth a thread: its lines are offered, and a free worker takes them
+  (16, R15). `||map` and `||filter` are the same rule.
 - `Scope kind arg body` (`with timeout`, `with region`): enter, body, leave on every way out; the ways
   out are the `Ret`s and `Jump`s of the body, found by the fold.
 
@@ -80,8 +81,9 @@ operation: stage 8 does. It runs no optimisation and no reachability.
 
 ## Stage 8 — optimise (`middle/opt/…`): M to M, one pass each
 Order: `open calls` (`inline`, `simplify`, `specialise`, until nothing changes), `loops`, `reach`,
-`own`. `own` is last because it is the only one that counts uses. `simplify`, `specialise` and what
-the catalog of optimizations asks of `own` and of the back end are in `16-optimizations.md`.
+`own`. `own` is last because it is the only one that counts uses; it ends with `known owners` (16,
+R13). `simplify`, `specialise` and what the catalog of optimizations asks of `own` and of the back
+end are in `16-optimizations.md`.
 
 ### Ownership (`own`) — the one home of FR-COMP-002
 Every clone, move, borrow, drop and in-place reuse of the program is written here. The method is
@@ -95,6 +97,7 @@ reference counting placed by liveness, with borrowed parameters and reuse (Ullri
    passes it to an owned parameter, writes it in place, or when a tail call gives it a variable the
    caller owns (16, R2). A tensor write does not make it owned (16, R5). Functions that can be called through a
    closure, and exported ones, take everything owned (one calling rule for unknown callers).
+   An owned parameter that every call gives a variable with one owner is `sole` (16, R13).
 3. **Liveness.** One backward fold over the body gives, for each point, the variables used later.
    `Join` bodies are not recursive, so one pass is exact.
 4. **Write the operations.**
@@ -108,7 +111,9 @@ reference counting placed by liveness, with borrowed parameters and reuse (Ullri
    the runtime writes in place when `x` is the only owner, else allocates. A write of a `mut` field
    (FR-COMP-037) is the same rule: the write takes its target owned. A tensor is written through (16,
    R5). The parts of a value at its last use are taken (16, R4). A built-in says how it takes each
-   parameter in its row (16, R3).
+   parameter in its row (16, R3). A loop that is the last use of a tensor takes its block by the
+   same rule (`Renew`). `Reuse`, `Renew` and `Unpack` say `Sole` where the build knows the one
+   owner, and `Asked` where the runtime must look (16, R13).
 6. **Cancel.** An `Inc x` and a `Dec x` with nothing between them that can free `x` are removed.
 What FR-COMP-002 calls RMM1 (no counter touched when the flow is known) is the result of steps 2, 4
 and 6 on such code; RMM2 is what remains. It is one algorithm, not two sets of mechanisms.
@@ -130,11 +135,13 @@ A fused loop is a value, never a text:
 type MLoop = space: [MAtom]                    -- the size of each index
            , reads: [(MAtom, [Int])]           -- a tensor and which indices of the space it uses
            , body: [(MVar, ScalarOp, [MAtom])] -- scalar steps, each defined once
-           , out: MOut                         -- Fresh kind [Int] | Into MAtom [Int] | Fold ReduceOp
+           , out: MOut                         -- Fresh kind [Int] | Renew Owner MAtom | Into MAtom [Int] | Fold ReduceOp
            , kinds: element kind of each read and of the result, from the types
 ```
 - **Made** by the lowering from `Each` of T: the checker already found the index space and typed the
-  scalar body. Recognition happens once, on types.
+  scalar body. Recognition happens once, on types. `reads` and `body` are lists of any length: no
+  number of tensors or of statements ends a loop. `out` is `Into t` when the statement has a left
+  side with indexes, for any number of them: the tensor itself, never a new one (16, R5).
 - **One table of scalar operations** (`ScalarOp`: what it takes, what it gives for each element kind).
   The verifier, the kind rules, the printer and each back end fold over it. Nobody restates it.
 - **Joining.** Two `Loop`s in a row over the same space, where the second reads what the first makes
@@ -143,13 +150,18 @@ type MLoop = space: [MAtom]                    -- the size of each index
   of any result is written.
 - **Writing in place.** A loop whose `out` is `Into t` and that reads `t` at other indices, or reads
   another tensor that may be the same memory, is legal only if they are apart. That is asked at run
-  time once (`Prim Apart`), with the loops as written on the other branch: a `Switch` in M.
+  time once (`Prim Apart`), with the loops as written on the other branch: a `Switch` in M. On that
+  branch the value is made in a block of its own and then written into `t`, so `t` is the same
+  tensor on both. `Apart` of a tensor with one owner is known at build time (16, R13).
 - **Repeat** (FR-COMP-036). One analysis, `recursion shape`, answers for a function that calls itself:
   for each parameter, is it a *counter* (changed by a constant toward a stop the first clauses give),
   a *state* (replaced by a result of the body), or the *same*; and how many times the body runs, when
-  that is a formula. Three users read its answer: the tail call that becomes a jump, the loop done
-  `n` times, the loop of a processor operation. It reads the structure of M, never statements that
-  another pass printed.
+  that is a formula. Three users read its answer: the tail call that becomes a jump, the entry and
+  the round of a function that calls itself last (16, R12), the loop of a processor operation. It
+  reads the structure of M, never statements that another pass printed. A function needs no count
+  to be an entry and a round, and M has no way of writing: the place of the counter and the form of
+  the stop are not there to be read. What a round pays beyond its work is the value `round costs`
+  (16), which the driver prints for `ridgunc steps`.
 
 ### Processor operations and `idem`
 - `arch ::` (FR-COMP-034): the variants are parts of one symbol (03). A call of the operation is a
@@ -171,7 +183,9 @@ Checked after each pass in the test build: each variable defined once and before
 `TailCall`, `Jump` or `Stop`; after `own`, on every path each owned counted variable is given away or
 `Dec`'d exactly once. The last check finds a leak or a double free at build time, at the function
 that has it. In every pass: no `Let v (Call …)` is followed by `Ret v`; it is a `TailCall` (16, R1).
+After `known owners`: every `Sole` has one owner on every path (16, R13).
 
 ## Cost
-Lowering and each pass are linear in the size of M, except the two fixed points (parameter modes,
-inlining order), which run over the components of the call graph computed once.
+Lowering and each pass are linear in the size of M, except the fixed points (parameter modes,
+inlining order, fresh results, sole parameters), which run over the components of the call graph
+computed once.

@@ -61,7 +61,7 @@ written, it is looked for here; a problem that is not here and occurs in two pla
 | The trie of templates and `readings` | Which names fit a row of items | Every tier of a scope, every module alias; expressions and patterns alike (10) |
 | The matrix of patterns: `specialise`, `default` (Maranget) | Which values a set of rows covers | The cover check (12) and the decision trees of lowering (13) |
 | `value parts` of a node of N and T | Which parts give the value of a node | What is wanted of a branch (11); the last position of a body (13) |
-| `live after` and `recursion shape` of M | Which variables are used later; how a function that calls itself runs | Ownership (13) and the slots of a frame (14); a counted loop (13), the jump of a tail call (14) and which function parameters get a copy (16) |
+| `live after` and `recursion shape` of M | Which variables are used later; how a function that calls itself runs | Ownership (13) and the slots of a frame (14); the entry and the round of a function that calls itself last (16, R12), the jump of a tail call (14) and which function parameters get a copy (16) |
 | `linear` of L | Structured control as labels and jumps | x86-64, ARM64 and LLVM (14); wasm reads L as it is |
 | The tables, one row for each key (01 D6) | A fact about an operator, a built-in, a runtime entry, a target | Every stage asks the row; none tests the name |
 | `common/repr` | How a value lies in memory | Lowering (06), layout and selection (07) |

@@ -29,7 +29,7 @@ all of this with the skill `core-compiler-stone`.
 | `14-compose-back.md` | Stages 9, 10 and 11 composed: words by kind, one selector for every machine, one object, one link (accepted) | Writing the back end; adding a target |
 | `15-compose-front.md` | Stages 1, 2 and 3 composed: the lexer's loop, the off-side fold, the grammar as rules over a cursor, the table of symbols and the tiers (accepted) | Writing the lexer, the layout, the parser or the declarations |
 | `form/` | The joining of every stage in Ridgun over empty leaves, one file for each of the documents 10 to 15, and `compose.ridgun`, the general parts of joining. Each builds with `ridgunc check` | Before writing the real `compose.ridgun` of a stage: start from its file here |
-| `16-optimizations.md` | The catalog of optimizations and FR-COMP-011 as general rules: tail calls, modes, parts taken, tensors written through, `simplify`, `specialise`, the calling rule; where each `OPT` lives (accepted) | Writing a pass of stage 8, the ownership pass or the LLVM generator |
+| `16-optimizations.md` | The catalog of optimizations and FR-COMP-011 as general rules: tail calls, modes, parts taken, tensors written through, `simplify`, `specialise`, the calling rule; where each `OPT` lives. FR-COMP-047 points 14 to 16: the entry and the round of a function that calls itself, one owner known at build time, parallel pieces offered, what a round pays (accepted) | Writing a pass of stage 8, the ownership pass, the LLVM generator or the parallel part of the runtime |
 
 No point is open: the decisions are in `08-migration.md` and at the end of each of `10` to `15`.
 

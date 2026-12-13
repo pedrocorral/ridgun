@@ -2,8 +2,8 @@
 id: DESIGN-COMP-16
 title: The optimizations of the catalog as general rules of the design
 status: accepted
-related: [ADR-0047, ADR-0048, FR-COMP-047, FR-COMP-002, FR-COMP-004, FR-COMP-010, FR-COMP-011, FR-COMP-031, FR-COMP-036, DESIGN-COMP-STONE, DESIGN-COMP-03, DESIGN-COMP-06, DESIGN-COMP-07, DESIGN-COMP-13, DESIGN-COMP-14]
-read_when: Before writing any pass of stage 8, the ownership pass, the calling rule or the LLVM generator; before saying that a change keeps the speed and the memory of today.
+related: [ADR-0047, ADR-0048, FR-COMP-047, FR-COMP-001, FR-COMP-002, FR-COMP-004, FR-COMP-010, FR-COMP-011, FR-COMP-031, FR-COMP-036, DESIGN-COMP-STONE, DESIGN-COMP-03, DESIGN-COMP-06, DESIGN-COMP-07, DESIGN-COMP-13, DESIGN-COMP-14]
+read_when: Before writing any pass of stage 8, the ownership pass, the calling rule, the LLVM generator or the parallel part of the runtime; before saying that a change keeps the speed and the memory of today.
 ---
 # 16 — The optimizations of the catalog as general rules
 
@@ -47,6 +47,11 @@ specialisation"). It holds for every record, constructor, tuple and list, for ev
 So a write of a tensor takes its target **borrowed**; it never copies, and it does not make the
 parameter owned. `Reuse` is for values; it does not apply to a tensor write. (06 said "the write
 takes its target owned": that would copy when the caller still holds the tensor.)
+This is every write: one element, a row, a column, and every element with any number of indexes
+(a loop whose `out` is `Into t`, 06). `Into` names the tensor itself, and M has no form that gives
+the written name another tensor: a write that some holder does not see cannot be written. When the
+loop reads `t` at other places, the value is made in a block of its own, then written into `t`; the
+block lives for that statement (FR-COMP-031 point 16, FR-COMP-047 point 16).
 
 **R6. `simplify`: identities of M, each true for every program.**
 - A `Part k` of a value built in view is the atom it was built with. A `Switch` on such a value is
@@ -62,6 +67,9 @@ callee only applies or hands on unchanged to itself (`same`, by `recursion shape
 call of a copy of the callee made for that function. In the copy the parameter is the function, and
 what the closure had captured are parameters. There is one copy for each pair (callee, function),
 shared by every call. Only `same` parameters are copied for, so the copies are finite.
+A closure that the callee builds, and that hands the parameter back to the callee unchanged, counts
+as the callee. So a function that calls itself from a lambda is this rule too; the pieces of
+parallel work (R15) are the first such.
 `map`, `filter`, `fold`, the tensor maps and every function the user writes with a function
 parameter are this one rule. They are Ridgun code of the runtime library; no stage knows their names.
 
@@ -86,6 +94,114 @@ Given a concatenation that nothing else uses, `simplify` hands the pieces to the
 concatenation is never built. What an entry remembers between calls (the first block of a hash) is
 inside the entry.
 
+**R12. A function that calls itself last is an entry and a round.** When every call a function makes
+of itself is a tail call, `entry and round` writes it as two functions with one body. Callers
+outside call the *entry*; its self calls go to the *round*; the self calls of the round go to
+itself, and are `Again` (R1). It does so when `recursion shape` shows something to gain: a parameter
+that each round replaces by a value the body makes, or a `Let` that cannot change. Two facts then
+hold of the round, by rules the design already has:
+- Its callers are the entry and itself, so each parameter has the mode that those calls give (R13).
+- A `Let` that every round reaches, whose operands are `same` parameters or constants, and whose
+  right side cannot act, stop or reserve (a size, two shapes compared, `Apart`), is a parameter of
+  the round: the entry computed it on its own way to the call. Where the path to the self call has
+  tested it (the call lies in an arm of a `Switch` on it), the round holds its value and the test
+  is not made again (R6).
+
+A round needs no count known before the first time: a stop that reads the state is a round like one
+that counts. And M has no "way of writing": a guard, an earlier clause and an alternative are one
+`Switch` (06, `match`), and `recursion shape` gives the part of each parameter from what the call
+puts in its place. Where the counter stands and how the stop is written are not data that a pass
+can read (FR-COMP-047 point 14).
+
+**R13. One owner is known at build time where it can be.** `Reuse`, `Unpack` and `Renew` (below)
+carry `Owner = Sole | Asked`. `Asked` tests the count at run time. `Sole` is the write in place with
+no test. After `own function`, `known owners` marks `Sole` each one whose variable has one owner on
+every path: it was made there (a `Make`, a `Fresh` loop, a `Reuse`, a `Renew`, a call whose result
+is fresh), or it is a sole parameter, and no `Inc` of it lies between. Two tables say the rest. Each
+is a fixed point over the components of the call graph that only loses rows (01 A4):
+- *fresh results*, callees first: the result of a function is fresh when every `Ret` gives a
+  variable made in its body with one owner.
+- *sole parameters*, callers first: an owned parameter is sole when every call gives it a variable
+  with one owner, at its last use. A function reached through a closure, and an exported one, have
+  none.
+
+`Apart x y`, with `x` sole and `y` another variable, is true: a `Switch` on it is its arm (R6). The
+verifier of M checks every `Sole` against these sentences. This is law V: the program does not ask
+at run time what the build knew. A fresh result is also said to LLVM (R9).
+
+A loop takes the block of a tensor at its last use. `MOut` gains `Renew Owner x`: the block of `x`
+when `x` has one owner, else a new one. `reuse` writes it by the rule it has for `Make`: a `Loop`
+whose `out` is `Fresh`, followed by the `Dec` of a tensor `x` of its element kind and space that
+the loop reads only at the places it writes, takes `x`. So a round written with new names
+(`a1 = a_i + b_i`, then the call with `a1`) and a round written in place (`a_i = a_i + b_i`) are the
+same loop: in the round `a` is sole (R12), and `Renew Sole a` is the write into `a`. The entry
+reserves one block for each such tensor, once for the whole run: the caller still holds its own.
+
+**R14. What cannot change is read once, on every target.** `read once` is the last step of layout
+(07, stage 9). A `Fixed` load (R9) inside a `Repeat`, from a slot of kind `Ptr` that the `Repeat`
+does not set, stands before the `Repeat`. It is one pass of L, the same for every target; LLVM is
+told the same fact (R9). With R12, a tensor that a round does not replace is such a slot: its
+address, its size and its rank are read before the first round.
+
+**R15. Parallel pieces are offered, never guessed.** `||` lines, `||map` and `||filter` are one
+thing: the pieces `lo` to `hi` of a range, each done once, each result in the place of its index.
+The lines of a group are the pieces of a range of their number; the elements of a list are the
+pieces of `||map`. The rule is Ridgun of the runtime library (as the protocol of agents is, 06):
+```ridgun
+fn :: pieces Int Int (Int => ()) => ()
+      pieces lo  hi  piece       =
+        | hi - lo < 1                      => ()
+        | hi - lo > 1 and nothing on offer => halves lo ((lo + hi) / 2) hi piece
+        | otherwise                        =>
+          piece lo
+          pieces (lo + 1) hi piece
+
+fn :: halves Int Int Int (Int => ()) => ()
+      halves lo  mid hi  piece       =
+        offer (=> pieces mid hi piece) -> upper
+        pieces lo mid piece
+        finish upper
+```
+It rests on three entries of the runtime, and on nothing else:
+| Entry | Takes | Gives | Never |
+|---|---|---|---|
+| `offer` | a function of no parameters | its handle; the function now lies where a free worker can take it. It wakes one worker, and only when one sleeps | runs it; waits |
+| `finish` | a handle | when no worker took the function: runs it here. Else: does other offered work until the worker that took it is done | sleeps while work is on offer |
+| `nothing on offer` | — | whether this worker has no function on offer: one word of the worker, read inline | asks another worker |
+
+Before each piece, a worker that has two or more left and nothing on offer offers the upper half and
+keeps the lower. So **a worker with more than one piece left always has work on offer**, and a free
+worker takes it without waiting for anyone. The method is lazy binary splitting (Tzannes and others,
+2010) over the deque of Chase and Lev (2005); the bound on the time is that of work stealing
+(Blumofe and Leiserson, 1999). What follows:
+- *Pieces that cost.* `n` pieces on `n` free workers: every offer is taken at once. The time is
+  that of one piece and of at most ⌈log2 n⌉ hand-overs, for every `n` from 2 up.
+- *Pieces that cost little.* A piece pays one word read. A range that nobody helps with makes at
+  most ⌈log2 n⌉ offers in all, each one closure. With R7 the piece is called directly in a copy of
+  `pieces`, as in `map`.
+- *Results.* Each piece writes its own place in one block made for the range (an entry makes the
+  block, one writes a place, one gives it as the list or the tuple). The order is that of the
+  indexes: the order of the sequential form.
+- *Memory.* The block of the results, which the sequential form needs too; and for each worker its
+  stack and its offers. It grows with the workers, not with the pieces.
+- *Workers.* One for each processor the process may use. A worker is started when work is first
+  offered and no started worker is free. A program that offers nothing starts none.
+
+No function decides, at build time or at run time, whether a group or a list is "worth a thread":
+there is no length and no guess (law IV; today a list under a certain length runs on one worker).
+`offer` is the row of the registry that hands a function to a thread (03 §2): the check of safety
+between threads reads that flag (12).
+
+**What a round pays is a value: `round costs`.** An operation of M, beside `recursion shape`. For
+each function that calls itself, in the M that `optimise` gives, it gives the list of what a round
+pays beyond its own work, each with its node:
+`RoundCost = NotLast | Calls Sym | Applies | Reserves MVar | Asks MVar` — the self call is not the
+last act; a call of a function that was not opened; an `Apply` of a function not known; a block
+reserved (a `Make` or a `Fresh` loop that took no block); an owner asked at run time. An empty list
+is "one loop". The driver prints it for `ridgunc steps`, with what to change for each; no stage
+prints. So every function that calls itself has a line, and the reason given is one the program
+has (FR-COMP-047 point 14).
+
 ## 2. Where stage 8 changes
 ```ridgun
 fn :: optimise Program => Program
@@ -96,8 +212,26 @@ fn :: open calls Program => Program
 
 fn :: own function MFn Modes => MFn
       own function f   m     =  live after f -> (live => place counts f live m) -> take parts -> reuse -> cancel
+
+fn :: fuse function MFn => [MFn]
+      fuse function f   =  f -> join loops -> guard in place -> (g => entry and round g (recursion shape g))
+
+fn :: own Program => Program
+      own p       =  modes p -> (m => functions p each (f => own function f m)) -> Program -> known owners
+
+fn :: known owners Program => Program
+      known owners p       =  owners p -> (o => functions p each (f => unasked f o)) -> Program
+
+fn :: owners Program => Owners
+      owners p       =  calls of p -> components -> (comps => fresh results comps p -> sole parameters comps)
+
+fn :: round costs Program => [[Cost]]
+      round costs p       =  functions p each costs of a round
 ```
-`form/stage8.ridgun` holds these with `simplify` and `specialise`, over empty leaves, and builds.
+`fresh results` and `sole parameters` are `settle over` (09) with `fresh step` and `sole step`; the
+second takes the components callers first (the order of `common/graph`, turned). `form/stage8.ridgun` holds these with `simplify` and
+`specialise`, over empty leaves, and builds; `form/stage9to11.ridgun` holds `read once` at the end
+of `layout function`.
 | Leaf | Takes | Gives | Never |
 |---|---|---|---|
 | `known values`, `rebuilt values`, `unused values` | a function | the identities of R6, R11 | reads the name of a function; changes what the program gives |
@@ -106,6 +240,12 @@ fn :: own function MFn Modes => MFn
 | `calls left` | the program | the number of `Apply`s and of such calls | — |
 | `take parts` | a function with its counts | `Unpack` by R4 | changes a value that has two owners |
 | `mode step` (changed) | a function, the modes so far | as in 13, and the line of R2 | — |
+| `entry and round` (in place of `as repeat`) | a function, its recursion shape | the function; or, when every self call is last and the shape shows a gain, its entry and its round by R12 | reads a way of writing; needs a count |
+| `reuse` (changed) | a function | as in 13, and a `Fresh` loop before the `Dec` of a tensor it reads only where it writes, as `Renew` (R13) | takes a tensor the loop reads at other places |
+| `fresh step`, `sole step` | a function, the two tables so far | the tables without the result that is not fresh, and without the parameters of the functions it calls that it gives a variable not known to have one owner | adds a row |
+| `unasked` | a function, the two tables | each `Reuse`, `Unpack` and `Renew` of a variable with one owner on every path marked `Sole`; `Apart` of such a variable and another as true | marks one that an `Inc` precedes |
+| `costs of a round` | a function that calls itself, after `optimise` | its `RoundCost`s, each with its node | prints; changes the function |
+| `read once` (stage 9) | a function of L | each `Fixed` load in a `Repeat`, from a `Ptr` slot the `Repeat` does not set, before the `Repeat` (R14) | moves a load whose slot is set inside |
 
 ## 3. Every entry of the catalog and its home
 | Catalog | Is the result of | Home |
@@ -139,6 +279,14 @@ fn :: own function MFn Modes => MFn
 | Contract 3: tensors written in place | R5 | R5 |
 | Contract 4: closures and specialisation | R7 passes what was captured as parameters | R7 |
 
+The points of FR-COMP-047 that the catalog does not have:
+| Point | Is the result of | Home |
+|---|---|---|
+| 14: work on tensors repeated by a function is one loop, however written | R1 (no call); M has no way of writing, and R12 (nothing that cannot change is done twice); R13 (`Renew`: no block, no owner asked); R14 (no tensor opened again); `MLoop` holds its reads and its steps as lists of any length, and a target short of registers uses slots (R8) | 06 loops, R12, R13, R14 |
+| 14: `ridgunc steps` has a line for every function that calls itself | `round costs` | M |
+| 15: parallel work runs in parallel at every size, and is never slower for small pieces | R15; R7 (the piece is called directly) | the runtime library, R15 |
+| 16: every write to a tensor writes the tensor | R5: `Into` is the tensor, with any number of indexes | 06 loops, R5 |
+
 ## 4. How it is known to hold
 - The acceptance tests of FR-COMP-011 and the cases under `tests/cases/perf/` are the tests of the
   pass named in §3. A pass is not done while one of them is slower or larger than today.
@@ -150,9 +298,16 @@ fn :: own function MFn Modes => MFn
 - The compiler is under the same rule: each stage grows by at most `n log n` in its input (the
   `Cost` section of each of 04 to 07), and the self-build is not slower or larger (FR-COMP-047
   point 11).
+- FR-COMP-047 AC-11 to AC-13 are the tests of R12 to R15 and of R5: six ways of writing one round,
+  parallel pieces that cost and that do not, a write with one, two and three indexes.
 - The catalog's last rule stays a rule of work: every run has a limit of memory and of time.
 
 ## 5. What is not shown yet
 The rules are reasoned from the catalog, the requirement and the papers named; no leaf is written.
 R7 is the largest: its bound (only `same` parameters) is the reason it ends, and the first test of
 its leaf is a function that changes the function it hands on, which must get no copy.
+R12 to R15 are reasoned from FR-COMP-047 points 14 to 16 and from the papers named. Their joining
+builds (`form/`), and `pieces` over stand-ins of its three entries does each piece once, in order.
+Nothing else of them is run: the bounds of R15 are those of the papers, and the runtime of today
+has none of the three entries. The first test of `unasked` is a variable with an `Inc` on one path
+only, which must stay `Asked`; of `entry and round`, a function whose stop reads the state.

@@ -141,8 +141,9 @@ type MRhs  = Use MAtom | Call MCallee [MAtom] | Prim PrimOp [MAtom]
            | Make Sym [MAtom] | Part Int MAtom      -- build a constructor value, read part k
            | Closure Sym [MAtom] | Apply MAtom [MAtom]
            | Loop MLoop                             -- a fused loop: indices, reads, scalar body, writes
-           | Inc MAtom | Dec MAtom | Reuse MAtom Sym [MAtom]         -- written by stage 8 only
-           | Unpack MAtom [MVar]                                    -- the parts of a value at its last use (16, R4)
+           | Inc MAtom | Dec MAtom | Reuse Owner MAtom Sym [MAtom]   -- written by stage 8 only
+           | Unpack Owner MAtom [MVar]                              -- the parts of a value at its last use (16, R4)
+type Owner = Sole | Asked                           -- one owner known by the build, or asked at run time (16, R13)
 type MAtom = Var MVar | Num Int | Real Real | Text TextId | Unit | Global Sym   -- a constructor cannot have a name of one capital letter
 ```
 - Every variable is defined once; every operand is an atom; control is `Switch`, `Join`, `Jump`.

@@ -41,6 +41,9 @@ and the build fails when an entry the compiler names is not exported.
 | `Inc`, `Dec`, `Reuse` | `CallRt` of their entries, or the two-word inline form when `repr` says the count is at a fixed offset |
 | `Loop` | a `Repeat` nest with scalar statements (targets that compile loops), or a call of the runtime's loop interpreter with the loop in its wire form, written by one function `loop wire` (targets that do not). The choice is a column of the target's row |
 | a text or a table | an entry of the constant pool, named by a number; its address is a symbol |
+The last step of layout is `read once`: a `Fixed` load inside a `Repeat`, from a slot of kind `Ptr`
+that the `Repeat` does not set, stands before the `Repeat` (16, R14). It is the same for every
+target.
 The verifier of L: every `Leave`/`Again` names an enclosing label; every slot is set before it is
 read on every path; every `CallRt` has the operands of its row.
 
