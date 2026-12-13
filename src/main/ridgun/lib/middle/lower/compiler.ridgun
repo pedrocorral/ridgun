@@ -1772,13 +1772,27 @@ fn :: move computed back [RExpr] RMoveAt RFnFacts => [RExpr] RMoveAt
             moved, at_a = move own a at_rest fam
             ([moved] :: rest, at_a)
 
+-- The expressions of a list, the last first, each a mention that takes its value (`move own`).
+fn :: move owns back [RExpr] RMoveAt RFnFacts => [RExpr] RMoveAt
+      move owns back [] at _ =  ([], at)
+      move owns back (e:es) at fam =
+        rest, at_rest = move owns back es at fam
+        moved, at_e = move own e at_rest fam
+        ([moved] :: rest, at_e)
+
 -- A plain local moves when it is a candidate the whole call names once (`all`: what follows the
 -- call, the callee, the locals a borrowing callee reads, every argument): no other argument names
--- it and nothing after reads it. One in a borrowed position is read in place while the call runs.
+-- it and nothing after reads it. One in a borrowed position is counted twice in `all`, as an
+-- argument and as read while the call runs: it moves when it is named once without that read.
+-- The call still reads it in place, and drops its slot when it returns (`borrow moved local`,
+-- `borrow drop ins`). Kept to the end of the clause, a value the callee made from its parts had a
+-- second holder while the rest of the expression ran, and a `::` on a list in it copied the list
+-- (FINDINGS B39).
 fn :: move plain [RExpr] Int Int RMoveAt RMoveAt => [RExpr]
       move plain [] _ _ _ _ =  []
       move plain (a:as) mask i at all =
         moved =  a ->
+          | EVar u and borrow bit mask i and name set has (move locals at) u and move alone gives u (move unnote all [EVar u]) => EForm FMove [EVar u]
           | EVar u and borrow bit mask i and name set has (move locals at) u => EVar u
           | EVar u and move alone gives u all => EForm FMove [EVar u]
           | otherwise => a
@@ -1833,6 +1847,15 @@ fn :: move expr RExpr RMoveAt RFnFacts => RExpr RMoveAt
       move expr (ETuple elems) at fam =
         moved, at_elems = move items elems 0 [] at fam
         (ETuple moved, at_elems)
+      -- `r with f = v`: the record, then each value (`lower record updates`). A record that is a name
+      -- read nowhere after is given to the update, which writes its fields in place (`__rg_rt_adt_set`
+      -- with one holder); up to 1.1.68.34 it was cloned, the update copied it, and the old record
+      -- kept every field until the end of the clause, so a list in it was copied at its next growth
+      -- (FINDINGS B39). Each value is stored in the record: a mention that takes it.
+      move expr (EForm FRecordUpdate (base:pairs)) at fam =
+        moved_pairs, at_pairs = move owns back pairs at fam
+        moved_base, at_base = move own base at_pairs fam
+        (EForm FRecordUpdate ([moved_base] :: moved_pairs), at_base)
       move expr e at _ =  (e, move after at [e])
 
 fn :: move bump (KeyMap String Int) String => KeyMap String Int
@@ -3327,10 +3350,21 @@ fn :: borrow local arg RExpr (KeyMap String Bool) => Bool
       borrow local arg (EVar v) bound_locals = (name set has bound_locals v)
       borrow local arg _ _ = False
 
+-- A local the moves give away at this call (`#move v`, OPT-023): read in place like any local, and
+-- its own slot dropped when the call returns (`borrow drop ins`), so the value the callee made from
+-- its parts is their one holder for the rest of the expression (FINDINGS B39).
+fn :: borrow moved local RExpr (KeyMap String Bool) => Bool
+      borrow moved local (EForm FMove ((EVar v):[])) bound_locals =  name set has bound_locals v
+      borrow moved local _ _ =  False
+
+-- A borrowed argument read from the slot of its local, with no copy.
+fn :: borrow in place RExpr (KeyMap String Bool) => Bool
+      borrow in place e bound_locals =  (borrow local arg e bound_locals) or (borrow moved local e bound_locals)
+
 fn :: lower borrow args RNativeEnv [RExpr] Int (KeyMap String Bool) Int Int RNativeCode => RNativeCode
       lower borrow args _ [] _ _ _ _ st = st
       lower borrow args env (e:es) mask bound_locals sp idx st =
-        | (borrow bit mask idx) and (borrow local arg e bound_locals) =>
+        | (borrow bit mask idx) and (borrow in place e bound_locals) =>
           lower borrow args env es mask bound_locals sp (idx + 1) st
         | otherwise =>
           cur_slot = sp + idx
@@ -3340,24 +3374,28 @@ fn :: lower borrow args RNativeEnv [RExpr] Int (KeyMap String Bool) Int Int RNat
 
 fn :: borrow var slot RNativeEnv RExpr => Int
       borrow var slot env (EVar v) = env var slot env v
+      borrow var slot env (EForm FMove ((EVar v):[])) = env var slot env v
       borrow var slot _ _ = 0
 
 fn :: borrow fixup ins RNativeEnv [RExpr] Int (KeyMap String Bool) Int Int Int [RNativeInstr] => [RNativeInstr]
       borrow fixup ins _ [] _ _ _ _ _ acc = acc
       borrow fixup ins env (e:es) mask bound_locals sp count idx acc =
         | not (borrow bit mask idx) => borrow fixup ins env es mask bound_locals sp count (idx + 1) acc
-        | borrow local arg e bound_locals =>
+        | borrow in place e bound_locals =>
           borrow fixup ins env es mask bound_locals sp count (idx + 1) (acc :: [NPeekSlot (borrow var slot env e), NStoreSlot (sp + idx)])
         | otherwise =>
           scr = sp + count + idx
           borrow fixup ins env es mask bound_locals sp count (idx + 1) (acc :: [NMoveSlot (sp + idx), NStoreSlot scr, NPeekSlot scr, NStoreSlot (sp + idx)])
 
-fn :: borrow drop ins [RExpr] Int (KeyMap String Bool) Int Int Int [RNativeInstr] => [RNativeInstr]
-      borrow drop ins [] _ _ _ _ _ acc = acc
-      borrow drop ins (e:es) mask bound_locals sp count idx acc =
-        | (borrow bit mask idx) and (not (borrow local arg e bound_locals)) =>
-          borrow drop ins es mask bound_locals sp count (idx + 1) (acc :: [NCmmDropSlot (sp + count + idx)])
-        | otherwise => borrow drop ins es mask bound_locals sp count (idx + 1) acc
+-- What a borrowed call drops when it returns: the slot of a local the moves gave away, and the
+-- scratch slot of a computed argument.
+fn :: borrow drop ins RNativeEnv [RExpr] Int (KeyMap String Bool) Int Int Int [RNativeInstr] => [RNativeInstr]
+      borrow drop ins _ [] _ _ _ _ _ acc = acc
+      borrow drop ins env (e:es) mask bound_locals sp count idx acc =
+        | not (borrow bit mask idx) => borrow drop ins env es mask bound_locals sp count (idx + 1) acc
+        | borrow moved local e bound_locals => borrow drop ins env es mask bound_locals sp count (idx + 1) (acc :: [NCmmDropSlot (borrow var slot env e)])
+        | borrow local arg e bound_locals => borrow drop ins env es mask bound_locals sp count (idx + 1) acc
+        | otherwise => borrow drop ins env es mask bound_locals sp count (idx + 1) (acc :: [NCmmDropSlot (sp + count + idx)])
 
 fn :: lower borrow cleanup [RNativeInstr] Int Int RNativeCode => RNativeCode
       lower borrow cleanup [] _ _ st = st
@@ -3370,7 +3408,7 @@ fn :: lower borrow call RNativeEnv String [RExpr] Int Int Int (KeyMap String Boo
         st1 = lower borrow args env args mask bound_locals sp 0 st
         st2 = nc emit list st1 (borrow fixup ins env args mask bound_locals sp count 0 []) top
         st3 = nc emit st2 (NCallFn (env fn id env fname) sp call_count) top
-        drops = borrow drop ins args mask bound_locals sp count 0 []
+        drops = borrow drop ins env args mask bound_locals sp count 0 []
         lower borrow cleanup drops (sp + (2 * count)) top st3
 
 fn :: lower direct or partial call RNativeEnv String [RExpr] Int Int (KeyMap String Bool) Int RNativeCode => RNativeCode
@@ -4530,7 +4568,7 @@ fn :: borrow peeked args [RExpr] Int (KeyMap String Bool) Int [RExpr] => [RExpr]
 fn :: lower tco borrow args RNativeEnv [RExpr] [RExpr] Int (KeyMap String Bool) RNameSeq Int Int RNativeCode => RNativeCode
       lower tco borrow args _ [] _ _ _ _ _ _ st = st
       lower tco borrow args env (e:es) after mask bound_locals scope_vars sp idx st =
-        | (borrow bit mask idx) and (borrow local arg e bound_locals) =>
+        | (borrow bit mask idx) and (borrow in place e bound_locals) =>
           lower tco borrow args env es after mask bound_locals scope_vars sp (idx + 1) st
         | otherwise =>
           cur_slot = sp + idx
@@ -4553,7 +4591,7 @@ fn :: lower tco borrow call RNativeEnv String [RExpr] [RExpr] (KeyMap String Boo
         st1 = lower tco borrow args env args (peeked :: after) mask bound_locals scope_vars sp 0 st
         st2 = nc emit list st1 (borrow fixup ins env args mask bound_locals sp count 0 []) top
         st3 = nc emit st2 (NCallFn (env fn id env fname) sp count) top
-        drops = borrow drop ins args mask bound_locals sp count 0 []
+        drops = borrow drop ins env args mask bound_locals sp count 0 []
         lower borrow cleanup drops (sp + (2 * count)) top st3
 
 fn :: lower tco arg expr RNativeEnv RExpr [RExpr] (KeyMap String Bool) RNameSeq Int RNativeCode => RNativeCode

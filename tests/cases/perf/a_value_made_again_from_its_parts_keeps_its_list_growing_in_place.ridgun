@@ -1,0 +1,66 @@
+-- @tests TS-COMP-011
+-- aspect: speed, memory, result, neighbours
+-- case: a step that makes a value again from the parts of its parameter, or from the old value with `with`, and a step that then grows the list in it, in one expression: 200 000 rounds of each form end in time. The forms: (1) a constructor made from the parts of a parameter; (2) a tuple made from the parts of a parameter; (3) `r with f = v` in a helper; (4) `r with f = v` in the loop itself; (5) a part given back as the value of a helper and grown by its caller. Up to 1.1.68.34 forms 1, 2 and 4 took the square of the length (40 000 rounds: 1.65 s each, against 7 ms): the caller kept the old value to the end of the clause, a local given to a borrowed parameter at its last mention (1, 2) or the record of `with`, cloned (4), so the new value shared its list with the old one and `::` copied it each round. Forms 3 and 5 were already linear: the helper owns its parameter, and a computed argument is dropped when the call returns; they keep the neighbours of the fixed forms in the case
+-- source: docs/compiler/FINDINGS.md B39
+-- expect-output:
+--   200000 200000
+--   200000 200000
+--   200000 200000
+--   200000 200000
+--   200000
+-- max-ms: 3000
+-- max-rss-mb: 200
+
+type R = r_items: [Int], r_n: Int
+
+fn :: grow R Int => R
+      grow (R items n) k =  R ([k] :: items) n
+
+fn :: renumber R Int => R
+      renumber (R items _) n =  R items n
+
+fn :: relabel R Int => R
+      relabel r n =  r with r_n = n
+
+fn :: by parts Int R => R
+      by parts 0 r =  r
+      by parts k r =  by parts (k - 1) (grow (renumber r k) k)
+
+fn :: by helper Int R => R
+      by helper 0 r =  r
+      by helper k r =  by helper (k - 1) (grow (relabel r k) k)
+
+fn :: in the loop Int R => R
+      in the loop 0 r =  r
+      in the loop k r =  in the loop (k - 1) (grow (r with r_n = k) k)
+
+fn :: grow pair ([Int], Int) Int => [Int] Int
+      grow pair (items, n) k =  ([k] :: items, n)
+
+fn :: retag ([Int], Int) Int => [Int] Int
+      retag (items, _) n =  (items, n)
+
+fn :: by tuple Int ([Int], Int) => [Int] Int
+      by tuple 0 p =  p
+      by tuple k p =  by tuple (k - 1) (grow pair (retag p k) k)
+
+fn :: take items R => [Int]
+      take items (R items _) =  items
+
+fn :: by return Int [Int] => [Int]
+      by return 0 xs =  xs
+      by return k xs =  by return (k - 1) ([k] :: (take items (R xs k)))
+
+fn :: show R => ()
+      show (R items n) =  echo (list len items) (n + 199999)
+
+fn :: show pair ([Int], Int) => ()
+      show pair (items, n) =  echo (list len items) (n + 199999)
+
+fn :: main => ()
+      main =
+        show (by parts 200000 (R [] 0))
+        show pair (by tuple 200000 ([], 0))
+        show (by helper 200000 (R [] 0))
+        show (in the loop 200000 (R [] 0))
+        echo (list len (by return 200000 []))

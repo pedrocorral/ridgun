@@ -7,157 +7,155 @@ Rewrites the program before code generation: packs the extra arguments of a vari
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cg sig map put` | 2832 | Puts (name, arity, is variadic) in the map as a `CgSig` (`key map put`); an existing name gets the new values. | Builds the path from the root again. |
-| `build cg sig map` | 2826 | Puts a list of `CgSig` in a map with `key map put first`: the first signature of a name stays. | One search for each function, and one insertion for a new name. Tail call. |
-| `lookup cg sig map` | 2881 | Gives (found, arity, is variadic) for a name: reads the name (`key map get`, with a `CgSig` of arity -1 for a name that is not there) and goes on with `cg sig found`. | One search. |
-| `cg sig found` | 2875 | A `CgSig` with an arity below 0 gives (False, 0, False); else (True, arity, is variadic). | A name the map does not have and a name stored with a negative arity give the same answer. |
-| `params has variadic` | 765 | True when the last parameter type is `TyVariadic` (written `T...`). | Walks the parameters. |
-| `infer fndef arity` | 759 | Gives the arity of a function: the number of patterns of its first clause; the number of declared parameter types when that clause is a single `PatSeqBind` or when there is no clause. |  |
-| `build cg sigs acc` | 2532 | Builds one `CgSig name arity variadic` for each function, in order. | Walks the whole program. Tail call; reverses the result once. |
-| `build cg sigs` | 2537 | `build cg sigs acc` from an empty list. | |
-| `bind pat cg sigs` | 2835 | Marks every variable a pattern binds (`PatVar`, `PatSeqBind`, inside `PatCons`, `PatTuple`, `PatCtor`) with arity -2 in the tree. | |
-| `bind pat list cg sigs` | 2843 | `bind pat cg sigs` over a list of patterns. | |
-| `bind where cg sigs` | 2893 | Marks every non-empty name bound by a `where` with arity -2. | |
-| `prep expr` | 2907 | Rewrites one expression: a call through `prep call`, a block through `prep stmt list`, a `where` with its names marked first, a variable through `prep var`, anything else through `expr map kids`. | Walks the expression. One tree lookup for each call and each variable. |
-| `prep var` | 2903 | Gives `ECall v []` when the name is a known function of arity 0 that is not variadic; otherwise `EVar v`. | |
-| `is tuple unpack arg` | 2861 | True for `ESeqSelect`, `ETuple`, `EParPipe`. | |
-| `is non tuple expr` | 2850 | True for literals that cannot be a tuple: Int, Real, Str, StrInterp, Bool, List, Tensor, Unit. | |
-| `prep call` | 2861 | Variadic callee: packs all arguments in one list (arity <= 1), or keeps the first arity-1 arguments and packs the rest. Callee of arity 2 called with one argument that can be a tuple, or of arity > 2 called with one tuple-like argument: gives `EForm FUnpack2 [EVar fname, arg]`. Otherwise the call is kept. | The unpack rule does not apply to names that start with `__rg_lambda_`. |
-| `prep expr list` | 2847 | `prep expr` on every expression of a list (`map`). | |
-| `prep stmt list` | 2884 | Rewrites the statements of a block; after a `StmtLet` or `StmtMut` the bound name is marked -2 for the statements that follow. | Not a tail call. |
-| `prep where list` | 2899 | Rewrites the value of every `where` binding. | Not a tail call. |
-| `prep case list` | 2918 | Rewrites guards and body of every clause, with the clause's pattern variables marked. | Not a tail call. |
-| `prep fndef list acc` | 2924 | Rewrites every function. | Walks the whole program. Tail call; reverses once. |
-| `prep fndef list` | 2929 | Builds the tree from the signatures and rewrites every function. | Walks the whole program once. |
+| `cg sig map put` | 1046 | Puts (name, arity, is variadic) in the map as a `CgSig` (`key map put`); an existing name gets the new values. | Builds the path from the root again. |
+| `build cg sig map` | 1040 | Puts a list of `CgSig` in a map with `key map put first`: the first signature of a name stays. | One search for each function, and one insertion for a new name. Tail call. |
+| `lookup cg sig map` | 1090 | Gives (found, arity, is variadic) for a name: reads the name (`key map get`, with a `CgSig` of arity -1 for a name that is not there) and goes on with `cg sig found`. | One search. |
+| `cg sig found` | 1084 | A `CgSig` with an arity below 0 gives (False, 0, False); else (True, arity, is variadic). | A name the map does not have and a name stored with a negative arity give the same answer. |
+| `params has variadic` | 738 | True when the last parameter type is `TyVariadic` (written `T...`). | Walks the parameters. |
+| `infer fndef arity` | 732 | Gives the arity of a function: the number of patterns of its first clause; the number of declared parameter types when that clause is a single `PatSeqBind` or when there is no clause. |  |
+| `build cg sigs acc` | 744 | Builds one `CgSig name arity variadic` for each function, in order. | Walks the whole program. Tail call; reverses the result once. |
+| `build cg sigs` | 749 | `build cg sigs acc` from an empty list. | |
+| `bind pat list cg sigs` | 1050 | `bind pat cg sigs` over a list of patterns. | |
+| `bind where cg sigs` | 1102 | Marks every non-empty name bound by a `where` with arity -2. | |
+| `prep expr` | 1116 | Rewrites one expression: a call through `prep call`, a block through `prep stmt list`, a `where` with its names marked first, a variable through `prep var`, anything else through `expr map kids`. | Walks the expression. One tree lookup for each call and each variable. |
+| `prep var` | 1112 | Gives `ECall v []` when the name is a known function of arity 0 that is not variadic; otherwise `EVar v`. | |
+| `is non tuple expr` | 1060 | True for literals that cannot be a tuple: Int, Real, Str, StrInterp, Bool, List, Tensor, Unit. | |
+| `prep call` | 1071 | Variadic callee: packs all arguments in one list (arity <= 1), or keeps the first arity-1 arguments and packs the rest. Callee of arity 2 called with one argument that can be a tuple, or of arity > 2 called with one tuple-like argument: gives `EForm FUnpack2 [EVar fname, arg]`. Otherwise the call is kept. | The unpack rule does not apply to names that start with `__rg_lambda_`. |
+| `prep expr list` | 1057 | `prep expr` on every expression of a list (`map`). | |
+| `prep stmt list` | 1093 | Rewrites the statements of a block; after a `StmtLet` or `StmtMut` the bound name is marked -2 for the statements that follow. | Not a tail call. |
+| `prep where list` | 1108 | Rewrites the value of every `where` binding. | Not a tail call. |
+| `prep case list` | 1127 | Rewrites guards and body of every clause, with the clause's pattern variables marked. | Not a tail call. |
+| `prep fndef list acc` | 1133 | Rewrites every function. | Walks the whole program. Tail call; reverses once. |
+| `prep fndef list` | 1138 | Builds the tree from the signatures and rewrites every function. | Walks the whole program once. |
 
 ## Pure-Ridgun AST Inlining & Tuple Escape Elimination (lines 515-787)
 Two optimisation passes on the syntax tree. The first replaces a call to a small arithmetic function by its body. The second replaces a call that returns a tuple of arithmetic values, followed by the unpacking of that tuple, by direct assignments, so the tuple is never built. Tables: `RInlineExprEntry` (name, parameters, body) and `RInlineTupleEntry` (name, parameters, statements, returned expressions). Each table is a map by name (`KeyMap String`) of the entries of the name, in the order of the program (`inline expr table`, `inline tuple table`); up to 1.1.50 each was a list that every call walked (ADR-0018 note of 1.1.51).
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `all pat vars` | 2546 | True when every pattern is a `PatVar`. | |
-| `extract pat var names` | 2583 | Gives the names of the `PatVar` patterns. | Not a tail call. |
-| `is pure arith binop` | 2551 | True for the arithmetic, bit, shift, rotate, multiply-high, carry-less multiply and comparison operators; False for the others (`OpConcat`, `OpFlatJoin`, `OpMatMul`). | |
-| `is pure arith expr` | 2575 | True for a variable that is not an upper-case identifier, an Int, a Bool, `not` of such, and a pure binary operation of such. | Walks the expression. |
-| `is compound arith expr` | 2588 | True for `ENot` or `EBin` with a pure operator whose operands are pure arithmetic expressions. | |
-| `all simple inline args` | 2600 | True when every argument is a variable or an Int literal (one clause for each, `False` for any other). | |
-| `collect inline expr fns` | 2593 | Lists the functions that can be inlined as an expression: one clause, no guard, at least one parameter, all parameters variables, body a compound arithmetic expression, name not starting with `__rg_lambda_`. | Walks the whole program. Not a tail call. |
-| `inline arg map` | 2607 | Puts each parameter with its argument in a map by the name of the parameter. A parameter named twice keeps the first argument (`key map put first`). | Stops at the end of the shorter list. Up to 1.1.50 `subst param var` walked the parameters for each variable of the body. |
-| `subst arith expr` | 2611 | Replaces parameters by arguments in an arithmetic body (`EVar`, `ENot`, `EBin`): a variable gives its argument from the map of `inline arg map`, or stays `EVar v` when it is not a parameter. | One search of the map for each variable. |
-| `inline leaf call` | 2617 | Gives the substituted body when the lookup found an entry (with the map of `inline arg map`), otherwise the call. | |
-| `inline expr table` | 2624 | Puts the entries of `collect inline expr fns` in a map by name: the entries of a name in the order of the program. | Built once by `opt fndef list`. ADR-0018 note of 1.1.51: up to 1.1.50 the table was a list and each call walked it. |
-| `inline expr of arity` | 2629 | Gives the first entry of a list whose number of parameters is the arity; gives (found, parameters, body). | Walks the entries of one name. |
-| `lookup inline expr` | 2635 | Finds an entry by name and arity: the entries of the name (`key map get`), then `inline expr of arity`. Gives (found, parameters, body). | One search, then the entries of that name only. The same entry as the walk of the list found. |
-| `inline leaf call check` | 2638 | Inlines only when every argument is a variable or an Int literal. | |
-| `inline leaf expr` | 2647 | Inlines calls in an expression, arguments first. Nothing is inlined inside `EOut`, `EStrInterp`, `EEinsum`, `EHadamard`, `ESeqSelect` (comment: "kept as it was"). | Walks the expression. |
-| `inline leaf expr list` | 2644 | `inline leaf expr` on every expression of a list. | |
-| `inline leaf case list` | 2658 | Inlines in guards and body of every clause. | Not a tail call. |
-| `inline leaf fndef list` | 2662 | Inlines in every function. | Walks the whole program. Not a tail call. |
-| `is pure inline stmt` | 2675 | True for `StmtLet` or `StmtMut` of a pure arithmetic expression whose name is not `_` and does not start with `:`. | |
-| `all pure arith exprs` | 2671 | True when every expression is pure arithmetic. | |
-| `split tuple return stmts` | 2680 | Takes the statements of a body; when they are pure lets followed by one last non-empty tuple of pure arithmetic expressions, gives (True, the lets, the tuple items); otherwise (False, [], []). | Appends to acc. |
-| `extract tuple return body` | 2686 | The same test for a body that is a tuple or a block. | |
-| `append inline tuple if match` | 2666 | Puts an `InlineTupleEntry` in front of the table when the body matched. | |
-| `collect inline tuple fns` | 2692 | Lists the functions that return a tuple of pure arithmetic values: one clause, no guard, all parameters variables. | Walks the whole program. Not a tail call. |
-| `inline tuple table` | 2768 | Puts the entries of `collect inline tuple fns` in a map by name: the entries of a name in the order of the program. | Built once by `opt fndef list`. ADR-0018 note of 1.1.51. |
-| `inline tuple of arity` | 2773 | Gives the first entry of a list whose number of parameters is the arity; gives (found, parameters, statements, returned expressions). | Walks the entries of one name. |
-| `lookup inline tuple` | 2779 | Finds an entry by name and arity: the entries of the name (`key map get`), then `inline tuple of arity`. | One search, then the entries of that name only. |
-| `match tup unpack stmts` | 2751 | Checks that the next `count` statements read items 0, 1, ... of the temporary tuple (`StmtMut v tmp[i]` or `StmtIndexAssign ... tmp[i]`); gives (True, those statements with the value set to `EUnit`, the statements after them). | Appends to acc. |
-| `collect inline local vars` | 2699 | Adds the names bound by `StmtLet` and `StmtMut` to a set (`name set add`). The set starts with the parameters (`finish expand inline tuple`). | One search for each name. |
-| `rename inline expr` | 2711 | Puts a prefix before every variable that is a local of the inlined function (`EVar`, `ENot`, `EBin`). | One search of the set of the locals for each variable. |
-| `build inline param binds` | 2705 | Gives `StmtMut (prefix + param) arg` for each parameter. | |
-| `rename inline stmts` | 2721 | Gives the inlined statements as `StmtMut` with prefixed names; statements that are not lets are dropped. | |
-| `build inline unpack assigns` | 2730 | Pairs each unpack statement with a returned expression: `StmtMut v renamed` or `StmtIndexAssign target idxs renamed`. | |
-| `try expand inline tuple` | 2761 | When the callee is in the table, tries the expansion; otherwise keeps `StmtMut tmp (ECall ...)` and continues with the rest. | |
-| `finish expand inline tuple` | 2740 | When the unpack statements matched: gives the parameter bindings, the renamed body statements and the assignments, with prefix `:inl-<fname>:`, then continues after the unpack. Otherwise keeps the call. | Joins four lists. Not a tail call. |
-| `inline tuple expr` | 2796 | Applies the pass inside `EBlock`, `EGuard` bodies, the body of `EWhere`, `EWithCtx`, `EWithRegion`; other expressions are kept. | The bindings of a `where` and the conditions of guards are not visited. |
-| `inline tuple stmt list` | 2785 | Walks statements; a `StmtMut` of a call taken apart (`EForm (FTupleTaken n) [call]`; up to 1.1.63 told by the name `:tup-` or `:idx-tup-`) goes to `try expand inline tuple`, which keeps the form when it does not inline; other statements have their expression visited. | Not a tail call. One table lookup for each such statement. |
-| `inline tuple guard list` | 2804 | Applies the pass to the body of each guard. | |
-| `inline tuple case list` | 2809 | Applies the pass to every clause. | Not a tail call. |
-| `inline tuple fndef list` | 2814 | Applies the pass to every function. | Walks the whole program. Not a tail call. |
-| `opt fndef list` | 2819 | The two passes in order: collect the expression table, inline, collect the tuple table from the result, expand tuples. | Walks the whole program four times. |
+| `all pat vars` | 758 | True when every pattern is a `PatVar`. | |
+| `extract pat var names` | 795 | Gives the names of the `PatVar` patterns. | Not a tail call. |
+| `is pure arith binop` | 763 | True for the arithmetic, bit, shift, rotate, multiply-high, carry-less multiply and comparison operators; False for the others (`OpConcat`, `OpFlatJoin`, `OpMatMul`). | |
+| `is pure arith expr` | 787 | True for a variable that is not an upper-case identifier, an Int, a Bool, `not` of such, and a pure binary operation of such. | Walks the expression. |
+| `is compound arith expr` | 800 | True for `ENot` or `EBin` with a pure operator whose operands are pure arithmetic expressions. | |
+| `all simple inline args` | 812 | True when every argument is a variable or an Int literal (one clause for each, `False` for any other). | |
+| `collect inline expr fns` | 805 | Lists the functions that can be inlined as an expression: one clause, no guard, at least one parameter, all parameters variables, body a compound arithmetic expression, name not starting with `__rg_lambda_`. | Walks the whole program. Not a tail call. |
+| `inline arg map` | 819 | Puts each parameter with its argument in a map by the name of the parameter. A parameter named twice keeps the first argument (`key map put first`). | Stops at the end of the shorter list. Up to 1.1.50 `subst param var` walked the parameters for each variable of the body. |
+| `subst arith expr` | 823 | Replaces parameters by arguments in an arithmetic body (`EVar`, `ENot`, `EBin`): a variable gives its argument from the map of `inline arg map`, or stays `EVar v` when it is not a parameter. | One search of the map for each variable. |
+| `inline leaf call` | 829 | Gives the substituted body when the lookup found an entry (with the map of `inline arg map`), otherwise the call. | |
+| `inline expr table` | 836 | Puts the entries of `collect inline expr fns` in a map by name: the entries of a name in the order of the program. | Built once by `opt fndef list`. ADR-0018 note of 1.1.51: up to 1.1.50 the table was a list and each call walked it. |
+| `inline expr of arity` | 841 | Gives the first entry of a list whose number of parameters is the arity; gives (found, parameters, body). | Walks the entries of one name. |
+| `lookup inline expr` | 847 | Finds an entry by name and arity: the entries of the name (`key map get`), then `inline expr of arity`. Gives (found, parameters, body). | One search, then the entries of that name only. The same entry as the walk of the list found. |
+| `inline leaf call check` | 850 | Inlines only when every argument is a variable or an Int literal. | |
+| `inline leaf expr` | 859 | Inlines calls in an expression, arguments first. Nothing is inlined inside `EOut`, `EStrInterp`, `EEinsum`, `EHadamard`, `ESeqSelect` (comment: "kept as it was"). | Walks the expression. |
+| `inline leaf expr list` | 856 | `inline leaf expr` on every expression of a list. | |
+| `inline leaf case list` | 870 | Inlines in guards and body of every clause. | Not a tail call. |
+| `inline leaf fndef list` | 874 | Inlines in every function. | Walks the whole program. Not a tail call. |
+| `is pure inline stmt` | 887 | True for `StmtLet` or `StmtMut` of a pure arithmetic expression whose name is not `_` and does not start with `:`. | |
+| `all pure arith exprs` | 883 | True when every expression is pure arithmetic. | |
+| `split tuple return stmts` | 892 | Takes the statements of a body; when they are pure lets followed by one last non-empty tuple of pure arithmetic expressions, gives (True, the lets, the tuple items); otherwise (False, [], []). | Appends to acc. |
+| `extract tuple return body` | 898 | The same test for a body that is a tuple or a block. | |
+| `append inline tuple if match` | 878 | Puts an `InlineTupleEntry` in front of the table when the body matched. | |
+| `collect inline tuple fns` | 904 | Lists the functions that return a tuple of pure arithmetic values: one clause, no guard, all parameters variables. | Walks the whole program. Not a tail call. |
+| `inline tuple table` | 982 | Puts the entries of `collect inline tuple fns` in a map by name: the entries of a name in the order of the program. | Built once by `opt fndef list`. ADR-0018 note of 1.1.51. |
+| `inline tuple of arity` | 987 | Gives the first entry of a list whose number of parameters is the arity; gives (found, parameters, statements, returned expressions). | Walks the entries of one name. |
+| `lookup inline tuple` | 993 | Finds an entry by name and arity: the entries of the name (`key map get`), then `inline tuple of arity`. | One search, then the entries of that name only. |
+| `match tup unpack stmts` | 963 | Checks that the next `count` statements read items 0, 1, ... of the temporary tuple (`StmtMut v tmp[i]` or `StmtIndexAssign ... tmp[i]`); gives (True, those statements with the value set to `EUnit`, the statements after them). | Appends to acc. |
+| `collect inline local vars` | 911 | Adds the names bound by `StmtLet` and `StmtMut` to a set (`name set add`). The set starts with the parameters (`finish expand inline tuple`). | One search for each name. |
+| `rename inline expr` | 923 | Puts a prefix before every variable that is a local of the inlined function (`EVar`, `ENot`, `EBin`). | One search of the set of the locals for each variable. |
+| `build inline param binds` | 917 | Gives `StmtMut (prefix + param) arg` for each parameter. | |
+| `rename inline stmts` | 933 | Gives the inlined statements as `StmtMut` with prefixed names; statements that are not lets are dropped. | |
+| `build inline unpack assigns` | 942 | Pairs each unpack statement with a returned expression: `StmtMut v renamed` or `StmtIndexAssign target idxs renamed`. | |
+| `try expand inline tuple` | 975 | When the callee is in the table, tries the expansion; otherwise keeps `StmtMut tmp (ECall ...)` and continues with the rest. | |
+| `finish expand inline tuple` | 952 | When the unpack statements matched: gives the parameter bindings, the renamed body statements and the assignments, with prefix `:inl-<fname>:`, then continues after the unpack. Otherwise keeps the call. | Joins four lists. Not a tail call. |
+| `inline tuple expr` | 1010 | Applies the pass inside `EBlock`, `EGuard` bodies, the body of `EWhere`, `EWithCtx`, `EWithRegion`; other expressions are kept. | The bindings of a `where` and the conditions of guards are not visited. |
+| `inline tuple stmt list` | 996 | Walks statements; a `StmtMut` of a call taken apart (`EForm (FTupleTaken n) [call]`; up to 1.1.63 told by the name `:tup-` or `:idx-tup-`) goes to `try expand inline tuple`, which keeps the form when it does not inline; other statements have their expression visited. | Not a tail call. One table lookup for each such statement. |
+| `inline tuple guard list` | 1018 | Applies the pass to the body of each guard. | |
+| `inline tuple case list` | 1023 | Applies the pass to every clause. | Not a tail call. |
+| `inline tuple fndef list` | 1028 | Applies the pass to every function. | Walks the whole program. Not a tail call. |
+| `opt fndef list` | 1033 | The two passes in order: collect the expression table, inline, collect the tuple table from the result, expand tuples. | Walks the whole program four times. |
 
 ## Pure-Ridgun Native IR Lowering (RProgram => RNativeProg) (lines 788-837)
 Types and state of the native lowering (implements FR-COMP-002, 004, 016, 017). `RNativeEnv` holds: function name, arity, the place of each local by its name (`name places`), string offsets, function ids, the facts of the functions (`RFnFacts`), the heavy set, the facts of the fields (`RFieldFacts`), and the facts of the checker about the function (`RFnTypeFacts`: the kinds of its tensors and of the tensors its calls give, the names that hold a String, the forms of the steps of its agents, the ways of what crosses). Up to 1.1.50 the locals and the tensor facts were lists, and each question walked them (ADR-0018 note of 1.1.51). `RNativeCode` is a record (instructions, next label, highest slot); it is a record so that `nc emit` moves the instruction list out of the old state and does not copy it (OPT-022). The source says a positional constructor copied the list at each instruction.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `rev native instrs` | 3337 | Reverses a list of instructions onto an accumulator. | Tail call. |
-| `nc instrs` | 7175 | Gives the instructions emitted so far, in order. Comment: the list was kept reversed with each instruction put in front, which copied the whole list every time; a list literal of 32 000 numbers took 10 s to lower. | |
-| `nc lbl` | 4140 | Gives the next free label. | |
-| `nc max sp` | 6435 | Gives the highest slot used. | |
-| `nc set lbl` | 4168 | Gives the state with a new next label. | |
-| `nc emit` | 4171 | Adds one instruction at the end and raises the highest slot to `used_sp` when it is larger. | Constant when the state has one holder (OPT-022). |
+| `rev native instrs` | 86 | Reverses a list of instructions onto an accumulator. | Tail call. |
+| `nc instrs` | 5141 | Gives the instructions emitted so far, in order. Comment: the list was kept reversed with each instruction put in front, which copied the whole list every time; a list literal of 32 000 numbers took 10 s to lower. | |
+| `nc lbl` | 2065 | Gives the next free label. | |
+| `nc max sp` | 4395 | Gives the highest slot used. | |
+| `nc set lbl` | 2093 | Gives the state with a new next label. | |
+| `nc emit` | 2096 | Adds one instruction at the end and raises the highest slot to `used_sp` when it is larger. | Constant when the state has one holder (OPT-022). |
 | `nc fault` | – | Records a fault of the compiler in the state (`ncode_faults`): the function is lowered on, and the driver stops the build with an internal error. Since 1.1.68.27: before, the lowering printed and called `sys exit 70` (01 S2: a stage does no I/O). | |
 | `local slot` | – | The slot of a local from its place among the locals: arity + place; -1 for a local not recorded. | |
-| `nc emit list` | 4143 | Adds a list of instructions at the end and raises the highest slot. | Length of the added list when the state has one holder. |
+| `nc emit list` | 2068 | Adds a list of instructions at the end and raises the highest slot. | Length of the added list when the state has one holder. |
 
 ## String Pool (.rodata) Collection & Interning (lines 838-940)
 Collects every string the program needs (literals, Real literals, names of constructors and functions, masks, subscripts) once, joins them into one read-only text, and maps each string to its offset.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `pool add str` | 2988 | Adds a string to the pool when the set has not seen it. | One set lookup; puts the string in front of the reversed list. |
-| `pool add str list` | 2993 | Adds a list of strings. | |
-| `add ctor str` | 3000 | Adds a name; for an upper-case identifier also adds its base name (`ident base name`). | |
-| `collect pat strs` | 3005 | Adds the strings of a pattern: Real and Str literals, constructor names, and those of nested patterns. | |
-| `collect pat list strs` | 3013 | `collect pat strs` over a list. | |
-| `collect expr strs` | 3020 | Adds the strings of an expression: Real and Str literals, variable names, call names, the programs of a `FFuse` call (`fuse programs`), einsum subscripts joined by `,`, the two hadamard subscripts joined by `,`, a mask, a context name; then its children (`expr kids`). | Walks the expression. Every variable name goes into the pool. |
-| `collect expr list strs` | 3033 | `collect expr strs` over a list. | |
-| `collect case list strs` | 3037 | Adds the strings of patterns, guards and body of every clause. | |
-| `collect fndef list strs` | 3044 | Adds each function name and the strings of its clauses. | Walks the whole program. |
-| `pool acc to list` | 2997 | Gives the strings in the order they were added (`rev str list`). | |
-| `build str map loop` | 3049 | Maps each string to the sum of the lengths of the strings before it. | One map insertion for each string. |
-| `base pool strs` | 2983 | Gives the 24 strings the pool starts with, in a fixed order, so their offsets are fixed: the backends read `Linux` at offset 5. Then `__rg_rest__`, `__rg_more__` and, last since 1.1.38, the text a dispatcher says at its end (`dispatch fault text`). | |
-| `rest tag off` | 3334 | Gives the offset of `__rg_rest__`, the constructor of the rest of a closure. | Walks the 20 base strings on each call; called inside every indirect-call sequence. |
-| `more tag off` | 3404 | Gives the offset of the text `__rg_more__` in the base pool. Comment: the constructor around the arguments after the first one, as a list, when a function value that is not a closure is called with three arguments or more (docs/compiler/FINDINGS.md, A12). | `base pool off` on `base pool strs` at each call. |
-| `base pool off` | 3328 | Sums the lengths of the strings before a target in a list. | Gives the total length when the target is absent. |
-| `build str pool` | 3055 | Takes the functions and extra strings; gives `StrPool rodata map`: base strings, extra strings, then the program's strings. | Walks the whole program. |
-| `pool rodata` | 3118 | Gives the read-only text of a pool. | |
-| `pool str map` | 3121 | Gives the offset map of a pool. | |
-| `non neg int` | 3275 | Gives the value when it is >= 0, otherwise 0. | |
-| `lookup str off` | 3293 | Gives the offset of a string in the pool; -1 for a string not in it. | The verifier of the native program refuses -1. |
-| `field entry names` | 2431 | Adds the name of every `FieldEntry` to a set. | Tail call. |
-| `collect fields walk` | 2422 | Builds the table of the fields of every record in one walk over the fields of all the types: each name once, with the position it has in its first record. `seen` is the set of the names already in the table. For each field goes on with `collect fields base`. | Appends at the end (`acc :: [FieldEntry ...]`). Comment: the table was searched from its start for every field, the square of the number of fields; the table and its order are the same. |
-| `collect fields base` | 2409 | A qualified field name (`m.f`) whose base name (`f`) is not in the set yet also adds an entry for the base name at the same position. Then goes on with the next field (`collect fields walk`). | `ident base name` up to three times for a qualified name. |
+| `pool add str` | 1197 | Adds a string to the pool when the set has not seen it. | One set lookup; puts the string in front of the reversed list. |
+| `pool add str list` | 1202 | Adds a list of strings. | |
+| `add ctor str` | 1209 | Adds a name; for an upper-case identifier also adds its base name (`ident base name`). | |
+| `collect pat strs` | 1214 | Adds the strings of a pattern: Real and Str literals, constructor names, and those of nested patterns. | |
+| `collect pat list strs` | 1222 | `collect pat strs` over a list. | |
+| `collect expr strs` | 1229 | Adds the strings of an expression: Real and Str literals, variable names, call names, the programs of a `FFuse` call (`fuse programs`), einsum subscripts joined by `,`, the two hadamard subscripts joined by `,`, a mask, a context name; then its children (`expr kids`). | Walks the expression. Every variable name goes into the pool. |
+| `collect expr list strs` | 1242 | `collect expr strs` over a list. | |
+| `collect case list strs` | 1246 | Adds the strings of patterns, guards and body of every clause. | |
+| `collect fndef list strs` | 1253 | Adds each function name and the strings of its clauses. | Walks the whole program. |
+| `pool acc to list` | 1206 | Gives the strings in the order they were added (`rev str list`). | |
+| `build str map loop` | 1258 | Maps each string to the sum of the lengths of the strings before it. | One map insertion for each string. |
+| `base pool strs` | 1192 | Gives the 24 strings the pool starts with, in a fixed order, so their offsets are fixed: the backends read `Linux` at offset 5. Then `__rg_rest__`, `__rg_more__` and, last since 1.1.38, the text a dispatcher says at its end (`dispatch fault text`). | |
+| `rest tag off` | 83 | Gives the offset of `__rg_rest__`, the constructor of the rest of a closure. | Walks the 20 base strings on each call; called inside every indirect-call sequence. |
+| `more tag off` | 155 | Gives the offset of the text `__rg_more__` in the base pool. Comment: the constructor around the arguments after the first one, as a list, when a function value that is not a closure is called with three arguments or more (docs/compiler/FINDINGS.md, A12). | `base pool off` on `base pool strs` at each call. |
+| `base pool off` | 77 | Sums the lengths of the strings before a target in a list. | Gives the total length when the target is absent. |
+| `build str pool` | 1264 | Takes the functions and extra strings; gives `StrPool rodata map`: base strings, extra strings, then the program's strings. | Walks the whole program. |
+| `pool rodata` | 1330 | Gives the read-only text of a pool. | |
+| `pool str map` | 1333 | Gives the offset map of a pool. | |
+| `non neg int` | 40 | Gives the value when it is >= 0, otherwise 0. | |
+| `lookup str off` | 49 | Gives the offset of a string in the pool; -1 for a string not in it. | The verifier of the native program refuses -1. |
+| `field entry names` | 649 | Adds the name of every `FieldEntry` to a set. | Tail call. |
+| `collect fields walk` | 640 | Builds the table of the fields of every record in one walk over the fields of all the types: each name once, with the position it has in its first record. `seen` is the set of the names already in the table. For each field goes on with `collect fields base`. | Appends at the end (`acc :: [FieldEntry ...]`). Comment: the table was searched from its start for every field, the square of the number of fields; the table and its order are the same. |
+| `collect fields base` | 627 | A qualified field name (`m.f`) whose base name (`f`) is not in the set yet also adds an entry for the base name at the same position. Then goes on with the next field (`collect fields walk`). | `ident base name` up to three times for a qualified name. |
 
 ## Function & Record Field Tables (lines 941-1196)
 Builds the tables the lowering reads: record fields and their positions, fields whose position differs between records (`RFieldAlt`: field, constructor, field count, position), function ids and arities, and the set of "heavy" functions. Lines 971-974: a field with different positions in different records (`timeout_ms` is field 1 of `Cfg` and field 2 of `Conn`) is read, set and called by the record's constructor at run time, one alternative for each record. The facts of the fields are `RFieldFacts`, one map for each relation: the position of each field, the large fields, and the alternatives of a field at other positions (`RFieldAltAt`: position, constructor name offset and length, field count); the facts of the functions are `RFnFacts`: arity, gives unit, getter, borrow mask (FINDINGS E37). Up to 1.1.68 each was one map of numbers with keys told apart by prefixes (`#fa f`, `#fa f k`, `#fo f k`, `#fl f k`, `#fn f k`, `#fb f`; `#u f`, `#g f`, `#b f`).
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `collect typedef fields` | 2435 | Adds the fields of every type definition to the table, in one walk (`collect fields walk`, with the names already in the table in a set from `field entry names`). | Walks all type definitions once. |
-| `build field idx map` | 3310 | Maps each field name to its position. | |
-| `collect field alts` | 2975 | Lists (field, constructor base name, field count, position) for every field of every type. | |
-| `field alts of` | 2968 | The same for the fields of one type; each field also under its base name (`field alt base`). | Appends to acc. |
-| `field alt base` | 2963 | Adds the entry under the base name when the field name has a `.`. | |
-| `ambiguous field alts` | 2960 | Keeps the entries of fields that have more than one position: finds the names seen at two different positions (`field multi pos names`), then keeps the entries of those names (`keep field alts of`), in the order they came. | Two walks of the list. Comment: each entry was compared with every entry, the square of the number of fields. |
-| `field multi pos names` | 2951 | Gives the set of the field names seen at more than one position. `pos_of` holds the first position seen of each name. | One walk of the list, through `field multi pos step`. |
-| `field multi pos step` | 2944 | A name not seen yet: records its position. A name seen at another position: adds it to the set. Then goes on with `field multi pos names`. | |
-| `keep field alts of` | 2938 | Keeps the `FieldAlt` entries whose name is in the set. | Appends at the end (`acc :: [...]`). Tail call. |
-| `field alt strs` | 3067 | Gives, for each entry, the constructor name and the run-time error message, for the string pool. | Not a tail call. |
-| `field alt msg` | 3064 | Gives the text `runtime error: this record has no field '<name>'` with a newline. | |
-| `field alts map` | 3299 | `field alts map`: the alternatives of each field at other positions, in order, as `FieldAltAt position name-offset name-length fields` (FINDINGS E37; up to 1.1.68 the keys `#fa`, `#fo`, `#fl`, `#fn` of one map of numbers) | Five map insertions and two string builds for each entry. |
-| `collect field names` | 2934 | Gives the names of the field entries. | Not a tail call. |
-| `build field cg sigs` | 2540 | Gives `CgSig field 1 False` for each field that is not the name of a program function. | Not a tail call. |
-| `build fn table fndefs` | 3124 | Gives `FnEntry name id arity` for each function, ids counting up from a start. | Walks the whole program. Tail call; reverses once. |
-| `build fn table fields` | 3130 | Gives `FnEntry field id 1` for each field accessor that no program function replaces. | |
-| `build fn id map` | 3136 | Maps function name to id. | |
-| `build fn arity map` | 3141 | Maps function name to arity. | |
-| `lookup fn id map` | 3315 | Gives the id of a function name. | An unknown name gives id 0 without an error. |
-| `is heavy call name` | 2446 | Comment: a call that may wait: a heavy built-in (`is heavy builtin`, the registry) or the form `ask`. | |
-| `expr has heavy ops` | 3171 | True when an expression has, in its parts or the parts of a form (ADR-0043), a tensor literal, an einsum, a hadamard, a `FFuse` call, a matrix product, a call to a heavy name, or `EWithCtx "__rg_timeout_ms__"`, at any depth it visits. | Walks the expression. Expression kinds not listed (for example an index or a string interpolation) give False without a visit. |
-| `expr list has heavy ops` | 3146 | True when any expression of a list is heavy. | |
-| `stmt list has heavy ops` | 3152 | True when any `StmtLet`, `StmtMut` or `StmtExpr` is heavy. | `StmtIndexAssign` is skipped. |
-| `where list has heavy ops` | 3165 | True when any `where` binding is heavy. | |
-| `guard list has heavy ops` | 3194 | True when any guard condition or body is heavy. | |
-| `cases have heavy ops` | 3200 | True when any clause is heavy. | |
-| `collect direct heavy fns` | 3206 | Lists the functions that are heavy by themselves: the name is not a builtin and `count case calls name cases` is above 0, or a clause has heavy operations. | Walks the whole program. Not a tail call. `count case calls` is in `analyzer.ridgun`. |
-| `build non heavy ref pairs` | 3213 | Gives, for each function that is not directly heavy, the pair (name, names it refers to) with `collect refs cases`. | Walks the whole program. |
-| `expand heavy pass` | 3225 | One pass over the pairs: a function that refers to a heavy function (`any name in`, names.ridgun) joins the heavy set; the others are kept for the next pass. | |
-| `expand heavy fixpoint` | 3233 | Repeats the pass until nothing changes, no pair is left, or the round count reaches 0. | Each round walks the remaining pairs and their references. |
-| `expand heavy step` | 3219 | Stops when the pass changed nothing, otherwise runs the next round. | |
-| `compute heavy fn set` | 3239 | Gives the set of heavy functions: the direct ones, then callers of heavy functions. | Limit of rounds: 1 + the number of reference pairs. Comment: a round that changes something marks at least one function, so that is enough for any program; the limit was 8 (FINDINGS.md, A2). |
+| `collect typedef fields` | 653 | Adds the fields of every type definition to the table, in one walk (`collect fields walk`, with the names already in the table in a set from `field entry names`). | Walks all type definitions once. |
+| `build field idx map` | 59 | Maps each field name to its position. | |
+| `collect field alts` | 1184 | Lists (field, constructor base name, field count, position) for every field of every type. | |
+| `field alts of` | 1177 | The same for the fields of one type; each field also under its base name (`field alt base`). | Appends to acc. |
+| `field alt base` | 1172 | Adds the entry under the base name when the field name has a `.`. | |
+| `ambiguous field alts` | 1169 | Keeps the entries of fields that have more than one position: finds the names seen at two different positions (`field multi pos names`), then keeps the entries of those names (`keep field alts of`), in the order they came. | Two walks of the list. Comment: each entry was compared with every entry, the square of the number of fields. |
+| `field multi pos names` | 1160 | Gives the set of the field names seen at more than one position. `pos_of` holds the first position seen of each name. | One walk of the list, through `field multi pos step`. |
+| `field multi pos step` | 1153 | A name not seen yet: records its position. A name seen at another position: adds it to the set. Then goes on with `field multi pos names`. | |
+| `keep field alts of` | 1147 | Keeps the `FieldAlt` entries whose name is in the set. | Appends at the end (`acc :: [...]`). Tail call. |
+| `field alt strs` | 1276 | Gives, for each entry, the constructor name and the run-time error message, for the string pool. | Not a tail call. |
+| `field alt msg` | 1273 | Gives the text `runtime error: this record has no field '<name>'` with a newline. | |
+| `field alts map` | 54 | `field alts map`: the alternatives of each field at other positions, in order, as `FieldAltAt position name-offset name-length fields` (FINDINGS E37; up to 1.1.68 the keys `#fa`, `#fo`, `#fl`, `#fn` of one map of numbers) | Five map insertions and two string builds for each entry. |
+| `collect field names` | 1143 | Gives the names of the field entries. | Not a tail call. |
+| `build field cg sigs` | 752 | Gives `CgSig field 1 False` for each field that is not the name of a program function. | Not a tail call. |
+| `build fn table fndefs` | 1336 | Gives `FnEntry name id arity` for each function, ids counting up from a start. | Walks the whole program. Tail call; reverses once. |
+| `build fn table fields` | 1342 | Gives `FnEntry field id 1` for each field accessor that no program function replaces. | |
+| `build fn id map` | 1348 | Maps function name to id. | |
+| `build fn arity map` | 1353 | Maps function name to arity. | |
+| `lookup fn id map` | 64 | Gives the id of a function name. | An unknown name gives id 0 without an error. |
+| `is heavy call name` | 664 | Comment: a call that may wait: a heavy built-in (`is heavy builtin`, the registry) or the form `ask`. | |
+| `expr has heavy ops` | 1383 | True when an expression has, in its parts or the parts of a form (ADR-0043), a tensor literal, an einsum, a hadamard, a `FFuse` call, a matrix product, a call to a heavy name, or `EWithCtx "__rg_timeout_ms__"`, at any depth it visits. | Walks the expression. Expression kinds not listed (for example an index or a string interpolation) give False without a visit. |
+| `expr list has heavy ops` | 1358 | True when any expression of a list is heavy. | |
+| `stmt list has heavy ops` | 1364 | True when any `StmtLet`, `StmtMut` or `StmtExpr` is heavy. | `StmtIndexAssign` is skipped. |
+| `where list has heavy ops` | 1377 | True when any `where` binding is heavy. | |
+| `guard list has heavy ops` | 1406 | True when any guard condition or body is heavy. | |
+| `cases have heavy ops` | 1412 | True when any clause is heavy. | |
+| `collect direct heavy fns` | 1418 | Lists the functions that are heavy by themselves: the name is not a builtin and `count case calls name cases` is above 0, or a clause has heavy operations. | Walks the whole program. Not a tail call. `count case calls` is in `analyzer.ridgun`. |
+| `build non heavy ref pairs` | 1425 | Gives, for each function that is not directly heavy, the pair (name, names it refers to) with `collect refs cases`. | Walks the whole program. |
+| `expand heavy pass` | 1436 | One pass over the pairs: a function that refers to a heavy function (`any name in`, names.ridgun) joins the heavy set; the others are kept for the next pass. | |
+| `expand heavy fixpoint` | 1444 | Repeats the pass until nothing changes, no pair is left, or the round count reaches 0. | Each round walks the remaining pairs and their references. |
+| `expand heavy step` | 1431 | Stops when the pass changed nothing, otherwise runs the next round. | |
+| `compute heavy fn set` | 1450 | Gives the set of heavy functions: the direct ones, then callers of heavy functions. | Limit of rounds: 1 + the number of reference pairs. Comment: a round that changes something marks at least one function, so that is enough for any program; the limit was 8 (FINDINGS.md, A2). |
 
 ## Local Variable Collection & RMM2 Liveness Helpers (lines 1197-1296)
 Lists the names a function binds (its slots) and the names an expression mentions (for the memory manager: which locals are still used).
@@ -165,99 +163,99 @@ The functions that list the names a function binds (`collect pat vars`, `collect
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cmm expr vars` | 3531 | Adds every name an expression mentions: variables, call names, index-assignment targets. For `__record_update__` the call name is not added; for `FUnpack2` only the single argument is visited. The names go into an `RNameSeq` (names.ridgun): each name once, in the order the walk meets them, with their set. | Walks the expression. One search of the set for each name added. Up to 1.1.50 a list did both jobs, and each name added walked it (`add unique str`, FINDINGS A144). |
-| `cmm vars of` | 3545 | The names an expression mentions, as a list in the order met: `cmm expr vars` from an empty `RNameSeq`, then its list. | |
-| `cmm expr list vars` | 3512 | The same over a list. | |
-| `cmm stmts vars` | 3516 | Adds the names mentioned by the values of statements, and the target of an index assignment. | The name bound by a let is not added. |
-| `cmm where vars` | 3524 | Adds the names mentioned by `where` bindings, then by the body; a binding with indexes also adds its bound name. | |
-| `cmm last use stmts` | 6010 | Builds a map from each name a block mentions to the number of the last statement that mentions it (statements are numbered from 0). A name the block never mentions gives -1 on lookup. | One walk of the block (`cmm stmts vars` for each statement). Comment: the lowering asked `cmm stmts vars rest []` at every statement, the square of the block length; the answers are the same. |
-| `cmm last use names` | 5928 | Sets the number `i` for each name of a list in the map. | Tail call. One `str int map insert` for each name. |
-| `cmm last use wheres` | 6123 | The same map for the bindings of a `where`: binding `i` has number `i`, the body has the number after the last binding. A binding with indexes also counts its bound name. | |
-| `cmm filter dead after` | 4155 | Keeps the names of a list that nothing after statement `i` uses (last use `<= i`), in the order of the list; `_` is left out. | Not a tail call: `[x] :: (rec)`. |
-| `cmm live after` | 5923 | Gives `[v]` when something after statement `i` uses `v`, else `[]`. Comment: the list `lower unused let drop` asks. | |
-| `cmm filter in list` | 4147 | Keeps the names of a list that are not `_` and that `allowed` holds (an `RNameSeq` of the names the block has bound so far), in the order of the list. | One search of the set for each name (`name seq has`). Not a tail call. |
-| `cmm remove str` | 5905 | Removes every occurrence of a string from a list. | Not a tail call. |
+| `cmm expr vars` | 277 | Adds every name an expression mentions: variables, call names, index-assignment targets. For `__record_update__` the call name is not added; for `FUnpack2` only the single argument is visited. The names go into an `RNameSeq` (names.ridgun): each name once, in the order the walk meets them, with their set. | Walks the expression. One search of the set for each name added. Up to 1.1.50 a list did both jobs, and each name added walked it (`add unique str`, FINDINGS A144). |
+| `cmm vars of` | 291 | The names an expression mentions, as a list in the order met: `cmm expr vars` from an empty `RNameSeq`, then its list. | |
+| `cmm expr list vars` | 258 | The same over a list. | |
+| `cmm stmts vars` | 262 | Adds the names mentioned by the values of statements, and the target of an index assignment. | The name bound by a let is not added. |
+| `cmm where vars` | 270 | Adds the names mentioned by `where` bindings, then by the body; a binding with indexes also adds its bound name. | |
+| `cmm last use stmts` | 3950 | Builds a map from each name a block mentions to the number of the last statement that mentions it (statements are numbered from 0). A name the block never mentions gives -1 on lookup. | One walk of the block (`cmm stmts vars` for each statement). Comment: the lowering asked `cmm stmts vars rest []` at every statement, the square of the block length; the answers are the same. |
+| `cmm last use names` | 3868 | Sets the number `i` for each name of a list in the map. | Tail call. One `str int map insert` for each name. |
+| `cmm last use wheres` | 4063 | The same map for the bindings of a `where`: binding `i` has number `i`, the body has the number after the last binding. A binding with indexes also counts its bound name. | |
+| `cmm filter dead after` | 2080 | Keeps the names of a list that nothing after statement `i` uses (last use `<= i`), in the order of the list; `_` is left out. | Not a tail call: `[x] :: (rec)`. |
+| `cmm live after` | 3863 | Gives `[v]` when something after statement `i` uses `v`, else `[]`. Comment: the list `lower unused let drop` asks. | |
+| `cmm filter in list` | 2072 | Keeps the names of a list that are not `_` and that `allowed` holds (an `RNameSeq` of the names the block has bound so far), in the order of the list. | One search of the set for each name (`name seq has`). Not a tail call. |
+| `cmm remove str` | 3845 | Removes every occurrence of a string from a list. | Not a tail call. |
 
 ## Environment Accessors & Builtin ID Mapping (lines 1297-1506)
 Reads the fields of `RNativeEnv` and maps names to builtin numbers.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `env fn name` | 5369 | Gives the name of the function being lowered. | |
-| `env arity` | 6438 | Gives the arity of the function being lowered. | |
-| `env str off` | 4238 | Gives the pool offset of a string. | 0 when the string is not in the pool. |
-| `env fn id` | 4194 | Gives the id of a function name; -1 for a name not in the program. | The verifier of the native program refuses a function the program does not have (`native program faults`): the build stops with an internal error, status 70. |
-| `env fn arity` | 4241 | Gives the value stored for a name in the arity map (`str int map lookup`, not clamped). | The same map holds the marks `#g`, `#b` (`:stform:` until 1.1.66). |
-| `env fn is heavy` | 4652 | True when a function name is in the heavy set. | |
-| `env field idx` | 4483 | Gives the position of a field; -1 for a field not recorded. | The verifier refuses -1 in an instruction; `lower field put`, which writes the position as a value, records the fault itself. |
-| `env has field` | 5202 | True when the field map has the name. | |
-| `env var slot` | 4200 | Gives the slot of a local: arity + its place in the locals, read from the map of the places of the locals (field 3 of `RNativeEnv`, made by `name places` in `lower fndef`); -1 for a local not recorded (`local slot`), which the verifier refuses. | One search of the map. Up to 1.1.50 `find local idx` and `lookup local` walked the list of the locals for every variable read (ADR-0018 note of 1.1.51). A name that is not a local stops the build (`known place`). |
-| `binop op tag` | 2259 | Gives the text of an operator (`+`, `-`, `*`, `/`, `%`, `and`, `or`, `xor`, `shl`, `shr`, `rotr`, `mulhi`, `clmul`, `clmulhi`, `rotl`). | Any other operator gives `+`. |
+| `env fn name` | 3310 | Gives the name of the function being lowered. | |
+| `env arity` | 4398 | Gives the arity of the function being lowered. | |
+| `env str off` | 2165 | Gives the pool offset of a string. | 0 when the string is not in the pool. |
+| `env fn id` | 2116 | Gives the id of a function name; -1 for a name not in the program. | The verifier of the native program refuses a function the program does not have (`native program faults`): the build stops with an internal error, status 70. |
+| `env fn arity` | 2168 | Gives the value stored for a name in the arity map (`str int map lookup`, not clamped). | The same map holds the marks `#g`, `#b` (`:stform:` until 1.1.66). |
+| `env fn is heavy` | 2570 | True when a function name is in the heavy set. | |
+| `env field idx` | 2407 | Gives the position of a field; -1 for a field not recorded. | The verifier refuses -1 in an instruction; `lower field put`, which writes the position as a value, records the fault itself. |
+| `env has field` | 3143 | True when the field map has the name. | |
+| `env var slot` | 2121 | Gives the slot of a local: arity + its place in the locals, read from the map of the places of the locals (field 3 of `RNativeEnv`, made by `name places` in `lower fndef`); -1 for a local not recorded (`local slot`), which the verifier refuses. | One search of the map. Up to 1.1.50 `find local idx` and `lookup local` walked the list of the locals for every variable read (ADR-0018 note of 1.1.51). A name that is not a local stops the build (`known place`). |
+| `binop op tag` | 469 | Gives the text of an operator (`+`, `-`, `*`, `/`, `%`, `and`, `or`, `xor`, `shl`, `shr`, `rotr`, `mulhi`, `clmul`, `clmulhi`, `rotl`). | Any other operator gives `+`. |
 
 ## Expression & Statement Lowering to Native IR (lines 1507-1533)
 Small pieces the native lowering shares: drops, stores, and arguments placed in consecutive slots.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `lower cmm drops` | 5888 | Emits `NCmmDropSlot slot` for each name of a list. | `env var slot` for each name. |
-| `lower unused let drop` | 5916 | Emits `NCmmDropSlot` for a let-bound name that is not live after the statement. | `list contains` on the live list. |
-| `lower let var store` | 5911 | Emits `NRebindSlot slot` when the name is already bound, otherwise `NStoreSlot slot`. | |
-| `lower expr list to slots` | 4174 | Lowers each expression and stores it in slots sp, sp+1, ... in order. | Each expression uses its own slot as its scratch base. |
+| `lower cmm drops` | 3828 | Emits `NCmmDropSlot slot` for each name of a list. | `env var slot` for each name. |
+| `lower unused let drop` | 3856 | Emits `NCmmDropSlot` for a let-bound name that is not live after the statement. | `list contains` on the live list. |
+| `lower let var store` | 3851 | Emits `NRebindSlot slot` when the name is already bound, otherwise `NStoreSlot slot`. | |
+| `lower expr list to slots` | 2104 | Lowers each expression and stores it in slots sp, sp+1, ... in order. | Each expression uses its own slot as its scratch base. |
 
 ## 64-bit Int literals (RG-113) (lines 1534-1566)
 An immediate Int is tagged as (n * 2) + 1, so `NLoadImmInt` and `NMatchInt` hold only -2^62 to 2^62 - 1. A wider literal is built at run time as (n / 2) * 2 + (n - (n / 2) * 2) with `NBinOp`; every backend heap-boxes the result when it needs bit 62 or bit 63. The scratch slot is sp.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `tagged int max` | 4217 | Gives 4611686018427387903 (2^62 - 1). | |
-| `tagged int min` | 4220 | Gives -(2^62). | |
-| `fits tagged int` | 4223 | True when an Int is inside the tagged range. | |
-| `lower int lit` | 4233 | Emits `NLoadImmInt n` when n fits; otherwise calls `lower wide int lit` with n / 2 and the remainder. | |
-| `lower wide int lit` | 4226 | Emits `NLoadImmInt half, NStoreSlot sp, NLoadImmInt 2, NBinOp mul sp`; when the remainder is not 0, also `NStoreSlot sp, NLoadImmInt rem, NBinOp add sp`. | 4 or 7 instructions for a wide literal. |
-| `lower int list to slots` | 6086 | Lowers a list of Int literals into slots sp, sp+1, ... | |
+| `tagged int max` | 2144 | Gives 4611686018427387903 (2^62 - 1). | |
+| `tagged int min` | 2147 | Gives -(2^62). | |
+| `fits tagged int` | 2150 | True when an Int is inside the tagged range. | |
+| `lower int lit` | 2160 | Emits `NLoadImmInt n` when n fits; otherwise calls `lower wide int lit` with n / 2 and the remainder. | |
+| `lower wide int lit` | 2153 | Emits `NLoadImmInt half, NStoreSlot sp, NLoadImmInt 2, NBinOp mul sp`; when the remainder is not 0, also `NStoreSlot sp, NLoadImmInt rem, NBinOp add sp`. | 4 or 7 instructions for a wide literal. |
+| `lower int list to slots` | 4026 | Lowers a list of Int literals into slots sp, sp+1, ... | |
 
 ## Record fields and variables (lines 1568-1680; the source has no section comment here)
 Lowers a variable read, a record field read, set and update. Lines 1611-1614: a field read `field r` reads the field straight from the record, without a call to the accessor; a local record is borrowed from its slot (no clone), any other record is put in a scratch slot and dropped after the read. Lines 1639-1642: for a field with more than one position the record is matched by constructor; when no alternative matches the program stops with a run-time error.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `lower field call fn` | 5208 | Takes a record in the accumulator and a field name; stores the record in sp, reads the field (`NAdtField sp idx`, or the alternatives of `lower field alt`) and stores the result in sp. | The record in sp is not dropped here. |
-| `lower record updates` | 4558 | For each pair (`EStr field`, value) of a record update: stores the record in sp, lowers the value, sets the field with `lower field set`. | Stops at the first argument pair that does not start with `EStr`. |
-| `lower field set` | 4551 | Emits `NAdtSet sp idx`; for a field with more than one position stores the value in sp+1 and emits the alternatives. | |
-| `lower var expr` | 4367 | Lowers a name, in this order: a bound local gives `NCloneSlot`; a built-in that is one native instruction gives it (`native zero arg`: `sys_os`, `sys_arch`); an upper-case identifier gives `NLoadAdt0 offset length` of its base name; a zero-argument builtin gives `NCallBuiltin id sp 0`; a function of arity 0 gives `NCallFn id sp 0`; a function of one parameter or more gives `NLoadStrLit` of its name (the value the dispatchers call); anything else stops the build (`unresolved name`). | Up to 1.1.37 anything else became the text of its name (FINDINGS E8). The bound locals are a set (`KeyMap String Bool`): one search of it. Up to 1.1.50 a list that `lookup local` walked (ADR-0018 note of 1.1.51). |
-| `unresolved name` | 4393 | A name that is no local, constructor, built-in or function of the program reaches the lowering only by a fault of the compiler: it is recorded in the state (`nc fault`) and the driver stops the build with an internal error (status 70). Over the cases of tests/cases every name that reached the old text was a function of one parameter or more (148 names, 1.1.38 source). | |
+| `lower field call fn` | 3149 | Takes a record in the accumulator and a field name; stores the record in sp, reads the field (`NAdtField sp idx`, or the alternatives of `lower field alt`) and stores the result in sp. | The record in sp is not dropped here. |
+| `lower record updates` | 2482 | For each pair (`EStr field`, value) of a record update: stores the record in sp, lowers the value, sets the field with `lower field set`. | Stops at the first argument pair that does not start with `EStr`. |
+| `lower field set` | 2475 | Emits `NAdtSet sp idx`; for a field with more than one position stores the value in sp+1 and emits the alternatives. | |
+| `lower var expr` | 2294 | Lowers a name, in this order: a bound local gives `NCloneSlot`; a built-in that is one native instruction gives it (`native zero arg`: `sys_os`, `sys_arch`); an upper-case identifier gives `NLoadAdt0 offset length` of its base name; a zero-argument builtin gives `NCallBuiltin id sp 0`; a function of arity 0 gives `NCallFn id sp 0`; a function of one parameter or more gives `NLoadStrLit` of its name (the value the dispatchers call); anything else stops the build (`unresolved name`). | Up to 1.1.37 anything else became the text of its name (FINDINGS E8). The bound locals are a set (`KeyMap String Bool`): one search of it. Up to 1.1.50 a list that `lookup local` walked (ADR-0018 note of 1.1.51). |
+| `unresolved name` | 2319 | A name that is no local, constructor, built-in or function of the program reaches the lowering only by a fault of the compiler: it is recorded in the state (`nc fault`) and the driver stops the build with an internal error (status 70). Over the cases of tests/cases every name that reached the old text was a function of one parameter or more (148 names, 1.1.38 source). | |
 | `native zero arg`, `is native zero arg` | 4402 | The built-ins of no operand that are one native instruction (`NSysOs`, `NSysArch`): one table for the name as a value and for its call without operands (`lower call expr`). | |
-| `env is getter` | 5219 | True when the name is a generated field accessor (mark `#g <name>` equal to 1). Lines 1615-1617: a program function with the same name as a field replaces the accessor, and then `fname x` must call that function. | |
-| `getter set` | 7208 | `getter set`: the fields that no function of the program replaces, whose getter the compiler writes (`fact is getter`; up to 1.1.68 the mark `#g <field>` in the map of arities) | |
-| `lower named field read` | 5234 | Lowers a field read by name. Field with several positions on a bound local: the alternatives on the local's slot. Field with several positions on another expression: the record goes to sp, the alternatives run, then `NStoreSlot sp+1, NCmmDropSlot sp, NMoveSlot sp+1`. Otherwise `lower field read`. | |
-| `lower field alt` | 4510 | Emits the alternatives for a field with several positions: reserves n + 1 labels, emits the alternatives, then a write of the error message to file descriptor 2 (`sys_write_fd`), `sys_exit 1`, `NLoadImmRaw 0` and the end label. With `val_slot` >= 0 it is a set, otherwise a read. | About 5 instructions for each record that has the field, plus the error path, at every use of the field. |
-| `field alt alternatives` | 4498 | Gives, for alternative k: `NMatchAdt rec_slot offset length count`, `NJumpIfZero`, the access, `NJump end`, `NLabel`. | Four map lookups with built string keys for each alternative. Not a tail call. |
-| `field alt access` | 4493 | Gives `NAdtField rec idx` for a read, or `NMoveSlot val, NAdtSet rec idx` for a set. | |
-| `env field alts` | 4487 | `env field alts`: the alternatives of a field (`field alts`); a field with any is read, set and called by the constructor of its record. Up to 1.1.68 `env field key` read any key of one map of numbers | |
-| `env field is alt` | 4490 | True when the field has more than one position (`#fa <name>` above 0). | Builds a string key and looks it up at every field use. |
-| `lower field read` | 5222 | Reads field `fidx`: from a bound local, `NAdtField slot fidx`; from another expression, `NStoreSlot sp, NAdtField sp fidx, NStoreSlot sp+1, NCmmDropSlot sp, NMoveSlot sp+1`. | |
+| `env is getter` | 3160 | True when the name is a generated field accessor (mark `#g <name>` equal to 1). Lines 1615-1617: a program function with the same name as a field replaces the accessor, and then `fname x` must call that function. | |
+| `getter set` | 5176 | `getter set`: the fields that no function of the program replaces, whose getter the compiler writes (`fact is getter`; up to 1.1.68 the mark `#g <field>` in the map of arities) | |
+| `lower named field read` | 3175 | Lowers a field read by name. Field with several positions on a bound local: the alternatives on the local's slot. Field with several positions on another expression: the record goes to sp, the alternatives run, then `NStoreSlot sp+1, NCmmDropSlot sp, NMoveSlot sp+1`. Otherwise `lower field read`. | |
+| `lower field alt` | 2432 | Emits the alternatives for a field with several positions: reserves n + 1 labels, emits the alternatives, then a write of the error message to file descriptor 2 (`sys_write_fd`), `sys_exit 1`, `NLoadImmRaw 0` and the end label. With `val_slot` >= 0 it is a set, otherwise a read. | About 5 instructions for each record that has the field, plus the error path, at every use of the field. |
+| `field alt alternatives` | 2421 | Gives, for alternative k: `NMatchAdt rec_slot offset length count`, `NJumpIfZero`, the access, `NJump end`, `NLabel`. | Four map lookups with built string keys for each alternative. Not a tail call. |
+| `field alt access` | 2416 | Gives `NAdtField rec idx` for a read, or `NMoveSlot val, NAdtSet rec idx` for a set. | |
+| `env field alts` | 2410 | `env field alts`: the alternatives of a field (`field alts`); a field with any is read, set and called by the constructor of its record. Up to 1.1.68 `env field key` read any key of one map of numbers | |
+| `env field is alt` | 2413 | True when the field has more than one position (`#fa <name>` above 0). | Builds a string key and looks it up at every field use. |
+| `lower field read` | 3163 | Reads field `fidx`: from a bound local, `NAdtField slot fidx`; from another expression, `NStoreSlot sp, NAdtField sp fidx, NStoreSlot sp+1, NCmmDropSlot sp, NMoveSlot sp+1`. | |
 
 ## Tensor helpers (lines 1681-1959; the source has no section comment here)
 Names of internal helpers, and the lowering of the `:tensor-...:` helper calls and of element-wise tensor operations. Builtin numbers used: 88 (fill a tensor), 90 (clone or element-wise operation), 92 (row), 93 (set row), 94 (column), 95 (set column), 104 and 141 (typed tensors), 155 and 156 (packed tables). Lines 1923-1925: builtin 90 does the element-wise operations of two tensors of the same shape word by word; the LLVM backend vectorises it (OPT-012).
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `prim type tag id` | 3892 | Maps a primitive type name to a tag: 1 for Int and the sized integer names, 2 Bool, 3 String and Char, 4 Real and Float, 5 Tensor and Tensor_GPU, 0 for any other name. | |
-| `is gt pseudo name` | 6576 | True when a name is one of 15 internal names (`__rg_gt_...`, `FMsgCopy`, `tensor_from_list`, `tensor_to_list`, `sort_by_ints`, `sort_by_texts`). | Builds the list of 17 strings and walks it on each call. |
-| `lower make one dim tensor` | 5006 | Lowers (fill, length) to slots and emits the call `tensor_fill` with 2 slots. | |
-| `lower shape tensor` | 4467 | Lowers `[value, d1, ..., dn]` as a list and emits `NGtConv sp 4`: a numeric tensor of any rank with every element equal to the value (`Tensor[T * dims] with v`, and zero tensors with more than two dimensions). | Builds a list first and drops it. |
-| `lower make two dim tensor` | 5011 | Lowers (fill, d1, d2) to slots and emits the call `tensor_fill` with 3 slots. | |
-| `lower tensor clone` | 5016 | Lowers a tensor and emits the call `tensor_elem_op` with 3 slots with the tensor twice and the code 12. | Copies the tensor at run time. |
-| `tensor map call instr` | 5048 | Gives `NCallFn id argSlot 1` when the function expression is the name of a function of arity 1 that is not a local; otherwise `NCallIndirect1 fnSlot argSlot`. | |
-| `lower tensor set row slots` | 5031 | Emits clones of matrix, row index and vector into sp to sp+2, the call `tensor_row_set`, `NDropVal`. | Clones the three slots. |
-| `lower tensor set col slots` | 5043 | The same with the call `tensor_col_set`. | Clones the three slots. |
-| `lower tensor get col slots` | 5026 | Emits clones of matrix and column index and the call `tensor_col_get`. | The env parameter is not used. |
-| `store back mutated tensor` | 5036 | When the base expression is a bound local, emits `NCloneSlot src, NRebindSlot local`; otherwise nothing. | |
-| `lower tensor form` | 5063 | Lowers a form over tensors by its kind (ADR-0043; up to 1.1.61 `lower tensor helper`, by the name of a call). `FTypedTensor` of zeros or `with` (`is fill form`): builtin 104 for a U8 element, builtin 141 with the element size (1 for U16, 2 for U32) for U16 and U32, otherwise the inner expression. `:tensor-zeros:`: one dimension, two dimensions, or `lower shape tensor`. `:tensor-clone:`. A row read with the size of the row as a third argument (`EInt k`, from `cpu flat rows`): builtin 164 with the table, the row, the size and the wide flag of the table (`group wide flag`). A row write on a variable with the size as a fourth argument: builtin 165 with the row, the value, the table (`NPeekSlot`) and the wide flag. Row slice without a size: builtin 155 for a packed table (FR-COMP-034), otherwise bounds check and builtin 92. Column slice: bounds check and builtin 94. Set row: builtin 156 in place for a packed local table, otherwise builtin 93 and store back. Set column: builtin 95 and store back. `:tensor-map-rows:`, `-cols:`, `-elems:` clone the tensor and call the `-in:` form, which emits a loop over rows, columns or elements (one or two dimensions) calling the function and writing the result back. An unknown name emits nothing. | The map forms without `-in` copy the whole tensor first. Row and column maps clone the matrix and call a builtin for each row or column read and each write. The element map emits about 85 instructions and uses slots up to sp+8. Bounds checks come from `lower dim bounds` (line 5580). |
-| `hadamard word op` | 5738 | True for the bit operations builtin 90 does word by word for any subscripts: xor, and, or, shl, shr, rotl, rotr. | |
-| `hadamard arith op` | 5748 | True for `+ - * / %`: done by builtin 90 when both tensors have the same subscripts. | |
-| `hadamard op code` | 5758 | Gives the code for builtin 90: the operator id, or 100 + id for `+ - * /` on two tensors of Reals (their words are the bits of the Reals). | |
-| `lower bitwise hadamard` | 5763 | Lowers both tensors to sp and sp+1, the code to sp+2, and emits the call `tensor_elem_op`. | |
+| `prim type tag id` | 1677 | Maps a primitive type name to a tag: 1 for Int and the sized integer names, 2 Bool, 3 String and Char, 4 Real and Float, 5 Tensor and Tensor_GPU, 0 for any other name. | |
+| `is gt pseudo name` | 4536 | True when a name is one of 15 internal names (`__rg_gt_...`, `FMsgCopy`, `tensor_from_list`, `tensor_to_list`, `sort_by_ints`, `sort_by_texts`). | Builds the list of 17 strings and walks it on each call. |
+| `lower make one dim tensor` | 2939 | Lowers (fill, length) to slots and emits the call `tensor_fill` with 2 slots. | |
+| `lower shape tensor` | 2391 | Lowers `[value, d1, ..., dn]` as a list and emits `NGtConv sp 4`: a numeric tensor of any rank with every element equal to the value (`Tensor[T * dims] with v`, and zero tensors with more than two dimensions). | Builds a list first and drops it. |
+| `lower make two dim tensor` | 2944 | Lowers (fill, d1, d2) to slots and emits the call `tensor_fill` with 3 slots. | |
+| `lower tensor clone` | 2949 | Lowers a tensor and emits the call `tensor_elem_op` with 3 slots with the tensor twice and the code 12. | Copies the tensor at run time. |
+| `tensor map call instr` | 2984 | Gives `NCallFn id argSlot 1` when the function expression is the name of a function of arity 1 that is not a local; otherwise `NCallIndirect1 fnSlot argSlot`. | |
+| `lower tensor set row slots` | 2967 | Emits clones of matrix, row index and vector into sp to sp+2, the call `tensor_row_set`, `NDropVal`. | Clones the three slots. |
+| `lower tensor set col slots` | 2979 | The same with the call `tensor_col_set`. | Clones the three slots. |
+| `lower tensor get col slots` | 2962 | Emits clones of matrix and column index and the call `tensor_col_get`. | The env parameter is not used. |
+| `store back mutated tensor` | 2972 | When the base expression is a bound local, emits `NCloneSlot src, NRebindSlot local`; otherwise nothing. | |
+| `lower tensor form` | 3000 | Lowers a form over tensors by its kind (ADR-0043; up to 1.1.61 `lower tensor helper`, by the name of a call). `FTypedTensor` of zeros or `with` (`is fill form`): builtin 104 for a U8 element, builtin 141 with the element size (1 for U16, 2 for U32) for U16 and U32, otherwise the inner expression. `:tensor-zeros:`: one dimension, two dimensions, or `lower shape tensor`. `:tensor-clone:`. A row read with the size of the row as a third argument (`EInt k`, from `cpu flat rows`): builtin 164 with the table, the row, the size and the wide flag of the table (`group wide flag`). A row write on a variable with the size as a fourth argument: builtin 165 with the row, the value, the table (`NPeekSlot`) and the wide flag. Row slice without a size: builtin 155 for a packed table (FR-COMP-034), otherwise bounds check and builtin 92. Column slice: bounds check and builtin 94. Set row: builtin 156 in place for a packed local table, otherwise builtin 93 and store back. Set column: builtin 95 and store back. `:tensor-map-rows:`, `-cols:`, `-elems:` clone the tensor and call the `-in:` form, which emits a loop over rows, columns or elements (one or two dimensions) calling the function and writing the result back. An unknown name emits nothing. | The map forms without `-in` copy the whole tensor first. Row and column maps clone the matrix and call a builtin for each row or column read and each write. The element map emits about 85 instructions and uses slots up to sp+8. Bounds checks come from `lower dim bounds` (line 5580). |
+| `hadamard word op` | 3678 | True for the bit operations builtin 90 does word by word for any subscripts: xor, and, or, shl, shr, rotl, rotr. | |
+| `hadamard arith op` | 3688 | True for `+ - * / %`: done by builtin 90 when both tensors have the same subscripts. | |
+| `hadamard op code` | 3698 | Gives the code for builtin 90: the operator id, or 100 + id for `+ - * /` on two tensors of Reals (their words are the bits of the Reals). | |
+| `lower bitwise hadamard` | 3703 | Lowers both tensors to sp and sp+1, the code to sp+2, and emits the call `tensor_elem_op`. | |
 
 ## Agents (lines 1961-2256; the source has no section comment here)
 `is agent call name` and `is shadowable builtin name` are in the registry since 1.1.39 (docs/compiler/builtins.md); `shadow builtins` is in `typecheck.ridgun` (ADR-0008 point 5: the type checker reads the program with the same renaming as the lowering).
@@ -265,57 +263,59 @@ Lowers the agent operations. An agent value is a tuple of three: the step functi
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `agent fn mode` | 4720 | Gives the mode of a stateless agent from its function expression: 3 when the function is heavy and not a local; 4 when it is a named function of arity 2; otherwise 1. | |
-| `step form of agent` | 4765 | Gives the mode of a stateful agent from the fact the checker gives every step, `FactStepForm key form`, the key of the expression of the step (`msg site key`, as the facts of what crosses): 7 when the step gives (new state, reply), 8 when it gives the new state | Reads the fact with `env tensor kind`. |
-| `step mode of kind` | 4768 | Maps the form 7 to 7, anything else (no fact, 0; facts that differ, 8) to 8 (the checker gives 7 or 8 for every step) | |
-| `stateful mode check` | 4774 | Gives instructions that jump to `ok_lbl` when the mode slot is 7 or 8, and to `fail_lbl` otherwise. | 5 instructions. |
-| `step form branch` | 4846 | Gives instructions that jump to `split_lbl` for mode 7 and `same_lbl` otherwise (mode 8). | 3 instructions. |
-| `stateful agent mode` | 4732 | Gives 1 when the step is a heavy function that is not a local, otherwise 0. | |
-| `emit indirect1 call` | 3407 | Gives the instructions to call a function value with one argument: when the value is a tuple of two (a closure: function and captured values), appends the argument to the captured list, splits it into head and rest wrapped in `__rg_rest__`, and emits `NCallIndirect2`; otherwise `NCallIndirect1`. | 26 instructions; uses 2 labels (`plain_lbl`, `plain_lbl + 1`) and 4 scratch slots. Builds a one-item list and concatenates at run time. |
-| `emit indirect2 call` | 4776 | The same for two arguments in consecutive slots. | 24 instructions; 2 labels. Nearly the same text as `emit indirect1 call`. |
-| `emit sink state copy` | 4786 | When the state is wanted, gives `NCloneSlot sp+6, NStoreSlot sp+10` and the copy of slot sp+10 in the way of the replies (`copy slot ins`, ADR-0041); otherwise nothing. | |
-| `emit sink flush or state` | 4872 | Takes whether the state is wanted and the way of the copy of the replies. Gives the instructions that open an agent, and for a sink (mode 5 or 6) run the step on every queued message, save the sink again, and put the state back; a stateful agent (mode 7 or 8) has the job of its last message settled first (`settle step ins`, FINDINGS A178), so the state read or put back is the state after it. With `want_state` the result is a copy of the state. | Uses labels `base_lbl` to `base_lbl + 15` and slots sp to sp + 32: `sink flush labels` (16) and `sink flush slots` (33), which its callers read. Contains one `emit indirect1 call` and one `emit indirect2 call`. |
-| `give state ins` | 4790 | Moves the state of a stateful agent from the slot where the payload put it into the slot of the call (`NMoveSlot`), so the step holds it alone and can grow it in place; for a job it leaves `()` in the payload (`state place ins`). Up to 1.1.66 a step of mode 2 kept a hold on the old state (`NCloneSlot`) for the run-time rule. | No label (two up to 1.1.66). Up to 1.1.64 the state was always cloned, with the pairs still holding it (FINDINGS B31). |
-| `state place ins` | 4811 | `[]`, or `()` stored in the slot the state was moved from (the payload of a job until it is settled). | 0 or 2 instructions. |
-| `settle step ins` | 4824 | Settles the job of a heavy step: a payload `(state, (tid, handle))` has the job awaited (`agent_await`), its result read by the form of the step (`step form branch`), the reply sent on the reply channel as `(tid, reply)` in the way of the replies (`copy slot ins`), and the payload made `(new state, 1)`. A payload whose flag is 0 or 1 has no job and stays. With `polls`, a job not over goes to `poll_lbl` (`settle poll ins`, `settle end ins`). | Slots `b` to `b + 11`, labels `lbl` to `lbl + 4`. The one wait for a job: send, receive, try receive, `agent flush`, `agent state` and the drains use it (FINDINGS A178). |
-| `settle poll ins` | 4837 | With `polls`: asks `agent_poll` of the handle and jumps to the label of a job not over. | 0 or 5 instructions. |
-| `settle end ins` | 4841 | The end of `settle step ins`: its last label, and with `polls` the branch of a job not over, which clears the slots and jumps to `poll_lbl`. | 1 or 5 instructions. |
+| `agent fn mode` | 2638 | Gives the mode of a stateless agent from its function expression: 3 when the function is heavy and not a local; 4 when it is a named function of arity 2; otherwise 1. | |
+| `step form of agent` | 2663 | Gives the mode of a stateful agent from the fact the checker gives every step, `FactStepForm key form`, the key of the expression of the step (`msg site key`, as the facts of what crosses): 7 when the step gives (new state, reply), 8 when it gives the new state | Reads the fact with `env tensor kind`. |
+| `step mode of kind` | 2667 | Maps the form 7 to 7, anything else (no fact, 0; facts that differ, 8) to 8 (the checker gives 7 or 8 for every step) | |
+| `stateful mode check` | 2674 | Gives instructions that jump to `ok_lbl` when the mode slot is 7 or 8, and to `fail_lbl` otherwise. | 5 instructions. |
+| `step form branch` | 2740 | Gives instructions that jump to `split_lbl` for mode 7 and `same_lbl` otherwise (mode 8). | 3 instructions. |
+| `stateful agent mode` | 2650 | Gives 1 when the step is a heavy function that is not a local, otherwise 0. | |
+| `emit indirect1 call` | 158 | Gives the instructions to call a function value with one argument: when the value is a tuple of two (a closure: function and captured values), appends the argument to the captured list, splits it into head and rest wrapped in `__rg_rest__`, and emits `NCallIndirect2`; otherwise `NCallIndirect1`. | 26 instructions; uses 2 labels (`plain_lbl`, `plain_lbl + 1`) and 4 scratch slots. Builds a one-item list and concatenates at run time. |
+| `emit indirect2 call` | 2678 | The same for two arguments in consecutive slots. | 24 instructions; 2 labels. Nearly the same text as `emit indirect1 call`. |
+| `emit sink state copy` | 2744 | When the state is wanted, gives `NCloneSlot sp+6, NStoreSlot sp+10` and the copy of slot sp+10 in the way of the replies (`copy slot ins`, ADR-0041); otherwise nothing. | |
+| `emit sink flush or state` | 2751 | Takes whether the state is wanted and the way of the copy of the replies. Gives the instructions that open an agent, and for a sink (mode 5 or 6) run the step on every queued message, save the sink again, and put the state back; a stateful agent (mode 7 or 8) has the job of its last message settled first (`settle step ins`, FINDINGS A178), so the state read or put back is the state after it. With `want_state` the result is a copy of the state. | Uses labels `base_lbl` to `base_lbl + 15` and slots sp to sp + 32: `sink flush labels` (16) and `sink flush slots` (33), which its callers read. Contains one `emit indirect1 call` and one `emit indirect2 call`. |
+| `give state ins` | 2687 | Moves the state of a stateful agent from the slot where the payload put it into the slot of the call (`NMoveSlot`), so the step holds it alone and can grow it in place; for a job it leaves `()` in the payload (`state place ins`). Up to 1.1.66 a step of mode 2 kept a hold on the old state (`NCloneSlot`) for the run-time rule. | No label (two up to 1.1.66). Up to 1.1.64 the state was always cloned, with the pairs still holding it (FINDINGS B31). |
+| `state place ins` | 2693 | `[]`, or `()` stored in the slot the state was moved from (the payload of a job until it is settled). | 0 or 2 instructions. |
+| `settle step ins` | 2703 | Settles the job of a heavy step: a payload `(state, (tid, handle))` has the job awaited (`agent_await`), its result read by the form of the step (`step form branch`), the reply sent on the reply channel as `(tid, reply)` in the way of the replies (`copy slot ins`), and the payload made `(new state, 1)`. A payload whose flag is 0 or 1 has no job and stays. With `polls`, a job not over goes to `poll_lbl` (`settle poll ins`, `settle end ins`). | Slots `b` to `b + 11`, labels `lbl` to `lbl + 4`. The one wait for a job: send, receive, try receive, `agent flush`, `agent state` and the drains use it (FINDINGS A178). |
+| `settle poll ins` | 2716 | With `polls`: asks `agent_poll` of the handle and jumps to the label of a job not over. | 0 or 5 instructions. |
+| `settle end ins` | 2720 | The end of `settle step ins`: its last label, and with `polls` the branch of a job not over, which clears the slots and jumps to `poll_lbl`. | 1 or 5 instructions. |
 | `sink flush labels`, `sink flush slots` | 4849 | 16 and 33: the labels and the slots of `emit sink flush or state`, for the callers that place what comes after it. | Up to 1.1.64 each caller wrote 11 or 10, and the drains of `main` stepped by 10 (FINDINGS A178). |
-| `send slots` | 4857 | 32: the slots of a send, counted from its first slot; `ask` keeps its message and its agent above them. | |
-| `lower agent call` | 4900 | Lowers each agent operation to one inline instruction sequence. `agent f`: two mailboxes, state (mode, empty list). `agent f init`: state ((init copy, heavy flag), mode); the initial value goes through `msg copy expr`, and the step, when it holds what it captured, is copied (`step copy way`). `agent_sink` with 3 or 4 arguments: mode 5 or 6 with (state, queue, capacity, dropped count). `send_to`: copies the message, opens the agent, and branches on the mode: call the function and send the reply (1, 4), call the step and store the new state (2, 7, 8, synchronous or as a job; the state is moved into the call, `give state ins`, FINDINGS B31, and a job pending from the message before is settled first, `settle step ins`), start a job (3), enqueue or run or count a drop (5, 6), or send on a raw channel when the target is not a tuple of three. `ask_to`: the message and the agent are made once, in the two slots above those of the send (`sp + send slots`; up to 1.1.64 slots 19 and 20, the bound of the send as it was then); `send_to` takes the message and one hold on the agent, `receive_from` the other (`FSlot`); up to 1.1.52 the agent was made again for the receive (FINDINGS A156). Every place where a reply leaves the step (the result of a step without state, the reply split from the state, the result of a job) copies it in the way of the replies of the agent (`copy slot ins`, ADR-0041 point 5). `receive_from` and `try_receive_from`: take the reply of a job, of a stateful step (the job settled by `settle step ins`, which sends its reply on the reply mailbox), or of the reply mailbox; `try_` wraps in `Some` or gives `Nothing` (`NLoadAdt0` with the name and its length, 7 since 1.1.0; with 4 left from `None` it printed `Noth`). `stop`: flushes a sink, waits for jobs, stores the state (0, 0). `agent_alive`: gives raw 2 when the mode is 0, raw 6 otherwise. `agent_dropped`: the dropped count of a sink, 0 otherwise. `agent_flush` and `agent_state`: `emit sink flush or state`. An unknown name emits nothing. | Every call site gets the whole sequence inline. `send_to` reserves 41 labels and 32 slots (`send slots`) and emits several hundred instructions; `receive_from` 18 labels and 27 slots, `try_receive_from` 19 and 27, `stop` 22 and 34, `agent_flush` and `agent_state` 16 and 33. All of it is one function of about 160 lines. |
+| `send slots` | 2736 | 32: the slots of a send, counted from its first slot; `ask` keeps its message and its agent above them. | |
+| `lower agent call` | 2779 | Lowers each agent operation to one inline instruction sequence. `agent f`: two mailboxes, state (mode, empty list). `agent f init`: state ((init copy, heavy flag), mode); the initial value goes through `msg copy expr`, and the step, when it holds what it captured, is copied (`step copy way`). `agent_sink` with 3 or 4 arguments: mode 5 or 6 with (state, queue, capacity, dropped count). `send_to`: copies the message, opens the agent, and branches on the mode: call the function and send the reply (1, 4), call the step and store the new state (2, 7, 8, synchronous or as a job; the state is moved into the call, `give state ins`, FINDINGS B31, and a job pending from the message before is settled first, `settle step ins`), start a job (3), enqueue or run or count a drop (5, 6), or send on a raw channel when the target is not a tuple of three. `ask_to`: the message and the agent are made once, in the two slots above those of the send (`sp + send slots`; up to 1.1.64 slots 19 and 20, the bound of the send as it was then); `send_to` takes the message and one hold on the agent, `receive_from` the other (`FSlot`); up to 1.1.52 the agent was made again for the receive (FINDINGS A156). Every place where a reply leaves the step (the result of a step without state, the reply split from the state, the result of a job) copies it in the way of the replies of the agent (`copy slot ins`, ADR-0041 point 5). `receive_from` and `try_receive_from`: take the reply of a job, of a stateful step (the job settled by `settle step ins`, which sends its reply on the reply mailbox), or of the reply mailbox; `try_` wraps in `Some` or gives `Nothing` (`NLoadAdt0` with the name and its length, 7 since 1.1.0; with 4 left from `None` it printed `Noth`). `stop`: flushes a sink, waits for jobs, stores the state (0, 0). `agent_alive`: gives raw 2 when the mode is 0, raw 6 otherwise. `agent_dropped`: the dropped count of a sink, 0 otherwise. `agent_flush` and `agent_state`: `emit sink flush or state`. An unknown name emits nothing. | Every call site gets the whole sequence inline. `send_to` reserves 41 labels and 32 slots (`send slots`) and emits several hundred instructions; `receive_from` 18 labels and 27 slots, `try_receive_from` 19 and 27, `stop` 22 and 34, `agent_flush` and `agent_state` 16 and 33. All of it is one function of about 160 lines. |
 
 ## Collection calls and indirect calls (lines 2258-2417; the source has no section comment here)
 Lowers `map`, `filter`, `fold` and their parallel forms, calls through a function value, and direct or partial calls of named functions. A closure is a tuple (function, captured values).
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `select par collection builtin` | 5258 | Gives the builtin for a collection call. `\|\|map` or `par_map` on a named function that is not a local, has arity above 0 and is not heavy gives 53 (sequential map); `\|\|filter` or `par_filter` in the same case gives 55; otherwise `builtin call id`. | A parallel form runs in sequence when the callee is not heavy. |
-| `lower plain indirect call` | 4669 | Calls a function value in a slot: no argument gives `NCloneSlot`; one gives `NCallIndirect1`; two give `NCallIndirect2`; more give the first argument, the rest as a list (`NMakeList`) inside the constructor `__rg_more__` (`NMakeAdt` with `more tag off`), and `NCallIndirect2`. | |
-| `lower indirect call slots` | 4687 | Calls a function value that may be a closure: when it is a tuple of two, joins the captured values and the arguments in a list, splits head and `__rg_rest__` rest, and emits `NCallIndirect2`; otherwise `lower plain indirect call`. | The arguments are lowered twice in the emitted code (closure path and plain path). 2 labels. |
-| `lower map or closure map` | 5264 | Lowers a map. Named function of arity 1 with builtin 53: an inline loop with `NCallFn` for each item. Builtin 54 (parallel): for a closure builds a list of (closure, item) pairs and calls builtin 54 with `__rg_par_eval__`, otherwise builtin 54. Other two-argument forms: for a closure an inline loop with `NCallIndirect2`, otherwise the builtin. Any other argument count: the builtin. | The inline loops build the result with `NMakeList 1` and `NBinOp 14` for each item. `select par collection builtin` is evaluated up to three times for one call. |
-| `lower filter or closure filter` | 5301 | The same structure for filter: inline loop with `NCallFn` and `NAsBool` for a named function (builtin 55); for builtin 56 with a closure, pairs are evaluated by builtin 54 and the results zipped with the list; closure loop or the builtin otherwise. | The same notes as map. The parallel closure form clones the list. |
-| `lower fold or closure fold` | 5343 | Lowers a fold: named function of arity 2 gives an inline loop with `NCallFn id sp+2 2`; three arguments give a closure loop with `NCallIndirect2` or builtin 61; any other count gives builtin 61. | |
-| `lower direct or partial call` | 5458 | Lowers a call of a named function. Fewer arguments than the arity (and at least one): builds a closure, the tuple (name as string, list of arguments). Exact count: `lower borrow call` when the function has a borrow mask, otherwise `NCallFn id sp count`. Other counts: the same with the count -1. | |
+| `select par collection builtin` | 3199 | Gives the builtin for a collection call. `\|\|map` or `par_map` on a named function that is not a local, has arity above 0 and is not heavy gives 53 (sequential map); `\|\|filter` or `par_filter` in the same case gives 55; otherwise `builtin call id`. | A parallel form runs in sequence when the callee is not heavy. |
+| `lower plain indirect call` | 2587 | Calls a function value in a slot: no argument gives `NCloneSlot`; one gives `NCallIndirect1`; two give `NCallIndirect2`; more give the first argument, the rest as a list (`NMakeList`) inside the constructor `__rg_more__` (`NMakeAdt` with `more tag off`), and `NCallIndirect2`. | |
+| `lower indirect call slots` | 2605 | Calls a function value that may be a closure: when it is a tuple of two, joins the captured values and the arguments in a list, splits head and `__rg_rest__` rest, and emits `NCallIndirect2`; otherwise `lower plain indirect call`. | The arguments are lowered twice in the emitted code (closure path and plain path). 2 labels. |
+| `lower map or closure map` | 3205 | Lowers a map. Named function of arity 1 with builtin 53: an inline loop with `NCallFn` for each item. Builtin 54 (parallel): for a closure builds a list of (closure, item) pairs and calls builtin 54 with `__rg_par_eval__`, otherwise builtin 54. Other two-argument forms: for a closure an inline loop with `NCallIndirect2`, otherwise the builtin. Any other argument count: the builtin. | The inline loops build the result with `NMakeList 1` and `NBinOp 14` for each item. `select par collection builtin` is evaluated up to three times for one call. |
+| `lower filter or closure filter` | 3242 | The same structure for filter: inline loop with `NCallFn` and `NAsBool` for a named function (builtin 55); for builtin 56 with a closure, pairs are evaluated by builtin 54 and the results zipped with the list; closure loop or the builtin otherwise. | The same notes as map. The parallel closure form clones the list. |
+| `lower fold or closure fold` | 3284 | Lowers a fold: named function of arity 2 gives an inline loop with `NCallFn id sp+2 2`; three arguments give a closure loop with `NCallIndirect2` or builtin 61; any other count gives builtin 61. | |
+| `lower direct or partial call` | 3414 | Lowers a call of a named function. Fewer arguments than the arity (and at least one): builds a closure, the tuple (name as string, list of arguments). Exact count: `lower borrow call` when the function has a borrow mask, otherwise `NCallFn id sp count`. Other counts: the same with the count -1. | |
 
 ## Borrowed parameters (TASK-0059) (lines 2419-2505, to the end of the range)
 A parameter is borrowed when every clause matches it with a pattern that only reads it (a constructor, tuple, `[]`, string or `_` pattern): the value itself is never bound to a name. The callee leaves the value alone: it reads fields from the argument slot and empties the slot without a drop before it returns (`NForgetSlot`). The caller keeps ownership: a local variable is passed as it is (`NPeekSlot`), without a clone; any other value is computed, parked in a scratch slot, passed as it is, and dropped after the call. `borrow masks` (after line 2500) decides which functions do this; bit i of the mask is parameter i. The section continues after line 2505.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `env borrow mask` | 5405 | Gives the borrow mask of a function: the mark `#b <name>` in the arity map. | Builds a string key at each call site. |
-| `borrow pow` | 3786 | Gives 2 to the power n (1 for n <= 0). | n calls; not a tail call. |
-| `borrow bit` | 3791 | True when bit `idx` of the mask is 1. | One `borrow pow` for each test. |
-| `borrow local arg` | 5408 | True when an argument is a variable that is a bound local. | |
-| `borrow var slot` | 5423 | Gives the slot of a variable expression, 0 for any other expression. | |
-| `lower borrow call` | 5449 | Lowers a call with borrowed parameters: the arguments (`lower borrow args`), the fix-up instructions, `NCallFn id sp call_count`, then the drops of the parked values. | Uses slots up to sp + 2 * count. |
-| `lower borrow args` | 5412 | Lowers each argument into its slot, except a borrowed parameter whose argument is a bound local. | |
-| `borrow fixup ins` | 5427 | Gives, for each borrowed parameter: for a local, `NPeekSlot local, NStoreSlot sp+idx`; for another value, `NMoveSlot sp+idx, NStoreSlot scratch, NPeekSlot scratch, NStoreSlot sp+idx` with scratch = sp + count + idx. | Appends to acc. |
-| `borrow drop ins` | 5437 | Gives `NCmmDropSlot sp+count+idx` for each borrowed parameter whose argument is not a local. | Appends to acc. |
-| `lower borrow cleanup` | 5444 | When there are drops: emits `NStoreSlot res`, the drops, `NMoveSlot res`, so the result of the call is kept. Nothing otherwise. | |
-| `borrow pat ok` | 7630 | True for a pattern that only reads the value: a constructor that is not `:tensor-pat:`, not `:as:` and not a primitive type name, a tuple, `_`, `[]`, a string, and a cons pattern whose head and tail pass `borrow sub pat ok`. False for any other pattern. | |
-| `borrow sub pat ok` | 7624 | Inside a list pattern: True when no constructor pattern whose name starts with `:` (a rebuilt-list name, a tensor pattern) is there, at any depth of constructors, cons patterns and tuples. | |
-| `borrow sub pats ok` | 7619 | `borrow sub pat ok` for every pattern of a list. | Not a tail call (`and`). |
-| `borrow nth pat` | 7536 | Gives pattern i of a list, or `PatVar ""` when the list is shorter. | `PatVar ""` is not accepted by `borrow pat ok`, so a missing pattern means "not borrowed". |
+| `env borrow mask` | 3346 | Gives the borrow mask of a function: the mark `#b <name>` in the arity map. | Builds a string key at each call site. |
+| `borrow pow` | 1571 | Gives 2 to the power n (1 for n <= 0). | n calls; not a tail call. |
+| `borrow bit` | 1576 | True when bit `idx` of the mask is 1. | One `borrow pow` for each test. |
+| `borrow local arg` | 3349 | True when an argument is a variable that is a bound local. | |
+| `borrow moved local` | 3356 | True when an argument is a local that the moves give away at this call (`#move v`) and has a slot. | FINDINGS B39. |
+| `borrow in place` | 3361 | True when a borrowed argument is read from the slot of its local: a local (`borrow local arg`) or one the moves give away (`borrow moved local`). | |
+| `borrow var slot` | 3375 | Gives the slot of a variable expression, or of a variable the moves give away (`#move v`), 0 for any other expression. | |
+| `lower borrow call` | 3405 | Lowers a call with borrowed parameters: the arguments (`lower borrow args`), the fix-up instructions, `NCallFn id sp call_count`, then the drops of the parked values. | Uses slots up to sp + 2 * count. |
+| `lower borrow args` | 3364 | Lowers each argument into its slot, except a borrowed parameter whose argument is a bound local. | |
+| `borrow fixup ins` | 3380 | Gives, for each borrowed parameter: for a local read in place (`borrow in place`), `NPeekSlot local, NStoreSlot sp+idx`; for another value, `NMoveSlot sp+idx, NStoreSlot scratch, NPeekSlot scratch, NStoreSlot sp+idx` with scratch = sp + count + idx. | Appends to acc. |
+| `borrow drop ins` | 3392 | Gives, for each borrowed parameter: `NCmmDropSlot` of the slot of a local the moves gave away (`borrow moved local`); nothing for another local; `NCmmDropSlot sp+count+idx` for a computed argument. | Appends to acc. The drop also empties the slot, so the epilogue does not drop it again. |
+| `lower borrow cleanup` | 3400 | When there are drops: emits `NStoreSlot res`, the drops, `NMoveSlot res`, so the result of the call is kept. Nothing otherwise. | |
+| `borrow pat ok` | 5488 | True for a pattern that only reads the value: a constructor that is not `:tensor-pat:`, not `:as:` and not a primitive type name, a tuple, `_`, `[]`, a string, and a cons pattern whose head and tail pass `borrow sub pat ok`. False for any other pattern. | |
+| `borrow sub pat ok` | 5479 | Inside a list pattern: True when no constructor pattern whose name starts with `:` (a rebuilt-list name, a tensor pattern) is there, at any depth of constructors, cons patterns and tuples. | |
+| `borrow sub pats ok` | 5474 | `borrow sub pat ok` for every pattern of a list. | Not a tail call (`and`). |
+| `borrow nth pat` | 5391 | Gives pattern i of a list, or `PatVar ""` when the list is shorter. | `PatVar ""` is not accepted by `borrow pat ok`, so a missing pattern means "not borrowed". |
 
 
 
@@ -327,55 +327,55 @@ A parameter is borrowed when every clause matches it with a pattern that only re
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `borrow param ok` | 7644 | Takes the clauses and a parameter index. Gives True when the pattern at that index passes `borrow pat ok` in every clause. | A clause with fewer patterns gives `PatVar ""`, so False. |
-| `borrow cases shape ok` | 7615 | Gives True when every clause has exactly `arity` patterns and no `PatSeqBind`. | |
-| `borrow has seq bind` | 7610 | Gives True when a pattern list holds a `PatSeqBind`. | |
-| `borrow mask of` | 7648 | Builds the mask of a function: adds `borrow pow i` for each parameter i that `borrow param ok` accepts. | Walks the clauses once for each parameter. |
-| `fn borrow mask` | 7654 | Gives the mask of one function, or 0. It is 0 when the name starts with `__`, is in the excluded set, is an overloadable operator, has an arity below 1 or above 20, has a clause of another shape, or refers to its own name (a recursive function never borrows). | Walks the clauses once with `collect refs cases`, then asks the set of the names it found (`name seq has`). Looks the arity up to four times. |
-| `put borrow mask` | 7526 | Stores a mask above 0 under the name of the function, in the map of masks (`fact borrow mask`; up to 1.1.68 under `"#b " + name` in the map of arities); gives the map back otherwise | |
-| `borrow tail targets` | 7473 | Collects the names called in tail position of an expression (a call, the last statement of a block, guard bodies, the body of a `where`). A borrowed call drops scratch values after the call, so it cannot be a jump; functions called in tail position therefore never borrow. | `acc :: [f]`; duplicates are kept. |
-| `borrow tail stmts` | 7458 | Same for a block: looks only at the last statement when it is an expression. | |
-| `borrow tail guards` | 7463 | Same for each guard body. | |
-| `borrow tail cases` | 7480 | Same for the guards and the body of each clause. | |
-| `borrow tail fns` | 7484 | Same for every function of the program. | Walks the whole program. |
-| `borrow masks` | 7679 | Gives the map with the mask of every function: the first masks (`borrow first masks`), settled until none changes (`borrow settle`), then stored in the map (`borrow put masks`). Functions in `excluded` (function values, partial application, dispatch by name, agents, entry points, tail-call targets) never borrow. A parameter is not borrowed either when a clause gives a part of it away. | Walks the whole program once for each round of the settling. |
-| `borrow first masks` | 7664 | Puts the first mask of every function (`fn borrow mask`) in a map by name; a mask of 0 is not put (`borrow keep mask`). | Walks the whole program. |
-| `borrow keep mask` | 7605 | Stores a mask above 0 under the name; gives the map back otherwise. | |
-| `borrow put masks` | 7531 | For every function: stores its settled mask in the result map with `put borrow mask`. | |
-| `borrow settle` | 7600 | Runs `borrow settle pass` again and again until a pass changes no mask: with 0 changes gives the masks, else settles the new masks. Comment: taking a borrow away changes who owns the arguments of the callers' callers; the masks only lose bits. | Each round walks all the functions. |
-| `borrow settle pass` | 7591 | One pass over the functions: `old` is read, `acc` takes the masks that lost a bit, `changed` counts them. A function with a mask above 0 has its kept bits worked out with `borrow kept bits`. | Looks the mask of a function up twice. |
-| `borrow settle step` | 7585 | Goes on with the pass: stores the kept bits and adds 1 to `changed` when they differ from the mask. | |
-| `borrow kept bits` | 7579 | Gives the bits of a mask that stay: bit `i` stays when no clause gives a part of parameter `i` away (`borrow cases give part`). | Stops at the first power of two above the mask. |
-| `borrow cases give part` | 7574 | True when a clause gives away a part of its parameter `i`: checks its guards and its body with the names the pattern of that parameter binds (`move part pat names`), put in a set (`name set of`). | Not a tail call (`or`). |
-| `borrow exprs give` | 7569 | True when one expression of a list gives a part away (`borrow expr gives`). False for an empty set of parts. | |
-| `borrow expr gives` | 7562 | True when the expression gives a part away: a part is an operand of `::`, or an argument of a call that the callee owns (`borrow args give`, with the mask of the callee); also looks inside the operands, the arguments and the children. | Comment on `borrow masks`: the caller of a borrowing function keeps the value, so the part has two holders and a `::` on it copies the list each time (docs/compiler/FINDINGS.md, B26). |
-| `borrow callee owns` | 7555 | True for a call that can keep its arguments: a function of the program. False for an empty name, a name that starts with `#`, `__` or `:`, a constructor (upper-case name) and a builtin (`builtin call id` 0 or more). | Comment: a constructor only stores its arguments, a builtin only reads them. |
-| `borrow args give` | 7547 | True when an argument is a part (`borrow is part`) and the callee does not borrow that argument (its bit in the mask is 0). Always False when the callee does not own its arguments (last parameter False). | Not a tail call (`or`). |
-| `borrow is part` | 7543 | True for a variable whose name is in the set of parts (the names `move part pat names` gives). | One search of the set. Up to 1.1.50 a list that `list contains` walked (ADR-0018 note of 1.1.51). |
-| `borrow forget ins` | 7161 | Gives `NForgetSlot i` for each borrowed parameter i. | |
-| `add borrow forgets` | 7151 | Callee side: puts the forget instructions before every `NReturn` and every `NTailCallFn`, and once more after the last instruction. | Walks the instructions of the function; builds a reversed list and reverses it once. |
-| `lower call expr` | 5479 | Lowers a call by name. In order (the forms `FCpuVariant` and `FCpuInstr` are lowered by `lower expr`: unit and the first operand): a local function value goes to `lower indirect call slots`; agent calls and tensor helpers go to their own functions; `sys_os` and `sys_arch` give `NLoadAdt0 -2 0` and `NLoadAdt0 -1 0`; a primitive type name on one argument gives the argument; a record field with more arguments is a field call then an indirect call; a getter is a named field read; a function of one parameter (not a field, not a constructor) called with more arguments is called with the first, and its result is called with the others (through `lower chain`; docs/compiler/FINDINGS.md, A12); a capitalised name is a constructor; `map`, `filter`, `fold` and their `\|\|`, `seq_`, `par_` forms go to the closure-aware helpers; `str_to_int` goes to the helper `__rg_s2i_wide` when it exists; `send_through` and `chan_send` copy the message when `msg needs copy` says so; a builtin gives `NCallBuiltin id sp count`; any other call goes to `lower direct or partial call`. | Builtin ids: 91 (`str_char_at` on a local String, read from its slot with no argument copy), 116 (`sys_call`, padded to 7 arguments). A wrapable builtin with too few arguments is not a builtin call: it goes to the partial-call path. |
-| `lower chain` | 5492 | Lowers an application of a value (`EForm FChain`, ADR-0043): the value into its slot, then `lower indirect call slots` with the operands. Up to 1.1.60 a clause of `lower call expr` for the name `__chain__` (FINDINGS E36). | |
-| `pad syscall args` | 5390 | Adds `EInt 0` to the argument list until it has 7 items. | `args :: [EInt 0]` for each missing item. |
-| `lower adt ctor call` | 5246 | A constructor without arguments gives `NLoadAdt0 off slen`; with arguments, the arguments in slots and `NMakeAdt off slen sp count`. | |
-| `lower value lit eq` | 4432 | Lowers the comparison of an expression with a text literal: the value in slot `sp`, `NMatchStr` against the literal in the pool, then the raw value `same` or `other` (True 6, False 2, in the order of the answer); the slot is cleared on both ways (`NClearLocals`). | Two labels. Ten instructions after the expression. |
-| `lower str lit eq` | 4426 | Lowers the comparison of a local variable with a text literal: `NMatchStr` on the slot of the variable, then `NLoadImmRaw same` or `other`. | Two labels. Seven instructions; the variable is read where it is. |
-| `lower expr` | 6148 | Lowers one expression; the result is in the accumulator. Literals: `NLoadRealLit`, `NLoadStrLit`, `NLoadImmRaw` of `true word`, `false word`, `unit word` (elf64.ridgun; up to 1.1.36 the numbers 6, 2 and 0, written at 31 sites). `and` and `or` short-circuit with two labels and `NBinOp 11` or `12`. `==` and `!=` with a text literal on one side: a local variable is compared where it is (`lower str lit eq`), any other expression through `lower value lit eq`. Other operators: left in slot `sp`, right, `NBinOp id sp`. `real_to_bits` and `real_from_bits` on one argument give `NRealToBits` and `NRealFromBits`, when no local and no function of the program has that name. Lists, tuples, tensors: items in slots then `NMakeList`, `NMakeTuple`, `NMakeTensor`. Markers: `FTakeField g` (OPT-022) goes to `lower take field`; `FMove` of `x` (OPT-023) gives `NMoveSlot`; `FLend` of `x` gives `NPeekSlot`; `FTupleItem k` of a temporary `NTupleGet` and `FTupleTaken` its value (up to 1.1.63 the item was told from an index by the name of the temporary): the value of the slot with no new holder, for a tensor lent to a loop that writes it (`fuse lend leaves`); `FIdemUnit` and `FCpuUnit` are lowered as said in the sections on idem functions and processor operations (`FCpuUnit` takes the portable function as a name or as a call: `cpu portable name`); a call with one argument named `group_as_u8/u16/u32/u64` gives builtin 161 with the group, the element size as a power of two (`group as lg`) and the wide flag of the group, when the name is `group_as_u64` or the group has 64-bit elements (`group is wide`); a call with one argument named `group_u8/u16/u32/u64` is lowered as its `group literal tensor`; `group_pick` and `group_pick_two` on a group of 64-bit elements give builtins 162 and 163; `FFuse` puts its leaves in slots, the leaves of destinations as `FLend` (`fuse lend leaves` with `fuse dest leaves`), and gives `NHadamard (1000 + kinds)`; `:tensors-apart: a b` (1.0.95) puts the two tensors in slots and gives builtin 166: a truth, the two tensors are on two blocks of elements; `:writes-apart: k <tensors>` (1.0.95) puts `k` in a slot and each tensor after it as lent (`lower lent to slots`), and gives builtin 167: a truth, each of the first `k` tensors (those written) is on a block of its own among all of them; the `__rg_gt_*` pseudo calls give `NIsGen`, `NIsList`, `NGtConv`, `NAdtField -1` and `-2`. `FUnpack2` tests for a tuple of the callee's arity, unpacks it and calls; if not a tuple it builds the pair (name, [argument]). Blocks, guards, `where`, parallel pipes, `with` contexts and regions go to their own functions or instructions (`NEnterRegion`, `NExitRegion`). Any other call goes to `lower call expr`. | Builtin ids: 110 (`tensor_to_list` on kind "B"), 111 (`FU8Words`), 144 (`tensor_interleave`), 146 and 147 (word builtins with a mode, by the comment), 158, 159, 160 (idem), 161, 162, 163 (groups of 64-bit elements), 166 and 167 (the questions of a loop that writes in place: parser.md, `fuse into asked` and `fuse run asked with`; the builtins are in `bytes.ll` by the comment; `docs/requirements/decisions/ADR-0020-an-indexed-left-side-writes-the-content-of-a-tensor.md`, "As built (1.0.95)"), 54 (parallel evaluation), 84 and 85 (`with` context enter and leave). A parallel pipe runs in parallel only with 2 or more branches that all pass `can par eval expr`; otherwise it is a tuple. The clause order matters: the `tensor_to_list` clauses are tried in source order. |
-| `lower expr guards` | 6019 | Lowers guards used as a value: for each branch the condition, `NAsBool`, `NJumpIfZero next`, the body, `NJump end`. With no branch left it loads unit. | |
-| `lower final block expr` | 5895 | Lowers the last expression of a block. A local variable is moved (`NMoveSlot`). With no dead names it is `lower expr`. Otherwise it lowers `fuse with moves e dead_vars`, stores the result, drops the dead names and moves the result back. | |
-| `lower let binding stmt` | 5936 | Lowers `v = e` and the rest of the block: finds the block names that `e` uses and nothing later uses, lowers `e` (with `fuse with moves`), stores `v`, drops those names, drops `v` if nothing uses it, then goes on. | Asks the map of last uses for the names that die (`cmm filter dead after`, `cmm live after`); it does not walk the statements that are left. |
-| `lower stmts cmm` | 6015 | Lowers a block with its drops: builds the map of the last use of each name (`cmm last use stmts`) and goes on with `lower stmts cmm at` from statement 0. An empty block gives unit. A last expression goes to `lower final block expr`. A last `_ = e` drops the value and gives unit. A last `v = e` stores and moves `v` out. `_ = e` and an expression in the middle give `NDropVal` and the drops of names that are dead now. An index assignment stores into the tensor (`emit tensor store`); as last statement it gives `NCloneSlot` of the tensor. | One walk of the block for the map; then each statement asks the map (`cmm filter dead after`), not the statements that are left. |
-| `lower stmts cmm at` | 5946 | Does the work of `lower stmts cmm`, with the map of last uses (`cmm last use stmts`) and the number of the first statement of the list. The names that die after a statement come from `cmm filter dead after`. | One lookup in the map for each name of a statement, not a walk of the statements that are left. |
-| `can par eval expr` | 6033 | Gives True for a call of a user function with all its arguments, arity 0 to 3, that `env fn is heavy` marks. Not a local, a constructor, a builtin, an agent call, `sys_os`, `sys_arch`, `__record_update__` or `FUnpack2`. | |
-| `all exprs par eval` | 6134 | Gives True when every expression passes `can par eval expr`. | |
-| `lower par eval arg` | 6040 | Puts the argument of a parallel item in a slot: 0 for no argument, the argument itself for one, a tuple for more. | |
-| `lower par eval item` | 6051 | Builds the pair (function name as a String, argument) in a slot for one call. Does nothing for anything that is not a call. | |
-| `lower par eval list` | 6059 | Lowers each item into slot `sp + idx`. | |
-| `unpack par list to slots` | 6140 | Takes `count` items off the result list into slots `list_slot + 1 + idx` with `NListHead` and `NListTail`. | |
-| `can par where pair` | 6065 | Gives True when two `where` bindings in a row can run in parallel: both names are not `_` and differ, both sides pass `can par eval expr`, and the second does not read the first name. | Walks the second expression for its variables. |
-| `emit par where pair` | 6070 | Lowers such a pair: a list of two items, the String `__rg_par_eval__` (15 characters), `NCallBuiltin 54`, then the head into the first name and the next head into the second, then the drops. | Builtin 54. Asks the map of last uses for the names that die; it does not walk the rest of the `where`. |
-| `lower where cmm` | 6130 | Lowers `body where bindings`: builds the map of last uses (`cmm last use wheres`) and goes on with `lower where cmm at` from binding 0. No binding left: the body as a final block expression. A pair that can run in parallel: `emit par where pair`. A plain binding: as a `let` (store, drops). A binding with indexes: a tensor store. | One walk of the bindings and the body for the map; then each binding asks the map. |
-| `lower where cmm at` | 6095 | Does the work of `lower where cmm`, with the map of last uses (`cmm last use wheres`) and the number of the first binding of the list. A pair run in parallel counts as two bindings. | One lookup in the map for each name of a binding. |
+| `borrow param ok` | 5502 | Takes the clauses and a parameter index. Gives True when the pattern at that index passes `borrow pat ok` in every clause. | A clause with fewer patterns gives `PatVar ""`, so False. |
+| `borrow cases shape ok` | 5470 | Gives True when every clause has exactly `arity` patterns and no `PatSeqBind`. | |
+| `borrow has seq bind` | 5465 | Gives True when a pattern list holds a `PatSeqBind`. | |
+| `borrow mask of` | 5506 | Builds the mask of a function: adds `borrow pow i` for each parameter i that `borrow param ok` accepts. | Walks the clauses once for each parameter. |
+| `fn borrow mask` | 5512 | Gives the mask of one function, or 0. It is 0 when the name starts with `__`, is in the excluded set, is an overloadable operator, has an arity below 1 or above 20, has a clause of another shape, or refers to its own name (a recursive function never borrows). | Walks the clauses once with `collect refs cases`, then asks the set of the names it found (`name seq has`). Looks the arity up to four times. |
+| `put borrow mask` | 5381 | Stores a mask above 0 under the name of the function, in the map of masks (`fact borrow mask`; up to 1.1.68 under `"#b " + name` in the map of arities); gives the map back otherwise | |
+| `borrow tail targets` | 5366 | Collects the names called in tail position of an expression (a call, the last statement of a block, guard bodies, the body of a `where`). A borrowed call drops scratch values after the call, so it cannot be a jump; functions called in tail position therefore never borrow. | `acc :: [f]`; duplicates are kept. |
+| `borrow tail stmts` | 5351 | Same for a block: looks only at the last statement when it is an expression. | |
+| `borrow tail guards` | 5356 | Same for each guard body. | |
+| `borrow tail cases` | 5373 | Same for the guards and the body of each clause. | |
+| `borrow tail fns` | 5377 | Same for every function of the program. | Walks the whole program. |
+| `borrow masks` | 5536 | Gives the map with the mask of every function: the first masks (`borrow first masks`), settled until none changes (`borrow settle`), then stored in the map (`borrow put masks`). Functions in `excluded` (function values, partial application, dispatch by name, agents, entry points, tail-call targets) never borrow. A parameter is not borrowed either when a clause gives a part of it away. | Walks the whole program once for each round of the settling. |
+| `borrow first masks` | 5522 | Puts the first mask of every function (`fn borrow mask`) in a map by name; a mask of 0 is not put (`borrow keep mask`). | Walks the whole program. |
+| `borrow keep mask` | 5460 | Stores a mask above 0 under the name; gives the map back otherwise. | |
+| `borrow put masks` | 5386 | For every function: stores its settled mask in the result map with `put borrow mask`. | |
+| `borrow settle` | 5455 | Runs `borrow settle pass` again and again until a pass changes no mask: with 0 changes gives the masks, else settles the new masks. Comment: taking a borrow away changes who owns the arguments of the callers' callers; the masks only lose bits. | Each round walks all the functions. |
+| `borrow settle pass` | 5446 | One pass over the functions: `old` is read, `acc` takes the masks that lost a bit, `changed` counts them. A function with a mask above 0 has its kept bits worked out with `borrow kept bits`. | Looks the mask of a function up twice. |
+| `borrow settle step` | 5440 | Goes on with the pass: stores the kept bits and adds 1 to `changed` when they differ from the mask. | |
+| `borrow kept bits` | 5434 | Gives the bits of a mask that stay: bit `i` stays when no clause gives a part of parameter `i` away (`borrow cases give part`). | Stops at the first power of two above the mask. |
+| `borrow cases give part` | 5429 | True when a clause gives away a part of its parameter `i`: checks its guards and its body with the names the pattern of that parameter binds (`move part pat names`), put in a set (`name set of`). | Not a tail call (`or`). |
+| `borrow exprs give` | 5424 | True when one expression of a list gives a part away (`borrow expr gives`). False for an empty set of parts. | |
+| `borrow expr gives` | 5417 | True when the expression gives a part away: a part is an operand of `::`, or an argument of a call that the callee owns (`borrow args give`, with the mask of the callee); also looks inside the operands, the arguments and the children. | Comment on `borrow masks`: the caller of a borrowing function keeps the value, so the part has two holders and a `::` on it copies the list each time (docs/compiler/FINDINGS.md, B26). |
+| `borrow callee owns` | 5410 | True for a call that can keep its arguments: a function of the program. False for an empty name, a name that starts with `#`, `__` or `:`, a constructor (upper-case name) and a builtin (`builtin call id` 0 or more). | Comment: a constructor only stores its arguments, a builtin only reads them. |
+| `borrow args give` | 5402 | True when an argument is a part (`borrow is part`) and the callee does not borrow that argument (its bit in the mask is 0). Always False when the callee does not own its arguments (last parameter False). | Not a tail call (`or`). |
+| `borrow is part` | 5398 | True for a variable whose name is in the set of parts (the names `move part pat names` gives). | One search of the set. Up to 1.1.50 a list that `list contains` walked (ADR-0018 note of 1.1.51). |
+| `borrow forget ins` | 5127 | Gives `NForgetSlot i` for each borrowed parameter i. | |
+| `add borrow forgets` | 5117 | Callee side: puts the forget instructions before every `NReturn` and every `NTailCallFn`, and once more after the last instruction. | Walks the instructions of the function; builds a reversed list and reverses it once. |
+| `lower call expr` | 3443 | Lowers a call by name. In order (the forms `FCpuVariant` and `FCpuInstr` are lowered by `lower expr`: unit and the first operand): a local function value goes to `lower indirect call slots`; agent calls and tensor helpers go to their own functions; `sys_os` and `sys_arch` give `NLoadAdt0 -2 0` and `NLoadAdt0 -1 0`; a primitive type name on one argument gives the argument; a record field with more arguments is a field call then an indirect call; a getter is a named field read; a function of one parameter (not a field, not a constructor) called with more arguments is called with the first, and its result is called with the others (through `lower chain`; docs/compiler/FINDINGS.md, A12); a capitalised name is a constructor; `map`, `filter`, `fold` and their `\|\|`, `seq_`, `par_` forms go to the closure-aware helpers; `str_to_int` goes to the helper `__rg_s2i_wide` when it exists; `send_through` and `chan_send` copy the message when `msg needs copy` says so; a builtin gives `NCallBuiltin id sp count`; any other call goes to `lower direct or partial call`. | Builtin ids: 91 (`str_char_at` on a local String, read from its slot with no argument copy), 116 (`sys_call`, padded to 7 arguments). A wrapable builtin with too few arguments is not a builtin call: it goes to the partial-call path. |
+| `lower chain` | 3436 | Lowers an application of a value (`EForm FChain`, ADR-0043): the value into its slot, then `lower indirect call slots` with the operands. Up to 1.1.60 a clause of `lower call expr` for the name `__chain__` (FINDINGS E36). | |
+| `pad syscall args` | 3331 | Adds `EInt 0` to the argument list until it has 7 items. | `args :: [EInt 0]` for each missing item. |
+| `lower adt ctor call` | 3187 | A constructor without arguments gives `NLoadAdt0 off slen`; with arguments, the arguments in slots and `NMakeAdt off slen sp count`. | |
+| `lower value lit eq` | 2356 | Lowers the comparison of an expression with a text literal: the value in slot `sp`, `NMatchStr` against the literal in the pool, then the raw value `same` or `other` (True 6, False 2, in the order of the answer); the slot is cleared on both ways (`NClearLocals`). | Two labels. Ten instructions after the expression. |
+| `lower str lit eq` | 2350 | Lowers the comparison of a local variable with a text literal: `NMatchStr` on the slot of the variable, then `NLoadImmRaw same` or `other`. | Two labels. Seven instructions; the variable is read where it is. |
+| `lower expr` | 4088 | Lowers one expression; the result is in the accumulator. Literals: `NLoadRealLit`, `NLoadStrLit`, `NLoadImmRaw` of `true word`, `false word`, `unit word` (elf64.ridgun; up to 1.1.36 the numbers 6, 2 and 0, written at 31 sites). `and` and `or` short-circuit with two labels and `NBinOp 11` or `12`. `==` and `!=` with a text literal on one side: a local variable is compared where it is (`lower str lit eq`), any other expression through `lower value lit eq`. Other operators: left in slot `sp`, right, `NBinOp id sp`. `real_to_bits` and `real_from_bits` on one argument give `NRealToBits` and `NRealFromBits`, when no local and no function of the program has that name. Lists, tuples, tensors: items in slots then `NMakeList`, `NMakeTuple`, `NMakeTensor`. Markers: `FTakeField g` (OPT-022) goes to `lower take field`; `FMove` of `x` (OPT-023) gives `NMoveSlot`; `FLend` of `x` gives `NPeekSlot`; `FTupleItem k` of a temporary `NTupleGet` and `FTupleTaken` its value (up to 1.1.63 the item was told from an index by the name of the temporary): the value of the slot with no new holder, for a tensor lent to a loop that writes it (`fuse lend leaves`); `FIdemUnit` and `FCpuUnit` are lowered as said in the sections on idem functions and processor operations (`FCpuUnit` takes the portable function as a name or as a call: `cpu portable name`); a call with one argument named `group_as_u8/u16/u32/u64` gives builtin 161 with the group, the element size as a power of two (`group as lg`) and the wide flag of the group, when the name is `group_as_u64` or the group has 64-bit elements (`group is wide`); a call with one argument named `group_u8/u16/u32/u64` is lowered as its `group literal tensor`; `group_pick` and `group_pick_two` on a group of 64-bit elements give builtins 162 and 163; `FFuse` puts its leaves in slots, the leaves of destinations as `FLend` (`fuse lend leaves` with `fuse dest leaves`), and gives `NHadamard (1000 + kinds)`; `:tensors-apart: a b` (1.0.95) puts the two tensors in slots and gives builtin 166: a truth, the two tensors are on two blocks of elements; `:writes-apart: k <tensors>` (1.0.95) puts `k` in a slot and each tensor after it as lent (`lower lent to slots`), and gives builtin 167: a truth, each of the first `k` tensors (those written) is on a block of its own among all of them; the `__rg_gt_*` pseudo calls give `NIsGen`, `NIsList`, `NGtConv`, `NAdtField -1` and `-2`. `FUnpack2` tests for a tuple of the callee's arity, unpacks it and calls; if not a tuple it builds the pair (name, [argument]). Blocks, guards, `where`, parallel pipes, `with` contexts and regions go to their own functions or instructions (`NEnterRegion`, `NExitRegion`). Any other call goes to `lower call expr`. | Builtin ids: 110 (`tensor_to_list` on kind "B"), 111 (`FU8Words`), 144 (`tensor_interleave`), 146 and 147 (word builtins with a mode, by the comment), 158, 159, 160 (idem), 161, 162, 163 (groups of 64-bit elements), 166 and 167 (the questions of a loop that writes in place: parser.md, `fuse into asked` and `fuse run asked with`; the builtins are in `bytes.ll` by the comment; `docs/requirements/decisions/ADR-0020-an-indexed-left-side-writes-the-content-of-a-tensor.md`, "As built (1.0.95)"), 54 (parallel evaluation), 84 and 85 (`with` context enter and leave). A parallel pipe runs in parallel only with 2 or more branches that all pass `can par eval expr`; otherwise it is a tuple. The clause order matters: the `tensor_to_list` clauses are tried in source order. |
+| `lower expr guards` | 3959 | Lowers guards used as a value: for each branch the condition, `NAsBool`, `NJumpIfZero next`, the body, `NJump end`. With no branch left it loads unit. | |
+| `lower final block expr` | 3835 | Lowers the last expression of a block. A local variable is moved (`NMoveSlot`). With no dead names it is `lower expr`. Otherwise it lowers `fuse with moves e dead_vars`, stores the result, drops the dead names and moves the result back. | |
+| `lower let binding stmt` | 3876 | Lowers `v = e` and the rest of the block: finds the block names that `e` uses and nothing later uses, lowers `e` (with `fuse with moves`), stores `v`, drops those names, drops `v` if nothing uses it, then goes on. | Asks the map of last uses for the names that die (`cmm filter dead after`, `cmm live after`); it does not walk the statements that are left. |
+| `lower stmts cmm` | 3955 | Lowers a block with its drops: builds the map of the last use of each name (`cmm last use stmts`) and goes on with `lower stmts cmm at` from statement 0. An empty block gives unit. A last expression goes to `lower final block expr`. A last `_ = e` drops the value and gives unit. A last `v = e` stores and moves `v` out. `_ = e` and an expression in the middle give `NDropVal` and the drops of names that are dead now. An index assignment stores into the tensor (`emit tensor store`); as last statement it gives `NCloneSlot` of the tensor. | One walk of the block for the map; then each statement asks the map (`cmm filter dead after`), not the statements that are left. |
+| `lower stmts cmm at` | 3886 | Does the work of `lower stmts cmm`, with the map of last uses (`cmm last use stmts`) and the number of the first statement of the list. The names that die after a statement come from `cmm filter dead after`. | One lookup in the map for each name of a statement, not a walk of the statements that are left. |
+| `can par eval expr` | 3973 | Gives True for a call of a user function with all its arguments, arity 0 to 3, that `env fn is heavy` marks. Not a local, a constructor, a builtin, an agent call, `sys_os`, `sys_arch`, `__record_update__` or `FUnpack2`. | |
+| `all exprs par eval` | 4074 | Gives True when every expression passes `can par eval expr`. | |
+| `lower par eval arg` | 3980 | Puts the argument of a parallel item in a slot: 0 for no argument, the argument itself for one, a tuple for more. | |
+| `lower par eval item` | 3991 | Builds the pair (function name as a String, argument) in a slot for one call. Does nothing for anything that is not a call. | |
+| `lower par eval list` | 3999 | Lowers each item into slot `sp + idx`. | |
+| `unpack par list to slots` | 4080 | Takes `count` items off the result list into slots `list_slot + 1 + idx` with `NListHead` and `NListTail`. | |
+| `can par where pair` | 4005 | Gives True when two `where` bindings in a row can run in parallel: both names are not `_` and differ, both sides pass `can par eval expr`, and the second does not read the first name. | Walks the second expression for its variables. |
+| `emit par where pair` | 4010 | Lowers such a pair: a list of two items, the String `__rg_par_eval__` (15 characters), `NCallBuiltin 54`, then the head into the first name and the next head into the second, then the drops. | Builtin 54. Asks the map of last uses for the names that die; it does not walk the rest of the `where`. |
+| `lower where cmm` | 4070 | Lowers `body where bindings`: builds the map of last uses (`cmm last use wheres`) and goes on with `lower where cmm at` from binding 0. No binding left: the body as a final block expression. A pair that can run in parallel: `emit par where pair`. A plain binding: as a `let` (store, drops). A binding with indexes: a tensor store. | One walk of the bindings and the body for the map; then each binding asks the map. |
+| `lower where cmm at` | 4035 | Does the work of `lower where cmm`, with the map of last uses (`cmm last use wheres`) and the number of the first binding of the list. A pair run in parallel counts as two bindings. | One lookup in the map for each name of a binding. |
 
 ## Tail-Call Optimization (TCO) & Tail Return Lowering (lines 3095-3426)
 
@@ -383,37 +383,37 @@ Lowers the expression a clause returns. A call of the function itself becomes `N
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `expr has self tail call` | 3727 | Gives True when the expression ends in a call of `target`: a call, the last statement of a block, a guard body, the body of a `where`. | Tests only the name, not the number of arguments. |
-| `stmts have self tail call` | 3714 | Same for the last statement of a block. | |
-| `guards have self tail call` | 3719 | Same when any guard body does. | |
-| `expr has direct tail call` | 6688 | Gives True when the expression ends in a call that `is direct call target` accepts. OPT-019: such a guard branch is lowered by `lower tail guards cmm`, so the call stays in tail position. | |
-| `stmts have direct tail call` | 6681 | Same for the last statement of a block. | |
-| `guards have direct tail call` | 6695 | Same when any guard body does. | |
-| `can move param var` | 6558 | Gives True when the name is a local, is not a name of the block (`scope_vars`) and no later argument reads it. | |
-| `is plain call target` | 6583 | Gives True for a call of a user function with all its arguments: no local function value, constructor, builtin, agent call, tensor helper, `__rg_gt_*` pseudo name, `sys_os`, `sys_arch`, `__record_update__`, `FUnpack2`, `__chain__`, or record getter with extra arguments. | |
-| `made as a call` | 4512 | True for a name the lowering makes as a call of a function of the program by the name alone: not a builtin (`call id of`), an agent operation, a tensor helper written as an instruction (`is gt pseudo name`), `sys_os` or `sys_arch`. Asked by `is plain call target` and by the moves (`move callee mask`), so the two cannot disagree on what is a call. | One test for one rule (law 3); up to 1.1.68.32 its parts were written inside `is plain call target`. |
-| `is direct call target` | 6587 | A plain call target whose callee borrows nothing. Lowered as `NCallFn`, and in tail position as `NTailCallFn` (OPT-019). | |
-| `is borrow call target` | 6592 | A plain call target whose callee borrows some parameter (OPT-018). | |
-| `lower tco arg expr` | 6631 | Lowers one argument of a tail call. A variable at its last use is moved (`NMoveSlot`). `l :: r` lowers both sides the same way and gives `NBinOp 14`. `l + r` on a String chain (OPT-020) calls builtin 121, which appends in place when the left String has one owner; when it gives 0 the usual `+` runs. A tuple and a direct call lower their items the same way. A call of a borrowing callee goes to `lower tco borrow call`. Anything else is `lower expr`. | Builtin 121. For each variable it walks the later arguments (`cmm expr list vars`). `[r] :: es` on the list of later arguments. |
-| `str add chain` | 6569 | Gives True when the leftmost operand of a chain of `+` is a name that holds a String (`facts holds str`, the fact `FactStrName`). OPT-020: with this, `loop (n - 1) (acc + x)` is linear | |
-| `lower tco borrow call` | 6619 | Lowers a call of a borrowing callee inside a tail argument: owned arguments are moved at their last use, locals passed to borrowed parameters count as later uses and are never moved. Then the fix-up instructions, `NCallFn`, and the drops of the scratch values. Reason in the comment: Solstice report 2026-11-10, cloning `acc` made the loop quadratic. | Uses `2 * count + 1` slots above `sp`. |
-| `borrow peeked args` | 6596 | Gives the arguments that are locals passed to borrowed parameters. | |
-| `lower tco borrow args` | 6602 | Lowers the arguments of that call into slots; skips a local passed to a borrowed parameter. | `es :: after` at each argument. |
-| `lower tco arg list to slots` | 6550 | Lowers each argument with `lower tco arg expr` into slot `sp + idx`. | `es :: after` at each argument. |
-| `env is param` | 6532 | Gives True when the name is one of the first `arity` locals of the function. | |
-| `tco deferred vars` | 6537 | Self tail call: gives the parameters passed as a plain argument and read again by a later argument (`loop r (acc + field r)`). They are moved into their slot after the other arguments, not cloned. | Walks the later arguments for each variable argument. |
-| `tco deferred arg` | 6545 | Gives the name when the argument is a deferred variable not yet seen; "" otherwise. | |
-| `lower tco args deferred` | 6660 | Lowers the arguments of a self tail call except the first mention of each deferred variable. The deferred names are added to `scope_vars`, so no argument moves them. The deferred names seen so far are a set. | `name seq add list` of the deferred names to `scope_vars` at each argument. |
-| `lower tco deferred moves` | 6671 | Emits `NMoveSlot var, NStoreSlot slot` for each deferred argument. | |
-| `lower tail return` | 6751 | `lower tail return cmm` with no block names. | |
-| `lower tail return cmm` | 6730 | Lowers a returned expression. A call of the function itself with all its arguments: arguments in slots, drops of the block names, `NTailCall sp arity`. A block, a `where`: their tail forms. Guards go to `lower tail guards cmm` only when a branch ends in a self call or a direct call. A local variable: `NMoveSlot, NReturn`. Anything else: `lower tail return expr`. | Guards without a tail call are lowered as a value and returned. |
-| `lower tail return expr` | 6714 | A direct call: arguments in slots, drops of the used block names, `NTailCallFn fid sp count 0` (the last field is filled by `fill tail call fns`). Otherwise the value, the drops if any, `NReturn`. | |
-| `lower tail guards cmm` | 6701 | Lowers guards in tail position: each body goes through `lower tail return cmm`. With no branch left it drops the block names and returns unit. | |
-| `lower tail let stmt` | 6441 | The tail form of `lower let binding stmt`: `v = e`, drops, then the rest with `lower tail stmts cmm at`. | Lowers `e` with `lower expr`, not with `fuse with moves` as `lower let binding stmt` does. Asks the map of last uses for the names that die. |
-| `lower tail stmts cmm` | 6494 | The tail form of `lower stmts cmm`, through `lower tail stmts cmm at` with the same map of last uses: the last expression goes to `lower tail return cmm`; an empty block returns unit; a last index assignment moves the tensor out and returns. | One walk of the block for the map. |
-| `lower tail stmts cmm at` | 6451 | Does the work of `lower tail stmts cmm`, with the map of last uses and the number of the first statement of the list. | |
-| `lower tail where cmm` | 6523 | The tail form of `lower where cmm`, through `lower tail where cmm at` with the same map of last uses: the body goes to `lower tail return cmm`. | One walk of the bindings and the body for the map. |
-| `lower tail where cmm at` | 6498 | Does the work of `lower tail where cmm`, with the map of last uses and the number of the first binding of the list. | |
+| `expr has self tail call` | 1502 | Gives True when the expression ends in a call of `target`: a call, the last statement of a block, a guard body, the body of a `where`. | Tests only the name, not the number of arguments. |
+| `stmts have self tail call` | 1489 | Same for the last statement of a block. | |
+| `guards have self tail call` | 1494 | Same when any guard body does. | |
+| `expr has direct tail call` | 4654 | Gives True when the expression ends in a call that `is direct call target` accepts. OPT-019: such a guard branch is lowered by `lower tail guards cmm`, so the call stays in tail position. | |
+| `stmts have direct tail call` | 4647 | Same for the last statement of a block. | |
+| `guards have direct tail call` | 4661 | Same when any guard body does. | |
+| `can move param var` | 4518 | Gives True when the name is a local, is not a name of the block (`scope_vars`) and no later argument reads it. | |
+| `is plain call target` | 4543 | Gives True for a call of a user function with all its arguments: no local function value, constructor, builtin, agent call, tensor helper, `__rg_gt_*` pseudo name, `sys_os`, `sys_arch`, `__record_update__`, `FUnpack2`, `__chain__`, or record getter with extra arguments. | |
+| `made as a call` | 4550 | True for a name the lowering makes as a call of a function of the program by the name alone: not a builtin (`call id of`), an agent operation, a tensor helper written as an instruction (`is gt pseudo name`), `sys_os` or `sys_arch`. Asked by `is plain call target` and by the moves (`move callee mask`), so the two cannot disagree on what is a call. | One test for one rule (law 3); up to 1.1.68.32 its parts were written inside `is plain call target`. |
+| `is direct call target` | 4553 | A plain call target whose callee borrows nothing. Lowered as `NCallFn`, and in tail position as `NTailCallFn` (OPT-019). | |
+| `is borrow call target` | 4558 | A plain call target whose callee borrows some parameter (OPT-018). | |
+| `lower tco arg expr` | 4597 | Lowers one argument of a tail call. A variable at its last use is moved (`NMoveSlot`). `l :: r` lowers both sides the same way and gives `NBinOp 14`. `l + r` on a String chain (OPT-020) calls builtin 121, which appends in place when the left String has one owner; when it gives 0 the usual `+` runs. A tuple and a direct call lower their items the same way. A call of a borrowing callee goes to `lower tco borrow call`. Anything else is `lower expr`. | Builtin 121. For each variable it walks the later arguments (`cmm expr list vars`). `[r] :: es` on the list of later arguments. |
+| `str add chain` | 4529 | Gives True when the leftmost operand of a chain of `+` is a name that holds a String (`facts holds str`, the fact `FactStrName`). OPT-020: with this, `loop (n - 1) (acc + x)` is linear | |
+| `lower tco borrow call` | 4585 | Lowers a call of a borrowing callee inside a tail argument: owned arguments are moved at their last use, locals passed to borrowed parameters count as later uses and are never moved. Then the fix-up instructions, `NCallFn`, and the drops of the scratch values. Reason in the comment: Solstice report 2026-11-10, cloning `acc` made the loop quadratic. | Uses `2 * count + 1` slots above `sp`. |
+| `borrow peeked args` | 4562 | Gives the arguments that are locals passed to borrowed parameters. | |
+| `lower tco borrow args` | 4568 | Lowers the arguments of that call into slots; skips a local passed to a borrowed parameter. | `es :: after` at each argument. |
+| `lower tco arg list to slots` | 4510 | Lowers each argument with `lower tco arg expr` into slot `sp + idx`. | `es :: after` at each argument. |
+| `env is param` | 4492 | Gives True when the name is one of the first `arity` locals of the function. | |
+| `tco deferred vars` | 4497 | Self tail call: gives the parameters passed as a plain argument and read again by a later argument (`loop r (acc + field r)`). They are moved into their slot after the other arguments, not cloned. | Walks the later arguments for each variable argument. |
+| `tco deferred arg` | 4505 | Gives the name when the argument is a deferred variable not yet seen; "" otherwise. | |
+| `lower tco args deferred` | 4626 | Lowers the arguments of a self tail call except the first mention of each deferred variable. The deferred names are added to `scope_vars`, so no argument moves them. The deferred names seen so far are a set. | `name seq add list` of the deferred names to `scope_vars` at each argument. |
+| `lower tco deferred moves` | 4637 | Emits `NMoveSlot var, NStoreSlot slot` for each deferred argument. | |
+| `lower tail return` | 4717 | `lower tail return cmm` with no block names. | |
+| `lower tail return cmm` | 4696 | Lowers a returned expression. A call of the function itself with all its arguments: arguments in slots, drops of the block names, `NTailCall sp arity`. A block, a `where`: their tail forms. Guards go to `lower tail guards cmm` only when a branch ends in a self call or a direct call. A local variable: `NMoveSlot, NReturn`. Anything else: `lower tail return expr`. | Guards without a tail call are lowered as a value and returned. |
+| `lower tail return expr` | 4680 | A direct call: arguments in slots, drops of the used block names, `NTailCallFn fid sp count 0` (the last field is filled by `fill tail call fns`). Otherwise the value, the drops if any, `NReturn`. | |
+| `lower tail guards cmm` | 4667 | Lowers guards in tail position: each body goes through `lower tail return cmm`. With no branch left it drops the block names and returns unit. | |
+| `lower tail let stmt` | 4401 | The tail form of `lower let binding stmt`: `v = e`, drops, then the rest with `lower tail stmts cmm at`. | Lowers `e` with `lower expr`, not with `fuse with moves` as `lower let binding stmt` does. Asks the map of last uses for the names that die. |
+| `lower tail stmts cmm` | 4454 | The tail form of `lower stmts cmm`, through `lower tail stmts cmm at` with the same map of last uses: the last expression goes to `lower tail return cmm`; an empty block returns unit; a last index assignment moves the tensor out and returns. | One walk of the block for the map. |
+| `lower tail stmts cmm at` | 4411 | Does the work of `lower tail stmts cmm`, with the map of last uses and the number of the first statement of the list. | |
+| `lower tail where cmm` | 4483 | The tail form of `lower where cmm`, through `lower tail where cmm at` with the same map of last uses: the body goes to `lower tail return cmm`. | One walk of the bindings and the body for the map. |
+| `lower tail where cmm at` | 4458 | Does the work of `lower tail where cmm`, with the map of last uses and the number of the first binding of the list. | |
 
 ## Pattern Matching & Binding Lowering (lines 3427-3493)
 
@@ -421,10 +421,10 @@ The tests a clause makes on its arguments before it binds names.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `pat needs check` | 3073 | Gives False for `_`, a variable and a sequence binding; True for every other pattern. | |
-| `pat has vars` | 6801 | Gives True when the pattern binds a name somewhere inside. | |
-| `pat list has vars` | 6795 | Same for a list of patterns. | |
-| `lower pat cond` | 7050 | Emits the test of one pattern on a slot, with a jump to `fail_lbl` when it fails: `NMatchInt`, `NMatchReal`, `NMatchStr`, `NMatchBool`, `NMatchEmpty`, `NMatchNonEmpty`, `NMatchTuple`, `NMatchAdt`. A number that does not fit a tagged integer is compared with `NBinOp` (equal) on a clone. `:as:` tests its inner pattern. `:tensor-pat:` goes to `lower tensor pat cond`. A primitive type name on one pattern tests the tag (`NMatchAdt slot 0 0 -tag`) and then the inner pattern. | Sub-patterns are read into slot `sp` and cleared after the test. |
+| `pat needs check` | 1282 | Gives False for `_`, a variable and a sequence binding; True for every other pattern. | |
+| `pat has vars` | 4770 | Gives True when the pattern binds a name somewhere inside. | |
+| `pat list has vars` | 4764 | Same for a list of patterns. | |
+| `lower pat cond` | 5014 | Emits the test of one pattern on a slot, with a jump to `fail_lbl` when it fails: `NMatchInt`, `NMatchReal`, `NMatchStr`, `NMatchBool`, `NMatchEmpty`, `NMatchNonEmpty`, `NMatchTuple`, `NMatchAdt`. A number that does not fit a tagged integer is compared with `NBinOp` (equal) on a clone. `:as:` tests its inner pattern. `:tensor-pat:` goes to `lower tensor pat cond`. A primitive type name on one pattern tests the tag (`NMatchAdt slot 0 0 -tag`) and then the inner pattern. | Sub-patterns are read into slot `sp` and cleared after the test. |
 
 ## Tensor shape patterns on GenTensors (FR-COMP-020) (lines 3494-3843)
 
@@ -432,45 +432,45 @@ A pattern such as `(Tensor[String * r * c] t)` checks the heap tag and the shape
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `env has gt shape` | 6785 | Gives True when the program has `__rg_gt_shape` with arity 3. | |
-| `tensor pat mode` | 6788 | Gives the mode of a tensor pattern (`RTensorPatMode`) from `env has gt shape` and the kind: the element kind of a pattern variable, `KindUnknown` when the pattern is not a variable. | |
-| `tensor pat mode of` | 6768 | The table: `KindU8` gives `PatModeBytes`; no helper gives `PatModeNumeric`; `KindInt` and `KindReal` give `PatModeNumeric`; `KindOther` gives `PatModeGen`; `KindList` gives `PatModeGenLists`; any other gives `PatModeEither` (chosen at run time with `NIsList`). Up to 1.1.68 the modes were the letters `B`, `N`, `G`, `L` and `D` (FINDINGS E38). | |
-| `gen tensor pat flag` | 6763 | Gives 1 for `PatModeGenLists`, 2 for `PatModeBytes`, 0 otherwise. | |
-| `lower tensor pat cond` | 7018 | Emits the test of a tensor pattern for a mode. "N": `NIsPrim slot PrimTensor`, the inner pattern, the rank (`NWord1Len`) and the dimensions (`NTensorDim`). "B": the same tag test, then the generic shape tests with flag 2. "D": `NIsList` chooses between the generic tests (flag 0) and the "N" tests. Other modes: `NIsList` must hold, then the generic tests. | Mode "D" emits both forms. |
-| `lower gen tensor pat cond` | 7012 | Tests the inner pattern, then the rank (k = 0) and each dimension (k = 1, 2, ...) with `lower gen shape cond`. | |
-| `lower gen shape conds` | 7006 | Tests each dimension pattern, k going up by one. | |
-| `lower gen shape cond` | 6998 | Does nothing for a pattern that needs no test. Otherwise gets the shape value into slot `sp`, tests it, clears the slot. | |
-| `lower gen shape value` | 6757 | Leaves the shape value k (0 rank, 1 rows, 2 columns) in slot `sp`. Flag 2: `NCallBuiltin 107` on k and the tensor read with `NPeekSlot`. Other flags: `NCallFn __rg_gt_shape` on a clone of the tensor, k and the flag. | Builtin 107. One call for each dimension tested or bound. |
-| `lower tensor pat binds` | 6865 | Binds the names of a tensor pattern for a mode. "N": the rank (`NWord1Len`) and dimensions (`NTensorDim`), then the inner pattern. "D": `NIsList` chooses between the generic and the "N" form. Other modes: the generic form with the flag of the mode. | |
-| `lower gen tensor pat binds` | 6859 | Binds the rank (k = 0), each dimension, then the inner pattern. | |
-| `lower gen shape binds` | 6853 | Binds each dimension pattern, k going up by one. | |
-| `lower gen shape bind` | 6845 | Does nothing for a pattern without names. Otherwise gets the shape value into slot `sp`, binds from it, clears the slot. | Calls the shape helper again; the value of the test is not kept. |
-| `lower tensor dim cond` | 6984 | Tests one shape field of a numeric tensor: the read it is given (`NWord1Len` for the rank, `NTensorDim` for a dimension) into `sp`, the pattern test, clear. Nothing for a pattern that needs no test. | Up to 1.1.68.30 it took the code of the runtime and read it with `NAdtField`, which the verifier refuses (FINDINGS E64). |
-| `lower tensor dims cond list` | 6992 | Tests each dimension with field code `-10 - idx`. | |
-| `lower pat cons sub` | 6962 | Tests the head (`NListHead`) or the tail (`NListTail`) of a list pattern in slot `sp`. Nothing for a pattern that needs no test. | |
-| `lower tuple pat conds` | 6974 | Tests each item of a tuple pattern that needs a test (`NTupleGet slot idx`). | |
-| `lower adt pat conds` | 7040 | Tests each field of a constructor pattern that needs a test (`NAdtField slot idx`). | |
-| `lower pat list cond` | 7095 | Tests the patterns of a clause against the argument slots 0, 1, 2, ... | |
-| `lower pat binds` | 6892 | Binds the names of one pattern from a slot. A variable or a sequence binding: `NMoveSlot` when the move is allowed, `NCloneSlot` otherwise, then `NStoreSlot`. List, tuple and constructor patterns bind their parts. `:as:` with the move allowed: moves the slot into the name and binds the inner pattern from the slot of the name, without a move. `:as:` without it: stores a clone of the slot under the name, then binds the inner pattern from the slot. A primitive type name binds its inner pattern. | |
-| `lower tensor dim bind` | 6831 | Binds one shape field of a numeric tensor (the read it is given, `NWord1Len` or `NTensorDim`, into `sp`, bind, clear). Nothing for a pattern without names. | Up to 1.1.68.30 it took the code of the runtime (FINDINGS E64). |
-| `lower tensor dims bind list` | 6839 | Binds each dimension with field code `-10 - idx`. | |
-| `lower pat cons bind` | 6809 | Reads the head or the tail of a list into `sp`, binds the sub-pattern from it with a move, clears the slot. Nothing for a pattern without names. | |
-| `lower tuple pat binds` | 6821 | Binds each item of a tuple pattern that has names. | |
-| `lower adt pat binds` | 6882 | Binds each field of a constructor pattern that has names. | |
-| `lower pat list binds` | 6933 | Binds the patterns of a clause from the argument slots. A last sequence binding gives `NPackSeq arity`. A variable is moved when `move_args` is True. With `move_args` True: an `:as:` pattern goes to `lower pat binds` with the move; a tuple or constructor pattern that names a part (`pat takes apart`), on a parameter the function does not borrow, binds its parts and then clears the argument slot (`NClearLocals`). Every other pattern goes to `lower pat binds` without a move. | |
-| `pat takes apart` | 6926 | True for a tuple pattern or a constructor pattern that gives a name to a part of the value (`pat list has vars`). False for `:as:`, `:tensor-pat:`, a primitive type tag (`prim type tag id` above 0) and every other pattern. | |
-| `guards have otherwise` | 3086 | Gives True when a guard has the condition `EBool True`. | |
-| `lower case guards` | 7101 | Lowers the guards of a clause: the condition, `NAsBool`, `NJumpIfZero next`, the body with `lower tail return`, the label. | |
-| `lower single case` | 7112 | Lowers one clause: a fail label, the pattern tests, the bindings, then the body (`lower tail return`) or the guards. At the fail label it clears the locals above the arguments. A clause without guards moves its arguments. A clause with guards moves them only when it is the last clause or has `otherwise`; it clones them otherwise, because a failed guard goes on to the next clause. | |
-| `lower cases list` | 7135 | Lowers each clause in order; the last one with `is_last` True. | |
-| `wrap unit return stmts` | 3748 | Makes a block of a unit function end in `()`: keeps a last expression that `unit tail call ok` accepts, otherwise adds `StmtExpr EUnit` after the last statement. | `[s] :: (rest)`: not a tail call, one level for each statement. |
-| `wrap unit return guards` | 3757 | Wraps each guard body with `wrap unit return expr`. | Not a tail call. |
-| `unit tail call ok` | 3740 | Gives True for a call that a unit function keeps in tail position: a call of itself, or (OPT-019) a call of another unit function (`fact gives unit`) with all its arguments (`fact arity`) that is not an agent call. For another expression: `expr has self tail call` | |
-| `wrap unit return expr` | 3762 | Wraps a body: `()` stays; a block, guards and a `where` are wrapped inside; an accepted tail call stays; anything else becomes the block `e; ()`. | |
-| `wrap unit return cases` | 3774 | Wraps the body of a clause without guards, or the guard bodies of a clause with guards. | Not a tail call. |
-| `is unit ret` | 1547 | True when the result type is the unit (`TyUnit`: `()` and, since 1.1.68.19, `Unit`, which the module pass reads as the unit). |  |
-| `is sink agent type` | 1552 | True for the type of a sink agent (`SinkAgent`, alone, applied, or as the head of a group). |  |
-| `maybe wrap unit cases` | 1602 | Wraps the clauses when the function gives the unit; gives them back otherwise. |  |
+| `env has gt shape` | 4754 | Gives True when the program has `__rg_gt_shape` with arity 3. | |
+| `tensor pat mode` | 4757 | Gives the mode of a tensor pattern (`RTensorPatMode`) from `env has gt shape` and the kind: the element kind of a pattern variable, `KindUnknown` when the pattern is not a variable. | |
+| `tensor pat mode of` | 4738 | The table: `KindU8` gives `PatModeBytes`; no helper gives `PatModeNumeric`; `KindInt` and `KindReal` give `PatModeNumeric`; `KindOther` gives `PatModeGen`; `KindList` gives `PatModeGenLists`; any other gives `PatModeEither` (chosen at run time with `NIsList`). Up to 1.1.68 the modes were the letters `B`, `N`, `G`, `L` and `D` (FINDINGS E38). | |
+| `gen tensor pat flag` | 4733 | Gives 1 for `PatModeGenLists`, 2 for `PatModeBytes`, 0 otherwise. | |
+| `lower tensor pat cond` | 4982 | Emits the test of a tensor pattern for a mode. "N": `NIsPrim slot PrimTensor`, the inner pattern, the rank (`NWord1Len`) and the dimensions (`NTensorDim`). "B": the same tag test, then the generic shape tests with flag 2. "D": `NIsList` chooses between the generic tests (flag 0) and the "N" tests. Other modes: `NIsList` must hold, then the generic tests. | Mode "D" emits both forms. |
+| `lower gen tensor pat cond` | 4976 | Tests the inner pattern, then the rank (k = 0) and each dimension (k = 1, 2, ...) with `lower gen shape cond`. | |
+| `lower gen shape conds` | 4970 | Tests each dimension pattern, k going up by one. | |
+| `lower gen shape cond` | 4962 | Does nothing for a pattern that needs no test. Otherwise gets the shape value into slot `sp`, tests it, clears the slot. | |
+| `lower gen shape value` | 4723 | Leaves the shape value k (0 rank, 1 rows, 2 columns) in slot `sp`. Flag 2: `NCallBuiltin 107` on k and the tensor read with `NPeekSlot`. Other flags: `NCallFn __rg_gt_shape` on a clone of the tensor, k and the flag. | Builtin 107. One call for each dimension tested or bound. |
+| `lower tensor pat binds` | 4830 | Binds the names of a tensor pattern for a mode. "N": the rank (`NWord1Len`) and dimensions (`NTensorDim`), then the inner pattern. "D": `NIsList` chooses between the generic and the "N" form. Other modes: the generic form with the flag of the mode. | |
+| `lower gen tensor pat binds` | 4824 | Binds the rank (k = 0), each dimension, then the inner pattern. | |
+| `lower gen shape binds` | 4818 | Binds each dimension pattern, k going up by one. | |
+| `lower gen shape bind` | 4810 | Does nothing for a pattern without names. Otherwise gets the shape value into slot `sp`, binds from it, clears the slot. | Calls the shape helper again; the value of the test is not kept. |
+| `lower tensor dim cond` | 4948 | Tests one shape field of a numeric tensor: the read it is given (`NWord1Len` for the rank, `NTensorDim` for a dimension) into `sp`, the pattern test, clear. Nothing for a pattern that needs no test. | Up to 1.1.68.30 it took the code of the runtime and read it with `NAdtField`, which the verifier refuses (FINDINGS E64). |
+| `lower tensor dims cond list` | 4956 | Tests each dimension with field code `-10 - idx`. | |
+| `lower pat cons sub` | 4925 | Tests the head (`NListHead`) or the tail (`NListTail`) of a list pattern in slot `sp`. Nothing for a pattern that needs no test. | |
+| `lower tuple pat conds` | 4937 | Tests each item of a tuple pattern that needs a test (`NTupleGet slot idx`). | |
+| `lower adt pat conds` | 5004 | Tests each field of a constructor pattern that needs a test (`NAdtField slot idx`). | |
+| `lower pat list cond` | 5061 | Tests the patterns of a clause against the argument slots 0, 1, 2, ... | |
+| `lower pat binds` | 4857 | Binds the names of one pattern from a slot. A variable or a sequence binding: `NMoveSlot` when the move is allowed, `NCloneSlot` otherwise, then `NStoreSlot`. List, tuple and constructor patterns bind their parts. `:as:` with the move allowed: moves the slot into the name and binds the inner pattern from the slot of the name, without a move. `:as:` without it: stores a clone of the slot under the name, then binds the inner pattern from the slot. A primitive type name binds its inner pattern. | |
+| `lower tensor dim bind` | 4796 | Binds one shape field of a numeric tensor (the read it is given, `NWord1Len` or `NTensorDim`, into `sp`, bind, clear). Nothing for a pattern without names. | Up to 1.1.68.30 it took the code of the runtime (FINDINGS E64). |
+| `lower tensor dims bind list` | 4804 | Binds each dimension with field code `-10 - idx`. | |
+| `lower pat cons bind` | 4773 | Reads the head or the tail of a list into `sp`, binds the sub-pattern from it with a move, clears the slot. Nothing for a pattern without names. | |
+| `lower tuple pat binds` | 4785 | Binds each item of a tuple pattern that has names. | |
+| `lower adt pat binds` | 4847 | Binds each field of a constructor pattern that has names. | |
+| `lower pat list binds` | 4896 | Binds the patterns of a clause from the argument slots. A last sequence binding gives `NPackSeq arity`. A variable is moved when `move_args` is True. With `move_args` True: an `:as:` pattern goes to `lower pat binds` with the move; a tuple or constructor pattern that names a part (`pat takes apart`), on a parameter the function does not borrow, binds its parts and then clears the argument slot (`NClearLocals`). Every other pattern goes to `lower pat binds` without a move. | |
+| `pat takes apart` | 4891 | True for a tuple pattern or a constructor pattern that gives a name to a part of the value (`pat list has vars`). False for `:as:`, `:tensor-pat:`, a primitive type tag (`prim type tag id` above 0) and every other pattern. | |
+| `guards have otherwise` | 1295 | Gives True when a guard has the condition `EBool True`. | |
+| `lower case guards` | 5067 | Lowers the guards of a clause: the condition, `NAsBool`, `NJumpIfZero next`, the body with `lower tail return`, the label. | |
+| `lower single case` | 5078 | Lowers one clause: a fail label, the pattern tests, the bindings, then the body (`lower tail return`) or the guards. At the fail label it clears the locals above the arguments. A clause without guards moves its arguments. A clause with guards moves them only when it is the last clause or has `otherwise`; it clones them otherwise, because a failed guard goes on to the next clause. | |
+| `lower cases list` | 5101 | Lowers each clause in order; the last one with `is_last` True. | |
+| `wrap unit return stmts` | 1533 | Makes a block of a unit function end in `()`: keeps a last expression that `unit tail call ok` accepts, otherwise adds `StmtExpr EUnit` after the last statement. | `[s] :: (rest)`: not a tail call, one level for each statement. |
+| `wrap unit return guards` | 1542 | Wraps each guard body with `wrap unit return expr`. | Not a tail call. |
+| `unit tail call ok` | 1525 | Gives True for a call that a unit function keeps in tail position: a call of itself, or (OPT-019) a call of another unit function (`fact gives unit`) with all its arguments (`fact arity`) that is not an agent call. For another expression: `expr has self tail call` | |
+| `wrap unit return expr` | 1547 | Wraps a body: `()` stays; a block, guards and a `where` are wrapped inside; an accepted tail call stays; anything else becomes the block `e; ()`. | |
+| `wrap unit return cases` | 1559 | Wraps the body of a clause without guards, or the guard bodies of a clause with guards. | Not a tail call. |
+| `is unit ret` | 1511 | True when the result type is the unit (`TyUnit`: `()` and, since 1.1.68.19, `Unit`, which the module pass reads as the unit). |  |
+| `is sink agent type` | 1516 | True for the type of a sink agent (`SinkAgent`, alone, applied, or as the head of a group). |  |
+| `maybe wrap unit cases` | 1566 | Wraps the clauses when the function gives the unit; gives them back otherwise. |  |
 
 ## A rebuilt cons pattern is the matched list (FR-COMP-024) (lines 3844-4019)
 
@@ -478,29 +478,16 @@ A pattern such as `(Tensor[String * r * c] t)` checks the heap tag and the shape
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `share cons cases` | 3710 | Applies `share cons case` to each clause. | Not a tail call. |
-| `share cons case` | 3692 | Finds the names the guards and body bind (a set, `name set of`), the candidate cons nodes of the patterns, the keys of the candidates not bound again, then applies them. | Walks the clause for bound names. |
-| `share cons apply` | 3684 | With no key, gives the clause back. Otherwise rewrites the guards and the body, then names only the pattern nodes whose key the rewritten code uses. | Walks the clause twice more (rewrite, then used names). |
-| `cons node names` | 3611 | Gives the head codes of a cons node in order, then the name of the tail; `[]` when a head has no code or the tail is not a variable. | |
-| `cons head code` | 3596 | The code of a head pattern: a variable gives its name; a number gives `#i` and the number; a constructor without arguments gives `#C`; a constructor on variables gives `#C(a,b)`; `:as:` and anything else give "". | |
-| `pat var names` | 3591 | Gives the names when every pattern is a variable; `[]` otherwise. | |
-| `cons ctor code` | 3586 | Gives `#C(a,b)` when the name count equals the argument count and is above 0; "" otherwise. | |
-| `cons elem code` | 3639 | The same code from an element of a rebuild `[e1, ..., ek] :: r`: a variable, a capitalised name, a number, a constructor call on variables. | |
-| `expr var names` | 3631 | Gives the names when every expression is a variable that is not capitalised; `[]` otherwise. | |
-| `cons code vars` | 3568 | The variables a head code names: `h` gives `[h]`, `#C(a,b)` gives `[a, b]`, `#C` and `#i5` give `[]`. | |
-| `cons code arg names` | 3559 | Reads the names between `(` and `)` of a head code, split at the commas. | One step for each character. |
-| `share cons key` | 3553 | Gives the name of the matched list: `:as:` then the codes joined by spaces. | |
-| `share cons join` | 3548 | Joins names with one space. | Not a tail call. |
-| `pat cons cands` | 3617 | Collects the candidate name lists of every cons node in a pattern, also the nodes inside heads, tails, tuples and constructors; an empty name list is not added. | Calls `cons node names` at each node of a chain: square of the chain length. |
-| `pat list cons cands` | 3627 | Same for a list of patterns. | |
-| `share cons keys` | 3580 | Gives the set of the keys of the candidates none of whose names the body binds again. | One addition to the set for each key. |
-| `cons names rebound` | 3573 | Gives True when a variable named by one of the codes is in the set of the bound names (`any name in`, names.ridgun). | One search for each variable. Up to 1.1.50 `any name bound` walked the list of the bound names for each one (ADR-0018 note of 1.1.51). |
-| `rebuild names` | 3650 | The head codes of a rebuild `[e1, ..., ek] :: r`, then `r`; `[]` when an element has no code. | |
-| `rebuild key` | 3656 | The key of a rebuild (`share cons key` of the names); "" for an empty element list or an element without a code. | |
-| `share cons pat` | 3674 | Rewrites a pattern: each cons node whose key is used is wrapped with `share cons wrap`; tuples and constructors are rewritten inside. | Calls `cons node names` at each node of a chain. |
-| `share cons pat list` | 3680 | Same for a list of patterns. | Not a tail call. |
-| `share cons wrap` | 3668 | Wraps a node as `PatAs key node` when the key is in the set of the used names. | |
-| `share cons expr` | 3662 | Rewrites an expression: `[e1, ..., ek] :: r` with `r` a variable and a key in the set of the keys becomes the variable of that key. Other expressions are rewritten inside. | Does not apply when the right side is not a variable or the list is built in another function. |
+| `share cons cases` | 1485 | Applies `share cons case` to each clause. | Not a tail call. |
+| `share cons case` | 433 | Finds the names the guards and body bind (a set, `name set of`), the candidate cons nodes of the patterns, the keys of the candidates not bound again, then applies them. | Walks the clause for bound names. |
+| `share cons apply` | 425 | With no key, gives the clause back. Otherwise rewrites the guards and the body, then names only the pattern nodes whose key the rewritten code uses. | Walks the clause twice more (rewrite, then used names). |
+| `pat var names` | 331 | Gives the names when every pattern is a variable; `[]` otherwise. | |
+| `expr var names` | 376 | Gives the names when every expression is a variable that is not capitalised; `[]` otherwise. | |
+| `pat cons cands` | 362 | Collects the candidate name lists of every cons node in a pattern, also the nodes inside heads, tails, tuples and constructors; an empty name list is not added. | Calls `cons node names` at each node of a chain: square of the chain length. |
+| `pat list cons cands` | 372 | Same for a list of patterns. | |
+| `share cons pat` | 421 | Rewrites a pattern: each cons node whose key is used is wrapped with `share cons wrap`; tuples and constructors are rewritten inside. | Calls `cons node names` at each node of a chain. |
+| `share cons wrap` | 415 | Wraps a node as `PatAs key node` when the key is in the set of the used names. | |
+| `share cons expr` | 409 | Rewrites an expression: `[e1, ..., ek] :: r` with `r` a variable and a key in the set of the keys becomes the variable of that key. Other expressions are rewritten inside. | Does not apply when the right side is not a variable or the list is built in another function. |
 
 ## OPT-022: a record field read at the last use of the record moves out (lines 4020-4045)
 
@@ -508,11 +495,11 @@ A pattern such as `(Tensor[String * r * c] t)` checks the heap tag and the shape
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `big field set` | 3270 | `big field set`: the fields of each type whose type is a list or a String (`field is big`; up to 1.1.68 the mark `"#fb " + field` in the map of positions) | Walks all the type definitions. |
-| `big field set of` | 3253 | Same for the fields of one type | |
-| `is big field type` | 1498 | True when the type is `String` or a list. |  |
+| `big field set` | 35 | `big field set`: the fields of each type whose type is a list or a String (`field is big`; up to 1.1.68 the mark `"#fb " + field` in the map of positions) | Walks all the type definitions. |
+| `big field set of` | 1467 | Same for the fields of one type | |
+| `is big field type` | 1462 | True when the type is `String` or a list. |  |
 
-## OPT-023: the last use of a name moves instead of cloning (lines 1698-1982)
+## OPT-023: the last use of a name moves instead of cloning (lines 1698-2005)
 
 `st1 = f st x` clones `st` into the argument, so the callee sees two owners and an in-place update inside it copies. A chain of such states made every step cost the size of the state: lowering a list literal of 32 000 numbers took 10 s. In a clause, a name bound once (a `let` or `mut` binding, a parameter the function owns, a part a pattern names) becomes `FMove` of the name at a mention that takes a value (an argument a callee keeps, a part of a tuple, an operand of `::`, the value of a binding) when no mention of it follows in the order the code runs (`RMoveAt`: the candidates, the locals, and the count of the mentions after the one in hand). The order is the one the lowering follows: the statements of a block one after the other; a condition before its branch, and the conditions after it do not run when the branch does; a block or a guard that gives a value whole before what follows it; the computed arguments of a call left to right, with its plain locals read in their place or after them (a self tail call defers a parameter a later argument reads, `tco deferred vars`), so a plain local moves only when no other argument names it; the callee and the locals a borrowing callee reads in place (`NPeekSlot`) while the call runs; the left operand of `::` before the right one. A callee keeps its arguments when it is a function of the program called with all of them (the positions it owns) or with fewer (the closure keeps them all), a constructor, or a function value a local names (a function called as a value borrows nothing); a name the lowering does not make as a call keeps nothing (`made as a call`, the one test the lowering of a direct call also asks): a builtin reads its arguments, and a tensor helper (`__rg_gt_tensor_reals` and the other pseudo names) is an instruction that reads its operand where it is, so a move there would leave the slot empty for the next reader; an application of a value (`FChain`) keeps the value and every argument. Not rewritten: conditions of guards (a failed guard goes on to the next clause, which reads the name again), the values of `|| e -> name` lines, and anything below a call that keeps nothing. The pass is one walk from the end of a clause to its start: each step gives the expression it rewrote and the count with that expression's mentions added, and its parent goes on from there, so an expression is counted once and not once for each call, tuple or `::` around it (up to 1.1.68.33 a call nested n deep took the square of n, FINDINGS B38). The branches of a guard are each taken with what follows the guard, and the guard is counted whole at its own place: a mention is counted once for each guard around it (ASSUMPTIONS A8). This title also covers the rewrite of OPT-022 (`take field ...`) and `lower fndef`.
 
@@ -521,61 +508,62 @@ Why the last use and not the only use (1.1.68.32, TASK-0178): up to 1.1.68.31 a 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `move last cases` | (moves.ridgun) | Applies `move last case` to each clause. | |
-| `move last case` | 1973 | Counts the binders of every name in the clause (`move count binders`), takes the names of the `let` and `mut` bindings, the owned parameters and the names the patterns give to parts of a parameter (`move part names`) as candidates, keeps those bound once (`move bound once`), and rewrites each guard body and the body with `move body`, with nothing after them. | Each block is walked once for its rewrite and once more for each enclosing block (the counts of the statements after). |
-| `move bound once` | 1923 | Gives the set of the candidates bound once. | |
+| `move last case` | 1996 | Counts the binders of every name in the clause (`move count binders`), takes the names of the `let` and `mut` bindings, the owned parameters and the names the patterns give to parts of a parameter (`move part names`) as candidates, keeps those bound once (`move bound once`), and rewrites each guard body and the body with `move body`, with nothing after them. | Each block is walked once for its rewrite and once more for each enclosing block (the counts of the statements after). |
+| `move bound once` | 1946 | Gives the set of the candidates bound once. | |
 | `move after` | 1710 | Adds the mentions of some expressions to the count of what follows. | One walk of the expressions. |
 | `move locals` | 1713 | The names the clause binds: a call through one of them is a call of a function value. | |
 | `move gives` | 1717 | True when the name is a candidate and nothing after the mention in hand mentions it. | One lookup in each map. |
-| `move alone gives` | 1788 | True when the name is a candidate mentioned once in the count: the mention in hand (a plain argument among all the arguments of its call, a leaf among all the leaves of a fused expression and what follows). | |
+| `move alone gives` | 1802 | True when the name is a candidate mentioned once in the count: the mention in hand (a plain argument among all the arguments of its call, a leaf among all the leaves of a fused expression and what follows). | |
 | `move own` | 1748 | A variable that gives its value away (`move gives`) becomes `FMove` of it, and its mention is counted (`move note`). Any other expression goes to `move expr`. Gives the expression and the count with its mentions added. | One step of the walk from the end of the clause. |
 | `move note` | 1753 | Counts one mention of a name. |  |
 | `move unnote` | 1756 | Takes back one mention of each name of a list: the locals a borrowing callee reads, counted for the arguments only. |  |
-| `move expr` | 1808 | Rewrites the mentions that take the value: the leaves of a `FFuse` call (`move fuse leaves`); a tuple taken; a block or a guard that gives a value (`move body`); an application of a value (`FChain`, `move items`); a call whose callee keeps its arguments (`move callee mask`, `move call args`); the operands of `::`, the right one first, and the left one goes on from the count it gives; the items of a tuple (`move items`). An expression with nothing to rewrite is counted as it is. Gives the expression and the count with its mentions added. | Each expression is counted once: a parent goes on from what its child gives. Up to 1.1.68.33 a call counted its arguments, then each argument counted itself again, so a call nested n deep took the square of n (FINDINGS B38). |
+| `move expr` | 1822 | Rewrites the mentions that take the value: the leaves of a `FFuse` call (`move fuse leaves`); a tuple taken; a block or a guard that gives a value (`move body`); an application of a value (`FChain`, `move items`); a call whose callee keeps its arguments (`move callee mask`, `move call args`); the operands of `::`, the right one first, and the left one goes on from the count it gives; the items of a tuple (`move items`); a record update `r with f = v`, its values the last first (`move owns back`) and then its record (`move own`), so a record read nowhere after is updated in place. An expression with nothing to rewrite is counted as it is. Gives the expression and the count with its mentions added. | Each expression is counted once: a parent goes on from what its child gives. Up to 1.1.68.33 a call counted its arguments, then each argument counted itself again, so a call nested n deep took the square of n (FINDINGS B38). |
 | `move callee mask` | 1733 | The borrow mask of a call that keeps its arguments, -1 for one that does not: a local (a function value: 0), a constructor (0), a name not made as a call (`made as a call`: a builtin, an agent operation, a tensor helper, `sys_os`, `sys_arch`: -1), a function of the program with all its arguments (its mask) or with fewer (a closure: 0). | Up to 1.1.68.31 `move callee ok` left out the names that start with `__`, the lifted lambdas and alternatives among them. The tensor helpers are no builtins, so the first version of the last-use rule moved their operand: `tensor to list` of a tensor of reals gave `[]`; the test is now the one the lowering asks (`made as a call`). |
-| `move call args` | 1802 | The arguments of a call: the callee is counted, and the locals a borrowing callee reads in place are read with the arguments (`move items`). |  |
-| `move items` | 1797 | The arguments of a call or the items of a tuple, with what is read with them: the computed ones, the last first (`move computed back`), each seeing every plain local of the call and the computed ones on its right; then the plain locals (`move plain`) with the count of the whole call. The count it gives holds the arguments, the locals read with them left out (`move unnote`). | The plain locals and the locals read with the call are counted once each, not walked. |
+| `move call args` | 1816 | The arguments of a call: the callee is counted, and the locals a borrowing callee reads in place are read with the arguments (`move items`). |  |
+| `move items` | 1811 | The arguments of a call or the items of a tuple, with what is read with them: the computed ones, the last first (`move computed back`), each seeing every plain local of the call and the computed ones on its right; then the plain locals (`move plain`) with the count of the whole call. The count it gives holds the arguments, the locals read with them left out (`move unnote`). | The plain locals and the locals read with the call are counted once each, not walked. |
 | `move computed back` | 1765 | Rewrites the computed arguments, the last first, each with `move own` and the count of what is on its right; a plain local is left for `move plain`. |  |
-| `move plain` | 1778 | A plain local moves when it is a candidate the whole call names once (`move alone gives`); one in a borrowed position stays, read in place while the call runs. |  |
-| `move plain args` | 1791 | The arguments that are plain names. | |
+| `move owns back` | 1776 | Rewrites the expressions of a list, the last first, each with `move own` and the count of what is on its right: the values of a record update. |  |
+| `move plain` | 1791 | A plain local moves when it is a candidate the whole call names once (`move alone gives`). One in a borrowed position is counted twice, as an argument and as read while the call runs: it moves when it is named once without that read (`move unnote`): the call still reads it in place and drops its slot when it returns (`borrow moved local`, `borrow drop ins`). Otherwise it stays, read in place. | Up to 1.1.68.34 a borrowed local always stayed to the end of the clause: a value the callee made from its parts had a second holder, and the next `::` copied a list in it (FINDINGS B39). |
+| `move plain args` | 1805 | The arguments that are plain names. | |
 | `move fuse leaves` | 1722 | Rewrites the leaves of a fused expression: a candidate that is no other leaf and that nothing after reads becomes `FMove` of it. | `acc :: [x]` for each leaf. |
-| `move stmt` | 1933 | A binding, `let` or `mut`, has its value rewritten by `move own`: a value that is one name that gives its value away is moved, as an operand of `::` is. Any other statement is counted as it is. Gives the statement and the count with its mentions added. |  |
-| `move stmts back` | 1943 | Rewrites the statements of a block, the last first, each going on from the count the statements after it give. |  |
-| `move body` | 1957 | Rewrites a body: a block through `move stmts back`, the body of each guard with what follows the guard (`move branch`; its condition is left alone), the body after its `|| e -> name` lines (`EWhere`) with the values of those lines counted after it. Gives the count with the mentions of the body added; a guard is counted whole, once, at the guard. | A mention is counted once for each guard around it (ASSUMPTIONS A8). |
-| `move branch` | 1968 | The body of one branch of a guard, or of a clause, with what follows it; its count is not needed. |  |
-| `move part names` | 1917 | Gives the names the patterns of a clause give to the parts of a parameter; a parameter that is a plain variable gives none. | Comment: each such name has its own hold on the part (`lower pat binds`), so it can give it away like a `let` name. |
-| `move part pat names` | 1906 | Adds the variables of one pattern: of a cons pattern, a tuple, and a constructor that is not a `:` form and not a primitive type tag. | `acc :: [v]`. |
-| `move part pat list names` | 1902 | `move part pat names` for each pattern of a list. | Tail call. |
-| `move owned params` | 1878 | Gives the names of the parameters that a plain variable pattern binds and that the function does not borrow. | |
-| `move let names` | 1898 | Collects the names a `let` or a `mut` binding binds in every block of the expressions. | |
-| `move let name expr` | 1893 | Same for one expression: the `let` names of a block, then inside its statements; otherwise inside its parts. | |
-| `move let stmt names` | 1887 | Gives the names of the `StmtLet` and `StmtMut` statements of a block: a `mut` binding is a binding as a `let` is (the binds of an inlined call and the tuple of `a, b = e` are `mut` bindings; up to 1.1.63 they were not candidates, FINDINGS B30). | |
-| `move count uses` | 1847 | Counts how many times each name is mentioned (as a variable, or called) in the expressions. | |
-| `move count use` | 1841 | Same for one expression. | |
-| `move bump` | 1838 | Adds 1 to the count of a name in the map. | One lookup and one insert. |
-| `move count binders` | 1869 | Counts how many places bind each name: `let`, `let mut`, index assignment, the names of `|| e -> name` lines (`EWhere`). | |
-| `move count binders one` | 1862 | Same for one expression. | |
-| `move count binder stmts` | 1851 | Counts the names bound by the statements of one block. | |
-| `move count where` | 1858 | Counts the names of `|| e -> name` lines (`EWhere`). | |
-| `move count pat names` | 1873 | Counts each name bound by the patterns of the clause. | |
-| `take field ok` | 3795 | OPT-022. Gives True for a getter whose field can be taken: a getter the compiler writes (`fact is getter`), of a large field (`field is big`), with no alternatives (`field alts` empty) | |
-| `take field cases` | 3888 | Applies `take field case` to each clause. | Not a tail call. |
-| `take field case` | 3882 | Finds the names the clause binds again (a set, `name set of`) and the borrow mask, then tries each parameter. | Walks the clause for bound names. |
-| `take field params` | 3875 | For each parameter bound by a plain variable, not borrowed and not bound again, applies `take field var`. | Each such parameter walks the clause again. |
-| `take field var` | 3871 | Looks at each guard body and at the clause body on its own: only one of them runs, so a branch that returns the record whole does not stop the branch that rebuilds it. The conditions are not rewritten. | |
-| `take branches` | 3863 | Applies `take body one` to each guard body. | Not a tail call. |
-| `take body one` | 3860 | Collects the reads of the record in one body and decides with `take body pick`. | |
-| `take body pick` | 3823 | Rewrites the body when the reads are all right (`take reads ok`) and one of them is a field that can be taken. | |
-| `take reads some` | 3807 | Gives True when the list has an entry that is not `#get` or `#other`. | |
-| `take reads expr` | 3846 | Lists the reads of the variable in an expression: the name of each getter that can be taken, `#get` for any other getter, `#other` for every other mention (passed whole, matched, updated). | `acc :: [x]`. |
-| `take reads exprs` | 3828 | Same for a list of expressions. | |
-| `take reads stmts` | 3832 | Same for the statements of a block; a `mut` or an index assignment on the variable itself gives `#other` and stops. | |
-| `take reads ok` | 3799 | Gives True when no entry is `#other` and no field that can be taken is read twice. The fields read so far are a set. | One search of the set for each read. |
-| `take expr` | 3817 | The rewrite: `g r` for a getter that can be taken becomes the call `FTakeField g` on `r`. | |
-| `take exprs` | 3813 | Applies `take expr` to each expression. | |
-| `lower take field` | 4587 | Lowers the marker: `NAdtField slot idx`, store in `sp`, `NLoadImmRaw 0`, `NAdtSet slot idx`, store the record back, `NMoveSlot sp`. | |
-| `unit fn set` | 7202 | `unit fn set`: the functions that give unit, read by `unit tail call ok` (`fact gives unit`; up to 1.1.68 the mark `"#u " + name` in the map of arities) | Walks the whole program. |
-| `lower fndef` | 7178 | Lowers one function. The clauses go through `maybe wrap unit cases`, `share cons cases`, `take field cases`, `move last cases`, in that order. Then it builds the environment (the places of the locals, `name places`; the facts of the checker about it, `RFnTypeFacts`, from the map of `type facts map`), lowers the clauses, adds the tail for no matching clause, and adds the forget instructions when the function borrows. Gives `NativeFn id name arity slots instructions` | Walks the clauses of the function several times. |
-| `borrow fn instrs` | 7167 | Adds the forget instructions when the mask is above 0. | |
+| `move stmt` | 1956 | A binding, `let` or `mut`, has its value rewritten by `move own`: a value that is one name that gives its value away is moved, as an operand of `::` is. Any other statement is counted as it is. Gives the statement and the count with its mentions added. |  |
+| `move stmts back` | 1966 | Rewrites the statements of a block, the last first, each going on from the count the statements after it give. |  |
+| `move body` | 1980 | Rewrites a body: a block through `move stmts back`, the body of each guard with what follows the guard (`move branch`; its condition is left alone), the body after its `|| e -> name` lines (`EWhere`) with the values of those lines counted after it. Gives the count with the mentions of the body added; a guard is counted whole, once, at the guard. | A mention is counted once for each guard around it (ASSUMPTIONS A8). |
+| `move branch` | 1991 | The body of one branch of a guard, or of a clause, with what follows it; its count is not needed. |  |
+| `move part names` | 1940 | Gives the names the patterns of a clause give to the parts of a parameter; a parameter that is a plain variable gives none. | Comment: each such name has its own hold on the part (`lower pat binds`), so it can give it away like a `let` name. |
+| `move part pat names` | 1929 | Adds the variables of one pattern: of a cons pattern, a tuple, and a constructor that is not a `:` form and not a primitive type tag. | `acc :: [v]`. |
+| `move part pat list names` | 1925 | `move part pat names` for each pattern of a list. | Tail call. |
+| `move owned params` | 1901 | Gives the names of the parameters that a plain variable pattern binds and that the function does not borrow. | |
+| `move let names` | 1921 | Collects the names a `let` or a `mut` binding binds in every block of the expressions. | |
+| `move let name expr` | 1916 | Same for one expression: the `let` names of a block, then inside its statements; otherwise inside its parts. | |
+| `move let stmt names` | 1910 | Gives the names of the `StmtLet` and `StmtMut` statements of a block: a `mut` binding is a binding as a `let` is (the binds of an inlined call and the tuple of `a, b = e` are `mut` bindings; up to 1.1.63 they were not candidates, FINDINGS B30). | |
+| `move count uses` | 1870 | Counts how many times each name is mentioned (as a variable, or called) in the expressions. | |
+| `move count use` | 1864 | Same for one expression. | |
+| `move bump` | 1861 | Adds 1 to the count of a name in the map. | One lookup and one insert. |
+| `move count binders` | 1892 | Counts how many places bind each name: `let`, `let mut`, index assignment, the names of `|| e -> name` lines (`EWhere`). | |
+| `move count binders one` | 1885 | Same for one expression. | |
+| `move count binder stmts` | 1874 | Counts the names bound by the statements of one block. | |
+| `move count where` | 1881 | Counts the names of `|| e -> name` lines (`EWhere`). | |
+| `move count pat names` | 1896 | Counts each name bound by the patterns of the clause. | |
+| `take field ok` | 1580 | OPT-022. Gives True for a getter whose field can be taken: a getter the compiler writes (`fact is getter`), of a large field (`field is big`), with no alternatives (`field alts` empty) | |
+| `take field cases` | 1673 | Applies `take field case` to each clause. | Not a tail call. |
+| `take field case` | 1667 | Finds the names the clause binds again (a set, `name set of`) and the borrow mask, then tries each parameter. | Walks the clause for bound names. |
+| `take field params` | 1660 | For each parameter bound by a plain variable, not borrowed and not bound again, applies `take field var`. | Each such parameter walks the clause again. |
+| `take field var` | 1656 | Looks at each guard body and at the clause body on its own: only one of them runs, so a branch that returns the record whole does not stop the branch that rebuilds it. The conditions are not rewritten. | |
+| `take branches` | 1648 | Applies `take body one` to each guard body. | Not a tail call. |
+| `take body one` | 1645 | Collects the reads of the record in one body and decides with `take body pick`. | |
+| `take body pick` | 1608 | Rewrites the body when the reads are all right (`take reads ok`) and one of them is a field that can be taken. | |
+| `take reads some` | 1592 | Gives True when the list has an entry that is not `#get` or `#other`. | |
+| `take reads expr` | 1631 | Lists the reads of the variable in an expression: the name of each getter that can be taken, `#get` for any other getter, `#other` for every other mention (passed whole, matched, updated). | `acc :: [x]`. |
+| `take reads exprs` | 1613 | Same for a list of expressions. | |
+| `take reads stmts` | 1617 | Same for the statements of a block; a `mut` or an index assignment on the variable itself gives `#other` and stops. | |
+| `take reads ok` | 1584 | Gives True when no entry is `#other` and no field that can be taken is read twice. The fields read so far are a set. | One search of the set for each read. |
+| `take expr` | 1602 | The rewrite: `g r` for a getter that can be taken becomes the call `FTakeField g` on `r`. | |
+| `take exprs` | 1598 | Applies `take expr` to each expression. | |
+| `lower take field` | 2505 | Lowers the marker: `NAdtField slot idx`, store in `sp`, `NLoadImmRaw 0`, `NAdtSet slot idx`, store the record back, `NMoveSlot sp`. | |
+| `unit fn set` | 5169 | `unit fn set`: the functions that give unit, read by `unit tail call ok` (`fact gives unit`; up to 1.1.68 the mark `"#u " + name` in the map of arities) | Walks the whole program. |
+| `lower fndef` | 5144 | Lowers one function. The clauses go through `maybe wrap unit cases`, `share cons cases`, `take field cases`, `move last cases`, in that order. Then it builds the environment (the places of the locals, `name places`; the facts of the checker about it, `RFnTypeFacts`, from the map of `type facts map`), lowers the clauses, adds the tail for no matching clause, and adds the forget instructions when the function borrows. Gives `NativeFn id name arity slots instructions` | Walks the clauses of the function several times. |
+| `borrow fn instrs` | 5133 | Adds the forget instructions when the mask is above 0. | |
 
 ## No matching clause (RG-114) (lines 4345-4407)
 
@@ -583,15 +571,15 @@ When the last clause can fail (a refutable pattern, or guards without `otherwise
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `no match msg` | 3106 | Gives the text `runtime error: no clause of function '<name>' matches its arguments` and a newline. | |
-| `pat list refutable` | 3079 | Gives True when one pattern of the list is refutable: a tuple when one of its items is, any other pattern when `pat needs check` holds. | |
-| `case can fail` | 3091 | A clause without guards fails when a pattern is refutable; a clause with guards also when no guard is `otherwise`. | |
-| `last case can fail` | 3095 | Gives `case can fail` of the last clause; False for no clause. | |
-| `no match msgs` | 3109 | Gives the message of every function whose last clause can fail. | Walks the whole program. Not a tail call. |
-| `lower no match tail` | 7142 | After the clauses: when the last clause can fail, `sys_write_fd 2 message`, `sys_exit 1`, then unit and `NReturn`; otherwise only unit and `NReturn`. | |
-| `lower fndef list acc` | 7195 | Lowers every function with `lower fndef`; gives the functions and the faults of the compiler their states recorded. | Prepends and reverses once at the end. |
-| `lower field getter fns` | 7221 | Builds a native getter for each record field that no user function names. | |
-| `field getter fn` | 7214 | The getter of one field: `NAdtField 0 idx, NReturn`; for a field with alternatives (`env field is alt`) the code of `lower field alt`. | |
+| `no match msg` | 1318 | Gives the text `runtime error: no clause of function '<name>' matches its arguments` and a newline. | |
+| `pat list refutable` | 1288 | Gives True when one pattern of the list is refutable: a tuple when one of its items is, any other pattern when `pat needs check` holds. | |
+| `case can fail` | 1300 | A clause without guards fails when a pattern is refutable; a clause with guards also when no guard is `otherwise`. | |
+| `last case can fail` | 1304 | Gives `case can fail` of the last clause; False for no clause. | |
+| `no match msgs` | 1321 | Gives the message of every function whose last clause can fail. | Walks the whole program. Not a tail call. |
+| `lower no match tail` | 5108 | After the clauses: when the last clause can fail, `sys_write_fd 2 message`, `sys_exit 1`, then unit and `NReturn`; otherwise only unit and `NReturn`. | |
+| `lower fndef list acc` | 5162 | Lowers every function with `lower fndef`; gives the functions and the faults of the compiler their states recorded. | Prepends and reverses once at the end. |
+| `lower field getter fns` | 5189 | Builds a native getter for each record field that no user function names. | |
+| `field getter fn` | 5182 | The getter of one field: `NAdtField 0 idx, NReturn`; for a field with alternatives (`env field is alt`) the code of `lower field alt`. | |
 
 ## Call-Graph Tree-Shaking & Dispatch Function Synthesis (lines 4408-4474)
 
@@ -599,17 +587,16 @@ Finds which functions the entry point reaches, so that only those are lowered. T
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `collect refs expr` | 2293 | Adds every name an expression refers to: variables, called names, the tag of each binary operator. A tensor made with a polymorphic element type (`FTypedTensor`) also adds `__rg_gt_poly`; a tensor of other elements (`FGtNew`) adds `__rg_gt_new1`, `__rg_gt_new2` and `__rg_gt_shape`. The names go into an `RNameSeq`: each once, in the order the walk meets them, with their set. | One search of the set for each name. Up to 1.1.50 a list, and `add unique str` walked it for each name: the square of the number of different names (ADR-0018 note of 1.1.51). |
-| `collect refs expr list` | 2287 | Same for a list of expressions. | |
-| `collect refs cases` | 2302 | Same for the guards and bodies of the clauses. | |
-| `fn refs map lookup` | 7379 | Gives the names stored for a key; `[]` when the key is absent (`key map get`). | One search. |
-| `fn refs map insert` | 7354 | Stores or replaces the names of a key (`key map put`). | Builds the path to the key again. |
-| `build fn refs map` | 7367 | Stores the references of every function. | Walks the whole program. |
-| `expand reachable worklist` | 7382 | Gives the set of names reached from the work list: takes a name, skips it when visited, otherwise adds it and puts its references on the work list. | |
-| `filter reachable fndefs` | 7390 | Keeps the functions whose name is in the set, in their order. | Prepends and reverses once. |
-| `collect fn names` | 2449 | Gives the names of the functions. | Not a tail call. |
-| `find entry fn name` | 7266 | Gives `main` or `demo_all`, whichever comes first in the list; otherwise the last function without parameters; otherwise the fallback. | |
-| `disp add name` | 7410 | Adds a name to the set of the functions that can be called by their name at run time, when the name is a function (`ar_map` has it) and is not a parameter of the clause. | Comment: the set is also the set of functions that do not borrow; a name bound inside the body still goes in (docs/compiler/FINDINGS.md, B12). The parameters are a set: one search. |
+| `collect refs expr` | 509 | Adds every name an expression refers to: variables, called names, the tag of each binary operator. A tensor made with a polymorphic element type (`FTypedTensor`) also adds `__rg_gt_poly`; a tensor of other elements (`FGtNew`) adds `__rg_gt_new1`, `__rg_gt_new2` and `__rg_gt_shape`. The names go into an `RNameSeq`: each once, in the order the walk meets them, with their set. | One search of the set for each name. Up to 1.1.50 a list, and `add unique str` walked it for each name: the square of the number of different names (ADR-0018 note of 1.1.51). |
+| `collect refs expr list` | 503 | Same for a list of expressions. | |
+| `collect refs cases` | 520 | Same for the guards and bodies of the clauses. | |
+| `fn refs map lookup` | 5273 | Gives the names stored for a key; `[]` when the key is absent (`key map get`). | One search. |
+| `fn refs map insert` | 5251 | Stores or replaces the names of a key (`key map put`). | Builds the path to the key again. |
+| `build fn refs map` | 5262 | Stores the references of every function. | Walks the whole program. |
+| `expand reachable worklist` | 5276 | Gives the set of names reached from the work list: takes a name, skips it when visited, otherwise adds it and puts its references on the work list. | |
+| `filter reachable fndefs` | 5284 | Keeps the functions whose name is in the set, in their order. | Prepends and reverses once. |
+| `collect fn names` | 667 | Gives the names of the functions. | Not a tail call. |
+| `disp add name` | 5303 | Adds a name to the set of the functions that can be called by their name at run time, when the name is a function (`ar_map` has it) and is not a parameter of the clause. | Comment: the set is also the set of functions that do not borrow; a name bound inside the body still goes in (docs/compiler/FINDINGS.md, B12). The parameters are a set: one search. |
 
 ## Dynamic Dispatch Target Collection (lines 4475-4680)
 
@@ -617,39 +604,38 @@ Finds the functions that can be called by name at run time and builds the three 
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `collect disp par items` | 7427 | Adds the name of each call in a parallel pipe to the set (`disp add name`), then looks inside its arguments. | |
-| `collect disp expr` | 7434 | Adds to the set, through `disp add name` (only the name of a function goes in): every string literal, every variable that is not a parameter of the clause, the target of `FUnpack2`, the name of a call with some but not all of its arguments, and what `where` and parallel pipes add. | Comment on `disp add name`: up to 1.0.68 every string and variable of the program went into the set (docs/compiler/FINDINGS.md, B12). |
-| `collect disp expr list` | 7416 | Same for a list of expressions. | |
-| `collect disp where` | 7420 | Adds the name of a call on the right side of each `where` binding (`disp add name`), then looks inside. | |
-| `collect disp cases` | 7447 | Same for the guards and bodies of the clauses, with the variables of the patterns of each clause as its parameters, put in a set (`name set of`). | |
-| `collect disp fndefs` | 7453 | Same for every function. | Walks the whole program. |
-| `build spawn dispatch entry` | 3394 | Builds the start of `__rg_dispatch_spawn`: the case of the name `__rg_par_eval__` (a pair of name and argument is unpacked), the case of a closure (a tuple of 2, called with `NCallIndirect2`), then the alternatives of `build spawn dispatch instrs`. | |
-| `build spawn dispatch instrs` | 3379 | Adds one alternative for each function in the set: `NMatchStr` on the name, the argument unpacked from a tuple when needed, `NCallFn`, `NReturn`. A function of four parameters or more: `NMatchTuple 1 arity`, the items into the slots from 2 on (`unpack tuple ins`, which lets the tuple go), `NCallFn`. The end returns unit. | At run time the names are compared one after the other. |
+| `collect disp par items` | 5320 | Adds the name of each call in a parallel pipe to the set (`disp add name`), then looks inside its arguments. | |
+| `collect disp expr` | 5327 | Adds to the set, through `disp add name` (only the name of a function goes in): every string literal, every variable that is not a parameter of the clause, the target of `FUnpack2`, the name of a call with some but not all of its arguments, and what `where` and parallel pipes add. | Comment on `disp add name`: up to 1.0.68 every string and variable of the program went into the set (docs/compiler/FINDINGS.md, B12). |
+| `collect disp expr list` | 5309 | Same for a list of expressions. | |
+| `collect disp where` | 5313 | Adds the name of a call on the right side of each `where` binding (`disp add name`), then looks inside. | |
+| `collect disp cases` | 5340 | Same for the guards and bodies of the clauses, with the variables of the patterns of each clause as its parameters, put in a set (`name set of`). | |
+| `collect disp fndefs` | 5346 | Same for every function. | Walks the whole program. |
+| `build spawn dispatch entry` | 145 | Builds the start of `__rg_dispatch_spawn`: the case of the name `__rg_par_eval__` (a pair of name and argument is unpacked), the case of a closure (a tuple of 2, called with `NCallIndirect2`), then the alternatives of `build spawn dispatch instrs`. | |
+| `build spawn dispatch instrs` | 112 | Adds one alternative for each function in the set: `NMatchStr` on the name, the argument unpacked from a tuple when needed, `NCallFn`, `NReturn`. A function of four parameters or more: `NMatchTuple 1 arity`, the items into the slots from 2 on (`unpack tuple ins`, which lets the tuple go), `NCallFn`. The end returns unit. | At run time the names are compared one after the other. |
 | `dispatch fault instrs`, `dispatch fault text` | 3353 | The end of a dispatcher of function values: the value names no function it has, a fault of the compiler since every function named as a value is in it (`collect disp fndefs`). The program says so with the value and stops with status 70. Up to 1.1.37 it gave unit, and the program went on with a value it never made (FINDINGS E8). | Slots 3 and 4: a dispatcher has 6 slots or more. |
-| `unpack tuple ins` | 3358 | Puts the items `0` to `count - 1` of the tuple in slot `from` into the slots from `first` on, then clears slot `from`: the tuple is let go once its items are read, so each item has one holder (FINDINGS B26, B31). Used by the dispatcher of the jobs, the calls of a function value of several arguments (`build call2`) and `a, b = e` (`FUnpack2`). | Up to 1.1.64 three functions did it (`build spawn unpack tuple`, `build call2 unpack tuple`, `build tuple unpack instrs`), and the first two kept the tuple: a step run as a job saw its state with two holders. |
-| `unpack tuple items` | 3361 | `NTupleGet from idx, NStoreSlot (first + idx)` for each index below `count`. | Not a tail call. |
-| `spawn dispatch slots` | 3325 | The number of slots of `__rg_dispatch_spawn`: 6, or 3 + the highest arity of the function table when that is more. | |
-| `highest entry arity` | 3318 | Gives the largest arity in the function table. | Not a tail call. |
-| `build call2 unpack list` | 3419 | Gives `NListHead 2, NStoreSlot (4 + idx), NListTail 2, NStoreSlot 2` for each index. | Not a tail call. |
-| `build call2 dispatch instrs` | 3446 | Builds `__rg_dispatch_call2` (name, first argument, rest). A closure call passes the rest as a list inside the reserved constructor `__rg_rest__`; a function value called with three arguments or more passes it as a list inside `__rg_more__`; any other call passes the second argument itself (arity 2) or a tuple of the others (arity 3 and more). A list argument stays whole (RG-115). A function of one parameter that is in the set `chain_set` (its result can be a function) gets an alternative too: it is called with the first argument and its result is called with the rest (`call2 apply rest`, or one indirect call). | Functions with arity 0, and those with arity 1 that are not in `chain_set`, get no alternative. Names compared one after the other at run time. |
-| `fns giving functions` | 3482 | Adds to a set the name of each function whose declared result can be a function (`type can be function`: by the comment a function type, a type variable, or no declared result). | Tail call. |
-| `fields giving functions` | 3494 | Adds the fields that can hold a function, for every type (`field list giving functions`). | |
-| `field list giving functions` | 3488 | For each field whose type can be a function: adds its name and its base name (`ident base name`) to the set. | |
-| `type can be function` | 267 | True for a type a function may be: a variable of one letter, a name of none (`TyVar` shorter than 2), the unknown type, or one that holds a function type anywhere (`type has fun`). Up to 1.1.68 read from the text of the type (`=>` in it). |  |
-| `call2 apply rest` | 3415 | Gives the instructions of a loop: the value in slot 3 is called with each item of the list in slot 2, one at a time (`emit indirect1 call`), and the last value is returned. With an empty list the value itself is returned. | Comment: slots 4 to 8 and four labels. |
-| `is overloadable binop name` | 3493 | Gives True for `+`, `-`, `*`, `/`, `%`. | |
-| `build binop dispatch instrs` | 3498 | Builds `__rg_dispatch_binop`: one alternative for each function of arity 2 named as one of those operators. | |
+| `unpack tuple ins` | 92 | Puts the items `0` to `count - 1` of the tuple in slot `from` into the slots from `first` on, then clears slot `from`: the tuple is let go once its items are read, so each item has one holder (FINDINGS B26, B31). Used by the dispatcher of the jobs, the calls of a function value of several arguments (`build call2`) and `a, b = e` (`FUnpack2`). | Up to 1.1.64 three functions did it (`build spawn unpack tuple`, `build call2 unpack tuple`, `build tuple unpack instrs`), and the first two kept the tuple: a step run as a job saw its state with two holders. |
+| `unpack tuple items` | 95 | `NTupleGet from idx, NStoreSlot (first + idx)` for each index below `count`. | Not a tail call. |
+| `spawn dispatch slots` | 74 | The number of slots of `__rg_dispatch_spawn`: 6, or 3 + the highest arity of the function table when that is more. | |
+| `highest entry arity` | 67 | Gives the largest arity in the function table. | Not a tail call. |
+| `build call2 unpack list` | 170 | Gives `NListHead 2, NStoreSlot (4 + idx), NListTail 2, NStoreSlot 2` for each index. | Not a tail call. |
+| `build call2 dispatch instrs` | 189 | Builds `__rg_dispatch_call2` (name, first argument, rest). A closure call passes the rest as a list inside the reserved constructor `__rg_rest__`; a function value called with three arguments or more passes it as a list inside `__rg_more__`; any other call passes the second argument itself (arity 2) or a tuple of the others (arity 3 and more). A list argument stays whole (RG-115). A function of one parameter that is in the set `chain_set` (its result can be a function) gets an alternative too: it is called with the first argument and its result is called with the rest (`call2 apply rest`, or one indirect call). | Functions with arity 0, and those with arity 1 that are not in `chain_set`, get no alternative. Names compared one after the other at run time. |
+| `fns giving functions` | 229 | Adds to a set the name of each function whose declared result can be a function (`type can be function`: by the comment a function type, a type variable, or no declared result). | Tail call. |
+| `fields giving functions` | 241 | Adds the fields that can hold a function, for every type (`field list giving functions`). | |
+| `field list giving functions` | 235 | For each field whose type can be a function: adds its name and its base name (`ident base name`) to the set. | |
+| `type can be function` | 222 | True for a type a function may be: a variable of one letter, a name of none (`TyVar` shorter than 2), the unknown type, or one that holds a function type anywhere (`type has fun`). Up to 1.1.68 read from the text of the type (`=>` in it). |  |
+| `call2 apply rest` | 166 | Gives the instructions of a loop: the value in slot 3 is called with each item of the list in slot 2, one at a time (`emit indirect1 call`), and the last value is returned. With an empty list the value itself is returned. | Comment: slots 4 to 8 and four labels. |
+| `build binop dispatch instrs` | 245 | Builds `__rg_dispatch_binop`: one alternative for each function of arity 2 named as one of those operators. | |
 | `is wrapable builtin fn`, `is partial builtin call` | 2460 | A built-in that takes operands can be a value (a wrapper function of the program, `make builtin wrapper fndef`); one given fewer operands than it takes is a partial call of that wrapper, before any form of its own (`map`, `filter`, `fold`), except one whose last parameter takes any number (`builtin takes any count`). Up to 1.1.37 the list of ids and the limit of 3 operands left `map`, `filter`, `fold` and the built-ins of 4 operands out, and `g = map [1, 2, 3]` built and stopped with a segmentation fault (FINDINGS A79). | The arity is the registry's (`builtin fn arity`, ADR-0033). |
 | `make builtin wrapper fndef`, `wrapper param names`, `wrapper type names` | 2496 | Builds a function of n parameters (`__p0`, ...; types `A`, `B`, ...) whose body calls the builtin of the same name. | |
-| `collect builtin val expr` | 2474 | Collects the wrapable builtins used as a value (a variable) or called with too few arguments, each once, in the order the walk meets them (an `RNameSeq`). | One search of the set for each name. Up to 1.1.50 `add unique str` walked the list. |
-| `collect builtin val expr list` | 2470 | Same for a list of expressions. | |
-| `collect builtin val cases` | 2484 | Same for the clauses. | |
-| `collect builtin val fndefs` | 2489 | Same for every function. | Walks the whole program. |
-| `call id of` | 2440 | The lowering number of a call: a built-in's (`builtin call id`), or that of `__rg_field_put` (`call number "field_put"`; up to 1.1.36 the number 168 written here). | |
-| `build builtin wrapper fndefs` | 2511 | Builds a wrapper for each collected builtin that no function of the program names. | Not a tail call. |
-| `build sink drain instrs` | 7755 | For each sink name: `NCallFn fid 1 0`, store in slot 1, the instructions of `emit sink flush or state False 2 1 label` (way 2, the way of a copy that copies the most: a drain has no fact of the replies), `NDropVal`. | Labels go up by `sink flush labels` for each sink; up to 1.1.64 by 10 while a drain used 11 (FINDINGS A178). Not a tail call. |
-| `idem sink names` | 7699 | Gives the `idem ::` functions without parameters whose return type starts with `SinkAgent`. FR-COMP-035 point 2: such an agent is the agent of the whole program; when `main` ends its messages are handled, the last one declared first. | One search of the set of the names of the functions (`fn_name_set` of `lower plain program to native`) for each such function. Up to 1.1.50 `cpu has fn` walked all the functions. |
-| `build main wrapper with drains` | 7761 | Builds `__rg_entry_main`: calls the entry function and returns; with sinks, keeps the result in slot 0, drains the sinks, then returns it. | The frame has 2 slots, or `1 + sink flush slots` with sinks (20 up to 1.1.64). |
+| `collect builtin val expr` | 689 | Collects the wrapable builtins used as a value (a variable) or called with too few arguments, each once, in the order the walk meets them (an `RNameSeq`). | One search of the set for each name. Up to 1.1.50 `add unique str` walked the list. |
+| `collect builtin val expr list` | 685 | Same for a list of expressions. | |
+| `collect builtin val cases` | 699 | Same for the clauses. | |
+| `collect builtin val fndefs` | 704 | Same for every function. | Walks the whole program. |
+| `call id of` | 658 | The lowering number of a call: a built-in's (`builtin call id`), or that of `__rg_field_put` (`call number "field_put"`; up to 1.1.36 the number 168 written here). | |
+| `build builtin wrapper fndefs` | 726 | Builds a wrapper for each collected builtin that no function of the program names. | Not a tail call. |
+| `build sink drain instrs` | 5540 | For each sink name: `NCallFn fid 1 0`, store in slot 1, the instructions of `emit sink flush or state False 2 1 label` (way 2, the way of a copy that copies the most: a drain has no fact of the replies), `NDropVal`. | Labels go up by `sink flush labels` for each sink; up to 1.1.64 by 10 while a drain used 11 (FINDINGS A178). Not a tail call. |
+| `idem sink names` | 5556 | Gives the `idem ::` functions without parameters whose return type starts with `SinkAgent`. FR-COMP-035 point 2: such an agent is the agent of the whole program; when `main` ends its messages are handled, the last one declared first. | One search of the set of the names of the functions (`fn_name_set` of `lower plain program to native`) for each such function. Up to 1.1.50 `cpu has fn` walked all the functions. |
+| `build main wrapper with drains` | 5546 | Builds `__rg_entry_main`: calls the entry function and returns; with sinks, keeps the result in slot 0, drains the sinks, then returns it. | The frame has 2 slots, or `1 + sink flush slots` with sinks (20 up to 1.1.64). |
 
 ## 64-bit `str_to_int` (RG-113) (lines 4681-4808)
 
@@ -657,27 +643,27 @@ The runtime builtin (id 13) parses correctly but tags its result without heap-bo
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `s2i helper name` | 2353 | Gives `__rg_s2i_wide`. | |
-| `s2i src wide` | 2356 | Source text of `__rg_s2i_wide`: the builtin for at most 17 characters, `__rg_s2i_parse` otherwise. The helper sources call the built-ins with spaces (`str len`, `str char at`), as any program: a `_` written is part of the name (ADR-0033 rule 5). | |
-| `s2i src min` | 2359 | Source text of `__rg_s2i_min`: the smallest 64-bit integer, computed. | |
-| `s2i src space` | 2362 | Source text of `__rg_s2i_space`: is the character 32 or 9..13. | |
-| `s2i src lo` | 2365 | Source text of `__rg_s2i_lo`: the index after the leading whitespace. | |
-| `s2i src hi` | 2368 | Source text of `__rg_s2i_hi`: the index before the trailing whitespace. | |
-| `s2i src skip` | 2371 | Source text of `__rg_s2i_skip`: skips `_` characters. | |
-| `s2i src digit` | 2374 | Source text of `__rg_s2i_digit`: the value of a digit in base 10 or 16, or -1. | |
-| `s2i src acc` | 2377 | Source text of `__rg_s2i_acc`: the loop over the digits, skipping `_`. | |
-| `s2i src step` | 2380 | Source text of `__rg_s2i_step`: adds one digit to a negative accumulator; gives 1 for a wrong digit or an overflow. | |
-| `s2i src finish` | 2383 | Source text of `__rg_s2i_finish`: 0 for the error value 1, the accumulator for a negative number, its negation otherwise (0 when it is the minimum). | |
-| `s2i src signed` | 2386 | Source text of `__rg_s2i_signed`: reads an optional `-` or `+`, then the digits. | |
-| `s2i src is x` | 2389 | Source text of `__rg_s2i_is_x`: is the character `x` or `X`. | |
-| `s2i src body` | 2392 | Source text of `__rg_s2i_body`: base 16 after `0x`, base 10 otherwise. | |
-| `s2i src parse` | 2395 | Source text of `__rg_s2i_parse`: trims, skips `_`, calls the body. | |
-| `s2i helper src` | 2398 | Joins the 14 source texts. | |
-| `s2i helper fndefs` | 2401 | Tokenizes and parses the helper source and gives its functions. | Runs the tokenizer and the parser on each call. |
-| `fndefs of program` | 1984 | Gives the functions of a `Program`. | |
-| `has fndef named` | 2307 | Gives True when a function of the list has the name. | |
-| `with s2i helper` | 2404 | Adds the helper functions unless `__rg_s2i_wide` is already there. | `fns :: helper` builds the list once. |
-| `add s2i ref` | 7364 | Stores in the references map that `str_to_int` refers to the helper, so that the helper is reached when `str_to_int` is used. | |
+| `s2i helper name` | 571 | Gives `__rg_s2i_wide`. | |
+| `s2i src wide` | 574 | Source text of `__rg_s2i_wide`: the builtin for at most 17 characters, `__rg_s2i_parse` otherwise. The helper sources call the built-ins with spaces (`str len`, `str char at`), as any program: a `_` written is part of the name (ADR-0033 rule 5). | |
+| `s2i src min` | 577 | Source text of `__rg_s2i_min`: the smallest 64-bit integer, computed. | |
+| `s2i src space` | 580 | Source text of `__rg_s2i_space`: is the character 32 or 9..13. | |
+| `s2i src lo` | 583 | Source text of `__rg_s2i_lo`: the index after the leading whitespace. | |
+| `s2i src hi` | 586 | Source text of `__rg_s2i_hi`: the index before the trailing whitespace. | |
+| `s2i src skip` | 589 | Source text of `__rg_s2i_skip`: skips `_` characters. | |
+| `s2i src digit` | 592 | Source text of `__rg_s2i_digit`: the value of a digit in base 10 or 16, or -1. | |
+| `s2i src acc` | 595 | Source text of `__rg_s2i_acc`: the loop over the digits, skipping `_`. | |
+| `s2i src step` | 598 | Source text of `__rg_s2i_step`: adds one digit to a negative accumulator; gives 1 for a wrong digit or an overflow. | |
+| `s2i src finish` | 601 | Source text of `__rg_s2i_finish`: 0 for the error value 1, the accumulator for a negative number, its negation otherwise (0 when it is the minimum). | |
+| `s2i src signed` | 604 | Source text of `__rg_s2i_signed`: reads an optional `-` or `+`, then the digits. | |
+| `s2i src is x` | 607 | Source text of `__rg_s2i_is_x`: is the character `x` or `X`. | |
+| `s2i src body` | 610 | Source text of `__rg_s2i_body`: base 16 after `0x`, base 10 otherwise. | |
+| `s2i src parse` | 613 | Source text of `__rg_s2i_parse`: trims, skips `_`, calls the body. | |
+| `s2i helper src` | 616 | Joins the 14 source texts. | |
+| `s2i helper fndefs` | 619 | Tokenizes and parses the helper source and gives its functions. | Runs the tokenizer and the parser on each call. |
+| `fndefs of program` | 216 | Gives the functions of a `Program`. | |
+| `has fndef named` | 525 | Gives True when a function of the list has the name. | |
+| `with s2i helper` | 622 | Adds the helper functions unless `__rg_s2i_wide` is already there. | `fns :: helper` builds the list once. |
+| `add s2i ref` | 5259 | Stores in the references map that `str_to_int` refers to the helper, so that the helper is reached when `str_to_int` is used. | |
 
 ## Processor operations (FR-COMP-034, ADR-0017) (lines 4809-4853)
 
@@ -685,17 +671,17 @@ A processor operation `f` (parser.ridgun) becomes two functions: `f_cpuportable`
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `with cpu units` | 7868 | Replaces each processor operation by the two functions; other functions stay. The clauses of the portable form go through `cpu self calls` and then `cpu flat rows cases`, with the row sizes of the parameters (`cpu row sizes` of `cpu types of`). The units are a map of the number of each unit by its name (`name places`). | One search of the map for each function, two for an operation (`key map has`, `cpu op index`). Up to 1.1.50 `cpu index of` walked the names of the units (ADR-0018 note of 1.1.51). Not a tail call. |
-| `cpu row sizes` | 7853 | For each parameter type: the size of its rows for a table of rows (`CtTbl` with a size of 64 or less); 0 for any other type. | Appends at the end (`acc :: [k]`). Tail call. |
-| `cpu row size map` | 7822 | Puts the size of the rows of each parameter in a map by the name of the parameter (`ks`, from `cpu row sizes`). A name given twice keeps the first (`key map put first`), the one a walk of the two lists found. | Stops at the end of the shorter list. Replaces `cpu row size of` of 1.1.50, which walked the two lists for each row read or written. |
-| `cpu flat rows cases` | 7832 | Applies `cpu flat rows` to the guards and to the body of each clause of the portable form, with the row size of each name of its patterns (`cpu row size map` of `cpu pat names`). | The map is made once for each clause. Not a tail call. |
-| `cpu flat rows` | 7826 | A row read `:tensor-row-slice:` or a row write `:tensor-set-row:` on a variable that is a parameter with a row size above 0 (asked of the map of `cpu row size map`) gets that size as one more argument (`EInt k`); its row and its value are rewritten inside. Every other expression is rebuilt with `expr map kids`. | Comment: the row says its size so that the runtime can take a table of one dimension too, as the vector code does (`rg_cpu_rows`). `lower tensor helper` lowers the forms with a size to builtins 164 and 165. |
-| `cpu portable name` | 4163 | Gives the name of the portable function named in `FCpuUnit`: the name of an `EVar` or the head of an `ECall`; "" for another expression. | Comment: the name of a function without parameters is read as a call of it by the time the form is lowered. |
-| `cpu self calls` | 7844 | Rewrites the clauses of the portable form so that it calls itself, not `FCpuUnit`. | Not a tail call. |
-| `cpu self call` | 7838 | A call of `name` becomes a call of `name_cpuportable`; other expressions are rewritten inside. | |
-| `cpu unit pats` | 5258 | Gives the patterns `cpu_p0`, `cpu_p1`, ... one for each parameter type. | Not a tail call. |
-| `cpu unit vars` | 5262 | Gives the variables `cpu_p0`, `cpu_p1`, ... one for each parameter type. | Not a tail call. |
-| `with cpu infos` | 7876 | Copies the facts of the type checker about `f` for `f_cpuportable` (`info copies` with the part `PartCpuPortable`) | Each bar of a fact is one search of the map of the units. Up to 1.1.50 `cpu info copies` tested each fact against each unit name. The result is in reverse order. |
+| `with cpu units` | 1772 | Replaces each processor operation by the two functions; other functions stay. The clauses of the portable form go through `cpu self calls` and then `cpu flat rows cases`, with the row sizes of the parameters (`cpu row sizes` of `cpu types of`). The units are a map of the number of each unit by its name (`name places`). | One search of the map for each function, two for an operation (`key map has`, `cpu op index`). Up to 1.1.50 `cpu index of` walked the names of the units (ADR-0018 note of 1.1.51). Not a tail call. |
+| `cpu row sizes` | 5700 | For each parameter type: the size of its rows for a table of rows (`CtTbl` with a size of 64 or less); 0 for any other type. | Appends at the end (`acc :: [k]`). Tail call. |
+| `cpu row size map` | 5669 | Puts the size of the rows of each parameter in a map by the name of the parameter (`ks`, from `cpu row sizes`). A name given twice keeps the first (`key map put first`), the one a walk of the two lists found. | Stops at the end of the shorter list. Replaces `cpu row size of` of 1.1.50, which walked the two lists for each row read or written. |
+| `cpu flat rows cases` | 5679 | Applies `cpu flat rows` to the guards and to the body of each clause of the portable form, with the row size of each name of its patterns (`cpu row size map` of `cpu pat names`). | The map is made once for each clause. Not a tail call. |
+| `cpu flat rows` | 5673 | A row read `:tensor-row-slice:` or a row write `:tensor-set-row:` on a variable that is a parameter with a row size above 0 (asked of the map of `cpu row size map`) gets that size as one more argument (`EInt k`); its row and its value are rewritten inside. Every other expression is rebuilt with `expr map kids`. | Comment: the row says its size so that the runtime can take a table of one dimension too, as the vector code does (`rg_cpu_rows`). `lower tensor helper` lowers the forms with a size to builtins 164 and 165. |
+| `cpu portable name` | 2088 | Gives the name of the portable function named in `FCpuUnit`: the name of an `EVar` or the head of an `ECall`; "" for another expression. | Comment: the name of a function without parameters is read as a call of it by the time the form is lowered. |
+| `cpu self calls` | 5691 | Rewrites the clauses of the portable form so that it calls itself, not `FCpuUnit`. | Not a tail call. |
+| `cpu self call` | 5685 | A call of `name` becomes a call of `name_cpuportable`; other expressions are rewritten inside. | |
+| `cpu unit pats` | 5243 | Gives the patterns `cpu_p0`, `cpu_p1`, ... one for each parameter type. | Not a tail call. |
+| `cpu unit vars` | 5247 | Gives the variables `cpu_p0`, `cpu_p1`, ... one for each parameter type. | Not a tail call. |
+| `with cpu infos` | 1780 | Copies the facts of the type checker about `f` for `f_cpuportable` (`info copies` with the part `PartCpuPortable`) | Each bar of a fact is one search of the map of the units. Up to 1.1.50 `cpu info copies` tested each fact against each unit name. The result is in reverse order. |
 
 ## Idem functions (FR-COMP-035) (lines 4854-5026)
 
@@ -703,31 +689,31 @@ A processor operation `f` (parser.ridgun) becomes two functions: `f_cpuportable`
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `idem names` | 387 | Gives the functions that have an idem marker, in program order: each function whose `fn role` is `RoleOf f PartIdemMarker` gives `f` (ADR-0046). | One walk. Comment: up to 1.0.66 each function asked the whole list for its marker. |
-| `idem body name` | 4581 | Gives the name of the body function from a variable or a call; "" otherwise. | |
-| `with idem units` | 7779 | Replaces each idem function by `name_idembody` and the `FIdemUnit` function; other functions stay. The idem functions are a map of the number of each by its name (`name places`). | One search of the map for each function, two for an idem function (`key map has`, `cpu op index`). Up to 1.1.50 `cpu index of` walked the names. Not a tail call. |
-| `info copies` | 7799 | When the fact is of a function of `ix`, adds the same fact for the part `part` of that function (`part name`, ADR-0046). Up to 1.1.68 a fact was a text and `info owner end` looked for the end of the name of its function among its bars | Replaces `idem info copies` and `cpu info copies` of 1.1.50, which tested each fact against each name of a list (ADR-0018 note of 1.1.51). |
-| `with idem infos` | 7806 | Copies the facts of the type checker about `f` for `f_idembody` (`info copies` with the part `PartIdemBody`) | Each bar of a fact is one search of the map of the idem functions. The result is in reverse order. |
-| `idem errors` | 370 | Gives the errors of the parameters of the idem functions, each held by its function (`TypeError name msg`). An argument of an idem function is compared by value: an agent or a function is not. | `cpu find fn` for each name: one search of the map of the functions (`cpu fn map`). |
-| `idem param errors` | 194 | Adds an error held by the function for each parameter type that holds a function type (`type has fun`) or names a type of another thread (`is thread type` of each name in it). |  |
-| `lower program to native` | 7891 | Entry point for a program: `lower kind to native LowerProgram`. Gives the native program and the faults of the compiler the lowering recorded; the driver adds those of `native program faults` and stops on any. | |
-| `lower kind to native` | 7894 | The one pipeline of a program and of a shared library: finds the processor operations (`cpu operation names`) and goes on with `lower cpu program to native`; the kind goes down to `lower plain program to native`. | FINDINGS E7. |
-| `lower cpu program to native` | 7880 | With no processor operation: `lower idem program to native`. Else finds the units (`cpu unit names`), numbers them in a map (`name places`), replaces them (`with cpu units`), copies their facts (`with cpu infos`), and goes on with `lower idem program to native`. | Takes the kind (`RLowerKind`) and passes it on. |
-| `lower idem program to native` | 7816 | Finds the idem functions (`idem names`) and goes on with `lower idem program with`. | Takes the kind (`RLowerKind`) and passes it on. |
-| `lower idem program with` | 7810 | With no idem function: `lower plain program to native`. Else numbers the idem functions in a map (`name places`), replaces them (`with idem units`), copies their facts (`with idem infos`), and goes on with `lower plain program to native`. | Takes the kind (`RLowerKind`) and passes it on. |
+| `idem names` | 190 | Gives the functions that have an idem marker, in program order: each function whose `fn role` is `RoleOf f PartIdemMarker` gives `f` (ADR-0046). | One walk. Comment: up to 1.0.66 each function asked the whole list for its marker. |
+| `idem body name` | 2499 | Gives the name of the body function from a variable or a call; "" otherwise. | |
+| `with idem units` | 5639 | Replaces each idem function by `name_idembody` and the `FIdemUnit` function; other functions stay. The idem functions are a map of the number of each by its name (`name places`). | One search of the map for each function, two for an idem function (`key map has`, `cpu op index`). Up to 1.1.50 `cpu index of` walked the names. Not a tail call. |
+| `info copies` | 5647 | When the fact is of a function of `ix`, adds the same fact for the part `part` of that function (`part name`, ADR-0046). Up to 1.1.68 a fact was a text and `info owner end` looked for the end of the name of its function among its bars | Replaces `idem info copies` and `cpu info copies` of 1.1.50, which tested each fact against each name of a list (ADR-0018 note of 1.1.51). |
+| `with idem infos` | 5653 | Copies the facts of the type checker about `f` for `f_idembody` (`info copies` with the part `PartIdemBody`) | Each bar of a fact is one search of the map of the idem functions. The result is in reverse order. |
+| `idem errors` | 177 | Gives the errors of the parameters of the idem functions, each held by its function (`TypeError name msg`). An argument of an idem function is compared by value: an agent or a function is not. | `cpu find fn` for each name: one search of the map of the functions (`cpu fn map`). |
+| `idem param errors` | 170 | Adds an error held by the function for each parameter type that holds a function type (`type has fun`) or names a type of another thread (`is thread type` of each name in it). |  |
+| `lower program to native` | 1795 | Entry point for a program: `lower kind to native LowerProgram`. Gives the native program and the faults of the compiler the lowering recorded; the driver adds those of `native program faults` and stops on any. | |
+| `lower kind to native` | 1798 | The one pipeline of a program and of a shared library: finds the processor operations (`cpu operation names`) and goes on with `lower cpu program to native`; the kind goes down to `lower plain program to native`. | FINDINGS E7. |
+| `lower cpu program to native` | 1784 | With no processor operation: `lower idem program to native`. Else finds the units (`cpu unit names`), numbers them in a map (`name places`), replaces them (`with cpu units`), copies their facts (`with cpu infos`), and goes on with `lower idem program to native`. | Takes the kind (`RLowerKind`) and passes it on. |
+| `lower idem program to native` | 5663 | Finds the idem functions (`idem names`) and goes on with `lower idem program with`. | Takes the kind (`RLowerKind`) and passes it on. |
+| `lower idem program with` | 5657 | With no idem function: `lower plain program to native`. Else numbers the idem functions in a map (`name places`), replaces them (`with idem units`), copies their facts (`with idem infos`), and goes on with `lower plain program to native`. | Takes the kind (`RLowerKind`) and passes it on. |
 | `RLowerKind` (type) | 7687 | What is lowered: `LowerProgram`, entered by `main`, or `LowerLibrary`, whose every function a caller outside it reaches. | FINDINGS E7. |
-| `lower roots` | 7713 | The functions the reachability starts from: `main` of a program, every function of a library; and the tensors that are shown (`tensor show roots`). | |
-| `lower exported` | 7719 | The functions a caller outside the program calls: none for a program, every one for a library. They go to the dispatchers, and their parameters are not borrowed. | |
-| `lower entry wrapper` | 7726 | `__rg_entry_main`: `main` of a program then the drains of the idem sinks (`build main wrapper with drains`, with the sinks of `idem sink names` asked of the set of the names of the functions), or `build lib entry wrapper`. | |
-| `lower plain program to native` | 7730 | Lowers a whole program or shared library (by its kind) to `NativeProg`. Steps: rename shadowed builtins; add the tensor and `str_to_int` helpers; find the entry; keep the reachable functions; add builtin wrappers; prepare and optimise (`prep fndef list`, `opt fndef list`); keep the reachable functions again; build the string pool, the function table (ids from 5; 1 to 4 are the entry wrapper and the three dispatch functions), the id, arity, heavy and field maps; find the dispatch set; compute the borrow masks and the facts of the functions (`RFnFacts`) and of the fields (`RFieldFacts`); put the facts of the checker in a map by function (`type facts map`); lower every function and getter; fill the frame sizes of tail calls | Walks the whole program many times. Builds the references map twice. `__rg_dispatch_spawn` has `spawn dispatch slots` slots; `__rg_dispatch_call2` has 9 slots or 4 + the highest arity, and gets the set of the functions and fields that can give a function (`fns giving functions`, `fields giving functions`). |
-| `tail callee slots` | 7264 | Stores the frame size of each native function under its id as text. OPT-019: `NTailCallFn` carries the callee's frame size, which the x86-64 encoder needs to resize the frame before the jump; callees are lowered after their callers, so it is filled in at the end. | |
-| `instrs have tail call fn` | 7230 | Gives True when the list holds an `NTailCallFn`. | |
-| `fill tail call instrs` | 7235 | Each `NTailCallFn` becomes its site (`tail call site`) with the callee's frame size. | Prepends and reverses once. |
-| `tail call jumps` | 7253 | OPT-019, one rule for every back end: a tail call jumps into the frame of its callee when the callee is a function of the program (`is program fid`), its frame is known here and takes the arguments. Up to 1.1.36 each back end decided it: x86-64 and WebAssembly by the frame, LLVM by the number of the function (FINDINGS E16). ARM64 has no jump into another frame yet. | |
-| `tail call site` | 7256 | The instructions of a tail call: `NTailCallFn` with the frame size when it jumps, else `NCallFn` then `NReturn`, the code each back end wrote in its place. | |
-| `fill tail call fns` | 7241 | Does that for each function that has an `NTailCallFn`; other functions stay as they are. | Walks all the instructions of the program once. |
-| `build lib entry wrapper` | 7297 | Builds `__rg_entry_main` for a library: returns unit when the id is 0, calls the entry function otherwise. | |
-| `lower library to native` | 7305 | Lowers a shared library by the pipeline of a program: `lower kind to native LowerLibrary`. | Up to 1.1.36 a copy of `lower plain program to native` without the processor operations, the idem functions, the borrow marks, the step forms and the roots of the shown tensors; a library that showed a tensor called `__rg_tensor_show_int`, which it did not hold (FINDINGS E7). |
+| `lower roots` | 5570 | The functions the reachability starts from: `main` of a program, every function of a library; and the tensors that are shown (`tensor show roots`). | |
+| `lower exported` | 5576 | The functions a caller outside the program calls: none for a program, every one for a library. They go to the dispatchers, and their parameters are not borrowed. | |
+| `lower entry wrapper` | 5583 | `__rg_entry_main`: `main` of a program then the drains of the idem sinks (`build main wrapper with drains`, with the sinks of `idem sink names` asked of the set of the names of the functions), or `build lib entry wrapper`. | |
+| `lower plain program to native` | 5589 | Lowers a whole program or shared library (by its kind) to `NativeProg`. Steps: rename shadowed builtins; add the tensor and `str_to_int` helpers; find the entry; keep the reachable functions; add builtin wrappers; prepare and optimise (`prep fndef list`, `opt fndef list`); keep the reachable functions again; build the string pool, the function table (ids from 5; 1 to 4 are the entry wrapper and the three dispatch functions), the id, arity, heavy and field maps; find the dispatch set; compute the borrow masks and the facts of the functions (`RFnFacts`) and of the fields (`RFieldFacts`); put the facts of the checker in a map by function (`type facts map`); lower every function and getter; fill the frame sizes of tail calls | Walks the whole program many times. Builds the references map twice. `__rg_dispatch_spawn` has `spawn dispatch slots` slots; `__rg_dispatch_call2` has 9 slots or 4 + the highest arity, and gets the set of the functions and fields that can give a function (`fns giving functions`, `fields giving functions`). |
+| `tail callee slots` | 5230 | Stores the frame size of each native function under its id as text. OPT-019: `NTailCallFn` carries the callee's frame size, which the x86-64 encoder needs to resize the frame before the jump; callees are lowered after their callers, so it is filled in at the end. | |
+| `instrs have tail call fn` | 5198 | Gives True when the list holds an `NTailCallFn`. | |
+| `fill tail call instrs` | 5203 | Each `NTailCallFn` becomes its site (`tail call site`) with the callee's frame size. | Prepends and reverses once. |
+| `tail call jumps` | 5219 | OPT-019, one rule for every back end: a tail call jumps into the frame of its callee when the callee is a function of the program (`is program fid`), its frame is known here and takes the arguments. Up to 1.1.36 each back end decided it: x86-64 and WebAssembly by the frame, LLVM by the number of the function (FINDINGS E16). ARM64 has no jump into another frame yet. | |
+| `tail call site` | 5222 | The instructions of a tail call: `NTailCallFn` with the frame size when it jumps, else `NCallFn` then `NReturn`, the code each back end wrote in its place. | |
+| `fill tail call fns` | 5209 | Does that for each function that has an `NTailCallFn`; other functions stay as they are. | Walks all the instructions of the program once. |
+| `build lib entry wrapper` | 5234 | Builds `__rg_entry_main` for a library: returns unit when the id is 0, calls the entry function otherwise. | |
+| `lower library to native` | 5240 | Lowers a shared library by the pipeline of a program: `lower kind to native LowerLibrary`. | Up to 1.1.36 a copy of `lower plain program to native` without the processor operations, the idem functions, the borrow marks, the step forms and the roots of the shown tensors; a library that showed a tensor called `__rg_tensor_show_int`, which it did not hold (FINDINGS E7). |
 
 ## A tensor filled from a mutable value (FR-COMP-037, 1.1.0)
 
@@ -742,9 +728,9 @@ Why here and not in the runtime: the copy needs the fields and the constructors,
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `copy type ends` | 2001 | Puts the type `d` in the map of the ends under each end of its name `n` that starts at a `.` after its first character (the name after a module prefix). A type earlier in the program keeps an end two types share (`key map put first`). | One step for each character of the name. |
-| `copy types of` | 2007 | Builds the two maps of `RCopyTypes` from the types of the program: each type by its whole name, and by each end of its name (`copy type ends`). The first type of a name stays, the one a walk of the list found. | One walk of the types. ADR-0018 note of 1.1.51: up to 1.1.50 `copy find exact` and `copy find ends` walked the list of the types for each word of a type text. |
-| `with tensor copies of` | 486 | With the maps of the types and the types that have a `mut` field: the mutable types (`copy mut grow`), then the element types that need a copy (`copy types in fndefs`, each type once by its text, `RCopyFound`). None: the functions as they are. Else the copy functions and the rewritten fills (`copy finish` of `copy fns for`). |  |
+| `copy type ends` | 233 | Puts the type `d` in the map of the ends under each end of its name `n` that starts at a `.` after its first character (the name after a module prefix). A type earlier in the program keeps an end two types share (`key map put first`). | One step for each character of the name. |
+| `copy types of` | 239 | Builds the two maps of `RCopyTypes` from the types of the program: each type by its whole name, and by each end of its name (`copy type ends`). The first type of a name stays, the one a walk of the list found. | One walk of the types. ADR-0018 note of 1.1.51: up to 1.1.50 `copy find exact` and `copy find ends` walked the list of the types for each word of a type text. |
+| `with tensor copies of` | 462 | With the maps of the types and the types that have a `mut` field: the mutable types (`copy mut grow`), then the element types that need a copy (`copy types in fndefs`, each type once by its text, `RCopyFound`). None: the functions as they are. Else the copy functions and the rewritten fills (`copy finish` of `copy fns for`). |  |
 
 ## Library (.ridgunlib / .so) & ELF64 Emission (lines 5027-5220)
 
@@ -752,24 +738,24 @@ The build drivers. They load a source file, tokenize, parse and type-check it, l
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `join summaries` | 164 | Takes a list of texts and gives one text with a line `-- SUMMARY: <s>` for each. | Not a tail call. |
-| `emit rglib payload` | 172 | Takes a program, the path of the file built and the files of the library and gives the `.ridgunlib` text: the header lines `-- RIDGUNLIB2`, `-- SELF_HOSTED_COMPILER: ridgunc`, `-- FUNCTIONS: n`, `-- TYPES: n`, the summary lines of `analyze rprogram`, then each file with its path (`bundle v2 text`, ADR-0036). Up to 1.1.39 the header was `-- RIDGUNLIB1` and the raw pasted source followed. | Runs `analyze rprogram` on the whole program. The header has no version number. |
+| `join summaries` | 25 | Takes a list of texts and gives one text with a line `-- SUMMARY: <s>` for each. | Not a tail call. |
+| `emit rglib payload` | 31 | Takes a program, the path of the file built and the files of the library and gives the `.ridgunlib` text: the header lines `-- RIDGUNLIB2`, `-- SELF_HOSTED_COMPILER: ridgunc`, `-- FUNCTIONS: n`, `-- TYPES: n`, the summary lines of `analyze rprogram`, then each file with its path (`bundle v2 text`, ADR-0036). Up to 1.1.39 the header was `-- RIDGUNLIB1` and the raw pasted source followed. | Runs `analyze rprogram` on the whole program. The header has no version number. |
 | `file for format` | | The back end of a format and a processor of the target (`target.ridgun`): elf, macho, pe for X86_64 or Arm64, wasm. Its first parameter: the Linux ELF of the x86-64 encoder links the IR runtime (False: the old blob). | |
-| `so for format` | 7283 | A Mach-O dylib or a PE DLL for X86_64 or Arm64; the Mach-O clauses are not reached since 1.1.31 (the driver refuses a macOS build, `target needs page hashes`); nothing for any other format (the caller says shared libraries of it are not supported, ADR-0016). | |
+| `so for format` | 50 | A Mach-O dylib or a PE DLL for X86_64 or Arm64; the Mach-O clauses are not reached since 1.1.31 (the driver refuses a macOS build, `target needs page hashes`); nothing for any other format (the caller says shared libraries of it are not supported, ADR-0016). | |
 | `target refusals` | | What the program asks of the target that its back end cannot give, one text each, none when the file can be written: a target that needs page hashes (`page hash refusals`, FR-COMP-034 AC-5, by the name it was asked by), and what the processor cannot give (`arch refusals`: `arm64 refusals` for Arm64, none for another). The driver says them and the build stops with status 1 before any writer runs. | 08 step 0.2b: up to 1.1.68.28 `arm64 checked` refused inside the writer of a file and ended the process, and the driver refused page hashes itself (`unsigned target error`). One function for both, so that every refusal of a target is in one place and a writer gets only a program it can write. TS-COMP-053. |
-| `program fn defs` | 1949 | Gives the function definitions of a program. | |
-| `program build errors` | 1960 | Gives what stops the build of a program that has no type errors: `fn defs build errors` of its functions, said by `build errors text` (typecheck), each at the place of the function that holds it (FINDINGS A146). | Comment: one place for these errors; the build of an executable, the build of a shared object and `ridgunc check` all ask here, so that `check` does not pass a program a build then refuses (FR-COMP-034 point 9). `report check built` (ridgunc/main.ridgun) calls this function; the two builds call `gen build errors` and `ops build errors`. |
-| `fn defs build errors` | 1952 | Finds the names of the processor operations (`cpu operation names`) and goes on with `ops build errors`. Gives the errors held by their functions. |  |
-| `ops build errors` | 1938 | Writes the code of the processor operations (`cpu program gen`) and gives `gen build errors` on it. | Writes the vector code of every operation to find its errors. Called by `fn defs build errors` and by `build native so after check`. |
-| `gen build errors in` | 399 | The work of `gen build errors`, with the functions by name (`fm`, `cpu fn map`) and the idem functions (`idems`, `idem names`): the errors of the variants (`cpu variant errors`, held by the variant) and those of `gen` (held by the function whose code was written), `[]` when the program has no operation; then the errors of the `idem ::` functions (`idem errors`). | Each question for a function by name is one search of the map. |
-| `gen build errors` | 409 | With the code of the operations already written (`gen`): gives the errors of the processor operations and of the `idem ::` functions, each held by its function (`gen build errors in`). A program with no processor operation and no idem function asks no function by name: it gives `[]` and the map of the functions is not made. | Comment: the build writes that code once and takes its errors from here and its text from `cpu gen ir`. A program with loops but no operation cannot exist (a loop must call an operation), so the early `[]` loses nothing. ADR-0018 note of 1.1.51: up to 1.1.50 each question walked the list of all the functions. |
-| `on target` | 7951 | Comment: `NSysOs` and `NSysArch` become the load of the constructor of the target's system and processor, once, before any back end (ADR-0032 rules 3 and 4). Up to 1.1.30 each back end read them at fixed places of the pool (`NLoadAdt0 -2 0`, `-1 0`), and Mach-O and PE rewrote the first with passes of their own; wasm32 answered `Linux` and `X86_64` (FINDINGS A77). | One pass over the instructions. |
+| `program fn defs` | 1745 | Gives the function definitions of a program. | |
+| `program build errors` | 1756 | Gives what stops the build of a program that has no type errors: `fn defs build errors` of its functions, said by `build errors text` (typecheck), each at the place of the function that holds it (FINDINGS A146). | Comment: one place for these errors; the build of an executable, the build of a shared object and `ridgunc check` all ask here, so that `check` does not pass a program a build then refuses (FR-COMP-034 point 9). `report check built` (ridgunc/main.ridgun) calls this function; the two builds call `gen build errors` and `ops build errors`. |
+| `fn defs build errors` | 1748 | Finds the names of the processor operations (`cpu operation names`) and goes on with `ops build errors`. Gives the errors held by their functions. |  |
+| `ops build errors` | 1734 | Writes the code of the processor operations (`cpu program gen`) and gives `gen build errors` on it. | Writes the vector code of every operation to find its errors. Called by `fn defs build errors` and by `build native so after check`. |
+| `gen build errors in` | 201 | The work of `gen build errors`, with the functions by name (`fm`, `cpu fn map`) and the idem functions (`idems`, `idem names`): the errors of the variants (`cpu variant errors`, held by the variant) and those of `gen` (held by the function whose code was written), `[]` when the program has no operation; then the errors of the `idem ::` functions (`idem errors`). | Each question for a function by name is one search of the map. |
+| `gen build errors` | 211 | With the code of the operations already written (`gen`): gives the errors of the processor operations and of the `idem ::` functions, each held by its function (`gen build errors in`). A program with no processor operation and no idem function asks no function by name: it gives `[]` and the map of the functions is not made. | Comment: the build writes that code once and takes its errors from here and its text from `cpu gen ir`. A program with loops but no operation cannot exist (a loop must call an operation), so the early `[]` loses nothing. ADR-0018 note of 1.1.51: up to 1.1.50 each question walked the list of all the functions. |
+| `on target` | 1807 | Comment: `NSysOs` and `NSysArch` become the load of the constructor of the target's system and processor, once, before any back end (ADR-0032 rules 3 and 4). Up to 1.1.30 each back end read them at fixed places of the pool (`NLoadAdt0 -2 0`, `-1 0`), and Mach-O and PE rewrote the first with passes of their own; wasm32 answered `Linux` and `X86_64` (FINDINGS A77). | One pass over the instructions. |
 | `on target fns` | – | `on target fn` on each function, in order. | A direct call for each function, one reverse. |
-| `on target fn` | 7955 | `on target` on the instructions of one function; a function with no `sys os` and no `sys arch` (`asks the target`) keeps its instructions, with no copy. | Up to 1.1.68.27 two `map` with a closure (each function, each instruction) and a copy of every instruction: 1.1 s of the self-build (`--timings`, 2026-12-13); with direct calls and no copy where nothing changes it is the time of one walk. |
+| `on target fn` | 1815 | `on target` on the instructions of one function; a function with no `sys os` and no `sys arch` (`asks the target`) keeps its instructions, with no copy. | Up to 1.1.68.27 two `map` with a closure (each function, each instruction) and a copy of every instruction: 1.1 s of the self-build (`--timings`, 2026-12-13); with direct calls and no copy where nothing changes it is the time of one walk. |
 | `asks the target` | – | True when an instruction of the list is `sys os` or `sys arch`. | Stops at the first. |
 | `on target instrs` | – | `on target instr` on each instruction, in order. | |
-| `on target instr` | 7958 | `NSysOs`, `NSysArch`: `base pool ctor` of the target's constructor; any other instruction is kept. | |
-| `base pool ctor` | 7963 | `NLoadAdt0` of a constructor of the base pool, at its offset (`base pool off`). | |
+| `on target instr` | 1831 | `NSysOs`, `NSysArch`: `base pool ctor` of the target's constructor; any other instruction is kept. | |
+| `base pool ctor` | 1836 | `NLoadAdt0` of a constructor of the base pool, at its offset (`base pool off`). | |
 
 ## Tensor element reads (lines 5221-5239)
 
@@ -777,7 +763,7 @@ The build drivers. They load a source file, tokenize, parse and type-check it, l
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `lower tensor read` | 5792 | Emits the read of an element. For a local variable with one or two indices: puts the indices in slots from `sp` and emits `NIndex vslot sp (-count)`. For any other base: evaluates the base into slot `sp`, the indices into the next slots and emits `NIndex sp (sp+1) count`. | |
+| `lower tensor read` | 3732 | Emits the read of an element. For a local variable with one or two indices: puts the indices in slots from `sp` and emits `NIndex vslot sp (-count)`. For any other base: evaluates the base into slot `sp`, the indices into the next slots and emits `NIndex sp (sp+1) count`. | |
 
 ## Tensor element access by element kind (FR-COMP-020) (lines 5240-5279)
 
@@ -785,12 +771,11 @@ The type checker reports the element kind of each tensor variable (`tensor infos
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `type facts map` | 4130 | `type facts map`: puts the facts of the checker in a map by the name of the function, made once for the program (`lower plain program to native`): each fact goes to the map of its relation in the `RFnTypeFacts` of its function (`add type fact`); kinds that differ merge to `U` (`put kind fact`), ways that differ to 2 and forms to 8 (`put int fact`) | One walk of the facts of the program. ADR-0018 note of 1.1.51: up to 1.1.50 `fn tensor elems` walked the facts of all the functions for each function. |
-| `env tensor kind` | 4279 | Gives the element kind of a variable with `KindU16` and `KindU32` turned into `KindU8` (`packed as b`): they are packed as U8 is, with wider elements; the size is in the tensor (bytes.ll), so everything but a fused expression treats the three as U8. | One search of the map of the kinds for each call. |
-| `packed as b` | 4244 | Maps `KindU16` and `KindU32` to `KindU8`; any other kind stays. | |
-| `env tensor raw kind` | 4274 | Reads the kind of the tensor the name `v` binds from the facts of the checker about the function (field 9 of `RNativeEnv`, `facts tensor kind`; no fact: `KindUnknown`). `env result raw kind` reads the kind of the tensor a call of `f` gives (`facts result kind`). Up to 1.1.68 a kind was a letter (FINDINGS E38). | One search of the map. Up to 1.1.50 one walk of the whole fact list of the function for each call. |
-| `merge tensor kind` | 4249 | Gives the kind when both are equal, `KindUnknown` when they differ. A name with no fact yet takes the kind as it is (`put kind fact`). Up to 1.1.68 a kind was a letter (FINDINGS E38). | |
-| `tensor kind bars` | 4263 | For a fact `v\|K`: merges `K` (`merge tensor kind`) into the kind of the text before each of its bars, in the order of the list, as the walk of the list for `v\|` merged them. | One step for each character of the fact. `merge tensor kind` depends on the order. |
+| `type facts map` | 2016 | `type facts map`: puts the facts of the checker in a map by the name of the function, made once for the program (`lower plain program to native`): each fact goes to the map of its relation in the `RFnTypeFacts` of its function (`add type fact`); kinds that differ merge to `U` (`put kind fact`), ways that differ to 2 and forms to 8 (`put int fact`) | One walk of the facts of the program. ADR-0018 note of 1.1.51: up to 1.1.50 `fn tensor elems` walked the facts of all the functions for each function. |
+| `env tensor kind` | 2196 | Gives the element kind of a variable with `KindU16` and `KindU32` turned into `KindU8` (`packed as b`): they are packed as U8 is, with wider elements; the size is in the tensor (bytes.ll), so everything but a fused expression treats the three as U8. | One search of the map of the kinds for each call. |
+| `packed as b` | 2174 | Maps `KindU16` and `KindU32` to `KindU8`; any other kind stays. | |
+| `env tensor raw kind` | 2184 | Reads the kind of the tensor the name `v` binds from the facts of the checker about the function (field 9 of `RNativeEnv`, `facts tensor kind`; no fact: `KindUnknown`). `env result raw kind` reads the kind of the tensor a call of `f` gives (`facts result kind`). Up to 1.1.68 a kind was a letter (FINDINGS E38). | One search of the map. Up to 1.1.50 one walk of the whole fact list of the function for each call. |
+| `merge tensor kind` | 2179 | Gives the kind when both are equal, `KindUnknown` when they differ. A name with no fact yet takes the kind as it is (`put kind fact`). Up to 1.1.68 a kind was a letter (FINDINGS E38). | |
 
 ## Packed byte tensors (FR-COMP-022) (lines 5280-5287)
 
@@ -805,21 +790,21 @@ A `Tensor[U8]` (kind "B") is handled by the shared runtime extension (builtins 1
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `interleave kind` | 4575 | Gives the kind of the tensors `tensor interleave` gets: the raw kind of the first element of a written list; for any other expression the kind the checker found for the result of `tensor_interleave` (`env result raw kind`). From 1.1.68.12 to 1.1.68.16 it read the old key `()tensor_interleave` in the map of the names, which holds no such key, and so gave `KindUnknown` (FINDINGS E37, fixed in 1.1.68.17). | |
-| `word builtin mode` | 4595 | Maps `tensor_put_le16/32/64`, `tensor_put_be16/32/64` and the `tensor_get_` names to a mode: the size of the word as a power of two (1, 2, 3), plus 16 for the high byte first; 0 for another name (bytes.ll). | |
-| `is packed raw kind` | 5023 | True for `KindU8`, `KindU16` and `KindU32`. | |
-| `expr tensor kind` | 4324 | Gives the kind of an expression with `KindU16` and `KindU32` turned into `KindU8`. | |
-| `group as lg` | 4612 | Maps `group_as_u8`, `group_as_u16`, `group_as_u32`, `group_as_u64` to 0, 1, 2, 3 (the size of the elements it gives, as a power of two); -1 for another name. | |
-| `group literal lg` | 4628 | Maps `group_u8`, `group_u16`, `group_u32`, `group_u64` to 0, 1, 2, 3; -1 for another name. | |
-| `group is wide` | 4620 | True when the raw kind of the expression is `KindInt` (`expr tensor raw kind`). Comment: a group of 64-bit elements is a numeric tensor; the others are packed. | |
-| `group wide flag` | 4623 | 1 when `group is wide`, else 0. | |
-| `group literal tensor` | 4645 | Rewrites a group written with its numbers (an `EList`) for code outside the vector code of a processor operation: `tensor_u8_from_list` of its bytes (`group literal bytes`), inside `group_as_u16`, `group_as_u32` or `group_as_u64` for elements of 2, 4 or 8 bytes. An argument that is not an `EList` is given back as it is. | |
-| `group literal bytes` | 4636 | Gives the bytes of the numbers: for each `EInt v`, `size` items `EInt ((v shr (8 * k)) and 255)`, the low byte first. An item that is not an `EInt` gives no byte. | Appends at the end (`acc :: [...]`). Builds `[EInt v] :: xs` again for each byte. |
-| `lower lent to slots` | 4204 | Puts each expression of a list in the slots from `sp + idx` on: a name as the value of its slot with no new holder (`NPeekSlot`, then `NStoreSlot`); any other expression as the raw number 0 (1.0.95). | Called by `lower expr` for the tensors of `FWritesApart`, which the parser gives as names only (`fuse names to vars`). Tail call; `nc emit list` for each. |
-| `expr tensor raw kind` | 4291 | Gives the raw kind (`RElemKind`) of an expression: the fact of a variable (also inside `FMove`); for a name with no fact of its own (`KindUnknown`), the fact `FactResultKind` of the name (1.0.92): the name may be a function with no parameters | A `FFuse` argument is tokenized again (`fuse toks`) at each call. A name is looked up twice in the facts since 1.0.92 (`env tensor raw kind` for `v` and for `()v`), each one search of the map of the kinds (up to 1.1.50 each one walk of the whole list). |
-| `number elem kind` | 2149 | The kind of a numeric element type (`tensor elem kind`); any other element (a list, a declared type) gives `KindUnknown`. Used for the element of `FTypedTensor`, now a type. |  |
-| `lower u8 read` | 5775 | Emits `t_(i ...)` on a `Tensor[U8]`: builtin 105 with slots [i ..., t]. For a local variable the tensor is borrowed (`NPeekSlot`); a temporary base is evaluated into a slot and dropped after the read. | |
-| `env is real tensor` | 4480 | True when the kind of the variable is `KindReal`. | |
+| `interleave kind` | 2493 | Gives the kind of the tensors `tensor interleave` gets: the raw kind of the first element of a written list; for any other expression the kind the checker found for the result of `tensor_interleave` (`env result raw kind`). From 1.1.68.12 to 1.1.68.16 it read the old key `()tensor_interleave` in the map of the names, which holds no such key, and so gave `KindUnknown` (FINDINGS E37, fixed in 1.1.68.17). | |
+| `word builtin mode` | 2513 | Maps `tensor_put_le16/32/64`, `tensor_put_be16/32/64` and the `tensor_get_` names to a mode: the size of the word as a power of two (1, 2, 3), plus 16 for the high byte first; 0 for another name (bytes.ll). | |
+| `is packed raw kind` | 2956 | True for `KindU8`, `KindU16` and `KindU32`. | |
+| `expr tensor kind` | 2245 | Gives the kind of an expression with `KindU16` and `KindU32` turned into `KindU8`. | |
+| `group as lg` | 2530 | Maps `group_as_u8`, `group_as_u16`, `group_as_u32`, `group_as_u64` to 0, 1, 2, 3 (the size of the elements it gives, as a power of two); -1 for another name. | |
+| `group literal lg` | 2546 | Maps `group_u8`, `group_u16`, `group_u32`, `group_u64` to 0, 1, 2, 3; -1 for another name. | |
+| `group is wide` | 2538 | True when the raw kind of the expression is `KindInt` (`expr tensor raw kind`). Comment: a group of 64-bit elements is a numeric tensor; the others are packed. | |
+| `group wide flag` | 2541 | 1 when `group is wide`, else 0. | |
+| `group literal tensor` | 2563 | Rewrites a group written with its numbers (an `EList`) for code outside the vector code of a processor operation: `tensor_u8_from_list` of its bytes (`group literal bytes`), inside `group_as_u16`, `group_as_u32` or `group_as_u64` for elements of 2, 4 or 8 bytes. An argument that is not an `EList` is given back as it is. | |
+| `group literal bytes` | 2554 | Gives the bytes of the numbers: for each `EInt v`, `size` items `EInt ((v shr (8 * k)) and 255)`, the low byte first. An item that is not an `EInt` gives no byte. | Appends at the end (`acc :: [...]`). Builds `[EInt v] :: xs` again for each byte. |
+| `lower lent to slots` | 2131 | Puts each expression of a list in the slots from `sp + idx` on: a name as the value of its slot with no new holder (`NPeekSlot`, then `NStoreSlot`); any other expression as the raw number 0 (1.0.95). | Called by `lower expr` for the tensors of `FWritesApart`, which the parser gives as names only (`fuse names to vars`). Tail call; `nc emit list` for each. |
+| `expr tensor raw kind` | 2213 | Gives the raw kind (`RElemKind`) of an expression: the fact of a variable (also inside `FMove`); for a name with no fact of its own (`KindUnknown`), the fact `FactResultKind` of the name (1.0.92): the name may be a function with no parameters | A `FFuse` argument is tokenized again (`fuse toks`) at each call. A name is looked up twice in the facts since 1.0.92 (`env tensor raw kind` for `v` and for `()v`), each one search of the map of the kinds (up to 1.1.50 each one walk of the whole list). |
+| `number elem kind` | 2207 | The kind of a numeric element type (`tensor elem kind`); any other element (a list, a declared type) gives `KindUnknown`. Used for the element of `FTypedTensor`, now a type. |  |
+| `lower u8 read` | 3715 | Emits `t_(i ...)` on a `Tensor[U8]`: builtin 105 with slots [i ..., t]. For a local variable the tensor is borrowed (`NPeekSlot`); a temporary base is evaluated into a slot and dropped after the read. | |
+| `env is real tensor` | 2404 | True when the kind of the variable is `KindReal`. | |
 
 ## What crosses to another agent (ADR-0041, FR-COMP-020 point 13)
 
@@ -827,21 +812,21 @@ A value that crosses to another agent (a message, a first state, the step of a n
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `msg copy expr` | 4707 | Wraps the expression in `EForm (FMsgCopy way) [e]` with the way `cross way` gives it; nothing for way 0 (`msg copy wrap`). | |
-| `msg copy wrap` | 4710 | `e` for way 0, else `EForm (FMsgCopy way) [e]`. | |
-| `msg needs copy` | 5386 | False for an expression already wrapped in `FMsgCopy`; else true when `cross way` gives more than 0. | |
-| `lower msg copy` | 4442 | Emits the value into slot `sp`, the way into `sp + 1`, and builtin 170 `msg_copy`, which takes both and gives the copy. Up to 1.1.52 a list went to `__rg_gt_copy_any` and a numeric tensor to builtin 90 with the constant 12. | |
-| `copy slot ins` | 4448 | The value of slot k copied in place in way w, with the slots t and t + 1 free: `NMoveSlot k`, the two operands, builtin 170, `NStoreSlot k`; nothing for way 0. Used for the replies, the state of a sink given to the caller and the step of a new agent. | |
-| `cross way` | 4455 | The way of the copy of what an expression sends (`CrossSends`) or of the replies of the agent it names (`CrossReplies`): `facts cross way` by `msg site key` of the expression; looks through `FSlot` | One search. |
-| `copy way of` | 4459 | 0 gives 0, 1 gives 1, anything else (no fact, -1; facts that differ, 2) 2, the way that copies the most | |
-| `step copy way` | 4809 | The way of the copy of the step of a new agent: 0 for a function of the program (a name that is not a local, with no operands); the fact of what it sends (`cross way` with `CrossSends`) for a partial call, a lifted lambda with captures or a local | |
-| `gen tensor oob msg` | 3115 | Gives the text "runtime error: tensor index out of range\n". | |
-| `lower var index read` | 5838 | Emits `v_(i ...)` for a variable by its kind: "B" goes to `lower u8 read`; "R" to `lower tensor read` plus `NRealFromBits`; "N" to `lower tensor read`; a local with one or two indices to `lower slot index read`; the rest to `lower base index read`. | Calls `env tensor kind` up to four times (one search of the map of the kinds each). |
-| `lower base index read` | 5825 | Emits `base_(i ...)` for any expression: kind "B" goes to `lower u8 read`; with one or two indices the base is evaluated into slot `sp`, read as kind "U" and dropped after; with more indices `lower tensor read`. | |
-| `lower slot index read` | 5813 | With the base in slot `b` (borrowed) and the indices in `i0`, `i0 + 1`: for `KindOther` and `KindList` emits the list read; for any other kind emits a run-time test `NIsList` that chooses between the list read and `NIndex`. | |
-| `lower gen read` | 5806 | Emits the read of a GenTensor: `NListGet` for one index; for two, reads the row, reads the element of the row and drops the row. | No bounds check is emitted here. |
-| `lower gen bounds` | 5853 | Emits a stop with a runtime error unless 0 <= slot `is` < the length of the List in slot `b` (FR-COMP-020 §8). Slot `t` is scratch. Calls `lower dim bounds` with field -1. | |
-| `lower dim bounds` | 4658 | Emits the same check against the length or the dimension: `NWord1Len b` is the length of a List, `NTensorDim b k` dimension k of a numeric tensor (row and column slices). On failure the code writes the message to file descriptor 2 and calls `sys_exit 1`. | Uses two labels. |
+| `msg copy expr` | 2625 | Wraps the expression in `EForm (FMsgCopy way) [e]` with the way `cross way` gives it; nothing for way 0 (`msg copy wrap`). | |
+| `msg copy wrap` | 2628 | `e` for way 0, else `EForm (FMsgCopy way) [e]`. | |
+| `msg needs copy` | 3327 | False for an expression already wrapped in `FMsgCopy`; else true when `cross way` gives more than 0. | |
+| `lower msg copy` | 2365 | Emits the value into slot `sp`, the way into `sp + 1`, and builtin 170 `msg_copy`, which takes both and gives the copy. Up to 1.1.52 a list went to `__rg_gt_copy_any` and a numeric tensor to builtin 90 with the constant 12. | |
+| `copy slot ins` | 2371 | The value of slot k copied in place in way w, with the slots t and t + 1 free: `NMoveSlot k`, the two operands, builtin 170, `NStoreSlot k`; nothing for way 0. Used for the replies, the state of a sink given to the caller and the step of a new agent. | |
+| `cross way` | 2378 | The way of the copy of what an expression sends (`CrossSends`) or of the replies of the agent it names (`CrossReplies`): `facts cross way` by `msg site key` of the expression; looks through `FSlot` | One search. |
+| `copy way of` | 2383 | 0 gives 0, 1 gives 1, anything else (no fact, -1; facts that differ, 2) 2, the way that copies the most | |
+| `step copy way` | 2770 | The way of the copy of the step of a new agent: 0 for a function of the program (a name that is not a local, with no operands); the fact of what it sends (`cross way` with `CrossSends`) for a partial call, a lifted lambda with captures or a local | |
+| `gen tensor oob msg` | 1327 | Gives the text "runtime error: tensor index out of range\n". | |
+| `lower var index read` | 3778 | Emits `v_(i ...)` for a variable by its kind: "B" goes to `lower u8 read`; "R" to `lower tensor read` plus `NRealFromBits`; "N" to `lower tensor read`; a local with one or two indices to `lower slot index read`; the rest to `lower base index read`. | Calls `env tensor kind` up to four times (one search of the map of the kinds each). |
+| `lower base index read` | 3765 | Emits `base_(i ...)` for any expression: kind "B" goes to `lower u8 read`; with one or two indices the base is evaluated into slot `sp`, read as kind "U" and dropped after; with more indices `lower tensor read`. | |
+| `lower slot index read` | 3753 | With the base in slot `b` (borrowed) and the indices in `i0`, `i0 + 1`: for `KindOther` and `KindList` emits the list read; for any other kind emits a run-time test `NIsList` that chooses between the list read and `NIndex`. | |
+| `lower gen read` | 3746 | Emits the read of a GenTensor: `NListGet` for one index; for two, reads the row, reads the element of the row and drops the row. | No bounds check is emitted here. |
+| `lower gen bounds` | 3793 | Emits a stop with a runtime error unless 0 <= slot `is` < the length of the List in slot `b` (FR-COMP-020 §8). Slot `t` is scratch. Calls `lower dim bounds` with field -1. | |
+| `lower dim bounds` | 2576 | Emits the same check against the length or the dimension: `NWord1Len b` is the length of a List, `NTensorDim b k` dimension k of a numeric tensor (row and column slices). On failure the code writes the message to file descriptor 2 and calls `sys_exit 1`. | Uses two labels. |
 
 ## `@` on Real tensors (libs report 2026-11-07, 2026-11-08) (lines 5591-5788)
 
@@ -849,38 +834,38 @@ The runtime contraction multiplies Int words, so on `Tensor[Real]` operands it m
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `matmul subs` | 4422 | The indices of `a @ b` written without them: `["ik", "kj"]`, a matrix product. `lower expr` compiles `EBin OpMatMul l r` as `EEinsum [l, r] matmul subs` (1.1.12; before, the runtime had no operator 16 and the program stopped). | |
-| `matmul spec` | 3017 | `"ik,kj"`, the same indices as one text for the string pool (`collect expr strs`). | |
-| `all real operands` | 5568 | True when every expression has the kind \"R\" (`show tensor kind`: a variable, a product `a @ b`, a call); up to 1.1.11 only variables counted. An empty list gives True. | |
-| `ein uniq` | 5580 | Gives the letters of all subscripts, each once, in order of first appearance. | |
-| `ein uniq str` | 5574 | Adds to the accumulator the letters of one subscript that it does not hold yet. | |
-| `ein occurs` | 5584 | Counts the subscripts that hold a letter. | |
-| `ein pick` | 5591 | Gives the letters that stay in the result (`want` True: in exactly one operand) or that are summed (`want` False: in more than one). | Calls `ein occurs` for each letter: letters × operands. |
-| `ein pos` | 5598 | Gives the position of a letter in a text, -1 when it is not there. | |
-| `ein src op` | 5604 | Gives the number of the first operand whose subscript holds the letter; 0 when none does. | |
-| `ein dslot` | 5637 | Gives the slot of the dimension of a letter: `sp + n + position`. | |
-| `ein islot` | 5651 | Gives the slot of the index of a letter: `sp + n + letters + position`. | |
-| `lower real einsum` | 5717 | Emits the contraction: the operands into slots, `NTryEinsumReal` with the text of the subscripts and a jump past the loops when it gives non-zero, the dimension reads, the zero result tensor, the loops, the drop of the operands, the result into acc. | Reserves the slots up to `ein frame`. The last three instructions are `NJump (fast + 1), NLabel fast, NLabel (fast + 1)`: a jump to the next instruction. |
-| `ein scratch` | 5624 | The scratch slot of the loops of `@`, r + 4 (1.1.37). | |
-| `ein index base` | 5627 | The first slot of the indices of one read or one write, r + 5; as many follow as the largest rank (1.1.37). | |
-| `ein frame` | 5630 | The slots the loops reserve: `ein index base` plus the largest of the rank of the result plus one and the ranks of the operands, plus one. Up to 1.1.36 the indices had 8 slots from r + 4 and the scratch was r + 12: a rank of 11 or more stopped with a segmentation fault (FINDINGS A116). | |
-| `ein longest sub` | 5633 | The length of the longest subscript, at least the value given. | |
-| `ein dim ins` | 5610 | Gives the instructions that read the dimension of each letter from its first operand (`NTensorDim (sp + k) p`) into the letter's dimension slot. | Not a tail call. |
-| `ein result ins` | 5646 | Gives the instructions that make the zero result tensor: `NGtConv GtShapeTensor` on the list [0, d1, ..., dn]; [0, 1] when no letter stays. | |
-| `ein dim copies` | 5640 | Gives the instructions that copy the dimension slots of the letters of `ls` to the slots from `dst`. | Not a tail call. |
-| `ein idx ins` | 5654 | Gives the instructions that copy the index slots of the letters of `ls` to the slots from `dst`. | Not a tail call. |
-| `ein loop head` | 5659 | Gives the head of the loop of one letter: index = 0, label `top`, exit to `top + 1` when the index is not less than the dimension. | |
-| `ein loop tail` | 5664 | Gives the tail of the loop of one letter: index + 1, jump to `top`, label `top + 1`. | |
-| `ein out loops` | 5698 | Emits one nested loop for each result letter; inside the innermost: the sum set to 0.0, the loops of the summed letters, the store of the sum. | Recursion depth is the number of result letters. |
-| `ein sum loops` | 5682 | Emits one nested loop for each summed letter; inside the innermost: `ein product ins`. | |
-| `ein product ins` | 5676 | Gives the instructions that multiply the operand elements at the current indices into `r + 2` and add the product to the sum in `r + 1`. | Not a tail call. |
-| `ein read ins` | 5669 | Gives the instructions that read one operand element as a Real: with one or two letters `NIndex` on the operand slot with a negative count; with more, a copy of the operand in `r + 3` and `NIndex` with the count. | |
-| `ein store ins` | 5693 | Gives the instructions that store the sum into the result with `NIndexSet`: at index 0 when no letter stays, else at the result indices. | |
-| `ein drop ops` | 5712 | Gives one `NCmmDropSlot` for each of the n operand slots. | Not a tail call. |
-| `is poly elem name` | 2283 | True for a name of one capital letter (a type variable). Comment: a `Tensor[Int]` or `Tensor[Real]` may hold a List at run time when a generic function made it (`Tensor[V * n] with v`); only a program where `__rg_gt_poly` is reachable pays for the check (libs report 2026-11-08). | Used at line 4414 to mark `__rg_gt_poly` as reachable. |
-| `is poly elem type` | 522 | True for an element type that is a type variable (`is poly elem name` of a name). |  |
-| `emit tensor store` | 5868 | Emits `t_(i ...) = v` with the value in acc and the indices in slots from `sp`: kind "B" calls builtin 106; more than two indices, or kind "N"/"R" in a program without `__rg_gt_poly`, emit `NIndexSet`; kind "G"/"L" emit the list write; the rest emit a run-time test `NIsList` that chooses between the two. | Calls `env tensor kind` up to five times (one walk of the facts each). |
-| `lower gen write` | 5857 | Emits the write into a GenTensor with the value in slot `vs` and the List in `tslot` (borrowed): a bounds check and `NListSet` for one index; for two, a bounds check on the row index, the row read with `NIndex`, a bounds check on the column, `NListSet` on the row, and the drop of the row. | |
+| `matmul subs` | 2346 | The indices of `a @ b` written without them: `["ik", "kj"]`, a matrix product. `lower expr` compiles `EBin OpMatMul l r` as `EEinsum [l, r] matmul subs` (1.1.12; before, the runtime had no operator 16 and the program stopped). | |
+| `matmul spec` | 1226 | `"ik,kj"`, the same indices as one text for the string pool (`collect expr strs`). | |
+| `all real operands` | 3510 | True when every expression has the kind \"R\" (`show tensor kind`: a variable, a product `a @ b`, a call); up to 1.1.11 only variables counted. An empty list gives True. | |
+| `ein uniq` | 3522 | Gives the letters of all subscripts, each once, in order of first appearance. | |
+| `ein uniq str` | 3516 | Adds to the accumulator the letters of one subscript that it does not hold yet. | |
+| `ein occurs` | 3526 | Counts the subscripts that hold a letter. | |
+| `ein pick` | 3533 | Gives the letters that stay in the result (`want` True: in exactly one operand) or that are summed (`want` False: in more than one). | Calls `ein occurs` for each letter: letters × operands. |
+| `ein pos` | 3540 | Gives the position of a letter in a text, -1 when it is not there. | |
+| `ein src op` | 3546 | Gives the number of the first operand whose subscript holds the letter; 0 when none does. | |
+| `ein dslot` | 3577 | Gives the slot of the dimension of a letter: `sp + n + position`. | |
+| `ein islot` | 3591 | Gives the slot of the index of a letter: `sp + n + letters + position`. | |
+| `lower real einsum` | 3657 | Emits the contraction: the operands into slots, `NTryEinsumReal` with the text of the subscripts and a jump past the loops when it gives non-zero, the dimension reads, the zero result tensor, the loops, the drop of the operands, the result into acc. | Reserves the slots up to `ein frame`. The last three instructions are `NJump (fast + 1), NLabel fast, NLabel (fast + 1)`: a jump to the next instruction. |
+| `ein scratch` | 3564 | The scratch slot of the loops of `@`, r + 4 (1.1.37). | |
+| `ein index base` | 3567 | The first slot of the indices of one read or one write, r + 5; as many follow as the largest rank (1.1.37). | |
+| `ein frame` | 3570 | The slots the loops reserve: `ein index base` plus the largest of the rank of the result plus one and the ranks of the operands, plus one. Up to 1.1.36 the indices had 8 slots from r + 4 and the scratch was r + 12: a rank of 11 or more stopped with a segmentation fault (FINDINGS A116). | |
+| `ein longest sub` | 3573 | The length of the longest subscript, at least the value given. | |
+| `ein dim ins` | 3552 | Gives the instructions that read the dimension of each letter from its first operand (`NTensorDim (sp + k) p`) into the letter's dimension slot. | Not a tail call. |
+| `ein result ins` | 3586 | Gives the instructions that make the zero result tensor: `NGtConv GtShapeTensor` on the list [0, d1, ..., dn]; [0, 1] when no letter stays. | |
+| `ein dim copies` | 3580 | Gives the instructions that copy the dimension slots of the letters of `ls` to the slots from `dst`. | Not a tail call. |
+| `ein idx ins` | 3594 | Gives the instructions that copy the index slots of the letters of `ls` to the slots from `dst`. | Not a tail call. |
+| `ein loop head` | 3599 | Gives the head of the loop of one letter: index = 0, label `top`, exit to `top + 1` when the index is not less than the dimension. | |
+| `ein loop tail` | 3604 | Gives the tail of the loop of one letter: index + 1, jump to `top`, label `top + 1`. | |
+| `ein out loops` | 3638 | Emits one nested loop for each result letter; inside the innermost: the sum set to 0.0, the loops of the summed letters, the store of the sum. | Recursion depth is the number of result letters. |
+| `ein sum loops` | 3622 | Emits one nested loop for each summed letter; inside the innermost: `ein product ins`. | |
+| `ein product ins` | 3616 | Gives the instructions that multiply the operand elements at the current indices into `r + 2` and add the product to the sum in `r + 1`. | Not a tail call. |
+| `ein read ins` | 3609 | Gives the instructions that read one operand element as a Real: with one or two letters `NIndex` on the operand slot with a negative count; with more, a copy of the operand in `r + 3` and `NIndex` with the count. | |
+| `ein store ins` | 3633 | Gives the instructions that store the sum into the result with `NIndexSet`: at index 0 when no letter stays, else at the result indices. | |
+| `ein drop ops` | 3652 | Gives one `NCmmDropSlot` for each of the n operand slots. | Not a tail call. |
+| `is poly elem name` | 493 | True for a name of one capital letter (a type variable). Comment: a `Tensor[Int]` or `Tensor[Real]` may hold a List at run time when a generic function made it (`Tensor[V * n] with v`); only a program where `__rg_gt_poly` is reachable pays for the check (libs report 2026-11-08). | Used at line 4414 to mark `__rg_gt_poly` as reachable. |
+| `is poly elem type` | 498 | True for an element type that is a type variable (`is poly elem name` of a name). |  |
+| `emit tensor store` | 3808 | Emits `t_(i ...) = v` with the value in acc and the indices in slots from `sp`: kind "B" calls builtin 106; more than two indices, or kind "N"/"R" in a program without `__rg_gt_poly`, emit `NIndexSet`; kind "G"/"L" emit the list write; the rest emit a run-time test `NIsList` that chooses between the two. | Calls `env tensor kind` up to five times (one walk of the facts each). |
+| `lower gen write` | 3797 | Emits the write into a GenTensor with the value in slot `vs` and the List in `tslot` (borrowed): a bounds check and `NListSet` for one index; for two, a bounds check on the row index, the row read with `NIndex`, a bounds check on the column, `NListSet` on the row, and the drop of the row. | |
 
 ## GenTensor helper functions (FR-COMP-020) (lines 5789-5918)
 
@@ -888,21 +873,19 @@ Helper functions written in Ridgun source text and added to every program like t
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `gt helper src stubs` | 2321 | Gives the source text of the stubs: the nine named above plus `__rg_gt_repeat` and `__rg_gt_poly`. | |
-| `gt helper src alloc` | 2324 | Gives the source text of `__rg_gt_new1`, `__rg_gt_rows`, `__rg_gt_new2`, `__rg_gt_shape`, `__rg_gt_row_len`, `__rg_gt_rank_of`, `__rg_gt_rank_inner`, `__rg_gt_shape_pick`: making a GenTensor of one or two dimensions and reading its shape. | The helper `__rg_gt_rows` appends at the end at each row. |
-| `gt helper src lists` | 2327 | Gives the source text of `__rg_gt_copy`, `__rg_gt_deep_copy`, `__rg_gt_copy_any`, `__rg_gt_copy_first`, `__rg_gt_from_list`, `__rg_gt_from_first`, `__rg_gt_to_list`, `__rg_gt_to_list_real`: copies and the conversions between lists and tensors. | The helper `__rg_gt_deep_copy` appends at the end at each row. |
-| `gt helper fndefs` | 2336 | Tokenizes and parses the four helper texts joined and gives their function definitions. | Tokenizes and parses the helper source at each call. |
-| `gt helper src show` | 2333 | Gives the source text of `__rg_tensor_show_real`, `__rg_tensor_show_int`, `__rg_tensor_show_join`, `__rg_tensor_shape_end`. Comment: for `echo t` and `"{t}"` on a numeric tensor the runtime text keeps the shape part (`Tensor(shape=[2, 3]`) and the data part is the list of elements with their type. | |
-| `real bits leaves` | 5562 | Applies `real bits leaf` to each expression of a list. | |
-| `real bits leaf` | 5554 | Keeps an Int literal and a nested tensor literal; goes into a list; wraps any other expression in `ECall ":real-bits:"`. Comment: a tensor stores raw 64-bit words; a `Real` element of a tensor literal is stored as its bits (`NRealToBits`). | |
-| `lower sort by` | 4475 | Emits `sort by ints xs keys` (mode 0) and `sort by texts xs keys` (mode 1), FR-COMP-021: the two lists go to slots `sp` and `sp + 1` (borrowed by `NSortBy`), the sorted list to acc, then both slots are dropped. | |
-| `tensor show roots` | 7372 | Gives the names `__rg_tensor_show_real` and `__rg_tensor_show_int` when a fact is `FactShowsTensor`; else `[]` | |
-| `show tensor expr list` | 4363 | Applies `show tensor expr` to each expression of a list. | Not a tail call. |
-| `show tensor expr` | 4351 | Wraps a shown numeric tensor in its show helper by its kind: "R" in `__rg_tensor_show_real`, "N" in `__rg_tensor_show_int`, "B" in `__rg_tensor_show_int` on `FU8Words`; any other kind leaves the expression. Leaves the expression when `__rg_tensor_show_real` was not kept (a library without GenTensor helpers keeps the runtime text). | |
-| `show tensor kind` | 4338 | Gives the kind of a shown expression: a variable's kind; the kind of the base of a clone, a row slice or a column slice; the kind of a literal (`literal show kind`); the kind of the first operand of an einsum; the fact `FactResultKind` of a call; `KindUnknown` for the rest. | |
-| `literal show kind` | 4329 | Gives `KindInt` when every leaf of a literal is an Int literal, `KindReal` when every leaf is a Real literal, `KindUnknown` otherwise; `Nothing` while no leaf is read (`literal leaf kind`, `literal kind or unknown`). Up to 1.1.68 a kind was a letter (FINDINGS E38). | |
-| `with gt helpers` | 2339 | Adds the helper definitions to a list of functions unless it already has `__rg_gt_new1`. | Calls `gt helper fndefs` (a tokenize and a parse). |
-| `add gt refs` | 7357 | Adds to the map of references: `tensor_from_list` reaches `__rg_gt_from_list`, `__rg_gt_shape`; `tensor_to_list` reaches `__rg_gt_to_list`, `__rg_gt_to_list_real`. Up to 1.1.52 each send name reached `__rg_gt_copy_any` too. | Line 5906 is `m2 = m1`, a name with no effect. |
+| `gt helper src stubs` | 539 | Gives the source text of the stubs: the nine named above plus `__rg_gt_repeat` and `__rg_gt_poly`. | |
+| `gt helper src alloc` | 542 | Gives the source text of `__rg_gt_new1`, `__rg_gt_rows`, `__rg_gt_new2`, `__rg_gt_shape`, `__rg_gt_row_len`, `__rg_gt_rank_of`, `__rg_gt_rank_inner`, `__rg_gt_shape_pick`: making a GenTensor of one or two dimensions and reading its shape. | The helper `__rg_gt_rows` appends at the end at each row. |
+| `gt helper src lists` | 545 | Gives the source text of `__rg_gt_copy`, `__rg_gt_deep_copy`, `__rg_gt_copy_any`, `__rg_gt_copy_first`, `__rg_gt_from_list`, `__rg_gt_from_first`, `__rg_gt_to_list`, `__rg_gt_to_list_real`: copies and the conversions between lists and tensors. | The helper `__rg_gt_deep_copy` appends at the end at each row. |
+| `gt helper fndefs` | 554 | Tokenizes and parses the four helper texts joined and gives their function definitions. | Tokenizes and parses the helper source at each call. |
+| `gt helper src show` | 551 | Gives the source text of `__rg_tensor_show_real`, `__rg_tensor_show_int`, `__rg_tensor_show_join`, `__rg_tensor_shape_end`. Comment: for `echo t` and `"{t}"` on a numeric tensor the runtime text keeps the shape part (`Tensor(shape=[2, 3]`) and the data part is the list of elements with their type. | |
+| `lower sort by` | 2399 | Emits `sort by ints xs keys` (mode 0) and `sort by texts xs keys` (mode 1), FR-COMP-021: the two lists go to slots `sp` and `sp + 1` (borrowed by `NSortBy`), the sorted list to acc, then both slots are dropped. | |
+| `tensor show roots` | 5267 | Gives the names `__rg_tensor_show_real` and `__rg_tensor_show_int` when a fact is `FactShowsTensor`; else `[]` | |
+| `show tensor expr list` | 2290 | Applies `show tensor expr` to each expression of a list. | Not a tail call. |
+| `show tensor expr` | 2278 | Wraps a shown numeric tensor in its show helper by its kind: "R" in `__rg_tensor_show_real`, "N" in `__rg_tensor_show_int`, "B" in `__rg_tensor_show_int` on `FU8Words`; any other kind leaves the expression. Leaves the expression when `__rg_tensor_show_real` was not kept (a library without GenTensor helpers keeps the runtime text). | |
+| `show tensor kind` | 2265 | Gives the kind of a shown expression: a variable's kind; the kind of the base of a clone, a row slice or a column slice; the kind of a literal (`literal show kind`); the kind of the first operand of an einsum; the fact `FactResultKind` of a call; `KindUnknown` for the rest. | |
+| `literal show kind` | 2250 | Gives `KindInt` when every leaf of a literal is an Int literal, `KindReal` when every leaf is a Real literal, `KindUnknown` otherwise; `Nothing` while no leaf is read (`literal leaf kind`, `literal kind or unknown`). Up to 1.1.68 a kind was a letter (FINDINGS E38). | |
+| `with gt helpers` | 557 | Adds the helper definitions to a list of functions unless it already has `__rg_gt_new1`. | Calls `gt helper fndefs` (a tokenize and a parse). |
+| `add gt refs` | 5254 | Adds to the map of references: `tensor_from_list` reaches `__rg_gt_from_list`, `__rg_gt_shape`; `tensor_to_list` reaches `__rg_gt_to_list`, `__rg_gt_to_list_real`. Up to 1.1.52 each send name reached `__rg_gt_copy_any` too. | Line 5906 is `m2 = m1`, a name with no effect. |
 
 ## Processor operations as LLVM vector code (FR-COMP-034, ADR-0017) (lines 5919-5954)
 
@@ -922,27 +905,27 @@ Finds the processor operations and their variants among the functions of the pro
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu variant name` | 213 | Gives the name of the variant k of `name` (`part name name (PartVariant k)`, ADR-0046). | |
-| `cpu fn map` | 206 | Puts the functions of the program in a map by name: the first function of a name stays (`key map put first`), the one a walk of the list found. | Made once for the program (`cpu program gen`, `gen build errors`). ADR-0018 note of 1.1.51: up to 1.1.50 each question walked the list of all the functions. |
-| `cpu has fn` | 210 | True when the map of the functions (`cpu fn map`) has this name. | One search. |
-| `cpu operation names` | 1942 | Gives the names of the processor operations, in program order: each function whose `fn role` is `RoleOf f PartCpuMarker` gives `f` (ADR-0046). | One walk of the functions. Appends at the end. |
-| `cpu index of` | 419 | Gives the position of a text in a list, counted from `i`; -1 when it is not there. | Walks the list. Asked only of lists the compiler bounds: the sets of features of a unit (at most 3) and the keys of its profiles (at most 8). |
-| `cpu op index` | 426 | Gives the number of an operation from the map of the numbers of the operations (`name places`); -1 when it is not there. | One search. Up to 1.1.50 `cpu index of` on the list of the operations. |
-| `cpu find fn` | 273 | Gives the function with this name from the map of the functions (`key map get`); an empty `FnDef "" [] "" []` when there is none. | One search. |
-| `cpu fn params` | 143 | Gives the parameter types of a function. |  |
-| `cpu fn ret` | 531 | Gives the result type of a function. |  |
-| `cpu variant total` | 217 | Counts the variants of an operation: the largest k such that `v1` to `vk` exist. | One `cpu has fn` search for each variant. Called as a loop bound at each step of several walks. |
-| `cpu variant head` | 269 | Reads the first statement of a variant, the form `FCpuVariant proc feats by`, and gives the three values; `("", "", 0)` when the function has no such statement. | |
-| `cpu head proc` | 265 | Gives the processor of a head. | |
-| `cpu head by` | 276 | Gives the number of groups of a head. | |
-| `cpu variant by` | 280 | Gives the `by n` of variant k of an operation. | One `cpu find fn` search. The comment above it ("A variant this back end can use in a wrapper: for x86-64, one group at a time") does not describe what the code does. |
-| `cpu variant usable` | 574 | True when variant k is for "x64" and was made for one group or for `w` groups. | Two or three `cpu find fn` searches. |
-| `cpu variant feats` | 592 | Gives the features a variant needs, joined by ",": those of the instructions its body names, at its width. Comment: they are not written in the source. | Walks the whole body of the variant at each call. Called many times for each mask (see Profiles). |
-| `cpu body instrs` | 301 | Collects, each once, the instructions of the `FCpuInstr` forms in an expression. | Walks the whole expression through `expr kids`. |
-| `cpu body instrs list` | 283 | Applies `cpu body instrs` to each expression of a list. | |
-| `cpu body instrs stmts` | 294 | Applies `cpu body instrs` to the expressions of `StmtLet`, `StmtMut` and `StmtExpr` statements; skips other statements. | |
-| `cpu instr feats` | 586 | Collects, each once, the feature words of a list of instructions at a width. | |
-| `cpu feat words` | 579 | Splits "a,b" at the commas and adds each word once to the accumulator. | |
+| `cpu variant name` | 1899 | Gives the name of the variant k of `name` (`part name name (PartVariant k)`, ADR-0046). | |
+| `cpu fn map` | 1895 | Puts the functions of the program in a map by name: the first function of a name stays (`key map put first`), the one a walk of the list found. | Made once for the program (`cpu program gen`, `gen build errors`). ADR-0018 note of 1.1.51: up to 1.1.50 each question walked the list of all the functions. |
+| `cpu has fn` | 1908 | True when the map of the functions (`cpu fn map`) has this name. | One search. |
+| `cpu operation names` | 1738 | Gives the names of the processor operations, in program order: each function whose `fn role` is `RoleOf f PartCpuMarker` gives `f` (ADR-0046). | One walk of the functions. Appends at the end. |
+| `cpu index of` | 221 | Gives the position of a text in a list, counted from `i`; -1 when it is not there. | Walks the list. Asked only of lists the compiler bounds: the sets of features of a unit (at most 3) and the keys of its profiles (at most 8). |
+| `cpu op index` | 227 | Gives the number of an operation from the map of the numbers of the operations (`name places`); -1 when it is not there. | One search. Up to 1.1.50 `cpu index of` on the list of the operations. |
+| `cpu find fn` | 84 | Gives the function with this name from the map of the functions (`key map get`); an empty `FnDef "" [] "" []` when there is none. | One search. |
+| `cpu fn params` | 121 | Gives the parameter types of a function. |  |
+| `cpu fn ret` | 497 | Gives the result type of a function. |  |
+| `cpu variant total` | 1903 | Counts the variants of an operation: the largest k such that `v1` to `vk` exist. | One `cpu has fn` search for each variant. Called as a loop bound at each step of several walks. |
+| `cpu variant head` | 80 | Reads the first statement of a variant, the form `FCpuVariant proc feats by`, and gives the three values; `("", "", 0)` when the function has no such statement. | |
+| `cpu head proc` | 76 | Gives the processor of a head. | |
+| `cpu head by` | 87 | Gives the number of groups of a head. | |
+| `cpu variant by` | 91 | Gives the `by n` of variant k of an operation. | One `cpu find fn` search. The comment above it ("A variant this back end can use in a wrapper: for x86-64, one group at a time") does not describe what the code does. |
+| `cpu variant usable` | 360 | True when variant k is for "x64" and was made for one group or for `w` groups. | Two or three `cpu find fn` searches. |
+| `cpu variant feats` | 378 | Gives the features a variant needs, joined by ",": those of the instructions its body names, at its width. Comment: they are not written in the source. | Walks the whole body of the variant at each call. Called many times for each mask (see Profiles). |
+| `cpu body instrs` | 112 | Collects, each once, the instructions of the `FCpuInstr` forms in an expression. | Walks the whole expression through `expr kids`. |
+| `cpu body instrs list` | 94 | Applies `cpu body instrs` to each expression of a list. | |
+| `cpu body instrs stmts` | 105 | Applies `cpu body instrs` to the expressions of `StmtLet`, `StmtMut` and `StmtExpr` statements; skips other statements. | |
+| `cpu instr feats` | 372 | Collects, each once, the feature words of a list of instructions at a width. | |
+| `cpu feat words` | 365 | Splits "a,b" at the commas and adds each word once to the accumulator. | |
 
 ## The instructions a variant may name (ADR-0017, "As built") (lines 6059-6147)
 
@@ -950,15 +933,15 @@ A library writes the name the maker of the processor gives an instruction (`cpu 
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu x64 base` | 229 | Maps an x64 instruction name to the LLVM name on one group of 128 bits: `aesenc`, `aesenclast`, `aesdec`, `aesdeclast`, `aesimc` (with the prefix `aesni.`), `sha256rnds2`, `sha256msg1`, `sha256msg2`, `pclmulqdq`. "" for a name that is not known. | |
-| `cpu x64 feat` | 242 | Gives the feature of the 128-bit instruction: "pclmul" for `pclmulqdq`, "aes" for names that start with "aes", "sha" for names that start with "sha256", else "". | |
-| `cpu x64 wide feat` | 250 | Gives the feature of the forms on 256 and 512 bits: "" for `aesimc`, "vpclmulqdq" for `pclmulqdq`, "vaes" for the other "aes" names, else "". | The sha256 instructions have no wide form. |
-| `cpu x64 name` | 1250 | Gives the LLVM name for an operand of 128, 256 or 512 bits (the base name, or the base name plus ".256" or ".512"); "" when there is no such form. | |
-| `cpu x64 feats` | 258 | Gives the features a variant made for `by` groups needs for an instruction: by 1 the 128-bit feature; by 2 the wide feature plus ",avx2"; by 4 the wide feature plus ",avx512f"; else "". | `by 8` always gives "". |
-| `cpu arm64 base` | 317 | Maps an arm64 instruction name to its LLVM name (`aese`, `aesd`, `aesmc`, `aesimc`, `sha256h`, `sha256h2`, `sha256su0`, `sha256su1` with the prefix `crypto.`; `pmull` to `neon.pmull64`); "" for a name that is not known. Comment: the names are declared so that a library may write its variants; this back end does not run them yet. | Used only by `cpu variant check`. |
-| `cpu variant errors` | 355 | Gives the errors of the variants of every operation of a list, each held by its variant. |  |
-| `cpu variant errors of` | 346 | Checks each variant of one operation, from k on, with `cpu variant check`; its errors are held by the variant, `name_cpuvariant_v<k>`, which is declared at its clause. | Calls `cpu variant total` at each step and walks the body of each variant. |
-| `cpu variant check` | 329 | First, whatever the body names: a processor that is not "x64" or "arm64" gives the error "a variant is for x64 or arm64, not for '<arch>'"; a `by` that is not 1, 2 or 4 gives "a variant takes 1, 2 or 4 groups at once". Then for "x64": an error for each instruction that is not in the table, and for each one that has no form for `by` groups. For "arm64": an error for each instruction that is not in the table. | Appends at the end. Comment: up to 1.0.65 a variant without instructions passed with any processor name and any `by` (docs/compiler/FINDINGS.md, A6 and A7). |
+| `cpu x64 base` | 40 | Maps an x64 instruction name to the LLVM name on one group of 128 bits: `aesenc`, `aesenclast`, `aesdec`, `aesdeclast`, `aesimc` (with the prefix `aesni.`), `sha256rnds2`, `sha256msg1`, `sha256msg2`, `pclmulqdq`. "" for a name that is not known. | |
+| `cpu x64 feat` | 53 | Gives the feature of the 128-bit instruction: "pclmul" for `pclmulqdq`, "aes" for names that start with "aes", "sha" for names that start with "sha256", else "". | |
+| `cpu x64 wide feat` | 61 | Gives the feature of the forms on 256 and 512 bits: "" for `aesimc`, "vpclmulqdq" for `pclmulqdq`, "vaes" for the other "aes" names, else "". | The sha256 instructions have no wide form. |
+| `cpu x64 name` | 1034 | Gives the LLVM name for an operand of 128, 256 or 512 bits (the base name, or the base name plus ".256" or ".512"); "" when there is no such form. | |
+| `cpu x64 feats` | 69 | Gives the features a variant made for `by` groups needs for an instruction: by 1 the 128-bit feature; by 2 the wide feature plus ",avx2"; by 4 the wide feature plus ",avx512f"; else "". | `by 8` always gives "". |
+| `cpu arm64 base` | 126 | Maps an arm64 instruction name to its LLVM name (`aese`, `aesd`, `aesmc`, `aesimc`, `sha256h`, `sha256h2`, `sha256su0`, `sha256su1` with the prefix `crypto.`; `pmull` to `neon.pmull64`); "" for a name that is not known. Comment: the names are declared so that a library may write its variants; this back end does not run them yet. | Used only by `cpu variant check`. |
+| `cpu variant errors` | 163 | Gives the errors of the variants of every operation of a list, each held by its variant. |  |
+| `cpu variant errors of` | 154 | Checks each variant of one operation, from k on, with `cpu variant check`; its errors are held by the variant, `name_cpuvariant_v<k>`, which is declared at its clause. | Calls `cpu variant total` at each step and walks the body of each variant. |
+| `cpu variant check` | 138 | First, whatever the body names: a processor that is not "x64" or "arm64" gives the error "a variant is for x64 or arm64, not for '<arch>'"; a `by` that is not 1, 2 or 4 gives "a variant takes 1, 2 or 4 groups at once". Then for "x64": an error for each instruction that is not in the table, and for each one that has no form for `by` groups. For "arm64": an error for each instruction that is not in the table. | Appends at the end. Comment: up to 1.0.65 a variant without instructions passed with any processor name and any `by` (docs/compiler/FINDINGS.md, A6 and A7). |
 
 ## Types (lines 6148-6235)
 
@@ -966,22 +949,22 @@ Reads the parameter and result types of an operation into `CpuTy` values and wri
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu elem lg` | 306 | The size of an element as a power of two of bytes: `U8` (and `Byte`, which the module pass makes the packed byte, `decl elem word`) 0, `U16` 1, `U32` 2, `Int` 3 (`U64` and `Int` are one type, `TyInt`, since 1.1.68.19; up to 1.1.68 the text `Int` was not a 64-bit element here); any other -1. |  |
-| `cpu type of` | 317 | Reads a type: `Int` is `CtInt`; a tensor `Tensor[U32 * 4]` a group of 4; `Tensor[U8 * 11 * 16]` a table of rows of 16; `Tensor[U8 * 256]` a table (more than 64 elements in one size); anything else `CtBad`. | Up to 1.1.68 it cut the text `Tensor:E@dims` with `cpu find char`. |
-| `cpu tensor type` | 287 | From the element size and the sizes: `CtBad` for an unknown element; else `cpu tensor dims type`. |  |
-| `cpu tensor dims type` | 292 | The type of a tensor by its sizes: two sizes the table type of the second (`cpu table type`); one size a table when it is more than 64, a group when it is 1 to 64, `CtBad` below 1 or when it is not digits; three sizes or more `CtBad`. Up to 1.1.68 a text of three sizes was read after its first comma. |  |
-| `cpu table type` | 463 | Gives `CtTbl lg cols` when the column text is digits and 1 to 64; else `CtBad`. | |
-| `cpu all digits` | 456 | True when a text is not empty and holds digits only. | |
-| `cpu types of` | 322 | Reads each type of a list. |  |
-| `cpu result types` | 329 | Reads the result types: a tuple gives one for each part, any other type one. |  |
-| `cpu last is int` | 1720 | True when the last of a list of types is `Int`. |  |
-| `cpu bits` | 724 | Gives the text of `8 shl lg` (8, 16, 32, 64). | |
-| `cpu vec ty` | 727 | Writes the vector type `<n x i<bits>>`. | |
-| `cpu ir ty` | 730 | Writes the IR type of a `CpuTy`: the vector type for a group, `ptr` for a table, `i64` for a number and for `CtBad`. | |
-| `cpu ret ty` | 740 | Writes the return type: the type itself for one result, `{ t1, t2 }` for several. | |
-| `cpu ir tys` | 736 | Writes the IR type of each `CpuTy` of a list. | Not a tail call. |
-| `cpu any bad` | 520 | True when a list of types holds `CtBad`. | |
-| `cpu all groups` | 719 | True when every type of a list is a group (`CtGrp`). | Comment: the result of an operation is a group or several groups (docs/compiler/FINDINGS.md, A8). |
+| `cpu elem lg` | 278 | The size of an element as a power of two of bytes: `U8` (and `Byte`, which the module pass makes the packed byte, `decl elem word`) 0, `U16` 1, `U32` 2, `Int` 3 (`U64` and `Int` are one type, `TyInt`, since 1.1.68.19; up to 1.1.68 the text `Int` was not a 64-bit element here); any other -1. |  |
+| `cpu type of` | 287 | Reads a type: `Int` is `CtInt`; a tensor `Tensor[U32 * 4]` a group of 4; `Tensor[U8 * 11 * 16]` a table of rows of 16; `Tensor[U8 * 256]` a table (more than 64 elements in one size); anything else `CtBad`. | Up to 1.1.68 it cut the text `Tensor:E@dims` with `cpu find char`. |
+| `cpu tensor type` | 259 | From the element size and the sizes: `CtBad` for an unknown element; else `cpu tensor dims type`. |  |
+| `cpu tensor dims type` | 264 | The type of a tensor by its sizes: two sizes the table type of the second (`cpu table type`); one size a table when it is more than 64, a group when it is 1 to 64, `CtBad` below 1 or when it is not digits; three sizes or more `CtBad`. Up to 1.1.68 a text of three sizes was read after its first comma. |  |
+| `cpu table type` | 251 | Gives `CtTbl lg cols` when the column text is digits and 1 to 64; else `CtBad`. | |
+| `cpu all digits` | 244 | True when a text is not empty and holds digits only. | |
+| `cpu types of` | 292 | Reads each type of a list. |  |
+| `cpu result types` | 297 | Reads the result types: a tuple gives one for each part, any other type one. |  |
+| `cpu last is int` | 1683 | True when the last of a list of types is `Int`. |  |
+| `cpu bits` | 508 | Gives the text of `8 shl lg` (8, 16, 32, 64). | |
+| `cpu vec ty` | 511 | Writes the vector type `<n x i<bits>>`. | |
+| `cpu ir ty` | 514 | Writes the IR type of a `CpuTy`: the vector type for a group, `ptr` for a table, `i64` for a number and for `CtBad`. | |
+| `cpu ret ty` | 524 | Writes the return type: the type itself for one result, `{ t1, t2 }` for several. | |
+| `cpu ir tys` | 520 | Writes the IR type of each `CpuTy` of a list. | Not a tail call. |
+| `cpu any bad` | 306 | True when a list of types holds `CtBad`. | |
+| `cpu all groups` | 503 | True when every type of a list is a group (`CtGrp`). | Comment: the result of an operation is a group or several groups (docs/compiler/FINDINGS.md, A8). |
 
 ## The text being written (lines 6236-6264)
 
@@ -989,16 +972,16 @@ The state of the generator (`CpuGen`): the code text, the counter of the `%c<n>`
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu gen new` | 416 | Gives an empty state: no code, counter 0, no errors, no declarations. | |
-| `cg fresh` | 552 | Gives the state with an empty text and the same counters, errors and declarations: the start of a piece that is written apart. | |
-| `cg after` | 1676 | Gives the text of `st` followed by the text of the piece, with the counters, errors and declarations of the piece. | |
-| `cg line` | 669 | Adds one line of text and a newline to the code. | Builds a new text from the whole code so far by `+` at each line. |
-| `cg err` | 622 | Adds an error at the end of the errors, held by nothing yet (`HeldByNone`; up to 1.1.68 the holder `""`): `hold gen errors` (`held by`) gives it the function `cpu operation fn` or `cpu unit ir` wrote | Appends at the end. |
-| `cg decl` | 829 | Adds a declaration line unless the list already holds it. | Walks the declarations at each call. Appends at the end. |
-| `cg top` | 796 | Gives `%c<n>`: the name the next `cg def` defines. | |
-| `cg def` | 673 | Adds the line `  %c<n> = <rhs>` and adds 1 to the counter. The name is `cg top` of the state before. | Builds a new text from the whole code so far by `+`. |
-| `cg last` | 676 | Gives `%c<n-1>`: the name the last `cg def` defined. | |
-| `cpu bad` | 781 | Gives `(CvBad, state with the error added)`. | |
+| `cpu gen new` | 218 | Gives an empty state: no code, counter 0, no errors, no declarations. | |
+| `cg fresh` | 338 | Gives the state with an empty text and the same counters, errors and declarations: the start of a piece that is written apart. | |
+| `cg after` | 1461 | Gives the text of `st` followed by the text of the piece, with the counters, errors and declarations of the piece. | |
+| `cg line` | 453 | Adds one line of text and a newline to the code. | Builds a new text from the whole code so far by `+` at each line. |
+| `cg err` | 406 | Adds an error at the end of the errors, held by nothing yet (`HeldByNone`; up to 1.1.68 the holder `""`): `hold gen errors` (`held by`) gives it the function `cpu operation fn` or `cpu unit ir` wrote | Appends at the end. |
+| `cg decl` | 613 | Adds a declaration line unless the list already holds it. | Walks the declarations at each call. Appends at the end. |
+| `cg top` | 580 | Gives `%c<n>`: the name the next `cg def` defines. | |
+| `cg def` | 457 | Adds the line `  %c<n> = <rhs>` and adds 1 to the counter. The name is `cg top` of the state before. | Builds a new text from the whole code so far by `+`. |
+| `cg last` | 460 | Gives `%c<n-1>`: the name the last `cg def` defined. | |
+| `cpu bad` | 565 | Gives `(CvBad, state with the error added)`. | |
 
 ## Names in scope (lines 6265-6275)
 
@@ -1006,8 +989,8 @@ The bindings of group code: a map of each name to its value (`KeyMap String CpuV
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu lookup` | 786 | Gives the value bound to a name (`key map get`); `CvBad` when it is not bound. | One search. |
-| `cpu bind` | 778 | Puts the name with its value in the map (`key map put`); a name bound again takes the new value. | Builds the path to the name again. |
+| `cpu lookup` | 570 | Gives the value bound to a name (`key map get`); `CvBad` when it is not bound. | One search. |
+| `cpu bind` | 562 | Puts the name with its value in the map (`key map put`); a name bound again takes the new value. | Builds the path to the name again. |
 
 ## Expressions (lines 6276-6337)
 
@@ -1015,15 +998,15 @@ Writes the IR of one expression of group code and gives its value.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu expr` | 1356 | Writes one expression and gives `(value, state)`: a variable (its binding, or the error "'v' is not a value of group code" for `CvBad`); an Int literal; an operator between two numbers; a tuple; `t_(i)` on a tuple with a literal index; a block; a `FFuse` expression; `group_pick`, `group_pick_two`, `group_as_u8/u16/u32/u64`; `group_u8/u16/u32/u64` on a list (a group written with its numbers: `cpu literal`); a row read `:tensor-row-slice:` of a table variable; an `FCpuInstr` instruction; a call of a processor operation. Any other call or expression is an error ("is called in group code" or "an expression that is not group code"). | Threads CpuGen. A `FFuse` text is tokenized (`fuse toks`) at each use. |
-| `cpu scalar binop` | 1004 | For two numbers (`cpu is number`: one number, a step, or a number for each row): writes the operator with `cpu binop`. For other values: the error "an operator between values that are not numbers". | |
-| `cpu component` | 1029 | Gives part `i` of a tuple value; the error "a result that the call does not give" otherwise. | |
-| `cpu nth val` | 1023 | Gives the value at position `i` of a list; `CvBad` past the end. | |
-| `cpu int list` | 1123 | Gives the numbers of a list of Int literals; -1 for an expression that is not a literal. | Appends at the end. |
-| `cpu tuple` | 1019 | Writes each expression of a tuple in order and gives `CvTup`. | Appends at the end (in `cpu tuple more`). |
-| `cpu tuple more` | 1016 | Takes the `(value, state)` of one member and goes on with `cpu tuple`. | |
-| `cpu args` | 1012 | Writes each argument in order and gives the list of values with the state. | Appends at the end (in `cpu args more`). |
-| `cpu args more` | 1009 | Takes the `(value, state)` of one argument and goes on with `cpu args`. | |
+| `cpu expr` | 1139 | Writes one expression and gives `(value, state)`: a variable (its binding, or the error "'v' is not a value of group code" for `CvBad`); an Int literal; an operator between two numbers; a tuple; `t_(i)` on a tuple with a literal index; a block; a `FFuse` expression; `group_pick`, `group_pick_two`, `group_as_u8/u16/u32/u64`; `group_u8/u16/u32/u64` on a list (a group written with its numbers: `cpu literal`); a row read `:tensor-row-slice:` of a table variable; an `FCpuInstr` instruction; a call of a processor operation. Any other call or expression is an error ("is called in group code" or "an expression that is not group code"). | Threads CpuGen. A `FFuse` text is tokenized (`fuse toks`) at each use. |
+| `cpu scalar binop` | 788 | For two numbers (`cpu is number`: one number, a step, or a number for each row): writes the operator with `cpu binop`. For other values: the error "an operator between values that are not numbers". | |
+| `cpu component` | 813 | Gives part `i` of a tuple value; the error "a result that the call does not give" otherwise. | |
+| `cpu nth val` | 807 | Gives the value at position `i` of a list; `CvBad` past the end. | |
+| `cpu int list` | 907 | Gives the numbers of a list of Int literals; -1 for an expression that is not a literal. | Appends at the end. |
+| `cpu tuple` | 803 | Writes each expression of a tuple in order and gives `CvTup`. | Appends at the end (in `cpu tuple more`). |
+| `cpu tuple more` | 800 | Takes the `(value, state)` of one member and goes on with `cpu tuple`. | |
+| `cpu args` | 796 | Writes each argument in order and gives the list of values with the state. | Appends at the end (in `cpu args more`). |
+| `cpu args more` | 793 | Takes the `(value, state)` of one argument and goes on with `cpu args`. | |
 
 ## Statements (lines 6338-6350)
 
@@ -1031,8 +1014,8 @@ Writes the statements of a body: names for values, then the result.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu stmts` | 1039 | Skips the `FCpuVariant` statement; binds the value of a `StmtLet` or `StmtMut`; gives the value of the last expression statement. An empty list gives the error "group code without a result"; any other statement the error "a statement that is not group code". | An expression statement that is not the last is an error. |
-| `cpu stmts bound` | 1034 | Binds a name to the value just written and goes on with `cpu stmts`. | |
+| `cpu stmts` | 823 | Skips the `FCpuVariant` statement; binds the value of a `StmtLet` or `StmtMut`; gives the value of the last expression statement. An empty list gives the error "group code without a result"; any other statement the error "a statement that is not group code". | An expression statement that is not the last is an error. |
+| `cpu stmts bound` | 818 | Binds a name to the value just written and goes on with `cpu stmts`. | |
 
 ## Element-wise expressions (the postfix text of FR-COMP-031) (lines 6351-6380)
 
@@ -1040,10 +1023,10 @@ Writes a fused element-wise expression on groups. `stack`: the values, the top f
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu fuse` | 1087 | Runs the postfix tokens: a tensor or scalar leaf is written with `cpu expr` and pushed; a constant is pushed; an operator pops two values and writes `cpu binop`; `FtSet`/`FtGet` save and read a value; `FtOut` takes the top as a result; `FtIdx` is skipped; `FtGather` writes a table read with the top as index; `FtKind` writes `cpu widen`. At the end gives the top, or a tuple of the results. Any other token gives the error "an element-wise expression that group code does not have (a total, a write by index or a repeat)". | Threads CpuGen. |
-| `cpu fuse push` | 1047 | Pushes the value just written and goes on with `cpu fuse`. | |
-| `cpu fuse gather` | 1067 | Takes the table just written, writes `cpu gather idx tbl` and pushes its result. | |
-| `cpu kind lg` | 1079 | Maps a kind digit to an element size: 3 to 0, 4 to 1, 5 to 2, any other to 3. | |
+| `cpu fuse` | 871 | Runs the postfix tokens: a tensor or scalar leaf is written with `cpu expr` and pushed; a constant is pushed; an operator pops two values and writes `cpu binop`; `FtSet`/`FtGet` save and read a value; `FtOut` takes the top as a result; `FtIdx` is skipped; `FtGather` writes a table read with the top as index; `FtKind` writes `cpu widen`. At the end gives the top, or a tuple of the results. Any other token gives the error "an element-wise expression that group code does not have (a total, a write by index or a repeat)". | Threads CpuGen. |
+| `cpu fuse push` | 831 | Pushes the value just written and goes on with `cpu fuse`. | |
+| `cpu fuse gather` | 851 | Takes the table just written, writes `cpu gather idx tbl` and pushes its result. | |
+| `cpu kind lg` | 863 | Maps a kind digit to an element size: 3 to 0, 4 to 1, 5 to 2, any other to 3. | |
 
 ## Operators (lines 6381-6470)
 
@@ -1051,35 +1034,35 @@ Writes the element-wise operators between groups and numbers.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu op word` | 801 | Maps an operator number to the LLVM word: 0 add, 1 sub, 2 mul, 11 and, 12 or, 13 xor, 17 shl, 18 lshr; "" for the rest. | |
-| `cpu binop` | 985 | Two numbers `CvInt`: writes `<op> i64 a, b`. A step plus or minus a number, and a number plus a step: the same on the first row, and the result is a step. A group and a number: spreads the number over a group first (`cpu splat`). Two groups of the same element and size: `cpu binop groups`. A group and a number for each row (a step or `CvLanes`, when the rows divide the elements of the group): the numbers as a group (`cpu lanes elems`), then `cpu binop groups`. Two numbers of which one is a number for each row, with an operator `cpu op word` has: `cpu lanes binop`. Other pairs give an error. | Between two numbers a shift has no guard for a count of 64 or more (the guard of `cpu shift` is for groups only). |
-| `cpu is number` | 790 | True for `CvInt`, `CvStep` and `CvLanes`. | |
-| `cpu lanes of` | 933 | Gives how many rows a number is for: g for `CvStep` and `CvLanes`; 0 for one number and for any other value. | |
-| `cpu lanes of pair` | 973 | Gives the rows of the first value when it is above 0, else those of the second. | |
-| `cpu lanes ty` | 749 | Gives the IR type `<g x i64>`. | |
-| `cpu lanes consts` | 939 | Gives g texts: `i64 0`, `i64 1`, ... `i64 g-1` when `count` is True; `i64 0` g times otherwise. | Appends at the end. |
-| `cpu as lanes` | 946 | Writes a number as a vector of g words; its name is `cg last` of the result. `CvLanes`: a `bitcast` to its own type. `CvInt`: `insertelement` and `shufflevector` with a zero mask. `CvStep`: the same on its first row, then `add` of the constants 0 to g-1. Any other value: the error "a value that is not a number where a wide loop needs one for each row". | |
-| `cpu lanes binop` | 979 | An operator between two numbers of which one at least is a number for each row: both as vectors of g words (`cpu as lanes`), then `<op> <g x i64>`. Gives a `CvLanes`. | |
-| `cpu lanes elems` | 965 | Writes a number for each row as a group of n elements: each row gets n / g elements, all its number (`shufflevector` with `cpu lane indices`), cut to the element size: nothing for 64-bit elements, else `trunc <n x i64>` to the vector type of the element. The group is `cg last` of the result. | |
-| `cpu lane indices` | 957 | Gives the indices for `cpu lanes elems`: row j, `per` times, for each of the g rows. | Appends at the end. |
-| `cpu binop spread` | 908 | Calls `cpu binop groups` with the spread number (`cg last`) as the right operand, or as the left when `swap` is True. | |
-| `cpu binop groups` | 896 | Writes the operator on two vectors: 17 and 18 through `cpu shift`; 19 through `cpu rotate "fshr"`; 20 through `cpu rotate "fshl"`; 21 through `cpu mulhi`; 22 and 23 through `cpu clmul` (the low half and the high half); the others as `<op> <ty> a, b`. An unknown operator gives the error "it has + - * mulhi clmul clmulhi and or xor shl shr rotl rotr". | |
-| `cpu shift` | 821 | Writes the shift, an `icmp ult` of the count against the width, and a `select` that gives zero where the count is the width or more. Comment: as in the fused loops. | Three definitions for each shift. |
-| `cpu rotate` | 834 | Declares `@llvm.fshl` or `@llvm.fshr` for the vector type and writes the call with `a, a, b`. | |
-| `cpu mulhi` | 844 | `mulhi` on two groups: the high half of the product of two elements taken as unsigned, element by element. Writes a `zext` of each operand to elements of twice the width, `mul`, `lshr` by the bits of an element, and `trunc` back. | Five definitions. For 64-bit elements the wide vector has elements of 128 bits. |
-| `cpu clmul` | 880 | `clmul` (`high` 0) and `clmulhi` (`high` = the bits of an element): the product without carries, its low or its high half, one element at a time from index `i`. For each element: two `extractelement`, each made a number of 64 bits (`cpu widen word`), a call of `@__rg_clmul` with the half from `cpu clmul half`, `lshr` by `cpu clmul shift`, back to an element (`cpu narrow word`), and `insertelement` into the result (first `poison`). | Eight definitions for each element of the group. Tail call. `@__rg_clmul` is not declared here: the comment says the module of the program has it already. |
-| `cpu clmul half` | 861 | The third argument of `@__rg_clmul`. For 64-bit elements: "0" for the low half, "1" for the high half. For narrower elements: "0". | Comment: for 64 bits the helper gives the half asked for; for less it gives the whole product. |
-| `cpu clmul shift` | 866 | The shift after the call: 0 for 64-bit elements; `high` for narrower ones (0, or the bits of an element for `clmulhi`). | |
-| `cpu widen word` | 856 | The LLVM word that makes an element a number of 64 bits: `bitcast` for a 64-bit element, `zext` for a narrower one. | |
-| `cpu const vec` | 817 | Writes a constant vector `<i<bits> v, ...>` of n equal elements. | |
-| `cpu const elems` | 812 | Gives n texts `i<bits> v`. | Appends at the end. |
-| `cpu is literal` | 912 | True when a value text does not start with "%". | |
-| `cpu literal` | 1156 | A group written with its numbers: a constant vector of `n * g` elements (`g` groups side by side in a wide loop: the numbers are there `g` times), written as a `bitcast` of the constant to its own type. Fewer than 1 or more than 64 numbers, or a list whose length is not `n`, gives the error "a group written with its numbers has 1 to 64 numbers written in the source". | No tensor is behind the value. |
-| `cpu literal elems` | 1148 | Gives the texts `i<bits> v` of the numbers, each through `cpu wrap literal`, the whole list `g` times. | Appends at the end. Tail call. |
-| `cpu splat` | 923 | Writes a number in every element of a group; the name is `cg last` of the result. A literal: a `bitcast` of a constant vector. A name: `trunc` (`bitcast` for 64-bit elements: `cpu narrow word`), `insertelement`, `shufflevector` with a zero mask. | |
-| `cpu narrow word` | 871 | The LLVM word that makes a number of 64 bits an element: `bitcast` for a 64-bit element, `trunc` for a narrower one. | |
-| `cpu wrap literal` | 916 | Gives a literal in the width of the element (a negative one as its two's complement); unchanged for 64-bit elements. | |
-| `cpu widen` | 1071 | `e as U8` and the like on a group: `trunc` to a smaller element, `zext` to a larger one, nothing for the same size. A number passes unchanged. Any other value gives the error "'as' on a value that is not a group". | |
+| `cpu op word` | 585 | Maps an operator number to the LLVM word: 0 add, 1 sub, 2 mul, 11 and, 12 or, 13 xor, 17 shl, 18 lshr; "" for the rest. | |
+| `cpu binop` | 769 | Two numbers `CvInt`: writes `<op> i64 a, b`. A step plus or minus a number, and a number plus a step: the same on the first row, and the result is a step. A group and a number: spreads the number over a group first (`cpu splat`). Two groups of the same element and size: `cpu binop groups`. A group and a number for each row (a step or `CvLanes`, when the rows divide the elements of the group): the numbers as a group (`cpu lanes elems`), then `cpu binop groups`. Two numbers of which one is a number for each row, with an operator `cpu op word` has: `cpu lanes binop`. Other pairs give an error. | Between two numbers a shift has no guard for a count of 64 or more (the guard of `cpu shift` is for groups only). |
+| `cpu is number` | 574 | True for `CvInt`, `CvStep` and `CvLanes`. | |
+| `cpu lanes of` | 717 | Gives how many rows a number is for: g for `CvStep` and `CvLanes`; 0 for one number and for any other value. | |
+| `cpu lanes of pair` | 757 | Gives the rows of the first value when it is above 0, else those of the second. | |
+| `cpu lanes ty` | 533 | Gives the IR type `<g x i64>`. | |
+| `cpu lanes consts` | 723 | Gives g texts: `i64 0`, `i64 1`, ... `i64 g-1` when `count` is True; `i64 0` g times otherwise. | Appends at the end. |
+| `cpu as lanes` | 730 | Writes a number as a vector of g words; its name is `cg last` of the result. `CvLanes`: a `bitcast` to its own type. `CvInt`: `insertelement` and `shufflevector` with a zero mask. `CvStep`: the same on its first row, then `add` of the constants 0 to g-1. Any other value: the error "a value that is not a number where a wide loop needs one for each row". | |
+| `cpu lanes binop` | 763 | An operator between two numbers of which one at least is a number for each row: both as vectors of g words (`cpu as lanes`), then `<op> <g x i64>`. Gives a `CvLanes`. | |
+| `cpu lanes elems` | 749 | Writes a number for each row as a group of n elements: each row gets n / g elements, all its number (`shufflevector` with `cpu lane indices`), cut to the element size: nothing for 64-bit elements, else `trunc <n x i64>` to the vector type of the element. The group is `cg last` of the result. | |
+| `cpu lane indices` | 741 | Gives the indices for `cpu lanes elems`: row j, `per` times, for each of the g rows. | Appends at the end. |
+| `cpu binop spread` | 692 | Calls `cpu binop groups` with the spread number (`cg last`) as the right operand, or as the left when `swap` is True. | |
+| `cpu binop groups` | 680 | Writes the operator on two vectors: 17 and 18 through `cpu shift`; 19 through `cpu rotate "fshr"`; 20 through `cpu rotate "fshl"`; 21 through `cpu mulhi`; 22 and 23 through `cpu clmul` (the low half and the high half); the others as `<op> <ty> a, b`. An unknown operator gives the error "it has + - * mulhi clmul clmulhi and or xor shl shr rotl rotr". | |
+| `cpu shift` | 605 | Writes the shift, an `icmp ult` of the count against the width, and a `select` that gives zero where the count is the width or more. Comment: as in the fused loops. | Three definitions for each shift. |
+| `cpu rotate` | 618 | Declares `@llvm.fshl` or `@llvm.fshr` for the vector type and writes the call with `a, a, b`. | |
+| `cpu mulhi` | 628 | `mulhi` on two groups: the high half of the product of two elements taken as unsigned, element by element. Writes a `zext` of each operand to elements of twice the width, `mul`, `lshr` by the bits of an element, and `trunc` back. | Five definitions. For 64-bit elements the wide vector has elements of 128 bits. |
+| `cpu clmul` | 664 | `clmul` (`high` 0) and `clmulhi` (`high` = the bits of an element): the product without carries, its low or its high half, one element at a time from index `i`. For each element: two `extractelement`, each made a number of 64 bits (`cpu widen word`), a call of `@__rg_clmul` with the half from `cpu clmul half`, `lshr` by `cpu clmul shift`, back to an element (`cpu narrow word`), and `insertelement` into the result (first `poison`). | Eight definitions for each element of the group. Tail call. `@__rg_clmul` is not declared here: the comment says the module of the program has it already. |
+| `cpu clmul half` | 645 | The third argument of `@__rg_clmul`. For 64-bit elements: "0" for the low half, "1" for the high half. For narrower elements: "0". | Comment: for 64 bits the helper gives the half asked for; for less it gives the whole product. |
+| `cpu clmul shift` | 650 | The shift after the call: 0 for 64-bit elements; `high` for narrower ones (0, or the bits of an element for `clmulhi`). | |
+| `cpu widen word` | 640 | The LLVM word that makes an element a number of 64 bits: `bitcast` for a 64-bit element, `zext` for a narrower one. | |
+| `cpu const vec` | 601 | Writes a constant vector `<i<bits> v, ...>` of n equal elements. | |
+| `cpu const elems` | 596 | Gives n texts `i<bits> v`. | Appends at the end. |
+| `cpu is literal` | 696 | True when a value text does not start with "%". | |
+| `cpu literal` | 940 | A group written with its numbers: a constant vector of `n * g` elements (`g` groups side by side in a wide loop: the numbers are there `g` times), written as a `bitcast` of the constant to its own type. Fewer than 1 or more than 64 numbers, or a list whose length is not `n`, gives the error "a group written with its numbers has 1 to 64 numbers written in the source". | No tensor is behind the value. |
+| `cpu literal elems` | 932 | Gives the texts `i<bits> v` of the numbers, each through `cpu wrap literal`, the whole list `g` times. | Appends at the end. Tail call. |
+| `cpu splat` | 707 | Writes a number in every element of a group; the name is `cg last` of the result. A literal: a `bitcast` of a constant vector. A name: `trunc` (`bitcast` for 64-bit elements: `cpu narrow word`), `insertelement`, `shufflevector` with a zero mask. | |
+| `cpu narrow word` | 655 | The LLVM word that makes a number of 64 bits an element: `bitcast` for a 64-bit element, `trunc` for a narrower one. | |
+| `cpu wrap literal` | 700 | Gives a literal in the width of the element (a negative one as its two's complement); unchanged for 64-bit elements. | |
+| `cpu widen` | 855 | `e as U8` and the like on a group: `trunc` to a smaller element, `zext` to a larger one, nothing for the same size. A number passes unchanged. Any other value gives the error "'as' on a value that is not a group". | |
 
 ## Groups (lines 6471-6580)
 
@@ -1087,20 +1070,20 @@ Writes the operations on groups: picks, casts, rows of a table, table reads.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu wide indices` | 1108 | Gives the shuffle indices of a pick for g groups side by side, each of `nb` elements: group j reads its own elements. With two sources (`second` > 0, the size of the first vector) an index from `nb` on names the second one. `[]` when an index is out of range. | Appends at the end. |
-| `cpu pick` | 1117 | `group pick` on a group: writes one `shufflevector` with poison as the second operand and gives a group of `m * g` elements. Errors: "an index is out of the group", "group pick needs a group". | Computes `cpu wide indices` twice: once for the check, once for the text. |
-| `cpu pick two` | 1138 | Writes the first group of `group pick two` and goes on with `cpu pick two left`. | |
-| `cpu pick two left` | 1135 | Writes the second group and goes on with `cpu pick two both`. | |
-| `cpu pick two both` | 1128 | Writes one `shufflevector` of the two groups. Errors when the groups differ in element or size, or an index is out of the two groups. | Computes `cpu wide indices` twice. |
-| `cpu cast` | 1141 | `group as`: writes a `bitcast` to a vector of another element size with the same bytes. Errors when the bytes are not a whole number of the new elements, or the value is not a group. | |
-| `cpu row` | 1221 | A row of a table as a group. With a number `CvInt`: a row check, `mul`, `getelementptr`, `load` of one row with align 1, then `cpu row spread`. With a `CvStep` (wide loop): a check of the g rows and one `load` of `k * g` elements (the rows are one after another in the table). With a `CvLanes` (g numbers that are not one after another): g reads side by side (`cpu row lanes`). A table of one dimension (k > 64) gives an error. | |
-| `cpu row lanes` | 1209 | For each of the `gl` numbers of the vector: `extractelement`, a row check, `mul`, `getelementptr` and a `load` of one row; then joins the rows side by side (`cpu join lanes`). | Five definitions for each row. `acc :: [...]`. |
-| `cpu row spread` | 1196 | For g > 1: writes a `shufflevector` that repeats the row g times. For g of 1: gives the row. | |
-| `cpu repeat indices` | 1189 | Gives the indices 0 to k-1, g times. | Appends at the end. |
-| `cpu rows check` | 1202 | For a table parameter `%tb<i>`: writes two calls of `@rg_cpu_check`, for row r and for row r + g - 1, against `%rows<i>`. | |
-| `cpu row check` | 1184 | For a table parameter `%tb<i>`: writes one call `@rg_cpu_check(i64 r, i64 %rows<i>)`. Comment: in a loop over rows the tables are parameters `%tb<i>` and their rows `%rows<i>`; a row is checked each time. | A table whose name does not start with `%tb` (an operation called from a wrapper) is not checked. |
-| `cpu gather` | 1062 | A table read `t_(g_i)`: the bytes of a group of U8 name the elements of a table of 256 or more elements. Any other pair gives an error. | |
-| `cpu gather loop` | 1050 | For each of the n elements writes `extractelement`, `zext`, `getelementptr`, `load`, `insertelement`. | Five definitions for each element of the group: no vector gather instruction. |
+| `cpu wide indices` | 892 | Gives the shuffle indices of a pick for g groups side by side, each of `nb` elements: group j reads its own elements. With two sources (`second` > 0, the size of the first vector) an index from `nb` on names the second one. `[]` when an index is out of range. | Appends at the end. |
+| `cpu pick` | 901 | `group pick` on a group: writes one `shufflevector` with poison as the second operand and gives a group of `m * g` elements. Errors: "an index is out of the group", "group pick needs a group". | Computes `cpu wide indices` twice: once for the check, once for the text. |
+| `cpu pick two` | 922 | Writes the first group of `group pick two` and goes on with `cpu pick two left`. | |
+| `cpu pick two left` | 919 | Writes the second group and goes on with `cpu pick two both`. | |
+| `cpu pick two both` | 912 | Writes one `shufflevector` of the two groups. Errors when the groups differ in element or size, or an index is out of the two groups. | Computes `cpu wide indices` twice. |
+| `cpu cast` | 925 | `group as`: writes a `bitcast` to a vector of another element size with the same bytes. Errors when the bytes are not a whole number of the new elements, or the value is not a group. | |
+| `cpu row` | 1005 | A row of a table as a group. With a number `CvInt`: a row check, `mul`, `getelementptr`, `load` of one row with align 1, then `cpu row spread`. With a `CvStep` (wide loop): a check of the g rows and one `load` of `k * g` elements (the rows are one after another in the table). With a `CvLanes` (g numbers that are not one after another): g reads side by side (`cpu row lanes`). A table of one dimension (k > 64) gives an error. | |
+| `cpu row lanes` | 993 | For each of the `gl` numbers of the vector: `extractelement`, a row check, `mul`, `getelementptr` and a `load` of one row; then joins the rows side by side (`cpu join lanes`). | Five definitions for each row. `acc :: [...]`. |
+| `cpu row spread` | 980 | For g > 1: writes a `shufflevector` that repeats the row g times. For g of 1: gives the row. | |
+| `cpu repeat indices` | 973 | Gives the indices 0 to k-1, g times. | Appends at the end. |
+| `cpu rows check` | 986 | For a table parameter `%tb<i>`: writes two calls of `@rg_cpu_check`, for row r and for row r + g - 1, against `%rows<i>`. | |
+| `cpu row check` | 968 | For a table parameter `%tb<i>`: writes one call `@rg_cpu_check(i64 r, i64 %rows<i>)`. Comment: in a loop over rows the tables are parameters `%tb<i>` and their rows `%rows<i>`; a row is checked each time. | A table whose name does not start with `%tb` (an operation called from a wrapper) is not checked. |
+| `cpu gather` | 846 | A table read `t_(g_i)`: the bytes of a group of U8 name the elements of a table of 256 or more elements. Any other pair gives an error. | |
+| `cpu gather loop` | 834 | For each of the n elements writes `extractelement`, `zext`, `getelementptr`, `load`, `insertelement`. | Five definitions for each element of the group: no vector gather instruction. |
 
 ## Calls (lines 6581-6690)
 
@@ -1108,25 +1091,25 @@ Writes the calls of processor instructions (LLVM intrinsics `@llvm.x86.*`) and o
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu arg text` | 1243 | Writes a value as a call argument: `<ty> name` for a group, `ptr name` for a table, `i64 name` for a number, `i64 0` for the rest. | A `CvStep`, a tuple and `CvBad` are written as `i64 0`. |
-| `cpu instr args` | 1264 | Writes each argument of an instruction: a number is an 8-bit immediate (`i8 name`); the rest as `cpu arg text`. | Not a tail call. |
-| `cpu instr tys` | 1257 | Gives the type of each argument of an instruction: `i8` for a number, the vector type for a group, `i64` for the rest. | Not a tail call. |
-| `cpu instruction` | 1302 | When the value holds g > 1 groups and the body was not made for g: writes the instruction on each group apart (`cpu instruction lanes`). Otherwise writes one call. The first operand must be a group. Comment: the result has the shape of its first operand. | |
-| `cpu instruction call` | 1269 | Finds the LLVM name for the width of the first operand (`cpu x64 name`), adds the `declare` line and writes the call `@llvm.x86.<name>`. Gives an error when the instruction has no form for that number of bits. | Calls `cpu x64 name` twice. x64 names only. |
-| `cpu instruction lanes` | 1296 | For j from 0 to g-1: cuts group j out of each operand, writes the instruction on it, and at the end joins the results side by side. | Appends at the end. |
-| `cpu one lane` | 1284 | Takes the operands of one lane, writes the instruction call and goes on with `cpu lane result`. | |
-| `cpu lane result` | 1281 | Adds the result of one lane and goes on with the next lane. | |
-| `cpu lane args` | 1288 | Writes a `shufflevector` that takes group j of each group operand; a number goes as it is. | One `shufflevector` for each group operand of each lane. |
-| `cpu range indices` | 1163 | Gives `count` indices `i32 from`, `i32 from+1`, ... | Appends at the end. |
-| `cpu join lanes` | 1177 | Joins values of the same shape side by side, two by two until one is left. An empty list gives the error "an instruction without a result". | |
-| `cpu join pairs` | 1168 | Writes a `shufflevector` for each pair of groups and gives the list of halves to `cpu join lanes`. A list with an odd value left gives the error "a wide loop takes 2, 4 or 8 groups a turn". | |
-| `cpu fn name` | 744 | Gives the IR name of the function of an operation for the profile: `@<tag>_o<index>`, with `_g` at the end at a width above 1. | |
-| `cpu call` | 1346 | Checks the arguments against the parameters of the operation at the width of the context (`cpu args fit`); when they do not fit, the error "processor operation '<name>' is called with arguments that are not its parameters ...". Else writes the arguments (`cpu call args`) and the call (`cpu call with`) with the result types at the width of the context, and gives its results. | `cpu find fn` runs three times. |
-| `cpu call with` | 1325 | Writes `call <ret> <name>(<arguments>)` from the argument texts and gives the results: for one group result the group, for the rest `cpu call parts`. | |
-| `cpu call args` | 1336 | Gives the arguments as texts. At a width above 1 an argument for a number parameter is written as a number for each row (`cpu as lanes`, through `cpu call args lanes`); every other argument through `cpu arg text`. | `acc :: [text]`. |
-| `cpu call args lanes` | 1332 | Adds the text `<g x i64> <name>` of the vector just written and goes on with `cpu call args`. | |
-| `cpu args fit` | 1310 | True when each argument is what its parameter declares: a group of the same element and size, a table of the same element and row size, a number of any kind (`cpu is number`) for an Int. An argument that is already an error passes. False for another pair or a different number of arguments. | |
-| `cpu call parts` | 1318 | Writes an `extractvalue` for each group result and gives the tuple. A result that is not a group gives the error "a processor operation gives groups". | |
+| `cpu arg text` | 1027 | Writes a value as a call argument: `<ty> name` for a group, `ptr name` for a table, `i64 name` for a number, `i64 0` for the rest. | A `CvStep`, a tuple and `CvBad` are written as `i64 0`. |
+| `cpu instr args` | 1048 | Writes each argument of an instruction: a number is an 8-bit immediate (`i8 name`); the rest as `cpu arg text`. | Not a tail call. |
+| `cpu instr tys` | 1041 | Gives the type of each argument of an instruction: `i8` for a number, the vector type for a group, `i64` for the rest. | Not a tail call. |
+| `cpu instruction` | 1086 | When the value holds g > 1 groups and the body was not made for g: writes the instruction on each group apart (`cpu instruction lanes`). Otherwise writes one call. The first operand must be a group. Comment: the result has the shape of its first operand. | |
+| `cpu instruction call` | 1053 | Finds the LLVM name for the width of the first operand (`cpu x64 name`), adds the `declare` line and writes the call `@llvm.x86.<name>`. Gives an error when the instruction has no form for that number of bits. | Calls `cpu x64 name` twice. x64 names only. |
+| `cpu instruction lanes` | 1080 | For j from 0 to g-1: cuts group j out of each operand, writes the instruction on it, and at the end joins the results side by side. | Appends at the end. |
+| `cpu one lane` | 1068 | Takes the operands of one lane, writes the instruction call and goes on with `cpu lane result`. | |
+| `cpu lane result` | 1065 | Adds the result of one lane and goes on with the next lane. | |
+| `cpu lane args` | 1072 | Writes a `shufflevector` that takes group j of each group operand; a number goes as it is. | One `shufflevector` for each group operand of each lane. |
+| `cpu range indices` | 947 | Gives `count` indices `i32 from`, `i32 from+1`, ... | Appends at the end. |
+| `cpu join lanes` | 961 | Joins values of the same shape side by side, two by two until one is left. An empty list gives the error "an instruction without a result". | |
+| `cpu join pairs` | 952 | Writes a `shufflevector` for each pair of groups and gives the list of halves to `cpu join lanes`. A list with an odd value left gives the error "a wide loop takes 2, 4 or 8 groups a turn". | |
+| `cpu fn name` | 528 | Gives the IR name of the function of an operation for the profile: `@<tag>_o<index>`, with `_g` at the end at a width above 1. | |
+| `cpu call` | 1129 | Checks the arguments against the parameters of the operation at the width of the context (`cpu args fit`); when they do not fit, the error "processor operation '<name>' is called with arguments that are not its parameters ...". Else writes the arguments (`cpu call args`) and the call (`cpu call with`) with the result types at the width of the context, and gives its results. | `cpu find fn` runs three times. |
+| `cpu call with` | 1109 | Writes `call <ret> <name>(<arguments>)` from the argument texts and gives the results: for one group result the group, for the rest `cpu call parts`. | |
+| `cpu call args` | 1120 | Gives the arguments as texts. At a width above 1 an argument for a number parameter is written as a number for each row (`cpu as lanes`, through `cpu call args lanes`); every other argument through `cpu arg text`. | `acc :: [text]`. |
+| `cpu call args lanes` | 1116 | Adds the text `<g x i64> <name>` of the vector just written and goes on with `cpu call args`. | |
+| `cpu args fit` | 1094 | True when each argument is what its parameter declares: a group of the same element and size, a table of the same element and row size, a number of any kind (`cpu is number`) for an Int. An argument that is already an error passes. False for another pair or a different number of arguments. | |
+| `cpu call parts` | 1102 | Writes an `extractvalue` for each group result and gives the tuple. A result that is not a group gives the error "a processor operation gives groups". | |
 
 ## One operation as a function (lines 6691-6781)
 
@@ -1134,20 +1117,20 @@ Writes the body of one operation as an internal LLVM function for one profile.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu sel of` | 695 | Gives the variant chosen at position i of the selection; 0 past the end. | |
-| `cpu body fn` | 702 | Gives the function of the program that holds the body for this profile: the portable definition when the selection is 0, else the chosen variant. | Calls `cpu op index` and `cpu sel of` twice. |
-| `cpu pat names` | 515 | Gives the name of each variable pattern; "" for a pattern that is not a variable. | Appends at the end. |
-| `cpu fn body` | 308 | Gives the body of a function of one clause without guards; `EUnit` for any other shape. | |
-| `cpu param val` | 1383 | Makes the value of a parameter from its type and its IR name. | |
-| `cpu param binds` | 1391 | Binds each parameter name to its value with the IR name `%a<i>`. `g` is the width the operation is written at: above 1 a number parameter is bound as a number for each row (`CvLanes %a<i> g`). | Comment: so that a loop may give it the row it is at (`ctr + at`). |
-| `cpu param texts` | 752 | Writes each parameter as `<ty> %a<i>`; at a width above 1 a number parameter is `<g x i64> %a<i>`. | Appends at the end. |
-| `cpu attrs` | 758 | Writes ` "target-features"="<feats>"`; "" when there are no features. | |
-| `cpu operation fn` | 1413 | Writes the function of one operation for the profile of the context: finds the body and the types, then `cpu operation checked`. The errors it adds are held by the function whose body it wrote: the portable definition or the variant chosen (`hold gen errors`). | Several `cpu find fn` walks. |
-| `cpu wide types` | 708 | At width g a group type holds g groups: multiplies the size of each group type by g. | Not a tail call. |
-| `cpu body by` | 1407 | Gives how many groups the body chosen for an operation was made for: 1 for the portable definition, else the `by` of the variant. | |
-| `cpu operation checked` | 1398 | Errors when a type is `CtBad`, or when the body is not one clause with a name for each parameter. Otherwise writes `define internal <ret> @<name>(<params>) alwaysinline nounwind <attrs> {`, the body, and the return. | The check does not refuse a table or an Int as a result type, though the message says "a result is a group"; `cpu operation ret` refuses it later with another message. The message for a bad type names a group as "a tensor of U8, U16, U32 or U64 of 64 elements at most". |
-| `cpu operation ret` | 770 | Writes the end of the function: `ret <ty> r` for one group of the declared type; `cpu ret parts` for a tuple; `unreachable` after an error in the body; an error "the result is not the group, or the groups, it declares" otherwise. | |
-| `cpu ret parts` | 762 | Writes an `insertvalue` for each result, starting from poison, and `ret` of the struct. A result of another type gives an error and `unreachable`. | |
+| `cpu sel of` | 479 | Gives the variant chosen at position i of the selection; 0 past the end. | |
+| `cpu body fn` | 486 | Gives the function of the program that holds the body for this profile: the portable definition when the selection is 0, else the chosen variant. | Calls `cpu op index` and `cpu sel of` twice. |
+| `cpu pat names` | 301 | Gives the name of each variable pattern; "" for a pattern that is not a variable. | Appends at the end. |
+| `cpu fn body` | 117 | Gives the body of a function of one clause without guards; `EUnit` for any other shape. | |
+| `cpu param val` | 1168 | Makes the value of a parameter from its type and its IR name. | |
+| `cpu param binds` | 1176 | Binds each parameter name to its value with the IR name `%a<i>`. `g` is the width the operation is written at: above 1 a number parameter is bound as a number for each row (`CvLanes %a<i> g`). | Comment: so that a loop may give it the row it is at (`ctr + at`). |
+| `cpu param texts` | 536 | Writes each parameter as `<ty> %a<i>`; at a width above 1 a number parameter is `<g x i64> %a<i>`. | Appends at the end. |
+| `cpu attrs` | 542 | Writes ` "target-features"="<feats>"`; "" when there are no features. | |
+| `cpu operation fn` | 1198 | Writes the function of one operation for the profile of the context: finds the body and the types, then `cpu operation checked`. The errors it adds are held by the function whose body it wrote: the portable definition or the variant chosen (`hold gen errors`). | Several `cpu find fn` walks. |
+| `cpu wide types` | 492 | At width g a group type holds g groups: multiplies the size of each group type by g. | Not a tail call. |
+| `cpu body by` | 1192 | Gives how many groups the body chosen for an operation was made for: 1 for the portable definition, else the `by` of the variant. | |
+| `cpu operation checked` | 1183 | Errors when a type is `CtBad`, or when the body is not one clause with a name for each parameter. Otherwise writes `define internal <ret> @<name>(<params>) alwaysinline nounwind <attrs> {`, the body, and the return. | The check does not refuse a table or an Int as a result type, though the message says "a result is a group"; `cpu operation ret` refuses it later with another message. The message for a bad type names a group as "a tensor of U8, U16, U32 or U64 of 64 elements at most". |
+| `cpu operation ret` | 554 | Writes the end of the function: `ret <ty> r` for one group of the declared type; `cpu ret parts` for a tuple; `unreachable` after an error in the body; an error "the result is not the group, or the groups, it declares" otherwise. | |
+| `cpu ret parts` | 546 | Writes an `insertvalue` for each result, starting from poison, and `ret` of the struct. A result of another type gives an error and `unreachable`. | |
 
 ## The operations an operation calls (lines 6782-6821)
 
@@ -1155,11 +1138,11 @@ Finds every operation an operation reaches through the calls in its bodies.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu add unique` | 289 | Adds a text at the end of a list unless the list holds it. | Walks the list. Appends at the end. Used for the instructions of a body and the feature words: lists the table of the instructions bounds, so they stay lists (ADR-0018 note of 1.1.51). |
-| `cpu calls in` | 442 | Collects the names of the processor operations an expression calls, in the order of the calls, at any depth (`expr kids`: forms, operators, indexes, lists, blocks; FINDINGS A170). A name may come more than once; `cpu reach` takes each once. The operations are a map of their numbers (`name places`): one search for each call. Up to 1.1.50 `cpu index of` walked the names of the operations, and `cpu add unique` the names found. | Up to 1.1.61 it looked only inside calls, tuples and blocks (FINDINGS A170). |
-| `cpu calls in list` | 431 | Applies `cpu calls in` to each expression of a list. | |
-| `cpu calls of` | 560 | Collects the calls of every body of an operation: the portable one (k = 0) and each variant. | Calls `cpu variant total` at each step. |
-| `cpu reach` | 567 | Gives an operation and all it reaches, the operation first. The names seen so far are a list (the order) and a set (`seen_set`). | A worklist with appends at the end of both lists. One search of the set for each name. Up to 1.1.50 `list contains` walked `seen`. |
+| `cpu add unique` | 100 | Adds a text at the end of a list unless the list holds it. | Walks the list. Appends at the end. Used for the instructions of a body and the feature words: lists the table of the instructions bounds, so they stay lists (ADR-0018 note of 1.1.51). |
+| `cpu calls in` | 238 | Collects the names of the processor operations an expression calls, in the order of the calls, at any depth (`expr kids`: forms, operators, indexes, lists, blocks; FINDINGS A170). A name may come more than once; `cpu reach` takes each once. The operations are a map of their numbers (`name places`): one search for each call. Up to 1.1.50 `cpu index of` walked the names of the operations, and `cpu add unique` the names found. | Up to 1.1.61 it looked only inside calls, tuples and blocks (FINDINGS A170). |
+| `cpu calls in list` | 232 | Applies `cpu calls in` to each expression of a list. | |
+| `cpu calls of` | 346 | Collects the calls of every body of an operation: the portable one (k = 0) and each variant. | Calls `cpu variant total` at each step. |
+| `cpu reach` | 353 | Gives an operation and all it reaches, the operation first. The names seen so far are a list (the order) and a set (`seen_set`). | A worklist with appends at the end of both lists. One search of the set for each name. Up to 1.1.50 `list contains` walked `seen`. |
 
 ## Profiles (lines 6822-6876)
 
@@ -1167,15 +1150,15 @@ A profile is a choice of one variant (or the portable definition) for each opera
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu feature sets` | 1816 | Gives the feature texts of the usable variants of a list of operations at width w, each once. | |
-| `cpu feature sets of` | 1807 | Adds the feature text of each usable variant of one operation. | Calls `cpu variant total` at each step; `cpu variant feats` walks the body of each usable variant. |
-| `cpu mask has` | 638 | True when bit i of the mask is set. | With i of -1 (a feature text that is not in the sets) the shift count is negative; the code does not guard it. |
-| `cpu choose` | 642 | Gives the first usable variant of an operation whose feature set the mask has; 0 for none. | Walks the body of each usable variant (`cpu variant feats`) at each call. |
-| `cpu selection` | 650 | Gives the variant of each operation of the program for a mask; 0 for those the unit does not reach (the set of the reached names). | Appends at the end. One search of the set and one `cpu choose` for each reached operation. |
-| `cpu profile key` | 657 | Gives the key of a profile: the selection for one group at a time, "\|", the selection at width w. | Two `cpu selection` walks at each call. |
-| `cpu sel key` | 634 | Writes a selection as "k." for each operation. | |
-| `cpu sel feats` | 686 | Gives the features a selection needs, as LLVM writes them ("+aes"), each once. | Walks the body of each chosen variant. |
-| `cpu plus words` | 661 | Splits "a,b" at the commas, puts "+" before each word and adds it once; skips a space at the start of a word. | |
+| `cpu feature sets` | 1601 | Gives the feature texts of the usable variants of a list of operations at width w, each once. | |
+| `cpu feature sets of` | 1592 | Adds the feature text of each usable variant of one operation. | Calls `cpu variant total` at each step; `cpu variant feats` walks the body of each usable variant. |
+| `cpu mask has` | 422 | True when bit i of the mask is set. | With i of -1 (a feature text that is not in the sets) the shift count is negative; the code does not guard it. |
+| `cpu choose` | 426 | Gives the first usable variant of an operation whose feature set the mask has; 0 for none. | Walks the body of each usable variant (`cpu variant feats`) at each call. |
+| `cpu selection` | 434 | Gives the variant of each operation of the program for a mask; 0 for those the unit does not reach (the set of the reached names). | Appends at the end. One search of the set and one `cpu choose` for each reached operation. |
+| `cpu profile key` | 441 | Gives the key of a profile: the selection for one group at a time, "\|", the selection at width w. | Two `cpu selection` walks at each call. |
+| `cpu sel key` | 418 | Writes a selection as "k." for each operation. | |
+| `cpu sel feats` | 470 | Gives the features a selection needs, as LLVM writes them ("+aes"), each once. | Walks the body of each chosen variant. |
+| `cpu plus words` | 445 | Splits "a,b" at the commas, puts "+" before each word and adds it once; skips a space at the start of a word. | |
 
 ## The unit of an operation: wrappers and the choice (lines 6877-7014)
 
@@ -1183,22 +1166,22 @@ A unit is an operation, or a loop over rows, that the compiled program can call.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu unit ir` | 1857 | Writes unit `idx`. For an operation: its reach, the feature sets at width 1, then `cpu unit sized`. For a loop: its reach, the feature sets at its width, then `cpu unit sized`. The errors left without a holder are held by the unit (`hold gen errors`). | For a loop, `cpu loop width` is computed twice. The names of the units and the number of each operation (`opix`, `name places`) come as parameters. |
-| `cpu unit sized` | 1799 | With more than 3 feature sets: the error "its variants name more than 3 sets of features". Otherwise puts the reached names in a set (`name set of`) and writes the profiles and then the choice. | Runs the masks three times: in `cpu unit profiles`, `cpu profile keys` and `cpu profile of masks`. At most 8 masks. |
-| `cpu profile keys` | 1785 | Gives the distinct profile keys, in the order of the masks that give them. | One `cpu profile key` for each mask. |
-| `cpu profile of masks` | 1791 | Gives, for each mask, the number of its profile. | One `cpu profile key` for each mask. Appends at the end. |
-| `cpu unit profiles` | 1682 | For each mask whose profile is new: writes the functions of the reached operations at width 1, the same at the wide width when the profile has one, and the wrapper. The tag of the names is `__rg_cpu_u<idx>_p<pid>`. | `cpu profile key` is computed up to twice for each mask, and both selections again. Each profile is written in a text of its own (`cg fresh`) and joined after (`cg after`). |
-| `cpu profile width` | 680 | Gives w when the selection chooses a variant for some operation; 1 when every operation runs its portable definition. Comment: such a profile gains nothing from wide turns. | |
-| `cpu wide operation fns` | 1430 | Writes the functions of the reached operations at the wide width; nothing when the width is 1. | |
-| `cpu unit wrapper` | 1670 | Writes the wrapper of an operation (`cpu wrapper`) or of a loop (`cpu loop wrapper`). | |
-| `cpu operation fns` | 1426 | Writes the function of each operation of a list. | |
-| `cpu wrapper` | 1490 | Writes `define internal i64 @<tag>_w(ptr %slots) noinline nounwind <attrs> {` and `%addr = alloca i64`, then the reads of the arguments, the call and the results. | |
-| `cpu wrapper args` | 1482 | For each parameter writes a `getelementptr` on `%slots` and a `load` of the slot, then `cpu wrapper arg`. Gives the argument texts and the state. | |
-| `cpu wrapper arg` | 1468 | A group: `@rg_cpu_open(v, n, lg)`, `inttoptr`, `load` of the vector with align 1. A table: `@rg_cpu_table(v, lg)` (`lg`: the element size of the table as a power of two) and `inttoptr`. A number: `@rg_cpu_int(v)`. Then goes on with `cpu wrapper args`. | Appends at the end. |
-| `cpu wrapper call` | 1463 | Writes the call of the function of the operation and goes on with `cpu wrapper results`. | |
-| `cpu wrapper results` | 1449 | For each group result: takes result i of the call as `cg last` (a `bitcast` to the same type when there is one result, `extractvalue` otherwise), calls `@rg_cpu_new(n, lg, ptr %addr)`, loads the address, and stores the vector with align 1. At the end writes `@rg_cpu_drop(ptr %slots, nargs)` and the return. Comment: each result becomes a new tensor; then the argument slots are given up. | With a result type that is not a group the wrapper ends without the `@rg_cpu_drop` call (third clause). |
-| `cpu wrapper end` | 1441 | One result: `ret i64 <value>`. Several: stores them in the slots, calls `@rg_cpu_tuple(ptr %slots, count)` and returns its value. Closes the function. | |
-| `cpu wrapper store` | 1435 | Stores each made value in slot i of `%slots`. | |
+| `cpu unit ir` | 1640 | Writes unit `idx`. For an operation: its reach, the feature sets at width 1, then `cpu unit sized`. For a loop: its reach, the feature sets at its width, then `cpu unit sized`. The errors left without a holder are held by the unit (`hold gen errors`). | For a loop, `cpu loop width` is computed twice. The names of the units and the number of each operation (`opix`, `name places`) come as parameters. |
+| `cpu unit sized` | 1584 | With more than 3 feature sets: the error "its variants name more than 3 sets of features". Otherwise puts the reached names in a set (`name set of`) and writes the profiles and then the choice. | Runs the masks three times: in `cpu unit profiles`, `cpu profile keys` and `cpu profile of masks`. At most 8 masks. |
+| `cpu profile keys` | 1570 | Gives the distinct profile keys, in the order of the masks that give them. | One `cpu profile key` for each mask. |
+| `cpu profile of masks` | 1576 | Gives, for each mask, the number of its profile. | One `cpu profile key` for each mask. Appends at the end. |
+| `cpu unit profiles` | 1467 | For each mask whose profile is new: writes the functions of the reached operations at width 1, the same at the wide width when the profile has one, and the wrapper. The tag of the names is `__rg_cpu_u<idx>_p<pid>`. | `cpu profile key` is computed up to twice for each mask, and both selections again. Each profile is written in a text of its own (`cg fresh`) and joined after (`cg after`). |
+| `cpu profile width` | 464 | Gives w when the selection chooses a variant for some operation; 1 when every operation runs its portable definition. Comment: such a profile gains nothing from wide turns. | |
+| `cpu wide operation fns` | 1215 | Writes the functions of the reached operations at the wide width; nothing when the width is 1. | |
+| `cpu unit wrapper` | 1455 | Writes the wrapper of an operation (`cpu wrapper`) or of a loop (`cpu loop wrapper`). | |
+| `cpu operation fns` | 1211 | Writes the function of each operation of a list. | |
+| `cpu wrapper` | 1275 | Writes `define internal i64 @<tag>_w(ptr %slots) noinline nounwind <attrs> {` and `%addr = alloca i64`, then the reads of the arguments, the call and the results. | |
+| `cpu wrapper args` | 1267 | For each parameter writes a `getelementptr` on `%slots` and a `load` of the slot, then `cpu wrapper arg`. Gives the argument texts and the state. | |
+| `cpu wrapper arg` | 1253 | A group: `@rg_cpu_open(v, n, lg)`, `inttoptr`, `load` of the vector with align 1. A table: `@rg_cpu_table(v, lg)` (`lg`: the element size of the table as a power of two) and `inttoptr`. A number: `@rg_cpu_int(v)`. Then goes on with `cpu wrapper args`. | Appends at the end. |
+| `cpu wrapper call` | 1248 | Writes the call of the function of the operation and goes on with `cpu wrapper results`. | |
+| `cpu wrapper results` | 1234 | For each group result: takes result i of the call as `cg last` (a `bitcast` to the same type when there is one result, `extractvalue` otherwise), calls `@rg_cpu_new(n, lg, ptr %addr)`, loads the address, and stores the vector with align 1. At the end writes `@rg_cpu_drop(ptr %slots, nargs)` and the return. Comment: each result becomes a new tensor; then the argument slots are given up. | With a result type that is not a group the wrapper ends without the `@rg_cpu_drop` call (third clause). |
+| `cpu wrapper end` | 1226 | One result: `ret i64 <value>`. Several: stores them in the slots, calls `@rg_cpu_tuple(ptr %slots, count)` and returns its value. Closes the function. | |
+| `cpu wrapper store` | 1220 | Stores each made value in slot i of `%slots`. | |
 
 ## The choice at start (lines 7015-7095)
 
@@ -1206,18 +1189,18 @@ A unit is an operation, or a loop over rows, that the compiled program can call.
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu flag word` | 1705 | Maps an LLVM feature to the word /proc/cpuinfo has for it: "sha" to "sha_ni", "pclmul" to "pclmulqdq", "sse4.1" to "sse4_1", "sse4.2" to "sse4_2", "sse3" to "pni"; any other word stays. | |
-| `cpu unit choice` | 1773 | Writes the global `@__rg_cpu_u<idx>_sel`, the flag texts, the function `_find` (the mask and its switch) and `@__rg_cpu_unit_<idx>(ptr %slots)`, which loads the global, calls `_find` and stores the result when it is 0, and switches to the wrapper of the profile. | The store of the selection is a plain load and store. |
-| `cpu flag globals` | 1720 | For each set of features, writes its words as private constants. | |
-| `cpu flag words` | 1713 | Writes one constant `@<u>_f<i>_<j>` for each word of a set: the word with a space before and after (" aes "), the text the runtime looks for. | |
-| `cpu mask code` | 1736 | Writes the mask: bit i is set when the processor has every word of set i. The name is `cg last`. | |
-| `cpu set code` | 1724 | Writes one call `@rg_cpu_has(address, length)` for each word of a set and the `and` of the answers. A set with no word: one call `@rg_cpu_variants()`. | Comment: a variant that names no instruction still asks whether variants are taken at all; `RIDGUN_CPU=2` says no (fuse.ll). |
-| `cpu mask switch` | 1753 | Ends `_find`: a `switch` on the mask and the blocks. | |
-| `cpu mask cases` | 1744 | Writes one case `i64 i, label %m<i>` for each mask. | Appends at the end. |
-| `cpu mask blocks` | 1748 | Writes one block `m<i>:` for each mask that returns the number of its profile plus 1 (0 means "not found yet"). | |
-| `cpu choice switch` | 1768 | Ends the unit function: a `switch` on `%p` with the default `%w0`, and the blocks. | |
-| `cpu choice cases` | 1758 | Writes one case `i64 i+1, label %w<i>` for each profile. | Appends at the end. |
-| `cpu choice blocks` | 1763 | Writes one block `w<i>:` for each profile: a call of `@<u>_p<i>_w(ptr %slots)` and the return of its value. | |
+| `cpu flag word` | 1490 | Maps an LLVM feature to the word /proc/cpuinfo has for it: "sha" to "sha_ni", "pclmul" to "pclmulqdq", "sse4.1" to "sse4_1", "sse4.2" to "sse4_2", "sse3" to "pni"; any other word stays. | |
+| `cpu unit choice` | 1558 | Writes the global `@__rg_cpu_u<idx>_sel`, the flag texts, the function `_find` (the mask and its switch) and `@__rg_cpu_unit_<idx>(ptr %slots)`, which loads the global, calls `_find` and stores the result when it is 0, and switches to the wrapper of the profile. | The store of the selection is a plain load and store. |
+| `cpu flag globals` | 1505 | For each set of features, writes its words as private constants. | |
+| `cpu flag words` | 1498 | Writes one constant `@<u>_f<i>_<j>` for each word of a set: the word with a space before and after (" aes "), the text the runtime looks for. | |
+| `cpu mask code` | 1521 | Writes the mask: bit i is set when the processor has every word of set i. The name is `cg last`. | |
+| `cpu set code` | 1509 | Writes one call `@rg_cpu_has(address, length)` for each word of a set and the `and` of the answers. A set with no word: one call `@rg_cpu_variants()`. | Comment: a variant that names no instruction still asks whether variants are taken at all; `RIDGUN_CPU=2` says no (fuse.ll). |
+| `cpu mask switch` | 1538 | Ends `_find`: a `switch` on the mask and the blocks. | |
+| `cpu mask cases` | 1529 | Writes one case `i64 i, label %m<i>` for each mask. | Appends at the end. |
+| `cpu mask blocks` | 1533 | Writes one block `m<i>:` for each mask that returns the number of its profile plus 1 (0 means "not found yet"). | |
+| `cpu choice switch` | 1553 | Ends the unit function: a `switch` on `%p` with the default `%w0`, and the blocks. | |
+| `cpu choice cases` | 1543 | Writes one case `i64 i+1, label %w<i>` for each profile. | Appends at the end. |
+| `cpu choice blocks` | 1548 | Writes one block `w<i>:` for each profile: a call of `@<u>_p<i>_w(ptr %slots)` and the return of its value. | |
 
 ## A loop over the rows of a tensor (ADR-0017 point 4) (lines 7096-7205)
 
@@ -1225,23 +1208,23 @@ A function that repeats itself with a count is one loop when its step is group c
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu loop guard count` | 1895 | For a function of one clause with exactly the two guards `k <= 0` and `True`: gives the name `k`. "" for any other shape. | |
-| `cpu loop base` | 1643 | Gives the expression of the first guard (the result); `EUnit` for another shape. | |
-| `cpu loop step` | 538 | Gives the expression of the second guard (the step); `EUnit` for another shape. | |
-| `cpu loop pats` | 525 | Gives the parameter names of the one clause; `[]` for another shape. | |
-| `cpu loop stmts` | 543 | Gives the statements of the step without the call that repeats. | Appends at the end. A step that is not a block (only the call) gives `[]`. |
-| `cpu loop next` | 530 | Gives the arguments of the call that repeats; `[]` when the step does not end in a call of the function. | |
-| `cpu last str` | 1899 | Gives the last text of a list; "" for an empty list. | |
-| `cpu last expr` | 1908 | Gives the last expression of a list; `EUnit` for an empty list. | |
-| `cpu counts down` | 1904 | True when an expression is `k - 1` for the name k. | |
-| `cpu loop calls` | 548 | Gives the processor operations the statements of a step and the next values call. | |
-| `cpu is loop` | 1917 | True when a function has the guard shape, is not an operation, is not a variant nor the marker of an operation (`is cpu part`, ADR-0046) and `cpu loop shape` is True. | Computes `cpu loop guard count` twice. |
-| `cpu loop shape` | 1913 | True when: every parameter has a name; the last one is the count and its type is "Int"; no parameter or result type is bad; the call that repeats gives one value for each parameter and the last is `k - 1`; and the step calls at least one processor operation. | Computes `cpu loop step` and `cpu loop next` three times each. |
-| `cpu loop names` | 1921 | Gives the names of the functions that are loops, in program order. | Appends at the end. One `cpu is loop` for each function of the program. |
-| `cpu unit names` | 1929 | Gives every unit of the program from the names of the operations: the operations, then the loops (`cpu loop names`, with the operations as a map, `name places`). | |
-| `cpu step stmts` | 1514 | Writes the statements of a step: binds the value of a `StmtLet` or `StmtMut`; writes a row write `:tensor-set-row:`; at the end gives the tuple of the next values. Any other statement gives the error "a statement that is not group code in the step of a loop over rows". | Threads CpuGen. |
-| `cpu step bound` | 1498 | Binds a name to the value just written and goes on with `cpu step stmts`. | |
-| `cpu step write` | 1501 | Writes a row write: with a number, a row check, `mul`, `getelementptr`, `store` of a group of the size of a row with align 1; with a `CvStep` (wide loop), a check of g rows and one `store` of `k * g` elements. Any other shape gives an error. | |
+| `cpu loop guard count` | 1678 | For a function of one clause with exactly the two guards `k <= 0` and `True`: gives the name `k`. "" for any other shape. | |
+| `cpu loop base` | 1428 | Gives the expression of the first guard (the result); `EUnit` for another shape. | |
+| `cpu loop step` | 324 | Gives the expression of the second guard (the step); `EUnit` for another shape. | |
+| `cpu loop pats` | 311 | Gives the parameter names of the one clause; `[]` for another shape. | |
+| `cpu loop stmts` | 329 | Gives the statements of the step without the call that repeats. | Appends at the end. A step that is not a block (only the call) gives `[]`. |
+| `cpu loop next` | 316 | Gives the arguments of the call that repeats; `[]` when the step does not end in a call of the function. | |
+| `cpu last str` | 1689 | Gives the last text of a list; "" for an empty list. | |
+| `cpu last expr` | 1698 | Gives the last expression of a list; `EUnit` for an empty list. | |
+| `cpu counts down` | 1694 | True when an expression is `k - 1` for the name k. | |
+| `cpu loop calls` | 334 | Gives the processor operations the statements of a step and the next values call. | |
+| `cpu is loop` | 1713 | True when a function has the guard shape, is not an operation, is not a variant nor the marker of an operation (`is cpu part`, ADR-0046) and `cpu loop shape` is True. | Computes `cpu loop guard count` twice. |
+| `cpu loop shape` | 1703 | True when: every parameter has a name; the last one is the count and its type is "Int"; no parameter or result type is bad; the call that repeats gives one value for each parameter and the last is `k - 1`; and the step calls at least one processor operation. | Computes `cpu loop step` and `cpu loop next` three times each. |
+| `cpu loop names` | 1717 | Gives the names of the functions that are loops, in program order. | Appends at the end. One `cpu is loop` for each function of the program. |
+| `cpu unit names` | 1725 | Gives every unit of the program from the names of the operations: the operations, then the loops (`cpu loop names`, with the operations as a map, `name places`). | |
+| `cpu step stmts` | 1299 | Writes the statements of a step: binds the value of a `StmtLet` or `StmtMut`; writes a row write `:tensor-set-row:`; at the end gives the tuple of the next values. Any other statement gives the error "a statement that is not group code in the step of a loop over rows". | Threads CpuGen. |
+| `cpu step bound` | 1283 | Binds a name to the value just written and goes on with `cpu step stmts`. | |
+| `cpu step write` | 1286 | Writes a row write: with a number, a row check, `mul`, `getelementptr`, `store` of a group of the size of a row with align 1; with a `CvStep` (wide loop), a check of g rows and one `store` of `k * g` elements. Any other shape gives an error. | |
 
 ## Several rows a turn (`by n`, ADR-0017 point 4) (lines 7206-7387)
 
@@ -1249,29 +1232,29 @@ A loop takes g rows a turn while g or more are left, and then one at a time, whe
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu loop moves` | 617 | Gives how each parameter moves at each turn: 0 stays, 1 one more, -1 the count, 99 anything else. | Appends at the end. |
-| `cpu loop move` | 596 | Gives the move of one parameter from its next value: the same name is 0, `p + 1` is 1, `p - 1` at the last position is -1, the rest 99. | |
-| `cpu loop can widen` | 1830 | True when `cpu wide moves fit` holds for the parameter types and their moves. | |
-| `cpu wide moves fit` | 1824 | True when every group parameter stays (move 0) and no other parameter has the move 99; False when the two lists have different lengths. | Comment: a group that goes round (the state of a hash) needs the row before it. Up to 1.0.83 a loop with any group parameter went one row at a time. |
-| `cpu largest by` | 1841 | Gives the largest `by n` among the x64 variants of a list of operations, starting from `best`. | |
-| `cpu largest by of` | 1834 | Gives the largest `by n` among the x64 variants of one operation. | Calls `cpu variant total` at each step. |
-| `cpu loop width` | 1847 | Gives the rows a loop takes a turn: 1 when it cannot be widened; the largest `by n` of its operations when that is 2 or 4; else 4. | Computes `cpu largest by` up to three times. |
-| `cpu loop wrapper` | 1658 | Writes the wrapper of a loop for one profile: `define internal i64 @<tag>_w(ptr %slots)`, the reads of the arguments, the wide part, the label `head:`, then the step written into a separate empty code text and joined by `cpu loop joined`. | The step is written apart because the phi lines of the head need the names of the next values first. |
-| `cpu loop wide part` | 1574 | With width 1: writes `br label %head`. Otherwise writes the step at the wide width into a separate code text, with no next values, and joins it with `cpu loop wide joined`. Comment: the values of the narrow loop start where the wide turns end (`%wph<i>`, from the block `wdone`). | |
-| `cpu wide binds` | 1525 | Binds the parameters for the wide part of width `g`: a table to `%tb<i>`; a group that stays to a group of `n * g` elements `%wg<i>` (written by `cpu wide groups`); a number that stays to `CvInt %wph<i>`; a number that goes up by 1 to `CvStep %wph<i> g`. The count is not bound. | |
-| `cpu wide groups` | 1547 | For each group parameter: writes `%wg<i>`, the group `%in<i>` once for each row of a wide turn (`shufflevector` with `cpu repeat indices`). | Written before the block `whead`. |
-| `cpu loop wide joined` | 1561 | When the wide step has errors: writes only the start values (the loop stays narrow) and drops those errors. Otherwise writes the groups that stay (`cpu wide groups`), the block `whead` with the phi lines, the test `%wgo = icmp sge i64 %wph<last>, g`, the block `wbody` with the step, the next values, and `wdone`. | The errors of a wide step are not reported: the loop silently runs one row at a time. |
-| `cpu wide starts` | 1536 | Without wide turns: writes `%wph<i> = add i64 %in<i>, 0` for each number parameter. | |
-| `cpu wide phis` | 1541 | Writes `%wph<i> = phi i64 [ %in<i>, %entry ], [ %wn<i>, %wbody ]` for each number parameter. | |
-| `cpu wide nexts` | 1553 | Writes `%wn<i> = add i64 %wph<i>, m * g` for each number parameter with its move m. | The count (move -1) goes down by g. |
-| `cpu loop args` | 1592 | For each parameter writes `%sp<i>` (the address of the slot) and `%sv<i>` (its value), then `cpu loop arg`. | |
-| `cpu loop arg` | 1582 | A group: `@rg_cpu_open` and a `load` into `%in<i>`. A table of rows: `%rows<i> = @rg_cpu_rows(v, k, lg)` and `%tb<i>` from `@rg_cpu_table(v, lg)`. A table of one dimension (k > 64): `%rows<i>` is 0 and `%tb<i>` from `@rg_cpu_table(v, lg)`. A number: `%in<i> = @rg_cpu_int(v)`. | |
-| `cpu loop binds` | 1599 | Binds the parameters for the narrow loop: a group and a number to `%ph<i>`, a table to `%tb<i>`. | |
-| `cpu loop joined` | 1648 | When the step gives one next value for each parameter: writes the phi lines of the head, the test `%stop = icmp sle i64 %ph<last>, 0`, the block `body` with the step, `br label %head`, the block `exit`, then the result expression and the end. Otherwise the error "the call that repeats gives one value for each parameter" and `unreachable`. | |
-| `cpu loop start block` | 1608 | Gives the block a start value comes from: `%wdone` when the loop has a wide part before, `%entry` otherwise. | |
-| `cpu loop phis` | 1613 | Writes one phi line `%ph<i>` for each group and number parameter. A group: from `%in<i>` and the block of `cpu loop start block`, and from the next value and `%body`. A number: from `%in<i>` and `%entry`, or after a wide part from `%wph<i>` and `%wdone`; and from the next value and `%body`. A table must go on as the same `%tb<i>`. A next value of another kind gives an error. | |
-| `cpu loop end` | 1639 | Takes the value of the result expression (one value or a tuple) and calls `cpu loop results`. | |
-| `cpu loop results` | 1624 | A group result becomes a new tensor (`@rg_cpu_new`, `load`, `inttoptr`, `store`). A table result is the tensor that came in: its slot value `%sv<i>` is the result and the slot is set to 0. Then `@rg_cpu_drop(ptr %slots, nargs)` and `cpu wrapper end`. A mismatch gives an error and `unreachable`. | Appends at the end. |
+| `cpu loop moves` | 401 | Gives how each parameter moves at each turn: 0 stays, 1 one more, -1 the count, 99 anything else. | Appends at the end. |
+| `cpu loop move` | 382 | Gives the move of one parameter from its next value: the same name is 0, `p + 1` is 1, `p - 1` at the last position is -1, the rest 99. | |
+| `cpu loop can widen` | 1613 | True when `cpu wide moves fit` holds for the parameter types and their moves. | |
+| `cpu wide moves fit` | 1607 | True when every group parameter stays (move 0) and no other parameter has the move 99; False when the two lists have different lengths. | Comment: a group that goes round (the state of a hash) needs the row before it. Up to 1.0.83 a loop with any group parameter went one row at a time. |
+| `cpu largest by` | 1624 | Gives the largest `by n` among the x64 variants of a list of operations, starting from `best`. | |
+| `cpu largest by of` | 1617 | Gives the largest `by n` among the x64 variants of one operation. | Calls `cpu variant total` at each step. |
+| `cpu loop width` | 1630 | Gives the rows a loop takes a turn: 1 when it cannot be widened; the largest `by n` of its operations when that is 2 or 4; else 4. | Computes `cpu largest by` up to three times. |
+| `cpu loop wrapper` | 1443 | Writes the wrapper of a loop for one profile: `define internal i64 @<tag>_w(ptr %slots)`, the reads of the arguments, the wide part, the label `head:`, then the step written into a separate empty code text and joined by `cpu loop joined`. | The step is written apart because the phi lines of the head need the names of the next values first. |
+| `cpu loop wide part` | 1359 | With width 1: writes `br label %head`. Otherwise writes the step at the wide width into a separate code text, with no next values, and joins it with `cpu loop wide joined`. Comment: the values of the narrow loop start where the wide turns end (`%wph<i>`, from the block `wdone`). | |
+| `cpu wide binds` | 1310 | Binds the parameters for the wide part of width `g`: a table to `%tb<i>`; a group that stays to a group of `n * g` elements `%wg<i>` (written by `cpu wide groups`); a number that stays to `CvInt %wph<i>`; a number that goes up by 1 to `CvStep %wph<i> g`. The count is not bound. | |
+| `cpu wide groups` | 1332 | For each group parameter: writes `%wg<i>`, the group `%in<i>` once for each row of a wide turn (`shufflevector` with `cpu repeat indices`). | Written before the block `whead`. |
+| `cpu loop wide joined` | 1346 | When the wide step has errors: writes only the start values (the loop stays narrow) and drops those errors. Otherwise writes the groups that stay (`cpu wide groups`), the block `whead` with the phi lines, the test `%wgo = icmp sge i64 %wph<last>, g`, the block `wbody` with the step, the next values, and `wdone`. | The errors of a wide step are not reported: the loop silently runs one row at a time. |
+| `cpu wide starts` | 1321 | Without wide turns: writes `%wph<i> = add i64 %in<i>, 0` for each number parameter. | |
+| `cpu wide phis` | 1326 | Writes `%wph<i> = phi i64 [ %in<i>, %entry ], [ %wn<i>, %wbody ]` for each number parameter. | |
+| `cpu wide nexts` | 1338 | Writes `%wn<i> = add i64 %wph<i>, m * g` for each number parameter with its move m. | The count (move -1) goes down by g. |
+| `cpu loop args` | 1377 | For each parameter writes `%sp<i>` (the address of the slot) and `%sv<i>` (its value), then `cpu loop arg`. | |
+| `cpu loop arg` | 1367 | A group: `@rg_cpu_open` and a `load` into `%in<i>`. A table of rows: `%rows<i> = @rg_cpu_rows(v, k, lg)` and `%tb<i>` from `@rg_cpu_table(v, lg)`. A table of one dimension (k > 64): `%rows<i>` is 0 and `%tb<i>` from `@rg_cpu_table(v, lg)`. A number: `%in<i> = @rg_cpu_int(v)`. | |
+| `cpu loop binds` | 1384 | Binds the parameters for the narrow loop: a group and a number to `%ph<i>`, a table to `%tb<i>`. | |
+| `cpu loop joined` | 1433 | When the step gives one next value for each parameter: writes the phi lines of the head, the test `%stop = icmp sle i64 %ph<last>, 0`, the block `body` with the step, `br label %head`, the block `exit`, then the result expression and the end. Otherwise the error "the call that repeats gives one value for each parameter" and `unreachable`. | |
+| `cpu loop start block` | 1393 | Gives the block a start value comes from: `%wdone` when the loop has a wide part before, `%entry` otherwise. | |
+| `cpu loop phis` | 1398 | Writes one phi line `%ph<i>` for each group and number parameter. A group: from `%in<i>` and the block of `cpu loop start block`, and from the next value and `%body`. A number: from `%in<i>` and `%entry`, or after a wide part from `%wph<i>` and `%wdone`; and from the next value and `%body`. A table must go on as the same `%tb<i>`. A next value of another kind gives an error. | |
+| `cpu loop end` | 1424 | Takes the value of the result expression (one value or a tuple) and calls `cpu loop results`. | |
+| `cpu loop results` | 1409 | A group result becomes a new tensor (`@rg_cpu_new`, `load`, `inttoptr`, `store`). A table result is the tensor that came in: its slot value `%sv<i>` is the result and the slot is set to 0. Then `@rg_cpu_drop(ptr %slots, nargs)` and `cpu wrapper end`. A mismatch gives an error and `unreachable`. | Appends at the end. |
 
 ## The whole program (lines 7388-7412)
 
@@ -1279,31 +1262,31 @@ The entry points: the IR text and the errors of the processor operations of a pr
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `cpu all units` | 1876 | Writes each unit from `idx` to `total - 1` with `cpu unit ir`, each in a text of its own (`cpu all units next`); at the end joins the texts of `parts` once. | Comment: a line added to a text that has two holders copies the text, so one text for the whole program cost the square of its length. |
-| `cpu all units next` | 555 | Keeps the text of the unit just written in `parts` and goes on with `cpu all units` for the next unit, with an empty text (`cg fresh`). | `parts :: [text]`. |
-| `cpu program gen` | 1934 | Gives the code of every unit of the program (`cpu program gen units` with the functions by name, `cpu fn map`, the number of each operation, `name places`, and `cpu unit names`); a new empty state when the program has no operation. | Called once for a build of an executable (`build native target after check`); its result gives the errors (`gen build errors`) and the text (`cpu gen ir`). `ops build errors` calls it for the errors only (the path of a shared library, and `ridgunc check`). |
-| `cpu program gen units` | 1881 | Writes all the units from a new state (`cpu all units` from 0, with no part). | |
-| `cpu gen ir` | 8033 | Gives the LLVM IR of the processor operations of a program from what `cpu program gen` gave (`cpu units text`); "" when the program has no operation. | |
-| `cpu units text` | 8027 | Gives the full text: the `declare` lines of the runtime functions (`rg_cpu_has`, `rg_cpu_variants`, `rg_cpu_rows`, `rg_cpu_check`, `rg_cpu_open`, `rg_cpu_table` with two `i64`, `rg_cpu_new`, `rg_cpu_int`, `rg_cpu_drop`, `rg_cpu_tuple`), the collected declarations, and the code. | |
+| `cpu all units` | 1659 | Writes each unit from `idx` to `total - 1` with `cpu unit ir`, each in a text of its own (`cpu all units next`); at the end joins the texts of `parts` once. | Comment: a line added to a text that has two holders copies the text, so one text for the whole program cost the square of its length. |
+| `cpu all units next` | 341 | Keeps the text of the unit just written in `parts` and goes on with `cpu all units` for the next unit, with an empty text (`cg fresh`). | `parts :: [text]`. |
+| `cpu program gen` | 1730 | Gives the code of every unit of the program (`cpu program gen units` with the functions by name, `cpu fn map`, the number of each operation, `name places`, and `cpu unit names`); a new empty state when the program has no operation. | Called once for a build of an executable (`build native target after check`); its result gives the errors (`gen build errors`) and the text (`cpu gen ir`). `ops build errors` calls it for the errors only (the path of a shared library, and `ridgunc check`). |
+| `cpu program gen units` | 1664 | Writes all the units from a new state (`cpu all units` from 0, with no part). | |
+| `cpu gen ir` | 1889 | Gives the LLVM IR of the processor operations of a program from what `cpu program gen` gave (`cpu units text`); "" when the program has no operation. | |
+| `cpu units text` | 1883 | Gives the full text: the `declare` lines of the runtime functions (`rg_cpu_has`, `rg_cpu_variants`, `rg_cpu_rows`, `rg_cpu_check`, `rg_cpu_open`, `rg_cpu_table` with two `i64`, `rg_cpu_new`, `rg_cpu_int`, `rg_cpu_drop`, `rg_cpu_tuple`), the collected declarations, and the code. | |
 
 
 ## The copy of a value of a union (ADR-0039, 1.1.46)
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `member variants` | 447 | The variants of a member of a union: those of its type, or its fields for a record. `copy variant cases` copies a member by them, and `copy variant types` gives the member as a part (a union holds a `mut` field when a member does). | One search of the map of the types by whole name (`RCopyTypes`); up to 1.1.50 a walk of the list of the types. A member has no type parameters, so its variants are copied as written. |
+| `member variants` | 423 | The variants of a member of a union: those of its type, or its fields for a record. `copy variant cases` copies a member by them, and `copy variant types` gives the member as a part (a union holds a `mut` field when a member does). | One search of the map of the types by whole name (`RCopyTypes`); up to 1.1.50 a walk of the list of the types. A member has no type parameters, so its variants are copied as written. |
 
 ## Errors found while the code is made (FINDINGS A146, ADR-0035, 1.1.48)
 The checks of `arch ::` and `idem ::`, the errors of writing the code of the processor operations and the built-ins a target does not have are found after the types, on the program without places. Each is held by the function it is about (`TypeError holder msg`) and is said by `build errors text` (typecheck.ridgun) at the place of that function's declaration, as an error of the meaning (ADR-0035 rules 3 and 5). Up to 1.1.47 they were texts without a place: "[processor operation 'twice': ...]".
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `hold gen errors` | 627 | The errors not yet held by a function are held by `h`. | One walk of the errors, which are few. |
-| `held by` | 630 | An error held by no function (`""`) is held by `h`; any other stays. Up to 1.1.62 it had a second clause `held by _ e = e` after the one that took every value, never reached (FINDINGS A174, found by FR-COMP-046 point 5). |  |
-| `cpu fn def name` | 1423 | The name of a function definition. |  |
-| `net on wasm message` | 7992 | The text of a `net` call on wasm32: the built-in and the target. The function is the holder of the error (up to 1.1.47 the text named it, `(in the function '__rg_lambda_0')` for a lambda). |  |
-| `net calls in code` | 7995 | The texts of the `net` calls of one lowered function, each once (`add new error`). | One walk of the code. |
-| `net calls in fns` | 8002 | The errors of the `net` calls of every lowered function, each held by the function (a lambda by the function that holds it, `build errors text`). |  |
-| `wasm builtin errors` | 8006 | The errors of the built-ins wasm32 does not have: the `net` calls. |  |
-| `target builtin errors` | 8013 | The errors of the built-ins a target does not have: those of wasm32, none for the others. |  |
+| `hold gen errors` | 411 | The errors not yet held by a function are held by `h`. | One walk of the errors, which are few. |
+| `held by` | 414 | An error held by no function (`""`) is held by `h`; any other stays. Up to 1.1.62 it had a second clause `held by _ e = e` after the one that took every value, never reached (FINDINGS A174, found by FR-COMP-046 point 5). |  |
+| `cpu fn def name` | 1208 | The name of a function definition. |  |
+| `net on wasm message` | 1858 | The text of a `net` call on wasm32: the built-in and the target. The function is the holder of the error (up to 1.1.47 the text named it, `(in the function '__rg_lambda_0')` for a lambda). |  |
+| `net calls in code` | 1861 | The texts of the `net` calls of one lowered function, each once (`add new error`). | One walk of the code. |
+| `net calls in fns` | 1868 | The errors of the `net` calls of every lowered function, each held by the function (a lambda by the function that holds it, `build errors text`). |  |
+| `wasm builtin errors` | 1872 | The errors of the built-ins wasm32 does not have: the `net` calls. |  |
+| `target builtin errors` | 1878 | The errors of the built-ins a target does not have: those of wasm32, none for the others. |  |
 
 Functions documented: 952
