@@ -6,6 +6,8 @@
 #   - one function with a long block: N and 2N statements, each binds a name from the one before;
 #   - many record fields: N and 2N fields, four to a record, every name different;
 #   - one function with a block of 800 and 1600 calls, each binding a name, all added at the end.
+#   - one `::` chain of N and 2N parts, and one call nested N and 2N deep, each giving its list to
+#     the next: the moves of OPT-023 walk each once.
 # For the first two the phase "lower to native code" of the second program takes at most 3 times
 # the first (twice the work, with room for noise); for the third, at most 2.5 times plus 60 ms,
 # and its build stays under 1 GB of peak resident memory. Each program prints the right value.
@@ -49,6 +51,39 @@ gen_fields() {
     print "fn :: main => ()"
     print "      main ="
     print "        echo (r" t "_c (Rec" t " 1 2 3 4))"
+  }' > "$2"
+}
+
+# gen_chain <n> <file>: build makes xs :: [k + 0] :: ... :: [k + n - 1]; main prints its length
+gen_chain() {
+  awk -v n="$1" 'BEGIN {
+    print "fn :: build Int => [Int]"
+    print "      build k ="
+    print "        xs = [k]"
+    line = "        xs"
+    for (i = 0; i < n; i++) line = line " :: [k + " i "]"
+    print line
+    print ""
+    print "fn :: main => ()"
+    print "      main =  echo (list len (build 1))"
+  }' > "$2"
+}
+
+# gen_nest <n> <file>: grow (grow (... (grow xs))) n deep, each adding one item; main prints the length
+gen_nest() {
+  awk -v n="$1" 'BEGIN {
+    print "fn :: grow [Int] => [Int]"
+    print "      grow xs =  xs :: [1]"
+    print ""
+    print "fn :: build Int => [Int]"
+    print "      build k ="
+    print "        xs = [k]"
+    line = "xs"
+    for (i = 0; i < n; i++) line = "grow (" line ")"
+    print "        " line
+    print ""
+    print "fn :: main => ()"
+    print "      main =  echo (list len (build 1))"
   }' > "$2"
 }
 
@@ -138,6 +173,12 @@ else
   failed=1
 fi
 
+# In 1.1.68.32 and 1.1.68.33 the moves counted the arguments of a call again for every call around
+# it: a call nested 4000 deep lowered in 2205 ms against 602 ms for 2000 (66 and 58 ms with
+# 1.1.68.31), which a bound of 3 times plus 300 ms lets pass at 1000 and 2000 (FINDINGS B38).
+shape "a chain of ::" gen_chain 2000 4001
+shape "a call nested deep" gen_nest 2000 4001 2 5 100
+
 cd /
-[ "$failed" -eq 0 ] && echo "the lowering time grows with the size of the block, with the number of fields and with the calls of a block"
+[ "$failed" -eq 0 ] && echo "the lowering time grows with the size of the block, with the number of fields, with the calls of a block and with the depth of a chain"
 exit "$failed"

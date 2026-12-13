@@ -1,0 +1,59 @@
+-- @tests TS-COMP-011
+-- aspect: result, neighbours
+-- case: a name given to a call nested inside another call, inside a tuple or inside a `::` chain, and mentioned again further out in the same expression, keeps its value for that later mention: the moves count each mention once, from the end of the clause to its start, and a parent goes on from the count its child gives. A name mentioned in a branch of a guard inside another guard, and again after both, keeps its value; so does a name given to the values of `|| e -> name` lines and read again in the body after them
+-- source: docs/compiler/FINDINGS.md B38 (1.1.68.34: one walk, each step giving its count to its parent)
+-- expect-output:
+--   [1, 2, 9, 9] [1, 2]
+--   ([1, 2, 9], [1, 2])
+--   [1, 2, 1, 2, 9]
+--   [1, 2, 9, 1, 2]
+--   [1, 2, 9] 2
+--   ([1, 2, 7], [1, 2])
+--   ([1, 2, 8], [1, 2])
+--   ([1, 2, 9], [1, 2, 5], [1, 2])
+--   [1, 2, 5, 1, 2, 9]
+
+fn :: grow [Int] => [Int]
+      grow items =  items :: [9]
+
+fn :: pair [Int] [Int] => [Int] [Int]
+      pair a b =  (a, b)
+
+fn :: nested in guards [Int] Int => [Int] [Int]
+      nested in guards xs n =
+        ys =
+          | n > 0 =>
+            | n > 5 => xs :: [7]
+            | otherwise => xs :: [8]
+          | otherwise => xs
+        (ys, xs)
+
+fn :: bound by pipes [Int] => [Int] [Int] [Int]
+      bound by pipes xs =
+        || grow xs      -> ys
+        || xs :: [5]    -> zs
+        (ys, zs, xs)
+
+fn :: bound then given [Int] => [Int]
+      bound then given xs =
+        || grow xs -> ys
+        (xs :: [5]) :: ys
+
+fn :: main => ()
+      main =
+        a = [1, 2]
+        echo (grow (grow a)) a
+        b = [1, 2]
+        echo (pair (grow b) b)
+        c = [1, 2]
+        echo (c :: (grow c))
+        d = [1, 2]
+        echo ((grow d) :: d)
+        e = [1, 2]
+        echo (grow e) (list len e)
+        r1 = nested in guards [1, 2] 6
+        echo r1
+        r2 = nested in guards [1, 2] 3
+        echo r2
+        echo (bound by pipes [1, 2])
+        echo (bound then given [1, 2])

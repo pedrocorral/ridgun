@@ -1703,7 +1703,7 @@ fn :: prim type tag id String       => Int
 -- The order is the one the lowering follows: the statements of a block one after the other, a
 -- condition before its branch (the conditions after it do not run when the branch does), the
 -- computed arguments of a call left to right with its plain locals in their place or after them
--- (`move args back`), then the callee and the locals a borrowing callee reads in place
+-- (`move computed back`, `move plain`), then the callee and the locals a borrowing callee reads in place
 -- (`NPeekSlot`) while it runs, the left operand of `::` before the right one.
 type RMoveAt = MoveAt (KeyMap String Bool) (KeyMap String Bool) (KeyMap String Int)
 
@@ -1740,27 +1740,49 @@ fn :: move callee mask String Int RMoveAt RFnFacts => Int
         | (fact arity fam f) > n => 0
         | otherwise => -1
 
-fn :: move own RExpr RMoveAt RFnFacts => RExpr
+-- One walk from the end of a clause to its start. Each step gives the expression with its moves and
+-- the count it was given with the mentions of that expression added, so a parent goes on from what
+-- its child gives and no expression is counted twice: the walk costs the size of the clause.
+
+-- A mention that takes the value: the name itself gives it away, or the moves inside the expression.
+fn :: move own RExpr RMoveAt RFnFacts => RExpr RMoveAt
       move own e at fam =  e ->
-        | EVar u and move gives u at => EForm FMove [EVar u]
+        | EVar u and move gives u at => (EForm FMove [EVar u], move note at u)
         | otherwise => move expr e at fam
 
--- The arguments of a call or the items of a tuple, the last first. The computed ones are made left
--- to right. One that is a plain local is read in its place, or after the others when it is a
--- parameter a later argument reads (a self tail call defers it, `tco deferred vars`): so a plain
--- local moves only when no other argument names it (`all` counts every argument once), and a
--- computed argument sees as after it the computed ones on its right and every plain local of the
--- call (`at`). A local in a borrowed position is read in place while the call runs: it stays.
-fn :: move args back [RExpr] Int Int RMoveAt RMoveAt RFnFacts => [RExpr] RMoveAt
-      move args back [] _ _ at _ _ =  ([], at)
-      move args back (a:as) mask i at all fam =
-        rest, at_rest = move args back as mask (i + 1) at all fam
+fn :: move note RMoveAt String => RMoveAt
+      move note (MoveAt c l after) u =  MoveAt c l (move bump after u)
+
+fn :: move unnote RMoveAt [RExpr] => RMoveAt
+      move unnote at [] =  at
+      move unnote (MoveAt c l after) ((EVar u):es) =  move unnote (MoveAt c l (str int map insert after u ((str int map lookup after u) - 1))) es
+      move unnote at (_:es) =  move unnote at es
+
+-- The computed arguments of a call or items of a tuple, the last first: each sees the plain locals
+-- of the call (read in their place, or after the others when a self tail call defers them, `tco
+-- deferred vars`) and the computed ones on its right. A plain local is left as it is here; its move
+-- is chosen when the whole call is counted (`move plain`).
+fn :: move computed back [RExpr] RMoveAt RFnFacts => [RExpr] RMoveAt
+      move computed back [] at _ =  ([], at)
+      move computed back (a:as) at fam =
+        rest, at_rest = move computed back as at fam
+        a ->
+          | EVar _ => ([a] :: rest, at_rest)
+          | otherwise =>
+            moved, at_a = move own a at_rest fam
+            ([moved] :: rest, at_a)
+
+-- A plain local moves when it is a candidate the whole call names once (`all`: what follows the
+-- call, the callee, the locals a borrowing callee reads, every argument): no other argument names
+-- it and nothing after reads it. One in a borrowed position is read in place while the call runs.
+fn :: move plain [RExpr] Int Int RMoveAt RMoveAt => [RExpr]
+      move plain [] _ _ _ _ =  []
+      move plain (a:as) mask i at all =
         moved =  a ->
           | EVar u and borrow bit mask i and name set has (move locals at) u => EVar u
           | EVar u and move alone gives u all => EForm FMove [EVar u]
-          | EVar u => EVar u
-          | otherwise => move own a at_rest fam
-        ([moved] :: rest, move after at_rest [a])
+          | otherwise => a
+        [moved] :: (move plain as mask (i + 1) at all)
 
 -- True when the name is a candidate mentioned once in what the count holds: the mention in hand.
 fn :: move alone gives String RMoveAt => Bool
@@ -1769,34 +1791,49 @@ fn :: move alone gives String RMoveAt => Bool
 fn :: move plain args [RExpr] => [RExpr]
       move plain args args =  args filter (| EVar _ => True | otherwise => False)
 
--- The arguments of a call, then the callee and the locals a borrowing callee reads in place, which
--- are read while the call runs.
-fn :: move items [RExpr] Int RMoveAt RFnFacts => [RExpr]
-      move items args mask at fam =
-        moved, _ = move args back args mask 0 (move after at (move plain args args)) (move after at args) fam
-        moved
+-- The arguments of a call or the items of a tuple, given what is read with them (`with`: the
+-- callee and the locals a borrowing callee reads); the count it gives holds the arguments, the
+-- items read with them left out.
+fn :: move items [RExpr] Int [RExpr] RMoveAt RFnFacts => [RExpr] RMoveAt
+      move items args mask with at fam =
+        computed, all = move computed back args (move after at (with :: (move plain args args))) fam
+        (move plain computed mask 0 at all, move unnote all with)
 
-fn :: move call args String [RExpr] Int RMoveAt RFnFacts => [RExpr]
-      move call args f args mask at fam =  move items args mask (move after at ([EVar f] :: (borrow peeked args args mask (move locals at) 0 []))) fam
+fn :: move call args String [RExpr] Int RMoveAt RFnFacts => [RExpr] RMoveAt
+      move call args f args mask at fam =  move items args mask (borrow peeked args args mask (move locals at) 0 []) (move note at f) fam
 
 -- The mentions that take the value: an argument a callee keeps (a function of the program, a
 -- constructor, a function value), a part of a tuple, an operand of `::`, at any depth through those
--- forms.
-fn :: move expr RExpr RMoveAt RFnFacts => RExpr
-      move expr (EForm (FFuse code) leaves) at _ =  EForm (FFuse code) (move fuse leaves leaves (move after at leaves) [])
-      move expr (EForm (FTupleTaken n) (e:[])) at fam =  EForm (FTupleTaken n) [move expr e at fam]
+-- forms. What takes nothing is counted as it is.
+fn :: move expr RExpr RMoveAt RFnFacts => RExpr RMoveAt
+      move expr (EForm (FFuse code) leaves) at _ =
+        seen = move after at leaves
+        (EForm (FFuse code) (move fuse leaves leaves seen []), seen)
+      move expr (EForm (FTupleTaken n) (e:[])) at fam =
+        moved, at_e = move expr e at fam
+        (EForm (FTupleTaken n) [moved], at_e)
       -- a block or a guard that gives a value runs whole before what follows it
       move expr (EBlock stmts) at fam =  move body (EBlock stmts) at fam
       move expr (EGuard gs) at fam =  move body (EGuard gs) at fam
       -- an application of a value (`lower chain`): the value, then the arguments, all kept by the call
-      move expr (EForm FChain items) at fam =  EForm FChain (move items items 0 at fam)
+      move expr (EForm FChain items) at fam =
+        moved, at_items = move items items 0 [] at fam
+        (EForm FChain moved, at_items)
       move expr (ECall f args) at fam =
         mask = move callee mask f (list len args) at fam
-        | mask < 0 => ECall f args
-        | otherwise => ECall f (move call args f args mask at fam)
-      move expr (EBin OpConcat l r) at fam =  EBin OpConcat (move own l (move after at [r]) fam) (move own r at fam)
-      move expr (ETuple elems) at fam =  ETuple (move items elems 0 at fam)
-      move expr e _ _ =  e
+        | mask < 0 => (ECall f args, move after at [ECall f args])
+        | otherwise =>
+          moved, at_args = move call args f args mask at fam
+          (ECall f moved, at_args)
+      -- `::` makes its left operand before its right one
+      move expr (EBin OpConcat l r) at fam =
+        moved_r, at_r = move own r at fam
+        moved_l, at_l = move own l at_r fam
+        (EBin OpConcat moved_l moved_r, at_l)
+      move expr (ETuple elems) at fam =
+        moved, at_elems = move items elems 0 [] at fam
+        (ETuple moved, at_elems)
+      move expr e at _ =  (e, move after at [e])
 
 fn :: move bump (KeyMap String Int) String => KeyMap String Int
       move bump m n =  str int map insert m n (1 + (non neg int (str int map lookup m n)))
@@ -1893,28 +1930,45 @@ fn :: move bound once [String] (KeyMap String Int) (KeyMap String Bool) => KeyMa
 -- value away there (`move own`), as an operand of `::` does. `ys = xs`, `mut ys = xs`, the binds
 -- of an inlined call (`:inl-grow:xs = xs`) and the tuple of `ys, j = grow xs k` cloned `xs`, the
 -- list had two holders, and `ys :: [k]` copied it every step: the square of the length.
-fn :: move stmt RStmt RMoveAt RFnFacts => RStmt
-      move stmt (StmtMut v e) at fam =  StmtMut v (move own e at fam)
-      move stmt (StmtLet v e) at fam =  StmtLet v (move own e at fam)
-      move stmt s _ _ =  s
+fn :: move stmt RStmt RMoveAt RFnFacts => RStmt RMoveAt
+      move stmt (StmtMut v e) at fam =
+        moved, at_e = move own e at fam
+        (StmtMut v moved, at_e)
+      move stmt (StmtLet v e) at fam =
+        moved, at_e = move own e at fam
+        (StmtLet v moved, at_e)
+      move stmt s at _ =  (s, move after at (stmt kids [s] []))
 
 -- The statements of a block, the last first: each sees the mentions of the statements after it.
 fn :: move stmts back [RStmt] RMoveAt RFnFacts => [RStmt] RMoveAt
       move stmts back [] at _ =  ([], at)
-      move stmts back ((StmtExpr e):[]) at fam =  ([StmtExpr (move body e at fam)], move after at [e])
+      move stmts back ((StmtExpr e):[]) at fam =
+        moved, at_e = move body e at fam
+        ([StmtExpr moved], at_e)
       move stmts back (st:ss) at fam =
         rest, at_rest = move stmts back ss at fam
-        ([move stmt st at_rest fam] :: rest, move after at_rest (stmt kids [st] []))
+        moved, at_st = move stmt st at_rest fam
+        ([moved] :: rest, at_st)
 
 -- A body: the statements of a block in order, the branch of each guard after its condition, the
--- body of a `where` before its bindings are read.
-fn :: move body RExpr RMoveAt RFnFacts => RExpr
+-- body after its `|| e -> name` lines before the values of those lines are read. The branches of a guard are taken one at a time,
+-- each with what follows the guard. The count a guard gives is that of its whole text, taken at the
+-- guard, so a mention is counted once for each guard around it.
+fn :: move body RExpr RMoveAt RFnFacts => RExpr RMoveAt
       move body (EBlock stmts) at fam =
-        moved, _ = move stmts back stmts at fam
-        EBlock moved
-      move body (EGuard gs) at fam =  EGuard (gs map (| GuardBranch c b => GuardBranch c (move body b at fam)))
-      move body (EWhere b binds) at fam =  EWhere (move body b (move after at (binds map (| WhereBind e _ _ => e))) fam) binds
+        moved, at_stmts = move stmts back stmts at fam
+        (EBlock moved, at_stmts)
+      move body (EGuard gs) at fam =  (EGuard (gs map (| GuardBranch c b => GuardBranch c (move branch b at fam))), move after at [EGuard gs])
+      move body (EWhere b binds) at fam =
+        moved, at_b = move body b (move after at (binds map (| WhereBind e _ _ => e))) fam
+        (EWhere moved binds, at_b)
       move body e at fam =  move expr e at fam
+
+-- The body of one branch, with what follows the guard.
+fn :: move branch RExpr RMoveAt RFnFacts => RExpr
+      move branch b at fam =
+        moved, _ = move body b at fam
+        moved
 
 fn :: move last case RFnCase String RFnFacts => RFnCase
       move last case (FnCase pats guards body) name fam =
@@ -1925,7 +1979,7 @@ fn :: move last case RFnCase String RFnFacts => RFnCase
         cands = (lets :: (move owned params pats 0 mask [])) :: (move part names pats [])
         locals = name set of (lets :: (collect pat list vars pats [])) MapEmpty
         at = MoveAt (move bound once cands binders MapEmpty) locals MapEmpty
-        FnCase pats (guards map (| GuardBranch c b => GuardBranch c (move body b at fam))) (move body body at fam)
+        FnCase pats (guards map (| GuardBranch c b => GuardBranch c (move branch b at fam))) (move branch body at fam)
 
 -- ── Tensor element access by element kind (FR-COMP-020) ──────
 -- The type checker reports the element kind of each tensor variable

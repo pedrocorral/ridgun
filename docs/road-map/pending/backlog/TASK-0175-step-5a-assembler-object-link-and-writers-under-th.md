@@ -4,7 +4,7 @@ title: Step 5a: assembler, object, link and writers under the old encoders
 status: pending             # pending | going-on | blocked | completed
 created: 2026-12-13
 completed:
-requirements: [FR-COMP-004, FR-COMP-026]
+requirements: [FR-COMP-004, FR-COMP-026, FR-COMP-047]
 tests: []                   # TS-* to automate
 security: []                # VUL-* to address
 context_files: [docs/compiler/design/STONE.md, docs/compiler/design/07-back.md, docs/compiler/design/08-migration.md, docs/compiler/design/14-compose-back.md, src/main/ridgun/lib/back/out/elf64.ridgun]
@@ -26,6 +26,7 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 - [ ] The comparison run: the same bytes for every test program on each target kept
 ## Progress log (append-only, newest last)
 - 2026-12-13: created from docs/compiler/design/08-migration.md (ADR-0047), at the owner's request; it starts after TASK-0169, TASK-0170.
+- 2026-12-13: the tables of labels as maps, with a fault for a miss, asked by a review, come here (ASSUMPTIONS A9).
 ## Files changed (keep current)
 -
 ## Verification performed (command → result, newest last)
@@ -38,6 +39,8 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 - [ ] Closed when: Every target in the table writes its file through `asm`, `object`, `link` and its writer, byte for byte as before.
 - [ ] Every new or moved function has its test at its stage (values in, values out)
 - [ ] The compiler built by itself builds itself to the same bytes (fixed point)
+- [ ] Labels and functions are found in tables by number made once (no list searched per jump or call); a label or symbol not in its table is an internal error with stage and place, never an address; `lookup label offset` and `AnyLabelAt` are absent (grep) (docs/compiler/ASSUMPTIONS.md A9)
+- [ ] FR-COMP-047 points 11 to 13 for the assembler: a program of 10 000 and of 20 000 functions, each calling the next, built for the pure x86-64 path; the second takes at most 2.5 times the time and memory of the first
 - [ ] The gate is green, apart from the faults open before the task (FINDINGS), each named
 - [ ] No ratchet of 01 §9 went up; the lines of the ratchets lowered where a count fell
 - [ ] Installed (bin/ridgunc), committed (+0.0.0.1), docs/compiler/*.md say what is true
