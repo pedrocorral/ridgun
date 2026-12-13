@@ -8,7 +8,7 @@ requirements: [FR-COMP-041]
 tests: []                   # TS-* to automate
 security: []                # VUL-* to address
 context_files: [docs/compiler/design/STONE.md, docs/compiler/design/02-architecture.md, docs/compiler/design/08-migration.md, src/main/ridgun/lib/common/diag.ridgun, src/main/ridgun/lib/front/meaning/resolve.ridgun, src/main/ridgun/lib/front/meaning/modules.ridgun, src/main/ridgun/lib/middle/lower/compiler.ridgun, src/main/ridgun/ridgunc/main.ridgun]
-scope: [src/main/ridgun/lib/front/, src/main/ridgun/lib/middle/, src/main/ridgun/lib/driver/, src/main/ridgun/ridgunc/main.ridgun]
+scope: [src/main/ridgun/lib/front/, src/main/ridgun/lib/middle/, src/main/ridgun/lib/back/, src/main/ridgun/lib/driver/, src/main/ridgun/ridgunc/main.ridgun]
 after: [TASK-0168, TASK-0167]
 owner:                      # the seat that holds it (agent-001 ...), signed by aix task start
 claimed:
@@ -20,7 +20,7 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 ## Goal (one sentence)
 No stage prints or exits: each gives its result and a list of `Diag`; `driver/report` sorts them by file and place, prints them once and decides the exit code (02, the driver, points 2 and 3).
 ## Plan
-- [ ] Inventory: each `echo` and `sys exit` left in `front/`, `middle/`, `common/timing`, `tools/structure`, with the function that holds it
+- [ ] Inventory: each call of an I/O built-in left outside `driver/` (`sh tests/runtime/run-ratchets.sh` counts 52 after TASK-0167): `front/`, `middle/`, `common/timing`, `tools/structure`, and the refusals inside `back/` that TASK-0167 left because they need `Diag` or `ice` (`arm64 too far`, `arm64 too many slots`, `arm64 checked`, `unsigned target error`, `wasm bad runtime`, `wasm rt call`, `x86 flat placed`, `back end fault`, `lookup label offset`, `patch ud2 fail`)
 - [ ] The errors the stages give today (`RTypeError`, `RError`) are written as `Diag` by one function each, at the edge, until the stages give `Diag` themselves (steps 2 and 3)
 - [ ] `--timings` and the dumps go to the driver: a stage does not read the clock
 - [ ] One file at a time, a commit each; the cases of errors say whether a message moved or changed

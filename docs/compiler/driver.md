@@ -1,0 +1,109 @@
+# driver/: the commands that build
+
+Source: `src/main/ridgun/lib/driver/` (08 step 0, TASK-0167, 1.1.68.23). Four files, one job each
+(02, the table of folders): `pipeline` (the commands), `cache` (the kept executables), `jobs` (the
+outside tools), `cli` (what a build is asked from the environment). `ridgunc/main.ridgun` calls the
+entries of `pipeline`.
+
+## Why the driver, and why now
+01 S2: no stage does input or output, reads the clock or the environment; only `driver/` does. Up to
+1.1.68.22 the composition of the build lived in `cpuops.ridgun` and `compiler.ridgun`, the run of the
+LLVM tools in `llvm.ridgun`, the writing of a bundle in `emit.ridgun` and of an executable in
+`elf64.ridgun`; `x86_64.ridgun` and `llvm.ridgun` read `RIDGUN_RUNTIME`, `RIDGUN_KEEP_IR` and
+`RIDGUN_ONE_FILE` where they wrote code. A stage that reads the environment gives two programs for one
+source (01 S3). Now the environment is read once (`build options`) and reaches the back end as
+values: the LLVM back end gives its IR as a value (`RLlvmIr`, `llvm.md`) and the x86-64 encoder takes
+the choice of runtime as a parameter (`emit x8664 elf`).
+
+Decided against: a global option the back end asks (it is the environment again under another name);
+keeping the tool runs in `llvm.ridgun` until step 5 (the I/O ratchet would count them as a stage's,
+and step 5 replaces the script anyway: moving it now costs a move, not a rewrite).
+
+What this step leaves for others:
+- 0.2b (TASK-0169): the refusals inside the stages (the ARM64 limits, `arm64 checked`, `unsigned
+  target error`, the wasm runtime checks, the internal errors of `elf64` and `pe64`) still print and
+  exit; they become `Diag` and `ice`, which need `common/diag` (0.4, TASK-0168).
+- step 5 (TASK-0176): the build script becomes tool records run without a shell, and the parts of
+  ADR-0015 become chunks of the call graph kept by the driver (07).
+
+## pipeline
+| Function | What it does | Notes |
+|---|---|---|
+| `build native executable` | `build native target executable` for `x86_64-linux`. | `ridgunc run` and `ridgunc build` call it. The twin `build native fast executable` is gone (law 7). |
+| `build native target executable` | Reads the options once (`build options`), loads the program, and builds it through the cache (`build native target keyed`). | The entry of `build --target`. |
+| `exe cache path` | The file of the cache for this build, or "" when the options keep none. Reads the bytes of the compiler (`/proc/self/exe`) only when there is a folder. | |
+| `build native target keyed` | A copy from the cache, when it has the file; else the build, kept when it gives 0. | |
+| `build native target loaded` | No files: an error. Else reads and checks the files, with the time of each phase. | |
+| `build native target after check` | No functions, or no `main`: an error. Else lowers the program and writes the code of the processor operations once. With type errors: prints them. | |
+| `has main fn` | True when a function is named `main`. | |
+| `build native target with cpu` | With no error in the processor operations: checks the built-ins of the target (`target builtin errors`); else prints the errors. | |
+| `build native target supported` | With no error: builds for the target named; else prints them. | |
+| `build for target` | The format of the target chooses the back end: `llvm` builds with LLVM, "" is an unknown target, a target that needs page hashes is refused, any other writes the file of `file for format` with the runtime the options say. | |
+| `unknown target error` | Prints the target and the names of the targets; gives 1. | |
+| `build llvm x8664 executable` | With every LLVM tool: the LLVM build (`jobs`); else the pure encoder. | |
+| `build x8664 without llvm` | The x86-64 encoder writes the program and a note names the missing tools; a program with processor operations stops (FR-COMP-043, FR-COMP-034). | |
+| `write elf64 executable` | Writes the bytes and makes the file executable (mode 0755). | |
+| `build native target so library` … `build native so checked` | The same line for a shared library: load, check, lower every function as a root (`lower library to native`), `emit so elf for target`. | |
+| `write so bytes` | No bytes (Linux, ADR-0016): an error; else writes the file. | |
+| `emit rglib file`, `emit rglib file loaded`, `emit rglib after check` | The line of a library bundle: load, check, `emit rglib payload` (`emit.ridgun`), write. | |
+
+## cache
+The rule of the cache of executables is the comment at the head of the file: the name of a kept file
+holds the texts of the files a build loads, the bytes of the compiler, the target, `RIDGUN_RUNTIME`
+and whether the LLVM tools are there.
+
+| Function | What it does | Notes |
+|---|---|---|
+| `exe cache dir` | `$XDG_CACHE_HOME/ridgun/execache`, else `$HOME/.cache/ridgun/execache`, else "". | |
+| `exe cache name` | "" without a folder, without the bytes of the compiler or without a source. Else `exe cache join` of two marks of the source and one of the compiler. | |
+| `exe cache join` | "" when a mark is 0; else `<dir>/<a>.<b>.<c>.<target>.<runtime><.llvm or .plain>`. | |
+| `exe cache mark` | 64 bits of a text under a key of 16 bytes (`siphash13 range`). | |
+| `exe cache tools` | `.llvm` or `.plain`. | |
+| `exe cache copy` | Copies a kept file to the output and marks it used; False without a name or a file. | A shell line (step 5 makes it a tool record). |
+| `exe cache keep` | After a build that gave 0: keeps the output under a temporary name, renames it, removes the old files of the folder. Gives the status back. Without a name: nothing. | |
+
+## cli
+| Function | What it does | Notes |
+|---|---|---|
+| `RBuildOptions` | `BuildOptions keep_ir one_file runtime cache_dir`. | |
+| `build options` | Reads `RIDGUN_KEEP_IR`, `RIDGUN_ONE_FILE`, `RIDGUN_RUNTIME`, `RIDGUN_NO_CACHE`, `XDG_CACHE_HOME`, `HOME` and `--timings`, once. | The one place a build reads them. |
+| `cache dir asked` | "" with `--timings`, with a kept IR or with `RIDGUN_NO_CACHE`; else the folder. | |
+| `keep ir of`, `runtime name`, `cache dir of` | The option of that name. | |
+| `ir in one file` | True with `RIDGUN_ONE_FILE` or a kept IR. | |
+| `ir runtime on` | False when `RIDGUN_RUNTIME` is `old`. | |
+
+## jobs
+The LLVM build of an executable: the IR, the runtime object and the linker script are written in
+work files, and a shell script runs `opt`, `llc` and `ld` on them. A large program is written as
+parts (ADR-0015) that the script compiles together, keeping each object in a cache. The tools are
+read by their full path; the build needs them all.
+
+| Function | What it does | Notes |
+|---|---|---|
+| `RLlvmTool`, `llvm tool path`, `host llvm tools` | The five programs the script runs (`opt`, `llc`, `ld`, `llvm-as`, `llvm-link`) by their full path, each written once. | |
+| `check host llc fd`, `missing host llvm tools`, `has host llvm toolchain` | A tool is there when its file opens; the build with LLVM needs every one. | |
+| `rt fingerprint` | A number from bytes; the name of the script holds it, so another script is never a stale copy. | |
+| `ir runtime object path`, `ensure ir runtime object` | The object of the IR runtime (`x86rt.ridgun`), written once to a file named by its id, through a name of this process and a rename. | |
+| `ir build script text`, `ir build script location`, `ensure ir build script file` | The build script and its file. | Step 5 replaces it with tool records. |
+| `ir runtime linker script` | The linker script: everything in one load segment from 0x400000, headers first. | |
+| `keep llvm ir` | Writes a copy of the IR where `RIDGUN_KEEP_IR` says. | |
+| `write llvm ir`, `write ir parts` | One text to the `.ll` file (and its copy), or each part into the folder of the parts (made with mode 0700). | |
+| `build llvm ir runtime executable` | Writes the work files, runs the script, and `finish llvm link`. | |
+| `finish llvm link` | Removes the work files; with 0 makes the output executable, else prints the failure and gives 1. | |
+
+### The build script (`ir build script text`)
+
+Steps, in order:
+
+1. `jobs` is `$RIDGUN_JOBS`, or `nproc` when it is not set.
+2. Plain path, when the file `$base.d/part0` does not exist (ridgunc wrote one file): `/usr/bin/opt -O2` to `$base.bc`, `/usr/bin/llc -O2 -filetype=obj` to `$base.o`, `/usr/bin/ld -n --no-warn-rwx-segments -T <lds> $base.o <runtime object> -o <out>`; the script exits with that status. The cache is not used on this path.
+3. Cache folder: `$XDG_CACHE_HOME/ridgun/objcache`; else `$HOME/.cache/ridgun/objcache`; else `/tmp/__rg_objcache`. It is exported as `RG_CACHE`. The script makes the folder and the work folder `$base.d`.
+4. Bounds of the cache: every `*.o*` file not modified for 2880 minutes (two days) is deleted; then, when `du -sm` of the folder is over 2048 (2 GB), every `*.o*` file not modified for 120 minutes (two hours) is deleted. A hit runs `touch -c` on the object, so "not modified" means "not used".
+5. Work files of killed builds: entries of `/tmp` named `__rg_llvm_*`, except `__rg_llvm_rtobj_*`, older than 180 minutes are removed with `rm -rf`.
+6. `RG_LLVM` is the first 12 characters of the md5 of `/usr/bin/llc --version`.
+7. In `$base.d`: `/usr/bin/llvm-as inl.ll -o inl.bc`, then `inl.ll` is removed (so that `part*` names only the parts).
+8. For each `part*` file, `xargs -P $jobs` runs: `/usr/bin/llvm-link <part> inl.bc --only-needed -o <part>.l`; the key is the md5 of `<part>.l` (32 characters), a dash, and `RG_LLVM`. When `$RG_CACHE/<key>.o` exists and is not empty, it is copied to `<part>.o` and touched. Else `/usr/bin/opt -O2` and `/usr/bin/llc -O2 -filetype=obj` make `<part>.o`, which is copied to `$RG_CACHE/<key>.o.tmp<pid>` and renamed to `$RG_CACHE/<key>.o`. A failure removes `$base.d` and exits with 1.
+9. `/usr/bin/ld -n --no-warn-rwx-segments -T <lds> $base.d/part*.o <runtime object> -o <out>`; `$base.d` is removed; the script exits with the status of `ld`.
+
+Facts from the comment: the cache is in the cache folder of the user, not in `/tmp`, which is memory on many systems. Up to 1.0.58 it was `/tmp/__rg_objcache` with a bound of seven days only: 11 GB of memory in three days of work (2026-11-22). The key of an object holds the hash of the part (with `inl.bc` linked in) and the LLVM version; the level is always `-O2`. `RIDGUN_JOBS` is the number of jobs of `xargs`; the number of parts is set by ridgunc (`llvm part count`), not by the script.
+

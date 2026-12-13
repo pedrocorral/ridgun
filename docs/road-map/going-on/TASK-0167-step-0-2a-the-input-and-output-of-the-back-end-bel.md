@@ -1,18 +1,18 @@
 ---
 id: TASK-0167
 title: Step 0.2a: the input and output of the back end belong to driver/
-status: pending             # pending | going-on | blocked | completed
+status: going-on
 created: 2026-12-13
 completed:
 requirements: [FR-COMP-004, FR-COMP-026]
-tests: []                   # TS-* to automate
+tests: [TS-COMP-004]
 security: []                # VUL-* to address
 context_files: [docs/compiler/design/STONE.md, docs/compiler/design/02-architecture.md, docs/compiler/design/08-migration.md, docs/compiler/design/07-back.md, src/main/ridgun/lib/back/gen/llvm.ridgun, src/main/ridgun/lib/back/gen/cpuops.ridgun, src/main/ridgun/lib/back/gen/x86_64.ridgun, src/main/ridgun/lib/back/out/emit.ridgun, src/main/ridgun/ridgunc/main.ridgun]
 scope: [src/main/ridgun/lib/back/, src/main/ridgun/lib/driver/, src/main/ridgun/ridgunc/main.ridgun]
 after: []
-owner:                      # the seat that holds it (agent-001 ...), signed by aix task start
-claimed:
-claimed_by:                 # tool user@host behind the seat at that moment (stays after the seat is released)
+owner: agent-001
+claimed: 2026-12-13T13:50:14Z
+claimed_by: claude claude@solarfall
 policy:                     # a cycle for this task only (hotfix, release, ...); empty = the project's (aix policy)
 ---
 # TASK-0167 — Step 0.2a: the input and output of the back end belong to driver/
@@ -20,15 +20,20 @@ policy:                     # a cycle for this task only (hotfix, release, ...);
 ## Goal (one sentence)
 The back end gives bytes and the commands of the outside tools as values; `driver/` writes the files, runs `llc` and `ld`, reads and writes the cache and removes the temporary files (02, "the driver owns everything that is not translation", point 5).
 ## Plan
-- [ ] Inventory: each `shell exec`, `read file`, `write file`, `sys getenv`, `sys getpid` of `back/` (llvm, cpuops, x86_64, arm64, wasm, wasm32, emit, elf64, pe64), with the function that holds it
-- [ ] One type for a command of an outside tool (program, arguments, the files it reads and writes), built in one place for `llc` and `ld`
-- [ ] `driver/pipeline` and `driver/tools`: run the commands, write the outputs, keep the cache; `ridgunc/main.ridgun` calls them
-- [ ] Each back-end function that did I/O gives its value; the calls move to the driver one file at a time, a commit each
-- [ ] The I/O ratchet line lowered by the count removed
+- [x] Inventory: 137 calls of I/O built-ins in 75 functions outside `driver/` (the ratchet's pattern saw 96: it missed `write bytes`, `rename path`, `sys chmod`, `sys open`, `sys getenv` and the rest of the system rows)
+- [x] `driver/pipeline`, `driver/cache`, `driver/jobs`, `driver/cli` (the files of 02); `ridgunc/main.ridgun` calls `pipeline`
+- [x] The LLVM back end gives its IR as a value (`RLlvmIr`); the x86-64 encoder takes the runtime as a parameter; the environment is read once (`build options`)
+- [x] The I/O ratchet counts every system built-in, calls only, and its line is 52 (from 142 measured the same way)
+- [ ] The tool records run without a shell: moved to step 5 (TASK-0176), where the build script is replaced; a record for a shell script would be a record of a text (decided 2026-12-13, docs/compiler/driver.md)
 ## Progress log (append-only, newest last)
 - 2026-12-13: created from docs/compiler/design/08-migration.md (ADR-0047), at the owner's request; it starts after nothing: it may start now.
+- 2026-12-13: done in 1.1.68.23. The composition of the build, the cache, the tool runs and the writing of files moved to `driver/`; the refusals inside the back end stay for TASK-0169 (they need `Diag`). E57 recorded (module names grow as a square).
 ## Files changed (keep current)
--
+- src/main/ridgun/lib/driver/{pipeline,cache,jobs,cli}.ridgun (new)
+- src/main/ridgun/lib/back/gen/{llvm,cpuops,x86_64}.ridgun, back/out/{emit,elf64}.ridgun, middle/lower/compiler.ridgun, ridgunc/main.ridgun
+- src/test/ridgun/test driver.ridgun (new), test llvm codegen, test wasm backend, test cross platform targets
+- tests/runtime/run-driver.sh (new), run-ratchets.sh, tests/gate.sh
+- docs/compiler/driver.md (new), llvm.md, compiler.md, elf64.md, x86_64.md, ridgunc-main.md, INDEX.md, FINDINGS.md (E57); docs/tests/functional/compiler/TS-COMP-004 (new)
 ## Verification performed (command → result, newest last)
 -
 ## Exact next actions

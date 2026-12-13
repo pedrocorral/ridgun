@@ -11,6 +11,7 @@
 
 import back.gen.llvm
 import back.out.elf64
+import driver.jobs
 
 fn :: assert true Bool String => Int
       assert true True _ = 0
@@ -75,6 +76,11 @@ fn :: test llvm instr emission => Int
         e28 = assert true ((str contains ir_tail_ptr "call i64 @__rg_fn_7(ptr %s_31)") and (str contains ir_tail_ptr "br label %epilogue_exit")) "OPT-019 NTailCallFn with more than 16 arguments stays a call followed by a return"
         e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e12 + e13 + e14 + e15 + e16 + e17 + e18 + e19 + e20 + e21 + e22 + e23 + e24 + e25 + e26 + e27 + e28
 
+-- The IR of a program asked as one file; "" for parts, which a test then fails to compile.
+fn :: one ir text RLlvmIr => String
+      one ir text (LlvmOne text) =  text
+      one ir text _ =  ""
+
 fn :: verify llc status Int String => Int
       verify llc status 0 tmp_base =
         shell exec ("rm -f \"" + tmp_base + "\".*")
@@ -95,7 +101,7 @@ fn :: test llvm module llc validation => Int
         tmp_base = "/tmp/__rg_test_llvm_" + pid_s
         ll_path = tmp_base + ".ll"
         obj_path = tmp_base + ".o"
-        write llvm ir files nprog "" ll_path (tmp_base + ".d") -> ()
+        write file ll_path (one ir text (llvm ir of nprog "" True)) -> ()
         res = shell exec ("/usr/bin/llc -O2 -filetype=obj \"" + ll_path + "\" -o \"" + obj_path + "\"")
         verify llc status res tmp_base
 

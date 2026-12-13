@@ -162,11 +162,6 @@ fn :: check chmod status Int => Int
       check chmod status 0   =  0
       check chmod status _   =  1
 
-fn :: write elf64 executable String     [Int]     => Int
-      write elf64 executable output_bin elf_bytes =
-        write bytes output_bin elf_bytes
-        sys chmod output_bin 493 -> check chmod status
-
 -- ── The codes the runtime routines read (ADR-0032 rule 3) ──────────────────
 -- A native instruction means one operation. Now each is its own instruction; where a routine of a
 -- runtime takes several operations under one entry, the code it reads for each is written here,

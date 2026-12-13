@@ -61,7 +61,6 @@ Builds page 0 and the whole image, and writes the executable file.
 | `build elf64 page0 kind` | 119 | Gives the 4096 bytes of page 0: the ELF header with entry 4198400 (0x401000), the program header, 8 zero bytes, the four pointers (main, spawn, call2, binop), 3936 zero bytes. | The pointers are at file offset 128, address 0x400080. Must agree with `@__rg_page0` and the linker script in `llvm.ridgun`, and with the runtimes that read 0x400080. |
 | `build elf64 image kind` | 151 | Gives the bytes of the image: page 0, the runtime bytes, the code bytes, the rodata bytes. The file size written in the header is `4096 + rt_len + code_len + rodata length`. | `rt_len` and `code_len` are passed by the caller; `code_len` must be the length of `code_bytes` (for x86-64 it includes the 16 lock bytes). |
 | `check chmod status` | 167 | Gives 0 for status 0, else 1. | Also used by `finish llvm link` in `llvm.ridgun`. |
-| `write elf64 executable` | 171 | Writes the bytes to the output file with `write bytes`, sets its mode to 493 (0755) with `sys chmod`, and gives 0 or 1. | The result of `write bytes` is not checked. |
 
 Functions documented: 40
 

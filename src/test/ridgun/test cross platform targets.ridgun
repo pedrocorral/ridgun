@@ -11,6 +11,7 @@ import front.read.lexer
 import front.read.parser
 import front.check.typecheck
 import middle.lower.compiler
+import driver.pipeline
 import back.out.elf64
 import back.out.macho64
 import back.out.pe64

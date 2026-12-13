@@ -65,30 +65,6 @@ fn :: emit rglib payload RProgram String [RgFile]  => String
         prog -> analyze rprogram -> join summaries -> summaries
         bundle v2 text "-- RIDGUNLIB2\n-- SELF_HOSTED_COMPILER: ridgunc\n-- FUNCTIONS: {fn_count}\n-- TYPES: {ty_count}\n{summaries}" root own
 
-fn :: emit rglib after check RProgram String [RgFile] String [RTypeError] => Int
-      emit rglib after check prog root own output_path [] =
-        | ((count fn defs prog) == 0) and ((count type defs prog) == 0) =>
-          echo "[ridgunc build --lib] Error: no functions or types found in source"
-          1
-        | otherwise =>
-          prog -> emit rglib payload root own -> write file output_path _
-          0
-      emit rglib after check _ _ _ _ errs =
-        echo (format type errors errs)
-        1
-
-fn :: emit rglib file loaded String String [RgFile] => Int
-      emit rglib file loaded input_path _ [] =
-        echo "[ridgunc build --lib] Error: empty or missing source file: {input_path}"
-        1
-      emit rglib file loaded input_path output_path rgfs =
-        rgfs -> graph program placed -> typecheck program -> errs
-        own = program files rgfs
-        emit rglib after check (graph program own) input_path own output_path errs
-
-fn :: emit rglib file String     String      => Int
-      emit rglib file input_path output_path =  emit rglib file loaded input_path output_path (load program input_path)
-
 -- The functions of the program by their name, for the code of the processor operations and the
 -- idem functions: the first function of a name, the one a walk of the list found (ADR-0018).
 fn :: cpu fn map [RFnDef] (RNameMap RFnDef) => RNameMap RFnDef

@@ -1,0 +1,62 @@
+-- ============================================================
+-- src/main/ridgun/lib/driver/cache.ridgun
+-- A program that did not change is not built again (Vonkeep, item 5).
+-- The executable of a build is kept under a name made of: the texts of the files the build loads
+-- with their paths (the program, the modules it imports, the libraries of .stable/deps, the
+-- prelude; `graph source`), the compiler itself (the bytes of its own file), the target,
+-- RIDGUN_RUNTIME and whether the LLVM tools are there. The next build with the same name copies
+-- that executable: 0.1 s in place of the whole build (12 s for a test of Vonkeep). A project
+-- whose engine did not change builds its 16 test programs in the time of the ones that did.
+-- No cache with `--timings` (the phases are what is asked), with RIDGUN_KEEP_IR, with
+-- RIDGUN_NO_CACHE (driver/cli), or when the compiler cannot read its own file. What a build
+-- prints besides errors (a note) is not printed for a copy.
+-- The files are in $XDG_CACHE_HOME/ridgun/execache or ~/.cache/ridgun/execache; a build
+-- removes the ones not used for two days, and the ones not used for two hours when the
+-- folder passes 2 GiB.
+-- ============================================================
+
+module :: cache
+
+fn :: exe cache tools Bool => String
+      exe cache tools True =  ".llvm"
+      exe cache tools False =  ".plain"
+
+-- A mark of 0 is what the hash gives for a key or a range it does not take: no cache then,
+-- or every program would have the same name.
+fn :: exe cache join String Int Int Int String String Bool => String
+      exe cache join dir a b c target_arch runtime tools =
+        | a == 0 or b == 0 or c == 0 => ""
+        | otherwise => dir + "/" + (int to str a) + "." + (int to str b) + "." + (int to str c) + "." + target_arch + "." + runtime + (exe cache tools tools)
+
+-- 64 bits of the text under a key of 16 bytes.
+fn :: exe cache mark String String => Int
+      exe cache mark text key =  siphash13 range key text 0 (str len text)
+
+-- The file of a build in the folder `dir`: "" without a folder, without the bytes of the
+-- compiler or without a source.
+fn :: exe cache name String String String String String Bool => String
+      exe cache name "" _ _ _ _ _ =  ""
+      exe cache name _ "" _ _ _ _ =  ""
+      exe cache name _ _ "" _ _ _ =  ""
+      exe cache name dir exe raw_src target_arch runtime tools =
+        exe cache join dir (exe cache mark raw_src "ridgun exe cache") (exe cache mark raw_src "second key, 16 b") (exe cache mark exe "ridgun exe cache") target_arch runtime tools
+
+fn :: exe cache dir String String => String
+      exe cache dir "" "" =  ""
+      exe cache dir "" home =  home + "/.cache/ridgun/execache"
+      exe cache dir xdg _ =  xdg + "/ridgun/execache"
+
+-- True when the file `cached` of the cache is there: it is copied to `output_bin` and marked as
+-- used now.
+fn :: exe cache copy String String => Bool
+      exe cache copy "" _ =  False
+      exe cache copy cached output_bin =  (shell exec ("test -s \"" + cached + "\" && cp -f --remove-destination \"" + cached + "\" \"" + output_bin + "\" 2> /dev/null && touch -c \"" + cached + "\"")) == 0
+
+-- After a build that gave 0: the executable is kept as `cached`, written to a name of this
+-- process and renamed, and the old files of the folder are removed. The status is given back.
+fn :: exe cache keep String String Int => Int
+      exe cache keep "" _ status =  status
+      exe cache keep cached output_bin 0 =
+        shell exec ("d=\"$(dirname \"" + cached + "\")\"; mkdir -p \"$d\" && cp -f \"" + output_bin + "\" \"" + cached + ".tmp$$\" 2> /dev/null && mv -f \"" + cached + ".tmp$$\" \"" + cached + "\"; find \"$d\" -type f -mmin +2880 -delete 2> /dev/null; if [ \"$(du -sm \"$d\" 2> /dev/null | cut -f1)\" -gt 2048 ]; then find \"$d\" -type f -mmin +120 -delete 2> /dev/null; fi") -> ()
+        0
+      exe cache keep _ _ status =  status

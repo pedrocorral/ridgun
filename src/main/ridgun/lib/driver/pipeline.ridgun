@@ -1,0 +1,232 @@
+-- ============================================================
+-- src/main/ridgun/lib/driver/pipeline.ridgun
+-- The commands that build: a program (`build`), a shared library (`build --so`) and a library
+-- bundle (`build --lib`). Each runs the stages in order (load, read, check, lower, the back end
+-- of the target), stops at the first stage that gives errors and prints them, and writes the
+-- file (02: the driver owns what is not translation).
+-- ============================================================
+
+module :: pipeline
+
+import common.ast
+import common.names
+import common.builtins
+import common.target
+import common.timing
+import front.read.lexer
+import front.read.parser
+import front.meaning.resolve
+import front.meaning.modules
+import front.meaning.tree
+import front.check.analyzer
+import front.check.typecheck
+import middle.opt.fuse
+import middle.opt.moves
+import middle.lower.compiler
+import back.out.elf64
+import back.out.macho64
+import back.out.pe64
+import back.out.emit
+import back.gen.x86_64
+import back.gen.arm64
+import back.gen.llvm
+import back.gen.wasm32
+import back.gen.wasm
+import back.gen.cpuops
+import driver.cli
+import driver.cache
+import driver.jobs
+
+-- ── A program ─────────────────────────────────────────────────
+
+fn :: build native executable String String => Int
+      build native executable input_path output_bin =
+        build native target executable input_path output_bin "x86_64-linux"
+
+fn :: build native target executable String String String => Int
+      build native target executable input_path output_bin target_arch =
+        opts = build options
+        t0 = timing now
+        rgfs = load program input_path
+        timing report "load source and imports" t0 timing now
+        build native target keyed opts input_path output_bin target_arch rgfs (exe cache path opts (graph source rgfs) target_arch)
+
+-- The file of the cache for this build (driver/cache), or "" when the build keeps none.
+fn :: exe cache path RBuildOptions String String => String
+      exe cache path opts raw_src target_arch =
+        | (cache dir of opts) == "" => ""
+        | otherwise => exe cache name (cache dir of opts) (read file "/proc/self/exe") raw_src target_arch (runtime name opts) has host llvm toolchain
+
+fn :: build native target keyed RBuildOptions String String String [RgFile] String => Int
+      build native target keyed opts input_path output_bin target_arch rgfs cached =
+        | exe cache copy cached output_bin => 0
+        | otherwise => exe cache keep cached output_bin (build native target loaded opts input_path output_bin target_arch rgfs)
+
+fn :: build native target loaded RBuildOptions String String String [RgFile] => Int
+      build native target loaded _ input_path _ _ [] =
+        echo "[ridgunc build] Error: empty or missing source file: {input_path}"
+        1
+      build native target loaded opts _ output_bin target_arch rgfs =
+        -- the files were read and each tokenized by the loader (phase "load source and imports",
+        -- ADR-0036)
+        t1 = timing now
+        checked_prog = graph program placed rgfs
+        prog = program without places checked_prog
+        t2 = timing now
+        errs, facts = typecheck program all checked_prog
+        t3 = timing now
+        timing report "parse" t1 t2
+        timing report "typecheck and analysis" t2 t3
+        build native target after check opts prog output_bin target_arch errs facts
+
+fn :: build native target after check RBuildOptions RProgram String String [RTypeError] [RFactOf] => Int
+      build native target after check opts prog output_bin target_arch [] infos =
+        | (count fn defs prog) == 0 =>
+          echo "[ridgunc build] Error: no functions found in source"
+          1
+        | not (has main fn (program fn defs prog)) =>
+          echo "[ridgunc build] Error: the program has no `main`: write `fn :: main => ()`, where the program starts (docs/lang/spec.md)"
+          1
+        | otherwise =>
+          t0 = timing now
+          nprog = lower program to native prog infos
+          timing report "lower to native code" t0 timing now
+          -- The code of the processor operations is written once: its errors and its text come
+          -- from the same run.
+          fns = program fn defs prog
+          ops = cpu operation names fns fns []
+          gen = cpu program gen fns ops
+          build native target with cpu opts prog nprog (gen build errors fns ops gen) (cpu gen ir ops gen) output_bin target_arch
+      build native target after check _ _ _ _ errs _ =
+        echo (format type errors errs)
+        1
+
+fn :: has main fn [RFnDef] => Bool
+      has main fn [] =  False
+      has main fn ((FnDef name _ _ _):fs) =  name == "main" or (has main fn fs)
+
+-- The code of the processor operations (cpuop.ridgun) goes to the LLVM back end as text; an
+-- error in it stops the build for every target, so a program does not build on one only.
+fn :: build native target with cpu RBuildOptions RProgram RNativeProg [RTypeError] String String String => Int
+      build native target with cpu opts prog nprog [] cpu_ir output_bin target_arch =
+        build native target supported opts nprog (build errors text prog (target builtin errors nprog target_arch)) cpu_ir output_bin target_arch
+      build native target with cpu _ prog _ errs _ _ _ =
+        echo (build errors text prog errs)
+        1
+
+fn :: build native target supported RBuildOptions RNativeProg [String] String String String => Int
+      build native target supported opts nprog [] cpu_ir output_bin target_arch =
+        build for target opts (target named target_arch) nprog cpu_ir output_bin target_arch
+      build native target supported _ _ errs _ _ _ =
+        echo ("[" + (str join errs ", ") + "]")
+        1
+
+-- The target decides the back end, and `sys os` and `sys arch` read it (ADR-0032 rule 4).
+fn :: build for target RBuildOptions RTarget RNativeProg String String String => Int
+      build for target opts tg nprog cpu_ir output_bin t =
+        | (target format tg) == "llvm" => build llvm x8664 executable opts (on target tg nprog) cpu_ir output_bin
+        | (target format tg) == "" => unknown target error t
+        | target needs page hashes tg => unsigned target error t
+        | otherwise => file for format (ir runtime on opts) (target format tg) (target arch tg) (on target tg nprog) -> write elf64 executable output_bin _
+
+fn :: unknown target error String => Int
+      unknown target error t =
+        echo ("[ridgunc build] Error: unknown target '" + t + "'. Targets: " + target names)
+        1
+
+fn :: build llvm x8664 executable RBuildOptions RNativeProg String String => Int
+      build llvm x8664 executable opts nprog cpu_ir output_bin =
+        | has host llvm toolchain => build llvm ir runtime executable opts nprog cpu_ir output_bin
+        | otherwise => build x8664 without llvm opts (missing host llvm tools (host llvm tools) []) nprog cpu_ir output_bin
+
+-- The build when a tool of LLVM is missing: the x86-64 encoder of the
+-- compiler writes the program, and the message names the tools. The encoder
+-- cannot build the processor operations (`cpu_ir`, FR-COMP-034): it would
+-- pass their calls to the element-wise routine of the runtime, which gives
+-- wrong values. A program that has them stops the build.
+fn :: build x8664 without llvm RBuildOptions [String] RNativeProg String String => Int
+      build x8664 without llvm opts missing nprog "" output_bin =
+        echo ("[ridgunc llvm] Note: not found: " + (str join missing ", ") + ". The program is built with the x86-64 encoder of the compiler, without LLVM.")
+        emit x8664 elf (ir runtime on opts) nprog -> write elf64 executable output_bin _
+      build x8664 without llvm _ missing _ _ _ =
+        echo ("[ridgunc llvm] Error: not found: " + (str join missing ", ") + ". The program has processor operations (`arch ::`), which need LLVM.")
+        1
+
+-- An executable file: its bytes, made executable by its owner and by everyone.
+fn :: write elf64 executable String [Int] => Int
+      write elf64 executable output_bin elf_bytes =
+        write bytes output_bin elf_bytes
+        sys chmod output_bin 493 -> check chmod status
+
+-- ── A shared library ──────────────────────────────────────────
+
+fn :: build native target so library String String String => Int
+      build native target so library input_path output_so target_arch =
+        input_path -> load program -> build native so loaded input_path output_so target_arch _
+
+fn :: build native so loaded String String String [RgFile] => Int
+      build native so loaded input_path _ _ [] =
+        echo "[ridgunc build --so] Error: empty or missing source file: {input_path}"
+        1
+      build native so loaded _ output_so target_arch rgfs =
+        checked_prog = graph program placed rgfs
+        prog = program without places checked_prog
+        errs, facts = typecheck program all checked_prog
+        build native so after check prog output_so target_arch errs facts
+
+fn :: build native so after check RProgram String String [RTypeError] [RFactOf] => Int
+      build native so after check prog output_so target_arch [] infos =
+        | ((count fn defs prog) == 0) and ((count type defs prog) == 0) =>
+          echo "[ridgunc build --so] Error: no functions or types found in source"
+          1
+        | otherwise =>
+          fns = program fn defs prog
+          ops = cpu operation names fns fns []
+          build native so checked prog output_so target_arch infos (ops build errors fns ops)
+      build native so after check _ _ _ errs _ =
+        echo (format type errors errs)
+        1
+
+-- The errors of the `arch ::` and `idem ::` declarations stop a shared library as they stop an
+-- executable.
+fn :: build native so checked RProgram String String [RFactOf] [RTypeError] => Int
+      build native so checked prog output_so target_arch infos [] =
+        write so bytes (emit so elf for target (lower library to native prog infos) target_arch) output_so target_arch
+      build native so checked prog _ _ _ errs =
+        echo (build errors text prog errs)
+        1
+
+-- Only the Mach-O and PE targets emit a shared library. A Linux shared object is refused
+-- (ADR-0016): the ELF file had no dynamic section and exported nothing a program could call.
+fn :: write so bytes [Int] String String => Int
+      write so bytes [] _ target_arch =
+        echo "[ridgunc build --so] Error: shared libraries for {target_arch} are not supported (ADR-0016); use a .ridgunlib"
+        1
+      write so bytes bytes output_so _ =
+        write elf64 executable output_so bytes
+
+-- ── A library bundle ──────────────────────────────────────────
+
+fn :: emit rglib file String String => Int
+      emit rglib file input_path output_path =  emit rglib file loaded input_path output_path (load program input_path)
+
+fn :: emit rglib file loaded String String [RgFile] => Int
+      emit rglib file loaded input_path _ [] =
+        echo "[ridgunc build --lib] Error: empty or missing source file: {input_path}"
+        1
+      emit rglib file loaded input_path output_path rgfs =
+        rgfs -> graph program placed -> typecheck program -> errs
+        own = program files rgfs
+        emit rglib after check (graph program own) input_path own output_path errs
+
+fn :: emit rglib after check RProgram String [RgFile] String [RTypeError] => Int
+      emit rglib after check prog root own output_path [] =
+        | ((count fn defs prog) == 0) and ((count type defs prog) == 0) =>
+          echo "[ridgunc build --lib] Error: no functions or types found in source"
+          1
+        | otherwise =>
+          prog -> emit rglib payload root own -> write file output_path _
+          0
+      emit rglib after check _ _ _ _ errs =
+        echo (format type errors errs)
+        1

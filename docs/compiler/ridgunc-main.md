@@ -105,7 +105,7 @@ The source has no section heading. All functions are here.
 | `run cli run` | 126 | Command `ridgunc run <file> [args...]`. Runs the strict check, makes the folder `target`, builds the program and runs it. | Makes `target/` in the current folder (mode 493). |
 | `host os` | 72 | Gives the system ridgunc runs on (`sys os`). | |
 | `run binary path` | 110 | Gives the path of the program of `ridgunc run`: `target/.ridgunc_run_bin.exe` on Windows, else `target/.ridgunc_run_bin`. | One fixed name: two `ridgunc run` in the same folder use the same file. |
-| `build run binary` | 114 | On Windows builds with the target `x86_64-windows`. Else builds with `build native fast executable`. | |
+| `build run binary` | 114 | On Windows builds with the target `x86_64-windows`. Else builds with `build native executable` (`driver.md`). | |
 | `exec built run` | 119 | If the build gave 0: starts the program without a shell with the arguments, removes it when it ends, and ends with its exit code. Else ends with status 1. | The comment says the arguments reach the program unchanged. |
 | `run cli version` | 86 | Prints `ridgunc 1.0.96 (self-hosted Ridgun compiler, <host triple>)`. | The version is written in the text. |
 | `host triple` | 81 | Gives `<cpu>-pc-windows` for Windows, `<cpu>-apple-darwin` for MacOS, `<cpu>-unknown-linux-gnu` for any other system, with the processor from `host cpu (sys arch)`. | |

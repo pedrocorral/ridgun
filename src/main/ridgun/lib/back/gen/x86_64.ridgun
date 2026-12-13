@@ -1342,6 +1342,11 @@ fn :: x86 reloc code [Int] [Int] => [Int]
         | otherwise => x86 reloc code (184:a:b:c:0:0:0:0:0:255:opc:rest) (acc :: [72])
       x86 reloc code (x:rest) acc =  x86 reloc code rest (acc :: [x])
 
+-- An executable for Linux written by the x86-64 encoder. `ir`: with the IR runtime (False is the
+-- old runtime blob, which the driver asks for with RIDGUN_RUNTIME=old).
+fn :: emit x8664 elf Bool RNativeProg => [Int]
+      emit x8664 elf ir nprog =  emit x8664 elf with runtime ir 2 nprog
+
 fn :: emit x8664 elf with runtime Bool Int RNativeProg => [Int]
       emit x8664 elf with runtime ir e_type (NativeProg main_fid spawn_fid call2_fid binop_fid fns0 rodata_str) =
         fns =
@@ -1367,15 +1372,3 @@ fn :: emit x8664 elf with runtime Bool Int RNativeProg => [Int]
         build elf64 image kind e_type 62 main_vaddr spawn_vaddr call2_vaddr binop_vaddr rt_bytes rt_len code_bytes code_len rodata_str
 
 -- ── Public x86_64 ELF64 Image Builder ────────────────────────
-
--- The runtime of an image: the old blob, or (the default) the IR runtime
--- (ADR-0013). RIDGUN_RUNTIME=old brings the blob back. Only the Linux ELF
--- emitter asks; the Windows and macOS emitters keep the blob.
-fn :: use ir runtime => Bool
-      use ir runtime =  (sys getenv "RIDGUN_RUNTIME") != "old"
-
-fn :: emit x8664 elf kind Int RNativeProg => [Int]
-      emit x8664 elf kind e_type nprog =  emit x8664 elf with runtime (use ir runtime) e_type nprog
-
-fn :: emit x8664 elf RNativeProg => [Int]
-      emit x8664 elf nprog       =  emit x8664 elf kind 2 nprog

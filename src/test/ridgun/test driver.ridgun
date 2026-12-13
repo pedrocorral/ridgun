@@ -1,0 +1,88 @@
+-- @tests TS-COMP-004
+-- aspect: result, errors, neighbours
+-- Unit tests of driver/ (08 step 0): the options of a build read from the environment, the
+-- names of the cache of executables, the IR of the LLVM back end as a value (one text or the
+-- parts of ADR-0015), and the files the driver writes from it.
+--   result:     each function gives what it must for values written by hand;
+--   errors:     what must give no cache (no folder, no source, no compiler bytes, a failed build) gives none;
+--   neighbours: an option that changes the build (RIDGUN_RUNTIME) changes the name of the cache.
+import common.ast
+import common.names
+import back.gen.llvm
+import driver.cli
+import driver.cache
+import driver.jobs
+
+fn :: assert true Bool String => Int
+      assert true True _ = 0
+      assert true False msg =
+        echo "[FAIL] {msg}"
+        1
+
+fn :: part name RIrPart => String
+      part name (IrPart name _) =  name
+
+fn :: part names RLlvmIr => [String]
+      part names (LlvmOne _) =  []
+      part names (LlvmParts ps) =  ps map part name
+
+fn :: one text RLlvmIr => String
+      one text (LlvmOne text) =  text
+      one text _ =  ""
+
+fn :: part text [RIrPart] String => String
+      part text [] _ =  ""
+      part text ((IrPart name text):rest) wanted =
+        | name == wanted => text
+        | otherwise => part text rest wanted
+
+fn :: parts of RLlvmIr => [RIrPart]
+      parts of (LlvmOne _) =  []
+      parts of (LlvmParts ps) =  ps
+
+-- "part0" … "part<n-1>".
+fn :: numbered parts Int Int [String] => [String]
+      numbered parts k n acc =
+        | k >= n => list reverse acc
+        | otherwise => numbered parts (k + 1) n (["part" + (int to str k)] :: acc)
+
+-- The IR of a program with no function, at a size: small, or over the limit of one file.
+fn :: ir at Int Bool => RLlvmIr
+      ir at size one_file =  llvm ir sized [] NameMapEmpty [] "" "T\n" "P\n" [] 0 "" one_file size
+
+fn :: main => ()
+      main =
+        -- options
+        e1 = assert true (ir in one file (BuildOptions "k.ll" False "" "")) "a kept IR is one file"
+        e2 = assert true (not (ir in one file (BuildOptions "" False "" "/c"))) "without RIDGUN_KEEP_IR or RIDGUN_ONE_FILE the IR may be parts"
+        e3 = assert true (ir in one file (BuildOptions "" True "" "")) "RIDGUN_ONE_FILE gives one file"
+        e4 = assert true ((not (ir runtime on (BuildOptions "" False "old" ""))) and (ir runtime on (BuildOptions "" False "" "")) and (ir runtime on (BuildOptions "" False "new" ""))) "RIDGUN_RUNTIME=old is the old blob; anything else the IR runtime"
+        e5 = assert true ((cache dir asked True "" "" "/c") == "" and (cache dir asked False "k" "" "/c") == "" and (cache dir asked False "" "1" "/c") == "" and (cache dir asked False "" "" "/c") == "/c") "no cache with --timings, with a kept IR, with RIDGUN_NO_CACHE"
+        e6 = assert true ((keep ir of (BuildOptions "k" False "r" "d")) == "k" and (runtime name (BuildOptions "k" False "r" "d")) == "r" and (cache dir of (BuildOptions "k" False "r" "d")) == "d") "each option is read from its own place"
+        -- the cache of executables
+        e7 = assert true ((exe cache dir "/x" "/h") == "/x/ridgun/execache" and (exe cache dir "" "/h") == "/h/.cache/ridgun/execache" and (exe cache dir "" "") == "") "the folder is under XDG_CACHE_HOME, else under HOME, else none"
+        n1 = exe cache name "/c" "exe" "src" "x86_64-linux" "" True
+        e8 = assert true (n1 != "" and n1 == (exe cache name "/c" "exe" "src" "x86_64-linux" "" True)) "the same build has the same name"
+        e9 = assert true (n1 != (exe cache name "/c" "exe" "src" "x86_64-linux" "old" True)) "RIDGUN_RUNTIME is part of the name"
+        e10 = assert true (n1 != (exe cache name "/c" "exe" "src" "x86_64-linux" "" False) and n1 != (exe cache name "/c" "exe" "src2" "x86_64-linux" "" True) and n1 != (exe cache name "/c" "exe2" "src" "x86_64-linux" "" True) and n1 != (exe cache name "/c" "exe" "src" "x86_64-elf" "" True)) "the tools, the source, the compiler and the target are part of the name"
+        e11 = assert true ((exe cache name "" "exe" "src" "t" "" True) == "" and (exe cache name "/c" "" "src" "t" "" True) == "" and (exe cache name "/c" "exe" "" "t" "" True) == "") "no folder, no compiler bytes or no source: no cache"
+        e12 = assert true ((str starts with n1 "/c/") and (str slice n1 ((str len n1) - 19) (str len n1)) == ".x86_64-linux..llvm") "the name is in the folder and ends with the target, the runtime and the tools"
+        e13 = assert true ((not (exe cache copy "" "/nowhere/x")) and (exe cache keep "" "x" 3) == 3 and (exe cache keep "/nowhere/c" "x" 1) == 1) "nothing is copied or kept without a name, or for a failed build"
+        -- the IR as a value
+        e14 = assert true (str starts with (one text (ir at 0 False)) "T\nP\n") "a small program is one text: the head, then the entries"
+        e15 = assert true ((part names (ir at 0 True)) == [] and (str starts with (one text (ir at 999999999 True)) "T\nP\n")) "asked as one file, a large program is one text"
+        names = part names (ir at 999999999 False)
+        e16 = assert true (names == ["partdata"] :: (numbered parts 0 llvm parts least []) :: ["inl.ll"]) "a large program is partdata, part0 to the last part, and inl.ll"
+        -- the files the driver writes
+        dir = "/tmp/__rg_test_driver_" + (int to str (sys getpid))
+        big = ir at 999999999 False
+        write llvm ir big "" dir ""
+        e17 = assert true ((read file (dir + "/inl.ll")) == (part text (parts of big) "inl.ll") and (read file (dir + "/part1")) == (part text (parts of big) "part1")) "each part is written in the folder of the parts as given"
+        write llvm ir (LlvmOne "one text\n") (dir + "/one.ll") "" (dir + "/kept.ll")
+        e18 = assert true ((read file (dir + "/one.ll")) == "one text\n" and (read file (dir + "/kept.ll")) == "one text\n") "one text is written, and kept where RIDGUN_KEEP_IR says"
+        shell exec ("rm -rf \"" + dir + "\"") -> ()
+        report (e1 + e2 + e3 + e4 + e5 + e6 + e7 + e8 + e9 + e10 + e11 + e12 + e13 + e14 + e15 + e16 + e17 + e18)
+
+fn :: report Int => ()
+      report 0 =  echo "[PASS] test driver"
+      report n =  echo "[FAIL] test driver ({n} error(s))"

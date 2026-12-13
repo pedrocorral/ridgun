@@ -5114,13 +5114,6 @@ fn :: tail callee slots [RNativeFn] (RNameMap Int) => RNameMap Int
       tail callee slots [] m = m
       tail callee slots ((NativeFn fid _ _ ns _):fs) m = tail callee slots fs (str int map insert m (int to str fid) ns)
 
-fn :: write so bytes [Int] String String => Int
-      write so bytes [] _ target_arch =
-        echo "[ridgunc build --so] Error: shared libraries for {target_arch} are not supported (ADR-0016); use a .ridgunlib"
-        1
-      write so bytes bytes output_so _ =
-        write elf64 executable output_so bytes
-
 fn :: emit so elf for target RNativeProg String => [Int]
       emit so elf for target nprog t =  so for target (target named t) nprog t
 
@@ -5136,13 +5129,6 @@ fn :: so for format String String RNativeProg => [Int]
       so for format "pe" "Arm64" nprog     =  arm64 checked nprog (n => emit arm64 dll pe64 n)
       so for format _ _ _                  =  []
 
--- Only the Mach-O and PE targets still emit a shared library here. A Linux
--- shared object was removed (ADR-0016): the ELF file had no dynamic section and
--- exported nothing a program could call.
-fn :: build native so for arch RNativeProg String String => Int
-      build native so for arch nprog output_so target_arch =
-        write so bytes (emit so elf for target nprog target_arch) output_so target_arch
-
 fn :: build lib entry wrapper Int       => RNativeFn
       build lib entry wrapper 0         =  NativeFn (entry fid) "__rg_entry_main" 0 2 [NLoadImmRaw (unit word), NReturn]
       build lib entry wrapper entry_fid =  NativeFn (entry fid) "__rg_entry_main" 0 2 [NCallFn entry_fid 0 (0 - 1), NReturn]
@@ -5151,43 +5137,6 @@ fn :: build lib entry wrapper Int       => RNativeFn
 -- every function a root and reached from outside.
 fn :: lower library to native RProgram [RFactOf] => RNativeProg
       lower library to native prog infos =  lower kind to native LowerLibrary prog infos
-
--- The errors of the `arch ::` and `idem ::` declarations stop a shared library as they stop an
--- executable. This path did not ask for them: a declaration that `build` refuses made a
--- library.
-fn :: build native so checked RProgram String String [RFactOf] [RTypeError] => Int
-      build native so checked prog output_so target_arch infos [] =
-        build native so for arch (lower library to native prog infos) output_so target_arch
-      build native so checked prog _ _ _ errs =
-        echo (build errors text prog errs)
-        1
-
-fn :: build native so after check RProgram String String [RTypeError] [RFactOf] => Int
-      build native so after check prog output_so target_arch [] infos =
-        | ((count fn defs prog) == 0) and ((count type defs prog) == 0) =>
-          echo "[ridgunc build --so] Error: no functions or types found in source"
-          1
-        | otherwise =>
-          fns = program fn defs prog
-          ops = cpu operation names fns fns []
-          build native so checked prog output_so target_arch infos (ops build errors fns ops)
-      build native so after check _ _ _ errs _ =
-        echo (format type errors errs)
-        1
-
-fn :: build native so loaded String String String [RgFile] => Int
-      build native so loaded input_path _ _ [] =
-        echo "[ridgunc build --so] Error: empty or missing source file: {input_path}"
-        1
-      build native so loaded _ output_so target_arch rgfs =
-        checked_prog = graph program placed rgfs
-        prog = program without places checked_prog
-        errs, facts = typecheck program all checked_prog
-        build native so after check prog output_so target_arch errs facts
-
-fn :: build native target so library String String String => Int
-      build native target so library input_path output_so target_arch =
-        input_path -> load program -> build native so loaded input_path output_so target_arch _
 
 fn :: cpu unit pats [RType] Int => [RPattern]
       cpu unit pats [] _ =  []
@@ -5652,74 +5601,5 @@ fn :: cpu row sizes [CpuTy] [Int] => [Int]
         | otherwise => cpu row sizes ts (acc :: [0])
 
 -- ── A program that did not change is not built again (Vonkeep, item 5) ──
--- The executable of a build is kept under a name made of: the texts of the files the build loads
--- with their paths (the program, the modules it imports, the libraries of .stable/deps, the
--- prelude; `graph source`), the
--- compiler itself (the bytes of its own file), the target, RIDGUN_RUNTIME and whether the
--- LLVM tools are there. The next build with the same name copies that executable: 0.1 s in
--- place of the whole build (12 s for a test of Vonkeep). A project whose engine did not
--- change builds its 16 test programs in the time of the ones that did.
--- No cache with `--timings` (the phases are what is asked), with RIDGUN_KEEP_IR, with
--- RIDGUN_NO_CACHE, or when the compiler cannot read its own file. What a build prints
--- besides errors (a note) is not printed for a copy.
--- The files are in $XDG_CACHE_HOME/ridgun/execache or ~/.cache/ridgun/execache; a build
--- removes the ones not used for two days, and the ones not used for two hours when the
--- folder passes 2 GiB.
-fn :: build native target keyed String String String [RgFile] String => Int
-      build native target keyed input_path output_bin target_arch rgfs "" =
-        build native target loaded input_path output_bin target_arch rgfs
-      build native target keyed input_path output_bin target_arch rgfs cached =
-        | (shell exec ("test -s \"" + cached + "\" && cp -f --remove-destination \"" + cached + "\" \"" + output_bin + "\" 2> /dev/null && touch -c \"" + cached + "\"")) == 0 => 0
-        | otherwise => exe cache keep cached output_bin (build native target loaded input_path output_bin target_arch rgfs)
-
-fn :: exe cache tools Bool => String
-      exe cache tools True =  ".llvm"
-      exe cache tools False =  ".plain"
-
--- A mark of 0 is what the hash gives for a key or a range it does not take: no cache then,
--- or every program would have the same name.
-fn :: exe cache join String Int Int Int String => String
-      exe cache join dir a b c target_arch =
-        | a == 0 or b == 0 or c == 0 => ""
-        | otherwise => dir + "/" + (int to str a) + "." + (int to str b) + "." + (int to str c) + "." + target_arch + "." + (sys getenv "RIDGUN_RUNTIME") + (exe cache tools has host llvm toolchain)
-
--- 64 bits of the text under a key of 16 bytes.
-fn :: exe cache mark String String => Int
-      exe cache mark text key =  siphash13 range key text 0 (str len text)
-
-fn :: exe cache name String String String String => String
-      exe cache name "" _ _ _ =  ""
-      exe cache name _ "" _ _ =  ""
-      exe cache name dir exe raw_src target_arch =
-        exe cache join dir (exe cache mark raw_src "ridgun exe cache") (exe cache mark raw_src "second key, 16 b") (exe cache mark exe "ridgun exe cache") target_arch
-
-fn :: exe cache dir String String => String
-      exe cache dir "" "" =  ""
-      exe cache dir "" home =  home + "/.cache/ridgun/execache"
-      exe cache dir xdg _ =  xdg + "/ridgun/execache"
-
--- The file of the cache for this build, or "" when the build does not use the cache.
-fn :: exe cache path String String => String
-      exe cache path raw_src target_arch =
-        | timings on => ""
-        | (sys getenv "RIDGUN_KEEP_IR") != "" => ""
-        | (sys getenv "RIDGUN_NO_CACHE") != "" => ""
-        | (str len raw_src) == 0 => ""
-        | otherwise => exe cache name (exe cache dir (sys getenv "XDG_CACHE_HOME") (sys getenv "HOME")) (read file "/proc/self/exe") raw_src target_arch
-
-fn :: build native target executable String String String => Int
-      build native target executable input_path output_bin target_arch =
-        t0 = timing now
-        rgfs = load program input_path
-        timing report "load source and imports" t0 timing now
-        build native target keyed input_path output_bin target_arch rgfs (exe cache path (graph source rgfs) target_arch)
-
-fn :: build native executable String     String     => Int
-      build native executable input_path output_bin =
-        build native target executable input_path output_bin "x86_64-linux"
-
-fn :: build native fast executable String String => Int
-      build native fast executable input_path output_bin =
-        build native target executable input_path output_bin "x86_64-linux"
 
 -- ── The operations of a program ──────────────────────────────

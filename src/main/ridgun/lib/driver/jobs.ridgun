@@ -1,0 +1,195 @@
+-- ============================================================
+-- src/main/ridgun/lib/driver/jobs.ridgun
+-- The outside tools of a build: which are there, the work files they read, and the run of
+-- `opt`, `llc` and `ld` on the IR of the LLVM back end (07: the driver runs the tools; the back
+-- end gives the IR as a value).
+-- ============================================================
+
+module :: jobs
+
+import common.ast
+import common.timing
+import back.out.elf64
+import back.gen.llvm
+import back.runtime.x86rt
+import driver.cli
+
+fn :: check host llc fd Int => Bool
+      check host llc fd fd =
+        | fd >= 0 =>
+          sys close fd -> ()
+          True
+        | otherwise => False
+
+-- The tools of the list that cannot be opened.
+fn :: missing host llvm tools [String] [String] => [String]
+      missing host llvm tools []     acc =  acc
+      missing host llvm tools (t:ts) acc =
+        | check host llc fd (sys open t 0 0) => missing host llvm tools ts acc
+        | otherwise => missing host llvm tools ts (acc :: [t])
+
+-- The programs of LLVM and binutils that `ir build script text` runs, by their full path: each path is written here once, the script
+-- names it through `llvm tool path` and `host llvm tools` is the list of all of them (ADR-0032 rule 6, backend-inventory row 19).
+-- From 1.0.77 to 1.0.82 the list still had `llvm-extract` and `llvm-split`, which the script had stopped running: a system without
+-- one of them lost the LLVM build for a tool the build did not use.
+type RLlvmTool = ToolOpt | ToolLlc | ToolLd | ToolAs | ToolLink
+
+fn :: llvm tool path RLlvmTool => String
+      llvm tool path ToolOpt  =  "/usr/bin/opt"
+      llvm tool path ToolLlc  =  "/usr/bin/llc"
+      llvm tool path ToolLd   =  "/usr/bin/ld"
+      llvm tool path ToolAs   =  "/usr/bin/llvm-as"
+      llvm tool path ToolLink =  "/usr/bin/llvm-link"
+
+fn :: host llvm tools => [String]
+      host llvm tools =  [ToolOpt, ToolLlc, ToolLd, ToolAs, ToolLink] map llvm tool path
+
+-- True when every tool is there. With `llc` alone, as this tested before,
+-- a large program failed in the middle of the script on the first tool that
+-- was not installed.
+fn :: has host llvm toolchain => Bool
+      has host llvm toolchain =  (list len (missing host llvm tools (host llvm tools) [])) == 0
+
+-- A fingerprint of some bytes. Only the build script is named by it
+-- (`ir build script location`), so a compiler with a different script never
+-- runs a stale copy. The cached runtime object is named by the id that
+-- `x86rt.ridgun` carries (`ir runtime object path`), for the same reason: a
+-- version-only name linked a stale runtime, and a builtin missing from the
+-- old copy crashed or did nothing in LLVM builds while x86-64 builds worked.
+-- The linker script is not cached: each build writes its own.
+fn :: rt fingerprint [Int] Int => Int
+      rt fingerprint [] h =  h
+      rt fingerprint (b:bs) h =  rt fingerprint bs (((h * 257) + b + 1) % 2147483629)
+
+fn :: ir runtime object path => String
+      ir runtime object path =  "/tmp/__rg_llvm_rtobj_" + (int to str (x86 rt object id)) + ".o"
+
+-- A large module (3 MB of function IR or more) is written by ridgunc itself as parts (`llvm ir of`,
+-- written by `write llvm ir`: 8 to 128 parts by the number of functions, a function always in the same part, so a
+-- change in one function changes one part). The script only runs them: the parts go through `opt`
+-- and `llc`, RIDGUN_JOBS at a time (the number of cores by default); each object is kept in a
+-- cache named by the hash of its part and a hash of the text of `llc --version`, so a part that
+-- did not change is not compiled again; the optimization level is always -O2 and is not in the
+-- name; `ld` links the objects with the runtime. Every part also gets a copy
+-- (`available_externally`) of the functions marked to be put in line that are short (`llvm inl
+-- limit` lines of IR at most), the ones it calls: longer ones add build time for no gain. A call
+-- from one part to a small function of another is then as fast as in a module that is not split.
+-- Without it a program just over the limit ran its byte reads and its small functions as calls
+-- (Vonkeep, 2026-11-19: `aead seal` 320 us against 57 us). A small module takes the plain path:
+-- one file, where parts cost more than they save. Measured on the compiler itself with the split
+-- of 1.0.58: opt and llc from 151 s to 24 s on 16 cores. The cache of part objects is in the cache
+-- folder of the user ($XDG_CACHE_HOME or ~/.cache, under ridgun/objcache), not in /tmp, which is
+-- memory on many systems. It has two bounds: an object not used for two days goes, and over 2 GB
+-- every object not used in the last two hours goes. The script also removes the work files of
+-- builds that were killed (/tmp/__rg_llvm_<pid>.*, older than three hours).
+fn :: ir build script text => String
+      ir build script text =
+        opt = llvm tool path ToolOpt
+        llc = llvm tool path ToolLlc
+        ld = llvm tool path ToolLd
+        las = llvm tool path ToolAs
+        lnk = llvm tool path ToolLink
+        l0 = "# usage: LL OUT LDS RTOBJ BASE  (written by ridgunc, ADR-0015). A small program is the one file LL. A large one is the parts ridgunc wrote in BASE.d (part0, part1, ...) and BASE.d/inl.ll, the small functions any part may inline; each part is linked with them, and its object is kept by the hash of that.\n"
+        l1 = "ll=$1; out=$2; lds=$3; rt=$4; base=$5\n"
+        l2 = "if [ -z \"$RIDGUN_JOBS\" ]; then jobs=$(nproc); else jobs=$RIDGUN_JOBS; fi\n"
+        l3 = "pre=\"$base.d/part0\"\n"
+        l4 = "if [ ! -f \"$pre\" ]; then\n"
+        l5 = "  {opt} -O2 \"$ll\" -o \"$base.bc\" && {llc} -O2 -filetype=obj \"$base.bc\" -o \"$base.o\" && {ld} -n --no-warn-rwx-segments -T \"$lds\" \"$base.o\" \"$rt\" -o \"$out\"\n"
+        l6 = "  exit $?\n"
+        l7 = "fi\n"
+        l8 = "if [ -n \"$XDG_CACHE_HOME\" ]; then cache=$XDG_CACHE_HOME/ridgun/objcache; elif [ -n \"$HOME\" ]; then cache=$HOME/.cache/ridgun/objcache; else cache=/tmp/__rg_objcache; fi; export RG_CACHE=$cache\n"
+        l9 = "mkdir -p \"$cache\" \"$base.d\" || exit 1\n"
+        l10 = "find \"$cache\" -name '*.o*' -mmin +2880 -delete 2> /dev/null; if [ \"$(du -sm \"$cache\" 2> /dev/null | cut -f1)\" -gt 2048 ]; then find \"$cache\" -name '*.o*' -mmin +120 -delete 2> /dev/null; fi; find /tmp -maxdepth 1 -name '__rg_llvm_*' ! -name '__rg_llvm_rtobj_*' -mmin +180 -exec rm -rf {{}} + 2> /dev/null\n"
+        l11 = "export RG_LLVM=$({llc} --version | md5sum | cut -c1-12)\n"
+        l12 = "( cd \"$base.d\" && {las} inl.ll -o inl.bc && rm inl.ll ) || exit 1\n"
+        l13 = "ls \"$base.d\"/part* | xargs -P \"$jobs\" -I X sh -c '{lnk} X \"$(dirname X)/inl.bc\" --only-needed -o X.l || exit 1; k=$(md5sum < X.l | cut -c1-32)-$RG_LLVM; if [ -s \"$RG_CACHE/$k.o\" ]; then cp \"$RG_CACHE/$k.o\" X.o && touch -c \"$RG_CACHE/$k.o\"; else {opt} -O2 X.l -o X.bc && {llc} -O2 -filetype=obj X.bc -o X.o && cp X.o \"$RG_CACHE/$k.o.tmp$$\" && mv \"$RG_CACHE/$k.o.tmp$$\" \"$RG_CACHE/$k.o\"; fi' || { rm -rf \"$base.d\"; exit 1; }\n"
+        l14 = "{ld} -n --no-warn-rwx-segments -T \"$lds\" \"$base.d\"/part*.o \"$rt\" -o \"$out\"\n"
+        l15 = "rc=$?\n"
+        l16 = "rm -rf \"$base.d\"\n"
+        l17 = "exit $rc\n"
+        join str tree [l0, l1, l2, l3, l4, l5, l6, l7, l8, l9, l10, l11, l12, l13, l14, l15, l16, l17]
+
+fn :: ir build script location => String
+      ir build script location =  "/tmp/__rg_build_" + (int to str (rt fingerprint (str to bytes ir build script text) 13)) + ".sh"
+
+-- The cache file of the runtime object: written to a name of this process
+-- and renamed, so a compiler running at the same time never reads half of it.
+fn :: ensure ir runtime object String => ()
+      ensure ir runtime object path =
+        | check host llc fd (sys open path 0 0) => ()
+        | otherwise =>
+          tmp = path + "." + (int to str (sys getpid))
+          write bytes tmp (x86 rt object bytes) -> ()
+          rename path tmp path -> ()
+
+fn :: ensure ir build script file String => ()
+      ensure ir build script file path =
+        | check host llc fd (sys open path 0 0) => ()
+        | otherwise =>
+          tmp = path + "." + (int to str (sys getpid))
+          write file tmp ir build script text -> ()
+          rename path tmp path -> ()
+
+-- RIDGUN_KEEP_IR=<file> keeps a copy of the LLVM IR of the program, to read what a build made.
+fn :: keep llvm ir String String => ()
+      keep llvm ir "" _ =  ()
+      keep llvm ir path ir_text =  write file path ir_text -> ()
+
+-- An executable for Linux on x86-64 links the IR runtime in place of the old
+-- blob (RIDGUN_RUNTIME=old brings the blob back): one object that the compiler carries
+-- (`x86rt.ridgun`, generated by src/main/runtime/build-linux-x86_64.sh
+-- --module). It is written once to a cache file named by its id, and the
+-- program is linked against it from 0x400000, the headers first (the runtime
+-- finds the entry addresses by the symbol `__rg_page0`, ADR-0032 rule 2). Four agents on the Vonkeep benchmark run
+-- 4.6 times faster than on the old blob. Shared libraries and the other
+-- targets still use the blob.
+fn :: ir runtime linker script => String
+      ir runtime linker script =
+        "ENTRY(_start)\nPHDRS {{\n  all PT_LOAD FILEHDR PHDRS FLAGS(7);\n}}\nSECTIONS {{\n  . = 0x400000 + SIZEOF_HEADERS;\n  .text : ALIGN(16) {{ *(.text .text.*) }} :all\n  .rodata : ALIGN(16) {{ *(.rodata .rodata.*) }} :all\n  .data : ALIGN(16) {{ *(.data .data.*) }} :all\n  .bss : ALIGN(16) {{ *(.bss .bss.* COMMON) }} :all\n  /DISCARD/ : {{ *(.note*) *(.eh_frame*) *(.comment*) }}\n}}\n"
+
+fn :: finish llvm link Int String String => Int
+      finish llvm link 0 output_bin tmp_base =
+        shell exec ("rm -f \"" + tmp_base + "\".*")
+        sys chmod output_bin 493 -> check chmod status
+      finish llvm link _ _ tmp_base =
+        shell exec ("rm -f \"" + tmp_base + "\".*")
+        echo "[ridgunc llvm] Error: llc/ld native compilation failed"
+        1
+
+-- Writes the IR where the build script reads it: one file at `ll_path`, or the parts in the
+-- folder `dir`. `keep`: RIDGUN_KEEP_IR, a file that gets a copy of the IR, "" for none.
+fn :: write llvm ir RLlvmIr String String String => ()
+      write llvm ir (LlvmOne text) ll_path _ keep =
+        write file ll_path text -> ()
+        keep llvm ir keep text
+      write llvm ir (LlvmParts files) _ dir _ =
+        sys mkdir dir 448 -> ()
+        write ir parts files dir
+
+fn :: write ir parts [RIrPart] String => ()
+      write ir parts [] _ =  ()
+      write ir parts ((IrPart name text):rest) dir =
+        write file (dir + "/" + name) text -> ()
+        write ir parts rest dir
+
+-- The LLVM build of an executable: the IR, the runtime object and the linker script are written,
+-- and the build script runs `opt`, `llc` and `ld` on them.
+fn :: build llvm ir runtime executable RBuildOptions RNativeProg String String => Int
+      build llvm ir runtime executable opts nprog cpu_ir output_bin =
+        pid_s = int to str (sys getpid)
+        tmp_base = "/tmp/__rg_llvm_" + pid_s
+        ll_path = tmp_base + ".ll"
+        lds_path = tmp_base + ".lds"
+        rt_obj = ir runtime object path
+        script = ir build script location
+        ensure ir runtime object rt_obj
+        ensure ir build script file script
+        t0 = timing now
+        write llvm ir (llvm ir of nprog cpu_ir (ir in one file opts)) ll_path (tmp_base + ".d") (keep ir of opts)
+        ir runtime linker script -> write file lds_path _
+        timing report "write the LLVM IR" t0 timing now
+        t1 = timing now
+        cmd = "sh \"" + script + "\" \"" + ll_path + "\" \"" + output_bin + "\" \"" + lds_path + "\" \"" + rt_obj + "\" \"" + tmp_base + "\""
+        status = shell exec cmd
+        timing report "LLVM: opt, llc, link" t1 timing now
+        finish llvm link status output_bin tmp_base

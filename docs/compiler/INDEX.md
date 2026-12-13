@@ -25,9 +25,10 @@ Read `FINDINGS.md` first when you look for something to fix: it is the list of w
 | `names-inventory.md` | `src/main/ridgun/lib/front/read/parser.ridgun` | – | The special cases of how the words of a body are read as names, one row each, and the three rules that replace them (2026-12-08, 1.1.25; FINDINGS A61, A62) |
 | `backend-inventory.md` | `src/main/ridgun/lib/back/gen/llvm.ridgun` and the other backends | – | The special cases of the backends, one row each, and the ADR-0032 rule that replaces each (2026-12-08, 1.1.25) |
 | `analyzer.md` | `src/main/ridgun/lib/front/check/analyzer.ridgun` | 101 | Parallel safety, moves, cost tiers |
+| `driver.md` | `src/main/ridgun/lib/driver/` (`pipeline`, `cache`, `jobs`, `cli`) | 55 | The commands that build: the order of the stages, the files written, the outside tools, the cache of executables, the options from the environment |
 | `compiler.md` | `src/main/ridgun/lib/middle/lower/compiler.ridgun` | 949 | Lowering to native instructions, memory passes (borrow, move, shared rebuilds), reachability, build drivers, fused loops, processor operations |
 | `fuse.md` | `src/main/ridgun/lib/middle/opt/fuse/` (5 files) | 291 | Fused loops over tensors (FR-COMP-031, FR-COMP-036): the module `fuse`, one file for each phase (1.1.18, ADR-0026) |
-| `llvm.md` | `src/main/ridgun/lib/back/gen/llvm.ridgun` | 221 | Native instructions to LLVM IR; the build script and its cache of objects |
+| `llvm.md` | `src/main/ridgun/lib/back/gen/llvm.ridgun` | 221 | Native instructions to LLVM IR, given as a value |
 | `x86_64.md` | `src/main/ridgun/lib/back/gen/x86_64.ridgun` | 175 | The pure x86-64 encoder and the old runtime blob |
 | `arm64.md` | `src/main/ridgun/lib/back/gen/arm64.ridgun` | 76 | The ARM64 encoder |
 | `wasm.md`, `wasm32.md` | `src/main/ridgun/lib/back/gen/wasm.ridgun`, `wasm32.ridgun` | 27, 78 | The WebAssembly back end |

@@ -13,6 +13,7 @@ import front.read.lexer
 import front.read.parser
 import front.check.typecheck
 import middle.lower.compiler
+import driver.pipeline
 
 fn :: wasm ints program => String
       wasm ints program =

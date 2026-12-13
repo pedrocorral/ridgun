@@ -6,7 +6,12 @@
 # x86rt, wasmrt and llvminl apart), lines under 1500 characters. A count may only go down: each line
 # below is the highest count allowed, and a change that lowers a count lowers its line. The gate fails
 # when a count is over its line.
-#   context:    the I/O count leaves out comments and ridgunc/main.ridgun, where the driver is;
+#   context:    the I/O count leaves out comments, lib/driver/ and ridgunc/main.ridgun, where the
+#               driver is (01 S2); it counts `echo`, the clock of `timing now` and every built-in of
+#               the system rows of common/builtins.ridgun but `sys os` and `sys arch`, which name the
+#               target (read from that row, so a new built-in is counted when it is added); a call
+#               starts a line or follows `(`, `=`, `>`, `,` or `|`, so a name that holds the word
+#               (`x86 blob echo`, the routine of the x86-64 encoder) is not a call;
 #   neighbours: the history and citation counts read comments, where the docs are the home of the facts.
 # Run from the repository root:  sh tests/runtime/run-ratchets.sh
 set -u
@@ -14,10 +19,13 @@ files=$(find src/main/ridgun/lib src/main/ridgun/ridgunc -name '*.ridgun' | grep
 count() { cat $files | awk 'length($0) < 1500' | grep -cE "$1"; }
 count_io() {
   for f in $files; do
-    case $f in *ridgunc/main.ridgun) continue ;; esac
+    case $f in *ridgunc/main.ridgun|*/lib/driver/*) continue ;; esac
     awk 'length($0) < 1500' "$f" | grep -v '^ *--'
   done | grep -cE "$1"
 }
+# The words of the system built-ins, as a program writes them ("sys_getpid" is `sys getpid`).
+io_words=$(grep '^ *system fn rows' src/main/ridgun/lib/common/builtins.ridgun | grep -o 'BuiltinFn "[a-z_0-9]*"' \
+  | sed 's/BuiltinFn "//; s/"$//; s/_/ /g' | grep -vx 'sys os\|sys arch' | paste -sd'|')
 failed=0
 check() {  # check <name> <highest allowed> <count>
   if [ "$3" -gt "$2" ]; then
@@ -34,7 +42,7 @@ check "text surgery" 547 "$(count 'str starts with|str contains|str slice|str en
 check "literal tests of a text" 162 "$(count '[=!]= "[A-Za-z_|:]')"
 check "types as text" 117 "$(count 'parse type str|rtype to str')"
 check "built-in by name at a call site" 103 "$(count 'call number "')"
-check "I/O inside stages" 96 "$(count_io '\b(echo|sys exit|shell exec|read file|write file) ')"
+check "I/O inside stages" 52 "$(count_io "(^ *|[(=>,|] *)(echo|timing now|$io_words)( |\$|\))")"
 check "number sentinels" 69 "$(count '\(0 - [12]\)')"
 check "history comments" 0 "$(count 'Up to 1\.[0-9]')"
 check "findings and tasks cited in code" 1 "$(count 'FINDINGS|RG-[0-9]+|TASK-[0-9]+')"

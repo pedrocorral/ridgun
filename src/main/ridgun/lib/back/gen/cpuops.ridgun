@@ -1822,16 +1822,17 @@ fn :: lower kind to native RLowerKind RProgram [RFactOf] => RNativeProg
       lower kind to native kind (Program fns tys dp faults) infos =
         lower cpu program to native kind (Program fns tys dp faults) infos (cpu operation names fns fns [])
 
--- The names `emit elf for target` knows, and the two of the pure x86-64 encoder.
-fn :: file for format String String RNativeProg => [Int]
-      file for format "elf" "X86_64" nprog   =  emit x8664 elf nprog
-      file for format "elf" "Arm64" nprog    =  arm64 checked nprog (n => emit arm64 elf n)
-      file for format "macho" "X86_64" nprog =  emit x8664 macho64 nprog
-      file for format "macho" "Arm64" nprog  =  emit arm64 macho64 nprog
-      file for format "pe" "X86_64" nprog    =  emit x8664 pe64 nprog
-      file for format "pe" "Arm64" nprog     =  arm64 checked nprog (n => emit arm64 pe64 n)
-      file for format "wasm" _ nprog         =  emit wasm module nprog
-      file for format _ _ _                  =  []
+-- The file of a program for a format and an architecture. `ir`: the Linux ELF of the x86-64
+-- encoder links the IR runtime (False: the old blob).
+fn :: file for format Bool String String RNativeProg => [Int]
+      file for format ir "elf" "X86_64" nprog   =  emit x8664 elf ir nprog
+      file for format _ "elf" "Arm64" nprog     =  arm64 checked nprog (n => emit arm64 elf n)
+      file for format _ "macho" "X86_64" nprog  =  emit x8664 macho64 nprog
+      file for format _ "macho" "Arm64" nprog   =  emit arm64 macho64 nprog
+      file for format _ "pe" "X86_64" nprog     =  emit x8664 pe64 nprog
+      file for format _ "pe" "Arm64" nprog      =  arm64 checked nprog (n => emit arm64 pe64 n)
+      file for format _ "wasm" _ nprog          =  emit wasm module nprog
+      file for format _ _ _ _                   =  []
 
 -- An ARM64 file is written only for a program that uses what the ARM64 runtime has (`arm64
 -- missing ops`); otherwise the build stops and names what it lacks.
@@ -1855,22 +1856,6 @@ fn :: unsigned target bytes String => [Int]
         unsigned target error t -> ()
         []
 
-fn :: unknown target error String => Int
-      unknown target error t =
-        echo ("[ridgunc build] Error: unknown target '" + t + "'. Targets: " + target names)
-        1
-
-fn :: build native target for arch RNativeProg String String String => Int
-      build native target for arch nprog cpu_ir output_bin t =  build for target (target named t) nprog cpu_ir output_bin t
-
--- The target decides the back end, and `sys os` and `sys arch` read it (ADR-0032 rule 4).
-fn :: build for target RTarget RNativeProg String String String => Int
-      build for target tg nprog cpu_ir output_bin t =
-        | (target format tg) == "llvm" => build llvm x8664 executable (on target tg nprog) cpu_ir output_bin
-        | (target format tg) == "" => unknown target error t
-        | target needs page hashes tg => unsigned target error t
-        | otherwise => file for format (target format tg) (target arch tg) (on target tg nprog) -> write elf64 executable output_bin _
-
 -- `sys os` and `sys arch` are the constructors of the target: `NSysOs` and `NSysArch` become a
 -- load of that constructor, once, before any back end (ADR-0032 rules 3 and 4).
 fn :: on target RTarget RNativeProg => RNativeProg
@@ -1887,13 +1872,6 @@ fn :: on target instr RTarget RNativeInstr => RNativeInstr
 
 fn :: base pool ctor String => RNativeInstr
       base pool ctor name =  NLoadAdt0 (base pool off (base pool strs) name 0) (str len name)
-
-fn :: build native target supported RNativeProg [String] String String String => Int
-      build native target supported nprog [] cpu_ir output_bin target_arch =
-        build native target for arch nprog cpu_ir output_bin target_arch
-      build native target supported _ errs _ _ _ =
-        echo ("[" + (str join errs ", ") + "]")
-        1
 
 fn :: add new error [String] String => [String]
       add new error acc msg =
@@ -1939,15 +1917,6 @@ fn :: target builtin errors RNativeProg String => [RTypeError]
         | t == "wasm32" or t == "wasm" => wasm builtin errors nprog
         | otherwise => []
 
--- The code of the processor operations (cpuop.ridgun) goes to the LLVM back end as text; an
--- error in it stops the build for every target, so a program does not build on one only.
-fn :: build native target with cpu RProgram RNativeProg [RTypeError] String String String => Int
-      build native target with cpu prog nprog [] cpu_ir output_bin target_arch =
-        build native target supported nprog (build errors text prog (target builtin errors nprog target_arch)) cpu_ir output_bin target_arch
-      build native target with cpu prog _ errs _ _ _ =
-        echo (build errors text prog errs)
-        1
-
 fn :: cpu units text CpuGen => String
       cpu units text st =
         "declare i64 @rg_cpu_has(i64, i64)\ndeclare i64 @rg_cpu_variants()\ndeclare i64 @rg_cpu_rows(i64, i64, i64)\ndeclare void @rg_cpu_check(i64, i64)\ndeclare i64 @rg_cpu_open(i64, i64, i64)\ndeclare i64 @rg_cpu_table(i64, i64)\ndeclare i64 @rg_cpu_new(i64, i64, ptr)\ndeclare i64 @rg_cpu_int(i64)\ndeclare void @rg_cpu_drop(ptr, i64)\ndeclare i64 @rg_cpu_tuple(ptr, i64)\n" + (str join (cg_decls st) "\n") + "\n\n" + (cg_code st)
@@ -1957,53 +1926,3 @@ fn :: cpu units text CpuGen => String
 fn :: cpu gen ir [String] CpuGen => String
       cpu gen ir [] _ =  ""
       cpu gen ir _ gen =  cpu units text gen
-
-fn :: build native target after check RProgram String String [RTypeError] [RFactOf] => Int
-      build native target after check prog output_bin target_arch [] infos =
-        | (count fn defs prog) == 0 =>
-          echo "[ridgunc build] Error: no functions found in source"
-          1
-        | not (has main fn (program fn defs prog)) =>
-          echo "[ridgunc build] Error: the program has no `main`: write `fn :: main => ()`, where the program starts (docs/lang/spec.md)"
-          1
-        | otherwise =>
-          t0 = timing now
-          nprog = lower program to native prog infos
-          timing report "lower to native code" t0 timing now
-          -- The code of the processor operations is written once: its errors and its text come
-          -- from the same run (it was written twice, once for each).
-          fns = program fn defs prog
-          ops = cpu operation names fns fns []
-          gen = cpu program gen fns ops
-          build native target with cpu prog nprog (gen build errors fns ops gen) (cpu gen ir ops gen) output_bin target_arch
-      build native target after check _ _ _ errs _ =
-        echo (format type errors errs)
-        1
-
-fn :: has main fn [RFnDef] => Bool
-      has main fn [] =  False
-      has main fn ((FnDef name _ _ _):fs) =  name == "main" or (has main fn fs)
-
-fn :: build native target loaded String String String [RgFile] => Int
-      build native target loaded input_path _ _ [] =
-        echo "[ridgunc build] Error: empty or missing source file: {input_path}"
-        1
-      build native target loaded _ output_bin target_arch rgfs =
-        -- the files were read and each tokenized by the loader (phase "load source and imports",
-        -- ADR-0036): up to 1.1.39 the pasted text was tokenized here (phase "tokenize")
-        t1 = timing now
-        checked_prog = graph program placed rgfs
-        prog = program without places checked_prog
-        t2 = timing now
-        errs, facts = typecheck program all checked_prog
-        t3 = timing now
-        timing report "parse" t1 t2
-        timing report "typecheck and analysis" t2 t3
-        build native target after check prog output_bin target_arch errs facts
-
-fn :: exe cache keep String String Int => Int
-      exe cache keep cached output_bin 0 =
-        shell exec ("d=\"$(dirname \"" + cached + "\")\"; mkdir -p \"$d\" && cp -f \"" + output_bin + "\" \"" + cached + ".tmp$$\" 2> /dev/null && mv -f \"" + cached + ".tmp$$\" \"" + cached + "\"; find \"$d\" -type f -mmin +2880 -delete 2> /dev/null; if [ \"$(du -sm \"$d\" 2> /dev/null | cut -f1)\" -gt 2048 ]; then find \"$d\" -type f -mmin +120 -delete 2> /dev/null; fi") -> ()
-        0
-      exe cache keep _ _ status =  status
-

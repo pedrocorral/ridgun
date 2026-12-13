@@ -26,6 +26,7 @@ import tools.buildfile
 import back.out.emit
 
 import back.gen.cpuops
+import driver.pipeline
 import common.names
 -- The source of ridgunc itself, by the end of its path: `ridgunc.ridgun` or `ridgunc/main.ridgun`, after
 -- a `/` or alone.
@@ -124,7 +125,7 @@ fn :: run binary path SysOs => String
 
 fn :: build run binary SysOs String String => Int
       build run binary Windows input_path prog =  build native target executable input_path prog "x86_64-windows"
-      build run binary _       input_path prog =  build native fast executable input_path prog
+      build run binary _       input_path prog =  build native executable input_path prog
 
 -- The program runs without a shell: its arguments reach it unchanged. It is removed when it ends.
 fn :: exec built run Int String [String] => ()
