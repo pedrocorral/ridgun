@@ -1886,28 +1886,27 @@ fn :: bind case patterns [RPattern] [RType] Bool Int (RNameMap [RTypeBind]) RTcE
 
 -- ── Tensor element facts for lowering (FR-COMP-020) ──────────
 -- Lowering is untyped, so the type checker reports the element kind of
--- every tensor variable it binds, as a `TypeFact` `FactTensorKind var K`:
--- K is `N` (Int), `R` (Real), `B` (U8), `H` (U16), `W` (U32), `L` (a list:
--- stored as a GenTensor), `G` (any other type: stored as a GenTensor) or `U`
--- (unknown or a type variable); of the tensor a call gives, `FactResultKind`.
+-- every tensor variable it binds, as a `TypeFact` `FactTensorKind var K`
+-- (`RElemKind`: a list and any other type are stored as a GenTensor, a type
+-- variable is not known); of the tensor a call gives, `FactResultKind`.
 -- `typecheck program all` gives them apart from the errors; `typecheck
 -- program` drops them; `tensor infos of` takes them out of a list.
 
-fn :: tensor elem kind RType => String
-      tensor elem kind (TyVar "U8")  =  "B"
-      tensor elem kind (TyVar "U16") =  "H"
-      tensor elem kind (TyVar "U32") =  "W"
-      tensor elem kind TyInt         =  "N"
-      tensor elem kind TyReal        =  "R"
-      tensor elem kind TyString      =  "G"
-      tensor elem kind TyBool        =  "G"
-      tensor elem kind TyChar        =  "G"
-      tensor elem kind TyUnit        =  "G"
-      tensor elem kind (TyList _)    =  "L"
-      tensor elem kind (TyTuple _)   =  "G"
-      tensor elem kind (TyTensor _ _) =  "G"
-      tensor elem kind (TyFun _ _)   =  "G"
-      tensor elem kind _             =  "U"
+fn :: tensor elem kind RType => RElemKind
+      tensor elem kind (TyVar "U8")  =  KindU8
+      tensor elem kind (TyVar "U16") =  KindU16
+      tensor elem kind (TyVar "U32") =  KindU32
+      tensor elem kind TyInt         =  KindInt
+      tensor elem kind TyReal        =  KindReal
+      tensor elem kind TyString      =  KindOther
+      tensor elem kind TyBool        =  KindOther
+      tensor elem kind TyChar        =  KindOther
+      tensor elem kind TyUnit        =  KindOther
+      tensor elem kind (TyList _)    =  KindList
+      tensor elem kind (TyTuple _)   =  KindOther
+      tensor elem kind (TyTensor _ _) =  KindOther
+      tensor elem kind (TyFun _ _)   =  KindOther
+      tensor elem kind _             =  KindUnknown
 
 fn :: tensor elem info String String RType => [RTypeError]
       tensor elem info fn_name v (TyTensor e _) =  [TypeFact (FactOf fn_name (FactTensorKind v (tensor elem kind e)))]
@@ -2102,8 +2101,14 @@ fn :: gen tensor ty RType => Bool
       gen tensor ty (TyTensor e _) =  e ->
         | (TyVar s) => not (is poly type var s)
         | TyUnknown => False
-        | otherwise => ((tensor elem kind e) == "G") or ((tensor elem kind e) == "L")
+        | otherwise => is gen kind (tensor elem kind e)
       gen tensor ty _              =  False
+
+-- A kind whose tensors are GenTensors: a list, any other type.
+fn :: is gen kind RElemKind => Bool
+      is gen kind KindList =  True
+      is gen kind KindOther =  True
+      is gen kind _ =  False
 
 fn :: gen tensor elem str RType => String
       gen tensor elem str (TyTensor e _) =  rtype to str e
@@ -2572,7 +2577,7 @@ fn :: tensor words result String (RType, [RTypeError]) String => RType [RTypeErr
 fn :: tensor interleave result (RType, [RTypeError]) String => RType [RTypeError]
       tensor interleave result ((TyList (TyTensor e _)), errs) fn_name =
         | e == TyUnknown => (TyTensor e [], errs :: [tc error fn_name (unknown elem message "tensor interleave")])
-        | (fuse elem class e) == "" => (TyTensor e [], errs :: [tc error fn_name ("tensor interleave needs tensors of numbers, got tensors of " + (rtype to str e))])
+        | no class (fuse elem class e) => (TyTensor e [], errs :: [tc error fn_name ("tensor interleave needs tensors of numbers, got tensors of " + (rtype to str e))])
         | otherwise => (TyTensor e [], errs)
       tensor interleave result (t, errs) fn_name =  (TyTensor (tensor elem any) [], errs :: [tc error fn_name ("tensor interleave expects a list of tensors, got " + (rtype to str t))])
 
@@ -3250,7 +3255,7 @@ fn :: word elem ty Int => RType
 
 fn :: word src errs String Int RType String => [RTypeError]
       word src errs name bits (TyTensor e d) fn_name =
-        | (fuse elem class e) == (fuse elem class (word elem ty bits)) => []
+        | same class (fuse elem class e) (fuse elem class (word elem ty bits)) => []
         | e == TyUnknown => [tc error fn_name (unknown elem message (word shown name name))]
         | otherwise => [tc error fn_name ((word shown name name) + " takes a tensor of " + (rtype to str (word elem ty bits)) + ", got " + (rtype to str (TyTensor e d)))]
       word src errs name bits t fn_name =  [tc error fn_name ((word shown name name) + " takes a tensor of " + (rtype to str (word elem ty bits)) + ", got " + (rtype to str t))]

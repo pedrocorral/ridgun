@@ -299,9 +299,17 @@ type RError = Fault RErrKind String String
 -- What crosses at an expression: what it sends to another agent, or the replies of the agent it names.
 type RCrossAt = CrossSends | CrossReplies
 
+-- The kind of the elements of a tensor, which decides how the lowering reads, shows and fuses it
+-- (FR-COMP-020): an Int, a Real, a U8, a U16, a U32, a list (a GenTensor), any other type (a
+-- GenTensor), or not known (a type variable, or facts that differ). The checker finds it (`tensor
+-- elem kind`), the lowering reads it (`expr tensor raw kind`), and the fused loops write it as the
+-- digit of the runtime (`fuse kind digit`, fuse.ll). Up to 1.1.68 it was a letter (`N`, `R`, `B`,
+-- `H`, `W`, `L`, `G`, `U`) and an empty text for no fact (FINDINGS E38).
+type RElemKind = KindInt | KindReal | KindU8 | KindU16 | KindU32 | KindList | KindOther | KindUnknown
+
 -- A fact the checker finds for the lowering, one constructor for each relation (FINDINGS E37).
--- `FactTensorKind name K`: a name of the function binds a tensor of elements of kind K (`N` Int, `R`
--- Real, `B` U8, `H` U16, `W` U32, `L` a list, `G` any other type, `U` unknown). `FactResultKind f K`:
+-- `FactTensorKind name K`: a name of the function binds a tensor of elements of kind K (`RElemKind`).
+-- `FactResultKind f K`:
 -- a call of `f`, or `f` read as a name, gives such a tensor. `FactShowsTensor`: the function shows a
 -- tensor (`echo`), so the show functions of the runtime are kept. `FactStrName name`: the name holds a
 -- String. `FactStepForm key form`: the step of an agent written as the expression of `key` (`msg site
@@ -309,7 +317,7 @@ type RCrossAt = CrossSends | CrossReplies
 -- crosses at that expression is copied in way 0, 1 or 2. Up to 1.1.68 a fact was the text
 -- `fn|key|value`, its relation told apart by a prefix of the key (`()f`, `:show`, `$v`, `:agstep:`,
 -- `:cross:`, `:reply:`), and a name with a bar in it had to be kept out of the keys.
-type RLowerFact = FactTensorKind String String | FactResultKind String String | FactShowsTensor | FactStrName String | FactStepForm String Int | FactCrossWay RCrossAt String Int
+type RLowerFact = FactTensorKind String RElemKind | FactResultKind String RElemKind | FactShowsTensor | FactStrName String | FactStepForm String Int | FactCrossWay RCrossAt String Int
 
 -- A fact of the function named.
 type RFactOf = FactOf String RLowerFact

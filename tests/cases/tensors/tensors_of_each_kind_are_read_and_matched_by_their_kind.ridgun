@@ -1,0 +1,39 @@
+-- @tests TS-COMP-020
+-- aspect: result, neighbours
+-- case: tensors of each kind of element are read by index and matched by shape in one program: Int and Real (numeric), U8 (packed), String and lists (GenTensors); the kind is `RElemKind` and the code of a shape pattern `RTensorPatMode`, up to 1.1.68 letters (FINDINGS E38)
+-- source: FR-COMP-020; FR-COMP-022; FINDINGS E38
+-- expect-output:
+--   37
+--   2.5
+--   21
+--   grid 2x2 b
+--   2
+
+fn :: bytes size Tensor[U8] => Int
+      bytes size (Tensor[U8 * n] b) =  n * 10 + b_(0)
+      bytes size _ =  0 - 1
+
+fn :: ints size Tensor[Int] => Int
+      ints size (Tensor[Int * n] v) =  n * 10 + v_(0)
+      ints size _ =  0 - 1
+
+fn :: describe Tensor[String] => String
+      describe (Tensor[String * r * c] g) =  "grid " + (int to str r) + "x" + (int to str c) + " " + g_(r - 1, c - 1)
+      describe _ =  "other"
+
+fn :: count lists Tensor[[Int]] => Int
+      count lists (Tensor[[Int] * n] v) =  n
+      count lists _ =  0 - 1
+
+fn :: main => ()
+      main =
+        b = Tensor[U8 * 3] with 7
+        echo (bytes size b)
+        r = Tensor[Real * 2] with 1.5
+        echo (r_(1) + 1.0)
+        v = Tensor[Int * 2] with 1
+        echo (ints size v)
+        g = Tensor[String * 2 * 2] with "b"
+        echo (describe g)
+        l = Tensor[[Int] * 2] with [1]
+        echo (count lists l)

@@ -433,9 +433,9 @@ A pattern such as `(Tensor[String * r * c] t)` checks the heap tag and the shape
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `env has gt shape` | 6785 | Gives True when the program has `__rg_gt_shape` with arity 3. | |
-| `tensor pat mode` | 6788 | Gives the mode of a tensor pattern from `env has gt shape` and the kind: the element kind of a pattern variable, "U" when the pattern is not a variable. | |
-| `tensor pat mode of` | 6768 | The table: kind "B" gives "B"; no helper gives "N"; kinds "N" and "R" give "N"; "G" gives "G"; "L" gives "L"; any other gives "D". | |
-| `gen tensor pat flag` | 6763 | Gives 1 for "L", 2 for "B", 0 otherwise. | |
+| `tensor pat mode` | 6788 | Gives the mode of a tensor pattern (`RTensorPatMode`) from `env has gt shape` and the kind: the element kind of a pattern variable, `KindUnknown` when the pattern is not a variable. | |
+| `tensor pat mode of` | 6768 | The table: `KindU8` gives `PatModeBytes`; no helper gives `PatModeNumeric`; `KindInt` and `KindReal` give `PatModeNumeric`; `KindOther` gives `PatModeGen`; `KindList` gives `PatModeGenLists`; any other gives `PatModeEither` (chosen at run time with `NIsList`). Up to 1.1.68 the modes were the letters `B`, `N`, `G`, `L` and `D` (FINDINGS E38). | |
+| `gen tensor pat flag` | 6763 | Gives 1 for `PatModeGenLists`, 2 for `PatModeBytes`, 0 otherwise. | |
 | `lower tensor pat cond` | 7018 | Emits the test of a tensor pattern for a mode. "N": `NIsPrim slot PrimTensor`, the inner pattern, the rank (`NAdtField -1`) and the dimensions. "B": the same tag test, then the generic shape tests with flag 2. "D": `NIsList` chooses between the generic tests (flag 0) and the "N" tests. Other modes: `NIsList` must hold, then the generic tests. | Mode "D" emits both forms. |
 | `lower gen tensor pat cond` | 7012 | Tests the inner pattern, then the rank (k = 0) and each dimension (k = 1, 2, ...) with `lower gen shape cond`. | |
 | `lower gen shape conds` | 7006 | Tests each dimension pattern, k going up by one. | |
@@ -804,12 +804,11 @@ The type checker reports the element kind of each tensor variable (`tensor infos
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `type facts map` | 4130 | `type facts map`: puts the facts of the checker in a map by the name of the function, made once for the program (`lower plain program to native`): each fact goes to the map of its relation in the `RFnTypeFacts` of its function (`add type fact`); kinds that differ merge to `U` (`put kind fact`), ways that differ to 2 and forms to 8 (`put int fact`) | One walk of the facts of the program. ADR-0018 note of 1.1.51: up to 1.1.50 `fn tensor elems` walked the facts of all the functions for each function. |
-| `env tensor kind` | 4279 | Gives the element kind of a variable with "H" and "W" turned into "B". Comment: "H" (U16) and "W" (U32) are packed as "B" (U8) is, with wider elements; the size is in the tensor (bytes.ll), so everything but a fused expression treats the three as "B". | One search of the map of the kinds for each call. |
-| `packed as b` | 4244 | Maps "H" and "W" to "B"; any other kind stays. | |
-| `env tensor raw kind` | 4274 | Reads the kind of the tensor the name `v` binds from the facts of the checker about the function (field 9 of `RNativeEnv`, `facts tensor kind`), through `tensor kind lookup`. `env result raw kind` reads the kind of the tensor a call of `f` gives (`facts result kind`) | One search of the map. Up to 1.1.50 one walk of the whole fact list of the function for each call. |
-| `merge tensor kind` | 4249 | Gives the second kind when the first is ""; the kind when both are equal; "U" when they differ. | |
+| `env tensor kind` | 4279 | Gives the element kind of a variable with `KindU16` and `KindU32` turned into `KindU8` (`packed as b`): they are packed as U8 is, with wider elements; the size is in the tensor (bytes.ll), so everything but a fused expression treats the three as U8. | One search of the map of the kinds for each call. |
+| `packed as b` | 4244 | Maps `KindU16` and `KindU32` to `KindU8`; any other kind stays. | |
+| `env tensor raw kind` | 4274 | Reads the kind of the tensor the name `v` binds from the facts of the checker about the function (field 9 of `RNativeEnv`, `facts tensor kind`; no fact: `KindUnknown`). `env result raw kind` reads the kind of the tensor a call of `f` gives (`facts result kind`). Up to 1.1.68 a kind was a letter (FINDINGS E38). | One search of the map. Up to 1.1.50 one walk of the whole fact list of the function for each call. |
+| `merge tensor kind` | 4249 | Gives the kind when both are equal, `KindUnknown` when they differ. A name with no fact yet takes the kind as it is (`put kind fact`). Up to 1.1.68 a kind was a letter (FINDINGS E38). | |
 | `tensor kind bars` | 4263 | For a fact `v\|K`: merges `K` (`merge tensor kind`) into the kind of the text before each of its bars, in the order of the list, as the walk of the list for `v\|` merged them. | One step for each character of the fact. `merge tensor kind` depends on the order. |
-| `tensor kind lookup` | 4270 | Gives "U" for no fact, or for facts that merge to nothing (""); else the kind. | |
 
 ## Packed byte tensors (FR-COMP-022) (lines 5280-5287)
 
@@ -825,20 +824,20 @@ A `Tensor[U8]` (kind "B") is handled by the shared runtime extension (builtins 1
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `interleave kind` | 4575 | Gives the kind of the tensors `tensor interleave` gets: the raw kind of the first element of a written list; for any other expression the kind recorded for `()tensor_interleave` (one per function). | |
+| `interleave kind` | 4575 | Gives the kind of the tensors `tensor interleave` gets: the raw kind of the first element of a written list; for any other expression the kind the checker found for the result of `tensor_interleave` (`env result raw kind`). From 1.1.68.12 to 1.1.68.16 it read the old key `()tensor_interleave` in the map of the names, which holds no such key, and so gave `KindUnknown` (FINDINGS E37, fixed in 1.1.68.17). | |
 | `word builtin mode` | 4595 | Maps `tensor_put_le16/32/64`, `tensor_put_be16/32/64` and the `tensor_get_` names to a mode: the size of the word as a power of two (1, 2, 3), plus 16 for the high byte first; 0 for another name (bytes.ll). | |
-| `is packed raw kind` | 5023 | True for the kinds "B", "H" and "W". | The comment above it ("The size of an element of a kind as a power of two (3: a 64-bit word)") describes `fuse kind lg`, the next function. |
-| `expr tensor kind` | 4324 | Gives the kind of an expression with "H" and "W" turned into "B". | |
+| `is packed raw kind` | 5023 | True for `KindU8`, `KindU16` and `KindU32`. | The comment above it ("The size of an element of a kind as a power of two (3: a 64-bit word)") describes `fuse kind lg`, the next function. |
+| `expr tensor kind` | 4324 | Gives the kind of an expression with `KindU16` and `KindU32` turned into `KindU8`. | |
 | `group as lg` | 4612 | Maps `group_as_u8`, `group_as_u16`, `group_as_u32`, `group_as_u64` to 0, 1, 2, 3 (the size of the elements it gives, as a power of two); -1 for another name. | |
 | `group literal lg` | 4628 | Maps `group_u8`, `group_u16`, `group_u32`, `group_u64` to 0, 1, 2, 3; -1 for another name. | |
-| `group is wide` | 4620 | True when the raw kind of the expression is "N" (`expr tensor raw kind`). Comment: a group of 64-bit elements is a numeric tensor; the others are packed. | |
+| `group is wide` | 4620 | True when the raw kind of the expression is `KindInt` (`expr tensor raw kind`). Comment: a group of 64-bit elements is a numeric tensor; the others are packed. | |
 | `group wide flag` | 4623 | 1 when `group is wide`, else 0. | |
 | `group literal tensor` | 4645 | Rewrites a group written with its numbers (an `EList`) for code outside the vector code of a processor operation: `tensor_u8_from_list` of its bytes (`group literal bytes`), inside `group_as_u16`, `group_as_u32` or `group_as_u64` for elements of 2, 4 or 8 bytes. An argument that is not an `EList` is given back as it is. | |
 | `group literal bytes` | 4636 | Gives the bytes of the numbers: for each `EInt v`, `size` items `EInt ((v shr (8 * k)) and 255)`, the low byte first. An item that is not an `EInt` gives no byte. | Appends at the end (`acc :: [...]`). Builds `[EInt v] :: xs` again for each byte. |
 | `lower lent to slots` | 4204 | Puts each expression of a list in the slots from `sp + idx` on: a name as the value of its slot with no new holder (`NPeekSlot`, then `NStoreSlot`); any other expression as the raw number 0 (1.0.95). | Called by `lower expr` for the tensors of `FWritesApart`, which the parser gives as names only (`fuse names to vars`). Tail call; `nc emit list` for each. |
-| `expr tensor raw kind` | 4291 | Gives the raw kind of an expression: the fact of a variable (also inside `FMove`); for a name with no fact of its own ("U"), the fact `FactResultKind` of the name (1.0.92): the name may be a function with no parameters | A `FFuse` argument is tokenized again (`fuse toks`) at each call. A name is looked up twice in the facts since 1.0.92 (`env tensor raw kind` for `v` and for `()v`), each one search of the map of the kinds (up to 1.1.50 each one walk of the whole list). |
+| `expr tensor raw kind` | 4291 | Gives the raw kind (`RElemKind`) of an expression: the fact of a variable (also inside `FMove`); for a name with no fact of its own (`KindUnknown`), the fact `FactResultKind` of the name (1.0.92): the name may be a function with no parameters | A `FFuse` argument is tokenized again (`fuse toks`) at each call. A name is looked up twice in the facts since 1.0.92 (`env tensor raw kind` for `v` and for `()v`), each one search of the map of the kinds (up to 1.1.50 each one walk of the whole list). |
 | `lower u8 read` | 5775 | Emits `t_(i ...)` on a `Tensor[U8]`: builtin 105 with slots [i ..., t]. For a local variable the tensor is borrowed (`NPeekSlot`); a temporary base is evaluated into a slot and dropped after the read. | |
-| `env is real tensor` | 4480 | True when the kind of the variable is "R". | |
+| `env is real tensor` | 4480 | True when the kind of the variable is `KindReal`. | |
 
 ## What crosses to another agent (ADR-0041, FR-COMP-020 point 13)
 
@@ -857,7 +856,7 @@ A value that crosses to another agent (a message, a first state, the step of a n
 | `gen tensor oob msg` | 3115 | Gives the text "runtime error: tensor index out of range\n". | |
 | `lower var index read` | 5838 | Emits `v_(i ...)` for a variable by its kind: "B" goes to `lower u8 read`; "R" to `lower tensor read` plus `NRealFromBits`; "N" to `lower tensor read`; a local with one or two indices to `lower slot index read`; the rest to `lower base index read`. | Calls `env tensor kind` up to four times (one search of the map of the kinds each). |
 | `lower base index read` | 5825 | Emits `base_(i ...)` for any expression: kind "B" goes to `lower u8 read`; with one or two indices the base is evaluated into slot `sp`, read as kind "U" and dropped after; with more indices `lower tensor read`. | |
-| `lower slot index read` | 5813 | With the base in slot `b` (borrowed) and the indices in `i0`, `i0 + 1`: for "G" and "L" emits the list read; for any other kind emits a run-time test `NIsList` that chooses between the list read and `NIndex`. | |
+| `lower slot index read` | 5813 | With the base in slot `b` (borrowed) and the indices in `i0`, `i0 + 1`: for `KindOther` and `KindList` emits the list read; for any other kind emits a run-time test `NIsList` that chooses between the list read and `NIndex`. | |
 | `lower gen read` | 5806 | Emits the read of a GenTensor: `NListGet` for one index; for two, reads the row, reads the element of the row and drops the row. | No bounds check is emitted here. |
 | `lower gen bounds` | 5853 | Emits a stop with a runtime error unless 0 <= slot `is` < the length of the List in slot `b` (FR-COMP-020 §8). Slot `t` is scratch. Calls `lower dim bounds` with field -1. | |
 | `lower dim bounds` | 4658 | Emits the same check against the length or the dimension: `NWord1Len b` is the length of a List, `NTensorDim b k` dimension k of a numeric tensor (row and column slices). On failure the code writes the message to file descriptor 2 and calls `sys_exit 1`. | Uses two labels. |
@@ -917,8 +916,8 @@ Helper functions written in Ridgun source text and added to every program like t
 | `tensor show roots` | 7372 | Gives the names `__rg_tensor_show_real` and `__rg_tensor_show_int` when a fact is `FactShowsTensor`; else `[]` | |
 | `show tensor expr list` | 4363 | Applies `show tensor expr` to each expression of a list. | Not a tail call. |
 | `show tensor expr` | 4351 | Wraps a shown numeric tensor in its show helper by its kind: "R" in `__rg_tensor_show_real`, "N" in `__rg_tensor_show_int`, "B" in `__rg_tensor_show_int` on `FU8Words`; any other kind leaves the expression. Leaves the expression when `__rg_tensor_show_real` was not kept (a library without GenTensor helpers keeps the runtime text). | |
-| `show tensor kind` | 4338 | Gives the kind of a shown expression: a variable's kind; the kind of the base of a clone, a row slice or a column slice; the kind of a literal; the kind of the first operand of an einsum; the fact `()f` of a call; "U" for the rest. | |
-| `literal show kind` | 4329 | Gives "N" when every leaf of a literal is an Int literal, "R" when every leaf is a Real literal, "U" otherwise. | |
+| `show tensor kind` | 4338 | Gives the kind of a shown expression: a variable's kind; the kind of the base of a clone, a row slice or a column slice; the kind of a literal (`literal show kind`); the kind of the first operand of an einsum; the fact `FactResultKind` of a call; `KindUnknown` for the rest. | |
+| `literal show kind` | 4329 | Gives `KindInt` when every leaf of a literal is an Int literal, `KindReal` when every leaf is a Real literal, `KindUnknown` otherwise; `Nothing` while no leaf is read (`literal leaf kind`, `literal kind or unknown`). Up to 1.1.68 a kind was a letter (FINDINGS E38). | |
 | `with gt helpers` | 2339 | Adds the helper definitions to a list of functions unless it already has `__rg_gt_new1`. | Calls `gt helper fndefs` (a tokenize and a parse). |
 | `add gt refs` | 7357 | Adds to the map of references: `tensor_from_list` reaches `__rg_gt_from_list`, `__rg_gt_shape`; `tensor_to_list` reaches `__rg_gt_to_list`, `__rg_gt_to_list_real`. Up to 1.1.52 each send name reached `__rg_gt_copy_any` too. | Line 5906 is `m2 = m1`, a name with no effect. |
 

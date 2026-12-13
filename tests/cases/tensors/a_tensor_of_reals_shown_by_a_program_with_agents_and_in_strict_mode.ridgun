@@ -1,0 +1,26 @@
+-- @tests TS-COMP-020
+-- aspect: context, result
+-- case: in strict mode, a program with an agent shows a tensor of Real, reads an element of a tensor of U8 and matches a tensor of Int by shape, the kinds coming from the facts of the checker (`RElemKind`; up to 1.1.68 letters, FINDINGS E38)
+-- source: FR-COMP-020; FR-COMP-022; FINDINGS E38
+-- expect-output:
+--   2.5
+--   9
+--   21
+
+fn :: ints size Tensor[Int] => Int
+      ints size (Tensor[Int * n] v) =  n * 10 + v_(0)
+      ints size _ =  0 - 1
+
+fn :: grow [Int] Int => [Int]
+      grow xs n =  [n] :: xs
+
+fn :: main => ()
+      main =
+        g = agent (grow) []
+        r = Tensor[Real * 2] with 1.5
+        echo (r_(0) + 1.0)
+        b = Tensor[U8 * 2] with 9
+        echo b_(1)
+        v = Tensor[Int * 2] with 1
+        echo (ask (ints size v) to g)
+        stop g

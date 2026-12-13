@@ -1,0 +1,24 @@
+-- @tests TS-COMP-031
+-- aspect: speed, memory, result
+-- case: a fused expression over tensors of U8, U16 and U32 of a thousand elements, run a thousand times, in little time and memory: the kind of each leaf is read once for each loop (`fuse kinds code`, `RElemKind`), up to 1.1.68 a letter (FINDINGS E38)
+-- source: FR-COMP-031 AC-22; FINDINGS E38
+-- max-rss-mb: 30
+-- max-ms: 4000
+-- expect-output:
+--   23 23
+
+fn :: mix Tensor[U8 * n] Tensor[U16 * n] Tensor[U32 * n] => Tensor[U32 * n]
+      mix a b c =  ((a_i as U32) + (b_i as U32)) + c_i
+
+fn :: run Int Tensor[U8 * n] Tensor[U16 * n] Tensor[U32 * n] Tensor[U32 * n] => Tensor[U32 * n]
+      run 0 _ _ _ acc =  acc
+      run k a b c _ =  run (k - 1) a b c (mix a b c)
+
+fn :: main => ()
+      main =
+        a = Tensor[U8 * 1000] with 3
+        b = Tensor[U16 * 1000] with 4
+        c = Tensor[U32 * 1000] with 16
+        z = Tensor[U32 * 1000]
+        out = run 1000 a b c z
+        echo out_(0) out_(999)

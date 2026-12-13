@@ -345,22 +345,22 @@ Inside the walk a value's element type is an `RType`; a number that has not met 
 | `fuse fn leaf facts walk` | 301 | Walks the leaves and their types together. For a leaf that is a name, with the type of a packed tensor (`is packed tensor`), that is not in `locals` (`scope lookup`, `fuse is local`; `locals` is a scope by name since 1.1.50): adds the fact `FactResultKind name K` (`result tensor info`). Any other leaf adds nothing. Stops at the end of the shorter list. | Tail call; `acc :: facts`. One walk of `locals` for each leaf that is a name of a packed tensor. A tensor of 64-bit elements gets no fact: the loop reads it as such without one. The reader of the fact is `expr tensor raw kind` (compiler.md). |
 | `fuse is local` | 298 | Gives the flag of the pair of `lookup type bind`: True when the name was found. | |
 | `fuse check` | 293 | Takes the tokens of a fused expression, the (types, errors) of its leaves (with the facts of `fuse fn leaf facts` since 1.0.92) and the function name; gives its result pair. Adds the errors of a result written into a tensor (`fuse into errs`). | Walks the tokens nine times (`fuse out subs`, `fuse result dims`, `fuse walk`, `fuse leaf classes`, `fuse into errs`, and in `fuse check done`: `fuse scatters`, `fuse reduces`, `fuse outs`, `fuse all fit`). |
-| `fuse into errs` | 275 | Walks the tokens with a stack of classes ("" for a number, which takes the class of what it meets). At `FtInto k` (a result written into the tensor of leaf k, the statement `a_i = e`): when the class of the last result is not "" and is not the class of that tensor, the error "a write of the elements of a tensor of <E> takes an element-wise expression of that element type, got one of <class> ('as U8', 'as U16', 'as U32' and 'as U64' change the width of an integer)". | Tail call. `all` is every leaf type, `tys` those not read yet. |
+| `fuse into errs` | 275 | Walks the tokens with a stack of classes (`Nothing` for a number, which takes the class of what it meets). At `FtInto k` (a result written into the tensor of leaf k, the statement `a_i = e`): when the class of the last result is a class and is not the class of that tensor (`same class`), the error "a write of the elements of a tensor of T takes an element-wise expression of that element type". Up to 1.1.68 a kind was a letter (FINDINGS E38). | Tail call. `all` is every leaf type, `tys` those not read yet. |
 | `fuse is tensor ty` | 258 | True for a `TyTensor`; False for any other type. | Comment: a destination that is no tensor has its own message ("subscripts need a tensor", `fuse walk`). Called by `fuse into errs`. This row was missing up to 1.0.89. |
-| `fuse leaf class` | 243 | Gives the class of the element of a tensor type (`fuse elem class`); "" for any other type. | |
+| `fuse leaf class` | 243 | Gives the class of the element of a tensor type (`fuse elem class`); `Nothing` for any other type. | |
 | `fuse into elem said` | 262 | Gives the element type of a tensor as text, for the message; any other type as it is. | |
-| `fuse class said` | 266 | Gives `Real` for "R", `Int` for "N", any other class as it is. | |
-| `fuse class of two` | 247 | Gives the second class when the first is "", else the first. | |
-| `fuse class val` | 251 | Looks up the class saved under a number in a list of pairs; "" when it is not there. | |
+| `fuse class said` | 266 | Gives `Real`, `U8`, `U16`, `U32` for those classes; `Int` for any other. | |
+| `fuse class of two` | 247 | Gives the second class when the first is `Nothing`, else the first. | |
+| `fuse class val` | 251 | Looks up the class saved under a number in a list of pairs; `Nothing` when it is not there. | |
 | `fuse check done` | 26 | Builds the result type, checked in this order: `Unit` for a scatter (`t_(index) = value` gives nothing); for `tensor sum`, `tensor min`, `tensor max`, `Real` for elements of `Real`, else `Int`; a tuple of tensors for several results; else one tensor with the walk's element type and the result's dimensions. Joins the leaf errors, the fit errors and the walk errors. | |
 | `fuse leaf classes` | 230 | Gives the element class (`fuse elem class`) of each tensor leaf (`FtTensor`, `FtGather`, `FtScatter`), in order. The comment: the kinds of the tensors of a program are kept for its first 20 (fuse.ll); the ones after must have the kind of the 20th. | Tail call; `acc :: [class]` on the carried accumulator. |
 | `fuse many kinds errs` | 222 | More than 20 tensor leaves, and one after the 20th has another class than the 20th: error "an element-wise expression with tensors of several element types reads at most 20 tensors; split it in two". | |
-| `fuse all class` | 218 | True when every class of a list is the wanted one. | |
+| `fuse all class` | 218 | True when every class of a list is the wanted one (`same class`). | |
 | `fuse known elem` | 11 | An element type that is still a number marker (`?...` or `#...`) becomes the unknown element; others stay. | |
 | `fuse repeat ty` | 16 | Gives a list of n copies of a type. | Tail call. |
 | `fuse result dims` | 46 | Gives the dimensions of the first tensor read whose subscripts are those of the result; `[]` when there is none. | Tail call; walks tokens and leaf types together. |
 | `fuse fit errs` | 21 | When a read does not fit (`fuse all fit`, ast.ridgun): error "element-wise expression: every tensor needs the subscripts of the result (<subs>), its first ones or its last ones". | |
-| `fuse elem class` | 66 | The kind of number an element type is: `R` Real, `N` Int or unknown element, `U8`, `U16`, `U32`; `""` when it is not a number. | |
+| `fuse elem class` | 66 | The kind of number an element type is: `Some` of `KindReal`, `KindInt`, `KindU8`, `KindU16`, `KindU32`; `Nothing` when it is not a number. Read by `is real class`, `is int class`, `no class`, `same class` and `classes differ`. Up to 1.1.68 a text: `R`, `N`, the name of a packed type, or the empty text (FINDINGS E38). | |
 | `fuse is number` | 94 | True for a number marker (`TyVar` that starts with `?` or `#`). | `TyVar "?"` (no result yet) also gives True. |
 | `fuse number is real` | 116 | True for `TyVar "?r"`. | |
 | `fuse number text` | 120 | Text of a number for messages: "the Int n" for `#n`, "Real" for `?r`, else "Int". | |
@@ -386,17 +386,17 @@ Inside the walk a value's element type is an `RType`; a number that has not met 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
 | `fuse programs` | 16 | Gives a list of one text: `fuse rt code` of the code. | Used by the string pool (line 870). |
-| `fuse kind lg` | 61 | Gives the size of an element of a kind as a power of two: "B" 0, "H" 1, "W" 2, any other 3. | |
-| `fuse kind digit` | 99 | Gives the 3-bit digit of a kind: "R" 2, "B" 3, "H" 4, "W" 5, any other 1. | |
+| `fuse kind lg` | 61 | Gives the size of an element of a kind as a power of two: `KindU8` 0, `KindU16` 1, `KindU32` 2, any other 3. | |
+| `fuse kind digit` | 99 | Gives the 3-bit digit of a kind for the runtime (fuse.ll): `KindReal` 2, `KindU8` 3, `KindU16` 4, `KindU32` 5, any other 1. | |
 | `fuse kinds code` | 112 | Walks the tokens of a fused program with its leaves and sums `place * digit` for each tensor leaf (`FtTensor`, `FtScatter`, `FtGather`). `FtScalar`, `FtCount` and `FtStep` use a leaf without a digit; other tokens use no leaf. | Calls `expr tensor raw kind` for each tensor leaf (one walk of the facts each). Comment: after the 20th tensor the digits do not grow; a later tensor has the kind of the 20th (fuse.ll). |
 | `fuse next place` | 94 | Gives `place * 8`, or 0 when `place` is 8^20 (1152921504606846976) or more. | |
 | `fuse place digit` | 106 | Gives 0 for place 0, else `place * (fuse kind digit kind)`. | |
 | `fuse leaves kind` | 57 | Gives the kind of the tensor a fused expression gives: `fuse result kind` with an empty stack and no saved values. | |
-| `fuse result kind` | 39 | Runs the postfix tokens on a stack of kinds ("" for a number): a tensor pushes its raw kind, an operator keeps the kind of its tensor operand, `FtKind d` replaces the top with the letter of `d`, `FtGather` replaces the top with the kind of the table, `FtSet`/`FtGet` save and read a kind. At the end, or at `FtOut`, gives the top kind ("N" for a number); "U" with an empty stack. | A token with too few values on the stack falls to the last clause and is skipped. |
-| `fuse digit letter` | 27 | Maps the digits 3, 4, 5 to "B", "H", "W"; any other to "N". | Digit 2 ("R") gives "N". |
-| `fuse kind of two` | 23 | Gives the second kind when the first is "", else the first. | |
-| `fuse kind or n` | 19 | Gives "N" for "", else the kind. | |
-| `fuse val kind` | 33 | Looks up the kind saved under a number in a list of pairs; "" when it is not there. | |
+| `fuse result kind` | 39 | Runs the postfix tokens on a stack of kinds (`Nothing` for a number): a tensor pushes its raw kind, an operator keeps the kind of its tensor operand, `FtKind d` replaces the top with the kind of `d` (`fuse digit kind`), `FtGather` replaces the top with the kind of the table, `FtSet`/`FtGet` save and read a kind. At the end, or at `FtOut`, the top, a number being `KindInt` (`fuse kind or n`). Up to 1.1.68 a kind was a letter (FINDINGS E38). | A token with too few values on the stack falls to the last clause and is skipped. |
+| `fuse digit kind` | 27 | Maps the digits 3, 4, 5 to `KindU8`, `KindU16`, `KindU32`; any other to `KindInt`. Up to 1.1.68 `fuse digit letter`, which gave letters. | Digit 2 ("R") gives "N". |
+| `fuse kind of two` | 23 | Gives the second kind when the first is `Nothing`, else the first. | |
+| `fuse kind or n` | 19 | Gives `KindInt` for `Nothing` (a number), else the kind. | |
+| `fuse val kind` | 33 | Looks up the kind saved under a number in a list of pairs; `Nothing` when it is not there. | |
 | `fuse dead leaves` | 152 | Adds the name `v` to the list `dead` when the list `used` holds it. Comment: a tensor a fused expression reads for the last time is given to it, not shared: the name is dropped right after the statement, and a tensor with one owner can take the result in place (`rg_fuse_take`, fuse.ll). A name the statement binds again counts too. | |
 | `fuse with moves` | 144 | For a `FFuse` call and a non-empty list of dead names: gives the call with its leaves passed through `fuse move leaves`, with the counts of `fuse leaf uses` and the set of `fuse dead set`. Any other expression is unchanged. | |
 | `fuse move leaves` | 134 | Wraps a leaf `EVar v` in `EForm FMove` when `v` is dead and exactly one leaf mentions it; keeps the other leaves. `uses`: how many leaves mention each name (`fuse leaf uses`); `dead`: the names dropped after the statement, as a set (`fuse dead set`). | Two searches for each leaf. Appends at the end. Up to 1.1.50 quadratic in the number of leaves: `fuse leaf uses` walked all leaves for each dead variable leaf (ADR-0018 note of 1.1.51). |

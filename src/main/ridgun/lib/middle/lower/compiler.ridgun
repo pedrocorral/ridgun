@@ -123,7 +123,7 @@ fn :: field alts RFieldFacts String => [RFieldAltAt]
 -- that copies the most), forms that differ to 8. Up to 1.1.68 the facts were texts `fn|key|value`,
 -- cut at each bar into one map of texts by what came before it, a prefix of the key telling the
 -- relation (`()f`, `$v`, `:agstep:`, `:cross:`, `:reply:`).
-type RFnTypeFacts = FnTypeFacts (RNameMap String) (RNameMap String) (RNameMap Bool) (RNameMap Int) (RNameMap Int) (RNameMap Int)
+type RFnTypeFacts = FnTypeFacts (RNameMap RElemKind) (RNameMap RElemKind) (RNameMap Bool) (RNameMap Int) (RNameMap Int) (RNameMap Int)
 
 -- Field 3: the place of each local of the function (`name places`); field 6: the facts of the
 -- functions (`RFnFacts`); field 8: the facts of the fields (`RFieldFacts`); field 9: the facts of the
@@ -521,7 +521,7 @@ fn :: binop op tag RBinOp => String
       binop op tag _      =  "+"
 
 -- `t_(i ...) = v`: the value is in acc, the indices in slots sp ...
--- A `Tensor[Int]` or `Tensor[Real]` (kind "N" / "R") may hold a List at run
+-- A `Tensor[Int]` or `Tensor[Real]` (`KindInt`, `KindReal`) may hold a List at run
 -- time when a generic function made it (`Tensor[V * n] with v`), so with one
 -- or two indices it checks like the reads do (libs report 2026-11-08).
 -- Only a program that creates such a tensor (`__rg_gt_poly` is reachable)
@@ -1945,11 +1945,10 @@ fn :: move once case RFnCase String RFnFacts => RFnCase
 
 -- ── Tensor element access by element kind (FR-COMP-020) ──────
 -- The type checker reports the element kind of each tensor variable
--- (`tensor infos of` in typecheck.ridgun): "N" (Int), "R" (Real), "L" (lists),
--- "G" (any other type) or "U" (unknown). A tensor of "G" or "L" elements is a GenTensor,
--- stored as a List RVal (nested for two dimensions), so `echo`, `==` and
--- RMM (child cascade on drop) come from the runtime. "U" tensors are
--- checked at run time (`NIsList`). GenTensor accesses check bounds.
+-- (`tensor infos of` in typecheck.ridgun), an `RElemKind`. A tensor of lists or of any
+-- other type is a GenTensor, stored as a List RVal (nested for two dimensions), so `echo`,
+-- `==` and RMM (child cascade on drop) come from the runtime. A tensor of a kind not known
+-- is checked at run time (`NIsList`). GenTensor accesses check bounds.
 -- @implements FR-COMP-020
 
 -- The facts of each function, by its name, made once for the program (`RFnTypeFacts`). Up to 1.1.50
@@ -1970,8 +1969,11 @@ fn :: add type fact RFnTypeFacts RLowerFact => RFnTypeFacts
       add type fact (FnTypeFacts ns rs ss fs cs ps) (FactCrossWay CrossReplies key way) =  FnTypeFacts ns rs ss fs cs (put int fact ps key way 2)
       add type fact facts FactShowsTensor =  facts
 
-fn :: put kind fact (RNameMap String) String String => RNameMap String
-      put kind fact m k kind =  name map put m k (merge tensor kind (name map get m k "") kind)
+-- Two facts of one name that differ merge to a kind not known (`merge tensor kind`).
+fn :: put kind fact (RNameMap RElemKind) String RElemKind => RNameMap RElemKind
+      put kind fact m k kind =
+        | name map has m k => name map put m k (merge tensor kind (name map get m k KindUnknown) kind)
+        | otherwise => name map put m k kind
 
 -- A number for the key, or `differ` when the key has another already.
 fn :: put int fact (RNameMap Int) String Int Int => RNameMap Int
@@ -1983,11 +1985,12 @@ fn :: merge int fact Int Int Int => Int
         | old == v => old
         | otherwise => differ
 
-fn :: facts tensor kind RFnTypeFacts String => String
-      facts tensor kind (FnTypeFacts ns _ _ _ _ _) v =  tensor kind lookup (name map get ns v "")
+-- No fact: a kind not known.
+fn :: facts tensor kind RFnTypeFacts String => RElemKind
+      facts tensor kind (FnTypeFacts ns _ _ _ _ _) v =  name map get ns v KindUnknown
 
-fn :: facts result kind RFnTypeFacts String => String
-      facts result kind (FnTypeFacts _ rs _ _ _ _) f =  tensor kind lookup (name map get rs f "")
+fn :: facts result kind RFnTypeFacts String => RElemKind
+      facts result kind (FnTypeFacts _ rs _ _ _ _) f =  name map get rs f KindUnknown
 
 fn :: facts holds str RFnTypeFacts String => Bool
       facts holds str (FnTypeFacts _ _ ss _ _ _) v =  name set has ss v
@@ -2106,39 +2109,33 @@ fn :: env fn arity RNativeEnv String => Int
 fn :: env fn facts RNativeEnv => RFnFacts
       env fn facts (NativeEnv _ _ _ _ _ facts _ _ _) =  facts
 
-fn :: packed as b String => String
-      packed as b "H" =  "B"
-      packed as b "W" =  "B"
+fn :: packed as b RElemKind => RElemKind
+      packed as b KindU16 =  KindU8
+      packed as b KindU32 =  KindU8
       packed as b k =  k
 
-fn :: merge tensor kind String String => String
-      merge tensor kind "" k =  k
+fn :: merge tensor kind RElemKind RElemKind => RElemKind
       merge tensor kind a b =
         | a == b => a
-        | otherwise => "U"
+        | otherwise => KindUnknown
 
--- No fact, or facts that merge to nothing: an unknown kind.
-fn :: tensor kind lookup String => String
-      tensor kind lookup "" =  "U"
-      tensor kind lookup found =  found
-
-fn :: env tensor raw kind RNativeEnv String => String
+fn :: env tensor raw kind RNativeEnv String => RElemKind
       env tensor raw kind env v =  facts tensor kind (env type facts env) v
 
 -- The kind of the tensor a call of `f` gives, or `f` read as a name (a function with no parameters).
-fn :: env result raw kind RNativeEnv String => String
+fn :: env result raw kind RNativeEnv String => RElemKind
       env result raw kind env f =  facts result kind (env type facts env) f
 
 fn :: env type facts RNativeEnv => RFnTypeFacts
       env type facts (NativeEnv _ _ _ _ _ _ _ _ facts) =  facts
 
--- "H" (U16) and "W" (U32) are packed as "B" (U8) is, with wider elements; the size is in the tensor
--- (bytes.ll), so everything but a fused expression treats the three as "B".
-fn :: env tensor kind RNativeEnv String => String
+-- A tensor of U16 or U32 is packed as one of U8 is, with wider elements; the size is in the tensor
+-- (bytes.ll), so everything but a fused expression treats the three as `KindU8`.
+fn :: env tensor kind RNativeEnv String => RElemKind
       env tensor kind env v =  packed as b (env tensor raw kind env v)
 
 -- ── Packed byte tensors (FR-COMP-022) ─────────────────────────
--- A `Tensor[U8]` (kind "B") is handled by the shared runtime extension
+-- A `Tensor[U8]` (`KindU8`) is handled by the shared runtime extension
 -- (builtins 104-111, `docs/etc/runtime_ext.md`). The type checker makes
 -- sure that every packed tensor that is read, shown, hashed or turned
 -- into a list is one of the expressions below.
@@ -2146,74 +2143,80 @@ fn :: env tensor kind RNativeEnv String => String
 fn :: is u8 elem name String => Bool
       is u8 elem name s =  s == "U8" or s == "Byte"
 
-fn :: expr tensor raw kind RNativeEnv RExpr => String
+fn :: expr tensor raw kind RNativeEnv RExpr => RElemKind
       -- a name with no fact of its own may be a function with no parameters: the fact of its
       -- result (`FactResultKind`, typecheck.ridgun `fuse fn leaf facts`)
       expr tensor raw kind env (EVar v) =  (env tensor raw kind env v) ->
-        | "U" => env result raw kind env v
+        | KindUnknown => env result raw kind env v
         | kind => kind
       expr tensor raw kind env (EForm FMove ((EVar v):_)) =  env tensor raw kind env v
       expr tensor raw kind env (EForm FTable (e:_)) =  expr tensor raw kind env e
       expr tensor raw kind env (EForm (FFuse code) leaves) =  fuse leaves kind env (fuse toks code) leaves
       -- `Tensor[Real * n] with v` and `Tensor[Int * n] with v` written in place (in `echo`, in a
       -- text): their kind is their element type, as for a name bound to them
-      expr tensor raw kind _ (EForm (FTypedTensor "Real") _) =  "R"
-      expr tensor raw kind _ (EForm (FTypedTensor "Int") _) =  "N"
-      expr tensor raw kind _ (EForm (FTypedTensor "U16") _) =  "H"
-      expr tensor raw kind _ (EForm (FTypedTensor "U32") _) =  "W"
+      expr tensor raw kind _ (EForm (FTypedTensor "Real") _) =  KindReal
+      expr tensor raw kind _ (EForm (FTypedTensor "Int") _) =  KindInt
+      expr tensor raw kind _ (EForm (FTypedTensor "U16") _) =  KindU16
+      expr tensor raw kind _ (EForm (FTypedTensor "U32") _) =  KindU32
       expr tensor raw kind env (EForm FTensorClone (b:_)) =  expr tensor raw kind env b
       expr tensor raw kind env (EForm FRowSlice (g:_)) =  expr tensor raw kind env g
       expr tensor raw kind env (ECall "group_pick" (g:_)) =  expr tensor raw kind env g
       expr tensor raw kind env (ECall "group_pick_two" (g:_)) =  expr tensor raw kind env g
-      expr tensor raw kind _ (ECall "group_as_u64" _) =  "N"
-      expr tensor raw kind _ (ECall "group_u8" _) =  "B"
-      expr tensor raw kind _ (ECall "group_u16" _) =  "H"
-      expr tensor raw kind _ (ECall "group_u32" _) =  "W"
-      expr tensor raw kind _ (ECall "group_u64" _) =  "N"
-      expr tensor raw kind _ (ECall "group_as_u8" _) =  "B"
-      expr tensor raw kind _ (ECall "group_as_u16" _) =  "H"
-      expr tensor raw kind _ (ECall "group_as_u32" _) =  "W"
+      expr tensor raw kind _ (ECall "group_as_u64" _) =  KindInt
+      expr tensor raw kind _ (ECall "group_u8" _) =  KindU8
+      expr tensor raw kind _ (ECall "group_u16" _) =  KindU16
+      expr tensor raw kind _ (ECall "group_u32" _) =  KindU32
+      expr tensor raw kind _ (ECall "group_u64" _) =  KindInt
+      expr tensor raw kind _ (ECall "group_as_u8" _) =  KindU8
+      expr tensor raw kind _ (ECall "group_as_u16" _) =  KindU16
+      expr tensor raw kind _ (ECall "group_as_u32" _) =  KindU32
       expr tensor raw kind env v =  v ->
-        | EForm (FTypedTensor ty) _ and is u8 elem name ty => "B"
+        | EForm (FTypedTensor ty) _ and is u8 elem name ty => KindU8
         | EForm (FCpuInstr _) (g:_) => expr tensor raw kind env g
         | ECall f _ => env result raw kind env f
-        | otherwise => "U"
+        | otherwise => KindUnknown
 
-fn :: expr tensor kind RNativeEnv RExpr => String
+fn :: expr tensor kind RNativeEnv RExpr => RElemKind
       expr tensor kind env e =  packed as b (expr tensor raw kind env e)
 
--- A literal written in `echo`: "N" when every leaf is an Int literal,
--- "R" when every leaf is a Real literal, "U" otherwise.
-fn :: literal show kind [RExpr] String => String
-      literal show kind [] k =
-        | k == "" => "U"
-        | otherwise => k
+-- A literal written in `echo`: `KindInt` when every leaf is an Int literal, `KindReal` when every
+-- leaf is a Real literal, else not known. `Nothing`: no leaf yet.
+fn :: literal show kind [RExpr] (Maybe RElemKind) => Maybe RElemKind
+      literal show kind [] k =  k
       literal show kind ((EList xs):es) k =  literal show kind es (literal show kind xs k)
-      literal show kind ((EInt _):es) k =  literal show kind es (merge tensor kind k "N")
-      literal show kind ((EReal _):es) k =  literal show kind es (merge tensor kind k "R")
-      literal show kind _ _ =  "U"
+      literal show kind ((EInt _):es) k =  literal show kind es (literal leaf kind k KindInt)
+      literal show kind ((EReal _):es) k =  literal show kind es (literal leaf kind k KindReal)
+      literal show kind _ _ =  Some KindUnknown
 
-fn :: show tensor kind RNativeEnv RExpr => String
+fn :: literal leaf kind (Maybe RElemKind) RElemKind => Maybe RElemKind
+      literal leaf kind Nothing k =  Some k
+      literal leaf kind (Some a) k =  Some (merge tensor kind a k)
+
+fn :: literal kind or unknown (Maybe RElemKind) => RElemKind
+      literal kind or unknown (Some k) =  k
+      literal kind or unknown Nothing =  KindUnknown
+
+fn :: show tensor kind RNativeEnv RExpr => RElemKind
       show tensor kind env (EVar v) =  env tensor kind env v
       show tensor kind env (EForm (FTypedTensor ty) args) =  expr tensor kind env (EForm (FTypedTensor ty) args)
       show tensor kind env (EForm FTensorClone (b:_)) =  show tensor kind env b
       show tensor kind env (EForm FRowSlice (b:_)) =  show tensor kind env b
       show tensor kind env (EForm FColSlice (b:_)) =  show tensor kind env b
-      show tensor kind _ (ETensor es) =  literal show kind es ""
+      show tensor kind _ (ETensor es) =  literal kind or unknown (literal show kind es Nothing)
       show tensor kind env (EEinsum (e:_) _) =  show tensor kind env e
       show tensor kind env (EBin OpMatMul l _) =  show tensor kind env l
       show tensor kind env v =  v ->
         | ECall f _ => packed as b (env result raw kind env f)
-        | otherwise => "U"
+        | otherwise => KindUnknown
 
 fn :: show tensor expr RNativeEnv RExpr => RExpr
       show tensor expr env e =
         | (env fn arity env "__rg_tensor_show_real") != 1 => e
         | otherwise =>
           (show tensor kind env e) ->
-            | "R" => ECall "__rg_tensor_show_real" [e]
-            | "N" => ECall "__rg_tensor_show_int" [e]
-            | "B" => ECall "__rg_tensor_show_int" [EForm FU8Words [e]]
+            | KindReal => ECall "__rg_tensor_show_real" [e]
+            | KindInt => ECall "__rg_tensor_show_int" [e]
+            | KindU8 => ECall "__rg_tensor_show_int" [EForm FU8Words [e]]
             | otherwise => e
 
 -- Wraps a shown numeric tensor in its show helper. Only when the helper
@@ -2337,7 +2340,7 @@ fn :: lower sort by RNativeEnv Int RExpr RExpr (RNameMap Bool) Int RNativeCode =
         nc emit list st1 [NSortBy sp mode, NStoreSlot (sp + 2), NCmmDropSlot sp, NCmmDropSlot (sp + 1), NMoveSlot (sp + 2)] (sp + 3)
 
 fn :: env is real tensor RNativeEnv String => Bool
-      env is real tensor env v =  (env tensor kind env v) == "R"
+      env is real tensor env v =  (env tensor kind env v) == KindReal
 
 fn :: env field idx RNativeEnv String => Int
       env field idx (NativeEnv _ _ _ _ _ _ _ fields _) fname =
@@ -2425,9 +2428,9 @@ fn :: lower record updates RNativeEnv [RExpr] (RNameMap Bool) Int RNativeCode =>
 -- The kind of the tensors `tensor interleave` gets: that of the first one written in the list; for
 -- a list that comes from elsewhere, the kind the type checker found for the result (one per
 -- function).
-fn :: interleave kind RNativeEnv RExpr => String
+fn :: interleave kind RNativeEnv RExpr => RElemKind
       interleave kind env (EList (e:_)) =  expr tensor raw kind env e
-      interleave kind env _ =  env tensor raw kind env "()tensor_interleave"
+      interleave kind env _ =  env result raw kind env "tensor_interleave"
 
 -- The body function as `:idem:` names it: a name, or a call without arguments when the function
 -- takes none (`prep var`).
@@ -2469,9 +2472,9 @@ fn :: group as lg String => Int
       group as lg "group_as_u64" =  3
       group as lg _ =  0 - 1
 
--- A group of 64-bit elements is a numeric tensor (kind "N"); the others are packed.
+-- A group of 64-bit elements is a numeric tensor (`KindInt`); the others are packed.
 fn :: group is wide RNativeEnv RExpr => Bool
-      group is wide env g =  (expr tensor raw kind env g) == "N"
+      group is wide env g =  (expr tensor raw kind env g) == KindInt
 
 fn :: group wide flag RNativeEnv RExpr => Int
       group wide flag env g =
@@ -2897,8 +2900,11 @@ fn :: lower tensor clone RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNa
         nc emit list st1 ins (sp + 4)
 
 -- True for the kinds whose elements are packed: bytes, 16-bit and 32-bit words.
-fn :: is packed raw kind String => Bool
-      is packed raw kind k =  k == "B" or k == "H" or k == "W"
+fn :: is packed raw kind RElemKind => Bool
+      is packed raw kind KindU8 =  True
+      is packed raw kind KindU16 =  True
+      is packed raw kind KindU32 =  True
+      is packed raw kind _ =  False
 
 fn :: lower tensor get col slots RNativeEnv Int Int Int RNativeCode => RNativeCode
       lower tensor get col slots _ mSlot colSlot sp st =
@@ -3440,7 +3446,7 @@ fn :: lower call expr RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode 
 fn :: all real operands RNativeEnv [RExpr] => Bool
       all real operands _ [] =  True
       all real operands env (e:es) =
-        | (show tensor kind env e) == "R" => all real operands env es
+        | (show tensor kind env e) == KindReal => all real operands env es
         | otherwise => False
 
 fn :: ein uniq str String Int String => String
@@ -3682,9 +3688,9 @@ fn :: lower gen read RNativeEnv Int Int Int RNativeCode => RNativeCode
         nc emit list st [NListGet b i0, NStoreSlot row, NListGet row (i0 + 1), NStoreSlot (i0 + 3), NCmmDropSlot row, NMoveSlot (i0 + 3)] (i0 + 4)
 
 -- The base is in slot b (borrowed), the indices in slots i0 and i0 + 1.
-fn :: lower slot index read RNativeEnv String Int Int Int RNativeCode => RNativeCode
-      lower slot index read env "G" b i0 count st =  lower gen read env b i0 count st
-      lower slot index read env "L" b i0 count st =  lower gen read env b i0 count st
+fn :: lower slot index read RNativeEnv RElemKind Int Int Int RNativeCode => RNativeCode
+      lower slot index read env KindOther b i0 count st =  lower gen read env b i0 count st
+      lower slot index read env KindList b i0 count st =  lower gen read env b i0 count st
       lower slot index read env _ b i0 count st =
         num_lbl = nc lbl st
         end_lbl = num_lbl + 1
@@ -3696,24 +3702,24 @@ fn :: lower slot index read RNativeEnv String Int Int Int RNativeCode => RNative
 -- `base_(i ...)`, `base` any expression: it is evaluated into slot sp.
 fn :: lower base index read RNativeEnv RExpr [RExpr] (RNameMap Bool) Int RNativeCode => RNativeCode
       lower base index read env base idxs bound_locals sp st =
-        | (expr tensor kind env base) == "B" => lower u8 read env base idxs bound_locals sp st
+        | (expr tensor kind env base) == KindU8 => lower u8 read env base idxs bound_locals sp st
         | (list len idxs) == 1 or (list len idxs) == 2 =>
           count = list len idxs
           st1 = lower expr env base bound_locals sp st
           st2 = nc emit st1 (NStoreSlot sp) (sp + 1)
           st3 = lower expr list to slots env idxs bound_locals (sp + 1) 0 st2
-          st4 = lower slot index read env "U" sp (sp + 1) count st3
+          st4 = lower slot index read env KindUnknown sp (sp + 1) count st3
           nc emit list st4 [NStoreSlot (sp + count + 1), NCmmDropSlot sp, NMoveSlot (sp + count + 1)] (sp + count + 2)
         | otherwise => lower tensor read env base idxs bound_locals sp st
 
 -- `v_(i ...)`, `v` a variable.
 fn :: lower var index read RNativeEnv String [RExpr] (RNameMap Bool) Int RNativeCode => RNativeCode
       lower var index read env v idxs bound_locals sp st =
-        | (env tensor kind env v) == "B" => lower u8 read env (EVar v) idxs bound_locals sp st
-        | (env tensor kind env v) == "R" =>
+        | (env tensor kind env v) == KindU8 => lower u8 read env (EVar v) idxs bound_locals sp st
+        | (env tensor kind env v) == KindReal =>
           st1 = lower tensor read env (EVar v) idxs bound_locals sp st
           nc emit st1 NRealFromBits sp
-        | (env tensor kind env v) == "N" => lower tensor read env (EVar v) idxs bound_locals sp st
+        | (env tensor kind env v) == KindInt => lower tensor read env (EVar v) idxs bound_locals sp st
         | (name set has bound_locals v) and ((list len idxs) == 1 or (list len idxs) == 2) =>
           count = list len idxs
           st1 = lower expr list to slots env idxs bound_locals sp 0 st
@@ -3739,11 +3745,11 @@ fn :: lower gen write RNativeEnv Int Int Int Int RNativeCode => RNativeCode
 
 fn :: emit tensor store RNativeEnv String Int Int Int RNativeCode => RNativeCode
       emit tensor store env t tslot sp count st =
-        | (env tensor kind env t) == "B" =>
+        | (env tensor kind env t) == KindU8 =>
           nc emit list st [NStoreSlot (sp + count), NPeekSlot tslot, NStoreSlot (sp + count + 1), NCallBuiltin (call number "u8_tensor_set") sp (count + 2)] (sp + count + 2)
-        | count > 2 or (((env tensor kind env t) == "N" or (env tensor kind env t) == "R") and (env fn arity env "__rg_gt_poly") != 1) =>
+        | count > 2 or (((env tensor kind env t) == KindInt or (env tensor kind env t) == KindReal) and (env fn arity env "__rg_gt_poly") != 1) =>
           nc emit list st [NIndexSet tslot sp count, NStoreSlot tslot] (sp + count + 1)
-        | (env tensor kind env t) == "G" or (env tensor kind env t) == "L" =>
+        | is gen kind (env tensor kind env t) =>
           st1 = nc emit st (NStoreSlot (sp + count)) (sp + count + 1)
           lower gen write env tslot sp count (sp + count) st1
         | otherwise =>
@@ -4151,7 +4157,7 @@ fn :: lower expr RNativeEnv RExpr (RNameMap Bool) Int RNativeCode => RNativeCode
         st1 = lower expr list to slots env [x] bound_locals sp 0 st
         nc emit st1 (NCallBuiltin (call number "u8_tensor_words") sp 1) (sp + 2)
       lower expr env (ECall "tensor_to_list" (x:_)) bound_locals sp st =
-        | (expr tensor kind env x) == "B" =>
+        | (expr tensor kind env x) == KindU8 =>
           st1 = lower expr list to slots env [x] bound_locals sp 0 st
           nc emit st1 (NCallBuiltin (call number "u8_tensor_to_list") sp 1) (sp + 2)
         | otherwise => x ->
@@ -4654,36 +4660,40 @@ fn :: lower gen shape value RNativeEnv Int Int Int Int RNativeCode => RNativeCod
       lower gen shape value env flag slot k sp st =
         nc emit list st [NCloneSlot slot, NStoreSlot sp, NLoadImmInt k, NStoreSlot (sp + 1), NLoadImmInt flag, NStoreSlot (sp + 2), NCallFn (env fn id env "__rg_gt_shape") sp 3, NStoreSlot sp] (sp + 4)
 
-fn :: gen tensor pat flag String => Int
-      gen tensor pat flag "L" =  1
-      gen tensor pat flag "B" =  2
+-- The code a tensor shape pattern emits (`tensor pat mode`): numeric only, packed bytes, a
+-- GenTensor only (of lists, or of any other type), or both, chosen at run time with `NIsList`.
+-- Up to 1.1.68 a letter, `N`, `B`, `L`, `G` or `D` (FINDINGS E38).
+type RTensorPatMode = PatModeNumeric | PatModeBytes | PatModeGenLists | PatModeGen | PatModeEither
+
+fn :: gen tensor pat flag RTensorPatMode => Int
+      gen tensor pat flag PatModeGenLists =  1
+      gen tensor pat flag PatModeBytes =  2
       gen tensor pat flag _ =  0
 
-fn :: tensor pat mode of Bool String => String
-      tensor pat mode of _ "B" =  "B"
-      tensor pat mode of False _ =  "N"
-      tensor pat mode of True "N" =  "N"
-      tensor pat mode of True "R" =  "N"
-      tensor pat mode of True "G" =  "G"
-      tensor pat mode of True "L" =  "L"
-      tensor pat mode of True _ =  "D"
+fn :: tensor pat mode of Bool RElemKind => RTensorPatMode
+      tensor pat mode of _ KindU8 =  PatModeBytes
+      tensor pat mode of False _ =  PatModeNumeric
+      tensor pat mode of True KindInt =  PatModeNumeric
+      tensor pat mode of True KindReal =  PatModeNumeric
+      tensor pat mode of True KindOther =  PatModeGen
+      tensor pat mode of True KindList =  PatModeGenLists
+      tensor pat mode of True _ =  PatModeEither
 
 -- ── Tensor shape patterns on GenTensors (FR-COMP-020) ─────────
 -- A pattern such as `(Tensor[String * r * c] t)` checks the heap tag and
 -- the shape of a numeric tensor with `NMatchAdt` and `NAdtField`. A
 -- GenTensor is a list, so its rank and dimensions come from the
--- `__rg_gt_shape` helper. The mode says which code to emit: "N" numeric
--- only, "G" or "L" GenTensor only (the element kind of the pattern
--- variable), "D" both, chosen at run time with `NIsList`.
+-- `__rg_gt_shape` helper. The mode says which code to emit (`RTensorPatMode`), from the
+-- element kind of the pattern variable.
 
 fn :: env has gt shape RNativeEnv => Bool
       env has gt shape env =  (env fn arity env "__rg_gt_shape") == 3
 
-fn :: tensor pat mode RNativeEnv RPattern => String
+fn :: tensor pat mode RNativeEnv RPattern => RTensorPatMode
       tensor pat mode env p =
         kind = p ->
           | PatVar v => env tensor kind env v
-          | otherwise => "U"
+          | otherwise => KindUnknown
         tensor pat mode of (env has gt shape env) kind
 
 fn :: pat list has vars [RPattern] => Bool
@@ -4757,22 +4767,22 @@ fn :: lower gen tensor pat binds RNativeEnv Int RPattern RPattern [RPattern] Int
         st2 = lower gen shape binds env flag dim_pats slot 1 sp st1
         lower pat binds env t_pat slot move_ok sp st2
 
-fn :: lower tensor pat binds RNativeEnv String RPattern RPattern [RPattern] Int Bool Int RNativeCode => RNativeCode
-      lower tensor pat binds env "N" t_pat rank_pat dim_pats slot move_ok sp st =
+fn :: lower tensor pat binds RNativeEnv RTensorPatMode RPattern RPattern [RPattern] Int Bool Int RNativeCode => RNativeCode
+      lower tensor pat binds env PatModeNumeric t_pat rank_pat dim_pats slot move_ok sp st =
         st1 = lower tensor dim bind env rank_pat slot (0 - 1) sp st
         st2 = lower tensor dims bind list env dim_pats slot 0 sp st1
         lower pat binds env t_pat slot move_ok sp st2
-      lower tensor pat binds env "D" t_pat rank_pat dim_pats slot move_ok sp st =
+      lower tensor pat binds env PatModeEither t_pat rank_pat dim_pats slot move_ok sp st =
         num_lbl = nc lbl st
         end_lbl = num_lbl + 1
         st0 = nc set lbl st (num_lbl + 2)
         st1 = nc emit list st0 [NIsList slot, NAsBool, NJumpIfZero num_lbl] sp
         st2 = lower gen tensor pat binds env 0 t_pat rank_pat dim_pats slot move_ok sp st1
         st3 = nc emit list st2 [NJump end_lbl, NLabel num_lbl] sp
-        st4 = lower tensor pat binds env "N" t_pat rank_pat dim_pats slot move_ok sp st3
+        st4 = lower tensor pat binds env PatModeNumeric t_pat rank_pat dim_pats slot move_ok sp st3
         nc emit st4 (NLabel end_lbl) sp
-      lower tensor pat binds env kind t_pat rank_pat dim_pats slot move_ok sp st =
-        lower gen tensor pat binds env (gen tensor pat flag kind) t_pat rank_pat dim_pats slot move_ok sp st
+      lower tensor pat binds env mode t_pat rank_pat dim_pats slot move_ok sp st =
+        lower gen tensor pat binds env (gen tensor pat flag mode) t_pat rank_pat dim_pats slot move_ok sp st
 
 fn :: lower adt pat binds RNativeEnv [RPattern] Int Int Int RNativeCode => RNativeCode
       lower adt pat binds _ [] _ _ _ st = st
@@ -4910,27 +4920,27 @@ fn :: lower gen tensor pat cond RNativeEnv Int RPattern RPattern [RPattern] Int 
         st2 = lower gen shape cond env flag rank_pat slot 0 fail_lbl sp st1
         lower gen shape conds env flag dim_pats slot 1 fail_lbl sp st2
 
-fn :: lower tensor pat cond RNativeEnv String RPattern RPattern [RPattern] Int Int Int RNativeCode => RNativeCode
-      lower tensor pat cond env "N" t_pat rank_pat dim_pats slot fail_lbl sp st =
+fn :: lower tensor pat cond RNativeEnv RTensorPatMode RPattern RPattern [RPattern] Int Int Int RNativeCode => RNativeCode
+      lower tensor pat cond env PatModeNumeric t_pat rank_pat dim_pats slot fail_lbl sp st =
         st1 = nc emit list st [NIsPrim slot PrimTensor, NJumpIfZero fail_lbl] sp
         st2 = lower pat cond env t_pat slot fail_lbl sp st1
         st3 = lower tensor dim cond env rank_pat slot (0 - 1) fail_lbl sp st2
         lower tensor dims cond list env dim_pats slot 0 fail_lbl sp st3
-      lower tensor pat cond env "B" t_pat rank_pat dim_pats slot fail_lbl sp st =
+      lower tensor pat cond env PatModeBytes t_pat rank_pat dim_pats slot fail_lbl sp st =
         st1 = nc emit list st [NIsPrim slot PrimTensor, NJumpIfZero fail_lbl] sp
         lower gen tensor pat cond env 2 t_pat rank_pat dim_pats slot fail_lbl sp st1
-      lower tensor pat cond env "D" t_pat rank_pat dim_pats slot fail_lbl sp st =
+      lower tensor pat cond env PatModeEither t_pat rank_pat dim_pats slot fail_lbl sp st =
         num_lbl = nc lbl st
         end_lbl = num_lbl + 1
         st0 = nc set lbl st (num_lbl + 2)
         st1 = nc emit list st0 [NIsList slot, NAsBool, NJumpIfZero num_lbl] sp
         st2 = lower gen tensor pat cond env 0 t_pat rank_pat dim_pats slot fail_lbl sp st1
         st3 = nc emit list st2 [NJump end_lbl, NLabel num_lbl] sp
-        st4 = lower tensor pat cond env "N" t_pat rank_pat dim_pats slot fail_lbl sp st3
+        st4 = lower tensor pat cond env PatModeNumeric t_pat rank_pat dim_pats slot fail_lbl sp st3
         nc emit st4 (NLabel end_lbl) sp
-      lower tensor pat cond env kind t_pat rank_pat dim_pats slot fail_lbl sp st =
+      lower tensor pat cond env mode t_pat rank_pat dim_pats slot fail_lbl sp st =
         st1 = nc emit list st [NIsList slot, NAsBool, NJumpIfZero fail_lbl] sp
-        lower gen tensor pat cond env (gen tensor pat flag kind) t_pat rank_pat dim_pats slot fail_lbl sp st1
+        lower gen tensor pat cond env (gen tensor pat flag mode) t_pat rank_pat dim_pats slot fail_lbl sp st1
 
 fn :: lower adt pat conds RNativeEnv [RPattern] Int Int Int Int RNativeCode => RNativeCode
       lower adt pat conds _ [] _ _ _ _ st = st

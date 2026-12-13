@@ -450,8 +450,8 @@ Phase 4 of FR-COMP-020 (comment at line 2482): operations that only make sense o
 
 | Function | Line | What it does | Cost and notes |
 |---|---|---|---|
-| `tensor elem kind` | 1869 | The kind letter of an element type: `B` U8, `H` U16, `W` U32, `N` Int, `R` Real, `L` a list, `G` String, Bool, Char, Unit, tuple, tensor, function; `U` any other (`TyVar`, variadic). | |
-| `gen tensor ty` | 2048 | True for a tensor whose element type is known and not a number: a `TyVar` that is not a type variable (this includes `U8`, `U16`, `U32` and declared types), or kind `G` or `L`. | |
+| `tensor elem kind` | 1869 | The kind of an element type (`RElemKind`): `KindU8`, `KindU16`, `KindU32`, `KindInt`, `KindReal`, `KindList` a list, `KindOther` String, Bool, Char, Unit, tuple, tensor, function; `KindUnknown` any other (`TyVar`, variadic). Up to 1.1.68 a letter (FINDINGS E38). | |
+| `gen tensor ty` | 2048 | True for a tensor whose element type is known and not a number: a `TyVar` that is not a type variable (this includes `U8`, `U16`, `U32` and declared types), or a kind whose tensors are GenTensors (`is gen kind`: `KindList`, `KindOther`). | |
 | `gen tensor elem str` | 2055 | Text of a tensor's element type for messages; for a non-tensor, the text of the type. | |
 | `numeric tensor errs` | 2201 | For an operation on two operands: a packed tensor gives "<what> is not available on Tensor[U8]" (or U16, U32); a tensor of non-numbers gives "<what> needs tensors of numbers, got a tensor of E". The left operand is tested first; one error at most. | |
 | `numeric tensor arg errs` | 2081 | The same for a list of arguments, with "<what> needs a tensor of numbers, got a tensor of E". A packed tensor is allowed when the form takes one (`form takes packed`: a copy, a row, a write of a row). Up to 1.1.61 this was told by the text of the message (FINDINGS E36). | |

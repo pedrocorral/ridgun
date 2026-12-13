@@ -1,0 +1,38 @@
+-- @tests TS-COMP-031
+-- aspect: result, neighbours, targets
+-- case: `tensor interleave` of a list that is a parameter, not written in place, takes the width of the elements from the type of its result (U32, U16), beside one of a list written in place; the kind of a result is a fact of the checker (`FactResultKind`, `RElemKind`). From 1.1.68.12 to 1.1.68.16 the lowering read that fact by an old key that no map held, and so took 64-bit words
+-- source: FR-COMP-031 AC-18; FINDINGS E37, E38
+-- expect-output:
+--   Tensor(shape=[4], data=[1, 10, 2, 20])
+--   Tensor(shape=[4], data=[3, 300, 4, 400])
+--   Tensor(shape=[4], data=[5, 50, 6, 60])
+
+fn :: words side by side [Tensor[U32]] => Tensor[U32]
+      words side by side ts =  tensor interleave ts
+
+fn :: halves side by side [Tensor[U16]] => Tensor[U16]
+      halves side by side ts =  tensor interleave ts
+
+fn :: main => ()
+      main =
+        x = Tensor[U32 * 2]
+        y = Tensor[U32 * 2]
+        x_(0) = 1
+        x_(1) = 2
+        y_(0) = 10
+        y_(1) = 20
+        echo (words side by side [x, y])
+        h = Tensor[U16 * 2]
+        k = Tensor[U16 * 2]
+        h_(0) = 3
+        h_(1) = 4
+        k_(0) = 300
+        k_(1) = 400
+        echo (halves side by side [h, k])
+        p = Tensor[U32 * 2]
+        q = Tensor[U32 * 2]
+        p_(0) = 5
+        p_(1) = 6
+        q_(0) = 50
+        q_(1) = 60
+        echo (tensor interleave [p, q])

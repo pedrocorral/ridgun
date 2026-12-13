@@ -19,52 +19,56 @@ module :: fuse
 fn :: fuse programs String => [String]
       fuse programs code =  [fuse rt code code]
 
-fn :: fuse kind or n String => String
-      fuse kind or n "" =  "N"
-      fuse kind or n k =  k
+-- A value with no kind is a number (`Nothing`); it takes the kind of the tensor it meets, and a
+-- result made of numbers only is of 64-bit integers.
+fn :: fuse kind or n (Maybe RElemKind) => RElemKind
+      fuse kind or n (Some k) =  k
+      fuse kind or n Nothing =  KindInt
 
-fn :: fuse kind of two String String => String
-      fuse kind of two "" b =  b
+fn :: fuse kind of two (Maybe RElemKind) (Maybe RElemKind) => Maybe RElemKind
+      fuse kind of two Nothing b =  b
       fuse kind of two a _ =  a
 
-fn :: fuse digit letter Int => String
-      fuse digit letter 3 =  "B"
-      fuse digit letter 4 =  "H"
-      fuse digit letter 5 =  "W"
-      fuse digit letter _ =  "N"
+-- The kind a digit of the runtime names (`as`, `FtKind`): 3 U8, 4 U16, 5 U32, else a 64-bit integer.
+fn :: fuse digit kind Int => RElemKind
+      fuse digit kind 3 =  KindU8
+      fuse digit kind 4 =  KindU16
+      fuse digit kind 5 =  KindU32
+      fuse digit kind _ =  KindInt
 
-fn :: fuse val kind [(Int, String)] Int => String
-      fuse val kind [] _ =  ""
+fn :: fuse val kind [(Int, Maybe RElemKind)] Int => Maybe RElemKind
+      fuse val kind [] _ =  Nothing
       fuse val kind ((k, kind):vs) want =
         | k == want => kind
         | otherwise => fuse val kind vs want
 
-fn :: fuse result kind RNativeEnv [RFuseTok] [RExpr] [String] [(Int, String)] => String
+fn :: fuse result kind RNativeEnv [RFuseTok] [RExpr] [Maybe RElemKind] [(Int, Maybe RElemKind)] => RElemKind
       fuse result kind _ [] _ (top:_) _ =  fuse kind or n top
-      fuse result kind _ [] _ [] _ =  "U"
-      fuse result kind env ((FtTensor _):ts) (leaf:ls) stack vals =  fuse result kind env ts ls ([expr tensor raw kind env leaf] :: stack) vals
-      fuse result kind env (FtScalar:ts) (_:ls) stack vals =  fuse result kind env ts ls ([""] :: stack) vals
+      fuse result kind _ [] _ [] _ =  KindUnknown
+      fuse result kind env ((FtTensor _):ts) (leaf:ls) stack vals =  fuse result kind env ts ls ([Some (expr tensor raw kind env leaf)] :: stack) vals
+      fuse result kind env (FtScalar:ts) (_:ls) stack vals =  fuse result kind env ts ls ([Nothing] :: stack) vals
       fuse result kind env (FtCount:ts) (_:ls) stack vals =  fuse result kind env ts ls stack vals
-      fuse result kind env ((FtStep _):ts) (_:ls) stack vals =  fuse result kind env ts ls ([""] :: stack) vals
-      fuse result kind env ((FtConst _):ts) ls stack vals =  fuse result kind env ts ls ([""] :: stack) vals
+      fuse result kind env ((FtStep _):ts) (_:ls) stack vals =  fuse result kind env ts ls ([Nothing] :: stack) vals
+      fuse result kind env ((FtConst _):ts) ls stack vals =  fuse result kind env ts ls ([Nothing] :: stack) vals
       fuse result kind env ((FtOp _):ts) ls (b:a:stack) vals =  fuse result kind env ts ls ([fuse kind of two a b] :: stack) vals
-      fuse result kind env ((FtKind d):ts) ls (_:stack) vals =  fuse result kind env ts ls ([fuse digit letter d] :: stack) vals
-      fuse result kind env (FtGather:ts) (leaf:ls) (_:stack) vals =  fuse result kind env ts ls ([expr tensor raw kind env leaf] :: stack) vals
+      fuse result kind env ((FtKind d):ts) ls (_:stack) vals =  fuse result kind env ts ls ([Some (fuse digit kind d)] :: stack) vals
+      fuse result kind env (FtGather:ts) (leaf:ls) (_:stack) vals =  fuse result kind env ts ls ([Some (expr tensor raw kind env leaf)] :: stack) vals
       fuse result kind env ((FtSet k):ts) ls (top:stack) vals =  fuse result kind env ts ls stack ([(k, top)] :: vals)
       fuse result kind env ((FtGet k):ts) ls stack vals =  fuse result kind env ts ls ([fuse val kind vals k] :: stack) vals
       fuse result kind _ (FtOut:_) _ (top:_) _ =  fuse kind or n top
       fuse result kind env (_:ts) ls stack vals =  fuse result kind env ts ls stack vals
 
 -- The kind of the tensor a fused expression gives: the kinds of its values, followed through it.
--- `stack`: the kinds of the values, the last first ("" for a number); `vals`: those set by `w`.
-fn :: fuse leaves kind RNativeEnv [RFuseTok] [RExpr] => String
+-- `stack`: the kinds of the values, the last first (`Nothing` for a number); `vals`: those set by `w`.
+-- Up to 1.1.68 a kind was a letter and a number the empty text (FINDINGS E38).
+fn :: fuse leaves kind RNativeEnv [RFuseTok] [RExpr] => RElemKind
       fuse leaves kind env toks leaves =  fuse result kind env toks leaves [] []
 
 -- The size of an element of a kind as a power of two (3: a 64-bit word).
-fn :: fuse kind lg String => Int
-      fuse kind lg "B" =  0
-      fuse kind lg "H" =  1
-      fuse kind lg "W" =  2
+fn :: fuse kind lg RElemKind => Int
+      fuse kind lg KindU8 =  0
+      fuse kind lg KindU16 =  1
+      fuse kind lg KindU32 =  2
       fuse kind lg _ =  3
 
 fn :: fuse lend leaf RExpr Bool => RExpr
@@ -99,14 +103,15 @@ fn :: fuse next place Int => Int
         | place >= 1152921504606846976 => 0
         | otherwise => place * 8
 
-fn :: fuse kind digit String => Int
-      fuse kind digit "R" =  2
-      fuse kind digit "B" =  3
-      fuse kind digit "H" =  4
-      fuse kind digit "W" =  5
+-- The digit of the runtime for a kind (fuse.ll): 1 a 64-bit integer, 2 Real, 3 U8, 4 U16, 5 U32.
+fn :: fuse kind digit RElemKind => Int
+      fuse kind digit KindReal =  2
+      fuse kind digit KindU8 =  3
+      fuse kind digit KindU16 =  4
+      fuse kind digit KindU32 =  5
       fuse kind digit _ =  1
 
-fn :: fuse place digit Int String => Int
+fn :: fuse place digit Int RElemKind => Int
       fuse place digit 0 _ =  0
       fuse place digit place kind =  place * (fuse kind digit kind)
 
